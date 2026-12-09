@@ -92,7 +92,7 @@ function serveStatic(req, res, pathname) {
     }
     const ext = path.extname(abs).toLowerCase();
     const ct = MIME[ext] || 'application/octet-stream';
-    const isImmutable = rel.startsWith('bundle/') || rel.startsWith('assets/');
+    const isImmutable = rel.startsWith('assets/');
     res.writeHead(200, {
       'Content-Type': ct,
       'Content-Length': st.size,
