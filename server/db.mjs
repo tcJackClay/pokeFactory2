@@ -17,10 +17,16 @@ function defaultDb() {
     users: {
       '00000000-0000-4000-8000-000000000001': {
         id: '00000000-0000-4000-8000-000000000001',
+        username: 'Red',
+        usernameLower: 'red',
         email: 'red@local.pokecatch',
         name: 'Red',
-        provider: 'discord',
+        provider: 'local',
         avatar_url: null,
+        passwordSalt: null,
+        passwordHash: null,
+        recoverySalt: null,
+        recoveryHash: null,
         isAdmin: true,
         verified: true,
         ban: null,
@@ -156,16 +162,22 @@ export function putSave(userId, saveData, updatedAt = new Date().toISOString()) 
   return record;
 }
 
-export function createUser({ name, provider = 'discord', isAdmin = false }) {
+export function createUser({ name, username, provider = 'local', isAdmin = false, passwordSalt = null, passwordHash = null, recoverySalt = null, recoveryHash = null }) {
   const id = crypto.randomUUID();
-  const cleanName = (String(name || 'Trainer').trim().slice(0, 24)) || 'Trainer';
+  const cleanName = (String(username || name || 'Trainer').trim().slice(0, 24)) || 'Trainer';
   const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'trainer';
   const user = {
     id,
+    username: cleanName,
+    usernameLower: cleanName.toLowerCase(),
     email: `${slug}.${id.slice(0, 6)}@local.pokecatch`,
     name: cleanName,
     provider,
     avatar_url: null,
+    passwordSalt,
+    passwordHash,
+    recoverySalt,
+    recoveryHash,
     isAdmin,
     verified: false,
     ban: null,
@@ -176,6 +188,16 @@ export function createUser({ name, provider = 'discord', isAdmin = false }) {
   db.users[id] = user;
   persistDb(true);
   return user;
+}
+
+export function findUserByUsername(username) {
+  const key = String(username || '').trim().toLowerCase();
+  if (!key) return null;
+  for (const u of Object.values(db.users)) {
+    const uName = (u.usernameLower || u.username || u.name || '').toLowerCase();
+    if (uName === key || String(u.email || '').toLowerCase() === key) return u;
+  }
+  return null;
 }
 
 export function getUserByTrainerCode(code) {

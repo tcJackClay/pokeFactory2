@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { DATA_DIR, db, createUser, persistDb } from './db.mjs';
+import { DATA_DIR, db, createUser, findUserByUsername, persistDb } from './db.mjs';
 
 const SECRET_PATH = path.join(DATA_DIR, 'secret.key');
 function loadSecret() {
@@ -12,6 +12,99 @@ function loadSecret() {
 }
 const JWT_SECRET = loadSecret();
 
+// ---------- Password & Recovery Code Crypto (Node built-in scrypt) ----------
+const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export function hashSecret(plain, salt = crypto.randomBytes(16).toString('hex')) {
+  const hash = crypto.scryptSync(String(plain), salt, 64).toString('hex');
+  return { salt, hash };
+}
+
+export function verifySecret(plain, salt, expectedHash) {
+  if (!salt || !expectedHash) return false;
+  try {
+    const derived = crypto.scryptSync(String(plain), salt, 64);
+    const expected = Buffer.from(expectedHash, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+export function generateRecoveryCode() {
+  const bytes = crypto.randomBytes(12);
+  let chars = '';
+  for (let i = 0; i < 12; i++) {
+    chars += RECOVERY_ALPHABET[bytes[i] % RECOVERY_ALPHABET.length];
+  }
+  return `POKE-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}`;
+}
+
+function normalizeRecoveryCode(code) {
+  return String(code || '').trim().toUpperCase().replace(/\s+/g, '');
+}
+
+// Ensure default admin account 'Red' has credentials initialized (default password: '123456')
+(function ensureDefaultAdminPassword() {
+  const admin = db.users['00000000-0000-4000-8000-000000000001'];
+  if (!admin) return;
+  let changed = false;
+  if (!admin.username) { admin.username = admin.name || 'Red'; changed = true; }
+  if (!admin.usernameLower) { admin.usernameLower = admin.username.toLowerCase(); changed = true; }
+  if (!admin.passwordHash) {
+    const { salt, hash } = hashSecret('123456');
+    admin.passwordSalt = salt;
+    admin.passwordHash = hash;
+    changed = true;
+  }
+  if (!admin.recoveryHash) {
+    const code = generateRecoveryCode();
+    const { salt, hash } = hashSecret(normalizeRecoveryCode(code));
+    admin.recoverySalt = salt;
+    admin.recoveryHash = hash;
+    changed = true;
+  }
+  if (changed) persistDb();
+})();
+
+// ---------- Lightweight In-Memory IP Rate Limiter ----------
+const rateBuckets = new Map();
+function checkRateLimit(req, action, maxHits, windowMs) {
+  const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'local').split(',')[0].trim();
+  const key = `${action}:${ip}`;
+  const now = Date.now();
+  const list = (rateBuckets.get(key) || []).filter(ts => now - ts < windowMs);
+  if (list.length >= maxHits) {
+    rateBuckets.set(key, list);
+    return false;
+  }
+  list.push(now);
+  rateBuckets.set(key, list);
+  return true;
+}
+
+// ---------- Validation ----------
+function validateUsername(raw) {
+  const u = String(raw || '').trim();
+  if (u.length < 2 || u.length > 24) {
+    return { ok: false, error: '用户名长度需在 2~24 个字符之间。' };
+  }
+  if (!/^[\u4e00-\u9fa5\u3040-\u30ff\uac00-\ud7afa-zA-Z0-9_-]+$/.test(u)) {
+    return { ok: false, error: '用户名仅支持中英文、数字、下划线和连字符。' };
+  }
+  return { ok: true, value: u };
+}
+
+function validatePassword(raw) {
+  const p = String(raw || '');
+  if (p.length < 6 || p.length > 72) {
+    return { ok: false, error: '密码长度需在 6~72 个字符之间。' };
+  }
+  return { ok: true, value: p };
+}
+
+// ---------- JWT & Supabase Session Helpers ----------
 function b64url(input) {
   return Buffer.from(input).toString('base64url');
 }
@@ -42,6 +135,7 @@ export function verifyJwt(token) {
 }
 
 export function toSupabaseUser(u) {
+  const displayName = u.username || u.name || 'Trainer';
   return {
     id: u.id,
     aud: 'authenticated',
@@ -52,14 +146,15 @@ export function toSupabaseUser(u) {
     confirmed_at: u.created_at,
     last_sign_in_at: new Date().toISOString(),
     app_metadata: {
-      provider: u.provider || 'discord',
-      providers: [u.provider || 'discord'],
+      provider: 'local',
+      providers: ['local'],
     },
     user_metadata: {
-      name: u.name,
-      full_name: u.name,
+      name: displayName,
+      full_name: displayName,
+      username: displayName,
       avatar_url: u.avatar_url || null,
-      custom_claims: { global_name: u.name },
+      custom_claims: { global_name: displayName },
     },
     identities: [],
     created_at: u.created_at,
@@ -75,7 +170,7 @@ export function issueSession(user) {
     aud: 'authenticated',
     role: 'authenticated',
     email: user.email,
-    provider: user.provider || 'discord',
+    provider: 'local',
   }, expiresIn);
   const refresh_token = `rt_${user.id}_${crypto.randomBytes(12).toString('hex')}`;
   user.last_seen = Date.now();
@@ -99,148 +194,268 @@ export function getUserFromRequest(req) {
   return db.users[payload.sub] || null;
 }
 
-function escHtml(s) {
-  return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function sendJson(res, status, obj) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(obj));
+  return true;
 }
 
-function redirectWithSession(res, redirectTo, user) {
-  const sess = issueSession(user);
-  const hash = new URLSearchParams({
-    access_token: sess.access_token,
-    expires_at: String(sess.expires_at),
-    expires_in: String(sess.expires_in),
-    refresh_token: sess.refresh_token,
-    token_type: 'bearer',
-    type: 'magiclink',
-  }).toString();
-  const base = (redirectTo || '/').split('#')[0];
-  res.writeHead(302, { Location: `${base}#${hash}` });
-  res.end();
+function escHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 export async function handleAuth(req, res, urlObj, readBody) {
   const pathname = urlObj.pathname;
 
-  // GET /auth/v1/authorize -> local trainer login / account switcher
-  if (req.method === 'GET' && pathname === '/auth/v1/authorize') {
-    const provider = urlObj.searchParams.get('provider') || 'discord';
-    const redirectTo = urlObj.searchParams.get('redirect_to') || '/';
-    const pickUid = urlObj.searchParams.get('uid');
-    const newName = urlObj.searchParams.get('create');
-
-    if (pickUid && db.users[pickUid]) {
-      return redirectWithSession(res, redirectTo, db.users[pickUid]);
+  // POST /auth/v1/signup -> Register with username + password, returns session + one-time recovery_code
+  if (req.method === 'POST' && pathname === '/auth/v1/signup') {
+    if (!checkRateLimit(req, 'signup', 8, 10 * 60_000)) {
+      return sendJson(res, 429, { error: 'rate_limit', error_description: '注册请求过于频繁，请稍后再试。' });
     }
-    if (newName && newName.trim()) {
-      const u = createUser({ name: newName.trim(), provider, isAdmin: false });
-      return redirectWithSession(res, redirectTo, u);
+    const body = await readBody();
+    const uCheck = validateUsername(body?.username || body?.name || String(body?.email || '').split('@')[0]);
+    if (!uCheck.ok) return sendJson(res, 400, { error: 'invalid_username', error_description: uCheck.error });
+
+    const pCheck = validatePassword(body?.password);
+    if (!pCheck.ok) return sendJson(res, 400, { error: 'invalid_password', error_description: pCheck.error });
+
+    if (findUserByUsername(uCheck.value)) {
+      return sendJson(res, 409, { error: 'user_exists', error_description: '该用户名已被注册，请换一个或直接登录。' });
     }
 
-    const users = Object.values(db.users);
-    const cards = users.map(u => {
-      const link = `/auth/v1/authorize?provider=${encodeURIComponent(provider)}&redirect_to=${encodeURIComponent(redirectTo)}&uid=${encodeURIComponent(u.id)}`;
-      return `<a class="acct" href="${escHtml(link)}">
-        <div class="av">${escHtml(u.name.slice(0, 1).toUpperCase())}</div>
-        <div class="info">
-          <b>${escHtml(u.name)} ${u.isAdmin ? '<span class="badge">ADMIN</span>' : ''}</b>
-          <small>${escHtml(u.email)}</small>
-        </div>
-        <span class="go">登录 →</span>
-      </a>`;
-    }).join('');
+    const pw = hashSecret(pCheck.value);
+    const recoveryCode = generateRecoveryCode();
+    const rc = hashSecret(normalizeRecoveryCode(recoveryCode));
 
-    const html = `<!doctype html>
-<html lang="zh-Hans">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Poke'Catch 本地账号登录</title>
-  <style>
-    * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #12141c; color: #e8ecf4; font-family: system-ui, -apple-system, sans-serif; padding: 20px; }
-    .card { width: 100%; max-width: 440px; background: #1b1f2e; border: 1px solid #2d344d; border-radius: 16px; padding: 24px; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
-    h1 { margin: 0 0 6px; font-size: 20px; color: #ffcb05; }
-    p.sub { margin: 0 0 18px; color: #9aa4bf; font-size: 13px; line-height: 1.5; }
-    .list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
-    .acct { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: #23283b; border: 1px solid #323a56; color: inherit; text-decoration: none; transition: .15s; }
-    .acct:hover { border-color: #ffcb05; background: #2a3047; }
-    .av { width: 38px; height: 38px; border-radius: 10px; background: #3b4cca; color: #fff; font-weight: 800; display: grid; place-items: center; font-size: 16px; flex-shrink: 0; }
-    .info { flex: 1; min-width: 0; }
-    .info b { display: flex; align-items: center; gap: 6px; font-size: 15px; }
-    .info small { color: #8c96b2; font-size: 12px; }
-    .badge { font-size: 10px; padding: 2px 6px; border-radius: 6px; background: #ffcb05; color: #12141c; font-weight: 800; }
-    .go { color: #ffcb05; font-weight: 700; font-size: 13px; }
-    form { display: flex; gap: 8px; padding-top: 14px; border-top: 1px solid #2d344d; }
-    input { flex: 1; background: #12141c; border: 1px solid #323a56; color: #e8ecf4; padding: 10px 12px; border-radius: 10px; font: inherit; font-size: 14px; }
-    input:focus { outline: none; border-color: #ffcb05; }
-    button { background: #ffcb05; color: #12141c; border: 0; border-radius: 10px; padding: 10px 16px; font: inherit; font-weight: 700; cursor: pointer; }
-    button:hover { filter: brightness(1.06); }
-    .back { display: inline-block; margin-top: 14px; color: #8c96b2; font-size: 12px; text-decoration: none; }
-    .back:hover { color: #e8ecf4; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <h1>Poke'Catch 本地账号服务</h1>
-    <p class="sub">选择一个本地训练家账号登录（所有存档、好友、交换与市场数据均保存在本地后端）。</p>
-    <div class="list">${cards}</div>
-    <form method="GET" action="/auth/v1/authorize">
-      <input type="hidden" name="provider" value="${escHtml(provider)}">
-      <input type="hidden" name="redirect_to" value="${escHtml(redirectTo)}">
-      <input name="create" placeholder="新建本地训练家名称…" maxlength="24" required>
-      <button type="submit">创建并登录</button>
-    </form>
-    <a class="back" href="${escHtml(redirectTo)}">← 返回游戏（暂不登录）</a>
-  </div>
-</body>
-</html>`;
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end(html);
-    return true;
+    const user = createUser({
+      username: uCheck.value,
+      name: uCheck.value,
+      provider: 'local',
+      isAdmin: Object.keys(db.users).length === 0,
+      passwordSalt: pw.salt,
+      passwordHash: pw.hash,
+      recoverySalt: rc.salt,
+      recoveryHash: rc.hash,
+    });
+
+    const session = issueSession(user);
+    return sendJson(res, 200, { ...session, recovery_code: recoveryCode });
+  }
+
+  // POST /auth/v1/recover -> Reset password using username + one-time recovery code
+  if (req.method === 'POST' && pathname === '/auth/v1/recover') {
+    if (!checkRateLimit(req, 'recover', 12, 60_000)) {
+      return sendJson(res, 429, { error: 'rate_limit', error_description: '尝试次数过多，请 1 分钟后再试。' });
+    }
+    const body = await readBody();
+    const user = findUserByUsername(body?.username);
+    const code = normalizeRecoveryCode(body?.recovery_code || body?.code);
+    const pCheck = validatePassword(body?.new_password || body?.password);
+    if (!pCheck.ok) return sendJson(res, 400, { error: 'invalid_password', error_description: pCheck.error });
+
+    if (!user || !verifySecret(code, user.recoverySalt, user.recoveryHash)) {
+      return sendJson(res, 400, { error: 'invalid_recovery', error_description: '用户名或恢复码不正确。' });
+    }
+
+    const pw = hashSecret(pCheck.value);
+    const newCode = generateRecoveryCode();
+    const rc = hashSecret(normalizeRecoveryCode(newCode));
+    user.passwordSalt = pw.salt;
+    user.passwordHash = pw.hash;
+    user.recoverySalt = rc.salt;
+    user.recoveryHash = rc.hash;
+    persistDb(true);
+
+    const session = issueSession(user);
+    return sendJson(res, 200, { ...session, recovery_code: newCode });
+  }
+
+  // POST /auth/v1/change-password -> Change password or regenerate recovery code (authenticated)
+  if (req.method === 'POST' && pathname === '/auth/v1/change-password') {
+    const user = getUserFromRequest(req);
+    if (!user) return sendJson(res, 401, { error: 'unauthorized', error_description: '请先登录。' });
+    if (!checkRateLimit(req, 'chpw', 12, 60_000)) {
+      return sendJson(res, 429, { error: 'rate_limit', error_description: '操作过于频繁，请稍后再试。' });
+    }
+    const body = await readBody();
+    if (!verifySecret(body?.current_password || '', user.passwordSalt, user.passwordHash)) {
+      return sendJson(res, 400, { error: 'wrong_password', error_description: '当前密码不正确。' });
+    }
+    let newRecovery = null;
+    if (body?.new_password) {
+      const pCheck = validatePassword(body.new_password);
+      if (!pCheck.ok) return sendJson(res, 400, { error: 'invalid_password', error_description: pCheck.error });
+      const pw = hashSecret(pCheck.value);
+      user.passwordSalt = pw.salt;
+      user.passwordHash = pw.hash;
+    }
+    if (body?.regen_recovery) {
+      newRecovery = generateRecoveryCode();
+      const rc = hashSecret(normalizeRecoveryCode(newRecovery));
+      user.recoverySalt = rc.salt;
+      user.recoveryHash = rc.hash;
+    }
+    persistDb(true);
+    return sendJson(res, 200, { ok: true, ...(newRecovery ? { recovery_code: newRecovery } : {}) });
+  }
+
+  // POST /auth/v1/token -> grant_type=password | refresh_token
+  if (req.method === 'POST' && pathname === '/auth/v1/token') {
+    const grantType = urlObj.searchParams.get('grant_type') || 'refresh_token';
+    const body = await readBody();
+
+    if (grantType === 'password') {
+      if (!checkRateLimit(req, 'login', 15, 60_000)) {
+        return sendJson(res, 429, { error: 'rate_limit', error_description: '登录尝试过于频繁，请 1 分钟后再试。' });
+      }
+      const ident = body?.username || body?.email || '';
+      const password = String(body?.password || '');
+      const user = findUserByUsername(ident);
+      if (!user || !verifySecret(password, user.passwordSalt, user.passwordHash)) {
+        return sendJson(res, 400, { error: 'invalid_grant', error_description: '用户名或密码错误。' });
+      }
+      return sendJson(res, 200, issueSession(user));
+    }
+
+    if (grantType === 'refresh_token') {
+      const rt = String(body?.refresh_token || '');
+      const m = rt.match(/^rt_([0-9a-f-]+)_/i);
+      const user = (m && db.users[m[1]]) || getUserFromRequest(req);
+      if (!user) {
+        return sendJson(res, 400, { error: 'invalid_grant', error_description: '登录状态已失效，请重新登录。' });
+      }
+      return sendJson(res, 200, issueSession(user));
+    }
+
+    return sendJson(res, 400, { error: 'unsupported_grant_type', error_description: '不支持的登录方式。' });
   }
 
   // GET /auth/v1/user
   if (req.method === 'GET' && pathname === '/auth/v1/user') {
     const u = getUserFromRequest(req);
-    if (!u) {
-      res.writeHead(401, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ message: 'Invalid JWT', status: 401 }));
-      return true;
-    }
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(toSupabaseUser(u)));
-    return true;
-  }
-
-  // POST /auth/v1/token
-  if (req.method === 'POST' && pathname === '/auth/v1/token') {
-    const grantType = urlObj.searchParams.get('grant_type') || 'refresh_token';
-    const body = await readBody();
-    let user = null;
-    if (grantType === 'refresh_token') {
-      const rt = String(body?.refresh_token || '');
-      const m = rt.match(/^rt_([0-9a-f-]+)_/i);
-      if (m && db.users[m[1]]) user = db.users[m[1]];
-      if (!user) user = getUserFromRequest(req);
-      if (!user) user = Object.values(db.users)[0];
-    } else if (grantType === 'password') {
-      const email = String(body?.email || '').toLowerCase();
-      user = Object.values(db.users).find(u => u.email.toLowerCase() === email) || Object.values(db.users)[0];
-    }
-    if (!user) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'invalid_grant', error_description: 'User not found' }));
-      return true;
-    }
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(issueSession(user)));
-    return true;
+    if (!u) return sendJson(res, 401, { message: 'Invalid JWT', status: 401 });
+    return sendJson(res, 200, toSupabaseUser(u));
   }
 
   // POST /auth/v1/logout
   if (req.method === 'POST' && pathname === '/auth/v1/logout') {
     res.writeHead(204);
     res.end();
+    return true;
+  }
+
+  // GET /auth/v1/authorize -> Fallback standalone username/password/recovery page
+  if (req.method === 'GET' && pathname === '/auth/v1/authorize') {
+    const redirectTo = urlObj.searchParams.get('redirect_to') || '/';
+    const html = `<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Poke'Catch 账号登录</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #12141c; color: #e8ecf4; font-family: system-ui, -apple-system, sans-serif; padding: 20px; }
+    .card { width: 100%; max-width: 420px; background: #1b1f2e; border: 1px solid #2d344d; border-radius: 16px; padding: 24px; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+    h1 { margin: 0 0 14px; font-size: 20px; color: #ffcb05; }
+    .tabs { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; margin-bottom: 16px; }
+    .tabs button { padding: 8px; border-radius: 9px; border: 1px solid #323a56; background: #23283b; color: #b6c0dc; cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; }
+    .tabs button.on { background: #ffcb05; color: #12141c; border-color: #ffcb05; }
+    label { display: block; font-size: 12px; color: #9aa4bf; margin: 10px 0 4px; }
+    input { width: 100%; background: #12141c; border: 1px solid #323a56; color: #e8ecf4; padding: 10px 12px; border-radius: 10px; font: inherit; font-size: 14px; }
+    input:focus { outline: none; border-color: #ffcb05; }
+    .submit { width: 100%; margin-top: 16px; background: #ffcb05; color: #12141c; border: 0; border-radius: 10px; padding: 11px; font: inherit; font-weight: 800; cursor: pointer; }
+    .err { margin-top: 10px; color: #ff6b6b; font-size: 13px; min-height: 18px; }
+    .rec-box { margin-top: 12px; padding: 14px; border-radius: 10px; background: #12141c; border: 1px solid #ffcb05; text-align: center; }
+    .rec-code { font-family: ui-monospace, monospace; font-size: 18px; font-weight: 800; color: #ffcb05; letter-spacing: 1px; margin: 8px 0; user-select: all; }
+    .back { display: inline-block; margin-top: 14px; color: #8c96b2; font-size: 12px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>🔑 Poke'Catch 账号服务</h1>
+    <div class="tabs">
+      <button type="button" data-t="login" class="on">登录</button>
+      <button type="button" data-t="signup">注册</button>
+      <button type="button" data-t="recover">恢复码找回</button>
+    </div>
+    <form id="f">
+      <label>用户名</label>
+      <input id="u" autocomplete="username" placeholder="2~24位中英文或数字" required>
+      <div id="rc-wrap" hidden>
+        <label>一次性恢复码</label>
+        <input id="rc" placeholder="POKE-XXXX-XXXX-XXXX">
+      </div>
+      <label id="pw-lbl">密码</label>
+      <input id="p" type="password" autocomplete="current-password" placeholder="至少 6 位" required>
+      <div id="p2-wrap" hidden>
+        <label>确认密码</label>
+        <input id="p2" type="password" autocomplete="new-password" placeholder="再次输入密码">
+      </div>
+      <button class="submit" type="submit" id="btn">登录</button>
+      <div class="err" id="err"></div>
+    </form>
+    <div id="done" hidden></div>
+    <a class="back" href="${escHtml(redirectTo)}">← 返回游戏</a>
+  </div>
+  <script>
+    const redirectTo = ${JSON.stringify(redirectTo)};
+    let tab = 'login';
+    const tabs = document.querySelectorAll('.tabs button');
+    const rcWrap = document.getElementById('rc-wrap');
+    const p2Wrap = document.getElementById('p2-wrap');
+    const pwLbl = document.getElementById('pw-lbl');
+    const btn = document.getElementById('btn');
+    const err = document.getElementById('err');
+    const f = document.getElementById('f');
+    const done = document.getElementById('done');
+    function setTab(t) {
+      tab = t; err.textContent = '';
+      tabs.forEach(b => b.classList.toggle('on', b.dataset.t === t));
+      rcWrap.hidden = t !== 'recover';
+      p2Wrap.hidden = t === 'login';
+      pwLbl.textContent = t === 'recover' ? '新密码' : '密码';
+      btn.textContent = t === 'login' ? '登录' : t === 'signup' ? '注册并登录' : '重置密码并登录';
+    }
+    tabs.forEach(b => b.onclick = () => setTab(b.dataset.t));
+    function goBack(sess) {
+      const hash = new URLSearchParams({
+        access_token: sess.access_token,
+        expires_at: String(sess.expires_at),
+        expires_in: String(sess.expires_in),
+        refresh_token: sess.refresh_token,
+        token_type: 'bearer',
+        type: 'magiclink',
+      }).toString();
+      location.replace(redirectTo.split('#')[0] + '#' + hash);
+    }
+    f.onsubmit = async (ev) => {
+      ev.preventDefault(); err.textContent = '';
+      const username = document.getElementById('u').value.trim();
+      const password = document.getElementById('p').value;
+      if (tab !== 'login' && password !== document.getElementById('p2').value) {
+        err.textContent = '两次输入的密码不一致。'; return;
+      }
+      const url = tab === 'login' ? '/auth/v1/token?grant_type=password' : tab === 'signup' ? '/auth/v1/signup' : '/auth/v1/recover';
+      const payload = tab === 'recover'
+        ? { username, recovery_code: document.getElementById('rc').value.trim(), new_password: password }
+        : { username, password };
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { err.textContent = d.error_description || d.message || '操作失败'; return; }
+      if (d.recovery_code) {
+        f.hidden = true; done.hidden = false;
+        done.innerHTML = '<div class="rec-box"><b>请务必保存你的恢复码（仅显示一次）</b><div class="rec-code">' + d.recovery_code + '</div><p style="font-size:12px;color:#9aa4bf">忘记密码时可凭此恢复码自助重置密码。</p><button class="submit" id="go">我已保存，进入游戏</button></div>';
+        document.getElementById('go').onclick = () => goBack(d);
+      } else {
+        goBack(d);
+      }
+    };
+  </script>
+</body>
+</html>`;
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(html);
     return true;
   }
 

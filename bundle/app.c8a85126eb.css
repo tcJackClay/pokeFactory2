@@ -31,3 +31,23 @@
 .mint-card.has .mint-qty{color:#ffcb05}
 .mint-act{display:flex;justify-content:flex-end}
 .mint-tag.cur{font-size:12px;font-weight:800;color:#4ade80;padding:4px 8px}
+
+/* === LOCAL AUTH MODAL === */
+.la-modal{max-width:440px}
+.la-body{padding-top:6px}
+.la-tabs{display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:14px}
+.la-form{display:flex;flex-direction:column;gap:10px}
+.la-field{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted,#9aa4bf)}
+.la-field input{width:100%;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.28);color:inherit;font:inherit;font-size:14px;box-sizing:border-box}
+.la-field input:focus{outline:none;border-color:var(--yellow,#ffcb05)}
+.la-chk{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted,#9aa4bf);cursor:pointer;margin-top:2px}
+.la-err{min-height:18px;font-size:12.5px;color:#ff6b6b;font-weight:600}
+.la-submit{width:100%;padding:11px 16px;font-size:14px}
+.la-tip{margin:2px 0 0;font-size:11.5px;color:var(--muted,#9aa4bf);line-height:1.45}
+.la-rec{text-align:center;padding:8px 4px}
+.la-rec-title{font-size:15px;font-weight:800;color:var(--yellow,#ffcb05);margin-bottom:8px}
+.la-rec-desc{margin:0 0 12px;font-size:12.5px;color:var(--muted,#9aa4bf);line-height:1.5}
+.la-rec-code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:20px;font-weight:800;letter-spacing:1.2px;color:#ffcb05;background:rgba(0,0,0,.35);border:1px dashed rgba(255,203,5,.6);border-radius:10px;padding:12px 10px;margin:0 0 14px;user-select:all}
+.la-rec-acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.ti-local-auth{background:var(--yellow,#ffcb05)!important;color:#12141c!important;border-color:transparent!important;font-weight:800!important}
+.op-local-auth .op-ic{font-size:18px;display:inline-flex;align-items:center;justify-content:center}
