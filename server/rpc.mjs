@@ -5,6 +5,7 @@ import {
 } from './db.mjs';
 import { getUserFromRequest } from './auth.mjs';
 import { broadcastEvent } from './ws.mjs';
+import { createCoopRpcs } from './coop-raid.mjs';
 
 const CANDY_TYPES = [
   'normal', 'fire', 'water', 'grass', 'electric', 'ice',
@@ -1050,6 +1051,7 @@ const RPCS = {
     if (u) { u.hold = u.hold ? null : { ref: crypto.randomUUID(), hidden: false }; persistDb(); }
     return { ok: !!u };
   },
+  ...createCoopRpcs(),
 };
 
 // ---------- PostgREST Table Helpers ----------

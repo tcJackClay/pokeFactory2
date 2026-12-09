@@ -749,11 +749,11 @@
       }
     }
 
-    // Tier 2.5: Protect (low HP, target taking DoT/Leech Seed, or boss rage nearly full)
+    // Tier 2.5: Protect (low HP, target taking DoT/Leech Seed, boss rage/CT nearly full)
     if (moves.includes('protect') && !isOnCooldown(battle, actor, 'protect')) {
       const st = battleStates.get(battle);
       const tgtBleeding = target.status === 'burn' || target.status === 'poison' || st?.seeded.has(target.uid);
-      const bossNearRage = target.rageMax != null && (target.rage || 0) >= target.rageMax - 1;
+      const bossNearRage = (target.rageMax != null && (target.rage || 0) >= target.rageMax - 1) || !!battle?.raidCtx?.ctFull;
       if (bossNearRage || (tgtBleeding && aHpPct <= 0.65 && rng() < 0.6) || (aHpPct <= 0.4 && rng() < 0.5)) {
         return { kind: 'tactical', key: 'protect' };
       }

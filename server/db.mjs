@@ -60,6 +60,12 @@ function defaultDb() {
     },
     news: [], // { id, at, p, k, ... }
     sessions: {}, // uid/anon -> { lastSeen, playMs, badges, dex, name }
+    coop: {
+      rooms: {},   // roomId -> room state
+      unlocks: {}, // uid -> { [speciesId]: true }
+      daily: {},   // `${uid}:${day}` -> { hosts: { [speciesId]: n } }
+      history: [], // recent completed rooms
+    },
   };
 }
 

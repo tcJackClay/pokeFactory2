@@ -250,6 +250,7 @@
     if (!Game || !valid(natureKey)) return { ok: false, error: 'invalid' };
     const mon = Game.getMon(monUid);
     if (!mon) return { ok: false, error: 'not_found' };
+    if (mon.lease) return { ok: false, error: 'leased' };
     const item = mintId(natureKey);
     if (Game.itemCount(item) <= 0) return { ok: false, error: 'no_item' };
     if (mon.nature === natureKey) return { ok: false, error: 'same' };
@@ -266,6 +267,10 @@
     if (!Game || !UI) return Promise.resolve(false);
     const mon = Game.getMon(monUid);
     if (!mon) return Promise.resolve(false);
+    if (mon.lease) {
+      UI.toast?.('🚀 总部租赁神兽不可消耗私人薄荷！升至权限 Lv.3 后可在「总部武器库」免费切换性格芯片。', null, 'info');
+      return Promise.resolve(false);
+    }
 
     const t = ui();
     const esc = UI.esc;

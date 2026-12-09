@@ -10,11 +10,12 @@
 
   const TEXT = {
     'zh-Hans': {
-      tokenName: '火箭队战功币',
+      tokenName: '火箭队荣誉币',
       title: '火箭队内部补给黑市',
-      help: '击败训练家、道馆馆主、传说头目、首次遇见新图鉴宝可梦或回收多余宝可梦均可获得「火箭队战功币」，用于兑换折扣性格薄荷、进化道具与走私稀有宝可梦。',
+      help: '击败训练家、道馆馆主、传说头目、联机共斗战、首次遇见新图鉴或回收多余宝可梦均可获得「火箭队荣誉币」，用于兑换共斗自发信标、折扣性格薄荷、进化道具与走私稀有宝可梦。',
       tabMints: '性格薄荷',
       tabItems: '养成物资',
+      tabCoop: '共斗物资',
       tabMons: '走私精灵',
       tabRecycle: '总部回收',
       kantoProg: (n, t) => `关都见闻图鉴：<b>${n} / ${t}</b>`,
@@ -25,27 +26,35 @@
       buy: c => `兑换 · ${c}`,
       boughtItem: (n, q) => `兑换成功：获得 ${n}${q > 1 ? ` ×${q}` : ''}！`,
       boughtMon: n => `走私交付完成：${n} 已加入你的火箭队宝可梦库！`,
-      notEnough: '火箭队战功币不足！击败训练家/道馆、点亮新图鉴或回收多余宝可梦获取。',
+      notEnough: '火箭队荣誉币不足！击败训练家/道馆、参与联机共斗、点亮新图鉴或回收重复宝可梦获取。',
       tagUnseen: '未见 ✦',
       tagSeen: '已见',
       owned: n => `持有 ${n}`,
-      recycleTitle: '上交多余重复宝可梦换取战功币',
-      recycleDesc: '安全规则：自动保留队伍中、育儿屋、地下探险、闪光、传说/幻兽、超级进化以及每个物种等级最高的那 1 只，仅回收多余的普通重复个体（每只 +3 战功币）。',
-      recycleCount: (n, tok) => `当前可安全回收 <b>${n}</b> 只多余宝可梦，共可得 <b>+${tok}</b> 火箭队战功币`,
+      dailyLeft: (l, m) => `今日余 ${l}/${m}`,
+      needTrial: '需先通过本机单机试炼解锁',
+      rpTonicName: '火箭队救援回复剂 (+5 RP)',
+      rpTonicBought: '已恢复 +5 点共斗救援点数 (RP)！',
+      beaconName: n => `${n} · 自发信标`,
+      beaconBought: n => `兑换成功：获得 ${n}自发信标 ×1！`,
+      dailyCap: '今日限购次数已用完！',
+      recycleTitle: '上交多余重复宝可梦换取荣誉币',
+      recycleDesc: '安全规则：自动保留队伍中、育儿屋、地下探险、总部租赁、闪光、传说/幻兽、超级进化以及每个物种等级最高的那 1 只，仅回收多余的普通重复个体（每只 +3 荣誉币）。',
+      recycleCount: (n, tok) => `当前可安全回收 <b>${n}</b> 只多余宝可梦，共可得 <b>+${tok}</b> 火箭队荣誉币`,
       recycleBtn: '一键上交回收',
       recycleNone: '当前电脑中没有可安全回收的多余重复宝可梦。',
-      recycleDone: (n, tok) => `已向火箭队总部上交 ${n} 只重复宝可梦，获得 +${tok} 火箭队战功币！`,
-      earnHint: '获取途径：训练家 +1 / 道馆 +8（首通 +15） / 传说首领 +10 / 首次遇见新图鉴 +2 / 回收重复宠 +3',
+      recycleDone: (n, tok) => `已向火箭队总部上交 ${n} 只重复宝可梦，获得 +${tok} 火箭队荣誉币！`,
+      earnHint: '获取途径：训练家 +1 / 道馆 +8（首通 +15） / 传说试炼 +25~50 / 联机共斗宝箱 / 新图鉴 +2 / 回收重复宠 +3',
       lockJohto: (n, t, leagueDone) => leagueDone
         ? `关都见闻图鉴 ${n}/${t}（只需见过，无需捕捉）`
         : `征服关都联盟并遇见关都图鉴 ${n}/${t}`,
     },
     'zh-Hant': {
-      tokenName: '火箭隊戰功幣',
+      tokenName: '火箭隊榮譽幣',
       title: '火箭隊內部補給黑市',
-      help: '擊敗訓練家、道館館主、傳說頭目、首次遇見新圖鑑寶可夢或回收多餘寶可夢均可獲得「火箭隊戰功幣」，用於兌換折扣性格薄荷、進化道具與走私稀有寶可夢。',
+      help: '擊敗訓練家、道館館主、傳說頭目、聯機共鬥戰、首次遇見新圖鑑或回收多餘寶可夢均可獲得「火箭隊榮譽幣」。',
       tabMints: '性格薄荷',
       tabItems: '養成物資',
+      tabCoop: '共鬥物資',
       tabMons: '走私精靈',
       tabRecycle: '總部回收',
       kantoProg: (n, t) => `關都見聞圖鑑：<b>${n} / ${t}</b>`,
@@ -56,27 +65,35 @@
       buy: c => `兌換 · ${c}`,
       boughtItem: (n, q) => `兌換成功：獲得 ${n}${q > 1 ? ` ×${q}` : ''}！`,
       boughtMon: n => `走私交付完成：${n} 已加入你的火箭隊寶可夢庫！`,
-      notEnough: '火箭隊戰功幣不足！',
+      notEnough: '火箭隊榮譽幣不足！',
       tagUnseen: '未見 ✦',
       tagSeen: '已見',
       owned: n => `持有 ${n}`,
-      recycleTitle: '上交多餘重複寶可夢換取戰功幣',
-      recycleDesc: '自動保留隊伍中、培育屋、地下探險、異色、傳說/幻獸、超級進化以及每個物種最高等級的 1 隻（每隻 +3 戰功幣）。',
-      recycleCount: (n, tok) => `目前可安全回收 <b>${n}</b> 隻多餘寶可夢，共可得 <b>+${tok}</b> 火箭隊戰功幣`,
+      dailyLeft: (l, m) => `今日餘 ${l}/${m}`,
+      needTrial: '需先通過本機單機試煉解鎖',
+      rpTonicName: '火箭隊救援回復劑 (+5 RP)',
+      rpTonicBought: '已恢復 +5 點共鬥救援點數 (RP)！',
+      beaconName: n => `${n} · 自發信標`,
+      beaconBought: n => `兌換成功：獲得 ${n}自發信標 ×1！`,
+      dailyCap: '今日限購次數已用完！',
+      recycleTitle: '上交多餘重複寶可夢換取榮譽幣',
+      recycleDesc: '自動保留隊伍中、培育屋、地下探險、總部租賃、異色、傳說/幻獸、超級進化以及每個物種最高等級的 1 隻（每隻 +3 榮譽幣）。',
+      recycleCount: (n, tok) => `目前可安全回收 <b>${n}</b> 隻多餘寶可夢，共可得 <b>+${tok}</b> 火箭隊榮譽幣`,
       recycleBtn: '一鍵上交回收',
       recycleNone: '目前電腦中沒有可回收的多餘重複寶可夢。',
-      recycleDone: (n, tok) => `已上交 ${n} 隻重複寶可夢，獲得 +${tok} 火箭隊戰功幣！`,
-      earnHint: '獲取途徑：訓練家 +1 / 道館 +8（首通 +15） / 傳說首領 +10 / 首次遇見新圖鑑 +2 / 回收重複寵 +3',
+      recycleDone: (n, tok) => `已上交 ${n} 隻重複寶可夢，獲得 +${tok} 火箭隊榮譽幣！`,
+      earnHint: '獲取途徑：訓練家 +1 / 道館 +8（首通 +15） / 傳說試煉 +25~50 / 聯機共鬥寶箱 / 新圖鑑 +2 / 回收重複寵 +3',
       lockJohto: (n, t, leagueDone) => leagueDone
         ? `關都見聞圖鑑 ${n}/${t}（只需見過，無需捕捉）`
         : `征服關都聯盟並遇見關都圖鑑 ${n}/${t}`,
     },
     en: {
-      tokenName: 'Rocket Token',
+      tokenName: 'Rocket Honor Coin',
       title: 'Team Rocket Black Market',
-      help: 'Earn Rocket Tokens by defeating Trainers, Gym Leaders, Legendary Bosses, seeing new Pokédex species, or recycling duplicate PC Pokémon. Exchange them for discounted Mints, evolution items, and smuggled rare Pokémon.',
+      help: 'Earn Rocket Honor Coins from Trainers, Gyms, Solo Trials, Online Co-op Raids, new Pokédex sightings, or recycling duplicate PC Pokémon.',
       tabMints: 'Mints',
       tabItems: 'Supplies',
+      tabCoop: 'Co-op Gear',
       tabMons: 'Smuggled Mons',
       tabRecycle: 'HQ Recycle',
       kantoProg: (n, t) => `Kanto Pokédex Seen: <b>${n} / ${t}</b>`,
@@ -87,17 +104,24 @@
       buy: c => `Trade · ${c}`,
       boughtItem: (n, q) => `Received ${n}${q > 1 ? ` ×${q}` : ''}!`,
       boughtMon: n => `Smuggled delivery: ${n} joined your Rocket PC!`,
-      notEnough: 'Not enough Rocket Tokens!',
+      notEnough: 'Not enough Rocket Honor Coins!',
       tagUnseen: 'UNSEEN ✦',
       tagSeen: 'Seen',
       owned: n => `Owned ${n}`,
-      recycleTitle: 'Donate Duplicate Pokémon for Rocket Tokens',
-      recycleDesc: 'Safely keeps your team, Pension, Underground, Shiny, Legendary/Mythical, Mega, and your highest-level copy of every species (+3 Tokens per extra duplicate).',
-      recycleCount: (n, tok) => `Ready to recycle <b>${n}</b> extra duplicates for <b>+${tok}</b> Rocket Tokens`,
+      dailyLeft: (l, m) => `Today ${l}/${m}`,
+      needTrial: 'Clear local Solo Trial first',
+      rpTonicName: 'Co-op Rescue Tonic (+5 RP)',
+      rpTonicBought: 'Restored +5 Co-op Rescue Points (RP)!',
+      beaconName: n => `${n} · Host Beacon`,
+      beaconBought: n => `Received ${n} Host Beacon ×1!`,
+      dailyCap: 'Daily purchase limit reached!',
+      recycleTitle: 'Donate Duplicate Pokémon for Honor Coins',
+      recycleDesc: 'Safely keeps your team, Pension, Underground, HQ Leased, Shiny, Legendary/Mythical, Mega, and your highest-level copy of every species (+3 Honor Coins per extra duplicate).',
+      recycleCount: (n, tok) => `Ready to recycle <b>${n}</b> extra duplicates for <b>+${tok}</b> Rocket Honor Coins`,
       recycleBtn: 'Recycle Duplicates',
       recycleNone: 'No extra duplicate Pokémon available to recycle.',
-      recycleDone: (n, tok) => `Donated ${n} duplicates to Rocket HQ for +${tok} Rocket Tokens!`,
-      earnHint: 'Earn: Trainer +1 / Gym +8 (First +15) / Boss +10 / New Seen Dex +2 / Recycle +3',
+      recycleDone: (n, tok) => `Donated ${n} duplicates to Rocket HQ for +${tok} Rocket Honor Coins!`,
+      earnHint: 'Earn: Trainer +1 / Gym +8 (First +15) / Solo Trial +25~50 / Co-op Chests / New Seen +2 / Recycle +3',
       lockJohto: (n, t, leagueDone) => leagueDone
         ? `Kanto Seen Dex ${n}/${t} (no capture needed)`
         : `Beat Kanto League & See ${n}/${t} Kanto Dex`,
@@ -170,6 +194,69 @@
     { id: 143, lv: 25, cost: 35 }, // Snorlax
     { id: 147, lv: 20, cost: 35 }, // Dratini
   ];
+
+  const COOP_CATALOG = [
+    { kind: 'rp',     id: 'rp-tonic', qty: 5, cost: 8,  dailyMax: 3 },
+    { kind: 'beacon', id: 145, tier: 'A', cost: 15, dailyMax: 2 },
+    { kind: 'beacon', id: 144, tier: 'A', cost: 15, dailyMax: 2 },
+    { kind: 'beacon', id: 146, tier: 'A', cost: 15, dailyMax: 2 },
+    { kind: 'beacon', id: 150, tier: 'S', cost: 30, dailyMax: 2 },
+    { kind: 'beacon', id: 151, tier: 'S', cost: 30, dailyMax: 2 },
+  ];
+
+  function todayKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function dailyBuyState() {
+    const S = ctx.Game?.S;
+    if (!S) return { day: todayKey(), bought: {} };
+    const day = todayKey();
+    if (!S.rmDaily || S.rmDaily.day !== day) S.rmDaily = { day, bought: {} };
+    if (!S.rmDaily.bought) S.rmDaily.bought = {};
+    return S.rmDaily;
+  }
+
+  function buyCoopGear(entry) {
+    const tx = T();
+    const S = ctx.Game?.S;
+    if (!S || !entry) return false;
+    if (entry.kind === 'beacon' && !S.raidUnlocks?.[entry.id]) {
+      ctx.UI?.toast?.(tx.needTrial, null, 'error');
+      return false;
+    }
+    const st = dailyBuyState();
+    const key = entry.kind === 'rp' ? 'rp-tonic' : `b-${entry.id}`;
+    const used = st.bought[key] || 0;
+    if (used >= entry.dailyMax) {
+      ctx.UI?.toast?.(tx.dailyCap, null, 'error');
+      return false;
+    }
+    if (!spend(entry.cost)) {
+      ctx.UI?.toast?.(tx.notEnough, null, 'error');
+      return false;
+    }
+    st.bought[key] = used + 1;
+    if (entry.kind === 'rp') {
+      if (ctx.COOP_RAID?.addRp) ctx.COOP_RAID.addRp(entry.qty);
+      else {
+        S.raidRp = S.raidRp || { val: 10, at: Date.now() };
+        S.raidRp.val = Math.min(20, (S.raidRp.val || 0) + entry.qty);
+      }
+      ctx.Game.save?.();
+      ctx.UI?.toast?.(tx.rpTonicBought, 'assets/items/rocket-token.svg', 'reward');
+    } else {
+      S.raidBeacons = S.raidBeacons || {};
+      S.raidBeacons[entry.id] = (S.raidBeacons[entry.id] || 0) + 1;
+      ctx.Game.save?.();
+      const nm = ctx.Game?.DEX?.[entry.id]?.name || `#${entry.id}`;
+      ctx.UI?.toast?.(tx.beaconBought(nm), ctx.UI?.monSrc?.(entry.id, false), 'reward');
+    }
+    ctx.App?.refresh?.();
+    render();
+    return true;
+  }
 
   function bind(appScope) {
     if (appScope) ctx = appScope;
@@ -285,7 +372,7 @@
       let keptOne = false;
       for (const m of sorted) {
         if (!keptOne) { keptOne = true; continue; }
-        if (m.shiny || protectedUids.has(m.uid) || m.nature) continue;
+        if (m.shiny || m.lease || protectedUids.has(m.uid) || m.nature) continue;
         out.push(m);
       }
     }
@@ -378,6 +465,31 @@
           <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-item="${it.item}" data-rm-qty="${it.qty}" data-rm-cost="${it.cost}" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
         </div>`;
       }).join('')}</div>`;
+    } else if (activeTab === 'coop') {
+      const st = dailyBuyState();
+      const S = ctx.Game?.S || {};
+      bodyHtml = `<div class="rm-grid">${COOP_CATALOG.map((it, idx) => {
+        const key = it.kind === 'rp' ? 'rp-tonic' : `b-${it.id}`;
+        const used = st.bought[key] || 0;
+        const left = Math.max(0, it.dailyMax - used);
+        const unlocked = it.kind === 'rp' || !!S.raidUnlocks?.[it.id];
+        const can = unlocked && left > 0 && tok >= it.cost;
+        if (it.kind === 'rp') {
+          const curRp = ctx.COOP_RAID?.getRp ? ctx.COOP_RAID.getRp() : (S.raidRp?.val ?? 10);
+          return `<div class="rm-card">
+            <div class="rm-top"><img class="rm-ic" src="assets/items/rocket-token.svg" alt=""><div><b>${esc(tx.rpTonicName)}</b><small>RP ${curRp} · ${tx.dailyLeft(left, it.dailyMax)}</small></div></div>
+            <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-coop="${idx}" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
+          </div>`;
+        }
+        const nm = ctx.Game?.DEX?.[it.id]?.name || `#${it.id}`;
+        const src = ctx.UI?.monSrc ? ctx.UI.monSrc(it.id, false) : `assets/pokemon/${it.id}.png`;
+        const owned = S.raidBeacons?.[it.id] || 0;
+        const sub = unlocked ? `${tx.owned(owned)} · ${tx.dailyLeft(left, it.dailyMax)}` : tx.needTrial;
+        return `<div class="rm-card ${unlocked ? '' : 'rm-locked'}">
+          <div class="rm-top"><img class="rm-mon" src="${src}" alt=""><div><b>${esc(tx.beaconName(nm))}</b><small>${esc(sub)}</small></div></div>
+          <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-coop="${idx}" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
+        </div>`;
+      }).join('')}</div>`;
     } else if (activeTab === 'mons') {
       bodyHtml = `<div class="rm-grid">${MON_CATALOG.map(it => {
         const dex = ctx.Game?.DEX?.[it.id];
@@ -424,6 +536,7 @@
       </div>
       <div class="rm-hint">${esc(tx.earnHint)}</div>
       <div class="rm-tabs">
+        <button class="rm-tab ${activeTab === 'coop' ? 'on' : ''}" data-rm-tab="coop">${esc(tx.tabCoop)}</button>
         <button class="rm-tab ${activeTab === 'mints' ? 'on' : ''}" data-rm-tab="mints">${esc(tx.tabMints)}</button>
         <button class="rm-tab ${activeTab === 'items' ? 'on' : ''}" data-rm-tab="items">${esc(tx.tabItems)}</button>
         <button class="rm-tab ${activeTab === 'mons' ? 'on' : ''}" data-rm-tab="mons">${esc(tx.tabMons)}</button>
@@ -443,6 +556,9 @@
     });
     root.querySelectorAll('[data-rm-mon]').forEach(btn => {
       btn.onclick = () => buyMon(+btn.dataset.rmMon, +btn.dataset.rmLv || 20, +btn.dataset.rmCost || 0);
+    });
+    root.querySelectorAll('[data-rm-coop]').forEach(btn => {
+      btn.onclick = () => buyCoopGear(COOP_CATALOG[+btn.dataset.rmCoop]);
     });
     const recBtn = root.querySelector('#rm-recycle-btn');
     if (recBtn) {
@@ -470,6 +586,7 @@
     KANTO_SEEN_GOAL,
     MINT_CATALOG,
     SUPPLY_CATALOG,
+    COOP_CATALOG,
     MON_CATALOG,
     bind,
     isUnlocked,
@@ -483,6 +600,7 @@
     recyclableMons,
     recycleDuplicates,
     buySupply,
+    buyCoopGear,
     buyMon,
     render,
     enter,
