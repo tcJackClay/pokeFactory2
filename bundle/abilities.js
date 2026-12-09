@@ -445,6 +445,50 @@
     return spec.reg[rng() < 0.5 ? 0 : 1];
   }
 
+  // Assign ability on wild capture / receive:
+  // - Hoenn+: random Regular Ability 1/2
+  // - Unova & Kalos wild captures (when Unova unlocked): 5% Dream Aura Hidden Ability!
+  function onReceive(mon, regionKey, isWild = true, rng = Math.random) {
+    if (!mon || mon.ability || !isUnlocked()) return null;
+    const spec = speciesAbilities(mon.id);
+    const reg = regionKey || mon.reg || ctx.Game?.currentRegion?.() || 'kanto';
+    const dreamRegion = reg === 'unova' || reg === 'kalos';
+    if (isWild && isHiddenUnlocked() && dreamRegion && spec.hidden && rng() < 0.05) {
+      mon.ability = spec.hidden;
+      mon.dreamAura = true;
+      const d = DEFS[spec.hidden];
+      const nm = ctx.Game?.DEX?.[mon.id]?.name || `#${mon.id}`;
+      ctx.UI?.toast?.(`✦ 梦境波动！捕获的 ${nm} 觉醒了隐藏特性【${d?.name || spec.hidden}】！`, null, 'reward');
+      return mon.ability;
+    }
+    mon.ability = rollRegular(mon.id, rng);
+    return mon.ability;
+  }
+
+  // Ability Patch (Unova Gen V): awaken Hidden Ability or toggle back to Regular Ability
+  function usePatch(monUid) {
+    const Game = ctx.Game;
+    if (!Game) return { ok: false, error: 'no_game' };
+    if (!isHiddenUnlocked()) return { ok: false, error: 'locked', msg: '推进至「合众地区 (Gen V)」后解锁隐藏特性与特性膏药！' };
+    const mon = Game.getMon(monUid);
+    if (!mon) return { ok: false, error: 'not_found' };
+    const spec = speciesAbilities(mon.id);
+    if (!spec.hidden) return { ok: false, error: 'no_hidden', msg: '该物种没有可用的隐藏特性。' };
+    const cur = abilityOf(mon);
+    if (Game.itemCount(PATCH_KEY) <= 0) return { ok: false, error: 'no_item', msg: '特性膏药不足！请前往「火箭队黑市 → 战术装备 (合众)」使用荣誉币兑换。' };
+
+    const switchingToHidden = cur !== spec.hidden;
+    const next = switchingToHidden ? spec.hidden : spec.reg[0];
+    if (!next || next === cur) return { ok: false, error: 'same', msg: '该物种的隐藏特性与常规特性相同，无需消耗特性膏药。' };
+
+    Game.addItem(PATCH_KEY, -1);
+    mon.ability = next;
+    mon.dreamAura = switchingToHidden;
+    Game.save?.();
+    ctx.Cloud?.touch?.();
+    return { ok: true, mon, ability: next, isHidden: switchingToHidden, def: DEFS[next] };
+  }
+
   // Ability Capsule: switch between Regular Ability 1 <-> Regular Ability 2 (bundled in Hoenn!)
   function useCapsule(monUid, targetKey) {
     const Game = ctx.Game;
@@ -821,6 +865,7 @@
     const curDef = defOf(cur);
     const spec = speciesAbilities(mon.id);
     const capQty = Game.itemCount ? Game.itemCount(CAPSULE_KEY) : 0;
+    const patchQty = Game.itemCount ? Game.itemCount(PATCH_KEY) : 0;
 
     const rows = spec.reg.map(k => {
       const d = defOf(k);
@@ -835,20 +880,27 @@
     }).join('');
 
     const hidDef = defOf(spec.hidden);
-    const hidRow = hidDef ? `<div class="mint-card" style="opacity:${isHiddenUnlocked() ? 1 : .65}">
+    const hidSameAsReg = spec.reg.includes(spec.hidden);
+    const hidRow = hidDef ? `<div class="mint-card ${cur === spec.hidden ? 'cur' : ''}" style="opacity:${isHiddenUnlocked() ? 1 : .65}">
       <div class="mint-top"><span style="font-size:22px">✦</span><div class="mint-info"><b>隐藏特性：${esc(hidDef.name)}</b><small>${esc(hidDef.desc)}</small></div></div>
-      <div class="mint-act"><span class="mint-tag" style="color:#c084fc">${isHiddenUnlocked() ? (cur === spec.hidden ? '✓ 当前生效' : '合众特性膏药解锁') : '🔒 进军合众 (Gen V) 解锁'}</span></div>
+      <div class="mint-act">${!isHiddenUnlocked()
+        ? '<span class="mint-tag" style="color:#c084fc">🔒 进军合众 (Gen V) 解锁</span>'
+        : hidSameAsReg
+          ? '<span class="mint-tag cur">与常规特性相同</span>'
+          : cur === spec.hidden
+            ? `<button class="btn small outline" data-ab-patch="1" ${patchQty > 0 ? '' : 'disabled'}>🧪 膏药切回常规</button>`
+            : `<button class="btn small gold" data-ab-patch="1" ${patchQty > 0 ? '' : 'disabled'}>🧪 特性膏药觉醒</button>`}</div>
     </div>` : '';
 
     const body = `<div class="dexcard v2">
       <div class="dc-head">
-        <h2>🧬 宝可梦特性 & 特性胶囊</h2>
+        <h2>🧬 宝可梦特性 & 胶囊/膏药</h2>
         <div class="dc-sum"><button class="dc-x" aria-label="关闭"><i class="dc-x-ic"></i></button></div>
       </div>
       <div class="mint-cur">
         当前特性：<b>${curDef ? `${curDef.icon} ${esc(curDef.name)}` : '无'}</b>
         <span class="nat-eff">${esc(curDef?.desc || '')}</span>
-        <div style="margin-top:6px;font-size:12px;opacity:.85">持有特性胶囊：<b>×${capQty}</b>（丰缘解锁，可在黑市使用荣誉币兑换）</div>
+        <div style="margin-top:6px;font-size:12px;opacity:.85">持有特性胶囊：<b>×${capQty}</b>（丰缘解锁）${isHiddenUnlocked() ? ` · 持有特性膏药：<b>×${patchQty}</b>（合众解锁）` : ''}</div>
       </div>
       <div class="mint-grid">${rows}${hidRow}</div>
     </div>`;
@@ -871,6 +923,18 @@
             }
           };
         });
+        const pBtn = el.querySelector('[data-ab-patch]');
+        if (pBtn) {
+          pBtn.onclick = () => {
+            const res = usePatch(monUid);
+            if (res.ok) {
+              UI.toast?.(`🧪 特性膏药生效：${res.isHidden ? '觉醒隐藏特性' : '切换为常规特性'}【${res.def.name}】！`, null, 'reward');
+              close(true);
+            } else if (res.msg) {
+              UI.toast?.(res.msg, null, 'error');
+            }
+          };
+        }
       },
     });
   }
@@ -895,7 +959,9 @@
     abilityOf,
     defOf,
     rollRegular,
+    onReceive,
     useCapsule,
+    usePatch,
     ignoresTargetAbility,
     onEnter,
     blocksType,

@@ -147,8 +147,12 @@
     if (mon.held === id) return { ok: true, same: true };
     if (countInBag(id) <= 0) return { ok: false, error: 'no_stock', msg: `背包中没有 ${def.name}，请先在黑市购买！` };
 
-    // Return old held item to bag
-    if (mon.held && BY_ID[mon.held]) addToBag(mon.held, 1);
+    // Return old held item to bag (or safely unequip Mega Stone)
+    if (mon.held && ctx.MEGA_GEAR?.isMegaHeld?.(mon.held)) {
+      ctx.MEGA_GEAR.unequipMegaStone(monUid);
+    } else if (mon.held && BY_ID[mon.held]) {
+      addToBag(mon.held, 1);
+    }
     addToBag(id, -1);
     mon.held = id;
     if (def.consumable && mon.autoRestock === undefined) mon.autoRestock = true;
@@ -161,6 +165,9 @@
     const Game = ctx.Game;
     const mon = Game?.getMon?.(monUid);
     if (!mon || !mon.held) return { ok: false };
+    if (ctx.MEGA_GEAR?.isMegaHeld?.(mon.held)) {
+      return ctx.MEGA_GEAR.unequipMegaStone(monUid);
+    }
     const oldId = mon.held;
     if (BY_ID[oldId]) addToBag(oldId, 1);
     mon.held = null;
@@ -455,6 +462,11 @@
   function tileHTML(mon) {
     if (!isUnlocked()) return '';
     const esc = ctx.UI?.esc || (s => String(s));
+    if (mon?.held && ctx.MEGA_GEAR?.isMegaHeld?.(mon.held)) {
+      const gk = ctx.MEGA_GEAR.gemKeyFromHeld(mon.held);
+      const gName = ctx.MEGA_GEAR.gemDisplayName(gk);
+      return `<button type="button" class="dc-fact held-tile has" data-held="1" title="Mega 特殊进化石：战斗耗能触发超进化">装备<b>💎 ${esc(gName)}<small class="nat-sub" style="color:#c084fc">Mega 特殊道具</small></b></button>`;
+    }
     const def = heldDef(mon);
     if (!def) {
       return `<button type="button" class="dc-fact held-tile" data-held="1" title="点击装备道具">装备<b><span class="nat-none">未装备</span><small class="nat-hint">🎒</small></b></button>`;
@@ -477,8 +489,33 @@
     if (!mon) return Promise.resolve(false);
 
     const esc = UI.esc || (s => String(s));
+    const MG = ctx.MEGA_GEAR;
+    const isWearingMega = !!(MG?.isMegaHeld?.(mon.held));
+    const curGemKey = isWearingMega ? MG.gemKeyFromHeld(mon.held) : null;
     const curDef = heldDef(mon);
     const ownedList = CATALOG.filter(it => countInBag(it.id) > 0 || mon.held === it.id);
+
+    // Matching Mega Stones (Kalos Gen VI Special Held Items!)
+    const matchingGems = MG?.isUnlocked?.() ? (MG.gemsForSpecies(mon.id) || []) : [];
+    const megaSection = matchingGems.length ? `
+      ${MG.energyBarHTML()}
+      <div class="mint-grid" style="margin-bottom:10px">${matchingGems.map(g => {
+        const gName = MG.gemDisplayName(g.key);
+        const owned = MG.hasGemInPool(g.key);
+        const cal = MG.isGemCalibrated(g.key);
+        const isCur = curGemKey === g.key;
+        return `<div class="mint-card ${owned ? 'has' : ''} ${isCur ? 'cur' : ''}" style="border-left-color:#c084fc">
+          <div class="mint-top"><span style="font-size:22px">💎</span><div class="mint-info"><b>${esc(gName)}</b><small>${cal ? `已解封 · 单场耗能 ${MG.BATTLE_COST}` : `首次解封需 ${MG.CALIBRATE_COST} 能量`} · ${owned ? '已持有' : '未持有'}</small></div></div>
+          <div class="mint-act">${isCur ? '<span class="mint-tag cur">✓ 已装备</span>' : `<button class="btn small gold" data-held-mega="${g.key}" ${owned ? '' : 'disabled'}>${cal ? '装备' : `耗能${MG.CALIBRATE_COST}解封并装备`}</button>`}</div>
+        </div>`;
+      }).join('')}</div>` : '';
+
+    const curLabel = isWearingMega
+      ? `💎 ${esc(MG.gemDisplayName(curGemKey))}`
+      : (curDef ? `${curDef.icon} ${esc(curDef.name)}` : '未装备');
+    const curDesc = isWearingMega
+      ? 'Mega 特殊携带道具：能量充足时战斗自动触发超级进化（战后恢复原形态）'
+      : (curDef ? curDef.desc : '');
 
     const body = `<div class="dexcard v2 held-modal">
       <div class="dc-head">
@@ -486,10 +523,11 @@
         <div class="dc-sum"><button class="dc-x" aria-label="关闭"><i class="dc-x-ic"></i></button></div>
       </div>
       <div class="mint-cur">
-        当前装备：<b>${curDef ? `${curDef.icon} ${esc(curDef.name)}` : '未装备'}</b>
-        ${curDef ? `<span class="nat-eff">${esc(curDef.desc)}</span> <button class="btn small outline" data-held-off="1">卸下</button>` : ''}
+        当前装备：<b>${curLabel}</b>
+        ${(curDef || isWearingMega) ? `<span class="nat-eff">${esc(curDesc)}</span> <button class="btn small outline" data-held-off="1">卸下</button>` : ''}
         <label class="la-chk" style="margin-top:8px"><input type="checkbox" data-held-auto="1" ${mon.autoRestock !== false ? 'checked' : ''}><span>消耗类道具触发后自动从背包续装（库存不足时清空提示）</span></label>
       </div>
+      ${megaSection}
       <div class="mint-grid">
         ${ownedList.length ? ownedList.map(it => {
           const qty = countInBag(it.id);
@@ -498,7 +536,7 @@
             <div class="mint-top"><span style="font-size:22px">${it.icon}</span><div class="mint-info"><b>${esc(it.name)}</b><small>${esc(it.desc)}</small></div><span class="mint-qty">×${qty}</span></div>
             <div class="mint-act">${isCur ? '<span class="mint-tag cur">✓ 已装备</span>' : `<button class="btn small gold" data-held-pick="${it.id}">装备</button>`}</div>
           </div>`;
-        }).join('') : `<div style="grid-column:1/-1;padding:18px;text-align:center;opacity:.75">背包中暂无可用战术装备，请前往「火箭队黑市 → 战术装备」用荣誉币兑换！</div>`}
+        }).join('') : `<div style="grid-column:1/-1;padding:18px;text-align:center;opacity:.75">背包中暂无可用常规战术装备，请前往「火箭队黑市 → 战术装备」用荣誉币兑换！</div>`}
       </div>
     </div>`;
 
@@ -513,6 +551,19 @@
         if (off) off.onclick = () => { unequip(monUid); close(true); };
         const autoChk = el.querySelector('[data-held-auto]');
         if (autoChk) autoChk.onchange = () => setAutoRestock(monUid, autoChk.checked);
+        const gymChk = el.querySelector('[data-mg-gym-only]');
+        if (gymChk) gymChk.onchange = () => MG?.setGymOnly?.(gymChk.checked);
+        el.querySelectorAll('[data-held-mega]').forEach(btn => {
+          btn.onclick = () => {
+            const res = MG?.equipMegaStone?.(monUid, btn.dataset.heldMega);
+            if (res?.ok) {
+              UI.toast?.(`💎 已装备 ${res.name}！能量充足时将在战斗中自动超频进化！`, null, 'reward');
+              close(true);
+            } else if (res?.msg) {
+              UI.toast?.(res.msg, null, 'error');
+            }
+          };
+        });
         el.querySelectorAll('[data-held-pick]').forEach(btn => {
           btn.onclick = () => {
             const res = equip(monUid, btn.dataset.heldPick);

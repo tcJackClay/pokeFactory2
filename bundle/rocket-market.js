@@ -503,17 +503,32 @@
           const regOk = HI.regionUnlocked(reg);
           const list = HI.CATALOG.filter(it => it.region === reg);
           const title = HI.REGION_NAMES[reg] || reg;
-          // Hoenn (Gen III) bundles Ability Capsule right alongside Hoenn gear!
-          const capCard = (reg === 'hoenn' && ctx.ABILITIES) ? (() => {
+          // Region special items: Hoenn -> Ability Capsule, Unova -> Ability Patch, Kalos -> Mega Energy Battery!
+          let specialCard = '';
+          if (reg === 'hoenn' && ctx.ABILITIES) {
             const capOwned = ctx.Game?.itemCount?.('ability-capsule') || 0;
             const capCan = regOk && tok >= 25;
-            return `<div class="rm-card ${regOk ? '' : 'rm-locked'}">
+            specialCard = `<div class="rm-card ${regOk ? '' : 'rm-locked'}">
               <div class="rm-top"><span style="font-size:24px">💊</span><div><b>特性胶囊</b><small>丰缘同步解锁：在常规特性 1↔2 之间自由切换 · ${tx.owned(capOwned)}</small></div></div>
               <button class="btn small ${capCan ? 'gold' : 'outline'}" data-rm-item="ability-capsule" data-rm-qty="1" data-rm-cost="25" ${capCan ? '' : 'disabled'}>${tokIc} ${tx.buy(25)}</button>
             </div>`;
-          })() : '';
+          } else if (reg === 'unova' && ctx.ABILITIES) {
+            const patOwned = ctx.Game?.itemCount?.('ability-patch') || 0;
+            const patCan = regOk && tok >= 60;
+            specialCard = `<div class="rm-card ${regOk ? '' : 'rm-locked'}">
+              <div class="rm-top"><span style="font-size:24px">🧪</span><div><b>特性膏药</b><small>合众同步解锁：直接觉醒隐藏特性（梦特）· ${tx.owned(patOwned)}</small></div></div>
+              <button class="btn small ${patCan ? 'gold' : 'outline'}" data-rm-item="ability-patch" data-rm-qty="1" data-rm-cost="60" ${patCan ? '' : 'disabled'}>${tokIc} ${tx.buy(60)}</button>
+            </div>`;
+          } else if (reg === 'kalos' && ctx.MEGA_GEAR) {
+            const eNow = ctx.MEGA_GEAR.getEnergy();
+            const batCan = regOk && tok >= 12 && eNow < ctx.MEGA_GEAR.MAX_ENERGY;
+            specialCard = `<div class="rm-card ${regOk ? '' : 'rm-locked'}">
+              <div class="rm-top"><span style="font-size:24px">🔋</span><div><b>Mega 超频电池 (+50 能量)</b><small>当前 Mega 能量：${eNow}/${ctx.MEGA_GEAR.MAX_ENERGY}</small></div></div>
+              <button class="btn small ${batCan ? 'gold' : 'outline'}" data-rm-megabat="12" ${batCan ? '' : 'disabled'}>${tokIc} ${tx.buy(12)}</button>
+            </div>`;
+          }
           return `<div style="margin:8px 0 4px;font-size:13px;font-weight:800;opacity:.9">${esc(title)} ${regOk ? '<span style="color:#4ade80">✓ 已解锁</span>' : '<span style="color:#f4a261">🔒 进军该地区解锁</span>'}</div>
-          <div class="rm-grid">${capCard}${list.map(it => {
+          <div class="rm-grid">${specialCard}${list.map(it => {
             const owned = HI.countInBag(it.id);
             const can = regOk && tok >= it.cost;
             return `<div class="rm-card ${regOk ? '' : 'rm-locked'}">
@@ -593,6 +608,17 @@
     });
     root.querySelectorAll('[data-rm-coop]').forEach(btn => {
       btn.onclick = () => buyCoopGear(COOP_CATALOG[+btn.dataset.rmCoop]);
+    });
+    root.querySelectorAll('[data-rm-megabat]').forEach(btn => {
+      btn.onclick = () => {
+        const cost = +btn.dataset.rmMegabat || 12;
+        if (!ctx.MEGA_GEAR?.isUnlocked?.()) return;
+        if (!spend(cost)) { ctx.UI?.toast?.(tx.notEnough, null, 'error'); return; }
+        const after = ctx.MEGA_GEAR.addEnergy(50);
+        ctx.UI?.toast?.(`🔋 Mega 超频充能 +50！当前能量 ${after}/${ctx.MEGA_GEAR.MAX_ENERGY}`, 'assets/items/rocket-token.svg', 'reward');
+        ctx.App?.refresh?.();
+        render();
+      };
     });
     root.querySelectorAll('[data-rm-gear]').forEach(btn => {
       btn.onclick = () => {

@@ -440,6 +440,24 @@
     return { ok: true, moves: clean };
   }
 
+  function setArmoryHiddenAbility(bossId, on) {
+    const id = +bossId;
+    const st = S();
+    const entry = st?.rocketArmory?.[String(id)];
+    if (!entry || entry.rank < 3) return { ok: false, error: 'need_rank_3' };
+    if (!ctx.ABILITIES?.isHiddenUnlocked?.()) return { ok: false, error: 'need_unova' };
+    const spec = ctx.ABILITIES.speciesAbilities(id);
+    entry.useHidden = !!on;
+    const cur = (st.mons || []).find(m => m?.lease && m.id === id);
+    if (cur) {
+      cur.ability = entry.useHidden ? spec.hidden : spec.reg[0];
+      cur.dreamAura = !!entry.useHidden;
+    }
+    ctx.Game?.save?.();
+    render();
+    return { ok: true, useHidden: entry.useHidden, ability: entry.useHidden ? spec.hidden : spec.reg[0] };
+  }
+
   function setArmoryNatureChip(bossId, natureKey) {
     const id = +bossId;
     const st = S();
@@ -536,6 +554,11 @@
     mon.shiny = false;
     mon.nature = chosenNature;
     mon.moves = chosenMoves;
+    if (entry.rank >= 3 && entry.useHidden && ctx.ABILITIES?.isHiddenUnlocked?.()) {
+      const spec = ctx.ABILITIES.speciesAbilities(id);
+      mon.ability = spec.hidden;
+      mon.dreamAura = true;
+    }
     mon.where = '火箭队总部租赁舱';
     mon.reg = boss.region || 'kanto';
     mon.lease = { tier: boss.tier, rank: entry.rank, rentedAt, expiresAt };
@@ -1134,7 +1157,7 @@
         return ctx.MOVES?.[key]?.name || key;
       }).join(' / ');
       const chipSelect = entry.rank >= 3
-        ? `<label class="cp-chip-sel">总部性格芯片(免薄荷)：<select data-cp-chip="${id}">${NATURE_CHIPS.map(n => `<option value="${n.key}" ${entry.natureChip === n.key ? 'selected' : ''}>${esc(n.label)}</option>`).join('')}</select></label>`
+        ? `<label class="cp-chip-sel">总部性格芯片(免薄荷)：<select data-cp-chip="${id}">${NATURE_CHIPS.map(n => `<option value="${n.key}" ${entry.natureChip === n.key ? 'selected' : ''}>${esc(n.label)}</option>`).join('')}</select></label>${ctx.ABILITIES?.isHiddenUnlocked?.() ? `<label class="la-chk" style="margin:2px 0"><input type="checkbox" data-cp-hid="${id}" ${entry.useHidden ? 'checked' : ''}><span>✦ 启用总部隐藏特性（${esc(ctx.ABILITIES.defOf(ctx.ABILITIES.speciesAbilities(id).hidden)?.name || '梦特')} · 免膏药）</span></label>` : ''}`
         : `<small class="cp-dim">Lv.3 解锁总部性格芯片自由切换（不消耗私人薄荷）</small>`;
 
       let moveEditor = '';
@@ -1262,6 +1285,9 @@
     root.querySelectorAll('[data-cp-return]').forEach(b => { b.onclick = () => returnLegendary(+b.dataset.cpReturn); });
     root.querySelectorAll('[data-cp-chip]').forEach(sel => {
       sel.onchange = () => setArmoryNatureChip(+sel.dataset.cpChip, sel.value);
+    });
+    root.querySelectorAll('[data-cp-hid]').forEach(chk => {
+      chk.onchange = () => setArmoryHiddenAbility(+chk.dataset.cpHid, chk.checked);
     });
     root.querySelectorAll('[data-cp-edit-mv]').forEach(b => {
       b.onclick = () => {
@@ -1429,6 +1455,7 @@
     upgradeArmory,
     setArmoryMoves,
     setArmoryNatureChip,
+    setArmoryHiddenAbility,
     rentLegendary,
     returnLegendary,
     formatLeft,
