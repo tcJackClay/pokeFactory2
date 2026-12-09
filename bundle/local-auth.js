@@ -207,6 +207,37 @@
     wrap.querySelector('.la-done').onclick = onContinue;
   }
 
+  // Dedicated immediate top-level modal overlay so auth/security modals never queue behind Settings (UI.modal)
+  function openOverlay({ className, body, onOpen }) {
+    return new Promise((resolve) => {
+      document.querySelectorAll('.la-overlay-root').forEach(n => n.remove());
+      const root = document.createElement('div');
+      root.className = 'modal-root open la-overlay-root';
+      root.style.zIndex = '10050';
+      const box = document.createElement('div');
+      box.className = `modal ${className || ''}`;
+      const bodyEl = document.createElement('div');
+      bodyEl.className = 'modal-body';
+      bodyEl.innerHTML = body;
+      box.appendChild(bodyEl);
+      root.appendChild(box);
+      document.body.appendChild(root);
+
+      let done = false;
+      const onKey = (ev) => { if (ev.key === 'Escape') close(false); };
+      function close(val) {
+        if (done) return;
+        done = true;
+        document.removeEventListener('keydown', onKey);
+        root.remove();
+        resolve(val);
+      }
+      root.addEventListener('click', (ev) => { if (ev.target === root) close(false); });
+      document.addEventListener('keydown', onKey);
+      if (onOpen) onOpen(box, close);
+    });
+  }
+
   function open(appScope, supabaseClient, initialTab = 'login') {
     if (appScope) ctx = appScope;
     if (supabaseClient) sb = supabaseClient;
@@ -248,10 +279,9 @@
       </div>
     </div>`;
 
-    return UI.modal({
+    return openOverlay({
       className: 'dexcard-modal la-modal-wrap',
       body,
-      actions: [],
       onOpen(el, close) {
         const closeBtn = el.querySelector('.dc-x');
         if (closeBtn) closeBtn.onclick = () => close(false);
@@ -374,10 +404,9 @@
       </div>
     </div>`;
 
-    return UI.modal({
+    return openOverlay({
       className: 'dexcard-modal la-modal-wrap',
       body,
-      actions: [],
       onOpen(el, close) {
         const closeBtn = el.querySelector('.dc-x');
         if (closeBtn) closeBtn.onclick = () => close(false);

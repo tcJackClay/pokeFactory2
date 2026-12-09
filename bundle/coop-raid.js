@@ -395,7 +395,18 @@
 
   function getBossLearnPool(bossId) {
     const dex = ctx.Game?.DEX?.[+bossId];
-    if (dex?.learnAll?.length) return dex.learnAll.slice();
+    if (dex?.learnAll?.length) {
+      const seen = new Set();
+      const out = [];
+      for (const item of dex.learnAll) {
+        const key = Array.isArray(item) ? item[1] : item;
+        if (typeof key === 'string' && key && !seen.has(key)) {
+          seen.add(key);
+          out.push(key);
+        }
+      }
+      if (out.length) return out;
+    }
     return (COOP_BOSSES[+bossId]?.defaultMoves || []).slice();
   }
 
@@ -1107,7 +1118,10 @@
       const shardCost = entry.freeRent && !rented ? 0 : (entry.rank >= 2 ? rules.rentShardsDiscount : rules.rentShards);
       const durHours = Math.round((entry.rank >= 3 ? rules.rank3DurationMs : rules.baseDurationMs) / 3600_000);
 
-      const moveNames = (entry.moves || []).map(k => ctx.MOVES?.[k]?.name || k).join(' / ');
+      const moveNames = (entry.moves || []).map(k => {
+        const key = Array.isArray(k) ? k[1] : k;
+        return ctx.MOVES?.[key]?.name || key;
+      }).join(' / ');
       const chipSelect = entry.rank >= 3
         ? `<label class="cp-chip-sel">总部性格芯片(免薄荷)：<select data-cp-chip="${id}">${NATURE_CHIPS.map(n => `<option value="${n.key}" ${entry.natureChip === n.key ? 'selected' : ''}>${esc(n.label)}</option>`).join('')}</select></label>`
         : `<small class="cp-dim">Lv.3 解锁总部性格芯片自由切换（不消耗私人薄荷）</small>`;

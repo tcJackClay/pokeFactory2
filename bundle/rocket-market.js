@@ -149,8 +149,9 @@
   ];
 
   const SUPPLY_CATALOG = [
-    { item: 'exp-candy-l',  qty: 1, cost: 8  },
+    { item: 'exp-candy-m',  qty: 2, cost: 8  },
     { item: 'exp-candy-xl', qty: 1, cost: 18 },
+    { item: 'exp-candy-big',qty: 1, cost: 30 },
     { item: 'rare-candy',   qty: 1, cost: 25 },
     { item: 'fire-stone',   qty: 1, cost: 10 },
     { item: 'water-stone',  qty: 1, cost: 10 },
@@ -164,9 +165,8 @@
     { item: 'kings-rock',   qty: 1, cost: 15 },
     { item: 'metal-coat',   qty: 1, cost: 15 },
     { item: 'up-grade',     qty: 1, cost: 15 },
-    { item: 'ultra-ball',   qty: 5, cost: 6  },
-    { item: 'dusk-ball',    qty: 5, cost: 10 },
-    { item: 'timer-ball',   qty: 5, cost: 10 },
+    { item: 'great-ball',   qty: 5, cost: 5  },
+    { item: 'ultra-ball',   qty: 5, cost: 8  },
   ];
 
   // Smuggled Kanto Pokémon (Rocket signature + starters + fossils + rare Safari/Celadon picks to assist 150 Seen Dex!)

@@ -297,7 +297,7 @@ function computeVictoryRewards(room) {
       honorCoins += cCoins;
       shardQty += cShards;
       money += cMoney;
-      addItem('exp-candy-l', 2);
+      addItem('exp-candy-xl', 1);
       chests.push({ type: 'host', label: '自发红箱', honorCoins: cCoins, shards: cShards });
     }
 
@@ -309,7 +309,7 @@ function computeVictoryRewards(room) {
       honorCoins += cCoins;
       shardQty += cShards;
       money += cMoney;
-      addItem('exp-candy-l', 1);
+      addItem('exp-candy-xl', 1);
       addItem('ultra-ball', 3);
       chests.push({ type: 'mvp', label: 'MVP 红箱', honorCoins: cCoins, shards: cShards });
     } else if (p.uid === viceUid) {
