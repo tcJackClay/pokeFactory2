@@ -450,16 +450,17 @@
     return mult;
   }
 
-  function addStages(battle, mon, boosts) {
+  function addStages(battle, mon, boosts, fromFoe = false) {
     const st = getBState(battle);
     if (!st || !mon?.uid) return [];
+    const effBoosts = ctx.ABILITIES?.adjustStageBoosts ? ctx.ABILITIES.adjustStageBoosts(mon, boosts, fromFoe) : boosts;
     let cur = st.stages.get(mon.uid);
     if (!cur) {
       cur = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
       st.stages.set(mon.uid, cur);
     }
     const applied = [];
-    for (const [k, delta] of Object.entries(boosts)) {
+    for (const [k, delta] of Object.entries(effBoosts)) {
       const prev = cur[k] || 0;
       const next = Math.max(-6, Math.min(6, prev + delta));
       if (next !== prev) {
@@ -468,6 +469,11 @@
       }
     }
     return applied;
+  }
+
+  function setBattleWeather(battle, type, turns = 5) {
+    const st = getBState(battle);
+    if (st && type) st.weather = { type, left: turns };
   }
 
   function activeWeather(battle) {
@@ -560,6 +566,8 @@
     let eff = 1;
     for (const tp of tDex.types) eff *= ctx.TYPE_CHART?.[mv.type]?.[tp] ?? 1;
     if (eff === 0) return 0;
+    if (ctx.ABILITIES?.blocksType?.(battle, actor, target, mv.type, eff)) return 0;
+    if (mv.type === 'ground' && ctx.HELD_ITEMS?.blocksGround?.(battle, target)) return 0;
     const effClamped = Math.min(ctx.CONFIG?.TYPE_EFF_MAX || 2, Math.max(ctx.CONFIG?.TYPE_EFF_MIN || 0.25, eff));
 
     const aSt = Game.statsOf(actor);
@@ -1057,8 +1065,8 @@
     const tx = T();
     const out = [];
 
-    // 1. Leech Seed drain on mon
-    if (st && Game.curHp(mon) > 0 && st.seeded.has(mon.uid)) {
+    // 1. Leech Seed drain on mon (Magic Guard immune!)
+    if (st && Game.curHp(mon) > 0 && st.seeded.has(mon.uid) && !ctx.ABILITIES?.isImmuneToIndirect?.(mon)) {
       const seed = st.seeded.get(mon.uid);
       const isBossTarget = !isAlly && (battle.boss || mon.rageMax != null);
       const drain = Math.max(1, Math.floor(Game.maxHp(mon) / (isBossTarget ? 16 : 8)));
@@ -1089,9 +1097,9 @@
       if (newHp <= 0 && onKo) out.push(...onKo(battle, mon, isAlly));
     }
 
-    // 2. Sandstorm / Hail / Snow / Blizzard chip damage (1/16 max HP) — applies to BOTH move weather AND natural region weather!
+    // 2. Sandstorm / Hail / Snow / Blizzard chip damage (1/16 max HP; Magic Guard immune!)
     const curW = activeWeather(battle);
-    if (Game.curHp(mon) > 0 && (curW === 'sand' || curW === 'hail' || curW === 'snow' || curW === 'blizzard')) {
+    if (Game.curHp(mon) > 0 && !ctx.ABILITIES?.isImmuneToIndirect?.(mon) && (curW === 'sand' || curW === 'hail' || curW === 'snow' || curW === 'blizzard')) {
       const w = curW;
       const types = Game.DEX[mon.id]?.types || [];
       const isIceWeather = w === 'hail' || w === 'snow' || w === 'blizzard';
@@ -1123,6 +1131,11 @@
     // 3. Held Item turn-end triggers (Leftovers, Black Sludge, Lum Berry, White Herb)
     if (ctx.HELD_ITEMS?.turnEnd && Game.curHp(mon) > 0) {
       out.push(...ctx.HELD_ITEMS.turnEnd(battle, mon, isAlly, dealDmg, onKo));
+    }
+
+    // 4. Ability turn-end triggers (Speed Boost, Poison Heal, Rain Dish, Ice Body, Dry Skin, Solar Power)
+    if (ctx.ABILITIES?.turnEnd && Game.curHp(mon) > 0) {
+      out.push(...ctx.ABILITIES.turnEnd(battle, mon, isAlly, dealDmg, onKo));
     }
 
     return out;
@@ -1175,6 +1188,7 @@
     uiChips,
     weatherBadge,
     activeWeather,
+    setBattleWeather,
     arenaWeather,
     weatherDamageMult,
     isProtected,

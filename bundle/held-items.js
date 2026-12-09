@@ -142,7 +142,6 @@
     if (!isUnlocked()) return { ok: false, error: 'locked', msg: '推进至「城都地区」后解锁宝可梦道具装备系统！' };
     const mon = Game.getMon(monUid);
     if (!mon) return { ok: false, error: 'not_found' };
-    if (mon.lease) return { ok: false, error: 'leased', msg: '总部租赁神兽不可穿戴私人装备！' };
     const def = BY_ID[id];
     if (!def) return { ok: false, error: 'invalid' };
     if (mon.held === id) return { ok: true, same: true };
@@ -358,8 +357,8 @@
         dealDmg ? dealDmg(actor, rec) : (actor.hp = Math.max(0, Game.curHp(actor) - rec));
         logs.push({ kind: 'rockyHelmet', uid: actor.uid, damage: rec });
       }
-      // 5. Life Orb recoil (1/10 max HP)
-      if (actor.held === 'life-orb' && Game.curHp(actor) > 0) {
+      // 5. Life Orb recoil (1/10 max HP; Magic Guard immune!)
+      if (actor.held === 'life-orb' && Game.curHp(actor) > 0 && !ctx.ABILITIES?.isImmuneToIndirect?.(actor)) {
         const rec = Math.max(1, Math.floor(Game.maxHp(actor) / 10));
         dealDmg ? dealDmg(actor, rec) : (actor.hp = Math.max(0, Game.curHp(actor) - rec));
         logs.push({ kind: 'lifeOrb', uid: actor.uid, damage: rec });
@@ -476,10 +475,6 @@
     }
     const mon = Game.getMon(monUid);
     if (!mon) return Promise.resolve(false);
-    if (mon.lease) {
-      UI.toast?.('🚀 总部租赁神兽不可穿戴私人装备！', null, 'info');
-      return Promise.resolve(false);
-    }
 
     const esc = UI.esc || (s => String(s));
     const curDef = heldDef(mon);

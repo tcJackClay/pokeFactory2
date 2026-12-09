@@ -283,6 +283,17 @@
 
   function removeLeasedMonFromRoster(st, monUid) {
     if (!st || !monUid) return;
+    // Safely return any equipped Held Item to the player's bag before removing the leased mon!
+    const target = (st.mons || []).find(m => m && m.uid === monUid);
+    if (target?.held) {
+      if (ctx.HELD_ITEMS?.addToBag) ctx.HELD_ITEMS.addToBag(target.held, 1);
+      else {
+        st.items ||= {};
+        const k = `held-${target.held}`;
+        st.items[k] = (st.items[k] || 0) + 1;
+      }
+      target.held = null;
+    }
     st.mons = (st.mons || []).filter(m => m && m.uid !== monUid);
     if (Array.isArray(st.team)) st.team = st.team.filter(u => u !== monUid);
     if (Array.isArray(st.road)) st.road = st.road.filter(u => u !== monUid);

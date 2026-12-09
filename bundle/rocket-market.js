@@ -503,8 +503,17 @@
           const regOk = HI.regionUnlocked(reg);
           const list = HI.CATALOG.filter(it => it.region === reg);
           const title = HI.REGION_NAMES[reg] || reg;
+          // Hoenn (Gen III) bundles Ability Capsule right alongside Hoenn gear!
+          const capCard = (reg === 'hoenn' && ctx.ABILITIES) ? (() => {
+            const capOwned = ctx.Game?.itemCount?.('ability-capsule') || 0;
+            const capCan = regOk && tok >= 25;
+            return `<div class="rm-card ${regOk ? '' : 'rm-locked'}">
+              <div class="rm-top"><span style="font-size:24px">💊</span><div><b>特性胶囊</b><small>丰缘同步解锁：在常规特性 1↔2 之间自由切换 · ${tx.owned(capOwned)}</small></div></div>
+              <button class="btn small ${capCan ? 'gold' : 'outline'}" data-rm-item="ability-capsule" data-rm-qty="1" data-rm-cost="25" ${capCan ? '' : 'disabled'}>${tokIc} ${tx.buy(25)}</button>
+            </div>`;
+          })() : '';
           return `<div style="margin:8px 0 4px;font-size:13px;font-weight:800;opacity:.9">${esc(title)} ${regOk ? '<span style="color:#4ade80">✓ 已解锁</span>' : '<span style="color:#f4a261">🔒 进军该地区解锁</span>'}</div>
-          <div class="rm-grid">${list.map(it => {
+          <div class="rm-grid">${capCard}${list.map(it => {
             const owned = HI.countInBag(it.id);
             const can = regOk && tok >= it.cost;
             return `<div class="rm-card ${regOk ? '' : 'rm-locked'}">
