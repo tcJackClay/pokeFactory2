@@ -2,7 +2,6 @@
   'use strict';
 
   let ctx = global;
-  const BATTERY_KEY = 'mega-battery';
   const MAX_ENERGY = 100;
   const CALIBRATE_COST = 50;   // One-time energy cost to unlock a Mega Stone for battle overdrive
   const BATTLE_COST = 20;      // Energy spent per battle Mega Evolution trigger
@@ -316,9 +315,6 @@
 
   function bind(appScope) {
     if (appScope) ctx = appScope;
-    if (ctx.ITEM_NAMES) {
-      ctx.ITEM_NAMES[BATTERY_KEY] = 'Mega 超频电池 (+50 能量)';
-    }
     // Revert any lingering mid-battle Mega transform on startup
     try { revertAll(); } catch {}
     if (!tickTimer && typeof setInterval !== 'undefined') {
@@ -329,7 +325,6 @@
   }
 
   global.MEGA_GEAR = {
-    BATTERY_KEY,
     MAX_ENERGY,
     CALIBRATE_COST,
     BATTLE_COST,
