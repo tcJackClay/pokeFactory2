@@ -82,7 +82,12 @@
 .ai-weather-pill.w-sun{background:linear-gradient(135deg,#ff7b00,#ffb703);color:#1b1b22;text-shadow:none}
 .ai-weather-pill.w-rain{background:linear-gradient(135deg,#0077b6,#00b4d8)}
 .ai-weather-pill.w-sand{background:linear-gradient(135deg,#b08968,#ddb892);color:#1b1b22;text-shadow:none}
-.ai-weather-pill.w-hail{background:linear-gradient(135deg,#48cae4,#caf0f8);color:#1b1b22;text-shadow:none}
+.ai-weather-pill.w-hail,.ai-weather-pill.w-snow{background:linear-gradient(135deg,#48cae4,#caf0f8);color:#1b1b22;text-shadow:none}
+.ai-weather-pill.w-blizzard{background:linear-gradient(135deg,#0096c7,#90e0ef);color:#1b1b22;text-shadow:none}
+.ai-weather-pill.w-storm{background:linear-gradient(135deg,#3a0ca3,#4361ee)}
+.ai-weather-pill.w-ash{background:linear-gradient(135deg,#6c1d1d,#b5492c)}
+.ai-weather-pill.w-fog{background:linear-gradient(135deg,#4a4e69,#9a8c98)}
+.ai-weather-pill.w-gale,.ai-weather-pill.w-breeze{background:linear-gradient(135deg,#2a9d8f,#76c893);color:#1b1b22;text-shadow:none}
 
 
 /* === POKEFACTORY TEAM ROCKET CONQUEST THEME === */

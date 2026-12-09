@@ -86,19 +86,29 @@
     'zh-Hans': {
       stat: { atk: '攻击', def: '防御', spa: '特攻', spd: '特防', spe: '速度' },
       shortStat: { atk: '攻', def: '防', spa: '特攻', spd: '特防', spe: '速' },
-      weatherName: { rain: '下雨', sun: '大晴天', sand: '沙暴', hail: '冰雹' },
-      weatherIcon: { rain: '🌧', sun: '☀️', sand: '🌪', hail: '❄️' },
+      weatherName: {
+        rain: '下雨', storm: '雷暴', sun: '大晴天', sand: '沙暴',
+        hail: '冰雹', snow: '降雪', blizzard: '暴风雪',
+        ash: '火山灰', fog: '大雾', breeze: '微风', gale: '狂风',
+      },
+      weatherIcon: {
+        rain: '🌧', storm: '⛈️', sun: '☀️', sand: '🌪',
+        hail: '❄️', snow: '❄️', blizzard: '🌨️',
+        ash: '🌋', fog: '🌫️', breeze: '🍃', gale: '🌬️',
+      },
       chipProtect: '🛡守住',
       chipProtectTip: '守住生效中：抵挡本回合所有攻击',
       chipSeed: '🌱寄生',
       chipSeedTip: '寄生种子：回合末被吸取体力',
       weatherTurn: (icon, name, left) => `${icon} ${name} · ${left}回合`,
+      weatherMapTime: (icon, name, mmss) => `${icon} ${name} · 全图 ${mmss}`,
+      weatherRegion: (icon, name) => `${icon} ${name} · 地区天气`,
       descBuff: b => '强化 · ' + Object.entries(b).map(([k, v]) => `${tStat(k)} +${v}阶`).join(' / '),
-      descHeal: w => w ? '回复 · 回复 HP（晴天 66% / 常规 50%）' : '回复 · 回复 50% 最大 HP',
+      descHeal: w => w ? '回复 · 回复 HP（晴天 66% / 常规 50% / 恶劣天气 25%）' : '回复 · 回复 50% 最大 HP',
       descRest: '回复 · 回满 HP 并清除异常，进入睡眠',
       descProtect: '防御 · 抵挡本回合所有攻击含群攻（冷却 2 回合）',
       descSeed: '消耗 · 寄生目标，每回合吸取 HP（草系免疫）',
-      descWeather: w => `天气 · 开启${tWeather(w)} 5 回合`,
+      descWeather: w => `天气 · 改变整个当前地区地图天气为${tWeather(w)}（持续 5 分钟 / 战斗至少 5 回合）`,
       spreadLabelFoes: ' · 群攻(敌方全体)',
       spreadLabelAll: ' · 群攻(波及队友)',
       logBuff: (m, mv, txt) => `<b>${m}</b> 使用了 ${mv}！${txt}！`,
@@ -110,6 +120,7 @@
       logSeedImmune: (tgt) => `寄生种子对 <b>${tgt}</b> 没有效果…`,
       logSeedDrain: (tgt, d, h) => `寄生种子吸取了 <b>${tgt}</b> ${d} 点体力（己方回复 ${h} 点）！`,
       logWeather: (m, mv, w) => `<b>${m}</b> 使用了 ${mv}，场上变成了<b>${w}</b>天气！`,
+      logWeatherMap: (m, mv, w) => `<b>${m}</b> 使用了 ${mv}，整个地区的地图天气变成了<b>${w}</b>（持续 5 分钟）！`,
       logWeatherTick: (m, w, d) => `<b>${m}</b> 受到了${w}的伤害（-${d}）！`,
       logWeatherEnd: (w) => `场上的${w}天气结束了。`,
       logSpreadFoes: (actor, mv) => `${actor} 使出了 <b>${mv}</b>！（敌方全体攻击！）`,
@@ -122,19 +133,29 @@
     en: {
       stat: { atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe' },
       shortStat: { atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe' },
-      weatherName: { rain: 'Rain', sun: 'Harsh Sunlight', sand: 'Sandstorm', hail: 'Hail' },
-      weatherIcon: { rain: '🌧', sun: '☀️', sand: '🌪', hail: '❄️' },
+      weatherName: {
+        rain: 'Rain', storm: 'Thunderstorm', sun: 'Harsh Sunlight', sand: 'Sandstorm',
+        hail: 'Hail', snow: 'Snow', blizzard: 'Blizzard',
+        ash: 'Volcanic Ash', fog: 'Fog', breeze: 'Breeze', gale: 'Gale',
+      },
+      weatherIcon: {
+        rain: '🌧', storm: '⛈️', sun: '☀️', sand: '🌪',
+        hail: '❄️', snow: '❄️', blizzard: '🌨️',
+        ash: '🌋', fog: '🌫️', breeze: '🍃', gale: '🌬️',
+      },
       chipProtect: '🛡Protect',
       chipProtectTip: 'Protected from all attacks until next turn',
       chipSeed: '🌱Seeded',
       chipSeedTip: 'Leech Seed drains HP at end of turn',
       weatherTurn: (icon, name, left) => `${icon} ${name} · ${left}T`,
+      weatherMapTime: (icon, name, mmss) => `${icon} ${name} · Map ${mmss}`,
+      weatherRegion: (icon, name) => `${icon} ${name} · Region`,
       descBuff: b => 'Setup · ' + Object.entries(b).map(([k, v]) => `${tStat(k)} +${v}`).join(' / '),
-      descHeal: w => w ? 'Heal · Restores HP (66% Sun / 50% Normal)' : 'Heal · Restores 50% Max HP',
+      descHeal: w => w ? 'Heal · Restores HP (66% Sun / 50% Normal / 25% Harsh)' : 'Heal · Restores 50% Max HP',
       descRest: 'Heal · Full HP & cures status, then sleeps',
       descProtect: 'Defense · Blocks all incoming hits this turn (2-turn CD)',
       descSeed: 'Drain · Drains target HP every turn (Grass immune)',
-      descWeather: w => `Weather · Sets ${tWeather(w)} for 5 turns`,
+      descWeather: w => `Weather · Changes the entire region map weather to ${tWeather(w)} (5 min)`,
       spreadLabelFoes: ' · AoE (All Foes)',
       spreadLabelAll: ' · AoE (Hits Allies)',
       logBuff: (m, mv, txt) => `<b>${m}</b> used ${mv}! ${txt}!`,
@@ -146,6 +167,7 @@
       logSeedImmune: (tgt) => `Leech Seed doesn't affect <b>${tgt}</b>…`,
       logSeedDrain: (tgt, d, h) => `Leech Seed sapped ${d} HP from <b>${tgt}</b> (+${h} HP)!`,
       logWeather: (m, mv, w) => `<b>${m}</b> used ${mv}! ${w} began!`,
+      logWeatherMap: (m, mv, w) => `<b>${m}</b> used ${mv}! The entire region map weather shifted to <b>${w}</b> (5 min)!`,
       logWeatherTick: (m, w, d) => `<b>${m}</b> is buffeted by ${w} (-${d})!`,
       logWeatherEnd: (w) => `The ${w} subsided.`,
       logSpreadFoes: (actor, mv) => `${actor} used <b>${mv}</b>! (Hits all foes!)`,
@@ -369,24 +391,63 @@
     return chips;
   }
 
-  // Active weather badge descriptor for top of arena
+  function currentMapNode() {
+    const adv = ctx.Adventure?.state;
+    return adv?.nodes?.[adv.node] || null;
+  }
+
+  function formatMmSs(ms) {
+    const sec = Math.max(0, Math.ceil(ms / 1000));
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  }
+
+  // Active weather badge descriptor for top of arena (unified: map override > battle move > natural region weather)
   function weatherBadge(battle) {
-    const st = battle && battleStates.get(battle);
-    if (!st?.weather || st.weather.left <= 0) return null;
     const tx = T();
-    const w = st.weather.type;
-    const icon = tx.weatherIcon[w] || '';
-    const name = tWeather(w);
-    return {
-      type: w,
-      left: st.weather.left,
-      label: tx.weatherTurn(icon, name, st.weather.left),
-    };
+    const node = currentMapNode();
+    const mapOv = ctx.WEATHER?.mapOverride?.(node) || null;
+    if (mapOv && mapOv.leftMs > 0) {
+      const w = mapOv.key;
+      return {
+        type: w,
+        left: Math.ceil(mapOv.leftMs / 1000),
+        source: 'mapOverride',
+        label: tx.weatherMapTime(tx.weatherIcon[w] || '', tWeather(w), formatMmSs(mapOv.leftMs)),
+      };
+    }
+    const st = battle && battleStates.get(battle);
+    if (st?.weather && st.weather.left > 0) {
+      const w = st.weather.type;
+      return {
+        type: w,
+        left: st.weather.left,
+        source: 'battle',
+        label: tx.weatherTurn(tx.weatherIcon[w] || '', tWeather(w), st.weather.left),
+      };
+    }
+    const regW = ctx.WEATHER?.current?.(node) || null;
+    if (regW) {
+      return {
+        type: regW,
+        left: null,
+        source: 'region',
+        label: tx.weatherRegion(tx.weatherIcon[regW] || '', tWeather(regW)),
+      };
+    }
+    return null;
   }
 
   function stageMult(battle, mon, stat) {
     const s = getStage(battle, mon, stat);
-    return s ? stageToMult(s) : 1;
+    let mult = s ? stageToMult(s) : 1;
+    // Official regional/battle weather defense bonuses: Sandstorm boosts Rock SpD; Snow/Hail boosts Ice Def
+    if (mon && (stat === 'spd' || stat === 'def')) {
+      const w = activeWeather(battle);
+      const types = ctx.Game?.DEX?.[mon.id]?.types || [];
+      if (w === 'sand' && stat === 'spd' && types.includes('rock')) mult *= 1.35;
+      if ((w === 'hail' || w === 'snow' || w === 'blizzard') && stat === 'def' && types.includes('ice')) mult *= 1.35;
+    }
+    return mult;
   }
 
   function addStages(battle, mon, boosts) {
@@ -411,14 +472,31 @@
 
   function activeWeather(battle) {
     const st = battle && battleStates.get(battle);
-    return st?.weather?.left > 0 ? st.weather.type : null;
+    if (st?.weather?.left > 0) return st.weather.type;
+    const node = currentMapNode();
+    return ctx.WEATHER?.current?.(node) || null;
+  }
+
+  // Visual weather key for arena background particles (Mt(s) in app.js)
+  function arenaWeather(battle, node) {
+    const st = battle && battleStates.get(battle);
+    if (st?.weather?.left > 0) {
+      return st.weather.type === 'hail' ? 'snow' : st.weather.type;
+    }
+    return ctx.WEATHER?.current?.(node || currentMapNode()) || null;
   }
 
   function weatherDamageMult(battle, moveType, fallbackMult = 1) {
     const w = activeWeather(battle);
     if (!w) return fallbackMult;
+    // Unified damage multipliers for BOTH natural region weather and move-cast map weather
     if (w === 'rain') return moveType === 'water' ? 1.5 : moveType === 'fire' ? 0.5 : 1;
+    if (w === 'storm') return moveType === 'water' ? 1.35 : moveType === 'electric' ? 1.25 : moveType === 'fire' ? 0.6 : 1;
     if (w === 'sun') return moveType === 'fire' ? 1.5 : moveType === 'water' ? 0.5 : 1;
+    if (w === 'blizzard') return moveType === 'ice' ? 1.25 : moveType === 'fire' ? 0.75 : 1;
+    if (w === 'ash') return moveType === 'fire' ? 1.2 : moveType === 'ground' ? 1.15 : moveType === 'water' ? 0.85 : 1;
+    if (w === 'fog') return moveType === 'ghost' ? 1.2 : moveType === 'psychic' ? 1.1 : 1;
+    if (w === 'gale') return moveType === 'flying' ? 1.2 : moveType === 'dragon' ? 1.1 : 1;
     return 1;
   }
 
@@ -711,7 +789,12 @@
     for (const mk of moves) {
       const def = TACTICAL[mk];
       if (!def || def.kind !== 'weather') continue;
-      if (curW === def.weather || isOnCooldown(battle, actor, mk)) continue;
+      const sameFamily =
+        (def.weather === 'rain' && (curW === 'rain' || curW === 'storm')) ||
+        (def.weather === 'sun' && curW === 'sun') ||
+        (def.weather === 'sand' && curW === 'sand') ||
+        (def.weather === 'hail' && (curW === 'hail' || curW === 'snow' || curW === 'blizzard'));
+      if (sameFamily || isOnCooldown(battle, actor, mk)) continue;
 
       if (def.weather === 'rain' && moves.some(k => MOVES[k]?.type === 'water' && Game.movePower(k, actor) > 0)) return mk;
       if (def.weather === 'sun' && moves.some(k => (MOVES[k]?.type === 'fire' && Game.movePower(k, actor) > 0) || k === 'synthesis' || k === 'moonlight')) return mk;
@@ -893,7 +976,7 @@
       if (def.weatherScale) {
         const w = activeWeather(battle);
         if (w === 'sun') ratio = 2 / 3;
-        else if (w === 'rain' || w === 'sand' || w === 'hail') ratio = 0.25;
+        else if (w === 'rain' || w === 'storm' || w === 'sand' || w === 'hail' || w === 'snow' || w === 'blizzard') ratio = 0.25;
       }
       // Prevent inflated-HP enemies (e.g. raid/legend bosses with hpMult > 1) from healing multiple Pokémon bars
       if (foeHpMult > 1) ratio = Math.max(0.12, ratio / foeHpMult);
@@ -951,26 +1034,29 @@
 
     if (def.kind === 'weather') {
       getBState(battle).weather = { type: def.weather, left: def.turns };
+      const mapUpdated = !!ctx.WEATHER?.setMapWeather?.(def.weather, 5 * 60_000);
       battle.calm = 0;
       baseEv.tacticalTarget = 'self';
-      baseEv.tacticalText = tx.logWeather(aName, mvName, tWeather(def.weather));
+      baseEv.tacticalText = mapUpdated
+        ? tx.logWeatherMap(aName, mvName, tWeather(def.weather))
+        : tx.logWeather(aName, mvName, tWeather(def.weather));
       return [baseEv];
     }
 
     return [baseEv];
   }
 
-  // Round-end effects for an acting mon: Leech Seed drain & Sandstorm/Hail chip damage
+  // Round-end effects for an acting mon: Leech Seed drain & Sandstorm/Hail/Snow/Blizzard chip damage
   function turnEnd(battle, mon, isAlly, dealDmg, onKo) {
-    const st = battle && battleStates.get(battle);
-    if (!st || !mon) return [];
+    if (!battle || !mon) return [];
+    const st = battleStates.get(battle);
     const Game = ctx.Game;
     const esc = ctx.UI?.esc || (s => String(s));
     const tx = T();
     const out = [];
 
     // 1. Leech Seed drain on mon
-    if (Game.curHp(mon) > 0 && st.seeded.has(mon.uid)) {
+    if (st && Game.curHp(mon) > 0 && st.seeded.has(mon.uid)) {
       const seed = st.seeded.get(mon.uid);
       const isBossTarget = !isAlly && (battle.boss || mon.rageMax != null);
       const drain = Math.max(1, Math.floor(Game.maxHp(mon) / (isBossTarget ? 16 : 8)));
@@ -1001,13 +1087,15 @@
       if (newHp <= 0 && onKo) out.push(...onKo(battle, mon, isAlly));
     }
 
-    // 2. Sandstorm / Hail chip damage (1/16 max HP)
-    if (Game.curHp(mon) > 0 && st.weather && st.weather.left > 0) {
-      const w = st.weather.type;
+    // 2. Sandstorm / Hail / Snow / Blizzard chip damage (1/16 max HP) — applies to BOTH move weather AND natural region weather!
+    const curW = activeWeather(battle);
+    if (Game.curHp(mon) > 0 && (curW === 'sand' || curW === 'hail' || curW === 'snow' || curW === 'blizzard')) {
+      const w = curW;
       const types = Game.DEX[mon.id]?.types || [];
+      const isIceWeather = w === 'hail' || w === 'snow' || w === 'blizzard';
       const immune = w === 'sand'
         ? types.some(tp => tp === 'rock' || tp === 'ground' || tp === 'steel')
-        : w === 'hail'
+        : isIceWeather
           ? types.includes('ice')
           : true;
       if (!immune) {
@@ -1019,7 +1107,7 @@
           type: 'status',
           uid: mon.uid,
           side: isAlly ? 'ally' : 'enemy',
-          status: w === 'hail' ? 'freeze' : 'burn',
+          status: isIceWeather ? 'freeze' : 'burn',
           what: 'hurt',
           damage: chip,
           hp: newHp,
@@ -1080,6 +1168,7 @@
     uiChips,
     weatherBadge,
     activeWeather,
+    arenaWeather,
     weatherDamageMult,
     isProtected,
     consumeProtect,
