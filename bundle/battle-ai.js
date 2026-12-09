@@ -811,7 +811,8 @@
     if (hasLethal) return null;
 
     const Game = ctx.Game;
-    const moves = actorMoves(actor);
+    const rawMoves = actorMoves(actor);
+    const moves = ctx.HELD_ITEMS?.filterBattleMoves ? ctx.HELD_ITEMS.filterBattleMoves(battle, actor, rawMoves) : rawMoves;
     if (!moves.length) return null;
 
     const aMaxHp = Math.max(1, Game.maxHp(actor));
@@ -1033,8 +1034,9 @@
     }
 
     if (def.kind === 'weather') {
-      getBState(battle).weather = { type: def.weather, left: def.turns };
-      const mapUpdated = !!ctx.WEATHER?.setMapWeather?.(def.weather, 5 * 60_000);
+      const wd = ctx.HELD_ITEMS?.weatherDuration ? ctx.HELD_ITEMS.weatherDuration(actor, def.weather) : { turns: def.turns, mapMs: 5 * 60_000 };
+      getBState(battle).weather = { type: def.weather, left: wd.turns };
+      const mapUpdated = !!ctx.WEATHER?.setMapWeather?.(def.weather, wd.mapMs);
       battle.calm = 0;
       baseEv.tacticalTarget = 'self';
       baseEv.tacticalText = mapUpdated
@@ -1116,6 +1118,11 @@
         });
         if (newHp <= 0 && onKo) out.push(...onKo(battle, mon, isAlly));
       }
+    }
+
+    // 3. Held Item turn-end triggers (Leftovers, Black Sludge, Lum Berry, White Herb)
+    if (ctx.HELD_ITEMS?.turnEnd && Game.curHp(mon) > 0) {
+      out.push(...ctx.HELD_ITEMS.turnEnd(battle, mon, isAlly, dealDmg, onKo));
     }
 
     return out;

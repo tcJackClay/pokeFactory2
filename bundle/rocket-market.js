@@ -16,6 +16,7 @@
       tabMints: '性格薄荷',
       tabItems: '养成物资',
       tabCoop: '共斗物资',
+      tabGear: '战术装备',
       tabMons: '走私精灵',
       tabRecycle: '总部回收',
       kantoProg: (n, t) => `关都见闻图鉴：<b>${n} / ${t}</b>`,
@@ -55,6 +56,7 @@
       tabMints: '性格薄荷',
       tabItems: '養成物資',
       tabCoop: '共鬥物資',
+      tabGear: '戰術裝備',
       tabMons: '走私精靈',
       tabRecycle: '總部回收',
       kantoProg: (n, t) => `關都見聞圖鑑：<b>${n} / ${t}</b>`,
@@ -94,6 +96,7 @@
       tabMints: 'Mints',
       tabItems: 'Supplies',
       tabCoop: 'Co-op Gear',
+      tabGear: 'Held Items',
       tabMons: 'Smuggled Mons',
       tabRecycle: 'HQ Recycle',
       kantoProg: (n, t) => `Kanto Pokédex Seen: <b>${n} / ${t}</b>`,
@@ -372,7 +375,7 @@
       let keptOne = false;
       for (const m of sorted) {
         if (!keptOne) { keptOne = true; continue; }
-        if (m.shiny || m.lease || protectedUids.has(m.uid) || m.nature) continue;
+        if (m.shiny || m.lease || m.held || protectedUids.has(m.uid) || m.nature) continue;
         out.push(m);
       }
     }
@@ -490,6 +493,27 @@
           <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-coop="${idx}" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
         </div>`;
       }).join('')}</div>`;
+    } else if (activeTab === 'gear') {
+      const HI = ctx.HELD_ITEMS;
+      if (!HI) {
+        bodyHtml = '<div class="rm-recycle"><p>战术装备模块未加载。</p></div>';
+      } else {
+        const groups = ['johto', 'hoenn', 'sinnoh', 'unova', 'kalos'];
+        bodyHtml = groups.map(reg => {
+          const regOk = HI.regionUnlocked(reg);
+          const list = HI.CATALOG.filter(it => it.region === reg);
+          const title = HI.REGION_NAMES[reg] || reg;
+          return `<div style="margin:8px 0 4px;font-size:13px;font-weight:800;opacity:.9">${esc(title)} ${regOk ? '<span style="color:#4ade80">✓ 已解锁</span>' : '<span style="color:#f4a261">🔒 进军该地区解锁</span>'}</div>
+          <div class="rm-grid">${list.map(it => {
+            const owned = HI.countInBag(it.id);
+            const can = regOk && tok >= it.cost;
+            return `<div class="rm-card ${regOk ? '' : 'rm-locked'}">
+              <div class="rm-top"><span style="font-size:24px">${it.icon}</span><div><b>${esc(it.name)}</b><small>${esc(it.desc)} · ${tx.owned(owned)}</small></div></div>
+              <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-gear="${it.id}" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
+            </div>`;
+          }).join('')}</div>`;
+        }).join('');
+      }
     } else if (activeTab === 'mons') {
       bodyHtml = `<div class="rm-grid">${MON_CATALOG.map(it => {
         const dex = ctx.Game?.DEX?.[it.id];
@@ -537,6 +561,7 @@
       <div class="rm-hint">${esc(tx.earnHint)}</div>
       <div class="rm-tabs">
         <button class="rm-tab ${activeTab === 'coop' ? 'on' : ''}" data-rm-tab="coop">${esc(tx.tabCoop)}</button>
+        <button class="rm-tab ${activeTab === 'gear' ? 'on' : ''}" data-rm-tab="gear">${esc(tx.tabGear)}</button>
         <button class="rm-tab ${activeTab === 'mints' ? 'on' : ''}" data-rm-tab="mints">${esc(tx.tabMints)}</button>
         <button class="rm-tab ${activeTab === 'items' ? 'on' : ''}" data-rm-tab="items">${esc(tx.tabItems)}</button>
         <button class="rm-tab ${activeTab === 'mons' ? 'on' : ''}" data-rm-tab="mons">${esc(tx.tabMons)}</button>
@@ -559,6 +584,19 @@
     });
     root.querySelectorAll('[data-rm-coop]').forEach(btn => {
       btn.onclick = () => buyCoopGear(COOP_CATALOG[+btn.dataset.rmCoop]);
+    });
+    root.querySelectorAll('[data-rm-gear]').forEach(btn => {
+      btn.onclick = () => {
+        const HI = ctx.HELD_ITEMS;
+        const def = HI?.BY_ID?.[btn.dataset.rmGear];
+        if (!def || !HI.isItemUnlocked(def.id)) return;
+        if (!spend(def.cost)) { ctx.UI?.toast?.(tx.notEnough, null, 'error'); return; }
+        HI.addToBag(def.id, 1);
+        ctx.Game?.save?.();
+        ctx.UI?.toast?.(tx.boughtItem(def.name, 1), 'assets/items/rocket-token.svg', 'reward');
+        ctx.App?.refresh?.();
+        render();
+      };
     });
     const recBtn = root.querySelector('#rm-recycle-btn');
     if (recBtn) {
