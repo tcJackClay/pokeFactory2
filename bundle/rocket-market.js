@@ -1,0 +1,490 @@
+(function (global) {
+  'use strict';
+
+  let ctx = global;
+  let activeTab = 'mints';
+  let showMissing = false;
+
+  const TOKEN_KEY = 'rocket-token';
+  const KANTO_SEEN_GOAL = 150;
+
+  const TEXT = {
+    'zh-Hans': {
+      tokenName: '火箭队战功币',
+      title: '火箭队内部补给黑市',
+      help: '击败训练家、道馆馆主、传说头目、首次遇见新图鉴宝可梦或回收多余宝可梦均可获得「火箭队战功币」，用于兑换折扣性格薄荷、进化道具与走私稀有宝可梦。',
+      tabMints: '性格薄荷',
+      tabItems: '养成物资',
+      tabMons: '走私精灵',
+      tabRecycle: '总部回收',
+      kantoProg: (n, t) => `关都见闻图鉴：<b>${n} / ${t}</b>`,
+      kantoDone: '✓ 已集齐 150 种关都见闻，击败关都联盟即可进军城都！',
+      kantoTip: '点亮 150 种关都图鉴（只需在战斗或获取中见过，无需全部捕捉）即可解锁城都！',
+      btnMissing: n => showMissing ? '收起未见清单' : `查看未见图鉴 (${n})`,
+      missingEmpty: '关都 #001~#150 已全部见过！',
+      buy: c => `兑换 · ${c}`,
+      boughtItem: (n, q) => `兑换成功：获得 ${n}${q > 1 ? ` ×${q}` : ''}！`,
+      boughtMon: n => `走私交付完成：${n} 已加入你的火箭队宝可梦库！`,
+      notEnough: '火箭队战功币不足！击败训练家/道馆、点亮新图鉴或回收多余宝可梦获取。',
+      tagUnseen: '未见 ✦',
+      tagSeen: '已见',
+      owned: n => `持有 ${n}`,
+      recycleTitle: '上交多余重复宝可梦换取战功币',
+      recycleDesc: '安全规则：自动保留队伍中、育儿屋、地下探险、闪光、传说/幻兽、超级进化以及每个物种等级最高的那 1 只，仅回收多余的普通重复个体（每只 +3 战功币）。',
+      recycleCount: (n, tok) => `当前可安全回收 <b>${n}</b> 只多余宝可梦，共可得 <b>+${tok}</b> 火箭队战功币`,
+      recycleBtn: '一键上交回收',
+      recycleNone: '当前电脑中没有可安全回收的多余重复宝可梦。',
+      recycleDone: (n, tok) => `已向火箭队总部上交 ${n} 只重复宝可梦，获得 +${tok} 火箭队战功币！`,
+      earnHint: '获取途径：训练家 +1 / 道馆 +8（首通 +15） / 传说首领 +10 / 首次遇见新图鉴 +2 / 回收重复宠 +3',
+      lockJohto: (n, t, leagueDone) => leagueDone
+        ? `关都见闻图鉴 ${n}/${t}（只需见过，无需捕捉）`
+        : `征服关都联盟并遇见关都图鉴 ${n}/${t}`,
+    },
+    'zh-Hant': {
+      tokenName: '火箭隊戰功幣',
+      title: '火箭隊內部補給黑市',
+      help: '擊敗訓練家、道館館主、傳說頭目、首次遇見新圖鑑寶可夢或回收多餘寶可夢均可獲得「火箭隊戰功幣」，用於兌換折扣性格薄荷、進化道具與走私稀有寶可夢。',
+      tabMints: '性格薄荷',
+      tabItems: '養成物資',
+      tabMons: '走私精靈',
+      tabRecycle: '總部回收',
+      kantoProg: (n, t) => `關都見聞圖鑑：<b>${n} / ${t}</b>`,
+      kantoDone: '✓ 已集齊 150 種關都見聞，擊敗關都聯盟即可進軍城都！',
+      kantoTip: '點亮 150 種關都圖鑑（只需見過，無需全部捕捉）即可解鎖城都！',
+      btnMissing: n => showMissing ? '收起未見清單' : `查看未見圖鑑 (${n})`,
+      missingEmpty: '關都 #001~#150 已全部見過！',
+      buy: c => `兌換 · ${c}`,
+      boughtItem: (n, q) => `兌換成功：獲得 ${n}${q > 1 ? ` ×${q}` : ''}！`,
+      boughtMon: n => `走私交付完成：${n} 已加入你的火箭隊寶可夢庫！`,
+      notEnough: '火箭隊戰功幣不足！',
+      tagUnseen: '未見 ✦',
+      tagSeen: '已見',
+      owned: n => `持有 ${n}`,
+      recycleTitle: '上交多餘重複寶可夢換取戰功幣',
+      recycleDesc: '自動保留隊伍中、培育屋、地下探險、異色、傳說/幻獸、超級進化以及每個物種最高等級的 1 隻（每隻 +3 戰功幣）。',
+      recycleCount: (n, tok) => `目前可安全回收 <b>${n}</b> 隻多餘寶可夢，共可得 <b>+${tok}</b> 火箭隊戰功幣`,
+      recycleBtn: '一鍵上交回收',
+      recycleNone: '目前電腦中沒有可回收的多餘重複寶可夢。',
+      recycleDone: (n, tok) => `已上交 ${n} 隻重複寶可夢，獲得 +${tok} 火箭隊戰功幣！`,
+      earnHint: '獲取途徑：訓練家 +1 / 道館 +8（首通 +15） / 傳說首領 +10 / 首次遇見新圖鑑 +2 / 回收重複寵 +3',
+      lockJohto: (n, t, leagueDone) => leagueDone
+        ? `關都見聞圖鑑 ${n}/${t}（只需見過，無需捕捉）`
+        : `征服關都聯盟並遇見關都圖鑑 ${n}/${t}`,
+    },
+    en: {
+      tokenName: 'Rocket Token',
+      title: 'Team Rocket Black Market',
+      help: 'Earn Rocket Tokens by defeating Trainers, Gym Leaders, Legendary Bosses, seeing new Pokédex species, or recycling duplicate PC Pokémon. Exchange them for discounted Mints, evolution items, and smuggled rare Pokémon.',
+      tabMints: 'Mints',
+      tabItems: 'Supplies',
+      tabMons: 'Smuggled Mons',
+      tabRecycle: 'HQ Recycle',
+      kantoProg: (n, t) => `Kanto Pokédex Seen: <b>${n} / ${t}</b>`,
+      kantoDone: '✓ All 150 Kanto species seen! Beat Kanto League to invade Johto!',
+      kantoTip: 'See all 150 Kanto Pokémon (#1–#150, catching not required) to unlock Johto!',
+      btnMissing: n => showMissing ? 'Hide Unseen' : `Unseen List (${n})`,
+      missingEmpty: 'All Kanto #001–#150 species have been seen!',
+      buy: c => `Trade · ${c}`,
+      boughtItem: (n, q) => `Received ${n}${q > 1 ? ` ×${q}` : ''}!`,
+      boughtMon: n => `Smuggled delivery: ${n} joined your Rocket PC!`,
+      notEnough: 'Not enough Rocket Tokens!',
+      tagUnseen: 'UNSEEN ✦',
+      tagSeen: 'Seen',
+      owned: n => `Owned ${n}`,
+      recycleTitle: 'Donate Duplicate Pokémon for Rocket Tokens',
+      recycleDesc: 'Safely keeps your team, Pension, Underground, Shiny, Legendary/Mythical, Mega, and your highest-level copy of every species (+3 Tokens per extra duplicate).',
+      recycleCount: (n, tok) => `Ready to recycle <b>${n}</b> extra duplicates for <b>+${tok}</b> Rocket Tokens`,
+      recycleBtn: 'Recycle Duplicates',
+      recycleNone: 'No extra duplicate Pokémon available to recycle.',
+      recycleDone: (n, tok) => `Donated ${n} duplicates to Rocket HQ for +${tok} Rocket Tokens!`,
+      earnHint: 'Earn: Trainer +1 / Gym +8 (First +15) / Boss +10 / New Seen Dex +2 / Recycle +3',
+      lockJohto: (n, t, leagueDone) => leagueDone
+        ? `Kanto Seen Dex ${n}/${t} (no capture needed)`
+        : `Beat Kanto League & See ${n}/${t} Kanto Dex`,
+    },
+  };
+
+  function getLang() {
+    const l = ctx.I18n?.lang || ctx.LANG_PICK?.lang || global.LANG_PICK?.lang || 'zh-Hans';
+    return TEXT[l] ? l : (l.startsWith('zh') ? 'zh-Hans' : 'en');
+  }
+  function T() { return TEXT[getLang()] || TEXT.en; }
+
+  const MINT_CATALOG = [
+    { item: 'mint-adamant', cost: 12 },
+    { item: 'mint-jolly',   cost: 12 },
+    { item: 'mint-modest',  cost: 12 },
+    { item: 'mint-timid',   cost: 12 },
+    { item: 'mint-bold',    cost: 12 },
+    { item: 'mint-calm',    cost: 12 },
+    { item: 'mint-impish',  cost: 12 },
+    { item: 'mint-careful', cost: 12 },
+    { item: 'mint-brave',   cost: 12 },
+    { item: 'mint-quiet',   cost: 12 },
+    { item: 'mint-serious', cost: 8  },
+  ];
+
+  const SUPPLY_CATALOG = [
+    { item: 'exp-candy-l',  qty: 1, cost: 8  },
+    { item: 'exp-candy-xl', qty: 1, cost: 18 },
+    { item: 'rare-candy',   qty: 1, cost: 25 },
+    { item: 'fire-stone',   qty: 1, cost: 10 },
+    { item: 'water-stone',  qty: 1, cost: 10 },
+    { item: 'thunder-stone',qty: 1, cost: 10 },
+    { item: 'leaf-stone',   qty: 1, cost: 10 },
+    { item: 'moon-stone',   qty: 1, cost: 10 },
+    { item: 'sun-stone',    qty: 1, cost: 12 },
+    { item: 'shiny-stone',  qty: 1, cost: 12 },
+    { item: 'dusk-stone',   qty: 1, cost: 12 },
+    { item: 'dawn-stone',   qty: 1, cost: 12 },
+    { item: 'kings-rock',   qty: 1, cost: 15 },
+    { item: 'metal-coat',   qty: 1, cost: 15 },
+    { item: 'up-grade',     qty: 1, cost: 15 },
+    { item: 'ultra-ball',   qty: 5, cost: 6  },
+    { item: 'dusk-ball',    qty: 5, cost: 10 },
+    { item: 'timer-ball',   qty: 5, cost: 10 },
+  ];
+
+  // Smuggled Kanto Pokémon (Rocket signature + starters + fossils + rare Safari/Celadon picks to assist 150 Seen Dex!)
+  const MON_CATALOG = [
+    { id: 52,  lv: 15, cost: 15 }, // Meowth
+    { id: 23,  lv: 15, cost: 15 }, // Ekans
+    { id: 109, lv: 18, cost: 15 }, // Koffing
+    { id: 1,   lv: 15, cost: 25 }, // Bulbasaur
+    { id: 4,   lv: 15, cost: 25 }, // Charmander
+    { id: 7,   lv: 15, cost: 25 }, // Squirtle
+    { id: 133, lv: 20, cost: 20 }, // Eevee
+    { id: 106, lv: 25, cost: 30 }, // Hitmonlee
+    { id: 107, lv: 25, cost: 30 }, // Hitmonchan
+    { id: 138, lv: 20, cost: 30 }, // Omanyte
+    { id: 140, lv: 20, cost: 30 }, // Kabuto
+    { id: 142, lv: 25, cost: 30 }, // Aerodactyl
+    { id: 123, lv: 25, cost: 30 }, // Scyther
+    { id: 127, lv: 25, cost: 30 }, // Pinsir
+    { id: 128, lv: 25, cost: 30 }, // Tauros
+    { id: 115, lv: 25, cost: 30 }, // Kangaskhan
+    { id: 113, lv: 25, cost: 30 }, // Chansey
+    { id: 132, lv: 20, cost: 30 }, // Ditto
+    { id: 137, lv: 22, cost: 35 }, // Porygon
+    { id: 131, lv: 25, cost: 35 }, // Lapras
+    { id: 143, lv: 25, cost: 35 }, // Snorlax
+    { id: 147, lv: 20, cost: 35 }, // Dratini
+  ];
+
+  function bind(appScope) {
+    if (appScope) ctx = appScope;
+    if (ctx.ITEM_NAMES) {
+      ctx.ITEM_NAMES[TOKEN_KEY] = T().tokenName;
+    }
+  }
+
+  function isUnlocked() {
+    const S = ctx.Game?.S;
+    if (!S) return false;
+    return !!(S.mktFound || S.adv?.gifts?.['silph-scope'] || (S.adv?.unlocked || 0) >= 5);
+  }
+
+  function tokens() {
+    return ctx.Game?.itemCount ? ctx.Game.itemCount(TOKEN_KEY) : (ctx.Game?.S?.items?.[TOKEN_KEY] || 0);
+  }
+
+  function grant(n) {
+    const amt = Math.floor(+n || 0);
+    if (amt <= 0 || !ctx.Game) return 0;
+    if (ctx.Game.addItem) ctx.Game.addItem(TOKEN_KEY, amt);
+    else if (ctx.Game.S) {
+      ctx.Game.S.items = ctx.Game.S.items || {};
+      ctx.Game.S.items[TOKEN_KEY] = (ctx.Game.S.items[TOKEN_KEY] || 0) + amt;
+      ctx.Game.save?.();
+    }
+    return amt;
+  }
+
+  function spend(n) {
+    const amt = Math.floor(+n || 0);
+    if (amt <= 0 || tokens() < amt) return false;
+    if (ctx.Game?.addItem) ctx.Game.addItem(TOKEN_KEY, -amt);
+    else if (ctx.Game?.S?.items) {
+      ctx.Game.S.items[TOKEN_KEY] = Math.max(0, (ctx.Game.S.items[TOKEN_KEY] || 0) - amt);
+      ctx.Game.save?.();
+    }
+    return true;
+  }
+
+  // Reward Rocket Tokens on battle victory (Trainers, Gyms, Elite Four, Bosses, Mega Raids)
+  function onBattleWin(battle, wasFirstGym) {
+    if (!battle) return 0;
+    if (battle.kind === 'gym') return grant(wasFirstGym ? 15 : 8);
+    if (battle.megaRaid || battle.boss || battle.zone || battle.kind === 'static') return grant(10);
+    if (battle.kind === 'trainer') return grant(battle.league ? 2 : 1);
+    return 0;
+  }
+
+  // Reward +2 Rocket Tokens whenever a brand-new species is seen for the first time
+  function onNewSeen(speciesId) {
+    const id = +speciesId;
+    if (!id || id < 1) return 0;
+    const baseId = ctx.FORMS?.baseOf ? ctx.FORMS.baseOf(id) : id;
+    if (baseId > 10000) return 0;
+    return grant(2);
+  }
+
+  // Kanto 150 Seen Pokédex check (#1..#150, excluding Mythical #151 Mew — NO capture required!)
+  function kantoSeen() {
+    const S = ctx.Game?.S;
+    const seenMap = S?.seen || {};
+    const dexMap = S?.dex || {};
+    const missing = [];
+    let seen = 0;
+    for (let id = 1; id <= KANTO_SEEN_GOAL; id++) {
+      if (seenMap[id] || dexMap[id]) seen++;
+      else missing.push(id);
+    }
+    return { seen, total: KANTO_SEEN_GOAL, done: seen >= KANTO_SEEN_GOAL, missing };
+  }
+
+  function johtoLockText(leagueCleared) {
+    const k = kantoSeen();
+    return T().lockJohto(k.seen, k.total, !!leagueCleared);
+  }
+
+  // Identify safely recyclable extra duplicate normal Pokémon in PC
+  function recyclableMons() {
+    const Game = ctx.Game;
+    const S = Game?.S;
+    if (!S || !Array.isArray(S.mons)) return [];
+    const protectedUids = new Set([
+      ...(S.team || []),
+      ...(S.road || []),
+      ...(S.link?.stash?.team || []),
+      ...Object.values(S.eventTeams || {}).flat(),
+      ...((Game.pension?.().mons || []).map(x => x?.mon?.uid)),
+      ...((S.under?.slots || []).flatMap(sl => (sl?.mons || []).map(m => m?.uid))),
+      S.tradeOut?.mon?.uid,
+      S.tradeIn?.mon?.uid,
+      ...((S.mktOut || []).map(x => x?.mon?.uid)),
+      S.buddy?.uid,
+    ].filter(Boolean));
+
+    const bySpecies = new Map();
+    for (const m of S.mons) {
+      if (!m || !m.id) continue;
+      const list = bySpecies.get(m.id) || [];
+      list.push(m);
+      bySpecies.set(m.id, list);
+    }
+
+    const out = [];
+    for (const [id, list] of bySpecies.entries()) {
+      if (list.length <= 1) continue;
+      const dex = Game.DEX?.[id];
+      if (!dex || dex.legendary || dex.mythical || dex.unique) continue;
+      if (ctx.FORMS?.isMega?.(id)) continue;
+      // Keep the highest-level copy (or any protected/shiny copy)
+      const sorted = list.slice().sort((a, b) => (b.level || 1) - (a.level || 1));
+      let keptOne = false;
+      for (const m of sorted) {
+        if (!keptOne) { keptOne = true; continue; }
+        if (m.shiny || protectedUids.has(m.uid) || m.nature) continue;
+        out.push(m);
+      }
+    }
+    return out;
+  }
+
+  function recycleDuplicates() {
+    const Game = ctx.Game;
+    const list = recyclableMons();
+    if (!list.length) return { count: 0, tokens: 0 };
+    const rmSet = new Set(list.map(m => m.uid));
+    Game.S.mons = Game.S.mons.filter(m => !rmSet.has(m.uid));
+    const tok = grant(list.length * 3);
+    Game.save?.();
+    return { count: list.length, tokens: tok };
+  }
+
+  function buySupply(itemKey, qty, cost) {
+    const tx = T();
+    if (!spend(cost)) {
+      ctx.UI?.toast?.(tx.notEnough, null, 'error');
+      return false;
+    }
+    ctx.Game.addItem(itemKey, qty);
+    ctx.Game.save?.();
+    const nm = ctx.UI?.itemName ? ctx.UI.itemName(itemKey) : (ctx.ITEM_NAMES?.[itemKey] || itemKey);
+    ctx.UI?.toast?.(tx.boughtItem(nm, qty), ctx.UI?.itemSrc?.(itemKey), 'reward');
+    ctx.App?.refresh?.();
+    render();
+    return true;
+  }
+
+  function buyMon(speciesId, level, cost) {
+    const tx = T();
+    const Game = ctx.Game;
+    if (!spend(cost)) {
+      ctx.UI?.toast?.(tx.notEnough, null, 'error');
+      return false;
+    }
+    const mon = Game.makeMon(speciesId, level, { shiny: false });
+    mon.where = tx.title;
+    mon.reg = 'kanto';
+    Game.receive(mon);
+    Game.save?.();
+    const nm = Game.DEX?.[speciesId]?.name || `#${speciesId}`;
+    ctx.UI?.toast?.(tx.boughtMon(nm), ctx.UI?.artSrc?.(speciesId, false), 'reward');
+    ctx.App?.refresh?.();
+    render();
+    return true;
+  }
+
+  function render() {
+    const root = document.querySelector('#market-root');
+    if (!root) return;
+    if (!isUnlocked()) {
+      root.innerHTML = '';
+      return;
+    }
+    if (ctx.ITEM_NAMES) ctx.ITEM_NAMES[TOKEN_KEY] = T().tokenName;
+
+    const tx = T();
+    const esc = ctx.UI?.esc || (s => String(s));
+    const tok = tokens();
+    const ks = kantoSeen();
+    const pct = Math.min(100, Math.round((ks.seen / ks.total) * 100));
+    const tokIc = '<img class="rm-tok-ic" src="assets/items/rocket-token.svg" alt="">';
+
+    let bodyHtml = '';
+    if (activeTab === 'mints') {
+      bodyHtml = `<div class="rm-grid">${MINT_CATALOG.map(it => {
+        const nm = ctx.UI?.itemName ? ctx.UI.itemName(it.item) : (ctx.ITEM_NAMES?.[it.item] || it.item);
+        const src = ctx.UI?.itemSrc ? ctx.UI.itemSrc(it.item) : `assets/items/${it.item}.svg`;
+        const owned = ctx.Game?.itemCount?.(it.item) || 0;
+        const can = tok >= it.cost;
+        const nKey = it.item.replace(/^mint-/, '');
+        const sub = ctx.NATURES?.tag ? ctx.NATURES.tag(nKey) : '';
+        return `<div class="rm-card">
+          <div class="rm-top"><img class="rm-ic" src="${src}" alt=""><div><b>${esc(nm)}</b><small>${esc(sub)} · ${tx.owned(owned)}</small></div></div>
+          <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-item="${it.item}" data-rm-qty="1" data-rm-cost="${it.cost}" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
+        </div>`;
+      }).join('')}</div>`;
+    } else if (activeTab === 'items') {
+      bodyHtml = `<div class="rm-grid">${SUPPLY_CATALOG.map(it => {
+        const nm = ctx.UI?.itemName ? ctx.UI.itemName(it.item) : (ctx.ITEM_NAMES?.[it.item] || it.item);
+        const src = ctx.UI?.itemSrc ? ctx.UI.itemSrc(it.item) : `assets/items/${it.item}.png`;
+        const owned = ctx.Game?.itemCount?.(it.item) || 0;
+        const can = tok >= it.cost;
+        return `<div class="rm-card">
+          <div class="rm-top"><img class="rm-ic" src="${src}" alt=""><div><b>${esc(nm)}${it.qty > 1 ? ` ×${it.qty}` : ''}</b><small>${tx.owned(owned)}</small></div></div>
+          <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-item="${it.item}" data-rm-qty="${it.qty}" data-rm-cost="${it.cost}" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
+        </div>`;
+      }).join('')}</div>`;
+    } else if (activeTab === 'mons') {
+      bodyHtml = `<div class="rm-grid">${MON_CATALOG.map(it => {
+        const dex = ctx.Game?.DEX?.[it.id];
+        const nm = dex?.name || `#${it.id}`;
+        const src = ctx.UI?.monSrc ? ctx.UI.monSrc(it.id, false) : `assets/pokemon/${it.id}.png`;
+        const isSeen = !!(ctx.Game?.S?.seen?.[it.id] || ctx.Game?.S?.dex?.[it.id]);
+        const can = tok >= it.cost;
+        return `<div class="rm-card ${isSeen ? '' : 'rm-unseen'}">
+          <div class="rm-top"><img class="rm-mon" src="${src}" alt=""><div><b>${esc(nm)} <em class="rm-lv">Lv.${it.lv}</em></b><small class="${isSeen ? 'rm-seen-tag' : 'rm-new-tag'}">${isSeen ? tx.tagSeen : tx.tagUnseen}</small></div></div>
+          <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-mon="${it.id}" data-rm-lv="${it.lv}" data-rm-cost="${it.cost}" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
+        </div>`;
+      }).join('')}</div>`;
+    } else {
+      const rec = recyclableMons();
+      const gainTok = rec.length * 3;
+      bodyHtml = `<div class="rm-recycle">
+        <h3>${esc(tx.recycleTitle)}</h3>
+        <p>${esc(tx.recycleDesc)}</p>
+        <div class="rm-rec-stat">${rec.length ? tx.recycleCount(rec.length, gainTok) : esc(tx.recycleNone)}</div>
+        <button class="btn primary lg" id="rm-recycle-btn" ${rec.length ? '' : 'disabled'}>${tokIc} ${esc(tx.recycleBtn)}${rec.length ? ` (+${gainTok})` : ''}</button>
+      </div>`;
+    }
+
+    const missingHtml = showMissing ? `<div class="rm-missing">${
+      ks.missing.length
+        ? ks.missing.map(id => `<span class="rm-miss-chip">#${String(id).padStart(3, '0')} ${esc(ctx.Game?.DEX?.[id]?.name || '')}</span>`).join('')
+        : `<span class="rm-miss-ok">${esc(tx.missingEmpty)}</span>`
+    }</div>` : '';
+
+    root.innerHTML = `<div class="map-region rm-panel" style="--c:#e63946">
+      <div class="map-head">
+        <img class="rm-head-ic" src="assets/items/rocket-token.svg" alt="">
+        <h2>${esc(tx.title)}</h2>
+        <span class="rm-wallet" title="${esc(tx.tokenName)}">${tokIc} <b>${tok}</b> ${esc(tx.tokenName)}</span>
+      </div>
+      <div class="rm-banner">
+        <div class="rm-kanto-row">
+          <span>${tx.kantoProg(ks.seen, ks.total)}</span>
+          <button class="btn small outline" id="rm-toggle-missing">${esc(tx.btnMissing(ks.missing.length))}</button>
+        </div>
+        <div class="rm-bar"><i style="width:${pct}%"></i></div>
+        <small>${esc(ks.done ? tx.kantoDone : tx.kantoTip)}</small>
+        ${missingHtml}
+      </div>
+      <div class="rm-hint">${esc(tx.earnHint)}</div>
+      <div class="rm-tabs">
+        <button class="rm-tab ${activeTab === 'mints' ? 'on' : ''}" data-rm-tab="mints">${esc(tx.tabMints)}</button>
+        <button class="rm-tab ${activeTab === 'items' ? 'on' : ''}" data-rm-tab="items">${esc(tx.tabItems)}</button>
+        <button class="rm-tab ${activeTab === 'mons' ? 'on' : ''}" data-rm-tab="mons">${esc(tx.tabMons)}</button>
+        <button class="rm-tab ${activeTab === 'recycle' ? 'on' : ''}" data-rm-tab="recycle">${esc(tx.tabRecycle)}</button>
+      </div>
+      ${bodyHtml}
+    </div>`;
+
+    root.querySelectorAll('[data-rm-tab]').forEach(btn => {
+      btn.onclick = () => { activeTab = btn.dataset.rmTab; render(); };
+    });
+    const missBtn = root.querySelector('#rm-toggle-missing');
+    if (missBtn) missBtn.onclick = () => { showMissing = !showMissing; render(); };
+
+    root.querySelectorAll('[data-rm-item]').forEach(btn => {
+      btn.onclick = () => buySupply(btn.dataset.rmItem, +btn.dataset.rmQty || 1, +btn.dataset.rmCost || 0);
+    });
+    root.querySelectorAll('[data-rm-mon]').forEach(btn => {
+      btn.onclick = () => buyMon(+btn.dataset.rmMon, +btn.dataset.rmLv || 20, +btn.dataset.rmCost || 0);
+    });
+    const recBtn = root.querySelector('#rm-recycle-btn');
+    if (recBtn) {
+      recBtn.onclick = () => {
+        const res = recycleDuplicates();
+        if (res.count > 0) {
+          ctx.UI?.toast?.(tx.recycleDone(res.count, res.tokens), 'assets/items/rocket-token.svg', 'reward');
+          ctx.App?.refresh?.();
+          render();
+        }
+      };
+    }
+  }
+
+  function enter() {
+    if (!isUnlocked()) {
+      ctx.App?.show?.('adventure');
+      return;
+    }
+    render();
+  }
+
+  global.ROCKET_MARKET = {
+    TOKEN_KEY,
+    KANTO_SEEN_GOAL,
+    MINT_CATALOG,
+    SUPPLY_CATALOG,
+    MON_CATALOG,
+    bind,
+    isUnlocked,
+    tokens,
+    grant,
+    spend,
+    onBattleWin,
+    onNewSeen,
+    kantoSeen,
+    johtoLockText,
+    recyclableMons,
+    recycleDuplicates,
+    buySupply,
+    buyMon,
+    render,
+    enter,
+  };
+})(window);

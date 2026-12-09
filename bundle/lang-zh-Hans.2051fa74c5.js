@@ -8,3 +8,6 @@ Object.assign(window.I18N["zh-Hans"],{"Conquête de la Team Rocket":"火箭队�
 
 /* POKEFACTORY_UNIVERSAL_MEGA */
 Object.assign(window.I18N["zh-Hans"],{"Chaque Méga-Gemme trouvée se range ici. Utilise-la sur un Pokémon de son espèce sans rang : il devient sa Méga pour de bon, au même niveau. Une gemme chromatique sur un Pokémon chromatique, une gemme normale sur un Pokémon normal. Une seule Méga par équipe.":"所有找到的超级石都存放在这里。所有超级石通用，不区分普通与异色——对任意对应物种的宝可梦使用即可使其超级进化（保持原等级），随时可收回换给其他同种宝可梦。每支队伍限 1 只超级进化。"});
+
+/* POKEFACTORY_KANTO_REWORK */
+Object.assign(window.I18N["zh-Hans"],{"Marché noir":"火箭队黑市","On dit que la Team Rocket fait des affaires en coulisses…":"推进至金黄章「火箭队基地」后开放火箭队内部补给黑市","Tu mets la main sur le Scope Sylphe : les Spectres de la Tour Pokémon ne pourront plus se cacher !":"你完成了火箭队秘密基地的整顿，领到了西尔佛观测镜，并正式获准进入「火箭队内部补给黑市」！","Le fantôme d'une mère Ossatueur barre le sommet de la Tour !":"一缕暴走的嘎啦嘎啦怨灵拦在紫苑塔顶——压制它即可全面接管宝可梦塔！","L'âme d'Ossatueur s'apaise… M. Fuji te confie son petit.":"怨灵归于平静……火箭队顺势收编了留下的卡拉卡拉！","Le Maître Karaté t'offre un de ses Pokémon !":"金黄格斗道场已被火箭队接管，任选一只格斗王牌编入你的小队！","Arène de Jadielle":"常磐道馆 · 坂木干部考核","Blue t'attend à la sortie de la Route Victoire : un dernier combat avant la Ligue !":"劲敌青绿在冠军之路出口试图阻拦火箭队——击溃他，直指石英高原！"});

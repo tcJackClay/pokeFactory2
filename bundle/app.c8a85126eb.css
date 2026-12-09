@@ -90,3 +90,35 @@
 .lab-av{width:clamp(132px,20vw,172px);height:clamp(172px,28vh,228px);padding:var(--s3)}
 .lab-av .lab-role{font-size:12px;font-weight:800;color:#ffd166;background:#2a1118;border:1px solid #e63946;border-radius:999px;padding:2px 8px;margin-top:4px;white-space:nowrap}
 .dp-brief{margin:6px 0 10px;padding:8px 12px;border-left:3px solid #e63946;background:rgba(230,57,70,.12);border-radius:6px;font-size:13px;line-height:1.5;font-weight:600;color:var(--text)}
+
+
+/* === ROCKET INTERNAL BLACK MARKET UI === */
+.rm-panel .rm-head-ic{width:28px;height:28px}
+.rm-wallet{margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:linear-gradient(135deg,#25283a,#4a121f);border:2px solid #e63946;color:#ffd166;font-size:13px;font-weight:800}
+.rm-tok-ic{width:16px;height:16px;vertical-align:-3px}
+.rm-banner{margin:12px 16px 8px;padding:12px 14px;border-radius:12px;background:rgba(230,57,70,.1);border:1.5px solid rgba(230,57,70,.35);display:flex;flex-direction:column;gap:6px}
+.rm-kanto-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px}
+.rm-bar{height:8px;border-radius:999px;background:rgba(255,255,255,.1);overflow:hidden;border:1px solid rgba(0,0,0,.35)}
+.rm-bar>i{display:block;height:100%;background:linear-gradient(90deg,#e63946,#ffd166);transition:width .3s ease}
+.rm-hint{margin:0 16px 10px;font-size:12px;opacity:.82}
+.rm-missing{display:flex;flex-wrap:wrap;gap:5px;max-height:130px;overflow-y:auto;padding-top:6px;border-top:1px dashed rgba(255,255,255,.15)}
+.rm-miss-chip{font-size:11px;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.12);color:#ffd166}
+.rm-miss-ok{font-size:12px;color:#4ade80;font-weight:700}
+.rm-tabs{display:flex;gap:8px;padding:0 16px 12px;flex-wrap:wrap}
+.rm-tab{padding:7px 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.rm-tab.on{background:#e63946;border-color:#ffd166;color:#fff}
+.rm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;padding:0 16px 18px}
+.rm-card{display:flex;flex-direction:column;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:var(--panel);border:1.5px solid var(--line)}
+.rm-card.rm-unseen{border-color:rgba(255,209,102,.6);box-shadow:0 0 0 1px rgba(255,209,102,.25)}
+.rm-top{display:flex;align-items:center;gap:10px}
+.rm-ic{width:34px;height:34px;object-fit:contain;image-rendering:pixelated}
+.rm-mon{width:46px;height:46px;object-fit:contain;image-rendering:pixelated}
+.rm-top b{display:block;font-size:13px}
+.rm-top small{display:block;font-size:11px;opacity:.8;margin-top:2px}
+.rm-lv{font-style:normal;font-size:11px;opacity:.75}
+.rm-new-tag{color:#ffd166!important;opacity:1!important;font-weight:800}
+.rm-seen-tag{color:#4ade80!important;opacity:.9!important}
+.rm-recycle{margin:4px 16px 18px;padding:18px;border-radius:12px;background:var(--panel);border:1.5px solid var(--line);display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.rm-recycle h3{margin:0;font-size:16px}
+.rm-recycle p{margin:0;font-size:13px;opacity:.85;line-height:1.5}
+.rm-rec-stat{font-size:14px;color:#ffd166}
