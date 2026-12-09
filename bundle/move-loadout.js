@@ -120,7 +120,8 @@
     const stab = dex?.types?.includes(mv.type) ? 1.5 : 1;
     const acc = (Game?.moveAcc ? Game.moveAcc(moveKey, mon) : (mv.acc || 100)) / 100;
     const stat = mv.cat === 'phys' ? (dex?.stats?.atk || 50) : (dex?.stats?.spa || 50);
-    return pw * stab * acc * stat;
+    const selfKoScale = ctx.BATTLE_AI?.isSelfKo?.(moveKey) ? 0.32 : 1;
+    return pw * stab * acc * stat * selfKoScale;
   }
 
   function autoPick(mon, learnAll) {

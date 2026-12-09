@@ -615,8 +615,9 @@
         else if (stat === 'spd') score += tStats.spa >= tStats.atk ? room * 1.1 : room * 0.4;
       }
 
-      // Enemy AI boosts slightly less aggressively than player-configured 4-move kit
-      if (!isAlly) score *= 0.65;
+      // Enemy AI boosts less aggressively than player, EXCEPT Gym Leaders / League who play smart tactics!
+      const isGymFoe = !isAlly && (battle?.kind === 'gym' || battle?.league);
+      if (!isAlly) score *= isGymFoe ? 0.9 : 0.65;
       if (score > bestScore) {
         bestScore = score;
         best = mk;
@@ -700,15 +701,16 @@
       }
     }
 
-    // Tier 4: Smart Status Control (80% priority when target is healthy & not statused)
+    // Tier 4: Smart Status Control (80% player, 75% Gym/League, 45% wild/regular)
+    const isGymFoe = !isAlly && (battle?.kind === 'gym' || battle?.league);
     const stPick = pickBestStatusMove(battle, actor, target, moves);
-    if (stPick && rng() < (isAlly ? 0.8 : 0.45)) {
+    if (stPick && rng() < (isAlly ? 0.8 : isGymFoe ? 0.75 : 0.45)) {
       return { kind: 'status', info: stPick };
     }
 
     // Tier 5: Setup / Stat Buffs (when healthy & below stage cap)
     const buffKey = pickBestBuffMove(battle, actor, target, moves, isAlly);
-    if (buffKey && rng() < (isAlly ? 0.85 : 0.4)) {
+    if (buffKey && rng() < (isAlly ? 0.85 : isGymFoe ? 0.75 : 0.4)) {
       return { kind: 'tactical', key: buffKey };
     }
 
