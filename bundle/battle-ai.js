@@ -85,7 +85,14 @@
   const TEXT = {
     'zh-Hans': {
       stat: { atk: '攻击', def: '防御', spa: '特攻', spd: '特防', spe: '速度' },
+      shortStat: { atk: '攻', def: '防', spa: '特攻', spd: '特防', spe: '速' },
       weatherName: { rain: '下雨', sun: '大晴天', sand: '沙暴', hail: '冰雹' },
+      weatherIcon: { rain: '🌧', sun: '☀️', sand: '🌪', hail: '❄️' },
+      chipProtect: '🛡守住',
+      chipProtectTip: '守住生效中：抵挡本回合所有攻击',
+      chipSeed: '🌱寄生',
+      chipSeedTip: '寄生种子：回合末被吸取体力',
+      weatherTurn: (icon, name, left) => `${icon} ${name} · ${left}回合`,
       descBuff: b => '强化 · ' + Object.entries(b).map(([k, v]) => `${tStat(k)} +${v}阶`).join(' / '),
       descHeal: w => w ? '回复 · 回复 HP（晴天 66% / 常规 50%）' : '回复 · 回复 50% 最大 HP',
       descRest: '回复 · 回满 HP 并清除异常，进入睡眠',
@@ -114,7 +121,14 @@
     },
     en: {
       stat: { atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe' },
+      shortStat: { atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe' },
       weatherName: { rain: 'Rain', sun: 'Harsh Sunlight', sand: 'Sandstorm', hail: 'Hail' },
+      weatherIcon: { rain: '🌧', sun: '☀️', sand: '🌪', hail: '❄️' },
+      chipProtect: '🛡Protect',
+      chipProtectTip: 'Protected from all attacks until next turn',
+      chipSeed: '🌱Seeded',
+      chipSeedTip: 'Leech Seed drains HP at end of turn',
+      weatherTurn: (icon, name, left) => `${icon} ${name} · ${left}T`,
       descBuff: b => 'Setup · ' + Object.entries(b).map(([k, v]) => `${tStat(k)} +${v}`).join(' / '),
       descHeal: w => w ? 'Heal · Restores HP (66% Sun / 50% Normal)' : 'Heal · Restores 50% Max HP',
       descRest: 'Heal · Full HP & cures status, then sleeps',
@@ -149,6 +163,7 @@
   }
   function T() { return TEXT[lang()] || TEXT.en; }
   function tStat(s) { return T().stat[s] || s; }
+  function tShortStat(s) { return T().shortStat[s] || s; }
   function tWeather(w) { return T().weatherName[w] || w; }
 
   function bind(appScope) {
@@ -309,6 +324,64 @@
     if (!battle || !mon?.uid) return 0;
     const st = battleStates.get(battle);
     return st?.stages.get(mon.uid)?.[stat] || 0;
+  }
+
+  function getStages(battle, mon) {
+    if (!battle || !mon?.uid) return null;
+    const st = battleStates.get(battle);
+    const cur = st?.stages.get(mon.uid);
+    if (!cur) return null;
+    const out = {};
+    let any = false;
+    for (const k of ['atk', 'spa', 'def', 'spd', 'spe']) {
+      if (cur[k]) { out[k] = cur[k]; any = true; }
+    }
+    return any ? out : null;
+  }
+
+  // Compact UI chip descriptors for arena sprite overlay (stat stages, Protect, Leech Seed)
+  function uiChips(battle, mon) {
+    if (!battle || !mon?.uid) return [];
+    const st = battleStates.get(battle);
+    if (!st) return [];
+    const tx = T();
+    const chips = [];
+    const cur = st.stages.get(mon.uid);
+    if (cur) {
+      for (const k of ['atk', 'spa', 'def', 'spd', 'spe']) {
+        const v = cur[k] || 0;
+        if (!v) continue;
+        const sign = v > 0 ? '+' : '';
+        chips.push({
+          key: k,
+          cls: (v > 0 ? 'up ' : 'dn ') + 'st-' + k,
+          label: `${tShortStat(k)}${sign}${v}`,
+          title: `${tStat(k)} ${sign}${v} (×${stageToMult(v).toFixed(2)})`,
+        });
+      }
+    }
+    if (st.protect.has(mon.uid)) {
+      chips.push({ key: 'protect', cls: 'prot', label: tx.chipProtect, title: tx.chipProtectTip });
+    }
+    if (st.seeded.has(mon.uid)) {
+      chips.push({ key: 'seed', cls: 'seed', label: tx.chipSeed, title: tx.chipSeedTip });
+    }
+    return chips;
+  }
+
+  // Active weather badge descriptor for top of arena
+  function weatherBadge(battle) {
+    const st = battle && battleStates.get(battle);
+    if (!st?.weather || st.weather.left <= 0) return null;
+    const tx = T();
+    const w = st.weather.type;
+    const icon = tx.weatherIcon[w] || '';
+    const name = tWeather(w);
+    return {
+      type: w,
+      left: st.weather.left,
+      label: tx.weatherTurn(icon, name, st.weather.left),
+    };
   }
 
   function stageMult(battle, mon, stat) {
@@ -796,7 +869,8 @@
       maxHp: Game.maxHp(target),
     };
 
-    if (def.cd) setCooldown(battle, actor, moveKey, def.cd);
+    const foeHpMult = !isAlly && (actor.hpMult || 1) > 1 ? actor.hpMult : 1;
+    if (def.cd) setCooldown(battle, actor, moveKey, (def.kind === 'heal' || def.kind === 'rest') && foeHpMult > 1 ? def.cd + 2 : def.cd);
 
     if (def.kind === 'buff') {
       const applied = addStages(battle, actor, def.boosts);
@@ -804,6 +878,7 @@
         battle.calm = 0;
         const txt = applied.map(([k, v]) => `${tStat(k)} +${v}`).join('、');
         baseEv.tacticalText = tx.logBuff(aName, mvName, txt);
+        baseEv.stageFloat = applied.map(([k, v]) => `${tShortStat(k)} +${v}`).join(' ');
         baseEv.tacticalTarget = 'self';
       } else {
         baseEv.miss = true;
@@ -820,6 +895,8 @@
         if (w === 'sun') ratio = 2 / 3;
         else if (w === 'rain' || w === 'sand' || w === 'hail') ratio = 0.25;
       }
+      // Prevent inflated-HP enemies (e.g. raid/legend bosses with hpMult > 1) from healing multiple Pokémon bars
+      if (foeHpMult > 1) ratio = Math.max(0.12, ratio / foeHpMult);
       const gain = Math.max(1, Math.min(maxHp - curHp, Math.round(maxHp * ratio)));
       actor.hp = Math.min(maxHp, curHp + gain);
       battle.calm = 0;
@@ -834,13 +911,17 @@
     if (def.kind === 'rest') {
       const maxHp = Game.maxHp(actor);
       const curHp = Game.curHp(actor);
-      actor.hp = maxHp;
+      // On high-hpMult bosses, Rest restores 1 base HP bar rather than full inflated bar
+      const targetHp = foeHpMult > 1
+        ? Math.min(maxHp, curHp + Math.max(1, Math.round(maxHp / foeHpMult)))
+        : maxHp;
+      actor.hp = targetHp;
       ctx.STATUS?.clear?.(actor);
       ctx.STATUS?.inflict?.(actor, 'sleep');
       actor.sleep = 2;
       battle.calm = 0;
-      baseEv.heal = Math.max(0, maxHp - curHp);
-      baseEv.selfHp = maxHp;
+      baseEv.heal = Math.max(0, targetHp - curHp);
+      baseEv.selfHp = actor.hp;
       baseEv.selfMaxHp = maxHp;
       baseEv.tacticalTarget = 'self';
       baseEv.tacticalText = tx.logRest(aName, mvName);
@@ -993,8 +1074,11 @@
     describe,
     stageToMult,
     getStage,
+    getStages,
     stageMult,
     addStages,
+    uiChips,
+    weatherBadge,
     activeWeather,
     weatherDamageMult,
     isProtected,

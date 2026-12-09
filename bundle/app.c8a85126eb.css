@@ -61,3 +61,23 @@
 .mvd.own .mvd-row.done.uneq .mvd-mv{opacity:.52;filter:saturate(.65)}
 .mvd.own .mvd-row.done.uneq:hover .mvd-mv{opacity:.88;filter:none;border-color:rgba(255,203,5,.55)}
 .mvd-eq-tag{display:inline-flex;align-items:center;margin-left:6px;padding:1px 6px;border-radius:6px;font-size:10px;font-weight:800;background:rgba(74,222,128,.2);color:#4ade80;vertical-align:middle}
+
+
+/* === BATTLE STAT-STAGE & WEATHER UI === */
+.stg-row{position:absolute;left:50%;bottom:calc(100% - 2px);transform:translateX(-50%);z-index:6;display:flex;flex-wrap:wrap;justify-content:center;gap:2px;max-width:165px;pointer-events:none}
+.ally.fainted .stg-row,.enemy.ko .stg-row,.enemy.in-ball .stg-row{visibility:hidden}
+.stg-chip{display:inline-flex;align-items:center;padding:1px 4px;border-radius:4px;font-size:10px;line-height:1.25;font-weight:800;letter-spacing:.01em;color:#fff;border:1.5px solid #1b1b22;box-shadow:0 1px 0 rgba(0,0,0,.6);text-shadow:0 1px 0 rgba(0,0,0,.55);white-space:nowrap}
+.stg-chip.up{background:#e85d04}
+.stg-chip.up.st-atk{background:#e63946}
+.stg-chip.up.st-spa{background:#9b5de5}
+.stg-chip.up.st-def{background:#e09f3e;color:#1b1b22;text-shadow:none}
+.stg-chip.up.st-spd{background:#2a9d8f}
+.stg-chip.up.st-spe{background:#0096c7}
+.stg-chip.dn{background:#495057;color:#ced4da}
+.stg-chip.prot{background:#f8f9fa;color:#1b1b22;text-shadow:none;border-color:#00b4d8}
+.stg-chip.seed{background:#38b000;color:#fff}
+.ai-weather-pill{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:7;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:800;color:#fff;border:2px solid #1b1b22;box-shadow:0 2px 0 rgba(0,0,0,.45);text-shadow:0 1px 0 rgba(0,0,0,.5);pointer-events:none;white-space:nowrap}
+.ai-weather-pill.w-sun{background:linear-gradient(135deg,#ff7b00,#ffb703);color:#1b1b22;text-shadow:none}
+.ai-weather-pill.w-rain{background:linear-gradient(135deg,#0077b6,#00b4d8)}
+.ai-weather-pill.w-sand{background:linear-gradient(135deg,#b08968,#ddb892);color:#1b1b22;text-shadow:none}
+.ai-weather-pill.w-hail{background:linear-gradient(135deg,#48cae4,#caf0f8);color:#1b1b22;text-shadow:none}
