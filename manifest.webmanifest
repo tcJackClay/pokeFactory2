@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Poke'Catch",
-  "short_name": "Poke'Catch",
-  "description": "Free fan-made Pokémon adventure in your browser.",
+  "name": "PokeFactory",
+  "short_name": "PokeFactory",
+  "description": "PokeFactory – Team Rocket Regional Conquest Pokémon RPG.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

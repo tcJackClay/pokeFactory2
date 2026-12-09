@@ -81,3 +81,11 @@
 .ai-weather-pill.w-rain{background:linear-gradient(135deg,#0077b6,#00b4d8)}
 .ai-weather-pill.w-sand{background:linear-gradient(135deg,#b08968,#ddb892);color:#1b1b22;text-shadow:none}
 .ai-weather-pill.w-hail{background:linear-gradient(135deg,#48cae4,#caf0f8);color:#1b1b22;text-shadow:none}
+
+
+/* === POKEFACTORY TEAM ROCKET CONQUEST THEME === */
+.ti-rocket-sub{margin:8px auto 0;padding:4px 14px;border-radius:999px;background:linear-gradient(135deg,#1b1b22 0%,#3a0d16 100%);border:2px solid #e63946;color:#ffd166;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;box-shadow:0 3px 0 rgba(0,0,0,.45);display:inline-flex;align-items:center;gap:6px}
+.ti-rocket-sub .tr-r{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#e63946;color:#fff;font-weight:900;font-size:13px;line-height:1;box-shadow:0 1px 0 #1b1b22}
+.lab-pick{flex-wrap:wrap;justify-content:center;gap:var(--s3);max-width:min(92vw,760px)}
+.lab-av{width:clamp(132px,20vw,172px);height:clamp(172px,28vh,228px);padding:var(--s3)}
+.lab-av .lab-role{font-size:12px;font-weight:800;color:#ffd166;background:#2a1118;border:1px solid #e63946;border-radius:999px;padding:2px 8px;margin-top:4px;white-space:nowrap}
