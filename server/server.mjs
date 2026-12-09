@@ -156,6 +156,6 @@ server.on('upgrade', (req, socket) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`\n  Poke'Catch Local Server running at:`);
+  console.log(`\n  PokeFactory Local Server running at:`);
   console.log(`  -> http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/\n`);
 });
