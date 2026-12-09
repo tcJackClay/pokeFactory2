@@ -12,7 +12,7 @@
     if (!st) {
       st = {
         stages: new Map(),   // monUid -> { atk, def, spa, spd, spe } (-6..+6)
-        protect: new Set(),  // monUid currently protected until hit or next own turn
+        protect: new Set(),  // monUid currently protected until actor's next own turn
         seeded: new Map(),   // monUid -> { bySide: 'ally'|'enemy' }
         cd: new Map(),       // `${monUid}:${moveKey}` -> turn number when usable again
         weather: null,       // { type: 'rain'|'sun'|'sand'|'hail', left: 5 }
@@ -53,6 +53,35 @@
     'hail':       { kind: 'weather', weather: 'hail', turns: 5, cd: 4 },
   };
 
+  // Canonical Pokémon Spread / Multi-Target Moves
+  // allAdjacent: hits all adjacent enemies AND adjacent teammates (friendly fire!)
+  const ALL_ADJACENT_MOVES = new Set([
+    'earthquake', 'surf', 'discharge', 'lava-plume', 'sludge-wave', 'bulldoze',
+    'magnitude', 'boomburst', 'explosion', 'self-destruct', 'petal-blizzard',
+    'parabolic-charge', 'searing-shot', 'synchronoise',
+  ]);
+
+  // allFoes: hits all adjacent enemies ONLY (no friendly fire!)
+  const ALL_FOES_MOVES = new Set([
+    'rock-slide', 'heat-wave', 'blizzard', 'muddy-water', 'dazzling-gleam',
+    'razor-leaf', 'hyper-voice', 'icy-wind', 'air-cutter', 'swift', 'eruption',
+    'water-spout', 'snarl', 'electroweb', 'acid', 'bubble', 'twister',
+    'powder-snow', 'struggle-bug', 'incinerate', 'glaciate', 'origin-pulse',
+    'precipice-blades', 'diamond-storm', 'thousand-arrows', 'thousand-waves',
+    'lands-wrath', 'core-enforcer', 'disarming-voice', 'bleakwind-storm',
+    'wildbolt-storm', 'sandsear-storm', 'breaking-swipe', 'burning-jealousy',
+    'relic-song', 'razor-wind', 'expanding-force',
+  ]);
+
+  // Moves that KO the user after firing
+  const SELF_KO_MOVES = new Set(['explosion', 'self-destruct']);
+
+  // Spread drain moves (fraction of total damage dealt restored to attacker)
+  const SPREAD_DRAIN = { 'parabolic-charge': 0.5 };
+
+  // Official Gen 4+ spread damage multiplier when hitting 2+ targets
+  const SPREAD_MULT = 0.75;
+
   const TEXT = {
     'zh-Hans': {
       stat: { atk: '攻击', def: '防御', spa: '特攻', spd: '特防', spe: '速度' },
@@ -60,9 +89,11 @@
       descBuff: b => '强化 · ' + Object.entries(b).map(([k, v]) => `${tStat(k)} +${v}阶`).join(' / '),
       descHeal: w => w ? '回复 · 回复 HP（晴天 66% / 常规 50%）' : '回复 · 回复 50% 最大 HP',
       descRest: '回复 · 回满 HP 并清除异常，进入睡眠',
-      descProtect: '防御 · 抵挡下一次敌方攻击（冷却 2 回合）',
+      descProtect: '防御 · 抵挡本回合所有攻击含群攻（冷却 2 回合）',
       descSeed: '消耗 · 寄生目标，每回合吸取 HP（草系免疫）',
       descWeather: w => `天气 · 开启${tWeather(w)} 5 回合`,
+      spreadLabelFoes: ' · 群攻(敌方全体)',
+      spreadLabelAll: ' · 群攻(波及队友)',
       logBuff: (m, mv, txt) => `<b>${m}</b> 使用了 ${mv}！${txt}！`,
       logHeal: (m, mv, n) => `<b>${m}</b> 使用了 ${mv}，回复了 <b>${n}</b> 点 HP！`,
       logRest: (m, mv) => `<b>${m}</b> 使用了 ${mv}，回复全部 HP 并沉沉睡去！`,
@@ -74,6 +105,12 @@
       logWeather: (m, mv, w) => `<b>${m}</b> 使用了 ${mv}，场上变成了<b>${w}</b>天气！`,
       logWeatherTick: (m, w, d) => `<b>${m}</b> 受到了${w}的伤害（-${d}）！`,
       logWeatherEnd: (w) => `场上的${w}天气结束了。`,
+      logSpreadFoes: (actor, mv) => `${actor} 使出了 <b>${mv}</b>！（敌方全体攻击！）`,
+      logSpreadAll: (actor, mv, hasAlly) => hasAlly
+        ? `${actor} 使出了 <b>${mv}</b>！（波及周围敌我全体！）`
+        : `${actor} 使出了 <b>${mv}</b>！（范围攻击！）`,
+      friendlyHit: d => `友伤 -${d}`,
+      friendlyImmune: '免疫',
     },
     en: {
       stat: { atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe' },
@@ -81,9 +118,11 @@
       descBuff: b => 'Setup · ' + Object.entries(b).map(([k, v]) => `${tStat(k)} +${v}`).join(' / '),
       descHeal: w => w ? 'Heal · Restores HP (66% Sun / 50% Normal)' : 'Heal · Restores 50% Max HP',
       descRest: 'Heal · Full HP & cures status, then sleeps',
-      descProtect: 'Defense · Blocks next enemy hit (2-turn CD)',
+      descProtect: 'Defense · Blocks all incoming hits this turn (2-turn CD)',
       descSeed: 'Drain · Drains target HP every turn (Grass immune)',
       descWeather: w => `Weather · Sets ${tWeather(w)} for 5 turns`,
+      spreadLabelFoes: ' · AoE (All Foes)',
+      spreadLabelAll: ' · AoE (Hits Allies)',
       logBuff: (m, mv, txt) => `<b>${m}</b> used ${mv}! ${txt}!`,
       logHeal: (m, mv, n) => `<b>${m}</b> used ${mv} and restored <b>${n}</b> HP!`,
       logRest: (m, mv) => `<b>${m}</b> used ${mv}, restored full HP and fell asleep!`,
@@ -95,6 +134,12 @@
       logWeather: (m, mv, w) => `<b>${m}</b> used ${mv}! ${w} began!`,
       logWeatherTick: (m, w, d) => `<b>${m}</b> is buffeted by ${w} (-${d})!`,
       logWeatherEnd: (w) => `The ${w} subsided.`,
+      logSpreadFoes: (actor, mv) => `${actor} used <b>${mv}</b>! (Hits all foes!)`,
+      logSpreadAll: (actor, mv, hasAlly) => hasAlly
+        ? `${actor} used <b>${mv}</b>! (Hits all adjacent Pokémon!)`
+        : `${actor} used <b>${mv}</b>! (Area attack!)`,
+      friendlyHit: d => `Ally -${d}`,
+      friendlyImmune: 'Immune',
     },
   };
 
@@ -114,6 +159,34 @@
     return !!TACTICAL[moveKey];
   }
 
+  function moveScope(moveKey) {
+    if (ALL_ADJACENT_MOVES.has(moveKey)) return 'allAdjacent';
+    if (ALL_FOES_MOVES.has(moveKey)) return 'allFoes';
+    return 'single';
+  }
+
+  function isSelfKo(moveKey) {
+    return SELF_KO_MOVES.has(moveKey);
+  }
+
+  function spreadDrainRatio(moveKey) {
+    return SPREAD_DRAIN[moveKey] || 0;
+  }
+
+  function spreadLabel(moveKey) {
+    const sc = moveScope(moveKey);
+    if (sc === 'allFoes') return T().spreadLabelFoes;
+    if (sc === 'allAdjacent') return T().spreadLabelAll;
+    return '';
+  }
+
+  function spreadLog(actorHtml, moveHtml, scope, hasAllyHit) {
+    const tx = T();
+    return scope === 'allAdjacent'
+      ? tx.logSpreadAll(actorHtml, moveHtml, !!hasAllyHit)
+      : tx.logSpreadFoes(actorHtml, moveHtml);
+  }
+
   function describe(moveKey) {
     const def = TACTICAL[moveKey];
     if (!def) return '';
@@ -125,6 +198,105 @@
     if (def.kind === 'seed') return tx.descSeed;
     if (def.kind === 'weather') return tx.descWeather(def.weather);
     return '';
+  }
+
+  // Resolve active mon object by slot UID
+  function getActiveSideMons(battle, wantAlly) {
+    const Game = ctx.Game;
+    const slots = wantAlly ? (battle?.allies || []) : (battle?.foes || []);
+    const activeSet = wantAlly && Game.activeTeam ? new Set(Game.activeTeam()) : null;
+    const out = [];
+    for (let i = 0; i < slots.length; i++) {
+      const uid = slots[i];
+      if (!uid) continue;
+      const mon = wantAlly
+        ? Game.getMon(uid)
+        : battle.enemies?.find(e => e.uid === uid);
+      if (!mon || Game.curHp(mon) <= 0) continue;
+      if (activeSet && !activeSet.has(uid)) continue;
+      out.push({ slot: i, mon });
+    }
+    return out;
+  }
+
+  // Adjacency check between actor slot `a` and target slot `b`
+  // - 1v1 / 2v2: all active slots are adjacent
+  // - 3v3 (Triple): |a - b| <= 1 (slot 0 <-> 0,1; slot 1 Center <-> 0,1,2; slot 2 <-> 1,2)
+  // - Horde (>3 foes): spread hits all foes
+  // - 6-ally raid/static (2 rows of 3): ally friendly-fire hits same-row neighbors (|colA-colB|===1), all allies can reach solo boss
+  function isSlotAdjacent(mySlot, ownCount, targetSlot, targetCount, sameSide) {
+    if (sameSide) {
+      if (mySlot === targetSlot) return false;
+      if (ownCount <= 3) return Math.abs(mySlot - targetSlot) <= 1;
+      // 6-ally formation: 2 rows of 3 ([0,1,2] front, [3,4,5] back)
+      return Math.floor(mySlot / 3) === Math.floor(targetSlot / 3)
+        && Math.abs((mySlot % 3) - (targetSlot % 3)) === 1;
+    }
+    // Opposing side
+    if (targetCount <= 1 || targetCount > 3) return true; // Solo boss or 5-foe horde
+    if (ownCount <= 2 && targetCount <= 2) return true;   // 1v1 or 2v2
+    if (ownCount > 3) return true;                         // 6-ally raid attacking 1-3 foes
+    // 3v3 Triple Battle (or 2v3 / 3v2): standard Pokémon slot adjacency |a - b| <= 1
+    return Math.abs(mySlot - targetSlot) <= 1;
+  }
+
+  // Resolve full target list and spread damage multiplier for a move in Single/Double/Triple/Horde/Boss
+  function resolveTargets(battle, actor, primaryTarget, isAlly, moveKey) {
+    const scope = moveScope(moveKey);
+    if (scope === 'single' || !battle) {
+      return {
+        scope: 'single',
+        targets: primaryTarget ? [{ mon: primaryTarget, isAllyTarget: !isAlly, friendlyFire: false }] : [],
+        enemyTargets: primaryTarget ? [primaryTarget] : [],
+        allyTargets: [],
+        hitCount: primaryTarget ? 1 : 0,
+        spreadMult: 1,
+      };
+    }
+
+    const ownSlots = isAlly ? (battle.allies || []) : (battle.foes || []);
+    const oppSlots = isAlly ? (battle.foes || []) : (battle.allies || []);
+    const mySlot = Math.max(0, ownSlots.indexOf(actor.uid));
+    const ownCount = Math.max(ownSlots.length, isAlly ? (battle.slots || 1) : (battle.foeSlots || Math.min(battle.slots || 1, 3)));
+    const oppCount = oppSlots.length;
+
+    const livingOpps = getActiveSideMons(battle, !isAlly);
+    const livingAllies = getActiveSideMons(battle, isAlly);
+
+    // 1. Collect adjacent opposing targets
+    let enemyEntries = livingOpps
+      .filter(e => isSlotAdjacent(mySlot, ownCount, e.slot, oppCount, false))
+      .map(e => ({ mon: e.mon, isAllyTarget: !isAlly, friendlyFire: false }));
+
+    // Edge-case fallback in 3v3: if corner actor has no adjacent living enemy left (e.g. only far corner alive),
+    // target primaryTarget / nearest living enemy so auto-battle never stalls into empty air.
+    if (!enemyEntries.length && livingOpps.length) {
+      const fallback = (primaryTarget && livingOpps.some(e => e.mon === primaryTarget))
+        ? primaryTarget
+        : livingOpps.slice().sort((a, b) => Math.abs(a.slot - mySlot) - Math.abs(b.slot - mySlot))[0].mon;
+      enemyEntries = [{ mon: fallback, isAllyTarget: !isAlly, friendlyFire: false }];
+    }
+
+    // 2. Collect adjacent teammate targets (ONLY for allAdjacent moves!)
+    let allyEntries = [];
+    if (scope === 'allAdjacent') {
+      allyEntries = livingAllies
+        .filter(a => a.mon.uid !== actor.uid && isSlotAdjacent(mySlot, ownCount, a.slot, ownCount, true))
+        .map(a => ({ mon: a.mon, isAllyTarget: isAlly, friendlyFire: true }));
+    }
+
+    const targets = [...enemyEntries, ...allyEntries];
+    // Official Pokémon rule: 0.75x damage when hitting 2 or more targets (including allies for allAdjacent)
+    const spreadMult = targets.length > 1 ? SPREAD_MULT : 1;
+
+    return {
+      scope,
+      targets,
+      enemyTargets: enemyEntries.map(e => e.mon),
+      allyTargets: allyEntries.map(a => a.mon),
+      hitCount: targets.length,
+      spreadMult,
+    };
   }
 
   // Standard Pokémon stat stage multiplier (-6 .. +6)
@@ -190,16 +362,15 @@
     if (st) st.cd.set(`${mon.uid}:${moveKey}`, (battle.turn || 0) + turns);
   }
 
+  // Protect lasts across ALL incoming attacks (single & spread, enemy & friendly fire) until mon's own next turn
   function isProtected(battle, mon) {
     const st = battle && battleStates.get(battle);
     return !!(st && mon?.uid && st.protect.has(mon.uid));
   }
 
+  // Backward-compatible alias used by single-target check; does NOT expire on first hit so multi-target & 2v2/3v3 Protect works!
   function consumeProtect(battle, mon) {
-    const st = battle && battleStates.get(battle);
-    if (!st || !mon?.uid || !st.protect.has(mon.uid)) return false;
-    st.protect.delete(mon.uid);
-    return true;
+    return isProtected(battle, mon);
   }
 
   function onTurnStart(battle, actor) {
@@ -252,6 +423,113 @@
     const wMult = weatherDamageMult(battle, mv.type, 1);
     const lv = Game.lvl ? Game.lvl(actor) : actor.level;
     return (((2 * lv / 5 + 2) * pw * atk / def) / 50 + 2) * stab * effClamped * wMult * acc;
+  }
+
+  // Count total living Pokémon on opponent's ENTIRE roster (including bench) to know if a move wins the battle immediately
+  function totalOppLiving(battle, isAlly) {
+    const Game = ctx.Game;
+    if (!battle) return 1;
+    if (isAlly) return (battle.enemies || []).filter(e => Game.curHp(e) > 0).length;
+    const team = Game.teamMons ? Game.teamMons() : [];
+    return team.filter(m => Game.curHp(m) > 0).length;
+  }
+
+  function totalOwnLiving(battle, isAlly) {
+    const Game = ctx.Game;
+    if (!battle) return 1;
+    if (isAlly) {
+      const team = Game.teamMons ? Game.teamMons() : [];
+      return team.filter(m => Game.curHp(m) > 0).length;
+    }
+    return (battle.enemies || []).filter(e => Game.curHp(e) > 0).length;
+  }
+
+  // Evaluate multi-target attack value (accounts for 0.75x spread, multi-foe hits, KO bonus, secondary status, and friendly-fire!)
+  function evaluateAttackMove(battle, actor, primaryTarget, isAlly, moveKey) {
+    const Game = ctx.Game;
+    const res = resolveTargets(battle, actor, primaryTarget, isAlly, moveKey);
+    if (!res.enemyTargets.length) return { score: -Infinity, enemyDmg: 0, allyDmg: 0, killsAlly: false, kosEnemy: 0, winsBattle: false };
+
+    let totalEnemyVal = 0;
+    let totalEnemyDmg = 0;
+    let kosEnemy = 0;
+    const fx = ctx.STATUS?.MOVES?.[moveKey];
+
+    for (const foe of res.enemyTargets) {
+      if (isProtected(battle, foe)) continue;
+      const raw = expectedDamage(battle, actor, foe, moveKey) * res.spreadMult;
+      if (raw <= 0) continue;
+      const foeHp = Game.curHp(foe);
+      const effDmg = Math.min(raw, foeHp);
+      totalEnemyDmg += effDmg;
+      let val = effDmg;
+      if (raw >= foeHp) {
+        kosEnemy++;
+        val += Math.max(10, foeHp * 0.35); // KO bonus
+      } else if (fx && ctx.STATUS?.canGet?.(foe, fx[0])) {
+        // Secondary status tactical value (e.g. Scald 30% burn, Discharge 30% para)
+        val *= 1 + Math.min(0.22, (fx[1] / 100) * 0.55);
+      }
+      totalEnemyVal += val;
+    }
+
+    const winsBattle = kosEnemy >= totalOppLiving(battle, isAlly);
+
+    let totalAllyDmg = 0;
+    let totalAllyPenalty = 0;
+    let killsAlly = false;
+
+    for (const mate of res.allyTargets) {
+      if (isProtected(battle, mate)) continue; // Teammate is Protecting -> 0 friendly fire!
+      const aDmg = expectedDamage(battle, actor, mate, moveKey) * res.spreadMult;
+      if (aDmg <= 0) continue; // Teammate is immune (e.g. Flying vs Earthquake) -> 0 friendly fire!
+      const mateHp = Game.curHp(mate);
+      totalAllyDmg += Math.min(aDmg, mateHp);
+      if (aDmg >= mateHp) {
+        killsAlly = true;
+        // Strictly avoid killing teammates unless this single move immediately wins the entire battle
+        totalAllyPenalty += winsBattle ? aDmg * 0.5 : 1e6 + aDmg * 4;
+      } else {
+        // Hurt penalty weighted 1.65x so AI avoids chunking teammates for marginal AoE gains
+        const hpRatio = aDmg / Math.max(1, Game.maxHp(mate));
+        totalAllyPenalty += aDmg * (hpRatio >= 0.45 ? 2.1 : 1.65);
+      }
+    }
+
+    // Self-KO guard (Explosion / Self-Destruct): never blow up at healthy HP or as last ally unless winning
+    let selfPenalty = 0;
+    if (SELF_KO_MOVES.has(moveKey)) {
+      const aHpPct = Game.curHp(actor) / Math.max(1, Game.maxHp(actor));
+      const ownLeft = totalOwnLiving(battle, isAlly);
+      if (!winsBattle && (aHpPct > 0.35 || ownLeft <= 1)) {
+        selfPenalty = 1e6;
+      } else if (!winsBattle) {
+        selfPenalty = Game.curHp(actor) * 1.5;
+      }
+    }
+
+    return {
+      score: totalEnemyVal - totalAllyPenalty - selfPenalty,
+      enemyDmg: totalEnemyDmg,
+      allyDmg: totalAllyDmg,
+      killsAlly,
+      kosEnemy,
+      winsBattle,
+      spreadMult: res.spreadMult,
+    };
+  }
+
+  // Used by app.js Ns() to check spread multiplier & ensure lethal finisher does not recklessly team-kill or self-KO
+  function lethalScale(battle, actor, target, isAlly, moveKey) {
+    const res = resolveTargets(battle, actor, target, isAlly, moveKey);
+    // Reject self-KO moves from casual lethal finisher unless winning battle
+    if (SELF_KO_MOVES.has(moveKey) && totalOppLiving(battle, isAlly) > res.enemyTargets.length) return 0;
+    // Reject moves that would KO a teammate unless winning battle
+    if (res.allyTargets.length) {
+      const ev = evaluateAttackMove(battle, actor, target, isAlly, moveKey);
+      if (ev.killsAlly && !ev.winsBattle) return 0;
+    }
+    return res.spreadMult;
   }
 
   // Status move priority scoring (Sleep > Burn vs Phys > Para vs Faster > Toxic vs Tank > Confusion)
@@ -369,7 +647,7 @@
     return null;
   }
 
-  // Main 7-Tier Tactical Auto-Cast Decision Engine
+  // Main 7-Tier Tactical Auto-Cast Decision Engine (Single, Double & Triple Battle aware!)
   // Returns null -> fall through to standard attack; OR { kind: 'tactical', key } / { kind: 'status', info } / { kind: 'attack', key }
   function decide(battle, actor, target, isAlly, hasLethal) {
     // Tier 1: Lethal Finisher always wins!
@@ -397,7 +675,7 @@
       }
     }
 
-    // Tier 2.5: Protect (when low HP, or target taking DoT/Leech Seed, or boss rage nearly full)
+    // Tier 2.5: Protect (low HP, target taking DoT/Leech Seed, or boss rage nearly full)
     if (moves.includes('protect') && !isOnCooldown(battle, actor, 'protect')) {
       const st = battleStates.get(battle);
       const tgtBleeding = target.status === 'burn' || target.status === 'poison' || st?.seeded.has(target.uid);
@@ -434,11 +712,35 @@
       return { kind: 'tactical', key: buffKey };
     }
 
-    // Tier 6: Optimal Attack Move (expected damage + secondary status bonus when >= 88% of top damage)
+    // Tier 6: Optimal Attack Move (Single vs Spread, 0.75x calc, multi-foe KO value, secondary status & friendly-fire safety!)
+    const isMultiField = (battle?.allies?.length || 0) > 1 || (battle?.foes?.length || 0) > 1;
+    if (isMultiField) {
+      let bestKey = null;
+      let bestScore = -Infinity;
+      let bestRawDmg = 0;
+      for (const mk of moves) {
+        if (Game.movePower(mk, actor) <= 0) continue;
+        const ev = evaluateAttackMove(battle, actor, target, isAlly, mk);
+        if (ev.enemyDmg <= 0) continue;
+        if (ev.score > bestScore || (ev.score === bestScore && ev.enemyDmg > bestRawDmg)) {
+          bestScore = ev.score;
+          bestRawDmg = ev.enemyDmg;
+          bestKey = mk;
+        }
+      }
+      if (bestKey) return { kind: 'attack', key: bestKey };
+      return null;
+    }
+
+    // Single battle (1v1): raw expected damage + secondary status bonus when >= 88% of top damage
     let topKey = null;
     let topDmg = 0;
     const scored = [];
     for (const mk of moves) {
+      if (SELF_KO_MOVES.has(mk)) {
+        const aHpPctNow = Game.curHp(actor) / Math.max(1, Game.maxHp(actor));
+        if (aHpPctNow > 0.35 || totalOwnLiving(battle, isAlly) <= 1) continue;
+      }
       const d = expectedDamage(battle, actor, target, mk);
       if (d > 0) {
         scored.push({ key: mk, dmg: d });
@@ -477,6 +779,7 @@
     const baseEv = {
       type: 'attack',
       side: isAlly ? 'ally' : 'enemy',
+      targetSide: isAlly ? 'enemy' : 'ally',
       kind: battle.kind,
       uid: actor.uid,
       target: target.uid,
@@ -590,7 +893,6 @@
       const drain = Math.max(1, Math.floor(Game.maxHp(mon) / (isBossTarget ? 16 : 8)));
       const newHp = dealDmg(mon, drain);
       battle.calm = 0;
-      // Heal an active opponent mon
       const receivers = seed.bySide === 'ally'
         ? (battle.allies || []).map(u => Game.getMon(u)).filter(m => m && Game.curHp(m) > 0)
         : (battle.foes || []).map(u => battle.enemies?.find(e => e.uid === u)).filter(m => m && Game.curHp(m) > 0);
@@ -663,10 +965,29 @@
     return T().logBlocked(esc(ctx.Game?.DEX?.[target.id]?.name || ''));
   }
 
+  function friendlyTag(dmg) {
+    const tx = T();
+    return dmg > 0 ? tx.friendlyHit(dmg) : tx.friendlyImmune;
+  }
+
   global.BATTLE_AI = {
     TACTICAL,
+    ALL_ADJACENT_MOVES,
+    ALL_FOES_MOVES,
+    SELF_KO_MOVES,
+    SPREAD_DRAIN,
+    SPREAD_MULT,
     bind,
     isTactical,
+    moveScope,
+    isSelfKo,
+    spreadDrainRatio,
+    spreadLabel,
+    spreadLog,
+    friendlyTag,
+    resolveTargets,
+    evaluateAttackMove,
+    lethalScale,
     describe,
     stageToMult,
     getStage,
