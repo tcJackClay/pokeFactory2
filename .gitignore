@@ -1,0 +1,6 @@
+# Local runtime data (auto-created on server start)
+data/
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
