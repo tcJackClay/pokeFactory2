@@ -78,7 +78,7 @@
     if (CONFIG?.MOVE_BLACKLIST?.includes(moveKey)) return false;
     const pw = Game?.movePower ? Game.movePower(moveKey, mon) : (MOVES[moveKey].power || 0);
     if (pw > 0) return true;
-    return !!ctx.STATUS?.MOVES?.[moveKey];
+    return !!ctx.STATUS?.MOVES?.[moveKey] || !!ctx.BATTLE_AI?.isTactical?.(moveKey);
   }
 
   function isDamaging(moveKey, mon) {
@@ -112,7 +112,9 @@
     const pw = Game?.movePower ? Game.movePower(moveKey, mon) : (mv.power || 0);
     if (pw <= 0) {
       const st = ctx.STATUS?.MOVES?.[moveKey];
-      return st ? (st[1] || 50) : 0;
+      if (st) return st[1] || 50;
+      if (ctx.BATTLE_AI?.isTactical?.(moveKey)) return 80;
+      return 0;
     }
     const dex = Game?.DEX?.[mon.id];
     const stab = dex?.types?.includes(mv.type) ? 1.5 : 1;
