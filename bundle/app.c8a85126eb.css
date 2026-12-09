@@ -51,3 +51,13 @@
 .la-rec-acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .ti-local-auth{background:var(--yellow,#ffcb05)!important;color:#12141c!important;border-color:transparent!important;font-weight:800!important}
 .op-local-auth .op-ic{font-size:18px;display:inline-flex;align-items:center;justify-content:center}
+
+/* === 4-MOVE LOADOUT UI === */
+.mvd-sum .eq-cnt{color:#4ade80;background:rgba(74,222,128,.12);border:1px solid rgba(74,222,128,.35);padding:2px 8px;border-radius:999px}
+.mvd-tip-bar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mvd-tip-bar p{margin:0;flex:1}
+.mvd-auto{flex-shrink:0;white-space:nowrap}
+.mvd.own .mvd-row.done.eq .mvd-mv{border-color:rgba(74,222,128,.65)!important;background:rgba(74,222,128,.09)!important;box-shadow:inset 3px 0 0 #4ade80}
+.mvd.own .mvd-row.done.uneq .mvd-mv{opacity:.52;filter:saturate(.65)}
+.mvd.own .mvd-row.done.uneq:hover .mvd-mv{opacity:.88;filter:none;border-color:rgba(255,203,5,.55)}
+.mvd-eq-tag{display:inline-flex;align-items:center;margin-left:6px;padding:1px 6px;border-radius:6px;font-size:10px;font-weight:800;background:rgba(74,222,128,.2);color:#4ade80;vertical-align:middle}
