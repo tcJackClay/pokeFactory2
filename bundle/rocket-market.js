@@ -201,14 +201,37 @@
     { id: 147, lv: 20, cost: 35 }, // Dratini
   ];
 
-  const COOP_CATALOG = [
-    { kind: 'rp',     id: 'rp-tonic', qty: 5, cost: 8,  dailyMax: 3 },
-    { kind: 'beacon', id: 145, tier: 'A', cost: 15, dailyMax: 2 },
-    { kind: 'beacon', id: 144, tier: 'A', cost: 15, dailyMax: 2 },
-    { kind: 'beacon', id: 146, tier: 'A', cost: 15, dailyMax: 2 },
-    { kind: 'beacon', id: 150, tier: 'S', cost: 30, dailyMax: 2 },
-    { kind: 'beacon', id: 151, tier: 'S', cost: 30, dailyMax: 2 },
-  ];
+  function getCoopCatalogEntries() {
+    const out = [
+      { kind: 'rp',   id: 'rp-tonic',  qty: 5, cost: 8,  dailyMax: 3 },
+      { kind: 'pass', id: 'coop-pass', qty: 1, cost: 10, dailyMax: 5 },
+    ];
+    const cat = global.COOP_CATALOG;
+    if (cat?.ALL_BOSS_IDS?.length) {
+      const sched = cat.getSchedule ? cat.getSchedule() : null;
+      const inToday = new Set(sched?.activeBossIds || []);
+      // Show today's active pool beacons first, then all remaining unlocked/other legendaries
+      const ordered = [
+        ...cat.ALL_BOSS_IDS.filter(id => inToday.has(id)),
+        ...cat.ALL_BOSS_IDS.filter(id => !inToday.has(id)),
+      ];
+      for (const id of ordered) {
+        const b = cat.BOSSES[id];
+        if (!b) continue;
+        out.push({ kind: 'beacon', id, tier: b.tier, cost: b.tier === 'S' ? 30 : 15, dailyMax: 2 });
+      }
+      return out;
+    }
+    return [
+      ...out,
+      { kind: 'beacon', id: 145, tier: 'A', cost: 15, dailyMax: 2 },
+      { kind: 'beacon', id: 144, tier: 'A', cost: 15, dailyMax: 2 },
+      { kind: 'beacon', id: 146, tier: 'A', cost: 15, dailyMax: 2 },
+      { kind: 'beacon', id: 150, tier: 'S', cost: 30, dailyMax: 2 },
+      { kind: 'beacon', id: 151, tier: 'S', cost: 30, dailyMax: 2 },
+    ];
+  }
+  const COOP_CATALOG = getCoopCatalogEntries();
 
   function todayKey() {
     const d = new Date();
@@ -236,7 +259,7 @@
       }
     }
     const st = dailyBuyState();
-    const key = entry.kind === 'rp' ? 'rp-tonic' : `b-${entry.id}`;
+    const key = entry.kind === 'rp' ? 'rp-tonic' : entry.kind === 'pass' ? 'coop-pass' : `b-${entry.id}`;
     const used = st.bought[key] || 0;
     if (used >= entry.dailyMax) {
       ctx.UI?.toast?.(tx.dailyCap, null, 'error');
@@ -255,6 +278,14 @@
       }
       ctx.Game.save?.();
       ctx.UI?.toast?.(tx.rpTonicBought, 'assets/items/rocket-token.svg', 'reward');
+    } else if (entry.kind === 'pass') {
+      if (ctx.Game?.addItem) ctx.Game.addItem('coop-pass', entry.qty || 1);
+      else {
+        S.items = S.items || {};
+        S.items['coop-pass'] = (S.items['coop-pass'] || 0) + (entry.qty || 1);
+        ctx.Game?.save?.();
+      }
+      ctx.UI?.toast?.('🎫 已兑换「跨日特许令」×1！可在共斗大厅强开非当日池神兽。', 'assets/items/rocket-token.svg', 'reward');
     } else {
       S.raidBeacons = S.raidBeacons || {};
       S.raidBeacons[entry.id] = (S.raidBeacons[entry.id] || 0) + 1;
@@ -271,6 +302,7 @@
     if (appScope) ctx = appScope;
     if (ctx.ITEM_NAMES) {
       ctx.ITEM_NAMES[TOKEN_KEY] = T().tokenName;
+      ctx.ITEM_NAMES['coop-pass'] = '跨日特许令';
     }
   }
 
@@ -477,12 +509,16 @@
     } else if (activeTab === 'coop') {
       const st = dailyBuyState();
       const S = ctx.Game?.S || {};
-      bodyHtml = `<div class="rm-grid">${COOP_CATALOG.map((it, idx) => {
-        const key = it.kind === 'rp' ? 'rp-tonic' : `b-${it.id}`;
+      const entries = getCoopCatalogEntries();
+      const hubOk = !ctx.COOP_RAID?.isHubUnlocked || ctx.COOP_RAID.isHubUnlocked();
+      const sched = global.COOP_CATALOG?.getSchedule ? global.COOP_CATALOG.getSchedule() : null;
+      const inToday = new Set(sched?.activeBossIds || []);
+      bodyHtml = `<div class="rm-grid">${entries.map((it, idx) => {
+        const key = it.kind === 'rp' ? 'rp-tonic' : it.kind === 'pass' ? 'coop-pass' : `b-${it.id}`;
         const used = st.bought[key] || 0;
         const left = Math.max(0, it.dailyMax - used);
-        const pre = it.kind === 'rp'
-          ? { ok: !ctx.COOP_RAID?.isHubUnlocked || ctx.COOP_RAID.isHubUnlocked(), lockMsg: '🔒 需先单机击败超梦解锁共斗' }
+        const pre = (it.kind === 'rp' || it.kind === 'pass')
+          ? { ok: hubOk, lockMsg: '🔒 需先单机击败超梦解锁共斗' }
           : (ctx.COOP_RAID?.coopPrereqStatus ? ctx.COOP_RAID.coopPrereqStatus(it.id) : { ok: !!S.raidUnlocks?.[it.id], lockMsg: tx.needTrial });
         const unlocked = pre.ok;
         const can = unlocked && left > 0 && tok >= it.cost;
@@ -490,16 +526,24 @@
           const curRp = ctx.COOP_RAID?.getRp ? ctx.COOP_RAID.getRp() : (S.raidRp?.val ?? 10);
           return `<div class="rm-card ${unlocked ? '' : 'rm-locked'}">
             <div class="rm-top"><img class="rm-ic" src="assets/items/rocket-token.svg" alt=""><div><b>${esc(tx.rpTonicName)}</b><small>${unlocked ? `RP ${curRp} · ${tx.dailyLeft(left, it.dailyMax)}` : esc(pre.lockMsg)}</small></div></div>
-            <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-coop="${idx}" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
+            <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-coop-key="rp" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
           </div>`;
         }
-        const nm = ctx.Game?.DEX?.[it.id]?.name || `#${it.id}`;
+        if (it.kind === 'pass') {
+          const ownPass = ctx.Game?.itemCount?.('coop-pass') || 0;
+          return `<div class="rm-card ${unlocked ? '' : 'rm-locked'}">
+            <div class="rm-top"><span style="font-size:24px">🎫</span><div><b>跨日特许令</b><small>${unlocked ? `强开非当日池神兽 · ${tx.owned(ownPass)} · ${tx.dailyLeft(left, it.dailyMax)}` : esc(pre.lockMsg)}</small></div></div>
+            <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-coop-key="pass" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
+          </div>`;
+        }
+        const nm = global.COOP_CATALOG?.BOSSES?.[it.id]?.name || ctx.Game?.DEX?.[it.id]?.name || `#${it.id}`;
         const src = ctx.UI?.monSrc ? ctx.UI.monSrc(it.id, false) : `assets/pokemon/${it.id}.png`;
         const owned = S.raidBeacons?.[it.id] || 0;
+        const todayBadge = inToday.has(it.id) ? ' <span style="color:#fde047;font-size:10px">[今日]</span>' : '';
         const sub = unlocked ? `${tx.owned(owned)} · ${tx.dailyLeft(left, it.dailyMax)}` : (pre.lockMsg || tx.needTrial);
         return `<div class="rm-card ${unlocked ? '' : 'rm-locked'}">
-          <div class="rm-top"><img class="rm-mon" src="${src}" alt=""><div><b>${esc(tx.beaconName(nm))}</b><small>${esc(sub)}</small></div></div>
-          <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-coop="${idx}" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
+          <div class="rm-top"><img class="rm-mon" src="${src}" alt=""><div><b>${esc(tx.beaconName(nm))}${todayBadge}</b><small>${esc(sub)}</small></div></div>
+          <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-coop-boss="${it.id}" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
         </div>`;
       }).join('')}</div>`;
     } else if (activeTab === 'gear') {
@@ -618,6 +662,20 @@
     });
     root.querySelectorAll('[data-rm-coop]').forEach(btn => {
       btn.onclick = () => buyCoopGear(COOP_CATALOG[+btn.dataset.rmCoop]);
+    });
+    root.querySelectorAll('[data-rm-coop-key]').forEach(btn => {
+      btn.onclick = () => {
+        const k = btn.dataset.rmCoopKey;
+        const entry = getCoopCatalogEntries().find(x => x.kind === k);
+        if (entry) buyCoopGear(entry);
+      };
+    });
+    root.querySelectorAll('[data-rm-coop-boss]').forEach(btn => {
+      btn.onclick = () => {
+        const bid = +btn.dataset.rmCoopBoss;
+        const entry = getCoopCatalogEntries().find(x => x.kind === 'beacon' && x.id === bid);
+        if (entry) buyCoopGear(entry);
+      };
     });
     root.querySelectorAll('[data-rm-gear]').forEach(btn => {
       btn.onclick = () => {

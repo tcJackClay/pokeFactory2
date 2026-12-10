@@ -19,7 +19,7 @@ const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 const HIGH_VALUE_ITEM_PREFIXES = ['gene-', 'held-', 'mega-', 'shard-'];
 const HIGH_VALUE_ITEM_KEYS = new Set([
-  'rocket-token', 'master-ball', 'ability-capsule', 'ability-patch',
+  'rocket-token', 'coop-pass', 'master-ball', 'ability-capsule', 'ability-patch',
   'hp-up', 'protein', 'iron', 'calcium', 'zinc', 'carbos', 'ev-reset-berry',
 ]);
 

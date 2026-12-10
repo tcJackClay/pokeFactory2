@@ -1,73 +1,25 @@
 import crypto from 'node:crypto';
-import { db, persistDb, getSave, buildTrainerCard } from './db.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { db, persistDb, getSave, mutateSaveInPlace, buildTrainerCard, ROOT_DIR } from './db.mjs';
 import { broadcastEvent } from './ws.mjs';
 
-// ── Co-op Boss Catalog (Kanto 5 live + Johto extensible) ─────────────────
-export const COOP_BOSSES = {
-  145: {
-    id: 145, tier: 'A', region: 'kanto', name: '闪电鸟', en: 'Zapdos',
-    shardName: '闪电鸟雷羽', shardEn: 'Zapdos Thunder Feather',
-    maxHp: 45000, maxPlayers: 6, durationMs: 15 * 60_000, ctMax: 3, rpCost: 2,
-    weather: 'storm', types: ['electric', 'flying'], weakTypes: ['ice', 'rock'],
-    geneTypes: ['electric', 'flying', 'steel'],
-    shieldHits: 12, burstName: '雷鸣风暴',
-    defaultNature: 'timid', defaultMoves: ['thunderbolt', 'hurricane', 'roost', 'heat-wave'],
-  },
-  144: {
-    id: 144, tier: 'A', region: 'kanto', name: '急冻鸟', en: 'Articuno',
-    shardName: '急冻鸟霜羽', shardEn: 'Articuno Frost Feather',
-    maxHp: 48000, maxPlayers: 6, durationMs: 15 * 60_000, ctMax: 3, rpCost: 2,
-    weather: 'snow', types: ['ice', 'flying'], weakTypes: ['rock', 'fire', 'electric', 'steel'],
-    geneTypes: ['ice', 'flying', 'water'],
-    shieldHits: 12, burstName: '绝对零度风暴',
-    defaultNature: 'modest', defaultMoves: ['blizzard', 'hurricane', 'roost', 'freeze-dry'],
-  },
-  146: {
-    id: 146, tier: 'A', region: 'kanto', name: '火焰鸟', en: 'Moltres',
-    shardName: '火焰鸟炎羽', shardEn: 'Moltres Flame Feather',
-    maxHp: 50000, maxPlayers: 6, durationMs: 15 * 60_000, ctMax: 3, rpCost: 2,
-    weather: 'ash', types: ['fire', 'flying'], weakTypes: ['rock', 'water', 'electric'],
-    geneTypes: ['fire', 'flying', 'ground'],
-    shieldHits: 12, burstName: '烈焰焚空',
-    defaultNature: 'modest', defaultMoves: ['fire-blast', 'hurricane', 'roost', 'solar-beam'],
-  },
-  150: {
-    id: 150, tier: 'S', region: 'kanto', name: '超梦', en: 'Mewtwo',
-    shardName: '超梦基因碎片', shardEn: 'Mewtwo Gene Shard',
-    maxHp: 90000, maxPlayers: 8, durationMs: 20 * 60_000, ctMax: 2, rpCost: 3,
-    weather: 'motes', types: ['psychic'], weakTypes: ['bug', 'ghost', 'dark'],
-    geneTypes: ['psychic', 'fighting', 'dark'],
-    shieldHits: 16, burstName: '精神击破·超载',
-    defaultNature: 'timid', defaultMoves: ['psystrike', 'aura-sphere', 'ice-beam', 'recover'],
-  },
-  151: {
-    id: 151, tier: 'S', region: 'kanto', name: '梦幻', en: 'Mew',
-    shardName: '梦幻起源样本', shardEn: 'Mew Origin Sample',
-    maxHp: 95000, maxPlayers: 8, durationMs: 20 * 60_000, ctMax: 2, rpCost: 3,
-    weather: 'bubbles', types: ['psychic'], weakTypes: ['bug', 'ghost', 'dark'],
-    geneTypes: ['psychic', 'fairy', 'normal'],
-    shieldHits: 16, burstName: '起源超新星',
-    defaultNature: 'timid', defaultMoves: ['psychic', 'dazzling-gleam', 'aura-sphere', 'soft-boiled'],
-  },
-  250: {
-    id: 250, tier: 'S', region: 'johto', name: '凤王', en: 'Ho-Oh',
-    shardName: '凤王虹羽', shardEn: 'Ho-Oh Rainbow Feather',
-    maxHp: 95000, maxPlayers: 8, durationMs: 20 * 60_000, ctMax: 2, rpCost: 3,
-    weather: 'sun', types: ['fire', 'flying'], weakTypes: ['rock', 'water', 'electric'],
-    geneTypes: ['fire', 'flying', 'fairy'],
-    shieldHits: 16, burstName: '神圣之火·净世',
-    defaultNature: 'adamant', defaultMoves: ['sacred-fire', 'brave-bird', 'earthquake', 'recover'],
-  },
-  249: {
-    id: 249, tier: 'S', region: 'johto', name: '洛奇亚', en: 'Lugia',
-    shardName: '洛奇亚银羽', shardEn: 'Lugia Silver Feather',
-    maxHp: 95000, maxPlayers: 8, durationMs: 20 * 60_000, ctMax: 2, rpCost: 3,
-    weather: 'rain', types: ['psychic', 'flying'], weakTypes: ['rock', 'ghost', 'electric', 'ice', 'dark'],
-    geneTypes: ['psychic', 'flying', 'water'],
-    shieldHits: 16, burstName: '气旋攻击·海渊',
-    defaultNature: 'bold', defaultMoves: ['aeroblast', 'psychic', 'ice-beam', 'recover'],
-  },
-};
+// Load single-source-of-truth 54-Legendary Co-op Catalog + 5+2 Rotation + Weekend Themes + Day/Night Resonance
+function loadCoopCatalog() {
+  const file = path.join(ROOT_DIR, 'bundle', 'coop-catalog.js');
+  const src = fs.readFileSync(file, 'utf8');
+  const sb = {};
+  sb.window = sb;
+  sb.globalThis = sb;
+  vm.runInNewContext(src, sb, { timeout: 1000 });
+  return sb.COOP_CATALOG;
+}
+
+export const COOP_CATALOG = loadCoopCatalog();
+export const COOP_BOSSES = COOP_CATALOG.BOSSES;
+export const COOP_HOST_PREREQS = COOP_CATALOG.HOST_PREREQS;
+export const WEEKLY_FREE_PASSES = COOP_CATALOG.WEEKLY_FREE_PASSES || 2;
 
 export const ARMORY_RULES = {
   A: {
@@ -108,21 +60,25 @@ const MIN_HONOR_RATIO = 0.02; // 2% Boss HP minimum contribution threshold
 const BLUE_CHEST_RATIO = 0.10; // 10% Boss HP guaranteed GBF Blue Chest
 
 const COOP_HUB_TRIAL_BOSS = 150; // Must unlock & defeat Mewtwo in Solo Trial to open Co-op Raid hub
-const COOP_HOST_PREREQS = {
-  150: [144, 145, 146], // Must actively HOST & defeat Articuno + Zapdos + Moltres Co-op (guest rescue does NOT count!)
-  151: [150],           // Must actively HOST & defeat Mewtwo Co-op to unlock Mew Co-op
-};
 
 function ensureCoopDb() {
   if (!db.coop || typeof db.coop !== 'object') {
-    db.coop = { rooms: {}, unlocks: {}, hostClears: {}, daily: {}, history: [] };
+    db.coop = { rooms: {}, unlocks: {}, hostClears: {}, daily: {}, weeklyPasses: {}, history: [] };
   }
   db.coop.rooms ||= {};
   db.coop.unlocks ||= {};
   db.coop.hostClears ||= {};
   db.coop.daily ||= {};
+  db.coop.weeklyPasses ||= {};
   db.coop.history ||= [];
   return db.coop;
+}
+
+function getFreePassesLeft(uid, weekKey) {
+  if (!uid || !weekKey) return WEEKLY_FREE_PASSES;
+  const coop = ensureCoopDb();
+  const used = coop.weeklyPasses[`${uid}:${weekKey}`] || 0;
+  return Math.max(0, WEEKLY_FREE_PASSES - used);
 }
 
 function getHostClears(uid) {
@@ -232,6 +188,7 @@ function summarizeRoom(room) {
     npcCount: (room.npcs || []).length,
     phase: room.phase,
     shield: room.shield,
+    bonusFlags: room.bonusFlags || null,
     createdAt: room.createdAt,
     expiresAt: room.expiresAt,
   };
@@ -407,6 +364,25 @@ function computeVictoryRewards(room) {
       chests.push({ type: 'blue', label: '贡献蓝箱', honorCoins: cCoins, shards: cShards });
     }
 
+    // 5. Weekend Theme Event (+25% Honor & +1 Affinity Gene) + Day/Night Resonance (+20% Honor & +1 Affinity Gene)
+    const bf = room.bonusFlags || {};
+    let honorMult = 1;
+    let bonusGenes = 0;
+    if (bf.weekendTheme) {
+      honorMult *= (COOP_CATALOG.WEEKEND_PERKS?.honorMult || 1.25);
+      bonusGenes += (COOP_CATALOG.WEEKEND_PERKS?.extraGene || 1);
+    }
+    if (bf.resonance) {
+      honorMult *= (COOP_CATALOG.RESONANCE_BONUS?.honorMult || 1.20);
+      bonusGenes += (COOP_CATALOG.RESONANCE_BONUS?.extraGene || 1);
+    }
+    if (honorMult > 1) {
+      honorCoins = Math.max(honorCoins + 1, Math.round(honorCoins * honorMult));
+    }
+    if (bonusGenes > 0) {
+      for (let i = 0; i < bonusGenes; i++) addItem(pickBossGene(), 1);
+    }
+
     rewards[p.uid] = {
       qualified: true,
       honorCoins,
@@ -416,6 +392,13 @@ function computeVictoryRewards(room) {
       money,
       items: Object.entries(itemMap).map(([id, qty]) => ({ id, qty })),
       chests,
+      bonuses: {
+        weekendTheme: !!bf.weekendTheme,
+        resonance: !!bf.resonance,
+        resonancePhase: bf.resonancePhase || null,
+        honorMult: Number(honorMult.toFixed(2)),
+        bonusGenes,
+      },
     };
   }
   return rewards;
@@ -537,8 +520,16 @@ export function createCoopRpcs() {
       openRooms.sort((a, b) => b.createdAt - a.createdAt);
       myRooms.sort((a, b) => b.createdAt - a.createdAt);
 
+      const sched = COOP_CATALOG.getSchedule(now);
+      const freePassesLeft = uid ? getFreePassesLeft(uid, sched.weekKey) : WEEKLY_FREE_PASSES;
+
       return {
         now,
+        schedule: sched,
+        weekdayPools: COOP_CATALOG.WEEKDAY_POOLS,
+        weekendThemes: COOP_CATALOG.WEEKEND_THEMES,
+        freePassesLeft,
+        weeklyFreePasses: WEEKLY_FREE_PASSES,
         bosses: COOP_BOSSES,
         armoryRules: ARMORY_RULES,
         hubBossId: COOP_HUB_TRIAL_BOSS,
@@ -546,14 +537,14 @@ export function createCoopRpcs() {
         unlocks,
         hostClears: uid ? getHostClears(uid) : {},
         dailyHosts,
-        dailyHostCap: DAILY_HOST_CAP,
+        dailyHostCap: sched.isWeekend ? (sched.perks?.dailyHostCap || 3) : DAILY_HOST_CAP,
         openRooms,
         myRooms,
       };
     },
 
-    // 3. Create Co-op Raid Room (requires Solo Trial clear!)
-    coop_create({ boss_id, is_private }, user) {
+    // 3. Create Co-op Raid Room (requires Solo Trial clear + Schedule or Cross-Day Pass!)
+    coop_create({ boss_id, is_private, use_pass }, user) {
       if (!user) return { error: 'not_signed_in' };
       const now = Date.now();
       cleanupRooms(now);
@@ -567,13 +558,69 @@ export function createCoopRpcs() {
       }
 
       const coop = ensureCoopDb();
+      const sched = COOP_CATALOG.getSchedule(now);
+      const inPool = COOP_CATALOG.isBossInSchedule(bossId, sched);
+      const hostCap = COOP_CATALOG.effectiveDailyHostCap(bossId, sched);
       const day = todayKey(now);
       const dKey = `${user.id}:${day}`;
       coop.daily[dKey] ||= { hosts: {} };
       const hostedToday = coop.daily[dKey].hosts[String(bossId)] || 0;
-      if (hostedToday >= DAILY_HOST_CAP) {
-        return { error: 'daily_host_cap', msg: `今日自发 ${boss.name} 共斗次数已达上限 (${DAILY_HOST_CAP}/${DAILY_HOST_CAP})！` };
+      if (hostedToday >= hostCap) {
+        return { error: 'daily_host_cap', msg: `今日自发 ${boss.name} 共斗次数已达上限 (${hostCap}/${hostCap})！` };
       }
+
+      // 5+2 Schedule Gate + Cross-Day Special Pass (2 free/week + purchasable coop-pass item!)
+      let passSource = null;
+      if (!inPool) {
+        const wKey = `${user.id}:${sched.weekKey}`;
+        const freeLeft = getFreePassesLeft(user.id, sched.weekKey);
+        if (use_pass === false) {
+          return {
+            error: 'not_in_today_pool',
+            freePassesLeft: freeLeft,
+            msg: `${boss.name} 不在今日轮换池中！请使用「跨日特许令」强开（本周免费剩余 ${freeLeft}/${WEEKLY_FREE_PASSES} 次）。`,
+          };
+        }
+        if (freeLeft > 0) {
+          coop.weeklyPasses[wKey] = (coop.weeklyPasses[wKey] || 0) + 1;
+          passSource = 'free';
+        } else {
+          const sv = getSave(user.id);
+          const itemCnt = Math.floor(Number(sv?.data?.items?.['coop-pass']) || 0);
+          if (itemCnt > 0) {
+            mutateSaveInPlace(user.id, d => {
+              d.items ||= {};
+              const cur = Math.floor(Number(d.items['coop-pass']) || 0);
+              if (cur <= 0) return false;
+              if (cur === 1) delete d.items['coop-pass'];
+              else d.items['coop-pass'] = cur - 1;
+              return true;
+            });
+            passSource = 'item';
+          } else {
+            return {
+              error: 'need_cross_day_pass',
+              freePassesLeft: 0,
+              msg: `本周免费跨日特许令已用完，且背包中没有「跨日特许令」！可前往黑市共斗物资兑换。`,
+            };
+          }
+        }
+      }
+
+      const weekendThemeBonus = !!(sched.isWeekend && inPool);
+      const resonanceBonus = COOP_CATALOG.bossResonanceActive(bossId, sched);
+      const bonusFlags = {
+        weekendTheme: weekendThemeBonus,
+        resonance: resonanceBonus,
+        resonancePhase: sched.resonancePhase,
+        usedCrossDayPass: !inPool,
+        passSource,
+      };
+      const bonusNote = [
+        weekendThemeBonus ? '🔥周末主题+25%' : '',
+        resonanceBonus ? (sched.resonancePhase === 'day' ? '☀️白昼共鸣+20%' : '🌙暗夜共鸣+20%') : '',
+        passSource ? '🎫跨日特许强开' : '',
+      ].filter(Boolean).join(' · ');
 
       const card = buildTrainerCard(user.id);
       const id = 'r_' + crypto.randomBytes(6).toString('hex');
@@ -585,6 +632,7 @@ export function createCoopRpcs() {
         hostUid: user.id,
         hostName: card?.name || user.name || 'Rocket',
         isPrivate: !!is_private,
+        bonusFlags,
         status: 'active',
         hp: boss.maxHp,
         maxHp: boss.maxHp,
@@ -612,7 +660,7 @@ export function createCoopRpcs() {
         },
         npcs: [],
         rewards: null,
-        log: [{ at: now, kind: 'open', msg: `${card?.name || user.name || 'Rocket'} 发射了 ${boss.name} 联合共斗信标！救援码：${code}` }],
+        log: [{ at: now, kind: 'open', msg: `${card?.name || user.name || 'Rocket'} 发射了 ${boss.name} 联合共斗信标！救援码：${code}${bonusNote ? `（${bonusNote}）` : ''}` }],
         createdAt: now,
         lastAmbientAt: now,
         expiresAt: now + boss.durationMs,
@@ -626,7 +674,13 @@ export function createCoopRpcs() {
       if (!room.isPrivate) {
         broadcastEvent('raid:lobby', 'room_open', summarizeRoom(room));
       }
-      return { ok: true, room: publicRoomView(room, user.id) };
+      return {
+        ok: true,
+        room: publicRoomView(room, user.id),
+        passSource,
+        freePassesLeft: getFreePassesLeft(user.id, sched.weekKey),
+        bonusFlags,
+      };
     },
 
     // 4. Join Co-op Raid Room (strict dual-lock: also requires Solo Trial clear!)

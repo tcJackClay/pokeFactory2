@@ -18,59 +18,24 @@
   let serverTimeOffset = 0;
   let editingMovesFor = null;
 
-  const COOP_BOSSES = {
-    145: {
-      id: 145, tier: 'A', region: 'kanto', name: '闪电鸟', en: 'Zapdos',
-      shardName: '闪电鸟雷羽', maxHp: 45000, maxPlayers: 6, ctMax: 3, rpCost: 2,
-      types: ['electric', 'flying'], weakTypes: ['ice', 'rock'],
-      burstName: '雷鸣风暴', defaultNature: 'timid',
-      defaultMoves: ['thunderbolt', 'hurricane', 'roost', 'heat-wave'],
-    },
-    144: {
-      id: 144, tier: 'A', region: 'kanto', name: '急冻鸟', en: 'Articuno',
-      shardName: '急冻鸟霜羽', maxHp: 48000, maxPlayers: 6, ctMax: 3, rpCost: 2,
-      types: ['ice', 'flying'], weakTypes: ['rock', 'fire', 'electric', 'steel'],
-      burstName: '绝对零度风暴', defaultNature: 'modest',
-      defaultMoves: ['blizzard', 'hurricane', 'roost', 'freeze-dry'],
-    },
-    146: {
-      id: 146, tier: 'A', region: 'kanto', name: '火焰鸟', en: 'Moltres',
-      shardName: '火焰鸟炎羽', maxHp: 50000, maxPlayers: 6, ctMax: 3, rpCost: 2,
-      types: ['fire', 'flying'], weakTypes: ['rock', 'water', 'electric'],
-      burstName: '烈焰焚空', defaultNature: 'modest',
-      defaultMoves: ['fire-blast', 'hurricane', 'roost', 'solar-beam'],
-    },
-    150: {
-      id: 150, tier: 'S', region: 'kanto', name: '超梦', en: 'Mewtwo',
-      shardName: '超梦基因碎片', maxHp: 90000, maxPlayers: 8, ctMax: 2, rpCost: 3,
-      types: ['psychic'], weakTypes: ['bug', 'ghost', 'dark'],
-      burstName: '精神击破·超载', defaultNature: 'timid',
-      defaultMoves: ['psystrike', 'aura-sphere', 'ice-beam', 'recover'],
-    },
-    151: {
-      id: 151, tier: 'S', region: 'kanto', name: '梦幻', en: 'Mew',
-      shardName: '梦幻起源样本', maxHp: 95000, maxPlayers: 8, ctMax: 2, rpCost: 3,
-      types: ['psychic'], weakTypes: ['bug', 'ghost', 'dark'],
-      burstName: '起源超新星', defaultNature: 'timid',
-      defaultMoves: ['psychic', 'dazzling-gleam', 'aura-sphere', 'soft-boiled'],
-    },
-    250: {
-      id: 250, tier: 'S', region: 'johto', name: '凤王', en: 'Ho-Oh',
-      shardName: '凤王虹羽', maxHp: 95000, maxPlayers: 8, ctMax: 2, rpCost: 3,
-      types: ['fire', 'flying'], weakTypes: ['rock', 'water', 'electric'],
-      burstName: '神圣之火·净世', defaultNature: 'adamant',
-      defaultMoves: ['sacred-fire', 'brave-bird', 'earthquake', 'recover'],
-    },
-    249: {
-      id: 249, tier: 'S', region: 'johto', name: '洛奇亚', en: 'Lugia',
-      shardName: '洛奇亚银羽', maxHp: 95000, maxPlayers: 8, ctMax: 2, rpCost: 3,
-      types: ['psychic', 'flying'], weakTypes: ['rock', 'ghost', 'electric', 'ice', 'dark'],
-      burstName: '气旋攻击·海渊', defaultNature: 'bold',
-      defaultMoves: ['aeroblast', 'psychic', 'ice-beam', 'recover'],
-    },
-  };
+  let lobbyFilter = 'today'; // 'today' | 'kanto' | 'johto' | 'hoenn' | 'sinnoh' | 'unova' | 'kalos' | 'all'
+  let armoryFilter = 'owned'; // 'owned' | 'kanto' | 'johto' | 'hoenn' | 'sinnoh' | 'unova' | 'kalos'
+  let showCalendar = false;
 
+  const CAT = global.COOP_CATALOG || {};
+  const COOP_BOSSES = CAT.BOSSES || {
+    145: { id: 145, tier: 'A', subTier: 'sub', region: 'kanto', day: 1, resonance: 'day', name: '闪电鸟', en: 'Zapdos', shardName: '闪电鸟雷羽', maxHp: 45000, maxPlayers: 6, ctMax: 3, rpCost: 2, types: ['electric', 'flying'], weakTypes: ['ice', 'rock'], geneTypes: ['electric', 'flying', 'steel'], burstName: '雷鸣风暴', defaultNature: 'timid', defaultMoves: ['thunderbolt', 'hurricane', 'roost', 'heat-wave'] },
+    144: { id: 144, tier: 'A', subTier: 'sub', region: 'kanto', day: 3, resonance: 'night', name: '急冻鸟', en: 'Articuno', shardName: '急冻鸟霜羽', maxHp: 48000, maxPlayers: 6, ctMax: 3, rpCost: 2, types: ['ice', 'flying'], weakTypes: ['rock', 'fire', 'electric', 'steel'], geneTypes: ['ice', 'flying', 'water'], burstName: '绝对零度风暴', defaultNature: 'modest', defaultMoves: ['blizzard', 'hurricane', 'roost', 'freeze-dry'] },
+    146: { id: 146, tier: 'A', subTier: 'sub', region: 'kanto', day: 2, resonance: 'day', name: '火焰鸟', en: 'Moltres', shardName: '火焰鸟炎羽', maxHp: 50000, maxPlayers: 6, ctMax: 3, rpCost: 2, types: ['fire', 'flying'], weakTypes: ['rock', 'water', 'electric'], geneTypes: ['fire', 'flying', 'ground'], burstName: '烈焰焚空', defaultNature: 'modest', defaultMoves: ['fire-blast', 'hurricane', 'roost', 'solar-beam'] },
+    150: { id: 150, tier: 'S', subTier: 'box', region: 'kanto', day: 5, resonance: 'night', name: '超梦', en: 'Mewtwo', shardName: '超梦基因碎片', maxHp: 90000, maxPlayers: 8, ctMax: 2, rpCost: 3, types: ['psychic'], weakTypes: ['bug', 'ghost', 'dark'], geneTypes: ['psychic', 'fighting', 'dark'], burstName: '精神击破·超载', defaultNature: 'timid', defaultMoves: ['psystrike', 'aura-sphere', 'ice-beam', 'recover'] },
+    151: { id: 151, tier: 'S', subTier: 'myth', region: 'kanto', day: 4, resonance: 'day', name: '梦幻', en: 'Mew', shardName: '梦幻起源样本', maxHp: 95000, maxPlayers: 8, ctMax: 2, rpCost: 3, types: ['psychic'], weakTypes: ['bug', 'ghost', 'dark'], geneTypes: ['psychic', 'fairy', 'normal'], burstName: '起源超新星', defaultNature: 'timid', defaultMoves: ['psychic', 'dazzling-gleam', 'aura-sphere', 'recover'] },
+  };
+  const ALL_BOSS_IDS = CAT.ALL_BOSS_IDS || Object.keys(COOP_BOSSES).map(Number);
   const KANTO_BOSS_IDS = [145, 144, 146, 150, 151];
+  const REGION_LABELS = {
+    kanto: '关都', johto: '城都', hoenn: '丰缘', sinnoh: '神奥', unova: '合众', kalos: '卡洛斯',
+  };
+  const SUBTIER_LABELS = { sub: '二级神', box: '一级神', myth: '幻兽' };
 
   const ARMORY_RULES = {
     A: {
@@ -125,10 +90,22 @@
   function nowMs() { return Date.now() + serverTimeOffset; }
 
   const COOP_HUB_TRIAL_BOSS = 150; // Must unlock & defeat Mewtwo in Solo Trial to unlock Co-op Raid hub
-  const COOP_HOST_PREREQS = {
-    150: [144, 145, 146], // Must actively HOST & defeat Articuno + Zapdos + Moltres Co-op (guest rescue does NOT count)
-    151: [150],           // Must actively HOST & defeat Mewtwo Co-op to unlock Mew Co-op
+  const COOP_HOST_PREREQS = CAT.HOST_PREREQS || {
+    150: [144, 145, 146],
+    151: [150],
   };
+
+  function currentSchedule() {
+    if (lobbyData?.schedule) return lobbyData.schedule;
+    return CAT.getSchedule ? CAT.getSchedule(nowMs()) : {
+      isWeekend: false, mode: 'weekday', icon: '⚡', title: '今日共斗池', desc: '',
+      activeBossIds: KANTO_BOSS_IDS, perks: { honorMult: 1, extraGene: 0, rpDiscount: 0, dailyHostCap: 2 },
+      resonancePhase: 'day', resonanceLabel: '☀️ 白昼共鸣',
+    };
+  }
+  function getPassItems() {
+    return ctx.Game?.itemCount ? ctx.Game.itemCount('coop-pass') : (ctx.Game?.S?.items?.['coop-pass'] || 0);
+  }
 
   function S() {
     const g = ctx.Game?.S;
@@ -813,7 +790,7 @@
     return lobbyData;
   }
 
-  async function hostRoom(bossId, isPrivate = false) {
+  async function hostRoom(bossId, isPrivate = false, usePass = false) {
     const id = +bossId;
     const boss = COOP_BOSSES[id];
     const st = S();
@@ -830,13 +807,24 @@
     // Sync trial unlocks (including Mewtwo hub unlock) first
     if (isUnlocked(COOP_HUB_TRIAL_BOSS)) await callRpc('coop_record_trial', { boss_id: COOP_HUB_TRIAL_BOSS });
     await callRpc('coop_record_trial', { boss_id: id });
-    const res = await callRpc('coop_create', { boss_id: id, is_private: !!isPrivate });
+    const res = await callRpc('coop_create', { boss_id: id, is_private: !!isPrivate, use_pass: !!usePass });
     if (res?.error) {
       ctx.UI?.toast?.(res.msg || `开房失败：${res.error}`, null, 'error');
       return;
     }
     st.raidBeacons[String(id)] = Math.max(0, getBeacons(id) - 1);
+    if (res.passSource === 'item' && ctx.Game?.addItem) {
+      ctx.Game.addItem('coop-pass', -1);
+    }
+    if (lobbyData && typeof res.freePassesLeft === 'number') {
+      lobbyData.freePassesLeft = res.freePassesLeft;
+    }
     ctx.Game?.save?.();
+    if (res.passSource === 'free') {
+      ctx.UI?.toast?.(`🎫 已消耗 1 次本周免费跨日特许令强开 ${boss.name}（剩余 ${res.freePassesLeft}/${lobbyData?.weeklyFreePasses || 2}）！`, null, 'info');
+    } else if (res.passSource === 'item') {
+      ctx.UI?.toast?.(`🎫 已消耗背包「跨日特许令」×1 强开 ${boss.name}！`, null, 'info');
+    }
     enterRoom(res.room);
   }
 
@@ -852,7 +840,8 @@
       ctx.UI?.toast?.('🔒 需先在本机单机试炼中解锁并击败超梦，才可参与联合共斗！', null, 'error');
       return;
     }
-    const needRp = id ? (COOP_BOSSES[id]?.rpCost || 2) : 2;
+    const sched = currentSchedule();
+    const needRp = id ? (CAT.effectiveRpCost ? CAT.effectiveRpCost(id, sched) : (COOP_BOSSES[id]?.rpCost || 2)) : 1;
     if (getRp() < needRp) {
       ctx.UI?.toast?.(`救援点数 (RP) 不足（需要 ${needRp} RP），可在黑市兑换救援回复剂。`, null, 'error');
       return;
@@ -867,7 +856,7 @@
       return;
     }
     if (!res.alreadyIn) {
-      const actualCost = COOP_BOSSES[res.room.bossId]?.rpCost || 2;
+      const actualCost = CAT.effectiveRpCost ? CAT.effectiveRpCost(res.room.bossId, sched) : (COOP_BOSSES[res.room.bossId]?.rpCost || 2);
       spendRp(actualCost);
     }
     enterRoom(res.room);
@@ -961,52 +950,141 @@
   // ── UI Renderer (#coop-root) ─────────────────────────────────────────────
   function esc(s) { return ctx.UI?.esc ? ctx.UI.esc(s) : String(s ?? ''); }
 
+  function renderCalendarBox(sched) {
+    if (!showCalendar) return '';
+    const pools = CAT.WEEKDAY_POOLS || {};
+    const themes = CAT.WEEKEND_THEMES || [];
+    const dayRows = [1, 2, 3, 4, 5].map(d => {
+      const p = pools[d];
+      const ids = ALL_BOSS_IDS.filter(id => COOP_BOSSES[id]?.day === d);
+      const isToday = !sched.isWeekend && sched.dow === d;
+      return `<div class="cp-cal-row ${isToday ? 'cur' : ''}">
+        <b>${p?.icon || ''} ${p?.label || ''} · ${p?.title || ''} (${ids.length})</b>
+        <small>${ids.map(id => {
+          const b = COOP_BOSSES[id];
+          const tag = b.subTier === 'box' ? '★' : b.subTier === 'myth' ? '✦' : '';
+          return `${tag}${b.name}`;
+        }).join('、')}</small>
+      </div>`;
+    }).join('');
+    const wkRows = themes.map((t, idx) => {
+      const isThis = sched.isWeekend && sched.weekIndex === idx;
+      return `<div class="cp-cal-row ${isThis ? 'cur' : ''}">
+        <b>周${idx + 1}主题 · ${t.icon} ${t.name}</b>
+        <small>${t.bosses.map(id => COOP_BOSSES[id]?.name || `#${id}`).join('、')}</small>
+      </div>`;
+    }).join('');
+    return `<div class="cp-cal-box">
+      <div class="cp-cal-col"><h4>📅 工作日 5 大生态池（每日 3★一级 + 3✦幻兽 + 4~5 二级）</h4>${dayRows}</div>
+      <div class="cp-cal-col"><h4>🔥 周末 5 期轮换主题作战（收益 +25% · RP -1 · 自发 3 次）</h4>${wkRows}</div>
+    </div>`;
+  }
+
   function renderLobbyTab(tokIc) {
     const st = S() || {};
     const openRooms = lobbyData?.openRooms || [];
     const myRooms = lobbyData?.myRooms || [];
     const dailyHosts = lobbyData?.dailyHosts || {};
-    const hostCap = lobbyData?.dailyHostCap || 2;
+    const sched = currentSchedule();
+    const freeLeft = lobbyData?.freePassesLeft ?? (CAT.WEEKLY_FREE_PASSES || 2);
+    const freeMax = lobbyData?.weeklyFreePasses || CAT.WEEKLY_FREE_PASSES || 2;
+    const bagPasses = getPassItems();
+    const canCrossDay = freeLeft > 0 || bagPasses > 0;
 
-    const hostCards = KANTO_BOSS_IDS.map(id => {
+    // Filter boss IDs cleanly (default: Today's Active Pool -> 8~11 cards instead of 54!)
+    let visibleIds = [];
+    if (lobbyFilter === 'today') {
+      visibleIds = (sched.activeBossIds || KANTO_BOSS_IDS).filter(id => !!COOP_BOSSES[id]);
+    } else if (lobbyFilter === 'all') {
+      visibleIds = ALL_BOSS_IDS.slice();
+    } else {
+      visibleIds = ALL_BOSS_IDS.filter(id => COOP_BOSSES[id]?.region === lobbyFilter);
+    }
+
+    const filterBtns = [
+      { k: 'today', lbl: `${sched.isWeekend ? '🔥 本期周末池' : '📅 今日池'} (${(sched.activeBossIds || []).length})` },
+      { k: 'kanto', lbl: '关都 (5)' },
+      { k: 'johto', lbl: '城都 (6)' },
+      { k: 'hoenn', lbl: '丰缘 (10)' },
+      { k: 'sinnoh', lbl: '神奥 (14)' },
+      { k: 'unova', lbl: '合众 (13)' },
+      { k: 'kalos', lbl: '卡洛斯 (6)' },
+      { k: 'all', lbl: `全部 (${ALL_BOSS_IDS.length})` },
+    ].map(f => `<button class="btn small ${lobbyFilter === f.k ? 'gold' : 'outline'}" data-cp-filter="${f.k}">${esc(f.lbl)}</button>`).join('');
+
+    const hostCards = visibleIds.map(id => {
       const b = COOP_BOSSES[id];
       const pre = coopPrereqStatus(id);
       const unlocked = pre.ok;
+      const inToday = CAT.isBossInSchedule ? CAT.isBossInSchedule(id, sched) : true;
+      const hostCap = CAT.effectiveDailyHostCap ? CAT.effectiveDailyHostCap(id, sched) : 2;
+      const isRes = CAT.bossResonanceActive ? CAT.bossResonanceActive(id, sched) : false;
+      const isWkBonus = !!(sched.isWeekend && inToday);
       const beacons = getBeacons(id);
       const used = dailyHosts[String(id)] || 0;
       const shards = getShards(id);
       const src = ctx.UI?.monSrc ? ctx.UI.monSrc(id, false) : `assets/pokemon/${id}.png`;
-      const gTypes = ctx.IV_EV?.legendGeneTypes?.(id) || b.types || [];
+      const gTypes = b.geneTypes || ctx.IV_EV?.legendGeneTypes?.(id) || b.types || [];
       const geneHint = gTypes.length
-        ? `<div style="margin-top:3px;font-size:11px;opacity:.88">🧬 基因倾向：${gTypes.map(t => {
+        ? `<div style="margin-top:3px;font-size:11px;opacity:.88">🧬 ${gTypes.map(t => {
             const tm = ctx.IV_EV?.GENE_TYPE_BY_KEY?.[t];
             return `<span style="display:inline-block;padding:0 5px;border-radius:99px;background:${tm?.color || '#475569'};color:#fff;font-weight:700;margin-right:3px">${esc(tm?.name || t)}</span>`;
           }).join('')}</div>`
         : '';
+      const resBadge = b.resonance === 'day'
+        ? `<span class="cp-res-tag ${isRes ? 'on' : ''}">☀️${isRes ? '白昼共鸣+20%' : '白昼'}</span>`
+        : `<span class="cp-res-tag ${isRes ? 'on' : ''}">🌙${isRes ? '暗夜共鸣+20%' : '暗夜'}</span>`;
+      const wkBadge = isWkBonus ? '<span class="cp-res-tag wk">🔥周末+25%·RP-1</span>' : '';
+      const dayTag = !inToday && b.day ? `<span class="cp-res-tag">周${'一二三四五'[b.day - 1] || b.day}</span>` : '';
       const reqs = COOP_HOST_PREREQS[id] || [];
       const reqHtml = reqs.length
-        ? `<div style="margin-top:3px;font-size:11px;opacity:.9">主动自发前置：${reqs.map(r => {
+        ? `<div style="margin-top:3px;font-size:11px;opacity:.9">自发前置：${reqs.map(r => {
             const done = hasHostClear(r);
-            return `<span style="color:${done ? '#4ade80' : '#fbbf24'};font-weight:700;margin-right:6px">${esc(COOP_BOSSES[r]?.name || `#${r}`)} ${done ? '✓' : '✗'}</span>`;
+            return `<span style="color:${done ? '#4ade80' : '#fbbf24'};font-weight:700;margin-right:5px">${esc(COOP_BOSSES[r]?.name || `#${r}`)} ${done ? '✓' : '✗'}</span>`;
           }).join('')}</div>`
-        : (hasHostClear(id) ? '<div style="margin-top:3px;font-size:11px;color:#4ade80;font-weight:700">✓ 已完成主动自发讨伐</div>' : '');
-      return `<div class="cp-boss-card ${unlocked ? '' : 'cp-locked'}">
+        : (hasHostClear(id) ? '<div style="margin-top:3px;font-size:11px;color:#4ade80;font-weight:700">✓ 已主动自发讨伐</div>' : '');
+
+      let actHtml = `<div class="cp-lock-note">${esc(pre.lockMsg)}</div>`;
+      if (unlocked) {
+        if (inToday) {
+          actHtml = `<div class="cp-boss-acts">
+            <button class="btn small gold" data-cp-host="${id}" ${beacons > 0 && used < hostCap ? '' : 'disabled'}>发射公开信标</button>
+            <button class="btn small outline" data-cp-host-priv="${id}" ${beacons > 0 && used < hostCap ? '' : 'disabled'}>私密房</button>
+          </div>`;
+        } else {
+          actHtml = `<div class="cp-boss-acts">
+            <button class="btn small primary" data-cp-host-pass="${id}" ${beacons > 0 && used < hostCap && canCrossDay ? '' : 'disabled'}>🎫 跨日特许强开${freeLeft > 0 ? `(免费${freeLeft}/${freeMax})` : `(令×${bagPasses})`}</button>
+            <button class="btn small outline" data-cp-host-pass-priv="${id}" ${beacons > 0 && used < hostCap && canCrossDay ? '' : 'disabled'}>特许私密</button>
+          </div>`;
+        }
+      }
+      return `<div class="cp-boss-card ${unlocked ? '' : 'cp-locked'} ${isWkBonus ? 'cp-wk-card' : ''}">
         <div class="cp-boss-head">
           <img src="${src}" alt="">
           <div>
-            <b>${esc(b.name)} <span class="cp-tier cp-tier-${b.tier}">Tier ${b.tier}</span></b>
-            <small>${esc(b.shardName)}: <b>${shards}</b> · 信标: <b>${beacons}</b> · 今日自发 ${used}/${hostCap}</small>
+            <b>${esc(b.name)} <span class="cp-tier cp-tier-${b.tier}">${esc(SUBTIER_LABELS[b.subTier] || `Tier ${b.tier}`)}</span> ${resBadge}${wkBadge}${dayTag}</b>
+            <small>${esc(REGION_LABELS[b.region] || '')} · ${esc(b.shardName)}: <b>${shards}</b> · 信标: <b>${beacons}</b> · 自发 ${used}/${hostCap}</small>
             ${geneHint}${reqHtml}
           </div>
         </div>
-        ${unlocked
-          ? `<div class="cp-boss-acts">
-               <button class="btn small gold" data-cp-host="${id}" ${beacons > 0 && used < hostCap ? '' : 'disabled'}>发射公开信标</button>
-               <button class="btn small outline" data-cp-host-priv="${id}" ${beacons > 0 && used < hostCap ? '' : 'disabled'}>私密房</button>
-             </div>`
-          : `<div class="cp-lock-note">${esc(pre.lockMsg)}</div>`}
+        ${actHtml}
       </div>`;
     }).join('');
+
+    const bannerHtml = `<div class="cp-sched-banner ${sched.isWeekend ? 'weekend' : ''}">
+      <div class="cp-sched-top">
+        <div>
+          <b>${sched.icon} ${esc(sched.title)}</b>
+          <small>${esc(sched.desc)}</small>
+        </div>
+        <div class="cp-sched-meta">
+          <span class="cp-res-pill">${esc(sched.resonanceLabel)}（对应目标 +20% 荣誉币与基因，全天不锁入场）</span>
+          <span class="cp-pass-pill">🎫 跨日特许：本周免费 <b>${freeLeft}/${freeMax}</b> · 背包 <b>${bagPasses}</b></span>
+          <button class="btn small outline" id="cp-cal-btn">${showCalendar ? '收起 5+2 周历' : '📅 查看 5+2 周历'}</button>
+        </div>
+      </div>
+      ${renderCalendarBox(sched)}
+    </div>`;
 
     const myHtml = myRooms.length ? `<div class="cp-sec">
       <h3>我的共斗战线 (${myRooms.length})</h3>
@@ -1027,19 +1105,23 @@
           const b = COOP_BOSSES[r.bossId];
           const pre = coopPrereqStatus(r.bossId);
           const unlocked = pre.ok;
+          const rpNeed = CAT.effectiveRpCost ? CAT.effectiveRpCost(r.bossId, sched) : (b?.rpCost || 2);
+          const wkTag = r.bonusFlags?.weekendTheme ? '<span class="cp-res-tag wk">🔥+25%</span>' : '';
+          const resTag = r.bonusFlags?.resonance ? `<span class="cp-res-tag on">${r.bonusFlags.resonancePhase === 'day' ? '☀️+20%' : '🌙+20%'}</span>` : '';
           return `<div class="cp-room-row">
             <div>
-              <b>${esc(r.bossName)} <span class="cp-tier cp-tier-${r.tier}">Tier ${r.tier}</span></b>
+              <b>${esc(r.bossName)} <span class="cp-tier cp-tier-${r.tier}">Tier ${r.tier}</span> ${wkTag}${resTag}</b>
               <small>房主 ${esc(r.hostName)} · HP <b>${r.hpPct}%</b> · ${r.playerCount}/${r.maxPlayers}人${r.npcCount ? ` (+${r.npcCount}干员)` : ''} · 码 ${esc(r.code)}</small>
             </div>
             <button class="btn small ${unlocked ? 'gold' : 'outline'}" data-cp-join="${r.id}" data-cp-boss="${r.bossId}" ${unlocked ? '' : 'disabled'}>
-              ${unlocked ? `救援 (-${b?.rpCost || 2} RP)` : (pre.missingHostIds.length ? '🔒 缺前置自发' : '🔒 未过试炼')}
+              ${unlocked ? `救援 (-${rpNeed} RP)` : (pre.missingHostIds.length ? '🔒 缺前置自发' : '🔒 未过试炼')}
             </button>
           </div>`;
         }).join('')
       : `<div class="cp-empty">当前大厅暂无公开救援房间，可先消耗自发信标开房或输入好友 6 位救援码。</div>`;
 
     return `
+      ${bannerHtml}
       <div class="cp-join-bar">
         <input id="cp-code-input" type="text" maxlength="10" placeholder="输入 6 位救援码（如 RK-7F9A）">
         <button class="btn small primary" id="cp-code-btn">救援码参战</button>
@@ -1047,11 +1129,12 @@
       </div>
       ${myHtml}
       <div class="cp-sec">
-        <h3>自发共斗开房（必得 🔴 自发红箱）</h3>
+        <h3>自发共斗开房（必得 🔴 自发红箱 · 全 54 神兽轮换）</h3>
+        <div class="cp-filter-bar">${filterBtns}</div>
         <div class="cp-boss-grid">${hostCards}</div>
       </div>
       <div class="cp-sec">
-        <h3>全服实时救援大厅（打满 10% 必得 🔵 蓝箱）</h3>
+        <h3>全服实时救援大厅（打满 10% 必得 🔵 蓝箱 · 救援不受今日池限制）</h3>
         <div class="cp-room-list">${pubHtml}</div>
       </div>
     `;
@@ -1187,7 +1270,22 @@
       </div>`;
     };
 
-    const cards = KANTO_BOSS_IDS.map(id => {
+    const armFilterBtns = [
+      { k: 'owned', lbl: '已建档 / 有碎片' },
+      { k: 'kanto', lbl: '关都 (5)' },
+      { k: 'johto', lbl: '城都 (6)' },
+      { k: 'hoenn', lbl: '丰缘 (10)' },
+      { k: 'sinnoh', lbl: '神奥 (14)' },
+      { k: 'unova', lbl: '合众 (13)' },
+      { k: 'kalos', lbl: '卡洛斯 (6)' },
+    ].map(f => `<button class="btn small ${armoryFilter === f.k ? 'gold' : 'outline'}" data-cp-arm-filter="${f.k}">${esc(f.lbl)}</button>`).join('');
+
+    let armIds = armoryFilter === 'owned'
+      ? ALL_BOSS_IDS.filter(id => getArmoryEntry(id) || getShards(id) > 0 || isUnlocked(id))
+      : ALL_BOSS_IDS.filter(id => COOP_BOSSES[id]?.region === armoryFilter);
+    if (!armIds.length && armoryFilter === 'owned') armIds = KANTO_BOSS_IDS;
+
+    const cards = armIds.map(id => {
       const b = COOP_BOSSES[id];
       const rules = ARMORY_RULES[b.tier];
       const entry = getArmoryEntry(id);
@@ -1263,6 +1361,7 @@
         ${slotBox('S', leases.S)}
         ${slotBox('A', leases.A)}
       </div>
+      <div class="cp-filter-bar">${armFilterBtns}</div>
       <div class="cp-arm-grid">${cards}</div>
     `;
   }
@@ -1309,8 +1408,14 @@
         if (val) joinRoom({ code: val });
       };
     }
-    root.querySelectorAll('[data-cp-host]').forEach(b => { b.onclick = () => hostRoom(+b.dataset.cpHost, false); });
-    root.querySelectorAll('[data-cp-host-priv]').forEach(b => { b.onclick = () => hostRoom(+b.dataset.cpHostPriv, true); });
+    root.querySelectorAll('[data-cp-host]').forEach(b => { b.onclick = () => hostRoom(+b.dataset.cpHost, false, false); });
+    root.querySelectorAll('[data-cp-host-priv]').forEach(b => { b.onclick = () => hostRoom(+b.dataset.cpHostPriv, true, false); });
+    root.querySelectorAll('[data-cp-host-pass]').forEach(b => { b.onclick = () => hostRoom(+b.dataset.cpHostPass, false, true); });
+    root.querySelectorAll('[data-cp-host-pass-priv]').forEach(b => { b.onclick = () => hostRoom(+b.dataset.cpHostPassPriv, true, true); });
+    root.querySelectorAll('[data-cp-filter]').forEach(b => { b.onclick = () => { lobbyFilter = b.dataset.cpFilter; render(); }; });
+    root.querySelectorAll('[data-cp-arm-filter]').forEach(b => { b.onclick = () => { armoryFilter = b.dataset.cpArmFilter; render(); }; });
+    const calBtn = root.querySelector('#cp-cal-btn');
+    if (calBtn) calBtn.onclick = () => { showCalendar = !showCalendar; render(); };
     root.querySelectorAll('[data-cp-join]').forEach(b => {
       b.onclick = () => joinRoom({ roomId: b.dataset.cpJoin, bossId: +b.dataset.cpBoss });
     });
@@ -1456,6 +1561,24 @@
       .cp-tag.ok { background:#2a9d8f; color:#fff; }
       .cp-tag.dim { background:rgba(255,255,255,.12); }
       .lease-badge { display:inline-block; font-size:10px; padding:1px 5px; border-radius:6px; background:linear-gradient(90deg,#1d6fa5,#38b6ff); color:#fff; font-weight:700; margin-left:4px; }
+      .cp-sched-banner { padding:12px 14px; border-radius:12px; background:linear-gradient(135deg,rgba(56,182,255,.12),rgba(230,57,70,.12)); border:1px solid rgba(255,255,255,.14); display:flex; flex-direction:column; gap:8px; }
+      .cp-sched-banner.weekend { background:linear-gradient(135deg,rgba(255,190,11,.18),rgba(230,57,70,.22)); border-color:rgba(255,209,102,.45); }
+      .cp-sched-top { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+      .cp-sched-top b { font-size:14px; display:block; }
+      .cp-sched-top small { font-size:12px; opacity:.85; }
+      .cp-sched-meta { display:flex; gap:6px; flex-wrap:wrap; align-items:center; font-size:11px; }
+      .cp-res-pill, .cp-pass-pill { padding:3px 8px; border-radius:99px; background:rgba(0,0,0,.3); border:1px solid rgba(255,255,255,.14); }
+      .cp-filter-bar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+      .cp-res-tag { display:inline-block; font-size:10px; padding:1px 5px; border-radius:99px; background:rgba(255,255,255,.1); margin-left:3px; font-weight:700; }
+      .cp-res-tag.on { background:rgba(250,204,21,.22); color:#fde047; border:1px solid rgba(250,204,21,.5); }
+      .cp-res-tag.wk { background:rgba(239,68,68,.28); color:#fca5a5; border:1px solid rgba(239,68,68,.55); }
+      .cp-boss-card.cp-wk-card { border-color:rgba(255,209,102,.35); }
+      .cp-cal-box { display:grid; grid-template-columns:1fr 1fr; gap:10px; padding-top:8px; border-top:1px dashed rgba(255,255,255,.15); font-size:11px; }
+      @media(max-width:720px){ .cp-cal-box{ grid-template-columns:1fr; } }
+      .cp-cal-col h4 { margin:0 0 6px; font-size:12px; }
+      .cp-cal-row { padding:5px 8px; border-radius:7px; background:rgba(0,0,0,.22); margin-bottom:4px; }
+      .cp-cal-row.cur { border:1px solid #ffd166; background:rgba(255,209,102,.14); }
+      .cp-cal-row small { display:block; opacity:.82; margin-top:2px; line-height:1.4; }
     `;
     document.head.appendChild(style);
   }
@@ -1498,11 +1621,13 @@
 
   global.COOP_RAID = {
     COOP_BOSSES,
+    ALL_BOSS_IDS,
     KANTO_BOSS_IDS,
     COOP_HUB_TRIAL_BOSS,
     COOP_HOST_PREREQS,
     ARMORY_RULES,
     NATURE_CHIPS,
+    currentSchedule,
     bind,
     enter,
     leave,
