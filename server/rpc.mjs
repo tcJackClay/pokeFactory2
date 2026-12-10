@@ -1121,6 +1121,8 @@ function sendPostgrestRows(req, res, rows) {
   return jsonRes(res, 200, rows);
 }
 
+const AUTH_REQUIRED_RPCS = new Set(['cloud_load', 'cloud_sync', 'cloud_sync_p', 'save_push', 'save_put']);
+
 export async function handleRest(req, res, urlObj, readBody) {
   const pathname = urlObj.pathname;
   const user = getUserFromRequest(req);
@@ -1132,6 +1134,9 @@ export async function handleRest(req, res, urlObj, readBody) {
     if (!handler) {
       console.warn('[rpc] Unknown RPC:', fn);
       return errRes(res, 404, `Could not find the function public.${fn}`, 'PGRST202');
+    }
+    if (AUTH_REQUIRED_RPCS.has(fn) && !user) {
+      return errRes(res, 401, 'JWT expired or invalid', 'PGRST301');
     }
     const params = req.method === 'POST' ? await readBody() : Object.fromEntries(urlObj.searchParams.entries());
     try {
@@ -1162,7 +1167,8 @@ export async function handleRest(req, res, urlObj, readBody) {
       return sendPostgrestRows(req, res, applyPostgrestQuery(rows, urlObj, req));
     }
     if (req.method === 'POST' || req.method === 'PATCH') {
-      const body = await readBody();
+      const rawBody = await readBody();
+      const body = Array.isArray(rawBody) ? (rawBody[0] || {}) : (rawBody || {});
       const reqUid = body?.user_id || urlObj.searchParams.get('user_id')?.replace(/^eq\./, '') || null;
       if (reqUid && reqUid !== user.id && !user.isAdmin) {
         return errRes(res, 403, 'Forbidden: cannot modify another user save', '42501');

@@ -680,10 +680,11 @@
     if (act === 'save') { refreshUI(); return toast('本地存档已保存'); }
     if (act === 'pushcloud') {
       refreshUI();
-      try {
-        ctx.Cloud?.push?.(true);
-        toast('已触发云端存档同步');
-      } catch { toast('云端同步未登录或不可用'); }
+      if (!ctx.Cloud?.user) return toast('当前未登录账号，请先点左上角软盘或设置登录');
+      Promise.resolve(ctx.Cloud?.saveNow?.()).then(ok => {
+        renderBody();
+        toast(ok ? '☁ 云端存档同步成功！' : '云端存档失败，请检查登录状态或查看控制台');
+      }).catch(() => toast('云端同步失败'));
       return;
     }
     if (act === 'exitdev') {

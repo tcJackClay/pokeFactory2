@@ -265,8 +265,10 @@ export function getUserFromToken(token) {
   if (!payload?.sub) return null;
   const user = db.users[payload.sub] || null;
   if (!user) return null;
-  const expectedTv = Number(user.tokenVersion || 1);
-  const actualTv = Number(payload.tv || 0);
+  // Legacy sessions created before tokenVersion rollout have user.tokenVersion === undefined and payload.tv === undefined.
+  // Any logout, password change, recovery, or new login sets user.tokenVersion >= 1 and strictly revokes older tokens.
+  const expectedTv = user.tokenVersion == null ? 0 : Number(user.tokenVersion);
+  const actualTv = payload.tv == null ? 0 : Number(payload.tv);
   if (actualTv !== expectedTv) return null;
   return user;
 }
