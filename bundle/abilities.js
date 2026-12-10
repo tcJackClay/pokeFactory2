@@ -823,11 +823,11 @@
     const postAb = activeAbility(mon, battle);
     if (weatherMap[postAb]) {
       const wType = weatherMap[postAb];
-      const hasRock = ctx.HELD_ITEMS?.weatherDuration ? ctx.HELD_ITEMS.weatherDuration(mon, wType) : { turns: 5, mapMs: 3 * 60_000 };
-      const mapMs = hasRock.turns > 5 ? hasRock.mapMs : 3 * 60_000;
+      const hasRock = ctx.HELD_ITEMS?.weatherDuration ? ctx.HELD_ITEMS.weatherDuration(mon, wType) : { turns: 5, mapMs: 90_000 };
+      const mapMs = hasRock.turns > 5 ? hasRock.mapMs : 90_000;
       ctx.BATTLE_AI?.setBattleWeather?.(battle, wType, hasRock.turns);
       ctx.WEATHER?.setMapWeather?.(wType, mapMs);
-      logs.push(`${DEFS[postAb].icon} <b>${nm}</b> 的【${DEFS[postAb].name}】发动，整个地区的天气发生变化！`);
+      logs.push(`${DEFS[postAb].icon} <b>${nm}</b> 的【${DEFS[postAb].name}】发动，当前路线的天气发生变化！`);
     }
 
     // Intimidate: lower active opposing foes Atk -1 stage (unless Clear Body)

@@ -342,9 +342,9 @@
   // Weather Rock duration extension (5 -> 8 turns / 5min -> 8min map weather!)
   function weatherDuration(actor, weatherType) {
     const def = heldDef(actor);
-    if (!def?.weatherRock) return { turns: 5, mapMs: 5 * 60_000 };
+    if (!def?.weatherRock) return { turns: 5, mapMs: 2 * 60_000 };
     const match = def.weatherRock === weatherType || (def.weatherRock === 'hail' && weatherType === 'snow');
-    return match ? { turns: 8, mapMs: 8 * 60_000 } : { turns: 5, mapMs: 5 * 60_000 };
+    return match ? { turns: 8, mapMs: 210_000 } : { turns: 5, mapMs: 2 * 60_000 };
   }
 
   // Focus Sash survival clamp inside damage application so(mon, dmg)

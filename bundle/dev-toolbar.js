@@ -397,8 +397,8 @@
       ctx.WEATHER.clearMapWeather?.();
       toast('已清除模拟天气，恢复地区自然天气');
     } else {
-      ctx.WEATHER.setMapWeather?.(w, 5 * 60_000);
-      toast(`已强制切换全地区天气为：${w}（持续 5 分钟）`);
+      ctx.WEATHER.setMapWeather?.(w, 2 * 60_000);
+      toast(`已强制切换当前路线天气为：${w}（持续 2 分钟，战败时取消）`);
     }
     renderBody();
   }

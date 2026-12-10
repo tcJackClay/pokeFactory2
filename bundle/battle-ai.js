@@ -101,7 +101,7 @@
       chipSeed: '🌱寄生',
       chipSeedTip: '寄生种子：回合末被吸取体力',
       weatherTurn: (icon, name, left) => `${icon} ${name} · ${left}回合`,
-      weatherMapTime: (icon, name, mmss) => `${icon} ${name} · 全图 ${mmss}`,
+      weatherMapTime: (icon, name, mmss) => `${icon} ${name} · 当前路线 ${mmss}`,
       weatherRegion: (icon, name) => `${icon} ${name} · 地区天气`,
       descBuff: b => '强化 · ' + Object.entries(b).map(([k, v]) => `${tStat(k)} +${v}阶`).join(' / '),
       descHeal: w => w ? '回复 · 回复 HP（晴天 66% / 常规 50% / 恶劣天气 25%）' : '回复 · 回复 50% 最大 HP',
@@ -120,7 +120,7 @@
       logSeedImmune: (tgt) => `寄生种子对 <b>${tgt}</b> 没有效果…`,
       logSeedDrain: (tgt, d, h) => `寄生种子吸取了 <b>${tgt}</b> ${d} 点体力（己方回复 ${h} 点）！`,
       logWeather: (m, mv, w) => `<b>${m}</b> 使用了 ${mv}，场上变成了<b>${w}</b>天气！`,
-      logWeatherMap: (m, mv, w) => `<b>${m}</b> 使用了 ${mv}，整个地区的地图天气变成了<b>${w}</b>（持续 5 分钟）！`,
+      logWeatherMap: (m, mv, w) => `<b>${m}</b> 使用了 ${mv}，当前路线的天气变成了<b>${w}</b>（持续 2 分钟，战败时取消）！`,
       logWeatherTick: (m, w, d) => `<b>${m}</b> 受到了${w}的伤害（-${d}）！`,
       logWeatherEnd: (w) => `场上的${w}天气结束了。`,
       logSpreadFoes: (actor, mv) => `${actor} 使出了 <b>${mv}</b>！（敌方全体攻击！）`,
@@ -1073,7 +1073,7 @@
     }
 
     if (def.kind === 'weather') {
-      const wd = ctx.HELD_ITEMS?.weatherDuration ? ctx.HELD_ITEMS.weatherDuration(actor, def.weather) : { turns: def.turns, mapMs: 5 * 60_000 };
+      const wd = ctx.HELD_ITEMS?.weatherDuration ? ctx.HELD_ITEMS.weatherDuration(actor, def.weather) : { turns: def.turns, mapMs: 2 * 60_000 };
       getBState(battle).weather = { type: def.weather, left: wd.turns };
       const mapUpdated = !!ctx.WEATHER?.setMapWeather?.(def.weather, wd.mapMs);
       battle.calm = 0;
