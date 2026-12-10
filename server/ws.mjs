@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
+import { getUserFromToken } from './auth.mjs';
+import { db } from './db.mjs';
 
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
-const clients = new Set(); // { socket, topics: Set<string> }
+const clients = new Set(); // { socket, topics: Set<string>, userId: string|null }
 
 function sendFrame(socket, text) {
   if (socket.destroyed || !socket.writable) return;
@@ -61,7 +63,14 @@ export function handleUpgrade(req, socket) {
     `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
   );
 
-  const client = { socket, topics: new Set() };
+  let initialUid = null;
+  try {
+    const authHeader = String(req.headers.authorization || '');
+    const m = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (m) initialUid = getUserFromToken(m[1].trim())?.id || null;
+  } catch {}
+
+  const client = { socket, topics: new Set(), userId: initialUid };
   clients.add(client);
 
   let buf = Buffer.alloc(0);
@@ -125,6 +134,26 @@ function onPhoenixMessage(client, msg) {
     return;
   }
   if (event === 'phx_join') {
+    const tok = msg?.payload?.access_token;
+    if (tok) {
+      const u = getUserFromToken(String(tok));
+      client.userId = u?.id || null;
+    }
+    const cleanTopic = String(topic || '').replace(/^realtime:/, '');
+    const roomMatch = cleanTopic.match(/^raid:room:(.+)$/);
+    if (roomMatch) {
+      const room = db.coop?.rooms?.[roomMatch[1]];
+      if (room?.isPrivate && (!client.userId || !room.players?.[client.userId])) {
+        sendFrame(client.socket, JSON.stringify({
+          topic,
+          event: 'phx_reply',
+          payload: { status: 'error', response: { reason: 'unauthorized_private_room' } },
+          ref,
+          join_ref,
+        }));
+        return;
+      }
+    }
     if (topic) client.topics.add(topic);
     sendFrame(client.socket, JSON.stringify({
       topic,
@@ -147,6 +176,8 @@ function onPhoenixMessage(client, msg) {
     return;
   }
   if (event === 'access_token') {
+    const tok = msg?.payload?.access_token;
+    client.userId = tok ? (getUserFromToken(String(tok))?.id || null) : null;
     sendFrame(client.socket, JSON.stringify({
       topic,
       event: 'phx_reply',

@@ -55,29 +55,69 @@ function readJsonBody(req) {
   });
 }
 
+function isAllowedOrigin(origin, req) {
+  if (!origin) return false;
+  try {
+    const u = new URL(origin);
+    const reqHost = String(req.headers.host || '').toLowerCase();
+    if (reqHost && u.host.toLowerCase() === reqHost) return true;
+    if (u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]') return true;
+    const extra = String(process.env.CORS_ORIGINS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+    if (extra.includes(u.origin.toLowerCase())) return true;
+  } catch {}
+  return false;
+}
+
 function setCors(req, res) {
-  const origin = req.headers.origin || '*';
-  res.setHeader('Access-Control-Allow-Origin', origin);
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  const origin = req.headers.origin;
+  if (origin && isAllowedOrigin(origin, req)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, HEAD, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', req.headers['access-control-request-headers'] || 'authorization, apikey, content-type, x-client-info, prefer, range, accept');
   res.setHeader('Access-Control-Expose-Headers', 'Date, Content-Range, Content-Type');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
 }
 
 function serveStatic(req, res, pathname) {
-  let rel = decodeURIComponent(pathname).replace(/^\/+/, '');
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    res.writeHead(400);
+    res.end('Bad Request');
+    return;
+  }
+  if (decoded.includes('\0')) {
+    res.writeHead(400);
+    res.end('Bad Request');
+    return;
+  }
+  let rel = decoded.replace(/^\/+/, '');
   if (!rel || rel === '/') rel = 'index.html';
   if (rel === 'intros/legend-intros') rel = 'intros/legend-intros.html';
 
-  // Block access to server code & local database
-  if (rel.startsWith('server/') || rel.startsWith('data/') || rel === 'package.json' || rel.endsWith('.bat')) {
+  // Case-insensitive block for server code, local DB, keys, dotfiles & scripts (critical on Windows NTFS!)
+  const relNorm = rel.replace(/\\/g, '/').toLowerCase();
+  const isBlocked =
+    relNorm === 'server' || relNorm.startsWith('server/') ||
+    relNorm === 'data' || relNorm.startsWith('data/') ||
+    relNorm === 'package.json' || relNorm === 'package-lock.json' ||
+    relNorm.startsWith('.') || relNorm.includes('/.') ||
+    relNorm.endsWith('.bat') || relNorm.endsWith('.key') || relNorm.endsWith('.env') || relNorm.endsWith('.mjs');
+  if (isBlocked) {
     res.writeHead(403);
     res.end('Forbidden');
     return;
   }
 
   const abs = path.resolve(ROOT_DIR, rel);
-  if (!abs.startsWith(ROOT_DIR)) {
+  const rootPrefix = ROOT_DIR.endsWith(path.sep) ? ROOT_DIR : ROOT_DIR + path.sep;
+  const absCmp = process.platform === 'win32' ? abs.toLowerCase() : abs;
+  const rootCmp = process.platform === 'win32' ? rootPrefix.toLowerCase() : rootPrefix;
+  if (!absCmp.startsWith(rootCmp)) {
     res.writeHead(403);
     res.end('Forbidden');
     return;

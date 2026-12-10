@@ -7,8 +7,10 @@
   const TEXT = {
     'zh-Hans': {
       btnLogin: '火箭队档案登录 / 注册',
-      btnLoginStart: '登录 / 注册并开始游戏',
-      btnLoginContinue: '登录档案并继续游戏',
+      btnStartRocket: '加入火箭队',
+      btnResumeRocket: '重返行动',
+      btnLoginStart: '加入火箭队',
+      btnLoginContinue: '重返行动',
       guestStart: '暂不登录，仅本地游客试玩（不云端存档）',
       guestContinue: '暂不登录，仅本地离线继续',
       switchAccount: '切换账号',
@@ -53,8 +55,10 @@
     },
     'zh-Hant': {
       btnLogin: '火箭隊檔案登入 / 註冊',
-      btnLoginStart: '登入 / 註冊並開始遊戲',
-      btnLoginContinue: '登入檔案並繼續遊戲',
+      btnStartRocket: '加入火箭隊',
+      btnResumeRocket: '重返行動',
+      btnLoginStart: '加入火箭隊',
+      btnLoginContinue: '重返行動',
       guestStart: '暫不登入，僅本地遊客試玩（不雲端存檔）',
       guestContinue: '暫不登入，僅本地離線繼續',
       switchAccount: '切換帳號',
@@ -99,8 +103,10 @@
     },
     en: {
       btnLogin: 'Team Rocket Sign In / Register',
-      btnLoginStart: 'Sign In / Register & Start',
-      btnLoginContinue: 'Sign In & Continue',
+      btnStartRocket: 'Join Team Rocket',
+      btnResumeRocket: 'Resume Mission',
+      btnLoginStart: 'Join Team Rocket',
+      btnLoginContinue: 'Resume Mission',
       guestStart: 'Play locally as Guest (no cloud save)',
       guestContinue: 'Continue locally offline',
       switchAccount: 'Switch Account',
@@ -145,8 +151,10 @@
     },
     fr: {
       btnLogin: 'Connexion / Inscription',
-      btnLoginStart: 'Connexion / Inscription & Jouer',
-      btnLoginContinue: 'Se connecter et continuer',
+      btnStartRocket: 'Rejoindre la Team Rocket',
+      btnResumeRocket: 'Reprendre la mission',
+      btnLoginStart: 'Rejoindre la Team Rocket',
+      btnLoginContinue: 'Reprendre la mission',
       guestStart: 'Jouer en local (sans sauvegarde cloud)',
       guestContinue: 'Continuer hors ligne',
       switchAccount: 'Changer de compte',
@@ -476,6 +484,14 @@
               errEl.textContent = data.error_description || data.message || t('errNet');
               return;
             }
+            if (data.session?.access_token && data.session?.refresh_token) {
+              try {
+                await sb.auth.setSession({
+                  access_token: data.session.access_token,
+                  refresh_token: data.session.refresh_token,
+                });
+              } catch {}
+            }
             ctx.Sfx?.buy?.();
             UI.toast(t('secSaved'));
             if (data.recovery_code) {
@@ -494,10 +510,25 @@
     });
   }
 
+  function hasStoredSession() {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || !/^sb-.*-auth-token$/.test(k)) continue;
+        const raw = JSON.parse(localStorage.getItem(k) || 'null');
+        const tok = raw?.access_token || raw?.currentSession?.access_token;
+        const exp = Number(raw?.expires_at || raw?.currentSession?.expires_at || 0);
+        if (tok && (!exp || exp > Math.floor(Date.now() / 1000) + 10)) return true;
+      }
+    } catch {}
+    return false;
+  }
+
   global.LOCAL_AUTH = {
     t,
     bind,
     open,
     openSecurity,
+    hasStoredSession,
   };
 })(window);

@@ -45,18 +45,28 @@ function normalizeRecoveryCode(code) {
   return String(code || '').trim().toUpperCase().replace(/\s+/g, '');
 }
 
-// Ensure default admin account 'Red' has credentials initialized (default password: '123456')
+// Ensure default admin account 'Red' has a strong password (NEVER hardcoded weak '123456')
 (function ensureDefaultAdminPassword() {
   const admin = db.users['00000000-0000-4000-8000-000000000001'];
   if (!admin) return;
   let changed = false;
   if (!admin.username) { admin.username = admin.name || 'Red'; changed = true; }
   if (!admin.usernameLower) { admin.usernameLower = admin.username.toLowerCase(); changed = true; }
-  if (!admin.passwordHash) {
-    const { salt, hash } = hashSecret('123456');
+  if (!Number.isInteger(admin.tokenVersion) || admin.tokenVersion < 1) { admin.tokenVersion = 1; changed = true; }
+  if (!Array.isArray(admin.refreshTokens)) { admin.refreshTokens = []; changed = true; }
+  const envPass = String(process.env.POKEFACTORY_ADMIN_PASSWORD || '').trim();
+  const isWeakLegacy = admin.passwordHash && verifySecret('123456', admin.passwordSalt, admin.passwordHash);
+  if (!admin.passwordHash || isWeakLegacy) {
+    const strongPass = envPass.length >= 8 ? envPass : crypto.randomBytes(15).toString('base64url');
+    const { salt, hash } = hashSecret(strongPass);
     admin.passwordSalt = salt;
     admin.passwordHash = hash;
+    admin.tokenVersion = (admin.tokenVersion || 1) + 1;
+    admin.refreshTokens = [];
     changed = true;
+    if (!envPass) {
+      console.log('[auth] Default admin account initialized with a strong random password (set POKEFACTORY_ADMIN_PASSWORD env to customize).');
+    }
   }
   if (!admin.recoveryHash) {
     const code = generateRecoveryCode();
@@ -70,8 +80,14 @@ function normalizeRecoveryCode(code) {
 
 // ---------- Lightweight In-Memory IP Rate Limiter ----------
 const rateBuckets = new Map();
+function getClientIp(req) {
+  if (process.env.TRUST_PROXY === '1' && req.headers['x-forwarded-for']) {
+    return String(req.headers['x-forwarded-for']).split(',')[0].trim();
+  }
+  return String(req.socket?.remoteAddress || 'local');
+}
 function checkRateLimit(req, action, maxHits, windowMs) {
-  const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'local').split(',')[0].trim();
+  const ip = getClientIp(req);
   const key = `${action}:${ip}`;
   const now = Date.now();
   const list = (rateBuckets.get(key) || []).filter(ts => now - ts < windowMs);
@@ -124,14 +140,58 @@ export function verifyJwt(token) {
   if (parts.length !== 3) return null;
   const [h, p, s] = parts;
   const expected = crypto.createHmac('sha256', JWT_SECRET).update(`${h}.${p}`).digest('base64url');
-  if (s !== expected) return null;
+  const sigBuf = Buffer.from(s, 'utf8');
+  const expBuf = Buffer.from(expected, 'utf8');
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
   try {
+    const header = JSON.parse(Buffer.from(h, 'base64url').toString('utf8'));
+    if (header?.alg !== 'HS256' || header?.typ !== 'JWT') return null;
     const payload = JSON.parse(Buffer.from(p, 'base64url').toString('utf8'));
     if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) return null;
     return payload;
   } catch {
     return null;
   }
+}
+
+const REFRESH_TTL_MS = 86400 * 60 * 1000; // 60 days
+const MAX_REFRESH_TOKENS_PER_USER = 5;
+
+function ensureUserSessionFields(user) {
+  if (!Number.isInteger(user.tokenVersion) || user.tokenVersion < 1) user.tokenVersion = 1;
+  if (!Array.isArray(user.refreshTokens)) user.refreshTokens = [];
+  const now = Date.now();
+  user.refreshTokens = user.refreshTokens.filter(rt => rt && rt.id && rt.hash && (!rt.expiresAt || rt.expiresAt > now));
+}
+
+function revokeAllUserSessions(user) {
+  ensureUserSessionFields(user);
+  user.tokenVersion = (user.tokenVersion || 1) + 1;
+  user.refreshTokens = [];
+}
+
+function consumeRefreshToken(rawToken) {
+  if (!rawToken || typeof rawToken !== 'string') return null;
+  const m = rawToken.match(/^rt_([0-9a-f]{16})\.([0-9a-f]{48})$/i);
+  if (!m) return null;
+  const [, tokenId, secret] = m;
+  const now = Date.now();
+  for (const user of Object.values(db.users)) {
+    if (!Array.isArray(user?.refreshTokens) || !user.refreshTokens.length) continue;
+    const idx = user.refreshTokens.findIndex(entry => entry && entry.id === tokenId);
+    if (idx === -1) continue;
+    const entry = user.refreshTokens[idx];
+    if (entry.expiresAt && entry.expiresAt <= now) {
+      user.refreshTokens.splice(idx, 1);
+      persistDb();
+      return null;
+    }
+    if (!verifySecret(secret, entry.salt, entry.hash)) return null;
+    // Rotate: single-use refresh token is immediately consumed
+    user.refreshTokens.splice(idx, 1);
+    return user;
+  }
+  return null;
 }
 
 export function toSupabaseUser(u) {
@@ -163,16 +223,31 @@ export function toSupabaseUser(u) {
 }
 
 export function issueSession(user) {
+  ensureUserSessionFields(user);
   const expiresIn = 86400 * 30;
   const expiresAt = Math.floor(Date.now() / 1000) + expiresIn;
   const access_token = signJwt({
     sub: user.id,
+    tv: user.tokenVersion,
     aud: 'authenticated',
     role: 'authenticated',
     email: user.email,
     provider: 'local',
   }, expiresIn);
-  const refresh_token = `rt_${user.id}_${crypto.randomBytes(12).toString('hex')}`;
+  const rtId = crypto.randomBytes(8).toString('hex');
+  const rtSecret = crypto.randomBytes(24).toString('hex');
+  const rtHash = hashSecret(rtSecret);
+  user.refreshTokens.push({
+    id: rtId,
+    salt: rtHash.salt,
+    hash: rtHash.hash,
+    createdAt: Date.now(),
+    expiresAt: Date.now() + REFRESH_TTL_MS,
+  });
+  if (user.refreshTokens.length > MAX_REFRESH_TOKENS_PER_USER) {
+    user.refreshTokens = user.refreshTokens.slice(-MAX_REFRESH_TOKENS_PER_USER);
+  }
+  const refresh_token = `rt_${rtId}.${rtSecret}`;
   user.last_seen = Date.now();
   persistDb();
   return {
@@ -185,13 +260,37 @@ export function issueSession(user) {
   };
 }
 
+export function getUserFromToken(token) {
+  const payload = verifyJwt(token);
+  if (!payload?.sub) return null;
+  const user = db.users[payload.sub] || null;
+  if (!user) return null;
+  const expectedTv = Number(user.tokenVersion || 1);
+  const actualTv = Number(payload.tv || 0);
+  if (actualTv !== expectedTv) return null;
+  return user;
+}
+
 export function getUserFromRequest(req) {
   const auth = req.headers.authorization || '';
   const m = auth.match(/^Bearer\s+(.+)$/i);
   if (!m) return null;
-  const payload = verifyJwt(m[1].trim());
-  if (!payload?.sub) return null;
-  return db.users[payload.sub] || null;
+  return getUserFromToken(m[1].trim());
+}
+
+function sanitizeRedirectTo(raw, req) {
+  const fallback = '/';
+  if (!raw || typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    const reqHost = String(req.headers.host || '').toLowerCase();
+    if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.host.toLowerCase() === reqHost) {
+      return parsed.pathname + parsed.search;
+    }
+  } catch {}
+  return fallback;
 }
 
 function sendJson(res, status, obj) {
@@ -264,6 +363,7 @@ export async function handleAuth(req, res, urlObj, readBody) {
     user.passwordHash = pw.hash;
     user.recoverySalt = rc.salt;
     user.recoveryHash = rc.hash;
+    revokeAllUserSessions(user);
     persistDb(true);
 
     const session = issueSession(user);
@@ -282,12 +382,15 @@ export async function handleAuth(req, res, urlObj, readBody) {
       return sendJson(res, 400, { error: 'wrong_password', error_description: '当前密码不正确。' });
     }
     let newRecovery = null;
+    let passwordChanged = false;
     if (body?.new_password) {
       const pCheck = validatePassword(body.new_password);
       if (!pCheck.ok) return sendJson(res, 400, { error: 'invalid_password', error_description: pCheck.error });
       const pw = hashSecret(pCheck.value);
       user.passwordSalt = pw.salt;
       user.passwordHash = pw.hash;
+      revokeAllUserSessions(user);
+      passwordChanged = true;
     }
     if (body?.regen_recovery) {
       newRecovery = generateRecoveryCode();
@@ -296,7 +399,12 @@ export async function handleAuth(req, res, urlObj, readBody) {
       user.recoveryHash = rc.hash;
     }
     persistDb(true);
-    return sendJson(res, 200, { ok: true, ...(newRecovery ? { recovery_code: newRecovery } : {}) });
+    const session = passwordChanged ? issueSession(user) : null;
+    return sendJson(res, 200, {
+      ok: true,
+      ...(newRecovery ? { recovery_code: newRecovery } : {}),
+      ...(session ? { session } : {}),
+    });
   }
 
   // POST /auth/v1/token -> grant_type=password | refresh_token
@@ -318,9 +426,11 @@ export async function handleAuth(req, res, urlObj, readBody) {
     }
 
     if (grantType === 'refresh_token') {
-      const rt = String(body?.refresh_token || '');
-      const m = rt.match(/^rt_([0-9a-f-]+)_/i);
-      const user = (m && db.users[m[1]]) || getUserFromRequest(req);
+      if (!checkRateLimit(req, 'refresh', 30, 60_000)) {
+        return sendJson(res, 429, { error: 'rate_limit', error_description: '刷新请求过于频繁，请稍后再试。' });
+      }
+      const rt = String(body?.refresh_token || '').trim();
+      const user = consumeRefreshToken(rt);
       if (!user) {
         return sendJson(res, 400, { error: 'invalid_grant', error_description: '登录状态已失效，请重新登录。' });
       }
@@ -337,8 +447,13 @@ export async function handleAuth(req, res, urlObj, readBody) {
     return sendJson(res, 200, toSupabaseUser(u));
   }
 
-  // POST /auth/v1/logout
+  // POST /auth/v1/logout -> Revoke active tokens server-side
   if (req.method === 'POST' && pathname === '/auth/v1/logout') {
+    const u = getUserFromRequest(req);
+    if (u) {
+      revokeAllUserSessions(u);
+      persistDb(true);
+    }
     res.writeHead(204);
     res.end();
     return true;
@@ -346,13 +461,13 @@ export async function handleAuth(req, res, urlObj, readBody) {
 
   // GET /auth/v1/authorize -> Fallback standalone username/password/recovery page
   if (req.method === 'GET' && pathname === '/auth/v1/authorize') {
-    const redirectTo = urlObj.searchParams.get('redirect_to') || '/';
+    const redirectTo = sanitizeRedirectTo(urlObj.searchParams.get('redirect_to'), req);
     const html = `<!doctype html>
 <html lang="zh-Hans">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Poke'Catch 账号登录</title>
+  <title>PokeFactory 账号登录</title>
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #12141c; color: #e8ecf4; font-family: system-ui, -apple-system, sans-serif; padding: 20px; }
@@ -373,7 +488,7 @@ export async function handleAuth(req, res, urlObj, readBody) {
 </head>
 <body>
   <div class="card">
-    <h1>🔑 Poke'Catch 账号服务</h1>
+    <h1>🔑 PokeFactory 账号服务</h1>
     <div class="tabs">
       <button type="button" data-t="login" class="on">登录</button>
       <button type="button" data-t="signup">注册</button>
