@@ -403,6 +403,37 @@
     renderBody();
   }
 
+  async function resetSave(alsoSignOut) {
+    const tip = alsoSignOut
+      ? '确认清空本地全部存档并退出登录？（用于从零测试「加入火箭队」注册流程）'
+      : '确认重置当前存档（含云端存档）并刷新重开 Lv.5 新档？（保留当前账号登录状态）';
+    if (typeof global.confirm === 'function' && !global.confirm(tip)) return;
+    toast(alsoSignOut ? '正在清档并退出账号…' : '正在重置存档并同步云端…');
+    try {
+      if (alsoSignOut) {
+        try { await ctx.Cloud?.signOut?.(); } catch {}
+        try { ctx.Game?.stopSaving?.(); } catch {}
+        try { global.onbeforeunload = null; } catch {}
+        try { global.localStorage?.clear?.(); } catch {}
+      } else {
+        try { ctx.Game?.reset?.(); } catch {}
+        if (ctx.Cloud?.user && ctx.Cloud?.wipe) {
+          try { await ctx.Cloud.wipe(); } catch {}
+        } else {
+          try { global.localStorage?.removeItem?.(ctx.CONFIG?.SAVE_KEY || 'gachamon-save-v1'); } catch {}
+          for (const k of ['pokecatch-cloud-user', 'pokecatch-cloud-pushed', 'pokecatch-cloud-parts', 'pokecatch-cloud-keep']) {
+            try { global.localStorage?.removeItem?.(k); } catch {}
+          }
+        }
+        try { global.onbeforeunload = null; } catch {}
+        try { ctx.Game?.stopSaving?.(); } catch {}
+      }
+      try { global.sessionStorage?.setItem?.(STORAGE_KEY, '1'); } catch {}
+    } finally {
+      global.location?.reload?.();
+    }
+  }
+
   function jumpScreen(screenName) {
     try {
       const btn = document.querySelector(`#tabs [data-screen="${screenName}"], [data-screen="${screenName}"]`);
@@ -646,7 +677,9 @@
         <div class="pf-dev-grid">
           <button class="pf-dev-btn accent" data-act="save">💾 立即保存存档</button>
           <button class="pf-dev-btn" data-act="pushcloud">☁ 推送云端存档</button>
-          <button class="pf-dev-btn full warn" data-act="exitdev">🚪 退出本地测试模式（隐藏此栏）</button>
+          <button class="pf-dev-btn warn" data-act="resetsave">🔄 重置存档（保留登录）</button>
+          <button class="pf-dev-btn warn" data-act="resetall">💣 清档并退登（测注册）</button>
+          <button class="pf-dev-btn full" data-act="exitdev">🚪 退出本地测试模式（隐藏此栏）</button>
         </div>
       `;
     }
@@ -687,6 +720,8 @@
       }).catch(() => toast('云端同步失败'));
       return;
     }
+    if (act === 'resetsave') return resetSave(false);
+    if (act === 'resetall') return resetSave(true);
     if (act === 'exitdev') {
       try { global.sessionStorage?.removeItem(STORAGE_KEY); } catch {}
       const url = new URL(global.location.href);
@@ -706,7 +741,10 @@
       <div id="pf-dev-panel">
         <div class="pf-dev-hd">
           <div class="pf-dev-title">🧪 PokeFactory 本地测试工具栏</div>
-          <button class="pf-dev-close" id="pf-dev-hide">收起</button>
+          <div style="display:flex;gap:5px;align-items:center">
+            <button class="pf-dev-close" data-act="resetsave" title="一键重置当前存档并刷新重开">🔄 重置存档</button>
+            <button class="pf-dev-close" id="pf-dev-hide">收起</button>
+          </div>
         </div>
         <div class="pf-dev-tabs">
           <button class="pf-dev-tab on" data-tab="speed">⚡ 加速</button>
@@ -777,6 +815,7 @@
     grantResource,
     setSchedulePreset,
     setMapWeather,
+    resetSave,
     mountUI,
   };
 })(window);
