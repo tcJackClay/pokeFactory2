@@ -106,6 +106,17 @@
     'own-tempo':     { name: '我行我素', icon: '🎵', desc: '不会陷入混乱状态' },
   };
 
+  // Merge 100% official PokeAPI canon ability catalog (all 195 Gen I–VI + Mega abilities in zh-Hans)
+  if (global.ABILITIES_DATA?.CANON_DEFS) {
+    for (const [k, v] of Object.entries(global.ABILITIES_DATA.CANON_DEFS)) {
+      if (!DEFS[k]) {
+        DEFS[k] = { name: v.name || k, icon: '🧬', desc: v.desc || '正作官方特性。' };
+      } else if (v.name && !DEFS[k].name) {
+        DEFS[k].name = v.name;
+      }
+    }
+  }
+
   // Curated canonical Pokémon species ability map: id -> [reg1, reg2|null, hidden]
   // Families inherit automatically via EVOLUTIONS reverse-lookup!
   const SPECIES_MAP = {
@@ -360,6 +371,14 @@
 
   const PUNCH_MOVES = new Set(['fire-punch', 'ice-punch', 'thunder-punch', 'drain-punch', 'mach-punch', 'bullet-punch', 'sky-uppercut', 'hammer-arm', 'mega-punch', 'dynamic-punch', 'focus-punch', 'shadow-punch', 'meteor-mash', 'power-up-punch', 'comet-punch', 'dizzy-punch']);
   const RECOIL_MOVES = new Set(['double-edge', 'brave-bird', 'flare-blitz', 'wood-hammer', 'head-smash', 'volt-tackle', 'take-down', 'submission', 'wild-charge', 'high-jump-kick', 'jump-kick']);
+  const BITE_MOVES = new Set(['bite', 'crunch', 'fire-fang', 'ice-fang', 'thunder-fang', 'poison-fang', 'hyper-fang', 'psychic-fangs', 'jaw-lock']);
+  const PULSE_MOVES = new Set(['aura-sphere', 'dark-pulse', 'dragon-pulse', 'water-pulse', 'heal-pulse', 'origin-pulse', 'terrain-pulse']);
+  const SLICE_MOVES = new Set(['air-cutter', 'air-slash', 'aqua-cutter', 'cross-poison', 'cut', 'fury-cutter', 'leaf-blade', 'night-slash', 'psycho-cut', 'razor-leaf', 'razor-shell', 'sacred-sword', 'secret-sword', 'slash', 'solar-blade', 'x-scissor']);
+
+  // Override SPECIES_MAP with 100% official PokeAPI canon table (all 721 base species + 155 Mega/Primal/Alternate forms)
+  if (global.ABILITIES_DATA?.SPECIES_MAP) {
+    Object.assign(SPECIES_MAP, global.ABILITIES_DATA.SPECIES_MAP);
+  }
 
   // Build reverse evolution map lazily so evolved species inherit pre-evo canonical abilities
   let preEvoMap = null;
@@ -401,7 +420,8 @@
       const r1 = sanitizeKey(entry[0]) || fb[0];
       const r2 = sanitizeKey(entry[1]);
       const reg = r2 && r2 !== r1 ? [r1, r2] : [r1];
-      const hid = sanitizeKey(entry[2]) || fb[2] || r1;
+      // Respect official canon: if a species genuinely has no Hidden Ability (entry[2] === null), keep null!
+      const hid = entry[2] ? sanitizeKey(entry[2]) : null;
       return { reg, hidden: hid };
     }
     return { reg: [fb[0], fb[1]].filter((v, i, a) => v && a.indexOf(v) === i), hidden: fb[2] || fb[0] };
@@ -515,7 +535,8 @@
   // ── 8 Combat Ability Execution Hooks ─────────────────────────────────────
 
   function ignoresTargetAbility(actor) {
-    return abilityOf(actor) === 'mold-breaker';
+    const ab = abilityOf(actor);
+    return ab === 'mold-breaker' || ab === 'teravolt' || ab === 'turboblaze';
   }
 
   // 1. Entry triggers (Intimidate, Weather Summoners, Download)
@@ -533,7 +554,11 @@
     const logs = [];
 
     // Weather summoners -> set BOTH battle weather AND entire region map weather (respects Held Weather Rocks!)
-    const weatherMap = { drizzle: 'rain', drought: 'sun', 'sand-stream': 'sand', 'snow-warning': 'hail' };
+    const weatherMap = {
+      drizzle: 'rain', 'primordial-sea': 'rain',
+      drought: 'sun', 'desolate-land': 'sun',
+      'sand-stream': 'sand', 'snow-warning': 'hail',
+    };
     if (weatherMap[ab]) {
       const wType = weatherMap[ab];
       const hasRock = ctx.HELD_ITEMS?.weatherDuration ? ctx.HELD_ITEMS.weatherDuration(mon, wType) : { turns: 5, mapMs: 3 * 60_000 };
@@ -549,7 +574,7 @@
       for (const u of oppSlots) {
         const foe = isAlly ? battle.enemies?.find(e => e.uid === u) : Game?.getMon?.(u);
         if (!foe || Game.curHp(foe) <= 0) continue;
-        if (abilityOf(foe) === 'clear-body') continue;
+        if (abilityOf(foe) === 'clear-body' || abilityOf(foe) === 'white-smoke' || abilityOf(foe) === 'hyper-cutter') continue;
         ctx.BATTLE_AI.addStages(battle, foe, { atk: -1 });
       }
       logs.push(`😠 <b>${nm}</b> 的【威吓】发动，降低了对手的攻击！`);
@@ -578,9 +603,9 @@
     const ab = abilityOf(target);
     if (!ab) return false;
     if (ab === 'levitate' && moveType === 'ground') return true;
-    if ((ab === 'water-absorb' || ab === 'storm-drain' || ab === 'dry-skin') && moveType === 'water') return true;
-    if ((ab === 'volt-absorb' || ab === 'lightning-rod') && moveType === 'electric') return true;
-    if (ab === 'flash-fire' && moveType === 'fire') return true;
+    if ((ab === 'water-absorb' || ab === 'storm-drain' || ab === 'dry-skin' || ab === 'desolate-land') && moveType === 'water') return true;
+    if ((ab === 'volt-absorb' || ab === 'lightning-rod' || ab === 'motor-drive') && moveType === 'electric') return true;
+    if ((ab === 'flash-fire' || ab === 'primordial-sea') && moveType === 'fire') return true;
     if (ab === 'sap-sipper' && moveType === 'grass') return true;
     if (ab === 'wonder-guard' && baseEff <= 1) return true;
     return false;
@@ -596,6 +621,8 @@
       target.hp = Math.min(max, Game.curHp(target) + Math.max(1, Math.round(max * 0.25)));
     } else if ((ab === 'storm-drain' && moveType === 'water') || (ab === 'lightning-rod' && moveType === 'electric')) {
       ctx.BATTLE_AI?.addStages?.(battle, target, { spa: 1 });
+    } else if (ab === 'motor-drive' && moveType === 'electric') {
+      ctx.BATTLE_AI?.addStages?.(battle, target, { spe: 1 });
     } else if (ab === 'sap-sipper' && moveType === 'grass') {
       ctx.BATTLE_AI?.addStages?.(battle, target, { atk: 1 });
     } else if (ab === 'flash-fire' && moveType === 'fire' && battle) {
@@ -610,11 +637,16 @@
     if (!ab) return 1;
     const w = ctx.BATTLE_AI?.activeWeather?.(battle) || null;
     if ((ab === 'huge-power' || ab === 'pure-power') && stat === 'atk') return 2.0;
+    if (ab === 'fur-coat' && stat === 'def') return 2.0;
     if (ab === 'guts' && stat === 'atk' && mon.status) return 1.5;
+    if (ab === 'toxic-boost' && stat === 'atk' && mon.status === 'poison') return 1.5;
+    if (ab === 'flare-boost' && stat === 'spa' && mon.status === 'burn') return 1.5;
     if (ab === 'hustle' && stat === 'atk') return 1.5;
     if (ab === 'marvel-scale' && stat === 'def' && mon.status) return 1.5;
     if (ab === 'solar-power' && stat === 'spa' && w === 'sun') return 1.5;
+    if (ab === 'defeatist' && (stat === 'atk' || stat === 'spa') && ctx.Game && ctx.Game.curHp(mon) * 2 <= ctx.Game.maxHp(mon)) return 0.5;
     if (stat === 'spe') {
+      if (ab === 'quick-feet' && mon.status) return 1.5;
       if (ab === 'swift-swim' && (w === 'rain' || w === 'storm')) return 2.0;
       if (ab === 'chlorophyll' && w === 'sun') return 2.0;
       if (ab === 'sand-rush' && w === 'sand') return 2.0;
@@ -642,6 +674,13 @@
     if (aAb === 'adaptability' && (Game?.DEX?.[actor.id]?.types || []).includes(move.type)) m *= (2.0 / 1.5);
     if (aAb === 'protean' && !(Game?.DEX?.[actor.id]?.types || []).includes(move.type)) m *= 1.5;
     if (aAb === 'iron-fist' && PUNCH_MOVES.has(move.key)) m *= 1.2;
+    if (aAb === 'strong-jaw' && BITE_MOVES.has(move.key)) m *= 1.5;
+    if (aAb === 'mega-launcher' && PULSE_MOVES.has(move.key)) m *= 1.5;
+    if (aAb === 'sharpness' && SLICE_MOVES.has(move.key)) m *= 1.5;
+    if ((aAb === 'pixilate' || aAb === 'refrigerate' || aAb === 'aerilate') && move.type === 'normal') m *= 1.2;
+    if (aAb === 'dark-aura' && move.type === 'dark') m *= 1.33;
+    if (aAb === 'fairy-aura' && move.type === 'fairy') m *= 1.33;
+    if (aAb === 'gale-wings' && move.type === 'flying' && Game && Game.curHp(actor) >= Game.maxHp(actor)) m *= 1.2;
     if (aAb === 'reckless' && RECOIL_MOVES.has(move.key)) m *= 1.2;
     if (aAb === 'tough-claws' && move.cat === 'phys') m *= 1.3;
     if (aAb === 'parental-bond') m *= 1.25;
@@ -657,6 +696,7 @@
 
     // Defensive
     if (tAb === 'thick-fat' && (move.type === 'fire' || move.type === 'ice')) m *= 0.5;
+    if (tAb === 'heatproof' && move.type === 'fire') m *= 0.5;
     if (tAb === 'dry-skin' && move.type === 'fire') m *= 1.25;
     if (tAb === 'multiscale' && Game && Game.curHp(target) >= Game.maxHp(target)) m *= 0.5;
     if ((tAb === 'filter' || tAb === 'solid-rock') && eff > 1) m *= 0.75;
@@ -668,7 +708,9 @@
   function accMult(actor, move) {
     if (!actor || !isUnlocked()) return 1;
     const ab = abilityOf(actor);
+    if (ab === 'no-guard') return 999;
     if (ab === 'compound-eyes') return 1.3;
+    if (ab === 'victory-star') return 1.1;
     if (ab === 'keen-eye') return 1.15;
     if (ab === 'hustle' && move?.cat === 'phys') return 0.8;
     return 1;
@@ -696,7 +738,9 @@
   }
 
   function isImmuneToIndirect(mon) {
-    return isUnlocked() && abilityOf(mon) === 'magic-guard';
+    if (!isUnlocked()) return false;
+    const ab = abilityOf(mon);
+    return ab === 'magic-guard' || ab === 'overcoat';
   }
 
   function isImmuneToStatus(mon, status) {
@@ -704,9 +748,10 @@
     const ab = abilityOf(mon);
     if (ab === 'magic-bounce') return true;
     if (ab === 'immunity' && status === 'poison') return true;
-    if (ab === 'insomnia' && status === 'sleep') return true;
+    if ((ab === 'insomnia' || ab === 'vital-spirit' || ab === 'sweet-veil') && status === 'sleep') return true;
     if (ab === 'limber' && status === 'paralysis') return true;
     if (ab === 'water-veil' && status === 'burn') return true;
+    if (ab === 'magma-armor' && status === 'freeze') return true;
     if (ab === 'own-tempo' && status === 'confusion') return true;
     return false;
   }
@@ -719,11 +764,18 @@
       for (const [k, v] of Object.entries(boosts)) flipped[k] = -v;
       return flipped;
     }
-    if (ab === 'clear-body' && fromFoe) {
+    if (ab === 'simple') {
+      const doubled = {};
+      for (const [k, v] of Object.entries(boosts)) doubled[k] = v * 2;
+      return doubled;
+    }
+    if ((ab === 'clear-body' || ab === 'white-smoke') && fromFoe) {
       const clean = {};
       for (const [k, v] of Object.entries(boosts)) if (v >= 0) clean[k] = v;
       return clean;
     }
+    if (ab === 'hyper-cutter' && fromFoe && boosts.atk < 0) return { ...boosts, atk: 0 };
+    if (ab === 'big-pecks' && fromFoe && boosts.def < 0) return { ...boosts, def: 0 };
     return boosts;
   }
 
@@ -746,10 +798,20 @@
       let stKey = null;
       if (tAb === 'static') stKey = 'paralysis';
       else if (tAb === 'flame-body') stKey = 'burn';
+      else if (tAb === 'poison-point') stKey = 'poison';
       else if (tAb === 'effect-spore') stKey = ['poison', 'paralysis', 'sleep'][Math.floor(rng() * 3)];
       if (stKey && !isImmuneToStatus(actor, stKey) && ctx.STATUS.canGet(actor, stKey)) {
         ctx.STATUS.inflict(actor, stKey);
       }
+    }
+    if (move.cat === 'phys' && tAb === 'gooey' && Game.curHp(actor) > 0) {
+      ctx.BATTLE_AI?.addStages?.(battle, actor, { spe: -1 });
+    }
+    if (move.cat === 'phys' && tAb === 'weak-armor' && Game.curHp(target) > 0) {
+      ctx.BATTLE_AI?.addStages?.(battle, target, { def: -1, spe: 2 });
+    }
+    if (move.cat === 'phys' && aAb === 'poison-touch' && Game.curHp(target) > 0 && ctx.STATUS?.canGet && ctx.STATUS?.inflict && rng() < 0.30) {
+      if (!isImmuneToStatus(target, 'poison') && ctx.STATUS.canGet(target, 'poison')) ctx.STATUS.inflict(target, 'poison');
     }
 
     // Moxie: +1 Atk when knocking out a target
@@ -892,7 +954,9 @@
           : cur === spec.hidden
             ? `<button class="btn small outline" data-ab-patch="1" ${patchQty > 0 ? '' : 'disabled'}>🧪 膏药切回常规</button>`
             : `<button class="btn small gold" data-ab-patch="1" ${patchQty > 0 ? '' : 'disabled'}>🧪 特性膏药觉醒</button>`}</div>
-    </div>` : '';
+    </div>` : `<div class="mint-card" style="opacity:.7">
+      <div class="mint-top"><span style="font-size:20px">✦</span><div class="mint-info"><b>隐藏特性：无</b><small>该物种在宝可梦正作中无隐藏特性。</small></div></div>
+    </div>`;
 
     const body = `<div class="dexcard v2">
       <div class="dc-head">
