@@ -108,6 +108,53 @@
     return false;
   }
 
+  const REGION_COLORS = {
+    johto: '#f59e0b',
+    hoenn: '#10b981',
+    sinnoh: '#6366f1',
+    unova: '#ec4899',
+    kalos: '#3b82f6',
+  };
+  const SPECIAL_ITEMS = {
+    'ability-capsule': { icon: '💊', color: '#10b981', desc: '在宝可梦详情卡使用，可于双常规特性物种的常规特性 1 ↔ 2 之间自由切换（丰缘解锁）。' },
+    'ability-patch':   { icon: '🧬', color: '#a855f7', desc: '在宝可梦详情卡使用，唤醒拥有隐藏特性物种的梦境隐藏特性（合众解锁）。' },
+    'coop-pass':       { icon: '🎫', color: '#ef4444', desc: '联合共斗大厅使用，可突破当日轮换限制强开任意已解锁传说/幻兽房间。' },
+  };
+  const iconCache = new Map();
+
+  function makeBadgeSvg(emoji, stroke) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect x="2" y="2" width="36" height="36" rx="9" fill="#1b2030" stroke="${stroke}" stroke-width="2.5"/><text x="20" y="26.5" text-anchor="middle" font-size="20">${emoji}</text></svg>`;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  }
+
+  function itemIcon(key) {
+    if (!key) return null;
+    if (iconCache.has(key)) return iconCache.get(key);
+    let url = null;
+    const id = idFromKey(key);
+    if (id && BY_ID[id]) {
+      const def = BY_ID[id];
+      url = makeBadgeSvg(def.icon || '🎒', REGION_COLORS[def.region] || '#60a5fa');
+    } else if (SPECIAL_ITEMS[key]) {
+      const sp = SPECIAL_ITEMS[key];
+      url = makeBadgeSvg(sp.icon, sp.color);
+    }
+    if (url) iconCache.set(key, url);
+    return url;
+  }
+
+  function itemDesc(key) {
+    if (!key) return '';
+    const id = idFromKey(key);
+    if (id && BY_ID[id]) {
+      const def = BY_ID[id];
+      const reg = REGION_NAMES[def.region] || def.region;
+      return `【携带道具 · ${reg}】${def.desc}（在宝可梦详情卡「装备」槽穿戴）`;
+    }
+    if (SPECIAL_ITEMS[key]) return SPECIAL_ITEMS[key].desc;
+    return '';
+  }
+
   // Held Items system officially opens in Johto (Gen II initial era)!
   function isUnlocked() {
     return regionUnlocked('johto');
@@ -630,5 +677,7 @@
     turnEnd,
     tileHTML,
     openEquipModal,
+    itemIcon,
+    itemDesc,
   };
 })(window);
