@@ -7,6 +7,8 @@
 
   const TOKEN_KEY = 'rocket-token';
   const KANTO_SEEN_GOAL = 150;
+  const DUP_PTS_PER_TOKEN = 200;
+  const DUP_SHINY_PTS = 10;
 
   const TEXT = {
     'zh-Hans': {
@@ -45,7 +47,7 @@
       recycleBtn: '一键上交回收',
       recycleNone: '当前电脑中没有可安全回收的多余重复宝可梦。',
       recycleDone: (n, tok) => `已向火箭队总部上交 ${n} 只重复宝可梦，获得 +${tok} 火箭队荣誉币！`,
-      earnHint: '获取途径：重复捕获自动兑换 +1~10 / 训练家 +1 / 道馆 +8（首通 +15） / 传说试炼 +25~50 / 联机共斗宝箱 / 新图鉴 +2 / 电脑回收 +3',
+      earnHint: '获取途径：重复捕获满200计数 +1（闪光计10，传说/幻兽不计） / 训练家 +1 / 道馆 +8（首通 +15） / 传说试炼 +25~50 / 联机共斗宝箱 / 新图鉴 +2 / 电脑回收 +3',
       lockJohto: (n, t, leagueDone) => leagueDone
         ? `关都见闻图鉴 ${n}/${t}（只需见过，无需捕捉）`
         : `征服关都联盟并遇见关都图鉴 ${n}/${t}`,
@@ -86,7 +88,7 @@
       recycleBtn: '一鍵上交回收',
       recycleNone: '目前電腦中沒有可回收的多餘重複寶可夢。',
       recycleDone: (n, tok) => `已上交 ${n} 隻重複寶可夢，獲得 +${tok} 火箭隊榮譽幣！`,
-      earnHint: '獲取途徑：重複捕獲自動兌換 +1~10 / 訓練家 +1 / 道館 +8（首通 +15） / 傳說試煉 +25~50 / 聯機共鬥寶箱 / 新圖鑑 +2 / 電腦回收 +3',
+      earnHint: '獲取途徑：重複捕獲滿200計數 +1（異色計10，傳說/幻獸不計） / 訓練家 +1 / 道館 +8（首通 +15） / 傳說試煉 +25~50 / 聯機共鬥寶箱 / 新圖鑑 +2 / 電腦回收 +3',
       lockJohto: (n, t, leagueDone) => leagueDone
         ? `關都見聞圖鑑 ${n}/${t}（只需見過，無需捕捉）`
         : `征服關都聯盟並遇見關都圖鑑 ${n}/${t}`,
@@ -348,15 +350,24 @@
     return 0;
   }
 
-  // Auto-convert duplicate captures into Rocket Honor Coins (NO family candy XP!)
+  // Accumulate duplicate capture counter toward Rocket Honor Coins:
+  // Normal = +1 pt, Shiny = +10 pts, Legendary/Mythical = 0 pts (no Honor Coins); every 200 pts -> +1 Rocket Honor Coin!
   function onDuplicateCapture(mon) {
-    if (!mon) return 0;
+    const S = ctx.Game?.S;
+    const cur0 = Math.max(0, Math.floor(+(S?.dupRecyclePts) || 0));
+    if (!mon || !S) return { pts: 0, tokens: 0, cur: cur0, goal: DUP_PTS_PER_TOKEN };
     const dex = ctx.Game?.DEX?.[mon.id];
-    let amt = 1;
-    if (dex?.legendary || dex?.mythical) amt = 10;
-    else if (mon.shiny) amt = 5;
-    else if (ctx.Game?.PREVO?.[mon.id] || (mon.level || 0) >= 40) amt = 2;
-    return grant(amt);
+    if (dex?.legendary || dex?.mythical) {
+      return { pts: 0, tokens: 0, cur: cur0, goal: DUP_PTS_PER_TOKEN, skippedLegend: true };
+    }
+    const pts = mon.shiny ? DUP_SHINY_PTS : 1;
+    const total = cur0 + pts;
+    const earned = Math.floor(total / DUP_PTS_PER_TOKEN);
+    const rem = total % DUP_PTS_PER_TOKEN;
+    S.dupRecyclePts = rem;
+    const tokens = earned > 0 ? grant(earned) : 0;
+    if (earned === 0) ctx.Game?.save?.();
+    return { pts, tokens, cur: rem, goal: DUP_PTS_PER_TOKEN };
   }
 
   // Reward +2 Rocket Tokens whenever a brand-new species is seen for the first time
@@ -725,6 +736,8 @@
   global.ROCKET_MARKET = {
     TOKEN_KEY,
     KANTO_SEEN_GOAL,
+    DUP_PTS_PER_TOKEN,
+    DUP_SHINY_PTS,
     MINT_CATALOG,
     SUPPLY_CATALOG,
     COOP_CATALOG,
