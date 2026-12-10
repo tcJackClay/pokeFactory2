@@ -175,7 +175,7 @@
     prankster:       { icon: '🃏', tag: '战斗', desc: '释放变化招式后可立即连续再行动 1 次（冷却 3 回合）。' },
     trace:           { icon: '🔎', tag: '战斗', desc: '登场时复制对手特性供本场战斗使用。' },
     imposter:        { icon: '🫧', tag: '战斗', desc: '登场时立即复制对手能力强化并自身速度 +1 阶，直接变身应战。' },
-    'neutralizing-gas': { icon: '💨', tag: '战斗', desc: '在场时释放化学变化气体，压制场上双方其他所有特性效果。' },
+    'neutralizing-gas': { icon: '💨', tag: '战斗', desc: '登场前 2 回合释放化学变化气体，压制场上双方普通特性（第 3 回合消散；传说/首领/Mega 专属特性免疫）。' },
     mummy:           { icon: '🧻', tag: '战斗', desc: '受到物理接触攻击时，将攻击方本场特性改写为木乃伊。' },
     'cursed-body':   { icon: '👻', tag: '战斗', desc: '受击时 30% 概率封印对手所用招式 3 回合。' },
     'color-change':  { icon: '🦎', tag: '战斗', desc: '受击后自身本场属性切换为所受招式的属性。' },
@@ -639,7 +639,11 @@
 
   // ── 8 Combat Ability Execution Hooks ─────────────────────────────────────
 
-  const GAS_IMMUNE = new Set(['neutralizing-gas', 'multitype', 'stance-change']);
+  const GAS_IMMUNE = new Set([
+    'neutralizing-gas', 'multitype', 'stance-change',
+    'primordial-sea', 'desolate-land', 'delta-stream',
+    'fairy-aura', 'dark-aura', 'aura-break', 'air-lock', 'parental-bond',
+  ]);
   const TRACE_SKIP = new Set(['trace', 'imposter', 'multitype', 'stance-change', 'illusion', 'wonder-guard']);
   const POWDER_MOVES = new Set(['sleep-powder', 'spore', 'stun-spore', 'poison-powder', 'cotton-spore', 'rage-powder']);
 
@@ -661,12 +665,34 @@
     return false;
   }
 
-  // Active battle ability (respects Trace/Mummy overrides AND Neutralizing Gas suppression!)
+  function isGasProtectedMon(mon, battle) {
+    if (!mon) return false;
+    const id = Number(mon.id) || 0;
+    if (id > 70000) return true; // Mega / Primal forms immune
+    const Game = ctx.Game;
+    const d = Game?.DEX?.[id];
+    if (d?.legendary || d?.mythical || Game?.isLegend?.(id)) return true; // Legendaries / Mythicals immune
+    if (mon.rageMax != null || mon.boss) return true;
+    if (battle && !(battle.allies || []).includes(mon.uid) && (battle.boss || battle.zone || battle.raid || battle.megaRaid)) {
+      return true; // Raid / Zone / Mega / Boss foes immune
+    }
+    return false;
+  }
+
+  function isNeutralizingGasActive(battle) {
+    if (!battle || !hasFieldRawAbility(battle, 'neutralizing-gas')) return false;
+    const st = getBState(battle);
+    const curTurn = battle.turn || 0;
+    if (st.gasStartTurn == null) st.gasStartTurn = curTurn;
+    return curTurn < st.gasStartTurn + 2; // Strictly active only for first 2 rounds!
+  }
+
+  // Active battle ability (respects Trace/Mummy overrides AND Plan-B 2-turn Neutralizing Gas!)
   function activeAbility(mon, battle = null) {
     if (!mon || !isUnlocked()) return null;
     const raw = rawBattleAbility(mon, battle);
     if (!raw) return null;
-    if (battle && !GAS_IMMUNE.has(raw) && hasFieldRawAbility(battle, 'neutralizing-gas')) {
+    if (battle && !GAS_IMMUNE.has(raw) && !isGasProtectedMon(mon, battle) && isNeutralizingGasActive(battle)) {
       return null;
     }
     return raw;
@@ -746,6 +772,11 @@
     const esc = ctx.UI?.esc || (s => String(s));
     const nm = esc(Game?.DEX?.[mon.id]?.name || '');
     const logs = [];
+
+    if (ab === 'neutralizing-gas') {
+      if (st.gasStartTurn == null) st.gasStartTurn = battle.turn || 0;
+      logs.push(`💨 <b>${nm}</b> 释放了【化学变化气体】，前 2 回合压制场上普通特性（传说/首领/Mega 专属免疫）！`);
+    }
 
     // Trace: copy first living opposing Pokémon's ability for this battle!
     if (ab === 'trace') {
