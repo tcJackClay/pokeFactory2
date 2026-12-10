@@ -360,11 +360,20 @@
 
     const itemKey = `gene-${type}`;
     const held = Game.itemCount(itemKey);
-    const n = Math.min(held, Math.max(1, Math.floor(Number(qty) || held)));
+    const n = Math.min(100, held, Math.max(1, Math.floor(Number(qty) || held)));
     if (n <= 0) return { ok: false, error: 'no_samples', msg: '当前没有该属性的基因样本！' };
 
     const trainerName = Game.S?.trainer?.name || '火箭队特工';
-    const res = await callRpc('gene_lab_submit', { type, qty: n, name: trainerName, anon_id: anonId() });
+    let res = await callRpc('gene_lab_submit', { type, qty: n, name: trainerName, anon_id: anonId() });
+    // If local drops haven't synced to cloud yet, flush save once and retry cleanly
+    if (!res?.ok && res?.error === 'insufficient_samples' && ctx.Cloud?.available) {
+      try {
+        ctx.Cloud.touch?.();
+        ctx.Cloud.rush?.();
+        await new Promise(r => setTimeout(r, 350));
+        res = await callRpc('gene_lab_submit', { type, qty: n, name: trainerName, anon_id: anonId() });
+      } catch {}
+    }
     if (!res?.ok) {
       return { ok: false, error: res?.error || 'submit_failed', msg: res?.msg || '连接总部基因服务器失败，请稍后重试。' };
     }

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { sanitizeSaveData } from './save-guard.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, '..');
@@ -144,6 +145,7 @@ export function listAllSaves() {
 
 export function putSave(userId, saveData, updatedAt = new Date().toISOString()) {
   const prev = getSave(userId);
+  const { data: cleanData } = sanitizeSaveData(saveData, { userId, prevSave: prev, db });
   const backups = Array.isArray(prev?.backups) ? prev.backups.slice(0, 4) : [];
   if (prev?.data) {
     backups.unshift({
@@ -152,15 +154,15 @@ export function putSave(userId, saveData, updatedAt = new Date().toISOString()) 
       data: prev.data,
     });
   }
-  const trainer = saveData?.trainer || {};
+  const trainer = cleanData?.trainer || {};
   let tag = trainer.tag;
   if (trainer.name && !/^\d{4}$/.test(String(tag || ''))) {
     tag = String(Math.floor(1000 + Math.random() * 9000));
-    saveData.trainer.tag = tag;
+    cleanData.trainer.tag = tag;
   }
   const record = {
     user_id: userId,
-    data: saveData,
+    data: cleanData,
     updated_at: updatedAt,
     name: trainer.name || prev?.name || db.users[userId]?.name || 'Trainer',
     tag: tag || prev?.tag || '0001',
@@ -175,6 +177,16 @@ export function putSave(userId, saveData, updatedAt = new Date().toISOString()) 
     persistDb();
   }
   return record;
+}
+
+// Atomically mutate a player's server-side save data in place (preserving updated_at so optimistic lock stays intact)
+export function mutateSaveInPlace(userId, mutator) {
+  const rec = getSave(userId);
+  if (!rec || !rec.data || typeof mutator !== 'function') return null;
+  const ok = mutator(rec.data);
+  if (ok === false) return null;
+  writeJsonAtomic(saveFilePath(userId), rec);
+  return rec;
 }
 
 export function createUser({ name, username, provider = 'local', isAdmin = false, passwordSalt = null, passwordHash = null, recoverySalt = null, recoveryHash = null }) {

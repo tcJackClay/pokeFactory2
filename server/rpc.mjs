@@ -1143,10 +1143,16 @@ export async function handleRest(req, res, urlObj, readBody) {
     }
   }
 
-  // Table: /rest/v1/saves
+  // Table: /rest/v1/saves (strict authentication + owner-only isolation + server-authoritative timestamp!)
   if (pathname === '/rest/v1/saves') {
+    if (!user) {
+      return errRes(res, 401, 'Authentication required', '42501');
+    }
     if (req.method === 'GET') {
-      const rows = listAllSaves().map(s => ({
+      const source = user.isAdmin
+        ? listAllSaves()
+        : [getSave(user.id)].filter(Boolean);
+      const rows = source.map(s => ({
         user_id: s.user_id,
         data: s.data,
         updated_at: s.updated_at,
@@ -1157,14 +1163,18 @@ export async function handleRest(req, res, urlObj, readBody) {
     }
     if (req.method === 'POST' || req.method === 'PATCH') {
       const body = await readBody();
-      const targetUid = body?.user_id || urlObj.searchParams.get('user_id')?.replace(/^eq\./, '') || user?.id;
-      if (!targetUid) return errRes(res, 401, 'Not authenticated', '42501');
+      const reqUid = body?.user_id || urlObj.searchParams.get('user_id')?.replace(/^eq\./, '') || null;
+      if (reqUid && reqUid !== user.id && !user.isAdmin) {
+        return errRes(res, 403, 'Forbidden: cannot modify another user save', '42501');
+      }
+      const targetUid = (user.isAdmin && reqUid) ? reqUid : user.id;
       const existing = getSave(targetUid);
       const eqUpdated = urlObj.searchParams.get('updated_at')?.replace(/^eq\./, '');
       if (req.method === 'PATCH' && eqUpdated && existing && !sameTimestamp(existing.updated_at, eqUpdated)) {
         return jsonRes(res, 200, []);
       }
-      const rec = putSave(targetUid, body?.data ?? existing?.data ?? {}, body?.updated_at || new Date().toISOString());
+      // Always generate authoritative server timestamp (never trust client body.updated_at)
+      const rec = putSave(targetUid, body?.data ?? existing?.data ?? {}, new Date().toISOString());
       return sendPostgrestRows(req, res, [{
         user_id: rec.user_id,
         updated_at: rec.updated_at,

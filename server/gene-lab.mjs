@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, persistDb, ROOT_DIR, buildTrainerCard } from './db.mjs';
+import { db, persistDb, ROOT_DIR, buildTrainerCard, getSave, mutateSaveInPlace } from './db.mjs';
 import { broadcastEvent } from './ws.mjs';
 
 export const GENE_TYPES = [
@@ -210,6 +210,22 @@ function publicGeneLabState(uid = null) {
   };
 }
 
+const submitRateBuckets = new Map();
+const MAX_QTY_PER_SUBMIT = 100;
+const MAX_SUBMITS_PER_MIN = 30;
+
+function checkSubmitRate(uid) {
+  const now = Date.now();
+  const list = (submitRateBuckets.get(uid) || []).filter(ts => now - ts < 60_000);
+  if (list.length >= MAX_SUBMITS_PER_MIN) {
+    submitRateBuckets.set(uid, list);
+    return false;
+  }
+  list.push(now);
+  submitRateBuckets.set(uid, list);
+  return true;
+}
+
 export function createGeneLabRpcs() {
   return {
     gene_lab_state(_params, user) {
@@ -217,15 +233,49 @@ export function createGeneLabRpcs() {
     },
 
     gene_lab_submit(params, user) {
+      if (!user?.id) {
+        return { ok: false, error: 'not_signed_in', msg: '请先登录火箭队账号后再上交基因样本！' };
+      }
       const type = String(params?.type || '').toLowerCase();
       const qty = Math.floor(Number(params?.qty) || 0);
       if (!GENE_TYPES.includes(type)) return { ok: false, error: 'invalid_type' };
-      if (qty < 1 || qty > 999) return { ok: false, error: 'invalid_qty' };
+      if (qty < 1 || qty > MAX_QTY_PER_SUBMIT) {
+        return { ok: false, error: 'invalid_qty', msg: `单次上交数量须在 1~${MAX_QTY_PER_SUBMIT} 之间。` };
+      }
+      if (!checkSubmitRate(user.id)) {
+        return { ok: false, error: 'rate_limited', msg: '上交过于频繁，请稍后再试。' };
+      }
+
+      // Server-side inventory verification & atomic deduction from user's cloud save!
+      const itemKey = `gene-${type}`;
+      const sv = getSave(user.id);
+      const have = Math.floor(Number(sv?.data?.items?.[itemKey]) || 0);
+      if (!sv?.data || have < qty) {
+        return {
+          ok: false,
+          error: 'insufficient_samples',
+          have,
+          need: qty,
+          msg: `云端存档中该属性基因样本不足（服务器记录：${have}，请求：${qty}），请先同步存档后再试！`,
+        };
+      }
+      const deducted = mutateSaveInPlace(user.id, d => {
+        d.items ||= {};
+        const cur = Math.floor(Number(d.items[itemKey]) || 0);
+        if (cur < qty) return false;
+        const left = cur - qty;
+        if (left > 0) d.items[itemKey] = left;
+        else delete d.items[itemKey];
+        return true;
+      });
+      if (!deducted) {
+        return { ok: false, error: 'insufficient_samples', msg: '基因样本扣除失败，请重试。' };
+      }
 
       const gl = ensureGeneLabDb();
-      const uid = user?.id || String(params?.anon_id || 'local-agent');
+      const uid = user.id;
       let displayName = String(params?.name || '').trim();
-      if (!displayName && user?.id) {
+      if (!displayName) {
         try {
           displayName = buildTrainerCard(user.id)?.name || user.username || '火箭队特工';
         } catch {

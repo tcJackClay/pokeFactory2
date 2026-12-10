@@ -128,12 +128,8 @@ function ensureCoopDb() {
 function getHostClears(uid) {
   if (!uid) return {};
   const coop = ensureCoopDb();
-  const out = { ...(coop.hostClears[uid] || {}) };
-  const sv = getSave(uid)?.data?.raidHostClears;
-  if (sv && typeof sv === 'object') {
-    for (const [k, v] of Object.entries(sv)) if (v) out[k] = true;
-  }
-  return out;
+  // Strictly server-authoritative: NEVER trust client save's raidHostClears!
+  return { ...(coop.hostClears[uid] || {}) };
 }
 
 function checkCoopAccess(uid, bossId) {
