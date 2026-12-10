@@ -276,6 +276,9 @@ function computeVictoryRewards(room) {
       itemMap[k] = (itemMap[k] || 0) + q;
     };
 
+    const EV_VITAMINS = ['hp-up', 'protein', 'iron', 'calcium', 'zinc', 'carbos'];
+    const pickVitamin = () => EV_VITAMINS[Math.floor(Math.random() * EV_VITAMINS.length)];
+
     // 1. Base Participation Chest (always earned when qualified >= 2%)
     {
       const cCoins = isS ? 8 : 5;
@@ -286,6 +289,10 @@ function computeVictoryRewards(room) {
       money += cMoney;
       addItem(isS ? 'exp-candy-m' : 'exp-candy-s', 2);
       addItem('ultra-ball', 2);
+      if (boss.types?.length) {
+        const gType = boss.types[Math.floor(Math.random() * boss.types.length)];
+        addItem(`gene-${gType}`, isS ? 2 : 1);
+      }
       chests.push({ type: 'base', label: '基础参战箱', honorCoins: cCoins, shards: cShards });
     }
 
@@ -298,6 +305,7 @@ function computeVictoryRewards(room) {
       shardQty += cShards;
       money += cMoney;
       addItem('exp-candy-xl', 1);
+      for (let i = 0; i < (isS ? 3 : 2); i++) addItem(pickVitamin(), 1);
       chests.push({ type: 'host', label: '自发红箱', honorCoins: cCoins, shards: cShards });
     }
 
@@ -311,6 +319,7 @@ function computeVictoryRewards(room) {
       money += cMoney;
       addItem('exp-candy-xl', 1);
       addItem('ultra-ball', 3);
+      for (let i = 0; i < (isS ? 3 : 2); i++) addItem(pickVitamin(), 1);
       chests.push({ type: 'mvp', label: 'MVP 红箱', honorCoins: cCoins, shards: cShards });
     } else if (p.uid === viceUid) {
       const cCoins = isS ? 12 : 8;
@@ -320,6 +329,7 @@ function computeVictoryRewards(room) {
       shardQty += cShards;
       money += cMoney;
       addItem('exp-candy-m', 2);
+      addItem(pickVitamin(), 1);
       chests.push({ type: 'vice', label: '准 MVP 红箱', honorCoins: cCoins, shards: cShards });
     }
 
@@ -332,6 +342,8 @@ function computeVictoryRewards(room) {
       shardQty += cShards;
       money += cMoney;
       addItem('exp-candy-m', 2);
+      for (let i = 0; i < (isS ? 2 : 1); i++) addItem(pickVitamin(), 1);
+      if (Math.random() < 0.25) addItem('ev-reset-berry', 1);
       chests.push({ type: 'blue', label: '贡献蓝箱', honorCoins: cCoins, shards: cShards });
     }
 

@@ -66,6 +66,14 @@ function defaultDb() {
       daily: {},   // `${uid}:${day}` -> { hosts: { [speciesId]: n } }
       history: [], // recent completed rooms
     },
+    geneLab: {
+      totalSubmitted: 0,
+      breakthroughs: 0,
+      typePools: {},
+      families: {},
+      contributors: {},
+      log: [],
+    },
   };
 }
 

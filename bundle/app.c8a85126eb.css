@@ -130,3 +130,54 @@
 .rm-recycle h3{margin:0;font-size:16px}
 .rm-recycle p{margin:0;font-size:13px;opacity:.85;line-height:1.5}
 .rm-rec-stat{font-size:14px;color:#ffd166}
+
+/* ── IV Gene Lab & EV Vitamin System ── */
+.ivev-tile{cursor:pointer;border-color:rgba(99,102,241,.45)!important;background:linear-gradient(135deg,rgba(99,102,241,.14),rgba(16,185,129,.12))!important}
+.ivev-tile:hover{filter:brightness(1.12)}
+.ivev-sync-dot{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:99px;font-size:10px;font-weight:800;background:#f59e0b;color:#111827;vertical-align:middle}
+.ivev-dlg .ivev-modal{display:flex;flex-direction:column;gap:14px}
+.ivev-sec{background:rgba(15,23,42,.55);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.ivev-sec-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;font-size:13px}
+.ivev-tot{font-size:12px;opacity:.88}
+.ivev-bars,.ivev-ev-list{display:flex;flex-direction:column;gap:7px}
+.ivev-row{display:grid;grid-template-columns:42px 1fr 78px;align-items:center;gap:8px;font-size:12px}
+.ivev-k{font-weight:800}
+.ivev-bar{position:relative;height:9px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+.ivev-bp{position:absolute;inset:0 auto 0 0;background:rgba(250,204,21,.42);border-radius:99px}
+.ivev-cur{position:absolute;inset:0 auto 0 0;border-radius:99px}
+.ivev-v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ivev-v small{opacity:.6}
+.ivev-up{color:#4ade80;font-style:normal;font-weight:800;margin-left:3px}
+.ivev-sync-bar,.ivev-reset-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding-top:6px;border-top:1px dashed var(--line);font-size:12px}
+.ivev-synced{color:#4ade80;font-weight:800;font-size:12px}
+.ivev-lock{font-size:12px;color:#fbbf24;background:rgba(245,158,11,.1);border:1px dashed rgba(245,158,11,.35);border-radius:8px;padding:10px}
+.ivev-note{font-size:11.5px;color:#cbd5e1;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.28);border-radius:8px;padding:7px 10px;line-height:1.45}
+.ivev-ev-row{display:flex;flex-direction:column;gap:5px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06)}
+.ivev-ev-top{display:grid;grid-template-columns:42px 1fr 56px;align-items:center;gap:8px;font-size:12px}
+.ivev-ev-ctl{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px}
+.ivev-vit{display:inline-flex;align-items:center;gap:5px;font-size:12px}
+.ivev-vit img{width:20px;height:20px;image-rendering:pixelated}
+.ivev-btns{display:flex;gap:4px;flex-wrap:wrap}
+.gl-panel{margin:4px 16px 18px;display:flex;flex-direction:column;gap:12px}
+.gl-banner{padding:14px 16px;border-radius:12px;background:linear-gradient(135deg,rgba(99,102,241,.18),rgba(230,57,70,.16));border:1.5px solid rgba(129,140,248,.4);display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center}
+.gl-banner p{margin:4px 0 0;font-size:12.5px;opacity:.88;max-width:620px;line-height:1.45}
+.gl-stats{display:flex;flex-direction:column;gap:3px;font-size:12px;background:rgba(0,0,0,.28);padding:8px 12px;border-radius:8px}
+.gl-sec-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;font-size:13.5px}
+.gl-type-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:8px}
+.gl-type-card{background:var(--panel);border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.gl-type-top{display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:11.5px}
+.gl-type-badge{padding:2px 8px;border-radius:99px;font-weight:800;font-size:11px;color:#fff}
+.gl-bar{height:7px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+.gl-bar i{display:block;height:100%;border-radius:99px;transition:width .25s ease}
+.gl-type-foot{display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:11.5px}
+.gl-type-acts{display:flex;gap:4px}
+.gl-fam-list{display:flex;flex-direction:column;gap:7px}
+.gl-fam-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+.gl-fam-l{display:flex;align-items:center;gap:10px}
+.gl-fam-l img{width:40px;height:40px;image-rendering:pixelated}
+.gl-iv-pills{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.gl-iv-p{font-size:11px;padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1)}
+.gl-empty{padding:14px;border-radius:10px;background:var(--panel);border:1px dashed var(--line);font-size:12.5px;opacity:.8;text-align:center}
+.gl-log{padding:10px 14px;border-radius:10px;background:rgba(15,23,42,.55);border:1px solid var(--line);font-size:12px}
+.gl-log ul{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+

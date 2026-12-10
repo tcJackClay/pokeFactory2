@@ -17,6 +17,7 @@
       tabItems: '养成物资',
       tabCoop: '共斗物资',
       tabGear: '战术装备',
+      tabGenes: '🧬 基因工程',
       tabMons: '走私精灵',
       tabRecycle: '总部回收',
       kantoProg: (n, t) => `关都见闻图鉴：<b>${n} / ${t}</b>`,
@@ -57,6 +58,7 @@
       tabItems: '養成物資',
       tabCoop: '共鬥物資',
       tabGear: '戰術裝備',
+      tabGenes: '🧬 基因工程',
       tabMons: '走私精靈',
       tabRecycle: '總部回收',
       kantoProg: (n, t) => `關都見聞圖鑑：<b>${n} / ${t}</b>`,
@@ -97,6 +99,7 @@
       tabItems: 'Supplies',
       tabCoop: 'Co-op Gear',
       tabGear: 'Held Items',
+      tabGenes: '🧬 Gene Lab',
       tabMons: 'Smuggled Mons',
       tabRecycle: 'HQ Recycle',
       kantoProg: (n, t) => `Kanto Pokédex Seen: <b>${n} / ${t}</b>`,
@@ -531,6 +534,8 @@
           }).join('')}</div>`;
         }).join('');
       }
+    } else if (activeTab === 'genes') {
+      bodyHtml = ctx.IV_EV ? ctx.IV_EV.renderGeneLabHTML() : '<div class="rm-hint">基因工程模块加载中…</div>';
     } else if (activeTab === 'mons') {
       bodyHtml = `<div class="rm-grid">${MON_CATALOG.map(it => {
         const dex = ctx.Game?.DEX?.[it.id];
@@ -578,6 +583,7 @@
       <div class="rm-hint">${esc(tx.earnHint)}</div>
       <div class="rm-tabs">
         <button class="rm-tab ${activeTab === 'coop' ? 'on' : ''}" data-rm-tab="coop">${esc(tx.tabCoop)}</button>
+        <button class="rm-tab ${activeTab === 'genes' ? 'on' : ''}" data-rm-tab="genes">${esc(tx.tabGenes)}</button>
         <button class="rm-tab ${activeTab === 'gear' ? 'on' : ''}" data-rm-tab="gear">${esc(tx.tabGear)}</button>
         <button class="rm-tab ${activeTab === 'mints' ? 'on' : ''}" data-rm-tab="mints">${esc(tx.tabMints)}</button>
         <button class="rm-tab ${activeTab === 'items' ? 'on' : ''}" data-rm-tab="items">${esc(tx.tabItems)}</button>
@@ -588,8 +594,13 @@
     </div>`;
 
     root.querySelectorAll('[data-rm-tab]').forEach(btn => {
-      btn.onclick = () => { activeTab = btn.dataset.rmTab; render(); };
+      btn.onclick = () => {
+        activeTab = btn.dataset.rmTab;
+        render();
+        if (activeTab === 'genes') ctx.IV_EV?.fetchState?.(true)?.then(() => { if (activeTab === 'genes') render(); });
+      };
     });
+    if (activeTab === 'genes') ctx.IV_EV?.wireGeneLabEvents?.(root, () => render());
     const missBtn = root.querySelector('#rm-toggle-missing');
     if (missBtn) missBtn.onclick = () => { showMissing = !showMissing; render(); };
 

@@ -6,6 +6,7 @@ import {
 import { getUserFromRequest } from './auth.mjs';
 import { broadcastEvent } from './ws.mjs';
 import { createCoopRpcs } from './coop-raid.mjs';
+import { createGeneLabRpcs } from './gene-lab.mjs';
 
 const CANDY_TYPES = [
   'normal', 'fire', 'water', 'grass', 'electric', 'ice',
@@ -1052,6 +1053,7 @@ const RPCS = {
     return { ok: !!u };
   },
   ...createCoopRpcs(),
+  ...createGeneLabRpcs(),
 };
 
 // ---------- PostgREST Table Helpers ----------
