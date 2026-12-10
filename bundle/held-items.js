@@ -373,8 +373,8 @@
         target.hp = Math.min(Game.maxHp(target), Game.curHp(target) + heal);
         logs.push({ kind: 'sitrus', uid: target.uid, heal });
       }
-      // 4. Rocky Helmet (physical move attacker takes 1/6 max HP)
-      if (move.cat === 'phys' && target.held === 'rocky-helmet' && Game.curHp(actor) > 0) {
+      // 4. Rocky Helmet (physical move attacker takes 1/6 max HP; Magic Guard & Rock Head immune!)
+      if (move.cat === 'phys' && target.held === 'rocky-helmet' && !ctx.ABILITIES?.blocksHeldItem?.(target, battle) && Game.curHp(actor) > 0 && !ctx.ABILITIES?.isImmuneToIndirect?.(actor, 'contact', battle)) {
         const rec = Math.max(1, Math.floor(Game.maxHp(actor) / 6));
         dealDmg ? dealDmg(actor, rec) : (actor.hp = Math.max(0, Game.curHp(actor) - rec));
         logs.push({ kind: 'rockyHelmet', uid: actor.uid, damage: rec });

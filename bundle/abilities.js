@@ -154,7 +154,7 @@
     unaware:         { icon: '😌', tag: '战斗', desc: '攻防计算时无视对手的能力强化阶级。' },
     analytic:        { icon: '🧮', tag: '战斗', desc: '速度慢于对手时，自身攻击伤害 ×1.25。' },
     infiltrator:     { icon: '👻', tag: '战斗', desc: '穿透敌方防线，直接攻击伤害 ×1.12。' },
-    'skill-link':    { icon: '🔗', tag: '战斗', desc: '连续多段攻击招式稳定发挥高段数威力（×1.25）。' },
+    'skill-link':    { icon: '🔗', tag: '战斗', desc: '连续攻击招式（2~5 次）必定打满最高 5 次连击！' },
     'friend-guard':  { icon: '💞', tag: '战斗·双打', desc: '双打/三打中守护同伴，队友受到伤害 ×0.80。' },
     telepathy:       { icon: '📡', tag: '战斗·双打', desc: '双打/三打中完全免疫己方队友群攻技能的误伤。' },
     'healer':        { icon: '💚', tag: '战斗·双打', desc: '回合结束时 30% 概率治愈队友或自身的异常状态。' },
@@ -188,7 +188,7 @@
     aerilate:        { icon: '🪽', tag: '战斗', desc: '一般属性招式变为飞行属性，且威力 ×1.2。' },
     normalize:       { icon: '⚪', tag: '战斗', desc: '所有攻击招式变为一般属性，且威力 ×1.2。' },
     overcoat:        { icon: '🧥', tag: '战斗', desc: '免疫沙暴/冰雹/暴风雪天气伤害，且免疫粉尘/孢子类状态招式。' },
-    'rock-head':     { icon: '🪨', tag: '战斗', desc: '免疫舍身冲撞/勇鸟猛攻与生命宝珠等反作用力自伤。' },
+    'rock-head':     { icon: '🪨', tag: '战斗', desc: '免疫生命宝珠/凹凸头盔/粗糙皮肤/铁刺/引爆等反伤，且猛攻反冲招式威力 ×1.10。' },
   };
 
   // Merge 100% official PokeAPI canon ability catalog (all 195 Gen I–VI + Mega abilities in zh-Hans)
@@ -703,6 +703,11 @@
     return ab === 'mold-breaker' || ab === 'teravolt' || ab === 'turboblaze';
   }
 
+  // Skill Link: forces 2-5 multi-hit moves to always roll 5 hits!
+  function isSkillLink(actor, battle = null) {
+    return activeAbility(actor, battle) === 'skill-link';
+  }
+
   // Klutz disables regular held items for the holder
   function blocksHeldItem(mon, battle = null) {
     return activeAbility(mon, battle) === 'klutz';
@@ -1019,7 +1024,7 @@
     if (aAb === 'rivalry') m *= 1.10;
     if (aAb === 'multitype' || aAb === 'forecast') m *= 1.15;
     if (aAb === 'heavy-metal' && effType === 'steel') m *= 1.15;
-    if (aAb === 'skill-link' && ctx.CONFIG?.MULTI_HIT?.[move.key]) m *= 1.25;
+    if (aAb === 'rock-head' && RECOIL_MOVES.has(move.key)) m *= 1.10;
     if (aAb === 'analytic' && Game?.statsOf && actor && target && Game.statsOf(actor).spe < Game.statsOf(target).spe) m *= 1.25;
     if (aAb === 'reckless' && RECOIL_MOVES.has(move.key)) m *= 1.2;
     if (aAb === 'tough-claws' && move.cat === 'phys') m *= 1.3;
@@ -1105,7 +1110,7 @@
     const ab = activeAbility(mon, battle);
     if (ab === 'magic-guard') return true;
     if (ab === 'overcoat') return source === 'weather' || source === 'powder';
-    if (ab === 'rock-head') return source === 'recoil' || source === 'life-orb';
+    if (ab === 'rock-head') return source === 'recoil' || source === 'life-orb' || source === 'contact';
     return false;
   }
 
@@ -1615,6 +1620,7 @@
     useCapsule,
     usePatch,
     ignoresTargetAbility,
+    isSkillLink,
     blocksHeldItem,
     effectiveMoveType,
     effectiveTypes,
