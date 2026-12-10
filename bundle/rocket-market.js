@@ -45,7 +45,7 @@
       recycleBtn: '一键上交回收',
       recycleNone: '当前电脑中没有可安全回收的多余重复宝可梦。',
       recycleDone: (n, tok) => `已向火箭队总部上交 ${n} 只重复宝可梦，获得 +${tok} 火箭队荣誉币！`,
-      earnHint: '获取途径：训练家 +1 / 道馆 +8（首通 +15） / 传说试炼 +25~50 / 联机共斗宝箱 / 新图鉴 +2 / 回收重复宠 +3',
+      earnHint: '获取途径：重复捕获自动兑换 +1~10 / 训练家 +1 / 道馆 +8（首通 +15） / 传说试炼 +25~50 / 联机共斗宝箱 / 新图鉴 +2 / 电脑回收 +3',
       lockJohto: (n, t, leagueDone) => leagueDone
         ? `关都见闻图鉴 ${n}/${t}（只需见过，无需捕捉）`
         : `征服关都联盟并遇见关都图鉴 ${n}/${t}`,
@@ -86,7 +86,7 @@
       recycleBtn: '一鍵上交回收',
       recycleNone: '目前電腦中沒有可回收的多餘重複寶可夢。',
       recycleDone: (n, tok) => `已上交 ${n} 隻重複寶可夢，獲得 +${tok} 火箭隊榮譽幣！`,
-      earnHint: '獲取途徑：訓練家 +1 / 道館 +8（首通 +15） / 傳說試煉 +25~50 / 聯機共鬥寶箱 / 新圖鑑 +2 / 回收重複寵 +3',
+      earnHint: '獲取途徑：重複捕獲自動兌換 +1~10 / 訓練家 +1 / 道館 +8（首通 +15） / 傳說試煉 +25~50 / 聯機共鬥寶箱 / 新圖鑑 +2 / 電腦回收 +3',
       lockJohto: (n, t, leagueDone) => leagueDone
         ? `關都見聞圖鑑 ${n}/${t}（只需見過，無需捕捉）`
         : `征服關都聯盟並遇見關都圖鑑 ${n}/${t}`,
@@ -346,6 +346,17 @@
     if (battle.megaRaid || battle.boss || battle.zone || battle.kind === 'static') return grant(10);
     if (battle.kind === 'trainer') return grant(battle.league ? 2 : 1);
     return 0;
+  }
+
+  // Auto-convert duplicate captures into Rocket Honor Coins (NO family candy XP!)
+  function onDuplicateCapture(mon) {
+    if (!mon) return 0;
+    const dex = ctx.Game?.DEX?.[mon.id];
+    let amt = 1;
+    if (dex?.legendary || dex?.mythical) amt = 10;
+    else if (mon.shiny) amt = 5;
+    else if (ctx.Game?.PREVO?.[mon.id] || (mon.level || 0) >= 40) amt = 2;
+    return grant(amt);
   }
 
   // Reward +2 Rocket Tokens whenever a brand-new species is seen for the first time
@@ -724,6 +735,7 @@
     grant,
     spend,
     onBattleWin,
+    onDuplicateCapture,
     onNewSeen,
     kantoSeen,
     johtoLockText,
