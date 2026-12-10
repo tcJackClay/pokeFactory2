@@ -30,7 +30,6 @@
   }
 
   function isUnlocked() {
-    if (ctx.Mega?.open?.()) return true;
     return !!ctx.HELD_ITEMS?.regionUnlocked?.('kalos');
   }
 

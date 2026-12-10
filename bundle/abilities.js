@@ -412,7 +412,9 @@
     if (!regionKey || regionKey === 'kanto') return true;
     const S = ctx.Game?.S;
     if (!S) return false;
-    if (ctx.STORY?.regionUnlocked?.(regionKey)) return true;
+    if (ctx.STORY?.regionUnlocked?.(regionKey, S.adv)) return true;
+    if (Array.isArray(S.travel?.to) && S.travel.to.includes(regionKey)) return true;
+    if (S.link?.to === regionKey || S.link?.from === regionKey) return true;
     const firstCh = ctx.STORY?.firstChapterOf?.(regionKey);
     return typeof firstCh === 'number' && firstCh >= 0 && (S.adv?.unlocked || 0) >= firstCh;
   }

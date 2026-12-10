@@ -95,9 +95,12 @@
     if (!regionKey || regionKey === 'kanto') return true;
     const S = ctx.Game?.S;
     if (!S) return false;
-    // Check official STORY.regionUnlocked first
-    if (ctx.STORY?.regionUnlocked?.(regionKey)) return true;
-    // Fallback check by region order against unlocked chapter / badges
+    // Check official STORY.regionUnlocked(regionKey, S.adv)
+    if (ctx.STORY?.regionUnlocked?.(regionKey, S.adv)) return true;
+    // Honor regional travel history & active cross-region aside link
+    if (Array.isArray(S.travel?.to) && S.travel.to.includes(regionKey)) return true;
+    if (S.link?.to === regionKey || S.link?.from === regionKey) return true;
+    // Fallback check against unlocked chapter index
     const firstCh = ctx.STORY?.firstChapterOf?.(regionKey);
     if (typeof firstCh === 'number' && firstCh >= 0 && (S.adv?.unlocked || 0) >= firstCh) return true;
     // Johto unlock also honors Kanto League + 150 seen
