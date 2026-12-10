@@ -437,8 +437,9 @@
     return null;
   }
 
-  function stageMult(battle, mon, stat) {
-    const s = getStage(battle, mon, stat);
+  function stageMult(battle, mon, stat, opp = null) {
+    const ignoreStages = !!(opp && ctx.ABILITIES?.isUnlocked?.() && ctx.ABILITIES?.abilityOf?.(opp) === 'unaware');
+    const s = ignoreStages ? 0 : getStage(battle, mon, stat);
     let mult = s ? stageToMult(s) : 1;
     // Official regional/battle weather defense bonuses: Sandstorm boosts Rock SpD; Snow/Hail boosts Ice Def
     if (mon && (stat === 'spd' || stat === 'def')) {
@@ -477,6 +478,7 @@
   }
 
   function activeWeather(battle) {
+    if (ctx.ABILITIES?.isWeatherSuppressed?.(battle)) return null;
     const st = battle && battleStates.get(battle);
     if (st?.weather?.left > 0) return st.weather.type;
     const node = currentMapNode();
@@ -565,8 +567,9 @@
     const tDex = Game.DEX[target.id];
     let eff = 1;
     for (const tp of tDex.types) eff *= ctx.TYPE_CHART?.[mv.type]?.[tp] ?? 1;
+    if (ctx.ABILITIES?.adjustTypeEff) eff = ctx.ABILITIES.adjustTypeEff(actor, target, mv.type, eff);
     if (eff === 0) return 0;
-    if (ctx.ABILITIES?.blocksType?.(battle, actor, target, mv.type, eff)) return 0;
+    if (ctx.ABILITIES?.blocksType?.(battle, actor, target, mv.type, eff, moveKey)) return 0;
     if (mv.type === 'ground' && ctx.HELD_ITEMS?.blocksGround?.(battle, target)) return 0;
     const effClamped = Math.min(ctx.CONFIG?.TYPE_EFF_MAX || 2, Math.max(ctx.CONFIG?.TYPE_EFF_MIN || 0.25, eff));
 

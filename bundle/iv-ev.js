@@ -565,7 +565,10 @@
     if (!Game || !isIvUnlocked() || !speciesId) return null;
     const types = Game.DEX?.[speciesId]?.types || [];
     if (!types.length) return null;
-    const t = types[Math.floor(rng() * types.length)];
+    const syncPref = ctx.ABILITIES?.syncPreferredType?.();
+    const t = (syncPref && GENE_TYPE_BY_KEY[syncPref] && rng() < 0.35)
+      ? syncPref
+      : types[Math.floor(rng() * types.length)];
     if (!GENE_TYPE_BY_KEY[t]) return null;
     const key = `gene-${t}`;
     Game.addItem(key, qty);

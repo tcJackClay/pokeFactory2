@@ -106,14 +106,90 @@
     'own-tempo':     { name: '我行我素', icon: '🎵', desc: '不会陷入混乱状态' },
   };
 
+  // Redesigned PokeFactory descriptions & tags ([战斗]/[探索]/[养成]) for non-combat & expanded abilities
+  const CUSTOM_OVERRIDES = {
+    'flame-body':    { icon: '🔥', tag: '战斗·养成', desc: '战斗：受物攻 30% 使对手灼伤。培育屋：放入培育屋任意 1 只即令全屋蛋孵化速度 +50%（不叠加）。' },
+    'magma-armor':   { icon: '🌋', tag: '战斗·养成', desc: '战斗：免疫冰冻状态。培育屋：放入培育屋任意 1 只即令全屋蛋孵化速度 +50%（不叠加）。' },
+    'shadow-tag':    { icon: '👤', tag: '探索·捕获', desc: '队伍生效（不叠加）：野生宝可梦基础捕获率相对 ×1.12（+12%）。' },
+    'arena-trap':    { icon: '🕳', tag: '探索·捕获', desc: '队伍生效（不叠加）：野生宝可梦基础捕获率相对 ×1.12（+12%）。' },
+    'suction-cups':  { icon: '🐙', tag: '探索·捕获', desc: '队伍生效（不叠加）：野生宝可梦基础捕获率相对 ×1.12（+12%）。' },
+    'sticky-hold':   { icon: '🫧', tag: '探索·捕获', desc: '队伍生效（不叠加）：野生宝可梦基础捕获率相对 ×1.12（+12%）。' },
+    'magnet-pull':   { icon: '🧲', tag: '探索·捕获', desc: '队伍生效（不叠加）：野生捕获率相对 ×1.12，对钢属性野生宝可梦相对 ×1.25（+25%）。' },
+    illuminate:      { icon: '💡', tag: '探索·稀有', desc: '队伍生效（不叠加）：稀有野生宝可梦（如传统御三家等）遭遇权重提升至 ×1.8（+80%）。' },
+    frisk:           { icon: '🔍', tag: '探索·搜刮', desc: '队伍生效（不叠加）：击败训练家/道馆时有 12% 概率顺手摸取 1 件补给道具（球/经验糖/伤药）。' },
+    magician:        { icon: '🪄', tag: '探索·搜刮', desc: '队伍生效（不叠加）：击败训练家/道馆时有 12% 概率顺手摸取 1 件补给道具。' },
+    pickpocket:      { icon: '🧤', tag: '探索·搜刮', desc: '队伍生效（不叠加）：击败训练家/道馆时有 12% 概率顺手摸取 1 件补给道具。' },
+    pickup:          { icon: '💰', tag: '探索·金币', desc: '队伍生效（不叠加）：战斗胜利额外获得 +15% 金币收益。' },
+    'honey-gather':  { icon: '🍯', tag: '探索·金币', desc: '队伍生效（不叠加）：战斗胜利额外获得 +15% 金币收益。' },
+    synchronize:     { icon: '🔗', tag: '养成·经验', desc: '队伍生效（不叠加）：战斗经验获取统一 +5%，且作为领队时基因掉落更倾向领队属性。' },
+    stench:          { icon: '💨', tag: '养成·经验', desc: '队伍生效（不叠加）：加快推图节奏，战斗经验获取统一 +5%。' },
+    unnerve:         { icon: '😰', tag: '养成·经验', desc: '队伍生效（不叠加）：压迫对手加速决胜，战斗经验获取统一 +5%。' },
+    'run-away':      { icon: '🏃', tag: '探索·续航', desc: '队伍生效（不叠加）：战斗结束后全队额外自动回复 5% 最大 HP。' },
+    harvest:         { icon: '🌾', tag: '战斗·道具', desc: '携带消耗类道具触发后 50% 概率不消耗库存保留装备（大晴天下 100%）。' },
+    'cheek-pouch':   { icon: '🐹', tag: '战斗·道具', desc: '战斗中触发任意消耗类携带道具时，额外回复 25% 最大 HP。' },
+    gluttony:        { icon: '🍎', tag: '战斗·道具', desc: '携带文柚果时回血触发线由 50% HP 提前至 65% HP。' },
+    symbiosis:       { icon: '🤝', tag: '战斗·道具', desc: '触发消耗类携带道具时有 25% 概率额外回复 15% 最大 HP。' },
+    'battle-armor':  { icon: '🛡', tag: '战斗', desc: '完全免疫对手的击中要害（暴击）。' },
+    'shell-armor':   { icon: '🐚', tag: '战斗', desc: '完全免疫对手的击中要害（暴击）。' },
+    'super-luck':    { icon: '🍀', tag: '战斗', desc: '攻击击中要害（暴击）概率提升至 ×2.5。' },
+    scrappy:         { icon: '👊', tag: '战斗', desc: '一般与格斗属性招式可以无视免疫命中幽灵属性目标。' },
+    bulletproof:     { icon: '🎯', tag: '战斗', desc: '完全免疫球类与弹类招式（暗影球/污泥炸弹/能量球/波导弹/气合弹等）。' },
+    soundproof:      { icon: '🔇', tag: '战斗', desc: '完全免疫声音类招式（巨声/爆音波/虫鸣/大声咆哮/刺耳声等）。' },
+    damp:            { icon: '💧', tag: '战斗', desc: '场上有湿气时禁止双方使用自爆与大爆炸。' },
+    'shield-dust':   { icon: '✨', tag: '战斗', desc: '免疫对手攻击招式附带的追加异常效果。' },
+    'rock-head':     { icon: '🪨', tag: '战斗', desc: '免疫舍身冲撞/勇鸟猛攻等反冲与部分间接反伤。' },
+    defiant:         { icon: '😤', tag: '战斗', desc: '能力被对手降低时，自身攻击大幅提升 +2 阶。' },
+    competitive:     { icon: '🔥', tag: '战斗', desc: '能力被对手降低时，自身特攻大幅提升 +2 阶。' },
+    justified:       { icon: '⚖️', tag: '战斗', desc: '受到恶属性招式攻击时，自身攻击提升 +1 阶。' },
+    rattled:         { icon: '⚡', tag: '战斗', desc: '受到虫/幽灵/恶属性招式攻击时，自身速度提升 +1 阶。' },
+    'anger-point':   { icon: '💢', tag: '战斗', desc: '受到击中要害（暴击）时，自身攻击直接升至 +6 阶。' },
+    unaware:         { icon: '😌', tag: '战斗', desc: '攻防计算时无视对手的能力强化阶级。' },
+    analytic:        { icon: '🧮', tag: '战斗', desc: '速度慢于对手时，自身攻击伤害 ×1.25。' },
+    infiltrator:     { icon: '👻', tag: '战斗', desc: '穿透敌方防线，直接攻击伤害 ×1.12。' },
+    'skill-link':    { icon: '🔗', tag: '战斗', desc: '连续多段攻击招式稳定发挥高段数威力（×1.25）。' },
+    'friend-guard':  { icon: '💞', tag: '战斗·双打', desc: '双打/三打中守护同伴，队友受到伤害 ×0.80。' },
+    telepathy:       { icon: '📡', tag: '战斗·双打', desc: '双打/三打中完全免疫己方队友群攻技能的误伤。' },
+    'healer':        { icon: '💚', tag: '战斗·双打', desc: '回合结束时 30% 概率治愈队友或自身的异常状态。' },
+    'air-lock':      { icon: '🌀', tag: '战斗', desc: '在场时压制所有天气带来的伤害加成效果。' },
+    'cloud-nine':    { icon: '☁️', tag: '战斗', desc: '在场时压制所有天气带来的伤害加成效果。' },
+    'delta-stream':  { icon: '🌪', tag: '战斗', desc: '强劲乱流守护飞行系，受到克制飞行系的伤害 ×0.75。' },
+    'aura-break':    { icon: '🌑', tag: '战斗', desc: '反转暗黑/妖精气场，使恶与妖精招式威力转为 ×0.75。' },
+    'shed-skin':     { icon: '🐍', tag: '战斗', desc: '回合结束时 33% 概率自动治愈自身异常状态。' },
+    'early-bird':    { icon: '🌅', tag: '战斗', desc: '睡眠恢复速度翻倍（回合末 50% 概率提前苏醒）。' },
+    hydration:       { icon: '🌧', tag: '战斗', desc: '雨天/雷暴下回合结束时自动治愈自身所有异常状态。' },
+    'leaf-guard':    { icon: '🍃', tag: '战斗', desc: '大晴天下免疫所有异常状态。' },
+    'bad-dreams':    { icon: '🌙', tag: '战斗', desc: '回合结束时对陷入睡眠的对手造成 1/8 最大 HP 伤害。' },
+    aftermath:       { icon: '💣', tag: '战斗', desc: '被物理接触攻击击倒时引爆，对攻击方造成 1/4 最大 HP 伤害。' },
+    'liquid-ooze':   { icon: '☣️', tag: '战斗', desc: '令对手的吸收/寄生回复反转为伤害。' },
+    moody:           { icon: '🎲', tag: '战斗', desc: '每回合结束时随机 1 项能力 +2 阶，另 1 项 -1 阶。' },
+    unburden:        { icon: '🎈', tag: '战斗', desc: '战斗中消耗掉携带道具后，速度大幅提升至 ×1.8。' },
+    'wind-rider':    { icon: '🪁', tag: '战斗', desc: '免疫风类招式并提升自身攻击 +1 阶。' },
+  };
+
   // Merge 100% official PokeAPI canon ability catalog (all 195 Gen I–VI + Mega abilities in zh-Hans)
   if (global.ABILITIES_DATA?.CANON_DEFS) {
     for (const [k, v] of Object.entries(global.ABILITIES_DATA.CANON_DEFS)) {
+      const ov = CUSTOM_OVERRIDES[k];
       if (!DEFS[k]) {
-        DEFS[k] = { name: v.name || k, icon: '🧬', desc: v.desc || '正作官方特性。' };
-      } else if (v.name && !DEFS[k].name) {
-        DEFS[k].name = v.name;
+        DEFS[k] = {
+          name: v.name || k,
+          icon: ov?.icon || '🧬',
+          tag: ov?.tag || '战斗',
+          desc: ov?.desc || v.desc || '正作官方特性。',
+        };
+      } else {
+        if (ov?.icon) DEFS[k].icon = ov.icon;
+        if (ov?.tag) DEFS[k].tag = ov.tag;
+        else if (!DEFS[k].tag) DEFS[k].tag = '战斗';
+        if (ov?.desc) DEFS[k].desc = ov.desc;
       }
+    }
+  }
+  for (const [k, ov] of Object.entries(CUSTOM_OVERRIDES)) {
+    if (DEFS[k]) {
+      DEFS[k].icon = ov.icon || DEFS[k].icon;
+      DEFS[k].tag = ov.tag || DEFS[k].tag;
+      DEFS[k].desc = ov.desc || DEFS[k].desc;
     }
   }
 
@@ -374,6 +450,10 @@
   const BITE_MOVES = new Set(['bite', 'crunch', 'fire-fang', 'ice-fang', 'thunder-fang', 'poison-fang', 'hyper-fang', 'psychic-fangs', 'jaw-lock']);
   const PULSE_MOVES = new Set(['aura-sphere', 'dark-pulse', 'dragon-pulse', 'water-pulse', 'heal-pulse', 'origin-pulse', 'terrain-pulse']);
   const SLICE_MOVES = new Set(['air-cutter', 'air-slash', 'aqua-cutter', 'cross-poison', 'cut', 'fury-cutter', 'leaf-blade', 'night-slash', 'psycho-cut', 'razor-leaf', 'razor-shell', 'sacred-sword', 'secret-sword', 'slash', 'solar-blade', 'x-scissor']);
+  const BALL_MOVES = new Set(['acid-spray', 'aura-sphere', 'barrage', 'bullet-seed', 'egg-bomb', 'electro-ball', 'energy-ball', 'focus-blast', 'gyro-ball', 'ice-ball', 'magnet-bomb', 'mist-ball', 'mud-bomb', 'octazooka', 'pollen-puff', 'pyro-ball', 'rock-blast', 'rock-wrecker', 'searing-shot', 'seed-bomb', 'shadow-ball', 'sludge-bomb', 'weather-ball', 'zap-cannon']);
+  const SOUND_MOVES = new Set(['boomburst', 'bug-buzz', 'chatter', 'clanging-scales', 'disarming-voice', 'echoed-voice', 'grass-whistle', 'growl', 'heal-bell', 'hyper-voice', 'metal-sound', 'noble-roar', 'overdrive', 'parting-shot', 'perish-song', 'relic-song', 'roar', 'round', 'screech', 'sing', 'snarl', 'snore', 'sparkling-aria', 'supersonic', 'uproar']);
+  const WIND_MOVES = new Set(['air-cutter', 'blizzard', 'fairy-wind', 'gust', 'heat-wave', 'hurricane', 'icy-wind', 'ominous-wind', 'petal-blizzard', 'razor-wind', 'sandsear-storm', 'silver-wind', 'tailwind', 'twister', 'whirlwind']);
+  const DAMP_MOVES = new Set(['self-destruct', 'explosion', 'misty-explosion', 'mind-blown']);
 
   // Override SPECIES_MAP with 100% official PokeAPI canon table (all 721 base species + 155 Mega/Primal/Alternate forms)
   if (global.ABILITIES_DATA?.SPECIES_MAP) {
@@ -575,7 +655,7 @@
         const foe = isAlly ? battle.enemies?.find(e => e.uid === u) : Game?.getMon?.(u);
         if (!foe || Game.curHp(foe) <= 0) continue;
         if (abilityOf(foe) === 'clear-body' || abilityOf(foe) === 'white-smoke' || abilityOf(foe) === 'hyper-cutter') continue;
-        ctx.BATTLE_AI.addStages(battle, foe, { atk: -1 });
+        ctx.BATTLE_AI.addStages(battle, foe, { atk: -1 }, true);
       }
       logs.push(`😠 <b>${nm}</b> 的【威吓】发动，降低了对手的攻击！`);
     }
@@ -596,12 +676,52 @@
     return logs;
   }
 
-  // 2. Type Immunity & Absorption check
-  function blocksType(battle, actor, target, moveType, baseEff = 1) {
-    if (!target || !moveType || !isUnlocked()) return false;
+  function getFieldMons(battle) {
+    if (!battle) return [];
+    const Game = ctx.Game;
+    const out = [];
+    for (const u of (battle.allies || [])) {
+      const m = Game?.getMon?.(u);
+      if (m && Game.curHp(m) > 0) out.push({ mon: m, side: 'ally' });
+    }
+    for (const u of (battle.foes || [])) {
+      const m = battle.enemies?.find(e => e.uid === u);
+      if (m && Game.curHp(m) > 0) out.push({ mon: m, side: 'enemy' });
+    }
+    return out;
+  }
+
+  function hasFieldAbility(battle, abKey, sideFilter = null, excludeUid = null) {
+    for (const f of getFieldMons(battle)) {
+      if (sideFilter && f.side !== sideFilter) continue;
+      if (excludeUid && f.mon.uid === excludeUid) continue;
+      if (abilityOf(f.mon) === abKey) return true;
+    }
+    return false;
+  }
+
+  function isWeatherSuppressed(battle) {
+    if (!battle || !isUnlocked()) return false;
+    return hasFieldAbility(battle, 'air-lock') || hasFieldAbility(battle, 'cloud-nine');
+  }
+
+  // 2. Type & Move Immunity / Absorption check (including Bulletproof, Soundproof, Damp, Wind Rider, Telepathy!)
+  function blocksType(battle, actor, target, moveType, baseEff = 1, moveKey = null) {
+    if (!target || !isUnlocked()) return false;
+    if (moveKey && DAMP_MOVES.has(moveKey) && (hasFieldAbility(battle, 'damp') || abilityOf(target) === 'damp')) return true;
+    // Telepathy protects ally from teammate's spread attacks!
+    if (actor && target && actor.uid !== target.uid && battle) {
+      const aAlly = (battle.allies || []).includes(actor.uid);
+      const tAlly = (battle.allies || []).includes(target.uid);
+      if (aAlly === tAlly && abilityOf(target) === 'telepathy') return true;
+    }
     if (ignoresTargetAbility(actor)) return false;
     const ab = abilityOf(target);
     if (!ab) return false;
+    if (moveKey && ab === 'bulletproof' && BALL_MOVES.has(moveKey)) return true;
+    if (moveKey && ab === 'soundproof' && SOUND_MOVES.has(moveKey)) return true;
+    if (moveKey && ab === 'wind-rider' && WIND_MOVES.has(moveKey)) return true;
+    if (!moveType) return false;
     if (ab === 'levitate' && moveType === 'ground') return true;
     if ((ab === 'water-absorb' || ab === 'storm-drain' || ab === 'dry-skin' || ab === 'desolate-land') && moveType === 'water') return true;
     if ((ab === 'volt-absorb' || ab === 'lightning-rod' || ab === 'motor-drive') && moveType === 'electric') return true;
@@ -611,7 +731,22 @@
     return false;
   }
 
-  function onBlockedHit(battle, target, moveType) {
+  // Scrappy allows Normal & Fighting moves to hit Ghost types!
+  function adjustTypeEff(actor, target, moveType, rawEff) {
+    if (!isUnlocked() || rawEff !== 0 || !actor || !target) return rawEff;
+    if (abilityOf(actor) === 'scrappy' && (moveType === 'normal' || moveType === 'fighting')) {
+      const types = ctx.Game?.DEX?.[target.id]?.types || [];
+      if (types.includes('ghost')) {
+        const nonGhost = types.filter(t => t !== 'ghost');
+        let eff = 1;
+        for (const t of nonGhost) eff *= (ctx.TYPE_CHART?.[moveType]?.[t] ?? 1);
+        return eff;
+      }
+    }
+    return rawEff;
+  }
+
+  function onBlockedHit(battle, target, moveType, moveKey = null) {
     if (!target || !isUnlocked()) return;
     const ab = abilityOf(target);
     const Game = ctx.Game;
@@ -623,7 +758,7 @@
       ctx.BATTLE_AI?.addStages?.(battle, target, { spa: 1 });
     } else if (ab === 'motor-drive' && moveType === 'electric') {
       ctx.BATTLE_AI?.addStages?.(battle, target, { spe: 1 });
-    } else if (ab === 'sap-sipper' && moveType === 'grass') {
+    } else if ((ab === 'sap-sipper' && moveType === 'grass') || (ab === 'wind-rider' && moveKey && WIND_MOVES.has(moveKey))) {
       ctx.BATTLE_AI?.addStages?.(battle, target, { atk: 1 });
     } else if (ab === 'flash-fire' && moveType === 'fire' && battle) {
       getBState(battle).flashFire.add(target.uid);
@@ -635,7 +770,7 @@
     if (!mon || !isUnlocked()) return 1;
     const ab = abilityOf(mon);
     if (!ab) return 1;
-    const w = ctx.BATTLE_AI?.activeWeather?.(battle) || null;
+    const w = isWeatherSuppressed(battle) ? null : (ctx.BATTLE_AI?.activeWeather?.(battle) || null);
     if ((ab === 'huge-power' || ab === 'pure-power') && stat === 'atk') return 2.0;
     if (ab === 'fur-coat' && stat === 'def') return 2.0;
     if (ab === 'guts' && stat === 'atk' && mon.status) return 1.5;
@@ -643,9 +778,22 @@
     if (ab === 'flare-boost' && stat === 'spa' && mon.status === 'burn') return 1.5;
     if (ab === 'hustle' && stat === 'atk') return 1.5;
     if (ab === 'marvel-scale' && stat === 'def' && mon.status) return 1.5;
+    if (ab === 'grass-pelt' && stat === 'def' && w === 'sun') return 1.5;
+    if (ab === 'flower-gift' && w === 'sun' && (stat === 'atk' || stat === 'spd')) return 1.5;
     if (ab === 'solar-power' && stat === 'spa' && w === 'sun') return 1.5;
+    if (ab === 'zen-mode' && stat === 'spa' && ctx.Game && ctx.Game.curHp(mon) * 2 <= ctx.Game.maxHp(mon)) return 1.35;
+    if (ab === 'stance-change' && (stat === 'atk' || stat === 'spa')) return 1.12;
+    if ((ab === 'plus' || ab === 'minus') && stat === 'spa' && battle && ((battle.allies?.length || 0) >= 2 || (battle.foes?.length || 0) >= 2)) return 1.3;
+    if ((ab === 'sand-veil' && w === 'sand') || (ab === 'snow-cloak' && (w === 'hail' || w === 'snow' || w === 'blizzard'))) {
+      if (stat === 'def' || stat === 'spd') return 1.12;
+    }
+    if (ab === 'tangled-feet' && mon.status === 'confusion' && (stat === 'def' || stat === 'spd')) return 1.2;
     if (ab === 'defeatist' && (stat === 'atk' || stat === 'spa') && ctx.Game && ctx.Game.curHp(mon) * 2 <= ctx.Game.maxHp(mon)) return 0.5;
+    if (ab === 'slow-start' && (stat === 'atk' || stat === 'spe')) return 0.75;
+    if (ab === 'truant' && (stat === 'atk' || stat === 'spa')) return 0.80;
     if (stat === 'spe') {
+      if (ab === 'stall') return 0.5;
+      if (ab === 'unburden' && battle && battleMap.get(battle)?.unburden?.has(mon.uid)) return 1.8;
       if (ab === 'quick-feet' && mon.status) return 1.5;
       if (ab === 'swift-swim' && (w === 'rain' || w === 'storm')) return 2.0;
       if (ab === 'chlorophyll' && w === 'sun') return 2.0;
@@ -666,7 +814,8 @@
     let m = 1;
     const aAb = abilityOf(actor);
     const tAb = ignoresTargetAbility(actor) ? null : abilityOf(target);
-    const w = ctx.BATTLE_AI?.activeWeather?.(battle) || null;
+    const w = isWeatherSuppressed(battle) ? null : (ctx.BATTLE_AI?.activeWeather?.(battle) || null);
+    const auraBroken = hasFieldAbility(battle, 'aura-break');
 
     // Offensive
     if (aAb === 'technician' && (move.power || 0) > 0 && move.power <= 60) m *= 1.5;
@@ -677,10 +826,16 @@
     if (aAb === 'strong-jaw' && BITE_MOVES.has(move.key)) m *= 1.5;
     if (aAb === 'mega-launcher' && PULSE_MOVES.has(move.key)) m *= 1.5;
     if (aAb === 'sharpness' && SLICE_MOVES.has(move.key)) m *= 1.5;
-    if ((aAb === 'pixilate' || aAb === 'refrigerate' || aAb === 'aerilate') && move.type === 'normal') m *= 1.2;
-    if (aAb === 'dark-aura' && move.type === 'dark') m *= 1.33;
-    if (aAb === 'fairy-aura' && move.type === 'fairy') m *= 1.33;
+    if ((aAb === 'pixilate' || aAb === 'refrigerate' || aAb === 'aerilate' || aAb === 'normalize') && move.type === 'normal') m *= 1.2;
+    if (move.type === 'dark' && (aAb === 'dark-aura' || hasFieldAbility(battle, 'dark-aura'))) m *= (auraBroken ? 0.75 : 1.33);
+    if (move.type === 'fairy' && (aAb === 'fairy-aura' || hasFieldAbility(battle, 'fairy-aura'))) m *= (auraBroken ? 0.75 : 1.33);
     if (aAb === 'gale-wings' && move.type === 'flying' && Game && Game.curHp(actor) >= Game.maxHp(actor)) m *= 1.2;
+    if (aAb === 'infiltrator') m *= 1.12;
+    if (aAb === 'rivalry') m *= 1.10;
+    if (aAb === 'multitype' || aAb === 'forecast') m *= 1.15;
+    if (aAb === 'heavy-metal' && move.type === 'steel') m *= 1.15;
+    if (aAb === 'skill-link' && ctx.CONFIG?.MULTI_HIT?.[move.key]) m *= 1.25;
+    if (aAb === 'analytic' && Game?.statsOf && actor && target && Game.statsOf(actor).spe < Game.statsOf(target).spe) m *= 1.25;
     if (aAb === 'reckless' && RECOIL_MOVES.has(move.key)) m *= 1.2;
     if (aAb === 'tough-claws' && move.cat === 'phys') m *= 1.3;
     if (aAb === 'parental-bond') m *= 1.25;
@@ -699,8 +854,15 @@
     if (tAb === 'heatproof' && move.type === 'fire') m *= 0.5;
     if (tAb === 'dry-skin' && move.type === 'fire') m *= 1.25;
     if (tAb === 'multiscale' && Game && Game.curHp(target) >= Game.maxHp(target)) m *= 0.5;
+    if ((tAb === 'anticipation' || tAb === 'forewarn') && Game && Game.curHp(target) >= Game.maxHp(target)) m *= 0.85;
     if ((tAb === 'filter' || tAb === 'solid-rock') && eff > 1) m *= 0.75;
+    if (tAb === 'delta-stream' && eff > 1 && (Game?.DEX?.[target.id]?.types || []).includes('flying')) m *= 0.75;
     if (tAb === 'pressure') m *= 0.92;
+    if (tAb === 'light-metal') m *= 0.94;
+    if (battle && target) {
+      const tSide = (battle.allies || []).includes(target.uid) ? 'ally' : 'enemy';
+      if (hasFieldAbility(battle, 'friend-guard', tSide, target.uid)) m *= 0.80;
+    }
 
     return m;
   }
@@ -716,12 +878,23 @@
     return 1;
   }
 
+  function critChance(actor, target, baseCrit) {
+    if (!isUnlocked()) return baseCrit;
+    if (target && !ignoresTargetAbility(actor)) {
+      const tAb = abilityOf(target);
+      if (tAb === 'battle-armor' || tAb === 'shell-armor') return 0;
+    }
+    if (actor && abilityOf(actor) === 'super-luck') return Math.min(0.5, baseCrit * 2.5);
+    return baseCrit;
+  }
+
   function critMult(actor, base) {
     return isUnlocked() && abilityOf(actor) === 'sniper' ? 2.25 : base;
   }
 
-  function secondaryChanceMult(actor) {
+  function secondaryChanceMult(actor, target = null) {
     if (!actor || !isUnlocked()) return 1;
+    if (target && !ignoresTargetAbility(actor) && abilityOf(target) === 'shield-dust') return 0;
     const ab = abilityOf(actor);
     if (ab === 'serene-grace') return 2.0;
     if (ab === 'sheer-force') return 0;
@@ -740,19 +913,20 @@
   function isImmuneToIndirect(mon) {
     if (!isUnlocked()) return false;
     const ab = abilityOf(mon);
-    return ab === 'magic-guard' || ab === 'overcoat';
+    return ab === 'magic-guard' || ab === 'overcoat' || ab === 'rock-head';
   }
 
-  function isImmuneToStatus(mon, status) {
+  function isImmuneToStatus(mon, status, battle = null) {
     if (!mon || !status || !isUnlocked()) return false;
     const ab = abilityOf(mon);
-    if (ab === 'magic-bounce') return true;
+    if (ab === 'magic-bounce' || ab === 'aroma-veil' || ab === 'flower-veil' || ab === 'wonder-skin') return true;
+    if (ab === 'leaf-guard' && (ctx.BATTLE_AI?.activeWeather?.(battle) === 'sun')) return true;
     if (ab === 'immunity' && status === 'poison') return true;
     if ((ab === 'insomnia' || ab === 'vital-spirit' || ab === 'sweet-veil') && status === 'sleep') return true;
     if (ab === 'limber' && status === 'paralysis') return true;
     if (ab === 'water-veil' && status === 'burn') return true;
     if (ab === 'magma-armor' && status === 'freeze') return true;
-    if (ab === 'own-tempo' && status === 'confusion') return true;
+    if ((ab === 'own-tempo' || ab === 'oblivious' || ab === 'inner-focus') && status === 'confusion') return true;
     return false;
   }
 
@@ -776,11 +950,15 @@
     }
     if (ab === 'hyper-cutter' && fromFoe && boosts.atk < 0) return { ...boosts, atk: 0 };
     if (ab === 'big-pecks' && fromFoe && boosts.def < 0) return { ...boosts, def: 0 };
+    if (fromFoe && Object.values(boosts).some(v => v < 0)) {
+      if (ab === 'defiant') return { ...boosts, atk: (boosts.atk || 0) + 2 };
+      if (ab === 'competitive') return { ...boosts, spa: (boosts.spa || 0) + 2 };
+    }
     return boosts;
   }
 
-  // Contact triggers & Moxie KO boost
-  function afterHit(battle, actor, target, move, dealt, dealDmg) {
+  // Contact triggers, reactive stage boosts, Aftermath, and Moxie KO boost
+  function afterHit(battle, actor, target, move, dealt, dealDmg, wasCrit = false) {
     if (!battle || !actor || !target || !move || dealt <= 0 || !isUnlocked()) return [];
     const Game = ctx.Game;
     const tAb = abilityOf(target);
@@ -792,26 +970,41 @@
       const rec = Math.max(1, Math.floor(Game.maxHp(actor) / 8));
       dealDmg ? dealDmg(actor, rec) : (actor.hp = Math.max(0, Game.curHp(actor) - rec));
     }
+    // Aftermath: KO'd by physical attack explodes for 1/4 max HP to attacker!
+    if (move.cat === 'phys' && tAb === 'aftermath' && Game.curHp(target) <= 0 && Game.curHp(actor) > 0 && !isImmuneToIndirect(actor) && !hasFieldAbility(battle, 'damp')) {
+      const boom = Math.max(1, Math.floor(Game.maxHp(actor) / 4));
+      dealDmg ? dealDmg(actor, boom) : (actor.hp = Math.max(0, Game.curHp(actor) - boom));
+    }
 
-    // Contact status inflict (Static / Flame Body / Effect Spore)
+    // Contact status inflict (Static / Flame Body / Poison Point / Effect Spore / Cute Charm)
     if (move.cat === 'phys' && Game.curHp(actor) > 0 && ctx.STATUS?.canGet && ctx.STATUS?.inflict && rng() < 0.30) {
       let stKey = null;
       if (tAb === 'static') stKey = 'paralysis';
       else if (tAb === 'flame-body') stKey = 'burn';
       else if (tAb === 'poison-point') stKey = 'poison';
+      else if (tAb === 'cute-charm') stKey = 'confusion';
       else if (tAb === 'effect-spore') stKey = ['poison', 'paralysis', 'sleep'][Math.floor(rng() * 3)];
-      if (stKey && !isImmuneToStatus(actor, stKey) && ctx.STATUS.canGet(actor, stKey)) {
+      if (stKey && !isImmuneToStatus(actor, stKey, battle) && ctx.STATUS.canGet(actor, stKey)) {
         ctx.STATUS.inflict(actor, stKey);
       }
     }
     if (move.cat === 'phys' && tAb === 'gooey' && Game.curHp(actor) > 0) {
-      ctx.BATTLE_AI?.addStages?.(battle, actor, { spe: -1 });
+      ctx.BATTLE_AI?.addStages?.(battle, actor, { spe: -1 }, true);
     }
     if (move.cat === 'phys' && tAb === 'weak-armor' && Game.curHp(target) > 0) {
       ctx.BATTLE_AI?.addStages?.(battle, target, { def: -1, spe: 2 });
     }
+    if (tAb === 'justified' && move.type === 'dark' && Game.curHp(target) > 0) {
+      ctx.BATTLE_AI?.addStages?.(battle, target, { atk: 1 });
+    }
+    if (tAb === 'rattled' && (move.type === 'bug' || move.type === 'ghost' || move.type === 'dark') && Game.curHp(target) > 0) {
+      ctx.BATTLE_AI?.addStages?.(battle, target, { spe: 1 });
+    }
+    if (tAb === 'anger-point' && wasCrit && Game.curHp(target) > 0) {
+      ctx.BATTLE_AI?.addStages?.(battle, target, { atk: 6 });
+    }
     if (move.cat === 'phys' && aAb === 'poison-touch' && Game.curHp(target) > 0 && ctx.STATUS?.canGet && ctx.STATUS?.inflict && rng() < 0.30) {
-      if (!isImmuneToStatus(target, 'poison') && ctx.STATUS.canGet(target, 'poison')) ctx.STATUS.inflict(target, 'poison');
+      if (!isImmuneToStatus(target, 'poison', battle) && ctx.STATUS.canGet(target, 'poison')) ctx.STATUS.inflict(target, 'poison');
     }
 
     // Moxie: +1 Atk when knocking out a target
@@ -842,6 +1035,47 @@
           hp: Game.curHp(mon), maxHp: max,
           customLog: `🚀 <b>${nm}</b> 的【加速】发动，速度提升了！`,
         });
+      }
+    }
+
+    if (ab === 'moody' && ctx.BATTLE_AI?.addStages) {
+      const keys = ['atk', 'def', 'spa', 'spd', 'spe'];
+      const rng = Game?.random || Math.random;
+      const up = keys[Math.floor(rng() * keys.length)];
+      const others = keys.filter(k => k !== up);
+      const down = others[Math.floor(rng() * others.length)];
+      ctx.BATTLE_AI.addStages(battle, mon, { [up]: 2, [down]: -1 });
+    }
+
+    // Status self-cure abilities: Shed Skin (33%), Early Bird (50% sleep), Hydration (100% in Rain)
+    if (mon.status) {
+      const rng = Game?.random || Math.random;
+      const cured = (ab === 'shed-skin' && rng() < 0.33)
+        || (ab === 'early-bird' && mon.status === 'sleep' && rng() < 0.50)
+        || (ab === 'hydration' && (w === 'rain' || w === 'storm'));
+      if (cured) {
+        mon.status = null;
+        out.push({
+          type: 'status', uid: mon.uid, side: isAlly ? 'ally' : 'enemy', status: 'heal', what: 'end',
+          hp: Game.curHp(mon), maxHp: max,
+          customLog: `✨ <b>${nm}</b> 的【${DEFS[ab]?.name || ab}】治愈了异常状态！`,
+        });
+      }
+    }
+
+    // Healer: 30% chance to cure an ally's status at turn end
+    if (ab === 'healer' && (Game?.random || Math.random)() < 0.30) {
+      const mates = getFieldMons(battle).filter(f => f.side === (isAlly ? 'ally' : 'enemy') && f.mon.status);
+      if (mates.length) mates[0].mon.status = null;
+    }
+
+    // Bad Dreams: 1/8 max HP damage to sleeping opposing foes
+    if (ab === 'bad-dreams') {
+      const foes = getFieldMons(battle).filter(f => f.side !== (isAlly ? 'ally' : 'enemy') && f.mon.status === 'sleep');
+      for (const f of foes) {
+        if (isImmuneToIndirect(f.mon)) continue;
+        const dmg = Math.max(1, Math.floor(Game.maxHp(f.mon) / 8));
+        dealDmg ? dealDmg(f.mon, dmg) : (f.mon.hp = Math.max(0, Game.curHp(f.mon) - dmg));
       }
     }
 
@@ -900,9 +1134,138 @@
         m.hp = Math.min(max, Game.curHp(m) + Math.round(max / 3));
       }
     }
+    onAfterBattleHeal();
   }
 
   // ── DexCard Tile & Ability Capsule Switch Modal ──────────────────────────
+  // ── Non-Combat / Utility / Exploration / Breeding Ability Engines ────────
+
+  function activeTeamAbilities() {
+    if (!isUnlocked()) return [];
+    const mons = ctx.Game?.teamMons?.() || [];
+    return mons.map(m => ({ mon: m, ab: abilityOf(m) })).filter(x => !!x.ab);
+  }
+
+  // 1. Pension Egg Hatching Speed: +50% (x1.5) if ANY mon INSIDE Pension has Flame Body or Magma Armor (NON-STACKING!)
+  function pensionHatchSpeedMult(pensionMons) {
+    if (!isUnlocked()) return 1;
+    const list = Array.isArray(pensionMons) ? pensionMons : (ctx.Game?.pension?.()?.mons || []);
+    for (const slot of list) {
+      const m = slot?.mon || slot;
+      const ab = abilityOf(m);
+      if (ab === 'flame-body' || ab === 'magma-armor') return 1.5;
+    }
+    return 1;
+  }
+
+  // 2. Wild Capture Rate Relative Multiplier (triggers from ANY mon in active team, NON-STACKING, highest wins!)
+  function catchRateMult(targetMon) {
+    const team = activeTeamAbilities();
+    if (!team.length) return 1;
+    const targetTypes = ctx.Game?.DEX?.[targetMon?.id]?.types || [];
+    let best = 1;
+    for (const { ab } of team) {
+      if (ab === 'magnet-pull') {
+        best = Math.max(best, targetTypes.includes('steel') ? 1.25 : 1.12);
+      } else if (ab === 'shadow-tag' || ab === 'arena-trap' || ab === 'suction-cups' || ab === 'sticky-hold') {
+        best = Math.max(best, 1.12);
+      }
+    }
+    return best;
+  }
+
+  // 3. Rare Wild Encounter Weight Multiplier: Illuminate in active team -> x1.8 (+80%, NON-STACKING!)
+  function rareWildMult() {
+    return activeTeamAbilities().some(x => x.ab === 'illuminate') ? 1.8 : 1;
+  }
+
+  // 4. Unified XP Bonus (+5%, NON-STACKING): Synchronize / Stench / Unnerve
+  function xpMult() {
+    const ok = activeTeamAbilities().some(x => x.ab === 'synchronize' || x.ab === 'stench' || x.ab === 'unnerve');
+    return ok ? 1.05 : 1;
+  }
+
+  // Lead Synchronize type affinity hint for gene sample drops
+  function syncPreferredType() {
+    const team = activeTeamAbilities();
+    if (!team.length || team[0].ab !== 'synchronize') return null;
+    const types = ctx.Game?.DEX?.[team[0].mon.id]?.types || [];
+    return types[0] || null;
+  }
+
+  // 5. Money Bonus (+15%, NON-STACKING): Pickup / Honey Gather
+  function moneyMult() {
+    return activeTeamAbilities().some(x => x.ab === 'pickup' || x.ab === 'honey-gather') ? 1.15 : 1;
+  }
+
+  // 6. Trainer / Gym Victory Low-Chance Item Pilfer (12%, NON-STACKING): Frisk / Magician / Pickpocket
+  // STRICTLY NEVER drops non-purchasable EV vitamins or reset berries!
+  const PILFER_POOL = ['great-ball', 'ultra-ball', 'exp-candy-s', 'exp-candy-m', 'super-potion'];
+  function onTrainerWinLoot(battle, rng = Math.random) {
+    if (!battle || !isUnlocked()) return null;
+    const isTrainerLike = battle.kind === 'trainer' || battle.kind === 'gym' || !!battle.league;
+    if (!isTrainerLike) return null;
+    const thief = activeTeamAbilities().find(x => x.ab === 'frisk' || x.ab === 'magician' || x.ab === 'pickpocket');
+    if (!thief) return null;
+    if (rng() >= 0.12) return null;
+    const item = PILFER_POOL[Math.floor(rng() * PILFER_POOL.length)];
+    ctx.Game?.addItem?.(item, 1);
+    const itemLabel = ctx.UI?.itemName ? ctx.UI.itemName(item) : (ctx.ITEM_NAMES?.[item] || item);
+    const abName = DEFS[thief.ab]?.name || thief.ab;
+    ctx.UI?.toast?.(`🧤【${abName}】顺手摸到了战利品：${itemLabel} ×1！`, ctx.UI?.itemSrc?.(item), 'reward');
+    return { ability: thief.ab, item, qty: 1 };
+  }
+
+  // 7. Post-Battle Sustain (+5% Max HP, NON-STACKING): Run Away
+  function onAfterBattleHeal() {
+    if (!activeTeamAbilities().some(x => x.ab === 'run-away')) return 0;
+    const Game = ctx.Game;
+    let healedCount = 0;
+    for (const m of (Game?.teamMons?.() || [])) {
+      const cur = Game.curHp(m), max = Game.maxHp(m);
+      if (cur > 0 && cur < max) {
+        m.hp = Math.min(max, cur + Math.max(1, Math.round(max * 0.05)));
+        healedCount++;
+      }
+    }
+    return healedCount;
+  }
+
+  // 8. Held Consumable Synergy (Harvest / Cheek Pouch / Gluttony / Symbiosis / Unburden)
+  function sitrusThreshold(mon) {
+    return isUnlocked() && abilityOf(mon) === 'gluttony' ? 0.65 : 0.50;
+  }
+
+  function onConsumableUse(battle, mon, def, rng = Math.random) {
+    if (!mon || !isUnlocked()) return { keepItem: false, bonusHeal: 0 };
+    const ab = abilityOf(mon);
+    const Game = ctx.Game;
+    const w = isWeatherSuppressed(battle) ? null : (ctx.BATTLE_AI?.activeWeather?.(battle) || null);
+
+    // Unburden activates when a held item is consumed!
+    if (ab === 'unburden' && battle) {
+      const st = getBState(battle);
+      st.unburden ||= new Set();
+      st.unburden.add(mon.uid);
+    }
+
+    // Harvest: 50% chance (100% in Sun) to keep consumable without spending bag stock!
+    let keepItem = false;
+    if (ab === 'harvest' && (w === 'sun' || rng() < 0.50)) {
+      keepItem = true;
+    }
+
+    // Cheek Pouch (+25% HP) & Symbiosis (25% chance +15% HP)
+    let bonusHeal = 0;
+    if (Game && Game.curHp(mon) > 0) {
+      const max = Game.maxHp(mon);
+      if (ab === 'cheek-pouch') bonusHeal = Math.max(1, Math.round(max * 0.25));
+      else if (ab === 'symbiosis' && rng() < 0.25) bonusHeal = Math.max(1, Math.round(max * 0.15));
+      if (bonusHeal > 0) mon.hp = Math.min(max, Game.curHp(mon) + bonusHeal);
+    }
+    return { keepItem, bonusHeal };
+  }
+
   function tileHTML(mon) {
     if (!isUnlocked()) return '';
     const esc = ctx.UI?.esc || (s => String(s));
@@ -936,7 +1299,7 @@
       if (!d) return '';
       const isCur = k === cur;
       return `<div class="mint-card ${isCur ? 'cur' : 'has'}">
-        <div class="mint-top"><span style="font-size:22px">${d.icon}</span><div class="mint-info"><b>${esc(d.name)}</b><small>${esc(d.desc)}</small></div></div>
+        <div class="mint-top"><span style="font-size:22px">${d.icon}</span><div class="mint-info"><b>${esc(d.name)} <small style="font-weight:700;opacity:.75">[${esc(d.tag || '战斗')}]</small></b><small>${esc(d.desc)}</small></div></div>
         <div class="mint-act">${isCur
           ? '<span class="mint-tag cur">✓ 当前生效</span>'
           : `<button class="btn small gold" data-ab-cap="${k}" ${capQty > 0 ? '' : 'disabled'}>💊 特性胶囊切换</button>`}</div>
@@ -946,7 +1309,7 @@
     const hidDef = defOf(spec.hidden);
     const hidSameAsReg = spec.reg.includes(spec.hidden);
     const hidRow = hidDef ? `<div class="mint-card ${cur === spec.hidden ? 'cur' : ''}" style="opacity:${isHiddenUnlocked() ? 1 : .65}">
-      <div class="mint-top"><span style="font-size:22px">✦</span><div class="mint-info"><b>隐藏特性：${esc(hidDef.name)}</b><small>${esc(hidDef.desc)}</small></div></div>
+      <div class="mint-top"><span style="font-size:22px">✦</span><div class="mint-info"><b>隐藏特性：${esc(hidDef.name)} <small style="font-weight:700;opacity:.75">[${esc(hidDef.tag || '战斗')}]</small></b><small>${esc(hidDef.desc)}</small></div></div>
       <div class="mint-act">${!isHiddenUnlocked()
         ? '<span class="mint-tag" style="color:#c084fc">🔒 进军合众 (Gen V) 解锁</span>'
         : hidSameAsReg
@@ -1023,19 +1386,23 @@
     isHiddenUnlocked,
     speciesAbilities,
     abilityOf,
+    of: abilityOf,
     defOf,
     rollRegular,
     onReceive,
     useCapsule,
     usePatch,
     ignoresTargetAbility,
+    isWeatherSuppressed,
     onEnter,
     blocksType,
+    adjustTypeEff,
     onBlockedHit,
     statMult,
     ignoresBurnDrop,
     damageMult,
     accMult,
+    critChance,
     critMult,
     secondaryChanceMult,
     trySturdy,
@@ -1045,6 +1412,16 @@
     afterHit,
     turnEnd,
     onBattleEnd,
+    pensionHatchSpeedMult,
+    catchRateMult,
+    rareWildMult,
+    xpMult,
+    syncPreferredType,
+    moneyMult,
+    onTrainerWinLoot,
+    onAfterBattleHeal,
+    sitrusThreshold,
+    onConsumableUse,
     tileHTML,
     openAbilityModal,
   };

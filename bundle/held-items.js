@@ -197,9 +197,18 @@
     if (st && st.used.has(useKey)) return { consumed: false, restocked: false };
     if (st) st.used.add(useKey);
 
+    // Ability Synergy on consumable use (Harvest keep item, Cheek Pouch / Symbiosis heal, Unburden speed!)
+    const abSyn = ctx.ABILITIES?.onConsumableUse?.(battle, mon, def) || { keepItem: false, bonusHeal: 0 };
+
     // Enemy/temporary clones do not touch player bag
     const isPlayerMon = !!ctx.Game?.S?.mons?.some(m => m.uid === mon.uid);
-    if (!isPlayerMon) return { consumed: true, restocked: false, name: def.name };
+    if (!isPlayerMon) return { consumed: true, restocked: false, harvested: !!abSyn.keepItem, bonusHeal: abSyn.bonusHeal || 0, name: def.name };
+
+    // Harvest preserved the consumable without spending bag stock!
+    if (abSyn.keepItem) {
+      ctx.Game?.save?.();
+      return { consumed: true, restocked: false, harvested: true, bonusHeal: abSyn.bonusHeal || 0, name: def.name, leftInBag: countInBag(def.id) };
+    }
 
     // Real consumption!
     mon.held = null;
@@ -213,7 +222,7 @@
       ctx.UI?.toast?.(`📦 ${def.name} 已消耗且背包库存不足，请前往黑市补货！`, null, 'info');
     }
     ctx.Game?.save?.();
-    return { consumed: true, restocked, name: def.name, leftInBag: countInBag(def.id) };
+    return { consumed: true, restocked, harvested: false, bonusHeal: abSyn.bonusHeal || 0, name: def.name, leftInBag: countInBag(def.id) };
   }
 
   function isNotUsedThisBattle(battle, mon, id) {
@@ -354,8 +363,9 @@
         ctx.BATTLE_AI?.addStages?.(battle, target, { atk: 2, spa: 2 });
         logs.push({ kind: 'weaknessPolicy', uid: target.uid });
       }
-      // 3. Sitrus Berry (heal 25% when dropping to <= 50% HP)
-      if (Game.curHp(target) > 0 && Game.curHp(target) <= Game.maxHp(target) * 0.5 && isNotUsedThisBattle(battle, target, 'sitrus-berry')) {
+      // 3. Sitrus Berry (heal 25% when dropping to <= 50% HP; Gluttony triggers at 65%!)
+      const sitrusThr = ctx.ABILITIES?.sitrusThreshold ? ctx.ABILITIES.sitrusThreshold(target) : 0.5;
+      if (Game.curHp(target) > 0 && Game.curHp(target) <= Game.maxHp(target) * sitrusThr && isNotUsedThisBattle(battle, target, 'sitrus-berry')) {
         consumeHeld(battle, target);
         const heal = Math.max(1, Math.round(Game.maxHp(target) * 0.25));
         target.hp = Math.min(Game.maxHp(target), Game.curHp(target) + heal);
