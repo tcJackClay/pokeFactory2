@@ -1135,7 +1135,7 @@ export async function handleRest(req, res, urlObj, readBody) {
     }
     const params = req.method === 'POST' ? await readBody() : Object.fromEntries(urlObj.searchParams.entries());
     try {
-      const result = await handler(params || {}, user);
+      const result = await handler(params || {}, user, req);
       return jsonRes(res, 200, result);
     } catch (e) {
       console.error(`[rpc] Error in ${fn}:`, e);

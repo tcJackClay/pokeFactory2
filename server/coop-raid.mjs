@@ -61,6 +61,31 @@ const BLUE_CHEST_RATIO = 0.10; // 10% Boss HP guaranteed GBF Blue Chest
 
 const COOP_HUB_TRIAL_BOSS = 150; // Must unlock & defeat Mewtwo in Solo Trial to open Co-op Raid hub
 
+// Localhost-only dev schedule clock override (never affects room TTLs, only 5+2 schedule & resonance)
+let devClockMs = null;
+function scheduleNow() { return devClockMs != null ? devClockMs : Date.now(); }
+
+function isLoopbackReq(req) {
+  const ip = String(req?.socket?.remoteAddress || '');
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
+
+function buildPresetClockMs({ weekday, weekendTheme, period }) {
+  const hour = period === 'night' ? 22 : 12;
+  if (weekendTheme != null && weekendTheme !== '') {
+    const targetIdx = ((Number(weekendTheme) % 5) + 5) % 5;
+    // Start from Saturday 2026-01-10 local time and step weeks until weekIndex matches targetIdx
+    for (let w = 0; w < 10; w++) {
+      const d = new Date(2026, 0, 10 + w * 7, hour, 0, 0, 0);
+      const sched = COOP_CATALOG.getSchedule(d.getTime());
+      if (sched.isWeekend && sched.weekIndex === targetIdx) return d.getTime();
+    }
+  }
+  const targetDow = Math.max(1, Math.min(5, Number(weekday) || 1));
+  // 2026-01-05 is a Monday (dow=1)
+  return new Date(2026, 0, 5 + (targetDow - 1), hour, 0, 0, 0).getTime();
+}
+
 function ensureCoopDb() {
   if (!db.coop || typeof db.coop !== 'object') {
     db.coop = { rooms: {}, unlocks: {}, hostClears: {}, daily: {}, weeklyPasses: {}, history: [] };
@@ -520,11 +545,12 @@ export function createCoopRpcs() {
       openRooms.sort((a, b) => b.createdAt - a.createdAt);
       myRooms.sort((a, b) => b.createdAt - a.createdAt);
 
-      const sched = COOP_CATALOG.getSchedule(now);
+      const sched = COOP_CATALOG.getSchedule(scheduleNow());
       const freePassesLeft = uid ? getFreePassesLeft(uid, sched.weekKey) : WEEKLY_FREE_PASSES;
 
       return {
         now,
+        devClockMs,
         schedule: sched,
         weekdayPools: COOP_CATALOG.WEEKDAY_POOLS,
         weekendThemes: COOP_CATALOG.WEEKEND_THEMES,
@@ -558,7 +584,7 @@ export function createCoopRpcs() {
       }
 
       const coop = ensureCoopDb();
-      const sched = COOP_CATALOG.getSchedule(now);
+      const sched = COOP_CATALOG.getSchedule(scheduleNow());
       const inPool = COOP_CATALOG.isBossInSchedule(bossId, sched);
       const hostCap = COOP_CATALOG.effectiveDailyHostCap(bossId, sched);
       const day = todayKey(now);
@@ -976,6 +1002,64 @@ export function createCoopRpcs() {
         expiresAt: now + durationMs,
         durationMs,
       };
+    },
+
+    // 10. Localhost-Only Dev Testing Helper (Schedule/Clock Sim, Trial Unlocks, Limit Reset)
+    dev_coop_override(params, user, req) {
+      if (!isLoopbackReq(req)) {
+        return { error: 'dev_localhost_only', msg: 'Dev overrides are strictly restricted to localhost.' };
+      }
+      const action = String(params?.action || '');
+      const coop = ensureCoopDb();
+
+      if (action === 'set_clock') {
+        if (params?.mode === 'real' || params?.reset) {
+          devClockMs = null;
+        } else {
+          devClockMs = buildPresetClockMs({
+            weekday: params?.weekday,
+            weekendTheme: params?.weekendTheme,
+            period: params?.period === 'night' ? 'night' : 'day',
+          });
+        }
+        const sched = COOP_CATALOG.getSchedule(scheduleNow());
+        return { ok: true, devClockMs, schedule: sched };
+      }
+
+      if (action === 'unlock_trials') {
+        if (!user) return { error: 'not_signed_in' };
+        const bossIds = Array.isArray(params?.boss_ids) && params.boss_ids.length
+          ? params.boss_ids.map(Number).filter(id => !!COOP_BOSSES[id])
+          : COOP_CATALOG.ALL_BOSS_IDS;
+        coop.unlocks[user.id] ||= {};
+        for (const id of bossIds) coop.unlocks[user.id][String(id)] = true;
+        if (Array.isArray(params?.host_clears) && params.host_clears.length) {
+          coop.hostClears[user.id] ||= {};
+          for (const id of params.host_clears) {
+            if (COOP_BOSSES[Number(id)]) {
+              coop.hostClears[user.id][String(id)] = (coop.hostClears[user.id][String(id)] || 0) + 1;
+            }
+          }
+        }
+        persistDb();
+        return {
+          ok: true,
+          unlocks: { ...coop.unlocks[user.id] },
+          hostClears: getHostClears(user.id),
+        };
+      }
+
+      if (action === 'reset_limits') {
+        if (!user) return { error: 'not_signed_in' };
+        const day = todayKey(Date.now());
+        delete coop.daily[`${user.id}:${day}`];
+        const sched = COOP_CATALOG.getSchedule(scheduleNow());
+        delete coop.weeklyPasses[`${user.id}:${sched.weekKey}`];
+        persistDb();
+        return { ok: true, freePassesLeft: WEEKLY_FREE_PASSES };
+      }
+
+      return { error: 'unknown_dev_action' };
     },
   };
 }
