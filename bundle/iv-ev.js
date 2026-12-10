@@ -53,6 +53,70 @@
   ];
   const GENE_TYPE_BY_KEY = Object.fromEntries(GENE_TYPES.map(t => [t.key, t]));
 
+  // Curated 3-Type Gene Affinity for EVERY Legendary & Mythical Pokemon (Gen 1–6, all 54!)
+  const LEGEND_GENE_AFFINITY = {
+    // Kanto (5)
+    144: ['ice', 'flying', 'water'],         // 急冻鸟 Articuno
+    145: ['electric', 'flying', 'steel'],    // 闪电鸟 Zapdos
+    146: ['fire', 'flying', 'ground'],       // 火焰鸟 Moltres
+    150: ['psychic', 'fighting', 'dark'],    // 超梦 Mewtwo
+    151: ['psychic', 'fairy', 'normal'],     // 梦幻 Mew
+    // Johto (6)
+    243: ['electric', 'dark', 'normal'],     // 雷公 Raikou
+    244: ['fire', 'rock', 'ground'],         // 炎帝 Entei
+    245: ['water', 'ice', 'fairy'],          // 水君 Suicune
+    249: ['psychic', 'flying', 'water'],     // 洛奇亚 Lugia
+    250: ['fire', 'flying', 'fairy'],        // 凤王 Ho-Oh
+    251: ['psychic', 'grass', 'fairy'],      // 时拉比 Celebi
+    // Hoenn (10)
+    377: ['rock', 'ground', 'fighting'],     // 雷吉洛克 Regirock
+    378: ['ice', 'water', 'rock'],           // 雷吉艾斯 Regice
+    379: ['steel', 'rock', 'electric'],      // 雷吉斯奇鲁 Registeel
+    380: ['dragon', 'psychic', 'fairy'],     // 拉帝亚斯 Latias
+    381: ['dragon', 'psychic', 'flying'],    // 拉帝欧斯 Latios
+    382: ['water', 'electric', 'ice'],       // 盖欧卡 Kyogre
+    383: ['ground', 'fire', 'rock'],         // 固拉多 Groudon
+    384: ['dragon', 'flying', 'fire'],       // 烈空坐 Rayquaza
+    385: ['steel', 'psychic', 'fairy'],      // 基拉祈 Jirachi
+    386: ['psychic', 'fighting', 'dark'],    // 代欧奇希斯 Deoxys
+    // Sinnoh (14)
+    480: ['psychic', 'normal', 'fairy'],     // 由克希 Uxie
+    481: ['psychic', 'fairy', 'ice'],        // 艾姆利多 Mesprit
+    482: ['psychic', 'fire', 'fighting'],    // 亚克诺姆 Azelf
+    483: ['steel', 'dragon', 'psychic'],     // 帝牙卢卡 Dialga
+    484: ['water', 'dragon', 'psychic'],     // 帕路奇亚 Palkia
+    485: ['fire', 'steel', 'ground'],        // 席多蓝恩 Heatran
+    486: ['normal', 'rock', 'fighting'],     // 雷吉奇卡斯 Regigigas
+    487: ['ghost', 'dragon', 'dark'],        // 骑拉帝纳 Giratina
+    488: ['psychic', 'fairy', 'ice'],        // 克雷色利亚 Cresselia
+    489: ['water', 'ice', 'fairy'],          // 菲奥奈 Phione
+    490: ['water', 'fairy', 'psychic'],      // 玛纳霏 Manaphy
+    491: ['dark', 'ghost', 'poison'],        // 达克莱伊 Darkrai
+    492: ['grass', 'flying', 'fairy'],       // 谢米 Shaymin
+    493: ['normal', 'dragon', 'fairy'],      // 阿尔宙斯 Arceus
+    // Unova (13)
+    494: ['psychic', 'fire', 'fighting'],    // 比克提尼 Victini
+    638: ['steel', 'fighting', 'normal'],    // 勾帕路翁 Cobalion
+    639: ['rock', 'fighting', 'ground'],     // 代拉基翁 Terrakion
+    640: ['grass', 'fighting', 'fairy'],     // 毕力吉翁 Virizion
+    641: ['flying', 'dark', 'fighting'],     // 龙卷云 Tornadus
+    642: ['electric', 'flying', 'dark'],     // 雷电云 Thundurus
+    643: ['dragon', 'fire', 'psychic'],      // 莱希拉姆 Reshiram
+    644: ['dragon', 'electric', 'dark'],     // 捷克罗姆 Zekrom
+    645: ['ground', 'flying', 'rock'],       // 土地云 Landorus
+    646: ['dragon', 'ice', 'steel'],         // 酋雷姆 Kyurem
+    647: ['water', 'fighting', 'ice'],       // 凯路迪欧 Keldeo
+    648: ['normal', 'psychic', 'fighting'],  // 美洛耶塔 Meloetta
+    649: ['bug', 'steel', 'electric'],       // 盖诺赛克特 Genesect
+    // Kalos (6)
+    716: ['fairy', 'grass', 'psychic'],      // 哲尔尼亚斯 Xerneas
+    717: ['dark', 'flying', 'ghost'],        // 伊裴尔塔尔 Yveltal
+    718: ['dragon', 'ground', 'rock'],       // 基格尔德 Zygarde
+    719: ['rock', 'fairy', 'steel'],         // 蒂安希 Diancie
+    720: ['psychic', 'ghost', 'dark'],       // 胡帕 Hoopa
+    721: ['fire', 'water', 'ground'],        // 波尔凯尼恩 Volcanion
+  };
+
   const ZERO_STATS = Object.freeze({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
   const iconCache = {};
   let serverState = null;
@@ -448,6 +512,54 @@
     return VITAMINS[Math.floor(rng() * VITAMINS.length)];
   }
 
+  function legendGeneTypes(speciesId) {
+    const Game = ctx.Game;
+    const base = Game?.speciesOf ? Game.speciesOf(speciesId) : Number(speciesId);
+    if (LEGEND_GENE_AFFINITY[base]) return [...LEGEND_GENE_AFFINITY[base]];
+    // Deterministic 3-type fallback for any special/alternate legendary form
+    const own = (Game?.DEX?.[speciesId]?.types || Game?.DEX?.[base]?.types || []).filter(t => GENE_TYPE_BY_KEY[t]);
+    const pool = [...new Set(own)];
+    const fallbackOrder = ['psychic', 'dragon', 'fairy', 'dark', 'steel', 'flying'];
+    for (const t of fallbackOrder) {
+      if (pool.length >= 3) break;
+      if (!pool.includes(t)) pool.push(t);
+    }
+    return pool.slice(0, 3);
+  }
+
+  function isLegendarySpecies(speciesId) {
+    const Game = ctx.Game;
+    if (!speciesId) return false;
+    const base = Game?.speciesOf ? Game.speciesOf(speciesId) : Number(speciesId);
+    if (LEGEND_GENE_AFFINITY[base]) return true;
+    if (Game?.isLegend?.(speciesId) || Game?.isLegend?.(base)) return true;
+    const d = Game?.DEX?.[speciesId] || Game?.DEX?.[base];
+    return !!(d?.legendary || d?.mythical);
+  }
+
+  function dropLegendGenes(speciesId, bonusRolls = 2, rng = Math.random) {
+    const Game = ctx.Game;
+    if (!Game || !isIvUnlocked() || !speciesId) return [];
+    const types = legendGeneTypes(speciesId);
+    const counts = {};
+    // Guaranteed 1 sample of EACH of the Legendary's 3 affinity types
+    for (const t of types) {
+      counts[t] = (counts[t] || 0) + 1;
+    }
+    // Plus bonusRolls extra samples randomly drawn from its 3 affinity types
+    for (let i = 0; i < bonusRolls; i++) {
+      const t = types[Math.floor(rng() * types.length)];
+      counts[t] = (counts[t] || 0) + 1;
+    }
+    const out = [];
+    for (const [t, qty] of Object.entries(counts)) {
+      const key = `gene-${t}`;
+      Game.addItem(key, qty);
+      out.push({ key, type: t, name: `${GENE_TYPE_BY_KEY[t].name}系基因样本`, qty });
+    }
+    return out;
+  }
+
   function dropGeneFromSpecies(speciesId, qty = 1, rng = Math.random) {
     const Game = ctx.Game;
     if (!Game || !isIvUnlocked() || !speciesId) return null;
@@ -493,16 +605,31 @@
       || (Array.isArray(battle.team) ? battle.team[battle.team.length - 1]?.id : null);
 
     const isGym = battle.kind === 'gym';
+    const isDailyGym = !!battle.dailyGym || !!battle.gym?.dailyGym;
     const isLeague = !!battle.league || !!battle.elite;
     const isMega = !!battle.megaRaid;
-    const isSoloBoss = !!(battle.zone || battle.boss || battle.kind === 'static');
+    const isSoloBoss = !!(battle.zone || battle.boss || battle.kind === 'static' || battle.raid);
     const isTrainer = battle.kind === 'trainer';
     const isWild = battle.kind === 'wild';
+    const isLegendFoe = isLegendarySpecies(foeId);
+
+    // Daily Gym awards its own dedicated curated rewards in DAILY_GYM.onVictory — avoid double-dipping!
+    if (isDailyGym) return { gene: null, legendGenes: [], vitamins: [], resetBerry: 0 };
 
     // 1. Gene Samples (Ch.5+ once Rocket Black Market unlocked)
     let gene = null;
+    let legendGenes = [];
     if (isIvUnlocked() && foeId) {
-      if (isSoloBoss || isLeague || isMega) gene = dropGeneFromSpecies(foeId, 3, rng);
+      if (isLegendFoe) {
+        // Defeating ANY Legendary/Mythical grants themed 3-type gene affinity rewards!
+        const bonus = (isSoloBoss || isLeague) ? 3 : 2;
+        legendGenes = dropLegendGenes(foeId, bonus, rng);
+        if (legendGenes.length) {
+          const summary = legendGenes.map(g => `${GENE_TYPE_BY_KEY[g.type].name}×${g.qty}`).join(' / ');
+          const lName = Game.DEX?.[foeId]?.name || `#${foeId}`;
+          ctx.UI?.toast?.(`🧬 传说基因采集 [${lName}]：${summary}`, itemIcon(legendGenes[0].key), 'reward');
+        }
+      } else if (isSoloBoss || isLeague || isMega) gene = dropGeneFromSpecies(foeId, 3, rng);
       else if (isGym) gene = dropGeneFromSpecies(foeId, isFirstGym ? 3 : 2, rng);
       else if (isTrainer && rng() < 0.35) gene = dropGeneFromSpecies(foeId, 1, rng);
       else if (isWild && rng() < 0.22) gene = dropGeneFromSpecies(foeId, 1, rng);
@@ -511,7 +638,7 @@
     // 2. EV Vitamin Drinks (Johto+ — STRICTLY high-difficulty battles ONLY!)
     let evDrop = { vitamins: [], resetBerry: 0 };
     if (isEvUnlocked()) {
-      if (isSoloBoss) evDrop = dropVitamins(4, 0.40, rng);
+      if (isSoloBoss || isLegendFoe) evDrop = dropVitamins(4, 0.40, rng);
       else if (isLeague || isMega) evDrop = dropVitamins(3, 0.25, rng);
       else if (isGym) evDrop = dropVitamins(isFirstGym ? 3 : 2, 0.15, rng);
     }
@@ -522,7 +649,7 @@
       ctx.UI?.toast?.(`💪 高难战利品：${parts.join('、')}`, itemIcon(evDrop.vitamins[0]?.id || EV_RESET_ITEM), 'reward');
     }
 
-    return { gene, ...evDrop };
+    return { gene, legendGenes, ...evDrop };
   }
 
   function onTowerWin(floor = 1, rng = Math.random) {
@@ -920,10 +1047,15 @@
     EV_RESET_ITEM,
     GENE_TYPES,
     GENE_TYPE_BY_KEY,
+    LEGEND_GENE_AFFINITY,
     bind,
     itemIcon,
     isIvUnlocked,
     isEvUnlocked,
+    legendGeneTypes,
+    isLegendarySpecies,
+    dropLegendGenes,
+    dropVitamins,
     ivOf,
     evOf,
     ivTotal,

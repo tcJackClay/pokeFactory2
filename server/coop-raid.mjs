@@ -9,6 +9,7 @@ export const COOP_BOSSES = {
     shardName: '闪电鸟雷羽', shardEn: 'Zapdos Thunder Feather',
     maxHp: 45000, maxPlayers: 6, durationMs: 15 * 60_000, ctMax: 3, rpCost: 2,
     weather: 'storm', types: ['electric', 'flying'], weakTypes: ['ice', 'rock'],
+    geneTypes: ['electric', 'flying', 'steel'],
     shieldHits: 12, burstName: '雷鸣风暴',
     defaultNature: 'timid', defaultMoves: ['thunderbolt', 'hurricane', 'roost', 'heat-wave'],
   },
@@ -17,6 +18,7 @@ export const COOP_BOSSES = {
     shardName: '急冻鸟霜羽', shardEn: 'Articuno Frost Feather',
     maxHp: 48000, maxPlayers: 6, durationMs: 15 * 60_000, ctMax: 3, rpCost: 2,
     weather: 'snow', types: ['ice', 'flying'], weakTypes: ['rock', 'fire', 'electric', 'steel'],
+    geneTypes: ['ice', 'flying', 'water'],
     shieldHits: 12, burstName: '绝对零度风暴',
     defaultNature: 'modest', defaultMoves: ['blizzard', 'hurricane', 'roost', 'freeze-dry'],
   },
@@ -25,6 +27,7 @@ export const COOP_BOSSES = {
     shardName: '火焰鸟炎羽', shardEn: 'Moltres Flame Feather',
     maxHp: 50000, maxPlayers: 6, durationMs: 15 * 60_000, ctMax: 3, rpCost: 2,
     weather: 'ash', types: ['fire', 'flying'], weakTypes: ['rock', 'water', 'electric'],
+    geneTypes: ['fire', 'flying', 'ground'],
     shieldHits: 12, burstName: '烈焰焚空',
     defaultNature: 'modest', defaultMoves: ['fire-blast', 'hurricane', 'roost', 'solar-beam'],
   },
@@ -33,6 +36,7 @@ export const COOP_BOSSES = {
     shardName: '超梦基因碎片', shardEn: 'Mewtwo Gene Shard',
     maxHp: 90000, maxPlayers: 8, durationMs: 20 * 60_000, ctMax: 2, rpCost: 3,
     weather: 'motes', types: ['psychic'], weakTypes: ['bug', 'ghost', 'dark'],
+    geneTypes: ['psychic', 'fighting', 'dark'],
     shieldHits: 16, burstName: '精神击破·超载',
     defaultNature: 'timid', defaultMoves: ['psystrike', 'aura-sphere', 'ice-beam', 'recover'],
   },
@@ -41,6 +45,7 @@ export const COOP_BOSSES = {
     shardName: '梦幻起源样本', shardEn: 'Mew Origin Sample',
     maxHp: 95000, maxPlayers: 8, durationMs: 20 * 60_000, ctMax: 2, rpCost: 3,
     weather: 'bubbles', types: ['psychic'], weakTypes: ['bug', 'ghost', 'dark'],
+    geneTypes: ['psychic', 'fairy', 'normal'],
     shieldHits: 16, burstName: '起源超新星',
     defaultNature: 'timid', defaultMoves: ['psychic', 'dazzling-gleam', 'aura-sphere', 'soft-boiled'],
   },
@@ -49,6 +54,7 @@ export const COOP_BOSSES = {
     shardName: '凤王虹羽', shardEn: 'Ho-Oh Rainbow Feather',
     maxHp: 95000, maxPlayers: 8, durationMs: 20 * 60_000, ctMax: 2, rpCost: 3,
     weather: 'sun', types: ['fire', 'flying'], weakTypes: ['rock', 'water', 'electric'],
+    geneTypes: ['fire', 'flying', 'fairy'],
     shieldHits: 16, burstName: '神圣之火·净世',
     defaultNature: 'adamant', defaultMoves: ['sacred-fire', 'brave-bird', 'earthquake', 'recover'],
   },
@@ -57,6 +63,7 @@ export const COOP_BOSSES = {
     shardName: '洛奇亚银羽', shardEn: 'Lugia Silver Feather',
     maxHp: 95000, maxPlayers: 8, durationMs: 20 * 60_000, ctMax: 2, rpCost: 3,
     weather: 'rain', types: ['psychic', 'flying'], weakTypes: ['rock', 'ghost', 'electric', 'ice', 'dark'],
+    geneTypes: ['psychic', 'flying', 'water'],
     shieldHits: 16, burstName: '气旋攻击·海渊',
     defaultNature: 'bold', defaultMoves: ['aeroblast', 'psychic', 'ice-beam', 'recover'],
   },
@@ -278,6 +285,8 @@ function computeVictoryRewards(room) {
 
     const EV_VITAMINS = ['hp-up', 'protein', 'iron', 'calcium', 'zinc', 'carbos'];
     const pickVitamin = () => EV_VITAMINS[Math.floor(Math.random() * EV_VITAMINS.length)];
+    const bossGenes = (boss.geneTypes && boss.geneTypes.length === 3) ? boss.geneTypes : (boss.types || ['psychic']);
+    const pickBossGene = () => `gene-${bossGenes[Math.floor(Math.random() * bossGenes.length)]}`;
 
     // 1. Base Participation Chest (always earned when qualified >= 2%)
     {
@@ -289,10 +298,8 @@ function computeVictoryRewards(room) {
       money += cMoney;
       addItem(isS ? 'exp-candy-m' : 'exp-candy-s', 2);
       addItem('ultra-ball', 2);
-      if (boss.types?.length) {
-        const gType = boss.types[Math.floor(Math.random() * boss.types.length)];
-        addItem(`gene-${gType}`, isS ? 2 : 1);
-      }
+      // Guaranteed 1 sample of EACH of the Legendary's 3 affinity gene types!
+      for (const gt of bossGenes) addItem(`gene-${gt}`, 1);
       chests.push({ type: 'base', label: '基础参战箱', honorCoins: cCoins, shards: cShards });
     }
 
@@ -305,6 +312,7 @@ function computeVictoryRewards(room) {
       shardQty += cShards;
       money += cMoney;
       addItem('exp-candy-xl', 1);
+      addItem(pickBossGene(), isS ? 2 : 1);
       for (let i = 0; i < (isS ? 3 : 2); i++) addItem(pickVitamin(), 1);
       chests.push({ type: 'host', label: '自发红箱', honorCoins: cCoins, shards: cShards });
     }
@@ -319,6 +327,7 @@ function computeVictoryRewards(room) {
       money += cMoney;
       addItem('exp-candy-xl', 1);
       addItem('ultra-ball', 3);
+      addItem(pickBossGene(), isS ? 2 : 1);
       for (let i = 0; i < (isS ? 3 : 2); i++) addItem(pickVitamin(), 1);
       chests.push({ type: 'mvp', label: 'MVP 红箱', honorCoins: cCoins, shards: cShards });
     } else if (p.uid === viceUid) {
@@ -329,6 +338,7 @@ function computeVictoryRewards(room) {
       shardQty += cShards;
       money += cMoney;
       addItem('exp-candy-m', 2);
+      addItem(pickBossGene(), 1);
       addItem(pickVitamin(), 1);
       chests.push({ type: 'vice', label: '准 MVP 红箱', honorCoins: cCoins, shards: cShards });
     }
@@ -342,6 +352,7 @@ function computeVictoryRewards(room) {
       shardQty += cShards;
       money += cMoney;
       addItem('exp-candy-m', 2);
+      addItem(pickBossGene(), 1);
       for (let i = 0; i < (isS ? 2 : 1); i++) addItem(pickVitamin(), 1);
       if (Math.random() < 0.25) addItem('ev-reset-berry', 1);
       chests.push({ type: 'blue', label: '贡献蓝箱', honorCoins: cCoins, shards: cShards });

@@ -930,12 +930,20 @@
       const used = dailyHosts[String(id)] || 0;
       const shards = getShards(id);
       const src = ctx.UI?.monSrc ? ctx.UI.monSrc(id, false) : `assets/pokemon/${id}.png`;
+      const gTypes = ctx.IV_EV?.legendGeneTypes?.(id) || b.types || [];
+      const geneHint = gTypes.length
+        ? `<div style="margin-top:3px;font-size:11px;opacity:.88">🧬 基因倾向：${gTypes.map(t => {
+            const tm = ctx.IV_EV?.GENE_TYPE_BY_KEY?.[t];
+            return `<span style="display:inline-block;padding:0 5px;border-radius:99px;background:${tm?.color || '#475569'};color:#fff;font-weight:700;margin-right:3px">${esc(tm?.name || t)}</span>`;
+          }).join('')}</div>`
+        : '';
       return `<div class="cp-boss-card ${unlocked ? '' : 'cp-locked'}">
         <div class="cp-boss-head">
           <img src="${src}" alt="">
           <div>
             <b>${esc(b.name)} <span class="cp-tier cp-tier-${b.tier}">Tier ${b.tier}</span></b>
             <small>${esc(b.shardName)}: <b>${shards}</b> · 信标: <b>${beacons}</b> · 今日自发 ${used}/${hostCap}</small>
+            ${geneHint}
           </div>
         </div>
         ${unlocked
