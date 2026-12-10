@@ -228,9 +228,12 @@
     const tx = T();
     const S = ctx.Game?.S;
     if (!S || !entry) return false;
-    if (entry.kind === 'beacon' && !S.raidUnlocks?.[entry.id]) {
-      ctx.UI?.toast?.(tx.needTrial, null, 'error');
-      return false;
+    if (entry.kind === 'beacon') {
+      const pre = ctx.COOP_RAID?.coopPrereqStatus ? ctx.COOP_RAID.coopPrereqStatus(entry.id) : { ok: !!S.raidUnlocks?.[entry.id], lockMsg: tx.needTrial };
+      if (!pre.ok) {
+        ctx.UI?.toast?.(pre.lockMsg || tx.needTrial, null, 'error');
+        return false;
+      }
     }
     const st = dailyBuyState();
     const key = entry.kind === 'rp' ? 'rp-tonic' : `b-${entry.id}`;
@@ -478,19 +481,22 @@
         const key = it.kind === 'rp' ? 'rp-tonic' : `b-${it.id}`;
         const used = st.bought[key] || 0;
         const left = Math.max(0, it.dailyMax - used);
-        const unlocked = it.kind === 'rp' || !!S.raidUnlocks?.[it.id];
+        const pre = it.kind === 'rp'
+          ? { ok: !ctx.COOP_RAID?.isHubUnlocked || ctx.COOP_RAID.isHubUnlocked(), lockMsg: '🔒 需先单机击败超梦解锁共斗' }
+          : (ctx.COOP_RAID?.coopPrereqStatus ? ctx.COOP_RAID.coopPrereqStatus(it.id) : { ok: !!S.raidUnlocks?.[it.id], lockMsg: tx.needTrial });
+        const unlocked = pre.ok;
         const can = unlocked && left > 0 && tok >= it.cost;
         if (it.kind === 'rp') {
           const curRp = ctx.COOP_RAID?.getRp ? ctx.COOP_RAID.getRp() : (S.raidRp?.val ?? 10);
-          return `<div class="rm-card">
-            <div class="rm-top"><img class="rm-ic" src="assets/items/rocket-token.svg" alt=""><div><b>${esc(tx.rpTonicName)}</b><small>RP ${curRp} · ${tx.dailyLeft(left, it.dailyMax)}</small></div></div>
+          return `<div class="rm-card ${unlocked ? '' : 'rm-locked'}">
+            <div class="rm-top"><img class="rm-ic" src="assets/items/rocket-token.svg" alt=""><div><b>${esc(tx.rpTonicName)}</b><small>${unlocked ? `RP ${curRp} · ${tx.dailyLeft(left, it.dailyMax)}` : esc(pre.lockMsg)}</small></div></div>
             <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-coop="${idx}" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
           </div>`;
         }
         const nm = ctx.Game?.DEX?.[it.id]?.name || `#${it.id}`;
         const src = ctx.UI?.monSrc ? ctx.UI.monSrc(it.id, false) : `assets/pokemon/${it.id}.png`;
         const owned = S.raidBeacons?.[it.id] || 0;
-        const sub = unlocked ? `${tx.owned(owned)} · ${tx.dailyLeft(left, it.dailyMax)}` : tx.needTrial;
+        const sub = unlocked ? `${tx.owned(owned)} · ${tx.dailyLeft(left, it.dailyMax)}` : (pre.lockMsg || tx.needTrial);
         return `<div class="rm-card ${unlocked ? '' : 'rm-locked'}">
           <div class="rm-top"><img class="rm-mon" src="${src}" alt=""><div><b>${esc(tx.beaconName(nm))}</b><small>${esc(sub)}</small></div></div>
           <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-coop="${idx}" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>

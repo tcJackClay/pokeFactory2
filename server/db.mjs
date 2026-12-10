@@ -61,10 +61,11 @@ function defaultDb() {
     news: [], // { id, at, p, k, ... }
     sessions: {}, // uid/anon -> { lastSeen, playMs, badges, dex, name }
     coop: {
-      rooms: {},   // roomId -> room state
-      unlocks: {}, // uid -> { [speciesId]: true }
-      daily: {},   // `${uid}:${day}` -> { hosts: { [speciesId]: n } }
-      history: [], // recent completed rooms
+      rooms: {},       // roomId -> room state
+      unlocks: {},     // uid -> { [speciesId]: true } (local Solo Trial clears)
+      hostClears: {},  // uid -> { [speciesId]: true } (active Host Co-op victories ONLY; guest rescue does NOT count)
+      daily: {},       // `${uid}:${day}` -> { hosts: { [speciesId]: n } }
+      history: [],     // recent completed rooms
     },
     geneLab: {
       totalSubmitted: 0,

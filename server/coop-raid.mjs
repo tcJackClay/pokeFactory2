@@ -107,15 +107,65 @@ const NPC_WAIT_MS = 90_000;
 const MIN_HONOR_RATIO = 0.02; // 2% Boss HP minimum contribution threshold
 const BLUE_CHEST_RATIO = 0.10; // 10% Boss HP guaranteed GBF Blue Chest
 
+const COOP_HUB_TRIAL_BOSS = 150; // Must unlock & defeat Mewtwo in Solo Trial to open Co-op Raid hub
+const COOP_HOST_PREREQS = {
+  150: [144, 145, 146], // Must actively HOST & defeat Articuno + Zapdos + Moltres Co-op (guest rescue does NOT count!)
+  151: [150],           // Must actively HOST & defeat Mewtwo Co-op to unlock Mew Co-op
+};
+
 function ensureCoopDb() {
   if (!db.coop || typeof db.coop !== 'object') {
-    db.coop = { rooms: {}, unlocks: {}, daily: {}, history: [] };
+    db.coop = { rooms: {}, unlocks: {}, hostClears: {}, daily: {}, history: [] };
   }
   db.coop.rooms ||= {};
   db.coop.unlocks ||= {};
+  db.coop.hostClears ||= {};
   db.coop.daily ||= {};
   db.coop.history ||= [];
   return db.coop;
+}
+
+function getHostClears(uid) {
+  if (!uid) return {};
+  const coop = ensureCoopDb();
+  const out = { ...(coop.hostClears[uid] || {}) };
+  const sv = getSave(uid)?.data?.raidHostClears;
+  if (sv && typeof sv === 'object') {
+    for (const [k, v] of Object.entries(sv)) if (v) out[k] = true;
+  }
+  return out;
+}
+
+function checkCoopAccess(uid, bossId) {
+  if (!hasTrialUnlock(uid, COOP_HUB_TRIAL_BOSS)) {
+    return {
+      ok: false,
+      error: 'hub_locked',
+      msg: '🔒 必须先在本机单机试炼中解锁并击败超梦，才可开启「联合共斗」！',
+    };
+  }
+  if (!hasTrialUnlock(uid, bossId)) {
+    return {
+      ok: false,
+      error: 'trial_locked',
+      msg: '🔒 必须先在本机单机试炼中击败该目标，才可参与对应联机共斗！',
+    };
+  }
+  const reqs = COOP_HOST_PREREQS[bossId] || [];
+  if (reqs.length) {
+    const hc = getHostClears(uid);
+    const missing = reqs.filter(id => !hc[String(id)]);
+    if (missing.length) {
+      const names = missing.map(id => COOP_BOSSES[id]?.name || `#${id}`).join('、');
+      return {
+        ok: false,
+        error: 'host_prereq_locked',
+        missing,
+        msg: `🔒 需先主动自发开房并击败【${names}】共斗（救援参与不算），才可解锁该目标共斗！`,
+      };
+    }
+  }
+  return { ok: true };
 }
 
 function todayKey(ms = Date.now()) {
@@ -303,8 +353,11 @@ function computeVictoryRewards(room) {
       chests.push({ type: 'base', label: '基础参战箱', honorCoins: cCoins, shards: cShards });
     }
 
-    // 2. Host Red Chest (房主自发红箱)
+    // 2. Host Red Chest (房主自发红箱) — ALSO records authoritative Host Clear (guest rescue does NOT count!)
     if (p.isHost) {
+      const coop = ensureCoopDb();
+      coop.hostClears[p.uid] ||= {};
+      coop.hostClears[p.uid][String(room.bossId)] = true;
       const cCoins = isS ? 25 : 15;
       const cShards = 2 + (Math.random() < 0.5 ? 1 : 0); // guaranteed 2~3 shards
       const cMoney = isS ? 6000 : 4000;
@@ -492,7 +545,10 @@ export function createCoopRpcs() {
         now,
         bosses: COOP_BOSSES,
         armoryRules: ARMORY_RULES,
+        hubBossId: COOP_HUB_TRIAL_BOSS,
+        hostPrereqs: COOP_HOST_PREREQS,
         unlocks,
+        hostClears: uid ? getHostClears(uid) : {},
         dailyHosts,
         dailyHostCap: DAILY_HOST_CAP,
         openRooms,
@@ -509,8 +565,9 @@ export function createCoopRpcs() {
       const boss = COOP_BOSSES[bossId];
       if (!boss) return { error: 'invalid_boss' };
 
-      if (!hasTrialUnlock(user.id, bossId)) {
-        return { error: 'trial_locked', msg: '必须先在本机单机试炼中击败该目标，才可开启联机共斗！' };
+      const access = checkCoopAccess(user.id, bossId);
+      if (!access.ok) {
+        return { error: access.error, missing: access.missing, msg: access.msg };
       }
 
       const coop = ensureCoopDb();
@@ -590,9 +647,10 @@ export function createCoopRpcs() {
       }
       if (!room) return { error: 'room_not_found', msg: '未找到该共斗房间或救援码无效。' };
 
-      // Strict dual-lock: joining rescue also requires clearing local Solo Trial first!
-      if (!hasTrialUnlock(user.id, room.bossId)) {
-        return { error: 'trial_locked', msg: '未通过该神兽的本机单机试炼，无法加入联机救援！' };
+      // Strict sequential lock: requires Mewtwo Solo Trial (hub) + target Solo Trial + Host prereqs (e.g., 3 Birds -> Mewtwo)
+      const access = checkCoopAccess(user.id, room.bossId);
+      if (!access.ok) {
+        return { error: access.error, missing: access.missing, msg: access.msg };
       }
 
       const alreadyIn = !!room.players[user.id];
@@ -844,7 +902,7 @@ export function createCoopRpcs() {
       if (!reward) return { error: 'no_reward' };
       player.claimed = true;
       persistDb();
-      return { ok: true, reward, now: Date.now() };
+      return { ok: true, reward, hostClears: getHostClears(user.id), now: Date.now() };
     },
 
     // 9. Authoritative Lease Timestamp Issuance (anti-clock-tamper for Lv.100 Rocket Armory Lease)

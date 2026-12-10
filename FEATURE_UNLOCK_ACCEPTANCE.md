@@ -32,8 +32,8 @@ flowchart LR
 | **性格系统（薄荷解锁制）** | 宝可梦出生默认无性格修正；获得任意薄荷即可在详情卡喂食解锁（常规来源为 Ch.5 黑市兑换） | [natures-mints.js](file:///d:/myw/pokecatch-online/bundle/natures-mints.js) | 详情卡展示「无性格 · 喂食薄荷解锁」 | ✅ 通过 |
 | **统一地区天气 ↔ 战斗天气联动** | 开局常开（随当前路线自然天气与战斗天气技双向联动，持续 5 分钟全图同步） | [app.5d38d857f1.js](file:///d:/myw/pokecatch-online/bundle/app.5d38d857f1.js) | 无锁 | ✅ 通过 |
 | **商店（Boutique）** | 开局常开；高阶精灵球 / 经验糖果 / 进化石按当前地区徽章数与地区进度逐级上架（`shopBadges` / `shopUnlocked`） | [app.5d38d857f1.js](file:///d:/myw/pokecatch-online/bundle/app.5d38d857f1.js) | **严禁出售努力值道具与清零树果** | ✅ 通过 |
-| **培育屋（Pension）** | 原版配置 `PENSION.UNLOCK: () => !0`（开局常开，扩建栏位随进度/金币购买） | [app.5d38d857f1.js](file:///d:/myw/pokecatch-online/bundle/app.5d38d857f1.js) | 开局可用基础 1 槽 | ✅ 通过 |
-| **游戏城（Casino）** | 老虎机开局常开（`Me = !0`）；**推币机（Pachinko）** 需通关关都联盟（`Game.regionDone("kanto")`）解锁 | [app.5d38d857f1.js](file:///d:/myw/pokecatch-online/bundle/app.5d38d857f1.js) | 推币机在关都通关前提示锁定 | ✅ 通过 |
+| **培育屋（Pension）** | 击败华蓝道馆获得 **蓝色徽章 (`Cascade`，Ch.1 通关)** 或 `S.adv.unlocked >= 2` 解锁 | [app.5d38d857f1.js](file:///d:/myw/pokecatch-online/bundle/app.5d38d857f1.js) | 获得蓝色徽章前侧边栏锁定并提示 | ✅ 已加锁验收 |
+| **游戏城（Casino）** | 击败枯叶道馆获得 **橙色徽章 (`Foudre`，Ch.2 通关，抵达 Ch.3 玉虹市火箭队游戏城)** 解锁老虎机（`Me = !1`，按地区徽章 `after` 校验）；**推币机（Pachinko）** 需通关关都联盟（`Game.regionDone("kanto")`）解锁 | [app.5d38d857f1.js](file:///d:/myw/pokecatch-online/bundle/app.5d38d857f1.js) | 未获对应徽章前侧边栏锁定；推币机在关都通关前提示锁定 | ✅ 已加锁验收 |
 | **本地账号（用户名+密码+恢复码）** | 标题页 / 设置页常开 | [local-auth.js](file:///d:/myw/pokecatch-online/bundle/local-auth.js) | 独立顶层浮层，不排队阻塞 | ✅ 通过 |
 
 ---
@@ -55,7 +55,7 @@ flowchart LR
 | **活动菜单「🏟 每日满编道馆挑战 (6v6)」** | `DAILY_GYM.isUnlocked()` = 任意地区 `Game.regionCleared(reg)` 为真（按已通关地区逐区扩容） | [daily-gym.js](file:///d:/myw/pokecatch-online/bundle/daily-gym.js) | 通关任意地区前在「活动」菜单锁定；通关关都后立即开放关都每日 2 场 6v6 轮换（角标提示剩余场次） | ✅ 通过 |
 | **努力值系统 (EV 127/63 制) & 高难营养剂掉落** | `IV_EV.isEvUnlocked()` = `HELD_ITEMS.isUnlocked() \|\| Game.regionCleared('kanto') \|\| STORY.regionUnlocked('johto', S.adv)` | [iv-ev.js](file:///d:/myw/pokecatch-online/bundle/iv-ev.js) | 关都通关前详情卡提示锁定且高难战不掉落营养剂；通关关都后立即随每日道馆/高难战开放收集与分配，**商店/黑市严格禁购** | ✅ 通过 |
 | **活动团战（Event / Raids）& 推币机** | `a.Raids.unlocked()`（关都联盟冠军徽章 `Maître`） | [app.5d38d857f1.js](file:///d:/myw/pokecatch-online/bundle/app.5d38d857f1.js) | 关都通关前「活动 → Event」锁定 | ✅ 通过 |
-| **神兽单机试炼 → GBF 联机共斗 & 总部 Lv.100 租赁** | 侧边栏「联合共斗」可预览；**每只神兽严格双锁门控**：必须先通过该神兽本机单机试炼（`raidUnlocks[id]` + 服务端 `db.coop.unlocks`）才可开房/救援；试炼禁带租赁神兽 | [coop-raid.js](file:///d:/myw/pokecatch-online/bundle/coop-raid.js) / [coop-raid.mjs](file:///d:/myw/pokecatch-online/server/coop-raid.mjs) | 未过试炼前自发开房、大厅救援、信标兑换均锁定 | ✅ 通过 |
+| **神兽单机试炼 → GBF 联机共斗 & 总部 Lv.100 租赁** | **三级递进强门控（前后端双重校验）**：<br>1. **总入口解锁**：必须先在本机单机试炼中解锁并击败 **超梦 (`#150`)**（`raidUnlocks['150']`），侧边栏「联合共斗」才正式解锁；<br>2. **单机试炼双锁**：每只神兽均需先通过对应本机单机试炼（且试炼禁带租赁神兽）；<br>3. **顺延主动自发门槛**：**超梦 (`#150`) 共斗** 必须先 **主动自发开房并击败全部三圣鸟共斗**（急冻鸟 `#144` + 闪电鸟 `#145` + 火焰鸟 `#146`，**救援参与不计入 `hostClears`**！）；**梦幻 (`#151`) 共斗** 需先主动自发击败超梦共斗 | [coop-raid.js](file:///d:/myw/pokecatch-online/bundle/coop-raid.js) / [coop-raid.mjs](file:///d:/myw/pokecatch-online/server/coop-raid.mjs) / [rocket-market.js](file:///d:/myw/pokecatch-online/bundle/rocket-market.js) | 未击败单机超梦前侧边栏锁定；未主动自发击败三圣鸟前超梦开房/救援/黑市信标全部锁定并展示三圣鸟主动通关进度 | ✅ 已加锁验收 |
 
 ---
 

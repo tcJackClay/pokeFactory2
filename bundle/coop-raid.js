@@ -124,10 +124,17 @@
 
   function nowMs() { return Date.now() + serverTimeOffset; }
 
+  const COOP_HUB_TRIAL_BOSS = 150; // Must unlock & defeat Mewtwo in Solo Trial to unlock Co-op Raid hub
+  const COOP_HOST_PREREQS = {
+    150: [144, 145, 146], // Must actively HOST & defeat Articuno + Zapdos + Moltres Co-op (guest rescue does NOT count)
+    151: [150],           // Must actively HOST & defeat Mewtwo Co-op to unlock Mew Co-op
+  };
+
   function S() {
     const g = ctx.Game?.S;
     if (!g) return null;
     g.raidUnlocks ||= {};
+    g.raidHostClears ||= {};
     g.raidShards ||= {};
     g.raidBeacons ||= {};
     g.rocketArmory ||= {};
@@ -136,7 +143,30 @@
   }
 
   function isSoloTrialBoss(speciesId) { return !!COOP_BOSSES[+speciesId]; }
+  function isHubUnlocked() { return !!S()?.raidUnlocks?.[String(COOP_HUB_TRIAL_BOSS)]; }
   function isUnlocked(speciesId) { return !!S()?.raidUnlocks?.[String(+speciesId)]; }
+  function hasHostClear(speciesId) {
+    const k = String(+speciesId);
+    return !!(S()?.raidHostClears?.[k] || lobbyData?.hostClears?.[k]);
+  }
+  function coopPrereqStatus(speciesId) {
+    const id = +speciesId;
+    const hubOk = isHubUnlocked();
+    const trialOk = isUnlocked(id);
+    const reqs = COOP_HOST_PREREQS[id] || [];
+    const missingHostIds = reqs.filter(r => !hasHostClear(r));
+    if (!hubOk) {
+      return { ok: false, hubOk: false, trialOk, missingHostIds, lockMsg: '🔒 需先在本机单机试炼击败超梦解锁联合共斗' };
+    }
+    if (!trialOk) {
+      return { ok: false, hubOk: true, trialOk: false, missingHostIds, lockMsg: '🔒 需先通过本机单机试炼解锁' };
+    }
+    if (missingHostIds.length) {
+      const names = missingHostIds.map(r => COOP_BOSSES[r]?.name || `#${r}`).join('、');
+      return { ok: false, hubOk: true, trialOk: true, missingHostIds, lockMsg: `🔒 需主动自发击败【${names}】共斗（救援参与不算）` };
+    }
+    return { ok: true, hubOk: true, trialOk: true, missingHostIds: [], lockMsg: '' };
+  }
   function getShards(speciesId) { return S()?.raidShards?.[String(+speciesId)] || 0; }
   function getBeacons(speciesId) { return S()?.raidBeacons?.[String(+speciesId)] || 0; }
 
@@ -772,7 +802,13 @@
   // ── Room Actions (Host / Join / Claim / NPC Backup) ──────────────────────
   async function refreshLobby() {
     const res = await callRpc('coop_lobby', {});
-    if (res && !res.error) lobbyData = res;
+    if (res && !res.error) {
+      lobbyData = res;
+      const st = S();
+      if (st && res.hostClears) {
+        Object.assign(st.raidHostClears, res.hostClears);
+      }
+    }
     render();
     return lobbyData;
   }
@@ -782,15 +818,17 @@
     const boss = COOP_BOSSES[id];
     const st = S();
     if (!boss || !st) return;
-    if (!isUnlocked(id)) {
-      ctx.UI?.toast?.('🔒 必须先在本机单机试炼中击败该目标，才可开启联机共斗！', null, 'error');
+    const pre = coopPrereqStatus(id);
+    if (!pre.ok) {
+      ctx.UI?.toast?.(pre.lockMsg, null, 'error');
       return;
     }
     if (getBeacons(id) <= 0) {
       ctx.UI?.toast?.(`自发信标不足！请前往「黑市 → 共斗物资」使用火箭队荣誉币兑换 ${boss.name} 自发信标。`, null, 'error');
       return;
     }
-    // Sync trial unlock first in case save hasn't pushed yet
+    // Sync trial unlocks (including Mewtwo hub unlock) first
+    if (isUnlocked(COOP_HUB_TRIAL_BOSS)) await callRpc('coop_record_trial', { boss_id: COOP_HUB_TRIAL_BOSS });
     await callRpc('coop_record_trial', { boss_id: id });
     const res = await callRpc('coop_create', { boss_id: id, is_private: !!isPrivate });
     if (res?.error) {
@@ -804,8 +842,14 @@
 
   async function joinRoom({ roomId, code, bossId }) {
     const id = bossId ? +bossId : null;
-    if (id && !isUnlocked(id)) {
-      ctx.UI?.toast?.('🔒 未通过该神兽的本机单机试炼，无法加入联机救援！', null, 'error');
+    if (id) {
+      const pre = coopPrereqStatus(id);
+      if (!pre.ok) {
+        ctx.UI?.toast?.(pre.lockMsg, null, 'error');
+        return;
+      }
+    } else if (!isHubUnlocked()) {
+      ctx.UI?.toast?.('🔒 需先在本机单机试炼中解锁并击败超梦，才可参与联合共斗！', null, 'error');
       return;
     }
     const needRp = id ? (COOP_BOSSES[id]?.rpCost || 2) : 2;
@@ -862,6 +906,7 @@
     const rw = res.reward;
     const st = S();
     if (rw?.qualified && st) {
+      if (res.hostClears) Object.assign(st.raidHostClears, res.hostClears);
       if (rw.honorCoins > 0) ctx.ROCKET_MARKET?.grant?.(rw.honorCoins);
       if (rw.shardQty > 0) st.raidShards[String(rw.shardId)] = getShards(rw.shardId) + rw.shardQty;
       if (rw.money > 0) ctx.Game?.earn?.(rw.money);
@@ -925,7 +970,8 @@
 
     const hostCards = KANTO_BOSS_IDS.map(id => {
       const b = COOP_BOSSES[id];
-      const unlocked = isUnlocked(id);
+      const pre = coopPrereqStatus(id);
+      const unlocked = pre.ok;
       const beacons = getBeacons(id);
       const used = dailyHosts[String(id)] || 0;
       const shards = getShards(id);
@@ -937,13 +983,20 @@
             return `<span style="display:inline-block;padding:0 5px;border-radius:99px;background:${tm?.color || '#475569'};color:#fff;font-weight:700;margin-right:3px">${esc(tm?.name || t)}</span>`;
           }).join('')}</div>`
         : '';
+      const reqs = COOP_HOST_PREREQS[id] || [];
+      const reqHtml = reqs.length
+        ? `<div style="margin-top:3px;font-size:11px;opacity:.9">主动自发前置：${reqs.map(r => {
+            const done = hasHostClear(r);
+            return `<span style="color:${done ? '#4ade80' : '#fbbf24'};font-weight:700;margin-right:6px">${esc(COOP_BOSSES[r]?.name || `#${r}`)} ${done ? '✓' : '✗'}</span>`;
+          }).join('')}</div>`
+        : (hasHostClear(id) ? '<div style="margin-top:3px;font-size:11px;color:#4ade80;font-weight:700">✓ 已完成主动自发讨伐</div>' : '');
       return `<div class="cp-boss-card ${unlocked ? '' : 'cp-locked'}">
         <div class="cp-boss-head">
           <img src="${src}" alt="">
           <div>
             <b>${esc(b.name)} <span class="cp-tier cp-tier-${b.tier}">Tier ${b.tier}</span></b>
             <small>${esc(b.shardName)}: <b>${shards}</b> · 信标: <b>${beacons}</b> · 今日自发 ${used}/${hostCap}</small>
-            ${geneHint}
+            ${geneHint}${reqHtml}
           </div>
         </div>
         ${unlocked
@@ -951,7 +1004,7 @@
                <button class="btn small gold" data-cp-host="${id}" ${beacons > 0 && used < hostCap ? '' : 'disabled'}>发射公开信标</button>
                <button class="btn small outline" data-cp-host-priv="${id}" ${beacons > 0 && used < hostCap ? '' : 'disabled'}>私密房</button>
              </div>`
-          : `<div class="cp-lock-note">🔒 需先通过本机单机试炼解锁</div>`}
+          : `<div class="cp-lock-note">${esc(pre.lockMsg)}</div>`}
       </div>`;
     }).join('');
 
@@ -972,14 +1025,15 @@
     const pubHtml = openRooms.length
       ? openRooms.map(r => {
           const b = COOP_BOSSES[r.bossId];
-          const unlocked = isUnlocked(r.bossId);
+          const pre = coopPrereqStatus(r.bossId);
+          const unlocked = pre.ok;
           return `<div class="cp-room-row">
             <div>
               <b>${esc(r.bossName)} <span class="cp-tier cp-tier-${r.tier}">Tier ${r.tier}</span></b>
               <small>房主 ${esc(r.hostName)} · HP <b>${r.hpPct}%</b> · ${r.playerCount}/${r.maxPlayers}人${r.npcCount ? ` (+${r.npcCount}干员)` : ''} · 码 ${esc(r.code)}</small>
             </div>
             <button class="btn small ${unlocked ? 'gold' : 'outline'}" data-cp-join="${r.id}" data-cp-boss="${r.bossId}" ${unlocked ? '' : 'disabled'}>
-              ${unlocked ? `救援 (-${b?.rpCost || 2} RP)` : '🔒 未过试炼'}
+              ${unlocked ? `救援 (-${b?.rpCost || 2} RP)` : (pre.missingHostIds.length ? '🔒 缺前置自发' : '🔒 未过试炼')}
             </button>
           </div>`;
         }).join('')
@@ -1415,6 +1469,11 @@
   }
 
   function enter() {
+    if (!isHubUnlocked()) {
+      ctx.UI?.toast?.('🔒 请先在本机单机试炼中解锁并击败超梦，即可开启「联合共斗」！', null, 'error');
+      ctx.App?.show?.('adventure');
+      return;
+    }
     injectStyles();
     purgeExpiredLeases();
     subscribeLobbyWs();
@@ -1440,6 +1499,8 @@
   global.COOP_RAID = {
     COOP_BOSSES,
     KANTO_BOSS_IDS,
+    COOP_HUB_TRIAL_BOSS,
+    COOP_HOST_PREREQS,
     ARMORY_RULES,
     NATURE_CHIPS,
     bind,
@@ -1447,7 +1508,10 @@
     leave,
     render,
     isSoloTrialBoss,
+    isHubUnlocked,
     isUnlocked,
+    hasHostClear,
+    coopPrereqStatus,
     onSoloTrialClear,
     getRp,
     addRp,
