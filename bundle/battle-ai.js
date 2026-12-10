@@ -472,6 +472,30 @@
     return applied;
   }
 
+  function resetStages(battle, mon) {
+    const st = getBState(battle);
+    if (!st || !mon?.uid) return false;
+    const cur = st.stages.get(mon.uid);
+    if (!cur) return false;
+    let changed = false;
+    for (const k of ['atk', 'def', 'spa', 'spd', 'spe']) {
+      if (cur[k]) { cur[k] = 0; changed = true; }
+    }
+    return changed;
+  }
+
+  function clearNegativeStages(battle, mon) {
+    const st = getBState(battle);
+    if (!st || !mon?.uid) return false;
+    const cur = st.stages.get(mon.uid);
+    if (!cur) return false;
+    let changed = false;
+    for (const k of ['atk', 'def', 'spa', 'spd', 'spe']) {
+      if ((cur[k] || 0) < 0) { cur[k] = 0; changed = true; }
+    }
+    return changed;
+  }
+
   function setBattleWeather(battle, type, turns = 5) {
     const st = getBState(battle);
     if (st && type) st.weather = { type, left: turns };
@@ -1192,6 +1216,8 @@
     getStages,
     stageMult,
     addStages,
+    resetStages,
+    clearNegativeStages,
     uiChips,
     weatherBadge,
     activeWeather,
