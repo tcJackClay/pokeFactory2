@@ -133,8 +133,9 @@
     }
   }
 
-  function heldDef(mon) {
+  function heldDef(mon, battle = null) {
     if (!mon?.held) return null;
+    if (ctx.ABILITIES?.blocksHeldItem?.(mon, battle)) return null;
     return BY_ID[mon.held] || null;
   }
 
@@ -227,6 +228,7 @@
 
   function isNotUsedThisBattle(battle, mon, id) {
     if (!mon || mon.held !== id) return false;
+    if (ctx.ABILITIES?.blocksHeldItem?.(mon, battle)) return false;
     const st = battle && battleMap.get(battle);
     return !(st && st.used.has(`${mon.uid}:${id}`));
   }
@@ -240,7 +242,7 @@
 
   // Stat multiplier for Atk / Def / SpA / SpD / Spe
   function statMult(battle, mon, stat) {
-    const def = heldDef(mon);
+    const def = heldDef(mon, battle);
     if (!def) return 1;
     if (def.id === 'choice-band' && stat === 'atk') return 1.5;
     if (def.id === 'choice-specs' && stat === 'spa') return 1.5;
@@ -275,7 +277,7 @@
 
   // Damage multiplier (Type Boosters x1.2, Life Orb x1.3, Expert Belt x1.2 SE, Metronome)
   function damageMult(battle, actor, target, move, eff) {
-    const def = heldDef(actor);
+    const def = heldDef(actor, battle);
     if (!def || !move) return 1;
     let m = 1;
     if (def.boostType && move.type === def.boostType) m *= 1.2;
@@ -377,8 +379,8 @@
         dealDmg ? dealDmg(actor, rec) : (actor.hp = Math.max(0, Game.curHp(actor) - rec));
         logs.push({ kind: 'rockyHelmet', uid: actor.uid, damage: rec });
       }
-      // 5. Life Orb recoil (1/10 max HP; Magic Guard immune!)
-      if (actor.held === 'life-orb' && Game.curHp(actor) > 0 && !ctx.ABILITIES?.isImmuneToIndirect?.(actor)) {
+      // 5. Life Orb recoil (1/10 max HP; Magic Guard & Rock Head immune!)
+      if (actor.held === 'life-orb' && !ctx.ABILITIES?.blocksHeldItem?.(actor, battle) && Game.curHp(actor) > 0 && !ctx.ABILITIES?.isImmuneToIndirect?.(actor, 'life-orb', battle)) {
         const rec = Math.max(1, Math.floor(Game.maxHp(actor) / 10));
         dealDmg ? dealDmg(actor, rec) : (actor.hp = Math.max(0, Game.curHp(actor) - rec));
         logs.push({ kind: 'lifeOrb', uid: actor.uid, damage: rec });

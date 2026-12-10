@@ -438,7 +438,7 @@
   }
 
   function stageMult(battle, mon, stat, opp = null) {
-    const ignoreStages = !!(opp && ctx.ABILITIES?.isUnlocked?.() && ctx.ABILITIES?.abilityOf?.(opp) === 'unaware');
+    const ignoreStages = !!(opp && ctx.ABILITIES?.isUnlocked?.() && (ctx.ABILITIES?.activeAbility ? ctx.ABILITIES.activeAbility(opp, battle) : ctx.ABILITIES?.abilityOf?.(opp)) === 'unaware');
     const s = ignoreStages ? 0 : getStage(battle, mon, stat);
     let mult = s ? stageToMult(s) : 1;
     // Official regional/battle weather defense bonuses: Sandstorm boosts Rock SpD; Snow/Hail boosts Ice Def
@@ -454,7 +454,7 @@
   function addStages(battle, mon, boosts, fromFoe = false) {
     const st = getBState(battle);
     if (!st || !mon?.uid) return [];
-    const effBoosts = ctx.ABILITIES?.adjustStageBoosts ? ctx.ABILITIES.adjustStageBoosts(mon, boosts, fromFoe) : boosts;
+    const effBoosts = ctx.ABILITIES?.adjustStageBoosts ? ctx.ABILITIES.adjustStageBoosts(mon, boosts, fromFoe, battle) : boosts;
     let cur = st.stages.get(mon.uid);
     if (!cur) {
       cur = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
@@ -565,24 +565,27 @@
 
     const aDex = Game.DEX[actor.id];
     const tDex = Game.DEX[target.id];
+    const aTypes = ctx.ABILITIES?.effectiveTypes ? ctx.ABILITIES.effectiveTypes(battle, actor) : aDex.types;
+    const tTypes = ctx.ABILITIES?.effectiveTypes ? ctx.ABILITIES.effectiveTypes(battle, target) : tDex.types;
+    const mType = ctx.ABILITIES?.effectiveMoveType ? ctx.ABILITIES.effectiveMoveType(actor, mv, battle) : mv.type;
     let eff = 1;
-    for (const tp of tDex.types) eff *= ctx.TYPE_CHART?.[mv.type]?.[tp] ?? 1;
-    if (ctx.ABILITIES?.adjustTypeEff) eff = ctx.ABILITIES.adjustTypeEff(actor, target, mv.type, eff);
+    for (const tp of tTypes) eff *= ctx.TYPE_CHART?.[mType]?.[tp] ?? 1;
+    if (ctx.ABILITIES?.adjustTypeEff) eff = ctx.ABILITIES.adjustTypeEff(actor, target, mType, eff, battle);
     if (eff === 0) return 0;
-    if (ctx.ABILITIES?.blocksType?.(battle, actor, target, mv.type, eff, moveKey)) return 0;
-    if (mv.type === 'ground' && ctx.HELD_ITEMS?.blocksGround?.(battle, target)) return 0;
+    if (ctx.ABILITIES?.blocksType?.(battle, actor, target, mType, eff, moveKey)) return 0;
+    if (mType === 'ground' && ctx.HELD_ITEMS?.blocksGround?.(battle, target)) return 0;
     const effClamped = Math.min(ctx.CONFIG?.TYPE_EFF_MAX || 2, Math.max(ctx.CONFIG?.TYPE_EFF_MIN || 0.25, eff));
 
     const aSt = Game.statsOf(actor);
     const tSt = Game.statsOf(target);
     const isPhys = mv.cat === 'phys';
     const burnMult = isPhys && actor.status === 'burn' ? 0.5 : 1;
-    const atk = (isPhys ? aSt.atk * burnMult : aSt.spa) * stageMult(battle, actor, isPhys ? 'atk' : 'spa');
-    const def = Math.max(1, (isPhys ? tSt.def : tSt.spd) * stageMult(battle, target, isPhys ? 'def' : 'spd'));
+    const atk = (isPhys ? aSt.atk * burnMult : aSt.spa) * stageMult(battle, actor, isPhys ? 'atk' : 'spa', target);
+    const def = Math.max(1, (isPhys ? tSt.def : tSt.spd) * stageMult(battle, target, isPhys ? 'def' : 'spd', actor));
 
-    const stab = aDex.types.includes(mv.type) ? 1.5 : 1;
+    const stab = aTypes.includes(mType) ? 1.5 : 1;
     const acc = (Game.moveAcc(moveKey, actor) || 100) / 100;
-    const wMult = weatherDamageMult(battle, mv.type, 1);
+    const wMult = weatherDamageMult(battle, mType, 1);
     const lv = Game.lvl ? Game.lvl(actor) : actor.level;
     return (((2 * lv / 5 + 2) * pw * atk / def) / 50 + 2) * stab * effClamped * wMult * acc;
   }
@@ -823,7 +826,8 @@
 
     const Game = ctx.Game;
     const rawMoves = actorMoves(actor);
-    const moves = ctx.HELD_ITEMS?.filterBattleMoves ? ctx.HELD_ITEMS.filterBattleMoves(battle, actor, rawMoves) : rawMoves;
+    const heldFiltered = ctx.HELD_ITEMS?.filterBattleMoves ? ctx.HELD_ITEMS.filterBattleMoves(battle, actor, rawMoves) : rawMoves;
+    const moves = ctx.ABILITIES?.filterBattleMoves ? ctx.ABILITIES.filterBattleMoves(battle, actor, heldFiltered) : heldFiltered;
     if (!moves.length) return null;
 
     const aMaxHp = Math.max(1, Game.maxHp(actor));
@@ -1069,7 +1073,7 @@
     const out = [];
 
     // 1. Leech Seed drain on mon (Magic Guard immune!)
-    if (st && Game.curHp(mon) > 0 && st.seeded.has(mon.uid) && !ctx.ABILITIES?.isImmuneToIndirect?.(mon)) {
+    if (st && Game.curHp(mon) > 0 && st.seeded.has(mon.uid) && !ctx.ABILITIES?.isImmuneToIndirect?.(mon, 'leech', battle)) {
       const seed = st.seeded.get(mon.uid);
       const isBossTarget = !isAlly && (battle.boss || mon.rageMax != null);
       const drain = Math.max(1, Math.floor(Game.maxHp(mon) / (isBossTarget ? 16 : 8)));
@@ -1100,9 +1104,9 @@
       if (newHp <= 0 && onKo) out.push(...onKo(battle, mon, isAlly));
     }
 
-    // 2. Sandstorm / Hail / Snow / Blizzard chip damage (1/16 max HP; Magic Guard immune!)
+    // 2. Sandstorm / Hail / Snow / Blizzard chip damage (1/16 max HP; Magic Guard & Overcoat immune!)
     const curW = activeWeather(battle);
-    if (Game.curHp(mon) > 0 && !ctx.ABILITIES?.isImmuneToIndirect?.(mon) && (curW === 'sand' || curW === 'hail' || curW === 'snow' || curW === 'blizzard')) {
+    if (Game.curHp(mon) > 0 && !ctx.ABILITIES?.isImmuneToIndirect?.(mon, 'weather', battle) && (curW === 'sand' || curW === 'hail' || curW === 'snow' || curW === 'blizzard')) {
       const w = curW;
       const types = Game.DEX[mon.id]?.types || [];
       const isIceWeather = w === 'hail' || w === 'snow' || w === 'blizzard';
