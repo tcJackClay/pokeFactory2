@@ -1532,30 +1532,24 @@
       </div>`;
     }).join('');
 
-    const hidDef = defOf(spec.hidden);
-    const hidSameAsReg = spec.reg.includes(spec.hidden);
-    const hidRow = hidDef ? `<div class="mint-card ${cur === spec.hidden ? 'cur' : ''}" style="opacity:${isHiddenUnlocked() ? 1 : .65}">
+    const hidDef = isHiddenUnlocked() ? defOf(spec.hidden) : null;
+    const hidSameAsReg = hidDef && spec.reg.includes(spec.hidden);
+    const hidRow = (hidDef && !hidSameAsReg) ? `<div class="mint-card ${cur === spec.hidden ? 'cur' : ''}">
       <div class="mint-top"><span style="font-size:22px">✦</span><div class="mint-info"><b>隐藏特性：${esc(hidDef.name)} <small style="font-weight:700;opacity:.75">[${esc(hidDef.tag || '战斗')}]</small></b><small>${esc(hidDef.desc)}</small></div></div>
-      <div class="mint-act">${!isHiddenUnlocked()
-        ? '<span class="mint-tag" style="color:#c084fc">🔒 进军合众 (Gen V) 解锁</span>'
-        : hidSameAsReg
-          ? '<span class="mint-tag cur">与常规特性相同</span>'
-          : cur === spec.hidden
-            ? `<button class="btn small outline" data-ab-patch="1" ${patchQty > 0 ? '' : 'disabled'}>🧪 膏药切回常规</button>`
-            : `<button class="btn small gold" data-ab-patch="1" ${patchQty > 0 ? '' : 'disabled'}>🧪 特性膏药觉醒</button>`}</div>
-    </div>` : `<div class="mint-card" style="opacity:.7">
-      <div class="mint-top"><span style="font-size:20px">✦</span><div class="mint-info"><b>隐藏特性：无</b><small>该物种在宝可梦正作中无隐藏特性。</small></div></div>
-    </div>`;
+      <div class="mint-act">${cur === spec.hidden
+        ? `<button class="btn small outline" data-ab-patch="1" ${patchQty > 0 ? '' : 'disabled'}>🧪 切回常规</button>`
+        : `<button class="btn small gold" data-ab-patch="1" ${patchQty > 0 ? '' : 'disabled'}>🧪 膏药觉醒</button>`}</div>
+    </div>` : '';
 
     const body = `<div class="dexcard v2">
       <div class="dc-head">
-        <h2>🧬 宝可梦特性 & 胶囊/膏药</h2>
+        <h2>🧬 特性</h2>
         <div class="dc-sum"><button class="dc-x" aria-label="关闭"><i class="dc-x-ic"></i></button></div>
       </div>
       <div class="mint-cur">
-        当前特性：<b>${curDef ? `${curDef.icon} ${esc(curDef.name)}` : '无'}</b>
+        当前：<b>${curDef ? `${curDef.icon} ${esc(curDef.name)}` : '无'}</b>
         <span class="nat-eff">${esc(curDef?.desc || '')}</span>
-        <div style="margin-top:6px;font-size:12px;opacity:.85">持有特性胶囊：<b>×${capQty}</b>（丰缘解锁）${isHiddenUnlocked() ? ` · 持有特性膏药：<b>×${patchQty}</b>（合众解锁）` : ''}</div>
+        <div style="margin-top:6px;font-size:12px;opacity:.85">胶囊 <b>×${capQty}</b>${isHiddenUnlocked() ? ` · 膏药 <b>×${patchQty}</b>` : ''}</div>
       </div>
       <div class="mint-grid">${rows}${hidRow}</div>
     </div>`;

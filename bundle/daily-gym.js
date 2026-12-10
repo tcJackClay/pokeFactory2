@@ -328,13 +328,7 @@
       return;
     }
 
-    const regionsHtml = REGIONS.map(reg => {
-      const isOpen = regionCleared(reg.key);
-      if (!isOpen) {
-        return `<div class="dg-reg dg-reg-locked">
-          <div class="dg-reg-h"><b>${reg.name}地区</b><span>🔒 通关${reg.name}联盟后解锁每日 6v6 道馆挑战（奖励 ${reg.vitamins} 瓶营养剂/场）</span></div>
-        </div>`;
-      }
+    const regionsHtml = cleared.map(reg => {
       const list = dailyChallengesForRegion(reg.key, day);
       const cards = list.map(c => {
         const leaderName = tr(c.leader);
@@ -350,13 +344,13 @@
             <img class="dg-tr" src="assets/trainers/${esc(c.sprite)}.png" alt="${esc(leaderName)}">
             <div class="dg-info">
               <b>${esc(leaderName)} <span class="dg-type" style="background:${typeMeta?.color || c.color}">${esc(typeMeta?.name || c.type)}</span></b>
-              <small>${esc(gymName)} · 满编 6 只</small>
-              <div class="dg-rew">奖励：随机努力值增强剂 <b>×${c.vitaminsCount}</b> · 荣誉币 <b>+15</b> · ${esc(typeMeta?.name || c.type)}系基因 <b>×3</b> · 35%清零树果</div>
+              <small>${esc(gymName)} · 6v6</small>
+              <div class="dg-rew">EV增强剂 <b>×${c.vitaminsCount}</b> · 荣誉币 <b>+15</b> · ${esc(typeMeta?.name || c.type)}基因 <b>×3</b></div>
             </div>
             <div class="dg-act">
               ${c.done
-                ? `<span class="dg-done-tag">✓ 今日已通关</span>`
-                : `<button class="btn primary small" data-dg-go="${esc(c.key)}">发起 6v6 挑战</button>`}
+                ? `<span class="dg-done-tag">✓ 已通关</span>`
+                : `<button class="btn primary small" data-dg-go="${esc(c.key)}">挑战</button>`}
             </div>
           </div>
           <div class="dg-team">${monsHtml}</div>
@@ -365,8 +359,8 @@
 
       return `<div class="dg-reg">
         <div class="dg-reg-h">
-          <b>${reg.name}地区 · 今日轮换道馆</b>
-          <span>已通关 ✓ · 每场掉 ${reg.vitamins} 瓶随机营养增强剂</span>
+          <b>${reg.name}地区</b>
+          <span>EV增强剂 ×${reg.vitamins}</span>
         </div>
         <div class="dg-grid">${cards}</div>
       </div>`;
@@ -375,10 +369,10 @@
     root.innerHTML = `<div class="dg-wrap">
       <div class="dg-head">
         <div>
-          <h2>🏟 每日满编道馆挑战 (6v6)</h2>
-          <small>已征服地区的道馆馆主每日轮换 2 位，满编 6 只王牌阵容；胜利必掉不可购买的努力值增强剂！</small>
+          <h2>🏟 每日道馆 (6v6)</h2>
+          <small>已通关地区每日轮换 2 位满编馆主 · 胜奖 EV 增强剂与荣誉币</small>
         </div>
-        <span class="dg-date">${day} · 今日进度 <b>${doneCount} / ${allToday.length}</b></span>
+        <span class="dg-date">${day} · <b>${doneCount}/${allToday.length}</b></span>
       </div>
       <div class="dg-bag">
         ${vitStrip}

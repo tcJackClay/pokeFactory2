@@ -13,11 +13,11 @@
   const TEXT = {
     'zh-Hans': {
       tokenName: '火箭队荣誉币',
-      title: '火箭队内部补给黑市',
-      help: '击败训练家、道馆馆主、传说头目、联机共斗战、首次遇见新图鉴或回收多余宝可梦均可获得「火箭队荣誉币」，用于兑换共斗自发信标、折扣性格薄荷、进化道具与走私稀有宝可梦。',
+      title: '火箭队黑市',
+      help: '用火箭队荣誉币兑换薄荷、物资、装备与走私精灵。',
       tabMints: '性格薄荷',
       tabItems: '养成物资',
-      tabCoop: '共斗物资',
+      tabCoop: '围剿物资',
       tabGear: '战术装备',
       tabGenes: '🧬 基因工程',
       tabMons: '走私精灵',
@@ -41,8 +41,8 @@
       beaconName: n => `${n} · 自发信标`,
       beaconBought: n => `兑换成功：获得 ${n}自发信标 ×1！`,
       dailyCap: '今日限购次数已用完！',
-      recycleTitle: '上交多余重复宝可梦换取荣誉币',
-      recycleDesc: '安全规则：自动保留队伍中、育儿屋、地下探险、总部租赁、闪光、传说/幻兽、超级进化以及每个物种等级最高的那 1 只，仅回收多余的普通重复个体（每只 +3 荣誉币）。',
+      recycleTitle: '回收多余重复宝可梦',
+      recycleDesc: '自动保留队伍、培育屋、租赁、闪光、传说/幻兽、Mega 及各物种最高级个体，其余每只 +3 荣誉币。',
       recycleCount: (n, tok) => `当前可安全回收 <b>${n}</b> 只多余宝可梦，共可得 <b>+${tok}</b> 火箭队荣誉币`,
       recycleBtn: '一键上交回收',
       recycleNone: '当前电脑中没有可安全回收的多余重复宝可梦。',
@@ -54,11 +54,11 @@
     },
     'zh-Hant': {
       tokenName: '火箭隊榮譽幣',
-      title: '火箭隊內部補給黑市',
-      help: '擊敗訓練家、道館館主、傳說頭目、聯機共鬥戰、首次遇見新圖鑑或回收多餘寶可夢均可獲得「火箭隊榮譽幣」。',
+      title: '火箭隊黑市',
+      help: '使用火箭隊榮譽幣兌換薄荷、物資、裝備與走私精靈。',
       tabMints: '性格薄荷',
       tabItems: '養成物資',
-      tabCoop: '共鬥物資',
+      tabCoop: '圍剿物資',
       tabGear: '戰術裝備',
       tabGenes: '🧬 基因工程',
       tabMons: '走私精靈',
@@ -82,8 +82,8 @@
       beaconName: n => `${n} · 自發信標`,
       beaconBought: n => `兌換成功：獲得 ${n}自發信標 ×1！`,
       dailyCap: '今日限購次數已用完！',
-      recycleTitle: '上交多餘重複寶可夢換取榮譽幣',
-      recycleDesc: '自動保留隊伍中、培育屋、地下探險、總部租賃、異色、傳說/幻獸、超級進化以及每個物種最高等級的 1 隻（每隻 +3 榮譽幣）。',
+      recycleTitle: '回收多餘重複寶可夢',
+      recycleDesc: '自動保留隊伍、培育屋、租賃、異色、傳說/幻獸、Mega 及各物種最高級個體，其餘每隻 +3 榮譽幣。',
       recycleCount: (n, tok) => `目前可安全回收 <b>${n}</b> 隻多餘寶可夢，共可得 <b>+${tok}</b> 火箭隊榮譽幣`,
       recycleBtn: '一鍵上交回收',
       recycleNone: '目前電腦中沒有可回收的多餘重複寶可夢。',
@@ -99,7 +99,7 @@
       help: 'Earn Rocket Honor Coins from Trainers, Gyms, Solo Trials, Online Co-op Raids, new Pokédex sightings, or recycling duplicate PC Pokémon.',
       tabMints: 'Mints',
       tabItems: 'Supplies',
-      tabCoop: 'Co-op Gear',
+      tabCoop: 'Raid Gear',
       tabGear: 'Held Items',
       tabGenes: '🧬 Gene Lab',
       tabMons: 'Smuggled Mons',
@@ -124,7 +124,7 @@
       beaconBought: n => `Received ${n} Host Beacon ×1!`,
       dailyCap: 'Daily purchase limit reached!',
       recycleTitle: 'Donate Duplicate Pokémon for Honor Coins',
-      recycleDesc: 'Safely keeps your team, Pension, Underground, HQ Leased, Shiny, Legendary/Mythical, Mega, and your highest-level copy of every species (+3 Honor Coins per extra duplicate).',
+      recycleDesc: 'Keeps team, Pension, Leased, Shiny, Legendary/Mythical, Mega, and highest-level per species (+3 Coins each).',
       recycleCount: (n, tok) => `Ready to recycle <b>${n}</b> extra duplicates for <b>+${tok}</b> Rocket Honor Coins`,
       recycleBtn: 'Recycle Duplicates',
       recycleNone: 'No extra duplicate Pokémon available to recycle.',
@@ -502,6 +502,11 @@
     const ks = kantoSeen();
     const pct = Math.min(100, Math.round((ks.seen / ks.total) * 100));
     const tokIc = '<img class="rm-tok-ic" src="assets/items/rocket-token.svg" alt="">';
+    const coopOn = !!(ctx.COOP_RAID?.isHubUnlocked?.());
+    const gearOn = !!(ctx.HELD_ITEMS?.isUnlocked?.());
+    if ((activeTab === 'coop' && !coopOn) || (activeTab === 'gear' && !gearOn)) {
+      activeTab = 'mints';
+    }
 
     let bodyHtml = '';
     if (activeTab === 'mints') {
@@ -535,26 +540,27 @@
       const hubOk = !ctx.COOP_RAID?.isHubUnlocked || ctx.COOP_RAID.isHubUnlocked();
       const sched = global.COOP_CATALOG?.getSchedule ? global.COOP_CATALOG.getSchedule() : null;
       const inToday = new Set(sched?.activeBossIds || []);
-      bodyHtml = `<div class="rm-grid">${entries.map((it, idx) => {
+      const unlockedEntries = entries.filter(it => {
+        if (it.kind === 'rp' || it.kind === 'pass') return hubOk;
+        const pre = ctx.COOP_RAID?.coopPrereqStatus ? ctx.COOP_RAID.coopPrereqStatus(it.id) : { ok: !!S.raidUnlocks?.[it.id] };
+        return !!pre.ok;
+      });
+      bodyHtml = `<div class="rm-grid">${unlockedEntries.map(it => {
         const key = it.kind === 'rp' ? 'rp-tonic' : it.kind === 'pass' ? 'coop-pass' : `b-${it.id}`;
         const used = st.bought[key] || 0;
         const left = Math.max(0, it.dailyMax - used);
-        const pre = (it.kind === 'rp' || it.kind === 'pass')
-          ? { ok: hubOk, lockMsg: '🔒 需先单机击败超梦解锁共斗' }
-          : (ctx.COOP_RAID?.coopPrereqStatus ? ctx.COOP_RAID.coopPrereqStatus(it.id) : { ok: !!S.raidUnlocks?.[it.id], lockMsg: tx.needTrial });
-        const unlocked = pre.ok;
-        const can = unlocked && left > 0 && tok >= it.cost;
+        const can = left > 0 && tok >= it.cost;
         if (it.kind === 'rp') {
           const curRp = ctx.COOP_RAID?.getRp ? ctx.COOP_RAID.getRp() : (S.raidRp?.val ?? 10);
-          return `<div class="rm-card ${unlocked ? '' : 'rm-locked'}">
-            <div class="rm-top"><img class="rm-ic" src="assets/items/rocket-token.svg" alt=""><div><b>${esc(tx.rpTonicName)}</b><small>${unlocked ? `RP ${curRp} · ${tx.dailyLeft(left, it.dailyMax)}` : esc(pre.lockMsg)}</small></div></div>
+          return `<div class="rm-card">
+            <div class="rm-top"><img class="rm-ic" src="assets/items/rocket-token.svg" alt=""><div><b>${esc(tx.rpTonicName)}</b><small>RP ${curRp} · ${tx.dailyLeft(left, it.dailyMax)}</small></div></div>
             <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-coop-key="rp" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
           </div>`;
         }
         if (it.kind === 'pass') {
           const ownPass = ctx.Game?.itemCount?.('coop-pass') || 0;
-          return `<div class="rm-card ${unlocked ? '' : 'rm-locked'}">
-            <div class="rm-top"><span style="font-size:24px">🎫</span><div><b>跨日特许令</b><small>${unlocked ? `强开非当日池神兽 · ${tx.owned(ownPass)} · ${tx.dailyLeft(left, it.dailyMax)}` : esc(pre.lockMsg)}</small></div></div>
+          return `<div class="rm-card">
+            <div class="rm-top"><span style="font-size:24px">🎫</span><div><b>跨日特许令</b><small>${tx.owned(ownPass)} · ${tx.dailyLeft(left, it.dailyMax)}</small></div></div>
             <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-coop-key="pass" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
           </div>`;
         }
@@ -562,44 +568,41 @@
         const src = ctx.UI?.monSrc ? ctx.UI.monSrc(it.id, false) : `assets/pokemon/${it.id}.png`;
         const owned = S.raidBeacons?.[it.id] || 0;
         const todayBadge = inToday.has(it.id) ? ' <span style="color:#fde047;font-size:10px">[今日]</span>' : '';
-        const sub = unlocked ? `${tx.owned(owned)} · ${tx.dailyLeft(left, it.dailyMax)}` : (pre.lockMsg || tx.needTrial);
-        return `<div class="rm-card ${unlocked ? '' : 'rm-locked'}">
-          <div class="rm-top"><img class="rm-mon" src="${src}" alt=""><div><b>${esc(tx.beaconName(nm))}${todayBadge}</b><small>${esc(sub)}</small></div></div>
+        return `<div class="rm-card">
+          <div class="rm-top"><img class="rm-mon" src="${src}" alt=""><div><b>${esc(tx.beaconName(nm))}${todayBadge}</b><small>${tx.owned(owned)} · ${tx.dailyLeft(left, it.dailyMax)}</small></div></div>
           <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-coop-boss="${it.id}" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
         </div>`;
       }).join('')}</div>`;
     } else if (activeTab === 'gear') {
       const HI = ctx.HELD_ITEMS;
       if (!HI) {
-        bodyHtml = '<div class="rm-recycle"><p>战术装备模块未加载。</p></div>';
+        bodyHtml = '';
       } else {
-        const groups = ['johto', 'hoenn', 'sinnoh', 'unova', 'kalos'];
+        const groups = ['johto', 'hoenn', 'sinnoh', 'unova', 'kalos'].filter(reg => HI.regionUnlocked(reg));
         bodyHtml = groups.map(reg => {
-          const regOk = HI.regionUnlocked(reg);
           const list = HI.CATALOG.filter(it => it.region === reg);
           const title = HI.REGION_NAMES[reg] || reg;
-          // Region special items: Hoenn -> Ability Capsule, Unova -> Ability Patch
           let specialCard = '';
           if (reg === 'hoenn' && ctx.ABILITIES) {
             const capOwned = ctx.Game?.itemCount?.('ability-capsule') || 0;
-            const capCan = regOk && tok >= 25;
-            specialCard = `<div class="rm-card ${regOk ? '' : 'rm-locked'}">
-              <div class="rm-top"><span style="font-size:24px">💊</span><div><b>特性胶囊</b><small>丰缘同步解锁：在常规特性 1↔2 之间自由切换 · ${tx.owned(capOwned)}</small></div></div>
+            const capCan = tok >= 25;
+            specialCard = `<div class="rm-card">
+              <div class="rm-top"><span style="font-size:24px">💊</span><div><b>特性胶囊</b><small>切换常规特性 1↔2 · ${tx.owned(capOwned)}</small></div></div>
               <button class="btn small ${capCan ? 'gold' : 'outline'}" data-rm-item="ability-capsule" data-rm-qty="1" data-rm-cost="25" ${capCan ? '' : 'disabled'}>${tokIc} ${tx.buy(25)}</button>
             </div>`;
           } else if (reg === 'unova' && ctx.ABILITIES) {
             const patOwned = ctx.Game?.itemCount?.('ability-patch') || 0;
-            const patCan = regOk && tok >= 60;
-            specialCard = `<div class="rm-card ${regOk ? '' : 'rm-locked'}">
-              <div class="rm-top"><span style="font-size:24px">🧪</span><div><b>特性膏药</b><small>合众同步解锁：直接觉醒隐藏特性（梦特）· ${tx.owned(patOwned)}</small></div></div>
+            const patCan = tok >= 60;
+            specialCard = `<div class="rm-card">
+              <div class="rm-top"><span style="font-size:24px">🧪</span><div><b>特性膏药</b><small>觉醒隐藏特性 · ${tx.owned(patOwned)}</small></div></div>
               <button class="btn small ${patCan ? 'gold' : 'outline'}" data-rm-item="ability-patch" data-rm-qty="1" data-rm-cost="60" ${patCan ? '' : 'disabled'}>${tokIc} ${tx.buy(60)}</button>
             </div>`;
           }
-          return `<div style="margin:8px 0 4px;font-size:13px;font-weight:800;opacity:.9">${esc(title)} ${regOk ? '<span style="color:#4ade80">✓ 已解锁</span>' : '<span style="color:#f4a261">🔒 进军该地区解锁</span>'}</div>
+          return `<div style="margin:8px 0 4px;font-size:13px;font-weight:800;opacity:.9">${esc(title)}</div>
           <div class="rm-grid">${specialCard}${list.map(it => {
             const owned = HI.countInBag(it.id);
-            const can = regOk && tok >= it.cost;
-            return `<div class="rm-card ${regOk ? '' : 'rm-locked'}">
+            const can = tok >= it.cost;
+            return `<div class="rm-card">
               <div class="rm-top"><span style="font-size:24px">${it.icon}</span><div><b>${esc(it.name)}</b><small>${esc(it.desc)} · ${tx.owned(owned)}</small></div></div>
               <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-gear="${it.id}" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
             </div>`;
@@ -643,20 +646,18 @@
         <h2>${esc(tx.title)}</h2>
         <span class="rm-wallet" title="${esc(tx.tokenName)}">${tokIc} <b>${tok}</b> ${esc(tx.tokenName)}</span>
       </div>
-      <div class="rm-banner">
+      ${ks.done ? '' : `<div class="rm-banner">
         <div class="rm-kanto-row">
           <span>${tx.kantoProg(ks.seen, ks.total)}</span>
           <button class="btn small outline" id="rm-toggle-missing">${esc(tx.btnMissing(ks.missing.length))}</button>
         </div>
         <div class="rm-bar"><i style="width:${pct}%"></i></div>
-        <small>${esc(ks.done ? tx.kantoDone : tx.kantoTip)}</small>
         ${missingHtml}
-      </div>
-      <div class="rm-hint">${esc(tx.earnHint)}</div>
+      </div>`}
       <div class="rm-tabs">
-        <button class="rm-tab ${activeTab === 'coop' ? 'on' : ''}" data-rm-tab="coop">${esc(tx.tabCoop)}</button>
+        ${coopOn ? `<button class="rm-tab ${activeTab === 'coop' ? 'on' : ''}" data-rm-tab="coop">${esc(tx.tabCoop)}</button>` : ''}
         <button class="rm-tab ${activeTab === 'genes' ? 'on' : ''}" data-rm-tab="genes">${esc(tx.tabGenes)}</button>
-        <button class="rm-tab ${activeTab === 'gear' ? 'on' : ''}" data-rm-tab="gear">${esc(tx.tabGear)}</button>
+        ${gearOn ? `<button class="rm-tab ${activeTab === 'gear' ? 'on' : ''}" data-rm-tab="gear">${esc(tx.tabGear)}</button>` : ''}
         <button class="rm-tab ${activeTab === 'mints' ? 'on' : ''}" data-rm-tab="mints">${esc(tx.tabMints)}</button>
         <button class="rm-tab ${activeTab === 'items' ? 'on' : ''}" data-rm-tab="items">${esc(tx.tabItems)}</button>
         <button class="rm-tab ${activeTab === 'mons' ? 'on' : ''}" data-rm-tab="mons">${esc(tx.tabMons)}</button>

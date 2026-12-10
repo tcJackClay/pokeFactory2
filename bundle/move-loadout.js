@@ -7,8 +7,8 @@
   const TEXT = {
     'zh-Hans': {
       equippedLabel: (n, max) => `已配置 <b>${n} / ${max}</b>`,
-      tip: '点击已学会的技能进行装备或卸下（最多配置 4 个出战技能，至少保留 1 个攻击技能）。',
-      footOwn: '战斗中宝可梦只会从已配置的最多 4 个技能中自动选择出招。',
+      tip: '点击切换出战招式（最多 4 个，至少 1 个攻击技）。',
+      footOwn: '战斗仅使用已配置的招式。',
       autoBtn: '自动配招',
       autoDone: '已自动配置推荐的 4 个技能。',
       errMax: '最多只能配置 4 个技能，请先取消一个已装备的技能。',
@@ -17,8 +17,8 @@
     },
     'zh-Hant': {
       equippedLabel: (n, max) => `已配置 <b>${n} / ${max}</b>`,
-      tip: '點擊已學會的招式進行裝備或卸下（最多配置 4 個出戰招式，至少保留 1 個攻擊招式）。',
-      footOwn: '戰鬥中寶可夢只會從已配置的最多 4 個招式中自動選擇出招。',
+      tip: '點擊切換出戰招式（最多 4 個，至少 1 個攻擊技）。',
+      footOwn: '戰鬥僅使用已配置的招式。',
       autoBtn: '自動配招',
       autoDone: '已自動配置推薦的 4 個招式。',
       errMax: '最多只能配置 4 個招式，請先取消一個已裝備的招式。',
@@ -27,8 +27,8 @@
     },
     en: {
       equippedLabel: (n, max) => `Equipped <b>${n} / ${max}</b>`,
-      tip: 'Click learned moves to equip or unequip them (up to 4 active moves, keep at least 1 attack move).',
-      footOwn: 'In battle, your Pokémon only chooses from its equipped moves (up to 4).',
+      tip: 'Click to toggle active moves (max 4, at least 1 attack).',
+      footOwn: 'Only equipped moves are used in battle.',
       autoBtn: 'Auto 4',
       autoDone: 'Auto-equipped recommended 4 moves.',
       errMax: 'You can equip at most 4 moves. Unequip one first.',

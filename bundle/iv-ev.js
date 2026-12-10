@@ -763,40 +763,35 @@
 
       return `<div class="ivev-modal">
         <div class="dc-head">
-          <h2>🧬 ${esc(monName)} · 个体值与努力值</h2>
+          <h2>🧬 ${esc(monName)} · 基因${evOn ? '与努力' : ''}</h2>
           <div class="dc-sum"><button class="dc-x" aria-label="关闭"><i class="dc-x-ic"></i></button></div>
         </div>
 
-        <div class="ivev-sec">
+        ${ivOn ? `<div class="ivev-sec">
           <div class="ivev-sec-h">
-            <b>个体值 (IV) · 全服「${esc(famName)}家族」基因蓝图</b>
-            <span class="ivev-tot">当前 <b>${sumStats(curIv)}</b> / ${IV_TOTAL_MAX} · 全服蓝图 <b>${sumStats(blueprint)}</b> / ${IV_TOTAL_MAX}</span>
+            <b>个体值 (IV) · ${esc(famName)}家族</b>
+            <span class="ivev-tot"><b>${sumStats(curIv)}</b>/${IV_TOTAL_MAX} · 蓝图 <b>${sumStats(blueprint)}</b>/${IV_TOTAL_MAX}</span>
           </div>
-          ${ivOn ? `
-            <div class="ivev-bars">${ivRows}</div>
-            <div class="ivev-sync-bar">
-              <span>当前荣誉币：<b>${tokens}</b>（全服提交属性基因推动家族个体值突破）</span>
-              ${deltaSum > 0
-                ? `<button class="btn primary small" id="ivev-sync-btn" ${tokens >= cost ? '' : 'disabled'}>花费 ${cost} 荣誉币同步 (+${deltaSum} IV)</button>`
-                : `<span class="ivev-synced">✓ 已同步至最新全服蓝图</span>`}
-            </div>
-          ` : `<div class="ivev-lock">🔒 推进至 Ch.5 火箭队基地解锁黑市后开放全服基因工程。</div>`}
-        </div>
+          <div class="ivev-bars">${ivRows}</div>
+          <div class="ivev-sync-bar">
+            <span>荣誉币 <b>${tokens}</b></span>
+            ${deltaSum > 0
+              ? `<button class="btn primary small" id="ivev-sync-btn" ${tokens >= cost ? '' : 'disabled'}>同步 +${deltaSum} IV (${cost}币)</button>`
+              : `<span class="ivev-synced">✓ 已同步</span>`}
+          </div>
+        </div>` : ''}
 
-        <div class="ivev-sec">
+        ${evOn ? `<div class="ivev-sec">
           <div class="ivev-sec-h">
-            <b>努力值 (EV) · 自由分配（单项上限 ${EV_STAT_MAX} · 总上限 ${EV_TOTAL_MAX} ≡ 原作 510）</b>
-            <span class="ivev-tot">已分配 <b>${evSum}</b> / ${EV_TOTAL_MAX}</span>
+            <b>努力值 (EV)</b>
+            <span class="ivev-tot"><b>${evSum}</b> / ${EV_TOTAL_MAX}</span>
           </div>
-          ${evOn ? `
-            <div class="ivev-note">⚠ 6 种原作营养增强剂与清零树果<b>严禁商店/黑市购买</b>，仅通过道馆、联盟、Mega、传说试炼、联机共斗与对战塔掉落。</div>
-            <div class="ivev-ev-list">${evRows}</div>
-            <div class="ivev-reset-bar">
-              <span class="ivev-vit"><img src="${itemIcon(EV_RESET_ITEM)}" alt="">清零树果 <b>×${resetQty}</b></span>
-              <button class="btn small outline" id="ivev-reset-all" ${(evSum > 0 && resetQty > 0) ? '' : 'disabled'}>消耗 1 颗清空全部努力值</button>
-            </div>
-          ` : `<div class="ivev-lock">🔒 征服关都并解锁「城都地区」后开放努力值与高难营养剂掉落。</div>`}
-        </div>
+          <div class="ivev-ev-list">${evRows}</div>
+          <div class="ivev-reset-bar">
+            <span class="ivev-vit"><img src="${itemIcon(EV_RESET_ITEM)}" alt="">清零树果 <b>×${resetQty}</b></span>
+            <button class="btn small outline" id="ivev-reset-all" ${(evSum > 0 && resetQty > 0) ? '' : 'disabled'}>清空全部努力值</button>
+          </div>
+        </div>` : ''}
       </div>`;
     };
 
@@ -940,7 +935,7 @@
             </div>
           </div>`;
         }).join('')
-      : `<div class="gl-empty">${famFilterOwned ? '你当前持有的家族暂无已突破蓝图——上交对应属性基因材料，或切换查看全服全部家族！' : '全服尚未触发基因突破，提交任意属性基因样本推进进度条！'}</div>`;
+      : `<div class="gl-empty">${famFilterOwned ? '已持有家族暂无蓝图突破。' : '暂无基因突破记录。'}</div>`;
 
     // Recent Breakthrough Log
     const logHtml = (st.log || []).slice(0, 8).map(e => {
@@ -953,32 +948,32 @@
     return `<div class="gl-panel">
       <div class="gl-banner">
         <div>
-          <b>🧬 火箭队全服基因工程实验室</b>
-          <p>全服玩家战斗/捕获收集 18 种属性基因样本并上交总部，推进对应属性研发进度条；每次突破随机提升该属性下某个宝可梦家族的 <b>个体值蓝图 (0~31)</b>！每上交 5 份回馈 +1 荣誉币。</p>
+          <b>🧬 全服基因工程</b>
+          <p>上交属性基因推进家族个体值蓝图突破，每 5 份回馈 +1 荣誉币。</p>
         </div>
         <div class="gl-stats">
-          <span>全服累计样本：<b>${st.totalSubmitted || 0}</b></span>
-          <span>全服突破次数：<b>${st.breakthroughs || 0}</b></span>
-          <span>我的贡献：<b>${st.myContrib?.total || 0}</b></span>
+          <span>全服样本 <b>${st.totalSubmitted || 0}</b></span>
+          <span>突破 <b>${st.breakthroughs || 0}</b></span>
+          <span>我的贡献 <b>${st.myContrib?.total || 0}</b></span>
         </div>
       </div>
 
       <div class="gl-sec-h">
-        <b>一、上交 18 属性基因样本（全服共享进度）</b>
-        <button class="btn small outline" id="gl-refresh-btn">刷新全服进度</button>
+        <b>属性基因上交</b>
+        <button class="btn small outline" id="gl-refresh-btn">刷新</button>
       </div>
       <div class="gl-type-grid">${typeCards}</div>
 
       <div class="gl-sec-h" style="margin-top:14px">
-        <b>二、全服家族个体值蓝图（花费荣誉币同步到自己的宝可梦）</b>
+        <b>家族个体值蓝图</b>
         <div style="display:flex;gap:6px;align-items:center">
-          <button class="btn small outline" id="gl-toggle-owned">${famFilterOwned ? '仅看已持有家族' : '查看全服全部家族'}</button>
-          ${teamSyncable.length ? `<button class="btn small gold" id="gl-sync-team">一键同步当前队伍 (${teamSyncCost}币)</button>` : ''}
+          <button class="btn small outline" id="gl-toggle-owned">${famFilterOwned ? '仅已持有' : '全部家族'}</button>
+          ${teamSyncable.length ? `<button class="btn small gold" id="gl-sync-team">同步全队 (${teamSyncCost}币)</button>` : ''}
         </div>
       </div>
       <div class="gl-fam-list">${famHtml}</div>
 
-      ${logHtml ? `<div class="gl-log"><b>📡 全服最近基因突破播报</b><ul>${logHtml}</ul></div>` : ''}
+      ${logHtml ? `<div class="gl-log"><b>📡 最近突破</b><ul>${logHtml}</ul></div>` : ''}
     </div>`;
   }
 

@@ -92,6 +92,10 @@
 
 
 /* === POKEFACTORY TEAM ROCKET CONQUEST THEME === */
+/* PokeFactory Team Rocket Conquest & UI Cleanup */
+.side-nav .nav-theme{display:block;font-size:10px;line-height:1.15;color:var(--gold,#f59e0b);opacity:.9;font-weight:600;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:118px}
+.side-nav .nav-theme:empty{display:none}
+.side-nav button[hidden],.side-nav .nav-grp[hidden]{display:none!important}
 .ti-rocket-sub{margin:8px auto 0;padding:4px 14px;border-radius:999px;background:linear-gradient(135deg,#1b1b22 0%,#3a0d16 100%);border:2px solid #e63946;color:#ffd166;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;box-shadow:0 3px 0 rgba(0,0,0,.45);display:inline-flex;align-items:center;gap:6px}
 .ti-rocket-sub .tr-r{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#e63946;color:#fff;font-weight:900;font-size:13px;line-height:1;box-shadow:0 1px 0 #1b1b22}
 .lab-pick{flex-wrap:wrap;justify-content:center;gap:var(--s3);max-width:min(92vw,760px)}

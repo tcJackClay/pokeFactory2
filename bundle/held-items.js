@@ -54,35 +54,35 @@
 
     // ── Tier 2: Hoenn (Gen III — Sustain, Berries & First Choice Item) ──
     { id: 'shell-bell',      region: 'hoenn',  cost: 28, icon: '🔔', name: '贝壳之铃',       consumable: false, desc: '造成伤害后回复 1/8 伤害量 HP' },
-    { id: 'choice-band',     region: 'hoenn',  cost: 42, icon: '🥊', name: '讲究头带',       consumable: false, desc: '物攻 ×1.5，但单场战斗锁定首次使用的招式' },
-    { id: 'sitrus-berry',    region: 'hoenn',  cost: 6,  icon: '🍋', name: '文柚果(消耗)',   consumable: true,  desc: 'HP ≤ 50% 时立即回复 25% HP（消耗品，支持自动续装）' },
-    { id: 'lum-berry',       region: 'hoenn',  cost: 6,  icon: '🫐', name: '木子果(消耗)',   consumable: true,  desc: '中异常状态时立即治愈（消耗品，支持自动续装）' },
-    { id: 'white-herb',      region: 'hoenn',  cost: 8,  icon: '🌱', name: '白色香草(消耗)', consumable: true,  desc: '能力下降时立即复原（消耗品，支持自动续装）' },
+    { id: 'choice-band',     region: 'hoenn',  cost: 42, icon: '🥊', name: '讲究头带',       consumable: false, desc: '物攻 ×1.5，锁定首招' },
+    { id: 'sitrus-berry',    region: 'hoenn',  cost: 6,  icon: '🍋', name: '文柚果',         consumable: true,  desc: '[消耗] HP≤50% 回 25% HP' },
+    { id: 'lum-berry',       region: 'hoenn',  cost: 6,  icon: '🫐', name: '木子果',         consumable: true,  desc: '[消耗] 立即治愈异常状态' },
+    { id: 'white-herb',      region: 'hoenn',  cost: 8,  icon: '🌱', name: '白色香草',       consumable: true,  desc: '[消耗] 复原下降的能力' },
 
     // ── Tier 3: Sinnoh (Gen IV — Competitive Core + Weather Rocks!) ──
-    { id: 'life-orb',        region: 'sinnoh', cost: 48, icon: '🔴', name: '生命宝珠',       consumable: false, desc: '所有攻击伤害 ×1.3，每次命中自损 1/10 最大 HP' },
-    { id: 'choice-specs',    region: 'sinnoh', cost: 45, icon: '👓', name: '讲究眼镜',       consumable: false, desc: '特攻 ×1.5，但单场战斗锁定首次使用的招式' },
-    { id: 'choice-scarf',    region: 'sinnoh', cost: 45, icon: '🧣', name: '讲究围巾',       consumable: false, desc: '速度 ×1.5，但单场战斗锁定首次使用的招式' },
-    { id: 'focus-sash',      region: 'sinnoh', cost: 10, icon: '🎀', name: '气势披带(消耗)', consumable: true,  desc: '满血受致命伤害必留 1 HP（消耗品，支持自动续装）' },
-    { id: 'expert-belt',     region: 'sinnoh', cost: 36, icon: '🥋', name: '达人带',         consumable: false, desc: '效果绝佳（≥2×）招式伤害额外 ×1.2' },
-    { id: 'black-sludge',    region: 'sinnoh', cost: 32, icon: '🟣', name: '黑色污泥',       consumable: false, desc: '毒系每回合末回复 1/16 HP（非毒系反扣血）' },
-    { id: 'wide-lens',       region: 'sinnoh', cost: 28, icon: '🔍', name: '广角镜',         consumable: false, desc: '所有招式命中率 ×1.1' },
-    { id: 'damp-rock',       region: 'sinnoh', cost: 30, icon: '💧', name: '潮湿岩石',       consumable: false, weatherRock: 'rain', desc: '求雨/降雨持续时间延长至 8 回合（全图天气 8 分钟）' },
-    { id: 'heat-rock',       region: 'sinnoh', cost: 30, icon: '☀️', name: '炽热岩石',       consumable: false, weatherRock: 'sun',  desc: '大晴天/日照持续时间延长至 8 回合（全图天气 8 分钟）' },
-    { id: 'smooth-rock',     region: 'sinnoh', cost: 30, icon: '🏜️', name: '沙沙岩石',       consumable: false, weatherRock: 'sand', desc: '沙暴/扬沙持续时间延长至 8 回合（全图天气 8 分钟）' },
-    { id: 'icy-rock',        region: 'sinnoh', cost: 30, icon: '❄️', name: '冰冷岩石',       consumable: false, weatherRock: 'hail', desc: '冰雹/降雪持续时间延长至 8 回合（全图天气 8 分钟）' },
+    { id: 'life-orb',        region: 'sinnoh', cost: 48, icon: '🔴', name: '生命宝珠',       consumable: false, desc: '伤害 ×1.3，命中自损 1/10 HP' },
+    { id: 'choice-specs',    region: 'sinnoh', cost: 45, icon: '👓', name: '讲究眼镜',       consumable: false, desc: '特攻 ×1.5，锁定首招' },
+    { id: 'choice-scarf',    region: 'sinnoh', cost: 45, icon: '🧣', name: '讲究围巾',       consumable: false, desc: '速度 ×1.5，锁定首招' },
+    { id: 'focus-sash',      region: 'sinnoh', cost: 10, icon: '🎀', name: '气势披带',       consumable: true,  desc: '[消耗] 满血致命伤必留 1 HP' },
+    { id: 'expert-belt',     region: 'sinnoh', cost: 36, icon: '🥋', name: '达人带',         consumable: false, desc: '效果绝佳伤害 ×1.2' },
+    { id: 'black-sludge',    region: 'sinnoh', cost: 32, icon: '🟣', name: '黑色污泥',       consumable: false, desc: '毒系每回合回 1/16 HP' },
+    { id: 'wide-lens',       region: 'sinnoh', cost: 28, icon: '🔍', name: '广角镜',         consumable: false, desc: '招式命中率 ×1.1' },
+    { id: 'damp-rock',       region: 'sinnoh', cost: 30, icon: '💧', name: '潮湿岩石',       consumable: false, weatherRock: 'rain', desc: '雨天延至 8 回合 / 3.5 分' },
+    { id: 'heat-rock',       region: 'sinnoh', cost: 30, icon: '☀️', name: '炽热岩石',       consumable: false, weatherRock: 'sun',  desc: '晴天延至 8 回合 / 3.5 分' },
+    { id: 'smooth-rock',     region: 'sinnoh', cost: 30, icon: '🏜️', name: '沙沙岩石',       consumable: false, weatherRock: 'sand', desc: '沙暴延至 8 回合 / 3.5 分' },
+    { id: 'icy-rock',        region: 'sinnoh', cost: 30, icon: '❄️', name: '冰冷岩石',       consumable: false, weatherRock: 'hail', desc: '冰雹延至 8 回合 / 3.5 分' },
 
     // ── Tier 4: Unova (Gen V — Defensive & Niche Meta) ──
-    { id: 'eviolite',        region: 'unova',  cost: 44, icon: '💎', name: '进化奇石',       consumable: false, desc: '尚可进化的宝可梦防御与特防 ×1.5' },
-    { id: 'rocky-helmet',    region: 'unova',  cost: 40, icon: '⛑️', name: '凹凸头盔',       consumable: false, desc: '受物理攻击时反伤攻击方 1/6 最大 HP' },
-    { id: 'air-balloon',     region: 'unova',  cost: 10, icon: '🎈', name: '气球(消耗)',     consumable: true,  desc: '免疫地面系招式，受攻击后破裂（消耗品，支持自动续装）' },
-    { id: 'metronome-held',  region: 'unova',  cost: 34, icon: '🎵', name: '节拍器',         consumable: false, desc: '连续使用同一招式每回合增伤 +20%（最高 ×2.0）' },
+    { id: 'eviolite',        region: 'unova',  cost: 44, icon: '💎', name: '进化奇石',       consumable: false, desc: '未最终进化双防 ×1.5' },
+    { id: 'rocky-helmet',    region: 'unova',  cost: 40, icon: '⛑️', name: '凹凸头盔',       consumable: false, desc: '受物攻反伤 1/6 最大 HP' },
+    { id: 'air-balloon',     region: 'unova',  cost: 10, icon: '🎈', name: '气球',           consumable: true,  desc: '[消耗] 免疫地面系，受击破裂' },
+    { id: 'metronome-held',  region: 'unova',  cost: 34, icon: '🎵', name: '节拍器',         consumable: false, desc: '连用同招每回合 +20%（上限×2）' },
 
     // ── Tier 5: Kalos (Gen VI — Endgame Counters & Signature Gear) ──
-    { id: 'assault-vest',    region: 'kalos',  cost: 50, icon: '🦺', name: '突击背心',       consumable: false, desc: '特防 ×1.5，自动战斗禁用变化技（4 攻手神器）' },
-    { id: 'weakness-policy', region: 'kalos',  cost: 12, icon: '⚡', name: '弱点保险(消耗)', consumable: true,  desc: '受克制攻击存活时物攻与特攻 +2 阶（消耗品，支持自动续装）' },
-    { id: 'light-ball',      region: 'kalos',  cost: 45, icon: '⚡', name: '电气球',         consumable: false, species: [25],       desc: '皮卡丘专属：物攻与特攻 ×2.0' },
-    { id: 'thick-club',      region: 'kalos',  cost: 45, icon: '🦴', name: '粗骨头',         consumable: false, species: [104, 105], desc: '卡拉卡拉/嘎啦嘎啦专属：物攻 ×2.0' },
+    { id: 'assault-vest',    region: 'kalos',  cost: 50, icon: '🦺', name: '突击背心',       consumable: false, desc: '特防 ×1.5，禁用变化技' },
+    { id: 'weakness-policy', region: 'kalos',  cost: 12, icon: '⚡', name: '弱点保险',       consumable: true,  desc: '[消耗] 受克制存活双攻 +2 阶' },
+    { id: 'light-ball',      region: 'kalos',  cost: 45, icon: '⚡', name: '电气球',         consumable: false, species: [25],       desc: '皮卡丘双攻 ×2.0' },
+    { id: 'thick-club',      region: 'kalos',  cost: 45, icon: '🦴', name: '粗骨头',         consumable: false, species: [104, 105], desc: '卡拉卡拉系物攻 ×2.0' },
   ];
 
   const BY_ID = Object.fromEntries(CATALOG.map(x => [x.id, x]));
@@ -116,9 +116,9 @@
     kalos: '#3b82f6',
   };
   const SPECIAL_ITEMS = {
-    'ability-capsule': { icon: '💊', color: '#10b981', desc: '在宝可梦详情卡使用，可于双常规特性物种的常规特性 1 ↔ 2 之间自由切换（丰缘解锁）。' },
-    'ability-patch':   { icon: '🧬', color: '#a855f7', desc: '在宝可梦详情卡使用，唤醒拥有隐藏特性物种的梦境隐藏特性（合众解锁）。' },
-    'coop-pass':       { icon: '🎫', color: '#ef4444', desc: '联合共斗大厅使用，可突破当日轮换限制强开任意已解锁传说/幻兽房间。' },
+    'ability-capsule': { icon: '💊', color: '#10b981', desc: '详情卡使用：切换常规特性 1↔2。' },
+    'ability-patch':   { icon: '🧬', color: '#a855f7', desc: '详情卡使用：觉醒隐藏特性。' },
+    'coop-pass':       { icon: '🎫', color: '#ef4444', desc: '围剿大厅使用：强开非当日池神兽房间。' },
   };
   const iconCache = new Map();
 
@@ -149,7 +149,7 @@
     if (id && BY_ID[id]) {
       const def = BY_ID[id];
       const reg = REGION_NAMES[def.region] || def.region;
-      return `【携带道具 · ${reg}】${def.desc}（在宝可梦详情卡「装备」槽穿戴）`;
+      return `【${reg}】${def.desc}`;
     }
     if (SPECIAL_ITEMS[key]) return SPECIAL_ITEMS[key].desc;
     return '';
@@ -557,18 +557,19 @@
     const curDef = heldDef(mon);
     const ownedList = CATALOG.filter(it => countInBag(it.id) > 0 || mon.held === it.id);
 
-    // Matching Mega Stones (Kalos Gen VI Special Held Items!)
-    const matchingGems = MG?.isUnlocked?.() ? (MG.gemsForSpecies(mon.id) || []) : [];
+    // Matching Mega Stones (Kalos Gen VI Special Held Items — show ONLY owned/equipped!)
+    const matchingGems = MG?.isUnlocked?.()
+      ? (MG.gemsForSpecies(mon.id) || []).filter(g => MG.hasGemInPool(g.key) || curGemKey === g.key)
+      : [];
     const megaSection = matchingGems.length ? `
       ${MG.energyBarHTML()}
       <div class="mint-grid" style="margin-bottom:10px">${matchingGems.map(g => {
         const gName = MG.gemDisplayName(g.key);
-        const owned = MG.hasGemInPool(g.key);
         const cal = MG.isGemCalibrated(g.key);
         const isCur = curGemKey === g.key;
-        return `<div class="mint-card ${owned ? 'has' : ''} ${isCur ? 'cur' : ''}" style="border-left-color:#c084fc">
-          <div class="mint-top"><span style="font-size:22px">💎</span><div class="mint-info"><b>${esc(gName)}</b><small>${cal ? `已解封 · 单场耗能 ${MG.BATTLE_COST}` : `首次解封需 ${MG.CALIBRATE_COST} 能量`} · ${owned ? '已持有' : '未持有'}</small></div></div>
-          <div class="mint-act">${isCur ? '<span class="mint-tag cur">✓ 已装备</span>' : `<button class="btn small gold" data-held-mega="${g.key}" ${owned ? '' : 'disabled'}>${cal ? '装备' : `耗能${MG.CALIBRATE_COST}解封并装备`}</button>`}</div>
+        return `<div class="mint-card has ${isCur ? 'cur' : ''}" style="border-left-color:#c084fc">
+          <div class="mint-top"><span style="font-size:22px">💎</span><div class="mint-info"><b>${esc(gName)}</b><small>${cal ? `单场耗能 ${MG.BATTLE_COST}` : `解封需 ${MG.CALIBRATE_COST} 能量`}</small></div></div>
+          <div class="mint-act">${isCur ? '<span class="mint-tag cur">✓ 已装备</span>' : `<button class="btn small gold" data-held-mega="${g.key}">${cal ? '装备' : `解封并装备 (${MG.CALIBRATE_COST})`}</button>`}</div>
         </div>`;
       }).join('')}</div>` : '';
 
@@ -576,18 +577,18 @@
       ? `💎 ${esc(MG.gemDisplayName(curGemKey))}`
       : (curDef ? `${curDef.icon} ${esc(curDef.name)}` : '未装备');
     const curDesc = isWearingMega
-      ? 'Mega 特殊携带道具：能量充足时战斗自动触发超级进化（战后恢复原形态）'
+      ? '战斗耗能自动超级进化，战后恢复'
       : (curDef ? curDef.desc : '');
 
     const body = `<div class="dexcard v2 held-modal">
       <div class="dc-head">
-        <h2>🎒 宝可梦道具装备</h2>
+        <h2>🎒 道具装备</h2>
         <div class="dc-sum"><button class="dc-x" aria-label="关闭"><i class="dc-x-ic"></i></button></div>
       </div>
       <div class="mint-cur">
-        当前装备：<b>${curLabel}</b>
+        当前：<b>${curLabel}</b>
         ${(curDef || isWearingMega) ? `<span class="nat-eff">${esc(curDesc)}</span> <button class="btn small outline" data-held-off="1">卸下</button>` : ''}
-        <label class="la-chk" style="margin-top:8px"><input type="checkbox" data-held-auto="1" ${mon.autoRestock !== false ? 'checked' : ''}><span>消耗类道具触发后自动从背包续装（库存不足时清空提示）</span></label>
+        <label class="la-chk" style="margin-top:8px"><input type="checkbox" data-held-auto="1" ${mon.autoRestock !== false ? 'checked' : ''}><span>消耗品自动续装</span></label>
       </div>
       ${megaSection}
       <div class="mint-grid">
@@ -598,7 +599,7 @@
             <div class="mint-top"><span style="font-size:22px">${it.icon}</span><div class="mint-info"><b>${esc(it.name)}</b><small>${esc(it.desc)}</small></div><span class="mint-qty">×${qty}</span></div>
             <div class="mint-act">${isCur ? '<span class="mint-tag cur">✓ 已装备</span>' : `<button class="btn small gold" data-held-pick="${it.id}">装备</button>`}</div>
           </div>`;
-        }).join('') : `<div style="grid-column:1/-1;padding:18px;text-align:center;opacity:.75">背包中暂无可用常规战术装备，请前往「火箭队黑市 → 战术装备」用荣誉币兑换！</div>`}
+        }).join('') : `<div style="grid-column:1/-1;padding:18px;text-align:center;opacity:.75">背包暂无可用装备，可前往黑市兑换。</div>`}
       </div>
     </div>`;
 

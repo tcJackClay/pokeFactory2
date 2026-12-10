@@ -588,7 +588,7 @@
           <div class="pf-dev-sec-t">🚀 快捷切屏</div>
           <div class="pf-dev-grid-3">
             <button class="pf-dev-btn" data-act="jump" data-val="adventure">⚔ 冒险</button>
-            <button class="pf-dev-btn" data-act="jump" data-val="coop">🛰 联合共斗</button>
+            <button class="pf-dev-btn" data-act="jump" data-val="coop">🛰 围剿</button>
             <button class="pf-dev-btn" data-act="jump" data-val="dailygym">🏟 每日道馆</button>
             <button class="pf-dev-btn" data-act="jump" data-val="gems">💎 超级石</button>
             <button class="pf-dev-btn" data-act="jump" data-val="team">🎒 队伍/PC</button>

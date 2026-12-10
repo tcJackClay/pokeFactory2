@@ -133,7 +133,7 @@
     const reqs = COOP_HOST_PREREQS[id] || [];
     const missingHostIds = reqs.filter(r => !hasHostClear(r));
     if (!hubOk) {
-      return { ok: false, hubOk: false, trialOk, missingHostIds, lockMsg: '🔒 需先在本机单机试炼击败超梦解锁联合共斗' };
+      return { ok: false, hubOk: false, trialOk, missingHostIds, lockMsg: '🔒 需先单机击败超梦解锁围剿' };
     }
     if (!trialOk) {
       return { ok: false, hubOk: true, trialOk: false, missingHostIds, lockMsg: '🔒 需先通过本机单机试炼解锁' };
@@ -260,7 +260,7 @@
       );
     } else {
       ctx.UI?.toast?.(
-        `✓ 再次压制 ${boss.name} 单机试炼！获得火箭队荣誉币 +${coins}（前往「联合共斗」收集 ${boss.shardName}）。`,
+        `✓ 再次压制 ${boss.name} 单机试炼！获得荣誉币 +${coins}（前往「围剿」收集 ${boss.shardName}）。`,
         ctx.UI?.monSrc?.(id, false),
         'reward'
       );
@@ -837,7 +837,7 @@
         return;
       }
     } else if (!isHubUnlocked()) {
-      ctx.UI?.toast?.('🔒 需先在本机单机试炼中解锁并击败超梦，才可参与联合共斗！', null, 'error');
+      ctx.UI?.toast?.('🔒 需先单机击败超梦解锁围剿！', null, 'error');
       return;
     }
     const sched = currentSchedule();
@@ -991,26 +991,27 @@
     const bagPasses = getPassItems();
     const canCrossDay = freeLeft > 0 || bagPasses > 0;
 
-    // Filter boss IDs cleanly (default: Today's Active Pool -> 8~11 cards instead of 54!)
+    // Show ONLY unlocked Bosses (hide locked targets cleanly!)
+    const unlockedAll = ALL_BOSS_IDS.filter(id => isUnlocked(id));
+    const unlockedToday = (sched.activeBossIds || KANTO_BOSS_IDS).filter(id => !!COOP_BOSSES[id] && isUnlocked(id));
     let visibleIds = [];
     if (lobbyFilter === 'today') {
-      visibleIds = (sched.activeBossIds || KANTO_BOSS_IDS).filter(id => !!COOP_BOSSES[id]);
+      visibleIds = unlockedToday;
     } else if (lobbyFilter === 'all') {
-      visibleIds = ALL_BOSS_IDS.slice();
+      visibleIds = unlockedAll;
     } else {
-      visibleIds = ALL_BOSS_IDS.filter(id => COOP_BOSSES[id]?.region === lobbyFilter);
+      visibleIds = unlockedAll.filter(id => COOP_BOSSES[id]?.region === lobbyFilter);
     }
 
-    const filterBtns = [
-      { k: 'today', lbl: `${sched.isWeekend ? '🔥 本期周末池' : '📅 今日池'} (${(sched.activeBossIds || []).length})` },
-      { k: 'kanto', lbl: '关都 (5)' },
-      { k: 'johto', lbl: '城都 (6)' },
-      { k: 'hoenn', lbl: '丰缘 (10)' },
-      { k: 'sinnoh', lbl: '神奥 (14)' },
-      { k: 'unova', lbl: '合众 (13)' },
-      { k: 'kalos', lbl: '卡洛斯 (6)' },
-      { k: 'all', lbl: `全部 (${ALL_BOSS_IDS.length})` },
-    ].map(f => `<button class="btn small ${lobbyFilter === f.k ? 'gold' : 'outline'}" data-cp-filter="${f.k}">${esc(f.lbl)}</button>`).join('');
+    const filterDefs = [
+      { k: 'today', lbl: `${sched.isWeekend ? '🔥 周末主题' : '今日池'} (${unlockedToday.length})`, show: true },
+      ...['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos'].map(reg => {
+        const cnt = unlockedAll.filter(id => COOP_BOSSES[id]?.region === reg).length;
+        return { k: reg, lbl: `${REGION_LABELS[reg]} (${cnt})`, show: cnt > 0 };
+      }),
+      { k: 'all', lbl: `全部 (${unlockedAll.length})`, show: unlockedAll.length > 0 },
+    ].filter(f => f.show);
+    const filterBtns = filterDefs.map(f => `<button class="btn small ${lobbyFilter === f.k ? 'gold' : 'outline'}" data-cp-filter="${f.k}">${esc(f.lbl)}</button>`).join('');
 
     const hostCards = visibleIds.map(id => {
       const b = COOP_BOSSES[id];
@@ -1073,14 +1074,11 @@
 
     const bannerHtml = `<div class="cp-sched-banner ${sched.isWeekend ? 'weekend' : ''}">
       <div class="cp-sched-top">
-        <div>
-          <b>${sched.icon} ${esc(sched.title)}</b>
-          <small>${esc(sched.desc)}</small>
-        </div>
+        <div><b>${sched.icon} ${esc(sched.title)}</b></div>
         <div class="cp-sched-meta">
-          <span class="cp-res-pill">${esc(sched.resonanceLabel)}（对应目标 +20% 荣誉币与基因，全天不锁入场）</span>
-          <span class="cp-pass-pill">🎫 跨日特许：本周免费 <b>${freeLeft}/${freeMax}</b> · 背包 <b>${bagPasses}</b></span>
-          <button class="btn small outline" id="cp-cal-btn">${showCalendar ? '收起 5+2 周历' : '📅 查看 5+2 周历'}</button>
+          <span class="cp-res-pill">${sched.resonancePhase === 'day' ? '☀️ 白昼+20%' : '🌙 暗夜+20%'}</span>
+          <span class="cp-pass-pill">🎫 跨日 ${freeLeft}/${freeMax}${bagPasses ? ` (+${bagPasses})` : ''}</span>
+          <button class="btn small outline" id="cp-cal-btn">${showCalendar ? '收起日历' : '📅 排期日历'}</button>
         </div>
       </div>
       ${renderCalendarBox(sched)}
@@ -1129,12 +1127,12 @@
       </div>
       ${myHtml}
       <div class="cp-sec">
-        <h3>自发共斗开房（必得 🔴 自发红箱 · 全 54 神兽轮换）</h3>
+        <h3>自发围剿</h3>
         <div class="cp-filter-bar">${filterBtns}</div>
-        <div class="cp-boss-grid">${hostCards}</div>
+        <div class="cp-boss-grid">${hostCards || '<div class="cp-empty">当前池暂无已解锁目标，切换其他筛选或先通关对应单机试炼。</div>'}</div>
       </div>
       <div class="cp-sec">
-        <h3>全服实时救援大厅（打满 10% 必得 🔵 蓝箱 · 救援不受今日池限制）</h3>
+        <h3>救援大厅</h3>
         <div class="cp-room-list">${pubHtml}</div>
       </div>
     `;
@@ -1270,20 +1268,18 @@
       </div>`;
     };
 
+    const armOwnedIds = ALL_BOSS_IDS.filter(id => getArmoryEntry(id) || getShards(id) > 0 || isUnlocked(id));
     const armFilterBtns = [
-      { k: 'owned', lbl: '已建档 / 有碎片' },
-      { k: 'kanto', lbl: '关都 (5)' },
-      { k: 'johto', lbl: '城都 (6)' },
-      { k: 'hoenn', lbl: '丰缘 (10)' },
-      { k: 'sinnoh', lbl: '神奥 (14)' },
-      { k: 'unova', lbl: '合众 (13)' },
-      { k: 'kalos', lbl: '卡洛斯 (6)' },
-    ].map(f => `<button class="btn small ${armoryFilter === f.k ? 'gold' : 'outline'}" data-cp-arm-filter="${f.k}">${esc(f.lbl)}</button>`).join('');
+      { k: 'owned', lbl: `已解锁 (${armOwnedIds.length})`, show: true },
+      ...['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos'].map(reg => {
+        const cnt = armOwnedIds.filter(id => COOP_BOSSES[id]?.region === reg).length;
+        return { k: reg, lbl: `${REGION_LABELS[reg]} (${cnt})`, show: cnt > 0 };
+      }),
+    ].filter(f => f.show).map(f => `<button class="btn small ${armoryFilter === f.k ? 'gold' : 'outline'}" data-cp-arm-filter="${f.k}">${esc(f.lbl)}</button>`).join('');
 
     let armIds = armoryFilter === 'owned'
-      ? ALL_BOSS_IDS.filter(id => getArmoryEntry(id) || getShards(id) > 0 || isUnlocked(id))
-      : ALL_BOSS_IDS.filter(id => COOP_BOSSES[id]?.region === armoryFilter);
-    if (!armIds.length && armoryFilter === 'owned') armIds = KANTO_BOSS_IDS;
+      ? armOwnedIds
+      : armOwnedIds.filter(id => COOP_BOSSES[id]?.region === armoryFilter);
 
     const cards = armIds.map(id => {
       const b = COOP_BOSSES[id];
@@ -1353,10 +1349,7 @@
     }).join('');
 
     return `
-      <div class="cp-arm-note">
-        <b>火箭队总部武器库规则：</b>全账号最多同时在租 <b>1 只 Tier S + 1 只 Tier A</b>（租出即 <b>Lv.100 满级</b>，现实时间倒计时，可随时提前归还换租）。<br/>
-        ⚠ 租赁神兽可用于道馆、四天王及其他神兽的联机共斗战，但<b>严格禁止带入「本机神兽单机试炼」</b>，不可入育儿屋/黑市回收/交易。
-      </div>
+      <div class="cp-arm-note">最多同时在租 <b>1 只 Tier S + 1 只 Tier A</b>（Lv.100，可随时归还；禁入单机试炼/培育屋/交易）。</div>
       <div class="cp-slot-grid">
         ${slotBox('S', leases.S)}
         ${slotBox('A', leases.A)}
@@ -1381,16 +1374,21 @@
         ? renderArmoryTab(tokIc)
         : renderLobbyTab(tokIc);
 
+    const sched = currentSchedule();
+    const themeTabLabel = sched.isWeekend
+      ? `${sched.icon} ${sched.theme?.name || '周末主题'}`
+      : `${sched.icon} ${(sched.title?.split('·')[1] || sched.title || '今日围剿').trim()}`;
+
     root.innerHTML = `<div class="map-region cp-panel" style="--c:#e63946">
       <div class="map-head">
         <img class="rm-head-ic" src="assets/items/rocket-token.svg" alt="">
-        <h2>火箭队联合共斗 & 总部武器库</h2>
+        <h2>围剿</h2>
         <span class="rm-wallet">${tokIc} <b>${tok}</b> 荣誉币 · <b>RP ${rp}/10</b></span>
       </div>
       <div class="rm-tabs">
-        <button class="rm-tab ${activeTab === 'lobby' ? 'on' : ''}" data-cp-tab="lobby">联合共斗大厅</button>
-        <button class="rm-tab ${activeTab === 'room' ? 'on' : ''}" data-cp-tab="room" ${currentRoom ? '' : 'disabled'}>共斗战线${currentRoom ? ` (${currentRoom.hpPct}%)` : ''}</button>
-        <button class="rm-tab ${activeTab === 'armory' ? 'on' : ''}" data-cp-tab="armory">总部武器库 (Lv.100 租赁)</button>
+        <button class="rm-tab ${activeTab === 'lobby' ? 'on' : ''}" data-cp-tab="lobby">${esc(themeTabLabel)}</button>
+        ${currentRoom ? `<button class="rm-tab ${activeTab === 'room' ? 'on' : ''}" data-cp-tab="room">⚔ 战线 (${currentRoom.hpPct}%)</button>` : ''}
+        <button class="rm-tab ${activeTab === 'armory' ? 'on' : ''}" data-cp-tab="armory">🏛 总部武器库</button>
       </div>
       ${body}
     </div>`;
@@ -1593,7 +1591,7 @@
 
   function enter() {
     if (!isHubUnlocked()) {
-      ctx.UI?.toast?.('🔒 请先在本机单机试炼中解锁并击败超梦，即可开启「联合共斗」！', null, 'error');
+      ctx.UI?.toast?.('🔒 需先单机击败超梦解锁「围剿」！', null, 'error');
       ctx.App?.show?.('adventure');
       return;
     }
