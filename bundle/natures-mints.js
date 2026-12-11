@@ -357,21 +357,6 @@
         ITEM_NAMES[mintId(k)] = mintName(k);
       }
     }
-    if (CONFIG && Array.isArray(CONFIG.SHOP)) {
-      const existing = new Set(CONFIG.SHOP.map(x => x.id));
-      for (const k of MINT_KEYS) {
-        const id = mintId(k);
-        if (existing.has(id)) continue;
-        CONFIG.SHOP.push({
-          id,
-          kind: 'item',
-          cat: 'mint',
-          price: MINT_PRICE,
-          qty: true,
-          desc: mintDesc(k),
-        });
-      }
-    }
   }
 
   function refreshLocalizedNames() {

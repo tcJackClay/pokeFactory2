@@ -156,25 +156,23 @@
     { item: 'mint-serious', cost: 8  },
   ];
 
+  // High-value supplies exclusive/discounted for Rocket Honor Coins (no regular Pokéballs or basic ₽ stones!)
   const SUPPLY_CATALOG = [
-    { item: 'exp-candy-m',  qty: 2, cost: 8  },
-    { item: 'exp-candy-xl', qty: 1, cost: 18 },
-    { item: 'exp-candy-big',qty: 1, cost: 30 },
-    { item: 'rare-candy',   qty: 1, cost: 25 },
-    { item: 'fire-stone',   qty: 1, cost: 10 },
-    { item: 'water-stone',  qty: 1, cost: 10 },
-    { item: 'thunder-stone',qty: 1, cost: 10 },
-    { item: 'leaf-stone',   qty: 1, cost: 10 },
-    { item: 'moon-stone',   qty: 1, cost: 10 },
-    { item: 'sun-stone',    qty: 1, cost: 12 },
-    { item: 'shiny-stone',  qty: 1, cost: 12 },
-    { item: 'dusk-stone',   qty: 1, cost: 12 },
-    { item: 'dawn-stone',   qty: 1, cost: 12 },
-    { item: 'kings-rock',   qty: 1, cost: 15 },
-    { item: 'metal-coat',   qty: 1, cost: 15 },
-    { item: 'up-grade',     qty: 1, cost: 15 },
-    { item: 'great-ball',   qty: 5, cost: 5  },
-    { item: 'ultra-ball',   qty: 5, cost: 8  },
+    { item: 'exp-candy-xl',  qty: 2, cost: 12 },
+    { item: 'rare-candy',    qty: 1, cost: 20 },
+    { item: 'link-cable',    qty: 1, cost: 18 },
+    { item: 'soothe-bell',   qty: 1, cost: 16 },
+    { item: 'kings-rock',    qty: 1, cost: 15, region: 'johto'  },
+    { item: 'metal-coat',    qty: 1, cost: 15, region: 'johto'  },
+    { item: 'up-grade',      qty: 1, cost: 15, region: 'johto'  },
+    { item: 'dragon-scale',  qty: 1, cost: 15, region: 'johto'  },
+    { item: 'prism-scale',   qty: 1, cost: 15, region: 'hoenn'  },
+    { item: 'electirizer',   qty: 1, cost: 18, region: 'sinnoh' },
+    { item: 'magmarizer',    qty: 1, cost: 18, region: 'sinnoh' },
+    { item: 'protector',     qty: 1, cost: 18, region: 'sinnoh' },
+    { item: 'reaper-cloth',  qty: 1, cost: 18, region: 'sinnoh' },
+    { item: 'razor-claw',    qty: 1, cost: 18, region: 'sinnoh' },
+    { item: 'razor-fang',    qty: 1, cost: 18, region: 'sinnoh' },
   ];
 
   // Smuggled Kanto Pokémon (Rocket signature + starters + fossils + rare Safari/Celadon picks to assist 150 Seen Dex!)
@@ -523,7 +521,8 @@
         </div>`;
       }).join('')}</div>`;
     } else if (activeTab === 'items') {
-      bodyHtml = `<div class="rm-grid">${SUPPLY_CATALOG.map(it => {
+      const visibleSupplies = SUPPLY_CATALOG.filter(it => !it.region || (ctx.HELD_ITEMS?.regionUnlocked ? ctx.HELD_ITEMS.regionUnlocked(it.region) : true));
+      bodyHtml = `<div class="rm-grid">${visibleSupplies.map(it => {
         const nm = ctx.UI?.itemName ? ctx.UI.itemName(it.item) : (ctx.ITEM_NAMES?.[it.item] || it.item);
         const src = ctx.UI?.itemSrc ? ctx.UI.itemSrc(it.item) : `assets/items/${it.item}.png`;
         const owned = ctx.Game?.itemCount?.(it.item) || 0;
