@@ -516,6 +516,8 @@
         const k = localStorage.key(i);
         if (!k || !/^sb-.*-auth-token$/.test(k)) continue;
         const raw = JSON.parse(localStorage.getItem(k) || 'null');
+        const rt = raw?.refresh_token || raw?.currentSession?.refresh_token;
+        if (rt && typeof rt === 'string' && rt.length > 8) return true;
         const tok = raw?.access_token || raw?.currentSession?.access_token;
         const exp = Number(raw?.expires_at || raw?.currentSession?.expires_at || 0);
         if (tok && (!exp || exp > Math.floor(Date.now() / 1000) + 10)) return true;
