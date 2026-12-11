@@ -449,9 +449,12 @@
     style.id = 'pf-dev-style';
     style.textContent = `
       #pf-dev-root {
-        position: fixed; right: 14px; bottom: 14px; z-index: 99999;
+        position: fixed; right: max(10px, calc(50% - var(--phone-w, 430px) / 2 + 10px)); bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: 99999;
         font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
         font-size: 12px; color: #f3f4f6;
+      }
+      @media (min-width: 860px) {
+        #pf-dev-root { right: 16px; bottom: 16px; }
       }
       #pf-dev-pill {
         display: inline-flex; align-items: center; gap: 6px;
@@ -464,8 +467,8 @@
       }
       #pf-dev-pill:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(220, 38, 38, 0.35); }
       #pf-dev-panel {
-        width: 392px; max-width: calc(100vw - 24px);
-        max-height: min(76vh, 580px);
+        width: 392px; max-width: calc(min(100vw, var(--phone-w, 430px)) - 20px);
+        max-height: min(70dvh, 560px);
         display: none; flex-direction: column;
         background: rgba(17, 19, 27, 0.96);
         backdrop-filter: blur(10px);

@@ -19,7 +19,7 @@
 //   the keep failed, Safari cleared it): the network, as before.
 // Kill switch: deploy a sw.js that only does self.registration.unregister() (reaches every browser within 24 h; the
 // visit after it gets the page from Netlify again).
-const CDN = self.location.origin + '/', SHELL = '1e4b5fec24', PAGE = 'pokecatch-shell-' + SHELL;
+const CDN = self.location.origin + '/', SHELL = 'pf-mobile-v1', PAGE = 'pokecatch-shell-' + SHELL;
 const STORE = 'pokecatch-packs', KEPT = '/packs.json';
 const GATED = /\.pokecatch-online\.pages\.dev$/.test(location.hostname); // a branch's preview, not the game's own pages.dev
 const flatten = packs => {

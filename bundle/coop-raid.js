@@ -1486,8 +1486,8 @@
       .cp-join-bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
       .cp-join-bar input { flex:1; min-width:180px; padding:7px 10px; border-radius:8px; border:1px solid rgba(255,255,255,.15); background:rgba(0,0,0,.25); color:inherit; font:inherit; }
       .cp-sec h3 { margin:4px 0 8px; font-size:14px; opacity:.9; }
-      .cp-boss-grid, .cp-arm-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:10px; }
-      .cp-boss-card, .cp-arm-card { padding:10px 12px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); display:flex; flex-direction:column; gap:8px; }
+      .cp-boss-grid, .cp-arm-grid { display:grid; grid-template-columns:1fr; gap:8px; }
+      .cp-boss-card, .cp-arm-card { padding:10px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); display:flex; flex-direction:column; gap:8px; }
       .cp-boss-card.cp-locked { opacity:.68; }
       .cp-boss-head { display:flex; gap:10px; align-items:center; }
       .cp-boss-head img { width:48px; height:48px; object-fit:contain; image-rendering:pixelated; }
@@ -1522,8 +1522,7 @@
       .cp-ally-chip.cur { border:1px solid #ffd166; color:#ffd166; }
       .cp-ally-chip.ko { opacity:.4; text-decoration:line-through; }
       .cp-ctrl-bar { display:flex; gap:8px; flex-wrap:wrap; }
-      .cp-split { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-      @media(max-width:720px){ .cp-split{ grid-template-columns:1fr; } }
+      .cp-split { display:grid; grid-template-columns:1fr; gap:8px; }
       .cp-box { padding:10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); }
       .cp-box h4 { margin:0 0 8px; font-size:13px; }
       .cp-rank-row { display:flex; justify-content:space-between; font-size:12px; padding:4px 6px; border-radius:6px; }
@@ -1540,8 +1539,7 @@
       .cp-chest-blue { background:rgba(29,111,165,.32); border:1px solid #38b6ff; }
       .cp-chest-base { background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.2); }
       .cp-chest small { display:block; opacity:.85; margin-top:2px; }
-      .cp-slot-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-      @media(max-width:720px){ .cp-slot-grid{ grid-template-columns:1fr; } }
+      .cp-slot-grid { display:grid; grid-template-columns:1fr; gap:8px; }
       .cp-slot { display:flex; gap:10px; align-items:center; padding:10px 12px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); }
       .cp-slot.active { border-color:#38b6ff; background:rgba(56,182,255,.1); }
       .cp-slot img { width:44px; height:44px; object-fit:contain; image-rendering:pixelated; }
@@ -1566,13 +1564,14 @@
       .cp-sched-top small { font-size:12px; opacity:.85; }
       .cp-sched-meta { display:flex; gap:6px; flex-wrap:wrap; align-items:center; font-size:11px; }
       .cp-res-pill, .cp-pass-pill { padding:3px 8px; border-radius:99px; background:rgba(0,0,0,.3); border:1px solid rgba(255,255,255,.14); }
-      .cp-filter-bar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+      .cp-filter-bar { display:flex; gap:6px; overflow-x:auto; flex-wrap:nowrap; -webkit-overflow-scrolling:touch; margin-bottom:8px; padding-bottom:2px; scrollbar-width:none; }
+      .cp-filter-bar::-webkit-scrollbar { display:none; }
+      .cp-filter-bar .btn { flex:0 0 auto; white-space:nowrap; }
       .cp-res-tag { display:inline-block; font-size:10px; padding:1px 5px; border-radius:99px; background:rgba(255,255,255,.1); margin-left:3px; font-weight:700; }
       .cp-res-tag.on { background:rgba(250,204,21,.22); color:#fde047; border:1px solid rgba(250,204,21,.5); }
       .cp-res-tag.wk { background:rgba(239,68,68,.28); color:#fca5a5; border:1px solid rgba(239,68,68,.55); }
       .cp-boss-card.cp-wk-card { border-color:rgba(255,209,102,.35); }
-      .cp-cal-box { display:grid; grid-template-columns:1fr 1fr; gap:10px; padding-top:8px; border-top:1px dashed rgba(255,255,255,.15); font-size:11px; }
-      @media(max-width:720px){ .cp-cal-box{ grid-template-columns:1fr; } }
+      .cp-cal-box { display:grid; grid-template-columns:1fr; gap:8px; padding-top:8px; border-top:1px dashed rgba(255,255,255,.15); font-size:11px; }
       .cp-cal-col h4 { margin:0 0 6px; font-size:12px; }
       .cp-cal-row { padding:5px 8px; border-radius:7px; background:rgba(0,0,0,.22); margin-bottom:4px; }
       .cp-cal-row.cur { border:1px solid #ffd166; background:rgba(255,209,102,.14); }
