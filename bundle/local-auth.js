@@ -11,8 +11,8 @@
       btnResumeRocket: '重返行动',
       btnLoginStart: '加入火箭队',
       btnLoginContinue: '重返行动',
-      guestStart: '暂不登录，仅本地游客试玩（不云端存档）',
-      guestContinue: '暂不登录，仅本地离线继续',
+      guestStart: '离线试玩',
+      guestContinue: '离线继续',
       switchAccount: '切换账号',
       saveNow: '☁ 立即云端存档',
       savedCloudOk: '☁ 已同步保存至云端档案！',
@@ -20,11 +20,11 @@
       subLogin: '使用用户名和密码保存 PokeFactory 云存档，支持多设备同步',
       btnSecurity: '修改密码 / 重新生成恢复码',
       subSecurity: '更新登录密码或重新获取一次性恢复码',
-      title: 'PokeFactory · 火箭队档案',
+      title: '火箭队特工鉴权',
       secTitle: '账号安全',
       tabLogin: '登录',
       tabSignup: '注册',
-      tabRecover: '恢复码找回',
+      tabRecover: '找回',
       username: '用户名',
       usernamePh: '2~24 位中英文、数字、_ 或 -',
       password: '密码',
@@ -51,7 +51,7 @@
       savedDone: '我已妥善保存，继续游戏',
       close: '关闭',
       secSaved: '账号安全设置已更新。',
-      tipNoCode: '提示：无短信/邮箱验证码，注册后会发放一次性恢复码用于找回密码。',
+      tipNoCode: '无短信/邮箱验证，注册后将发放一次性恢复密钥。',
     },
     'zh-Hant': {
       btnLogin: '火箭隊檔案登入 / 註冊',
@@ -59,8 +59,8 @@
       btnResumeRocket: '重返行動',
       btnLoginStart: '加入火箭隊',
       btnLoginContinue: '重返行動',
-      guestStart: '暫不登入，僅本地遊客試玩（不雲端存檔）',
-      guestContinue: '暫不登入，僅本地離線繼續',
+      guestStart: '離線試玩',
+      guestContinue: '離線繼續',
       switchAccount: '切換帳號',
       saveNow: '☁ 立即雲端存檔',
       savedCloudOk: '☁ 已同步保存至雲端檔案！',
@@ -68,7 +68,7 @@
       subLogin: '使用使用者名稱與密碼保存 PokeFactory 雲端存檔，支援跨裝置同步',
       btnSecurity: '修改密碼 / 重新產生恢復碼',
       subSecurity: '更新登入密碼或重新取得一次性恢復碼',
-      title: 'PokeFactory · 火箭隊檔案',
+      title: '火箭隊特工鑑權',
       secTitle: '帳號安全',
       tabLogin: '登入',
       tabSignup: '註冊',
@@ -107,8 +107,8 @@
       btnResumeRocket: 'Resume Mission',
       btnLoginStart: 'Join Team Rocket',
       btnLoginContinue: 'Resume Mission',
-      guestStart: 'Play locally as Guest (no cloud save)',
-      guestContinue: 'Continue locally offline',
+      guestStart: 'Play Offline',
+      guestContinue: 'Continue Offline',
       switchAccount: 'Switch Account',
       saveNow: '☁ Save to Cloud',
       savedCloudOk: '☁ Progress saved to cloud!',
@@ -116,7 +116,7 @@
       subLogin: 'Save your PokeFactory conquest progress across devices',
       btnSecurity: 'Password & Recovery Code',
       subSecurity: 'Change your password or generate a new one-time recovery code',
-      title: 'PokeFactory · Rocket Agent ID',
+      title: 'Rocket Agent Auth',
       secTitle: 'Account Security',
       tabLogin: 'Sign In',
       tabSignup: 'Register',
@@ -288,9 +288,9 @@
     }
 
     let tab = ['login', 'signup', 'recover'].includes(initialTab) ? initialTab : 'login';
-    const body = `<div class="dexcard v2 la-modal">
+    const body = `<div class="dexcard v2 la-modal la-rocket">
       <div class="dc-head">
-        <h2>🔑 ${esc(t('title'))}</h2>
+        <h2><span class="la-r-badge">R</span> ${esc(t('title'))}</h2>
         <div class="dc-sum"><button class="dc-x" aria-label="${esc(t('close'))}"><i class="dc-x-ic"></i></button></div>
       </div>
       <div class="la-body">
@@ -313,7 +313,7 @@
             <input type="password" name="confirm" autocomplete="new-password" maxlength="72" placeholder="${esc(t('confirmPh'))}">
           </label>
           <div class="la-err" role="alert"></div>
-          <button type="submit" class="btn gold la-submit">${esc(t('submitLogin'))}</button>
+          <button type="submit" class="btn primary la-submit">${esc(t('submitLogin'))}</button>
           <p class="la-tip">${esc(t('tipNoCode'))}</p>
         </form>
       </div>
