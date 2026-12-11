@@ -313,7 +313,7 @@ body.titled #app{visibility:hidden!important}
   opacity:.92;
 }
 .ti-hazard.bot{top:auto;bottom:0}
-.ti-rocket-b .ti-field .pen-walker{opacity:.24!important;filter:saturate(.55) contrast(1.08)}
+.ti-rocket-b .ti-field .pen-walker{opacity:.58!important;filter:saturate(.85) contrast(1.06)}
 .ti-hq-bar{
   position:relative;z-index:100;display:inline-flex;align-items:center;gap:7px;
   padding:5px 12px;border-radius:999px;
