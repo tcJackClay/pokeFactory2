@@ -1625,6 +1625,7 @@
     ARMORY_RULES,
     NATURE_CHIPS,
     currentSchedule,
+    hasActiveRoom: () => !!(currentRoom && currentRoom.status === 'active'),
     bind,
     enter,
     leave,
