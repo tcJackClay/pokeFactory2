@@ -14,6 +14,68 @@ const MAX_LEVEL = 100;
 const MAX_MONEY = 99_999_999;
 const MAX_MONS = 2500;
 const MAX_LEASE_DURATION_MS = 72 * 3600_000 + 5 * 60_000; // 72h + 5m grace
+export const QUOTA_CAP = 500;
+export const MIN_QUOTA_ELAPSED_MS = 60_000; // 60s physical floor per 500 captures
+const EV_VITAMIN_KEYS = ['hp-up', 'protein', 'iron', 'calcium', 'zinc', 'carbos', 'ev-reset-berry'];
+const SEVERE_WARNING_PREFIXES = [
+  'mon_ability_forged:',
+  'forged_host_clear_stripped:',
+  'mon_iv_clamped_to_blueprint:',
+  'mon_ev_clamped:',
+  'mon_level_clamped:',
+  'mon_rank_cleared:',
+  'mon_lease_extended_blocked:',
+  'money_clamped:',
+  'quota_balls_refill_blocked:',
+];
+
+// Exact log-factorial helper for Binomial K-value & upper-tail p-value probability audit
+const _logFact = [0, 0];
+function logFact(n) {
+  for (let i = _logFact.length; i <= n; i++) _logFact[i] = _logFact[i - 1] + Math.log(i);
+  return _logFact[n] || 0;
+}
+
+/**
+ * Shared statistical K-value & Binomial upper-tail probability detector
+ * (aligns with original pokecatch-online `burst` shiny probability detection).
+ */
+export function computeBinomialK(k, n, p) {
+  const trials = Math.max(0, Math.floor(Number(n) || 0));
+  const hits = Math.max(0, Math.min(trials, Math.floor(Number(k) || 0)));
+  if (trials <= 0 || p <= 0 || p >= 1) return { k: 0, pValue: 1, expected: 0, sigma: 0, hits, trials };
+  const expected = trials * p;
+  const sigma = Math.sqrt(trials * p * (1 - p));
+  const z = sigma > 0 ? (hits - expected) / sigma : 0;
+  // Exact upper-tail P(X >= hits)
+  let pValue = 0;
+  if (hits === 0) {
+    pValue = 1;
+  } else if (trials <= 50000) {
+    const lnP = Math.log(p);
+    const lnQ = Math.log(1 - p);
+    const lnNFact = logFact(trials);
+    const limit = Math.min(trials, hits + 250);
+    for (let j = hits; j <= limit; j++) {
+      const lnPmf = lnNFact - logFact(j) - logFact(trials - j) + j * lnP + (trials - j) * lnQ;
+      const term = Math.exp(lnPmf);
+      pValue += term;
+      if (j > expected && term < 1e-15) break;
+    }
+    pValue = Math.min(1, Math.max(0, pValue));
+  } else {
+    // Normal survival approximation for huge N
+    pValue = z > 0 ? Math.exp(-0.5 * z * z) / Math.max(1, z * Math.sqrt(2 * Math.PI)) : 1;
+  }
+  return {
+    k: Number(z.toFixed(2)),
+    pValue: Number(pValue.toExponential(3)),
+    expected: Number(expected.toFixed(2)),
+    sigma: Number(sigma.toFixed(2)),
+    hits,
+    trials,
+  };
+}
 
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -286,9 +348,148 @@ export function sanitizeSaveData(rawData, { userId, prevSave = null, db = null }
     data.raidHostClears = { ...authHostClears };
   }
 
+  // 6. Rocket 500-Ball Quota tamper protection (cannot illegally refill balls outside server RPC!)
+  const approvedRefill = data.__srvQuotaApproved === true;
+  if ('__srvQuotaApproved' in data) delete data.__srvQuotaApproved;
+  if (data.rocketQuota && typeof data.rocketQuota === 'object') {
+    const prevQ = prevSave?.data?.rocketQuota || null;
+    const srvQ = userId && db?.quota?.[userId] ? db.quota[userId] : null;
+    const maxBalls = prevQ && Number.isFinite(Number(prevQ.balls))
+      ? Math.min(QUOTA_CAP, Math.max(0, Math.floor(Number(prevQ.balls))))
+      : QUOTA_CAP;
+    const rawBalls = clampInt(data.rocketQuota.balls ?? QUOTA_CAP, 0, QUOTA_CAP);
+    if (prevQ && !approvedRefill && rawBalls > maxBalls) {
+      warnings.push(`quota_balls_refill_blocked:${rawBalls}->${maxBalls}`);
+      data.rocketQuota.balls = maxBalls;
+    } else {
+      data.rocketQuota.balls = rawBalls;
+    }
+    data.rocketQuota.cap = QUOTA_CAP;
+    if (srvQ && !approvedRefill) {
+      data.rocketQuota.seq = Math.max(0, Number(srvQ.seq) || 0);
+    }
+  }
+
   if (warnings.length) {
     console.warn(`[save-guard] uid=${userId || '?'} sanitized ${warnings.length} field(s):`, warnings.slice(0, 8).join(', '));
   }
 
   return { data, warnings };
+}
+
+function optsRefillAllowed(data, srvQ) {
+  // Authorized refill happens when server's quota seq already advanced past client prevSave
+  if (!srvQ) return false;
+  return Number(data?.rocketQuota?.seq || 0) === Number(srvQ.seq || 0) && Number(srvQ.seq || 0) > 0 && data.__srvQuotaApproved === true;
+}
+
+/**
+ * Full Save + 500-Capture Quota Anti-Cheat Audit (Shared with K-value probability detection).
+ */
+export function auditSaveAndQuota(rawSave, batch, { userId, prevSave = null, db = null, quotaState = null, now = Date.now(), devBypassTime = false } = {}) {
+  const { data, warnings } = sanitizeSaveData(rawSave, { userId, prevSave, db });
+  const reasons = [];
+
+  // 1. Severe Level-1 structural/tamper violations
+  const severe = warnings.filter(w => SEVERE_WARNING_PREFIXES.some(p => w.startsWith(p)));
+  if (severe.length) {
+    reasons.push(`tamper_detected:${severe.slice(0, 4).join(',')}`);
+  }
+
+  // 2. Batch completeness & sequence anti-replay check
+  const b = (batch && typeof batch === 'object') ? batch : {};
+  const count = Math.floor(Number(b.count) || 0);
+  const shiny = Math.max(0, Math.floor(Number(b.shiny) || 0));
+  const legend = Math.max(0, Math.floor(Number(b.legend) || 0));
+  const dup = Math.max(0, Math.floor(Number(b.dup) || 0));
+  const startedAt = Number(b.startedAt) || 0;
+  const expectedSeq = (quotaState?.seq || 0) + 1;
+  const submittedSeq = Math.floor(Number(b.seq ?? data?.rocketQuota?.seq ?? 0)) + (b.seq != null ? 0 : 1);
+
+  if (count !== QUOTA_CAP) {
+    reasons.push(`quota_incomplete:${count}/${QUOTA_CAP}`);
+  }
+  if (shiny > count || legend > count || dup > count) {
+    reasons.push(`quota_batch_impossible:shiny=${shiny},legend=${legend},dup=${dup}`);
+  }
+  if (b.seq != null && Number(b.seq) !== expectedSeq) {
+    reasons.push(`quota_seq_mismatch:${b.seq}!=${expectedSeq}`);
+  }
+
+  // 3. Physical wall-clock time anti-speedhack check
+  if (!devBypassTime) {
+    if (startedAt > now + 60_000) {
+      reasons.push('rt_future_clock');
+    }
+    const prevSubmitAt = Number(quotaState?.lastSubmitAt || 0);
+    if (prevSubmitAt > 0 && (now - prevSubmitAt) < MIN_QUOTA_ELAPSED_MS) {
+      reasons.push(`rt_too_fast:${Math.floor((now - prevSubmitAt) / 1000)}s`);
+    }
+    if (startedAt > 0 && (now - startedAt) < MIN_QUOTA_ELAPSED_MS) {
+      reasons.push(`rt_batch_too_fast:${Math.floor((now - startedAt) / 1000)}s`);
+    }
+  }
+
+  // 4. Shared K-Value Statistical Probability Check (Original `burst` detector!)
+  // Batch 500 wild shiny K-value (generous p_eff = 1/128 allowing buffs & charms)
+  const batchK = computeBinomialK(shiny, QUOTA_CAP, 1 / 128);
+  if (batchK.k >= 5.0 && batchK.pValue < 1e-4) {
+    reasons.push(`burst_shiny_k:K=${batchK.k},shiny=${shiny}/${QUOTA_CAP}`);
+  }
+
+  // Account-wide wild shiny K-value across owned roster vs stats.caught
+  const totalCaught = Math.max(0, Math.floor(Number(data?.stats?.caught) || 0));
+  let accK = { k: 0, pValue: 1, hits: 0, trials: totalCaught };
+  if (totalCaught >= QUOTA_CAP && Array.isArray(data.mons)) {
+    const wildShinies = data.mons.filter(m => m && m.shiny && !m.egg && !m.lease && !m.ot).length;
+    accK = computeBinomialK(wildShinies, totalCaught, 1 / 96);
+    if (accK.k >= 6.0 && accK.pValue < 1e-6) {
+      reasons.push(`burst_total_shiny_k:K=${accK.k},shiny=${wildShinies}/${totalCaught}`);
+    }
+  }
+
+  // 5. Delta consistency vs previous authoritative server snapshot
+  if (prevSave?.data) {
+    const prevCaught = Math.max(0, Math.floor(Number(prevSave.data?.stats?.caught) || 0));
+    if (totalCaught < prevCaught + Math.floor(QUOTA_CAP * 0.9)) {
+      reasons.push(`caught_delta_mismatch:${totalCaught - prevCaught}<${QUOTA_CAP}`);
+    }
+    const prevMoney = Math.max(0, Math.floor(Number(prevSave.data?.money) || 0));
+    const curMoney = Math.max(0, Math.floor(Number(data?.money) || 0));
+    if (curMoney - prevMoney > 50_000_000) {
+      reasons.push(`money_delta_spike:+${curMoney - prevMoney}`);
+    }
+    const prevTok = Math.max(0, Math.floor(Number(prevSave.data?.items?.['rocket-token']) || 0));
+    const curTok = Math.max(0, Math.floor(Number(data?.items?.['rocket-token']) || 0));
+    if (curTok - prevTok > 2000) {
+      reasons.push(`token_delta_spike:+${curTok - prevTok}`);
+    }
+    let prevVit = 0, curVit = 0;
+    for (const vk of EV_VITAMIN_KEYS) {
+      prevVit += Math.max(0, Math.floor(Number(prevSave.data?.items?.[vk]) || 0));
+      curVit += Math.max(0, Math.floor(Number(data?.items?.[vk]) || 0));
+    }
+    if (curVit - prevVit > 120) {
+      reasons.push(`ev_vitamin_delta_spike:+${curVit - prevVit}`);
+    }
+  }
+
+  const maxK = Math.max(batchK.k, accK.k);
+  const minP = Math.min(batchK.pValue, accK.pValue);
+  return {
+    ok: reasons.length === 0,
+    cheat: reasons.length > 0,
+    reasons,
+    warnings,
+    data,
+    kValue: maxK,
+    pValue: minP,
+    batchK,
+    accK,
+    expectedSeq,
+    submittedSeq,
+    shiny,
+    legend,
+    dup,
+  };
 }

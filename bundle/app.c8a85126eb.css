@@ -537,3 +537,29 @@ html.px .ti-rocket-b .ti-guest:not(#_):hover,.ti-rocket-b .ti-guest:hover{color:
 .act-spr.tr{width:64px;height:74px;margin-right:-14px;z-index:2}
 .act-go-ic{position:relative;z-index:2;font-size:22px;font-weight:700;color:rgba(255,255,255,.55);margin-left:2px}
 .act-empty{padding:28px 16px;text-align:center;color:var(--muted);border:1px dashed rgba(255,255,255,.15);border-radius:12px}
+
+/* === ROCKET 500-BALL QUOTA BAR === */
+.rq-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:8px 10px;margin:0 0 8px;border-radius:11px;
+  background:rgba(16,19,28,.92);border:1.5px solid rgba(255,255,255,.1);
+}
+.rq-bar.full{
+  border-color:rgba(230,57,70,.75);
+  background:linear-gradient(95deg, rgba(46,14,20,.92), rgba(20,16,24,.94));
+  box-shadow:0 4px 18px rgba(230,57,70,.24);
+}
+.rq-left{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.rq-ic{width:26px;height:26px;image-rendering:pixelated;flex:none}
+.rq-meta{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.rq-row{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:12px}
+.rq-row b{color:#f8fafc;white-space:nowrap}
+.rq-row small{color:#94a3b8;font-size:11px;white-space:nowrap}
+.rq-prog{height:6px;border-radius:999px;background:rgba(255,255,255,.1);overflow:hidden}
+.rq-prog i{display:block;height:100%;background:linear-gradient(90deg, #e63946, #ff6b77);transition:width .2s ease}
+.rq-act{flex:none}
+.rq-tag{
+  display:inline-block;padding:3px 8px;border-radius:999px;
+  font-size:11px;font-weight:700;color:#94a3b8;background:rgba(255,255,255,.06);
+}
+.rq-submit-btn{min-height:34px!important;padding:5px 10px!important;font-size:12px!important;font-weight:800!important}

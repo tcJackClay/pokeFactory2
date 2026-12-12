@@ -76,6 +76,8 @@ function defaultDb() {
       contributors: {},
       log: [],
     },
+    quota: {},      // uid -> { seq, lastSubmitAt, totalBatches, carryPts, violations, lastK }
+    cheatLogs: [],  // [{ uid, at, reasons, kValue, pValue, warnings }]
   };
 }
 

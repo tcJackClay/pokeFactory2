@@ -347,6 +347,26 @@
       refreshUI();
       return toast('已发放热门神兽武器库碎片 各+50');
     }
+    if (kind === 'quota_full') {
+      const q = ctx.ROCKET_QUOTA?.ensureState?.();
+      if (q) {
+        const add = Math.max(0, 500 - q.batch.count);
+        s.stats ||= {};
+        s.stats.caught = (s.stats.caught || 0) + add;
+        q.balls = 0;
+        q.batch.count = 500;
+        q.batch.startedAt = Date.now() - 180_000;
+        q.batch.lastAt = Date.now();
+        ctx.ROCKET_QUOTA?.renderBar?.();
+      }
+      refreshUI();
+      return toast('已模拟配额球耗尽（500/500），可立即测试提交校验补球！');
+    }
+    if (kind === 'rare_candy') {
+      addItem('rare-candy', 20);
+      refreshUI();
+      return toast('已发放 🍬 神奇糖果 ×20');
+    }
   }
 
   // ---- 4. Server Co-op Schedule / Day-Night & Region Weather Simulation ----
@@ -619,6 +639,8 @@
             <button class="pf-dev-btn" data-act="grant" data-val="genes">🧬 18系基因样本 ×30</button>
             <button class="pf-dev-btn" data-act="grant" data-val="held_kit">🛡 全携带道具 ×3</button>
             <button class="pf-dev-btn accent" data-act="grant" data-val="mega_stones">💎 解锁全部 Mega 石</button>
+            <button class="pf-dev-btn" data-act="grant" data-val="rare_candy">🍬 神奇糖果 ×20</button>
+            <button class="pf-dev-btn warn" data-act="grant" data-val="quota_full">🔴 配额球拉满500</button>
             <button class="pf-dev-btn full warn" data-act="grant" data-val="shards">⚡ 热门神兽武器库碎片（三圣鸟/超梦/凤王/烈空坐等 +50）</button>
           </div>
         </div>

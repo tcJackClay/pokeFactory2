@@ -7,6 +7,7 @@ import { getUserFromRequest } from './auth.mjs';
 import { broadcastEvent } from './ws.mjs';
 import { createCoopRpcs } from './coop-raid.mjs';
 import { createGeneLabRpcs } from './gene-lab.mjs';
+import { QUOTA_CAP, auditSaveAndQuota } from './save-guard.mjs';
 
 const CANDY_TYPES = [
   'normal', 'fire', 'water', 'grass', 'electric', 'ice',
@@ -1054,6 +1055,109 @@ const RPCS = {
   },
   ...createCoopRpcs(),
   ...createGeneLabRpcs(),
+
+  rocket_quota_status(params, user) {
+    if (!user) return { error: 'auth_required' };
+    db.quota ||= {};
+    const q = db.quota[user.id] || { seq: 0, lastSubmitAt: 0, totalBatches: 0, carryPts: 0, violations: 0, lastK: 0 };
+    return { ok: true, cap: QUOTA_CAP, ...q };
+  },
+
+  rocket_quota_submit(params, user, req) {
+    if (!user) return { error: 'auth_required', msg: '必须登录后才可提交 500 捕获配额并补领精灵球！' };
+    db.quota ||= {};
+    db.cheatLogs ||= [];
+    const now = Date.now();
+    const prevSave = getSave(user.id);
+    const quotaState = db.quota[user.id] || { seq: 0, lastSubmitAt: 0, totalBatches: 0, carryPts: 0, violations: 0, lastK: 0 };
+
+    // Only allow localhost dev time bypass when explicitly requested from loopback
+    const host = String(req?.headers?.host || '');
+    const isLoopback = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(host);
+    const devBypassTime = !!(isLoopback && params?.dev_bypass_time === true);
+
+    const audit = auditSaveAndQuota(params?.save, params?.batch, {
+      userId: user.id,
+      prevSave,
+      db,
+      quotaState,
+      now,
+      devBypassTime,
+    });
+
+    if (!audit.ok) {
+      quotaState.violations = (quotaState.violations || 0) + 1;
+      quotaState.lastK = audit.kValue;
+      db.quota[user.id] = quotaState;
+      db.cheatLogs.unshift({
+        uid: user.id,
+        name: user.name || user.username,
+        at: new Date(now).toISOString(),
+        reasons: audit.reasons,
+        kValue: audit.kValue,
+        pValue: audit.pValue,
+        warnings: audit.warnings.slice(0, 8),
+      });
+      if (db.cheatLogs.length > 200) db.cheatLogs.length = 200;
+      persistDb(true);
+      console.warn(`[anti-cheat] QUOTA REJECTED uid=${user.id} K=${audit.kValue} reasons=${audit.reasons.join(';')}`);
+      return {
+        ok: false,
+        cheat: true,
+        reasons: audit.reasons,
+        kValue: audit.kValue,
+        pValue: audit.pValue,
+        violations: quotaState.violations,
+        rollbackSave: prevSave?.data || null,
+      };
+    }
+
+    // Passed all anti-cheat & K-value checks! Authoritatively settle Honor Coins + refill 500 balls + sync cloud save!
+    const nextSeq = audit.expectedSeq;
+    const nonLegend = Math.max(0, QUOTA_CAP - audit.legend);
+    const pts = nonLegend + audit.shiny * 9; // normal=1pt, shiny=10pts, legendary=0pts
+    const totalPts = (quotaState.carryPts || 0) + pts;
+    const rewardTokens = Math.max(1, Math.floor(totalPts / QUOTA_CAP));
+    const carryPts = totalPts % QUOTA_CAP;
+
+    const saveData = audit.data;
+    saveData.items = (saveData.items && typeof saveData.items === 'object') ? saveData.items : {};
+    saveData.items['rocket-token'] = (Math.max(0, Math.floor(Number(saveData.items['rocket-token']) || 0))) + rewardTokens;
+    saveData.rocketQuota = {
+      balls: QUOTA_CAP,
+      cap: QUOTA_CAP,
+      seq: nextSeq,
+      carryPts,
+      batch: { count: 0, shiny: 0, legend: 0, dup: 0, startedAt: now, lastAt: now },
+    };
+    // Mark approved for putSave's sanitizeSaveData refill guard
+    saveData.__srvQuotaApproved = true;
+
+    quotaState.seq = nextSeq;
+    quotaState.lastSubmitAt = now;
+    quotaState.totalBatches = (quotaState.totalBatches || 0) + 1;
+    quotaState.carryPts = carryPts;
+    quotaState.lastK = audit.kValue;
+    db.quota[user.id] = quotaState;
+
+    const rec = putSave(user.id, saveData, new Date(now).toISOString());
+    if (rec?.data && '__srvQuotaApproved' in rec.data) delete rec.data.__srvQuotaApproved;
+    persistDb(true);
+
+    return {
+      ok: true,
+      seq: nextSeq,
+      balls: QUOTA_CAP,
+      cap: QUOTA_CAP,
+      rewardTokens,
+      carryPts,
+      totalTokens: rec.data.items['rocket-token'],
+      kValue: audit.kValue,
+      pValue: audit.pValue,
+      totalBatches: quotaState.totalBatches,
+      updated_at: rec.updated_at,
+    };
+  },
 };
 
 // ---------- PostgREST Table Helpers ----------
@@ -1121,7 +1225,10 @@ function sendPostgrestRows(req, res, rows) {
   return jsonRes(res, 200, rows);
 }
 
-const AUTH_REQUIRED_RPCS = new Set(['cloud_load', 'cloud_sync', 'cloud_sync_p', 'save_push', 'save_put']);
+const AUTH_REQUIRED_RPCS = new Set([
+  'cloud_load', 'cloud_sync', 'cloud_sync_p', 'save_push', 'save_put',
+  'rocket_quota_submit', 'rocket_quota_status',
+]);
 
 export async function handleRest(req, res, urlObj, readBody) {
   const pathname = urlObj.pathname;

@@ -156,9 +156,8 @@
     { item: 'mint-serious', cost: 8  },
   ];
 
-  // High-value supplies exclusive/discounted for Rocket Honor Coins (no regular Pokéballs or basic ₽ stones!)
+  // High-value supplies exclusive/discounted for Rocket Honor Coins (Rare Candy only, no XP candies or basic ₽ stones)
   const SUPPLY_CATALOG = [
-    { item: 'exp-candy-xl',  qty: 2, cost: 12 },
     { item: 'rare-candy',    qty: 1, cost: 20 },
     { item: 'link-cable',    qty: 1, cost: 18 },
     { item: 'soothe-bell',   qty: 1, cost: 16 },
@@ -349,9 +348,12 @@
   }
 
   // Accumulate duplicate capture counter toward Rocket Honor Coins:
-  // Normal = +1 pt, Shiny = +10 pts, Legendary/Mythical = 0 pts (no Honor Coins); every 200 pts -> +1 Rocket Honor Coin!
+  // When ROCKET_QUOTA (500-ball server-verified quota) is active, coins are settled authoritatively by the server on 500-quota submit!
   function onDuplicateCapture(mon) {
     const S = ctx.Game?.S;
+    if (ctx.ROCKET_QUOTA && S) {
+      return { pts: 0, tokens: 0, cur: ctx.ROCKET_QUOTA.batchCount(), goal: ctx.ROCKET_QUOTA.CAP || DUP_PTS_PER_TOKEN, managedByQuota: true };
+    }
     const cur0 = Math.max(0, Math.floor(+(S?.dupRecyclePts) || 0));
     if (!mon || !S) return { pts: 0, tokens: 0, cur: cur0, goal: DUP_PTS_PER_TOKEN };
     const dex = ctx.Game?.DEX?.[mon.id];
