@@ -14,9 +14,9 @@ const MAX_LEVEL = 100;
 const MAX_MONEY = 99_999_999;
 const MAX_MONS = 2500;
 const MAX_LEASE_DURATION_MS = 72 * 3600_000 + 5 * 60_000; // 72h + 5m grace
-export const QUOTA_CAP = 500;
-export const SUBMIT_COOLDOWN_MS = 8 * 3_600_000; // 8-hour minimum CD between 500-ball quota submissions
-export const MIN_QUOTA_ELAPSED_MS = 300_000; // 5-min hard physical floor per 500 captures with real catch rate
+export const QUOTA_CAP = 999;
+export const SUBMIT_COOLDOWN_MS = 4 * 3_600_000; // 4-hour minimum CD between 999-ball quota submissions
+export const MIN_QUOTA_ELAPSED_MS = 600_000; // 10-min hard physical floor per 999 captures with real catch rate
 const EV_VITAMIN_KEYS = ['hp-up', 'protein', 'iron', 'calcium', 'zinc', 'carbos', 'ev-reset-berry'];
 const SEVERE_WARNING_PREFIXES = [
   'mon_ability_forged:',

@@ -1067,7 +1067,7 @@ const RPCS = {
   },
 
   rocket_quota_submit(params, user, req) {
-    if (!user) return { error: 'auth_required', msg: '必须登录后才可提交 500 捕获配额并补领精灵球！' };
+    if (!user) return { error: 'auth_required', msg: `必须登录后才可提交 ${QUOTA_CAP} 捕获配额并补领精灵球！` };
     db.quota ||= {};
     db.cheatLogs ||= [];
     const now = Date.now();
@@ -1094,7 +1094,7 @@ const RPCS = {
         retryAfterMs,
         cooldownUntil,
         cooldownMs: SUBMIT_COOLDOWN_MS,
-        msg: `总部核验冷却中，请 ${waitTxt} 后再提交（每 8 小时限提交 1 次）。`,
+        msg: `总部核验冷却中，请 ${waitTxt} 后再提交（每 4 小时限提交 1 次）。`,
       };
     }
 
@@ -1136,11 +1136,12 @@ const RPCS = {
 
     // Passed all anti-cheat & K-value checks! Authoritatively settle Honor Coins + refill 500 balls + sync cloud save!
     const nextSeq = audit.expectedSeq;
+    const HONOR_COIN_STEP = 500; // Keep 500 pts = 1 Honor Coin (normal=1pt, shiny=10pts, legend=0pts)
     const nonLegend = Math.max(0, QUOTA_CAP - audit.legend);
-    const pts = nonLegend + audit.shiny * 9; // normal=1pt, shiny=10pts, legendary=0pts
+    const pts = nonLegend + audit.shiny * 9;
     const totalPts = (quotaState.carryPts || 0) + pts;
-    const rewardTokens = Math.max(1, Math.floor(totalPts / QUOTA_CAP));
-    const carryPts = totalPts % QUOTA_CAP;
+    const rewardTokens = Math.max(1, Math.floor(totalPts / HONOR_COIN_STEP));
+    const carryPts = totalPts % HONOR_COIN_STEP;
 
     const saveData = audit.data;
     saveData.items = (saveData.items && typeof saveData.items === 'object') ? saveData.items : {};

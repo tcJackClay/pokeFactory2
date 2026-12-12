@@ -1,8 +1,8 @@
 (function (global) {
   'use strict';
 
-  const CAP = 500;
-  const SUBMIT_COOLDOWN_MS = 8 * 3_600_000;
+  const CAP = 999;
+  const SUBMIT_COOLDOWN_MS = 4 * 3_600_000;
   let ctx = global;
   let submitting = false;
   let cdTimer = null;
@@ -99,7 +99,7 @@
     ctx.Game?.save?.();
     renderBar();
     if (q.balls === 0) {
-      ctx.UI?.toast?.('🔴 500 颗配额精灵球已用满！请点击「提交校验补球」同步存档并补领 500 颗。', 'assets/items/poke-ball.png', 'info');
+      ctx.UI?.toast?.(`🔴 ${CAP} 颗配额精灵球已用满！请点击「提交校验补球」同步存档并补领 ${CAP} 颗。`, 'assets/items/poke-ball.png', 'info');
     }
     return { balls: q.balls, count: q.batch.count, full: q.balls === 0 };
   }
@@ -133,7 +133,7 @@
       const m = Math.floor((s % 3600) / 60);
       const r = s % 60;
       const waitTxt = h > 0 ? `${h} 小时 ${m} 分` : m > 0 ? `${m} 分 ${r} 秒` : `${s} 秒`;
-      ctx.UI?.toast?.(`⏳ 总部核验冷却中，请 ${waitTxt} 后再提交（每 8 小时限提交 1 次）。`, null, 'info');
+      ctx.UI?.toast?.(`⏳ 总部核验冷却中，请 ${waitTxt} 后再提交（每 4 小时限提交 1 次）。`, null, 'info');
       syncCdTimer();
       renderBar();
       return { ok: false, cooldown: true, retryAfterMs: cdMs };
@@ -142,7 +142,7 @@
     // Must be logged in to submit & run server-side anti-cheat verification!
     const loggedIn = !!(ctx.Cloud?.profile?.() || readAuthToken());
     if (!loggedIn) {
-      ctx.UI?.toast?.('🔒 提交 500 捕获校验并补领精灵球前，请先登录火箭队账号！', null, 'info');
+      ctx.UI?.toast?.(`🔒 提交 ${CAP} 捕获校验并补领精灵球前，请先登录火箭队账号！`, null, 'info');
       if (ctx.Cloud?.signIn) {
         const ok = await ctx.Cloud.signIn('login');
         if (!ok) return { ok: false, error: 'auth_required' };
