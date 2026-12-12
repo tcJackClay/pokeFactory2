@@ -349,24 +349,30 @@
     }
     if (kind === 'quota_full') {
       const q = ctx.ROCKET_QUOTA?.ensureState?.();
-      const cap = ctx.ROCKET_QUOTA?.CAP || 999;
+      const cap = ctx.ROCKET_QUOTA?.activeCap?.() || 99;
       if (q) {
+        const wasLocked = !ctx.ROCKET_QUOTA?.isRocketUnlocked?.();
         const add = Math.max(0, cap - q.batch.count);
         s.stats ||= {};
         s.stats.caught = (s.stats.caught || 0) + add;
         q.balls = 0;
         q.batch.count = cap;
-        q.batch.startedAt = Date.now() - 900_000;
+        q.batch.startedAt = Date.now() - (q.tutorialDone ? 900_000 : 60_000);
         q.batch.lastAt = Date.now();
+        q.hqUnlocked = true;
         q.cooldownUntil = 0;
         ctx.ROCKET_QUOTA?.renderBar?.();
+        ctx.ROCKET_QUOTA?.renderHq?.();
+        if (wasLocked && !q.tutorialDone && !q.storyShown) {
+          ctx.ROCKET_QUOTA?.showUnlockStory?.();
+        }
       }
       refreshUI();
-      return toast(`已模拟配额球耗尽（${cap}/${cap}），可立即测试提交校验补球！`);
+      return toast(`已模拟配额球耗尽（${cap}/${cap}），可前往火箭队总部提交核验！`);
     }
     if (kind === 'quota_submit_bypass') {
       const q = ctx.ROCKET_QUOTA?.ensureState?.();
-      const cap = ctx.ROCKET_QUOTA?.CAP || 999;
+      const cap = ctx.ROCKET_QUOTA?.activeCap?.() || 99;
       if (q) {
         if (q.batch.count < cap) {
           const add = cap - q.batch.count;
@@ -375,7 +381,8 @@
           q.balls = 0;
           q.batch.count = cap;
         }
-        q.batch.startedAt = Date.now() - 900_000;
+        q.hqUnlocked = true;
+        q.batch.startedAt = Date.now() - (q.tutorialDone ? 900_000 : 60_000);
         q.cooldownUntil = 0;
         ctx.ROCKET_QUOTA?.submitQuota?.({ devBypassTime: true });
       }
@@ -659,8 +666,8 @@
             <button class="pf-dev-btn" data-act="grant" data-val="held_kit">🛡 全携带道具 ×3</button>
             <button class="pf-dev-btn accent" data-act="grant" data-val="mega_stones">💎 解锁全部 Mega 石</button>
             <button class="pf-dev-btn" data-act="grant" data-val="rare_candy">🍬 神奇糖果 ×20</button>
-            <button class="pf-dev-btn warn" data-act="grant" data-val="quota_full">🔴 配额球拉满999</button>
-            <button class="pf-dev-btn full" data-act="grant" data-val="quota_submit_bypass">📡 本地测试：跳过4h冷却立即提交999球</button>
+            <button class="pf-dev-btn warn" data-act="grant" data-val="quota_full">🔴 配额球拉满(99/999)</button>
+            <button class="pf-dev-btn full" data-act="grant" data-val="quota_submit_bypass">📡 本地测试：跳过冷却立即提交当前配额</button>
             <button class="pf-dev-btn full warn" data-act="grant" data-val="shards">⚡ 热门神兽武器库碎片（三圣鸟/超梦/凤王/烈空坐等 +50）</button>
           </div>
         </div>

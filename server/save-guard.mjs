@@ -14,8 +14,10 @@ const MAX_LEVEL = 100;
 const MAX_MONEY = 99_999_999;
 const MAX_MONS = 2500;
 const MAX_LEASE_DURATION_MS = 72 * 3600_000 + 5 * 60_000; // 72h + 5m grace
+export const TUTORIAL_QUOTA_CAP = 99;
 export const QUOTA_CAP = 999;
-export const SUBMIT_COOLDOWN_MS = 4 * 3_600_000; // 4-hour minimum CD between 999-ball quota submissions
+export const SUBMIT_COOLDOWN_MS = 4 * 3_600_000; // 4-hour minimum CD between regular 999-ball quota submissions
+export const MIN_TUTORIAL_ELAPSED_MS = 20_000; // 20s physical floor for 99-ball recruit trial
 export const MIN_QUOTA_ELAPSED_MS = 600_000; // 10-min hard physical floor per 999 captures with real catch rate
 const EV_VITAMIN_KEYS = ['hp-up', 'protein', 'iron', 'calcium', 'zinc', 'carbos', 'ev-reset-berry'];
 const SEVERE_WARNING_PREFIXES = [
@@ -349,23 +351,30 @@ export function sanitizeSaveData(rawData, { userId, prevSave = null, db = null }
     data.raidHostClears = { ...authHostClears };
   }
 
-  // 6. Rocket 500-Ball Quota tamper protection (cannot illegally refill balls outside server RPC!)
+  // 6. Rocket Quota (99 tutorial -> 999 regular) tamper protection (cannot illegally refill balls outside server RPC!)
   const approvedRefill = data.__srvQuotaApproved === true;
   if ('__srvQuotaApproved' in data) delete data.__srvQuotaApproved;
   if (data.rocketQuota && typeof data.rocketQuota === 'object') {
     const prevQ = prevSave?.data?.rocketQuota || null;
     const srvQ = userId && db?.quota?.[userId] ? db.quota[userId] : null;
+    const tutorialDone = approvedRefill
+      ? !!(data.rocketQuota.tutorialDone || Number(data.rocketQuota.seq || 0) >= 1)
+      : srvQ
+        ? !!(srvQ.tutorialDone || Number(srvQ.seq || 0) >= 1)
+        : !!(prevQ?.tutorialDone || Number(prevQ?.seq || 0) >= 1);
+    const activeCap = tutorialDone ? QUOTA_CAP : TUTORIAL_QUOTA_CAP;
     const maxBalls = prevQ && Number.isFinite(Number(prevQ.balls))
-      ? Math.min(QUOTA_CAP, Math.max(0, Math.floor(Number(prevQ.balls))))
-      : QUOTA_CAP;
-    const rawBalls = clampInt(data.rocketQuota.balls ?? QUOTA_CAP, 0, QUOTA_CAP);
+      ? Math.min(activeCap, Math.max(0, Math.floor(Number(prevQ.balls))))
+      : activeCap;
+    const rawBalls = clampInt(data.rocketQuota.balls ?? activeCap, 0, activeCap);
     if (prevQ && !approvedRefill && rawBalls > maxBalls) {
       warnings.push(`quota_balls_refill_blocked:${rawBalls}->${maxBalls}`);
       data.rocketQuota.balls = maxBalls;
     } else {
       data.rocketQuota.balls = rawBalls;
     }
-    data.rocketQuota.cap = QUOTA_CAP;
+    data.rocketQuota.cap = activeCap;
+    data.rocketQuota.tutorialDone = tutorialDone;
     if (srvQ && !approvedRefill) {
       data.rocketQuota.seq = Math.max(0, Number(srvQ.seq) || 0);
     }
@@ -397,7 +406,11 @@ export function auditSaveAndQuota(rawSave, batch, { userId, prevSave = null, db 
     reasons.push(`tamper_detected:${severe.slice(0, 4).join(',')}`);
   }
 
-  // 2. Batch completeness & sequence anti-replay check
+  // 2. Batch completeness & sequence anti-replay check (99 recruit trial -> 999 regular)
+  const isTutorial = !quotaState?.tutorialDone && Number(quotaState?.seq || 0) === 0;
+  const batchCap = isTutorial ? TUTORIAL_QUOTA_CAP : QUOTA_CAP;
+  const minElapsedMs = isTutorial ? MIN_TUTORIAL_ELAPSED_MS : MIN_QUOTA_ELAPSED_MS;
+
   const b = (batch && typeof batch === 'object') ? batch : {};
   const count = Math.floor(Number(b.count) || 0);
   const shiny = Math.max(0, Math.floor(Number(b.shiny) || 0));
@@ -407,8 +420,8 @@ export function auditSaveAndQuota(rawSave, batch, { userId, prevSave = null, db 
   const expectedSeq = (quotaState?.seq || 0) + 1;
   const submittedSeq = Math.floor(Number(b.seq ?? data?.rocketQuota?.seq ?? 0)) + (b.seq != null ? 0 : 1);
 
-  if (count !== QUOTA_CAP) {
-    reasons.push(`quota_incomplete:${count}/${QUOTA_CAP}`);
+  if (count !== batchCap) {
+    reasons.push(`quota_incomplete:${count}/${batchCap}`);
   }
   if (shiny > count || legend > count || dup > count) {
     reasons.push(`quota_batch_impossible:shiny=${shiny},legend=${legend},dup=${dup}`);
@@ -423,25 +436,24 @@ export function auditSaveAndQuota(rawSave, batch, { userId, prevSave = null, db 
       reasons.push('rt_future_clock');
     }
     const prevSubmitAt = Number(quotaState?.lastSubmitAt || 0);
-    if (prevSubmitAt > 0 && (now - prevSubmitAt) < MIN_QUOTA_ELAPSED_MS) {
+    if (prevSubmitAt > 0 && (now - prevSubmitAt) < minElapsedMs) {
       reasons.push(`rt_too_fast:${Math.floor((now - prevSubmitAt) / 1000)}s`);
     }
-    if (startedAt > 0 && (now - startedAt) < MIN_QUOTA_ELAPSED_MS) {
+    if (startedAt > 0 && (now - startedAt) < minElapsedMs) {
       reasons.push(`rt_batch_too_fast:${Math.floor((now - startedAt) / 1000)}s`);
     }
   }
 
   // 4. Shared K-Value Statistical Probability Check (Original `burst` detector!)
-  // Batch 500 wild shiny K-value (generous p_eff = 1/128 allowing buffs & charms)
-  const batchK = computeBinomialK(shiny, QUOTA_CAP, 1 / 128);
+  const batchK = computeBinomialK(shiny, batchCap, 1 / 128);
   if (batchK.k >= 5.0 && batchK.pValue < 1e-4) {
-    reasons.push(`burst_shiny_k:K=${batchK.k},shiny=${shiny}/${QUOTA_CAP}`);
+    reasons.push(`burst_shiny_k:K=${batchK.k},shiny=${shiny}/${batchCap}`);
   }
 
   // Account-wide wild shiny K-value across owned roster vs stats.caught
   const totalCaught = Math.max(0, Math.floor(Number(data?.stats?.caught) || 0));
   let accK = { k: 0, pValue: 1, hits: 0, trials: totalCaught };
-  if (totalCaught >= QUOTA_CAP && Array.isArray(data.mons)) {
+  if (totalCaught >= batchCap && Array.isArray(data.mons)) {
     const wildShinies = data.mons.filter(m => m && m.shiny && !m.egg && !m.lease && !m.ot).length;
     accK = computeBinomialK(wildShinies, totalCaught, 1 / 96);
     if (accK.k >= 6.0 && accK.pValue < 1e-6) {
@@ -452,8 +464,8 @@ export function auditSaveAndQuota(rawSave, batch, { userId, prevSave = null, db 
   // 5. Delta consistency vs previous authoritative server snapshot
   if (prevSave?.data) {
     const prevCaught = Math.max(0, Math.floor(Number(prevSave.data?.stats?.caught) || 0));
-    if (totalCaught < prevCaught + Math.floor(QUOTA_CAP * 0.9)) {
-      reasons.push(`caught_delta_mismatch:${totalCaught - prevCaught}<${QUOTA_CAP}`);
+    if (totalCaught < prevCaught + Math.floor(batchCap * 0.9)) {
+      reasons.push(`caught_delta_mismatch:${totalCaught - prevCaught}<${batchCap}`);
     }
     const prevMoney = Math.max(0, Math.floor(Number(prevSave.data?.money) || 0));
     const curMoney = Math.max(0, Math.floor(Number(data?.money) || 0));
@@ -489,6 +501,8 @@ export function auditSaveAndQuota(rawSave, batch, { userId, prevSave = null, db 
     accK,
     expectedSeq,
     submittedSeq,
+    isTutorial,
+    batchCap,
     shiny,
     legend,
     dup,

@@ -31,6 +31,7 @@
           <button class="nav-grp-h" aria-expanded="false" aria-controls="nav-grp-rocket"><span class="ic"><img src="assets/items/rocket-token.svg" alt=""></span><span class="l">火箭队</span><span class="nav-chev" aria-hidden="true"></span></button>
           <div class="nav-grp-in" id="nav-grp-rocket"><div>
             <b class="nav-grp-t">火箭队</b>
+            <button data-screen="rockethq" class="nav-hq-btn"><span class="ic"><img src="assets/items/rocket-token.svg" alt=""></span><span class="l">总部上交</span></button>
             <button data-screen="shop"><span class="ic"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABm0lEQVR4nGNgGAUjHTCSqkFaWuk/PvmnT++RZCYjqZZXr73LsOvIGzD/xomTDHkl3ij8z8fzSHIEEymW81pOIqgO5EBCoYQMWPBZiMw3LTwJ9iExAKSWod8cRT+uUGHCZTnIEJCPQT4CG0giQNePK1SYcFlObYDLEUwMAwwY8YXAlV1bqWKJjps3mD7db46RFliwaXj9+CuDrbU8g0ZKPE5D18xZiMIPwaMWBA4ffUhaLjiMQwMIvLx+gOHCuggUMYOghQzimg4MpAImBgqAe/ULMKYEsJCr8cqNDwy9sRxwNlUTIad2HQMtwPerTcQlwrIoDZo4oLGayBC4efMaTRygrq5FXAigA4OgFQzYAHpOIAewYBPElqiis1Dz+dJpC+HqLl15gNcSPR0F0hyAC+zZj7tsWHheAkzvbIXQsOwZb/iCOuXAHjyWwwDIcuRyAeYYmpQD6ADk02VrXjDEGzKg0GQ54BJanEKyJZphhhoE4x6XeQQdcOXKFQZ6AUZsgqS06UgB2JpljDjUutHCAQwMDLtoZO4oGMIAALn6qNwG1mIiAAAAAElFTkSuQmCC" alt=""></span><span class="l">商店</span></button>
             <button data-screen="friends"><span class="ic"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAAeBAMAAADJHrORAAAAA3NCSVQFBQUYJt5DAAAALVBMVEX///8xMTGMxTqtlELFWkq95oT////33hDmjIR7pTpaa3tKUlKlpcV7e4TezvdVi961AAAAAXRSTlMAQObYZgAAAJJJREFUGNNjYKALEBQUROEqKSkhCTACuUqaAnC+UChIYCJcWjW1HMifKYCDL6TRqqTipDQTpkEIyDFx0oTzhZWMlJyVEHwRI6BuZc+ZC6F86Unau5VMPGdthPF378nZOXP1bhif8fa2tN27d++F2//sTg6Q+wbuYLncu+/evTuI8M85IPeMAJJ/z5w5I4gnPGgHADHjMAIHQUuKAAAAAElFTkSuQmCC" alt=""></span><span class="l">社交</span></button>
             <button data-screen="pension" hidden><span class="ic"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAw0lEQVRYw+2VvQ2DMBSEGcWrZA3WYAzalBkhZVpKyqxBmRUcTvDQYT0ljc9RpHfSSciF73s/yF0XCoVC/6qUUmY3D8+vx+ZdzSAQNMxjnpbpBIBvOYSFm48urAYQzqQQuNyCjg7sNigZwGnujrkzEohvANIx4ML5PnwM5bPlea0LYQDWYp6/t5ASgHEFuNx6F6IMB2x1AISzvaoRbJbsQQmBUA62Lsn+Ag7najlcBsDL6FlavfcKlgDNX8WfPsehUKim3sl5viRG5JaPAAAAAElFTkSuQmCC" alt=""></span><span class="l">Pension</span></button>
@@ -49,6 +50,7 @@
       <section class="screen" id="screen-map"><div id="map-root"></div></section>
       <section class="screen" id="screen-event"><div id="event-root"></div></section>
       <section class="screen" id="screen-activities"><div id="activities-root"></div></section>
+      <section class="screen" id="screen-rockethq"><div id="rockethq-root"></div></section>
       <section class="screen" id="screen-raid"><div id="raid-root"></div></section>
       <section class="screen" id="screen-dailygym"><div id="dailygym-root"></div></section>
       <section class="screen" id="screen-coop"><div id="coop-root"></div></section>

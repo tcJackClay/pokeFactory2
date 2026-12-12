@@ -7,7 +7,7 @@ import { getUserFromRequest } from './auth.mjs';
 import { broadcastEvent } from './ws.mjs';
 import { createCoopRpcs } from './coop-raid.mjs';
 import { createGeneLabRpcs } from './gene-lab.mjs';
-import { QUOTA_CAP, SUBMIT_COOLDOWN_MS, auditSaveAndQuota } from './save-guard.mjs';
+import { TUTORIAL_QUOTA_CAP, QUOTA_CAP, SUBMIT_COOLDOWN_MS, auditSaveAndQuota } from './save-guard.mjs';
 
 const CANDY_TYPES = [
   'normal', 'fire', 'water', 'grass', 'electric', 'ice',
@@ -1059,28 +1059,31 @@ const RPCS = {
   rocket_quota_status(params, user) {
     if (!user) return { error: 'auth_required' };
     db.quota ||= {};
-    const q = db.quota[user.id] || { seq: 0, lastSubmitAt: 0, totalBatches: 0, carryPts: 0, violations: 0, lastK: 0 };
+    const q = db.quota[user.id] || { seq: 0, tutorialDone: false, lastSubmitAt: 0, lastRegularSubmitAt: 0, totalBatches: 0, carryPts: 0, violations: 0, lastK: 0 };
     const now = Date.now();
-    const cooldownUntil = q.lastSubmitAt ? (q.lastSubmitAt + SUBMIT_COOLDOWN_MS) : 0;
+    const tutorialDone = !!(q.tutorialDone || Number(q.seq || 0) >= 1);
+    const cap = tutorialDone ? QUOTA_CAP : TUTORIAL_QUOTA_CAP;
+    const cooldownUntil = (tutorialDone && q.lastRegularSubmitAt) ? (q.lastRegularSubmitAt + SUBMIT_COOLDOWN_MS) : 0;
     const retryAfterMs = Math.max(0, cooldownUntil - now);
-    return { ok: true, cap: QUOTA_CAP, cooldownMs: SUBMIT_COOLDOWN_MS, cooldownUntil, retryAfterMs, ...q };
+    return { ok: true, cap, tutorialDone, cooldownMs: SUBMIT_COOLDOWN_MS, cooldownUntil, retryAfterMs, ...q };
   },
 
   rocket_quota_submit(params, user, req) {
-    if (!user) return { error: 'auth_required', msg: `必须登录后才可提交 ${QUOTA_CAP} 捕获配额并补领精灵球！` };
+    if (!user) return { error: 'auth_required', msg: '必须登录后才可前往火箭队总部提交捕获配额并补领精灵球！' };
     db.quota ||= {};
     db.cheatLogs ||= [];
     const now = Date.now();
     const prevSave = getSave(user.id);
-    const quotaState = db.quota[user.id] || { seq: 0, lastSubmitAt: 0, totalBatches: 0, carryPts: 0, violations: 0, lastK: 0 };
+    const quotaState = db.quota[user.id] || { seq: 0, tutorialDone: false, lastSubmitAt: 0, lastRegularSubmitAt: 0, totalBatches: 0, carryPts: 0, violations: 0, lastK: 0 };
+    const isTutorial = !quotaState.tutorialDone && Number(quotaState.seq || 0) === 0;
 
     // Only allow localhost dev time bypass when explicitly requested from loopback
     const host = String(req?.headers?.host || '');
     const isLoopback = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(host);
     const devBypassTime = !!(isLoopback && params?.dev_bypass_time === true);
 
-    // Minimum submission cooldown gate (non-punitive CD before anti-cheat audit!)
-    const cooldownUntil = quotaState.lastSubmitAt ? (quotaState.lastSubmitAt + SUBMIT_COOLDOWN_MS) : 0;
+    // Minimum submission cooldown gate applies to regular 999-ball batches (NOT the 99-ball recruit trial)
+    const cooldownUntil = (!isTutorial && quotaState.lastRegularSubmitAt) ? (quotaState.lastRegularSubmitAt + SUBMIT_COOLDOWN_MS) : 0;
     const retryAfterMs = Math.max(0, cooldownUntil - now);
     if (!devBypassTime && retryAfterMs > 0) {
       const sec = Math.ceil(retryAfterMs / 1000);
@@ -1134,14 +1137,26 @@ const RPCS = {
       };
     }
 
-    // Passed all anti-cheat & K-value checks! Authoritatively settle Honor Coins + refill 500 balls + sync cloud save!
+    // Passed all anti-cheat & K-value checks!
     const nextSeq = audit.expectedSeq;
     const HONOR_COIN_STEP = 500; // Keep 500 pts = 1 Honor Coin (normal=1pt, shiny=10pts, legend=0pts)
-    const nonLegend = Math.max(0, QUOTA_CAP - audit.legend);
-    const pts = nonLegend + audit.shiny * 9;
-    const totalPts = (quotaState.carryPts || 0) + pts;
-    const rewardTokens = Math.max(1, Math.floor(totalPts / HONOR_COIN_STEP));
-    const carryPts = totalPts % HONOR_COIN_STEP;
+    let rewardTokens = 1;
+    let carryPts = quotaState.carryPts || 0;
+    let nextCooldownUntil = 0;
+
+    if (isTutorial) {
+      // Recruit 99-ball trial graduated: award +1 promotion coin, upgrade to 999 balls, NO 4h lockout yet!
+      rewardTokens = 1;
+      carryPts = 0;
+      nextCooldownUntil = 0;
+    } else {
+      const nonLegend = Math.max(0, QUOTA_CAP - audit.legend);
+      const pts = nonLegend + audit.shiny * 9;
+      const totalPts = (quotaState.carryPts || 0) + pts;
+      rewardTokens = Math.max(1, Math.floor(totalPts / HONOR_COIN_STEP));
+      carryPts = totalPts % HONOR_COIN_STEP;
+      nextCooldownUntil = now + SUBMIT_COOLDOWN_MS;
+    }
 
     const saveData = audit.data;
     saveData.items = (saveData.items && typeof saveData.items === 'object') ? saveData.items : {};
@@ -1150,15 +1165,20 @@ const RPCS = {
       balls: QUOTA_CAP,
       cap: QUOTA_CAP,
       seq: nextSeq,
+      tutorialDone: true,
+      hqUnlocked: true,
+      storyShown: true,
       carryPts,
-      cooldownUntil: now + SUBMIT_COOLDOWN_MS,
+      cooldownUntil: nextCooldownUntil,
       batch: { count: 0, shiny: 0, legend: 0, dup: 0, startedAt: now, lastAt: now },
     };
     // Mark approved for putSave's sanitizeSaveData refill guard
     saveData.__srvQuotaApproved = true;
 
     quotaState.seq = nextSeq;
+    quotaState.tutorialDone = true;
     quotaState.lastSubmitAt = now;
+    if (!isTutorial) quotaState.lastRegularSubmitAt = now;
     quotaState.totalBatches = (quotaState.totalBatches || 0) + 1;
     quotaState.carryPts = carryPts;
     quotaState.lastK = audit.kValue;
@@ -1170,6 +1190,8 @@ const RPCS = {
 
     return {
       ok: true,
+      isTutorial,
+      tutorialDone: true,
       seq: nextSeq,
       balls: QUOTA_CAP,
       cap: QUOTA_CAP,
@@ -1180,7 +1202,7 @@ const RPCS = {
       pValue: audit.pValue,
       totalBatches: quotaState.totalBatches,
       cooldownMs: SUBMIT_COOLDOWN_MS,
-      cooldownUntil: now + SUBMIT_COOLDOWN_MS,
+      cooldownUntil: nextCooldownUntil,
       updated_at: rec.updated_at,
     };
   },
