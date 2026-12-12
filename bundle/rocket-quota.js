@@ -2,15 +2,17 @@
   'use strict';
 
   const CAP = 500;
-  const SUBMIT_COOLDOWN_MS = 3_600_000;
+  const SUBMIT_COOLDOWN_MS = 8 * 3_600_000;
   let ctx = global;
   let submitting = false;
   let cdTimer = null;
 
   function formatCd(ms) {
     const s = Math.max(0, Math.ceil(ms / 1000));
-    const m = Math.floor(s / 60);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
     const r = s % 60;
+    if (h > 0) return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
     return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
   }
 
@@ -127,10 +129,11 @@
     const cdMs = devBypassTime ? 0 : cooldownLeftMs();
     if (cdMs > 0) {
       const s = Math.ceil(cdMs / 1000);
-      const m = Math.floor(s / 60);
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
       const r = s % 60;
-      const waitTxt = m > 0 ? `${m} 分 ${r} 秒` : `${s} 秒`;
-      ctx.UI?.toast?.(`⏳ 总部核验冷却中，请 ${waitTxt} 后再提交（每小时限提交 1 次）。`, null, 'info');
+      const waitTxt = h > 0 ? `${h} 小时 ${m} 分` : m > 0 ? `${m} 分 ${r} 秒` : `${s} 秒`;
+      ctx.UI?.toast?.(`⏳ 总部核验冷却中，请 ${waitTxt} 后再提交（每 8 小时限提交 1 次）。`, null, 'info');
       syncCdTimer();
       renderBar();
       return { ok: false, cooldown: true, retryAfterMs: cdMs };

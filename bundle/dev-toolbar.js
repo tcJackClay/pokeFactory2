@@ -658,7 +658,7 @@
             <button class="pf-dev-btn accent" data-act="grant" data-val="mega_stones">💎 解锁全部 Mega 石</button>
             <button class="pf-dev-btn" data-act="grant" data-val="rare_candy">🍬 神奇糖果 ×20</button>
             <button class="pf-dev-btn warn" data-act="grant" data-val="quota_full">🔴 配额球拉满500</button>
-            <button class="pf-dev-btn full" data-act="grant" data-val="quota_submit_bypass">📡 本地测试：跳过1h冷却立即提交500球</button>
+            <button class="pf-dev-btn full" data-act="grant" data-val="quota_submit_bypass">📡 本地测试：跳过8h冷却立即提交500球</button>
             <button class="pf-dev-btn full warn" data-act="grant" data-val="shards">⚡ 热门神兽武器库碎片（三圣鸟/超梦/凤王/烈空坐等 +50）</button>
           </div>
         </div>

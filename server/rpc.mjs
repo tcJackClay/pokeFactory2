@@ -1084,16 +1084,17 @@ const RPCS = {
     const retryAfterMs = Math.max(0, cooldownUntil - now);
     if (!devBypassTime && retryAfterMs > 0) {
       const sec = Math.ceil(retryAfterMs / 1000);
-      const min = Math.floor(sec / 60);
+      const hr = Math.floor(sec / 3600);
+      const min = Math.floor((sec % 3600) / 60);
       const rem = sec % 60;
-      const waitTxt = min > 0 ? `${min} 分 ${rem} 秒` : `${sec} 秒`;
+      const waitTxt = hr > 0 ? `${hr} 小时 ${min} 分` : min > 0 ? `${min} 分 ${rem} 秒` : `${sec} 秒`;
       return {
         ok: false,
         cooldown: true,
         retryAfterMs,
         cooldownUntil,
         cooldownMs: SUBMIT_COOLDOWN_MS,
-        msg: `总部核验冷却中，请 ${waitTxt} 后再提交（每小时限提交 1 次）。`,
+        msg: `总部核验冷却中，请 ${waitTxt} 后再提交（每 8 小时限提交 1 次）。`,
       };
     }
 
