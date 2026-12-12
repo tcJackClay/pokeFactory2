@@ -355,8 +355,9 @@
         s.stats.caught = (s.stats.caught || 0) + add;
         q.balls = 0;
         q.batch.count = 500;
-        q.batch.startedAt = Date.now() - 180_000;
+        q.batch.startedAt = Date.now() - 90_000;
         q.batch.lastAt = Date.now();
+        q.cooldownUntil = 0;
         ctx.ROCKET_QUOTA?.renderBar?.();
       }
       refreshUI();

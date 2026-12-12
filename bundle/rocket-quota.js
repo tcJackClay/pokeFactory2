@@ -2,7 +2,7 @@
   'use strict';
 
   const CAP = 500;
-  const SUBMIT_COOLDOWN_MS = 180_000;
+  const SUBMIT_COOLDOWN_MS = 60_000;
   let ctx = global;
   let submitting = false;
   let cdTimer = null;
