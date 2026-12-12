@@ -7,7 +7,7 @@ import { getUserFromRequest } from './auth.mjs';
 import { broadcastEvent } from './ws.mjs';
 import { createCoopRpcs } from './coop-raid.mjs';
 import { createGeneLabRpcs } from './gene-lab.mjs';
-import { QUOTA_CAP, auditSaveAndQuota } from './save-guard.mjs';
+import { QUOTA_CAP, SUBMIT_COOLDOWN_MS, auditSaveAndQuota } from './save-guard.mjs';
 
 const CANDY_TYPES = [
   'normal', 'fire', 'water', 'grass', 'electric', 'ice',
@@ -1060,7 +1060,10 @@ const RPCS = {
     if (!user) return { error: 'auth_required' };
     db.quota ||= {};
     const q = db.quota[user.id] || { seq: 0, lastSubmitAt: 0, totalBatches: 0, carryPts: 0, violations: 0, lastK: 0 };
-    return { ok: true, cap: QUOTA_CAP, ...q };
+    const now = Date.now();
+    const cooldownUntil = q.lastSubmitAt ? (q.lastSubmitAt + SUBMIT_COOLDOWN_MS) : 0;
+    const retryAfterMs = Math.max(0, cooldownUntil - now);
+    return { ok: true, cap: QUOTA_CAP, cooldownMs: SUBMIT_COOLDOWN_MS, cooldownUntil, retryAfterMs, ...q };
   },
 
   rocket_quota_submit(params, user, req) {
@@ -1075,6 +1078,21 @@ const RPCS = {
     const host = String(req?.headers?.host || '');
     const isLoopback = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(host);
     const devBypassTime = !!(isLoopback && params?.dev_bypass_time === true);
+
+    // Minimum submission cooldown gate (non-punitive CD before anti-cheat audit!)
+    const cooldownUntil = quotaState.lastSubmitAt ? (quotaState.lastSubmitAt + SUBMIT_COOLDOWN_MS) : 0;
+    const retryAfterMs = Math.max(0, cooldownUntil - now);
+    if (!devBypassTime && retryAfterMs > 0) {
+      const sec = Math.ceil(retryAfterMs / 1000);
+      return {
+        ok: false,
+        cooldown: true,
+        retryAfterMs,
+        cooldownUntil,
+        cooldownMs: SUBMIT_COOLDOWN_MS,
+        msg: `总部核验冷却中，请 ${sec} 秒后再提交。`,
+      };
+    }
 
     const audit = auditSaveAndQuota(params?.save, params?.batch, {
       userId: user.id,
@@ -1128,6 +1146,7 @@ const RPCS = {
       cap: QUOTA_CAP,
       seq: nextSeq,
       carryPts,
+      cooldownUntil: now + SUBMIT_COOLDOWN_MS,
       batch: { count: 0, shiny: 0, legend: 0, dup: 0, startedAt: now, lastAt: now },
     };
     // Mark approved for putSave's sanitizeSaveData refill guard
@@ -1155,6 +1174,8 @@ const RPCS = {
       kValue: audit.kValue,
       pValue: audit.pValue,
       totalBatches: quotaState.totalBatches,
+      cooldownMs: SUBMIT_COOLDOWN_MS,
+      cooldownUntil: now + SUBMIT_COOLDOWN_MS,
       updated_at: rec.updated_at,
     };
   },

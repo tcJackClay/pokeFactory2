@@ -2,8 +2,39 @@
   'use strict';
 
   const CAP = 500;
+  const SUBMIT_COOLDOWN_MS = 180_000;
   let ctx = global;
   let submitting = false;
+  let cdTimer = null;
+
+  function formatCd(ms) {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+  }
+
+  function cooldownLeftMs() {
+    const q = ensureState();
+    const until = Number(q?.cooldownUntil || 0);
+    return Math.max(0, until - Date.now());
+  }
+
+  function syncCdTimer() {
+    const needTick = canSubmit() && cooldownLeftMs() > 0;
+    if (needTick && !cdTimer && typeof setInterval !== 'undefined') {
+      cdTimer = setInterval(() => {
+        if (!canSubmit() || cooldownLeftMs() <= 0) {
+          clearInterval(cdTimer);
+          cdTimer = null;
+        }
+        renderBar();
+      }, 1000);
+    } else if (!needTick && cdTimer) {
+      clearInterval(cdTimer);
+      cdTimer = null;
+    }
+  }
 
   function freshBatch(now = Date.now()) {
     return { count: 0, shiny: 0, legend: 0, dup: 0, startedAt: now, lastAt: now };
@@ -93,6 +124,13 @@
       ctx.UI?.toast?.(`当前捕获配额 ${q.batch.count}/${CAP}，满 ${CAP} 次后方可提交校验。`, null, 'info');
       return { ok: false, error: 'not_full' };
     }
+    const cdMs = devBypassTime ? 0 : cooldownLeftMs();
+    if (cdMs > 0) {
+      ctx.UI?.toast?.(`⏳ 总部核验冷却中，请 ${Math.ceil(cdMs / 1000)} 秒后再提交。`, null, 'info');
+      syncCdTimer();
+      renderBar();
+      return { ok: false, cooldown: true, retryAfterMs: cdMs };
+    }
 
     // Must be logged in to submit & run server-side anti-cheat verification!
     const loggedIn = !!(ctx.Cloud?.profile?.() || readAuthToken());
@@ -146,16 +184,27 @@
           cap: CAP,
           seq: res.seq ?? (q.seq + 1),
           carryPts: res.carryPts ?? 0,
+          cooldownUntil: res.cooldownUntil || (Date.now() + SUBMIT_COOLDOWN_MS),
           batch: freshBatch(),
         };
         ctx.Game?.save?.();
         ctx.App?.refresh?.();
+        syncCdTimer();
         renderBar();
         ctx.UI?.toast?.(
           `✅ 总部校验通过（K=${res.kValue ?? 0}）！云端已同步，获荣誉币 +${res.rewardTokens}，补发 ${CAP} 颗精灵球！`,
           'assets/items/rocket-token.svg',
           'reward'
         );
+        return res;
+      }
+
+      if (res?.cooldown) {
+        q.cooldownUntil = res.cooldownUntil || (Date.now() + (res.retryAfterMs || SUBMIT_COOLDOWN_MS));
+        ctx.Game?.save?.();
+        syncCdTimer();
+        renderBar();
+        ctx.UI?.toast?.(res.msg || `⏳ 总部核验冷却中，请稍后再试。`, null, 'info');
         return res;
       }
 
@@ -196,8 +245,9 @@
     }
 
     const full = canSubmit();
+    const cdMs = cooldownLeftMs();
     const pct = Math.min(100, Math.round((q.batch.count / CAP) * 100));
-    bar.classList.toggle('full', full);
+    bar.classList.toggle('full', full && cdMs <= 0);
     bar.innerHTML = `
       <div class="rq-left">
         <img class="rq-ic" src="assets/items/poke-ball.png" alt="">
@@ -208,12 +258,15 @@
       </div>
       <div class="rq-act">
         ${full
-          ? `<button type="button" class="btn small primary rq-submit-btn" ${submitting ? 'disabled' : ''}>${submitting ? '校验中…' : '📡 提交校验补球'}</button>`
+          ? (cdMs > 0
+            ? `<button type="button" class="btn small outline rq-submit-btn" disabled>⏳ 冷却 ${formatCd(cdMs)}</button>`
+            : `<button type="button" class="btn small primary rq-submit-btn" ${submitting ? 'disabled' : ''}>${submitting ? '校验中…' : '📡 提交校验补球'}</button>`)
           : `<span class="rq-tag">满${CAP}可交</span>`}
       </div>
     `;
     const btn = bar.querySelector('.rq-submit-btn');
-    if (btn) btn.onclick = () => submitQuota();
+    if (btn && !btn.disabled) btn.onclick = () => submitQuota();
+    syncCdTimer();
   }
 
   function bind(appScope) {
@@ -224,10 +277,12 @@
 
   global.ROCKET_QUOTA = {
     CAP,
+    SUBMIT_COOLDOWN_MS,
     bind,
     ensureState,
     ballsLeft,
     batchCount,
+    cooldownLeftMs,
     canCapture,
     canSubmit,
     onCaptureSuccess,
