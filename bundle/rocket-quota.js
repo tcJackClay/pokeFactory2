@@ -2,7 +2,7 @@
   'use strict';
 
   const CAP = 500;
-  const SUBMIT_COOLDOWN_MS = 60_000;
+  const SUBMIT_COOLDOWN_MS = 3_600_000;
   let ctx = global;
   let submitting = false;
   let cdTimer = null;
@@ -126,7 +126,11 @@
     }
     const cdMs = devBypassTime ? 0 : cooldownLeftMs();
     if (cdMs > 0) {
-      ctx.UI?.toast?.(`⏳ 总部核验冷却中，请 ${Math.ceil(cdMs / 1000)} 秒后再提交。`, null, 'info');
+      const s = Math.ceil(cdMs / 1000);
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      const waitTxt = m > 0 ? `${m} 分 ${r} 秒` : `${s} 秒`;
+      ctx.UI?.toast?.(`⏳ 总部核验冷却中，请 ${waitTxt} 后再提交（每小时限提交 1 次）。`, null, 'info');
       syncCdTimer();
       renderBar();
       return { ok: false, cooldown: true, retryAfterMs: cdMs };
