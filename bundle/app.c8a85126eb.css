@@ -563,3 +563,17 @@ html.px .ti-rocket-b .ti-guest:not(#_):hover,.ti-rocket-b .ti-guest:hover{color:
   font-size:11px;font-weight:700;color:#94a3b8;background:rgba(255,255,255,.06);
 }
 .rq-submit-btn{min-height:34px!important;padding:5px 10px!important;font-size:12px!important;font-weight:800!important}
+
+/* === STARTER / LINK OVERLAY PORTRAIT & SPRITE GLOW FIX === */
+.lk-fx{left:0;right:0;width:min(100%, var(--phone-w));margin-inline:auto;box-sizing:border-box;padding:20px 14px}
+.lk-title{font-size:clamp(14px, 4.2vw, 17px);line-height:1.45;max-width:100%;padding:0 4px}
+.lk-fx.multi .lk-stage{width:100%;height:196px}
+.lk-fx.multi .lk-slot{overflow:visible}
+.lk-fx.multi .lk-mon{bottom:28px;height:136px;overflow:visible}
+/* Move drop-shadow off animated pixelated <img> to prevent Chromium rectangular texture clip box */
+.lk-slot.on .lk-mon img{filter:none}
+.lk-slot.on .lk-mon{filter:drop-shadow(0 0 1.5px rgba(var(--g, 127, 211, 255),.85)) drop-shadow(0 0 6px rgba(var(--g, 127, 211, 255),.42))}
+.gift-ball.on .gb-mon .gb-art img{filter:none}
+.gift-ball.on .gb-mon .gb-art{filter:drop-shadow(0 0 1.5px rgba(var(--g, 127, 211, 255),.85)) drop-shadow(0 0 6px rgba(var(--g, 127, 211, 255),.42))}
+.lk-choice .lk-more{display:none}
+
