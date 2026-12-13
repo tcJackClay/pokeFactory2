@@ -228,14 +228,14 @@ export function RouteExploreView({
       {
         id: 1,
         kind: 'system',
-        text: `进入了 ${routeData.routeTitle}。点击中央草丛探索野生宝可梦、道具或训练家。`,
+        text: `进入 ${routeData.routeTitle}`,
       },
     ];
     if (routeData.gatekeeperRival) {
       init.push({
         id: 2,
         kind: 'warn',
-        text: `出口被「${routeData.gatekeeperRival.enemyName}」守住，击败后方可继续前进！`,
+        text: `守门劲敌：${routeData.gatekeeperRival.enemyName}`,
       });
     }
     return init;
@@ -302,11 +302,11 @@ export function RouteExploreView({
         const picked = routeData.wildSpots[Math.floor(Math.random() * routeData.wildSpots.length)];
         appendLog(
           'system',
-          `草丛沙沙作响，野生的 ${getSpeciesZh(picked.mon.speciesId, picked.mon.name)} 跳了出来！`
+          `野生 ${getSpeciesZh(picked.mon.speciesId, picked.mon.name)} Lv.${picked.mon.level} 出现`
         );
         launchWildBattle(picked, true);
       } else {
-        appendLog('system', '草丛里风平浪静，已经没有新的动静了。');
+        appendLog('system', '草丛已无动静');
       }
       return;
     }
@@ -322,19 +322,16 @@ export function RouteExploreView({
         const spot = nextEvent.spot;
         appendLog(
           'system',
-          `草丛沙沙作响，野生的 ${spot.mon.shiny ? '★ ' : ''}${getSpeciesZh(
+          `野生 ${spot.mon.shiny ? '★ ' : ''}${getSpeciesZh(
             spot.mon.speciesId,
             spot.mon.name
-          )} (Lv.${spot.mon.level}) 跳了出来！`
+          )} Lv.${spot.mon.level} 出现`
         );
         launchWildBattle(spot, false);
       } else if (nextEvent.kind === 'trainer') {
         const spot = nextEvent.spot;
         setActiveTrainerEncounter(spot);
-        appendLog(
-          'warn',
-          `前方发现巡逻训练家「${spot.enemyName}」！请选择「绕行」躲避或「迎战」。`
-        );
+        appendLog('warn', `遭遇巡逻：${spot.enemyName}`);
       } else if (nextEvent.kind === 'item') {
         const item = nextEvent.item;
         const nextBag = structuredClone(run.bag);
@@ -387,11 +384,11 @@ export function RouteExploreView({
       triggerHaptic(12);
       setEvadedTrainerIds((prev) => [...prev, spot.id]);
       setActiveTrainerEncounter(null);
-      appendLog('ok', `潜行成功！避开了「${spot.enemyName}」的视线。`);
+      appendLog('ok', `绕行避开 ${spot.enemyName}`);
     } else {
       triggerHaptic([25, 40, 25]);
       setSpottingId(spot.id);
-      appendLog('warn', `被「${spot.enemyName}」视线锁定！避无可避，进入对战！`);
+      appendLog('warn', `被 ${spot.enemyName} 发现！`);
       window.setTimeout(() => {
         setSpottingId(null);
         launchTrainerBattle(spot);
@@ -412,7 +409,7 @@ export function RouteExploreView({
         bag: run.bag,
         moneyDelta: 0,
       });
-      appendLog('system', `已将 ${getSpeciesZh(picked.speciesId, picked.name)} 设为首发领队。`);
+      appendLog('system', `首发：${getSpeciesZh(picked.speciesId, picked.name)}`);
     } finally {
       setBusyAction(false);
     }
@@ -438,7 +435,7 @@ export function RouteExploreView({
       onRunUpdated(data.run);
       appendLog(
         'ok',
-        `使用疗伤水壶，全队状态已恢复（剩余 ${data.run.flaskCharges ?? 0}/${data.run.flaskMaxCharges ?? 3}）`
+        `水壶满恢复（${data.run.flaskCharges ?? 0}/${data.run.flaskMaxCharges ?? 3}）`
       );
     } finally {
       setBusyAction(false);
@@ -463,7 +460,7 @@ export function RouteExploreView({
     }
 
     if (!target) {
-      appendLog('system', `队伍当前无需使用「${itemDef.label}」。`);
+      appendLog('system', `无需使用 ${itemDef.label}`);
       return;
     }
 
@@ -489,7 +486,7 @@ export function RouteExploreView({
         bag: nextBag,
         moneyDelta: 0,
       });
-      appendLog('ok', `对 ${getSpeciesZh(target.speciesId, target.name)} 使用了「${itemDef.label}」！`);
+      appendLog('ok', `${getSpeciesZh(target.speciesId, target.name)} 使用 ${itemDef.label}`);
     } finally {
       setBusyAction(false);
     }
@@ -527,16 +524,13 @@ export function RouteExploreView({
 
     if (isGatekeeperWin) {
       battleAudio.playHeal();
-      appendLog('ok', `击败了守门劲敌「${activeBattle.enemyName}」！出口已解封，全队恢复 30% HP！`);
+      appendLog('ok', `击败 ${activeBattle.enemyName} · 出口解封 +30% HP`);
     } else if (result.outcome === 'CAUGHT' && result.caughtMon) {
-      appendLog(
-        'ok',
-        `成功收服了 ${getSpeciesZh(result.caughtMon.speciesId, result.caughtMon.name)}！`
-      );
+      appendLog('ok', `收服 ${getSpeciesZh(result.caughtMon.speciesId, result.caughtMon.name)}`);
     } else if (result.outcome === 'WIN') {
-      appendLog('ok', `战胜了 ${activeBattle.enemyName}，获得 ₽${result.moneyReward + bonusMoney}。`);
+      appendLog('ok', `战胜 ${activeBattle.enemyName} +₽${result.moneyReward + bonusMoney}`);
     } else if (result.outcome === 'FLED') {
-      appendLog('system', `从与 ${activeBattle.enemyName} 的遭遇中脱离了。`);
+      appendLog('system', '脱离战斗');
     }
   };
 
@@ -662,7 +656,7 @@ export function RouteExploreView({
                 <span className="font-pixel-num -mt-1.5 flex items-center gap-1.5 rounded-full border border-emerald-300/60 bg-[#0d121d]/85 px-3.5 py-1 text-[11px] font-extrabold text-emerald-200 shadow-lg backdrop-blur-xs">
                   <span className="text-emerald-400">‹</span>
                   <span>
-                    {remainingBushCount > 0 ? `点击草丛探索 · ${remainingBushCount}` : '继续探索草丛'}
+                    {remainingBushCount > 0 ? `探索草丛 · ${remainingBushCount}` : '继续探索'}
                   </span>
                   <span className="text-emerald-400">›</span>
                 </span>
@@ -686,8 +680,8 @@ export function RouteExploreView({
                   {recentFallen.length} 只已离队
                 </button>
               ) : (
-                <span className="font-pixel-num text-[10.5px] font-semibold text-emerald-500">
-                  已发现 {discoveredWildIds.length}/{visibleWildSpots.length} 种野生宝可梦
+                <span className="font-pixel-num text-[10.5px] font-bold text-[#0f9d8e]">
+                  发现 {discoveredWildIds.length}/{visibleWildSpots.length}
                 </span>
               )}
             </div>
@@ -699,12 +693,12 @@ export function RouteExploreView({
                 key={entry.id}
                 className={`border-l-2 py-0.5 pl-2 ${
                   entry.kind === 'warn'
-                    ? 'border-rose-400/70 text-rose-400'
+                    ? 'border-rose-500/70 text-rose-500'
                     : entry.kind === 'ok'
-                      ? 'border-emerald-400/70 text-emerald-500'
+                      ? 'border-emerald-500/70 text-emerald-600'
                       : entry.kind === 'loot'
-                        ? 'border-amber-400/70 text-amber-500'
-                        : 'border-sky-400/70 text-[var(--ui-text-secondary)]'
+                        ? 'border-amber-500/70 text-amber-600'
+                        : 'border-sky-500/70 text-[var(--wf-ink)]'
                 }`}
               >
                 {entry.text}
@@ -722,10 +716,10 @@ export function RouteExploreView({
                 type="button"
                 aria-pressed={routeTab === 'wild'}
                 onClick={() => setRouteTab('wild')}
-                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-bold transition ${
+                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                   routeTab === 'wild'
-                    ? 'border-b-2 border-emerald-400 bg-[var(--ui-surface-raised)] text-[var(--ui-text)] shadow-sm'
-                    : 'text-[var(--ui-text-muted)] hover:bg-white/5 hover:text-[var(--ui-text)]'
+                    ? 'border-b-2 border-[#1fc3b3] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
+                    : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                 }`}
               >
                 <PixelIcon name="swords" className="h-4 w-4" />
@@ -735,10 +729,10 @@ export function RouteExploreView({
                 type="button"
                 aria-pressed={routeTab === 'items'}
                 onClick={() => setRouteTab('items')}
-                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-bold transition ${
+                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                   routeTab === 'items'
-                    ? 'border-b-2 border-amber-400 bg-[var(--ui-surface-raised)] text-[var(--ui-text)] shadow-sm'
-                    : 'text-[var(--ui-text-muted)] hover:bg-white/5 hover:text-[var(--ui-text)]'
+                    ? 'border-b-2 border-[#ff9421] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
+                    : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                 }`}
               >
                 <PixelIcon name="backpack" className="h-4 w-4" />
@@ -748,10 +742,10 @@ export function RouteExploreView({
                 type="button"
                 aria-pressed={routeTab === 'pokemon'}
                 onClick={() => setRouteTab('pokemon')}
-                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-bold transition ${
+                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                   routeTab === 'pokemon'
-                    ? 'border-b-2 border-sky-400 bg-[var(--ui-surface-raised)] text-[var(--ui-text)] shadow-sm'
-                    : 'text-[var(--ui-text-muted)] hover:bg-white/5 hover:text-[var(--ui-text)]'
+                    ? 'border-b-2 border-[#0ea5e9] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
+                    : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                 }`}
               >
                 <PixelIcon name="swap" className="h-4 w-4" />
@@ -762,7 +756,7 @@ export function RouteExploreView({
                   type="button"
                   disabled={Boolean(spottingId)}
                   onClick={() => launchTrainerBattle(gatekeeper)}
-                  className="theme-keep-dark flex h-9 items-center justify-center gap-1 rounded-lg bg-[var(--ui-accent)] text-xs font-black text-white shadow-sm active:opacity-90 disabled:opacity-40"
+                  className="wf-btn wf-btn-danger h-9 !rounded-lg gap-1 text-xs"
                 >
                   <Lock className="h-3.5 w-3.5 shrink-0" />
                   守门战
@@ -771,7 +765,7 @@ export function RouteExploreView({
                 <button
                   type="button"
                   onClick={onLeaveRoute}
-                  className="theme-keep-dark flex h-9 items-center justify-center gap-1 rounded-lg bg-emerald-500 text-xs font-black text-slate-950 shadow-sm active:opacity-90"
+                  className="wf-btn wf-btn-emerald h-9 !rounded-lg gap-1 text-xs"
                 >
                   离开 »
                 </button>
@@ -791,15 +785,15 @@ export function RouteExploreView({
                     onClick={() => discovered && launchWildBattle(spot, true)}
                     title={
                       discovered
-                        ? `再次挑战 野生 ${getSpeciesZh(spot.mon.speciesId, spot.mon.name)} Lv.${spot.mon.level}`
-                        : '未发现的野生宝可梦（点击草丛探索）'
+                        ? `${getSpeciesZh(spot.mon.speciesId, spot.mon.name)} Lv.${spot.mon.level}`
+                        : '未发现'
                     }
                     className={`relative flex flex-col items-center justify-center gap-1 rounded-xl border transition ${
                       isTwoRowWildGrid ? 'h-[88px]' : 'h-[112px]'
                     } ${
                       discovered
-                        ? 'cursor-pointer border-emerald-400/65 bg-[var(--ui-surface-raised)] shadow-xs hover:border-emerald-400 active:scale-95'
-                        : 'cursor-default border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-text-muted)]'
+                        ? 'cursor-pointer border-[#1fc3b3] bg-[var(--wf-bg-panel)] shadow-xs active:scale-95'
+                        : 'cursor-default border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
                     }`}
                   >
                     {discovered ? (
@@ -811,15 +805,15 @@ export function RouteExploreView({
                           variant="sky-gen9"
                           className="h-14 w-14 object-contain drop-shadow"
                         />
-                        <span className="max-w-full truncate px-1.5 text-[11px] font-bold leading-none text-[var(--ui-text)]">
+                        <span className="max-w-full truncate px-1.5 text-[11px] font-black leading-none text-[var(--wf-ink)]">
                           {getSpeciesZh(spot.mon.speciesId, spot.mon.name)}
                         </span>
                       </>
                     ) : (
                       <>
-                        <HelpCircle className="h-9 w-9 text-[var(--ui-text-muted)] opacity-80" />
-                        <span className="text-[10.5px] font-semibold text-[var(--ui-text-muted)]">
-                          未知宝可梦
+                        <HelpCircle className="h-8 w-8 text-[var(--wf-ink-muted)] opacity-60" />
+                        <span className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                          未发现
                         </span>
                       </>
                     )}
@@ -835,13 +829,13 @@ export function RouteExploreView({
                 type="button"
                 disabled={busyAction || flaskCharges <= 0 || !partyNeedsHeal}
                 onClick={handleUseFlask}
-                className="flex items-center justify-between rounded-xl border border-sky-500/45 bg-sky-500/10 px-3 py-2 text-left transition active:translate-y-[1px] disabled:opacity-45"
+                className="wf-btn wf-btn-cyan h-10 w-full justify-between px-3 text-xs"
               >
-                <span className="flex items-center gap-1.5 text-xs font-extrabold text-sky-500">
+                <span className="flex items-center gap-1.5">
                   <Droplets className="h-4 w-4 shrink-0" />
-                  <span>疗伤水壶 · 全队满恢复</span>
+                  <span>疗伤水壶</span>
                 </span>
-                <span className="font-pixel-num rounded-md bg-sky-500/20 px-2 py-0.5 text-[11px] font-black text-sky-500">
+                <span className="font-pixel-num rounded-full bg-black/20 px-2 py-0.5 text-[11px] font-black">
                   {flaskCharges}/{flaskMaxCharges}
                 </span>
               </button>
@@ -864,12 +858,12 @@ export function RouteExploreView({
               <button
                 type="button"
                 onClick={onOpenPrep}
-                className="flex items-center justify-between rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-3 py-2 text-left active:opacity-80"
+                className="wf-btn wf-btn-slate h-9 w-full justify-between px-3 text-xs"
               >
-                <span className="font-pixel-num text-[11px] font-semibold text-[var(--ui-text-muted)]">
-                  精灵球 {totalBalls} · 恢复药 {totalHeals} · 携带物管理
+                <span className="font-pixel-num text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                  球 {totalBalls} · 药 {totalHeals}
                 </span>
-                <span className="text-xs font-bold text-emerald-500">完整整备 →</span>
+                <span className="font-black text-[#14998c]">整备 →</span>
               </button>
             </div>
           )}

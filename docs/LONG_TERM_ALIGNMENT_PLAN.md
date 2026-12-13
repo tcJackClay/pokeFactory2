@@ -42,7 +42,7 @@
 - [x] **1.1 冒险入口 & 战前备战厅**（`AdventureMapPage.tsx`）
   - 排查出发门卡片是否叠框、移除不必要副标题与规则说明段落，强化搭档精灵图与难度/模式图标化展示。
   - 精简 Boss/强敌战前备战厅，保留对手头像、属性图标、简要队伍预览与核心操作按钮。
-- [ ] **1.2 路线探索 & 战斗界面**（`RouteExploreView.tsx`、`BattleArena.tsx`、`TacticalSceneShell.tsx`）
+- [x] **1.2 路线探索 & 战斗界面**（`RouteExploreView.tsx`、`BattleArena.tsx`、`TacticalSceneShell.tsx`）
   - 清理路线与战斗下方操作区内的多余嵌套边框和提示段落；核对浅色/深色双主题对比度。
   - 确保招式/野生/道具/宝可梦 4 页签以图标 + 短词 + 关键数值表达，无截断无冗余解释。
 - [ ] **1.3 城镇 & 建筑展开区**（`TownPage.tsx`、`HubUpgradeDrawer.tsx`）

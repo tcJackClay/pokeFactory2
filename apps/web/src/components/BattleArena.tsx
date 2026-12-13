@@ -1011,11 +1011,11 @@ export function BattleArena({
                   onClick={() => setInfoTab('log')}
                   className={`ui-tab rounded-t-lg py-1.5 transition-colors ${
                     infoTab === 'log'
-                      ? 'bg-[var(--ui-surface)] text-[var(--wf-ink)]'
-                      : 'text-[var(--wf-muted)] hover:text-[var(--wf-ink)]'
+                      ? 'bg-[var(--wf-bg-panel)] text-[var(--wf-ink)]'
+                      : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                   }`}
                 >
-                  战斗战报
+                  战报
                 </button>
                 <button
                   type="button"
@@ -1024,13 +1024,13 @@ export function BattleArena({
                   onClick={() => setInfoTab('field')}
                   className={`ui-tab relative rounded-t-lg py-1.5 transition-colors ${
                     infoTab === 'field'
-                      ? 'bg-[var(--ui-surface)] text-[var(--wf-ink)]'
-                      : 'text-[var(--wf-muted)] hover:text-[var(--wf-ink)]'
+                      ? 'bg-[var(--wf-bg-panel)] text-[var(--wf-ink)]'
+                      : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                   }`}
                 >
-                  天气与场地
+                  天气场地
                   {hasFieldActive && infoTab !== 'field' && (
-                    <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-sky-400 align-middle" />
+                    <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-sky-500 align-middle" />
                   )}
                 </button>
                 <button
@@ -1040,23 +1040,23 @@ export function BattleArena({
                   onClick={() => setInfoTab('boosts')}
                   className={`ui-tab relative rounded-t-lg py-1.5 transition-colors ${
                     infoTab === 'boosts'
-                      ? 'bg-[var(--ui-surface)] text-[var(--wf-ink)]'
-                      : 'text-[var(--wf-muted)] hover:text-[var(--wf-ink)]'
+                      ? 'bg-[var(--wf-bg-panel)] text-[var(--wf-ink)]'
+                      : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                   }`}
                 >
                   强化状态
                   {hasAnyBoost && infoTab !== 'boosts' && (
-                    <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-400 align-middle" />
+                    <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle" />
                   )}
                 </button>
               </div>
             }
           >
-            {/* Tab 1: Always-Visible Scrollable Combat Broadcast (Unified Dark Surface) */}
+            {/* Tab 1: Scrollable Combat Broadcast (Dual-Theme High Contrast) */}
             {infoTab === 'log' && (
               <div
                 role="tabpanel"
-                aria-label="战斗战报"
+                aria-label="战报"
                 className={`${TACTICAL_INFO_BODY_CLASS} px-3 py-2 text-[11px] font-medium leading-relaxed`}
               >
                 {snapshot.logs.map((log) => (
@@ -1064,12 +1064,12 @@ export function BattleArena({
                     key={log.id}
                     className={`border-l-2 py-0.5 pl-2 ${
                       log.kind === 'damage'
-                        ? 'border-rose-400/70 text-rose-300'
+                        ? 'border-rose-500/70 text-rose-500'
                         : log.kind === 'capture' || log.kind === 'exp'
-                          ? 'border-emerald-400/70 text-emerald-300'
+                          ? 'border-emerald-500/70 text-[#0f9d8e]'
                           : log.kind === 'system'
-                            ? 'border-sky-400/70 font-semibold text-sky-300'
-                            : 'border-white/10 text-slate-200'
+                            ? 'border-sky-500/70 font-semibold text-[#0284c7]'
+                            : 'border-[var(--wf-border-card)] text-[var(--wf-ink)]'
                     }`}
                   >
                     {log.text}
@@ -1079,85 +1079,85 @@ export function BattleArena({
               </div>
             )}
 
-            {/* Tab 2: Weather & Field Terrain Remaining-Turn Stats (Pokémon Champions Standard) */}
+            {/* Tab 2: Weather & Field Terrain Remaining-Turn Stats */}
             {infoTab === 'field' && (
               <div
                 role="tabpanel"
-                aria-label="天气与场地"
-                className="grid h-[116px] grid-cols-2 content-start gap-1.5 overflow-y-auto bg-[var(--ui-surface)] p-2.5 text-[10px]"
+                aria-label="天气场地"
+                className="grid h-[116px] grid-cols-2 content-start gap-1.5 overflow-y-auto bg-[var(--wf-bg-panel)] p-2.5 text-[10.5px]"
               >
-                <div className="flex items-center justify-between gap-1 rounded-lg bg-[var(--ui-surface-inset)] px-2 py-1.5">
-                  <span className="text-[var(--ui-text-muted)]">天气</span>
-                  <span className={snapshot.weather ? 'font-bold text-amber-300' : 'text-[var(--ui-text-muted)]'}>
+                <div className="flex items-center justify-between gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5">
+                  <span className="font-bold text-[var(--wf-ink-muted)]">天气</span>
+                  <span className={snapshot.weather ? 'font-black text-[#d97706]' : 'text-[var(--wf-ink-muted)]'}>
                     {snapshot.weather
-                      ? `${getWeatherZh(snapshot.weather)} · ${snapshot.weatherTurns ? `剩${snapshot.weatherTurns}回合` : '永久'}`
+                      ? `${getWeatherZh(snapshot.weather)} · ${snapshot.weatherTurns ? `剩${snapshot.weatherTurns}` : '永久'}`
                       : '无'}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-1 rounded-lg bg-[var(--ui-surface-inset)] px-2 py-1.5">
-                  <span className="text-[var(--ui-text-muted)]">场地</span>
-                  <span className={snapshot.terrain ? 'font-bold text-cyan-300' : 'text-[var(--ui-text-muted)]'}>
+                <div className="flex items-center justify-between gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5">
+                  <span className="font-bold text-[var(--wf-ink-muted)]">场地</span>
+                  <span className={snapshot.terrain ? 'font-black text-[#0f9d8e]' : 'text-[var(--wf-ink-muted)]'}>
                     {snapshot.terrain
-                      ? `${getTerrainZh(snapshot.terrain)} · ${snapshot.terrainTurns ? `剩${snapshot.terrainTurns}回合` : '永久'}`
+                      ? `${getTerrainZh(snapshot.terrain)} · ${snapshot.terrainTurns ? `剩${snapshot.terrainTurns}` : '永久'}`
                       : '常规'}
                   </span>
                 </div>
                 {(snapshot.pseudoWeathers?.length ?? 0) > 0 && (
-                  <div className="col-span-2 flex flex-wrap items-center gap-1 rounded-lg bg-[var(--ui-surface-inset)] px-2 py-1.5">
-                    <span className="text-[var(--ui-text-muted)]">全场</span>
+                  <div className="col-span-2 flex flex-wrap items-center gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5">
+                    <span className="font-bold text-[var(--wf-ink-muted)]">全场</span>
                     {snapshot.pseudoWeathers?.map((pw) => (
                       <span
                         key={pw.id}
-                        className="rounded bg-violet-500/20 px-1.5 py-0.5 text-[9px] font-bold text-violet-400"
+                        className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-violet-500"
                       >
                         {formatTimed(pw)}
                       </span>
                     ))}
                   </div>
                 )}
-                <div className="flex flex-wrap items-center justify-between gap-1 rounded-lg bg-[var(--ui-surface-inset)] px-2 py-1.5">
-                  <span className="text-[var(--ui-text-muted)]">我方场效</span>
+                <div className="flex flex-wrap items-center justify-between gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5">
+                  <span className="font-bold text-[var(--wf-ink-muted)]">我方场效</span>
                   {(snapshot.playerSideEffects?.length ?? 0) > 0 ? (
                     <div className="flex flex-wrap justify-end gap-1">
                       {snapshot.playerSideEffects?.map((se) => (
                         <span
                           key={se.id}
-                          className="rounded bg-emerald-500/20 px-1 py-0.5 text-[9px] font-bold text-emerald-300"
+                          className="rounded bg-emerald-500/15 px-1 py-0.5 text-[9.5px] font-black text-[#0f9d8e]"
                         >
                           {formatTimed(se)}
                         </span>
                       ))}
                     </div>
                   ) : (
-                    <span className="text-[var(--ui-text-muted)]">无</span>
+                    <span className="text-[var(--wf-ink-muted)]">无</span>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-1 rounded-lg bg-[var(--ui-surface-inset)] px-2 py-1.5">
-                  <span className="text-[var(--ui-text-muted)]">敌方场效</span>
+                <div className="flex flex-wrap items-center justify-between gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5">
+                  <span className="font-bold text-[var(--wf-ink-muted)]">敌方场效</span>
                   {(snapshot.enemySideEffects?.length ?? 0) > 0 ? (
                     <div className="flex flex-wrap justify-end gap-1">
                       {snapshot.enemySideEffects?.map((se) => (
                         <span
                           key={se.id}
-                          className="rounded bg-rose-500/20 px-1 py-0.5 text-[9px] font-bold text-rose-300"
+                          className="rounded bg-rose-500/15 px-1 py-0.5 text-[9.5px] font-black text-rose-500"
                         >
                           {formatTimed(se)}
                         </span>
                       ))}
                     </div>
                   ) : (
-                    <span className="text-[var(--ui-text-muted)]">无</span>
+                    <span className="text-[var(--wf-ink-muted)]">无</span>
                   )}
                 </div>
               </div>
             )}
 
-            {/* Tab 3: Active Stat Stages (-6 ~ +6) & Timed Volatiles (Pokémon Champions Standard) */}
+            {/* Tab 3: Active Stat Stages (-6 ~ +6) & Timed Volatiles */}
             {infoTab === 'boosts' && (
               <div
                 role="tabpanel"
                 aria-label="强化状态"
-                className="flex h-[116px] flex-col gap-1.5 overflow-y-auto bg-[var(--ui-surface)] p-2.5 text-[10px]"
+                className="flex h-[116px] flex-col gap-1.5 overflow-y-auto bg-[var(--wf-bg-panel)] p-2.5 text-[10.5px]"
               >
                 {snapshot.playerActives.map((mon) => {
                   const list = formatBoosts(mon.boosts);
@@ -1166,21 +1166,21 @@ export function BattleArena({
                   return (
                     <div
                       key={`p-${mon.uid}`}
-                      className="flex flex-wrap items-center gap-1 rounded-lg bg-[var(--ui-surface-inset)] px-2 py-1.5"
+                      className="flex flex-wrap items-center gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5"
                     >
-                      <span className="font-bold text-emerald-300">
+                      <span className="font-black text-[#0f9d8e]">
                         我方 {getSpeciesZh(mon.speciesId, mon.name)}
                       </span>
                       {stLabel && (
-                        <span className="rounded bg-amber-500/25 px-1.5 py-0.5 text-[9px] font-bold text-amber-200">
+                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9.5px] font-black text-[#d97706]">
                           {stLabel}
                         </span>
                       )}
                       {list.map((b) => (
                         <span
                           key={b.key}
-                          className={`font-pixel-num rounded px-1.5 py-0.5 text-[9px] font-bold ${
-                            b.positive ? 'bg-emerald-500/20 text-emerald-200' : 'bg-rose-500/20 text-rose-200'
+                          className={`font-pixel-num rounded px-1.5 py-0.5 text-[9.5px] font-black ${
+                            b.positive ? 'bg-emerald-500/15 text-[#0f9d8e]' : 'bg-rose-500/15 text-rose-500'
                           }`}
                         >
                           {b.label}
@@ -1189,13 +1189,13 @@ export function BattleArena({
                       {vols.map((v) => (
                         <span
                           key={v.id}
-                          className="rounded bg-violet-500/25 px-1.5 py-0.5 text-[9px] font-bold text-violet-200"
+                          className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-violet-500"
                         >
                           {formatTimed(v)}
                         </span>
                       ))}
                       {!stLabel && list.length === 0 && vols.length === 0 && (
-                        <span className="text-slate-500">无强化/异常</span>
+                        <span className="text-[var(--wf-ink-muted)]">常规</span>
                       )}
                     </div>
                   );
@@ -1207,21 +1207,21 @@ export function BattleArena({
                   return (
                     <div
                       key={`e-${mon.uid}`}
-                      className="flex flex-wrap items-center gap-1 rounded-lg bg-[var(--ui-surface-inset)] px-2 py-1.5"
+                      className="flex flex-wrap items-center gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5"
                     >
-                      <span className="font-bold text-rose-300">
+                      <span className="font-black text-rose-500">
                         敌方 {getSpeciesZh(mon.speciesId, mon.name)}
                       </span>
                       {stLabel && (
-                        <span className="rounded bg-amber-500/25 px-1.5 py-0.5 text-[9px] font-bold text-amber-200">
+                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9.5px] font-black text-[#d97706]">
                           {stLabel}
                         </span>
                       )}
                       {list.map((b) => (
                         <span
                           key={b.key}
-                          className={`font-pixel-num rounded px-1.5 py-0.5 text-[9px] font-bold ${
-                            b.positive ? 'bg-emerald-500/20 text-emerald-200' : 'bg-rose-500/20 text-rose-200'
+                          className={`font-pixel-num rounded px-1.5 py-0.5 text-[9.5px] font-black ${
+                            b.positive ? 'bg-emerald-500/15 text-[#0f9d8e]' : 'bg-rose-500/15 text-rose-500'
                           }`}
                         >
                           {b.label}
@@ -1230,13 +1230,13 @@ export function BattleArena({
                       {vols.map((v) => (
                         <span
                           key={v.id}
-                          className="rounded bg-violet-500/25 px-1.5 py-0.5 text-[9px] font-bold text-violet-200"
+                          className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-violet-500"
                         >
                           {formatTimed(v)}
                         </span>
                       ))}
                       {!stLabel && list.length === 0 && vols.length === 0 && (
-                        <span className="text-slate-500">无强化/异常</span>
+                        <span className="text-[var(--wf-ink-muted)]">常规</span>
                       )}
                     </div>
                   );
@@ -1256,10 +1256,10 @@ export function BattleArena({
                   aria-pressed={effectiveTab === 'moves'}
                   disabled={snapshot.forceSwitch || busyAnimating}
                   onClick={() => setActionTab('moves')}
-                  className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-bold transition ${
+                  className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                     effectiveTab === 'moves'
-                      ? 'border-b-2 border-emerald-400 bg-[var(--ui-surface-raised)] text-[var(--ui-text)] shadow-sm'
-                      : 'text-[var(--ui-text-muted)] hover:bg-white/5 hover:text-[var(--ui-text)]'
+                      ? 'border-b-2 border-[#1fc3b3] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
+                      : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                   } disabled:opacity-40`}
                 >
                   <PixelIcon name="swords" className="h-4 w-4" />
@@ -1270,10 +1270,10 @@ export function BattleArena({
                   aria-pressed={effectiveTab === 'bag'}
                   disabled={snapshot.forceSwitch || busyAnimating}
                   onClick={() => setActionTab('bag')}
-                  className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-bold transition ${
+                  className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                     effectiveTab === 'bag'
-                      ? 'border-b-2 border-amber-400 bg-[var(--ui-surface-raised)] text-[var(--ui-text)] shadow-sm'
-                      : 'text-[var(--ui-text-muted)] hover:bg-white/5 hover:text-[var(--ui-text)]'
+                      ? 'border-b-2 border-[#ff9421] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
+                      : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                   } disabled:opacity-40`}
                 >
                   <PixelIcon name="backpack" className="h-4 w-4" />
@@ -1284,10 +1284,10 @@ export function BattleArena({
                   aria-pressed={effectiveTab === 'party'}
                   disabled={busyAnimating}
                   onClick={() => setActionTab('party')}
-                  className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-bold transition ${
+                  className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                     effectiveTab === 'party'
-                      ? 'border-b-2 border-sky-400 bg-[var(--ui-surface-raised)] text-[var(--ui-text)] shadow-sm'
-                      : 'text-[var(--ui-text-muted)] hover:bg-white/5 hover:text-[var(--ui-text)]'
+                      ? 'border-b-2 border-[#0ea5e9] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
+                      : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                   } disabled:opacity-40`}
                 >
                   <PixelIcon name="swap" className="h-4 w-4" />
@@ -1297,7 +1297,7 @@ export function BattleArena({
                   type="button"
                   disabled={!snapshot.canRun || busyAnimating}
                   onClick={() => dispatchAction({ type: 'run' })}
-                  className="flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-bold text-[var(--ui-text-muted)] transition hover:bg-white/5 hover:text-[var(--ui-text)] active:bg-white/10 disabled:opacity-35"
+                  className="flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black text-[var(--wf-ink-muted)] transition hover:text-[var(--wf-ink)] disabled:opacity-35"
                 >
                   <PixelIcon name="run" className="h-4 w-4" />
                   逃跑
@@ -1332,30 +1332,30 @@ export function BattleArena({
             const selectedReplaceMon = postParty.find((m) => m.uid === replaceUid);
 
             return (
-              <div className="wf-panel flex flex-col gap-3 p-4 text-[var(--wf-ink)]">
+              <div className="wf-panel flex flex-col gap-2.5 p-3.5 text-[var(--wf-ink)]">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-base font-black text-[var(--wf-ink)]">
                     {snapshot.outcome === 'WIN' && '战斗胜利！'}
                     {snapshot.outcome === 'CAUGHT' &&
-                      `成功收服 ${getSpeciesZh(snapshot.caughtMon?.speciesId ?? '', snapshot.caughtMon?.name ?? '')}！`}
+                      `收服 ${getSpeciesZh(snapshot.caughtMon?.speciesId ?? '', snapshot.caughtMon?.name ?? '')}！`}
                     {snapshot.outcome === 'FLED' && '已脱离战斗'}
                     {snapshot.outcome === 'LOSE' && '全队阵亡'}
                   </h3>
-                  <span className="font-pixel-num shrink-0 rounded-full bg-[#e6faf8] px-2 py-0.5 text-xs font-black text-[#0f766e]">
+                  <span className="font-pixel-num shrink-0 rounded-full bg-[#e6faf7] px-2 py-0.5 text-xs font-black text-[#0f766e]">
                     +{snapshot.expGainedTotal} EXP · +₽{snapshot.moneyReward}
                   </span>
                 </div>
 
                 {snapshot.outcome === 'CAUGHT' && snapshot.caughtMon && !isPartyFullOnCatch && (
-                  <div className="rounded-xl border border-[#1fc3b3]/45 bg-[#f0fdfa] px-3 py-2 text-xs font-bold text-[#0f766e]">
-                    ✨ 新伙伴将直接加入同行队伍（{postParty.length + 1}/{maxPartySize}），并已永久录入野生原野区！
+                  <div className="border-t border-[var(--wf-border-card)] pt-2 text-xs font-bold text-[#0f9d8e]">
+                    已入队（{postParty.length + 1}/{maxPartySize}）· 录入原野区
                   </div>
                 )}
 
                 {isPartyFullOnCatch && snapshot.caughtMon && (
-                  <div className="flex flex-col gap-2 rounded-xl border border-amber-400/55 bg-amber-50 p-3">
-                    <div className="text-xs font-black text-amber-800">
-                      同行队伍已满（{postParty.length}/{maxPartySize}）：点击选择要替换离队的宝可梦
+                  <div className="flex flex-col gap-2 border-t border-[var(--wf-border-card)] pt-2.5">
+                    <div className="text-xs font-black text-[#d97706]">
+                      队伍已满（{postParty.length}/{maxPartySize}）· 选择替换
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {postParty.map((m) => {
@@ -1365,14 +1365,14 @@ export function BattleArena({
                             key={m.uid}
                             type="button"
                             onClick={() => setReplaceUid(chosen ? null : m.uid)}
-                            className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-left text-xs transition ${
+                            className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
                               chosen
-                                ? 'border-amber-500 bg-amber-100 text-[var(--wf-ink)] ring-1 ring-amber-400'
-                                : 'border-[var(--wf-border-card)] bg-white text-[var(--wf-ink)]'
+                                ? 'bg-[#fef3c7] text-[var(--wf-ink)] ring-2 ring-[#f59e0b]'
+                                : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink)]'
                             }`}
                           >
                             <span className="truncate font-bold">{getSpeciesZh(m.speciesId, m.name)}</span>
-                            <span className="shrink-0 font-mono text-[10px] text-[var(--wf-muted)]">Lv.{m.level}</span>
+                            <span className="font-pixel-num shrink-0 text-[10px] text-[var(--wf-ink-muted)]">Lv.{m.level}</span>
                           </button>
                         );
                       })}
@@ -1381,28 +1381,24 @@ export function BattleArena({
                 )}
 
                 {itemNotices.length > 0 && (
-                  <div className="flex flex-col gap-1 rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 text-xs text-sky-900">
-                    <span className="font-black text-sky-800">🎒 战后携带道具结算</span>
+                  <div className="flex flex-col gap-1 border-t border-[var(--wf-border-card)] pt-2 text-xs text-[#0284c7]">
+                    <span className="text-[11px] font-black">携带物结算</span>
                     {itemNotices.map((n, idx) => (
-                      <div key={`${n.monUid}-${n.itemId}-${idx}`} className="text-[11px] font-medium leading-relaxed">
-                        {n.action === 'restored' &&
-                          `已自动返还 ${n.monName} 的「${n.itemNameZh}」`}
+                      <div key={`${n.monUid}-${n.itemId}-${idx}`} className="text-[11px] font-semibold text-[var(--wf-ink)]">
+                        {n.action === 'restored' && `返还 ${n.monName}「${n.itemNameZh}」`}
                         {n.action === 'berry_requipped' &&
-                          `${n.monName} 食用了「${n.itemNameZh}」，已从背包自动补齐（余 ${n.remainingInBag ?? 0}）`}
-                        {n.action === 'berry_depleted' &&
-                          `${n.monName} 食用了「${n.itemNameZh}」，背包暂无库存可补`}
-                        {n.action === 'stolen_kept' &&
-                          `${n.monName} 保留了野生战夺取的「${n.itemNameZh}」`}
-                        {n.action === 'stolen_reverted' &&
-                          `训练家对战结束后已归还临时夺取的「${n.itemNameZh}」`}
+                          `${n.monName} 补齐「${n.itemNameZh}」（余 ${n.remainingInBag ?? 0}）`}
+                        {n.action === 'berry_depleted' && `${n.monName} 耗尽「${n.itemNameZh}」`}
+                        {n.action === 'stolen_kept' && `${n.monName} 保留「${n.itemNameZh}」`}
+                        {n.action === 'stolen_reverted' && `归还「${n.itemNameZh}」`}
                       </div>
                     ))}
                   </div>
                 )}
 
                 {pendingEvoMons.length > 0 && (
-                  <div className="flex flex-col gap-1.5 rounded-xl border border-amber-400/40 bg-amber-500/10 p-2.5">
-                    <span className="text-xs font-bold text-amber-300">✨ 队伍中有可进化的宝可梦</span>
+                  <div className="flex flex-col gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
+                    <span className="text-xs font-black text-[#d97706]">可进化</span>
                     {pendingEvoMons.map(({ mon, targets }) => (
                       <div key={mon.uid} className="flex flex-wrap gap-1.5">
                         {targets.map((targetId) => (
@@ -1410,7 +1406,7 @@ export function BattleArena({
                             key={`${mon.uid}-${targetId}`}
                             type="button"
                             onClick={() => handlePostBattleEvolve(mon.uid, targetId)}
-                            className="flex min-h-9 flex-1 items-center justify-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1.5 text-xs font-bold text-slate-950 active:bg-amber-300"
+                            className="wf-btn wf-btn-gold h-9 flex-1 gap-1 px-2.5 text-xs"
                           >
                             <Sparkles className="h-3.5 w-3.5 shrink-0" />
                             <span>
@@ -1424,15 +1420,15 @@ export function BattleArena({
                 )}
 
                 {pendingMoveMons.length > 0 && (
-                  <div className="flex flex-col gap-2 rounded-xl border border-sky-400/40 bg-sky-950/25 p-3">
+                  <div className="flex flex-col gap-2 border-t border-[var(--wf-border-card)] pt-2">
                     {pendingMoveMons.map(({ mon, preview }) => (
-                      <div key={`${mon.uid}-${preview.id}`} className="flex flex-col gap-2">
+                      <div key={`${mon.uid}-${preview.id}`} className="flex flex-col gap-1.5">
                         <div className="flex items-center justify-between gap-1.5">
-                          <span className="text-xs font-bold text-sky-300">
-                            💡 {getSpeciesZh(mon.speciesId, mon.name)} 想学习「{getMoveZh(preview.id, preview.name)}」
+                          <span className="text-xs font-black text-[#0284c7]">
+                            {getSpeciesZh(mon.speciesId, mon.name)} 学习「{getMoveZh(preview.id, preview.name)}」
                           </span>
                           <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${
+                            className={`wf-keep-white rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${
                               TYPE_COLORS[preview.type] ?? 'bg-slate-600'
                             }`}
                           >
@@ -1440,30 +1436,29 @@ export function BattleArena({
                             {preview.basePower > 0 ? preview.basePower : ''}
                           </span>
                         </div>
-                        {preview.shortDesc && (
-                          <p className="text-[11px] text-slate-300">{preview.shortDesc}</p>
-                        )}
                         <div className="grid grid-cols-2 gap-1.5">
                           {mon.moves.map((oldMv, slotIdx) => (
                             <button
                               key={oldMv.id + slotIdx}
                               type="button"
                               onClick={() => handlePostBattleLearnMove(mon.uid, preview.id, slotIdx)}
-                              className="flex items-center justify-between rounded-lg border border-slate-700 bg-slate-950/90 px-2 py-1.5 text-left text-[11px] text-slate-200 active:bg-slate-800"
+                              className="flex items-center justify-between rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5 text-left text-[11px] text-[var(--wf-ink)] active:opacity-80"
                             >
-                              <span className="truncate font-semibold">
-                                忘掉 {getMoveZh(oldMv.id, oldMv.name)}
+                              <span className="truncate font-bold">
+                                替 {getMoveZh(oldMv.id, oldMv.name)}
                               </span>
-                              <span className="shrink-0 text-[9px] text-slate-400">{getTypeZh(oldMv.type)}</span>
+                              <span className="shrink-0 text-[9px] font-bold text-[var(--wf-ink-muted)]">
+                                {getTypeZh(oldMv.type)}
+                              </span>
                             </button>
                           ))}
                         </div>
                         <button
                           type="button"
                           onClick={() => handlePostBattleLearnMove(mon.uid, preview.id, 'skip')}
-                          className="rounded-lg bg-slate-800 py-1.5 text-[11px] font-medium text-slate-400 active:bg-slate-700"
+                          className="wf-btn wf-btn-slate h-8 text-[11px]"
                         >
-                          放弃学习 {getMoveZh(preview.id, preview.name)}
+                          放弃学习
                         </button>
                       </div>
                     ))}
@@ -1476,27 +1471,29 @@ export function BattleArena({
                       type="button"
                       disabled={!selectedReplaceMon}
                       onClick={() => handleConfirmFinish('auto_or_swap')}
-                      className="h-11 w-full rounded-xl bg-emerald-500 text-xs font-bold text-slate-950 active:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500"
+                      className="wf-btn wf-btn-emerald h-11 w-full text-xs"
                     >
                       {selectedReplaceMon
-                        ? `替换 ${getSpeciesZh(selectedReplaceMon.speciesId, selectedReplaceMon.name)} 并编入新伙伴 →`
-                        : '请先点击上方要替换的队友'}
+                        ? `替换 ${getSpeciesZh(selectedReplaceMon.speciesId, selectedReplaceMon.name)} →`
+                        : '先选择要替换的队友'}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleConfirmFinish('safari_only')}
-                      className="h-10 w-full rounded-xl border border-slate-700 bg-slate-800 text-xs font-semibold text-slate-200 active:bg-slate-700"
+                      className="wf-btn wf-btn-slate h-10 w-full text-xs"
                     >
-                      保留当前阵容，仅送往野生原野区 →
+                      仅送往原野区 →
                     </button>
                   </div>
                 ) : (
                   <button
                     type="button"
                     onClick={() => handleConfirmFinish('auto_or_swap')}
-                    className="h-12 w-full rounded-xl bg-emerald-500 text-sm font-bold text-slate-950 active:bg-emerald-400"
+                    className={`wf-btn h-11 w-full text-sm ${
+                      snapshot.outcome === 'LOSE' ? 'wf-btn-danger' : 'wf-btn-emerald'
+                    }`}
                   >
-                    {snapshot.outcome === 'LOSE' ? '结算本次冒险' : '继续前进 →'}
+                    {snapshot.outcome === 'LOSE' ? '结算冒险' : '继续前进 →'}
                   </button>
                 )}
               </div>
@@ -1627,10 +1624,10 @@ export function BattleArena({
                     })}
                   </div>
 
-                  {/* Unified Dark Tactical Move Preview & Primary Confirm Bar */}
+                  {/* Dual-Theme Tactical Move Preview & Primary Confirm Bar */}
                   {activeSelectedMove && (
                     <div
-                      className="relative flex items-center justify-between gap-2.5 overflow-hidden rounded-xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] py-2.5 pl-3.5 pr-2.5"
+                      className="wf-panel relative flex items-center justify-between gap-2.5 overflow-hidden !rounded-xl py-2 pl-3.5 pr-2.5"
                     >
                       <span
                         aria-hidden="true"
@@ -1641,32 +1638,34 @@ export function BattleArena({
                         <div className="flex flex-wrap items-center gap-1.5">
                           <TypeBadge type={activeSelectedMove.type} size="xs" />
                           <SkyCategoryBadge category={activeSelectedMove.category} />
-                          <span className="font-pixel-num text-[11px] font-bold text-slate-200">
-                            威力 {activeSelectedMove.basePower > 0 ? activeSelectedMove.basePower : '—'}
+                          <span className="font-pixel-num text-[11px] font-black text-[var(--wf-ink)]">
+                            威 {activeSelectedMove.basePower > 0 ? activeSelectedMove.basePower : '—'}
                           </span>
-                          <span className="font-pixel-num text-[11px] font-bold text-slate-400">
-                            命中 {activeSelectedMove.accuracy === true ? '必中' : `${activeSelectedMove.accuracy}%`}
+                          <span className="font-pixel-num text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                            命 {activeSelectedMove.accuracy === true ? '必中' : `${activeSelectedMove.accuracy}%`}
                           </span>
                           {activeSelectedMove.isStab && (
-                            <span className="rounded bg-emerald-500/20 px-1.5 py-[1px] text-[9px] font-bold text-emerald-300">
+                            <span className="rounded bg-emerald-500/15 px-1.5 py-[1px] text-[9.5px] font-black text-[#0f9d8e]">
                               本系
                             </span>
                           )}
                           {(activeSelectedMove.priority ?? 0) > 0 && (
-                            <span className="font-pixel-num rounded bg-amber-400/20 px-1.5 py-[1px] text-[9px] font-bold text-amber-300">
-                              先制 +{activeSelectedMove.priority}
+                            <span className="font-pixel-num rounded bg-amber-500/15 px-1.5 py-[1px] text-[9.5px] font-black text-[#d97706]">
+                              先制+{activeSelectedMove.priority}
                             </span>
                           )}
                         </div>
-                        <p className="line-clamp-2 text-[11px] leading-snug text-slate-300">
-                          {activeSelectedMove.shortDesc || '无额外效果说明。'}
-                        </p>
+                        {activeSelectedMove.shortDesc && (
+                          <p className="line-clamp-1 text-[11px] font-medium leading-snug text-[var(--wf-ink-muted)]">
+                            {activeSelectedMove.shortDesc}
+                          </p>
+                        )}
                       </div>
                       <button
                         type="button"
                         disabled={activeSelectedMove.disabled || busyAnimating}
                         onClick={() => triggerMove(activeSelectedMove)}
-                        className="theme-keep-dark flex h-10 shrink-0 items-center justify-center rounded-lg border-b-[3px] border-rose-800 bg-[var(--ui-accent)] px-4 text-xs font-black text-white shadow active:translate-y-[1px] active:border-b disabled:opacity-40"
+                        className="wf-btn wf-btn-gold h-10 shrink-0 px-4 text-xs"
                       >
                         出招
                       </button>
@@ -1679,14 +1678,14 @@ export function BattleArena({
             {/* Inline Fixed-Height Panel for Battle "道具" & "宝可梦" */}
             {effectiveTab === 'bag' && (
               <div className="flex flex-col gap-2">
-                <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[var(--ui-surface-inset)] p-1">
+                <div className="wf-segment grid grid-cols-2 gap-1">
                   <button
                     type="button"
                     onClick={() => setBagSubTab('balls')}
-                    className={`flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-bold transition ${
+                    className={`flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-black transition ${
                       bagSubTab === 'balls'
-                        ? 'theme-keep-dark bg-amber-400 text-slate-950 shadow'
-                        : 'text-[var(--ui-text-muted)]'
+                        ? 'wf-keep-white bg-gradient-to-b from-[#ffba38] to-[#ff8d1a] text-white shadow-xs'
+                        : 'text-[var(--wf-ink-muted)]'
                     }`}
                   >
                     <ItemSprite itemKey="poke-ball" className="h-4 w-4" />
@@ -1695,10 +1694,10 @@ export function BattleArena({
                   <button
                     type="button"
                     onClick={() => setBagSubTab('heals')}
-                    className={`flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-bold transition ${
+                    className={`flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-black transition ${
                       bagSubTab === 'heals'
-                        ? 'theme-keep-dark bg-emerald-400 text-slate-950 shadow'
-                        : 'text-[var(--ui-text-muted)]'
+                        ? 'wf-keep-white bg-gradient-to-b from-[#4ade80] to-[#16a34a] text-white shadow-xs'
+                        : 'text-[var(--wf-ink-muted)]'
                     }`}
                   >
                     <ItemSprite itemKey="hyper-potion" className="h-4 w-4" />
@@ -1710,13 +1709,13 @@ export function BattleArena({
                   <div className="grid grid-cols-2 gap-2">
                     {(
                       [
-                        ['poke-ball', '精灵球 (1x)'],
-                        ['great-ball', '超级球 (1.5x)'],
-                        ['ultra-ball', '高级球 (2x)'],
-                        ['quick-ball', '先机球 (首4x)'],
-                        ['dusk-ball', '黑暗球 (巢3x)'],
-                        ['timer-ball', '计时球 (久4x)'],
-                        ['master-ball', '大师球 (必中)'],
+                        ['poke-ball', '精灵球 1×'],
+                        ['great-ball', '超级球 1.5×'],
+                        ['ultra-ball', '高级球 2×'],
+                        ['quick-ball', '先机球 4×'],
+                        ['dusk-ball', '黑暗球 3×'],
+                        ['timer-ball', '计时球 4×'],
+                        ['master-ball', '大师球 必中'],
                       ] as Array<[PokeballId, string]>
                     ).map(([ballId, label]) => {
                       const count = bag.balls[ballId] ?? 0;
@@ -1806,62 +1805,64 @@ export function BattleArena({
       overlay={
         inspectMove && (
         <div
-          className="absolute inset-0 z-30 flex items-end justify-center bg-slate-950/75 p-3 backdrop-blur-[2px]"
+          className="absolute inset-0 z-30 flex items-end justify-center bg-[#0f172a]/55 p-3 backdrop-blur-[2px]"
           onClick={() => setInspectMove(null)}
         >
           <div
-            className="w-full rounded-2xl border border-slate-700/80 bg-[#181d2c] p-4 shadow-2xl"
+            className="wf-panel w-full p-4 text-[var(--wf-ink)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
-                <h4 className="text-sm font-black text-white">
+                <h4 className="text-sm font-black text-[var(--wf-ink)]">
                   {getMoveZh(inspectMove.id, inspectMove.name)}
                 </h4>
                 <TypeBadge type={inspectMove.type} size="sm" />
                 {inspectMove.isStab && (
-                  <span className="rounded-md bg-emerald-950 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300">
-                    本系 1.5x
+                  <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#0f9d8e]">
+                    本系 1.5×
                   </span>
                 )}
               </div>
               <button
                 type="button"
                 onClick={() => setInspectMove(null)}
-                className="rounded-lg bg-[#252c40] px-2.5 py-1 text-[11px] font-bold text-slate-200"
+                className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1 text-[11px]"
               >
                 关闭
               </button>
             </div>
-            <div className="mt-3 grid grid-cols-4 gap-1.5 text-center text-xs">
-              <div className="rounded-xl bg-[#101420] p-2">
-                <div className="text-[9px] text-slate-400">类别</div>
-                <div className="mt-0.5 text-[11px] font-bold text-slate-100">
+            <div className="mt-3 grid grid-cols-4 divide-x divide-[var(--wf-border-card)] border-t border-[var(--wf-border-card)] pt-2.5 text-center text-xs">
+              <div>
+                <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">类别</div>
+                <div className="mt-0.5 text-[11px] font-black text-[var(--wf-ink)]">
                   {getCategoryZh(inspectMove.category)}
                 </div>
               </div>
-              <div className="rounded-xl bg-[#101420] p-2">
-                <div className="text-[9px] text-slate-400">威力</div>
-                <div className="font-pixel-num mt-0.5 text-[11px] font-bold text-amber-300">
+              <div>
+                <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">威力</div>
+                <div className="font-pixel-num mt-0.5 text-[11px] font-black text-[#d97706]">
                   {inspectMove.basePower > 0 ? inspectMove.basePower : '—'}
                 </div>
               </div>
-              <div className="rounded-xl bg-[#101420] p-2">
-                <div className="text-[9px] text-slate-400">命中</div>
-                <div className="font-pixel-num mt-0.5 text-[11px] font-bold text-sky-300">
+              <div>
+                <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">命中</div>
+                <div className="font-pixel-num mt-0.5 text-[11px] font-black text-[#0284c7]">
                   {inspectMove.accuracy === true ? '必中' : `${inspectMove.accuracy}%`}
                 </div>
               </div>
-              <div className="rounded-xl bg-[#101420] p-2">
-                <div className="text-[9px] text-slate-400">PP</div>
-                <div className="font-pixel-num mt-0.5 text-[11px] font-bold text-emerald-300">
+              <div>
+                <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">PP</div>
+                <div className="font-pixel-num mt-0.5 text-[11px] font-black text-[#0f9d8e]">
                   {inspectMove.pp}/{inspectMove.maxPp}
                 </div>
               </div>
             </div>
-            <p className="mt-3 border-t border-white/10 pt-2.5 text-xs leading-relaxed text-slate-200">
-              {inspectMove.shortDesc || '暂无招式描述。'}
-            </p>
+            {inspectMove.shortDesc && (
+              <p className="mt-2.5 border-t border-[var(--wf-border-card)] pt-2 text-xs leading-relaxed text-[var(--wf-ink-muted)]">
+                {inspectMove.shortDesc}
+              </p>
+            )}
           </div>
         </div>
         )
