@@ -368,6 +368,7 @@ export function AdventureMapPage({
           configLab: {
             expAll: launchConfig.expAll,
             overLevel: launchConfig.overLevel,
+            evGain: launchConfig.evGain ?? true,
             releaseOnFaint: launchConfig.releaseOnFaint,
           },
           campaignId: launchConfig.campaignId,
@@ -514,6 +515,8 @@ export function AdventureMapPage({
     bag: RunState['bag'];
     moneyDelta: number;
     caughtMon?: RunState['party'][number] | null;
+    battleKind?: 'WILD' | 'TRAINER';
+    wildSpeciesId?: string;
   }): Promise<FallenMonRecord[]> => {
     if (!profile || !activeNodeData) return [];
     const res = await fetch(`/api/runs/${profile.id}/sync-route-step`, {
@@ -1204,7 +1207,10 @@ export function AdventureMapPage({
           enemyName: enc.enemyName,
           levelCap: run.levelCap,
           softLevelCap: run.softLevelCap ?? run.levelCap,
+          stage: run.stage,
+          speciesCatchCounts: run.speciesCatchCounts,
           overLevel: Boolean(run.configLab?.overLevel),
+          evGain: run.configLab?.evGain ?? true,
           doubles: enc.doubles,
           maxPartySize: getMaxPartySize(run.activeCurses),
           trainerSprite: enc.trainerSprite,

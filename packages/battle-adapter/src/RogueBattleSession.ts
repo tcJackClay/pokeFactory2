@@ -27,7 +27,7 @@ import type {
 import { chooseEnemyAction, getTypeMultiplier } from './ai.js';
 import { calculateCaptureAttempt } from './capture.js';
 import { applyExpGain, calculateDefeatExp } from './experience.js';
-import { expForLevel, toShowdownSet } from './monFactory.js';
+import { applyPostTrainerNatureEvGain, expForLevel, toShowdownSet } from './monFactory.js';
 
 const PSEUDO_WEATHER_ZH: Record<string, string> = {
   trickroom: '戏法空间',
@@ -545,6 +545,7 @@ export class RogueBattleSession {
       if (!enemyActive || enemyActive.fainted) return this.getSnapshot();
 
       const enemyZh = getSpeciesZh(enemyActive.species.id, enemyActive.name);
+      const speciesId = enemyActive.species.id;
       const attempt = calculateCaptureAttempt({
         ballId: action.ballId,
         currentHp: enemyActive.hp,
@@ -552,6 +553,9 @@ export class RogueBattleSession {
         status: String(enemyActive.status || ''),
         turn: this.battle.turn,
         isDarkRoom: this.config.enemyName.includes('巢穴') || this.config.enemyName.includes('洞'),
+        speciesId,
+        stage: this.config.stage ?? 0,
+        speciesCatchCount: this.config.speciesCatchCounts?.[speciesId] ?? 0,
         charmMultiplier: this.config.activeCharms?.includes('charm_catching') ? 1.8 : 1.0,
       });
 
@@ -799,6 +803,19 @@ export class RogueBattleSession {
             itemNameZh,
             action: 'restored',
           });
+        }
+      }
+    }
+
+    // Authentic Emerald Rogue 2.0: Post-Trainer Nature EV Gain (rogue_controller.c:6591-6604)
+    if (
+      this.config.kind !== 'WILD' &&
+      this.outcome === 'WIN' &&
+      this.config.evGain !== false
+    ) {
+      for (const mon of clonedParty) {
+        if (mon.currentHp > 0) {
+          applyPostTrainerNatureEvGain(mon);
         }
       }
     }

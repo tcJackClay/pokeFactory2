@@ -677,6 +677,12 @@ export function TownPage({
               onChange={(v) => onLaunchConfigChange({ ...launchConfig, overLevel: v })}
             />
             <AccessibleSwitchRow
+              label="战后性格努力值"
+              checked={launchConfig.evGain ?? true}
+              accentCls="border-sky-400/60 bg-sky-500"
+              onChange={(v) => onLaunchConfigChange({ ...launchConfig, evGain: v })}
+            />
+            <AccessibleSwitchRow
               label="濒死永久离队"
               hint="关=休闲"
               checked={launchConfig.releaseOnFaint}

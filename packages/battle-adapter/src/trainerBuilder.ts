@@ -1,6 +1,6 @@
 import type { Species } from '@pkmn/dex';
 import { getPokedexVariantByKey, getSpeciesZh, getTypeZh, TRAINERS } from '@rogue/assets';
-import type { NodeEventOption, RogueMonInstance, TrainerDefinition } from '@rogue/shared';
+import type { DifficultyPreset, NodeEventOption, RogueMonInstance, TrainerDefinition } from '@rogue/shared';
 import {
   createEncounterRng,
   getAllBattleCompatibleSpecies,
@@ -19,6 +19,153 @@ const BOSS_TACTICAL_ITEMS = [
   'Rocky Helmet',
   'Choice Scarf',
 ];
+
+const DOUBLES_SYNERGY_ITEMS = [
+  'Sitrus Berry',
+  'Focus Sash',
+  'Leftovers',
+  'Lum Berry',
+  'Life Orb',
+  'Rocky Helmet',
+  'Safety Goggles',
+  'Assault Vest',
+];
+
+/**
+ * Authentic Emerald Rogue 2.0 Fixed IV curve by difficulty & stage
+ * (mirrors CalculateMonFixedIV in src/rogue_trainers.c:1602-1689).
+ */
+export function calculateAuthenticTrainerFixedIv(opts: {
+  difficulty: DifficultyPreset;
+  stage: number;
+  isKeyTrainer: boolean;
+  isBattleSim?: boolean;
+}): number {
+  if (opts.isBattleSim) return 31;
+  const { difficulty, stage, isKeyTrainer } = opts;
+
+  if (difficulty === 'EASY' || difficulty === 'AVERAGE') {
+    if (!isKeyTrainer) return 0;
+    if (stage >= 12) return 20;
+    if (stage >= 8) return 15;
+    if (stage >= 4) return 10;
+    if (stage >= 3) return 8;
+    return 0;
+  }
+
+  if (difficulty === 'HARD') {
+    if (isKeyTrainer) {
+      if (stage >= 12) return 31;
+      if (stage >= 8) return 21;
+      if (stage >= 6) return 19;
+      if (stage >= 3) return 15;
+      if (stage >= 1) return 11;
+      return 5;
+    }
+    return stage > 8 ? 13 : 5;
+  }
+
+  // BRUTAL (or CUSTOM treated as HARD/BRUTAL)
+  if (isKeyTrainer) {
+    if (stage >= 5) return 31;
+    if (stage >= 3) return 21;
+    if (stage >= 1) return 19;
+    return 15;
+  }
+  if (stage >= 12) return 31;
+  if (stage >= 8) return 21;
+  if (stage >= 6) return 19;
+  if (stage >= 3) return 15;
+  if (stage >= 1) return 11;
+  return 5;
+}
+
+/**
+ * Authentic Emerald Rogue 2.0 Trainer Party Size curve
+ * (mirrors CalculatePartyMonCount in src/rogue_trainers.c:1753-1857).
+ */
+export function calculateAuthenticTrainerTeamSize(opts: {
+  difficulty: DifficultyPreset;
+  stage: number;
+  role: 'BOSS' | 'TEAM_BOSS' | 'RIVAL' | 'ROUTE' | 'BATTLE_SIM';
+  doubles: boolean;
+  rng?: () => number;
+}): number {
+  const { difficulty, stage, role, doubles } = opts;
+  const rand = opts.rng ?? Math.random;
+
+  if (role === 'BATTLE_SIM') return 3; // Web rental sim is 3v3
+
+  let count: number;
+  if (role === 'BOSS' || role === 'TEAM_BOSS' || role === 'RIVAL') {
+    if (difficulty === 'EASY' || difficulty === 'AVERAGE') {
+      if (stage === 0) count = role === 'RIVAL' ? 2 : 3;
+      else if (stage <= 1) count = 3;
+      else if (stage <= 2) count = 4;
+      else if (stage <= 4) count = 5;
+      else count = 6;
+    } else if (difficulty === 'HARD') {
+      if (stage === 0) count = role === 'RIVAL' ? 3 : 4;
+      else if (stage === 1) count = 5;
+      else count = 6;
+    } else {
+      // BRUTAL
+      count = stage === 0 && role === 'RIVAL' ? 3 : 6;
+    }
+    // Clamp Evil Team Boss to 5 on EASY/AVERAGE (rogue_trainers.c:1807-1811)
+    if (role === 'TEAM_BOSS' && (difficulty === 'EASY' || difficulty === 'AVERAGE')) {
+      count = Math.min(5, count);
+    }
+  } else {
+    // Regular route trainer / grunt (rogue_trainers.c:1815-1840)
+    let minCount = 1;
+    let maxCount = 2;
+    if (stage <= 1) {
+      minCount = 1;
+      maxCount = 2;
+    } else if (stage === 2) {
+      minCount = 1;
+      maxCount = 3;
+    } else if (stage <= 11) {
+      minCount = 2;
+      maxCount = 4;
+    } else {
+      minCount = 3;
+      maxCount = 4;
+    }
+    count = minCount + Math.floor(rand() * (maxCount - minCount + 1));
+  }
+
+  if (doubles) {
+    count = Math.max(2, count);
+  }
+  return Math.max(1, Math.min(6, count));
+}
+
+/**
+ * Picks a competitive nature aligned to a species' base stats
+ * (mirrors ShouldTrainerUseValidNatures in src/rogue_trainers.c:1859-1890).
+ */
+export function pickOptimalNatureForSpecies(sp: Species, rng: () => number): string {
+  const { atk, spa, spe, def, spd } = sp.baseStats;
+  if (atk >= spa + 10) {
+    return spe >= 80 && rng() < 0.55 ? 'Jolly' : 'Adamant';
+  }
+  if (spa >= atk + 10) {
+    return spe >= 80 && rng() < 0.55 ? 'Timid' : 'Modest';
+  }
+  if (def >= spd && def >= 90) return 'Bold';
+  if (spd >= 90) return 'Calm';
+  return spe >= 85 ? 'Hasty' : 'Adamant';
+}
+
+function shouldUseValidNature(difficulty: DifficultyPreset, stage: number, isKeyTrainer: boolean): boolean {
+  if (!isKeyTrainer) return false;
+  if (difficulty === 'BRUTAL') return true;
+  if (difficulty === 'HARD') return stage >= 8;
+  if (difficulty === 'AVERAGE') return stage >= 12;
+  return false;
+}
 
 export interface EvilTeamMeta {
   id: string;
@@ -215,6 +362,7 @@ export interface TrainerEncounterParams {
   stage: number;
   levelCap: number;
   diffBonus: number;
+  difficulty?: DifficultyPreset;
   roomType: 'BOSS' | 'TEAM_HIDEOUT' | 'BATTLE_SIM';
   doubles: boolean;
 }
@@ -228,6 +376,8 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
 } {
   const rng = createEncounterRng(params.seed);
   const variant = getPokedexVariantByKey(params.pokedexVariant);
+  const difficulty: DifficultyPreset = params.difficulty ?? 'AVERAGE';
+  const itemPool = params.doubles ? DOUBLES_SYNERGY_ITEMS : BOSS_TACTICAL_ITEMS;
 
   if (params.roomType === 'TEAM_HIDEOUT') {
     const teamMeta = getEvilTeamById(params.evilTeamId);
@@ -246,7 +396,13 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
         ? pickFrom(gruntPool, rng)
         : null;
 
-    const teamSize = Math.max(params.doubles ? 2 : 2, isLeaderFight ? Math.min(5, 3 + Math.floor(params.stage / 4)) : 2 + Math.floor(params.stage / 4));
+    const teamSize = calculateAuthenticTrainerTeamSize({
+      difficulty,
+      stage: params.stage,
+      role: isLeaderFight ? 'TEAM_BOSS' : 'ROUTE',
+      doubles: params.doubles,
+      rng,
+    });
     const speciesList = selectTypedSpeciesTeam({
       pokedexVariant: params.pokedexVariant,
       stage: params.stage,
@@ -256,14 +412,24 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       rng,
     });
 
+    const fixedIv = calculateAuthenticTrainerFixedIv({
+      difficulty,
+      stage: params.stage,
+      isKeyTrainer: isLeaderFight,
+    });
+    const useValidNature = shouldUseValidNature(difficulty, params.stage, isLeaderFight);
     const baseLvl = Math.max(6, params.levelCap - (isLeaderFight ? 2 : 3) + params.diffBonus);
     const enemyTeam = speciesList.map((sp, idx) => {
       const isAce = idx === speciesList.length - 1;
+      const shouldHold =
+        (isLeaderFight && (difficulty === 'BRUTAL' || isAce || params.stage >= 8)) ||
+        (!isLeaderFight && difficulty === 'BRUTAL' && isAce);
       return createRogueMon({
         speciesId: sp.id,
         level: Math.min(100, baseLvl + (isAce ? 2 : 0)),
-        minIv: isLeaderFight ? 18 : 12,
-        perfectIvCount: isLeaderFight && isAce ? 3 : 1,
+        item: shouldHold ? pickFrom(itemPool, rng) : '',
+        nature: useValidNature ? pickOptimalNatureForSpecies(sp, rng) : undefined,
+        fixedIv,
         rng,
       });
     });
@@ -286,7 +452,13 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       (t) => t.trainerFlags.includes('CLASS_RIVAL') || t.trainerFlags.includes('CLASS_ROUTE')
     );
     const picked = routeTrainers.length > 0 ? pickFrom(routeTrainers, rng) : null;
-    const teamSize = Math.min(4, Math.max(2, 2 + Math.floor(params.stage / 4)));
+    const teamSize = calculateAuthenticTrainerTeamSize({
+      difficulty,
+      stage: params.stage,
+      role: 'BATTLE_SIM',
+      doubles: params.doubles,
+      rng,
+    });
     const speciesList = selectTypedSpeciesTeam({
       pokedexVariant: params.pokedexVariant,
       stage: params.stage,
@@ -300,8 +472,9 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       createRogueMon({
         speciesId: sp.id,
         level: Math.min(100, baseLvl + (idx === speciesList.length - 1 ? 1 : 0)),
-        minIv: 16,
-        perfectIvCount: 2,
+        item: pickFrom(itemPool, rng),
+        nature: pickOptimalNatureForSpecies(sp, rng),
+        fixedIv: 31, // Authentic BATTLE_SIM fixedIV = 31 (rogue_trainers.c:1683-1686)
         rng,
       })
     );
@@ -341,37 +514,44 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
     regionalMatches.length > 0 && rng() < 0.7 ? pickFrom(regionalMatches, rng) : pickFrom(bossCandidates, rng);
 
   const specialtyType = normalizeDexTypeName(pickedBoss?.typeAssignment);
-  const teamSize =
-    params.stage < 2
-      ? Math.max(params.doubles ? 2 : 2, 2 + params.stage)
-      : params.stage < 5
-        ? 3 + Math.floor((params.stage - 2) / 2)
-        : params.stage < 8
-          ? 4 + Math.floor((params.stage - 5) / 2)
-          : params.stage < 12
-            ? 5
-            : 6;
+  const teamSize = calculateAuthenticTrainerTeamSize({
+    difficulty,
+    stage: params.stage,
+    role: 'BOSS',
+    doubles: params.doubles,
+    rng,
+  });
 
   const speciesList = selectTypedSpeciesTeam({
     pokedexVariant: params.pokedexVariant,
     stage: params.stage,
-    teamSize: Math.min(6, teamSize),
+    teamSize,
     preferredTypes: specialtyType ? [specialtyType] : [],
     isBoss: true,
     rng,
   });
 
+  const fixedIv = calculateAuthenticTrainerFixedIv({
+    difficulty,
+    stage: params.stage,
+    isKeyTrainer: true,
+  });
+  const useValidNature = shouldUseValidNature(difficulty, params.stage, true);
   const baseBossLevel = Math.max(10, params.levelCap - 1 + params.diffBonus);
   const enemyTeam = speciesList.map((sp, idx) => {
     const isAce = idx === speciesList.length - 1;
-    const shouldHoldItem = params.stage >= 8 || (params.stage >= 3 && isAce);
-    const heldItem = shouldHoldItem ? pickFrom(BOSS_TACTICAL_ITEMS, rng) : '';
+    const shouldHoldItem =
+      difficulty === 'BRUTAL' ||
+      (difficulty === 'HARD' && (params.stage >= 5 || (params.stage >= 2 && isAce))) ||
+      params.stage >= 8 ||
+      (params.stage >= 3 && isAce);
+    const heldItem = shouldHoldItem ? pickFrom(itemPool, rng) : '';
     return createRogueMon({
       speciesId: sp.id,
       level: Math.min(100, baseBossLevel + (isAce ? 2 : 0)),
       item: heldItem,
-      minIv: params.stage >= 8 ? 24 : 18,
-      perfectIvCount: isAce ? (params.stage >= 8 ? 5 : 3) : 2,
+      nature: useValidNature ? pickOptimalNatureForSpecies(sp, rng) : undefined,
+      fixedIv,
       rng,
     });
   });

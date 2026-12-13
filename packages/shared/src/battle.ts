@@ -63,7 +63,10 @@ export interface BattleConfig {
   enemyName: string;
   levelCap: number;
   softLevelCap?: number;
+  stage?: number;
+  speciesCatchCounts?: Record<string, number>;
   overLevel?: boolean;
+  evGain?: boolean;
   doubles?: boolean;
   expAll?: boolean;
   releaseFainted?: boolean;

@@ -629,3 +629,49 @@ export function generateStagePath(
 
   return allNodes;
 }
+
+/**
+ * Authentic Emerald Rogue 2.0 Wild Encounter Chain shiny odds denominator
+ * (mirrors GetEncounterChainShinyOdds in src/rogue_controller.c:284-302):
+ * - Count <= 4: stays at baseOdds (default 100 -> 1/100, or 32 with Shiny Charm)
+ * - Count 5..48 (or 5..24 with Shiny Boost): linearly interpolates down to targetOdds = 16 (1/16)
+ */
+export function getWildChainShinyOdds(
+  chainCount: number,
+  hasShinyBoost = false,
+  baseOdds = hasShinyBoost ? 32 : 100
+): number {
+  const targetOdds = 16;
+  if (chainCount <= 4) return baseOdds;
+  const range = (hasShinyBoost ? 24 : 48) - 4;
+  const t = Math.min(chainCount - 4, range);
+  return Math.max(targetOdds, Math.floor((targetOdds * t + baseOdds * (range - t)) / range));
+}
+
+/**
+ * Authentic Emerald Rogue 2.0 Wild Chain state transition
+ * (mirrors DidCompleteWildChain / DidFailWildChain / UpdateWildEncounterChain
+ *  in src/rogue_controller.c:6268-6305, 6639-6645):
+ * - WIN (KO): increments chain if same species, else starts new chain at 1
+ * - CAUGHT: resets chain
+ * - FLED / LOSE: resets chain ONLY if fighting the currently chained species
+ */
+export function updateWildChainState(
+  current: { speciesId: string; count: number } | undefined,
+  outcome: 'WIN' | 'CAUGHT' | 'FLED' | 'LOSE' | 'LOOT',
+  wildSpeciesId?: string
+): { speciesId: string; count: number } | undefined {
+  if (outcome === 'LOOT' || !wildSpeciesId) return current;
+  if (outcome === 'CAUGHT') return undefined;
+  if (outcome === 'WIN') {
+    if (current && current.speciesId === wildSpeciesId) {
+      return { speciesId: wildSpeciesId, count: Math.min(255, current.count + 1) };
+    }
+    return { speciesId: wildSpeciesId, count: 1 };
+  }
+  // FLED or LOSE
+  if (current && current.speciesId === wildSpeciesId) {
+    return undefined;
+  }
+  return current;
+}

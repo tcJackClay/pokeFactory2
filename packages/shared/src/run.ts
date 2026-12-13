@@ -15,6 +15,7 @@ export interface RunBag {
 export interface RunConfigLab {
   expAll: boolean;
   overLevel: boolean;
+  evGain?: boolean; // Authentic Emerald Rogue CONFIG_TOGGLE_EV_GAIN (default true)
   releaseOnFaint?: boolean; // Authentic Emerald Rogue permadeath (default true)
 }
 
@@ -91,6 +92,8 @@ export interface RunState {
   honeyTreeBaitType?: string;
   signIntelBought?: Record<string, { lead?: boolean; ace?: boolean }>;
   fallenMons?: FallenMonRecord[];
+  speciesCatchCounts?: Record<string, number>;
+  wildChain?: { speciesId: string; count: number };
   victoryLapCount?: number;
   settlement?: RunSettlementSummary;
   stats: RunStats;
@@ -107,6 +110,7 @@ export interface RunLaunchConfig {
   selectedCurses: string[];
   expAll: boolean;
   overLevel: boolean;
+  evGain?: boolean;
   releaseOnFaint: boolean;
   seed: string;
 }
@@ -351,6 +355,8 @@ export interface RouteStepSyncRequest {
   bag: RunBag;
   moneyDelta: number;
   caughtMon?: RogueMonInstance | null;
+  battleKind?: 'WILD' | 'TRAINER';
+  wildSpeciesId?: string;
 }
 
 export interface HideoutRaidData {

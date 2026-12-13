@@ -57,6 +57,7 @@ import {
   isTownDistrictUnlocked,
   TOWN_DISTRICTS_CATALOG,
   TOWN_STYLES_CATALOG,
+  updateWildChainState,
 } from '@rogue/core';
 import {
   MAX_BOSS_STAGES,
@@ -857,6 +858,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     configLab: {
       expAll: configLab?.expAll ?? true,
       overLevel: Boolean(configLab?.overLevel),
+      evGain: configLab?.evGain ?? true,
       releaseOnFaint: configLab?.releaseOnFaint ?? true,
     },
     schedule,
@@ -1137,6 +1139,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         stage: run.stage,
         levelCap: run.levelCap,
         diffBonus,
+        difficulty: run.difficulty,
         roomType: 'BOSS',
         doubles: isDoubles,
       });
@@ -1303,6 +1306,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           stage: run.stage,
           levelCap: run.levelCap,
           diffBonus: diffBonus + (sub === 'TOUGH' ? 1 : 0),
+          difficulty: run.difficulty,
           roomType: 'BATTLE_SIM',
           doubles: isDoubles,
         });
@@ -1381,6 +1385,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           stage: run.stage,
           levelCap: run.levelCap,
           diffBonus,
+          difficulty: run.difficulty,
           roomType: 'BATTLE_SIM',
           doubles: isDoubles,
         });
@@ -1429,6 +1434,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         stage: run.stage,
         levelCap: run.levelCap,
         diffBonus: Math.max(-2, diffBonus - 1),
+        difficulty: run.difficulty,
         roomType: 'BATTLE_SIM',
         doubles: isDoubles,
       });
@@ -1439,6 +1445,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         stage: run.stage,
         levelCap: run.levelCap,
         diffBonus,
+        difficulty: run.difficulty,
         roomType: 'TEAM_HIDEOUT',
         doubles: isDoubles,
       });
@@ -1527,6 +1534,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         stage: run.stage,
         levelCap: run.levelCap,
         diffBonus,
+        difficulty: run.difficulty,
         roomType: node.roomType === 'MINIBOSS' ? 'TEAM_HIDEOUT' : node.roomType,
         doubles: isDoubles,
       });
@@ -1804,7 +1812,7 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       return reply.code(404).send({ error: 'Active run or profile not found' });
     }
 
-    const { outcome, party, bag, moneyDelta, caughtMon } = req.body;
+    const { outcome, party, bag, moneyDelta, caughtMon, battleKind, wildSpeciesId } = req.body;
     const maxParty = getMaxPartySize(run.activeCurses);
     let nextParty = Array.isArray(party) ? party.slice(0, maxParty) : run.party.slice(0, maxParty);
     const nextBag = bag ?? run.bag;
@@ -1847,12 +1855,23 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
 
     if (caughtMon) {
       run.stats.monsCaught += 1;
+      run.speciesCatchCounts = run.speciesCatchCounts ?? {};
+      run.speciesCatchCounts[caughtMon.speciesId] = (run.speciesCatchCounts[caughtMon.speciesId] ?? 0) + 1;
       if (caughtMon.shiny) {
         run.stats.shinyCaught += 1;
       }
       recordSafariIndividual(profile, caughtMon);
       pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, caughtMon.shiny ? 'SHINY_CAUGHT' : 'MON_CAUGHT', run, questCtx));
       pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'POKEDEX_UPDATE', run, questCtx));
+    }
+
+    // Authentic Emerald Rogue 2.0 Wild Chain tracking (rogue_controller.c:6639-6645)
+    if (battleKind === 'WILD' || outcome === 'CAUGHT') {
+      run.wildChain = updateWildChainState(
+        run.wildChain,
+        outcome,
+        wildSpeciesId ?? caughtMon?.speciesId
+      );
     }
 
     if (outcome === 'WIN' || outcome === 'CAUGHT') {
@@ -2033,6 +2052,8 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
 
     if (caughtMon) {
       run.stats.monsCaught += 1;
+      run.speciesCatchCounts = run.speciesCatchCounts ?? {};
+      run.speciesCatchCounts[caughtMon.speciesId] = (run.speciesCatchCounts[caughtMon.speciesId] ?? 0) + 1;
       if (caughtMon.shiny) {
         run.stats.shinyCaught += 1;
       }
@@ -2044,6 +2065,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       if (isLegend) {
         pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'LEGEND_CAUGHT', run, questCtx));
       }
+      run.wildChain = undefined;
     }
 
     if (outcome === 'LOSE' && !isBattleSim) {

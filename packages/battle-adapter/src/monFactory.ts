@@ -35,6 +35,95 @@ const TYPE_FALLBACK_MOVES: Record<string, string[]> = {
 
 const STAT_KEYS: Array<keyof StatBlock> = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
 
+/**
+ * Authentic Emerald Rogue 2.0 Post-Trainer Nature EV Reward Table
+ * (mirrors gNatureEvRewardStatTable in src/rogue_controller.c:6307-6335).
+ * Note: GBA order is [Hp, Atk, Def, Spd(Spe), Sp.Atk, Sp.Def]; mapped here to StatBlock keys.
+ */
+export const NATURE_EV_REWARD_TABLE: Record<string, StatBlock> = {
+  Hardy: { hp: 6, atk: 2, def: 2, spe: 4, spa: 4, spd: 4 },
+  Lonely: { hp: 4, atk: 6, def: 0, spe: 4, spa: 4, spd: 4 },
+  Brave: { hp: 4, atk: 6, def: 4, spe: 0, spa: 4, spd: 4 },
+  Adamant: { hp: 4, atk: 6, def: 4, spe: 4, spa: 0, spd: 4 },
+  Naughty: { hp: 4, atk: 6, def: 4, spe: 4, spa: 4, spd: 0 },
+  Bold: { hp: 4, atk: 0, def: 6, spe: 4, spa: 4, spd: 4 },
+  Docile: { hp: 6, atk: 4, def: 4, spe: 4, spa: 2, spd: 2 },
+  Relaxed: { hp: 4, atk: 4, def: 6, spe: 0, spa: 4, spd: 4 },
+  Impish: { hp: 4, atk: 4, def: 6, spe: 4, spa: 0, spd: 4 },
+  Lax: { hp: 4, atk: 4, def: 6, spe: 4, spa: 4, spd: 0 },
+  Timid: { hp: 4, atk: 0, def: 4, spe: 6, spa: 4, spd: 4 },
+  Hasty: { hp: 4, atk: 4, def: 0, spe: 6, spa: 4, spd: 4 },
+  Serious: { hp: 6, atk: 2, def: 4, spe: 4, spa: 2, spd: 4 },
+  Jolly: { hp: 4, atk: 4, def: 4, spe: 6, spa: 0, spd: 4 },
+  Naive: { hp: 4, atk: 4, def: 4, spe: 6, spa: 4, spd: 0 },
+  Modest: { hp: 4, atk: 0, def: 4, spe: 4, spa: 6, spd: 4 },
+  Mild: { hp: 4, atk: 4, def: 0, spe: 4, spa: 6, spd: 4 },
+  Quiet: { hp: 4, atk: 4, def: 4, spe: 0, spa: 6, spd: 4 },
+  Bashful: { hp: 6, atk: 4, def: 2, spe: 4, spa: 4, spd: 2 },
+  Rash: { hp: 4, atk: 4, def: 4, spe: 4, spa: 6, spd: 0 },
+  Calm: { hp: 4, atk: 0, def: 4, spe: 4, spa: 4, spd: 6 },
+  Gentle: { hp: 4, atk: 4, def: 0, spe: 4, spa: 4, spd: 6 },
+  Sassy: { hp: 4, atk: 4, def: 4, spe: 0, spa: 4, spd: 6 },
+  Careful: { hp: 4, atk: 4, def: 4, spe: 4, spa: 0, spd: 6 },
+  Quirky: { hp: 2, atk: 4, def: 4, spe: 4, spa: 4, spd: 4 },
+};
+
+const MAX_PER_STAT_EVS = 252;
+const MAX_TOTAL_EVS = 510;
+
+/**
+ * Awards post-trainer nature-aligned EVs to a single Pokémon and recalculates its Max HP
+ * (mirrors MonGainRewardEVs in src/rogue_controller.c:6339-6415).
+ */
+export function applyPostTrainerNatureEvGain(mon: RogueMonInstance): number {
+  const table = NATURE_EV_REWARD_TABLE[mon.nature] ?? NATURE_EV_REWARD_TABLE.Hardy;
+  const evs: StatBlock = {
+    hp: mon.evs?.hp ?? 0,
+    atk: mon.evs?.atk ?? 0,
+    def: mon.evs?.def ?? 0,
+    spa: mon.evs?.spa ?? 0,
+    spd: mon.evs?.spd ?? 0,
+    spe: mon.evs?.spe ?? 0,
+  };
+
+  let totalEvs = evs.hp + evs.atk + evs.def + evs.spa + evs.spd + evs.spe;
+  if (totalEvs >= MAX_TOTAL_EVS) return 0;
+
+  const heldNorm = (mon.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const multiplier = heldNorm === 'machobrace' ? 2 : 1;
+  let gainedTotal = 0;
+
+  for (const key of STAT_KEYS) {
+    if (totalEvs >= MAX_TOTAL_EVS) break;
+    let inc = (table[key] ?? 0) * multiplier;
+    if (inc <= 0) continue;
+    if (totalEvs + inc > MAX_TOTAL_EVS) {
+      inc = MAX_TOTAL_EVS - totalEvs;
+    }
+    if (evs[key] + inc > MAX_PER_STAT_EVS) {
+      inc = MAX_PER_STAT_EVS - evs[key];
+    }
+    if (inc <= 0) continue;
+    evs[key] += inc;
+    totalEvs += inc;
+    gainedTotal += inc;
+  }
+
+  if (gainedTotal > 0) {
+    mon.evs = evs;
+    const sp = Dex.species.get(mon.speciesId);
+    if (sp.exists) {
+      const nextMaxHp = calcMaxHp(sp.baseStats.hp, mon.ivs.hp, evs.hp, mon.level);
+      const hpDiff = Math.max(0, nextMaxHp - mon.maxHp);
+      mon.maxHp = nextMaxHp;
+      if (mon.currentHp > 0) {
+        mon.currentHp = Math.min(nextMaxHp, mon.currentHp + hpDiff);
+      }
+    }
+  }
+  return gainedTotal;
+}
+
 export function isSimBattleSpecies(speciesIdOrName: string): boolean {
   const simSp = SimDex.getSpecies(speciesIdOrName);
   if (!simSp || !simSp.exists || simSp.num <= 0) return false;
@@ -159,9 +248,11 @@ export interface CreateMonOptions {
   shiny?: boolean;
   pokeball?: PokeballId;
   item?: string;
+  nature?: string;
   customMoves?: string[];
   uid?: string;
   minIv?: number;
+  fixedIv?: number;
   perfectIvCount?: number;
   rng?: () => number;
 }
@@ -177,14 +268,19 @@ export function createRogueMon(opts: CreateMonOptions): RogueMonInstance {
 
   const minIv = Math.max(0, Math.min(31, opts.minIv ?? 10));
   const ivSpan = 32 - minIv;
-  const ivs: StatBlock = {
-    hp: minIv + Math.floor(rand() * ivSpan),
-    atk: minIv + Math.floor(rand() * ivSpan),
-    def: minIv + Math.floor(rand() * ivSpan),
-    spa: minIv + Math.floor(rand() * ivSpan),
-    spd: minIv + Math.floor(rand() * ivSpan),
-    spe: minIv + Math.floor(rand() * ivSpan),
-  };
+  const fixedIvVal =
+    typeof opts.fixedIv === 'number' ? Math.max(0, Math.min(31, Math.round(opts.fixedIv))) : null;
+  const ivs: StatBlock =
+    fixedIvVal !== null
+      ? { hp: fixedIvVal, atk: fixedIvVal, def: fixedIvVal, spa: fixedIvVal, spd: fixedIvVal, spe: fixedIvVal }
+      : {
+          hp: minIv + Math.floor(rand() * ivSpan),
+          atk: minIv + Math.floor(rand() * ivSpan),
+          def: minIv + Math.floor(rand() * ivSpan),
+          spa: minIv + Math.floor(rand() * ivSpan),
+          spd: minIv + Math.floor(rand() * ivSpan),
+          spe: minIv + Math.floor(rand() * ivSpan),
+        };
 
   if (opts.perfectIvCount && opts.perfectIvCount > 0) {
     const shuffled = [...STAT_KEYS].sort(() => rand() - 0.5);
@@ -201,7 +297,10 @@ export function createRogueMon(opts: CreateMonOptions): RogueMonInstance {
       : pickDefaultMovesForSpecies(species.id, opts.level);
 
   const ability = pickLegalAbility(species, rand);
-  const nature = NATURES[Math.floor(rand() * NATURES.length)];
+  const nature =
+    opts.nature && NATURES.includes(opts.nature)
+      ? opts.nature
+      : NATURES[Math.floor(rand() * NATURES.length)];
 
   return {
     uid: opts.uid ?? `mon_${Date.now().toString(36)}_${Math.floor(rand() * 1e7).toString(36)}`,

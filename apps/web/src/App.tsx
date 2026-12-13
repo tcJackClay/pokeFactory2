@@ -24,6 +24,7 @@ const DEFAULT_LAUNCH_CONFIG: RunLaunchConfig = {
   selectedCurses: [],
   expAll: true,
   overLevel: false,
+  evGain: true,
   releaseOnFaint: true,
   seed: '',
 };

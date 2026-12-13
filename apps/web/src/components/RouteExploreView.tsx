@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getSpeciesZh, getTrainerSpriteUrl } from '@rogue/assets';
-import { getMaxPartySize } from '@rogue/core';
+import { getMaxPartySize, getWildChainShinyOdds } from '@rogue/core';
 import type {
   BagHealItemId,
   FallenMonRecord,
@@ -68,6 +68,8 @@ interface RouteExploreViewProps {
     bag: RunBag;
     moneyDelta: number;
     caughtMon?: RunState['party'][number] | null;
+    battleKind?: 'WILD' | 'TRAINER';
+    wildSpeciesId?: string;
   }) => Promise<FallenMonRecord[]>;
   onLeaveRoute: () => void;
   onOpenPrep: () => void;
@@ -258,11 +260,19 @@ export function RouteExploreView({
 
   const launchWildBattle = (spot: RouteWildSpot, isRepeat: boolean) => {
     repeatSeqRef.current += 1;
+    const chainCount =
+      run.wildChain?.speciesId === spot.mon.speciesId ? run.wildChain.count : 0;
+    const hasShinyCharm = Boolean(run.activeCharms?.includes('charm_wild_shiny'));
+    const chainOdds = getWildChainShinyOdds(chainCount, hasShinyCharm);
+    const rolledShiny = isRepeat
+      ? spot.mon.shiny || Math.random() < 1 / chainOdds
+      : spot.mon.shiny;
     const freshMon = {
       ...structuredClone(spot.mon),
       uid: `${spot.mon.uid}-enc-${repeatSeqRef.current}`,
       currentHp: spot.mon.maxHp,
       status: '' as const,
+      shiny: rolledShiny,
     };
     setDiscoveredWildIds((prev) => (prev.includes(spot.id) ? prev : [...prev, spot.id]));
     setActiveBattle({
@@ -513,6 +523,8 @@ export function RouteExploreView({
       bag: result.bag,
       moneyDelta: result.moneyReward + bonusMoney,
       caughtMon: result.caughtMon,
+      battleKind: activeBattle.kind,
+      wildSpeciesId: activeBattle.kind === 'WILD' ? activeBattle.enemyTeam[0]?.speciesId : undefined,
     });
     if (released.length > 0) {
       setRecentFallen(released);
@@ -547,7 +559,10 @@ export function RouteExploreView({
           enemyName: activeBattle.enemyName,
           levelCap: run.levelCap,
           softLevelCap: run.softLevelCap ?? run.levelCap,
+          stage: run.stage,
+          speciesCatchCounts: run.speciesCatchCounts,
           overLevel: Boolean(run.configLab?.overLevel),
+          evGain: run.configLab?.evGain ?? true,
           doubles: activeBattle.doubles,
           maxPartySize: getMaxPartySize(run.activeCurses),
           trainerSprite: activeBattle.trainerSprite,
@@ -580,6 +595,16 @@ export function RouteExploreView({
               {routeData.routeTitle}
             </span>
             <div className="flex shrink-0 items-center gap-1.5">
+              {run.wildChain && run.wildChain.count > 0 && (
+                <span className="font-pixel-num flex items-center gap-1 rounded-md border border-amber-400/55 bg-slate-950/85 px-1.5 py-0.5 text-[10px] font-black text-amber-300 shadow">
+                  <PokemonSprite
+                    speciesId={run.wildChain.speciesId}
+                    variant="gen5"
+                    className="h-5 w-5 object-contain"
+                  />
+                  <span>✦×{run.wildChain.count}</span>
+                </span>
+              )}
               {gatekeeperBlocking && (
                 <span className="flex items-center gap-1 rounded-md border border-rose-400/50 bg-rose-950/85 px-2 py-0.5 text-[10px] font-bold text-rose-200 shadow">
                   <ShieldAlert className="h-3 w-3" />
