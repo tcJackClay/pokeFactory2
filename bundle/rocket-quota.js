@@ -146,21 +146,26 @@
     wrap.className = 'rq-story-back';
     wrap.innerHTML = `
       <div class="rq-story-card" role="dialog" aria-modal="true">
-        <div class="rq-story-badge">${badge}</div>
-        <div class="rq-story-head">
-          <div class="rq-story-av"><img src="assets/trainers/still/giovanni.png" alt="坂木"></div>
-          <div class="rq-story-who">
-            <b>坂木老大</b>
-            <span>${title}</span>
+        <div class="rq-story-ribbon">
+          <div class="rq-story-badge">${badge}</div>
+          ${secondaryLabel ? `<button type="button" class="wf-btn wf-btn-slate rq-story-x" style="padding:3px 8px;font-size:11px">✕</button>` : ''}
+        </div>
+        <div class="rq-story-inner">
+          <div class="rq-story-head">
+            <div class="rq-story-av"><img src="assets/trainers/still/giovanni.png" alt="坂木"></div>
+            <div class="rq-story-who">
+              <b>坂木老大</b>
+              <span>${title}</span>
+            </div>
           </div>
-        </div>
-        <div class="rq-story-body">
-          ${lines.map(l => `<p>${l}</p>`).join('')}
-        </div>
-        ${chips.length ? `<div class="rq-story-chips">${chips.map(c => `<span>${c}</span>`).join('')}</div>` : ''}
-        <div class="rq-story-acts">
-          <button type="button" class="btn primary rq-story-go">${primaryLabel}</button>
-          ${secondaryLabel ? `<button type="button" class="btn outline rq-story-later">${secondaryLabel}</button>` : ''}
+          <div class="rq-story-body">
+            ${lines.map(l => `<p>${l}</p>`).join('')}
+          </div>
+          ${chips.length ? `<div class="rq-story-chips">${chips.map(c => `<span>${c}</span>`).join('')}</div>` : ''}
+          <div class="rq-story-acts">
+            <button type="button" class="wf-btn wf-btn-gold rq-story-go">${primaryLabel}</button>
+            ${secondaryLabel ? `<button type="button" class="wf-btn wf-btn-slate rq-story-later">${secondaryLabel}</button>` : ''}
+          </div>
         </div>
       </div>
     `;
@@ -172,6 +177,8 @@
     };
     const later = wrap.querySelector('.rq-story-later');
     if (later) later.onclick = close;
+    const xBtn = wrap.querySelector('.rq-story-x');
+    if (xBtn) xBtn.onclick = close;
   }
 
   function showUnlockStory() {
@@ -429,6 +436,7 @@
     `;
     const btn = bar.querySelector('[data-rq-go="hq"]');
     if (btn) btn.onclick = () => ctx.App?.show?.('rockethq');
+    ctx.STARPOINT_SHELL?.sync?.();
     syncCdTimer();
   }
 
