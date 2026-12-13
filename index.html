@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
   <title>PokeFactory – 火箭队征服行动</title>
   <meta name="description" content="PokeFactory – 扮演火箭队成员，组建精锐宝可梦小队征服各大地区。">
   <meta name="application-name" content="PokeFactory">
@@ -11,15 +12,15 @@
   <link rel="icon" type="image/png" sizes="96x96" href="/icon-96.png">
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#12141c">
+  <meta name="theme-color" content="#10131b">
   <style>
-    :root { --phone-w: 430px; }
-    html { margin: 0; background: #090b10; color: #e8ecf4; font-family: system-ui, sans-serif; touch-action: manipulation; scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
-    body { margin: 0 auto; width: min(100%, var(--phone-w)); min-height: 100dvh; background: #12141c; color: #e8ecf4; }
-    html[data-theme="light"] { background: #cfd6e6; color: #1b2133; }
-    html[data-theme="light"] body { background: #e8ecf4; color: #1b2133; }
+    :root { --phone-w: 430px; color-scheme: dark; }
+    html { margin: 0; background: #0d0f14; color: #dce2ec; font-family: system-ui, sans-serif; touch-action: manipulation; scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+    body { margin: 0 auto; width: min(100%, var(--phone-w)); min-height: 100dvh; background: #10131b; color: #dce2ec; }
+    html[data-theme="light"] { color-scheme: light; background: #cfd5df; color: #232b38; }
+    html[data-theme="light"] body { background: #e8ecf1; color: #232b38; }
     #boot-fail { position: fixed; top: 0; bottom: 0; left: 0; right: 0; width: min(100%, var(--phone-w)); margin-inline: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; box-sizing: border-box; }
-    #boot-fail button { font: inherit; padding: 10px 20px; border-radius: 10px; border: 0; background: #ffcb05; color: #12141c; font-weight: 700; cursor: pointer; }
+    #boot-fail button { font: inherit; padding: 10px 20px; border-radius: 10px; border: 0; background: #a88b54; color: #ffffff; font-weight: 700; cursor: pointer; }
   </style>
   <script>
     window.SW_REG = 'serviceWorker' in navigator ? navigator.serviceWorker.register('/sw.js', { updateViaCache: 'all' }).catch(function () {}) : Promise.resolve();
