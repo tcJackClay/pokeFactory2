@@ -145,78 +145,62 @@ export function HubUpgradeDrawer({ profile, onProfileUpdated, onClose }: HubUpgr
       onClick={onClose}
     >
       <div
-        className="flex max-h-[88dvh] w-full max-w-[430px] flex-col overflow-hidden rounded-t-3xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-2xl md:rounded-3xl"
+        className="wf-panel flex max-h-[88dvh] w-full max-w-[430px] flex-col overflow-hidden !rounded-b-none !rounded-t-3xl text-[var(--wf-ink)] md:!rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header Banner with Town Style Accent */}
+        {/* Compact Header (No redundant subtitle, single resource bar) */}
         <div
-          className={`relative border-b border-[var(--ui-border)] bg-gradient-to-b ${activeStyle.accentCls} px-4 pb-3 pt-4`}
+          className={`relative border-b border-[var(--wf-border-card)] bg-gradient-to-b ${activeStyle.accentCls} px-4 pb-3 pt-3.5`}
         >
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h3 className="flex items-center gap-1.5 text-base font-black text-[var(--ui-text)]">
-                <Hammer className="h-4 w-4 text-amber-500" />
-                <span>城镇建设</span>
-                <span className="font-pixel-num rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-500">
-                  区域 {unlockedDistrictCount}/{TOWN_DISTRICTS_CATALOG.length} · 设施 {builtSet.size}/
-                  {HUB_UPGRADES_CATALOG.length}
-                </span>
-              </h3>
-              <p className="mt-0.5 text-[11px] text-[var(--ui-text-muted)]">
-                开辟城镇功能区并建造永久设施，强化每局冒险开局与补给。
-              </p>
-            </div>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="flex items-center gap-1.5 text-base font-black text-[var(--wf-ink)]">
+              <Hammer className="h-4 w-4 text-[#e0760c]" />
+              <span>城镇建设</span>
+              <span className="font-pixel-num rounded-full bg-[#fef3c7] px-2 py-0.5 text-[10px] font-black text-[#d97706]">
+                {unlockedDistrictCount}/{TOWN_DISTRICTS_CATALOG.length} · 设施 {builtSet.size}/{HUB_UPGRADES_CATALOG.length}
+              </span>
+            </h3>
             <button
               type="button"
               onClick={onClose}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-raised)] text-[var(--ui-text-secondary)]"
+              className="wf-btn wf-btn-slate h-8 w-8 shrink-0 !rounded-lg p-0"
               aria-label="关闭"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
-          {/* Resource Strip */}
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <div className="flex items-center justify-between rounded-xl border border-amber-500/35 bg-[var(--ui-surface)] px-3 py-1.5 text-xs">
-              <span className="flex items-center gap-1 font-bold text-amber-500">
+          <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+            <div className="font-pixel-num flex items-center gap-3 font-black">
+              <span className="flex items-center gap-1 text-[#d97706]">
                 <Hammer className="h-3.5 w-3.5" />
-                建材
-              </span>
-              <span className="font-pixel-num text-sm font-black text-amber-500">
                 {profile.buildingSupplies}
               </span>
-            </div>
-            <div className="flex items-center justify-between rounded-xl border border-emerald-500/35 bg-[var(--ui-surface)] px-3 py-1.5 text-xs">
-              <span className="flex items-center gap-1 font-bold text-emerald-500">
+              <span className="flex items-center gap-1 text-[#0f9d8e]">
                 <Coins className="h-3.5 w-3.5" />
-                城镇资金
+                ₽{profile.money}
               </span>
-              <span className="font-pixel-num text-sm font-black text-emerald-500">₽{profile.money}</span>
             </div>
-          </div>
-
-          {/* Town Visual Style Switcher */}
-          <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            <span className="shrink-0 text-[10px] font-bold text-[var(--ui-text-muted)]">城镇风格</span>
-            {TOWN_STYLES_CATALOG.map((st) => {
-              const active = st.id === activeStyleId;
-              return (
-                <button
-                  key={st.id}
-                  type="button"
-                  disabled={Boolean(busyKey)}
-                  onClick={() => handleSwitchStyle(st.id)}
-                  className={`shrink-0 rounded-lg px-2 py-1 text-[10.5px] font-bold transition ${
-                    active
-                      ? 'theme-keep-dark bg-[var(--ui-accent)] text-white shadow-xs'
-                      : 'border border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-text-secondary)]'
-                  }`}
-                >
-                  {st.nameZh}
-                </button>
-              );
-            })}
+            <div className="flex items-center gap-1">
+              {TOWN_STYLES_CATALOG.map((st) => {
+                const active = st.id === activeStyleId;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    disabled={Boolean(busyKey)}
+                    onClick={() => handleSwitchStyle(st.id)}
+                    className={`rounded-lg px-2 py-0.5 text-[10px] font-black transition ${
+                      active
+                        ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                        : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                    }`}
+                  >
+                    {st.nameZh}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -276,36 +260,22 @@ export function HubUpgradeDrawer({ profile, onProfileUpdated, onClose }: HubUpgr
             })}
           </div>
 
-          {/* Selected District Detail & Facility Tree */}
-          <div className="rounded-2xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface-inset)] p-3">
+          {/* Selected District Detail & Facility Tree (Flat dividers, no nested borders) */}
+          <div className="border-t border-[var(--wf-border-card)] pt-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-black text-[var(--ui-text)]">{activeDistrictDef.nameZh}</span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[9.5px] font-bold ${
-                      activeDistrictUnlocked
-                        ? 'bg-emerald-500/15 text-emerald-500'
-                        : 'bg-amber-500/15 text-amber-500'
-                    }`}
-                  >
-                    {activeDistrictUnlocked ? '已开辟' : '待开辟'}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-[11px] text-[var(--ui-text-secondary)]">
-                  {activeDistrictDef.descZh}
-                </p>
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm font-black text-[var(--wf-ink)]">{activeDistrictDef.nameZh}</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[9.5px] font-black ${
+                    activeDistrictUnlocked
+                      ? 'bg-[#e6faf7] text-[#128a7e]'
+                      : 'bg-[#fef3c7] text-[#d97706]'
+                  }`}
+                >
+                  {activeDistrictUnlocked ? '已开辟' : '待开辟'}
+                </span>
               </div>
-            </div>
-
-            {!activeDistrictUnlocked ? (
-              <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-[var(--ui-surface)] p-3">
-                <div className="text-xs">
-                  <div className="font-extrabold text-[var(--ui-text)]">开辟此区域</div>
-                  <div className="font-pixel-num mt-0.5 text-[11px] text-amber-500">
-                    消耗：{activeDistrictDef.costSupplies} 建材 · ₽{activeDistrictDef.costMoney}
-                  </div>
-                </div>
+              {!activeDistrictUnlocked && (
                 <button
                   type="button"
                   disabled={
@@ -314,13 +284,17 @@ export function HubUpgradeDrawer({ profile, onProfileUpdated, onClose }: HubUpgr
                     profile.money < activeDistrictDef.costMoney
                   }
                   onClick={() => handleUnlockDistrict(activeDistrictDef.id)}
-                  className="theme-keep-dark h-9 shrink-0 rounded-xl border-b-[3px] border-amber-700 bg-amber-400 px-3.5 text-xs font-black text-slate-950 active:translate-y-[1px] active:border-b disabled:border-transparent disabled:bg-[var(--ui-surface-inset)] disabled:text-[var(--ui-text-muted)]"
+                  className="wf-btn wf-btn-gold h-8 shrink-0 px-3 text-xs"
                 >
-                  {busyKey === `district:${activeDistrictDef.id}` ? '开辟中…' : '立即开辟'}
+                  {busyKey === `district:${activeDistrictDef.id}`
+                    ? '开辟中…'
+                    : `开辟 ◈${activeDistrictDef.costSupplies}·₽${activeDistrictDef.costMoney}`}
                 </button>
-              </div>
-            ) : (
-              <div className="mt-2.5 flex flex-col gap-2">
+              )}
+            </div>
+
+            {activeDistrictUnlocked && (
+              <div className="mt-2 divide-y divide-[var(--wf-border-card)]">
                 {districtUpgrades.map((item) => {
                   const isBuilt = builtSet.has(item.id);
                   const missingPrereq =
@@ -335,43 +309,39 @@ export function HubUpgradeDrawer({ profile, onProfileUpdated, onClose }: HubUpgr
                   return (
                     <div
                       key={item.id}
-                      className={`rounded-xl border p-2.5 transition ${
-                        isBuilt
-                          ? 'border-emerald-500/40 bg-emerald-500/8'
-                          : 'border-[var(--ui-border)] bg-[var(--ui-surface)]'
-                      }`}
+                      className="flex items-center justify-between gap-2 py-2.5 first:pt-1 last:pb-0"
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="text-xs font-extrabold text-[var(--ui-text)]">{item.nameZh}</div>
-                          <p className="mt-0.5 text-[11px] leading-snug text-[var(--ui-text-secondary)]">
-                            {item.descZh}
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-[var(--wf-ink)]">{item.nameZh}</div>
+                        <p className="mt-0.5 text-[10.5px] leading-snug text-[var(--wf-ink-muted)]">
+                          {item.descZh}
+                        </p>
+                        {missingPrereq && (
+                          <p className="mt-0.5 text-[10px] font-bold text-[#d97706]">
+                            前置：{missingPrereq.nameZh}
                           </p>
-                          {missingPrereq && (
-                            <p className="mt-1 text-[10px] font-bold text-amber-500">
-                              前置要求：先建造「{missingPrereq.nameZh}」
-                            </p>
-                          )}
-                        </div>
-                        {isBuilt ? (
-                          <span className="flex shrink-0 items-center gap-1 rounded-lg bg-emerald-500/15 px-2 py-1 text-[10.5px] font-bold text-emerald-500">
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            已建成
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={!canAfford || Boolean(busyKey)}
-                            onClick={() => handleBuildFacility(item.id)}
-                            className="theme-keep-dark flex shrink-0 flex-col items-center rounded-xl border-b-[3px] border-amber-700 bg-amber-400 px-3 py-1 text-[11px] font-black text-slate-950 active:translate-y-[1px] active:border-b disabled:border-transparent disabled:bg-[var(--ui-surface-inset)] disabled:text-[var(--ui-text-muted)]"
-                          >
-                            <span>{isBusy ? '建造中…' : '建造'}</span>
-                            <span className="font-pixel-num text-[9px] font-bold">
-                              {item.costSupplies}材·₽{item.costMoney}
-                            </span>
-                          </button>
                         )}
                       </div>
+                      {isBuilt ? (
+                        <span className="flex shrink-0 items-center gap-1 rounded-full bg-[#e6faf7] px-2 py-1 text-[10px] font-black text-[#128a7e]">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          已建
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!canAfford || Boolean(busyKey)}
+                          onClick={() => handleBuildFacility(item.id)}
+                          className={`wf-btn shrink-0 flex-col px-2.5 py-1 text-[10.5px] ${
+                            canAfford ? 'wf-btn-gold' : 'wf-btn-slate'
+                          }`}
+                        >
+                          <span>{isBusy ? '建造中…' : '建造'}</span>
+                          <span className="font-pixel-num text-[9px] font-bold">
+                            ◈{item.costSupplies}·₽{item.costMoney}
+                          </span>
+                        </button>
+                      )}
                     </div>
                   );
                 })}

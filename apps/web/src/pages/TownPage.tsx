@@ -260,26 +260,26 @@ export function TownPage({
           dist.id === 'town_square'
             ? `${activeDiffLabel} · ${activeFormatLabel} · ${activeCampaign.nameZh}`
             : dist.id === 'prof_lab'
-              ? `${activeDexVariant.nameZh} · ${launchConfig.releaseOnFaint ? '经典规则' : '休闲模式'}`
+              ? `${activeDexVariant.nameZh} · ${launchConfig.releaseOnFaint ? '经典' : '休闲'}`
               : dist.id === 'safari_zone'
                 ? starterMonInfo
-                  ? `搭档：${starterMonInfo.shiny ? '★' : ''}${starterMonInfo.zhName}`
-                  : '选择搭档宝可梦'
+                  ? `搭档 ${starterMonInfo.shiny ? '★' : ''}${starterMonInfo.zhName}`
+                  : '选择搭档'
                 : dist.id === 'challenge_frontier'
-                  ? `护符 ${launchConfig.selectedCharms.length}/${maxStartCharms} · 赏金 ${bountyMult.toFixed(2)}x`
+                  ? `护符 ${launchConfig.selectedCharms.length}/${maxStartCharms} · 赏金 ${bountyMult.toFixed(2)}×`
                   : dist.id === 'daycare'
                     ? partnerMonInfo
-                      ? `第 2 搭档：${partnerMonInfo.zhName}`
+                      ? `同行 ${partnerMonInfo.zhName}`
                       : hasHubUpgrade(profile?.hubUpgrades, 'hub_daycare_partner')
-                        ? '可配置第 2 开局搭档'
-                        : '建同伴出战槽后双宠开局'
+                        ? '同行空位'
+                        : '需建同伴槽'
                     : dist.id === 'berry_field'
-                      ? `疗伤水壶 ${maxFlaskCharges} 次${builtSet.has('town_berry_harvest') ? ' · 出发带树果' : ''}`
+                      ? `水壶 ${maxFlaskCharges}次${builtSet.has('town_berry_harvest') ? ' · 树果×2' : ''}`
                       : dist.id === 'market'
-                        ? `每局启动 ₽${startMoneyPreview}${builtSet.has('town_market_blender') ? ' · 默认同属性诱饵' : ''}`
+                        ? `启动 ₽${startMoneyPreview}${builtSet.has('town_market_blender') ? ' · 同属诱饵' : ''}`
                         : builtSet.has('hub_marts_stock')
-                          ? '休息站永久 9 折 · 出发附赠精灵球'
-                          : '商业补给 · 3 条升级方向';
+                          ? '9折 · 超级球×2'
+                          : '球药 · 携带物';
 
         return {
           ...dist,
@@ -723,7 +723,7 @@ export function TownPage({
               className="wf-btn wf-btn-gold h-8 w-full gap-1.5 text-xs"
             >
               <Dices className="h-3.5 w-3.5" />
-              <span>领养首位搭档宝可梦</span>
+              <span>领养搭档</span>
             </button>
           ) : (
             onGoAdventure && (
@@ -733,7 +733,7 @@ export function TownPage({
                 className="wf-btn wf-btn-cyan h-8 w-full gap-1.5 text-xs"
               >
                 <ArrowRight className="h-3.5 w-3.5" />
-                <span>前往冒险入口出发</span>
+                <span>前往冒险</span>
               </button>
             )
           )}
@@ -743,26 +743,26 @@ export function TownPage({
       {dist.id === 'safari_zone' && (
         <>
           <div className="flex items-center justify-between text-[11px]">
-            <span className="font-bold text-[var(--ui-text-muted)]">
-              搭档宝可梦 ({ownedChoices.length})
+            <span className="font-bold text-[var(--wf-ink-muted)]">
+              搭档 ({ownedChoices.length})
             </span>
             <button
               type="button"
               onClick={onGoPcBox}
-              className="font-bold text-emerald-500"
+              className="font-black text-[#14998c]"
             >
-              电脑管理 →
+              电脑 →
             </button>
           </div>
           {ownedChoices.length === 0 ? (
-            <div className="flex items-center justify-between py-2 text-xs text-[var(--ui-text-muted)]">
-              <span>暂无已收录伙伴</span>
+            <div className="flex items-center justify-between py-1.5 text-xs text-[var(--wf-ink-muted)]">
+              <span>暂无搭档</span>
               <button
                 type="button"
                 onClick={() => setRandomStarterOpen(true)}
-                className="rounded-lg bg-indigo-500/15 px-2.5 py-1 font-bold text-indigo-400"
+                className="wf-btn wf-btn-gold !rounded-lg px-2.5 py-1 text-[10.5px]"
               >
-                抽取盲盒
+                领养搭档
               </button>
             </div>
           ) : (
@@ -775,14 +775,14 @@ export function TownPage({
                     type="button"
                     disabled={Boolean(busyKey)}
                     onClick={() => handleSelectRole('starter', sp.id)}
-                    className={`relative flex flex-col items-center rounded-lg border p-1.5 text-center transition ${
+                    className={`relative flex flex-col items-center rounded-lg p-1.5 text-center transition ${
                       active
-                        ? 'border-emerald-400 bg-emerald-500/12'
-                        : 'border-[var(--ui-border)] bg-[var(--ui-surface-inset)]'
+                        ? 'bg-[#e6faf7] ring-2 ring-[#1fc3b3]'
+                        : 'bg-[var(--wf-bg-card)]'
                     }`}
                   >
                     {active && (
-                      <Check className="absolute right-1 top-1 h-3 w-3 text-emerald-500" />
+                      <Check className="absolute right-1 top-1 h-3 w-3 text-[#14998c]" />
                     )}
                     <PokemonSprite
                       speciesId={sp.id}
@@ -791,7 +791,7 @@ export function TownPage({
                       variant="sky-gen9"
                       className="h-9 w-9 object-contain"
                     />
-                    <span className="line-clamp-1 text-[10px] font-bold text-[var(--ui-text)]">
+                    <span className="line-clamp-1 text-[10px] font-bold text-[var(--wf-ink)]">
                       {sp.shiny ? '★' : ''}
                       {sp.zhName}
                     </span>
@@ -806,11 +806,11 @@ export function TownPage({
       {dist.id === 'challenge_frontier' && (
         <>
           <div className="flex items-center justify-between text-[11px]">
-            <span className="font-bold text-emerald-500">
+            <span className="font-black text-[#14998c]">
               护符 {launchConfig.selectedCharms.length}/{maxStartCharms}
             </span>
-            <span className="font-pixel-num font-black text-amber-500">
-              赏金 {bountyMult.toFixed(2)}x
+            <span className="font-pixel-num font-black text-[#e0760c]">
+              赏金 {bountyMult.toFixed(2)}×
             </span>
           </div>
           <div className="flex flex-wrap gap-1">
@@ -821,10 +821,10 @@ export function TownPage({
                   key={c.id}
                   type="button"
                   onClick={() => toggleCharm(c.id)}
-                  className={`rounded-md px-2 py-1 text-[10.5px] font-bold transition ${
+                  className={`rounded-md px-2 py-1 text-[10.5px] font-black transition ${
                     active
-                      ? 'theme-keep-dark bg-emerald-500 text-slate-950'
-                      : 'bg-[var(--ui-surface-inset)] text-[var(--ui-text-secondary)]'
+                      ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                      : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                   }`}
                 >
                   {c.nameZh}
@@ -841,10 +841,10 @@ export function TownPage({
                   key={c.id}
                   type="button"
                   onClick={() => toggleCurse(c.id)}
-                  className={`rounded-md px-2 py-1 text-[10.5px] font-bold transition ${
+                  className={`rounded-md px-2 py-1 text-[10.5px] font-black transition ${
                     active
-                      ? 'theme-keep-dark bg-rose-500 text-white'
-                      : 'bg-[var(--ui-surface-inset)] text-[var(--ui-text-secondary)]'
+                      ? 'wf-keep-white bg-[#e11d48] text-white'
+                      : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                   }`}
                 >
                   {c.nameZh} +{c.rewardBonusPct}%
@@ -854,8 +854,8 @@ export function TownPage({
           </div>
 
           {focusedBadge && (
-            <p className="text-[10.5px] text-[var(--ui-text-muted)]">
-              <span className="font-bold text-[var(--ui-text)]">{focusedBadge.nameZh}：</span>
+            <p className="text-[10.5px] text-[var(--wf-ink-muted)]">
+              <span className="font-black text-[var(--wf-ink)]">{focusedBadge.nameZh}：</span>
               {focusedBadge.descZh}
             </p>
           )}
@@ -866,12 +866,12 @@ export function TownPage({
         (hasHubUpgrade(profile?.hubUpgrades, 'hub_daycare_partner') ? (
           <>
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-bold text-amber-500">第 2 搭档</span>
+              <span className="font-black text-[#e0760c]">同行搭档</span>
               {preferredPartner && (
                 <button
                   type="button"
                   onClick={() => handleSelectRole('partner', '')}
-                  className="text-[var(--ui-text-muted)]"
+                  className="font-bold text-[var(--wf-ink-muted)]"
                 >
                   卸下
                 </button>
@@ -888,14 +888,14 @@ export function TownPage({
                       type="button"
                       disabled={Boolean(busyKey)}
                       onClick={() => handleSelectRole('partner', active ? '' : sp.id)}
-                      className={`relative flex flex-col items-center rounded-lg border p-1.5 text-center transition ${
+                      className={`relative flex flex-col items-center rounded-lg p-1.5 text-center transition ${
                         active
-                          ? 'border-amber-400 bg-amber-500/12'
-                          : 'border-[var(--ui-border)] bg-[var(--ui-surface-inset)]'
+                          ? 'bg-[#fef3c7] ring-2 ring-[#ff9421]'
+                          : 'bg-[var(--wf-bg-card)]'
                       }`}
                     >
                       {active && (
-                        <Check className="absolute right-1 top-1 h-3 w-3 text-amber-500" />
+                        <Check className="absolute right-1 top-1 h-3 w-3 text-[#e0760c]" />
                       )}
                       <PokemonSprite
                         speciesId={sp.id}
@@ -912,11 +912,11 @@ export function TownPage({
           </>
         ) : (
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-[var(--ui-text-muted)]">升级「同伴出战槽」后可带第 2 搭档</span>
+            <span className="font-bold text-[var(--wf-ink-muted)]">需升级「同伴出战槽」</span>
             <button
               type="button"
               onClick={() => setExpandedTab('upgrade')}
-              className="shrink-0 font-bold text-amber-500"
+              className="shrink-0 font-black text-[#e0760c]"
             >
               去升级 →
             </button>
@@ -1145,15 +1145,15 @@ export function TownPage({
                 </>
               ) : (
                 <>
-                  <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                    解锁后可建造
+                  <span className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                    {prereqDistrict ? `需先建 ${prereqDistrict.nameZh}` : '未解锁'}
                   </span>
                   <button
                     type="button"
                     onClick={() => toggleExpandCard(dist.id)}
-                    className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-0.5 text-[10px]"
+                    className="wf-btn wf-btn-slate shrink-0 !rounded-lg px-2.5 py-0.5 text-[10px]"
                   >
-                    {isExpanded ? '收起' : '解锁条件'}
+                    {isExpanded ? '收起' : '详情'}
                   </button>
                 </>
               )}
@@ -1269,15 +1269,15 @@ export function TownPage({
 
   const townTips = [
     starterMonInfo
-      ? `「${starterMonInfo.zhName}已整装待发 — 当前 ${activeDiffLabel}·${activeFormatLabel}！」`
-      : '「先前往研究所或点击中间按钮领养搭档宝可梦吧！」',
-    `「城镇已建成 ${builtList.length}/${enrichedDistricts.length} 座设施，点击下方建筑卡片即可使用或升级！」`,
-    `「本局配置：${activeCampaign.nameZh} · 护符 ${launchConfig.selectedCharms.length}/${maxStartCharms} · 赏金 ${bountyMult.toFixed(2)}x」`,
+      ? `「${starterMonInfo.zhName}整装待发 · ${activeDiffLabel}·${activeFormatLabel}」`
+      : '「点击领养首位搭档！」',
+    `「${activeCampaign.nameZh} · 赏金 ${bountyMult.toFixed(2)}×」`,
+    `「水壶 ${maxFlaskCharges} 次 · 护符 ${launchConfig.selectedCharms.length}/${maxStartCharms}」`,
   ];
 
   return (
     <div className="flex flex-col gap-2.5 px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
-      {/* 1. World Flipper HomeTownPage-Inspired Living Town Stage */}
+      {/* 1. Living Town Stage (No duplicate header bar — global TopBar already shows title & built count) */}
       <section className="wf-panel relative overflow-hidden border-2 border-white">
         <div
           className="relative overflow-hidden transition-all duration-500"
@@ -1304,30 +1304,6 @@ export function TownPage({
             }`}
           />
 
-          {/* Town Header Ribbon (HomeTownPage style) */}
-          <div className="relative z-10 flex items-center justify-between border-b border-white/50 bg-white/88 px-3 py-1.5 backdrop-blur-xs">
-            <div className="flex items-center gap-1.5">
-              <span
-                className={`h-2 w-2 rounded-full ${isNight ? 'bg-[#818cf8]' : 'bg-[#1fc3b3]'}`}
-              />
-              <span className="text-[11px] font-black tracking-wide text-[#243447]">
-                冒险城镇 · {isNight ? '星夜' : '晴空'}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setIsNight((v) => !v)}
-                className="wf-pill px-2 py-0.5 text-[9.5px] font-black text-[#243447]"
-              >
-                {isNight ? '🌙 夜晚' : '☀ 白天'}
-              </button>
-              <span className="wf-pill font-pixel-num px-2 py-0.5 text-[10px] font-black text-[#14998c]">
-                已建 {builtList.length}/{enrichedDistricts.length}
-              </span>
-            </div>
-          </div>
-
           {/* Interactive Stage with Corner Actions, Bobbing Starter & Speech Bubble */}
           <div className="relative z-10 flex h-44 items-end justify-center px-2 pt-2">
             {/* Left Quick Actions */}
@@ -1337,7 +1313,7 @@ export function TownPage({
                 onClick={onGoPcBox}
                 className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1 text-[10px]"
               >
-                宝可梦电脑
+                电脑
               </button>
               {ownedChoices.length === 0 ? (
                 <button
@@ -1345,7 +1321,7 @@ export function TownPage({
                   onClick={() => setRandomStarterOpen(true)}
                   className="wf-btn wf-btn-cyan !rounded-lg px-2.5 py-1 text-[10px]"
                 >
-                  领养初始
+                  领养搭档
                 </button>
               ) : (
                 <button
@@ -1353,32 +1329,42 @@ export function TownPage({
                   onClick={() => jumpToDistrict('safari_zone')}
                   className="wf-btn wf-btn-cyan !rounded-lg px-2.5 py-1 text-[10px]"
                 >
-                  更换搭档
+                  换搭档
                 </button>
               )}
             </div>
 
-            {/* Right Quick Action */}
-            <div className="absolute right-2 top-2 z-20 flex flex-col gap-1.5">
+            {/* Right Quick Actions + Day/Night Toggle */}
+            <div className="absolute right-2 top-2 z-20 flex flex-col items-end gap-1.5">
               {onGoAdventure && (
                 <button
                   type="button"
                   onClick={onGoAdventure}
                   className="wf-btn wf-btn-gold !rounded-lg px-3 py-1 text-[10.5px]"
                 >
-                  出发冒险 →
+                  出发 →
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => jumpToDistrict('town_square')}
-                className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1 text-[10px]"
-              >
-                {activeDiffLabel}·{activeFormatLabel}
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => jumpToDistrict('town_square')}
+                  className="wf-btn wf-btn-slate !rounded-lg px-2 py-1 text-[10px]"
+                >
+                  {activeDiffLabel}·{activeFormatLabel}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsNight((v) => !v)}
+                  className="wf-btn wf-btn-slate !rounded-lg px-2 py-1 text-[10px]"
+                  aria-label="切换昼夜"
+                >
+                  {isNight ? '🌙' : '☀'}
+                </button>
+              </div>
             </div>
 
-            {/* Center Bobbing Starter Sprite (clickable to cycle dialogue or claim starter) */}
+            {/* Center Bobbing Starter Sprite */}
             <button
               type="button"
               onClick={() => {
@@ -1388,9 +1374,9 @@ export function TownPage({
                   setQuoteIdx((i) => (i + 1) % townTips.length);
                 }
               }}
-              title={starterMonInfo ? '点击与搭档对话' : '点击领养搭档宝可梦'}
+              title={starterMonInfo ? '与搭档互动' : '领养搭档'}
               className={`wf-town-unit relative flex items-end justify-center drop-shadow-[0_6px_8px_rgba(15,23,42,0.45)] transition active:scale-95 ${
-                starterMonInfo ? 'mb-12' : 'mb-16'
+                starterMonInfo ? 'mb-11' : 'mb-15'
               }`}
             >
               {starterMonInfo ? (
@@ -1403,35 +1389,30 @@ export function TownPage({
                 />
               ) : (
                 <div className="wf-btn wf-btn-gold px-3.5 py-1.5 text-xs">
-                  领养搭档宝可梦
+                  领养搭档
                 </div>
               )}
             </button>
 
-            {/* World Flipper Crisp White Speech Bubble */}
+            {/* Compact Crisp Speech Bubble */}
             <button
               type="button"
               onClick={() => setQuoteIdx((i) => (i + 1) % townTips.length)}
-              className="absolute bottom-2 left-2 right-2 z-20 rounded-xl border-2 border-[#cfdbe6] bg-white/95 px-2.5 py-1.5 text-left shadow-md"
+              className="absolute bottom-2 left-2 right-2 z-20 flex items-center justify-between gap-2 rounded-xl border border-[#cfdbe6] bg-white/95 px-2.5 py-1.5 text-left shadow-sm"
             >
-              <div className="flex items-center justify-between gap-1 text-[10.5px]">
-                <span className="truncate font-black text-[#243447]">
-                  {starterMonInfo
-                    ? `${starterMonInfo.shiny ? '★ ' : ''}${starterMonInfo.zhName}`
-                    : '城镇广场'}
-                  {partnerMonInfo && (
-                    <span className="ml-1.5 text-[9.5px] font-bold text-[#64748b]">
-                      + {partnerMonInfo.zhName}
-                    </span>
-                  )}
-                </span>
-                <span className="shrink-0 rounded-full bg-[#e6faf7] px-2 py-0.5 text-[9px] font-black text-[#128a7e]">
-                  {activeDiffLabel} · {activeCampaign.nameZh}
-                </span>
-              </div>
-              <p className="mt-0.5 line-clamp-1 text-[10px] font-bold text-[#475569]">
+              <span className="shrink-0 text-[10.5px] font-black text-[#243447]">
+                {starterMonInfo
+                  ? `${starterMonInfo.shiny ? '★ ' : ''}${starterMonInfo.zhName}`
+                  : '城镇'}
+                {partnerMonInfo && (
+                  <span className="ml-1 text-[9.5px] font-bold text-[#64748b]">
+                    +{partnerMonInfo.zhName}
+                  </span>
+                )}
+              </span>
+              <span className="truncate text-[10px] font-bold text-[#475569]">
                 {townTips[quoteIdx % townTips.length]}
-              </p>
+              </span>
             </button>
           </div>
         </div>
