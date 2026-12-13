@@ -2691,6 +2691,7 @@ export function AdventureMapPage({
         {firstAdoptOpen && needsFirstAdopt && (
           <InitialStarterModal
             pokedexVariant={launchConfig.pokedexVariant}
+            profileId={profile?.id}
             mode="initial_adopt"
             onClose={() => setFirstAdoptOpen(false)}
             onClaim={async (choice: StarterBlindBoxOption) => {
@@ -2773,6 +2774,7 @@ export function AdventureMapPage({
         {embarkStep === 'pick_random' && selectedStarterMeta && (
           <InitialStarterModal
             pokedexVariant={launchConfig.pokedexVariant}
+            profileId={profile?.id}
             mode="embark_random"
             cancelLabel={`带「${selectedStarterMeta.zhName}」出发`}
             onClose={() => {

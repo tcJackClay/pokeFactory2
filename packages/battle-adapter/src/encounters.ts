@@ -175,6 +175,7 @@ export interface WildEncounterParams {
   routeTypeHint?: string;
   doubles: boolean;
   shinyCharm: boolean;
+  shinyResearch?: boolean;
 }
 
 export function generateWildEncounter(params: WildEncounterParams): {
@@ -183,12 +184,13 @@ export function generateWildEncounter(params: WildEncounterParams): {
 } {
   const rng = createEncounterRng(params.seed);
   const pools = getVariantSpeciesPools(params.pokedexVariant);
+  const researchMult = params.shinyResearch ? 2 : 1;
 
   if (params.roomType === 'LEGENDARY') {
     const useMajor = params.stage >= 7 || (params.stage >= 4 && rng() < 0.35);
     const legendPool = useMajor && pools.majorLegends.length > 0 ? pools.majorLegends : pools.minorLegends;
     const chosen = pickFrom(legendPool, rng);
-    const shiny = rng() < (params.shinyCharm ? 0.12 : 0.03);
+    const shiny = rng() < Math.min(0.5, (params.shinyCharm ? 0.12 : 0.03) * researchMult);
     const mon = createRogueMon({
       speciesId: chosen.id,
       level: Math.min(100, Math.max(12, params.levelCap + params.diffBonus)),
@@ -212,7 +214,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
     params.levelCap,
     Math.max(5, effectiveCap + subOffset + params.diffBonus + (isWildDen ? 2 : 0))
   );
-  const shinyChance = params.shinyCharm
+  const baseShinyChance = params.shinyCharm
     ? isWildDen || isHoneyTree
       ? 0.28
       : 0.14
@@ -221,6 +223,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
       : isContest
         ? 0.08
         : 0.02;
+  const shinyChance = Math.min(0.6, baseShinyChance * researchMult);
 
   let candidatePool =
     isWildDen || isHoneyTree || isContest
@@ -320,8 +323,13 @@ export interface StarterTriangleResult {
   starters: StarterBlindBoxOption[];
 }
 
-export function generateStarterTriangle(pokedexVariant?: string, seed?: string): StarterTriangleResult {
+export function generateStarterTriangle(
+  pokedexVariant?: string,
+  seed?: string,
+  shinyResearch?: boolean
+): StarterTriangleResult {
   const rng = seed ? createEncounterRng(seed) : Math.random;
+  const starterShinyRate = shinyResearch ? 0.05 : 0.025;
   const pools = getVariantSpeciesPools(pokedexVariant);
   // Base-stage, non-legendary, must have at least one evolution (mirrors TransformIntoEggSpecies + AnyActiveEvos)
   const baseEvolvable = pools.allRegular.filter(
@@ -359,7 +367,7 @@ export function generateStarterTriangle(pokedexVariant?: string, seed?: string):
         types: [...sp.types],
         bst: sp.bst,
         ability: sp.abilities?.['0'] || 'Overgrow',
-        shiny: rng() < 0.025, // Dynamic shiny roll (SHINY_ROLL_DYNAMIC)
+        shiny: rng() < starterShinyRate, // Dynamic shiny roll (SHINY_ROLL_DYNAMIC) + Lab Shiny Research 2x
         triangleType: targetType,
       });
     }
@@ -387,7 +395,7 @@ export function generateStarterTriangle(pokedexVariant?: string, seed?: string):
         types: [...sp.types],
         bst: sp.bst,
         ability: sp.abilities?.['0'] || 'Torrent',
-        shiny: rng() < 0.025,
+        shiny: rng() < starterShinyRate,
         triangleType: t,
       };
     }),

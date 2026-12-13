@@ -55,7 +55,7 @@
 | :--- | :--- | :--- |
 | `PokemonSprite` | `apps/web/src/components/PokemonSprite.tsx` | 统一宝可梦精灵渲染（支持 `sky-gen9` / `sky-gen9-back` / 闪光 / 像素锐化） |
 | `TrainerAvatar` | `apps/web/src/components/TrainerAvatar.tsx` | 统一训练家/道馆主头像渲染，内置图源缺失时的自动图标降级，严禁出现破图 |
-| `ItemSprite` | `apps/web/src/components/ItemSprite.tsx` | 统一道具与精灵球像素图标 |
+| `ItemSprite` | `apps/web/src/components/ItemSprite.tsx` | 统一道具与精灵球像素图标（须传入英文 ID 键名，避免传中文译名导致图源 404） |
 | `PixelIcon` | `apps/web/src/components/PixelIcon.tsx` | 统一像素风功能图标（`swords`、`backpack`、`swap`、`run` 等） |
 | `TypeBadge` / `SkyCategoryBadge` | `apps/web/src/components/TypeBadge.tsx` | 属性徽章（支持 `iconOnly`）与物理/特殊/变化分类徽章 |
 | `PixelGroundPad` | `apps/web/src/components/PixelGroundPad.tsx` | 像素风地面站台装饰 |
@@ -66,7 +66,7 @@
 | `PartyPrepDrawer` | `apps/web/src/components/PartyPrepDrawer.tsx` | 完整整备面板（队伍排序、携带物装备、学习/回忆招式、进化） |
 | `ReststopServicesModal` | `apps/web/src/components/ReststopServicesModal.tsx` | 休息站按需服务弹窗（进化/学招/回忆/电话等） |
 | `HubUpgradeDrawer` | `apps/web/src/components/HubUpgradeDrawer.tsx` | 主城局外建设与升级抽屉 |
-| `InitialStarterModal` | `apps/web/src/components/InitialStarterModal.tsx` | 开局初始伙伴选择弹窗 |
+| `InitialStarterModal` | `apps/web/src/components/InitialStarterModal.tsx` | 开局搭档与出发随机搭档三选一弹窗 |
 
 ---
 

@@ -1,4 +1,5 @@
 import type { AchievementUnlockNotice, PlayerProfile, QuestDefinition, RunState } from '@rogue/shared';
+import { TOWN_DISTRICTS_CATALOG, isTownDistrictUnlocked } from './hubUpgrades.js';
 
 export type QuestEventType =
   | 'RUN_START'
@@ -10,7 +11,22 @@ export type QuestEventType =
   | 'LEGEND_CAUGHT'
   | 'MAP_SPECIFIC_EVENT'
   | 'ANY_BATTLE_END'
-  | 'POKEDEX_UPDATE';
+  | 'POKEDEX_UPDATE'
+  | 'EXIT_ENCOUNTER'
+  | 'MISC_UPDATE';
+
+const STARTER_FAMILIES = new Set([
+  'bulbasaur', 'ivysaur', 'venusaur', 'charmander', 'charmeleon', 'charizard', 'squirtle', 'wartortle', 'blastoise',
+  'chikorita', 'bayleef', 'meganium', 'cyndaquil', 'quilava', 'typhlosion', 'totodile', 'croconaw', 'feraligatr',
+  'treecko', 'grovyle', 'sceptile', 'torchic', 'combusken', 'blaziken', 'mudkip', 'marshtomp', 'swampert',
+  'turtwig', 'grotle', 'torterra', 'chimchar', 'monferno', 'infernape', 'piplup', 'prinplup', 'empoleon',
+  'snivy', 'servine', 'serperior', 'tepig', 'pignite', 'emboar', 'oshawott', 'dewott', 'samurott',
+  'chespin', 'quilladin', 'chesnaught', 'fennekin', 'braixen', 'delphox', 'froakie', 'frogadier', 'greninja',
+  'rowlet', 'dartrix', 'decidueye', 'litten', 'torracat', 'incineroar', 'popplio', 'brionne', 'primarina',
+  'grookey', 'thwackey', 'rillaboom', 'scorbunny', 'raboot', 'cinderace', 'sobble', 'drizzile', 'inteleon',
+  'sprigatito', 'floragato', 'meowscarada', 'fuecoco', 'crocalor', 'skeledirge', 'quaxly', 'quaxwell', 'quaquaval',
+  'pikachu', 'raichu', 'eevee', 'vaporeon', 'jolteon', 'flareon', 'espeon', 'umbreon', 'leafeon', 'glaceon', 'sylveon',
+]);
 
 export interface QuestEvalContext {
   roomType?: string;
@@ -118,7 +134,8 @@ function evaluateCondition(
     case 'Always':
       return true;
 
-    case 'CurrentlyInRoomType': {
+    case 'CurrentlyInRoomType':
+    case 'InAdventureEncounterType': {
       const expectedRoom = p0.replace(/^ADVPATH_ROOM_/, '');
       return Boolean(ctx?.roomType && ctx.roomType === expectedRoom);
     }
@@ -139,6 +156,12 @@ function evaluateCondition(
       if (p0 === 'CONFIG_RANGE_DIFFICULTY_PRESET') {
         const expected = params.slice(1).map((x) => x.replace(/^DIFFICULTY_LEVEL_/, ''));
         return expected.includes(run.difficulty);
+      }
+      if (p0 === 'CONFIG_RANGE_GAME_MODE_NUM') {
+        const expected = params.slice(1);
+        if (expected.includes('ROGUE_GAME_MODE_GAUNTLET')) {
+          return run.campaignId === 'gauntlet';
+        }
       }
       return false;
     }
@@ -228,7 +251,42 @@ function evaluateCondition(
 
     case 'HasCompletedQuestOR': {
       const completed = new Set(ctx?.profile?.completedQuests ?? []);
-      return params.some((q) => completed.has(q.replace(/^QUEST_/, '').toLowerCase()));
+      return params
+        .filter((q) => q.startsWith('QUEST_'))
+        .some((q) => completed.has(q.replace(/^QUEST_(?:ID_)?/, '').toLowerCase()));
+    }
+
+    case 'HasBuiltAllAreas': {
+      const p = ctx?.profile;
+      if (!p) return false;
+      return TOWN_DISTRICTS_CATALOG.every((d) =>
+        isTownDistrictUnlocked(p.townDistricts, p.hubUpgrades, d.id)
+      );
+    }
+
+    case 'RandomanWasUsed':
+    case 'RandomanWasActive':
+    case 'LastRandomanWasFullParty':
+      return (run.randomanUsedNodes?.length ?? 0) > 0;
+
+    case 'PartyContainsOnlyStarters':
+      return run.party.length > 0 && run.party.every((m) => STARTER_FAMILIES.has(m.speciesId));
+
+    case 'SpeciesMasteryComplete': {
+      const targets = params
+        .filter((p) => p.startsWith('SPECIES_'))
+        .map((p) => p.replace(/^SPECIES_/, '').toLowerCase().replace(/[^a-z0-9]/g, ''));
+      if (targets.length === 0) return false;
+      const mastered = new Set(ctx?.profile?.masteredSpeciesIds ?? []);
+      for (const m of run.party) mastered.add(m.speciesId);
+      return targets.every((t) => mastered.has(t));
+    }
+
+    case 'CanUnlockFinalQuest':
+    case 'IsFinalQuestConditionMet': {
+      const p = ctx?.profile;
+      if (!p) return false;
+      return (p.hallOfFameCount ?? 0) >= 1 && (p.completedQuests?.length ?? 0) >= 10;
     }
 
     default: {

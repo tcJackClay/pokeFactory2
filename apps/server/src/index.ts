@@ -282,9 +282,14 @@ app.get('/api/hub/upgrades', async () => {
   return { items: HUB_UPGRADES_CATALOG };
 });
 
-app.get<{ Querystring: { pokedexVariant?: string; seed?: string } }>('/api/starters/roll', async (req) => {
-  return generateStarterTriangle(req.query.pokedexVariant, req.query.seed);
-});
+app.get<{ Querystring: { pokedexVariant?: string; seed?: string; profileId?: string } }>(
+  '/api/starters/roll',
+  async (req) => {
+    const profile = req.query.profileId ? store.get(req.query.profileId) : undefined;
+    const shinyResearch = hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research');
+    return generateStarterTriangle(req.query.pokedexVariant, req.query.seed, shinyResearch);
+  }
+);
 
 app.post<{ Params: { id: string }; Body: { speciesId: string; shiny?: boolean } }>(
   '/api/profile/:id/claim-starter',
@@ -393,6 +398,7 @@ app.post<{ Params: { id: string }; Body: { districtId: TownDistrictId } }>(
     profile.buildingSupplies -= def.costSupplies;
     profile.money -= def.costMoney;
     profile.townDistricts = Array.from(new Set([...(profile.townDistricts ?? []), def.id]));
+    evaluateHubMiscQuests(profile);
     store.saveProfile(profile);
     return { ok: true, profile, unlockedDistrict: def };
   }
@@ -450,6 +456,7 @@ app.post<{ Params: { id: string }; Body: { upgradeId: HubUpgradeId } }>(
       }
     }
 
+    evaluateHubMiscQuests(profile);
     store.saveProfile(profile);
     return { ok: true, profile, unlockedUpgrade: def };
   }
@@ -542,6 +549,69 @@ function buildStageLabelZh(stage: number): string {
   return '联盟冠军战';
 }
 
+function applyLabIvGuarantee(mon: RogueMonInstance, hubUpgrades: HubUpgradeId[] | undefined): void {
+  if (
+    !hasHubUpgrade(hubUpgrades, 'town_lab_starter_iv') &&
+    !hasHubUpgrade(hubUpgrades, 'town_lab_starter_iv_plus')
+  ) {
+    return;
+  }
+  const targetVs = hasHubUpgrade(hubUpgrades, 'town_lab_starter_iv_plus') ? 3 : 2;
+  const ivKeys: Array<keyof typeof mon.ivs> = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+  let vCount = ivKeys.filter((k) => mon.ivs[k] >= 31).length;
+  for (const k of ivKeys) {
+    if (vCount >= targetVs) break;
+    if (mon.ivs[k] < 31) {
+      mon.ivs[k] = 31;
+      vCount += 1;
+    }
+  }
+  const dex = getDexSpeciesById(mon.speciesId);
+  if (dex) {
+    mon.maxHp = calcMaxHp(dex.baseStats.hp, mon.ivs.hp, mon.evs.hp, mon.level);
+    mon.currentHp = mon.maxHp;
+  }
+}
+
+function evaluateHubMiscQuests(profile: PlayerProfile): AchievementUnlockNotice[] {
+  const completedSet = new Set(profile.completedQuests);
+  const dummyRun = {
+    id: 'hub',
+    profileId: profile.id,
+    seed: 'hub',
+    status: 'ACTIVE' as const,
+    stage: 0,
+    badges: 0,
+    levelCap: 15,
+    difficulty: 'AVERAGE' as const,
+    battleFormat: 'SINGLES' as const,
+    campaignId: 'standard' as const,
+    activeCharms: [],
+    activeCurses: [],
+    money: profile.money,
+    party: [],
+    bag: createInitialRunBag(),
+    nodes: [],
+    currentNodeId: null,
+    completedNodeIds: [],
+    stats: { battlesWon: 0, monsCaught: 0, shinyCaught: 0, legendsCaught: 0, faintedCount: 0 },
+    startedAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  const notices = evaluateQuestUnlocks(QUESTS, completedSet, 'MISC_UPDATE', dummyRun, {
+    profile,
+    isLegendarySpecies: isLegendaryOrMythicalSpecies,
+    getSpeciesBst: (id: string) => getDexSpeciesById(id)?.bst ?? 400,
+  });
+  for (const n of notices) {
+    if (!completedSet.has(n.questId)) {
+      completedSet.add(n.questId);
+      profile.completedQuests.push(n.questId);
+    }
+  }
+  return notices;
+}
+
 function applyReleaseOnFaint(
   run: RunState,
   party: RunState['party'],
@@ -550,7 +620,8 @@ function applyReleaseOnFaint(
   profile?: PlayerProfile
 ): { survivingParty: RunState['party']; releasedMons: FallenMonRecord[] } {
   const isVictoryLap = (run.victoryLapCount ?? 0) > 0;
-  const shouldRelease = (run.configLab?.releaseOnFaint ?? true) && !skipRelease && !isVictoryLap;
+  const forcedByCurse = Boolean(run.activeCurses?.includes('curse_release_fainted'));
+  const shouldRelease = ((run.configLab?.releaseOnFaint ?? true) || forcedByCurse) && !skipRelease && !isVictoryLap;
   if (!shouldRelease) {
     return { survivingParty: party, releasedMons: [] };
   }
@@ -623,7 +694,18 @@ function settleRunOutcome(
       profile.hallOfFameCount += 1;
       if (run.party.length > 0) {
         const mastered = new Set(profile.masteredSpeciesIds ?? []);
-        for (const m of run.party) mastered.add(m.speciesId);
+        // Authentic Emerald Rogue (rogue_quest.c:PartyContainsBaseSpecies): credit full evolutionary family
+        for (const m of run.party) {
+          mastered.add(m.speciesId);
+          let cur = getDexSpeciesById(m.speciesId);
+          let guard = 0;
+          while (cur?.prevo && guard++ < 4) {
+            const pre = getDexSpeciesById(cur.prevo);
+            if (!pre) break;
+            mastered.add(pre.id);
+            cur = pre;
+          }
+        }
         profile.masteredSpeciesIds = Array.from(mastered);
       }
     }
@@ -723,21 +805,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     starter.ability = savedSafariStarter.ability;
     starter.pokeball = savedSafariStarter.pokeball;
   }
-  if (
-    hasHubUpgrade(profile.hubUpgrades, 'town_lab_starter_iv') ||
-    hasHubUpgrade(profile.hubUpgrades, 'town_lab_starter_iv_plus')
-  ) {
-    const targetVs = hasHubUpgrade(profile.hubUpgrades, 'town_lab_starter_iv_plus') ? 3 : 2;
-    const ivKeys: Array<keyof typeof starter.ivs> = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
-    let vCount = ivKeys.filter((k) => starter.ivs[k] >= 31).length;
-    for (const k of ivKeys) {
-      if (vCount >= targetVs) break;
-      if (starter.ivs[k] < 31) {
-        starter.ivs[k] = 31;
-        vCount += 1;
-      }
-    }
-  }
+  applyLabIvGuarantee(starter, profile.hubUpgrades);
   const starterDex = getDexSpeciesById(starter.speciesId);
   if (starterDex) {
     starter.maxHp = calcMaxHp(starterDex.baseStats.hp, starter.ivs.hp, starter.evs.hp, starter.level);
@@ -777,15 +845,16 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
         partnerMon.currentHp = partnerMon.maxHp;
       }
     }
+    applyLabIvGuarantee(partnerMon, profile.hubUpgrades);
     partyList.push(partnerMon);
   } else if (battleFormat === 'DOUBLES') {
-    partyList.push(
-      createRogueMon({
-        speciesId: fallbackPartnerId,
-        level: startLevel,
-        shiny: false,
-      })
-    );
+    const fallbackMon = createRogueMon({
+      speciesId: fallbackPartnerId,
+      level: startLevel,
+      shiny: false,
+    });
+    applyLabIvGuarantee(fallbackMon, profile.hubUpgrades);
+    partyList.push(fallbackMon);
   }
   const party = partyList.slice(0, maxParty);
 
@@ -976,6 +1045,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       curseLvlBonus;
     const isDoubles = run.battleFormat === 'DOUBLES' && run.party.filter((m) => m.currentHp > 0).length >= 2;
     const profile = store.get(req.params.profileId);
+    const hasShinyResearch = hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research');
     const hubDiscount = hasHubUpgrade(profile?.hubUpgrades, 'hub_marts_stock') ? 0.9 : 1;
     const priceMult = getShopPriceMultiplier(run.activeCharms, run.activeCurses) * hubDiscount;
     const nodeSeed = `${run.seed}-s${run.stage}-${node.id}-c${run.completedNodeIds.length}`;
@@ -1021,6 +1091,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           roomType: 'WILD_DEN',
           doubles: false,
           shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+          shinyResearch: hasShinyResearch,
         });
         const offerMon = randEnc.enemyTeam[0];
         if (offerMon) {
@@ -1091,20 +1162,23 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         roomType: 'WILD_DEN',
         doubles: false,
         shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+        shinyResearch: hasShinyResearch,
       });
       const thirdSpId = thirdWild.enemyTeam[0]?.speciesId;
       const fallbackPool = [...unchosenStarters, spA.id, spB.id, thirdSpId || 'eevee'];
       const offerIds = Array.from(new Set([...fallenUnique, ...fallbackPool])).slice(0, 3);
-      const labOffers = offerIds.map((spId) =>
-        createRogueMon({
+      const labOffers = offerIds.map((spId) => {
+        const mon = createRogueMon({
           speciesId: spId,
           level: offerLv,
           shiny:
-            Boolean(run.activeCharms?.includes('charm_wild_shiny')) &&
+            (Boolean(run.activeCharms?.includes('charm_wild_shiny')) || hasShinyResearch) &&
             spId === thirdSpId &&
             Boolean(thirdWild.enemyTeam[0]?.shiny),
-        })
-      );
+        });
+        applyLabIvGuarantee(mon, profile?.hubUpgrades);
+        return mon;
+      });
 
       const resp: EnterNodeResponse = {
         node,
@@ -1284,6 +1358,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           routeTypeHint: node.routeTypeHint,
           doubles: false,
           shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+          shinyResearch: hasShinyResearch,
         });
         const mon = wEnc.enemyTeam[0];
         if (mon && !seenWild.has(mon.speciesId)) {
@@ -1499,6 +1574,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           roomType: 'WILD_DEN',
           doubles: false,
           shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+          shinyResearch: hasShinyResearch,
         });
         const mon = w.enemyTeam[0];
         if (mon && !seen.has(mon.speciesId)) {
@@ -1575,6 +1651,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         routeTypeHint: activeBait,
         doubles: false,
         shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+        shinyResearch: hasShinyResearch,
       });
       const attractedMon = honeyEnc.enemyTeam[0];
       const honeyTree: HoneyTreeData = {
@@ -1601,6 +1678,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       subType: node.subType,
       doubles: isLegendRoom ? false : isDoubles,
       shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+      shinyResearch: hasShinyResearch,
     });
 
     const resp: EnterNodeResponse = {
@@ -1692,6 +1770,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetType: st
     run.honeyTreeBaitType = targetType;
     let attractedMon: RogueMonInstance | undefined;
     if (attractNow) {
+      const profile = store.get(req.params.profileId);
       const wEnc = generateWildEncounter({
         seed: `${run.seed}-${nodeId}-honey-bait-${targetType}-${Date.now()}`,
         pokedexVariant: run.pokedexVariant,
@@ -1702,6 +1781,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetType: st
         routeTypeHint: targetType,
         doubles: false,
         shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+        shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
       });
       attractedMon = wEnc.enemyTeam[0];
     }
@@ -1781,6 +1861,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetType: st
     }
     const { nodeId, targetType } = req.body ?? {};
     const rerollSeed = `${run.seed}-${nodeId}-reroll-${Date.now()}`;
+    const profile = store.get(req.params.profileId);
     const wEnc = generateWildEncounter({
       seed: rerollSeed,
       pokedexVariant: run.pokedexVariant,
@@ -1791,6 +1872,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetType: st
       routeTypeHint: targetType,
       doubles: false,
       shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+      shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
     });
     const mon = wEnc.enemyTeam[0];
     if (!mon) return reply.code(500).send({ error: '生成定向野生宝可梦失败' });
@@ -2118,6 +2200,9 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       run.stats.roomsCleared = (run.stats.roomsCleared ?? 0) + 1;
     }
 
+    // Authentic Emerald Rogue EXIT_ENCOUNTER trigger (e.g. mr_randoman, shopping_spree, big_saver)
+    pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'EXIT_ENCOUNTER', run, questCtx));
+
     // Advance stage when BOSS is defeated
     if (node.roomType === 'BOSS') {
       run.badges += 1;
@@ -2127,6 +2212,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         settleRunOutcome(run, profile, true);
         pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'ENTER_HALL_OF_FAME', run, questCtx));
         pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'RUN_END', run, questCtx));
+        pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'MISC_UPDATE', run, questCtx));
       } else {
         const prevCap = run.levelCap;
         run.stage += 1;
@@ -2138,6 +2224,8 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         run.completedNodeIds = [];
       }
     }
+
+    pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'MISC_UPDATE', run, questCtx));
 
     if (!isBattleSim && run.party.length === 0 && run.status === 'ACTIVE') {
       settleRunOutcome(run, profile, false);

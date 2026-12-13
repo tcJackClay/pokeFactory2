@@ -1479,6 +1479,7 @@ export function TownPage({
       {randomStarterOpen && ownedChoices.length === 0 && (
         <InitialStarterModal
           pokedexVariant={launchConfig.pokedexVariant}
+          profileId={profile?.id}
           mode="initial_adopt"
           onClose={() => setRandomStarterOpen(false)}
           onClaim={async (choice: StarterBlindBoxOption) => {

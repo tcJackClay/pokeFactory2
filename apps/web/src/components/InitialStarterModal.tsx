@@ -8,6 +8,7 @@ import { battleAudio } from '../utils/battleAudio';
 
 interface InitialStarterModalProps {
   pokedexVariant: string;
+  profileId?: string;
   mode: 'initial_adopt' | 'embark_random';
   onClaim: (choice: StarterBlindBoxOption, unchosenSpeciesIds: string[]) => Promise<void>;
   onClose?: () => void;
@@ -22,6 +23,7 @@ interface InitialStarterModalProps {
  */
 export function InitialStarterModal({
   pokedexVariant,
+  profileId,
   mode,
   onClaim,
   onClose,
@@ -39,7 +41,9 @@ export function InitialStarterModal({
     setLoading(true);
     setRevealedIndices([]);
     setSelectedIdx(null);
-    fetch(`/api/starters/roll?pokedexVariant=${encodeURIComponent(pokedexVariant)}`)
+    const qs = new URLSearchParams({ pokedexVariant });
+    if (profileId) qs.set('profileId', profileId);
+    fetch(`/api/starters/roll?${qs.toString()}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (alive && data) setRoll(data as StarterTriangleResult);
@@ -50,7 +54,7 @@ export function InitialStarterModal({
     return () => {
       alive = false;
     };
-  }, [pokedexVariant]);
+  }, [pokedexVariant, profileId]);
 
   const handleTapBall = (idx: number) => {
     if (!roll) return;

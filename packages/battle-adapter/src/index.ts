@@ -24,6 +24,7 @@ export interface DexSpeciesSummary {
   bst: number;
   abilities: Record<string, string>;
   gen: number;
+  prevo?: string;
 }
 
 export function getDexSpeciesList(limit?: number): DexSpeciesSummary[] {
@@ -47,6 +48,7 @@ export function getDexSpeciesList(limit?: number): DexSpeciesSummary[] {
       bst: s.bst,
       abilities: s.abilities as unknown as Record<string, string>,
       gen: s.gen,
+      prevo: s.prevo || undefined,
     }))
     .sort((a, b) => a.num - b.num || a.id.localeCompare(b.id));
 
@@ -65,5 +67,6 @@ export function getDexSpeciesById(id: string): DexSpeciesSummary | null {
     bst: s.bst,
     abilities: s.abilities as unknown as Record<string, string>,
     gen: s.gen,
+    prevo: s.prevo || undefined,
   };
 }
