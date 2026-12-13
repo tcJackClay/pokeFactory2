@@ -1,40 +1,39 @@
 /* ============================================================================
  * PokeFactory × Starpoint UI Layout & Component Design System
  * Aligned to D:/02/web-starpoint 9:16 portrait layout & tactile 3D components,
- * recolored to Team Rocket Crimson / Obsidian Steel / Tactical Amber Gold.
+ * using a calm, eye-friendly Deep Slate-Steel + Starpoint Mint-Teal + Warm Amber
+ * palette (zero harsh red glare).
  * ============================================================================ */
 
 :root {
-  /* Team Rocket Recolored Starpoint Design Tokens (Dark Default) */
-  --wf-bg-outer: #090b12;
-  --wf-bg-shell-top: #151926;
-  --wf-bg-shell-bot: #0f131e;
-  --wf-bg-panel: #1b2131;
-  --wf-bg-card: #22293d;
-  --wf-border-panel: #323c56;
-  --wf-border-card: #384461;
-  --wf-crimson: #e63946;
-  --wf-crimson-bright: #f25562;
-  --wf-crimson-dark: #b91c2c;
-  --wf-crimson-deep: #881322;
+  /* Calm Slate-Steel + Starpoint Mint-Teal + Warm Amber Tokens (Dark Default) */
+  --wf-bg-outer: #0b0e17;
+  --wf-bg-shell-top: #151b29;
+  --wf-bg-shell-bot: #101521;
+  --wf-bg-panel: #1b2234;
+  --wf-bg-card: #222b40;
+  --wf-border-panel: #2e3a54;
+  --wf-border-card: #364463;
+  --wf-accent: #26cbb8;
+  --wf-accent-bright: #3adcc9;
+  --wf-accent-dark: #14998c;
+  --wf-accent-deep: #0d6e64;
   --wf-amber: #ffba38;
-  --wf-amber-mid: #ff8d1a;
-  --wf-amber-dark: #c45f05;
+  --wf-amber-mid: #f5901b;
+  --wf-amber-dark: #be5d06;
   --wf-emerald: #34d399;
   --wf-emerald-mid: #10b981;
   --wf-emerald-dark: #047857;
-  --wf-cyan: #2fd8c7;
-  --wf-cyan-dark: #14998c;
-  --wf-ink: #eef2f9;
-  --wf-ink-muted: #9aa7bf;
-  --wf-dock-bg-top: #1c2233;
-  --wf-dock-bg-bot: #111522;
-  --wf-seg-bg: #101420;
-  --wf-pill-bg: #131826;
+  --wf-ink: #edf2fa;
+  --wf-ink-muted: #94a3bd;
+  --wf-dock-bg-top: #1b2234;
+  --wf-dock-bg-bot: #121724;
+  --wf-seg-bg: #111623;
+  --wf-pill-bg: #141a29;
 }
 
 :root[data-theme="light"] {
-  /* Crisp Starpoint Bright Shell with Team Rocket Crimson Accent */
+  /* Crisp Original web-starpoint Bright Palette */
   --wf-bg-outer: #1a2232;
   --wf-bg-shell-top: #f3f7fb;
   --wf-bg-shell-bot: #e5eef7;
@@ -59,11 +58,11 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(230, 57, 70, 0.48);
+  background: rgba(38, 203, 184, 0.42);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(230, 57, 70, 0.78);
+  background: rgba(38, 203, 184, 0.72);
 }
 
 /* ---------- 2. 9:16 Portrait App Shell (.wf-shell geometry) ---------- */
@@ -85,20 +84,20 @@ body {
     linear-gradient(180deg, var(--wf-bg-shell-top) 0%, var(--wf-bg-shell-bot) 100%),
     repeating-linear-gradient(
       -35deg,
-      rgba(230, 57, 70, 0.045) 0px,
-      rgba(230, 57, 70, 0.045) 14px,
+      rgba(38, 203, 184, 0.032) 0px,
+      rgba(38, 203, 184, 0.032) 14px,
       transparent 14px,
       transparent 28px
     ) !important;
   color: var(--wf-ink);
-  box-shadow: 0 0 42px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 0 42px rgba(0, 0, 0, 0.6);
 }
 
 @media (min-width: 431px) {
   body {
-    border-left: 1px solid rgba(255, 255, 255, 0.1);
-    border-right: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow: 0 0 0 1px rgba(230, 57, 70, 0.12), 0 0 48px rgba(0, 0, 0, 0.78) !important;
+    border-left: 1px solid rgba(255, 255, 255, 0.09);
+    border-right: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow: 0 0 0 1px rgba(38, 203, 184, 0.1), 0 0 48px rgba(0, 0, 0, 0.72) !important;
   }
   :root[data-theme="light"] body {
     border-left: 1px solid rgba(255, 255, 255, 0.78);
@@ -106,16 +105,15 @@ body {
   }
 }
 
-/* Hide noisy old wallpaper drift so the crisp Starpoint diagonal-stripe shell shines */
 body:before {
-  opacity: 0.12 !important;
+  opacity: 0.08 !important;
 }
 
 #app {
   width: 100% !important;
   max-width: var(--phone-w, 430px) !important;
   min-height: 100dvh;
-  padding: 0 0 calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+  padding: 0 0 calc(76px + env(safe-area-inset-bottom, 0px)) !important;
   display: flex !important;
   flex-direction: column !important;
   overflow-x: clip;
@@ -128,7 +126,7 @@ body:before {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  padding: 10px 10px 14px !important;
+  padding: 8px 10px 14px !important;
   box-sizing: border-box;
 }
 
@@ -148,7 +146,7 @@ body:before {
   max-width: 100% !important;
   border-radius: 10px !important;
   border: 1.5px solid var(--wf-border-panel) !important;
-  top: 58px !important;
+  top: 56px !important;
   box-sizing: border-box;
 }
 
@@ -178,8 +176,8 @@ body:before {
   padding: 12px 16px !important;
   border-radius: 14px !important;
   background: var(--wf-bg-panel) !important;
-  border: 1.5px solid var(--wf-crimson) !important;
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45), 0 10px 26px rgba(0, 0, 0, 0.5) !important;
+  border: 1.5px solid var(--wf-accent) !important;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.42), 0 10px 26px rgba(0, 0, 0, 0.48) !important;
   text-align: center;
   box-sizing: border-box !important;
 }
@@ -198,18 +196,18 @@ body:before {
   background: rgba(255, 255, 255, 0.12) !important;
 }
 .cu-bar i {
-  background: linear-gradient(90deg, var(--wf-crimson) 0%, var(--wf-amber) 100%) !important;
+  background: linear-gradient(90deg, var(--wf-accent) 0%, #38bdf8 100%) !important;
 }
 
-/* ---------- 3. Recolored Starpoint Core Component Primitives ---------- */
+/* ---------- 3. Core Starpoint Component Primitives ---------- */
 .wf-panel {
   background: var(--wf-bg-panel);
   border: 1.5px solid var(--wf-border-panel);
   border-radius: 14px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 2px 0 rgba(0, 0, 0, 0.42),
-    0 6px 16px rgba(0, 0, 0, 0.24);
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 2px 0 rgba(0, 0, 0, 0.38),
+    0 6px 14px rgba(0, 0, 0, 0.22);
 }
 :root[data-theme="light"] .wf-panel {
   box-shadow:
@@ -221,27 +219,24 @@ body:before {
   background: var(--wf-bg-card);
   border: 1.5px solid var(--wf-border-card);
   border-radius: 12px;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.32);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
   transition: border-color 140ms ease, transform 120ms ease, box-shadow 140ms ease;
 }
-:root[data-theme="light"] .wf-card {
-  box-shadow: 0 2px 0 rgba(182, 196, 212, 0.4);
-}
 .wf-card-interactive:hover {
-  border-color: var(--wf-crimson);
-  box-shadow: 0 2px 0 rgba(230, 57, 70, 0.45);
+  border-color: var(--wf-accent);
+  box-shadow: 0 2px 0 rgba(38, 203, 184, 0.4);
 }
 
 .wf-banner {
   position: relative;
   overflow: hidden;
   border-radius: 14px;
-  border: 1.5px solid rgba(255, 180, 186, 0.45);
-  background: linear-gradient(135deg, var(--wf-crimson-bright) 0%, var(--wf-crimson-dark) 100%);
+  border: 1.5px solid rgba(153, 246, 228, 0.38);
+  background: linear-gradient(135deg, var(--wf-accent) 0%, var(--wf-accent-dark) 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 3px 0 rgba(110, 14, 28, 0.55),
-    0 6px 16px rgba(0, 0, 0, 0.28);
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 3px 0 rgba(13, 110, 100, 0.48),
+    0 6px 16px rgba(0, 0, 0, 0.24);
 }
 
 .wf-segment {
@@ -251,7 +246,7 @@ body:before {
   border-radius: 12px;
   background: var(--wf-seg-bg);
   border: 1.5px solid var(--wf-border-panel);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25);
 }
 
 .wf-pill {
@@ -261,10 +256,10 @@ body:before {
   border-radius: 9999px;
   background: var(--wf-pill-bg);
   border: 1.5px solid var(--wf-border-panel);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
 }
 
-/* Tactile 3D Beveled Buttons (from web-starpoint, recolored for Team Rocket) */
+/* Tactile 3D Beveled Buttons (Starpoint signature, soothing palette) */
 .wf-btn,
 :root.px .wf-btn:not(#_) {
   display: inline-flex;
@@ -277,8 +272,8 @@ body:before {
   letter-spacing: 0.01em;
   transition: filter 120ms ease, transform 80ms ease;
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.35),
-    0 3px 6px rgba(0, 0, 0, 0.25) !important;
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.32),
+    0 3px 6px rgba(0, 0, 0, 0.22) !important;
 }
 .wf-btn::before,
 .wf-btn::after,
@@ -287,7 +282,7 @@ body:before {
   display: none !important;
 }
 .wf-btn:hover:not(:disabled) {
-  filter: brightness(1.06);
+  filter: brightness(1.05);
 }
 .wf-btn:active:not(:disabled) {
   transform: translateY(1.5px);
@@ -297,52 +292,38 @@ body:before {
   cursor: not-allowed;
 }
 
-/* Team Rocket Signature Crimson Primary Button */
-.wf-btn-rocket,
-:root.px .wf-btn-rocket:not(#_) {
-  background: linear-gradient(180deg, var(--wf-crimson-bright) 0%, var(--wf-crimson-dark) 100%) !important;
-  border: 1.5px solid var(--wf-crimson-dark) !important;
-  border-bottom: 3.5px solid var(--wf-crimson-deep) !important;
-  color: #ffffff !important;
-  text-shadow: 0 1px 1px rgba(90, 8, 18, 0.7);
-}
-
-/* Starpoint Warm Amber-Gold CTA Button */
 .wf-btn-gold,
 :root.px .wf-btn-gold:not(#_) {
   background: linear-gradient(180deg, var(--wf-amber) 0%, var(--wf-amber-mid) 100%) !important;
-  border: 1.5px solid #e0760c !important;
+  border: 1.5px solid #de790d !important;
   border-bottom: 3.5px solid var(--wf-amber-dark) !important;
   color: #ffffff !important;
-  text-shadow: 0 1px 1px rgba(145, 62, 0, 0.68);
+  text-shadow: 0 1px 1px rgba(135, 58, 0, 0.65);
 }
 
-/* Tactical Cyan / Info Action Button */
 .wf-btn-cyan,
 :root.px .wf-btn-cyan:not(#_) {
-  background: linear-gradient(180deg, #3adcc9 0%, #17b2a3 100%) !important;
-  border: 1.5px solid #139689 !important;
-  border-bottom: 3.5px solid #0d776c !important;
+  background: linear-gradient(180deg, var(--wf-accent-bright) 0%, var(--wf-accent-dark) 100%) !important;
+  border: 1.5px solid #138a7e !important;
+  border-bottom: 3.5px solid var(--wf-accent-deep) !important;
   color: #ffffff !important;
-  text-shadow: 0 1px 1px rgba(9, 86, 78, 0.6);
+  text-shadow: 0 1px 1px rgba(8, 72, 65, 0.6);
 }
 
-/* Tactical Emerald Confirm Button */
 .wf-btn-emerald,
 :root.px .wf-btn-emerald:not(#_) {
   background: linear-gradient(180deg, var(--wf-emerald) 0%, var(--wf-emerald-mid) 100%) !important;
   border: 1.5px solid #059669 !important;
   border-bottom: 3.5px solid var(--wf-emerald-dark) !important;
   color: #ffffff !important;
-  text-shadow: 0 1px 1px rgba(6, 78, 59, 0.6);
+  text-shadow: 0 1px 1px rgba(6, 78, 59, 0.55);
 }
 
-/* Dark Steel Secondary Button (Light mode: crisp white rounded button) */
 .wf-btn-slate,
 :root.px .wf-btn-slate:not(#_) {
-  background: linear-gradient(180deg, #2b3349 0%, #1e2436 100%) !important;
-  border: 1.5px solid #3c4866 !important;
-  border-bottom: 3px solid #121725 !important;
+  background: linear-gradient(180deg, #2b354d 0%, #1e2639 100%) !important;
+  border: 1.5px solid #3c4a69 !important;
+  border-bottom: 3px solid #121826 !important;
   color: #e2e8f0 !important;
 }
 :root[data-theme="light"] .wf-btn-slate,
@@ -353,23 +334,23 @@ body:before {
   color: #2b3c50 !important;
 }
 
-/* ---------- 4. Starpoint-Style Sticky Top Status Bar (#topbar) ---------- */
+/* ---------- 4. Clean Compact Sticky Topbar (~52px, Starpoint 2-Pill Layout) ---------- */
 #app > header.topbar#topbar {
   position: sticky !important;
   top: 0 !important;
   z-index: 48 !important;
   width: 100% !important;
   height: auto !important;
-  min-height: 54px;
+  min-height: 52px;
   margin: 0 !important;
-  padding: 7px 10px !important;
-  gap: 6px !important;
+  padding: 6px 10px !important;
+  gap: 8px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  background: linear-gradient(180deg, #22283a 0%, #171c2b 65%, #131724 100%) !important;
+  background: linear-gradient(180deg, #20283c 0%, #171d2c 70%, #131825 100%) !important;
   border-bottom: 2px solid var(--wf-border-panel) !important;
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.36) !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32) !important;
   box-sizing: border-box;
 }
 :root[data-theme="light"] #app > header.topbar#topbar {
@@ -389,13 +370,13 @@ body:before {
   flex: 1 1 auto;
 }
 #topbar .tb-prof .side-av {
-  width: 36px !important;
-  height: 36px !important;
+  width: 34px !important;
+  height: 34px !important;
   flex: none;
   border-radius: 10px !important;
-  border: 2px solid var(--wf-crimson) !important;
-  background: linear-gradient(180deg, #e63946 0%, #991b27 100%) !important;
-  box-shadow: 0 2px 6px rgba(230, 57, 70, 0.32);
+  border: 2px solid var(--wf-accent) !important;
+  background: linear-gradient(180deg, #26cbb8 0%, #148276 100%) !important;
+  box-shadow: 0 2px 6px rgba(38, 203, 184, 0.28);
   overflow: hidden;
 }
 #topbar .tb-who {
@@ -403,17 +384,14 @@ body:before {
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
-  gap: 2px;
+  gap: 1px;
 }
 #topbar .tb-who > b {
-  font-size: 12px !important;
+  font-size: 13px !important;
   font-weight: 900;
-  line-height: 1.1;
+  line-height: 1.15;
   color: var(--wf-ink);
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 145px;
+  max-width: 120px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -421,77 +399,10 @@ body:before {
 #topbar .tb-who > small {
   font-size: 10px !important;
   color: var(--wf-ink-muted);
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  white-space: nowrap;
 }
 
-/* Starpoint-style Stamina/Quota Mini-Bar injected in Topbar */
-.wf-tb-quota {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 1px;
-}
-.wf-tb-qbadge {
-  border-radius: 4px;
-  background: var(--wf-crimson);
-  color: #ffffff;
-  font-size: 8px;
-  font-weight: 900;
-  padding: 1px 4px;
-  line-height: 1.2;
-  letter-spacing: 0.02em;
-}
-.wf-tb-qtrack {
-  width: 54px;
-  height: 7px;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  overflow: hidden;
-}
-:root[data-theme="light"] .wf-tb-qtrack {
-  background: #d3dfe9;
-  border-color: #b8c8d8;
-}
-.wf-tb-qfill {
-  display: block;
-  height: 100%;
-  background: linear-gradient(90deg, #e63946 0%, #ff8d1a 100%);
-  transition: width 220ms ease;
-}
-.wf-tb-qfill.ready {
-  background: linear-gradient(90deg, #22c55e 0%, #84cc16 100%);
-}
-.wf-tb-qtxt {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 9px;
-  font-weight: 800;
-  color: var(--wf-ink-muted);
-}
-.wf-tb-qgo {
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  border: 0;
-  border-radius: 9999px;
-  background: linear-gradient(180deg, #ffba38 0%, #ff8d1a 100%);
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 900;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-}
-.wf-tb-qgo.pulse {
-  animation: wf-pulse-gold 1.3s ease-in-out infinite;
-}
-
-/* Stacked Currency Pills (mirroring web-starpoint right currency column) */
+/* Compact 2-Currency Stack ONLY: Pokédollars + Rocket Honor Coins (hide Coin/BP/Shard clutter!) */
 #topbar .tb-sep {
   display: none !important;
 }
@@ -503,47 +414,52 @@ body:before {
   margin: 0 !important;
   flex: none;
 }
-#topbar .side-money {
+/* Hide unnecessary secondary currencies from topbar so it stays crisp and 2 rows tall */
+#topbar .side-wallet [data-cur="coin"],
+#topbar .side-wallet [data-cur="bp"],
+#topbar .side-wallet [data-cur="shard"] {
+  display: none !important;
+}
+#topbar .side-wallet .side-money {
   display: inline-flex !important;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px;
+  height: auto !important;
   padding: 2px 9px !important;
   border-radius: 9999px !important;
   background: var(--wf-pill-bg) !important;
-  border: 1.5px solid rgba(255, 186, 56, 0.45) !important;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+  border: 1.5px solid var(--wf-border-panel) !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px !important;
-  line-height: 1.25;
+  line-height: 1.2;
+  white-space: nowrap;
 }
-#topbar .side-money b {
+#topbar .side-wallet .side-money:first-child {
+  border-color: rgba(255, 186, 56, 0.42) !important;
+}
+#topbar .side-wallet .side-money:first-child b {
   color: #ffcf56 !important;
   font-weight: 900;
 }
-:root[data-theme="light"] #topbar .side-money b {
+:root[data-theme="light"] #topbar .side-wallet .side-money:first-child b {
   color: #b45309 !important;
 }
-.wf-tb-coin-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 9px;
-  border-radius: 9999px;
-  background: var(--wf-pill-bg);
-  border: 1.5px solid rgba(230, 57, 70, 0.52);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  font-weight: 900;
-  color: #ff808b;
+#topbar .side-wallet [data-cur="rocket-token"] {
+  border-color: rgba(38, 203, 184, 0.48) !important;
   cursor: pointer;
 }
-:root[data-theme="light"] .wf-tb-coin-pill {
-  color: #b91c2c;
+#topbar .side-wallet [data-cur="rocket-token"] img {
+  width: 13px !important;
+  height: 13px !important;
 }
-.wf-tb-coin-pill img {
-  width: 13px;
-  height: 13px;
+#topbar .side-wallet [data-cur="rocket-token"] b {
+  color: #5eead4 !important;
+  font-weight: 900;
+}
+:root[data-theme="light"] #topbar .side-wallet [data-cur="rocket-token"] b {
+  color: #0f766e !important;
 }
 
 #topbar .tb-acts {
@@ -554,12 +470,12 @@ body:before {
 }
 #topbar .tb-save,
 #topbar .side-opt {
-  width: 32px !important;
-  height: 32px !important;
-  border-radius: 10px !important;
-  background: linear-gradient(180deg, #2a3248 0%, #1c2233 100%) !important;
+  width: 30px !important;
+  height: 30px !important;
+  border-radius: 9px !important;
+  background: linear-gradient(180deg, #2a344c 0%, #1c2335 100%) !important;
   border: 1.5px solid var(--wf-border-panel) !important;
-  border-bottom: 2.5px solid #0e121d !important;
+  border-bottom: 2.5px solid #0e1320 !important;
   padding: 0 !important;
   display: inline-flex !important;
   align-items: center;
@@ -572,120 +488,7 @@ body:before {
   border-bottom-color: #a9bacd !important;
 }
 
-/* ---------- 5. Starpoint-Style Compact Progressive Onboarding Ribbon ---------- */
-#wf-onboard-ribbon {
-  flex: none;
-  padding: 8px 10px;
-  border-bottom: 2px solid rgba(255, 186, 56, 0.65);
-  background: linear-gradient(90deg, rgba(64, 24, 24, 0.96) 0%, rgba(36, 20, 26, 0.96) 55%, rgba(22, 24, 38, 0.96) 100%);
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
-}
-:root[data-theme="light"] #wf-onboard-ribbon {
-  background: linear-gradient(90deg, #fffbeb 0%, #fff1f2 55%, #f8fafc 100%);
-}
-.wf-ob-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-.wf-ob-left {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.wf-ob-pill {
-  flex: none;
-  border-radius: 9999px;
-  background: linear-gradient(180deg, #ffba38 0%, #ff8d1a 100%);
-  color: #ffffff;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 9px;
-  font-weight: 900;
-  padding: 2px 7px;
-  text-shadow: 0 1px 1px rgba(130, 50, 0, 0.6);
-}
-.wf-ob-title {
-  font-size: 11px;
-  font-weight: 900;
-  color: var(--wf-ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.wf-ob-count {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 10px;
-  font-weight: 900;
-  color: #ffcf56;
-  flex: none;
-}
-:root[data-theme="light"] .wf-ob-count {
-  color: #c45f05;
-}
-.wf-ob-desc {
-  margin: 4px 0 0;
-  font-size: 10.5px;
-  line-height: 1.35;
-  color: var(--wf-ink-muted);
-}
-.wf-ob-desc strong {
-  color: #ff7a85;
-}
-:root[data-theme="light"] .wf-ob-desc strong {
-  color: #b91c2c;
-}
-.wf-ob-bot {
-  margin-top: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.wf-ob-prog-wrap {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  flex: 1;
-}
-.wf-ob-bar {
-  width: 66px;
-  height: 6px;
-  flex: none;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.12);
-  overflow: hidden;
-}
-:root[data-theme="light"] .wf-ob-bar {
-  background: #e2e8f0;
-}
-.wf-ob-bar i {
-  display: block;
-  height: 100%;
-  background: linear-gradient(90deg, #e63946 0%, #ffba38 100%);
-  transition: width 220ms ease;
-}
-.wf-ob-reward {
-  font-size: 9.5px;
-  font-weight: 800;
-  color: #ffba38;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-:root[data-theme="light"] .wf-ob-reward {
-  color: #c45f05;
-}
-.wf-ob-cta {
-  padding: 4px 10px !important;
-  min-height: 28px !important;
-  font-size: 10px !important;
-  flex: none;
-}
-
-/* ---------- 6. Side Strip & Chapter Selector (aligned below topbar) ---------- */
+/* ---------- 5. Chapter Selector Strip ---------- */
 #app > aside.side#side {
   padding: 6px 10px 0 !important;
   margin: 0 !important;
@@ -697,9 +500,9 @@ body:before {
   width: 100%;
   border-radius: 12px !important;
   border: 1.5px solid var(--wf-border-panel) !important;
-  border-bottom: 3px solid rgba(0, 0, 0, 0.45) !important;
-  background: linear-gradient(180deg, #232a3e 0%, #181d2c 100%) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 3px 10px rgba(0, 0, 0, 0.25) !important;
+  border-bottom: 3px solid rgba(0, 0, 0, 0.42) !important;
+  background: linear-gradient(180deg, #232d42 0%, #182032 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 3px 10px rgba(0, 0, 0, 0.22) !important;
   padding: 7px 10px !important;
 }
 :root[data-theme="light"] #app > aside.side#side .side-chap.adv-trigger {
@@ -708,7 +511,7 @@ body:before {
   border-bottom-color: #a9bacd !important;
 }
 
-/* ---------- 7. Starpoint-Style Tactile Bottom Navigation Dock (.side-nav) ---------- */
+/* ---------- 6. Starpoint Tactile Bottom Navigation Dock (.side-nav) ---------- */
 .side-nav {
   position: fixed !important;
   left: 0 !important;
@@ -725,7 +528,7 @@ body:before {
   border: 0 !important;
   border-top: 2px solid var(--wf-border-panel) !important;
   background: linear-gradient(180deg, var(--wf-dock-bg-top) 0%, var(--wf-dock-bg-bot) 100%) !important;
-  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.42) !important;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.38) !important;
   box-sizing: border-box;
 }
 :root[data-theme="light"] .side-nav {
@@ -752,11 +555,11 @@ body:before {
   justify-content: center !important;
   border-radius: 12px !important;
   border: 1.5px solid var(--wf-border-panel) !important;
-  border-bottom: 3px solid #0e121e !important;
+  border-bottom: 3px solid #0e1320 !important;
   border-image: none !important;
-  background: linear-gradient(180deg, #252d42 0%, #191f30 100%) !important;
-  color: #b5c1d6 !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  background: linear-gradient(180deg, #252f46 0%, #1a2133 100%) !important;
+  color: #aebcd4 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
   transition: transform 80ms ease, filter 120ms ease, border-color 140ms ease !important;
 }
 :root[data-theme="light"] .side-nav > button,
@@ -772,18 +575,32 @@ body:before {
   transform: translateY(1.5px) !important;
 }
 
-/* Active Dock Tab = Starpoint Tactile Bevel Button (Recolored Crimson) + Glowing Amber Top Bar */
+/* Show crisp text labels on ALL bottom dock buttons (like web-starpoint!) */
+.side-nav > button .l,
+.side-nav > .nav-grp > .nav-grp-h .l {
+  display: block !important;
+  font-size: 10px !important;
+  font-weight: 900 !important;
+  line-height: 1.1 !important;
+  padding: 0 1px !important;
+  white-space: nowrap !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Active Dock Tab = Soothing Starpoint Mint-Teal Bevel + Glowing Pale-Gold Top Bar */
 .side-nav > button.active,
 .side-nav > .nav-grp > .nav-grp-h.active,
 .side-nav > .nav-grp.sheet > .nav-grp-h {
-  background: linear-gradient(180deg, var(--wf-crimson-bright) 0%, var(--wf-crimson-dark) 100%) !important;
-  border: 1.5px solid var(--wf-crimson-dark) !important;
-  border-bottom: 3.5px solid var(--wf-crimson-deep) !important;
+  background: linear-gradient(180deg, var(--wf-accent-bright) 0%, var(--wf-accent-dark) 100%) !important;
+  border: 1.5px solid #138a7e !important;
+  border-bottom: 3.5px solid var(--wf-accent-deep) !important;
   color: #ffffff !important;
-  text-shadow: 0 1px 1px rgba(90, 8, 18, 0.65);
+  text-shadow: 0 1px 1px rgba(8, 72, 65, 0.65);
   box-shadow:
     inset 0 1.5px 0 rgba(255, 255, 255, 0.36),
-    0 3px 8px rgba(230, 57, 70, 0.35) !important;
+    0 3px 8px rgba(20, 153, 140, 0.32) !important;
 }
 .side-nav > button.active::before,
 .side-nav > .nav-grp > .nav-grp-h.active::before,
@@ -802,13 +619,13 @@ body:before {
   pointer-events: none;
 }
 
-/* Tutorial / Ready-to-Submit Pulsing Amber Hint on Rocket Dock Button */
+/* Ready-to-Submit Warm Amber Hint on Rocket Dock Button */
 .side-nav > .nav-grp.wf-nav-hint > .nav-grp-h:not(.active) {
-  border: 2px solid #ff9421 !important;
-  border-bottom: 3px solid #c45f05 !important;
-  background: linear-gradient(180deg, rgba(255, 148, 33, 0.24) 0%, rgba(196, 95, 5, 0.28) 100%) !important;
-  color: #ffcf56 !important;
-  box-shadow: 0 0 10px rgba(255, 148, 33, 0.42) !important;
+  border: 2px solid var(--wf-amber) !important;
+  border-bottom: 3px solid var(--wf-amber-dark) !important;
+  background: linear-gradient(180deg, rgba(255, 186, 56, 0.2) 0%, rgba(190, 93, 6, 0.24) 100%) !important;
+  color: #ffdf80 !important;
+  box-shadow: 0 0 10px rgba(255, 186, 56, 0.36) !important;
 }
 .side-nav .ic {
   width: 20px !important;
@@ -819,24 +636,18 @@ body:before {
   height: 20px !important;
   image-rendering: pixelated;
 }
-.side-nav .l {
-  font-size: 10px !important;
-  font-weight: 900 !important;
-  line-height: 1.05 !important;
-  letter-spacing: 0.01em;
-}
 .side-nav .nav-chev {
   display: none !important;
 }
 
-/* Rocket Upward Popup Sheet styled as Starpoint Overlay Panel */
+/* Rocket Upward Popup Sheet styled as Calm Starpoint Panel */
 .nav-grp-in {
   bottom: calc(66px + env(safe-area-inset-bottom, 0px)) !important;
   width: calc(min(100%, var(--phone-w, 430px)) - 16px) !important;
   border-radius: 16px !important;
-  border: 2px solid var(--wf-crimson) !important;
+  border: 2px solid var(--wf-accent) !important;
   background: var(--wf-bg-panel) !important;
-  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.58) !important;
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.52) !important;
   padding: 0 !important;
   overflow: hidden !important;
 }
@@ -847,7 +658,7 @@ body:before {
 #nav-grp-rocket .nav-grp-t {
   margin: -10px -10px 4px !important;
   padding: 8px 12px !important;
-  background: linear-gradient(90deg, var(--wf-crimson-bright) 0%, var(--wf-crimson-dark) 100%) !important;
+  background: linear-gradient(90deg, var(--wf-accent) 0%, var(--wf-accent-dark) 100%) !important;
   color: #ffffff !important;
   font-size: 12px !important;
   font-weight: 900 !important;
@@ -860,8 +671,8 @@ body:before {
   min-height: 46px !important;
   border-radius: 12px !important;
   border: 1.5px solid var(--wf-border-card) !important;
-  border-bottom: 3px solid #0e121e !important;
-  background: linear-gradient(180deg, #272f46 0%, #1c2234 100%) !important;
+  border-bottom: 3px solid #0e1320 !important;
+  background: linear-gradient(180deg, #27324a 0%, #1c2437 100%) !important;
   color: var(--wf-ink) !important;
   font-weight: 800 !important;
 }
@@ -873,44 +684,43 @@ body:before {
 #nav-grp-rocket .nav-hq-btn {
   grid-column: 1 / -1 !important;
   background: linear-gradient(180deg, var(--wf-amber) 0%, var(--wf-amber-mid) 100%) !important;
-  border: 1.5px solid #e0760c !important;
+  border: 1.5px solid #de790d !important;
   border-bottom: 3.5px solid var(--wf-amber-dark) !important;
   color: #ffffff !important;
   text-shadow: 0 1px 1px rgba(130, 50, 0, 0.65);
 }
 
-/* ---------- 8. Unified Panels, Banners, Segments & Cards Across Screens ---------- */
+/* ---------- 7. Unified Panels, Banners, Segments & Cards Across Screens ---------- */
 .map-region {
   border-radius: 14px !important;
   border: 1.5px solid var(--wf-border-panel) !important;
   background: var(--wf-bg-panel) !important;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    0 2px 0 rgba(0, 0, 0, 0.42),
+    0 2px 0 rgba(0, 0, 0, 0.38),
     0 6px 14px rgba(0, 0, 0, 0.2) !important;
 }
 .map-head {
   padding: 9px 12px !important;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--c, #e63946) 72%, #181c2b) 0%, color-mix(in srgb, var(--c, #e63946) 35%, #121623) 100%) !important;
-  border-bottom: 1.5px solid rgba(255, 255, 255, 0.14) !important;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--c, #26cbb8) 58%, #1a2234) 0%, color-mix(in srgb, var(--c, #26cbb8) 28%, #131926) 100%) !important;
+  border-bottom: 1.5px solid rgba(255, 255, 255, 0.12) !important;
 }
 :root[data-theme="light"] .map-head {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--c, #e63946) 86%, #ffffff) 0%, color-mix(in srgb, var(--c, #e63946) 65%, #1e293b) 100%) !important;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--c, #26cbb8) 85%, #ffffff) 0%, color-mix(in srgb, var(--c, #26cbb8) 65%, #1e293b) 100%) !important;
   color: #ffffff !important;
 }
 .map-head h2 {
   font-size: 14px !important;
   font-weight: 900 !important;
   letter-spacing: 0.02em;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 }
 
-/* Arena & Adventure Stage wrapped like Starpoint's Hero Stage */
-#screen-adventure .arena-wrap {
+/* Arena Stage */
+#screen-adventure .arena {
   border-radius: 14px !important;
-  border: 2px solid rgba(255, 255, 255, 0.22) !important;
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45), 0 8px 20px rgba(0, 0, 0, 0.32) !important;
-  overflow: hidden;
+  border: 2px solid var(--wf-border-panel) !important;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.42), 0 8px 18px rgba(0, 0, 0, 0.28) !important;
 }
 
 /* Segmented Controls (Shop/Market, Friends/Trade, Market Tabs, Team Sets, Pension) */
@@ -922,7 +732,7 @@ body:before {
   border-radius: 12px !important;
   padding: 4px !important;
   gap: 4px !important;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28) !important;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.24) !important;
 }
 .pf-mtab,
 .rm-tab,
@@ -936,33 +746,46 @@ body:before {
 .rm-tab.on,
 .seg > button.on,
 .seg > button.active {
-  background: linear-gradient(180deg, var(--wf-crimson-bright) 0%, var(--wf-crimson-dark) 100%) !important;
+  background: linear-gradient(180deg, var(--wf-accent-bright) 0%, var(--wf-accent-dark) 100%) !important;
   color: #ffffff !important;
-  border-color: rgba(255, 190, 196, 0.35) !important;
-  box-shadow: 0 2px 6px rgba(230, 57, 70, 0.35) !important;
+  border-color: rgba(153, 246, 228, 0.35) !important;
+  box-shadow: 0 2px 6px rgba(20, 153, 140, 0.32) !important;
 }
 
-/* Quota Bar on Adventure Screen -> Starpoint Resource Strip */
+/* Quota Bar on Adventure Screen -> Clean Starpoint Resource Strip */
 .rq-bar {
   border-radius: 14px !important;
   border: 1.5px solid var(--wf-border-panel) !important;
   background: var(--wf-bg-panel) !important;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.38), 0 4px 12px rgba(0, 0, 0, 0.2) !important;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.34), 0 4px 10px rgba(0, 0, 0, 0.18) !important;
   padding: 9px 11px !important;
 }
 .rq-bar.full {
   border-color: var(--wf-amber) !important;
-  background: linear-gradient(135deg, rgba(64, 24, 24, 0.94), rgba(24, 20, 32, 0.96)) !important;
-  box-shadow: 0 2px 0 rgba(196, 95, 5, 0.55), 0 4px 16px rgba(255, 148, 33, 0.28) !important;
+  background: linear-gradient(135deg, rgba(46, 36, 22, 0.92), rgba(24, 30, 46, 0.96)) !important;
+  box-shadow: 0 2px 0 rgba(190, 93, 6, 0.45), 0 4px 14px rgba(255, 186, 56, 0.22) !important;
+}
+.rq-prog i {
+  background: linear-gradient(90deg, var(--wf-accent) 0%, #38bdf8 100%) !important;
+}
+.rq-bar.full .rq-prog i {
+  background: linear-gradient(90deg, #34d399 0%, var(--wf-amber) 100%) !important;
+}
+.rq-bar .rq-submit-btn.primary,
+:root.px .rq-bar .rq-submit-btn.primary:not(#_) {
+  background: linear-gradient(180deg, var(--wf-amber) 0%, var(--wf-amber-mid) 100%) !important;
+  border: 1.5px solid #de790d !important;
+  border-bottom: 3px solid var(--wf-amber-dark) !important;
+  color: #ffffff !important;
 }
 
-/* Activity Hub Banner Cards -> Starpoint QuestListPage / HomeTownPage Banner Cards */
+/* Activity Hub Banner Cards */
 .act-head {
   padding: 10px 12px;
   border-radius: 14px;
-  border: 1.5px solid rgba(255, 180, 186, 0.45);
-  background: linear-gradient(135deg, var(--wf-crimson-bright) 0%, var(--wf-crimson-dark) 100%);
-  box-shadow: 0 3px 0 rgba(110, 14, 28, 0.55), 0 6px 14px rgba(0, 0, 0, 0.25);
+  border: 1.5px solid rgba(153, 246, 228, 0.35);
+  background: linear-gradient(135deg, var(--wf-accent) 0%, var(--wf-accent-dark) 100%);
+  box-shadow: 0 3px 0 rgba(13, 110, 100, 0.48), 0 6px 14px rgba(0, 0, 0, 0.22);
   margin-bottom: 2px;
 }
 .act-head h2 {
@@ -970,40 +793,50 @@ body:before {
   font-size: 15px !important;
   font-weight: 900 !important;
   color: #ffffff !important;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 }
 .act-card {
   border-radius: 16px !important;
-  border: 2px solid rgba(255, 255, 255, 0.24) !important;
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.42), 0 8px 18px rgba(0, 0, 0, 0.28) !important;
+  border: 2px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.38), 0 8px 18px rgba(0, 0, 0, 0.25) !important;
   transition: transform 100ms ease, border-color 140ms ease !important;
 }
 .act-card:active {
   transform: scale(0.985) !important;
 }
 .act-card:hover {
-  border-color: var(--ac, var(--wf-crimson)) !important;
+  border-color: var(--ac, var(--wf-accent)) !important;
 }
 .pf-back-bar .pf-back-act {
   border-radius: 10px !important;
   border: 1.5px solid var(--wf-border-panel) !important;
-  border-bottom: 3px solid #0e121e !important;
-  background: linear-gradient(180deg, #2b3349 0%, #1e2436 100%) !important;
+  border-bottom: 3px solid #0e1320 !important;
+  background: linear-gradient(180deg, #2b354d 0%, #1e2639 100%) !important;
   font-weight: 900 !important;
 }
 
-/* Rocket HQ Submission Screen -> Starpoint Boss/Town Card System */
+/* Rocket HQ Submission Screen -> Calm Obsidian-Steel & Teal/Gold Accents */
 .rq-hq-hero {
   border-radius: 14px !important;
-  border: 2px solid rgba(255, 180, 186, 0.4) !important;
-  background: linear-gradient(135deg, #c81e2d 0%, #58121f 55%, #1b1828 100%) !important;
-  box-shadow: 0 3px 0 rgba(100, 12, 24, 0.55), 0 8px 18px rgba(0, 0, 0, 0.34) !important;
+  border: 1.5px solid rgba(38, 203, 184, 0.42) !important;
+  background: linear-gradient(135deg, #1b3446 0%, #192438 60%, #141a29 100%) !important;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.42), 0 8px 18px rgba(0, 0, 0, 0.28) !important;
+}
+.rq-hq-av {
+  background: radial-gradient(circle at 50% 35%, rgba(38, 203, 184, 0.28), rgba(14, 18, 30, 0.95)) !important;
+  border-color: var(--wf-accent) !important;
+}
+.rq-hq-eyebrow {
+  color: #5eead4 !important;
 }
 .rq-hq-card {
   border-radius: 14px !important;
   border: 1.5px solid var(--wf-border-panel) !important;
   background: var(--wf-bg-panel) !important;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.4), 0 6px 14px rgba(0, 0, 0, 0.22) !important;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.36), 0 6px 14px rgba(0, 0, 0, 0.2) !important;
+}
+.rq-hq-prog i {
+  background: linear-gradient(90deg, var(--wf-accent) 0%, #38bdf8 100%) !important;
 }
 .rq-hq-stats > div {
   border-radius: 10px !important;
@@ -1011,42 +844,42 @@ body:before {
   border: 1.5px solid var(--wf-border-card) !important;
 }
 
-/* Tactile Global Primary / Gold Buttons (harmonized with .px pixel theme) */
+/* Global Primary / Gold Buttons (Starpoint Amber-Gold & Mint-Teal, zero harsh red!) */
 :root.px .btn.primary:not(#_),
 .btn.primary {
   border-radius: 12px !important;
-  background: linear-gradient(180deg, var(--wf-crimson-bright) 0%, var(--wf-crimson-dark) 100%) !important;
-  border: 1.5px solid var(--wf-crimson-dark) !important;
-  border-bottom: 3.5px solid var(--wf-crimson-deep) !important;
+  background: linear-gradient(180deg, var(--wf-amber) 0%, var(--wf-amber-mid) 100%) !important;
+  border: 1.5px solid #de790d !important;
+  border-bottom: 3.5px solid var(--wf-amber-dark) !important;
   border-image: none !important;
   color: #ffffff !important;
   font-weight: 900 !important;
-  text-shadow: 0 1px 1px rgba(90, 8, 18, 0.65);
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.35), 0 3px 6px rgba(0, 0, 0, 0.25) !important;
+  text-shadow: 0 1px 1px rgba(135, 58, 0, 0.65);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.4), 0 3px 6px rgba(0, 0, 0, 0.22) !important;
 }
 :root.px .btn.gold:not(#_),
 .btn.gold {
   border-radius: 12px !important;
   background: linear-gradient(180deg, var(--wf-amber) 0%, var(--wf-amber-mid) 100%) !important;
-  border: 1.5px solid #e0760c !important;
+  border: 1.5px solid #de790d !important;
   border-bottom: 3.5px solid var(--wf-amber-dark) !important;
   border-image: none !important;
   color: #ffffff !important;
   font-weight: 900 !important;
-  text-shadow: 0 1px 1px rgba(145, 62, 0, 0.68);
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45), 0 3px 6px rgba(0, 0, 0, 0.25) !important;
+  text-shadow: 0 1px 1px rgba(135, 58, 0, 0.65);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.42), 0 3px 6px rgba(0, 0, 0, 0.22) !important;
 }
 
 /* Starpoint-Style Modals & Giovanni Story Dialog */
 .modal {
   border-radius: 16px !important;
-  border: 2px solid var(--wf-crimson) !important;
+  border: 2px solid var(--wf-accent) !important;
   background: var(--wf-bg-panel) !important;
-  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.68) !important;
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.65) !important;
 }
 .rq-story-card {
   border-radius: 16px !important;
-  border: 2px solid var(--wf-crimson) !important;
+  border: 2px solid var(--wf-accent) !important;
   background: var(--wf-bg-panel) !important;
   padding: 0 !important;
   overflow: hidden !important;
@@ -1057,13 +890,20 @@ body:before {
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  background: linear-gradient(90deg, var(--wf-crimson-bright) 0%, var(--wf-crimson-dark) 100%);
+  background: linear-gradient(90deg, var(--wf-accent) 0%, var(--wf-accent-dark) 100%);
   border-bottom: 1.5px solid rgba(255, 255, 255, 0.16);
 }
 .rq-story-ribbon .rq-story-badge {
-  background: rgba(0, 0, 0, 0.28);
+  background: rgba(0, 0, 0, 0.24);
   border-color: rgba(255, 255, 255, 0.3);
   color: #fef08a;
+}
+.rq-story-av {
+  background: radial-gradient(circle at 50% 35%, rgba(38, 203, 184, 0.28), rgba(14, 18, 30, 0.95)) !important;
+  border-color: var(--wf-accent) !important;
+}
+.rq-story-body {
+  border-left-color: var(--wf-accent) !important;
 }
 .rq-story-inner {
   padding: 14px;
@@ -1072,7 +912,7 @@ body:before {
   gap: 12px;
 }
 
-/* Shop, Black Market, Daily Gym & Co-op Cards aligned to .wf-card */
+/* Shop, Black Market, Daily Gym & Co-op Cards */
 .rm-card,
 .dg-card,
 .coop-card,
@@ -1080,10 +920,5 @@ body:before {
   border-radius: 12px !important;
   border: 1.5px solid var(--wf-border-card) !important;
   background: var(--wf-bg-card) !important;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.34) !important;
-}
-
-@keyframes wf-pulse-gold {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 186, 56, 0.65); }
-  50% { box-shadow: 0 0 0 5px rgba(255, 186, 56, 0); }
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.32) !important;
 }
