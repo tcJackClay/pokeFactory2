@@ -148,7 +148,7 @@
       <div class="rq-story-card" role="dialog" aria-modal="true">
         <div class="rq-story-ribbon">
           <div class="rq-story-badge">${badge}</div>
-          ${secondaryLabel ? `<button type="button" class="wf-btn wf-btn-slate rq-story-x" style="padding:3px 8px;font-size:11px">✕</button>` : ''}
+          ${secondaryLabel ? `<button type="button" class="wf-btn wf-btn-slate rq-story-x">✕</button>` : ''}
         </div>
         <div class="rq-story-inner">
           <div class="rq-story-head">

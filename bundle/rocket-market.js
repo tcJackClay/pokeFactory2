@@ -561,14 +561,14 @@
         if (it.kind === 'pass') {
           const ownPass = ctx.Game?.itemCount?.('coop-pass') || 0;
           return `<div class="rm-card">
-            <div class="rm-top"><span style="font-size:24px">🎫</span><div><b>跨日特许令</b><small>${tx.owned(ownPass)} · ${tx.dailyLeft(left, it.dailyMax)}</small></div></div>
+            <div class="rm-top"><span class="rm-em">🎫</span><div><b>跨日特许令</b><small>${tx.owned(ownPass)} · ${tx.dailyLeft(left, it.dailyMax)}</small></div></div>
             <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-coop-key="pass" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
           </div>`;
         }
         const nm = global.COOP_CATALOG?.BOSSES?.[it.id]?.name || ctx.Game?.DEX?.[it.id]?.name || `#${it.id}`;
         const src = ctx.UI?.monSrc ? ctx.UI.monSrc(it.id, false) : `assets/pokemon/${it.id}.png`;
         const owned = S.raidBeacons?.[it.id] || 0;
-        const todayBadge = inToday.has(it.id) ? ' <span style="color:#fde047;font-size:10px">[今日]</span>' : '';
+        const todayBadge = inToday.has(it.id) ? ' <span class="rm-today-tag">[今日]</span>' : '';
         return `<div class="rm-card">
           <div class="rm-top"><img class="rm-mon" src="${src}" alt=""><div><b>${esc(tx.beaconName(nm))}${todayBadge}</b><small>${tx.owned(owned)} · ${tx.dailyLeft(left, it.dailyMax)}</small></div></div>
           <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-coop-boss="${it.id}" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
@@ -588,23 +588,23 @@
             const capOwned = ctx.Game?.itemCount?.('ability-capsule') || 0;
             const capCan = tok >= 25;
             specialCard = `<div class="rm-card">
-              <div class="rm-top"><span style="font-size:24px">💊</span><div><b>特性胶囊</b><small>切换常规特性 1↔2 · ${tx.owned(capOwned)}</small></div></div>
+              <div class="rm-top"><span class="rm-em">💊</span><div><b>特性胶囊</b><small>切换常规特性 1↔2 · ${tx.owned(capOwned)}</small></div></div>
               <button class="btn small ${capCan ? 'gold' : 'outline'}" data-rm-item="ability-capsule" data-rm-qty="1" data-rm-cost="25" ${capCan ? '' : 'disabled'}>${tokIc} ${tx.buy(25)}</button>
             </div>`;
           } else if (reg === 'unova' && ctx.ABILITIES) {
             const patOwned = ctx.Game?.itemCount?.('ability-patch') || 0;
             const patCan = tok >= 60;
             specialCard = `<div class="rm-card">
-              <div class="rm-top"><span style="font-size:24px">🧪</span><div><b>特性膏药</b><small>觉醒隐藏特性 · ${tx.owned(patOwned)}</small></div></div>
+              <div class="rm-top"><span class="rm-em">🧪</span><div><b>特性膏药</b><small>觉醒隐藏特性 · ${tx.owned(patOwned)}</small></div></div>
               <button class="btn small ${patCan ? 'gold' : 'outline'}" data-rm-item="ability-patch" data-rm-qty="1" data-rm-cost="60" ${patCan ? '' : 'disabled'}>${tokIc} ${tx.buy(60)}</button>
             </div>`;
           }
-          return `<div style="margin:8px 0 4px;font-size:13px;font-weight:800;opacity:.9">${esc(title)}</div>
+          return `<div class="rm-sec-title">${esc(title)}</div>
           <div class="rm-grid">${specialCard}${list.map(it => {
             const owned = HI.countInBag(it.id);
             const can = tok >= it.cost;
             return `<div class="rm-card">
-              <div class="rm-top"><span style="font-size:24px">${it.icon}</span><div><b>${esc(it.name)}</b><small>${esc(it.desc)} · ${tx.owned(owned)}</small></div></div>
+              <div class="rm-top"><span class="rm-em">${it.icon}</span><div><b>${esc(it.name)}</b><small>${esc(it.desc)} · ${tx.owned(owned)}</small></div></div>
               <button class="btn small ${can ? 'gold' : 'outline'}" data-rm-gear="${it.id}" ${can ? '' : 'disabled'}>${tokIc} ${tx.buy(it.cost)}</button>
             </div>`;
           }).join('')}</div>`;
@@ -641,7 +641,7 @@
         : `<span class="rm-miss-ok">${esc(tx.missingEmpty)}</span>`
     }</div>` : '';
 
-    root.innerHTML = `<div class="map-region rm-panel" style="--c:#e63946">
+    root.innerHTML = `<div class="map-region rm-panel">
       <div class="map-head">
         <img class="rm-head-ic" src="assets/items/rocket-token.svg" alt="">
         <h2>${esc(tx.title)}</h2>

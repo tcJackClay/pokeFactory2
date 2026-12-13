@@ -2,12 +2,12 @@
   'use strict';
 
   const STAT_COLORS = {
-    atk: '#ef4444',
-    def: '#f59e0b',
-    spa: '#3b82f6',
-    spd: '#10b981',
-    spe: '#a855f7',
-    neutral: '#94a3b8',
+    atk: '#a87654',
+    def: '#a88b54',
+    spa: '#5a7d9a',
+    spd: '#56836c',
+    spe: '#7c6894',
+    neutral: '#788296',
   };
 
   const STAT_LABELS = {
@@ -284,7 +284,7 @@
       const id = mintId(k);
       const count = Game.itemCount(id);
       const isCur = mon.nature === k;
-      const color = STAT_COLORS[n.up || 'neutral'];
+      const statKey = n.up || 'neutral';
       const eff = n.up
         ? `<span class="up">+${esc(statLabel(n.up))} 10%</span><span class="dn">−${esc(statLabel(n.dn))} 10%</span>`
         : `<span class="neu">${esc(t.neutral)}</span>`;
@@ -293,7 +293,7 @@
         : count > 0
           ? `<button type="button" class="btn small gold mint-use" data-nat="${k}">${esc(t.use)}</button>`
           : `<button type="button" class="btn small ghost mint-shop" data-item="${id}">${esc(t.buy)}</button>`;
-      return `<div class="mint-card${count > 0 ? ' has' : ''}${isCur ? ' cur' : ''}" style="--mc:${color}">
+      return `<div class="mint-card${count > 0 ? ' has' : ''}${isCur ? ' cur' : ''}" data-stat="${statKey}">
         <div class="mint-top">
           <img src="assets/items/${id}.svg" alt="">
           <div class="mint-info">

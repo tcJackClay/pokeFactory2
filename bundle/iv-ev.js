@@ -4,12 +4,12 @@
   let ctx = global;
   const STAT_KEYS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
   const STAT_META = {
-    hp:  { label: 'HP',   short: '生命', color: '#ef4444' },
-    atk: { label: '攻击', short: '物攻', color: '#f97316' },
-    def: { label: '防御', short: '物防', color: '#eab308' },
-    spa: { label: '特攻', short: '特攻', color: '#3b82f6' },
-    spd: { label: '特防', short: '特防', color: '#22c55e' },
-    spe: { label: '速度', short: '速度', color: '#ec4899' },
+    hp:  { label: 'HP',   short: '生命', color: '#99535c' },
+    atk: { label: '攻击', short: '物攻', color: '#a87654' },
+    def: { label: '防御', short: '物防', color: '#a88b54' },
+    spa: { label: '特攻', short: '特攻', color: '#5a7d9a' },
+    spd: { label: '特防', short: '特防', color: '#56836c' },
+    spe: { label: '速度', short: '速度', color: '#7c6894' },
   };
 
   const IV_MAX = 31;
@@ -19,12 +19,12 @@
 
   // Original 6 Pokémon EV Vitamin Drinks — STRICTLY non-purchasable (high-difficulty drops only!)
   const VITAMINS = [
-    { id: 'hp-up',   stat: 'hp',  name: 'HP增强剂',   en: 'HP Up',   color: '#ef4444', badge: 'HP' },
-    { id: 'protein', stat: 'atk', name: '攻击增强剂', en: 'Protein', color: '#f97316', badge: '攻' },
-    { id: 'iron',    stat: 'def', name: '防御增强剂', en: 'Iron',    color: '#eab308', badge: '防' },
-    { id: 'calcium', stat: 'spa', name: '特攻增强剂', en: 'Calcium', color: '#3b82f6', badge: '特' },
-    { id: 'zinc',    stat: 'spd', name: '特防增强剂', en: 'Zinc',    color: '#22c55e', badge: '盾' },
-    { id: 'carbos',  stat: 'spe', name: '速度增强剂', en: 'Carbos',  color: '#ec4899', badge: '速' },
+    { id: 'hp-up',   stat: 'hp',  name: 'HP增强剂',   en: 'HP Up',   color: '#99535c', badge: 'HP' },
+    { id: 'protein', stat: 'atk', name: '攻击增强剂', en: 'Protein', color: '#a87654', badge: '攻' },
+    { id: 'iron',    stat: 'def', name: '防御增强剂', en: 'Iron',    color: '#a88b54', badge: '防' },
+    { id: 'calcium', stat: 'spa', name: '特攻增强剂', en: 'Calcium', color: '#5a7d9a', badge: '特' },
+    { id: 'zinc',    stat: 'spd', name: '特防增强剂', en: 'Zinc',    color: '#56836c', badge: '盾' },
+    { id: 'carbos',  stat: 'spe', name: '速度增强剂', en: 'Carbos',  color: '#7c6894', badge: '速' },
   ];
   const VITAMIN_BY_STAT = Object.fromEntries(VITAMINS.map(v => [v.stat, v]));
   const VITAMIN_BY_ID = Object.fromEntries(VITAMINS.map(v => [v.id, v]));
@@ -32,24 +32,24 @@
 
   // 18 Pokémon Type Gene Materials
   const GENE_TYPES = [
-    { key: 'normal',   name: '一般', color: '#9ca3af' },
-    { key: 'fire',     name: '火',   color: '#f97316' },
-    { key: 'water',    name: '水',   color: '#3b82f6' },
-    { key: 'grass',    name: '草',   color: '#22c55e' },
-    { key: 'electric', name: '电',   color: '#eab308' },
-    { key: 'ice',      name: '冰',   color: '#38bdf8' },
-    { key: 'fighting', name: '格斗', color: '#dc2626' },
-    { key: 'poison',   name: '毒',   color: '#a855f7' },
-    { key: 'ground',   name: '地面', color: '#d97706' },
-    { key: 'flying',   name: '飞行', color: '#818cf8' },
-    { key: 'psychic',  name: '超能', color: '#ec4899' },
-    { key: 'bug',      name: '虫',   color: '#84cc16' },
-    { key: 'rock',     name: '岩石', color: '#a16207' },
-    { key: 'ghost',    name: '幽灵', color: '#7c3aed' },
-    { key: 'dragon',   name: '龙',   color: '#6366f1' },
-    { key: 'dark',     name: '恶',   color: '#475569' },
-    { key: 'steel',    name: '钢',   color: '#64748b' },
-    { key: 'fairy',    name: '妖精', color: '#f472b6' },
+    { key: 'normal',   name: '一般', color: '#787e8a' },
+    { key: 'fire',     name: '火',   color: '#a86d52' },
+    { key: 'water',    name: '水',   color: '#547b9c' },
+    { key: 'grass',    name: '草',   color: '#568567' },
+    { key: 'electric', name: '电',   color: '#a6924b' },
+    { key: 'ice',      name: '冰',   color: '#5c8899' },
+    { key: 'fighting', name: '格斗', color: '#945353' },
+    { key: 'poison',   name: '毒',   color: '#7b608f' },
+    { key: 'ground',   name: '地面', color: '#967a54' },
+    { key: 'flying',   name: '飞行', color: '#6f789e' },
+    { key: 'psychic',  name: '超能', color: '#9c657c' },
+    { key: 'bug',      name: '虫',   color: '#74874d' },
+    { key: 'rock',     name: '岩石', color: '#857255' },
+    { key: 'ghost',    name: '幽灵', color: '#685c87' },
+    { key: 'dragon',   name: '龙',   color: '#5e6796' },
+    { key: 'dark',     name: '恶',   color: '#545a68' },
+    { key: 'steel',    name: '钢',   color: '#6e7b8a' },
+    { key: 'fairy',    name: '妖精', color: '#9e7386' },
   ];
   const GENE_TYPE_BY_KEY = Object.fromEntries(GENE_TYPES.map(t => [t.key, t]));
 
@@ -140,7 +140,7 @@
       return (iconCache[itemId] = svgDataUri(svg));
     }
     if (itemId === EV_RESET_ITEM) {
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="18" r="10" fill="#10b981" stroke="#064e3b" stroke-width="1.8"/><path d="M16 8 C17 4, 22 4, 22 7 C19 8, 17 9, 16 10 Z" fill="#84cc16"/><path d="M11 18 A5 5 0 1 1 18 22.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><polygon points="10,15 10,20 14,18" fill="#fff"/></svg>`;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="18" r="10" fill="#56836c" stroke="#2f4d3d" stroke-width="1.8"/><path d="M16 8 C17 4, 22 4, 22 7 C19 8, 17 9, 16 10 Z" fill="#74874d"/><path d="M11 18 A5 5 0 1 1 18 22.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><polygon points="10,15 10,20 14,18" fill="#fff"/></svg>`;
       return (iconCache[itemId] = svgDataUri(svg));
     }
     if (typeof itemId === 'string' && itemId.startsWith('gene-')) {
@@ -228,6 +228,7 @@
       breakthroughs: 0,
       typePools: Object.fromEntries(GENE_TYPES.map(t => [t.key, { progress: 0, level: 0, total: 0, threshold: 10 }])),
       families: {},
+      familyHeat: {},
       topContributors: [],
       log: [],
       myContrib: { total: 0, breakthroughs: 0 },
@@ -243,6 +244,7 @@
         breakthroughs: st.breakthroughs || 0,
         typePools: st.typePools || {},
         families: st.families || {},
+        familyHeat: st.familyHeat || {},
         topContributors: (st.topContributors || []).slice(0, 10),
         log: (st.log || []).slice(0, 15),
         myContrib: st.myContrib || { total: 0, breakthroughs: 0 },
@@ -726,11 +728,11 @@
         const cur = curIv[k], bp = blueprint[k], d = perStat[k];
         const curPct = (cur / IV_MAX * 100).toFixed(1);
         const bpPct = (bp / IV_MAX * 100).toFixed(1);
-        return `<div class="ivev-row">
-          <span class="ivev-k" style="color:${STAT_META[k].color}">${STAT_META[k].label}</span>
+        return `<div class="ivev-row" data-stat="${k}">
+          <span class="ivev-k">${STAT_META[k].label}</span>
           <div class="ivev-bar">
             <i class="ivev-bp" style="width:${bpPct}%"></i>
-            <i class="ivev-cur" style="width:${curPct}%;background:${STAT_META[k].color}"></i>
+            <i class="ivev-cur" style="width:${curPct}%"></i>
           </div>
           <span class="ivev-v"><b>${cur}</b><small>/${IV_MAX}</small>${d > 0 ? `<em class="ivev-up">→${bp}</em>` : ''}</span>
         </div>`;
@@ -743,10 +745,10 @@
         const pct = (v / EV_STAT_MAX * 100).toFixed(1);
         const canAdd = evOn && held > 0 && v < EV_STAT_MAX && evSum < EV_TOTAL_MAX;
         const canMax = canAdd;
-        return `<div class="ivev-ev-row">
+        return `<div class="ivev-ev-row" data-stat="${k}">
           <div class="ivev-ev-top">
-            <span class="ivev-k" style="color:${STAT_META[k].color}">${STAT_META[k].label}</span>
-            <div class="ivev-bar"><i class="ivev-cur" style="width:${pct}%;background:${STAT_META[k].color}"></i></div>
+            <span class="ivev-k">${STAT_META[k].label}</span>
+            <div class="ivev-bar"><i class="ivev-cur" style="width:${pct}%"></i></div>
             <span class="ivev-v"><b>${v}</b><small>/${EV_STAT_MAX}</small></span>
           </div>
           <div class="ivev-ev-ctl">
@@ -890,12 +892,12 @@
       const pool = st.typePools?.[t.key] || { progress: 0, level: 0, total: 0, threshold: 10 };
       const th = pool.threshold || (10 + Math.min(40, (pool.level || 0) * 2));
       const pct = Math.min(100, Math.round(((pool.progress || 0) / th) * 100));
-      return `<div class="gl-type-card" style="--tc:${t.color}">
+      return `<div class="gl-type-card" data-gtype="${t.key}">
         <div class="gl-type-top">
-          <span class="gl-type-badge" style="background:${t.color}">${t.name}</span>
+          <span class="gl-type-badge">${t.name}</span>
           <small>Lv.${pool.level || 0} · ${pool.progress || 0}/${th}</small>
         </div>
-        <div class="gl-bar"><i style="width:${pct}%;background:${t.color}"></i></div>
+        <div class="gl-bar"><i style="width:${pct}%"></i></div>
         <div class="gl-type-foot">
           <span>持有 <b>×${held}</b></span>
           <div class="gl-type-acts">
@@ -915,27 +917,37 @@
     const famHtml = famEntries.length
       ? famEntries.slice(0, 30).map(({ fid, bp, total }) => {
           const name = Game?.DEX?.[fid]?.name || `#${fid}`;
+          const heat = st.familyHeat?.[fid] || st.familyHeat?.[String(fid)] || { level: 0, score: 0 };
+          const heatLabel = heat.level <= 1 ? '低热度 · 优先补强' : `热度 Lv.${heat.level}`;
           const myFamMons = myMons.filter(m => familyIdOf(m.id) === fid);
           const syncTarget = myFamMons.find(m => pendingIvDelta(m).deltaSum > 0);
           const cost = syncTarget ? syncCost(syncTarget) : 0;
           const delta = syncTarget ? pendingIvDelta(syncTarget).deltaSum : 0;
-          const pills = STAT_KEYS.map(k => `<span class="gl-iv-p" style="--c:${STAT_META[k].color}">${STAT_META[k].label} <b>${bp[k] || 0}</b></span>`).join('');
+          const pills = STAT_KEYS.map(k => `<span class="gl-iv-p" data-stat="${k}">${STAT_META[k].label} <b>${bp[k] || 0}</b></span>`).join('');
           return `<div class="gl-fam-row">
             <div class="gl-fam-l">
               <img src="${ctx.UI?.monSrc ? ctx.UI.monSrc(fid, false) : ''}" alt="" onerror="this.style.display='none'">
               <div>
                 <b>${esc(name)}家族 <small>(${total}/${IV_TOTAL_MAX})</small></b>
+                <small class="gl-heat gl-heat-${Math.min(5, heat.level || 0)}">🎯 ${heatLabel}</small>
                 <div class="gl-iv-pills">${pills}</div>
               </div>
             </div>
             <div class="gl-fam-r">
               ${syncTarget
                 ? `<button class="btn small primary" data-gl-sync-mon="${esc(syncTarget.uid)}">同步 +${delta} (${cost}币)</button>`
-                : (myFamMons.length ? '<span class="ivev-synced">✓ 已同步</span>' : '<small style="opacity:.6">未持有</small>')}
+                : (myFamMons.length ? '<span class="ivev-synced">✓ 已同步</span>' : '<small class="wf-txt-dim">未持有</small>')}
             </div>
           </div>`;
         }).join('')
       : `<div class="gl-empty">${famFilterOwned ? '已持有家族暂无蓝图突破。' : '暂无基因突破记录。'}</div>`;
+
+    const quietIntel = [...ownedFamIds]
+      .map(fid => ({ fid, heat: st.familyHeat?.[fid] || st.familyHeat?.[String(fid)] || { level: 0, score: 0 }, total: sumStats(st.families?.[fid] || st.families?.[String(fid)] || {}) }))
+      .sort((a, b) => (a.heat.score || 0) - (b.heat.score || 0) || a.total - b.total)
+      .slice(0, 3)
+      .map(({ fid, heat, total }) => `<span class="gl-quiet-chip">🎯 ${esc(Game?.DEX?.[fid]?.name || `#${fid}`)} · 热度 Lv.${heat.level || 0} · IV ${total}/${IV_TOTAL_MAX}</span>`)
+      .join('');
 
     // Recent Breakthrough Log
     const logHtml = (st.log || []).slice(0, 8).map(e => {
@@ -949,7 +961,7 @@
       <div class="gl-banner">
         <div>
           <b>🧬 全服基因工程</b>
-          <p>上交属性基因推进家族个体值蓝图突破，每 5 份回馈 +1 荣誉币。</p>
+          <p>上交属性基因推进全服家族个体值蓝图。系统会优先补强低覆盖、低通缉热度家族，让全服贡献更平均。</p>
         </div>
         <div class="gl-stats">
           <span>全服样本 <b>${st.totalSubmitted || 0}</b></span>
@@ -964,13 +976,14 @@
       </div>
       <div class="gl-type-grid">${typeCards}</div>
 
-      <div class="gl-sec-h" style="margin-top:14px">
+      <div class="gl-sec-h spaced">
         <b>家族个体值蓝图</b>
-        <div style="display:flex;gap:6px;align-items:center">
+        <div class="wf-row">
           <button class="btn small outline" id="gl-toggle-owned">${famFilterOwned ? '仅已持有' : '全部家族'}</button>
           ${teamSyncable.length ? `<button class="btn small gold" id="gl-sync-team">同步全队 (${teamSyncCost}币)</button>` : ''}
         </div>
       </div>
+      ${quietIntel ? `<div class="gl-quiet-intel"><b>总部低热度情报</b><div>${quietIntel}</div><small>下次全服突破会提高这些家族被补强的权重。</small></div>` : ''}
       <div class="gl-fam-list">${famHtml}</div>
 
       ${logHtml ? `<div class="gl-log"><b>📡 最近突破</b><ul>${logHtml}</ul></div>` : ''}

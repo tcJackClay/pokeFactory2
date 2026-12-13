@@ -57,7 +57,7 @@
         id: 'coop',
         priority: inRoom ? 0 : (sched.isWeekend ? 1 : 2),
         done: false,
-        accent: '#e63946',
+        accent: '#99535c',
         bg: 'assets/bg/scenes/11-approche-ligue-710x400.webp',
         title: '围剿',
         badge: shortTheme,
@@ -84,7 +84,7 @@
         id: 'dailygym',
         priority: left > 0 ? 3 : 20,
         done: total > 0 && left === 0,
-        accent: '#3b82f6',
+        accent: '#5a7d9a',
         bg: 'assets/bg/scenes/05-pont-pepite-v2-710x400.webp',
         title: '每日道馆',
         badge: left > 0 ? `今日余 ${left}/${total}` : '✓ 今日已清空',
@@ -106,7 +106,7 @@
         id: 'raid',
         priority: 4,
         done: false,
-        accent: '#c084fc',
+        accent: '#746894',
         bg: 'assets/bg/scenes/16-tour-pokemon-710x400.webp',
         title: 'Mega 团战',
         badge,
@@ -133,7 +133,7 @@
       const sprHtml = c.sprites.map((src, idx) =>
         `<img class="act-spr ${c.trainerLead && idx === 0 ? 'tr' : 'mon'} s${idx}" src="${esc(src)}" alt="" loading="lazy">`
       ).join('');
-      return `<button type="button" class="act-card ${c.done ? 'done' : ''}" data-act-go="${esc(c.id)}" style="--ac:${c.accent}">
+      return `<button type="button" class="act-card ${c.done ? 'done' : ''}" data-act-go="${esc(c.id)}" data-act-tone="${esc(c.badgeTone)}">
         <div class="act-bg" style="background-image:url('${esc(c.bg)}')"></div>
         <div class="act-veil"></div>
         <div class="act-info">

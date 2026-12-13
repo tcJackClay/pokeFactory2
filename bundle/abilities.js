@@ -1501,7 +1501,7 @@
     const spec = speciesAbilities(mon.id);
     const isHid = ab === spec.hidden && !spec.reg.includes(ab);
     const sub = isHid
-      ? '<small class="nat-sub" style="color:#c084fc">✦ 隐藏特性</small>'
+      ? '<small class="nat-sub hid">✦ 隐藏特性</small>'
       : (spec.reg.length >= 2 ? '<small class="nat-sub neu">胶囊可切</small>' : '<small class="nat-sub neu">常规特性</small>');
     return `<button type="button" class="dc-fact ab-tile" data-ab="1" title="${esc(def.desc)}">特性<b>${def.icon} ${esc(def.name)}${sub}</b></button>`;
   }
@@ -1525,7 +1525,7 @@
       if (!d) return '';
       const isCur = k === cur;
       return `<div class="mint-card ${isCur ? 'cur' : 'has'}">
-        <div class="mint-top"><span style="font-size:22px">${d.icon}</span><div class="mint-info"><b>${esc(d.name)} <small style="font-weight:700;opacity:.75">[${esc(d.tag || '战斗')}]</small></b><small>${esc(d.desc)}</small></div></div>
+        <div class="mint-top"><span class="mint-em">${d.icon}</span><div class="mint-info"><b>${esc(d.name)} <small class="mint-tag-sub">[${esc(d.tag || '战斗')}]</small></b><small>${esc(d.desc)}</small></div></div>
         <div class="mint-act">${isCur
           ? '<span class="mint-tag cur">✓ 当前生效</span>'
           : `<button class="btn small gold" data-ab-cap="${k}" ${capQty > 0 ? '' : 'disabled'}>💊 特性胶囊切换</button>`}</div>
@@ -1535,7 +1535,7 @@
     const hidDef = isHiddenUnlocked() ? defOf(spec.hidden) : null;
     const hidSameAsReg = hidDef && spec.reg.includes(spec.hidden);
     const hidRow = (hidDef && !hidSameAsReg) ? `<div class="mint-card ${cur === spec.hidden ? 'cur' : ''}">
-      <div class="mint-top"><span style="font-size:22px">✦</span><div class="mint-info"><b>隐藏特性：${esc(hidDef.name)} <small style="font-weight:700;opacity:.75">[${esc(hidDef.tag || '战斗')}]</small></b><small>${esc(hidDef.desc)}</small></div></div>
+      <div class="mint-top"><span class="mint-em">✦</span><div class="mint-info"><b>隐藏特性：${esc(hidDef.name)} <small class="mint-tag-sub">[${esc(hidDef.tag || '战斗')}]</small></b><small>${esc(hidDef.desc)}</small></div></div>
       <div class="mint-act">${cur === spec.hidden
         ? `<button class="btn small outline" data-ab-patch="1" ${patchQty > 0 ? '' : 'disabled'}>🧪 切回常规</button>`
         : `<button class="btn small gold" data-ab-patch="1" ${patchQty > 0 ? '' : 'disabled'}>🧪 膏药觉醒</button>`}</div>
@@ -1549,7 +1549,7 @@
       <div class="mint-cur">
         当前：<b>${curDef ? `${curDef.icon} ${esc(curDef.name)}` : '无'}</b>
         <span class="nat-eff">${esc(curDef?.desc || '')}</span>
-        <div style="margin-top:6px;font-size:12px;opacity:.85">胶囊 <b>×${capQty}</b>${isHiddenUnlocked() ? ` · 膏药 <b>×${patchQty}</b>` : ''}</div>
+        <div class="mint-stock-note">胶囊 <b>×${capQty}</b>${isHiddenUnlocked() ? ` · 膏药 <b>×${patchQty}</b>` : ''}</div>
       </div>
       <div class="mint-grid">${rows}${hidRow}</div>
     </div>`;

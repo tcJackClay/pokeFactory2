@@ -133,7 +133,7 @@
             sprite: st.sprite || 'youngster',
             type: st.type || 'normal',
             badge: st.badge,
-            color: st.color || '#e63946',
+            color: st.color || '#5a7d9a',
             bg: st.bg || 'town',
             fallback: st.fallback || 'town',
             scene: st.scene || null,
@@ -339,11 +339,11 @@
           const nm = Game?.DEX?.[id]?.name || `#${id}`;
           return `<div class="dg-mon" title="${esc(nm)} Lv.${lv}"><img src="${src}" alt="${esc(nm)}"><small>Lv.${lv}</small></div>`;
         }).join('');
-        return `<div class="dg-card ${c.done ? 'done' : ''}" style="--gc:${c.color}">
+        return `<div class="dg-card ${c.done ? 'done' : ''}" data-gtype="${esc(c.type)}">
           <div class="dg-card-top">
             <img class="dg-tr" src="assets/trainers/${esc(c.sprite)}.png" alt="${esc(leaderName)}">
             <div class="dg-info">
-              <b>${esc(leaderName)} <span class="dg-type" style="background:${typeMeta?.color || c.color}">${esc(typeMeta?.name || c.type)}</span></b>
+              <b>${esc(leaderName)} <span class="dg-type" data-gtype="${esc(c.type)}">${esc(typeMeta?.name || c.type)}</span></b>
               <small>${esc(gymName)} · 6v6</small>
               <div class="dg-rew">EV增强剂 <b>×${c.vitaminsCount}</b> · 荣誉币 <b>+15</b> · ${esc(typeMeta?.name || c.type)}基因 <b>×3</b></div>
             </div>

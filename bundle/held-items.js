@@ -109,16 +109,16 @@
   }
 
   const REGION_COLORS = {
-    johto: '#f59e0b',
-    hoenn: '#10b981',
-    sinnoh: '#6366f1',
-    unova: '#ec4899',
-    kalos: '#3b82f6',
+    johto: '#a88b54',
+    hoenn: '#56836c',
+    sinnoh: '#687099',
+    unova: '#946278',
+    kalos: '#5a7d9a',
   };
   const SPECIAL_ITEMS = {
-    'ability-capsule': { icon: '💊', color: '#10b981', desc: '详情卡使用：切换常规特性 1↔2。' },
-    'ability-patch':   { icon: '🧬', color: '#a855f7', desc: '详情卡使用：觉醒隐藏特性。' },
-    'coop-pass':       { icon: '🎫', color: '#ef4444', desc: '围剿大厅使用：强开非当日池神兽房间。' },
+    'ability-capsule': { icon: '💊', color: '#56836c', desc: '详情卡使用：切换常规特性 1↔2。' },
+    'ability-patch':   { icon: '🧬', color: '#746894', desc: '详情卡使用：觉醒隐藏特性。' },
+    'coop-pass':       { icon: '🎫', color: '#99535c', desc: '围剿大厅使用：强开非当日池神兽房间。' },
   };
   const iconCache = new Map();
 
@@ -134,7 +134,7 @@
     const id = idFromKey(key);
     if (id && BY_ID[id]) {
       const def = BY_ID[id];
-      url = makeBadgeSvg(def.icon || '🎒', REGION_COLORS[def.region] || '#60a5fa');
+      url = makeBadgeSvg(def.icon || '🎒', REGION_COLORS[def.region] || '#5a7d9a');
     } else if (SPECIAL_ITEMS[key]) {
       const sp = SPECIAL_ITEMS[key];
       url = makeBadgeSvg(sp.icon, sp.color);
@@ -527,7 +527,7 @@
     if (mon?.held && ctx.MEGA_GEAR?.isMegaHeld?.(mon.held)) {
       const gk = ctx.MEGA_GEAR.gemKeyFromHeld(mon.held);
       const gName = ctx.MEGA_GEAR.gemDisplayName(gk);
-      return `<button type="button" class="dc-fact held-tile has" data-held="1" title="Mega 特殊进化石：战斗耗能触发超进化">装备<b>💎 ${esc(gName)}<small class="nat-sub" style="color:#c084fc">Mega 特殊道具</small></b></button>`;
+      return `<button type="button" class="dc-fact held-tile has" data-held="1" title="Mega 特殊进化石：战斗耗能触发超进化">装备<b>💎 ${esc(gName)}<small class="nat-sub hid">Mega 特殊道具</small></b></button>`;
     }
     const def = heldDef(mon);
     if (!def) {
@@ -563,12 +563,12 @@
       : [];
     const megaSection = matchingGems.length ? `
       ${MG.energyBarHTML()}
-      <div class="mint-grid" style="margin-bottom:10px">${matchingGems.map(g => {
+      <div class="mint-grid wf-mb-2">${matchingGems.map(g => {
         const gName = MG.gemDisplayName(g.key);
         const cal = MG.isGemCalibrated(g.key);
         const isCur = curGemKey === g.key;
-        return `<div class="mint-card has ${isCur ? 'cur' : ''}" style="border-left-color:#c084fc">
-          <div class="mint-top"><span style="font-size:22px">💎</span><div class="mint-info"><b>${esc(gName)}</b><small>${cal ? `单场耗能 ${MG.BATTLE_COST}` : `解封需 ${MG.CALIBRATE_COST} 能量`}</small></div></div>
+        return `<div class="mint-card mint-card-mega has ${isCur ? 'cur' : ''}">
+          <div class="mint-top"><span class="mint-em">💎</span><div class="mint-info"><b>${esc(gName)}</b><small>${cal ? `单场耗能 ${MG.BATTLE_COST}` : `解封需 ${MG.CALIBRATE_COST} 能量`}</small></div></div>
           <div class="mint-act">${isCur ? '<span class="mint-tag cur">✓ 已装备</span>' : `<button class="btn small gold" data-held-mega="${g.key}">${cal ? '装备' : `解封并装备 (${MG.CALIBRATE_COST})`}</button>`}</div>
         </div>`;
       }).join('')}</div>` : '';
@@ -588,7 +588,7 @@
       <div class="mint-cur">
         当前：<b>${curLabel}</b>
         ${(curDef || isWearingMega) ? `<span class="nat-eff">${esc(curDesc)}</span> <button class="btn small outline" data-held-off="1">卸下</button>` : ''}
-        <label class="la-chk" style="margin-top:8px"><input type="checkbox" data-held-auto="1" ${mon.autoRestock !== false ? 'checked' : ''}><span>消耗品自动续装</span></label>
+        <label class="la-chk wf-mt-2"><input type="checkbox" data-held-auto="1" ${mon.autoRestock !== false ? 'checked' : ''}><span>消耗品自动续装</span></label>
       </div>
       ${megaSection}
       <div class="mint-grid">
@@ -596,10 +596,10 @@
           const qty = countInBag(it.id);
           const isCur = mon.held === it.id;
           return `<div class="mint-card ${qty > 0 ? 'has' : ''} ${isCur ? 'cur' : ''}">
-            <div class="mint-top"><span style="font-size:22px">${it.icon}</span><div class="mint-info"><b>${esc(it.name)}</b><small>${esc(it.desc)}</small></div><span class="mint-qty">×${qty}</span></div>
+            <div class="mint-top"><span class="mint-em">${it.icon}</span><div class="mint-info"><b>${esc(it.name)}</b><small>${esc(it.desc)}</small></div><span class="mint-qty">×${qty}</span></div>
             <div class="mint-act">${isCur ? '<span class="mint-tag cur">✓ 已装备</span>' : `<button class="btn small gold" data-held-pick="${it.id}">装备</button>`}</div>
           </div>`;
-        }).join('') : `<div style="grid-column:1/-1;padding:18px;text-align:center;opacity:.75">背包暂无可用装备，可前往黑市兑换。</div>`}
+        }).join('') : `<div class="mint-empty">背包暂无可用装备，可前往黑市兑换。</div>`}
       </div>
     </div>`;
 

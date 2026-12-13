@@ -302,13 +302,13 @@
     const energy = getEnergy();
     const pct = Math.min(100, Math.round((energy / MAX_ENERGY) * 100));
     const gymOnly = isGymOnly();
-    return `<div class="mg-energy-bar" style="padding:10px 12px;margin:8px 0 10px;border-radius:10px;background:rgba(192,132,252,.12);border:1px solid rgba(192,132,252,.38)">
-      <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:5px">
+    return `<div class="mg-energy-bar">
+      <div class="mg-energy-top">
         <b>💎 Mega 能量</b>
-        <span><b>${energy} / ${MAX_ENERGY}</b> <small style="opacity:.78">(+${RECOVERY_PER_MIN}/分 · 单场 -${BATTLE_COST})</small></span>
+        <span><b>${energy} / ${MAX_ENERGY}</b> <small class="mg-energy-rate">(+${RECOVERY_PER_MIN}/分 · 单场 -${BATTLE_COST})</small></span>
       </div>
-      <div style="height:8px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden;margin-bottom:8px"><i style="display:block;height:100%;width:${pct}%;background:linear-gradient(90deg,#c084fc,#f472b6)"></i></div>
-      <label class="la-chk" style="margin:0"><input type="checkbox" data-mg-gym-only="1" ${gymOnly ? 'checked' : ''}><span>仅道馆与高难战触发</span></label>
+      <div class="mg-energy-track"><i style="width:${pct}%"></i></div>
+      <label class="la-chk mg-energy-chk"><input type="checkbox" data-mg-gym-only="1" ${gymOnly ? 'checked' : ''}><span>仅道馆与高难战触发</span></label>
     </div>`;
   }
 

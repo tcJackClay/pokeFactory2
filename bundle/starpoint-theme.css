@@ -1678,3 +1678,150 @@ body:before {
   box-shadow: 0 0 0 1px var(--wf-amber-border), 0 3px 10px rgba(0, 0, 0, 0.3) !important;
 }
 
+/* ---------- 9. Unified Custom Modules & Semantic Data-Attr Tokens ---------- */
+
+/* Unified Stat Token Mapping (natures-mints, iv-ev) */
+[data-stat="hp"]      { --mc: #99535c; --c: #99535c; }
+[data-stat="atk"]     { --mc: #a87654; --c: #a87654; }
+[data-stat="def"]     { --mc: #a88b54; --c: #a88b54; }
+[data-stat="spa"]     { --mc: #5a7d9a; --c: #5a7d9a; }
+[data-stat="spd"]     { --mc: #56836c; --c: #56836c; }
+[data-stat="spe"]     { --mc: #7c6894; --c: #7c6894; }
+[data-stat="neutral"] { --mc: #788296; --c: #788296; }
+
+/* Unified 18-Type Matte Token Mapping (iv-ev, daily-gym, coop-raid) */
+[data-gtype="normal"]   { --gt-c: #787e8a; --tc: #787e8a; --gc: #787e8a; }
+[data-gtype="fire"]     { --gt-c: #a86d52; --tc: #a86d52; --gc: #a86d52; }
+[data-gtype="water"]    { --gt-c: #547b9c; --tc: #547b9c; --gc: #547b9c; }
+[data-gtype="grass"]    { --gt-c: #568567; --tc: #568567; --gc: #568567; }
+[data-gtype="electric"] { --gt-c: #a6924b; --tc: #a6924b; --gc: #a6924b; }
+[data-gtype="ice"]      { --gt-c: #5c8899; --tc: #5c8899; --gc: #5c8899; }
+[data-gtype="fighting"] { --gt-c: #945353; --tc: #945353; --gc: #945353; }
+[data-gtype="poison"]   { --gt-c: #7b608f; --tc: #7b608f; --gc: #7b608f; }
+[data-gtype="ground"]   { --gt-c: #967a54; --tc: #967a54; --gc: #967a54; }
+[data-gtype="flying"]   { --gt-c: #6f789e; --tc: #6f789e; --gc: #6f789e; }
+[data-gtype="psychic"]  { --gt-c: #9c657c; --tc: #9c657c; --gc: #9c657c; }
+[data-gtype="bug"]      { --gt-c: #74874d; --tc: #74874d; --gc: #74874d; }
+[data-gtype="rock"]     { --gt-c: #857255; --tc: #857255; --gc: #857255; }
+[data-gtype="ghost"]    { --gt-c: #685c87; --tc: #685c87; --gc: #685c87; }
+[data-gtype="dragon"]   { --gt-c: #5e6796; --tc: #5e6796; --gc: #5e6796; }
+[data-gtype="dark"]     { --gt-c: #545a68; --tc: #545a68; --gc: #545a68; }
+[data-gtype="steel"]    { --gt-c: #6e7b8a; --tc: #6e7b8a; --gc: #6e7b8a; }
+[data-gtype="fairy"]    { --gt-c: #9e7386; --tc: #9e7386; --gc: #9e7386; }
+
+/* Activity Hub matte tone bindings */
+.act-card[data-act-tone="red"]    { --ac: var(--wf-rose); }
+.act-card[data-act-tone="gold"]   { --ac: var(--wf-amber); }
+.act-card[data-act-tone="blue"]   { --ac: var(--wf-accent); }
+.act-card[data-act-tone="purple"] { --ac: var(--wf-violet); }
+.act-card[data-act-tone="done"]   { --ac: var(--wf-emerald); }
+.act-pill.red    { background: var(--wf-rose-mid) !important; color: #f8f3f4 !important; }
+.act-pill.gold   { background: var(--wf-amber) !important; color: #151821 !important; }
+.act-pill.blue   { background: var(--wf-accent-dark) !important; color: #f3f6fa !important; }
+.act-pill.purple { background: var(--wf-violet-mid) !important; color: #f3f1f8 !important; }
+.act-pill.done   { background: var(--wf-emerald) !important; color: #f2f7f4 !important; }
+
+/* Daily Gym matte badges & cards */
+.dg-type {
+  background: var(--gt-c, var(--wf-accent-dark)) !important;
+  color: #f3f6fa !important;
+}
+.dg-done-tag {
+  background: var(--wf-emerald-soft) !important;
+  border: 1px solid var(--wf-emerald-border) !important;
+  color: var(--wf-emerald-ink) !important;
+}
+
+/* Rocket Black Market & Shop */
+.rm-panel { --c: var(--wf-accent); }
+.rm-em { font-size: 22px; line-height: 1; flex: none; }
+.rm-today-tag { color: var(--wf-amber-ink); font-size: 10px; font-weight: 800; }
+.rm-sec-title { margin: 8px 0 4px; font-size: 13px; font-weight: 800; color: var(--wf-ink); }
+.rm-new-tag { color: var(--wf-amber-ink) !important; font-weight: 800; }
+.rm-seen-tag { color: var(--wf-emerald-ink) !important; }
+.rm-bar { background: var(--wf-bg-sunken) !important; }
+.rm-bar > i { background: linear-gradient(90deg, var(--wf-accent-dark), var(--wf-accent-bright)) !important; }
+.rm-tabs {
+  overflow-x: auto !important;
+  flex-wrap: nowrap !important;
+  scrollbar-width: none;
+}
+.rm-tabs::-webkit-scrollbar { display: none; }
+.rm-tab { flex: 0 0 auto !important; white-space: nowrap !important; padding: 6px 10px !important; font-size: 12px !important; }
+
+/* Abilities / Held Items / Natures / Mega Gear modals */
+.nat-sub.hid { color: var(--wf-violet-ink) !important; }
+.mint-em { font-size: 21px; line-height: 1; flex: none; }
+.mint-tag-sub { font-weight: 700; color: var(--wf-ink-muted); }
+.mint-stock-note { margin-top: 6px; font-size: 12px; color: var(--wf-ink-muted); }
+.mint-card-mega { border-left: 3px solid var(--wf-violet) !important; }
+.mint-empty { grid-column: 1 / -1; padding: 18px; text-align: center; color: var(--wf-ink-muted); font-size: 12px; }
+.mint-card {
+  background: var(--wf-bg-card) !important;
+  border-color: var(--wf-border-card) !important;
+}
+.mint-card.cur {
+  border-color: var(--wf-accent) !important;
+  background: var(--wf-accent-soft) !important;
+}
+
+/* Mega Energy Bar */
+.mg-energy-bar {
+  padding: 10px 12px;
+  margin: 8px 0 10px;
+  border-radius: 12px;
+  background: var(--wf-violet-soft);
+  border: 1.5px solid var(--wf-violet-border);
+}
+.mg-energy-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+  margin-bottom: 6px;
+  color: var(--wf-ink);
+}
+.mg-energy-rate { color: var(--wf-ink-muted); font-size: 11px; }
+.mg-energy-track {
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--wf-bg-sunken);
+  border: 1px solid var(--wf-border-panel);
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.mg-energy-track > i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--wf-violet-mid), var(--wf-violet));
+  transition: width 180ms ease;
+}
+.mg-energy-chk { margin: 0; font-size: 12px; }
+
+/* IV/EV & Gene Lab */
+.ivev-row .ivev-k,
+.ivev-ev-row .ivev-k { color: var(--c, var(--wf-ink)); }
+.ivev-row .ivev-cur,
+.ivev-ev-row .ivev-cur { background: var(--c, var(--wf-accent)) !important; }
+.ivev-up { color: var(--wf-emerald-ink) !important; }
+.ivev-synced { color: var(--wf-emerald-ink) !important; }
+.gl-type-card {
+  border-color: var(--wf-border-card) !important;
+  background: var(--wf-bg-card) !important;
+}
+.gl-type-badge {
+  background: var(--tc, var(--wf-accent-dark)) !important;
+  color: #f3f6fa !important;
+}
+.gl-bar > i { background: var(--tc, var(--wf-accent)) !important; }
+.gl-sec-h.spaced { margin-top: 14px; }
+.gl-quiet-intel {
+  background: var(--wf-accent-soft) !important;
+  border: 1px solid var(--wf-accent-border) !important;
+  border-radius: 10px !important;
+}
+
+/* Rocket Story Modal close button */
+.rq-story-x { padding: 3px 8px !important; font-size: 11px !important; }
+
+
