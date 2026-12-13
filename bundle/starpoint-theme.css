@@ -954,6 +954,7 @@ body:before {
 /* Restrained Dock Badges (Muted Ochre Pill instead of glaring yellow/red) */
 .side-nav .b,
 .side-nav .badge,
+.side-nav .new,
 .side-nav .new-dot {
   background: var(--wf-amber) !important;
   color: #16181f !important;
@@ -1384,3 +1385,296 @@ body:before {
 :root[data-theme="light"] .shop-item {
   box-shadow: 0 2px 0 rgba(164, 176, 192, 0.34) !important;
 }
+
+/* ---------- 8. Core 4 Screens: Adventure, Team/PC, Pokédex, Map ---------- */
+
+/* 8a. Adventure Stage HUDs (Zero Overlap + Calm Matte Surfaces) */
+#screen-adventure .arena .scene-bar {
+  top: 8px !important;
+  left: 8px !important;
+  max-width: calc(100% - 102px) !important;
+  z-index: 6 !important;
+}
+#screen-adventure .arena .sb-pill {
+  height: 24px !important;
+  padding: 0 8px !important;
+  gap: 5px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  background: rgba(16, 19, 27, 0.82) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: var(--wf-ink) !important;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Reposition battle weather pill cleanly below scene-bar in open sky (zero overlap) */
+#screen-adventure .arena .ai-weather-pill {
+  top: 37px !important;
+  left: 72px !important;
+  transform: none !important;
+  z-index: 6 !important;
+  padding: 2px 9px !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  border: 1px solid var(--wf-border-strong) !important;
+  border-radius: 9999px !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.42) !important;
+  text-shadow: none !important;
+  color: #edf2f7 !important;
+  background: rgba(26, 31, 42, 0.9) !important;
+}
+#screen-adventure .arena .ai-weather-pill.w-rain {
+  background: linear-gradient(135deg, #3c5973 0%, #2c4357 100%) !important;
+  border-color: #6b8fae !important;
+  color: #e4eef7 !important;
+}
+#screen-adventure .arena .ai-weather-pill.w-sun {
+  background: linear-gradient(135deg, #7d6237 0%, #5c4625 100%) !important;
+  border-color: #a88b54 !important;
+  color: #f4ead6 !important;
+}
+#screen-adventure .arena .ai-weather-pill.w-sand {
+  background: linear-gradient(135deg, #6b5e4b 0%, #4d4335 100%) !important;
+  border-color: #96846a !important;
+  color: #eee6d9 !important;
+}
+#screen-adventure .arena .ai-weather-pill.w-hail {
+  background: linear-gradient(135deg, #4f6375 0%, #394857 100%) !important;
+  border-color: #829bb0 !important;
+  color: #eaf0f5 !important;
+}
+
+/* Compact speed controls top-right + shift #enemy-hud below them (fixes 11px overlap) */
+#screen-adventure .arena .adv-controls {
+  top: 8px !important;
+  right: 8px !important;
+  bottom: auto !important;
+  padding: 3px !important;
+  gap: 4px !important;
+  border-radius: 10px !important;
+  background: rgba(16, 19, 27, 0.82) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  z-index: 7 !important;
+}
+#screen-adventure .arena .adv-controls .seg {
+  padding: 2px !important;
+  gap: 2px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+#screen-adventure .arena .adv-controls .seg > button {
+  padding: 2px 7px !important;
+  min-height: 22px !important;
+  font-size: 11px !important;
+  border-radius: 6px !important;
+}
+#screen-adventure .arena .enemy-hud,
+#screen-adventure #enemy-hud {
+  top: 44px !important;
+  right: 8px !important;
+  min-width: 146px !important;
+  max-width: 184px !important;
+  padding: 6px 9px !important;
+  border-radius: 10px !important;
+  background: rgba(22, 26, 36, 0.9) !important;
+  color: var(--wf-ink) !important;
+  border: 1.5px solid var(--wf-border-strong) !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45) !important;
+}
+:root[data-theme="light"] #screen-adventure .arena .enemy-hud,
+:root[data-theme="light"] #screen-adventure #enemy-hud {
+  background: rgba(247, 249, 251, 0.94) !important;
+  color: var(--wf-ink) !important;
+  border-color: var(--wf-border-strong) !important;
+}
+
+/* Calm Matte Battle Log inside Arena */
+#screen-adventure .battle-log,
+#screen-adventure #battle-log {
+  left: 8px !important;
+  right: 8px !important;
+  bottom: 8px !important;
+  min-height: 36px !important;
+  padding: 7px 11px !important;
+  border-radius: 10px !important;
+  background: rgba(18, 22, 31, 0.92) !important;
+  color: var(--wf-ink) !important;
+  border: 1.5px solid var(--wf-border-strong) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 12px rgba(0, 0, 0, 0.42) !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  line-height: 1.35 !important;
+}
+:root[data-theme="light"] #screen-adventure .battle-log,
+:root[data-theme="light"] #screen-adventure #battle-log {
+  background: rgba(247, 249, 251, 0.95) !important;
+  color: var(--wf-ink) !important;
+  border-color: var(--wf-border-strong) !important;
+  box-shadow: 0 3px 10px rgba(35, 43, 56, 0.16) !important;
+}
+
+/* Adventure Bag & Zone Panels */
+#screen-adventure .zone-panel,
+#screen-adventure #bag-panel .bag-box,
+#screen-adventure .chap-pick {
+  border-radius: 14px !important;
+  border: 1.5px solid var(--wf-border-panel) !important;
+  background: var(--wf-bg-panel) !important;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3) !important;
+}
+#screen-adventure .bag-cell {
+  background: var(--wf-bg-card) !important;
+  border: 1.5px solid var(--wf-border-panel) !important;
+  border-radius: 10px !important;
+}
+#screen-adventure .bag-cell.active,
+#screen-adventure .bag-cell:hover {
+  border-color: var(--wf-accent) !important;
+}
+
+/* 8b. Team & PC Screen (#screen-team) */
+#screen-team .team-panel,
+#screen-team .pc-panel {
+  border-radius: 14px !important;
+  border: 1.5px solid var(--wf-border-panel) !important;
+  background: var(--wf-bg-panel) !important;
+}
+#screen-team .slot,
+#screen-team .pc-cell {
+  background: var(--wf-bg-card) !important;
+  border: 1.5px solid var(--wf-border-card) !important;
+  border-radius: 12px !important;
+}
+#screen-team .slot:hover,
+#screen-team .pc-cell:hover {
+  border-color: var(--wf-accent) !important;
+}
+#screen-team .team-sets > button {
+  gap: 5px !important;
+  padding: 0 9px 0 6px !important;
+  border-radius: 9px !important;
+}
+#screen-team .team-sets > button img {
+  width: 22px !important;
+  height: 22px !important;
+  flex: none !important;
+  margin-right: 0 !important;
+}
+/* Clean pixel-border noise on PC & Pokédex search/filter toolbars */
+.pc-filters input[type="search"],
+.pc-filters select,
+.pc-filters button,
+.pc-filters .chip,
+:root.px .pc-filters button:not(#_),
+:root.px .pc-filters .chip:not(#_),
+:root.px .pc-filters input[type="search"]:not(#_) {
+  --bc: var(--wf-border-card);
+  border-radius: 10px !important;
+  border: 1.5px solid var(--wf-border-card) !important;
+  border-image: none !important;
+  background: var(--wf-bg-card) !important;
+  color: var(--wf-ink) !important;
+  box-shadow: none !important;
+}
+:root.px .pc-filters button:not(#_)::before,
+:root.px .pc-filters button:not(#_)::after,
+:root.px .pc-filters .chip:not(#_)::before,
+:root.px .pc-filters .chip:not(#_)::after {
+  display: none !important;
+}
+.pc-filters input[type="search"]:focus {
+  border-color: var(--wf-accent) !important;
+}
+.pc-filters .chip.on,
+.pc-filters button.on,
+.pc-filters button.active,
+:root.px .pc-filters .chip.on:not(#_),
+:root.px .pc-filters button.on:not(#_) {
+  background: var(--wf-amber-soft) !important;
+  border-color: var(--wf-amber) !important;
+  color: var(--wf-amber-ink) !important;
+}
+#screen-team .slot .hp > div,
+#screen-team .slot .xpbar > div,
+#screen-team .pc-cell .hp > div {
+  background: var(--wf-emerald) !important;
+}
+
+/* 8c. Pokédex Screen (#screen-pokedex) */
+#screen-pokedex .dex-region {
+  border-radius: 14px !important;
+  border: 1.5px solid var(--wf-border-panel) !important;
+  background: var(--wf-bg-panel) !important;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3) !important;
+}
+#screen-pokedex .dex-region-head {
+  background: linear-gradient(135deg, color-mix(in oklab, var(--rc, var(--wf-accent)) 22%, var(--wf-bg-card)) 0%, var(--wf-bg-panel) 100%) !important;
+  border-bottom: 1.5px solid var(--wf-border-panel) !important;
+}
+#screen-pokedex .progress,
+#screen-pokedex .dex-bar {
+  background: var(--wf-bg-sunken) !important;
+  border: 1px solid var(--wf-border-panel) !important;
+}
+#screen-pokedex .progress > div,
+#screen-pokedex .dex-bar > i,
+#screen-pokedex .dex-bar > div {
+  background: linear-gradient(90deg, var(--wf-accent-dark) 0%, var(--wf-accent-bright) 100%) !important;
+}
+#screen-pokedex .dex-cell {
+  border-radius: 10px !important;
+  border: 1.5px solid var(--wf-border-card) !important;
+  background: var(--wf-bg-card) !important;
+}
+#screen-pokedex .dex-cell .new,
+#screen-pokedex .dex-new,
+#screen-pokedex .new-badge {
+  background: var(--wf-amber) !important;
+  color: #16181f !important;
+  box-shadow: none !important;
+}
+#screen-pokedex .also {
+  background: var(--wf-amber-soft) !important;
+  border: 1px solid var(--wf-amber-border) !important;
+  color: var(--wf-amber-ink) !important;
+}
+
+/* 8d. Progress Map Screen (#screen-map) */
+#screen-map .rg {
+  border-radius: 12px !important;
+  border: 1.5px solid var(--wf-border-card) !important;
+  background: var(--wf-bg-card) !important;
+}
+#screen-map .rg:before {
+  background: color-mix(in oklab, var(--c, var(--wf-accent)) 46%, var(--wf-bg-card)) !important;
+}
+#screen-map .rg.active {
+  border-color: var(--wf-accent) !important;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--c, var(--wf-accent)) 16%, var(--wf-bg-card)) 0%, var(--wf-bg-panel) 100%) !important;
+}
+#screen-map .mp-row {
+  background: var(--wf-bg-card) !important;
+  border: 1.5px solid var(--wf-border-card) !important;
+  border-left: 3.5px solid color-mix(in oklab, var(--c, var(--wf-accent)) 52%, var(--wf-bg-card)) !important;
+  border-radius: 11px !important;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.24) !important;
+}
+/* Tame neon pink glow on Mewtwo / legendary boss rows to matte steel-violet */
+#screen-map .mp-row[style*="border"],
+#screen-map .mp-row.boss,
+#screen-map .mp-row.mewtwo,
+#screen-map .mp-row.legend,
+#screen-map .mp-row.special {
+  border-color: var(--wf-violet) !important;
+  border-left-color: var(--wf-violet) !important;
+  box-shadow: 0 0 0 1px var(--wf-violet-border), 0 3px 10px rgba(0, 0, 0, 0.34) !important;
+}
+#screen-map .mp-row.cur,
+#screen-map .mp-row.active {
+  border-color: var(--wf-amber) !important;
+  box-shadow: 0 0 0 1px var(--wf-amber-border), 0 3px 10px rgba(0, 0, 0, 0.3) !important;
+}
+

@@ -37,6 +37,12 @@
     document.getElementById('wf-tb-coins')?.remove();
     document.getElementById('wf-onboard-ribbon')?.remove();
 
+    // Keep bottom dock "队伍/电脑" concise ("队伍") so 430px & 360px never truncate
+    const teamLbl = document.querySelector('#tabs button[data-screen="team"] .l');
+    if (teamLbl && (teamLbl.textContent === '队伍/电脑' || teamLbl.textContent === 'Équipe/PC')) {
+      teamLbl.textContent = '队伍';
+    }
+
     // Ensure gold pill has its floating coin icon & pure-number <b><span id="money">
     const moneySpan = document.getElementById('money');
     const goldPill = moneySpan?.closest('.side-money');
