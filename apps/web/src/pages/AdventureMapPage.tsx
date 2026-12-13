@@ -1660,60 +1660,70 @@ export function AdventureMapPage({
       };
 
       return (
-        <div className="flex h-full flex-col justify-between gap-3 overflow-y-auto bg-[var(--ui-canvas)] p-4 text-[var(--ui-text)]">
-          <div className="flex flex-col gap-3">
-            <div className="rounded-2xl border border-fuchsia-500/40 bg-[var(--ui-surface)] p-4 shadow-xs">
+        <div className="flex h-full flex-col justify-between gap-3 overflow-y-auto p-3 text-[var(--wf-ink)]">
+          <div className="flex flex-col gap-2.5">
+            <div className="wf-panel p-3.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="rounded-full bg-fuchsia-500/15 px-2.5 py-0.5 text-[10px] font-black text-fuchsia-500">
-                  趣味节目 · 第 {gameshowRoundIdx + 1}/{gameshowRounds.length} 轮
+                <span className="wf-keep-white rounded-full bg-[#c026d3] px-2.5 py-0.5 text-[10px] font-black text-white">
+                  趣味问答 · {gameshowRoundIdx + 1}/{gameshowRounds.length}
                 </span>
-                <span className="font-pixel-num text-xs font-black text-amber-500">
-                  本轮奖金 ₽{currentRound.rewardMoney}
+                <span className="font-pixel-num text-xs font-black text-[#e0760c]">
+                  ₽{currentRound.rewardMoney}
                   {currentRound.bonusHeldItem ? ' + 携带物' : ''}
                 </span>
               </div>
-              <h2 className="mt-2 text-base font-black text-[var(--ui-text)]">{currentRound.title}</h2>
-              <p className="mt-1 text-xs leading-relaxed text-[var(--ui-text-secondary)]">
-                {currentRound.desc}
-              </p>
+              <h2 className="mt-2 text-sm font-black text-[var(--wf-ink)]">哪只宝可梦种族值最高？</h2>
             </div>
 
             {gameshowDecision === 'playing' && (
-              <div className="flex flex-col gap-2">
-                {currentRound.options.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => handleGameshowPick(opt)}
-                    className="rounded-2xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-3.5 text-left transition active:scale-[0.99]"
-                  >
-                    <div className="text-sm font-bold text-[var(--ui-text)]">{opt.label}</div>
-                    {opt.desc && <div className="mt-0.5 text-xs text-[var(--ui-text-muted)]">{opt.desc}</div>}
-                  </button>
-                ))}
+              <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
+                {currentRound.options.map((opt) => {
+                  const spId = opt.id.startsWith('quiz_') ? opt.id.slice(5) : '';
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleGameshowPick(opt)}
+                      className="flex w-full items-center justify-between gap-2 py-2.5 text-left transition active:opacity-80"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        {spId && (
+                          <PokemonSprite
+                            speciesId={spId}
+                            alt={opt.label}
+                            variant="gen5"
+                            className="h-10 w-10 shrink-0"
+                          />
+                        )}
+                        <span className="truncate text-sm font-black text-[var(--wf-ink)]">{opt.label}</span>
+                      </div>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-[var(--wf-ink-muted)]" />
+                    </button>
+                  );
+                })}
               </div>
             )}
 
             {gameshowDecision === 'won_round' && (
-              <div className="rounded-2xl border border-emerald-500/45 bg-emerald-500/10 p-4 text-center">
-                <div className="text-base font-black text-emerald-500">回答正确</div>
-                <div className="font-pixel-num mt-1 text-sm font-bold text-[var(--ui-text)]">
-                  当前累计奖金：₽{gameshowWonMoney}
+              <div className="wf-panel p-4 text-center">
+                <div className="text-base font-black text-[#14998c]">回答正确！</div>
+                <div className="font-pixel-num mt-1 text-sm font-black text-[#e0760c]">
+                  ₽{gameshowWonMoney}
                   {currentRound.bonusHeldItem ? ' + 吃剩的东西' : ''}
                 </div>
-                <p className="mt-1 text-xs text-[var(--ui-text-muted)]">
-                  {hasNextRound
-                    ? `继续加码答对下一轮可赢 ₽${gameshowRounds[gameshowRoundIdx + 1].rewardMoney}，答错将回落至 ₽100。`
-                    : '已达成 3 连胜大满贯！'}
-                </p>
+                {hasNextRound && (
+                  <p className="mt-1 text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                    下轮 ₽{gameshowRounds[gameshowRoundIdx + 1].rewardMoney} · 答错回落 ₽100
+                  </p>
+                )}
               </div>
             )}
 
             {gameshowDecision === 'lost' && (
-              <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-center">
-                <div className="text-base font-black text-rose-500">回答有误</div>
-                <div className="font-pixel-num mt-1 text-xs text-[var(--ui-text-secondary)]">
-                  获得参与奖 ₽100
+              <div className="wf-panel p-4 text-center">
+                <div className="text-base font-black text-[#e11d48]">回答有误</div>
+                <div className="font-pixel-num mt-1 text-xs font-bold text-[var(--wf-ink-muted)]">
+                  参与奖 ₽100
                 </div>
               </div>
             )}
@@ -1724,9 +1734,9 @@ export function AdventureMapPage({
               <button
                 type="button"
                 onClick={() => finishGameshow(gameshowWonMoney, Boolean(currentRound.bonusHeldItem))}
-                className="theme-keep-dark h-11 rounded-xl bg-emerald-500 text-xs font-black text-slate-950"
+                className="wf-btn wf-btn-emerald h-11 text-xs"
               >
-                {hasNextRound ? `见好就收 (+₽${gameshowWonMoney})` : '领取大满贯奖励 →'}
+                {hasNextRound ? `收手 +₽${gameshowWonMoney}` : '领取大满贯 →'}
               </button>
               {hasNextRound && (
                 <button
@@ -1735,7 +1745,7 @@ export function AdventureMapPage({
                     setGameshowRoundIdx((r) => r + 1);
                     setGameshowDecision('playing');
                   }}
-                  className="theme-keep-dark h-11 rounded-xl border-b-[3px] border-fuchsia-800 bg-fuchsia-600 text-xs font-black text-white active:translate-y-[1px] active:border-b"
+                  className="wf-btn wf-btn-gold h-11 text-xs"
                 >
                   继续加码 →
                 </button>
@@ -1747,7 +1757,7 @@ export function AdventureMapPage({
             <button
               type="button"
               onClick={() => finishGameshow(100, false)}
-              className="h-11 w-full rounded-xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] text-xs font-bold text-[var(--ui-text)]"
+              className="wf-btn wf-btn-slate h-11 w-full text-xs"
             >
               领取 ₽100 离开
             </button>
@@ -1756,37 +1766,46 @@ export function AdventureMapPage({
       );
     }
 
+    const headerTitle = scout
+      ? 'Boss 侦察'
+      : labOffers
+        ? activeNodeData.labHasFallen
+          ? '阵亡伙伴重逢'
+          : '博士实验室'
+        : darkDealOffers
+          ? '暗黑交易'
+          : shrineContract
+            ? '古老神殿'
+            : activeNodeData.eventTitle || '特殊节点';
+
     return (
-      <div className="relative flex h-full flex-col justify-between gap-3 overflow-y-auto bg-[var(--ui-canvas)] p-4 text-[var(--ui-text)]">
-        <div className="flex flex-col gap-3">
-          <div className="rounded-2xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-4 shadow-xs">
-            <span className="rounded-full bg-purple-500/15 px-2.5 py-0.5 text-[10px] font-black text-purple-500">
-              {scout
-                ? 'Boss 侦察'
-                : labOffers
-                  ? activeNodeData.labHasFallen
-                    ? '实验室 · 阵亡重逢'
-                    : '博士实验室'
-                  : darkDealOffers
-                    ? '暗黑交易 · 3 选 1'
+      <div className="relative flex h-full flex-col justify-between gap-3 overflow-y-auto p-3 text-[var(--wf-ink)]">
+        <div className="flex flex-col gap-2.5">
+          {/* Compact Single-Line Event Header (Zero duplicate eyebrow+title, zero prose) */}
+          <div className="wf-panel flex items-center justify-between gap-2 px-3.5 py-2.5">
+            <h2 className="text-sm font-black text-[var(--wf-ink)]">{headerTitle}</h2>
+            <span className="font-pixel-num text-xs font-black text-[#e0760c]">
+              {labOffers
+                ? '3 选 1'
+                : darkDealOffers
+                  ? '护符 ↔ 诅咒'
+                  : scout
+                    ? `₽${run.money}`
                     : shrineContract
-                      ? '古老神殿'
-                      : '特殊节点'}
+                      ? '圣灰契约'
+                      : ''}
             </span>
-            <h2 className="mt-2 text-base font-black text-[var(--ui-text)]">{activeNodeData.eventTitle}</h2>
-            <p className="mt-1 text-xs leading-relaxed text-[var(--ui-text-secondary)]">
-              {activeNodeData.eventDesc}
-            </p>
-            {quizFeedback && (
-              <div className="mt-3 rounded-xl border border-amber-400/50 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-500">
-                {quizFeedback}
-              </div>
-            )}
           </div>
 
-          {/* DARK_DEAL: Authentic 3-Charm Graveyard Visual Cards */}
+          {quizFeedback && (
+            <div className="wf-panel !border-[#ff9421] px-3 py-2 text-xs font-black text-[#e0760c]">
+              {quizFeedback}
+            </div>
+          )}
+
+          {/* DARK_DEAL: Icon-First Charm ↔ Curse Comparison Panel */}
           {darkDealOffers && darkDealOffers.length > 0 && (
-            <div className="flex flex-col gap-2.5">
+            <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
               {darkDealOffers.map((offer) => (
                 <button
                   key={offer.id}
@@ -1802,36 +1821,42 @@ export function AdventureMapPage({
                       grantCurseId: offer.curseId,
                     })
                   }
-                  className="flex flex-col gap-1.5 rounded-2xl border border-purple-500/40 bg-[var(--ui-surface)] p-3.5 text-left shadow-xs transition active:scale-[0.99]"
+                  className="flex w-full flex-col gap-1.5 py-3 text-left transition active:opacity-80"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-black text-emerald-500">获得：{offer.charmNameZh}</span>
-                    <span className="rounded-md bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-500">
-                      附带：{offer.curseNameZh}
+                    <span className="flex items-center gap-1 text-xs font-black text-[#14998c]">
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                      {offer.charmNameZh}
+                    </span>
+                    <span className="rounded-full bg-[#ffe4e6] px-2 py-0.5 text-[10px] font-black text-[#be123c]">
+                      ↔ {offer.curseNameZh} +{offer.curseBonusPct}%
                     </span>
                   </div>
-                  <p className="text-xs text-[var(--ui-text-secondary)]">{offer.charmDescZh}</p>
-                  <p className="text-[11px] text-rose-500/90">
-                    代价：{offer.curseDescZh}（赏金 +{offer.curseBonusPct}%）
-                  </p>
+                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                    <span className="truncate font-medium text-[var(--wf-ink-muted)]">{offer.charmDescZh}</span>
+                    <span className="shrink-0 font-bold text-[#e11d48]">{offer.curseDescZh}</span>
+                  </div>
                 </button>
               ))}
             </div>
           )}
 
-          {/* SHRINE: Authentic Single High-Stakes Altar Contract */}
+          {/* SHRINE: Clean Icon-First Altar Contract */}
           {shrineContract && (
-            <div className="rounded-2xl border border-cyan-500/45 bg-[var(--ui-surface)] p-4 shadow-xs">
+            <div className="wf-panel flex flex-col gap-2.5 p-3.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-black text-cyan-500">{shrineContract.grantCharmNameZh}</span>
-                <span className="rounded-md bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-500">
-                  代价：{shrineContract.costCurseNameZh}
+                <span className="flex items-center gap-1.5 text-sm font-black text-[#14998c]">
+                  <Sparkles className="h-4 w-4" />
+                  {shrineContract.grantCharmNameZh}
+                </span>
+                <span className="rounded-full bg-[#ffe4e6] px-2 py-0.5 text-[10px] font-black text-[#be123c]">
+                  ↔ {shrineContract.costCurseNameZh}
                 </span>
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-[var(--ui-text-secondary)]">
-                {shrineContract.grantCharmDescZh}
-              </p>
-              <p className="mt-1 text-[11px] text-rose-500">{shrineContract.costCurseDescZh}</p>
+              <div className="flex flex-col gap-1 text-[11px]">
+                <div className="font-bold text-[var(--wf-ink)]">{shrineContract.grantCharmDescZh}</div>
+                <div className="font-bold text-[#e11d48]">代价：{shrineContract.costCurseDescZh}</div>
+              </div>
               <button
                 type="button"
                 disabled={Boolean(shrineContract.alreadyOwned)}
@@ -1853,50 +1878,98 @@ export function AdventureMapPage({
                     grantCurseId: shrineContract.costCurseId,
                   });
                 }}
-                className="theme-keep-dark mt-3 h-10 w-full rounded-xl bg-cyan-500 text-xs font-black text-slate-950 disabled:opacity-45"
+                className="wf-btn wf-btn-cyan h-10 w-full text-xs"
               >
-                {shrineContract.alreadyOwned ? '已持有圣灰庇佑' : '接受神殿契约'}
+                {shrineContract.alreadyOwned ? '已持有圣灰' : '接受神殿契约'}
               </button>
             </div>
           )}
 
-          {/* SIGN: Authentic Progressive Boss Intel (Free Specialty + Paid Lead/Ace) */}
+          {/* SIGN: Flat Single-Panel Progressive Boss Intel */}
           {scout && (
-            <div className="flex flex-col gap-2.5 rounded-2xl border border-amber-500/40 bg-[var(--ui-surface)] p-4 shadow-xs">
-              <div className="flex items-center gap-3">
-                <TrainerAvatar sprite={scout.trainerSprite} alt={scout.bossName} variant="boss" className="h-12 w-12" />
-                <div className="min-w-0">
-                  <div className="text-[10px] font-bold text-amber-500">{scout.stageLabel} 守关强敌</div>
-                  <div className="truncate text-sm font-black text-[var(--ui-text)]">{scout.bossName}</div>
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--ui-text-secondary)]">
-                    <span>阵容 {scout.teamSize} 只</span>
+            <div className="wf-panel divide-y divide-[var(--wf-border-card)] p-3.5">
+              <div className="flex items-center gap-3 pb-3">
+                <TrainerAvatar sprite={scout.trainerSprite} alt={scout.bossName} variant="boss" className="h-14 w-14" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="wf-keep-white rounded-full bg-[#ff9421] px-2 py-0.5 text-[9.5px] font-black text-white">
+                      {scout.stageLabel}
+                    </span>
                     {scout.specialtyType && <TypeBadge type={scout.specialtyType} size="xs" />}
+                  </div>
+                  <div className="mt-1 flex items-baseline justify-between gap-2">
+                    <span className="truncate text-sm font-black text-[var(--wf-ink)]">{scout.bossName}</span>
+                    <span className="font-pixel-num shrink-0 text-xs font-black text-[#e0760c]">
+                      {scout.teamSize} 只
+                    </span>
                   </div>
                 </div>
               </div>
 
               {/* Lead Intel Slot */}
               {scout.leadMon && (
-                scout.revealedLead ? (
-                  <div className="flex items-center gap-2.5 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-inset)] p-2.5">
+                <div className="py-2.5">
+                  {scout.revealedLead ? (
+                    <div className="flex items-center gap-2.5">
+                      <PokemonSprite
+                        speciesId={scout.leadMon.speciesId}
+                        dexNum={scout.leadMon.dexNum}
+                        variant="sky-gen9"
+                        className="h-12 w-12 shrink-0 object-contain"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded bg-[#e6faf7] px-1.5 py-0.5 text-[9.5px] font-black text-[#128a7e]">首发</span>
+                          <span className="truncate text-xs font-black text-[var(--wf-ink)]">
+                            {getSpeciesZh(scout.leadMon.speciesId, scout.leadMon.name)}
+                          </span>
+                          <span className="font-pixel-num text-[11px] font-black text-[#e0760c]">
+                            Lv.{scout.leadMon.level}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex gap-1">
+                          {scout.leadMon.types.map((t) => (
+                            <TypeBadge key={t} type={t} size="xs" />
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busyNodeAction || run.money < (scout.leadCost ?? 800)}
+                      onClick={() => handleBuySignIntel('lead')}
+                      className="wf-btn wf-btn-cyan h-10 w-full justify-between px-3 text-xs"
+                    >
+                      <span>侦察首发</span>
+                      <span className="font-pixel-num">₽{scout.leadCost ?? 800}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Ace Intel Slot */}
+              <div className="pt-2.5">
+                {scout.revealedAce ? (
+                  <div className="flex items-center gap-2.5">
                     <PokemonSprite
-                      speciesId={scout.leadMon.speciesId}
-                      dexNum={scout.leadMon.dexNum}
+                      speciesId={scout.aceMon.speciesId}
+                      dexNum={scout.aceMon.dexNum}
                       variant="sky-gen9"
                       className="h-12 w-12 shrink-0 object-contain"
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="text-[10px] font-bold text-sky-500">首发情报</div>
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="truncate text-xs font-black text-[var(--ui-text)]">
-                          {getSpeciesZh(scout.leadMon.speciesId, scout.leadMon.name)}
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded bg-[#ffe4e6] px-1.5 py-0.5 text-[9.5px] font-black text-[#be123c]">王牌</span>
+                        <span className="truncate text-xs font-black text-[var(--wf-ink)]">
+                          {getSpeciesZh(scout.aceMon.speciesId, scout.aceMon.name)}
                         </span>
-                        <span className="font-pixel-num text-[11px] font-bold text-amber-500">
-                          Lv.{scout.leadMon.level}
+                        <span className="font-pixel-num text-[11px] font-black text-[#e0760c]">
+                          Lv.{scout.aceMon.level}
                         </span>
                       </div>
                       <div className="mt-1 flex gap-1">
-                        {scout.leadMon.types.map((t) => (
+                        {scout.aceMon.types.map((t) => (
                           <TypeBadge key={t} type={t} size="xs" />
                         ))}
                       </div>
@@ -1905,63 +1978,25 @@ export function AdventureMapPage({
                 ) : (
                   <button
                     type="button"
-                    disabled={busyNodeAction || run.money < (scout.leadCost ?? 800)}
-                    onClick={() => handleBuySignIntel('lead')}
-                    className="flex items-center justify-between rounded-xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface-raised)] px-3 py-2.5 text-left text-xs font-bold text-[var(--ui-text)] disabled:opacity-45"
+                    disabled={busyNodeAction || run.money < (scout.aceCost ?? 1200)}
+                    onClick={() => handleBuySignIntel('ace')}
+                    className="wf-btn wf-btn-gold h-10 w-full justify-between px-3 text-xs"
                   >
-                    <span>侦察 Boss 首发宝可梦</span>
-                    <span className="font-pixel-num text-amber-500">₽{scout.leadCost ?? 800}</span>
+                    <span>侦察王牌</span>
+                    <span className="font-pixel-num">₽{scout.aceCost ?? 1200}</span>
                   </button>
-                )
-              )}
-
-              {/* Ace Intel Slot */}
-              {scout.revealedAce ? (
-                <div className="flex items-center gap-2.5 rounded-xl border border-rose-500/35 bg-rose-500/8 p-2.5">
-                  <PokemonSprite
-                    speciesId={scout.aceMon.speciesId}
-                    dexNum={scout.aceMon.dexNum}
-                    variant="sky-gen9"
-                    className="h-12 w-12 shrink-0 object-contain"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[10px] font-bold text-rose-500">王牌主力情报</div>
-                    <div className="flex items-baseline gap-1.5">
-                      <span className="truncate text-xs font-black text-[var(--ui-text)]">
-                        {getSpeciesZh(scout.aceMon.speciesId, scout.aceMon.name)}
-                      </span>
-                      <span className="font-pixel-num text-[11px] font-bold text-amber-500">
-                        Lv.{scout.aceMon.level}
-                      </span>
-                    </div>
-                    <div className="mt-1 flex gap-1">
-                      {scout.aceMon.types.map((t) => (
-                        <TypeBadge key={t} type={t} size="xs" />
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  disabled={busyNodeAction || run.money < (scout.aceCost ?? 1200)}
-                  onClick={() => handleBuySignIntel('ace')}
-                  className="flex items-center justify-between rounded-xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface-raised)] px-3 py-2.5 text-left text-xs font-bold text-[var(--ui-text)] disabled:opacity-45"
-                >
-                  <span>侦察 Boss 王牌主力</span>
-                  <span className="font-pixel-num text-amber-500">₽{scout.aceCost ?? 1200}</span>
-                </button>
-              )}
+                )}
+              </div>
             </div>
           )}
 
-          {/* LAB: 3-Pick Pokémon Visual Showcase (On-Demand Full-Party Swap Modal) */}
+          {/* LAB: Flat Single-Panel 3-Pick Showcase */}
           {labOffers && labOffers.length > 0 && (
-            <div className="flex flex-col gap-2.5">
+            <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
               {labOffers.map((offer) => (
                 <div
                   key={offer.uid}
-                  className="flex items-center justify-between gap-2.5 rounded-2xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-3 shadow-xs"
+                  className="flex items-center justify-between gap-2.5 py-2.5"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <PokemonSprite
@@ -1973,33 +2008,28 @@ export function AdventureMapPage({
                     />
                     <div className="min-w-0">
                       <div className="flex items-baseline gap-1.5">
-                        <span className="truncate text-sm font-black text-[var(--ui-text)]">
+                        <span className="truncate text-sm font-black text-[var(--wf-ink)]">
                           {offer.shiny ? '★ ' : ''}
                           {getSpeciesZh(offer.speciesId, offer.name)}
                         </span>
-                        <span className="font-pixel-num text-[11px] font-bold text-emerald-500">
+                        <span className="font-pixel-num text-[11px] font-black text-[#14998c]">
                           Lv.{offer.level}
                         </span>
                       </div>
-                      <div className="mt-0.5 text-[10px] text-[var(--ui-text-secondary)]">
-                        {getAbilityZh(offer.ability, offer.ability)} · {getNatureZh(offer.nature)}
-                      </div>
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        {offer.moves.slice(0, 4).map((mv) => (
-                          <span
-                            key={mv.id}
-                            className="rounded bg-[var(--ui-surface-inset)] px-1.5 py-0.5 text-[9px] text-[var(--ui-text-secondary)]"
-                          >
-                            {getMoveZh(mv.id, mv.name)}
-                          </span>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                        {offer.types.map((t) => (
+                          <TypeBadge key={t} type={t} size="xs" />
                         ))}
+                        <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                          {getAbilityZh(offer.ability, offer.ability)} · {getNatureZh(offer.nature)}
+                        </span>
                       </div>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleAdoptLabMon(offer)}
-                    className="theme-keep-dark h-10 shrink-0 rounded-xl bg-indigo-500 px-3 text-xs font-extrabold text-white active:bg-indigo-400"
+                    className="wf-btn wf-btn-cyan h-9 shrink-0 !rounded-lg px-3 text-xs"
                   >
                     {partyFull ? '替换' : '领养'}
                   </button>
@@ -2016,10 +2046,10 @@ export function AdventureMapPage({
               type="button"
               disabled={Boolean(quizFeedback)}
               onClick={() => handleEventOption(opt)}
-              className="flex flex-col rounded-2xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-3.5 text-left transition active:scale-[0.98] disabled:opacity-50"
+              className="wf-btn wf-btn-slate h-11 w-full justify-between px-3.5 text-xs"
             >
-              <span className="text-sm font-bold text-emerald-500">{opt.label}</span>
-              <span className="mt-0.5 text-xs text-[var(--ui-text-muted)]">{opt.desc}</span>
+              <span>{opt.label}</span>
+              {opt.desc && <span className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">{opt.desc}</span>}
             </button>
           ))}
         </div>
@@ -2027,21 +2057,19 @@ export function AdventureMapPage({
         {/* On-Demand Full-Party Swap Modal for Lab Adoption */}
         {pendingLabAdopt && (
           <div
-            className="fixed inset-0 z-40 flex items-end justify-center bg-slate-950/65 p-3 backdrop-blur-xs md:items-center"
+            className="fixed inset-0 z-40 flex items-end justify-center bg-[#0f172a]/55 p-3 backdrop-blur-[2px] md:items-center"
             onClick={() => setPendingLabAdopt(null)}
           >
             <div
-              className="w-full max-w-[410px] rounded-2xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-4 text-[var(--ui-text)] shadow-2xl"
+              className="wf-panel w-full max-w-[410px] p-4 text-[var(--wf-ink)]"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between border-b border-[var(--ui-border)] pb-2">
-                <span className="text-sm font-extrabold">
-                  队伍已满 · 选择要替换的队友
-                </span>
+              <div className="flex items-center justify-between border-b border-[var(--wf-border-card)] pb-2">
+                <span className="text-sm font-black">选择替换队友</span>
                 <button
                   type="button"
                   onClick={() => setPendingLabAdopt(null)}
-                  className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-raised)] px-2.5 py-1 text-[11px] font-bold text-[var(--ui-text-secondary)]"
+                  className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1 text-[11px]"
                 >
                   取消
                 </button>
@@ -2058,7 +2086,7 @@ export function AdventureMapPage({
                     hp={m.currentHp}
                     maxHp={m.maxHp}
                     onClick={() => handleAdoptLabMon(pendingLabAdopt, m.uid)}
-                    badge={<span className="font-sans text-[10px] font-bold text-indigo-400">替换</span>}
+                    badge={<span className="font-sans text-[10px] font-bold text-[#14998c]">替换</span>}
                   />
                 ))}
               </div>

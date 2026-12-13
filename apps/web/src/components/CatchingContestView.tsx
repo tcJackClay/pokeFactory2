@@ -5,6 +5,7 @@ import type { CatchingContestData, RunBag, RunState } from '@rogue/shared';
 import { Award, Compass, Sparkles } from 'lucide-react';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
 import { PokemonSprite } from './PokemonSprite';
+import { TypeBadge } from './TypeBadge';
 import { battleAudio } from '../utils/battleAudio';
 
 interface CatchingContestViewProps {
@@ -115,7 +116,10 @@ export function CatchingContestView({
           enemyName: `大赛目标 · ${getSpeciesZh(selectedCandidate.mon.speciesId, selectedCandidate.mon.name)}`,
           levelCap: run.levelCap,
           softLevelCap: run.softLevelCap ?? run.levelCap,
+          stage: run.stage,
+          speciesCatchCounts: run.speciesCatchCounts,
           overLevel: Boolean(run.configLab?.overLevel),
+          evGain: run.configLab?.evGain ?? true,
           doubles: false,
           maxPartySize: getMaxPartySize(run.activeCurses),
           activeCharms: run.activeCharms,
@@ -129,73 +133,67 @@ export function CatchingContestView({
 
   if (scoreSummary) {
     return (
-      <div className="flex h-full flex-col justify-between gap-4 bg-[var(--ui-canvas)] p-4 text-[var(--ui-text)]">
-        <div
-          className={`rounded-3xl border p-5 text-center ${
-            scoreSummary.wonPrize
-              ? 'border-amber-400/50 bg-amber-500/10'
-              : 'border-[var(--ui-border)] bg-[var(--ui-surface)]'
-          }`}
-        >
+      <div className="flex h-full flex-col justify-between gap-3 p-3 text-[var(--wf-ink)]">
+        <div className="wf-panel flex flex-col items-center gap-3 p-5 text-center">
           <Award
-            className={`mx-auto h-11 w-11 ${
-              scoreSummary.wonPrize ? 'text-amber-500' : 'text-[var(--ui-text-muted)]'
+            className={`h-11 w-11 ${
+              scoreSummary.wonPrize ? 'text-[#f59e0b]' : 'text-[var(--wf-ink-muted)]'
             }`}
           />
-          <h2 className="mt-2 text-lg font-black text-[var(--ui-text)]">
-            {scoreSummary.wonPrize ? '荣获大赛冠军' : '捕捉大赛结算'}
-          </h2>
-          <p className="mt-1 text-xs text-[var(--ui-text-secondary)]">参赛精灵：{scoreSummary.monName}</p>
-          <div className="mt-3 flex items-center justify-center gap-3">
-            <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-4 py-2">
-              <div className="text-[10px] text-[var(--ui-text-muted)]">评委得分</div>
-              <div className="font-pixel-num text-lg font-black text-amber-500">{scoreSummary.score}</div>
+          <div>
+            <h2 className="text-lg font-black text-[var(--wf-ink)]">
+              {scoreSummary.wonPrize ? '大赛冠军！' : '捕捉大赛结算'}
+            </h2>
+            <p className="mt-0.5 text-xs font-bold text-[var(--wf-ink-muted)]">{scoreSummary.monName}</p>
+          </div>
+          <div className="grid w-full grid-cols-2 divide-x divide-[var(--wf-border-card)] border-y border-[var(--wf-border-card)] py-2.5">
+            <div>
+              <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">得分</div>
+              <div className="font-pixel-num text-lg font-black text-[#e0760c]">{scoreSummary.score}</div>
             </div>
-            <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-4 py-2">
-              <div className="text-[10px] text-[var(--ui-text-muted)]">夺冠线</div>
-              <div className="font-pixel-num text-lg font-black text-emerald-500">{contestData.targetScore}</div>
+            <div>
+              <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">夺冠线</div>
+              <div className="font-pixel-num text-lg font-black text-[#14998c]">{contestData.targetScore}</div>
             </div>
           </div>
-          <p className="mt-3 text-xs font-semibold text-emerald-500">
+          <p className="text-xs font-black text-[#14998c]">
             {scoreSummary.wonPrize
-              ? '奖励：随机携带物 ×1、₽900'
-              : `参与奖：₽${scoreSummary.payload.moneyDelta}`}
+              ? '携带物 ×1 · +₽900'
+              : `+₽${scoreSummary.payload.moneyDelta}`}
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => onFinishContest(scoreSummary.payload)}
-          className="theme-keep-dark h-12 w-full rounded-2xl bg-emerald-500 text-sm font-black text-slate-950 active:bg-emerald-400"
+          className="wf-btn wf-btn-emerald h-12 w-full text-sm"
         >
-          领取奖励并继续 →
+          领取奖励 →
         </button>
       </div>
     );
   }
 
   return (
-    <div className="flex h-full flex-col justify-between gap-3.5 overflow-y-auto bg-[var(--ui-canvas)] p-4 text-[var(--ui-text)]">
-      <div className="flex flex-col gap-3">
-        <div className="rounded-2xl border border-lime-500/40 bg-[var(--ui-surface)] p-4 shadow-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1 rounded-full bg-lime-500/15 px-2.5 py-0.5 text-[10px] font-black text-lime-500">
-              <Compass className="h-3 w-3" />
-              捕捉大赛 · {contestData.contestBalls} 球
-            </span>
-            <span className="font-pixel-num text-xs font-black text-amber-500">
-              目标分 {contestData.targetScore}
-            </span>
+    <div className="flex h-full flex-col justify-between gap-3 overflow-y-auto p-3 text-[var(--wf-ink)]">
+      <div className="flex flex-col gap-2.5">
+        <div className="wf-panel flex items-center justify-between gap-2 p-3">
+          <div className="flex items-center gap-2">
+            <Compass className="h-5 w-5 shrink-0 text-[#16a34a]" />
+            <div>
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-sm font-black text-[var(--wf-ink)]">捕捉大赛</h2>
+                <TypeBadge type={contestData.themeType} size="xs" />
+                <span className="font-pixel-num text-[10px] font-black text-[#16a34a]">+80</span>
+              </div>
+              <div className="font-pixel-num text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                限 {contestData.contestBalls} 球 · 目标 {contestData.targetScore} 分
+              </div>
+            </div>
           </div>
-          <h2 className="mt-2 text-base font-black text-[var(--ui-text)]">
-            主题：{getTypeZh(contestData.themeType)}系 (+80)
-          </h2>
-          <p className="mt-1 text-xs leading-relaxed text-[var(--ui-text-secondary)]">
-            挑选 1 只候选精灵限时捕捉，达标可获随机携带物与 ₽900。
-          </p>
         </div>
 
-        <div className="flex flex-col gap-2.5">
+        <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
           {contestData.candidates.map((cand) => {
             const matchTheme = cand.types.includes(contestData.themeType);
             const estScore = cand.bst + cand.mon.level * 4 + (matchTheme ? 80 : 0) + (cand.mon.shiny ? 120 : 0);
@@ -204,13 +202,9 @@ export function CatchingContestView({
                 key={cand.id}
                 type="button"
                 onClick={() => setSelectedCandidate(cand)}
-                className={`flex items-center justify-between gap-3 rounded-2xl border p-3 text-left transition active:scale-[0.99] ${
-                  matchTheme
-                    ? 'border-lime-500/55 bg-lime-500/10'
-                    : 'border-[var(--ui-border)] bg-[var(--ui-surface)]'
-                }`}
+                className="flex w-full items-center justify-between gap-3 py-2.5 text-left transition active:opacity-85"
               >
-                <div className="flex min-w-0 items-center gap-3">
+                <div className="flex min-w-0 items-center gap-2.5">
                   <PokemonSprite
                     speciesId={cand.mon.speciesId}
                     dexNum={cand.mon.dexNum}
@@ -220,32 +214,25 @@ export function CatchingContestView({
                   />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="truncate text-sm font-black text-[var(--ui-text)]">
+                      <span className="truncate text-sm font-black text-[var(--wf-ink)]">
                         {cand.mon.shiny ? '★ ' : ''}
                         {getSpeciesZh(cand.mon.speciesId, cand.mon.name)}
                       </span>
-                      <span className="font-pixel-num text-xs font-bold text-emerald-500">
+                      <span className="font-pixel-num text-xs font-black text-[#14998c]">
                         Lv.{cand.mon.level}
                       </span>
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-1">
                       {cand.types.map((t) => (
-                        <span
-                          key={t}
-                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                            t === contestData.themeType
-                              ? 'theme-keep-dark bg-lime-400 text-slate-950'
-                              : 'bg-[var(--ui-surface-inset)] text-[var(--ui-text-secondary)]'
-                          }`}
-                        >
-                          {getTypeZh(t)}
-                        </span>
+                        <TypeBadge key={t} type={t} size="xs" />
                       ))}
-                      <span className="font-pixel-num text-[10px] text-amber-500">约 {estScore} 分</span>
+                      <span className="font-pixel-num text-[10.5px] font-black text-[#e0760c]">
+                        ≈{estScore}分
+                      </span>
                     </div>
                   </div>
                 </div>
-                <span className="theme-keep-dark flex shrink-0 items-center gap-1 rounded-xl bg-lime-400 px-3 py-1.5 text-xs font-black text-slate-950">
+                <span className="wf-btn wf-btn-emerald h-8 shrink-0 gap-1 !rounded-lg px-3 text-xs">
                   <Sparkles className="h-3.5 w-3.5" />
                   挑战
                 </span>
@@ -265,9 +252,9 @@ export function CatchingContestView({
             moneyDelta: 0,
           })
         }
-        className="h-11 w-full rounded-xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] text-xs font-bold text-[var(--ui-text-secondary)]"
+        className="wf-btn wf-btn-slate h-11 w-full text-xs"
       >
-        放弃离开
+        离开
       </button>
     </div>
   );

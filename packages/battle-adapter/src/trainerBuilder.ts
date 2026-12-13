@@ -788,7 +788,7 @@ export function generateGameshowQuiz(
       ? {
           id: `quiz_${sp.id}`,
           label: `${zh}（${sp.types.map((t) => getTypeZh(t)).join('/')}）`,
-          desc: '选择此宝可梦作为答案',
+          desc: '',
           moneyDelta: 1400,
           grantHeldItem: rewardItem,
           isQuizCorrect: true,
@@ -796,15 +796,15 @@ export function generateGameshowQuiz(
       : {
           id: `quiz_${sp.id}`,
           label: `${zh}（${sp.types.map((t) => getTypeZh(t)).join('/')}）`,
-          desc: '选择此宝可梦作为答案',
+          desc: '',
           moneyDelta: 250,
           isQuizCorrect: false,
         };
   });
 
   return {
-    title: '宝可梦趣味问答台（Gameshow）',
-    desc: '主持人提问：「以下三只宝可梦中，哪一只的【种族值总和（BST）】最高？」答对可赢取 ₽1400 与随机战术携带道具！',
+    title: '趣味问答',
+    desc: '选出种族值（BST）最高的宝可梦',
     options,
   };
 }

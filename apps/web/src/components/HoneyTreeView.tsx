@@ -62,9 +62,9 @@ export function HoneyTreeView({
   const [inBattle, setInBattle] = useState(false);
   const [logs, setLogs] = useState<string[]>(() => {
     const monName = getSpeciesZh(honeyTree.attractedMon.speciesId, honeyTree.attractedMon.name);
-    const list = [`甜蜜树散发出浓郁香气，野生 ${monName} 被吸引了过来。`];
+    const list = [`吸引野生 ${monName}`];
     if (honeyTree.activeBaitType) {
-      list.unshift(`上次涂抹的 ${getTypeZh(honeyTree.activeBaitType)}系宝可方块正在生效。`);
+      list.unshift(`生效诱饵：${getTypeZh(honeyTree.activeBaitType)}系`);
     }
     return list;
   });
@@ -99,16 +99,10 @@ export function HoneyTreeView({
       if (data.attractedMon) {
         setCurrentMon(data.attractedMon);
         const name = getSpeciesZh(data.attractedMon.speciesId, data.attractedMon.name);
-        setLogs((prev) => [
-          ...prev,
-          `涂抹 ${getTypeZh(targetType)}系宝可方块，吸引来野生 ${name}（下次甜蜜树同样生效）。`,
-        ]);
+        setLogs((prev) => [...prev, `涂抹${getTypeZh(targetType)}方块 · 吸引 ${name}`]);
         setTab('encounter');
       } else {
-        setLogs((prev) => [
-          ...prev,
-          `已为下次甜蜜树预涂 ${getTypeZh(targetType)}系宝可方块。`,
-        ]);
+        setLogs((prev) => [...prev, `预涂${getTypeZh(targetType)}方块`]);
       }
     } finally {
       setBusy(false);
@@ -127,7 +121,10 @@ export function HoneyTreeView({
           enemyName: `野生 ${getSpeciesZh(currentMon.speciesId, currentMon.name)}`,
           levelCap: run.levelCap,
           softLevelCap: run.softLevelCap ?? run.levelCap,
+          stage: run.stage,
+          speciesCatchCounts: run.speciesCatchCounts,
           overLevel: Boolean(run.configLab?.overLevel),
+          evGain: run.configLab?.evGain ?? true,
           doubles: false,
           maxPartySize: getMaxPartySize(run.activeCurses),
           activeCharms: run.activeCharms,
@@ -207,10 +204,10 @@ export function HoneyTreeView({
                 type="button"
                 aria-pressed={tab === 'encounter'}
                 onClick={() => setTab('encounter')}
-                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-bold transition ${
+                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                   tab === 'encounter'
-                    ? 'border-b-2 border-amber-400 bg-[var(--ui-surface-raised)] text-[var(--ui-text)] shadow-sm'
-                    : 'text-[var(--ui-text-muted)]'
+                    ? 'border-b-2 border-[#ff9421] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
+                    : 'text-[var(--wf-ink-muted)]'
                 }`}
               >
                 <Swords className="h-3.5 w-3.5" />
@@ -220,10 +217,10 @@ export function HoneyTreeView({
                 type="button"
                 aria-pressed={tab === 'bait'}
                 onClick={() => setTab('bait')}
-                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-bold transition ${
+                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                   tab === 'bait'
-                    ? 'border-b-2 border-emerald-400 bg-[var(--ui-surface-raised)] text-[var(--ui-text)] shadow-sm'
-                    : 'text-[var(--ui-text-muted)]'
+                    ? 'border-b-2 border-[#1fc3b3] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
+                    : 'text-[var(--wf-ink-muted)]'
                 }`}
               >
                 <Sparkles className="h-3.5 w-3.5" />
@@ -233,10 +230,10 @@ export function HoneyTreeView({
                 type="button"
                 aria-pressed={tab === 'pokemon'}
                 onClick={() => setTab('pokemon')}
-                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-bold transition ${
+                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                   tab === 'pokemon'
-                    ? 'border-b-2 border-sky-400 bg-[var(--ui-surface-raised)] text-[var(--ui-text)] shadow-sm'
-                    : 'text-[var(--ui-text-muted)]'
+                    ? 'border-b-2 border-[#0ea5e9] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
+                    : 'text-[var(--wf-ink-muted)]'
                 }`}
               >
                 <PixelIcon name="swap" className="h-4 w-4" />
@@ -245,7 +242,7 @@ export function HoneyTreeView({
               <button
                 type="button"
                 onClick={onLeaveTree}
-                className="theme-keep-dark flex h-9 items-center justify-center gap-1 rounded-lg bg-emerald-500 text-xs font-black text-slate-950 shadow-sm active:opacity-90"
+                className="wf-btn wf-btn-emerald h-9 !rounded-lg gap-1 text-xs"
               >
                 离开 »
               </button>
@@ -253,25 +250,23 @@ export function HoneyTreeView({
           }
         >
           {tab === 'encounter' && (
-            <div className="flex flex-col gap-2.5">
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-3">
+            <div className="flex flex-col gap-2">
+              <div className="wf-panel flex items-center justify-between gap-3 p-3">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-inset)]">
-                    <PokemonSprite
-                      speciesId={currentMon.speciesId}
-                      dexNum={currentMon.dexNum}
-                      shiny={currentMon.shiny}
-                      variant="sky-gen9"
-                      className="h-11 w-11 object-contain"
-                    />
-                  </div>
+                  <PokemonSprite
+                    speciesId={currentMon.speciesId}
+                    dexNum={currentMon.dexNum}
+                    shiny={currentMon.shiny}
+                    variant="sky-gen9"
+                    className="h-12 w-12 shrink-0 object-contain"
+                  />
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-1.5">
-                      <span className="truncate text-sm font-black text-[var(--ui-text)]">
+                      <span className="truncate text-sm font-black text-[var(--wf-ink)]">
                         {currentMon.shiny ? '★ ' : ''}
                         {getSpeciesZh(currentMon.speciesId, currentMon.name)}
                       </span>
-                      <span className="font-pixel-num text-xs font-bold text-amber-500">
+                      <span className="font-pixel-num text-xs font-black text-[#e0760c]">
                         Lv.{currentMon.level}
                       </span>
                     </div>
@@ -285,47 +280,40 @@ export function HoneyTreeView({
                 <button
                   type="button"
                   onClick={() => setInBattle(true)}
-                  className="theme-keep-dark h-10 shrink-0 rounded-xl border-b-[3px] border-rose-800 bg-[var(--ui-accent)] px-4 text-xs font-black text-white shadow active:translate-y-[1px] active:border-b"
+                  className="wf-btn wf-btn-gold h-10 shrink-0 px-4 text-xs"
                 >
-                  发起遭遇
+                  遭遇
                 </button>
               </div>
               <button
                 type="button"
                 onClick={() => setTab('bait')}
-                className="flex items-center justify-between rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-raised)] px-3 py-2.5 text-left text-xs font-bold text-[var(--ui-text)] active:opacity-85"
+                className="wf-btn wf-btn-slate h-10 w-full justify-between px-3 text-xs"
               >
-                <span>涂抹属性宝可方块（吸引指定属性）</span>
-                <span className="text-amber-500">选择属性 →</span>
+                <span>涂抹属性方块</span>
+                <span className="text-[#e0760c]">切换 →</span>
               </button>
             </div>
           )}
 
           {tab === 'bait' && (
-            <div className="flex flex-col gap-2">
-              <div className="grid grid-cols-5 gap-1.5">
-                {POKEBLOCK_TYPES.map((tp) => {
-                  const selected = activeBait === tp;
-                  return (
-                    <button
-                      key={tp}
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handleSmearPokeblock(tp)}
-                      className={`flex h-10 items-center justify-center rounded-xl border text-xs font-bold transition active:scale-95 disabled:opacity-45 ${
-                        selected
-                          ? 'border-amber-400 bg-amber-500/20 text-amber-500'
-                          : 'border-[var(--ui-border)] bg-[var(--ui-surface-raised)] text-[var(--ui-text)]'
-                      }`}
-                    >
-                      {getTypeZh(tp)}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="text-[11px] text-[var(--ui-text-muted)]">
-                首次涂抹立即重随当前甜蜜树精灵，同时影响下一棵甜蜜树的吸引属性。
-              </p>
+            <div className="grid grid-cols-5 gap-1.5">
+              {POKEBLOCK_TYPES.map((tp) => {
+                const selected = activeBait === tp;
+                return (
+                  <button
+                    key={tp}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleSmearPokeblock(tp)}
+                    className={`wf-btn h-10 !rounded-xl text-xs ${
+                      selected ? 'wf-btn-gold' : 'wf-btn-slate'
+                    }`}
+                  >
+                    {getTypeZh(tp)}
+                  </button>
+                );
+              })}
             </div>
           )}
 
