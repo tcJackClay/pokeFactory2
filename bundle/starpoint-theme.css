@@ -833,9 +833,14 @@ body:before {
 }
 
 .side-nav > button,
-.side-nav > .nav-grp {
+.side-nav > button.active,
+.side-nav > .nav-grp,
+.side-nav > .nav-grp > .nav-grp-h,
+.side-nav > .nav-grp > .nav-grp-h.active,
+.side-nav > .nav-grp.sheet > .nav-grp-h {
   flex: 1 1 0 !important;
   min-width: 0 !important;
+  max-width: none !important;
 }
 
 .side-nav > button,
@@ -1153,8 +1158,22 @@ body:before {
   border-radius: 14px !important;
   border: 1.5px solid var(--wf-border-panel) !important;
   background: var(--wf-bg-panel) !important;
+  color: var(--wf-ink) !important;
   box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3), 0 4px 10px rgba(0, 0, 0, 0.16) !important;
   padding: 9px 11px !important;
+}
+.rq-bar .rq-row b,
+.rq-bar .rq-head,
+.rq-bar .rq-head b,
+.rq-bar .rq-head strong,
+.rq-bar .rq-title {
+  color: var(--wf-ink) !important;
+}
+.rq-bar .rq-row small,
+.rq-bar .rq-head small,
+.rq-bar .rq-sub,
+.rq-bar .rq-count {
+  color: var(--wf-ink-muted) !important;
 }
 .rq-bar.full {
   border-color: var(--wf-amber) !important;
@@ -1238,6 +1257,21 @@ body:before {
 }
 .rq-hq-eyebrow {
   color: var(--wf-accent-ink) !important;
+}
+.rq-hq-hero b,
+.rq-hq-hero strong {
+  color: var(--wf-amber-ink) !important;
+}
+.rq-hq-hero h2,
+.rq-hq-hero h3,
+.rq-hq-card b,
+.rq-hq-card .rq-hq-num {
+  color: var(--wf-ink) !important;
+}
+.rq-hq-hero p,
+.rq-hq-card small,
+.rq-hq-card p {
+  color: var(--wf-ink-muted) !important;
 }
 .rq-hq-card {
   border-radius: 14px !important;
@@ -1734,6 +1768,14 @@ body:before {
 
 /* Rocket Black Market & Shop */
 .rm-panel { --c: var(--wf-accent); }
+.rm-wallet {
+  background: var(--wf-amber-soft) !important;
+  border: 1.5px solid var(--wf-amber-border) !important;
+  color: var(--wf-amber-ink) !important;
+}
+.rm-wallet b {
+  color: var(--wf-amber-ink) !important;
+}
 .rm-em { font-size: 22px; line-height: 1; flex: none; }
 .rm-today-tag { color: var(--wf-amber-ink); font-size: 10px; font-weight: 800; }
 .rm-sec-title { margin: 8px 0 4px; font-size: 13px; font-weight: 800; color: var(--wf-ink); }
@@ -1742,12 +1784,19 @@ body:before {
 .rm-bar { background: var(--wf-bg-sunken) !important; }
 .rm-bar > i { background: linear-gradient(90deg, var(--wf-accent-dark), var(--wf-accent-bright)) !important; }
 .rm-tabs {
-  overflow-x: auto !important;
-  flex-wrap: nowrap !important;
-  scrollbar-width: none;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  overflow-x: visible !important;
+  gap: 4px !important;
 }
-.rm-tabs::-webkit-scrollbar { display: none; }
-.rm-tab { flex: 0 0 auto !important; white-space: nowrap !important; padding: 6px 10px !important; font-size: 12px !important; }
+.rm-tab {
+  flex: 1 1 auto !important;
+  min-width: 72px !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  padding: 5px 8px !important;
+  font-size: 11.5px !important;
+}
 
 /* Abilities / Held Items / Natures / Mega Gear modals */
 .nat-sub.hid { color: var(--wf-violet-ink) !important; }
@@ -1823,5 +1872,220 @@ body:before {
 
 /* Rocket Story Modal close button */
 .rq-story-x { padding: 3px 8px !important; font-size: 11px !important; }
+
+/* ---------- 10. Modals, Secondary Screens & Dual-Theme Polish ---------- */
+
+/* 10a. Eliminate html.px stepped 8-bit pseudo-borders across in-app & modal buttons */
+:root.px #app .btn:not(#_)::before,
+:root.px #app .btn:not(#_)::after,
+:root.px .modal-root .btn:not(#_)::before,
+:root.px .modal-root .btn:not(#_)::after,
+:root.px .modal-root .dc-x:not(#_)::before,
+:root.px .modal-root .dc-x:not(#_)::after,
+:root.px .modal-root .dc-candy:not(#_)::before,
+:root.px .modal-root .dc-candy:not(#_)::after,
+:root.px #app .mp-go:not(#_)::before,
+:root.px #app .mp-go:not(#_)::after,
+:root.px #app .fx-skip:not(#_)::before,
+:root.px #app .fx-skip:not(#_)::after {
+  display: none !important;
+}
+:root.px #app .btn:not(#_),
+:root.px .modal-root .btn:not(#_),
+:root.px #app .mp-go:not(#_),
+:root.px .modal-root .dc-candy:not(#_) {
+  text-transform: none !important;
+  letter-spacing: 0.01em !important;
+  text-shadow: none !important;
+}
+:root.px .modal-root .dc-x:not(#_),
+.modal-root .dc-x {
+  --bc: var(--wf-border-card);
+  border-radius: 9px !important;
+  border: 1.5px solid var(--wf-border-card) !important;
+  background: var(--wf-bg-card) !important;
+  color: var(--wf-ink) !important;
+}
+
+/* 10b. Pokédex Overview Donut & Region Progress Bars (Dark + Light) */
+#screen-pokedex .dex-ring {
+  --rc1: var(--wf-accent) !important;
+  --rc2: var(--wf-amber) !important;
+}
+#screen-pokedex.shiny-mode .dex-ring {
+  --rc1: var(--wf-amber) !important;
+  --rc2: var(--wf-amber-ink) !important;
+}
+#screen-pokedex .dex-ring > div {
+  background: var(--wf-bg-panel) !important;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.35) !important;
+}
+:root[data-theme="light"] #screen-pokedex .dex-ring > div {
+  box-shadow: inset 0 2px 6px rgba(35, 43, 56, 0.12) !important;
+}
+#screen-pokedex .dex-ring b,
+#screen-pokedex .drb b {
+  color: var(--wf-ink) !important;
+}
+#screen-pokedex .drb .drb-bar,
+#screen-pokedex .drb .bar {
+  background: var(--wf-bg-sunken) !important;
+}
+#screen-pokedex .drb .drb-bar > i,
+#screen-pokedex .drb .bar > i,
+#screen-pokedex .drb .bar > div,
+#screen-pokedex .drb i[style] {
+  background: linear-gradient(90deg, var(--wf-accent-dark), var(--wf-accent-bright)) !important;
+}
+
+/* 10c. Core Modals (DexCard, Settings, Trainer Card, Story Overlay) Locked to 430px */
+.modal-root,
+.rq-story-back {
+  position: fixed !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: min(100%, var(--phone-w, 430px)) !important;
+  max-width: var(--phone-w, 430px) !important;
+  margin-inline: auto !important;
+  padding: 12px !important;
+  box-sizing: border-box !important;
+}
+.modal.gd-modal.opt-modal {
+  --c: var(--wf-accent) !important;
+}
+.dexcard .inner,
+.modal .inner {
+  background: var(--wf-bg-panel) !important;
+  color: var(--wf-ink) !important;
+  border: 1.5px solid var(--wf-border-panel) !important;
+  border-radius: 14px !important;
+}
+.dexcard .dc-fact,
+.dexcard .gt-tile,
+.dexcard .dc-move {
+  background: var(--wf-bg-card) !important;
+  border: 1.5px solid var(--wf-border-card) !important;
+  border-radius: 10px !important;
+  color: var(--wf-ink) !important;
+}
+.dexcard .dc-fact:hover,
+.dexcard .gt-tile:hover {
+  border-color: var(--wf-accent) !important;
+}
+.dexcard .xpbar,
+.dexcard .dc-xp {
+  background: var(--wf-bg-sunken) !important;
+  border-color: var(--wf-border-panel) !important;
+}
+.dexcard .xpbar > div,
+.dexcard .dc-xp > i,
+.dexcard .dc-xp > div {
+  background: linear-gradient(90deg, var(--wf-emerald-mid), var(--wf-emerald)) !important;
+}
+:root[data-theme="light"] #screen-adventure .bag-cell .qty,
+:root[data-theme="light"] #screen-adventure .bag-cell b,
+:root[data-theme="light"] #screen-adventure .bag-cell small {
+  color: var(--wf-ink) !important;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.9) !important;
+}
+.opt-modal .op-row,
+.opt-modal .op-card,
+.modal .cl-sv {
+  background: var(--wf-bg-card) !important;
+  color: var(--wf-ink) !important;
+  border: 1.5px solid var(--wf-border-card) !important;
+  border-radius: 12px !important;
+  transition: border-color 140ms ease !important;
+}
+.modal input,
+.modal select,
+#app input[type="text"],
+#app input[type="search"],
+#app select {
+  background: var(--wf-bg-sunken) !important;
+  color: var(--wf-ink) !important;
+  border: 1.5px solid var(--wf-border-card) !important;
+  border-radius: 10px !important;
+}
+:root[data-theme="light"] .modal input,
+:root[data-theme="light"] .modal select,
+:root[data-theme="light"] #app input[type="text"],
+:root[data-theme="light"] #app input[type="search"],
+:root[data-theme="light"] #app select {
+  background: var(--wf-bg-card) !important;
+}
+
+/* 10d. Secondary Screens: Pension, Casino, Friends/Trade, Achievements, Mega Gems, Shop */
+.pen-mini {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: min(100%, var(--phone-w, 430px)) !important;
+  max-width: var(--phone-w, 430px) !important;
+  margin-inline: auto !important;
+  background: var(--wf-bg-panel) !important;
+  border-bottom: 1.5px solid var(--wf-border-panel) !important;
+}
+#screen-pension .egg-mon,
+#screen-pension .pen-slot,
+#screen-pension .pen-card,
+#screen-casino .cas-card,
+#screen-casino .cas-box,
+#screen-friends .fr-card,
+#screen-trade .tr-card,
+#screen-achievements .ach-card,
+#screen-achievements .ach-cat,
+#screen-gems .gem-card,
+#screen-shop .sh-card,
+#screen-shop .sh-item {
+  background: var(--wf-bg-card) !important;
+  border: 1.5px solid var(--wf-border-card) !important;
+  border-radius: 12px !important;
+  color: var(--wf-ink) !important;
+}
+#screen-achievements .ach-cbar {
+  background: var(--wf-bg-sunken) !important;
+}
+#screen-achievements .ach-cbar > i,
+#screen-achievements .ach-cbar > div {
+  background: linear-gradient(90deg, var(--wf-accent-dark), var(--wf-accent-bright)) !important;
+}
+
+/* 10e. Light Mode Harmonization Across All In-Game Screens */
+:root[data-theme="light"] #screen-map .mp-row {
+  background: var(--wf-bg-card) !important;
+  color: var(--wf-ink) !important;
+  box-shadow: 0 2px 0 rgba(164, 176, 192, 0.34) !important;
+}
+:root[data-theme="light"] .act-card .act-veil {
+  background: linear-gradient(90deg, rgba(28, 36, 48, 0.84) 0%, rgba(28, 36, 48, 0.48) 65%, rgba(28, 36, 48, 0.22) 100%) !important;
+}
+:root[data-theme="light"] .act-card .act-title,
+:root[data-theme="light"] .act-card .act-sub {
+  color: #f4f7fa !important;
+}
+:root[data-theme="light"] .rq-hq-av,
+:root[data-theme="light"] .rq-story-av {
+  background: radial-gradient(circle at 50% 35%, rgba(76, 111, 140, 0.24), rgba(226, 232, 240, 0.94)) !important;
+}
+:root[data-theme="light"] .rq-hq-hero,
+:root[data-theme="light"] .rq-hq-card,
+:root[data-theme="light"] .rq-bar {
+  box-shadow: 0 2px 0 rgba(164, 176, 192, 0.38), 0 5px 12px rgba(35, 43, 56, 0.08) !important;
+}
+:root[data-theme="light"] .cp-boss-card,
+:root[data-theme="light"] .cp-arm-card,
+:root[data-theme="light"] .cp-room-row,
+:root[data-theme="light"] .cp-box,
+:root[data-theme="light"] .cp-sched-banner {
+  box-shadow: 0 2px 0 rgba(164, 176, 192, 0.34);
+}
+:root[data-theme="light"] .modal {
+  box-shadow: 0 14px 36px rgba(35, 43, 56, 0.22) !important;
+}
+
 
 
