@@ -1,0 +1,1515 @@
+import { useId, useMemo, useRef, useState } from 'react';
+import {
+  getPokedexVariantByKey,
+  getSpeciesZh,
+  POKEDEX_VARIANTS,
+} from '@rogue/assets';
+import { getDexSpeciesById, type StarterBlindBoxOption } from '@rogue/battle-adapter';
+import {
+  CAMPAIGNS_CATALOG,
+  CHARMS_CATALOG,
+  CURSES_CATALOG,
+  getBountyMultiplier,
+  getCampaignById,
+  getHubUpgradeById,
+  getMaxFlaskCharges,
+  getMaxStartCharms,
+  getTownDistrictById,
+  getTownDistrictStatus,
+  hasHubUpgrade,
+  HUB_UPGRADES_CATALOG,
+  TOWN_DISTRICTS_CATALOG,
+  TOWN_STYLES_CATALOG,
+} from '@rogue/core';
+import type {
+  DifficultyPreset,
+  HubUpgradeDefinition,
+  HubUpgradeId,
+  PlayerProfile,
+  RunLaunchConfig,
+  TownDistrictId,
+  TownDistrictStatus,
+  TownStyleId,
+} from '@rogue/shared';
+import {
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  Coins,
+  Dices,
+  Droplets,
+  Hammer,
+  Lock,
+  Sparkles,
+} from 'lucide-react';
+import { InitialStarterModal } from '../components/InitialStarterModal';
+import { ItemSprite } from '../components/ItemSprite';
+import { PokemonSprite } from '../components/PokemonSprite';
+import { WfSegment } from '../components/WfUi';
+import { battleAudio } from '../utils/battleAudio';
+
+const DIFFICULTIES: Array<{ id: DifficultyPreset; label: string; activeBtn: string }> = [
+  { id: 'EASY', label: '简单', activeBtn: 'wf-btn wf-btn-emerald' },
+  { id: 'AVERAGE', label: '普通', activeBtn: 'wf-btn wf-btn-cyan' },
+  { id: 'HARD', label: '困难', activeBtn: 'wf-btn wf-btn-gold' },
+  { id: 'BRUTAL', label: '残酷', activeBtn: 'wf-btn wf-btn-danger' },
+];
+
+type StateFilter = 'ALL' | TownDistrictStatus;
+
+interface TownPageProps {
+  profile: PlayerProfile | null;
+  ensureProfile: () => Promise<PlayerProfile | null>;
+  onProfileUpdated: (profile: PlayerProfile) => void;
+  launchConfig: RunLaunchConfig;
+  onLaunchConfigChange: (next: RunLaunchConfig) => void;
+  onGoPcBox: () => void;
+  onGoAdventure?: () => void;
+}
+
+interface AccessibleSwitchRowProps {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  accentCls: string;
+  onChange: (next: boolean) => void;
+}
+
+function AccessibleSwitchRow({
+  label,
+  hint,
+  checked,
+  accentCls,
+  onChange,
+}: AccessibleSwitchRowProps) {
+  const inputId = useId();
+  return (
+    <label
+      htmlFor={inputId}
+      className="flex cursor-pointer items-center justify-between gap-2 py-1.5 select-none"
+    >
+      <span className="flex min-w-0 items-baseline gap-1.5">
+        <span className="text-xs font-bold text-[var(--ui-text)]">{label}</span>
+        {hint && <span className="truncate text-[10px] text-[var(--ui-text-muted)]">{hint}</span>}
+      </span>
+      <span className="relative inline-flex h-5 w-9 shrink-0 items-center">
+        <input
+          id={inputId}
+          type="checkbox"
+          role="switch"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          className="peer sr-only"
+        />
+        <span
+          className={`h-5 w-9 rounded-full border transition peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-amber-400 ${
+            checked
+              ? accentCls
+              : 'border-[var(--ui-border-strong)] bg-[var(--ui-surface-raised)]'
+          }`}
+        />
+        <span
+          className={`pointer-events-none absolute left-0.5 h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+            checked ? 'translate-x-4' : 'translate-x-0'
+          }`}
+        />
+      </span>
+    </label>
+  );
+}
+
+interface UpgradeBranchGroup {
+  branchId: string;
+  branchZh: string;
+  items: HubUpgradeDefinition[];
+}
+
+function groupUpgradesByBranch(upgrades: HubUpgradeDefinition[]): UpgradeBranchGroup[] {
+  const map = new Map<string, UpgradeBranchGroup>();
+  for (const u of upgrades) {
+    let group = map.get(u.branchId);
+    if (!group) {
+      group = { branchId: u.branchId, branchZh: u.branchZh, items: [] };
+      map.set(u.branchId, group);
+    }
+    group.items.push(u);
+  }
+  return Array.from(map.values()).map((g) => ({
+    ...g,
+    items: [...g.items].sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1)),
+  }));
+}
+
+/**
+ * Town Page (冒险城镇):
+ * - Explicit 3-State Building Lifecycle:
+ *   1. BUILT (使用): Built & usable, supports multi-branch upgrade directions (升级方向).
+ *   2. BUILDABLE (待建造): Unlock prerequisite met, waiting to construct with supplies & money.
+ *   3. LOCKED (待解锁): Prerequisite district not yet built, displays clear unlock path.
+ * - Inline Accordion Expansion directly beneath each horizontal authentic GBA pixel building card
+ *   (zero modal popups for buildings).
+ */
+export function TownPage({
+  profile,
+  ensureProfile,
+  onProfileUpdated,
+  launchConfig,
+  onLaunchConfigChange,
+  onGoPcBox,
+  onGoAdventure,
+}: TownPageProps) {
+  const tabBaseId = useId();
+  const cardContainerRefs = useRef<Partial<Record<TownDistrictId, HTMLDivElement | null>>>({});
+
+  const [isNight, setIsNight] = useState(false);
+  const [quoteIdx, setQuoteIdx] = useState(0);
+  const [stateFilter, setStateFilter] = useState<StateFilter>('ALL');
+  const [expandedDistrictId, setExpandedDistrictId] = useState<TownDistrictId | null>(null);
+  const [expandedTab, setExpandedTab] = useState<'use' | 'upgrade'>('use');
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [dexQuery, setDexQuery] = useState('');
+  const [randomStarterOpen, setRandomStarterOpen] = useState(false);
+  const [focusedBadge, setFocusedBadge] = useState<{
+    kind: 'charm' | 'curse';
+    nameZh: string;
+    descZh: string;
+    bonusText?: string;
+  } | null>(null);
+
+  const supplies = profile?.buildingSupplies ?? 0;
+  const money = profile?.money ?? 0;
+  const builtSet = useMemo(() => new Set(profile?.hubUpgrades ?? []), [profile?.hubUpgrades]);
+  const activeStyleId: TownStyleId = profile?.townStyle ?? 'wooden';
+
+  const maxStartCharms = getMaxStartCharms(profile?.hubUpgrades);
+  const maxFlaskCharges = getMaxFlaskCharges(profile?.hubUpgrades);
+  const bountyMult = getBountyMultiplier(
+    launchConfig.selectedCharms,
+    launchConfig.selectedCurses
+  );
+  const activeCampaign = getCampaignById(launchConfig.campaignId);
+  const activeDexVariant = getPokedexVariantByKey(launchConfig.pokedexVariant);
+  const filteredDexVariants = useMemo(() => {
+    const kw = dexQuery.trim().toLowerCase();
+    return kw
+      ? POKEDEX_VARIANTS.filter((v) => v.nameZh.toLowerCase().includes(kw))
+      : POKEDEX_VARIANTS;
+  }, [dexQuery]);
+
+  const ownedChoices = useMemo(() => {
+    const ids = Array.from(new Set(profile?.safariSpeciesIds ?? []));
+    const shinySet = new Set(profile?.shinySafariSpeciesIds ?? []);
+    return ids.map((id) => {
+      const dex = getDexSpeciesById(id);
+      return {
+        id,
+        dexNum: dex?.num ?? 0,
+        zhName: getSpeciesZh(id, dex?.name ?? id),
+        shiny: shinySet.has(id),
+      };
+    });
+  }, [profile?.safariSpeciesIds, profile?.shinySafariSpeciesIds]);
+
+  const preferredStarter = profile?.preferredStarterSpeciesId ?? ownedChoices[0]?.id ?? '';
+  const preferredPartner = profile?.preferredDaycarePartnerId ?? '';
+
+  const starterMonInfo = useMemo(
+    () => ownedChoices.find((c) => c.id === preferredStarter) ?? null,
+    [ownedChoices, preferredStarter]
+  );
+  const partnerMonInfo = useMemo(
+    () => ownedChoices.find((c) => c.id === preferredPartner) ?? null,
+    [ownedChoices, preferredPartner]
+  );
+
+  const startMoneyPreview =
+    1200 +
+    (hasHubUpgrade(profile?.hubUpgrades, 'hub_market_bank') ? 800 : 0) +
+    (hasHubUpgrade(profile?.hubUpgrades, 'town_market_blender') ? 400 : 0);
+
+  const activeDiffLabel =
+    DIFFICULTIES.find((d) => d.id === launchConfig.difficulty)?.label ?? '普通';
+  const activeFormatLabel = launchConfig.battleFormat === 'DOUBLES' ? '双打' : '单打';
+
+  const enrichedDistricts = useMemo(
+    () =>
+      TOWN_DISTRICTS_CATALOG.map((dist) => {
+        const status = getTownDistrictStatus(
+          profile?.townDistricts,
+          profile?.hubUpgrades,
+          dist.id
+        );
+        const upgrades = HUB_UPGRADES_CATALOG.filter((u) => u.districtId === dist.id);
+        const branches = groupUpgradesByBranch(upgrades);
+        const builtCount = upgrades.filter((u) => builtSet.has(u.id)).length;
+        const canConstruct =
+          status === 'BUILDABLE' && supplies >= dist.costSupplies && money >= dist.costMoney;
+        const canUpgrade =
+          status === 'BUILT' &&
+          upgrades.some(
+            (u) =>
+              !builtSet.has(u.id) &&
+              (!u.requiresUpgradeId || builtSet.has(u.requiresUpgradeId)) &&
+              supplies >= u.costSupplies &&
+              money >= u.costMoney
+          );
+
+        const summaryLine =
+          dist.id === 'town_square'
+            ? `${activeDiffLabel} · ${activeFormatLabel} · ${activeCampaign.nameZh}`
+            : dist.id === 'prof_lab'
+              ? `${activeDexVariant.nameZh} · ${launchConfig.releaseOnFaint ? '经典规则' : '休闲模式'}`
+              : dist.id === 'safari_zone'
+                ? starterMonInfo
+                  ? `搭档：${starterMonInfo.shiny ? '★' : ''}${starterMonInfo.zhName}`
+                  : '选择搭档宝可梦'
+                : dist.id === 'challenge_frontier'
+                  ? `护符 ${launchConfig.selectedCharms.length}/${maxStartCharms} · 赏金 ${bountyMult.toFixed(2)}x`
+                  : dist.id === 'daycare'
+                    ? partnerMonInfo
+                      ? `第 2 搭档：${partnerMonInfo.zhName}`
+                      : hasHubUpgrade(profile?.hubUpgrades, 'hub_daycare_partner')
+                        ? '可配置第 2 开局搭档'
+                        : '建同伴出战槽后双宠开局'
+                    : dist.id === 'berry_field'
+                      ? `疗伤水壶 ${maxFlaskCharges} 次${builtSet.has('town_berry_harvest') ? ' · 出发带树果' : ''}`
+                      : dist.id === 'market'
+                        ? `每局启动 ₽${startMoneyPreview}${builtSet.has('town_market_blender') ? ' · 默认同属性诱饵' : ''}`
+                        : builtSet.has('hub_marts_stock')
+                          ? '休息站永久 9 折 · 出发附赠精灵球'
+                          : '商业补给 · 3 条升级方向';
+
+        return {
+          ...dist,
+          status,
+          upgrades,
+          branches,
+          builtCount,
+          totalCount: upgrades.length,
+          canConstruct,
+          canUpgrade,
+          summaryLine,
+          imageSrc: `/town-buildings/${dist.id}.png`,
+        };
+      }),
+    [
+      profile?.townDistricts,
+      profile?.hubUpgrades,
+      builtSet,
+      supplies,
+      money,
+      activeDiffLabel,
+      activeFormatLabel,
+      activeCampaign.nameZh,
+      activeDexVariant.nameZh,
+      launchConfig.releaseOnFaint,
+      launchConfig.selectedCharms.length,
+      starterMonInfo,
+      partnerMonInfo,
+      maxStartCharms,
+      bountyMult,
+      maxFlaskCharges,
+      startMoneyPreview,
+    ]
+  );
+
+  const builtList = useMemo(
+    () => enrichedDistricts.filter((d) => d.status === 'BUILT'),
+    [enrichedDistricts]
+  );
+  const buildableList = useMemo(
+    () => enrichedDistricts.filter((d) => d.status === 'BUILDABLE'),
+    [enrichedDistricts]
+  );
+  const lockedList = useMemo(
+    () => enrichedDistricts.filter((d) => d.status === 'LOCKED'),
+    [enrichedDistricts]
+  );
+
+  const toggleExpandCard = (id: TownDistrictId, targetTab?: 'use' | 'upgrade') => {
+    setErrorMsg(null);
+    if (expandedDistrictId === id) {
+      if (targetTab && targetTab !== expandedTab) {
+        setExpandedTab(targetTab);
+        return;
+      }
+      setExpandedDistrictId(null);
+      return;
+    }
+    setExpandedDistrictId(id);
+    setExpandedTab(targetTab ?? 'use');
+    window.requestAnimationFrame(() => {
+      cardContainerRefs.current[id]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  };
+
+  const jumpToDistrict = (id: TownDistrictId) => {
+    setStateFilter('ALL');
+    setErrorMsg(null);
+    setExpandedDistrictId(id);
+    setExpandedTab('use');
+    window.requestAnimationFrame(() => {
+      cardContainerRefs.current[id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  };
+
+  const withProfile = async (): Promise<PlayerProfile | null> =>
+    profile ?? (await ensureProfile());
+
+  const handleConstructDistrict = async (districtId: TownDistrictId) => {
+    const p = await withProfile();
+    if (!p) return;
+    setBusyKey(`district:${districtId}`);
+    setErrorMsg(null);
+    try {
+      const res = await fetch(`/api/profile/${p.id}/town-unlock-district`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ districtId }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        profile?: PlayerProfile;
+        error?: string;
+      };
+      if (!res.ok || !data.profile) {
+        setErrorMsg(data.error || '建造失败');
+        return;
+      }
+      battleAudio.playCaptureSuccess();
+      onProfileUpdated(data.profile);
+      setExpandedDistrictId(districtId);
+      setExpandedTab('upgrade');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleBuildUpgrade = async (upgradeId: HubUpgradeId) => {
+    const p = await withProfile();
+    if (!p) return;
+    setBusyKey(`upgrade:${upgradeId}`);
+    setErrorMsg(null);
+    try {
+      const res = await fetch(`/api/profile/${p.id}/hub-upgrade`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ upgradeId }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        profile?: PlayerProfile;
+        error?: string;
+      };
+      if (!res.ok || !data.profile) {
+        setErrorMsg(data.error || '升级失败');
+        return;
+      }
+      battleAudio.playCaptureSuccess();
+      onProfileUpdated(data.profile);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleSwitchStyle = async (styleId: TownStyleId) => {
+    if (styleId === activeStyleId || busyKey) return;
+    const p = await withProfile();
+    if (!p) return;
+    setBusyKey(`style:${styleId}`);
+    try {
+      const res = await fetch(`/api/profile/${p.id}/town-style`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ styleId }),
+      });
+      const data = (await res.json()) as { ok?: boolean; profile?: PlayerProfile };
+      if (res.ok && data.profile) {
+        battleAudio.playHeal();
+        onProfileUpdated(data.profile);
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleSelectRole = async (role: 'starter' | 'partner', speciesId: string) => {
+    const p = await withProfile();
+    if (!p || busyKey) return;
+    setBusyKey(`role:${role}:${speciesId}`);
+    try {
+      const res = await fetch(`/api/profile/${p.id}/pc-select`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role, speciesId }),
+      });
+      const data = (await res.json()) as { ok?: boolean; profile?: PlayerProfile };
+      if (res.ok && data.profile) {
+        battleAudio.playHeal();
+        onProfileUpdated(data.profile);
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const toggleCharm = (id: string) => {
+    const prev = launchConfig.selectedCharms;
+    const next = prev.includes(id)
+      ? prev.filter((x) => x !== id)
+      : prev.length >= maxStartCharms
+        ? [...prev.slice(prev.length - maxStartCharms + 1), id]
+        : [...prev, id];
+    onLaunchConfigChange({ ...launchConfig, selectedCharms: next });
+    const meta = CHARMS_CATALOG.find((c) => c.id === id);
+    if (meta) setFocusedBadge({ kind: 'charm', nameZh: meta.nameZh, descZh: meta.descZh });
+  };
+
+  const toggleCurse = (id: string) => {
+    const prev = launchConfig.selectedCurses;
+    const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+    onLaunchConfigChange({ ...launchConfig, selectedCurses: next });
+    const meta = CURSES_CATALOG.find((c) => c.id === id);
+    if (meta) {
+      setFocusedBadge({
+        kind: 'curse',
+        nameZh: meta.nameZh,
+        descZh: meta.descZh,
+        bonusText: `赏金 +${meta.rewardBonusPct}%`,
+      });
+    }
+  };
+
+  const renderBranchUpgrades = (
+    dist: (typeof enrichedDistricts)[number],
+    interactive: boolean
+  ) => (
+    <div className="divide-y divide-[var(--ui-border)]">
+      {dist.branches.map((branch) => {
+        const builtCount = branch.items.filter((u) => builtSet.has(u.id)).length;
+        const totalLevels = branch.items.length;
+        // Show ONLY the current next upgradable tier (or final maxed tier if all built)
+        const nextItem = branch.items.find((u) => !builtSet.has(u.id));
+        const item = nextItem ?? branch.items[totalLevels - 1];
+        const isMaxed = !nextItem;
+        const missingPrereq =
+          !isMaxed && item.requiresUpgradeId && !builtSet.has(item.requiresUpgradeId)
+            ? getHubUpgradeById(item.requiresUpgradeId)
+            : null;
+        const canAfford =
+          interactive &&
+          !isMaxed &&
+          !missingPrereq &&
+          supplies >= item.costSupplies &&
+          money >= item.costMoney;
+        const isBusy = busyKey === `upgrade:${item.id}`;
+
+        return (
+          <div
+            key={branch.branchId}
+            className="flex items-center justify-between gap-2.5 py-2 first:pt-0 last:pb-0"
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-xs font-extrabold text-[var(--ui-text)]">
+                  {item.nameZh}
+                </span>
+                {totalLevels > 1 && (
+                  <span
+                    className={`font-pixel-num shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-bold ${
+                      isMaxed
+                        ? 'bg-emerald-500/15 text-emerald-500'
+                        : 'bg-[var(--ui-surface-inset)] text-[var(--ui-text-muted)]'
+                    }`}
+                  >
+                    Lv.{builtCount}/{totalLevels}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-[10.5px] leading-snug text-[var(--ui-text-muted)]">
+                {item.descZh}
+              </p>
+            </div>
+
+            {!interactive ? (
+              <span className="font-pixel-num shrink-0 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                ◈{item.costSupplies} · ₽{item.costMoney}
+              </span>
+            ) : isMaxed ? (
+              <span className="flex shrink-0 items-center gap-1 rounded-full bg-[#e6faf7] px-2.5 py-1 text-[10px] font-black text-[#128a7e]">
+                <CheckCircle2 className="h-3 w-3" />
+                满级
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={!canAfford || Boolean(busyKey)}
+                onClick={() => handleBuildUpgrade(item.id)}
+                className={`wf-btn shrink-0 flex-col px-2.5 py-1 text-[10.5px] ${
+                  canAfford ? 'wf-btn-gold' : 'wf-btn-slate'
+                }`}
+              >
+                <span>{isBusy ? '升级中…' : '升级'}</span>
+                <span className="font-pixel-num text-[9px] font-bold opacity-95">
+                  ◈{item.costSupplies}·₽{item.costMoney}
+                </span>
+              </button>
+            )}
+          </div>
+        );
+      })}
+
+      {interactive && dist.id === 'town_square' && (
+        <div className="pt-2.5">
+          <div className="mb-1.5 text-[10.5px] font-black text-[var(--wf-ink-muted)]">
+            城镇风貌
+          </div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {TOWN_STYLES_CATALOG.map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                disabled={Boolean(busyKey)}
+                onClick={() => handleSwitchStyle(st.id)}
+                className={`py-1 text-[10.5px] font-black transition ${
+                  st.id === activeStyleId
+                    ? 'wf-btn wf-btn-cyan !rounded-lg'
+                    : 'wf-btn wf-btn-slate !rounded-lg'
+                }`}
+              >
+                {st.nameZh}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  const renderUseBody = (dist: (typeof enrichedDistricts)[number]) => (
+    <div className="flex flex-col gap-2.5">
+      {dist.id === 'town_square' && (
+        <>
+          <div className="grid grid-cols-4 gap-1.5">
+            {DIFFICULTIES.map((d) => {
+              const active = launchConfig.difficulty === d.id;
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => onLaunchConfigChange({ ...launchConfig, difficulty: d.id })}
+                  className={`h-8 !rounded-lg text-xs font-black transition ${
+                    active ? d.activeBtn : 'wf-btn wf-btn-slate'
+                  }`}
+                >
+                  {d.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <WfSegment
+            size="sm"
+            value={launchConfig.battleFormat}
+            onChange={(battleFormat) => onLaunchConfigChange({ ...launchConfig, battleFormat })}
+            options={[
+              { id: 'SINGLES', label: '单打 1v1', activeTone: 'cyan' },
+              { id: 'DOUBLES', label: '双打 2v2', activeTone: 'gold' },
+            ]}
+          />
+
+          <div>
+            <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+              {CAMPAIGNS_CATALOG.map((camp) => (
+                <button
+                  key={camp.id}
+                  type="button"
+                  onClick={() => onLaunchConfigChange({ ...launchConfig, campaignId: camp.id })}
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[10.5px] font-black transition ${
+                    launchConfig.campaignId === camp.id
+                      ? 'wf-keep-white bg-[#ff9421] text-white shadow-xs'
+                      : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                  }`}
+                >
+                  {camp.nameZh}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-[10.5px] font-medium text-[var(--wf-ink-muted)]">
+              {activeCampaign.descZh}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor={`${tabBaseId}-seed`}
+              className="shrink-0 text-[11px] font-black text-[var(--wf-ink-muted)]"
+            >
+              种子
+            </label>
+            <input
+              id={`${tabBaseId}-seed`}
+              type="text"
+              value={launchConfig.seed}
+              onChange={(e) => onLaunchConfigChange({ ...launchConfig, seed: e.target.value })}
+              placeholder="留空随机"
+              className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none"
+            />
+          </div>
+        </>
+      )}
+
+      {dist.id === 'prof_lab' && (
+        <>
+          <div className="divide-y divide-[var(--ui-border)]">
+            <AccessibleSwitchRow
+              label="全队经验共享"
+              checked={launchConfig.expAll}
+              accentCls="border-emerald-400/60 bg-emerald-500"
+              onChange={(v) => onLaunchConfigChange({ ...launchConfig, expAll: v })}
+            />
+            <AccessibleSwitchRow
+              label="突破等级上限"
+              checked={launchConfig.overLevel}
+              accentCls="border-amber-400/60 bg-amber-500"
+              onChange={(v) => onLaunchConfigChange({ ...launchConfig, overLevel: v })}
+            />
+            <AccessibleSwitchRow
+              label="濒死永久离队"
+              hint="关=休闲"
+              checked={launchConfig.releaseOnFaint}
+              accentCls="border-rose-400/60 bg-rose-500"
+              onChange={(v) => onLaunchConfigChange({ ...launchConfig, releaseOnFaint: v })}
+            />
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate text-[11px] font-bold text-sky-500">
+                图鉴：{activeDexVariant.nameZh} ({activeDexVariant.speciesIds.length})
+              </span>
+              <input
+                type="search"
+                value={dexQuery}
+                onChange={(e) => setDexQuery(e.target.value)}
+                placeholder="筛选变体"
+                className="h-7 w-28 shrink-0 rounded-lg border border-[var(--ui-border-strong)] bg-[var(--ui-surface-inset)] px-2 text-[11px] text-[var(--ui-text)] placeholder:text-[var(--ui-text-muted)] focus:border-sky-500 focus:outline-none"
+              />
+            </div>
+            <div className="no-scrollbar mt-1.5 flex max-h-24 flex-wrap gap-1 overflow-y-auto">
+              {filteredDexVariants.map((v) => (
+                <button
+                  key={v.key}
+                  type="button"
+                  onClick={() => onLaunchConfigChange({ ...launchConfig, pokedexVariant: v.key })}
+                  className={`rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
+                    launchConfig.pokedexVariant === v.key
+                      ? 'theme-keep-dark bg-sky-400 text-slate-950'
+                      : 'bg-[var(--ui-surface-inset)] text-[var(--ui-text-secondary)]'
+                  }`}
+                >
+                  {v.nameZh}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {ownedChoices.length === 0 ? (
+            <button
+              type="button"
+              onClick={() => setRandomStarterOpen(true)}
+              className="wf-btn wf-btn-gold h-8 w-full gap-1.5 text-xs"
+            >
+              <Dices className="h-3.5 w-3.5" />
+              <span>领养首位搭档宝可梦</span>
+            </button>
+          ) : (
+            onGoAdventure && (
+              <button
+                type="button"
+                onClick={onGoAdventure}
+                className="wf-btn wf-btn-cyan h-8 w-full gap-1.5 text-xs"
+              >
+                <ArrowRight className="h-3.5 w-3.5" />
+                <span>前往冒险入口出发</span>
+              </button>
+            )
+          )}
+        </>
+      )}
+
+      {dist.id === 'safari_zone' && (
+        <>
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-bold text-[var(--ui-text-muted)]">
+              搭档宝可梦 ({ownedChoices.length})
+            </span>
+            <button
+              type="button"
+              onClick={onGoPcBox}
+              className="font-bold text-emerald-500"
+            >
+              电脑管理 →
+            </button>
+          </div>
+          {ownedChoices.length === 0 ? (
+            <div className="flex items-center justify-between py-2 text-xs text-[var(--ui-text-muted)]">
+              <span>暂无已收录伙伴</span>
+              <button
+                type="button"
+                onClick={() => setRandomStarterOpen(true)}
+                className="rounded-lg bg-indigo-500/15 px-2.5 py-1 font-bold text-indigo-400"
+              >
+                抽取盲盒
+              </button>
+            </div>
+          ) : (
+            <div className="grid max-h-[168px] grid-cols-4 gap-1.5 overflow-y-auto">
+              {ownedChoices.map((sp) => {
+                const active = preferredStarter === sp.id;
+                return (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    disabled={Boolean(busyKey)}
+                    onClick={() => handleSelectRole('starter', sp.id)}
+                    className={`relative flex flex-col items-center rounded-lg border p-1.5 text-center transition ${
+                      active
+                        ? 'border-emerald-400 bg-emerald-500/12'
+                        : 'border-[var(--ui-border)] bg-[var(--ui-surface-inset)]'
+                    }`}
+                  >
+                    {active && (
+                      <Check className="absolute right-1 top-1 h-3 w-3 text-emerald-500" />
+                    )}
+                    <PokemonSprite
+                      speciesId={sp.id}
+                      dexNum={sp.dexNum || undefined}
+                      shiny={sp.shiny}
+                      variant="sky-gen9"
+                      className="h-9 w-9 object-contain"
+                    />
+                    <span className="line-clamp-1 text-[10px] font-bold text-[var(--ui-text)]">
+                      {sp.shiny ? '★' : ''}
+                      {sp.zhName}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+
+      {dist.id === 'challenge_frontier' && (
+        <>
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-bold text-emerald-500">
+              护符 {launchConfig.selectedCharms.length}/{maxStartCharms}
+            </span>
+            <span className="font-pixel-num font-black text-amber-500">
+              赏金 {bountyMult.toFixed(2)}x
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {CHARMS_CATALOG.map((c) => {
+              const active = launchConfig.selectedCharms.includes(c.id);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => toggleCharm(c.id)}
+                  className={`rounded-md px-2 py-1 text-[10.5px] font-bold transition ${
+                    active
+                      ? 'theme-keep-dark bg-emerald-500 text-slate-950'
+                      : 'bg-[var(--ui-surface-inset)] text-[var(--ui-text-secondary)]'
+                  }`}
+                >
+                  {c.nameZh}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap gap-1 pt-0.5">
+            {CURSES_CATALOG.map((c) => {
+              const active = launchConfig.selectedCurses.includes(c.id);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => toggleCurse(c.id)}
+                  className={`rounded-md px-2 py-1 text-[10.5px] font-bold transition ${
+                    active
+                      ? 'theme-keep-dark bg-rose-500 text-white'
+                      : 'bg-[var(--ui-surface-inset)] text-[var(--ui-text-secondary)]'
+                  }`}
+                >
+                  {c.nameZh} +{c.rewardBonusPct}%
+                </button>
+              );
+            })}
+          </div>
+
+          {focusedBadge && (
+            <p className="text-[10.5px] text-[var(--ui-text-muted)]">
+              <span className="font-bold text-[var(--ui-text)]">{focusedBadge.nameZh}：</span>
+              {focusedBadge.descZh}
+            </p>
+          )}
+        </>
+      )}
+
+      {dist.id === 'daycare' &&
+        (hasHubUpgrade(profile?.hubUpgrades, 'hub_daycare_partner') ? (
+          <>
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-bold text-amber-500">第 2 搭档</span>
+              {preferredPartner && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectRole('partner', '')}
+                  className="text-[var(--ui-text-muted)]"
+                >
+                  卸下
+                </button>
+              )}
+            </div>
+            <div className="grid max-h-[156px] grid-cols-4 gap-1.5 overflow-y-auto">
+              {ownedChoices
+                .filter((s) => s.id !== preferredStarter)
+                .map((sp) => {
+                  const active = preferredPartner === sp.id;
+                  return (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      disabled={Boolean(busyKey)}
+                      onClick={() => handleSelectRole('partner', active ? '' : sp.id)}
+                      className={`relative flex flex-col items-center rounded-lg border p-1.5 text-center transition ${
+                        active
+                          ? 'border-amber-400 bg-amber-500/12'
+                          : 'border-[var(--ui-border)] bg-[var(--ui-surface-inset)]'
+                      }`}
+                    >
+                      {active && (
+                        <Check className="absolute right-1 top-1 h-3 w-3 text-amber-500" />
+                      )}
+                      <PokemonSprite
+                        speciesId={sp.id}
+                        dexNum={sp.dexNum || undefined}
+                        shiny={sp.shiny}
+                        variant="sky-gen9"
+                        className="h-9 w-9 object-contain"
+                      />
+                      <span className="line-clamp-1 text-[10px] font-bold">{sp.zhName}</span>
+                    </button>
+                  );
+                })}
+            </div>
+          </>
+        ) : (
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-[var(--ui-text-muted)]">升级「同伴出战槽」后可带第 2 搭档</span>
+            <button
+              type="button"
+              onClick={() => setExpandedTab('upgrade')}
+              className="shrink-0 font-bold text-amber-500"
+            >
+              去升级 →
+            </button>
+          </div>
+        ))}
+
+      {dist.id === 'marts' && (
+        <div className="divide-y divide-[var(--ui-border)] text-xs">
+          <div className="flex items-center justify-between py-1.5 first:pt-0">
+            <span className="flex items-center gap-1.5 font-bold">
+              <ItemSprite itemKey="greatball" className="h-4 w-4" />
+              综合百货
+            </span>
+            <span className={builtSet.has('hub_marts_stock') ? 'font-bold text-emerald-500' : 'text-[var(--ui-text-muted)]'}>
+              {builtSet.has('hub_marts_stock') ? '9 折 · 超级球×2' : '未升级'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between py-1.5">
+            <span className="flex items-center gap-1.5 font-bold">
+              <ItemSprite itemKey="ultraball" className="h-4 w-4" />
+              精灵球专柜
+            </span>
+            <span className={builtSet.has('town_marts_pokeballs') ? 'font-bold text-amber-500' : 'text-[var(--ui-text-muted)]'}>
+              {builtSet.has('town_marts_pokeballs') ? '高级球×2 · 先机球×1' : '未升级'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between py-1.5 last:pb-0">
+            <span className="flex items-center gap-1.5 font-bold">
+              <ItemSprite itemKey="leftovers" className="h-4 w-4" />
+              携带物行商
+            </span>
+            <span className={builtSet.has('town_marts_held') ? 'font-bold text-sky-500' : 'text-[var(--ui-text-muted)]'}>
+              {builtSet.has('town_marts_held') ? '随机携带物 ×1' : '未升级'}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {dist.id === 'berry_field' && (
+        <div className="divide-y divide-[var(--ui-border)] text-xs">
+          <div className="flex items-center justify-between py-1.5 first:pt-0">
+            <span className="flex items-center gap-1.5 font-bold">
+              <Droplets className="h-3.5 w-3.5 text-sky-500" />
+              疗伤水壶
+            </span>
+            <span className="font-pixel-num font-bold text-sky-500">{maxFlaskCharges} 次</span>
+          </div>
+          <div className="flex items-center justify-between py-1.5 last:pb-0">
+            <span className="flex items-center gap-1.5 font-bold">
+              <ItemSprite itemKey="sitrusberry" className="h-4 w-4" />
+              出发树果
+            </span>
+            <span className={builtSet.has('town_berry_harvest') ? 'font-bold text-emerald-500' : 'text-[var(--ui-text-muted)]'}>
+              {builtSet.has('town_berry_harvest') ? '文柚果×1 · 木子果×1' : '未升级'}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {dist.id === 'market' && (
+        <div className="divide-y divide-[var(--ui-border)] text-xs">
+          <div className="flex items-center justify-between py-1.5 first:pt-0">
+            <span className="flex items-center gap-1.5 font-bold">
+              <ItemSprite itemKey="amuletcoin" className="h-4 w-4" />
+              启动资金
+            </span>
+            <span className="font-pixel-num font-bold text-amber-500">₽{startMoneyPreview}</span>
+          </div>
+          <div className="flex items-center justify-between py-1.5 last:pb-0">
+            <span className="flex items-center gap-1.5 font-bold">
+              <Sparkles className="h-3.5 w-3.5 text-emerald-500" />
+              甜蜜树方块
+            </span>
+            <span className={builtSet.has('town_market_blender') ? 'font-bold text-emerald-500' : 'text-[var(--ui-text-muted)]'}>
+              {builtSet.has('town_market_blender') ? '自动匹配搭档属性' : '未升级'}
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  const renderDistrictCard = (dist: (typeof enrichedDistricts)[number]) => {
+    const isExpanded = expandedDistrictId === dist.id;
+    const isMaxed = dist.status === 'BUILT' && dist.totalCount > 0 && dist.builtCount >= dist.totalCount;
+    const prereqDistrict = dist.requiresDistrictId
+      ? getTownDistrictById(dist.requiresDistrictId)
+      : undefined;
+
+    const cardFrameCls =
+      dist.status === 'BUILT'
+        ? isExpanded
+          ? 'wf-panel !border-[#1fc3b3] ring-2 ring-[#1fc3b3]/25'
+          : 'wf-panel wf-card-interactive'
+        : dist.status === 'BUILDABLE'
+          ? isExpanded
+            ? 'wf-panel !border-[#ff9421] ring-2 ring-[#ff9421]/25'
+            : 'wf-panel !border-dashed !border-[#ff9421]/75'
+          : isExpanded
+            ? 'wf-panel !border-[var(--wf-border-panel)]'
+            : 'wf-card !border-dashed opacity-85';
+
+    return (
+      <div
+        key={dist.id}
+        ref={(el) => {
+          cardContainerRefs.current[dist.id] = el;
+        }}
+        className={`overflow-hidden transition ${cardFrameCls}`}
+      >
+        {/* Horizontal GBA Pixel Building Banner Card */}
+        <div className="flex items-stretch">
+          <button
+            type="button"
+            onClick={() => toggleExpandCard(dist.id)}
+            aria-expanded={isExpanded}
+            className="theme-keep-dark relative h-[92px] w-[126px] shrink-0 overflow-hidden border-r border-[var(--wf-border-card)] bg-slate-900 text-left"
+          >
+            <img
+              src={dist.imageSrc}
+              alt={dist.nameZh}
+              draggable={false}
+              className={`pixelated h-full w-full object-cover ${
+                dist.status === 'BUILT'
+                  ? ''
+                  : dist.status === 'BUILDABLE'
+                    ? 'brightness-90 saturate-75'
+                    : 'brightness-60 grayscale'
+              }`}
+            />
+            <span
+              className={`wf-keep-white font-pixel-num absolute left-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-black shadow ${
+                dist.status === 'BUILT'
+                  ? isMaxed
+                    ? 'bg-[#16a34a] text-white'
+                    : 'bg-[#243447]/85 text-white'
+                  : dist.status === 'BUILDABLE'
+                    ? 'bg-[#ff9421] text-white'
+                    : 'bg-[#243447]/85 text-slate-200'
+              }`}
+            >
+              {dist.status === 'LOCKED' && <Lock className="h-2.5 w-2.5" />}
+              {dist.status === 'BUILT'
+                ? isMaxed
+                  ? '满级 ★'
+                  : `${dist.builtCount}/${dist.totalCount}`
+                : dist.status === 'BUILDABLE'
+                  ? '待建造'
+                  : '待解锁'}
+            </span>
+          </button>
+
+          <div className="flex min-w-0 flex-1 flex-col justify-between p-2.5">
+            <button
+              type="button"
+              onClick={() => toggleExpandCard(dist.id)}
+              aria-expanded={isExpanded}
+              className="min-w-0 text-left"
+            >
+              <div className="flex items-center justify-between gap-1.5">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <h3 className="truncate text-[13px] font-black text-[var(--wf-ink)]">
+                    {dist.nameZh}
+                  </h3>
+                  {dist.branches.length > 1 && (
+                    <span className="shrink-0 rounded-full bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9px] font-black text-[var(--wf-ink-muted)]">
+                      {dist.branches.length}方向
+                    </span>
+                  )}
+                </div>
+                <ChevronDown
+                  className={`h-4 w-4 shrink-0 text-[var(--wf-ink-muted)] transition-transform duration-150 ${
+                    isExpanded ? 'rotate-180 text-[#14998c]' : ''
+                  }`}
+                />
+              </div>
+              <p className="mt-0.5 line-clamp-1 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                {dist.status === 'BUILT'
+                  ? dist.summaryLine
+                  : dist.status === 'BUILDABLE'
+                    ? dist.descZh
+                    : dist.unlockConditionZh ?? '未满足解锁条件'}
+              </p>
+            </button>
+
+            <div className="mt-1.5 flex items-center justify-between gap-1.5">
+              {dist.status === 'BUILT' ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleExpandCard(dist.id, 'use')}
+                    className={`wf-btn !rounded-lg px-2.5 py-1 text-[10.5px] ${
+                      isExpanded && expandedTab === 'use' ? 'wf-btn-cyan' : 'wf-btn-slate'
+                    }`}
+                  >
+                    使用
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleExpandCard(dist.id, 'upgrade')}
+                    className={`wf-btn !rounded-lg px-2.5 py-1 text-[10.5px] ${
+                      isExpanded && expandedTab === 'upgrade'
+                        ? 'wf-btn-gold'
+                        : dist.canUpgrade
+                          ? 'wf-btn-gold'
+                          : 'wf-btn-slate'
+                    }`}
+                  >
+                    {dist.canUpgrade ? '可升级' : '升级方向'}
+                  </button>
+                </div>
+              ) : dist.status === 'BUILDABLE' ? (
+                <>
+                  <span className="font-pixel-num text-[10.5px] font-black text-[#e0760c]">
+                    ◈{dist.costSupplies} · ₽{dist.costMoney}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => toggleExpandCard(dist.id)}
+                    className={`wf-btn !rounded-lg px-2.5 py-1 text-[10.5px] ${
+                      dist.canConstruct ? 'wf-btn-gold' : 'wf-btn-slate'
+                    }`}
+                  >
+                    {isExpanded ? '收起' : dist.canConstruct ? '去建造' : '蓝图'}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                    解锁后可建造
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => toggleExpandCard(dist.id)}
+                    className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-0.5 text-[10px]"
+                  >
+                    {isExpanded ? '收起' : '解锁条件'}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Inline Expanded Panel Directly Beneath the Horizontal Card (Flat, Compact, Zero Nested Boxes) */}
+        {isExpanded && (
+          <div className="border-t border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] px-3 py-2.5">
+            {errorMsg && (
+              <div className="mb-2 rounded-lg bg-rose-500/12 px-2.5 py-1 text-[11px] font-bold text-rose-600">
+                {errorMsg}
+              </div>
+            )}
+
+            {/* STATE 1: BUILT (使用 / 升级) */}
+            {dist.status === 'BUILT' && (
+              <>
+                <WfSegment
+                  size="sm"
+                  value={expandedTab}
+                  onChange={setExpandedTab}
+                  options={[
+                    { id: 'use', label: '使用', activeTone: 'cyan' },
+                    {
+                      id: 'upgrade',
+                      label: '升级方向',
+                      badge: `${dist.builtCount}/${dist.totalCount}`,
+                      activeTone: 'gold',
+                    },
+                  ]}
+                  className="mb-2.5"
+                />
+
+                <div
+                  role="tabpanel"
+                  aria-labelledby={`${tabBaseId}-${dist.id}-${expandedTab}`}
+                >
+                  {expandedTab === 'use'
+                    ? renderUseBody(dist)
+                    : renderBranchUpgrades(dist, true)}
+                </div>
+              </>
+            )}
+
+            {/* STATE 2: BUILDABLE (待建造) */}
+            {dist.status === 'BUILDABLE' && (
+              <div className="flex flex-col gap-2.5">
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2">
+                  <div className="font-pixel-num flex items-center gap-3 text-xs font-black">
+                    <span
+                      className={`flex items-center gap-1 ${
+                        supplies >= dist.costSupplies ? 'text-[#14998c]' : 'text-[#e11d48]'
+                      }`}
+                    >
+                      <Hammer className="h-3.5 w-3.5" />
+                      {supplies}/{dist.costSupplies}
+                    </span>
+                    <span
+                      className={`flex items-center gap-1 ${
+                        money >= dist.costMoney ? 'text-[#14998c]' : 'text-[#e11d48]'
+                      }`}
+                    >
+                      <Coins className="h-3.5 w-3.5" />
+                      ₽{dist.costMoney}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!dist.canConstruct || Boolean(busyKey)}
+                    onClick={() => handleConstructDistrict(dist.id)}
+                    className={`wf-btn h-8 shrink-0 px-3.5 text-xs ${
+                      dist.canConstruct ? 'wf-btn-gold' : 'wf-btn-slate'
+                    }`}
+                  >
+                    {busyKey === `district:${dist.id}` ? '建造中…' : '立即建造'}
+                  </button>
+                </div>
+
+                {renderBranchUpgrades(dist, false)}
+              </div>
+            )}
+
+            {/* STATE 3: LOCKED (待解锁) */}
+            {dist.status === 'LOCKED' && (
+              <div className="flex flex-col gap-2.5">
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2">
+                  <span className="flex items-center gap-1.5 text-xs font-black text-[#e0760c]">
+                    <Lock className="h-3.5 w-3.5 shrink-0" />
+                    {dist.unlockConditionZh}
+                  </span>
+                  {prereqDistrict && (
+                    <button
+                      type="button"
+                      onClick={() => jumpToDistrict(prereqDistrict.id)}
+                      className="wf-btn wf-btn-gold shrink-0 gap-1 !rounded-lg px-2.5 py-1 text-[10.5px]"
+                    >
+                      <span>去建{prereqDistrict.nameZh}</span>
+                      <ArrowRight className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+
+                {renderBranchUpgrades(dist, false)}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const townTips = [
+    starterMonInfo
+      ? `「${starterMonInfo.zhName}已整装待发 — 当前 ${activeDiffLabel}·${activeFormatLabel}！」`
+      : '「先前往研究所或点击中间按钮领养搭档宝可梦吧！」',
+    `「城镇已建成 ${builtList.length}/${enrichedDistricts.length} 座设施，点击下方建筑卡片即可使用或升级！」`,
+    `「本局配置：${activeCampaign.nameZh} · 护符 ${launchConfig.selectedCharms.length}/${maxStartCharms} · 赏金 ${bountyMult.toFixed(2)}x」`,
+  ];
+
+  return (
+    <div className="flex flex-col gap-2.5 px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
+      {/* 1. World Flipper HomeTownPage-Inspired Living Town Stage */}
+      <section className="wf-panel relative overflow-hidden border-2 border-white">
+        <div
+          className="relative overflow-hidden transition-all duration-500"
+          style={{
+            background: isNight
+              ? 'linear-gradient(180deg, #132245 0%, #1d3563 55%, #194240 100%)'
+              : 'linear-gradient(180deg, #56ccf2 0%, #9ce7df 55%, #7ad899 100%)',
+          }}
+        >
+          {/* Subtle GBA Town Plaza Backdrop */}
+          <img
+            src="/town-buildings/town_square.png"
+            alt=""
+            draggable={false}
+            className={`pixelated pointer-events-none absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500 ${
+              isNight ? 'opacity-28 brightness-55' : 'opacity-38'
+            }`}
+          />
+          <div
+            className={`pointer-events-none absolute inset-0 ${
+              isNight
+                ? 'bg-gradient-to-b from-[#0f172a]/35 via-transparent to-[#0f172a]/55'
+                : 'bg-gradient-to-b from-[#0f4c5c]/15 via-transparent to-[#0f172a]/30'
+            }`}
+          />
+
+          {/* Town Header Ribbon (HomeTownPage style) */}
+          <div className="relative z-10 flex items-center justify-between border-b border-white/50 bg-white/88 px-3 py-1.5 backdrop-blur-xs">
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`h-2 w-2 rounded-full ${isNight ? 'bg-[#818cf8]' : 'bg-[#1fc3b3]'}`}
+              />
+              <span className="text-[11px] font-black tracking-wide text-[#243447]">
+                冒险城镇 · {isNight ? '星夜' : '晴空'}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setIsNight((v) => !v)}
+                className="wf-pill px-2 py-0.5 text-[9.5px] font-black text-[#243447]"
+              >
+                {isNight ? '🌙 夜晚' : '☀ 白天'}
+              </button>
+              <span className="wf-pill font-pixel-num px-2 py-0.5 text-[10px] font-black text-[#14998c]">
+                已建 {builtList.length}/{enrichedDistricts.length}
+              </span>
+            </div>
+          </div>
+
+          {/* Interactive Stage with Corner Actions, Bobbing Starter & Speech Bubble */}
+          <div className="relative z-10 flex h-44 items-end justify-center px-2 pt-2">
+            {/* Left Quick Actions */}
+            <div className="absolute left-2 top-2 z-20 flex flex-col gap-1.5">
+              <button
+                type="button"
+                onClick={onGoPcBox}
+                className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1 text-[10px]"
+              >
+                宝可梦电脑
+              </button>
+              {ownedChoices.length === 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setRandomStarterOpen(true)}
+                  className="wf-btn wf-btn-cyan !rounded-lg px-2.5 py-1 text-[10px]"
+                >
+                  领养初始
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => jumpToDistrict('safari_zone')}
+                  className="wf-btn wf-btn-cyan !rounded-lg px-2.5 py-1 text-[10px]"
+                >
+                  更换搭档
+                </button>
+              )}
+            </div>
+
+            {/* Right Quick Action */}
+            <div className="absolute right-2 top-2 z-20 flex flex-col gap-1.5">
+              {onGoAdventure && (
+                <button
+                  type="button"
+                  onClick={onGoAdventure}
+                  className="wf-btn wf-btn-gold !rounded-lg px-3 py-1 text-[10.5px]"
+                >
+                  出发冒险 →
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => jumpToDistrict('town_square')}
+                className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1 text-[10px]"
+              >
+                {activeDiffLabel}·{activeFormatLabel}
+              </button>
+            </div>
+
+            {/* Center Bobbing Starter Sprite (clickable to cycle dialogue or claim starter) */}
+            <button
+              type="button"
+              onClick={() => {
+                if (!starterMonInfo) {
+                  setRandomStarterOpen(true);
+                } else {
+                  setQuoteIdx((i) => (i + 1) % townTips.length);
+                }
+              }}
+              title={starterMonInfo ? '点击与搭档对话' : '点击领养搭档宝可梦'}
+              className={`wf-town-unit relative flex items-end justify-center drop-shadow-[0_6px_8px_rgba(15,23,42,0.45)] transition active:scale-95 ${
+                starterMonInfo ? 'mb-12' : 'mb-16'
+              }`}
+            >
+              {starterMonInfo ? (
+                <PokemonSprite
+                  speciesId={starterMonInfo.id}
+                  dexNum={starterMonInfo.dexNum || undefined}
+                  shiny={starterMonInfo.shiny}
+                  variant="sky-gen9"
+                  className="pixelated h-24 w-24 object-contain"
+                />
+              ) : (
+                <div className="wf-btn wf-btn-gold px-3.5 py-1.5 text-xs">
+                  领养搭档宝可梦
+                </div>
+              )}
+            </button>
+
+            {/* World Flipper Crisp White Speech Bubble */}
+            <button
+              type="button"
+              onClick={() => setQuoteIdx((i) => (i + 1) % townTips.length)}
+              className="absolute bottom-2 left-2 right-2 z-20 rounded-xl border-2 border-[#cfdbe6] bg-white/95 px-2.5 py-1.5 text-left shadow-md"
+            >
+              <div className="flex items-center justify-between gap-1 text-[10.5px]">
+                <span className="truncate font-black text-[#243447]">
+                  {starterMonInfo
+                    ? `${starterMonInfo.shiny ? '★ ' : ''}${starterMonInfo.zhName}`
+                    : '城镇广场'}
+                  {partnerMonInfo && (
+                    <span className="ml-1.5 text-[9.5px] font-bold text-[#64748b]">
+                      + {partnerMonInfo.zhName}
+                    </span>
+                  )}
+                </span>
+                <span className="shrink-0 rounded-full bg-[#e6faf7] px-2 py-0.5 text-[9px] font-black text-[#128a7e]">
+                  {activeDiffLabel} · {activeCampaign.nameZh}
+                </span>
+              </div>
+              <p className="mt-0.5 line-clamp-1 text-[10px] font-bold text-[#475569]">
+                {townTips[quoteIdx % townTips.length]}
+              </p>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* 2. World Flipper Segmented 3-State Building Filter */}
+      <WfSegment
+        size="sm"
+        value={stateFilter}
+        onChange={setStateFilter}
+        options={[
+          { id: 'ALL', label: '全部', badge: enrichedDistricts.length, activeTone: 'cyan' },
+          { id: 'BUILT', label: '使用', badge: builtList.length, activeTone: 'emerald' },
+          { id: 'BUILDABLE', label: '待建造', badge: buildableList.length, activeTone: 'gold' },
+          { id: 'LOCKED', label: '待解锁', badge: lockedList.length, activeTone: 'cyan' },
+        ]}
+      />
+
+      {/* 3. State Group 1: BUILT (使用中) */}
+      {(stateFilter === 'ALL' || stateFilter === 'BUILT') && builtList.length > 0 && (
+        <section aria-label="使用中建筑" className="flex flex-col gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-black text-[#14998c]">
+              使用中 ({builtList.length})
+            </span>
+            <span className="h-px flex-1 bg-[var(--wf-border-panel)]" />
+          </div>
+          {builtList.map(renderDistrictCard)}
+        </section>
+      )}
+
+      {/* 4. State Group 2: BUILDABLE (待建造) */}
+      {(stateFilter === 'ALL' || stateFilter === 'BUILDABLE') && buildableList.length > 0 && (
+        <section aria-label="待建造建筑" className="flex flex-col gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-black text-[#e0760c]">
+              待建造 ({buildableList.length})
+            </span>
+            <span className="h-px flex-1 bg-[var(--wf-border-panel)]" />
+          </div>
+          {buildableList.map(renderDistrictCard)}
+        </section>
+      )}
+
+      {/* 5. State Group 3: LOCKED (待解锁) */}
+      {(stateFilter === 'ALL' || stateFilter === 'LOCKED') && lockedList.length > 0 && (
+        <section aria-label="待解锁建筑" className="flex flex-col gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-black text-[var(--wf-ink-muted)]">
+              待解锁 ({lockedList.length})
+            </span>
+            <span className="h-px flex-1 bg-[var(--wf-border-panel)]" />
+          </div>
+          {lockedList.map(renderDistrictCard)}
+        </section>
+      )}
+
+      {randomStarterOpen && ownedChoices.length === 0 && (
+        <InitialStarterModal
+          pokedexVariant={launchConfig.pokedexVariant}
+          mode="initial_adopt"
+          onClose={() => setRandomStarterOpen(false)}
+          onClaim={async (choice: StarterBlindBoxOption) => {
+            const p = await withProfile();
+            if (!p) return;
+            const res = await fetch(`/api/profile/${p.id}/claim-starter`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ speciesId: choice.speciesId, shiny: choice.shiny }),
+            });
+            if (res.ok) {
+              const data = (await res.json()) as { profile: PlayerProfile };
+              onProfileUpdated(data.profile);
+            }
+            setRandomStarterOpen(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}

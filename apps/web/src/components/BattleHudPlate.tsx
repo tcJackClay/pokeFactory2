@@ -1,0 +1,191 @@
+import { useEffect, useState } from 'react';
+import { BOOST_STAT_ZH, getSpeciesZh } from '@rogue/assets';
+import type { BattleActiveMonView } from '@rogue/shared';
+import { ItemSprite } from './ItemSprite';
+
+const STATUS_ZH: Record<string, { label: string; cls: string }> = {
+  brn: { label: '灼伤', cls: 'bg-orange-500/90 text-white' },
+  par: { label: '麻痹', cls: 'bg-amber-400 text-slate-950' },
+  psn: { label: '中毒', cls: 'bg-purple-500/90 text-white' },
+  tox: { label: '剧毒', cls: 'bg-fuchsia-600/90 text-white' },
+  slp: { label: '睡眠', cls: 'bg-slate-500/90 text-white' },
+  frz: { label: '冰冻', cls: 'bg-sky-500/90 text-white' },
+};
+
+function hpFillClass(hp: number, maxHp: number): string {
+  const ratio = maxHp > 0 ? hp / maxHp : 0;
+  if (ratio > 0.5) return 'bg-emerald-400';
+  if (ratio > 0.2) return 'bg-amber-400';
+  return 'bg-rose-500';
+}
+
+interface BattleHudPlateProps {
+  mon: BattleActiveMonView;
+  side: 'enemy' | 'player';
+  compact?: boolean;
+  isTarget?: boolean;
+  isControlling?: boolean;
+  remainingText?: string;
+  onClick?: () => void;
+}
+
+/**
+ * Lightweight Floating Dark Battle HUD Bar (inspired by Pokémon Showdown's unobtrusive statbar).
+ * - Enemy side: Name, Types, Level, Status, HP bar ONLY (no exact HP numbers, no EXP bar).
+ * - Player side: Name, Level, Status, HP bar, exact HP numbers, and slim EXP bar.
+ */
+export function BattleHudPlate({
+  mon,
+  side,
+  compact = false,
+  isTarget = false,
+  isControlling = false,
+  remainingText,
+  onClick,
+}: BattleHudPlateProps) {
+  const pct = Math.max(0, Math.min(100, (mon.hp / Math.max(1, mon.maxHp)) * 100));
+  const [trailPct, setTrailPct] = useState(pct);
+
+  useEffect(() => {
+    if (pct >= trailPct) {
+      setTrailPct(pct);
+      return;
+    }
+    const timer = window.setTimeout(() => setTrailPct(pct), 220);
+    return () => window.clearTimeout(timer);
+  }, [pct, trailPct]);
+
+  const statusMeta = mon.status ? STATUS_ZH[mon.status.toLowerCase()] : undefined;
+  const boosts = Object.entries(mon.boosts)
+    .filter(([, val]) => typeof val === 'number' && val !== 0)
+    .map(([stat, val]) => ({
+      key: stat,
+      label: `${BOOST_STAT_ZH[stat] ?? stat}${val > 0 ? `+${val}` : val}`,
+      positive: val > 0,
+    }));
+
+  const span = Math.max(1, mon.nextLevelExp - mon.prevLevelExp);
+  const expPct = Math.max(0, Math.min(100, ((mon.exp - mon.prevLevelExp) / span) * 100));
+
+  const borderCls = isTarget
+    ? 'border-amber-400/80 ring-1 ring-amber-400/40'
+    : isControlling
+      ? 'border-emerald-400/40'
+      : 'border-white/12';
+
+  return (
+    <div
+      onClick={onClick}
+      className={`relative select-none overflow-hidden rounded-lg border bg-[#0d121d]/76 px-2 py-1 backdrop-blur-[3px] shadow-sm transition ${borderCls} ${
+        side === 'enemy' ? 'pl-2.5' : 'pr-2.5'
+      } ${mon.fainted ? 'opacity-50' : ''} ${onClick ? 'cursor-pointer' : ''}`}
+    >
+      {/* Slim 2px Side Accent Bar */}
+      <span
+        aria-hidden="true"
+        className={`absolute inset-y-0 w-[2px] ${
+          side === 'enemy' ? 'left-0 bg-rose-400/85' : 'right-0 bg-emerald-400/85'
+        }`}
+      />
+
+      {/* Top Row: Name + Shiny + Status + Level (full width, never truncates 4~5 char names) */}
+      <div className="flex items-center justify-between gap-1 leading-none">
+        <div className="flex min-w-0 items-center gap-1">
+          {mon.shiny && (
+            <img src="/sky-ui/shiny.png" alt="闪光" className="pixelated h-2.5 w-2.5 shrink-0 object-contain" />
+          )}
+          <span
+            className={`truncate font-bold tracking-tight text-slate-50 ${
+              compact ? 'text-[10.5px]' : 'text-[11px]'
+            }`}
+          >
+            {getSpeciesZh(mon.speciesId, mon.name)}
+          </span>
+          {statusMeta && (
+            <span className={`shrink-0 rounded px-1 py-[1px] text-[7.5px] font-bold ${statusMeta.cls}`}>
+              {statusMeta.label}
+            </span>
+          )}
+        </div>
+        <span className="font-pixel-num shrink-0 text-[9.5px] font-bold text-slate-300">
+          Lv.{mon.level}
+        </span>
+      </div>
+
+      {/* Slim HP Bar */}
+      <div className="mt-1 flex items-center gap-1">
+        <span className="font-pixel-num shrink-0 text-[7px] font-black leading-none text-amber-300/90">
+          HP
+        </span>
+        <div className="relative h-[5px] flex-1 overflow-hidden rounded-full bg-slate-900/90 ring-1 ring-white/10">
+          <div
+            className="absolute inset-y-0 left-0 rounded-full bg-amber-200/75 transition-all duration-700 ease-out"
+            style={{ width: `${trailPct}%` }}
+          />
+          <div
+            className={`relative h-full rounded-full transition-all duration-200 ${hpFillClass(mon.hp, mon.maxHp)}`}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      </div>
+
+      {/* Player Only: Compact HP Numbers + Held Item + 2.5px EXP Track */}
+      {side === 'player' && (
+        <>
+          <div className="mt-0.5 flex items-center justify-between gap-1 text-[8.5px] font-semibold leading-none text-slate-300">
+            <span className="font-pixel-num">
+              {mon.hp}/{mon.maxHp}
+            </span>
+            <div className="flex min-w-0 items-center gap-1">
+              {mon.item && (
+                <span className="flex min-w-0 items-center gap-0.5 truncate rounded bg-white/10 px-1 py-[1px] text-[7.5px] font-semibold text-slate-200">
+                  <ItemSprite itemKey={mon.item} className="h-2.5 w-2.5" />
+                  <span className="max-w-[44px] truncate">{mon.item}</span>
+                </span>
+              )}
+              {remainingText && <span className="shrink-0 text-slate-400">{remainingText}</span>}
+            </div>
+          </div>
+          <div className="mt-0.5 h-[2.5px] w-full overflow-hidden rounded-full bg-slate-900/90">
+            <div
+              className="h-full rounded-full bg-sky-400 transition-all duration-300"
+              style={{ width: `${expPct}%` }}
+            />
+          </div>
+        </>
+      )}
+
+      {/* Enemy Only: Optional Target Tag / Held Item (NO type icons, NO HP numbers, NO EXP bar) */}
+      {side === 'enemy' && (isTarget || mon.item || remainingText) && (
+        <div className="mt-0.5 flex items-center justify-end gap-1 text-[7.5px] font-semibold leading-none text-slate-300">
+          {isTarget && (
+            <span className="rounded bg-amber-400 px-1 py-[1px] font-black text-slate-950">目标</span>
+          )}
+          {mon.item && (
+            <span className="flex min-w-0 items-center gap-0.5 truncate rounded bg-white/10 px-1 py-[1px] text-slate-200">
+              <ItemSprite itemKey={mon.item} className="h-2.5 w-2.5" />
+              <span className="max-w-[44px] truncate">{mon.item}</span>
+            </span>
+          )}
+          {remainingText && <span className="shrink-0 text-slate-400">{remainingText}</span>}
+        </div>
+      )}
+
+      {/* Compact Stat Boost Pills */}
+      {boosts.length > 0 && (
+        <div className="mt-0.5 flex flex-wrap gap-0.5">
+          {boosts.map((b) => (
+            <span
+              key={b.key}
+              className={`font-pixel-num rounded px-1 py-[1px] text-[7.5px] font-bold leading-none ${
+                b.positive ? 'bg-emerald-500/25 text-emerald-200' : 'bg-rose-500/25 text-rose-200'
+              }`}
+            >
+              {b.label}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

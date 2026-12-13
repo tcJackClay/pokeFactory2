@@ -1,0 +1,216 @@
+import { useEffect, useState } from 'react';
+import { getAbilityZh, getTypeZh } from '@rogue/assets';
+import type { StarterBlindBoxOption, StarterTriangleResult } from '@rogue/battle-adapter';
+import { X } from 'lucide-react';
+import { ItemSprite } from './ItemSprite';
+import { PokemonSprite } from './PokemonSprite';
+import { battleAudio } from '../utils/battleAudio';
+
+interface InitialStarterModalProps {
+  pokedexVariant: string;
+  mode: 'initial_adopt' | 'embark_random';
+  onClaim: (choice: StarterBlindBoxOption, unchosenSpeciesIds: string[]) => Promise<void>;
+  onClose?: () => void;
+  cancelLabel?: string;
+}
+
+/**
+ * Authentic Emerald Rogue 3-Pokéball Starter Selection (mirrors src/starter_choose.c):
+ * - mode='initial_adopt': First-time Prof Lab adoption when PC Box is empty (permanent registration).
+ * - mode='embark_random': Triggered ONLY AFTER confirming "出发冒险" at the Adventure Entrance
+ *   (one single 3-ball roll, ZERO reroll button; cancelling proceeds with the player's own partner).
+ */
+export function InitialStarterModal({
+  pokedexVariant,
+  mode,
+  onClaim,
+  onClose,
+  cancelLabel,
+}: InitialStarterModalProps) {
+  const isInitialAdopt = mode === 'initial_adopt';
+  const [roll, setRoll] = useState<StarterTriangleResult | null>(null);
+  const [revealedIndices, setRevealedIndices] = useState<number[]>([]);
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [claiming, setClaiming] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setRevealedIndices([]);
+    setSelectedIdx(null);
+    fetch(`/api/starters/roll?pokedexVariant=${encodeURIComponent(pokedexVariant)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (alive && data) setRoll(data as StarterTriangleResult);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [pokedexVariant]);
+
+  const handleTapBall = (idx: number) => {
+    if (!roll) return;
+    if (!revealedIndices.includes(idx)) {
+      setRevealedIndices((prev) => [...prev, idx]);
+      const mon = roll.starters[idx];
+      if (mon) {
+        battleAudio.playCry(mon.speciesId);
+      }
+    }
+    setSelectedIdx(idx);
+  };
+
+  const selectedMon = roll && selectedIdx !== null ? roll.starters[selectedIdx] : null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f172a]/60 p-3.5 backdrop-blur-[2px]">
+      <div className="wf-panel flex max-h-[90dvh] w-full max-w-[390px] flex-col overflow-hidden p-3.5 text-[var(--wf-ink)]">
+        {/* Compact Header */}
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-black text-[var(--wf-ink)]">
+            {isInitialAdopt ? '选择首位搭档' : '随机搭档'}
+          </h2>
+          {onClose && (
+            <button
+              type="button"
+              disabled={claiming}
+              onClick={onClose}
+              className="wf-btn wf-btn-slate h-7 w-7 shrink-0 !rounded-lg p-0"
+              aria-label="关闭"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        {/* 3 Mystery Pokeballs */}
+        {loading || !roll ? (
+          <div className="my-6 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
+            正在准备精灵球…
+          </div>
+        ) : (
+          <>
+            <div className="mt-2.5 grid grid-cols-3 gap-2">
+              {roll.starters.map((mon, idx) => {
+                const revealed = revealedIndices.includes(idx);
+                const selected = selectedIdx === idx;
+                return (
+                  <button
+                    key={`${mon.speciesId}-${idx}`}
+                    type="button"
+                    onClick={() => handleTapBall(idx)}
+                    className={`wf-card wf-card-interactive relative flex min-h-[136px] flex-col items-center justify-center px-1.5 py-2 text-center active:scale-95 ${
+                      selected
+                        ? '!border-[#1fc3b3] ring-2 ring-[#1fc3b3]/35'
+                        : revealed
+                          ? ''
+                          : '!border-[#ff9421]/75'
+                    }`}
+                  >
+                    {!revealed ? (
+                      <>
+                        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#fff4e6] ring-2 ring-[#ff9421]/35">
+                          <ItemSprite itemKey="poke-ball" className="h-11 w-11" />
+                        </div>
+                        <span className="mt-2 text-[10px] font-black text-[#e0760c]">
+                          精灵球 {idx + 1}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        {mon.shiny && (
+                          <span className="wf-keep-white absolute right-1.5 top-1.5 rounded bg-[#ff9421] px-1 text-[9px] font-black text-white">
+                            ★
+                          </span>
+                        )}
+                        <PokemonSprite
+                          speciesId={mon.speciesId}
+                          dexNum={mon.dexNum}
+                          shiny={mon.shiny}
+                          variant="sky-gen9"
+                          className="h-20 w-20 object-contain"
+                        />
+                        <span className="mt-0.5 max-w-full truncate text-xs font-black text-[var(--wf-ink)]">
+                          {mon.zhName}
+                        </span>
+                        <span className="text-[9.5px] font-black text-[#14998c]">
+                          {mon.types.map((t) => getTypeZh(t)).join(' / ')}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Compact Selected Info */}
+            {selectedMon && (
+              <div className="wf-card mt-2.5 flex items-center justify-between gap-2 px-3 py-2">
+                <div className="flex min-w-0 items-baseline gap-1.5">
+                  <span className="truncate text-xs font-black text-[var(--wf-ink)]">
+                    {selectedMon.shiny ? '★ ' : ''}
+                    {selectedMon.zhName}
+                  </span>
+                  <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                    #{String(selectedMon.dexNum).padStart(3, '0')}
+                  </span>
+                </div>
+                <div className="shrink-0 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                  特性 <strong className="text-[#14998c]">{getAbilityZh(selectedMon.ability, selectedMon.ability)}</strong>
+                  {' · '}种族值 <strong className="font-pixel-num text-[#e0760c]">{selectedMon.bst}</strong>
+                </div>
+              </div>
+            )}
+
+            {/* Actions (Strictly ZERO reroll button — matches GBA ChooseStarter) */}
+            <div className="mt-2.5 flex flex-col gap-1.5">
+              <button
+                type="button"
+                disabled={!selectedMon || claiming}
+                onClick={async () => {
+                  if (!selectedMon || !roll) return;
+                  setClaiming(true);
+                  try {
+                    battleAudio.playCaptureSuccess();
+                    const unchosen = roll.starters
+                      .filter((_, i) => i !== selectedIdx)
+                      .map((s) => s.speciesId);
+                    await onClaim(selectedMon, unchosen);
+                  } finally {
+                    setClaiming(false);
+                  }
+                }}
+                className={`wf-btn h-10 w-full text-xs ${
+                  selectedMon && !claiming ? 'wf-btn-gold' : 'wf-btn-slate'
+                }`}
+              >
+                {claiming
+                  ? '正在进入冒险…'
+                  : selectedMon
+                    ? isInitialAdopt
+                      ? `领养「${selectedMon.zhName}」`
+                      : `选定「${selectedMon.zhName}」出发`
+                    : '点击精灵球查看'}
+              </button>
+
+              {!isInitialAdopt && onClose && (
+                <button
+                  type="button"
+                  disabled={claiming}
+                  onClick={onClose}
+                  className="wf-btn wf-btn-slate h-9 w-full text-[11px]"
+                >
+                  {cancelLabel ?? '带原搭档出发'}
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

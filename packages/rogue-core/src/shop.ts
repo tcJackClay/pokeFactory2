@@ -1,0 +1,375 @@
+import type { NodeEventOption, RunBag, ShopItemDefinition } from '@rogue/shared';
+import { HELD_ITEMS_CATALOG, NATURE_MINTS_CATALOG, TM_CATALOG } from './items.js';
+
+export function createInitialRunBag(): RunBag {
+  return {
+    balls: {
+      'poke-ball': 6,
+      'great-ball': 2,
+      'ultra-ball': 0,
+      'master-ball': 0,
+      'quick-ball': 1,
+      'dusk-ball': 0,
+      'timer-ball': 0,
+    },
+    heals: {
+      potion: 3,
+      'super-potion': 1,
+      'hyper-potion': 0,
+      'full-restore': 0,
+      revive: 0,
+      'max-ether': 0,
+    },
+    heldItems: {},
+    tms: {},
+  };
+}
+
+export const RESTSTOP_SHOP_ITEMS: ShopItemDefinition[] = [
+  {
+    id: 'service_heal_all',
+    category: 'service',
+    itemKey: 'heal_all',
+    nameZh: '宝可梦中心治疗',
+    descZh: '免费恢复全队所有宝可梦的 HP、PP 与异常状态',
+    price: 0,
+  },
+  {
+    id: 'ball_poke',
+    category: 'ball',
+    itemKey: 'poke-ball',
+    nameZh: '精灵球',
+    descZh: '基础捕获率 1x',
+    price: 200,
+  },
+  {
+    id: 'ball_great',
+    category: 'ball',
+    itemKey: 'great-ball',
+    nameZh: '超级球',
+    descZh: '较易收服野生宝可梦 (1.5x)',
+    price: 500,
+  },
+  {
+    id: 'ball_ultra',
+    category: 'ball',
+    itemKey: 'ultra-ball',
+    nameZh: '高级球',
+    descZh: '高性能精灵球 (2x)',
+    price: 900,
+  },
+  {
+    id: 'ball_quick',
+    category: 'ball',
+    itemKey: 'quick-ball',
+    nameZh: '先机球',
+    descZh: '第 1 回合投掷捕获率高达 4x',
+    price: 1000,
+  },
+  {
+    id: 'ball_dusk',
+    category: 'ball',
+    itemKey: 'dusk-ball',
+    nameZh: '黑暗球',
+    descZh: '野生巢穴与洞窟遭遇捕获率 3x（其余 1.5x）',
+    price: 950,
+  },
+  {
+    id: 'ball_timer',
+    category: 'ball',
+    itemKey: 'timer-ball',
+    nameZh: '计时球',
+    descZh: '回合数越久捕获率越高（最高 4x）',
+    price: 950,
+  },
+  {
+    id: 'heal_potion',
+    category: 'heal',
+    itemKey: 'potion',
+    nameZh: '伤药',
+    descZh: '回复 20 点 HP',
+    price: 200,
+  },
+  {
+    id: 'heal_super',
+    category: 'heal',
+    itemKey: 'super-potion',
+    nameZh: '好伤药',
+    descZh: '回复 60 点 HP',
+    price: 500,
+  },
+  {
+    id: 'heal_hyper',
+    category: 'heal',
+    itemKey: 'hyper-potion',
+    nameZh: '厉害伤药',
+    descZh: '回复 120 点 HP',
+    price: 1000,
+  },
+  {
+    id: 'heal_full',
+    category: 'heal',
+    itemKey: 'full-restore',
+    nameZh: '全复药',
+    descZh: '回复全部 HP 并解除异常状态',
+    price: 1800,
+  },
+  {
+    id: 'heal_revive',
+    category: 'heal',
+    itemKey: 'revive',
+    nameZh: '活力碎片',
+    descZh: '令濒死的宝可梦复活并恢复一半 HP',
+    price: 1500,
+  },
+  {
+    id: 'heal_ether',
+    category: 'heal',
+    itemKey: 'max-ether',
+    nameZh: 'PP 全补剂',
+    descZh: '完全恢复指定宝可梦所有招式的 PP',
+    price: 1100,
+  },
+];
+
+function deterministicShuffle<T>(arr: readonly T[], seed: string): T[] {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    h = (Math.imul(h ^ (h >>> 15), 0x85ebca6b) + 0x9e3779b9) >>> 0;
+    const j = h % (i + 1);
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export function buildReststopShopItems(
+  subType: string | undefined,
+  seed: string,
+  priceMult: number
+): ShopItemDefinition[] {
+  const scalePrice = (p: number) => (p === 0 ? 0 : Math.round(p * priceMult));
+  const mode = subType || 'SHOP';
+
+  const healCenter = RESTSTOP_SHOP_ITEMS[0];
+  const coreBalls = RESTSTOP_SHOP_ITEMS.filter((i) => i.category === 'ball');
+  const coreHeals = RESTSTOP_SHOP_ITEMS.filter((i) => i.category === 'heal');
+
+  const heldPicks = deterministicShuffle(HELD_ITEMS_CATALOG, `${seed}-held`).map<ShopItemDefinition>((it) => ({
+    id: `held_${it.id}`,
+    category: 'held_item',
+    itemKey: it.id,
+    nameZh: `携带物 · ${it.nameZh}`,
+    descZh: it.descZh,
+    price: scalePrice(it.price),
+  }));
+
+  const tmPicks = deterministicShuffle(TM_CATALOG, `${seed}-tm`).map<ShopItemDefinition>((tm) => ({
+    id: `tm_${tm.moveId}`,
+    category: 'tm',
+    itemKey: tm.moveId,
+    nameZh: `招式机 · ${tm.nameZh}`,
+    descZh: tm.descZh,
+    price: scalePrice(tm.price),
+    meta: { moveType: tm.type, movePower: tm.power },
+  }));
+
+  const mintPicks = deterministicShuffle(NATURE_MINTS_CATALOG, `${seed}-mint`).map<ShopItemDefinition>((mt) => ({
+    id: `daycare_mint_${mt.nature.toLowerCase()}`,
+    category: 'daycare',
+    itemKey: mt.nature,
+    nameZh: `培育薄荷 · ${mt.nameZh}`,
+    descZh: mt.descZh,
+    price: scalePrice(mt.price),
+    meta: { natureName: mt.nature, daycareAction: 'mint' },
+  }));
+
+  const daycareServices: ShopItemDefinition[] = [
+    {
+      id: 'daycare_iv_boost',
+      category: 'daycare',
+      itemKey: 'iv_boost',
+      nameZh: '金色王冠特训 (IV+)',
+      descZh: '将指定队友的 2 项个体值直接拉满至 31（提升全属性）',
+      price: scalePrice(1200),
+      meta: { daycareAction: 'iv_boost' },
+    },
+    {
+      id: 'daycare_level_cap',
+      category: 'daycare',
+      itemKey: 'level_cap',
+      nameZh: '培育屋魔鬼集训 (直达上限)',
+      descZh: '使指定队友瞬间提升至当前阶段等级上限并刷新可学招式/进化',
+      price: scalePrice(1000),
+      meta: { daycareAction: 'level_cap' },
+    },
+  ];
+
+  const baseMapped = (list: ShopItemDefinition[]) => list.map((item) => ({ ...item, price: scalePrice(item.price) }));
+
+  if (mode === 'BATTLE') {
+    return [
+      healCenter,
+      ...tmPicks.slice(0, 4),
+      ...heldPicks.slice(0, 3),
+      ...baseMapped(coreHeals.slice(1, 5)),
+    ];
+  }
+
+  if (mode === 'DAYCARE') {
+    return [
+      healCenter,
+      ...daycareServices,
+      ...mintPicks.slice(0, 3),
+      ...baseMapped(coreBalls.slice(0, 4)),
+      ...baseMapped(coreHeals.slice(1, 4)),
+    ];
+  }
+
+  if (mode === 'FULL') {
+    return [
+      healCenter,
+      ...heldPicks.slice(0, 3),
+      ...tmPicks.slice(0, 3),
+      daycareServices[0],
+      ...baseMapped(coreBalls),
+      ...baseMapped(coreHeals),
+    ];
+  }
+
+  // Default: SHOP (Balls + Heals + 4 Tactical Held Items)
+  return [
+    healCenter,
+    ...heldPicks.slice(0, 4),
+    ...baseMapped(coreBalls),
+    ...baseMapped(coreHeals),
+  ];
+}
+
+export function buildSpecialNodeEvent(roomType: string): {
+  title: string;
+  desc: string;
+  options: NodeEventOption[];
+} {
+  if (roomType === 'DARK_DEAL') {
+    return {
+      title: '暗黑交易',
+      desc: '一位神秘商人向你伸出援手，但所有馈赠都标好了代价…',
+      options: [
+        {
+          id: 'dark_masterball',
+          label: '鲜血契约：换取大师球',
+          desc: '全队当前 HP 减少 35%，获得 1 颗大师球与 ₽800',
+          hpPercentDelta: -35,
+          moneyDelta: 800,
+          grantBall: { id: 'master-ball', count: 1 },
+        },
+        {
+          id: 'dark_lifeorb',
+          label: '禁忌武装：换取生命宝珠',
+          desc: '全队当前 HP 减少 25%，获得携带道具「生命宝珠」与 ₽600',
+          hpPercentDelta: -25,
+          moneyDelta: 600,
+          grantHeldItem: 'lifeorb',
+        },
+        {
+          id: 'dark_riches',
+          label: '高利悬赏：换取巨款',
+          desc: '全队当前 HP 减少 25%，获得 ₽1800',
+          hpPercentDelta: -25,
+          moneyDelta: 1800,
+        },
+        {
+          id: 'dark_leave',
+          label: '礼貌拒绝',
+          desc: '不接受交易，安全离开',
+        },
+      ],
+    };
+  }
+
+  if (roomType === 'LAB') {
+    return {
+      title: '野外研究实验室',
+      desc: '博士的助手正在整理实验宝可梦与补给箱，你可以挑选一项支援。',
+      options: [
+        {
+          id: 'lab_ralts',
+          label: '领养实验搭档：拉鲁拉丝',
+          desc: '获得一只拉鲁拉丝加入队伍（若满员则改为获得 2 颗高级球）',
+          grantSpeciesId: 'ralts',
+          grantBall: { id: 'ultra-ball', count: 2 },
+        },
+        {
+          id: 'lab_gible',
+          label: '领养实验搭档：圆陆鲨',
+          desc: '获得一只圆陆鲨加入队伍（若满员则改为获得 2 颗高级球）',
+          grantSpeciesId: 'gible',
+          grantBall: { id: 'ultra-ball', count: 2 },
+        },
+        {
+          id: 'lab_supply',
+          label: '领取补给箱',
+          desc: '获得 3 颗超级球与 2 瓶好伤药',
+          grantBall: { id: 'great-ball', count: 3 },
+          grantHeal: { id: 'super-potion', count: 2 },
+        },
+      ],
+    };
+  }
+
+  if (roomType === 'SIGN') {
+    return {
+      title: '神秘路标',
+      desc: '岔路口矗立着一块刻有历代冠军徽记的古老路标，附近藏着遗落的冒险补给。',
+      options: [
+        {
+          id: 'sign_sash',
+          label: '搜寻路标底座',
+          desc: '拾取一件携带道具「气势披带」与 2 颗先机球',
+          grantHeldItem: 'focussash',
+          grantBall: { id: 'quick-ball', count: 2 },
+        },
+        {
+          id: 'sign_camp',
+          label: '在树荫下短暂休整',
+          desc: '全队恢复 100% HP 与 PP，并获得 ₽600',
+          hpPercentDelta: 100,
+          moneyDelta: 600,
+        },
+      ],
+    };
+  }
+
+  // SHRINE fallback event
+  return {
+    title: '古老神殿',
+    desc: '静谧的神殿中涌动着治愈与祝福之力，请选择你的祈愿。',
+    options: [
+      {
+        id: 'shrine_heal',
+        label: '沐浴神殿圣泉',
+        desc: '全队恢复 100% HP 与 PP',
+        hpPercentDelta: 100,
+      },
+      {
+        id: 'shrine_leftovers',
+        label: '祈求守护圣物',
+        desc: '获得携带道具「吃剩的东西」与 1 瓶全复药',
+        grantHeldItem: 'leftovers',
+        grantHeal: { id: 'full-restore', count: 1 },
+      },
+      {
+        id: 'shrine_blessing',
+        label: '祈求财富与球具',
+        desc: '获得 ₽1000 与 2 颗高级球',
+        moneyDelta: 1000,
+        grantBall: { id: 'ultra-ball', count: 2 },
+      },
+    ],
+  };
+}

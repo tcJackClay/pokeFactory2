@@ -1,0 +1,17 @@
+{
+  "name": "emerald-rogue-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "extract:data": "node scripts/extract-rogue-data.mjs",
+    "dev:server": "pnpm --filter @rogue/server dev",
+    "dev:web": "pnpm --filter @rogue/web dev",
+    "test": "tsx --test scripts/test-suite.ts",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  }
+}

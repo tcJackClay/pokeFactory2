@@ -1,0 +1,390 @@
+import { Dex, type Species } from '@pkmn/dex';
+import { getPokedexVariantByKey, getSpeciesZh } from '@rogue/assets';
+import type { RogueMonInstance } from '@rogue/shared';
+import { createRogueMon, isSimBattleSpecies } from './monFactory.js';
+
+export interface VariantSpeciesPools {
+  variantKey: string;
+  allRegular: Species[];
+  earlyStage: Species[]; // Stage 0..1 (un-evolved / low BST)
+  midStage: Species[]; // Stage 2..4 (mid-evos / moderate single-stage)
+  lateStage: Species[]; // Stage 5..8 (fully evolved / strong)
+  endgameStage: Species[]; // Stage 9..13 (high BST championship tier)
+  wildDenPool: Species[]; // Rare / pseudo-legend / strong lines
+  labAdoptionPool: Species[]; // Desirable base-stage starters / pseudo-legends / rares
+  minorLegends: Species[]; // Sub-legendaries / Mythicals / Ultra Beasts (BST <= 600)
+  majorLegends: Species[]; // Box / Restricted Legendaries (BST > 600)
+}
+
+const poolCache = new Map<string, VariantSpeciesPools>();
+let allBattleSpeciesCache: Species[] | null = null;
+
+export function hashEncounterSeed(seed: string): number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+export function createEncounterRng(seed: string): () => number {
+  let a = hashEncounterSeed(seed) || 1;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function isLegendaryOrMythicalSpecies(speciesIdOrObj: string | Species): boolean {
+  const sp = typeof speciesIdOrObj === 'string' ? Dex.species.get(speciesIdOrObj) : speciesIdOrObj;
+  if (!sp || !sp.exists) return false;
+  if (
+    Array.isArray(sp.tags) &&
+    sp.tags.some((t) => t === 'Restricted Legendary' || t === 'Sub-Legendary' || t === 'Mythical')
+  ) {
+    return true;
+  }
+  if (sp.abilities?.['0'] === 'Beast Boost') return true;
+  return false;
+}
+
+export function getAllBattleCompatibleSpecies(maxGen = 8): Species[] {
+  if (!allBattleSpeciesCache) {
+    allBattleSpeciesCache = Dex.species
+      .all()
+      .filter(
+        (s) =>
+          s.exists &&
+          s.num > 0 &&
+          (!s.isNonstandard || s.isNonstandard === 'Past') &&
+          isSimBattleSpecies(s.id) &&
+          !s.isCosmeticForme &&
+          s.id !== 'shedinja'
+      );
+  }
+  return maxGen >= 8 ? allBattleSpeciesCache : allBattleSpeciesCache.filter((s) => s.gen <= maxGen);
+}
+
+export function getVariantSpeciesPools(variantKey?: string): VariantSpeciesPools {
+  const variant = getPokedexVariantByKey(variantKey);
+  const cached = poolCache.get(variant.key);
+  if (cached) return cached;
+
+  const rawSpecies = variant.speciesIds
+    .map((id) => Dex.species.get(id))
+    .filter((s) => s.exists && isSimBattleSpecies(s.id) && s.id !== 'unown' && s.id !== 'ditto');
+
+  const sourceList = rawSpecies.length >= 20 ? rawSpecies : getAllBattleCompatibleSpecies(Math.min(8, variant.genLimit));
+
+  const allRegular: Species[] = [];
+  const minorLegends: Species[] = [];
+  const majorLegends: Species[] = [];
+
+  for (const sp of sourceList) {
+    if (isLegendaryOrMythicalSpecies(sp)) {
+      if (sp.bst > 600 || sp.tags?.includes('Restricted Legendary')) {
+        majorLegends.push(sp);
+      } else {
+        minorLegends.push(sp);
+      }
+    } else {
+      allRegular.push(sp);
+    }
+  }
+
+  // Fallback legends from gen-appropriate National Dex if a small regional variant has none
+  if (minorLegends.length === 0 || majorLegends.length === 0) {
+    for (const sp of getAllBattleCompatibleSpecies(Math.min(8, variant.genLimit))) {
+      if (!isLegendaryOrMythicalSpecies(sp)) continue;
+      if (sp.bst > 600 || sp.tags?.includes('Restricted Legendary')) {
+        if (majorLegends.length < 12) majorLegends.push(sp);
+      } else if (minorLegends.length < 16) {
+        minorLegends.push(sp);
+      }
+    }
+  }
+
+  const earlyStage = allRegular.filter(
+    (s) => (!s.prevo && Boolean(s.evos?.length) && s.bst <= 385) || (!s.prevo && !s.evos?.length && s.bst <= 415)
+  );
+
+  const midStage = allRegular.filter(
+    (s) =>
+      (Boolean(s.prevo) && Boolean(s.evos?.length)) ||
+      (!s.evos?.length && s.bst >= 380 && s.bst <= 495) ||
+      (!s.prevo && s.bst >= 330 && s.bst <= 450)
+  );
+
+  const lateStage = allRegular.filter((s) => (!s.evos?.length && s.bst >= 445) || (Boolean(s.prevo) && s.bst >= 420));
+
+  const endgameStage = allRegular.filter((s) => !s.evos?.length && s.bst >= 485);
+
+  const wildDenPool = allRegular.filter((s) => s.bst >= 450 || (!s.prevo && Boolean(s.evos?.length) && s.bst >= 300));
+
+  const labAdoptionPool = allRegular.filter(
+    (s) =>
+      !s.prevo &&
+      Boolean(s.evos?.length) &&
+      s.bst >= 280 &&
+      s.bst <= 380 &&
+      !s.types.every((t) => t === 'Normal' || t === 'Bug')
+  );
+
+  const built: VariantSpeciesPools = {
+    variantKey: variant.key,
+    allRegular,
+    earlyStage: earlyStage.length > 0 ? earlyStage : allRegular,
+    midStage: midStage.length > 0 ? midStage : allRegular,
+    lateStage: lateStage.length > 0 ? lateStage : allRegular,
+    endgameStage: endgameStage.length > 0 ? endgameStage : lateStage.length > 0 ? lateStage : allRegular,
+    wildDenPool: wildDenPool.length > 0 ? wildDenPool : allRegular,
+    labAdoptionPool: labAdoptionPool.length >= 2 ? labAdoptionPool : earlyStage.length >= 2 ? earlyStage : allRegular,
+    minorLegends,
+    majorLegends: majorLegends.length > 0 ? majorLegends : minorLegends,
+  };
+
+  poolCache.set(variant.key, built);
+  return built;
+}
+
+export function getStageRegularPool(pools: VariantSpeciesPools, stage: number, subType?: string): Species[] {
+  const effectiveStage = stage + (subType === 'TOUGH' ? 1 : subType === 'CALM' ? -1 : 0);
+  if (effectiveStage <= 1) return pools.earlyStage;
+  if (effectiveStage <= 4) return pools.midStage;
+  if (effectiveStage <= 8) return pools.lateStage;
+  return pools.endgameStage;
+}
+
+function pickFrom<T>(arr: T[], rng: () => number): T {
+  return arr[Math.floor(rng() * arr.length)];
+}
+
+export interface WildEncounterParams {
+  seed: string;
+  pokedexVariant?: string;
+  stage: number;
+  levelCap: number;
+  diffBonus: number;
+  roomType: string;
+  subType?: string;
+  routeTypeHint?: string;
+  doubles: boolean;
+  shinyCharm: boolean;
+}
+
+export function generateWildEncounter(params: WildEncounterParams): {
+  enemyName: string;
+  enemyTeam: RogueMonInstance[];
+} {
+  const rng = createEncounterRng(params.seed);
+  const pools = getVariantSpeciesPools(params.pokedexVariant);
+
+  if (params.roomType === 'LEGENDARY') {
+    const useMajor = params.stage >= 7 || (params.stage >= 4 && rng() < 0.35);
+    const legendPool = useMajor && pools.majorLegends.length > 0 ? pools.majorLegends : pools.minorLegends;
+    const chosen = pickFrom(legendPool, rng);
+    const shiny = rng() < (params.shinyCharm ? 0.12 : 0.03);
+    const mon = createRogueMon({
+      speciesId: chosen.id,
+      level: Math.min(100, Math.max(12, params.levelCap + params.diffBonus)),
+      shiny,
+      minIv: 20,
+      perfectIvCount: 3,
+      rng,
+    });
+    return {
+      enemyName: `传说宝可梦 · ${getSpeciesZh(chosen.id, chosen.name)}`,
+      enemyTeam: [mon],
+    };
+  }
+
+  const isWildDen = params.roomType === 'WILD_DEN';
+  const isHoneyTree = params.roomType === 'HONEY_TREE';
+  const isContest = params.roomType === 'CATCHING_CONTEST';
+  const subOffset = params.subType === 'TOUGH' ? 1 : params.subType === 'CALM' ? -1 : 0;
+  const baseLevel = Math.max(5, params.levelCap - 4 + subOffset + params.diffBonus + (isWildDen ? 1 : 0));
+  const shinyChance = params.shinyCharm
+    ? isWildDen || isHoneyTree
+      ? 0.28
+      : 0.14
+    : isWildDen || isHoneyTree
+      ? 0.12
+      : isContest
+        ? 0.08
+        : 0.02;
+
+  let candidatePool =
+    isWildDen || isHoneyTree || isContest
+      ? getStageRegularPool(pools, Math.min(13, params.stage + (isWildDen ? 2 : 1)), 'TOUGH')
+      : getStageRegularPool(pools, params.stage, params.subType);
+
+  if (params.routeTypeHint && (isHoneyTree || rng() < 0.8)) {
+    const typedStagePool = candidatePool.filter((s) => s.types.some((t) => t === params.routeTypeHint));
+    if (typedStagePool.length > 0) {
+      candidatePool = typedStagePool;
+    } else {
+      const typedAnyPool = pools.allRegular.filter((s) => s.types.some((t) => t === params.routeTypeHint));
+      if (typedAnyPool.length > 0) candidatePool = typedAnyPool;
+    }
+  }
+
+  const primarySp = pickFrom(candidatePool, rng);
+  const enemyTeam: RogueMonInstance[] = [
+    createRogueMon({
+      speciesId: primarySp.id,
+      level: Math.min(100, baseLevel),
+      shiny: rng() < shinyChance,
+      minIv: isWildDen ? 18 : isHoneyTree || isContest ? 15 : 8,
+      perfectIvCount: isWildDen ? 3 : isHoneyTree || isContest ? 2 : 0,
+      rng,
+    }),
+  ];
+
+  if (params.doubles && !isContest) {
+    const secondSp = pickFrom(candidatePool, rng);
+    enemyTeam.push(
+      createRogueMon({
+        speciesId: secondSp.id,
+        level: Math.min(100, baseLevel),
+        shiny: rng() < shinyChance * 0.5,
+        rng,
+      })
+    );
+  }
+
+  const enemyName = isWildDen
+    ? `稀有巢穴 · ${getSpeciesZh(primarySp.id, primarySp.name)}`
+    : isHoneyTree
+      ? `甜蜜树奇遇 · ${getSpeciesZh(primarySp.id, primarySp.name)}`
+      : isContest
+        ? `捕捉大赛 · ${getSpeciesZh(primarySp.id, primarySp.name)}`
+        : params.doubles
+          ? '双打野生群'
+          : `野生 ${getSpeciesZh(primarySp.id, primarySp.name)}`;
+
+  return { enemyName, enemyTeam };
+}
+
+export function pickLabAdoptionPair(seed: string, pokedexVariant?: string): [Species, Species] {
+  const rng = createEncounterRng(`${seed}-lab`);
+  const pools = getVariantSpeciesPools(pokedexVariant);
+  const first = pickFrom(pools.labAdoptionPool, rng);
+  const remaining = pools.labAdoptionPool.filter((s) => s.id !== first.id);
+  const second = remaining.length > 0 ? pickFrom(remaining, rng) : first;
+  return [first, second];
+}
+
+// Authentic 15 type triangles from pokeemerald-rogue src/rogue_controller.c:2920-2947
+export const STARTER_TYPE_TRIANGLES: ReadonlyArray<[string, string, string]> = [
+  ['Water', 'Grass', 'Fire'],
+  ['Bug', 'Rock', 'Grass'],
+  ['Fairy', 'Steel', 'Fighting'],
+  ['Rock', 'Grass', 'Fire'],
+  ['Dark', 'Fighting', 'Psychic'],
+  ['Psychic', 'Bug', 'Poison'],
+  ['Ice', 'Fighting', 'Flying'],
+  ['Electric', 'Ground', 'Water'],
+  ['Grass', 'Ice', 'Rock'],
+  ['Poison', 'Ground', 'Grass'],
+  ['Fire', 'Ground', 'Ice'],
+  ['Rock', 'Fighting', 'Psychic'],
+  ['Fighting', 'Flying', 'Rock'],
+  ['Ground', 'Ice', 'Steel'],
+  ['Flying', 'Rock', 'Grass'],
+  ['Steel', 'Fire', 'Rock'],
+];
+
+export interface StarterBlindBoxOption {
+  speciesId: string;
+  dexNum: number;
+  name: string;
+  zhName: string;
+  types: string[];
+  bst: number;
+  ability: string;
+  shiny: boolean;
+  triangleType: string;
+}
+
+export interface StarterTriangleResult {
+  triangleTypes: [string, string, string];
+  starters: StarterBlindBoxOption[];
+}
+
+export function generateStarterTriangle(pokedexVariant?: string, seed?: string): StarterTriangleResult {
+  const rng = seed ? createEncounterRng(seed) : Math.random;
+  const pools = getVariantSpeciesPools(pokedexVariant);
+  // Base-stage, non-legendary, must have at least one evolution (mirrors TransformIntoEggSpecies + AnyActiveEvos)
+  const baseEvolvable = pools.allRegular.filter(
+    (s) => !s.prevo && Boolean(s.evos?.length) && !isLegendaryOrMythicalSpecies(s)
+  );
+  const fallbackPool = baseEvolvable.length >= 9 ? baseEvolvable : pools.allRegular;
+
+  const startOffset = Math.floor(rng() * STARTER_TYPE_TRIANGLES.length);
+  for (let step = 0; step < STARTER_TYPE_TRIANGLES.length; step++) {
+    const tri = STARTER_TYPE_TRIANGLES[(startOffset + step) % STARTER_TYPE_TRIANGLES.length];
+    const picked: StarterBlindBoxOption[] = [];
+    const usedIds = new Set<string>();
+    let valid = true;
+
+    for (let i = 0; i < 3; i++) {
+      const targetType = tri[i];
+      const otherTypes = tri.filter((_, idx) => idx !== i);
+      const matches = fallbackPool.filter(
+        (s) =>
+          !usedIds.has(s.id) &&
+          s.types.some((t) => t === targetType) &&
+          !s.types.some((t) => otherTypes.includes(t))
+      );
+      if (matches.length === 0) {
+        valid = false;
+        break;
+      }
+      const sp = pickFrom(matches, rng);
+      usedIds.add(sp.id);
+      picked.push({
+        speciesId: sp.id,
+        dexNum: sp.num,
+        name: sp.name,
+        zhName: getSpeciesZh(sp.id, sp.name),
+        types: [...sp.types],
+        bst: sp.bst,
+        ability: sp.abilities?.['0'] || 'Overgrow',
+        shiny: rng() < 0.025, // Dynamic shiny roll (SHINY_ROLL_DYNAMIC)
+        triangleType: targetType,
+      });
+    }
+
+    if (valid && picked.length === 3) {
+      return { triangleTypes: tri, starters: picked };
+    }
+  }
+
+  // Ultimate fallback: classic Water/Grass/Fire Hoenn starters
+  const fallbackIds: Array<[string, string]> = [
+    ['mudkip', 'Water'],
+    ['treecko', 'Grass'],
+    ['torchic', 'Fire'],
+  ];
+  return {
+    triangleTypes: ['Water', 'Grass', 'Fire'],
+    starters: fallbackIds.map(([id, t]) => {
+      const sp = Dex.species.get(id);
+      return {
+        speciesId: sp.id,
+        dexNum: sp.num,
+        name: sp.name,
+        zhName: getSpeciesZh(sp.id, sp.name),
+        types: [...sp.types],
+        bst: sp.bst,
+        ability: sp.abilities?.['0'] || 'Torrent',
+        shiny: rng() < 0.025,
+        triangleType: t,
+      };
+    }),
+  };
+}

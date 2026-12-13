@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/components/battlearena.tsx","./src/components/pokemonsprite.tsx","./src/layouts/mobileviewportshell.tsx","./src/pages/achievementspage.tsx","./src/pages/adventuremappage.tsx","./src/pages/battlesandboxpage.tsx","./src/pages/pokedexspritepage.tsx","./src/pages/profilepage.tsx","./src/utils/battleaudio.ts"],"version":"5.8.2"}

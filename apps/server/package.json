@@ -1,0 +1,23 @@
+{
+  "name": "@rogue/server",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.0.1",
+    "@rogue/assets": "workspace:*",
+    "@rogue/battle-adapter": "workspace:*",
+    "@rogue/core": "workspace:*",
+    "@rogue/shared": "workspace:*",
+    "fastify": "^5.3.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "tsx": "^4.19.3"
+  }
+}

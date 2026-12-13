@@ -1,0 +1,213 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import type { CampaignId, LeaderboardEntry, PlayerProfile, RunState } from '@rogue/shared';
+
+interface SqliteStatement {
+  get(...params: unknown[]): Record<string, unknown> | undefined;
+  all(...params: unknown[]): Array<Record<string, unknown>>;
+  run(...params: unknown[]): unknown;
+}
+
+interface SqliteDatabase {
+  exec(sql: string): void;
+  prepare(sql: string): SqliteStatement;
+  close(): void;
+}
+
+const require = createRequire(import.meta.url);
+const { DatabaseSync } = require('node:sqlite') as {
+  DatabaseSync: new (location: string) => SqliteDatabase;
+};
+
+const DATA_DIR = path.resolve(process.cwd(), 'data');
+const DEFAULT_DB_FILE = path.join(DATA_DIR, 'rogue.sqlite');
+const LEGACY_PROFILES_FILE = path.join(DATA_DIR, 'profiles.json');
+const LEGACY_RUNS_FILE = path.join(DATA_DIR, 'runs.json');
+const LEGACY_LEADERBOARD_FILE = path.join(DATA_DIR, 'leaderboard.json');
+
+function normalizeProfile(p: PlayerProfile): PlayerProfile {
+  return {
+    ...p,
+    customTitle: p.customTitle ?? '丰缘新星',
+    hubUpgrades: Array.isArray(p.hubUpgrades) ? p.hubUpgrades : [],
+    hasClaimedInitialStarter: Boolean(p.hasClaimedInitialStarter),
+    completedQuests: Array.isArray(p.completedQuests) ? p.completedQuests : [],
+    claimedQuests: Array.isArray(p.claimedQuests) ? p.claimedQuests : [],
+    safariSpeciesIds: Array.isArray(p.safariSpeciesIds) ? p.safariSpeciesIds : [],
+    safariMons: Array.isArray(p.safariMons) ? p.safariMons : [],
+    shinySafariSpeciesIds: Array.isArray(p.shinySafariSpeciesIds) ? p.shinySafariSpeciesIds : [],
+    masteredSpeciesIds: Array.isArray(p.masteredSpeciesIds) ? p.masteredSpeciesIds : [],
+    hallOfFameCount: p.hallOfFameCount ?? 0,
+    unlockedCardIds: p.unlockedCardIds?.length ? p.unlockedCardIds : ['brendan', 'may'],
+    equippedCardId: p.equippedCardId || 'brendan',
+    bestPartySpeciesIds: Array.isArray(p.bestPartySpeciesIds) ? p.bestPartySpeciesIds : [],
+  };
+}
+
+export class ProfileStore {
+  private db: SqliteDatabase;
+
+  constructor(dbPath = DEFAULT_DB_FILE) {
+    if (dbPath !== ':memory:') {
+      fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+    }
+    this.db = new DatabaseSync(dbPath);
+    this.initSchema();
+    if (dbPath === DEFAULT_DB_FILE) {
+      this.migrateLegacyJsonIfEmpty();
+    }
+  }
+
+  private initSchema() {
+    this.db.exec(`
+      PRAGMA journal_mode = WAL;
+      CREATE TABLE IF NOT EXISTS profiles (
+        id TEXT PRIMARY KEY,
+        payload TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS runs (
+        profile_id TEXT PRIMARY KEY,
+        payload TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS leaderboard (
+        id TEXT PRIMARY KEY,
+        campaign_id TEXT NOT NULL,
+        score INTEGER NOT NULL,
+        payload TEXT NOT NULL,
+        finished_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_leaderboard_campaign_score
+        ON leaderboard (campaign_id, score DESC);
+    `);
+  }
+
+  private migrateLegacyJsonIfEmpty() {
+    try {
+      const countRow = this.db.prepare('SELECT COUNT(*) AS cnt FROM profiles').get();
+      if (Number(countRow?.cnt ?? 0) > 0) return;
+
+      if (fs.existsSync(LEGACY_PROFILES_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(LEGACY_PROFILES_FILE, 'utf8')) as PlayerProfile[];
+        for (const p of parsed) {
+          this.saveProfile(normalizeProfile(p));
+        }
+      }
+      if (fs.existsSync(LEGACY_RUNS_FILE)) {
+        const parsedRuns = JSON.parse(fs.readFileSync(LEGACY_RUNS_FILE, 'utf8')) as RunState[];
+        for (const r of parsedRuns) {
+          this.saveRun(r);
+        }
+      }
+      if (fs.existsSync(LEGACY_LEADERBOARD_FILE)) {
+        const parsedLb = JSON.parse(fs.readFileSync(LEGACY_LEADERBOARD_FILE, 'utf8')) as LeaderboardEntry[];
+        const stmt = this.db.prepare(
+          'INSERT OR REPLACE INTO leaderboard (id, campaign_id, score, payload, finished_at) VALUES (?, ?, ?, ?, ?)'
+        );
+        for (const entry of parsedLb) {
+          stmt.run(entry.id, entry.campaignId, entry.score, JSON.stringify(entry), entry.finishedAt);
+        }
+      }
+    } catch {
+      // Ignore corrupt/missing legacy files on fresh boot
+    }
+  }
+
+  createGuest(nickname?: string): PlayerProfile {
+    const id = `guest_${crypto.randomBytes(6).toString('hex')}`;
+    const now = new Date().toISOString();
+    const profile: PlayerProfile = {
+      id,
+      nickname: nickname?.trim() || `训练家-${id.slice(-4).toUpperCase()}`,
+      customTitle: '丰缘新星',
+      isGuest: true,
+      money: 3000,
+      buildingSupplies: 25,
+      completedQuests: [],
+      claimedQuests: [],
+      safariSpeciesIds: [],
+      shinySafariSpeciesIds: [],
+      masteredSpeciesIds: [],
+      hallOfFameCount: 0,
+      unlockedCardIds: ['brendan', 'may'],
+      equippedCardId: 'brendan',
+      bestPartySpeciesIds: ['treecko', 'torchic', 'mudkip'],
+      createdAt: now,
+      updatedAt: now,
+    };
+    return this.saveProfile(profile);
+  }
+
+  get(id: string): PlayerProfile | null {
+    const row = this.db.prepare('SELECT payload FROM profiles WHERE id = ?').get(id);
+    if (!row || typeof row.payload !== 'string') return null;
+    return normalizeProfile(JSON.parse(row.payload) as PlayerProfile);
+  }
+
+  saveProfile(profile: PlayerProfile): PlayerProfile {
+    const normalized = normalizeProfile({
+      ...profile,
+      updatedAt: new Date().toISOString(),
+    });
+    this.db
+      .prepare('INSERT OR REPLACE INTO profiles (id, payload, updated_at) VALUES (?, ?, ?)')
+      .run(normalized.id, JSON.stringify(normalized), normalized.updatedAt);
+    return normalized;
+  }
+
+  addMoney(id: string, delta: number): PlayerProfile | null {
+    const profile = this.get(id);
+    if (!profile) return null;
+    profile.money = Math.max(0, profile.money + delta);
+    return this.saveProfile(profile);
+  }
+
+  getActiveRun(profileId: string): RunState | null {
+    const row = this.db.prepare('SELECT payload FROM runs WHERE profile_id = ?').get(profileId);
+    if (!row || typeof row.payload !== 'string') return null;
+    return JSON.parse(row.payload) as RunState;
+  }
+
+  saveRun(run: RunState): RunState {
+    run.updatedAt = new Date().toISOString();
+    this.db
+      .prepare('INSERT OR REPLACE INTO runs (profile_id, payload, updated_at) VALUES (?, ?, ?)')
+      .run(run.profileId, JSON.stringify(run), run.updatedAt);
+    return run;
+  }
+
+  clearRun(profileId: string) {
+    this.db.prepare('DELETE FROM runs WHERE profile_id = ?').run(profileId);
+  }
+
+  addLeaderboardEntry(entry: Omit<LeaderboardEntry, 'id'>): LeaderboardEntry {
+    const full: LeaderboardEntry = {
+      ...entry,
+      id: `lb_${crypto.randomBytes(5).toString('hex')}`,
+    };
+    this.db
+      .prepare('INSERT OR REPLACE INTO leaderboard (id, campaign_id, score, payload, finished_at) VALUES (?, ?, ?, ?, ?)')
+      .run(full.id, full.campaignId, full.score, JSON.stringify(full), full.finishedAt);
+    return full;
+  }
+
+  getLeaderboard(campaignId?: CampaignId): LeaderboardEntry[] {
+    const rows = campaignId
+      ? this.db
+          .prepare('SELECT payload FROM leaderboard WHERE campaign_id = ? ORDER BY score DESC, finished_at ASC LIMIT 30')
+          .all(campaignId)
+      : this.db
+          .prepare('SELECT payload FROM leaderboard ORDER BY score DESC, finished_at ASC LIMIT 30')
+          .all();
+    return rows
+      .map((r) => (typeof r.payload === 'string' ? (JSON.parse(r.payload) as LeaderboardEntry) : null))
+      .filter((x): x is LeaderboardEntry => Boolean(x));
+  }
+
+  close() {
+    this.db.close();
+  }
+}

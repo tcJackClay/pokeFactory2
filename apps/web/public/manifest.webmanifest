@@ -1,0 +1,18 @@
+{
+  "name": "绿宝石肉鸽 Web · Emerald Rogue",
+  "short_name": "绿宝石肉鸽",
+  "description": "基于 Pokémon Showdown 对战内核与在线精灵图的移动端肉鸽宝可梦网页版",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#020617",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

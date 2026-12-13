@@ -1,0 +1,2484 @@
+import crypto from 'node:crypto';
+import Fastify from 'fastify';
+import cors from '@fastify/cors';
+import { getPokedexVariantByKey, getSpeciesZh, getTypeZh, POKEDEX_VARIANTS, QUESTS, TRAINERS } from '@rogue/assets';
+import {
+  applyExpGain,
+  calcMaxHp,
+  createRogueMon,
+  evolveRogueMon,
+  expForLevel,
+  generateGameshowQuiz,
+  generateRentalParty,
+  generateStarterTriangle,
+  generateTrainerEncounter,
+  generateWildEncounter,
+  getDexSpeciesById,
+  isLegendaryOrMythicalSpecies,
+  learnOrReplaceMove,
+  makeMoveSlot,
+  pickEvilTeamForSeed,
+  pickLabAdoptionPair,
+} from '@rogue/battle-adapter';
+import {
+  advanceLevelOffsetAfterBattle,
+  buildReststopShopItems,
+  buildSpecialNodeEvent,
+  calculatePostRunHubRewards,
+  calculateRunScore,
+  CAMPAIGNS_CATALOG,
+  CHARACTER_CARDS,
+  CHARMS_CATALOG,
+  computeNextStageLevelOffset,
+  computeQuestRewards,
+  createInitialRunBag,
+  createRunSchedule,
+  CURSES_CATALOG,
+  evaluateQuestUnlocks,
+  generateStagePath,
+  getCampaignById,
+  getCharacterCardById,
+  getHeldItemMeta,
+  getHubUpgradeById,
+  getInitialLevelOffset,
+  getLevelCapForStage,
+  getMaxFlaskCharges,
+  getMaxPartySize,
+  getMaxStartCharms,
+  getSelectableNodeIds,
+  getShopPriceMultiplier,
+  getSoftLevelCap,
+  getTownDistrictStatus,
+  getTownDistrictById,
+  hashSeed,
+  hasHubUpgrade,
+  HELD_ITEMS_CATALOG,
+  HUB_UPGRADES_CATALOG,
+  isTownDistrictUnlocked,
+  TOWN_DISTRICTS_CATALOG,
+  TOWN_STYLES_CATALOG,
+} from '@rogue/core';
+import {
+  MAX_BOSS_STAGES,
+  STARTER_MON_LEVEL,
+  type AchievementUnlockNotice,
+  type ApiHealthResponse,
+  type BattleReportRequest,
+  type CampaignId,
+  type CatchingContestData,
+  type CompleteNodeRequest,
+  type DarkDealOffer,
+  type DaycarePhoneRequest,
+  type EnterNodeResponse,
+  type EquipItemRequest,
+  type EvolveMonRequest,
+  type FallenMonRecord,
+  type GameshowRoundData,
+  type HideoutRaidData,
+  type HoneyTreeData,
+  type HubUpgradeId,
+  type LearnMoveRequest,
+  type PlayerProfile,
+  type RelearnMoveRequest,
+  type ReorderPartyRequest,
+  type RogueMonInstance,
+  type RouteBerryTree,
+  type RouteExploreData,
+  type RouteGroundItem,
+  type RouteRandomanOffer,
+  type RouteStepSyncRequest,
+  type RouteTrainerSpot,
+  type RouteWildSpot,
+  type RunBag,
+  type RunState,
+  type SafariMonRecord,
+  type ShopBuyRequest,
+  type ShrineContractData,
+  type SignScoutReport,
+  type StartRunRequest,
+  type TownDistrictId,
+  type TownStyleId,
+  type UseBagHealRequest,
+  type UseTmRequest,
+} from '@rogue/shared';
+import { ProfileStore } from './store.js';
+
+const PORT = Number(process.env.PORT || 3001);
+const HOST = process.env.HOST || '0.0.0.0';
+
+const app = Fastify({ logger: true });
+const store = new ProfileStore();
+
+function sumIvs(ivs: RogueMonInstance['ivs']): number {
+  return ivs.hp + ivs.atk + ivs.def + ivs.spa + ivs.spd + ivs.spe;
+}
+
+function recordSafariIndividual(profile: PlayerProfile, mon: RogueMonInstance): void {
+  if (!profile.safariSpeciesIds.includes(mon.speciesId)) {
+    profile.safariSpeciesIds.unshift(mon.speciesId);
+  }
+  if (mon.shiny) {
+    const shinyList = profile.shinySafariSpeciesIds ?? [];
+    if (!shinyList.includes(mon.speciesId)) shinyList.push(mon.speciesId);
+    profile.shinySafariSpeciesIds = shinyList;
+  }
+  const list: SafariMonRecord[] = Array.isArray(profile.safariMons) ? [...profile.safariMons] : [];
+  const nextRec: SafariMonRecord = {
+    uid: mon.uid || `saf_${crypto.randomBytes(4).toString('hex')}`,
+    speciesId: mon.speciesId,
+    dexNum: mon.dexNum,
+    name: mon.name,
+    nature: mon.nature,
+    ability: mon.ability,
+    ivs: { ...mon.ivs },
+    shiny: Boolean(mon.shiny),
+    pokeball: mon.pokeball || 'poke-ball',
+    isLegendary: isLegendaryOrMythicalSpecies(mon.speciesId),
+    caughtAt: new Date().toISOString(),
+  };
+  const existingIdx = list.findIndex((r) => r.speciesId === mon.speciesId);
+  if (existingIdx < 0) {
+    list.unshift(nextRec);
+  } else {
+    const prev = list[existingIdx];
+    const shouldReplace =
+      (nextRec.shiny && !prev.shiny) ||
+      (nextRec.shiny === prev.shiny && sumIvs(nextRec.ivs) >= sumIvs(prev.ivs));
+    if (shouldReplace) list[existingIdx] = nextRec;
+  }
+  profile.safariMons = list;
+}
+
+await app.register(cors, {
+  origin: true,
+});
+
+app.get('/api/health', async (): Promise<ApiHealthResponse> => {
+  return {
+    status: 'ok',
+    version: '2.0.0',
+    timestamp: new Date().toISOString(),
+    stats: {
+      quests: QUESTS.length,
+      trainers: TRAINERS.length,
+      pokedexVariants: POKEDEX_VARIANTS.length,
+    },
+  };
+});
+
+// ==================== Phase 4: Campaigns, Leaderboard & Save Backup ====================
+
+app.get('/api/campaigns', async () => {
+  return { items: CAMPAIGNS_CATALOG };
+});
+
+app.get<{ Querystring: { campaignId?: CampaignId } }>('/api/leaderboard', async (req) => {
+  const items = store.getLeaderboard(req.query.campaignId);
+  return { total: items.length, items };
+});
+
+app.get<{ Params: { id: string } }>('/api/profile/:id/export', async (req, reply) => {
+  const profile = store.get(req.params.id);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+  const activeRun = store.getActiveRun(req.params.id);
+  return {
+    exportedAt: new Date().toISOString(),
+    schemaVersion: 1,
+    profile,
+    activeRun,
+  };
+});
+
+app.post<{ Body: { profile?: PlayerProfile; activeRun?: RunState | null } }>('/api/profile/import', async (req, reply) => {
+  const incoming = req.body?.profile;
+  if (!incoming || !incoming.id || !incoming.nickname) {
+    return reply.code(400).send({ error: '无效的存档文件格式' });
+  }
+  const saved = store.saveProfile({
+    ...incoming,
+    completedQuests: Array.isArray(incoming.completedQuests) ? incoming.completedQuests : [],
+    claimedQuests: Array.isArray(incoming.claimedQuests) ? incoming.claimedQuests : [],
+    safariSpeciesIds: Array.isArray(incoming.safariSpeciesIds) ? incoming.safariSpeciesIds : [],
+    shinySafariSpeciesIds: Array.isArray(incoming.shinySafariSpeciesIds) ? incoming.shinySafariSpeciesIds : [],
+    unlockedCardIds: Array.isArray(incoming.unlockedCardIds) && incoming.unlockedCardIds.length > 0 ? incoming.unlockedCardIds : ['brendan', 'may'],
+    equippedCardId: incoming.equippedCardId || 'brendan',
+    bestPartySpeciesIds: Array.isArray(incoming.bestPartySpeciesIds) ? incoming.bestPartySpeciesIds : [],
+  });
+  if (req.body.activeRun && req.body.activeRun.profileId === saved.id) {
+    store.saveRun(req.body.activeRun);
+  }
+  return { ok: true, profile: saved };
+});
+
+// ==================== Phase 3: Character Cards & Charms Catalog ====================
+
+app.get('/api/cards', async () => {
+  return { items: CHARACTER_CARDS };
+});
+
+app.get('/api/charms', async () => {
+  return { charms: CHARMS_CATALOG, curses: CURSES_CATALOG };
+});
+
+app.post<{ Body: { profileId: string; cardId: string } }>('/api/cards/unlock', async (req, reply) => {
+  const { profileId, cardId } = req.body;
+  const profile = store.get(profileId);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+
+  const card = CHARACTER_CARDS.find((c) => c.id === cardId);
+  if (!card) return reply.code(404).send({ error: 'Card not found' });
+
+  if (profile.unlockedCardIds.includes(cardId)) {
+    return { ok: true, profile };
+  }
+  if (profile.buildingSupplies < card.unlockCostSupplies) {
+    return reply.code(400).send({ error: '建材不足' });
+  }
+
+  profile.buildingSupplies -= card.unlockCostSupplies;
+  profile.unlockedCardIds.push(cardId);
+  store.saveProfile(profile);
+  return { ok: true, profile };
+});
+
+app.post<{ Body: { profileId: string; cardId: string; nickname?: string; customTitle?: string } }>(
+  '/api/cards/equip',
+  async (req, reply) => {
+    const { profileId, cardId, nickname, customTitle } = req.body;
+    const profile = store.get(profileId);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+    if (!profile.unlockedCardIds.includes(cardId)) {
+      return reply.code(400).send({ error: '请先解锁该角色卡' });
+    }
+
+    const card = getCharacterCardById(cardId);
+    profile.equippedCardId = card.id;
+    if (nickname?.trim()) profile.nickname = nickname.trim().slice(0, 16);
+    if (customTitle?.trim()) {
+      profile.customTitle = customTitle.trim().slice(0, 16);
+    } else {
+      profile.customTitle = card.titleZh;
+    }
+    store.saveProfile(profile);
+    return { ok: true, profile };
+  }
+);
+
+app.post<{ Body?: { nickname?: string } }>('/api/auth/guest', async (req) => {
+  const profile = store.createGuest(req.body?.nickname);
+  return { profile };
+});
+
+app.get<{ Params: { id: string } }>('/api/profile/:id', async (req, reply) => {
+  const profile = store.get(req.params.id);
+  if (!profile) {
+    return reply.code(404).send({ error: 'Profile not found' });
+  }
+  return { profile };
+});
+
+app.get('/api/hub/upgrades', async () => {
+  return { items: HUB_UPGRADES_CATALOG };
+});
+
+app.get<{ Querystring: { pokedexVariant?: string; seed?: string } }>('/api/starters/roll', async (req) => {
+  return generateStarterTriangle(req.query.pokedexVariant, req.query.seed);
+});
+
+app.post<{ Params: { id: string }; Body: { speciesId: string; shiny?: boolean } }>(
+  '/api/profile/:id/claim-starter',
+  async (req, reply) => {
+    const profile = store.get(req.params.id);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+    if (profile.hasClaimedInitialStarter || (profile.safariSpeciesIds?.length ?? 0) > 0) {
+      return reply
+        .code(400)
+        .send({ error: '已领养过初始搭档；可在出发进入冒险时选择随机搭档' });
+    }
+    const sp = getDexSpeciesById(req.body.speciesId);
+    if (!sp) return reply.code(400).send({ error: '无效的初始宝可梦物种' });
+
+    const starterMon = createRogueMon({
+      speciesId: sp.id,
+      level: STARTER_MON_LEVEL,
+      shiny: Boolean(req.body.shiny),
+      minIv: 12,
+      perfectIvCount: 1,
+    });
+    recordSafariIndividual(profile, starterMon);
+    profile.hasClaimedInitialStarter = true;
+    profile.preferredStarterSpeciesId = sp.id;
+    store.saveProfile(profile);
+    return { ok: true, profile, claimedSpeciesId: sp.id };
+  }
+);
+
+app.post<{
+  Params: { id: string };
+  Body: { role: 'starter' | 'partner'; speciesId: string };
+}>('/api/profile/:id/pc-select', async (req, reply) => {
+  const profile = store.get(req.params.id);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+  const { role, speciesId } = req.body ?? {};
+  if (role === 'starter') {
+    if (!speciesId) return reply.code(400).send({ error: '请选择搭档物种' });
+    profile.preferredStarterSpeciesId = speciesId;
+    if (profile.preferredDaycarePartnerId === speciesId) {
+      profile.preferredDaycarePartnerId = undefined;
+    }
+  } else if (role === 'partner') {
+    profile.preferredDaycarePartnerId = speciesId || undefined;
+  } else {
+    return reply.code(400).send({ error: '无效的角色类型' });
+  }
+  store.saveProfile(profile);
+  return { ok: true, profile };
+});
+
+app.post<{ Params: { id: string }; Body: { uid: string } }>(
+  '/api/profile/:id/pc-release',
+  async (req, reply) => {
+    const profile = store.get(req.params.id);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+    const mons = profile.safariMons ?? [];
+    if (mons.length <= 1) {
+      return reply.code(400).send({ error: '电脑中至少需保留 1 只宝可梦' });
+    }
+    const target = mons.find((m) => m.uid === req.body?.uid);
+    if (!target) return reply.code(404).send({ error: '未找到该个体' });
+
+    // Releasing removes the individual from PC Box while permanently keeping Pokédex registration
+    profile.safariMons = mons.filter((m) => m.uid !== target.uid);
+    if (
+      profile.preferredStarterSpeciesId === target.speciesId &&
+      !profile.safariMons.some((m) => m.speciesId === target.speciesId)
+    ) {
+      profile.preferredStarterSpeciesId = profile.safariMons[0]?.speciesId;
+    }
+    if (
+      profile.preferredDaycarePartnerId === target.speciesId &&
+      !profile.safariMons.some((m) => m.speciesId === target.speciesId)
+    ) {
+      profile.preferredDaycarePartnerId = undefined;
+    }
+    store.saveProfile(profile);
+    return { ok: true, profile };
+  }
+);
+
+app.post<{ Params: { id: string }; Body: { districtId: TownDistrictId } }>(
+  '/api/profile/:id/town-unlock-district',
+  async (req, reply) => {
+    const profile = store.get(req.params.id);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+
+    const def = getTownDistrictById(req.body?.districtId);
+    if (!def) return reply.code(400).send({ error: '未知的城镇区域' });
+
+    const status = getTownDistrictStatus(profile.townDistricts, profile.hubUpgrades, def.id);
+    if (status === 'BUILT') {
+      return reply.code(400).send({ error: '该建筑已建成' });
+    }
+    if (status === 'LOCKED') {
+      return reply.code(400).send({ error: def.unlockConditionZh ?? '该建筑尚未解锁' });
+    }
+    if (profile.buildingSupplies < def.costSupplies) {
+      return reply.code(400).send({ error: `建材不足（需要 ${def.costSupplies} 建材）` });
+    }
+    if (profile.money < def.costMoney) {
+      return reply.code(400).send({ error: `资金不足（需要 ₽${def.costMoney}）` });
+    }
+
+    profile.buildingSupplies -= def.costSupplies;
+    profile.money -= def.costMoney;
+    profile.townDistricts = Array.from(new Set([...(profile.townDistricts ?? []), def.id]));
+    store.saveProfile(profile);
+    return { ok: true, profile, unlockedDistrict: def };
+  }
+);
+
+app.post<{ Params: { id: string }; Body: { styleId: TownStyleId } }>(
+  '/api/profile/:id/town-style',
+  async (req, reply) => {
+    const profile = store.get(req.params.id);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+    const valid = TOWN_STYLES_CATALOG.some((s) => s.id === req.body?.styleId);
+    if (!valid) return reply.code(400).send({ error: '无效的城镇风格' });
+    profile.townStyle = req.body.styleId;
+    store.saveProfile(profile);
+    return { ok: true, profile };
+  }
+);
+
+app.post<{ Params: { id: string }; Body: { upgradeId: HubUpgradeId } }>(
+  '/api/profile/:id/hub-upgrade',
+  async (req, reply) => {
+    const profile = store.get(req.params.id);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+
+    const def = getHubUpgradeById(req.body.upgradeId);
+    if (!def) return reply.code(400).send({ error: '未知的城镇设施' });
+
+    if (!isTownDistrictUnlocked(profile.townDistricts, profile.hubUpgrades, def.districtId)) {
+      return reply.code(400).send({ error: `请先开辟「${def.areaZh}」区域` });
+    }
+
+    const currentUpgrades = profile.hubUpgrades ?? [];
+    if (currentUpgrades.includes(def.id)) {
+      return reply.code(400).send({ error: '该设施已建成' });
+    }
+    if (def.requiresUpgradeId && !currentUpgrades.includes(def.requiresUpgradeId)) {
+      const reqDef = getHubUpgradeById(def.requiresUpgradeId);
+      return reply.code(400).send({ error: `需先建造「${reqDef?.nameZh ?? def.requiresUpgradeId}」` });
+    }
+    if (profile.buildingSupplies < def.costSupplies) {
+      return reply.code(400).send({ error: `建材不足（需要 ${def.costSupplies} 建材）` });
+    }
+    if (profile.money < def.costMoney) {
+      return reply.code(400).send({ error: `资金不足（需要 ₽${def.costMoney}）` });
+    }
+
+    profile.buildingSupplies -= def.costSupplies;
+    profile.money -= def.costMoney;
+    profile.hubUpgrades = [...currentUpgrades, def.id];
+
+    if (def.unlockSpeciesIds?.length) {
+      for (const spId of def.unlockSpeciesIds) {
+        const mon = createRogueMon({ speciesId: spId, level: STARTER_MON_LEVEL, minIv: 16, perfectIvCount: 2 });
+        recordSafariIndividual(profile, mon);
+      }
+    }
+
+    store.saveProfile(profile);
+    return { ok: true, profile, unlockedUpgrade: def };
+  }
+);
+
+app.get<{ Querystring: { category?: string; q?: string } }>('/api/achievements', async (req) => {
+  const { category, q } = req.query;
+  let items = QUESTS;
+  if (category && category !== 'ALL') {
+    items = items.filter((item) => item.category === category);
+  }
+  if (q?.trim()) {
+    const kw = q.trim().toLowerCase();
+    items = items.filter(
+      (item) =>
+        item.name.toLowerCase().includes(kw) ||
+        item.nameZh.toLowerCase().includes(kw) ||
+        item.descriptionZh.toLowerCase().includes(kw)
+    );
+  }
+  return { total: items.length, items };
+});
+
+app.post<{ Body: { profileId: string; questId: string } }>('/api/achievements/claim', async (req, reply) => {
+  const { profileId, questId } = req.body;
+  const profile = store.get(profileId);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+
+  if (!profile.completedQuests.includes(questId)) {
+    return reply.code(400).send({ error: 'Quest not yet completed' });
+  }
+  if (profile.claimedQuests.includes(questId)) {
+    return reply.code(400).send({ error: 'Quest reward already claimed' });
+  }
+
+  const quest = QUESTS.find((q) => q.id === questId);
+  if (!quest) return reply.code(404).send({ error: 'Quest not found' });
+
+  const { money, supplies, rewardSpecies } = computeQuestRewards(quest);
+  profile.claimedQuests.push(questId);
+  profile.money += money;
+  profile.buildingSupplies += supplies;
+
+  const shinyList = profile.shinySafariSpeciesIds ?? [];
+  const unlockedSpecies: string[] = [];
+  for (const sp of rewardSpecies) {
+    const dexSp = getDexSpeciesById(sp.speciesId);
+    if (!dexSp) continue;
+    if (!profile.safariSpeciesIds.includes(dexSp.id)) {
+      profile.safariSpeciesIds.push(dexSp.id);
+    }
+    if (sp.shiny && !shinyList.includes(dexSp.id)) {
+      shinyList.push(dexSp.id);
+    }
+    unlockedSpecies.push(dexSp.id);
+  }
+  profile.shinySafariSpeciesIds = shinyList;
+  store.saveProfile(profile);
+
+  return { ok: true, profile, rewardMoney: money, rewardSupplies: supplies, unlockedSpecies };
+});
+
+app.get('/api/pokedex/variants', async () => {
+  return { total: POKEDEX_VARIANTS.length, items: POKEDEX_VARIANTS };
+});
+
+app.get<{ Querystring: { region?: string } }>('/api/trainers', async (req) => {
+  const { region } = req.query;
+  const items = region ? TRAINERS.filter((t) => t.region === region.toUpperCase()) : TRAINERS;
+  return { total: items.length, items };
+});
+
+app.get<{ Querystring: { seed?: string; stage?: string } }>('/api/runs/preview-path', async (req) => {
+  const seed = req.query.seed || 'EMERALD-ROGUE-2026';
+  const stage = Math.max(0, Math.min(13, Number(req.query.stage || 0) || 0));
+  const nodes = generateStagePath(seed, stage, 5);
+  return {
+    seed,
+    stage,
+    levelCap: getLevelCapForStage(stage),
+    nodes,
+  };
+});
+
+// ==================== Phase 2: Full Adventure Run APIs ====================
+
+function buildStageLabelZh(stage: number): string {
+  if (stage < 8) return `第 ${stage + 1} 道馆`;
+  if (stage < 12) return `四天王 ${stage - 7}`;
+  return '联盟冠军战';
+}
+
+function applyReleaseOnFaint(
+  run: RunState,
+  party: RunState['party'],
+  bag: RunBag,
+  skipRelease: boolean,
+  profile?: PlayerProfile
+): { survivingParty: RunState['party']; releasedMons: FallenMonRecord[] } {
+  const isVictoryLap = (run.victoryLapCount ?? 0) > 0;
+  const shouldRelease = (run.configLab?.releaseOnFaint ?? true) && !skipRelease && !isVictoryLap;
+  if (!shouldRelease) {
+    return { survivingParty: party, releasedMons: [] };
+  }
+
+  const survivingParty: RunState['party'] = [];
+  const releasedMons: FallenMonRecord[] = [];
+  for (const mon of party) {
+    if (mon.currentHp <= 0) {
+      let heldItemReturned: string | undefined;
+      if (mon.item) {
+        const itemKey =
+          getHeldItemMeta(mon.item)?.id ?? mon.item.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (itemKey) {
+          bag.heldItems = bag.heldItems ?? {};
+          bag.heldItems[itemKey] = (bag.heldItems[itemKey] ?? 0) + 1;
+          heldItemReturned = itemKey;
+        }
+      }
+      // Authentic Emerald Rogue: a random partner chosen on embark is NOT safari-illegal,
+      // so releasing it on faint registers it into the Hub Safari / PC Box.
+      if (profile && run.usedRandomStarter && mon.speciesId === run.initialStarterSpeciesId) {
+        recordSafariIndividual(profile, mon);
+      }
+      releasedMons.push({
+        speciesId: mon.speciesId,
+        name: mon.name,
+        level: mon.level,
+        stage: run.stage,
+        heldItemReturned,
+      });
+    } else {
+      survivingParty.push(mon);
+    }
+  }
+
+  if (releasedMons.length > 0) {
+    run.fallenMons = [...(run.fallenMons ?? []), ...releasedMons];
+    run.stats.faintedCount += releasedMons.length;
+  }
+
+  return { survivingParty, releasedMons };
+}
+
+/**
+ * Idempotent run-end settlement for BOTH Victory and mid-run Defeat:
+ * awards Hub Money & Building Supplies (mirrors Rogue_PostRunRewardMoney),
+ * registers random embark partners to Hub Safari, records leaderboard & best party.
+ */
+function settleRunOutcome(
+  run: RunState,
+  profile: PlayerProfile,
+  isVictory: boolean
+): { score: number; hubMoneyAwarded: number; buildingSuppliesAwarded: number } {
+  run.status = isVictory ? 'VICTORY' : 'DEFEAT';
+
+  if (run.usedRandomStarter) {
+    const randStarterMon = run.party.find((m) => m.speciesId === run.initialStarterSpeciesId);
+    if (randStarterMon) recordSafariIndividual(profile, randStarterMon);
+  }
+
+  const score = calculateRunScore(run);
+
+  if (!run.settlement) {
+    const settlement = calculatePostRunHubRewards(run, isVictory, score);
+    run.settlement = settlement;
+    profile.money += settlement.hubMoneyAwarded;
+    profile.buildingSupplies += settlement.buildingSuppliesAwarded;
+
+    if (isVictory) {
+      profile.hallOfFameCount += 1;
+      if (run.party.length > 0) {
+        const mastered = new Set(profile.masteredSpeciesIds ?? []);
+        for (const m of run.party) mastered.add(m.speciesId);
+        profile.masteredSpeciesIds = Array.from(mastered);
+      }
+    }
+
+    if (run.party.length > 0) {
+      profile.bestPartySpeciesIds = run.party.map((m) => m.speciesId).slice(0, 6);
+    }
+
+    store.addLeaderboardEntry({
+      profileId: profile.id,
+      nickname: profile.nickname,
+      equippedCardId: profile.equippedCardId,
+      campaignId: run.campaignId || 'standard',
+      victory: isVictory,
+      badges: run.badges,
+      battlesWon: run.stats.battlesWon,
+      monsCaught: run.stats.monsCaught,
+      score,
+      partySpeciesIds: run.party.map((m) => m.speciesId).slice(0, 6),
+      finishedAt: settlement.settledAt,
+    });
+  }
+
+  return {
+    score: run.settlement.score,
+    hubMoneyAwarded: run.settlement.hubMoneyAwarded,
+    buildingSuppliesAwarded: run.settlement.buildingSuppliesAwarded,
+  };
+}
+
+app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
+  const {
+    profileId,
+    starterSpeciesId,
+    daycarePartnerSpeciesId,
+    isTemporaryRandomStarter,
+    randomStarterShiny,
+    unchosenRandomStarterIds,
+    difficulty,
+    battleFormat,
+    pokedexVariant,
+    configLab,
+    campaignId,
+    activeCharms,
+    activeCurses,
+    seed,
+  } = req.body;
+  const profile = store.get(profileId);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+
+  const ownedSpeciesSet = new Set(profile.safariSpeciesIds ?? []);
+  if (!isTemporaryRandomStarter && ownedSpeciesSet.size === 0) {
+    return reply.code(400).send({ error: '请先领养首位初始搭档后再出发冒险' });
+  }
+
+  const card = getCharacterCardById(profile.equippedCardId);
+  const campaign = getCampaignById(campaignId);
+  const variant = getPokedexVariantByKey(pokedexVariant);
+  const runSeed = seed?.trim() || `ROGUE-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const evilTeam = pickEvilTeamForSeed(runSeed);
+  const townStartLevelBonus =
+    (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0) +
+    (hasHubUpgrade(profile.hubUpgrades, 'town_daycare_exp') ? 1 : 0);
+  const startLevel = (campaign.starterLevelOverride ?? STARTER_MON_LEVEL) + townStartLevelBonus;
+  const mergedCurses = Array.from(new Set([...(Array.isArray(activeCurses) ? activeCurses : []), ...campaign.forcedCurses]));
+  const maxStartCharms = getMaxStartCharms(profile.hubUpgrades);
+  const clampedCharms = (Array.isArray(activeCharms) ? activeCharms : []).slice(0, maxStartCharms);
+  const maxParty = getMaxPartySize(mergedCurses);
+
+  let resolvedStarterId: string;
+  if (isTemporaryRandomStarter) {
+    const dexCheck = getDexSpeciesById(starterSpeciesId);
+    if (!dexCheck) return reply.code(400).send({ error: '无效的随机搭档物种' });
+    resolvedStarterId = dexCheck.id;
+  } else {
+    resolvedStarterId =
+      starterSpeciesId && ownedSpeciesSet.has(starterSpeciesId)
+        ? starterSpeciesId
+        : profile.preferredStarterSpeciesId && ownedSpeciesSet.has(profile.preferredStarterSpeciesId)
+          ? profile.preferredStarterSpeciesId
+          : profile.safariSpeciesIds[0];
+    if (!resolvedStarterId) {
+      return reply.code(400).send({ error: '请先领养首位初始搭档后再出发冒险' });
+    }
+  }
+
+  const savedSafariStarter = isTemporaryRandomStarter
+    ? undefined
+    : profile.safariMons?.find((s) => s.speciesId === resolvedStarterId);
+  const starterShiny = isTemporaryRandomStarter
+    ? Boolean(randomStarterShiny)
+    : Boolean(savedSafariStarter?.shiny || profile.shinySafariSpeciesIds?.includes(resolvedStarterId));
+  const starter = createRogueMon({ speciesId: resolvedStarterId, level: startLevel, shiny: starterShiny });
+  if (savedSafariStarter) {
+    starter.ivs = { ...savedSafariStarter.ivs };
+    starter.nature = savedSafariStarter.nature;
+    starter.ability = savedSafariStarter.ability;
+    starter.pokeball = savedSafariStarter.pokeball;
+  }
+  if (
+    hasHubUpgrade(profile.hubUpgrades, 'town_lab_starter_iv') ||
+    hasHubUpgrade(profile.hubUpgrades, 'town_lab_starter_iv_plus')
+  ) {
+    const targetVs = hasHubUpgrade(profile.hubUpgrades, 'town_lab_starter_iv_plus') ? 3 : 2;
+    const ivKeys: Array<keyof typeof starter.ivs> = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+    let vCount = ivKeys.filter((k) => starter.ivs[k] >= 31).length;
+    for (const k of ivKeys) {
+      if (vCount >= targetVs) break;
+      if (starter.ivs[k] < 31) {
+        starter.ivs[k] = 31;
+        vCount += 1;
+      }
+    }
+  }
+  const starterDex = getDexSpeciesById(starter.speciesId);
+  if (starterDex) {
+    starter.maxHp = calcMaxHp(starterDex.baseStats.hp, starter.ivs.hp, starter.evs.hp, starter.level);
+    starter.currentHp = starter.maxHp;
+  }
+
+  const [candA, candB] = pickLabAdoptionPair(runSeed, variant.key);
+  const fallbackPartnerId = candA.id !== resolvedStarterId ? candA.id : candB.id !== resolvedStarterId ? candB.id : 'torchic';
+  const hasDaycarePartnerUpgrade = hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_partner');
+  // Authentic Emerald Rogue: choosing a random partner on embark replaces the brought-in team
+  const allowExplicitPartner =
+    !isTemporaryRandomStarter && (battleFormat === 'DOUBLES' || hasDaycarePartnerUpgrade);
+  const explicitPartnerId =
+    allowExplicitPartner &&
+    daycarePartnerSpeciesId &&
+    daycarePartnerSpeciesId !== resolvedStarterId &&
+    ownedSpeciesSet.has(daycarePartnerSpeciesId)
+      ? daycarePartnerSpeciesId
+      : undefined;
+
+  const partyList = [starter];
+  if (explicitPartnerId) {
+    const savedPartner = profile.safariMons?.find((s) => s.speciesId === explicitPartnerId);
+    const partnerMon = createRogueMon({
+      speciesId: explicitPartnerId,
+      level: startLevel,
+      shiny: Boolean(savedPartner?.shiny || profile.shinySafariSpeciesIds?.includes(explicitPartnerId)),
+    });
+    if (savedPartner) {
+      partnerMon.ivs = { ...savedPartner.ivs };
+      partnerMon.nature = savedPartner.nature;
+      partnerMon.ability = savedPartner.ability;
+      partnerMon.pokeball = savedPartner.pokeball;
+      const pDex = getDexSpeciesById(partnerMon.speciesId);
+      if (pDex) {
+        partnerMon.maxHp = calcMaxHp(pDex.baseStats.hp, partnerMon.ivs.hp, partnerMon.evs.hp, partnerMon.level);
+        partnerMon.currentHp = partnerMon.maxHp;
+      }
+    }
+    partyList.push(partnerMon);
+  } else if (battleFormat === 'DOUBLES') {
+    partyList.push(
+      createRogueMon({
+        speciesId: fallbackPartnerId,
+        level: startLevel,
+        shiny: false,
+      })
+    );
+  }
+  const party = partyList.slice(0, maxParty);
+
+  const bag = createInitialRunBag();
+  if (card.startBonusGreatBalls) {
+    bag.balls['great-ball'] = (bag.balls['great-ball'] ?? 0) + card.startBonusGreatBalls;
+  }
+  if (hasHubUpgrade(profile.hubUpgrades, 'hub_marts_stock')) {
+    bag.balls['great-ball'] = (bag.balls['great-ball'] ?? 0) + 2;
+    bag.heals['super-potion'] = (bag.heals['super-potion'] ?? 0) + 1;
+  }
+  if (hasHubUpgrade(profile.hubUpgrades, 'town_square_school')) {
+    bag.heals['super-potion'] = (bag.heals['super-potion'] ?? 0) + 1;
+  }
+  if (hasHubUpgrade(profile.hubUpgrades, 'town_marts_pokeballs')) {
+    bag.balls['ultra-ball'] = (bag.balls['ultra-ball'] ?? 0) + 2;
+    bag.balls['quick-ball'] = (bag.balls['quick-ball'] ?? 0) + 1;
+  }
+  if (hasHubUpgrade(profile.hubUpgrades, 'town_marts_held')) {
+    const pickHeld = HELD_ITEMS_CATALOG[hashSeed(`${runSeed}-town-held`) % HELD_ITEMS_CATALOG.length];
+    if (pickHeld) {
+      bag.heldItems = bag.heldItems ?? {};
+      bag.heldItems[pickHeld.id] = (bag.heldItems[pickHeld.id] ?? 0) + 1;
+    }
+  }
+  if (hasHubUpgrade(profile.hubUpgrades, 'town_berry_harvest')) {
+    bag.heldItems = bag.heldItems ?? {};
+    bag.heldItems.sitrusberry = (bag.heldItems.sitrusberry ?? 0) + 1;
+    bag.heldItems.lumberry = (bag.heldItems.lumberry ?? 0) + 1;
+  }
+  if (campaign.maxPokeballsOverride !== undefined) {
+    bag.balls['poke-ball'] = campaign.maxPokeballsOverride;
+    bag.balls['great-ball'] = 0;
+    bag.balls['ultra-ball'] = 0;
+    bag.balls['master-ball'] = 0;
+  }
+
+  const bankBonus =
+    (hasHubUpgrade(profile.hubUpgrades, 'hub_market_bank') ? 800 : 0) +
+    (hasHubUpgrade(profile.hubUpgrades, 'town_market_blender') ? 400 : 0);
+  const maxFlask = getMaxFlaskCharges(profile.hubUpgrades);
+  const initialHoneyBait = hasHubUpgrade(profile.hubUpgrades, 'town_market_blender')
+    ? starterDex?.types?.[0]
+    : undefined;
+  const schedule = createRunSchedule(runSeed);
+
+  const now = new Date().toISOString();
+  const initialLevelCap = Math.max(getLevelCapForStage(0), startLevel + 5);
+  const initialLevelOffset = getInitialLevelOffset(initialLevelCap, startLevel);
+  const run: RunState = {
+    id: `run_${crypto.randomBytes(6).toString('hex')}`,
+    profileId,
+    seed: runSeed,
+    status: 'ACTIVE',
+    stage: 0,
+    badges: 0,
+    levelCap: initialLevelCap,
+    levelOffset: initialLevelOffset,
+    softLevelCap: getSoftLevelCap(initialLevelCap, initialLevelOffset),
+    difficulty: difficulty || 'AVERAGE',
+    battleFormat: battleFormat || 'SINGLES',
+    pokedexVariant: variant.key,
+    evilTeamId: evilTeam.id,
+    evilTeamNameZh: evilTeam.nameZh,
+    initialStarterSpeciesId: resolvedStarterId,
+    usedRandomStarter: Boolean(isTemporaryRandomStarter),
+    labInitialSpeciesIds: Array.isArray(unchosenRandomStarterIds)
+      ? unchosenRandomStarterIds.filter(Boolean).slice(0, 2)
+      : undefined,
+    configLab: {
+      expAll: configLab?.expAll ?? true,
+      overLevel: Boolean(configLab?.overLevel),
+      releaseOnFaint: configLab?.releaseOnFaint ?? true,
+    },
+    schedule,
+    campaignId: campaign.id,
+    activeCharms: clampedCharms,
+    activeCurses: mergedCurses,
+    money: 1200 + (card.startBonusMoney ?? 0) + bankBonus,
+    party,
+    bag,
+    nodes: generateStagePath(runSeed, 0, 4, campaign.id, schedule),
+    currentNodeId: null,
+    completedNodeIds: [],
+    daycarePhoneUsedNodes: [],
+    randomanUsedNodes: [],
+    flaskCharges: maxFlask,
+    flaskMaxCharges: maxFlask,
+    honeyTreeBaitType: initialHoneyBait,
+    signIntelBought: {},
+    fallenMons: [],
+    stats: {
+      battlesWon: 0,
+      monsCaught: 0,
+      shinyCaught: 0,
+      legendsCaught: 0,
+      faintedCount: 0,
+      roomsCleared: 0,
+    },
+    startedAt: now,
+    updatedAt: now,
+  };
+
+  store.saveRun(run);
+  return { run, selectableNodeIds: getSelectableNodeIds(run) };
+});
+
+app.get<{ Params: { profileId: string } }>('/api/runs/current/:profileId', async (req) => {
+  const run = store.getActiveRun(req.params.profileId);
+  return {
+    run,
+    selectableNodeIds: run ? getSelectableNodeIds(run) : [],
+  };
+});
+
+app.post<{ Params: { profileId: string } }>('/api/runs/:profileId/abandon', async (req) => {
+  store.clearRun(req.params.profileId);
+  return { ok: true };
+});
+
+app.post<{ Params: { profileId: string } }>('/api/runs/:profileId/victory-lap', async (req, reply) => {
+  const run = store.getActiveRun(req.params.profileId);
+  if (!run || run.status !== 'VICTORY') {
+    return reply.code(400).send({ error: '仅冠军通关存档可开启胜利圈巡回' });
+  }
+
+  const nextLap = (run.victoryLapCount ?? 0) + 1;
+  run.victoryLapCount = nextLap;
+  run.status = 'ACTIVE';
+  run.settlement = undefined;
+  run.stage = 12;
+  run.levelCap = 100;
+  run.levelOffset = 0;
+  run.softLevelCap = 100;
+  run.flaskCharges = run.flaskMaxCharges ?? 3;
+  run.party = run.party.map((m) => ({
+    ...m,
+    currentHp: m.maxHp,
+    status: '',
+    moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
+  }));
+  run.nodes = generateStagePath(`${run.seed}-lap-${nextLap}`, 12, 2, 'gauntlet');
+  run.currentNodeId = null;
+  run.completedNodeIds = [];
+  store.saveRun(run);
+  return { ok: true, run, selectableNodeIds: getSelectableNodeIds(run) };
+});
+
+app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
+  '/api/runs/:profileId/enter-node',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') {
+      return reply.code(404).send({ error: 'No active run found' });
+    }
+
+    const selectable = getSelectableNodeIds(run);
+    if (!selectable.includes(req.body.nodeId)) {
+      return reply.code(400).send({ error: 'Node is not reachable from current position' });
+    }
+
+    const node = run.nodes.find((n) => n.id === req.body.nodeId);
+    if (!node) return reply.code(404).send({ error: 'Node not found' });
+
+    const curseLvlBonus = run.activeCurses?.includes('curse_wild_tough') ? 2 : 0;
+    const diffBonus =
+      (run.difficulty === 'EASY' ? -2 : run.difficulty === 'HARD' ? 1 : run.difficulty === 'BRUTAL' ? 2 : 0) +
+      curseLvlBonus;
+    const isDoubles = run.battleFormat === 'DOUBLES' && run.party.filter((m) => m.currentHp > 0).length >= 2;
+    const profile = store.get(req.params.profileId);
+    const hubDiscount = hasHubUpgrade(profile?.hubUpgrades, 'hub_marts_stock') ? 0.9 : 1;
+    const priceMult = getShopPriceMultiplier(run.activeCharms, run.activeCurses) * hubDiscount;
+    const nodeSeed = `${run.seed}-s${run.stage}-${node.id}-c${run.completedNodeIds.length}`;
+
+    if (node.roomType === 'RESTSTOP') {
+      const profile = store.get(req.params.profileId);
+      const hubDiscount = hasHubUpgrade(profile?.hubUpgrades, 'hub_marts_stock') ? 0.9 : 1;
+      const subType = node.subType ?? 'SHOP';
+      const maxFlask = run.flaskMaxCharges ?? 3;
+      const flaskRefilled = (run.flaskCharges ?? maxFlask) < maxFlask;
+      run.flaskCharges = maxFlask;
+      run.flaskMaxCharges = maxFlask;
+
+      let autoHealed = false;
+      if (subType === 'DAYCARE' || subType === 'FULL') {
+        const needsHeal = run.party.some(
+          (m) =>
+            m.currentHp < m.maxHp ||
+            Boolean(m.status) ||
+            m.moves.some((mv) => mv.pp < mv.maxPp)
+        );
+        if (needsHeal) {
+          run.party = run.party.map((m) => ({
+            ...m,
+            currentHp: m.maxHp,
+            status: '',
+            moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
+          }));
+          autoHealed = true;
+        }
+      }
+
+      // Authentic Emerald Rogue: Randoman spawns in Reststop (~33% chance), once per Reststop
+      let reststopRandoman: RouteRandomanOffer | undefined;
+      const alreadyTraded = Boolean(run.randomanUsedNodes?.includes(node.id));
+      const randomanRoll = hashSeed(`${nodeSeed}-reststop-randoman-roll`) % 3;
+      if (!alreadyTraded && (randomanRoll === 0 || subType === 'FULL')) {
+        const randEnc = generateWildEncounter({
+          seed: `${nodeSeed}-reststop-randoman`,
+          pokedexVariant: run.pokedexVariant,
+          stage: run.stage,
+          levelCap: run.levelCap,
+          diffBonus: 0,
+          roomType: 'WILD_DEN',
+          doubles: false,
+          shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+        });
+        const offerMon = randEnc.enemyTeam[0];
+        if (offerMon) {
+          reststopRandoman = {
+            id: `randoman_${node.id}`,
+            greetingZh: '用 1 只同行宝可梦交换神秘精灵',
+            offerMon,
+          };
+        }
+      }
+
+      store.saveRun(run);
+      const resp: EnterNodeResponse = {
+        node,
+        roomType: node.roomType,
+        reststopSubType: subType,
+        reststopRandoman,
+        reststopAutoHealed: autoHealed,
+        reststopFlaskRefilled: flaskRefilled,
+        updatedRun: run,
+        shopItems: buildReststopShopItems(subType, nodeSeed, priceMult * hubDiscount),
+      };
+      return resp;
+    }
+
+    if (node.roomType === 'GAMESHOW') {
+      const roundRewards = [
+        { money: 400, bonusHeldItem: false },
+        { money: 900, bonusHeldItem: false },
+        { money: 1800, bonusHeldItem: true },
+      ];
+      const gameshowRounds: GameshowRoundData[] = roundRewards.map((cfg, idx) => {
+        const q = generateGameshowQuiz(`${nodeSeed}-r${idx}`, run.pokedexVariant);
+        return {
+          roundIndex: idx,
+          rewardMoney: cfg.money,
+          bonusHeldItem: cfg.bonusHeldItem,
+          title: q.title,
+          desc: q.desc,
+          options: q.options,
+        };
+      });
+      const resp: EnterNodeResponse = {
+        node,
+        roomType: node.roomType,
+        gameshowRounds,
+        eventTitle: gameshowRounds[0].title,
+        eventDesc: gameshowRounds[0].desc,
+        eventOptions: gameshowRounds[0].options,
+      };
+      return resp;
+    }
+
+    if (node.roomType === 'LAB') {
+      const offerLv = Math.max(8, run.levelCap - 3);
+      // Authentic Emerald Rogue Lab: prioritizes fallen/released Pokémon, then unchosen embark random starters
+      const fallenUnique = Array.from(
+        new Set((run.fallenMons ?? []).map((f) => f.speciesId).filter(Boolean))
+      ).slice(0, 3);
+      const unchosenStarters = (run.labInitialSpeciesIds ?? []).filter(Boolean);
+      const [spA, spB] = pickLabAdoptionPair(nodeSeed, run.pokedexVariant);
+      const thirdWild = generateWildEncounter({
+        seed: `${nodeSeed}-lab3`,
+        pokedexVariant: run.pokedexVariant,
+        stage: run.stage,
+        levelCap: run.levelCap,
+        diffBonus: 0,
+        roomType: 'WILD_DEN',
+        doubles: false,
+        shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+      });
+      const thirdSpId = thirdWild.enemyTeam[0]?.speciesId;
+      const fallbackPool = [...unchosenStarters, spA.id, spB.id, thirdSpId || 'eevee'];
+      const offerIds = Array.from(new Set([...fallenUnique, ...fallbackPool])).slice(0, 3);
+      const labOffers = offerIds.map((spId) =>
+        createRogueMon({
+          speciesId: spId,
+          level: offerLv,
+          shiny:
+            Boolean(run.activeCharms?.includes('charm_wild_shiny')) &&
+            spId === thirdSpId &&
+            Boolean(thirdWild.enemyTeam[0]?.shiny),
+        })
+      );
+
+      const resp: EnterNodeResponse = {
+        node,
+        roomType: node.roomType,
+        labOffers,
+        labHasFallen: fallenUnique.length > 0,
+        eventTitle: fallenUnique.length > 0 ? '博士实验室 · 阵亡伙伴重逢' : '博士实验室',
+        eventDesc:
+          fallenUnique.length > 0
+            ? '博士抢救回了本局离队伙伴的同类精灵，挑选 1 只重新入队或离开。'
+            : '从 3 只培育搭档中挑选 1 只加入队伍，或领取补给离开。',
+        eventOptions: [
+          {
+            id: 'lab_supply',
+            label: '领取补给箱离开',
+            desc: '超级球 ×3、好伤药 ×2',
+            grantBall: { id: 'great-ball', count: 3 },
+            grantHeal: { id: 'super-potion', count: 2 },
+          },
+        ],
+      };
+      return resp;
+    }
+
+    if (node.roomType === 'SIGN') {
+      const bossSeed = `${run.seed}-s${run.stage}-boss-scout`;
+      const bossPreview = generateTrainerEncounter({
+        seed: bossSeed,
+        pokedexVariant: run.pokedexVariant,
+        evilTeamId: run.evilTeamId,
+        stage: run.stage,
+        levelCap: run.levelCap,
+        diffBonus,
+        roomType: 'BOSS',
+        doubles: isDoubles,
+      });
+      const lead = bossPreview.enemyTeam[0];
+      const leadDex = lead ? getDexSpeciesById(lead.speciesId) : undefined;
+      const ace = bossPreview.enemyTeam[bossPreview.enemyTeam.length - 1] ?? bossPreview.enemyTeam[0];
+      const aceDex = getDexSpeciesById(ace.speciesId);
+      const intelKey = `s${run.stage}`;
+      const bought = run.signIntelBought?.[intelKey];
+      const signScout: SignScoutReport = {
+        stageLabel: buildStageLabelZh(run.stage),
+        bossName: bossPreview.enemyName,
+        trainerSprite: bossPreview.trainerSprite,
+        specialtyType: bossPreview.specialtyType,
+        leadMon: lead
+          ? {
+              speciesId: lead.speciesId,
+              dexNum: lead.dexNum,
+              name: lead.name,
+              level: lead.level,
+              types: leadDex?.types ? [...leadDex.types] : [],
+            }
+          : undefined,
+        aceMon: {
+          speciesId: ace.speciesId,
+          dexNum: ace.dexNum,
+          name: ace.name,
+          level: ace.level,
+          types: aceDex?.types ? [...aceDex.types] : [],
+        },
+        leadCost: 800,
+        aceCost: 1200,
+        revealedLead: Boolean(bought?.lead),
+        revealedAce: Boolean(bought?.ace),
+        teamSize: bossPreview.enemyTeam.length,
+      };
+      const resp: EnterNodeResponse = {
+        node,
+        roomType: node.roomType,
+        signScout,
+        eventTitle: '神秘路标',
+        eventDesc: '免费查看本关专精属性，可付费获取首发与王牌情报。',
+        eventOptions: [
+          {
+            id: 'sign_leave',
+            label: '记下情报离开',
+            desc: '继续推进本关路线',
+          },
+        ],
+      };
+      return resp;
+    }
+
+    if (node.roomType === 'DARK_DEAL') {
+      const unownedCharms = CHARMS_CATALOG.filter((c) => !(run.activeCharms ?? []).includes(c.id));
+      const unownedCurses = CURSES_CATALOG.filter((c) => !(run.activeCurses ?? []).includes(c.id));
+      const darkDealOffers: DarkDealOffer[] = [];
+      for (let i = 0; i < Math.min(3, unownedCharms.length); i++) {
+        const charm = unownedCharms[(run.stage + run.completedNodeIds.length + i) % unownedCharms.length];
+        if (darkDealOffers.some((o) => o.charmId === charm.id)) continue;
+        const curse =
+          unownedCurses.length > 0
+            ? unownedCurses[(run.stage + i + 1) % unownedCurses.length]
+            : CURSES_CATALOG[i % CURSES_CATALOG.length];
+        darkDealOffers.push({
+          id: `dark_offer_${charm.id}`,
+          charmId: charm.id,
+          charmNameZh: charm.nameZh,
+          charmDescZh: charm.descZh,
+          curseId: curse.id,
+          curseNameZh: curse.nameZh,
+          curseDescZh: curse.descZh,
+          curseBonusPct: curse.rewardBonusPct,
+        });
+      }
+      const resp: EnterNodeResponse = {
+        node,
+        roomType: node.roomType,
+        darkDealOffers,
+        eventTitle: '暗黑交易',
+        eventDesc: '墓地摆放着 3 颗精灵球，至多取走 1 个护符，代价是附带 1 项诅咒。',
+        eventOptions: [
+          {
+            id: 'dark_leave',
+            label: '放弃离开',
+            desc: '不接受任何契约',
+          },
+        ],
+      };
+      return resp;
+    }
+
+    if (node.roomType === 'SHRINE') {
+      const extraLifeCharm = CHARMS_CATALOG.find((c) => c.id === 'charm_extra_life')!;
+      const alreadyHasExtraLife = Boolean(run.activeCharms?.includes('charm_extra_life'));
+      const partyLimitCurse = CURSES_CATALOG.find((c) => c.id === 'curse_party_limit')!;
+      const fallbackCurse =
+        CURSES_CATALOG.find((c) => !(run.activeCurses ?? []).includes(c.id)) ?? partyLimitCurse;
+      const costCurse = run.activeCurses?.includes('curse_party_limit') ? fallbackCurse : partyLimitCurse;
+
+      const shrineContract: ShrineContractData = {
+        grantCharmId: extraLifeCharm.id,
+        grantCharmNameZh: '圣灰 · 复活护符',
+        grantCharmDescZh: '全队立即满状态恢复，团灭时消耗圣灰全队 50% HP 复活',
+        costCurseId: costCurse.id,
+        costCurseNameZh: costCurse.nameZh,
+        costCurseDescZh: costCurse.descZh,
+        alreadyOwned: alreadyHasExtraLife,
+      };
+      const resp: EnterNodeResponse = {
+        node,
+        roomType: node.roomType,
+        shrineContract,
+        eventTitle: '古老神殿',
+        eventDesc: '以永久诅咒换取圣灰庇佑，或平静离开。',
+        eventOptions: [
+          {
+            id: 'shrine_leave',
+            label: '平静离开',
+            desc: '不触发神殿契约',
+          },
+        ],
+      };
+      return resp;
+    }
+
+    if (node.roomType === 'ROUTE') {
+      const sub = node.subType ?? 'AVERAGE';
+      const diffLabel = sub === 'CALM' ? '轻松路线' : sub === 'TOUGH' ? '险峻路线' : '标准路线';
+      const wildTargetCount = Math.min(6, sub === 'TOUGH' ? 6 : sub === 'AVERAGE' ? 5 : 4);
+      const wildSpots: RouteWildSpot[] = [];
+      const seenWild = new Set<string>();
+      for (let i = 0; i < wildTargetCount + 5 && wildSpots.length < wildTargetCount; i++) {
+        const wEnc = generateWildEncounter({
+          seed: `${nodeSeed}-w${i}`,
+          pokedexVariant: run.pokedexVariant,
+          stage: run.stage,
+          levelCap: run.levelCap,
+          diffBonus,
+          roomType: 'ROUTE',
+          subType: sub,
+          routeTypeHint: node.routeTypeHint,
+          doubles: false,
+          shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+        });
+        const mon = wEnc.enemyTeam[0];
+        if (mon && !seenWild.has(mon.speciesId)) {
+          seenWild.add(mon.speciesId);
+          wildSpots.push({
+            id: `wild_${i}_${mon.uid}`,
+            mon,
+            isRare: i === wildTargetCount - 1,
+          });
+        }
+      }
+
+      const trainerCount = sub === 'CALM' ? 1 : 2;
+      const trainerSpots: RouteTrainerSpot[] = [];
+      for (let i = 0; i < trainerCount; i++) {
+        const tr = generateTrainerEncounter({
+          seed: `${nodeSeed}-tr${i}`,
+          pokedexVariant: run.pokedexVariant,
+          evilTeamId: run.evilTeamId,
+          stage: run.stage,
+          levelCap: run.levelCap,
+          diffBonus: diffBonus + (sub === 'TOUGH' ? 1 : 0),
+          roomType: 'BATTLE_SIM',
+          doubles: isDoubles,
+        });
+        trainerSpots.push({
+          id: `tr_${i}`,
+          enemyName: i === 0 ? `路线训练家 · ${tr.enemyName}` : `资深探索者 · ${tr.enemyName}`,
+          trainerSprite: tr.trainerSprite,
+          specialtyType: tr.specialtyType,
+          enemyTeam: tr.enemyTeam.slice(0, sub === 'TOUGH' ? 3 : 2),
+          doubles: isDoubles,
+          rewardMoney: 380 + run.stage * 110 + (sub === 'TOUGH' ? 180 : 0),
+        });
+      }
+
+      const groundItems: RouteGroundItem[] = [
+        {
+          id: 'ground_supply_0',
+          kind: 'ball',
+          itemKey: run.stage >= 4 ? 'ultra-ball' : 'great-ball',
+          count: 2,
+          nameZh: run.stage >= 4 ? '高级球 ×2' : '超级球 ×2',
+          descZh: '路边草丛中拾取的精灵球补给',
+        },
+      ];
+      if (sub === 'TOUGH') {
+        const bonusHeld = HELD_ITEMS_CATALOG[(run.stage * 3 + run.completedNodeIds.length) % HELD_ITEMS_CATALOG.length];
+        if (bonusHeld) {
+          groundItems.push({
+            id: 'ground_held_1',
+            kind: 'held_item',
+            itemKey: bonusHeld.id,
+            count: 1,
+            nameZh: bonusHeld.nameZh,
+            descZh: `拾取携带道具：${bonusHeld.descZh}`,
+          });
+        }
+      } else {
+        groundItems.push({
+          id: 'ground_heal_1',
+          kind: 'heal',
+          itemKey: run.stage >= 4 ? 'hyper-potion' : 'super-potion',
+          count: 1,
+          nameZh: run.stage >= 4 ? '厉害伤药 ×1' : '好伤药 ×1',
+          descZh: '树果旁发现的冒险恢复药',
+        });
+      }
+
+      const berryPool: Array<{ key: string; nameZh: string; descZh: string }> = [
+        { key: 'sitrusberry', nameZh: '文柚果 ×1', descZh: '树果携带物：HP 降至一半以下时自动回复 25% HP' },
+        { key: 'lumberry', nameZh: '木子果 ×1', descZh: '树果携带物：陷入异常状态或混乱时自动痊愈' },
+      ];
+      const pickedBerry = berryPool[(run.stage + node.depth + node.lane) % berryPool.length];
+      const berryTree: RouteBerryTree = {
+        id: `berry_${node.id}`,
+        berryKey: pickedBerry.key,
+        nameZh: pickedBerry.nameZh,
+        descZh: pickedBerry.descZh,
+      };
+
+      const evadeChance =
+        node.subType === 'TOUGH' ? 50 : node.subType === 'CALM' ? 85 : 68;
+      for (const tr of trainerSpots) {
+        tr.evadeChance = evadeChance;
+      }
+
+      // Authentic Emerald Rogue Gatekeeper Rival blocking route exit on Tough routes or selected deep routes
+      let gatekeeperRival: RouteTrainerSpot | undefined;
+      const shouldSpawnGatekeeper =
+        node.subType === 'TOUGH' ||
+        (node.depth >= 1 && (run.stage + node.depth + node.lane) % 2 === 1);
+      if (shouldSpawnGatekeeper) {
+        const rivalEnc = generateTrainerEncounter({
+          seed: `${nodeSeed}-rival-gatekeeper`,
+          pokedexVariant: run.pokedexVariant,
+          evilTeamId: run.evilTeamId,
+          stage: run.stage,
+          levelCap: run.levelCap,
+          diffBonus,
+          roomType: 'BATTLE_SIM',
+          doubles: isDoubles,
+        });
+        gatekeeperRival = {
+          id: `rival_${node.id}`,
+          enemyName: rivalEnc.enemyName.startsWith('劲敌')
+            ? rivalEnc.enemyName
+            : `守门劲敌 · ${rivalEnc.enemyName}`,
+          trainerSprite: rivalEnc.trainerSprite,
+          specialtyType: rivalEnc.specialtyType,
+          doubles: isDoubles,
+          enemyTeam: rivalEnc.enemyTeam,
+          rewardMoney: 320 + run.stage * 110,
+          isGatekeeper: true,
+        };
+      }
+
+      const weathers = ['晴朗微风', '骤雨阵阵', '沙尘漫天', '飘雪微寒'];
+      const weatherIdx = (run.stage + node.depth + node.lane) % weathers.length;
+      const typePrefix = node.routeTypeHint ? `${getTypeZh(node.routeTypeHint)}系` : '';
+      const routeExplore: RouteExploreData = {
+        routeTitle: typePrefix ? `${typePrefix} · ${diffLabel}` : diffLabel,
+        difficultyLabel: diffLabel,
+        nodeDepth: node.depth,
+        weatherHint: run.stage > 0 ? weathers[weatherIdx] : '晴朗微风',
+        wildSpots,
+        trainerSpots,
+        gatekeeperRival,
+        groundItems,
+        berryTree,
+      };
+
+      const resp: EnterNodeResponse = {
+        node,
+        roomType: node.roomType,
+        routeExplore,
+      };
+      return resp;
+    }
+
+    if (node.roomType === 'TEAM_HIDEOUT') {
+      const gruntEnc = generateTrainerEncounter({
+        seed: `${nodeSeed}-grunt`,
+        pokedexVariant: run.pokedexVariant,
+        evilTeamId: run.evilTeamId,
+        stage: run.stage,
+        levelCap: run.levelCap,
+        diffBonus: Math.max(-2, diffBonus - 1),
+        roomType: 'BATTLE_SIM',
+        doubles: isDoubles,
+      });
+      const bossEnc = generateTrainerEncounter({
+        seed: `${nodeSeed}-boss`,
+        pokedexVariant: run.pokedexVariant,
+        evilTeamId: run.evilTeamId,
+        stage: run.stage,
+        levelCap: run.levelCap,
+        diffBonus,
+        roomType: 'TEAM_HIDEOUT',
+        doubles: isDoubles,
+      });
+      const hideoutRaid: HideoutRaidData = {
+        teamNameZh: run.evilTeamNameZh || '反派组织',
+        grunt: {
+          enemyName: `${run.evilTeamNameZh || '反派'}前哨干员`,
+          trainerSprite: gruntEnc.trainerSprite,
+          enemyTeam: gruntEnc.enemyTeam.slice(0, 2),
+          doubles: isDoubles,
+          rewardMoney: 420 + run.stage * 90,
+        },
+        supplyBox: {
+          nameZh: '反派军需补给箱',
+          descZh: '击败前哨干员后可撬开：获得高级球 ×2 与厉害伤药 ×1',
+          grantBall: { id: 'ultra-ball', count: 2 },
+          grantHeal: { id: 'hyper-potion', count: 1 },
+        },
+        boss: {
+          enemyName: bossEnc.enemyName,
+          trainerSprite: bossEnc.trainerSprite,
+          specialtyType: bossEnc.specialtyType,
+          enemyTeam: bossEnc.enemyTeam,
+          doubles: isDoubles,
+          rewardMoney: 750 + run.stage * 140,
+        },
+      };
+      const resp: EnterNodeResponse = {
+        node,
+        roomType: node.roomType,
+        hideoutRaid,
+      };
+      return resp;
+    }
+
+    if (node.roomType === 'CATCHING_CONTEST') {
+      const contestTypes = ['Water', 'Fire', 'Grass', 'Electric', 'Dragon', 'Steel', 'Psychic', 'Fairy'];
+      const themeType = contestTypes[(run.stage + run.completedNodeIds.length) % contestTypes.length];
+      const candidates: CatchingContestData['candidates'] = [];
+      const seen = new Set<string>();
+      for (let i = 0; i < 6 && candidates.length < 3; i++) {
+        const w = generateWildEncounter({
+          seed: `${nodeSeed}-cc${i}`,
+          pokedexVariant: run.pokedexVariant,
+          stage: run.stage,
+          levelCap: run.levelCap,
+          diffBonus,
+          roomType: 'WILD_DEN',
+          doubles: false,
+          shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+        });
+        const mon = w.enemyTeam[0];
+        if (mon && !seen.has(mon.speciesId)) {
+          seen.add(mon.speciesId);
+          const dex = getDexSpeciesById(mon.speciesId);
+          candidates.push({
+            id: `cc_${i}_${mon.uid}`,
+            mon,
+            bst: dex?.bst ?? 400,
+            types: dex?.types ? [...dex.types] : [],
+          });
+        }
+      }
+      const targetScore = 440 + run.stage * 20;
+      const catchingContest: CatchingContestData = {
+        themeType,
+        targetScore,
+        contestBalls: 3,
+        candidates,
+      };
+      const resp: EnterNodeResponse = {
+        node,
+        roomType: node.roomType,
+        catchingContest,
+      };
+      return resp;
+    }
+
+    if (node.roomType === 'BOSS' || node.roomType === 'MINIBOSS' || node.roomType === 'BATTLE_SIM') {
+      const effectiveSeed =
+        node.roomType === 'BOSS' ? `${run.seed}-s${run.stage}-boss-scout` : nodeSeed;
+      const trEnc = generateTrainerEncounter({
+        seed: effectiveSeed,
+        pokedexVariant: run.pokedexVariant,
+        evilTeamId: run.evilTeamId,
+        stage: run.stage,
+        levelCap: run.levelCap,
+        diffBonus,
+        roomType: node.roomType === 'MINIBOSS' ? 'TEAM_HIDEOUT' : node.roomType,
+        doubles: isDoubles,
+      });
+
+      const rentalParty =
+        node.roomType === 'BATTLE_SIM'
+          ? generateRentalParty(nodeSeed, run.pokedexVariant, run.levelCap, 3)
+          : undefined;
+
+      const resp: EnterNodeResponse = {
+        node,
+        roomType: node.roomType,
+        encounter: {
+          kind: node.roomType === 'MINIBOSS' ? 'BOSS' : trEnc.kind,
+          enemyName: node.roomType === 'MINIBOSS' ? `劲敌强敌 · ${trEnc.enemyName}` : trEnc.enemyName,
+          enemyTeam: trEnc.enemyTeam,
+          doubles: isDoubles,
+          trainerSprite: trEnc.trainerSprite,
+          specialtyType: trEnc.specialtyType,
+          rentalParty,
+        },
+      };
+      return resp;
+    }
+
+    if (node.roomType === 'HONEY_TREE') {
+      const activeBait = run.honeyTreeBaitType;
+      const honeyEnc = generateWildEncounter({
+        seed: `${nodeSeed}-honey-${activeBait ?? 'any'}`,
+        pokedexVariant: run.pokedexVariant,
+        stage: run.stage,
+        levelCap: run.levelCap,
+        diffBonus,
+        roomType: 'HONEY_TREE',
+        routeTypeHint: activeBait,
+        doubles: false,
+        shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+      });
+      const attractedMon = honeyEnc.enemyTeam[0];
+      const honeyTree: HoneyTreeData = {
+        attractedMon,
+        activeBaitType: activeBait,
+      };
+      const resp: EnterNodeResponse = {
+        node,
+        roomType: node.roomType,
+        honeyTree,
+      };
+      return resp;
+    }
+
+    // Wild combat rooms: WILD_DEN, LEGENDARY
+    const isLegendRoom = node.roomType === 'LEGENDARY';
+    const wildEnc = generateWildEncounter({
+      seed: nodeSeed,
+      pokedexVariant: run.pokedexVariant,
+      stage: run.stage,
+      levelCap: run.levelCap,
+      diffBonus,
+      roomType: node.roomType,
+      subType: node.subType,
+      doubles: isLegendRoom ? false : isDoubles,
+      shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+    });
+
+    const resp: EnterNodeResponse = {
+      node,
+      roomType: node.roomType,
+      encounter: {
+        kind: 'WILD',
+        enemyName: wildEnc.enemyName,
+        enemyTeam: wildEnc.enemyTeam,
+        doubles: isLegendRoom ? false : isDoubles,
+      },
+    };
+    return resp;
+  }
+);
+
+// Authentic Emerald Rogue: Healing Flask (3 charges per Reststop)
+app.post<{ Params: { profileId: string } }>(
+  '/api/runs/:profileId/use-flask',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') {
+      return reply.code(404).send({ error: 'No active run' });
+    }
+    const charges = run.flaskCharges ?? 3;
+    if (charges <= 0) {
+      return reply.code(400).send({ error: '疗伤水壶已空，前往休息站自动补充' });
+    }
+    const needsHeal = run.party.some(
+      (m) => m.currentHp < m.maxHp || Boolean(m.status) || m.moves.some((mv) => mv.pp < mv.maxPp)
+    );
+    if (!needsHeal) {
+      return reply.code(400).send({ error: '全队已处于满状态' });
+    }
+    run.flaskCharges = charges - 1;
+    run.flaskMaxCharges = run.flaskMaxCharges ?? 3;
+    run.party = run.party.map((m) => ({
+      ...m,
+      currentHp: m.maxHp,
+      status: '',
+      moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
+    }));
+    store.saveRun(run);
+    return { ok: true, run };
+  }
+);
+
+// Authentic Emerald Rogue: Reststop Randoman mystery trade
+app.post<{ Params: { profileId: string }; Body: { nodeId: string; giveMonUid: string; offerMon: RogueMonInstance } }>(
+  '/api/runs/:profileId/reststop-randoman-trade',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') {
+      return reply.code(404).send({ error: 'No active run' });
+    }
+    const { nodeId, giveMonUid, offerMon } = req.body ?? {};
+    if (!nodeId || !giveMonUid || !offerMon) {
+      return reply.code(400).send({ error: '参数不完整' });
+    }
+    if (run.randomanUsedNodes?.includes(nodeId)) {
+      return reply.code(400).send({ error: '本休息站已完成过神秘人交换' });
+    }
+    const idx = run.party.findIndex((m) => m.uid === giveMonUid);
+    if (idx < 0) return reply.code(404).send({ error: '未找到指定宝可梦' });
+
+    const received = createRogueMon({
+      speciesId: offerMon.speciesId,
+      level: Math.max(8, run.levelCap - 2),
+      shiny: Boolean(offerMon.shiny),
+    });
+    run.party[idx] = received;
+    run.randomanUsedNodes = [...(run.randomanUsedNodes ?? []), nodeId];
+    store.saveRun(run);
+    return { ok: true, run, received };
+  }
+);
+
+// Authentic Emerald Rogue: Honey Tree Pokéblock bait (attracts type for next Honey Tree + optional immediate lure)
+app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetType: string; attractNow?: boolean } }>(
+  '/api/runs/:profileId/honey-tree-bait',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') {
+      return reply.code(404).send({ error: 'No active run' });
+    }
+    const { nodeId, targetType, attractNow } = req.body ?? {};
+    if (!targetType) return reply.code(400).send({ error: '请选择方块属性' });
+
+    run.honeyTreeBaitType = targetType;
+    let attractedMon: RogueMonInstance | undefined;
+    if (attractNow) {
+      const wEnc = generateWildEncounter({
+        seed: `${run.seed}-${nodeId}-honey-bait-${targetType}-${Date.now()}`,
+        pokedexVariant: run.pokedexVariant,
+        stage: run.stage,
+        levelCap: run.levelCap,
+        diffBonus: 0,
+        roomType: 'HONEY_TREE',
+        routeTypeHint: targetType,
+        doubles: false,
+        shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+      });
+      attractedMon = wEnc.enemyTeam[0];
+    }
+    store.saveRun(run);
+    return { ok: true, run, attractedMon };
+  }
+);
+
+// Authentic Emerald Rogue: Sign progressive paid Boss intel (Lead ₽800 / Ace ₽1200)
+app.post<{ Params: { profileId: string }; Body: { target: 'lead' | 'ace' } }>(
+  '/api/runs/:profileId/sign-buy-intel',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') {
+      return reply.code(404).send({ error: 'No active run' });
+    }
+    const target = req.body?.target;
+    if (target !== 'lead' && target !== 'ace') {
+      return reply.code(400).send({ error: '无效的情报类型' });
+    }
+    const intelKey = `s${run.stage}`;
+    const existing = run.signIntelBought?.[intelKey] ?? {};
+    if ((target === 'lead' && existing.lead) || (target === 'ace' && existing.ace)) {
+      return { ok: true, run };
+    }
+    const cost = target === 'lead' ? 800 : 1200;
+    if (run.money < cost) {
+      return reply.code(400).send({ error: `资金不足（需要 ₽${cost}）` });
+    }
+    run.money -= cost;
+    run.signIntelBought = {
+      ...(run.signIntelBought ?? {}),
+      [intelKey]: {
+        ...existing,
+        [target]: true,
+      },
+    };
+    store.saveRun(run);
+    return { ok: true, run };
+  }
+);
+
+// Authentic Emerald Rogue: Boss Foyer optional paid full party heal (₽500)
+app.post<{ Params: { profileId: string } }>(
+  '/api/runs/:profileId/boss-prep-heal',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') {
+      return reply.code(404).send({ error: 'No active run' });
+    }
+    const cost = 500;
+    if (run.money < cost) {
+      return reply.code(400).send({ error: `资金不足（需要 ₽${cost}）` });
+    }
+    run.money -= cost;
+    run.party = run.party.map((m) => ({
+      ...m,
+      currentHp: m.maxHp,
+      status: '',
+      moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
+    }));
+    store.saveRun(run);
+    return { ok: true, run };
+  }
+);
+
+app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetType: string } }>(
+  '/api/runs/:profileId/route-reroll-wild',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') {
+      return reply.code(404).send({ error: 'No active run' });
+    }
+    const cost = 150;
+    if (run.money < cost) {
+      return reply.code(400).send({ error: `资金不足（投放属性诱饵需 ₽${cost}）` });
+    }
+    const { nodeId, targetType } = req.body ?? {};
+    const rerollSeed = `${run.seed}-${nodeId}-reroll-${Date.now()}`;
+    const wEnc = generateWildEncounter({
+      seed: rerollSeed,
+      pokedexVariant: run.pokedexVariant,
+      stage: run.stage,
+      levelCap: run.levelCap,
+      diffBonus: 0,
+      roomType: 'ROUTE',
+      routeTypeHint: targetType,
+      doubles: false,
+      shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+    });
+    const mon = wEnc.enemyTeam[0];
+    if (!mon) return reply.code(500).send({ error: '生成定向野生宝可梦失败' });
+
+    run.money -= cost;
+    store.saveRun(run);
+    const newSpot: RouteWildSpot = {
+      id: `wild_reroll_${Date.now()}_${mon.uid}`,
+      mon,
+      isRare: true,
+    };
+    return { ok: true, run, newSpot };
+  }
+);
+
+app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
+  '/api/runs/:profileId/sync-route-step',
+  async (req, reply) => {
+    const profile = store.get(req.params.profileId);
+    const run = store.getActiveRun(req.params.profileId);
+    if (!profile || !run || run.status !== 'ACTIVE') {
+      return reply.code(404).send({ error: 'Active run or profile not found' });
+    }
+
+    const { outcome, party, bag, moneyDelta, caughtMon } = req.body;
+    const maxParty = getMaxPartySize(run.activeCurses);
+    let nextParty = Array.isArray(party) ? party.slice(0, maxParty) : run.party.slice(0, maxParty);
+    const nextBag = bag ?? run.bag;
+
+    if (run.activeCurses?.includes('curse_species_clause')) {
+      const seenSp = new Set<string>();
+      nextParty = nextParty.filter((m) => {
+        if (seenSp.has(m.speciesId)) return false;
+        seenSp.add(m.speciesId);
+        return true;
+      });
+    }
+
+    if ((outcome === 'WIN' || outcome === 'CAUGHT') && run.activeCharms?.includes('charm_recovery')) {
+      nextParty = nextParty.map((m) =>
+        m.currentHp > 0
+          ? { ...m, currentHp: Math.min(m.maxHp, m.currentHp + Math.max(1, Math.round(m.maxHp * 0.15))) }
+          : m
+      );
+    }
+
+    const unlockedNotices: AchievementUnlockNotice[] = [];
+    const completedSet = new Set(profile.completedQuests);
+    const pushUnlocks = (notices: AchievementUnlockNotice[]) => {
+      for (const n of notices) {
+        if (!completedSet.has(n.questId)) {
+          completedSet.add(n.questId);
+          profile.completedQuests.push(n.questId);
+          unlockedNotices.push(n);
+        }
+      }
+    };
+
+    const questCtx = {
+      roomType: 'ROUTE' as const,
+      profile,
+      isLegendarySpecies: isLegendaryOrMythicalSpecies,
+      getSpeciesBst: (id: string) => getDexSpeciesById(id)?.bst ?? 400,
+    };
+
+    if (caughtMon) {
+      run.stats.monsCaught += 1;
+      if (caughtMon.shiny) {
+        run.stats.shinyCaught += 1;
+      }
+      recordSafariIndividual(profile, caughtMon);
+      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, caughtMon.shiny ? 'SHINY_CAUGHT' : 'MON_CAUGHT', run, questCtx));
+      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'POKEDEX_UPDATE', run, questCtx));
+    }
+
+    if (outcome === 'WIN' || outcome === 'CAUGHT') {
+      run.stats.battlesWon += 1;
+      // Authentic Emerald Rogue (rogue_controller.c:6551 & 6674): winning a battle (not catch-only) lowers soft-cap offset by 4
+      if (outcome === 'WIN') {
+        run.levelOffset = advanceLevelOffsetAfterBattle(run.levelOffset);
+        run.softLevelCap = getSoftLevelCap(run.levelCap, run.levelOffset);
+      }
+      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'ANY_BATTLE_END', run, questCtx));
+    }
+
+    run.money = Math.max(0, run.money + (Number(moneyDelta) || 0));
+
+    if (outcome === 'LOSE') {
+      if (run.activeCharms?.includes('charm_extra_life')) {
+        run.activeCharms = run.activeCharms.filter((c) => c !== 'charm_extra_life');
+        run.party = nextParty.map((m) => ({
+          ...m,
+          currentHp: Math.max(1, Math.round(m.maxHp * 0.5)),
+          status: '',
+        }));
+        run.bag = nextBag;
+        store.saveRun(run);
+        store.saveProfile(profile);
+        return { run, profile, newlyUnlocked: unlockedNotices, releasedMons: [], extraLifeTriggered: true };
+      }
+
+      run.party = nextParty;
+      run.bag = nextBag;
+      const { score } = settleRunOutcome(run, profile, false);
+      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'RUN_END', run));
+      store.saveRun(run);
+      store.saveProfile(profile);
+      return { run, profile, newlyUnlocked: unlockedNotices, releasedMons: [], finalScore: score };
+    }
+
+    const { survivingParty, releasedMons } = applyReleaseOnFaint(
+      run,
+      nextParty,
+      nextBag,
+      outcome === 'LOOT',
+      profile
+    );
+    run.party = survivingParty;
+    run.bag = nextBag;
+
+    if (run.party.length === 0) {
+      settleRunOutcome(run, profile, false);
+      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'RUN_END', run));
+    }
+
+    store.saveRun(run);
+    store.saveProfile(profile);
+    return { run, profile, newlyUnlocked: unlockedNotices, releasedMons };
+  }
+);
+
+app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
+  '/api/runs/:profileId/complete-node',
+  async (req, reply) => {
+    const profile = store.get(req.params.profileId);
+    const run = store.getActiveRun(req.params.profileId);
+    if (!profile || !run || run.status !== 'ACTIVE') {
+      return reply.code(404).send({ error: 'Active run or profile not found' });
+    }
+
+    const { nodeId, outcome, party, bag, moneyDelta, caughtMon, faintedInBattle, grantCharmId, grantCurseId, battleSimWager } = req.body;
+    const node = run.nodes.find((n) => n.id === nodeId);
+    if (!node) return reply.code(404).send({ error: 'Node not found' });
+
+    if (grantCharmId && !run.activeCharms.includes(grantCharmId)) {
+      run.activeCharms = [...run.activeCharms, grantCharmId];
+    }
+    if (grantCurseId && !run.activeCurses.includes(grantCurseId)) {
+      run.activeCurses = [...run.activeCurses, grantCurseId];
+    }
+
+    const maxParty = getMaxPartySize(run.activeCurses);
+    const isBattleSim = node.roomType === 'BATTLE_SIM';
+    const isFinalChampionWin = node.roomType === 'BOSS' && run.stage + 1 >= MAX_BOSS_STAGES && outcome === 'WIN';
+    let releasedMons: FallenMonRecord[] = [];
+
+    // BATTLE_SIM uses a zero-risk rental squad, so never overwrite or wipe player's real party
+    if (!isBattleSim) {
+      let nextParty = Array.isArray(party) ? party.slice(0, maxParty) : run.party.slice(0, maxParty);
+      if (run.activeCurses?.includes('curse_species_clause')) {
+        const seenSp = new Set<string>();
+        nextParty = nextParty.filter((m) => {
+          if (seenSp.has(m.speciesId)) return false;
+          seenSp.add(m.speciesId);
+          return true;
+        });
+      }
+      if ((outcome === 'WIN' || outcome === 'CAUGHT') && run.activeCharms?.includes('charm_recovery')) {
+        nextParty = nextParty.map((m) =>
+          m.currentHp > 0
+            ? { ...m, currentHp: Math.min(m.maxHp, m.currentHp + Math.max(1, Math.round(m.maxHp * 0.15))) }
+            : m
+        );
+      }
+      const skipRelease = outcome === 'LOSE' || outcome === 'EVENT_DONE' || isFinalChampionWin;
+      const releaseRes = applyReleaseOnFaint(run, nextParty, bag, skipRelease, profile);
+      releasedMons = releaseRes.releasedMons;
+      run.party = releaseRes.survivingParty;
+      run.bag = bag;
+    }
+    run.money = Math.max(0, run.money + (Number(moneyDelta) || 0));
+    run.stats.faintedCount += isBattleSim ? 0 : Number(faintedInBattle) || 0;
+
+    // Bonus rewards for BATTLE_SIM (wager-aware), TEAM_HIDEOUT (authentic +50% HP recovery + held item), CATCHING_CONTEST
+    if (isBattleSim && outcome === 'WIN') {
+      const wager = battleSimWager ?? 'held_item';
+      if (wager === 'money') {
+        run.money += 1200;
+      } else if (wager === 'iv_boost') {
+        const targetMon = run.party[0];
+        if (targetMon) {
+          const keys: Array<keyof typeof targetMon.ivs> = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+          const nonMax = keys.filter((k) => targetMon.ivs[k] < 31);
+          for (const k of nonMax.slice(0, 2)) targetMon.ivs[k] = 31;
+          const sp = getDexSpeciesById(targetMon.speciesId);
+          if (sp) {
+            const newMax = calcMaxHp(sp.baseStats.hp, targetMon.ivs.hp, targetMon.evs.hp, targetMon.level);
+            targetMon.currentHp = Math.min(newMax, targetMon.currentHp + Math.max(0, newMax - targetMon.maxHp));
+            targetMon.maxHp = newMax;
+          }
+        }
+        run.money += 300;
+      } else {
+        const rewardItem = HELD_ITEMS_CATALOG[(run.stage + run.completedNodeIds.length) % HELD_ITEMS_CATALOG.length];
+        if (rewardItem) {
+          run.bag.heldItems = run.bag.heldItems ?? {};
+          run.bag.heldItems[rewardItem.id] = (run.bag.heldItems[rewardItem.id] ?? 0) + 1;
+        }
+        run.money += 400;
+      }
+    } else if (
+      (node.roomType === 'MINIBOSS' && outcome === 'WIN') ||
+      (node.roomType === 'TEAM_HIDEOUT' && outcome === 'WIN') ||
+      (node.roomType === 'CATCHING_CONTEST' && outcome === 'CAUGHT')
+    ) {
+      const rewardItem = HELD_ITEMS_CATALOG[(run.stage + run.completedNodeIds.length) % HELD_ITEMS_CATALOG.length];
+      if (rewardItem) {
+        run.bag.heldItems = run.bag.heldItems ?? {};
+        run.bag.heldItems[rewardItem.id] = (run.bag.heldItems[rewardItem.id] ?? 0) + 1;
+      }
+      run.money += node.roomType === 'MINIBOSS' ? 650 : 600;
+      if (node.roomType === 'TEAM_HIDEOUT' && outcome === 'WIN') {
+        // Authentic Emerald Rogue: post-Hideout boss partial recovery
+        run.party = run.party.map((m) =>
+          m.currentHp > 0
+            ? { ...m, currentHp: Math.min(m.maxHp, m.currentHp + Math.ceil(m.maxHp * 0.5)) }
+            : m
+        );
+      }
+    }
+
+    const unlockedNotices: AchievementUnlockNotice[] = [];
+    const completedSet = new Set(profile.completedQuests);
+
+    const pushUnlocks = (notices: AchievementUnlockNotice[]) => {
+      for (const n of notices) {
+        if (!completedSet.has(n.questId)) {
+          completedSet.add(n.questId);
+          profile.completedQuests.push(n.questId);
+          unlockedNotices.push(n);
+        }
+      }
+    };
+
+    const questCtx = {
+      roomType: node.roomType,
+      profile,
+      isLegendarySpecies: isLegendaryOrMythicalSpecies,
+      getSpeciesBst: (id: string) => getDexSpeciesById(id)?.bst ?? 400,
+    };
+
+    if (caughtMon) {
+      run.stats.monsCaught += 1;
+      if (caughtMon.shiny) {
+        run.stats.shinyCaught += 1;
+      }
+      const isLegend = isLegendaryOrMythicalSpecies(caughtMon.speciesId);
+      if (isLegend) run.stats.legendsCaught += 1;
+      recordSafariIndividual(profile, caughtMon);
+      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, caughtMon.shiny ? 'SHINY_CAUGHT' : 'MON_CAUGHT', run, questCtx));
+      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'POKEDEX_UPDATE', run, questCtx));
+      if (isLegend) {
+        pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'LEGEND_CAUGHT', run, questCtx));
+      }
+    }
+
+    if (outcome === 'LOSE' && !isBattleSim) {
+      // Extra Life Charm: consume charm and revive entire party at 50% HP
+      if (run.activeCharms?.includes('charm_extra_life')) {
+        run.activeCharms = run.activeCharms.filter((c) => c !== 'charm_extra_life');
+        run.party = run.party.map((m) => ({
+          ...m,
+          currentHp: Math.max(1, Math.round(m.maxHp * 0.5)),
+          status: '',
+        }));
+        store.saveRun(run);
+        store.saveProfile(profile);
+        return {
+          run,
+          profile,
+          selectableNodeIds: getSelectableNodeIds(run),
+          newlyUnlocked: unlockedNotices,
+          extraLifeTriggered: true,
+        };
+      }
+
+      const { score } = settleRunOutcome(run, profile, false);
+      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'RUN_END', run));
+      store.saveRun(run);
+      store.saveProfile(profile);
+      return { run, profile, selectableNodeIds: [], newlyUnlocked: unlockedNotices, finalScore: score };
+    }
+
+    if (outcome === 'WIN' || outcome === 'CAUGHT') {
+      run.stats.battlesWon += 1;
+      if (outcome === 'WIN' && !isBattleSim && node.roomType !== 'BOSS') {
+        run.levelOffset = advanceLevelOffsetAfterBattle(run.levelOffset);
+        run.softLevelCap = getSoftLevelCap(run.levelCap, run.levelOffset);
+      }
+      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'ANY_BATTLE_END', run, questCtx));
+      if (node.roomType === 'TEAM_HIDEOUT' && run.stage >= 5 && outcome === 'WIN') {
+        run.stats.defeatedEvilTeamBoss = true;
+        pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'MAP_SPECIFIC_EVENT', run, questCtx));
+      }
+    }
+
+    node.visited = true;
+    run.currentNodeId = node.id;
+    if (!run.completedNodeIds.includes(node.id)) {
+      run.completedNodeIds.push(node.id);
+      run.stats.roomsCleared = (run.stats.roomsCleared ?? 0) + 1;
+    }
+
+    // Advance stage when BOSS is defeated
+    if (node.roomType === 'BOSS') {
+      run.badges += 1;
+      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'EARN_BADGE', run, questCtx));
+
+      if (run.stage + 1 >= MAX_BOSS_STAGES) {
+        settleRunOutcome(run, profile, true);
+        pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'ENTER_HALL_OF_FAME', run, questCtx));
+        pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'RUN_END', run, questCtx));
+      } else {
+        const prevCap = run.levelCap;
+        run.stage += 1;
+        run.levelCap = getLevelCapForStage(run.stage);
+        run.levelOffset = computeNextStageLevelOffset(prevCap, run.levelCap);
+        run.softLevelCap = getSoftLevelCap(run.levelCap, run.levelOffset);
+        run.nodes = generateStagePath(run.seed, run.stage, 4, run.campaignId, run.schedule);
+        run.currentNodeId = null;
+        run.completedNodeIds = [];
+      }
+    }
+
+    if (!isBattleSim && run.party.length === 0 && run.status === 'ACTIVE') {
+      settleRunOutcome(run, profile, false);
+      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'RUN_END', run));
+    }
+
+    store.saveRun(run);
+    store.saveProfile(profile);
+
+    return {
+      run,
+      profile,
+      selectableNodeIds: getSelectableNodeIds(run),
+      newlyUnlocked: unlockedNotices,
+      releasedMons,
+    };
+  }
+);
+
+app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
+  '/api/runs/:profileId/shop-buy',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') {
+      return reply.code(404).send({ error: 'No active run' });
+    }
+
+    const profile = store.get(req.params.profileId);
+    const hubDiscount = hasHubUpgrade(profile?.hubUpgrades, 'hub_marts_stock') ? 0.9 : 1;
+    const priceMult = getShopPriceMultiplier(run.activeCharms, run.activeCurses) * hubDiscount;
+    const activeRestNode =
+      (req.body.nodeId ? run.nodes.find((n) => n.id === req.body.nodeId) : undefined) ??
+      run.nodes.find((n) => n.roomType === 'RESTSTOP' && !run.completedNodeIds.includes(n.id)) ??
+      run.nodes.find((n) => n.roomType === 'RESTSTOP');
+    const nodeSeed = activeRestNode
+      ? `${run.seed}-s${run.stage}-${activeRestNode.id}-c${run.completedNodeIds.length}`
+      : `${run.seed}-s${run.stage}`;
+    const catalog = buildReststopShopItems(activeRestNode?.subType, nodeSeed, priceMult);
+    const item = catalog.find((i) => i.id === req.body.itemId);
+    if (!item) return reply.code(404).send({ error: 'Shop item not found' });
+
+    const qty = Math.max(1, Math.min(10, Number(req.body.quantity || 1)));
+    const totalCost = item.price * qty;
+    if (run.money < totalCost) {
+      return reply.code(400).send({ error: '金币不足' });
+    }
+
+    if (item.category === 'daycare') {
+      const targetMon = run.party.find((m) => m.uid === req.body.targetMonUid) ?? run.party[0];
+      if (!targetMon) return reply.code(400).send({ error: '请先选择特训宝可梦' });
+
+      if (item.meta?.daycareAction === 'iv_boost') {
+        const keys: Array<keyof typeof targetMon.ivs> = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+        const nonMax = keys.filter((k) => targetMon.ivs[k] < 31);
+        for (const k of nonMax.slice(0, 2)) {
+          targetMon.ivs[k] = 31;
+        }
+        const sp = getDexSpeciesById(targetMon.speciesId);
+        if (sp) {
+          const newMax = calcMaxHp(sp.baseStats.hp, targetMon.ivs.hp, targetMon.evs.hp, targetMon.level);
+          const diff = Math.max(0, newMax - targetMon.maxHp);
+          targetMon.maxHp = newMax;
+          targetMon.currentHp = Math.min(newMax, targetMon.currentHp + diff);
+        }
+      } else if (item.meta?.daycareAction === 'level_cap') {
+        if (targetMon.level >= run.levelCap) {
+          return reply.code(400).send({ error: '该宝可梦已达到当前阶段等级上限' });
+        }
+        run.levelOffset = 0;
+        run.softLevelCap = run.levelCap;
+        const needed = Math.max(1, expForLevel(run.levelCap) - targetMon.exp);
+        if (targetMon.currentHp <= 0) targetMon.currentHp = 1;
+        applyExpGain(targetMon, needed, run.levelCap, { softLevelCap: run.levelCap });
+      } else if (item.meta?.daycareAction === 'mint' && item.meta.natureName) {
+        targetMon.nature = item.meta.natureName;
+      }
+
+      run.money -= totalCost;
+    run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + totalCost;
+      store.saveRun(run);
+      return { run };
+    }
+
+    run.money -= totalCost;
+    run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + totalCost;
+    if (item.category === 'service' && item.itemKey === 'heal_all') {
+      run.party = run.party.map((m) => ({
+        ...m,
+        currentHp: m.maxHp,
+        status: '',
+        moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
+      }));
+    } else if (item.category === 'ball') {
+      const k = item.itemKey as keyof typeof run.bag.balls;
+      run.bag.balls[k] = (run.bag.balls[k] ?? 0) + qty;
+    } else if (item.category === 'heal') {
+      const k = item.itemKey as keyof typeof run.bag.heals;
+      run.bag.heals[k] = (run.bag.heals[k] ?? 0) + qty;
+    } else if (item.category === 'held_item') {
+      run.bag.heldItems = run.bag.heldItems ?? {};
+      run.bag.heldItems[item.itemKey] = (run.bag.heldItems[item.itemKey] ?? 0) + qty;
+    } else if (item.category === 'tm') {
+      run.bag.tms = run.bag.tms ?? {};
+      run.bag.tms[item.itemKey] = (run.bag.tms[item.itemKey] ?? 0) + qty;
+    }
+
+    store.saveRun(run);
+    return { run };
+  }
+);
+
+// ==================== Phase 7: In-Run Party Prep APIs ====================
+
+app.post<{ Params: { profileId: string }; Body: EquipItemRequest }>(
+  '/api/runs/:profileId/equip-item',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
+
+    const { monUid, itemId } = req.body ?? {};
+    const targetMon = run.party.find((m) => m.uid === monUid);
+    if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });
+
+    run.bag.heldItems = run.bag.heldItems ?? {};
+
+    // Return previous held item to bag
+    if (targetMon.item) {
+      const prevMeta = getHeldItemMeta(targetMon.item);
+      if (prevMeta) {
+        run.bag.heldItems[prevMeta.id] = (run.bag.heldItems[prevMeta.id] ?? 0) + 1;
+      }
+      targetMon.item = '';
+    }
+
+    if (itemId) {
+      const nextMeta = getHeldItemMeta(itemId);
+      if (!nextMeta || (run.bag.heldItems[nextMeta.id] ?? 0) <= 0) {
+        return reply.code(400).send({ error: '背包中没有该携带道具' });
+      }
+      run.bag.heldItems[nextMeta.id] -= 1;
+      if (run.bag.heldItems[nextMeta.id] <= 0) delete run.bag.heldItems[nextMeta.id];
+      targetMon.item = nextMeta.showdownName;
+    }
+
+    store.saveRun(run);
+    return { ok: true, run };
+  }
+);
+
+app.post<{ Params: { profileId: string }; Body: UseTmRequest }>(
+  '/api/runs/:profileId/use-tm',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
+
+    const { monUid, moveId, replaceSlotIndex } = req.body ?? {};
+    const targetMon = run.party.find((m) => m.uid === monUid);
+    if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });
+
+    run.bag.tms = run.bag.tms ?? {};
+    if ((run.bag.tms[moveId] ?? 0) <= 0) {
+      return reply.code(400).send({ error: '背包中没有该招式机' });
+    }
+    if (targetMon.moves.some((m) => m.id === moveId)) {
+      return reply.code(400).send({ error: '该宝可梦已学会此招式' });
+    }
+
+    const ok = learnOrReplaceMove(targetMon, moveId, replaceSlotIndex ?? 0);
+    if (!ok) return reply.code(400).send({ error: '无法学习该招式' });
+
+    run.bag.tms[moveId] -= 1;
+    if (run.bag.tms[moveId] <= 0) delete run.bag.tms[moveId];
+    store.saveRun(run);
+    return { ok: true, run };
+  }
+);
+
+app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
+  '/api/runs/:profileId/use-heal',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
+
+    const { monUid, itemId } = req.body ?? {};
+    const targetMon = run.party.find((m) => m.uid === monUid);
+    if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });
+
+    const count = run.bag.heals[itemId] ?? 0;
+    if (count <= 0) return reply.code(400).send({ error: '背包中该恢复道具数量不足' });
+
+    if (itemId === 'revive') {
+      if (targetMon.currentHp > 0) return reply.code(400).send({ error: '该宝可梦未濒死' });
+      targetMon.currentHp = Math.max(1, Math.floor(targetMon.maxHp / 2));
+      targetMon.status = '';
+    } else if (itemId === 'max-ether') {
+      targetMon.moves = targetMon.moves.map((mv) => ({ ...mv, pp: mv.maxPp }));
+    } else {
+      if (targetMon.currentHp <= 0) return reply.code(400).send({ error: '濒死宝可梦请先使用活力碎片' });
+      const amount =
+        itemId === 'potion' ? 20 : itemId === 'super-potion' ? 60 : itemId === 'hyper-potion' ? 120 : targetMon.maxHp;
+      targetMon.currentHp = Math.min(targetMon.maxHp, targetMon.currentHp + amount);
+      if (itemId === 'full-restore') targetMon.status = '';
+    }
+
+    run.bag.heals[itemId] = count - 1;
+    store.saveRun(run);
+    return { ok: true, run };
+  }
+);
+
+app.post<{ Params: { profileId: string }; Body: ReorderPartyRequest }>(
+  '/api/runs/:profileId/reorder-party',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
+
+    const { fromIndex, toIndex } = req.body ?? {};
+    if (
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= run.party.length ||
+      toIndex >= run.party.length
+    ) {
+      return reply.code(400).send({ error: 'Invalid party indices' });
+    }
+
+    const temp = run.party[fromIndex];
+    run.party[fromIndex] = run.party[toIndex];
+    run.party[toIndex] = temp;
+    store.saveRun(run);
+    return { ok: true, run };
+  }
+);
+
+app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
+  '/api/runs/:profileId/evolve',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') {
+      return reply.code(404).send({ error: 'No active run' });
+    }
+    if (run.activeCurses?.includes('curse_everstone')) {
+      return reply.code(400).send({ error: '【不变之石诅咒】生效中，本局禁止进化！' });
+    }
+    const { monUid, targetSpeciesId } = req.body ?? {};
+    const targetMon = run.party.find((m) => m.uid === monUid);
+    if (!targetMon) {
+      return reply.code(404).send({ error: 'Party member not found' });
+    }
+
+    const evolved = evolveRogueMon(targetMon, targetSpeciesId);
+    if (!evolved) {
+      return reply.code(400).send({ error: '当前宝可梦尚未满足进化条件或目标形态无效' });
+    }
+
+    store.saveRun(run);
+    return { ok: true, run };
+  }
+);
+
+app.post<{ Params: { profileId: string }; Body: LearnMoveRequest }>(
+  '/api/runs/:profileId/learn-move',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') {
+      return reply.code(404).send({ error: 'No active run' });
+    }
+    const { monUid, moveId, replaceSlotIndex } = req.body ?? {};
+    const targetMon = run.party.find((m) => m.uid === monUid);
+    if (!targetMon) {
+      return reply.code(404).send({ error: 'Party member not found' });
+    }
+
+    const ok = learnOrReplaceMove(targetMon, moveId, replaceSlotIndex);
+    if (!ok) {
+      return reply.code(400).send({ error: '招式替换失败或招式无效' });
+    }
+
+    store.saveRun(run);
+    return { ok: true, run };
+  }
+);
+
+app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
+  '/api/runs/:profileId/daycare-phone',
+  async (req, reply) => {
+    const profile = store.get(req.params.profileId);
+    const run = store.getActiveRun(req.params.profileId);
+    if (!profile || !run || run.status !== 'ACTIVE') {
+      return reply.code(404).send({ error: 'No active run' });
+    }
+    const { nodeId, speciesId, replaceMonUid } = req.body ?? {};
+    const usedNodes = run.daycarePhoneUsedNodes ?? [];
+    if (usedNodes.includes(nodeId)) {
+      return reply.code(400).send({ error: '本休息站已使用过培育屋电话' });
+    }
+
+    const freeCall = hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_phone');
+    const callCost = freeCall ? 0 : 600;
+    if (run.money < callCost) {
+      return reply.code(400).send({ error: `资金不足（未建成培育屋无线电话需 ₽${callCost}）` });
+    }
+
+    const maxParty = getMaxPartySize(run.activeCurses);
+    const summoned = createRogueMon({
+      speciesId,
+      level: Math.max(8, run.levelCap - 2),
+      shiny: Boolean(profile.shinySafariSpeciesIds?.includes(speciesId)),
+    });
+
+    if (run.party.length < maxParty) {
+      run.party.push(summoned);
+    } else if (replaceMonUid) {
+      const idx = run.party.findIndex((m) => m.uid === replaceMonUid);
+      if (idx < 0) return reply.code(400).send({ error: '未找到要替换的队友' });
+      run.party[idx] = summoned;
+    } else {
+      return reply.code(400).send({ error: '队伍已满，请先选择要替换的队友' });
+    }
+
+    run.money -= callCost;
+    run.daycarePhoneUsedNodes = [...usedNodes, nodeId];
+    store.saveRun(run);
+    return { ok: true, run };
+  }
+);
+
+app.post<{ Params: { profileId: string }; Body: RelearnMoveRequest }>(
+  '/api/runs/:profileId/relearn-move',
+  async (req, reply) => {
+    const profile = store.get(req.params.profileId);
+    const run = store.getActiveRun(req.params.profileId);
+    if (!profile || !run || run.status !== 'ACTIVE') {
+      return reply.code(404).send({ error: 'No active run' });
+    }
+    const { monUid, moveId, replaceSlotIndex } = req.body ?? {};
+    const targetMon = run.party.find((m) => m.uid === monUid);
+    if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });
+
+    const freeRelearn = hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner');
+    const cost = freeRelearn ? 0 : 300;
+    if (run.money < cost) {
+      return reply.code(400).send({ error: `资金不足（招式回忆需 ₽${cost}）` });
+    }
+
+    const slot = makeMoveSlot(moveId);
+    if (!slot) return reply.code(400).send({ error: '招式无效' });
+    if (targetMon.moves.some((m) => m.id === slot.id)) {
+      return reply.code(400).send({ error: '该宝可梦已掌握此招式' });
+    }
+
+    if (targetMon.moves.length < 4) {
+      targetMon.moves.push(slot);
+    } else {
+      const idx = Math.max(0, Math.min(3, Number(replaceSlotIndex) || 0));
+      targetMon.moves[idx] = slot;
+    }
+
+    run.money -= cost;
+    store.saveRun(run);
+    return { ok: true, run };
+  }
+);
+
+app.post<{ Body: BattleReportRequest }>('/api/battles/report', async (req, reply) => {
+  const { profileId, outcome, moneyReward, caughtSpeciesId } = req.body;
+  const profile = store.get(profileId);
+  if (!profile) {
+    return reply.code(404).send({ error: 'Profile not found' });
+  }
+  if (caughtSpeciesId) {
+    const sp = getDexSpeciesById(caughtSpeciesId);
+    if (sp && !profile.safariSpeciesIds.includes(sp.id)) {
+      profile.safariSpeciesIds.push(sp.id);
+      store.saveProfile(profile);
+    }
+  }
+  const reward = outcome === 'WIN' || outcome === 'CAUGHT' ? Math.max(0, Math.min(50000, Number(moneyReward) || 0)) : 0;
+  const updated = reward > 0 ? store.addMoney(profileId, reward) : profile;
+  return { ok: true, profile: updated, awardedMoney: reward };
+});
+
+try {
+  await app.listen({ port: PORT, host: HOST });
+} catch (err) {
+  app.log.error(err);
+  process.exit(1);
+}

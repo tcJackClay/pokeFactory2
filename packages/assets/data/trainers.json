@@ -1,0 +1,3999 @@
+[
+  {
+    "id": "alola_hau",
+    "name": "HAU",
+    "nameZh": "哈乌",
+    "region": "ALOLA",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_ALOLA",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_HAU",
+    "musicPlayer": "sinnoh_boss",
+    "sourceFile": "alola.json"
+  },
+  {
+    "id": "alola_gladion",
+    "name": "GLADION",
+    "nameZh": "格拉吉欧",
+    "region": "ALOLA",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_ALOLA",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_GLADION",
+    "musicPlayer": "johto_boss",
+    "sourceFile": "alola.json"
+  },
+  {
+    "id": "alola_hala",
+    "name": "HALA",
+    "nameZh": "哈拉",
+    "region": "ALOLA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ALOLA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_2",
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "FIGHTING",
+    "gfxSuffix": "ALOLA_HALA",
+    "musicPlayer": "alola_boss",
+    "sourceFile": "alola.json"
+  },
+  {
+    "id": "alola_olivia",
+    "name": "OLIVIA",
+    "nameZh": "丽姿",
+    "region": "ALOLA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ALOLA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_4",
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "ROCK",
+    "gfxSuffix": "ALOLA_OLIVIA",
+    "musicPlayer": "alola_boss",
+    "sourceFile": "alola.json"
+  },
+  {
+    "id": "alola_nanu",
+    "name": "NANU",
+    "nameZh": "默丹",
+    "region": "ALOLA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ALOLA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_6"
+    ],
+    "typeAssignment": "DARK",
+    "gfxSuffix": "ALOLA_NANU",
+    "musicPlayer": "alola_boss",
+    "sourceFile": "alola.json"
+  },
+  {
+    "id": "alola_hapu",
+    "name": "HAPU",
+    "nameZh": "哈普乌",
+    "region": "ALOLA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ALOLA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_8"
+    ],
+    "typeAssignment": "GROUND",
+    "gfxSuffix": "ALOLA_HAPU",
+    "musicPlayer": "alola_boss",
+    "sourceFile": "alola.json"
+  },
+  {
+    "id": "alola_ilima",
+    "name": "ILIMA",
+    "nameZh": "伊利马",
+    "region": "ALOLA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ALOLA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_1"
+    ],
+    "typeAssignment": "NORMAL",
+    "gfxSuffix": "ALOLA_ILIMA",
+    "musicPlayer": "alola_boss",
+    "sourceFile": "alola.json"
+  },
+  {
+    "id": "alola_lana",
+    "name": "LANA",
+    "nameZh": "水莲",
+    "region": "ALOLA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ALOLA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_3"
+    ],
+    "typeAssignment": "WATER",
+    "gfxSuffix": "ALOLA_LANA",
+    "musicPlayer": "alola_boss",
+    "sourceFile": "alola.json"
+  },
+  {
+    "id": "alola_kiawe",
+    "name": "KIAWE",
+    "nameZh": "卡奇",
+    "region": "ALOLA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ALOLA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_3"
+    ],
+    "typeAssignment": "FIRE",
+    "gfxSuffix": "ALOLA_KIAWE",
+    "musicPlayer": "alola_boss",
+    "sourceFile": "alola.json"
+  },
+  {
+    "id": "alola_mallow",
+    "name": "MALLOW",
+    "nameZh": "玛奥",
+    "region": "ALOLA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ALOLA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_3"
+    ],
+    "typeAssignment": "GRASS",
+    "gfxSuffix": "ALOLA_MALLOW",
+    "musicPlayer": "alola_boss",
+    "sourceFile": "alola.json"
+  },
+  {
+    "id": "alola_sophocles",
+    "name": "SOPHOCLES",
+    "nameZh": "马玛内",
+    "region": "ALOLA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ALOLA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_5"
+    ],
+    "typeAssignment": "ELECTRIC",
+    "gfxSuffix": "ALOLA_SOPHOCLES",
+    "musicPlayer": "alola_boss",
+    "sourceFile": "alola.json"
+  },
+  {
+    "id": "alola_acerola",
+    "name": "ACEROLA",
+    "nameZh": "阿塞萝拉",
+    "region": "ALOLA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ALOLA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_5",
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "GHOST",
+    "gfxSuffix": "ALOLA_ACEROLA",
+    "musicPlayer": "alola_boss",
+    "sourceFile": "alola.json"
+  },
+  {
+    "id": "alola_mina",
+    "name": "MINA",
+    "nameZh": "茉莉",
+    "region": "ALOLA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ALOLA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_7",
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "FAIRY",
+    "gfxSuffix": "ALOLA_MINA",
+    "musicPlayer": "alola_boss",
+    "sourceFile": "alola.json"
+  },
+  {
+    "id": "alola_kahili",
+    "name": "KAHILI",
+    "nameZh": "卡希丽",
+    "region": "ALOLA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ALOLA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "FLYING",
+    "gfxSuffix": "ALOLA_KAHILI",
+    "musicPlayer": "alola_boss",
+    "sourceFile": "alola.json"
+  },
+  {
+    "id": "alola_molayne",
+    "name": "MOLAYNE",
+    "nameZh": "马睿因",
+    "region": "ALOLA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ALOLA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "STEEL",
+    "gfxSuffix": "ALOLA_MOLAYNE",
+    "musicPlayer": "alola_boss",
+    "sourceFile": "alola.json"
+  },
+  {
+    "id": "alola_prof_kukui",
+    "name": "PROF. KUKUI",
+    "nameZh": "库库伊博士",
+    "region": "ALOLA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ALOLA",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_CHAMP"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "ALOLA_KUKUI",
+    "musicPlayer": "alola_boss",
+    "sourceFile": "alola.json"
+  },
+  {
+    "id": "galar_hop",
+    "name": "HOP",
+    "nameZh": "赫普",
+    "region": "GALAR",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_GALAR",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_HOP",
+    "musicPlayer": "sinnoh_boss",
+    "sourceFile": "galar.json"
+  },
+  {
+    "id": "galar_bede",
+    "name": "BEDE",
+    "nameZh": "彼特",
+    "region": "GALAR",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_GALAR",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "FAIRY",
+    "gfxSuffix": "RIVAL_BEDE",
+    "musicPlayer": "kanto_boss",
+    "sourceFile": "galar.json"
+  },
+  {
+    "id": "galar_marnie",
+    "name": "MARNIE",
+    "nameZh": "玛俐",
+    "region": "GALAR",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_GALAR",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "DARK",
+    "gfxSuffix": "RIVAL_MARNIE",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "galar.json"
+  },
+  {
+    "id": "galar_milo",
+    "name": "MILO",
+    "nameZh": "亚洛",
+    "region": "GALAR",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_GALAR",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_1",
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "GRASS",
+    "gfxSuffix": "GALAR_MILO",
+    "musicPlayer": "galar_boss",
+    "sourceFile": "galar.json"
+  },
+  {
+    "id": "galar_nessa",
+    "name": "NESSA",
+    "nameZh": "露璃娜",
+    "region": "GALAR",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_GALAR",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_2",
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "WATER",
+    "gfxSuffix": "GALAR_NESSA",
+    "musicPlayer": "galar_boss",
+    "sourceFile": "galar.json"
+  },
+  {
+    "id": "galar_kabu",
+    "name": "KABU",
+    "nameZh": "卡芜",
+    "region": "GALAR",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_GALAR",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_3",
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "FIRE",
+    "gfxSuffix": "GALAR_KABU",
+    "musicPlayer": "galar_boss",
+    "sourceFile": "galar.json"
+  },
+  {
+    "id": "galar_bea",
+    "name": "BEA",
+    "nameZh": "彩豆",
+    "region": "GALAR",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_GALAR",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_4",
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "FIGHTING",
+    "gfxSuffix": "GALAR_BEA",
+    "musicPlayer": "galar_boss",
+    "sourceFile": "galar.json"
+  },
+  {
+    "id": "galar_allister",
+    "name": "ALLISTER",
+    "nameZh": "欧尼奥",
+    "region": "GALAR",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_GALAR",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_4",
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "GHOST",
+    "gfxSuffix": "GALAR_ALLISTER",
+    "musicPlayer": "galar_boss",
+    "sourceFile": "galar.json"
+  },
+  {
+    "id": "galar_opal",
+    "name": "OPAL",
+    "nameZh": "波普菈",
+    "region": "GALAR",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_GALAR",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_5",
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "FAIRY",
+    "gfxSuffix": "GALAR_OPAL",
+    "musicPlayer": "galar_boss",
+    "sourceFile": "galar.json"
+  },
+  {
+    "id": "galar_gordie",
+    "name": "GORDIE",
+    "nameZh": "玛瓜",
+    "region": "GALAR",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_GALAR",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_6",
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "ROCK",
+    "gfxSuffix": "GALAR_GORDIE",
+    "musicPlayer": "galar_boss",
+    "sourceFile": "galar.json"
+  },
+  {
+    "id": "galar_melony",
+    "name": "MELONY",
+    "nameZh": "美蓉",
+    "region": "GALAR",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_GALAR",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_6",
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "ICE",
+    "gfxSuffix": "GALAR_MELONY",
+    "musicPlayer": "galar_boss",
+    "sourceFile": "galar.json"
+  },
+  {
+    "id": "galar_piers",
+    "name": "PIERS",
+    "nameZh": "聂梓",
+    "region": "GALAR",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_GALAR",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_7",
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "DARK",
+    "gfxSuffix": "GALAR_PIERS",
+    "musicPlayer": "galar_boss",
+    "sourceFile": "galar.json"
+  },
+  {
+    "id": "galar_raihan",
+    "name": "RAIHAN",
+    "nameZh": "奇巴纳",
+    "region": "GALAR",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_GALAR",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_8",
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "DRAGON",
+    "gfxSuffix": "GALAR_RAIHAN",
+    "musicPlayer": "galar_boss",
+    "sourceFile": "galar.json"
+  },
+  {
+    "id": "galar_leon",
+    "name": "LEON",
+    "nameZh": "丹帝",
+    "region": "GALAR",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_GALAR",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_CHAMP"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "GALAR_LEON",
+    "musicPlayer": "galar_boss",
+    "sourceFile": "galar.json"
+  },
+  {
+    "id": "hoenn_wally",
+    "name": "WALLY",
+    "nameZh": "满充",
+    "region": "HOENN",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_HOENN",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "WALLY",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "hoenn.json"
+  },
+  {
+    "id": "hoenn_brendan",
+    "name": "BRENDAN",
+    "nameZh": "小悠",
+    "region": "HOENN",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_HOENN",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "BRENDAN",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "hoenn.json"
+  },
+  {
+    "id": "hoenn_may",
+    "name": "MAY",
+    "nameZh": "小遥",
+    "region": "HOENN",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_HOENN",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "MAY",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "hoenn.json"
+  },
+  {
+    "id": "hoenn_roxanne",
+    "name": "ROXANNE",
+    "nameZh": "杜娟",
+    "region": "HOENN",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_HOENN",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_1"
+    ],
+    "typeAssignment": "ROCK",
+    "gfxSuffix": "ROXANNE",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "hoenn.json"
+  },
+  {
+    "id": "hoenn_brawly",
+    "name": "BRAWLY",
+    "nameZh": "藤树",
+    "region": "HOENN",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_HOENN",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_2"
+    ],
+    "typeAssignment": "FIGHTING",
+    "gfxSuffix": "BRAWLY",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "hoenn.json"
+  },
+  {
+    "id": "hoenn_wattson",
+    "name": "WATTSON",
+    "nameZh": "铁旋",
+    "region": "HOENN",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_HOENN",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_3"
+    ],
+    "typeAssignment": "ELECTRIC",
+    "gfxSuffix": "WATTSON",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "hoenn.json"
+  },
+  {
+    "id": "hoenn_flannery",
+    "name": "FLANNERY",
+    "nameZh": "亚莎",
+    "region": "HOENN",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_HOENN",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_4"
+    ],
+    "typeAssignment": "FIRE",
+    "gfxSuffix": "FLANNERY",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "hoenn.json"
+  },
+  {
+    "id": "hoenn_norman",
+    "name": "NORMAN",
+    "nameZh": "千里",
+    "region": "HOENN",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_HOENN",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_5"
+    ],
+    "typeAssignment": "NORMAL",
+    "gfxSuffix": "NORMAN",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "hoenn.json"
+  },
+  {
+    "id": "hoenn_winona",
+    "name": "WINONA",
+    "nameZh": "娜琪",
+    "region": "HOENN",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_HOENN",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_6"
+    ],
+    "typeAssignment": "FLYING",
+    "gfxSuffix": "WINONA",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "hoenn.json"
+  },
+  {
+    "id": "hoenn_liza",
+    "name": "LIZA",
+    "nameZh": "小南",
+    "region": "HOENN",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_HOENN",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_7"
+    ],
+    "typeAssignment": "PSYCHIC",
+    "gfxSuffix": "LIZA",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "hoenn.json"
+  },
+  {
+    "id": "hoenn_juan",
+    "name": "JUAN",
+    "nameZh": "亚当",
+    "region": "HOENN",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_HOENN",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_8"
+    ],
+    "typeAssignment": "WATER",
+    "gfxSuffix": "JUAN",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "hoenn.json"
+  },
+  {
+    "id": "hoenn_sidney",
+    "name": "SIDNEY",
+    "nameZh": "花月",
+    "region": "HOENN",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_HOENN",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_1"
+    ],
+    "typeAssignment": "DARK",
+    "gfxSuffix": "SIDNEY",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "hoenn.json"
+  },
+  {
+    "id": "hoenn_phoebe",
+    "name": "PHOEBE",
+    "nameZh": "芙蓉",
+    "region": "HOENN",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_HOENN",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_2"
+    ],
+    "typeAssignment": "GHOST",
+    "gfxSuffix": "PHOEBE",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "hoenn.json"
+  },
+  {
+    "id": "hoenn_glacia",
+    "name": "GLACIA",
+    "nameZh": "波妮",
+    "region": "HOENN",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_HOENN",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_3"
+    ],
+    "typeAssignment": "ICE",
+    "gfxSuffix": "GLACIA",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "hoenn.json"
+  },
+  {
+    "id": "hoenn_drake",
+    "name": "DRAKE",
+    "nameZh": "源治",
+    "region": "HOENN",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_HOENN",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_4"
+    ],
+    "typeAssignment": "DRAGON",
+    "gfxSuffix": "DRAKE",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "hoenn.json"
+  },
+  {
+    "id": "hoenn_wallace",
+    "name": "WALLACE",
+    "nameZh": "米可利",
+    "region": "HOENN",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_HOENN",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_CHAMP"
+    ],
+    "typeAssignment": "WATER",
+    "gfxSuffix": "WALLACE",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "hoenn.json"
+  },
+  {
+    "id": "hoenn_steven",
+    "name": "STEVEN",
+    "nameZh": "大吾",
+    "region": "HOENN",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_HOENN",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_CHAMP"
+    ],
+    "typeAssignment": "STEEL",
+    "gfxSuffix": "STEVEN",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "hoenn.json"
+  },
+  {
+    "id": "johto_silver",
+    "name": "SILVER",
+    "nameZh": "小银",
+    "region": "JOHTO",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_JOHTO",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_SILVER",
+    "musicPlayer": "johto_boss",
+    "sourceFile": "johto.json"
+  },
+  {
+    "id": "johto_falkner",
+    "name": "FALKNER",
+    "nameZh": "阿速",
+    "region": "JOHTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_JOHTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_1"
+    ],
+    "typeAssignment": "FLYING",
+    "gfxSuffix": "JOHTO_FALKNER",
+    "musicPlayer": "johto_boss",
+    "sourceFile": "johto.json"
+  },
+  {
+    "id": "johto_bugsy",
+    "name": "BUGSY",
+    "nameZh": "阿笔",
+    "region": "JOHTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_JOHTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_2"
+    ],
+    "typeAssignment": "BUG",
+    "gfxSuffix": "JOHTO_BUGSY",
+    "musicPlayer": "johto_boss",
+    "sourceFile": "johto.json"
+  },
+  {
+    "id": "johto_whitney",
+    "name": "WHITNEY",
+    "nameZh": "小茜",
+    "region": "JOHTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_JOHTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_3"
+    ],
+    "typeAssignment": "NORMAL",
+    "gfxSuffix": "JOHTO_WHITNEY",
+    "musicPlayer": "johto_boss",
+    "sourceFile": "johto.json"
+  },
+  {
+    "id": "johto_morty",
+    "name": "MORTY",
+    "nameZh": "小松",
+    "region": "JOHTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_JOHTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_4"
+    ],
+    "typeAssignment": "GHOST",
+    "gfxSuffix": "JOHTO_MORTY",
+    "musicPlayer": "johto_boss",
+    "sourceFile": "johto.json"
+  },
+  {
+    "id": "johto_chuck",
+    "name": "CHUCK",
+    "nameZh": "阿四",
+    "region": "JOHTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_JOHTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_5"
+    ],
+    "typeAssignment": "FIGHTING",
+    "gfxSuffix": "JOHTO_CHUCK",
+    "musicPlayer": "johto_boss",
+    "sourceFile": "johto.json"
+  },
+  {
+    "id": "johto_jasmine",
+    "name": "JASMINE",
+    "nameZh": "阿蜜",
+    "region": "JOHTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_JOHTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_6"
+    ],
+    "typeAssignment": "STEEL",
+    "gfxSuffix": "JOHTO_JASMINE",
+    "musicPlayer": "johto_boss",
+    "sourceFile": "johto.json"
+  },
+  {
+    "id": "johto_pryce",
+    "name": "PRYCE",
+    "nameZh": "柳伯",
+    "region": "JOHTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_JOHTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_7"
+    ],
+    "typeAssignment": "ICE",
+    "gfxSuffix": "JOHTO_PRYCE",
+    "musicPlayer": "johto_boss",
+    "sourceFile": "johto.json"
+  },
+  {
+    "id": "johto_clair",
+    "name": "CLAIR",
+    "nameZh": "小椿",
+    "region": "JOHTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_JOHTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_8"
+    ],
+    "typeAssignment": "DRAGON",
+    "gfxSuffix": "JOHTO_CLAIR",
+    "musicPlayer": "johto_boss",
+    "sourceFile": "johto.json"
+  },
+  {
+    "id": "johto_will",
+    "name": "WILL",
+    "nameZh": "一树",
+    "region": "JOHTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_JOHTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_1"
+    ],
+    "typeAssignment": "PSYCHIC",
+    "gfxSuffix": "JOHTO_WILL",
+    "musicPlayer": "johto_boss",
+    "sourceFile": "johto.json"
+  },
+  {
+    "id": "johto_koga",
+    "name": "KOGA",
+    "nameZh": "阿桔",
+    "region": "JOHTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_JOHTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_2"
+    ],
+    "typeAssignment": "POISON",
+    "gfxSuffix": "KANTO_KOGA",
+    "musicPlayer": "johto_boss",
+    "sourceFile": "johto.json"
+  },
+  {
+    "id": "johto_bruno",
+    "name": "BRUNO",
+    "nameZh": "希巴",
+    "region": "JOHTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_JOHTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_3"
+    ],
+    "typeAssignment": "FIGHTING",
+    "gfxSuffix": "KANTO_BRUNO",
+    "musicPlayer": "johto_boss",
+    "sourceFile": "johto.json"
+  },
+  {
+    "id": "johto_karen",
+    "name": "KAREN",
+    "nameZh": "梨花",
+    "region": "JOHTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_JOHTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_4"
+    ],
+    "typeAssignment": "DARK",
+    "gfxSuffix": "JOHTO_KAREN",
+    "musicPlayer": "johto_boss",
+    "sourceFile": "johto.json"
+  },
+  {
+    "id": "johto_lance",
+    "name": "LANCE",
+    "nameZh": "阿渡",
+    "region": "JOHTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_JOHTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_CHAMP"
+    ],
+    "typeAssignment": "DRAGON",
+    "gfxSuffix": "KANTO_LANCE",
+    "musicPlayer": "johto_boss",
+    "sourceFile": "johto.json"
+  },
+  {
+    "id": "kalos_shauna",
+    "name": "SHAUNA",
+    "nameZh": "莎娜",
+    "region": "KALOS",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_KALOS",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_SHAUNA",
+    "musicPlayer": "sinnoh_boss",
+    "sourceFile": "kalos.json"
+  },
+  {
+    "id": "kalos_tierno",
+    "name": "TIERNO",
+    "nameZh": "提耶鲁",
+    "region": "KALOS",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_KALOS",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_TIERNO",
+    "musicPlayer": "sinnoh_boss",
+    "sourceFile": "kalos.json"
+  },
+  {
+    "id": "kalos_trevor",
+    "name": "TREVOR",
+    "nameZh": "多罗巴",
+    "region": "KALOS",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_KALOS",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_TREVOR",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "kalos.json"
+  },
+  {
+    "id": "kalos_viola",
+    "name": "VIOLA",
+    "nameZh": "紫罗兰",
+    "region": "KALOS",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KALOS",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_1"
+    ],
+    "typeAssignment": "BUG",
+    "gfxSuffix": "KALOS_VIOLA",
+    "musicPlayer": "kalos_boss",
+    "sourceFile": "kalos.json"
+  },
+  {
+    "id": "kalos_grant",
+    "name": "GRANT",
+    "nameZh": "查克洛",
+    "region": "KALOS",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KALOS",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_2"
+    ],
+    "typeAssignment": "ROCK",
+    "gfxSuffix": "KALOS_GRANT",
+    "musicPlayer": "kalos_boss",
+    "sourceFile": "kalos.json"
+  },
+  {
+    "id": "kalos_korrina",
+    "name": "KORRINA",
+    "nameZh": "可尔妮",
+    "region": "KALOS",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KALOS",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_3"
+    ],
+    "typeAssignment": "FIGHTING",
+    "gfxSuffix": "KALOS_KORRINA",
+    "musicPlayer": "kalos_boss",
+    "sourceFile": "kalos.json"
+  },
+  {
+    "id": "kalos_ramos",
+    "name": "RAMOS",
+    "nameZh": "福爷",
+    "region": "KALOS",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KALOS",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_4"
+    ],
+    "typeAssignment": "GRASS",
+    "gfxSuffix": "KALOS_RAMOS",
+    "musicPlayer": "kalos_boss",
+    "sourceFile": "kalos.json"
+  },
+  {
+    "id": "kalos_clemont",
+    "name": "CLEMONT",
+    "nameZh": "希特隆",
+    "region": "KALOS",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KALOS",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_5"
+    ],
+    "typeAssignment": "ELECTRIC",
+    "gfxSuffix": "KALOS_CLEMONT",
+    "musicPlayer": "kalos_boss",
+    "sourceFile": "kalos.json"
+  },
+  {
+    "id": "kalos_valerie",
+    "name": "VALERIE",
+    "nameZh": "玛绣",
+    "region": "KALOS",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KALOS",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_6"
+    ],
+    "typeAssignment": "FAIRY",
+    "gfxSuffix": "KALOS_VALERIE",
+    "musicPlayer": "kalos_boss",
+    "sourceFile": "kalos.json"
+  },
+  {
+    "id": "kalos_olympia",
+    "name": "OLYMPIA",
+    "nameZh": "葛吉花",
+    "region": "KALOS",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KALOS",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_7"
+    ],
+    "typeAssignment": "PSYCHIC",
+    "gfxSuffix": "KALOS_OLYMPIA",
+    "musicPlayer": "kalos_boss",
+    "sourceFile": "kalos.json"
+  },
+  {
+    "id": "kalos_wulfric",
+    "name": "WULFRIC",
+    "nameZh": "得抚",
+    "region": "KALOS",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KALOS",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_8"
+    ],
+    "typeAssignment": "ICE",
+    "gfxSuffix": "KALOS_WULFRIC",
+    "musicPlayer": "kalos_boss",
+    "sourceFile": "kalos.json"
+  },
+  {
+    "id": "kalos_malva",
+    "name": "MALVA",
+    "nameZh": "帕琦拉",
+    "region": "KALOS",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KALOS",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "FIRE",
+    "gfxSuffix": "KALOS_MALVA",
+    "musicPlayer": "kalos_boss",
+    "sourceFile": "kalos.json"
+  },
+  {
+    "id": "kalos_siebold",
+    "name": "SIEBOLD",
+    "nameZh": "志米",
+    "region": "KALOS",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KALOS",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "WATER",
+    "gfxSuffix": "KALOS_SIEBOLD",
+    "musicPlayer": "kalos_boss",
+    "sourceFile": "kalos.json"
+  },
+  {
+    "id": "kalos_wikstrom",
+    "name": "WIKSTROM",
+    "nameZh": "雁铠",
+    "region": "KALOS",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KALOS",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "STEEL",
+    "gfxSuffix": "KALOS_WIKSTROM",
+    "musicPlayer": "kalos_boss",
+    "sourceFile": "kalos.json"
+  },
+  {
+    "id": "kalos_drasna",
+    "name": "DRASNA",
+    "nameZh": "朵拉塞娜",
+    "region": "KALOS",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KALOS",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "DRAGON",
+    "gfxSuffix": "KALOS_DRASNA",
+    "musicPlayer": "kalos_boss",
+    "sourceFile": "kalos.json"
+  },
+  {
+    "id": "kalos_diantha",
+    "name": "DIANTHA",
+    "nameZh": "卡露妮",
+    "region": "KALOS",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KALOS",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_CHAMP"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "KALOS_DIANTHA",
+    "musicPlayer": "kalos_boss",
+    "sourceFile": "kalos.json"
+  },
+  {
+    "id": "kanto_blue",
+    "name": "BLUE",
+    "nameZh": "青绿",
+    "region": "KANTO",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_KANTO",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "KANTO_BLUE",
+    "musicPlayer": "kanto_boss",
+    "sourceFile": "kanto.json"
+  },
+  {
+    "id": "kanto_brock",
+    "name": "BROCK",
+    "nameZh": "小刚",
+    "region": "KANTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KANTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_1"
+    ],
+    "typeAssignment": "ROCK",
+    "gfxSuffix": "KANTO_BROCK",
+    "musicPlayer": "kanto_boss",
+    "sourceFile": "kanto.json"
+  },
+  {
+    "id": "kanto_misty",
+    "name": "MISTY",
+    "nameZh": "小霞",
+    "region": "KANTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KANTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_2"
+    ],
+    "typeAssignment": "WATER",
+    "gfxSuffix": "KANTO_MISTY",
+    "musicPlayer": "kanto_boss",
+    "sourceFile": "kanto.json"
+  },
+  {
+    "id": "kanto_lt_surge",
+    "name": "LT. SURGE",
+    "nameZh": "马志士",
+    "region": "KANTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KANTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_3"
+    ],
+    "typeAssignment": "ELECTRIC",
+    "gfxSuffix": "KANTO_LTSURGE",
+    "musicPlayer": "kanto_boss",
+    "sourceFile": "kanto.json"
+  },
+  {
+    "id": "kanto_erika",
+    "name": "ERIKA",
+    "nameZh": "莉佳",
+    "region": "KANTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KANTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_4"
+    ],
+    "typeAssignment": "GRASS",
+    "gfxSuffix": "KANTO_ERIKA",
+    "musicPlayer": "kanto_boss",
+    "sourceFile": "kanto.json"
+  },
+  {
+    "id": "kanto_koga",
+    "name": "KOGA",
+    "nameZh": "阿桔",
+    "region": "KANTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KANTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_5"
+    ],
+    "typeAssignment": "POISON",
+    "gfxSuffix": "KANTO_KOGA",
+    "musicPlayer": "kanto_boss",
+    "sourceFile": "kanto.json"
+  },
+  {
+    "id": "kanto_sabrina",
+    "name": "SABRINA",
+    "nameZh": "娜姿",
+    "region": "KANTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KANTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_6"
+    ],
+    "typeAssignment": "PSYCHIC",
+    "gfxSuffix": "KANTO_SABRINA",
+    "musicPlayer": "kanto_boss",
+    "sourceFile": "kanto.json"
+  },
+  {
+    "id": "kanto_blaine",
+    "name": "BLAINE",
+    "nameZh": "夏伯",
+    "region": "KANTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KANTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_7"
+    ],
+    "typeAssignment": "FIRE",
+    "gfxSuffix": "KANTO_BLAINE",
+    "musicPlayer": "kanto_boss",
+    "sourceFile": "kanto.json"
+  },
+  {
+    "id": "kanto_giovanni",
+    "name": "GIOVANNI",
+    "nameZh": "坂木",
+    "region": "KANTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KANTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_8"
+    ],
+    "typeAssignment": "GROUND",
+    "gfxSuffix": "KANTO_GIOVANNI",
+    "musicPlayer": "kanto_boss",
+    "sourceFile": "kanto.json"
+  },
+  {
+    "id": "kanto_lorelei",
+    "name": "LORELEI",
+    "nameZh": "科拿",
+    "region": "KANTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KANTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_1"
+    ],
+    "typeAssignment": "ICE",
+    "gfxSuffix": "KANTO_LORELEI",
+    "musicPlayer": "kanto_boss",
+    "sourceFile": "kanto.json"
+  },
+  {
+    "id": "kanto_bruno",
+    "name": "BRUNO",
+    "nameZh": "希巴",
+    "region": "KANTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KANTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_2"
+    ],
+    "typeAssignment": "FIGHTING",
+    "gfxSuffix": "KANTO_BRUNO",
+    "musicPlayer": "kanto_boss",
+    "sourceFile": "kanto.json"
+  },
+  {
+    "id": "kanto_agatha",
+    "name": "AGATHA",
+    "nameZh": "菊子",
+    "region": "KANTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KANTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_3"
+    ],
+    "typeAssignment": "GHOST",
+    "gfxSuffix": "KANTO_AGATHA",
+    "musicPlayer": "kanto_boss",
+    "sourceFile": "kanto.json"
+  },
+  {
+    "id": "kanto_lance",
+    "name": "LANCE",
+    "nameZh": "阿渡",
+    "region": "KANTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KANTO",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_4"
+    ],
+    "typeAssignment": "DRAGON",
+    "gfxSuffix": "KANTO_LANCE",
+    "musicPlayer": "kanto_boss",
+    "sourceFile": "kanto.json"
+  },
+  {
+    "id": "kanto_prof_oak",
+    "name": "PROF. OAK",
+    "nameZh": "大木博士",
+    "region": "KANTO",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_KANTO",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_CHAMP"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "KANTO_PROFOAK",
+    "musicPlayer": "kanto_boss",
+    "sourceFile": "kanto.json"
+  },
+  {
+    "id": "paldea_nemona",
+    "name": "NEMONA",
+    "nameZh": "妮莫",
+    "region": "PALDEA",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_PALDEA",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_NEMONA",
+    "musicPlayer": "sinnoh_boss",
+    "sourceFile": "paldea.json"
+  },
+  {
+    "id": "paldea_arven",
+    "name": "ARVEN",
+    "nameZh": "派帕",
+    "region": "PALDEA",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_PALDEA",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_ARVEN",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "paldea.json"
+  },
+  {
+    "id": "paldea_penny",
+    "name": "PENNY",
+    "nameZh": "牡丹",
+    "region": "PALDEA",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_PALDEA",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_PENNY",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "paldea.json"
+  },
+  {
+    "id": "paldea_katy",
+    "name": "KATY",
+    "nameZh": "阿枫",
+    "region": "PALDEA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_PALDEA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_1"
+    ],
+    "typeAssignment": "BUG",
+    "gfxSuffix": "PALDEA_KATY",
+    "musicPlayer": "paldea_boss",
+    "sourceFile": "paldea.json"
+  },
+  {
+    "id": "paldea_brassius",
+    "name": "BRASSIUS",
+    "nameZh": "寇沙",
+    "region": "PALDEA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_PALDEA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_2"
+    ],
+    "typeAssignment": "GRASS",
+    "gfxSuffix": "PALDEA_BRASSIUS",
+    "musicPlayer": "paldea_boss",
+    "sourceFile": "paldea.json"
+  },
+  {
+    "id": "paldea_iono",
+    "name": "IONO",
+    "nameZh": "奇树",
+    "region": "PALDEA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_PALDEA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_3"
+    ],
+    "typeAssignment": "ELECTRIC",
+    "gfxSuffix": "PALDEA_IONO",
+    "musicPlayer": "paldea_boss",
+    "sourceFile": "paldea.json"
+  },
+  {
+    "id": "paldea_kofu",
+    "name": "KOFU",
+    "nameZh": "海岱",
+    "region": "PALDEA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_PALDEA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_4"
+    ],
+    "typeAssignment": "WATER",
+    "gfxSuffix": "PALDEA_KOFU",
+    "musicPlayer": "paldea_boss",
+    "sourceFile": "paldea.json"
+  },
+  {
+    "id": "paldea_larry",
+    "name": "LARRY",
+    "nameZh": "青木",
+    "region": "PALDEA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_PALDEA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_5"
+    ],
+    "typeAssignment": "NORMAL",
+    "gfxSuffix": "PALDEA_LARRY",
+    "musicPlayer": "paldea_boss",
+    "sourceFile": "paldea.json"
+  },
+  {
+    "id": "paldea_ryme",
+    "name": "RYME",
+    "nameZh": "莱姆",
+    "region": "PALDEA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_PALDEA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_6"
+    ],
+    "typeAssignment": "GHOST",
+    "gfxSuffix": "PALDEA_RYME",
+    "musicPlayer": "paldea_boss",
+    "sourceFile": "paldea.json"
+  },
+  {
+    "id": "paldea_tulip",
+    "name": "TULIP",
+    "nameZh": "莉普",
+    "region": "PALDEA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_PALDEA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_7"
+    ],
+    "typeAssignment": "PSYCHIC",
+    "gfxSuffix": "PALDEA_TULIP",
+    "musicPlayer": "paldea_boss",
+    "sourceFile": "paldea.json"
+  },
+  {
+    "id": "paldea_grusha",
+    "name": "GRUSHA",
+    "nameZh": "古鲁夏",
+    "region": "PALDEA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_PALDEA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_8"
+    ],
+    "typeAssignment": "ICE",
+    "gfxSuffix": "PALDEA_GRUSHA",
+    "musicPlayer": "paldea_boss",
+    "sourceFile": "paldea.json"
+  },
+  {
+    "id": "paldea_rika",
+    "name": "RIKA",
+    "nameZh": "辛俐",
+    "region": "PALDEA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_PALDEA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_1"
+    ],
+    "typeAssignment": "GROUND",
+    "gfxSuffix": "PALDEA_RIKA",
+    "musicPlayer": "paldea_boss",
+    "sourceFile": "paldea.json"
+  },
+  {
+    "id": "paldea_poppy",
+    "name": "POPPY",
+    "nameZh": "波琵",
+    "region": "PALDEA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_PALDEA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_2"
+    ],
+    "typeAssignment": "STEEL",
+    "gfxSuffix": "PALDEA_POPPY",
+    "musicPlayer": "paldea_boss",
+    "sourceFile": "paldea.json"
+  },
+  {
+    "id": "paldea_larry_2",
+    "name": "LARRY",
+    "nameZh": "青木",
+    "region": "PALDEA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_PALDEA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_3"
+    ],
+    "typeAssignment": "FLYING",
+    "gfxSuffix": "PALDEA_LARRY",
+    "musicPlayer": "paldea_boss",
+    "sourceFile": "paldea.json"
+  },
+  {
+    "id": "paldea_hassel",
+    "name": "HASSEL",
+    "nameZh": "八朔",
+    "region": "PALDEA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_PALDEA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_4"
+    ],
+    "typeAssignment": "DRAGON",
+    "gfxSuffix": "PALDEA_HASSEL",
+    "musicPlayer": "paldea_boss",
+    "sourceFile": "paldea.json"
+  },
+  {
+    "id": "paldea_geeta",
+    "name": "GEETA",
+    "nameZh": "也慈",
+    "region": "PALDEA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_PALDEA",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_CHAMP"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "PALDEA_GEETA",
+    "musicPlayer": "paldea_boss",
+    "sourceFile": "paldea.json"
+  },
+  {
+    "id": "rogue_pokabbie",
+    "name": "POKABBIE",
+    "nameZh": "POKABBIE",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_DEVELOPER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_RIVAL",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "POKABBIE",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_red",
+    "name": "RED",
+    "nameZh": "赤红",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_1"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_RED",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_leaf",
+    "name": "LEAF",
+    "nameZh": "叶子",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_1"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_LEAF",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_ethan",
+    "name": "ETHAN",
+    "nameZh": "阿响",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_2"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_ETHAN",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_lyra",
+    "name": "LYRA",
+    "nameZh": "琴音",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_2"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_LYRA",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_brendan",
+    "name": "BRENDAN",
+    "nameZh": "小悠",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_3"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_BRENDAN",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_may",
+    "name": "MAY",
+    "nameZh": "小遥",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_3"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_MAY",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_lucas",
+    "name": "LUCAS",
+    "nameZh": "明辉",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_4"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_LUCAS",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_dawn",
+    "name": "DAWN",
+    "nameZh": "小光",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_4"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_DAWN",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_hilbert",
+    "name": "HILBERT",
+    "nameZh": "斗也",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_5"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_HILBERT",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_hilda",
+    "name": "HILDA",
+    "nameZh": "斗子",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_5"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_HILDA",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_nate",
+    "name": "NATE",
+    "nameZh": "共平",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_5"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_NATE",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_rosa",
+    "name": "ROSA",
+    "nameZh": "鸣依",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_5"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_ROSA",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_calem",
+    "name": "CALEM",
+    "nameZh": "卡鲁穆",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_6"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_CALEM",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_serena",
+    "name": "SERENA",
+    "nameZh": "莎莉娜",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_6"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_SERENA",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_elio",
+    "name": "ELIO",
+    "nameZh": "阳",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_7"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_ELIO",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_selene",
+    "name": "SELENE",
+    "nameZh": "美月",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_7"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_SELENE",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_victor",
+    "name": "VICTOR",
+    "nameZh": "小胜",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_8"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_VICTOR",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_gloria",
+    "name": "GLORIA",
+    "nameZh": "小优",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_8"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_GLORIA",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_florian",
+    "name": "FLORIAN",
+    "nameZh": "小春",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_8"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_FLORIAN",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_juliana",
+    "name": "JULIANA",
+    "nameZh": "小青",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_8"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_JULIANA",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_kate",
+    "name": "KATE",
+    "nameZh": "KATE",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_COMMUNITY_MOD",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "KATE",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_erma",
+    "name": "ERMA",
+    "nameZh": "ERMA",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_COMMUNITY_MOD",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "ERMA",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_tmk4",
+    "name": "TMK4",
+    "nameZh": "TMK4",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_COMMUNITY_MOD",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "TMK4",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_raven",
+    "name": "RAVEN",
+    "nameZh": "RAVEN",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_COMMUNITY_MOD",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RAVEN",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_ls7",
+    "name": "LS7",
+    "nameZh": "LS7",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_COMMUNITY_MOD",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "LS7",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_nacho",
+    "name": "NACHO",
+    "nameZh": "NACHO",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_COMMUNITY_MOD",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "NACHO",
+    "musicPlayer": "rogue_boss",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "rogue_randoman",
+    "name": "RANDOMAN",
+    "nameZh": "随机先生",
+    "region": "ROGUE",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_ROGUE",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_CHAMP"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RANDOMAN",
+    "musicPlayer": "rogue_final_champion",
+    "sourceFile": "rogue.json"
+  },
+  {
+    "id": "route_malone",
+    "name": "MALONE",
+    "nameZh": "马龙",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_PKMN_BREEDER",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "MALONE",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_cairo",
+    "name": "CAIRO",
+    "nameZh": "凯罗",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_PKMN_BREEDER",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "CAIRO",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_jett",
+    "name": "JETT",
+    "nameZh": "杰特",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_COOLTRAINER",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "JETT",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_hartley",
+    "name": "HARTLEY",
+    "nameZh": "哈特利",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_COOLTRAINER",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "HARTLEY",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_jo",
+    "name": "JO",
+    "nameZh": "乔",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_PSYCHIC",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "PSYCHIC",
+    "gfxSuffix": "JO",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_kobie",
+    "name": "KOBIE",
+    "nameZh": "科比",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_TUBER_M",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "KOBIE",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_khari",
+    "name": "KHARI",
+    "nameZh": "卡里",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_TUBER_F",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "KHARI",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_gift",
+    "name": "GIFT",
+    "nameZh": "吉夫特",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_EXPERT",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "GIFT",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_dusty",
+    "name": "DUSTY",
+    "nameZh": "达斯蒂",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_EXPERT",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "DUSTY",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_ely",
+    "name": "ELY",
+    "nameZh": "伊莱",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_TRIATHLETE",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "ELY",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_teegan",
+    "name": "TEEGAN",
+    "nameZh": "蒂根",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_TRIATHLETE",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "TEEGAN",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_eliyah",
+    "name": "ELIYAH",
+    "nameZh": "伊利亚",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_SCHOOL_KID",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "ELIYAH",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_mason",
+    "name": "MASON",
+    "nameZh": "梅森",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_SCHOOL_KID",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "MASON",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_nob",
+    "name": "NOB",
+    "nameZh": "诺布",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_HIKER",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "GROUND",
+    "gfxSuffix": "NOB",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_henley",
+    "name": "HENLEY",
+    "nameZh": "亨利",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_BIRD_KEEPER",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "FLYING",
+    "gfxSuffix": "HENLEY",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_zeland",
+    "name": "ZELAND",
+    "nameZh": "泽兰",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_COLLECTOR",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "ZELAND",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_audie",
+    "name": "AUDIE",
+    "nameZh": "奥迪",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_BLACK_BELT",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "FIGHTING",
+    "gfxSuffix": "AUDIE",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_amari",
+    "name": "AMARI",
+    "nameZh": "阿玛里",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_HEX_MANIAC",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "GHOST",
+    "gfxSuffix": "AMARI",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_remington",
+    "name": "REMINGTON",
+    "nameZh": "雷明顿",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_RUIN_MANIAC",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "ROCK",
+    "gfxSuffix": "REMINGTON",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_shine",
+    "name": "SHINE",
+    "nameZh": "夏恩",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_BEAUTY",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "SHINE",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_copeland",
+    "name": "COPELAND",
+    "nameZh": "科普兰",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_RICH_BOY",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "COPELAND",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_arlie",
+    "name": "ARLIE",
+    "nameZh": "阿利",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_BUG_CATCHER",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "BUG",
+    "gfxSuffix": "ARLIE",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_quincy",
+    "name": "QUINCY",
+    "nameZh": "昆西",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_GENTLEMAN",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "QUINCY",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_kaya",
+    "name": "KAYA",
+    "nameZh": "卡雅",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_FISHERMAN",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "WATER",
+    "gfxSuffix": "KAYA",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_kobi",
+    "name": "KOBI",
+    "nameZh": "科比",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_DRAGON_TAMER",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "DRAGON",
+    "gfxSuffix": "KOBI",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_cue",
+    "name": "CUE",
+    "nameZh": "丘",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_BIKER",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "POISON",
+    "gfxSuffix": "CUE",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_blair",
+    "name": "BLAIR",
+    "nameZh": "布莱尔",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_TRIATHLETE",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "BLAIR",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_monroe",
+    "name": "MONROE",
+    "nameZh": "门罗",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_TRIATHLETE",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "MONROE",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "route_monroe_2",
+    "name": "MONROE",
+    "nameZh": "门罗",
+    "region": "ROUTE",
+    "trainerClass": "TRAINER_CLASS_KINDLER",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "MONROE",
+    "musicPlayer": "route_trainer",
+    "sourceFile": "route.json"
+  },
+  {
+    "id": "sinnoh_barry",
+    "name": "BARRY",
+    "nameZh": "阿驯",
+    "region": "SINNOH",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_SINNOH",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_BARRY",
+    "musicPlayer": "sinnoh_boss",
+    "sourceFile": "sinnoh.json"
+  },
+  {
+    "id": "sinnoh_roark",
+    "name": "ROARK",
+    "nameZh": "瓢太",
+    "region": "SINNOH",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_SINNOH",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_1"
+    ],
+    "typeAssignment": "ROCK",
+    "gfxSuffix": "SINNOH_ROARK",
+    "musicPlayer": "sinnoh_boss",
+    "sourceFile": "sinnoh.json"
+  },
+  {
+    "id": "sinnoh_gardenia",
+    "name": "GARDENIA",
+    "nameZh": "菜种",
+    "region": "SINNOH",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_SINNOH",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_2"
+    ],
+    "typeAssignment": "GRASS",
+    "gfxSuffix": "SINNOH_GARDENIA",
+    "musicPlayer": "sinnoh_boss",
+    "sourceFile": "sinnoh.json"
+  },
+  {
+    "id": "sinnoh_maylene",
+    "name": "MAYLENE",
+    "nameZh": "阿李",
+    "region": "SINNOH",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_SINNOH",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_3"
+    ],
+    "typeAssignment": "FIGHTING",
+    "gfxSuffix": "SINNOH_MAYLENE",
+    "musicPlayer": "sinnoh_boss",
+    "sourceFile": "sinnoh.json"
+  },
+  {
+    "id": "sinnoh_crasher_wake",
+    "name": "CRASHER WAKE",
+    "nameZh": "极限假面",
+    "region": "SINNOH",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_SINNOH",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_4"
+    ],
+    "typeAssignment": "WATER",
+    "gfxSuffix": "SINNOH_CRASHER_WAKE",
+    "musicPlayer": "sinnoh_boss",
+    "sourceFile": "sinnoh.json"
+  },
+  {
+    "id": "sinnoh_fantina",
+    "name": "FANTINA",
+    "nameZh": "梅丽莎",
+    "region": "SINNOH",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_SINNOH",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_5"
+    ],
+    "typeAssignment": "GHOST",
+    "gfxSuffix": "SINNOH_FANTINA",
+    "musicPlayer": "sinnoh_boss",
+    "sourceFile": "sinnoh.json"
+  },
+  {
+    "id": "sinnoh_byron",
+    "name": "BYRON",
+    "nameZh": "东瓜",
+    "region": "SINNOH",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_SINNOH",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_6"
+    ],
+    "typeAssignment": "STEEL",
+    "gfxSuffix": "SINNOH_BYRON",
+    "musicPlayer": "sinnoh_boss",
+    "sourceFile": "sinnoh.json"
+  },
+  {
+    "id": "sinnoh_candice",
+    "name": "CANDICE",
+    "nameZh": "小菘",
+    "region": "SINNOH",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_SINNOH",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_7"
+    ],
+    "typeAssignment": "ICE",
+    "gfxSuffix": "SINNOH_CANDICE",
+    "musicPlayer": "sinnoh_boss",
+    "sourceFile": "sinnoh.json"
+  },
+  {
+    "id": "sinnoh_volkner",
+    "name": "VOLKNER",
+    "nameZh": "电次",
+    "region": "SINNOH",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_SINNOH",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_8"
+    ],
+    "typeAssignment": "ELECTRIC",
+    "gfxSuffix": "SINNOH_VOLKNER",
+    "musicPlayer": "sinnoh_boss",
+    "sourceFile": "sinnoh.json"
+  },
+  {
+    "id": "sinnoh_aaron",
+    "name": "AARON",
+    "nameZh": "阿柳",
+    "region": "SINNOH",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_SINNOH",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_1"
+    ],
+    "typeAssignment": "BUG",
+    "gfxSuffix": "SINNOH_AARON",
+    "musicPlayer": "sinnoh_boss",
+    "sourceFile": "sinnoh.json"
+  },
+  {
+    "id": "sinnoh_bertha",
+    "name": "BERTHA",
+    "nameZh": "菊野",
+    "region": "SINNOH",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_SINNOH",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_3"
+    ],
+    "typeAssignment": "GROUND",
+    "gfxSuffix": "SINNOH_BERTHA",
+    "musicPlayer": "sinnoh_boss",
+    "sourceFile": "sinnoh.json"
+  },
+  {
+    "id": "sinnoh_flint",
+    "name": "FLINT",
+    "nameZh": "大叶",
+    "region": "SINNOH",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_SINNOH",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_3"
+    ],
+    "typeAssignment": "FIRE",
+    "gfxSuffix": "SINNOH_FLINT",
+    "musicPlayer": "sinnoh_boss",
+    "sourceFile": "sinnoh.json"
+  },
+  {
+    "id": "sinnoh_lucian",
+    "name": "LUCIAN",
+    "nameZh": "悟松",
+    "region": "SINNOH",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_SINNOH",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ELITE_4"
+    ],
+    "typeAssignment": "PSYCHIC",
+    "gfxSuffix": "SINNOH_LUCIAN",
+    "musicPlayer": "sinnoh_boss",
+    "sourceFile": "sinnoh.json"
+  },
+  {
+    "id": "sinnoh_cynthia",
+    "name": "CYNTHIA",
+    "nameZh": "竹兰",
+    "region": "SINNOH",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_SINNOH",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_CHAMP"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "SINNOH_CYNTHIA",
+    "musicPlayer": "sinnoh_boss",
+    "sourceFile": "sinnoh.json"
+  },
+  {
+    "id": "team_aqua_archie",
+    "name": "ARCHIE",
+    "nameZh": "水梧桐",
+    "region": "TEAM_AQUA",
+    "trainerClass": "TRAINER_CLASS_AQUA_LEADER",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM_BOSS"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "ARCHIE",
+    "musicPlayer": "team_aqua",
+    "sourceFile": "team_aqua.json"
+  },
+  {
+    "id": "team_flare_lysandre",
+    "name": "LYSANDRE",
+    "nameZh": "弗拉达利",
+    "region": "TEAM_FLARE",
+    "trainerClass": "TRAINER_CLASS_TEAM_FLARE_LEADER",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM_BOSS"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "LYSANDRE",
+    "musicPlayer": "team_flare",
+    "sourceFile": "team_flare.json"
+  },
+  {
+    "id": "team_galactic_cyrus",
+    "name": "CYRUS",
+    "nameZh": "赤日",
+    "region": "TEAM_GALACTIC",
+    "trainerClass": "TRAINER_CLASS_TEAM_GALACTIC_LEADER",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM_BOSS"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "CYRUS",
+    "musicPlayer": "team_galactic",
+    "sourceFile": "team_galactic.json"
+  },
+  {
+    "id": "team_magma_maxie",
+    "name": "MAXIE",
+    "nameZh": "赤焰松",
+    "region": "TEAM_MAGMA",
+    "trainerClass": "TRAINER_CLASS_MAGMA_LEADER",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM_BOSS"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "MAXIE",
+    "musicPlayer": "team_magma",
+    "sourceFile": "team_magma.json"
+  },
+  {
+    "id": "team_neoplasma_colress",
+    "name": "COLRESS",
+    "nameZh": "阿克罗玛",
+    "region": "TEAM_NEOPLASMA",
+    "trainerClass": "TRAINER_CLASS_TEAM_NEOPLASMA_LEADER",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM_BOSS"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "COLRESS",
+    "musicPlayer": "team_neoplasma",
+    "sourceFile": "team_neoplasma.json"
+  },
+  {
+    "id": "team_plasma_ghetsis",
+    "name": "GHETSIS",
+    "nameZh": "魁奇思",
+    "region": "TEAM_PLASMA",
+    "trainerClass": "TRAINER_CLASS_TEAM_PLASMA_LEADER",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM_BOSS"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "GHETSIS",
+    "musicPlayer": "team_plasma",
+    "sourceFile": "team_plasma.json"
+  },
+  {
+    "id": "team_rocket_giovanni",
+    "name": "GIOVANNI",
+    "nameZh": "坂木",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET_LEADER",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM_BOSS"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "GIOVANNI",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_grunt",
+    "name": "GRUNT",
+    "nameZh": "手下",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "GRUNT",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_grunt_2",
+    "name": "GRUNT",
+    "nameZh": "手下",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "GRUNT",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_scientist",
+    "name": "SCIENTIST",
+    "nameZh": "研究员",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_ROUTE"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "SCIENTIST",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_grunt_3",
+    "name": "GRUNT",
+    "nameZh": "手下",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "GRUNT",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_grunt_4",
+    "name": "GRUNT",
+    "nameZh": "手下",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "GRUNT",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_grunt_5",
+    "name": "GRUNT",
+    "nameZh": "手下",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "GRUNT",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_grunt_6",
+    "name": "GRUNT",
+    "nameZh": "手下",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "GRUNT",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_grunt_7",
+    "name": "GRUNT",
+    "nameZh": "手下",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "GRUNT",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_grunt_8",
+    "name": "GRUNT",
+    "nameZh": "手下",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "GRUNT",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_grunt_9",
+    "name": "GRUNT",
+    "nameZh": "手下",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "GRUNT",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_grunt_10",
+    "name": "GRUNT",
+    "nameZh": "手下",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "GRUNT",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_grunt_11",
+    "name": "GRUNT",
+    "nameZh": "手下",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "GRUNT",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_grunt_12",
+    "name": "GRUNT",
+    "nameZh": "手下",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "GRUNT",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_grunt_13",
+    "name": "GRUNT",
+    "nameZh": "手下",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "GRUNT",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_grunt_14",
+    "name": "GRUNT",
+    "nameZh": "手下",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "GRUNT",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_scientist_2",
+    "name": "SCIENTIST",
+    "nameZh": "研究员",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "SCIENTIST",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_scientist_3",
+    "name": "SCIENTIST",
+    "nameZh": "研究员",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "SCIENTIST",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_scientist_4",
+    "name": "SCIENTIST",
+    "nameZh": "研究员",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "SCIENTIST",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_scientist_5",
+    "name": "SCIENTIST",
+    "nameZh": "研究员",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "SCIENTIST",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_scientist_6",
+    "name": "SCIENTIST",
+    "nameZh": "研究员",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "SCIENTIST",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "team_rocket_scientist_7",
+    "name": "SCIENTIST",
+    "nameZh": "研究员",
+    "region": "TEAM_ROCKET",
+    "trainerClass": "TRAINER_CLASS_TEAM_ROCKET",
+    "trainerFlags": [
+      "REGION_ANY",
+      "CLASS_TEAM"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "SCIENTIST",
+    "musicPlayer": "team_rocket",
+    "sourceFile": "team_rocket.json"
+  },
+  {
+    "id": "unova_cheren",
+    "name": "CHEREN",
+    "nameZh": "黑连",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_CHEREN",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_bianca",
+    "name": "BIANCA",
+    "nameZh": "白露",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_BIANCA",
+    "musicPlayer": "hoenn_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_n",
+    "name": "N",
+    "nameZh": "N",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_N",
+    "musicPlayer": "johto_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_hugh",
+    "name": "HUGH",
+    "nameZh": "修",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_RIVAL",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_RIVAL"
+    ],
+    "classFlags": [],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "RIVAL_HUGH",
+    "musicPlayer": "kanto_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_cress",
+    "name": "CRESS",
+    "nameZh": "寇恩",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_1"
+    ],
+    "typeAssignment": "WATER",
+    "gfxSuffix": "UNOVA_CRESS",
+    "musicPlayer": "unova_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_chili",
+    "name": "CHILI",
+    "nameZh": "伯特",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_GYM_1"
+    ],
+    "typeAssignment": "FIRE",
+    "gfxSuffix": "UNOVA_CHILI",
+    "musicPlayer": "unova_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_cilan",
+    "name": "CILAN",
+    "nameZh": "天桐",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_1"
+    ],
+    "typeAssignment": "GRASS",
+    "gfxSuffix": "UNOVA_CILAN",
+    "musicPlayer": "unova_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_lenora",
+    "name": "LENORA",
+    "nameZh": "芦荟",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_2"
+    ],
+    "typeAssignment": "NORMAL",
+    "gfxSuffix": "UNOVA_LENORA",
+    "musicPlayer": "unova_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_burgh",
+    "name": "BURGH",
+    "nameZh": "亚堤",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_3"
+    ],
+    "typeAssignment": "BUG",
+    "gfxSuffix": "UNOVA_BURGH",
+    "musicPlayer": "unova_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_elesa",
+    "name": "ELESA",
+    "nameZh": "小菊儿",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_4"
+    ],
+    "typeAssignment": "ELECTRIC",
+    "gfxSuffix": "UNOVA_ELESA",
+    "musicPlayer": "unova_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_clay",
+    "name": "CLAY",
+    "nameZh": "菊老大",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_5"
+    ],
+    "typeAssignment": "GROUND",
+    "gfxSuffix": "UNOVA_CLAY",
+    "musicPlayer": "unova_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_skyla",
+    "name": "SKYLA",
+    "nameZh": "风露",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_6"
+    ],
+    "typeAssignment": "FLYING",
+    "gfxSuffix": "UNOVA_SKYLA",
+    "musicPlayer": "unova_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_brycen",
+    "name": "BRYCEN",
+    "nameZh": "哈奇库",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_7"
+    ],
+    "typeAssignment": "ICE",
+    "gfxSuffix": "UNOVA_BRYCEN",
+    "musicPlayer": "unova_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_drayden",
+    "name": "DRAYDEN",
+    "nameZh": "夏卡",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_8"
+    ],
+    "typeAssignment": "DRAGON",
+    "gfxSuffix": "UNOVA_DRAYDEN",
+    "musicPlayer": "unova_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_roxie",
+    "name": "ROXIE",
+    "nameZh": "霍米加",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_2"
+    ],
+    "typeAssignment": "POISON",
+    "gfxSuffix": "UNOVA_ROXIE",
+    "musicPlayer": "unova_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_marlon",
+    "name": "MARLON",
+    "nameZh": "西子伊",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_GYM_8"
+    ],
+    "typeAssignment": "WATER",
+    "gfxSuffix": "UNOVA_MARLON",
+    "musicPlayer": "unova_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_shauntal",
+    "name": "SHAUNTAL",
+    "nameZh": "婉龙",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "GHOST",
+    "gfxSuffix": "UNOVA_SHAUNTAL",
+    "musicPlayer": "unova_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_marshal",
+    "name": "MARSHAL",
+    "nameZh": "连武",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "FIGHTING",
+    "gfxSuffix": "UNOVA_MARSHAL",
+    "musicPlayer": "unova_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_grimsley",
+    "name": "GRIMSLEY",
+    "nameZh": "越橘",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "DARK",
+    "gfxSuffix": "UNOVA_GRIMSLEY",
+    "musicPlayer": "unova_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_caitlin",
+    "name": "CAITLIN",
+    "nameZh": "嘉德丽雅",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_ANY_ELITE"
+    ],
+    "typeAssignment": "PSYCHIC",
+    "gfxSuffix": "UNOVA_CAITLIN",
+    "musicPlayer": "unova_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_alder",
+    "name": "ALDER",
+    "nameZh": "阿戴克",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_BOSS",
+      "MISC_RAINBOW_EXCLUDE"
+    ],
+    "classFlags": [
+      "BOSS_CHAMP"
+    ],
+    "typeAssignment": "NONE",
+    "gfxSuffix": "UNOVA_ALDER",
+    "musicPlayer": "unova_boss",
+    "sourceFile": "unova.json"
+  },
+  {
+    "id": "unova_iris",
+    "name": "IRIS",
+    "nameZh": "艾莉丝",
+    "region": "UNOVA",
+    "trainerClass": "TRAINER_CLASS_LEADER",
+    "trainerFlags": [
+      "REGION_UNOVA",
+      "CLASS_BOSS"
+    ],
+    "classFlags": [
+      "BOSS_CHAMP"
+    ],
+    "typeAssignment": "DRAGON",
+    "gfxSuffix": "UNOVA_IRIS",
+    "musicPlayer": "unova_boss",
+    "sourceFile": "unova.json"
+  }
+]

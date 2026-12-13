@@ -1,0 +1,202 @@
+export type BattleKind = 'WILD' | 'TRAINER' | 'BOSS';
+
+export type BattleOutcome = 'ONGOING' | 'WIN' | 'LOSE' | 'CAUGHT' | 'FLED';
+
+export type PokeballId =
+  | 'poke-ball'
+  | 'great-ball'
+  | 'ultra-ball'
+  | 'master-ball'
+  | 'quick-ball'
+  | 'dusk-ball'
+  | 'timer-ball';
+
+export type BagHealItemId = 'potion' | 'super-potion' | 'hyper-potion' | 'full-restore' | 'revive' | 'max-ether';
+
+export interface RogueMoveSlot {
+  id: string;
+  name: string;
+  type: string;
+  category: 'Physical' | 'Special' | 'Status';
+  basePower: number;
+  accuracy: number | true;
+  pp: number;
+  maxPp: number;
+}
+
+export interface StatBlock {
+  hp: number;
+  atk: number;
+  def: number;
+  spa: number;
+  spd: number;
+  spe: number;
+}
+
+export interface RogueMonInstance {
+  uid: string;
+  speciesId: string;
+  dexNum: number;
+  name: string;
+  types: string[];
+  level: number;
+  exp: number;
+  nextLevelExp: number;
+  maxHp: number;
+  currentHp: number;
+  status: string; // '', 'par', 'brn', 'psn', 'tox', 'slp', 'frz'
+  ability: string;
+  nature: string;
+  item: string;
+  shiny: boolean;
+  ivs: StatBlock;
+  evs: StatBlock;
+  moves: RogueMoveSlot[];
+  pokeball: PokeballId;
+  pendingEvoSpeciesId?: string;
+  pendingEvoSpeciesIds?: string[];
+  pendingLearnMoves?: string[];
+}
+
+export interface BattleConfig {
+  kind: BattleKind;
+  enemyName: string;
+  levelCap: number;
+  softLevelCap?: number;
+  overLevel?: boolean;
+  doubles?: boolean;
+  expAll?: boolean;
+  releaseFainted?: boolean;
+  maxPartySize?: number;
+  trainerSprite?: string;
+  specialtyType?: string;
+  activeCharms?: string[];
+  activeCurses?: string[];
+  formatId?: string;
+}
+
+export interface PostBattleItemNotice {
+  monUid: string;
+  monName: string;
+  itemId: string;
+  itemNameZh: string;
+  action: 'restored' | 'berry_requipped' | 'berry_depleted' | 'stolen_kept' | 'stolen_reverted';
+  remainingInBag?: number;
+}
+
+export interface BattleTimedEffect {
+  id: string;
+  label: string;
+  remainingTurns?: number;
+  layers?: number;
+}
+
+export interface BattleActiveMonView {
+  uid: string;
+  speciesId: string;
+  dexNum: number;
+  name: string;
+  types: string[];
+  level: number;
+  exp: number;
+  nextLevelExp: number;
+  prevLevelExp: number;
+  hp: number;
+  maxHp: number;
+  status: string;
+  item?: string;
+  ability?: string;
+  shiny: boolean;
+  fainted: boolean;
+  boosts: Record<string, number>;
+  volatiles?: BattleTimedEffect[];
+}
+
+export interface BattleMoveChoice {
+  slotIndex: number; // 1-based for Showdown
+  id: string;
+  name: string;
+  type: string;
+  category: 'Physical' | 'Special' | 'Status';
+  basePower: number;
+  accuracy: number | true;
+  shortDesc: string;
+  pp: number;
+  maxPp: number;
+  disabled: boolean;
+  priority?: number;
+  isStab?: boolean;
+  effectiveness?: number; // 0, 0.25, 0.5, 1, 2, 4 against current enemy
+}
+
+export interface BattlePartyMemberView {
+  slotIndex: number; // 1-based for Showdown
+  uid: string;
+  speciesId: string;
+  dexNum: number;
+  name: string;
+  level: number;
+  hp: number;
+  maxHp: number;
+  status: string;
+  fainted: boolean;
+  active: boolean;
+  shiny: boolean;
+}
+
+export interface BattleLogEntry {
+  id: number;
+  turn: number;
+  text: string;
+  kind: 'info' | 'attack' | 'damage' | 'status' | 'capture' | 'exp' | 'system';
+}
+
+export interface BattleSnapshot {
+  turn: number;
+  kind: BattleKind;
+  doubles: boolean;
+  enemyName: string;
+  outcome: BattleOutcome;
+  forceSwitch: boolean;
+  canCatch: boolean;
+  canRun: boolean;
+  weather: string;
+  weatherTurns?: number;
+  terrain: string;
+  terrainTurns?: number;
+  pseudoWeathers?: BattleTimedEffect[];
+  playerSideEffects?: BattleTimedEffect[];
+  enemySideEffects?: BattleTimedEffect[];
+  playerHazards?: string[];
+  enemyHazards?: string[];
+  activeControlSlot: number; // 0 for singles / first active in doubles, 1 for second active in doubles
+  playerActive: BattleActiveMonView | null;
+  enemyActive: BattleActiveMonView | null;
+  playerActives: BattleActiveMonView[];
+  enemyActives: BattleActiveMonView[];
+  playerParty: BattlePartyMemberView[];
+  enemyPartyRemaining: number;
+  enemyPartyTotal: number;
+  availableMoves: BattleMoveChoice[];
+  logs: BattleLogEntry[];
+  caughtMon: RogueMonInstance | null;
+  expGainedTotal: number;
+  moneyReward: number;
+  itemNotices?: PostBattleItemNotice[];
+}
+
+export type BattlePlayerAction =
+  | { type: 'move'; moveSlot: number; targetSlot?: number }
+  | { type: 'switch'; partySlot: number }
+  | { type: 'ball'; ballId: PokeballId }
+  | { type: 'heal'; itemId: BagHealItemId; partySlot?: number }
+  | { type: 'run' };
+
+export interface BattleReportRequest {
+  profileId: string;
+  kind: BattleKind;
+  enemyName: string;
+  outcome: Exclude<BattleOutcome, 'ONGOING'>;
+  moneyReward: number;
+  caughtSpeciesId?: string;
+}

@@ -1,0 +1,109 @@
+import type { ReactNode } from 'react';
+import { BattleStageEffects } from './BattleStageEffects';
+import type { BattleBiomeTheme } from './battleStageThemes';
+
+/**
+ * Standard fixed height for the scrollable body inside TacticalInfoCard
+ * so Route Exploration and Battle never shift vertically when switching views.
+ */
+export const TACTICAL_INFO_BODY_CLASS = 'h-[116px] overflow-y-auto bg-[var(--wf-bg-panel)]';
+
+interface TacticalSceneShellProps {
+  stage: ReactNode;
+  infoPanel: ReactNode;
+  console: ReactNode;
+  overlay?: ReactNode;
+}
+
+/**
+ * Unified 3-zone fixed-height mobile tactical layout shell shared by
+ * BattleArena and RouteExploreView (and future tactical encounter views):
+ *   1. Top Stage Canvas (`clamp(195px, 30dvh, 230px)`, shrink-0)
+ *   2. Middle Info / Log Card (fixed 116px scrollable body, shrink-0)
+ *   3. Lower Action Console (`flex-1 min-h-0` fixed remaining height, inline tabs)
+ */
+export function TacticalSceneShell({ stage, infoPanel, console: consoleNode, overlay }: TacticalSceneShellProps) {
+  return (
+    <div className="relative flex h-full flex-col pt-2 text-[var(--wf-ink)]">
+      {stage}
+      {infoPanel}
+      {consoleNode}
+      {overlay}
+    </div>
+  );
+}
+
+interface TacticalStageFrameProps {
+  bgImage: string;
+  bgAlt: string;
+  biomeId: BattleBiomeTheme['id'];
+  weather?: string;
+  terrain?: string;
+  stageClassName?: string;
+  children: ReactNode;
+}
+
+export function TacticalStageFrame({
+  bgImage,
+  bgAlt,
+  biomeId,
+  weather,
+  terrain,
+  stageClassName = '',
+  children,
+}: TacticalStageFrameProps) {
+  return (
+    <section
+      className={`theme-keep-dark relative mx-2.5 flex h-[clamp(195px,30dvh,230px)] shrink-0 flex-col justify-between overflow-hidden rounded-2xl border-2 border-white bg-[#101824] shadow-md ${stageClassName}`}
+    >
+      <img
+        src={bgImage}
+        alt={bgAlt}
+        className="pixelated pointer-events-none absolute inset-0 h-full w-full object-fill"
+      />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-slate-950/60 to-transparent" />
+      <BattleStageEffects biomeId={biomeId} weather={weather} terrain={terrain} />
+      {children}
+    </section>
+  );
+}
+
+interface TacticalInfoCardProps {
+  header: ReactNode;
+  children: ReactNode;
+}
+
+export function TacticalInfoCard({ header, children }: TacticalInfoCardProps) {
+  return (
+    <div className="wf-panel mx-2.5 mt-2 shrink-0 overflow-hidden !rounded-xl">
+      {header}
+      {children}
+    </div>
+  );
+}
+
+interface TacticalActionConsoleProps {
+  tabBar?: ReactNode;
+  children: ReactNode;
+}
+
+export function TacticalActionConsole({ tabBar, children }: TacticalActionConsoleProps) {
+  return (
+    <section className="flex min-h-0 flex-1 flex-col overflow-hidden px-2.5 pb-2.5 pt-2">
+      {tabBar}
+      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+    </section>
+  );
+}
+
+interface TacticalTabBarProps {
+  children: ReactNode;
+}
+
+export function TacticalTabBar({ children }: TacticalTabBarProps) {
+  return (
+    <div className="wf-segment mb-2 grid shrink-0 grid-cols-4 gap-1">
+      {children}
+    </div>
+  );
+}

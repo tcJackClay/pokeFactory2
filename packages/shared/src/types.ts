@@ -1,0 +1,177 @@
+import type { BattleFormat, DifficultyPreset, GameMode, QuestCategory, RoomType } from './constants.js';
+import type { PokeballId, StatBlock } from './battle.js';
+
+export interface QuestDefinition {
+  id: string;
+  name: string;
+  nameZh: string;
+  description: string;
+  descriptionZh: string;
+  displayGroup: string;
+  category: QuestCategory;
+  flags: string[];
+  triggers: Array<{
+    on: string[];
+    condition: string;
+    params?: string[];
+    pass?: string;
+    fail?: string;
+  }>;
+  rewards: Array<Record<string, unknown>>;
+  sourceFile: string;
+}
+
+export interface TrainerDefinition {
+  id: string;
+  name: string;
+  nameZh: string;
+  region: string;
+  trainerClass: string;
+  trainerFlags: string[];
+  classFlags: string[];
+  typeAssignment: string;
+  gfxSuffix: string;
+  musicPlayer?: string;
+  sourceFile: string;
+}
+
+export interface PokedexVariantDefinition {
+  id: number;
+  key: string;
+  label: string;
+  nameZh: string;
+  regionKey: string;
+  regionNameZh: string;
+  genLimit: number;
+  speciesIds: string[];
+}
+
+export interface AdventureNode {
+  id: string;
+  depth: number;
+  lane: number;
+  roomType: RoomType;
+  subType?: string;
+  routeTypeHint?: string; // Authentic Emerald Rogue route ecological type icon hint
+  nextIds: string[];
+  visited: boolean;
+}
+
+export interface RunConfig {
+  difficulty: DifficultyPreset;
+  gameMode: GameMode;
+  battleFormat: BattleFormat;
+  pokedexVariant: string;
+  seed: string;
+}
+
+export type TownDistrictId =
+  | 'town_square'
+  | 'prof_lab'
+  | 'safari_zone'
+  | 'marts'
+  | 'daycare'
+  | 'berry_field'
+  | 'challenge_frontier'
+  | 'market';
+
+export type TownStyleId = 'wooden' | 'red_brick' | 'flowers' | 'gym_fort';
+
+export type TownDistrictStatus = 'LOCKED' | 'BUILDABLE' | 'BUILT';
+
+export type HubUpgradeId =
+  | 'hub_marts_stock'
+  | 'town_marts_pokeballs'
+  | 'town_marts_held'
+  | 'hub_daycare_partner'
+  | 'hub_daycare_phone'
+  | 'town_daycare_exp'
+  | 'hub_move_relearner'
+  | 'town_square_school'
+  | 'town_berry_flask'
+  | 'town_berry_harvest'
+  | 'hub_challenge_frontier'
+  | 'hub_market_bank'
+  | 'town_market_blender'
+  | 'hub_safari_legends'
+  | 'town_lab_starter_iv'
+  | 'town_lab_starter_iv_plus'
+  | 'town_lab_shiny_research';
+
+export interface TownDistrictDefinition {
+  id: TownDistrictId;
+  nameZh: string;
+  descZh: string;
+  defaultUnlocked?: boolean;
+  requiresDistrictId?: TownDistrictId;
+  unlockConditionZh?: string;
+  costSupplies: number;
+  costMoney: number;
+}
+
+export interface HubUpgradeDefinition {
+  id: HubUpgradeId;
+  districtId: TownDistrictId;
+  branchId: string;
+  branchZh: string;
+  tier?: number;
+  areaZh: string;
+  nameZh: string;
+  descZh: string;
+  costSupplies: number;
+  costMoney: number;
+  requiresUpgradeId?: HubUpgradeId;
+  unlockSpeciesIds?: string[];
+}
+
+export interface SafariMonRecord {
+  uid: string;
+  speciesId: string;
+  dexNum: number;
+  name: string;
+  nature: string;
+  ability: string;
+  ivs: StatBlock;
+  shiny: boolean;
+  pokeball: PokeballId;
+  isLegendary: boolean;
+  caughtAt: string;
+}
+
+export interface PlayerProfile {
+  id: string;
+  nickname: string;
+  customTitle: string;
+  isGuest: boolean;
+  money: number;
+  buildingSupplies: number;
+  hubUpgrades?: HubUpgradeId[];
+  townDistricts?: TownDistrictId[];
+  townStyle?: TownStyleId;
+  hasClaimedInitialStarter?: boolean;
+  completedQuests: string[];
+  claimedQuests: string[];
+  safariSpeciesIds: string[];
+  safariMons?: SafariMonRecord[];
+  shinySafariSpeciesIds?: string[];
+  masteredSpeciesIds?: string[];
+  preferredStarterSpeciesId?: string;
+  preferredDaycarePartnerId?: string;
+  hallOfFameCount: number;
+  unlockedCardIds: string[];
+  equippedCardId: string;
+  bestPartySpeciesIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApiHealthResponse {
+  status: 'ok';
+  version: string;
+  timestamp: string;
+  stats: {
+    quests: number;
+    trainers: number;
+    pokedexVariants: number;
+  };
+}

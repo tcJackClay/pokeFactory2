@@ -1,0 +1,4185 @@
+[
+  {
+    "id": "plasma_triumph",
+    "name": "Plasma Triumph",
+    "nameZh": "击败等离子队",
+    "description": "Defeat the Leader of Team Plasma.",
+    "descriptionZh": "击败等离子队的首领。",
+    "displayGroup": "evil_team_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentlyInRoomType",
+        "params": [
+          "ADVPATH_ROOM_TEAM_HIDEOUT"
+        ],
+        "fail": "BREAK"
+      },
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentEvilTeamIs",
+        "params": [
+          "TEAM_NUM_PLASMA"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "outfit_unlock": "OUTFIT_UNLOCK_TEAM_PLASMA",
+        "custom_popup": {
+          "item_icon": "ITEM_GREEN_SCARF",
+          "title": "Plasma Grunt",
+          "subtitle": "{COLOR LIGHT_BLUE}{SHADOW BLUE}Outfit Unlocked",
+          "fanfare": "MUS_RG_OBTAIN_KEY_ITEM"
+        }
+      },
+      {
+        "species": "SPECIES_MUNNA",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "2.1.0_challenges.json"
+  },
+  {
+    "id": "flare_triumph",
+    "name": "Flare Triumph",
+    "nameZh": "击败闪焰队",
+    "description": "Defeat the Leader of Team Flare.",
+    "descriptionZh": "击败闪焰队的首领。",
+    "displayGroup": "evil_team_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentlyInRoomType",
+        "params": [
+          "ADVPATH_ROOM_TEAM_HIDEOUT"
+        ],
+        "fail": "BREAK"
+      },
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentEvilTeamIs",
+        "params": [
+          "TEAM_NUM_FLARE"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "outfit_unlock": "OUTFIT_UNLOCK_TEAM_FLARE",
+        "custom_popup": {
+          "item_icon": "ITEM_GREEN_SCARF",
+          "title": "Flare Grunt",
+          "subtitle": "{COLOR LIGHT_BLUE}{SHADOW BLUE}Outfit Unlocked",
+          "fanfare": "MUS_RG_OBTAIN_KEY_ITEM"
+        }
+      },
+      {
+        "species": "SPECIES_LITLEO",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "2.1.0_challenges.json"
+  },
+  {
+    "id": "z_a_royale",
+    "name": "Z-A Royale",
+    "nameZh": "Z-A登顶之战",
+    "description": "Enable all Trainers and Rainbow Mode in the Config Lab, then win a full Run with the Mega Ring equipped and the Pokédex set to any Legend's Z-A variant.",
+    "descriptionZh": "在设置研究所启用所有训练家和彩虹模式，将图鉴设为任一传说Z-A版本，携带超级环通关一次冒险。",
+    "displayGroup": "region_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "RUN_START"
+        ],
+        "condition": "IsPokedexVariant",
+        "fail": "FAIL",
+        "params": [
+          "POKEDEX_VARIANT_LEGENDS_ZA",
+          "POKEDEX_VARIANT_LEGENDS_ZAFULLDLC"
+        ]
+      },
+      {
+        "on": [
+          "RUN_START"
+        ],
+        "condition": "IsConfigRangeEqualToAny",
+        "params": [
+          "CONFIG_RANGE_TRAINER_ORDER",
+          "TRAINER_ORDER_RAINBOW"
+        ],
+        "fail": "FAIL"
+      },
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "species": "SPECIES_TRAPINCH",
+        "custom_mon_id": "CUSTOM_MON_EXOTIC_TRAPINCH"
+      },
+      {
+        "hub_upgrade": "HUB_UPGRADE_LAB_UNIQUE_TYPINGS",
+        "custom_popup": {
+          "item_icon": "ITEM_TOWN_MAP",
+          "title": "Unique{PKMN}",
+          "subtitle": "{COLOR LIGHT_BLUE}{SHADOW BLUE}Typings Unlocked",
+          "fanfare": "MUS_RG_OBTAIN_KEY_ITEM"
+        }
+      },
+      {
+        "species": "SPECIES_RIOLU",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "2.1.0_region_style.json"
+  },
+  {
+    "id": "new_frontier",
+    "name": "New Frontier",
+    "nameZh": "全新开拓区",
+    "description": "Defeat every Trainer in a Battle Tower and collect the Random reward.",
+    "descriptionZh": "击败对战塔中的所有训练家，并领取随机奖励。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentlyInRoomType",
+        "params": [
+          "ADVPATH_ROOM_BATTLE_TOWER"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      },
+      {
+        "item": "ITEM_BATTLE_CHECKER"
+      }
+    ],
+    "sourceFile": "2.2.0_quests.json"
+  },
+  {
+    "id": "mega_evolution",
+    "name": "Mega Evolution",
+    "nameZh": "超级进化",
+    "description": "Win a full Run with the Mega Ring.",
+    "descriptionZh": "携带超级环通关一次冒险。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "species": "SPECIES_LUCARIO",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "z_moves",
+    "name": "Z-Moves",
+    "nameZh": "Z招式",
+    "description": "Win a full Run with the Z-Power Ring.",
+    "descriptionZh": "携带Z强力手环通关一次冒险。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "species": "SPECIES_MIMIKYU",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "dynamax",
+    "name": "Dynamax",
+    "nameZh": "极巨化",
+    "description": "Win a full Run with the Dynamax Band.",
+    "descriptionZh": "携带极巨腕带通关一次冒险。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "species": "SPECIES_ELDEGOSS",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "terastallization",
+    "name": "Terastallization",
+    "nameZh": "太晶化",
+    "description": "Win a full Run with the Tera Orb.",
+    "descriptionZh": "携带太晶珠通关一次冒险。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "species": "SPECIES_CYCLIZAR",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "gimmick_overflow",
+    "name": "Gimmick Overflow",
+    "nameZh": "特殊机制集结",
+    "description": "Win a full Run with: Healing Flask, Mega Ring, Z-Power Ring, Dynamax Band & Tera Orb.",
+    "descriptionZh": "同时携带治疗瓶、超级环、Z强力手环、极巨腕带和太晶珠通关一次冒险。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "species": "SPECIES_CHARIZARD",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "true_tactics",
+    "name": "True Tactics",
+    "nameZh": "完美战术",
+    "description": "Win a full Run, without any Pokémon ever fainting.",
+    "descriptionZh": "通关一次冒险，全程没有任何宝可梦陷入濒死。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MON_FAINTED"
+        ],
+        "condition": "Always",
+        "pass": "FAIL"
+      },
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "species": "SPECIES_SHEDINJA",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "chaos_novice",
+    "name": "Chaos Novice",
+    "nameZh": "混沌新手",
+    "description": "Win a full Run with: Random Starter trade & always doing a Full Party trade with Mr. Randoman whenever possible.",
+    "descriptionZh": "进行随机初始宝可梦交换，并在每次有机会时与随机先生交换整个队伍，通关一次冒险。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "EXIT_ENCOUNTER"
+        ],
+        "condition": "InAdventureEncounterType",
+        "params": [
+          "ADVPATH_ROOM_RESTSTOP"
+        ],
+        "fail": "BREAK"
+      },
+      {
+        "on": [
+          "EXIT_ENCOUNTER"
+        ],
+        "condition": "RandomanWasActive",
+        "fail": "BREAK"
+      },
+      {
+        "on": [
+          "EXIT_ENCOUNTER"
+        ],
+        "condition": "RandomanWasUsed",
+        "fail": "FAIL"
+      },
+      {
+        "on": [
+          "EXIT_ENCOUNTER"
+        ],
+        "condition": "LastRandomanWasFullParty",
+        "fail": "FAIL"
+      },
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "quest": "Chaos Master"
+      },
+      {
+        "species": "SPECIES_CHIMECHO",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "chaos_master",
+    "name": "Chaos Master",
+    "nameZh": "混沌大师",
+    "description": "Win a full Run with: Wahey Curse & Wahey+ Curse.",
+    "descriptionZh": "同时携带乱入诅咒和乱入+诅咒通关一次冒险。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "species": "SPECIES_ABSOL",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "roguelocke",
+    "name": "Roguelocke",
+    "nameZh": "肉鸽锁定挑战",
+    "description": "Win a full Run with: Random Starter trade, Embargo Curse, Species Curse & 10x Wild Curses.",
+    "descriptionZh": "进行随机初始宝可梦交换，携带查封诅咒、物种诅咒和10个野生诅咒，通关一次冒险。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "species": "SPECIES_CLEFAIRY",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "can_t_pick",
+    "name": "Can't Pick!?",
+    "nameZh": "难以抉择!?",
+    "description": "Win a full Run, only ever entering Trainer battles with only Starters in your party e.g. Charmander, Totodile, Treecko, Pikachu, Eevee etc.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有初始宝可梦，如小火龙、小锯鳄、木守宫、皮卡丘、伊布等。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "TRAINER_BATTLE_START"
+        ],
+        "condition": "PartyContainsOnlyStarters",
+        "fail": "FAIL"
+      },
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "species": "SPECIES_PIKACHU",
+        "custom_mon_id": "CUSTOM_MON_EXOTIC_PIKACHU"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "species": "SPECIES_PIKACHU_ORIGINAL_CAP",
+        "custom_mon_id": "CUSTOM_MON_EXOTIC_PIKACHU_ORIGINAL_CAP"
+      },
+      {
+        "species": "SPECIES_PIKACHU",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "diversity",
+    "name": "Diversity",
+    "nameZh": "多样性",
+    "description": "Win a full Run, only ever entering Trainer battles with only Unique Types in your party e.g. Can't have a Bulbasaur and a Grimer at the same time.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中宝可梦的属性都不能重复，例如不能同时带着妙蛙种子和臭泥。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "TRAINER_BATTLE_START"
+        ],
+        "condition": "PartyContainsOnlyUniqueTypes",
+        "fail": "FAIL"
+      },
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "species": "SPECIES_KECLEON",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "apotheosis",
+    "name": "Apotheosis",
+    "nameZh": "传说齐聚",
+    "description": "Win a full Run, only ever entering Trainer battles with only Legendary Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有传说的宝可梦。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "TRAINER_BATTLE_START"
+        ],
+        "condition": "PartyContainsOnlyLegendaries",
+        "fail": "FAIL"
+      },
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "species": "SPECIES_ARCANINE",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "aesthetics",
+    "name": "Aesthetics",
+    "nameZh": "异色美学",
+    "description": "Win a full Run, only ever entering Trainer battles with only Shiny Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有异色宝可梦。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "TRAINER_BATTLE_START"
+        ],
+        "condition": "PartyContainsOnlyShinys",
+        "fail": "FAIL"
+      },
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "species": "SPECIES_GYARADOS",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "i_am_speed",
+    "name": "I am Speed",
+    "nameZh": "极速通关",
+    "description": "Win a full Run in under 2:30hrs (in game time)",
+    "descriptionZh": "在2小时30分钟内通关一次冒险，以游戏内时间为准。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "RunTimerLessThanMins",
+        "params": [
+          "150"
+        ],
+        "pass": "SUCCESS"
+      },
+      {
+        "on": [
+          "ANY_BATTLE_END"
+        ],
+        "condition": "RunTimerLessThanMins",
+        "params": [
+          "150"
+        ],
+        "fail": "FAIL"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "species": "SPECIES_NINJASK",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "cursed_body",
+    "name": "Cursed Body",
+    "nameZh": "诅咒之躯",
+    "description": "Win a full Run with: Snowball Curse.",
+    "descriptionZh": "携带雪球诅咒通关一次冒险。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "species": "SPECIES_NINETALES",
+        "shiny": true,
+        "difficulty": "HARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "species": "SPECIES_NINETALES_ALOLAN",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "limited_capture",
+    "name": "Limited Capture",
+    "nameZh": "限量捕获",
+    "description": "Win a full Run with: Catching exactly 5 {PKMN} by the time you enter the Hall of Fame.",
+    "descriptionZh": "通关一次冒险，到进入名人堂时恰好捕获5只宝可梦。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ANY_MON_CAUGHT"
+        ],
+        "condition": "VarGetGreaterThan",
+        "params": [
+          "VAR_ROGUE_TOTAL_RUN_CATCHES",
+          "5"
+        ],
+        "pass": "FAIL"
+      },
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "VarGetEqual",
+        "params": [
+          "VAR_ROGUE_TOTAL_RUN_CATCHES",
+          "5"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "species": "SPECIES_VOLTORB",
+        "shiny": true,
+        "difficulty": "HARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "species": "SPECIES_VOLTORB_HISUIAN",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "bst_crown",
+    "name": "BST Crown",
+    "nameZh": "种族值王冠",
+    "description": "Win a full Run with: Baby Curse and only using a {PKMN} with 350 or lower Base Stat Total (viewable in the Pokédex) in Trainer Battles.",
+    "descriptionZh": "携带幼体诅咒通关一次冒险，训练家对战中只能使用种族值总和不超过350的宝可梦，可在图鉴中查看。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "TRAINER_BATTLE_START"
+        ],
+        "condition": "PartyMaxBSTLessThan",
+        "fail": "FAIL",
+        "params": [
+          "351"
+        ]
+      },
+      {
+        "on": [
+          "TRAINER_BATTLE_END_TURN"
+        ],
+        "condition": "PartyMaxBSTLessThan",
+        "fail": "FAIL",
+        "params": [
+          "351"
+        ]
+      },
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "species": "SPECIES_SUNKERN",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "pro_building",
+    "name": "Pro-Building",
+    "nameZh": "自动出招",
+    "description": "Win a full Run with: Auto Move Curse.",
+    "descriptionZh": "携带自动出招诅咒通关一次冒险。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "species": "SPECIES_SMEARGLE",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "insane_mode",
+    "name": "Insane Mode",
+    "nameZh": "疯狂模式",
+    "description": "Win a full Run with: Fresh Start enabled, Mixed battle format, Random Starter trade, Embargo, Unaware & Species Curse & never using Legendary {PKMN}.",
+    "descriptionZh": "启用全新起步和混合对战，随机交换初始宝可梦，携带查封、纯朴和物种诅咒，不用传说的宝可梦通关冒险。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "TRAINER_BATTLE_START"
+        ],
+        "condition": "PartyContainsLegendary",
+        "pass": "FAIL"
+      },
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "species": "SPECIES_BANETTE",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "iron_mono",
+    "name": "Iron Mono",
+    "nameZh": "铁人单宠",
+    "description": "Win a full Run with: 5x Capacity Curses.",
+    "descriptionZh": "携带5个容量诅咒通关一次冒险。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "quest": "Iron Kaizo"
+      },
+      {
+        "species": "SPECIES_CHANSEY",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "iron_kaizo",
+    "name": "Iron Kaizo",
+    "nameZh": "铁人极限",
+    "description": "Win a full Run with: Fresh Start enabled, Random Starter, Embargo Curse, 5x Capacity Curses & 99x Discount Curses.",
+    "descriptionZh": "启用全新起步，使用随机初始宝可梦，携带查封诅咒、5个容量诅咒和99个折扣诅咒，通关一次冒险。",
+    "displayGroup": "default_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "species": "SPECIES_TOGEPI",
+        "shiny": true,
+        "difficulty": "HARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "species": "SPECIES_KINGAMBIT",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "rocket_triumph",
+    "name": "Rocket Triumph",
+    "nameZh": "击败火箭队",
+    "description": "Defeat the Leader of Team Rocket.",
+    "descriptionZh": "击败火箭队的首领。",
+    "displayGroup": "evil_team_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentlyInRoomType",
+        "params": [
+          "ADVPATH_ROOM_TEAM_HIDEOUT"
+        ],
+        "fail": "BREAK"
+      },
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentEvilTeamIs",
+        "params": [
+          "TEAM_NUM_KANTO_ROCKET",
+          "TEAM_NUM_JOHTO_ROCKET"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "outfit_unlock": "OUTFIT_UNLOCK_TEAM_ROCKET",
+        "custom_popup": {
+          "item_icon": "ITEM_GREEN_SCARF",
+          "title": "Rocket Grunt",
+          "subtitle": "{COLOR LIGHT_BLUE}{SHADOW BLUE}Outfit Unlocked",
+          "fanfare": "MUS_RG_OBTAIN_KEY_ITEM"
+        }
+      },
+      {
+        "species": "SPECIES_ZUBAT",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "aqua_triumph",
+    "name": "Aqua Triumph",
+    "nameZh": "击败海洋队",
+    "description": "Defeat the Leader of Team Aqua.",
+    "descriptionZh": "击败海洋队的首领。",
+    "displayGroup": "evil_team_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentlyInRoomType",
+        "params": [
+          "ADVPATH_ROOM_TEAM_HIDEOUT"
+        ],
+        "fail": "BREAK"
+      },
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentEvilTeamIs",
+        "params": [
+          "TEAM_NUM_AQUA"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "outfit_unlock": "OUTFIT_UNLOCK_TEAM_AQUA",
+        "custom_popup": {
+          "item_icon": "ITEM_GREEN_SCARF",
+          "title": "Aqua Grunt",
+          "subtitle": "{COLOR LIGHT_BLUE}{SHADOW BLUE}Outfit Unlocked",
+          "fanfare": "MUS_RG_OBTAIN_KEY_ITEM"
+        }
+      },
+      {
+        "species": "SPECIES_CARVANHA",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "magma_triumph",
+    "name": "Magma Triumph",
+    "nameZh": "击败熔岩队",
+    "description": "Defeat the Leader of Team Magma.",
+    "descriptionZh": "击败熔岩队的首领。",
+    "displayGroup": "evil_team_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentlyInRoomType",
+        "params": [
+          "ADVPATH_ROOM_TEAM_HIDEOUT"
+        ],
+        "fail": "BREAK"
+      },
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentEvilTeamIs",
+        "params": [
+          "TEAM_NUM_MAGMA"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "outfit_unlock": "OUTFIT_UNLOCK_TEAM_MAGMA",
+        "custom_popup": {
+          "item_icon": "ITEM_GREEN_SCARF",
+          "title": "Magma Grunt",
+          "subtitle": "{COLOR LIGHT_BLUE}{SHADOW BLUE}Outfit Unlocked",
+          "fanfare": "MUS_RG_OBTAIN_KEY_ITEM"
+        }
+      },
+      {
+        "species": "SPECIES_NUMEL",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "galactic_triumph",
+    "name": "Galactic Triumph",
+    "nameZh": "击败银河队",
+    "description": "Defeat the Leader of Team Galactic.",
+    "descriptionZh": "击败银河队的首领。",
+    "displayGroup": "evil_team_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentlyInRoomType",
+        "params": [
+          "ADVPATH_ROOM_TEAM_HIDEOUT"
+        ],
+        "fail": "BREAK"
+      },
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentEvilTeamIs",
+        "params": [
+          "TEAM_NUM_GALACTIC"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "outfit_unlock": "OUTFIT_UNLOCK_TEAM_GALACTIC",
+        "custom_popup": {
+          "item_icon": "ITEM_GREEN_SCARF",
+          "title": "Galactic Grunt",
+          "subtitle": "{COLOR LIGHT_BLUE}{SHADOW BLUE}Outfit Unlocked",
+          "fanfare": "MUS_RG_OBTAIN_KEY_ITEM"
+        }
+      },
+      {
+        "species": "SPECIES_STUNKY",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "default_challenges.json"
+  },
+  {
+    "id": "lati_mastery",
+    "name": "Lati Mastery",
+    "nameZh": "无限大师",
+    "description": "Enter the Hall of Fame with Latias or Latios in your party.",
+    "descriptionZh": "队伍中带着拉帝亚斯或拉帝欧斯进入名人堂。",
+    "displayGroup": "mon_masteries",
+    "category": "MON_MASTERY",
+    "flags": [
+      "MON_MASTERY_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "SpeciesMasteryComplete",
+        "params": [
+          "SPECIES_LATIAS",
+          "SPECIES_LATIOS"
+        ],
+        "pass": "SUCCESS",
+        "fail": "FAIL"
+      }
+    ],
+    "rewards": [
+      {
+        "shop_item": "ITEM_SOUL_DEW"
+      }
+    ],
+    "sourceFile": "default_masteries.json"
+  },
+  {
+    "id": "genie_mastery",
+    "name": "Genie Mastery",
+    "nameZh": "化身大师",
+    "description": "Enter the Hall of Fame with Tornadus, Thundurus, Landorus or Enamorus in your party.",
+    "descriptionZh": "队伍中带着龙卷云、雷电云、土地云或眷恋云进入名人堂。",
+    "displayGroup": "mon_masteries",
+    "category": "MON_MASTERY",
+    "flags": [
+      "MON_MASTERY_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "SpeciesMasteryComplete",
+        "params": [
+          "SPECIES_TORNADUS",
+          "SPECIES_THUNDURUS",
+          "SPECIES_LANDORUS",
+          "SPECIES_ENAMORUS"
+        ],
+        "pass": "SUCCESS",
+        "fail": "FAIL"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_REVEAL_GLASS"
+      }
+    ],
+    "sourceFile": "default_masteries.json"
+  },
+  {
+    "id": "tapu_mastery",
+    "name": "Tapu Mastery",
+    "nameZh": "守护神大师",
+    "description": "Enter the Hall of Fame with Tapu Koko, Tapu Lele, Tapu Bulu or Tapu Fini in your party.",
+    "descriptionZh": "队伍中带着卡璞·鸣鸣、卡璞·蝶蝶、卡璞·哞哞或卡璞·鳍鳍进入名人堂。",
+    "displayGroup": "mon_masteries",
+    "category": "MON_MASTERY",
+    "flags": [
+      "MON_MASTERY_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "SpeciesMasteryComplete",
+        "params": [
+          "SPECIES_TAPU_KOKO",
+          "SPECIES_TAPU_LELE",
+          "SPECIES_TAPU_BULU",
+          "SPECIES_TAPU_FINI"
+        ],
+        "pass": "SUCCESS",
+        "fail": "FAIL"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "shop_item": "ITEM_TAPUNIUM_Z"
+      }
+    ],
+    "sourceFile": "default_masteries.json"
+  },
+  {
+    "id": "to_adventure",
+    "name": "To Adventure!",
+    "nameZh": "踏上冒险!",
+    "description": "Embark on your first Adventure!",
+    "descriptionZh": "踏上你的第一次冒险!",
+    "displayGroup": "starter_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "RUN_END"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      },
+      {
+        "quest": "Welcome Home"
+      },
+      {
+        "flag": "FLAG_ROGUE_STUB",
+        "custom_popup": {
+          "item_icon": "ITEM_QUEST_LOG",
+          "title": "Adventure Stats",
+          "subtitle": "{COLOR LIGHT_BLUE}{SHADOW BLUE}Page Unlocked",
+          "fanfare": "MUS_RG_OBTAIN_KEY_ITEM"
+        }
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "gym_badge_1",
+    "name": "Gym Badge 1",
+    "nameZh": "道馆徽章1",
+    "description": "Defeat a Mighty Trainer and collect your 1st Gym Badge",
+    "descriptionZh": "击败一位强大的训练家，获得第1枚道馆徽章。",
+    "displayGroup": "starter_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "EARN_BADGE"
+        ],
+        "condition": "DifficultyGreaterThan",
+        "params": [
+          "ROGUE_GYM_START_DIFFICULTY + 0"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "gym_badge_2",
+    "name": "Gym Badge 2",
+    "nameZh": "道馆徽章2",
+    "description": "Defeat a Mighty Trainer and collect your 2nd Gym Badge",
+    "descriptionZh": "击败一位强大的训练家，获得第2枚道馆徽章。",
+    "displayGroup": "starter_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "EARN_BADGE"
+        ],
+        "condition": "DifficultyGreaterThan",
+        "params": [
+          "ROGUE_GYM_START_DIFFICULTY + 1"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "gym_badge_3",
+    "name": "Gym Badge 3",
+    "nameZh": "道馆徽章3",
+    "description": "Defeat a Mighty Trainer and collect your 3rd Gym Badge",
+    "descriptionZh": "击败一位强大的训练家，获得第3枚道馆徽章。",
+    "displayGroup": "starter_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "EARN_BADGE"
+        ],
+        "condition": "DifficultyGreaterThan",
+        "params": [
+          "ROGUE_GYM_START_DIFFICULTY + 2"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "gym_badge_4",
+    "name": "Gym Badge 4",
+    "nameZh": "道馆徽章4",
+    "description": "Defeat a Mighty Trainer and collect your 4th Gym Badge",
+    "descriptionZh": "击败一位强大的训练家，获得第4枚道馆徽章。",
+    "displayGroup": "starter_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "EARN_BADGE"
+        ],
+        "condition": "DifficultyGreaterThan",
+        "params": [
+          "ROGUE_GYM_START_DIFFICULTY + 3"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "gym_badge_5",
+    "name": "Gym Badge 5",
+    "nameZh": "道馆徽章5",
+    "description": "Defeat a Mighty Trainer and collect your 5th Gym Badge",
+    "descriptionZh": "击败一位强大的训练家，获得第5枚道馆徽章。",
+    "displayGroup": "starter_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "EARN_BADGE"
+        ],
+        "condition": "DifficultyGreaterThan",
+        "params": [
+          "ROGUE_GYM_START_DIFFICULTY + 4"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "gym_badge_6",
+    "name": "Gym Badge 6",
+    "nameZh": "道馆徽章6",
+    "description": "Defeat a Mighty Trainer and collect your 6th Gym Badge",
+    "descriptionZh": "击败一位强大的训练家，获得第6枚道馆徽章。",
+    "displayGroup": "starter_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "EARN_BADGE"
+        ],
+        "condition": "DifficultyGreaterThan",
+        "params": [
+          "ROGUE_GYM_START_DIFFICULTY + 5"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "gym_badge_7",
+    "name": "Gym Badge 7",
+    "nameZh": "道馆徽章7",
+    "description": "Defeat a Mighty Trainer and collect your 7th Gym Badge",
+    "descriptionZh": "击败一位强大的训练家，获得第7枚道馆徽章。",
+    "displayGroup": "starter_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "EARN_BADGE"
+        ],
+        "condition": "DifficultyGreaterThan",
+        "params": [
+          "ROGUE_GYM_START_DIFFICULTY + 6"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "gym_badge_8",
+    "name": "Gym Badge 8",
+    "nameZh": "道馆徽章8",
+    "description": "Defeat a Mighty Trainer and collect your 8th Gym Badge",
+    "descriptionZh": "击败一位强大的训练家，获得第8枚道馆徽章。",
+    "displayGroup": "starter_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "EARN_BADGE"
+        ],
+        "condition": "DifficultyGreaterThan",
+        "params": [
+          "ROGUE_GYM_START_DIFFICULTY + 7"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "elite_master",
+    "name": "Elite Master",
+    "nameZh": "四天王大师",
+    "description": "Defeat all Trainers of the Elite Four.",
+    "descriptionZh": "击败四天王的所有成员。",
+    "displayGroup": "starter_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "EARN_BADGE"
+        ],
+        "condition": "DifficultyGreaterThan",
+        "params": [
+          "ROGUE_ELITE_START_DIFFICULTY + 3"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "champion",
+    "name": "Champion",
+    "nameZh": "冠军",
+    "description": "Defeat the final Champion and enter the Hall of Fame.",
+    "descriptionZh": "击败最终的冠军，进入名人堂。",
+    "displayGroup": "starter_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      },
+      {
+        "flag": "FLAG_ROGUE_UNLOCKED_VICTORY_LAP",
+        "custom_popup": {
+          "item_icon": "ITEM_VS_SEEKER",
+          "title": "Victory Lap",
+          "subtitle": "{COLOR LIGHT_BLUE}{SHADOW BLUE}Feature Unlocked!",
+          "fanfare": "MUS_RG_OBTAIN_KEY_ITEM"
+        }
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "welcome_home",
+    "name": "Welcome Home",
+    "nameZh": "欢迎回家",
+    "description": "Build all of the available areas.",
+    "descriptionZh": "建造所有可用区域。",
+    "displayGroup": "starter_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_ALWAYS"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MISC_UPDATE"
+        ],
+        "condition": "HasBuiltAllAreas",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_MEDIUM_BUILD_AMOUNT"
+      },
+      {
+        "flag": "FLAG_ROGUE_UNLOCKED_MAP_TELEPORT",
+        "custom_popup": {
+          "item_icon": "ITEM_TOWN_MAP",
+          "title": "Town Map Upgrade",
+          "subtitle": "{COLOR LIGHT_BLUE}{SHADOW BLUE}Teleport Unlocked!",
+          "fanfare": "MUS_RG_OBTAIN_KEY_ITEM"
+        }
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "post_game",
+    "name": "Post Game?",
+    "nameZh": "通关之后?",
+    "description": "Meet ??? in ??? and then meet ??? to active all post game content.",
+    "descriptionZh": "在???遇见???，随后再与???见面，解锁所有通关后内容。",
+    "displayGroup": "starter_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_HUB"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentlyInMap",
+        "params": [
+          "MAP_ROGUE_INTERIOR_CHALLENGE_FRONTIER"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "quest": "Regional Style"
+      },
+      {
+        "quest": "Type Master"
+      },
+      {
+        "quest": "One Last Quest…"
+      },
+      {
+        "quest": "Taste the Rainbow"
+      },
+      {
+        "quest": "Long Haul"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "quest": "Battle Gimmick"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "quest": "Mega Evolution"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "quest": "Z-Moves"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "quest": "Dynamax"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "quest": "Terastallization"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "quest": "Gimmick Overflow"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "one_last_quest",
+    "name": "One Last Quest…",
+    "nameZh": "最后的任务…",
+    "description": "Complete all other Main Quests in order to unlock the 'Final Quest'",
+    "descriptionZh": "完成其余所有主线任务，解锁最终任务。",
+    "displayGroup": "final_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_ALWAYS"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MISC_UPDATE"
+        ],
+        "condition": "CanUnlockFinalQuest",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_MEDIUM_BUILD_AMOUNT"
+      },
+      {
+        "quest": "The Final Run."
+      },
+      {
+        "flag": "FLAG_ROGUE_STUB",
+        "custom_popup": {
+          "item_icon": "ITEM_C_GEAR",
+          "title": "Rogue Trainers",
+          "subtitle": "{COLOR LIGHT_BLUE}{SHADOW BLUE}Unlocked in Config Lab",
+          "fanfare": "MUS_RG_OBTAIN_KEY_ITEM"
+        }
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "the_final_run",
+    "name": "The Final Run.",
+    "nameZh": "最后的冒险",
+    "description": "Win a full Standard Run, with the Pokédex set to National Gen3 and only Rogue Trainers enabled.",
+    "descriptionZh": "将图鉴设为第3世代全国图鉴，仅启用Rogue训练家，通关一次标准冒险。",
+    "displayGroup": "final_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "RUN_START"
+        ],
+        "condition": "IsFinalQuestConditionMet",
+        "fail": "FAIL"
+      },
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGEST_MONEY"
+      },
+      {
+        "species": "SPECIES_MAREEP",
+        "custom_mon_id": "CUSTOM_MON_ABBIE_MAREEP"
+      },
+      {
+        "species": "SPECIES_WOBBUFFET",
+        "custom_mon_id": "CUSTOM_MON_WAHEY_WOBBUFFET",
+        "visibility": "OBSCURED"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "the_final_run_2",
+    "name": "The Final Run.",
+    "nameZh": "最后的冒险",
+    "description": "Win a full Standard Run, with the Pokédex set to National Gen9 and only Rogue Trainers enabled.",
+    "descriptionZh": "将图鉴设为第9世代全国图鉴，仅启用Rogue训练家，通关一次标准冒险。",
+    "displayGroup": "starter_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "RUN_START"
+        ],
+        "condition": "IsFinalQuestConditionMet",
+        "fail": "FAIL"
+      },
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGEST_MONEY"
+      },
+      {
+        "species": "SPECIES_MAREEP",
+        "custom_mon_id": "CUSTOM_MON_ABBIE_MAREEP"
+      },
+      {
+        "species": "SPECIES_WOBBUFFET",
+        "custom_mon_id": "CUSTOM_MON_WAHEY_WOBBUFFET",
+        "visibility": "OBSCURED"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "collector",
+    "name": "Collector",
+    "nameZh": "收集者",
+    "description": "Collect data for 15 Pokémon in the Pokédex.",
+    "descriptionZh": "在图鉴中收集15种宝可梦的资料。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_ALWAYS"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "POKEDEX_UPDATE"
+        ],
+        "condition": "PokedexEntryCountGreaterThan",
+        "pass": "SUCCESS",
+        "params": [
+          14
+        ]
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      },
+      {
+        "decor": "DECOR_ID_PC"
+      },
+      {
+        "quest": "Collector +"
+      },
+      {
+        "quest": "Collector S"
+      },
+      {
+        "quest": "Collector X"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "collector_2",
+    "name": "Collector +",
+    "nameZh": "收集者+",
+    "description": "Collect data for 100 Pokémon in the Pokédex.",
+    "descriptionZh": "在图鉴中收集100种宝可梦的资料。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_ALWAYS"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "POKEDEX_UPDATE"
+        ],
+        "condition": "PokedexEntryCountGreaterThan",
+        "pass": "SUCCESS",
+        "params": [
+          99
+        ]
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_LARGE_BUILD_AMOUNT"
+      },
+      {
+        "decor": "DECOR_ID_CUSHIONS"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "collector_s",
+    "name": "Collector S",
+    "nameZh": "异色收集者",
+    "description": "Collect data for 10 Shiny Pokémon in the Pokédex.\n\n(Pokémon can be chained to increase odds by knocking out back to back)",
+    "descriptionZh": "在图鉴中收集10种异色宝可梦的资料。连续击倒同种宝可梦可以形成连锁，提高异色出现率。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_ALWAYS"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "POKEDEX_UPDATE"
+        ],
+        "condition": "PokedexShinyEntryCountGreaterThan",
+        "pass": "SUCCESS",
+        "params": [
+          9
+        ]
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "shop_item": "ITEM_STARF_BERRY"
+      },
+      {
+        "item": "ITEM_STARF_BERRY",
+        "count": "3",
+        "visibility": "INVISIBLE"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "collector_x",
+    "name": "Collector X",
+    "nameZh": "传说收集者",
+    "description": "Defeat every Elite Four Trainer with a Pokémon of Legends in your party.",
+    "descriptionZh": "队伍中带着传说的宝可梦击败四天王的每位成员。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "EARN_BADGE"
+        ],
+        "condition": "DifficultyGreaterThan",
+        "params": [
+          "ROGUE_ELITE_START_DIFFICULTY"
+        ],
+        "fail": "BREAK"
+      },
+      {
+        "on": [
+          "EARN_BADGE"
+        ],
+        "condition": "PartyContainsLegendary",
+        "fail": "FAIL"
+      },
+      {
+        "on": [
+          "EARN_BADGE"
+        ],
+        "condition": "DifficultyGreaterThan",
+        "params": [
+          "ROGUE_ELITE_START_DIFFICULTY + 3"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "shop_item": "ITEM_MASTER_BALL"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_MEDIUM_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "care_tactics",
+    "name": "Care Tactics",
+    "nameZh": "悉心守护",
+    "description": "Defeat the first 4 Gym Leaders, without your Partner Pokémon ever fainting.",
+    "descriptionZh": "击败前4位道馆馆主，期间搭档宝可梦不得陷入濒死。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ANY_BATTLE_END"
+        ],
+        "condition": "PartyContainsInitialPartner",
+        "fail": "FAIL"
+      },
+      {
+        "on": [
+          "EARN_BADGE"
+        ],
+        "condition": "DifficultyGreaterThan",
+        "params": [
+          "ROGUE_GYM_MID_DIFFICULTY - 1"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_MEDIUM_BUILD_AMOUNT"
+      },
+      {
+        "decor": "DECOR_ID_DOLL"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "smart_tactics",
+    "name": "Smart Tactics",
+    "nameZh": "巧妙战术",
+    "description": "Defeat all 8 Gym Leaders, without your Partner Pokémon ever fainting.",
+    "descriptionZh": "击败全部8位道馆馆主，期间搭档宝可梦不得陷入濒死。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ANY_BATTLE_END"
+        ],
+        "condition": "PartyContainsInitialPartner",
+        "fail": "FAIL"
+      },
+      {
+        "on": [
+          "EARN_BADGE"
+        ],
+        "condition": "DifficultyGreaterThan",
+        "params": [
+          "ROGUE_ELITE_START_DIFFICULTY - 1"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_LARGE_BUILD_AMOUNT"
+      },
+      {
+        "decor": "DECOR_ID_PC_WANDERING_PKMN"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "mr_randoman",
+    "name": "Mr. Randoman",
+    "nameZh": "随机先生",
+    "description": "Trade a Pokémon with Mr. Randoman.",
+    "descriptionZh": "与随机先生交换一只宝可梦。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "EXIT_ENCOUNTER"
+        ],
+        "condition": "InAdventureEncounterType",
+        "params": [
+          "ADVPATH_ROOM_RESTSTOP"
+        ],
+        "fail": "BREAK"
+      },
+      {
+        "on": [
+          "EXIT_ENCOUNTER"
+        ],
+        "condition": "RandomanWasUsed",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "shopping_spree",
+    "name": "Shopping Spree",
+    "nameZh": "购物狂欢",
+    "description": "Spend at least ¥20000 in shops during a single visit to any Rest Stop.",
+    "descriptionZh": "在一次休息站停留期间，在商店消费至少20000元。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "EXIT_ENCOUNTER"
+        ],
+        "condition": "InAdventureEncounterType",
+        "params": [
+          "ADVPATH_ROOM_RESTSTOP"
+        ],
+        "fail": "BREAK"
+      },
+      {
+        "on": [
+          "EXIT_ENCOUNTER"
+        ],
+        "condition": "TotalMoneySpentGreaterThan",
+        "params": [
+          "19999"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      },
+      {
+        "decor": "DECOR_ID_CUSHIONS"
+      },
+      {
+        "quest": "Big Saver"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "big_saver",
+    "name": "Big Saver",
+    "nameZh": "储蓄达人",
+    "description": "Exit a Rest Stop with at least ¥50000 in your pocket.",
+    "descriptionZh": "离开休息站时，身上的钱至少为50000元。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "EXIT_ENCOUNTER"
+        ],
+        "condition": "InAdventureEncounterType",
+        "params": [
+          "ADVPATH_ROOM_RESTSTOP"
+        ],
+        "fail": "BREAK"
+      },
+      {
+        "on": [
+          "EXIT_ENCOUNTER"
+        ],
+        "condition": "PlayerMoneyGreaterThan",
+        "params": [
+          "49999"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_MEDIUM_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "true_legend",
+    "name": "True Legend",
+    "nameZh": "真正的传说",
+    "description": "During an Adventure, catch any Pokémon of Legends (Mythicals and other forms count as Legends too).",
+    "descriptionZh": "在冒险中捕获任意传说的宝可梦，幻之宝可梦及其他形态也计入。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MON_LEGEND_CAUGHT"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      },
+      {
+        "hub_upgrade": "HUB_UPGRADE_SAFARI_ZONE_LEGENDS_CAVE",
+        "custom_popup": {
+          "item_icon": "ITEM_TOWN_MAP",
+          "title": "Safari Area",
+          "subtitle": "{COLOR LIGHT_BLUE}{SHADOW BLUE}Mountains shift…",
+          "fanfare": "MUS_RG_OBTAIN_KEY_ITEM"
+        }
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "shiny_a_day",
+    "name": "Shiny a Day",
+    "nameZh": "每日异色",
+    "description": "During an Adventure, catch any Shiny Pokémon.",
+    "descriptionZh": "在冒险中捕获任意异色宝可梦。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MON_SHINY_CAUGHT"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_POKEBLOCK_SHINY",
+        "count": "5"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "hidden_grotto",
+    "name": "Hidden Grotto",
+    "nameZh": "隐秘洞穴",
+    "description": "During an Adventure, catch a Trained Pokémon from a secluded den.",
+    "descriptionZh": "在冒险中，从隐秘巢穴捕获一只经过训练的宝可梦。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ANY_MON_CAUGHT"
+        ],
+        "condition": "CurrentlyInRoomType",
+        "params": [
+          "ADVPATH_ROOM_WILD_DEN"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "pok_ball_go",
+    "name": "Poké Ball, Go!",
+    "nameZh": "去吧，精灵球!",
+    "description": "During an Adventure, win a Pokémon Catching Contest.",
+    "descriptionZh": "在冒险中赢得宝可梦捕获大赛。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentlyInRoomType",
+        "params": [
+          "ADVPATH_ROOM_CATCHING_CONTEST"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "enticing_pokeblock",
+    "name": "Enticing {POKEBLOCK}",
+    "nameZh": "诱人宝可方块",
+    "description": "During an Adventure, attract a Pokémon to a Honey Tree and catch it.",
+    "descriptionZh": "在冒险中，将宝可梦吸引到蜜树并捕获它。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentlyInRoomType",
+        "params": [
+          "ADVPATH_ROOM_HONEY_TREE"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "elo_climb",
+    "name": "Elo Climb",
+    "nameZh": "排位攀升",
+    "description": "Win a fight in the Battle Simulator.",
+    "descriptionZh": "在对战模拟器中赢得一场对战。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentlyInRoomType",
+        "params": [
+          "ADVPATH_ROOM_BATTLE_SIM"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "all_skill",
+    "name": "All Skill",
+    "nameZh": "全凭本事",
+    "description": "Win every single round in the Game Show.",
+    "descriptionZh": "在游戏节目中赢得每一轮挑战。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentlyInRoomType",
+        "params": [
+          "ADVPATH_ROOM_GAMESHOW"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "fateful_encounter",
+    "name": "Fateful Encounter",
+    "nameZh": "命运的相遇",
+    "description": "During an Adventure, visit the Lab and reunite with a Friend from the past.",
+    "descriptionZh": "在冒险中造访研究所，与一位旧友重逢。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentlyInRoomType",
+        "params": [
+          "ADVPATH_ROOM_LAB"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "blasting_off",
+    "name": "Blasting Off",
+    "nameZh": "击退邪恶",
+    "description": "Put a stop to an Evil Team, by defeating their Leader.",
+    "descriptionZh": "击败邪恶组织的首领，阻止他们的计划。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentlyInRoomType",
+        "params": [
+          "ADVPATH_ROOM_TEAM_HIDEOUT"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "shop_item": "ITEM_SITRUS_BERRY"
+      },
+      {
+        "item": "ITEM_SITRUS_BERRY",
+        "count": "1",
+        "visibility": "INVISIBLE"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "mankey_s_paw",
+    "name": "Mankey's Paw",
+    "nameZh": "猴怪之爪",
+    "description": "Make a Dark Deal, during an Adventure…",
+    "descriptionZh": "在冒险中达成一次黑暗交易...",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentlyInRoomType",
+        "params": [
+          "ADVPATH_ROOM_DARK_DEAL"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      },
+      {
+        "decor": "DECOR_ID_FLAG"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "blessing_s_favour",
+    "name": "Blessing's Favour",
+    "nameZh": "神圣眷顾",
+    "description": "Find some Sacred Ash, during an Adventure.",
+    "descriptionZh": "在冒险中找到圣灰。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MAP_SPECIFIC_EVENT"
+        ],
+        "condition": "CurrentlyInRoomType",
+        "params": [
+          "ADVPATH_ROOM_SHRINE"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      },
+      {
+        "decor": "DECOR_ID_BED"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "not_today",
+    "name": "Not Today!",
+    "nameZh": "今天休想!",
+    "description": "Use an Escape Rope to avoid a Rival battle.",
+    "descriptionZh": "使用离洞绳逃过一场劲敌对战。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "FIELD_ITEM_USED"
+        ],
+        "condition": "LastItemWasAny",
+        "params": [
+          "ITEM_ESCAPE_ROPE"
+        ],
+        "fail": "BREAK"
+      },
+      {
+        "on": [
+          "FIELD_ITEM_USED"
+        ],
+        "condition": "FlagGet",
+        "params": [
+          "FLAG_ROGUE_RIVAL_DISABLED"
+        ],
+        "fail": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "shop_item": "ITEM_ESCAPE_ROPE"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_SMALL_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "double_trouble",
+    "name": "Double Trouble",
+    "nameZh": "双打考验",
+    "description": "Win a full Run with Double battle format enabled in the Config Lab.",
+    "descriptionZh": "在设置研究所启用双打对战，通关一次冒险。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_LARGE_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "taste_the_rainbow",
+    "name": "Taste the Rainbow",
+    "nameZh": "彩虹之旅",
+    "description": "Enable all 3 Generations of Trainers and Rainbow Mode in the Config Lab, then win a full Run.",
+    "descriptionZh": "在设置研究所启用全部3个世代的训练家和彩虹模式，通关一次冒险。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "RUN_START"
+        ],
+        "condition": "IsConfigRangeEqualToAny",
+        "params": [
+          "CONFIG_RANGE_TRAINER_ORDER",
+          "TRAINER_ORDER_RAINBOW"
+        ],
+        "fail": "FAIL"
+      },
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "shop_item": "ITEM_LUM_BERRY"
+      },
+      {
+        "item": "ITEM_LUM_BERRY",
+        "count": "1",
+        "visibility": "INVISIBLE"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_LARGE_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "taste_the_rainbow_2",
+    "name": "Taste the Rainbow",
+    "nameZh": "彩虹之旅",
+    "description": "Enable all 9 Generations of Trainers and Rainbow Mode in the Config Lab, then win a full Run.",
+    "descriptionZh": "在设置研究所启用全部9个世代的训练家和彩虹模式，通关一次冒险。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "RUN_START"
+        ],
+        "condition": "IsConfigRangeEqualToAny",
+        "params": [
+          "CONFIG_RANGE_TRAINER_ORDER",
+          "TRAINER_ORDER_RAINBOW"
+        ],
+        "fail": "FAIL"
+      },
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "shop_item": "ITEM_LUM_BERRY"
+      },
+      {
+        "item": "ITEM_LUM_BERRY",
+        "count": "1",
+        "visibility": "INVISIBLE"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_LARGE_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "long_haul",
+    "name": "Long Haul",
+    "nameZh": "漫长征途",
+    "description": "Bring up to 6 Pokémon into a Gauntlet Mode Adventure and enter the Hall of Fame.",
+    "descriptionZh": "带最多6只宝可梦进入连战模式的冒险，并进入名人堂。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "RUN_START"
+        ],
+        "condition": "IsConfigRangeEqualToAny",
+        "params": [
+          "CONFIG_RANGE_GAME_MODE_NUM",
+          "ROGUE_GAME_MODE_GAUNTLET"
+        ],
+        "fail": "FAIL"
+      },
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "Always",
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_LARGE_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "battle_gimmick",
+    "name": "Battle Gimmick",
+    "nameZh": "对战特殊机制",
+    "description": "Win a full Run with any of: Mega Ring, Z-Power Ring, Dynamax Band or Tera Orb.",
+    "descriptionZh": "携带超级环、Z强力手环、极巨腕带或太晶珠中的任意一种，通关一次冒险。",
+    "displayGroup": "default_quests",
+    "category": "MAIN",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "BagContainsItemsOR",
+        "params": [
+          "ITEM_MEGA_RING",
+          "ITEM_Z_POWER_RING",
+          "ITEM_DYNAMAX_BAND",
+          "ITEM_TERA_ORB"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_LARGE_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "default_quests.json"
+  },
+  {
+    "id": "regional_style",
+    "name": "Regional Style",
+    "nameZh": "地区风格",
+    "description": "Complete any of the 'Region Style' challenges.\\ne.g. Kanto Style, Johto Style, Orre Style etc.",
+    "descriptionZh": "完成任一地区风格挑战，例如关都风格、城都风格或欧雷风格。",
+    "displayGroup": "region_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_HUB"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MISC_UPDATE"
+        ],
+        "condition": "HasCompletedQuestOR",
+        "params": [
+          "QUEST_ID_KANTO_STYLE",
+          "QUEST_ID_JOHTO_STYLE",
+          "QUEST_ID_HOENN_STYLE",
+          "#ifdef ROGUE_EXPANSION",
+          "QUEST_ID_SINNOH_STYLE",
+          "QUEST_ID_UNOVA_STYLE",
+          "QUEST_ID_KALOS_STYLE",
+          "QUEST_ID_ALOLA_STYLE",
+          "QUEST_ID_GALAR_STYLE",
+          "QUEST_ID_PALDEA_STYLE",
+          "#endif",
+          "QUEST_ID_ORRE_STYLE"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_SMALL_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_LARGE_BUILD_AMOUNT"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "quest": "Z-A Royale",
+        "added_in_version": "SAVE_VER_ID_2_1_0"
+      },
+      {
+        "hub_upgrade": "HUB_UPGRADE_LAB_UNIQUE_MON_LAB",
+        "custom_popup": {
+          "item_icon": "ITEM_TOWN_MAP",
+          "title": "Labs",
+          "subtitle": "{COLOR LIGHT_BLUE}{SHADOW BLUE}Path Uncovered…",
+          "fanfare": "MUS_RG_OBTAIN_KEY_ITEM"
+        }
+      }
+    ],
+    "sourceFile": "region_style.json"
+  },
+  {
+    "id": "kanto_style",
+    "name": "Kanto Style",
+    "nameZh": "关都风格",
+    "description": "Win a full Standard Run, with the Pokédex set to any Kanto variant and only Kanto Trainers enabled.",
+    "descriptionZh": "将图鉴设为任一关都版本，仅启用关都训练家，通关一次标准冒险。",
+    "displayGroup": "region_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "species": "SPECIES_FARFETCHD",
+        "custom_mon_id": "CUSTOM_MON_EXOTIC_FARFETCHD"
+      },
+      {
+        "species": "SPECIES_DRATINI",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "region_style.json"
+  },
+  {
+    "id": "johto_style",
+    "name": "Johto Style",
+    "nameZh": "城都风格",
+    "description": "Win a full Standard Run, with the Pokédex set to any Johto variant and only Johto Trainers enabled.",
+    "descriptionZh": "将图鉴设为任一城都版本，仅启用城都训练家，通关一次标准冒险。",
+    "displayGroup": "region_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "species": "SPECIES_SPINARAK",
+        "custom_mon_id": "CUSTOM_MON_EXOTIC_SPINARAK"
+      },
+      {
+        "species": "SPECIES_SNEASEL",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "region_style.json"
+  },
+  {
+    "id": "hoenn_style",
+    "name": "Hoenn Style",
+    "nameZh": "丰缘风格",
+    "description": "Win a full Standard Run, with the Pokédex set to any Hoenn variant and only Hoenn Trainers enabled.",
+    "descriptionZh": "将图鉴设为任一丰缘版本，仅启用丰缘训练家，通关一次标准冒险。",
+    "displayGroup": "region_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "species": "SPECIES_CASTFORM",
+        "custom_mon_id": "CUSTOM_MON_EXOTIC_CASTFORM"
+      },
+      {
+        "species": "SPECIES_BELDUM",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "region_style.json"
+  },
+  {
+    "id": "sinnoh_style",
+    "name": "Sinnoh Style",
+    "nameZh": "神奥风格",
+    "description": "Win a full Standard Run, with the Pokédex set to any Sinnoh variant and only Sinnoh Trainers enabled.",
+    "descriptionZh": "将图鉴设为任一神奥版本，仅启用神奥训练家，通关一次标准冒险。",
+    "displayGroup": "region_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "species": "SPECIES_CARNIVINE",
+        "custom_mon_id": "CUSTOM_MON_EXOTIC_CARNIVINE"
+      },
+      {
+        "species": "SPECIES_SHINX",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "region_style.json"
+  },
+  {
+    "id": "unova_style",
+    "name": "Unova Style",
+    "nameZh": "合众风格",
+    "description": "Win a full Standard Run, with the Pokédex set to any Unova variant and only Unova Trainers enabled.",
+    "descriptionZh": "将图鉴设为任一合众版本，仅启用合众训练家，通关一次标准冒险。",
+    "displayGroup": "region_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "species": "SPECIES_KLINK",
+        "custom_mon_id": "CUSTOM_MON_EXOTIC_KLINK"
+      },
+      {
+        "species": "SPECIES_LITWICK",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "region_style.json"
+  },
+  {
+    "id": "kalos_style",
+    "name": "Kalos Style",
+    "nameZh": "卡洛斯风格",
+    "description": "Win a full Standard Run, with the Pokédex set to any Kalos variant and only Kalos Trainers enabled.",
+    "descriptionZh": "将图鉴设为任一卡洛斯版本，仅启用卡洛斯训练家，通关一次标准冒险。",
+    "displayGroup": "region_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "species": "SPECIES_LITLEO",
+        "custom_mon_id": "CUSTOM_MON_EXOTIC_LITLEO"
+      },
+      {
+        "species": "SPECIES_HONEDGE",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "region_style.json"
+  },
+  {
+    "id": "alola_style",
+    "name": "Alola Style",
+    "nameZh": "阿罗拉风格",
+    "description": "Win a full Standard Run, with the Pokédex set to any Alola variant and only Alola Trainers enabled.",
+    "descriptionZh": "将图鉴设为任一阿罗拉版本，仅启用阿罗拉训练家，通关一次标准冒险。",
+    "displayGroup": "region_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "species": "SPECIES_DRAMPA",
+        "custom_mon_id": "CUSTOM_MON_EXOTIC_DRAMPA"
+      },
+      {
+        "species": "SPECIES_SANDYGAST",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "region_style.json"
+  },
+  {
+    "id": "galar_style",
+    "name": "Galar Style",
+    "nameZh": "伽勒尔风格",
+    "description": "Win a full Standard Run, with the Pokédex set to any Galar variant and only Galar Trainers enabled.",
+    "descriptionZh": "将图鉴设为任一伽勒尔版本，仅启用伽勒尔训练家，通关一次标准冒险。",
+    "displayGroup": "region_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "species": "SPECIES_CLOBBOPUS",
+        "custom_mon_id": "CUSTOM_MON_EXOTIC_CLOBBOPUS"
+      },
+      {
+        "species": "SPECIES_ROOKIDEE",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "region_style.json"
+  },
+  {
+    "id": "paldea_style",
+    "name": "Paldea Style",
+    "nameZh": "帕底亚风格",
+    "description": "Win a full Standard Run, with the Pokédex set to any Paldea variant and only Paldea Trainers enabled.",
+    "descriptionZh": "将图鉴设为任一帕底亚版本，仅启用帕底亚训练家，通关一次标准冒险。",
+    "displayGroup": "region_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "species": "SPECIES_CAPSAKID",
+        "custom_mon_id": "CUSTOM_MON_EXOTIC_CAPSAKID"
+      },
+      {
+        "species": "SPECIES_VAROOM",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "region_style.json"
+  },
+  {
+    "id": "orre_style",
+    "name": "Orre Style",
+    "nameZh": "欧雷风格",
+    "description": "Win a full Run with: Snag Curse, Doubles battle format & having Umbreon and Espeon in your party when you enter the Hall of Fame.",
+    "descriptionZh": "携带抢夺诅咒，以双打形式通关一次冒险，并在进入名人堂时同时带着月亮伊布和太阳伊布。",
+    "displayGroup": "region_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "ENTER_HALL_OF_FAME"
+        ],
+        "condition": "PartyContainsAllSpecies",
+        "params": [
+          "SPECIES_UMBREON",
+          "SPECIES_ESPEON"
+        ],
+        "pass": "SUCCESS",
+        "fail": "FAIL"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "species": "SPECIES_LOTAD",
+        "custom_mon_id": "CUSTOM_MON_EXOTIC_LOTAD"
+      },
+      {
+        "species": "SPECIES_UMBREON",
+        "shiny": true,
+        "difficulty": "HARD"
+      },
+      {
+        "species": "SPECIES_ESPEON",
+        "shiny": true,
+        "difficulty": "HARD"
+      }
+    ],
+    "sourceFile": "region_style.json"
+  },
+  {
+    "id": "type_master",
+    "name": "Type Master",
+    "nameZh": "属性大师",
+    "description": "Complete any of the 'Type Master' challenges.\\ne.g. Normal Master, Water Master etc.",
+    "descriptionZh": "完成任一属性大师挑战，例如一般大师、水大师等。",
+    "displayGroup": "type_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "MAIN_QUEST_DEFAULT",
+      "ACTIVE_IN_HUB"
+    ],
+    "triggers": [
+      {
+        "on": [
+          "MISC_UPDATE"
+        ],
+        "condition": "HasCompletedQuestOR",
+        "params": [
+          "QUEST_ID_NORMAL_MASTER",
+          "QUEST_ID_FIGHTING_MASTER",
+          "QUEST_ID_FLYING_MASTER",
+          "QUEST_ID_POISON_MASTER",
+          "QUEST_ID_GROUND_MASTER",
+          "QUEST_ID_ROCK_MASTER",
+          "QUEST_ID_BUG_MASTER",
+          "QUEST_ID_GHOST_MASTER",
+          "QUEST_ID_STEEL_MASTER",
+          "QUEST_ID_FIRE_MASTER",
+          "QUEST_ID_WATER_MASTER",
+          "QUEST_ID_GRASS_MASTER",
+          "QUEST_ID_ELECTRIC_MASTER",
+          "QUEST_ID_PSYCHIC_MASTER",
+          "QUEST_ID_ICE_MASTER",
+          "QUEST_ID_DRAGON_MASTER",
+          "QUEST_ID_DARK_MASTER",
+          "#ifdef ROGUE_EXPANSION",
+          "QUEST_ID_FAIRY_MASTER",
+          "#endif"
+        ],
+        "pass": "SUCCESS"
+      }
+    ],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_MEDIUM_MONEY"
+      },
+      {
+        "item": "ITEM_BUILDING_SUPPLIES",
+        "count": "QUEST_REWARD_LARGE_BUILD_AMOUNT"
+      }
+    ],
+    "sourceFile": "type_master.json"
+  },
+  {
+    "id": "normal_master",
+    "name": "Normal Master",
+    "nameZh": "一般大师",
+    "description": "Win a full Run, only ever entering Trainer battles with Normal type Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有一般属性的宝可梦。",
+    "displayGroup": "type_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_SILK_SCARF"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_NORMALIUM_Z"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_NORMAL_TERA_SHARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_CHILAN_BERRY"
+      }
+    ],
+    "sourceFile": "type_master.json"
+  },
+  {
+    "id": "fighting_master",
+    "name": "Fighting Master",
+    "nameZh": "格斗大师",
+    "description": "Win a full Run, only ever entering Trainer battles with Fighting type Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有格斗属性的宝可梦。",
+    "displayGroup": "type_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_BLACK_BELT"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_FIGHTINIUM_Z"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_FIGHTING_TERA_SHARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_CHOPLE_BERRY"
+      }
+    ],
+    "sourceFile": "type_master.json"
+  },
+  {
+    "id": "flying_master",
+    "name": "Flying Master",
+    "nameZh": "飞行大师",
+    "description": "Win a full Run, only ever entering Trainer battles with Flying type Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有飞行属性的宝可梦。",
+    "displayGroup": "type_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_SHARP_BEAK"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_FLYINIUM_Z"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_FLYING_TERA_SHARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_COBA_BERRY"
+      }
+    ],
+    "sourceFile": "type_master.json"
+  },
+  {
+    "id": "poison_master",
+    "name": "Poison Master",
+    "nameZh": "毒大师",
+    "description": "Win a full Run, only ever entering Trainer battles with Poison type Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有毒属性的宝可梦。",
+    "displayGroup": "type_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_POISON_BARB"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_POISONIUM_Z"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_POISON_TERA_SHARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_KEBIA_BERRY"
+      }
+    ],
+    "sourceFile": "type_master.json"
+  },
+  {
+    "id": "ground_master",
+    "name": "Ground Master",
+    "nameZh": "地面大师",
+    "description": "Win a full Run, only ever entering Trainer battles with Ground type Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有地面属性的宝可梦。",
+    "displayGroup": "type_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_SOFT_SAND"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_GROUNDIUM_Z"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_GROUND_TERA_SHARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_SHUCA_BERRY"
+      }
+    ],
+    "sourceFile": "type_master.json"
+  },
+  {
+    "id": "rock_master",
+    "name": "Rock Master",
+    "nameZh": "岩石大师",
+    "description": "Win a full Run, only ever entering Trainer battles with Rock type Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有岩石属性的宝可梦。",
+    "displayGroup": "type_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_HARD_STONE"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_ROCKIUM_Z"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_ROCK_TERA_SHARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_CHARTI_BERRY"
+      }
+    ],
+    "sourceFile": "type_master.json"
+  },
+  {
+    "id": "bug_master",
+    "name": "Bug Master",
+    "nameZh": "虫大师",
+    "description": "Win a full Run, only ever entering Trainer battles with Bug type Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有虫属性的宝可梦。",
+    "displayGroup": "type_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_SILVER_POWDER"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_BUGINIUM_Z"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_BUG_TERA_SHARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_TANGA_BERRY"
+      }
+    ],
+    "sourceFile": "type_master.json"
+  },
+  {
+    "id": "ghost_master",
+    "name": "Ghost Master",
+    "nameZh": "幽灵大师",
+    "description": "Win a full Run, only ever entering Trainer battles with Ghost type Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有幽灵属性的宝可梦。",
+    "displayGroup": "type_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_SPELL_TAG"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_GHOSTIUM_Z"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_GHOST_TERA_SHARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_KASIB_BERRY"
+      }
+    ],
+    "sourceFile": "type_master.json"
+  },
+  {
+    "id": "steel_master",
+    "name": "Steel Master",
+    "nameZh": "钢大师",
+    "description": "Win a full Run, only ever entering Trainer battles with Steel type Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有钢属性的宝可梦。",
+    "displayGroup": "type_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_METAL_COAT"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_STEELIUM_Z"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_STEEL_TERA_SHARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_BABIRI_BERRY"
+      }
+    ],
+    "sourceFile": "type_master.json"
+  },
+  {
+    "id": "fire_master",
+    "name": "Fire Master",
+    "nameZh": "火大师",
+    "description": "Win a full Run, only ever entering Trainer battles with Fire type Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有火属性的宝可梦。",
+    "displayGroup": "type_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_CHARCOAL"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_FIRIUM_Z"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_FIRE_TERA_SHARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_OCCA_BERRY"
+      }
+    ],
+    "sourceFile": "type_master.json"
+  },
+  {
+    "id": "water_master",
+    "name": "Water Master",
+    "nameZh": "水大师",
+    "description": "Win a full Run, only ever entering Trainer battles with Water type Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有水属性的宝可梦。",
+    "displayGroup": "type_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_MYSTIC_WATER"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_WATERIUM_Z"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_WATER_TERA_SHARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_PASSHO_BERRY"
+      }
+    ],
+    "sourceFile": "type_master.json"
+  },
+  {
+    "id": "grass_master",
+    "name": "Grass Master",
+    "nameZh": "草大师",
+    "description": "Win a full Run, only ever entering Trainer battles with Grass type Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有草属性的宝可梦。",
+    "displayGroup": "type_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_MIRACLE_SEED"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_GRASSIUM_Z"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_GRASS_TERA_SHARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_RINDO_BERRY"
+      }
+    ],
+    "sourceFile": "type_master.json"
+  },
+  {
+    "id": "electric_master",
+    "name": "Electric Master",
+    "nameZh": "电大师",
+    "description": "Win a full Run, only ever entering Trainer battles with Electric type Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有电属性的宝可梦。",
+    "displayGroup": "type_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_MAGNET"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_ELECTRIUM_Z"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_ELECTRIC_TERA_SHARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_WACAN_BERRY"
+      }
+    ],
+    "sourceFile": "type_master.json"
+  },
+  {
+    "id": "psychic_master",
+    "name": "Psychic Master",
+    "nameZh": "超能力大师",
+    "description": "Win a full Run, only ever entering Trainer battles with Psychic type Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有超能力属性的宝可梦。",
+    "displayGroup": "type_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_TWISTED_SPOON"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_PSYCHIUM_Z"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_PSYCHIC_TERA_SHARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_PAYAPA_BERRY"
+      }
+    ],
+    "sourceFile": "type_master.json"
+  },
+  {
+    "id": "ice_master",
+    "name": "Ice Master",
+    "nameZh": "冰大师",
+    "description": "Win a full Run, only ever entering Trainer battles with Ice type Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有冰属性的宝可梦。",
+    "displayGroup": "type_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_NEVER_MELT_ICE"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_ICIUM_Z"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_ICE_TERA_SHARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_YACHE_BERRY"
+      }
+    ],
+    "sourceFile": "type_master.json"
+  },
+  {
+    "id": "dragon_master",
+    "name": "Dragon Master",
+    "nameZh": "龙大师",
+    "description": "Win a full Run, only ever entering Trainer battles with Dragon type Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有龙属性的宝可梦。",
+    "displayGroup": "type_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_DRAGON_FANG"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_DRAGONIUM_Z"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_DRAGON_TERA_SHARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_HABAN_BERRY"
+      }
+    ],
+    "sourceFile": "type_master.json"
+  },
+  {
+    "id": "dark_master",
+    "name": "Dark Master",
+    "nameZh": "恶大师",
+    "description": "Win a full Run, only ever entering Trainer battles with Dark type Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有恶属性的宝可梦。",
+    "displayGroup": "type_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "#if": "!defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_BLACK_GLASSES"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_DARKINIUM_Z"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_DARK_TERA_SHARD"
+      },
+      {
+        "#if": "defined(ROGUE_EXPANSION)",
+        "shop_item": "ITEM_COLBUR_BERRY"
+      }
+    ],
+    "sourceFile": "type_master.json"
+  },
+  {
+    "id": "fairy_master",
+    "name": "Fairy Master",
+    "nameZh": "妖精大师",
+    "description": "Win a full Run, only ever entering Trainer battles with Fairy type Pokémon in your party.",
+    "descriptionZh": "通关一次冒险，每次进入训练家对战时，队伍中都只能有妖精属性的宝可梦。",
+    "displayGroup": "type_challenges",
+    "category": "CHALLENGE",
+    "flags": [
+      "CHALLENGE_DEFAULT",
+      "ACTIVE_IN_RUN"
+    ],
+    "triggers": [],
+    "rewards": [
+      {
+        "money": "QUEST_REWARD_LARGE_MONEY"
+      },
+      {
+        "shop_item": "ITEM_FAIRIUM_Z"
+      },
+      {
+        "shop_item": "ITEM_FAIRY_TERA_SHARD"
+      },
+      {
+        "shop_item": "ITEM_ROSELI_BERRY"
+      }
+    ],
+    "sourceFile": "type_master.json"
+  }
+]

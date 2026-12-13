@@ -1,0 +1,304 @@
+import type { AchievementUnlockNotice, PlayerProfile, QuestDefinition, RunState } from '@rogue/shared';
+
+export type QuestEventType =
+  | 'RUN_START'
+  | 'RUN_END'
+  | 'EARN_BADGE'
+  | 'ENTER_HALL_OF_FAME'
+  | 'MON_CAUGHT'
+  | 'SHINY_CAUGHT'
+  | 'LEGEND_CAUGHT'
+  | 'MAP_SPECIFIC_EVENT'
+  | 'ANY_BATTLE_END'
+  | 'POKEDEX_UPDATE';
+
+export interface QuestEvalContext {
+  roomType?: string;
+  profile?: PlayerProfile;
+  isLegendarySpecies?: (speciesId: string) => boolean;
+  getSpeciesBst?: (speciesId: string) => number;
+}
+
+const MONEY_REWARD_MAP: Record<string, number> = {
+  QUEST_REWARD_SMALL_MONEY: 1000,
+  QUEST_REWARD_MEDIUM_MONEY: 2000,
+  QUEST_REWARD_LARGE_MONEY: 5000,
+  QUEST_REWARD_LARGEST_MONEY: 20000,
+};
+
+const BUILD_REWARD_MAP: Record<string, number> = {
+  QUEST_REWARD_SMALL_BUILD_AMOUNT: 5,
+  QUEST_REWARD_MEDIUM_BUILD_AMOUNT: 15,
+  QUEST_REWARD_LARGE_BUILD_AMOUNT: 30,
+};
+
+const DIFFICULTY_RANK: Record<string, number> = {
+  EASY: 0,
+  AVERAGE: 1,
+  HARD: 2,
+  BRUTAL: 3,
+  CUSTOM: 2,
+};
+
+export interface QuestSpeciesReward {
+  speciesId: string;
+  shiny: boolean;
+}
+
+export function computeQuestRewards(quest: QuestDefinition): {
+  money: number;
+  supplies: number;
+  rewardSpecies: QuestSpeciesReward[];
+} {
+  let money = 0;
+  let supplies = 0;
+  const rewardSpecies: QuestSpeciesReward[] = [];
+
+  for (const r of quest.rewards) {
+    if (typeof r.money === 'string') {
+      money += MONEY_REWARD_MAP[r.money] ?? 1000;
+    } else if (typeof r.money === 'number') {
+      money += r.money;
+    }
+
+    if (r.item === 'ITEM_BUILDING_SUPPLIES') {
+      if (typeof r.count === 'string') {
+        supplies += BUILD_REWARD_MAP[r.count] ?? 5;
+      } else if (typeof r.count === 'number') {
+        supplies += r.count;
+      }
+    }
+
+    if (typeof r.species === 'string' && r.species.startsWith('SPECIES_')) {
+      const speciesId = r.species
+        .replace(/^SPECIES_/, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+      if (speciesId && speciesId !== 'none') {
+        rewardSpecies.push({
+          speciesId,
+          shiny: Boolean(r.shiny),
+        });
+      }
+    }
+  }
+
+  if (money === 0 && supplies === 0) {
+    money = 500;
+    supplies = 3;
+  }
+
+  return { money, supplies, rewardSpecies };
+}
+
+function eventMatchesTriggerList(event: QuestEventType, triggersOn: string[]): boolean {
+  if (triggersOn.includes(event)) return true;
+  if (event === 'MON_CAUGHT' && (triggersOn.includes('ANY_MON_CAUGHT') || triggersOn.includes('MON_NON_SHINY_CAUGHT'))) {
+    return true;
+  }
+  if (event === 'SHINY_CAUGHT' && (triggersOn.includes('MON_SHINY_CAUGHT') || triggersOn.includes('ANY_MON_CAUGHT'))) {
+    return true;
+  }
+  if (event === 'LEGEND_CAUGHT' && triggersOn.includes('MON_LEGEND_CAUGHT')) {
+    return true;
+  }
+  return false;
+}
+
+function evaluateCondition(
+  condition: string,
+  params: string[],
+  event: QuestEventType,
+  run: RunState,
+  ctx?: QuestEvalContext
+): boolean {
+  const p0 = params[0] ?? '';
+
+  switch (condition) {
+    case 'Always':
+      return true;
+
+    case 'CurrentlyInRoomType': {
+      const expectedRoom = p0.replace(/^ADVPATH_ROOM_/, '');
+      return Boolean(ctx?.roomType && ctx.roomType === expectedRoom);
+    }
+
+    case 'CurrentEvilTeamIs': {
+      const expectedTeam = p0.replace(/^TEAM_NUM_/, 'TEAM_');
+      return Boolean(run.evilTeamId && run.evilTeamId === expectedTeam);
+    }
+
+    case 'IsPokedexVariant':
+      return Boolean(run.pokedexVariant && params.includes(run.pokedexVariant));
+
+    case 'IsConfigRangeEqualToAny': {
+      if (p0 === 'CONFIG_RANGE_BATTLE_FORMAT') {
+        const expected = params.slice(1).map((x) => x.replace(/^BATTLE_FORMAT_/, ''));
+        return expected.includes(run.battleFormat);
+      }
+      if (p0 === 'CONFIG_RANGE_DIFFICULTY_PRESET') {
+        const expected = params.slice(1).map((x) => x.replace(/^DIFFICULTY_LEVEL_/, ''));
+        return expected.includes(run.difficulty);
+      }
+      return false;
+    }
+
+    case 'DifficultyGreaterThan': {
+      if (event === 'EARN_BADGE') {
+        const match = /ROGUE_GYM_START_DIFFICULTY\s*\+\s*(\d+)/.exec(p0);
+        if (match) return run.badges >= Number(match[1]) + 1;
+        if (p0.includes('ROGUE_ELITE_START_DIFFICULTY')) return run.badges >= 9;
+        if (p0.includes('ROGUE_CHAMP_START_DIFFICULTY')) return run.badges >= 13;
+      }
+      const rank = DIFFICULTY_RANK[run.difficulty] ?? 1;
+      const req = p0.includes('BRUTAL') ? 3 : p0.includes('HARD') ? 2 : p0.includes('AVERAGE') ? 1 : 0;
+      return rank >= req;
+    }
+
+    case 'PartyContainsOnlyShinys':
+      return run.party.length > 0 && run.party.every((m) => m.shiny);
+
+    case 'PartyContainsOnlyLegendaries':
+      return (
+        run.party.length > 0 &&
+        Boolean(ctx?.isLegendarySpecies) &&
+        run.party.every((m) => ctx!.isLegendarySpecies!(m.speciesId))
+      );
+
+    case 'PartyContainsLegendary':
+      return Boolean(ctx?.isLegendarySpecies) && run.party.some((m) => ctx!.isLegendarySpecies!(m.speciesId));
+
+    case 'PartyContainsOnlyUniqueTypes': {
+      if (run.party.length < 2) return false;
+      const seenTypes = new Set<string>();
+      for (const m of run.party) {
+        for (const t of m.types) {
+          if (seenTypes.has(t)) return false;
+          seenTypes.add(t);
+        }
+      }
+      return true;
+    }
+
+    case 'PartyContainsInitialPartner':
+      return Boolean(
+        run.initialStarterSpeciesId &&
+          run.party.some((m) => m.speciesId === run.initialStarterSpeciesId)
+      );
+
+    case 'PartyMaxBSTLessThan': {
+      const limit = Number(p0) || 450;
+      if (!ctx?.getSpeciesBst || run.party.length === 0) return false;
+      return run.party.every((m) => ctx.getSpeciesBst!(m.speciesId) < limit);
+    }
+
+    case 'PartyContainsAllSpecies': {
+      const targets = params
+        .filter((p) => p.startsWith('SPECIES_'))
+        .map((p) => p.replace(/^SPECIES_/, '').toLowerCase().replace(/[^a-z0-9]/g, ''));
+      if (targets.length === 0) return false;
+      return targets.every((t) => run.party.some((m) => m.speciesId.includes(t)));
+    }
+
+    case 'PokedexEntryCountGreaterThan': {
+      const minCount = Number(p0) || 10;
+      return (ctx?.profile?.safariSpeciesIds.length ?? 0) >= minCount;
+    }
+
+    case 'PokedexShinyEntryCountGreaterThan': {
+      const minCount = Number(p0) || 1;
+      return (ctx?.profile?.shinySafariSpeciesIds?.length ?? 0) >= minCount;
+    }
+
+    case 'PlayerMoneyGreaterThan': {
+      const minMoney = Number(p0) || 10000;
+      return run.money >= minMoney || (ctx?.profile?.money ?? 0) >= minMoney;
+    }
+
+    case 'TotalMoneySpentGreaterThan': {
+      const minSpent = Number(p0) || 5000;
+      return (run.stats.totalMoneySpent ?? 0) >= minSpent;
+    }
+
+    case 'RunTimerLessThanMins': {
+      const limitMins = Number(p0) || 45;
+      const elapsedMins = (Date.now() - new Date(run.startedAt).getTime()) / 60000;
+      return elapsedMins > 0 && elapsedMins <= limitMins;
+    }
+
+    case 'HasCompletedQuestOR': {
+      const completed = new Set(ctx?.profile?.completedQuests ?? []);
+      return params.some((q) => completed.has(q.replace(/^QUEST_/, '').toLowerCase()));
+    }
+
+    default: {
+      // Backwards-compatible Mon Mastery species match on Hall of Fame
+      if (event === 'ENTER_HALL_OF_FAME') {
+        const speciesParam = params.find((p) => p.startsWith('SPECIES_'));
+        if (speciesParam) {
+          const targetId = speciesParam.replace(/^SPECIES_/, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          return run.party.some((m) => m.speciesId.includes(targetId));
+        }
+      }
+      return false;
+    }
+  }
+}
+
+function matchesQuestTrigger(
+  quest: QuestDefinition,
+  event: QuestEventType,
+  run: RunState,
+  ctx?: QuestEvalContext
+): boolean {
+  const relevant = quest.triggers.filter((t) => eventMatchesTriggerList(event, t.on ?? []));
+  if (relevant.length === 0) return false;
+
+  // Ordered pipeline evaluation: honors fail: "BREAK" and pass: "SUCCESS"
+  for (const trig of relevant) {
+    const passed = evaluateCondition(trig.condition, trig.params ?? [], event, run, ctx);
+    if (!passed) {
+      if (trig.fail === 'BREAK' || trig.fail === 'FAIL') {
+        return false;
+      }
+      continue;
+    }
+    if (trig.pass === 'SUCCESS' || !trig.pass) {
+      // If there are subsequent BREAK guards in the same trigger group, keep checking unless explicitly SUCCESS
+      if (trig.pass === 'SUCCESS') return true;
+      const hasFurtherGuards = relevant.some((r) => r !== trig && r.fail === 'BREAK');
+      if (!hasFurtherGuards) return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Evaluates all quests against a triggered adventure event and returns newly unlocked achievements.
+ */
+export function evaluateQuestUnlocks(
+  allQuests: QuestDefinition[],
+  alreadyCompleted: Set<string>,
+  event: QuestEventType,
+  run: RunState,
+  ctx?: QuestEvalContext
+): AchievementUnlockNotice[] {
+  const newlyUnlocked: AchievementUnlockNotice[] = [];
+
+  for (const quest of allQuests) {
+    if (alreadyCompleted.has(quest.id)) continue;
+    if (matchesQuestTrigger(quest, event, run, ctx)) {
+      const { money, supplies } = computeQuestRewards(quest);
+      newlyUnlocked.push({
+        questId: quest.id,
+        nameZh: quest.nameZh,
+        descriptionZh: quest.descriptionZh,
+        rewardMoney: money,
+        rewardSupplies: supplies,
+      });
+    }
+  }
+
+  return newlyUnlocked;
+}

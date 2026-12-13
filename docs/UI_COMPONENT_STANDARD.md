@@ -1,0 +1,104 @@
+# Emerald Rogue Web 公共组件与 UI 开发标准
+
+> **适用范围**：`apps/web/src/**` 所有页面与交互视图（路线探索、战斗、休息站、特殊事件节点、主城与图鉴等）。
+> **核心目标**：以**手机竖屏（390×844）**为第一视角，通过强约束的公共组件锁死布局高度、视觉语言与交互一致性，消除页面切换跳动与重复代码。
+
+---
+
+## 1. 布局铁律（手机竖屏三段固定高度）
+
+### 1.1 全局顶栏与 6 键底部导航（`MobileViewportShell`）
+- **组件路径**：`apps/web/src/layouts/MobileViewportShell.tsx`
+- **外框规格**：对标 `web-starpoint` 9:16 移动端壳层（`max-w-[430px]`、`.wf-shell` 浅蓝斜纹画布），桌面端居中置放于深色外背景（`var(--wf-bg-outer)`）中。
+- **顶部状态栏**：亮白渐变顶栏，左侧为青绿色圆角 `RANK` 徽章（含左下在线状态点）与当前区域/关卡标题及紧凑子标签，右侧为堆叠式双货币 `.wf-pill`（金币 + 建材）与 3D 立体设置按钮。
+- **底部 6 键 3D 立体导航栏**：固定 6 列等宽网格，6 项一级入口（城镇 / 冒险 / 电脑 / 图鉴 / 成就 / 我的）始终同时展示图标（`WfNavIcon`）与短标签；激活项使用 `.wf-btn-cyan` 与顶部亮黄指示光条，非激活项使用亮白立体按钮样式。战斗属于冒险流程内部状态，严禁拆分为独立底部导航。
+- **禁止事项**：
+  - 禁止在全局顶栏下方新增第二行状态条或装饰性步骤点，禁止在顶栏显示精灵球计数胶囊，禁止在页面内部重复展示顶栏已有的金币与建材余额。
+  - **城镇职责与三态原位展开布局**：城镇（`TownPage`）顶部配置昼夜切换场景舞台与快捷入口，下方严格区分建筑 3 种独立状态——**使用（已建成） / 待建造（已解锁蓝图） / 待解锁（未达前置条件）**，采用手机竖屏单页竖向横幅卡片流（左侧原版 GBA 宝可梦像素建筑图 `public/town-buildings/*.png`）。点击任意横向建筑卡片后**直接在该卡片下方原位展开操作区**（严禁为建筑详情弹出遮罩弹窗）；同分支升级仅展示当前可升下一级（满级显示满级标记），不同升级方向仅用细分割线分隔，禁止套娃框选。
+  - **电脑与图鉴职责分离**：电脑（`PcBoxPage`）专管玩家实际持有的宝可梦个体（个体值/性格/球种/设为搭档与培育同伴/放生）；图鉴（`PokedexSpritePage`）专管全物种只读百科与收集进度（已登录/未登录/闪光/大师状态），放生个体不影响图鉴永久登录记录。
+  - 沙盒调试、主题切换、音效与倍速等设置项统一收敛至顶栏设置弹窗中。
+
+### 1.2 战术场景三段式固定高度（`TacticalSceneShell`）
+所有包含「像素场景画布 + 情报/战报 + 下方操作面板」的视图（当前包括 `BattleArena`、`RouteExploreView`，以及后续的 `HideoutRaidView`、`CatchingContestView` 等）**必须**使用 `TacticalSceneShell` 家族组件，严禁手写外层容器高度：
+
+| 区域 | 公共组件 | 高度与尺寸标准 | 说明 |
+| :--- | :--- | :--- | :--- |
+| **顶部场景区** | `TacticalStageFrame` | `mx-2.5`、`rounded-2xl`、`h-[clamp(195px,30dvh,230px)] shrink-0` | 自动包含 GBA 像素背景图、底部暗色渐隐层与 `<BattleStageEffects />` 天气/场地粒子 |
+| **中间情报/战报区** | `TacticalInfoCard` + `TACTICAL_INFO_BODY_CLASS` | `mx-2.5 mt-2 shrink-0`，内容滚动区固定 `h-[116px]` | 路线情报、战斗战报/天气场地/强化状态页签统一复用 |
+| **下方操作区** | `TacticalActionConsole` + `TacticalTabBar` | `flex-1 min-h-0 overflow-hidden`，顶栏固定 4 格页签 | **所有页签（招式/野生、道具、宝可梦）在固定高度区域内原位切换**，禁止弹出遮挡画布的浮层抽屉或改变下方区域高度 |
+
+---
+
+## 2. 公共组件清单与职责边界
+
+### 2.1 布局壳层与通用 WF 视觉基元组件
+| 组件 | 路径 | 职责与复用方 |
+| :--- | :--- | :--- |
+| `MobileViewportShell` | `apps/web/src/layouts/MobileViewportShell.tsx` | 全局 9:16 `.wf-shell` 手机竖屏框架、亮白状态顶栏、6 键 3D 底部导航栏与设置弹窗（所有主页面） |
+| `WfUi`（`WfBanner` / `WfSegment` / `WfNavIcon`） | `apps/web/src/components/WfUi.tsx` | 对标 `web-starpoint` 的通用横幅条（青绿/金橙/玫红/靛蓝）、分段切换器与 6 导航矢量图标（`TownPage`、`AdventureMapPage`、`PcBoxPage`、`PokedexSpritePage`、`AchievementsPage`、`MobileViewportShell`） |
+| `TacticalSceneShell` | `apps/web/src/components/TacticalSceneShell.tsx` | 三段式固定高度战术场景外壳，导出 `TacticalSceneShell`、`TacticalStageFrame`、`TacticalInfoCard`、`TacticalActionConsole`、`TacticalTabBar`、`TACTICAL_INFO_BODY_CLASS`（`BattleArena`、`RouteExploreView`） |
+
+### 2.2 业务卡片与战斗场景组件
+| 组件 | 路径 | 职责与规范 |
+| :--- | :--- | :--- |
+| `PartyMonCard` | `apps/web/src/components/PartyMonCard.tsx` | 2 列同行宝可梦卡片（44px 精灵格 + 名称/等级 + HP 条 + 数值 + 右下状态角标）。用于 `BattleArena`（换人页签）与 `RouteExploreView`（宝可梦页签） |
+| `BagItemButton` | `apps/web/src/components/BagItemButton.tsx` | `h-11` 背包道具/精灵球操作按钮（`ItemSprite` + 名称 + `x数量`），支持 `emerald` / `amber` / `neutral` 边框强调色。用于 `BattleArena` 与 `RouteExploreView` |
+| `BattleHudPlate` | `apps/web/src/components/BattleHudPlate.tsx` | 战斗血条 HUD。**硬性规范**：敌方 HUD 仅展示「名称 + 等级 + HP 条」，严禁显示属性图标、精确 HP 数值或经验条 |
+| `BattleFieldHazards` | `apps/web/src/components/BattleFieldHazards.tsx` | 场地钉子/隐形岩/黏黏网地面精灵渲染（`/sky-ui/hazards/*.png`） |
+| `BattleStageEffects` | `apps/web/src/components/BattleStageEffects.tsx` | 天气与场地像素粒子层（晴/雨/沙暴/雪等） |
+| `BattleCanvasVfx` | `apps/web/src/components/BattleCanvasVfx.tsx` | 240×140 整数像素 Canvas 2D 招式与登场特效层 |
+| `battleStageThemes` | `apps/web/src/components/battleStageThemes.ts` | 场景生物群系背景与站台映射（`resolveBattleBiome`）及触觉反馈（`triggerHaptic`） |
+
+### 2.3 原子视觉组件
+| 组件 | 路径 | 职责 |
+| :--- | :--- | :--- |
+| `PokemonSprite` | `apps/web/src/components/PokemonSprite.tsx` | 统一宝可梦精灵渲染（支持 `sky-gen9` / `sky-gen9-back` / 闪光 / 像素锐化） |
+| `TrainerAvatar` | `apps/web/src/components/TrainerAvatar.tsx` | 统一训练家/道馆主头像渲染，内置图源缺失时的自动图标降级，严禁出现破图 |
+| `ItemSprite` | `apps/web/src/components/ItemSprite.tsx` | 统一道具与精灵球像素图标 |
+| `PixelIcon` | `apps/web/src/components/PixelIcon.tsx` | 统一像素风功能图标（`swords`、`backpack`、`swap`、`run` 等） |
+| `TypeBadge` / `SkyCategoryBadge` | `apps/web/src/components/TypeBadge.tsx` | 属性徽章（支持 `iconOnly`）与物理/特殊/变化分类徽章 |
+| `PixelGroundPad` | `apps/web/src/components/PixelGroundPad.tsx` | 像素风地面站台装饰 |
+
+### 2.4 通用业务弹窗 / 抽屉
+| 组件 | 路径 | 职责 |
+| :--- | :--- | :--- |
+| `PartyPrepDrawer` | `apps/web/src/components/PartyPrepDrawer.tsx` | 完整整备面板（队伍排序、携带物装备、学习/回忆招式、进化） |
+| `ReststopServicesModal` | `apps/web/src/components/ReststopServicesModal.tsx` | 休息站按需服务弹窗（进化/学招/回忆/电话等） |
+| `HubUpgradeDrawer` | `apps/web/src/components/HubUpgradeDrawer.tsx` | 主城局外建设与升级抽屉 |
+| `InitialStarterModal` | `apps/web/src/components/InitialStarterModal.tsx` | 开局初始伙伴选择弹窗 |
+
+---
+
+## 3. 主题与语义 Token 规范（对标 `web-starpoint` 亮色立体体系）
+
+所有页面、面板、卡片、按钮与胶囊**必须**优先使用 `apps/web/src/index.css` 定义的 `.wf-*` 基元类与双色语义 Token，默认启用清爽高对比**亮色模式（`light`）**并兼容深色切换（`dark` / `system`）：
+
+- **结构基元类**：`.wf-shell`（斜纹应用壳层）、`.wf-panel`（亮白主面板）、`.wf-card` / `.wf-card-interactive`（嵌套浅灰卡片）、`.wf-banner`（渐变横幅）、`.wf-segment`（分段槽）、`.wf-pill`（胶囊读数）
+- **3D 立体按钮类**：`.wf-btn` 配合 `.wf-btn-gold`（暖橙主操作 CTA）、`.wf-btn-cyan`（青绿核心操作/选中态）、`.wf-btn-emerald`（翠绿正向操作）、`.wf-btn-slate`（亮白次级操作）、`.wf-btn-danger`（玫红危险操作）
+- **双色语义变量**：`var(--wf-bg-panel)`、`var(--wf-bg-card)`、`var(--wf-border-panel)`、`var(--wf-border-card)`、`var(--wf-ink)`、`var(--wf-ink-muted)` 以及兼容层 `var(--ui-*)`
+- **保护类 `.theme-keep-dark` / `.wf-keep-white`**：用于像素战斗舞台（`TacticalStageFrame`）及高对比实心底色按钮/徽章，防止在亮色模式下文字色被降权覆盖。
+- **主题控制**：统一通过 `apps/web/src/utils/theme.ts` 管理 `light`（默认） / `dark` / `system` 三态，配合 `index.html` 首屏防闪烁脚本。
+
+---
+
+## 4. UI 文案与信息密度标准
+
+所有标题、标签、按钮与日志均遵循移动端高信息密度原则，减少视觉噪音与换行截断：
+
+1. **标题与胶囊去重**：组合型标题（如「属性/分类 · 节点类型」）严禁在分隔符前后重复表达同一概念；可通过上下文直接感知的修饰词必须省略。
+2. **日志精简（只留核心事实）**：动作与拾取类日志仅保留「动作 + 核心对象/数值」，严禁追加不增加信息量的系统结果后缀或解释性废话。
+3. **按钮与页签短语化**：操作按钮与页签文字优先使用 2～4 字动词或名词短语，禁止在按钮内写完整句子。
+4. **单行防截断优先**：窄屏顶栏、状态胶囊与卡片标题须以单行完整展示为前提压缩文案长度，而非依赖省略号截断。
+
+---
+
+## 5. 开发与审查红线
+
+1. **禁止重复造轮子**：新增任何路线、战斗或事件场景时，必须优先复用 `TacticalSceneShell`、`PartyMonCard`、`BagItemButton`、`PokemonSprite`、`ItemSprite`、`PixelIcon`、`TypeBadge`。
+2. **严守 React Hooks 顺序**：所有 `useState` / `useMemo` / `useEffect` / `useCallback` 必须声明在组件顶部，**严禁**出现在 `if (...) return` 等提前返回分支之后。
+3. **路线草丛交互约定**：
+   - 路线顶部场景区严禁显示我方战斗背影图或血条；中央仅放置像素草丛交互按钮（或巡逻训练家遭遇卡）。
+   - 单条路线未知野生宝可梦槽位上限为 **6 个**，以 3 列大卡片展示在下方固定操作区的「野生」页签中；发现后可直接点击卡片反复挑战。
+4. **提交前必检清单**：
+   - 执行 `tsc --noEmit` 与 `vite build`，确保 0 类型错误与 0 构建报错。
+   - 在 `390×844` 手机视口下验证：路线页与战斗页三段区域高度一致（顶部场景区 0px 跳动）、页签切换下方高度固定不变、控制台 0 报错。

@@ -1,0 +1,228 @@
+import type { ReactNode } from 'react';
+import type { NavTab } from '../layouts/MobileViewportShell';
+
+export type WfBannerTone = 'mint' | 'gold' | 'rose' | 'indigo';
+
+interface WfBannerProps {
+  eyebrow?: string;
+  title: string;
+  subtitle?: string;
+  rightSlot?: ReactNode;
+  bottomSlot?: ReactNode;
+  tone?: WfBannerTone;
+  className?: string;
+}
+
+const BANNER_TONE_CLASS: Record<WfBannerTone, string> = {
+  mint: 'wf-banner',
+  gold: 'wf-banner wf-banner-gold',
+  rose: 'wf-banner wf-banner-rose',
+  indigo: 'wf-banner wf-banner-indigo',
+};
+
+export function WfBanner({
+  eyebrow,
+  title,
+  subtitle,
+  rightSlot,
+  bottomSlot,
+  tone = 'mint',
+  className = '',
+}: WfBannerProps) {
+  return (
+    <section className={`${BANNER_TONE_CLASS[tone]} p-3 text-white ${className}`}>
+      <div className="relative z-10 flex items-center justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          {eyebrow && (
+            <div className="text-[9px] font-black tracking-widest text-white/85">{eyebrow}</div>
+          )}
+          <div className="truncate text-base font-black leading-tight text-white drop-shadow-xs">
+            {title}
+          </div>
+          {subtitle && (
+            <div className="mt-0.5 truncate text-[10.5px] font-bold text-white/90">{subtitle}</div>
+          )}
+        </div>
+        {rightSlot && <div className="shrink-0">{rightSlot}</div>}
+      </div>
+      {bottomSlot && <div className="relative z-10 mt-2">{bottomSlot}</div>}
+    </section>
+  );
+}
+
+export interface WfSegmentOption<T extends string> {
+  id: T;
+  label: string;
+  badge?: number | string;
+  activeTone?: 'cyan' | 'gold' | 'emerald' | 'rose';
+}
+
+interface WfSegmentProps<T extends string> {
+  options: Array<WfSegmentOption<T>>;
+  value: T;
+  onChange: (value: T) => void;
+  className?: string;
+  size?: 'sm' | 'md';
+}
+
+const SEG_ACTIVE_CLASS: Record<NonNullable<WfSegmentOption<string>['activeTone']>, string> = {
+  cyan: 'wf-keep-white bg-gradient-to-b from-[#2fd8c7] to-[#15a69a] text-white shadow-xs',
+  gold: 'wf-keep-white bg-gradient-to-b from-[#ffba38] to-[#ff8d1a] text-white shadow-xs',
+  emerald: 'wf-keep-white bg-gradient-to-b from-[#4ade80] to-[#16a34a] text-white shadow-xs',
+  rose: 'wf-keep-white bg-gradient-to-b from-[#fb7185] to-[#e11d48] text-white shadow-xs',
+};
+
+export function WfSegment<T extends string>({
+  options,
+  value,
+  onChange,
+  className = '',
+  size = 'md',
+}: WfSegmentProps<T>) {
+  const padClass = size === 'sm' ? 'py-1 text-[10.5px]' : 'py-1.5 text-[11px]';
+  return (
+    <div className={`wf-segment ${className}`} role="tablist">
+      {options.map((opt) => {
+        const active = opt.id === value;
+        const tone = opt.activeTone ?? 'cyan';
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(opt.id)}
+            className={`flex flex-1 items-center justify-center gap-1 rounded-lg px-2 font-black transition ${padClass} ${
+              active
+                ? SEG_ACTIVE_CLASS[tone]
+                : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
+            }`}
+          >
+            <span className="truncate">{opt.label}</span>
+            {opt.badge !== undefined && (
+              <span
+                className={`font-pixel-num rounded-full px-1.5 text-[9px] font-black leading-tight ${
+                  active
+                    ? 'bg-black/20 text-white'
+                    : 'bg-[var(--wf-bg-panel)] text-[var(--wf-ink-muted)]'
+                }`}
+              >
+                {opt.badge}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function WfNavIcon({ id, active }: { id: NavTab; active: boolean }) {
+  const stroke = active ? '#ffffff' : 'currentColor';
+  const accent = active ? '#fef08a' : '#1fc3b3';
+
+  switch (id) {
+    case 'town':
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          className="h-4 w-4"
+          fill="none"
+          stroke={stroke}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M3 10.5L12 3l9 7.5" />
+          <path d="M5.5 9.5V20h13V9.5" />
+          <path d="M9.5 20v-5.5h5V20" stroke={accent} />
+        </svg>
+      );
+    case 'adventure':
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          className="h-4 w-4"
+          fill="none"
+          stroke={stroke}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M6 3v18" />
+          <path
+            d="M6 4h11l-2.5 4.5L17 13H6"
+            fill={active ? 'rgba(254,240,138,0.28)' : 'rgba(31,195,179,0.18)'}
+          />
+        </svg>
+      );
+    case 'pc':
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          className="h-4 w-4"
+          fill="none"
+          stroke={stroke}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <rect x="3.5" y="4.5" width="17" height="12" rx="2.5" />
+          <path d="M8 20h8M12 16.5V20" />
+          <circle cx="12" cy="10.5" r="2.2" fill={accent} stroke="none" />
+        </svg>
+      );
+    case 'pokedex':
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          className="h-4 w-4"
+          fill="none"
+          stroke={stroke}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <rect x="4.5" y="3.5" width="15" height="17" rx="2.5" />
+          <circle cx="9.5" cy="8.5" r="1.8" fill={accent} stroke="none" />
+          <path d="M13.5 8.5h3M8.5 14h7M8.5 17h4.5" />
+        </svg>
+      );
+    case 'achievements':
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          className="h-4 w-4"
+          fill="none"
+          stroke={stroke}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M7 4h10v5a5 5 0 0 1-10 0V4z" />
+          <path d="M7 6H4.5a2 2 0 0 0 0 4H7M17 6h2.5a2 2 0 0 1 0 4H17" stroke={accent} />
+          <path d="M12 14v5M8.5 19h7" />
+        </svg>
+      );
+    case 'profile':
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          className="h-4 w-4"
+          fill="none"
+          stroke={stroke}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <circle cx="12" cy="8" r="3.5" />
+          <path d="M5 20a7 7 0 0 1 14 0" />
+          <path
+            d="M18.5 5l.8 1.7 1.7.8-1.7.8-.8 1.7-.8-1.7-1.7-.8 1.7-.8z"
+            fill={accent}
+            stroke="none"
+          />
+        </svg>
+      );
+  }
+}

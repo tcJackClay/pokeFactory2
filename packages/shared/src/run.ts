@@ -1,0 +1,425 @@
+import type { BattleFormat, DifficultyPreset, RoomType } from './constants.js';
+import type { BagHealItemId, PokeballId, RogueMonInstance } from './battle.js';
+import type { CampaignId } from './phase4.js';
+import type { AdventureNode } from './types.js';
+
+export type RunStatus = 'ACTIVE' | 'VICTORY' | 'DEFEAT';
+
+export interface RunBag {
+  balls: Record<PokeballId, number>;
+  heals: Record<BagHealItemId, number>;
+  heldItems?: Record<string, number>; // Showdown item id -> count in bag
+  tms?: Record<string, number>; // Showdown move id -> count in bag
+}
+
+export interface RunConfigLab {
+  expAll: boolean;
+  overLevel: boolean;
+  releaseOnFaint?: boolean; // Authentic Emerald Rogue permadeath (default true)
+}
+
+export interface FallenMonRecord {
+  speciesId: string;
+  name: string;
+  level: number;
+  stage: number;
+  heldItemReturned?: string;
+}
+
+export interface RunStats {
+  battlesWon: number;
+  monsCaught: number;
+  shinyCaught: number;
+  legendsCaught: number;
+  faintedCount: number;
+  roomsCleared?: number;
+  totalMoneySpent?: number;
+  defeatedEvilTeamBoss?: boolean;
+}
+
+export interface RunSettlementSummary {
+  isVictory: boolean;
+  roomsCleared: number;
+  badges: number;
+  battlesWon: number;
+  difficultyRate: number;
+  hubMoneyAwarded: number;
+  buildingSuppliesAwarded: number;
+  score: number;
+  settledAt: string;
+}
+
+export interface RunSchedule {
+  legendaryStages: number[];
+  hideoutStages: number[];
+  shrineStage: number;
+}
+
+export interface RunState {
+  id: string;
+  profileId: string;
+  seed: string;
+  status: RunStatus;
+  stage: number; // 0..13
+  badges: number;
+  levelCap: number;
+  levelOffset?: number;
+  softLevelCap?: number;
+  difficulty: DifficultyPreset;
+  battleFormat: BattleFormat;
+  pokedexVariant?: string;
+  evilTeamId?: string;
+  evilTeamNameZh?: string;
+  initialStarterSpeciesId?: string;
+  usedRandomStarter?: boolean;
+  labInitialSpeciesIds?: string[];
+  configLab?: RunConfigLab;
+  schedule?: RunSchedule;
+  campaignId: CampaignId;
+  activeCharms: string[];
+  activeCurses: string[];
+  money: number;
+  party: RogueMonInstance[];
+  bag: RunBag;
+  nodes: AdventureNode[];
+  currentNodeId: string | null;
+  completedNodeIds: string[];
+  daycarePhoneUsedNodes?: string[];
+  randomanUsedNodes?: string[];
+  flaskCharges?: number;
+  flaskMaxCharges?: number;
+  honeyTreeBaitType?: string;
+  signIntelBought?: Record<string, { lead?: boolean; ace?: boolean }>;
+  fallenMons?: FallenMonRecord[];
+  victoryLapCount?: number;
+  settlement?: RunSettlementSummary;
+  stats: RunStats;
+  startedAt: string;
+  updatedAt: string;
+}
+
+export interface RunLaunchConfig {
+  difficulty: DifficultyPreset;
+  battleFormat: BattleFormat;
+  campaignId: CampaignId;
+  pokedexVariant: string;
+  selectedCharms: string[];
+  selectedCurses: string[];
+  expAll: boolean;
+  overLevel: boolean;
+  releaseOnFaint: boolean;
+  seed: string;
+}
+
+export interface StartRunRequest {
+  profileId: string;
+  starterSpeciesId: string;
+  daycarePartnerSpeciesId?: string;
+  isTemporaryRandomStarter?: boolean;
+  randomStarterShiny?: boolean;
+  unchosenRandomStarterIds?: string[];
+  difficulty: DifficultyPreset;
+  battleFormat: BattleFormat;
+  pokedexVariant?: string;
+  configLab?: RunConfigLab;
+  campaignId?: CampaignId;
+  activeCharms?: string[];
+  activeCurses?: string[];
+  seed?: string;
+}
+
+export interface CompleteNodeRequest {
+  nodeId: string;
+  outcome: 'WIN' | 'LOSE' | 'CAUGHT' | 'FLED' | 'EVENT_DONE';
+  party: RogueMonInstance[];
+  bag: RunBag;
+  moneyDelta: number;
+  caughtMon?: RogueMonInstance | null;
+  faintedInBattle?: number;
+  grantCharmId?: string;
+  grantCurseId?: string;
+  battleSimWager?: 'money' | 'held_item' | 'iv_boost';
+}
+
+export interface ShopItemDefinition {
+  id: string;
+  category: 'ball' | 'heal' | 'service' | 'held_item' | 'tm' | 'daycare';
+  itemKey: string;
+  nameZh: string;
+  descZh: string;
+  price: number;
+  meta?: {
+    moveType?: string;
+    movePower?: number;
+    natureName?: string;
+    daycareAction?: 'iv_boost' | 'level_cap' | 'mint';
+  };
+}
+
+export interface ShopBuyRequest {
+  itemId: string;
+  quantity?: number;
+  nodeId?: string;
+  targetMonUid?: string;
+}
+
+export interface EquipItemRequest {
+  monUid: string;
+  itemId: string | ''; // empty string unequips back to bag
+}
+
+export interface UseBagHealRequest {
+  monUid: string;
+  itemId: BagHealItemId;
+}
+
+export interface UseTmRequest {
+  monUid: string;
+  moveId: string;
+  replaceSlotIndex?: number;
+}
+
+export interface ReorderPartyRequest {
+  fromIndex: number;
+  toIndex: number;
+}
+
+export interface EvolveMonRequest {
+  monUid: string;
+  targetSpeciesId?: string;
+}
+
+export interface LearnMoveRequest {
+  monUid: string;
+  moveId: string;
+  replaceSlotIndex: number | 'skip';
+}
+
+export interface DaycarePhoneRequest {
+  nodeId: string;
+  speciesId: string;
+  replaceMonUid?: string;
+}
+
+export interface RelearnMoveRequest {
+  monUid: string;
+  moveId: string;
+  replaceSlotIndex: number;
+}
+
+export interface AchievementUnlockNotice {
+  questId: string;
+  nameZh: string;
+  descriptionZh: string;
+  rewardMoney: number;
+  rewardSupplies: number;
+}
+
+export interface NodeEventOption {
+  id: string;
+  label: string;
+  desc: string;
+  moneyDelta?: number;
+  hpPercentDelta?: number; // e.g. -30 or +100
+  grantBall?: { id: PokeballId; count: number };
+  grantHeal?: { id: BagHealItemId; count: number };
+  grantHeldItem?: string;
+  grantSpeciesId?: string;
+  grantCharmId?: string;
+  grantCurseId?: string;
+  isQuizCorrect?: boolean;
+}
+
+export interface RouteWildSpot {
+  id: string;
+  mon: RogueMonInstance;
+  isRare?: boolean;
+}
+
+export interface RouteTrainerSpot {
+  id: string;
+  enemyName: string;
+  trainerSprite?: string;
+  specialtyType?: string;
+  enemyTeam: RogueMonInstance[];
+  doubles: boolean;
+  rewardMoney: number;
+  evadeChance?: number;
+  isGatekeeper?: boolean;
+}
+
+export interface RouteGroundItem {
+  id: string;
+  kind: 'ball' | 'heal' | 'held_item' | 'money';
+  itemKey: string;
+  count: number;
+  nameZh: string;
+  descZh: string;
+}
+
+export interface RouteBerryTree {
+  id: string;
+  berryKey: string;
+  nameZh: string;
+  descZh: string;
+}
+
+export interface RouteRandomanOffer {
+  id: string;
+  greetingZh: string;
+  offerMon: RogueMonInstance;
+}
+
+export interface RouteExploreData {
+  routeTitle: string;
+  difficultyLabel: string;
+  nodeDepth?: number;
+  weatherHint?: string;
+  wildSpots: RouteWildSpot[];
+  trainerSpots: RouteTrainerSpot[];
+  gatekeeperRival?: RouteTrainerSpot;
+  groundItems: RouteGroundItem[];
+  berryTree?: RouteBerryTree;
+  randoman?: RouteRandomanOffer;
+}
+
+export interface SignScoutReport {
+  stageLabel: string;
+  bossName: string;
+  trainerSprite?: string;
+  specialtyType?: string;
+  leadMon?: {
+    speciesId: string;
+    dexNum: number;
+    name: string;
+    level: number;
+    types: string[];
+  };
+  aceMon: {
+    speciesId: string;
+    dexNum: number;
+    name: string;
+    level: number;
+    types: string[];
+  };
+  leadCost?: number;
+  aceCost?: number;
+  revealedLead?: boolean;
+  revealedAce?: boolean;
+  teamSize: number;
+}
+
+export interface HoneyTreeData {
+  attractedMon: RogueMonInstance;
+  activeBaitType?: string;
+}
+
+export interface DarkDealOffer {
+  id: string;
+  charmId: string;
+  charmNameZh: string;
+  charmDescZh: string;
+  curseId: string;
+  curseNameZh: string;
+  curseDescZh: string;
+  curseBonusPct: number;
+}
+
+export interface ShrineContractData {
+  grantCharmId: string;
+  grantCharmNameZh: string;
+  grantCharmDescZh: string;
+  costCurseId: string;
+  costCurseNameZh: string;
+  costCurseDescZh: string;
+  alreadyOwned?: boolean;
+}
+
+export interface GameshowRoundData {
+  roundIndex: number;
+  rewardMoney: number;
+  bonusHeldItem?: boolean;
+  title: string;
+  desc: string;
+  options: NodeEventOption[];
+}
+
+export interface RouteStepSyncRequest {
+  nodeId: string;
+  outcome: 'WIN' | 'LOSE' | 'CAUGHT' | 'FLED' | 'LOOT';
+  party: RogueMonInstance[];
+  bag: RunBag;
+  moneyDelta: number;
+  caughtMon?: RogueMonInstance | null;
+}
+
+export interface HideoutRaidData {
+  teamNameZh: string;
+  grunt: {
+    enemyName: string;
+    trainerSprite?: string;
+    enemyTeam: RogueMonInstance[];
+    doubles: boolean;
+    rewardMoney: number;
+  };
+  supplyBox: {
+    nameZh: string;
+    descZh: string;
+    grantBall: { id: PokeballId; count: number };
+    grantHeal: { id: BagHealItemId; count: number };
+  };
+  boss: {
+    enemyName: string;
+    trainerSprite?: string;
+    specialtyType?: string;
+    enemyTeam: RogueMonInstance[];
+    doubles: boolean;
+    rewardMoney: number;
+  };
+}
+
+export interface CatchingContestData {
+  themeType: string;
+  targetScore: number;
+  contestBalls: number;
+  candidates: Array<{
+    id: string;
+    mon: RogueMonInstance;
+    bst: number;
+    types: string[];
+  }>;
+}
+
+export interface EnterNodeResponse {
+  node: AdventureNode;
+  roomType: RoomType;
+  reststopSubType?: string;
+  encounter?: {
+    kind: 'WILD' | 'TRAINER' | 'BOSS';
+    enemyName: string;
+    enemyTeam: RogueMonInstance[];
+    doubles: boolean;
+    trainerSprite?: string;
+    specialtyType?: string;
+    rentalParty?: RogueMonInstance[]; // For BATTLE_SIM zero-risk rental battles
+    catchingContest?: boolean; // For CATCHING_CONTEST special bonus
+  };
+  routeExplore?: RouteExploreData;
+  hideoutRaid?: HideoutRaidData;
+  catchingContest?: CatchingContestData;
+  honeyTree?: HoneyTreeData;
+  darkDealOffers?: DarkDealOffer[];
+  shrineContract?: ShrineContractData;
+  gameshowRounds?: GameshowRoundData[];
+  reststopRandoman?: RouteRandomanOffer;
+  reststopAutoHealed?: boolean;
+  reststopFlaskRefilled?: boolean;
+  updatedRun?: RunState;
+  labOffers?: RogueMonInstance[];
+  labHasFallen?: boolean;
+  signScout?: SignScoutReport;
+  shopItems?: ShopItemDefinition[];
+  eventTitle?: string;
+  eventDesc?: string;
+  eventOptions?: NodeEventOption[];
+}

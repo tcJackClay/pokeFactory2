@@ -1,0 +1,985 @@
+import { Dex } from '@pkmn/dex';
+import { Battle, type Pokemon as SimPokemon } from '@pkmn/sim';
+import {
+  BOOST_STAT_ZH,
+  getAbilityZh,
+  getMoveDescZh,
+  getMoveZh,
+  getSpeciesZh,
+  getTerrainZh,
+  getWeatherZh,
+} from '@rogue/assets';
+import type {
+  BagHealItemId,
+  BattleActiveMonView,
+  BattleConfig,
+  BattleLogEntry,
+  BattleMoveChoice,
+  BattleOutcome,
+  BattlePartyMemberView,
+  BattlePlayerAction,
+  BattleSnapshot,
+  BattleTimedEffect,
+  PostBattleItemNotice,
+  RogueMonInstance,
+  RunBag,
+} from '@rogue/shared';
+import { chooseEnemyAction, getTypeMultiplier } from './ai.js';
+import { calculateCaptureAttempt } from './capture.js';
+import { applyExpGain, calculateDefeatExp } from './experience.js';
+import { expForLevel, toShowdownSet } from './monFactory.js';
+
+const PSEUDO_WEATHER_ZH: Record<string, string> = {
+  trickroom: '戏法空间',
+  gravity: '重力',
+  magicroom: '魔法空间',
+  wonderroom: '奇妙空间',
+  mudsport: '玩泥巴',
+  watersport: '玩水',
+  fairylock: '妖精之锁',
+};
+
+const VOLATILE_ZH: Record<string, string> = {
+  confusion: '混乱',
+  taunt: '挑衅',
+  encore: '再来一次',
+  disable: '定身法',
+  torment: '无理取闹',
+  perishsong: '灭亡之歌',
+  leechseed: '寄生种子',
+  substitute: '替身',
+  yawn: '哈欠',
+  curse: '诅咒',
+  healblock: '回复封锁',
+  embargo: '查封',
+  magnetrise: '电磁飘浮',
+  focusenergy: '聚气',
+  aquaring: '水流环',
+  ingrain: '扎根',
+};
+
+function extractTimedMap(
+  source: Record<string, unknown> | undefined,
+  labelFn: (id: string) => string | null
+): BattleTimedEffect[] {
+  if (!source) return [];
+  const out: BattleTimedEffect[] = [];
+  for (const [id, raw] of Object.entries(source)) {
+    const label = labelFn(id);
+    if (!label) continue;
+    const state = raw as { duration?: number; layers?: number; time?: number } | undefined;
+    const rem =
+      typeof state?.duration === 'number' && state.duration > 0
+        ? state.duration
+        : typeof state?.time === 'number' && state.time > 0
+          ? state.time
+          : undefined;
+    const layers = typeof state?.layers === 'number' && state.layers > 0 ? state.layers : undefined;
+    out.push({ id, label, remainingTurns: rem, layers });
+  }
+  return out;
+}
+
+const HEAL_ITEMS: Record<
+  BagHealItemId,
+  { nameZh: string; amount: number; cureStatus?: boolean; revive?: boolean; restorePp?: boolean }
+> = {
+  potion: { nameZh: '伤药', amount: 20 },
+  'super-potion': { nameZh: '好伤药', amount: 60 },
+  'hyper-potion': { nameZh: '厉害伤药', amount: 120 },
+  'full-restore': { nameZh: '全复药', amount: 9999, cureStatus: true },
+  revive: { nameZh: '活力碎片', amount: 0, revive: true },
+  'max-ether': { nameZh: 'PP 全补剂', amount: 0, restorePp: true },
+};
+
+const HELD_ITEM_ZH: Record<string, string> = {
+  leftovers: '吃剩的东西',
+  lifeorb: '生命宝珠',
+  focussash: '气势披带',
+  choiceband: '讲究头带',
+  choicespecs: '讲究眼镜',
+  choicescarf: '讲究围巾',
+  assaultvest: '突击背心',
+  eviolite: '进化奇石',
+  rockyhelmet: '凸凸头盔',
+  expertbelt: '达人带',
+  weaknesspolicy: '弱点保险',
+  heavydutyboots: '厚底靴',
+  sitrusberry: '文柚果',
+  lumberry: '木子果',
+  blacksludge: '黑色污泥',
+  airballoon: '气球',
+};
+
+const SIDE_CONDITION_ZH: Record<string, string> = {
+  stealthrock: '隐形岩',
+  spikes: '撒菱',
+  toxicspikes: '毒菱',
+  stickyweb: '黏黏网',
+  reflect: '反射壁',
+  lightscreen: '光墙',
+  auroraveil: '极光幕',
+  tailwind: '顺风',
+};
+
+function translateItemName(raw?: string): string {
+  if (!raw) return '';
+  const key = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return HELD_ITEM_ZH[key] ?? raw;
+}
+
+function translateSideCondition(raw?: string): string {
+  if (!raw) return '';
+  const clean = raw.replace(/^move:\s*/i, '').trim();
+  const key = clean.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return SIDE_CONDITION_ZH[key] ?? getMoveZh(key, clean);
+}
+
+const STATUS_ZH: Record<string, string> = {
+  par: '麻痹',
+  brn: '灼伤',
+  psn: '中毒',
+  tox: '剧毒',
+  slp: '睡眠',
+  frz: '冰冻',
+};
+
+function moveNeedsTarget(target?: string): boolean {
+  return target === 'normal' || target === 'any' || target === 'adjacentFoe' || target === 'adjacentAllyOrSelf';
+}
+
+export class RogueBattleSession {
+  private battle: Battle;
+  private config: BattleConfig;
+  private doubles: boolean;
+  private playerParty: RogueMonInstance[];
+  private enemyParty: RogueMonInstance[];
+  private outcome: BattleOutcome = 'ONGOING';
+  private logs: BattleLogEntry[] = [];
+  private logCounter = 1;
+  private lastParsedLogIndex = 0;
+  private awardedEnemyIndices = new Set<number>();
+  private caughtMon: RogueMonInstance | null = null;
+  private expGainedTotal = 0;
+  private moneyReward = 0;
+  private pendingDoublesChoices: string[] = [];
+  private initialHeldItems = new Map<string, string>();
+
+  constructor(playerParty: RogueMonInstance[], enemyParty: RogueMonInstance[], config: BattleConfig) {
+    this.playerParty = structuredClone(playerParty);
+    this.enemyParty = structuredClone(enemyParty);
+    this.config = config;
+
+    // Ensure living mons are placed at front so Showdown leads with healthy mons
+    const alive = this.playerParty.filter((m) => m.currentHp > 0);
+    const fainted = this.playerParty.filter((m) => m.currentHp <= 0);
+    this.playerParty = [...alive, ...fainted];
+    // Remember pre-battle held items (mirrors RememberPartyHeldItems in rogue_controller.c:6762)
+    this.initialHeldItems = new Map(this.playerParty.map((m) => [m.uid, m.item || '']));
+
+    this.doubles = Boolean(config.doubles) && alive.length >= 2 && this.enemyParty.length >= 2;
+    const formatId = config.formatId || (this.doubles ? 'gen8doublescustomgame' : 'gen8customgame');
+
+    this.battle = new Battle({
+      formatid: formatId as never,
+      p1: {
+        name: 'Player',
+        team: this.playerParty.map(toShowdownSet) as never,
+      },
+      p2: {
+        name: config.enemyName,
+        team: this.enemyParty.map(toShowdownSet) as never,
+      },
+    });
+
+    // Skip Showdown Team Preview (enabled by default in gen8doublescustomgame)
+    if ((this.battle.p1.activeRequest as { teamPreview?: boolean } | undefined)?.teamPreview) {
+      this.battle.makeChoices('default', 'default');
+    }
+
+    this.injectInitialPartyState();
+    const firstEnemyName = getSpeciesZh(
+      this.enemyParty[0]?.speciesId ?? '',
+      this.enemyParty[0]?.name ?? '宝可梦'
+    );
+    this.appendLog(
+      config.kind === 'WILD'
+        ? `野生的 ${firstEnemyName} 出现了！`
+        : `${config.enemyName} 发起了${this.doubles ? '双打' : ''}对战！`,
+      'system'
+    );
+    this.lastParsedLogIndex = this.battle.log.length;
+  }
+
+  private injectInitialPartyState() {
+    for (let i = 0; i < this.battle.p1.pokemon.length; i++) {
+      const simMon = this.battle.p1.pokemon[i];
+      const src = this.playerParty[i];
+      if (!simMon || !src) continue;
+
+      src.maxHp = simMon.maxhp;
+      if (src.currentHp <= 0) {
+        simMon.hp = 0;
+        simMon.fainted = true;
+        simMon.status = 'fnt' as never;
+      } else {
+        simMon.hp = Math.min(simMon.maxhp, src.currentHp);
+        if (src.status) {
+          simMon.status = src.status as never;
+        }
+      }
+
+      for (let mIdx = 0; mIdx < simMon.moveSlots.length; mIdx++) {
+        const slot = simMon.moveSlots[mIdx];
+        const srcMove = src.moves[mIdx];
+        if (slot && srcMove) {
+          const isFull = srcMove.pp >= srcMove.maxPp;
+          slot.pp = isFull ? slot.maxpp : Math.max(0, Math.min(slot.maxpp, srcMove.pp));
+          srcMove.maxPp = slot.maxpp;
+          srcMove.pp = slot.pp;
+        }
+      }
+    }
+  }
+
+  private appendLog(text: string, kind: BattleLogEntry['kind'] = 'info') {
+    this.logs.push({
+      id: this.logCounter++,
+      turn: this.battle.turn,
+      text,
+      kind,
+    });
+    if (this.logs.length > 80) {
+      this.logs = this.logs.slice(-80);
+    }
+  }
+
+  private parseNewShowdownLogs() {
+    const rawLines = this.battle.log.slice(this.lastParsedLogIndex);
+    this.lastParsedLogIndex = this.battle.log.length;
+
+    for (const line of rawLines) {
+      if (!line.startsWith('|')) continue;
+      const parts = line.split('|');
+      const cmd = parts[1];
+
+      if (cmd === 'move') {
+        const actor = this.formatActor(parts[2]);
+        const moveName = getMoveZh(parts[3] ?? '', parts[3] ?? '');
+        this.appendLog(`${actor} 使出了 ${moveName}！`, 'attack');
+      } else if (cmd === '-supereffective') {
+        this.appendLog('效果绝佳！', 'damage');
+      } else if (cmd === '-resisted') {
+        this.appendLog('效果不是很理想…', 'info');
+      } else if (cmd === '-immune') {
+        this.appendLog('似乎没有效果…', 'info');
+      } else if (cmd === '-crit') {
+        this.appendLog('击中了要害！', 'damage');
+      } else if (cmd === '-miss') {
+        this.appendLog('但是没有命中！', 'info');
+      } else if (cmd === '-status') {
+        const actor = this.formatActor(parts[2]);
+        const st = STATUS_ZH[parts[3]] ?? parts[3];
+        this.appendLog(`${actor} 陷入了${st}状态！`, 'status');
+      } else if (cmd === '-boost' || cmd === '-unboost') {
+        const actor = this.formatActor(parts[2]);
+        const stat = BOOST_STAT_ZH[parts[3]] ?? parts[3];
+        const stage = Number(parts[4] || 1);
+        const dir = cmd === '-boost' ? '提升了' : '降低了';
+        this.appendLog(`${actor} 的${stat}${dir} ${stage} 级！`, 'status');
+      } else if (cmd === '-weather' && parts[2] && parts[2] !== 'none') {
+        this.appendLog(`天气变成了 ${getWeatherZh(parts[2])}！`, 'status');
+      } else if (cmd === '-fieldstart' && parts[2]) {
+        const clean = parts[2].replace(/^move:\s*/i, '');
+        this.appendLog(`场地展开：${getTerrainZh(clean)}！`, 'status');
+      } else if (cmd === '-sidestart' && parts[2] && parts[3]) {
+        const sideLabel = parts[2].startsWith('p1') ? '我方场地' : '敌方场地';
+        this.appendLog(`${sideLabel}布下了 ${translateSideCondition(parts[3])}！`, 'status');
+      } else if (cmd === '-sideend' && parts[2] && parts[3]) {
+        const sideLabel = parts[2].startsWith('p1') ? '我方场地' : '敌方场地';
+        this.appendLog(`${sideLabel}的 ${translateSideCondition(parts[3])} 消散了！`, 'info');
+      } else if (cmd === '-ability' && parts[2] && parts[3]) {
+        const actor = this.formatActor(parts[2]);
+        this.appendLog(`${actor} 的特性【${getAbilityZh(parts[3], parts[3])}】发动了！`, 'status');
+      } else if (cmd === '-enditem' && parts[2] && parts[3]) {
+        const actor = this.formatActor(parts[2]);
+        this.appendLog(`${actor} 消耗了携带道具「${translateItemName(parts[3])}」！`, 'status');
+      } else if (cmd === '-heal' && parts[2] && parts[4]?.includes('item:')) {
+        const actor = this.formatActor(parts[2]);
+        const itemRaw = parts[4].split('item:')[1]?.trim();
+        this.appendLog(`${actor} 通过「${translateItemName(itemRaw)}」回复了体力！`, 'status');
+      } else if (cmd === '-damage' && parts[2] && parts[4]?.includes('item:')) {
+        const actor = this.formatActor(parts[2]);
+        const itemRaw = parts[4].split('item:')[1]?.trim();
+        this.appendLog(`${actor} 受到了「${translateItemName(itemRaw)}」的反伤！`, 'damage');
+      } else if (cmd === 'faint') {
+        const actor = this.formatActor(parts[2]);
+        this.appendLog(`${actor} 倒下了！`, 'damage');
+      } else if (cmd === 'switch' && this.battle.turn > 1) {
+        const actor = this.formatActor(parts[2]);
+        this.appendLog(`${actor} 上场了！`, 'info');
+      }
+    }
+  }
+
+  private formatActor(ident?: string): string {
+    if (!ident) return '宝可梦';
+    const isPlayer = ident.startsWith('p1');
+    const rawName = ident.split(': ')[1] ?? ident;
+    const zhName = getSpeciesZh(rawName, rawName);
+    return isPlayer ? `我方 ${zhName}` : `敌方 ${zhName}`;
+  }
+
+  private syncAndCheckEnemyDefeats() {
+    for (let i = 0; i < this.battle.p1.pokemon.length; i++) {
+      const simMon = this.battle.p1.pokemon[i];
+      const dst = this.playerParty[i];
+      if (!simMon || !dst) continue;
+
+      dst.maxHp = simMon.maxhp;
+      dst.currentHp = simMon.fainted ? 0 : Math.max(0, simMon.hp);
+      dst.status = simMon.fainted ? '' : String(simMon.status || '');
+      if (simMon.item) {
+        const liveItem = Dex.items.get(simMon.item);
+        dst.item = liveItem.exists ? liveItem.name : String(simMon.item);
+      } else {
+        dst.item = '';
+      }
+      for (let mIdx = 0; mIdx < simMon.moveSlots.length; mIdx++) {
+        if (dst.moves[mIdx]) {
+          dst.moves[mIdx].pp = simMon.moveSlots[mIdx].pp;
+        }
+      }
+    }
+
+    for (let i = 0; i < this.battle.p2.pokemon.length; i++) {
+      const enemySim = this.battle.p2.pokemon[i];
+      if (enemySim.fainted && !this.awardedEnemyIndices.has(i)) {
+        this.awardedEnemyIndices.add(i);
+        const species = Dex.species.get(enemySim.species.id);
+        const rawExp = calculateDefeatExp(enemySim.level, species.bst || 300, this.config.kind !== 'WILD');
+        const expMult = this.config.activeCharms?.includes('charm_exp') ? 1.5 : 1.0;
+        const exp = Math.round(rawExp * expMult);
+        let maxExpAwardedForKo = 0;
+
+        const recipients = this.config.expAll
+          ? this.playerParty.filter((m) => m.currentHp > 0)
+          : [this.getActivePlayerMonInstance(0)].filter((m): m is RogueMonInstance =>
+              Boolean(m && m.currentHp > 0)
+            );
+
+        const softCap = this.config.softLevelCap ?? this.config.levelCap;
+        const allowOverLevel = Boolean(this.config.overLevel);
+
+        for (const rec of recipients) {
+          const zhName = getSpeciesZh(rec.speciesId, rec.name);
+          const res = applyExpGain(rec, exp, this.config.levelCap, {
+            softLevelCap: softCap,
+            overLevel: allowOverLevel,
+          });
+          if (res.expGained > maxExpAwardedForKo) {
+            maxExpAwardedForKo = res.expGained;
+          }
+          if (res.expGained > 0) {
+            if (res.catchupApplied) {
+              this.appendLog(`${zhName} 触发追赶经验，获得了 ${res.expGained} 点经验！`, 'exp');
+            } else if (res.overLeveled) {
+              this.appendLog(`${zhName} 突破上限获得了 ${res.expGained} 点经验！`, 'exp');
+            } else {
+              this.appendLog(`${zhName} 获得了 ${res.expGained} 点经验！`, 'exp');
+            }
+          } else if (res.softCapped) {
+            this.appendLog(`${zhName} 已达当前软上限 Lv.${softCap}（战后将继续提升，阶段上限 Lv.${this.config.levelCap}）。`, 'exp');
+          } else if (res.capped) {
+            this.appendLog(`${zhName} 已达到当前阶段等级上限 Lv.${this.config.levelCap}。`, 'exp');
+          }
+          if (res.leveledUp) {
+            this.appendLog(`${zhName} 升到了 Lv.${res.newLevel}！`, 'exp');
+          }
+          if (res.autoLearnedMoves && res.autoLearnedMoves.length > 0) {
+            for (const mvId of res.autoLearnedMoves) {
+              this.appendLog(`📚 ${zhName} 学会了新招式 ${getMoveZh(mvId, mvId)}！`, 'exp');
+            }
+          }
+          if (res.queuedLearnMoves && res.queuedLearnMoves.length > 0) {
+            for (const mvId of res.queuedLearnMoves) {
+              this.appendLog(`💡 ${zhName} 想要学习 ${getMoveZh(mvId, mvId)}（战后可替换招式）！`, 'exp');
+            }
+          }
+          if (res.canEvolveTo) {
+            this.appendLog(`✨ ${zhName} 看起来可以进化了（战后可进化）！`, 'exp');
+          }
+        }
+        this.expGainedTotal += maxExpAwardedForKo > 0 ? maxExpAwardedForKo : exp;
+      }
+    }
+
+    if (this.battle.ended && this.outcome === 'ONGOING') {
+      if (this.battle.winner === 'Player') {
+        this.outcome = 'WIN';
+        const baseMoney =
+          this.config.kind === 'BOSS' ? 1500 : this.config.kind === 'TRAINER' ? 500 : 120;
+        let bonusPct = 0;
+        if (this.config.activeCharms?.includes('charm_bounty')) bonusPct += 50;
+        if (this.config.activeCurses?.includes('curse_party_limit')) bonusPct += 30;
+        if (this.config.activeCurses?.includes('curse_no_battle_heal')) bonusPct += 25;
+        if (this.config.activeCurses?.includes('curse_shop_tax')) bonusPct += 20;
+        if (this.config.activeCurses?.includes('curse_release_fainted')) bonusPct += 50;
+        if (this.config.activeCurses?.includes('curse_wild_tough')) bonusPct += 35;
+        if (this.config.activeCurses?.includes('curse_everstone')) bonusPct += 40;
+        if (this.config.activeCurses?.includes('curse_species_clause')) bonusPct += 20;
+        this.moneyReward = Math.round(baseMoney * (1 + bonusPct / 100));
+        this.appendLog(`战斗胜利！获得赏金 ₽${this.moneyReward}。`, 'system');
+      } else {
+        this.outcome = 'LOSE';
+        this.appendLog('你眼前一黑… 全部宝可梦都失去了战斗能力。', 'system');
+      }
+    }
+  }
+
+  private getActivePlayerMonInstance(slotIdx = 0): RogueMonInstance | null {
+    const active = this.battle.p1.active[slotIdx];
+    if (!active) return null;
+    const idx = this.battle.p1.pokemon.indexOf(active);
+    return idx >= 0 ? this.playerParty[idx] : null;
+  }
+
+  private executeEnemyFreeTurn() {
+    if (this.outcome !== 'ONGOING' || this.battle.ended) return;
+    const enemyActive = this.battle.p2.active.find((p) => p && !p.fainted);
+    const playerActive = this.battle.p1.active.find((p) => p && !p.fainted);
+    if (!enemyActive || !playerActive) return;
+
+    const enemyChoice = chooseEnemyAction(this.battle, this.config.kind);
+    const match = /^move\s+(\d+)/.exec(enemyChoice);
+    const moveIdx = match ? Number(match[1]) - 1 : 0;
+    const slot = enemyActive.moveSlots[moveIdx] ?? enemyActive.moveSlots[0];
+    if (!slot) return;
+
+    const move = this.battle.dex.getActiveMove(slot.id);
+    this.battle.useMove(move, enemyActive, playerActive);
+    this.battle.checkFainted();
+    this.battle.faintMessages();
+    this.battle.turn += 1;
+    this.parseNewShowdownLogs();
+    this.syncAndCheckEnemyDefeats();
+  }
+
+  private getCurrentControlSlot(): number {
+    if (!this.doubles) return 0;
+    const req = this.battle.p1.activeRequest as
+      | { forceSwitch?: boolean[]; active?: Array<unknown> }
+      | undefined;
+
+    if (req?.forceSwitch) {
+      for (let i = 0; i < req.forceSwitch.length; i++) {
+        if (req.forceSwitch[i] && this.pendingDoublesChoices[i] === undefined) {
+          return i;
+        }
+      }
+      return 0;
+    }
+
+    const total = req?.active?.length ?? 1;
+    for (let i = 0; i < total; i++) {
+      if (this.pendingDoublesChoices[i] === undefined) {
+        const mon = this.battle.p1.active[i];
+        if (mon && !mon.fainted) return i;
+      }
+    }
+    return 0;
+  }
+
+  private finalizeTurnChoices(p1ChoiceStr: string) {
+    const req1 = this.battle.p1.activeRequest as { forceSwitch?: boolean[] } | undefined;
+    const req2 = this.battle.p2.activeRequest as { forceSwitch?: boolean[]; wait?: boolean } | undefined;
+
+    if (req1?.forceSwitch && req2?.wait) {
+      this.battle.makeChoices(p1ChoiceStr, '');
+    } else {
+      const p2Choice = chooseEnemyAction(this.battle, this.config.kind);
+      this.battle.makeChoices(p1ChoiceStr, p2Choice);
+    }
+
+    this.pendingDoublesChoices = [];
+
+    let safety = 0;
+    while (!this.battle.ended && safety < 6) {
+      const r1 = this.battle.p1.activeRequest as { wait?: boolean } | undefined;
+      const r2 = this.battle.p2.activeRequest as { forceSwitch?: boolean[] } | undefined;
+      if (r1?.wait && r2?.forceSwitch) {
+        const p2Switch = chooseEnemyAction(this.battle, this.config.kind);
+        this.battle.makeChoices('', p2Switch);
+        safety++;
+      } else {
+        break;
+      }
+    }
+
+    this.parseNewShowdownLogs();
+    this.syncAndCheckEnemyDefeats();
+  }
+
+  public submitAction(action: BattlePlayerAction): BattleSnapshot {
+    if (this.outcome !== 'ONGOING') {
+      return this.getSnapshot();
+    }
+
+    if (action.type === 'run') {
+      if (this.config.kind !== 'WILD') {
+        this.appendLog('训练家对战中无法逃跑！', 'system');
+        return this.getSnapshot();
+      }
+      this.outcome = 'FLED';
+      this.appendLog('顺利逃跑了！', 'system');
+      this.syncAndCheckEnemyDefeats();
+      return this.getSnapshot();
+    }
+
+    if (action.type === 'ball') {
+      if (this.config.kind !== 'WILD' || this.doubles) {
+        this.appendLog('当前对战无法投掷精灵球！', 'system');
+        return this.getSnapshot();
+      }
+      const enemyActive = this.battle.p2.active[0];
+      if (!enemyActive || enemyActive.fainted) return this.getSnapshot();
+
+      const enemyZh = getSpeciesZh(enemyActive.species.id, enemyActive.name);
+      const attempt = calculateCaptureAttempt({
+        ballId: action.ballId,
+        currentHp: enemyActive.hp,
+        maxHp: enemyActive.maxhp,
+        status: String(enemyActive.status || ''),
+        turn: this.battle.turn,
+        isDarkRoom: this.config.enemyName.includes('巢穴') || this.config.enemyName.includes('洞'),
+        charmMultiplier: this.config.activeCharms?.includes('charm_catching') ? 1.8 : 1.0,
+      });
+
+      this.appendLog(`投出了 ${attempt.ballNameZh}！`, 'capture');
+      if (attempt.caught) {
+        const enemyIdx = this.battle.p2.pokemon.indexOf(enemyActive);
+        const caught = structuredClone(this.enemyParty[enemyIdx] ?? this.enemyParty[0]);
+        caught.currentHp = Math.max(1, enemyActive.hp);
+        caught.maxHp = enemyActive.maxhp;
+        caught.status = String(enemyActive.status || '');
+        caught.pokeball = action.ballId;
+
+        this.caughtMon = caught;
+        this.outcome = 'CAUGHT';
+        this.moneyReward = 150;
+        this.appendLog(`✨ 摇晃了 3 次——成功收服了 ${enemyZh}！`, 'capture');
+        this.syncAndCheckEnemyDefeats();
+        return this.getSnapshot();
+      } else {
+        this.appendLog(`精灵球摇晃了 ${attempt.shakes} 次，${enemyZh} 挣脱出来了！`, 'capture');
+        this.executeEnemyFreeTurn();
+        return this.getSnapshot();
+      }
+    }
+
+    if (action.type === 'heal') {
+      if (this.config.activeCurses?.includes('curse_no_battle_heal')) {
+        this.appendLog('【禁药诅咒】生效中，战斗内无法使用恢复类道具！', 'system');
+        return this.getSnapshot();
+      }
+      const item = HEAL_ITEMS[action.itemId];
+      if (!item) return this.getSnapshot();
+
+      const controlSlot = this.getCurrentControlSlot();
+      const activeSim = this.battle.p1.active[controlSlot] ?? this.battle.p1.active[0];
+      let targetIdx = action.partySlot ? action.partySlot - 1 : this.battle.p1.pokemon.indexOf(activeSim);
+      if (item.revive && !action.partySlot) {
+        const faintedIdx = this.battle.p1.pokemon.findIndex((p) => p.fainted);
+        if (faintedIdx >= 0) targetIdx = faintedIdx;
+      }
+      const simMon = this.battle.p1.pokemon[targetIdx];
+      if (!simMon) return this.getSnapshot();
+
+      if (item.revive) {
+        if (!simMon.fainted) {
+          this.appendLog('当前队伍中没有需要复活的濒死宝可梦。', 'system');
+          return this.getSnapshot();
+        }
+        simMon.fainted = false;
+        simMon.status = '' as never;
+        simMon.hp = Math.max(1, Math.floor(simMon.maxhp / 2));
+        this.appendLog(
+          `使用了 ${item.nameZh}，${getSpeciesZh(simMon.species.id, simMon.name)} 重新恢复了战斗能力！`,
+          'status'
+        );
+      } else if (item.restorePp) {
+        if (simMon.fainted) {
+          this.appendLog('无法对失去战斗能力的宝可梦使用 PP 恢复道具。', 'system');
+          return this.getSnapshot();
+        }
+        for (const slot of simMon.moveSlots) {
+          slot.pp = slot.maxpp;
+        }
+        this.appendLog(
+          `对 ${getSpeciesZh(simMon.species.id, simMon.name)} 使用了 ${item.nameZh}，所有招式 PP 已回满！`,
+          'status'
+        );
+      } else {
+        if (simMon.fainted) {
+          this.appendLog('无法对失去战斗能力的宝可梦使用伤药。', 'system');
+          return this.getSnapshot();
+        }
+        const before = simMon.hp;
+        simMon.hp = Math.min(simMon.maxhp, simMon.hp + item.amount);
+        if (item.cureStatus) {
+          simMon.status = '' as never;
+        }
+        const healed = simMon.hp - before;
+        this.appendLog(
+          `对 ${getSpeciesZh(simMon.species.id, simMon.name)} 使用了 ${item.nameZh}，回复了 ${healed} 点体力！`,
+          'status'
+        );
+      }
+      this.pendingDoublesChoices = [];
+      this.syncAndCheckEnemyDefeats();
+      this.executeEnemyFreeTurn();
+      return this.getSnapshot();
+    }
+
+    // Standard Showdown move / switch
+    if (!this.doubles) {
+      const p1Choice = action.type === 'move' ? `move ${action.moveSlot}` : `switch ${action.partySlot}`;
+      this.finalizeTurnChoices(p1Choice);
+      return this.getSnapshot();
+    }
+
+    // Doubles: collect choice for each active slot
+    const req = this.battle.p1.activeRequest as
+      | {
+          forceSwitch?: boolean[];
+          active?: Array<{ moves: Array<{ id: string; target?: string }> } | null>;
+        }
+      | undefined;
+
+    const slot = this.getCurrentControlSlot();
+    let choiceToken: string;
+
+    if (action.type === 'switch') {
+      choiceToken = `switch ${action.partySlot}`;
+    } else {
+      const moveReq = req?.active?.[slot]?.moves?.[action.moveSlot - 1];
+      const dexMove = moveReq ? Dex.moves.get(moveReq.id) : null;
+      const targetStr = moveReq?.target ?? dexMove?.target;
+      const livingFoeIdx = this.battle.p2.active.findIndex((p) => p && !p.fainted);
+      const targetSlot = action.targetSlot ?? (livingFoeIdx >= 0 ? livingFoeIdx + 1 : 1);
+      choiceToken = moveNeedsTarget(targetStr)
+        ? `move ${action.moveSlot} +${targetSlot}`
+        : `move ${action.moveSlot}`;
+    }
+
+    this.pendingDoublesChoices[slot] = choiceToken;
+
+    // Auto-fill 'pass' for fainted or non-forced slots
+    const totalSlots = req?.forceSwitch ? req.forceSwitch.length : (req?.active?.length ?? 2);
+    for (let i = 0; i < totalSlots; i++) {
+      if (this.pendingDoublesChoices[i] !== undefined) continue;
+      if (req?.forceSwitch && !req.forceSwitch[i]) {
+        this.pendingDoublesChoices[i] = 'pass';
+      } else if (!req?.forceSwitch) {
+        const mon = this.battle.p1.active[i];
+        if (!mon || mon.fainted) {
+          this.pendingDoublesChoices[i] = 'pass';
+        }
+      }
+    }
+
+    const allReady = Array.from({ length: totalSlots }, (_, i) => this.pendingDoublesChoices[i]).every(
+      (c) => typeof c === 'string' && c.length > 0
+    );
+
+    if (allReady) {
+      this.finalizeTurnChoices(this.pendingDoublesChoices.slice(0, totalSlots).join(', '));
+    }
+
+    return this.getSnapshot();
+  }
+
+  /**
+   * Authentic Emerald Rogue 2.0 post-battle held item restoration
+   * (mirrors TryRestorePartyHeldItems in rogue_controller.c:6794-6843):
+   * - Non-berry consumable / knocked-off held items (Focus Sash, Weakness Policy, Air Balloon, Herbs, etc.)
+   *   are automatically restored to surviving party members after battle.
+   * - Berries are consumed on use and automatically re-equipped from bag stock if available.
+   * - Items stolen via Thief/Covet/Trick are kept in WILD battles (allowThief=true) and reverted in TRAINER/BOSS battles.
+   */
+  public exportSyncedPartyWithItemRestore(bag?: RunBag): {
+    party: RogueMonInstance[];
+    bag?: RunBag;
+    itemNotices: PostBattleItemNotice[];
+  } {
+    this.syncAndCheckEnemyDefeats();
+    const clonedParty = structuredClone(this.playerParty);
+    const clonedBag = bag ? structuredClone(bag) : undefined;
+    const itemNotices: PostBattleItemNotice[] = [];
+    const allowThief = this.config.kind === 'WILD';
+
+    const normalizeItemId = (raw: string | undefined): string =>
+      (raw || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+    for (const mon of clonedParty) {
+      if (mon.currentHp <= 0) continue; // Ignore fainted mons (rogue_controller.c:6808)
+
+      const preItem = this.initialHeldItems.get(mon.uid) ?? '';
+      const endItem = mon.item || '';
+      const preId = normalizeItemId(preItem);
+      const endId = normalizeItemId(endItem);
+
+      if (preId === endId) continue;
+
+      const monName = getSpeciesZh(mon.speciesId, mon.name);
+
+      if (!preId && endId) {
+        if (allowThief) {
+          itemNotices.push({
+            monUid: mon.uid,
+            monName,
+            itemId: endId,
+            itemNameZh: translateItemName(endItem),
+            action: 'stolen_kept',
+          });
+        } else {
+          mon.item = '';
+          itemNotices.push({
+            monUid: mon.uid,
+            monName,
+            itemId: endId,
+            itemNameZh: translateItemName(endItem),
+            action: 'stolen_reverted',
+          });
+        }
+        continue;
+      }
+
+      if (preId) {
+        const dexItem = Dex.items.get(preItem);
+        const isBerry = Boolean(dexItem.isBerry || preId.endsWith('berry'));
+        const itemNameZh = translateItemName(preItem);
+
+        if (isBerry) {
+          const bagHeld = clonedBag?.heldItems;
+          const stock = bagHeld?.[preId] ?? 0;
+          if (bagHeld && stock > 0) {
+            const nextStock = stock - 1;
+            if (nextStock <= 0) {
+              delete bagHeld[preId];
+            } else {
+              bagHeld[preId] = nextStock;
+            }
+            mon.item = preItem;
+            itemNotices.push({
+              monUid: mon.uid,
+              monName,
+              itemId: preId,
+              itemNameZh,
+              action: 'berry_requipped',
+              remainingInBag: nextStock,
+            });
+          } else {
+            mon.item = '';
+            itemNotices.push({
+              monUid: mon.uid,
+              monName,
+              itemId: preId,
+              itemNameZh,
+              action: 'berry_depleted',
+              remainingInBag: 0,
+            });
+          }
+        } else {
+          mon.item = preItem;
+          itemNotices.push({
+            monUid: mon.uid,
+            monName,
+            itemId: preId,
+            itemNameZh,
+            action: 'restored',
+          });
+        }
+      }
+    }
+
+    const finalParty =
+      this.config.releaseFainted || this.config.activeCurses?.includes('curse_release_fainted')
+        ? clonedParty.filter((m) => m.currentHp > 0)
+        : clonedParty;
+
+    return {
+      party: finalParty,
+      bag: clonedBag,
+      itemNotices,
+    };
+  }
+
+  public exportSyncedParty(): RogueMonInstance[] {
+    return this.exportSyncedPartyWithItemRestore().party;
+  }
+
+  private mapActiveMon(
+    simMon: SimPokemon | undefined,
+    sourceParty: RogueMonInstance[],
+    allSim: SimPokemon[]
+  ): BattleActiveMonView | null {
+    if (!simMon) return null;
+    const idx = allSim.indexOf(simMon);
+    const src = sourceParty[idx];
+    const level = src?.level ?? simMon.level;
+    return {
+      uid: src?.uid ?? simMon.name,
+      speciesId: simMon.species.id,
+      dexNum: simMon.species.num,
+      name: simMon.name,
+      types: [...simMon.getTypes()],
+      level,
+      exp: src?.exp ?? expForLevel(level),
+      prevLevelExp: expForLevel(level),
+      nextLevelExp: src?.nextLevelExp ?? expForLevel(level + 1),
+      hp: simMon.fainted ? 0 : Math.max(0, simMon.hp),
+      maxHp: simMon.maxhp,
+      status: simMon.fainted ? '' : String(simMon.status || ''),
+      item: simMon.item ? translateItemName(simMon.item) : '',
+      ability: simMon.ability ? getAbilityZh(simMon.ability, simMon.ability) : '',
+      shiny: Boolean(src?.shiny),
+      fainted: simMon.fainted,
+      boosts: { ...(simMon.boosts as unknown as Record<string, number>) },
+      volatiles: extractTimedMap(
+        simMon.volatiles as unknown as Record<string, unknown>,
+        (id) => VOLATILE_ZH[id] ?? null
+      ),
+    };
+  }
+
+  public getSnapshot(): BattleSnapshot {
+    const req = this.battle.p1.activeRequest as
+      | {
+          forceSwitch?: boolean[];
+          active?: Array<{
+            moves: Array<{
+              id: string;
+              move: string;
+              pp: number;
+              maxpp: number;
+              disabled?: boolean | string;
+            }>;
+          } | null>;
+        }
+      | undefined;
+
+    const activeControlSlot = this.getCurrentControlSlot();
+    const playerActiveSim = this.battle.p1.active[activeControlSlot] ?? this.battle.p1.active[0];
+    const playerTypes = playerActiveSim ? playerActiveSim.getTypes() : [];
+    const enemyActiveSim = this.battle.p2.active.find((p) => p && !p.fainted) ?? this.battle.p2.active[0];
+    const enemyTypes = enemyActiveSim ? enemyActiveSim.getTypes() : [];
+
+    const forceSwitch =
+      Boolean(req?.forceSwitch?.some(Boolean)) && this.outcome === 'ONGOING';
+    const rawMoves = req?.active?.[activeControlSlot]?.moves ?? [];
+    const availableMoves: BattleMoveChoice[] = rawMoves.map((m, idx) => {
+      const dexMove = Dex.moves.get(m.id);
+      const liveSlot = playerActiveSim?.moveSlots[idx];
+      const category = dexMove.exists ? dexMove.category : 'Physical';
+      const moveType = dexMove.exists ? dexMove.type : 'Normal';
+      return {
+        slotIndex: idx + 1,
+        id: m.id,
+        name: dexMove.exists ? dexMove.name : m.move,
+        type: moveType,
+        category,
+        basePower: dexMove.exists ? dexMove.basePower : 0,
+        accuracy: dexMove.exists ? dexMove.accuracy : 100,
+        shortDesc: getMoveDescZh(m.id, dexMove.exists ? dexMove.shortDesc : ''),
+        pp: liveSlot ? liveSlot.pp : (m.pp ?? 0),
+        maxPp: liveSlot ? liveSlot.maxpp : (m.maxpp ?? 0),
+        disabled: Boolean(m.disabled) || (liveSlot ? liveSlot.pp <= 0 : false),
+        priority: dexMove.exists ? dexMove.priority : 0,
+        isStab: category !== 'Status' && playerTypes.includes(moveType),
+        effectiveness:
+          category !== 'Status' && enemyTypes.length > 0
+            ? getTypeMultiplier(moveType, enemyTypes)
+            : undefined,
+      };
+    });
+
+    const activeSet = new Set(this.battle.p1.active.filter(Boolean));
+    const playerParty: BattlePartyMemberView[] = this.battle.p1.pokemon.map((simMon, idx) => {
+      const src = this.playerParty[idx];
+      return {
+        slotIndex: idx + 1,
+        uid: src?.uid ?? `p1_${idx}`,
+        speciesId: simMon.species.id,
+        dexNum: simMon.species.num,
+        name: simMon.name,
+        level: src?.level ?? simMon.level,
+        hp: simMon.fainted ? 0 : Math.max(0, simMon.hp),
+        maxHp: simMon.maxhp,
+        status: simMon.fainted ? '' : String(simMon.status || ''),
+        fainted: simMon.fainted,
+        active: activeSet.has(simMon),
+        shiny: Boolean(src?.shiny),
+      };
+    });
+
+    const playerActives = this.battle.p1.active
+      .map((m) => this.mapActiveMon(m, this.playerParty, this.battle.p1.pokemon))
+      .filter((x): x is BattleActiveMonView => Boolean(x));
+
+    const enemyActives = this.battle.p2.active
+      .map((m) => this.mapActiveMon(m, this.enemyParty, this.battle.p2.pokemon))
+      .filter((x): x is BattleActiveMonView => Boolean(x));
+
+    const fieldRaw = this.battle.field as unknown as {
+      weatherState?: { duration?: number };
+      weatherData?: { duration?: number };
+      terrainState?: { duration?: number };
+      terrainData?: { duration?: number };
+    };
+    const rawWeatherDur = fieldRaw.weatherState?.duration ?? fieldRaw.weatherData?.duration;
+    const rawTerrainDur = fieldRaw.terrainState?.duration ?? fieldRaw.terrainData?.duration;
+
+    return {
+      turn: this.battle.turn,
+      kind: this.config.kind,
+      doubles: this.doubles,
+      enemyName: this.config.enemyName,
+      outcome: this.outcome,
+      forceSwitch,
+      canCatch: this.config.kind === 'WILD' && !this.doubles && this.outcome === 'ONGOING' && !forceSwitch,
+      canRun: this.config.kind === 'WILD' && this.outcome === 'ONGOING' && !forceSwitch,
+      weather: String(this.battle.field.weather || ''),
+      weatherTurns: typeof rawWeatherDur === 'number' && rawWeatherDur > 0 ? rawWeatherDur : undefined,
+      terrain: String(this.battle.field.terrain || ''),
+      terrainTurns: typeof rawTerrainDur === 'number' && rawTerrainDur > 0 ? rawTerrainDur : undefined,
+      pseudoWeathers: extractTimedMap(
+        this.battle.field.pseudoWeather as unknown as Record<string, unknown>,
+        (id) => PSEUDO_WEATHER_ZH[id] ?? null
+      ),
+      playerSideEffects: extractTimedMap(
+        this.battle.p1.sideConditions as unknown as Record<string, unknown>,
+        (id) => translateSideCondition(id)
+      ),
+      enemySideEffects: extractTimedMap(
+        this.battle.p2.sideConditions as unknown as Record<string, unknown>,
+        (id) => translateSideCondition(id)
+      ),
+      playerHazards: Object.keys(this.battle.p1.sideConditions || {}).map(translateSideCondition),
+      enemyHazards: Object.keys(this.battle.p2.sideConditions || {}).map(translateSideCondition),
+      activeControlSlot,
+      playerActive: playerActives[activeControlSlot] ?? playerActives[0] ?? null,
+      enemyActive: enemyActives[0] ?? null,
+      playerActives,
+      enemyActives,
+      playerParty,
+      enemyPartyRemaining: this.battle.p2.pokemon.filter((p) => !p.fainted).length,
+      enemyPartyTotal: this.battle.p2.pokemon.length,
+      availableMoves,
+      logs: [...this.logs],
+      caughtMon: this.caughtMon,
+      expGainedTotal: this.expGainedTotal,
+      moneyReward: this.moneyReward,
+    };
+  }
+}
