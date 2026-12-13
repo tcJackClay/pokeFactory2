@@ -44,16 +44,12 @@ import {
   Crown,
   Dices,
   Droplets,
-  Eye,
-  FlaskConical,
   Hammer,
   PhoneCall,
   Play,
   Repeat2,
   Shield,
   ShoppingBag,
-  Skull,
-  SlidersHorizontal,
   Sparkles,
   Swords,
   X,
@@ -924,31 +920,26 @@ export function AdventureMapPage({
       (m) => m.currentHp < m.maxHp || Boolean(m.status) || m.moves.some((mv) => mv.pp < mv.maxPp)
     );
 
-    // 1a. BOSS Foyer Prep Hall
+    // 1a. BOSS Foyer Prep Hall (Game-first: single opponent panel, 3D .wf-btn prep strip, no stacked boxes)
     if (rType === 'BOSS' && !encounterConfirmed) {
-      const stageBadge = formatSubTypeZh(activeNodeData.node.subType) || `第${run.stage + 1}关 Boss`;
+      const stageBadge = formatSubTypeZh(activeNodeData.node.subType) || `第${run.stage + 1}关`;
       return (
-        <div className="relative flex h-full flex-col justify-between gap-3 bg-[var(--ui-canvas)] p-4 text-[var(--ui-text)]">
-          <div className="flex flex-1 flex-col gap-3 overflow-y-auto">
-            <div className="rounded-2xl border border-rose-500/45 bg-[var(--ui-surface)] p-4 shadow-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[10px] font-black text-rose-500">
-                  {stageBadge} · 战前备战厅
-                </span>
-                <span className="font-pixel-num text-[11px] font-bold text-amber-500">
-                  {enc.enemyTeam.length} 只阵容
-                </span>
-              </div>
-              <div className="mt-3 flex items-center gap-3">
-                <TrainerAvatar sprite={enc.trainerSprite} alt={enc.enemyName} variant="boss" className="h-16 w-16 rounded-2xl" />
-                <div className="min-w-0">
-                  <h2 className="truncate text-lg font-black text-[var(--ui-text)]">{enc.enemyName}</h2>
-                  {enc.specialtyType && (
-                    <div className="mt-1 flex items-center gap-1.5">
-                      <TypeBadge type={enc.specialtyType} size="xs" />
-                      <span className="text-[11px] text-[var(--ui-text-muted)]">专精属性</span>
-                    </div>
-                  )}
+        <div className="relative flex h-full flex-col justify-between gap-2.5 p-3 text-[var(--wf-ink)]">
+          <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto">
+            <div className="wf-panel flex items-center gap-3 p-3.5">
+              <TrainerAvatar sprite={enc.trainerSprite} alt={enc.enemyName} variant="boss" className="h-16 w-16 shrink-0 rounded-2xl" />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="wf-keep-white rounded-full bg-[#e11d48] px-2 py-0.5 text-[10px] font-black text-white">
+                    {stageBadge}
+                  </span>
+                  {enc.specialtyType && <TypeBadge type={enc.specialtyType} size="xs" />}
+                </div>
+                <div className="mt-1 flex items-baseline justify-between gap-2">
+                  <h2 className="truncate text-lg font-black text-[var(--wf-ink)]">{enc.enemyName}</h2>
+                  <span className="font-pixel-num shrink-0 text-xs font-black text-[#e0760c]">
+                    {enc.enemyTeam.length} 只
+                  </span>
                 </div>
               </div>
             </div>
@@ -959,7 +950,7 @@ export function AdventureMapPage({
                 type="button"
                 disabled={busyNodeAction || flaskCharges <= 0 || !needsHeal}
                 onClick={handleUseFlaskGlobal}
-                className="flex flex-col items-center justify-center gap-1 rounded-xl border border-sky-500/40 bg-sky-500/10 py-2.5 text-xs font-bold text-sky-500 active:scale-95 disabled:opacity-45"
+                className="wf-btn wf-btn-cyan h-12 flex-col gap-0.5 text-[11px]"
               >
                 <Droplets className="h-4 w-4" />
                 <span>水壶 {flaskCharges}/{flaskMax}</span>
@@ -968,18 +959,18 @@ export function AdventureMapPage({
                 type="button"
                 disabled={busyNodeAction || !needsHeal || run.money < 500}
                 onClick={handleBossPaidHeal}
-                className="flex flex-col items-center justify-center gap-1 rounded-xl border border-emerald-500/40 bg-emerald-500/10 py-2.5 text-xs font-bold text-emerald-500 active:scale-95 disabled:opacity-45"
+                className="wf-btn wf-btn-emerald h-12 flex-col gap-0.5 text-[11px]"
               >
                 <Coins className="h-4 w-4" />
-                <span>恢复 ₽500</span>
+                <span>满血 ₽500</span>
               </button>
               <button
                 type="button"
                 onClick={() => setPrepDrawerOpen(true)}
-                className="flex flex-col items-center justify-center gap-1 rounded-xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] py-2.5 text-xs font-bold text-[var(--ui-text)] active:scale-95"
+                className="wf-btn wf-btn-slate h-12 flex-col gap-0.5 text-[11px]"
               >
-                <Shield className="h-4 w-4 text-amber-500" />
-                <span>队伍整备</span>
+                <Shield className="h-4 w-4 text-[#e0760c]" />
+                <span>整备</span>
               </button>
             </div>
 
@@ -1000,7 +991,7 @@ export function AdventureMapPage({
                   disabled
                   badge={
                     idx === 0 ? (
-                      <span className="font-sans font-bold text-emerald-500">★ 首发</span>
+                      <span className="font-sans font-bold text-emerald-600">★ 首发</span>
                     ) : null
                   }
                 />
@@ -1011,9 +1002,10 @@ export function AdventureMapPage({
           <button
             type="button"
             onClick={() => setEncounterConfirmed(true)}
-            className="theme-keep-dark h-12 w-full shrink-0 rounded-xl border-b-[3px] border-rose-800 bg-[var(--ui-accent)] text-sm font-black text-white shadow active:translate-y-[1px] active:border-b"
+            className="wf-btn wf-btn-danger h-12 w-full shrink-0 gap-1.5 text-sm"
           >
-            踏入竞技场 · 开始 Boss 战
+            <Swords className="h-4 w-4" />
+            <span>开始 Boss 战</span>
           </button>
 
           {prepDrawerOpen && profile && (
@@ -1030,22 +1022,25 @@ export function AdventureMapPage({
 
     // 1b. BATTLE_SIM Pre-Battle 3-Way Wager Card
     if (rType === 'BATTLE_SIM' && !encounterConfirmed) {
-      const wagers: Array<{ id: 'money' | 'held_item' | 'iv_boost'; title: string; desc: string }> = [
-        { id: 'held_item', title: '押注携带物', desc: '胜出获随机战术携带物 ×1 + ₽400' },
-        { id: 'money', title: '押注赏金', desc: '胜出获 ₽1200 高额奖金' },
-        { id: 'iv_boost', title: '押注特训', desc: '胜出令首发 2 项个体值拉满 31 + ₽300' },
+      const wagers: Array<{ id: 'money' | 'held_item' | 'iv_boost'; title: string; reward: string; itemKey: string }> = [
+        { id: 'held_item', title: '携带物', reward: '战术携带物 ×1 + ₽400', itemKey: 'leftovers' },
+        { id: 'money', title: '赏金', reward: '₽1,200', itemKey: 'amulet-coin' },
+        { id: 'iv_boost', title: '特训', reward: '2 项个体 31 + ₽300', itemKey: 'bottle-cap' },
       ];
       return (
-        <div className="flex h-full flex-col justify-between gap-3 bg-[var(--ui-canvas)] p-4 text-[var(--ui-text)]">
-          <div className="flex flex-col gap-3">
-            <div className="rounded-2xl border border-orange-500/45 bg-[var(--ui-surface)] p-4 shadow-xs">
-              <span className="rounded-full bg-orange-500/15 px-2.5 py-0.5 text-[10px] font-black text-orange-500">
-                对战模拟 · 3v3 零风险租借战
-              </span>
-              <h2 className="mt-2 text-base font-black text-[var(--ui-text)]">{enc.enemyName}</h2>
-              <p className="mt-1 text-xs text-[var(--ui-text-secondary)]">
-                使用系统租借队出战，战败不扣真实队友状态。请先选择胜出押注：
-              </p>
+        <div className="flex h-full flex-col justify-between gap-3 p-3 text-[var(--wf-ink)]">
+          <div className="flex flex-col gap-2.5">
+            <div className="wf-panel flex items-center justify-between gap-2 p-3.5">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="wf-keep-white rounded-full bg-[#ff9421] px-2 py-0.5 text-[10px] font-black text-white">
+                    3v3 租借战
+                  </span>
+                  <span className="text-[11px] font-bold text-[var(--wf-ink-muted)]">零风险</span>
+                </div>
+                <h2 className="mt-1 truncate text-base font-black text-[var(--wf-ink)]">{enc.enemyName}</h2>
+              </div>
+              <Swords className="h-6 w-6 shrink-0 text-[#ff9421]" />
             </div>
             <div className="flex flex-col gap-2">
               {wagers.map((w) => {
@@ -1055,14 +1050,15 @@ export function AdventureMapPage({
                     key={w.id}
                     type="button"
                     onClick={() => setBattleSimWager(w.id)}
-                    className={`rounded-2xl border p-3.5 text-left transition ${
-                      active
-                        ? 'border-orange-400 bg-orange-500/12 ring-1 ring-orange-400/40'
-                        : 'border-[var(--ui-border)] bg-[var(--ui-surface)]'
+                    className={`wf-panel flex items-center gap-3 p-3 text-left transition active:scale-[0.99] ${
+                      active ? '!border-[#ff9421] ring-2 ring-[#ff9421]/30' : ''
                     }`}
                   >
-                    <div className="text-sm font-extrabold text-[var(--ui-text)]">{w.title}</div>
-                    <div className="mt-0.5 text-xs text-[var(--ui-text-secondary)]">{w.desc}</div>
+                    <ItemSprite itemKey={w.itemKey} alt={w.title} className="h-8 w-8 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-black text-[var(--wf-ink)]">{w.title}</div>
+                      <div className="font-pixel-num text-xs font-bold text-[#e0760c]">{w.reward}</div>
+                    </div>
                   </button>
                 );
               })}
@@ -1080,14 +1076,14 @@ export function AdventureMapPage({
                   moneyDelta: 0,
                 })
               }
-              className="h-11 rounded-xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] text-xs font-bold text-[var(--ui-text-secondary)]"
+              className="wf-btn wf-btn-slate h-11 text-xs"
             >
-              放弃离开
+              离开
             </button>
             <button
               type="button"
               onClick={() => setEncounterConfirmed(true)}
-              className="theme-keep-dark h-11 rounded-xl border-b-[3px] border-orange-700 bg-orange-500 text-xs font-black text-slate-950 active:translate-y-[1px] active:border-b"
+              className="wf-btn wf-btn-gold h-11 text-xs"
             >
               开始模拟战
             </button>
@@ -1102,24 +1098,22 @@ export function AdventureMapPage({
       const leadDex = leadEnemy ? getDexSpeciesById(leadEnemy.speciesId) : undefined;
       const isLegend = rType === 'LEGENDARY';
       return (
-        <div className="relative flex h-full flex-col justify-between gap-3 bg-[var(--ui-canvas)] p-4 text-[var(--ui-text)]">
-          <div className="flex flex-col gap-3">
+        <div className="relative flex h-full flex-col justify-between gap-3 p-3 text-[var(--wf-ink)]">
+          <div className="flex flex-col gap-2.5">
             <div
-              className={`rounded-2xl border p-5 text-center shadow-xs ${
-                isLegend
-                  ? 'border-amber-400/55 bg-amber-500/10'
-                  : 'border-teal-500/45 bg-[var(--ui-surface)]'
+              className={`wf-panel p-4 text-center ${
+                isLegend ? '!border-[#f59e0b]' : '!border-[#1fc3b3]'
               }`}
             >
               <span
-                className={`rounded-full px-2.5 py-0.5 text-[10px] font-black ${
-                  isLegend ? 'bg-amber-500/20 text-amber-500' : 'bg-teal-500/15 text-teal-500'
+                className={`wf-keep-white rounded-full px-2.5 py-0.5 text-[10px] font-black text-white ${
+                  isLegend ? 'bg-[#f59e0b]' : 'bg-[#1fc3b3]'
                 }`}
               >
                 {isLegend ? '传说遭遇' : '野生巢穴'}
               </span>
               {leadEnemy && (
-                <div className="mt-3 flex flex-col items-center">
+                <div className="mt-2 flex flex-col items-center">
                   <PokemonSprite
                     speciesId={leadEnemy.speciesId}
                     dexNum={leadEnemy.dexNum}
@@ -1127,10 +1121,10 @@ export function AdventureMapPage({
                     variant="sky-gen9"
                     className="animate-sprite-idle h-28 w-28 object-contain drop-shadow-lg"
                   />
-                  <h2 className="mt-1 text-lg font-black text-[var(--ui-text)]">
+                  <h2 className="mt-1 text-lg font-black text-[var(--wf-ink)]">
                     {leadEnemy.shiny ? '★ ' : ''}
                     {getSpeciesZh(leadEnemy.speciesId, leadEnemy.name)}
-                    <span className="font-pixel-num ml-1.5 text-sm text-amber-500">Lv.{leadEnemy.level}</span>
+                    <span className="font-pixel-num ml-1.5 text-sm text-[#e0760c]">Lv.{leadEnemy.level}</span>
                   </h2>
                   <div className="mt-1.5 flex flex-wrap justify-center gap-1">
                     {(leadDex?.types ?? []).map((t) => (
@@ -1146,7 +1140,7 @@ export function AdventureMapPage({
                 type="button"
                 disabled={busyNodeAction || flaskCharges <= 0 || !needsHeal}
                 onClick={handleUseFlaskGlobal}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/10 text-xs font-bold text-sky-500 disabled:opacity-45"
+                className="wf-btn wf-btn-cyan h-10 gap-1.5 text-xs"
               >
                 <Droplets className="h-4 w-4" />
                 <span>水壶 {flaskCharges}/{flaskMax}</span>
@@ -1154,10 +1148,10 @@ export function AdventureMapPage({
               <button
                 type="button"
                 onClick={() => setPrepDrawerOpen(true)}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] text-xs font-bold text-[var(--ui-text)]"
+                className="wf-btn wf-btn-slate h-10 gap-1.5 text-xs"
               >
-                <Shield className="h-4 w-4 text-emerald-500" />
-                <span>队伍整备</span>
+                <Shield className="h-4 w-4 text-[#14998c]" />
+                <span>整备</span>
               </button>
             </div>
           </div>
@@ -1174,14 +1168,14 @@ export function AdventureMapPage({
                   moneyDelta: 0,
                 })
               }
-              className="h-11 rounded-xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] text-xs font-bold text-[var(--ui-text-secondary)]"
+              className="wf-btn wf-btn-slate h-11 text-xs"
             >
-              绕行离开
+              绕行
             </button>
             <button
               type="button"
               onClick={() => setEncounterConfirmed(true)}
-              className="theme-keep-dark h-11 rounded-xl border-b-[3px] border-rose-800 bg-[var(--ui-accent)] text-xs font-black text-white active:translate-y-[1px] active:border-b"
+              className={`wf-btn h-11 text-xs ${isLegend ? 'wf-btn-gold' : 'wf-btn-cyan'}`}
             >
               发起遭遇
             </button>
@@ -2078,7 +2072,7 @@ export function AdventureMapPage({
     );
   }
 
-  // 4. Victory / Defeat Summary View
+  // 4. Victory / Defeat Summary View (Single flat .wf-panel, zero nested boxes)
   if (run && run.status !== 'ACTIVE') {
     const isWin = run.status === 'VICTORY';
     const settlement = run.settlement;
@@ -2096,73 +2090,63 @@ export function AdventureMapPage({
               <Crown className="h-6 w-6" />
             </div>
             <h2 className="mt-2 text-lg font-black text-[var(--wf-ink)]">
-              {isWin ? '恭喜通关！荣登名人堂！' : '冒险结算 · 返回城镇'}
+              {isWin ? '荣登名人堂！' : '冒险结算'}
             </h2>
-            <p className="mt-0.5 text-[11px] font-bold text-[var(--wf-muted)]">
-              种子：{run.seed}
-            </p>
           </div>
 
-          <dl className="grid grid-cols-3 gap-2">
-            <div className="wf-card p-2">
-              <dt className="text-[10px] font-bold text-[var(--wf-muted)]">获得徽章</dt>
+          <dl className="grid grid-cols-3 divide-x divide-[var(--wf-border-card)] border-t border-[var(--wf-border-card)] pt-3">
+            <div>
+              <dt className="text-[10px] font-bold text-[var(--wf-ink-muted)]">徽章</dt>
               <dd className="font-pixel-num mt-0.5 text-base font-black text-[#d97706]">{run.badges}</dd>
             </div>
-            <div className="wf-card p-2">
-              <dt className="text-[10px] font-bold text-[var(--wf-muted)]">胜场</dt>
+            <div>
+              <dt className="text-[10px] font-bold text-[var(--wf-ink-muted)]">胜场</dt>
               <dd className="font-pixel-num mt-0.5 text-base font-black text-[#0f9d8e]">{run.stats.battlesWon}</dd>
             </div>
-            <div className="wf-card p-2">
-              <dt className="text-[10px] font-bold text-[var(--wf-muted)]">收服宝可梦</dt>
+            <div>
+              <dt className="text-[10px] font-bold text-[var(--wf-ink-muted)]">收服</dt>
               <dd className="font-pixel-num mt-0.5 text-base font-black text-[#0284c7]">{run.stats.monsCaught}</dd>
             </div>
           </dl>
 
           {settlement && (
-            <div className="wf-card flex flex-col gap-2 border-[#1fc3b3]/45 bg-[#f0fdfa] p-3 text-left">
+            <div className="flex flex-col gap-2 border-t border-[var(--wf-border-card)] pt-3 text-left">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-black text-[#0f766e]">
-                  城镇带回奖励
-                </span>
-                <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-extrabold text-[var(--wf-muted)]">
-                  探索 {settlement.roomsCleared} 房 · ×₽{settlement.difficultyRate}
+                <span className="text-xs font-black text-[#0f766e]">城镇奖励</span>
+                <span className="font-pixel-num text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                  {settlement.roomsCleared} 房 · ×₽{settlement.difficultyRate}
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-lg border border-[#d6e4ed] bg-white px-2 py-1.5">
-                  <div className="text-[9.5px] font-bold text-[var(--wf-muted)]">城镇资金</div>
+              <div className="grid grid-cols-3 divide-x divide-[var(--wf-border-card)] text-center">
+                <div className="px-1">
+                  <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">资金</div>
                   <div className="font-pixel-num text-sm font-black text-[#d97706]">
                     +₽{settlement.hubMoneyAwarded.toLocaleString()}
                   </div>
                 </div>
-                <div className="rounded-lg border border-[#d6e4ed] bg-white px-2 py-1.5">
-                  <div className="text-[9.5px] font-bold text-[var(--wf-muted)]">建材补给</div>
+                <div className="px-1">
+                  <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">建材</div>
                   <div className="font-pixel-num text-sm font-black text-[#0f9d8e]">
                     +{settlement.buildingSuppliesAwarded}
                   </div>
                 </div>
-                <div className="rounded-lg border border-[#d6e4ed] bg-white px-2 py-1.5">
-                  <div className="text-[9.5px] font-bold text-[var(--wf-muted)]">综合评分</div>
+                <div className="px-1">
+                  <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">评分</div>
                   <div className="font-pixel-num text-sm font-black text-[#0284c7]">
                     {settlement.score.toLocaleString()}
                   </div>
                 </div>
               </div>
-              {!isWin && settlement.hubMoneyAwarded === 0 && (
-                <p className="text-[10.5px] font-bold text-[var(--wf-muted)]">
-                  本局尚未取得探索推进（0 房间 / 0 胜场），未触发中途城镇奖励。
-                </p>
-              )}
             </div>
           )}
 
           {run.party.length > 0 && (
-            <div className="flex flex-wrap justify-center gap-2">
+            <div className="flex flex-wrap justify-center gap-3 border-t border-[var(--wf-border-card)] pt-3">
               {run.party.map((m) => (
-                <div key={m.uid} className="wf-card flex flex-col items-center p-2">
+                <div key={m.uid} className="flex flex-col items-center">
                   <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} variant="sky-gen9" className="h-11 w-11" />
                   <span className="text-[10px] font-extrabold text-[var(--wf-ink)]">{getSpeciesZh(m.speciesId, m.name)}</span>
-                  <span className="font-pixel-num text-[9px] font-bold text-[var(--wf-muted)]">Lv.{m.level}</span>
+                  <span className="font-pixel-num text-[9px] font-bold text-[var(--wf-ink-muted)]">Lv.{m.level}</span>
                 </div>
               ))}
             </div>
@@ -2177,7 +2161,7 @@ export function AdventureMapPage({
               onClick={handleStartVictoryLap}
               className="wf-btn wf-btn-gold h-11 w-full text-sm disabled:opacity-50"
             >
-              🏆 开启胜利圈（第 {(run.victoryLapCount ?? 0) + 1} 圈）
+              开启胜利圈（第 {(run.victoryLapCount ?? 0) + 1} 圈）
             </button>
           )}
           <button
@@ -2185,14 +2169,14 @@ export function AdventureMapPage({
             onClick={handleAbandonRun}
             className="wf-btn wf-btn-emerald h-11 w-full text-sm"
           >
-            返回城镇开启新冒险
+            返回城镇
           </button>
         </div>
       </div>
     );
   }
 
-  // 5. No Active Run -> Clean Adventure Departure Gate (Configuration lives in Town tab)
+  // 5. No Active Run -> Clean Game-First Adventure Departure Gate (Zero stacked boxes, icon + short labels)
   if (!run) {
     const selectedStarterMeta = starterPool.find((s) => s.id === starterId) ?? starterPool[0];
     const activeCampaign = getCampaignById(launchConfig.campaignId);
@@ -2212,19 +2196,14 @@ export function AdventureMapPage({
       (activeCampaign.starterLevelOverride ?? 10) +
       (hasHubUpgrade(profile?.hubUpgrades, 'town_square_school') ? 1 : 0) +
       (hasHubUpgrade(profile?.hubUpgrades, 'town_daycare_exp') ? 1 : 0);
-    const activeStarterLabel = selectedStarterMeta
-      ? `${selectedStarterMeta.shiny ? '★ ' : ''}${selectedStarterMeta.zhName}`
-      : '未领养';
 
     return (
       <div className="relative flex h-full flex-col text-[var(--wf-ink)]">
         {/* Scrollable Departure Gate Content */}
         <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto px-3 pb-4 pt-2.5">
-          {/* Adventure Quest Header Ribbon (QuestListPage style) */}
+          {/* Compact Campaign Banner (No redundant eyebrow or duplicated subtitle) */}
           <WfBanner
-            eyebrow="ADVENTURE · 冒险入口"
             title={activeCampaign.nameZh}
-            subtitle={`${diffLabelZh} · ${launchConfig.battleFormat === 'DOUBLES' ? '双打 2v2' : '单打 1v1'} · 赏金 ${bountyMult.toFixed(2)}x`}
             rightSlot={
               <button
                 type="button"
@@ -2232,32 +2211,28 @@ export function AdventureMapPage({
                 className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1.5 text-[10.5px]"
               >
                 <Hammer className="mr-1 h-3 w-3" />
-                城镇整备
+                城镇
               </button>
             }
           />
 
-          {/* Hero Partner Showcase Stage (Before Embarking: ONLY owned PC Box Partner) */}
+          {/* Hero Partner Stage (Single .wf-panel, internal dividers only — zero nested bordered boxes) */}
           <div className="wf-panel relative overflow-hidden p-3.5">
             {!profileHydrated ? (
               <div className="py-8 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                正在读取训练家搭档档案…
+                读取档案中…
               </div>
             ) : needsFirstAdopt ? (
               <div className="flex flex-col items-center gap-2.5 py-4 text-center">
-                <span className="wf-keep-white rounded-full bg-[#ff9421] px-3 py-0.5 text-[10px] font-black text-white">
-                  出发前必做 · 领养首位搭档
-                </span>
-                <p className="max-w-[260px] text-xs font-bold leading-relaxed text-[var(--wf-ink-muted)]">
-                  按原版绿宝石肉鸽规则，需先在博士处从 3 颗属性克制精灵球中领养首位搭档，才能踏出冒险大门。
-                </p>
+                <ItemSprite itemKey="poke-ball" alt="精灵球" className="h-12 w-12" />
+                <div className="text-sm font-black text-[var(--wf-ink)]">领养首位搭档</div>
                 <button
                   type="button"
                   onClick={() => setFirstAdoptOpen(true)}
-                  className="wf-btn wf-btn-gold mt-1 h-10 gap-1.5 px-5 text-xs"
+                  className="wf-btn wf-btn-gold h-10 gap-1.5 px-5 text-xs"
                 >
                   <Dices className="h-4 w-4" />
-                  <span>领养首位搭档宝可梦</span>
+                  <span>领取搭档</span>
                 </button>
               </div>
             ) : (
@@ -2265,10 +2240,10 @@ export function AdventureMapPage({
                 <div className="relative z-10 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <span className="wf-keep-white rounded-full bg-[#1fc3b3] px-2.5 py-0.5 text-[10px] font-black text-white">
-                      ★ 搭档宝可梦
+                      搭档
                     </span>
-                    <span className="wf-pill font-pixel-num px-2 py-0.5 text-[9.5px] font-black text-[#14998c]">
-                      入场 Lv.{entryStartLevel}
+                    <span className="font-pixel-num text-[11px] font-black text-[#14998c]">
+                      Lv.{entryStartLevel}
                     </span>
                   </div>
                   <button
@@ -2279,7 +2254,7 @@ export function AdventureMapPage({
                     }}
                     className="wf-btn wf-btn-slate !rounded-lg gap-0.5 px-2.5 py-1 text-[10.5px]"
                   >
-                    <span>更换搭档</span>
+                    <span>更换</span>
                     <ChevronRight className="h-3.5 w-3.5" />
                   </button>
                 </div>
@@ -2329,8 +2304,8 @@ export function AdventureMapPage({
                           </span>
                         )}
                         {selectedStarterMeta.ivTotal !== null && (
-                          <span className="wf-pill font-pixel-num px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
-                            IV {selectedStarterMeta.ivTotal}/186
+                          <span className="font-pixel-num text-[10.5px] font-black text-[#e0760c]">
+                            IV {selectedStarterMeta.ivTotal}
                           </span>
                         )}
                       </div>
@@ -2338,9 +2313,9 @@ export function AdventureMapPage({
                   </div>
                 )}
 
-                {/* Quick 6 Partner Shortcuts */}
+                {/* Quick Partner Strip (Flat borderless chips, separated by clean divider) */}
                 {starterPool.length > 1 && (
-                  <div className="no-scrollbar relative z-10 mt-2 flex gap-1.5 overflow-x-auto pb-0.5">
+                  <div className="no-scrollbar relative z-10 mt-2.5 flex gap-1.5 overflow-x-auto border-t border-[var(--wf-border-card)] pt-2.5">
                     {starterPool.slice(0, 6).map((sp) => {
                       const active = selectedStarterMeta?.id === sp.id;
                       return (
@@ -2348,10 +2323,10 @@ export function AdventureMapPage({
                           key={sp.id}
                           type="button"
                           onClick={() => void handleSelectOwnedSlot('starter', sp.id)}
-                          className={`wf-card wf-card-interactive flex shrink-0 items-center gap-1 px-2 py-1 text-[11px] font-black ${
+                          className={`flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-black transition ${
                             active
-                              ? '!border-[#1fc3b3] bg-[#e6faf7] text-[#127a70]'
-                              : 'text-[var(--wf-ink-muted)]'
+                              ? 'bg-[#e6faf7] text-[#127a70] ring-1 ring-[#1fc3b3]'
+                              : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
                           }`}
                         >
                           <PokemonSprite
@@ -2368,9 +2343,9 @@ export function AdventureMapPage({
                   </div>
                 )}
 
-                {/* 2nd Partner Slot (Always editable in DOUBLES or when Daycare Partner upgrade is built) */}
+                {/* 2nd Partner Row (Clean divider row inside the same panel — no nested box) */}
                 {allowSecondPartner && (
-                  <div className="wf-card relative z-10 mt-2.5 flex items-center justify-between gap-2 !border-[#ff9421]/65 px-2.5 py-2 text-[11px]">
+                  <div className="relative z-10 mt-2.5 flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2.5 text-[11px]">
                     {selectedPartnerMeta ? (
                       <>
                         <div className="flex min-w-0 items-center gap-2">
@@ -2379,15 +2354,15 @@ export function AdventureMapPage({
                             dexNum={selectedPartnerMeta.dexNum || undefined}
                             shiny={selectedPartnerMeta.shiny}
                             variant="gen5"
-                            className="h-7 w-7 shrink-0"
+                            className="h-8 w-8 shrink-0"
                           />
                           <div className="min-w-0">
                             <div className="truncate font-black text-[#e0760c]">
-                              第 2 搭档：{selectedPartnerMeta.shiny ? '★ ' : ''}
+                              {selectedPartnerMeta.shiny ? '★ ' : ''}
                               {selectedPartnerMeta.zhName}
                             </div>
-                            <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
-                              {launchConfig.battleFormat === 'DOUBLES' ? '双打 2v2 出战位' : '培育屋同伴槽'} · 入场 Lv.{entryStartLevel}
+                            <div className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                              同行搭档 · Lv.{entryStartLevel}
                             </div>
                           </div>
                         </div>
@@ -2413,17 +2388,11 @@ export function AdventureMapPage({
                       </>
                     ) : (
                       <>
-                        <div className="min-w-0">
-                          <div className="font-black text-[#e0760c]">
-                            {launchConfig.battleFormat === 'DOUBLES' ? '双打第 2 出战位（未指定）' : '培育屋第 2 搭档槽（空）'}
-                          </div>
-                          <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
-                            {starterPool.length > 1
-                              ? '可直接从电脑挑选第 2 只搭档同行'
-                              : launchConfig.battleFormat === 'DOUBLES'
-                                ? `仅持有 1 只，出发将自动临时补位 Lv.${entryStartLevel} 协力伙伴`
-                                : '收服更多宝可梦后可带第 2 搭档开局'}
-                          </div>
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="font-black text-[#e0760c]">同行搭档</span>
+                          <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                            {launchConfig.battleFormat === 'DOUBLES' && starterPool.length <= 1 ? '自动补位' : '空位'}
+                          </span>
                         </div>
                         {starterPool.length > 1 && (
                           <button
@@ -2434,7 +2403,7 @@ export function AdventureMapPage({
                             }}
                             className="wf-btn wf-btn-gold shrink-0 !rounded-lg px-2.5 py-1 text-[10px]"
                           >
-                            选择搭档
+                            选择
                           </button>
                         )}
                       </>
@@ -2446,65 +2415,74 @@ export function AdventureMapPage({
           </div>
 
           {launchError && (
-            <div className="wf-card !border-[#fb7185] px-3 py-2 text-xs font-bold text-[#be123c]">
+            <div className="wf-panel !border-[#fb7185] px-3 py-2 text-xs font-bold text-[#be123c]">
               {launchError}
             </div>
           )}
 
-          {/* Current Town Configuration Readout Card */}
+          {/* Compact Icon-Driven Run Parameters (Single .wf-panel, zero nested boxes) */}
           <div className="wf-panel p-3">
-            <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2">
-              <div className="flex items-center gap-1.5">
-                <SlidersHorizontal className="h-4 w-4 text-[#14998c]" />
-                <span className="text-xs font-black text-[var(--wf-ink)]">当前出发配置</span>
-              </div>
-              <span className="wf-pill font-pixel-num px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
-                设施 {(profile?.hubUpgrades?.length ?? 0)}/{HUB_UPGRADES_CATALOG.length}
-              </span>
-            </div>
-
-            <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
-              <div className="wf-card px-2.5 py-2">
-                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">难度 / 赛制</div>
-                <div className="mt-0.5 font-black text-[var(--wf-ink)]">
-                  {diffLabelZh} · {launchConfig.battleFormat === 'DOUBLES' ? '双打' : '单打'}
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 text-xs">
+              <div className="flex items-center gap-2">
+                <Swords className="h-4 w-4 shrink-0 text-[#e11d48]" />
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">难度 / 赛制</div>
+                  <div className="truncate font-black text-[var(--wf-ink)]">
+                    {diffLabelZh} · {launchConfig.battleFormat === 'DOUBLES' ? '双打' : '单打'}
+                  </div>
                 </div>
               </div>
-              <div className="wf-card px-2.5 py-2">
-                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">主题战役</div>
-                <div className="mt-0.5 truncate font-black text-[#e0760c]">{activeCampaign.nameZh}</div>
+              <div className="flex items-center gap-2">
+                <Coins className="h-4 w-4 shrink-0 text-[#f59e0b]" />
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">赏金 / 设施</div>
+                  <div className="font-pixel-num truncate font-black text-[#e0760c]">
+                    {bountyMult.toFixed(2)}× · {(profile?.hubUpgrades?.length ?? 0)}/{HUB_UPGRADES_CATALOG.length}
+                  </div>
+                </div>
               </div>
-              <div className="wf-card px-2.5 py-2">
-                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">生态图鉴</div>
-                <div className="mt-0.5 truncate font-black text-[#0284c7]">{activeDexVariant.nameZh}</div>
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 shrink-0 text-[#0284c7]" />
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">图鉴池</div>
+                  <div className="truncate font-black text-[#0284c7]">{activeDexVariant.nameZh}</div>
+                </div>
               </div>
-              <div className="wf-card px-2.5 py-2">
-                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">护符 / 诅咒 / 水壶</div>
-                <div className="font-pixel-num mt-0.5 font-black text-[#14998c]">
-                  {launchConfig.selectedCharms.length}符 · {launchConfig.selectedCurses.length}咒 · {maxFlask}壶
+              <div className="flex items-center gap-2">
+                <Droplets className="h-4 w-4 shrink-0 text-[#14998c]" />
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">水壶 / 护符 / 诅咒</div>
+                  <div className="font-pixel-num truncate font-black text-[#14998c]">
+                    {maxFlask} · {launchConfig.selectedCharms.length}符 · {launchConfig.selectedCurses.length}咒
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div className="mt-2 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-              {launchConfig.releaseOnFaint ? '濒死永久离队' : '休闲模式'}
-              {launchConfig.expAll ? ' · 全队经验共享' : ''}
-              {launchConfig.overLevel ? ' · 允许超上限' : ''}
-            </div>
+            {(launchConfig.releaseOnFaint || launchConfig.expAll || launchConfig.overLevel) && (
+              <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
+                {launchConfig.releaseOnFaint && (
+                  <span className="rounded-full bg-[#ffe4e6] px-2 py-0.5 text-[10px] font-black text-[#be123c]">
+                    濒死放生
+                  </span>
+                )}
+                {launchConfig.expAll && (
+                  <span className="rounded-full bg-[#e6faf7] px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
+                    全队经验
+                  </span>
+                )}
+                {launchConfig.overLevel && (
+                  <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[10px] font-black text-[#b45309]">
+                    允许超限
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Sticky Bottom Launch Bar (World Flipper Signature Gold CTA) */}
+        {/* Sticky Bottom Launch Bar */}
         <div className="shrink-0 border-t-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-3.5 py-2.5">
-          <div className="mb-1.5 flex items-center justify-between text-[11px]">
-            <span className="truncate font-bold text-[var(--wf-ink-muted)]">
-              出战：<strong className="font-black text-[#14998c]">{activeStarterLabel}</strong>
-              {selectedPartnerMeta ? ` + ${selectedPartnerMeta.zhName}` : ''} · {diffLabelZh}
-            </span>
-            <span className="font-pixel-num shrink-0 font-black text-[#e0760c]">
-              赏金 {bountyMult.toFixed(2)}x
-            </span>
-          </div>
           <button
             type="button"
             disabled={loading || !profileHydrated}
@@ -2515,9 +2493,9 @@ export function AdventureMapPage({
           >
             <Play className="h-4 w-4 fill-current" />
             {loading
-              ? '正在生成冒险路径…'
+              ? '生成路径中…'
               : needsFirstAdopt
-                ? '先领养首位搭档宝可梦'
+                ? '领养首位搭档'
                 : '出发冒险！'}
           </button>
         </div>
@@ -2533,15 +2511,13 @@ export function AdventureMapPage({
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between gap-2">
-                <div>
+                <div className="flex items-center gap-2">
                   <h3 className="text-sm font-black text-[var(--wf-ink)]">
-                    {pickerTargetSlot === 'partner'
-                      ? `选择同行搭档（电脑 ${starterPool.length} 种）`
-                      : `选择搭档宝可梦（电脑 ${starterPool.length} 种）`}
+                    {pickerTargetSlot === 'partner' ? '选择同行搭档' : '选择搭档'}
                   </h3>
-                  <p className="text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                    选择后自动同步至城镇与电脑 · 入场统一重置为 Lv.{entryStartLevel}
-                  </p>
+                  <span className="font-pixel-num rounded-full bg-[#e6faf7] px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
+                    Lv.{entryStartLevel}
+                  </span>
                 </div>
                 <button
                   type="button"
@@ -2575,8 +2551,8 @@ export function AdventureMapPage({
               />
 
               {safariZoneTab === 'legends' && !hasHubUpgrade(profile?.hubUpgrades, 'hub_safari_legends') && (
-                <div className="wf-card mt-2 !border-[#ff9421]/65 px-3 py-2 text-[11px] font-bold text-[#e0760c]">
-                  前往「城镇 → 原野区」升级传说洞窟，或捕获传说宝可梦后解锁。
+                <div className="mt-2 text-[11px] font-bold text-[#e0760c]">
+                  城镇建造传说洞窟或捕获传说后解锁
                 </div>
               )}
 
@@ -2585,7 +2561,7 @@ export function AdventureMapPage({
                   type="search"
                   value={starterQuery}
                   onChange={(e) => setStarterQuery(e.target.value)}
-                  placeholder="搜索原野区伙伴（中文名 / 属性 / 编号）"
+                  placeholder="搜索名称 / 属性 / 编号"
                   className="h-9 w-full rounded-xl border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-3 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none"
                 />
                 {starterTypes.length > 1 && (
@@ -2599,7 +2575,7 @@ export function AdventureMapPage({
                           : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                       }`}
                     >
-                      全部属性
+                      全部
                     </button>
                     {starterTypes.map((t) => (
                       <button
@@ -2626,10 +2602,8 @@ export function AdventureMapPage({
                   );
                   if (zoneList.length === 0) {
                     return (
-                      <div className="wf-card col-span-3 border-dashed py-8 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                        {safariZoneTab === 'legends'
-                          ? '传说洞窟暂无栖息宝可梦，去冒险收服传说宝可梦吧！'
-                          : '未找到匹配的原野区搭档'}
+                      <div className="col-span-3 py-8 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
+                        {safariZoneTab === 'legends' ? '暂无传说宝可梦' : '无匹配搭档'}
                       </div>
                     );
                   }
@@ -2649,8 +2623,8 @@ export function AdventureMapPage({
                           void handleSelectOwnedSlot(pickerTargetSlot, sp.id);
                           setStarterPickerOpen(false);
                         }}
-                        className={`wf-card wf-card-interactive relative flex flex-col items-center p-2 disabled:opacity-45 ${
-                          active ? '!border-[#1fc3b3] ring-2 ring-[#1fc3b3]/30' : ''
+                        className={`relative flex flex-col items-center rounded-xl bg-[var(--wf-bg-card)] p-2 transition active:scale-95 disabled:opacity-45 ${
+                          active ? 'ring-2 ring-[#1fc3b3]' : ''
                         }`}
                       >
                         <div className="absolute left-1.5 top-1.5">
@@ -2677,7 +2651,7 @@ export function AdventureMapPage({
                         <span className="mt-1 truncate text-xs font-black text-[var(--wf-ink)]">{sp.zhName}</span>
                         <span className="mt-0.5 text-[9px] font-bold text-[var(--wf-ink-muted)]">
                           {sp.nature ? getNatureZh(sp.nature) : sp.types.map((t) => getTypeZh(t)).join('/')}
-                          {sp.ivTotal !== null ? ` · IV ${sp.ivTotal}` : ''}
+                          {sp.ivTotal !== null ? ` · ${sp.ivTotal}` : ''}
                         </span>
                       </button>
                     );
@@ -2821,9 +2795,9 @@ export function AdventureMapPage({
       {confirmAbandon && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f172a]/55 p-4 backdrop-blur-[2px]">
           <div className="wf-panel w-full max-w-xs p-4 text-[var(--wf-ink)]">
-            <h3 className="text-sm font-black">确认放弃本次冒险？</h3>
-            <p className="mt-1.5 text-xs font-medium leading-relaxed text-[var(--wf-ink-muted)]">
-              当前阶段（{stageLabel}）进度将清空，已收服的原野区图鉴与成就永久保留。
+            <h3 className="text-sm font-black">放弃本次冒险？</h3>
+            <p className="mt-1.5 text-xs font-medium text-[var(--wf-ink-muted)]">
+              清空 {stageLabel} 进度（图鉴与成就保留）
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button
