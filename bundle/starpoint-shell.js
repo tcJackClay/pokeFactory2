@@ -1,9 +1,9 @@
 /* ============================================================================
- * PokeFactory Starpoint Shell Enhancer (Single-Row Capsule Topbar)
- *   - All topbar info displayed in one single horizontal row of uniform capsules
- *   - Gold formatted as "货币符号 + 金额 + K" (e.g. ₽1842K, ₽12.5K, ₽850)
- *   - Poké Ball count pill placed right inside the topbar single-row capsule strip
- *   - Rocket Honor Coin pill & Poké Ball pill click -> Rocket HQ
+ * PokeFactory Starpoint Shell Enhancer (Option A: Overlapping-Icon Capsules)
+ *   - Poké Ball, Gold & Rocket Honor Coin each float a crisp 20px icon on the
+ *     left rim of a pure-number capsule (zero cramped inner icons/symbols)
+ *   - Gold formatted compactly with uppercase K (e.g. 1842K, 12.5K, 850)
+ *   - Rocket Honor Coin & Poké Ball pills click -> Rocket HQ
  * ============================================================================ */
 (function (global) {
   'use strict';
@@ -26,50 +26,73 @@
     return `${m}M`;
   }
 
-  function ensureBallPill() {
+  function ensureTopbarPills() {
     if (typeof document === 'undefined') return null;
     const wallet = document.querySelector('#topbar .side-wallet');
     if (!wallet) return null;
-    // Clean legacy ball row if previously attached under .tb-who
+
+    // Clean any legacy injected nodes
     document.querySelector('#topbar .tb-who #wf-tb-balls')?.remove();
-    let pill = wallet.querySelector('#wf-tb-ball-pill');
-    if (!pill) {
-      pill = document.createElement('button');
-      pill.type = 'button';
-      pill.id = 'wf-tb-ball-pill';
-      pill.className = 'side-money wf-tb-ball-pill';
-      pill.innerHTML = `<img src="assets/items/poke-ball.png" alt=""><b id="wf-tb-btxt">99/99</b>`;
-      pill.onclick = (ev) => {
+    document.getElementById('wf-tb-quota')?.remove();
+    document.getElementById('wf-tb-coins')?.remove();
+    document.getElementById('wf-onboard-ribbon')?.remove();
+
+    // Ensure gold pill has its floating coin icon & pure-number <b><span id="money">
+    const moneySpan = document.getElementById('money');
+    const goldPill = moneySpan?.closest('.side-money');
+    if (goldPill) {
+      goldPill.classList.add('wf-tb-gold-pill');
+      if (!goldPill.querySelector('.wf-tb-gold-ic')) {
+        const ic = document.createElement('img');
+        ic.className = 'wf-tb-gold-ic';
+        ic.src = 'assets/items/pokedollar-coin.svg';
+        ic.alt = '';
+        goldPill.insertBefore(ic, goldPill.firstChild);
+      }
+      // Strip any stray "₽" text node inside <b> so capsule displays pure digits
+      const b = moneySpan.parentElement;
+      if (b) {
+        [...b.childNodes].forEach(n => {
+          if (n.nodeType === 3 && n.textContent.trim()) n.textContent = '';
+        });
+      }
+    }
+
+    // Ensure Poké Ball overlapping-icon capsule exists first in .side-wallet
+    let ballPill = wallet.querySelector('#wf-tb-ball-pill');
+    if (!ballPill) {
+      ballPill = document.createElement('button');
+      ballPill.type = 'button';
+      ballPill.id = 'wf-tb-ball-pill';
+      ballPill.className = 'side-money wf-tb-ball-pill';
+      ballPill.innerHTML = `<img src="assets/items/poke-ball.png" alt=""><b id="wf-tb-btxt">99/99</b>`;
+      ballPill.onclick = (ev) => {
         if (!ctx.ROCKET_QUOTA?.isRocketUnlocked?.()) return;
         ev.stopPropagation();
         ctx.App?.show?.('rockethq');
       };
-      wallet.insertBefore(pill, wallet.firstChild);
+      wallet.insertBefore(ballPill, wallet.firstChild);
     }
-    return pill;
+    return ballPill;
   }
 
   function sync() {
     if (typeof document === 'undefined') return;
 
-    document.getElementById('wf-tb-quota')?.remove();
-    document.getElementById('wf-tb-coins')?.remove();
-    document.getElementById('wf-onboard-ribbon')?.remove();
-
     const S = ctx.Game?.S;
     const RQ = ctx.ROCKET_QUOTA;
+    const ballPill = ensureTopbarPills();
 
-    // 1. Format Pokédollars as "₽ + amount + K" (exact full value in tooltip)
+    // 1. Format Gold as pure compact K-digits (exact full value in tooltip)
     const moneyEl = document.getElementById('money');
     if (moneyEl && S && Number.isFinite(Number(S.money))) {
       const compact = fmtK(S.money);
       if (moneyEl.textContent !== compact) moneyEl.textContent = compact;
       const box = moneyEl.closest('.side-money');
-      if (box) box.title = `₽${Math.floor(Number(S.money)).toLocaleString()}`;
+      if (box) box.title = `金币：${Math.floor(Number(S.money)).toLocaleString()} ₽`;
     }
 
-    // 2. Sync Poké Ball capsule inside single-row .side-wallet
-    const ballPill = ensureBallPill();
+    // 2. Sync Poké Ball capsule
     if (ballPill && RQ && S) {
       const q = RQ.ensureState?.();
       if (q) {
@@ -95,6 +118,7 @@
           const b = rkPill.querySelector('b');
           const rawTok = ctx.Game?.itemCount ? ctx.Game.itemCount('rocket-token') : (S.items?.['rocket-token'] || 0);
           if (b && rawTok >= 10_000) b.textContent = fmtK(rawTok);
+          rkPill.title = `火箭队荣誉币：${Number(rawTok || 0).toLocaleString()}（点击前往总部）`;
         }
 
         // 4. Warm Amber Hint on Rocket Bottom Dock Button when ready to submit
