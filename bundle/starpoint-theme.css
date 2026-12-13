@@ -141,13 +141,9 @@ body:before {
   min-width: 0 !important;
   box-sizing: border-box;
 }
-#screen-adventure .newsbar {
-  margin: 0 0 8px !important;
-  max-width: 100% !important;
-  border-radius: 10px !important;
-  border: 1.5px solid var(--wf-border-panel) !important;
-  top: 56px !important;
-  box-sizing: border-box;
+#screen-adventure .newsbar,
+#newsbar {
+  display: none !important;
 }
 
 /* Offline catchup overlay (.cu-veil / .cu-launch / .cu-pill) locked cleanly inside 430px portrait frame */
@@ -334,17 +330,17 @@ body:before {
   color: #2b3c50 !important;
 }
 
-/* ---------- 4. Clean Compact Sticky Topbar (~52px, Starpoint 2-Pill Layout) ---------- */
+/* ---------- 4. Ultra-Clean Single-Row Sticky Topbar (~46px) ---------- */
 #app > header.topbar#topbar {
   position: sticky !important;
   top: 0 !important;
   z-index: 48 !important;
   width: 100% !important;
-  height: auto !important;
-  min-height: 52px;
+  height: 46px !important;
+  min-height: 46px !important;
   margin: 0 !important;
-  padding: 6px 10px !important;
-  gap: 8px !important;
+  padding: 0 10px !important;
+  gap: 6px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
@@ -362,59 +358,59 @@ body:before {
 #topbar .tb-prof {
   display: flex !important;
   align-items: center;
-  gap: 7px;
-  padding: 2px 4px 2px 2px !important;
+  gap: 6px;
+  padding: 0 !important;
   border: 0 !important;
   background: transparent !important;
   min-width: 0;
   flex: 1 1 auto;
 }
 #topbar .tb-prof .side-av {
-  width: 34px !important;
-  height: 34px !important;
+  width: 30px !important;
+  height: 30px !important;
   flex: none;
-  border-radius: 10px !important;
-  border: 2px solid var(--wf-accent) !important;
+  border-radius: 9px !important;
+  border: 1.5px solid var(--wf-accent) !important;
   background: linear-gradient(180deg, #26cbb8 0%, #148276 100%) !important;
-  box-shadow: 0 2px 6px rgba(38, 203, 184, 0.28);
+  box-shadow: 0 1px 4px rgba(38, 203, 184, 0.25);
   overflow: hidden;
 }
 #topbar .tb-who {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  justify-content: center;
   min-width: 0;
-  gap: 1px;
 }
 #topbar .tb-who > b {
   font-size: 13px !important;
   font-weight: 900;
   line-height: 1.15;
   color: var(--wf-ink);
-  max-width: 120px;
+  max-width: 112px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-#topbar .tb-who > small {
-  font-size: 10px !important;
-  color: var(--wf-ink-muted);
-  white-space: nowrap;
+/* Hide dex count & tag clutter in topbar (dedicated Dex tab exists in bottom dock) */
+#topbar .tb-who > small,
+#topbar .tb-who .side-tag {
+  display: none !important;
 }
 
-/* Compact 2-Currency Stack ONLY: Pokédollars + Rocket Honor Coins (hide Coin/BP/Shard clutter!) */
+/* Single-Row 2-Currency Strip ONLY: Pokédollars + Rocket Honor Coins */
 #topbar .tb-sep {
   display: none !important;
 }
 #topbar .side-wallet {
   display: flex !important;
-  flex-direction: column !important;
-  align-items: flex-end !important;
-  gap: 3px !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 5px !important;
   margin: 0 !important;
   flex: none;
 }
-/* Hide unnecessary secondary currencies from topbar so it stays crisp and 2 rows tall */
 #topbar .side-wallet [data-cur="coin"],
 #topbar .side-wallet [data-cur="bp"],
 #topbar .side-wallet [data-cur="shard"] {
@@ -423,18 +419,21 @@ body:before {
 #topbar .side-wallet .side-money {
   display: inline-flex !important;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 4px;
-  height: auto !important;
-  padding: 2px 9px !important;
+  height: 26px !important;
+  padding: 0 8px !important;
   border-radius: 9999px !important;
   background: var(--wf-pill-bg) !important;
   border: 1.5px solid var(--wf-border-panel) !important;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px !important;
-  line-height: 1.2;
+  line-height: 1;
   white-space: nowrap;
+}
+#topbar .side-wallet .side-money[hidden] {
+  display: none !important;
 }
 #topbar .side-wallet .side-money:first-child {
   border-color: rgba(255, 186, 56, 0.42) !important;
@@ -462,14 +461,21 @@ body:before {
   color: #0f766e !important;
 }
 
+/* Top-Right Action Area: KEEP ONLY Settings Gear (#options-btn), hide Save/Online/Admin/Support/Yellow-dot */
 #topbar .tb-acts {
   display: flex !important;
   align-items: center;
-  gap: 4px !important;
+  gap: 0 !important;
   flex: none;
 }
-#topbar .tb-save,
-#topbar .side-opt {
+#topbar #tb-online,
+#topbar #save-btn,
+#topbar #admin-btn,
+#topbar #support-btn,
+#topbar #options-btn .new {
+  display: none !important;
+}
+#topbar #options-btn {
   width: 30px !important;
   height: 30px !important;
   border-radius: 9px !important;
@@ -481,34 +487,24 @@ body:before {
   align-items: center;
   justify-content: center;
 }
-:root[data-theme="light"] #topbar .tb-save,
-:root[data-theme="light"] #topbar .side-opt {
+:root[data-theme="light"] #topbar #options-btn {
   background: linear-gradient(180deg, #ffffff 0%, #edf2f7 100%) !important;
   border-color: #c5d2e0 !important;
   border-bottom-color: #a9bacd !important;
 }
 
-/* ---------- 5. Chapter Selector Strip ---------- */
+/* ---------- 5. Hide Redundant Top Side Chapter Strip ---------- */
 #app > aside.side#side {
-  padding: 6px 10px 0 !important;
+  padding: 0 !important;
   margin: 0 !important;
-  gap: 6px !important;
+  gap: 0 !important;
+  min-height: 0 !important;
   background: none !important;
   border: 0 !important;
 }
-#app > aside.side#side .side-chap.adv-trigger {
-  width: 100%;
-  border-radius: 12px !important;
-  border: 1.5px solid var(--wf-border-panel) !important;
-  border-bottom: 3px solid rgba(0, 0, 0, 0.42) !important;
-  background: linear-gradient(180deg, #232d42 0%, #182032 100%) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 3px 10px rgba(0, 0, 0, 0.22) !important;
-  padding: 7px 10px !important;
-}
-:root[data-theme="light"] #app > aside.side#side .side-chap.adv-trigger {
-  background: linear-gradient(180deg, #ffffff 0%, #edf2f7 100%) !important;
-  border-color: #c5d2e0 !important;
-  border-bottom-color: #a9bacd !important;
+#side-chapter,
+#app > aside.side#side .side-chap {
+  display: none !important;
 }
 
 /* ---------- 6. Starpoint Tactile Bottom Navigation Dock (.side-nav) ---------- */
