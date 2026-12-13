@@ -152,18 +152,17 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure }: PcBoxPag
 
   return (
     <div className="relative flex flex-col gap-2.5 px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
-      {/* Mint-Teal Active Departure Ribbon (PartyPage style) */}
+      {/* Mint-Teal Active Departure Ribbon (Zero redundant eyebrow, zero nested white box) */}
       <WfBanner
-        eyebrow="PC STORAGE · 出发整备"
         title={
           starterRecord
             ? `${starterRecord.shiny ? '★ ' : ''}${getSpeciesZh(starterRecord.speciesId, starterRecord.name)}`
-            : '尚未领养初始伙伴'
+            : '宝可梦电脑'
         }
         subtitle={
-          preferredPartner
-            ? `培育搭档：${getSpeciesZh(preferredPartner, preferredPartner)} · 共存 ${storedMons.length} 只`
-            : `电脑库存 ${storedMons.length} 只（常规 ${regularMons.length} / 传说 ${legendMons.length}）`
+          starterRecord
+            ? `搭档 · ${getNatureZh(starterRecord.nature)} · IV ${getIvTotal(starterRecord.ivs)} · 库存 ${storedMons.length}`
+            : `库存 ${storedMons.length} 只`
         }
         rightSlot={
           <button
@@ -171,39 +170,8 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure }: PcBoxPag
             onClick={onGoAdventure}
             className="wf-btn wf-btn-gold px-3 py-1.5 text-xs"
           >
-            去出发 →
+            出发 →
           </button>
-        }
-        bottomSlot={
-          starterRecord && (
-            <div className="flex items-center gap-2 rounded-xl bg-white/95 px-2.5 py-1.5 text-[#243447] shadow-xs">
-              <PokemonSprite
-                speciesId={starterRecord.speciesId}
-                dexNum={starterRecord.dexNum || undefined}
-                shiny={starterRecord.shiny}
-                variant="sky-gen9"
-                className="h-10 w-10 shrink-0 object-contain"
-              />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 text-[10.5px]">
-                  <span className="wf-keep-white rounded bg-[#ff9421] px-1.5 py-0.5 text-[8.5px] font-black text-white">
-                    ★ 当前搭档
-                  </span>
-                  <span className="font-black text-[#243447]">
-                    {getNatureZh(starterRecord.nature)}
-                  </span>
-                  <span className="font-pixel-num font-black text-[#14998c]">
-                    IV {getIvTotal(starterRecord.ivs)}/186
-                  </span>
-                </div>
-                <div className="mt-0.5 truncate text-[10px] font-bold text-[#5f7185]">
-                  {starterRecord.ability
-                    ? `特性：${getAbilityZh(starterRecord.ability, starterRecord.ability)}`
-                    : '点击下方宝可梦卡片查看个体或更换搭档'}
-                </div>
-              </div>
-            </div>
-          )
         }
       />
 
@@ -224,7 +192,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure }: PcBoxPag
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索已收服个体（名称 / 性格 / 属性）"
+            placeholder="搜索名称 / 性格 / 属性"
             className="h-8 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none"
           />
           <button
@@ -241,13 +209,13 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure }: PcBoxPag
 
       {/* Box Grid */}
       {filteredMons.length === 0 ? (
-        <div className="wf-panel border-dashed px-4 py-10 text-center">
+        <div className="wf-panel border-dashed px-4 py-8 text-center">
           <p className="text-xs font-bold text-[var(--wf-ink-muted)]">
             {boxTab === 'legends'
               ? hasLegendsCave
-                ? '尚未收服传说宝可梦'
-                : '在「城镇 → 原野区」升级传说洞窟，或在冒险中收服传说宝可梦存入此盒'
-              : '电脑盒子为空，在冒险中收服的宝可梦个体将永久存入此处'}
+                ? '暂无传说宝可梦'
+                : '升级传说洞窟或捕获传说后解锁'
+              : '电脑盒子为空'}
           </p>
         </div>
       ) : (
@@ -369,7 +337,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure }: PcBoxPag
                 </div>
               </div>
 
-              <div className="wf-card mt-3 flex items-center gap-3 p-2.5">
+              <div className="mt-3 flex items-center gap-3 border-t border-[var(--wf-border-card)] pt-3">
                 <PokemonSprite
                   speciesId={selected.speciesId}
                   dexNum={selected.dexNum || undefined}
@@ -384,13 +352,8 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure }: PcBoxPag
                     ))}
                   </div>
                   <div className="font-pixel-num text-xs font-black text-[#e0760c]">
-                    个体值总和：{ivTotal} / 186
+                    IV {ivTotal}/186
                   </div>
-                  {selected.caughtAt && (
-                    <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                      存入时间：{new Date(selected.caughtAt).toLocaleDateString()}
-                    </div>
-                  )}
                 </div>
               </div>
 
@@ -458,8 +421,8 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure }: PcBoxPag
                       <span>{isPartner ? '取消培育搭档' : '设为培育搭档'}</span>
                     </button>
                   ) : (
-                    <div className="wf-card flex h-10 items-center justify-center px-2 text-center text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                      建培育屋解锁第 2 搭档
+                    <div className="flex h-10 items-center justify-center rounded-xl bg-[var(--wf-bg-card)] px-2 text-center text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                      需建培育屋同行槽
                     </div>
                   )}
                 </div>
@@ -472,14 +435,14 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure }: PcBoxPag
                     className="wf-btn wf-btn-danger h-9 gap-1 text-xs"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    <span>放生此个体</span>
+                    <span>放生</span>
                   </button>
                 )}
 
                 {canRelease && confirmRelease && (
-                  <div className="wf-card border-[#fb7185] p-2.5 text-center">
+                  <div className="border-t border-[var(--wf-border-card)] pt-2.5 text-center">
                     <p className="text-[11px] font-bold text-[#be123c]">
-                      确认放生？该个体将移出电脑，图鉴登录记录永久保留。
+                      确认放生？（图鉴登录永久保留）
                     </p>
                     <div className="mt-2 grid grid-cols-2 gap-2">
                       <button

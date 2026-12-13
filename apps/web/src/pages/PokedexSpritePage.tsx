@@ -106,11 +106,10 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
 
   return (
     <div className="relative flex flex-col gap-2.5 px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
-      {/* Pokédex Progress Banner (CharactersPage style) */}
+      {/* Pokédex Progress Banner (No redundant eyebrow) */}
       <WfBanner
-        eyebrow="ENCYCLOPEDIA · 全国图鉴"
         title="精灵图鉴"
-        subtitle={`已登录 ${caughtCount}/${allSpecies.length} 种 (${dexPct}%) · 闪光 ★${shinySet.size} · 精通 👑${masteredSet.size}`}
+        subtitle={`${caughtCount}/${allSpecies.length} (${dexPct}%) · ★${shinySet.size} · 👑${masteredSet.size}`}
         rightSlot={
           <button
             type="button"
@@ -119,7 +118,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
               shiny ? 'wf-btn-gold' : 'wf-btn-slate'
             }`}
           >
-            {shiny ? '★ 闪光态' : '☆ 普通态'}
+            {shiny ? '★ 闪光' : '☆ 普通'}
           </button>
         }
         bottomSlot={
@@ -311,7 +310,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
               </div>
             </div>
 
-            <div className="wf-card mt-3 flex items-center gap-4 p-3">
+            <div className="mt-3 flex items-center gap-4 border-t border-[var(--wf-border-card)] pt-3">
               <PokemonSprite
                 speciesId={selected.id}
                 dexNum={selected.num}
@@ -335,11 +334,11 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                 </div>
                 {selected.abilities['0'] && getAbilityDescZh(selected.abilities['0']) && (
                   <div className="text-[10px] font-medium text-[var(--wf-ink-muted)]">
-                    {getAbilityZh(selected.abilities['0'])}：{getAbilityDescZh(selected.abilities['0'])}
+                    {getAbilityDescZh(selected.abilities['0'])}
                   </div>
                 )}
                 <div className="font-pixel-num text-xs font-black text-[#e0760c]">
-                  种族值总和 (BST)：{selected.bst}
+                  BST {selected.bst}
                 </div>
               </div>
             </div>

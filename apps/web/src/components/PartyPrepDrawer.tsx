@@ -110,17 +110,12 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
         className="wf-panel flex max-h-[88vh] w-full max-w-[420px] flex-col overflow-hidden text-[var(--wf-ink)]"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--wf-border-card)] px-4 py-3">
-          <div>
-            <h3 className="flex items-center gap-1.5 text-sm font-black text-[var(--wf-ink)]">
-              <Backpack className="h-4 w-4 text-[#14998c]" />
-              队伍整备与战术背包
-            </h3>
-            <p className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-              调整首发顺位 · 装备携带物 · 学习招式机 · 场外补给
-            </p>
-          </div>
+        {/* Compact Header (No redundant subtitle) */}
+        <div className="flex items-center justify-between border-b border-[var(--wf-border-card)] px-4 py-2.5">
+          <h3 className="flex items-center gap-1.5 text-sm font-black text-[var(--wf-ink)]">
+            <Backpack className="h-4 w-4 text-[#14998c]" />
+            队伍整备
+          </h3>
           <button
             type="button"
             onClick={onClose}
@@ -131,8 +126,8 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
           </button>
         </div>
 
-        {/* Party Selector Strip */}
-        <div className="grid grid-cols-3 gap-1.5 border-b border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] p-2.5">
+        {/* Party Selector Strip (Flat borderless tiles) */}
+        <div className="grid grid-cols-3 gap-1.5 border-b border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] p-2">
           {run.party.map((mon, idx) => {
             const active = selectedMon?.uid === mon.uid;
             const hpPct = Math.max(0, Math.min(100, (mon.currentHp / Math.max(1, mon.maxHp)) * 100));
@@ -144,8 +139,8 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                   setSelectedUid(mon.uid);
                   setPendingTmId(null);
                 }}
-                className={`wf-card wf-card-interactive relative flex items-center gap-1.5 p-1.5 text-left ${
-                  active ? '!border-[#1fc3b3] ring-1 ring-[#1fc3b3]/35' : ''
+                className={`relative flex items-center gap-1.5 rounded-xl bg-[var(--wf-bg-panel)] p-1.5 text-left transition ${
+                  active ? 'ring-2 ring-[#1fc3b3]' : 'opacity-80'
                 }`}
               >
                 {idx === 0 && (
@@ -183,10 +178,10 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
           </div>
         )}
 
-        {/* Selected Mon Details + Bag Tabs */}
+        {/* Selected Mon Details + Bag Tabs (Zero nested borders — flat dividers) */}
         {selectedMon && (
           <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3.5">
-            <div className="wf-card p-3">
+            <div className="flex flex-col gap-2">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-1.5">
@@ -203,10 +198,10 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                       </span>
                     ))}
                     <span className="rounded bg-[#e6faf7] px-1.5 py-0.5 text-[#128a7e]">
-                      特性：{getAbilityZh(selectedMon.ability, selectedMon.ability)}
+                      {getAbilityZh(selectedMon.ability, selectedMon.ability)}
                     </span>
                     <span className="rounded bg-[#fff4e6] px-1.5 py-0.5 text-[#e0760c]">
-                      性格：{getNatureZh(selectedMon.nature)}
+                      {getNatureZh(selectedMon.nature)}
                     </span>
                   </div>
                 </div>
@@ -224,12 +219,12 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                 )}
               </div>
 
-              {/* Held Item Strip */}
-              <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] px-2.5 py-1.5 text-xs">
+              {/* Held Item Row */}
+              <div className="flex items-center justify-between border-t border-[var(--wf-border-card)] pt-2 text-xs">
                 <span className="flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
                   {selectedMon.item && <ItemSprite itemKey={selectedMon.item} className="h-5 w-5" />}
                   <span>
-                    携带道具：
+                    携带物：
                     <strong className="font-black text-[#e0760c]">
                       {selectedMon.item ? getHeldItemZh(selectedMon.item) : '无'}
                     </strong>
@@ -247,8 +242,8 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                 )}
               </div>
 
-              {/* IVs summary */}
-              <div className="mt-2 grid grid-cols-6 gap-1 text-center text-[9px]">
+              {/* Flat 6-Column IV Strip */}
+              <div className="grid grid-cols-6 divide-x divide-[var(--wf-border-card)] border-y border-[var(--wf-border-card)] py-1.5 text-center text-[9.5px]">
                 {(
                   [
                     ['HP', selectedMon.ivs.hp],
@@ -259,10 +254,7 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                     ['速', selectedMon.ivs.spe],
                   ] as Array<[string, number]>
                 ).map(([label, val]) => (
-                  <div
-                    key={label}
-                    className="rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] py-1"
-                  >
+                  <div key={label}>
                     <div className="font-bold text-[var(--wf-ink-muted)]">{label}</div>
                     <div
                       className={`font-pixel-num font-black ${
@@ -294,33 +286,30 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                   badge: tmEntries.reduce((s, [, c]) => s + c, 0),
                   activeTone: 'cyan',
                 },
-                { id: 'heals', label: '场外补给', activeTone: 'emerald' },
+                { id: 'heals', label: '恢复药', activeTone: 'emerald' },
               ]}
             />
 
             {/* Tab 1: Held Items */}
             {subTab === 'items' && (
-              <div className="flex flex-col gap-1.5">
+              <div className="divide-y divide-[var(--wf-border-card)]">
                 {heldEntries.length === 0 ? (
-                  <p className="wf-card border-dashed py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                    背包暂无携带道具，可在休息站商店、神殿、问答台或模拟战获取！
+                  <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
+                    暂无携带物
                   </p>
                 ) : (
                   heldEntries.map(([itemId, count]) => {
                     const meta = getHeldItemMeta(itemId);
                     return (
-                      <div key={itemId} className="wf-card flex items-center justify-between gap-2 p-2.5">
+                      <div key={itemId} className="flex items-center justify-between gap-2 py-2 first:pt-0">
                         <div className="flex min-w-0 flex-1 items-center gap-2">
-                          <ItemSprite
-                            itemKey={itemId}
-                            className="h-7 w-7 rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] p-0.5"
-                          />
+                          <ItemSprite itemKey={itemId} className="h-7 w-7 shrink-0" />
                           <div className="min-w-0 flex-1">
                             <div className="text-xs font-black text-[var(--wf-ink)]">
                               {meta?.nameZh ?? itemId}{' '}
                               <span className="font-pixel-num text-[10px] text-[#e0760c]">×{count}</span>
                             </div>
-                            <div className="text-[10px] font-medium text-[var(--wf-ink-muted)]">
+                            <div className="truncate text-[10px] font-medium text-[var(--wf-ink-muted)]">
                               {meta?.descZh}
                             </div>
                           </div>
@@ -344,9 +333,9 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
             {subTab === 'tms' && (
               <div className="flex flex-col gap-2">
                 {pendingTmId && (
-                  <div className="wf-card !border-[#1fc3b3] p-2.5">
-                    <div className="text-xs font-black text-[#14998c]">
-                      选择要替换的旧招式以学习「{getMoveZh(pendingTmId, pendingTmId)}」：
+                  <div className="rounded-xl bg-[#e6faf7] p-2.5">
+                    <div className="text-xs font-black text-[#128a7e]">
+                      替换招式 · 学习「{getMoveZh(pendingTmId, pendingTmId)}」
                     </div>
                     <div className="mt-2 grid grid-cols-2 gap-1.5">
                       {selectedMon.moves.map((mv, slotIdx) => (
@@ -357,7 +346,7 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                           onClick={() => handleUseTm(pendingTmId, slotIdx)}
                           className="wf-btn wf-btn-slate justify-start !rounded-lg px-2 py-1.5 text-left text-[11px]"
                         >
-                          忘掉 {getMoveZh(mv.id, mv.name)}
+                          替 {getMoveZh(mv.id, mv.name)}
                         </button>
                       ))}
                     </div>
@@ -365,46 +354,48 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                 )}
 
                 {tmEntries.length === 0 ? (
-                  <p className="wf-card border-dashed py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                    背包暂无招式机（TM），可在对战整备或完整休息站购买！
+                  <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
+                    暂无招式机
                   </p>
                 ) : (
-                  tmEntries.map(([moveId, count]) => {
-                    const tm = TM_CATALOG.find((t) => t.moveId === moveId);
-                    const alreadyKnows = selectedMon.moves.some((m) => m.id === moveId);
-                    return (
-                      <div key={moveId} className="wf-card flex items-center justify-between gap-2 p-2.5">
-                        <div className="flex min-w-0 flex-1 items-center gap-2">
-                          <ItemSprite
-                            itemKey={`tm-${(tm?.type ?? 'normal').toLowerCase()}`}
-                            className="h-7 w-7 rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] p-0.5"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="text-xs font-black text-[var(--wf-ink)]">
-                              <Sparkles className="mr-1 inline h-3 w-3 text-[#14998c]" />
-                              {tm?.nameZh ?? getMoveZh(moveId, moveId)}{' '}
-                              <span className="font-pixel-num text-[10px] text-[#14998c]">×{count}</span>
-                            </div>
-                            <div className="text-[10px] font-medium text-[var(--wf-ink-muted)]">
-                              {tm?.descZh}
+                  <div className="divide-y divide-[var(--wf-border-card)]">
+                    {tmEntries.map(([moveId, count]) => {
+                      const tm = TM_CATALOG.find((t) => t.moveId === moveId);
+                      const alreadyKnows = selectedMon.moves.some((m) => m.id === moveId);
+                      return (
+                        <div key={moveId} className="flex items-center justify-between gap-2 py-2 first:pt-0">
+                          <div className="flex min-w-0 flex-1 items-center gap-2">
+                            <ItemSprite
+                              itemKey={`tm-${(tm?.type ?? 'normal').toLowerCase()}`}
+                              className="h-7 w-7 shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-black text-[var(--wf-ink)]">
+                                <Sparkles className="mr-1 inline h-3 w-3 text-[#14998c]" />
+                                {tm?.nameZh ?? getMoveZh(moveId, moveId)}{' '}
+                                <span className="font-pixel-num text-[10px] text-[#14998c]">×{count}</span>
+                              </div>
+                              <div className="truncate text-[10px] font-medium text-[var(--wf-ink-muted)]">
+                                {tm?.descZh}
+                              </div>
                             </div>
                           </div>
+                          <button
+                            type="button"
+                            disabled={busy || alreadyKnows}
+                            onClick={() =>
+                              selectedMon.moves.length < 4 ? handleUseTm(moveId) : setPendingTmId(moveId)
+                            }
+                            className={`wf-btn h-8 shrink-0 !rounded-lg px-3 text-[11px] ${
+                              alreadyKnows ? 'wf-btn-slate' : 'wf-btn-cyan'
+                            }`}
+                          >
+                            {alreadyKnows ? '已会' : '学习'}
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          disabled={busy || alreadyKnows}
-                          onClick={() =>
-                            selectedMon.moves.length < 4 ? handleUseTm(moveId) : setPendingTmId(moveId)
-                          }
-                          className={`wf-btn h-8 shrink-0 !rounded-lg px-3 text-[11px] ${
-                            alreadyKnows ? 'wf-btn-slate' : 'wf-btn-cyan'
-                          }`}
-                        >
-                          {alreadyKnows ? '已学会' : '学习'}
-                        </button>
-                      </div>
-                    );
-                  })
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             )}

@@ -101,9 +101,8 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
   return (
     <div className="flex flex-col gap-2.5 px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
       <WfBanner
-        eyebrow="QUESTS & TROPHIES · 冒险成就"
         title="冒险成就"
-        subtitle={`总进度 ${completedSet.size}/${QUESTS.length} (${progressPct}%)`}
+        subtitle={`${completedSet.size}/${QUESTS.length} (${progressPct}%)`}
         tone={claimableCount > 0 ? 'gold' : 'mint'}
         rightSlot={
           claimableCount > 0 ? (
@@ -164,7 +163,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
             <div className="flex items-center justify-between text-xs font-black text-[#e0760c]">
               <span className="flex items-center gap-1.5">
                 <Crown className="h-4 w-4" />
-                宝可梦精通勋章墙（名人堂通关物种）
+                精通勋章墙
               </span>
               <span className="font-pixel-num">{profile?.masteredSpeciesIds?.length ?? 0} 种</span>
             </div>
@@ -172,7 +171,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
               {(profile?.masteredSpeciesIds ?? []).map((spId) => (
                 <div
                   key={spId}
-                  className="wf-card flex items-center gap-1 px-2 py-1 text-[10px] font-black text-[var(--wf-ink)]"
+                  className="flex items-center gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1 text-[10px] font-black text-[var(--wf-ink)]"
                 >
                   <PokemonSprite speciesId={spId} variant="gen5" className="h-6 w-6 object-contain" />
                   <span>{getSpeciesZh(spId, spId)}</span>
@@ -217,14 +216,18 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                 {quest.descriptionZh}
               </p>
 
-              <div className="mt-2.5 flex items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1">
-                  <span className="wf-pill font-pixel-num px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
-                    ₽{money}
-                  </span>
-                  <span className="wf-pill font-pixel-num border-[#99e6dc] px-2 py-0.5 text-[10px] font-black text-[#14998c]">
-                    ◈+{supplies}
-                  </span>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {money > 0 && (
+                    <span className="font-pixel-num text-[11px] font-black text-[#e0760c]">
+                      ₽{money}
+                    </span>
+                  )}
+                  {supplies > 0 && (
+                    <span className="font-pixel-num text-[11px] font-black text-[#14998c]">
+                      ◈+{supplies}
+                    </span>
+                  )}
                   {speciesRewardText && (
                     <span className="text-[10px] font-bold text-[#14998c]">{speciesRewardText}</span>
                   )}

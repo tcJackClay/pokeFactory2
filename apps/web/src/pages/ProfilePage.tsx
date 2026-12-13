@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { CAMPAIGNS_CATALOG, CHARACTER_CARDS, getCampaignById, getCharacterCardById } from '@rogue/core';
-import { getSpeciesZh, getTrainerSpriteUrl } from '@rogue/assets';
+import { getSpeciesZh } from '@rogue/assets';
 import type { ApiHealthResponse, CampaignId, LeaderboardEntry, PlayerProfile } from '@rogue/shared';
 import { Check, Copy, Crown, Download, Lock, Medal, Sparkles, Trophy, Upload } from 'lucide-react';
 import { PokemonSprite } from '../components/PokemonSprite';
+import { TrainerAvatar } from '../components/TrainerAvatar';
 
 interface ProfilePageProps {
   health: ApiHealthResponse | null;
@@ -135,7 +136,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-slate-950/60 px-2.5 py-0.5 text-[11px] font-black text-white backdrop-blur">
             <Sparkles className="h-3 w-3 text-amber-300" />
-            人物角色卡 · {equippedCard.regionZh}
+            {equippedCard.regionZh} · {equippedCard.nameZh}
           </span>
           {profile && (
             <button
@@ -144,16 +145,17 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
               className="flex items-center gap-1 rounded-full bg-slate-950/60 px-2.5 py-1 text-[10px] font-semibold text-slate-200 active:bg-slate-800"
             >
               {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-              {copied ? '已复制名片' : '复制战绩'}
+              {copied ? '已复制' : '分享战绩'}
             </button>
           )}
         </div>
 
-        <div className="mt-4 flex items-center gap-3.5">
-          <img
-            src={getTrainerSpriteUrl(equippedCard.trainerSprite)}
+        <div className="mt-3.5 flex items-center gap-3.5">
+          <TrainerAvatar
+            sprite={equippedCard.trainerSprite}
             alt={equippedCard.nameZh}
-            className="pixelated h-22 w-22 shrink-0 rounded-2xl border border-white/15 bg-slate-950/70 object-contain p-1 shadow-inner"
+            variant="boss"
+            className="h-20 w-20 !rounded-2xl !border-white/15 !bg-slate-950/70"
           />
           <div className="min-w-0 flex-1">
             <div className="text-[11px] font-bold text-amber-300">
@@ -163,18 +165,8 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
               {profile ? profile.nickname : '未登录训练家'}
             </h2>
             <p className="mt-1 text-[11px] text-emerald-200/90">
-              开局被动：{equippedCard.passiveDescZh}
+              {equippedCard.passiveDescZh}
             </p>
-            {profile && (
-              <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
-                <span className="rounded-lg bg-slate-950/60 px-2 py-0.5 font-mono text-amber-300">
-                  ₽{profile.money}
-                </span>
-                <span className="rounded-lg bg-slate-950/60 px-2 py-0.5 font-mono text-sky-300">
-                  建材 {profile.buildingSupplies}
-                </span>
-              </div>
-            )}
           </div>
         </div>
 
@@ -292,9 +284,8 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-black tracking-wide text-[var(--wf-ink)]">
-            角色卡收藏柜 ({unlockedSet.size}/{CHARACTER_CARDS.length})
+            角色卡 ({unlockedSet.size}/{CHARACTER_CARDS.length})
           </h3>
-          <span className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">完成成就获取建材解锁</span>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
@@ -315,12 +306,11 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                 }`}
               >
                 <div className="flex items-center gap-2">
-                  <img
-                    src={getTrainerSpriteUrl(card.trainerSprite)}
+                  <TrainerAvatar
+                    sprite={card.trainerSprite}
                     alt={card.nameZh}
-                    className={`pixelated h-13 w-13 shrink-0 rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] p-1 object-contain ${
-                      isUnlocked ? '' : 'opacity-50 grayscale'
-                    }`}
+                    variant="trainer"
+                    className={`h-13 w-13 ${isUnlocked ? '' : 'opacity-50 grayscale'}`}
                   />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-xs font-black text-[var(--wf-ink)]">{card.nameZh}</div>
@@ -335,8 +325,8 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
 
                 <div className="mt-2.5">
                   {!profile ? (
-                    <div className="wf-card py-1.5 text-center text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                      请先创建档案
+                    <div className="py-1.5 text-center text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                      需登录
                     </div>
                   ) : isEquipped ? (
                     <div className="rounded-lg bg-[#e6faf7] py-1.5 text-center text-[11px] font-black text-[#128a7e]">
@@ -349,7 +339,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                       onClick={() => handleEquipCard(card.id)}
                       className="wf-btn wf-btn-cyan h-8 w-full !rounded-lg text-[11px]"
                     >
-                      装备此卡
+                      装备
                     </button>
                   ) : (
                     <button
@@ -394,14 +384,14 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
 
         {leaderboard.length === 0 ? (
           <p className="mt-3 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-            暂无上榜记录，完成一局冒险即可自动登榜！
+            暂无上榜记录
           </p>
         ) : (
-          <div className="mt-2.5 flex flex-col gap-1.5">
+          <div className="mt-2 divide-y divide-[var(--wf-border-card)]">
             {leaderboard.slice(0, 10).map((entry, idx) => (
               <div
                 key={entry.id}
-                className="wf-card flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                className="flex items-center justify-between gap-2 py-2 first:pt-1 last:pb-0 text-xs"
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <span
@@ -438,7 +428,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
       {/* Cloud Save Export / Import */}
       <section className="wf-panel p-3.5">
         <h3 className="text-xs font-black text-[var(--wf-ink-muted)]">
-          云存档备份与迁移
+          云存档
         </h3>
         <div className="mt-2.5 grid grid-cols-2 gap-2">
           <button

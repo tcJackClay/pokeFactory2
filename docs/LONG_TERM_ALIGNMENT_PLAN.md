@@ -47,7 +47,7 @@
   - 确保招式/野生/道具/宝可梦 4 页签以图标 + 短词 + 关键数值表达，无截断无冗余解释。
 - [x] **1.3 城镇 & 建筑展开区**（`TownPage.tsx`、`HubUpgradeDrawer.tsx`）
   - 排查横向建筑卡片与原位展开区是否存在重复套框或长段描述；用图标 + 简短增益数值（如 `+1 水壶`、`9折`）替代冗长句子。
-- [ ] **1.4 电脑、图鉴、成就、我的 & 通用弹窗**（`PcBoxPage.tsx`、`PokedexSpritePage.tsx`、`AchievementsPage.tsx`、`ProfilePage.tsx`、`PartyPrepDrawer.tsx`、`ReststopServicesModal.tsx`）
+- [x] **1.4 电脑、图鉴、成就、我的 & 通用弹窗**（`PcBoxPage.tsx`、`PokedexSpritePage.tsx`、`AchievementsPage.tsx`、`ProfilePage.tsx`、`PartyPrepDrawer.tsx`、`ReststopServicesModal.tsx`）
   - 去除各页顶部横幅多余副标题和卡片内重复小框；统一按钮体系（`.wf-btn-gold/cyan/emerald/slate/danger`）。
 
 ---
