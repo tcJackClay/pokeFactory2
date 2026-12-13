@@ -150,29 +150,57 @@ function deterministicShuffle<T>(arr: readonly T[], seed: string): T[] {
 export function buildReststopShopItems(
   subType: string | undefined,
   seed: string,
-  priceMult: number
+  priceMult: number,
+  stage = 0,
+  hasMartUpgrade = false
 ): ShopItemDefinition[] {
   const scalePrice = (p: number) => (p === 0 ? 0 : Math.round(p * priceMult));
   const mode = subType || 'SHOP';
 
   const healCenter = RESTSTOP_SHOP_ITEMS[0];
-  const coreBalls = RESTSTOP_SHOP_ITEMS.filter((i) => i.category === 'ball');
-  const coreHeals = RESTSTOP_SHOP_ITEMS.filter((i) => i.category === 'heal');
 
-  const heldPicks = deterministicShuffle(HELD_ITEMS_CATALOG, `${seed}-held`).map<ShopItemDefinition>((it) => ({
+  // Authentic GBA Poké Ball unlock curve (rogue_controller.c:8419-8431)
+  const maxBallPrice =
+    stage <= 0
+      ? hasMartUpgrade
+        ? 500
+        : 200
+      : stage === 1
+        ? 600
+        : stage === 2
+          ? 1000
+          : 99999;
+  const coreBalls = RESTSTOP_SHOP_ITEMS.filter(
+    (i) => i.category === 'ball' && i.price <= maxBallPrice
+  );
+
+  // Authentic GBA Medicine unlock curve: maxPriceRange = 300 + stage * 400 (rogue_controller.c:8401-8404)
+  const maxHealPrice = 300 + stage * 400 + (hasMartUpgrade ? 200 : 0);
+  const coreHeals = RESTSTOP_SHOP_ITEMS.filter(
+    (i) => i.category === 'heal' && (i.price <= maxHealPrice || i.id === 'heal_potion')
+  );
+
+  // Stage-scaled tactical held items & TMs (budget early -> full competitive stock mid/late)
+  const maxHeldPrice = stage <= 1 ? 1100 : stage <= 3 ? 1600 : 99999;
+  const stageHeldCatalog = HELD_ITEMS_CATALOG.filter((it) => it.price <= maxHeldPrice);
+  const heldPool = stageHeldCatalog.length >= 4 ? stageHeldCatalog : HELD_ITEMS_CATALOG;
+  const heldPicks = deterministicShuffle(heldPool, `${seed}-held`).map<ShopItemDefinition>((it) => ({
     id: `held_${it.id}`,
     category: 'held_item',
     itemKey: it.id,
-    nameZh: `携带物 · ${it.nameZh}`,
+    nameZh: it.nameZh,
     descZh: it.descZh,
     price: scalePrice(it.price),
   }));
 
-  const tmPicks = deterministicShuffle(TM_CATALOG, `${seed}-tm`).map<ShopItemDefinition>((tm) => ({
+  const maxTmPrice = stage <= 1 ? 1000 : stage <= 3 ? 1500 : 99999;
+  const stageTmCatalog = TM_CATALOG.filter((tm) => tm.price <= maxTmPrice);
+  const tmPool = stageTmCatalog.length >= 4 ? stageTmCatalog : TM_CATALOG;
+  const tmPicks = deterministicShuffle(tmPool, `${seed}-tm`).map<ShopItemDefinition>((tm) => ({
     id: `tm_${tm.moveId}`,
     category: 'tm',
     itemKey: tm.moveId,
-    nameZh: `招式机 · ${tm.nameZh}`,
+    nameZh: tm.nameZh,
     descZh: tm.descZh,
     price: scalePrice(tm.price),
     meta: { moveType: tm.type, movePower: tm.power },
@@ -182,7 +210,7 @@ export function buildReststopShopItems(
     id: `daycare_mint_${mt.nature.toLowerCase()}`,
     category: 'daycare',
     itemKey: mt.nature,
-    nameZh: `培育薄荷 · ${mt.nameZh}`,
+    nameZh: mt.nameZh,
     descZh: mt.descZh,
     price: scalePrice(mt.price),
     meta: { natureName: mt.nature, daycareAction: 'mint' },
@@ -193,8 +221,8 @@ export function buildReststopShopItems(
       id: 'daycare_iv_boost',
       category: 'daycare',
       itemKey: 'iv_boost',
-      nameZh: '金色王冠特训 (IV+)',
-      descZh: '将指定队友的 2 项个体值直接拉满至 31（提升全属性）',
+      nameZh: '金色王冠特训',
+      descZh: '2 项个体值拉满 31',
       price: scalePrice(1200),
       meta: { daycareAction: 'iv_boost' },
     },
@@ -202,8 +230,8 @@ export function buildReststopShopItems(
       id: 'daycare_level_cap',
       category: 'daycare',
       itemKey: 'level_cap',
-      nameZh: '培育屋魔鬼集训 (直达上限)',
-      descZh: '使指定队友瞬间提升至当前阶段等级上限并刷新可学招式/进化',
+      nameZh: '魔鬼集训',
+      descZh: '直升当前阶段上限',
       price: scalePrice(1000),
       meta: { daycareAction: 'level_cap' },
     },
@@ -216,7 +244,7 @@ export function buildReststopShopItems(
       healCenter,
       ...tmPicks.slice(0, 4),
       ...heldPicks.slice(0, 3),
-      ...baseMapped(coreHeals.slice(1, 5)),
+      ...baseMapped(coreHeals),
     ];
   }
 
@@ -226,7 +254,7 @@ export function buildReststopShopItems(
       ...daycareServices,
       ...mintPicks.slice(0, 3),
       ...baseMapped(coreBalls.slice(0, 4)),
-      ...baseMapped(coreHeals.slice(1, 4)),
+      ...baseMapped(coreHeals),
     ];
   }
 

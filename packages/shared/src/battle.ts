@@ -108,6 +108,7 @@ export interface BattleActiveMonView {
   maxHp: number;
   status: string;
   item?: string;
+  itemId?: string;
   ability?: string;
   shiny: boolean;
   fainted: boolean;

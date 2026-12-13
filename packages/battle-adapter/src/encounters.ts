@@ -168,6 +168,7 @@ export interface WildEncounterParams {
   pokedexVariant?: string;
   stage: number;
   levelCap: number;
+  softLevelCap?: number;
   diffBonus: number;
   roomType: string;
   subType?: string;
@@ -205,8 +206,12 @@ export function generateWildEncounter(params: WildEncounterParams): {
   const isWildDen = params.roomType === 'WILD_DEN';
   const isHoneyTree = params.roomType === 'HONEY_TREE';
   const isContest = params.roomType === 'CATCHING_CONTEST';
-  const subOffset = params.subType === 'TOUGH' ? 1 : params.subType === 'CALM' ? -1 : 0;
-  const baseLevel = Math.max(5, params.levelCap - 4 + subOffset + params.diffBonus + (isWildDen ? 1 : 0));
+  const effectiveCap = params.softLevelCap ?? params.levelCap;
+  const subOffset = params.subType === 'TOUGH' ? -1 : params.subType === 'CALM' ? -4 : -2;
+  const baseLevel = Math.min(
+    params.levelCap,
+    Math.max(5, effectiveCap + subOffset + params.diffBonus + (isWildDen ? 2 : 0))
+  );
   const shinyChance = params.shinyCharm
     ? isWildDen || isHoneyTree
       ? 0.28

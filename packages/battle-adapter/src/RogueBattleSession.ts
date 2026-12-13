@@ -859,6 +859,7 @@ export class RogueBattleSession {
       maxHp: simMon.maxhp,
       status: simMon.fainted ? '' : String(simMon.status || ''),
       item: simMon.item ? translateItemName(simMon.item) : '',
+      itemId: simMon.item || '',
       ability: simMon.ability ? getAbilityZh(simMon.ability, simMon.ability) : '',
       shiny: Boolean(src?.shiny),
       fainted: simMon.fainted,

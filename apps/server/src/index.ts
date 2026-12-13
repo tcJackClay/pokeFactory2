@@ -981,10 +981,9 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
     const nodeSeed = `${run.seed}-s${run.stage}-${node.id}-c${run.completedNodeIds.length}`;
 
     if (node.roomType === 'RESTSTOP') {
-      const profile = store.get(req.params.profileId);
-      const hubDiscount = hasHubUpgrade(profile?.hubUpgrades, 'hub_marts_stock') ? 0.9 : 1;
+      const hasMartUpgrade = hasHubUpgrade(profile?.hubUpgrades, 'hub_marts_stock');
       const subType = node.subType ?? 'SHOP';
-      const maxFlask = run.flaskMaxCharges ?? 3;
+      const maxFlask = getMaxFlaskCharges(profile?.hubUpgrades);
       const flaskRefilled = (run.flaskCharges ?? maxFlask) < maxFlask;
       run.flaskCharges = maxFlask;
       run.flaskMaxCharges = maxFlask;
@@ -1042,7 +1041,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         reststopAutoHealed: autoHealed,
         reststopFlaskRefilled: flaskRefilled,
         updatedRun: run,
-        shopItems: buildReststopShopItems(subType, nodeSeed, priceMult * hubDiscount),
+        shopItems: buildReststopShopItems(subType, nodeSeed, priceMult, run.stage, hasMartUpgrade),
       };
       return resp;
     }
@@ -1278,6 +1277,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           pokedexVariant: run.pokedexVariant,
           stage: run.stage,
           levelCap: run.levelCap,
+          softLevelCap: run.softLevelCap ?? run.levelCap,
           diffBonus,
           roomType: 'ROUTE',
           subType: sub,
@@ -1305,17 +1305,19 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           evilTeamId: run.evilTeamId,
           stage: run.stage,
           levelCap: run.levelCap,
-          diffBonus: diffBonus + (sub === 'TOUGH' ? 1 : 0),
+          softLevelCap: run.softLevelCap ?? run.levelCap,
+          subType: sub,
+          diffBonus,
           difficulty: run.difficulty,
-          roomType: 'BATTLE_SIM',
+          roomType: 'ROUTE_TRAINER',
           doubles: isDoubles,
         });
         trainerSpots.push({
           id: `tr_${i}`,
-          enemyName: i === 0 ? `路线训练家 · ${tr.enemyName}` : `资深探索者 · ${tr.enemyName}`,
+          enemyName: tr.enemyName,
           trainerSprite: tr.trainerSprite,
           specialtyType: tr.specialtyType,
-          enemyTeam: tr.enemyTeam.slice(0, sub === 'TOUGH' ? 3 : 2),
+          enemyTeam: tr.enemyTeam,
           doubles: isDoubles,
           rewardMoney: 380 + run.stage * 110 + (sub === 'TOUGH' ? 180 : 0),
         });
@@ -1384,16 +1386,15 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           evilTeamId: run.evilTeamId,
           stage: run.stage,
           levelCap: run.levelCap,
+          softLevelCap: run.softLevelCap ?? run.levelCap,
           diffBonus,
           difficulty: run.difficulty,
-          roomType: 'BATTLE_SIM',
+          roomType: 'RIVAL',
           doubles: isDoubles,
         });
         gatekeeperRival = {
           id: `rival_${node.id}`,
-          enemyName: rivalEnc.enemyName.startsWith('劲敌')
-            ? rivalEnc.enemyName
-            : `守门劲敌 · ${rivalEnc.enemyName}`,
+          enemyName: rivalEnc.enemyName,
           trainerSprite: rivalEnc.trainerSprite,
           specialtyType: rivalEnc.specialtyType,
           doubles: isDoubles,
@@ -1433,9 +1434,11 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         evilTeamId: run.evilTeamId,
         stage: run.stage,
         levelCap: run.levelCap,
-        diffBonus: Math.max(-2, diffBonus - 1),
+        softLevelCap: run.softLevelCap ?? run.levelCap,
+        subType: 'CALM',
+        diffBonus,
         difficulty: run.difficulty,
-        roomType: 'BATTLE_SIM',
+        roomType: 'ROUTE_TRAINER',
         doubles: isDoubles,
       });
       const bossEnc = generateTrainerEncounter({
@@ -2163,7 +2166,8 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
     }
 
     const profile = store.get(req.params.profileId);
-    const hubDiscount = hasHubUpgrade(profile?.hubUpgrades, 'hub_marts_stock') ? 0.9 : 1;
+    const hasMartUpgrade = hasHubUpgrade(profile?.hubUpgrades, 'hub_marts_stock');
+    const hubDiscount = hasMartUpgrade ? 0.9 : 1;
     const priceMult = getShopPriceMultiplier(run.activeCharms, run.activeCurses) * hubDiscount;
     const activeRestNode =
       (req.body.nodeId ? run.nodes.find((n) => n.id === req.body.nodeId) : undefined) ??
@@ -2172,7 +2176,7 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
     const nodeSeed = activeRestNode
       ? `${run.seed}-s${run.stage}-${activeRestNode.id}-c${run.completedNodeIds.length}`
       : `${run.seed}-s${run.stage}`;
-    const catalog = buildReststopShopItems(activeRestNode?.subType, nodeSeed, priceMult);
+    const catalog = buildReststopShopItems(activeRestNode?.subType, nodeSeed, priceMult, run.stage, hasMartUpgrade);
     const item = catalog.find((i) => i.id === req.body.itemId);
     if (!item) return reply.code(404).send({ error: 'Shop item not found' });
 

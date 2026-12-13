@@ -139,7 +139,7 @@ export function BattleHudPlate({
             <div className="flex min-w-0 items-center gap-1">
               {mon.item && (
                 <span className="flex min-w-0 items-center gap-0.5 truncate rounded bg-white/10 px-1 py-[1px] text-[7.5px] font-semibold text-slate-200">
-                  <ItemSprite itemKey={mon.item} className="h-2.5 w-2.5" />
+                  <ItemSprite itemKey={mon.itemId || mon.item} className="h-2.5 w-2.5" />
                   <span className="max-w-[44px] truncate">{mon.item}</span>
                 </span>
               )}
@@ -163,7 +163,7 @@ export function BattleHudPlate({
           )}
           {mon.item && (
             <span className="flex min-w-0 items-center gap-0.5 truncate rounded bg-white/10 px-1 py-[1px] text-slate-200">
-              <ItemSprite itemKey={mon.item} className="h-2.5 w-2.5" />
+              <ItemSprite itemKey={mon.itemId || mon.item} className="h-2.5 w-2.5" />
               <span className="max-w-[44px] truncate">{mon.item}</span>
             </span>
           )}

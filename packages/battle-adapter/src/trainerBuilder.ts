@@ -355,15 +355,67 @@ function selectTypedSpeciesTeam(opts: {
   return chosen;
 }
 
+/**
+ * Authentic Emerald Rogue 2.0 Route Trainer level curve
+ * (mirrors Rogue_CalculateTrainerMonLvl in src/rogue_trainers.c:386-431):
+ * - CALM: startLvl (previous gym cap, or 5 on stage 0)
+ * - AVERAGE: floor((startLvl + playerLvl) / 2)
+ * - TOUGH: max(startLvl, playerLvl - 5)
+ */
+export function calculateAuthenticRouteTrainerLevel(opts: {
+  stage: number;
+  levelCap: number;
+  softLevelCap?: number;
+  subType?: string;
+  diffBonus?: number;
+}): number {
+  const { stage, levelCap, subType, diffBonus = 0 } = opts;
+  const softCap = opts.softLevelCap ?? levelCap;
+  let startLvl: number;
+  let playerLvl: number;
+
+  if (stage <= 0) {
+    playerLvl = Math.max(5, Math.floor(softCap / 2));
+    startLvl = playerLvl <= 7 ? 2 : 5;
+  } else {
+    // Previous stage level cap: Gyms 15..85 step 10, E4 88/91/94/97, Champ 100
+    const prevStage = stage - 1;
+    startLvl =
+      prevStage < 8
+        ? 15 + prevStage * 10
+        : prevStage < 12
+          ? 85 + (prevStage - 7) * 3
+          : 100;
+    playerLvl = softCap;
+  }
+
+  let base: number;
+  if (subType === 'CALM') {
+    base = startLvl;
+  } else if (subType === 'TOUGH') {
+    base = Math.max(startLvl, playerLvl > 5 ? playerLvl - 5 : 5);
+  } else {
+    base = Math.floor((startLvl + playerLvl) / 2);
+  }
+
+  return Math.max(5, Math.min(100, base + diffBonus));
+}
+
+export function calculateAuthenticRivalLevel(softLevelCap: number, diffBonus = 0): number {
+  return Math.max(6, Math.min(100, softLevelCap + diffBonus));
+}
+
 export interface TrainerEncounterParams {
   seed: string;
   pokedexVariant?: string;
   evilTeamId?: string;
   stage: number;
   levelCap: number;
+  softLevelCap?: number;
+  subType?: string;
   diffBonus: number;
   difficulty?: DifficultyPreset;
-  roomType: 'BOSS' | 'TEAM_HIDEOUT' | 'BATTLE_SIM';
+  roomType: 'BOSS' | 'TEAM_HIDEOUT' | 'BATTLE_SIM' | 'ROUTE_TRAINER' | 'RIVAL';
   doubles: boolean;
 }
 
@@ -444,6 +496,106 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
         ? resolveTrainerSpriteSlug(pickedTrainer, teamMeta.leaderSprite)
         : teamMeta.gruntSprite,
       specialtyType: teamMeta.preferredTypes[0],
+    };
+  }
+
+  if (params.roomType === 'ROUTE_TRAINER') {
+    const routeTrainers = TRAINERS.filter((t) => t.trainerFlags.includes('CLASS_ROUTE'));
+    const picked = routeTrainers.length > 0 ? pickFrom(routeTrainers, rng) : null;
+    const teamSize = calculateAuthenticTrainerTeamSize({
+      difficulty,
+      stage: params.stage,
+      role: 'ROUTE',
+      doubles: params.doubles,
+      rng,
+    });
+    const speciesList = selectTypedSpeciesTeam({
+      pokedexVariant: params.pokedexVariant,
+      stage: params.stage,
+      teamSize,
+      preferredTypes: [],
+      isBoss: false,
+      rng,
+    });
+    const fixedIv = calculateAuthenticTrainerFixedIv({
+      difficulty,
+      stage: params.stage,
+      isKeyTrainer: false,
+    });
+    const baseLvl = calculateAuthenticRouteTrainerLevel({
+      stage: params.stage,
+      levelCap: params.levelCap,
+      softLevelCap: params.softLevelCap,
+      subType: params.subType,
+      diffBonus: params.diffBonus,
+    });
+    const enemyTeam = speciesList.map((sp, idx) => {
+      const isAce = idx === speciesList.length - 1;
+      const shouldHold = difficulty === 'BRUTAL' && isAce;
+      return createRogueMon({
+        speciesId: sp.id,
+        level: Math.min(100, baseLvl + (isAce ? 1 : 0)),
+        item: shouldHold ? pickFrom(itemPool, rng) : '',
+        fixedIv,
+        rng,
+      });
+    });
+
+    return {
+      kind: 'TRAINER',
+      enemyName: picked?.nameZh ?? '探索训练家',
+      enemyTeam,
+      trainerSprite: resolveTrainerSpriteSlug(picked, 'acetrainer'),
+    };
+  }
+
+  if (params.roomType === 'RIVAL') {
+    const rivalPool = TRAINERS.filter((t) => t.trainerFlags.includes('CLASS_RIVAL'));
+    const picked = rivalPool.length > 0 ? pickFrom(rivalPool, rng) : null;
+    const teamSize = calculateAuthenticTrainerTeamSize({
+      difficulty,
+      stage: params.stage,
+      role: 'RIVAL',
+      doubles: params.doubles,
+      rng,
+    });
+    const speciesList = selectTypedSpeciesTeam({
+      pokedexVariant: params.pokedexVariant,
+      stage: params.stage,
+      teamSize,
+      preferredTypes: [],
+      isBoss: true,
+      rng,
+    });
+    const fixedIv = calculateAuthenticTrainerFixedIv({
+      difficulty,
+      stage: params.stage,
+      isKeyTrainer: true,
+    });
+    const useValidNature = shouldUseValidNature(difficulty, params.stage, true);
+    const baseLvl = calculateAuthenticRivalLevel(
+      params.softLevelCap ?? params.levelCap,
+      params.diffBonus
+    );
+    const enemyTeam = speciesList.map((sp, idx) => {
+      const isAce = idx === speciesList.length - 1;
+      const shouldHold =
+        difficulty === 'BRUTAL' || (params.stage >= 3 && isAce) || params.stage >= 8;
+      return createRogueMon({
+        speciesId: sp.id,
+        level: Math.min(100, baseLvl + (isAce ? 1 : 0)),
+        item: shouldHold ? pickFrom(itemPool, rng) : '',
+        nature: useValidNature ? pickOptimalNatureForSpecies(sp, rng) : undefined,
+        fixedIv,
+        rng,
+      });
+    });
+
+    return {
+      kind: 'TRAINER',
+      enemyName: `劲敌 · ${picked?.nameZh ?? '劲敌'}`,
+      enemyTeam,
+      trainerSprite: resolveTrainerSpriteSlug(picked, 'rival'),
     };
   }
 

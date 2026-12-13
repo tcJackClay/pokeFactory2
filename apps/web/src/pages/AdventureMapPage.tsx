@@ -74,10 +74,10 @@ import type { TopBarMeta } from '../layouts/MobileViewportShell';
 import { battleAudio } from '../utils/battleAudio';
 
 const RESTSTOP_LABELS: Record<string, string> = {
-  SHOP: '综合球药与携带物店',
-  BATTLE: '招式机与战术武装站',
-  DAYCARE: '培育屋特训中心',
-  FULL: '全功能大休整站',
+  SHOP: '补给商店',
+  BATTLE: '招式武装站',
+  DAYCARE: '培育屋特训',
+  FULL: '综合大休整',
 };
 
 const SUBTYPE_LABELS_ZH: Record<string, string> = {
@@ -1252,44 +1252,47 @@ export function AdventureMapPage({
         activeNodeData.reststopSubType === 'BATTLE');
 
     return (
-      <div className="flex h-full flex-col bg-[var(--ui-canvas)] text-[var(--ui-text)]">
-        <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3.5">
-          {/* Compact Reststop Header & Top Action Pills */}
-          <div className="rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3 shadow-xs">
+      <div className="flex h-full flex-col text-[var(--wf-ink)]">
+        <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto p-3">
+          {/* Compact Reststop Header & Quick Action Strip (Single .wf-panel, zero nested boxes) */}
+          <div className="wf-panel p-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-500 ring-1 ring-sky-500/30">
-                  <ShoppingBag className="h-4.5 w-4.5" />
-                </div>
-                <div className="min-w-0">
-                  <h2 className="truncate text-sm font-extrabold text-[var(--ui-text)]">{restLabel}</h2>
-                  <p className="text-[10px] text-[var(--ui-text-muted)]">
-                    {activeNodeData.reststopAutoHealed
-                      ? '全队已自动满恢复 · 疗伤水壶已补满'
-                      : activeNodeData.reststopFlaskRefilled
-                        ? '疗伤水壶已补满 · 按需选购补给'
-                        : '按需选购补给或整备队伍'}
-                  </p>
-                </div>
+                <ShoppingBag className="h-4.5 w-4.5 shrink-0 text-[#14998c]" />
+                <h2 className="truncate text-sm font-black text-[var(--wf-ink)]">{restLabel}</h2>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {activeNodeData.reststopFlaskRefilled && (
+                  <span className="rounded-full bg-[#e6faf7] px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
+                    水壶满
+                  </span>
+                )}
+                {activeNodeData.reststopAutoHealed && (
+                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black text-emerald-600">
+                    全队满血
+                  </span>
+                )}
+                <span className="font-pixel-num text-xs font-black text-[#e0760c]">
+                  ₽{run.money}
+                </span>
               </div>
             </div>
 
-            {/* Compact Badge Action Strip (Secondary actions tucked cleanly out of main flow) */}
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
               {profile && (
                 <button
                   type="button"
                   onClick={() => setPrepDrawerOpen(true)}
-                  className="rounded-lg border border-[var(--ui-border-strong)] bg-[var(--ui-surface-raised)] px-2.5 py-1 text-[11px] font-bold text-emerald-500"
+                  className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1 text-[11px]"
                 >
-                  队伍整备
+                  整备
                 </button>
               )}
               {showPhoneService && (
                 <button
                   type="button"
                   onClick={() => setReststopServicesOpen(true)}
-                  className="flex items-center gap-1 rounded-lg border border-[var(--ui-border-strong)] bg-[var(--ui-surface-raised)] px-2.5 py-1 text-[11px] font-bold text-sky-500"
+                  className="wf-btn wf-btn-cyan !rounded-lg gap-1 px-2.5 py-1 text-[11px]"
                 >
                   <PhoneCall className="h-3 w-3" />
                   电话/回忆
@@ -1299,7 +1302,7 @@ export function AdventureMapPage({
                 <button
                   type="button"
                   onClick={() => setReststopRandomanOpen(true)}
-                  className="theme-keep-dark flex items-center gap-1 rounded-lg bg-purple-500 px-2.5 py-1 text-[11px] font-extrabold text-white shadow-xs"
+                  className="wf-btn wf-btn-gold !rounded-lg gap-1 px-2.5 py-1 text-[11px]"
                 >
                   <Repeat2 className="h-3 w-3" />
                   神秘人
@@ -1309,71 +1312,62 @@ export function AdventureMapPage({
                 <button
                   type="button"
                   onClick={() => setReststopTodoModal('evo')}
-                  className="theme-keep-dark flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-extrabold text-slate-950 shadow-xs"
+                  className="wf-btn wf-btn-gold !rounded-lg gap-1 px-2.5 py-1 text-[11px]"
                 >
                   <Sparkles className="h-3 w-3" />
-                  可进化 ({pendingEvos.length})
+                  进化 ({pendingEvos.length})
                 </button>
               )}
               {pendingMoves.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setReststopTodoModal('moves')}
-                  className="theme-keep-dark flex items-center gap-1 rounded-lg bg-sky-500 px-2.5 py-1 text-[11px] font-extrabold text-white shadow-xs"
+                  className="wf-btn wf-btn-cyan !rounded-lg px-2.5 py-1 text-[11px]"
                 >
-                  待学招 ({pendingMoves.length})
+                  学招 ({pendingMoves.length})
                 </button>
               )}
             </div>
           </div>
 
-          {/* Hoisted 1-Tap Free Heal Card (if this Reststop includes Nurse) */}
+          {/* 1-Tap Free Heal CTA (if this Reststop includes Nurse) */}
           {freeHealItem && (
             <button
               type="button"
               onClick={() => handleShopBuy(freeHealItem.id)}
-              className="flex items-center justify-between gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5 text-left transition active:scale-[0.99]"
+              className="wf-btn wf-btn-emerald h-11 w-full justify-between px-3.5 text-xs"
             >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--ui-surface)]">
-                  <ItemSprite itemKey={freeHealItem.itemKey} alt={freeHealItem.nameZh} className="h-6 w-6" />
-                </div>
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-extrabold text-emerald-500">{freeHealItem.nameZh}</div>
-                  <div className="truncate text-[10px] text-[var(--ui-text-muted)]">{freeHealItem.descZh}</div>
-                </div>
-              </div>
-              <span className="theme-keep-dark shrink-0 rounded-lg bg-emerald-500 px-3 py-1.5 text-[11px] font-extrabold text-slate-950">
-                免费恢复
+              <span className="flex items-center gap-2">
+                <ItemSprite itemKey={freeHealItem.itemKey} alt={freeHealItem.nameZh} className="h-5 w-5" />
+                <span>{freeHealItem.nameZh}</span>
               </span>
+              <span className="rounded-full bg-black/20 px-2 py-0.5 text-[10.5px] font-black">免费</span>
             </button>
           )}
 
           {/* Slim Target Mon Picker (Only for Daycare / Training items) */}
           {hasDaycareItems && (
-            <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-2.5">
-              <div className="text-[11px] font-bold text-[var(--ui-text-secondary)]">选择特训 / 薄荷目标队友</div>
-              <div className="mt-1.5 flex gap-1.5 overflow-x-auto pb-0.5">
-                {run.party.map((m) => (
-                  <button
-                    key={m.uid}
-                    type="button"
-                    onClick={() => setDaycareTargetUid(m.uid)}
-                    className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-                      selectedDaycareUid === m.uid
-                        ? 'theme-keep-dark bg-indigo-500 text-white'
-                        : 'bg-[var(--ui-surface-inset)] text-[var(--ui-text-secondary)]'
-                    }`}
-                  >
-                    {getSpeciesZh(m.speciesId, m.name)} Lv.{m.level}
-                  </button>
-                ))}
-              </div>
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto py-0.5">
+              {run.party.map((m) => (
+                <button
+                  key={m.uid}
+                  type="button"
+                  onClick={() => setDaycareTargetUid(m.uid)}
+                  className={`flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-black transition ${
+                    selectedDaycareUid === m.uid
+                      ? 'wf-keep-white bg-[#1fc3b3] text-white shadow-xs'
+                      : 'bg-[var(--wf-bg-panel)] text-[var(--wf-ink-muted)]'
+                  }`}
+                >
+                  <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} variant="gen5" className="h-5 w-5" />
+                  <span>{getSpeciesZh(m.speciesId, m.name)}</span>
+                </button>
+              ))}
             </div>
           )}
 
-          {/* Clean Single-Focus Shop Shelf */}
-          <div className="flex flex-col gap-2">
+          {/* Flat Single-Panel Shop Shelf (Icon + Name + Concise Tag + Price, zero nested borders) */}
+          <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
             {paidShopItems.map((item) => {
               const canAfford = run.money >= item.price;
               const spriteSlug =
@@ -1385,22 +1379,22 @@ export function AdventureMapPage({
               return (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between gap-2.5 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-2.5 shadow-xs"
+                  className="flex items-center justify-between gap-2.5 py-2.5"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-inset)]">
-                      <ItemSprite itemKey={spriteSlug} alt={item.nameZh} className="h-7 w-7 object-contain" />
-                    </div>
+                    <ItemSprite itemKey={spriteSlug} alt={item.nameZh} className="h-7 w-7 shrink-0 object-contain" />
                     <div className="min-w-0">
-                      <div className="truncate text-xs font-bold text-[var(--ui-text)]">{item.nameZh}</div>
-                      <div className="truncate text-[10px] text-[var(--ui-text-muted)]">{item.descZh}</div>
+                      <div className="truncate text-xs font-black text-[var(--wf-ink)]">{item.nameZh}</div>
+                      <div className="truncate text-[10px] font-medium text-[var(--wf-ink-muted)]">{item.descZh}</div>
                     </div>
                   </div>
                   <button
                     type="button"
                     disabled={!canAfford}
                     onClick={() => handleShopBuy(item.id)}
-                    className="theme-keep-dark font-pixel-num h-9 shrink-0 rounded-lg bg-emerald-500 px-3 text-xs font-extrabold text-slate-950 active:bg-emerald-400 disabled:bg-[var(--ui-surface-inset)] disabled:text-[var(--ui-text-muted)]"
+                    className={`wf-btn font-pixel-num h-8 shrink-0 !rounded-lg px-3 text-xs ${
+                      canAfford ? 'wf-btn-emerald' : 'wf-btn-slate'
+                    }`}
                   >
                     ₽{item.price}
                   </button>
@@ -1425,28 +1419,28 @@ export function AdventureMapPage({
             }
             className="wf-btn wf-btn-gold h-11 w-full text-sm"
           >
-            离开休息站，继续冒险 →
+            继续冒险 →
           </button>
         </div>
 
         {/* On-Demand Evolution / Pending Move Modal */}
         {reststopTodoModal && (
           <div
-            className="fixed inset-0 z-40 flex items-end justify-center bg-slate-950/60 p-3 backdrop-blur-xs md:items-center"
+            className="fixed inset-0 z-40 flex items-end justify-center bg-[#0f172a]/55 p-3 backdrop-blur-[2px] md:items-center"
             onClick={() => setReststopTodoModal(null)}
           >
             <div
-              className="w-full max-w-[410px] rounded-2xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-4 text-[var(--ui-text)] shadow-2xl"
+              className="wf-panel w-full max-w-[410px] p-4 text-[var(--wf-ink)]"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between border-b border-[var(--ui-border)] pb-2.5">
-                <span className="text-sm font-extrabold">
-                  {reststopTodoModal === 'evo' ? '✨ 队伍可进化宝可梦' : '💡 待学习新招式'}
+              <div className="flex items-center justify-between border-b border-[var(--wf-border-card)] pb-2.5">
+                <span className="text-sm font-black">
+                  {reststopTodoModal === 'evo' ? '可进化' : '待学招式'}
                 </span>
                 <button
                   type="button"
                   onClick={() => setReststopTodoModal(null)}
-                  className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-raised)] px-2.5 py-1 text-[11px] font-bold text-[var(--ui-text-secondary)]"
+                  className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1 text-[11px]"
                 >
                   关闭
                 </button>
@@ -1455,7 +1449,7 @@ export function AdventureMapPage({
               {reststopTodoModal === 'evo' && (
                 <div className="mt-3 flex flex-col gap-2">
                   {pendingEvos.length === 0 ? (
-                    <p className="py-3 text-center text-xs text-[var(--ui-text-muted)]">全部进化已完成</p>
+                    <p className="py-3 text-center text-xs font-bold text-[var(--wf-ink-muted)]">已全部进化</p>
                   ) : (
                     pendingEvos.map(({ mon, targets }) => (
                       <div key={mon.uid} className="flex flex-wrap gap-1.5">
@@ -1467,7 +1461,7 @@ export function AdventureMapPage({
                               type="button"
                               disabled={Boolean(evolvingKey)}
                               onClick={() => handleEvolveInReststop(mon.uid, targetId)}
-                              className="theme-keep-dark flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 active:bg-amber-300 disabled:opacity-50"
+                              className="wf-btn wf-btn-gold h-10 flex-1 gap-1.5 px-3 text-xs"
                             >
                               <Sparkles className="h-4 w-4 shrink-0" />
                               <span>
@@ -1487,24 +1481,21 @@ export function AdventureMapPage({
               {reststopTodoModal === 'moves' && (
                 <div className="mt-3 flex flex-col gap-3">
                   {pendingMoves.length === 0 ? (
-                    <p className="py-3 text-center text-xs text-[var(--ui-text-muted)]">暂无待学招式</p>
+                    <p className="py-3 text-center text-xs font-bold text-[var(--wf-ink-muted)]">暂无待学招式</p>
                   ) : (
                     pendingMoves.map(({ mon, preview }) => {
                       const busy = learningKey === `${mon.uid}-${preview.id}`;
                       return (
                         <div key={`${mon.uid}-${preview.id}`} className="flex flex-col gap-2">
                           <div className="flex items-center justify-between gap-1.5">
-                            <span className="text-xs font-bold text-sky-500">
-                              {getSpeciesZh(mon.speciesId, mon.name)} 想学「{getMoveZh(preview.id, preview.name)}」
+                            <span className="text-xs font-black text-[#0284c7]">
+                              {getSpeciesZh(mon.speciesId, mon.name)} · {getMoveZh(preview.id, preview.name)}
                             </span>
-                            <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-bold text-sky-500">
+                            <span className="rounded bg-[#e6faf7] px-1.5 py-0.5 text-[10px] font-black text-[#128a7e]">
                               {getTypeZh(preview.type)} · {getCategoryZh(preview.category)}{' '}
                               {preview.basePower > 0 ? preview.basePower : ''}
                             </span>
                           </div>
-                          {preview.shortDesc && (
-                            <p className="text-[11px] text-[var(--ui-text-secondary)]">{preview.shortDesc}</p>
-                          )}
                           <div className="grid grid-cols-2 gap-1.5">
                             {mon.moves.map((oldMv, slotIdx) => (
                               <button
@@ -1512,12 +1503,12 @@ export function AdventureMapPage({
                                 type="button"
                                 disabled={busy}
                                 onClick={() => handleLearnMoveInReststop(mon.uid, preview.id, slotIdx)}
-                                className="flex items-center justify-between rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-2.5 py-2 text-left text-[11px] text-[var(--ui-text)] disabled:opacity-50"
+                                className="flex items-center justify-between rounded-lg bg-[var(--wf-bg-card)] px-2.5 py-2 text-left text-[11px] text-[var(--wf-ink)] disabled:opacity-50"
                               >
-                                <span className="truncate font-semibold">
-                                  替换 {getMoveZh(oldMv.id, oldMv.name)}
+                                <span className="truncate font-bold">
+                                  替 {getMoveZh(oldMv.id, oldMv.name)}
                                 </span>
-                                <span className="shrink-0 text-[9px] text-[var(--ui-text-muted)]">
+                                <span className="shrink-0 text-[9px] font-bold text-[var(--wf-ink-muted)]">
                                   {getTypeZh(oldMv.type)}
                                 </span>
                               </button>
@@ -1527,9 +1518,9 @@ export function AdventureMapPage({
                             type="button"
                             disabled={busy}
                             onClick={() => handleLearnMoveInReststop(mon.uid, preview.id, 'skip')}
-                            className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-raised)] py-1.5 text-[11px] font-medium text-[var(--ui-text-muted)] disabled:opacity-50"
+                            className="wf-btn wf-btn-slate h-8 text-[11px]"
                           >
-                            放弃学习 {getMoveZh(preview.id, preview.name)}
+                            放弃
                           </button>
                         </div>
                       );
@@ -1560,24 +1551,24 @@ export function AdventureMapPage({
         )}
         {reststopRandomanOpen && activeNodeData.reststopRandoman && (
           <div
-            className="fixed inset-0 z-40 flex items-end justify-center bg-slate-950/65 p-3 backdrop-blur-xs md:items-center"
+            className="fixed inset-0 z-40 flex items-end justify-center bg-[#0f172a]/55 p-3 backdrop-blur-[2px] md:items-center"
             onClick={() => setReststopRandomanOpen(false)}
           >
             <div
-              className="w-full max-w-[410px] rounded-2xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-4 text-[var(--ui-text)] shadow-2xl"
+              className="wf-panel w-full max-w-[410px] p-4 text-[var(--wf-ink)]"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between border-b border-[var(--ui-border)] pb-2.5">
-                <span className="text-sm font-extrabold">神秘交易员 · 换宠</span>
+              <div className="flex items-center justify-between border-b border-[var(--wf-border-card)] pb-2.5">
+                <span className="text-sm font-black">神秘人 · 换宠</span>
                 <button
                   type="button"
                   onClick={() => setReststopRandomanOpen(false)}
-                  className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-raised)] px-2.5 py-1 text-[11px] font-bold text-[var(--ui-text-secondary)]"
+                  className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1 text-[11px]"
                 >
                   关闭
                 </button>
               </div>
-              <div className="mt-3 flex items-center gap-3 rounded-xl border border-purple-500/35 bg-purple-500/10 p-3">
+              <div className="mt-3 flex items-center gap-3 pb-3 border-b border-[var(--wf-border-card)]">
                 <PokemonSprite
                   speciesId={activeNodeData.reststopRandoman.offerMon.speciesId}
                   dexNum={activeNodeData.reststopRandoman.offerMon.dexNum}
@@ -1586,21 +1577,21 @@ export function AdventureMapPage({
                   className="h-14 w-14 shrink-0 object-contain"
                 />
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-purple-400">对方提供</div>
-                  <div className="truncate text-sm font-black text-[var(--ui-text)]">
+                  <div className="text-[10px] font-black text-[#7c3aed]">可换得</div>
+                  <div className="truncate text-sm font-black text-[var(--wf-ink)]">
                     {activeNodeData.reststopRandoman.offerMon.shiny ? '★ ' : ''}
                     {getSpeciesZh(
                       activeNodeData.reststopRandoman.offerMon.speciesId,
                       activeNodeData.reststopRandoman.offerMon.name
                     )}
-                    <span className="font-pixel-num ml-1.5 text-xs text-emerald-500">
+                    <span className="font-pixel-num ml-1.5 text-xs text-[#14998c]">
                       Lv.{Math.max(8, run.levelCap - 2)}
                     </span>
                   </div>
                 </div>
               </div>
-              <div className="mt-3 text-[11px] font-bold text-[var(--ui-text-muted)]">
-                点击选择要送出的队友（每站限 1 次）：
+              <div className="mt-2.5 text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                选择送出队友
               </div>
               <div className="mt-2 grid max-h-[240px] grid-cols-2 gap-2 overflow-y-auto">
                 {run.party.map((m) => (
@@ -1615,7 +1606,7 @@ export function AdventureMapPage({
                     maxHp={m.maxHp}
                     disabled={reststopRandomanBusy}
                     onClick={() => handleReststopRandomanTrade(m.uid)}
-                    badge={<span className="font-sans text-[10px] font-bold text-purple-400">交换</span>}
+                    badge={<span className="font-sans text-[10px] font-bold text-[#7c3aed]">交换</span>}
                   />
                 ))}
               </div>
