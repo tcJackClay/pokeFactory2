@@ -866,7 +866,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     money: 1200 + (card.startBonusMoney ?? 0) + bankBonus,
     party,
     bag,
-    nodes: generateStagePath(runSeed, 0, 4, campaign.id, schedule),
+    nodes: generateStagePath(runSeed, 0, 5, campaign.id, schedule),
     currentNodeId: null,
     completedNodeIds: [],
     daycarePhoneUsedNodes: [],
@@ -948,6 +948,25 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
 
     const node = run.nodes.find((n) => n.id === req.body.nodeId);
     if (!node) return reply.code(404).send({ error: 'Node not found' });
+
+    // Authentic Emerald Rogue empty safe passage (ADVPATH_ROOM_NONE): instant zero-encounter advance
+    if (node.roomType === 'PASS') {
+      node.visited = true;
+      run.currentNodeId = node.id;
+      if (!run.completedNodeIds.includes(node.id)) {
+        run.completedNodeIds.push(node.id);
+        run.stats.roomsCleared = (run.stats.roomsCleared ?? 0) + 1;
+      }
+      store.saveRun(run);
+      const resp: EnterNodeResponse = {
+        node,
+        roomType: 'PASS',
+        passCompleted: true,
+        updatedRun: run,
+        selectableNodeIds: getSelectableNodeIds(run),
+      };
+      return resp;
+    }
 
     const curseLvlBonus = run.activeCurses?.includes('curse_wild_tough') ? 2 : 0;
     const diffBonus =
@@ -2089,7 +2108,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         run.levelCap = getLevelCapForStage(run.stage);
         run.levelOffset = computeNextStageLevelOffset(prevCap, run.levelCap);
         run.softLevelCap = getSoftLevelCap(run.levelCap, run.levelOffset);
-        run.nodes = generateStagePath(run.seed, run.stage, 4, run.campaignId, run.schedule);
+        run.nodes = generateStagePath(run.seed, run.stage, 5, run.campaignId, run.schedule);
         run.currentNodeId = null;
         run.completedNodeIds = [];
       }

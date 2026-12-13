@@ -393,6 +393,8 @@ export interface CatchingContestData {
 export interface EnterNodeResponse {
   node: AdventureNode;
   roomType: RoomType;
+  passCompleted?: boolean;
+  selectableNodeIds?: string[];
   reststopSubType?: string;
   encounter?: {
     kind: 'WILD' | 'TRAINER' | 'BOSS';

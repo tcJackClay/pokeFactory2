@@ -1,5 +1,6 @@
 export const ROOM_TYPES = [
   'ROUTE',
+  'PASS',
   'RESTSTOP',
   'LEGENDARY',
   'TEAM_HIDEOUT',

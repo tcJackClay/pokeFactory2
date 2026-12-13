@@ -162,25 +162,7 @@ export function calculatePostRunHubRewards(
   };
 }
 
-const INTERMEDIATE_ROOMS: RoomType[] = [
-  'ROUTE',
-  'ROUTE',
-  'ROUTE',
-  'WILD_DEN',
-  'HONEY_TREE',
-  'CATCHING_CONTEST',
-  'DARK_DEAL',
-  'TEAM_HIDEOUT',
-  'BATTLE_SIM',
-  'GAMESHOW',
-  'SIGN',
-  'LEGENDARY',
-  'LAB',
-  'SHRINE',
-];
-
 const ROUTE_SUBTYPES = ['CALM', 'AVERAGE', 'TOUGH'] as const;
-const REST_SUBTYPES = ['SHOP', 'BATTLE', 'DAYCARE', 'FULL'] as const;
 const ROUTE_ECO_TYPES = [
   'Grass', 'Fire', 'Water', 'Electric', 'Bug', 'Flying',
   'Normal', 'Poison', 'Ground', 'Rock', 'Fighting', 'Psychic',
@@ -208,23 +190,126 @@ export function createRunSchedule(seed: string): RunSchedule {
   return { legendaryStages, hideoutStages, shrineStage };
 }
 
+interface BranchPreset {
+  minCount: number;
+  maxCount: number;
+  chances: [number, number, number]; // [y-1, y, y+1]
+}
+
+const GBA_BRANCH_PRESETS: BranchPreset[] = [
+  { minCount: 1, maxCount: 3, chances: [0.4, 0.4, 0.4] },  // 0: Mixed/Standard
+  { minCount: 1, maxCount: 2, chances: [0.4, 0.0, 0.4] },  // 1: Branches
+  { minCount: 2, maxCount: 2, chances: [0.1, 0.5, 0.1] },  // 2: Lines
+  { minCount: 1, maxCount: 1, chances: [0.4, 0.0, 0.4] },  // 3: Wiggling line
+  { minCount: 3, maxCount: 3, chances: [1.0, 1.0, 1.0] },  // 4: Fork
+  { minCount: 1, maxCount: 3, chances: [0.5, 0.1, 0.5] },  // 5: Mixed Alt
+];
+
 /**
- * Generates a deterministic DAG adventure path for a single stage ending in a BOSS node.
- * Mirrors Emerald Rogue 2.0's 6 branching templates, route type hints, global run schedule,
- * Hideout -> Legendary linkage, Reststop anti-adjacency & subtype deduplication,
- * Gauntlet short-path mode, and late-stage Wild Den replacement.
+ * Generates an authentic Emerald Rogue 2.0 Adventure Path (mirrors src/rogue_adventurepaths.c):
+ * - Standard 5-layer grid tree (totalLength = 5; Gauntlet stage 0 = 6, subsequent = 2)
+ * - Generated backwards from Boss (depth = totalLength - 1, gridY = 1) using TOP/MID/BOT non-crossing masks
+ * - Multi-entry starting layer (2..3 parallel choices at depth = 0)
+ * - Empty safe shortcut tiles (PASS / ADVPATH_ROOM_NONE) scaling by stage tier (0% / 5% / 20% / 30%)
+ * - Strict per-stage uniqueness (Count <= 1) for special encounters & stage-gated progression
+ * - Weighted Reststop placement (at least 1, prefers late layer, never adjacent to Reststop or Legendary)
+ * - Direct Hideout -> Legendary edge linkage (+200 weight equivalent)
+ * - Late-stage Wild Den replacement preserving minimum regular routes
  */
 export function generateStagePath(
   seed: string,
   stageIndex: number,
-  depthCount = 4,
+  depthCount = 5,
   campaignId?: CampaignId,
   schedule?: RunSchedule
 ): AdventureNode[] {
   const rng = createSeededRng(`${seed}-stage-${stageIndex}`);
   const isGauntlet = campaignId === 'gauntlet';
-  const effectiveDepth = isGauntlet ? (stageIndex === 0 ? 6 : 2) : depthCount;
+  const totalLength = isGauntlet ? (stageIndex === 0 ? 6 : 2) : Math.max(4, depthCount);
+
+  // 1. Build 3-track (gridY in 0..2) backwards grid tree from Boss (depth = totalLength - 1, gridY = 1)
+  const layerMaps: Array<Map<number, { depth: number; gridY: number; nextYs: Set<number> }>> =
+    Array.from({ length: totalLength }, () => new Map());
+
+  const ensureCell = (depth: number, gridY: number) => {
+    const clampedY = Math.max(0, Math.min(2, gridY));
+    let cell = layerMaps[depth].get(clampedY);
+    if (!cell) {
+      cell = { depth, gridY: clampedY, nextYs: new Set<number>() };
+      layerMaps[depth].set(clampedY, cell);
+    }
+    return cell;
+  };
+
+  ensureCell(totalLength - 1, 1); // Boss at center track
+
+  const colPresets: BranchPreset[] = Array.from({ length: totalLength }, (_, idx) => {
+    if (idx === 0) {
+      return { minCount: 2, maxCount: 3, chances: [0.45, 0.55, 0.45] };
+    }
+    if (isGauntlet) {
+      return { minCount: 1, maxCount: 2, chances: [0.4, 0.4, 0.4] };
+    }
+    return GBA_BRANCH_PRESETS[Math.floor(rng() * GBA_BRANCH_PRESETS.length)];
+  });
+
+  // Expand backwards from depth = totalLength - 1 down to 1
+  for (let d = totalLength - 1; d >= 1; d--) {
+    const stepFromBoss = totalLength - 1 - d;
+    const preset = colPresets[Math.min(colPresets.length - 1, stepFromBoss)];
+    const currCells = Array.from(layerMaps[d].values()).sort((a, b) => a.gridY - b.gridY);
+
+    for (const targetCell of currCells) {
+      const candidates: Array<{ y: number; chance: number }> = [];
+      for (const dy of [-1, 0, 1] as const) {
+        const ny = targetCell.gridY + dy;
+        if (ny >= 0 && ny <= 2) {
+          candidates.push({ y: ny, chance: preset.chances[dy + 1] });
+        }
+      }
+
+      const chosenYs: number[] = [];
+      for (const cand of candidates) {
+        if (rng() < cand.chance && chosenYs.length < preset.maxCount) {
+          chosenYs.push(cand.y);
+        }
+      }
+
+      // Guarantee minCount (and at least 1 predecessor so no orphan target)
+      const minNeeded = Math.min(candidates.length, Math.max(1, preset.minCount));
+      while (chosenYs.length < minNeeded) {
+        const remaining = candidates.filter((c) => !chosenYs.includes(c.y));
+        if (remaining.length === 0) break;
+        const pick = remaining[Math.floor(rng() * remaining.length)];
+        chosenYs.push(pick.y);
+      }
+
+      for (const prevY of chosenYs) {
+        const prevCell = ensureCell(d - 1, prevY);
+        prevCell.nextYs.add(targetCell.gridY);
+      }
+    }
+
+    // Guarantee depth 0 has 2..3 parallel starting entrances on standard multi-layer maps
+    if (d === 1 && totalLength >= 4 && layerMaps[0].size < 2) {
+      const targetYs = currCells.map((c) => c.gridY);
+      for (const candidateY of [0, 1, 2]) {
+        if (layerMaps[0].size >= 2) break;
+        if (layerMaps[0].has(candidateY)) continue;
+        const nearestTarget = targetYs.reduce((best, y) =>
+          Math.abs(y - candidateY) < Math.abs(best - candidateY) ? y : best
+        );
+        if (Math.abs(nearestTarget - candidateY) <= 1) {
+          const entryCell = ensureCell(0, candidateY);
+          entryCell.nextYs.add(nearestTarget);
+        }
+      }
+    }
+  }
+
+  // Materialize AdventureNode layers sorted by gridY (0, 1, 2)
   const layers: AdventureNode[][] = [];
+  const nodeByCoord = new Map<string, AdventureNode>();
   const usedRestSubtypes = new Set<string>();
 
   const pickUniqueRestSubType = (): string => {
@@ -238,25 +323,9 @@ export function generateStagePath(
     return chosen;
   };
 
-  for (let depth = 0; depth < effectiveDepth; depth++) {
-    const isStart = depth === 0;
-    const isBoss = depth === effectiveDepth - 1;
-    const isPreBossRest = effectiveDepth >= 3 ? depth === effectiveDepth - 2 : depth === 0;
-
-    // 6 dynamic column branching templates (mirrors rogue_adventurepaths.c:1154-1208)
-    const colTemplate = Math.floor(rng() * 6);
-    const nodeCount =
-      isStart || isBoss
-        ? 1
-        : colTemplate === 3
-          ? 2
-          : colTemplate === 4
-            ? 3
-            : 2 + Math.floor(rng() * 2);
-
-    const layer: AdventureNode[] = [];
+  for (let d = 0; d < totalLength; d++) {
+    const cells = Array.from(layerMaps[d].values()).sort((a, b) => a.gridY - b.gridY);
     const usedLayerTypes = new Set<string>();
-
     const pickRouteTypeHint = (): string => {
       const avail = ROUTE_ECO_TYPES.filter((t) => !usedLayerTypes.has(t));
       const pool = avail.length > 0 ? avail : [...ROUTE_ECO_TYPES];
@@ -265,147 +334,298 @@ export function generateStagePath(
       return chosen;
     };
 
-    for (let lane = 0; lane < nodeCount; lane++) {
-      let roomType: RoomType;
-      let subType: string | undefined;
-      let routeTypeHint: string | undefined;
+    const layerNodes: AdventureNode[] = cells.map((cell, laneIdx) => {
+      const isBoss = d === totalLength - 1;
+      const isStart = d === 0;
+      const routeDiff: string | undefined = isBoss
+        ? stageIndex < 8
+          ? `GYM_${stageIndex + 1}`
+          : stageIndex < 12
+            ? `ELITE_${stageIndex - 7}`
+            : 'CHAMPION'
+        : isStart
+          ? rng() < 0.65
+            ? 'CALM'
+            : 'AVERAGE'
+          : ROUTE_SUBTYPES[Math.floor(rng() * ROUTE_SUBTYPES.length)];
 
-      if (isBoss) {
-        roomType = 'BOSS';
-        subType = stageIndex < 8 ? `GYM_${stageIndex + 1}` : stageIndex < 12 ? `ELITE_${stageIndex - 7}` : 'CHAMPION';
-      } else if (isGauntlet && stageIndex >= 1 && isStart) {
-        roomType = 'RESTSTOP';
-        subType = 'FULL';
-      } else if (isStart) {
-        roomType = 'ROUTE';
-        subType = 'CALM';
-        routeTypeHint = pickRouteTypeHint();
-      } else if (isPreBossRest) {
-        roomType = 'RESTSTOP';
-        subType = pickUniqueRestSubType();
-      } else {
-        roomType = INTERMEDIATE_ROOMS[Math.floor(rng() * INTERMEDIATE_ROOMS.length)];
-        // Prevent random Reststop right before pre-boss Reststop layer
-        if (roomType === 'RESTSTOP' && depth === effectiveDepth - 3) {
-          roomType = 'ROUTE';
-        }
-        // Honor global schedule for LEGENDARY / TEAM_HIDEOUT / SHRINE when provided
-        if (schedule) {
-          if (roomType === 'LEGENDARY' && !schedule.legendaryStages.includes(stageIndex)) roomType = 'WILD_DEN';
-          if (roomType === 'TEAM_HIDEOUT' && !schedule.hideoutStages.includes(stageIndex)) roomType = 'ROUTE';
-          if (roomType === 'SHRINE' && schedule.shrineStage !== stageIndex) roomType = 'ROUTE';
-        }
-        if (roomType === 'SIGN' && (stageIndex >= 8 || depth > 1)) {
-          roomType = 'ROUTE';
-        }
-        // Late-stage Wild Den replacement (mirrors rogue_adventurepaths.c:830-868)
-        if (roomType === 'ROUTE' && stageIndex >= 8) {
-          const denChance = stageIndex >= 12 ? 0.8 : 0.55;
-          if (rng() < denChance) {
-            roomType = 'WILD_DEN';
-          }
-        }
-        if (roomType === 'ROUTE') {
-          subType = ROUTE_SUBTYPES[Math.floor(rng() * ROUTE_SUBTYPES.length)];
-          routeTypeHint = pickRouteTypeHint();
-        } else if (roomType === 'RESTSTOP') {
-          subType = pickUniqueRestSubType();
-        }
-      }
-
-      layer.push({
-        id: `s${stageIndex}-d${depth}-l${lane}`,
-        depth,
-        lane,
-        roomType,
-        subType,
-        routeTypeHint,
+      const node: AdventureNode = {
+        id: `s${stageIndex}-d${d}-y${cell.gridY}`,
+        depth: d,
+        lane: laneIdx,
+        gridY: cell.gridY,
+        roomType: isBoss ? 'BOSS' : 'ROUTE',
+        subType: routeDiff,
+        routeTypeHint: isBoss ? undefined : pickRouteTypeHint(),
         nextIds: [],
         visited: false,
-      });
-    }
+      };
+      nodeByCoord.set(`${d}:${cell.gridY}`, node);
+      return node;
+    });
 
-    layers.push(layer);
+    layers.push(layerNodes);
   }
 
-  // Connect adjacent layers using dynamic branching templates
-  for (let d = 0; d < layers.length - 1; d++) {
-    const curr = layers[d];
-    const next = layers[d + 1];
-    const covered = new Set<string>();
-    const branchStyle = Math.floor(rng() * 6);
+  // Wire forward edges (nextIds) and build reverse parent lookup
+  const parentsMap = new Map<string, AdventureNode[]>();
+  const childrenMap = new Map<string, AdventureNode[]>();
+  const allNodes = layers.flat();
+  for (const n of allNodes) {
+    parentsMap.set(n.id, []);
+    childrenMap.set(n.id, []);
+  }
 
-    for (let i = 0; i < curr.length; i++) {
-      const targetIdx = Math.min(next.length - 1, Math.floor((i * next.length) / curr.length));
-      curr[i].nextIds.push(next[targetIdx].id);
-      covered.add(next[targetIdx].id);
+  for (let d = 0; d < totalLength - 1; d++) {
+    for (const cell of layerMaps[d].values()) {
+      const fromNode = nodeByCoord.get(`${d}:${cell.gridY}`);
+      if (!fromNode) continue;
+      const sortedNextYs = Array.from(cell.nextYs).sort((a, b) => a - b);
+      for (const ny of sortedNextYs) {
+        const toNode = nodeByCoord.get(`${d + 1}:${ny}`);
+        if (!toNode) continue;
+        fromNode.nextIds.push(toNode.id);
+        childrenMap.get(fromNode.id)!.push(toNode);
+        parentsMap.get(toNode.id)!.push(fromNode);
+      }
+    }
+  }
 
-      const extraChance = branchStyle === 4 ? 0.9 : branchStyle === 2 ? 0.25 : 0.55;
-      if (next.length > 1 && rng() < extraChance) {
-        const altIdx = (targetIdx + 1) % next.length;
-        if (!curr[i].nextIds.includes(next[altIdx].id)) {
-          curr[i].nextIds.push(next[altIdx].id);
-          covered.add(next[altIdx].id);
+  const isPrecededBy = (node: AdventureNode, rt: RoomType) =>
+    (parentsMap.get(node.id) ?? []).some((p) => p.roomType === rt);
+  const isProceededBy = (node: AdventureNode, rt: RoomType) =>
+    (childrenMap.get(node.id) ?? []).some((c) => c.roomType === rt);
+  const countRoomType = (rt: RoomType) => allNodes.filter((n) => n.roomType === rt).length;
+
+  const assignRoomType = (node: AdventureNode, rt: RoomType) => {
+    node.roomType = rt;
+    if (rt === 'RESTSTOP') {
+      node.subType = pickUniqueRestSubType();
+      node.routeTypeHint = undefined;
+    } else if (rt !== 'ROUTE') {
+      node.subType = undefined;
+      node.routeTypeHint = undefined;
+    }
+  };
+
+  // Gauntlet short-path rest stop rule (mirrors rogue_adventurepaths.c:626-636)
+  if (isGauntlet) {
+    const preBoss = layers[Math.max(0, totalLength - 2)] ?? [];
+    for (const n of preBoss) {
+      if (n.roomType === 'ROUTE') assignRoomType(n, 'RESTSTOP');
+    }
+  }
+
+  // 2. Empty safe shortcut tiles (PASS / ADVPATH_ROOM_NONE, mirrors rogue_adventurepaths.c:638-681)
+  if (!isGauntlet && stageIndex >= 1 && totalLength >= 4) {
+    let passChance = stageIndex >= 12 ? 0.3 : stageIndex >= 8 ? 0.2 : 0.05;
+    const passFalloff = stageIndex >= 12 ? 0.04 : 0.05;
+    const maxPassNodes = stageIndex >= 8 ? 2 : 1;
+    let passPlaced = 0;
+
+    const passCandidates = allNodes.filter(
+      (n) => n.roomType === 'ROUTE' && n.depth >= 1 && n.depth <= totalLength - 2
+    );
+    for (const node of passCandidates) {
+      if (passPlaced >= maxPassNodes) break;
+      const layerSiblings = layers[node.depth];
+      // Avoid making an entire layer empty
+      if (layerSiblings.length <= 1) continue;
+      if (layerSiblings.every((s) => s.id === node.id || s.roomType === 'PASS')) continue;
+      if (rng() < passChance) {
+        assignRoomType(node, 'PASS');
+        passPlaced += 1;
+        passChance = Math.max(0.01, passChance - passFalloff);
+      }
+    }
+  }
+
+  // 3. Build stage-appropriate special encounter pool (strict Count <= 1 per special type)
+  const specialPool: RoomType[] = [];
+  if (!isGauntlet) specialPool.push('RESTSTOP');
+
+  const wantsLegend = Boolean(schedule?.legendaryStages.includes(stageIndex));
+  const wantsHideout = Boolean(schedule?.hideoutStages.includes(stageIndex));
+  const wantsShrine = isGauntlet || schedule?.shrineStage === stageIndex;
+
+  if (wantsLegend) specialPool.push('LEGENDARY');
+  if (wantsHideout) specialPool.push('TEAM_HIDEOUT');
+  if (wantsShrine) specialPool.push('SHRINE');
+
+  if (!isGauntlet && stageIndex >= 1 && rng() < 0.6) specialPool.push('HONEY_TREE');
+  if (rng() < 0.33) specialPool.push('CATCHING_CONTEST');
+  if (!isGauntlet && stageIndex < 8 && rng() < 0.4) specialPool.push('SIGN');
+  if (!isGauntlet && stageIndex >= 1 && rng() < 0.33) specialPool.push('BATTLE_SIM');
+
+  if (isGauntlet) {
+    if (rng() < 0.4) specialPool.push('DARK_DEAL');
+  } else {
+    // Authentic stage-gated LAB / GAMESHOW / DARK_DEAL (mirrors rogue_adventurepaths.c:734-778)
+    const allowLab = stageIndex >= 2 && stageIndex % 3 !== 1 && rng() < 0.35;
+    if (allowLab) specialPool.push('LAB');
+
+    const allowDarkDeal = stageIndex >= 3 && stageIndex % 3 !== 0 && rng() < 0.35;
+    const allowGameshow = stageIndex <= 5 && rng() < 0.5;
+    if (stageIndex >= 6) {
+      if (allowDarkDeal) specialPool.push('DARK_DEAL');
+    } else if (stageIndex >= 3) {
+      if (allowDarkDeal) specialPool.push('DARK_DEAL');
+      if (allowGameshow) specialPool.push('GAMESHOW');
+    } else {
+      if (allowGameshow) specialPool.push('GAMESHOW');
+    }
+  }
+
+  const pickWeightedNodeForRoom = (roomType: RoomType): AdventureNode | null => {
+    const candidates = allNodes.filter((n) => n.roomType === 'ROUTE');
+    if (candidates.length === 0) return null;
+
+    const scored = candidates
+      .map((node) => {
+        let weight = 10;
+        const isFirstCol = node.depth === 0;
+        const isLateCol = node.depth >= totalLength - 2; // Pre-boss column
+        const isMidCol = !isFirstCol && !isLateCol;
+
+        switch (roomType) {
+          case 'RESTSTOP':
+            if (isLateCol) weight += 90;
+            if (isFirstCol) weight -= 40;
+            if (
+              isPrecededBy(node, 'RESTSTOP') ||
+              isProceededBy(node, 'RESTSTOP') ||
+              isPrecededBy(node, 'LEGENDARY') ||
+              isProceededBy(node, 'LEGENDARY')
+            ) {
+              weight = 0;
+            }
+            break;
+          case 'LEGENDARY':
+            if (isLateCol) weight += 80;
+            if (isFirstCol) weight -= 40;
+            if (node.nextIds.length === 1) weight += 40;
+            if (isPrecededBy(node, 'TEAM_HIDEOUT')) weight += 200;
+            if (isPrecededBy(node, 'RESTSTOP') || isProceededBy(node, 'RESTSTOP')) weight = Math.max(1, weight - 50);
+            break;
+          case 'TEAM_HIDEOUT':
+            if (isLateCol) weight -= 40;
+            if (node.nextIds.length === 1) weight += 10;
+            if (isProceededBy(node, 'LEGENDARY')) weight += 200;
+            break;
+          case 'SHRINE':
+          case 'LAB':
+            if (isLateCol) weight += 80;
+            break;
+          case 'CATCHING_CONTEST':
+          case 'GAMESHOW':
+          case 'BATTLE_SIM':
+            if (isFirstCol) weight -= 40;
+            else if (isMidCol) weight += 80;
+            break;
+          case 'SIGN':
+            if (isFirstCol) weight += 80;
+            else if (isMidCol) weight += 40;
+            break;
+        }
+
+        if (isPrecededBy(node, roomType)) weight -= 5;
+        if (isProceededBy(node, roomType)) weight -= 5;
+        return { node, weight: Math.max(0, weight) };
+      })
+      .filter((entry) => entry.weight > 0);
+
+    if (scored.length === 0) return null;
+    const totalW = scored.reduce((s, e) => s + e.weight, 0);
+    let roll = rng() * totalW;
+    for (const entry of scored) {
+      roll -= entry.weight;
+      if (roll <= 0) return entry.node;
+    }
+    return scored[scored.length - 1].node;
+  };
+
+  // Place guaranteed high-priority rooms first: Hideout -> Legendary linkage, then Shrine, then Reststop
+  if (wantsHideout && wantsLegend) {
+    // Find a direct edge (hideoutNode -> legendNode) in mid->late layers for authentic +200 linkage
+    const linkedPairs: Array<{ hideout: AdventureNode; legend: AdventureNode }> = [];
+    for (const parent of allNodes) {
+      if (parent.roomType !== 'ROUTE' || parent.depth === 0 || parent.depth >= totalLength - 2) continue;
+      for (const child of childrenMap.get(parent.id) ?? []) {
+        if (child.roomType === 'ROUTE' && child.depth === totalLength - 2) {
+          linkedPairs.push({ hideout: parent, legend: child });
         }
       }
     }
-
-    // Ensure every node in next layer has an incoming edge
-    for (const nextNode of next) {
-      if (!covered.has(nextNode.id)) {
-        const parent = curr[Math.floor(rng() * curr.length)];
-        parent.nextIds.push(nextNode.id);
-      }
+    if (linkedPairs.length > 0) {
+      const pair = linkedPairs[Math.floor(rng() * linkedPairs.length)];
+      assignRoomType(pair.hideout, 'TEAM_HIDEOUT');
+      assignRoomType(pair.legend, 'LEGENDARY');
+    } else {
+      const hNode = pickWeightedNodeForRoom('TEAM_HIDEOUT');
+      if (hNode) assignRoomType(hNode, 'TEAM_HIDEOUT');
+      const lNode = pickWeightedNodeForRoom('LEGENDARY');
+      if (lNode) assignRoomType(lNode, 'LEGENDARY');
+    }
+  } else {
+    if (wantsHideout) {
+      const hNode = pickWeightedNodeForRoom('TEAM_HIDEOUT');
+      if (hNode) assignRoomType(hNode, 'TEAM_HIDEOUT');
+    }
+    if (wantsLegend) {
+      const lNode = pickWeightedNodeForRoom('LEGENDARY');
+      if (lNode) assignRoomType(lNode, 'LEGENDARY');
     }
   }
 
-  // Enforce authentic global schedule placements + Hideout -> Legendary linkage (+200 weight equivalent)
-  if (schedule && effectiveDepth >= 4) {
-    const d1 = layers[1];
-    const d2 = layers[2];
-    const wantsHideout = schedule.hideoutStages.includes(stageIndex);
-    const wantsLegend = schedule.legendaryStages.includes(stageIndex);
-    const wantsShrine = schedule.shrineStage === stageIndex;
+  if (wantsShrine) {
+    const sNode = pickWeightedNodeForRoom('SHRINE');
+    if (sNode) assignRoomType(sNode, 'SHRINE');
+  }
 
-    if (wantsHideout && d1 && d1.length > 0) {
-      const hideoutNode = d1[Math.floor(rng() * d1.length)];
-      hideoutNode.roomType = 'TEAM_HIDEOUT';
-      hideoutNode.subType = undefined;
-      hideoutNode.routeTypeHint = undefined;
+  // Always ensure at least 1 RESTSTOP on standard paths (and optionally a 2nd non-adjacent RESTSTOP)
+  if (!isGauntlet) {
+    const firstRest = pickWeightedNodeForRoom('RESTSTOP');
+    if (firstRest) assignRoomType(firstRest, 'RESTSTOP');
+  }
 
-      // Strong linkage: place Legendary directly behind Team Hideout when >= 2 lanes exist at d2
-      if (wantsLegend && d2 && d2.length > 1) {
-        const linkedTarget = d2.find((n) => hideoutNode.nextIds.includes(n.id)) ?? d2[0];
-        linkedTarget.roomType = 'LEGENDARY';
-        linkedTarget.subType = undefined;
-        linkedTarget.routeTypeHint = undefined;
-      }
-    } else if (wantsLegend && d2 && d2.length > 1) {
-      const legendNode = d2[Math.floor(rng() * d2.length)];
-      legendNode.roomType = 'LEGENDARY';
-      legendNode.subType = undefined;
-      legendNode.routeTypeHint = undefined;
-    }
+  // Fill remaining special encounters (strictly <= 1 of each special type, preserving at least 2 routes)
+  const optionalSpecials = specialPool.filter(
+    (rt) => rt !== 'RESTSTOP' && rt !== 'LEGENDARY' && rt !== 'TEAM_HIDEOUT' && rt !== 'SHRINE'
+  );
+  const routeBudget = Math.max(0, allNodes.filter((n) => n.roomType === 'ROUTE').length - 2);
+  const replaceTarget = Math.min(routeBudget, Math.max(1, Math.ceil(optionalSpecials.length * 0.75)));
 
-    if (wantsShrine && d1 && d1.length > 0) {
-      const shrineCandidate = d1.find((n) => n.roomType !== 'TEAM_HIDEOUT') ?? d1[0];
-      if (shrineCandidate.roomType !== 'TEAM_HIDEOUT') {
-        shrineCandidate.roomType = 'SHRINE';
-        shrineCandidate.subType = undefined;
-        shrineCandidate.routeTypeHint = undefined;
-      }
-    }
-
-    // Early SIGN placement on depth 1 during gym stages (40% chance)
-    if (stageIndex < 8 && d1 && d1.length > 1 && rng() < 0.4) {
-      const signCandidate = d1.find((n) => n.roomType === 'ROUTE');
-      if (signCandidate) {
-        signCandidate.roomType = 'SIGN';
-        signCandidate.subType = undefined;
-        signCandidate.routeTypeHint = undefined;
-      }
+  let placedOptional = 0;
+  for (const rt of optionalSpecials) {
+    if (placedOptional >= replaceTarget) break;
+    if (countRoomType(rt) > 0) continue;
+    const target = pickWeightedNodeForRoom(rt);
+    if (target) {
+      assignRoomType(target, rt);
+      placedOptional += 1;
     }
   }
 
-  return layers.flat();
+  // Optional 2nd Reststop (~25% chance when enough routes remain and non-adjacent)
+  if (!isGauntlet && allNodes.filter((n) => n.roomType === 'ROUTE').length >= 4 && rng() < 0.25) {
+    const secondRest = pickWeightedNodeForRoom('RESTSTOP');
+    if (secondRest) assignRoomType(secondRest, 'RESTSTOP');
+  }
+
+  // 4. Wild Den replacement (mirrors rogue_adventurepaths.c:815-869)
+  let remainingRoutes = allNodes.filter((n) => n.roomType === 'ROUTE').length;
+  let denChance = stageIndex >= 12 ? 0.85 : stageIndex >= 8 ? 0.6 : stageIndex >= 1 ? 0.35 : 0.05;
+  const denFalloff = stageIndex >= 12 ? 0.15 : stageIndex >= 8 ? 0.1 : stageIndex >= 1 ? 0.18 : 0;
+  const minRouteCount = stageIndex >= 12 ? 1 : 2;
+
+  for (const node of allNodes) {
+    if (remainingRoutes <= minRouteCount) break;
+    if (node.roomType === 'ROUTE' && rng() < denChance) {
+      assignRoomType(node, 'WILD_DEN');
+      remainingRoutes -= 1;
+      denChance = Math.max(0.01, denChance - denFalloff);
+    }
+  }
+
+  return allNodes;
 }

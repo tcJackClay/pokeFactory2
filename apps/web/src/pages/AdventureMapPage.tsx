@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   createRogueMon,
   evolveRogueMon,
@@ -35,20 +35,16 @@ import type {
   NodeEventOption,
   PlayerProfile,
   RogueMonInstance,
-  RoomType,
   RunLaunchConfig,
   RunState,
 } from '@rogue/shared';
 import {
-  CheckCircle2,
   ChevronRight,
   Coins,
-  Compass,
   Crown,
   Dices,
   Droplets,
   Eye,
-  Flame,
   FlaskConical,
   Hammer,
   PhoneCall,
@@ -60,12 +56,9 @@ import {
   SlidersHorizontal,
   Sparkles,
   Swords,
-  Tent,
-  Trees,
   X,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
+import { AdventurePathMap } from '../components/AdventurePathMap';
 import { BattleArena, type BattleFinishPayload } from '../components/BattleArena';
 import { resolveBattleBiome } from '../components/battleStageThemes';
 import { CatchingContestView } from '../components/CatchingContestView';
@@ -112,63 +105,6 @@ function formatSubTypeZh(subType?: string): string {
   if (eliteMatch) return `四天王 ${eliteMatch[1]}`;
   return subType;
 }
-
-const ROOM_META: Record<RoomType, { label: string; color: string; desc: string }> = {
-  ROUTE: { label: '野生路线', color: 'bg-emerald-600 border-emerald-400', desc: '探索草丛遇野怪、巡逻训练家与路边补给。' },
-  RESTSTOP: { label: '休息站', color: 'bg-sky-600 border-sky-400', desc: '补满疗伤水壶、选购补给，概率遇见神秘人。' },
-  LEGENDARY: { label: '传说遭遇', color: 'bg-amber-600 border-amber-300', desc: '传说宝可梦现身，可发起挑战或绕行。' },
-  TEAM_HIDEOUT: { label: '反派据点', color: 'bg-rose-700 border-rose-400', desc: '突破干员、拾取军需并迎战反派首领。' },
-  WILD_DEN: { label: '野生巢穴', color: 'bg-teal-600 border-teal-300', desc: '高规格野生宝可梦巢穴，闪光概率更高。' },
-  HONEY_TREE: { label: '甜蜜树', color: 'bg-yellow-600 border-yellow-300', desc: '遭遇被吸引的精灵，可涂抹属性宝可方块。' },
-  GAMESHOW: { label: '趣味节目', color: 'bg-fuchsia-600 border-fuchsia-300', desc: '1～3 轮问答竞猜，支持见好就收或加码。' },
-  DARK_DEAL: { label: '暗黑交易', color: 'bg-purple-800 border-purple-400', desc: '3 选 1 护符契约，附带 1 项随机诅咒。' },
-  LAB: { label: '博士实验室', color: 'bg-indigo-600 border-indigo-300', desc: '3 选 1 领养阵亡伙伴同类或区域实验精灵。' },
-  SHRINE: { label: '古老神殿', color: 'bg-cyan-700 border-cyan-300', desc: '以永久诅咒换取圣灰复活庇佑与满状态恢复。' },
-  CATCHING_CONTEST: { label: '捕捉大赛', color: 'bg-lime-600 border-lime-300', desc: '限 3 颗大赛球捕捉并由评委打分领奖。' },
-  SIGN: { label: '神秘路标', color: 'bg-slate-600 border-slate-400', desc: '免费查看本关专精属性，可付费侦察首发与王牌。' },
-  BATTLE_SIM: { label: '对战模拟', color: 'bg-orange-600 border-orange-300', desc: '零风险 3v3 租借战，战前自选押注奖励。' },
-  MINIBOSS: { label: '劲敌遭遇', color: 'bg-amber-700 border-amber-300', desc: '劲敌拦路挑战，胜出获高额赏金与携带物。' },
-  BOSS: { label: '道馆/Boss', color: 'bg-red-600 border-amber-300', desc: '进入战前备战厅并挑战守关强敌。' },
-};
-
-const ROOM_ICONS: Record<RoomType, typeof Trees> = {
-  ROUTE: Trees,
-  RESTSTOP: Tent,
-  LEGENDARY: Flame,
-  TEAM_HIDEOUT: Skull,
-  WILD_DEN: Compass,
-  HONEY_TREE: Trees,
-  GAMESHOW: Sparkles,
-  DARK_DEAL: Eye,
-  LAB: FlaskConical,
-  SHRINE: Sparkles,
-  CATCHING_CONTEST: Compass,
-  SIGN: Compass,
-  BATTLE_SIM: Swords,
-  MINIBOSS: Swords,
-  BOSS: Crown,
-};
-
-const ROUTE_TYPE_NODE_COLOR: Record<string, string> = {
-  Normal: 'bg-stone-600 border-stone-300',
-  Fire: 'bg-orange-600 border-orange-300',
-  Water: 'bg-sky-600 border-sky-300',
-  Grass: 'bg-emerald-600 border-emerald-300',
-  Electric: 'bg-amber-500 border-yellow-200',
-  Ice: 'bg-cyan-500 border-cyan-200',
-  Fighting: 'bg-red-700 border-red-300',
-  Poison: 'bg-purple-600 border-purple-300',
-  Ground: 'bg-amber-700 border-amber-300',
-  Flying: 'bg-indigo-500 border-indigo-200',
-  Psychic: 'bg-pink-600 border-pink-300',
-  Bug: 'bg-lime-600 border-lime-300',
-  Rock: 'bg-yellow-700 border-yellow-300',
-  Ghost: 'bg-violet-700 border-violet-300',
-  Dragon: 'bg-indigo-700 border-purple-300',
-  Dark: 'bg-slate-700 border-slate-400',
-  Steel: 'bg-slate-500 border-slate-200',
-  Fairy: 'bg-pink-500 border-pink-200',
-};
 
 const DIFFICULTIES: Array<{ id: DifficultyPreset; label: string }> = [
   { id: 'EASY', label: '简单' },
@@ -230,7 +166,6 @@ export function AdventureMapPage({
   const [labSwapUid, setLabSwapUid] = useState<string | null>(null);
 
   // Map & Active Node state
-  const [scale, setScale] = useState(1);
   const [selectedNode, setSelectedNode] = useState<AdventureNode | null>(null);
   const [activeNodeData, setActiveNodeData] = useState<EnterNodeResponse | null>(null);
 
@@ -269,7 +204,6 @@ export function AdventureMapPage({
   const [confirmAbandon, setConfirmAbandon] = useState(false);
   const [daycareTargetUid, setDaycareTargetUid] = useState<string>('');
   const [quizFeedback, setQuizFeedback] = useState<string | null>(null);
-  const mapScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Load existing cloud run on profile change
   useEffect(() => {
@@ -513,6 +447,14 @@ export function AdventureMapPage({
         const data = (await res.json()) as EnterNodeResponse;
         if (data.updatedRun) {
           setRun(data.updatedRun);
+        }
+        // Safe PASS shortcut node completes immediately on the map without opening a sub-view
+        if (data.passCompleted) {
+          if (data.selectableNodeIds) {
+            setSelectableNodeIds(data.selectableNodeIds);
+          }
+          setSelectedNode(null);
+          return;
         }
         setActiveNodeData(data);
         setSelectedNode(null);
@@ -864,33 +806,6 @@ export function AdventureMapPage({
       grantCurseId: opt.grantCurseId,
     });
   };
-
-  const layers = useMemo(() => {
-    if (!run) return [];
-    const map = new Map<number, AdventureNode[]>();
-    for (const n of run.nodes) {
-      const list = map.get(n.depth) ?? [];
-      list.push(n);
-      map.set(n.depth, list);
-    }
-    return Array.from(map.entries())
-      .sort((a, b) => b[0] - a[0])
-      .map(([, list]) => list.sort((a, b) => a.lane - b.lane));
-  }, [run]);
-
-  // Auto-scroll DAG map to the active selectable layer
-  useEffect(() => {
-    if (!run || activeNodeData || !mapScrollRef.current) return;
-    const targetNode = run.nodes.find((n) => selectableNodeIds.includes(n.id));
-    if (!targetNode) return;
-    const totalLayers = Math.max(1, layers.length);
-    const ROW_H = 104;
-    const PAD_Y = 56;
-    const nodeY = (PAD_Y + (totalLayers - 1 - targetNode.depth) * ROW_H) * scale;
-    const container = mapScrollRef.current;
-    const scrollTop = Math.max(0, nodeY - container.clientHeight * 0.52);
-    container.scrollTo({ top: scrollTop, behavior: 'smooth' });
-  }, [run?.id, run?.stage, selectableNodeIds, activeNodeData, layers.length, scale]);
 
   // 0. Active Route Exploration Hub (Multi-Wild + Route Trainers + Ground Loot + Berry + Randoman)
   if (run && activeNodeData?.routeExplore) {
@@ -2260,7 +2175,7 @@ export function AdventureMapPage({
               type="button"
               disabled={loading}
               onClick={handleStartVictoryLap}
-              className="wf-btn-amber h-11 w-full rounded-xl text-sm font-black disabled:opacity-50"
+              className="wf-btn wf-btn-gold h-11 w-full text-sm disabled:opacity-50"
             >
               🏆 开启胜利圈（第 {(run.victoryLapCount ?? 0) + 1} 圈）
             </button>
@@ -2268,7 +2183,7 @@ export function AdventureMapPage({
           <button
             type="button"
             onClick={handleAbandonRun}
-            className="wf-btn-teal h-11 w-full rounded-xl text-sm font-black"
+            className="wf-btn wf-btn-emerald h-11 w-full text-sm"
           >
             返回城镇开启新冒险
           </button>
@@ -2874,7 +2789,7 @@ export function AdventureMapPage({
     );
   }
 
-  // 6. Active Run -> Interactive DAG Node Map
+  // 6. Active Run -> Authentic 5-Layer Bright Tactile Adventure Path Map
   const stageLabel =
     (run.victoryLapCount ?? 0) > 0
       ? `胜利圈 #${run.victoryLapCount}`
@@ -2886,373 +2801,22 @@ export function AdventureMapPage({
             ? '冠军战'
             : '最终冠军';
 
-  const mapFlaskCharges = run.flaskCharges ?? 3;
-  const mapFlaskMax = run.flaskMaxCharges ?? 3;
-  const mapNeedsHeal = run.party.some(
-    (m) => m.currentHp < m.maxHp || Boolean(m.status) || m.moves.some((mv) => mv.pp < mv.maxPp)
-  );
-
   return (
-    <div className="flex h-full flex-col bg-[var(--ui-canvas)] text-[var(--ui-text)]">
-      {/* Run Status Header (Unified Dual-Theme, Zero Duplicate Money/LvCap) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-xs">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-bold text-emerald-500">
-            <Shield className="h-3.5 w-3.5" />
-            {stageLabel}
-          </span>
-          {run.evilTeamNameZh && (
-            <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-500">
-              {run.evilTeamNameZh}
-            </span>
-          )}
-          {(run.activeCharms?.length > 0 || run.activeCurses?.length > 0) && (
-            <span className="rounded-full border border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ui-text-secondary)]">
-              护符 {run.activeCharms?.length ?? 0} · 诅咒 {run.activeCurses?.length ?? 0}
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            disabled={busyNodeAction || mapFlaskCharges <= 0 || !mapNeedsHeal}
-            onClick={handleUseFlaskGlobal}
-            className="flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/12 px-2 py-1 text-[10px] font-bold text-sky-500 disabled:opacity-40"
-            title="使用疗伤水壶全队满恢复"
-          >
-            <Droplets className="h-3 w-3" />
-            <span className="font-pixel-num">
-              {mapFlaskCharges}/{mapFlaskMax}
-            </span>
-          </button>
-          {profile && (
-            <button
-              type="button"
-              onClick={() => setPrepDrawerOpen(true)}
-              className="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-[10px] font-bold text-emerald-500"
-            >
-              整备
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setScale((s) => Math.max(0.75, Number((s - 0.1).toFixed(2))))}
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-raised)] text-[var(--ui-text-secondary)]"
-            aria-label="缩小地图"
-          >
-            <ZoomOut className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setScale((s) => Math.min(1.3, Number((s + 0.1).toFixed(2))))}
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-raised)] text-[var(--ui-text-secondary)]"
-            aria-label="放大地图"
-          >
-            <ZoomIn className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setConfirmAbandon(true)}
-            className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-raised)] px-2 py-1 text-[10px] font-bold text-rose-500"
-          >
-            放弃
-          </button>
-        </div>
-      </div>
-
-      {/* Party Mini Strip (Click to open Party Prep Drawer) */}
-      <div
-        onClick={() => profile && setPrepDrawerOpen(true)}
-        className="grid shrink-0 cursor-pointer grid-cols-6 gap-1 border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-2 py-1.5 transition"
-        title="队伍整备"
-      >
-        {(() => {
-          const maxParty = getMaxPartySize(run.activeCurses);
-          return Array.from({ length: 6 }, (_, i) => {
-            if (i >= maxParty) {
-              return (
-                <div
-                  key={i}
-                  className="flex h-9 items-center justify-center rounded-lg border border-dashed border-rose-500/35 bg-rose-500/10 text-[9px] font-bold text-rose-500"
-                >
-                  锁定
-                </div>
-              );
-            }
-            const m = run.party[i];
-            if (!m) {
-              return (
-                <div
-                  key={i}
-                  className="flex h-9 items-center justify-center rounded-lg border border-dashed border-[var(--ui-border)] text-[10px] text-[var(--ui-text-muted)]"
-                >
-                  空
-                </div>
-              );
-            }
-            const pct = Math.max(0, Math.min(100, (m.currentHp / Math.max(1, m.maxHp)) * 100));
-            return (
-              <div
-                key={m.uid}
-                className="flex h-9 flex-col items-center justify-center rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-1"
-              >
-                <span className="w-full truncate text-center text-[10px] font-bold text-[var(--ui-text)]">
-                  {m.shiny ? '★' : ''}
-                  {getSpeciesZh(m.speciesId, m.name)}
-                </span>
-                <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-[var(--ui-surface-inset)]">
-                  <div className="h-full bg-emerald-400" style={{ width: `${pct}%` }} />
-                </div>
-              </div>
-            );
-          });
-        })()}
-      </div>
-
-      {/* Authentic 14-Stage Journey Progress Bar (8 Gyms + 4 E4 + Champion + Final Champion) */}
-      <div className="flex shrink-0 items-center gap-1 border-b border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-1">
-        {Array.from({ length: 14 }, (_, idx) => {
-          const done = idx < run.stage;
-          const current = idx === run.stage;
-          const isElite = idx >= 8 && idx < 12;
-          const isChamp = idx >= 12;
-          return (
-            <span
-              key={idx}
-              className={`h-1.5 flex-1 rounded-full transition-all ${
-                done
-                  ? 'bg-emerald-400'
-                  : current
-                    ? isChamp
-                      ? 'bg-amber-400 shadow-[0_0_8px_rgba(250,204,21,0.85)]'
-                      : 'bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)]'
-                    : isChamp
-                      ? 'bg-amber-500/30'
-                      : isElite
-                        ? 'bg-purple-500/30'
-                        : 'bg-[var(--ui-surface-inset)]'
-              }`}
-            />
-          );
-        })}
-      </div>
-
-      {/* Fallen Mons Memorial Notice on Map */}
-      {fallenNotice.length > 0 && (
-        <div className="shrink-0 border-b border-rose-500/40 bg-rose-950/55 px-3 py-2 text-[11px] text-rose-100">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1 font-extrabold text-rose-300">
-              <Skull className="h-3.5 w-3.5" />
-              濒死永久离队：{fallenNotice.map((f) => `${getSpeciesZh(f.speciesId, f.name)} Lv.${f.level}`).join('、')}
-            </span>
-            <button
-              type="button"
-              onClick={() => setFallenNotice([])}
-              className="shrink-0 rounded bg-rose-900/70 px-2 py-0.5 text-[10px] font-bold text-rose-200"
-            >
-              关闭
-            </button>
-          </div>
-          {fallenNotice.some((f) => f.heldItemReturned) && (
-            <div className="mt-0.5 text-[10px] text-amber-200">离队队友的携带道具已自动回收至战术背包。</div>
-          )}
-        </div>
-      )}
-
-      {/* Scroll-Style Topographic DAG Node Map with Circular / Altar Totem Nodes */}
-      <div
-        ref={mapScrollRef}
-        className="flex-1 overflow-auto bg-[radial-gradient(circle_at_50%_18%,rgba(16,185,129,0.12),transparent_60%),linear-gradient(rgba(148,163,184,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(148,163,184,0.04)_1px,transparent_1px)] bg-[length:100%_100%,28px_28px,28px_28px] p-3"
-      >
-        {(() => {
-          const MAP_W = 356;
-          const ROW_H = 104;
-          const PAD_Y = 56;
-          const totalLayers = Math.max(1, layers.length);
-          const MAP_H = PAD_Y * 2 + (totalLayers - 1) * ROW_H;
-
-          const posMap = new Map<string, { x: number; y: number }>();
-          for (const layer of layers) {
-            const count = layer.length;
-            layer.forEach((node, idx) => {
-              const x = (MAP_W / (count + 1)) * (idx + 1);
-              const y = PAD_Y + (totalLayers - 1 - node.depth) * ROW_H;
-              posMap.set(node.id, { x, y });
-            });
-          }
-
-          return (
-            <div
-              className="relative mx-auto origin-top transition-transform"
-              style={{ width: MAP_W, height: MAP_H, transform: `scale(${scale})` }}
-            >
-              {/* SVG Connections Layer */}
-              <svg
-                width={MAP_W}
-                height={MAP_H}
-                className="pointer-events-none absolute inset-0 overflow-visible"
-              >
-                {run.nodes.flatMap((from) => {
-                  const p1 = posMap.get(from.id);
-                  if (!p1) return [];
-                  const fromVisited = from.visited || run.completedNodeIds.includes(from.id);
-                  return from.nextIds.map((toId) => {
-                    const p2 = posMap.get(toId);
-                    if (!p2) return null;
-                    const toVisited = run.completedNodeIds.includes(toId);
-                    const isActiveBranch =
-                      from.id === run.currentNodeId && selectableNodeIds.includes(toId);
-                    const midY = (p1.y + p2.y) / 2;
-                    const d = `M ${p1.x} ${p1.y} C ${p1.x} ${midY}, ${p2.x} ${midY}, ${p2.x} ${p2.y}`;
-
-                    if (fromVisited && toVisited) {
-                      return (
-                        <path
-                          key={`${from.id}-${toId}`}
-                          d={d}
-                          fill="none"
-                          stroke="#34d399"
-                          strokeWidth={3.5}
-                          strokeLinecap="round"
-                        />
-                      );
-                    }
-                    if (isActiveBranch) {
-                      return (
-                        <path
-                          key={`${from.id}-${toId}`}
-                          d={d}
-                          fill="none"
-                          stroke="#6ee7b7"
-                          strokeWidth={3}
-                          strokeDasharray="6 6"
-                          className="animate-dash-flow"
-                        />
-                      );
-                    }
-                    return (
-                      <path
-                        key={`${from.id}-${toId}`}
-                        d={d}
-                        fill="none"
-                        stroke="rgba(148,163,184,0.28)"
-                        strokeWidth={2}
-                        strokeDasharray="4 4"
-                      />
-                    );
-                  });
-                })}
-              </svg>
-
-              {/* Circular / Altar Totem Nodes Layer */}
-              {run.nodes.map((node) => {
-                const pos = posMap.get(node.id);
-                if (!pos) return null;
-                const meta = ROOM_META[node.roomType];
-                const Icon = ROOM_ICONS[node.roomType] ?? Compass;
-                const isSelectable = selectableNodeIds.includes(node.id);
-                const isVisited = node.visited || run.completedNodeIds.includes(node.id);
-                const isSelected = selectedNode?.id === node.id;
-                const isAltar = node.roomType === 'BOSS' || node.roomType === 'LEGENDARY';
-                const nodeColorCls =
-                  node.roomType === 'ROUTE' && node.routeTypeHint
-                    ? (ROUTE_TYPE_NODE_COLOR[node.routeTypeHint] ?? meta.color)
-                    : meta.color;
-
-                return (
-                  <button
-                    key={node.id}
-                    type="button"
-                    onClick={() => setSelectedNode(node)}
-                    style={{ left: pos.x, top: pos.y }}
-                    className={`absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center transition ${
-                      isSelectable ? 'z-10' : isVisited ? 'opacity-70' : 'opacity-45'
-                    } ${isSelected ? 'z-20 scale-110' : ''}`}
-                  >
-                    <div
-                      className={`relative flex items-center justify-center border-2 shadow-xl transition ${
-                        isAltar ? 'h-16 w-16 rounded-2xl rotate-45' : 'h-12 w-12 rounded-full'
-                      } ${nodeColorCls} ${
-                        isSelectable
-                          ? isAltar
-                            ? 'ring-4 ring-amber-300/75 shadow-[0_0_24px_rgba(250,204,21,0.65)] active:scale-95'
-                            : 'ring-4 ring-emerald-300/70 shadow-[0_0_20px_rgba(52,211,153,0.55)] active:scale-95'
-                          : ''
-                      } ${isSelected ? 'ring-4 ring-white/85' : ''}`}
-                    >
-                      <Icon
-                        className={`${isAltar ? '-rotate-45 h-7 w-7' : 'h-5 w-5'} text-white drop-shadow`}
-                      />
-                      {isVisited && (
-                        <CheckCircle2
-                          className={`absolute h-4 w-4 rounded-full bg-slate-950 text-emerald-400 ${
-                            isAltar ? '-rotate-45 -right-1 -top-1' : '-right-1 -top-1'
-                          }`}
-                        />
-                      )}
-                    </div>
-                    <span
-                      className={`mt-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-extrabold shadow ${
-                        isAltar
-                          ? 'border-amber-400/50 bg-slate-950/95 text-amber-200'
-                          : node.routeTypeHint
-                            ? 'border-emerald-400/40 bg-slate-950/95 text-emerald-200'
-                            : 'border-white/10 bg-slate-950/90 text-slate-100'
-                      }`}
-                    >
-                      {node.routeTypeHint ? `${getTypeZh(node.routeTypeHint)}系` : meta.label}
-                      {node.subType ? ` · ${formatSubTypeZh(node.subType)}` : ''}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          );
-        })()}
-      </div>
-
-      {/* Selected Node Bottom Sheet (WF Style) */}
-      {selectedNode && (
-        <div className="shrink-0 border-t-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] p-3.5 shadow-lg">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-black text-[var(--wf-ink)]">
-                {selectedNode.routeTypeHint
-                  ? `${getTypeZh(selectedNode.routeTypeHint)}系`
-                  : ROOM_META[selectedNode.roomType].label}
-                {selectedNode.subType ? ` · ${formatSubTypeZh(selectedNode.subType)}` : ''}
-              </h3>
-              <p className="mt-0.5 text-xs font-medium text-[var(--wf-ink-muted)]">
-                {ROOM_META[selectedNode.roomType].desc}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSelectedNode(null)}
-              className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1 text-xs"
-            >
-              关闭
-            </button>
-          </div>
-
-          <div className="mt-3">
-            {selectableNodeIds.includes(selectedNode.id) ? (
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => handleEnterNode(selectedNode)}
-                className="wf-btn wf-btn-gold h-11 w-full text-sm"
-              >
-                {loading ? '进入中…' : '进入节点'}
-              </button>
-            ) : (
-              <div className="wf-card py-2.5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                {selectedNode.visited ? '已完成' : '请先完成前置高亮节点'}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+    <div className="relative h-full">
+      <AdventurePathMap
+        run={run}
+        selectableNodeIds={selectableNodeIds}
+        selectedNode={selectedNode}
+        onSelectNode={setSelectedNode}
+        onEnterNode={handleEnterNode}
+        loading={loading}
+        busyNodeAction={busyNodeAction}
+        onUseFlask={handleUseFlaskGlobal}
+        onOpenPrep={() => profile && setPrepDrawerOpen(true)}
+        onRequestAbandon={() => setConfirmAbandon(true)}
+        fallenNotice={fallenNotice}
+        onDismissFallenNotice={() => setFallenNotice([])}
+      />
 
       {confirmAbandon && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f172a]/55 p-4 backdrop-blur-[2px]">

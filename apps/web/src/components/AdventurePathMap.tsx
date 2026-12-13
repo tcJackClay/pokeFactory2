@@ -1,0 +1,980 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { getSpeciesZh, getTypeZh } from '@rogue/assets';
+import { getMaxPartySize } from '@rogue/core';
+import type { AdventureNode, FallenMonRecord, RoomType, RunState } from '@rogue/shared';
+import {
+  CheckCircle2,
+  Compass,
+  Crown,
+  Droplets,
+  Eye,
+  Flame,
+  FlaskConical,
+  Footprints,
+  Lock,
+  Shield,
+  Skull,
+  Sparkles,
+  Swords,
+  Tent,
+  Trees,
+  X,
+} from 'lucide-react';
+import { ItemSprite } from './ItemSprite';
+import { PokemonSprite } from './PokemonSprite';
+
+export interface AdventureMapRoomMeta {
+  label: string;
+  desc: string;
+  accentHex: string;
+  tintBg: string;
+  borderHex: string;
+  itemIcon?: string;
+}
+
+const ROOM_VISUAL_META: Record<RoomType, AdventureMapRoomMeta> = {
+  ROUTE: {
+    label: '野生路线',
+    desc: '探索草丛遇野怪、巡逻训练家与路边补给。',
+    accentHex: '#10b981',
+    tintBg: '#ecfdf5',
+    borderHex: '#6ee7b7',
+  },
+  PASS: {
+    label: '安全捷径',
+    desc: '无遭遇的平坦林间通道，可直接前进至下一层。',
+    accentHex: '#78716c',
+    tintBg: '#f5f5f4',
+    borderHex: '#d6d3d1',
+  },
+  RESTSTOP: {
+    label: '休息站',
+    desc: '补满疗伤水壶、选购补给，概率遇见神秘人。',
+    accentHex: '#0284c7',
+    tintBg: '#e0f2fe',
+    borderHex: '#7dd3fc',
+    itemIcon: 'super-potion',
+  },
+  LEGENDARY: {
+    label: '传说遭遇',
+    desc: '传说宝可梦现身，可发起挑战或收服。',
+    accentHex: '#d97706',
+    tintBg: '#fef3c7',
+    borderHex: '#fcd34d',
+    itemIcon: 'master-ball',
+  },
+  TEAM_HIDEOUT: {
+    label: '反派据点',
+    desc: '突破干员、拾取军需并迎战反派首领。',
+    accentHex: '#e11d48',
+    tintBg: '#ffe4e6',
+    borderHex: '#fda4af',
+  },
+  WILD_DEN: {
+    label: '野生巢穴',
+    desc: '高规格野生宝可梦巢穴，闪光概率更高。',
+    accentHex: '#0d9488',
+    tintBg: '#ccfbf1',
+    borderHex: '#5eead4',
+    itemIcon: 'ultra-ball',
+  },
+  HONEY_TREE: {
+    label: '甜蜜树',
+    desc: '遭遇被吸引的精灵，可涂抹属性宝可方块。',
+    accentHex: '#ca8a04',
+    tintBg: '#fef9c3',
+    borderHex: '#fde047',
+    itemIcon: 'sitrusberry',
+  },
+  GAMESHOW: {
+    label: '趣味节目',
+    desc: '1～3 轮问答竞猜，支持见好就收或加码。',
+    accentHex: '#c026d3',
+    tintBg: '#fae8ff',
+    borderHex: '#f0abfc',
+  },
+  DARK_DEAL: {
+    label: '暗黑交易',
+    desc: '3 选 1 护符契约，附带 1 项随机诅咒。',
+    accentHex: '#7c3aed',
+    tintBg: '#f3e8ff',
+    borderHex: '#c4b5fd',
+  },
+  LAB: {
+    label: '博士实验室',
+    desc: '3 选 1 领养阵亡伙伴同类或培育精灵。',
+    accentHex: '#4f46e5',
+    tintBg: '#e0e7ff',
+    borderHex: '#a5b4fc',
+    itemIcon: 'poke-ball',
+  },
+  SHRINE: {
+    label: '古老神殿',
+    desc: '以永久诅咒换取圣灰复活庇佑与满状态恢复。',
+    accentHex: '#0891b2',
+    tintBg: '#cffafe',
+    borderHex: '#67e8f9',
+  },
+  CATCHING_CONTEST: {
+    label: '捕捉大赛',
+    desc: '限 3 颗大赛球捕捉并由评委打分领奖。',
+    accentHex: '#65a30d',
+    tintBg: '#ecfccb',
+    borderHex: '#bef264',
+    itemIcon: 'great-ball',
+  },
+  SIGN: {
+    label: '神秘路标',
+    desc: '免费查看本关专精属性，可付费侦察首发与王牌。',
+    accentHex: '#475569',
+    tintBg: '#f1f5f9',
+    borderHex: '#cbd5e1',
+  },
+  BATTLE_SIM: {
+    label: '对战模拟',
+    desc: '零风险 3v3 租借战，战前自选押注奖励。',
+    accentHex: '#ea580c',
+    tintBg: '#ffedd5',
+    borderHex: '#fdba74',
+  },
+  MINIBOSS: {
+    label: '劲敌遭遇',
+    desc: '劲敌拦路挑战，胜出获高额赏金与携带物。',
+    accentHex: '#b45309',
+    tintBg: '#fef3c7',
+    borderHex: '#fbbf24',
+  },
+  BOSS: {
+    label: '道馆/Boss',
+    desc: '进入战前备战厅并挑战守关强敌。',
+    accentHex: '#dc2626',
+    tintBg: '#fef2f2',
+    borderHex: '#f59e0b',
+  },
+};
+
+const TYPE_ACCENT_HEX: Record<string, { accent: string; tint: string; border: string }> = {
+  Normal: { accent: '#78716c', tint: '#f5f5f4', border: '#d6d3d1' },
+  Fire: { accent: '#ea580c', tint: '#fff7ed', border: '#fdba74' },
+  Water: { accent: '#0284c7', tint: '#f0f9ff', border: '#7dd3fc' },
+  Grass: { accent: '#16a34a', tint: '#f0fdf4', border: '#86efac' },
+  Electric: { accent: '#ca8a04', tint: '#fefce8', border: '#fde047' },
+  Ice: { accent: '#0891b2', tint: '#ecfeff', border: '#67e8f9' },
+  Fighting: { accent: '#dc2626', tint: '#fef2f2', border: '#fca5a5' },
+  Poison: { accent: '#9333ea', tint: '#faf5ff', border: '#d8b4fe' },
+  Ground: { accent: '#b45309', tint: '#fffbeb', border: '#fcd34d' },
+  Flying: { accent: '#4f46e5', tint: '#eef2ff', border: '#a5b4fc' },
+  Psychic: { accent: '#db2777', tint: '#fdf2f8', border: '#f9a8d4' },
+  Bug: { accent: '#65a30d', tint: '#f7fee7', border: '#bef264' },
+  Rock: { accent: '#a16207', tint: '#fefce8', border: '#fcd34d' },
+  Ghost: { accent: '#6d28d9', tint: '#f5f3ff', border: '#c4b5fd' },
+  Dragon: { accent: '#4338ca', tint: '#eef2ff', border: '#818cf8' },
+  Dark: { accent: '#334155', tint: '#f8fafc', border: '#94a3b8' },
+  Steel: { accent: '#475569', tint: '#f8fafc', border: '#cbd5e1' },
+  Fairy: { accent: '#ec4899', tint: '#fdf2f8', border: '#f9a8d4' },
+};
+
+const SUBTYPE_SHORT_ZH: Record<string, string> = {
+  CALM: '轻松',
+  AVERAGE: '标准',
+  TOUGH: '险峻',
+  SHOP: '补给',
+  BATTLE: '招式',
+  DAYCARE: '培育',
+  FULL: '大休整',
+  RIVAL: '劲敌',
+  CHAMPION: '冠军战',
+};
+
+function formatSubTypeShort(subType?: string): string {
+  if (!subType) return '';
+  if (SUBTYPE_SHORT_ZH[subType]) return SUBTYPE_SHORT_ZH[subType];
+  const gymMatch = /^GYM_(\d+)$/.exec(subType);
+  if (gymMatch) return `第${gymMatch[1]}道馆`;
+  const eliteMatch = /^ELITE_(\d+)$/.exec(subType);
+  if (eliteMatch) return `四天王 ${eliteMatch[1]}`;
+  return subType;
+}
+
+function renderRoomIcon(node: AdventureNode, sizeCls = 'h-5 w-5') {
+  if (node.roomType === 'ROUTE' && node.routeTypeHint) {
+    const slug = node.routeTypeHint.toLowerCase();
+    return (
+      <img
+        src={`/type-icons/${slug}.svg`}
+        alt={getTypeZh(node.routeTypeHint)}
+        className={`${sizeCls} object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.2)]`}
+        loading="lazy"
+      />
+    );
+  }
+  const meta = ROOM_VISUAL_META[node.roomType];
+  if (meta.itemIcon) {
+    return <ItemSprite itemKey={meta.itemIcon} className={`${sizeCls} object-contain`} />;
+  }
+  const colorStyle = { color: meta.accentHex };
+  switch (node.roomType) {
+    case 'BOSS':
+      return <Crown className={sizeCls} style={colorStyle} />;
+    case 'PASS':
+      return <Footprints className={sizeCls} style={colorStyle} />;
+    case 'TEAM_HIDEOUT':
+      return <Skull className={sizeCls} style={colorStyle} />;
+    case 'LEGENDARY':
+      return <Flame className={sizeCls} style={colorStyle} />;
+    case 'RESTSTOP':
+      return <Tent className={sizeCls} style={colorStyle} />;
+    case 'LAB':
+      return <FlaskConical className={sizeCls} style={colorStyle} />;
+    case 'DARK_DEAL':
+      return <Eye className={sizeCls} style={colorStyle} />;
+    case 'GAMESHOW':
+    case 'SHRINE':
+      return <Sparkles className={sizeCls} style={colorStyle} />;
+    case 'BATTLE_SIM':
+    case 'MINIBOSS':
+      return <Swords className={sizeCls} style={colorStyle} />;
+    case 'ROUTE':
+    case 'HONEY_TREE':
+      return <Trees className={sizeCls} style={colorStyle} />;
+    default:
+      return <Compass className={sizeCls} style={colorStyle} />;
+  }
+}
+
+interface AdventurePathMapProps {
+  run: RunState;
+  selectableNodeIds: string[];
+  selectedNode: AdventureNode | null;
+  onSelectNode: (node: AdventureNode | null) => void;
+  onEnterNode: (node: AdventureNode) => void;
+  loading: boolean;
+  busyNodeAction: boolean;
+  onUseFlask: () => void;
+  onOpenPrep: () => void;
+  onRequestAbandon: () => void;
+  fallenNotice: FallenMonRecord[];
+  onDismissFallenNotice: () => void;
+}
+
+export function AdventurePathMap({
+  run,
+  selectableNodeIds,
+  selectedNode,
+  onSelectNode,
+  onEnterNode,
+  loading,
+  busyNodeAction,
+  onUseFlask,
+  onOpenPrep,
+  onRequestAbandon,
+  fallenNotice,
+  onDismissFallenNotice,
+}: AdventurePathMapProps) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  const stageLabel =
+    (run.victoryLapCount ?? 0) > 0
+      ? `胜利圈 #${run.victoryLapCount}`
+      : run.stage < 8
+        ? `道馆 ${run.stage + 1}/8`
+        : run.stage < 12
+          ? `四天王 ${run.stage - 7}/4`
+          : run.stage === 12
+            ? '冠军战'
+            : '最终冠军';
+
+  const mapFlaskCharges = run.flaskCharges ?? 3;
+  const mapFlaskMax = run.flaskMaxCharges ?? 3;
+  const mapNeedsHeal = run.party.some(
+    (m) => m.currentHp < m.maxHp || Boolean(m.status) || m.moves.some((mv) => mv.pp < mv.maxPp)
+  );
+
+  // Organize nodes by depth (0 = bottom entrance, top = Boss)
+  const { layers, nodeMap } = useMemo(() => {
+    const byDepth = new Map<number, AdventureNode[]>();
+    const map = new Map<string, AdventureNode>();
+    let maxD = 0;
+    for (const n of run.nodes) {
+      map.set(n.id, n);
+      if (n.depth > maxD) maxD = n.depth;
+      const arr = byDepth.get(n.depth) ?? [];
+      arr.push(n);
+      byDepth.set(n.depth, arr);
+    }
+    const ordered: AdventureNode[][] = [];
+    for (let d = 0; d <= maxD; d++) {
+      const arr = (byDepth.get(d) ?? []).sort((a, b) => (a.gridY ?? a.lane) - (b.gridY ?? b.lane));
+      ordered.push(arr);
+    }
+    return { layers: ordered, nodeMap: map };
+  }, [run.nodes]);
+
+  // Compute future reachable set (BFS forward from selectableNodeIds) to distinguish reachable vs sealed/missed nodes
+  const reachableFutureIds = useMemo(() => {
+    const set = new Set<string>();
+    const queue = [...selectableNodeIds];
+    while (queue.length > 0) {
+      const id = queue.shift()!;
+      if (set.has(id)) continue;
+      set.add(id);
+      const node = nodeMap.get(id);
+      if (!node) continue;
+      for (const nextId of node.nextIds) {
+        if (!set.has(nextId)) queue.push(nextId);
+      }
+    }
+    return set;
+  }, [selectableNodeIds, nodeMap]);
+
+  // Layout geometry tuned for 390px mobile portrait (zero horizontal scroll or zoom required)
+  const MAP_W = 354;
+  const TRACK_X = [60, 177, 294] as const;
+  const ROW_H = 98;
+  const PAD_TOP = 52;
+  const PAD_BOTTOM = 44;
+  const totalLayers = Math.max(1, layers.length);
+  const MAP_H = PAD_TOP + PAD_BOTTOM + (totalLayers - 1) * ROW_H;
+
+  const posMap = useMemo(() => {
+    const map = new Map<string, { x: number; y: number }>();
+    for (const layer of layers) {
+      const count = layer.length;
+      layer.forEach((node, idx) => {
+        const y = PAD_TOP + (totalLayers - 1 - node.depth) * ROW_H;
+        let x: number;
+        if (node.roomType === 'BOSS' && count === 1) {
+          x = TRACK_X[1];
+        } else if (typeof node.gridY === 'number' && node.gridY >= 0 && node.gridY <= 2) {
+          x = TRACK_X[node.gridY];
+        } else {
+          x = (MAP_W / (count + 1)) * (idx + 1);
+        }
+        map.set(node.id, { x, y });
+      });
+    }
+    return map;
+  }, [layers, totalLayers]);
+
+  // Auto-scroll smoothly toward active selectable depth so thumb reaches entry/next layer immediately
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const targetId = selectableNodeIds[0] ?? run.currentNodeId;
+    const pos = targetId ? posMap.get(targetId) : null;
+    if (!pos) {
+      el.scrollTop = el.scrollHeight;
+      return;
+    }
+    const desiredTop = Math.max(0, pos.y - el.clientHeight * 0.62);
+    el.scrollTo({ top: desiredTop, behavior: 'smooth' });
+  }, [run.stage, run.currentNodeId, selectableNodeIds, posMap]);
+
+  const handleNodeTap = (node: AdventureNode) => {
+    const isSelectable = selectableNodeIds.includes(node.id);
+    // Instant traversal for safe PASS shortcut tiles when selectable
+    if (node.roomType === 'PASS' && isSelectable && !loading) {
+      onEnterNode(node);
+      return;
+    }
+    // Re-tapping an already selected selectable node enters immediately
+    if (selectedNode?.id === node.id && isSelectable && !loading) {
+      onEnterNode(node);
+      return;
+    }
+    onSelectNode(node);
+  };
+
+  const selectedIsSelectable = selectedNode ? selectableNodeIds.includes(selectedNode.id) : false;
+  const selectedIsVisited = selectedNode
+    ? selectedNode.visited || run.completedNodeIds.includes(selectedNode.id)
+    : false;
+  const selectedIsBlocked = selectedNode
+    ? !selectedIsVisited && !reachableFutureIds.has(selectedNode.id)
+    : false;
+
+  const maxParty = getMaxPartySize(run.activeCurses);
+  const currentDepth =
+    run.currentNodeId && nodeMap.get(run.currentNodeId)
+      ? nodeMap.get(run.currentNodeId)!.depth
+      : -1;
+
+  return (
+    <div className="relative flex h-full flex-col bg-[var(--wf-bg-canvas)] text-[var(--wf-ink)]">
+      {/* 1. Compact Bright Status & Action Bar (.wf-panel style, zero zoom clutter) */}
+      <div className="shrink-0 border-b-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-2.5 py-2 shadow-[0_2px_6px_rgba(36,52,71,0.06)]">
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span
+              className={`wf-keep-white inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-black text-white shadow-xs ${
+                run.stage >= 12
+                  ? 'bg-gradient-to-r from-[#f59e0b] to-[#ea580c]'
+                  : run.stage >= 8
+                    ? 'bg-gradient-to-r from-[#8b5cf6] to-[#6366f1]'
+                    : 'bg-gradient-to-r from-[#1fc3b3] to-[#10b981]'
+              }`}
+            >
+              <Shield className="h-3 w-3" />
+              {stageLabel}
+            </span>
+            {run.evilTeamNameZh && (
+              <span className="truncate rounded-full border border-[#fda4af] bg-[#fff1f2] px-2 py-0.5 text-[10px] font-black text-[#e11d48]">
+                {run.evilTeamNameZh}
+              </span>
+            )}
+            {(run.activeCharms?.length > 0 || run.activeCurses?.length > 0) && (
+              <span className="shrink-0 rounded-full border border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9.5px] font-black text-[var(--wf-ink-muted)]">
+                护{run.activeCharms?.length ?? 0}·诅{run.activeCurses?.length ?? 0}
+              </span>
+            )}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              disabled={busyNodeAction || mapFlaskCharges <= 0 || !mapNeedsHeal}
+              onClick={onUseFlask}
+              className={`wf-btn h-7 !rounded-lg px-2 text-[10px] ${
+                mapFlaskCharges > 0 && mapNeedsHeal ? 'wf-btn-cyan' : 'wf-btn-slate opacity-60'
+              }`}
+              title="使用疗伤水壶全队恢复"
+            >
+              <Droplets className="mr-0.5 h-3 w-3" />
+              <span className="font-pixel-num">
+                {mapFlaskCharges}/{mapFlaskMax}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenPrep}
+              className="wf-btn wf-btn-emerald h-7 !rounded-lg px-2.5 text-[10px]"
+            >
+              整备
+            </button>
+            <button
+              type="button"
+              onClick={onRequestAbandon}
+              className="wf-btn wf-btn-slate h-7 !rounded-lg px-2 text-[10px] !text-[#e11d48]"
+            >
+              放弃
+            </button>
+          </div>
+        </div>
+
+        {/* Grouped 14-Stage Journey Progress (8 Gyms · 4 E4 · 2 Champ) */}
+        <div className="mt-2 flex items-center gap-2">
+          <div className="flex flex-1 items-center gap-1">
+            <span className="shrink-0 text-[9px] font-black text-[#0f9d8e]">道馆</span>
+            <div className="flex flex-1 items-center gap-0.5">
+              {Array.from({ length: 8 }, (_, idx) => {
+                const done = idx < run.stage;
+                const curr = idx === run.stage;
+                return (
+                  <span
+                    key={idx}
+                    className={`h-1.5 flex-1 rounded-full transition-all ${
+                      done
+                        ? 'bg-[#10b981]'
+                        : curr
+                          ? 'bg-[#1fc3b3] ring-2 ring-[#1fc3b3]/35'
+                          : 'bg-[#dbe7ee]'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          </div>
+          <div className="flex w-[26%] items-center gap-1">
+            <span className="shrink-0 text-[9px] font-black text-[#7c3aed]">天王</span>
+            <div className="flex flex-1 items-center gap-0.5">
+              {Array.from({ length: 4 }, (_, i) => {
+                const idx = 8 + i;
+                const done = idx < run.stage;
+                const curr = idx === run.stage;
+                return (
+                  <span
+                    key={idx}
+                    className={`h-1.5 flex-1 rounded-full transition-all ${
+                      done
+                        ? 'bg-[#8b5cf6]'
+                        : curr
+                          ? 'bg-[#a855f7] ring-2 ring-[#a855f7]/35'
+                          : 'bg-[#e9d5ff]'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          </div>
+          <div className="flex w-[16%] items-center gap-1">
+            <span className="shrink-0 text-[9px] font-black text-[#d97706]">冠</span>
+            <div className="flex flex-1 items-center gap-0.5">
+              {Array.from({ length: 2 }, (_, i) => {
+                const idx = 12 + i;
+                const done = idx < run.stage;
+                const curr = idx === run.stage;
+                return (
+                  <span
+                    key={idx}
+                    className={`h-1.5 flex-1 rounded-full transition-all ${
+                      done
+                        ? 'bg-[#f59e0b]'
+                        : curr
+                          ? 'bg-[#fbbf24] ring-2 ring-[#fbbf24]/45'
+                          : 'bg-[#fde68a]'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Visual 6-Slot Party Strip with Sprites, Levels & HP Bars */}
+      <div
+        onClick={onOpenPrep}
+        className="grid shrink-0 cursor-pointer grid-cols-6 gap-1 border-b border-[var(--wf-border-card)] bg-[#f4f8fb] px-2 py-1.5"
+        title="点击打开队伍整备"
+      >
+        {Array.from({ length: 6 }, (_, i) => {
+          if (i >= maxParty) {
+            return (
+              <div
+                key={i}
+                className="flex h-[54px] flex-col items-center justify-center rounded-xl border border-dashed border-[#fda4af] bg-[#fff1f2]/70 text-[9px] font-black text-[#e11d48]"
+              >
+                <Lock className="h-3 w-3" />
+                <span>锁定</span>
+              </div>
+            );
+          }
+          const m = run.party[i];
+          if (!m) {
+            return (
+              <div
+                key={i}
+                className="flex h-[54px] items-center justify-center rounded-xl border border-dashed border-[#cbd5e1] bg-white/55 text-[10px] font-bold text-[#94a3b8]"
+              >
+                空
+              </div>
+            );
+          }
+          const pct = Math.max(0, Math.min(100, (m.currentHp / Math.max(1, m.maxHp)) * 100));
+          const hpColor = pct > 50 ? 'bg-[#22c55e]' : pct > 22 ? 'bg-[#f59e0b]' : 'bg-[#ef4444]';
+          return (
+            <div
+              key={m.uid}
+              className="wf-card relative flex h-[54px] flex-col items-center justify-between overflow-hidden px-1 py-0.5"
+            >
+              {m.shiny && (
+                <span className="absolute left-0.5 top-0 text-[8px] font-black text-[#f59e0b]">★</span>
+              )}
+              {(m.item || m.status) && (
+                <span
+                  className={`absolute right-1 top-1 h-1.5 w-1.5 rounded-full ${
+                    m.status ? 'bg-[#ef4444]' : 'bg-[#f59e0b]'
+                  }`}
+                />
+              )}
+              <PokemonSprite
+                speciesId={m.speciesId}
+                dexNum={m.dexNum}
+                shiny={m.shiny}
+                variant="sky-gen9"
+                className="h-9 w-9 object-contain"
+              />
+              <div className="flex w-full items-center gap-0.5">
+                <span className="font-pixel-num shrink-0 text-[8px] font-black leading-none text-[var(--wf-ink-muted)]">
+                  {m.level}
+                </span>
+                <div className="h-1 flex-1 overflow-hidden rounded-full bg-[#e2e8f0]">
+                  <div className={`h-full transition-all ${hpColor}`} style={{ width: `${pct}%` }} />
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Fallen Mons Notice (Bright High-Contrast) */}
+      {fallenNotice.length > 0 && (
+        <div className="shrink-0 border-b border-[#fda4af] bg-[#fff1f2] px-3 py-2 text-[11px] text-[#9f1239]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1 font-black">
+              <Skull className="h-3.5 w-3.5 text-[#e11d48]" />
+              离队：{fallenNotice.map((f) => `${getSpeciesZh(f.speciesId, f.name)} Lv.${f.level}`).join('、')}
+            </span>
+            <button
+              type="button"
+              onClick={onDismissFallenNotice}
+              className="rounded-md border border-[#fda4af] bg-white px-2 py-0.5 text-[10px] font-black text-[#be123c]"
+            >
+              知道了
+            </button>
+          </div>
+          {fallenNotice.some((f) => f.heldItemReturned) && (
+            <div className="mt-0.5 text-[10px] font-bold text-[#b45309]">携带道具已自动回收至背包。</div>
+          )}
+        </div>
+      )}
+
+      {/* 3. Sunlit Meadow & Sand-Trail 5-Layer Adventure Path Canvas */}
+      <div
+        ref={scrollRef}
+        onClick={() => onSelectNode(null)}
+        className="relative flex-1 overflow-y-auto overflow-x-hidden px-2 py-2"
+        style={{
+          background:
+            'radial-gradient(circle at 50% 8%, rgba(254, 243, 199, 0.72), transparent 36%), radial-gradient(circle at 18% 72%, rgba(167, 243, 208, 0.45), transparent 45%), radial-gradient(circle at 86% 42%, rgba(186, 230, 253, 0.42), transparent 44%), linear-gradient(180deg, #e7f6ee 0%, #f1faf4 52%, #e9f5ec 100%)',
+        }}
+      >
+        <div className="relative mx-auto" style={{ width: MAP_W, height: MAP_H }}>
+          {/* SVG Sand-Trail & Path Connections */}
+          <svg
+            width={MAP_W}
+            height={MAP_H}
+            className="pointer-events-none absolute inset-0 overflow-visible"
+          >
+            {run.nodes.flatMap((from) => {
+              const p1 = posMap.get(from.id);
+              if (!p1) return [];
+              const fromVisited = from.visited || run.completedNodeIds.includes(from.id);
+              const fromIsCurrent = run.currentNodeId === from.id;
+
+              return from.nextIds.map((toId) => {
+                const p2 = posMap.get(toId);
+                if (!p2) return null;
+                const toVisited = run.completedNodeIds.includes(toId);
+                const isCompletedEdge = fromVisited && toVisited;
+                const isActiveEdge = fromIsCurrent && selectableNodeIds.includes(toId);
+                const isFutureEdge =
+                  !isCompletedEdge &&
+                  !isActiveEdge &&
+                  reachableFutureIds.has(from.id) &&
+                  reachableFutureIds.has(toId);
+
+                const midY = (p1.y + p2.y) / 2;
+                const d = `M ${p1.x} ${p1.y} C ${p1.x} ${midY}, ${p2.x} ${midY}, ${p2.x} ${p2.y}`;
+
+                return (
+                  <g key={`${from.id}-${toId}`}>
+                    {/* Warm Sand-Road Base Trail */}
+                    <path
+                      d={d}
+                      fill="none"
+                      stroke={isCompletedEdge || isActiveEdge || isFutureEdge ? '#e6dcc8' : '#e2e8f0'}
+                      strokeWidth={isCompletedEdge || isActiveEdge ? 10 : 8}
+                      strokeLinecap="round"
+                      opacity={isCompletedEdge || isActiveEdge || isFutureEdge ? 0.92 : 0.45}
+                    />
+                    {/* Semantic Center Track */}
+                    {isCompletedEdge ? (
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke="#14b8a6"
+                        strokeWidth={4}
+                        strokeLinecap="round"
+                      />
+                    ) : isActiveEdge ? (
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke="#1fc3b3"
+                        strokeWidth={3.5}
+                        strokeDasharray="7 5"
+                        strokeLinecap="round"
+                        className="animate-dash-flow"
+                      />
+                    ) : isFutureEdge ? (
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke="#b5a68c"
+                        strokeWidth={2}
+                        strokeDasharray="4 5"
+                        strokeLinecap="round"
+                      />
+                    ) : (
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke="#cbd5e1"
+                        strokeWidth={1.75}
+                        strokeDasharray="3 5"
+                        strokeLinecap="round"
+                        opacity={0.7}
+                      />
+                    )}
+                  </g>
+                );
+              });
+            })}
+          </svg>
+
+          {/* Tactile Bright White-Card Entity Nodes */}
+          {run.nodes.map((node) => {
+            const pos = posMap.get(node.id);
+            if (!pos) return null;
+
+            const isSelectable = selectableNodeIds.includes(node.id);
+            const isVisited = node.visited || run.completedNodeIds.includes(node.id);
+            const isCurrent = run.currentNodeId === node.id;
+            const isSelected = selectedNode?.id === node.id;
+            const isFuture = !isVisited && !isSelectable && reachableFutureIds.has(node.id);
+            const isBlocked =
+              !isVisited && !isSelectable && !isFuture && (run.currentNodeId !== null || node.depth <= currentDepth);
+
+            const meta = ROOM_VISUAL_META[node.roomType];
+            const routeColors =
+              node.roomType === 'ROUTE' && node.routeTypeHint
+                ? TYPE_ACCENT_HEX[node.routeTypeHint]
+                : undefined;
+            const accentHex = routeColors?.accent ?? meta.accentHex;
+            const tintBg = routeColors?.tint ?? meta.tintBg;
+            const borderHex = routeColors?.border ?? meta.borderHex;
+
+            // Boss Banner Entity Card
+            if (node.roomType === 'BOSS') {
+              const bossTitle = formatSubTypeShort(node.subType) || meta.label;
+              const scouted = run.signIntelBought?.[`s${run.stage}`];
+              return (
+                <button
+                  key={node.id}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleNodeTap(node);
+                  }}
+                  style={{ left: pos.x, top: pos.y }}
+                  className={`absolute flex w-[204px] -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 rounded-2xl border-2 px-3 py-2 text-left transition active:scale-[0.98] ${
+                    isSelectable
+                      ? 'z-20 border-[#f59e0b] bg-gradient-to-b from-[#fffdf0] to-[#fef3c7] shadow-[0_6px_18px_rgba(245,158,11,0.34)] ring-4 ring-[#fbbf24]/35'
+                      : isSelected
+                        ? 'z-20 border-[#f59e0b] bg-[#fffbeb] shadow-md ring-2 ring-[#f59e0b]/40'
+                        : 'z-10 border-[#fcd34d] bg-white/95 shadow-sm'
+                  }`}
+                >
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#f59e0b]/45 bg-gradient-to-b from-[#fef3c7] to-[#fde68a]">
+                    <Crown className="h-5 w-5 text-[#d97706]" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1">
+                      <span className="truncate text-xs font-black text-[#92400e]">{bossTitle}</span>
+                      {scouted && (
+                        <span className="rounded bg-[#fef3c7] px-1 text-[8.5px] font-black text-[#b45309]">
+                          已侦察
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[10px] font-bold text-[#b45309]/85">
+                      {isSelectable ? '点击进入备战厅 →' : '守关强敌'}
+                    </div>
+                  </div>
+                  {isVisited && <CheckCircle2 className="h-4 w-4 shrink-0 text-[#10b981]" />}
+                </button>
+              );
+            }
+
+            // Safe Passage Shortcut Tile (PASS / ADVPATH_ROOM_NONE)
+            if (node.roomType === 'PASS') {
+              return (
+                <button
+                  key={node.id}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleNodeTap(node);
+                  }}
+                  style={{ left: pos.x, top: pos.y }}
+                  className={`absolute flex w-[78px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-2 px-2 py-1.5 transition active:scale-95 ${
+                    isSelectable
+                      ? 'z-20 border-[#1fc3b3] bg-[#f0fdfa] shadow-[0_4px_12px_rgba(31,195,179,0.28)] ring-4 ring-[#1fc3b3]/25'
+                      : isVisited
+                        ? 'z-10 border-[#6ee7b7] bg-[#ecfdf5]/95 opacity-85'
+                        : isBlocked
+                          ? 'z-0 border-[#cbd5e1] bg-[#f8fafc]/80 opacity-45'
+                          : 'z-10 border-[#d6d3d1] bg-[#fafaf9]/95 shadow-xs'
+                  }`}
+                >
+                  <div className="flex items-center gap-1">
+                    <Footprints className="h-3.5 w-3.5 text-[#78716c]" />
+                    <span className="text-[10px] font-black text-[#57534e]">捷径</span>
+                  </div>
+                  {isCurrent && (
+                    <span className="wf-keep-white absolute -top-2.5 rounded-full bg-[#1fc3b3] px-1.5 py-0.5 text-[8px] font-black text-white shadow-xs">
+                      当前
+                    </span>
+                  )}
+                  {isVisited && !isCurrent && (
+                    <CheckCircle2 className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full bg-white text-[#10b981]" />
+                  )}
+                </button>
+              );
+            }
+
+            // Standard & Special Tactile White-Card Nodes
+            const primaryLabel =
+              node.roomType === 'ROUTE' && node.routeTypeHint
+                ? `${getTypeZh(node.routeTypeHint)}系`
+                : meta.label;
+            const subLabel = formatSubTypeShort(node.subType);
+            const diffDotCls =
+              node.subType === 'TOUGH'
+                ? 'bg-[#ef4444]'
+                : node.subType === 'AVERAGE'
+                  ? 'bg-[#0ea5e9]'
+                  : node.subType === 'CALM'
+                    ? 'bg-[#22c55e]'
+                    : '';
+
+            return (
+              <button
+                key={node.id}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleNodeTap(node);
+                }}
+                style={{
+                  left: pos.x,
+                  top: pos.y,
+                  borderColor: isSelectable
+                    ? '#1fc3b3'
+                    : isSelected
+                      ? accentHex
+                      : isVisited
+                        ? '#6ee7b7'
+                        : isBlocked
+                          ? '#cbd5e1'
+                          : borderHex,
+                }}
+                className={`absolute flex w-[92px] -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-2xl border-2 bg-white px-1.5 py-1.5 text-center transition active:scale-95 ${
+                  isSelectable
+                    ? 'z-20 shadow-[0_6px_16px_rgba(31,195,179,0.28)] ring-4 ring-[#1fc3b3]/25'
+                    : isSelected
+                      ? 'z-20 scale-105 shadow-md ring-2 ring-[#1fc3b3]/35'
+                      : isCurrent
+                        ? 'z-15 shadow-sm ring-2 ring-[#10b981]/35'
+                        : isVisited
+                          ? 'z-10 opacity-85 shadow-2xs'
+                          : isBlocked
+                            ? 'z-0 opacity-42 grayscale-[40%]'
+                            : 'z-10 shadow-xs'
+                }`}
+              >
+                {/* Top Status Pill / Marker */}
+                {isCurrent && (
+                  <span className="wf-keep-white absolute -top-2.5 rounded-full bg-[#1fc3b3] px-1.5 py-0.5 text-[8px] font-black leading-none text-white shadow-xs">
+                    当前
+                  </span>
+                )}
+                {isVisited && !isCurrent && (
+                  <CheckCircle2 className="absolute -right-1.5 -top-1.5 h-4 w-4 rounded-full bg-white text-[#10b981] shadow-2xs" />
+                )}
+                {isBlocked && (
+                  <span
+                    className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border border-[#cbd5e1] bg-[#f1f5f9] text-[#94a3b8]"
+                    title="已封路"
+                  >
+                    <Lock className="h-2.5 w-2.5" />
+                  </span>
+                )}
+
+                {/* Center Emblem */}
+                <div
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border"
+                  style={{
+                    backgroundColor: tintBg,
+                    borderColor: borderHex,
+                  }}
+                >
+                  {renderRoomIcon(node, 'h-5 w-5')}
+                </div>
+
+                {/* Crisp Dark Label */}
+                <div className="mt-1 flex max-w-full items-center justify-center gap-1">
+                  {diffDotCls && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${diffDotCls}`} />}
+                  <span className="truncate text-[10.5px] font-black leading-tight text-[var(--wf-ink)]">
+                    {primaryLabel}
+                  </span>
+                </div>
+                {subLabel && (
+                  <span
+                    className="truncate text-[9px] font-extrabold leading-tight"
+                    style={{ color: accentHex }}
+                  >
+                    {subLabel}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 4. Compact Floating Bottom Action Strip (Only when a node is selected) */}
+      {selectedNode && (
+        <div className="shrink-0 border-t-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-3 py-2.5 shadow-[0_-4px_14px_rgba(36,52,71,0.12)]">
+          <div className="flex items-center gap-2.5">
+            <div
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2"
+              style={{
+                backgroundColor:
+                  selectedNode.roomType === 'ROUTE' && selectedNode.routeTypeHint
+                    ? (TYPE_ACCENT_HEX[selectedNode.routeTypeHint]?.tint ?? ROOM_VISUAL_META.ROUTE.tintBg)
+                    : ROOM_VISUAL_META[selectedNode.roomType].tintBg,
+                borderColor:
+                  selectedNode.roomType === 'ROUTE' && selectedNode.routeTypeHint
+                    ? (TYPE_ACCENT_HEX[selectedNode.routeTypeHint]?.border ?? ROOM_VISUAL_META.ROUTE.borderHex)
+                    : ROOM_VISUAL_META[selectedNode.roomType].borderHex,
+              }}
+            >
+              {renderRoomIcon(selectedNode, 'h-5 w-5')}
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-xs font-black text-[var(--wf-ink)]">
+                  {selectedNode.roomType === 'ROUTE' && selectedNode.routeTypeHint
+                    ? `${getTypeZh(selectedNode.routeTypeHint)}系`
+                    : ROOM_VISUAL_META[selectedNode.roomType].label}
+                  {selectedNode.subType ? ` · ${formatSubTypeShort(selectedNode.subType)}` : ''}
+                </span>
+              </div>
+              <p className="mt-0.5 line-clamp-1 text-[10.5px] font-medium text-[var(--wf-ink-muted)]">
+                {ROOM_VISUAL_META[selectedNode.roomType].desc}
+              </p>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5">
+              {selectedIsSelectable ? (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => onEnterNode(selectedNode)}
+                  className="wf-btn wf-btn-gold h-9 px-3.5 text-xs"
+                >
+                  {loading ? '进入中…' : selectedNode.roomType === 'PASS' ? '通过' : '进入'}
+                </button>
+              ) : (
+                <span className="rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] px-2.5 py-1.5 text-[10.5px] font-black text-[var(--wf-ink-muted)]">
+                  {selectedIsVisited ? '已完成' : selectedIsBlocked ? '已封路' : '后续路径'}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => onSelectNode(null)}
+                className="wf-btn wf-btn-slate h-9 w-8 !rounded-lg p-0"
+                aria-label="关闭预览"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

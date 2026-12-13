@@ -50,6 +50,7 @@ export interface AdventureNode {
   id: string;
   depth: number;
   lane: number;
+  gridY?: number; // Authentic 3-track lane coordinate (0 | 1 | 2) for clean non-crossing paths
   roomType: RoomType;
   subType?: string;
   routeTypeHint?: string; // Authentic Emerald Rogue route ecological type icon hint
