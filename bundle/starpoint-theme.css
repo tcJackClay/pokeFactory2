@@ -330,18 +330,19 @@ body:before {
   color: #2b3c50 !important;
 }
 
-/* ---------- 4. Starpoint-Aligned Sticky Topbar (~54px, Unified Font Size) ---------- */
+/* ---------- 4. Starpoint-Aligned Single-Row Capsule Topbar (~46px, Unified 11px Font) ---------- */
 #app > header.topbar#topbar {
   position: sticky !important;
   top: 0 !important;
   z-index: 48 !important;
   width: 100% !important;
-  height: auto !important;
-  min-height: 54px !important;
+  height: 46px !important;
+  min-height: 46px !important;
   margin: 0 !important;
-  padding: 6px 10px !important;
-  gap: 8px !important;
+  padding: 0 8px !important;
+  gap: 6px !important;
   display: flex !important;
+  flex-wrap: nowrap !important;
   align-items: center !important;
   justify-content: space-between !important;
   background: linear-gradient(180deg, #212a3e 0%, #171e2e 65%, #121724 100%) !important;
@@ -356,126 +357,78 @@ body:before {
   box-shadow: 0 2px 8px rgba(36, 52, 71, 0.1) !important;
 }
 
-/* Unified typography inside topbar (overrides html.px pixel font mismatches!) */
+/* Unified typography & font size across the entire topbar */
 #topbar,
 #topbar button,
 #topbar b,
 #topbar span,
 #topbar em {
   font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif !important;
+  font-size: 11px !important;
+  line-height: 1 !important;
 }
 
+/* Left: Trainer Profile Capsule */
 #topbar .tb-prof {
-  display: flex !important;
+  display: inline-flex !important;
   align-items: center;
-  gap: 8px;
-  padding: 0 !important;
-  border: 0 !important;
-  background: transparent !important;
+  gap: 5px;
+  height: 28px !important;
+  padding: 0 8px 0 3px !important;
+  border-radius: 9999px !important;
+  border: 1.5px solid var(--wf-border-panel) !important;
+  background: var(--wf-pill-bg) !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
+  max-width: 112px;
 }
 #topbar .tb-prof .side-av {
-  width: 36px !important;
-  height: 36px !important;
+  width: 22px !important;
+  height: 22px !important;
   flex: none;
-  border-radius: 11px !important;
-  border: 2px solid var(--wf-accent) !important;
+  border-radius: 9999px !important;
+  border: 1.5px solid var(--wf-accent) !important;
   background: linear-gradient(180deg, #2fd8c7 0%, #139c8f 100%) !important;
-  box-shadow: 0 2px 6px rgba(38, 203, 184, 0.28);
   overflow: hidden;
 }
 #topbar .tb-who {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
+  flex-direction: row;
+  align-items: center;
   min-width: 0;
-  gap: 3px;
 }
 #topbar .tb-who > b {
-  font-size: 12px !important;
-  font-weight: 900 !important;
-  line-height: 1.15 !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
   color: var(--wf-ink) !important;
-  max-width: 132px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 #topbar .tb-who .side-name {
-  font-size: 12px !important;
-  font-weight: 900 !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
 }
-/* Hide dex count & tag clutter in topbar */
 #topbar .tb-who > small,
 #topbar .tb-who .side-tag {
   display: none !important;
 }
 
-/* Starpoint-style Poké Ball Counter Row (mirrors Stamina bar under player name, unified 11px font) */
-.wf-tb-balls {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  line-height: 1;
-}
-.wf-tb-balls.clickable {
-  cursor: pointer;
-}
-.wf-tb-bic {
-  width: 13px !important;
-  height: 13px !important;
-  flex: none;
-  image-rendering: pixelated;
-}
-.wf-tb-btrack {
-  width: 48px;
-  height: 7px;
-  flex: none;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  overflow: hidden;
-}
-:root[data-theme="light"] .wf-tb-btrack {
-  background: #d3dfe9;
-  border-color: #b8c8d8;
-}
-.wf-tb-bfill {
-  display: block;
-  height: 100%;
-  background: linear-gradient(90deg, #22c55e 0%, #84cc16 100%);
-  transition: width 220ms ease;
-}
-.wf-tb-bfill.ready {
-  background: linear-gradient(90deg, var(--wf-amber) 0%, var(--wf-amber-mid) 100%);
-}
-.wf-tb-btxt {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
-  font-size: 11px !important;
-  font-weight: 800 !important;
-  line-height: 1 !important;
-  font-variant-numeric: tabular-nums;
-  color: var(--wf-ink-muted) !important;
-  white-space: nowrap;
-}
-.wf-tb-btxt.ready {
-  color: var(--wf-amber) !important;
-}
-
-/* Right Currency Column: Exact web-starpoint 2 Stacked .wf-pill Pills (Unified 11px Font & Equal Pill Height) */
+/* Middle-Right: ALL 3 Resource Capsules in ONE Single Horizontal Row (Poké Balls + Gold + Honor Coins) */
 #topbar .tb-sep {
   display: none !important;
 }
 #topbar .side-wallet {
   display: flex !important;
-  flex-direction: column !important;
-  align-items: flex-end !important;
-  justify-content: center !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
   gap: 4px !important;
-  margin: 0 !important;
-  flex: none;
+  margin: 0 0 0 auto !important;
+  flex: 0 0 auto;
 }
 #topbar .side-wallet [data-cur="coin"],
 #topbar .side-wallet [data-cur="bp"],
@@ -485,11 +438,11 @@ body:before {
 #topbar .side-wallet .side-money {
   display: inline-flex !important;
   align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  height: 20px !important;
-  min-width: 72px;
-  padding: 0 9px !important;
+  justify-content: center;
+  gap: 3px;
+  height: 26px !important;
+  min-width: 0 !important;
+  padding: 0 7px !important;
   border-radius: 9999px !important;
   background: var(--wf-pill-bg) !important;
   border: 1.5px solid var(--wf-border-panel) !important;
@@ -500,6 +453,7 @@ body:before {
   line-height: 1 !important;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  flex: none !important;
 }
 #topbar .side-wallet .side-money b,
 #topbar .side-wallet .side-money span {
@@ -511,22 +465,52 @@ body:before {
 #topbar .side-wallet .side-money[hidden] {
   display: none !important;
 }
-#topbar .side-wallet .side-money:first-child {
-  border-color: rgba(255, 186, 56, 0.45) !important;
+#topbar .side-wallet .side-money img {
+  width: 13px !important;
+  height: 13px !important;
+  flex: none;
+  image-rendering: pixelated;
 }
-#topbar .side-wallet .side-money:first-child b {
+
+/* 1) Poké Ball Counter Capsule */
+#topbar .side-wallet .wf-tb-ball-pill {
+  border-color: rgba(56, 189, 248, 0.45) !important;
+  cursor: default;
+}
+#topbar .side-wallet .wf-tb-ball-pill.clickable {
+  cursor: pointer;
+}
+#topbar .side-wallet .wf-tb-ball-pill b {
+  color: #e2e8f0 !important;
+}
+:root[data-theme="light"] #topbar .side-wallet .wf-tb-ball-pill b {
+  color: #243447 !important;
+}
+#topbar .side-wallet .wf-tb-ball-pill.ready {
+  border-color: var(--wf-amber) !important;
+  background: rgba(255, 186, 56, 0.14) !important;
+}
+#topbar .side-wallet .wf-tb-ball-pill.ready b {
+  color: var(--wf-amber) !important;
+}
+
+/* 2) Gold Capsule (₽ + Amount + K) */
+#topbar .side-wallet .side-money:not(.wf-tb-ball-pill):not([data-cur]) {
+  border-color: rgba(255, 186, 56, 0.48) !important;
+}
+#topbar .side-wallet .side-money:not(.wf-tb-ball-pill):not([data-cur]) b,
+#topbar .side-wallet .side-money:not(.wf-tb-ball-pill):not([data-cur]) span {
   color: #ffcf56 !important;
 }
-:root[data-theme="light"] #topbar .side-wallet .side-money:first-child b {
+:root[data-theme="light"] #topbar .side-wallet .side-money:not(.wf-tb-ball-pill):not([data-cur]) b,
+:root[data-theme="light"] #topbar .side-wallet .side-money:not(.wf-tb-ball-pill):not([data-cur]) span {
   color: #b45309 !important;
 }
+
+/* 3) Rocket Honor Coin Capsule */
 #topbar .side-wallet [data-cur="rocket-token"] {
   border-color: rgba(38, 203, 184, 0.52) !important;
   cursor: pointer;
-}
-#topbar .side-wallet [data-cur="rocket-token"] img {
-  width: 12px !important;
-  height: 12px !important;
 }
 #topbar .side-wallet [data-cur="rocket-token"] b {
   color: #5eead4 !important;
@@ -535,7 +519,7 @@ body:before {
   color: #0f766e !important;
 }
 
-/* Top-Right Action Area: KEEP ONLY Settings Gear (#options-btn) */
+/* Far Right: Settings Gear Button ONLY */
 #topbar .tb-acts {
   display: flex !important;
   align-items: center;
@@ -550,12 +534,12 @@ body:before {
   display: none !important;
 }
 #topbar #options-btn {
-  width: 32px !important;
-  height: 32px !important;
-  border-radius: 10px !important;
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 9999px !important;
   background: linear-gradient(180deg, #2a344c 0%, #1c2335 100%) !important;
   border: 1.5px solid var(--wf-border-panel) !important;
-  border-bottom: 2.5px solid #0e1320 !important;
+  border-bottom: 2px solid #0e1320 !important;
   padding: 0 !important;
   display: inline-flex !important;
   align-items: center;
