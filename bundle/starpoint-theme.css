@@ -330,23 +330,24 @@ body:before {
   color: #2b3c50 !important;
 }
 
-/* ---------- 4. Ultra-Clean Single-Row Sticky Topbar (~46px) ---------- */
+/* ---------- 4. Starpoint-Aligned Sticky Topbar (~54px, Unified Font Size) ---------- */
 #app > header.topbar#topbar {
   position: sticky !important;
   top: 0 !important;
   z-index: 48 !important;
   width: 100% !important;
-  height: 46px !important;
-  min-height: 46px !important;
+  height: auto !important;
+  min-height: 54px !important;
   margin: 0 !important;
-  padding: 0 10px !important;
-  gap: 6px !important;
+  padding: 6px 10px !important;
+  gap: 8px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  background: linear-gradient(180deg, #20283c 0%, #171d2c 70%, #131825 100%) !important;
+  background: linear-gradient(180deg, #212a3e 0%, #171e2e 65%, #121724 100%) !important;
   border-bottom: 2px solid var(--wf-border-panel) !important;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32) !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3) !important;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif !important;
   box-sizing: border-box;
 }
 :root[data-theme="light"] #app > header.topbar#topbar {
@@ -355,10 +356,19 @@ body:before {
   box-shadow: 0 2px 8px rgba(36, 52, 71, 0.1) !important;
 }
 
+/* Unified typography inside topbar (overrides html.px pixel font mismatches!) */
+#topbar,
+#topbar button,
+#topbar b,
+#topbar span,
+#topbar em {
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif !important;
+}
+
 #topbar .tb-prof {
   display: flex !important;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 0 !important;
   border: 0 !important;
   background: transparent !important;
@@ -366,13 +376,13 @@ body:before {
   flex: 1 1 auto;
 }
 #topbar .tb-prof .side-av {
-  width: 30px !important;
-  height: 30px !important;
+  width: 36px !important;
+  height: 36px !important;
   flex: none;
-  border-radius: 9px !important;
-  border: 1.5px solid var(--wf-accent) !important;
-  background: linear-gradient(180deg, #26cbb8 0%, #148276 100%) !important;
-  box-shadow: 0 1px 4px rgba(38, 203, 184, 0.25);
+  border-radius: 11px !important;
+  border: 2px solid var(--wf-accent) !important;
+  background: linear-gradient(180deg, #2fd8c7 0%, #139c8f 100%) !important;
+  box-shadow: 0 2px 6px rgba(38, 203, 184, 0.28);
   overflow: hidden;
 }
 #topbar .tb-who {
@@ -381,33 +391,89 @@ body:before {
   align-items: flex-start;
   justify-content: center;
   min-width: 0;
+  gap: 3px;
 }
 #topbar .tb-who > b {
-  font-size: 13px !important;
-  font-weight: 900;
-  line-height: 1.15;
-  color: var(--wf-ink);
-  max-width: 112px;
+  font-size: 12px !important;
+  font-weight: 900 !important;
+  line-height: 1.15 !important;
+  color: var(--wf-ink) !important;
+  max-width: 132px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Hide dex count & tag clutter in topbar (dedicated Dex tab exists in bottom dock) */
+#topbar .tb-who .side-name {
+  font-size: 12px !important;
+  font-weight: 900 !important;
+}
+/* Hide dex count & tag clutter in topbar */
 #topbar .tb-who > small,
 #topbar .tb-who .side-tag {
   display: none !important;
 }
 
-/* Single-Row 2-Currency Strip ONLY: Pokédollars + Rocket Honor Coins */
+/* Starpoint-style Poké Ball Counter Row (mirrors Stamina bar under player name, unified 11px font) */
+.wf-tb-balls {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  line-height: 1;
+}
+.wf-tb-balls.clickable {
+  cursor: pointer;
+}
+.wf-tb-bic {
+  width: 13px !important;
+  height: 13px !important;
+  flex: none;
+  image-rendering: pixelated;
+}
+.wf-tb-btrack {
+  width: 48px;
+  height: 7px;
+  flex: none;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+:root[data-theme="light"] .wf-tb-btrack {
+  background: #d3dfe9;
+  border-color: #b8c8d8;
+}
+.wf-tb-bfill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #22c55e 0%, #84cc16 100%);
+  transition: width 220ms ease;
+}
+.wf-tb-bfill.ready {
+  background: linear-gradient(90deg, var(--wf-amber) 0%, var(--wf-amber-mid) 100%);
+}
+.wf-tb-btxt {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+  font-variant-numeric: tabular-nums;
+  color: var(--wf-ink-muted) !important;
+  white-space: nowrap;
+}
+.wf-tb-btxt.ready {
+  color: var(--wf-amber) !important;
+}
+
+/* Right Currency Column: Exact web-starpoint 2 Stacked .wf-pill Pills (Unified 11px Font & Equal Pill Height) */
 #topbar .tb-sep {
   display: none !important;
 }
 #topbar .side-wallet {
   display: flex !important;
-  flex-direction: row !important;
-  align-items: center !important;
-  justify-content: flex-end !important;
-  gap: 5px !important;
+  flex-direction: column !important;
+  align-items: flex-end !important;
+  justify-content: center !important;
+  gap: 4px !important;
   margin: 0 !important;
   flex: none;
 }
@@ -419,49 +485,57 @@ body:before {
 #topbar .side-wallet .side-money {
   display: inline-flex !important;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 4px;
-  height: 26px !important;
-  padding: 0 8px !important;
+  height: 20px !important;
+  min-width: 72px;
+  padding: 0 9px !important;
   border-radius: 9999px !important;
   background: var(--wf-pill-bg) !important;
   border: 1.5px solid var(--wf-border-panel) !important;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
   font-size: 11px !important;
-  line-height: 1;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+#topbar .side-wallet .side-money b,
+#topbar .side-wallet .side-money span {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
 }
 #topbar .side-wallet .side-money[hidden] {
   display: none !important;
 }
 #topbar .side-wallet .side-money:first-child {
-  border-color: rgba(255, 186, 56, 0.42) !important;
+  border-color: rgba(255, 186, 56, 0.45) !important;
 }
 #topbar .side-wallet .side-money:first-child b {
   color: #ffcf56 !important;
-  font-weight: 900;
 }
 :root[data-theme="light"] #topbar .side-wallet .side-money:first-child b {
   color: #b45309 !important;
 }
 #topbar .side-wallet [data-cur="rocket-token"] {
-  border-color: rgba(38, 203, 184, 0.48) !important;
+  border-color: rgba(38, 203, 184, 0.52) !important;
   cursor: pointer;
 }
 #topbar .side-wallet [data-cur="rocket-token"] img {
-  width: 13px !important;
-  height: 13px !important;
+  width: 12px !important;
+  height: 12px !important;
 }
 #topbar .side-wallet [data-cur="rocket-token"] b {
   color: #5eead4 !important;
-  font-weight: 900;
 }
 :root[data-theme="light"] #topbar .side-wallet [data-cur="rocket-token"] b {
   color: #0f766e !important;
 }
 
-/* Top-Right Action Area: KEEP ONLY Settings Gear (#options-btn), hide Save/Online/Admin/Support/Yellow-dot */
+/* Top-Right Action Area: KEEP ONLY Settings Gear (#options-btn) */
 #topbar .tb-acts {
   display: flex !important;
   align-items: center;
@@ -476,9 +550,9 @@ body:before {
   display: none !important;
 }
 #topbar #options-btn {
-  width: 30px !important;
-  height: 30px !important;
-  border-radius: 9px !important;
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 10px !important;
   background: linear-gradient(180deg, #2a344c 0%, #1c2335 100%) !important;
   border: 1.5px solid var(--wf-border-panel) !important;
   border-bottom: 2.5px solid #0e1320 !important;
