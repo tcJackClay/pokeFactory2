@@ -10,6 +10,7 @@ export interface RunBag {
   heals: Record<BagHealItemId, number>;
   heldItems?: Record<string, number>; // Showdown item id -> count in bag
   tms?: Record<string, number>; // Showdown move id -> count in bag
+  evoItems?: Record<string, number>; // Authentic Emerald Rogue evolution stones / link cable
 }
 
 export interface RunConfigLab {
@@ -56,6 +57,22 @@ export interface RunSchedule {
   shrineStage: number;
 }
 
+export interface RoamerMonState {
+  speciesId: string;
+  level: number;
+  currentHp: number;
+  maxHp: number;
+  status?: string;
+  shiny?: boolean;
+  caughtOrDefeated?: boolean;
+}
+
+export interface PartySnapshotRecord {
+  stage: number;
+  labelZh: string;
+  speciesIds: string[];
+}
+
 export interface RunState {
   id: string;
   profileId: string;
@@ -71,9 +88,18 @@ export interface RunState {
   pokedexVariant?: string;
   evilTeamId?: string;
   evilTeamNameZh?: string;
+  teamBossTrainerId?: string;
   rivalTrainerId?: string;
   rivalBaseSpeciesIds?: string[];
+  rivalEncounterStages?: number[];
+  rivalEncounteredStages?: number[];
+  rivalHasShiny?: boolean;
   bossTrainerIds?: string[];
+  legendarySpeciesIds?: string[];
+  usedLegendarySpeciesIds?: string[];
+  roamer?: RoamerMonState;
+  partySnapshots?: PartySnapshotRecord[];
+  rareShopEnabled?: boolean;
   initialStarterSpeciesId?: string;
   usedRandomStarter?: boolean;
   labInitialSpeciesIds?: string[];
@@ -93,6 +119,7 @@ export interface RunState {
   flaskCharges?: number;
   flaskMaxCharges?: number;
   honeyTreeBaitType?: string;
+  honeyTreeBaitTypes?: string[]; // Authentic multi-Pokéblock type flags (rogue.h:266)
   signIntelBought?: Record<string, { lead?: boolean; ace?: boolean }>;
   fallenMons?: FallenMonRecord[];
   speciesCatchCounts?: Record<string, number>;
@@ -150,11 +177,12 @@ export interface CompleteNodeRequest {
 
 export interface ShopItemDefinition {
   id: string;
-  category: 'ball' | 'heal' | 'service' | 'held_item' | 'tm' | 'daycare';
+  category: 'ball' | 'heal' | 'service' | 'held_item' | 'tm' | 'daycare' | 'evo_item';
   itemKey: string;
   nameZh: string;
   descZh: string;
   price: number;
+  isRare?: boolean;
   meta?: {
     moveType?: string;
     movePower?: number;
@@ -194,6 +222,7 @@ export interface ReorderPartyRequest {
 export interface EvolveMonRequest {
   monUid: string;
   targetSpeciesId?: string;
+  useEvoStone?: boolean;
 }
 
 export interface LearnMoveRequest {
@@ -241,6 +270,7 @@ export interface RouteWildSpot {
   id: string;
   mon: RogueMonInstance;
   isRare?: boolean;
+  isRoamer?: boolean;
 }
 
 export interface RouteTrainerSpot {
@@ -248,11 +278,14 @@ export interface RouteTrainerSpot {
   enemyName: string;
   trainerSprite?: string;
   specialtyType?: string;
+  trainerPokeballSlug?: string;
   enemyTeam: RogueMonInstance[];
   doubles: boolean;
   rewardMoney: number;
   evadeChance?: number;
   isGatekeeper?: boolean;
+  rivalEncounterIndex?: number;
+  rivalDialogueZh?: string;
 }
 
 export interface RouteGroundItem {
@@ -282,6 +315,7 @@ export interface RouteExploreData {
   difficultyLabel: string;
   nodeDepth?: number;
   weatherHint?: string;
+  ecologyTypes?: string[];
   wildSpots: RouteWildSpot[];
   trainerSpots: RouteTrainerSpot[];
   gatekeeperRival?: RouteTrainerSpot;
@@ -319,6 +353,7 @@ export interface SignScoutReport {
 export interface HoneyTreeData {
   attractedMon: RogueMonInstance;
   activeBaitType?: string;
+  activeBaitTypes?: string[];
 }
 
 export interface DarkDealOffer {
@@ -360,6 +395,9 @@ export interface RouteStepSyncRequest {
   caughtMon?: RogueMonInstance | null;
   battleKind?: 'WILD' | 'TRAINER';
   wildSpeciesId?: string;
+  roamerRemainingHp?: number;
+  roamerRemainingStatus?: string;
+  isRivalGatekeeper?: boolean;
 }
 
 export interface HideoutRaidData {
@@ -412,6 +450,7 @@ export interface EnterNodeResponse {
     doubles: boolean;
     trainerSprite?: string;
     specialtyType?: string;
+    trainerPokeballSlug?: string;
     initialWeather?: string;
     initialTerrain?: string;
     weatherLabelZh?: string;

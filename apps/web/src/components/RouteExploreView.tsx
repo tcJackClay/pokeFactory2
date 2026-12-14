@@ -70,6 +70,9 @@ interface RouteExploreViewProps {
     caughtMon?: RunState['party'][number] | null;
     battleKind?: 'WILD' | 'TRAINER';
     wildSpeciesId?: string;
+    roamerRemainingHp?: number;
+    roamerRemainingStatus?: string;
+    isRivalGatekeeper?: boolean;
   }) => Promise<FallenMonRecord[]>;
   onLeaveRoute: () => void;
   onOpenPrep: () => void;
@@ -237,7 +240,9 @@ export function RouteExploreView({
       init.push({
         id: 2,
         kind: 'warn',
-        text: `守门劲敌：${routeData.gatekeeperRival.enemyName}`,
+        text: routeData.gatekeeperRival.rivalDialogueZh
+          ? `${routeData.gatekeeperRival.enemyName}：「${routeData.gatekeeperRival.rivalDialogueZh}」`
+          : `守门劲敌：${routeData.gatekeeperRival.enemyName}`,
       });
     }
     return init;
@@ -270,15 +275,15 @@ export function RouteExploreView({
     const freshMon = {
       ...structuredClone(spot.mon),
       uid: `${spot.mon.uid}-enc-${repeatSeqRef.current}`,
-      currentHp: spot.mon.maxHp,
-      status: '' as const,
+      currentHp: spot.isRoamer ? spot.mon.currentHp : spot.mon.maxHp,
+      status: spot.isRoamer ? spot.mon.status : ('' as const),
       shiny: rolledShiny,
     };
     setDiscoveredWildIds((prev) => (prev.includes(spot.id) ? prev : [...prev, spot.id]));
     setActiveBattle({
       spotId: spot.id,
       kind: 'WILD',
-      enemyName: `野生 ${getSpeciesZh(spot.mon.speciesId, spot.mon.name)}`,
+      enemyName: `${spot.isRoamer ? '游走传说' : '野生'} ${getSpeciesZh(spot.mon.speciesId, spot.mon.name)}`,
       enemyTeam: [freshMon],
       doubles: false,
       isWildRepeat: isRepeat,
@@ -525,6 +530,9 @@ export function RouteExploreView({
       caughtMon: result.caughtMon,
       battleKind: activeBattle.kind,
       wildSpeciesId: activeBattle.kind === 'WILD' ? activeBattle.enemyTeam[0]?.speciesId : undefined,
+      roamerRemainingHp: result.enemyLeadRemainingHp,
+      roamerRemainingStatus: result.enemyLeadStatus,
+      isRivalGatekeeper: activeBattle.isGatekeeper,
     });
     if (released.length > 0) {
       setRecentFallen(released);
@@ -560,6 +568,7 @@ export function RouteExploreView({
           levelCap: run.levelCap,
           softLevelCap: run.softLevelCap ?? run.levelCap,
           stage: run.stage,
+          difficulty: run.difficulty,
           speciesCatchCounts: run.speciesCatchCounts,
           overLevel: Boolean(run.configLab?.overLevel),
           evGain: run.configLab?.evGain ?? true,

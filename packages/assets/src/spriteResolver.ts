@@ -143,6 +143,8 @@ const ITEM_SLUG_MAP: Record<string, string> = {
   healall: 'full-restore',
   ivboost: 'gold-bottle-cap',
   levelcap: 'rare-candy',
+  evostone: 'shiny-stone',
+  evostoneuniversal: 'shiny-stone',
 };
 
 export function getItemSpriteUrl(itemSlug: string): string {

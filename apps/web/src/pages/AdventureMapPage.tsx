@@ -517,6 +517,9 @@ export function AdventureMapPage({
     caughtMon?: RunState['party'][number] | null;
     battleKind?: 'WILD' | 'TRAINER';
     wildSpeciesId?: string;
+    roamerRemainingHp?: number;
+    roamerRemainingStatus?: string;
+    isRivalGatekeeper?: boolean;
   }): Promise<FallenMonRecord[]> => {
     if (!profile || !activeNodeData) return [];
     const res = await fetch(`/api/runs/${profile.id}/sync-route-step`, {
@@ -937,6 +940,9 @@ export function AdventureMapPage({
                     {stageBadge}
                   </span>
                   {enc.specialtyType && <TypeBadge type={enc.specialtyType} size="xs" />}
+                  {enc.trainerPokeballSlug && (
+                    <ItemSprite itemKey={enc.trainerPokeballSlug} alt="球" className="h-5 w-5 shrink-0" />
+                  )}
                   {enc.weatherLabelZh && (
                     <span className="rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
                       {enc.weatherLabelZh}
@@ -1213,6 +1219,7 @@ export function AdventureMapPage({
           levelCap: run.levelCap,
           softLevelCap: run.softLevelCap ?? run.levelCap,
           stage: run.stage,
+          difficulty: run.difficulty,
           speciesCatchCounts: run.speciesCatchCounts,
           overLevel: Boolean(run.configLab?.overLevel),
           evGain: run.configLab?.evGain ?? true,
@@ -1391,7 +1398,14 @@ export function AdventureMapPage({
                   <div className="flex min-w-0 items-center gap-2.5">
                     <ItemSprite itemKey={spriteSlug} alt={item.nameZh} className="h-7 w-7 shrink-0 object-contain" />
                     <div className="min-w-0">
-                      <div className="truncate text-xs font-black text-[var(--wf-ink)]">{item.nameZh}</div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-xs font-black text-[var(--wf-ink)]">{item.nameZh}</span>
+                        {item.isRare && (
+                          <span className="shrink-0 rounded bg-[#ff9421]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#e0760c]">
+                            稀有
+                          </span>
+                        )}
+                      </div>
                       <div className="truncate text-[10px] font-medium text-[var(--wf-ink-muted)]">{item.descZh}</div>
                     </div>
                   </div>
@@ -2175,6 +2189,32 @@ export function AdventureMapPage({
                   <span className="font-pixel-num text-[9px] font-bold text-[var(--wf-ink-muted)]">Lv.{m.level}</span>
                 </div>
               ))}
+            </div>
+          )}
+
+          {run.partySnapshots && run.partySnapshots.length > 0 && (
+            <div className="flex flex-col gap-1.5 border-t border-[var(--wf-border-card)] pt-3 text-left">
+              <div className="text-[11px] font-black text-[var(--wf-ink-muted)]">战史快照</div>
+              <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+                {run.partySnapshots.map((snap) => (
+                  <div
+                    key={`${snap.stage}-${snap.labelZh}`}
+                    className="flex shrink-0 flex-col gap-1 rounded-xl bg-[var(--wf-bg-card)] px-2.5 py-1.5"
+                  >
+                    <span className="text-[10px] font-black text-[#14998c]">{snap.labelZh}</span>
+                    <div className="flex items-center gap-1">
+                      {snap.speciesIds.map((spId, idx) => (
+                        <PokemonSprite
+                          key={`${spId}-${idx}`}
+                          speciesId={spId}
+                          variant="gen5"
+                          className="h-6 w-6 object-contain"
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

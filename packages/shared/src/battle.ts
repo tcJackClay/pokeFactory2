@@ -1,3 +1,5 @@
+import type { DifficultyPreset } from './constants.js';
+
 export type BattleKind = 'WILD' | 'TRAINER' | 'BOSS';
 
 export type BattleOutcome = 'ONGOING' | 'WIN' | 'LOSE' | 'CAUGHT' | 'FLED';
@@ -64,6 +66,7 @@ export interface BattleConfig {
   levelCap: number;
   softLevelCap?: number;
   stage?: number;
+  difficulty?: DifficultyPreset;
   speciesCatchCounts?: Record<string, number>;
   overLevel?: boolean;
   evGain?: boolean;

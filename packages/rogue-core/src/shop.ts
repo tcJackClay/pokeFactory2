@@ -22,6 +22,7 @@ export function createInitialRunBag(): RunBag {
     },
     heldItems: {},
     tms: {},
+    evoItems: {},
   };
 }
 
@@ -152,7 +153,8 @@ export function buildReststopShopItems(
   seed: string,
   priceMult: number,
   stage = 0,
-  hasMartUpgrade = false
+  hasMartUpgrade = false,
+  rareShopEnabled = false
 ): ShopItemDefinition[] {
   const scalePrice = (p: number) => (p === 0 ? 0 : Math.round(p * priceMult));
   const mode = subType || 'SHOP';
@@ -239,9 +241,43 @@ export function buildReststopShopItems(
 
   const baseMapped = (list: ShopItemDefinition[]) => list.map((item) => ({ ...item, price: scalePrice(item.price) }));
 
+  // Authentic GBA Evolution Stone / Link Cable catalyst (available Stage 1+ to evolve stone/trade/friendship species)
+  const evoStoneItem: ShopItemDefinition | null =
+    stage >= 1
+      ? {
+          id: 'evo_stone_universal',
+          category: 'evo_item',
+          itemKey: 'fire-stone',
+          nameZh: '进化石',
+          descZh: '立即触发指定宝可梦的特殊/道具进化',
+          price: scalePrice(800),
+        }
+      : null;
+
+  // Authentic GBA Rare Shop (include/rogue.h:285 rareShopEnabled, Stage >= 3)
+  const rareShelf: ShopItemDefinition[] = [];
+  if (rareShopEnabled && stage >= 3) {
+    if (stage >= 6) {
+      rareShelf.push({
+        id: 'rare_master_ball',
+        category: 'ball',
+        itemKey: 'master-ball',
+        nameZh: '大师球',
+        descZh: '必定收服任何野生/传说宝可梦',
+        price: scalePrice(7500),
+        isRare: true,
+      });
+    }
+    const rareHeld = heldPicks.find((h) => h.itemKey === 'leftovers' || h.itemKey === 'lifeorb' || h.itemKey === 'choicescarf');
+    if (rareHeld) {
+      rareShelf.push({ ...rareHeld, id: `rare_${rareHeld.itemKey}`, isRare: true });
+    }
+  }
+
   if (mode === 'BATTLE') {
     return [
       healCenter,
+      ...rareShelf,
       ...tmPicks.slice(0, 4),
       ...heldPicks.slice(0, 3),
       ...baseMapped(coreHeals),
@@ -251,6 +287,7 @@ export function buildReststopShopItems(
   if (mode === 'DAYCARE') {
     return [
       healCenter,
+      ...(evoStoneItem ? [evoStoneItem] : []),
       ...daycareServices,
       ...mintPicks.slice(0, 3),
       ...baseMapped(coreBalls.slice(0, 4)),
@@ -261,6 +298,8 @@ export function buildReststopShopItems(
   if (mode === 'FULL') {
     return [
       healCenter,
+      ...rareShelf,
+      ...(evoStoneItem ? [evoStoneItem] : []),
       ...heldPicks.slice(0, 3),
       ...tmPicks.slice(0, 3),
       daycareServices[0],
@@ -269,9 +308,11 @@ export function buildReststopShopItems(
     ];
   }
 
-  // Default: SHOP (Balls + Heals + 4 Tactical Held Items)
+  // Default: SHOP (Balls + Heals + Evo Stone + 4 Tactical Held Items)
   return [
     healCenter,
+    ...rareShelf,
+    ...(evoStoneItem ? [evoStoneItem] : []),
     ...heldPicks.slice(0, 4),
     ...baseMapped(coreBalls),
     ...baseMapped(coreHeals),

@@ -173,9 +173,83 @@ export interface WildEncounterParams {
   roomType: string;
   subType?: string;
   routeTypeHint?: string;
+  routeTypeHints?: string[]; // Authentic GBA wildTypeTable[3] & multi-Pokéblock Honey Tree union
+  forcedSpeciesId?: string; // Pre-assigned deduplicated Legendary or persistent Roamer
   doubles: boolean;
   shinyCharm: boolean;
   shinyResearch?: boolean;
+}
+
+/**
+ * Pre-generates a deduplicated list of Legendary species for a run plus 1 distinct Roamer
+ * (mirrors legendarySpecies[] & wildEncounters.roamer in include/rogue.h:214, 250).
+ */
+export function createRunLegendaryPlan(seed: string, pokedexVariant?: string): {
+  legendarySpeciesIds: string[];
+  roamerSpeciesId: string;
+} {
+  const rng = createEncounterRng(`${seed}-legend-plan`);
+  const pools = getVariantSpeciesPools(pokedexVariant);
+  const minor = [...pools.minorLegends];
+  const major = [...pools.majorLegends];
+  const combined = [...minor, ...major];
+  const picked: string[] = [];
+  const used = new Set<string>();
+
+  // Pick 3 minor + 3 major legends (or fill from combined) without duplicates
+  for (const src of [minor, minor, minor, major, major, major]) {
+    const avail = src.filter((s) => !used.has(s.id));
+    if (avail.length > 0) {
+      const sp = pickFrom(avail, rng);
+      used.add(sp.id);
+      picked.push(sp.id);
+    }
+  }
+  while (picked.length < 6) {
+    const avail = combined.filter((s) => !used.has(s.id));
+    if (avail.length === 0) break;
+    const sp = pickFrom(avail, rng);
+    used.add(sp.id);
+    picked.push(sp.id);
+  }
+
+  const roamerPool = minor.filter((s) => !used.has(s.id));
+  const roamerSp = roamerPool.length > 0 ? pickFrom(roamerPool, rng) : (minor[0] ?? combined[0]);
+  return {
+    legendarySpeciesIds: picked,
+    roamerSpeciesId: roamerSp?.id ?? 'latios',
+  };
+}
+
+const COMPANION_ECOLOGY_TYPES: Record<string, string[]> = {
+  Grass: ['Bug', 'Poison'],
+  Water: ['Ice', 'Flying'],
+  Fire: ['Rock', 'Ground'],
+  Electric: ['Steel', 'Flying'],
+  Rock: ['Ground', 'Steel'],
+  Ground: ['Rock', 'Fire'],
+  Ice: ['Water', 'Psychic'],
+  Bug: ['Grass', 'Flying'],
+  Ghost: ['Dark', 'Psychic'],
+  Dark: ['Ghost', 'Poison'],
+  Psychic: ['Fairy', 'Ghost'],
+  Fairy: ['Grass', 'Psychic'],
+  Dragon: ['Flying', 'Fire'],
+  Fighting: ['Rock', 'Normal'],
+  Poison: ['Dark', 'Bug'],
+  Flying: ['Normal', 'Grass'],
+  Steel: ['Rock', 'Electric'],
+  Normal: ['Flying', 'Grass'],
+};
+
+/**
+ * Expands a route's primary ecological type into a GBA-authentic 3-type wildTypeTable[3]
+ * (mirrors struct RogueRouteEncounter::wildTypeTable[3] in include/rogue.h:332).
+ */
+export function expandRouteEcologyTypes(primaryType?: string): string[] {
+  if (!primaryType) return [];
+  const companions = COMPANION_ECOLOGY_TYPES[primaryType] ?? [];
+  return [primaryType, ...companions].slice(0, 3);
 }
 
 export function generateWildEncounter(params: WildEncounterParams): {
@@ -187,9 +261,10 @@ export function generateWildEncounter(params: WildEncounterParams): {
   const researchMult = params.shinyResearch ? 2 : 1;
 
   if (params.roomType === 'LEGENDARY') {
+    const forcedDex = params.forcedSpeciesId ? Dex.species.get(params.forcedSpeciesId) : null;
     const useMajor = params.stage >= 7 || (params.stage >= 4 && rng() < 0.35);
     const legendPool = useMajor && pools.majorLegends.length > 0 ? pools.majorLegends : pools.minorLegends;
-    const chosen = pickFrom(legendPool, rng);
+    const chosen = forcedDex && forcedDex.exists ? forcedDex : pickFrom(legendPool, rng);
     const shiny = rng() < Math.min(0.5, (params.shinyCharm ? 0.12 : 0.03) * researchMult);
     const mon = createRogueMon({
       speciesId: chosen.id,
@@ -230,17 +305,25 @@ export function generateWildEncounter(params: WildEncounterParams): {
       ? getStageRegularPool(pools, Math.min(13, params.stage + (isWildDen ? 2 : 1)), 'TOUGH')
       : getStageRegularPool(pools, params.stage, params.subType);
 
-  if (params.routeTypeHint && (isHoneyTree || rng() < 0.8)) {
-    const typedStagePool = candidatePool.filter((s) => s.types.some((t) => t === params.routeTypeHint));
+  const activeTypeHints =
+    params.routeTypeHints && params.routeTypeHints.length > 0
+      ? params.routeTypeHints
+      : params.routeTypeHint
+        ? [params.routeTypeHint]
+        : [];
+  if (activeTypeHints.length > 0 && (isHoneyTree || rng() < 0.85)) {
+    const hintSet = new Set(activeTypeHints);
+    const typedStagePool = candidatePool.filter((s) => s.types.some((t) => hintSet.has(t)));
     if (typedStagePool.length > 0) {
       candidatePool = typedStagePool;
     } else {
-      const typedAnyPool = pools.allRegular.filter((s) => s.types.some((t) => t === params.routeTypeHint));
+      const typedAnyPool = pools.allRegular.filter((s) => s.types.some((t) => hintSet.has(t)));
       if (typedAnyPool.length > 0) candidatePool = typedAnyPool;
     }
   }
 
-  const primarySp = pickFrom(candidatePool, rng);
+  const forcedRegular = params.forcedSpeciesId ? Dex.species.get(params.forcedSpeciesId) : null;
+  const primarySp = forcedRegular && forcedRegular.exists ? forcedRegular : pickFrom(candidatePool, rng);
   const enemyTeam: RogueMonInstance[] = [
     createRogueMon({
       speciesId: primarySp.id,

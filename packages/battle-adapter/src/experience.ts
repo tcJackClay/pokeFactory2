@@ -288,8 +288,32 @@ export function applyExpGain(
   };
 }
 
-export function evolveRogueMon(mon: RogueMonInstance, targetSpeciesId?: string): boolean {
-  const candidates = getMonPendingEvoIds(mon);
+/**
+ * Returns ALL direct battle-compatible evolution targets for a species when using an
+ * Evolution Stone / Link Cable catalyst (mirrors activeEvoItemFlags in include/rogue.h:259),
+ * regardless of level threshold.
+ */
+export function getDirectEvolutionIds(speciesId: string): string[] {
+  const current = Dex.species.get(speciesId);
+  if (!current.exists || !current.evos || current.evos.length === 0) {
+    return [];
+  }
+  const out: string[] = [];
+  for (const evoName of current.evos) {
+    const target = Dex.species.get(evoName);
+    if (!target.exists || (target.isNonstandard && target.isNonstandard !== 'Past')) continue;
+    if (!isSimBattleSpecies(target.id)) continue;
+    out.push(target.id);
+  }
+  return out;
+}
+
+export function evolveRogueMon(
+  mon: RogueMonInstance,
+  targetSpeciesId?: string,
+  useEvoStone = false
+): boolean {
+  const candidates = useEvoStone ? getDirectEvolutionIds(mon.speciesId) : getMonPendingEvoIds(mon);
   if (candidates.length === 0) return false;
 
   const chosenId = targetSpeciesId

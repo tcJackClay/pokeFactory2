@@ -63,24 +63,24 @@
 ### Phase 7：`struct RogueRunData` 结构级原版玩法全量补完
 > 对照 `include/rogue.h:243-290`、`src/rogue_trainers.c`、`src/rogue_controller.c`、`src/rogue_adventurepaths.c` 逐字段消除与原版的剩余差距：
 
-- [ ] **7.1 劲敌遭遇日程（`rivalEncounterDifficulties[4]`）与异色劲敌（`rivalHasShiny`）**（`rogue_trainers.c:1155-1193`）
+- [x] **7.1 劲敌遭遇日程（`rivalEncounterDifficulties[4]`）与异色劲敌（`rivalHasShiny`）**（`rogue_trainers.c:1155-1193`）
   - 在 `createRunTrainerPlan` 中按原版生成 4 个劲敌重逢阶段日程（第 1 道馆前后、中期 1～2 次、第 8 道馆前后）与 `rivalHasShiny` 标记，取代目前按奇偶深度硬刷守门劲敌的简化逻辑；
   - 劲敌遭遇时展示连贯台词/进度感，队伍平滑扩编进化并在 Stage 13 终战完整延续。
 
-- [ ] **7.2 传说宝可梦预排去重（`legendarySpecies`）与路线游走传说（`roamer`）**（`include/rogue.h:214, 250`）
+- [x] **7.2 传说宝可梦预排去重（`legendarySpecies`）与路线游走传说（`roamer`）**（`include/rogue.h:214, 250`）
   - 开局预排单局传说遭遇物种列表，确保同一局内多次进 `LEGENDARY` 房绝不重复遇到同一只神兽；
   - 接入原版路线游走传说（Roamer）概率奇遇与跨路线追踪状态（逃跑后保留残血与异常状态，可在后续路线再次遭遇）。
 
-- [ ] **7.3 甜蜜树多属性方块位掩码（`honeyTreePokeblockTypeFlags`）与路线多属性生态（`wildTypeTable[3]`）**（`include/rogue.h:266, 332`）
+- [x] **7.3 甜蜜树多属性方块位掩码（`honeyTreePokeblockTypeFlags`）与路线多属性生态（`wildTypeTable[3]`）**（`include/rogue.h:266, 332`）
   - 升级 `honeyTreeBaitType` 为 `honeyTreeBaitTypes: string[]`（支持涂抹多种属性方块叠加吸引，UI 以紧凑属性图标列展示）；
   - 路线生态支持原版 1～3 属性组合池（主属性 + 伴生生态属性），提高野生分布丰富度与原版一致性。
 
-- [ ] **7.4 局内进化道具系统（`activeEvoItemFlags`）、战史快照（`partySnapshots`）与固定反派首领（`teamBossTrainerNum`）**（`include/rogue.h:246, 259, 269`）
+- [x] **7.4 局内进化道具系统（`activeEvoItemFlags`）、战史快照（`partySnapshots`）与固定反派首领（`teamBossTrainerNum`）**（`include/rogue.h:246, 259, 269`）
   - 休息站商店 / 路线掉落 / 整备面板支持**进化石与特殊进化触发**（火/水/雷/叶/月/日/暗/光/觉醒之石、亲密度/通信进化），不再让非等级进化宝可梦卡死在初阶；
   - 每击败 1 位道馆主/天王/冠军记录 `partySnapshots`（供胜利结算与名人堂展示成长历程）；
   - 开局锁定整局 `teamBossTrainerNum`，并在据点连携终战固定登场。
 
-- [ ] **7.5 对手智能换人 AI（`Rogue_ShouldTrainerSmartSwitch`）与道馆专属球种 / 稀有货架**（`rogue_trainers.c:454-511, 544-590`、`include/rogue.h:285`）
+- [x] **7.5 对手智能换人 AI（`Rogue_ShouldTrainerSmartSwitch`）与道馆专属球种 / 稀有货架**（`rogue_trainers.c:454-511, 544-590`、`include/rogue.h:285`）
   - 升级 `packages/battle-adapter/src/ai.ts` 接入原版难度分阶换人策略（`EASY` 仅冠军换人、`AVERAGE` 中后期关键战换人、`HARD/BRUTAL` 主动联防换人）；
   - 接入原版馆主属性专属精灵球显示（`Rogue_GetTrainerPokeballId`）与高阶休息站稀有货架（进化石 / 高级携带物 / 稀有球种）。
 

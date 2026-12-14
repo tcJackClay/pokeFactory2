@@ -483,7 +483,11 @@ export class RogueBattleSession {
     const playerActive = this.battle.p1.active.find((p) => p && !p.fainted);
     if (!enemyActive || !playerActive) return;
 
-    const enemyChoice = chooseEnemyAction(this.battle, this.config.kind);
+    const enemyChoice = chooseEnemyAction(this.battle, this.config.kind, {
+      difficulty: this.config.difficulty,
+      stage: this.config.stage,
+      isKeyTrainer: this.config.kind === 'BOSS',
+    });
     const match = /^move\s+(\d+)/.exec(enemyChoice);
     const moveIdx = match ? Number(match[1]) - 1 : 0;
     const slot = enemyActive.moveSlots[moveIdx] ?? enemyActive.moveSlots[0];
@@ -530,7 +534,11 @@ export class RogueBattleSession {
     if (req1?.forceSwitch && req2?.wait) {
       this.battle.makeChoices(p1ChoiceStr, '');
     } else {
-      const p2Choice = chooseEnemyAction(this.battle, this.config.kind);
+      const p2Choice = chooseEnemyAction(this.battle, this.config.kind, {
+        difficulty: this.config.difficulty,
+        stage: this.config.stage,
+        isKeyTrainer: this.config.kind === 'BOSS',
+      });
       this.battle.makeChoices(p1ChoiceStr, p2Choice);
     }
 
@@ -541,7 +549,11 @@ export class RogueBattleSession {
       const r1 = this.battle.p1.activeRequest as { wait?: boolean } | undefined;
       const r2 = this.battle.p2.activeRequest as { forceSwitch?: boolean[] } | undefined;
       if (r1?.wait && r2?.forceSwitch) {
-        const p2Switch = chooseEnemyAction(this.battle, this.config.kind);
+        const p2Switch = chooseEnemyAction(this.battle, this.config.kind, {
+          difficulty: this.config.difficulty,
+          stage: this.config.stage,
+          isKeyTrainer: this.config.kind === 'BOSS',
+        });
         this.battle.makeChoices('', p2Switch);
         safety++;
       } else {

@@ -1,6 +1,28 @@
 import { Dex } from '@pkmn/dex';
 import type { Battle } from '@pkmn/sim';
-import type { BattleKind } from '@rogue/shared';
+import type { BattleKind, DifficultyPreset } from '@rogue/shared';
+
+export interface EnemyAiContext {
+  difficulty?: DifficultyPreset;
+  stage?: number;
+  isKeyTrainer?: boolean;
+}
+
+/**
+ * Authentic Emerald Rogue 2.0 Smart Switch activation curve
+ * (mirrors Rogue_ShouldTrainerSmartSwitch in src/rogue_trainers.c:544-598).
+ */
+export function shouldTrainerSmartSwitch(ctx?: EnemyAiContext): boolean {
+  const diff = ctx?.difficulty ?? 'AVERAGE';
+  const stage = ctx?.stage ?? 0;
+  const isKey = Boolean(ctx?.isKeyTrainer);
+
+  if (diff === 'BRUTAL' || diff === 'CUSTOM') return true;
+  if (diff === 'HARD') return isKey ? stage >= 2 : stage >= 4;
+  if (diff === 'AVERAGE') return isKey ? stage >= 4 : stage >= 8;
+  // EASY
+  return isKey && stage >= 12;
+}
 
 export function getTypeMultiplier(moveType: string, defenderTypes: readonly string[]): number {
   let mult = 1;
@@ -30,15 +52,33 @@ function needsExplicitTarget(moveTarget?: string): boolean {
   );
 }
 
+function scoreBenchMatchup(benchMon: Battle['p2']['pokemon'][number], foeTypes: readonly string[]): number {
+  const myTypes = benchMon.getTypes();
+  let offScore = 1;
+  for (const mvSlot of benchMon.moveSlots) {
+    const mv = Dex.moves.get(mvSlot.id);
+    if (mv.category === 'Status') continue;
+    const eff = getTypeMultiplier(mv.type, foeTypes);
+    const stab = myTypes.includes(mv.type) ? 1.5 : 1;
+    offScore = Math.max(offScore, eff * stab);
+  }
+  let defPenalty = 1;
+  for (const ft of foeTypes) {
+    defPenalty = Math.max(defPenalty, getTypeMultiplier(ft, myTypes));
+  }
+  const hpRatio = benchMon.hp / Math.max(1, benchMon.maxhp);
+  return (offScore * 2 - defPenalty) * (0.5 + 0.5 * hpRatio);
+}
+
 /**
- * 3-tier AI supporting both Singles and Doubles:
- * WILD (random), TRAINER (type-effectiveness + power), BOSS (smart scoring).
+ * Authentic Emerald Rogue AI supporting Singles, Doubles, and GBA Smart Switching:
+ * WILD (random), TRAINER / BOSS (type-effectiveness + power + GBA Rogue_ShouldTrainerSmartSwitch).
  */
-export function chooseEnemyAction(battle: Battle, kind: BattleKind): string {
+export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: EnemyAiContext): string {
   const req = battle.p2.activeRequest as
     | {
         forceSwitch?: boolean[];
-        active?: Array<{ moves: SimActiveMoveReq[] } | null>;
+        active?: Array<{ moves: SimActiveMoveReq[]; trapped?: boolean } | null>;
         side?: { pokemon: Array<{ active: boolean; condition: string }> };
       }
     | undefined;
@@ -46,8 +86,20 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind): string {
   if (!req) return 'default';
 
   const isDoubles = battle.p2.active.length > 1;
+  const smartSwitch =
+    kind !== 'WILD' &&
+    shouldTrainerSmartSwitch({
+      difficulty: aiCtx?.difficulty,
+      stage: aiCtx?.stage,
+      isKeyTrainer: aiCtx?.isKeyTrainer ?? kind === 'BOSS',
+    });
 
-  // Handle forced switch(es)
+  const livingPlayerSlots = battle.p1.active
+    .map((p, idx) => ({ p, slot: idx + 1 }))
+    .filter(({ p }) => p && !p.fainted);
+  const primaryFoeTypes = livingPlayerSlots[0]?.p?.getTypes() ?? ['Normal'];
+
+  // Handle forced switch(es) — when smartSwitch is enabled, send best type counter instead of slot 1
   if (req.forceSwitch && req.side?.pokemon) {
     const usedSlots = new Set<number>();
     const choices: string[] = [];
@@ -58,11 +110,20 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind): string {
         continue;
       }
       const candidates = req.side.pokemon
-        .map((p, idx) => ({ p, slot: idx + 1 }))
+        .map((p, idx) => ({ p, slot: idx + 1, simMon: battle.p2.pokemon[idx] }))
         .filter(({ p, slot }) => !p.active && !p.condition.endsWith('fnt') && !usedSlots.has(slot));
       if (candidates.length > 0) {
-        usedSlots.add(candidates[0].slot);
-        choices.push(`switch ${candidates[0].slot}`);
+        let chosen = candidates[0];
+        if (smartSwitch && candidates.length > 1) {
+          candidates.sort(
+            (a, b) =>
+              (b.simMon ? scoreBenchMatchup(b.simMon, primaryFoeTypes) : 0) -
+              (a.simMon ? scoreBenchMatchup(a.simMon, primaryFoeTypes) : 0)
+          );
+          chosen = candidates[0];
+        }
+        usedSlots.add(chosen.slot);
+        choices.push(`switch ${chosen.slot}`);
       } else {
         choices.push('pass');
       }
@@ -72,10 +133,6 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind): string {
 
   const activeReqs = req.active ?? [];
   if (activeReqs.length === 0) return 'default';
-
-  const livingPlayerSlots = battle.p1.active
-    .map((p, idx) => ({ p, slot: idx + 1 }))
-    .filter(({ p }) => p && !p.fainted);
 
   const choices: string[] = [];
 
@@ -101,6 +158,44 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind): string {
     const defenderTypes = targetEntry?.p ? targetEntry.p.getTypes() : ['Normal'];
     const attackerTypes = enemyActive.getTypes();
 
+    // Voluntary Smart Switch in Singles when severely disadvantaged and a much stronger bench counter exists
+    if (
+      smartSwitch &&
+      !isDoubles &&
+      !slotReq.trapped &&
+      battle.turn > 1 &&
+      battle.turn % 2 === 0 &&
+      req.side?.pokemon
+    ) {
+      const myThreatTaken = Math.max(...defenderTypes.map((ft) => getTypeMultiplier(ft, attackerTypes)));
+      const myBestEff = Math.max(
+        0,
+        ...legal.map((c) => {
+          const md = Dex.moves.get(c.m.id);
+          return md.category === 'Status' ? 0.5 : getTypeMultiplier(md.type, defenderTypes);
+        })
+      );
+      if (myThreatTaken >= 2 && myBestEff <= 1) {
+        const bench = req.side.pokemon
+          .map((p, idx) => ({ p, slot: idx + 1, simMon: battle.p2.pokemon[idx] }))
+          .filter(
+            ({ p, simMon }) =>
+              !p.active && !p.condition.endsWith('fnt') && simMon && simMon.hp > simMon.maxhp * 0.45
+          );
+        if (bench.length > 0) {
+          bench.sort(
+            (a, b) => scoreBenchMatchup(b.simMon, defenderTypes) - scoreBenchMatchup(a.simMon, defenderTypes)
+          );
+          const bestBench = bench[0];
+          const currScore = scoreBenchMatchup(enemyActive, defenderTypes);
+          if (scoreBenchMatchup(bestBench.simMon, defenderTypes) >= currScore + 1.5) {
+            choices.push(`switch ${bestBench.slot}`);
+            continue;
+          }
+        }
+      }
+    }
+
     let picked = legal[0];
     if (kind === 'WILD') {
       picked = legal[Math.floor(Math.random() * legal.length)];
@@ -120,9 +215,11 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind): string {
       }
     }
 
-    const moveData = Dex.moves.get(picked.m.id);
-    const targetSuffix = isDoubles && needsExplicitTarget(picked.m.target ?? moveData.target) ? ` +${targetSlot}` : '';
-    choices.push(`move ${picked.slot}${targetSuffix}`);
+    if (isDoubles && needsExplicitTarget(picked.m.target)) {
+      choices.push(`move ${picked.slot} ${targetSlot}`);
+    } else {
+      choices.push(`move ${picked.slot}`);
+    }
   }
 
   return choices.join(', ');

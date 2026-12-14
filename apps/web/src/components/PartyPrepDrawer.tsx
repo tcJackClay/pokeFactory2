@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { getAbilityZh, getMoveZh, getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets';
+import { getDirectEvolutionIds } from '@rogue/battle-adapter';
 import { getHeldItemMeta, getHeldItemZh, TM_CATALOG } from '@rogue/core';
 import type { BagHealItemId, RunState } from '@rogue/shared';
 import { ArrowUpCircle, Backpack, Sparkles, X } from 'lucide-react';
@@ -97,6 +98,22 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
       '恢复道具已生效！'
     );
   };
+
+  const handleUseEvoStone = async (targetSpeciesId: string) => {
+    if (!selectedMon) return;
+    await postAndSync(
+      `/api/runs/${profileId}/evolve`,
+      { monUid: selectedMon.uid, targetSpeciesId, useEvoStone: true },
+      `已进化为 ${getSpeciesZh(targetSpeciesId, targetSpeciesId)}！`
+    );
+  };
+
+  const evoStoneCount = run.bag.evoItems?.['evo-stone'] ?? 0;
+  const everstoneBlocked = Boolean(run.activeCurses?.includes('curse_everstone'));
+  const directEvoTargets =
+    selectedMon && evoStoneCount > 0 && !everstoneBlocked
+      ? getDirectEvolutionIds(selectedMon.speciesId)
+      : [];
 
   const heldEntries = Object.entries(run.bag.heldItems ?? {}).filter(([, count]) => count > 0);
   const tmEntries = Object.entries(run.bag.tms ?? {}).filter(([, count]) => count > 0);
@@ -241,6 +258,31 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                   </button>
                 )}
               </div>
+
+              {/* Evolution Stone Trigger Row (Only when player holds evo-stone & mon can evolve) */}
+              {directEvoTargets.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2 text-xs">
+                  <span className="flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
+                    <ItemSprite itemKey="evo-stone" className="h-5 w-5" />
+                    <span>
+                      进化石 <strong className="font-pixel-num text-[#e0760c]">×{evoStoneCount}</strong>
+                    </span>
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {directEvoTargets.slice(0, 3).map((targetId) => (
+                      <button
+                        key={targetId}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleUseEvoStone(targetId)}
+                        className="wf-btn wf-btn-gold h-7 !rounded-lg px-2.5 text-[10.5px]"
+                      >
+                        → {getSpeciesZh(targetId, targetId)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Flat 6-Column IV Strip */}
               <div className="grid grid-cols-6 divide-x divide-[var(--wf-border-card)] border-y border-[var(--wf-border-card)] py-1.5 text-center text-[9.5px]">

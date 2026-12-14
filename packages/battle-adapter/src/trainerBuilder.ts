@@ -6,7 +6,13 @@ import {
   resolveLocalTrainerSpriteKey,
   TRAINERS,
 } from '@rogue/assets';
-import type { DifficultyPreset, NodeEventOption, RogueMonInstance, TrainerDefinition } from '@rogue/shared';
+import type {
+  DifficultyPreset,
+  NodeEventOption,
+  PokeballId,
+  RogueMonInstance,
+  TrainerDefinition,
+} from '@rogue/shared';
 import {
   createEncounterRng,
   getAllBattleCompatibleSpecies,
@@ -571,20 +577,88 @@ const COUNTER_TYPE_MAP: Record<string, string[]> = {
 };
 
 /**
+ * Authentic Emerald Rogue 2.0 Key Trainer Specialty Poké Ball mapping
+ * (mirrors Rogue_GetTrainerPokeballId in src/rogue_trainers.c:454-511).
+ */
+export function getAuthenticTrainerPokeballSlug(specialtyType?: string): string {
+  switch (specialtyType) {
+    case 'Bug':
+      return 'net-ball';
+    case 'Dragon':
+      return 'master-ball';
+    case 'Fighting':
+      return 'ultra-ball';
+    case 'Fire':
+      return 'repeat-ball';
+    case 'Flying':
+      return 'premier-ball';
+    case 'Grass':
+      return 'nest-ball';
+    case 'Water':
+      return 'dive-ball';
+    case 'Ice':
+      return 'great-ball';
+    case 'Rock':
+      return 'timer-ball';
+    case 'Fairy':
+      return 'love-ball';
+    case 'Ghost':
+    case 'Dark':
+      return 'dusk-ball';
+    case 'Steel':
+      return 'heavy-ball';
+    case 'Psychic':
+      return 'dream-ball';
+    case 'Electric':
+      return 'quick-ball';
+    case 'Ground':
+      return 'friend-ball';
+    case 'Poison':
+      return 'moon-ball';
+    default:
+      return 'luxury-ball';
+  }
+}
+
+export function getAuthenticTrainerPokeballId(specialtyType?: string): PokeballId {
+  switch (specialtyType) {
+    case 'Dragon':
+      return 'master-ball';
+    case 'Fighting':
+      return 'ultra-ball';
+    case 'Ice':
+      return 'great-ball';
+    case 'Rock':
+      return 'timer-ball';
+    case 'Ghost':
+    case 'Dark':
+      return 'dusk-ball';
+    case 'Electric':
+      return 'quick-ball';
+    default:
+      return 'poke-ball';
+  }
+}
+
+/**
  * Pre-generates a full authentic Emerald Rogue 2.0 Run Trainer Plan at embark:
- * 1. Persistent Rival trainer ID (locked for all route gatekeepers & Stage 13 Final Boss)
+ * 1. Persistent Rival trainer ID + 4-stage encounter schedule + shiny flag (rogue_trainers.c:1150-1193)
  * 2. Persistent 6-mon Rival base-species roster (slot 0 counters player starter; evolves over stages)
- * 3. Pre-assigned 14-stage Boss lineup [0..13] with strict Gym 1–8 trainer & type deduplication
- *    (mirrors Rogue_ChooseBossTrainersForNewAdventure & Rogue_ChooseRivalTrainerForNewAdventure
- *    in src/rogue_trainers.c:1065-1195).
+ * 3. Persistent Evil Team Boss trainer ID for the active team (rogue_trainers.c:1207-1215)
+ * 4. Pre-assigned 14-stage Boss lineup [0..13] with strict Gym 1–8 trainer & type deduplication
+ *    (mirrors Rogue_ChooseBossTrainersForNewAdventure in src/rogue_trainers.c:1065-1149).
  */
 export function createRunTrainerPlan(params: {
   seed: string;
   pokedexVariant?: string;
   starterSpeciesId?: string;
+  evilTeamId?: string;
 }): {
   rivalTrainerId: string;
   rivalBaseSpeciesIds: string[];
+  rivalEncounterStages: number[];
+  rivalHasShiny: boolean;
+  teamBossTrainerId: string;
   bossTrainerIds: string[];
 } {
   const rng = createEncounterRng(`${params.seed}-run-trainer-plan`);
@@ -592,7 +666,7 @@ export function createRunTrainerPlan(params: {
   const pools = getVariantSpeciesPools(variant.key);
   const regionalFlag = `REGION_${variant.regionKey}`;
 
-  // 1. Choose 1 persistent Rival for the entire run
+  // 1. Choose 1 persistent Rival for the entire run + shiny chance + 4-stage encounter schedule
   const rivalPool = TRAINERS.filter((t) => t.trainerFlags.includes('CLASS_RIVAL'));
   const regionalRivals = rivalPool.filter((t) => t.trainerFlags.includes(regionalFlag));
   const pickedRival =
@@ -602,6 +676,24 @@ export function createRunTrainerPlan(params: {
         ? pickFrom(rivalPool, rng)
         : null;
   const rivalTrainerId = pickedRival?.id ?? 'hoenn_wally';
+  const rivalHasShiny = rng() < 0.08;
+
+  // Authentic GBA rivalEncounterDifficulties[4] (rogue_trainers.c:1171-1193)
+  // ROGUE_GYM_MID_DIFFICULTY = 4, ROGUE_ELITE_START_DIFFICULTY = 8
+  const firstStage = rng() < 0.5 ? 0 : 1;
+  const twoMidEncounters = rng() < 0.25;
+  const mid1 = twoMidEncounters ? 3 + Math.floor(rng() * 2) : 3 + Math.floor(rng() * 3);
+  const mid2 = twoMidEncounters ? 5 + Math.floor(rng() * 2) : mid1;
+  const finalPreElite = rng() < 0.5 ? 7 : 8;
+  const rivalEncounterStages = Array.from(new Set([firstStage, mid1, mid2, finalPreElite])).sort((a, b) => a - b);
+
+  // 1b. Persistent Evil Team Boss (rogue_trainers.c:1207-1215)
+  const teamMeta = getEvilTeamById(params.evilTeamId);
+  const teamBossPool = TRAINERS.filter(
+    (t) => t.region === teamMeta.id && t.trainerFlags.includes('CLASS_TEAM_BOSS')
+  );
+  const teamBossTrainerId =
+    teamBossPool.length > 0 ? pickFrom(teamBossPool, rng).id : `${teamMeta.id.toLowerCase()}_boss`;
 
   // 2. Build persistent 6-mon base-species roster for the Rival
   const baseEvolvable = pools.allRegular.filter(
@@ -703,7 +795,14 @@ export function createRunTrainerPlan(params: {
     if (chosenType) typeHistory.add(chosenType);
   }
 
-  return { rivalTrainerId, rivalBaseSpeciesIds, bossTrainerIds };
+  return {
+    rivalTrainerId,
+    rivalBaseSpeciesIds,
+    rivalEncounterStages,
+    rivalHasShiny,
+    teamBossTrainerId,
+    bossTrainerIds,
+  };
 }
 
 function selectTypedSpeciesTeam(opts: {
@@ -829,8 +928,10 @@ export interface TrainerEncounterParams {
   seed: string;
   pokedexVariant?: string;
   evilTeamId?: string;
+  teamBossTrainerId?: string;
   rivalTrainerId?: string;
   rivalBaseSpeciesIds?: string[];
+  rivalHasShiny?: boolean;
   bossTrainerId?: string;
   stage: number;
   levelCap: number;
@@ -848,6 +949,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
   enemyTeam: RogueMonInstance[];
   trainerSprite: string;
   specialtyType?: string;
+  trainerPokeballSlug?: string;
   initialWeather?: string;
   initialTerrain?: string;
   weatherLabelZh?: string;
@@ -867,9 +969,8 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       (t) => t.region === teamMeta.id && t.trainerFlags.includes('CLASS_TEAM')
     );
     const pickedTrainer = isLeaderFight
-      ? leaderPool.length > 0
-        ? pickFrom(leaderPool, rng)
-        : null
+      ? (params.teamBossTrainerId ? TRAINERS.find((t) => t.id === params.teamBossTrainerId) ?? null : null) ??
+        (leaderPool.length > 0 ? pickFrom(leaderPool, rng) : null)
       : gruntPool.length > 0
         ? pickFrom(gruntPool, rng)
         : null;
@@ -1036,6 +1137,8 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       isKeyTrainer: true,
     });
     const useValidNature = shouldUseValidNature(difficulty, params.stage, true);
+    const rivalSpecialty = speciesList[speciesList.length - 1]?.types[0];
+    const rivalBallId = getAuthenticTrainerPokeballId(rivalSpecialty);
     const enemyTeam = speciesList.map((sp, idx) => {
       const isAce = idx === speciesList.length - 1;
       const shouldHold =
@@ -1046,6 +1149,8 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
         item: shouldHold ? pickFrom(itemPool, rng) : '',
         nature: useValidNature ? pickOptimalNatureForSpecies(sp, rng) : undefined,
         fixedIv,
+        shiny: Boolean(params.rivalHasShiny && isAce),
+        pokeball: rivalBallId,
         rng,
       });
     });
@@ -1057,7 +1162,8 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
         : `劲敌 · ${picked?.nameZh ?? '劲敌'}`,
       enemyTeam,
       trainerSprite: resolveTrainerSpriteSlug(picked, 'rival'),
-      specialtyType: speciesList[speciesList.length - 1]?.types[0],
+      specialtyType: rivalSpecialty,
+      trainerPokeballSlug: getAuthenticTrainerPokeballSlug(rivalSpecialty),
     };
   }
 
@@ -1175,6 +1281,9 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
     isKeyTrainer: true,
   });
   const useValidNature = shouldUseValidNature(difficulty, params.stage, true);
+  const resolvedSpecialty = specialtyType ?? speciesList[speciesList.length - 1]?.types[0];
+  const bossBallId = getAuthenticTrainerPokeballId(resolvedSpecialty);
+  const bossBallSlug = getAuthenticTrainerPokeballSlug(resolvedSpecialty);
   const enemyTeam = speciesList.map((sp, idx) => {
     const isAce = idx === speciesList.length - 1;
     const shouldHoldItem =
@@ -1189,11 +1298,11 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       item: heldItem,
       nature: useValidNature ? pickOptimalNatureForSpecies(sp, rng) : undefined,
       fixedIv,
+      pokeball: bossBallId,
       rng,
     });
   });
 
-  const resolvedSpecialty = specialtyType ?? speciesList[speciesList.length - 1]?.types[0];
   const env = resolveBossInitialEnvironment(resolvedSpecialty, difficulty, params.stage);
   const typeLabel = resolvedSpecialty ? `（${getTypeZh(resolvedSpecialty)}系）` : '';
   const stageTitle =
@@ -1209,6 +1318,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
     enemyTeam,
     trainerSprite: resolveTrainerSpriteSlug(pickedBoss, 'acetrainer'),
     specialtyType: resolvedSpecialty,
+    trainerPokeballSlug: bossBallSlug,
     ...env,
   };
 }

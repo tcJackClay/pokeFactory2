@@ -56,15 +56,27 @@ export function HoneyTreeView({
 }: HoneyTreeViewProps) {
   const [tab, setTab] = useState<'encounter' | 'bait' | 'pokemon'>('encounter');
   const [currentMon, setCurrentMon] = useState<RogueMonInstance>(honeyTree.attractedMon);
-  const [activeBait, setActiveBait] = useState<string | undefined>(honeyTree.activeBaitType);
+  const [activeBaitTypes, setActiveBaitTypes] = useState<string[]>(() =>
+    honeyTree.activeBaitTypes && honeyTree.activeBaitTypes.length > 0
+      ? honeyTree.activeBaitTypes
+      : honeyTree.activeBaitType
+        ? [honeyTree.activeBaitType]
+        : []
+  );
   const [baitAppliedHere, setBaitAppliedHere] = useState(false);
   const [busy, setBusy] = useState(false);
   const [inBattle, setInBattle] = useState(false);
   const [logs, setLogs] = useState<string[]>(() => {
     const monName = getSpeciesZh(honeyTree.attractedMon.speciesId, honeyTree.attractedMon.name);
     const list = [`吸引野生 ${monName}`];
-    if (honeyTree.activeBaitType) {
-      list.unshift(`生效诱饵：${getTypeZh(honeyTree.activeBaitType)}系`);
+    const initTypes =
+      honeyTree.activeBaitTypes && honeyTree.activeBaitTypes.length > 0
+        ? honeyTree.activeBaitTypes
+        : honeyTree.activeBaitType
+          ? [honeyTree.activeBaitType]
+          : [];
+    if (initTypes.length > 0) {
+      list.unshift(`生效诱饵：${initTypes.map((t) => getTypeZh(t)).join('/')}`);
     }
     return list;
   });
@@ -89,12 +101,14 @@ export function HoneyTreeView({
         ok?: boolean;
         run?: RunState;
         attractedMon?: RogueMonInstance;
+        activeBaitTypes?: string[];
       };
       if (!res.ok || !data.run) return;
       triggerHaptic(14);
       battleAudio.playHeal();
       onRunUpdated(data.run);
-      setActiveBait(targetType);
+      const nextTypes = data.activeBaitTypes ?? [targetType];
+      setActiveBaitTypes(nextTypes);
       setBaitAppliedHere(true);
       if (data.attractedMon) {
         setCurrentMon(data.attractedMon);
@@ -102,7 +116,7 @@ export function HoneyTreeView({
         setLogs((prev) => [...prev, `涂抹${getTypeZh(targetType)}方块 · 吸引 ${name}`]);
         setTab('encounter');
       } else {
-        setLogs((prev) => [...prev, `预涂${getTypeZh(targetType)}方块`]);
+        setLogs((prev) => [...prev, `叠加诱饵：${nextTypes.map((t) => getTypeZh(t)).join('/')}`]);
       }
     } finally {
       setBusy(false);
@@ -122,6 +136,7 @@ export function HoneyTreeView({
           levelCap: run.levelCap,
           softLevelCap: run.softLevelCap ?? run.levelCap,
           stage: run.stage,
+          difficulty: run.difficulty,
           speciesCatchCounts: run.speciesCatchCounts,
           overLevel: Boolean(run.configLab?.overLevel),
           evGain: run.configLab?.evGain ?? true,
@@ -142,7 +157,7 @@ export function HoneyTreeView({
         <TacticalStageFrame bgImage={biome.bgImage} bgAlt={biome.labelZh} biomeId={biome.id}>
           <div className="relative z-20 flex items-center justify-between gap-2 px-2.5 pt-2">
             <span className="truncate rounded-md border border-amber-300/40 bg-slate-950/75 px-2 py-0.5 text-[10.5px] font-bold text-amber-200 shadow">
-              甜蜜树{activeBait ? ` · ${getTypeZh(activeBait)}诱饵` : ''}
+              甜蜜树{activeBaitTypes.length > 0 ? ` · ${activeBaitTypes.map((t) => getTypeZh(t)).join('/')}` : ''}
             </span>
             <button
               type="button"
@@ -181,8 +196,10 @@ export function HoneyTreeView({
           header={
             <div className="flex items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-3 py-1.5 text-[11px] font-bold">
               <span className="text-[var(--ui-text)]">甜蜜树情报</span>
-              <span className="text-[10.5px] font-semibold text-amber-500">
-                {activeBait ? `当前方块：${getTypeZh(activeBait)}系` : '可涂抹宝可方块'}
+              <span className="flex items-center gap-1 text-[10.5px] font-semibold text-amber-500">
+                {activeBaitTypes.length > 0
+                  ? activeBaitTypes.map((t) => <TypeBadge key={t} type={t} size="xs" />)
+                  : '可涂抹 1~3 种方块'}
               </span>
             </div>
           }
@@ -299,7 +316,7 @@ export function HoneyTreeView({
           {tab === 'bait' && (
             <div className="grid grid-cols-5 gap-1.5">
               {POKEBLOCK_TYPES.map((tp) => {
-                const selected = activeBait === tp;
+                const selected = activeBaitTypes.includes(tp);
                 return (
                   <button
                     key={tp}

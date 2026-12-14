@@ -112,6 +112,8 @@ export interface BattleFinishPayload {
   moneyReward: number;
   expGainedTotal: number;
   caughtMon: RogueMonInstance | null;
+  enemyLeadRemainingHp?: number;
+  enemyLeadStatus?: string;
 }
 
 interface BattleArenaProps {
@@ -526,6 +528,7 @@ export function BattleArena({
     }
 
     const syncedResult = ensurePostBattleSync();
+    const leadEnemy = snapshot.enemyActives[0];
     onFinish({
       outcome: snapshot.outcome,
       syncedParty: syncedParty.slice(0, maxPartySize),
@@ -533,6 +536,8 @@ export function BattleArena({
       moneyReward: snapshot.moneyReward,
       expGainedTotal: snapshot.expGainedTotal,
       caughtMon: snapshot.caughtMon,
+      enemyLeadRemainingHp: leadEnemy ? leadEnemy.hp : undefined,
+      enemyLeadStatus: leadEnemy ? leadEnemy.status : undefined,
     });
   };
 

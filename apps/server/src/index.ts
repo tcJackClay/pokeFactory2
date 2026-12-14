@@ -6,9 +6,11 @@ import {
   applyExpGain,
   calcMaxHp,
   createRogueMon,
+  createRunLegendaryPlan,
   createRunTrainerPlan,
   evolveRogueMon,
   expForLevel,
+  expandRouteEcologyTypes,
   generateGameshowQuiz,
   generateRentalParty,
   generateStarterTriangle,
@@ -905,7 +907,22 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     seed: runSeed,
     pokedexVariant: variant.key,
     starterSpeciesId: resolvedStarterId,
+    evilTeamId: evilTeam.id,
   });
+  const legendPlan = createRunLegendaryPlan(runSeed, variant.key);
+  const roamerDex = legendPlan.roamerSpeciesId ? getDexSpeciesById(legendPlan.roamerSpeciesId) : null;
+  const roamerMaxHp = roamerDex ? calcMaxHp(roamerDex.baseStats.hp, 25, 0, 35) : 120;
+  const initialRoamer = legendPlan.roamerSpeciesId
+    ? {
+        speciesId: legendPlan.roamerSpeciesId,
+        level: 35,
+        currentHp: roamerMaxHp,
+        maxHp: roamerMaxHp,
+        status: '',
+        shiny: hashSeed(`${runSeed}-roamer-shiny`) % 128 === 0,
+        caughtOrDefeated: false,
+      }
+    : undefined;
 
   const now = new Date().toISOString();
   const initialLevelCap = Math.max(getLevelCapForStage(0), startLevel + 5);
@@ -925,9 +942,18 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     pokedexVariant: variant.key,
     evilTeamId: evilTeam.id,
     evilTeamNameZh: evilTeam.nameZh,
+    teamBossTrainerId: trainerPlan.teamBossTrainerId,
     rivalTrainerId: trainerPlan.rivalTrainerId,
     rivalBaseSpeciesIds: trainerPlan.rivalBaseSpeciesIds,
+    rivalEncounterStages: trainerPlan.rivalEncounterStages,
+    rivalEncounteredStages: [],
+    rivalHasShiny: trainerPlan.rivalHasShiny,
     bossTrainerIds: trainerPlan.bossTrainerIds,
+    legendarySpeciesIds: legendPlan.legendarySpeciesIds,
+    usedLegendarySpeciesIds: [],
+    roamer: initialRoamer,
+    partySnapshots: [],
+    rareShopEnabled: true,
     initialStarterSpeciesId: resolvedStarterId,
     usedRandomStarter: Boolean(isTemporaryRandomStarter),
     labInitialSpeciesIds: Array.isArray(unchosenRandomStarterIds)
@@ -954,6 +980,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     flaskCharges: maxFlask,
     flaskMaxCharges: maxFlask,
     honeyTreeBaitType: initialHoneyBait,
+    honeyTreeBaitTypes: initialHoneyBait ? [initialHoneyBait] : [],
     signIntelBought: {},
     fallenMons: [],
     stats: {
@@ -1121,7 +1148,14 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         reststopAutoHealed: autoHealed,
         reststopFlaskRefilled: flaskRefilled,
         updatedRun: run,
-        shopItems: buildReststopShopItems(subType, nodeSeed, priceMult, run.stage, hasMartUpgrade),
+        shopItems: buildReststopShopItems(
+          subType,
+          nodeSeed,
+          priceMult,
+          run.stage,
+          hasMartUpgrade,
+          run.rareShopEnabled ?? true
+        ),
       };
       return resp;
     }
@@ -1354,6 +1388,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
     if (node.roomType === 'ROUTE') {
       const sub = node.subType ?? 'AVERAGE';
       const diffLabel = sub === 'CALM' ? '轻松路线' : sub === 'TOUGH' ? '险峻路线' : '标准路线';
+      const ecologyTypes = expandRouteEcologyTypes(node.routeTypeHint);
       const wildTargetCount = Math.min(6, sub === 'TOUGH' ? 6 : sub === 'AVERAGE' ? 5 : 4);
       const wildSpots: RouteWildSpot[] = [];
       const seenWild = new Set<string>();
@@ -1368,6 +1403,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           roomType: 'ROUTE',
           subType: sub,
           routeTypeHint: node.routeTypeHint,
+          routeTypeHints: ecologyTypes,
           doubles: false,
           shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
           shinyResearch: hasShinyResearch,
@@ -1381,6 +1417,37 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
             isRare: i === wildTargetCount - 1,
           });
         }
+      }
+
+      // Authentic GBA Roamer encounter (include/rogue.h:214): persistent HP/status across routes from Stage 2+
+      if (
+        run.stage >= 2 &&
+        run.roamer &&
+        !run.roamer.caughtOrDefeated &&
+        hashSeed(`${nodeSeed}-roamer-roll`) % 10 < 3
+      ) {
+        const roamerLvl = Math.max(run.roamer.level, Math.min(100, run.levelCap - 2));
+        const roamerMon = createRogueMon({
+          speciesId: run.roamer.speciesId,
+          level: roamerLvl,
+          shiny: Boolean(run.roamer.shiny),
+          minIv: 22,
+          perfectIvCount: 3,
+        });
+        // Preserve wounded HP ratio & persistent status if roamer previously fled
+        if (run.roamer.maxHp > 0 && run.roamer.currentHp < run.roamer.maxHp) {
+          const hpRatio = Math.max(0.05, Math.min(1, run.roamer.currentHp / run.roamer.maxHp));
+          roamerMon.currentHp = Math.max(1, Math.round(roamerMon.maxHp * hpRatio));
+        }
+        if (run.roamer.status) {
+          roamerMon.status = run.roamer.status;
+        }
+        wildSpots.unshift({
+          id: `roamer_${run.roamer.speciesId}_${node.id}`,
+          mon: roamerMon,
+          isRare: true,
+          isRoamer: true,
+        });
       }
 
       const trainerCount = sub === 'CALM' ? 1 : 2;
@@ -1461,11 +1528,14 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         tr.evadeChance = evadeChance;
       }
 
-      // Authentic Emerald Rogue Gatekeeper Rival blocking route exit on Tough routes or selected deep routes
+      // Authentic GBA Rival Encounter Schedule (rogue_trainers.c:1155-1193)
       let gatekeeperRival: RouteTrainerSpot | undefined;
+      const encounteredStages = run.rivalEncounteredStages ?? [];
+      const isScheduledRivalStage =
+        Boolean(run.rivalEncounterStages?.includes(run.stage)) && !encounteredStages.includes(run.stage);
       const shouldSpawnGatekeeper =
-        node.subType === 'TOUGH' ||
-        (node.depth >= 1 && (run.stage + node.depth + node.lane) % 2 === 1);
+        isScheduledRivalStage ||
+        (!encounteredStages.includes(run.stage) && node.subType === 'TOUGH' && node.depth >= 2);
       if (shouldSpawnGatekeeper) {
         const rivalEnc = generateTrainerEncounter({
           seed: `${nodeSeed}-rival-gatekeeper`,
@@ -1473,6 +1543,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           evilTeamId: run.evilTeamId,
           rivalTrainerId: run.rivalTrainerId,
           rivalBaseSpeciesIds: run.rivalBaseSpeciesIds,
+          rivalHasShiny: run.rivalHasShiny,
           stage: run.stage,
           levelCap: run.levelCap,
           softLevelCap: run.softLevelCap ?? run.levelCap,
@@ -1481,15 +1552,25 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           roomType: 'RIVAL',
           doubles: isDoubles,
         });
+        const encIdx = encounteredStages.length + 1;
+        const rivalQuotes = [
+          '初次交手，试试搭档的成色！',
+          '我也变强了，再战一场！',
+          '离联盟越来越近，全力以赴！',
+          '决战前的最后考验，来吧！',
+        ];
         gatekeeperRival = {
           id: `rival_${node.id}`,
           enemyName: rivalEnc.enemyName,
           trainerSprite: rivalEnc.trainerSprite,
           specialtyType: rivalEnc.specialtyType,
+          trainerPokeballSlug: rivalEnc.trainerPokeballSlug,
           doubles: isDoubles,
           enemyTeam: rivalEnc.enemyTeam,
           rewardMoney: 320 + run.stage * 110,
           isGatekeeper: true,
+          rivalEncounterIndex: encIdx,
+          rivalDialogueZh: rivalQuotes[Math.min(rivalQuotes.length - 1, encIdx - 1)],
         };
       }
 
@@ -1501,6 +1582,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         difficultyLabel: diffLabel,
         nodeDepth: node.depth,
         weatherHint: run.stage > 0 ? weathers[weatherIdx] : '晴朗微风',
+        ecologyTypes,
         wildSpots,
         trainerSpots,
         gatekeeperRival,
@@ -1534,6 +1616,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         seed: `${nodeSeed}-boss`,
         pokedexVariant: run.pokedexVariant,
         evilTeamId: run.evilTeamId,
+        teamBossTrainerId: run.teamBossTrainerId,
         stage: run.stage,
         levelCap: run.levelCap,
         diffBonus,
@@ -1624,8 +1707,10 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         seed: effectiveSeed,
         pokedexVariant: run.pokedexVariant,
         evilTeamId: run.evilTeamId,
+        teamBossTrainerId: run.teamBossTrainerId,
         rivalTrainerId: run.rivalTrainerId,
         rivalBaseSpeciesIds: run.rivalBaseSpeciesIds,
+        rivalHasShiny: run.rivalHasShiny,
         bossTrainerId: node.roomType === 'BOSS' ? run.bossTrainerIds?.[run.stage] : undefined,
         stage: run.stage,
         levelCap: run.levelCap,
@@ -1650,6 +1735,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           doubles: isDoubles,
           trainerSprite: trEnc.trainerSprite,
           specialtyType: trEnc.specialtyType,
+          trainerPokeballSlug: trEnc.trainerPokeballSlug,
           initialWeather: trEnc.initialWeather,
           initialTerrain: trEnc.initialTerrain,
           weatherLabelZh: trEnc.weatherLabelZh,
@@ -1660,15 +1746,22 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
     }
 
     if (node.roomType === 'HONEY_TREE') {
-      const activeBait = run.honeyTreeBaitType;
+      const activeBaitTypes =
+        run.honeyTreeBaitTypes && run.honeyTreeBaitTypes.length > 0
+          ? run.honeyTreeBaitTypes
+          : run.honeyTreeBaitType
+            ? [run.honeyTreeBaitType]
+            : [];
+      const activeBait = activeBaitTypes[activeBaitTypes.length - 1];
       const honeyEnc = generateWildEncounter({
-        seed: `${nodeSeed}-honey-${activeBait ?? 'any'}`,
+        seed: `${nodeSeed}-honey-${activeBaitTypes.join('-') || 'any'}`,
         pokedexVariant: run.pokedexVariant,
         stage: run.stage,
         levelCap: run.levelCap,
         diffBonus,
         roomType: 'HONEY_TREE',
         routeTypeHint: activeBait,
+        routeTypeHints: activeBaitTypes,
         doubles: false,
         shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
         shinyResearch: hasShinyResearch,
@@ -1677,6 +1770,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       const honeyTree: HoneyTreeData = {
         attractedMon,
         activeBaitType: activeBait,
+        activeBaitTypes,
       };
       const resp: EnterNodeResponse = {
         node,
@@ -1686,8 +1780,17 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       return resp;
     }
 
-    // Wild combat rooms: WILD_DEN, LEGENDARY
+    // Wild combat rooms: WILD_DEN, LEGENDARY (with pre-assigned legendary dedup: include/rogue.h:250)
     const isLegendRoom = node.roomType === 'LEGENDARY';
+    let forcedLegendSpeciesId: string | undefined;
+    if (isLegendRoom && run.legendarySpeciesIds && run.legendarySpeciesIds.length > 0) {
+      const usedSet = new Set(run.usedLegendarySpeciesIds ?? []);
+      forcedLegendSpeciesId = run.legendarySpeciesIds.find((id) => !usedSet.has(id));
+      if (forcedLegendSpeciesId) {
+        run.usedLegendarySpeciesIds = [...(run.usedLegendarySpeciesIds ?? []), forcedLegendSpeciesId];
+        store.saveRun(run);
+      }
+    }
     const wildEnc = generateWildEncounter({
       seed: nodeSeed,
       pokedexVariant: run.pokedexVariant,
@@ -1696,6 +1799,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       diffBonus,
       roomType: node.roomType,
       subType: node.subType,
+      forcedSpeciesId: forcedLegendSpeciesId,
       doubles: isLegendRoom ? false : isDoubles,
       shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
       shinyResearch: hasShinyResearch,
@@ -1776,29 +1880,46 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; giveMonUid: st
   }
 );
 
-// Authentic Emerald Rogue: Honey Tree Pokéblock bait (attracts type for next Honey Tree + optional immediate lure)
-app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetType: string; attractNow?: boolean } }>(
+// Authentic Emerald Rogue: Honey Tree Pokéblock multi-type bait (rogue.h:266 honeyTreePokeblockTypeFlags)
+app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetType?: string; clear?: boolean; attractNow?: boolean } }>(
   '/api/runs/:profileId/honey-tree-bait',
   async (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run' });
     }
-    const { nodeId, targetType, attractNow } = req.body ?? {};
-    if (!targetType) return reply.code(400).send({ error: '请选择方块属性' });
+    const { nodeId, targetType, clear, attractNow } = req.body ?? {};
+    let types = Array.isArray(run.honeyTreeBaitTypes)
+      ? [...run.honeyTreeBaitTypes]
+      : run.honeyTreeBaitType
+        ? [run.honeyTreeBaitType]
+        : [];
+    if (clear) {
+      types = [];
+    } else {
+      if (!targetType) return reply.code(400).send({ error: '请选择方块属性' });
+      if (types.includes(targetType)) {
+        types = types.filter((t) => t !== targetType);
+        types.push(targetType);
+      } else {
+        types = [...types, targetType].slice(-3);
+      }
+    }
 
-    run.honeyTreeBaitType = targetType;
+    run.honeyTreeBaitTypes = types;
+    run.honeyTreeBaitType = types[types.length - 1];
     let attractedMon: RogueMonInstance | undefined;
-    if (attractNow) {
+    if (attractNow && types.length > 0) {
       const profile = store.get(req.params.profileId);
       const wEnc = generateWildEncounter({
-        seed: `${run.seed}-${nodeId}-honey-bait-${targetType}-${Date.now()}`,
+        seed: `${run.seed}-${nodeId}-honey-bait-${types.join('-')}-${Date.now()}`,
         pokedexVariant: run.pokedexVariant,
         stage: run.stage,
         levelCap: run.levelCap,
         diffBonus: 0,
         roomType: 'HONEY_TREE',
-        routeTypeHint: targetType,
+        routeTypeHint: types[types.length - 1],
+        routeTypeHints: types,
         doubles: false,
         shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
         shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
@@ -1806,7 +1927,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetType: st
       attractedMon = wEnc.enemyTeam[0];
     }
     store.saveRun(run);
-    return { ok: true, run, attractedMon };
+    return { ok: true, run, attractedMon, activeBaitTypes: types };
   }
 );
 
@@ -1917,7 +2038,18 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       return reply.code(404).send({ error: 'Active run or profile not found' });
     }
 
-    const { outcome, party, bag, moneyDelta, caughtMon, battleKind, wildSpeciesId } = req.body;
+    const {
+      outcome,
+      party,
+      bag,
+      moneyDelta,
+      caughtMon,
+      battleKind,
+      wildSpeciesId,
+      roamerRemainingHp,
+      roamerRemainingStatus,
+      isRivalGatekeeper,
+    } = req.body;
     const maxParty = getMaxPartySize(run.activeCurses);
     let nextParty = Array.isArray(party) ? party.slice(0, maxParty) : run.party.slice(0, maxParty);
     const nextBag = bag ?? run.bag;
@@ -1977,6 +2109,33 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
         outcome,
         wildSpeciesId ?? caughtMon?.speciesId
       );
+    }
+
+    // Authentic GBA Roamer persistence across routes (include/rogue.h:214)
+    const encounteredWildId = wildSpeciesId ?? caughtMon?.speciesId;
+    if (encounteredWildId && run.roamer && encounteredWildId === run.roamer.speciesId && !run.roamer.caughtOrDefeated) {
+      if (outcome === 'CAUGHT' || outcome === 'WIN') {
+        run.roamer.caughtOrDefeated = true;
+        run.roamer.currentHp = 0;
+        if (outcome === 'CAUGHT') {
+          run.stats.legendsCaught += 1;
+          pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'LEGEND_CAUGHT', run, questCtx));
+        }
+      } else if (outcome === 'FLED' || outcome === 'LOSE') {
+        if (typeof roamerRemainingHp === 'number' && roamerRemainingHp > 0) {
+          run.roamer.currentHp = Math.min(run.roamer.maxHp, Math.max(1, Math.round(roamerRemainingHp)));
+        }
+        if (typeof roamerRemainingStatus === 'string') {
+          run.roamer.status = roamerRemainingStatus;
+        }
+      }
+    }
+
+    // Authentic GBA Rival schedule encounter completion tracking
+    if (isRivalGatekeeper && outcome === 'WIN') {
+      const seenStages = new Set(run.rivalEncounteredStages ?? []);
+      seenStages.add(run.stage);
+      run.rivalEncounteredStages = Array.from(seenStages).sort((a, b) => a - b);
     }
 
     if (outcome === 'WIN' || outcome === 'CAUGHT') {
@@ -2226,6 +2385,15 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     // Advance stage when BOSS is defeated
     if (node.roomType === 'BOSS') {
       run.badges += 1;
+      // Authentic GBA partySnapshots history (include/rogue.h:246)
+      run.partySnapshots = [
+        ...(run.partySnapshots ?? []),
+        {
+          stage: run.stage,
+          labelZh: buildStageLabelZh(run.stage),
+          speciesIds: run.party.map((m) => m.speciesId).slice(0, 6),
+        },
+      ];
       pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'EARN_BADGE', run, questCtx));
 
       if (run.stage + 1 >= MAX_BOSS_STAGES) {
@@ -2284,7 +2452,14 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
     const nodeSeed = activeRestNode
       ? `${run.seed}-s${run.stage}-${activeRestNode.id}-c${run.completedNodeIds.length}`
       : `${run.seed}-s${run.stage}`;
-    const catalog = buildReststopShopItems(activeRestNode?.subType, nodeSeed, priceMult, run.stage, hasMartUpgrade);
+    const catalog = buildReststopShopItems(
+      activeRestNode?.subType,
+      nodeSeed,
+      priceMult,
+      run.stage,
+      hasMartUpgrade,
+      run.rareShopEnabled ?? true
+    );
     const item = catalog.find((i) => i.id === req.body.itemId);
     if (!item) return reply.code(404).send({ error: 'Shop item not found' });
 
@@ -2351,6 +2526,9 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
     } else if (item.category === 'tm') {
       run.bag.tms = run.bag.tms ?? {};
       run.bag.tms[item.itemKey] = (run.bag.tms[item.itemKey] ?? 0) + qty;
+    } else if (item.category === 'evo_item') {
+      run.bag.evoItems = run.bag.evoItems ?? {};
+      run.bag.evoItems[item.itemKey] = (run.bag.evoItems[item.itemKey] ?? 0) + qty;
     }
 
     store.saveRun(run);
@@ -2491,15 +2669,27 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
     if (run.activeCurses?.includes('curse_everstone')) {
       return reply.code(400).send({ error: '【不变之石诅咒】生效中，本局禁止进化！' });
     }
-    const { monUid, targetSpeciesId } = req.body ?? {};
+    const { monUid, targetSpeciesId, useEvoStone } = req.body ?? {};
     const targetMon = run.party.find((m) => m.uid === monUid);
     if (!targetMon) {
       return reply.code(404).send({ error: 'Party member not found' });
     }
 
-    const evolved = evolveRogueMon(targetMon, targetSpeciesId);
+    if (useEvoStone) {
+      const stoneCount = run.bag.evoItems?.['evo-stone'] ?? 0;
+      if (stoneCount <= 0) {
+        return reply.code(400).send({ error: '背包中缺少进化石' });
+      }
+    }
+
+    const evolved = evolveRogueMon(targetMon, targetSpeciesId, Boolean(useEvoStone));
     if (!evolved) {
       return reply.code(400).send({ error: '当前宝可梦尚未满足进化条件或目标形态无效' });
+    }
+
+    if (useEvoStone && run.bag.evoItems) {
+      run.bag.evoItems['evo-stone'] = Math.max(0, (run.bag.evoItems['evo-stone'] ?? 1) - 1);
+      if (run.bag.evoItems['evo-stone'] <= 0) delete run.bag.evoItems['evo-stone'];
     }
 
     store.saveRun(run);
