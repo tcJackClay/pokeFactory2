@@ -1,124 +1,132 @@
-# Emerald Rogue Web 长期玩法与目标 UI 对齐执行计划
+# Emerald Rogue Web 长期玩法与目标 UI 对齐执行计划（v2.0 总纲）
 
-> 本文档作为长期迭代（尤其是 `/goal` 自主深度推进模式）的**唯一总纲与进度账本**。每完成一个子阶段，必须在对应条目更新状态、通过全量编译与 `390×844` 移动端实机视觉审查，并执行一次干净的本地 Git 提交。
+> 本文档作为长期迭代（尤其是 `/goal` 自主深度推进模式）的**唯一总纲、结构级差距清单与进度账本**。
+> 每完成一个子阶段，必须在对应条目勾选 `[x]`、通过全仓编译 + 全量资源 0-404 扫描 + 多阶段自动化测试 + `390×844` 移动端双主题实机审图，并执行一次干净的本地 Git 提交（不主动 `push`）。
 
 ---
 
-## 一、三大不可违背铁律
+## 一、不可违背的四大铁律（吸取前期遗漏教训升级版）
 
 ### 1. 仓库与只读边界
-- **唯一可修改项目**：`D:\myw\emerald-rogue-web`（`packages/shared`、`packages/rogue-core`、`packages/battle-adapter`、`apps/server`、`apps/web`、`docs/`）。
-- **只读玩法真源（严禁修改）**：`D:\myw\pokeemerald-rogue_ToChinese`（原版 GBA《绿宝石肉鸽 2.0》C/Poryscript 源码）。任何玩法机制改动前，必须先查阅原版源码核对真实规则、数值公式与触发时机，严禁凭记忆臆造。
+- **唯一可修改项目**：`D:\myw\emerald-rogue-web`（`packages/shared`、`packages/rogue-core`、`packages/battle-adapter`、`packages/assets`、`apps/server`、`apps/web`、`docs/`）。
+- **只读玩法与素材真源（严禁修改）**：`D:\myw\pokeemerald-rogue_ToChinese`（原版 GBA《绿宝石肉鸽 2.0》C/Poryscript 源码与 `graphics/` 原版像素图）。**可只读拷贝/转码素材到 `D:\myw\emerald-rogue-web\apps\web\public\`，严禁修改原仓库任何文件。**
 - **只读 UI 标杆（严禁修改）**：`D:\02\web-starpoint`（明亮实体风 9:16 移动端游戏 UI，`.wf-*` 视觉体系）。
 
-### 2. 游戏化 UI 铁律（详见 `docs/UI_COMPONENT_STANDARD.md`）
-- **零重复叠加框型**：严禁面板套卡片再套小框的多层套娃，同一信息单元最多 1 层实心/描边容器；内部层级用留白、字重与细线区分。
-- **零不必要副标题与多余描述**：严禁眉标胶囊 + 主标题重复、机制说明段落、底层抽取原因解释或无决策价值的辅助文字。
-- **图标 + 简短文字优先**：用宝可梦像素图（`PokemonSprite`）、道具像素图（`ItemSprite`）、属性图标（`TypeBadge`）、像素图标与 2～4 字短标签/核心数值直接传达功能——像一款真正的掌机/手游，而非后台表单或 Wiki 页面。
-- **术语铁律**：局外/冒险入口携带伙伴统一称**「搭档 / 搭档宝可梦 / 同行搭档」**；仅战斗 1 号位顺序与 Boss 侦察首位称**「首发」**；严禁出现「随机搭档包」等非原版概念。
+### 2. 结构级玩法对齐铁律（杜绝“只对公式不对结构”）
+- 任何玩法子系统验收前，必须先逐字段对照原版 C 结构体（尤其是 `include/rogue.h` 中的 `struct RogueRunData`、`struct RogueAdvPath`、`struct RogueHubMap`）及对应 `src/rogue_*.c` 源码行号，覆盖**跨关持久化状态、去重规则、解锁曲线与边界条件**，严禁只核对单场公式就宣称完成。
 
-### 3. 每轮验收闭环（缺一不可）
-1. **源码对照**：先列原版 GBA 源码文件与行号，再改动代码。
-2. **自检 UI 极简度**：检查本次改动页面是否存在多余嵌套框、眉标重复、解释性副标题，发现即删减。
-3. **编译与测试**：`shared` / `rogue-core` / `battle-adapter` / `server` / `web` 全量 `tsc --noEmit` + `vite build` + 自动化单测/接口测试。
-4. **移动端实机验收**：在 `390×844` 视口实机操作并逐帧审图（确认 0 控制台报错、0 破图、无白底白字/黑底黑字对比度问题、无重框与废话）。
-5. **文档与 Git 检查点**：更新本计划状态并执行本地 `git commit`（不主动 `push`）。
+### 3. 全量资源 0-404 铁律（杜绝“靠图标兜底掩盖缺图”）
+- **严禁将图片 404 / ORB 拦截归类为“已有兜底可忽略”**。
+- 所有训练家立绘（228 名训练家 + 10 张角色卡）、宝可梦精灵图、道具/球种图标、城镇建筑图与属性图标，必须通过**全目录脚本遍历校验（0 缺失 / 0 失效 URL）**；凡原版仓库 `graphics/` 已有本地像素图（如 `graphics/trainers/front_pics/` 的 251 张原版训练家立绘），优先提取为透明底本地 PNG 托管至 `apps/web/public/`，彻底摆脱脆弱外链。
 
----
-
-## 二、长期阶段路线图（Phase 0 ~ Phase 5）
-
-### Phase 0：已完成基线（已验收）
-- [x] `web-starpoint` 亮色立体框架与 6 键底部导航对齐（城镇 / 冒险 / 电脑 / 图鉴 / 成就 / 我的）
-- [x] 出发后询问随机搭档 + 一次性 3 选 1 精灵球（无重抽、未选入实验室、局末/阵亡录原野区）
-- [x] 冒险 P0 机制：四大天王等级上限 `88/91/94/97`、软等级上限与追赶经验 + 34% 超限、战后消耗品返还与树果背包补齐、中途团灭城镇资金与建材结算
-- [x] 原版 5 层 3 轨道冒险地图（起点 2~3 入口、特殊房单关唯一、休息站防相邻、据点→神兽连携、`PASS` 安全捷径）与明亮风 `AdventurePathMap`
+### 4. 原子级游戏化 UI 铁律（详见 `docs/UI_COMPONENT_STANDARD.md`）
+- **容器层数 ≤ 1**：严禁面板套卡片再套小框，内部层级仅用留白、字重、色彩与细分割线区分。
+- **图标严禁套框**：卡片、节点、列表行与弹窗内的宝可梦精灵图、道具图、属性图标、训练家头像及状态图标一律直接裸展示，严禁再包一层描边方框或圆角底框。
+- **紧凑单行 & 比例舒展**：地图节点、网格卡片与条目主标签默认单行横排且不截断，节点比例协调不发扁。
+- **零废话与零重复**：删除重复眉标+主标题、科普说明段落与系统废话；顶栏与页面不重复展示同一货币/状态；兼顾浅色（默认）与深色双主题高对比度。
+- **术语铁律**：局外/入口携带伙伴统一称**「搭档 / 搭档宝可梦 / 同行搭档」**；仅战斗 1 号位与 Boss 侦察首位称**「首发」**；严禁出现「盲盒」「随机搭档包」。
 
 ---
 
-### Phase 1：全站 UI 去重框、去废话与图标化清洗（优先执行）
-> 目标：逐页排查所有现存页面与弹窗，彻底消除「叠框」「眉标+标题双行」「大段说明文」，达到纯游戏化直觉交互。
+## 二、已完成基线（Phase 0 ～ Phase 5 + 阶段增补，已验收）
 
-- [x] **1.1 冒险入口 & 战前备战厅**（`AdventureMapPage.tsx`）
-  - 排查出发门卡片是否叠框、移除不必要副标题与规则说明段落，强化搭档精灵图与难度/模式图标化展示。
-  - 精简 Boss/强敌战前备战厅，保留对手头像、属性图标、简要队伍预览与核心操作按钮。
-- [x] **1.2 路线探索 & 战斗界面**（`RouteExploreView.tsx`、`BattleArena.tsx`、`TacticalSceneShell.tsx`）
-  - 清理路线与战斗下方操作区内的多余嵌套边框和提示段落；核对浅色/深色双主题对比度。
-  - 确保招式/野生/道具/宝可梦 4 页签以图标 + 短词 + 关键数值表达，无截断无冗余解释。
-- [x] **1.3 城镇 & 建筑展开区**（`TownPage.tsx`、`HubUpgradeDrawer.tsx`）
-  - 排查横向建筑卡片与原位展开区是否存在重复套框或长段描述；用图标 + 简短增益数值（如 `+1 水壶`、`9折`）替代冗长句子。
-- [x] **1.4 电脑、图鉴、成就、我的 & 通用弹窗**（`PcBoxPage.tsx`、`PokedexSpritePage.tsx`、`AchievementsPage.tsx`、`ProfilePage.tsx`、`PartyPrepDrawer.tsx`、`ReststopServicesModal.tsx`）
-  - 去除各页顶部横幅多余副标题和卡片内重复小框；统一按钮体系（`.wf-btn-gold/cyan/emerald/slate/danger`）。
+- [x] **Phase 0（基础框架与核心 P0）**：`web-starpoint` 亮色立体框架与 6 键底部导航；出发后一次性随机搭档 3 选 1 精灵球；四大天王等级上限 `88/91/94/97`、软等级上限与追赶经验 + 34% 超限、战后消耗品返还、中途团灭城镇结算；5 层 3 轨道 `AdventurePathMap`（已调优至 `88×72px`、`ROW_H=108`、裸图标与单行文本）。
+- [x] **Phase 1（全站首轮 UI 清洗）**：全站 6 大页面与核心弹窗去叠框、去废话、移除卡片内图标方框，补齐深色模式对比度与顶栏 `已建X/8` 精确统计。
+- [x] **Phase 2（战斗与捕获生态）**：捕获倍率阶梯 `8×/4×/3×/2×/1×` + 重复衰减 + 保底 `25`；Wild Chain 连锁闪光；战后 25 性格自动分配 EV；训练家固定 IV / 队伍规模 / 性格 / 双打携带物曲线。
+- [x] **Phase 3（路线与休息站）**：路线巡逻训练家与劲敌独立等级公式；休息站 4 分型阶段解锁货架；修复双重折扣与战斗 HUD 道具英文 ID；培育屋电话仅限召唤原野区已收录搭档。
+- [x] **Phase 4（全部 9 类特殊房间）**：`LAB` / `SIGN` / `DARK_DEAL` / `SHRINE` / `TEAM_HIDEOUT` / `HONEY_TREE` / `CATCHING_CONTEST` / `GAMESHOW` / `BATTLE_SIM` 玩法与无叠框明亮 UI 统一；补全全世代 1,025 个基础物种中文译名。
+- [x] **Phase 5（城镇、成就与终局基础）**：17 项城镇升级全量局内生效（含闪光研究 2× 与实验室领养 31V 保底）；任务触发器（`EXIT_ENCOUNTER` / `MISC_UPDATE` / `HasBuiltAllAreas` / `SpeciesMasteryComplete`）与名人堂进化链全家族大师继承；`curse_release_fainted` 强制放生与胜利圈循环。
+- [x] **Phase 5+（训练家核心增补）**：开局预排 14 关 `bossTrainerIds`（8 道馆馆主与专精属性零重复）；整局固定成长进化劲敌 + Stage 13 终战；90+ 馆主/天王/冠军标志性王牌 + `gRogueTypeWeatherTable` 开场天气/场地；路线训练家职业属性绑定。
 
 ---
 
-### Phase 2：战斗与捕获生态对齐（对照 `src/rogue_controller.c` & `src/rogue_trainers.c`）
-- [x] **2.1 捕获倍率阶梯与重复收服衰减**（`rogue_controller.c:934-1045`）
-  - 对齐前 2 道馆 `8×` → 第 3 道馆 `4×` → 中期 `3×` → 后期道馆 `2×` → 四天王 `1×`，以及同种重复捕获 `>2` / `>4` 次衰减与低捕获率保底 `25`。
-- [x] **2.2 野生连锁闪光概率（Wild Chain）**（`rogue_controller.c:6639-6645`）
-  - 同物种连续击倒/收服叠加连锁计数并提升闪光率，遇其他物种或逃跑中断；路线界面以紧凑图标 + 计数微标提示（不写说明段落）。
-- [x] **2.3 战后按性格自动分配努力值（EV Gain）**（`rogue_controller.c:928-932, 6592-6604`）
-  - 对齐原版训练家战后依据宝可梦性格自动奖励对应项 EV 并重算属性，受难度实验室开关控制。
-- [x] **2.4 敌方训练家与道馆/天王/冠军阵容深度对齐**（`rogue_trainers.c`）
-  - 校验道馆 1–8、四天王 1–4、冠军、反派干员/首领的队伍数量、携带物曲线、性格/个体值与双打协同度。
+## 三、下一阶段完整攻坚路线图（Phase 6 ～ Phase 8，待执行）
+
+### Phase 6：全量素材本地化与 0-404 资源清零（最高优先级）
+> 目标：彻底终结外链训练家/图鉴图 404 与 ORB 拦截，实现全站实机浏览器 **0 失败网络请求**。
+
+- [ ] **6.1 全部 228 名训练家 + 10 张角色卡本地原版像素立绘提取与精确映射**
+  - 对照 `D:\myw\pokeemerald-rogue_ToChinese\src\data\trainer_graphics\front_pic_tables.h` 与 `graphics\trainers\front_pics\**`（251 张原版 GBA PNG），编写可复用提取脚本：将首像素调色板背景色转为透明通道（RGBA 透明 PNG），输出至 `apps/web/public/trainers/`。
+  - 在 `packages/assets` 建立全量 `TRAINER_LOCAL_SPRITE_MAP`（按 `trainer.id` / `gfxSuffix` / `trainerClass` 精确映射，覆盖全部 149 Boss、22 劲敌、32 路线训练家、25 反派成员及 10 张角色卡含 `nemona`）。
+  - 更新 `resolveTrainerSpriteSlug` 与 `getTrainerSpriteUrl` 优先返回 `/trainers/<file>.png`，彻底消灭 `arlie.png`、`shine.png`、`nob.png`、`nemona.png` 等外链 404。
+  - 编写全量校验脚本：断言 228 名训练家 + 10 张角色卡 **100% 命中本地存在且非空的透明 PNG**。
+
+- [ ] **6.2 宝可梦图鉴 / 形态图 / 道具图全目录 0-404 净化**
+  - 核查 `PokedexSpritePage` 与 `spriteResolver.ts` 中触发 `La-Base-de-Sky` / `pokemonshowdown` `404` / `ERR_BLOCKED_BY_ORB` 的所有形态 URL（Alola / Gmax / Pikachu Cap / Totem 等），修正形态 slug 映射或切换为 100% 可用的稳定图源/本地兜底策略，确保翻阅图鉴各世代与搜索筛选时 **0 failed requests**。
+  - 全量校验所有 `HELD_ITEMS_CATALOG`、`POKEBALLS`、`HEAL_ITEMS`、树果与招式机的 `ItemSprite` 路径 100% 可加载。
+
+- [ ] **6.3 城镇建筑、战斗背景、场地钉子与属性图标完整性核验**
+  - 编写统一静态资源完整性测试脚本，扫描 `apps/web/public/**` 与代码中全部引用路径，确保零死链、零大小写不匹配、零缺失回退。
 
 ---
 
-### Phase 3：路线探索与休息站深度对齐（对照 `rogue_adventurepaths.c` & `rogue_shop`）
-- [x] **3.1 路线遭遇与难度节奏对齐**（`rogue_trainers.c:386-441`）
-  - 核对 `CALM / AVERAGE / TOUGH` 路线的野生等级、巡逻训练家等级公式与守门劲敌（Gatekeeper Rival）出现条件。
-- [x] **3.2 休息站 4 分型与商店货架对齐**（`rogue_controller.c:8330-8450`）
-  - 对齐 `SHOP` / `BATTLE` / `DAYCARE` / `FULL` 四类休息站专属货架、招式机/薄荷/树果/携带物随阶段解锁曲线，以及随机人（Randoman）单次交易体验。
-  - 休息站界面彻底去重框与精简文案，商品项以「像素图标 + 名称 + 价格」直接呈现。
-- [x] **3.3 疗伤水壶、培育屋电话与招式回忆交互收口**
-  - 核对水壶充能规则（每进休息站补满）、无线电话免费条件与招式回忆价格联动城镇升级。
+### Phase 7：`struct RogueRunData` 结构级原版玩法全量补完
+> 对照 `include/rogue.h:243-290`、`src/rogue_trainers.c`、`src/rogue_controller.c`、`src/rogue_adventurepaths.c` 逐字段消除与原版的剩余差距：
+
+- [ ] **7.1 劲敌遭遇日程（`rivalEncounterDifficulties[4]`）与异色劲敌（`rivalHasShiny`）**（`rogue_trainers.c:1155-1193`）
+  - 在 `createRunTrainerPlan` 中按原版生成 4 个劲敌重逢阶段日程（第 1 道馆前后、中期 1～2 次、第 8 道馆前后）与 `rivalHasShiny` 标记，取代目前按奇偶深度硬刷守门劲敌的简化逻辑；
+  - 劲敌遭遇时展示连贯台词/进度感，队伍平滑扩编进化并在 Stage 13 终战完整延续。
+
+- [ ] **7.2 传说宝可梦预排去重（`legendarySpecies`）与路线游走传说（`roamer`）**（`include/rogue.h:214, 250`）
+  - 开局预排单局传说遭遇物种列表，确保同一局内多次进 `LEGENDARY` 房绝不重复遇到同一只神兽；
+  - 接入原版路线游走传说（Roamer）概率奇遇与跨路线追踪状态（逃跑后保留残血与异常状态，可在后续路线再次遭遇）。
+
+- [ ] **7.3 甜蜜树多属性方块位掩码（`honeyTreePokeblockTypeFlags`）与路线多属性生态（`wildTypeTable[3]`）**（`include/rogue.h:266, 332`）
+  - 升级 `honeyTreeBaitType` 为 `honeyTreeBaitTypes: string[]`（支持涂抹多种属性方块叠加吸引，UI 以紧凑属性图标列展示）；
+  - 路线生态支持原版 1～3 属性组合池（主属性 + 伴生生态属性），提高野生分布丰富度与原版一致性。
+
+- [ ] **7.4 局内进化道具系统（`activeEvoItemFlags`）、战史快照（`partySnapshots`）与固定反派首领（`teamBossTrainerNum`）**（`include/rogue.h:246, 259, 269`）
+  - 休息站商店 / 路线掉落 / 整备面板支持**进化石与特殊进化触发**（火/水/雷/叶/月/日/暗/光/觉醒之石、亲密度/通信进化），不再让非等级进化宝可梦卡死在初阶；
+  - 每击败 1 位道馆主/天王/冠军记录 `partySnapshots`（供胜利结算与名人堂展示成长历程）；
+  - 开局锁定整局 `teamBossTrainerNum`，并在据点连携终战固定登场。
+
+- [ ] **7.5 对手智能换人 AI（`Rogue_ShouldTrainerSmartSwitch`）与道馆专属球种 / 稀有货架**（`rogue_trainers.c:454-511, 544-590`、`include/rogue.h:285`）
+  - 升级 `packages/battle-adapter/src/ai.ts` 接入原版难度分阶换人策略（`EASY` 仅冠军换人、`AVERAGE` 中后期关键战换人、`HARD/BRUTAL` 主动联防换人）；
+  - 接入原版馆主属性专属精灵球显示（`Rogue_GetTrainerPokeballId`）与高阶休息站稀有货架（进化石 / 高级携带物 / 稀有球种）。
 
 ---
 
-### Phase 4：全部特殊房间玩法与游戏化 UI 统一
-> 逐个对照原版房间脚本与 `rogue_controller.c`，并全部升级为无叠框、图标主导的明亮风界面：
-- [x] **4.1 博士实验室（`LAB`）**：阵亡伙伴优先复活领养 + 未选随机搭档候补 + 简洁 3 选 1 卡片。
-- [x] **4.2 神秘路标（`SIGN`）**：免费展示本关道馆属性图标，付费侦察首发与王牌并以图标卡片呈现。
-- [x] **4.3 暗黑交易（`DARK_DEAL`）与古老神殿（`SHRINE`）**：清晰展示「获得护符 ↔ 代价诅咒」双图标对比卡，去掉长段背景文案。
-- [x] **4.4 反派据点（`TEAM_HIDEOUT`）与传说遭遇（`LEGENDARY`）**：对齐 `TacticalSceneShell` 视觉节奏与据点突破后回血/奖励规则。
-- [x] **4.5 甜蜜树（`HONEY_TREE`）、捕捉大赛（`CATCHING_CONTEST`）、趣味节目（`GAMESHOW`）、对战模拟（`BATTLE_SIM`）**：逐一核对规则、奖励与精简 UI。
+### Phase 8：全路由双主题视觉精修与多阶段端到端终验
+> 严禁只测第 1 关；必须覆盖全流程、全弹窗、双主题与 0-404 零瑕疵终验。
+
+- [ ] **8.1 全页面 + 全弹窗原子级 UI 逐帧复查**
+  - 覆盖 6 大主标签页 + 全部弹窗/抽屉（`PartyPrepDrawer`、`ReststopServicesModal`、`InitialStarterModal`、`HubUpgradeDrawer`、`BattleArena` 招式详情与战后结算、`Boss` 备战厅、全部 9 类特殊房间）；
+  - 逐帧按核查表确认：外框层数 ≤ 1、图标 100% 裸显、紧凑文本单行无截断、节点比例舒展、浅色与深色双主题均无白底白字/刺眼色块。
+
+- [ ] **8.2 战斗视听反馈对齐**
+  - 验证道馆开场天气/场地（晴/雨/沙暴/冰雹/青草/电气/精神/薄雾）在 `BattleStageEffects` 像素粒子层与 `天气场地` 页签同步生效；
+  - 复核路线探索 → 战斗 `TacticalStageFrame` 高度精确一致（`0px` 跳动）、4 页签切换下方高度固定不变、单打与双打战斗均流畅无卡死。
+
+- [ ] **8.3 多阶段全量自动化与实机终验**
+  - 编写并运行统一回归测试套件（覆盖 Phase 2–7 全部玩法 + 全量 228 训练家 & 图鉴 & 道具资源 0-404 校验 + Stage 0 → Stage 13 → Victory Lap 完整通关）；
+  - 在 `390×844` 移动端视口（端口 `15173`）完成浅色与深色双主题全路由实机验证，确认 **0 控制台报错、0 网络请求失败、0 破图、0 横向溢出**。
 
 ---
 
-### Phase 5：城镇建设、电脑/图鉴、任务成就与无尽终局闭环
-- [x] **5.1 城镇建筑升级与冒险局内效果全量核对**（`src/data/rogue_hub.h`、`src/rogue_hub.c`）
-  - 逐条校验每一项已建成升级在冒险开局、商店折扣、水壶上限、培育屋、浆果收获、狩猎区传说解锁中的真实生效情况。
-- [x] **5.2 任务成就与大师系统对齐**（`src/rogue_quest.c`）
-  - 核对主线任务（建材核心来源）、挑战任务、宝可梦大师任务（带入名人堂）的触发、领奖与红点角标同步。
-- [x] **5.3 难度实验室与挑战模式全量检验**
-  - 核对 `EASY / AVERAGE / HARD / BRUTAL / CUSTOM`、双打模式、护符/诅咒、允许超限、阵亡放生及胜利圈（Victory Lap）无尽循环。
+## 四、新版 `/goal` 模式完整执行 Prompt（防遗漏 · 结构级 + 全资源 0-404）
 
----
-
-## 三、用于 `/goal` 模式的完整执行 Prompt
-
-直接复制以下内容即可启动 `/goal` 长周期自主执行：
+直接复制以下内容即可启动新一轮 `/goal` 自主深度推进：
 
 ```text
-/goal 持续执行《Emerald Rogue Web 长期玩法与目标 UI 对齐执行计划》（D:\myw\emerald-rogue-web\docs\LONG_TERM_ALIGNMENT_PLAN.md），逐阶段核对并落地修改，直到当前目标阶段全部完成并通过实机验收。
+/goal 持续执行《Emerald Rogue Web 长期玩法与目标 UI 对齐执行计划（v2.0 总纲）》（D:\myw\emerald-rogue-web\docs\LONG_TERM_ALIGNMENT_PLAN.md），从第一个未勾选的 Phase 6.1 开始按序推进至 Phase 8.3 全部完成并通过终验。
 
 【工作边界】
-1. 仅修改 D:\myw\emerald-rogue-web；严禁修改只读参考仓库 D:\myw\pokeemerald-rogue_ToChinese（原版 GBA 玩法真源）和 D:\02\web-starpoint（目标 UI 标杆）。
-2. 开始前先阅读 D:\myw\emerald-rogue-web\docs\LONG_TERM_ALIGNMENT_PLAN.md 与 D:\myw\emerald-rogue-web\docs\UI_COMPONENT_STANDARD.md，从第一个未勾选的子阶段开始依次推进。
+1. 仅修改 D:\myw\emerald-rogue-web；严禁修改只读参考仓库 D:\myw\pokeemerald-rogue_ToChinese（GBA 玩法与像素素材真源）和 D:\02\web-starpoint（目标 UI 标杆）。可只读读取/转码原版仓库的像素素材输出到 D:\myw\emerald-rogue-web\apps\web\public\。
+2. 开始前先阅读 D:\myw\emerald-rogue-web\docs\LONG_TERM_ALIGNMENT_PLAN.md 与 D:\myw\emerald-rogue-web\docs\UI_COMPONENT_STANDARD.md，严格按阶段顺序勾选推进，不得跳过任何子项。
 
-【强制 UI 设计铁律（游戏优先，拒绝文档/表单感）】
-1. 严禁重复叠加的框型：同一信息单元最多 1 层边框卡片/面板，绝不「面板套卡片再套小框」；内部层级仅用留白、字重、色彩和细分割线区分。
-2. 严禁不必要的副标题与多余文本描述：移除重复的眉标+标题双行、机制原理科普、抽取规则说明和冗余辅助段落；只留玩家当下决策必需的信息。
-3. 图标与简短文字表达功能：优先使用宝可梦像素图、道具像素图、属性图标与 2~4 字短标签/核心数值，风格严格对齐 D:\02\web-starpoint 的明亮实体风（.wf-panel/.wf-card/.wf-btn-*，默认浅色主题，兼顾深色）。
-4. 术语规范：局外/入口伙伴统一称「搭档」，仅战斗 1 号位与 Boss 侦察首位称「首发」，严禁出现「随机搭档包」。
+【四大硬性验收铁律（吸取前期盲区，零妥协）】
+1. 结构级玩法对齐：每个玩法子项动工前，必须先对照 D:\myw\pokeemerald-rogue_ToChinese 的 include/rogue.h（struct RogueRunData 等）与对应 src/rogue_*.c 源码行号，覆盖跨关持久化状态、去重、进化、日程与边界条件，绝不只对单场公式。
+2. 全量资源 0-404 铁律：严禁以「有图标降级兜底」或「外链 CDN 偶发失败」为由放过任何 404/ORB 报错！必须优先从原版 graphics/trainers/front_pics/ 提取透明底本地 PNG，通过脚本遍历校验全部 228 名训练家、10 张角色卡、图鉴物种与道具图 100% 可加载，实机浏览器 0 failed requests。
+3. 原子级游戏化 UI 铁律：容器层数 ≤ 1（禁面板套卡片再套小框）；卡片/节点/列表内所有图标与头像一律裸展示（禁图标内框）；地图节点与紧凑卡片文本默认单行不截断、比例舒展不发扁；零废话、零重复眉标/货币；局外统一称「搭档」，仅战斗 1 号位与 Boss 侦察首位称「首发」，严禁「盲盒」「随机搭档包」；浅色（默认）与深色双主题均保持高对比度。
+4. 多阶段深度实机验收：绝不只测第 1 关！自动化脚本必须覆盖 Stage 0 → Stage 13 → Victory Lap 与全量资源表校验；浏览器实机必须在 390×844 视口（前端端口 15173）逐帧用 read_file 审图，覆盖浅色与深色模式、6 大主标签页、关键弹窗与真实对战。
 
-【每完成一个子阶段必须执行的闭环】
-1. 玩法核对：先查阅 D:\myw\pokeemerald-rogue_ToChinese 对应 C/Poryscript 源码确认原版公式与行为，再落盘代码。
-2. UI 去噪自审：逐项检查改动页面是否存在多余叠框、多余副标题或长句说明，发现即精简。
-3. 编译与自动化测试：执行全仓 TypeScript 校验（shared/rogue-core/battle-adapter/server/web）、Vite 生产构建以及对应的单元测试/接口测试，确保 0 报错。
-4. 移动端实机视觉验收：在 390×844 视口用浏览器实机操作并阅读截图，核验无破图、无对比度问题、无重框、无控制台/网络报错。
-5. 进度落盘：勾选 docs/LONG_TERM_ALIGNMENT_PLAN.md 对应完成项，同步维护 docs/UI_COMPONENT_STANDARD.md，并在 D:\myw\emerald-rogue-web 执行一次干净的本地 git commit（不 push）。
+【每完成一个子阶段的强制闭环】
+1. 源码对照 → 代码实现（或素材提取脚本落盘）。
+2. 全仓 5 工作区（shared / rogue-core / battle-adapter / server / web）tsc --noEmit + vite build 0 报错。
+3. 运行本阶段专项自动化测试 + 全量资源 0-404 校验脚本 + 历史回归测试，全部通过。
+4. 在 390×844 移动端浏览器实机操作并 read_file 审图，核验 0 控制台报错、0 失败请求、0 破图、0 叠框/图标框、0 截断与对比度问题。
+5. 勾选 docs/LONG_TERM_ALIGNMENT_PLAN.md 对应项，同步维护 docs/UI_COMPONENT_STANDARD.md（文档内不写具体文案示例），在 D:\myw\emerald-rogue-web 执行一次干净的本地 git commit（不 push）。
 
 【全自主推进规则】
-全程不要暂停询问用户或等待确认：凡涉及玩法规则与数值取舍，一律直接以 D:\myw\pokeemerald-rogue_ToChinese 原版源码为准；凡涉及布局与交互取舍，一律直接以 D:\02\web-starpoint 视觉风格及上述去框化、去废话、图标优先铁律为准。持续自主推进，直到所有计划阶段全部验收通过并完成提交。
+全程不要暂停询问用户或等待确认：玩法与数值取舍一律以 D:\myw\pokeemerald-rogue_ToChinese 原版源码为准，视觉与交互取舍一律以 D:\02\web-starpoint 及上述四大铁律为准。持续自主推进，直到 Phase 6 ～ Phase 8 全部勾选完成、工作区干净并通过全量终验。
 ```
