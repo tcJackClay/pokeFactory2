@@ -171,9 +171,9 @@ export function MobileViewportShell({
                     {money.toLocaleString()}
                   </span>
                 </div>
-                <div className="wf-pill border-[#99e6dc] px-2 py-0.5 leading-none">
-                  <span className="text-[#14998c]">◈</span>
-                  <span className="font-pixel-num font-black text-[#127a70] dark:text-[#5eead4]">
+                <div className="wf-pill border-[var(--wf-mint)]/55 px-2 py-0.5 leading-none">
+                  <span className="text-[var(--wf-mint)]">◈</span>
+                  <span className="font-pixel-num font-black text-[var(--wf-mint-dark)]">
                     {supplies.toLocaleString()}
                   </span>
                 </div>

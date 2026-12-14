@@ -8,8 +8,6 @@ import { PokemonSprite } from './PokemonSprite';
 import { WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 
-const FALLBACK_SAFARI = ['treecko', 'torchic', 'mudkip', 'pikachu', 'eevee', 'riolu'];
-
 interface ReststopServicesModalProps {
   profile: PlayerProfile;
   run: RunState;
@@ -38,7 +36,7 @@ export function ReststopServicesModal({
   const partyFull = run.party.length >= maxParty;
 
   const safariChoices = useMemo(() => {
-    const ids = Array.from(new Set([...FALLBACK_SAFARI, ...(profile.safariSpeciesIds ?? [])]));
+    const ids = Array.from(new Set(profile.safariSpeciesIds ?? []));
     const shinySet = new Set(profile.shinySafariSpeciesIds ?? []);
     return ids.map((id) => {
       const dex = getDexSpeciesById(id);
@@ -83,7 +81,7 @@ export function ReststopServicesModal({
       }
       battleAudio.playCaptureSuccess();
       onRunUpdated(data.run);
-      setFeedback(`已成功召唤 ${getSpeciesZh(speciesId, speciesId)} 加入队伍！`);
+      setFeedback(`已召唤 ${getSpeciesZh(speciesId, speciesId)}`);
     } finally {
       setBusy(false);
     }
@@ -110,7 +108,7 @@ export function ReststopServicesModal({
       }
       battleAudio.playHeal();
       onRunUpdated(data.run);
-      setFeedback(`已让 ${getSpeciesZh(activeMon.speciesId, activeMon.name)} 回忆「${getMoveZh(moveId, moveId)}」！`);
+      setFeedback(`已回忆「${getMoveZh(moveId, moveId)}」`);
     } finally {
       setBusy(false);
     }
@@ -154,7 +152,7 @@ export function ReststopServicesModal({
         />
 
         {feedback && (
-          <div className="mb-2 rounded-xl bg-[#e6faf7] px-3 py-1.5 text-xs font-black text-[#128a7e]">
+          <div className="mb-2 rounded-xl bg-[#1fc3b3]/15 px-3 py-1.5 text-xs font-black text-[var(--wf-mint-dark)]">
             {feedback}
           </div>
         )}
@@ -195,29 +193,35 @@ export function ReststopServicesModal({
               </div>
             )}
 
-            <div className="grid grid-cols-3 gap-2 pb-2">
-              {safariChoices.slice(0, 24).map((sp) => (
-                <button
-                  key={sp.id}
-                  type="button"
-                  disabled={phoneUsed || busy || (partyFull && !replaceUid) || run.money < phoneCost}
-                  onClick={() => handleCallDaycare(sp.id)}
-                  className="flex flex-col items-center rounded-xl bg-[var(--wf-bg-card)] p-2 text-center active:scale-95 disabled:opacity-40"
-                >
-                  <PokemonSprite
-                    speciesId={sp.id}
-                    dexNum={sp.dexNum || undefined}
-                    shiny={sp.shiny}
-                    variant="gen5"
-                    className="h-12 w-12"
-                  />
-                  <span className="mt-1 truncate text-[11px] font-black text-[var(--wf-ink)]">
-                    {sp.shiny ? '★' : ''}
-                    {sp.zhName}
-                  </span>
-                </button>
-              ))}
-            </div>
+            {safariChoices.length === 0 ? (
+              <div className="py-6 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
+                暂无可召唤搭档
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-2 pb-2">
+                {safariChoices.slice(0, 24).map((sp) => (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    disabled={phoneUsed || busy || (partyFull && !replaceUid) || run.money < phoneCost}
+                    onClick={() => handleCallDaycare(sp.id)}
+                    className="flex flex-col items-center rounded-xl bg-[var(--wf-bg-card)] p-2 text-center active:scale-95 disabled:opacity-40"
+                  >
+                    <PokemonSprite
+                      speciesId={sp.id}
+                      dexNum={sp.dexNum || undefined}
+                      shiny={sp.shiny}
+                      variant="gen5"
+                      className="h-12 w-12"
+                    />
+                    <span className="mt-1 truncate text-[11px] font-black text-[var(--wf-ink)]">
+                      {sp.shiny ? '★' : ''}
+                      {sp.zhName}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto">

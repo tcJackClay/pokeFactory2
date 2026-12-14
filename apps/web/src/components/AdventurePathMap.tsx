@@ -418,7 +418,7 @@ export function AdventurePathMap({
               {stageLabel}
             </span>
             {run.evilTeamNameZh && (
-              <span className="truncate rounded-full border border-[#fda4af] bg-[#fff1f2] px-2 py-0.5 text-[10px] font-black text-[#e11d48]">
+              <span className="truncate rounded-full border border-[#f43f5e]/45 bg-[#f43f5e]/12 px-2 py-0.5 text-[10px] font-black text-[#e11d48]">
                 {run.evilTeamNameZh}
               </span>
             )}
@@ -534,7 +534,7 @@ export function AdventurePathMap({
       {/* 2. Visual 6-Slot Party Strip with Sprites, Levels & HP Bars */}
       <div
         onClick={onOpenPrep}
-        className="grid shrink-0 cursor-pointer grid-cols-6 gap-1 border-b border-[var(--wf-border-card)] bg-[#f4f8fb] px-2 py-1.5"
+        className="grid shrink-0 cursor-pointer grid-cols-6 gap-1 border-b border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2 py-1.5"
         title="点击打开队伍整备"
       >
         {Array.from({ length: 6 }, (_, i) => {
@@ -554,7 +554,7 @@ export function AdventurePathMap({
             return (
               <div
                 key={i}
-                className="flex h-[54px] items-center justify-center rounded-xl border border-dashed border-[#cbd5e1] bg-white/55 text-[10px] font-bold text-[#94a3b8]"
+                className="flex h-[54px] items-center justify-center rounded-xl border border-dashed border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)]/50 text-[10px] font-bold text-[var(--wf-ink-muted)]"
               >
                 空
               </div>
@@ -623,11 +623,7 @@ export function AdventurePathMap({
       <div
         ref={scrollRef}
         onClick={() => onSelectNode(null)}
-        className="relative flex-1 overflow-y-auto overflow-x-hidden px-2 py-2"
-        style={{
-          background:
-            'radial-gradient(circle at 50% 8%, rgba(254, 243, 199, 0.72), transparent 36%), radial-gradient(circle at 18% 72%, rgba(167, 243, 208, 0.45), transparent 45%), radial-gradient(circle at 86% 42%, rgba(186, 230, 253, 0.42), transparent 44%), linear-gradient(180deg, #e7f6ee 0%, #f1faf4 52%, #e9f5ec 100%)',
-        }}
+        className="wf-map-canvas relative flex-1 overflow-y-auto overflow-x-hidden px-2 py-2"
       >
         <div className="relative mx-auto" style={{ width: MAP_W, height: MAP_H }}>
           {/* SVG Sand-Trail & Path Connections */}
@@ -749,17 +745,17 @@ export function AdventurePathMap({
                   style={{ left: pos.x, top: pos.y }}
                   className={`absolute flex w-[204px] -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-2 rounded-2xl border-2 px-3.5 py-2.5 transition active:scale-[0.98] ${
                     isSelectable
-                      ? 'z-20 border-[#f59e0b] bg-gradient-to-b from-[#fffdf0] to-[#fef3c7] shadow-[0_6px_18px_rgba(245,158,11,0.34)] ring-4 ring-[#fbbf24]/35'
+                      ? 'z-20 border-[#f59e0b] bg-[var(--wf-bg-panel)] shadow-[0_6px_18px_rgba(245,158,11,0.34)] ring-4 ring-[#fbbf24]/35'
                       : isSelected
-                        ? 'z-20 border-[#f59e0b] bg-[#fffbeb] shadow-md ring-2 ring-[#f59e0b]/40'
-                        : 'z-10 border-[#fcd34d] bg-white/95 shadow-sm'
+                        ? 'z-20 border-[#f59e0b] bg-[var(--wf-bg-panel)] shadow-md ring-2 ring-[#f59e0b]/40'
+                        : 'z-10 border-[#fcd34d] bg-[var(--wf-bg-panel)] shadow-sm'
                   }`}
                 >
-                  <Crown className="h-5 w-5 shrink-0 text-[#d97706]" />
-                  <span className="truncate whitespace-nowrap text-xs font-black text-[#92400e]">
+                  <Crown className="h-5 w-5 shrink-0 text-[#f59e0b]" />
+                  <span className="truncate whitespace-nowrap text-xs font-black text-[var(--wf-ink)]">
                     {bossTitle}
                   </span>
-                  <span className="shrink-0 whitespace-nowrap text-[10px] font-bold text-[#b45309]/85">
+                  <span className="shrink-0 whitespace-nowrap text-[10px] font-bold text-[#d97706]">
                     {isSelectable ? '· 备战 →' : scouted ? '· 已侦察' : '· 守关'}
                   </span>
                   {isVisited && <CheckCircle2 className="h-4 w-4 shrink-0 text-[#10b981]" />}
@@ -842,7 +838,7 @@ export function AdventurePathMap({
                           ? '#cbd5e1'
                           : borderHex,
                 }}
-                className={`absolute flex w-[98px] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1 rounded-2xl border-2 bg-white px-1.5 py-2 text-center transition active:scale-95 ${
+                className={`absolute flex w-[98px] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1 rounded-2xl border-2 bg-[var(--wf-bg-panel)] px-1.5 py-2 text-center transition active:scale-95 ${
                   isSelectable
                     ? 'z-20 shadow-[0_6px_16px_rgba(31,195,179,0.28)] ring-4 ring-[#1fc3b3]/25'
                     : isSelected

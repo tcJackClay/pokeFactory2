@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { TOWN_DISTRICTS_CATALOG, isTownDistrictUnlocked } from '@rogue/core';
 import type {
   AchievementUnlockNotice,
   ApiHealthResponse,
@@ -182,8 +183,13 @@ export default function App() {
     1,
     1 + (profile?.hallOfFameCount ?? 0) * 5 + Math.floor((profile?.completedQuests.length ?? 0) / 2)
   );
+  const builtDistrictCount = profile
+    ? TOWN_DISTRICTS_CATALOG.filter((d) =>
+        isTownDistrictUnlocked(profile.townDistricts, profile.hubUpgrades, d.id)
+      ).length
+    : 4;
   const trainerSubLabel = profile
-    ? `${profile.hallOfFameCount > 0 ? `殿堂×${profile.hallOfFameCount}` : `已建${profile.townDistricts?.length ?? 4}/8`}`
+    ? `${profile.hallOfFameCount > 0 ? `殿堂×${profile.hallOfFameCount}` : `已建${builtDistrictCount}/${TOWN_DISTRICTS_CATALOG.length}`}`
     : '新手训练家';
 
   return (

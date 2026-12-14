@@ -621,7 +621,7 @@ export function TownPage({
           />
 
           <div>
-            <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+            <div className="flex flex-wrap gap-1.5">
               {CAMPAIGNS_CATALOG.map((camp) => (
                 <button
                   key={camp.id}
@@ -1404,19 +1404,19 @@ export function TownPage({
             <button
               type="button"
               onClick={() => setQuoteIdx((i) => (i + 1) % townTips.length)}
-              className="absolute bottom-2 left-2 right-2 z-20 flex items-center justify-between gap-2 rounded-xl border border-[#cfdbe6] bg-white/95 px-2.5 py-1.5 text-left shadow-sm"
+              className="absolute bottom-2 left-2 right-2 z-20 flex items-center justify-between gap-2 rounded-xl border border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)]/95 px-2.5 py-1.5 text-left shadow-sm"
             >
-              <span className="shrink-0 text-[10.5px] font-black text-[#243447]">
+              <span className="shrink-0 text-[10.5px] font-black text-[var(--wf-ink)]">
                 {starterMonInfo
                   ? `${starterMonInfo.shiny ? '★ ' : ''}${starterMonInfo.zhName}`
                   : '城镇'}
                 {partnerMonInfo && (
-                  <span className="ml-1 text-[9.5px] font-bold text-[#64748b]">
+                  <span className="ml-1 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
                     +{partnerMonInfo.zhName}
                   </span>
                 )}
               </span>
-              <span className="truncate text-[10px] font-bold text-[#475569]">
+              <span className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
                 {townTips[quoteIdx % townTips.length]}
               </span>
             </button>

@@ -66,7 +66,7 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
     await postAndSync(
       `/api/runs/${profileId}/reorder-party`,
       { fromIndex: idx, toIndex: 0 },
-      '已切换为首发宝可梦！'
+      '已设为首发'
     );
   };
 

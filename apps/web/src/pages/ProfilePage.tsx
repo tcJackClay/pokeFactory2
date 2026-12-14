@@ -324,7 +324,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                       需登录
                     </div>
                   ) : isEquipped ? (
-                    <div className="rounded-lg bg-[#e6faf7] py-1.5 text-center text-[11px] font-black text-[#128a7e]">
+                    <div className="rounded-lg bg-[#1fc3b3]/15 py-1.5 text-center text-[11px] font-black text-[var(--wf-mint-dark)]">
                       ✓ 已装备
                     </div>
                   ) : isUnlocked ? (

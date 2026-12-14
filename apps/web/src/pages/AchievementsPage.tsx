@@ -208,7 +208,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                   {isCompleted && <CheckCircle2 className="h-4 w-4 shrink-0 text-[#14998c]" />}
                   {quest.nameZh}
                 </h3>
-                <span className="shrink-0 rounded-full bg-[#e6faf7] px-2 py-0.5 text-[9.5px] font-black text-[#128a7e]">
+                <span className="shrink-0 rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[9.5px] font-black text-[var(--wf-mint-dark)]">
                   {CATEGORY_LABEL_ZH[quest.category] ?? quest.category}
                 </span>
               </div>
@@ -244,7 +244,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                     {claimingId === quest.id ? '领取中…' : '领取'}
                   </button>
                 ) : isClaimed ? (
-                  <span className="rounded-full bg-[#e6faf7] px-2.5 py-0.5 text-[10.5px] font-black text-[#128a7e]">
+                  <span className="rounded-full bg-[#1fc3b3]/15 px-2.5 py-0.5 text-[10.5px] font-black text-[var(--wf-mint-dark)]">
                     已领取
                   </span>
                 ) : (

@@ -2519,6 +2519,9 @@ app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
       return reply.code(404).send({ error: 'No active run' });
     }
     const { nodeId, speciesId, replaceMonUid } = req.body ?? {};
+    if (!speciesId || !(profile.safariSpeciesIds ?? []).includes(speciesId)) {
+      return reply.code(400).send({ error: '仅可召唤原野区/电脑已收录的搭档' });
+    }
     const usedNodes = run.daycarePhoneUsedNodes ?? [];
     if (usedNodes.includes(nodeId)) {
       return reply.code(400).send({ error: '本休息站已使用过培育屋电话' });

@@ -67,6 +67,10 @@
   --wf-bg-card: #1f2b42;
   --wf-border-panel: #2d3e5c;
   --wf-border-card: #283754;
+  --wf-mint: #1fc3b3;
+  --wf-mint-dark: #2dd4bf;
+  --wf-orange: #ff9421;
+  --wf-orange-dark: #fb923c;
   --wf-ink: #f1f5f9;
   --wf-ink-muted: #94a3b8;
   --wf-seg-bg: #111a2c;
@@ -133,6 +137,23 @@
       );
     border-left-color: rgba(255, 255, 255, 0.08);
     border-right-color: rgba(255, 255, 255, 0.08);
+  }
+
+  /* Map meadow canvas (light sunlit meadow / dark moonlit forest) */
+  .wf-map-canvas {
+    background:
+      radial-gradient(circle at 50% 8%, rgba(254, 243, 199, 0.72), transparent 36%),
+      radial-gradient(circle at 18% 72%, rgba(167, 243, 208, 0.45), transparent 45%),
+      radial-gradient(circle at 86% 42%, rgba(186, 230, 253, 0.42), transparent 44%),
+      linear-gradient(180deg, #e7f6ee 0%, #f1faf4 52%, #e9f5ec 100%);
+  }
+
+  :root[data-theme="dark"] .wf-map-canvas {
+    background:
+      radial-gradient(circle at 50% 8%, rgba(245, 158, 11, 0.14), transparent 38%),
+      radial-gradient(circle at 18% 72%, rgba(31, 195, 179, 0.14), transparent 46%),
+      radial-gradient(circle at 86% 42%, rgba(56, 189, 248, 0.12), transparent 45%),
+      linear-gradient(180deg, #0f1f24 0%, #111c2c 55%, #0d1724 100%);
   }
 
   /* Crisp White Panel */

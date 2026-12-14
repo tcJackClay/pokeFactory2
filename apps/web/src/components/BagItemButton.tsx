@@ -33,7 +33,7 @@ export function BagItemButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`wf-btn wf-btn-slate h-11 justify-between gap-1.5 !rounded-xl px-2.5 text-xs disabled:opacity-35 ${style.border}`}
+      className={`wf-btn wf-btn-slate h-11 justify-between gap-1.5 !rounded-xl px-2.5 text-xs disabled:opacity-55 ${style.border}`}
     >
       <span className="flex min-w-0 items-center gap-1.5 truncate">
         <ItemSprite itemKey={itemKey} className="h-5 w-5 shrink-0" />

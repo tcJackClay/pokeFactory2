@@ -2478,7 +2478,7 @@ export function AdventureMapPage({
               </div>
             </div>
 
-            {(launchConfig.releaseOnFaint || launchConfig.expAll || launchConfig.overLevel) && (
+            {(launchConfig.releaseOnFaint || launchConfig.expAll || launchConfig.overLevel || launchConfig.evGain !== false) && (
               <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
                 {launchConfig.releaseOnFaint && (
                   <span className="rounded-full bg-[#ffe4e6] px-2 py-0.5 text-[10px] font-black text-[#be123c]">
@@ -2488,6 +2488,11 @@ export function AdventureMapPage({
                 {launchConfig.expAll && (
                   <span className="rounded-full bg-[#e6faf7] px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
                     全队经验
+                  </span>
+                )}
+                {launchConfig.evGain !== false && (
+                  <span className="rounded-full bg-[#e0f2fe] px-2 py-0.5 text-[10px] font-black text-[#0369a1]">
+                    性格EV
                   </span>
                 )}
                 {launchConfig.overLevel && (
