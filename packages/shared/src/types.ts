@@ -54,6 +54,7 @@ export interface AdventureNode {
   roomType: RoomType;
   subType?: string;
   routeTypeHint?: string; // Authentic Emerald Rogue route ecological type icon hint
+  rngSeed?: number; // Authentic GBA gRogueAdvPath.rooms[nodeId].rngSeed (rogue_adventurepaths.c:211)
   nextIds: string[];
   visited: boolean;
 }

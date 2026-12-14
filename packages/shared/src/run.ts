@@ -120,6 +120,8 @@ export interface RunState {
   flaskMaxCharges?: number;
   honeyTreeBaitType?: string;
   honeyTreeBaitTypes?: string[]; // Authentic multi-Pokéblock type flags (rogue.h:266)
+  honeyBaitRollCount?: number; // Deterministic counter replacing Date.now() for Honey Tree lures
+  routeRerollCount?: number; // Deterministic counter replacing Date.now() for Route wild rerolls
   signIntelBought?: Record<string, { lead?: boolean; ace?: boolean }>;
   fallenMons?: FallenMonRecord[];
   speciesCatchCounts?: Record<string, number>;

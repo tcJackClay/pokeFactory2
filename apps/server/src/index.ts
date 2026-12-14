@@ -5,6 +5,7 @@ import { getPokedexVariantByKey, getSpeciesZh, getTypeZh, POKEDEX_VARIANTS, QUES
 import {
   applyExpGain,
   calcMaxHp,
+  createEncounterRng,
   createRogueMon,
   createRunLegendaryPlan,
   createRunTrainerPlan,
@@ -552,6 +553,16 @@ function buildStageLabelZh(stage: number): string {
   return '联盟冠军战';
 }
 
+/**
+ * Authentic Emerald Rogue per-node static seed (mirrors gRogueAdvPath.rooms[nodeId].rngSeed
+ * in rogue_adventurepaths.c:211 & 1014-1015): independent of traversal order or completed count.
+ */
+function getStaticNodeSeed(run: RunState, node: { id: string; rngSeed?: number }): string {
+  return node.rngSeed !== undefined
+    ? `${run.seed}-s${run.stage}-r${node.rngSeed}`
+    : `${run.seed}-s${run.stage}-${node.id}`;
+}
+
 function applyLabIvGuarantee(mon: RogueMonInstance, hubUpgrades: HubUpgradeId[] | undefined): void {
   if (
     !hasHubUpgrade(hubUpgrades, 'town_lab_starter_iv') &&
@@ -801,7 +812,12 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
   const starterShiny = isTemporaryRandomStarter
     ? Boolean(randomStarterShiny)
     : Boolean(savedSafariStarter?.shiny || profile.shinySafariSpeciesIds?.includes(resolvedStarterId));
-  const starter = createRogueMon({ speciesId: resolvedStarterId, level: startLevel, shiny: starterShiny });
+  const starter = createRogueMon({
+    speciesId: resolvedStarterId,
+    level: startLevel,
+    shiny: starterShiny,
+    rng: createEncounterRng(`${runSeed}-starter-${resolvedStarterId}`),
+  });
   if (savedSafariStarter) {
     starter.ivs = { ...savedSafariStarter.ivs };
     starter.nature = savedSafariStarter.nature;
@@ -836,6 +852,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
       speciesId: explicitPartnerId,
       level: startLevel,
       shiny: Boolean(savedPartner?.shiny || profile.shinySafariSpeciesIds?.includes(explicitPartnerId)),
+      rng: createEncounterRng(`${runSeed}-partner-${explicitPartnerId}`),
     });
     if (savedPartner) {
       partnerMon.ivs = { ...savedPartner.ivs };
@@ -855,6 +872,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
       speciesId: fallbackPartnerId,
       level: startLevel,
       shiny: false,
+      rng: createEncounterRng(`${runSeed}-partner-fallback-${fallbackPartnerId}`),
     });
     applyLabIvGuarantee(fallbackMon, profile.hubUpgrades);
     partyList.push(fallbackMon);
@@ -1084,7 +1102,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
     const hasShinyResearch = hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research');
     const hubDiscount = hasHubUpgrade(profile?.hubUpgrades, 'hub_marts_stock') ? 0.9 : 1;
     const priceMult = getShopPriceMultiplier(run.activeCharms, run.activeCurses) * hubDiscount;
-    const nodeSeed = `${run.seed}-s${run.stage}-${node.id}-c${run.completedNodeIds.length}`;
+    const nodeSeed = getStaticNodeSeed(run, node);
 
     if (node.roomType === 'RESTSTOP') {
       const hasMartUpgrade = hasHubUpgrade(profile?.hubUpgrades, 'hub_marts_stock');
@@ -1210,7 +1228,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       const thirdSpId = thirdWild.enemyTeam[0]?.speciesId;
       const fallbackPool = [...unchosenStarters, spA.id, spB.id, thirdSpId || 'eevee'];
       const offerIds = Array.from(new Set([...fallenUnique, ...fallbackPool])).slice(0, 3);
-      const labOffers = offerIds.map((spId) => {
+      const labOffers = offerIds.map((spId, idx) => {
         const mon = createRogueMon({
           speciesId: spId,
           level: offerLv,
@@ -1218,6 +1236,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
             (Boolean(run.activeCharms?.includes('charm_wild_shiny')) || hasShinyResearch) &&
             spId === thirdSpId &&
             Boolean(thirdWild.enemyTeam[0]?.shiny),
+          rng: createEncounterRng(`${nodeSeed}-lab-offer-${idx}-${spId}`),
         });
         applyLabIvGuarantee(mon, profile?.hubUpgrades);
         return mon;
@@ -1316,12 +1335,13 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       const unownedCharms = CHARMS_CATALOG.filter((c) => !(run.activeCharms ?? []).includes(c.id));
       const unownedCurses = CURSES_CATALOG.filter((c) => !(run.activeCurses ?? []).includes(c.id));
       const darkDealOffers: DarkDealOffer[] = [];
+      const darkBaseHash = hashSeed(`${nodeSeed}-dark-deal`);
       for (let i = 0; i < Math.min(3, unownedCharms.length); i++) {
-        const charm = unownedCharms[(run.stage + run.completedNodeIds.length + i) % unownedCharms.length];
+        const charm = unownedCharms[(darkBaseHash + i) % unownedCharms.length];
         if (darkDealOffers.some((o) => o.charmId === charm.id)) continue;
         const curse =
           unownedCurses.length > 0
-            ? unownedCurses[(run.stage + i + 1) % unownedCurses.length]
+            ? unownedCurses[(darkBaseHash + i + 1) % unownedCurses.length]
             : CURSES_CATALOG[i % CURSES_CATALOG.length];
         darkDealOffers.push({
           id: `dark_offer_${charm.id}`,
@@ -1433,6 +1453,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           shiny: Boolean(run.roamer.shiny),
           minIv: 22,
           perfectIvCount: 3,
+          rng: createEncounterRng(`${run.seed}-roamer-mon-${run.roamer.speciesId}`),
         });
         // Preserve wounded HP ratio & persistent status if roamer previously fled
         if (run.roamer.maxHp > 0 && run.roamer.currentHp < run.roamer.maxHp) {
@@ -1488,7 +1509,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         },
       ];
       if (sub === 'TOUGH') {
-        const bonusHeld = HELD_ITEMS_CATALOG[(run.stage * 3 + run.completedNodeIds.length) % HELD_ITEMS_CATALOG.length];
+        const bonusHeld = HELD_ITEMS_CATALOG[hashSeed(`${nodeSeed}-tough-held`) % HELD_ITEMS_CATALOG.length];
         if (bonusHeld) {
           groundItems.push({
             id: 'ground_held_1',
@@ -1658,7 +1679,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
 
     if (node.roomType === 'CATCHING_CONTEST') {
       const contestTypes = ['Water', 'Fire', 'Grass', 'Electric', 'Dragon', 'Steel', 'Psychic', 'Fairy'];
-      const themeType = contestTypes[(run.stage + run.completedNodeIds.length) % contestTypes.length];
+      const themeType = contestTypes[hashSeed(`${nodeSeed}-contest-theme`) % contestTypes.length];
       const candidates: CatchingContestData['candidates'] = [];
       const seen = new Set<string>();
       for (let i = 0; i < 6 && candidates.length < 3; i++) {
@@ -1872,6 +1893,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; giveMonUid: st
       speciesId: offerMon.speciesId,
       level: Math.max(8, run.levelCap - 2),
       shiny: Boolean(offerMon.shiny),
+      rng: createEncounterRng(`${run.seed}-s${run.stage}-${nodeId}-randoman-recv-${offerMon.speciesId}`),
     });
     run.party[idx] = received;
     run.randomanUsedNodes = [...(run.randomanUsedNodes ?? []), nodeId];
@@ -1911,8 +1933,9 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetType?: s
     let attractedMon: RogueMonInstance | undefined;
     if (attractNow && types.length > 0) {
       const profile = store.get(req.params.profileId);
+      run.honeyBaitRollCount = (run.honeyBaitRollCount ?? 0) + 1;
       const wEnc = generateWildEncounter({
-        seed: `${run.seed}-${nodeId}-honey-bait-${types.join('-')}-${Date.now()}`,
+        seed: `${run.seed}-${nodeId}-honey-bait-${types.join('-')}-n${run.honeyBaitRollCount}`,
         pokedexVariant: run.pokedexVariant,
         stage: run.stage,
         levelCap: run.levelCap,
@@ -2001,7 +2024,8 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetType: st
       return reply.code(400).send({ error: `资金不足（投放属性诱饵需 ₽${cost}）` });
     }
     const { nodeId, targetType } = req.body ?? {};
-    const rerollSeed = `${run.seed}-${nodeId}-reroll-${Date.now()}`;
+    const nextRollCount = (run.routeRerollCount ?? 0) + 1;
+    const rerollSeed = `${run.seed}-${nodeId}-reroll-${targetType}-n${nextRollCount}`;
     const profile = store.get(req.params.profileId);
     const wEnc = generateWildEncounter({
       seed: rerollSeed,
@@ -2018,10 +2042,11 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetType: st
     const mon = wEnc.enemyTeam[0];
     if (!mon) return reply.code(500).send({ error: '生成定向野生宝可梦失败' });
 
+    run.routeRerollCount = nextRollCount;
     run.money -= cost;
     store.saveRun(run);
     const newSpot: RouteWildSpot = {
-      id: `wild_reroll_${Date.now()}_${mon.uid}`,
+      id: `wild_reroll_${nextRollCount}_${mon.speciesId}`,
       mon,
       isRare: true,
     };
@@ -2266,7 +2291,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         }
         run.money += 300;
       } else {
-        const rewardItem = HELD_ITEMS_CATALOG[(run.stage + run.completedNodeIds.length) % HELD_ITEMS_CATALOG.length];
+        const rewardItem = HELD_ITEMS_CATALOG[hashSeed(`${getStaticNodeSeed(run, node)}-sim-reward`) % HELD_ITEMS_CATALOG.length];
         if (rewardItem) {
           run.bag.heldItems = run.bag.heldItems ?? {};
           run.bag.heldItems[rewardItem.id] = (run.bag.heldItems[rewardItem.id] ?? 0) + 1;
@@ -2278,7 +2303,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       (node.roomType === 'TEAM_HIDEOUT' && outcome === 'WIN') ||
       (node.roomType === 'CATCHING_CONTEST' && outcome === 'CAUGHT')
     ) {
-      const rewardItem = HELD_ITEMS_CATALOG[(run.stage + run.completedNodeIds.length) % HELD_ITEMS_CATALOG.length];
+      const rewardItem = HELD_ITEMS_CATALOG[hashSeed(`${getStaticNodeSeed(run, node)}-bonus-reward`) % HELD_ITEMS_CATALOG.length];
       if (rewardItem) {
         run.bag.heldItems = run.bag.heldItems ?? {};
         run.bag.heldItems[rewardItem.id] = (run.bag.heldItems[rewardItem.id] ?? 0) + 1;
@@ -2450,7 +2475,7 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       run.nodes.find((n) => n.roomType === 'RESTSTOP' && !run.completedNodeIds.includes(n.id)) ??
       run.nodes.find((n) => n.roomType === 'RESTSTOP');
     const nodeSeed = activeRestNode
-      ? `${run.seed}-s${run.stage}-${activeRestNode.id}-c${run.completedNodeIds.length}`
+      ? getStaticNodeSeed(run, activeRestNode)
       : `${run.seed}-s${run.stage}`;
     const catalog = buildReststopShopItems(
       activeRestNode?.subType,
@@ -2748,6 +2773,7 @@ app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
       speciesId,
       level: Math.max(8, run.levelCap - 2),
       shiny: Boolean(profile.shinySafariSpeciesIds?.includes(speciesId)),
+      rng: createEncounterRng(`${run.seed}-s${run.stage}-${nodeId}-phone-${speciesId}`),
     });
 
     if (run.party.length < maxParty) {

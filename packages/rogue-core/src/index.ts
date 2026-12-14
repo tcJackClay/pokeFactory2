@@ -627,6 +627,19 @@ export function generateStagePath(
     }
   }
 
+  // 5. Assign deterministic per-node rngSeed (mirrors rogue_adventurepaths.c:211 & 1014-1015)
+  for (const node of allNodes) {
+    node.rngSeed = Math.floor(rng() * 0xffffffff) >>> 0;
+  }
+  const bossNode = allNodes.find((n) => n.roomType === 'BOSS');
+  if (bossNode && bossNode.rngSeed !== undefined) {
+    for (const node of allNodes) {
+      if (node.roomType === 'SIGN') {
+        node.rngSeed = bossNode.rngSeed;
+      }
+    }
+  }
+
   return allNodes;
 }
 
