@@ -6,6 +6,7 @@ import {
   applyExpGain,
   calcMaxHp,
   createRogueMon,
+  createRunTrainerPlan,
   evolveRogueMon,
   expForLevel,
   generateGameshowQuiz,
@@ -900,6 +901,11 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     ? starterDex?.types?.[0]
     : undefined;
   const schedule = createRunSchedule(runSeed);
+  const trainerPlan = createRunTrainerPlan({
+    seed: runSeed,
+    pokedexVariant: variant.key,
+    starterSpeciesId: resolvedStarterId,
+  });
 
   const now = new Date().toISOString();
   const initialLevelCap = Math.max(getLevelCapForStage(0), startLevel + 5);
@@ -919,6 +925,9 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     pokedexVariant: variant.key,
     evilTeamId: evilTeam.id,
     evilTeamNameZh: evilTeam.nameZh,
+    rivalTrainerId: trainerPlan.rivalTrainerId,
+    rivalBaseSpeciesIds: trainerPlan.rivalBaseSpeciesIds,
+    bossTrainerIds: trainerPlan.bossTrainerIds,
     initialStarterSpeciesId: resolvedStarterId,
     usedRandomStarter: Boolean(isTemporaryRandomStarter),
     labInitialSpeciesIds: Array.isArray(unchosenRandomStarterIds)
@@ -1209,6 +1218,9 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         seed: bossSeed,
         pokedexVariant: run.pokedexVariant,
         evilTeamId: run.evilTeamId,
+        rivalTrainerId: run.rivalTrainerId,
+        rivalBaseSpeciesIds: run.rivalBaseSpeciesIds,
+        bossTrainerId: run.bossTrainerIds?.[run.stage],
         stage: run.stage,
         levelCap: run.levelCap,
         diffBonus,
@@ -1459,6 +1471,8 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           seed: `${nodeSeed}-rival-gatekeeper`,
           pokedexVariant: run.pokedexVariant,
           evilTeamId: run.evilTeamId,
+          rivalTrainerId: run.rivalTrainerId,
+          rivalBaseSpeciesIds: run.rivalBaseSpeciesIds,
           stage: run.stage,
           levelCap: run.levelCap,
           softLevelCap: run.softLevelCap ?? run.levelCap,
@@ -1610,11 +1624,14 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         seed: effectiveSeed,
         pokedexVariant: run.pokedexVariant,
         evilTeamId: run.evilTeamId,
+        rivalTrainerId: run.rivalTrainerId,
+        rivalBaseSpeciesIds: run.rivalBaseSpeciesIds,
+        bossTrainerId: node.roomType === 'BOSS' ? run.bossTrainerIds?.[run.stage] : undefined,
         stage: run.stage,
         levelCap: run.levelCap,
         diffBonus,
         difficulty: run.difficulty,
-        roomType: node.roomType === 'MINIBOSS' ? 'TEAM_HIDEOUT' : node.roomType,
+        roomType: node.roomType === 'MINIBOSS' ? 'RIVAL' : node.roomType,
         doubles: isDoubles,
       });
 
@@ -1628,11 +1645,14 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         roomType: node.roomType,
         encounter: {
           kind: node.roomType === 'MINIBOSS' ? 'BOSS' : trEnc.kind,
-          enemyName: node.roomType === 'MINIBOSS' ? `劲敌强敌 · ${trEnc.enemyName}` : trEnc.enemyName,
+          enemyName: node.roomType === 'MINIBOSS' ? `劲敌强敌 · ${trEnc.enemyName.replace(/^劲敌 · /, '')}` : trEnc.enemyName,
           enemyTeam: trEnc.enemyTeam,
           doubles: isDoubles,
           trainerSprite: trEnc.trainerSprite,
           specialtyType: trEnc.specialtyType,
+          initialWeather: trEnc.initialWeather,
+          initialTerrain: trEnc.initialTerrain,
+          weatherLabelZh: trEnc.weatherLabelZh,
           rentalParty,
         },
       };

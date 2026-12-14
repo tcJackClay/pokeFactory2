@@ -198,6 +198,22 @@ export class RogueBattleSession {
     }
 
     this.injectInitialPartyState();
+    // Authentic Emerald Rogue Boss Opening Weather / Terrain (rogue_trainers.c:295-319)
+    if (config.initialWeather) {
+      try {
+        this.battle.field.setWeather(config.initialWeather as never);
+      } catch {
+        // ignore unsupported weather id
+      }
+    }
+    if (config.initialTerrain) {
+      try {
+        this.battle.field.setTerrain(config.initialTerrain as never);
+      } catch {
+        // ignore unsupported terrain id
+      }
+    }
+
     const firstEnemyName = getSpeciesZh(
       this.enemyParty[0]?.speciesId ?? '',
       this.enemyParty[0]?.name ?? '宝可梦'
@@ -208,6 +224,23 @@ export class RogueBattleSession {
         : `${config.enemyName} 发起了${this.doubles ? '双打' : ''}对战！`,
       'system'
     );
+    if (config.initialWeather || config.initialTerrain) {
+      const envNameMap: Record<string, string> = {
+        sunnyday: '大晴天',
+        raindance: '下雨',
+        sandstorm: '沙暴',
+        hail: '冰雹',
+        grassyterrain: '青草场地',
+        electricterrain: '电气场地',
+        psychicterrain: '精神场地',
+        mistyterrain: '薄雾场地',
+      };
+      const envZh =
+        envNameMap[config.initialWeather ?? ''] ??
+        envNameMap[config.initialTerrain ?? ''] ??
+        '特殊场地';
+      this.appendLog(`道馆领域展开：${envZh}生效！`, 'system');
+    }
     this.lastParsedLogIndex = this.battle.log.length;
   }
 

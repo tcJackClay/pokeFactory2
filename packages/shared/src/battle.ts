@@ -73,6 +73,8 @@ export interface BattleConfig {
   maxPartySize?: number;
   trainerSprite?: string;
   specialtyType?: string;
+  initialWeather?: string; // Showdown weather id: 'sunnyday' | 'raindance' | 'sandstorm' | 'hail'
+  initialTerrain?: string; // Showdown terrain id: 'grassyterrain' | 'electricterrain' | 'psychicterrain' | 'mistyterrain'
   activeCharms?: string[];
   activeCurses?: string[];
   formatId?: string;

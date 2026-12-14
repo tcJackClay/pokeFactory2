@@ -937,6 +937,11 @@ export function AdventureMapPage({
                     {stageBadge}
                   </span>
                   {enc.specialtyType && <TypeBadge type={enc.specialtyType} size="xs" />}
+                  {enc.weatherLabelZh && (
+                    <span className="rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
+                      {enc.weatherLabelZh}
+                    </span>
+                  )}
                 </div>
                 <div className="mt-1 flex items-baseline justify-between gap-2">
                   <h2 className="truncate text-lg font-black text-[var(--wf-ink)]">{enc.enemyName}</h2>
@@ -1215,6 +1220,8 @@ export function AdventureMapPage({
           maxPartySize: getMaxPartySize(run.activeCurses),
           trainerSprite: enc.trainerSprite,
           specialtyType: enc.specialtyType,
+          initialWeather: enc.initialWeather,
+          initialTerrain: enc.initialTerrain,
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
           expAll: run.configLab?.expAll ?? true,

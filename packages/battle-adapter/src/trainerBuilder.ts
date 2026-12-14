@@ -1,4 +1,4 @@
-import type { Species } from '@pkmn/dex';
+import { Dex, type Species } from '@pkmn/dex';
 import { getPokedexVariantByKey, getSpeciesZh, getTypeZh, TRAINERS } from '@rogue/assets';
 import type { DifficultyPreset, NodeEventOption, RogueMonInstance, TrainerDefinition } from '@rogue/shared';
 import {
@@ -6,8 +6,9 @@ import {
   getAllBattleCompatibleSpecies,
   getStageRegularPool,
   getVariantSpeciesPools,
+  isLegendaryOrMythicalSpecies,
 } from './encounters.js';
-import { createRogueMon } from './monFactory.js';
+import { createRogueMon, isSimBattleSpecies } from './monFactory.js';
 
 const BOSS_TACTICAL_ITEMS = [
   'Leftovers',
@@ -286,6 +287,425 @@ function pickFrom<T>(arr: T[], rng: () => number): T {
   return arr[Math.floor(rng() * arr.length)];
 }
 
+/**
+ * Authentic signature Ace base-species lines for iconic Gym Leaders, Elite Four, and Champions
+ * across Kanto through Paldea & Emerald Rogue protagonists.
+ */
+const BOSS_SIGNATURE_ACE_MAP: Record<string, string> = {
+  // Kanto
+  kanto_brock: 'onix',
+  kanto_misty: 'staryu',
+  kanto_lt_surge: 'pikachu',
+  kanto_erika: 'oddish',
+  kanto_koga: 'koffing',
+  kanto_sabrina: 'abra',
+  kanto_blaine: 'growlithe',
+  kanto_giovanni: 'rhyhorn',
+  kanto_lorelei: 'lapras',
+  kanto_bruno: 'machop',
+  kanto_agatha: 'gastly',
+  kanto_lance: 'dratini',
+  kanto_prof_oak: 'bulbasaur',
+  // Johto
+  johto_falkner: 'pidgey',
+  johto_bugsy: 'scyther',
+  johto_whitney: 'miltank',
+  johto_morty: 'gastly',
+  johto_chuck: 'poliwag',
+  johto_jasmine: 'onix',
+  johto_pryce: 'swinub',
+  johto_clair: 'horsea',
+  johto_will: 'natu',
+  johto_koga: 'zubat',
+  johto_bruno: 'machop',
+  johto_karen: 'houndour',
+  johto_lance: 'dratini',
+  // Hoenn
+  hoenn_roxanne: 'nosepass',
+  hoenn_brawly: 'makuhita',
+  hoenn_wattson: 'magnemite',
+  hoenn_flannery: 'torkoal',
+  hoenn_norman: 'slakoth',
+  hoenn_winona: 'swablu',
+  hoenn_liza: 'solrock',
+  hoenn_juan: 'horsea',
+  hoenn_sidney: 'absol',
+  hoenn_phoebe: 'duskull',
+  hoenn_glacia: 'snorunt',
+  hoenn_drake: 'bagon',
+  hoenn_wallace: 'feebas',
+  hoenn_steven: 'beldum',
+  // Sinnoh
+  sinnoh_roark: 'cranidos',
+  sinnoh_gardenia: 'roselia',
+  sinnoh_maylene: 'riolu',
+  sinnoh_crasher_wake: 'buizel',
+  sinnoh_fantina: 'misdreavus',
+  sinnoh_byron: 'shieldon',
+  sinnoh_candice: 'snover',
+  sinnoh_volkner: 'shinx',
+  sinnoh_aaron: 'skorupi',
+  sinnoh_bertha: 'hippopotas',
+  sinnoh_flint: 'chimchar',
+  sinnoh_lucian: 'bronzor',
+  sinnoh_cynthia: 'gible',
+  // Unova
+  unova_cress: 'panpour',
+  unova_chili: 'pansear',
+  unova_cilan: 'pansage',
+  unova_lenora: 'lillipup',
+  unova_burgh: 'sewaddle',
+  unova_elesa: 'blitzle',
+  unova_clay: 'drilbur',
+  unova_skyla: 'ducklett',
+  unova_brycen: 'cubchoo',
+  unova_drayden: 'axew',
+  unova_roxie: 'venipede',
+  unova_marlon: 'frillish',
+  unova_shauntal: 'litwick',
+  unova_marshal: 'timburr',
+  unova_grimsley: 'pawniard',
+  unova_caitlin: 'solosis',
+  unova_alder: 'larvesta',
+  unova_iris: 'axew',
+  // Kalos
+  kalos_viola: 'surskit',
+  kalos_grant: 'tyrunt',
+  kalos_korrina: 'riolu',
+  kalos_ramos: 'skiddo',
+  kalos_clemont: 'helioptile',
+  kalos_valerie: 'eevee',
+  kalos_olympia: 'espurr',
+  kalos_wulfric: 'bergmite',
+  kalos_malva: 'fletchling',
+  kalos_siebold: 'binacle',
+  kalos_wikstrom: 'honedge',
+  kalos_drasna: 'noibat',
+  kalos_diantha: 'ralts',
+  // Alola
+  alola_hala: 'crabrawler',
+  alola_olivia: 'rockruff',
+  alola_nanu: 'meowth',
+  alola_hapu: 'mudbray',
+  alola_ilima: 'yungoos',
+  alola_lana: 'wishiwashi',
+  alola_kiawe: 'salandit',
+  alola_mallow: 'bounsweet',
+  alola_sophocles: 'togedemaru',
+  alola_acerola: 'sandygast',
+  alola_mina: 'cutiefly',
+  alola_kahili: 'pikipek',
+  alola_molayne: 'diglett',
+  alola_prof_kukui: 'rockruff',
+  // Galar
+  galar_milo: 'gossifleur',
+  galar_nessa: 'chewtle',
+  galar_kabu: 'sizzlipede',
+  galar_bea: 'machop',
+  galar_allister: 'gastly',
+  galar_opal: 'milcery',
+  galar_gordie: 'rolycoly',
+  galar_melony: 'lapras',
+  galar_piers: 'zigzagoon',
+  galar_raihan: 'duraludon',
+  galar_leon: 'charmander',
+  // Paldea
+  paldea_katy: 'teddiursa',
+  paldea_brassius: 'smoliv',
+  paldea_iono: 'tadbulb',
+  paldea_kofu: 'veluza',
+  paldea_larry: 'dunsparce',
+  paldea_ryme: 'greavard',
+  paldea_tulip: 'flittle',
+  paldea_grusha: 'cetoddle',
+  paldea_rika: 'wooper',
+  paldea_poppy: 'tinkatink',
+  paldea_larry_2: 'starly',
+  paldea_hassel: 'frigibax',
+  paldea_geeta: 'glimmet',
+  // Rogue Protagonists
+  rogue_red: 'pikachu',
+  rogue_leaf: 'bulbasaur',
+  rogue_ethan: 'cyndaquil',
+  rogue_lyra: 'chikorita',
+  rogue_brendan: 'treecko',
+  rogue_may: 'torchic',
+  rogue_lucas: 'turtwig',
+  rogue_dawn: 'piplup',
+  rogue_cynthia: 'gible',
+};
+
+/**
+ * Fallback type affinities for CLASS_ROUTE trainers whose typeAssignment is NONE,
+ * mirroring GBA Emerald Rogue trainer class theming.
+ */
+const ROUTE_CLASS_TYPE_FALLBACK: Record<string, string[]> = {
+  TRAINER_CLASS_KINDLER: ['Fire'],
+  TRAINER_CLASS_TUBER_M: ['Water'],
+  TRAINER_CLASS_TUBER_F: ['Water'],
+  TRAINER_CLASS_EXPERT: ['Fighting'],
+  TRAINER_CLASS_TRIATHLETE: ['Electric', 'Water'],
+  TRAINER_CLASS_BEAUTY: ['Fairy', 'Water'],
+  TRAINER_CLASS_TEAM_ROCKET: ['Poison', 'Dark'],
+  TRAINER_CLASS_BUG_CATCHER: ['Bug'],
+  TRAINER_CLASS_FISHERMAN: ['Water'],
+  TRAINER_CLASS_HIKER: ['Rock', 'Ground'],
+  TRAINER_CLASS_BIRD_KEEPER: ['Flying'],
+  TRAINER_CLASS_BLACK_BELT: ['Fighting'],
+  TRAINER_CLASS_HEX_MANIAC: ['Ghost'],
+  TRAINER_CLASS_PSYCHIC: ['Psychic'],
+  TRAINER_CLASS_DRAGON_TAMER: ['Dragon'],
+  TRAINER_CLASS_RUIN_MANIAC: ['Rock', 'Ground'],
+  TRAINER_CLASS_BIKER: ['Poison'],
+};
+
+const ROUTE_CLASS_TITLE_ZH: Record<string, string> = {
+  TRAINER_CLASS_BUG_CATCHER: '捕虫少年',
+  TRAINER_CLASS_FISHERMAN: '垂钓者',
+  TRAINER_CLASS_HIKER: '登山男',
+  TRAINER_CLASS_BIRD_KEEPER: '养鸟人',
+  TRAINER_CLASS_BLACK_BELT: '空手道王',
+  TRAINER_CLASS_HEX_MANIAC: '灵异迷',
+  TRAINER_CLASS_PSYCHIC: '超能力者',
+  TRAINER_CLASS_DRAGON_TAMER: '驯龙师',
+  TRAINER_CLASS_RUIN_MANIAC: '遗迹狂',
+  TRAINER_CLASS_BIKER: '暴走族',
+  TRAINER_CLASS_KINDLER: '玩火艺人',
+  TRAINER_CLASS_BEAUTY: '大姐姐',
+  TRAINER_CLASS_EXPERT: '达人',
+  TRAINER_CLASS_COOLTRAINER: '精英训练家',
+  TRAINER_CLASS_PKMN_BREEDER: '培育家',
+};
+
+export function resolveRouteTrainerPreferredTypes(trainer?: TrainerDefinition | null): string[] {
+  if (!trainer) return [];
+  const direct = normalizeDexTypeName(trainer.typeAssignment);
+  if (direct) return [direct];
+  return ROUTE_CLASS_TYPE_FALLBACK[trainer.trainerClass] ?? [];
+}
+
+/**
+ * Authentic Emerald Rogue 2.0 Boss Opening Weather / Terrain
+ * (mirrors Rogue_GetTrainerWeather in src/rogue_trainers.c:295-319 & gRogueTypeWeatherTable in src/data/rogue_trainers.h:11-35).
+ */
+export function resolveBossInitialEnvironment(
+  specialtyType: string | undefined,
+  difficulty: DifficultyPreset,
+  stage: number
+): { initialWeather?: string; initialTerrain?: string; weatherLabelZh?: string } {
+  if (!specialtyType) return {};
+  if (difficulty === 'EASY') return {};
+  if (difficulty === 'AVERAGE' && stage < 4) return {};
+  if (difficulty === 'HARD' && stage < 2) return {};
+
+  switch (specialtyType) {
+    case 'Fire':
+      return { initialWeather: 'sunnyday', weatherLabelZh: '大晴天' };
+    case 'Water':
+      return { initialWeather: 'raindance', weatherLabelZh: '下雨' };
+    case 'Rock':
+    case 'Ground':
+    case 'Steel':
+      return { initialWeather: 'sandstorm', weatherLabelZh: '沙暴' };
+    case 'Ice':
+      return { initialWeather: 'hail', weatherLabelZh: '冰雹' };
+    case 'Grass':
+      return { initialTerrain: 'grassyterrain', weatherLabelZh: '青草场地' };
+    case 'Electric':
+      return { initialTerrain: 'electricterrain', weatherLabelZh: '电气场地' };
+    case 'Psychic':
+      return { initialTerrain: 'psychicterrain', weatherLabelZh: '精神场地' };
+    case 'Fairy':
+      return { initialTerrain: 'mistyterrain', weatherLabelZh: '薄雾场地' };
+    default:
+      return {};
+  }
+}
+
+/**
+ * Evolves a base species along its real @pkmn/dex evolutionary chain to match
+ * the target stage & level (used for persistent Rival growth & Boss signature Aces).
+ */
+export function evolveSpeciesForStage(baseSpeciesId: string, targetLevel: number, stage: number): Species | null {
+  let cur = Dex.species.get(baseSpeciesId);
+  if (!cur.exists) return null;
+  const maxSteps = stage <= 1 ? 0 : stage <= 4 ? 1 : 2;
+  let steps = 0;
+
+  while (steps < maxSteps && cur.evos && cur.evos.length > 0) {
+    const candidates = cur.evos
+      .map((name) => Dex.species.get(name))
+      .filter((s) => s.exists && isSimBattleSpecies(s.id) && !s.isNonstandard);
+    if (candidates.length === 0) break;
+    const next = candidates[0];
+    const reqLevel = next.evoLevel ?? (steps === 0 ? 18 : 36);
+    if (targetLevel >= reqLevel || stage >= (steps === 0 ? 3 : 6)) {
+      cur = next;
+      steps += 1;
+    } else {
+      break;
+    }
+  }
+  return cur;
+}
+
+const COUNTER_TYPE_MAP: Record<string, string[]> = {
+  Fire: ['Water', 'Rock', 'Ground'],
+  Water: ['Grass', 'Electric'],
+  Grass: ['Fire', 'Flying', 'Ice'],
+  Electric: ['Ground'],
+  Normal: ['Fighting'],
+  Rock: ['Water', 'Grass', 'Fighting'],
+  Ground: ['Water', 'Grass', 'Ice'],
+  Fighting: ['Flying', 'Psychic', 'Fairy'],
+  Psychic: ['Dark', 'Ghost', 'Bug'],
+  Ghost: ['Dark', 'Ghost'],
+  Dark: ['Fighting', 'Fairy', 'Bug'],
+  Dragon: ['Ice', 'Fairy', 'Dragon'],
+  Steel: ['Fire', 'Fighting', 'Ground'],
+  Ice: ['Fire', 'Fighting', 'Rock'],
+  Bug: ['Fire', 'Flying', 'Rock'],
+  Poison: ['Ground', 'Psychic'],
+  Flying: ['Electric', 'Rock', 'Ice'],
+  Fairy: ['Steel', 'Poison'],
+};
+
+/**
+ * Pre-generates a full authentic Emerald Rogue 2.0 Run Trainer Plan at embark:
+ * 1. Persistent Rival trainer ID (locked for all route gatekeepers & Stage 13 Final Boss)
+ * 2. Persistent 6-mon Rival base-species roster (slot 0 counters player starter; evolves over stages)
+ * 3. Pre-assigned 14-stage Boss lineup [0..13] with strict Gym 1–8 trainer & type deduplication
+ *    (mirrors Rogue_ChooseBossTrainersForNewAdventure & Rogue_ChooseRivalTrainerForNewAdventure
+ *    in src/rogue_trainers.c:1065-1195).
+ */
+export function createRunTrainerPlan(params: {
+  seed: string;
+  pokedexVariant?: string;
+  starterSpeciesId?: string;
+}): {
+  rivalTrainerId: string;
+  rivalBaseSpeciesIds: string[];
+  bossTrainerIds: string[];
+} {
+  const rng = createEncounterRng(`${params.seed}-run-trainer-plan`);
+  const variant = getPokedexVariantByKey(params.pokedexVariant);
+  const pools = getVariantSpeciesPools(variant.key);
+  const regionalFlag = `REGION_${variant.regionKey}`;
+
+  // 1. Choose 1 persistent Rival for the entire run
+  const rivalPool = TRAINERS.filter((t) => t.trainerFlags.includes('CLASS_RIVAL'));
+  const regionalRivals = rivalPool.filter((t) => t.trainerFlags.includes(regionalFlag));
+  const pickedRival =
+    regionalRivals.length > 0 && rng() < 0.7
+      ? pickFrom(regionalRivals, rng)
+      : rivalPool.length > 0
+        ? pickFrom(rivalPool, rng)
+        : null;
+  const rivalTrainerId = pickedRival?.id ?? 'hoenn_wally';
+
+  // 2. Build persistent 6-mon base-species roster for the Rival
+  const baseEvolvable = pools.allRegular.filter(
+    (s) => !s.prevo && Boolean(s.evos?.length) && !isLegendaryOrMythicalSpecies(s)
+  );
+  const rosterPool = baseEvolvable.length >= 12 ? baseEvolvable : pools.allRegular;
+  const starterDex = params.starterSpeciesId ? Dex.species.get(params.starterSpeciesId) : null;
+  const counterTypes = starterDex?.exists ? (COUNTER_TYPE_MAP[starterDex.types[0]] ?? []) : [];
+
+  const rivalBaseList: Species[] = [];
+  const usedBaseIds = new Set<string>(params.starterSpeciesId ? [params.starterSpeciesId] : []);
+  const usedPrimaryTypes = new Set<string>();
+
+  if (counterTypes.length > 0) {
+    const counterCandidates = rosterPool.filter(
+      (s) => !usedBaseIds.has(s.id) && s.types.some((t) => counterTypes.includes(t))
+    );
+    if (counterCandidates.length > 0) {
+      const counterSp = pickFrom(counterCandidates, rng);
+      rivalBaseList.push(counterSp);
+      usedBaseIds.add(counterSp.id);
+      usedPrimaryTypes.add(counterSp.types[0]);
+    }
+  }
+
+  let guard = 0;
+  while (rivalBaseList.length < 6 && guard++ < 120) {
+    const sp = pickFrom(rosterPool, rng);
+    if (usedBaseIds.has(sp.id)) continue;
+    if (usedPrimaryTypes.has(sp.types[0]) && guard < 70) continue;
+    rivalBaseList.push(sp);
+    usedBaseIds.add(sp.id);
+    usedPrimaryTypes.add(sp.types[0]);
+  }
+  const rivalBaseSpeciesIds = rivalBaseList.map((s) => s.id);
+
+  // 3. Pre-assign 14-stage Bosses [0..13] with strict Gym 1–8 deduplication & Stage 13 Rival Final Boss
+  const bossTrainerIds: string[] = [];
+  const usedGymIds = new Set<string>();
+  const usedGymTypes = new Set<string>();
+  const usedEliteIds = new Set<string>();
+  const usedEliteTypes = new Set<string>();
+
+  for (let stage = 0; stage < 14; stage++) {
+    // Authentic GBA rogue_trainers.c:1076-1079 — Stage 13 (True Final Boss) is ALWAYS the persistent Rival
+    if (stage === 13) {
+      bossTrainerIds.push(rivalTrainerId);
+      continue;
+    }
+
+    const targetClassFlag =
+      stage < 8 ? `BOSS_GYM_${stage + 1}` : stage < 12 ? `BOSS_ELITE_${stage - 7}` : 'BOSS_CHAMP';
+
+    let candidates = TRAINERS.filter((t) => {
+      if (!t.trainerFlags.includes('CLASS_BOSS')) return false;
+      if (stage >= 8 && stage < 12) {
+        return t.classFlags.includes(targetClassFlag) || t.classFlags.includes('BOSS_ANY_ELITE');
+      }
+      return t.classFlags.includes(targetClassFlag);
+    });
+    if (candidates.length === 0) {
+      candidates = TRAINERS.filter((t) => t.trainerFlags.includes('CLASS_BOSS'));
+    }
+
+    const idHistory = stage < 8 ? usedGymIds : usedEliteIds;
+    const typeHistory = stage < 8 ? usedGymTypes : usedEliteTypes;
+
+    // Filter out already-used trainers & duplicate specialty types in this tier
+    let deduped = candidates.filter((t) => {
+      if (idHistory.has(t.id)) return false;
+      const ty = normalizeDexTypeName(t.typeAssignment);
+      if (ty && typeHistory.has(ty)) return false;
+      return true;
+    });
+    // Fallback: relax stage-slot flag to any Gym Leader of an unused type before allowing duplicate types
+    if (deduped.length === 0 && stage < 8) {
+      deduped = TRAINERS.filter((t) => {
+        if (!t.trainerFlags.includes('CLASS_BOSS')) return false;
+        if (!t.classFlags.some((f) => f.startsWith('BOSS_GYM_'))) return false;
+        if (idHistory.has(t.id)) return false;
+        const ty = normalizeDexTypeName(t.typeAssignment);
+        return !ty || !typeHistory.has(ty);
+      });
+    }
+    if (deduped.length === 0) {
+      deduped = candidates.filter((t) => !idHistory.has(t.id));
+    }
+    if (deduped.length === 0) {
+      deduped = candidates;
+    }
+
+    const regionalMatches = deduped.filter((t) => t.trainerFlags.includes(regionalFlag));
+    const chosen =
+      regionalMatches.length > 0 && rng() < 0.7 ? pickFrom(regionalMatches, rng) : pickFrom(deduped, rng);
+
+    bossTrainerIds.push(chosen.id);
+    idHistory.add(chosen.id);
+    const chosenType = normalizeDexTypeName(chosen.typeAssignment);
+    if (chosenType) typeHistory.add(chosenType);
+  }
+
+  return { rivalTrainerId, rivalBaseSpeciesIds, bossTrainerIds };
+}
+
 function selectTypedSpeciesTeam(opts: {
   pokedexVariant?: string;
   stage: number;
@@ -409,6 +829,9 @@ export interface TrainerEncounterParams {
   seed: string;
   pokedexVariant?: string;
   evilTeamId?: string;
+  rivalTrainerId?: string;
+  rivalBaseSpeciesIds?: string[];
+  bossTrainerId?: string;
   stage: number;
   levelCap: number;
   softLevelCap?: number;
@@ -425,6 +848,9 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
   enemyTeam: RogueMonInstance[];
   trainerSprite: string;
   specialtyType?: string;
+  initialWeather?: string;
+  initialTerrain?: string;
+  weatherLabelZh?: string;
 } {
   const rng = createEncounterRng(params.seed);
   const variant = getPokedexVariantByKey(params.pokedexVariant);
@@ -502,6 +928,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
   if (params.roomType === 'ROUTE_TRAINER') {
     const routeTrainers = TRAINERS.filter((t) => t.trainerFlags.includes('CLASS_ROUTE'));
     const picked = routeTrainers.length > 0 ? pickFrom(routeTrainers, rng) : null;
+    const preferredTypes = resolveRouteTrainerPreferredTypes(picked);
     const teamSize = calculateAuthenticTrainerTeamSize({
       difficulty,
       stage: params.stage,
@@ -513,7 +940,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       pokedexVariant: params.pokedexVariant,
       stage: params.stage,
       teamSize,
-      preferredTypes: [],
+      preferredTypes,
       isBoss: false,
       rng,
     });
@@ -541,49 +968,81 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       });
     });
 
+    const classPrefix = picked ? ROUTE_CLASS_TITLE_ZH[picked.trainerClass] : undefined;
+    const displayName = picked
+      ? classPrefix
+        ? `${classPrefix} · ${picked.nameZh}`
+        : picked.nameZh
+      : '探索训练家';
+
     return {
       kind: 'TRAINER',
-      enemyName: picked?.nameZh ?? '探索训练家',
+      enemyName: displayName,
       enemyTeam,
       trainerSprite: resolveTrainerSpriteSlug(picked, 'acetrainer'),
+      specialtyType: preferredTypes[0],
     };
   }
 
-  if (params.roomType === 'RIVAL') {
+  if (params.roomType === 'RIVAL' || (params.roomType === 'BOSS' && params.stage >= 13 && params.rivalTrainerId)) {
+    const isFinalBossRival = params.roomType === 'BOSS' && params.stage >= 13;
     const rivalPool = TRAINERS.filter((t) => t.trainerFlags.includes('CLASS_RIVAL'));
-    const picked = rivalPool.length > 0 ? pickFrom(rivalPool, rng) : null;
+    const picked =
+      (params.rivalTrainerId ? TRAINERS.find((t) => t.id === params.rivalTrainerId) : null) ??
+      (rivalPool.length > 0 ? pickFrom(rivalPool, rng) : null);
     const teamSize = calculateAuthenticTrainerTeamSize({
       difficulty,
       stage: params.stage,
-      role: 'RIVAL',
+      role: isFinalBossRival ? 'BOSS' : 'RIVAL',
       doubles: params.doubles,
       rng,
     });
-    const speciesList = selectTypedSpeciesTeam({
-      pokedexVariant: params.pokedexVariant,
-      stage: params.stage,
-      teamSize,
-      preferredTypes: [],
-      isBoss: true,
-      rng,
-    });
+    const baseLvl = isFinalBossRival
+      ? Math.min(100, Math.max(96, params.levelCap - 1 + params.diffBonus))
+      : calculateAuthenticRivalLevel(params.softLevelCap ?? params.levelCap, params.diffBonus);
+
+    // Evolve persistent Rival roster for current stage & level
+    let speciesList: Species[] = [];
+    if (params.rivalBaseSpeciesIds && params.rivalBaseSpeciesIds.length > 0) {
+      const evolved = params.rivalBaseSpeciesIds
+        .slice(0, teamSize)
+        .map((baseId) => evolveSpeciesForStage(baseId, baseLvl, params.stage))
+        .filter((s): s is Species => Boolean(s));
+      speciesList = evolved;
+    }
+    if (speciesList.length < teamSize) {
+      const fill = selectTypedSpeciesTeam({
+        pokedexVariant: params.pokedexVariant,
+        stage: params.stage,
+        teamSize: teamSize - speciesList.length,
+        preferredTypes: [],
+        isBoss: true,
+        rng,
+      });
+      const seen = new Set(speciesList.map((s) => s.id));
+      for (const sp of fill) {
+        if (!seen.has(sp.id)) {
+          speciesList.push(sp);
+          seen.add(sp.id);
+        }
+      }
+    }
+    // Place strongest evolved mon (or rival starter at Stage 13) in Ace slot
+    speciesList.sort((a, b) => a.bst - b.bst);
+
     const fixedIv = calculateAuthenticTrainerFixedIv({
       difficulty,
       stage: params.stage,
       isKeyTrainer: true,
     });
     const useValidNature = shouldUseValidNature(difficulty, params.stage, true);
-    const baseLvl = calculateAuthenticRivalLevel(
-      params.softLevelCap ?? params.levelCap,
-      params.diffBonus
-    );
     const enemyTeam = speciesList.map((sp, idx) => {
       const isAce = idx === speciesList.length - 1;
       const shouldHold =
-        difficulty === 'BRUTAL' || (params.stage >= 3 && isAce) || params.stage >= 8;
+        isFinalBossRival || difficulty === 'BRUTAL' || (params.stage >= 3 && isAce) || params.stage >= 8;
       return createRogueMon({
         speciesId: sp.id,
-        level: Math.min(100, baseLvl + (isAce ? 1 : 0)),
+        level: Math.min(100, baseLvl + (isAce ? 2 : 0)),
         item: shouldHold ? pickFrom(itemPool, rng) : '',
         nature: useValidNature ? pickOptimalNatureForSpecies(sp, rng) : undefined,
         fixedIv,
@@ -592,10 +1051,13 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
     });
 
     return {
-      kind: 'TRAINER',
-      enemyName: `劲敌 · ${picked?.nameZh ?? '劲敌'}`,
+      kind: isFinalBossRival ? 'BOSS' : 'TRAINER',
+      enemyName: isFinalBossRival
+        ? `最终劲敌战 · ${picked?.nameZh ?? '劲敌'}`
+        : `劲敌 · ${picked?.nameZh ?? '劲敌'}`,
       enemyTeam,
       trainerSprite: resolveTrainerSpriteSlug(picked, 'rival'),
+      specialtyType: speciesList[speciesList.length - 1]?.types[0],
     };
   }
 
@@ -647,23 +1109,29 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
         ? `BOSS_ELITE_${params.stage - 7}`
         : 'BOSS_CHAMP';
 
-  let bossCandidates = TRAINERS.filter((t) => {
-    if (!t.trainerFlags.includes('CLASS_BOSS')) return false;
-    if (params.stage >= 8 && params.stage < 12) {
-      return t.classFlags.includes(targetClassFlag) || t.classFlags.includes('BOSS_ANY_ELITE');
+  // Prefer pre-assigned deduplicated Boss trainer ID from run.bossTrainerIds when available
+  let pickedBoss = params.bossTrainerId
+    ? TRAINERS.find((t) => t.id === params.bossTrainerId) ?? null
+    : null;
+
+  if (!pickedBoss) {
+    let bossCandidates = TRAINERS.filter((t) => {
+      if (!t.trainerFlags.includes('CLASS_BOSS')) return false;
+      if (params.stage >= 8 && params.stage < 12) {
+        return t.classFlags.includes(targetClassFlag) || t.classFlags.includes('BOSS_ANY_ELITE');
+      }
+      return t.classFlags.includes(targetClassFlag);
+    });
+
+    if (bossCandidates.length === 0) {
+      bossCandidates = TRAINERS.filter((t) => t.trainerFlags.includes('CLASS_BOSS'));
     }
-    return t.classFlags.includes(targetClassFlag);
-  });
 
-  if (bossCandidates.length === 0) {
-    bossCandidates = TRAINERS.filter((t) => t.trainerFlags.includes('CLASS_BOSS'));
+    const regionalFlag = `REGION_${variant.regionKey}`;
+    const regionalMatches = bossCandidates.filter((t) => t.trainerFlags.includes(regionalFlag));
+    pickedBoss =
+      regionalMatches.length > 0 && rng() < 0.7 ? pickFrom(regionalMatches, rng) : pickFrom(bossCandidates, rng);
   }
-
-  // Prefer matching region trainers when player chose a specific regional Pokédex (70% regional bias)
-  const regionalFlag = `REGION_${variant.regionKey}`;
-  const regionalMatches = bossCandidates.filter((t) => t.trainerFlags.includes(regionalFlag));
-  const pickedBoss =
-    regionalMatches.length > 0 && rng() < 0.7 ? pickFrom(regionalMatches, rng) : pickFrom(bossCandidates, rng);
 
   const specialtyType = normalizeDexTypeName(pickedBoss?.typeAssignment);
   const teamSize = calculateAuthenticTrainerTeamSize({
@@ -683,13 +1151,30 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
     rng,
   });
 
+  // Bind iconic signature Ace species (evolved to current stage & level) into the final Ace slot
+  const baseBossLevel = Math.max(10, params.levelCap - 1 + params.diffBonus);
+  const sigBaseId = pickedBoss ? BOSS_SIGNATURE_ACE_MAP[pickedBoss.id] : undefined;
+  if (sigBaseId) {
+    const evolvedAce = evolveSpeciesForStage(sigBaseId, baseBossLevel + 2, params.stage);
+    if (evolvedAce && isSimBattleSpecies(evolvedAce.id)) {
+      const existingIdx = speciesList.findIndex((s) => s.id === evolvedAce.id);
+      if (existingIdx >= 0) {
+        const [found] = speciesList.splice(existingIdx, 1);
+        speciesList.push(found);
+      } else if (speciesList.length > 0) {
+        speciesList[speciesList.length - 1] = evolvedAce;
+      } else {
+        speciesList.push(evolvedAce);
+      }
+    }
+  }
+
   const fixedIv = calculateAuthenticTrainerFixedIv({
     difficulty,
     stage: params.stage,
     isKeyTrainer: true,
   });
   const useValidNature = shouldUseValidNature(difficulty, params.stage, true);
-  const baseBossLevel = Math.max(10, params.levelCap - 1 + params.diffBonus);
   const enemyTeam = speciesList.map((sp, idx) => {
     const isAce = idx === speciesList.length - 1;
     const shouldHoldItem =
@@ -709,6 +1194,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
   });
 
   const resolvedSpecialty = specialtyType ?? speciesList[speciesList.length - 1]?.types[0];
+  const env = resolveBossInitialEnvironment(resolvedSpecialty, difficulty, params.stage);
   const typeLabel = resolvedSpecialty ? `（${getTypeZh(resolvedSpecialty)}系）` : '';
   const stageTitle =
     params.stage < 8
@@ -723,6 +1209,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
     enemyTeam,
     trainerSprite: resolveTrainerSpriteSlug(pickedBoss, 'acetrainer'),
     specialtyType: resolvedSpecialty,
+    ...env,
   };
 }
 

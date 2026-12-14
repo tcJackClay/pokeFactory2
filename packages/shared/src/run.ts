@@ -71,6 +71,9 @@ export interface RunState {
   pokedexVariant?: string;
   evilTeamId?: string;
   evilTeamNameZh?: string;
+  rivalTrainerId?: string;
+  rivalBaseSpeciesIds?: string[];
+  bossTrainerIds?: string[];
   initialStarterSpeciesId?: string;
   usedRandomStarter?: boolean;
   labInitialSpeciesIds?: string[];
@@ -409,6 +412,9 @@ export interface EnterNodeResponse {
     doubles: boolean;
     trainerSprite?: string;
     specialtyType?: string;
+    initialWeather?: string;
+    initialTerrain?: string;
+    weatherLabelZh?: string;
     rentalParty?: RogueMonInstance[]; // For BATTLE_SIM zero-risk rental battles
     catchingContest?: boolean; // For CATCHING_CONTEST special bonus
   };

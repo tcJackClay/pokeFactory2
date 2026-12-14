@@ -327,12 +327,12 @@ export function AdventurePathMap({
     return set;
   }, [selectableNodeIds, nodeMap]);
 
-  // Layout geometry tuned for 390px mobile portrait (zero horizontal scroll or zoom required)
+  // Layout geometry tuned for 390px mobile portrait (tall balanced tiles, zero horizontal scroll)
   const MAP_W = 354;
   const TRACK_X = [56, 177, 298] as const;
-  const ROW_H = 88;
-  const PAD_TOP = 46;
-  const PAD_BOTTOM = 40;
+  const ROW_H = 108;
+  const PAD_TOP = 54;
+  const PAD_BOTTOM = 48;
   const totalLayers = Math.max(1, layers.length);
   const MAP_H = PAD_TOP + PAD_BOTTOM + (totalLayers - 1) * ROW_H;
 
@@ -743,7 +743,7 @@ export function AdventurePathMap({
                     handleNodeTap(node);
                   }}
                   style={{ left: pos.x, top: pos.y }}
-                  className={`absolute flex w-[204px] -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-2 rounded-2xl border-2 px-3.5 py-2.5 transition active:scale-[0.98] ${
+                  className={`absolute flex w-[216px] -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-2 rounded-2xl border-2 px-4 py-3 transition active:scale-[0.98] ${
                     isSelectable
                       ? 'z-20 border-[#f59e0b] bg-[var(--wf-bg-panel)] shadow-[0_6px_18px_rgba(245,158,11,0.34)] ring-4 ring-[#fbbf24]/35'
                       : isSelected
@@ -751,7 +751,7 @@ export function AdventurePathMap({
                         : 'z-10 border-[#fcd34d] bg-[var(--wf-bg-panel)] shadow-sm'
                   }`}
                 >
-                  <Crown className="h-5 w-5 shrink-0 text-[#f59e0b]" />
+                  <Crown className="h-6 w-6 shrink-0 text-[#f59e0b]" />
                   <span className="truncate whitespace-nowrap text-xs font-black text-[var(--wf-ink)]">
                     {bossTitle}
                   </span>
@@ -838,7 +838,7 @@ export function AdventurePathMap({
                           ? '#cbd5e1'
                           : borderHex,
                 }}
-                className={`absolute flex w-[98px] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1 rounded-2xl border-2 bg-[var(--wf-bg-panel)] px-1.5 py-2 text-center transition active:scale-95 ${
+                className={`absolute flex w-[88px] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1.5 rounded-2xl border-2 bg-[var(--wf-bg-panel)] px-1.5 py-2.5 text-center transition active:scale-95 ${
                   isSelectable
                     ? 'z-20 shadow-[0_6px_16px_rgba(31,195,179,0.28)] ring-4 ring-[#1fc3b3]/25'
                     : isSelected
@@ -871,8 +871,8 @@ export function AdventurePathMap({
                 )}
 
                 {/* Bare Room Icon (No Nested Box) */}
-                <div className="flex h-7 w-7 items-center justify-center">
-                  {renderRoomIcon(node, 'h-6 w-6')}
+                <div className="flex h-8 w-8 items-center justify-center">
+                  {renderRoomIcon(node, 'h-7 w-7')}
                 </div>
 
                 {/* Single-Row Crisp Label */}
