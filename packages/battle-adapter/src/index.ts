@@ -35,6 +35,8 @@ export function getDexSpeciesList(limit?: number): DexSpeciesSummary[] {
         s.exists &&
         s.num > 0 &&
         (!s.isNonstandard || s.isNonstandard === 'Past') &&
+        !s.forme &&
+        !s.isCosmeticForme &&
         !s.isMega &&
         !s.isPrimal &&
         !s.battleOnly

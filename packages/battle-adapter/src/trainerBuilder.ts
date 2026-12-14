@@ -1,5 +1,11 @@
 import { Dex, type Species } from '@pkmn/dex';
-import { getPokedexVariantByKey, getSpeciesZh, getTypeZh, TRAINERS } from '@rogue/assets';
+import {
+  getPokedexVariantByKey,
+  getSpeciesZh,
+  getTypeZh,
+  resolveLocalTrainerSpriteKey,
+  TRAINERS,
+} from '@rogue/assets';
 import type { DifficultyPreset, NodeEventOption, RogueMonInstance, TrainerDefinition } from '@rogue/shared';
 import {
   createEncounterRng,
@@ -273,14 +279,8 @@ function normalizeDexTypeName(rawType?: string): string | undefined {
 }
 
 export function resolveTrainerSpriteSlug(trainer?: TrainerDefinition | null, fallback = 'acetrainer'): string {
-  if (!trainer) return fallback;
-  const rawKey = trainer.name.toLowerCase().trim();
-  const snakeKey = rawKey.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-  if (SHOWDOWN_TRAINER_SPRITE_OVERRIDES[snakeKey]) {
-    return SHOWDOWN_TRAINER_SPRITE_OVERRIDES[snakeKey];
-  }
-  const clean = rawKey.replace(/[^a-z0-9]/g, '');
-  return clean || fallback;
+  if (!trainer) return resolveLocalTrainerSpriteKey(fallback);
+  return resolveLocalTrainerSpriteKey(trainer.id, fallback);
 }
 
 function pickFrom<T>(arr: T[], rng: () => number): T {

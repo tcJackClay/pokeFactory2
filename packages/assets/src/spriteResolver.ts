@@ -1,3 +1,5 @@
+import trainerSpritesData from '../data/trainer_sprites.json' with { type: 'json' };
+
 export type SpriteVariant = 'sky-gen9' | 'sky-gen9-back' | 'gen5' | 'gen5-back' | 'ani' | 'ani-back' | 'dex' | 'official';
 
 export interface SpriteRequest {
@@ -23,12 +25,27 @@ const SKY_SPECIAL_NAMES: Record<string, string> = {
   kommoo: 'KOMMOO',
 };
 
+const FORM_SUFFIX_REGEX =
+  /^(.*?)(alola|galar|hisui|paldea|therian|origin|sky|wash|heat|frost|fan|mow|attack|defense|speed|blade|midnight|dusk|dawn|crowned|rapidstrike|ice|shadow|bloodmoon|hearthflame|wellspring|cornerstone|megax|megay|mega|gmax)$/;
+
 /**
- * Normalizes a species name or id to Showdown sprite filename format.
- * Example: "Charizard-Mega-X" -> "charizard-megax", "mr-mime" -> "mrmime"
+ * Normalizes a species name or id to Showdown hyphenated sprite filename format.
+ * Example: "raichualola" -> "raichu-alola", "Charizard-Mega-X" -> "charizard-megax", "mr-mime" -> "mrmime"
  */
 export function normalizeShowdownSpriteId(speciesId: string): string {
-  return speciesId.toLowerCase().replace(/[^a-z0-9-]/g, '');
+  const clean = speciesId.toLowerCase().replace(/[^a-z0-9-]/g, '');
+  if (clean.includes('-')) return clean;
+  const m = FORM_SUFFIX_REGEX.exec(clean);
+  if (m && m[1].length >= 3) {
+    return `${m[1]}-${m[2]}`;
+  }
+  return clean;
+}
+
+function isAlternateFormId(speciesId: string): boolean {
+  const clean = speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const m = FORM_SUFFIX_REGEX.exec(clean);
+  return Boolean(m && m[1].length >= 3);
 }
 
 /**
@@ -42,8 +59,8 @@ export function normalizeSkySpriteId(speciesId: string): string {
 
 /**
  * Returns an ordered fallback chain of online sprite URLs:
- * Primary: La-Base-de-Sky Gen 9 pixel sprites (Front/Back/Shiny)
- * Fallback: Showdown Gen 5 pixel sprites -> Showdown dex -> PokéAPI pixel sprites.
+ * Primary: La-Base-de-Sky Gen 9 pixel sprites for base forms (skips Sky for regional/alt forms to avoid 404s)
+ * Fallback: Showdown Gen 5 hyphenated pixel sprites -> Showdown dex -> PokéAPI pixel sprites.
  */
 export function getPokemonSpriteUrls(req: SpriteRequest): string[] {
   const id = normalizeShowdownSpriteId(req.speciesId);
@@ -51,6 +68,7 @@ export function getPokemonSpriteUrls(req: SpriteRequest): string[] {
   const shiny = Boolean(req.shiny);
   const variant = req.variant ?? 'sky-gen9';
   const isBack = variant === 'sky-gen9-back' || variant === 'gen5-back' || variant === 'ani-back';
+  const isAltForm = isAlternateFormId(req.speciesId);
   const urls: string[] = [];
 
   if (variant === 'official' && req.dexNum) {
@@ -61,8 +79,8 @@ export function getPokemonSpriteUrls(req: SpriteRequest): string[] {
     );
   }
 
-  // Primary pixel-art source: La-Base-de-Sky Gen 9 pixel sprites
-  if (variant !== 'official') {
+  // Primary pixel-art source: La-Base-de-Sky Gen 9 pixel sprites (base forms only; alt forms go straight to Showdown)
+  if (variant !== 'official' && !isAltForm) {
     const skyFolder = isBack
       ? shiny
         ? 'Back%20shiny'
@@ -71,7 +89,6 @@ export function getPokemonSpriteUrls(req: SpriteRequest): string[] {
         ? 'Front%20shiny'
         : 'Front';
     urls.push(`${SKY_BASE}/${skyFolder}/${skyName}.png`);
-    urls.push(`${SKY_BASE}/${skyFolder}/${skyName}.PNG`);
   }
 
   // Pixel-art fallback: Showdown Gen 5 pixel sprites
@@ -142,7 +159,32 @@ export function getItemSpriteUrl(itemSlug: string): string {
   return `${POKEAPI_BASE}/items/${slug}.png`;
 }
 
-export function getTrainerSpriteUrl(trainerSlug: string): string {
-  const slug = trainerSlug.toLowerCase().replace(/[^a-z0-9-]/g, '');
-  return `${SHOWDOWN_BASE}/trainers/${slug}.png`;
+const TRAINER_SPRITE_BY_ID: Record<string, string> =
+  (trainerSpritesData as { byTrainerId: Record<string, string>; aliases: Record<string, string> }).byTrainerId ?? {};
+const TRAINER_SPRITE_ALIASES: Record<string, string> =
+  (trainerSpritesData as { byTrainerId: Record<string, string>; aliases: Record<string, string> }).aliases ?? {};
+
+/**
+ * Resolves any trainer ID or slug to a guaranteed-existing local GBA transparent PNG slug
+ * under /trainers/<slug>.png (zero external CDN 404/ORB failures).
+ */
+export function resolveLocalTrainerSpriteKey(trainerIdOrSlug?: string | null, fallback = 'cooltrainer_m'): string {
+  if (trainerIdOrSlug) {
+    const raw = trainerIdOrSlug.trim();
+    if (TRAINER_SPRITE_BY_ID[raw]) return TRAINER_SPRITE_BY_ID[raw];
+    const lower = raw.toLowerCase();
+    if (TRAINER_SPRITE_BY_ID[lower]) return TRAINER_SPRITE_BY_ID[lower];
+    if (TRAINER_SPRITE_ALIASES[lower]) return TRAINER_SPRITE_ALIASES[lower];
+    const clean = lower.replace(/[^a-z0-9_-]/g, '');
+    if (TRAINER_SPRITE_ALIASES[clean]) return TRAINER_SPRITE_ALIASES[clean];
+    const compact = lower.replace(/[^a-z0-9]/g, '');
+    if (TRAINER_SPRITE_ALIASES[compact]) return TRAINER_SPRITE_ALIASES[compact];
+  }
+  const fb = fallback.toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  return TRAINER_SPRITE_ALIASES[fb] ?? 'cooltrainer_m';
+}
+
+export function getTrainerSpriteUrl(trainerSlugOrId: string): string {
+  const localKey = resolveLocalTrainerSpriteKey(trainerSlugOrId);
+  return `/trainers/${localKey}.png`;
 }

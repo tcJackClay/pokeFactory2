@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const WEB_ROOT = 'D:/myw/emerald-rogue-web';
+const PUBLIC_DIR = path.join(WEB_ROOT, 'apps/web/public');
+const trainers = JSON.parse(fs.readFileSync(path.join(WEB_ROOT, 'packages/assets/data/trainers.json'), 'utf8'));
+const spriteMap = JSON.parse(fs.readFileSync(path.join(WEB_ROOT, 'packages/assets/data/trainer_sprites.json'), 'utf8'));
+
+function assertPublicFile(relPath, label) {
+  const full = path.join(PUBLIC_DIR, relPath);
+  assert.ok(fs.existsSync(full), `Missing static asset [${label}]: ${relPath}`);
+  const stat = fs.statSync(full);
+  assert.ok(stat.size > 0, `Empty static asset [${label}]: ${relPath}`);
+  if (relPath.endsWith('.png')) {
+    const buf = fs.readFileSync(full);
+    assert.equal(buf.readUInt32BE(0), 0x89504e47, `Invalid PNG header [${label}]: ${relPath}`);
+  }
+}
+
+// 1. Verify ALL 228 Trainers map to real local PNGs
+for (const tr of trainers) {
+  const slug = spriteMap.byTrainerId[tr.id];
+  assert.ok(slug, `Trainer ${tr.id} (${tr.nameZh}) missing from trainer_sprites.json`);
+  assertPublicFile(`trainers/${slug}.png`, `trainer:${tr.id}`);
+}
+console.log(`PASS 6.1a: All ${trainers.length}/${trainers.length} GBA trainers resolve to valid local transparent PNGs`);
+
+// 2. Verify ALL 10 Character Cards + Evil Team + Fallbacks
+const requiredAliases = [
+  'brendan', 'may', 'wally', 'steven', 'n', 'lillie', 'red', 'nemona', 'leon', 'cynthia',
+  'teamrocket', 'giovanni', 'aquagrunt', 'archie', 'magmagrunt', 'maxie',
+  'galacticgrunt', 'cyrus', 'plasmagrunt', 'ghetsis', 'colress', 'teamflare', 'lysandre',
+  'acetrainer', 'rival',
+];
+for (const alias of requiredAliases) {
+  const slug = spriteMap.aliases[alias];
+  assert.ok(slug, `Required alias missing from trainer_sprites.json: ${alias}`);
+  assertPublicFile(`trainers/${slug}.png`, `alias:${alias}`);
+}
+console.log(`PASS 6.1b: All ${requiredAliases.length} character card / evil team / fallback aliases resolve to local PNGs`);
+
+// 3. Verify Town Buildings (8), Type Icons (18), Battle BGs (6), Hazards (4)
+const buildings = ['town_square', 'prof_lab', 'safari_zone', 'challenge_frontier', 'marts', 'berry_field', 'daycare', 'market'];
+for (const b of buildings) assertPublicFile(`town-buildings/${b}.png`, `building:${b}`);
+
+const types = [
+  'normal', 'fire', 'water', 'grass', 'electric', 'ice', 'fighting', 'poison', 'ground',
+  'flying', 'psychic', 'bug', 'rock', 'ghost', 'dragon', 'dark', 'steel', 'fairy',
+];
+for (const t of types) assertPublicFile(`type-icons/${t}.svg`, `type:${t}`);
+
+const bgs = ['meadow', 'cavern', 'coastal', 'gym', 'hideout', 'sanctum'];
+for (const bg of bgs) assertPublicFile(`battle-bg/${bg}.png`, `bg:${bg}`);
+
+const hazards = ['spikes', 'stealth_rock', 'sticky_web', 'toxic_spikes'];
+for (const h of hazards) assertPublicFile(`sky-ui/hazards/${h}.png`, `hazard:${h}`);
+
+console.log('PASS 6.3: All 8 town buildings, 18 type icons, 6 battle BGs, and 4 hazard sprites verified locally');
+
+// 4. Verify local Vite server serves /trainers/rival_nemona.png & /trainers/bug_catcher.png with HTTP 200
+async function verifyHttp() {
+  for (const rel of ['trainers/rival_nemona.png', 'trainers/bug_catcher.png', 'trainers/leader_roxanne.png']) {
+    const res = await fetch(`http://127.0.0.1:15173/${rel}`);
+    assert.equal(res.status, 200, `Expected 200 for /${rel}, got ${res.status}`);
+  }
+  console.log('PASS 6.3-HTTP: Local Vite dev server serves local /trainers/*.png with HTTP 200');
+  console.log('ALL_PHASE_6_ASSET_CHECKS_PASSED');
+}
+
+verifyHttp().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

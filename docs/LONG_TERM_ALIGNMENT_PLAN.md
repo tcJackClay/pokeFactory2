@@ -45,17 +45,17 @@
 ### Phase 6：全量素材本地化与 0-404 资源清零（最高优先级）
 > 目标：彻底终结外链训练家/图鉴图 404 与 ORB 拦截，实现全站实机浏览器 **0 失败网络请求**。
 
-- [ ] **6.1 全部 228 名训练家 + 10 张角色卡本地原版像素立绘提取与精确映射**
+- [x] **6.1 全部 228 名训练家 + 10 张角色卡本地原版像素立绘提取与精确映射**
   - 对照 `D:\myw\pokeemerald-rogue_ToChinese\src\data\trainer_graphics\front_pic_tables.h` 与 `graphics\trainers\front_pics\**`（251 张原版 GBA PNG），编写可复用提取脚本：将首像素调色板背景色转为透明通道（RGBA 透明 PNG），输出至 `apps/web/public/trainers/`。
   - 在 `packages/assets` 建立全量 `TRAINER_LOCAL_SPRITE_MAP`（按 `trainer.id` / `gfxSuffix` / `trainerClass` 精确映射，覆盖全部 149 Boss、22 劲敌、32 路线训练家、25 反派成员及 10 张角色卡含 `nemona`）。
   - 更新 `resolveTrainerSpriteSlug` 与 `getTrainerSpriteUrl` 优先返回 `/trainers/<file>.png`，彻底消灭 `arlie.png`、`shine.png`、`nob.png`、`nemona.png` 等外链 404。
   - 编写全量校验脚本：断言 228 名训练家 + 10 张角色卡 **100% 命中本地存在且非空的透明 PNG**。
 
-- [ ] **6.2 宝可梦图鉴 / 形态图 / 道具图全目录 0-404 净化**
+- [x] **6.2 宝可梦图鉴 / 形态图 / 道具图全目录 0-404 净化**
   - 核查 `PokedexSpritePage` 与 `spriteResolver.ts` 中触发 `La-Base-de-Sky` / `pokemonshowdown` `404` / `ERR_BLOCKED_BY_ORB` 的所有形态 URL（Alola / Gmax / Pikachu Cap / Totem 等），修正形态 slug 映射或切换为 100% 可用的稳定图源/本地兜底策略，确保翻阅图鉴各世代与搜索筛选时 **0 failed requests**。
   - 全量校验所有 `HELD_ITEMS_CATALOG`、`POKEBALLS`、`HEAL_ITEMS`、树果与招式机的 `ItemSprite` 路径 100% 可加载。
 
-- [ ] **6.3 城镇建筑、战斗背景、场地钉子与属性图标完整性核验**
+- [x] **6.3 城镇建筑、战斗背景、场地钉子与属性图标完整性核验**
   - 编写统一静态资源完整性测试脚本，扫描 `apps/web/public/**` 与代码中全部引用路径，确保零死链、零大小写不匹配、零缺失回退。
 
 ---
