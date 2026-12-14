@@ -220,10 +220,20 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                 isCaught ? '!border-[#1fc3b3]/65' : 'opacity-65'
               }`}
             >
-              <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
-                {isMastered && <Crown className="h-3 w-3 text-[#0ea5e9]" />}
-                {isShinyCaught && <span className="text-[10px] font-black text-[#f59e0b]">★</span>}
-                {isCaught && <span className="h-2 w-2 rounded-full bg-[#1fc3b3]" title="已登录" />}
+              <div className="flex w-full items-center justify-between gap-1">
+                <div className="flex items-center gap-0.5">
+                  <span className="font-pixel-num text-[8.5px] font-bold text-[var(--wf-ink-muted)]">
+                    #{String(mon.num).padStart(3, '0')}
+                  </span>
+                  {mon.types.map((t) => (
+                    <TypeBadge key={t} type={t} size="xs" iconOnly />
+                  ))}
+                </div>
+                <div className="flex items-center gap-0.5">
+                  {isMastered && <Crown className="h-3 w-3 text-[#0ea5e9]" />}
+                  {isShinyCaught && <span className="text-[10px] font-black text-[#f59e0b]">★</span>}
+                  {isCaught && <span className="h-2 w-2 rounded-full bg-[#1fc3b3]" title="已登录" />}
+                </div>
               </div>
               <PokemonSprite
                 speciesId={mon.id}
@@ -233,17 +243,9 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                 alt={mon.zhName}
                 className={`h-15 w-15 object-contain ${isCaught ? '' : 'grayscale-[55%]'}`}
               />
-              <span className="font-pixel-num mt-0.5 text-[9px] font-bold text-[var(--wf-ink-muted)]">
-                #{String(mon.num).padStart(3, '0')}
-              </span>
-              <span className="line-clamp-1 text-[11px] font-black text-[var(--wf-ink)]">
+              <span className="mt-0.5 max-w-full truncate text-[11px] font-black text-[var(--wf-ink)]">
                 {mon.zhName}
               </span>
-              <div className="mt-1 flex flex-wrap justify-center gap-1">
-                {mon.types.map((t) => (
-                  <TypeBadge key={t} type={t} size="xs" iconOnly />
-                ))}
-              </div>
             </button>
           );
         })}

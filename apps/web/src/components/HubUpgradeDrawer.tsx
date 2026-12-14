@@ -238,22 +238,20 @@ export function HubUpgradeDrawer({ profile, onProfileUpdated, onClose }: HubUpgr
                         : 'border-dashed border-[var(--ui-border)] bg-[var(--ui-surface-inset)] opacity-75'
                   }`}
                 >
-                  <div
-                    className={`flex h-7 w-7 items-center justify-center rounded-lg ${
+                  <span
+                    className={
                       unlocked
                         ? builtFac === totalFac
-                          ? 'bg-emerald-500/20 text-emerald-500'
-                          : 'bg-sky-500/15 text-sky-500'
-                        : 'bg-[var(--ui-surface)] text-[var(--ui-text-muted)]'
-                    }`}
+                          ? 'text-emerald-500'
+                          : 'text-sky-500'
+                        : 'text-[var(--ui-text-muted)]'
+                    }
                   >
-                    {unlocked ? <Icon className="h-4 w-4" /> : <Lock className="h-3.5 w-3.5" />}
-                  </div>
-                  <span className="line-clamp-1 text-[10.5px] font-extrabold text-[var(--ui-text)]">
-                    {dist.nameZh}
+                    {unlocked ? <Icon className="h-5 w-5" /> : <Lock className="h-4 w-4" />}
                   </span>
-                  <span className="font-pixel-num text-[9px] font-bold text-[var(--ui-text-muted)]">
-                    {unlocked ? `${builtFac}/${totalFac}` : '未开辟'}
+                  <span className="max-w-full truncate whitespace-nowrap text-[10px] font-extrabold text-[var(--ui-text)]">
+                    {dist.nameZh}
+                    {unlocked ? ` ${builtFac}/${totalFac}` : ''}
                   </span>
                 </button>
               );

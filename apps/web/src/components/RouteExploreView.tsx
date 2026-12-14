@@ -632,11 +632,11 @@ export function RouteExploreView({
                     onError={() =>
                       setFailedTrainerImgs((prev) => ({ ...prev, [activeTrainerEncounter.id]: true }))
                     }
-                    className="pixelated h-14 w-14 shrink-0 rounded-xl border border-white/15 bg-slate-900 object-contain p-1"
+                    className="pixelated h-14 w-14 shrink-0 object-contain"
                   />
                 ) : (
-                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-300">
-                    <Swords className="h-6 w-6" />
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center text-amber-300">
+                    <Swords className="h-7 w-7" />
                   </div>
                 )}
                 <div className="min-w-0">

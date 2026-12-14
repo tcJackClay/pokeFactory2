@@ -47,15 +47,13 @@ export function PartyMonCard({
         highlighted ? '!border-[#1fc3b3] ring-1 ring-[#1fc3b3]/35' : ''
       }`}
     >
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)]">
-        <PokemonSprite
-          speciesId={speciesId}
-          dexNum={dexNum}
-          shiny={shiny}
-          variant="sky-gen9"
-          className={`h-10 w-10 object-contain ${fainted ? 'grayscale' : ''}`}
-        />
-      </div>
+      <PokemonSprite
+        speciesId={speciesId}
+        dexNum={dexNum}
+        shiny={shiny}
+        variant="sky-gen9"
+        className={`h-11 w-11 shrink-0 object-contain ${fainted ? 'grayscale' : ''}`}
+      />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex items-center justify-between gap-1 text-xs font-black text-[var(--wf-ink)]">
           <span className="truncate">{getSpeciesZh(speciesId, name)}</span>

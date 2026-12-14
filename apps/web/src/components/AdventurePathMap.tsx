@@ -329,10 +329,10 @@ export function AdventurePathMap({
 
   // Layout geometry tuned for 390px mobile portrait (zero horizontal scroll or zoom required)
   const MAP_W = 354;
-  const TRACK_X = [60, 177, 294] as const;
-  const ROW_H = 98;
-  const PAD_TOP = 52;
-  const PAD_BOTTOM = 44;
+  const TRACK_X = [56, 177, 298] as const;
+  const ROW_H = 88;
+  const PAD_TOP = 46;
+  const PAD_BOTTOM = 40;
   const totalLayers = Math.max(1, layers.length);
   const MAP_H = PAD_TOP + PAD_BOTTOM + (totalLayers - 1) * ROW_H;
 
@@ -732,10 +732,9 @@ export function AdventurePathMap({
                 ? TYPE_ACCENT_HEX[node.routeTypeHint]
                 : undefined;
             const accentHex = routeColors?.accent ?? meta.accentHex;
-            const tintBg = routeColors?.tint ?? meta.tintBg;
             const borderHex = routeColors?.border ?? meta.borderHex;
 
-            // Boss Banner Entity Card
+            // Boss Banner Entity Card (single-layer card, bare icon, single-row text)
             if (node.roomType === 'BOSS') {
               const bossTitle = formatSubTypeShort(node.subType) || meta.label;
               const scouted = run.signIntelBought?.[`s${run.stage}`];
@@ -748,7 +747,7 @@ export function AdventurePathMap({
                     handleNodeTap(node);
                   }}
                   style={{ left: pos.x, top: pos.y }}
-                  className={`absolute flex w-[204px] -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 rounded-2xl border-2 px-3 py-2 text-left transition active:scale-[0.98] ${
+                  className={`absolute flex w-[204px] -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-2 rounded-2xl border-2 px-3.5 py-2.5 transition active:scale-[0.98] ${
                     isSelectable
                       ? 'z-20 border-[#f59e0b] bg-gradient-to-b from-[#fffdf0] to-[#fef3c7] shadow-[0_6px_18px_rgba(245,158,11,0.34)] ring-4 ring-[#fbbf24]/35'
                       : isSelected
@@ -756,22 +755,13 @@ export function AdventurePathMap({
                         : 'z-10 border-[#fcd34d] bg-white/95 shadow-sm'
                   }`}
                 >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#f59e0b]/45 bg-gradient-to-b from-[#fef3c7] to-[#fde68a]">
-                    <Crown className="h-5 w-5 text-[#d97706]" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1">
-                      <span className="truncate text-xs font-black text-[#92400e]">{bossTitle}</span>
-                      {scouted && (
-                        <span className="rounded bg-[#fef3c7] px-1 text-[8.5px] font-black text-[#b45309]">
-                          已侦察
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[10px] font-bold text-[#b45309]/85">
-                      {isSelectable ? '点击进入备战厅 →' : '守关强敌'}
-                    </div>
-                  </div>
+                  <Crown className="h-5 w-5 shrink-0 text-[#d97706]" />
+                  <span className="truncate whitespace-nowrap text-xs font-black text-[#92400e]">
+                    {bossTitle}
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap text-[10px] font-bold text-[#b45309]/85">
+                    {isSelectable ? '· 备战 →' : scouted ? '· 已侦察' : '· 守关'}
+                  </span>
                   {isVisited && <CheckCircle2 className="h-4 w-4 shrink-0 text-[#10b981]" />}
                 </button>
               );
@@ -814,11 +804,13 @@ export function AdventurePathMap({
               );
             }
 
-            // Standard & Special Tactile White-Card Nodes
+            // Standard & Special Tactile White-Card Nodes (single-layer card, bare icon, single-row label)
             const primaryLabel =
               node.roomType === 'ROUTE' && node.routeTypeHint
                 ? `${getTypeZh(node.routeTypeHint)}系`
-                : meta.label;
+                : node.roomType === 'RESTSTOP'
+                  ? '休息'
+                  : meta.label;
             const subLabel = formatSubTypeShort(node.subType);
             const diffDotCls =
               node.subType === 'TOUGH'
@@ -850,7 +842,7 @@ export function AdventurePathMap({
                           ? '#cbd5e1'
                           : borderHex,
                 }}
-                className={`absolute flex w-[92px] -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-2xl border-2 bg-white px-1.5 py-1.5 text-center transition active:scale-95 ${
+                className={`absolute flex w-[98px] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1 rounded-2xl border-2 bg-white px-1.5 py-2 text-center transition active:scale-95 ${
                   isSelectable
                     ? 'z-20 shadow-[0_6px_16px_rgba(31,195,179,0.28)] ring-4 ring-[#1fc3b3]/25'
                     : isSelected
@@ -882,32 +874,26 @@ export function AdventurePathMap({
                   </span>
                 )}
 
-                {/* Center Emblem */}
-                <div
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border"
-                  style={{
-                    backgroundColor: tintBg,
-                    borderColor: borderHex,
-                  }}
-                >
-                  {renderRoomIcon(node, 'h-5 w-5')}
+                {/* Bare Room Icon (No Nested Box) */}
+                <div className="flex h-7 w-7 items-center justify-center">
+                  {renderRoomIcon(node, 'h-6 w-6')}
                 </div>
 
-                {/* Crisp Dark Label */}
-                <div className="mt-1 flex max-w-full items-center justify-center gap-1">
+                {/* Single-Row Crisp Label */}
+                <div className="flex max-w-full items-center justify-center gap-0.5 whitespace-nowrap leading-none">
                   {diffDotCls && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${diffDotCls}`} />}
-                  <span className="truncate text-[10.5px] font-black leading-tight text-[var(--wf-ink)]">
+                  <span className="truncate text-[10px] font-black text-[var(--wf-ink)]">
                     {primaryLabel}
                   </span>
+                  {subLabel && (
+                    <span
+                      className="shrink-0 text-[9.5px] font-extrabold"
+                      style={{ color: accentHex }}
+                    >
+                      ·{subLabel}
+                    </span>
+                  )}
                 </div>
-                {subLabel && (
-                  <span
-                    className="truncate text-[9px] font-extrabold leading-tight"
-                    style={{ color: accentHex }}
-                  >
-                    {subLabel}
-                  </span>
-                )}
               </button>
             );
           })}
@@ -918,34 +904,17 @@ export function AdventurePathMap({
       {selectedNode && (
         <div className="shrink-0 border-t-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-3 py-2.5 shadow-[0_-4px_14px_rgba(36,52,71,0.12)]">
           <div className="flex items-center gap-2.5">
-            <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2"
-              style={{
-                backgroundColor:
-                  selectedNode.roomType === 'ROUTE' && selectedNode.routeTypeHint
-                    ? (TYPE_ACCENT_HEX[selectedNode.routeTypeHint]?.tint ?? ROOM_VISUAL_META.ROUTE.tintBg)
-                    : ROOM_VISUAL_META[selectedNode.roomType].tintBg,
-                borderColor:
-                  selectedNode.roomType === 'ROUTE' && selectedNode.routeTypeHint
-                    ? (TYPE_ACCENT_HEX[selectedNode.routeTypeHint]?.border ?? ROOM_VISUAL_META.ROUTE.borderHex)
-                    : ROOM_VISUAL_META[selectedNode.roomType].borderHex,
-              }}
-            >
-              {renderRoomIcon(selectedNode, 'h-5 w-5')}
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center">
+              {renderRoomIcon(selectedNode, 'h-7 w-7')}
             </div>
 
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <span className="truncate text-xs font-black text-[var(--wf-ink)]">
-                  {selectedNode.roomType === 'ROUTE' && selectedNode.routeTypeHint
-                    ? `${getTypeZh(selectedNode.routeTypeHint)}系`
-                    : ROOM_VISUAL_META[selectedNode.roomType].label}
-                  {selectedNode.subType ? ` · ${formatSubTypeShort(selectedNode.subType)}` : ''}
-                </span>
-              </div>
-              <p className="mt-0.5 line-clamp-1 text-[10.5px] font-medium text-[var(--wf-ink-muted)]">
-                {ROOM_VISUAL_META[selectedNode.roomType].desc}
-              </p>
+              <span className="block truncate text-xs font-black text-[var(--wf-ink)]">
+                {selectedNode.roomType === 'ROUTE' && selectedNode.routeTypeHint
+                  ? `${getTypeZh(selectedNode.routeTypeHint)}系`
+                  : ROOM_VISUAL_META[selectedNode.roomType].label}
+                {selectedNode.subType ? ` · ${formatSubTypeShort(selectedNode.subType)}` : ''}
+              </span>
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">

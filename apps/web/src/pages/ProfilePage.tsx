@@ -129,22 +129,20 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
 
   return (
     <div className="flex flex-col gap-3 px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
-      {/* Trainer Character Card (wf-banner hero style) */}
-      <section
-        className={`theme-keep-dark relative overflow-hidden rounded-2xl border-2 border-white bg-gradient-to-br ${equippedCard.accentGradient} p-4 shadow-md`}
-      >
+      {/* Trainer Character Card (bright tactile .wf-panel, zero nested boxes) */}
+      <section className="wf-panel relative overflow-hidden p-4">
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-slate-950/60 px-2.5 py-0.5 text-[11px] font-black text-white backdrop-blur">
-            <Sparkles className="h-3 w-3 text-amber-300" />
+          <span className="wf-keep-white inline-flex items-center gap-1 rounded-full bg-[#1fc3b3] px-2.5 py-0.5 text-[11px] font-black text-white">
+            <Sparkles className="h-3 w-3" />
             {equippedCard.regionZh} · {equippedCard.nameZh}
           </span>
           {profile && (
             <button
               type="button"
               onClick={handleShareCard}
-              className="flex items-center gap-1 rounded-full bg-slate-950/60 px-2.5 py-1 text-[10px] font-semibold text-slate-200 active:bg-slate-800"
+              className="wf-btn wf-btn-slate h-7 gap-1 !rounded-full px-2.5 text-[10.5px]"
             >
-              {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+              {copied ? <Check className="h-3 w-3 text-[#14998c]" /> : <Copy className="h-3 w-3" />}
               {copied ? '已复制' : '分享战绩'}
             </button>
           )}
@@ -155,49 +153,49 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
             sprite={equippedCard.trainerSprite}
             alt={equippedCard.nameZh}
             variant="boss"
-            className="h-20 w-20 !rounded-2xl !border-white/15 !bg-slate-950/70"
+            className="h-20 w-20"
           />
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-bold text-amber-300">
+            <div className="text-[11px] font-black text-[#e0760c]">
               {profile?.customTitle || equippedCard.titleZh}
             </div>
-            <h2 className="truncate text-lg font-extrabold text-white">
+            <h2 className="truncate text-lg font-black text-[var(--wf-ink)]">
               {profile ? profile.nickname : '未登录训练家'}
             </h2>
-            <p className="mt-1 text-[11px] text-emerald-200/90">
+            <p className="mt-1 text-[11px] font-bold text-[#14998c]">
               {equippedCard.passiveDescZh}
             </p>
           </div>
         </div>
 
-        {/* Profile Stats & Showcase Party */}
+        {/* Profile Stats & Showcase Party (flattened with hairline dividers, zero nested boxes) */}
         {profile && (
           <>
-            <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl bg-slate-950/55 p-2">
-                <dt className="flex items-center justify-center gap-1 text-[10px] text-slate-400">
-                  <Crown className="h-3 w-3 text-amber-300" />
+            <dl className="mt-3.5 grid grid-cols-3 divide-x divide-[var(--wf-border-card)] border-t border-[var(--wf-border-card)] pt-3 text-center">
+              <div className="px-1">
+                <dt className="flex items-center justify-center gap-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                  <Crown className="h-3 w-3 text-[#e0760c]" />
                   名人堂
                 </dt>
-                <dd className="mt-0.5 text-sm font-extrabold text-amber-300">{profile.hallOfFameCount}</dd>
+                <dd className="font-pixel-num mt-0.5 text-sm font-black text-[#e0760c]">{profile.hallOfFameCount}</dd>
               </div>
-              <div className="rounded-xl bg-slate-950/55 p-2">
-                <dt className="flex items-center justify-center gap-1 text-[10px] text-slate-400">
-                  <Trophy className="h-3 w-3 text-emerald-300" />
-                  成就解锁
+              <div className="px-1">
+                <dt className="flex items-center justify-center gap-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                  <Trophy className="h-3 w-3 text-[#14998c]" />
+                  成就
                 </dt>
-                <dd className="mt-0.5 text-sm font-extrabold text-emerald-300">{profile.completedQuests.length}</dd>
+                <dd className="font-pixel-num mt-0.5 text-sm font-black text-[#14998c]">{profile.completedQuests.length}</dd>
               </div>
-              <div className="rounded-xl bg-slate-950/55 p-2">
-                <dt className="text-[10px] text-slate-400">原野区收录</dt>
-                <dd className="mt-0.5 text-sm font-extrabold text-sky-300">{profile.safariSpeciesIds.length}</dd>
+              <div className="px-1">
+                <dt className="text-[10px] font-bold text-[var(--wf-ink-muted)]">收录</dt>
+                <dd className="font-pixel-num mt-0.5 text-sm font-black text-[#0284c7]">{profile.safariSpeciesIds.length}</dd>
               </div>
             </dl>
 
             {/* Showcase 6-slot Team */}
-            <div className="mt-3 rounded-2xl bg-slate-950/55 p-2.5">
-              <div className="mb-1.5 flex items-center justify-between text-[10px] text-slate-400">
-                <span>代表阵容展示</span>
+            <div className="mt-3 border-t border-[var(--wf-border-card)] pt-2.5">
+              <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                <span>代表阵容</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -205,9 +203,9 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                     setTitleInput(profile.customTitle);
                     setEditingName((v) => !v);
                   }}
-                  className="text-emerald-300 underline"
+                  className="font-black text-[#14998c] underline"
                 >
-                  {editingName ? '取消编辑' : '自定义昵称/称号'}
+                  {editingName ? '取消' : '编辑资料'}
                 </button>
               </div>
               <div className="grid grid-cols-6 gap-1">
@@ -217,17 +215,14 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                     return (
                       <div
                         key={idx}
-                        className="flex h-11 items-center justify-center rounded-lg border border-dashed border-white/10 text-[9px] text-slate-600"
+                        className="flex h-11 items-center justify-center text-[11px] font-bold text-[var(--wf-ink-muted)] opacity-50"
                       >
-                        —
+                        ·
                       </div>
                     );
                   }
                   return (
-                    <div
-                      key={sp + idx}
-                      className="flex h-11 items-center justify-center rounded-lg bg-slate-900/80"
-                    >
+                    <div key={sp + idx} className="flex h-11 items-center justify-center">
                       <PokemonSprite speciesId={sp} variant="gen5" className="h-10 w-10 object-contain" />
                     </div>
                   );
@@ -236,20 +231,20 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
             </div>
 
             {editingName && (
-              <div className="mt-3 flex flex-col gap-2 rounded-2xl bg-slate-950/80 p-3">
+              <div className="mt-3 flex flex-col gap-2 border-t border-[var(--wf-border-card)] pt-3">
                 <input
                   type="text"
                   value={nicknameInput}
                   onChange={(e) => setNicknameInput(e.target.value)}
                   placeholder="训练家昵称"
-                  className="h-9 rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-xs text-white"
+                  className="h-9 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)]"
                 />
                 <input
                   type="text"
                   value={titleInput}
                   onChange={(e) => setTitleInput(e.target.value)}
                   placeholder="自定义称号"
-                  className="h-9 rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-xs text-white"
+                  className="h-9 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)]"
                 />
                 <button
                   type="button"

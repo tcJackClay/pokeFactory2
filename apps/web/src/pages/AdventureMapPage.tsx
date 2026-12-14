@@ -2105,16 +2105,10 @@ export function AdventureMapPage({
       <div className="flex h-full flex-col justify-between gap-3 overflow-y-auto p-3 text-[var(--wf-ink)]">
         <div className="wf-panel flex flex-col gap-3 p-4 text-center">
           <div className="flex flex-col items-center">
-            <div
-              className={`flex h-12 w-12 items-center justify-center rounded-2xl border-2 shadow-sm ${
-                isWin
-                  ? 'border-[#f59e0b] bg-[#fef3c7] text-[#d97706]'
-                  : 'border-[#fb7185] bg-[#ffe4e6] text-[#e11d48]'
-              }`}
-            >
-              <Crown className="h-6 w-6" />
-            </div>
-            <h2 className="mt-2 text-lg font-black text-[var(--wf-ink)]">
+            <Crown
+              className={`h-9 w-9 ${isWin ? 'text-[#d97706]' : 'text-[#e11d48]'}`}
+            />
+            <h2 className="mt-1.5 text-lg font-black text-[var(--wf-ink)]">
               {isWin ? '荣登名人堂！' : '冒险结算'}
             </h2>
           </div>

@@ -117,10 +117,8 @@ export function InitialStarterModal({
                   >
                     {!revealed ? (
                       <>
-                        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#fff4e6] ring-2 ring-[#ff9421]/35">
-                          <ItemSprite itemKey="poke-ball" className="h-11 w-11" />
-                        </div>
-                        <span className="mt-2 text-[10px] font-black text-[#e0760c]">
+                        <ItemSprite itemKey="poke-ball" className="h-14 w-14" />
+                        <span className="mt-1.5 text-[10.5px] font-black text-[#e0760c]">
                           精灵球 {idx + 1}
                         </span>
                       </>
@@ -142,7 +140,7 @@ export function InitialStarterModal({
                           {mon.zhName}
                         </span>
                         <span className="text-[9.5px] font-black text-[#14998c]">
-                          {mon.types.map((t) => getTypeZh(t)).join(' / ')}
+                          {mon.types.map((t) => getTypeZh(t)).join('/')}
                         </span>
                       </>
                     )}
@@ -151,9 +149,9 @@ export function InitialStarterModal({
               })}
             </div>
 
-            {/* Compact Selected Info */}
+            {/* Compact Selected Info (hairline strip, zero nested card) */}
             {selectedMon && (
-              <div className="wf-card mt-2.5 flex items-center justify-between gap-2 px-3 py-2">
+              <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2.5">
                 <div className="flex min-w-0 items-baseline gap-1.5">
                   <span className="truncate text-xs font-black text-[var(--wf-ink)]">
                     {selectedMon.shiny ? '★ ' : ''}
@@ -163,9 +161,9 @@ export function InitialStarterModal({
                     #{String(selectedMon.dexNum).padStart(3, '0')}
                   </span>
                 </div>
-                <div className="shrink-0 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                  特性 <strong className="text-[#14998c]">{getAbilityZh(selectedMon.ability, selectedMon.ability)}</strong>
-                  {' · '}种族值 <strong className="font-pixel-num text-[#e0760c]">{selectedMon.bst}</strong>
+                <div className="shrink-0 whitespace-nowrap text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                  <strong className="text-[#14998c]">{getAbilityZh(selectedMon.ability, selectedMon.ability)}</strong>
+                  {' · '}BST <strong className="font-pixel-num text-[#e0760c]">{selectedMon.bst}</strong>
                 </div>
               </div>
             )}

@@ -31,7 +31,7 @@ export function TrainerAvatar({
         src={getTrainerSpriteUrl(sprite)}
         alt={alt}
         onError={() => setFailed(true)}
-        className={`pixelated shrink-0 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-inset)] object-contain p-1 ${className}`}
+        className={`pixelated shrink-0 object-contain ${className}`}
       />
     );
   }
@@ -39,14 +39,14 @@ export function TrainerAvatar({
   const FallbackIcon = variant === 'boss' ? Crown : variant === 'evil' ? Skull : Swords;
   const toneCls =
     variant === 'boss'
-      ? 'bg-rose-500/15 text-rose-500'
+      ? 'text-rose-500'
       : variant === 'evil'
-        ? 'bg-rose-500/15 text-amber-500'
-        : 'bg-amber-500/15 text-amber-500';
+        ? 'text-amber-500'
+        : 'text-amber-500';
 
   return (
-    <div className={`flex shrink-0 items-center justify-center rounded-xl ${toneCls} ${className}`}>
-      <FallbackIcon className="h-1/2 w-1/2" />
+    <div className={`flex shrink-0 items-center justify-center ${toneCls} ${className}`}>
+      <FallbackIcon className="h-2/3 w-2/3" />
     </div>
   );
 }

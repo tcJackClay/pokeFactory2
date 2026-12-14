@@ -266,14 +266,12 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure }: PcBoxPag
                   variant="sky-gen9"
                   className="mt-1 h-15 w-15 object-contain"
                 />
-                <span className="mt-0.5 line-clamp-1 text-[11px] font-black text-[var(--wf-ink)]">
+                <span className="mt-0.5 max-w-full truncate text-[11px] font-black text-[var(--wf-ink)]">
                   {getSpeciesZh(mon.speciesId, mon.name)}
                 </span>
-                <span className="text-[9px] font-bold text-[var(--wf-ink-muted)]">
-                  {getNatureZh(mon.nature)}
-                </span>
-                <span className="font-pixel-num mt-0.5 text-[9.5px] font-black text-[#e0760c]">
-                  IV {ivTotal}/186
+                <span className="mt-0.5 whitespace-nowrap text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                  {getNatureZh(mon.nature)} ·{' '}
+                  <strong className="font-pixel-num text-[#e0760c]">{ivTotal}</strong>
                 </span>
               </button>
             );
