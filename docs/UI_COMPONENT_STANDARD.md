@@ -54,7 +54,7 @@
 | 组件 | 路径 | 职责 |
 | :--- | :--- | :--- |
 | `PokemonSprite` | `apps/web/src/components/PokemonSprite.tsx` | 统一宝可梦精灵渲染（支持 `sky-gen9` / `sky-gen9-back` / 闪光 / 像素锐化） |
-| `TrainerAvatar` | `apps/web/src/components/TrainerAvatar.tsx` | 统一训练家/道馆主头像渲染，内置图源缺失时的自动图标降级，严禁出现破图 |
+| `TrainerAvatar` | `apps/web/src/components/TrainerAvatar.tsx` | 统一训练家/道馆主/角色卡立绘渲染，优先加载 `public/trainers/*.png` 原版透明底 GBA 本地像素图，全目录 0-404 且无调色板掩码异常 |
 | `ItemSprite` | `apps/web/src/components/ItemSprite.tsx` | 统一道具与精灵球像素图标（须传入英文 ID 键名，避免传中文译名导致图源 404） |
 | `PixelIcon` | `apps/web/src/components/PixelIcon.tsx` | 统一像素风功能图标（`swords`、`backpack`、`swap`、`run` 等） |
 | `TypeBadge` / `SkyCategoryBadge` | `apps/web/src/components/TypeBadge.tsx` | 属性徽章（支持 `iconOnly`）与物理/特殊/变化分类徽章 |
@@ -105,5 +105,6 @@
    - 路线顶部场景区严禁显示我方战斗背影图或血条；中央仅放置像素草丛交互按钮（或巡逻训练家遭遇卡）。
    - 单条路线未知野生宝可梦槽位上限为 **6 个**，以 3 列大卡片展示在下方固定操作区的「野生」页签中；发现后可直接点击卡片反复挑战。
 4. **提交前必检清单**：
-   - 执行 `tsc --noEmit` 与 `vite build`，确保 0 类型错误与 0 构建报错。
-   - 在 `390×844` 手机视口下按**全路由逐元素核查表**验证（外框层数 ≤ 1、卡片内图标无额外底框、紧凑节点文本单行横排、路线与战斗顶部场景区 0px 跳动、页签切换下方高度固定不变、控制台 0 报错）。
+   - 执行全仓 5 工作区 `tsc --noEmit` 与 `vite build`，确保 0 类型错误与 0 构建报错。
+   - 执行 `scripts/verify-assets-zero-404.mjs`，确保全部训练家、角色卡、建筑、属性、场地与道具图源 0 缺失、0 失效且无异常调色板掩码。
+   - 在 `390×844` 手机视口下覆盖浅色与深色双主题按**全路由逐元素核查表**验证（外框层数 ≤ 1、卡片内图标无额外底框、紧凑节点文本单行横排、路线与战斗顶部场景区 0px 跳动、页签切换下方高度固定不变、控制台 0 报错、网络 0 失败请求、横向 0 溢出）。

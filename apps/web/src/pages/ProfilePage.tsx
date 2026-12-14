@@ -210,7 +210,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
               </div>
               <div className="grid grid-cols-6 gap-1">
                 {Array.from({ length: 6 }, (_, idx) => {
-                  const sp = profile.bestPartySpeciesIds[idx];
+                  const sp = (profile.bestPartySpeciesIds ?? []).filter(Boolean)[idx];
                   if (!sp) {
                     return (
                       <div
@@ -223,7 +223,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                   }
                   return (
                     <div key={sp + idx} className="flex h-11 items-center justify-center">
-                      <PokemonSprite speciesId={sp} variant="gen5" className="h-10 w-10 object-contain" />
+                      <PokemonSprite speciesId={sp} variant="sky-gen9" className="h-10 w-10 object-contain" />
                     </div>
                   );
                 })}

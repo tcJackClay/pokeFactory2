@@ -116,7 +116,12 @@ function ensureExported(pngRel) {
     .toLowerCase()
     .replace(/[^a-z0-9_-]/g, '');
   const outPath = path.join(OUT_PUBLIC_DIR, `${sub}.png`);
-  const transparentBuf = makeIndex0TransparentPng(fs.readFileSync(absPath));
+  // Emerald Rogue's may_front_pic.png uses a dynamic RGB outfit-recolor mask; use authentic shaded ruby_sapphire_may_front_pic.png
+  const sourcePath =
+    sub === 'may'
+      ? path.join(GBA_ROOT, 'graphics/trainers/front_pics/ruby_sapphire_may_front_pic.png')
+      : absPath;
+  const transparentBuf = makeIndex0TransparentPng(fs.readFileSync(sourcePath));
   fs.writeFileSync(outPath, transparentBuf);
   pngRelToOutSlug.set(pngRel, sub);
   return sub;

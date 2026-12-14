@@ -15,6 +15,30 @@ function assertPublicFile(relPath, label) {
   if (relPath.endsWith('.png')) {
     const buf = fs.readFileSync(full);
     assert.equal(buf.readUInt32BE(0), 0x89504e47, `Invalid PNG header [${label}]: ${relPath}`);
+    // Guard against unmapped GBA dynamic outfit RGB mask palettes
+    if (relPath.startsWith('trainers/')) {
+      let pos = 8;
+      while (pos < buf.length) {
+        const len = buf.readUInt32BE(pos);
+        const type = buf.toString('ascii', pos + 4, pos + 8);
+        if (type === 'PLTE') {
+          let hasRed = false;
+          let hasGreen = false;
+          let hasBlue = false;
+          for (let i = 0; i < len; i += 3) {
+            const r = buf[pos + 8 + i];
+            const g = buf[pos + 8 + i + 1];
+            const b = buf[pos + 8 + i + 2];
+            if (r >= 240 && g <= 15 && b <= 15) hasRed = true;
+            if (r <= 15 && g >= 240 && b <= 15) hasGreen = true;
+            if (r <= 15 && g <= 15 && b >= 240) hasBlue = true;
+          }
+          assert.ok(!(hasRed && hasGreen && hasBlue), `Unmapped RGB mask palette detected in ${relPath}`);
+          break;
+        }
+        pos += 12 + len;
+      }
+    }
   }
 }
 
