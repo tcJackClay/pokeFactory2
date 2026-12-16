@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "extract:data": "node scripts/extract-rogue-data.mjs",
+    "extract:trainers": "node scripts/extract-gba-trainers.mjs",
+    "extract:bgs": "node scripts/extract-gba-battle-bgs.mjs",
+    "verify:assets": "node scripts/verify-assets-zero-404.mjs",
     "dev:server": "pnpm --filter @rogue/server dev",
     "dev:web": "pnpm --filter @rogue/web dev",
     "test": "tsx --test scripts/test-suite.ts",

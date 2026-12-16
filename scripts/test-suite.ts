@@ -35,21 +35,27 @@ describe('@rogue/core rules & DAG invariants', () => {
       const byId = new Map(nodes.map((n) => [n.id, n]));
       const roots = nodes.filter((n) => n.depth === 0);
       const bosses = nodes.filter((n) => n.depth === 4);
-      assert.equal(roots.length, 1);
+      assert.ok(roots.length >= 1 && roots.length <= 3, `Expected 1..3 start nodes at stage ${stage}`);
       assert.equal(bosses.length, 1);
       assert.equal(bosses[0].roomType, 'BOSS');
+      assert.ok(typeof bosses[0].rngSeed === 'number', 'Boss node must carry deterministic rngSeed');
 
-      // BFS reachability from root to BOSS
+      // BFS reachability from all depth-0 roots to every node & BOSS
       const visited = new Set<string>();
-      const queue = [roots[0].id];
+      const queue = roots.map((r) => r.id);
       while (queue.length > 0) {
         const cur = queue.shift()!;
         if (visited.has(cur)) continue;
         visited.add(cur);
         const node = byId.get(cur)!;
+        assert.ok(typeof node.rngSeed === 'number', `Node ${node.id} must carry deterministic rngSeed`);
+        if (node.roomType === 'SIGN') {
+          assert.equal(node.rngSeed, bosses[0].rngSeed, 'SIGN must share BOSS rngSeed');
+        }
         for (const nxt of node.nextIds) queue.push(nxt);
       }
       assert.equal(visited.size, nodes.length, `All nodes must be reachable at stage ${stage}`);
+      assert.ok(visited.has(bosses[0].id), `BOSS must be reachable at stage ${stage}`);
     }
   });
 
