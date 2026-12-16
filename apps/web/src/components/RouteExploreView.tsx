@@ -578,6 +578,9 @@ export function RouteExploreView({
           specialtyType: activeBattle.specialtyType,
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
+          enabledGimmicks: run.enabledGimmicks,
+          isKeyBattle: Boolean(activeBattle.isGatekeeper),
+          battleSeed: `${run.seed}-${nodeId}-${activeBattle.spotId}`,
           expAll: run.configLab?.expAll ?? true,
         }}
         onFinish={handleSubBattleFinish}
@@ -889,20 +892,22 @@ export function RouteExploreView({
 
           {routeTab === 'items' && (
             <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                disabled={busyAction || flaskCharges <= 0 || !partyNeedsHeal}
-                onClick={handleUseFlask}
-                className="wf-btn wf-btn-cyan h-10 w-full justify-between px-3 text-xs"
-              >
-                <span className="flex items-center gap-1.5">
-                  <Droplets className="h-4 w-4 shrink-0" />
-                  <span>疗伤水壶</span>
-                </span>
-                <span className="font-pixel-num rounded-full bg-black/20 px-2 py-0.5 text-[11px] font-black">
-                  {flaskCharges}/{flaskMaxCharges}
-                </span>
-              </button>
+              {run.healingFlaskEnabled && (
+                <button
+                  type="button"
+                  disabled={busyAction || flaskCharges <= 0 || !partyNeedsHeal}
+                  onClick={handleUseFlask}
+                  className="wf-btn wf-btn-cyan h-10 w-full justify-between px-3 text-xs"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Droplets className="h-4 w-4 shrink-0" />
+                    <span>疗伤水壶</span>
+                  </span>
+                  <span className="font-pixel-num rounded-full bg-black/20 px-2 py-0.5 text-[11px] font-black">
+                    {flaskCharges}/{flaskMaxCharges}
+                  </span>
+                </button>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 {ROUTE_HEAL_ITEMS.map((item) => {
                   const count = run.bag.heals[item.id] ?? 0;

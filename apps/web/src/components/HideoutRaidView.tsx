@@ -94,6 +94,8 @@ export function HideoutRaidView({
           trainerSprite: raidData.grunt.trainerSprite,
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
+          enabledGimmicks: run.enabledGimmicks,
+          battleSeed: `${run.seed}-hideout-grunt`,
           expAll: run.configLab?.expAll ?? true,
         }}
         onFinish={async (result) => {
@@ -134,6 +136,9 @@ export function HideoutRaidView({
           specialtyType: raidData.boss.specialtyType,
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
+          enabledGimmicks: run.enabledGimmicks,
+          isKeyBattle: true,
+          battleSeed: `${run.seed}-hideout-boss`,
           expAll: run.configLab?.expAll ?? true,
         }}
         onFinish={(result) =>

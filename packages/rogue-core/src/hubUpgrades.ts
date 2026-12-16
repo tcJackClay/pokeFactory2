@@ -42,8 +42,9 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
   {
     id: 'challenge_frontier',
     nameZh: '挑战前沿',
-    descZh: '装配开局护符与诅咒契约，可扩建护符祭坛提升槽位。',
-    defaultUnlocked: true,
+    descZh: '通关后解锁：拿取超级环、Z手环、极巨腕带、太晶珠与疗伤水壶，并装配护符诅咒。',
+    requiresHallOfFame: true,
+    unlockConditionZh: '首次通关名人堂后免费建造',
     costSupplies: 0,
     costMoney: 0,
   },
@@ -334,13 +335,17 @@ export function isTownDistrictUnlocked(
 export function getTownDistrictStatus(
   districts: TownDistrictId[] | undefined,
   upgrades: HubUpgradeId[] | undefined,
-  districtId: TownDistrictId
+  districtId: TownDistrictId,
+  opts?: { hallOfFameCount?: number }
 ): TownDistrictStatus {
   if (isTownDistrictUnlocked(districts, upgrades, districtId)) {
     return 'BUILT';
   }
   const def = getTownDistrictById(districtId);
   if (!def) return 'LOCKED';
+  if (def.requiresHallOfFame && (opts?.hallOfFameCount ?? 0) < 1) {
+    return 'LOCKED';
+  }
   if (def.requiresDistrictId && !isTownDistrictUnlocked(districts, upgrades, def.requiresDistrictId)) {
     return 'LOCKED';
   }

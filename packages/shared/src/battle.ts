@@ -1,4 +1,5 @@
 import type { DifficultyPreset } from './constants.js';
+import type { BattleGimmickId } from './types.js';
 
 export type BattleKind = 'WILD' | 'TRAINER' | 'BOSS';
 
@@ -55,9 +56,25 @@ export interface RogueMonInstance {
   evs: StatBlock;
   moves: RogueMoveSlot[];
   pokeball: PokeballId;
+  teraType?: string; // Authentic Gen 9 Tera type (defaults to primary species type)
+  gigantamax?: boolean; // Enables Gigantamax form when Dynamaxing (granted via Max Soup or boss)
   pendingEvoSpeciesId?: string;
   pendingEvoSpeciesIds?: string[];
   pendingLearnMoves?: string[];
+}
+
+export interface BattleGimmickState {
+  enabledInBattle: BattleGimmickId[];
+  canMega: boolean;
+  canZMove: boolean;
+  zMoveNames?: Array<string | null>;
+  canDynamax: boolean;
+  isDynamaxed: boolean;
+  maxMoveNames?: Array<string | null>;
+  canTera: boolean;
+  activeTeraType?: string;
+  playerTeraMonUid?: string;
+  dynamaxTeraNotice?: string;
 }
 
 export interface BattleConfig {
@@ -80,6 +97,9 @@ export interface BattleConfig {
   initialTerrain?: string; // Showdown terrain id: 'grassyterrain' | 'electricterrain' | 'psychicterrain' | 'mistyterrain'
   activeCharms?: string[];
   activeCurses?: string[];
+  enabledGimmicks?: BattleGimmickId[];
+  isKeyBattle?: boolean; // Rival / Boss / Hideout / Legend (GBA Dynamax activation scope)
+  battleSeed?: string; // Deterministic seed for Dynamax vs Tera coin-flip when both held
   formatId?: string;
 }
 
@@ -119,6 +139,9 @@ export interface BattleActiveMonView {
   fainted: boolean;
   boosts: Record<string, number>;
   volatiles?: BattleTimedEffect[];
+  terastallizedType?: string;
+  isDynamaxed?: boolean;
+  isMega?: boolean;
 }
 
 export interface BattleMoveChoice {
@@ -187,6 +210,7 @@ export interface BattleSnapshot {
   enemyPartyRemaining: number;
   enemyPartyTotal: number;
   availableMoves: BattleMoveChoice[];
+  gimmickState?: BattleGimmickState;
   logs: BattleLogEntry[];
   caughtMon: RogueMonInstance | null;
   expGainedTotal: number;
@@ -195,7 +219,7 @@ export interface BattleSnapshot {
 }
 
 export type BattlePlayerAction =
-  | { type: 'move'; moveSlot: number; targetSlot?: number }
+  | { type: 'move'; moveSlot: number; targetSlot?: number; gimmick?: BattleGimmickId }
   | { type: 'switch'; partySlot: number }
   | { type: 'ball'; ballId: PokeballId }
   | { type: 'heal'; itemId: BagHealItemId; partySlot?: number }

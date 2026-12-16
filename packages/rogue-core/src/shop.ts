@@ -1,5 +1,12 @@
-import type { NodeEventOption, RunBag, ShopItemDefinition } from '@rogue/shared';
-import { HELD_ITEMS_CATALOG, NATURE_MINTS_CATALOG, TM_CATALOG } from './items.js';
+import type { BattleGimmickId, NodeEventOption, RunBag, ShopItemDefinition } from '@rogue/shared';
+import {
+  HELD_ITEMS_CATALOG,
+  MEGA_STONES_CATALOG,
+  NATURE_MINTS_CATALOG,
+  TERA_SHARDS_CATALOG,
+  TM_CATALOG,
+  Z_CRYSTALS_CATALOG,
+} from './items.js';
 
 export function createInitialRunBag(): RunBag {
   return {
@@ -148,13 +155,20 @@ function deterministicShuffle<T>(arr: readonly T[], seed: string): T[] {
   return copy;
 }
 
+export interface ReststopGimmickShopContext {
+  enabledGimmicks?: BattleGimmickId[];
+  partySpeciesIds?: string[];
+  partyMoveTypes?: string[];
+}
+
 export function buildReststopShopItems(
   subType: string | undefined,
   seed: string,
   priceMult: number,
   stage = 0,
   hasMartUpgrade = false,
-  rareShopEnabled = false
+  rareShopEnabled = false,
+  gimmickCtx?: ReststopGimmickShopContext
 ): ShopItemDefinition[] {
   const scalePrice = (p: number) => (p === 0 ? 0 : Math.round(p * priceMult));
   const mode = subType || 'SHOP';
@@ -254,8 +268,90 @@ export function buildReststopShopItems(
         }
       : null;
 
-  // Authentic GBA Rare Shop (include/rogue.h:285 rareShopEnabled, Stage >= 3)
+  // Authentic GBA Rare Shop (include/rogue.h:285 rareShopEnabled)
+  // Includes Mega Stones / Z-Crystals / Tera Shards / Max Soup ONLY when corresponding Frontier pedestals are active!
   const rareShelf: ShopItemDefinition[] = [];
+  const enabledGimmicks = gimmickCtx?.enabledGimmicks ?? [];
+  const partySpeciesSet = new Set(
+    (gimmickCtx?.partySpeciesIds ?? []).map((s) => s.toLowerCase().replace(/[^a-z0-9]/g, ''))
+  );
+  const partyMoveTypes = Array.from(new Set(gimmickCtx?.partyMoveTypes ?? []));
+
+  if (enabledGimmicks.includes('mega')) {
+    const partyMatching = MEGA_STONES_CATALOG.filter((ms) =>
+      ms.lineageIds.some((lid) => partySpeciesSet.has(lid))
+    );
+    const others = deterministicShuffle(
+      MEGA_STONES_CATALOG.filter((ms) => !partyMatching.includes(ms)),
+      `${seed}-mega`
+    );
+    const megaPicks = [...partyMatching, ...others].slice(0, Math.max(2, partyMatching.length));
+    for (const ms of megaPicks) {
+      rareShelf.push({
+        id: `held_${ms.id}`,
+        category: 'held_item',
+        itemKey: ms.id,
+        nameZh: ms.nameZh,
+        descZh: ms.descZh,
+        price: scalePrice(ms.price),
+        isRare: true,
+        meta: { gimmickKind: 'mega_stone' },
+      });
+    }
+  }
+
+  if (enabledGimmicks.includes('zmove')) {
+    const typeMatching = Z_CRYSTALS_CATALOG.filter((zc) =>
+      partyMoveTypes.some((t) => t.toLowerCase() === zc.type.toLowerCase())
+    );
+    const others = deterministicShuffle(
+      Z_CRYSTALS_CATALOG.filter((zc) => !typeMatching.includes(zc)),
+      `${seed}-zmove`
+    );
+    const zPicks = [...deterministicShuffle(typeMatching, `${seed}-zm-match`), ...others].slice(0, 2);
+    for (const zc of zPicks) {
+      rareShelf.push({
+        id: `held_${zc.id}`,
+        category: 'held_item',
+        itemKey: zc.id,
+        nameZh: zc.nameZh,
+        descZh: zc.descZh,
+        price: scalePrice(zc.price),
+        isRare: true,
+        meta: { gimmickKind: 'z_crystal' },
+      });
+    }
+  }
+
+  if (enabledGimmicks.includes('tera')) {
+    const shardPicks = deterministicShuffle(TERA_SHARDS_CATALOG, `${seed}-tera`).slice(0, 2);
+    for (const sh of shardPicks) {
+      rareShelf.push({
+        id: `gimmick_${sh.id}`,
+        category: 'gimmick_item',
+        itemKey: sh.id,
+        nameZh: sh.nameZh,
+        descZh: sh.descZh,
+        price: scalePrice(sh.price),
+        isRare: true,
+        meta: { gimmickKind: 'tera_shard', teraType: sh.type },
+      });
+    }
+  }
+
+  if (enabledGimmicks.includes('dynamax')) {
+    rareShelf.push({
+      id: 'gimmick_max_soup',
+      category: 'gimmick_item',
+      itemKey: 'max_soup',
+      nameZh: '极巨汤',
+      descZh: '赋予可超极巨化宝可梦超极巨化因子（极巨招式升级）',
+      price: scalePrice(1200),
+      isRare: true,
+      meta: { gimmickKind: 'max_soup' },
+    });
+  }
+
   if (rareShopEnabled && stage >= 3) {
     if (stage >= 6) {
       rareShelf.push({

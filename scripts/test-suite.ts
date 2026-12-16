@@ -25,6 +25,7 @@ import {
   getBountyMultiplier,
   getMaxPartySize,
   getShopPriceMultiplier,
+  getTownDistrictStatus,
 } from '../packages/rogue-core/src/index.js';
 import { ProfileStore } from '../apps/server/src/store.js';
 import type { RunState } from '../packages/shared/src/index.js';
@@ -361,7 +362,7 @@ describe('Phase 9 audit remediation regression suite', () => {
     const hof = evaluateQuestUnlocks(
       [trueTactics, ...(faithful ? [faithful] : [])],
       new Set(),
-      'HALL_OF_FAME',
+      'ENTER_HALL_OF_FAME',
       run,
       { getSpeciesLineageIds }
     );
@@ -370,5 +371,165 @@ describe('Phase 9 audit remediation regression suite', () => {
       // Sceptile is in treecko's evolution lineage -> faithful_partner SHOULD unlock
       assert.equal(hof.some((u) => u.questId === 'faithful_partner'), true);
     }
+  });
+});
+
+describe('Phase 10 Battle Gimmicks (Mega / Z-Move / Dynamax / Tera), Healing Flask & Frontier Unlocks', () => {
+  test('Challenge Frontier requires first Hall of Fame clear (hallOfFameCount >= 1) to become BUILDABLE', () => {
+    assert.equal(
+      getTownDistrictStatus([], [], 'challenge_frontier', { hallOfFameCount: 0 }),
+      'LOCKED'
+    );
+    assert.equal(
+      getTownDistrictStatus([], [], 'challenge_frontier', { hallOfFameCount: 1 }),
+      'BUILDABLE'
+    );
+    assert.equal(
+      getTownDistrictStatus(['challenge_frontier'], [], 'challenge_frontier', { hallOfFameCount: 1 }),
+      'BUILT'
+    );
+  });
+
+  test('Mega Evolution, Z-Move, Dynamax/G-Max, and Terastallization all activate authentically & respect enabledGimmicks gate', () => {
+    // 1. Mega Evolution gated off vs gated on
+    const zardMegaOff = new RogueBattleSession(
+      [createRogueMon({ speciesId: 'charizard', level: 50, item: 'Charizardite X', customMoves: ['Flamethrower'] })],
+      [createRogueMon({ speciesId: 'blastoise', level: 50, customMoves: ['Splash'] })],
+      { kind: 'TRAINER', enemyName: '测试', levelCap: 60, enabledGimmicks: [] }
+    );
+    assert.equal(zardMegaOff.getSnapshot().gimmickState?.canMega, false);
+
+    const zardMegaOn = new RogueBattleSession(
+      [createRogueMon({ speciesId: 'charizard', level: 50, item: 'Charizardite X', customMoves: ['Flamethrower'] })],
+      [createRogueMon({ speciesId: 'blastoise', level: 50, customMoves: ['Splash'] })],
+      { kind: 'TRAINER', enemyName: '测试', levelCap: 60, enabledGimmicks: ['mega'] }
+    );
+    assert.equal(zardMegaOn.getSnapshot().gimmickState?.canMega, true);
+    const afterMega = zardMegaOn.submitAction({ type: 'move', moveSlot: 1, gimmick: 'mega' });
+    assert.equal(afterMega.playerActive?.speciesId, 'charizardmegax');
+    assert.equal(afterMega.playerActive?.isMega, true);
+    assert.ok(afterMega.logs.some((l) => l.text.includes('超级进化')));
+
+    // 2. Z-Move activation
+    const pikaZ = new RogueBattleSession(
+      [createRogueMon({ speciesId: 'pikachu', level: 50, item: 'Electrium Z', customMoves: ['Thunderbolt'] })],
+      [createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['Splash'] })],
+      { kind: 'TRAINER', enemyName: '测试', levelCap: 60, enabledGimmicks: ['zmove'] }
+    );
+    assert.equal(pikaZ.getSnapshot().gimmickState?.canZMove, true);
+    const afterZ = pikaZ.submitAction({ type: 'move', moveSlot: 1, gimmick: 'zmove' });
+    assert.ok(afterZ.logs.some((l) => l.text.includes('Z 力量')));
+    assert.equal(afterZ.gimmickState?.canZMove, false);
+
+    // 3. Gigantamax / Dynamax activation
+    const zardGmax = new RogueBattleSession(
+      [createRogueMon({ speciesId: 'charizard', level: 50, item: 'Leftovers', gigantamax: true, customMoves: ['Flamethrower'] })],
+      [createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['Splash'] })],
+      { kind: 'BOSS', enemyName: '馆主', levelCap: 60, enabledGimmicks: ['dynamax'] }
+    );
+    const preMaxHp = zardGmax.getSnapshot().playerActive!.maxHp;
+    assert.equal(zardGmax.getSnapshot().gimmickState?.canDynamax, true);
+    const afterDmax = zardGmax.submitAction({ type: 'move', moveSlot: 1, gimmick: 'dynamax' });
+    assert.equal(afterDmax.playerActive?.isDynamaxed, true);
+    assert.ok(afterDmax.playerActive!.maxHp > preMaxHp, 'Dynamax should boost max HP');
+    assert.ok(afterDmax.logs.some((l) => l.text.includes('极巨化')));
+
+    // 4. Terastallization activation (defensive pure Tera type + 1-per-battle limit)
+    const zardTera = new RogueBattleSession(
+      [createRogueMon({ speciesId: 'charizard', level: 50, item: 'Leftovers', teraType: 'Water', customMoves: ['Flamethrower'] })],
+      [createRogueMon({ speciesId: 'blastoise', level: 50, customMoves: ['Surf'] })],
+      { kind: 'TRAINER', enemyName: '测试', levelCap: 60, enabledGimmicks: ['tera'] }
+    );
+    assert.equal(zardTera.getSnapshot().gimmickState?.canTera, true);
+    const afterTera = zardTera.submitAction({ type: 'move', moveSlot: 1, gimmick: 'tera' });
+    assert.deepEqual(afterTera.playerActive?.types, ['Water']);
+    assert.equal(afterTera.playerActive?.terastallizedType, 'Water');
+    assert.equal(afterTera.gimmickState?.canTera, false);
+    assert.ok(afterTera.logs.some((l) => l.text.includes('太晶化为【水】属性')));
+
+    // 5. Dynamax & Tera mutual exclusion when both held (GBA Challenge Frontier rule)
+    const both = new RogueBattleSession(
+      [createRogueMon({ speciesId: 'charizard', level: 50, customMoves: ['Flamethrower'] })],
+      [createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['Splash'] })],
+      { kind: 'BOSS', enemyName: '馆主', levelCap: 60, enabledGimmicks: ['dynamax', 'tera'], battleSeed: 'MUTUAL-EX-1' }
+    );
+    const enabled = both.getSnapshot().gimmickState?.enabledInBattle ?? [];
+    assert.notEqual(
+      enabled.includes('dynamax'),
+      enabled.includes('tera'),
+      'Dynamax and Tera must be mutually exclusive in a single battle'
+    );
+    assert.ok(both.getSnapshot().gimmickState?.dynamaxTeraNotice);
+  });
+
+  test('Reststop shop stocks gimmick items ONLY when corresponding pedestals are active & gimmick quests enforce BagContainsItemsAND/OR', () => {
+    const plainShop = buildReststopShopItems('SHOP', 'G-SHOP', 1, 2, false, false, {
+      enabledGimmicks: [],
+      partySpeciesIds: ['charmander'],
+      partyMoveTypes: ['Fire'],
+    });
+    assert.equal(plainShop.some((i) => i.meta?.gimmickKind), false);
+
+    const fullGimmickShop = buildReststopShopItems('SHOP', 'G-SHOP', 1, 2, false, true, {
+      enabledGimmicks: ['mega', 'zmove', 'dynamax', 'tera'],
+      partySpeciesIds: ['charmander'],
+      partyMoveTypes: ['Fire'],
+    });
+    assert.ok(fullGimmickShop.some((i) => i.itemKey === 'charizarditex'), 'Party-aware Mega Stone should appear');
+    assert.ok(fullGimmickShop.some((i) => i.meta?.gimmickKind === 'z_crystal'), 'Z-Crystal should appear');
+    assert.ok(fullGimmickShop.some((i) => i.meta?.gimmickKind === 'tera_shard'), 'Tera Shard should appear');
+    assert.ok(fullGimmickShop.some((i) => i.meta?.gimmickKind === 'max_soup'), 'Max Soup should appear');
+
+    const gimmickQuestIds = ['mega_evolution', 'z_moves', 'dynamax', 'terastallization', 'gimmick_overflow', 'battle_gimmick'];
+    const targetQuests = QUESTS.filter((q) => gimmickQuestIds.includes(q.id));
+    const baseRun: RunState = {
+      id: 'run_gm',
+      profileId: 'p_gm',
+      seed: 'GM',
+      status: 'ACTIVE',
+      stage: 13,
+      badges: 14,
+      levelCap: 100,
+      difficulty: 'AVERAGE',
+      battleFormat: 'SINGLES',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      campaignId: 'standard',
+      activeCharms: [],
+      activeCurses: [],
+      enabledGimmicks: [],
+      healingFlaskEnabled: false,
+      money: 2000,
+      party: [createRogueMon({ speciesId: 'charizard', level: 100 })],
+      bag: createInitialRunBag(),
+      nodes: [],
+      currentNodeId: null,
+      completedNodeIds: [],
+      stats: { battlesWon: 30, monsCaught: 5, shinyCaught: 0, legendsCaught: 0, faintedCount: 0 },
+      startedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    // Normal run without gimmicks -> ZERO gimmick quests unlock!
+    const noneUnlocked = evaluateQuestUnlocks(targetQuests, new Set(), 'ENTER_HALL_OF_FAME', baseRun);
+    assert.equal(noneUnlocked.length, 0, 'Normal run must NOT unlock gimmick challenge quests');
+
+    // Run with Mega Ring -> unlocks mega_evolution + battle_gimmick ONLY
+    const megaUnlocked = evaluateQuestUnlocks(targetQuests, new Set(), 'ENTER_HALL_OF_FAME', {
+      ...baseRun,
+      enabledGimmicks: ['mega'],
+    });
+    assert.deepEqual(
+      megaUnlocked.map((u) => u.questId).sort(),
+      ['battle_gimmick', 'mega_evolution']
+    );
+
+    // Run with all 4 gimmicks + Healing Flask -> unlocks all 6 including gimmick_overflow
+    const allUnlocked = evaluateQuestUnlocks(targetQuests, new Set(), 'ENTER_HALL_OF_FAME', {
+      ...baseRun,
+      enabledGimmicks: ['mega', 'zmove', 'dynamax', 'tera'],
+      healingFlaskEnabled: true,
+    });
+    assert.equal(allUnlocked.length, 6);
+    assert.ok(allUnlocked.some((u) => u.questId === 'gimmick_overflow'));
   });
 });

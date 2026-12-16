@@ -186,10 +186,216 @@ export const NATURE_MINTS_CATALOG: NatureMintMeta[] = [
   { nature: 'Calm', nameZh: '温和薄荷', descZh: '改为温和性格（特防+ / 攻击-）', price: 800 },
 ];
 
+export interface MegaStoneMeta {
+  id: string; // Showdown item id, e.g. 'charizarditex'
+  showdownName: string; // Showdown item name, e.g. 'Charizardite X'
+  speciesId: string; // Base species id, e.g. 'charizard'
+  lineageIds: string[]; // Pre-evos + base so party-aware shop can offer it early
+  nameZh: string;
+  descZh: string;
+  price: number;
+}
+
+export const MEGA_STONES_CATALOG: MegaStoneMeta[] = [
+  { id: 'venusaurite', showdownName: 'Venusaurite', speciesId: 'venusaur', lineageIds: ['bulbasaur', 'ivysaur', 'venusaur'], nameZh: '妙蛙花进化石', descZh: '妙蛙花携带后可超级进化', price: 1500 },
+  { id: 'charizarditex', showdownName: 'Charizardite X', speciesId: 'charizard', lineageIds: ['charmander', 'charmeleon', 'charizard'], nameZh: '喷火龙进化石X', descZh: '喷火龙携带后超级进化为X形态', price: 1600 },
+  { id: 'charizarditey', showdownName: 'Charizardite Y', speciesId: 'charizard', lineageIds: ['charmander', 'charmeleon', 'charizard'], nameZh: '喷火龙进化石Y', descZh: '喷火龙携带后超级进化为Y形态', price: 1600 },
+  { id: 'blastoisinite', showdownName: 'Blastoisinite', speciesId: 'blastoise', lineageIds: ['squirtle', 'wartortle', 'blastoise'], nameZh: '水箭龟进化石', descZh: '水箭龟携带后可超级进化', price: 1500 },
+  { id: 'sceptilite', showdownName: 'Sceptilite', speciesId: 'sceptile', lineageIds: ['treecko', 'grovyle', 'sceptile'], nameZh: '蜥蜴王进化石', descZh: '蜥蜴王携带后可超级进化', price: 1500 },
+  { id: 'blazikenite', showdownName: 'Blazikenite', speciesId: 'blaziken', lineageIds: ['torchic', 'combusken', 'blaziken'], nameZh: '火焰鸡进化石', descZh: '火焰鸡携带后可超级进化', price: 1600 },
+  { id: 'swampertite', showdownName: 'Swampertite', speciesId: 'swampert', lineageIds: ['mudkip', 'marshtomp', 'swampert'], nameZh: '巨沼怪进化石', descZh: '巨沼怪携带后可超级进化', price: 1500 },
+  { id: 'gardevoirite', showdownName: 'Gardevoirite', speciesId: 'gardevoir', lineageIds: ['ralts', 'kirlia', 'gardevoir'], nameZh: '沙奈朵进化石', descZh: '沙奈朵携带后可超级进化', price: 1500 },
+  { id: 'galladite', showdownName: 'Galladite', speciesId: 'gallade', lineageIds: ['ralts', 'kirlia', 'gallade'], nameZh: '艾路雷朵进化石', descZh: '艾路雷朵携带后可超级进化', price: 1500 },
+  { id: 'lucarionite', showdownName: 'Lucarionite', speciesId: 'lucario', lineageIds: ['riolu', 'lucario'], nameZh: '路卡利欧进化石', descZh: '路卡利欧携带后可超级进化', price: 1600 },
+  { id: 'garchompite', showdownName: 'Garchompite', speciesId: 'garchomp', lineageIds: ['gible', 'gabite', 'garchomp'], nameZh: '烈咬陆鲨进化石', descZh: '烈咬陆鲨携带后可超级进化', price: 1600 },
+  { id: 'metagrossite', showdownName: 'Metagrossite', speciesId: 'metagross', lineageIds: ['beldum', 'metang', 'metagross'], nameZh: '巨金怪进化石', descZh: '巨金怪携带后可超级进化', price: 1600 },
+  { id: 'salamencite', showdownName: 'Salamencite', speciesId: 'salamence', lineageIds: ['bagon', 'shelgon', 'salamence'], nameZh: '暴飞龙进化石', descZh: '暴飞龙携带后可超级进化', price: 1600 },
+  { id: 'gengarite', showdownName: 'Gengarite', speciesId: 'gengar', lineageIds: ['gastly', 'haunter', 'gengar'], nameZh: '耿鬼进化石', descZh: '耿鬼携带后可超级进化', price: 1600 },
+  { id: 'alakazite', showdownName: 'Alakazite', speciesId: 'alakazam', lineageIds: ['abra', 'kadabra', 'alakazam'], nameZh: '胡地进化石', descZh: '胡地携带后可超级进化', price: 1500 },
+  { id: 'scizorite', showdownName: 'Scizorite', speciesId: 'scizor', lineageIds: ['scyther', 'scizor'], nameZh: '巨钳螳螂进化石', descZh: '巨钳螳螂携带后可超级进化', price: 1500 },
+  { id: 'tyranitarite', showdownName: 'Tyranitarite', speciesId: 'tyranitar', lineageIds: ['larvitar', 'pupitar', 'tyranitar'], nameZh: '班基拉斯进化石', descZh: '班基拉斯携带后可超级进化', price: 1600 },
+  { id: 'gyaradosite', showdownName: 'Gyaradosite', speciesId: 'gyarados', lineageIds: ['magikarp', 'gyarados'], nameZh: '暴鲤龙进化石', descZh: '暴鲤龙携带后可超级进化', price: 1500 },
+  { id: 'absolite', showdownName: 'Absolite', speciesId: 'absol', lineageIds: ['absol'], nameZh: '阿勃梭鲁进化石', descZh: '阿勃梭鲁携带后可超级进化', price: 1400 },
+  { id: 'mawilite', showdownName: 'Mawilite', speciesId: 'mawile', lineageIds: ['mawile'], nameZh: '大嘴娃进化石', descZh: '大嘴娃携带后可超级进化', price: 1500 },
+  { id: 'kangaskhanite', showdownName: 'Kangaskhanite', speciesId: 'kangaskhan', lineageIds: ['kangaskhan'], nameZh: '袋兽进化石', descZh: '袋兽携带后可超级进化', price: 1600 },
+  { id: 'aggronite', showdownName: 'Aggronite', speciesId: 'aggron', lineageIds: ['aron', 'lairon', 'aggron'], nameZh: '波士可多拉进化石', descZh: '波士可多拉携带后可超级进化', price: 1500 },
+  { id: 'altarianite', showdownName: 'Altarianite', speciesId: 'altaria', lineageIds: ['swablu', 'altaria'], nameZh: '七夕青鸟进化石', descZh: '七夕青鸟携带后可超级进化', price: 1400 },
+  { id: 'lopunnite', showdownName: 'Lopunnite', speciesId: 'lopunny', lineageIds: ['buneary', 'lopunny'], nameZh: '长耳兔进化石', descZh: '长耳兔携带后可超级进化', price: 1500 },
+  { id: 'sablenite', showdownName: 'Sablenite', speciesId: 'sableye', lineageIds: ['sableye'], nameZh: '勾魂眼进化石', descZh: '勾魂眼携带后可超级进化', price: 1400 },
+  { id: 'medichamite', showdownName: 'Medichamite', speciesId: 'medicham', lineageIds: ['meditite', 'medicham'], nameZh: '恰雷姆进化石', descZh: '恰雷姆携带后可超级进化', price: 1500 },
+  { id: 'manectite', showdownName: 'Manectite', speciesId: 'manectric', lineageIds: ['electrike', 'manectric'], nameZh: '雷电兽进化石', descZh: '雷电兽携带后可超级进化', price: 1400 },
+  { id: 'sharpedonite', showdownName: 'Sharpedonite', speciesId: 'sharpedo', lineageIds: ['carvanha', 'sharpedo'], nameZh: '巨牙鲨进化石', descZh: '巨牙鲨携带后可超级进化', price: 1400 },
+  { id: 'cameruptite', showdownName: 'Cameruptite', speciesId: 'camerupt', lineageIds: ['numel', 'camerupt'], nameZh: '喷火驼进化石', descZh: '喷火驼携带后可超级进化', price: 1400 },
+  { id: 'banettite', showdownName: 'Banettite', speciesId: 'banette', lineageIds: ['shuppet', 'banette'], nameZh: '诅咒娃娃进化石', descZh: '诅咒娃娃携带后可超级进化', price: 1400 },
+  { id: 'pinsirite', showdownName: 'Pinsirite', speciesId: 'pinsir', lineageIds: ['pinsir'], nameZh: '凯罗斯进化石', descZh: '凯罗斯携带后可超级进化', price: 1500 },
+  { id: 'heracronite', showdownName: 'Heracronite', speciesId: 'heracross', lineageIds: ['heracross'], nameZh: '赫拉克罗斯进化石', descZh: '赫拉克罗斯携带后可超级进化', price: 1500 },
+  { id: 'houndoominite', showdownName: 'Houndoominite', speciesId: 'houndoom', lineageIds: ['houndour', 'houndoom'], nameZh: '黑鲁加进化石', descZh: '黑鲁加携带后可超级进化', price: 1400 },
+  { id: 'ampharosite', showdownName: 'Ampharosite', speciesId: 'ampharos', lineageIds: ['mareep', 'flaaffy', 'ampharos'], nameZh: '电龙进化石', descZh: '电龙携带后可超级进化', price: 1400 },
+  { id: 'steelixite', showdownName: 'Steelixite', speciesId: 'steelix', lineageIds: ['onix', 'steelix'], nameZh: '大钢蛇进化石', descZh: '大钢蛇携带后可超级进化', price: 1400 },
+  { id: 'aerodactylite', showdownName: 'Aerodactylite', speciesId: 'aerodactyl', lineageIds: ['aerodactyl'], nameZh: '化石翼龙进化石', descZh: '化石翼龙携带后可超级进化', price: 1500 },
+  { id: 'beedrillite', showdownName: 'Beedrillite', speciesId: 'beedrill', lineageIds: ['weedle', 'kakuna', 'beedrill'], nameZh: '大针蜂进化石', descZh: '大针蜂携带后可超级进化', price: 1400 },
+  { id: 'pidgeotite', showdownName: 'Pidgeotite', speciesId: 'pidgeot', lineageIds: ['pidgey', 'pidgeotto', 'pidgeot'], nameZh: '大比鸟进化石', descZh: '大比鸟携带后可超级进化', price: 1400 },
+  { id: 'slowbronite', showdownName: 'Slowbronite', speciesId: 'slowbro', lineageIds: ['slowpoke', 'slowbro'], nameZh: '呆壳兽进化石', descZh: '呆壳兽携带后可超级进化', price: 1400 },
+  { id: 'abomasite', showdownName: 'Abomasite', speciesId: 'abomasnow', lineageIds: ['snover', 'abomasnow'], nameZh: '暴雪王进化石', descZh: '暴雪王携带后可超级进化', price: 1400 },
+  { id: 'glalitite', showdownName: 'Glalitite', speciesId: 'glalie', lineageIds: ['snorunt', 'glalie'], nameZh: '冰鬼护进化石', descZh: '冰鬼护携带后可超级进化', price: 1400 },
+  { id: 'audinite', showdownName: 'Audinite', speciesId: 'audino', lineageIds: ['audino'], nameZh: '差不多娃娃进化石', descZh: '差不多娃娃携带后可超级进化', price: 1400 },
+  { id: 'diancite', showdownName: 'Diancite', speciesId: 'diancie', lineageIds: ['diancie'], nameZh: '蒂安希进化石', descZh: '蒂安希携带后可超级进化', price: 1800 },
+  { id: 'latiasite', showdownName: 'Latiasite', speciesId: 'latias', lineageIds: ['latias'], nameZh: '拉帝亚斯进化石', descZh: '拉帝亚斯携带后可超级进化', price: 1800 },
+  { id: 'latiosite', showdownName: 'Latiosite', speciesId: 'latios', lineageIds: ['latios'], nameZh: '拉帝欧斯进化石', descZh: '拉帝欧斯携带后可超级进化', price: 1800 },
+  { id: 'mewtwonitex', showdownName: 'Mewtwonite X', speciesId: 'mewtwo', lineageIds: ['mewtwo'], nameZh: '超梦进化石X', descZh: '超梦携带后超级进化为X形态', price: 2000 },
+  { id: 'mewtwonitey', showdownName: 'Mewtwonite Y', speciesId: 'mewtwo', lineageIds: ['mewtwo'], nameZh: '超梦进化石Y', descZh: '超梦携带后超级进化为Y形态', price: 2000 },
+];
+
+export interface ZCrystalMeta {
+  id: string; // Showdown item id, e.g. 'firiumz'
+  showdownName: string; // e.g. 'Firium Z'
+  type: string; // e.g. 'Fire'
+  nameZh: string;
+  descZh: string;
+  price: number;
+}
+
+export const Z_CRYSTALS_CATALOG: ZCrystalMeta[] = [
+  { id: 'normaliumz', showdownName: 'Normalium Z', type: 'Normal', nameZh: '一般Z', descZh: '将一般属性招式升级为究极无敌大冲撞', price: 1300 },
+  { id: 'firiumz', showdownName: 'Firium Z', type: 'Fire', nameZh: '火Z', descZh: '将火属性招式升级为超强极限爆焰弹', price: 1400 },
+  { id: 'wateriumz', showdownName: 'Waterium Z', type: 'Water', nameZh: '水Z', descZh: '将水属性招式升级为超级水流大漩涡', price: 1400 },
+  { id: 'grassiumz', showdownName: 'Grassium Z', type: 'Grass', nameZh: '草Z', descZh: '将草属性招式升级为绚烂缤纷花怒放', price: 1400 },
+  { id: 'electriumz', showdownName: 'Electrium Z', type: 'Electric', nameZh: '电Z', descZh: '将电属性招式升级为终极伏特狂雷闪', price: 1400 },
+  { id: 'iciumz', showdownName: 'Icium Z', type: 'Ice', nameZh: '冰Z', descZh: '将冰属性招式升级为激狂大地万里冰', price: 1400 },
+  { id: 'fightiniumz', showdownName: 'Fightinium Z', type: 'Fighting', nameZh: '格斗Z', descZh: '将格斗属性招式升级为全力无双激烈拳', price: 1400 },
+  { id: 'poisoniumz', showdownName: 'Poisonium Z', type: 'Poison', nameZh: '毒Z', descZh: '将毒属性招式升级为强酸剧毒灭绝雨', price: 1300 },
+  { id: 'groundiumz', showdownName: 'Groundium Z', type: 'Ground', nameZh: '地面Z', descZh: '将地面属性招式升级为地隆啸天大终结', price: 1400 },
+  { id: 'flyiniumz', showdownName: 'Flyinium Z', type: 'Flying', nameZh: '飞行Z', descZh: '将飞行属性招式升级为极速俯冲轰烈撞', price: 1400 },
+  { id: 'psychiumz', showdownName: 'Psychium Z', type: 'Psychic', nameZh: '超能Z', descZh: '将超能属性招式升级为至高精神破坏波', price: 1400 },
+  { id: 'buginiumz', showdownName: 'Buginium Z', type: 'Bug', nameZh: '虫Z', descZh: '将虫属性招式升级为绝对捕食回旋斩', price: 1300 },
+  { id: 'rockiumz', showdownName: 'Rockium Z', type: 'Rock', nameZh: '岩石Z', descZh: '将岩石属性招式升级为毁天灭地巨岩坠', price: 1400 },
+  { id: 'ghostiumz', showdownName: 'Ghostium Z', type: 'Ghost', nameZh: '幽灵Z', descZh: '将幽灵属性招式升级为无尽暗夜之诱惑', price: 1400 },
+  { id: 'dragoniumz', showdownName: 'Dragonium Z', type: 'Dragon', nameZh: '龙Z', descZh: '将龙属性招式升级为究极巨龙震天地', price: 1400 },
+  { id: 'darkiniumz', showdownName: 'Darkinium Z', type: 'Dark', nameZh: '恶Z', descZh: '将恶属性招式升级为黑洞吞噬万物灭', price: 1400 },
+  { id: 'steeliumz', showdownName: 'Steelium Z', type: 'Steel', nameZh: '钢Z', descZh: '将钢属性招式升级为超绝螺旋连击', price: 1400 },
+  { id: 'fairiumz', showdownName: 'Fairium Z', type: 'Fairy', nameZh: '妖精Z', descZh: '将妖精属性招式升级为可爱星星飞天撞', price: 1400 },
+];
+
+export interface TeraShardMeta {
+  id: string;
+  type: string;
+  nameZh: string;
+  descZh: string;
+  price: number;
+}
+
+export const TERA_SHARDS_CATALOG: TeraShardMeta[] = [
+  { id: 'terashard_normal', type: 'Normal', nameZh: '一般太晶碎块', descZh: '将宝可梦的太晶属性更改为一般', price: 900 },
+  { id: 'terashard_fire', type: 'Fire', nameZh: '火太晶碎块', descZh: '将宝可梦的太晶属性更改为火', price: 900 },
+  { id: 'terashard_water', type: 'Water', nameZh: '水太晶碎块', descZh: '将宝可梦的太晶属性更改为水', price: 900 },
+  { id: 'terashard_grass', type: 'Grass', nameZh: '草太晶碎块', descZh: '将宝可梦的太晶属性更改为草', price: 900 },
+  { id: 'terashard_electric', type: 'Electric', nameZh: '电太晶碎块', descZh: '将宝可梦的太晶属性更改为电', price: 900 },
+  { id: 'terashard_ice', type: 'Ice', nameZh: '冰太晶碎块', descZh: '将宝可梦的太晶属性更改为冰', price: 900 },
+  { id: 'terashard_fighting', type: 'Fighting', nameZh: '格斗太晶碎块', descZh: '将宝可梦的太晶属性更改为格斗', price: 900 },
+  { id: 'terashard_poison', type: 'Poison', nameZh: '毒太晶碎块', descZh: '将宝可梦的太晶属性更改为毒', price: 900 },
+  { id: 'terashard_ground', type: 'Ground', nameZh: '地面太晶碎块', descZh: '将宝可梦的太晶属性更改为地面', price: 900 },
+  { id: 'terashard_flying', type: 'Flying', nameZh: '飞行太晶碎块', descZh: '将宝可梦的太晶属性更改为飞行', price: 900 },
+  { id: 'terashard_psychic', type: 'Psychic', nameZh: '超能太晶碎块', descZh: '将宝可梦的太晶属性更改为超能', price: 900 },
+  { id: 'terashard_bug', type: 'Bug', nameZh: '虫太晶碎块', descZh: '将宝可梦的太晶属性更改为虫', price: 900 },
+  { id: 'terashard_rock', type: 'Rock', nameZh: '岩石太晶碎块', descZh: '将宝可梦的太晶属性更改为岩石', price: 900 },
+  { id: 'terashard_ghost', type: 'Ghost', nameZh: '幽灵太晶碎块', descZh: '将宝可梦的太晶属性更改为幽灵', price: 900 },
+  { id: 'terashard_dragon', type: 'Dragon', nameZh: '龙太晶碎块', descZh: '将宝可梦的太晶属性更改为龙', price: 900 },
+  { id: 'terashard_dark', type: 'Dark', nameZh: '恶太晶碎块', descZh: '将宝可梦的太晶属性更改为恶', price: 900 },
+  { id: 'terashard_steel', type: 'Steel', nameZh: '钢太晶碎块', descZh: '将宝可梦的太晶属性更改为钢', price: 900 },
+  { id: 'terashard_fairy', type: 'Fairy', nameZh: '妖精太晶碎块', descZh: '将宝可梦的太晶属性更改为妖精', price: 900 },
+];
+
+export const GMAX_CAPABLE_SPECIES = new Set<string>([
+  'venusaur', 'charizard', 'blastoise', 'butterfree', 'pikachu', 'meowth', 'machamp',
+  'gengar', 'kingler', 'lapras', 'eevee', 'snorlax', 'garbodor', 'melmetal',
+  'rillaboom', 'cinderace', 'inteleon', 'corviknight', 'orbeetle', 'drednaw',
+  'coalossal', 'flapple', 'appletun', 'sandaconda', 'toxtricity', 'centiskorch',
+  'hatterene', 'grimmsnarl', 'alcremie', 'copperajah', 'duraludon', 'urshifu',
+]);
+
+export interface FrontierPedestalMeta {
+  id: 'mega' | 'zmove' | 'dynamax' | 'tera' | 'healing_flask';
+  nameZh: string;
+  itemNameZh: string;
+  descZh: string;
+  accentHex: string;
+}
+
+export const FRONTIER_PEDESTALS_CATALOG: FrontierPedestalMeta[] = [
+  {
+    id: 'mega',
+    nameZh: '超级进化',
+    itemNameZh: '超级环',
+    descZh: '启用双方超级进化，休息站上架超级石。',
+    accentHex: '#ec4899',
+  },
+  {
+    id: 'zmove',
+    nameZh: 'Z 招式',
+    itemNameZh: 'Z强力手环',
+    descZh: '启用双方 Z 招式，休息站上架 Z 纯晶。',
+    accentHex: '#f59e0b',
+  },
+  {
+    id: 'dynamax',
+    nameZh: '极巨化',
+    itemNameZh: '极巨腕带',
+    descZh: '关键战双方可极巨/超极巨化，上架极巨汤。',
+    accentHex: '#ef4444',
+  },
+  {
+    id: 'tera',
+    nameZh: '太晶化',
+    itemNameZh: '太晶珠',
+    descZh: '每战自动充能太晶化，上架太晶碎块。',
+    accentHex: '#06b6d4',
+  },
+  {
+    id: 'healing_flask',
+    nameZh: '疗伤水壶',
+    itemNameZh: '疗伤水壶（3次药）',
+    descZh: '取消关键战后自动回满，改为手动 3 次水壶（赏金 +15%）。',
+    accentHex: '#10b981',
+  },
+];
+
+export function getMegaStoneForSpecies(speciesId: string): MegaStoneMeta | undefined {
+  const key = speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return MEGA_STONES_CATALOG.find((m) => m.speciesId === key);
+}
+
+export function getZCrystalForType(type: string): ZCrystalMeta | undefined {
+  return Z_CRYSTALS_CATALOG.find((z) => z.type.toLowerCase() === type.toLowerCase());
+}
+
 export function getHeldItemMeta(idOrName?: string): HeldItemMeta | undefined {
   if (!idOrName) return undefined;
   const key = idOrName.toLowerCase().replace(/[^a-z0-9]/g, '');
-  return HELD_ITEMS_CATALOG.find((it) => it.id === key);
+  const std = HELD_ITEMS_CATALOG.find((it) => it.id === key);
+  if (std) return std;
+  const mega = MEGA_STONES_CATALOG.find((m) => m.id === key);
+  if (mega) {
+    return {
+      id: mega.id,
+      showdownName: mega.showdownName,
+      nameZh: mega.nameZh,
+      descZh: mega.descZh,
+      price: mega.price,
+      role: 'offensive',
+    };
+  }
+  const zc = Z_CRYSTALS_CATALOG.find((z) => z.id === key);
+  if (zc) {
+    return {
+      id: zc.id,
+      showdownName: zc.showdownName,
+      nameZh: zc.nameZh,
+      descZh: zc.descZh,
+      price: zc.price,
+      role: 'offensive',
+    };
+  }
+  return undefined;
 }
 
 export function getHeldItemZh(idOrName?: string): string {

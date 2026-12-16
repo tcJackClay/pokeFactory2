@@ -1,11 +1,12 @@
 import { Dex } from '@pkmn/dex';
 import type { Battle } from '@pkmn/sim';
-import type { BattleKind, DifficultyPreset } from '@rogue/shared';
+import type { BattleGimmickId, BattleKind, DifficultyPreset } from '@rogue/shared';
 
 export interface EnemyAiContext {
   difficulty?: DifficultyPreset;
   stage?: number;
   isKeyTrainer?: boolean;
+  enabledGimmicks?: BattleGimmickId[];
 }
 
 /**
@@ -78,7 +79,13 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
   const req = battle.p2.activeRequest as
     | {
         forceSwitch?: boolean[];
-        active?: Array<{ moves: SimActiveMoveReq[]; trapped?: boolean } | null>;
+        active?: Array<{
+          moves: SimActiveMoveReq[];
+          trapped?: boolean;
+          canMegaEvo?: boolean;
+          canZMove?: Array<{ move: string; target: string } | null>;
+          canDynamax?: boolean;
+        } | null>;
         side?: { pokemon: Array<{ active: boolean; condition: string }> };
       }
     | undefined;
@@ -229,10 +236,29 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       }
     }
 
+    let gimmickSuffix = '';
+    const allowedGimmicks = aiCtx?.enabledGimmicks ?? [];
+    if (kind !== 'WILD' && allowedGimmicks.length > 0) {
+      if (allowedGimmicks.includes('mega') && slotReq.canMegaEvo) {
+        gimmickSuffix = ' mega';
+      } else if (allowedGimmicks.includes('zmove') && slotReq.canZMove?.[picked.slot - 1]) {
+        gimmickSuffix = ' zmove';
+      } else if (
+        allowedGimmicks.includes('dynamax') &&
+        slotReq.canDynamax &&
+        (kind === 'BOSS' || aiCtx?.isKeyTrainer)
+      ) {
+        const livingEnemies = battle.p2.pokemon.filter((p) => !p.fainted).length;
+        if (livingEnemies <= 2 || enemyActive.hp <= enemyActive.maxhp * 0.75) {
+          gimmickSuffix = ' dynamax';
+        }
+      }
+    }
+
     if (isDoubles && needsExplicitTarget(picked.m.target)) {
-      choices.push(`move ${picked.slot} ${targetSlot}`);
+      choices.push(`move ${picked.slot} ${targetSlot}${gimmickSuffix}`);
     } else {
-      choices.push(`move ${picked.slot}`);
+      choices.push(`move ${picked.slot}${gimmickSuffix}`);
     }
   }
 

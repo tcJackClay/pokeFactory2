@@ -111,8 +111,12 @@ export function getShopPriceMultiplier(activeCharms: string[] = [], activeCurses
   return mult;
 }
 
-export function getBountyMultiplier(activeCharms: string[] = [], activeCurses: string[] = []): number {
-  let bonusPct = 0;
+export function getBountyMultiplier(
+  activeCharms: string[] = [],
+  activeCurses: string[] = [],
+  healingFlaskEnabled = false
+): number {
+  let bonusPct = healingFlaskEnabled ? 15 : 0;
   for (const c of [...CHARMS_CATALOG, ...CURSES_CATALOG]) {
     if (activeCharms.includes(c.id) || activeCurses.includes(c.id)) {
       bonusPct += c.rewardBonusPct;

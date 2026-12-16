@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BOOST_STAT_ZH, getSpeciesZh } from '@rogue/assets';
+import { BOOST_STAT_ZH, getSpeciesZh, getTypeZh } from '@rogue/assets';
 import type { BattleActiveMonView } from '@rogue/shared';
 import { ItemSprite } from './ItemSprite';
 import { withBase } from '../utils/basePath';
@@ -89,9 +89,24 @@ export function BattleHudPlate({
         }`}
       />
 
-      {/* Top Row: Name + Shiny + Status + Level (full width, never truncates 4~5 char names) */}
+      {/* Top Row: Name + Shiny + Active Gimmick Badge + Status + Level */}
       <div className="flex items-center justify-between gap-1 leading-none">
         <div className="flex min-w-0 items-center gap-1">
+          {mon.isMega && (
+            <span className="shrink-0 rounded bg-pink-500 px-1 py-[1px] text-[8px] font-black text-white">
+              MEGA
+            </span>
+          )}
+          {mon.isDynamaxed && (
+            <span className="shrink-0 rounded bg-rose-600 px-1 py-[1px] text-[8px] font-black text-white">
+              极巨
+            </span>
+          )}
+          {mon.terastallizedType && (
+            <span className="shrink-0 rounded bg-cyan-500 px-1 py-[1px] text-[8px] font-black text-slate-950">
+              太晶·{getTypeZh(mon.terastallizedType)}
+            </span>
+          )}
           {mon.shiny && (
             <img src={withBase('/sky-ui/shiny.png')} alt="闪光" className="pixelated h-2.5 w-2.5 shrink-0 object-contain" />
           )}

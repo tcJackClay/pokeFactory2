@@ -428,23 +428,35 @@ export function AdventurePathMap({
                 护{run.activeCharms?.length ?? 0}·诅{run.activeCurses?.length ?? 0}
               </span>
             )}
+            {(run.enabledGimmicks?.length ?? 0) > 0 && (
+              <span
+                className="shrink-0 rounded-full bg-pink-500/12 px-1.5 py-0.5 text-[9.5px] font-black text-pink-600"
+                title="已启用对战特殊机制"
+              >
+                {(run.enabledGimmicks ?? [])
+                  .map((g) => (g === 'mega' ? '🧬' : g === 'zmove' ? '⚡' : g === 'dynamax' ? '🔴' : '💎'))
+                  .join('')}
+              </span>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              disabled={busyNodeAction || mapFlaskCharges <= 0 || !mapNeedsHeal}
-              onClick={onUseFlask}
-              className={`wf-btn h-7 !rounded-lg px-2 text-[10px] ${
-                mapFlaskCharges > 0 && mapNeedsHeal ? 'wf-btn-cyan' : 'wf-btn-slate opacity-60'
-              }`}
-              title="使用疗伤水壶全队恢复"
-            >
-              <Droplets className="mr-0.5 h-3 w-3" />
-              <span className="font-pixel-num">
-                {mapFlaskCharges}/{mapFlaskMax}
-              </span>
-            </button>
+            {run.healingFlaskEnabled && (
+              <button
+                type="button"
+                disabled={busyNodeAction || mapFlaskCharges <= 0 || !mapNeedsHeal}
+                onClick={onUseFlask}
+                className={`wf-btn h-7 !rounded-lg px-2 text-[10px] ${
+                  mapFlaskCharges > 0 && mapNeedsHeal ? 'wf-btn-cyan' : 'wf-btn-slate opacity-60'
+                }`}
+                title="使用疗伤水壶全队恢复"
+              >
+                <Droplets className="mr-0.5 h-3 w-3" />
+                <span className="font-pixel-num">
+                  {mapFlaskCharges}/{mapFlaskMax}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenPrep}

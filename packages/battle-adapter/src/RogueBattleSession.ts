@@ -7,12 +7,15 @@ import {
   getMoveZh,
   getSpeciesZh,
   getTerrainZh,
+  getTypeZh,
   getWeatherZh,
 } from '@rogue/assets';
 import type {
   BagHealItemId,
   BattleActiveMonView,
   BattleConfig,
+  BattleGimmickId,
+  BattleGimmickState,
   BattleLogEntry,
   BattleMoveChoice,
   BattleOutcome,
@@ -164,6 +167,11 @@ export class RogueBattleSession {
   private moneyReward = 0;
   private pendingDoublesChoices: string[] = [];
   private initialHeldItems = new Map<string, string>();
+  private enabledBattleGimmicks: BattleGimmickId[] = [];
+  private dynamaxTeraNotice?: string;
+  private teraMap = new Map<SimPokemon, { teraType: string; originalTypes: string[] }>();
+  private playerTeraMonUid: string | null = null;
+  private enemyUsedTera = false;
 
   constructor(playerParty: RogueMonInstance[], enemyParty: RogueMonInstance[], config: BattleConfig) {
     this.playerParty = structuredClone(playerParty);
@@ -195,6 +203,72 @@ export class RogueBattleSession {
     // Skip Showdown Team Preview (enabled by default in gen8doublescustomgame)
     if ((this.battle.p1.activeRequest as { teamPreview?: boolean } | undefined)?.teamPreview) {
       this.battle.makeChoices('default', 'default');
+    }
+
+    // Resolve active battle gimmicks (GBA Challenge Frontier rule: Dynamax & Tera cannot coexist in the same battle)
+    const requestedGimmicks = Array.from(new Set(config.enabledGimmicks ?? []));
+    const activeGimmicks: BattleGimmickId[] = [];
+    if (requestedGimmicks.includes('mega')) activeGimmicks.push('mega');
+    if (requestedGimmicks.includes('zmove')) activeGimmicks.push('zmove');
+    const hasDmax = requestedGimmicks.includes('dynamax');
+    const hasTera = requestedGimmicks.includes('tera');
+    if (hasDmax && hasTera) {
+      const seedStr = `${config.battleSeed ?? ''}:${config.enemyName}:${this.enemyParty[0]?.uid ?? ''}`;
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < seedStr.length; i++) {
+        h ^= seedStr.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      if ((h & 1) === 0) {
+        activeGimmicks.push('dynamax');
+        this.dynamaxTeraNotice = '本场判定：极巨腕带激活（太晶珠暂休）';
+      } else {
+        activeGimmicks.push('tera');
+        this.dynamaxTeraNotice = '本场判定：太晶珠激活（极巨腕带暂休）';
+      }
+    } else if (hasDmax) {
+      activeGimmicks.push('dynamax');
+    } else if (hasTera) {
+      activeGimmicks.push('tera');
+    }
+    this.enabledBattleGimmicks = activeGimmicks;
+
+    // Install authentic Gen 9 Terastallization STAB hook (2.0x matching original+Tera, 1.5x original & new Tera type)
+    if (this.enabledBattleGimmicks.includes('tera')) {
+      const origRunEvent = this.battle.runEvent.bind(this.battle);
+      const teraMapRef = this.teraMap;
+      this.battle.runEvent = ((
+        eventid: string,
+        target?: unknown,
+        source?: unknown,
+        sourceEffect?: { type?: string } | null,
+        relayVar?: unknown,
+        onEffect?: unknown,
+        fastExit?: unknown
+      ) => {
+        const res = origRunEvent(
+          eventid,
+          target as never,
+          source as never,
+          sourceEffect as never,
+          relayVar as never,
+          onEffect as never,
+          fastExit as never
+        );
+        if (eventid === 'ModifySTAB' && target && sourceEffect?.type) {
+          const info = teraMapRef.get(target as SimPokemon);
+          if (info) {
+            const mvType = sourceEffect.type;
+            if (mvType === info.teraType && info.originalTypes.includes(info.teraType)) {
+              return 2;
+            }
+            if (mvType === info.teraType || info.originalTypes.includes(mvType)) {
+              return Math.max(typeof res === 'number' ? res : 1, 1.5);
+            }
+          }
+        }
+        return res;
+      }) as typeof this.battle.runEvent;
     }
 
     this.injectInitialPartyState();
@@ -241,7 +315,24 @@ export class RogueBattleSession {
         '特殊场地';
       this.appendLog(`道馆领域展开：${envZh}生效！`, 'system');
     }
+    if (this.dynamaxTeraNotice) {
+      this.appendLog(`⚡ ${this.dynamaxTeraNotice}`, 'system');
+    }
     this.lastParsedLogIndex = this.battle.log.length;
+  }
+
+  private applyTerastallize(side: 'p1' | 'p2', simMon: SimPokemon, teraType: string, monUid?: string) {
+    if (this.teraMap.has(simMon)) return;
+    const originalTypes = [...simMon.getTypes()];
+    this.teraMap.set(simMon, { teraType, originalTypes });
+    simMon.setType(teraType, true);
+    if (side === 'p1') {
+      this.playerTeraMonUid = monUid ?? simMon.name;
+    } else {
+      this.enemyUsedTera = true;
+    }
+    const actor = `${side === 'p1' ? '我方' : '敌方'} ${getSpeciesZh(simMon.species.id, simMon.name)}`;
+    this.appendLog(`💎 ${actor} 太晶化为【${getTypeZh(teraType)}】属性！`, 'status');
   }
 
   private injectInitialPartyState() {
@@ -345,6 +436,19 @@ export class RogueBattleSession {
         const actor = this.formatActor(parts[2]);
         const itemRaw = parts[4].split('item:')[1]?.trim();
         this.appendLog(`${actor} 受到了「${translateItemName(itemRaw)}」的反伤！`, 'damage');
+      } else if (cmd === '-mega' && parts[2]) {
+        const actor = this.formatActor(parts[2]);
+        this.appendLog(`🧬 ${actor} 触发了超级进化！`, 'status');
+      } else if (cmd === '-zpower' && parts[2]) {
+        const actor = this.formatActor(parts[2]);
+        this.appendLog(`⚡ ${actor} 释放了全力 Z 力量！`, 'status');
+      } else if (cmd === '-start' && parts[2] && parts[3]?.toLowerCase().includes('dynamax')) {
+        const actor = this.formatActor(parts[2]);
+        const isGmax = parts[3]?.toLowerCase().includes('gmax');
+        this.appendLog(`🔴 ${actor} ${isGmax ? '超极巨化' : '极巨化'}了！`, 'status');
+      } else if (cmd === '-end' && parts[2] && parts[3]?.toLowerCase().includes('dynamax')) {
+        const actor = this.formatActor(parts[2]);
+        this.appendLog(`${actor} 的极巨化结束了。`, 'info');
       } else if (cmd === 'faint') {
         const actor = this.formatActor(parts[2]);
         this.appendLog(`${actor} 倒下了！`, 'damage');
@@ -569,10 +673,26 @@ export class RogueBattleSession {
     if (req1?.forceSwitch && req2?.wait) {
       this.battle.makeChoices(p1ChoiceStr, '');
     } else {
+      // Enemy Boss / Key Trainer Terastallize on ace mon when Tera Orb is active
+      if (
+        this.enabledBattleGimmicks.includes('tera') &&
+        !this.enemyUsedTera &&
+        (this.config.kind === 'BOSS' || this.config.isKeyBattle)
+      ) {
+        const livingFoes = this.battle.p2.pokemon.filter((p) => !p.fainted);
+        const enemyLead = this.battle.p2.active[0];
+        if (enemyLead && !enemyLead.fainted && livingFoes.length <= 1 && !enemyLead.species.isMega) {
+          const enemyIdx = this.battle.p2.pokemon.indexOf(enemyLead);
+          const enemySrc = this.enemyParty[enemyIdx];
+          const teraType = enemySrc?.teraType || this.config.specialtyType || enemyLead.getTypes()[0] || 'Normal';
+          this.applyTerastallize('p2', enemyLead, teraType, enemySrc?.uid);
+        }
+      }
       const p2Choice = chooseEnemyAction(this.battle, this.config.kind, {
         difficulty: this.config.difficulty,
         stage: this.config.stage,
-        isKeyTrainer: this.config.kind === 'BOSS',
+        isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
+        enabledGimmicks: this.enabledBattleGimmicks,
       });
       this.battle.makeChoices(p1ChoiceStr, p2Choice);
     }
@@ -731,9 +851,50 @@ export class RogueBattleSession {
       return this.getSnapshot();
     }
 
-    // Standard Showdown move / switch
+    // Standard Showdown move / switch (+ Mega / Z-Move / Dynamax / Terastallize activation)
+    const resolvePlayerGimmickSuffix = (slotIdx: number, moveSlot: number, gimmick?: BattleGimmickId): string => {
+      if (!gimmick || !this.enabledBattleGimmicks.includes(gimmick)) return '';
+      const activeReq = (this.battle.p1.activeRequest as {
+        active?: Array<{
+          canMegaEvo?: boolean;
+          canZMove?: Array<{ move: string } | null>;
+          canDynamax?: boolean;
+        } | null>;
+      } | undefined)?.active?.[slotIdx];
+      const activeSim = this.battle.p1.active[slotIdx];
+      if (!activeReq || !activeSim || activeSim.fainted) return '';
+
+      if (gimmick === 'mega' && activeReq.canMegaEvo) {
+        return ' mega';
+      }
+      if (gimmick === 'zmove' && activeReq.canZMove?.[moveSlot - 1]) {
+        return ' zmove';
+      }
+      if (gimmick === 'dynamax' && activeReq.canDynamax) {
+        return ' dynamax';
+      }
+      if (
+        gimmick === 'tera' &&
+        !this.playerTeraMonUid &&
+        !activeSim.species.isMega &&
+        !(activeSim.volatiles as Record<string, unknown>)?.dynamax
+      ) {
+        const monIdx = this.battle.p1.pokemon.indexOf(activeSim);
+        const src = this.playerParty[monIdx];
+        const teraType = src?.teraType || activeSim.getTypes()[0] || 'Normal';
+        this.applyTerastallize('p1', activeSim, teraType, src?.uid);
+      }
+      return '';
+    };
+
     if (!this.doubles) {
-      const p1Choice = action.type === 'move' ? `move ${action.moveSlot}` : `switch ${action.partySlot}`;
+      let p1Choice: string;
+      if (action.type === 'move') {
+        const suffix = resolvePlayerGimmickSuffix(0, action.moveSlot, action.gimmick);
+        p1Choice = `move ${action.moveSlot}${suffix}`;
+      } else {
+        p1Choice = `switch ${action.partySlot}`;
+      }
       this.finalizeTurnChoices(p1Choice);
       return this.getSnapshot();
     }
@@ -757,9 +918,10 @@ export class RogueBattleSession {
       const targetStr = moveReq?.target ?? dexMove?.target;
       const livingFoeIdx = this.battle.p2.active.findIndex((p) => p && !p.fainted);
       const targetSlot = action.targetSlot ?? (livingFoeIdx >= 0 ? livingFoeIdx + 1 : 1);
+      const suffix = resolvePlayerGimmickSuffix(slot, action.moveSlot, action.gimmick);
       choiceToken = moveNeedsTarget(targetStr)
-        ? `move ${action.moveSlot} +${targetSlot}`
-        : `move ${action.moveSlot}`;
+        ? `move ${action.moveSlot} +${targetSlot}${suffix}`
+        : `move ${action.moveSlot}${suffix}`;
     }
 
     this.pendingDoublesChoices[slot] = choiceToken;
@@ -954,6 +1116,9 @@ export class RogueBattleSession {
         simMon.volatiles as unknown as Record<string, unknown>,
         (id) => VOLATILE_ZH[id] ?? null
       ),
+      terastallizedType: this.teraMap.get(simMon)?.teraType,
+      isDynamaxed: Boolean((simMon.volatiles as Record<string, unknown>)?.dynamax),
+      isMega: Boolean(simMon.species.isMega),
     };
   }
 
@@ -962,6 +1127,10 @@ export class RogueBattleSession {
       | {
           forceSwitch?: boolean[];
           active?: Array<{
+            canMegaEvo?: boolean;
+            canZMove?: Array<{ move: string; target: string } | null>;
+            canDynamax?: boolean;
+            maxMoves?: { maxMoves: Array<{ move: string; target: string; disabled?: boolean }> };
             moves: Array<{
               id: string;
               move: string;
@@ -975,27 +1144,35 @@ export class RogueBattleSession {
 
     const activeControlSlot = this.getCurrentControlSlot();
     const playerActiveSim = this.battle.p1.active[activeControlSlot] ?? this.battle.p1.active[0];
+    const playerActiveIdx = playerActiveSim ? this.battle.p1.pokemon.indexOf(playerActiveSim) : -1;
+    const playerActiveSrc = playerActiveIdx >= 0 ? this.playerParty[playerActiveIdx] : undefined;
     const playerTypes = playerActiveSim ? playerActiveSim.getTypes() : [];
     const enemyActiveSim = this.battle.p2.active.find((p) => p && !p.fainted) ?? this.battle.p2.active[0];
     const enemyTypes = enemyActiveSim ? enemyActiveSim.getTypes() : [];
 
     const forceSwitch =
       Boolean(req?.forceSwitch?.some(Boolean)) && this.outcome === 'ONGOING';
-    const rawMoves = req?.active?.[activeControlSlot]?.moves ?? [];
+    const activeSlotReq = req?.active?.[activeControlSlot];
+    const isDynamaxed = Boolean(
+      playerActiveSim && (playerActiveSim.volatiles as Record<string, unknown>)?.dynamax
+    );
+    const rawMoves = activeSlotReq?.moves ?? [];
+    const maxMovesArr = activeSlotReq?.maxMoves?.maxMoves ?? [];
     const availableMoves: BattleMoveChoice[] = rawMoves.map((m, idx) => {
-      const dexMove = Dex.moves.get(m.id);
+      const effectiveMoveId = isDynamaxed && maxMovesArr[idx]?.move ? maxMovesArr[idx].move : m.id;
+      const dexMove = Dex.moves.get(effectiveMoveId);
       const liveSlot = playerActiveSim?.moveSlots[idx];
       const category = dexMove.exists ? dexMove.category : 'Physical';
       const moveType = dexMove.exists ? dexMove.type : 'Normal';
       return {
         slotIndex: idx + 1,
-        id: m.id,
+        id: effectiveMoveId,
         name: dexMove.exists ? dexMove.name : m.move,
         type: moveType,
         category,
         basePower: dexMove.exists ? dexMove.basePower : 0,
         accuracy: dexMove.exists ? dexMove.accuracy : 100,
-        shortDesc: getMoveDescZh(m.id, dexMove.exists ? dexMove.shortDesc : ''),
+        shortDesc: getMoveDescZh(effectiveMoveId, dexMove.exists ? dexMove.shortDesc : ''),
         pp: liveSlot ? liveSlot.pp : (m.pp ?? 0),
         maxPp: liveSlot ? liveSlot.maxpp : (m.maxpp ?? 0),
         disabled: Boolean(m.disabled) || (liveSlot ? liveSlot.pp <= 0 : false),
@@ -1007,6 +1184,45 @@ export class RogueBattleSession {
             : undefined,
       };
     });
+
+    const zMoveNames = activeSlotReq?.canZMove?.map((z) =>
+      z ? getMoveZh(z.move.toLowerCase().replace(/[^a-z0-9]/g, ''), z.move) : null
+    );
+    const maxMoveNames = maxMovesArr.map((mm) =>
+      mm?.move ? getMoveZh(mm.move, mm.move) : null
+    );
+    const activeTeraType = playerActiveSrc?.teraType || playerTypes[0] || 'Normal';
+    const gimmickState: BattleGimmickState = {
+      enabledInBattle: [...this.enabledBattleGimmicks],
+      canMega:
+        !forceSwitch &&
+        this.outcome === 'ONGOING' &&
+        this.enabledBattleGimmicks.includes('mega') &&
+        Boolean(activeSlotReq?.canMegaEvo),
+      canZMove:
+        !forceSwitch &&
+        this.outcome === 'ONGOING' &&
+        this.enabledBattleGimmicks.includes('zmove') &&
+        Boolean(activeSlotReq?.canZMove?.some(Boolean)),
+      zMoveNames,
+      canDynamax:
+        !forceSwitch &&
+        this.outcome === 'ONGOING' &&
+        this.enabledBattleGimmicks.includes('dynamax') &&
+        Boolean(activeSlotReq?.canDynamax) &&
+        !isDynamaxed,
+      isDynamaxed,
+      maxMoveNames: maxMoveNames.length > 0 ? maxMoveNames : undefined,
+      canTera:
+        !forceSwitch &&
+        this.outcome === 'ONGOING' &&
+        this.enabledBattleGimmicks.includes('tera') &&
+        !this.playerTeraMonUid &&
+        Boolean(playerActiveSim && !playerActiveSim.fainted && !playerActiveSim.species.isMega && !isDynamaxed),
+      activeTeraType,
+      playerTeraMonUid: this.playerTeraMonUid ?? undefined,
+      dynamaxTeraNotice: this.dynamaxTeraNotice,
+    };
 
     const activeSet = new Set(this.battle.p1.active.filter(Boolean));
     const playerParty: BattlePartyMemberView[] = this.battle.p1.pokemon.map((simMon, idx) => {
@@ -1084,6 +1300,7 @@ export class RogueBattleSession {
       enemyPartyRemaining: this.battle.p2.pokemon.filter((p) => !p.fainted).length,
       enemyPartyTotal: this.battle.p2.pokemon.length,
       availableMoves,
+      gimmickState,
       logs: [...this.logs],
       caughtMon: this.caughtMon,
       expGainedTotal: this.expGainedTotal,

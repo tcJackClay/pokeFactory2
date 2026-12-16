@@ -296,6 +296,23 @@ function evaluateCondition(
       return (p.hallOfFameCount ?? 0) >= 1 && (p.completedQuests?.length ?? 0) >= 10;
     }
 
+    case 'BagContainsItemsOR':
+    case 'BagContainsItemsAND': {
+      const hasFrontierItem = (token: string): boolean => {
+        if (token === 'ITEM_MEGA_RING') return Boolean(run.enabledGimmicks?.includes('mega'));
+        if (token === 'ITEM_Z_POWER_RING') return Boolean(run.enabledGimmicks?.includes('zmove'));
+        if (token === 'ITEM_DYNAMAX_BAND') return Boolean(run.enabledGimmicks?.includes('dynamax'));
+        if (token === 'ITEM_TERA_ORB') return Boolean(run.enabledGimmicks?.includes('tera'));
+        if (token === 'ITEM_HEALING_FLASK') return Boolean(run.healingFlaskEnabled);
+        return false;
+      };
+      const items = params.filter((p) => p.startsWith('ITEM_'));
+      if (items.length === 0) return false;
+      return condition === 'BagContainsItemsAND'
+        ? items.every(hasFrontierItem)
+        : items.some(hasFrontierItem);
+    }
+
     default: {
       // Backwards-compatible Mon Mastery species match on Hall of Fame
       if (event === 'ENTER_HALL_OF_FAME') {

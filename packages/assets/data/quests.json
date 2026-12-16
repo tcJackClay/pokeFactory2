@@ -232,7 +232,10 @@
         "on": [
           "ENTER_HALL_OF_FAME"
         ],
-        "condition": "Always",
+        "condition": "BagContainsItemsAND",
+        "params": [
+          "ITEM_MEGA_RING"
+        ],
         "pass": "SUCCESS"
       }
     ],
@@ -265,7 +268,10 @@
         "on": [
           "ENTER_HALL_OF_FAME"
         ],
-        "condition": "Always",
+        "condition": "BagContainsItemsAND",
+        "params": [
+          "ITEM_Z_POWER_RING"
+        ],
         "pass": "SUCCESS"
       }
     ],
@@ -298,7 +304,10 @@
         "on": [
           "ENTER_HALL_OF_FAME"
         ],
-        "condition": "Always",
+        "condition": "BagContainsItemsAND",
+        "params": [
+          "ITEM_DYNAMAX_BAND"
+        ],
         "pass": "SUCCESS"
       }
     ],
@@ -331,7 +340,10 @@
         "on": [
           "ENTER_HALL_OF_FAME"
         ],
-        "condition": "Always",
+        "condition": "BagContainsItemsAND",
+        "params": [
+          "ITEM_TERA_ORB"
+        ],
         "pass": "SUCCESS"
       }
     ],
@@ -364,7 +376,14 @@
         "on": [
           "ENTER_HALL_OF_FAME"
         ],
-        "condition": "Always",
+        "condition": "BagContainsItemsAND",
+        "params": [
+          "ITEM_HEALING_FLASK",
+          "ITEM_MEGA_RING",
+          "ITEM_Z_POWER_RING",
+          "ITEM_DYNAMAX_BAND",
+          "ITEM_TERA_ORB"
+        ],
         "pass": "SUCCESS"
       }
     ],

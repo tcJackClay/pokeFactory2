@@ -19,6 +19,7 @@ import {
 import type {
   BagHealItemId,
   BattleConfig,
+  BattleGimmickId,
   BattleMoveChoice,
   BattleOutcome,
   BattleSnapshot,
@@ -175,6 +176,7 @@ export function BattleArena({
   const [actionTab, setActionTab] = useState<ActionTab>('moves');
   const [infoTab, setInfoTab] = useState<InfoPanelTab>('log');
   const [selectedMoveSlot, setSelectedMoveSlot] = useState<number | null>(null);
+  const [armedGimmick, setArmedGimmick] = useState<BattleGimmickId | null>(null);
   const [bagSubTab, setBagSubTab] = useState<'balls' | 'heals'>(() =>
     config.kind === 'WILD' ? 'balls' : 'heals'
   );
@@ -1532,6 +1534,10 @@ export function BattleArena({
         ) : (
           <>
             {effectiveTab === 'moves' && (() => {
+              const gm = snapshot.gimmickState;
+              const hasAnyGimmickBtn = Boolean(
+                gm && (gm.canMega || gm.canZMove || gm.canDynamax || gm.canTera || gm.isDynamaxed)
+              );
               const activeSelectedMove =
                 selectedMoveSlot != null
                   ? (snapshot.availableMoves.find((m) => m.slotIndex === selectedMoveSlot) ?? null)
@@ -1540,22 +1546,103 @@ export function BattleArena({
                 if (move.disabled || busyAnimating) return;
                 lastMoveTypeRef.current = move.type;
                 lastMoveCatRef.current = move.category;
+                const chosenGimmick = armedGimmick ?? undefined;
                 setSelectedMoveSlot(null);
+                setArmedGimmick(null);
                 dispatchAction({
                   type: 'move',
                   moveSlot: move.slotIndex,
                   targetSlot: snapshot.doubles ? targetEnemySlot : undefined,
+                  gimmick: chosenGimmick,
                 });
               };
 
               return (
                 <div className="flex flex-1 flex-col justify-start gap-2">
+                  {/* Single-Row Battle Gimmick Activation Bar (Mega / Z-Move / Dynamax / Terastallize) */}
+                  {hasAnyGimmickBtn && gm && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {gm.canMega && (
+                        <button
+                          type="button"
+                          disabled={busyAnimating}
+                          onClick={() => setArmedGimmick((g) => (g === 'mega' ? null : 'mega'))}
+                          className={`flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-black transition ${
+                            armedGimmick === 'mega'
+                              ? 'wf-keep-white bg-gradient-to-r from-pink-500 to-fuchsia-600 text-white shadow-sm ring-2 ring-pink-300'
+                              : 'bg-[var(--wf-bg-card)] text-pink-600 ring-1 ring-pink-400/50'
+                          }`}
+                        >
+                          <span>🧬</span>
+                          <span>{armedGimmick === 'mega' ? '超级进化·就绪' : '超级进化'}</span>
+                        </button>
+                      )}
+                      {gm.canZMove && (
+                        <button
+                          type="button"
+                          disabled={busyAnimating}
+                          onClick={() => setArmedGimmick((g) => (g === 'zmove' ? null : 'zmove'))}
+                          className={`flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-black transition ${
+                            armedGimmick === 'zmove'
+                              ? 'wf-keep-white bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm ring-2 ring-amber-300'
+                              : 'bg-[var(--wf-bg-card)] text-amber-600 ring-1 ring-amber-400/50'
+                          }`}
+                        >
+                          <span>⚡</span>
+                          <span>{armedGimmick === 'zmove' ? 'Z招式·就绪' : 'Z 招式'}</span>
+                        </button>
+                      )}
+                      {gm.canDynamax && (
+                        <button
+                          type="button"
+                          disabled={busyAnimating}
+                          onClick={() => setArmedGimmick((g) => (g === 'dynamax' ? null : 'dynamax'))}
+                          className={`flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-black transition ${
+                            armedGimmick === 'dynamax'
+                              ? 'wf-keep-white bg-gradient-to-r from-rose-500 to-red-600 text-white shadow-sm ring-2 ring-rose-300'
+                              : 'bg-[var(--wf-bg-card)] text-rose-600 ring-1 ring-rose-400/50'
+                          }`}
+                        >
+                          <span>🔴</span>
+                          <span>{armedGimmick === 'dynamax' ? '极巨化·就绪' : '极巨化'}</span>
+                        </button>
+                      )}
+                      {gm.isDynamaxed && (
+                        <span className="wf-keep-white inline-flex h-7 items-center gap-1 rounded-full bg-rose-600 px-2.5 text-[11px] font-black text-white">
+                          🔴 极巨化生效中
+                        </span>
+                      )}
+                      {gm.canTera && (
+                        <button
+                          type="button"
+                          disabled={busyAnimating}
+                          onClick={() => setArmedGimmick((g) => (g === 'tera' ? null : 'tera'))}
+                          className={`flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-black transition ${
+                            armedGimmick === 'tera'
+                              ? 'wf-keep-white bg-gradient-to-r from-cyan-500 to-sky-500 text-white shadow-sm ring-2 ring-cyan-300'
+                              : 'bg-[var(--wf-bg-card)] text-cyan-600 ring-1 ring-cyan-400/50'
+                          }`}
+                        >
+                          <span>💎</span>
+                          <span>
+                            太晶·{getTypeZh(gm.activeTeraType || 'Normal')}
+                            {armedGimmick === 'tera' ? '·就绪' : ''}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
                   {/* Cohesive Modern Dark 2x2 Move Buttons (~4:1 proportion, 2-step select-then-confirm) */}
                   <div className="grid grid-cols-2 gap-2">
                     {snapshot.availableMoves.map((move) => {
                       const isSelected = activeSelectedMove?.slotIndex === move.slotIndex;
                       const eff = effectivenessSymbol(move.effectiveness);
                       const accent = TYPE_ACCENT_HEX[move.type] ?? '#94a3b8';
+                      const zPreviewName = armedGimmick === 'zmove' ? gm?.zMoveNames?.[move.slotIndex - 1] : null;
+                      const maxPreviewName = armedGimmick === 'dynamax' ? gm?.maxMoveNames?.[move.slotIndex - 1] : null;
+                      const displayMoveLabel = zPreviewName || maxPreviewName || getMoveZh(move.id, move.name);
+                      const zBlocked = armedGimmick === 'zmove' && !zPreviewName;
                       const cancelLongPress = () => {
                         if (longPressTimerRef.current) {
                           clearTimeout(longPressTimerRef.current);
@@ -1568,7 +1655,7 @@ export function BattleArena({
                           key={move.id + move.slotIndex}
                           type="button"
                           aria-pressed={isSelected}
-                          disabled={move.disabled || busyAnimating}
+                          disabled={move.disabled || busyAnimating || zBlocked}
                           onContextMenu={(e) => e.preventDefault()}
                           onPointerDown={(e) => {
                             longPressFiredRef.current = false;
@@ -1622,7 +1709,7 @@ export function BattleArena({
 
                           <div className="flex min-w-0 flex-col justify-center">
                             <span className="truncate text-[15px] font-bold leading-tight text-[var(--ui-text)]">
-                              {getMoveZh(move.id, move.name)}
+                              {displayMoveLabel}
                             </span>
                             <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ui-text-muted)]">
                               <TypeBadge type={move.type} size="xs" iconOnly />

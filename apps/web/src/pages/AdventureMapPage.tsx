@@ -388,6 +388,8 @@ export function AdventureMapPage({
           campaignId: launchConfig.campaignId,
           activeCharms: launchConfig.selectedCharms,
           activeCurses: launchConfig.selectedCurses,
+          enabledGimmicks: launchConfig.enabledGimmicks ?? [],
+          healingFlaskMode: Boolean(launchConfig.healingFlaskMode),
           seed: launchConfig.seed.trim() || undefined,
         }),
       });
@@ -968,17 +970,19 @@ export function AdventureMapPage({
               </div>
             </div>
 
-            {/* Prep Actions: Flask / Paid Heal / Party Prep */}
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                disabled={busyNodeAction || flaskCharges <= 0 || !needsHeal}
-                onClick={handleUseFlaskGlobal}
-                className="wf-btn wf-btn-cyan h-12 flex-col gap-0.5 text-[11px]"
-              >
-                <Droplets className="h-4 w-4" />
-                <span>水壶 {flaskCharges}/{flaskMax}</span>
-              </button>
+            {/* Prep Actions: Flask (if enabled) / Paid Heal / Party Prep */}
+            <div className={`grid gap-2 ${run.healingFlaskEnabled ? 'grid-cols-3' : 'grid-cols-2'}`}>
+              {run.healingFlaskEnabled && (
+                <button
+                  type="button"
+                  disabled={busyNodeAction || flaskCharges <= 0 || !needsHeal}
+                  onClick={handleUseFlaskGlobal}
+                  className="wf-btn wf-btn-cyan h-12 flex-col gap-0.5 text-[11px]"
+                >
+                  <Droplets className="h-4 w-4" />
+                  <span>水壶 {flaskCharges}/{flaskMax}</span>
+                </button>
+              )}
               <button
                 type="button"
                 disabled={busyNodeAction || !needsHeal || run.money < 500}
@@ -1159,16 +1163,18 @@ export function AdventureMapPage({
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={busyNodeAction || flaskCharges <= 0 || !needsHeal}
-                onClick={handleUseFlaskGlobal}
-                className="wf-btn wf-btn-cyan h-10 gap-1.5 text-xs"
-              >
-                <Droplets className="h-4 w-4" />
-                <span>水壶 {flaskCharges}/{flaskMax}</span>
-              </button>
+            <div className={`grid gap-2 ${run.healingFlaskEnabled ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              {run.healingFlaskEnabled && (
+                <button
+                  type="button"
+                  disabled={busyNodeAction || flaskCharges <= 0 || !needsHeal}
+                  onClick={handleUseFlaskGlobal}
+                  className="wf-btn wf-btn-cyan h-10 gap-1.5 text-xs"
+                >
+                  <Droplets className="h-4 w-4" />
+                  <span>水壶 {flaskCharges}/{flaskMax}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setPrepDrawerOpen(true)}
@@ -1241,6 +1247,9 @@ export function AdventureMapPage({
           initialTerrain: enc.initialTerrain,
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
+          enabledGimmicks: run.enabledGimmicks,
+          isKeyBattle: enc.kind === 'BOSS' || activeNodeData.node.roomType === 'MINIBOSS',
+          battleSeed: `${run.seed}-${activeNodeData.node.id}`,
           expAll: run.configLab?.expAll ?? true,
         }}
         onFinish={handleBattleFinish}
@@ -1263,7 +1272,9 @@ export function AdventureMapPage({
         return preview ? { mon: m, preview } : null;
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
-    const hasDaycareItems = activeNodeData.shopItems.some((i) => i.category === 'daycare');
+    const hasDaycareItems = activeNodeData.shopItems.some(
+      (i) => i.category === 'daycare' || i.category === 'gimmick_item'
+    );
     const selectedDaycareUid =
       run.party.some((m) => m.uid === daycareTargetUid) ? daycareTargetUid : (run.party[0]?.uid ?? '');
     const restLabel = RESTSTOP_LABELS[activeNodeData.reststopSubType ?? 'SHOP'] ?? '冒险休息站';

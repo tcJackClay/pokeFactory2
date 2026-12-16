@@ -220,6 +220,16 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                     <span className="rounded bg-[#fff4e6] px-1.5 py-0.5 text-[#e0760c]">
                       {getNatureZh(selectedMon.nature)}
                     </span>
+                    {selectedMon.teraType && (
+                      <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[#0891b2]">
+                        太晶·{getTypeZh(selectedMon.teraType)}
+                      </span>
+                    )}
+                    {selectedMon.gigantamax && (
+                      <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-rose-600">
+                        超极巨
+                      </span>
+                    )}
                   </div>
                 </div>
 

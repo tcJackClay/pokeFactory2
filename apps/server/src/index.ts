@@ -49,11 +49,14 @@ import {
   getMaxFlaskCharges,
   getMaxPartySize,
   getMaxStartCharms,
+  getMegaStoneForSpecies,
   getSelectableNodeIds,
   getShopPriceMultiplier,
   getSoftLevelCap,
   getTownDistrictStatus,
   getTownDistrictById,
+  getZCrystalForType,
+  GMAX_CAPABLE_SPECIES,
   hashSeed,
   hasHubUpgrade,
   HELD_ITEMS_CATALOG,
@@ -68,6 +71,7 @@ import {
   STARTER_MON_LEVEL,
   type AchievementUnlockNotice,
   type ApiHealthResponse,
+  type BattleGimmickId,
   type BattleReportRequest,
   type CampaignId,
   type CatchingContestData,
@@ -398,7 +402,9 @@ app.post<{ Params: { id: string }; Body: { districtId: TownDistrictId } }>(
     const def = getTownDistrictById(req.body?.districtId);
     if (!def) return reply.code(400).send({ error: '未知的城镇区域' });
 
-    const status = getTownDistrictStatus(profile.townDistricts, profile.hubUpgrades, def.id);
+    const status = getTownDistrictStatus(profile.townDistricts, profile.hubUpgrades, def.id, {
+      hallOfFameCount: profile.hallOfFameCount,
+    });
     if (status === 'BUILT') {
       return reply.code(400).send({ error: '该建筑已建成' });
     }
@@ -793,6 +799,8 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     campaignId,
     activeCharms,
     activeCurses,
+    enabledGimmicks,
+    healingFlaskMode,
     seed,
   } = req.body;
   const profile = store.get(profileId);
@@ -812,9 +820,30 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0) +
     (hasHubUpgrade(profile.hubUpgrades, 'town_daycare_exp') ? 1 : 0);
   const startLevel = (campaign.starterLevelOverride ?? STARTER_MON_LEVEL) + townStartLevelBonus;
-  const mergedCurses = Array.from(new Set([...(Array.isArray(activeCurses) ? activeCurses : []), ...campaign.forcedCurses]));
+
+  // Authentic GBA Challenge Frontier unlock gate (rogue_hub.c:499):
+  // Mega Ring, Z-Power Ring, Dynamax Band, Tera Orb, Healing Flask, and custom Charms/Curses require Challenge Frontier built!
+  const frontierUnlocked = isTownDistrictUnlocked(
+    profile.townDistricts,
+    profile.hubUpgrades,
+    'challenge_frontier'
+  );
+  const VALID_GIMMICKS = new Set<BattleGimmickId>(['mega', 'zmove', 'dynamax', 'tera']);
+  const sanitizedGimmicks: BattleGimmickId[] = frontierUnlocked
+    ? Array.from(
+        new Set(
+          (Array.isArray(enabledGimmicks) ? enabledGimmicks : []).filter((g): g is BattleGimmickId =>
+            VALID_GIMMICKS.has(g as BattleGimmickId)
+          )
+        )
+      )
+    : [];
+  const resolvedHealingFlask = frontierUnlocked && Boolean(healingFlaskMode);
+  const customCurses = frontierUnlocked && Array.isArray(activeCurses) ? activeCurses : [];
+  const mergedCurses = Array.from(new Set([...customCurses, ...campaign.forcedCurses]));
   const maxStartCharms = getMaxStartCharms(profile.hubUpgrades);
-  const clampedCharms = (Array.isArray(activeCharms) ? activeCharms : []).slice(0, maxStartCharms);
+  const clampedCharms =
+    frontierUnlocked && Array.isArray(activeCharms) ? activeCharms.slice(0, maxStartCharms) : [];
   const maxParty = getMaxPartySize(mergedCurses);
 
   let resolvedStarterId: string;
@@ -1002,7 +1031,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     usedLegendarySpeciesIds: [],
     roamer: initialRoamer,
     partySnapshots: [],
-    rareShopEnabled: true,
+    rareShopEnabled: sanitizedGimmicks.length > 0 || hasHubUpgrade(profile.hubUpgrades, 'hub_marts_stock'),
     initialStarterSpeciesId: resolvedStarterId,
     usedRandomStarter: Boolean(isTemporaryRandomStarter),
     labInitialSpeciesIds: Array.isArray(unchosenRandomStarterIds)
@@ -1018,6 +1047,8 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     campaignId: campaign.id,
     activeCharms: clampedCharms,
     activeCurses: mergedCurses,
+    enabledGimmicks: sanitizedGimmicks,
+    healingFlaskEnabled: resolvedHealingFlask,
     money: 1200 + (card.startBonusMoney ?? 0) + bankBonus,
     party,
     bag,
@@ -1026,8 +1057,8 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     completedNodeIds: [],
     daycarePhoneUsedNodes: [],
     randomanUsedNodes: [],
-    flaskCharges: maxFlask,
-    flaskMaxCharges: maxFlask,
+    flaskCharges: resolvedHealingFlask ? maxFlask : 0,
+    flaskMaxCharges: resolvedHealingFlask ? maxFlask : 0,
     honeyTreeBaitType: initialHoneyBait,
     honeyTreeBaitTypes: initialHoneyBait ? [initialHoneyBait] : [],
     signIntelBought: {},
@@ -1083,7 +1114,7 @@ app.post<{ Params: { profileId: string } }>('/api/runs/:profileId/victory-lap', 
   run.levelCap = 100;
   run.levelOffset = 0;
   run.softLevelCap = 100;
-  run.flaskCharges = run.flaskMaxCharges ?? 3;
+  run.flaskCharges = run.healingFlaskEnabled ? (run.flaskMaxCharges ?? 3) : 0;
   run.party = run.party.map((m) => ({
     ...m,
     currentHp: m.maxHp,
@@ -1147,9 +1178,9 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       const hasMartUpgrade = hasHubUpgrade(profile?.hubUpgrades, 'hub_marts_stock');
       const subType = node.subType ?? 'SHOP';
       const maxFlask = getMaxFlaskCharges(profile?.hubUpgrades);
-      const flaskRefilled = (run.flaskCharges ?? maxFlask) < maxFlask;
-      run.flaskCharges = maxFlask;
-      run.flaskMaxCharges = maxFlask;
+      const flaskRefilled = Boolean(run.healingFlaskEnabled) && (run.flaskCharges ?? maxFlask) < maxFlask;
+      run.flaskCharges = run.healingFlaskEnabled ? maxFlask : 0;
+      run.flaskMaxCharges = run.healingFlaskEnabled ? maxFlask : 0;
 
       let autoHealed = false;
       if (subType === 'DAYCARE' || subType === 'FULL') {
@@ -1211,7 +1242,12 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           priceMult,
           run.stage,
           hasMartUpgrade,
-          run.rareShopEnabled ?? true
+          run.rareShopEnabled ?? false,
+          {
+            enabledGimmicks: run.enabledGimmicks,
+            partySpeciesIds: run.party.map((m) => m.speciesId),
+            partyMoveTypes: run.party.flatMap((m) => m.moves.map((mv) => mv.type)),
+          }
         ),
       };
       return resp;
@@ -1684,6 +1720,34 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         roomType: 'TEAM_HIDEOUT',
         doubles: isDoubles,
       });
+      const applyEnemyGimmickGear = (team: RogueMonInstance[]) => {
+        const gm = run.enabledGimmicks ?? [];
+        if (gm.length === 0 || team.length === 0) return;
+        let megaGiven = false;
+        if (gm.includes('mega')) {
+          for (let i = team.length - 1; i >= 0; i--) {
+            const stone = getMegaStoneForSpecies(team[i].speciesId);
+            if (stone) {
+              team[i].item = stone.showdownName;
+              megaGiven = true;
+              break;
+            }
+          }
+        }
+        if (gm.includes('zmove') && !megaGiven) {
+          const ace = team[team.length - 1];
+          const zc = getZCrystalForType(ace.moves[0]?.type || ace.types[0] || 'Normal');
+          if (zc) ace.item = zc.showdownName;
+        }
+        if (gm.includes('dynamax')) {
+          for (const m of team) {
+            if (GMAX_CAPABLE_SPECIES.has(m.speciesId)) {
+              m.gigantamax = true;
+            }
+          }
+        }
+      };
+      applyEnemyGimmickGear(bossEnc.enemyTeam);
       const hideoutRaid: HideoutRaidData = {
         teamNameZh: run.evilTeamNameZh || '反派组织',
         grunt: {
@@ -1779,6 +1843,33 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         roomType: node.roomType === 'MINIBOSS' ? 'RIVAL' : node.roomType,
         doubles: isDoubles,
       });
+
+      if ((run.enabledGimmicks?.length ?? 0) > 0 && trEnc.enemyTeam.length > 0 && (node.roomType === 'BOSS' || node.roomType === 'MINIBOSS')) {
+        const gm = run.enabledGimmicks ?? [];
+        let megaGiven = false;
+        if (gm.includes('mega')) {
+          for (let i = trEnc.enemyTeam.length - 1; i >= 0; i--) {
+            const stone = getMegaStoneForSpecies(trEnc.enemyTeam[i].speciesId);
+            if (stone) {
+              trEnc.enemyTeam[i].item = stone.showdownName;
+              megaGiven = true;
+              break;
+            }
+          }
+        }
+        if (gm.includes('zmove') && !megaGiven) {
+          const ace = trEnc.enemyTeam[trEnc.enemyTeam.length - 1];
+          const zc = getZCrystalForType(ace.moves[0]?.type || ace.types[0] || 'Normal');
+          if (zc) ace.item = zc.showdownName;
+        }
+        if (gm.includes('dynamax')) {
+          for (const m of trEnc.enemyTeam) {
+            if (GMAX_CAPABLE_SPECIES.has(m.speciesId)) {
+              m.gigantamax = true;
+            }
+          }
+        }
+      }
 
       const rentalParty =
         node.roomType === 'BATTLE_SIM'
@@ -1879,13 +1970,16 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
   }
 );
 
-// Authentic Emerald Rogue: Healing Flask (3 charges per Reststop)
+// Authentic Emerald Rogue: Healing Flask (Challenge Frontier toggle — 3 charges per Reststop, 4 with Berry Field upgrade)
 app.post<{ Params: { profileId: string } }>(
   '/api/runs/:profileId/use-flask',
   async (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run' });
+    }
+    if (!run.healingFlaskEnabled) {
+      return reply.code(400).send({ error: '本局未携带疗伤水壶（通关后可在挑战前沿启用）' });
     }
     const charges = run.flaskCharges ?? 3;
     if (charges <= 0) {
@@ -2195,11 +2289,23 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       }
     }
 
-    // Authentic GBA Rival schedule encounter completion tracking
+    // Authentic GBA Rival schedule encounter completion tracking (+ Key Battle auto-heal when not carrying Healing Flask)
     if (isRivalGatekeeper && outcome === 'WIN') {
       const seenStages = new Set(run.rivalEncounteredStages ?? []);
       seenStages.add(run.stage);
       run.rivalEncounteredStages = Array.from(seenStages).sort((a, b) => a - b);
+      if (!run.healingFlaskEnabled) {
+        nextParty = nextParty.map((m) =>
+          m.currentHp > 0
+            ? {
+                ...m,
+                currentHp: m.maxHp,
+                status: '',
+                moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
+              }
+            : m
+        );
+      }
     }
 
     if (outcome === 'WIN' || outcome === 'CAUGHT') {
@@ -2462,6 +2568,25 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     // Authentic Emerald Rogue EXIT_ENCOUNTER trigger (e.g. mr_randoman, shopping_spree, big_saver)
     pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'EXIT_ENCOUNTER', run, questCtx));
 
+    // Authentic GBA Healing Flask rule: when NOT carrying Healing Flask, key battles (Boss / Miniboss / Hideout) auto-heal living party after victory!
+    if (
+      !run.healingFlaskEnabled &&
+      !isBattleSim &&
+      outcome === 'WIN' &&
+      (node.roomType === 'BOSS' || node.roomType === 'MINIBOSS' || node.roomType === 'TEAM_HIDEOUT')
+    ) {
+      run.party = run.party.map((m) =>
+        m.currentHp > 0
+          ? {
+              ...m,
+              currentHp: m.maxHp,
+              status: '',
+              moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
+            }
+          : m
+      );
+    }
+
     // Advance stage ONLY when BOSS is actually defeated (outcome === 'WIN')
     if (node.roomType === 'BOSS' && outcome === 'WIN') {
       run.badges += 1;
@@ -2542,7 +2667,12 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       priceMult,
       run.stage,
       hasMartUpgrade,
-      run.rareShopEnabled ?? true
+      run.rareShopEnabled ?? false,
+      {
+        enabledGimmicks: run.enabledGimmicks,
+        partySpeciesIds: run.party.map((m) => m.speciesId),
+        partyMoveTypes: run.party.flatMap((m) => m.moves.map((mv) => mv.type)),
+      }
     );
     const item = catalog.find((i) => i.id === req.body.itemId);
     if (!item) return reply.code(404).send({ error: 'Shop item not found' });
@@ -2585,6 +2715,23 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
 
       run.money -= totalCost;
     run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + totalCost;
+      store.saveRun(run);
+      return { run };
+    }
+
+    if (item.category === 'gimmick_item') {
+      const targetMon = run.party.find((m) => m.uid === req.body.targetMonUid) ?? run.party[0];
+      if (!targetMon) return reply.code(400).send({ error: '请先选择目标宝可梦' });
+      if (item.meta?.gimmickKind === 'tera_shard' && item.meta.teraType) {
+        targetMon.teraType = item.meta.teraType;
+      } else if (item.meta?.gimmickKind === 'max_soup') {
+        if (!GMAX_CAPABLE_SPECIES.has(targetMon.speciesId)) {
+          return reply.code(400).send({ error: `${targetMon.name} 没有超极巨化形态，无法饮用极巨汤` });
+        }
+        targetMon.gigantamax = true;
+      }
+      run.money -= totalCost;
+      run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + totalCost;
       store.saveRun(run);
       return { run };
     }

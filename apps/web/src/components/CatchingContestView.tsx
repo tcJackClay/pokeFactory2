@@ -125,6 +125,8 @@ export function CatchingContestView({
           maxPartySize: getMaxPartySize(run.activeCurses),
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
+          enabledGimmicks: run.enabledGimmicks,
+          battleSeed: `${run.seed}-contest-${selectedCandidate.mon.speciesId}`,
           expAll: run.configLab?.expAll ?? true,
         }}
         onFinish={handleContestBattleEnd}

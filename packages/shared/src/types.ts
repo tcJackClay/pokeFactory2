@@ -81,6 +81,10 @@ export type TownStyleId = 'wooden' | 'red_brick' | 'flowers' | 'gym_fort';
 
 export type TownDistrictStatus = 'LOCKED' | 'BUILDABLE' | 'BUILT';
 
+export type BattleGimmickId = 'mega' | 'zmove' | 'dynamax' | 'tera';
+
+export type FrontierPedestalId = BattleGimmickId | 'healing_flask';
+
 export type HubUpgradeId =
   | 'hub_marts_stock'
   | 'town_marts_pokeballs'
@@ -106,6 +110,7 @@ export interface TownDistrictDefinition {
   descZh: string;
   defaultUnlocked?: boolean;
   requiresDistrictId?: TownDistrictId;
+  requiresHallOfFame?: boolean;
   unlockConditionZh?: string;
   costSupplies: number;
   costMoney: number;

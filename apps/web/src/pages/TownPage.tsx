@@ -10,6 +10,7 @@ import {
   CAMPAIGNS_CATALOG,
   CHARMS_CATALOG,
   CURSES_CATALOG,
+  FRONTIER_PEDESTALS_CATALOG,
   getBountyMultiplier,
   getCampaignById,
   getHubUpgradeById,
@@ -23,6 +24,7 @@ import {
   TOWN_STYLES_CATALOG,
 } from '@rogue/core';
 import type {
+  BattleGimmickId,
   DifficultyPreset,
   HubUpgradeDefinition,
   HubUpgradeId,
@@ -185,7 +187,8 @@ export function TownPage({
   const maxFlaskCharges = getMaxFlaskCharges(profile?.hubUpgrades);
   const bountyMult = getBountyMultiplier(
     launchConfig.selectedCharms,
-    launchConfig.selectedCurses
+    launchConfig.selectedCurses,
+    Boolean(launchConfig.healingFlaskMode)
   );
   const activeCampaign = getCampaignById(launchConfig.campaignId);
   const activeDexVariant = getPokedexVariantByKey(launchConfig.pokedexVariant);
@@ -237,7 +240,8 @@ export function TownPage({
         const status = getTownDistrictStatus(
           profile?.townDistricts,
           profile?.hubUpgrades,
-          dist.id
+          dist.id,
+          { hallOfFameCount: profile?.hallOfFameCount ?? 0 }
         );
         const upgrades = HUB_UPGRADES_CATALOG.filter((u) => u.districtId === dist.id);
         const branches = groupUpgradesByBranch(upgrades);
@@ -264,7 +268,7 @@ export function TownPage({
                   ? `搭档 ${starterMonInfo.shiny ? '★' : ''}${starterMonInfo.zhName}`
                   : '选择搭档'
                 : dist.id === 'challenge_frontier'
-                  ? `护符 ${launchConfig.selectedCharms.length}/${maxStartCharms} · 赏金 ${bountyMult.toFixed(2)}×`
+                  ? `机制 ${(launchConfig.enabledGimmicks?.length ?? 0) + (launchConfig.healingFlaskMode ? 1 : 0)}/5 · 护符 ${launchConfig.selectedCharms.length}/${maxStartCharms} · 赏金 ${bountyMult.toFixed(2)}×`
                   : dist.id === 'daycare'
                     ? partnerMonInfo
                       ? `同行 ${partnerMonInfo.zhName}`
@@ -807,14 +811,68 @@ export function TownPage({
         </>
       )}
 
-      {dist.id === 'challenge_frontier' && (
+      {dist.id === 'challenge_frontier' && (() => {
+        const activeGimmicks = launchConfig.enabledGimmicks ?? [];
+        const hasBothDmaxTera = activeGimmicks.includes('dynamax') && activeGimmicks.includes('tera');
+        const togglePedestal = (id: BattleGimmickId | 'healing_flask') => {
+          const meta = FRONTIER_PEDESTALS_CATALOG.find((p) => p.id === id);
+          if (meta) {
+            setFocusedBadge({ kind: id === 'healing_flask' ? 'curse' : 'charm', nameZh: meta.itemNameZh, descZh: meta.descZh });
+          }
+          if (id === 'healing_flask') {
+            onLaunchConfigChange({ ...launchConfig, healingFlaskMode: !launchConfig.healingFlaskMode });
+            return;
+          }
+          const next = activeGimmicks.includes(id)
+            ? activeGimmicks.filter((g) => g !== id)
+            : [...activeGimmicks, id];
+          onLaunchConfigChange({ ...launchConfig, enabledGimmicks: next });
+        };
+        return (
         <>
           <div className="flex items-center justify-between text-[11px]">
-            <span className="font-black text-[#14998c]">
-              护符 {launchConfig.selectedCharms.length}/{maxStartCharms}
+            <span className="font-black text-[#ec4899]">
+              对战特殊机制 & 水壶台座
             </span>
             <span className="font-pixel-num font-black text-[#e0760c]">
               赏金 {bountyMult.toFixed(2)}×
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {FRONTIER_PEDESTALS_CATALOG.map((p) => {
+              const active =
+                p.id === 'healing_flask'
+                  ? Boolean(launchConfig.healingFlaskMode)
+                  : activeGimmicks.includes(p.id);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => togglePedestal(p.id)}
+                  className={`rounded-md px-2 py-1 text-[10.5px] font-black transition ${
+                    active
+                      ? 'wf-keep-white text-white shadow-xs'
+                      : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                  }`}
+                  style={active ? { backgroundColor: p.accentHex } : undefined}
+                >
+                  {p.nameZh}
+                </button>
+              );
+            })}
+          </div>
+          {hasBothDmaxTera && (
+            <p className="text-[10px] font-bold text-[#e0760c]">
+              提示：极巨腕带与太晶珠同时携带时，每场战斗随机激活其中之一。
+            </p>
+          )}
+
+          <div className="flex items-center justify-between border-t border-[var(--wf-border-card)] pt-2 text-[11px]">
+            <span className="font-black text-[#14998c]">
+              护符 {launchConfig.selectedCharms.length}/{maxStartCharms}
+            </span>
+            <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
+              诅咒 {launchConfig.selectedCurses.length}
             </span>
           </div>
           <div className="flex flex-wrap gap-1">
@@ -864,7 +922,8 @@ export function TownPage({
             </p>
           )}
         </>
-      )}
+        );
+      })()}
 
       {dist.id === 'daycare' &&
         (hasHubUpgrade(profile?.hubUpgrades, 'hub_daycare_partner') ||

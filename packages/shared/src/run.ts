@@ -1,7 +1,7 @@
 import type { BattleFormat, DifficultyPreset, RoomType } from './constants.js';
 import type { BagHealItemId, PokeballId, RogueMonInstance } from './battle.js';
 import type { CampaignId } from './phase4.js';
-import type { AdventureNode } from './types.js';
+import type { AdventureNode, BattleGimmickId } from './types.js';
 
 export type RunStatus = 'ACTIVE' | 'VICTORY' | 'DEFEAT';
 
@@ -108,6 +108,8 @@ export interface RunState {
   campaignId: CampaignId;
   activeCharms: string[];
   activeCurses: string[];
+  enabledGimmicks?: BattleGimmickId[]; // GBA Challenge Frontier pedestals: mega / zmove / dynamax / tera
+  healingFlaskEnabled?: boolean; // GBA ITEM_HEALING_FLASK challenge toggle (off = key-battle auto-heal, on = 3-charge flask)
   money: number;
   party: RogueMonInstance[];
   bag: RunBag;
@@ -141,6 +143,8 @@ export interface RunLaunchConfig {
   pokedexVariant: string;
   selectedCharms: string[];
   selectedCurses: string[];
+  enabledGimmicks?: BattleGimmickId[];
+  healingFlaskMode?: boolean;
   expAll: boolean;
   overLevel: boolean;
   evGain?: boolean;
@@ -162,6 +166,8 @@ export interface StartRunRequest {
   campaignId?: CampaignId;
   activeCharms?: string[];
   activeCurses?: string[];
+  enabledGimmicks?: BattleGimmickId[];
+  healingFlaskMode?: boolean;
   seed?: string;
 }
 
@@ -180,7 +186,7 @@ export interface CompleteNodeRequest {
 
 export interface ShopItemDefinition {
   id: string;
-  category: 'ball' | 'heal' | 'service' | 'held_item' | 'tm' | 'daycare' | 'evo_item';
+  category: 'ball' | 'heal' | 'service' | 'held_item' | 'tm' | 'daycare' | 'evo_item' | 'gimmick_item';
   itemKey: string;
   nameZh: string;
   descZh: string;
@@ -191,6 +197,8 @@ export interface ShopItemDefinition {
     movePower?: number;
     natureName?: string;
     daycareAction?: 'iv_boost' | 'level_cap' | 'mint';
+    gimmickKind?: 'mega_stone' | 'z_crystal' | 'tera_shard' | 'max_soup';
+    teraType?: string;
   };
 }
 

@@ -254,6 +254,8 @@ export interface CreateMonOptions {
   minIv?: number;
   fixedIv?: number;
   perfectIvCount?: number;
+  teraType?: string;
+  gigantamax?: boolean;
   rng?: () => number;
 }
 
@@ -322,6 +324,8 @@ export function createRogueMon(opts: CreateMonOptions): RogueMonInstance {
     evs,
     moves: moves.length > 0 ? moves : pickDefaultMovesForSpecies('pikachu', opts.level),
     pokeball: opts.pokeball ?? 'poke-ball',
+    teraType: opts.teraType || species.types[0] || 'Normal',
+    ...(opts.gigantamax ? { gigantamax: true } : {}),
     ...(() => {
       const evos = getEligibleEvolutionIds(species.id, opts.level);
       return evos.length > 0
@@ -362,5 +366,6 @@ export function toShowdownSet(mon: RogueMonInstance) {
     ivs: mon.ivs,
     level: mon.level,
     shiny: mon.shiny,
+    ...(mon.gigantamax ? { gigantamax: true } : {}),
   };
 }
