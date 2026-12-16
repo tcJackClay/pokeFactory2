@@ -598,9 +598,8 @@ export function BattleArena({
           />
         )}
 
-        {/* Top Overlay Inside Canvas: Trainer Balls & Speed Pill (Right) */}
-        <div className="relative z-20 flex items-start justify-end gap-1.5 px-2 pt-1.5">
-          <div className="flex items-center gap-1.5">
+        {/* Top Overlay Inside Canvas: Trainer Balls & Speed Pill (Absolute Top-Right, Zero Flow Push) */}
+        <div className="absolute right-2 top-1.5 z-20 flex items-center gap-1.5">
           {snapshot.enemyPartyTotal > 1 && (
             <div className="flex items-center gap-1 rounded-xl border border-white/15 bg-slate-950/75 px-2 py-1 shadow backdrop-blur-[2px]">
               {Array.from({ length: Math.min(6, snapshot.enemyPartyTotal) }, (_, idx) => {
@@ -630,12 +629,11 @@ export function BattleArena({
               </button>
             ))}
           </div>
-          </div>
         </div>
 
         {/* Right Vertical Weather / Terrain Micro-Rail (Hazards render directly on the ground!) */}
         {(snapshot.weather || snapshot.terrain) && (
-          <div className="pointer-events-none absolute right-1.5 top-10 z-20 flex flex-col items-end gap-1 text-[9px]">
+          <div className="pointer-events-none absolute right-1.5 top-8 z-20 flex flex-col items-end gap-1 text-[9px]">
             {snapshot.weather && (
               <span className="inline-flex items-center gap-1 rounded-md bg-amber-950/90 px-1.5 py-0.5 font-bold text-amber-200 ring-1 ring-amber-400/40">
                 <WeatherStatusIcon kind={snapshot.weather} className="h-3 w-3" />
@@ -651,9 +649,13 @@ export function BattleArena({
           </div>
         )}
 
-        {/* Open Angled Battle Arena (Enlarged & Center-Focused Framing) */}
-        <div className="relative z-10 flex flex-1 flex-col justify-between px-3 pb-1">
-          {/* Enemy Row: Compact HUD Top-Left + Enlarged Sprite & Platform pulled inward */}
+        {/* Open Angled Battle Arena (Viewport-Safe Anchored HUD & Centered Framing) */}
+        <div
+          className={`relative z-10 flex-1 ${
+            snapshot.doubles ? 'flex flex-col justify-between px-2.5 pb-1.5 pt-7' : ''
+          }`}
+        >
+          {/* Enemy Row: Anchored Top-Left HUD + Upper-Right Sprite & Platform */}
           {!snapshot.doubles ? (
             (() => {
               const enemy = snapshot.enemyActives[0];
@@ -662,11 +664,11 @@ export function BattleArena({
               const isHit = enemyHitSlots.includes(0);
               const showBurst = hitBurst?.side === 'enemy' && hitBurst.slot === 0;
               return (
-                <div className="-mt-1 flex items-start justify-between gap-1">
-                  <div className="mt-1 w-[44%] max-w-[152px]">
+                <>
+                  <div className="absolute left-2.5 top-2.5 z-20 w-[44%] max-w-[154px]">
                     <BattleHudPlate mon={enemy} side="enemy" compact />
                   </div>
-                  <div className="relative mr-4 flex h-24 w-36 shrink-0 items-end justify-center">
+                  <div className="absolute right-6 top-5 z-10 flex h-24 w-36 shrink-0 items-end justify-center">
                     <img
                       src={biome.enemyBaseImage}
                       alt=""
@@ -739,7 +741,7 @@ export function BattleArena({
                       />
                     </div>
                   </div>
-                </div>
+                </>
               );
             })()
           ) : (
@@ -809,8 +811,8 @@ export function BattleArena({
               const isHit = playerHitSlots.includes(0);
               const showBurst = hitBurst?.side === 'player' && hitBurst.slot === 0;
               return (
-                <div className="-mt-3 flex items-end justify-between gap-1">
-                  <div className="relative ml-4 flex h-24 w-36 shrink-0 items-end justify-center">
+                <>
+                  <div className="absolute bottom-1 left-5 z-10 flex h-24 w-36 shrink-0 items-end justify-center">
                     <img
                       src={biome.playerBaseImage}
                       alt=""
@@ -860,10 +862,10 @@ export function BattleArena({
                       />
                     </div>
                   </div>
-                  <div className="mb-1 w-[44%] max-w-[152px]">
+                  <div className="absolute bottom-3.5 right-2.5 z-20 w-[45%] max-w-[156px]">
                     <BattleHudPlate mon={mon} side="player" compact isControlling={isControlling} />
                   </div>
-                </div>
+                </>
               );
             })()
           ) : (
@@ -1680,7 +1682,7 @@ export function BattleArena({
                             }
                             triggerMove(move);
                           }}
-                          className={`relative flex h-[64px] w-full select-none items-center justify-between gap-2 overflow-hidden rounded-xl border pl-3.5 pr-3 text-left transition-all active:translate-y-[1px] ${
+                          className={`relative flex h-[clamp(54px,7.5dvh,64px)] w-full select-none items-center justify-between gap-2 overflow-hidden rounded-xl border pl-3.5 pr-3 text-left transition-all active:translate-y-[1px] ${
                             move.disabled || busyAnimating ? 'opacity-45' : ''
                           } ${isSelected ? 'shadow-md' : 'shadow-xs'}`}
                           style={{

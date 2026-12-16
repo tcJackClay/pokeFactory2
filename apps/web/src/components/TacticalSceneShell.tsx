@@ -6,7 +6,7 @@ import type { BattleBiomeTheme } from './battleStageThemes';
  * Standard fixed height for the scrollable body inside TacticalInfoCard
  * so Route Exploration and Battle never shift vertically when switching views.
  */
-export const TACTICAL_INFO_BODY_CLASS = 'h-[116px] overflow-y-auto bg-[var(--wf-bg-panel)]';
+export const TACTICAL_INFO_BODY_CLASS = 'h-[clamp(56px,9dvh,76px)] overflow-y-auto bg-[var(--wf-bg-panel)]';
 
 interface TacticalSceneShellProps {
   stage: ReactNode;
@@ -18,8 +18,8 @@ interface TacticalSceneShellProps {
 /**
  * Unified 3-zone fixed-height mobile tactical layout shell shared by
  * BattleArena and RouteExploreView (and future tactical encounter views):
- *   1. Top Stage Canvas (`clamp(195px, 30dvh, 230px)`, shrink-0)
- *   2. Middle Info / Log Card (fixed 116px scrollable body, shrink-0)
+ *   1. Top Stage Canvas (`clamp(208px, 31dvh, 232px)`, shrink-0)
+ *   2. Middle Info / Log Card (fixed 76px scrollable body, shrink-0)
  *   3. Lower Action Console (`flex-1 min-h-0` fixed remaining height, inline tabs)
  */
 export function TacticalSceneShell({ stage, infoPanel, console: consoleNode, overlay }: TacticalSceneShellProps) {
@@ -54,7 +54,7 @@ export function TacticalStageFrame({
 }: TacticalStageFrameProps) {
   return (
     <section
-      className={`theme-keep-dark relative mx-2.5 flex h-[clamp(195px,30dvh,230px)] shrink-0 flex-col justify-between overflow-hidden rounded-2xl border-2 border-white bg-[#101824] shadow-md ${stageClassName}`}
+      className={`theme-keep-dark relative mx-2.5 flex h-[clamp(184px,28.5dvh,228px)] shrink-0 flex-col justify-between overflow-hidden rounded-2xl border-2 border-white bg-[#101824] shadow-md ${stageClassName}`}
     >
       <img
         src={bgImage}
