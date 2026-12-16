@@ -42,7 +42,7 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
   {
     id: 'challenge_frontier',
     nameZh: '挑战前沿',
-    descZh: '通关后解锁：拿取超级环、Z手环、极巨腕带、太晶珠与疗伤水壶，并装配护符诅咒。',
+    descZh: '首通后解锁：拿取超级环、Z手环、极巨腕带、太晶珠，并装配护符与诅咒。',
     requiresHallOfFame: true,
     unlockConditionZh: '首次通关名人堂后免费建造',
     costSupplies: 0,
@@ -51,14 +51,14 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
   {
     id: 'marts',
     nameZh: '商店区',
-    descZh: '城镇商业街，含综合百货、精灵球专柜、携带物行商三条升级方向。',
+    descZh: '建成即享休息站 95 折，含综合百货、精灵球专柜、携带物行商三线升级。',
     costSupplies: 2,
     costMoney: 400,
   },
   {
     id: 'berry_field',
     nameZh: '树果田',
-    descZh: '药水酿造与树果种植区，含水壶工坊与树果丰收两条升级方向。',
+    descZh: '建成即每局赠文柚果 ×1，含药水工坊（疗伤水壶）与树果丰收双线升级。',
     costSupplies: 2,
     costMoney: 500,
   },
@@ -74,7 +74,7 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
   {
     id: 'market',
     nameZh: '城镇集市',
-    descZh: '露天交易广场，含冒险银行线与宝可方块线两条升级方向。',
+    descZh: '建成即享出发资金 +₽200，含冒险银行线与宝可方块线两条升级方向。',
     requiresDistrictId: 'marts',
     unlockConditionZh: '需先建造「商店区」',
     costSupplies: 2,
@@ -215,7 +215,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     costMoney: 1300,
   },
 
-  // Berry Field — 2 parallel branches (Brewing Flask vs Higher Yield Harvest)
+  // Berry Field — 2 parallel branches (Brewing Flask 2-tier chain vs Higher Yield Harvest)
   {
     id: 'town_berry_flask',
     districtId: 'berry_field',
@@ -223,10 +223,23 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     branchZh: '药水工坊线',
     tier: 1,
     areaZh: '树果田',
-    nameZh: '水壶工坊',
+    nameZh: '疗伤水壶 Lv.1',
+    descZh: '解锁「疗伤水壶模式」：改手动 3 次全队满恢复，战斗赏金 +15%。',
+    costSupplies: 3,
+    costMoney: 800,
+  },
+  {
+    id: 'town_berry_flask_plus',
+    districtId: 'berry_field',
+    branchId: 'brewing',
+    branchZh: '药水工坊线',
+    tier: 2,
+    areaZh: '树果田',
+    nameZh: '水壶扩容 Lv.2',
     descZh: '疗伤水壶最大充能次数由 3 次提升至 4 次。',
-    costSupplies: 4,
-    costMoney: 1000,
+    costSupplies: 5,
+    costMoney: 1400,
+    requiresUpgradeId: 'town_berry_flask',
   },
   {
     id: 'town_berry_harvest',
@@ -236,7 +249,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '树果田',
     nameZh: '丰收树果田',
-    descZh: '每次出发自动附赠文柚果 ×1、木子果 ×1。',
+    descZh: '每次出发额外附赠文柚果 ×1、木子果 ×1。',
     costSupplies: 3,
     costMoney: 900,
   },
@@ -364,6 +377,30 @@ export function getMaxStartCharms(upgrades: HubUpgradeId[] | undefined): number 
   return hasHubUpgrade(upgrades, 'hub_challenge_frontier') ? 3 : 1;
 }
 
+export function isHealingFlaskUnlocked(upgrades: HubUpgradeId[] | undefined): boolean {
+  return hasHubUpgrade(upgrades, 'town_berry_flask') || hasHubUpgrade(upgrades, 'town_berry_flask_plus');
+}
+
 export function getMaxFlaskCharges(upgrades: HubUpgradeId[] | undefined): number {
-  return hasHubUpgrade(upgrades, 'town_berry_flask') ? 4 : 3;
+  return hasHubUpgrade(upgrades, 'town_berry_flask_plus') ? 4 : 3;
+}
+
+export function getHubShopDiscount(
+  districts: TownDistrictId[] | undefined,
+  upgrades: HubUpgradeId[] | undefined
+): number {
+  if (hasHubUpgrade(upgrades, 'hub_marts_stock')) return 0.9;
+  if (isTownDistrictUnlocked(districts, upgrades, 'marts')) return 0.95;
+  return 1;
+}
+
+export function getHubStartMoneyBonus(
+  districts: TownDistrictId[] | undefined,
+  upgrades: HubUpgradeId[] | undefined
+): number {
+  return (
+    (isTownDistrictUnlocked(districts, upgrades, 'market') ? 200 : 0) +
+    (hasHubUpgrade(upgrades, 'hub_market_bank') ? 800 : 0) +
+    (hasHubUpgrade(upgrades, 'town_market_blender') ? 400 : 0)
+  );
 }

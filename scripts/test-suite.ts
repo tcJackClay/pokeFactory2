@@ -23,9 +23,13 @@ import {
   evaluateQuestUnlocks,
   generateStagePath,
   getBountyMultiplier,
+  getHubShopDiscount,
+  getHubStartMoneyBonus,
+  getMaxFlaskCharges,
   getMaxPartySize,
   getShopPriceMultiplier,
   getTownDistrictStatus,
+  isHealingFlaskUnlocked,
 } from '../packages/rogue-core/src/index.js';
 import { ProfileStore } from '../apps/server/src/store.js';
 import type { RunState } from '../packages/shared/src/index.js';
@@ -625,12 +629,28 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
     const s = new RogueBattleSession(
       [zard],
       [createRogueMon({ speciesId: 'caterpie', level: 5, customMoves: ['Tackle'] })],
-      { kind: 'BOSS', enemyName: '极巨馆主', levelCap: 50, enabledGimmicks: ['dynamax'] }
+      { kind: 'BOSS', enemyName: '极巨馆主', levelCap: 50, evGain: false, enabledGimmicks: ['dynamax'] }
     );
     const snap = s.submitAction({ type: 'move', moveSlot: 1, gimmick: 'dynamax' });
     assert.equal(snap.outcome, 'WIN');
     const synced = s.exportSyncedPartyWithItemRestore().party[0];
     assert.equal(synced.maxHp, baseMaxHp, 'Post-battle maxHp must remain baseMaxHp, never doubled');
     assert.ok(synced.currentHp > 0 && synced.currentHp <= baseMaxHp);
+  });
+
+  test('Berry Field 2-tier Healing Flask chain & base building perks compute accurately', () => {
+    assert.equal(isHealingFlaskUnlocked([]), false);
+    assert.equal(getMaxFlaskCharges([]), 3);
+    assert.equal(isHealingFlaskUnlocked(['town_berry_flask']), true);
+    assert.equal(getMaxFlaskCharges(['town_berry_flask']), 3);
+    assert.equal(getMaxFlaskCharges(['town_berry_flask', 'town_berry_flask_plus']), 4);
+
+    assert.equal(getHubShopDiscount([], []), 1);
+    assert.equal(getHubShopDiscount(['marts'], []), 0.95);
+    assert.equal(getHubShopDiscount(['marts'], ['hub_marts_stock']), 0.9);
+
+    assert.equal(getHubStartMoneyBonus([], []), 0);
+    assert.equal(getHubStartMoneyBonus(['market'], []), 200);
+    assert.equal(getHubStartMoneyBonus(['market'], ['hub_market_bank', 'town_market_blender']), 1400);
   });
 });

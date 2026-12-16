@@ -145,6 +145,7 @@ const ITEM_SLUG_MAP: Record<string, string> = {
   levelcap: 'rare-candy',
   evostone: 'shiny-stone',
   evostoneuniversal: 'shiny-stone',
+  amuletcoin: 'amulet-coin',
 };
 
 export function getItemSpriteUrl(itemSlug: string): string {

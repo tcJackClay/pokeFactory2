@@ -16,6 +16,8 @@ import {
   getMaxPartySize,
   hasHubUpgrade,
   HUB_UPGRADES_CATALOG,
+  isHealingFlaskUnlocked,
+  isTownDistrictUnlocked,
 } from '@rogue/core';
 import {
   getAbilityZh,
@@ -1285,11 +1287,14 @@ export function AdventureMapPage({
     const restLabel = RESTSTOP_LABELS[activeNodeData.reststopSubType ?? 'SHOP'] ?? '冒险休息站';
     const freeHealItem = activeNodeData.shopItems.find((i) => i.price === 0);
     const paidShopItems = activeNodeData.shopItems.filter((i) => i.price > 0);
-    const showPhoneService =
-      Boolean(profile) &&
-      (activeNodeData.reststopSubType === 'DAYCARE' ||
-        activeNodeData.reststopSubType === 'FULL' ||
-        activeNodeData.reststopSubType === 'BATTLE');
+    const hasDaycareBuilt = Boolean(
+      profile && isTownDistrictUnlocked(profile.townDistricts, profile.hubUpgrades, 'daycare')
+    );
+    const allowDaycarePhone =
+      hasDaycareBuilt ||
+      activeNodeData.reststopSubType === 'DAYCARE' ||
+      activeNodeData.reststopSubType === 'FULL';
+    const showReststopServices = Boolean(profile);
 
     return (
       <div className="flex h-full flex-col text-[var(--wf-ink)]">
@@ -1328,14 +1333,14 @@ export function AdventureMapPage({
                   整备
                 </button>
               )}
-              {showPhoneService && (
+              {showReststopServices && (
                 <button
                   type="button"
                   onClick={() => setReststopServicesOpen(true)}
                   className="wf-btn wf-btn-cyan !rounded-lg gap-1 px-2.5 py-1 text-[11px]"
                 >
                   <PhoneCall className="h-3 w-3" />
-                  电话/回忆
+                  {allowDaycarePhone ? '电话/回忆' : '招式回忆'}
                 </button>
               )}
               {activeNodeData.reststopRandoman && (
@@ -1595,6 +1600,7 @@ export function AdventureMapPage({
             profile={profile}
             run={run}
             nodeId={activeNodeData.node.id}
+            allowPhone={allowDaycarePhone}
             onRunUpdated={setRun}
             onClose={() => setReststopServicesOpen(false)}
           />
@@ -2290,7 +2296,17 @@ export function AdventureMapPage({
     const selectedStarterMeta = starterPool.find((s) => s.id === starterId) ?? starterPool[0];
     const activeCampaign = getCampaignById(launchConfig.campaignId);
     const activeDexVariant = getPokedexVariantByKey(launchConfig.pokedexVariant);
-    const bountyMult = getBountyMultiplier(launchConfig.selectedCharms, launchConfig.selectedCurses);
+    const flaskUnlocked = isHealingFlaskUnlocked(profile?.hubUpgrades);
+    const frontierBuilt = isTownDistrictUnlocked(
+      profile?.townDistricts,
+      profile?.hubUpgrades,
+      'challenge_frontier'
+    );
+    const bountyMult = getBountyMultiplier(
+      frontierBuilt ? launchConfig.selectedCharms : [],
+      frontierBuilt ? launchConfig.selectedCurses : [],
+      flaskUnlocked && Boolean(launchConfig.healingFlaskMode)
+    );
     const diffLabelZh =
       DIFFICULTIES.find((d) => d.id === launchConfig.difficulty)?.label ?? launchConfig.difficulty;
     const maxFlask = getMaxFlaskCharges(profile?.hubUpgrades);

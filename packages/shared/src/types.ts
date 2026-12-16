@@ -95,6 +95,7 @@ export type HubUpgradeId =
   | 'hub_move_relearner'
   | 'town_square_school'
   | 'town_berry_flask'
+  | 'town_berry_flask_plus'
   | 'town_berry_harvest'
   | 'hub_challenge_frontier'
   | 'hub_market_bank'

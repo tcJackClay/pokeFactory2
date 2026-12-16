@@ -320,7 +320,7 @@ export const GMAX_CAPABLE_SPECIES = new Set<string>([
 ]);
 
 export interface FrontierPedestalMeta {
-  id: 'mega' | 'zmove' | 'dynamax' | 'tera' | 'healing_flask';
+  id: 'mega' | 'zmove' | 'dynamax' | 'tera';
   nameZh: string;
   itemNameZh: string;
   descZh: string;
@@ -355,13 +355,6 @@ export const FRONTIER_PEDESTALS_CATALOG: FrontierPedestalMeta[] = [
     itemNameZh: '太晶珠',
     descZh: '每战自动充能太晶化，上架太晶碎块。',
     accentHex: '#06b6d4',
-  },
-  {
-    id: 'healing_flask',
-    nameZh: '疗伤水壶',
-    itemNameZh: '疗伤水壶（3次药）',
-    descZh: '取消关键战后自动回满，改为手动 3 次水壶（赏金 +15%）。',
-    accentHex: '#10b981',
   },
 ];
 

@@ -13,6 +13,8 @@ import {
   FRONTIER_PEDESTALS_CATALOG,
   getBountyMultiplier,
   getCampaignById,
+  getHubShopDiscount,
+  getHubStartMoneyBonus,
   getHubUpgradeById,
   getMaxFlaskCharges,
   getMaxStartCharms,
@@ -20,6 +22,8 @@ import {
   getTownDistrictStatus,
   hasHubUpgrade,
   HUB_UPGRADES_CATALOG,
+  isHealingFlaskUnlocked,
+  isTownDistrictUnlocked,
   TOWN_DISTRICTS_CATALOG,
   TOWN_STYLES_CATALOG,
 } from '@rogue/core';
@@ -40,7 +44,6 @@ import {
   CheckCircle2,
   ChevronDown,
   Coins,
-  Droplets,
   Hammer,
   Lock,
   Sparkles,
@@ -57,6 +60,27 @@ const DIFFICULTIES: Array<{ id: DifficultyPreset; label: string; activeBtn: stri
   { id: 'HARD', label: '困难', activeBtn: 'wf-btn wf-btn-gold' },
   { id: 'BRUTAL', label: '残酷', activeBtn: 'wf-btn wf-btn-danger' },
 ];
+
+const PASSIVE_DISTRICTS = new Set<TownDistrictId>(['marts', 'market']);
+
+const TOWN_STYLE_THEMES: Record<TownStyleId, { dayBg: string; nightBg: string }> = {
+  wooden: {
+    dayBg: 'linear-gradient(180deg, #56ccf2 0%, #9ce7df 55%, #7ad899 100%)',
+    nightBg: 'linear-gradient(180deg, #132245 0%, #1d3563 55%, #194240 100%)',
+  },
+  red_brick: {
+    dayBg: 'linear-gradient(180deg, #fb923c 0%, #fdba74 52%, #b45309 100%)',
+    nightBg: 'linear-gradient(180deg, #2b1725 0%, #4a2030 55%, #3b1d1a 100%)',
+  },
+  flowers: {
+    dayBg: 'linear-gradient(180deg, #f472b6 0%, #fbcfe8 52%, #6ee7b7 100%)',
+    nightBg: 'linear-gradient(180deg, #2d1b4e 0%, #4c1d59 55%, #1e3a4c 100%)',
+  },
+  gym_fort: {
+    dayBg: 'linear-gradient(180deg, #38bdf8 0%, #818cf8 55%, #475569 100%)',
+    nightBg: 'linear-gradient(180deg, #0f172a 0%, #1e1b4b 55%, #1e293b 100%)',
+  },
+};
 
 type StateFilter = 'ALL' | TownDistrictStatus;
 
@@ -185,11 +209,18 @@ export function TownPage({
   const activeStyleId: TownStyleId = profile?.townStyle ?? 'wooden';
 
   const maxStartCharms = getMaxStartCharms(profile?.hubUpgrades);
+  const flaskUnlocked = isHealingFlaskUnlocked(profile?.hubUpgrades);
+  const frontierBuilt = isTownDistrictUnlocked(
+    profile?.townDistricts,
+    profile?.hubUpgrades,
+    'challenge_frontier'
+  );
   const maxFlaskCharges = getMaxFlaskCharges(profile?.hubUpgrades);
+  const hubShopDiscount = getHubShopDiscount(profile?.townDistricts, profile?.hubUpgrades);
   const bountyMult = getBountyMultiplier(
-    launchConfig.selectedCharms,
-    launchConfig.selectedCurses,
-    Boolean(launchConfig.healingFlaskMode)
+    frontierBuilt ? launchConfig.selectedCharms : [],
+    frontierBuilt ? launchConfig.selectedCurses : [],
+    flaskUnlocked && Boolean(launchConfig.healingFlaskMode)
   );
   const activeCampaign = getCampaignById(launchConfig.campaignId);
   const activeDexVariant = getPokedexVariantByKey(launchConfig.pokedexVariant);
@@ -227,9 +258,11 @@ export function TownPage({
   );
 
   const startMoneyPreview =
-    1200 +
-    (hasHubUpgrade(profile?.hubUpgrades, 'hub_market_bank') ? 800 : 0) +
-    (hasHubUpgrade(profile?.hubUpgrades, 'town_market_blender') ? 400 : 0);
+    1200 + getHubStartMoneyBonus(profile?.townDistricts, profile?.hubUpgrades);
+  const shinyOwnedCount = useMemo(
+    () => ownedChoices.filter((c) => c.shiny).length,
+    [ownedChoices]
+  );
 
   const activeDiffLabel =
     DIFFICULTIES.find((d) => d.id === launchConfig.difficulty)?.label ?? '普通';
@@ -259,6 +292,12 @@ export function TownPage({
               money >= u.costMoney
           );
 
+        const canUsePartner =
+          hasHubUpgrade(profile?.hubUpgrades, 'hub_daycare_partner') ||
+          launchConfig.battleFormat === 'DOUBLES';
+        const berryCountSummary = builtSet.has('town_berry_harvest') ? '文柚×2·木子×1' : '文柚果×1';
+        const martDiscountLabel = hubShopDiscount <= 0.9 ? '9折' : hubShopDiscount < 1 ? '95折' : '';
+
         const summaryLine =
           dist.id === 'town_square'
             ? `${activeDiffLabel} · ${activeFormatLabel} · ${activeCampaign.nameZh}`
@@ -266,23 +305,23 @@ export function TownPage({
               ? `${activeDexVariant.nameZh} · ${launchConfig.releaseOnFaint ? '经典' : '休闲'}`
               : dist.id === 'safari_zone'
                 ? starterMonInfo
-                  ? `搭档 ${starterMonInfo.shiny ? '★' : ''}${starterMonInfo.zhName}`
+                  ? `搭档 ${starterMonInfo.shiny ? '★' : ''}${starterMonInfo.zhName} · 收录 ${ownedChoices.length}`
                   : '选择搭档'
                 : dist.id === 'challenge_frontier'
-                  ? `机制 ${(launchConfig.enabledGimmicks?.length ?? 0) + (launchConfig.healingFlaskMode ? 1 : 0)}/5 · 护符 ${launchConfig.selectedCharms.length}/${maxStartCharms} · 赏金 ${bountyMult.toFixed(2)}×`
+                  ? `机制 ${launchConfig.enabledGimmicks?.length ?? 0}/4 · 护符 ${launchConfig.selectedCharms.length}/${maxStartCharms} · 赏金 ${bountyMult.toFixed(2)}×`
                   : dist.id === 'daycare'
                     ? partnerMonInfo
                       ? `同行 ${partnerMonInfo.zhName}`
-                      : hasHubUpgrade(profile?.hubUpgrades, 'hub_daycare_partner')
+                      : canUsePartner
                         ? '同行空位'
                         : '需建同伴槽'
                     : dist.id === 'berry_field'
-                      ? `水壶 ${maxFlaskCharges}次${builtSet.has('town_berry_harvest') ? ' · 树果×2' : ''}`
+                      ? flaskUnlocked
+                        ? `${launchConfig.healingFlaskMode ? `水壶 ${maxFlaskCharges}次已开` : '水壶待开启'} · ${berryCountSummary}`
+                        : `${berryCountSummary} · 可研水壶`
                       : dist.id === 'market'
                         ? `启动 ₽${startMoneyPreview}${builtSet.has('town_market_blender') ? ' · 同属诱饵' : ''}`
-                        : builtSet.has('hub_marts_stock')
-                          ? '9折 · 超级球×2'
-                          : '球药 · 携带物';
+                        : `${martDiscountLabel || '商业街'}${builtSet.has('hub_marts_stock') ? ' · 稀有货架' : ''}${builtSet.has('town_marts_pokeballs') ? ' · 球专柜' : ''}${builtSet.has('town_marts_held') ? ' · 携带物' : ''}`;
 
         return {
           ...dist,
@@ -300,6 +339,7 @@ export function TownPage({
     [
       profile?.townDistricts,
       profile?.hubUpgrades,
+      profile?.hallOfFameCount,
       builtSet,
       supplies,
       money,
@@ -308,12 +348,19 @@ export function TownPage({
       activeCampaign.nameZh,
       activeDexVariant.nameZh,
       launchConfig.releaseOnFaint,
+      launchConfig.battleFormat,
       launchConfig.selectedCharms.length,
+      launchConfig.selectedCurses.length,
+      launchConfig.enabledGimmicks,
+      launchConfig.healingFlaskMode,
       starterMonInfo,
       partnerMonInfo,
+      ownedChoices.length,
       maxStartCharms,
       bountyMult,
       maxFlaskCharges,
+      flaskUnlocked,
+      hubShopDiscount,
       startMoneyPreview,
     ]
   );
@@ -572,31 +619,6 @@ export function TownPage({
           </div>
         );
       })}
-
-      {interactive && dist.id === 'town_square' && (
-        <div className="pt-2.5">
-          <div className="mb-1.5 text-[10.5px] font-black text-[var(--wf-ink-muted)]">
-            城镇风貌
-          </div>
-          <div className="grid grid-cols-4 gap-1.5">
-            {TOWN_STYLES_CATALOG.map((st) => (
-              <button
-                key={st.id}
-                type="button"
-                disabled={Boolean(busyKey)}
-                onClick={() => handleSwitchStyle(st.id)}
-                className={`py-1 text-[10.5px] font-black transition ${
-                  st.id === activeStyleId
-                    ? 'wf-btn wf-btn-cyan !rounded-lg'
-                    : 'wf-btn wf-btn-slate !rounded-lg'
-                }`}
-              >
-                {st.nameZh}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 
@@ -669,6 +691,29 @@ export function TownPage({
               placeholder="留空随机"
               className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none"
             />
+          </div>
+
+          <div className="border-t border-[var(--wf-border-card)] pt-2">
+            <div className="mb-1.5 text-[10.5px] font-black text-[var(--wf-ink-muted)]">
+              城镇风貌
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {TOWN_STYLES_CATALOG.map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  disabled={Boolean(busyKey)}
+                  onClick={() => handleSwitchStyle(st.id)}
+                  className={`py-1 text-[10.5px] font-black transition ${
+                    st.id === activeStyleId
+                      ? 'wf-btn wf-btn-cyan !rounded-lg'
+                      : 'wf-btn wf-btn-slate !rounded-lg'
+                  }`}
+                >
+                  {st.nameZh}
+                </button>
+              ))}
+            </div>
           </div>
         </>
       )}
@@ -751,7 +796,9 @@ export function TownPage({
         <>
           <div className="flex items-center justify-between text-[11px]">
             <span className="font-bold text-[var(--wf-ink-muted)]">
-              搭档 ({ownedChoices.length})
+              已收录 {ownedChoices.length}
+              {shinyOwnedCount > 0 ? ` · 闪光 ${shinyOwnedCount}` : ''}
+              {builtSet.has('hub_safari_legends') ? ' · 准神已入库' : ''}
             </span>
             <button
               type="button"
@@ -815,14 +862,10 @@ export function TownPage({
       {dist.id === 'challenge_frontier' && (() => {
         const activeGimmicks = launchConfig.enabledGimmicks ?? [];
         const hasBothDmaxTera = activeGimmicks.includes('dynamax') && activeGimmicks.includes('tera');
-        const togglePedestal = (id: BattleGimmickId | 'healing_flask') => {
+        const togglePedestal = (id: BattleGimmickId) => {
           const meta = FRONTIER_PEDESTALS_CATALOG.find((p) => p.id === id);
           if (meta) {
-            setFocusedBadge({ kind: id === 'healing_flask' ? 'curse' : 'charm', nameZh: meta.itemNameZh, descZh: meta.descZh });
-          }
-          if (id === 'healing_flask') {
-            onLaunchConfigChange({ ...launchConfig, healingFlaskMode: !launchConfig.healingFlaskMode });
-            return;
+            setFocusedBadge({ kind: 'charm', nameZh: meta.itemNameZh, descZh: meta.descZh });
           }
           const next = activeGimmicks.includes(id)
             ? activeGimmicks.filter((g) => g !== id)
@@ -833,7 +876,7 @@ export function TownPage({
         <>
           <div className="flex items-center justify-between text-[11px]">
             <span className="font-black text-[#ec4899]">
-              对战特殊机制 & 水壶台座
+              对战特殊机制台座
             </span>
             <span className="font-pixel-num font-black text-[#e0760c]">
               赏金 {bountyMult.toFixed(2)}×
@@ -841,10 +884,7 @@ export function TownPage({
           </div>
           <div className="flex flex-wrap gap-1">
             {FRONTIER_PEDESTALS_CATALOG.map((p) => {
-              const active =
-                p.id === 'healing_flask'
-                  ? Boolean(launchConfig.healingFlaskMode)
-                  : activeGimmicks.includes(p.id);
+              const active = activeGimmicks.includes(p.id);
               return (
                 <button
                   key={p.id}
@@ -989,77 +1029,81 @@ export function TownPage({
           </div>
         ))}
 
-      {dist.id === 'marts' && (
-        <div className="divide-y divide-[var(--ui-border)] text-xs">
-          <div className="flex items-center justify-between py-1.5 first:pt-0">
-            <span className="flex items-center gap-1.5 font-bold">
-              <ItemSprite itemKey="greatball" className="h-4 w-4" />
-              综合百货
-            </span>
-            <span className={builtSet.has('hub_marts_stock') ? 'font-bold text-emerald-500' : 'text-[var(--ui-text-muted)]'}>
-              {builtSet.has('hub_marts_stock') ? '9 折 · 超级球×2' : '未升级'}
-            </span>
+      {dist.id === 'berry_field' && (
+        <div className="divide-y divide-[var(--wf-border-card)] text-xs">
+          <div className="pb-2">
+            {flaskUnlocked ? (
+              <>
+                <AccessibleSwitchRow
+                  label={`疗伤水壶模式（${maxFlaskCharges}次药）`}
+                  hint="赏金 +15%"
+                  checked={Boolean(launchConfig.healingFlaskMode)}
+                  accentCls="border-emerald-400/60 bg-emerald-500"
+                  onChange={(v) => onLaunchConfigChange({ ...launchConfig, healingFlaskMode: v })}
+                />
+                <p className="mt-0.5 text-[10px] text-[var(--wf-ink-muted)]">
+                  开启后取消关键战后自动回满，改由随身水壶手动全队满恢复。
+                </p>
+              </>
+            ) : (
+              <div className="flex items-center justify-between gap-2 py-0.5">
+                <span className="flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
+                  <GimmickIcon kind="healing_flask" className="h-4 w-4" />
+                  需升级「疗伤水壶 Lv.1」解锁模式开关
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setExpandedTab('upgrade')}
+                  className="shrink-0 font-black text-[#e0760c]"
+                >
+                  去升级 →
+                </button>
+              </div>
+            )}
           </div>
-          <div className="flex items-center justify-between py-1.5">
+          <div className="flex items-center justify-between pt-2">
             <span className="flex items-center gap-1.5 font-bold">
-              <ItemSprite itemKey="ultraball" className="h-4 w-4" />
-              精灵球专柜
+              <ItemSprite itemKey="sitrusberry" className="h-4 w-4" />
+              每次出发树果
             </span>
-            <span className={builtSet.has('town_marts_pokeballs') ? 'font-bold text-amber-500' : 'text-[var(--ui-text-muted)]'}>
-              {builtSet.has('town_marts_pokeballs') ? '高级球×2 · 先机球×1' : '未升级'}
-            </span>
-          </div>
-          <div className="flex items-center justify-between py-1.5 last:pb-0">
-            <span className="flex items-center gap-1.5 font-bold">
-              <ItemSprite itemKey="leftovers" className="h-4 w-4" />
-              携带物行商
-            </span>
-            <span className={builtSet.has('town_marts_held') ? 'font-bold text-sky-500' : 'text-[var(--ui-text-muted)]'}>
-              {builtSet.has('town_marts_held') ? '随机携带物 ×1' : '未升级'}
+            <span className="font-bold text-emerald-600">
+              {builtSet.has('town_berry_harvest') ? '文柚果×2 · 木子果×1' : '文柚果×1（基础）'}
             </span>
           </div>
         </div>
       )}
 
-      {dist.id === 'berry_field' && (
-        <div className="divide-y divide-[var(--ui-border)] text-xs">
-          <div className="flex items-center justify-between py-1.5 first:pt-0">
-            <span className="flex items-center gap-1.5 font-bold">
-              <Droplets className="h-3.5 w-3.5 text-sky-500" />
-              疗伤水壶
+      {dist.id === 'marts' && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--wf-border-card)] pb-2 text-[11px] font-bold">
+          <span className="inline-flex items-center gap-1 text-[#14998c]">
+            <ItemSprite itemKey="greatball" className="h-4 w-4" />
+            休息站 {hubShopDiscount <= 0.9 ? '9 折 · 稀有货架 · 超级球×2' : '95 折（基础）'}
+          </span>
+          {builtSet.has('town_marts_pokeballs') && (
+            <span className="inline-flex items-center gap-1 text-[#e0760c]">
+              <ItemSprite itemKey="ultraball" className="h-4 w-4" />
+              高级球×2 · 先机球×1
             </span>
-            <span className="font-pixel-num font-bold text-sky-500">{maxFlaskCharges} 次</span>
-          </div>
-          <div className="flex items-center justify-between py-1.5 last:pb-0">
-            <span className="flex items-center gap-1.5 font-bold">
-              <ItemSprite itemKey="sitrusberry" className="h-4 w-4" />
-              出发树果
+          )}
+          {builtSet.has('town_marts_held') && (
+            <span className="inline-flex items-center gap-1 text-[#0284c7]">
+              <ItemSprite itemKey="leftovers" className="h-4 w-4" />
+              出发随机携带物×1
             </span>
-            <span className={builtSet.has('town_berry_harvest') ? 'font-bold text-emerald-500' : 'text-[var(--ui-text-muted)]'}>
-              {builtSet.has('town_berry_harvest') ? '文柚果×1 · 木子果×1' : '未升级'}
-            </span>
-          </div>
+          )}
         </div>
       )}
 
       {dist.id === 'market' && (
-        <div className="divide-y divide-[var(--ui-border)] text-xs">
-          <div className="flex items-center justify-between py-1.5 first:pt-0">
-            <span className="flex items-center gap-1.5 font-bold">
-              <ItemSprite itemKey="amuletcoin" className="h-4 w-4" />
-              启动资金
-            </span>
-            <span className="font-pixel-num font-bold text-amber-500">₽{startMoneyPreview}</span>
-          </div>
-          <div className="flex items-center justify-between py-1.5 last:pb-0">
-            <span className="flex items-center gap-1.5 font-bold">
-              <Sparkles className="h-3.5 w-3.5 text-emerald-500" />
-              甜蜜树方块
-            </span>
-            <span className={builtSet.has('town_market_blender') ? 'font-bold text-emerald-500' : 'text-[var(--ui-text-muted)]'}>
-              {builtSet.has('town_market_blender') ? '自动匹配搭档属性' : '未升级'}
-            </span>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-[11px] font-bold">
+          <span className="inline-flex items-center gap-1 text-[#e0760c]">
+            <ItemSprite itemKey="amuletcoin" className="h-4 w-4" />
+            出发资金 ₽{startMoneyPreview}
+          </span>
+          <span className={builtSet.has('town_market_blender') ? 'inline-flex items-center gap-1 text-[#14998c]' : 'text-[var(--wf-ink-muted)]'}>
+            <Sparkles className="h-3.5 w-3.5" />
+            {builtSet.has('town_market_blender') ? '甜蜜树默认搭档属性诱饵' : '未建方块搅拌机'}
+          </span>
         </div>
       )}
     </div>
@@ -1170,30 +1214,48 @@ export function TownPage({
 
             <div className="mt-1.5 flex items-center justify-between gap-1.5">
               {dist.status === 'BUILT' ? (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => toggleExpandCard(dist.id, 'use')}
-                    className={`wf-btn !rounded-lg px-2.5 py-1 text-[10.5px] ${
-                      isExpanded && expandedTab === 'use' ? 'wf-btn-cyan' : 'wf-btn-slate'
-                    }`}
-                  >
-                    使用
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleExpandCard(dist.id, 'upgrade')}
-                    className={`wf-btn !rounded-lg px-2.5 py-1 text-[10.5px] ${
-                      isExpanded && expandedTab === 'upgrade'
-                        ? 'wf-btn-gold'
-                        : dist.canUpgrade
+                PASSIVE_DISTRICTS.has(dist.id) ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleExpandCard(dist.id, 'upgrade')}
+                      className={`wf-btn !rounded-lg px-3 py-1 text-[10.5px] ${
+                        isExpanded
+                          ? 'wf-btn-cyan'
+                          : dist.canUpgrade
+                            ? 'wf-btn-gold'
+                            : 'wf-btn-slate'
+                      }`}
+                    >
+                      {isExpanded ? '收起' : dist.canUpgrade ? '可升级' : '详情/升级'}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleExpandCard(dist.id, 'use')}
+                      className={`wf-btn !rounded-lg px-2.5 py-1 text-[10.5px] ${
+                        isExpanded && expandedTab === 'use' ? 'wf-btn-cyan' : 'wf-btn-slate'
+                      }`}
+                    >
+                      使用
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleExpandCard(dist.id, 'upgrade')}
+                      className={`wf-btn !rounded-lg px-2.5 py-1 text-[10.5px] ${
+                        isExpanded && expandedTab === 'upgrade'
                           ? 'wf-btn-gold'
-                          : 'wf-btn-slate'
-                    }`}
-                  >
-                    {dist.canUpgrade ? '可升级' : '升级方向'}
-                  </button>
-                </div>
+                          : dist.canUpgrade
+                            ? 'wf-btn-gold'
+                            : 'wf-btn-slate'
+                      }`}
+                    >
+                      {dist.canUpgrade ? '可升级' : '升级方向'}
+                    </button>
+                  </div>
+                )
               ) : dist.status === 'BUILDABLE' ? (
                 <>
                   <span className="font-pixel-num text-[10.5px] font-black text-[#e0760c]">
@@ -1236,15 +1298,22 @@ export function TownPage({
               </div>
             )}
 
-            {/* STATE 1: BUILT (使用 / 升级由卡片顶栏双按钮直接切换，避免内层重复分段条) */}
+            {/* STATE 1: BUILT (被动建筑单屏合并当前收益+升级方向；交互建筑由卡片双按钮切使用/升级) */}
             {dist.status === 'BUILT' && (
               <div
                 role="tabpanel"
                 aria-labelledby={`${tabBaseId}-${dist.id}-${expandedTab}`}
               >
-                {expandedTab === 'use'
-                  ? renderUseBody(dist)
-                  : renderBranchUpgrades(dist, true)}
+                {PASSIVE_DISTRICTS.has(dist.id) ? (
+                  <div className="flex flex-col gap-2">
+                    {renderUseBody(dist)}
+                    {renderBranchUpgrades(dist, true)}
+                  </div>
+                ) : expandedTab === 'use' ? (
+                  renderUseBody(dist)
+                ) : (
+                  renderBranchUpgrades(dist, true)
+                )}
               </div>
             )}
 
@@ -1315,24 +1384,25 @@ export function TownPage({
     );
   };
 
+  const activeTownTheme = TOWN_STYLE_THEMES[activeStyleId] ?? TOWN_STYLE_THEMES.wooden;
   const townTips = [
     starterMonInfo
       ? `「${starterMonInfo.zhName}整装待发 · ${activeDiffLabel}·${activeFormatLabel}」`
       : '「点击领养首位搭档！」',
-    `「${activeCampaign.nameZh} · 赏金 ${bountyMult.toFixed(2)}×」`,
-    `「水壶 ${maxFlaskCharges} 次 · 护符 ${launchConfig.selectedCharms.length}/${maxStartCharms}」`,
+    `「${activeCampaign.nameZh} · 启动 ₽${startMoneyPreview}${bountyMult > 1 ? ` · 赏金 ${bountyMult.toFixed(2)}×` : ''}」`,
+    flaskUnlocked || frontierBuilt
+      ? `「${flaskUnlocked ? `水壶 ${launchConfig.healingFlaskMode ? `${maxFlaskCharges}次已开` : '可开启'}` : ''}${flaskUnlocked && frontierBuilt ? ' · ' : ''}${frontierBuilt ? `护符 ${launchConfig.selectedCharms.length}/${maxStartCharms}` : ''}」`
+      : `「已建区域 ${builtList.length}/${enrichedDistricts.length} · 点击下方建筑管理升级」`,
   ];
 
   return (
     <div className="flex flex-col gap-2.5 px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
-      {/* 1. Living Town Stage (No duplicate header bar — global TopBar already shows title & built count) */}
+      {/* 1. Living Town Stage (Reflects selected TownStyle + Day/Night cleanly) */}
       <section className="wf-panel relative overflow-hidden border-2 border-white">
         <div
           className="relative overflow-hidden transition-all duration-500"
           style={{
-            background: isNight
-              ? 'linear-gradient(180deg, #132245 0%, #1d3563 55%, #194240 100%)'
-              : 'linear-gradient(180deg, #56ccf2 0%, #9ce7df 55%, #7ad899 100%)',
+            background: isNight ? activeTownTheme.nightBg : activeTownTheme.dayBg,
           }}
         >
           {/* Subtle GBA Town Plaza Backdrop */}

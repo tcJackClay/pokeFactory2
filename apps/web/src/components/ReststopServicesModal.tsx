@@ -12,6 +12,7 @@ interface ReststopServicesModalProps {
   profile: PlayerProfile;
   run: RunState;
   nodeId: string;
+  allowPhone?: boolean;
   onRunUpdated: (run: RunState) => void;
   onClose: () => void;
 }
@@ -20,10 +21,11 @@ export function ReststopServicesModal({
   profile,
   run,
   nodeId,
+  allowPhone = true,
   onRunUpdated,
   onClose,
 }: ReststopServicesModalProps) {
-  const [tab, setTab] = useState<'phone' | 'relearn'>('phone');
+  const [tab, setTab] = useState<'phone' | 'relearn'>(allowPhone ? 'phone' : 'relearn');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -147,19 +149,21 @@ export function ReststopServicesModal({
           </button>
         </div>
 
-        <WfSegment
-          size="sm"
-          value={tab}
-          onChange={(v) => {
-            setTab(v);
-            setFeedback(null);
-          }}
-          options={[
-            { id: 'phone', label: '培育屋电话', activeTone: 'emerald' },
-            { id: 'relearn', label: '招式回忆', activeTone: 'cyan' },
-          ]}
-          className="mb-2.5"
-        />
+        {allowPhone && (
+          <WfSegment
+            size="sm"
+            value={tab}
+            onChange={(v) => {
+              setTab(v);
+              setFeedback(null);
+            }}
+            options={[
+              { id: 'phone', label: '培育屋电话', activeTone: 'emerald' },
+              { id: 'relearn', label: '招式回忆', activeTone: 'cyan' },
+            ]}
+            className="mb-2.5"
+          />
+        )}
 
         {feedback && (
           <div className="mb-2 rounded-xl bg-[#1fc3b3]/15 px-3 py-1.5 text-xs font-black text-[var(--wf-mint-dark)]">

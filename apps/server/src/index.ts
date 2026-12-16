@@ -43,6 +43,8 @@ import {
   getCampaignById,
   getCharacterCardById,
   getHeldItemMeta,
+  getHubShopDiscount,
+  getHubStartMoneyBonus,
   getHubUpgradeById,
   getInitialLevelOffset,
   getLevelCapForStage,
@@ -61,6 +63,7 @@ import {
   hasHubUpgrade,
   HELD_ITEMS_CATALOG,
   HUB_UPGRADES_CATALOG,
+  isHealingFlaskUnlocked,
   isTownDistrictUnlocked,
   TOWN_DISTRICTS_CATALOG,
   TOWN_STYLES_CATALOG,
@@ -837,7 +840,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
         )
       )
     : [];
-  const resolvedHealingFlask = frontierUnlocked && Boolean(healingFlaskMode);
+  const resolvedHealingFlask = isHealingFlaskUnlocked(profile.hubUpgrades) && Boolean(healingFlaskMode);
   const customCurses = frontierUnlocked && Array.isArray(activeCurses) ? activeCurses : [];
   const mergedCurses = Array.from(new Set([...customCurses, ...campaign.forcedCurses]));
   const maxStartCharms = getMaxStartCharms(profile.hubUpgrades);
@@ -915,13 +918,13 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
       partnerMon.nature = savedPartner.nature;
       partnerMon.ability = savedPartner.ability;
       partnerMon.pokeball = savedPartner.pokeball;
-      const pDex = getDexSpeciesById(partnerMon.speciesId);
-      if (pDex) {
-        partnerMon.maxHp = calcMaxHp(pDex.baseStats.hp, partnerMon.ivs.hp, partnerMon.evs.hp, partnerMon.level);
-        partnerMon.currentHp = partnerMon.maxHp;
-      }
     }
     applyLabIvGuarantee(partnerMon, profile.hubUpgrades);
+    const pDex = getDexSpeciesById(partnerMon.speciesId);
+    if (pDex) {
+      partnerMon.maxHp = calcMaxHp(pDex.baseStats.hp, partnerMon.ivs.hp, partnerMon.evs.hp, partnerMon.level);
+      partnerMon.currentHp = partnerMon.maxHp;
+    }
     partyList.push(partnerMon);
   } else if (battleFormat === 'DOUBLES') {
     const fallbackMon = createRogueMon({
@@ -931,6 +934,11 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
       rng: createEncounterRng(`${runSeed}-partner-fallback-${fallbackPartnerId}`),
     });
     applyLabIvGuarantee(fallbackMon, profile.hubUpgrades);
+    const fDex = getDexSpeciesById(fallbackMon.speciesId);
+    if (fDex) {
+      fallbackMon.maxHp = calcMaxHp(fDex.baseStats.hp, fallbackMon.ivs.hp, fallbackMon.evs.hp, fallbackMon.level);
+      fallbackMon.currentHp = fallbackMon.maxHp;
+    }
     partyList.push(fallbackMon);
   }
   const party = partyList.slice(0, maxParty);
@@ -957,6 +965,10 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
       bag.heldItems[pickHeld.id] = (bag.heldItems[pickHeld.id] ?? 0) + 1;
     }
   }
+  if (isTownDistrictUnlocked(profile.townDistricts, profile.hubUpgrades, 'berry_field')) {
+    bag.heldItems = bag.heldItems ?? {};
+    bag.heldItems.sitrusberry = (bag.heldItems.sitrusberry ?? 0) + 1;
+  }
   if (hasHubUpgrade(profile.hubUpgrades, 'town_berry_harvest')) {
     bag.heldItems = bag.heldItems ?? {};
     bag.heldItems.sitrusberry = (bag.heldItems.sitrusberry ?? 0) + 1;
@@ -972,9 +984,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     bag.balls['timer-ball'] = 0;
   }
 
-  const bankBonus =
-    (hasHubUpgrade(profile.hubUpgrades, 'hub_market_bank') ? 800 : 0) +
-    (hasHubUpgrade(profile.hubUpgrades, 'town_market_blender') ? 400 : 0);
+  const bankBonus = getHubStartMoneyBonus(profile.townDistricts, profile.hubUpgrades);
   const maxFlask = getMaxFlaskCharges(profile.hubUpgrades);
   const initialHoneyBait = hasHubUpgrade(profile.hubUpgrades, 'town_market_blender')
     ? starterDex?.types?.[0]
@@ -1169,7 +1179,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
     const isDoubles = run.battleFormat === 'DOUBLES' && run.party.filter((m) => m.currentHp > 0).length >= 2;
     const profile = store.get(req.params.profileId);
     const hasShinyResearch = hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research');
-    const hubDiscount = hasHubUpgrade(profile?.hubUpgrades, 'hub_marts_stock') ? 0.9 : 1;
+    const hubDiscount = getHubShopDiscount(profile?.townDistricts, profile?.hubUpgrades);
     const priceMult = getShopPriceMultiplier(run.activeCharms, run.activeCurses) * hubDiscount;
     const nodeSeed = getStaticNodeSeed(run, node);
 
@@ -2691,7 +2701,7 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
 
     const profile = store.get(req.params.profileId);
     const hasMartUpgrade = hasHubUpgrade(profile?.hubUpgrades, 'hub_marts_stock');
-    const hubDiscount = hasMartUpgrade ? 0.9 : 1;
+    const hubDiscount = getHubShopDiscount(profile?.townDistricts, profile?.hubUpgrades);
     const priceMult = getShopPriceMultiplier(run.activeCharms, run.activeCurses) * hubDiscount;
     const activeRestNode =
       (req.body.nodeId ? run.nodes.find((n) => n.id === req.body.nodeId) : undefined) ??
