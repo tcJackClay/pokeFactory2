@@ -402,7 +402,7 @@ export function AdventureMapPage({
           battleFormat: launchConfig.battleFormat,
           pokedexVariant: launchConfig.pokedexVariant,
           configLab: {
-            expAll: launchConfig.expAll,
+            expAll: true,
             overLevel: launchConfig.overLevel,
             evGain: launchConfig.evGain ?? true,
             releaseOnFaint: launchConfig.releaseOnFaint,
@@ -2707,11 +2707,17 @@ export function AdventureMapPage({
                     </span>
                   </div>
                   {onLaunchConfigChange && (
-                    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-black text-[#14998c]">
-                      <SlidersHorizontal className="h-3 w-3" />
-                      配置
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRulesDrawerOpen(true);
+                      }}
+                      className="wf-btn wf-btn-slate shrink-0 !rounded-lg gap-0.5 px-2.5 py-1 text-[10.5px]"
+                    >
+                      <span>配置</span>
                       <ChevronRight className="h-3.5 w-3.5" />
-                    </span>
+                    </button>
                   )}
                 </div>
               ) : (
@@ -2722,10 +2728,17 @@ export function AdventureMapPage({
                       冒险规则
                     </span>
                     {onLaunchConfigChange && (
-                      <span className="inline-flex items-center gap-0.5 text-[11px] font-black text-[#14998c]">
-                        配置
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setRulesDrawerOpen(true);
+                        }}
+                        className="wf-btn wf-btn-slate shrink-0 !rounded-lg gap-0.5 px-2.5 py-1 text-[10.5px]"
+                      >
+                        <span>配置</span>
                         <ChevronRight className="h-3.5 w-3.5" />
-                      </span>
+                      </button>
                     )}
                   </div>
                   <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 text-xs">
@@ -2765,35 +2778,32 @@ export function AdventureMapPage({
                     </div>
                   </div>
 
-                  {(launchConfig.releaseOnFaint || launchConfig.expAll || launchConfig.overLevel || launchConfig.evGain !== false) && (
-                    <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
-                      {launchConfig.releaseOnFaint && (
-                        <span className="rounded-full bg-[#ffe4e6] px-2 py-0.5 text-[10px] font-black text-[#be123c]">
-                          濒死放生
-                        </span>
-                      )}
-                      {frontierBuilt && launchConfig.enemyGimmicksEnabled && unlockedGimmicks.length > 0 && (
-                        <span className="rounded-full bg-[#e11d48]/15 px-2 py-0.5 text-[10px] font-black text-[#e11d48]">
-                          敌方机制 +30%
-                        </span>
-                      )}
-                      {launchConfig.expAll && (
-                        <span className="rounded-full bg-[#e6faf7] px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
-                          全队经验
-                        </span>
-                      )}
-                      {launchConfig.evGain !== false && (
-                        <span className="rounded-full bg-[#e0f2fe] px-2 py-0.5 text-[10px] font-black text-[#0369a1]">
-                          性格EV
-                        </span>
-                      )}
-                      {launchConfig.overLevel && (
-                        <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[10px] font-black text-[#b45309]">
-                          允许超限
-                        </span>
-                      )}
-                    </div>
-                  )}
+                  <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+                        launchConfig.releaseOnFaint
+                          ? 'bg-[#ffe4e6] text-[#be123c]'
+                          : 'bg-[#e6faf7] text-[#128a7e]'
+                      }`}
+                    >
+                      {launchConfig.releaseOnFaint ? '濒死放生' : '休闲模式'}
+                    </span>
+                    {frontierBuilt && launchConfig.enemyGimmicksEnabled && unlockedGimmicks.length > 0 && (
+                      <span className="rounded-full bg-[#e11d48]/15 px-2 py-0.5 text-[10px] font-black text-[#e11d48]">
+                        敌方机制 +30%
+                      </span>
+                    )}
+                    {launchConfig.evGain !== false && (
+                      <span className="rounded-full bg-[#e0f2fe] px-2 py-0.5 text-[10px] font-black text-[#0369a1]">
+                        性格EV
+                      </span>
+                    )}
+                    {labDexRulesUnlocked && launchConfig.overLevel && (
+                      <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[10px] font-black text-[#b45309]">
+                        允许超限
+                      </span>
+                    )}
+                  </div>
                 </>
               )}
             </div>
@@ -2870,12 +2880,14 @@ export function AdventureMapPage({
               onClick={() => setRulesDrawerOpen(false)}
             >
               <div
-                className="wf-panel flex max-h-[85dvh] w-full max-w-[430px] flex-col !rounded-b-none !rounded-t-3xl p-4 text-[var(--wf-ink)]"
+                className="wf-panel flex max-h-[84dvh] w-full max-w-[430px] flex-col !rounded-b-none !rounded-t-3xl px-4 pb-3.5 pt-2.5 text-[var(--wf-ink)]"
                 onClick={(e) => e.stopPropagation()}
               >
+                <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-[var(--wf-border-panel)]" />
                 <div className="flex items-center justify-between border-b border-[var(--wf-border-card)] pb-2.5">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-black">冒险规则与配置</span>
+                    <SlidersHorizontal className="h-4 w-4 text-[#14998c]" />
+                    <span className="text-sm font-black">冒险规则</span>
                     {bountyMult > 1 && (
                       <span className="font-pixel-num rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
                         赏金 {bountyMult.toFixed(2)}×
@@ -2892,180 +2904,239 @@ export function AdventureMapPage({
                 </div>
 
                 {rulesFocusTip && (
-                  <div className="mt-2 rounded-lg bg-[var(--wf-bg-card)] px-2.5 py-1.5 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                  <div className="mt-2 rounded-xl bg-[#1fc3b3]/12 px-2.5 py-1.5 text-[10.5px] font-bold text-[#0f766e]">
                     {rulesFocusTip}
                   </div>
                 )}
 
-                <div className="mt-3 flex flex-col gap-3.5 overflow-y-auto pr-0.5 text-xs">
-                  {/* 1. Difficulty (EASY/AVERAGE default; HARD/BRUTAL unlocked via Town Square School) */}
+                <div className="mt-2.5 flex flex-col gap-3 overflow-y-auto pr-0.5 text-xs">
+                  {/* 1. Difficulty — Sleek web-starpoint Segmented Track */}
                   <div>
-                    <div className="mb-1.5 flex items-center justify-between text-[11px]">
-                      <span className="font-black text-[var(--wf-ink-muted)]">难度</span>
-                      {!hardDiffUnlocked && (
-                        <span className="text-[10px] font-bold text-[#e0760c]">
-                          困难/残酷：升「对战学院」解锁
-                        </span>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-4 gap-1.5">
+                    <div className="mb-1 text-[11px] font-black text-[var(--wf-ink-muted)]">难度</div>
+                    <div className="grid grid-cols-4 gap-1 rounded-xl bg-[var(--wf-seg-bg)] p-1">
                       {DIFFICULTIES.map((d) => {
                         const locked = (d.id === 'HARD' || d.id === 'BRUTAL') && !hardDiffUnlocked;
+                        const active = !locked && effectiveDifficulty === d.id;
                         return (
                           <button
                             key={d.id}
                             type="button"
                             onClick={() => {
                               if (locked) {
-                                setRulesFocusTip('需在城镇「城镇广场」升级「对战学院」解锁困难与残酷难度。');
+                                setRulesFocusTip('困难/残酷难度：需在城镇「城镇广场」升级「对战学院」解锁');
                                 return;
                               }
+                              setRulesFocusTip(null);
                               onLaunchConfigChange({ ...launchConfig, difficulty: d.id });
                             }}
-                            className={`wf-btn h-8 gap-1 !rounded-lg text-[11px] ${
-                              locked
-                                ? 'wf-btn-slate opacity-55'
-                                : effectiveDifficulty === d.id
-                                  ? 'wf-btn-gold'
-                                  : 'wf-btn-slate'
+                            className={`flex h-8 items-center justify-center gap-1 rounded-lg text-[11px] font-black transition ${
+                              active
+                                ? 'wf-keep-white bg-[#ff9421] text-white shadow-xs'
+                                : locked
+                                  ? 'text-[var(--wf-ink-muted)] opacity-55'
+                                  : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                             }`}
                           >
-                            {locked && <Lock className="h-3 w-3" />}
-                            {d.label}
+                            {locked && <Lock className="h-2.5 w-2.5" />}
+                            <span>{d.label}</span>
                           </button>
                         );
                       })}
                     </div>
                   </div>
 
-                  {/* 2. Format (Doubles unlocked via Town Square School Lv.1) */}
+                  {/* 2. Format — Sleek Segmented Track */}
                   <div>
-                    <div className="mb-1.5 flex items-center justify-between text-[11px]">
-                      <span className="font-black text-[var(--wf-ink-muted)]">赛制</span>
-                      {!doublesUnlocked && (
-                        <span className="text-[10px] font-bold text-[#0284c7]">
-                          双打 2v2：升「对战学院」解锁
-                        </span>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5">
+                    <div className="mb-1 text-[11px] font-black text-[var(--wf-ink-muted)]">赛制</div>
+                    <div className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--wf-seg-bg)] p-1">
                       {(
                         [
-                          ['SINGLES', '单打 (1v1)'],
-                          ['DOUBLES', '双打 (2v2)'],
+                          ['SINGLES', '单打 1v1'],
+                          ['DOUBLES', '双打 2v2'],
                         ] as const
                       ).map(([fmt, label]) => {
                         const locked = fmt === 'DOUBLES' && !doublesUnlocked;
+                        const active = !locked && effectiveBattleFormat === fmt;
                         return (
                           <button
                             key={fmt}
                             type="button"
                             onClick={() => {
                               if (locked) {
-                                setRulesFocusTip('需在城镇「城镇广场」升级「对战学院」解锁双打 2v2 模式。');
+                                setRulesFocusTip('双打 2v2：需在城镇「城镇广场」升级「对战学院」解锁');
                                 return;
                               }
+                              setRulesFocusTip(null);
                               onLaunchConfigChange({ ...launchConfig, battleFormat: fmt });
                             }}
-                            className={`wf-btn h-8 gap-1 !rounded-lg text-xs ${
-                              locked
-                                ? 'wf-btn-slate opacity-55'
-                                : effectiveBattleFormat === fmt
-                                  ? 'wf-btn-cyan'
-                                  : 'wf-btn-slate'
+                            className={`flex h-8 items-center justify-center gap-1 rounded-lg text-[11.5px] font-black transition ${
+                              active
+                                ? 'wf-keep-white bg-[#1fc3b3] text-white shadow-xs'
+                                : locked
+                                  ? 'text-[var(--wf-ink-muted)] opacity-55'
+                                  : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                             }`}
                           >
-                            {locked && <Lock className="h-3 w-3" />}
-                            {label}
+                            {locked && <Lock className="h-2.5 w-2.5" />}
+                            <span>{label}</span>
                           </button>
                         );
                       })}
                     </div>
                   </div>
 
-                  {/* 3. Core & Lab Advanced Rules */}
-                  <div className="border-t border-[var(--wf-border-card)] pt-2.5">
-                    <div className="mb-1.5 flex items-center justify-between text-[11px]">
-                      <span className="font-black text-[var(--wf-ink-muted)]">规则开关</span>
-                      {!labDexRulesUnlocked && (
-                        <span className="text-[10px] font-bold text-[#0284c7]">
-                          进阶项：升「生态图鉴仪」解锁
+                  {/* 3. Rule Toggles (3 compact pills — Exp All is always ON by default) */}
+                  <div>
+                    <div className="mb-1 text-[11px] font-black text-[var(--wf-ink-muted)]">规则</div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextVal = !launchConfig.releaseOnFaint;
+                          setRulesFocusTip(
+                            nextVal
+                              ? '濒死放生（经典）：战斗中濒死的宝可梦战后永久离队'
+                              : '濒死放生（休闲）：濒死宝可梦保留在队伍中，不放生'
+                          );
+                          onLaunchConfigChange({ ...launchConfig, releaseOnFaint: nextVal });
+                        }}
+                        className={`flex h-9 flex-col items-center justify-center rounded-xl text-[10.5px] font-black transition ${
+                          launchConfig.releaseOnFaint
+                            ? 'bg-[#ffe4e6] text-[#be123c] ring-1 ring-[#fb7185]/45'
+                            : 'bg-[#e6faf7] text-[#128a7e] ring-1 ring-[#1fc3b3]/45'
+                        }`}
+                      >
+                        <span>濒死放生</span>
+                        <span className="text-[9.5px] opacity-85">
+                          {launchConfig.releaseOnFaint ? '经典' : '休闲'}
                         </span>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onLaunchConfigChange({
-                            ...launchConfig,
-                            releaseOnFaint: !launchConfig.releaseOnFaint,
-                          })
-                        }
-                        className={`wf-btn h-8 !rounded-lg text-[11px] ${
-                          launchConfig.releaseOnFaint ? 'wf-btn-danger' : 'wf-btn-slate'
-                        }`}
-                      >
-                        濒死放生：{launchConfig.releaseOnFaint ? '经典' : '休闲'}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onLaunchConfigChange({ ...launchConfig, expAll: !launchConfig.expAll })
-                        }
-                        className={`wf-btn h-8 !rounded-lg text-[11px] ${
-                          launchConfig.expAll ? 'wf-btn-emerald' : 'wf-btn-slate'
-                        }`}
-                      >
-                        全队经验：{launchConfig.expAll ? '开' : '关'}
-                      </button>
+
                       <button
                         type="button"
                         onClick={() => {
                           if (!labDexRulesUnlocked) {
-                            setRulesFocusTip('需在城镇「博士实验室」升级「生态图鉴仪」解锁突破等级上限。');
+                            setRulesFocusTip('突破上限：需在城镇「博士实验室」升级「生态图鉴仪」解锁');
                             return;
                           }
+                          setRulesFocusTip(null);
                           onLaunchConfigChange({ ...launchConfig, overLevel: !launchConfig.overLevel });
                         }}
-                        className={`wf-btn h-8 gap-1 !rounded-lg text-[11px] ${
+                        className={`flex h-9 flex-col items-center justify-center rounded-xl text-[10.5px] font-black transition ${
                           !labDexRulesUnlocked
-                            ? 'wf-btn-slate opacity-55'
+                            ? 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-55'
                             : launchConfig.overLevel
-                              ? 'wf-btn-gold'
-                              : 'wf-btn-slate'
+                              ? 'bg-[#fef3c7] text-[#b45309] ring-1 ring-[#f59e0b]/45'
+                              : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                         }`}
                       >
-                        {!labDexRulesUnlocked && <Lock className="h-3 w-3" />}
-                        突破上限：{labDexRulesUnlocked && launchConfig.overLevel ? '开' : '关'}
+                        <span className="inline-flex items-center gap-0.5">
+                          {!labDexRulesUnlocked && <Lock className="h-2.5 w-2.5" />}
+                          突破上限
+                        </span>
+                        <span className="text-[9.5px] opacity-85">
+                          {labDexRulesUnlocked && launchConfig.overLevel ? '开' : '关'}
+                        </span>
                       </button>
+
                       <button
                         type="button"
                         onClick={() => {
                           if (!labDexRulesUnlocked) {
-                            setRulesFocusTip('需在城镇「博士实验室」升级「生态图鉴仪」解锁性格努力值开关。');
+                            setRulesFocusTip('性格努力值：需在城镇「博士实验室」升级「生态图鉴仪」解锁开关');
                             return;
                           }
+                          setRulesFocusTip(null);
                           onLaunchConfigChange({
                             ...launchConfig,
                             evGain: !(launchConfig.evGain ?? true),
                           });
                         }}
-                        className={`wf-btn h-8 gap-1 !rounded-lg text-[11px] ${
+                        className={`flex h-9 flex-col items-center justify-center rounded-xl text-[10.5px] font-black transition ${
                           !labDexRulesUnlocked
-                            ? 'wf-btn-slate opacity-55'
+                            ? 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-55'
                             : (launchConfig.evGain ?? true)
-                              ? 'wf-btn-cyan'
-                              : 'wf-btn-slate'
+                              ? 'bg-[#e0f2fe] text-[#0369a1] ring-1 ring-[#0ea5e9]/45'
+                              : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                         }`}
                       >
-                        {!labDexRulesUnlocked && <Lock className="h-3 w-3" />}
-                        性格努力值：{!labDexRulesUnlocked || (launchConfig.evGain ?? true) ? '开' : '关'}
+                        <span className="inline-flex items-center gap-0.5">
+                          {!labDexRulesUnlocked && <Lock className="h-2.5 w-2.5" />}
+                          性格 EV
+                        </span>
+                        <span className="text-[9.5px] opacity-85">
+                          {!labDexRulesUnlocked || (launchConfig.evGain ?? true) ? '开' : '关'}
+                        </span>
                       </button>
                     </div>
                   </div>
 
-                  {/* 4. Regional / Gen Pokédex Pool (Unlocked via Prof Lab Dex Instrument) */}
+                  {/* 4. Themed Campaigns & Seed */}
+                  <div className="border-t border-[var(--wf-border-card)] pt-2.5">
+                    <div className="mb-1.5 text-[11px] font-black text-[var(--wf-ink-muted)]">主题战役</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {CAMPAIGNS_CATALOG.map((camp) => {
+                        const locked = camp.id !== 'standard' && !campaignsUnlocked;
+                        const active = !locked && effectiveCampaign.id === camp.id;
+                        return (
+                          <button
+                            key={camp.id}
+                            type="button"
+                            onClick={() => {
+                              if (locked) {
+                                setRulesFocusTip('主题战役：需在城镇「城镇广场」升级「战役沙盘」解锁');
+                                return;
+                              }
+                              setRulesFocusTip(`${camp.nameZh}：${camp.descZh}`);
+                              onLaunchConfigChange({ ...launchConfig, campaignId: camp.id });
+                            }}
+                            className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-[10.5px] font-black transition ${
+                              active
+                                ? 'wf-keep-white bg-[#ff9421] text-white shadow-xs'
+                                : locked
+                                  ? 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-55'
+                                  : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                            }`}
+                          >
+                            {locked && <Lock className="h-2.5 w-2.5" />}
+                            {camp.nameZh}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {hardDiffUnlocked ? (
+                      <div className="mt-2 flex items-center gap-2">
+                        <span className="shrink-0 text-[11px] font-black text-[var(--wf-ink-muted)]">种子</span>
+                        <input
+                          type="text"
+                          value={launchConfig.seed}
+                          onChange={(e) => onLaunchConfigChange({ ...launchConfig, seed: e.target.value })}
+                          placeholder="留空随机生成"
+                          className="h-8 min-w-0 flex-1 rounded-xl border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none"
+                        />
+                      </div>
+                    ) : (
+                      <div className="mt-2 flex items-center justify-between text-[11px]">
+                        <span className="inline-flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
+                          <Lock className="h-3 w-3" />
+                          自定义种子 · 对战学院
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRulesDrawerOpen(false);
+                            onGoTown();
+                          }}
+                          className="wf-btn wf-btn-slate !rounded-lg px-2 py-0.5 text-[10px]"
+                        >
+                          去解锁
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 5. Regional / Gen Pokédex Pool */}
                   <div className="border-t border-[var(--wf-border-card)] pt-2.5">
                     {labDexRulesUnlocked ? (
                       <>
@@ -3077,8 +3148,8 @@ export function AdventureMapPage({
                             type="search"
                             value={rulesDexQuery}
                             onChange={(e) => setRulesDexQuery(e.target.value)}
-                            placeholder="筛选 37 种生态"
-                            className="h-7 w-28 shrink-0 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2 text-[10.5px] font-bold text-[var(--wf-ink)] focus:border-[#1fc3b3] focus:outline-none"
+                            placeholder="筛选生态"
+                            className="h-7 w-24 shrink-0 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2 text-[10.5px] font-bold text-[var(--wf-ink)] focus:border-[#1fc3b3] focus:outline-none"
                           />
                         </div>
                         <div className="no-scrollbar flex max-h-24 flex-wrap gap-1 overflow-y-auto">
@@ -3087,7 +3158,7 @@ export function AdventureMapPage({
                               key={v.key}
                               type="button"
                               onClick={() => onLaunchConfigChange({ ...launchConfig, pokedexVariant: v.key })}
-                              className={`rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
+                              className={`rounded-lg px-2 py-0.5 text-[10px] font-bold transition ${
                                 launchConfig.pokedexVariant === v.key
                                   ? 'wf-keep-white bg-[#0284c7] text-white'
                                   : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
@@ -3100,9 +3171,9 @@ export function AdventureMapPage({
                       </>
                     ) : (
                       <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
-                          <Lock className="h-3.5 w-3.5 text-[#0284c7]" />
-                          37 种生态图鉴（升博士实验室「生态图鉴仪」解锁）
+                        <span className="inline-flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
+                          <Lock className="h-3 w-3 text-[#0284c7]" />
+                          37 种生态图鉴 · 博士实验室
                         </span>
                         <button
                           type="button"
@@ -3110,83 +3181,25 @@ export function AdventureMapPage({
                             setRulesDrawerOpen(false);
                             onGoTown();
                           }}
-                          className="shrink-0 font-black text-[#0284c7]"
+                          className="wf-btn wf-btn-slate shrink-0 !rounded-lg px-2 py-0.5 text-[10px]"
                         >
-                          去解锁 →
+                          去解锁
                         </button>
                       </div>
                     )}
                   </div>
 
-                  {/* 5. Themed Campaigns & Seed (Unlocked via Town Square School / Campaigns) */}
-                  <div className="border-t border-[var(--wf-border-card)] pt-2.5">
-                    <div className="mb-1.5 flex items-center justify-between text-[11px]">
-                      <span className="font-black text-[var(--wf-ink-muted)]">主题战役 & 种子</span>
-                      {!campaignsUnlocked && (
-                        <span className="text-[10px] font-bold text-[#e0760c]">
-                          升「战役沙盘」解锁 6 大战役
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-1">
-                      {CAMPAIGNS_CATALOG.map((camp) => {
-                        const locked = camp.id !== 'standard' && !campaignsUnlocked;
-                        return (
-                          <button
-                            key={camp.id}
-                            type="button"
-                            onClick={() => {
-                              if (locked) {
-                                setRulesFocusTip('需在城镇「城镇广场」升级「战役沙盘」解锁全部主题战役。');
-                                return;
-                              }
-                              setRulesFocusTip(`${camp.nameZh}：${camp.descZh}`);
-                              onLaunchConfigChange({ ...launchConfig, campaignId: camp.id });
-                            }}
-                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-black transition ${
-                              locked
-                                ? 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-55'
-                                : effectiveCampaign.id === camp.id
-                                  ? 'wf-keep-white bg-[#ff9421] text-white shadow-xs'
-                                  : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
-                            }`}
-                          >
-                            {locked && <Lock className="h-2.5 w-2.5" />}
-                            {camp.nameZh}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className="mt-2 flex items-center gap-2">
-                      <span className="shrink-0 text-[11px] font-black text-[var(--wf-ink-muted)]">种子</span>
-                      {hardDiffUnlocked ? (
-                        <input
-                          type="text"
-                          value={launchConfig.seed}
-                          onChange={(e) => onLaunchConfigChange({ ...launchConfig, seed: e.target.value })}
-                          placeholder="留空随机生成"
-                          className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none"
-                        />
-                      ) : (
-                        <span className="flex items-center gap-1 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                          <Lock className="h-3 w-3" />
-                          升「对战学院」后可指定自定义种子
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* 6. Battle Gimmicks + Charms & Curses (Unlocked via Challenge Frontier after 1st HoF) */}
+                  {/* 6. Battle Gimmicks + Charms & Curses */}
                   <div className="border-t border-[var(--wf-border-card)] pt-2.5">
                     {frontierBuilt ? (
                       <div className="flex flex-col gap-2">
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-black text-[#ec4899]">对战机制（我方纯正向）</span>
+                          <span className="font-black text-[#ec4899]">对战机制</span>
                           <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
                             护符 {launchConfig.selectedCharms.length}/{maxStartCharms} · 诅咒 {launchConfig.selectedCurses.length}
                           </span>
                         </div>
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap gap-1.5">
                           {FRONTIER_PEDESTALS_CATALOG.map((p) => {
                             const unlocked = unlockedGimmicks.includes(p.id);
                             const active = unlocked && activeGimmicks.includes(p.id);
@@ -3196,12 +3209,12 @@ export function AdventureMapPage({
                                 type="button"
                                 onClick={() => {
                                   if (!unlocked) {
-                                    setRulesFocusTip(`需在城镇「挑战前沿」建造「${p.nameZh}台座」解锁（纯我方正向收益）。`);
+                                    setRulesFocusTip(`需在城镇「挑战前沿」建造「${p.nameZh}台座」解锁（纯我方正向收益）`);
                                     return;
                                   }
                                   toggleGimmick(p.id);
                                 }}
-                                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10.5px] font-black transition ${
+                                className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-[10.5px] font-black transition ${
                                   !unlocked
                                     ? 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-55'
                                     : active
@@ -3210,7 +3223,7 @@ export function AdventureMapPage({
                                 }`}
                                 style={active ? { backgroundColor: p.accentHex } : undefined}
                               >
-                                {!unlocked ? <Lock className="h-3 w-3" /> : <GimmickIcon kind={p.id} className="h-3.5 w-3.5" />}
+                                {!unlocked ? <Lock className="h-2.5 w-2.5" /> : <GimmickIcon kind={p.id} className="h-3.5 w-3.5" />}
                                 {p.nameZh}
                               </button>
                             );
@@ -3223,16 +3236,18 @@ export function AdventureMapPage({
                               const nextVal = !launchConfig.enemyGimmicksEnabled;
                               setRulesFocusTip(
                                 nextVal
-                                  ? '已开启「敌方机制解放」：馆主与冠军可使用已启用机制，结算建材与赏金 +30%！'
-                                  : '已关闭「敌方机制解放」：仅我方可使用对战机制，敌人保持常规配置。'
+                                  ? '敌方机制解放：馆主与冠军可启用对应机制，结算赏金与建材 +30%'
+                                  : '已关闭敌方机制解放：仅我方使用对战机制'
                               );
                               onLaunchConfigChange({
                                 ...launchConfig,
                                 enemyGimmicksEnabled: nextVal,
                               });
                             }}
-                            className={`wf-btn h-8 w-full justify-between !rounded-lg px-2.5 text-[11px] ${
-                              launchConfig.enemyGimmicksEnabled ? 'wf-btn-danger' : 'wf-btn-slate'
+                            className={`flex h-8 w-full items-center justify-between rounded-xl px-3 text-[11px] font-black transition ${
+                              launchConfig.enemyGimmicksEnabled
+                                ? 'bg-[#ffe4e6] text-[#be123c] ring-1 ring-[#fb7185]/45'
+                                : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                             }`}
                           >
                             <span>敌方机制解放：{launchConfig.enemyGimmicksEnabled ? '开' : '关'}</span>
@@ -3241,7 +3256,7 @@ export function AdventureMapPage({
                         )}
                         {hasBothDmaxTera && (
                           <p className="text-[10px] font-bold text-[#e0760c]">
-                            提示：极巨腕带与太晶珠同时启用时，每战随机激活其一。
+                            极巨与太晶同开时，每战随机生效其一
                           </p>
                         )}
                         <div className="flex flex-wrap gap-1 pt-0.5">
@@ -3252,7 +3267,7 @@ export function AdventureMapPage({
                                 key={c.id}
                                 type="button"
                                 onClick={() => toggleCharm(c.id)}
-                                className={`rounded-md px-2 py-1 text-[10px] font-black transition ${
+                                className={`rounded-lg px-2 py-1 text-[10px] font-black transition ${
                                   active
                                     ? 'wf-keep-white bg-[#1fc3b3] text-white'
                                     : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
@@ -3271,7 +3286,7 @@ export function AdventureMapPage({
                                 key={c.id}
                                 type="button"
                                 onClick={() => toggleCurse(c.id)}
-                                className={`rounded-md px-2 py-1 text-[10px] font-black transition ${
+                                className={`rounded-lg px-2 py-1 text-[10px] font-black transition ${
                                   active
                                     ? 'wf-keep-white bg-[#e11d48] text-white'
                                     : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
@@ -3285,9 +3300,9 @@ export function AdventureMapPage({
                       </div>
                     ) : (
                       <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
-                          <Lock className="h-3.5 w-3.5 text-[#ec4899]" />
-                          4 大对战机制与护符/诅咒（首通名人堂建「挑战前沿」解锁）
+                        <span className="inline-flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
+                          <Lock className="h-3 w-3 text-[#ec4899]" />
+                          对战机制与护符 · 挑战前沿
                         </span>
                         <button
                           type="button"
@@ -3295,13 +3310,23 @@ export function AdventureMapPage({
                             setRulesDrawerOpen(false);
                             onGoTown();
                           }}
-                          className="shrink-0 font-black text-[#ec4899]"
+                          className="wf-btn wf-btn-slate shrink-0 !rounded-lg px-2 py-0.5 text-[10px]"
                         >
-                          查看 →
+                          查看
                         </button>
                       </div>
                     )}
                   </div>
+                </div>
+
+                <div className="mt-3 border-t border-[var(--wf-border-card)] pt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setRulesDrawerOpen(false)}
+                    className="wf-btn wf-btn-emerald h-10 w-full text-xs"
+                  >
+                    完成配置
+                  </button>
                 </div>
               </div>
             </div>
