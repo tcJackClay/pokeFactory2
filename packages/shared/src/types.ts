@@ -94,6 +94,7 @@ export type HubUpgradeId =
   | 'town_daycare_exp'
   | 'hub_move_relearner'
   | 'town_square_school'
+  | 'town_square_campaigns'
   | 'town_berry_flask'
   | 'town_berry_flask_plus'
   | 'town_berry_harvest'
@@ -101,6 +102,7 @@ export type HubUpgradeId =
   | 'hub_market_bank'
   | 'town_market_blender'
   | 'hub_safari_legends'
+  | 'town_lab_dex_rules'
   | 'town_lab_starter_iv'
   | 'town_lab_starter_iv_plus'
   | 'town_lab_shiny_research';

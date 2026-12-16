@@ -18,7 +18,7 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
   {
     id: 'town_square',
     nameZh: '城镇广场',
-    descZh: '冒险难度、赛制与主题战役总控，含学院与招式教学双线升级。',
+    descZh: '解锁困难/残酷难度、自定义种子、主题战役与免费招式回忆。',
     defaultUnlocked: true,
     costSupplies: 0,
     costMoney: 0,
@@ -26,7 +26,7 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
   {
     id: 'prof_lab',
     nameZh: '博士实验室',
-    descZh: '规则开关、37 种生态图鉴与随机搭档，含个体培育与异色研究双线。',
+    descZh: '解锁 37 种生态图鉴、进阶规则、个体保底与异色研究。',
     defaultUnlocked: true,
     costSupplies: 0,
     costMoney: 0,
@@ -34,7 +34,7 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
   {
     id: 'safari_zone',
     nameZh: '原野区',
-    descZh: '保育已收服精灵并指定搭档伙伴，可扩建传说洞窟。',
+    descZh: '保育已收服精灵，扩建传说洞窟解锁准神伙伴。',
     defaultUnlocked: true,
     costSupplies: 0,
     costMoney: 0,
@@ -42,7 +42,7 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
   {
     id: 'challenge_frontier',
     nameZh: '挑战前沿',
-    descZh: '首通后解锁：拿取超级环、Z手环、极巨腕带、太晶珠，并装配护符与诅咒。',
+    descZh: '首通后解锁：在冒险规则中开放 4 大对战机制、护符与诅咒。',
     requiresHallOfFame: true,
     unlockConditionZh: '首次通关名人堂后免费建造',
     costSupplies: 0,
@@ -83,7 +83,7 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
 ];
 
 export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
-  // Town Square — 2 independent branches (Trainer School & Move Tutors)
+  // Town Square — 2 independent branches (Trainer School 2-tier chain & Move Tutors)
   {
     id: 'town_square_school',
     districtId: 'town_square',
@@ -92,9 +92,22 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '城镇广场',
     nameZh: '对战学院',
-    descZh: '新冒险初始等级 +1，并额外附赠好伤药 ×1。',
+    descZh: '出发等级 +1、赠好伤药 ×1，并解锁困难/残酷难度与自定义种子。',
     costSupplies: 3,
     costMoney: 800,
+  },
+  {
+    id: 'town_square_campaigns',
+    districtId: 'town_square',
+    branchId: 'school',
+    branchZh: '训练家学院线',
+    tier: 2,
+    areaZh: '城镇广场',
+    nameZh: '战役沙盘',
+    descZh: '在冒险规则中解锁全部 6 个高阶主题战役模式。',
+    costSupplies: 4,
+    costMoney: 1200,
+    requiresUpgradeId: 'town_square_school',
   },
   {
     id: 'hub_move_relearner',
@@ -109,7 +122,19 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     costMoney: 1000,
   },
 
-  // Prof Lab — 2 independent branches (IV Breeding chain + Shiny Research)
+  // Prof Lab — 3 independent branches (Dex/Rules unlock + IV Breeding chain + Shiny Research)
+  {
+    id: 'town_lab_dex_rules',
+    districtId: 'prof_lab',
+    branchId: 'dex_rules',
+    branchZh: '生态规则线',
+    tier: 1,
+    areaZh: '博士实验室',
+    nameZh: '生态图鉴仪',
+    descZh: '在冒险规则中解锁 37 种生态图鉴池切换与突破上限/努力值开关。',
+    costSupplies: 3,
+    costMoney: 700,
+  },
   {
     id: 'town_lab_starter_iv',
     districtId: 'prof_lab',
@@ -224,7 +249,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '树果田',
     nameZh: '疗伤水壶',
-    descZh: '解锁「疗伤水壶模式」：改手动 3 次全队满恢复，战斗赏金 +15%。',
+    descZh: '解锁随身疗伤水壶：每阶段 3 次全队满血回 PP，休息站自动补满。',
     costSupplies: 3,
     costMoney: 800,
   },
@@ -236,7 +261,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 2,
     areaZh: '树果田',
     nameZh: '水壶扩容',
-    descZh: '疗伤水壶最大充能次数由 3 次提升至 4 次。',
+    descZh: '随身疗伤水壶最大充能由 3 次提升至 4 次。',
     costSupplies: 5,
     costMoney: 1400,
     requiresUpgradeId: 'town_berry_flask',
@@ -375,6 +400,18 @@ export function hasHubUpgrade(upgrades: HubUpgradeId[] | undefined, id: HubUpgra
 
 export function getMaxStartCharms(upgrades: HubUpgradeId[] | undefined): number {
   return hasHubUpgrade(upgrades, 'hub_challenge_frontier') ? 3 : 1;
+}
+
+export function isHardDifficultyUnlocked(upgrades: HubUpgradeId[] | undefined): boolean {
+  return hasHubUpgrade(upgrades, 'town_square_school') || hasHubUpgrade(upgrades, 'town_square_campaigns');
+}
+
+export function isCampaignsUnlocked(upgrades: HubUpgradeId[] | undefined): boolean {
+  return hasHubUpgrade(upgrades, 'town_square_campaigns');
+}
+
+export function isLabDexRulesUnlocked(upgrades: HubUpgradeId[] | undefined): boolean {
+  return hasHubUpgrade(upgrades, 'town_lab_dex_rules');
 }
 
 export function isHealingFlaskUnlocked(upgrades: HubUpgradeId[] | undefined): boolean {

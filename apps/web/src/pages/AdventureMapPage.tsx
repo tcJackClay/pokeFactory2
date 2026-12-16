@@ -9,14 +9,22 @@ import {
   type StarterBlindBoxOption,
 } from '@rogue/battle-adapter';
 import {
+  CAMPAIGNS_CATALOG,
+  CHARMS_CATALOG,
+  CURSES_CATALOG,
+  FRONTIER_PEDESTALS_CATALOG,
   getBountyMultiplier,
   getCampaignById,
   getHeldItemZh,
   getMaxFlaskCharges,
   getMaxPartySize,
+  getMaxStartCharms,
   hasHubUpgrade,
   HUB_UPGRADES_CATALOG,
+  isCampaignsUnlocked,
+  isHardDifficultyUnlocked,
   isHealingFlaskUnlocked,
+  isLabDexRulesUnlocked,
   isTownDistrictUnlocked,
 } from '@rogue/core';
 import {
@@ -27,10 +35,12 @@ import {
   getPokedexVariantByKey,
   getSpeciesZh,
   getTypeZh,
+  POKEDEX_VARIANTS,
 } from '@rogue/assets';
 import type {
   AchievementUnlockNotice,
   AdventureNode,
+  BattleGimmickId,
   DifficultyPreset,
   EnterNodeResponse,
   FallenMonRecord,
@@ -47,6 +57,7 @@ import {
   Dices,
   Droplets,
   Hammer,
+  Lock,
   PhoneCall,
   Play,
   Repeat2,
@@ -58,7 +69,7 @@ import {
 } from 'lucide-react';
 import { AdventurePathMap } from '../components/AdventurePathMap';
 import { BattleArena, type BattleFinishPayload } from '../components/BattleArena';
-import { ItemUsageIcon } from '../components/BattleIcons';
+import { GimmickIcon, ItemUsageIcon } from '../components/BattleIcons';
 import { resolveBattleBiome } from '../components/battleStageThemes';
 import { CatchingContestView } from '../components/CatchingContestView';
 import { HideoutRaidView } from '../components/HideoutRaidView';
@@ -139,6 +150,8 @@ export function AdventureMapPage({
   const [selectableNodeIds, setSelectableNodeIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
+  const [rulesDexQuery, setRulesDexQuery] = useState('');
+  const [rulesFocusTip, setRulesFocusTip] = useState<string | null>(null);
 
   // Departure Gate local picker state
   const [starterId, setStarterId] = useState('');
@@ -2294,21 +2307,30 @@ export function AdventureMapPage({
   // 5. No Active Run -> Clean Game-First Adventure Departure Gate (Zero stacked boxes, icon + short labels)
   if (!run) {
     const selectedStarterMeta = starterPool.find((s) => s.id === starterId) ?? starterPool[0];
-    const activeCampaign = getCampaignById(launchConfig.campaignId);
-    const activeDexVariant = getPokedexVariantByKey(launchConfig.pokedexVariant);
+    const hardDiffUnlocked = isHardDifficultyUnlocked(profile?.hubUpgrades);
+    const campaignsUnlocked = isCampaignsUnlocked(profile?.hubUpgrades);
+    const labDexRulesUnlocked = isLabDexRulesUnlocked(profile?.hubUpgrades);
     const flaskUnlocked = isHealingFlaskUnlocked(profile?.hubUpgrades);
     const frontierBuilt = isTownDistrictUnlocked(
       profile?.townDistricts,
       profile?.hubUpgrades,
       'challenge_frontier'
     );
+    const maxStartCharms = getMaxStartCharms(profile?.hubUpgrades);
+    const effectiveDifficulty: DifficultyPreset =
+      (launchConfig.difficulty === 'HARD' || launchConfig.difficulty === 'BRUTAL') && !hardDiffUnlocked
+        ? 'AVERAGE'
+        : launchConfig.difficulty;
+    const effectiveCampaign = getCampaignById(campaignsUnlocked ? launchConfig.campaignId : 'standard');
+    const effectiveDexVariant = getPokedexVariantByKey(
+      labDexRulesUnlocked ? launchConfig.pokedexVariant : 'POKEDEX_VARIANT_ROGUE_MODERN'
+    );
     const bountyMult = getBountyMultiplier(
       frontierBuilt ? launchConfig.selectedCharms : [],
-      frontierBuilt ? launchConfig.selectedCurses : [],
-      flaskUnlocked && Boolean(launchConfig.healingFlaskMode)
+      frontierBuilt ? launchConfig.selectedCurses : []
     );
     const diffLabelZh =
-      DIFFICULTIES.find((d) => d.id === launchConfig.difficulty)?.label ?? launchConfig.difficulty;
+      DIFFICULTIES.find((d) => d.id === effectiveDifficulty)?.label ?? effectiveDifficulty;
     const maxFlask = getMaxFlaskCharges(profile?.hubUpgrades);
     const needsFirstAdopt = profileHydrated && starterPool.length === 0;
     const hasDaycareUpgrade = hasHubUpgrade(profile?.hubUpgrades, 'hub_daycare_partner');
@@ -2318,7 +2340,7 @@ export function AdventureMapPage({
         ? starterPool.find((s) => s.id === daycarePartnerId && s.id !== selectedStarterMeta?.id)
         : undefined;
     const entryStartLevel =
-      (activeCampaign.starterLevelOverride ?? 10) +
+      (effectiveCampaign.starterLevelOverride ?? 10) +
       (hasHubUpgrade(profile?.hubUpgrades, 'town_square_school') ? 1 : 0) +
       (hasHubUpgrade(profile?.hubUpgrades, 'town_daycare_exp') ? 1 : 0);
 
@@ -2328,7 +2350,7 @@ export function AdventureMapPage({
         <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto px-3 pb-4 pt-2.5">
           {/* Compact Campaign Banner with direct Rules & Town shortcuts */}
           <WfBanner
-            title={activeCampaign.nameZh}
+            title={effectiveCampaign.nameZh}
             rightSlot={
               <div className="flex items-center gap-1.5">
                 {!needsFirstAdopt && onLaunchConfigChange && (
@@ -2603,7 +2625,7 @@ export function AdventureMapPage({
                       <Sparkles className="h-4 w-4 shrink-0 text-[#0284c7]" />
                       <div className="min-w-0">
                         <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">图鉴池</div>
-                        <div className="truncate font-black text-[#0284c7]">{activeDexVariant.nameZh}</div>
+                        <div className="truncate font-black text-[#0284c7]">{effectiveDexVariant.nameZh}</div>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -2611,7 +2633,7 @@ export function AdventureMapPage({
                       <div className="min-w-0">
                         <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">水壶 / 护符 / 诅咒</div>
                         <div className="font-pixel-num truncate font-black text-[#14998c]">
-                          {maxFlask} · {launchConfig.selectedCharms.length}符 · {launchConfig.selectedCurses.length}咒
+                          {flaskUnlocked ? `${maxFlask}次` : '无水壶'} · {frontierBuilt ? `${launchConfig.selectedCharms.length}符 · ${launchConfig.selectedCurses.length}咒` : '未建前沿'}
                         </div>
                       </div>
                     </div>
@@ -2675,101 +2697,432 @@ export function AdventureMapPage({
         )}
 
         {/* Quick In-Adventure Rules Drawer */}
-        {rulesDrawerOpen && onLaunchConfigChange && (
-          <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 backdrop-blur-[2px]"
-            onClick={() => setRulesDrawerOpen(false)}
-          >
+        {rulesDrawerOpen && onLaunchConfigChange && (() => {
+          const activeGimmicks = launchConfig.enabledGimmicks ?? [];
+          const hasBothDmaxTera = activeGimmicks.includes('dynamax') && activeGimmicks.includes('tera');
+          const filteredDex = rulesDexQuery.trim()
+            ? POKEDEX_VARIANTS.filter((v) =>
+                v.nameZh.toLowerCase().includes(rulesDexQuery.trim().toLowerCase())
+              )
+            : POKEDEX_VARIANTS;
+
+          const toggleGimmick = (id: BattleGimmickId) => {
+            const meta = FRONTIER_PEDESTALS_CATALOG.find((p) => p.id === id);
+            if (meta) setRulesFocusTip(`${meta.itemNameZh}：${meta.descZh}`);
+            const next = activeGimmicks.includes(id)
+              ? activeGimmicks.filter((g) => g !== id)
+              : [...activeGimmicks, id];
+            onLaunchConfigChange({ ...launchConfig, enabledGimmicks: next });
+          };
+          const toggleCharm = (id: string) => {
+            const prev = launchConfig.selectedCharms;
+            const next = prev.includes(id)
+              ? prev.filter((x) => x !== id)
+              : prev.length >= maxStartCharms
+                ? [...prev.slice(prev.length - maxStartCharms + 1), id]
+                : [...prev, id];
+            onLaunchConfigChange({ ...launchConfig, selectedCharms: next });
+            const meta = CHARMS_CATALOG.find((c) => c.id === id);
+            if (meta) setRulesFocusTip(`${meta.nameZh}：${meta.descZh}`);
+          };
+          const toggleCurse = (id: string) => {
+            const prev = launchConfig.selectedCurses;
+            const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+            onLaunchConfigChange({ ...launchConfig, selectedCurses: next });
+            const meta = CURSES_CATALOG.find((c) => c.id === id);
+            if (meta) setRulesFocusTip(`${meta.nameZh}：${meta.descZh}`);
+          };
+
+          return (
             <div
-              className="wf-panel flex max-h-[80dvh] w-full max-w-[430px] flex-col !rounded-b-none !rounded-t-3xl p-4 text-[var(--wf-ink)]"
-              onClick={(e) => e.stopPropagation()}
+              className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 backdrop-blur-[2px]"
+              onClick={() => setRulesDrawerOpen(false)}
             >
-              <div className="flex items-center justify-between border-b border-[var(--wf-border-card)] pb-2.5">
-                <span className="text-sm font-black">冒险规则设置</span>
-                <button
-                  type="button"
-                  onClick={() => setRulesDrawerOpen(false)}
-                  className="wf-btn wf-btn-slate h-7 w-7 !rounded-lg p-0"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="mt-3 flex flex-col gap-3 overflow-y-auto text-xs">
-                <div>
-                  <div className="mb-1.5 text-[11px] font-black text-[var(--wf-ink-muted)]">难度</div>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {DIFFICULTIES.map((d) => (
-                      <button
-                        key={d.id}
-                        type="button"
-                        onClick={() => onLaunchConfigChange({ ...launchConfig, difficulty: d.id })}
-                        className={`wf-btn h-9 !rounded-lg text-xs ${
-                          launchConfig.difficulty === d.id ? 'wf-btn-gold' : 'wf-btn-slate'
-                        }`}
-                      >
-                        {d.label}
-                      </button>
-                    ))}
+              <div
+                className="wf-panel flex max-h-[85dvh] w-full max-w-[430px] flex-col !rounded-b-none !rounded-t-3xl p-4 text-[var(--wf-ink)]"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between border-b border-[var(--wf-border-card)] pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-black">冒险规则与配置</span>
+                    {bountyMult > 1 && (
+                      <span className="font-pixel-num rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
+                        赏金 {bountyMult.toFixed(2)}×
+                      </span>
+                    )}
                   </div>
-                </div>
-                <div>
-                  <div className="mb-1.5 text-[11px] font-black text-[var(--wf-ink-muted)]">赛制</div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(
-                      [
-                        ['SINGLES', '单打 (1v1)'],
-                        ['DOUBLES', '双打 (2v2)'],
-                      ] as const
-                    ).map(([fmt, label]) => (
-                      <button
-                        key={fmt}
-                        type="button"
-                        onClick={() => onLaunchConfigChange({ ...launchConfig, battleFormat: fmt })}
-                        className={`wf-btn h-9 !rounded-lg text-xs ${
-                          launchConfig.battleFormat === fmt ? 'wf-btn-cyan' : 'wf-btn-slate'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-1.5 border-t border-[var(--wf-border-card)] pt-2.5">
                   <button
                     type="button"
-                    onClick={() =>
-                      onLaunchConfigChange({ ...launchConfig, releaseOnFaint: !launchConfig.releaseOnFaint })
-                    }
-                    className={`wf-btn h-9 !rounded-lg text-xs ${
-                      launchConfig.releaseOnFaint ? 'wf-btn-danger' : 'wf-btn-slate'
-                    }`}
+                    onClick={() => setRulesDrawerOpen(false)}
+                    className="wf-btn wf-btn-slate h-7 w-7 !rounded-lg p-0"
                   >
-                    濒死放生：{launchConfig.releaseOnFaint ? '开' : '关'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onLaunchConfigChange({ ...launchConfig, expAll: !launchConfig.expAll })}
-                    className={`wf-btn h-9 !rounded-lg text-xs ${
-                      launchConfig.expAll ? 'wf-btn-emerald' : 'wf-btn-slate'
-                    }`}
-                  >
-                    全队经验：{launchConfig.expAll ? '开' : '关'}
+                    <X className="h-4 w-4" />
                   </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRulesDrawerOpen(false);
-                    onGoTown();
-                  }}
-                  className="wf-btn wf-btn-slate h-9 w-full text-xs"
-                >
-                  前往城镇配置战役 / 护符 / 图鉴池 →
-                </button>
+
+                {rulesFocusTip && (
+                  <div className="mt-2 rounded-lg bg-[var(--wf-bg-card)] px-2.5 py-1.5 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                    {rulesFocusTip}
+                  </div>
+                )}
+
+                <div className="mt-3 flex flex-col gap-3.5 overflow-y-auto pr-0.5 text-xs">
+                  {/* 1. Difficulty (EASY/AVERAGE default; HARD/BRUTAL unlocked via Town Square School) */}
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                      <span className="font-black text-[var(--wf-ink-muted)]">难度</span>
+                      {!hardDiffUnlocked && (
+                        <span className="text-[10px] font-bold text-[#e0760c]">
+                          困难/残酷：升「对战学院」解锁
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {DIFFICULTIES.map((d) => {
+                        const locked = (d.id === 'HARD' || d.id === 'BRUTAL') && !hardDiffUnlocked;
+                        return (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() => {
+                              if (locked) {
+                                setRulesFocusTip('需在城镇「城镇广场」升级「对战学院」解锁困难与残酷难度。');
+                                return;
+                              }
+                              onLaunchConfigChange({ ...launchConfig, difficulty: d.id });
+                            }}
+                            className={`wf-btn h-8 gap-1 !rounded-lg text-[11px] ${
+                              locked
+                                ? 'wf-btn-slate opacity-55'
+                                : effectiveDifficulty === d.id
+                                  ? 'wf-btn-gold'
+                                  : 'wf-btn-slate'
+                            }`}
+                          >
+                            {locked && <Lock className="h-3 w-3" />}
+                            {d.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 2. Format */}
+                  <div>
+                    <div className="mb-1.5 text-[11px] font-black text-[var(--wf-ink-muted)]">赛制</div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(
+                        [
+                          ['SINGLES', '单打 (1v1)'],
+                          ['DOUBLES', '双打 (2v2)'],
+                        ] as const
+                      ).map(([fmt, label]) => (
+                        <button
+                          key={fmt}
+                          type="button"
+                          onClick={() => onLaunchConfigChange({ ...launchConfig, battleFormat: fmt })}
+                          className={`wf-btn h-8 !rounded-lg text-xs ${
+                            launchConfig.battleFormat === fmt ? 'wf-btn-cyan' : 'wf-btn-slate'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 3. Core & Lab Advanced Rules */}
+                  <div className="border-t border-[var(--wf-border-card)] pt-2.5">
+                    <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                      <span className="font-black text-[var(--wf-ink-muted)]">规则开关</span>
+                      {!labDexRulesUnlocked && (
+                        <span className="text-[10px] font-bold text-[#0284c7]">
+                          进阶项：升「生态图鉴仪」解锁
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onLaunchConfigChange({
+                            ...launchConfig,
+                            releaseOnFaint: !launchConfig.releaseOnFaint,
+                          })
+                        }
+                        className={`wf-btn h-8 !rounded-lg text-[11px] ${
+                          launchConfig.releaseOnFaint ? 'wf-btn-danger' : 'wf-btn-slate'
+                        }`}
+                      >
+                        濒死放生：{launchConfig.releaseOnFaint ? '经典' : '休闲'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onLaunchConfigChange({ ...launchConfig, expAll: !launchConfig.expAll })
+                        }
+                        className={`wf-btn h-8 !rounded-lg text-[11px] ${
+                          launchConfig.expAll ? 'wf-btn-emerald' : 'wf-btn-slate'
+                        }`}
+                      >
+                        全队经验：{launchConfig.expAll ? '开' : '关'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!labDexRulesUnlocked) {
+                            setRulesFocusTip('需在城镇「博士实验室」升级「生态图鉴仪」解锁突破等级上限。');
+                            return;
+                          }
+                          onLaunchConfigChange({ ...launchConfig, overLevel: !launchConfig.overLevel });
+                        }}
+                        className={`wf-btn h-8 gap-1 !rounded-lg text-[11px] ${
+                          !labDexRulesUnlocked
+                            ? 'wf-btn-slate opacity-55'
+                            : launchConfig.overLevel
+                              ? 'wf-btn-gold'
+                              : 'wf-btn-slate'
+                        }`}
+                      >
+                        {!labDexRulesUnlocked && <Lock className="h-3 w-3" />}
+                        突破上限：{labDexRulesUnlocked && launchConfig.overLevel ? '开' : '关'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!labDexRulesUnlocked) {
+                            setRulesFocusTip('需在城镇「博士实验室」升级「生态图鉴仪」解锁性格努力值开关。');
+                            return;
+                          }
+                          onLaunchConfigChange({
+                            ...launchConfig,
+                            evGain: !(launchConfig.evGain ?? true),
+                          });
+                        }}
+                        className={`wf-btn h-8 gap-1 !rounded-lg text-[11px] ${
+                          !labDexRulesUnlocked
+                            ? 'wf-btn-slate opacity-55'
+                            : (launchConfig.evGain ?? true)
+                              ? 'wf-btn-cyan'
+                              : 'wf-btn-slate'
+                        }`}
+                      >
+                        {!labDexRulesUnlocked && <Lock className="h-3 w-3" />}
+                        性格努力值：{!labDexRulesUnlocked || (launchConfig.evGain ?? true) ? '开' : '关'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 4. Regional / Gen Pokédex Pool (Unlocked via Prof Lab Dex Instrument) */}
+                  <div className="border-t border-[var(--wf-border-card)] pt-2.5">
+                    {labDexRulesUnlocked ? (
+                      <>
+                        <div className="mb-1.5 flex items-center justify-between gap-2">
+                          <span className="truncate text-[11px] font-black text-[#0284c7]">
+                            图鉴池：{effectiveDexVariant.nameZh} ({effectiveDexVariant.speciesIds.length})
+                          </span>
+                          <input
+                            type="search"
+                            value={rulesDexQuery}
+                            onChange={(e) => setRulesDexQuery(e.target.value)}
+                            placeholder="筛选 37 种生态"
+                            className="h-7 w-28 shrink-0 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2 text-[10.5px] font-bold text-[var(--wf-ink)] focus:border-[#1fc3b3] focus:outline-none"
+                          />
+                        </div>
+                        <div className="no-scrollbar flex max-h-24 flex-wrap gap-1 overflow-y-auto">
+                          {filteredDex.map((v) => (
+                            <button
+                              key={v.key}
+                              type="button"
+                              onClick={() => onLaunchConfigChange({ ...launchConfig, pokedexVariant: v.key })}
+                              className={`rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
+                                launchConfig.pokedexVariant === v.key
+                                  ? 'wf-keep-white bg-[#0284c7] text-white'
+                                  : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                              }`}
+                            >
+                              {v.nameZh}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
+                          <Lock className="h-3.5 w-3.5 text-[#0284c7]" />
+                          37 种生态图鉴（升博士实验室「生态图鉴仪」解锁）
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRulesDrawerOpen(false);
+                            onGoTown();
+                          }}
+                          className="shrink-0 font-black text-[#0284c7]"
+                        >
+                          去解锁 →
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 5. Themed Campaigns & Seed (Unlocked via Town Square School / Campaigns) */}
+                  <div className="border-t border-[var(--wf-border-card)] pt-2.5">
+                    <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                      <span className="font-black text-[var(--wf-ink-muted)]">主题战役 & 种子</span>
+                      {!campaignsUnlocked && (
+                        <span className="text-[10px] font-bold text-[#e0760c]">
+                          升「战役沙盘」解锁 6 大战役
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {CAMPAIGNS_CATALOG.map((camp) => {
+                        const locked = camp.id !== 'standard' && !campaignsUnlocked;
+                        return (
+                          <button
+                            key={camp.id}
+                            type="button"
+                            onClick={() => {
+                              if (locked) {
+                                setRulesFocusTip('需在城镇「城镇广场」升级「战役沙盘」解锁全部主题战役。');
+                                return;
+                              }
+                              setRulesFocusTip(`${camp.nameZh}：${camp.descZh}`);
+                              onLaunchConfigChange({ ...launchConfig, campaignId: camp.id });
+                            }}
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-black transition ${
+                              locked
+                                ? 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-55'
+                                : effectiveCampaign.id === camp.id
+                                  ? 'wf-keep-white bg-[#ff9421] text-white shadow-xs'
+                                  : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                            }`}
+                          >
+                            {locked && <Lock className="h-2.5 w-2.5" />}
+                            {camp.nameZh}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="mt-2 flex items-center gap-2">
+                      <span className="shrink-0 text-[11px] font-black text-[var(--wf-ink-muted)]">种子</span>
+                      {hardDiffUnlocked ? (
+                        <input
+                          type="text"
+                          value={launchConfig.seed}
+                          onChange={(e) => onLaunchConfigChange({ ...launchConfig, seed: e.target.value })}
+                          placeholder="留空随机生成"
+                          className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none"
+                        />
+                      ) : (
+                        <span className="flex items-center gap-1 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                          <Lock className="h-3 w-3" />
+                          升「对战学院」后可指定自定义种子
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 6. Battle Gimmicks + Charms & Curses (Unlocked via Challenge Frontier after 1st HoF) */}
+                  <div className="border-t border-[var(--wf-border-card)] pt-2.5">
+                    {frontierBuilt ? (
+                      <div className="flex flex-col gap-2">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-black text-[#ec4899]">对战特殊机制</span>
+                          <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                            护符 {launchConfig.selectedCharms.length}/{maxStartCharms} · 诅咒 {launchConfig.selectedCurses.length}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {FRONTIER_PEDESTALS_CATALOG.map((p) => {
+                            const active = activeGimmicks.includes(p.id);
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => toggleGimmick(p.id)}
+                                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10.5px] font-black transition ${
+                                  active
+                                    ? 'wf-keep-white text-white shadow-xs'
+                                    : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                                }`}
+                                style={active ? { backgroundColor: p.accentHex } : undefined}
+                              >
+                                <GimmickIcon kind={p.id} className="h-3.5 w-3.5" />
+                                {p.nameZh}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {hasBothDmaxTera && (
+                          <p className="text-[10px] font-bold text-[#e0760c]">
+                            提示：极巨腕带与太晶珠同时启用时，每战随机激活其一。
+                          </p>
+                        )}
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {CHARMS_CATALOG.map((c) => {
+                            const active = launchConfig.selectedCharms.includes(c.id);
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                onClick={() => toggleCharm(c.id)}
+                                className={`rounded-md px-2 py-1 text-[10px] font-black transition ${
+                                  active
+                                    ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                                    : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                                }`}
+                              >
+                                {c.nameZh}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {CURSES_CATALOG.map((c) => {
+                            const active = launchConfig.selectedCurses.includes(c.id);
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                onClick={() => toggleCurse(c.id)}
+                                className={`rounded-md px-2 py-1 text-[10px] font-black transition ${
+                                  active
+                                    ? 'wf-keep-white bg-[#e11d48] text-white'
+                                    : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                                }`}
+                              >
+                                {c.nameZh} +{c.rewardBonusPct}%
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
+                          <Lock className="h-3.5 w-3.5 text-[#ec4899]" />
+                          4 大对战机制与护符/诅咒（首通名人堂建「挑战前沿」解锁）
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRulesDrawerOpen(false);
+                            onGoTown();
+                          }}
+                          className="shrink-0 font-black text-[#ec4899]"
+                        >
+                          查看 →
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Starter / Partner Picker Bottom Sheet Drawer */}
         {starterPickerOpen && (

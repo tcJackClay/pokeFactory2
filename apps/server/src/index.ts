@@ -63,7 +63,10 @@ import {
   hasHubUpgrade,
   HELD_ITEMS_CATALOG,
   HUB_UPGRADES_CATALOG,
+  isCampaignsUnlocked,
+  isHardDifficultyUnlocked,
   isHealingFlaskUnlocked,
+  isLabDexRulesUnlocked,
   isTownDistrictUnlocked,
   TOWN_DISTRICTS_CATALOG,
   TOWN_STYLES_CATALOG,
@@ -76,6 +79,7 @@ import {
   type ApiHealthResponse,
   type BattleGimmickId,
   type BattleReportRequest,
+  type DifficultyPreset,
   type CampaignId,
   type CatchingContestData,
   type CompleteNodeRequest,
@@ -814,9 +818,21 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
   }
 
   const card = getCharacterCardById(profile.equippedCardId);
-  const campaign = getCampaignById(campaignId);
-  const variant = getPokedexVariantByKey(pokedexVariant);
-  const runSeed = seed?.trim() || `ROGUE-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const hardDiffUnlocked = isHardDifficultyUnlocked(profile.hubUpgrades);
+  const campaignsUnlocked = isCampaignsUnlocked(profile.hubUpgrades);
+  const labDexRulesUnlocked = isLabDexRulesUnlocked(profile.hubUpgrades);
+
+  const sanitizedDifficulty: DifficultyPreset =
+    (difficulty === 'HARD' || difficulty === 'BRUTAL') && !hardDiffUnlocked
+      ? 'AVERAGE'
+      : difficulty || 'AVERAGE';
+  const campaign = getCampaignById(campaignsUnlocked ? campaignId : 'standard');
+  const variant = getPokedexVariantByKey(
+    labDexRulesUnlocked ? pokedexVariant : 'POKEDEX_VARIANT_ROGUE_MODERN'
+  );
+  const runSeed =
+    (hardDiffUnlocked ? seed?.trim() : '') ||
+    `ROGUE-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
   const evilTeam = pickEvilTeamForSeed(runSeed);
   const townStartLevelBonus =
     (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0) +
@@ -840,7 +856,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
         )
       )
     : [];
-  const resolvedHealingFlask = isHealingFlaskUnlocked(profile.hubUpgrades) && Boolean(healingFlaskMode);
+  const resolvedHealingFlask = isHealingFlaskUnlocked(profile.hubUpgrades);
   const customCurses = frontierUnlocked && Array.isArray(activeCurses) ? activeCurses : [];
   const mergedCurses = Array.from(new Set([...customCurses, ...campaign.forcedCurses]));
   const maxStartCharms = getMaxStartCharms(profile.hubUpgrades);
@@ -1024,7 +1040,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     levelCap: initialLevelCap,
     levelOffset: initialLevelOffset,
     softLevelCap: getSoftLevelCap(initialLevelCap, initialLevelOffset),
-    difficulty: difficulty || 'AVERAGE',
+    difficulty: sanitizedDifficulty,
     battleFormat: battleFormat || 'SINGLES',
     pokedexVariant: variant.key,
     evilTeamId: evilTeam.id,
@@ -1048,8 +1064,8 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
       : undefined,
     configLab: {
       expAll: configLab?.expAll ?? true,
-      overLevel: Boolean(configLab?.overLevel),
-      evGain: configLab?.evGain ?? true,
+      overLevel: labDexRulesUnlocked ? Boolean(configLab?.overLevel) : false,
+      evGain: labDexRulesUnlocked ? (configLab?.evGain ?? true) : true,
       releaseOnFaint: configLab?.releaseOnFaint ?? true,
     },
     schedule,
@@ -1988,7 +2004,7 @@ app.post<{ Params: { profileId: string } }>(
       return reply.code(404).send({ error: 'No active run' });
     }
     if (!run.healingFlaskEnabled) {
-      return reply.code(400).send({ error: '本局未携带疗伤水壶（通关后可在挑战前沿启用）' });
+      return reply.code(400).send({ error: '尚未解锁疗伤水壶（请先在城镇「树果田」升级解锁）' });
     }
     const charges = run.flaskCharges ?? 3;
     if (charges <= 0) {
@@ -2305,18 +2321,17 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       const seenStages = new Set(run.rivalEncounteredStages ?? []);
       seenStages.add(run.stage);
       run.rivalEncounteredStages = Array.from(seenStages).sort((a, b) => a - b);
-      if (!run.healingFlaskEnabled) {
-        nextParty = nextParty.map((m) =>
-          m.currentHp > 0
-            ? {
-                ...m,
-                currentHp: m.maxHp,
-                status: '',
-                moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
-              }
-            : m
-        );
-      }
+      // Key Rival gatekeeper victory auto-heals surviving party
+      nextParty = nextParty.map((m) =>
+        m.currentHp > 0
+          ? {
+              ...m,
+              currentHp: m.maxHp,
+              status: '',
+              moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
+            }
+          : m
+      );
     }
 
     if (outcome === 'WIN' || outcome === 'CAUGHT') {
@@ -2617,9 +2632,8 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     // Authentic Emerald Rogue EXIT_ENCOUNTER trigger (e.g. mr_randoman, shopping_spree, big_saver)
     pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'EXIT_ENCOUNTER', run, questCtx));
 
-    // Authentic GBA Healing Flask rule: when NOT carrying Healing Flask, key battles (Boss / Miniboss / Hideout) auto-heal living party after victory!
+    // Key battles (Boss / Miniboss / Hideout) auto-heal living party after victory (Healing Flask is a pure positive portable refill)
     if (
-      !run.healingFlaskEnabled &&
       !isBattleSim &&
       outcome === 'WIN' &&
       (node.roomType === 'BOSS' || node.roomType === 'MINIBOSS' || node.roomType === 'TEAM_HIDEOUT')

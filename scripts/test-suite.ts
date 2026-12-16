@@ -29,7 +29,10 @@ import {
   getMaxPartySize,
   getShopPriceMultiplier,
   getTownDistrictStatus,
+  isCampaignsUnlocked,
+  isHardDifficultyUnlocked,
   isHealingFlaskUnlocked,
+  isLabDexRulesUnlocked,
 } from '../packages/rogue-core/src/index.js';
 import { ProfileStore } from '../apps/server/src/store.js';
 import type { RunState } from '../packages/shared/src/index.js';
@@ -638,7 +641,15 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
     assert.ok(synced.currentHp > 0 && synced.currentHp <= baseMaxHp);
   });
 
-  test('Berry Field 2-tier Healing Flask chain & base building perks compute accurately', () => {
+  test('Progressive unlock gates (difficulty, campaigns, dex/rules, 2-tier flask) & base perks compute accurately', () => {
+    assert.equal(isHardDifficultyUnlocked([]), false);
+    assert.equal(isCampaignsUnlocked([]), false);
+    assert.equal(isLabDexRulesUnlocked([]), false);
+    assert.equal(isHardDifficultyUnlocked(['town_square_school']), true);
+    assert.equal(isCampaignsUnlocked(['town_square_school']), false);
+    assert.equal(isCampaignsUnlocked(['town_square_school', 'town_square_campaigns']), true);
+    assert.equal(isLabDexRulesUnlocked(['town_lab_dex_rules']), true);
+
     assert.equal(isHealingFlaskUnlocked([]), false);
     assert.equal(getMaxFlaskCharges([]), 3);
     assert.equal(isHealingFlaskUnlocked(['town_berry_flask']), true);
