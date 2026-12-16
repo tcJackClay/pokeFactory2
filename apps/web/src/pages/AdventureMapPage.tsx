@@ -9,6 +9,7 @@ import {
   type StarterBlindBoxOption,
 } from '@rogue/battle-adapter';
 import {
+  BERRY_MAX_PENDING_ROUNDS,
   CAMPAIGNS_CATALOG,
   CHARMS_CATALOG,
   CURSES_CATALOG,
@@ -65,6 +66,7 @@ import {
   Repeat2,
   Shield,
   ShoppingBag,
+  SlidersHorizontal,
   Sparkles,
   Swords,
   X,
@@ -154,6 +156,8 @@ export function AdventureMapPage({
   const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
   const [rulesDexQuery, setRulesDexQuery] = useState('');
   const [rulesFocusTip, setRulesFocusTip] = useState<string | null>(null);
+  const [berryHarvesting, setBerryHarvesting] = useState(false);
+  const [berryHarvestNotice, setBerryHarvestNotice] = useState<string | null>(null);
 
   // Departure Gate local picker state
   const [starterId, setStarterId] = useState('');
@@ -426,6 +430,31 @@ export function AdventureMapPage({
       }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleQuickHarvestBerries = async () => {
+    if (berryHarvesting || !profile || (profile.pendingBerryHarvest ?? 0) <= 0) return;
+    setBerryHarvesting(true);
+    try {
+      const res = await fetch(`/api/profile/${profile.id}/berry-harvest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        harvested?: number;
+        profile?: PlayerProfile;
+      };
+      if (res.ok && data.profile) {
+        battleAudio.playCaptureSuccess();
+        onProfileUpdated(data.profile);
+        setBerryHarvestNotice(`已收获 +${data.harvested ?? 0} 颗树果入仓`);
+        window.setTimeout(() => setBerryHarvestNotice(null), 2600);
+      }
+    } finally {
+      setBerryHarvesting(false);
     }
   };
 
@@ -2382,29 +2411,18 @@ export function AdventureMapPage({
       <div className="relative flex h-full flex-col text-[var(--wf-ink)]">
         {/* Scrollable Departure Gate Content */}
         <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto px-3 pb-4 pt-2.5">
-          {/* Compact Campaign Banner with direct Rules & Town shortcuts */}
+          {/* Compact Campaign Banner with Town shortcut (Rules trigger lives directly on the Rules card below) */}
           <WfBanner
             title={effectiveCampaign.nameZh}
             rightSlot={
-              <div className="flex items-center gap-1.5">
-                {!needsFirstAdopt && onLaunchConfigChange && (
-                  <button
-                    type="button"
-                    onClick={() => setRulesDrawerOpen(true)}
-                    className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1.5 text-[10.5px]"
-                  >
-                    规则
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onGoTown}
-                  className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1.5 text-[10.5px]"
-                >
-                  <Hammer className="mr-1 h-3 w-3" />
-                  城镇
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={onGoTown}
+                className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1.5 text-[10.5px]"
+              >
+                <Hammer className="mr-1 h-3 w-3" />
+                城镇
+              </button>
             }
           />
 
@@ -2612,9 +2630,73 @@ export function AdventureMapPage({
             </div>
           )}
 
-          {/* Progressive-disclosure Run Summary (Hidden before first adoption; compact 1-row for 0-run newcomers) */}
+          {/* Conditional 1-Line Quick Berry Harvest Strip (Visible ONLY when ripe berries await collection) */}
+          {((profile?.pendingBerryHarvest ?? 0) > 0 || berryHarvestNotice) && (
+            <div
+              className={`wf-panel flex items-center justify-between gap-2 px-3 py-2 ${
+                (profile?.pendingBerryRounds ?? 0) >= BERRY_MAX_PENDING_ROUNDS
+                  ? '!border-[#ff9421]'
+                  : '!border-[#1fc3b3]/60'
+              }`}
+            >
+              {(profile?.pendingBerryHarvest ?? 0) > 0 ? (
+                <>
+                  <div className="flex min-w-0 items-center gap-2 text-xs">
+                    <ItemSprite itemKey="sitrusberry" alt="树果" className="h-5 w-5 shrink-0" />
+                    <span className="truncate font-black text-[var(--wf-ink)]">
+                      树果熟了 +{profile?.pendingBerryHarvest} 颗
+                    </span>
+                    <span
+                      className={`font-pixel-num shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-black ${
+                        (profile?.pendingBerryRounds ?? 0) >= BERRY_MAX_PENDING_ROUNDS
+                          ? 'bg-[#ff9421]/18 text-[#e0760c]'
+                          : 'bg-[#1fc3b3]/15 text-[#128a7e]'
+                      }`}
+                    >
+                      {profile?.pendingBerryRounds ?? 0}/{BERRY_MAX_PENDING_ROUNDS}轮
+                      {(profile?.pendingBerryRounds ?? 0) >= BERRY_MAX_PENDING_ROUNDS ? ' 满' : ''}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={berryHarvesting}
+                    onClick={() => void handleQuickHarvestBerries()}
+                    className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[11px] ${
+                      (profile?.pendingBerryRounds ?? 0) >= BERRY_MAX_PENDING_ROUNDS
+                        ? 'wf-btn-gold'
+                        : 'wf-btn-emerald'
+                    }`}
+                  >
+                    {berryHarvesting ? '采摘中…' : '一键全收'}
+                  </button>
+                </>
+              ) : (
+                <div className="flex items-center gap-2 text-xs font-black text-[#128a7e]">
+                  <ItemSprite itemKey="sitrusberry" alt="树果" className="h-4.5 w-4.5 shrink-0" />
+                  <span>{berryHarvestNotice}</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Progressive-disclosure Run Summary (Interactive panel — config trigger sits directly on the displayed rules card) */}
           {!needsFirstAdopt && (
-            <div className="wf-panel p-3">
+            <div
+              role={onLaunchConfigChange ? 'button' : undefined}
+              tabIndex={onLaunchConfigChange ? 0 : undefined}
+              onClick={onLaunchConfigChange ? () => setRulesDrawerOpen(true) : undefined}
+              onKeyDown={
+                onLaunchConfigChange
+                  ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setRulesDrawerOpen(true);
+                      }
+                    }
+                  : undefined
+              }
+              className={`wf-panel p-3 ${onLaunchConfigChange ? 'wf-card-interactive cursor-pointer' : ''}`}
+            >
               {(profile?.hallOfFameCount ?? 0) === 0 && starterPool.length <= 1 ? (
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <div className="flex min-w-0 items-center gap-2">
@@ -2625,17 +2707,27 @@ export function AdventureMapPage({
                     </span>
                   </div>
                   {onLaunchConfigChange && (
-                    <button
-                      type="button"
-                      onClick={() => setRulesDrawerOpen(true)}
-                      className="shrink-0 text-[11px] font-black text-[#14998c]"
-                    >
-                      调整 →
-                    </button>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-black text-[#14998c]">
+                      <SlidersHorizontal className="h-3 w-3" />
+                      配置
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </span>
                   )}
                 </div>
               ) : (
                 <>
+                  <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2">
+                    <span className="flex items-center gap-1.5 text-xs font-black text-[var(--wf-ink)]">
+                      <SlidersHorizontal className="h-3.5 w-3.5 text-[#14998c]" />
+                      冒险规则
+                    </span>
+                    {onLaunchConfigChange && (
+                      <span className="inline-flex items-center gap-0.5 text-[11px] font-black text-[#14998c]">
+                        配置
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </span>
+                    )}
+                  </div>
                   <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 text-xs">
                     <div className="flex items-center gap-2">
                       <Swords className="h-4 w-4 shrink-0 text-[#e11d48]" />
