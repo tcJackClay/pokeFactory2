@@ -626,3 +626,78 @@ export function WeatherStatusIcon({
 
   return null;
 }
+
+/**
+ * Compact bare SVG icon marking held-item consumption rules (no outer box, icon-first):
+ * - 'consumable': Amber hourglass/single-use drop (真正消耗，有库存时战后自动补装)
+ * - 'per_battle': Emerald cycle-1 emblem (每战一次，存活战后自动返还)
+ */
+export function ItemUsageIcon({
+  mode,
+  className = 'h-3.5 w-3.5',
+}: {
+  mode: 'consumable' | 'per_battle';
+  className?: string;
+}) {
+  if (mode === 'consumable') {
+    const tip = '消耗品（触发后消耗，背包有库存时战后自动补装）';
+    return (
+      <span
+        title={tip}
+        aria-label={tip}
+        className={`inline-flex shrink-0 items-center justify-center ${className}`}
+      >
+        <svg viewBox="0 0 16 16" fill="none" className="h-full w-full">
+          {/* Warm amber single-use flame-drop / consumable emblem */}
+          <path
+            d="M8.4 1.6c.4 2.2-1.2 3.3-1.2 4.8 0 .9.6 1.4 1.3 1.4.8 0 1.3-.8 1.5-1.8 1.7 1.1 2.7 2.8 2.7 4.7a4.7 4.7 0 11-9.4 0c0-2.6 1.8-4.8 3.3-6.7.6-.8 1.2-1.5 1.8-2.4z"
+            fill="#f59e0b"
+            stroke="#b45309"
+            strokeWidth="1.1"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M8 9.2v3.1M7 10.2l1-1"
+            stroke="#fffbeb"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </span>
+    );
+  }
+
+  const tip = '每战一次（战中触发，存活战后自动返还）';
+  return (
+    <span
+      title={tip}
+      aria-label={tip}
+      className={`inline-flex shrink-0 items-center justify-center ${className}`}
+    >
+      <svg viewBox="0 0 16 16" fill="none" className="h-full w-full">
+        {/* Emerald refresh arc representing per-battle auto-restore */}
+        <path
+          d="M12.8 8a4.8 4.8 0 11-1.35-3.35"
+          stroke="#10b981"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+        <path
+          d="M12.6 2.5v2.6H10"
+          stroke="#10b981"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M8.1 5.8v4.4M7 6.8l1.1-1"
+          stroke="#059669"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
+  );
+}

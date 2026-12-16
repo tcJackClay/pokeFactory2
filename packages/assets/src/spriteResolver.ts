@@ -139,7 +139,7 @@ const ITEM_SLUG_MAP: Record<string, string> = {
   hyperpotion: 'hyper-potion',
   fullrestore: 'full-restore',
   revive: 'revive',
-  maxether: 'max-ether',
+  maxether: 'max-elixir',
   healall: 'full-restore',
   ivboost: 'gold-bottle-cap',
   levelcap: 'rare-candy',

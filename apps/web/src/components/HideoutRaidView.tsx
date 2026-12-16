@@ -14,7 +14,7 @@ const SUPPLY_ITEM_ZH: Record<string, string> = {
   'hyper-potion': '厉害伤药',
   'full-restore': '全复药',
   revive: '活力碎片',
-  'max-ether': 'PP 全补剂',
+  'max-ether': 'PP 多项全补剂',
 };
 import { getMaxPartySize } from '@rogue/core';
 import type { FallenMonRecord, HideoutRaidData, RunBag, RunState } from '@rogue/shared';

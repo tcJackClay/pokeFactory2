@@ -71,7 +71,7 @@ export const RESTSTOP_SHOP_ITEMS: ShopItemDefinition[] = [
     category: 'ball',
     itemKey: 'quick-ball',
     nameZh: '先机球',
-    descZh: '第 1 回合投掷捕获率高达 4x',
+    descZh: '第 1 回合投掷捕获率 4×（之后为 1×）',
     price: 1000,
   },
   {
@@ -79,7 +79,7 @@ export const RESTSTOP_SHOP_ITEMS: ShopItemDefinition[] = [
     category: 'ball',
     itemKey: 'dusk-ball',
     nameZh: '黑暗球',
-    descZh: '野生巢穴与洞窟遭遇捕获率 3x（其余 1.5x）',
+    descZh: '巢穴与洞窟遭遇捕获率 3×（其余 1.5×）',
     price: 950,
   },
   {
@@ -87,7 +87,7 @@ export const RESTSTOP_SHOP_ITEMS: ShopItemDefinition[] = [
     category: 'ball',
     itemKey: 'timer-ball',
     nameZh: '计时球',
-    descZh: '回合数越久捕获率越高（最高 4x）',
+    descZh: '回合数越久捕获率越高（最高 4×）',
     price: 950,
   },
   {
@@ -134,8 +134,8 @@ export const RESTSTOP_SHOP_ITEMS: ShopItemDefinition[] = [
     id: 'heal_ether',
     category: 'heal',
     itemKey: 'max-ether',
-    nameZh: 'PP 全补剂',
-    descZh: '完全恢复指定宝可梦所有招式的 PP',
+    nameZh: 'PP 多项全补剂',
+    descZh: '完全恢复该宝可梦全部招式的 PP',
     price: 1100,
   },
 ];
@@ -207,6 +207,7 @@ export function buildReststopShopItems(
     nameZh: it.nameZh,
     descZh: it.descZh,
     price: scalePrice(it.price),
+    ...(it.usageMode ? { meta: { usageMode: it.usageMode } } : {}),
   }));
 
   const maxTmPrice = stage <= 1 ? 1000 : stage <= 3 ? 1500 : 99999;
@@ -237,8 +238,8 @@ export function buildReststopShopItems(
       id: 'daycare_iv_boost',
       category: 'daycare',
       itemKey: 'iv_boost',
-      nameZh: '金色王冠特训',
-      descZh: '2 项个体值拉满 31',
+      nameZh: '王冠特训',
+      descZh: '2 项未满个体值拉满 31',
       price: scalePrice(1200),
       meta: { daycareAction: 'iv_boost' },
     },
@@ -263,7 +264,7 @@ export function buildReststopShopItems(
           category: 'evo_item',
           itemKey: 'evo-stone',
           nameZh: '进化石',
-          descZh: '立即触发指定宝可梦的特殊/道具进化',
+          descZh: '无视等级与条件，立即触发宝可梦进化',
           price: scalePrice(800),
         }
       : null;

@@ -56,6 +56,7 @@ import {
 } from 'lucide-react';
 import { AdventurePathMap } from '../components/AdventurePathMap';
 import { BattleArena, type BattleFinishPayload } from '../components/BattleArena';
+import { ItemUsageIcon } from '../components/BattleIcons';
 import { resolveBattleBiome } from '../components/battleStageThemes';
 import { CatchingContestView } from '../components/CatchingContestView';
 import { HideoutRaidView } from '../components/HideoutRaidView';
@@ -1425,13 +1426,16 @@ export function AdventureMapPage({
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="truncate text-xs font-black text-[var(--wf-ink)]">{item.nameZh}</span>
+                        {item.meta?.usageMode && (
+                          <ItemUsageIcon mode={item.meta.usageMode} className="h-3.5 w-3.5" />
+                        )}
                         {item.isRare && (
                           <span className="shrink-0 rounded bg-[#ff9421]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#e0760c]">
                             稀有
                           </span>
                         )}
                       </div>
-                      <div className="truncate text-[10px] font-medium text-[var(--wf-ink-muted)]">{item.descZh}</div>
+                      <div className="line-clamp-2 text-[10px] font-medium leading-snug text-[var(--wf-ink-muted)]">{item.descZh}</div>
                     </div>
                   </div>
                   <button

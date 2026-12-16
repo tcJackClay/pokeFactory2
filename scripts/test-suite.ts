@@ -546,8 +546,9 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
     const torchic = createRogueMon({
       uid: 'u_torchic',
       speciesId: 'torchic',
-      level: 40,
-      item: 'Life Orb',
+      level: 50,
+      item: 'Choice Specs',
+      nature: 'Modest',
       customMoves: ['Flamethrower'],
     });
     const mudkip = createRogueMon({
@@ -617,6 +618,7 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
       uid: 'u_zard_dmax',
       speciesId: 'charizard',
       level: 50,
+      nature: 'Modest',
       customMoves: ['Flamethrower'],
     });
     const baseMaxHp = zard.maxHp;

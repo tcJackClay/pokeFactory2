@@ -1829,33 +1829,41 @@ export function BattleArena({
 
                 {bagSubTab === 'balls' ? (
                   <div className="grid grid-cols-2 gap-2">
-                    {(
-                      [
+                    {(() => {
+                      const turn = Math.max(1, snapshot.turn ?? 1);
+                      const isDarkRoom =
+                        snapshot.enemyName.includes('巢穴') || snapshot.enemyName.includes('洞');
+                      const quickRate = turn <= 1 ? '4×' : '1×';
+                      const duskRate = isDarkRoom ? '3×' : '1.5×';
+                      const timerMult = Math.min(4.0, 1.0 + Math.max(0, turn - 1) * 0.35);
+                      const timerRate = `${Number(timerMult.toFixed(1))}×`;
+                      const ballChoices: Array<[PokeballId, string]> = [
                         ['poke-ball', '精灵球 1×'],
                         ['great-ball', '超级球 1.5×'],
                         ['ultra-ball', '高级球 2×'],
-                        ['quick-ball', '先机球 4×'],
-                        ['dusk-ball', '黑暗球 3×'],
-                        ['timer-ball', '计时球 4×'],
+                        ['quick-ball', `先机球 ${quickRate}`],
+                        ['dusk-ball', `黑暗球 ${duskRate}`],
+                        ['timer-ball', `计时球 ${timerRate}`],
                         ['master-ball', '大师球 必中'],
-                      ] as Array<[PokeballId, string]>
-                    ).map(([ballId, label]) => {
-                      const count = bag.balls[ballId] ?? 0;
-                      return (
-                        <BagItemButton
-                          key={ballId}
-                          itemKey={ballId}
-                          label={label}
-                          count={count}
-                          accent="amber"
-                          disabled={!snapshot.canCatch || count <= 0 || busyAnimating}
-                          onClick={() => {
-                            setActionTab('moves');
-                            dispatchAction({ type: 'ball', ballId });
-                          }}
-                        />
-                      );
-                    })}
+                      ];
+                      return ballChoices.map(([ballId, label]) => {
+                        const count = bag.balls[ballId] ?? 0;
+                        return (
+                          <BagItemButton
+                            key={ballId}
+                            itemKey={ballId}
+                            label={label}
+                            count={count}
+                            accent="amber"
+                            disabled={!snapshot.canCatch || count <= 0 || busyAnimating}
+                            onClick={() => {
+                              setActionTab('moves');
+                              dispatchAction({ type: 'ball', ballId });
+                            }}
+                          />
+                        );
+                      });
+                    })()}
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 gap-2">
@@ -1866,7 +1874,7 @@ export function BattleArena({
                         ['hyper-potion', '厉害伤药 +120'],
                         ['full-restore', '全复药'],
                         ['revive', '活力碎片'],
-                        ['max-ether', 'PP 全补剂'],
+                        ['max-ether', 'PP 多项全补剂'],
                       ] as Array<[BagHealItemId, string]>
                     ).map(([itemId, label]) => {
                       const count = bag.heals[itemId] ?? 0;

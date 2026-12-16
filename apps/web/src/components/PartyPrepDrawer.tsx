@@ -4,6 +4,7 @@ import { getDirectEvolutionIds } from '@rogue/battle-adapter';
 import { getHeldItemMeta, getHeldItemZh, TM_CATALOG } from '@rogue/core';
 import type { BagHealItemId, RunState } from '@rogue/shared';
 import { ArrowUpCircle, Backpack, Sparkles, X } from 'lucide-react';
+import { ItemUsageIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { WfSegment } from './WfUi';
@@ -14,7 +15,7 @@ const HEAL_META: Array<{ id: BagHealItemId; label: string }> = [
   { id: 'hyper-potion', label: '厉害伤药 +120' },
   { id: 'full-restore', label: '全复药' },
   { id: 'revive', label: '活力碎片' },
-  { id: 'max-ether', label: 'PP 全补剂' },
+  { id: 'max-ether', label: 'PP 多项全补剂' },
 ];
 
 interface PartyPrepDrawerProps {
@@ -371,11 +372,14 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                         <div className="flex min-w-0 flex-1 items-center gap-2">
                           <ItemSprite itemKey={itemId} className="h-7 w-7 shrink-0" />
                           <div className="min-w-0 flex-1">
-                            <div className="text-xs font-black text-[var(--wf-ink)]">
-                              {meta?.nameZh ?? itemId}{' '}
-                              <span className="font-pixel-num text-[10px] text-[#e0760c]">×{count}</span>
+                            <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
+                              <span className="truncate">{meta?.nameZh ?? itemId}</span>
+                              {meta?.usageMode && (
+                                <ItemUsageIcon mode={meta.usageMode} className="h-3.5 w-3.5" />
+                              )}
+                              <span className="font-pixel-num shrink-0 text-[10px] text-[#e0760c]">×{count}</span>
                             </div>
-                            <div className="truncate text-[10px] font-medium text-[var(--wf-ink-muted)]">
+                            <div className="line-clamp-2 text-[10px] font-medium leading-snug text-[var(--wf-ink-muted)]">
                               {meta?.descZh}
                             </div>
                           </div>
@@ -441,7 +445,7 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                                 {tm?.nameZh ?? getMoveZh(moveId, moveId)}{' '}
                                 <span className="font-pixel-num text-[10px] text-[#14998c]">×{count}</span>
                               </div>
-                              <div className="truncate text-[10px] font-medium text-[var(--wf-ink-muted)]">
+                              <div className="line-clamp-2 text-[10px] font-medium leading-snug text-[var(--wf-ink-muted)]">
                                 {tm?.descZh}
                               </div>
                             </div>

@@ -92,7 +92,7 @@ const HEAL_ITEMS: Record<
   'hyper-potion': { nameZh: '厉害伤药', amount: 120 },
   'full-restore': { nameZh: '全复药', amount: 9999, cureStatus: true },
   revive: { nameZh: '活力碎片', amount: 0, revive: true },
-  'max-ether': { nameZh: 'PP 全补剂', amount: 0, restorePp: true },
+  'max-ether': { nameZh: 'PP 多项全补剂', amount: 0, restorePp: true },
 };
 
 const HELD_ITEM_ZH: Record<string, string> = {
@@ -128,7 +128,22 @@ const SIDE_CONDITION_ZH: Record<string, string> = {
 function translateItemName(raw?: string): string {
   if (!raw) return '';
   const key = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
-  return HELD_ITEM_ZH[key] ?? raw;
+  if (HELD_ITEM_ZH[key]) return HELD_ITEM_ZH[key];
+  const dexItem = Dex.items.get(raw);
+  if (dexItem.exists) {
+    if (dexItem.megaStone) {
+      const baseSpecies = Object.keys(dexItem.megaStone)[0];
+      if (baseSpecies) {
+        const spZh = getSpeciesZh(baseSpecies, baseSpecies);
+        const xyMatch = dexItem.name.match(/\s([XY])$/);
+        return `${spZh}进化石${xyMatch ? xyMatch[1] : ''}`;
+      }
+    }
+    if (dexItem.zMoveType) {
+      return `${getTypeZh(dexItem.zMoveType)}Z`;
+    }
+  }
+  return raw;
 }
 
 function translateSideCondition(raw?: string): string {

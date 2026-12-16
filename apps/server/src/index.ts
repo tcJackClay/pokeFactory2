@@ -1606,8 +1606,8 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       }
 
       const berryPool: Array<{ key: string; nameZh: string; descZh: string }> = [
-        { key: 'sitrusberry', nameZh: '文柚果 ×1', descZh: '树果携带物：HP 降至一半以下时自动回复 25% HP' },
-        { key: 'lumberry', nameZh: '木子果 ×1', descZh: '树果携带物：陷入异常状态或混乱时自动痊愈' },
+        { key: 'sitrusberry', nameZh: '文柚果 ×1', descZh: 'HP 降至一半或以下时自动回复 1/4 最大 HP' },
+        { key: 'lumberry', nameZh: '木子果 ×1', descZh: '陷入异常状态或混乱时自动解除' },
       ];
       const pickedBerry = berryPool[(run.stage + node.depth + node.lane) % berryPool.length];
       const berryTree: RouteBerryTree = {

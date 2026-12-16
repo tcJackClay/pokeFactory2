@@ -93,7 +93,7 @@ const ROUTE_HEAL_ITEMS: Array<{
   { id: 'hyper-potion', label: '厉害伤药 +120', amount: 120 },
   { id: 'full-restore', label: '全复药', amount: 9999, cureStatus: true },
   { id: 'revive', label: '活力碎片', amount: 0, revive: true },
-  { id: 'max-ether', label: 'PP 全补剂', amount: 0, restorePp: true },
+  { id: 'max-ether', label: 'PP 多项全补剂', amount: 0, restorePp: true },
 ];
 
 function PixelTallGrassArt({ className = '' }: { className?: string }) {

@@ -199,6 +199,7 @@ export interface ShopItemDefinition {
     daycareAction?: 'iv_boost' | 'level_cap' | 'mint';
     gimmickKind?: 'mega_stone' | 'z_crystal' | 'tera_shard' | 'max_soup';
     teraType?: string;
+    usageMode?: 'consumable' | 'per_battle';
   };
 }
 

@@ -12,14 +12,14 @@ export const CHARMS_CATALOG: CharmCurseDefinition[] = [
     id: 'charm_catching',
     kind: 'CHARM',
     nameZh: '捕获护符',
-    descZh: '野生宝可梦捕获率提升至 1.8 倍',
+    descZh: '野生宝可梦捕获率提升 80%',
     rewardBonusPct: 0,
   },
   {
     id: 'charm_exp',
     kind: 'CHARM',
     nameZh: '幸运蛋护符',
-    descZh: '战斗获得的经验值提升至 1.5 倍',
+    descZh: '战斗获得的经验值提升 50%',
     rewardBonusPct: 0,
   },
   {
