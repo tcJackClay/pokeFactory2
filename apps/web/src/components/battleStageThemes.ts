@@ -1,4 +1,5 @@
 import type { BattleKind, RoomType } from '@rogue/shared';
+import { withBase } from '../utils/basePath';
 
 export type BattleBiomeId = 'meadow' | 'cavern' | 'coastal' | 'hideout' | 'gym' | 'sanctum';
 
@@ -24,9 +25,9 @@ export const BATTLE_BIOMES: Record<BattleBiomeId, BattleBiomeTheme> = {
   meadow: {
     id: 'meadow',
     labelZh: '翠绿原野',
-    bgImage: '/sky-ui/battlebacks/field_bg.png',
-    playerBaseImage: '/sky-ui/battlebacks/field_base0.png',
-    enemyBaseImage: '/sky-ui/battlebacks/field_base1.png',
+    bgImage: withBase('/sky-ui/battlebacks/field_bg.png'),
+    playerBaseImage: withBase('/sky-ui/battlebacks/field_base0.png'),
+    enemyBaseImage: withBase('/sky-ui/battlebacks/field_base1.png'),
     skyBands: ['#3b82c4', '#5ea3dc', '#8ec7ee'],
     farHill: '#2f855a',
     nearHill: '#256d49',
@@ -39,9 +40,9 @@ export const BATTLE_BIOMES: Record<BattleBiomeId, BattleBiomeTheme> = {
   cavern: {
     id: 'cavern',
     labelZh: '熔岩洞窟',
-    bgImage: '/sky-ui/battlebacks/cave1_bg.png',
-    playerBaseImage: '/sky-ui/battlebacks/cave1_base0.png',
-    enemyBaseImage: '/sky-ui/battlebacks/cave1_base1.png',
+    bgImage: withBase('/sky-ui/battlebacks/cave1_bg.png'),
+    playerBaseImage: withBase('/sky-ui/battlebacks/cave1_base0.png'),
+    enemyBaseImage: withBase('/sky-ui/battlebacks/cave1_base1.png'),
     skyBands: ['#4a2824', '#6b382c', '#8f4c36'],
     farHill: '#633329',
     nearHill: '#4d261f',
@@ -54,9 +55,9 @@ export const BATTLE_BIOMES: Record<BattleBiomeId, BattleBiomeTheme> = {
   coastal: {
     id: 'coastal',
     labelZh: '碧海圣泉',
-    bgImage: '/sky-ui/battlebacks/water_bg.png',
-    playerBaseImage: '/sky-ui/battlebacks/water_base0.png',
-    enemyBaseImage: '/sky-ui/battlebacks/water_base1.png',
+    bgImage: withBase('/sky-ui/battlebacks/water_bg.png'),
+    playerBaseImage: withBase('/sky-ui/battlebacks/water_base0.png'),
+    enemyBaseImage: withBase('/sky-ui/battlebacks/water_base1.png'),
     skyBands: ['#2878b5', '#49a0d6', '#7ec9ef'],
     farHill: '#246b8f',
     nearHill: '#1d5878',
@@ -69,9 +70,9 @@ export const BATTLE_BIOMES: Record<BattleBiomeId, BattleBiomeTheme> = {
   hideout: {
     id: 'hideout',
     labelZh: '反派基地',
-    bgImage: '/sky-ui/battlebacks/indoor3_bg.png',
-    playerBaseImage: '/sky-ui/battlebacks/indoor3_base0.png',
-    enemyBaseImage: '/sky-ui/battlebacks/indoor3_base1.png',
+    bgImage: withBase('/sky-ui/battlebacks/indoor3_bg.png'),
+    playerBaseImage: withBase('/sky-ui/battlebacks/indoor3_base0.png'),
+    enemyBaseImage: withBase('/sky-ui/battlebacks/indoor3_base1.png'),
     skyBands: ['#382442', '#52315c', '#6e4073'],
     farHill: '#4a2b52',
     nearHill: '#38203f',
@@ -84,9 +85,9 @@ export const BATTLE_BIOMES: Record<BattleBiomeId, BattleBiomeTheme> = {
   gym: {
     id: 'gym',
     labelZh: '道馆竞技场',
-    bgImage: '/sky-ui/battlebacks/champion1_bg.png',
-    playerBaseImage: '/sky-ui/battlebacks/champion1_base0.png',
-    enemyBaseImage: '/sky-ui/battlebacks/champion1_base1.png',
+    bgImage: withBase('/sky-ui/battlebacks/champion1_bg.png'),
+    playerBaseImage: withBase('/sky-ui/battlebacks/champion1_base0.png'),
+    enemyBaseImage: withBase('/sky-ui/battlebacks/champion1_base1.png'),
     skyBands: ['#2e407a', '#4259a1', '#5c78c7'],
     farHill: '#384c8a',
     nearHill: '#2c3c70',
@@ -99,9 +100,9 @@ export const BATTLE_BIOMES: Record<BattleBiomeId, BattleBiomeTheme> = {
   sanctum: {
     id: 'sanctum',
     labelZh: '星穹圣殿',
-    bgImage: '/sky-ui/battlebacks/distortion_bg.png',
-    playerBaseImage: '/sky-ui/battlebacks/distortion_base0.png',
-    enemyBaseImage: '/sky-ui/battlebacks/distortion_base1.png',
+    bgImage: withBase('/sky-ui/battlebacks/distortion_bg.png'),
+    playerBaseImage: withBase('/sky-ui/battlebacks/distortion_base0.png'),
+    enemyBaseImage: withBase('/sky-ui/battlebacks/distortion_base1.png'),
     skyBands: ['#3c256b', '#56368f', '#734ab5'],
     farHill: '#4c2e82',
     nearHill: '#3b2266',

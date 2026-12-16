@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BOOST_STAT_ZH, getSpeciesZh } from '@rogue/assets';
 import type { BattleActiveMonView } from '@rogue/shared';
 import { ItemSprite } from './ItemSprite';
+import { withBase } from '../utils/basePath';
 
 const STATUS_ZH: Record<string, { label: string; cls: string }> = {
   brn: { label: '灼伤', cls: 'bg-orange-500/90 text-white' },
@@ -92,7 +93,7 @@ export function BattleHudPlate({
       <div className="flex items-center justify-between gap-1 leading-none">
         <div className="flex min-w-0 items-center gap-1">
           {mon.shiny && (
-            <img src="/sky-ui/shiny.png" alt="闪光" className="pixelated h-2.5 w-2.5 shrink-0 object-contain" />
+            <img src={withBase('/sky-ui/shiny.png')} alt="闪光" className="pixelated h-2.5 w-2.5 shrink-0 object-contain" />
           )}
           <span
             className={`truncate font-bold tracking-tight text-slate-50 ${

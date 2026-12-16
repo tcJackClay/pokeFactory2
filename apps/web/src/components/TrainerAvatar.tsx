@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getTrainerSpriteUrl } from '@rogue/assets';
 import { Crown, Skull, Swords } from 'lucide-react';
+import { withBase } from '../utils/basePath';
 
 interface TrainerAvatarProps {
   sprite?: string;
@@ -28,7 +29,7 @@ export function TrainerAvatar({
   if (sprite && !failed) {
     return (
       <img
-        src={getTrainerSpriteUrl(sprite)}
+        src={withBase(getTrainerSpriteUrl(sprite))}
         alt={alt}
         onError={() => setFailed(true)}
         className={`pixelated shrink-0 object-contain ${className}`}

@@ -1,4 +1,5 @@
 import type { BattleTimedEffect } from '@rogue/shared';
+import { withBase } from '../utils/basePath';
 
 interface BattleFieldHazardsProps {
   side: 'enemy' | 'player';
@@ -89,7 +90,7 @@ export function BattleFieldHazards({
       {/* Sticky Web draped across the platform */}
       {stickyWeb > 0 && (
         <img
-          src="/sky-ui/hazards/sticky_web.png"
+          src={withBase('/sky-ui/hazards/sticky_web.png')}
           alt=""
           className="pixelated absolute bottom-0 left-1/2 w-24 -translate-x-1/2 object-contain opacity-85 drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]"
         />
@@ -111,7 +112,7 @@ export function BattleFieldHazards({
         rockPositions.map((pos, idx) => (
           <img
             key={`sr-${idx}`}
-            src="/sky-ui/hazards/stealth_rock.png"
+            src={withBase('/sky-ui/hazards/stealth_rock.png')}
             alt=""
             className="pixelated absolute h-4 w-4 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]"
             style={pos}
@@ -122,7 +123,7 @@ export function BattleFieldHazards({
       {Array.from({ length: spikes }, (_, idx) => (
         <img
           key={`sp-${idx}`}
-          src="/sky-ui/hazards/spikes.png"
+          src={withBase('/sky-ui/hazards/spikes.png')}
           alt=""
           className="pixelated absolute h-3.5 w-3.5 object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.7)]"
           style={spikePositions[idx]}
@@ -133,7 +134,7 @@ export function BattleFieldHazards({
       {Array.from({ length: toxicSpikes }, (_, idx) => (
         <img
           key={`tsp-${idx}`}
-          src="/sky-ui/hazards/toxic_spikes.png"
+          src={withBase('/sky-ui/hazards/toxic_spikes.png')}
           alt=""
           className="pixelated absolute h-3.5 w-3.5 object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.7)]"
           style={toxicPositions[idx]}

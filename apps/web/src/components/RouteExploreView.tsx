@@ -28,6 +28,7 @@ import {
 } from './TacticalSceneShell';
 import { resolveBattleBiome, triggerHaptic } from './battleStageThemes';
 import { battleAudio } from '../utils/battleAudio';
+import { withBase } from '../utils/basePath';
 
 interface ActiveSubBattle {
   spotId: string;
@@ -636,7 +637,7 @@ export function RouteExploreView({
               <div className="flex items-center gap-3 rounded-2xl border border-amber-400/60 bg-[#0d121d]/90 px-3.5 py-2.5 backdrop-blur-md shadow-xl">
                 {activeTrainerEncounter.trainerSprite && !failedTrainerImgs[activeTrainerEncounter.id] ? (
                   <img
-                    src={getTrainerSpriteUrl(activeTrainerEncounter.trainerSprite)}
+                    src={withBase(getTrainerSpriteUrl(activeTrainerEncounter.trainerSprite))}
                     alt={activeTrainerEncounter.enemyName}
                     onError={() =>
                       setFailedTrainerImgs((prev) => ({ ...prev, [activeTrainerEncounter.id]: true }))

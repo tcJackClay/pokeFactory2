@@ -1,4 +1,5 @@
 import { getTypeZh } from '@rogue/assets';
+import { withBase } from '../utils/basePath';
 
 /**
  * Exact row index inside SkyFangames/La-Base-de-Sky `types_ico.png` & `cursor_fight.png` (19 rows).
@@ -50,7 +51,7 @@ export function TypeBadge({ type, size = 'xs', iconOnly = false }: TypeBadgeProp
       style={{
         width: `${w}px`,
         height: `${h}px`,
-        backgroundImage: "url('/sky-ui/battle/types_ico.png')",
+        backgroundImage: `url('${withBase('/sky-ui/battle/types_ico.png')}')`,
         backgroundRepeat: 'no-repeat',
         backgroundSize: `${w}px ${sheetH}px`,
         backgroundPosition: `0 -${offsetY}px`,
@@ -91,7 +92,7 @@ export function SkyCategoryBadge({
       style={{
         width: '32px',
         height: '14px',
-        backgroundImage: "url('/sky-ui/category.png')",
+        backgroundImage: `url('${withBase('/sky-ui/category.png')}')`,
         backgroundRepeat: 'no-repeat',
         backgroundSize: '32px 42px',
         backgroundPosition: `0 -${row * 14}px`,

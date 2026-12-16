@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
+import { withBase } from '../utils/basePath';
 
 export interface AdventureMapRoomMeta {
   label: string;
@@ -201,7 +202,7 @@ function renderRoomIcon(node: AdventureNode, sizeCls = 'h-5 w-5') {
     const slug = node.routeTypeHint.toLowerCase();
     return (
       <img
-        src={`/type-icons/${slug}.svg`}
+        src={withBase(`/type-icons/${slug}.svg`)}
         alt={getTypeZh(node.routeTypeHint)}
         className={`${sizeCls} object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.2)]`}
         loading="lazy"

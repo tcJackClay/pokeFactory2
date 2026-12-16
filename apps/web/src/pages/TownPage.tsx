@@ -1,4 +1,5 @@
 import { useId, useMemo, useRef, useState } from 'react';
+import { withBase } from '../utils/basePath';
 import {
   getPokedexVariantByKey,
   getSpeciesZh,
@@ -291,7 +292,7 @@ export function TownPage({
           canConstruct,
           canUpgrade,
           summaryLine,
-          imageSrc: `/town-buildings/${dist.id}.png`,
+          imageSrc: withBase(`/town-buildings/${dist.id}.png`),
         };
       }),
     [
@@ -1295,7 +1296,7 @@ export function TownPage({
         >
           {/* Subtle GBA Town Plaza Backdrop */}
           <img
-            src="/town-buildings/town_square.png"
+            src={withBase('/town-buildings/town_square.png')}
             alt=""
             draggable={false}
             className={`pixelated pointer-events-none absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500 ${

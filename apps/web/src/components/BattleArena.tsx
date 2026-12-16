@@ -52,6 +52,7 @@ import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { SkyCategoryBadge, TypeBadge } from './TypeBadge';
 import { battleAudio } from '../utils/battleAudio';
+import { withBase } from '../utils/basePath';
 
 const TYPE_COLORS: Record<string, string> = {
   Normal: 'bg-stone-500',
@@ -601,7 +602,7 @@ export function BattleArena({
                 return (
                   <img
                     key={idx}
-                    src={alive ? '/sky-ui/battle/icon_ball.png' : '/sky-ui/battle/icon_ball_faint.png'}
+                    src={withBase(alive ? '/sky-ui/battle/icon_ball.png' : '/sky-ui/battle/icon_ball_faint.png')}
                     alt=""
                     className="pixelated h-3.5 w-3.5 object-contain"
                   />
@@ -945,7 +946,7 @@ export function BattleArena({
               <div className="animate-vs-slide-left flex h-24 w-24 items-center justify-center">
                 {config.trainerSprite && !trainerImgError ? (
                   <img
-                    src={getTrainerSpriteUrl(config.trainerSprite)}
+                    src={withBase(getTrainerSpriteUrl(config.trainerSprite))}
                     alt={config.enemyName}
                     className="pixelated max-h-24 max-w-24 object-contain drop-shadow-[0_0_16px_rgba(250,204,21,0.5)]"
                   />
