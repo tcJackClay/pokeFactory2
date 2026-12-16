@@ -1,9 +1,14 @@
 import { useState } from 'react';
-import { getSpeciesZh } from '@rogue/assets';
+import { getAbilityZh, getNatureZh, getSpeciesZh } from '@rogue/assets';
+import { getDexSpeciesById } from '@rogue/battle-adapter';
 import {
   BAKERY_TREATS_CATALOG,
   hasHubUpgrade,
   POKEBLOCK_RECIPES_CATALOG,
+  TOWN_ABILITY_CAPSULE_PRICE,
+  TOWN_ABILITY_PATCH_PRICE,
+  TOWN_EMERGENCY_BERRY_PRICE,
+  TOWN_MINT_PRICE,
 } from '@rogue/core';
 import type { BakeryTreatId, PlayerProfile, PokeblockKind, StatBlock } from '@rogue/shared';
 import { Sparkles } from 'lucide-react';
@@ -25,8 +30,20 @@ const STAT_ROWS: Array<{ key: keyof StatBlock; label: string }> = [
   { key: 'spe', label: '速度' },
 ];
 
+const POPULAR_NATURES = [
+  { id: 'Adamant', label: '固执(+攻-特)' },
+  { id: 'Jolly', label: '爽朗(+速-特)' },
+  { id: 'Modest', label: '内敛(+特-攻)' },
+  { id: 'Timid', label: '胆小(+速-攻)' },
+  { id: 'Bold', label: '大胆(+防-攻)' },
+  { id: 'Calm', label: '温和(+特防-攻)' },
+  { id: 'Impish', label: '淘气(+防-特)' },
+  { id: 'Careful', label: '慎重(+特防-特)' },
+] as const;
+
 export function TownBakeryPanel({ profile, onProfileUpdated }: TownBakeryPanelProps) {
   const hasBakery = hasHubUpgrade(profile.hubUpgrades, 'town_market_bakery');
+  const hasTreats = hasHubUpgrade(profile.hubUpgrades, 'town_market_treats');
   const hasBlender = hasHubUpgrade(profile.hubUpgrades, 'town_market_blender');
 
   const pcMons = profile.safariMons ?? [];
@@ -39,6 +56,7 @@ export function TownBakeryPanel({ profile, onProfileUpdated }: TownBakeryPanelPr
   const [notice, setNotice] = useState<string | null>(null);
 
   const activeMon = pcMons.find((m) => m.uid === selectedUid) ?? pcMons[0];
+  const activeDex = activeMon ? getDexSpeciesById(activeMon.speciesId) : null;
   const berries = profile.hubBerries ?? 0;
   const highIvBlocks = profile.pokeblocks?.highIv ?? 0;
   const shinyBlocks = profile.pokeblocks?.shiny ?? 0;
@@ -76,6 +94,58 @@ export function TownBakeryPanel({ profile, onProfileUpdated }: TownBakeryPanelPr
     }
   };
 
+  const handleBuyEmergencyBerries = async () => {
+    if (busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/profile/${profile.id}/town/buy-berry`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ quantity: 3 }),
+      });
+      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
+      if (!res.ok || !data.profile) {
+        setNotice(data.error || '购买失败');
+        return;
+      }
+      battleAudio.playHeal();
+      onProfileUpdated(data.profile);
+      setNotice('已购入 3 颗培育树果入仓！');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCultivate = async (action: 'mint' | 'capsule' | 'patch', nature?: string) => {
+    if (busy || !activeMon) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/profile/${profile.id}/town/cultivate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ monUid: activeMon.uid, action, nature }),
+      });
+      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
+      if (!res.ok || !data.profile) {
+        setNotice(data.error || '培养失败');
+        return;
+      }
+      battleAudio.playCaptureSuccess();
+      onProfileUpdated(data.profile);
+      setNotice(
+        action === 'mint' && nature
+          ? `已修改性格为「${getNatureZh(nature)}」`
+          : action === 'patch'
+            ? '已觉醒隐藏特性（梦特）！'
+            : '已切换普通特性！'
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleBlend = async (kind: PokeblockKind) => {
     if (busy) return;
     setBusy(true);
@@ -93,26 +163,44 @@ export function TownBakeryPanel({ profile, onProfileUpdated }: TownBakeryPanelPr
       }
       battleAudio.playCaptureSuccess();
       onProfileUpdated(data.profile);
-      setNotice(`已压制 ${kind === 'high_iv' ? '高V方块' : '闪光方块'} ×1（可在原野区投饵）`);
+      setNotice(`已合成 ${kind === 'high_iv' ? '高V方块' : '闪光方块'} ×1`);
     } finally {
       setBusy(false);
     }
   };
 
+  const regulars = activeDex
+    ? ([activeDex.abilities?.['0'], activeDex.abilities?.['1']].filter(Boolean) as string[])
+    : [];
+  const hasAltRegular = activeMon ? regulars.some((ab) => ab !== activeMon.ability) : false;
+  const hiddenAbility = activeDex?.abilities?.['H'];
+  const canPatch = Boolean(activeMon && hiddenAbility && activeMon.ability !== hiddenAbility);
+
   return (
     <div className="flex flex-col gap-2.5">
-      {/* Stock Strip */}
+      {/* Stock & Emergency Berry Buy Strip */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-[11px] font-black">
         <span className="font-pixel-num inline-flex items-center gap-1 text-emerald-600">
           <ItemSprite itemKey="sitrusberry" className="h-4 w-4" />
           树果仓 {berries}
         </span>
-        {hasBlender && (
-          <span className="font-pixel-num inline-flex items-center gap-2 text-[10.5px] text-[#0284c7]">
-            <span>高V方块 {highIvBlocks}</span>
-            <span>闪光方块 {shinyBlocks}</span>
-          </span>
-        )}
+        <div className="flex items-center gap-1.5">
+          {hasBakery && (
+            <button
+              type="button"
+              disabled={busy || profile.money < TOWN_EMERGENCY_BERRY_PRICE * 3}
+              onClick={handleBuyEmergencyBerries}
+              className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
+            >
+              +3果 ₽{TOWN_EMERGENCY_BERRY_PRICE * 3}
+            </button>
+          )}
+          {hasBlender && (
+            <span className="font-pixel-num text-[10px] text-[#0284c7]">
+              方块 {highIvBlocks + shinyBlocks}
+            </span>
+          )}
+        </div>
       </div>
 
       {notice && (
@@ -121,131 +209,196 @@ export function TownBakeryPanel({ profile, onProfileUpdated }: TownBakeryPanelPr
         </div>
       )}
 
-      {/* Bakery: Out-of-Run IV Baking */}
-      {hasBakery && (
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-black text-[var(--wf-ink)]">树果烘焙坊（永久改电脑个体）</span>
-            <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
-              蛋糕 3果·₽500 · 大派 15果·₽2500
-            </span>
-          </div>
-
+      {/* Shared PC Pokémon Selector for Bakery & Mint/Ability Shop */}
+      {(hasBakery || hasTreats) && (
+        <>
           {pcMons.length === 0 ? (
             <div className="py-2 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
-              电脑暂无宝可梦，先去冒险或原野区收服搭档吧
+              电脑暂无宝可梦，先去原野区收编搭档吧
             </div>
           ) : (
-            <>
-              <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                {pcMons.map((m) => (
-                  <button
-                    key={m.uid}
-                    type="button"
-                    onClick={() => setSelectedUid(m.uid)}
-                    className={`flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-black transition ${
-                      activeMon?.uid === m.uid
-                        ? 'wf-keep-white bg-[#1fc3b3] text-white'
-                        : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
-                    }`}
-                  >
-                    <PokemonSprite
-                      speciesId={m.speciesId}
-                      dexNum={m.dexNum}
-                      shiny={m.shiny}
-                      variant="gen5"
-                      className="h-5 w-5"
-                    />
-                    <span>{getSpeciesZh(m.speciesId, m.name)}</span>
-                  </button>
-                ))}
-              </div>
-
-              {activeMon && (
-                <div className="divide-y divide-[var(--wf-border-card)]">
-                  {STAT_ROWS.map(({ key, label }) => {
-                    const val = activeMon.ivs[key];
-                    const canPlus1 =
-                      !busy && val < 31 && berries >= cupcake.berryCost && profile.money >= cupcake.moneyCost;
-                    const canPlus5 =
-                      !busy && val < 31 && berries >= pie.berryCost && profile.money >= pie.moneyCost;
-                    const canMinus5 =
-                      !busy && val > 0 && berries >= weakenTea.berryCost && profile.money >= weakenTea.moneyCost;
-                    return (
-                      <div key={key} className="flex items-center justify-between gap-2 py-1.5">
-                        <div className="flex min-w-0 flex-1 items-center gap-2">
-                          <span className="w-7 shrink-0 text-[11px] font-black text-[var(--wf-ink)]">
-                            {label}
-                          </span>
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
-                            <div
-                              className={`h-full rounded-full transition-all ${
-                                val >= 31 ? 'bg-[#1fc3b3]' : val >= 25 ? 'bg-[#0284c7]' : 'bg-[#ff9421]'
-                              }`}
-                              style={{ width: `${Math.round((val / 31) * 100)}%` }}
-                            />
-                          </div>
-                          <span
-                            className={`font-pixel-num w-6 shrink-0 text-right text-[11px] font-black ${
-                              val >= 31 ? 'text-[#128a7e]' : 'text-[var(--wf-ink)]'
-                            }`}
-                          >
-                            {val}
-                          </span>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={!canPlus1}
-                            onClick={() => handleBake(key, 'cupcake')}
-                            title="树果蛋糕：3树果 + ₽500 → +1 IV"
-                            className={`wf-btn h-6 !rounded-md px-1.5 text-[10px] ${
-                              canPlus1 ? 'wf-btn-emerald' : 'wf-btn-slate'
-                            }`}
-                          >
-                            +1
-                          </button>
-                          <button
-                            type="button"
-                            disabled={!canPlus5}
-                            onClick={() => handleBake(key, 'pie')}
-                            title="树果大派：15树果 + ₽2500 → +5 IV"
-                            className={`wf-btn h-6 !rounded-md px-1.5 text-[10px] ${
-                              canPlus5 ? 'wf-btn-gold' : 'wf-btn-slate'
-                            }`}
-                          >
-                            +5
-                          </button>
-                          <button
-                            type="button"
-                            disabled={!canMinus5}
-                            onClick={() => handleBake(key, 'weaken_tea')}
-                            title="清淡果茶：3树果 + ₽500 → -5 IV（压0速/0攻）"
-                            className="wf-btn wf-btn-slate h-6 !rounded-md px-1.5 text-[10px]"
-                          >
-                            -5
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </>
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {pcMons.map((m) => (
+                <button
+                  key={m.uid}
+                  type="button"
+                  onClick={() => setSelectedUid(m.uid)}
+                  className={`flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-black transition ${
+                    activeMon?.uid === m.uid
+                      ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                      : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
+                  }`}
+                >
+                  <PokemonSprite
+                    speciesId={m.speciesId}
+                    dexNum={m.dexNum}
+                    shiny={m.shiny}
+                    variant="gen5"
+                    className="h-5 w-5"
+                  />
+                  <span>{getSpeciesZh(m.speciesId, m.name)}</span>
+                </button>
+              ))}
+            </div>
           )}
+        </>
+      )}
+
+      {/* 1. Bakery: Out-of-Run IV Baking */}
+      {hasBakery && activeMon && (
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-black text-[var(--wf-ink)]">树果烘焙坊（改个体 IV）</span>
+            <span className="font-pixel-num text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+              蛋糕 3果·₽{cupcake.moneyCost} · 派 15果·₽{pie.moneyCost}
+            </span>
+          </div>
+          <div className="divide-y divide-[var(--wf-border-card)]">
+            {STAT_ROWS.map(({ key, label }) => {
+              const val = activeMon.ivs[key];
+              const canPlus1 =
+                !busy && val < 31 && berries >= cupcake.berryCost && profile.money >= cupcake.moneyCost;
+              const canPlus5 =
+                !busy && val < 31 && berries >= pie.berryCost && profile.money >= pie.moneyCost;
+              const canMinus5 =
+                !busy && val > 0 && berries >= weakenTea.berryCost && profile.money >= weakenTea.moneyCost;
+              return (
+                <div key={key} className="flex items-center justify-between gap-2 py-1.5">
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <span className="w-7 shrink-0 text-[11px] font-black text-[var(--wf-ink)]">
+                      {label}
+                    </span>
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          val >= 31 ? 'bg-[#1fc3b3]' : val >= 25 ? 'bg-[#0284c7]' : 'bg-[#ff9421]'
+                        }`}
+                        style={{ width: `${Math.round((val / 31) * 100)}%` }}
+                      />
+                    </div>
+                    <span
+                      className={`font-pixel-num w-6 shrink-0 text-right text-[11px] font-black ${
+                        val >= 31 ? 'text-[#128a7e]' : 'text-[var(--wf-ink)]'
+                      }`}
+                    >
+                      {val}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={!canPlus1}
+                      onClick={() => handleBake(key, 'cupcake')}
+                      className={`wf-btn h-6 !rounded-md px-1.5 text-[10px] ${
+                        canPlus1 ? 'wf-btn-emerald' : 'wf-btn-slate'
+                      }`}
+                    >
+                      +1
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canPlus5}
+                      onClick={() => handleBake(key, 'pie')}
+                      className={`wf-btn h-6 !rounded-md px-1.5 text-[10px] ${
+                        canPlus5 ? 'wf-btn-gold' : 'wf-btn-slate'
+                      }`}
+                    >
+                      +5
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canMinus5}
+                      onClick={() => handleBake(key, 'weaken_tea')}
+                      className="wf-btn wf-btn-slate h-6 !rounded-md px-1.5 text-[10px]"
+                    >
+                      -5
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
-      {/* Pokéblock Blender */}
+      {/* 2. Mint & Ability Cultivation (Gold Only) */}
+      {hasTreats && activeMon && (
+        <div
+          className={`flex flex-col gap-2 ${
+            hasBakery ? 'border-t border-[var(--wf-border-card)] pt-2' : ''
+          }`}
+        >
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-black text-[var(--wf-ink)]">
+              薄荷改性格 · 当前「{getNatureZh(activeMon.nature)}」
+            </span>
+            <span className="font-pixel-num font-black text-[#e0760c]">₽{TOWN_MINT_PRICE}</span>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {POPULAR_NATURES.map((n) => {
+              const isCurrent = activeMon.nature === n.id;
+              return (
+                <button
+                  key={n.id}
+                  type="button"
+                  disabled={busy || isCurrent || profile.money < TOWN_MINT_PRICE}
+                  onClick={() => handleCultivate('mint', n.id)}
+                  className={`rounded-lg px-2 py-1 text-[10px] font-black transition ${
+                    isCurrent
+                      ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                      : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)] disabled:opacity-45'
+                  }`}
+                >
+                  {n.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center justify-between gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
+            <span className="truncate text-[11px] font-black text-[var(--wf-ink-muted)]">
+              特性：{getAbilityZh(activeMon.ability)}
+            </span>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                disabled={busy || !hasAltRegular || profile.money < TOWN_ABILITY_CAPSULE_PRICE}
+                onClick={() => handleCultivate('capsule')}
+                className={`wf-btn h-7 !rounded-lg px-2 text-[10px] ${
+                  hasAltRegular && profile.money >= TOWN_ABILITY_CAPSULE_PRICE
+                    ? 'wf-btn-cyan'
+                    : 'wf-btn-slate'
+                }`}
+              >
+                胶囊 ₽{TOWN_ABILITY_CAPSULE_PRICE}
+              </button>
+              <button
+                type="button"
+                disabled={busy || !canPatch || profile.money < TOWN_ABILITY_PATCH_PRICE}
+                onClick={() => handleCultivate('patch')}
+                className={`wf-btn h-7 !rounded-lg px-2 text-[10px] ${
+                  canPatch && profile.money >= TOWN_ABILITY_PATCH_PRICE
+                    ? 'wf-btn-gold'
+                    : 'wf-btn-slate'
+                }`}
+              >
+                梦特 ₽{TOWN_ABILITY_PATCH_PRICE}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3. Pokéblock Blender */}
       {hasBlender && (
         <div
           className={`flex flex-col gap-1.5 ${
-            hasBakery ? 'border-t border-[var(--wf-border-card)] pt-2' : ''
+            hasBakery || hasTreats ? 'border-t border-[var(--wf-border-card)] pt-2' : ''
           }`}
         >
           <span className="flex items-center gap-1 text-[11px] font-black text-[var(--wf-ink)]">
             <Sparkles className="h-3.5 w-3.5 text-[#0284c7]" />
-            方块搅拌机（原野区诱饵）
+            方块搅拌机
           </span>
           <div className="divide-y divide-[var(--wf-border-card)]">
             {POKEBLOCK_RECIPES_CATALOG.map((r) => {
@@ -264,7 +417,7 @@ export function TownBakeryPanel({ profile, onProfileUpdated }: TownBakeryPanelPr
                       canCraft ? 'wf-btn-cyan' : 'wf-btn-slate'
                     }`}
                   >
-                    <span>压制</span>
+                    <span>合成</span>
                     <span className="font-pixel-num text-[9px]">
                       {r.berryCost}果·₽{r.moneyCost}
                     </span>

@@ -8,7 +8,7 @@ import {
   type ThemePreference,
 } from '../utils/theme';
 
-export type NavTab = 'town' | 'adventure' | 'pc' | 'pokedex' | 'achievements' | 'profile';
+export type NavTab = 'town' | 'adventure' | 'safari' | 'pc' | 'pokedex' | 'achievements' | 'profile';
 
 export interface TopBarMeta {
   stageDepthLabel?: string;
@@ -30,6 +30,7 @@ interface MobileViewportShellProps {
   inRunActive?: boolean;
   online: boolean;
   claimableBadgeCount?: number;
+  safariPoolBadgeCount?: number;
   topBarMeta?: TopBarMeta;
   onResetProfile?: () => void;
   settingsExtra?: ReactNode;
@@ -39,6 +40,7 @@ interface MobileViewportShellProps {
 const TABS: Array<{ id: NavTab; label: string }> = [
   { id: 'adventure', label: '冒险' },
   { id: 'town', label: '城镇' },
+  { id: 'safari', label: '原野' },
   { id: 'pc', label: '电脑' },
   { id: 'pokedex', label: '图鉴' },
   { id: 'achievements', label: '成就' },
@@ -63,6 +65,7 @@ export function MobileViewportShell({
   inRunActive = false,
   online,
   claimableBadgeCount = 0,
+  safariPoolBadgeCount = 0,
   topBarMeta,
   onResetProfile,
   settingsExtra,
@@ -229,14 +232,15 @@ export function MobileViewportShell({
         {/* Scrollable Content Area */}
         <main className="relative flex-1 overflow-y-auto overscroll-contain">{children}</main>
 
-        {/* Crisp White 3D-Beveled 6-Tab Bottom Navigation Dock (web-starpoint style) */}
+        {/* Crisp White 3D-Beveled 7-Tab Bottom Navigation Dock (web-starpoint style) */}
         <nav
-          className="relative z-10 grid shrink-0 grid-cols-6 gap-1.5 border-t-2 border-[var(--wf-dock-border)] bg-gradient-to-b from-[var(--wf-dock-from)] to-[var(--wf-dock-to)] px-2 py-1.5 shadow-[0_-4px_12px_rgba(36,52,71,0.12)]"
+          className="relative z-10 grid shrink-0 grid-cols-7 gap-1 border-t-2 border-[var(--wf-dock-border)] bg-gradient-to-b from-[var(--wf-dock-from)] to-[var(--wf-dock-to)] px-1.5 py-1.5 shadow-[0_-4px_12px_rgba(36,52,71,0.12)]"
           style={{ paddingBottom: 'max(0.4rem, var(--sab))' }}
         >
           {TABS.map((tab) => {
             const active = activeTab === tab.id;
             const showDot = tab.id === 'achievements' && claimableBadgeCount > 0;
+            const showSafariDot = tab.id === 'safari' && safariPoolBadgeCount > 0 && !active;
             const showRunDot = tab.id === 'adventure' && inRunActive && !active;
             return (
               <button
@@ -252,13 +256,18 @@ export function MobileViewportShell({
                 aria-current={active ? 'page' : undefined}
               >
                 {active && (
-                  <span className="absolute -top-1 h-1 w-5 rounded-full bg-[#fef08a] shadow-[0_0_6px_#fef08a]" />
+                  <span className="absolute -top-1 h-1 w-4 rounded-full bg-[#fef08a] shadow-[0_0_6px_#fef08a]" />
                 )}
                 <div className="relative">
                   <WfNavIcon id={tab.id} active={active} />
                   {showDot && (
-                    <span className="wf-keep-white font-pixel-num absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#ff9421] px-1 text-[9px] font-black text-white shadow">
+                    <span className="wf-keep-white font-pixel-num absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#ff9421] px-1 text-[9px] font-black text-white shadow">
                       {claimableBadgeCount}
+                    </span>
+                  )}
+                  {showSafariDot && (
+                    <span className="wf-keep-white font-pixel-num absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#16a34a] px-1 text-[9px] font-black text-white shadow">
+                      {safariPoolBadgeCount > 99 ? '99' : safariPoolBadgeCount}
                     </span>
                   )}
                   {showRunDot && (
@@ -268,7 +277,7 @@ export function MobileViewportShell({
                     />
                   )}
                 </div>
-                <span className="mt-1 text-[10px] font-black leading-none">{tab.label}</span>
+                <span className="mt-1 text-[9.5px] font-black leading-none">{tab.label}</span>
               </button>
             );
           })}

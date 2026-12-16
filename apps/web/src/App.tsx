@@ -15,6 +15,7 @@ import { PcBoxPage } from './pages/PcBoxPage';
 import { PokedexSpritePage } from './pages/PokedexSpritePage';
 import { AchievementsPage } from './pages/AchievementsPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { SafariZonePage } from './pages/SafariZonePage';
 import { TownPage } from './pages/TownPage';
 
 const DEFAULT_LAUNCH_CONFIG: RunLaunchConfig = {
@@ -174,20 +175,23 @@ export default function App() {
   const claimableCount = profile
     ? profile.completedQuests.filter((id) => !profile.claimedQuests.includes(id)).length
     : 0;
+  const safariPoolCount = profile?.safariWildPool?.length ?? 0;
 
   const effectiveRegion = sandboxOpen
     ? topBarRegion
     : activeTab === 'town'
       ? '冒险城镇'
-      : activeTab === 'adventure'
-        ? topBarRegion
-        : activeTab === 'pc'
-          ? '宝可梦电脑'
-          : activeTab === 'pokedex'
-            ? '精灵图鉴'
-            : activeTab === 'achievements'
-              ? '冒险成就'
-              : '训练家';
+      : activeTab === 'safari'
+        ? '原野区'
+        : activeTab === 'adventure'
+          ? topBarRegion
+          : activeTab === 'pc'
+            ? '宝可梦电脑'
+            : activeTab === 'pokedex'
+              ? '精灵图鉴'
+              : activeTab === 'achievements'
+                ? '冒险成就'
+                : '训练家';
 
   const settingsExtraNode = (
     <div className="flex flex-col gap-2">
@@ -233,6 +237,7 @@ export default function App() {
       inRunActive={topBarMeta?.inRunMoney !== undefined}
       online={Boolean(health)}
       claimableBadgeCount={claimableCount}
+      safariPoolBadgeCount={safariPoolCount}
       topBarMeta={!sandboxOpen && activeTab === 'adventure' ? topBarMeta : undefined}
       onResetProfile={handleResetProfile}
       settingsExtra={settingsExtraNode}
@@ -281,6 +286,17 @@ export default function App() {
           onLaunchConfigChange={handleLaunchConfigChange}
           onGoPcBox={() => handleSelectTab('pc')}
           onGoAdventure={() => handleSelectTab('adventure')}
+          onGoSafari={() => handleSelectTab('safari')}
+        />
+      )}
+      {!sandboxOpen && activeTab === 'safari' && (
+        <SafariZonePage
+          profile={profile}
+          ensureProfile={handleGuestLogin}
+          onProfileUpdated={setProfile}
+          onGoPcBox={() => handleSelectTab('pc')}
+          onGoAdventure={() => handleSelectTab('adventure')}
+          onGoTown={() => handleSelectTab('town')}
         />
       )}
       {sandboxOpen && (

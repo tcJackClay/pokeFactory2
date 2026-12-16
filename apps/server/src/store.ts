@@ -28,6 +28,10 @@ const LEGACY_RUNS_FILE = path.join(DATA_DIR, 'runs.json');
 const LEGACY_LEADERBOARD_FILE = path.join(DATA_DIR, 'leaderboard.json');
 
 function normalizeProfile(p: PlayerProfile): PlayerProfile {
+  const legacySafariBalls =
+    typeof p.safariBalls === 'number' && Number.isFinite(p.safariBalls)
+      ? Math.max(0, Math.min(20, p.safariBalls))
+      : 3;
   return {
     ...p,
     customTitle: p.customTitle ?? '丰缘新星',
@@ -44,10 +48,23 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
       highIv: typeof p.pokeblocks?.highIv === 'number' ? Math.max(0, p.pokeblocks.highIv) : 0,
       shiny: typeof p.pokeblocks?.shiny === 'number' ? Math.max(0, p.pokeblocks.shiny) : 0,
     },
-    safariBalls:
-      typeof p.safariBalls === 'number' && Number.isFinite(p.safariBalls)
-        ? Math.max(0, Math.min(20, p.safariBalls))
-        : 5,
+    safariBalls: legacySafariBalls,
+    safariBag: {
+      safari: typeof p.safariBag?.safari === 'number' ? Math.max(0, p.safariBag.safari) : legacySafariBalls,
+      great: typeof p.safariBag?.great === 'number' ? Math.max(0, p.safariBag.great) : 0,
+      ultra: typeof p.safariBag?.ultra === 'number' ? Math.max(0, p.safariBag.ultra) : 0,
+      master: typeof p.safariBag?.master === 'number' ? Math.max(0, p.safariBag.master) : 0,
+      razz: typeof p.safariBag?.razz === 'number' ? Math.max(0, p.safariBag.razz) : 1,
+    },
+    safariWildPool: Array.isArray(p.safariWildPool) ? p.safariWildPool : [],
+    safariOverworld: p.safariOverworld ?? {
+      area: 'grass',
+      roamingUids: [],
+      alertByUid: {},
+      fledUids: [],
+      berryCalmedUids: [],
+    },
+    pendingPreRunSupplies: Array.isArray(p.pendingPreRunSupplies) ? p.pendingPreRunSupplies : [],
     hubUpgrades: Array.isArray(p.hubUpgrades) ? p.hubUpgrades : [],
     hasClaimedInitialStarter: Boolean(p.hasClaimedInitialStarter),
     completedQuests: Array.isArray(p.completedQuests) ? p.completedQuests : [],
@@ -147,13 +164,17 @@ export class ProfileStore {
       nickname: nickname?.trim() || `训练家-${id.slice(-4).toUpperCase()}`,
       customTitle: '丰缘新星',
       isGuest: true,
-      money: 3000,
-      buildingSupplies: 25,
+      money: 1000,
+      buildingSupplies: 0,
       hubBerries: 0,
       pendingBerryHarvest: 0,
       pendingBerryRounds: 0,
       pokeblocks: { highIv: 0, shiny: 0 },
-      safariBalls: 5,
+      safariBalls: 3,
+      safariBag: { safari: 3, great: 0, ultra: 0, master: 0, razz: 1 },
+      safariWildPool: [],
+      safariOverworld: { area: 'grass', roamingUids: [], alertByUid: {}, fledUids: [], berryCalmedUids: [] },
+      pendingPreRunSupplies: [],
       completedQuests: [],
       claimedQuests: [],
       safariSpeciesIds: [],

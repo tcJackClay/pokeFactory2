@@ -44,8 +44,8 @@ import {
 import { GimmickIcon } from '../components/BattleIcons';
 import { ItemSprite } from '../components/ItemSprite';
 import { PokemonSprite } from '../components/PokemonSprite';
-import { SafariZoneMiniGame } from '../components/SafariZoneMiniGame';
 import { TownBakeryPanel } from '../components/TownBakeryPanel';
+import { TownMoveDojoPanel, TownPreRunSuppliesPanel } from '../components/TownGoldPanels';
 import { WfSegment } from '../components/WfUi';
 import { battleAudio } from '../utils/battleAudio';
 
@@ -78,6 +78,7 @@ interface TownPageProps {
   onLaunchConfigChange: (next: RunLaunchConfig) => void;
   onGoPcBox: () => void;
   onGoAdventure?: () => void;
+  onGoSafari?: () => void;
 }
 
 interface UpgradeBranchGroup {
@@ -109,6 +110,7 @@ export function TownPage({
   onProfileUpdated,
   onGoPcBox,
   onGoAdventure,
+  onGoSafari,
 }: TownPageProps) {
   const cardContainerRefs = useRef<Partial<Record<TownDistrictId, HTMLDivElement | null>>>({});
 
@@ -125,7 +127,8 @@ export function TownPage({
   const hubBerries = profile?.hubBerries ?? 0;
   const pendingBerryHarvest = profile?.pendingBerryHarvest ?? 0;
   const pendingBerryRounds = profile?.pendingBerryRounds ?? 0;
-  const safariBalls = profile?.safariBalls ?? 5;
+  const safariWildCount = profile?.safariWildPool?.length ?? 0;
+  const safariBalls = profile?.safariBag?.safari ?? profile?.safariBalls ?? 3;
   const builtSet = useMemo(() => new Set(profile?.hubUpgrades ?? []), [profile?.hubUpgrades]);
   const activeStyleId: TownStyleId = profile?.townStyle ?? 'wooden';
   const activeStyleMeta =
@@ -225,7 +228,7 @@ export function TownPage({
                   .filter(Boolean)
                   .join(' · ')
               : dist.id === 'safari_zone'
-                ? `原野球 ${safariBalls} · 捕猎小游戏${builtSet.has('hub_safari_legends') ? ' · 传说洞窟' : ''}`
+                ? `原野池 ${safariWildCount} 只 · 原野球 ${safariBalls}${builtSet.has('hub_safari_legends') ? ' · 传说洞窟' : ''}`
                 : dist.id === 'challenge_frontier'
                   ? `台座 ${unlockedGimmicks.length}/4 · 护符上限 ${maxStartCharms}`
                   : dist.id === 'daycare'
@@ -499,7 +502,7 @@ export function TownPage({
 
             {!interactive ? (
               <span className="font-pixel-num shrink-0 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                ◈{item.costSupplies} · ₽{item.costMoney}
+                ◈{item.costSupplies}
               </span>
             ) : isMaxed ? (
               <span className="flex shrink-0 items-center gap-1 rounded-full bg-[#e6faf7] px-2.5 py-1 text-[10px] font-black text-[#128a7e]">
@@ -516,8 +519,8 @@ export function TownPage({
                 }`}
               >
                 <span>{isBusy ? '升级中…' : '升级'}</span>
-                <span className="font-pixel-num text-[9px] font-bold opacity-95">
-                  ◈{item.costSupplies}·₽{item.costMoney}
+                <span className="font-pixel-num text-[9.5px] font-bold opacity-95">
+                  ◈{item.costSupplies}
                 </span>
               </button>
             )}
@@ -548,7 +551,24 @@ export function TownPage({
       );
     }
 
-    if (dist.id === 'safari_zone' || dist.id === 'daycare') {
+    if (dist.id === 'safari_zone') {
+      return (
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-[11px]">
+          <span className="font-bold text-[#14998c]">原野放归池 {safariWildCount} 只</span>
+          {onGoSafari && (
+            <button
+              type="button"
+              onClick={onGoSafari}
+              className="wf-btn wf-btn-emerald h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
+            >
+              前往原野区 ›
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    if (dist.id === 'daycare') {
       return (
         <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-[11px]">
           <span className="font-bold text-[#14998c]">已生效：{dist.summaryLine}</span>
@@ -748,35 +768,51 @@ export function TownPage({
 
             <div className="mt-1.5 flex items-center justify-between gap-1.5">
               {dist.status === 'BUILT' ? (
-                <button
-                  type="button"
-                  onClick={() => toggleExpandCard(dist.id)}
-                  className={`wf-btn !rounded-lg px-3 py-1 text-[10.5px] ${
-                    isExpanded
-                      ? 'wf-btn-cyan'
-                      : dist.canUpgrade
-                        ? 'wf-btn-gold'
-                        : 'wf-btn-slate'
-                  }`}
-                >
-                  {isExpanded
-                    ? '收起'
-                    : dist.id === 'safari_zone'
-                      ? '去捕猎'
+                <div className="flex items-center gap-1.5">
+                  {dist.id === 'safari_zone' && onGoSafari && (
+                    <button
+                      type="button"
+                      onClick={onGoSafari}
+                      className="wf-btn wf-btn-emerald !rounded-lg px-2.5 py-1 text-[10.5px]"
+                    >
+                      去原野 ›
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => toggleExpandCard(dist.id)}
+                    className={`wf-btn !rounded-lg px-3 py-1 text-[10.5px] ${
+                      isExpanded
+                        ? 'wf-btn-cyan'
+                        : dist.canUpgrade
+                          ? 'wf-btn-gold'
+                          : 'wf-btn-slate'
+                    }`}
+                  >
+                    {isExpanded
+                      ? '收起'
                       : dist.id === 'berry_field' && pendingBerryHarvest > 0
                         ? `收果 +${pendingBerryHarvest}`
-                        : dist.id === 'market' && (builtSet.has('town_market_bakery') || builtSet.has('town_market_blender'))
-                          ? '烘焙/升级'
-                          : dist.canUpgrade
-                            ? '可升级'
-                            : isMaxed
-                              ? '已满级'
-                              : '升级方向'}
-                </button>
+                        : dist.id === 'market' &&
+                            (builtSet.has('town_market_bakery') ||
+                              builtSet.has('town_market_treats') ||
+                              builtSet.has('town_market_blender'))
+                          ? '培养/升级'
+                          : dist.id === 'town_square' && builtSet.has('hub_move_relearner')
+                            ? '道场/升级'
+                            : dist.id === 'marts'
+                              ? '补给/升级'
+                              : dist.canUpgrade
+                                ? '可升级'
+                                : isMaxed
+                                  ? '已满级'
+                                  : '升级方向'}
+                  </button>
+                </div>
               ) : dist.status === 'BUILDABLE' ? (
                 <>
                   <span className="font-pixel-num text-[10.5px] font-black text-[#e0760c]">
-                    ◈{dist.costSupplies} · ₽{dist.costMoney}
+                    ◈{dist.costSupplies} 建材
                   </span>
                   <button
                     type="button"
@@ -816,12 +852,21 @@ export function TownPage({
 
             {dist.status === 'BUILT' && (() => {
               const hasInteractiveUse =
-                dist.id === 'safari_zone' ||
+                (dist.id === 'town_square' && builtSet.has('hub_move_relearner')) ||
+                dist.id === 'marts' ||
                 (dist.id === 'market' &&
-                  (builtSet.has('town_market_bakery') || builtSet.has('town_market_blender')));
+                  (builtSet.has('town_market_bakery') ||
+                    builtSet.has('town_market_treats') ||
+                    builtSet.has('town_market_blender')));
               const activeSubTab = hasInteractiveUse
                 ? (districtSubTab[dist.id] ?? 'use')
                 : 'upgrade';
+              const useTabLabel =
+                dist.id === 'town_square'
+                  ? '招式道场 (₽)'
+                  : dist.id === 'marts'
+                    ? '携行补给 (₽)'
+                    : '个体培养 (₽)';
 
               return (
                 <div className="flex flex-col gap-2">
@@ -835,23 +880,27 @@ export function TownPage({
                       options={[
                         {
                           id: 'use',
-                          label: dist.id === 'safari_zone' ? '原野捕猎' : '烘焙/搅拌',
+                          label: useTabLabel,
                           activeTone: 'emerald',
                         },
                         {
                           id: 'upgrade',
-                          label: `升级 (${dist.builtCount}/${dist.totalCount})`,
+                          label: `建筑升级 (${dist.builtCount}/${dist.totalCount})`,
                           activeTone: 'gold',
                         },
                       ]}
                     />
                   )}
 
-                  {activeSubTab === 'use' && dist.id === 'safari_zone' && profile ? (
-                    <SafariZoneMiniGame
+                  {activeSubTab === 'use' && dist.id === 'town_square' && profile ? (
+                    <TownMoveDojoPanel
                       profile={profile}
                       onProfileUpdated={onProfileUpdated}
-                      onGoPcBox={onGoPcBox}
+                    />
+                  ) : activeSubTab === 'use' && dist.id === 'marts' && profile ? (
+                    <TownPreRunSuppliesPanel
+                      profile={profile}
+                      onProfileUpdated={onProfileUpdated}
                     />
                   ) : activeSubTab === 'use' && dist.id === 'market' && profile ? (
                     <TownBakeryPanel
@@ -878,15 +927,7 @@ export function TownPage({
                       }`}
                     >
                       <Hammer className="h-3.5 w-3.5" />
-                      {supplies}/{dist.costSupplies}
-                    </span>
-                    <span
-                      className={`flex items-center gap-1 ${
-                        money >= dist.costMoney ? 'text-[#14998c]' : 'text-[#e11d48]'
-                      }`}
-                    >
-                      <Coins className="h-3.5 w-3.5" />
-                      ₽{dist.costMoney}
+                      建材 {supplies}/{dist.costSupplies}
                     </span>
                   </div>
                   <button

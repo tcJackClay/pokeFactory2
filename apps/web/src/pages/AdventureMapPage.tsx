@@ -253,12 +253,15 @@ export function AdventureMapPage({
 
   const starterPool = useMemo(() => {
     const shinySet = new Set(profile?.shinySafariSpeciesIds ?? []);
-    const monBySpecies = new Map((profile?.safariMons ?? []).map((m) => [m.speciesId, m]));
+    const pcMons = profile?.safariMons ?? [];
+    const monBySpecies = new Map(pcMons.map((m) => [m.speciesId, m]));
     const orderedIds: string[] = [];
     const existing = new Set<string>();
 
-    // Authentic Emerald Rogue Safari: ONLY species claimed in Prof Lab or caught in runs
-    for (const sp of profile?.safariSpeciesIds ?? []) {
+    // Authentic Emerald Rogue PC Box: ONLY starter + individuals caught in Safari Zone (legacy fallback if safariMons empty)
+    const sourceIds =
+      pcMons.length > 0 ? pcMons.map((m) => m.speciesId) : (profile?.safariSpeciesIds ?? []);
+    for (const sp of sourceIds) {
       if (!existing.has(sp)) {
         existing.add(sp);
         orderedIds.push(sp);
@@ -470,7 +473,11 @@ export function AdventureMapPage({
 
   const handleAbandonRun = async () => {
     if (!profile) return;
-    await fetch(`/api/runs/${profile.id}/abandon`, { method: 'POST' });
+    const res = await fetch(`/api/runs/${profile.id}/abandon`, { method: 'POST' });
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.profile) {
+      onProfileChange(data.profile);
+    }
     setRun(null);
     setSelectableNodeIds([]);
     setSelectedNode(null);
@@ -2801,6 +2808,11 @@ export function AdventureMapPage({
                     {labDexRulesUnlocked && launchConfig.overLevel && (
                       <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[10px] font-black text-[#b45309]">
                         允许超限
+                      </span>
+                    )}
+                    {(profile?.pendingPreRunSupplies?.length ?? 0) > 0 && (
+                      <span className="rounded-full bg-[#ff9421]/18 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
+                        携行补给 ×{profile?.pendingPreRunSupplies?.length}
                       </span>
                     )}
                   </div>

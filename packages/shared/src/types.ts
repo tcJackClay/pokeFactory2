@@ -120,9 +120,45 @@ export type HubUpgradeId =
 
 export type SafariZoneArea = 'grass' | 'legends_cave';
 
+export type SafariBallKind = 'safari' | 'great' | 'ultra' | 'master';
+
+export type SafariShopItemKind = SafariBallKind | 'razz';
+
+export type TownPreRunSupplyId = 'quick_balls' | 'super_potions' | 'coin_case' | 'random_held';
+
 export type BakeryTreatId = 'cupcake' | 'pie' | 'weaken_tea';
 
 export type PokeblockKind = 'high_iv' | 'shiny';
+
+export interface SafariWildPoolEntry {
+  uid: string;
+  speciesId: string;
+  dexNum: number;
+  name: string;
+  nature: string;
+  ability: string;
+  ivs: StatBlock;
+  shiny: boolean;
+  isLegendary: boolean;
+  priority: number;
+  caughtAt: string;
+}
+
+export interface SafariBagState {
+  safari: number;
+  great: number;
+  ultra: number;
+  master: number;
+  razz: number;
+}
+
+export interface SafariOverworldSession {
+  area: SafariZoneArea;
+  roamingUids: string[];
+  alertByUid?: Record<string, number>;
+  fledUids?: string[];
+  berryCalmedUids?: string[];
+}
 
 export interface SafariRoamMon {
   id: string;
@@ -197,6 +233,7 @@ export interface SafariMonRecord {
   shiny: boolean;
   pokeball: PokeballId;
   isLegendary: boolean;
+  customMoveIds?: string[];
   caughtAt: string;
 }
 
@@ -212,7 +249,11 @@ export interface PlayerProfile {
   pendingBerryRounds?: number;
   pokeblocks?: { highIv: number; shiny: number };
   safariBalls?: number;
+  safariBag?: SafariBagState;
+  safariWildPool?: SafariWildPoolEntry[];
+  safariOverworld?: SafariOverworldSession;
   safariSession?: SafariSessionState;
+  pendingPreRunSupplies?: TownPreRunSupplyId[];
   hubUpgrades?: HubUpgradeId[];
   townDistricts?: TownDistrictId[];
   townStyle?: TownStyleId;

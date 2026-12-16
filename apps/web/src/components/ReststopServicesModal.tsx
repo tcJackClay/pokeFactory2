@@ -45,8 +45,14 @@ export function ReststopServicesModal({
   const partyFull = run.party.length >= maxParty;
 
   const safariChoices = useMemo(() => {
-    const ids = Array.from(new Set(profile.safariSpeciesIds ?? []));
-    const shinySet = new Set(profile.shinySafariSpeciesIds ?? []);
+    const pcMons = profile.safariMons ?? [];
+    const ids = Array.from(
+      new Set(pcMons.length > 0 ? pcMons.map((m) => m.speciesId) : (profile.safariSpeciesIds ?? []))
+    );
+    const shinySet = new Set([
+      ...(profile.shinySafariSpeciesIds ?? []),
+      ...pcMons.filter((m) => m.shiny).map((m) => m.speciesId),
+    ]);
     return ids.map((id) => {
       const dex = getDexSpeciesById(id);
       return {

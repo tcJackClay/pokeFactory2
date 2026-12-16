@@ -136,15 +136,15 @@ export function calculatePostRunHubRewards(
   let buildingSuppliesAwarded = 0;
 
   if (isVictory) {
-    hubMoneyAwarded = Math.min(50000, 5000 + effectiveSteps * difficultyRate);
-    buildingSuppliesAwarded = 15 + Math.min(6, (run.victoryLapCount ?? 0) * 2);
+    hubMoneyAwarded = Math.min(50000, 6000 + effectiveSteps * difficultyRate);
+    buildingSuppliesAwarded = 20 + Math.min(8, (run.victoryLapCount ?? 0) * 3);
   } else if (effectiveSteps >= 1 || run.badges >= 1) {
     // Mid-run wipeout reward proportional to cleared rooms & difficulty (no suicide-farming at 0 progress)
-    hubMoneyAwarded = Math.min(25000, effectiveSteps * difficultyRate + run.badges * 250);
+    hubMoneyAwarded = Math.min(25000, effectiveSteps * difficultyRate + run.badges * 300);
     if (run.badges >= 1 || effectiveSteps >= 2) {
       buildingSuppliesAwarded = Math.min(
-        12,
-        Math.max(1, run.badges + Math.floor(effectiveSteps / 4))
+        14,
+        Math.max(2, run.badges * 2 + Math.floor(effectiveSteps / 5))
       );
     }
   }
@@ -156,12 +156,6 @@ export function calculatePostRunHubRewards(
     buildingSuppliesAwarded = Math.round(buildingSuppliesAwarded * 1.3);
   }
 
-  const safariBallsAwarded = isVictory
-    ? 8
-    : effectiveSteps >= 1 || run.badges >= 1
-      ? Math.min(8, Math.max(3, 2 + run.badges + Math.floor(effectiveSteps / 5)))
-      : 0;
-
   return {
     isVictory,
     roomsCleared,
@@ -171,7 +165,6 @@ export function calculatePostRunHubRewards(
     hubMoneyAwarded,
     buildingSuppliesAwarded,
     ...(hasEnemyGimmickBonus ? { enemyGimmickBonus: true } : {}),
-    ...(safariBallsAwarded > 0 ? { safariBallsAwarded } : {}),
     score,
     settledAt: new Date().toISOString(),
   };

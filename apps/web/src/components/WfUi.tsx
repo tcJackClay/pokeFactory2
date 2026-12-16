@@ -156,6 +156,22 @@ export function WfNavIcon({ id, active }: { id: NavTab; active: boolean }) {
           />
         </svg>
       );
+    case 'safari':
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          className="h-4 w-4"
+          fill="none"
+          stroke={stroke}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <circle cx="12" cy="12" r="8" />
+          <path d="M4.2 12h5.3M14.5 12h5.3" />
+          <circle cx="12" cy="12" r="2.5" fill={accent} />
+        </svg>
+      );
     case 'pc':
       return (
         <svg

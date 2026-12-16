@@ -17,6 +17,11 @@ import {
   RogueBattleSession,
 } from '../packages/battle-adapter/src/index.js';
 import {
+  HUB_UPGRADES_CATALOG,
+  SAFARI_REFRESH_COST,
+  SAFARI_SHOP_CATALOG,
+  TOWN_DISTRICTS_CATALOG,
+  TOWN_PRERUN_SUPPLIES_CATALOG,
   buildReststopShopItems,
   calculatePostRunHubRewards,
   calculateRunScore,
@@ -775,10 +780,43 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
     assert.equal(normalSettle.enemyGimmickBonus, undefined);
     assert.equal(boostedSettle.enemyGimmickBonus, true);
     assert.equal(boostedSettle.hubMoneyAwarded, Math.round(normalSettle.hubMoneyAwarded * 1.3));
-    assert.equal(
-      boostedSettle.buildingSuppliesAwarded,
-      Math.round(normalSettle.buildingSuppliesAwarded * 1.3)
+    assert.equal(boostedSettle.buildingSuppliesAwarded, Math.round(normalSettle.buildingSuppliesAwarded * 1.3));
+    assert.equal(boostedSettle.safariBallsAwarded ?? 0, 0);
+  });
+
+  test('Dual-currency town curve: buildings cost 0 Gold (long-term Supplies curve) & new guest starts at 0 Supplies / 1000 Gold', () => {
+    for (const d of TOWN_DISTRICTS_CATALOG) {
+      assert.equal(d.costMoney, 0, `District ${d.id} must cost 0 Gold (Supplies only)`);
+    }
+    for (const u of HUB_UPGRADES_CATALOG) {
+      assert.equal(u.costMoney, 0, `Upgrade ${u.id} must cost 0 Gold (Supplies only)`);
+    }
+    const totalSupplies =
+      TOWN_DISTRICTS_CATALOG.reduce((sum, d) => sum + d.costSupplies, 0) +
+      HUB_UPGRADES_CATALOG.reduce((sum, u) => sum + u.costSupplies, 0);
+    assert.ok(
+      totalSupplies >= 300 && totalSupplies <= 450,
+      `Expected ~394 total supplies curve for 20-25 runs, got ${totalSupplies}`
     );
-    assert.equal(boostedSettle.safariBallsAwarded, 8);
+
+    // Safari Gold shop & Town pre-run supplies catalog sanity
+    assert.equal(SAFARI_REFRESH_COST, 300);
+    assert.ok(SAFARI_SHOP_CATALOG.some((s) => s.id === 'safari' && s.price === 150 && s.bundlePrice === 650));
+    assert.ok(SAFARI_SHOP_CATALOG.some((s) => s.id === 'master' && s.price === 8000));
+    assert.equal(TOWN_PRERUN_SUPPLIES_CATALOG.length, 4);
+
+    // Fresh guest profile starts at 0 Supplies, 1000 Gold, starter Safari bag, empty wild pool
+    const store = new ProfileStore(':memory:');
+    try {
+      const p = store.createGuest('EconomyCurveTester');
+      assert.equal(p.buildingSupplies, 0);
+      assert.equal(p.money, 1000);
+      assert.equal(p.safariBag?.safari, 3);
+      assert.equal(p.safariBag?.razz, 1);
+      assert.deepEqual(p.safariWildPool, []);
+      assert.deepEqual(p.pendingPreRunSupplies, []);
+    } finally {
+      store.close();
+    }
   });
 });
