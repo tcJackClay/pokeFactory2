@@ -98,6 +98,7 @@ export interface BattleConfig {
   activeCharms?: string[];
   activeCurses?: string[];
   enabledGimmicks?: BattleGimmickId[];
+  enemyGimmicksEnabled?: boolean; // Plan A: only true when player opts into high-bounty enemy gimmicks toggle
   isKeyBattle?: boolean; // Rival / Boss / Hideout / Legend (GBA Dynamax activation scope)
   battleSeed?: string; // Deterministic seed for Dynamax vs Tera coin-flip when both held
   formatId?: string;

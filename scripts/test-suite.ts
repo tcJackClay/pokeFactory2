@@ -18,18 +18,23 @@ import {
 } from '../packages/battle-adapter/src/index.js';
 import {
   buildReststopShopItems,
+  calculatePostRunHubRewards,
   calculateRunScore,
   createInitialRunBag,
   evaluateQuestUnlocks,
   generateStagePath,
+  getBerryYieldPerRound,
   getBountyMultiplier,
   getHubShopDiscount,
   getHubStartMoneyBonus,
   getMaxFlaskCharges,
   getMaxPartySize,
+  getReststopShelfUnlocks,
   getShopPriceMultiplier,
   getTownDistrictStatus,
+  getUnlockedGimmicks,
   isCampaignsUnlocked,
+  isDoublesUnlocked,
   isHardDifficultyUnlocked,
   isHealingFlaskUnlocked,
   isLabDexRulesUnlocked,
@@ -643,18 +648,34 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
 
   test('Progressive unlock gates (difficulty, campaigns, dex/rules, 2-tier flask) & base perks compute accurately', () => {
     assert.equal(isHardDifficultyUnlocked([]), false);
+    assert.equal(isDoublesUnlocked([]), false);
     assert.equal(isCampaignsUnlocked([]), false);
     assert.equal(isLabDexRulesUnlocked([]), false);
     assert.equal(isHardDifficultyUnlocked(['town_square_school']), true);
+    assert.equal(isDoublesUnlocked(['town_square_school']), true);
     assert.equal(isCampaignsUnlocked(['town_square_school']), false);
     assert.equal(isCampaignsUnlocked(['town_square_school', 'town_square_campaigns']), true);
     assert.equal(isLabDexRulesUnlocked(['town_lab_dex_rules']), true);
 
+    // Progressive Healing Flask capped strictly at 3 charges
     assert.equal(isHealingFlaskUnlocked([]), false);
-    assert.equal(getMaxFlaskCharges([]), 3);
+    assert.equal(getMaxFlaskCharges([]), 0);
     assert.equal(isHealingFlaskUnlocked(['town_berry_flask']), true);
-    assert.equal(getMaxFlaskCharges(['town_berry_flask']), 3);
-    assert.equal(getMaxFlaskCharges(['town_berry_flask', 'town_berry_flask_plus']), 4);
+    assert.equal(getMaxFlaskCharges(['town_berry_flask']), 1);
+    assert.equal(getMaxFlaskCharges(['town_berry_flask', 'town_berry_flask_plus']), 2);
+    assert.equal(
+      getMaxFlaskCharges(['town_berry_flask', 'town_berry_flask_plus', 'town_berry_flask_max']),
+      3
+    );
+
+    // Unified Berry Field yield per cleared stage round
+    assert.equal(getBerryYieldPerRound([], []), 0);
+    assert.equal(getBerryYieldPerRound(['berry_field'], []), 3);
+    assert.equal(getBerryYieldPerRound(['berry_field'], ['town_berry_harvest']), 6);
+    assert.equal(
+      getBerryYieldPerRound(['berry_field'], ['town_berry_harvest', 'town_berry_harvest_plus']),
+      10
+    );
 
     assert.equal(getHubShopDiscount([], []), 1);
     assert.equal(getHubShopDiscount(['marts'], []), 0.95);
@@ -662,6 +683,102 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
 
     assert.equal(getHubStartMoneyBonus([], []), 0);
     assert.equal(getHubStartMoneyBonus(['market'], []), 200);
-    assert.equal(getHubStartMoneyBonus(['market'], ['hub_market_bank', 'town_market_blender']), 1400);
+    assert.equal(getHubStartMoneyBonus(['market'], ['hub_market_bank']), 1000);
+
+    // Plan A individual Frontier gimmick pedestals
+    assert.deepEqual(getUnlockedGimmicks([]), []);
+    assert.deepEqual(getUnlockedGimmicks(['frontier_gimmick_mega', 'frontier_gimmick_tera']), [
+      'mega',
+      'tera',
+    ]);
+  });
+
+  test('Reststop shelves progressively gate by Marts/Market upgrades & exclude Bottle Cap (王冠特训)', () => {
+    const emptyShelf = getReststopShelfUnlocks([]);
+    const lockedDaycare = buildReststopShopItems('DAYCARE', 'LOCK-SEED', 1, 5, false, false, {
+      shelfUnlocks: emptyShelf,
+    });
+    const lockedFull = buildReststopShopItems('FULL', 'LOCK-SEED', 1, 5, false, false, {
+      shelfUnlocks: emptyShelf,
+    });
+
+    // Authentic GBA: no in-run Bottle Cap / 王冠特训 anywhere
+    assert.equal(lockedDaycare.some((i) => i.id === 'daycare_iv_boost'), false);
+    assert.equal(lockedFull.some((i) => i.id === 'daycare_iv_boost'), false);
+    // Without upgrades: no TMs, no Held Items, no Mints, no Special Balls, no Full Restore
+    assert.equal(lockedFull.some((i) => i.category === 'tm'), false);
+    assert.equal(lockedFull.some((i) => i.category === 'held_item'), false);
+    assert.equal(lockedDaycare.some((i) => i.meta?.daycareAction === 'mint'), false);
+    assert.equal(lockedFull.some((i) => i.itemKey === 'quick-ball'), false);
+    assert.equal(lockedFull.some((i) => i.itemKey === 'full-restore'), false);
+
+    // With upgrades built: shelves unlock cleanly
+    const fullShelf = getReststopShelfUnlocks([
+      'hub_marts_stock',
+      'town_marts_pokeballs',
+      'town_marts_tms',
+      'town_marts_tms_plus',
+      'town_marts_held',
+      'town_market_treats',
+    ]);
+    const unlockedFull = buildReststopShopItems('FULL', 'UNLOCK-SEED', 1, 5, true, true, {
+      shelfUnlocks: fullShelf,
+    });
+    assert.equal(unlockedFull.some((i) => i.id === 'daycare_iv_boost'), false);
+    assert.equal(unlockedFull.some((i) => i.category === 'tm'), true);
+    assert.equal(unlockedFull.some((i) => i.category === 'held_item'), true);
+    assert.equal(unlockedFull.some((i) => i.meta?.daycareAction === 'mint'), true);
+    assert.equal(unlockedFull.some((i) => i.itemKey === 'quick-ball'), true);
+    assert.equal(unlockedFull.some((i) => i.itemKey === 'full-restore'), true);
+  });
+
+  test('Plan A Enemy Gimmicks toggle grants +30% settlement rewards only when enabled', () => {
+    const baseRun: RunState = {
+      id: 'run_plan_a',
+      profileId: 'p_test',
+      seed: 'PLAN-A',
+      status: 'VICTORY',
+      stage: 12,
+      badges: 8,
+      levelCap: 100,
+      difficulty: 'AVERAGE',
+      battleFormat: 'SINGLES',
+      campaignId: 'standard',
+      activeCharms: [],
+      activeCurses: [],
+      enabledGimmicks: ['mega'],
+      enemyGimmicksEnabled: false,
+      money: 2000,
+      party: [],
+      bag: createInitialRunBag(),
+      nodes: [],
+      currentNodeId: null,
+      completedNodeIds: [],
+      stats: {
+        battlesWon: 20,
+        monsCaught: 5,
+        shinyCaught: 0,
+        legendsCaught: 0,
+        faintedCount: 0,
+        roomsCleared: 30,
+      },
+      startedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    const normalSettle = calculatePostRunHubRewards(baseRun, true, 10000);
+    const boostedSettle = calculatePostRunHubRewards(
+      { ...baseRun, enemyGimmicksEnabled: true },
+      true,
+      10000
+    );
+    assert.equal(normalSettle.enemyGimmickBonus, undefined);
+    assert.equal(boostedSettle.enemyGimmickBonus, true);
+    assert.equal(boostedSettle.hubMoneyAwarded, Math.round(normalSettle.hubMoneyAwarded * 1.3));
+    assert.equal(
+      boostedSettle.buildingSuppliesAwarded,
+      Math.round(normalSettle.buildingSuppliesAwarded * 1.3)
+    );
+    assert.equal(boostedSettle.safariBallsAwarded, 8);
   });
 });

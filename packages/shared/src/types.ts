@@ -88,6 +88,9 @@ export type FrontierPedestalId = BattleGimmickId | 'healing_flask';
 export type HubUpgradeId =
   | 'hub_marts_stock'
   | 'town_marts_pokeballs'
+  | 'town_marts_pokeballs_plus'
+  | 'town_marts_tms'
+  | 'town_marts_tms_plus'
   | 'town_marts_held'
   | 'hub_daycare_partner'
   | 'hub_daycare_phone'
@@ -97,15 +100,64 @@ export type HubUpgradeId =
   | 'town_square_campaigns'
   | 'town_berry_flask'
   | 'town_berry_flask_plus'
+  | 'town_berry_flask_max'
   | 'town_berry_harvest'
+  | 'town_berry_harvest_plus'
   | 'hub_challenge_frontier'
+  | 'frontier_gimmick_mega'
+  | 'frontier_gimmick_zmove'
+  | 'frontier_gimmick_dynamax'
+  | 'frontier_gimmick_tera'
   | 'hub_market_bank'
+  | 'town_market_bakery'
+  | 'town_market_treats'
   | 'town_market_blender'
   | 'hub_safari_legends'
   | 'town_lab_dex_rules'
   | 'town_lab_starter_iv'
   | 'town_lab_starter_iv_plus'
   | 'town_lab_shiny_research';
+
+export type SafariZoneArea = 'grass' | 'legends_cave';
+
+export type BakeryTreatId = 'cupcake' | 'pie' | 'weaken_tea';
+
+export type PokeblockKind = 'high_iv' | 'shiny';
+
+export interface SafariRoamMon {
+  id: string;
+  speciesId: string;
+  dexNum: number;
+  name: string;
+  shiny: boolean;
+  isLegendary: boolean;
+  rarity: 'common' | 'rare' | 'pseudo' | 'legendary';
+  baseCatchRate: number;
+}
+
+export interface SafariActiveEncounter {
+  roamId: string;
+  speciesId: string;
+  dexNum: number;
+  name: string;
+  shiny: boolean;
+  isLegendary: boolean;
+  rarity: 'common' | 'rare' | 'pseudo' | 'legendary';
+  catchRate: number;
+  alertness: number;
+  baitUsed?: 'basic' | 'high_iv' | 'shiny';
+  guaranteedBestIvs: number;
+  turns: number;
+  status: 'ACTIVE' | 'CAUGHT' | 'FLED';
+  lastLogZh: string;
+  caughtRecord?: SafariMonRecord;
+}
+
+export interface SafariSessionState {
+  area: SafariZoneArea;
+  roamers: SafariRoamMon[];
+  activeEncounter?: SafariActiveEncounter | null;
+}
 
 export interface TownDistrictDefinition {
   id: TownDistrictId;
@@ -155,6 +207,12 @@ export interface PlayerProfile {
   isGuest: boolean;
   money: number;
   buildingSupplies: number;
+  hubBerries?: number;
+  pendingBerryHarvest?: number;
+  pendingBerryRounds?: number;
+  pokeblocks?: { highIv: number; shiny: number };
+  safariBalls?: number;
+  safariSession?: SafariSessionState;
   hubUpgrades?: HubUpgradeId[];
   townDistricts?: TownDistrictId[];
   townStyle?: TownStyleId;

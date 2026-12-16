@@ -47,6 +47,10 @@ export interface RunSettlementSummary {
   difficultyRate: number;
   hubMoneyAwarded: number;
   buildingSuppliesAwarded: number;
+  enemyGimmickBonus?: boolean;
+  berryRoundsMatured?: number;
+  berriesMatured?: number;
+  safariBallsAwarded?: number;
   score: number;
   settledAt: string;
 }
@@ -109,7 +113,8 @@ export interface RunState {
   activeCharms: string[];
   activeCurses: string[];
   enabledGimmicks?: BattleGimmickId[]; // GBA Challenge Frontier pedestals: mega / zmove / dynamax / tera
-  healingFlaskEnabled?: boolean; // GBA ITEM_HEALING_FLASK challenge toggle (off = key-battle auto-heal, on = 3-charge flask)
+  enemyGimmicksEnabled?: boolean; // Plan A optional high-bounty toggle: bosses also use unlocked gimmicks (+30% hub rewards)
+  healingFlaskEnabled?: boolean; // GBA ITEM_HEALING_FLASK challenge toggle (off = key-battle auto-heal, on = progressive flask)
   money: number;
   party: RogueMonInstance[];
   bag: RunBag;
@@ -144,6 +149,7 @@ export interface RunLaunchConfig {
   selectedCharms: string[];
   selectedCurses: string[];
   enabledGimmicks?: BattleGimmickId[];
+  enemyGimmicksEnabled?: boolean;
   healingFlaskMode?: boolean;
   expAll: boolean;
   overLevel: boolean;
@@ -167,6 +173,7 @@ export interface StartRunRequest {
   activeCharms?: string[];
   activeCurses?: string[];
   enabledGimmicks?: BattleGimmickId[];
+  enemyGimmicksEnabled?: boolean;
   healingFlaskMode?: boolean;
   seed?: string;
 }

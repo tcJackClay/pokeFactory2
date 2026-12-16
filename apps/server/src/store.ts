@@ -31,6 +31,23 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
   return {
     ...p,
     customTitle: p.customTitle ?? '丰缘新星',
+    hubBerries: typeof p.hubBerries === 'number' && Number.isFinite(p.hubBerries) ? Math.max(0, p.hubBerries) : 0,
+    pendingBerryHarvest:
+      typeof p.pendingBerryHarvest === 'number' && Number.isFinite(p.pendingBerryHarvest)
+        ? Math.max(0, p.pendingBerryHarvest)
+        : 0,
+    pendingBerryRounds:
+      typeof p.pendingBerryRounds === 'number' && Number.isFinite(p.pendingBerryRounds)
+        ? Math.max(0, Math.min(5, p.pendingBerryRounds))
+        : 0,
+    pokeblocks: {
+      highIv: typeof p.pokeblocks?.highIv === 'number' ? Math.max(0, p.pokeblocks.highIv) : 0,
+      shiny: typeof p.pokeblocks?.shiny === 'number' ? Math.max(0, p.pokeblocks.shiny) : 0,
+    },
+    safariBalls:
+      typeof p.safariBalls === 'number' && Number.isFinite(p.safariBalls)
+        ? Math.max(0, Math.min(20, p.safariBalls))
+        : 5,
     hubUpgrades: Array.isArray(p.hubUpgrades) ? p.hubUpgrades : [],
     hasClaimedInitialStarter: Boolean(p.hasClaimedInitialStarter),
     completedQuests: Array.isArray(p.completedQuests) ? p.completedQuests : [],
@@ -132,6 +149,11 @@ export class ProfileStore {
       isGuest: true,
       money: 3000,
       buildingSupplies: 25,
+      hubBerries: 0,
+      pendingBerryHarvest: 0,
+      pendingBerryRounds: 0,
+      pokeblocks: { highIv: 0, shiny: 0 },
+      safariBalls: 5,
       completedQuests: [],
       claimedQuests: [],
       safariSpeciesIds: [],

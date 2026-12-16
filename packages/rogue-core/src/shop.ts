@@ -1,4 +1,5 @@
 import type { BattleGimmickId, NodeEventOption, RunBag, ShopItemDefinition } from '@rogue/shared';
+import type { ReststopShelfUnlocks } from './hubUpgrades.js';
 import {
   HELD_ITEMS_CATALOG,
   MEGA_STONES_CATALOG,
@@ -159,6 +160,7 @@ export interface ReststopGimmickShopContext {
   enabledGimmicks?: BattleGimmickId[];
   partySpeciesIds?: string[];
   partyMoveTypes?: string[];
+  shelfUnlocks?: Partial<ReststopShelfUnlocks>;
 }
 
 export function buildReststopShopItems(
@@ -175,7 +177,16 @@ export function buildReststopShopItems(
 
   const healCenter = RESTSTOP_SHOP_ITEMS[0];
 
-  // Authentic GBA Poké Ball unlock curve (rogue_controller.c:8419-8431)
+  const shelf = gimmickCtx?.shelfUnlocks;
+  const allowGeneralStock = shelf ? Boolean(shelf.generalStock) : true;
+  const allowSpecialBalls = shelf ? Boolean(shelf.specialBalls) : true;
+  const allowTms = shelf ? Boolean(shelf.tms) : true;
+  const allowHighTms = shelf ? Boolean(shelf.highTms) : true;
+  const allowHeldItems = shelf ? Boolean(shelf.heldItems) : true;
+  const allowMints = shelf ? Boolean(shelf.mints) : true;
+
+  // Authentic GBA Poké Ball unlock curve (rogue_controller.c:8419-8431) + Marts PokéBall Shop gate
+  const SPECIAL_BALL_KEYS = new Set(['quick-ball', 'dusk-ball', 'timer-ball']);
   const maxBallPrice =
     stage <= 0
       ? hasMartUpgrade
@@ -187,62 +198,67 @@ export function buildReststopShopItems(
           ? 1000
           : 99999;
   const coreBalls = RESTSTOP_SHOP_ITEMS.filter(
-    (i) => i.category === 'ball' && i.price <= maxBallPrice
+    (i) =>
+      i.category === 'ball' &&
+      i.price <= maxBallPrice &&
+      (allowSpecialBalls || !SPECIAL_BALL_KEYS.has(i.itemKey))
   );
 
-  // Authentic GBA Medicine unlock curve: maxPriceRange = 300 + stage * 400 (rogue_controller.c:8401-8404)
+  // Authentic GBA Medicine unlock curve: maxPriceRange = 300 + stage * 400 + Marts General Stock gate
+  const ADVANCED_HEAL_KEYS = new Set(['full-restore', 'revive', 'max-ether']);
   const maxHealPrice = 300 + stage * 400 + (hasMartUpgrade ? 200 : 0);
   const coreHeals = RESTSTOP_SHOP_ITEMS.filter(
-    (i) => i.category === 'heal' && (i.price <= maxHealPrice || i.id === 'heal_potion')
+    (i) =>
+      i.category === 'heal' &&
+      (i.price <= maxHealPrice || i.id === 'heal_potion') &&
+      (allowGeneralStock || !ADVANCED_HEAL_KEYS.has(i.itemKey))
   );
 
-  // Stage-scaled tactical held items & TMs (budget early -> full competitive stock mid/late)
+  // Stage-scaled tactical held items & TMs gated by Marts upgrades
   const maxHeldPrice = stage <= 1 ? 1100 : stage <= 3 ? 1600 : 99999;
   const stageHeldCatalog = HELD_ITEMS_CATALOG.filter((it) => it.price <= maxHeldPrice);
   const heldPool = stageHeldCatalog.length >= 4 ? stageHeldCatalog : HELD_ITEMS_CATALOG;
-  const heldPicks = deterministicShuffle(heldPool, `${seed}-held`).map<ShopItemDefinition>((it) => ({
-    id: `held_${it.id}`,
-    category: 'held_item',
-    itemKey: it.id,
-    nameZh: it.nameZh,
-    descZh: it.descZh,
-    price: scalePrice(it.price),
-    ...(it.usageMode ? { meta: { usageMode: it.usageMode } } : {}),
-  }));
+  const heldPicks = allowHeldItems
+    ? deterministicShuffle(heldPool, `${seed}-held`).map<ShopItemDefinition>((it) => ({
+        id: `held_${it.id}`,
+        category: 'held_item',
+        itemKey: it.id,
+        nameZh: it.nameZh,
+        descZh: it.descZh,
+        price: scalePrice(it.price),
+        ...(it.usageMode ? { meta: { usageMode: it.usageMode } } : {}),
+      }))
+    : [];
 
-  const maxTmPrice = stage <= 1 ? 1000 : stage <= 3 ? 1500 : 99999;
+  const maxTmPrice = !allowHighTms ? 1200 : stage <= 1 ? 1000 : stage <= 3 ? 1500 : 99999;
   const stageTmCatalog = TM_CATALOG.filter((tm) => tm.price <= maxTmPrice);
   const tmPool = stageTmCatalog.length >= 4 ? stageTmCatalog : TM_CATALOG;
-  const tmPicks = deterministicShuffle(tmPool, `${seed}-tm`).map<ShopItemDefinition>((tm) => ({
-    id: `tm_${tm.moveId}`,
-    category: 'tm',
-    itemKey: tm.moveId,
-    nameZh: tm.nameZh,
-    descZh: tm.descZh,
-    price: scalePrice(tm.price),
-    meta: { moveType: tm.type, movePower: tm.power },
-  }));
+  const tmPicks = allowTms
+    ? deterministicShuffle(tmPool, `${seed}-tm`).map<ShopItemDefinition>((tm) => ({
+        id: `tm_${tm.moveId}`,
+        category: 'tm',
+        itemKey: tm.moveId,
+        nameZh: tm.nameZh,
+        descZh: tm.descZh,
+        price: scalePrice(tm.price),
+        meta: { moveType: tm.type, movePower: tm.power },
+      }))
+    : [];
 
-  const mintPicks = deterministicShuffle(NATURE_MINTS_CATALOG, `${seed}-mint`).map<ShopItemDefinition>((mt) => ({
-    id: `daycare_mint_${mt.nature.toLowerCase()}`,
-    category: 'daycare',
-    itemKey: mt.nature,
-    nameZh: mt.nameZh,
-    descZh: mt.descZh,
-    price: scalePrice(mt.price),
-    meta: { natureName: mt.nature, daycareAction: 'mint' },
-  }));
+  const mintPicks = allowMints
+    ? deterministicShuffle(NATURE_MINTS_CATALOG, `${seed}-mint`).map<ShopItemDefinition>((mt) => ({
+        id: `daycare_mint_${mt.nature.toLowerCase()}`,
+        category: 'daycare',
+        itemKey: mt.nature,
+        nameZh: mt.nameZh,
+        descZh: mt.descZh,
+        price: scalePrice(mt.price),
+        meta: { natureName: mt.nature, daycareAction: 'mint' },
+      }))
+    : [];
 
+  // Authentic GBA: IV enhancement happens out-of-run in the Bakery (no in-run Bottle Cap / 王冠特训!)
   const daycareServices: ShopItemDefinition[] = [
-    {
-      id: 'daycare_iv_boost',
-      category: 'daycare',
-      itemKey: 'iv_boost',
-      nameZh: '王冠特训',
-      descZh: '2 项未满个体值拉满 31',
-      price: scalePrice(1200),
-      meta: { daycareAction: 'iv_boost' },
-    },
     {
       id: 'daycare_level_cap',
       category: 'daycare',
@@ -399,7 +415,8 @@ export function buildReststopShopItems(
       ...(evoStoneItem ? [evoStoneItem] : []),
       ...heldPicks.slice(0, 3),
       ...tmPicks.slice(0, 3),
-      daycareServices[0],
+      ...daycareServices,
+      ...mintPicks.slice(0, 2),
       ...baseMapped(coreBalls),
       ...baseMapped(coreHeals),
     ];

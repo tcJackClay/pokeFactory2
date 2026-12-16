@@ -26,6 +26,8 @@ import {
 } from '@rogue/battle-adapter';
 import {
   advanceLevelOffsetAfterBattle,
+  BAKERY_TREATS_CATALOG,
+  BERRY_MAX_PENDING_ROUNDS,
   buildReststopShopItems,
   buildSpecialNodeEvent,
   calculatePostRunHubRewards,
@@ -40,6 +42,7 @@ import {
   CURSES_CATALOG,
   evaluateQuestUnlocks,
   generateStagePath,
+  getBerryYieldPerRound,
   getCampaignById,
   getCharacterCardById,
   getHeldItemMeta,
@@ -52,11 +55,13 @@ import {
   getMaxPartySize,
   getMaxStartCharms,
   getMegaStoneForSpecies,
+  getReststopShelfUnlocks,
   getSelectableNodeIds,
   getShopPriceMultiplier,
   getSoftLevelCap,
   getTownDistrictStatus,
   getTownDistrictById,
+  getUnlockedGimmicks,
   getZCrystalForType,
   GMAX_CAPABLE_SPECIES,
   hashSeed,
@@ -64,10 +69,16 @@ import {
   HELD_ITEMS_CATALOG,
   HUB_UPGRADES_CATALOG,
   isCampaignsUnlocked,
+  isDoublesUnlocked,
   isHardDifficultyUnlocked,
   isHealingFlaskUnlocked,
   isLabDexRulesUnlocked,
   isTownDistrictUnlocked,
+  POKEBLOCK_RECIPES_CATALOG,
+  RESTSTOP_DAYCARE_PHONE_PRICE,
+  RESTSTOP_MOVE_RELEARNER_PRICE,
+  SAFARI_BALL_BUY_PRICE,
+  SAFARI_MAX_BALLS,
   TOWN_DISTRICTS_CATALOG,
   TOWN_STYLES_CATALOG,
   updateWildChainState,
@@ -77,6 +88,7 @@ import {
   STARTER_MON_LEVEL,
   type AchievementUnlockNotice,
   type ApiHealthResponse,
+  type BakeryTreatId,
   type BattleGimmickId,
   type BattleReportRequest,
   type DifficultyPreset,
@@ -95,6 +107,7 @@ import {
   type HubUpgradeId,
   type LearnMoveRequest,
   type PlayerProfile,
+  type PokeblockKind,
   type RelearnMoveRequest,
   type ReorderPartyRequest,
   type RogueMonInstance,
@@ -107,11 +120,15 @@ import {
   type RouteWildSpot,
   type RunBag,
   type RunState,
+  type SafariActiveEncounter,
   type SafariMonRecord,
+  type SafariRoamMon,
+  type SafariZoneArea,
   type ShopBuyRequest,
   type ShrineContractData,
   type SignScoutReport,
   type StartRunRequest,
+  type StatBlock,
   type TownDistrictId,
   type TownStyleId,
   type UseBagHealRequest,
@@ -492,6 +509,392 @@ app.post<{ Params: { id: string }; Body: { upgradeId: HubUpgradeId } }>(
   }
 );
 
+// ==================== Out-of-Run Town Ecosystem: Berry Field, Bakery, Blender & Safari Zone Mini-Game ====================
+
+const SAFARI_PSEUDO_POOL = [
+  'dratini',
+  'larvitar',
+  'bagon',
+  'beldum',
+  'gible',
+  'deino',
+  'goomy',
+  'jangmoo',
+  'dreepy',
+  'frigibax',
+] as const;
+
+const SAFARI_LEGENDARY_POOL = [
+  'articuno',
+  'zapdos',
+  'moltres',
+  'raikou',
+  'entei',
+  'suicune',
+  'regirock',
+  'regice',
+  'registeel',
+  'latias',
+  'latios',
+  'kyogre',
+  'groudon',
+  'rayquaza',
+  'mewtwo',
+  'lugia',
+  'hooh',
+] as const;
+
+function rollSafariRoamers(profile: PlayerProfile, area: SafariZoneArea): SafariRoamMon[] {
+  const hasShinyResearch = hasHubUpgrade(profile.hubUpgrades, 'town_lab_shiny_research');
+  const shinyDenom = hasShinyResearch ? 14 : 28;
+  const roamers: SafariRoamMon[] = [];
+  const used = new Set<string>();
+
+  const ownedPool = (profile.safariSpeciesIds ?? []).filter((id) => Boolean(getDexSpeciesById(id)));
+  const grassPool =
+    ownedPool.length >= 3
+      ? ownedPool
+      : Array.from(new Set([...ownedPool, 'treecko', 'torchic', 'mudkip', 'ralts', 'eevee', 'pikachu']));
+
+  for (let i = 0; i < 3; i++) {
+    let spId = '';
+    let rarity: SafariRoamMon['rarity'] = 'common';
+    if (area === 'legends_cave') {
+      const wantLegend = profile.hallOfFameCount >= 1 && Math.random() < 0.4;
+      const srcPool = wantLegend ? SAFARI_LEGENDARY_POOL : SAFARI_PSEUDO_POOL;
+      const candidates = srcPool.filter((id) => !used.has(id) && Boolean(getDexSpeciesById(id)));
+      const pickPool = candidates.length > 0 ? candidates : srcPool;
+      spId = pickPool[Math.floor(Math.random() * pickPool.length)];
+      rarity = wantLegend ? 'legendary' : 'pseudo';
+    } else {
+      const candidates = grassPool.filter((id) => !used.has(id));
+      const pickPool = candidates.length > 0 ? candidates : grassPool;
+      spId = pickPool[Math.floor(Math.random() * pickPool.length)];
+      const dexCheck = getDexSpeciesById(spId);
+      rarity = isLegendaryOrMythicalSpecies(spId)
+        ? 'legendary'
+        : (dexCheck?.bst ?? 350) >= 500
+          ? 'rare'
+          : 'common';
+    }
+    const dex = getDexSpeciesById(spId);
+    if (!dex) continue;
+    used.add(dex.id);
+    const shiny = Math.floor(Math.random() * shinyDenom) === 0;
+    const baseCatchRate =
+      rarity === 'legendary' ? 28 : rarity === 'pseudo' ? 40 : rarity === 'rare' ? 48 : 58;
+    roamers.push({
+      id: `roam_${crypto.randomBytes(4).toString('hex')}`,
+      speciesId: dex.id,
+      dexNum: dex.num,
+      name: getSpeciesZh(dex.id, dex.name),
+      shiny,
+      isLegendary: isLegendaryOrMythicalSpecies(dex.id),
+      rarity,
+      baseCatchRate,
+    });
+  }
+  return roamers;
+}
+
+app.post<{ Params: { id: string } }>('/api/profile/:id/berry-harvest', async (req, reply) => {
+  const profile = store.get(req.params.id);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+  if (!isTownDistrictUnlocked(profile.townDistricts, profile.hubUpgrades, 'berry_field')) {
+    return reply.code(400).send({ error: '请先建造「树果田」' });
+  }
+  const pending = Math.max(0, profile.pendingBerryHarvest ?? 0);
+  if (pending <= 0) {
+    return reply.code(400).send({ error: '待收篮暂无成熟树果（每打通 1 个道馆阶段自动成熟 1 轮）' });
+  }
+  profile.hubBerries = (profile.hubBerries ?? 0) + pending;
+  profile.pendingBerryHarvest = 0;
+  profile.pendingBerryRounds = 0;
+  store.saveProfile(profile);
+  return { ok: true, harvested: pending, profile };
+});
+
+app.post<{
+  Params: { id: string };
+  Body: { monUid: string; stat: keyof StatBlock; treatId: BakeryTreatId };
+}>('/api/profile/:id/bakery/bake', async (req, reply) => {
+  const profile = store.get(req.params.id);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+  if (!hasHubUpgrade(profile.hubUpgrades, 'town_market_bakery')) {
+    return reply.code(400).send({ error: '请先在「城镇集市」建造「树果烘焙坊」' });
+  }
+  const { monUid, stat, treatId } = req.body ?? {};
+  const VALID_STATS: Array<keyof StatBlock> = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+  if (!VALID_STATS.includes(stat)) {
+    return reply.code(400).send({ error: '无效的能力项' });
+  }
+  const treat = BAKERY_TREATS_CATALOG.find((t) => t.id === treatId);
+  if (!treat) return reply.code(400).send({ error: '未知的烘焙点心' });
+
+  const mons = profile.safariMons ?? [];
+  const target = mons.find((m) => m.uid === monUid);
+  if (!target) return reply.code(404).send({ error: '未在电脑中找到该宝可梦' });
+
+  const currentVal = target.ivs[stat];
+  if (treat.deltaIv > 0 && currentVal >= 31) {
+    return reply.code(400).send({ error: '该项个体值已满 31，无需继续提升' });
+  }
+  if (treat.deltaIv < 0 && currentVal <= 0) {
+    return reply.code(400).send({ error: '该项个体值已为 0' });
+  }
+  if ((profile.hubBerries ?? 0) < treat.berryCost) {
+    return reply.code(400).send({ error: `树果不足（需要 ${treat.berryCost} 颗树果）` });
+  }
+  if (profile.money < treat.moneyCost) {
+    return reply.code(400).send({ error: `资金不足（需要 ₽${treat.moneyCost}）` });
+  }
+
+  profile.hubBerries = (profile.hubBerries ?? 0) - treat.berryCost;
+  profile.money -= treat.moneyCost;
+  target.ivs[stat] = Math.max(0, Math.min(31, currentVal + treat.deltaIv));
+  store.saveProfile(profile);
+  return { ok: true, profile, updatedMon: target };
+});
+
+app.post<{ Params: { id: string }; Body: { kind: PokeblockKind } }>(
+  '/api/profile/:id/market/blend',
+  async (req, reply) => {
+    const profile = store.get(req.params.id);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+    if (!hasHubUpgrade(profile.hubUpgrades, 'town_market_blender')) {
+      return reply.code(400).send({ error: '请先在「城镇集市」建造「方块搅拌机」' });
+    }
+    const recipe = POKEBLOCK_RECIPES_CATALOG.find((r) => r.id === req.body?.kind);
+    if (!recipe) return reply.code(400).send({ error: '未知的宝可方块配方' });
+    if ((profile.hubBerries ?? 0) < recipe.berryCost) {
+      return reply.code(400).send({ error: `树果不足（需要 ${recipe.berryCost} 颗树果）` });
+    }
+    if (profile.money < recipe.moneyCost) {
+      return reply.code(400).send({ error: `资金不足（需要 ₽${recipe.moneyCost}）` });
+    }
+
+    profile.hubBerries = (profile.hubBerries ?? 0) - recipe.berryCost;
+    profile.money -= recipe.moneyCost;
+    profile.pokeblocks = {
+      highIv: profile.pokeblocks?.highIv ?? 0,
+      shiny: profile.pokeblocks?.shiny ?? 0,
+    };
+    if (recipe.id === 'high_iv') {
+      profile.pokeblocks.highIv += 1;
+    } else {
+      profile.pokeblocks.shiny += 1;
+    }
+    store.saveProfile(profile);
+    return { ok: true, profile };
+  }
+);
+
+app.post<{ Params: { id: string }; Body: { area?: SafariZoneArea } }>(
+  '/api/profile/:id/safari/refresh',
+  async (req, reply) => {
+    const profile = store.get(req.params.id);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+    const area: SafariZoneArea = req.body?.area === 'legends_cave' ? 'legends_cave' : 'grass';
+    if (area === 'legends_cave' && !hasHubUpgrade(profile.hubUpgrades, 'hub_safari_legends')) {
+      return reply.code(400).send({ error: '请先在原野区建造「传说洞窟」升级' });
+    }
+    const roamers = rollSafariRoamers(profile, area);
+    profile.safariSession = {
+      area,
+      roamers,
+      activeEncounter: null,
+    };
+    store.saveProfile(profile);
+    return { ok: true, profile };
+  }
+);
+
+app.post<{ Params: { id: string }; Body: { roamId: string } }>(
+  '/api/profile/:id/safari/encounter',
+  async (req, reply) => {
+    const profile = store.get(req.params.id);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+    const session = profile.safariSession;
+    if (!session) return reply.code(400).send({ error: '请先刷新原野区草丛' });
+    const roam = session.roamers.find((r) => r.id === req.body?.roamId);
+    if (!roam) return reply.code(404).send({ error: '该宝可梦已离开原野草丛' });
+
+    const baseBestIvs = hasHubUpgrade(profile.hubUpgrades, 'town_lab_starter_iv_plus')
+      ? 3
+      : hasHubUpgrade(profile.hubUpgrades, 'town_lab_starter_iv')
+        ? 2
+        : roam.rarity === 'legendary'
+          ? 3
+          : roam.rarity === 'pseudo'
+            ? 2
+            : 1;
+
+    const enc: SafariActiveEncounter = {
+      roamId: roam.id,
+      speciesId: roam.speciesId,
+      dexNum: roam.dexNum,
+      name: roam.name,
+      shiny: roam.shiny,
+      isLegendary: roam.isLegendary,
+      rarity: roam.rarity,
+      catchRate: roam.baseCatchRate,
+      alertness: 20,
+      guaranteedBestIvs: baseBestIvs,
+      turns: 0,
+      status: 'ACTIVE',
+      lastLogZh: `野生的 ${roam.name}${roam.shiny ? ' ★异色' : ''} 正在草丛中张望！`,
+    };
+    session.activeEncounter = enc;
+    store.saveProfile(profile);
+    return { ok: true, profile };
+  }
+);
+
+app.post<{
+  Params: { id: string };
+  Body: { action: 'bait' | 'block_high_iv' | 'block_shiny' | 'mud' | 'ball' | 'flee' };
+}>('/api/profile/:id/safari/action', async (req, reply) => {
+  const profile = store.get(req.params.id);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+  const session = profile.safariSession;
+  const enc = session?.activeEncounter;
+  if (!session || !enc || enc.status !== 'ACTIVE') {
+    return reply.code(400).send({ error: '当前没有进行中的原野遭遇' });
+  }
+
+  const action = req.body?.action;
+  if (action === 'flee') {
+    session.activeEncounter = null;
+    store.saveProfile(profile);
+    return { ok: true, profile };
+  }
+
+  enc.turns += 1;
+
+  if (action === 'bait') {
+    enc.alertness = Math.max(5, enc.alertness - 18);
+    enc.catchRate = Math.max(15, enc.catchRate - 3);
+    enc.baitUsed = enc.baitUsed ?? 'basic';
+    enc.lastLogZh = `投出树果诱饵！${enc.name} 吃得很开心，警惕度大幅下降。`;
+  } else if (action === 'block_high_iv') {
+    const curBlocks = profile.pokeblocks?.highIv ?? 0;
+    if (curBlocks <= 0) return reply.code(400).send({ error: '没有高V宝可方块（可在城镇集市搅拌机压制）' });
+    profile.pokeblocks = { highIv: curBlocks - 1, shiny: profile.pokeblocks?.shiny ?? 0 };
+    enc.alertness = Math.max(5, enc.alertness - 25);
+    enc.catchRate = Math.min(92, enc.catchRate + 6);
+    enc.guaranteedBestIvs = Math.max(enc.guaranteedBestIvs, 3);
+    enc.baitUsed = 'high_iv';
+    enc.lastLogZh = `投出高V方块！${enc.name} 潜能激发（保底 ${enc.guaranteedBestIvs} 项 31V），警惕度大降。`;
+  } else if (action === 'block_shiny') {
+    const curBlocks = profile.pokeblocks?.shiny ?? 0;
+    if (curBlocks <= 0) return reply.code(400).send({ error: '没有闪光宝可方块（可在城镇集市搅拌机压制）' });
+    profile.pokeblocks = { highIv: profile.pokeblocks?.highIv ?? 0, shiny: curBlocks - 1 };
+    enc.alertness = Math.max(5, enc.alertness - 22);
+    enc.guaranteedBestIvs = Math.max(enc.guaranteedBestIvs, 2);
+    enc.baitUsed = 'shiny';
+    if (!enc.shiny && Math.random() < 0.35) {
+      enc.shiny = true;
+      enc.lastLogZh = `投出闪光方块！不可思议的光芒笼罩了 ${enc.name}——它变成了 ★异色个体！`;
+    } else {
+      enc.catchRate = Math.min(92, enc.catchRate + 8);
+      enc.lastLogZh = `投出闪光方块！${enc.name} 放松警惕，个体潜力提升。`;
+    }
+  } else if (action === 'mud') {
+    enc.catchRate = Math.min(92, enc.catchRate + 22);
+    enc.alertness = Math.min(95, enc.alertness + 26);
+    const fleeRoll = Math.random() * 100;
+    if (fleeRoll < Math.max(5, (enc.alertness - 20) * 0.65)) {
+      enc.status = 'FLED';
+      enc.lastLogZh = `丢泥巴激怒了 ${enc.name}，它一溜烟逃进了草丛深处！`;
+      session.roamers = session.roamers.filter((r) => r.id !== enc.roamId);
+    } else {
+      enc.lastLogZh = `丢泥巴命中！${enc.name} 露出破绽，捕获率大涨至 ${enc.catchRate}%！`;
+    }
+  } else if (action === 'ball') {
+    const balls = profile.safariBalls ?? 0;
+    if (balls <= 0) {
+      return reply.code(400).send({ error: '原野球已用完（冒险结算自动补给，或花费 ₽300 购买）' });
+    }
+    profile.safariBalls = balls - 1;
+    const roll = Math.random() * 100;
+    if (roll < enc.catchRate) {
+      const caughtMon = createRogueMon({
+        speciesId: enc.speciesId,
+        level: STARTER_MON_LEVEL,
+        shiny: enc.shiny,
+        minIv: enc.rarity === 'legendary' ? 18 : enc.rarity === 'pseudo' ? 14 : 10,
+        perfectIvCount: enc.guaranteedBestIvs,
+      });
+      const prevRec = profile.safariMons?.find((m) => m.speciesId === caughtMon.speciesId);
+      const prevSum = prevRec ? sumIvs(prevRec.ivs) : -1;
+      recordSafariIndividual(profile, caughtMon);
+      const storedRec = profile.safariMons?.find((m) => m.speciesId === caughtMon.speciesId);
+      const newSum = sumIvs(caughtMon.ivs);
+      enc.status = 'CAUGHT';
+      enc.caughtRecord = {
+        uid: caughtMon.uid,
+        speciesId: caughtMon.speciesId,
+        dexNum: caughtMon.dexNum,
+        name: caughtMon.name,
+        nature: caughtMon.nature,
+        ability: caughtMon.ability,
+        ivs: { ...caughtMon.ivs },
+        shiny: caughtMon.shiny,
+        pokeball: caughtMon.pokeball,
+        isLegendary: isLegendaryOrMythicalSpecies(caughtMon.speciesId),
+        caughtAt: new Date().toISOString(),
+      };
+      const upgradedMsg =
+        prevSum < 0
+          ? '新物种已收录入电脑！'
+          : (caughtMon.shiny && !prevRec?.shiny) || newSum >= prevSum
+            ? `个体更优（总 IV ${newSum}），已自动升级电脑存档！`
+            : `电脑已有更高个体（总 IV ${prevSum} > ${newSum}），已保留更优个体。`;
+      enc.lastLogZh = `成功收服 ${enc.name}${enc.shiny ? ' ★异色' : ''}！${upgradedMsg}`;
+      session.roamers = session.roamers.filter((r) => r.id !== enc.roamId);
+      if (storedRec && !profile.preferredStarterSpeciesId) {
+        profile.preferredStarterSpeciesId = storedRec.speciesId;
+      }
+    } else {
+      enc.alertness = Math.min(95, enc.alertness + 14);
+      const fleeRoll = Math.random() * 100;
+      if (fleeRoll < Math.max(4, (enc.alertness - 15) * 0.55)) {
+        enc.status = 'FLED';
+        enc.lastLogZh = `差一点！${enc.name} 挣脱原野球逃跑了！`;
+        session.roamers = session.roamers.filter((r) => r.id !== enc.roamId);
+      } else {
+        enc.lastLogZh = `原野球摇了两下弹开了！${enc.name} 还在原地。`;
+      }
+    }
+  } else {
+    return reply.code(400).send({ error: '未知的原野动作' });
+  }
+
+  store.saveProfile(profile);
+  return { ok: true, profile };
+});
+
+app.post<{ Params: { id: string }; Body: { quantity?: number } }>(
+  '/api/profile/:id/safari/buy-balls',
+  async (req, reply) => {
+    const profile = store.get(req.params.id);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+    const cur = profile.safariBalls ?? 0;
+    if (cur >= SAFARI_MAX_BALLS) {
+      return reply.code(400).send({ error: `原野球库存已达上限（${SAFARI_MAX_BALLS} 颗）` });
+    }
+    const qty = Math.max(1, Math.min(SAFARI_MAX_BALLS - cur, Number(req.body?.quantity || 1)));
+    const cost = qty * SAFARI_BALL_BUY_PRICE;
+    if (profile.money < cost) {
+      return reply.code(400).send({ error: `资金不足（需 ₽${cost}）` });
+    }
+    profile.money -= cost;
+    profile.safariBalls = cur + qty;
+    store.saveProfile(profile);
+    return { ok: true, profile };
+  }
+);
+
 app.get<{ Querystring: { category?: string; q?: string } }>('/api/achievements', async (req) => {
   const { category, q } = req.query;
   let items = QUESTS;
@@ -737,6 +1140,38 @@ function settleRunOutcome(
 
   if (!run.settlement) {
     const settlement = calculatePostRunHubRewards(run, isVictory, score);
+
+    // Out-of-run Berry Field maturation: 1 mature round per cleared gym/stage (anti-quit-farming), stacked up to 5 rounds
+    const berryYieldPerRound = getBerryYieldPerRound(profile.townDistricts, profile.hubUpgrades);
+    const earnedRounds = isVictory ? Math.max(run.badges, 5) : Math.max(0, run.badges);
+    if (berryYieldPerRound > 0 && earnedRounds > 0) {
+      const prevRounds = Math.max(0, Math.min(BERRY_MAX_PENDING_ROUNDS, profile.pendingBerryRounds ?? 0));
+      const nextRounds = Math.min(BERRY_MAX_PENDING_ROUNDS, prevRounds + earnedRounds);
+      const addedRounds = nextRounds - prevRounds;
+      const maxPending = BERRY_MAX_PENDING_ROUNDS * berryYieldPerRound;
+      const addedBerries = Math.min(
+        maxPending - (profile.pendingBerryHarvest ?? 0),
+        addedRounds * berryYieldPerRound
+      );
+      profile.pendingBerryRounds = nextRounds;
+      profile.pendingBerryHarvest = Math.min(
+        maxPending,
+        (profile.pendingBerryHarvest ?? 0) + Math.max(0, addedBerries)
+      );
+      if (addedRounds > 0) {
+        settlement.berryRoundsMatured = addedRounds;
+        settlement.berriesMatured = Math.max(0, addedBerries);
+      }
+    }
+
+    // Safari Balls supply awarded proportionally to real run progress
+    if ((settlement.safariBallsAwarded ?? 0) > 0) {
+      profile.safariBalls = Math.min(
+        SAFARI_MAX_BALLS,
+        (profile.safariBalls ?? 5) + (settlement.safariBallsAwarded ?? 0)
+      );
+    }
+
     run.settlement = settlement;
     profile.money += settlement.hubMoneyAwarded;
     profile.buildingSupplies += settlement.buildingSuppliesAwarded;
@@ -806,7 +1241,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     activeCharms,
     activeCurses,
     enabledGimmicks,
-    healingFlaskMode,
+    enemyGimmicksEnabled,
     seed,
   } = req.body;
   const profile = store.get(profileId);
@@ -819,6 +1254,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
 
   const card = getCharacterCardById(profile.equippedCardId);
   const hardDiffUnlocked = isHardDifficultyUnlocked(profile.hubUpgrades);
+  const doublesUnlocked = isDoublesUnlocked(profile.hubUpgrades);
   const campaignsUnlocked = isCampaignsUnlocked(profile.hubUpgrades);
   const labDexRulesUnlocked = isLabDexRulesUnlocked(profile.hubUpgrades);
 
@@ -826,6 +1262,8 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     (difficulty === 'HARD' || difficulty === 'BRUTAL') && !hardDiffUnlocked
       ? 'AVERAGE'
       : difficulty || 'AVERAGE';
+  const sanitizedBattleFormat =
+    battleFormat === 'DOUBLES' && !doublesUnlocked ? 'SINGLES' : battleFormat || 'SINGLES';
   const campaign = getCampaignById(campaignsUnlocked ? campaignId : 'standard');
   const variant = getPokedexVariantByKey(
     labDexRulesUnlocked ? pokedexVariant : 'POKEDEX_VARIANT_ROGUE_MODERN'
@@ -839,23 +1277,24 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     (hasHubUpgrade(profile.hubUpgrades, 'town_daycare_exp') ? 1 : 0);
   const startLevel = (campaign.starterLevelOverride ?? STARTER_MON_LEVEL) + townStartLevelBonus;
 
-  // Authentic GBA Challenge Frontier unlock gate (rogue_hub.c:499):
-  // Mega Ring, Z-Power Ring, Dynamax Band, Tera Orb, Healing Flask, and custom Charms/Curses require Challenge Frontier built!
+  // Authentic GBA Challenge Frontier unlock gate + Plan A individual gimmick pedestals:
+  // Each built pedestal unlocks that gimmick for the player only; enemies only use gimmicks when enemyGimmicksEnabled is toggled on.
   const frontierUnlocked = isTownDistrictUnlocked(
     profile.townDistricts,
     profile.hubUpgrades,
     'challenge_frontier'
   );
-  const VALID_GIMMICKS = new Set<BattleGimmickId>(['mega', 'zmove', 'dynamax', 'tera']);
+  const unlockedGimmicksSet = new Set<BattleGimmickId>(getUnlockedGimmicks(profile.hubUpgrades));
   const sanitizedGimmicks: BattleGimmickId[] = frontierUnlocked
     ? Array.from(
         new Set(
           (Array.isArray(enabledGimmicks) ? enabledGimmicks : []).filter((g): g is BattleGimmickId =>
-            VALID_GIMMICKS.has(g as BattleGimmickId)
+            unlockedGimmicksSet.has(g as BattleGimmickId)
           )
         )
       )
     : [];
+  const sanitizedEnemyGimmicks = sanitizedGimmicks.length > 0 && Boolean(enemyGimmicksEnabled);
   const resolvedHealingFlask = isHealingFlaskUnlocked(profile.hubUpgrades);
   const customCurses = frontierUnlocked && Array.isArray(activeCurses) ? activeCurses : [];
   const mergedCurses = Array.from(new Set([...customCurses, ...campaign.forcedCurses]));
@@ -911,7 +1350,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
   const hasDaycarePartnerUpgrade = hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_partner');
   // Authentic Emerald Rogue: choosing a random partner on embark replaces the brought-in team
   const allowExplicitPartner =
-    !isTemporaryRandomStarter && (battleFormat === 'DOUBLES' || hasDaycarePartnerUpgrade);
+    !isTemporaryRandomStarter && (sanitizedBattleFormat === 'DOUBLES' || hasDaycarePartnerUpgrade);
   const explicitPartnerId =
     allowExplicitPartner &&
     daycarePartnerSpeciesId &&
@@ -942,7 +1381,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
       partnerMon.currentHp = partnerMon.maxHp;
     }
     partyList.push(partnerMon);
-  } else if (battleFormat === 'DOUBLES') {
+  } else if (sanitizedBattleFormat === 'DOUBLES') {
     const fallbackMon = createRogueMon({
       speciesId: fallbackPartnerId,
       level: startLevel,
@@ -970,7 +1409,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
   if (hasHubUpgrade(profile.hubUpgrades, 'town_square_school')) {
     bag.heals['super-potion'] = (bag.heals['super-potion'] ?? 0) + 1;
   }
-  if (hasHubUpgrade(profile.hubUpgrades, 'town_marts_pokeballs')) {
+  if (hasHubUpgrade(profile.hubUpgrades, 'town_marts_pokeballs_plus')) {
     bag.balls['ultra-ball'] = (bag.balls['ultra-ball'] ?? 0) + 2;
     bag.balls['quick-ball'] = (bag.balls['quick-ball'] ?? 0) + 1;
   }
@@ -987,8 +1426,11 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
   }
   if (hasHubUpgrade(profile.hubUpgrades, 'town_berry_harvest')) {
     bag.heldItems = bag.heldItems ?? {};
-    bag.heldItems.sitrusberry = (bag.heldItems.sitrusberry ?? 0) + 1;
     bag.heldItems.lumberry = (bag.heldItems.lumberry ?? 0) + 1;
+  }
+  if (hasHubUpgrade(profile.hubUpgrades, 'town_berry_harvest_plus')) {
+    bag.heldItems = bag.heldItems ?? {};
+    bag.heldItems.sitrusberry = (bag.heldItems.sitrusberry ?? 0) + 1;
   }
   if (campaign.maxPokeballsOverride !== undefined) {
     bag.balls['poke-ball'] = campaign.maxPokeballsOverride;
@@ -1041,7 +1483,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     levelOffset: initialLevelOffset,
     softLevelCap: getSoftLevelCap(initialLevelCap, initialLevelOffset),
     difficulty: sanitizedDifficulty,
-    battleFormat: battleFormat || 'SINGLES',
+    battleFormat: sanitizedBattleFormat,
     pokedexVariant: variant.key,
     evilTeamId: evilTeam.id,
     evilTeamNameZh: evilTeam.nameZh,
@@ -1073,6 +1515,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     activeCharms: clampedCharms,
     activeCurses: mergedCurses,
     enabledGimmicks: sanitizedGimmicks,
+    enemyGimmicksEnabled: sanitizedEnemyGimmicks,
     healingFlaskEnabled: resolvedHealingFlask,
     money: 1200 + (card.startBonusMoney ?? 0) + bankBonus,
     party,
@@ -1272,6 +1715,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
             enabledGimmicks: run.enabledGimmicks,
             partySpeciesIds: run.party.map((m) => m.speciesId),
             partyMoveTypes: run.party.flatMap((m) => m.moves.map((mv) => mv.type)),
+            shelfUnlocks: getReststopShelfUnlocks(profile?.hubUpgrades),
           }
         ),
       };
@@ -1746,6 +2190,8 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         doubles: isDoubles,
       });
       const applyEnemyGimmickGear = (team: RogueMonInstance[]) => {
+        // Plan A: enemies only equip Mega Stones / Z-Crystals / G-Max when player enabled Enemy Gimmicks toggle
+        if (!run.enemyGimmicksEnabled) return;
         const gm = run.enabledGimmicks ?? [];
         if (gm.length === 0 || team.length === 0) return;
         let megaGiven = false;
@@ -1869,7 +2315,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         doubles: isDoubles,
       });
 
-      if ((run.enabledGimmicks?.length ?? 0) > 0 && trEnc.enemyTeam.length > 0 && (node.roomType === 'BOSS' || node.roomType === 'MINIBOSS')) {
+      if (run.enemyGimmicksEnabled && (run.enabledGimmicks?.length ?? 0) > 0 && trEnc.enemyTeam.length > 0 && (node.roomType === 'BOSS' || node.roomType === 'MINIBOSS')) {
         const gm = run.enabledGimmicks ?? [];
         let megaGiven = false;
         if (gm.includes('mega')) {
@@ -2735,6 +3181,7 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
         enabledGimmicks: run.enabledGimmicks,
         partySpeciesIds: run.party.map((m) => m.speciesId),
         partyMoveTypes: run.party.flatMap((m) => m.moves.map((mv) => mv.type)),
+        shelfUnlocks: getReststopShelfUnlocks(profile?.hubUpgrades),
       }
     );
     const item = catalog.find((i) => i.id === req.body.itemId);
@@ -3031,19 +3478,33 @@ app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
       return reply.code(400).send({ error: '本休息站已使用过培育屋电话' });
     }
 
-    const freeCall = hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_phone');
-    const callCost = freeCall ? 0 : 600;
+    if (!hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_phone')) {
+      return reply.code(400).send({ error: '请先在城镇「培育屋」建造「培育屋无线电话」升级' });
+    }
+    const callCost = RESTSTOP_DAYCARE_PHONE_PRICE;
     if (run.money < callCost) {
-      return reply.code(400).send({ error: `资金不足（未建成培育屋无线电话需 ₽${callCost}）` });
+      return reply.code(400).send({ error: `资金不足（培育屋无线电话需 ₽${callCost}）` });
     }
 
     const maxParty = getMaxPartySize(run.activeCurses);
+    const savedSafari = profile.safariMons?.find((s) => s.speciesId === speciesId);
     const summoned = createRogueMon({
       speciesId,
       level: Math.max(8, run.levelCap - 2),
-      shiny: Boolean(profile.shinySafariSpeciesIds?.includes(speciesId)),
+      shiny: Boolean(savedSafari?.shiny || profile.shinySafariSpeciesIds?.includes(speciesId)),
       rng: createEncounterRng(`${run.seed}-s${run.stage}-${nodeId}-phone-${speciesId}`),
     });
+    if (savedSafari) {
+      summoned.ivs = { ...savedSafari.ivs };
+      summoned.nature = savedSafari.nature;
+      summoned.ability = savedSafari.ability;
+      summoned.pokeball = savedSafari.pokeball;
+      const spDex = getDexSpeciesById(summoned.speciesId);
+      if (spDex) {
+        summoned.maxHp = calcMaxHp(spDex.baseStats.hp, summoned.ivs.hp, summoned.evs.hp, summoned.level);
+        summoned.currentHp = summoned.maxHp;
+      }
+    }
 
     if (run.party.length < maxParty) {
       run.party.push(summoned);
@@ -3074,8 +3535,10 @@ app.post<{ Params: { profileId: string }; Body: RelearnMoveRequest }>(
     const targetMon = run.party.find((m) => m.uid === monUid);
     if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });
 
-    const freeRelearn = hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner');
-    const cost = freeRelearn ? 0 : 300;
+    if (!hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner')) {
+      return reply.code(400).send({ error: '请先在城镇「城镇广场」建造「招式回忆师」升级' });
+    }
+    const cost = RESTSTOP_MOVE_RELEARNER_PRICE;
     if (run.money < cost) {
       return reply.code(400).send({ error: `资金不足（招式回忆需 ₽${cost}）` });
     }

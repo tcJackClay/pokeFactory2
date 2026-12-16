@@ -149,6 +149,19 @@ export function calculatePostRunHubRewards(
     }
   }
 
+  const hasEnemyGimmickBonus =
+    Boolean(run.enemyGimmicksEnabled) && (run.enabledGimmicks?.length ?? 0) > 0;
+  if (hasEnemyGimmickBonus) {
+    hubMoneyAwarded = Math.round(hubMoneyAwarded * 1.3);
+    buildingSuppliesAwarded = Math.round(buildingSuppliesAwarded * 1.3);
+  }
+
+  const safariBallsAwarded = isVictory
+    ? 8
+    : effectiveSteps >= 1 || run.badges >= 1
+      ? Math.min(8, Math.max(3, 2 + run.badges + Math.floor(effectiveSteps / 5)))
+      : 0;
+
   return {
     isVictory,
     roomsCleared,
@@ -157,6 +170,8 @@ export function calculatePostRunHubRewards(
     difficultyRate,
     hubMoneyAwarded,
     buildingSuppliesAwarded,
+    ...(hasEnemyGimmickBonus ? { enemyGimmickBonus: true } : {}),
+    ...(safariBallsAwarded > 0 ? { safariBallsAwarded } : {}),
     score,
     settledAt: new Date().toISOString(),
   };

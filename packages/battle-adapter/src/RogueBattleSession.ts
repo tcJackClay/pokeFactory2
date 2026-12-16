@@ -733,9 +733,10 @@ export class RogueBattleSession {
     if (req1?.forceSwitch && req2?.wait) {
       this.battle.makeChoices(p1ChoiceStr, '');
     } else {
-      // Enemy Boss / Key Trainer Terastallize on ace mon when Tera Orb is active
+      // Plan A: enemies only use Battle Gimmicks when player explicitly enabled the high-bounty toggle
+      const enemyAllowedGimmicks = this.config.enemyGimmicksEnabled ? this.enabledBattleGimmicks : [];
       if (
-        this.enabledBattleGimmicks.includes('tera') &&
+        enemyAllowedGimmicks.includes('tera') &&
         !this.enemyUsedTera &&
         (this.config.kind === 'BOSS' || this.config.isKeyBattle)
       ) {
@@ -751,7 +752,7 @@ export class RogueBattleSession {
         difficulty: this.config.difficulty,
         stage: this.config.stage,
         isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
-        enabledGimmicks: this.enabledBattleGimmicks,
+        enabledGimmicks: enemyAllowedGimmicks,
       });
       this.battle.makeChoices(p1ChoiceStr, p2Choice);
     }

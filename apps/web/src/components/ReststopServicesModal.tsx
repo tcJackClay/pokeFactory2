@@ -1,7 +1,12 @@
 import { useMemo, useState } from 'react';
 import { getDexSpeciesById, getMonRelearnableMoves } from '@rogue/battle-adapter';
 import { getCategoryZh, getMoveZh, getSpeciesZh, getTypeZh } from '@rogue/assets';
-import { getMaxPartySize, hasHubUpgrade } from '@rogue/core';
+import {
+  getMaxPartySize,
+  hasHubUpgrade,
+  RESTSTOP_DAYCARE_PHONE_PRICE,
+  RESTSTOP_MOVE_RELEARNER_PRICE,
+} from '@rogue/core';
 import type { PlayerProfile, RunState } from '@rogue/shared';
 import { BookOpen, PhoneCall, X } from 'lucide-react';
 import { PokemonSprite } from './PokemonSprite';
@@ -25,16 +30,17 @@ export function ReststopServicesModal({
   onRunUpdated,
   onClose,
 }: ReststopServicesModalProps) {
-  const [tab, setTab] = useState<'phone' | 'relearn'>(allowPhone ? 'phone' : 'relearn');
+  const phoneUnlocked = allowPhone && hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_phone');
+  const relearnUnlocked = hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner');
+  const [tab, setTab] = useState<'phone' | 'relearn'>(phoneUnlocked ? 'phone' : 'relearn');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Daycare Phone state
+  // Daycare Phone state (unlocked via Town Daycare upgrade, remains paid in-run)
   const [replaceUid, setReplaceUid] = useState<string>('');
   const [safariQuery, setSafariQuery] = useState('');
   const phoneUsed = Boolean(run.daycarePhoneUsedNodes?.includes(nodeId));
-  const freePhone = hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_phone');
-  const phoneCost = freePhone ? 0 : 600;
+  const phoneCost = RESTSTOP_DAYCARE_PHONE_PRICE;
   const maxParty = getMaxPartySize(run.activeCurses);
   const partyFull = run.party.length >= maxParty;
 
@@ -61,11 +67,10 @@ export function ReststopServicesModal({
       : safariChoices;
   }, [safariChoices, safariQuery]);
 
-  // Move Relearner state
+  // Move Relearner state (unlocked via Town Square Move Tutor upgrade, remains paid in-run)
   const [selectedMonUid, setSelectedMonUid] = useState<string>(run.party[0]?.uid ?? '');
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number>(0);
-  const freeRelearn = hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner');
-  const relearnCost = freeRelearn ? 0 : 300;
+  const relearnCost = RESTSTOP_MOVE_RELEARNER_PRICE;
   const activeMon = run.party.find((m) => m.uid === selectedMonUid) ?? run.party[0];
   const relearnableMoves = useMemo(
     () => (activeMon ? getMonRelearnableMoves(activeMon) : []),
@@ -149,7 +154,7 @@ export function ReststopServicesModal({
           </button>
         </div>
 
-        {allowPhone && (
+        {phoneUnlocked && relearnUnlocked && (
           <WfSegment
             size="sm"
             value={tab}
@@ -179,8 +184,8 @@ export function ReststopServicesModal({
                 {phoneUsed ? '本站已使用' : `召唤 Lv.${Math.max(8, run.levelCap - 2)}`}
               </span>
               {!phoneUsed && (
-                <span className={`font-pixel-num font-black ${freePhone ? 'text-[#14998c]' : 'text-[#e0760c]'}`}>
-                  {freePhone ? '免费' : `₽${phoneCost}`}
+                <span className="font-pixel-num font-black text-[#e0760c]">
+                  ₽{phoneCost}
                 </span>
               )}
             </div>
@@ -254,8 +259,8 @@ export function ReststopServicesModal({
                 <BookOpen className="h-3.5 w-3.5 text-[#0284c7]" />
                 升级表招式
               </span>
-              <span className={`font-pixel-num font-black ${freeRelearn ? 'text-[#14998c]' : 'text-[#e0760c]'}`}>
-                {freeRelearn ? '免费' : `₽${relearnCost}`}
+              <span className="font-pixel-num font-black text-[#e0760c]">
+                ₽{relearnCost}
               </span>
             </div>
 
@@ -327,7 +332,7 @@ export function ReststopServicesModal({
                       onClick={() => handleRelearn(mv.id)}
                       className="wf-btn wf-btn-cyan h-8 shrink-0 !rounded-lg px-3 text-[11px]"
                     >
-                      {freeRelearn ? '免费' : `₽${relearnCost}`}
+                      ₽{relearnCost}
                     </button>
                   </div>
                 ))

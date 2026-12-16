@@ -19,9 +19,11 @@ import {
   getMaxFlaskCharges,
   getMaxPartySize,
   getMaxStartCharms,
+  getUnlockedGimmicks,
   hasHubUpgrade,
   HUB_UPGRADES_CATALOG,
   isCampaignsUnlocked,
+  isDoublesUnlocked,
   isHardDifficultyUnlocked,
   isHealingFlaskUnlocked,
   isLabDexRulesUnlocked,
@@ -405,6 +407,7 @@ export function AdventureMapPage({
           activeCharms: launchConfig.selectedCharms,
           activeCurses: launchConfig.selectedCurses,
           enabledGimmicks: launchConfig.enabledGimmicks ?? [],
+          enemyGimmicksEnabled: Boolean(launchConfig.enemyGimmicksEnabled),
           healingFlaskMode: Boolean(launchConfig.healingFlaskMode),
           seed: launchConfig.seed.trim() || undefined,
         }),
@@ -1268,6 +1271,7 @@ export function AdventureMapPage({
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
+          enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
           isKeyBattle: enc.kind === 'BOSS' || activeNodeData.node.roomType === 'MINIBOSS',
           battleSeed: `${run.seed}-${activeNodeData.node.id}`,
           expAll: run.configLab?.expAll ?? true,
@@ -1300,14 +1304,13 @@ export function AdventureMapPage({
     const restLabel = RESTSTOP_LABELS[activeNodeData.reststopSubType ?? 'SHOP'] ?? '冒险休息站';
     const freeHealItem = activeNodeData.shopItems.find((i) => i.price === 0);
     const paidShopItems = activeNodeData.shopItems.filter((i) => i.price > 0);
-    const hasDaycareBuilt = Boolean(
-      profile && isTownDistrictUnlocked(profile.townDistricts, profile.hubUpgrades, 'daycare')
+    const allowDaycarePhone = Boolean(
+      profile && hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_phone')
     );
-    const allowDaycarePhone =
-      hasDaycareBuilt ||
-      activeNodeData.reststopSubType === 'DAYCARE' ||
-      activeNodeData.reststopSubType === 'FULL';
-    const showReststopServices = Boolean(profile);
+    const allowMoveRelearner = Boolean(
+      profile && hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner')
+    );
+    const showReststopServices = allowDaycarePhone || allowMoveRelearner;
 
     return (
       <div className="flex h-full flex-col text-[var(--wf-ink)]">
@@ -1353,7 +1356,11 @@ export function AdventureMapPage({
                   className="wf-btn wf-btn-cyan !rounded-lg gap-1 px-2.5 py-1 text-[11px]"
                 >
                   <PhoneCall className="h-3 w-3" />
-                  {allowDaycarePhone ? '电话/回忆' : '招式回忆'}
+                  {allowDaycarePhone && allowMoveRelearner
+                    ? '电话/回忆'
+                    : allowDaycarePhone
+                      ? '培育屋电话'
+                      : '招式回忆'}
                 </button>
               )}
               {activeNodeData.reststopRandoman && (
@@ -2202,7 +2209,14 @@ export function AdventureMapPage({
           {settlement && (
             <div className="flex flex-col gap-2 border-t border-[var(--wf-border-card)] pt-3 text-left">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-black text-[#0f766e]">城镇奖励</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-black text-[#0f766e]">城镇奖励</span>
+                  {settlement.enemyGimmickBonus && (
+                    <span className="rounded-full bg-[#e11d48]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#e11d48]">
+                      敌方机制 +30%
+                    </span>
+                  )}
+                </div>
                 <span className="font-pixel-num text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
                   {settlement.roomsCleared} 房 · ×₽{settlement.difficultyRate}
                 </span>
@@ -2227,6 +2241,20 @@ export function AdventureMapPage({
                   </div>
                 </div>
               </div>
+              {((settlement.berriesMatured ?? 0) > 0 || (settlement.safariBallsAwarded ?? 0) > 0) && (
+                <div className="flex flex-wrap items-center justify-center gap-2 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px] font-black text-[var(--wf-ink-muted)]">
+                  {(settlement.berriesMatured ?? 0) > 0 && (
+                    <span className="text-[#128a7e]">
+                      树果田待收 +{settlement.berriesMatured} 颗（{settlement.berryRoundsMatured} 轮）
+                    </span>
+                  )}
+                  {(settlement.safariBallsAwarded ?? 0) > 0 && (
+                    <span className="text-[#0284c7]">
+                      原野球 +{settlement.safariBallsAwarded}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -2308,9 +2336,11 @@ export function AdventureMapPage({
   if (!run) {
     const selectedStarterMeta = starterPool.find((s) => s.id === starterId) ?? starterPool[0];
     const hardDiffUnlocked = isHardDifficultyUnlocked(profile?.hubUpgrades);
+    const doublesUnlocked = isDoublesUnlocked(profile?.hubUpgrades);
     const campaignsUnlocked = isCampaignsUnlocked(profile?.hubUpgrades);
     const labDexRulesUnlocked = isLabDexRulesUnlocked(profile?.hubUpgrades);
     const flaskUnlocked = isHealingFlaskUnlocked(profile?.hubUpgrades);
+    const unlockedGimmicks = getUnlockedGimmicks(profile?.hubUpgrades);
     const frontierBuilt = isTownDistrictUnlocked(
       profile?.townDistricts,
       profile?.hubUpgrades,
@@ -2321,6 +2351,10 @@ export function AdventureMapPage({
       (launchConfig.difficulty === 'HARD' || launchConfig.difficulty === 'BRUTAL') && !hardDiffUnlocked
         ? 'AVERAGE'
         : launchConfig.difficulty;
+    const effectiveBattleFormat =
+      launchConfig.battleFormat === 'DOUBLES' && !doublesUnlocked
+        ? 'SINGLES'
+        : launchConfig.battleFormat;
     const effectiveCampaign = getCampaignById(campaignsUnlocked ? launchConfig.campaignId : 'standard');
     const effectiveDexVariant = getPokedexVariantByKey(
       labDexRulesUnlocked ? launchConfig.pokedexVariant : 'POKEDEX_VARIANT_ROGUE_MODERN'
@@ -2334,7 +2368,7 @@ export function AdventureMapPage({
     const maxFlask = getMaxFlaskCharges(profile?.hubUpgrades);
     const needsFirstAdopt = profileHydrated && starterPool.length === 0;
     const hasDaycareUpgrade = hasHubUpgrade(profile?.hubUpgrades, 'hub_daycare_partner');
-    const allowSecondPartner = launchConfig.battleFormat === 'DOUBLES' || hasDaycareUpgrade;
+    const allowSecondPartner = effectiveBattleFormat === 'DOUBLES' || hasDaycareUpgrade;
     const selectedPartnerMeta =
       allowSecondPartner && daycarePartnerId
         ? starterPool.find((s) => s.id === daycarePartnerId && s.id !== selectedStarterMeta?.id)
@@ -2549,7 +2583,7 @@ export function AdventureMapPage({
                         <div className="flex min-w-0 items-center gap-2">
                           <span className="font-black text-[#e0760c]">同行搭档</span>
                           <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                            {launchConfig.battleFormat === 'DOUBLES' && starterPool.length <= 1 ? '自动补位' : '空位'}
+                            {effectiveBattleFormat === 'DOUBLES' && starterPool.length <= 1 ? '自动补位' : '空位'}
                           </span>
                         </div>
                         {starterPool.length > 1 && (
@@ -2586,7 +2620,7 @@ export function AdventureMapPage({
                   <div className="flex min-w-0 items-center gap-2">
                     <Swords className="h-4 w-4 shrink-0 text-[#14998c]" />
                     <span className="truncate font-black text-[var(--wf-ink)]">
-                      {diffLabelZh} · {launchConfig.battleFormat === 'DOUBLES' ? '双打' : '单打'} ·{' '}
+                      {diffLabelZh} · {effectiveBattleFormat === 'DOUBLES' ? '双打' : '单打'} ·{' '}
                       {launchConfig.releaseOnFaint ? '经典放生' : '休闲模式'}
                     </span>
                   </div>
@@ -2608,7 +2642,7 @@ export function AdventureMapPage({
                       <div className="min-w-0">
                         <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">难度 / 赛制</div>
                         <div className="truncate font-black text-[var(--wf-ink)]">
-                          {diffLabelZh} · {launchConfig.battleFormat === 'DOUBLES' ? '双打' : '单打'}
+                          {diffLabelZh} · {effectiveBattleFormat === 'DOUBLES' ? '双打' : '单打'}
                         </div>
                       </div>
                     </div>
@@ -2644,6 +2678,11 @@ export function AdventureMapPage({
                       {launchConfig.releaseOnFaint && (
                         <span className="rounded-full bg-[#ffe4e6] px-2 py-0.5 text-[10px] font-black text-[#be123c]">
                           濒死放生
+                        </span>
+                      )}
+                      {frontierBuilt && launchConfig.enemyGimmicksEnabled && unlockedGimmicks.length > 0 && (
+                        <span className="rounded-full bg-[#e11d48]/15 px-2 py-0.5 text-[10px] font-black text-[#e11d48]">
+                          敌方机制 +30%
                         </span>
                       )}
                       {launchConfig.expAll && (
@@ -2807,27 +2846,48 @@ export function AdventureMapPage({
                     </div>
                   </div>
 
-                  {/* 2. Format */}
+                  {/* 2. Format (Doubles unlocked via Town Square School Lv.1) */}
                   <div>
-                    <div className="mb-1.5 text-[11px] font-black text-[var(--wf-ink-muted)]">赛制</div>
+                    <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                      <span className="font-black text-[var(--wf-ink-muted)]">赛制</span>
+                      {!doublesUnlocked && (
+                        <span className="text-[10px] font-bold text-[#0284c7]">
+                          双打 2v2：升「对战学院」解锁
+                        </span>
+                      )}
+                    </div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {(
                         [
                           ['SINGLES', '单打 (1v1)'],
                           ['DOUBLES', '双打 (2v2)'],
                         ] as const
-                      ).map(([fmt, label]) => (
-                        <button
-                          key={fmt}
-                          type="button"
-                          onClick={() => onLaunchConfigChange({ ...launchConfig, battleFormat: fmt })}
-                          className={`wf-btn h-8 !rounded-lg text-xs ${
-                            launchConfig.battleFormat === fmt ? 'wf-btn-cyan' : 'wf-btn-slate'
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      ))}
+                      ).map(([fmt, label]) => {
+                        const locked = fmt === 'DOUBLES' && !doublesUnlocked;
+                        return (
+                          <button
+                            key={fmt}
+                            type="button"
+                            onClick={() => {
+                              if (locked) {
+                                setRulesFocusTip('需在城镇「城镇广场」升级「对战学院」解锁双打 2v2 模式。');
+                                return;
+                              }
+                              onLaunchConfigChange({ ...launchConfig, battleFormat: fmt });
+                            }}
+                            className={`wf-btn h-8 gap-1 !rounded-lg text-xs ${
+                              locked
+                                ? 'wf-btn-slate opacity-55'
+                                : effectiveBattleFormat === fmt
+                                  ? 'wf-btn-cyan'
+                                  : 'wf-btn-slate'
+                            }`}
+                          >
+                            {locked && <Lock className="h-3 w-3" />}
+                            {label}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -3029,32 +3089,64 @@ export function AdventureMapPage({
                     {frontierBuilt ? (
                       <div className="flex flex-col gap-2">
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-black text-[#ec4899]">对战特殊机制</span>
+                          <span className="font-black text-[#ec4899]">对战机制（我方纯正向）</span>
                           <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
                             护符 {launchConfig.selectedCharms.length}/{maxStartCharms} · 诅咒 {launchConfig.selectedCurses.length}
                           </span>
                         </div>
                         <div className="flex flex-wrap gap-1">
                           {FRONTIER_PEDESTALS_CATALOG.map((p) => {
-                            const active = activeGimmicks.includes(p.id);
+                            const unlocked = unlockedGimmicks.includes(p.id);
+                            const active = unlocked && activeGimmicks.includes(p.id);
                             return (
                               <button
                                 key={p.id}
                                 type="button"
-                                onClick={() => toggleGimmick(p.id)}
+                                onClick={() => {
+                                  if (!unlocked) {
+                                    setRulesFocusTip(`需在城镇「挑战前沿」建造「${p.nameZh}台座」解锁（纯我方正向收益）。`);
+                                    return;
+                                  }
+                                  toggleGimmick(p.id);
+                                }}
                                 className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10.5px] font-black transition ${
-                                  active
-                                    ? 'wf-keep-white text-white shadow-xs'
-                                    : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                                  !unlocked
+                                    ? 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-55'
+                                    : active
+                                      ? 'wf-keep-white text-white shadow-xs'
+                                      : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                                 }`}
                                 style={active ? { backgroundColor: p.accentHex } : undefined}
                               >
-                                <GimmickIcon kind={p.id} className="h-3.5 w-3.5" />
+                                {!unlocked ? <Lock className="h-3 w-3" /> : <GimmickIcon kind={p.id} className="h-3.5 w-3.5" />}
                                 {p.nameZh}
                               </button>
                             );
                           })}
                         </div>
+                        {unlockedGimmicks.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextVal = !launchConfig.enemyGimmicksEnabled;
+                              setRulesFocusTip(
+                                nextVal
+                                  ? '已开启「敌方机制解放」：馆主与冠军可使用已启用机制，结算建材与赏金 +30%！'
+                                  : '已关闭「敌方机制解放」：仅我方可使用对战机制，敌人保持常规配置。'
+                              );
+                              onLaunchConfigChange({
+                                ...launchConfig,
+                                enemyGimmicksEnabled: nextVal,
+                              });
+                            }}
+                            className={`wf-btn h-8 w-full justify-between !rounded-lg px-2.5 text-[11px] ${
+                              launchConfig.enemyGimmicksEnabled ? 'wf-btn-danger' : 'wf-btn-slate'
+                            }`}
+                          >
+                            <span>敌方机制解放：{launchConfig.enemyGimmicksEnabled ? '开' : '关'}</span>
+                            <span className="font-pixel-num text-[10px]">赏金/建材 +30%</span>
+                          </button>
+                        )}
                         {hasBothDmaxTera && (
                           <p className="text-[10px] font-bold text-[#e0760c]">
                             提示：极巨腕带与太晶珠同时启用时，每战随机激活其一。

@@ -3,6 +3,8 @@ import { withBase } from '../utils/basePath';
 import { getSpeciesZh } from '@rogue/assets';
 import { getDexSpeciesById } from '@rogue/battle-adapter';
 import {
+  BERRY_MAX_PENDING_ROUNDS,
+  getBerryYieldPerRound,
   getHubShopDiscount,
   getHubStartMoneyBonus,
   getHubUpgradeById,
@@ -10,6 +12,7 @@ import {
   getMaxStartCharms,
   getTownDistrictById,
   getTownDistrictStatus,
+  getUnlockedGimmicks,
   hasHubUpgrade,
   HUB_UPGRADES_CATALOG,
   isCampaignsUnlocked,
@@ -41,6 +44,8 @@ import {
 import { GimmickIcon } from '../components/BattleIcons';
 import { ItemSprite } from '../components/ItemSprite';
 import { PokemonSprite } from '../components/PokemonSprite';
+import { SafariZoneMiniGame } from '../components/SafariZoneMiniGame';
+import { TownBakeryPanel } from '../components/TownBakeryPanel';
 import { WfSegment } from '../components/WfUi';
 import { battleAudio } from '../utils/battleAudio';
 
@@ -111,11 +116,16 @@ export function TownPage({
   const [quoteIdx, setQuoteIdx] = useState(0);
   const [stateFilter, setStateFilter] = useState<StateFilter>('ALL');
   const [expandedDistrictId, setExpandedDistrictId] = useState<TownDistrictId | null>(null);
+  const [districtSubTab, setDistrictSubTab] = useState<Partial<Record<TownDistrictId, 'use' | 'upgrade'>>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const supplies = profile?.buildingSupplies ?? 0;
   const money = profile?.money ?? 0;
+  const hubBerries = profile?.hubBerries ?? 0;
+  const pendingBerryHarvest = profile?.pendingBerryHarvest ?? 0;
+  const pendingBerryRounds = profile?.pendingBerryRounds ?? 0;
+  const safariBalls = profile?.safariBalls ?? 5;
   const builtSet = useMemo(() => new Set(profile?.hubUpgrades ?? []), [profile?.hubUpgrades]);
   const activeStyleId: TownStyleId = profile?.townStyle ?? 'wooden';
   const activeStyleMeta =
@@ -127,6 +137,8 @@ export function TownPage({
   const flaskUnlocked = isHealingFlaskUnlocked(profile?.hubUpgrades);
   const maxFlaskCharges = getMaxFlaskCharges(profile?.hubUpgrades);
   const maxStartCharms = getMaxStartCharms(profile?.hubUpgrades);
+  const unlockedGimmicks = getUnlockedGimmicks(profile?.hubUpgrades);
+  const berryYieldPerRound = getBerryYieldPerRound(profile?.townDistricts, profile?.hubUpgrades);
   const hubShopDiscount = getHubShopDiscount(profile?.townDistricts, profile?.hubUpgrades);
   const startMoneyPreview =
     1200 + getHubStartMoneyBonus(profile?.townDistricts, profile?.hubUpgrades);
@@ -185,15 +197,18 @@ export function TownPage({
               money >= u.costMoney
           );
 
-        const berrySummary = builtSet.has('town_berry_harvest') ? '文柚×2·木子×1' : '文柚果×1';
+        const berrySummary =
+          pendingBerryHarvest > 0
+            ? `可收 ${pendingBerryHarvest} 果 (${pendingBerryRounds}/${BERRY_MAX_PENDING_ROUNDS}轮)`
+            : `${berryYieldPerRound}果/轮 · 仓 ${hubBerries}`;
         const martDiscount = hubShopDiscount <= 0.9 ? '9折' : '95折';
 
         const summaryLine =
           dist.id === 'town_square'
             ? [
-                hardDiffUnlocked ? '困难/残酷·种子' : '基础难度',
+                hardDiffUnlocked ? '双打·困难/残酷·种子' : '基础难度',
                 campaignsUnlocked ? '6战役' : '',
-                builtSet.has('hub_move_relearner') ? '免费回忆' : '',
+                builtSet.has('hub_move_relearner') ? '招式回忆' : '',
               ]
                 .filter(Boolean)
                 .join(' · ')
@@ -210,27 +225,34 @@ export function TownPage({
                   .filter(Boolean)
                   .join(' · ')
               : dist.id === 'safari_zone'
-                ? `收录 ${ownedChoices.length}${shinyOwnedCount > 0 ? ` · 闪光 ${shinyOwnedCount}` : ''}${builtSet.has('hub_safari_legends') ? ' · 准神' : ''}`
+                ? `原野球 ${safariBalls} · 捕猎小游戏${builtSet.has('hub_safari_legends') ? ' · 传说洞窟' : ''}`
                 : dist.id === 'challenge_frontier'
-                  ? `4大对战机制 · 护符上限 ${maxStartCharms}`
+                  ? `台座 ${unlockedGimmicks.length}/4 · 护符上限 ${maxStartCharms}`
                   : dist.id === 'daycare'
                     ? [
                         hasHubUpgrade(profile?.hubUpgrades, 'hub_daycare_partner')
                           ? '单打2搭档'
                           : '待建同伴槽',
                         builtSet.has('town_daycare_exp') ? '出发Lv+1' : '',
-                        builtSet.has('hub_daycare_phone') ? '免费电话' : '',
+                        builtSet.has('hub_daycare_phone') ? '无线电话' : '',
                       ]
                         .filter(Boolean)
                         .join(' · ')
                     : dist.id === 'berry_field'
-                      ? `${flaskUnlocked ? `水壶 ${maxFlaskCharges}次` : '待研水壶'} · ${berrySummary}`
+                      ? `${flaskUnlocked ? `水壶 ${maxFlaskCharges}/3次` : '待研水壶'} · ${berrySummary}`
                       : dist.id === 'market'
-                        ? `启动 ₽${startMoneyPreview}${builtSet.has('town_market_blender') ? ' · 同属诱饵' : ''}`
+                        ? [
+                            `启动 ₽${startMoneyPreview}`,
+                            builtSet.has('town_market_bakery') ? '烘焙坊' : '',
+                            builtSet.has('town_market_treats') ? '薄荷铺' : '',
+                            builtSet.has('town_market_blender') ? '搅拌机' : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')
                         : [
                             `休息站${martDiscount}`,
-                            builtSet.has('hub_marts_stock') ? '稀有货架' : '',
-                            builtSet.has('town_marts_pokeballs') ? '球专柜' : '',
+                            builtSet.has('town_marts_pokeballs') ? '特殊球' : '',
+                            builtSet.has('town_marts_tms') ? 'TM' : '',
                             builtSet.has('town_marts_held') ? '携带物' : '',
                           ]
                             .filter(Boolean)
@@ -262,6 +284,12 @@ export function TownPage({
       flaskUnlocked,
       maxFlaskCharges,
       maxStartCharms,
+      unlockedGimmicks.length,
+      berryYieldPerRound,
+      hubBerries,
+      pendingBerryHarvest,
+      pendingBerryRounds,
+      safariBalls,
       hubShopDiscount,
       startMoneyPreview,
       ownedChoices.length,
@@ -355,6 +383,34 @@ export function TownPage({
       };
       if (!res.ok || !data.profile) {
         setErrorMsg(data.error || '升级失败');
+        return;
+      }
+      battleAudio.playCaptureSuccess();
+      onProfileUpdated(data.profile);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleHarvestBerries = async () => {
+    const p = await withProfile();
+    if (!p) return;
+    setBusyKey('berry:harvest');
+    setErrorMsg(null);
+    try {
+      const res = await fetch(`/api/profile/${p.id}/berry-harvest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        harvested?: number;
+        profile?: PlayerProfile;
+        error?: string;
+      };
+      if (!res.ok || !data.profile) {
+        setErrorMsg(data.error || '采摘失败');
         return;
       }
       battleAudio.playCaptureSuccess();
@@ -509,15 +565,37 @@ export function TownPage({
 
     if (dist.id === 'berry_field') {
       return (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-[11px] font-bold">
-          <span className="inline-flex items-center gap-1 text-[#14998c]">
-            <GimmickIcon kind="healing_flask" className="h-3.5 w-3.5" />
-            {flaskUnlocked ? `随身水壶 ${maxFlaskCharges} 次（自动携带）` : '水壶未解锁'}
-          </span>
-          <span className="inline-flex items-center gap-1 text-emerald-600">
-            <ItemSprite itemKey="sitrusberry" className="h-4 w-4" />
-            {builtSet.has('town_berry_harvest') ? '文柚×2 · 木子×1' : '文柚果×1'}
-          </span>
+        <div className="flex flex-col gap-2 border-b border-[var(--wf-border-card)] pb-2.5">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-black">
+            <span className="inline-flex items-center gap-1.5 text-emerald-600">
+              <ItemSprite itemKey="sitrusberry" className="h-4.5 w-4.5" />
+              <span>
+                待收篮 {pendingBerryHarvest} 颗
+                <span className="font-pixel-num ml-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                  ({pendingBerryRounds}/{BERRY_MAX_PENDING_ROUNDS}轮 · {berryYieldPerRound}颗/轮)
+                </span>
+              </span>
+            </span>
+            <button
+              type="button"
+              disabled={pendingBerryHarvest <= 0 || Boolean(busyKey)}
+              onClick={handleHarvestBerries}
+              className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+                pendingBerryHarvest > 0 ? 'wf-btn-emerald' : 'wf-btn-slate'
+              }`}
+            >
+              {busyKey === 'berry:harvest' ? '采摘中…' : '一键全收'}
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-bold">
+            <span className="inline-flex items-center gap-1 text-[#14998c]">
+              <GimmickIcon kind="healing_flask" className="h-3.5 w-3.5" />
+              {flaskUnlocked ? `随身水壶 ${maxFlaskCharges}/3 次（自动携带）` : '水壶未解锁'}
+            </span>
+            <span className="font-pixel-num text-[var(--wf-ink-muted)]">
+              树果仓 {hubBerries} 颗（过关成熟）
+            </span>
+          </div>
         </div>
       );
     }
@@ -681,7 +759,19 @@ export function TownPage({
                         : 'wf-btn-slate'
                   }`}
                 >
-                  {isExpanded ? '收起' : dist.canUpgrade ? '可升级' : isMaxed ? '已满级' : '升级方向'}
+                  {isExpanded
+                    ? '收起'
+                    : dist.id === 'safari_zone'
+                      ? '去捕猎'
+                      : dist.id === 'berry_field' && pendingBerryHarvest > 0
+                        ? `收果 +${pendingBerryHarvest}`
+                        : dist.id === 'market' && (builtSet.has('town_market_bakery') || builtSet.has('town_market_blender'))
+                          ? '烘焙/升级'
+                          : dist.canUpgrade
+                            ? '可升级'
+                            : isMaxed
+                              ? '已满级'
+                              : '升级方向'}
                 </button>
               ) : dist.status === 'BUILDABLE' ? (
                 <>
@@ -724,12 +814,59 @@ export function TownPage({
               </div>
             )}
 
-            {dist.status === 'BUILT' && (
-              <div className="flex flex-col gap-2">
-                {renderUnlockedSummaryStrip(dist)}
-                {renderBranchUpgrades(dist, true)}
-              </div>
-            )}
+            {dist.status === 'BUILT' && (() => {
+              const hasInteractiveUse =
+                dist.id === 'safari_zone' ||
+                (dist.id === 'market' &&
+                  (builtSet.has('town_market_bakery') || builtSet.has('town_market_blender')));
+              const activeSubTab = hasInteractiveUse
+                ? (districtSubTab[dist.id] ?? 'use')
+                : 'upgrade';
+
+              return (
+                <div className="flex flex-col gap-2">
+                  {hasInteractiveUse && (
+                    <WfSegment
+                      size="sm"
+                      value={activeSubTab}
+                      onChange={(v) =>
+                        setDistrictSubTab((prev) => ({ ...prev, [dist.id]: v }))
+                      }
+                      options={[
+                        {
+                          id: 'use',
+                          label: dist.id === 'safari_zone' ? '原野捕猎' : '烘焙/搅拌',
+                          activeTone: 'emerald',
+                        },
+                        {
+                          id: 'upgrade',
+                          label: `升级 (${dist.builtCount}/${dist.totalCount})`,
+                          activeTone: 'gold',
+                        },
+                      ]}
+                    />
+                  )}
+
+                  {activeSubTab === 'use' && dist.id === 'safari_zone' && profile ? (
+                    <SafariZoneMiniGame
+                      profile={profile}
+                      onProfileUpdated={onProfileUpdated}
+                      onGoPcBox={onGoPcBox}
+                    />
+                  ) : activeSubTab === 'use' && dist.id === 'market' && profile ? (
+                    <TownBakeryPanel
+                      profile={profile}
+                      onProfileUpdated={onProfileUpdated}
+                    />
+                  ) : (
+                    <>
+                      {renderUnlockedSummaryStrip(dist)}
+                      {renderBranchUpgrades(dist, true)}
+                    </>
+                  )}
+                </div>
+              );
+            })()}
 
             {dist.status === 'BUILDABLE' && (
               <div className="flex flex-col gap-2.5">
