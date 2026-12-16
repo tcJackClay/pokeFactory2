@@ -8,6 +8,7 @@ import type {
 } from '@rogue/shared';
 import { Trophy } from 'lucide-react';
 import { MobileViewportShell, type NavTab, type TopBarMeta } from './layouts/MobileViewportShell';
+import { UpdateBanner } from './components/UpdateBanner';
 import { AdventureMapPage } from './pages/AdventureMapPage';
 import { BattleSandboxPage } from './pages/BattleSandboxPage';
 import { PcBoxPage } from './pages/PcBoxPage';
@@ -236,6 +237,9 @@ export default function App() {
       onResetProfile={handleResetProfile}
       settingsExtra={settingsExtraNode}
     >
+      {/* Non-intrusive Production Update Banner */}
+      <UpdateBanner hasActiveToast={Boolean(activeToast)} />
+
       {/* Global Achievement Unlock Toast */}
       {activeToast && (
         <div className="pointer-events-none absolute inset-x-3 top-3 z-40">
