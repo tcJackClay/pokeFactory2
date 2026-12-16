@@ -364,14 +364,14 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
         <div className="flex items-center justify-between gap-2">
           <h3 className="flex items-center gap-1.5 text-xs font-black text-[#e0760c]">
             <Medal className="h-4 w-4" />
-            全服战役排行榜
+            全服冒险排行榜
           </h3>
           <select
             value={lbCampaign}
             onChange={(e) => setLbCampaign(e.target.value as 'ALL' | CampaignId)}
             className="rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2 py-1 text-[11px] font-bold text-[var(--wf-ink)]"
           >
-            <option value="ALL">全部战役</option>
+            <option value="ALL">全部模式</option>
             {CAMPAIGNS_CATALOG.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.nameZh}

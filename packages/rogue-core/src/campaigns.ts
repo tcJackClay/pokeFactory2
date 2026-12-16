@@ -11,7 +11,7 @@ export const CAMPAIGNS_CATALOG: CampaignDefinition[] = [
   },
   {
     id: 'classic',
-    nameZh: '经典绿宝石战役',
+    nameZh: '经典禁药挑战',
     badgeZh: '1.4x 积分',
     descZh: '禁止战斗中使用恢复道具，还原硬核对战体验。',
     scoreMultiplier: 1.4,
@@ -28,7 +28,7 @@ export const CAMPAIGNS_CATALOG: CampaignDefinition[] = [
   },
   {
     id: 'pokeball_limit',
-    nameZh: '精打细算·限球战役',
+    nameZh: '限球挑战',
     badgeZh: '1.8x 积分',
     descZh: '开局仅提供 3 颗精灵球，考验精准收服策略。',
     scoreMultiplier: 1.8,
@@ -37,7 +37,7 @@ export const CAMPAIGNS_CATALOG: CampaignDefinition[] = [
   },
   {
     id: 'low_bst',
-    nameZh: '孤狼低编战役',
+    nameZh: '四编低限挑战',
     badgeZh: '2.0x 积分',
     descZh: '最大队伍人数锁定 4 只，敌方等级额外提升。',
     scoreMultiplier: 2.0,

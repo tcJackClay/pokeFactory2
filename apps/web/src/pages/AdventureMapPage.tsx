@@ -3071,42 +3071,10 @@ export function AdventureMapPage({
                     </div>
                   </div>
 
-                  {/* 4. Themed Campaigns & Seed */}
+                  {/* 4. Custom Seed & Special Challenges (Collapsed to 1-line locked rows until unlocked) */}
                   <div className="border-t border-[var(--wf-border-card)] pt-2.5">
-                    <div className="mb-1.5 text-[11px] font-black text-[var(--wf-ink-muted)]">主题战役</div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {CAMPAIGNS_CATALOG.map((camp) => {
-                        const locked = camp.id !== 'standard' && !campaignsUnlocked;
-                        const active = !locked && effectiveCampaign.id === camp.id;
-                        return (
-                          <button
-                            key={camp.id}
-                            type="button"
-                            onClick={() => {
-                              if (locked) {
-                                setRulesFocusTip('主题战役：需在城镇「城镇广场」升级「战役沙盘」解锁');
-                                return;
-                              }
-                              setRulesFocusTip(`${camp.nameZh}：${camp.descZh}`);
-                              onLaunchConfigChange({ ...launchConfig, campaignId: camp.id });
-                            }}
-                            className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-[10.5px] font-black transition ${
-                              active
-                                ? 'wf-keep-white bg-[#ff9421] text-white shadow-xs'
-                                : locked
-                                  ? 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-55'
-                                  : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
-                            }`}
-                          >
-                            {locked && <Lock className="h-2.5 w-2.5" />}
-                            {camp.nameZh}
-                          </button>
-                        );
-                      })}
-                    </div>
-
                     {hardDiffUnlocked ? (
-                      <div className="mt-2 flex items-center gap-2">
+                      <div className="flex items-center gap-2">
                         <span className="shrink-0 text-[11px] font-black text-[var(--wf-ink-muted)]">种子</span>
                         <input
                           type="text"
@@ -3117,7 +3085,7 @@ export function AdventureMapPage({
                         />
                       </div>
                     ) : (
-                      <div className="mt-2 flex items-center justify-between text-[11px]">
+                      <div className="flex items-center justify-between text-[11px]">
                         <span className="inline-flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
                           <Lock className="h-3 w-3" />
                           自定义种子 · 对战学院
@@ -3129,6 +3097,54 @@ export function AdventureMapPage({
                             onGoTown();
                           }}
                           className="wf-btn wf-btn-slate !rounded-lg px-2 py-0.5 text-[10px]"
+                        >
+                          去解锁
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 5. Special Challenges (Hidden behind 1-line row until Town Square Challenge Sandbox is built) */}
+                  <div className="border-t border-[var(--wf-border-card)] pt-2.5">
+                    {campaignsUnlocked ? (
+                      <>
+                        <div className="mb-1.5 text-[11px] font-black text-[var(--wf-ink-muted)]">特殊挑战</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {CAMPAIGNS_CATALOG.map((camp) => {
+                            const active = effectiveCampaign.id === camp.id;
+                            return (
+                              <button
+                                key={camp.id}
+                                type="button"
+                                onClick={() => {
+                                  setRulesFocusTip(`${camp.nameZh}：${camp.descZh}`);
+                                  onLaunchConfigChange({ ...launchConfig, campaignId: camp.id });
+                                }}
+                                className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-[10.5px] font-black transition ${
+                                  active
+                                    ? 'wf-keep-white bg-[#ff9421] text-white shadow-xs'
+                                    : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                                }`}
+                              >
+                                {camp.nameZh}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="inline-flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
+                          <Lock className="h-3 w-3 text-[#e0760c]" />
+                          特殊挑战 · 城镇广场
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRulesDrawerOpen(false);
+                            onGoTown();
+                          }}
+                          className="wf-btn wf-btn-slate shrink-0 !rounded-lg px-2 py-0.5 text-[10px]"
                         >
                           去解锁
                         </button>
