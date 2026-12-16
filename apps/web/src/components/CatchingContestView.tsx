@@ -122,6 +122,7 @@ export function CatchingContestView({
           overLevel: Boolean(run.configLab?.overLevel),
           evGain: run.configLab?.evGain ?? true,
           doubles: false,
+          releaseFainted: Boolean(run.configLab?.releaseOnFaint),
           maxPartySize: getMaxPartySize(run.activeCurses),
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,

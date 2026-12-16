@@ -157,11 +157,17 @@ export class RogueBattleSession {
   private doubles: boolean;
   private playerParty: RogueMonInstance[];
   private enemyParty: RogueMonInstance[];
+  private originalOrderUids: string[] = [];
+  private p1SimToMon = new Map<SimPokemon, RogueMonInstance>();
+  private p1MonToSim = new Map<RogueMonInstance, SimPokemon>();
+  private p2SimToMon = new Map<SimPokemon, RogueMonInstance>();
+  private preBattleFaintedSims = new Set<SimPokemon>();
+  private faintedPlayerSimsThisBattle = new Set<SimPokemon>();
   private outcome: BattleOutcome = 'ONGOING';
   private logs: BattleLogEntry[] = [];
   private logCounter = 1;
   private lastParsedLogIndex = 0;
-  private awardedEnemyIndices = new Set<number>();
+  private awardedEnemySims = new Set<SimPokemon>();
   private caughtMon: RogueMonInstance | null = null;
   private expGainedTotal = 0;
   private moneyReward = 0;
@@ -174,6 +180,7 @@ export class RogueBattleSession {
   private enemyUsedTera = false;
 
   constructor(playerParty: RogueMonInstance[], enemyParty: RogueMonInstance[], config: BattleConfig) {
+    this.originalOrderUids = playerParty.map((m) => m.uid);
     this.playerParty = structuredClone(playerParty);
     this.enemyParty = structuredClone(enemyParty);
     this.config = config;
@@ -199,6 +206,23 @@ export class RogueBattleSession {
         team: this.enemyParty.map(toShowdownSet) as never,
       },
     });
+
+    // Bind permanent SimPokemon <-> RogueMonInstance identity maps BEFORE any Showdown switch mutates side.pokemon order!
+    for (let i = 0; i < this.battle.p1.pokemon.length; i++) {
+      const simMon = this.battle.p1.pokemon[i];
+      const src = this.playerParty[i];
+      if (simMon && src) {
+        this.p1SimToMon.set(simMon, src);
+        this.p1MonToSim.set(src, simMon);
+      }
+    }
+    for (let i = 0; i < this.battle.p2.pokemon.length; i++) {
+      const simMon = this.battle.p2.pokemon[i];
+      const src = this.enemyParty[i];
+      if (simMon && src) {
+        this.p2SimToMon.set(simMon, src);
+      }
+    }
 
     // Skip Showdown Team Preview (enabled by default in gen8doublescustomgame)
     if ((this.battle.p1.activeRequest as { teamPreview?: boolean } | undefined)?.teamPreview) {
@@ -336,18 +360,19 @@ export class RogueBattleSession {
   }
 
   private injectInitialPartyState() {
-    for (let i = 0; i < this.battle.p1.pokemon.length; i++) {
-      const simMon = this.battle.p1.pokemon[i];
-      const src = this.playerParty[i];
+    for (const simMon of this.battle.p1.pokemon) {
+      const src = this.p1SimToMon.get(simMon);
       if (!simMon || !src) continue;
 
-      src.maxHp = simMon.maxhp;
+      const baseMaxHp = (simMon as unknown as { baseMaxhp?: number }).baseMaxhp ?? simMon.maxhp;
+      src.maxHp = baseMaxHp;
       if (src.currentHp <= 0) {
         simMon.hp = 0;
         simMon.fainted = true;
         simMon.status = 'fnt' as never;
+        this.preBattleFaintedSims.add(simMon);
       } else {
-        simMon.hp = Math.min(simMon.maxhp, src.currentHp);
+        simMon.hp = Math.min(baseMaxHp, src.currentHp);
         if (src.status) {
           simMon.status = src.status as never;
         }
@@ -468,31 +493,50 @@ export class RogueBattleSession {
   }
 
   private syncAndCheckEnemyDefeats() {
-    for (let i = 0; i < this.battle.p1.pokemon.length; i++) {
-      const simMon = this.battle.p1.pokemon[i];
-      const dst = this.playerParty[i];
+    for (const simMon of this.battle.p1.pokemon) {
+      const dst = this.p1SimToMon.get(simMon);
       if (!simMon || !dst) continue;
 
-      dst.maxHp = simMon.maxhp;
-      dst.currentHp = simMon.fainted ? 0 : Math.max(0, simMon.hp);
-      dst.status = simMon.fainted ? '' : String(simMon.status || '');
+      const volatiles = simMon.volatiles as Record<string, unknown> | undefined;
+      const isDynamaxed = Boolean(volatiles?.dynamax);
+      const isTransformed = Boolean(volatiles?.transform);
+      const baseMaxHp = (simMon as unknown as { baseMaxhp?: number }).baseMaxhp ?? simMon.maxhp;
+
+      dst.maxHp = baseMaxHp;
+      if (simMon.fainted) {
+        dst.currentHp = 0;
+        dst.status = '';
+        if (!this.preBattleFaintedSims.has(simMon)) {
+          this.faintedPlayerSimsThisBattle.add(simMon);
+        }
+      } else {
+        // Restore true un-dynamaxed HP ratio if battle ends while Dynamaxed (never persist doubled Dynamax HP!)
+        dst.currentHp =
+          isDynamaxed && simMon.maxhp > 0
+            ? Math.max(1, Math.min(baseMaxHp, Math.round((simMon.hp / simMon.maxhp) * baseMaxHp)))
+            : Math.max(0, Math.min(baseMaxHp, simMon.hp));
+        dst.status = String(simMon.status || '');
+      }
+
       if (simMon.item) {
         const liveItem = Dex.items.get(simMon.item);
         dst.item = liveItem.exists ? liveItem.name : String(simMon.item);
       } else {
         dst.item = '';
       }
-      for (let mIdx = 0; mIdx < simMon.moveSlots.length; mIdx++) {
-        if (dst.moves[mIdx]) {
-          dst.moves[mIdx].pp = simMon.moveSlots[mIdx].pp;
+
+      if (!isTransformed) {
+        for (let mIdx = 0; mIdx < simMon.moveSlots.length; mIdx++) {
+          if (dst.moves[mIdx]) {
+            dst.moves[mIdx].pp = simMon.moveSlots[mIdx].pp;
+          }
         }
       }
     }
 
-    for (let i = 0; i < this.battle.p2.pokemon.length; i++) {
-      const enemySim = this.battle.p2.pokemon[i];
-      if (enemySim.fainted && !this.awardedEnemyIndices.has(i)) {
-        this.awardedEnemyIndices.add(i);
+    for (const enemySim of this.battle.p2.pokemon) {
+      if (enemySim.fainted && !this.awardedEnemySims.has(enemySim)) {
+        this.awardedEnemySims.add(enemySim);
         const species = Dex.species.get(enemySim.species.id);
         const rawExp = calculateDefeatExp(enemySim.level, species.bst || 300, this.config.kind !== 'WILD');
         const expMult = this.config.activeCharms?.includes('charm_exp') ? 1.5 : 1.0;
@@ -520,14 +564,16 @@ export class RogueBattleSession {
             softLevelCap: softCap,
             overLevel: allowOverLevel,
           });
-          // Sync mid-battle level-up HP gain back onto live Showdown simMon so next turn doesn't overwrite it
+          // Sync mid-battle level-up HP gain back onto the exact live Showdown simMon via object identity map
           if (res.leveledUp) {
-            const pIdx = this.playerParty.indexOf(rec);
-            const simP = pIdx >= 0 ? this.battle.p1.pokemon[pIdx] : undefined;
+            const simP = this.p1MonToSim.get(rec);
             if (simP && !simP.fainted) {
               const hpGain = Math.max(0, rec.maxHp - prevMaxHp);
-              simP.maxhp = rec.maxHp;
-              simP.hp = Math.min(simP.maxhp, simP.hp + hpGain);
+              const simIsDmax = Boolean((simP.volatiles as Record<string, unknown>)?.dynamax);
+              const simMutable = simP as unknown as { baseMaxhp?: number };
+              simMutable.baseMaxhp = rec.maxHp;
+              simP.maxhp = simIsDmax ? rec.maxHp * 2 : rec.maxHp;
+              simP.hp = Math.min(simP.maxhp, simP.hp + (simIsDmax ? hpGain * 2 : hpGain));
             }
           }
           if (res.expGained > maxExpAwardedForKo) {
@@ -593,8 +639,7 @@ export class RogueBattleSession {
   private getActivePlayerMonInstance(slotIdx = 0): RogueMonInstance | null {
     const active = this.battle.p1.active[slotIdx];
     if (!active) return null;
-    const idx = this.battle.p1.pokemon.indexOf(active);
-    return idx >= 0 ? this.playerParty[idx] : null;
+    return this.p1SimToMon.get(active) ?? null;
   }
 
   private executeEnemyFreeTurn() {
@@ -682,8 +727,7 @@ export class RogueBattleSession {
         const livingFoes = this.battle.p2.pokemon.filter((p) => !p.fainted);
         const enemyLead = this.battle.p2.active[0];
         if (enemyLead && !enemyLead.fainted && livingFoes.length <= 1 && !enemyLead.species.isMega) {
-          const enemyIdx = this.battle.p2.pokemon.indexOf(enemyLead);
-          const enemySrc = this.enemyParty[enemyIdx];
+          const enemySrc = this.p2SimToMon.get(enemyLead);
           const teraType = enemySrc?.teraType || this.config.specialtyType || enemyLead.getTypes()[0] || 'Normal';
           this.applyTerastallize('p2', enemyLead, teraType, enemySrc?.uid);
         }
@@ -767,10 +811,15 @@ export class RogueBattleSession {
 
       this.appendLog(`投出了 ${attempt.ballNameZh}！`, 'capture');
       if (attempt.caught) {
-        const enemyIdx = this.battle.p2.pokemon.indexOf(enemyActive);
-        const caught = structuredClone(this.enemyParty[enemyIdx] ?? this.enemyParty[0]);
-        caught.currentHp = Math.max(1, enemyActive.hp);
-        caught.maxHp = enemyActive.maxhp;
+        const caughtSrc = this.p2SimToMon.get(enemyActive) ?? this.enemyParty[0];
+        const caught = structuredClone(caughtSrc);
+        const caughtBaseMaxHp = (enemyActive as unknown as { baseMaxhp?: number }).baseMaxhp ?? enemyActive.maxhp;
+        const caughtIsDmax = Boolean((enemyActive.volatiles as Record<string, unknown>)?.dynamax);
+        caught.maxHp = caughtBaseMaxHp;
+        caught.currentHp =
+          caughtIsDmax && enemyActive.maxhp > 0
+            ? Math.max(1, Math.min(caughtBaseMaxHp, Math.round((enemyActive.hp / enemyActive.maxhp) * caughtBaseMaxHp)))
+            : Math.max(1, Math.min(caughtBaseMaxHp, enemyActive.hp));
         caught.status = String(enemyActive.status || '');
         caught.pokeball = action.ballId;
 
@@ -879,8 +928,7 @@ export class RogueBattleSession {
         !activeSim.species.isMega &&
         !(activeSim.volatiles as Record<string, unknown>)?.dynamax
       ) {
-        const monIdx = this.battle.p1.pokemon.indexOf(activeSim);
-        const src = this.playerParty[monIdx];
+        const src = this.p1SimToMon.get(activeSim);
         const teraType = src?.teraType || activeSim.getTypes()[0] || 'Normal';
         this.applyTerastallize('p1', activeSim, teraType, src?.uid);
       }
@@ -1068,10 +1116,12 @@ export class RogueBattleSession {
       }
     }
 
-    // Let server applyReleaseOnFaint handle curse_release_fainted so held items return & fallenMons / Lab reunion work!
-    const finalParty = this.config.releaseFainted
-      ? clonedParty.filter((m) => m.currentHp > 0)
-      : clonedParty;
+    // Restore original party slot ordering so battle-lead reordering never shuffles the player's party.
+    // Always retain fainted mons in the exported array so server applyReleaseOnFaint can return held items & log fallenMons!
+    const orderIdx = new Map(this.originalOrderUids.map((uid, idx) => [uid, idx]));
+    const finalParty = [...clonedParty].sort(
+      (a, b) => (orderIdx.get(a.uid) ?? 999) - (orderIdx.get(b.uid) ?? 999)
+    );
 
     return {
       party: finalParty,
@@ -1086,12 +1136,10 @@ export class RogueBattleSession {
 
   private mapActiveMon(
     simMon: SimPokemon | undefined,
-    sourceParty: RogueMonInstance[],
-    allSim: SimPokemon[]
+    sideMap: Map<SimPokemon, RogueMonInstance>
   ): BattleActiveMonView | null {
     if (!simMon) return null;
-    const idx = allSim.indexOf(simMon);
-    const src = sourceParty[idx];
+    const src = sideMap.get(simMon);
     const level = src?.level ?? simMon.level;
     return {
       uid: src?.uid ?? simMon.name,
@@ -1144,8 +1192,7 @@ export class RogueBattleSession {
 
     const activeControlSlot = this.getCurrentControlSlot();
     const playerActiveSim = this.battle.p1.active[activeControlSlot] ?? this.battle.p1.active[0];
-    const playerActiveIdx = playerActiveSim ? this.battle.p1.pokemon.indexOf(playerActiveSim) : -1;
-    const playerActiveSrc = playerActiveIdx >= 0 ? this.playerParty[playerActiveIdx] : undefined;
+    const playerActiveSrc = playerActiveSim ? this.p1SimToMon.get(playerActiveSim) : undefined;
     const playerTypes = playerActiveSim ? playerActiveSim.getTypes() : [];
     const enemyActiveSim = this.battle.p2.active.find((p) => p && !p.fainted) ?? this.battle.p2.active[0];
     const enemyTypes = enemyActiveSim ? enemyActiveSim.getTypes() : [];
@@ -1226,7 +1273,7 @@ export class RogueBattleSession {
 
     const activeSet = new Set(this.battle.p1.active.filter(Boolean));
     const playerParty: BattlePartyMemberView[] = this.battle.p1.pokemon.map((simMon, idx) => {
-      const src = this.playerParty[idx];
+      const src = this.p1SimToMon.get(simMon);
       return {
         slotIndex: idx + 1,
         uid: src?.uid ?? `p1_${idx}`,
@@ -1244,11 +1291,11 @@ export class RogueBattleSession {
     });
 
     const playerActives = this.battle.p1.active
-      .map((m) => this.mapActiveMon(m, this.playerParty, this.battle.p1.pokemon))
+      .map((m) => this.mapActiveMon(m, this.p1SimToMon))
       .filter((x): x is BattleActiveMonView => Boolean(x));
 
     const enemyActives = this.battle.p2.active
-      .map((m) => this.mapActiveMon(m, this.enemyParty, this.battle.p2.pokemon))
+      .map((m) => this.mapActiveMon(m, this.p2SimToMon))
       .filter((x): x is BattleActiveMonView => Boolean(x));
 
     const fieldRaw = this.battle.field as unknown as {
@@ -1305,6 +1352,7 @@ export class RogueBattleSession {
       caughtMon: this.caughtMon,
       expGainedTotal: this.expGainedTotal,
       moneyReward: this.moneyReward,
+      faintedInBattle: this.faintedPlayerSimsThisBattle.size,
     };
   }
 }

@@ -704,7 +704,6 @@ function applyReleaseOnFaint(
 
   if (releasedMons.length > 0) {
     run.fallenMons = [...(run.fallenMons ?? []), ...releasedMons];
-    run.stats.faintedCount += releasedMons.length;
   }
 
   return { survivingParty, releasedMons };
@@ -2207,9 +2206,11 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       roamerRemainingHp,
       roamerRemainingStatus,
       isRivalGatekeeper,
+      faintedInBattle,
     } = req.body;
     const maxParty = getMaxPartySize(run.activeCurses);
-    let nextParty = Array.isArray(party) ? party.slice(0, maxParty) : run.party.slice(0, maxParty);
+    // Keep full array before applyReleaseOnFaint so full-party faint + catch returns fainted held items and keeps the newly caught mon!
+    let nextParty = Array.isArray(party) ? [...party] : [...run.party];
     const nextBag = bag ?? run.bag;
 
     if (run.activeCurses?.includes('curse_species_clause')) {
@@ -2321,28 +2322,32 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
     run.money = Math.max(0, run.money + (Number(moneyDelta) || 0));
 
     if (outcome === 'LOSE') {
+      const loseFainted = Math.max(Number(faintedInBattle) || 0, nextParty.filter((m) => m.currentHp <= 0).length);
+      if (loseFainted > 0) {
+        run.stats.faintedCount += loseFainted;
+        pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'MON_FAINTED', run, questCtx));
+      }
       if (run.activeCharms?.includes('charm_extra_life')) {
         run.activeCharms = run.activeCharms.filter((c) => c !== 'charm_extra_life');
-        run.party = nextParty.map((m) => ({
+        run.party = nextParty.slice(0, maxParty).map((m) => ({
           ...m,
           currentHp: Math.max(1, Math.round(m.maxHp * 0.5)),
           status: '',
         }));
         run.bag = nextBag;
-        store.saveRun(run);
-        store.saveProfile(profile);
+        store.saveRunAndProfile(run, profile);
         return { run, profile, newlyUnlocked: unlockedNotices, releasedMons: [], extraLifeTriggered: true };
       }
 
-      run.party = nextParty;
+      run.party = nextParty.slice(0, maxParty);
       run.bag = nextBag;
       const { score } = settleRunOutcome(run, profile, false);
       pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'RUN_END', run));
-      store.saveRun(run);
-      store.saveProfile(profile);
+      store.saveRunAndProfile(run, profile);
       return { run, profile, newlyUnlocked: unlockedNotices, releasedMons: [], finalScore: score };
     }
 
+    const prevFallenLen = run.fallenMons?.length ?? 0;
     const { survivingParty, releasedMons } = applyReleaseOnFaint(
       run,
       nextParty,
@@ -2350,16 +2355,33 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       outcome === 'LOOT',
       profile
     );
-    run.party = survivingParty;
+    const actualRouteFainted =
+      outcome === 'LOOT' ? 0 : Math.max(Number(faintedInBattle) || 0, releasedMons.length);
+    if (actualRouteFainted > 0) {
+      run.stats.faintedCount += actualRouteFainted;
+      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'MON_FAINTED', run, questCtx));
+    }
+
+    run.party = survivingParty.slice(0, maxParty);
     run.bag = nextBag;
 
     if (run.party.length === 0) {
+      if (run.activeCharms?.includes('charm_extra_life')) {
+        run.activeCharms = run.activeCharms.filter((c) => c !== 'charm_extra_life');
+        run.fallenMons = (run.fallenMons ?? []).slice(0, prevFallenLen);
+        run.party = nextParty.slice(0, maxParty).map((m) => ({
+          ...m,
+          currentHp: Math.max(1, Math.round(m.maxHp * 0.5)),
+          status: '',
+        }));
+        store.saveRunAndProfile(run, profile);
+        return { run, profile, newlyUnlocked: unlockedNotices, releasedMons: [], extraLifeTriggered: true };
+      }
       settleRunOutcome(run, profile, false);
       pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'RUN_END', run));
     }
 
-    store.saveRun(run);
-    store.saveProfile(profile);
+    store.saveRunAndProfile(run, profile);
     return { run, profile, newlyUnlocked: unlockedNotices, releasedMons };
   }
 );
@@ -2393,10 +2415,13 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     const isBattleSim = node.roomType === 'BATTLE_SIM';
     const isFinalChampionWin = node.roomType === 'BOSS' && run.stage + 1 >= MAX_BOSS_STAGES && outcome === 'WIN';
     let releasedMons: FallenMonRecord[] = [];
+    let preReleasePartyForExtraLife: RogueMonInstance[] = run.party;
+    const prevFallenLen = run.fallenMons?.length ?? 0;
 
     // BATTLE_SIM uses a zero-risk rental squad, so never overwrite or wipe player's real party
     if (!isBattleSim) {
-      let nextParty = Array.isArray(party) ? party.slice(0, maxParty) : run.party.slice(0, maxParty);
+      // Keep full party before applyReleaseOnFaint so full-party faint + catch releases fainted mons & returns held items first!
+      let nextParty = Array.isArray(party) ? [...party] : [...run.party];
       if (run.activeCurses?.includes('curse_species_clause')) {
         const seenSp = new Set<string>();
         nextParty = nextParty.filter((m) => {
@@ -2412,14 +2437,25 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
             : m
         );
       }
+      preReleasePartyForExtraLife = nextParty;
       const skipRelease = outcome === 'LOSE' || outcome === 'EVENT_DONE' || isFinalChampionWin;
       const releaseRes = applyReleaseOnFaint(run, nextParty, bag, skipRelease, profile);
       releasedMons = releaseRes.releasedMons;
-      run.party = releaseRes.survivingParty;
+      run.party = releaseRes.survivingParty.slice(0, maxParty);
       run.bag = bag;
     }
     run.money = Math.max(0, run.money + clampedMoneyDelta);
-    run.stats.faintedCount += isBattleSim ? 0 : Number(faintedInBattle) || 0;
+    const actualNodeFainted =
+      isBattleSim || outcome === 'EVENT_DONE'
+        ? 0
+        : Math.max(
+            Number(faintedInBattle) || 0,
+            releasedMons.length,
+            outcome === 'LOSE' ? preReleasePartyForExtraLife.filter((m) => m.currentHp <= 0).length : 0
+          );
+    if (actualNodeFainted > 0) {
+      run.stats.faintedCount += actualNodeFainted;
+    }
 
     // Bonus rewards for BATTLE_SIM (wager-aware), TEAM_HIDEOUT (authentic +50% HP recovery + held item), CATCHING_CONTEST
     if (isBattleSim && outcome === 'WIN') {
@@ -2510,17 +2546,21 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       run.wildChain = undefined;
     }
 
-    if (outcome === 'LOSE' && !isBattleSim) {
-      // Extra Life Charm: consume charm and revive entire party at 50% HP
+    if (actualNodeFainted > 0) {
+      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'MON_FAINTED', run, questCtx));
+    }
+
+    if ((outcome === 'LOSE' || (!isBattleSim && run.party.length === 0)) && !isBattleSim) {
+      // Extra Life Charm: consume charm and revive entire party at 50% HP (works on both LOSE and mutual-KO 0-party!)
       if (run.activeCharms?.includes('charm_extra_life')) {
         run.activeCharms = run.activeCharms.filter((c) => c !== 'charm_extra_life');
-        run.party = run.party.map((m) => ({
+        run.fallenMons = (run.fallenMons ?? []).slice(0, prevFallenLen);
+        run.party = preReleasePartyForExtraLife.slice(0, maxParty).map((m) => ({
           ...m,
           currentHp: Math.max(1, Math.round(m.maxHp * 0.5)),
           status: '',
         }));
-        store.saveRun(run);
-        store.saveProfile(profile);
+        store.saveRunAndProfile(run, profile);
         return {
           run,
           profile,
@@ -2532,8 +2572,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
 
       const { score } = settleRunOutcome(run, profile, false);
       pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'RUN_END', run));
-      store.saveRun(run);
-      store.saveProfile(profile);
+      store.saveRunAndProfile(run, profile);
       return { run, profile, selectableNodeIds: [], newlyUnlocked: unlockedNotices, finalScore: score };
     }
 

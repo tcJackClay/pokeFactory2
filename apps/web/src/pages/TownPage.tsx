@@ -45,6 +45,7 @@ import {
   Lock,
   Sparkles,
 } from 'lucide-react';
+import { GimmickIcon } from '../components/BattleIcons';
 import { ItemSprite } from '../components/ItemSprite';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { WfSegment } from '../components/WfUi';
@@ -849,13 +850,14 @@ export function TownPage({
                   key={p.id}
                   type="button"
                   onClick={() => togglePedestal(p.id)}
-                  className={`rounded-md px-2 py-1 text-[10.5px] font-black transition ${
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10.5px] font-black transition ${
                     active
                       ? 'wf-keep-white text-white shadow-xs'
                       : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                   }`}
                   style={active ? { backgroundColor: p.accentHex } : undefined}
                 >
+                  <GimmickIcon kind={p.id} className="h-3.5 w-3.5" />
                   {p.nameZh}
                 </button>
               );

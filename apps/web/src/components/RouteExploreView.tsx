@@ -15,8 +15,8 @@ import type {
 import { Droplets, EyeOff, HelpCircle, Lock, ShieldAlert, Skull, Swords } from 'lucide-react';
 import { BagItemButton } from './BagItemButton';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
+import { BattleActionIcon } from './BattleIcons';
 import { PartyMonCard } from './PartyMonCard';
-import { PixelIcon } from './PixelIcon';
 import { PokemonSprite } from './PokemonSprite';
 import {
   TACTICAL_INFO_BODY_CLASS,
@@ -74,6 +74,7 @@ interface RouteExploreViewProps {
     roamerRemainingHp?: number;
     roamerRemainingStatus?: string;
     isRivalGatekeeper?: boolean;
+    faintedInBattle?: number;
   }) => Promise<FallenMonRecord[]>;
   onLeaveRoute: () => void;
   onOpenPrep: () => void;
@@ -533,6 +534,7 @@ export function RouteExploreView({
       roamerRemainingHp: result.enemyLeadRemainingHp,
       roamerRemainingStatus: result.enemyLeadStatus,
       isRivalGatekeeper: activeBattle.isGatekeeper,
+      faintedInBattle: result.faintedInBattle,
     });
     if (released.length > 0) {
       setRecentFallen(released);
@@ -573,6 +575,7 @@ export function RouteExploreView({
           overLevel: Boolean(run.configLab?.overLevel),
           evGain: run.configLab?.evGain ?? true,
           doubles: activeBattle.doubles,
+          releaseFainted: Boolean(run.configLab?.releaseOnFaint),
           maxPartySize: getMaxPartySize(run.activeCurses),
           trainerSprite: activeBattle.trainerSprite,
           specialtyType: activeBattle.specialtyType,
@@ -789,7 +792,7 @@ export function RouteExploreView({
                     : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                 }`}
               >
-                <PixelIcon name="swords" className="h-4 w-4" />
+                <BattleActionIcon kind="moves" className="h-[18px] w-[18px]" />
                 野生
               </button>
               <button
@@ -802,7 +805,7 @@ export function RouteExploreView({
                     : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                 }`}
               >
-                <PixelIcon name="backpack" className="h-4 w-4" />
+                <BattleActionIcon kind="bag" className="h-[18px] w-[18px]" />
                 道具
               </button>
               <button
@@ -815,7 +818,7 @@ export function RouteExploreView({
                     : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                 }`}
               >
-                <PixelIcon name="swap" className="h-4 w-4" />
+                <BattleActionIcon kind="party" className="h-[18px] w-[18px]" />
                 宝可梦
               </button>
               {gatekeeperBlocking && gatekeeper ? (

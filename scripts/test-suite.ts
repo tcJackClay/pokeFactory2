@@ -533,3 +533,102 @@ describe('Phase 10 Battle Gimmicks (Mega / Z-Move / Dynamax / Tera), Healing Fla
     assert.ok(allUnlocked.some((u) => u.questId === 'gimmick_overflow'));
   });
 });
+
+describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () => {
+  test('Lead faints -> switch in Bench B -> win: ONLY Lead has 0 HP, Bench B survives & gets EXP for ALL enemy KOs', () => {
+    const treecko = createRogueMon({
+      uid: 'u_treecko',
+      speciesId: 'treecko',
+      level: 5,
+      item: 'Leftovers',
+      customMoves: ['Splash'],
+    });
+    const torchic = createRogueMon({
+      uid: 'u_torchic',
+      speciesId: 'torchic',
+      level: 40,
+      item: 'Life Orb',
+      customMoves: ['Flamethrower'],
+    });
+    const mudkip = createRogueMon({
+      uid: 'u_mudkip',
+      speciesId: 'mudkip',
+      level: 20,
+      customMoves: ['Water Gun'],
+    });
+
+    const torchicStartExp = torchic.exp;
+    const treeckoStartExp = treecko.exp;
+
+    const enemy1 = createRogueMon({ speciesId: 'dragonite', level: 40, customMoves: ['Hyper Beam'] });
+    const enemy2 = createRogueMon({ speciesId: 'caterpie', level: 10, customMoves: ['Splash'] });
+    // Lower enemy1 HP? Actually give enemy1 weak Defense/low HP or let Torchic OHKO enemy1 -> let's use lv 25 Caterpie? No, enemy1 must KO Treecko Lv.5!
+    // Level 30 Scyther with Aerial Ace OHKOs Treecko Lv.5 and gets OHKO'd by Torchic Lv.40 Flamethrower!
+    const foeA = createRogueMon({ speciesId: 'scyther', level: 30, customMoves: ['Aerial Ace'] });
+    const foeB = createRogueMon({ speciesId: 'caterpie', level: 15, customMoves: ['Splash'] });
+
+    const s = new RogueBattleSession([treecko, torchic, mudkip], [foeA, foeB], {
+      kind: 'TRAINER',
+      enemyName: '换人测试训练家',
+      levelCap: 60,
+      expAll: false,
+    });
+
+    // Turn 1: Treecko uses Splash, Scyther OHKOs Treecko -> forced switch!
+    const t1 = s.submitAction({ type: 'move', moveSlot: 1 });
+    assert.equal(t1.forceSwitch, true, 'Treecko fainting must trigger forceSwitch');
+    assert.equal(t1.faintedInBattle, 1);
+
+    // Switch in Torchic (now slot 2) -> Showdown swaps p1.pokemon to [Torchic, Treecko, Mudkip]!
+    const afterSwitch = s.submitAction({ type: 'switch', partySlot: 2 });
+    assert.equal(afterSwitch.playerActive?.uid, 'u_torchic', 'HUD active uid must stay Torchic after swap');
+
+    // Torchic OHKOs Scyther -> enemy switches in Caterpie at p2.pokemon[0]!
+    const afterKo1 = s.submitAction({ type: 'move', moveSlot: 1 });
+    const expAfterKo1 = afterKo1.expGainedTotal;
+    assert.ok(expAfterKo1 > 0, 'First enemy KO must award EXP');
+
+    // Torchic OHKOs Caterpie -> WIN!
+    const afterKo2 = s.submitAction({ type: 'move', moveSlot: 1 });
+    assert.equal(afterKo2.outcome, 'WIN');
+    assert.ok(afterKo2.expGainedTotal > expAfterKo1, 'Second enemy KO after enemy switch must ALSO award EXP');
+    assert.equal(afterKo2.faintedInBattle, 1);
+
+    const exported = s.exportSyncedPartyWithItemRestore().party;
+    assert.equal(exported.length, 3);
+    assert.equal(exported[0].uid, 'u_treecko');
+    assert.equal(exported[1].uid, 'u_torchic');
+    assert.equal(exported[2].uid, 'u_mudkip');
+
+    // CRITICAL ASSERTIONS: Treecko (who fainted) has 0 HP; Torchic & Mudkip (who survived) have >0 HP!
+    assert.equal(exported[0].currentHp, 0, 'Fainted Treecko MUST have 0 HP');
+    assert.ok(exported[1].currentHp > 0, 'Surviving Torchic MUST NOT be marked 0 HP after swap!');
+    assert.ok(exported[2].currentHp > 0, 'Bench Mudkip MUST remain healthy!');
+
+    // EXP went to Torchic (active winner), NOT fainted Treecko!
+    assert.equal(exported[0].exp, treeckoStartExp, 'Fainted Treecko must not steal EXP');
+    assert.ok(exported[1].exp > torchicStartExp, 'Active Torchic must receive EXP after switching in');
+    // Keep unused references clean
+    assert.ok(enemy1 && enemy2);
+  });
+
+  test('Winning a battle while Dynamaxed restores baseMaxHp instead of permanently doubling maxHp', () => {
+    const zard = createRogueMon({
+      uid: 'u_zard_dmax',
+      speciesId: 'charizard',
+      level: 50,
+      customMoves: ['Flamethrower'],
+    });
+    const baseMaxHp = zard.maxHp;
+    const s = new RogueBattleSession(
+      [zard],
+      [createRogueMon({ speciesId: 'caterpie', level: 5, customMoves: ['Tackle'] })],
+      { kind: 'BOSS', enemyName: '极巨馆主', levelCap: 50, enabledGimmicks: ['dynamax'] }
+    );
+    const snap = s.submitAction({ type: 'move', moveSlot: 1, gimmick: 'dynamax' });
+    assert.equal(snap.outcome, 'WIN');
+    const synced = s.exportSyncedPartyWithItemRestore().party[0];
+    assert.equal(synced.maxHp, baseMaxHp, 'Post-battle maxHp must remain baseMaxHp, never doubled');
+    assert.ok(synced.currentHp > 0 && synced.currentHp <= baseMaxHp);
+  });
+});

@@ -20,6 +20,7 @@ import {
   Trees,
   X,
 } from 'lucide-react';
+import { GimmickIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { withBase } from '../utils/basePath';
@@ -430,12 +431,12 @@ export function AdventurePathMap({
             )}
             {(run.enabledGimmicks?.length ?? 0) > 0 && (
               <span
-                className="shrink-0 rounded-full bg-pink-500/12 px-1.5 py-0.5 text-[9.5px] font-black text-pink-600"
+                className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-pink-500/12 px-1.5 py-0.5"
                 title="已启用对战特殊机制"
               >
-                {(run.enabledGimmicks ?? [])
-                  .map((g) => (g === 'mega' ? '🧬' : g === 'zmove' ? '⚡' : g === 'dynamax' ? '🔴' : '💎'))
-                  .join('')}
+                {(run.enabledGimmicks ?? []).map((g) => (
+                  <GimmickIcon key={g} kind={g} className="h-3.5 w-3.5" />
+                ))}
               </span>
             )}
           </div>

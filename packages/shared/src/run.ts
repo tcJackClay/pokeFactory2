@@ -409,6 +409,7 @@ export interface RouteStepSyncRequest {
   roamerRemainingHp?: number;
   roamerRemainingStatus?: string;
   isRivalGatekeeper?: boolean;
+  faintedInBattle?: number;
 }
 
 export interface HideoutRaidData {

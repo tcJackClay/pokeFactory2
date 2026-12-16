@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BOOST_STAT_ZH, getSpeciesZh, getTypeZh } from '@rogue/assets';
 import type { BattleActiveMonView } from '@rogue/shared';
+import { GimmickIcon, WeatherStatusIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { withBase } from '../utils/basePath';
 
@@ -93,22 +94,25 @@ export function BattleHudPlate({
       <div className="flex items-center justify-between gap-1 leading-none">
         <div className="flex min-w-0 items-center gap-1">
           {mon.isMega && (
-            <span className="shrink-0 rounded bg-pink-500 px-1 py-[1px] text-[8px] font-black text-white">
+            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-pink-500/95 px-1 py-[1px] text-[8px] font-black text-white">
+              <GimmickIcon kind="mega" className="h-3 w-3" />
               MEGA
             </span>
           )}
           {mon.isDynamaxed && (
-            <span className="shrink-0 rounded bg-rose-600 px-1 py-[1px] text-[8px] font-black text-white">
+            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-rose-600 px-1 py-[1px] text-[8px] font-black text-white">
+              <GimmickIcon kind="dynamax" className="h-3 w-3" />
               极巨
             </span>
           )}
           {mon.terastallizedType && (
-            <span className="shrink-0 rounded bg-cyan-500 px-1 py-[1px] text-[8px] font-black text-slate-950">
-              太晶·{getTypeZh(mon.terastallizedType)}
+            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-cyan-500 px-1 py-[1px] text-[8px] font-black text-slate-950">
+              <GimmickIcon kind="tera" teraType={mon.terastallizedType} className="h-3 w-3" />
+              {getTypeZh(mon.terastallizedType)}
             </span>
           )}
           {mon.shiny && (
-            <img src={withBase('/sky-ui/shiny.png')} alt="闪光" className="pixelated h-2.5 w-2.5 shrink-0 object-contain" />
+            <img src={withBase('/sky-ui/shiny.png')} alt="闪光" className="pixelated h-3.5 w-3.5 shrink-0 object-contain" />
           )}
           <span
             className={`truncate font-bold tracking-tight text-slate-50 ${
@@ -118,7 +122,8 @@ export function BattleHudPlate({
             {getSpeciesZh(mon.speciesId, mon.name)}
           </span>
           {statusMeta && (
-            <span className={`shrink-0 rounded px-1 py-[1px] text-[7.5px] font-bold ${statusMeta.cls}`}>
+            <span className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-[1px] text-[7.5px] font-bold ${statusMeta.cls}`}>
+              <WeatherStatusIcon kind={mon.status!} className="h-2.5 w-2.5" />
               {statusMeta.label}
             </span>
           )}
@@ -155,7 +160,7 @@ export function BattleHudPlate({
             <div className="flex min-w-0 items-center gap-1">
               {mon.item && (
                 <span className="flex min-w-0 items-center gap-0.5 truncate rounded bg-white/10 px-1 py-[1px] text-[7.5px] font-semibold text-slate-200">
-                  <ItemSprite itemKey={mon.itemId || mon.item} className="h-2.5 w-2.5" />
+                  <ItemSprite itemKey={mon.itemId || mon.item} className="h-3.5 w-3.5" />
                   <span className="max-w-[44px] truncate">{mon.item}</span>
                 </span>
               )}
@@ -179,7 +184,7 @@ export function BattleHudPlate({
           )}
           {mon.item && (
             <span className="flex min-w-0 items-center gap-0.5 truncate rounded bg-white/10 px-1 py-[1px] text-slate-200">
-              <ItemSprite itemKey={mon.itemId || mon.item} className="h-2.5 w-2.5" />
+              <ItemSprite itemKey={mon.itemId || mon.item} className="h-3.5 w-3.5" />
               <span className="max-w-[44px] truncate">{mon.item}</span>
             </span>
           )}

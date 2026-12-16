@@ -1,0 +1,628 @@
+import { useId } from 'react';
+import type { BattleGimmickId } from '@rogue/shared';
+
+export type GimmickIconKind = BattleGimmickId | 'healing_flask';
+
+const TERA_TYPE_HEX: Record<string, [string, string]> = {
+  Normal: ['#cbd5e1', '#64748b'],
+  Fire: ['#fb923c', '#dc2626'],
+  Water: ['#38bdf8', '#2563eb'],
+  Electric: ['#fde047', '#d97706'],
+  Grass: ['#4ade80', '#16a34a'],
+  Ice: ['#67e8f9', '#0284c7'],
+  Fighting: ['#f87171', '#b91c1c'],
+  Poison: ['#c084fc', '#7e22ce'],
+  Ground: ['#fcd34d', '#b45309'],
+  Flying: ['#93c5fd', '#4f46e5'],
+  Psychic: ['#f472b6', '#db2777'],
+  Bug: ['#a3e635', '#65a30d'],
+  Rock: ['#d6d3d1', '#78716c'],
+  Ghost: ['#a78bfa', '#5b21b6'],
+  Dragon: ['#818cf8', '#4338ca'],
+  Dark: ['#94a3b8', '#334155'],
+  Steel: ['#e2e8f0', '#475569'],
+  Fairy: ['#f9a8d4', '#ec4899'],
+};
+
+/**
+ * Pokémon Champions-inspired crisp vector icons for Battle Gimmicks:
+ * - Mega Evolution: Prismatic rainbow DNA double-helix emblem
+ * - Z-Move: Golden diamond Z-Power crest
+ * - Dynamax: Crimson Galar swirling triple-cloud energy emblem
+ * - Terastallization: Multifaceted Paldea crystal jewel tinted by Tera Type
+ * - Healing Flask: Emerald restorative vial for Challenge Frontier pedestal
+ */
+export function GimmickIcon({
+  kind,
+  teraType,
+  className = 'h-4 w-4',
+}: {
+  kind: GimmickIconKind;
+  teraType?: string;
+  className?: string;
+}) {
+  const uid = useId().replace(/:/g, '');
+
+  if (kind === 'mega') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+        className={`shrink-0 ${className}`}
+      >
+        <defs>
+          <linearGradient id={`mega-a-${uid}`} x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#ff3b8d" />
+            <stop offset="35%" stopColor="#ffb800" />
+            <stop offset="70%" stopColor="#14d990" />
+            <stop offset="100%" stopColor="#38bdf8" />
+          </linearGradient>
+          <linearGradient id={`mega-b-${uid}`} x1="21" y1="3" x2="3" y2="21" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#38bdf8" />
+            <stop offset="50%" stopColor="#a855f7" />
+            <stop offset="100%" stopColor="#ff3b8d" />
+          </linearGradient>
+        </defs>
+        {/* DNA Rungs */}
+        <path
+          d="M8.4 6.5h7.2M9.3 9.5h5.4M9.3 14.5h5.4M8.4 17.5h7.2"
+          stroke={`url(#mega-a-${uid})`}
+          strokeWidth="1.9"
+          strokeLinecap="round"
+        />
+        {/* Strand 1 */}
+        <path
+          d="M7 3.2C7 8.4 17 9.6 17 14.8c0 2.5-1.4 4.5-3.4 6"
+          stroke={`url(#mega-a-${uid})`}
+          strokeWidth="2.6"
+          strokeLinecap="round"
+        />
+        {/* Strand 2 */}
+        <path
+          d="M17 3.2C17 8.4 7 9.6 7 14.8c0 2.5 1.4 4.5 3.4 6"
+          stroke={`url(#mega-b-${uid})`}
+          strokeWidth="2.6"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+
+  if (kind === 'zmove') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+        className={`shrink-0 ${className}`}
+      >
+        <defs>
+          <linearGradient id={`z-bg-${uid}`} x1="4" y1="2" x2="20" y2="22" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#fef08a" />
+            <stop offset="50%" stopColor="#f59e0b" />
+            <stop offset="100%" stopColor="#ea580c" />
+          </linearGradient>
+        </defs>
+        {/* Outer Diamond Z-Crystal Crest */}
+        <path
+          d="M12 1.8L21.5 12 12 22.2 2.5 12 12 1.8z"
+          fill={`url(#z-bg-${uid})`}
+          stroke="#78350f"
+          strokeWidth="1.4"
+          strokeLinejoin="round"
+        />
+        {/* Inner Specular Facet */}
+        <path
+          d="M12 4.3L19 12 12 19.7 5 12 12 4.3z"
+          fill="#fffbeb"
+          fillOpacity="0.22"
+        />
+        {/* Crisp Stylized Z Bolt */}
+        <path
+          d="M8.4 8.2h7.6l-6.4 7.6h6.8"
+          stroke="#451a03"
+          strokeWidth="2.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M8.4 8.2h7.6l-6.4 7.6h6.8"
+          stroke="#ffffff"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+
+  if (kind === 'dynamax') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+        className={`shrink-0 ${className}`}
+      >
+        <defs>
+          <linearGradient id={`dmax-${uid}`} x1="3" y1="4" x2="21" y2="20" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#fb7185" />
+            <stop offset="52%" stopColor="#e11d48" />
+            <stop offset="100%" stopColor="#9f1239" />
+          </linearGradient>
+        </defs>
+        {/* Radiant Galar Energy Halo */}
+        <circle cx="12" cy="12" r="9.6" fill={`url(#dmax-${uid})`} fillOpacity="0.16" />
+        {/* Triple Swirling Dynamax Clouds (Galar Crown) */}
+        <path
+          d="M5.2 14.8c-1.3 0-2.4-1-2.4-2.3 0-1.1.8-2.1 1.9-2.3.5-2.1 2.4-3.6 4.7-3.6 1.5 0 2.9.7 3.8 1.8.6-.3 1.2-.5 1.9-.5 2.2 0 4 1.7 4.2 3.9 1.1.3 1.9 1.3 1.9 2.5 0 1.4-1.2 2.6-2.7 2.6H5.2z"
+          fill={`url(#dmax-${uid})`}
+          stroke="#881337"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+        {/* Signature Dynamax Energy Core Swirls */}
+        <path
+          d="M7.5 13.4c1.2-1 2.6-1 3.8 0s2.6 1 3.8 0"
+          stroke="#ffe4e6"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+        <circle cx="9.2" cy="9.7" r="1.2" fill="#fda4af" />
+        <circle cx="14.9" cy="10.4" r="1" fill="#fecdd3" />
+      </svg>
+    );
+  }
+
+  if (kind === 'healing_flask') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+        className={`shrink-0 ${className}`}
+      >
+        <defs>
+          <linearGradient id={`flask-${uid}`} x1="6" y1="6" x2="18" y2="21" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#5eead4" />
+            <stop offset="100%" stopColor="#0d9488" />
+          </linearGradient>
+        </defs>
+        <rect x="9.5" y="2.5" width="5" height="2.6" rx="1" fill="#fbbf24" stroke="#78350f" strokeWidth="1.1" />
+        <path
+          d="M10 5.1h4v3.1l4.4 6.7a4.2 4.2 0 01-3.5 6.5H9.1a4.2 4.2 0 01-3.5-6.5L10 8.2V5.1z"
+          fill={`url(#flask-${uid})`}
+          stroke="#134e4a"
+          strokeWidth="1.4"
+          strokeLinejoin="round"
+        />
+        <path d="M12 12.2v5.2M9.4 14.8h5.2" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  // Terastallization: Multifaceted Crystal Jewel
+  const [cTop, cBot] = (teraType && TERA_TYPE_HEX[teraType]) || ['#67e8f9', '#0284c7'];
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={`shrink-0 ${className}`}
+    >
+      <defs>
+        <linearGradient id={`tera-${uid}`} x1="4" y1="2" x2="20" y2="22" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="32%" stopColor={cTop} />
+          <stop offset="100%" stopColor={cBot} />
+        </linearGradient>
+      </defs>
+      {/* Outer Crystal Polygon */}
+      <path
+        d="M12 1.8L20.4 8.5 17.5 20.6 12 22.5 6.5 20.6 3.6 8.5 12 1.8z"
+        fill={`url(#tera-${uid})`}
+        stroke="#0f172a"
+        strokeOpacity="0.65"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+      {/* Internal Crystal Facets */}
+      <path
+        d="M12 1.8L15.2 9.4 12 22.5 8.8 9.4 12 1.8z"
+        fill="#ffffff"
+        fillOpacity="0.34"
+      />
+      <path
+        d="M3.6 8.5h16.8M8.8 9.4L6.5 20.6M15.2 9.4l2.3 11.2"
+        stroke="#ffffff"
+        strokeOpacity="0.72"
+        strokeWidth="1"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Semantic label + chip styling for the bottom Move Preview Bar.
+ * Returns null for neutral 1x effectiveness.
+ */
+export function getEffectivenessMeta(
+  eff?: number
+): { label: string; cls: string } | null {
+  if (eff === undefined || eff === 1) return null;
+  if (eff === 0) {
+    return {
+      label: '没有效果',
+      cls: 'bg-rose-500/15 text-rose-600 dark:text-rose-300',
+    };
+  }
+  if (eff >= 4) {
+    return {
+      label: '效果极佳',
+      cls: 'bg-emerald-500/18 text-emerald-700 dark:text-emerald-300',
+    };
+  }
+  if (eff >= 2) {
+    return {
+      label: '效果绝佳',
+      cls: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300',
+    };
+  }
+  if (eff <= 0.25) {
+    return {
+      label: '几乎无效',
+      cls: 'bg-amber-600/18 text-amber-700 dark:text-amber-300',
+    };
+  }
+  return {
+    label: '效果不好',
+    cls: 'bg-amber-500/15 text-amber-600 dark:text-amber-300',
+  };
+}
+
+/**
+ * Pokémon Champions 5-Tier Bare Geometric Type Effectiveness Icons (NO numeric 2x/4x, NO outer dark circle box):
+ * - 4x+: Filled bright emerald star (效果极佳)
+ * - 2x:  Concentric emerald double-ring (效果绝佳)
+ * - 1x:  Hidden (null)
+ * - 0.5x: Hollow amber downward triangle (效果不好)
+ * - 0.25x: Filled deep-amber downward triangle (几乎无效)
+ * - 0x:  Crisp rose × cross (没有效果)
+ */
+export function EffectivenessIcon({
+  eff,
+  className = 'h-5 w-5',
+}: {
+  eff?: number;
+  className?: string;
+}) {
+  if (eff === undefined || eff === 1) return null;
+
+  if (eff === 0) {
+    return (
+      <span
+        title="没有效果"
+        aria-label="没有效果"
+        className={`inline-flex shrink-0 items-center justify-center ${className}`}
+      >
+        <svg viewBox="0 0 20 20" fill="none" className="h-full w-full">
+          <path
+            d="M5 5l10 10M15 5L5 15"
+            stroke="#f43f5e"
+            strokeWidth="2.9"
+            strokeLinecap="round"
+          />
+        </svg>
+      </span>
+    );
+  }
+
+  if (eff >= 4) {
+    return (
+      <span
+        title="效果极佳"
+        aria-label="效果极佳"
+        className={`inline-flex shrink-0 items-center justify-center ${className}`}
+      >
+        <svg viewBox="0 0 20 20" fill="none" className="h-full w-full">
+          <path
+            d="M10 1.6l2.45 5.1 5.6.75-4.1 3.9 1.02 5.55L10 14.25 5.03 16.9l1.02-5.55-4.1-3.9 5.6-.75L10 1.6z"
+            fill="#10b981"
+            stroke="#047857"
+            strokeWidth="1.2"
+            strokeLinejoin="round"
+          />
+          <circle cx="10" cy="10.1" r="2.1" fill="#d1fae5" />
+        </svg>
+      </span>
+    );
+  }
+
+  if (eff >= 2) {
+    return (
+      <span
+        title="效果绝佳"
+        aria-label="效果绝佳"
+        className={`inline-flex shrink-0 items-center justify-center ${className}`}
+      >
+        <svg viewBox="0 0 20 20" fill="none" className="h-full w-full">
+          <circle cx="10" cy="10" r="7.5" stroke="#10b981" strokeWidth="2.3" />
+          <circle cx="10" cy="10" r="3.4" stroke="#10b981" strokeWidth="2.1" />
+        </svg>
+      </span>
+    );
+  }
+
+  if (eff <= 0.25) {
+    return (
+      <span
+        title="几乎无效"
+        aria-label="几乎无效"
+        className={`inline-flex shrink-0 items-center justify-center ${className}`}
+      >
+        <svg viewBox="0 0 20 20" fill="none" className="h-full w-full">
+          <path
+            d="M3.2 5.2h13.6L10 16.4 3.2 5.2z"
+            fill="#d97706"
+            stroke="#92400e"
+            strokeWidth="1.3"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </span>
+    );
+  }
+
+  // 0.5x: Hollow downward triangle
+  return (
+    <span
+      title="效果不好"
+      aria-label="效果不好"
+      className={`inline-flex shrink-0 items-center justify-center ${className}`}
+    >
+      <svg viewBox="0 0 20 20" fill="none" className="h-full w-full">
+        <path
+          d="M3.6 5.4h12.8L10 16 3.6 5.4z"
+          stroke="#f59e0b"
+          strokeWidth="2.3"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
+  );
+}
+
+/**
+ * Crisp 18x18 Colorful Pokémon Game-Style Icons for Bottom Battle & Route Action Tabs:
+ * - moves: Crossed crimson/gold battle blades
+ * - bag: Warm amber-red adventurer's backpack
+ * - party: Glossy classic red-and-white Poké Ball
+ * - run: Sky-blue swift wind wing
+ */
+export function BattleActionIcon({
+  kind,
+  className = 'h-[18px] w-[18px]',
+}: {
+  kind: 'moves' | 'bag' | 'party' | 'run';
+  className?: string;
+}) {
+  if (kind === 'moves') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
+        {/* Left-to-Right Blade */}
+        <path d="M4.5 4.5l4.2 1 10.1 10.1-3.2 3.2L5.5 8.7l-1-4.2z" fill="#ef4444" stroke="#7f1d1d" strokeWidth="1.3" strokeLinejoin="round" />
+        <path d="M5.8 5.8l2.2.6 8.3 8.3-1.4 1.4-8.3-8.3-.8-2z" fill="#fecaca" fillOpacity="0.65" />
+        {/* Right-to-Left Blade */}
+        <path d="M19.5 4.5l-4.2 1L5.2 15.6l3.2 3.2L18.5 8.7l1-4.2z" fill="#f97316" stroke="#7c2d12" strokeWidth="1.3" strokeLinejoin="round" />
+        <path d="M18.2 5.8l-2.2.6-8.3 8.3 1.4 1.4 8.3-8.3.8-2z" fill="#ffedd5" fillOpacity="0.7" />
+        {/* Golden Crossguards & Hilts */}
+        <path d="M5.5 14.5l4 4M18.5 14.5l-4 4" stroke="#f59e0b" strokeWidth="2.4" strokeLinecap="round" />
+        <path d="M4.3 19.7l2.4-2.4M19.7 19.7l-2.4-2.4" stroke="#92400e" strokeWidth="2.3" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (kind === 'bag') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
+        {/* Top Handle */}
+        <path d="M9 6.5V5a3 3 0 016 0v1.5" stroke="#9a3412" strokeWidth="2" strokeLinecap="round" />
+        {/* Backpack Main Body */}
+        <rect x="4.5" y="6.5" width="15" height="14" rx="4" fill="#f97316" stroke="#9a3412" strokeWidth="1.4" />
+        {/* Top Flap */}
+        <path d="M4.8 10.4a3.8 3.8 0 013.8-3.8h6.8a3.8 3.8 0 013.8 3.8v1.3c0 1.4-1.1 2.5-2.5 2.5H7.3a2.5 2.5 0 01-2.5-2.5v-1.3z" fill="#fb923c" stroke="#9a3412" strokeWidth="1.2" />
+        {/* Golden Clasp */}
+        <rect x="10.2" y="12.2" width="3.6" height="3.2" rx="1" fill="#fde047" stroke="#92400e" strokeWidth="1.2" />
+        {/* Lower Pocket Stitch */}
+        <path d="M8 17.5h8" stroke="#fed7aa" strokeWidth="1.5" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (kind === 'party') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
+        {/* Bottom White Half */}
+        <circle cx="12" cy="12" r="9.2" fill="#f8fafc" stroke="#1e293b" strokeWidth="1.6" />
+        {/* Top Red Half */}
+        <path d="M2.8 12A9.2 9.2 0 0121.2 12H2.8z" fill="#ef4444" stroke="#1e293b" strokeWidth="1.6" strokeLinejoin="round" />
+        {/* Specular Highlight */}
+        <path d="M6.4 8.2a6.4 6.4 0 014.4-3" stroke="#fecaca" strokeWidth="1.6" strokeLinecap="round" />
+        {/* Center Band */}
+        <path d="M2.8 12h18.4" stroke="#1e293b" strokeWidth="2.1" />
+        {/* Center Button */}
+        <circle cx="12" cy="12" r="3.1" fill="#ffffff" stroke="#1e293b" strokeWidth="1.8" />
+        <circle cx="12" cy="12" r="1.1" fill="#94a3b8" />
+      </svg>
+    );
+  }
+
+  // run: Swift Wing / Wind Dash
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
+      {/* Speed Lines */}
+      <path d="M3 10.5h4.2M2.5 14.5h5.2M4.5 18h3.5" stroke="#38bdf8" strokeWidth="1.8" strokeLinecap="round" />
+      {/* Wing Silhouette */}
+      <path
+        d="M8.5 16.5c2.2-6 7.2-10.2 12.6-11.2-.8 3.6-2.4 6.1-5.1 7.6 1.5-.1 2.8-.4 3.9-1-.9 2.9-3.1 4.8-6.4 5.4l2.1.6c-1.8 1.5-4.3 2.1-7.1 1.6v-3z"
+        fill="#38bdf8"
+        stroke="#0369a1"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+      <path d="M10.8 13.6c2.1-2.7 4.7-4.7 7.8-5.9" stroke="#e0f2fe" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/**
+ * Crisp 12px semantic icons for Weather, Terrain, and Status pills inside the Battle HUD.
+ */
+export function WeatherStatusIcon({
+  kind,
+  className = 'h-3 w-3',
+}: {
+  kind: string;
+  className?: string;
+}) {
+  const k = kind.toLowerCase();
+
+  // Weather
+  if (k.includes('sun') || k.includes('desolate')) {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
+        <circle cx="8" cy="8" r="3.2" fill="#fde047" />
+        <path
+          d="M8 1.6v1.8M8 12.6v1.8M1.6 8h1.8M12.6 8h1.8M3.5 3.5l1.3 1.3M11.2 11.2l1.3 1.3M12.5 3.5l-1.3 1.3M4.8 11.2l-1.3 1.3"
+          stroke="#fbbf24"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+  if (k.includes('rain') || k.includes('primordial')) {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
+        <path d="M5 3.5L3.3 7.4a2 2 0 003.4 0L5 3.5z" fill="#38bdf8" />
+        <path d="M10.8 5.2L8.9 9.7a2.3 2.3 0 003.8 0l-1.9-4.5z" fill="#7dd3fc" />
+        <path d="M6.8 9.8l-1.2 2.9a1.5 1.5 0 002.4 0l-1.2-2.9z" fill="#bae6fd" />
+      </svg>
+    );
+  }
+  if (k.includes('sand')) {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
+        <path
+          d="M2.2 5.2h8.2a2 2 0 100-4M2.2 8.5h10.4a1.8 1.8 0 110 3.6M2.2 12h6.2"
+          stroke="#fcd34d"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+  if (k.includes('hail') || k.includes('snow') || k === 'frz') {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
+        <path
+          d="M8 1.8v12.4M2.6 4.9l10.8 6.2M13.4 4.9L2.6 11.1"
+          stroke="#e0f2fe"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+        <circle cx="8" cy="8" r="1.6" fill="#7dd3fc" />
+      </svg>
+    );
+  }
+
+  // Terrain
+  if (k.includes('grass')) {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
+        <path
+          d="M3 13C3.5 6.8 7.4 3 13 2.6c-.4 5.6-4.2 9.5-10 10.4z"
+          fill="#4ade80"
+          stroke="#15803d"
+          strokeWidth="1.1"
+          strokeLinejoin="round"
+        />
+        <path d="M3.5 12.5l6.5-6.5" stroke="#dcfce7" strokeWidth="1.2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (k.includes('electric') || k === 'par') {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
+        <path
+          d="M9.4 1.5L3.6 8.8h4.1L6.6 14.5l5.8-7.3H8.3l1.1-5.7z"
+          fill={k === 'par' ? '#78350f' : '#fde047'}
+          stroke={k === 'par' ? '#451a03' : '#ca8a04'}
+          strokeWidth="0.9"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (k.includes('psychic')) {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
+        <path
+          d="M8 1.6l1.7 4.7 4.7 1.7-4.7 1.7L8 14.4 6.3 9.7 1.6 8l4.7-1.7L8 1.6z"
+          fill="#f472b6"
+          stroke="#9d174d"
+          strokeWidth="0.9"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (k.includes('mist')) {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
+        <path
+          d="M4.2 11.8h7.8a2.5 2.5 0 00.3-5 3.6 3.6 0 00-6.9-1A2.7 2.7 0 004.2 11.8z"
+          fill="#f9a8d4"
+          stroke="#be185d"
+          strokeWidth="1"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+
+  // Status
+  if (k === 'brn') {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
+        <path
+          d="M8.5 1.8c.4 2.5-1.4 3.8-1.4 5.4 0 1 .7 1.6 1.5 1.6.9 0 1.4-.9 1.6-2 1.6 1.2 2.4 2.8 2.4 4.4a4.6 4.6 0 11-9.2 0c0-2.6 1.8-4.7 3.3-6.6.6-.8 1.2-1.7 1.8-2.8z"
+          fill="#fef08a"
+        />
+      </svg>
+    );
+  }
+  if (k === 'psn' || k === 'tox') {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
+        <circle cx="6.2" cy="9.5" r="3.4" fill="#f5d0fe" />
+        <circle cx="11" cy="5.5" r="2.2" fill="#e9d5ff" />
+        <circle cx="11.5" cy="11.2" r="1.5" fill="#fae8ff" />
+      </svg>
+    );
+  }
+  if (k === 'slp') {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
+        <path
+          d="M11.6 10.4A4.8 4.8 0 015.6 4.4a4.9 4.9 0 106 6z"
+          fill="#e2e8f0"
+        />
+      </svg>
+    );
+  }
+
+  return null;
+}

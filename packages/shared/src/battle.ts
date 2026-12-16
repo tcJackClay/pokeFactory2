@@ -215,6 +215,7 @@ export interface BattleSnapshot {
   caughtMon: RogueMonInstance | null;
   expGainedTotal: number;
   moneyReward: number;
+  faintedInBattle?: number;
   itemNotices?: PostBattleItemNotice[];
 }
 

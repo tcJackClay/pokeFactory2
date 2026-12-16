@@ -491,6 +491,7 @@ export function AdventureMapPage({
     bag: RunState['bag'];
     moneyDelta: number;
     caughtMon?: RunState['party'][number] | null;
+    faintedInBattle?: number;
     grantCharmId?: string;
     grantCurseId?: string;
     battleSimWager?: 'money' | 'held_item' | 'iv_boost';
@@ -536,6 +537,7 @@ export function AdventureMapPage({
     roamerRemainingHp?: number;
     roamerRemainingStatus?: string;
     isRivalGatekeeper?: boolean;
+    faintedInBattle?: number;
   }): Promise<FallenMonRecord[]> => {
     if (!profile || !activeNodeData) return [];
     const res = await fetch(`/api/runs/${profile.id}/sync-route-step`, {
@@ -684,6 +686,7 @@ export function AdventureMapPage({
       bag: result.bag,
       moneyDelta: result.moneyReward,
       caughtMon: result.caughtMon,
+      faintedInBattle: result.faintedInBattle,
       battleSimWager: activeNodeData.node.roomType === 'BATTLE_SIM' ? battleSimWager : undefined,
     });
   };
@@ -1240,6 +1243,7 @@ export function AdventureMapPage({
           overLevel: Boolean(run.configLab?.overLevel),
           evGain: run.configLab?.evGain ?? true,
           doubles: enc.doubles,
+          releaseFainted: Boolean(run.configLab?.releaseOnFaint),
           maxPartySize: getMaxPartySize(run.activeCurses),
           trainerSprite: enc.trainerSprite,
           specialtyType: enc.specialtyType,

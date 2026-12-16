@@ -32,6 +32,7 @@ interface HideoutRaidViewProps {
     party: RunState['party'];
     bag: RunBag;
     moneyDelta: number;
+    faintedInBattle?: number;
   }) => Promise<FallenMonRecord[]>;
   onFinishBoss: (result: BattleFinishPayload) => void;
   onOpenPrep: () => void;
@@ -90,6 +91,7 @@ export function HideoutRaidView({
           overLevel: Boolean(run.configLab?.overLevel),
           evGain: run.configLab?.evGain ?? true,
           doubles: raidData.grunt.doubles && run.party.filter((m) => m.currentHp > 0).length >= 2,
+          releaseFainted: Boolean(run.configLab?.releaseOnFaint),
           maxPartySize: getMaxPartySize(run.activeCurses),
           trainerSprite: raidData.grunt.trainerSprite,
           activeCharms: run.activeCharms,
@@ -104,6 +106,7 @@ export function HideoutRaidView({
             party: result.syncedParty,
             bag: result.bag,
             moneyDelta: result.moneyReward + (result.outcome === 'WIN' ? raidData.grunt.rewardMoney : 0),
+            faintedInBattle: result.faintedInBattle,
           });
           if (result.outcome === 'WIN') setGruntDefeated(true);
           setActiveStage('hub');
@@ -131,6 +134,7 @@ export function HideoutRaidView({
           overLevel: Boolean(run.configLab?.overLevel),
           evGain: run.configLab?.evGain ?? true,
           doubles: raidData.boss.doubles && run.party.filter((m) => m.currentHp > 0).length >= 2,
+          releaseFainted: Boolean(run.configLab?.releaseOnFaint),
           maxPartySize: getMaxPartySize(run.activeCurses),
           trainerSprite: raidData.boss.trainerSprite,
           specialtyType: raidData.boss.specialtyType,

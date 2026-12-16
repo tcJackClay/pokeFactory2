@@ -64,7 +64,7 @@ export function TypeBadge({ type, size = 'xs', iconOnly = false }: TypeBadgeProp
   return (
     <span title={zh} className="inline-flex shrink-0 items-center gap-1">
       {sprite}
-      <span className={size === 'sm' ? 'text-[10px] font-bold text-slate-200' : 'text-[9px] font-bold text-slate-200'}>
+      <span className={size === 'sm' ? 'text-[10px] font-bold text-[var(--wf-ink)]' : 'text-[9.5px] font-bold text-[var(--wf-ink)]'}>
         {zh}
       </span>
     </span>
