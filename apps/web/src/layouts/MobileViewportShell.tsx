@@ -15,6 +15,7 @@ export interface TopBarMeta {
   levelCap?: number;
   softLevelCap?: number;
   weatherLabel?: string;
+  inRunMoney?: number;
 }
 
 interface MobileViewportShellProps {
@@ -26,16 +27,18 @@ interface MobileViewportShellProps {
   money: number;
   supplies: number;
   ballCount: number;
+  inRunActive?: boolean;
   online: boolean;
   claimableBadgeCount?: number;
   topBarMeta?: TopBarMeta;
+  onResetProfile?: () => void;
   settingsExtra?: ReactNode;
   children: ReactNode;
 }
 
 const TABS: Array<{ id: NavTab; label: string }> = [
-  { id: 'town', label: '城镇' },
   { id: 'adventure', label: '冒险' },
+  { id: 'town', label: '城镇' },
   { id: 'pc', label: '电脑' },
   { id: 'pokedex', label: '图鉴' },
   { id: 'achievements', label: '成就' },
@@ -56,16 +59,28 @@ export function MobileViewportShell({
   rankNumber = 1,
   money,
   supplies,
+  ballCount,
+  inRunActive = false,
   online,
   claimableBadgeCount = 0,
   topBarMeta,
+  onResetProfile,
   settingsExtra,
   children,
 }: MobileViewportShellProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [muted, setMuted] = useState(battleAudio.muted);
   const [speedMult, setSpeedMult] = useState<1 | 2>(battleAudio.speedMult);
   const [themePref, setThemePref] = useState<ThemePreference>(() => getStoredThemePreference());
+
+  useEffect(() => {
+    if (settingsOpen) {
+      setMuted(battleAudio.muted);
+      setSpeedMult(battleAudio.speedMult);
+      setConfirmReset(false);
+    }
+  }, [settingsOpen]);
 
   useEffect(() => {
     applyThemePreference(themePref, false);
@@ -162,21 +177,40 @@ export function MobileViewportShell({
               </div>
             </div>
 
-            {/* Right: Stacked Currencies (.wf-pill) + Settings Button */}
+            {/* Right: Stacked Currencies (.wf-pill) + Settings Button (shows in-run money & balls during active adventure!) */}
             <div className="flex shrink-0 items-center gap-1.5">
               <div className="flex flex-col items-end gap-1 text-[10.5px]">
-                <div className="wf-pill px-2 py-0.5 leading-none">
-                  <span className="text-[#f59e0b]">₽</span>
-                  <span className="font-pixel-num font-black text-[var(--wf-ink)]">
-                    {money.toLocaleString()}
-                  </span>
-                </div>
-                <div className="wf-pill border-[var(--wf-mint)]/55 px-2 py-0.5 leading-none">
-                  <span className="text-[var(--wf-mint)]">◈</span>
-                  <span className="font-pixel-num font-black text-[var(--wf-mint-dark)]">
-                    {supplies.toLocaleString()}
-                  </span>
-                </div>
+                {topBarMeta?.inRunMoney !== undefined ? (
+                  <>
+                    <div className="wf-pill border-[#f59e0b]/60 px-2 py-0.5 leading-none" title="本局冒险资金">
+                      <span className="text-[9px] font-black text-[#e0760c]">局内₽</span>
+                      <span className="font-pixel-num font-black text-[var(--wf-ink)]">
+                        {topBarMeta.inRunMoney.toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="wf-pill border-[var(--wf-mint)]/55 px-2 py-0.5 leading-none" title="本局精灵球总数">
+                      <span className="text-[9px] font-black text-[var(--wf-mint-dark)]">球</span>
+                      <span className="font-pixel-num font-black text-[var(--wf-mint-dark)]">
+                        ×{ballCount}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="wf-pill px-2 py-0.5 leading-none" title="城镇存款">
+                      <span className="text-[#f59e0b]">₽</span>
+                      <span className="font-pixel-num font-black text-[var(--wf-ink)]">
+                        {money.toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="wf-pill border-[var(--wf-mint)]/55 px-2 py-0.5 leading-none" title="城镇建材">
+                      <span className="text-[var(--wf-mint)]">◈</span>
+                      <span className="font-pixel-num font-black text-[var(--wf-mint-dark)]">
+                        {supplies.toLocaleString()}
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
 
               <button
@@ -203,6 +237,7 @@ export function MobileViewportShell({
           {TABS.map((tab) => {
             const active = activeTab === tab.id;
             const showDot = tab.id === 'achievements' && claimableBadgeCount > 0;
+            const showRunDot = tab.id === 'adventure' && inRunActive && !active;
             return (
               <button
                 key={tab.id}
@@ -225,6 +260,12 @@ export function MobileViewportShell({
                     <span className="wf-keep-white font-pixel-num absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#ff9421] px-1 text-[9px] font-black text-white shadow">
                       {claimableBadgeCount}
                     </span>
+                  )}
+                  {showRunDot && (
+                    <span
+                      title="冒险进行中"
+                      className="absolute -right-1.5 -top-1 h-2.5 w-2.5 animate-pulse rounded-full bg-[#22c55e] ring-2 ring-[var(--wf-bg-panel)]"
+                    />
                   )}
                 </div>
                 <span className="mt-1 text-[10px] font-black leading-none">{tab.label}</span>
@@ -318,11 +359,44 @@ export function MobileViewportShell({
                   </span>
                 </div>
 
+                {onResetProfile && (
+                  <div className="flex items-center justify-between border-t border-[var(--wf-border-card)] pt-2.5">
+                    <span className="font-black text-[var(--wf-ink)]">重新开档</span>
+                    {!confirmReset ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmReset(true)}
+                        className="wf-btn wf-btn-slate px-2.5 py-1 text-[11px]"
+                      >
+                        新建档案
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmReset(false)}
+                          className="wf-btn wf-btn-slate px-2 py-1 text-[10.5px]"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmReset(false);
+                            setSettingsOpen(false);
+                            onResetProfile();
+                          }}
+                          className="wf-btn wf-btn-danger px-2.5 py-1 text-[10.5px]"
+                        >
+                          确认新档
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {settingsExtra && (
-                  <div
-                    className="mt-1 border-t border-[var(--wf-border-card)] pt-3"
-                    onClick={() => setSettingsOpen(false)}
-                  >
+                  <div className="mt-1 border-t border-[var(--wf-border-card)] pt-3">
                     {settingsExtra}
                   </div>
                 )}

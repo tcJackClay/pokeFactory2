@@ -11,6 +11,8 @@ export type QuestEventType =
   | 'LEGEND_CAUGHT'
   | 'MAP_SPECIFIC_EVENT'
   | 'ANY_BATTLE_END'
+  | 'TRAINER_BATTLE_START'
+  | 'MON_FAINTED'
   | 'POKEDEX_UPDATE'
   | 'EXIT_ENCOUNTER'
   | 'MISC_UPDATE';
@@ -33,6 +35,7 @@ export interface QuestEvalContext {
   profile?: PlayerProfile;
   isLegendarySpecies?: (speciesId: string) => boolean;
   getSpeciesBst?: (speciesId: string) => number;
+  getSpeciesLineageIds?: (speciesId: string) => string[];
 }
 
 const MONEY_REWARD_MAP: Record<string, number> = {
@@ -203,11 +206,15 @@ function evaluateCondition(
       return true;
     }
 
-    case 'PartyContainsInitialPartner':
-      return Boolean(
-        run.initialStarterSpeciesId &&
-          run.party.some((m) => m.speciesId === run.initialStarterSpeciesId)
-      );
+    case 'PartyContainsInitialPartner': {
+      if (!run.initialStarterSpeciesId) return false;
+      const baseId = run.initialStarterSpeciesId;
+      return run.party.some((m) => {
+        if (m.speciesId === baseId) return true;
+        const lineage = ctx?.getSpeciesLineageIds?.(m.speciesId) ?? [];
+        return lineage.includes(baseId);
+      });
+    }
 
     case 'PartyMaxBSTLessThan': {
       const limit = Number(p0) || 450;
@@ -303,29 +310,145 @@ function evaluateCondition(
   }
 }
 
+const MONOTYPE_MASTER_MAP: Record<string, string> = {
+  normal_master: 'Normal',
+  fire_master: 'Fire',
+  water_master: 'Water',
+  grass_master: 'Grass',
+  electric_master: 'Electric',
+  ice_master: 'Ice',
+  fighting_master: 'Fighting',
+  poison_master: 'Poison',
+  ground_master: 'Ground',
+  flying_master: 'Flying',
+  psychic_master: 'Psychic',
+  bug_master: 'Bug',
+  rock_master: 'Rock',
+  ghost_master: 'Ghost',
+  dragon_master: 'Dragon',
+  dark_master: 'Dark',
+  steel_master: 'Steel',
+  fairy_master: 'Fairy',
+};
+
+const REGION_STYLE_PREFIX_MAP: Record<string, string> = {
+  kanto_style: 'KANTO',
+  johto_style: 'JOHTO',
+  hoenn_style: 'HOENN',
+  sinnoh_style: 'SINNOH',
+  unova_style: 'UNOVA',
+  kalos_style: 'KALOS',
+  alola_style: 'ALOLA',
+  galar_style: 'GALAR',
+  paldea_style: 'PALDEA',
+};
+
+function matchesEmptyTriggerTemplateQuest(
+  quest: QuestDefinition,
+  event: QuestEventType,
+  run: RunState
+): boolean {
+  if (event !== 'ENTER_HALL_OF_FAME') return false;
+  if (run.party.length === 0) return false;
+
+  const targetType = MONOTYPE_MASTER_MAP[quest.id];
+  if (targetType) {
+    return run.party.every((m) => m.types.includes(targetType));
+  }
+
+  const regionKey = REGION_STYLE_PREFIX_MAP[quest.id];
+  if (regionKey && run.pokedexVariant) {
+    return run.pokedexVariant.toUpperCase().includes(regionKey);
+  }
+  return false;
+}
+
+function markQuestFailedInRun(run: RunState, questId: string): void {
+  const list = run.failedQuestIds ?? [];
+  if (!list.includes(questId)) {
+    run.failedQuestIds = [...list, questId];
+  }
+}
+
+function hasViolatedChallengeGuards(
+  quest: QuestDefinition,
+  run: RunState,
+  ctx?: QuestEvalContext
+): boolean {
+  for (const trig of quest.triggers) {
+    const triggersOn = trig.on ?? [];
+    // If quest forbids fainting (MON_FAINTED -> FAIL) and any mon fainted this run
+    if (triggersOn.includes('MON_FAINTED') && trig.pass === 'FAIL' && (run.stats.faintedCount ?? 0) > 0) {
+      return true;
+    }
+    // Re-check RUN_START / party-level FAIL conditions at Hall of Fame
+    if (
+      (trig.pass === 'FAIL' || trig.fail === 'FAIL') &&
+      (triggersOn.includes('RUN_START') ||
+        triggersOn.includes('ANY_BATTLE_END') ||
+        triggersOn.includes('TRAINER_BATTLE_START'))
+    ) {
+      const condResult = evaluateCondition(trig.condition, trig.params ?? [], 'RUN_START', run, ctx);
+      if (trig.pass === 'FAIL' && condResult) return true;
+      if (trig.fail === 'FAIL' && !condResult) return true;
+    }
+  }
+  return false;
+}
+
 function matchesQuestTrigger(
   quest: QuestDefinition,
   event: QuestEventType,
   run: RunState,
   ctx?: QuestEvalContext
 ): boolean {
+  if (run.failedQuestIds?.includes(quest.id)) return false;
+
+  if (!quest.triggers || quest.triggers.length === 0) {
+    return matchesEmptyTriggerTemplateQuest(quest, event, run);
+  }
+
   const relevant = quest.triggers.filter((t) => eventMatchesTriggerList(event, t.on ?? []));
   if (relevant.length === 0) return false;
 
-  // Ordered pipeline evaluation: honors fail: "BREAK" and pass: "SUCCESS"
-  for (const trig of relevant) {
+  // Ordered pipeline evaluation: honors fail: "BREAK" / "FAIL" and pass: "FAIL" / "SUCCESS"
+  for (let i = 0; i < relevant.length; i++) {
+    const trig = relevant[i];
     const passed = evaluateCondition(trig.condition, trig.params ?? [], event, run, ctx);
     if (!passed) {
-      if (trig.fail === 'BREAK' || trig.fail === 'FAIL') {
+      if (trig.fail === 'FAIL') {
+        markQuestFailedInRun(run, quest.id);
+        return false;
+      }
+      if (trig.fail === 'BREAK') {
         return false;
       }
       continue;
     }
-    if (trig.pass === 'SUCCESS' || !trig.pass) {
-      // If there are subsequent BREAK guards in the same trigger group, keep checking unless explicitly SUCCESS
-      if (trig.pass === 'SUCCESS') return true;
-      const hasFurtherGuards = relevant.some((r) => r !== trig && r.fail === 'BREAK');
-      if (!hasFurtherGuards) return true;
+
+    if (trig.pass === 'FAIL') {
+      markQuestFailedInRun(run, quest.id);
+      return false;
+    }
+
+    if (trig.pass === 'SUCCESS') {
+      // Guard against free Hall of Fame unlock when challenge FAIL rules were violated
+      if (event === 'ENTER_HALL_OF_FAME' && hasViolatedChallengeGuards(quest, run, ctx)) {
+        markQuestFailedInRun(run, quest.id);
+        return false;
+      }
+      return true;
+    }
+
+    if (!trig.pass) {
+      const hasFurtherGuards = relevant.slice(i + 1).some((r) => r.fail === 'BREAK' || r.fail === 'FAIL');
+      if (!hasFurtherGuards) {
+        if (event === 'ENTER_HALL_OF_FAME' && hasViolatedChallengeGuards(quest, run, ctx)) {
+          markQuestFailedInRun(run, quest.id);
+          return false;
+        }
+        return true;
+      }
     }
   }
 

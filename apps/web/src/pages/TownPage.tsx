@@ -5,7 +5,7 @@ import {
   getSpeciesZh,
   POKEDEX_VARIANTS,
 } from '@rogue/assets';
-import { getDexSpeciesById, type StarterBlindBoxOption } from '@rogue/battle-adapter';
+import { getDexSpeciesById } from '@rogue/battle-adapter';
 import {
   CAMPAIGNS_CATALOG,
   CHARMS_CATALOG,
@@ -38,13 +38,11 @@ import {
   CheckCircle2,
   ChevronDown,
   Coins,
-  Dices,
   Droplets,
   Hammer,
   Lock,
   Sparkles,
 } from 'lucide-react';
-import { InitialStarterModal } from '../components/InitialStarterModal';
 import { ItemSprite } from '../components/ItemSprite';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { WfSegment } from '../components/WfUi';
@@ -165,13 +163,12 @@ export function TownPage({
 
   const [isNight, setIsNight] = useState(false);
   const [quoteIdx, setQuoteIdx] = useState(0);
-  const [stateFilter, setStateFilter] = useState<StateFilter>('ALL');
+  const [stateFilter, setStateFilter] = useState<StateFilter>('BUILT');
   const [expandedDistrictId, setExpandedDistrictId] = useState<TownDistrictId | null>(null);
   const [expandedTab, setExpandedTab] = useState<'use' | 'upgrade'>('use');
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [dexQuery, setDexQuery] = useState('');
-  const [randomStarterOpen, setRandomStarterOpen] = useState(false);
   const [focusedBadge, setFocusedBadge] = useState<{
     kind: 'charm' | 'curse';
     nameZh: string;
@@ -426,11 +423,15 @@ export function TownPage({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ styleId }),
       });
-      const data = (await res.json()) as { ok?: boolean; profile?: PlayerProfile };
+      const data = (await res.json()) as { ok?: boolean; profile?: PlayerProfile; error?: string };
       if (res.ok && data.profile) {
         battleAudio.playHeal();
         onProfileUpdated(data.profile);
+      } else {
+        setErrorMsg(data.error || '切换城镇风格失败');
       }
+    } catch {
+      setErrorMsg('网络异常，切换城镇风格失败');
     } finally {
       setBusyKey(null);
     }
@@ -440,17 +441,22 @@ export function TownPage({
     const p = await withProfile();
     if (!p || busyKey) return;
     setBusyKey(`role:${role}:${speciesId}`);
+    setErrorMsg(null);
     try {
       const res = await fetch(`/api/profile/${p.id}/pc-select`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role, speciesId }),
       });
-      const data = (await res.json()) as { ok?: boolean; profile?: PlayerProfile };
+      const data = (await res.json()) as { ok?: boolean; profile?: PlayerProfile; error?: string };
       if (res.ok && data.profile) {
         battleAudio.playHeal();
         onProfileUpdated(data.profile);
+      } else {
+        setErrorMsg(data.error || '设置搭档失败');
       }
+    } catch {
+      setErrorMsg('网络异常，设置搭档失败');
     } finally {
       setBusyKey(null);
     }
@@ -723,26 +729,15 @@ export function TownPage({
             </div>
           </div>
 
-          {ownedChoices.length === 0 ? (
+          {onGoAdventure && (
             <button
               type="button"
-              onClick={() => setRandomStarterOpen(true)}
-              className="wf-btn wf-btn-gold h-8 w-full gap-1.5 text-xs"
+              onClick={onGoAdventure}
+              className="wf-btn wf-btn-cyan h-8 w-full gap-1.5 text-xs"
             >
-              <Dices className="h-3.5 w-3.5" />
-              <span>领养搭档</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+              <span>{ownedChoices.length === 0 ? '前往冒险领养搭档' : '前往冒险'}</span>
             </button>
-          ) : (
-            onGoAdventure && (
-              <button
-                type="button"
-                onClick={onGoAdventure}
-                className="wf-btn wf-btn-cyan h-8 w-full gap-1.5 text-xs"
-              >
-                <ArrowRight className="h-3.5 w-3.5" />
-                <span>前往冒险</span>
-              </button>
-            )
           )}
         </>
       )}
@@ -764,13 +759,15 @@ export function TownPage({
           {ownedChoices.length === 0 ? (
             <div className="flex items-center justify-between py-1.5 text-xs text-[var(--wf-ink-muted)]">
               <span>暂无搭档</span>
-              <button
-                type="button"
-                onClick={() => setRandomStarterOpen(true)}
-                className="wf-btn wf-btn-gold !rounded-lg px-2.5 py-1 text-[10.5px]"
-              >
-                领养搭档
-              </button>
+              {onGoAdventure && (
+                <button
+                  type="button"
+                  onClick={onGoAdventure}
+                  className="wf-btn wf-btn-cyan !rounded-lg px-2.5 py-1 text-[10.5px]"
+                >
+                  去冒险领养 →
+                </button>
+              )}
             </div>
           ) : (
             <div className="grid max-h-[168px] grid-cols-4 gap-1.5 overflow-y-auto">
@@ -870,7 +867,8 @@ export function TownPage({
       )}
 
       {dist.id === 'daycare' &&
-        (hasHubUpgrade(profile?.hubUpgrades, 'hub_daycare_partner') ? (
+        (hasHubUpgrade(profile?.hubUpgrades, 'hub_daycare_partner') ||
+        launchConfig.battleFormat === 'DOUBLES' ? (
           <>
             <div className="flex items-center justify-between text-[11px]">
               <span className="font-black text-[#e0760c]">同行搭档</span>
@@ -1177,34 +1175,16 @@ export function TownPage({
               </div>
             )}
 
-            {/* STATE 1: BUILT (使用 / 升级) */}
+            {/* STATE 1: BUILT (使用 / 升级由卡片顶栏双按钮直接切换，避免内层重复分段条) */}
             {dist.status === 'BUILT' && (
-              <>
-                <WfSegment
-                  size="sm"
-                  value={expandedTab}
-                  onChange={setExpandedTab}
-                  options={[
-                    { id: 'use', label: '使用', activeTone: 'cyan' },
-                    {
-                      id: 'upgrade',
-                      label: '升级方向',
-                      badge: `${dist.builtCount}/${dist.totalCount}`,
-                      activeTone: 'gold',
-                    },
-                  ]}
-                  className="mb-2.5"
-                />
-
-                <div
-                  role="tabpanel"
-                  aria-labelledby={`${tabBaseId}-${dist.id}-${expandedTab}`}
-                >
-                  {expandedTab === 'use'
-                    ? renderUseBody(dist)
-                    : renderBranchUpgrades(dist, true)}
-                </div>
-              </>
+              <div
+                role="tabpanel"
+                aria-labelledby={`${tabBaseId}-${dist.id}-${expandedTab}`}
+              >
+                {expandedTab === 'use'
+                  ? renderUseBody(dist)
+                  : renderBranchUpgrades(dist, true)}
+              </div>
             )}
 
             {/* STATE 2: BUILDABLE (待建造) */}
@@ -1322,15 +1302,7 @@ export function TownPage({
               >
                 电脑
               </button>
-              {ownedChoices.length === 0 ? (
-                <button
-                  type="button"
-                  onClick={() => setRandomStarterOpen(true)}
-                  className="wf-btn wf-btn-cyan !rounded-lg px-2.5 py-1 text-[10px]"
-                >
-                  领养搭档
-                </button>
-              ) : (
+              {ownedChoices.length > 0 && (
                 <button
                   type="button"
                   onClick={() => jumpToDistrict('safari_zone')}
@@ -1376,12 +1348,12 @@ export function TownPage({
               type="button"
               onClick={() => {
                 if (!starterMonInfo) {
-                  setRandomStarterOpen(true);
+                  onGoAdventure?.();
                 } else {
                   setQuoteIdx((i) => (i + 1) % townTips.length);
                 }
               }}
-              title={starterMonInfo ? '与搭档互动' : '领养搭档'}
+              title={starterMonInfo ? '与搭档互动' : '前往冒险领养搭档'}
               className={`wf-town-unit relative flex items-end justify-center drop-shadow-[0_6px_8px_rgba(15,23,42,0.45)] transition active:scale-95 ${
                 starterMonInfo ? 'mb-11' : 'mb-15'
               }`}
@@ -1396,7 +1368,7 @@ export function TownPage({
                 />
               ) : (
                 <div className="wf-btn wf-btn-gold px-3.5 py-1.5 text-xs">
-                  领养搭档
+                  前往冒险 →
                 </div>
               )}
             </button>
@@ -1475,29 +1447,6 @@ export function TownPage({
           </div>
           {lockedList.map(renderDistrictCard)}
         </section>
-      )}
-
-      {randomStarterOpen && ownedChoices.length === 0 && (
-        <InitialStarterModal
-          pokedexVariant={launchConfig.pokedexVariant}
-          profileId={profile?.id}
-          mode="initial_adopt"
-          onClose={() => setRandomStarterOpen(false)}
-          onClaim={async (choice: StarterBlindBoxOption) => {
-            const p = await withProfile();
-            if (!p) return;
-            const res = await fetch(`/api/profile/${p.id}/claim-starter`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ speciesId: choice.speciesId, shiny: choice.shiny }),
-            });
-            if (res.ok) {
-              const data = (await res.json()) as { profile: PlayerProfile };
-              onProfileUpdated(data.profile);
-            }
-            setRandomStarterOpen(false);
-          }}
-        />
       )}
     </div>
   );

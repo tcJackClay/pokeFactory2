@@ -269,7 +269,7 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                     </span>
                   </span>
                   <div className="flex flex-wrap gap-1.5">
-                    {directEvoTargets.slice(0, 3).map((targetId) => (
+                    {directEvoTargets.map((targetId) => (
                       <button
                         key={targetId}
                         type="button"
@@ -285,7 +285,20 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
               )}
 
               {/* Flat 6-Column IV Strip */}
-              <div className="grid grid-cols-6 divide-x divide-[var(--wf-border-card)] border-y border-[var(--wf-border-card)] py-1.5 text-center text-[9.5px]">
+              <div className="border-y border-[var(--wf-border-card)] py-1.5">
+                <div className="mb-1 flex items-center justify-between text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                  <span>个体值 (IV · 满值 31)</span>
+                  <span className="font-pixel-num">
+                    总和{' '}
+                    {selectedMon.ivs.hp +
+                      selectedMon.ivs.atk +
+                      selectedMon.ivs.def +
+                      selectedMon.ivs.spa +
+                      selectedMon.ivs.spd +
+                      selectedMon.ivs.spe}
+                  </span>
+                </div>
+                <div className="grid grid-cols-6 divide-x divide-[var(--wf-border-card)] text-center text-[9.5px]">
                 {(
                   [
                     ['HP', selectedMon.ivs.hp],
@@ -307,6 +320,7 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                     </div>
                   </div>
                 ))}
+                </div>
               </div>
             </div>
 

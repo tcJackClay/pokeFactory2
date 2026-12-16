@@ -174,7 +174,7 @@ export function BattleArena({
   const [targetEnemySlot, setTargetEnemySlot] = useState(1);
   const [actionTab, setActionTab] = useState<ActionTab>('moves');
   const [infoTab, setInfoTab] = useState<InfoPanelTab>('log');
-  const [selectedMoveSlot, setSelectedMoveSlot] = useState<number>(1);
+  const [selectedMoveSlot, setSelectedMoveSlot] = useState<number | null>(null);
   const [bagSubTab, setBagSubTab] = useState<'balls' | 'heals'>(() =>
     config.kind === 'WILD' ? 'balls' : 'heals'
   );
@@ -463,21 +463,45 @@ export function BattleArena({
     if (!sessionRef.current || busyAnimating) return;
 
     if (action.type === 'ball') {
-      if ((bag.balls[action.ballId] ?? 0) <= 0) return;
+      if (!snapshot.canCatch || (bag.balls[action.ballId] ?? 0) <= 0) return;
+    } else if (action.type === 'heal') {
+      if (config.activeCurses?.includes('curse_no_battle_heal')) return;
+      if ((bag.heals[action.itemId] ?? 0) <= 0) return;
+      const targetMon =
+        (action.partySlot != null
+          ? snapshot.playerParty[action.partySlot - 1]
+          : undefined) ?? snapshot.playerActives[0];
+      if (!targetMon) return;
+      if (action.itemId === 'revive') {
+        if (!targetMon.fainted && targetMon.hp > 0) return;
+      } else if (action.itemId === 'max-ether') {
+        if (targetMon.fainted || targetMon.hp <= 0) return;
+        const isActiveMon = snapshot.playerActives.some((a) => a.uid === targetMon.uid);
+        if (isActiveMon && snapshot.availableMoves.every((m) => m.pp >= m.maxPp)) return;
+      } else if (action.itemId === 'full-restore') {
+        if (targetMon.fainted || targetMon.hp <= 0) return;
+        if (targetMon.hp >= targetMon.maxHp && !targetMon.status) return;
+      } else {
+        if (targetMon.fainted || targetMon.hp <= 0) return;
+        if (targetMon.hp >= targetMon.maxHp) return;
+      }
+    }
+
+    const prevSnap = snapshot;
+    const nextSnap = sessionRef.current.submitAction(action);
+
+    if (action.type === 'ball') {
       setBag((prev) => ({
         ...prev,
         balls: { ...prev.balls, [action.ballId]: Math.max(0, prev.balls[action.ballId] - 1) },
       }));
     } else if (action.type === 'heal') {
-      if ((bag.heals[action.itemId] ?? 0) <= 0) return;
       setBag((prev) => ({
         ...prev,
         heals: { ...prev.heals, [action.itemId]: Math.max(0, prev.heals[action.itemId] - 1) },
       }));
     }
 
-    const prevSnap = snapshot;
-    const nextSnap = sessionRef.current.submitAction(action);
     if (nextSnap.forceSwitch) setActionTab('party');
     playSteppedFeedback(prevSnap, nextSnap, action.type, action.type === 'ball' ? action.ballId : undefined);
   };
@@ -1509,13 +1533,14 @@ export function BattleArena({
           <>
             {effectiveTab === 'moves' && (() => {
               const activeSelectedMove =
-                snapshot.availableMoves.find((m) => m.slotIndex === selectedMoveSlot) ??
-                snapshot.availableMoves[0] ??
-                null;
+                selectedMoveSlot != null
+                  ? (snapshot.availableMoves.find((m) => m.slotIndex === selectedMoveSlot) ?? null)
+                  : null;
               const triggerMove = (move: BattleMoveChoice) => {
                 if (move.disabled || busyAnimating) return;
                 lastMoveTypeRef.current = move.type;
                 lastMoveCatRef.current = move.category;
+                setSelectedMoveSlot(null);
                 dispatchAction({
                   type: 'move',
                   moveSlot: move.slotIndex,
@@ -1630,10 +1655,10 @@ export function BattleArena({
                     })}
                   </div>
 
-                  {/* Dual-Theme Tactical Move Preview & Primary Confirm Bar */}
-                  {activeSelectedMove && (
+                  {/* Dual-Theme Tactical Move Preview & Primary Confirm Bar (fixed height, zero layout shift) */}
+                  {activeSelectedMove ? (
                     <div
-                      className="wf-panel relative flex items-center justify-between gap-2.5 overflow-hidden !rounded-xl py-2 pl-3.5 pr-2.5"
+                      className="wf-panel relative flex min-h-[58px] items-center justify-between gap-2.5 overflow-hidden !rounded-xl py-2 pl-3.5 pr-2.5"
                     >
                       <span
                         aria-hidden="true"
@@ -1675,6 +1700,10 @@ export function BattleArena({
                       >
                         出招
                       </button>
+                    </div>
+                  ) : (
+                    <div className="flex min-h-[58px] items-center justify-center rounded-xl border border-dashed border-[var(--wf-border-card)] px-3 text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                      点选招式预览 · 再次点击出招
                     </div>
                   )}
                 </div>

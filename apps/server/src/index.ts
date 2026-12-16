@@ -199,8 +199,16 @@ app.post<{ Body: { profile?: PlayerProfile; activeRun?: RunState | null } }>('/a
   if (!incoming || !incoming.id || !incoming.nickname) {
     return reply.code(400).send({ error: '无效的存档文件格式' });
   }
+  const existing = store.get(incoming.id);
+  const headerToken = typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
+  // Security: never allow overwriting another user's existing profile without matching profile token
+  const safeProfileId =
+    existing && !store.verifyToken(existing.id, headerToken)
+      ? `guest_${crypto.randomBytes(6).toString('hex')}`
+      : incoming.id;
   const saved = store.saveProfile({
     ...incoming,
+    id: safeProfileId,
     completedQuests: Array.isArray(incoming.completedQuests) ? incoming.completedQuests : [],
     claimedQuests: Array.isArray(incoming.claimedQuests) ? incoming.claimedQuests : [],
     safariSpeciesIds: Array.isArray(incoming.safariSpeciesIds) ? incoming.safariSpeciesIds : [],
@@ -209,10 +217,11 @@ app.post<{ Body: { profile?: PlayerProfile; activeRun?: RunState | null } }>('/a
     equippedCardId: incoming.equippedCardId || 'brendan',
     bestPartySpeciesIds: Array.isArray(incoming.bestPartySpeciesIds) ? incoming.bestPartySpeciesIds : [],
   });
-  if (req.body.activeRun && req.body.activeRun.profileId === saved.id) {
-    store.saveRun(req.body.activeRun);
+  const authToken = store.getOrCreateToken(saved.id);
+  if (req.body.activeRun) {
+    store.saveRun({ ...req.body.activeRun, profileId: saved.id });
   }
-  return { ok: true, profile: saved };
+  return { ok: true, profile: saved, authToken };
 });
 
 // ==================== Phase 3: Character Cards & Charms Catalog ====================
@@ -271,7 +280,8 @@ app.post<{ Body: { profileId: string; cardId: string; nickname?: string; customT
 
 app.post<{ Body?: { nickname?: string } }>('/api/auth/guest', async (req) => {
   const profile = store.createGuest(req.body?.nickname);
-  return { profile };
+  const authToken = store.getOrCreateToken(profile.id);
+  return { profile, authToken };
 });
 
 app.get<{ Params: { id: string } }>('/api/profile/:id', async (req, reply) => {
@@ -307,6 +317,9 @@ app.post<{ Params: { id: string }; Body: { speciesId: string; shiny?: boolean } 
     }
     const sp = getDexSpeciesById(req.body.speciesId);
     if (!sp) return reply.code(400).send({ error: '无效的初始宝可梦物种' });
+    if (isLegendaryOrMythicalSpecies(sp.id) || sp.prevo) {
+      return reply.code(400).send({ error: '初始搭档仅限未进化的常规宝可梦' });
+    }
 
     const starterMon = createRogueMon({
       speciesId: sp.id,
@@ -553,6 +566,18 @@ function buildStageLabelZh(stage: number): string {
   return '联盟冠军战';
 }
 
+function getSpeciesLineageIds(speciesId: string): string[] {
+  const lineage: string[] = [];
+  let cur = getDexSpeciesById(speciesId);
+  let guard = 0;
+  while (cur && guard++ < 5) {
+    lineage.push(cur.id);
+    if (!cur.prevo) break;
+    cur = getDexSpeciesById(cur.prevo);
+  }
+  return lineage;
+}
+
 /**
  * Authentic Emerald Rogue per-node static seed (mirrors gRogueAdvPath.rooms[nodeId].rngSeed
  * in rogue_adventurepaths.c:211 & 1014-1015): independent of traversal order or completed count.
@@ -728,19 +753,22 @@ function settleRunOutcome(
       profile.bestPartySpeciesIds = run.party.map((m) => m.speciesId).slice(0, 6);
     }
 
-    store.addLeaderboardEntry({
-      profileId: profile.id,
-      nickname: profile.nickname,
-      equippedCardId: profile.equippedCardId,
-      campaignId: run.campaignId || 'standard',
-      victory: isVictory,
-      badges: run.badges,
-      battlesWon: run.stats.battlesWon,
-      monsCaught: run.stats.monsCaught,
-      score,
-      partySpeciesIds: run.party.map((m) => m.speciesId).slice(0, 6),
-      finishedAt: settlement.settledAt,
-    });
+    // Only submit leaderboard once per run (prevent Victory Lap loop spamming duplicate rows)
+    if ((run.victoryLapCount ?? 0) === 0) {
+      store.addLeaderboardEntry({
+        profileId: profile.id,
+        nickname: profile.nickname,
+        equippedCardId: profile.equippedCardId,
+        campaignId: run.campaignId || 'standard',
+        victory: isVictory,
+        badges: run.badges,
+        battlesWon: run.stats.battlesWon,
+        monsCaught: run.stats.monsCaught,
+        score,
+        partySpeciesIds: run.party.map((m) => m.speciesId).slice(0, 6),
+        finishedAt: settlement.settledAt,
+      });
+    }
   }
 
   return {
@@ -911,6 +939,9 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     bag.balls['great-ball'] = 0;
     bag.balls['ultra-ball'] = 0;
     bag.balls['master-ball'] = 0;
+    bag.balls['quick-ball'] = 0;
+    bag.balls['dusk-ball'] = 0;
+    bag.balls['timer-ball'] = 0;
   }
 
   const bankBonus =
@@ -1012,6 +1043,14 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     startedAt: now,
     updatedAt: now,
   };
+
+  // Evaluate RUN_START quest guards immediately (records failedQuestIds for challenge quests)
+  evaluateQuestUnlocks(QUESTS, new Set(profile.completedQuests), 'RUN_START', run, {
+    profile,
+    isLegendarySpecies: isLegendaryOrMythicalSpecies,
+    getSpeciesBst: (id: string) => getDexSpeciesById(id)?.bst ?? 400,
+    getSpeciesLineageIds,
+  });
 
   store.saveRun(run);
   return { run, selectableNodeIds: getSelectableNodeIds(run) };
@@ -2231,6 +2270,11 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     const { nodeId, outcome, party, bag, moneyDelta, caughtMon, faintedInBattle, grantCharmId, grantCurseId, battleSimWager } = req.body;
     const node = run.nodes.find((n) => n.id === nodeId);
     if (!node) return reply.code(404).send({ error: 'Node not found' });
+    const selectableNow = getSelectableNodeIds(run);
+    if (!selectableNow.includes(node.id) && run.currentNodeId !== node.id) {
+      return reply.code(400).send({ error: '节点尚未解锁，无法跳过路径直接结算' });
+    }
+    const clampedMoneyDelta = Math.max(-50000, Math.min(15000, Number(moneyDelta) || 0));
 
     if (grantCharmId && !run.activeCharms.includes(grantCharmId)) {
       run.activeCharms = [...run.activeCharms, grantCharmId];
@@ -2268,7 +2312,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       run.party = releaseRes.survivingParty;
       run.bag = bag;
     }
-    run.money = Math.max(0, run.money + (Number(moneyDelta) || 0));
+    run.money = Math.max(0, run.money + clampedMoneyDelta);
     run.stats.faintedCount += isBattleSim ? 0 : Number(faintedInBattle) || 0;
 
     // Bonus rewards for BATTLE_SIM (wager-aware), TEAM_HIDEOUT (authentic +50% HP recovery + held item), CATCHING_CONTEST
@@ -2308,7 +2352,9 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         run.bag.heldItems = run.bag.heldItems ?? {};
         run.bag.heldItems[rewardItem.id] = (run.bag.heldItems[rewardItem.id] ?? 0) + 1;
       }
-      run.money += node.roomType === 'MINIBOSS' ? 650 : 600;
+      if (node.roomType === 'MINIBOSS') run.money += 650;
+      else if (node.roomType === 'TEAM_HIDEOUT') run.money += 600;
+      // CATCHING_CONTEST cash prize already sent via moneyDelta (avoid double reward)
       if (node.roomType === 'TEAM_HIDEOUT' && outcome === 'WIN') {
         // Authentic Emerald Rogue: post-Hideout boss partial recovery
         run.party = run.party.map((m) =>
@@ -2337,6 +2383,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       profile,
       isLegendarySpecies: isLegendaryOrMythicalSpecies,
       getSpeciesBst: (id: string) => getDexSpeciesById(id)?.bst ?? 400,
+      getSpeciesLineageIds,
     };
 
     if (caughtMon) {
@@ -2393,8 +2440,16 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'ANY_BATTLE_END', run, questCtx));
       if (node.roomType === 'TEAM_HIDEOUT' && run.stage >= 5 && outcome === 'WIN') {
         run.stats.defeatedEvilTeamBoss = true;
-        pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'MAP_SPECIFIC_EVENT', run, questCtx));
       }
+    }
+
+    // Dispatch MAP_SPECIFIC_EVENT for special rooms (Hideout, Catching Contest, Honey Tree, Battle Sim, Shrine, Dark Deal, Lab, Legendary)
+    if (
+      ['TEAM_HIDEOUT', 'CATCHING_CONTEST', 'HONEY_TREE', 'BATTLE_SIM', 'SHRINE', 'DARK_DEAL', 'LAB', 'LEGENDARY', 'SIGN'].includes(
+        node.roomType
+      )
+    ) {
+      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'MAP_SPECIFIC_EVENT', run, questCtx));
     }
 
     node.visited = true;
@@ -2407,8 +2462,8 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     // Authentic Emerald Rogue EXIT_ENCOUNTER trigger (e.g. mr_randoman, shopping_spree, big_saver)
     pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'EXIT_ENCOUNTER', run, questCtx));
 
-    // Advance stage when BOSS is defeated
-    if (node.roomType === 'BOSS') {
+    // Advance stage ONLY when BOSS is actually defeated (outcome === 'WIN')
+    if (node.roomType === 'BOSS' && outcome === 'WIN') {
       run.badges += 1;
       // Authentic GBA partySnapshots history (include/rogue.h:246)
       run.partySnapshots = [
@@ -2429,10 +2484,15 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       } else {
         const prevCap = run.levelCap;
         run.stage += 1;
-        run.levelCap = getLevelCapForStage(run.stage);
+        // Preserve higher cap in high-start campaigns like Gauntlet (starter Lv.50 -> cap never drops 55 -> 25!)
+        const stageCap = getLevelCapForStage(run.stage);
+        run.levelCap = run.campaignId === 'gauntlet' ? Math.max(stageCap, prevCap + 4) : stageCap;
+        run.levelCap = Math.min(100, run.levelCap);
         run.levelOffset = computeNextStageLevelOffset(prevCap, run.levelCap);
         run.softLevelCap = getSoftLevelCap(run.levelCap, run.levelOffset);
-        run.nodes = generateStagePath(run.seed, run.stage, 5, run.campaignId, run.schedule);
+        const pathCampaign = (run.victoryLapCount ?? 0) > 0 ? 'gauntlet' : run.campaignId;
+        const pathLen = (run.victoryLapCount ?? 0) > 0 ? 2 : 5;
+        run.nodes = generateStagePath(run.seed, run.stage, pathLen, pathCampaign, run.schedule);
         run.currentNodeId = null;
         run.completedNodeIds = [];
       }
@@ -2445,8 +2505,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'RUN_END', run));
     }
 
-    store.saveRun(run);
-    store.saveProfile(profile);
+    store.saveRunAndProfile(run, profile);
 
     return {
       run,
@@ -2830,27 +2889,31 @@ app.post<{ Params: { profileId: string }; Body: RelearnMoveRequest }>(
   }
 );
 
+// Sandbox battle report is strictly local-only (never mutates real cloud profile or safari box)
 app.post<{ Body: BattleReportRequest }>('/api/battles/report', async (req, reply) => {
-  const { profileId, outcome, moneyReward, caughtSpeciesId } = req.body;
+  const { profileId } = req.body;
   const profile = store.get(profileId);
   if (!profile) {
     return reply.code(404).send({ error: 'Profile not found' });
   }
-  if (caughtSpeciesId) {
-    const sp = getDexSpeciesById(caughtSpeciesId);
-    if (sp && !profile.safariSpeciesIds.includes(sp.id)) {
-      profile.safariSpeciesIds.push(sp.id);
-      store.saveProfile(profile);
-    }
-  }
-  const reward = outcome === 'WIN' || outcome === 'CAUGHT' ? Math.max(0, Math.min(50000, Number(moneyReward) || 0)) : 0;
-  const updated = reward > 0 ? store.addMoney(profileId, reward) : profile;
-  return { ok: true, profile: updated, awardedMoney: reward };
+  return { ok: true, profile, awardedMoney: 0, sandboxOnly: true };
 });
+
+const shutdown = async () => {
+  try {
+    await app.close();
+  } finally {
+    store.close();
+    process.exit(0);
+  }
+};
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);
 
 try {
   await app.listen({ port: PORT, host: HOST });
 } catch (err) {
   app.log.error(err);
+  store.close();
   process.exit(1);
 }

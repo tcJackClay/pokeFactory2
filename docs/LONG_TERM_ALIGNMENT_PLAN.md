@@ -103,6 +103,23 @@
 
 ---
 
+### Phase 9：系统性多智能体审核全面整改（玩法/后端安全/新手体验/UI 精修）
+
+- [x] **9.1 P0 玩法、战斗、成就与汉化字典修复**
+  - 修复 `evo_stone_universal` 进化石键名不一致（`fire-stone` → `evo-stone`）；进化保留原特性槽位（隐藏特性不再重置）；修复 AI 强化推队误换人与变化技评分逻辑；
+  - 修复双打野生仅剩 1 只活体时的捕获判定、战中升级同步实时 `maxhp/hp`、双打无全队经验时双出战位共享经验、`executeEnemyFreeTurn` 扣减 PP 与濒死换人请求、`curse_release_fainted` 交由服务端统一退还携带物并记入阵亡名单；
+  - 实现每局 `failedQuestIds` 失败守卫状态机、修复连续 `BREAK` 守卫漏判、进化链 `getSpeciesLineageIds` 判定、接入 9 地区风格与 18 单属性大师成就；修复 `zh_dict.json` 19 项物种误译/缺失及 `quests.json` 同名成就区分。
+
+- [x] **9.2 后端安全加固与 SQLite 原子事务**
+  - 启用 `busy_timeout = 5000` / `synchronous = NORMAL`、新增 `profile_tokens` 令牌表与 `saveRunAndProfile` 原子事务、优雅停机 `wal_checkpoint(TRUNCATE)`、新游客 `bestPartySpeciesIds` 置空；
+  - 校验 `complete-node` 节点可达性与 `moneyDelta` 边界、禁止未获胜推进 Boss、修复 `gauntlet` Stage 1+ 等级上限回退与 Victory Lap 2 层地图保持、消除捕捉大赛双倍发钱与 Victory Lap 刷榜、封禁 `/api/battles/report` 刷钱、校验 `claim-starter` 仅允许初阶非神兽。
+
+- [x] **9.3 默认 `冒险` 首屏、新手体验重构与全路由 UX 精修**
+  - 默认首屏切换为 `冒险`（导航栏 1 号位），自动初始化游客档案并透明附带 `X-Profile-Token`；移除强制「随机搭档」拦截弹窗、重复领养入口与城镇重复分段条；顶栏冒险态切换局内 `₽` 与球数，未切回冒险时显示进行中绿点；设置面板新增「新建档案」；
+  - 修复战斗道具校验后扣减与 4 招式统一交互、路线 `[🔒 守门战]` 二次确认、整备抽屉 IV 标签与多分支进化不截断、休息站电话搜索与索引重置、据点补给动态文案、电脑空态引导与术语统一、图鉴世代筛选自动换行、移除未使用的 `zpix.ttf`（4.68 MB）与 `zustand`。
+
+---
+
 ## 四、新版 `/goal` 模式完整执行 Prompt（防遗漏 · 结构级 + 全资源 0-404）
 
 直接复制以下内容即可启动新一轮 `/goal` 自主深度推进：

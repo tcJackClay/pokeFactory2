@@ -29,6 +29,7 @@ export function ReststopServicesModal({
 
   // Daycare Phone state
   const [replaceUid, setReplaceUid] = useState<string>('');
+  const [safariQuery, setSafariQuery] = useState('');
   const phoneUsed = Boolean(run.daycarePhoneUsedNodes?.includes(nodeId));
   const freePhone = hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_phone');
   const phoneCost = freePhone ? 0 : 600;
@@ -48,6 +49,15 @@ export function ReststopServicesModal({
       };
     });
   }, [profile.safariSpeciesIds, profile.shinySafariSpeciesIds]);
+
+  const filteredSafariChoices = useMemo(() => {
+    const kw = safariQuery.trim().toLowerCase();
+    return kw
+      ? safariChoices.filter(
+          (sp) => sp.zhName.toLowerCase().includes(kw) || sp.id.toLowerCase().includes(kw)
+        )
+      : safariChoices;
+  }, [safariChoices, safariQuery]);
 
   // Move Relearner state
   const [selectedMonUid, setSelectedMonUid] = useState<string>(run.party[0]?.uid ?? '');
@@ -193,13 +203,23 @@ export function ReststopServicesModal({
               </div>
             )}
 
-            {safariChoices.length === 0 ? (
+            {safariChoices.length > 9 && (
+              <input
+                type="search"
+                value={safariQuery}
+                onChange={(e) => setSafariQuery(e.target.value)}
+                placeholder={`搜索搭档 (${safariChoices.length})...`}
+                className="h-8 w-full rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-semibold text-[var(--wf-ink)] outline-none focus:border-[#1fc3b3]"
+              />
+            )}
+
+            {filteredSafariChoices.length === 0 ? (
               <div className="py-6 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
                 暂无可召唤搭档
               </div>
             ) : (
               <div className="grid grid-cols-3 gap-2 pb-2">
-                {safariChoices.slice(0, 24).map((sp) => (
+                {filteredSafariChoices.map((sp) => (
                   <button
                     key={sp.id}
                     type="button"
@@ -240,7 +260,10 @@ export function ReststopServicesModal({
                 <button
                   key={m.uid}
                   type="button"
-                  onClick={() => setSelectedMonUid(m.uid)}
+                  onClick={() => {
+                    setSelectedMonUid(m.uid);
+                    setSelectedSlotIdx(0);
+                  }}
                   className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-black ${
                     activeMon?.uid === m.uid
                       ? 'wf-keep-white bg-[#1fc3b3] text-white'

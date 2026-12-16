@@ -58,8 +58,11 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
         body: JSON.stringify(parsed),
       });
       if (res.ok) {
-        const data = (await res.json()) as { profile: PlayerProfile };
+        const data = (await res.json()) as { profile: PlayerProfile; authToken?: string };
         localStorage.setItem('rogue_profile_id', data.profile.id);
+        if (data.authToken) {
+          localStorage.setItem('rogue_profile_token', data.authToken);
+        }
         onProfileUpdated(data.profile);
         setImportMsg('存档导入成功！');
       } else {
@@ -160,7 +163,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
               {profile?.customTitle || equippedCard.titleZh}
             </div>
             <h2 className="truncate text-lg font-black text-[var(--wf-ink)]">
-              {profile ? profile.nickname : '未登录训练家'}
+              {profile ? profile.nickname : '游客训练家'}
             </h2>
             <p className="mt-1 text-[11px] font-bold text-[#14998c]">
               {equippedCard.passiveDescZh}

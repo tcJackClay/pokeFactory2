@@ -329,14 +329,28 @@ export function evolveRogueMon(
   const target = Dex.species.get(chosenId);
   if (!target.exists || !isSimBattleSpecies(target.id)) return false;
 
+  const prevSpecies = Dex.species.get(prevSpeciesId);
   const oldMaxHp = mon.maxHp;
   const newMaxHp = calcMaxHp(target.baseStats.hp, mon.ivs.hp, mon.evs.hp, mon.level);
+
+  // Preserve original ability slot (0 / 1 / H) across evolution instead of wiping Hidden Ability
+  let nextAbility = target.abilities[0] || mon.ability;
+  if (prevSpecies.exists) {
+    const prevSlot = (['0', '1', 'H', 'S'] as const).find(
+      (k) => prevSpecies.abilities[k] && prevSpecies.abilities[k] === mon.ability
+    );
+    if (prevSlot && target.abilities[prevSlot]) {
+      nextAbility = target.abilities[prevSlot]!;
+    } else if (prevSlot === 'H' && target.abilities.H) {
+      nextAbility = target.abilities.H;
+    }
+  }
 
   mon.speciesId = target.id;
   mon.dexNum = target.num;
   mon.name = target.name;
   mon.types = [...target.types];
-  mon.ability = target.abilities[0] || mon.ability;
+  mon.ability = nextAbility;
   mon.maxHp = newMaxHp;
   mon.currentHp = Math.min(newMaxHp, mon.currentHp + Math.max(1, newMaxHp - oldMaxHp));
 

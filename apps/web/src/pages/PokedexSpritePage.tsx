@@ -180,8 +180,8 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
           </span>
         </div>
 
-        {/* Gen 1 ~ Gen 9 Horizontal Pill Filter */}
-        <div className="no-scrollbar flex gap-1 overflow-x-auto pb-0.5">
+        {/* Gen 1 ~ Gen 9 Wrapped Pill Filter (Zero Edge Clipping on 390px) */}
+        <div className="flex flex-wrap gap-1">
           {GENERATIONS.map((g) => (
             <button
               key={g.id}

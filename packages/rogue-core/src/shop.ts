@@ -247,7 +247,7 @@ export function buildReststopShopItems(
       ? {
           id: 'evo_stone_universal',
           category: 'evo_item',
-          itemKey: 'fire-stone',
+          itemKey: 'evo-stone',
           nameZh: '进化石',
           descZh: '立即触发指定宝可梦的特殊/道具进化',
           price: scalePrice(800),

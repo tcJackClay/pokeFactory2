@@ -18,21 +18,46 @@ export function withBase(path: string): string {
 }
 
 /**
- * Patches window.fetch once when deployed under a subpath (APP_BASE !== "")
- * so all fetch("/api/...") calls automatically route to `${APP_BASE}/api/...`.
+ * Patches window.fetch once at startup:
+ * 1) Automatically attaches X-Profile-Token from localStorage on /api/ calls for save protection.
+ * 2) When deployed under a subpath (APP_BASE !== ""), prefixes /api/... -> `${APP_BASE}/api/...`.
  */
 export function installBaseFetchShim(): void {
-  if (!APP_BASE || typeof window === 'undefined' || typeof window.fetch !== 'function') return;
+  if (typeof window === 'undefined' || typeof window.fetch !== 'function') return;
   const origFetch = window.fetch.bind(window);
   window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    if (typeof input === 'string' && input.startsWith('/api/')) {
-      return origFetch(withBase(input), init);
+    const isApiStr = typeof input === 'string' && (input.startsWith('/api/') || (APP_BASE && input.startsWith(`${APP_BASE}/api/`)));
+    const isApiUrl =
+      input instanceof URL &&
+      input.origin === window.location.origin &&
+      (input.pathname.startsWith('/api/') || (APP_BASE && input.pathname.startsWith(`${APP_BASE}/api/`)));
+
+    let nextInput = input;
+    if (APP_BASE) {
+      if (typeof input === 'string' && input.startsWith('/api/')) {
+        nextInput = withBase(input);
+      } else if (input instanceof URL && input.origin === window.location.origin && input.pathname.startsWith('/api/')) {
+        const nextUrl = new URL(input.toString());
+        nextUrl.pathname = withBase(nextUrl.pathname);
+        nextInput = nextUrl;
+      }
     }
-    if (input instanceof URL && input.origin === window.location.origin && input.pathname.startsWith('/api/')) {
-      const nextUrl = new URL(input.toString());
-      nextUrl.pathname = withBase(nextUrl.pathname);
-      return origFetch(nextUrl, init);
+
+    if (isApiStr || isApiUrl) {
+      try {
+        const token = localStorage.getItem('rogue_profile_token');
+        if (token) {
+          const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+          if (!headers.has('X-Profile-Token')) {
+            headers.set('X-Profile-Token', token);
+          }
+          return origFetch(nextInput, { ...init, headers });
+        }
+      } catch {
+        // ignore storage errors
+      }
     }
-    return origFetch(input, init);
+
+    return origFetch(nextInput, init);
   }) as typeof window.fetch;
 }

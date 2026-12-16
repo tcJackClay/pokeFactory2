@@ -26,7 +26,7 @@ const DEFAULT_LAUNCH_CONFIG: RunLaunchConfig = {
   expAll: true,
   overLevel: false,
   evGain: true,
-  releaseOnFaint: true,
+  releaseOnFaint: false,
   seed: '',
 };
 
@@ -41,19 +41,44 @@ function loadLaunchConfig(): RunLaunchConfig {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<NavTab>('town');
+  const [activeTab, setActiveTab] = useState<NavTab>('adventure');
   const [sandboxOpen, setSandboxOpen] = useState(false);
   const [launchConfig, setLaunchConfig] = useState<RunLaunchConfig>(() => loadLaunchConfig());
   const [health, setHealth] = useState<ApiHealthResponse | null>(null);
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
-  const [profileHydrated, setProfileHydrated] = useState<boolean>(
-    () => !localStorage.getItem('rogue_profile_id')
-  );
-  const [topBarRegion, setTopBarRegion] = useState<string>('冒险城镇');
-  const [topBarBalls, setTopBarBalls] = useState<number>(16);
+  const [profileHydrated, setProfileHydrated] = useState<boolean>(false);
+  const [topBarRegion, setTopBarRegion] = useState<string>('自由冒险');
+  const [topBarBalls, setTopBarBalls] = useState<number>(0);
   const [topBarMeta, setTopBarMeta] = useState<TopBarMeta | undefined>(undefined);
   const [sandboxSettingsNode, setSandboxSettingsNode] = useState<ReactNode>(null);
   const [toastQueue, setToastQueue] = useState<AchievementUnlockNotice[]>([]);
+
+  const handleGuestLogin = useCallback(async (): Promise<PlayerProfile | null> => {
+    const res = await fetch('/api/auth/guest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { profile: PlayerProfile; authToken?: string };
+      setProfile(data.profile);
+      localStorage.setItem('rogue_profile_id', data.profile.id);
+      if (data.authToken) {
+        localStorage.setItem('rogue_profile_token', data.authToken);
+      }
+      return data.profile;
+    }
+    return null;
+  }, []);
+
+  const handleResetProfile = useCallback(async () => {
+    localStorage.removeItem('rogue_profile_id');
+    localStorage.removeItem('rogue_profile_token');
+    setProfile(null);
+    setTopBarMeta(undefined);
+    setActiveTab('adventure');
+    await handleGuestLogin();
+  }, [handleGuestLogin]);
 
   useEffect(() => {
     fetch('/api/health')
@@ -65,36 +90,35 @@ export default function App() {
         setHealth(null);
       });
 
-    const savedId = localStorage.getItem('rogue_profile_id');
-    if (savedId) {
-      fetch(`/api/profile/${savedId}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          if (data?.profile) setProfile(data.profile as PlayerProfile);
-        })
-        .catch(() => {})
-        .finally(() => {
-          setProfileHydrated(true);
-        });
-    } else {
-      setProfileHydrated(true);
-    }
-  }, []);
-
-  const handleGuestLogin = useCallback(async (): Promise<PlayerProfile | null> => {
-    const res = await fetch('/api/auth/guest', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { profile: PlayerProfile };
-      setProfile(data.profile);
-      localStorage.setItem('rogue_profile_id', data.profile.id);
-      return data.profile;
-    }
-    return null;
-  }, []);
+    let cancelled = false;
+    const bootProfile = async () => {
+      try {
+        const savedId = localStorage.getItem('rogue_profile_id');
+        if (savedId) {
+          const r = await fetch(`/api/profile/${savedId}`);
+          if (r.ok) {
+            const data = (await r.json()) as { profile?: PlayerProfile };
+            if (!cancelled && data?.profile) {
+              setProfile(data.profile);
+              return;
+            }
+          }
+        }
+        // Auto-initialize guest profile on first visit to eliminate unlogged state mismatch & hydration flash
+        if (!cancelled) {
+          await handleGuestLogin();
+        }
+      } catch {
+        // Offline fallback
+      } finally {
+        if (!cancelled) setProfileHydrated(true);
+      }
+    };
+    void bootProfile();
+    return () => {
+      cancelled = true;
+    };
+  }, [handleGuestLogin]);
 
   const handleAchievementsUnlocked = useCallback((notices: AchievementUnlockNotice[]) => {
     if (notices.length === 0) return;
@@ -113,7 +137,8 @@ export default function App() {
           prev?.stageDepthLabel === meta?.stageDepthLabel &&
           prev?.levelCap === meta?.levelCap &&
           prev?.softLevelCap === meta?.softLevelCap &&
-          prev?.weatherLabel === meta?.weatherLabel
+          prev?.weatherLabel === meta?.weatherLabel &&
+          prev?.inRunMoney === meta?.inRunMoney
         ) {
           return prev;
         }
@@ -199,12 +224,14 @@ export default function App() {
       regionLabel={effectiveRegion}
       trainerSubLabel={trainerSubLabel}
       rankNumber={trainerRank}
-      money={profile?.money ?? 3000}
+      money={profile?.money ?? 0}
       supplies={profile?.buildingSupplies ?? 0}
       ballCount={topBarBalls}
+      inRunActive={topBarMeta?.inRunMoney !== undefined}
       online={Boolean(health)}
       claimableBadgeCount={claimableCount}
       topBarMeta={!sandboxOpen && activeTab === 'adventure' ? topBarMeta : undefined}
+      onResetProfile={handleResetProfile}
       settingsExtra={settingsExtraNode}
     >
       {/* Global Achievement Unlock Toast */}
@@ -235,6 +262,7 @@ export default function App() {
           onAchievementsUnlocked={handleAchievementsUnlocked}
           onTopBarStatusChange={handleAdventureTopBarStatus}
           launchConfig={launchConfig}
+          onLaunchConfigChange={handleLaunchConfigChange}
           onGoTown={() => handleSelectTab('town')}
         />
       </div>

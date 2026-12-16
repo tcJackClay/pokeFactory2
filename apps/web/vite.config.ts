@@ -15,7 +15,7 @@ export default defineConfig({
         manualChunks(id) {
           if (id.includes('@pkmn/sim')) return 'vendor-pkmn-sim';
           if (id.includes('@pkmn/dex')) return 'vendor-pkmn-dex';
-          if (id.includes('node_modules/react') || id.includes('lucide-react') || id.includes('zustand')) {
+          if (id.includes('node_modules/react') || id.includes('lucide-react')) {
             return 'vendor-react';
           }
           return undefined;

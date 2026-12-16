@@ -158,11 +158,16 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
     const defenderTypes = targetEntry?.p ? targetEntry.p.getTypes() : ['Normal'];
     const attackerTypes = enemyActive.getTypes();
 
-    // Voluntary Smart Switch in Singles when severely disadvantaged and a much stronger bench counter exists
+    // Voluntary Smart Switch in Singles when severely disadvantaged, not already boosted, and a stronger bench counter exists
+    const positiveBoostTotal = Object.values(enemyActive.boosts ?? {}).reduce(
+      (sum, val) => sum + (val > 0 ? val : 0),
+      0
+    );
     if (
       smartSwitch &&
       !isDoubles &&
       !slotReq.trapped &&
+      positiveBoostTotal < 2 &&
       battle.turn > 1 &&
       battle.turn % 2 === 0 &&
       req.side?.pokemon
@@ -203,11 +208,20 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       let bestScore = -1;
       for (const candidate of legal) {
         const moveData = Dex.moves.get(candidate.m.id);
-        const eff = getTypeMultiplier(moveData.type, defenderTypes);
-        const stab = attackerTypes.includes(moveData.type) ? 1.5 : 1.0;
-        const power = moveData.category === 'Status' ? 35 : moveData.basePower || 40;
         const noise = kind === 'BOSS' ? Math.random() * 5 : Math.random() * 15;
-        const score = power * eff * stab + noise;
+        let score: number;
+        if (moveData.category === 'Status') {
+          // Status moves (Swords Dance, Calm Mind, Recover, Thunder Wave) should NOT be zeroed by defender type immunity
+          const targetAlreadyStatused = Boolean(targetEntry?.p?.status);
+          const isStatusInflicting = Boolean(moveData.status);
+          const baseStatusScore = isStatusInflicting && targetAlreadyStatused ? 5 : 42;
+          score = baseStatusScore + noise;
+        } else {
+          const eff = getTypeMultiplier(moveData.type, defenderTypes);
+          const stab = attackerTypes.includes(moveData.type) ? 1.5 : 1.0;
+          const power = moveData.basePower || 40;
+          score = power * eff * stab + noise;
+        }
         if (score > bestScore) {
           bestScore = score;
           picked = candidate;

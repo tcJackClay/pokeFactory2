@@ -124,6 +124,7 @@ export interface RunState {
   routeRerollCount?: number; // Deterministic counter replacing Date.now() for Route wild rerolls
   signIntelBought?: Record<string, { lead?: boolean; ace?: boolean }>;
   fallenMons?: FallenMonRecord[];
+  failedQuestIds?: string[]; // Per-run failed challenge quests (prevents free unlock on Hall of Fame)
   speciesCatchCounts?: Record<string, number>;
   wildChain?: { speciesId: string; count: number };
   victoryLapCount?: number;

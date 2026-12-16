@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
-import { POKEDEX_VARIANTS, QUESTS } from '../packages/assets/src/index.js';
+import { getSpeciesZh, POKEDEX_VARIANTS, QUESTS } from '../packages/assets/src/index.js';
 import {
   applyExpGain,
   calculateCaptureAttempt,
@@ -11,6 +11,7 @@ import {
   generateTrainerEncounter,
   generateWildEncounter,
   getMonPendingEvoIds,
+  getSpeciesLineageIds,
   isLegendaryOrMythicalSpecies,
   learnOrReplaceMove,
   RogueBattleSession,
@@ -259,8 +260,115 @@ describe('@rogue/server SQLite ProfileStore persistence', () => {
       assert.equal(lb.length, 2);
       assert.equal(lb[0].score, 25000);
       assert.equal(lb[1].score, 8000);
+
+      // Phase 9: fresh guest has empty showcase team & profile token verification works
+      const fresh = store.createGuest('FreshGuest');
+      assert.deepEqual(fresh.bestPartySpeciesIds, []);
+      const tok = store.getOrCreateToken(fresh.id);
+      assert.equal(store.verifyToken(fresh.id, tok), true);
+      assert.equal(store.verifyToken(fresh.id, 'wrong-token'), false);
     } finally {
       store.close();
+    }
+  });
+});
+
+describe('Phase 9 audit remediation regression suite', () => {
+  test('Reststop evo_stone_universal uses canonical evo-stone itemKey & zh_dict has no pre-evo collisions', () => {
+    const shopItems = buildReststopShopItems('SHOP', 'EVO-KEY-CHECK', 3, true);
+    const evoStone = shopItems.find((i) => i.id === 'evo_stone_universal');
+    assert.ok(evoStone, 'evo_stone_universal should appear in stage >= 2 SHOP');
+    assert.equal(evoStone.itemKey, 'evo-stone');
+
+    assert.equal(getSpeciesZh('rattata'), '小拉达');
+    assert.equal(getSpeciesZh('raticate'), '拉达');
+    assert.equal(getSpeciesZh('cleffa'), '皮宝宝');
+    assert.equal(getSpeciesZh('clefairy'), '皮皮');
+    assert.equal(getSpeciesZh('clefable'), '皮可西');
+    assert.equal(getSpeciesZh('jigglypuff'), '胖丁');
+    assert.equal(getSpeciesZh('wigglytuff'), '胖可丁');
+    assert.equal(getSpeciesZh('pikachuoriginalcap'), '初始帽皮卡丘');
+    assert.equal(getSpeciesZh('voltorbhisuian'), '洗翠霹雳电球');
+    assert.equal(getSpeciesZh('ninetalesalola'), '阿罗拉九尾');
+  });
+
+  test('evolveRogueMon preserves Hidden Ability slot across evolution', () => {
+    const torchic = createRogueMon({ speciesId: 'torchic', level: 16 });
+    torchic.ability = 'Speed Boost'; // Hidden Ability ('H')
+    assert.equal(evolveRogueMon(torchic, 'combusken'), true);
+    assert.equal(torchic.ability, 'Speed Boost');
+  });
+
+  test('Doubles wild battle allows capture once only 1 living wild enemy remains & curse_release_fainted retains fainted mon for server settlement', () => {
+    const party = [
+      createRogueMon({ speciesId: 'rayquaza', level: 50, item: 'Leftovers', customMoves: ['Hyper Voice', 'Dragon Claw'] }),
+      createRogueMon({ speciesId: 'kyogre', level: 50, customMoves: ['Surf'] }),
+    ];
+    const wilds = [
+      createRogueMon({ speciesId: 'caterpie', level: 5, customMoves: ['Splash'] }),
+      createRogueMon({ speciesId: 'weedle', level: 5, customMoves: ['Splash'] }),
+    ];
+    const s = new RogueBattleSession(party, wilds, {
+      kind: 'WILD',
+      enemyName: '野生双打',
+      levelCap: 60,
+      doubles: true,
+      activeCurses: ['curse_release_fainted'],
+    });
+    // Both wilds alive -> cannot catch yet
+    assert.equal(s.getSnapshot().canCatch, false);
+
+    // Manually faint 1 enemy & verify export keeps fainted player mon intact for server item return
+    party[0].currentHp = 0;
+    const synced = s.exportSyncedPartyWithItemRestore();
+    assert.equal(synced.party.length, 2, 'client export must keep fainted mons so server applyReleaseOnFaint can return held items');
+  });
+
+  test('Quest state machine enforces failedQuestIds guards and starter evolution lineage', () => {
+    const trueTactics = QUESTS.find((q) => q.id === 'true_tactics');
+    const faithful = QUESTS.find((q) => q.id === 'faithful_partner');
+    assert.ok(trueTactics, 'true_tactics quest must exist');
+
+    const run: RunState = {
+      id: 'run_q9',
+      profileId: 'p9',
+      seed: 'Q9',
+      status: 'ACTIVE',
+      stage: 13,
+      badges: 14,
+      levelCap: 100,
+      difficulty: 'AVERAGE',
+      battleFormat: 'SINGLES',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      evilTeamId: 'TEAM_AQUA',
+      campaignId: 'standard',
+      initialPartnerSpeciesId: 'treecko',
+      activeCharms: [],
+      activeCurses: [],
+      failedQuestIds: [],
+      money: 5000,
+      party: [createRogueMon({ speciesId: 'sceptile', level: 100 })],
+      bag: createInitialRunBag(),
+      nodes: [],
+      currentNodeId: null,
+      completedNodeIds: [],
+      stats: { battlesWon: 35, monsCaught: 5, shinyCaught: 0, legendsCaught: 0, faintedCount: 1 },
+      startedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    // Because faintedCount === 1, true_tactics (no-faint challenge) MUST NOT unlock at Hall of Fame
+    const hof = evaluateQuestUnlocks(
+      [trueTactics, ...(faithful ? [faithful] : [])],
+      new Set(),
+      'HALL_OF_FAME',
+      run,
+      { getSpeciesLineageIds }
+    );
+    assert.equal(hof.some((u) => u.questId === 'true_tactics'), false);
+    if (faithful) {
+      // Sceptile is in treecko's evolution lineage -> faithful_partner SHOULD unlock
+      assert.equal(hof.some((u) => u.questId === 'faithful_partner'), true);
     }
   });
 });

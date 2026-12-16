@@ -395,21 +395,37 @@ export class RogueBattleSession {
         const exp = Math.round(rawExp * expMult);
         let maxExpAwardedForKo = 0;
 
-        const recipients = this.config.expAll
-          ? this.playerParty.filter((m) => m.currentHp > 0)
+        const activeRecipients = this.doubles
+          ? [this.getActivePlayerMonInstance(0), this.getActivePlayerMonInstance(1)].filter(
+              (m): m is RogueMonInstance => Boolean(m && m.currentHp > 0)
+            )
           : [this.getActivePlayerMonInstance(0)].filter((m): m is RogueMonInstance =>
               Boolean(m && m.currentHp > 0)
             );
+        const recipients = this.config.expAll
+          ? this.playerParty.filter((m) => m.currentHp > 0)
+          : activeRecipients;
 
         const softCap = this.config.softLevelCap ?? this.config.levelCap;
         const allowOverLevel = Boolean(this.config.overLevel);
 
         for (const rec of recipients) {
+          const prevMaxHp = rec.maxHp;
           const zhName = getSpeciesZh(rec.speciesId, rec.name);
           const res = applyExpGain(rec, exp, this.config.levelCap, {
             softLevelCap: softCap,
             overLevel: allowOverLevel,
           });
+          // Sync mid-battle level-up HP gain back onto live Showdown simMon so next turn doesn't overwrite it
+          if (res.leveledUp) {
+            const pIdx = this.playerParty.indexOf(rec);
+            const simP = pIdx >= 0 ? this.battle.p1.pokemon[pIdx] : undefined;
+            if (simP && !simP.fainted) {
+              const hpGain = Math.max(0, rec.maxHp - prevMaxHp);
+              simP.maxhp = rec.maxHp;
+              simP.hp = Math.min(simP.maxhp, simP.hp + hpGain);
+            }
+          }
           if (res.expGained > maxExpAwardedForKo) {
             maxExpAwardedForKo = res.expGained;
           }
@@ -494,10 +510,29 @@ export class RogueBattleSession {
     if (!slot) return;
 
     const move = this.battle.dex.getActiveMove(slot.id);
+    if (typeof slot.pp === 'number' && slot.pp > 0) {
+      slot.pp -= 1;
+    }
     this.battle.useMove(move, enemyActive, playerActive);
     this.battle.checkFainted();
     this.battle.faintMessages();
     this.battle.turn += 1;
+
+    // If the free attack KO'd our active mon, synchronize Showdown's request state so it never soft-locks
+    if (playerActive.fainted) {
+      const hasLivingBench = this.battle.p1.pokemon.some((p) => !p.fainted && !p.isActive);
+      const anyLivingPlayer = this.battle.p1.pokemon.some((p) => !p.fainted);
+      if (!anyLivingPlayer) {
+        this.outcome = 'LOSE';
+      } else if (hasLivingBench) {
+        try {
+          this.battle.makeRequest('switch');
+        } catch {
+          // Fallback: force direct switch request shape if Showdown already queued one
+        }
+      }
+    }
+
     this.parseNewShowdownLogs();
     this.syncAndCheckEnemyDefeats();
   }
@@ -582,11 +617,17 @@ export class RogueBattleSession {
     }
 
     if (action.type === 'ball') {
-      if (this.config.kind !== 'WILD' || this.doubles) {
-        this.appendLog('当前对战无法投掷精灵球！', 'system');
+      const livingWildEnemies = this.battle.p2.active.filter((p) => p && !p.fainted);
+      if (this.config.kind !== 'WILD' || livingWildEnemies.length !== 1) {
+        this.appendLog(
+          this.config.kind !== 'WILD'
+            ? '训练家对战中无法投掷精灵球！'
+            : '双打野生战需先击败 1 只，仅剩 1 只目标时才能投球！',
+          'system'
+        );
         return this.getSnapshot();
       }
-      const enemyActive = this.battle.p2.active[0];
+      const enemyActive = livingWildEnemies[0];
       if (!enemyActive || enemyActive.fainted) return this.getSnapshot();
 
       const enemyZh = getSpeciesZh(enemyActive.species.id, enemyActive.name);
@@ -865,10 +906,10 @@ export class RogueBattleSession {
       }
     }
 
-    const finalParty =
-      this.config.releaseFainted || this.config.activeCurses?.includes('curse_release_fainted')
-        ? clonedParty.filter((m) => m.currentHp > 0)
-        : clonedParty;
+    // Let server applyReleaseOnFaint handle curse_release_fainted so held items return & fallenMons / Lab reunion work!
+    const finalParty = this.config.releaseFainted
+      ? clonedParty.filter((m) => m.currentHp > 0)
+      : clonedParty;
 
     return {
       party: finalParty,
@@ -1010,7 +1051,11 @@ export class RogueBattleSession {
       enemyName: this.config.enemyName,
       outcome: this.outcome,
       forceSwitch,
-      canCatch: this.config.kind === 'WILD' && !this.doubles && this.outcome === 'ONGOING' && !forceSwitch,
+      canCatch:
+        this.config.kind === 'WILD' &&
+        this.battle.p2.active.filter((p) => p && !p.fainted).length === 1 &&
+        this.outcome === 'ONGOING' &&
+        !forceSwitch,
       canRun: this.config.kind === 'WILD' && this.outcome === 'ONGOING' && !forceSwitch,
       weather: String(this.battle.field.weather || ''),
       weatherTurns: typeof rawWeatherDur === 'number' && rawWeatherDur > 0 ? rawWeatherDur : undefined,

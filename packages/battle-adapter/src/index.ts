@@ -72,3 +72,27 @@ export function getDexSpeciesById(id: string): DexSpeciesSummary | null {
     prevo: s.prevo || undefined,
   };
 }
+
+export function getSpeciesLineageIds(speciesId: string): string[] {
+  const result = new Set<string>();
+  let cur = Dex.species.get(speciesId);
+  while (cur.exists && !result.has(cur.id)) {
+    result.add(cur.id);
+    if (!cur.prevo) break;
+    cur = Dex.species.get(cur.prevo);
+  }
+  const queue = Array.from(result);
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    const sp = Dex.species.get(id);
+    if (!sp.exists) continue;
+    for (const evoName of sp.evos ?? []) {
+      const evo = Dex.species.get(evoName);
+      if (evo.exists && !result.has(evo.id)) {
+        result.add(evo.id);
+        queue.push(evo.id);
+      }
+    }
+  }
+  return Array.from(result);
+}

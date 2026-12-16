@@ -119,7 +119,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure }: PcBoxPag
       }
       battleAudio.playHeal();
       onProfileUpdated(data.profile);
-      setFeedback(role === 'starter' ? '已设为冒险搭档' : '已更新培育同伴');
+      setFeedback(role === 'starter' ? '已设为冒险搭档' : '已更新同行搭档');
     } finally {
       setBusy(false);
     }
@@ -209,14 +209,23 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure }: PcBoxPag
 
       {/* Box Grid */}
       {filteredMons.length === 0 ? (
-        <div className="wf-panel border-dashed px-4 py-8 text-center">
+        <div className="wf-panel flex flex-col items-center gap-3 border-dashed px-4 py-8 text-center">
           <p className="text-xs font-bold text-[var(--wf-ink-muted)]">
             {boxTab === 'legends'
               ? hasLegendsCave
                 ? '暂无传说宝可梦'
                 : '升级传说洞窟或捕获传说后解锁'
-              : '电脑盒子为空'}
+              : '电脑盒子为空，去冒险领养初始搭档吧'}
           </p>
+          {boxTab === 'regular' && storedMons.length === 0 && (
+            <button
+              type="button"
+              onClick={onGoAdventure}
+              className="wf-btn wf-btn-gold h-9 px-4 text-xs"
+            >
+              前往冒险领养搭档 →
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-3 gap-2">
@@ -416,7 +425,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure }: PcBoxPag
                         isPartner ? 'wf-btn-slate' : 'wf-btn-cyan'
                       }`}
                     >
-                      <span>{isPartner ? '取消培育搭档' : '设为培育搭档'}</span>
+                      <span>{isPartner ? '取消同行搭档' : '设为同行搭档'}</span>
                     </button>
                   ) : (
                     <div className="flex h-10 items-center justify-center rounded-xl bg-[var(--wf-bg-card)] px-2 text-center text-[10px] font-bold text-[var(--wf-ink-muted)]">

@@ -63,10 +63,16 @@ export class ProfileStore {
   private initSchema() {
     this.db.exec(`
       PRAGMA journal_mode = WAL;
+      PRAGMA busy_timeout = 5000;
+      PRAGMA synchronous = NORMAL;
       CREATE TABLE IF NOT EXISTS profiles (
         id TEXT PRIMARY KEY,
         payload TEXT NOT NULL,
         updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS profile_tokens (
+        profile_id TEXT PRIMARY KEY,
+        token TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS runs (
         profile_id TEXT PRIMARY KEY,
@@ -134,11 +140,30 @@ export class ProfileStore {
       hallOfFameCount: 0,
       unlockedCardIds: ['brendan', 'may'],
       equippedCardId: 'brendan',
-      bestPartySpeciesIds: ['treecko', 'torchic', 'mudkip'],
+      bestPartySpeciesIds: [],
       createdAt: now,
       updatedAt: now,
     };
-    return this.saveProfile(profile);
+    const saved = this.saveProfile(profile);
+    this.getOrCreateToken(saved.id);
+    return saved;
+  }
+
+  getOrCreateToken(profileId: string): string {
+    const row = this.db.prepare('SELECT token FROM profile_tokens WHERE profile_id = ?').get(profileId);
+    if (row && typeof row.token === 'string') return row.token;
+    const token = crypto.randomBytes(24).toString('hex');
+    this.db.prepare('INSERT OR REPLACE INTO profile_tokens (profile_id, token) VALUES (?, ?)').run(profileId, token);
+    return token;
+  }
+
+  verifyToken(profileId: string, provided?: string): boolean {
+    if (!provided) return false;
+    const row = this.db.prepare('SELECT token FROM profile_tokens WHERE profile_id = ?').get(profileId);
+    if (!row || typeof row.token !== 'string') return false;
+    const a = Buffer.from(row.token, 'utf8');
+    const b = Buffer.from(provided, 'utf8');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
   }
 
   get(id: string): PlayerProfile | null {
@@ -207,7 +232,28 @@ export class ProfileStore {
       .filter((x): x is LeaderboardEntry => Boolean(x));
   }
 
+  saveRunAndProfile(run: RunState, profile: PlayerProfile): void {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.saveRun(run);
+      this.saveProfile(profile);
+      this.db.exec('COMMIT');
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
+  }
+
   close() {
+    try {
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    } catch {
+      // ignore checkpoint error on :memory:
+    }
     this.db.close();
   }
 }

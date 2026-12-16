@@ -218,7 +218,7 @@ export function RouteExploreView({
   const [discoveredWildIds, setDiscoveredWildIds] = useState<string[]>([]);
   const [activeTrainerEncounter, setActiveTrainerEncounter] = useState<RouteTrainerSpot | null>(null);
   const [clearedTrainerIds, setClearedTrainerIds] = useState<string[]>([]);
-  const [, setEvadedTrainerIds] = useState<string[]>([]);
+  const [confirmGatekeeper, setConfirmGatekeeper] = useState(false);
   const [activeBattle, setActiveBattle] = useState<ActiveSubBattle | null>(null);
   const [recentFallen, setRecentFallen] = useState<FallenMonRecord[]>([]);
   const [busyAction, setBusyAction] = useState(false);
@@ -398,7 +398,6 @@ export function RouteExploreView({
     const roll = Math.random() * 100;
     if (roll < chance) {
       triggerHaptic(12);
-      setEvadedTrainerIds((prev) => [...prev, spot.id]);
       setActiveTrainerEncounter(null);
       appendLog('ok', `绕行避开 ${spot.enemyName}`);
     } else {
@@ -677,6 +676,36 @@ export function RouteExploreView({
                   </div>
                 </div>
               </div>
+            ) : confirmGatekeeper && gatekeeper ? (
+              <div className="flex items-center gap-3 rounded-2xl border border-rose-400/50 bg-[#1a0b12]/92 px-3.5 py-2.5 shadow-xl backdrop-blur-sm">
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-extrabold text-rose-200">
+                    守门劲敌 · {gatekeeper.enemyName}
+                  </div>
+                  <div className="mt-0.5 text-[10.5px] text-slate-300">
+                    {gatekeeper.enemyTeam.length} 只宝可梦 · 无法逃跑 · 击败后可离开路线
+                  </div>
+                  <div className="mt-2 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmGatekeeper(false)}
+                      className="flex h-8 items-center rounded-lg border border-white/20 bg-slate-800 px-3 text-[11px] font-bold text-slate-200 active:bg-slate-700"
+                    >
+                      先整备
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmGatekeeper(false);
+                        launchTrainerBattle(gatekeeper);
+                      }}
+                      className="h-8 rounded-lg bg-rose-500 px-3.5 text-[11px] font-black text-white active:bg-rose-400"
+                    >
+                      确认迎战
+                    </button>
+                  </div>
+                </div>
+              </div>
             ) : (
               <button
                 type="button"
@@ -790,7 +819,7 @@ export function RouteExploreView({
                 <button
                   type="button"
                   disabled={Boolean(spottingId)}
-                  onClick={() => launchTrainerBattle(gatekeeper)}
+                  onClick={() => setConfirmGatekeeper((v) => !v)}
                   className="wf-btn wf-btn-danger h-9 !rounded-lg gap-1 text-xs"
                 >
                   <Lock className="h-3.5 w-3.5 shrink-0" />

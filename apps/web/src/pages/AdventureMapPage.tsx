@@ -117,6 +117,7 @@ interface AdventureMapPageProps {
   onAchievementsUnlocked: (notices: AchievementUnlockNotice[]) => void;
   onTopBarStatusChange?: (region: string, balls: number, meta?: TopBarMeta) => void;
   launchConfig: RunLaunchConfig;
+  onLaunchConfigChange?: (next: RunLaunchConfig) => void;
   onGoTown: () => void;
 }
 
@@ -128,11 +129,13 @@ export function AdventureMapPage({
   onAchievementsUnlocked,
   onTopBarStatusChange,
   launchConfig,
+  onLaunchConfigChange,
   onGoTown,
 }: AdventureMapPageProps) {
   const [run, setRun] = useState<RunState | null>(null);
   const [selectableNodeIds, setSelectableNodeIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
 
   // Departure Gate local picker state
   const [starterId, setStarterId] = useState('');
@@ -170,7 +173,7 @@ export function AdventureMapPage({
       ? Object.values(run.bag.balls).reduce((s, n) => s + (n ?? 0), 0)
       : 0;
     const region = !run
-      ? '冒险城镇'
+      ? '自由冒险'
       : activeNodeData?.encounter
         ? resolveBattleBiome(
             activeNodeData.node.roomType,
@@ -191,6 +194,7 @@ export function AdventureMapPage({
           levelCap: run.levelCap,
           softLevelCap: run.softLevelCap,
           weatherLabel: shortWeather,
+          inRunMoney: run.status === 'ACTIVE' ? run.money : undefined,
         }
       : undefined;
 
@@ -201,18 +205,28 @@ export function AdventureMapPage({
   const [daycareTargetUid, setDaycareTargetUid] = useState<string>('');
   const [quizFeedback, setQuizFeedback] = useState<string | null>(null);
 
-  // Load existing cloud run on profile change
+  // Load existing cloud run on profile change (reset stale run/node state first!)
   useEffect(() => {
+    setRun(null);
+    setSelectableNodeIds([]);
+    setActiveNodeData(null);
+    setSelectedNode(null);
+    setPrepDrawerOpen(false);
+    setEmbarkStep(null);
     if (!profile) return;
+    let cancelled = false;
     fetch(`/api/runs/current/${profile.id}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data?.run) {
+        if (!cancelled && data?.run) {
           setRun(data.run as RunState);
           setSelectableNodeIds((data.selectableNodeIds as string[]) ?? []);
         }
       })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [profile?.id]);
 
   const starterPool = useMemo(() => {
@@ -400,8 +414,8 @@ export function AdventureMapPage({
       setFirstAdoptOpen(true);
       return;
     }
-    // Authentic Emerald Rogue: random partner prompt happens AFTER confirming departure!
-    setEmbarkStep('ask_random');
+    // Start directly with chosen partner (random partner option sits cleanly beside launch CTA, never interrupting newcomers)
+    void executeStartRun();
   };
 
   const handleAbandonRun = async () => {
@@ -708,13 +722,9 @@ export function AdventureMapPage({
           setRun(data.run);
           return;
         }
-      }
-      // Offline fallback
-      const clonedParty = structuredClone(run.party);
-      const mon = clonedParty.find((m) => m.uid === uid);
-      if (mon && evolveRogueMon(mon, targetSpeciesId)) {
-        battleAudio.playCaptureSuccess();
-        setRun({ ...run, party: clonedParty });
+        const err = (await res.json().catch(() => null)) as { error?: string } | null;
+        setLaunchError(err?.error ?? '当前不满足进化条件');
+        return;
       }
     } finally {
       setEvolvingKey(null);
@@ -2126,9 +2136,11 @@ export function AdventureMapPage({
       <div className="flex h-full flex-col justify-between gap-3 overflow-y-auto p-3 text-[var(--wf-ink)]">
         <div className="wf-panel flex flex-col gap-3 p-4 text-center">
           <div className="flex flex-col items-center">
-            <Crown
-              className={`h-9 w-9 ${isWin ? 'text-[#d97706]' : 'text-[#e11d48]'}`}
-            />
+            {isWin ? (
+              <Crown className="h-9 w-9 text-[#d97706]" />
+            ) : (
+              <Shield className="h-9 w-9 text-[#e11d48]" />
+            )}
             <h2 className="mt-1.5 text-lg font-black text-[var(--wf-ink)]">
               {isWin ? '荣登名人堂！' : '冒险结算'}
             </h2>
@@ -2230,13 +2242,25 @@ export function AdventureMapPage({
               开启胜利圈（第 {(run.victoryLapCount ?? 0) + 1} 圈）
             </button>
           )}
-          <button
-            type="button"
-            onClick={handleAbandonRun}
-            className="wf-btn wf-btn-emerald h-11 w-full text-sm"
-          >
-            返回城镇
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => void handleAbandonRun()}
+              className="wf-btn wf-btn-gold h-11 text-sm"
+            >
+              再来一局
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                await handleAbandonRun();
+                onGoTown();
+              }}
+              className="wf-btn wf-btn-emerald h-11 text-sm"
+            >
+              返回城镇
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -2267,18 +2291,29 @@ export function AdventureMapPage({
       <div className="relative flex h-full flex-col text-[var(--wf-ink)]">
         {/* Scrollable Departure Gate Content */}
         <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto px-3 pb-4 pt-2.5">
-          {/* Compact Campaign Banner (No redundant eyebrow or duplicated subtitle) */}
+          {/* Compact Campaign Banner with direct Rules & Town shortcuts */}
           <WfBanner
             title={activeCampaign.nameZh}
             rightSlot={
-              <button
-                type="button"
-                onClick={onGoTown}
-                className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1.5 text-[10.5px]"
-              >
-                <Hammer className="mr-1 h-3 w-3" />
-                城镇
-              </button>
+              <div className="flex items-center gap-1.5">
+                {!needsFirstAdopt && onLaunchConfigChange && (
+                  <button
+                    type="button"
+                    onClick={() => setRulesDrawerOpen(true)}
+                    className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1.5 text-[10.5px]"
+                  >
+                    规则
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onGoTown}
+                  className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1.5 text-[10.5px]"
+                >
+                  <Hammer className="mr-1 h-3 w-3" />
+                  城镇
+                </button>
+              </div>
             }
           />
 
@@ -2486,90 +2521,220 @@ export function AdventureMapPage({
             </div>
           )}
 
-          {/* Compact Icon-Driven Run Parameters (Single .wf-panel, zero nested boxes) */}
-          <div className="wf-panel p-3">
-            <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 text-xs">
-              <div className="flex items-center gap-2">
-                <Swords className="h-4 w-4 shrink-0 text-[#e11d48]" />
-                <div className="min-w-0">
-                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">难度 / 赛制</div>
-                  <div className="truncate font-black text-[var(--wf-ink)]">
-                    {diffLabelZh} · {launchConfig.battleFormat === 'DOUBLES' ? '双打' : '单打'}
+          {/* Progressive-disclosure Run Summary (Hidden before first adoption; compact 1-row for 0-run newcomers) */}
+          {!needsFirstAdopt && (
+            <div className="wf-panel p-3">
+              {(profile?.hallOfFameCount ?? 0) === 0 && starterPool.length <= 1 ? (
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Swords className="h-4 w-4 shrink-0 text-[#14998c]" />
+                    <span className="truncate font-black text-[var(--wf-ink)]">
+                      {diffLabelZh} · {launchConfig.battleFormat === 'DOUBLES' ? '双打' : '单打'} ·{' '}
+                      {launchConfig.releaseOnFaint ? '经典放生' : '休闲模式'}
+                    </span>
+                  </div>
+                  {onLaunchConfigChange && (
+                    <button
+                      type="button"
+                      onClick={() => setRulesDrawerOpen(true)}
+                      className="shrink-0 text-[11px] font-black text-[#14998c]"
+                    >
+                      调整 →
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 text-xs">
+                    <div className="flex items-center gap-2">
+                      <Swords className="h-4 w-4 shrink-0 text-[#e11d48]" />
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">难度 / 赛制</div>
+                        <div className="truncate font-black text-[var(--wf-ink)]">
+                          {diffLabelZh} · {launchConfig.battleFormat === 'DOUBLES' ? '双打' : '单打'}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Coins className="h-4 w-4 shrink-0 text-[#f59e0b]" />
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">赏金 / 设施</div>
+                        <div className="font-pixel-num truncate font-black text-[#e0760c]">
+                          {bountyMult.toFixed(2)}× · {(profile?.hubUpgrades?.length ?? 0)}/{HUB_UPGRADES_CATALOG.length}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="h-4 w-4 shrink-0 text-[#0284c7]" />
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">图鉴池</div>
+                        <div className="truncate font-black text-[#0284c7]">{activeDexVariant.nameZh}</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Droplets className="h-4 w-4 shrink-0 text-[#14998c]" />
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">水壶 / 护符 / 诅咒</div>
+                        <div className="font-pixel-num truncate font-black text-[#14998c]">
+                          {maxFlask} · {launchConfig.selectedCharms.length}符 · {launchConfig.selectedCurses.length}咒
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {(launchConfig.releaseOnFaint || launchConfig.expAll || launchConfig.overLevel || launchConfig.evGain !== false) && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
+                      {launchConfig.releaseOnFaint && (
+                        <span className="rounded-full bg-[#ffe4e6] px-2 py-0.5 text-[10px] font-black text-[#be123c]">
+                          濒死放生
+                        </span>
+                      )}
+                      {launchConfig.expAll && (
+                        <span className="rounded-full bg-[#e6faf7] px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
+                          全队经验
+                        </span>
+                      )}
+                      {launchConfig.evGain !== false && (
+                        <span className="rounded-full bg-[#e0f2fe] px-2 py-0.5 text-[10px] font-black text-[#0369a1]">
+                          性格EV
+                        </span>
+                      )}
+                      {launchConfig.overLevel && (
+                        <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[10px] font-black text-[#b45309]">
+                          允许超限
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Sticky Bottom Launch Bar (Only shown once starter is adopted — zero duplicate adopt button!) */}
+        {!needsFirstAdopt && (
+          <div className="shrink-0 border-t-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-3.5 py-2.5">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={loading || !profileHydrated}
+                onClick={handleClickEmbark}
+                className="wf-btn wf-btn-gold h-12 flex-1 gap-2 text-sm"
+              >
+                <Play className="h-4 w-4 fill-current" />
+                {loading ? '生成路径中…' : '出发冒险！'}
+              </button>
+              <button
+                type="button"
+                disabled={loading || !profileHydrated}
+                onClick={() => setEmbarkStep('pick_random')}
+                title="本局临时随机 3 选 1 搭档（不影响原搭档）"
+                className="wf-btn wf-btn-cyan h-12 shrink-0 gap-1 px-3 text-xs"
+              >
+                <Dices className="h-4 w-4" />
+                <span>随机搭档</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Quick In-Adventure Rules Drawer */}
+        {rulesDrawerOpen && onLaunchConfigChange && (
+          <div
+            className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 backdrop-blur-[2px]"
+            onClick={() => setRulesDrawerOpen(false)}
+          >
+            <div
+              className="wf-panel flex max-h-[80dvh] w-full max-w-[430px] flex-col !rounded-b-none !rounded-t-3xl p-4 text-[var(--wf-ink)]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b border-[var(--wf-border-card)] pb-2.5">
+                <span className="text-sm font-black">冒险规则设置</span>
+                <button
+                  type="button"
+                  onClick={() => setRulesDrawerOpen(false)}
+                  className="wf-btn wf-btn-slate h-7 w-7 !rounded-lg p-0"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="mt-3 flex flex-col gap-3 overflow-y-auto text-xs">
+                <div>
+                  <div className="mb-1.5 text-[11px] font-black text-[var(--wf-ink-muted)]">难度</div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {DIFFICULTIES.map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => onLaunchConfigChange({ ...launchConfig, difficulty: d.id })}
+                        className={`wf-btn h-9 !rounded-lg text-xs ${
+                          launchConfig.difficulty === d.id ? 'wf-btn-gold' : 'wf-btn-slate'
+                        }`}
+                      >
+                        {d.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <Coins className="h-4 w-4 shrink-0 text-[#f59e0b]" />
-                <div className="min-w-0">
-                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">赏金 / 设施</div>
-                  <div className="font-pixel-num truncate font-black text-[#e0760c]">
-                    {bountyMult.toFixed(2)}× · {(profile?.hubUpgrades?.length ?? 0)}/{HUB_UPGRADES_CATALOG.length}
+                <div>
+                  <div className="mb-1.5 text-[11px] font-black text-[var(--wf-ink-muted)]">赛制</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        ['SINGLES', '单打 (1v1)'],
+                        ['DOUBLES', '双打 (2v2)'],
+                      ] as const
+                    ).map(([fmt, label]) => (
+                      <button
+                        key={fmt}
+                        type="button"
+                        onClick={() => onLaunchConfigChange({ ...launchConfig, battleFormat: fmt })}
+                        className={`wf-btn h-9 !rounded-lg text-xs ${
+                          launchConfig.battleFormat === fmt ? 'wf-btn-cyan' : 'wf-btn-slate'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
                   </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 shrink-0 text-[#0284c7]" />
-                <div className="min-w-0">
-                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">图鉴池</div>
-                  <div className="truncate font-black text-[#0284c7]">{activeDexVariant.nameZh}</div>
+                <div className="grid grid-cols-2 gap-1.5 border-t border-[var(--wf-border-card)] pt-2.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onLaunchConfigChange({ ...launchConfig, releaseOnFaint: !launchConfig.releaseOnFaint })
+                    }
+                    className={`wf-btn h-9 !rounded-lg text-xs ${
+                      launchConfig.releaseOnFaint ? 'wf-btn-danger' : 'wf-btn-slate'
+                    }`}
+                  >
+                    濒死放生：{launchConfig.releaseOnFaint ? '开' : '关'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onLaunchConfigChange({ ...launchConfig, expAll: !launchConfig.expAll })}
+                    className={`wf-btn h-9 !rounded-lg text-xs ${
+                      launchConfig.expAll ? 'wf-btn-emerald' : 'wf-btn-slate'
+                    }`}
+                  >
+                    全队经验：{launchConfig.expAll ? '开' : '关'}
+                  </button>
                 </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <Droplets className="h-4 w-4 shrink-0 text-[#14998c]" />
-                <div className="min-w-0">
-                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">水壶 / 护符 / 诅咒</div>
-                  <div className="font-pixel-num truncate font-black text-[#14998c]">
-                    {maxFlask} · {launchConfig.selectedCharms.length}符 · {launchConfig.selectedCurses.length}咒
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRulesDrawerOpen(false);
+                    onGoTown();
+                  }}
+                  className="wf-btn wf-btn-slate h-9 w-full text-xs"
+                >
+                  前往城镇配置战役 / 护符 / 图鉴池 →
+                </button>
               </div>
             </div>
-
-            {(launchConfig.releaseOnFaint || launchConfig.expAll || launchConfig.overLevel || launchConfig.evGain !== false) && (
-              <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
-                {launchConfig.releaseOnFaint && (
-                  <span className="rounded-full bg-[#ffe4e6] px-2 py-0.5 text-[10px] font-black text-[#be123c]">
-                    濒死放生
-                  </span>
-                )}
-                {launchConfig.expAll && (
-                  <span className="rounded-full bg-[#e6faf7] px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
-                    全队经验
-                  </span>
-                )}
-                {launchConfig.evGain !== false && (
-                  <span className="rounded-full bg-[#e0f2fe] px-2 py-0.5 text-[10px] font-black text-[#0369a1]">
-                    性格EV
-                  </span>
-                )}
-                {launchConfig.overLevel && (
-                  <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[10px] font-black text-[#b45309]">
-                    允许超限
-                  </span>
-                )}
-              </div>
-            )}
           </div>
-        </div>
-
-        {/* Sticky Bottom Launch Bar */}
-        <div className="shrink-0 border-t-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-3.5 py-2.5">
-          <button
-            type="button"
-            disabled={loading || !profileHydrated}
-            onClick={handleClickEmbark}
-            className={`wf-btn h-12 w-full gap-2 text-sm ${
-              needsFirstAdopt ? 'wf-btn-cyan' : 'wf-btn-gold'
-            }`}
-          >
-            <Play className="h-4 w-4 fill-current" />
-            {loading
-              ? '生成路径中…'
-              : needsFirstAdopt
-                ? '领养首位搭档'
-                : '出发冒险！'}
-          </button>
-        </div>
+        )}
 
         {/* Starter / Partner Picker Bottom Sheet Drawer */}
         {starterPickerOpen && (

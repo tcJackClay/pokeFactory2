@@ -1,5 +1,21 @@
 import { useState } from 'react';
 import { getTypeZh } from '@rogue/assets';
+
+const SUPPLY_ITEM_ZH: Record<string, string> = {
+  'poke-ball': '精灵球',
+  'great-ball': '超级球',
+  'ultra-ball': '高级球',
+  'master-ball': '大师球',
+  'quick-ball': '先机球',
+  'dusk-ball': '黑暗球',
+  'timer-ball': '计时球',
+  potion: '伤药',
+  'super-potion': '好伤药',
+  'hyper-potion': '厉害伤药',
+  'full-restore': '全复药',
+  revive: '活力碎片',
+  'max-ether': 'PP 全补剂',
+};
 import { getMaxPartySize } from '@rogue/core';
 import type { FallenMonRecord, HideoutRaidData, RunBag, RunState } from '@rogue/shared';
 import { CheckCircle2, Gift, Lock, Skull } from 'lucide-react';
@@ -192,7 +208,11 @@ export function HideoutRaidView({
                 <Gift className="h-3.5 w-3.5 text-[#e0760c]" />
                 <span>{raidData.supplyBox.nameZh}</span>
               </div>
-              <div className="text-[11px] font-bold text-[var(--wf-ink-muted)]">高级球 ×2 · 厉害伤药 ×1</div>
+              <div className="text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                {SUPPLY_ITEM_ZH[raidData.supplyBox.grantBall.id] ?? raidData.supplyBox.grantBall.id} ×{raidData.supplyBox.grantBall.count}
+                {' · '}
+                {SUPPLY_ITEM_ZH[raidData.supplyBox.grantHeal.id] ?? raidData.supplyBox.grantHeal.id} ×{raidData.supplyBox.grantHeal.count}
+              </div>
             </div>
           </div>
           {!gruntDefeated ? (

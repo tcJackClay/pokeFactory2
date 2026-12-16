@@ -1998,7 +1998,7 @@
   {
     "id": "the_final_run_2",
     "name": "The Final Run.",
-    "nameZh": "最后的冒险",
+    "nameZh": "最后的冒险 II",
     "description": "Win a full Standard Run, with the Pokédex set to National Gen9 and only Rogue Trainers enabled.",
     "descriptionZh": "将图鉴设为第9世代全国图鉴，仅启用Rogue训练家，通关一次标准冒险。",
     "displayGroup": "starter_quests",
@@ -2990,7 +2990,7 @@
   {
     "id": "taste_the_rainbow_2",
     "name": "Taste the Rainbow",
-    "nameZh": "彩虹之旅",
+    "nameZh": "彩虹之旅 II",
     "description": "Enable all 9 Generations of Trainers and Rainbow Mode in the Config Lab, then win a full Run.",
     "descriptionZh": "在设置研究所启用全部9个世代的训练家和彩虹模式，通关一次冒险。",
     "displayGroup": "default_quests",

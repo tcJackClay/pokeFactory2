@@ -61,7 +61,7 @@ export function CatchingContestView({
         onFinishContest({
           outcome: 'LOSE',
           party: result.syncedParty,
-          bag: run.bag,
+          bag: { ...run.bag, heals: result.bag.heals },
           moneyDelta: 0,
         });
         return;
