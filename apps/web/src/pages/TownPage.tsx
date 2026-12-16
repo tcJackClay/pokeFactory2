@@ -61,7 +61,7 @@ const DIFFICULTIES: Array<{ id: DifficultyPreset; label: string; activeBtn: stri
   { id: 'BRUTAL', label: '残酷', activeBtn: 'wf-btn wf-btn-danger' },
 ];
 
-const PASSIVE_DISTRICTS = new Set<TownDistrictId>(['marts', 'market']);
+const ALWAYS_PASSIVE_DISTRICTS = new Set<TownDistrictId>(['marts', 'market']);
 
 const TOWN_STYLE_THEMES: Record<TownStyleId, { dayBg: string; nightBg: string }> = {
   wooden: {
@@ -1031,37 +1031,21 @@ export function TownPage({
 
       {dist.id === 'berry_field' && (
         <div className="divide-y divide-[var(--wf-border-card)] text-xs">
-          <div className="pb-2">
-            {flaskUnlocked ? (
-              <>
-                <AccessibleSwitchRow
-                  label={`疗伤水壶模式（${maxFlaskCharges}次药）`}
-                  hint="赏金 +15%"
-                  checked={Boolean(launchConfig.healingFlaskMode)}
-                  accentCls="border-emerald-400/60 bg-emerald-500"
-                  onChange={(v) => onLaunchConfigChange({ ...launchConfig, healingFlaskMode: v })}
-                />
-                <p className="mt-0.5 text-[10px] text-[var(--wf-ink-muted)]">
-                  开启后取消关键战后自动回满，改由随身水壶手动全队满恢复。
-                </p>
-              </>
-            ) : (
-              <div className="flex items-center justify-between gap-2 py-0.5">
-                <span className="flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
-                  <GimmickIcon kind="healing_flask" className="h-4 w-4" />
-                  需升级「疗伤水壶 Lv.1」解锁模式开关
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setExpandedTab('upgrade')}
-                  className="shrink-0 font-black text-[#e0760c]"
-                >
-                  去升级 →
-                </button>
-              </div>
-            )}
-          </div>
-          <div className="flex items-center justify-between pt-2">
+          {flaskUnlocked && (
+            <div className="pb-2">
+              <AccessibleSwitchRow
+                label={`疗伤水壶模式（${maxFlaskCharges}次药）`}
+                hint="赏金 +15%"
+                checked={Boolean(launchConfig.healingFlaskMode)}
+                accentCls="border-emerald-400/60 bg-emerald-500"
+                onChange={(v) => onLaunchConfigChange({ ...launchConfig, healingFlaskMode: v })}
+              />
+              <p className="mt-0.5 text-[10px] text-[var(--wf-ink-muted)]">
+                开启后取消关键战后自动回满，改由随身水壶手动全队满恢复。
+              </p>
+            </div>
+          )}
+          <div className={`flex items-center justify-between ${flaskUnlocked ? 'pt-2' : 'border-b border-[var(--wf-border-card)] pb-2'}`}>
             <span className="flex items-center gap-1.5 font-bold">
               <ItemSprite itemKey="sitrusberry" className="h-4 w-4" />
               每次出发树果
@@ -1109,9 +1093,22 @@ export function TownPage({
     </div>
   );
 
+  const hasInteractiveUse = (id: TownDistrictId): boolean => {
+    if (ALWAYS_PASSIVE_DISTRICTS.has(id)) return false;
+    if (id === 'berry_field') return flaskUnlocked;
+    if (id === 'daycare') {
+      return (
+        hasHubUpgrade(profile?.hubUpgrades, 'hub_daycare_partner') ||
+        launchConfig.battleFormat === 'DOUBLES'
+      );
+    }
+    return true;
+  };
+
   const renderDistrictCard = (dist: (typeof enrichedDistricts)[number]) => {
     const isExpanded = expandedDistrictId === dist.id;
     const isMaxed = dist.status === 'BUILT' && dist.totalCount > 0 && dist.builtCount >= dist.totalCount;
+    const canInteract = hasInteractiveUse(dist.id);
     const prereqDistrict = dist.requiresDistrictId
       ? getTownDistrictById(dist.requiresDistrictId)
       : undefined;
@@ -1214,7 +1211,7 @@ export function TownPage({
 
             <div className="mt-1.5 flex items-center justify-between gap-1.5">
               {dist.status === 'BUILT' ? (
-                PASSIVE_DISTRICTS.has(dist.id) ? (
+                !canInteract ? (
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -1298,15 +1295,15 @@ export function TownPage({
               </div>
             )}
 
-            {/* STATE 1: BUILT (被动建筑单屏合并当前收益+升级方向；交互建筑由卡片双按钮切使用/升级) */}
+            {/* STATE 1: BUILT (无主动交互的建筑单屏合并收益+升级；有主动交互的建筑切使用/升级) */}
             {dist.status === 'BUILT' && (
               <div
                 role="tabpanel"
                 aria-labelledby={`${tabBaseId}-${dist.id}-${expandedTab}`}
               >
-                {PASSIVE_DISTRICTS.has(dist.id) ? (
+                {!canInteract ? (
                   <div className="flex flex-col gap-2">
-                    {renderUseBody(dist)}
+                    {dist.id !== 'daycare' && renderUseBody(dist)}
                     {renderBranchUpgrades(dist, true)}
                   </div>
                 ) : expandedTab === 'use' ? (
