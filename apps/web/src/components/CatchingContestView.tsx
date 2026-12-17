@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { getSpeciesZh, getTypeZh } from '@rogue/assets';
+import { getSpeciesZh } from '@rogue/assets';
+import { getDexSpeciesById } from '@rogue/battle-adapter';
 import { getMaxPartySize } from '@rogue/core';
 import type { CatchingContestData, RunBag, RunState } from '@rogue/shared';
 import { Award, Compass, Sparkles } from 'lucide-react';
@@ -8,15 +9,24 @@ import { PokemonSprite } from './PokemonSprite';
 import { TypeBadge } from './TypeBadge';
 import { battleAudio } from '../utils/battleAudio';
 
+const HINT_TIER_META: Record<'S' | 'A' | 'B' | 'C', { label: string; cls: string }> = {
+  S: { label: 'S 夺冠热门', cls: 'bg-[#ff9421]/18 text-[#e0760c]' },
+  A: { label: 'A 潜力黑马', cls: 'bg-[#1fc3b3]/15 text-[#128a7e]' },
+  B: { label: 'B 中规中矩', cls: 'bg-sky-500/15 text-[#0284c7]' },
+  C: { label: 'C 爆冷挑战', cls: 'bg-slate-500/15 text-[var(--wf-ink-muted)]' },
+};
+
 interface CatchingContestViewProps {
   run: RunState;
   contestData: CatchingContestData;
+  onOpenPrep?: () => void;
   onFinishContest: (payload: {
     outcome: 'CAUGHT' | 'WIN' | 'FLED' | 'EVENT_DONE' | 'LOSE';
     party: RunState['party'];
     bag: RunBag;
     moneyDelta: number;
     caughtMon?: RunState['party'][number] | null;
+    contestCapturedMon?: RunState['party'][number] | null;
     faintedInBattle?: number;
     contestWonPrize?: boolean;
   }) => void;
@@ -25,6 +35,7 @@ interface CatchingContestViewProps {
 export function CatchingContestView({
   run,
   contestData,
+  onOpenPrep,
   onFinishContest,
 }: CatchingContestViewProps) {
   const [selectedCandidate, setSelectedCandidate] = useState<
@@ -40,6 +51,7 @@ export function CatchingContestView({
       bag: RunBag;
       moneyDelta: number;
       caughtMon?: RunState['party'][number] | null;
+      contestCapturedMon?: RunState['party'][number] | null;
       faintedInBattle?: number;
       contestWonPrize?: boolean;
     };
@@ -80,13 +92,16 @@ export function CatchingContestView({
       }
 
       if (result.outcome === 'CAUGHT' && result.caughtMon) {
-        const themeBonus = selectedCandidate.types.includes(contestData.themeType) ? 80 : 0;
-        const shinyBonus = result.caughtMon.shiny ? 120 : 0;
-        const totalScore = selectedCandidate.bst + result.caughtMon.level * 4 + themeBonus + shinyBonus;
+        const statKey = contestData.scoringStat ?? 'atk';
+        const dex = getDexSpeciesById(result.caughtMon.speciesId);
+        const statBase = dex?.baseStats?.[statKey] ?? 70;
+        const ivVal = result.caughtMon.ivs?.[statKey] ?? 15;
+        const themeBonus = selectedCandidate.types.includes(contestData.themeType) ? 65 : 0;
+        const shinyBonus = result.caughtMon.shiny ? 90 : 0;
+        const totalScore = Math.round(
+          statBase * 2.5 + selectedCandidate.bst * 0.4 + ivVal * 2 + themeBonus + shinyBonus
+        );
         const wonPrize = totalScore >= contestData.targetScore;
-        const prizeMoney = wonPrize
-          ? Math.round(550 + run.stage * 100)
-          : Math.round(150 + run.stage * 25);
         if (wonPrize) battleAudio.playCaptureSuccess();
 
         setScoreSummary({
@@ -97,8 +112,9 @@ export function CatchingContestView({
             outcome: 'CAUGHT',
             party: result.syncedParty,
             bag: mergedBag,
-            moneyDelta: prizeMoney,
+            moneyDelta: wonPrize ? 0 : Math.round(150 + run.stage * 25),
             caughtMon: result.caughtMon,
+            contestCapturedMon: result.caughtMon,
             faintedInBattle: result.faintedInBattle,
             contestWonPrize: wonPrize,
           },
@@ -182,7 +198,7 @@ export function CatchingContestView({
           </div>
           <p className="text-xs font-black text-[#14998c]">
             {scoreSummary.wonPrize
-              ? `携带物 ×1 · +₽${scoreSummary.payload.moneyDelta}`
+              ? `精选携带物 ×1 · +₽${(1000 + run.stage * 100).toLocaleString()}`
               : `+₽${scoreSummary.payload.moneyDelta}`}
           </p>
         </div>
@@ -202,25 +218,37 @@ export function CatchingContestView({
     <div className="flex h-full flex-col justify-between gap-3 overflow-y-auto p-3 text-[var(--wf-ink)]">
       <div className="flex flex-col gap-2.5">
         <div className="wf-panel flex items-center justify-between gap-2 p-3">
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <Compass className="h-5 w-5 shrink-0 text-[#16a34a]" />
-            <div>
-              <div className="flex items-center gap-1.5">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <h2 className="text-sm font-black text-[var(--wf-ink)]">捕捉大赛</h2>
                 <TypeBadge type={contestData.themeType} size="xs" />
-                <span className="font-pixel-num text-[10px] font-black text-[#16a34a]">+80</span>
+                {contestData.scoringStatZh && (
+                  <span className="rounded-full bg-[#e6faf7] px-1.5 py-0.5 text-[10px] font-black text-[#128a7e]">
+                    {contestData.scoringStatZh}权重
+                  </span>
+                )}
               </div>
               <div className="font-pixel-num text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                限 {contestData.contestBalls} 球 · 目标 {contestData.targetScore} 分
+                限 {contestData.contestBalls} 球 · 夺冠线 {contestData.targetScore} 分
               </div>
             </div>
           </div>
+          {onOpenPrep && (
+            <button
+              type="button"
+              onClick={onOpenPrep}
+              className="wf-btn wf-btn-emerald h-8 shrink-0 !rounded-lg px-2.5 text-xs"
+            >
+              整备
+            </button>
+          )}
         </div>
 
         <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
           {contestData.candidates.map((cand) => {
-            const matchTheme = cand.types.includes(contestData.themeType);
-            const estScore = cand.bst + cand.mon.level * 4 + (matchTheme ? 80 : 0) + (cand.mon.shiny ? 120 : 0);
+            const tierMeta = cand.hintTier ? HINT_TIER_META[cand.hintTier] : undefined;
             return (
               <button
                 key={cand.id}
@@ -250,9 +278,11 @@ export function CatchingContestView({
                       {cand.types.map((t) => (
                         <TypeBadge key={t} type={t} size="xs" />
                       ))}
-                      <span className="font-pixel-num text-[10.5px] font-black text-[#e0760c]">
-                        ≈{estScore}分
-                      </span>
+                      {tierMeta && (
+                        <span className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-black ${tierMeta.cls}`}>
+                          {tierMeta.label}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>

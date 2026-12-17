@@ -612,9 +612,14 @@ export function generateStagePath(
   }
 
   // Fill remaining special encounters (strictly <= 1 of each special type, preserving at least 2 routes)
+  // Shuffle optionalSpecials deterministically so tail-positioned rooms (e.g. GAMESHOW / DARK_DEAL) are NEVER starved!
   const optionalSpecials = specialPool.filter(
     (rt) => rt !== 'RESTSTOP' && rt !== 'LEGENDARY' && rt !== 'TEAM_HIDEOUT' && rt !== 'SHRINE'
   );
+  for (let i = optionalSpecials.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [optionalSpecials[i], optionalSpecials[j]] = [optionalSpecials[j], optionalSpecials[i]];
+  }
   const routeBudget = Math.max(0, allNodes.filter((n) => n.roomType === 'ROUTE').length - 2);
   const replaceTarget = Math.min(routeBudget, Math.max(1, Math.ceil(optionalSpecials.length * 0.75)));
 

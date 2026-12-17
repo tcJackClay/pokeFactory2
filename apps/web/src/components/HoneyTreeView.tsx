@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { getSpeciesZh, getTypeZh } from '@rogue/assets';
-import { getDexSpeciesById } from '@rogue/battle-adapter';
-import { getMaxPartySize } from '@rogue/core';
+import { countHoneyTreeMatchingSpecies, getDexSpeciesById } from '@rogue/battle-adapter';
+import { getHeldItemZh, getMaxPartySize } from '@rogue/core';
 import type { HoneyTreeData, RogueMonInstance, RunState } from '@rogue/shared';
 import { Sparkles, Swords } from 'lucide-react';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
+import { ItemSprite } from './ItemSprite';
 import { PartyMonCard } from './PartyMonCard';
 import { PixelIcon } from './PixelIcon';
 import { PokemonSprite } from './PokemonSprite';
@@ -20,16 +21,24 @@ import { TypeBadge } from './TypeBadge';
 import { resolveBattleBiome, triggerHaptic } from './battleStageThemes';
 import { battleAudio } from '../utils/battleAudio';
 
-const POKEBLOCK_TYPES = [
-  'Grass',
+const ALL_18_TYPES = [
+  'Normal',
   'Fire',
   'Water',
+  'Grass',
   'Electric',
   'Ice',
   'Fighting',
+  'Poison',
+  'Ground',
+  'Flying',
   'Psychic',
-  'Dark',
+  'Bug',
+  'Rock',
+  'Ghost',
   'Dragon',
+  'Dark',
+  'Steel',
   'Fairy',
 ] as const;
 
@@ -64,21 +73,27 @@ export function HoneyTreeView({
         : []
   );
   const [baitAppliedHere, setBaitAppliedHere] = useState(() =>
-    Boolean(run.honeyBaitAttractedNodes?.includes(nodeId))
+    Boolean(honeyTree.usedPaidBait || run.honeyBaitAttractedNodes?.includes(nodeId))
   );
+  const [selectedBaitTypes, setSelectedBaitTypes] = useState<string[]>(() =>
+    honeyTree.activeBaitTypes && honeyTree.activeBaitTypes.length > 0 ? honeyTree.activeBaitTypes : []
+  );
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [inBattle, setInBattle] = useState(false);
+  const singleCost = honeyTree.singleCost ?? 600;
+  const dualCost = honeyTree.dualCost ?? 1200;
+  const currentBaitCost = selectedBaitTypes.length >= 2 ? dualCost : selectedBaitTypes.length === 1 ? singleCost : 0;
+  const matchPreview = useMemo(
+    () => countHoneyTreeMatchingSpecies(run.pokedexVariant, run.stage, selectedBaitTypes),
+    [run.pokedexVariant, run.stage, selectedBaitTypes]
+  );
+
   const [logs, setLogs] = useState<string[]>(() => {
     const monName = getSpeciesZh(honeyTree.attractedMon.speciesId, honeyTree.attractedMon.name);
     const list = [`吸引野生 ${monName}`];
-    const initTypes =
-      honeyTree.activeBaitTypes && honeyTree.activeBaitTypes.length > 0
-        ? honeyTree.activeBaitTypes
-        : honeyTree.activeBaitType
-          ? [honeyTree.activeBaitType]
-          : [];
-    if (initTypes.length > 0) {
-      list.unshift(`生效诱饵：${initTypes.map((t) => getTypeZh(t)).join('/')}`);
+    if (honeyTree.usedPaidBait && honeyTree.activeBaitTypes && honeyTree.activeBaitTypes.length > 0) {
+      list.unshift(`精准方块生效：${honeyTree.activeBaitTypes.map((t) => getTypeZh(t)).join('+')}（保底 3V · 必携道具）`);
     }
     return list;
   });
@@ -86,40 +101,58 @@ export function HoneyTreeView({
   const biome = resolveBattleBiome('HONEY_TREE', 'WILD');
   const dex = getDexSpeciesById(currentMon.speciesId);
 
-  const handleSmearPokeblock = async (targetType: string) => {
-    if (busy) return;
+  const toggleTypeSelection = (tp: string) => {
+    if (baitAppliedHere || busy) return;
+    setErrorMsg(null);
+    setSelectedBaitTypes((prev) => {
+      if (prev.includes(tp)) return prev.filter((x) => x !== tp);
+      if (prev.length >= 2) return [prev[1], tp];
+      return [...prev, tp];
+    });
+  };
+
+  const handleConfirmPaidBait = async () => {
+    if (busy || baitAppliedHere || selectedBaitTypes.length === 0) return;
+    if (run.money < currentBaitCost) {
+      setErrorMsg(`资金不足（需要 ₽${currentBaitCost}）`);
+      return;
+    }
     setBusy(true);
+    setErrorMsg(null);
     try {
       const res = await fetch(`/api/runs/${profileId}/honey-tree-bait`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           nodeId,
-          targetType,
-          attractNow: !baitAppliedHere,
+          targetTypes: selectedBaitTypes,
         }),
       });
       const data = (await res.json()) as {
         ok?: boolean;
+        error?: string;
         run?: RunState;
         attractedMon?: RogueMonInstance;
         activeBaitTypes?: string[];
+        cost?: number;
       };
-      if (!res.ok || !data.run) return;
-      triggerHaptic(14);
+      if (!res.ok || !data.run || !data.attractedMon) {
+        setErrorMsg(data.error ?? '涂抹失败，请重试');
+        return;
+      }
+      triggerHaptic(16);
       battleAudio.playHeal();
       onRunUpdated(data.run);
-      const nextTypes = data.activeBaitTypes ?? [targetType];
+      const nextTypes = data.activeBaitTypes ?? selectedBaitTypes;
       setActiveBaitTypes(nextTypes);
       setBaitAppliedHere(true);
-      if (data.attractedMon) {
-        setCurrentMon(data.attractedMon);
-        const name = getSpeciesZh(data.attractedMon.speciesId, data.attractedMon.name);
-        setLogs((prev) => [...prev, `涂抹${getTypeZh(targetType)}方块 · 吸引 ${name}`]);
-        setTab('encounter');
-      } else {
-        setLogs((prev) => [...prev, `叠加诱饵：${nextTypes.map((t) => getTypeZh(t)).join('/')}`]);
-      }
+      setCurrentMon(data.attractedMon);
+      const name = getSpeciesZh(data.attractedMon.speciesId, data.attractedMon.name);
+      setLogs((prev) => [
+        ...prev,
+        `花费 ₽${data.cost ?? currentBaitCost} 涂抹${nextTypes.map((t) => getTypeZh(t)).join('+')}方块 → 吸引 ${data.attractedMon?.shiny ? '★' : ''}${name}`,
+      ]);
+      setTab('encounter');
     } finally {
       setBusy(false);
     }
@@ -205,7 +238,7 @@ export function HoneyTreeView({
               <span className="flex items-center gap-1 text-[10.5px] font-semibold text-amber-500">
                 {activeBaitTypes.length > 0
                   ? activeBaitTypes.map((t) => <TypeBadge key={t} type={t} size="xs" />)
-                  : '可涂抹 1~3 种方块'}
+                  : `单属性 ₽${singleCost} · 双属性 ₽${dualCost}`}
               </span>
             </div>
           }
@@ -293,10 +326,16 @@ export function HoneyTreeView({
                         Lv.{currentMon.level}
                       </span>
                     </div>
-                    <div className="mt-1 flex flex-wrap gap-1">
+                    <div className="mt-1 flex flex-wrap items-center gap-1">
                       {(dex?.types ?? []).map((t) => (
                         <TypeBadge key={t} type={t} size="xs" />
                       ))}
+                      {currentMon.item && (
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-black text-[#e0760c]">
+                          <ItemSprite itemKey={currentMon.item} className="h-3.5 w-3.5" />
+                          {getHeldItemZh(currentMon.item)}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -308,35 +347,79 @@ export function HoneyTreeView({
                   遭遇
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setTab('bait')}
-                className="wf-btn wf-btn-slate h-10 w-full justify-between px-3 text-xs"
-              >
-                <span>涂抹属性方块</span>
-                <span className="text-[#e0760c]">切换 →</span>
-              </button>
+              {!baitAppliedHere && (
+                <button
+                  type="button"
+                  onClick={() => setTab('bait')}
+                  className="wf-btn wf-btn-slate h-10 w-full justify-between px-3 text-xs"
+                >
+                  <span>精准涂抹（1~2 属性 · 保底3V+携物）</span>
+                  <span className="font-pixel-num text-[#e0760c]">₽{singleCost}/{dualCost} →</span>
+                </button>
+              )}
             </div>
           )}
 
           {tab === 'bait' && (
-            <div className="grid grid-cols-5 gap-1.5">
-              {POKEBLOCK_TYPES.map((tp) => {
-                const selected = activeBaitTypes.includes(tp);
-                return (
+            <div className="flex flex-col gap-2">
+              <div className="grid grid-cols-6 gap-1">
+                {ALL_18_TYPES.map((tp) => {
+                  const selected = selectedBaitTypes.includes(tp);
+                  return (
+                    <button
+                      key={tp}
+                      type="button"
+                      disabled={busy || baitAppliedHere}
+                      onClick={() => toggleTypeSelection(tp)}
+                      className={`wf-btn h-8 !rounded-lg px-1 text-[11px] disabled:opacity-55 ${
+                        selected ? 'wf-btn-gold' : 'wf-btn-slate'
+                      }`}
+                    >
+                      {getTypeZh(tp)}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {errorMsg && (
+                <div className="rounded-lg bg-rose-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#be123c]">
+                  {errorMsg}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <div className="min-w-0 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                  {baitAppliedHere ? (
+                    <span className="text-[#14998c]">本树已完成精准涂抹（已锁定）</span>
+                  ) : selectedBaitTypes.length === 0 ? (
+                    <span>点选 1~2 种属性（保底 3V · 必携道具）</span>
+                  ) : selectedBaitTypes.length === 2 ? (
+                    <span>
+                      {selectedBaitTypes.map((t) => getTypeZh(t)).join('+')} ·{' '}
+                      <strong className={matchPreview.exactDualCount > 0 ? 'text-[#14998c]' : 'text-[#e0760c]'}>
+                        {matchPreview.exactDualCount > 0
+                          ? `双属性交集 ${matchPreview.exactDualCount} 种`
+                          : `无双属性交集，按并集 ${matchPreview.unionCount} 种`}
+                      </strong>
+                    </span>
+                  ) : (
+                    <span>
+                      {getTypeZh(selectedBaitTypes[0])}系 ·{' '}
+                      <strong className="text-[#14998c]">匹配 {matchPreview.unionCount} 种</strong>
+                    </span>
+                  )}
+                </div>
+                {!baitAppliedHere && (
                   <button
-                    key={tp}
                     type="button"
-                    disabled={busy}
-                    onClick={() => handleSmearPokeblock(tp)}
-                    className={`wf-btn h-10 !rounded-xl text-xs ${
-                      selected ? 'wf-btn-gold' : 'wf-btn-slate'
-                    }`}
+                    disabled={busy || selectedBaitTypes.length === 0 || run.money < currentBaitCost}
+                    onClick={() => void handleConfirmPaidBait()}
+                    className="wf-btn wf-btn-gold font-pixel-num h-9 shrink-0 px-3 text-xs disabled:opacity-50"
                   >
-                    {getTypeZh(tp)}
+                    {busy ? '吸引中…' : currentBaitCost > 0 ? `涂抹 ₽${currentBaitCost}` : '请选属性'}
                   </button>
-                );
-              })}
+                )}
+              </div>
             </div>
           )}
 

@@ -38,6 +38,7 @@ interface HideoutRaidViewProps {
     clearedTrainerId?: string;
   }) => Promise<FallenMonRecord[]>;
   onFinishBoss: (result: BattleFinishPayload) => void;
+  onFallenMons?: (fallen: FallenMonRecord[]) => void;
   onOpenPrep: () => void;
 }
 
@@ -47,6 +48,7 @@ export function HideoutRaidView({
   raidData,
   onSyncSubStep,
   onFinishBoss,
+  onFallenMons,
   onOpenPrep,
 }: HideoutRaidViewProps) {
   const savedProg = run.routeProgressByNode?.[nodeId];
@@ -112,7 +114,7 @@ export function HideoutRaidView({
           expAll: run.configLab?.expAll ?? true,
         }}
         onFinish={async (result) => {
-          await onSyncSubStep({
+          const released = await onSyncSubStep({
             outcome: result.outcome,
             party: result.syncedParty,
             bag: result.bag,
@@ -120,6 +122,7 @@ export function HideoutRaidView({
             faintedInBattle: result.faintedInBattle,
             clearedTrainerId: result.outcome === 'WIN' ? 'hideout_grunt' : undefined,
           });
+          if (released.length > 0 && onFallenMons) onFallenMons(released);
           if (result.outcome === 'WIN') setGruntDefeated(true);
           setActiveStage('hub');
         }}
@@ -150,6 +153,7 @@ export function HideoutRaidView({
           maxPartySize: getMaxPartySize(run.activeCurses),
           trainerSprite: raidData.boss.trainerSprite,
           specialtyType: raidData.boss.specialtyType,
+          initialWeather: raidData.boss.initialWeather,
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
@@ -169,8 +173,12 @@ export function HideoutRaidView({
         <div className="flex min-w-0 items-center gap-2">
           <Skull className="h-5 w-5 shrink-0 text-[#e11d48]" />
           <div className="min-w-0">
-            <h2 className="truncate text-sm font-black text-[var(--wf-ink)]">{raidData.teamNameZh}据点</h2>
-            <span className="text-[10.5px] font-bold text-[#0f9d8e]">通关回血 50%</span>
+            <h2 className="truncate text-sm font-black text-[var(--wf-ink)]">
+              {raidData.teamNameZh}{raidData.isLeaderHideout ? '总坛' : '前哨据点'}
+            </h2>
+            <div className="truncate text-[10.5px] font-bold text-[#0f9d8e]">
+              {raidData.clearRewardZh ?? '精选携带物'} · {raidData.healNoteZh ?? '通关回复'}
+            </div>
           </div>
         </div>
         <button
@@ -201,6 +209,11 @@ export function HideoutRaidView({
                 {raidData.grunt.enemyTeam.length} 只
                 {raidData.grunt.rewardMoney > 0 ? ` · +₽${raidData.grunt.rewardMoney}` : ''}
               </div>
+              {raidData.grunt.introZh && (
+                <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                  “{raidData.grunt.introZh}”
+                </div>
+              )}
             </div>
           </div>
           {gruntDefeated ? (
@@ -258,8 +271,14 @@ export function HideoutRaidView({
               <div className="font-pixel-num text-[11px] font-bold text-[var(--wf-ink-muted)]">
                 {raidData.boss.enemyTeam.length} 只
                 {raidData.boss.specialtyType ? ` · ${getTypeZh(raidData.boss.specialtyType)}` : ''}
+                {raidData.boss.weatherLabelZh ? ` · ${raidData.boss.weatherLabelZh}` : ''}
                 {raidData.boss.rewardMoney > 0 ? ` · +₽${raidData.boss.rewardMoney}` : ''}
               </div>
+              {raidData.boss.introZh && (
+                <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                  “{raidData.boss.introZh}”
+                </div>
+              )}
             </div>
           </div>
           {!gruntDefeated ? (

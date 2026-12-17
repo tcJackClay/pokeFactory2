@@ -129,16 +129,18 @@ export interface BattleFinishPayload {
 interface BattleArenaProps {
   titleBadge?: string;
   roomType?: RoomType;
+  isRentalSim?: boolean;
   initialParty: RogueMonInstance[];
   enemyTeam: RogueMonInstance[];
   initialBag: RunBag;
   config: BattleConfig;
   onBallCountChange?: (count: number) => void;
-  onFinish: (result: BattleFinishPayload) => void;
+  onFinish: (result: BattleFinishPayload) => void | Promise<void>;
 }
 
 export function BattleArena({
   roomType,
+  isRentalSim: isRentalSimProp,
   initialParty,
   enemyTeam,
   initialBag,
@@ -146,6 +148,7 @@ export function BattleArena({
   onBallCountChange,
   onFinish,
 }: BattleArenaProps) {
+  const isRentalSim = Boolean(isRentalSimProp ?? roomType === 'BATTLE_SIM');
   const logEndRef = useRef<HTMLDivElement | null>(null);
   const [bag, setBag] = useState<RunBag>(() => structuredClone(initialBag));
   const [targetEnemySlot, setTargetEnemySlot] = useState(1);
@@ -617,16 +620,20 @@ export function BattleArena({
     }
 
     const leadEnemy = snapshot.enemyActives[0];
-    onFinish({
-      outcome: snapshot.outcome,
-      syncedParty: willReleaseFainted ? syncedParty : syncedParty.slice(0, maxPartySize),
-      bag: finalBag,
-      moneyReward: snapshot.moneyReward,
-      expGainedTotal: snapshot.expGainedTotal,
-      caughtMon: snapshot.caughtMon,
-      faintedInBattle: snapshot.faintedInBattle ?? 0,
-      enemyLeadRemainingHp: leadEnemy ? leadEnemy.hp : undefined,
-      enemyLeadStatus: leadEnemy ? leadEnemy.status : undefined,
+    Promise.resolve(
+      onFinish({
+        outcome: snapshot.outcome,
+        syncedParty: willReleaseFainted ? syncedParty : syncedParty.slice(0, maxPartySize),
+        bag: finalBag,
+        moneyReward: isRentalSim ? 0 : snapshot.moneyReward,
+        expGainedTotal: isRentalSim ? 0 : snapshot.expGainedTotal,
+        caughtMon: snapshot.caughtMon,
+        faintedInBattle: isRentalSim ? 0 : (snapshot.faintedInBattle ?? 0),
+        enemyLeadRemainingHp: leadEnemy ? leadEnemy.hp : undefined,
+        enemyLeadStatus: leadEnemy ? leadEnemy.status : undefined,
+      })
+    ).catch(() => {
+      setFinishing(false);
     });
   };
 
@@ -1410,8 +1417,9 @@ export function BattleArena({
                 <button
                   type="button"
                   aria-pressed={effectiveTab === 'bag'}
-                  disabled={snapshot.forceSwitch || busyAnimating}
+                  disabled={snapshot.forceSwitch || busyAnimating || isRentalSim}
                   onClick={() => setActionTab('bag')}
+                  title={isRentalSim ? '模拟竞技战禁止使用背包道具' : undefined}
                   className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                     effectiveTab === 'bag'
                       ? 'border-b-2 border-[#ff9421] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
@@ -1452,9 +1460,9 @@ export function BattleArena({
           (() => {
             const postSync = ensurePostBattleSync();
             const postParty = getEffectivePostParty();
-            const itemNotices = snapshot.outcome !== 'LOSE' ? (postSync?.itemNotices ?? []) : [];
+            const itemNotices = !isRentalSim && snapshot.outcome !== 'LOSE' ? (postSync?.itemNotices ?? []) : [];
             const willReleaseFainted = Boolean(
-              config.releaseFainted || config.activeCurses?.includes('curse_release_fainted')
+              !isRentalSim && (config.releaseFainted || config.activeCurses?.includes('curse_release_fainted'))
             );
             const effectivePostCount = willReleaseFainted
               ? postParty.filter((m) => m.currentHp > 0).length
@@ -1496,14 +1504,16 @@ export function BattleArena({
               <div className="wf-panel flex flex-col gap-2.5 p-3.5 text-[var(--wf-ink)]">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-base font-black text-[var(--wf-ink)]">
-                    {snapshot.outcome === 'WIN' && '战斗胜利！'}
+                    {snapshot.outcome === 'WIN' && (isRentalSim ? '模拟战大胜！' : '战斗胜利！')}
                     {snapshot.outcome === 'CAUGHT' &&
                       `收服 ${getSpeciesZh(snapshot.caughtMon?.speciesId ?? '', snapshot.caughtMon?.name ?? '')}！`}
                     {snapshot.outcome === 'FLED' && '已脱离战斗'}
-                    {snapshot.outcome === 'LOSE' && '全队阵亡'}
+                    {snapshot.outcome === 'LOSE' && (isRentalSim ? '模拟战落败' : '全队阵亡')}
                   </h3>
                   <span className="font-pixel-num shrink-0 rounded-full bg-[#e6faf7] px-2 py-0.5 text-xs font-black text-[#0f766e]">
-                    +{snapshot.expGainedTotal} EXP · +₽{snapshot.moneyReward}
+                    {isRentalSim
+                      ? '租借 3v3 · 结算赌注'
+                      : `+${snapshot.expGainedTotal} EXP · +₽${snapshot.moneyReward}`}
                   </span>
                 </div>
 
@@ -1563,7 +1573,7 @@ export function BattleArena({
                   </div>
                 )}
 
-                {pendingEvoMons.length > 0 && (
+                {!isRentalSim && pendingEvoMons.length > 0 && (
                   <div className="flex flex-col gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
                     <span className="text-xs font-black text-[#d97706]">可进化</span>
                     {pendingEvoMons.map(({ mon, targets }) => (
@@ -1586,7 +1596,7 @@ export function BattleArena({
                   </div>
                 )}
 
-                {pendingMoveMons.length > 0 && (
+                {!isRentalSim && pendingMoveMons.length > 0 && (
                   <div className="flex flex-col gap-2 border-t border-[var(--wf-border-card)] pt-2">
                     {pendingMoveMons.map(({ mon, preview }) => (
                       <div key={`${mon.uid}-${preview.id}`} className="flex flex-col gap-1.5">
@@ -1662,7 +1672,13 @@ export function BattleArena({
                       snapshot.outcome === 'LOSE' ? 'wf-btn-danger' : 'wf-btn-emerald'
                     }`}
                   >
-                    {snapshot.outcome === 'LOSE' ? '结算冒险' : '继续前进 →'}
+                    {isRentalSim
+                      ? snapshot.outcome === 'LOSE'
+                        ? '结算赌注并返回'
+                        : '领取赌注并返回 →'
+                      : snapshot.outcome === 'LOSE'
+                        ? '结算冒险'
+                        : '继续前进 →'}
                   </button>
                 )}
               </div>

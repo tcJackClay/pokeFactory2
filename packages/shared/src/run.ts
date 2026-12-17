@@ -147,6 +147,34 @@ export interface RunState {
   assignedLegendaryByNode?: Record<string, string>; // Persistent node->legendary lock (prevents F5 reroll)
   assignedUniqueSignalByNode?: Record<string, string>; // Persistent node->unique signal lock
   honeyBaitAttractedNodes?: string[]; // Nodes where paid Honey Tree bait already attracted once
+  honeyTreeEncounterByNode?: Record<
+    string,
+    {
+      mon: RogueMonInstance;
+      baitTypes: string[];
+      usedPaidBait: boolean;
+    }
+  >; // Persistent single-tree encounter lock (prevents F5 shiny reroll & refresh shiny loss)
+  gameshowSessionByNode?: Record<
+    string,
+    {
+      currentRound: number;
+      wins: number;
+      status: 'playing' | 'won_round' | 'won_all' | 'lost' | 'claimed';
+      lastResult?: GameshowAnswerFeedback;
+    }
+  >; // Server-authoritative Gameshow session state (prevents F5 cheat & client prize tampering)
+  battleSimStateByNode?: Record<
+    string,
+    {
+      rentalParty: RogueMonInstance[];
+      enemyTeam: RogueMonInstance[];
+      enemyName: string;
+      trainerSprite?: string;
+      itemPrizeId: string;
+      itemPrizeNameZh: string;
+    }
+  >; // Server-authoritative Battle Sim rental & prize lock
   shopBoughtRareByNode?: Record<string, string[]>; // Single-purchase cap for rare shop items per reststop node
   runTrPool?: string[]; // Per-run deterministic 50-move TR catalog (GBA RandomiseTRMoves)
   courierOrder?: CourierOrderState | null; // Pending Item Courier delivery
@@ -167,7 +195,20 @@ export interface RunState {
   honeyTreeBaitTypes?: string[]; // Authentic multi-Pokéblock type flags (rogue.h:266)
   honeyBaitRollCount?: number; // Deterministic counter replacing Date.now() for Honey Tree lures
   routeRerollCount?: number; // Deterministic counter replacing Date.now() for Route wild rerolls
-  signIntelBought?: Record<string, { lead?: boolean; ace?: boolean }>;
+  signIntelBought?: Record<
+    string,
+    {
+      lead?: boolean;
+      ace?: boolean;
+      stageLabel?: string;
+      bossName?: string;
+      specialtyType?: string;
+      weatherLabelZh?: string;
+      teamSize?: number;
+      leadMon?: SignScoutReport['leadMon'];
+      aceMon?: SignScoutReport['aceMon'];
+    }
+  >;
   fallenMons?: FallenMonRecord[];
   failedQuestIds?: string[]; // Per-run failed challenge quests (prevents free unlock on Hall of Fame)
   speciesCatchCounts?: Record<string, number>;
@@ -228,7 +269,13 @@ export interface CompleteNodeRequest {
   grantCharmId?: string;
   grantCurseId?: string;
   battleSimWager?: 'money' | 'held_item' | 'iv_boost';
+  battleSimTargetMonUid?: string;
   contestWonPrize?: boolean;
+  contestCapturedMon?: RogueMonInstance | null;
+  shrineDropMonUid?: string;
+  labAdoptedMon?: RogueMonInstance | null;
+  labReplaceMonUid?: string;
+  labFallenSpeciesId?: string;
 }
 
 export interface ShopItemDefinition {
@@ -396,6 +443,7 @@ export interface SignScoutReport {
   bossName: string;
   trainerSprite?: string;
   specialtyType?: string;
+  weatherLabelZh?: string;
   leadMon?: {
     speciesId: string;
     dexNum: number;
@@ -403,7 +451,7 @@ export interface SignScoutReport {
     level: number;
     types: string[];
   };
-  aceMon: {
+  aceMon?: {
     speciesId: string;
     dexNum: number;
     name: string;
@@ -421,6 +469,13 @@ export interface HoneyTreeData {
   attractedMon: RogueMonInstance;
   activeBaitType?: string;
   activeBaitTypes?: string[];
+  usedPaidBait?: boolean;
+  singleCost?: number;
+  dualCost?: number;
+  matchingInfo?: {
+    exactDualCount: number;
+    unionCount: number;
+  };
 }
 
 export interface DarkDealOffer {
@@ -431,7 +486,7 @@ export interface DarkDealOffer {
   curseId: string;
   curseNameZh: string;
   curseDescZh: string;
-  curseBonusPct: number;
+  curseBonusPct?: number;
 }
 
 export interface ShrineContractData {
@@ -444,13 +499,66 @@ export interface ShrineContractData {
   alreadyOwned?: boolean;
 }
 
+export type GameshowQuestionMode = 'bst' | 'spe' | 'atk' | 'spa' | 'silhouette' | 'cry';
+
+export interface GameshowAnswerDetail {
+  id: string;
+  label: string;
+  speciesId: string;
+  dexNum: number;
+  statText: string;
+  isCorrect: boolean;
+}
+
+export interface GameshowAnswerFeedback {
+  roundIndex: number;
+  correct: boolean;
+  pickedId: string;
+  correctId: string;
+  correctLabel: string;
+  correctSpeciesId: string;
+  correctDexNum: number;
+  details: GameshowAnswerDetail[];
+}
+
 export interface GameshowRoundData {
   roundIndex: number;
+  mode: GameshowQuestionMode;
+  promptSpeciesId?: string;
+  promptDexNum?: number;
   rewardMoney: number;
+  prizeSummaryZh: string;
+  nextPrizeSummaryZh?: string;
   bonusHeldItem?: boolean;
   title: string;
   desc: string;
-  options: NodeEventOption[];
+  options: Array<{
+    id: string;
+    label: string;
+    speciesId: string;
+    dexNum: number;
+    types: string[];
+  }>;
+}
+
+export interface GameshowSessionView {
+  currentRound: number;
+  wins: number;
+  status: 'playing' | 'won_round' | 'won_all' | 'lost' | 'claimed';
+  currentPrizeZh: string;
+  nextPrizeZh?: string;
+  lastResult?: GameshowAnswerFeedback;
+}
+
+export interface BattleSimWagerPreview {
+  moneyWin: number;
+  moneyLosePct: number;
+  ivWinDelta: number;
+  ivLoseDelta: number;
+  itemPrizeId: string;
+  itemPrizeNameZh: string;
+  itemWinBonusMoney: number;
+  itemLoseCount: number;
 }
 
 export interface RouteStepSyncRequest {
@@ -474,9 +582,13 @@ export interface RouteStepSyncRequest {
 
 export interface HideoutRaidData {
   teamNameZh: string;
+  isLeaderHideout?: boolean;
+  clearRewardZh?: string;
+  healNoteZh?: string;
   grunt: {
     enemyName: string;
     trainerSprite?: string;
+    introZh?: string;
     enemyTeam: RogueMonInstance[];
     doubles: boolean;
     rewardMoney: number;
@@ -490,7 +602,10 @@ export interface HideoutRaidData {
   boss: {
     enemyName: string;
     trainerSprite?: string;
+    introZh?: string;
     specialtyType?: string;
+    initialWeather?: string;
+    weatherLabelZh?: string;
     enemyTeam: RogueMonInstance[];
     doubles: boolean;
     rewardMoney: number;
@@ -499,6 +614,8 @@ export interface HideoutRaidData {
 
 export interface CatchingContestData {
   themeType: string;
+  scoringStat?: 'hp' | 'atk' | 'def' | 'spa' | 'spd' | 'spe';
+  scoringStatZh?: string;
   targetScore: number;
   contestBalls: number;
   candidates: Array<{
@@ -506,6 +623,7 @@ export interface CatchingContestData {
     mon: RogueMonInstance;
     bst: number;
     types: string[];
+    hintTier?: 'S' | 'A' | 'B' | 'C';
   }>;
 }
 
@@ -526,8 +644,9 @@ export interface EnterNodeResponse {
     initialWeather?: string;
     initialTerrain?: string;
     weatherLabelZh?: string;
-    rentalParty?: RogueMonInstance[]; // For BATTLE_SIM zero-risk rental battles
+    rentalParty?: RogueMonInstance[]; // For BATTLE_SIM rental battles
     catchingContest?: boolean; // For CATCHING_CONTEST special bonus
+    battleSimWagerPreview?: BattleSimWagerPreview;
   };
   routeExplore?: RouteExploreData;
   hideoutRaid?: HideoutRaidData;
@@ -536,6 +655,7 @@ export interface EnterNodeResponse {
   darkDealOffers?: DarkDealOffer[];
   shrineContract?: ShrineContractData;
   gameshowRounds?: GameshowRoundData[];
+  gameshowSession?: GameshowSessionView;
   reststopRandoman?: RouteRandomanOffer;
   reststopAutoHealed?: boolean;
   reststopFlaskRefilled?: boolean;

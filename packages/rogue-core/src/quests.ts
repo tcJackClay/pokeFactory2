@@ -259,8 +259,13 @@ function evaluateCondition(
     }
 
     case 'CurrentEvilTeamIs': {
-      const expectedTeam = p0.replace(/^TEAM_NUM_/, 'TEAM_');
-      return Boolean(run.evilTeamId && run.evilTeamId === expectedTeam);
+      if (!run.evilTeamId) return false;
+      return params.some((raw) => {
+        const norm = raw
+          .replace(/^TEAM_NUM_/, 'TEAM_')
+          .replace(/^TEAM_(KANTO|JOHTO)_ROCKET$/, 'TEAM_ROCKET');
+        return run.evilTeamId === norm;
+      });
     }
 
     case 'IsPokedexVariant':

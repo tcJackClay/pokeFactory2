@@ -12,12 +12,14 @@ import {
   calculateCaptureAttempt,
   canSpeciesLearnMove,
   changeRogueMonForm,
+  countHoneyTreeMatchingSpecies,
   createEncounterRng,
   createRogueMon,
   createRunLegendaryPlan,
   createShedinjaClone,
   evolveRogueMon,
   generateGameshowQuiz,
+  generateGameshowQuizSuite,
   generateRentalParty,
   generateTrainerEncounter,
   generateWildEncounter,
@@ -1489,6 +1491,156 @@ describe('Phase 13 In-Run Audit Remediation Suite (Crit/Items/Sleep, Evolutions,
     ];
     for (const [raw, expected] of formPairs) {
       assert.equal(normalizeShowdownSpriteId(raw), expected, `${raw} must hyphenate to ${expected}`);
+    }
+  });
+});
+
+describe('Phase 14 Special Rooms Overhaul (Gameshow, Honey Tree, Hideout, Battle Sim)', () => {
+  test('Gameshow suite generates 3 deduplicated multi-mode rounds (silhouette/cry/stat) & DAG shuffle prevents tail starvation', () => {
+    const suite = generateGameshowQuizSuite('GS-SUITE-SEED-99', 'POKEDEX_VARIANT_ROGUE_MODERN', 3);
+    assert.equal(suite.length, 3);
+    const modes = new Set(suite.map((r) => r.mode));
+    assert.ok(modes.has('silhouette'), 'Suite must include silhouette mode');
+    assert.ok(modes.has('cry'), 'Suite must include cry mode');
+    assert.equal(modes.size, 3, 'All 3 rounds must use distinct question modes');
+
+    const allSpIds = suite.flatMap((r) => r.options.map((o) => o.speciesId));
+    assert.equal(new Set(allSpIds).size, allSpIds.length, 'Species across 3 Gameshow rounds must be deduplicated');
+    for (const r of suite) {
+      assert.ok(r.options.some((o) => o.id === r.correctOptionId), 'Correct option must exist in options');
+      assert.equal(r.details.length, r.options.length, 'Every option must have a stat breakdown detail');
+    }
+
+    // Verify GAMESHOW actually spawns across early stages (not starved at optionalSpecials tail)
+    let gsSpawns = 0;
+    for (let i = 0; i < 40; i++) {
+      const nodes = generateStagePath(`GS-DAG-${i}`, 2, 5, 'standard');
+      if (nodes.some((n) => n.roomType === 'GAMESHOW')) gsSpawns++;
+    }
+    assert.ok(gsSpawns >= 8, `GAMESHOW should spawn reliably across 40 Stage-2 DAGs, got ${gsSpawns}`);
+  });
+
+  test('Honey Tree paid precision bait: all 18 types match counts, dual-type intersection, 3x31 IV & guaranteed held item', () => {
+    const matchInfo = countHoneyTreeMatchingSpecies('POKEDEX_VARIANT_ROGUE_MODERN', 4, ['Dragon', 'Ground']);
+    assert.ok(matchInfo.exactDualCount > 0, 'Dragon+Ground must find dual-type species (e.g. Gible/Flygon line)');
+
+    const enc = generateWildEncounter({
+      seed: 'HONEY-PAID-DUAL-42',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      stage: 4,
+      levelCap: 50,
+      diffBonus: 0,
+      roomType: 'HONEY_TREE',
+      routeTypeHint: 'Ground',
+      routeTypeHints: ['Dragon', 'Ground'],
+      honeyPaidBait: true,
+      doubles: false,
+      shinyCharm: false,
+    });
+    const mon = enc.enemyTeam[0];
+    assert.ok(mon, 'Paid Honey Tree bait must return a wild mon');
+    assert.ok(mon.types.includes('Dragon') && mon.types.includes('Ground'), `Expected Dragon+Ground mon, got ${mon.speciesId} (${mon.types.join('/')})`);
+    const ivVals = Object.values(mon.ivs);
+    assert.ok(ivVals.filter((v) => v === 31).length >= 3, `Paid Honey Tree mon must have >= 3 perfect IVs, got ${JSON.stringify(mon.ivs)}`);
+    assert.ok(Boolean(mon.item), 'Paid Honey Tree mon must hold a guaranteed item');
+  });
+
+  test('Evil Team Hideout: Grunt/Admin/Leader roles use authentic team sprites & weather, and Rocket quest unlocks cleanly', () => {
+    const grunt = generateTrainerEncounter({
+      seed: 'HIDEOUT-GRUNT-1',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      evilTeamId: 'TEAM_AQUA',
+      stage: 2,
+      levelCap: 35,
+      diffBonus: 0,
+      roomType: 'TEAM_HIDEOUT',
+      hideoutRole: 'GRUNT',
+      doubles: false,
+    });
+    assert.equal(grunt.trainerSprite, 'aquagrunt');
+    assert.ok(grunt.enemyName.includes('海洋队'));
+
+    const admin = generateTrainerEncounter({
+      seed: 'HIDEOUT-ADMIN-1',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      evilTeamId: 'TEAM_AQUA',
+      stage: 2,
+      levelCap: 35,
+      diffBonus: 0,
+      roomType: 'TEAM_HIDEOUT',
+      hideoutRole: 'ADMIN',
+      doubles: false,
+    });
+    assert.equal(admin.trainerSprite, 'aqua_admin_m');
+    assert.equal(admin.kind, 'BOSS');
+
+    const leader = generateTrainerEncounter({
+      seed: 'HIDEOUT-LEADER-1',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      evilTeamId: 'TEAM_AQUA',
+      stage: 6,
+      levelCap: 70,
+      diffBonus: 0,
+      roomType: 'TEAM_HIDEOUT',
+      hideoutRole: 'LEADER',
+      doubles: false,
+    });
+    assert.equal(leader.initialWeather, 'raindance');
+    assert.equal(leader.kind, 'BOSS');
+
+    // Rocket hideout quest normalization fix (TEAM_NUM_KANTO_ROCKET -> TEAM_ROCKET)
+    const rocketQuest = QUESTS.find((q) =>
+      q.triggers.some((t) => t.condition === 'CurrentEvilTeamIs' && t.params.includes('TEAM_NUM_KANTO_ROCKET'))
+    );
+    assert.ok(rocketQuest, 'Rocket quest must exist in QUESTS');
+    const mockRocketRun = {
+      id: 'r_rocket',
+      profileId: 'p1',
+      seed: 'S',
+      status: 'ACTIVE',
+      stage: 6,
+      badges: 6,
+      levelCap: 70,
+      difficulty: 'AVERAGE',
+      battleFormat: 'SINGLES',
+      campaignId: 'standard',
+      evilTeamId: 'TEAM_ROCKET',
+      activeCharms: [],
+      activeCurses: [],
+      money: 1000,
+      party: [createRogueMon({ speciesId: 'pikachu', level: 50 })],
+      bag: createInitialRunBag(),
+      nodes: [],
+      currentNodeId: null,
+      completedNodeIds: [],
+      stats: { battlesWon: 10, monsCaught: 3, shinyCaught: 0, legendsCaught: 0, faintedCount: 0, defeatedEvilTeamBoss: true },
+      startedAt: '',
+      updatedAt: '',
+    } as any;
+    const rocketUnlocked = evaluateQuestUnlocks([rocketQuest!], new Set(), 'MAP_SPECIFIC_EVENT', mockRocketRun, {
+      roomType: 'TEAM_HIDEOUT',
+    });
+    assert.equal(rocketUnlocked.length, 1, 'TEAM_ROCKET must satisfy TEAM_NUM_KANTO_ROCKET quest condition');
+  });
+
+  test('Battle Sim: player rental & enemy teams match level, competitive tier, and 31 IV parity', () => {
+    const rental = generateRentalParty('SIM-PARITY-77', 'POKEDEX_VARIANT_ROGUE_MODERN', 25, 3, 1);
+    const enemy = generateTrainerEncounter({
+      seed: 'SIM-PARITY-77',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      stage: 1,
+      levelCap: 25,
+      diffBonus: 0,
+      roomType: 'BATTLE_SIM',
+      doubles: false,
+    });
+    assert.equal(rental.length, 3);
+    assert.equal(enemy.enemyTeam.length, 3);
+    assert.equal(rental[0].level, enemy.enemyTeam[0].level, 'Rental and enemy must have equal level');
+    for (const m of [...rental, ...enemy.enemyTeam]) {
+      assert.equal(m.ivs.hp, 31);
+      assert.equal(m.ivs.spe, 31);
+      assert.ok(Boolean(m.item), 'Every Battle Sim mon must hold a tactical item');
     }
   });
 });

@@ -180,6 +180,7 @@ export interface WildEncounterParams {
   shinyResearch?: boolean;
   wildIvFloorBonus?: number;
   wildIvCharmDelta?: number; // GBA Strength Charm (+20/stack) vs Strength Curse (-20/stack)
+  honeyPaidBait?: boolean; // Paid single-tree Honey Tree bait: 3x 31 IV + guaranteed held item
   uniqueSignals?: UniqueLabSignalDefinition[];
   uniqueRollChance?: number;
 }
@@ -484,15 +485,19 @@ export function generateWildEncounter(params: WildEncounterParams): {
 
   const forcedRegular = params.forcedSpeciesId ? Dex.species.get(params.forcedSpeciesId) : null;
   const primarySp = forcedRegular && forcedRegular.exists ? forcedRegular : pickFrom(candidatePool, rng);
-  const baseMinIv = isWildDen ? 18 : isHoneyTree || isContest ? 15 : 8;
+  const paidHoney = Boolean(isHoneyTree && params.honeyPaidBait);
+  const baseMinIv = isWildDen || paidHoney ? 18 : isHoneyTree || isContest ? 15 : 8;
   const wildItemRng = createEncounterRng(`${params.seed}-wild-item`);
+  const rolledItem = rollWildHeldItem(primarySp, wildItemRng, params.roomType);
+  const guaranteedItem =
+    rolledItem ?? (paidHoney ? WILD_TYPE_HELD_DROPS[primarySp.types[0]] ?? 'Sitrus Berry' : undefined);
   const primaryMon = createRogueMon({
     speciesId: primarySp.id,
     level: Math.min(100, baseLevel),
     shiny: rng() < shinyChance,
     minIv: Math.min(31, baseMinIv + ivBonus),
-    perfectIvCount: isWildDen ? 3 : isHoneyTree || isContest ? 2 : 0,
-    item: rollWildHeldItem(primarySp, wildItemRng, params.roomType),
+    perfectIvCount: isWildDen || paidHoney ? 3 : isHoneyTree || isContest ? 2 : 0,
+    item: guaranteedItem,
     rng,
   });
   if (params.wildIvCharmDelta) applyWildIvCharmDelta(primaryMon, params.wildIvCharmDelta);
@@ -523,6 +528,37 @@ export function generateWildEncounter(params: WildEncounterParams): {
           : `野生 ${getSpeciesZh(primarySp.id, primarySp.name)}`;
 
   return { enemyName, enemyTeam };
+}
+
+export function countHoneyTreeMatchingSpecies(
+  pokedexVariant: string | undefined,
+  stage: number,
+  types: string[]
+): { exactDualCount: number; unionCount: number } {
+  const cleanTypes = Array.from(new Set(types.filter(Boolean))).slice(0, 2);
+  if (cleanTypes.length === 0) return { exactDualCount: 0, unionCount: 0 };
+  const pools = getVariantSpeciesPools(pokedexVariant);
+  const stagePool = getStageRegularPool(pools, Math.min(13, stage), 'TOUGH');
+  const hintSet = new Set(cleanTypes);
+  const unionStage = stagePool.filter((s) => s.types.some((t) => hintSet.has(t)));
+  const unionAll =
+    unionStage.length > 0 ? unionStage : pools.allRegular.filter((s) => s.types.some((t) => hintSet.has(t)));
+  if (cleanTypes.length === 1) {
+    return { exactDualCount: unionAll.length, unionCount: unionAll.length };
+  }
+  const dualStage = stagePool.filter((s) =>
+    cleanTypes.every((t) => (s.types as readonly string[]).includes(t))
+  );
+  const dualAll =
+    dualStage.length > 0
+      ? dualStage
+      : pools.allRegular.filter((s) =>
+          cleanTypes.every((t) => (s.types as readonly string[]).includes(t))
+        );
+  return {
+    exactDualCount: dualAll.length,
+    unionCount: unionAll.length,
+  };
 }
 
 export function pickLabAdoptionPair(seed: string, pokedexVariant?: string): [Species, Species] {

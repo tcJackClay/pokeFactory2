@@ -1018,6 +1018,21 @@ export function AdventurePathMap({
                   : ROOM_VISUAL_META[selectedNode.roomType].label}
                 {selectedNode.subType ? ` · ${formatSubTypeShort(selectedNode.subType)}` : ''}
               </span>
+              {selectedNode.roomType === 'BOSS' && (() => {
+                const scouted = run.signIntelBought?.[`s${run.stage}`];
+                if (!scouted) return null;
+                const parts: string[] = [];
+                if (scouted.bossName) parts.push(scouted.bossName);
+                if (scouted.weatherLabelZh) parts.push(scouted.weatherLabelZh);
+                if (scouted.leadMon) parts.push(`首发:${getSpeciesZh(scouted.leadMon.speciesId, scouted.leadMon.name)}`);
+                if (scouted.aceMon) parts.push(`王牌:${getSpeciesZh(scouted.aceMon.speciesId, scouted.aceMon.name)}`);
+                if (parts.length === 0) return null;
+                return (
+                  <span className="block truncate text-[10px] font-bold text-[#0284c7]">
+                    {parts.join(' · ')}
+                  </span>
+                );
+              })()}
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">

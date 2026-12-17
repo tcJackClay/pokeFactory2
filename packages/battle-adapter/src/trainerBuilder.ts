@@ -8,6 +8,8 @@ import {
 } from '@rogue/assets';
 import type {
   DifficultyPreset,
+  GameshowAnswerDetail,
+  GameshowQuestionMode,
   NodeEventOption,
   PokeballId,
   RogueMonInstance,
@@ -185,7 +187,14 @@ export interface EvilTeamMeta {
   nameZh: string;
   preferredTypes: string[];
   gruntSprite: string;
+  adminNameZh: string;
+  adminSprite: string;
+  leaderNameZh: string;
   leaderSprite: string;
+  leaderWeather?: string;
+  leaderWeatherLabelZh?: string;
+  gruntIntroZh: string;
+  leaderIntroZh: string;
 }
 
 export const EVIL_TEAMS: EvilTeamMeta[] = [
@@ -194,49 +203,98 @@ export const EVIL_TEAMS: EvilTeamMeta[] = [
     nameZh: '火箭队',
     preferredTypes: ['Poison', 'Dark', 'Ground'],
     gruntSprite: 'teamrocket',
+    adminNameZh: '阿波罗',
+    adminSprite: 'rocket_grunt_f',
+    leaderNameZh: '坂木',
     leaderSprite: 'giovanni',
+    leaderWeather: 'sandstorm',
+    leaderWeatherLabelZh: '沙暴',
+    gruntIntroZh: '闯入火箭队据点？把宝可梦交出来！',
+    leaderIntroZh: '让我看看你有没有资格阻挡火箭队的计划。',
   },
   {
     id: 'TEAM_AQUA',
     nameZh: '海洋队',
     preferredTypes: ['Water', 'Dark', 'Poison'],
     gruntSprite: 'aquagrunt',
+    adminNameZh: '潮',
+    adminSprite: 'aqua_admin_m',
+    leaderNameZh: '水梧桐',
     leaderSprite: 'archie',
+    leaderWeather: 'raindance',
+    leaderWeatherLabelZh: '暴雨',
+    gruntIntroZh: '海洋队的地盘可不是随便能逛的！',
+    leaderIntroZh: '大海的咆哮将吞没一切阻挡者！',
   },
   {
     id: 'TEAM_MAGMA',
     nameZh: '熔岩队',
     preferredTypes: ['Fire', 'Ground', 'Dark'],
     gruntSprite: 'magmagrunt',
+    adminNameZh: '火雁',
+    adminSprite: 'magma_admin',
+    leaderNameZh: '赤焰松',
     leaderSprite: 'maxie',
+    leaderWeather: 'sunnyday',
+    leaderWeatherLabelZh: '大晴天',
+    gruntIntroZh: '别想破坏熔岩队的扩张计划！',
+    leaderIntroZh: '为了大地的未来，你必须在此止步。',
   },
   {
     id: 'TEAM_GALACTIC',
     nameZh: '银河队',
     preferredTypes: ['Poison', 'Dark', 'Psychic'],
     gruntSprite: 'galacticgrunt',
+    adminNameZh: '伙星',
+    adminSprite: 'team_galactic_grunt_f',
+    leaderNameZh: '赤日',
     leaderSprite: 'cyrus',
+    leaderWeather: 'hail',
+    leaderWeatherLabelZh: '冰雹',
+    gruntIntroZh: '银河队正在执行绝密任务，立刻退下！',
+    leaderIntroZh: '不完美的世界，就由我亲手重塑。',
   },
   {
     id: 'TEAM_PLASMA',
     nameZh: '等离子队',
     preferredTypes: ['Dark', 'Normal', 'Fighting'],
     gruntSprite: 'plasmagrunt',
+    adminNameZh: '七贤人护卫',
+    adminSprite: 'plasmagrunt-gen5bw2',
+    leaderNameZh: '盖奇斯',
     leaderSprite: 'ghetsis',
+    leaderWeather: 'hail',
+    leaderWeatherLabelZh: '冰雹',
+    gruntIntroZh: '解放宝可梦！这也是为了正义！',
+    leaderIntroZh: '只有我才有资格统治这片合众大地！',
   },
   {
     id: 'TEAM_NEOPLASMA',
     nameZh: '新等离子队',
     preferredTypes: ['Steel', 'Electric', 'Dark'],
     gruntSprite: 'plasmagrunt-gen5bw2',
+    adminNameZh: '黑暗铁三角',
+    adminSprite: 'plasmagrunt',
+    leaderNameZh: '阿克罗玛',
     leaderSprite: 'colress',
+    leaderWeather: 'hail',
+    leaderWeatherLabelZh: '冰雹',
+    gruntIntroZh: '新等离子队的舰队不容挑衅！',
+    leaderIntroZh: '来吧，让我测试你与宝可梦的羁绊极限！',
   },
   {
     id: 'TEAM_FLARE',
     nameZh: '闪焰队',
     preferredTypes: ['Fire', 'Dark', 'Fighting'],
     gruntSprite: 'teamflare',
+    adminNameZh: '闪焰队科学家',
+    adminSprite: 'scientist',
+    leaderNameZh: '弗拉达利',
     leaderSprite: 'lysandre',
+    leaderWeather: 'sunnyday',
+    leaderWeatherLabelZh: '大晴天',
+    gruntIntroZh: '不够时髦的家伙可进不了闪焰队据点！',
+    leaderIntroZh: '为了美丽的世界，只能请你退场了。',
   },
 ];
 
@@ -940,6 +998,7 @@ export interface TrainerEncounterParams {
   diffBonus: number;
   difficulty?: DifficultyPreset;
   roomType: 'BOSS' | 'TEAM_HIDEOUT' | 'BATTLE_SIM' | 'ROUTE_TRAINER' | 'RIVAL';
+  hideoutRole?: 'GRUNT' | 'ADMIN' | 'LEADER';
   doubles: boolean;
 }
 
@@ -953,6 +1012,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
   initialWeather?: string;
   initialTerrain?: string;
   weatherLabelZh?: string;
+  introZh?: string;
 } {
   const rng = createEncounterRng(params.seed);
   const variant = getPokedexVariantByKey(params.pokedexVariant);
@@ -961,24 +1021,24 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
 
   if (params.roomType === 'TEAM_HIDEOUT') {
     const teamMeta = getEvilTeamById(params.evilTeamId);
-    const isLeaderFight = params.stage >= 5;
+    const hideoutRole: 'GRUNT' | 'ADMIN' | 'LEADER' =
+      params.hideoutRole ?? (params.stage >= 5 ? 'LEADER' : 'ADMIN');
+    const isLeaderFight = hideoutRole === 'LEADER';
+    const isAdminFight = hideoutRole === 'ADMIN';
+    const isKeyFight = isLeaderFight || isAdminFight;
+
     const leaderPool = TRAINERS.filter(
       (t) => t.region === teamMeta.id && t.trainerFlags.includes('CLASS_TEAM_BOSS')
-    );
-    const gruntPool = TRAINERS.filter(
-      (t) => t.region === teamMeta.id && t.trainerFlags.includes('CLASS_TEAM')
     );
     const pickedTrainer = isLeaderFight
       ? (params.teamBossTrainerId ? TRAINERS.find((t) => t.id === params.teamBossTrainerId) ?? null : null) ??
         (leaderPool.length > 0 ? pickFrom(leaderPool, rng) : null)
-      : gruntPool.length > 0
-        ? pickFrom(gruntPool, rng)
-        : null;
+      : null;
 
     const teamSize = calculateAuthenticTrainerTeamSize({
       difficulty,
       stage: params.stage,
-      role: isLeaderFight ? 'TEAM_BOSS' : 'ROUTE',
+      role: isKeyFight ? 'TEAM_BOSS' : 'ROUTE',
       doubles: params.doubles,
       rng,
     });
@@ -987,26 +1047,33 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       stage: params.stage,
       teamSize,
       preferredTypes: teamMeta.preferredTypes,
-      isBoss: isLeaderFight,
+      isBoss: isKeyFight,
       rng,
     });
 
     const fixedIv = calculateAuthenticTrainerFixedIv({
       difficulty,
       stage: params.stage,
-      isKeyTrainer: isLeaderFight,
+      isKeyTrainer: isKeyFight,
     });
-    const useValidNature = shouldUseValidNature(difficulty, params.stage, isLeaderFight);
-    const baseLvl = Math.max(6, params.levelCap - (isLeaderFight ? 2 : 3) + params.diffBonus);
+    const useValidNature = shouldUseValidNature(difficulty, params.stage, isKeyFight);
+    // Authentic GBA: Grunts use TOUGH route pacing, Admins/Leaders sit closer to level cap
+    const baseLvl = Math.max(
+      6,
+      (params.softLevelCap ?? params.levelCap) +
+        (isLeaderFight ? -1 : isAdminFight ? -2 : -2) +
+        params.diffBonus
+    );
     const enemyTeam = speciesList.map((sp, idx) => {
       const isAce = idx === speciesList.length - 1;
       const shouldHold =
         (isLeaderFight && (difficulty === 'BRUTAL' || isAce || params.stage >= 8)) ||
-        (!isLeaderFight && difficulty === 'BRUTAL' && isAce);
-      const aceShiny = isLeaderFight && isAce && rng() < 0.2;
+        (isAdminFight && (difficulty === 'BRUTAL' || isAce)) ||
+        (!isKeyFight && difficulty === 'BRUTAL' && isAce);
+      const aceShiny = isKeyFight && isAce && rng() < 0.2;
       return createRogueMon({
         speciesId: sp.id,
-        level: Math.min(100, baseLvl + (isAce ? 2 : 0)),
+        level: Math.min(params.levelCap, baseLvl + (isAce ? (isLeaderFight ? 2 : 1) : 0)),
         item: shouldHold ? pickFrom(itemPool, rng) : '',
         nature: useValidNature ? pickOptimalNatureForSpecies(sp, rng) : undefined,
         fixedIv,
@@ -1016,15 +1083,23 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
     });
 
     return {
-      kind: isLeaderFight ? 'BOSS' : 'TRAINER',
+      kind: isKeyFight ? 'BOSS' : 'TRAINER',
       enemyName: isLeaderFight
-        ? `${teamMeta.nameZh}首领 · ${pickedTrainer?.nameZh ?? '首领'}`
-        : `${teamMeta.nameZh} · ${pickedTrainer?.nameZh ?? '干员'}`,
+        ? `${teamMeta.nameZh}首领 · ${pickedTrainer?.nameZh ?? teamMeta.leaderNameZh}`
+        : isAdminFight
+          ? `${teamMeta.nameZh}干部 · ${teamMeta.adminNameZh}`
+          : `${teamMeta.nameZh}前哨干员`,
       enemyTeam,
       trainerSprite: isLeaderFight
         ? resolveTrainerSpriteSlug(pickedTrainer, teamMeta.leaderSprite)
-        : teamMeta.gruntSprite,
+        : isAdminFight
+          ? teamMeta.adminSprite
+          : teamMeta.gruntSprite,
       specialtyType: teamMeta.preferredTypes[0],
+      ...(isLeaderFight && teamMeta.leaderWeather
+        ? { initialWeather: teamMeta.leaderWeather, weatherLabelZh: teamMeta.leaderWeatherLabelZh }
+        : {}),
+      introZh: isKeyFight ? teamMeta.leaderIntroZh : teamMeta.gruntIntroZh,
     };
   }
 
@@ -1181,19 +1256,21 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       doubles: params.doubles,
       rng,
     });
+    // Authentic GBA Battle Sim parity: BOTH player rental & enemy use the EXACT SAME high-tier competitive pool & level!
+    const simTierStage = Math.max(6, Math.min(10, params.stage + 3));
     const speciesList = selectTypedSpeciesTeam({
       pokedexVariant: params.pokedexVariant,
-      stage: params.stage,
+      stage: simTierStage,
       teamSize,
       preferredTypes: [],
-      isBoss: false,
+      isBoss: true,
       rng,
     });
-    const baseLvl = Math.max(6, params.levelCap - 2 + params.diffBonus);
-    const enemyTeam = speciesList.map((sp, idx) =>
+    const simLevel = Math.min(100, Math.max(25, params.levelCap));
+    const enemyTeam = speciesList.map((sp) =>
       createRogueMon({
         speciesId: sp.id,
-        level: Math.min(100, baseLvl + (idx === speciesList.length - 1 ? 1 : 0)),
+        level: simLevel,
         item: pickFrom(itemPool, rng),
         nature: pickOptimalNatureForSpecies(sp, rng),
         fixedIv: 31, // Authentic BATTLE_SIM fixedIV = 31 (rogue_trainers.c:1683-1686)
@@ -1203,7 +1280,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
 
     return {
       kind: 'TRAINER',
-      enemyName: `精英模拟 · ${picked?.nameZh ?? '对战老手'}`,
+      enemyName: `模拟对战 · ${picked?.nameZh ?? '对战老手'}`,
       enemyTeam,
       trainerSprite: resolveTrainerSpriteSlug(picked, 'acetrainer'),
     };
@@ -1328,84 +1405,206 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
 }
 
 /**
- * Generates a high-tier 3-mon rental team with tactical held items for BATTLE_SIM nodes.
+ * Generates a fair competitive 3-mon rental team matching BATTLE_SIM enemy tier & fixed 31 IVs.
  */
 export function generateRentalParty(
   seed: string,
   pokedexVariant: string | undefined,
   level: number,
-  count = 3
+  count = 3,
+  stage = 6
 ): RogueMonInstance[] {
   const rng = createEncounterRng(`${seed}-rental`);
+  const simTierStage = Math.max(6, Math.min(10, stage + 3));
   const speciesList = selectTypedSpeciesTeam({
     pokedexVariant,
-    stage: 9,
+    stage: simTierStage,
     teamSize: count,
     preferredTypes: [],
     isBoss: true,
     rng,
   });
+  const simLevel = Math.min(100, Math.max(25, level));
   return speciesList.map((sp) =>
     createRogueMon({
       speciesId: sp.id,
-      level: Math.min(100, Math.max(25, level)),
+      level: simLevel,
       item: pickFrom(BOSS_TACTICAL_ITEMS, rng),
-      minIv: 24,
-      perfectIvCount: 3,
+      nature: pickOptimalNatureForSpecies(sp, rng),
+      fixedIv: 31,
       rng,
     })
   );
 }
 
+export interface GameshowServerRound {
+  roundIndex: number;
+  mode: GameshowQuestionMode;
+  promptSpeciesId?: string;
+  promptDexNum?: number;
+  title: string;
+  desc: string;
+  options: Array<{
+    id: string;
+    label: string;
+    speciesId: string;
+    dexNum: number;
+    types: string[];
+  }>;
+  correctOptionId: string;
+  correctLabel: string;
+  correctSpeciesId: string;
+  correctDexNum: number;
+  details: GameshowAnswerDetail[];
+}
+
 /**
- * Generates a Pokédex trivia quiz for GAMESHOW nodes with real species stats/types.
+ * Generates a 3-round deduplicated multi-mode Gameshow quiz suite (silhouette, cry, stat comparison)
+ * with server-authoritative answer keys stripped before sending to clients.
+ */
+export function generateGameshowQuizSuite(
+  seed: string,
+  pokedexVariant?: string,
+  roundCount = 3
+): GameshowServerRound[] {
+  const rng = createEncounterRng(`${seed}-gameshow-suite`);
+  const pools = getVariantSpeciesPools(pokedexVariant);
+  const pool = pools.allRegular.length >= 15 ? pools.allRegular : getAllBattleCompatibleSpecies(8);
+  const usedAcrossRounds = new Set<string>();
+
+  // Deterministic shuffled mode lineup guaranteeing variety: silhouette + cry + 1 stat comparison
+  const statModes: GameshowQuestionMode[] = ['bst', 'spe', 'atk', 'spa'];
+  const pickedStatMode = pickFrom(statModes, rng);
+  const modeOrder: GameshowQuestionMode[] = ['silhouette', 'cry', pickedStatMode];
+  for (let i = modeOrder.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [modeOrder[i], modeOrder[j]] = [modeOrder[j], modeOrder[i]];
+  }
+
+  const rounds: GameshowServerRound[] = [];
+  for (let r = 0; r < roundCount; r++) {
+    const mode = modeOrder[r % modeOrder.length];
+    const optionCount = mode === 'silhouette' || mode === 'cry' ? Math.min(4, 3 + Math.floor(r / 2)) : 3;
+    const picked: Species[] = [];
+    const localUsed = new Set<string>();
+
+    const getMetric = (sp: Species): number => {
+      if (mode === 'spe') return sp.baseStats.spe;
+      if (mode === 'atk') return sp.baseStats.atk;
+      if (mode === 'spa') return sp.baseStats.spa;
+      return sp.bst;
+    };
+
+    const metricLabel = (sp: Species): string => {
+      if (mode === 'spe') return `速度 ${sp.baseStats.spe}`;
+      if (mode === 'atk') return `物攻 ${sp.baseStats.atk}`;
+      if (mode === 'spa') return `特攻 ${sp.baseStats.spa}`;
+      if (mode === 'bst') return `种族值 ${sp.bst}`;
+      return sp.types.map((t) => getTypeZh(t)).join('/');
+    };
+
+    let guard = 0;
+    while (picked.length < optionCount && guard++ < 120) {
+      const sp = pickFrom(pool, rng);
+      if (localUsed.has(sp.id)) continue;
+      if (guard < 80 && usedAcrossRounds.has(sp.id)) continue;
+      if ((mode === 'bst' || mode === 'spe' || mode === 'atk' || mode === 'spa') && picked.some((x) => getMetric(x) === getMetric(sp))) {
+        continue;
+      }
+      localUsed.add(sp.id);
+      picked.push(sp);
+    }
+    // Fallback if small dex pool had ties
+    for (const sp of pool) {
+      if (picked.length >= optionCount) break;
+      if (!localUsed.has(sp.id)) {
+        localUsed.add(sp.id);
+        picked.push(sp);
+      }
+    }
+    for (const sp of picked) usedAcrossRounds.add(sp.id);
+
+    const correctSp =
+      mode === 'silhouette' || mode === 'cry'
+        ? pickFrom(picked, rng)
+        : [...picked].sort((a, b) => getMetric(b) - getMetric(a))[0] ?? picked[0];
+
+    const titleMap: Record<GameshowQuestionMode, string> = {
+      silhouette: '剪影猜宝可梦',
+      cry: '听叫声猜宝可梦',
+      bst: '种族值竞猜',
+      spe: '速度竞猜',
+      atk: '物攻竞猜',
+      spa: '特攻竞猜',
+    };
+    const descMap: Record<GameshowQuestionMode, string> = {
+      silhouette: '观察下方剪影，选出正确的宝可梦！',
+      cry: '点击播放叫声，辨认是哪只宝可梦！',
+      bst: '选出种族值（BST）最高的宝可梦！',
+      spe: '选出基础速度（SPE）最快的宝可梦！',
+      atk: '选出基础物攻（ATK）最高的宝可梦！',
+      spa: '选出基础特攻（SPA）最高的宝可梦！',
+    };
+
+    const options = picked.map((sp) => {
+      const zh = getSpeciesZh(sp.id, sp.name);
+      return {
+        id: `quiz_${r}_${sp.id}`,
+        label: zh,
+        speciesId: sp.id,
+        dexNum: sp.num,
+        types: [...sp.types],
+      };
+    });
+
+    const details: GameshowAnswerDetail[] = picked.map((sp) => {
+      const zh = getSpeciesZh(sp.id, sp.name);
+      return {
+        id: `quiz_${r}_${sp.id}`,
+        label: zh,
+        speciesId: sp.id,
+        dexNum: sp.num,
+        statText: metricLabel(sp),
+        isCorrect: sp.id === correctSp.id,
+      };
+    });
+
+    rounds.push({
+      roundIndex: r,
+      mode,
+      ...(mode === 'silhouette' || mode === 'cry'
+        ? { promptSpeciesId: correctSp.id, promptDexNum: correctSp.num }
+        : {}),
+      title: titleMap[mode],
+      desc: descMap[mode],
+      options,
+      correctOptionId: `quiz_${r}_${correctSp.id}`,
+      correctLabel: getSpeciesZh(correctSp.id, correctSp.name),
+      correctSpeciesId: correctSp.id,
+      correctDexNum: correctSp.num,
+      details,
+    });
+  }
+
+  return rounds;
+}
+
+/**
+ * Legacy single-round helper kept for backwards compatibility with existing unit tests.
  */
 export function generateGameshowQuiz(
   seed: string,
   pokedexVariant?: string
 ): { title: string; desc: string; options: NodeEventOption[] } {
-  const rng = createEncounterRng(`${seed}-gameshow`);
-  const pools = getVariantSpeciesPools(pokedexVariant);
-  const pool = pools.allRegular.length >= 10 ? pools.allRegular : getAllBattleCompatibleSpecies(8);
-
-  const picked: Species[] = [];
-  const used = new Set<string>();
-  let guard = 0;
-  while (picked.length < 3 && guard++ < 40) {
-    const sp = pickFrom(pool, rng);
-    if (!used.has(sp.id) && !picked.some((x) => x.bst === sp.bst)) {
-      used.add(sp.id);
-      picked.push(sp);
-    }
-  }
-
-  const highest = [...picked].sort((a, b) => b.bst - a.bst)[0] ?? picked[0];
-  const rewardItem = pickFrom(['leftovers', 'lifeorb', 'focussash', 'choicescarf', 'expertbelt'], rng);
-
-  const options: NodeEventOption[] = picked.map((sp) => {
-    const isCorrect = sp.id === highest.id;
-    const zh = getSpeciesZh(sp.id, sp.name);
-    return isCorrect
-      ? {
-          id: `quiz_${sp.id}`,
-          label: `${zh}（${sp.types.map((t) => getTypeZh(t)).join('/')}）`,
-          desc: '',
-          moneyDelta: 1400,
-          grantHeldItem: rewardItem,
-          isQuizCorrect: true,
-        }
-      : {
-          id: `quiz_${sp.id}`,
-          label: `${zh}（${sp.types.map((t) => getTypeZh(t)).join('/')}）`,
-          desc: '',
-          moneyDelta: 250,
-          isQuizCorrect: false,
-        };
-  });
-
+  const first = generateGameshowQuizSuite(seed, pokedexVariant, 1)[0];
   return {
-    title: '趣味问答',
-    desc: '选出种族值（BST）最高的宝可梦',
-    options,
+    title: first.title,
+    desc: first.desc,
+    options: first.options.map((opt) => ({
+      id: opt.id,
+      label: `${opt.label}（${opt.types.map((t) => getTypeZh(t)).join('/')}）`,
+      desc: '',
+      isQuizCorrect: opt.id === first.correctOptionId,
+    })),
   };
 }

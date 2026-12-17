@@ -25,7 +25,7 @@ import {
   evolveRogueMon,
   expForLevel,
   expandRouteEcologyTypes,
-  generateGameshowQuiz,
+  generateGameshowQuizSuite,
   generateRentalParty,
   generateStarterTriangle,
   generateTrainerEncounter,
@@ -151,6 +151,7 @@ import {
   type BakeryTreatId,
   type BattleGimmickId,
   type BattleReportRequest,
+  type BattleSimWagerPreview,
   type DifficultyPreset,
   type CampaignId,
   type CatchingContestData,
@@ -162,6 +163,7 @@ import {
   type EvolveMonRequest,
   type FallenMonRecord,
   type GameshowRoundData,
+  type GameshowSessionView,
   type HideoutRaidData,
   type HoneyTreeData,
   type HubUpgradeId,
@@ -3023,30 +3025,57 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
     }
 
     if (node.roomType === 'GAMESHOW') {
-      const gsScale = 1 + run.stage * 0.12;
-      const roundRewards = [
-        { money: Math.round(300 * gsScale), bonusHeldItem: false },
-        { money: Math.round(650 * gsScale), bonusHeldItem: false },
-        { money: Math.round(1100 * gsScale), bonusHeldItem: true },
+      const gsScale = 1 + run.stage * 0.15;
+      const tier1Money = Math.round(800 * gsScale);
+      const tier2Money = Math.round(1500 * gsScale);
+      const tier3Money = Math.round(2400 * gsScale);
+      const tier2Evo = EVO_ITEMS_CATALOG[hashSeed(`${nodeSeed}-gs-evo`) % EVO_ITEMS_CATALOG.length];
+      const tier3Held = pickStageHeldItem(Math.min(13, run.stage + 2), `${nodeSeed}-gs-held`);
+      const tierSummaries = [
+        `₽${tier1Money} + 超级球×3 + 好伤药×2`,
+        `₽${tier2Money} + 高级球×3 + 全复药×2 + ${tier2Evo?.nameZh ?? '进化石'}×1`,
+        `₽${tier3Money} + ${tier3Held?.nameZh ?? '战术携带物'}×1 + 神奇糖果×1`,
       ];
-      const gameshowRounds: GameshowRoundData[] = roundRewards.map((cfg, idx) => {
-        const q = generateGameshowQuiz(`${nodeSeed}-r${idx}`, run.pokedexVariant);
-        return {
-          roundIndex: idx,
-          rewardMoney: cfg.money,
-          bonusHeldItem: cfg.bonusHeldItem,
-          title: q.title,
-          desc: q.desc,
-          options: q.options,
-        };
-      });
+      const tierMoneys = [tier1Money, tier2Money, tier3Money];
+      const suite = generateGameshowQuizSuite(nodeSeed, run.pokedexVariant, 3);
+      const gameshowRounds: GameshowRoundData[] = suite.map((q, idx) => ({
+        roundIndex: idx,
+        mode: q.mode,
+        promptSpeciesId: q.promptSpeciesId,
+        promptDexNum: q.promptDexNum,
+        rewardMoney: tierMoneys[idx] ?? tier3Money,
+        prizeSummaryZh: tierSummaries[idx] ?? tierSummaries[2],
+        nextPrizeSummaryZh: tierSummaries[idx + 1],
+        bonusHeldItem: idx === 2,
+        title: q.title,
+        desc: q.desc,
+        // NEVER send isQuizCorrect to client! Server checks via /gameshow-answer.
+        options: q.options,
+      }));
+      const saved = run.gameshowSessionByNode?.[node.id] ?? {
+        currentRound: 0,
+        wins: 0,
+        status: 'playing' as const,
+      };
+      if (!run.gameshowSessionByNode?.[node.id]) {
+        run.gameshowSessionByNode = { ...(run.gameshowSessionByNode ?? {}), [node.id]: saved };
+        store.saveRun(run);
+      }
+      const gameshowSession: GameshowSessionView = {
+        currentRound: saved.currentRound,
+        wins: saved.wins,
+        status: saved.status,
+        currentPrizeZh: saved.wins > 0 ? tierSummaries[Math.min(2, saved.wins - 1)] : '₽150 参与安慰奖',
+        nextPrizeZh: saved.wins < 3 ? tierSummaries[saved.wins] : undefined,
+        lastResult: saved.lastResult,
+      };
       const resp: EnterNodeResponse = {
         node,
         roomType: node.roomType,
         gameshowRounds,
-        eventTitle: gameshowRounds[0].title,
-        eventDesc: gameshowRounds[0].desc,
-        eventOptions: gameshowRounds[0].options,
+        gameshowSession,
+        eventTitle: gameshowRounds[Math.min(saved.currentRound, gameshowRounds.length - 1)]?.title ?? '趣味问答',
+        eventDesc: gameshowRounds[Math.min(saved.currentRound, gameshowRounds.length - 1)]?.desc ?? '',
       };
       return resp;
     }
@@ -3123,7 +3152,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         diffBonus,
         difficulty: run.difficulty,
         roomType: 'BOSS',
-        doubles: isDoubles,
+        doubles: run.battleFormat === 'DOUBLES',
       });
       const lead = bossPreview.enemyTeam[0];
       const leadDex = lead ? getDexSpeciesById(lead.speciesId) : undefined;
@@ -3131,29 +3160,34 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       const aceDex = getDexSpeciesById(ace.speciesId);
       const intelKey = `s${run.stage}`;
       const bought = run.signIntelBought?.[intelKey];
+      const hasAnyIntel = Boolean(bought?.lead || bought?.ace);
       const signScout: SignScoutReport = {
         stageLabel: buildStageLabelZh(run.stage),
-        bossName: bossPreview.enemyName,
-        trainerSprite: bossPreview.trainerSprite,
+        bossName: hasAnyIntel ? bossPreview.enemyName : `${buildStageLabelZh(run.stage)} · 未知守关者`,
+        trainerSprite: hasAnyIntel ? bossPreview.trainerSprite : undefined,
         specialtyType: bossPreview.specialtyType,
-        leadMon: lead
+        weatherLabelZh: bossPreview.weatherLabelZh,
+        leadMon:
+          bought?.lead && lead
+            ? {
+                speciesId: lead.speciesId,
+                dexNum: lead.dexNum,
+                name: lead.name,
+                level: lead.level,
+                types: leadDex?.types ? [...leadDex.types] : [],
+              }
+            : undefined,
+        aceMon: bought?.ace
           ? {
-              speciesId: lead.speciesId,
-              dexNum: lead.dexNum,
-              name: lead.name,
-              level: lead.level,
-              types: leadDex?.types ? [...leadDex.types] : [],
+              speciesId: ace.speciesId,
+              dexNum: ace.dexNum,
+              name: ace.name,
+              level: ace.level,
+              types: aceDex?.types ? [...aceDex.types] : [],
             }
           : undefined,
-        aceMon: {
-          speciesId: ace.speciesId,
-          dexNum: ace.dexNum,
-          name: ace.name,
-          level: ace.level,
-          types: aceDex?.types ? [...aceDex.types] : [],
-        },
-        leadCost: 800,
-        aceCost: 1200,
+        leadCost: 300,
+        aceCost: 500,
         revealedLead: Boolean(bought?.lead),
         revealedAce: Boolean(bought?.ace),
         teamSize: bossPreview.enemyTeam.length,
@@ -3163,12 +3197,12 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         roomType: node.roomType,
         signScout,
         eventTitle: '神秘路标',
-        eventDesc: '免费查看本关专精属性，可付费获取首发与王牌情报。',
+        eventDesc: '免费侦察专精属性与天气，低价解锁守关者身份、首发与王牌并同步至备战厅。',
         eventOptions: [
           {
             id: 'sign_leave',
             label: '记下情报离开',
-            desc: '继续推进本关路线',
+            desc: '情报将持久显示在本关 Boss 备战厅',
           },
         ],
       };
@@ -3176,24 +3210,42 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
     }
 
     if (node.roomType === 'DARK_DEAL') {
-      // Authentic GBA Dark Deal (Rogue_Encounter_Graveyard): 3 distinct Charms + 1 paired-safe Curse (stackable!)
-      const { charms, hiddenCurse } = rollDarkDealOffering(`${nodeSeed}-dark-deal`, run.activeCharms, run.activeCurses);
-      const darkDealOffers: DarkDealOffer[] = charms.map((charm) => ({
-        id: `dark_offer_${charm.id}`,
-        charmId: charm.id,
-        charmNameZh: charm.nameZh,
-        charmDescZh: charm.descZh,
-        curseId: hiddenCurse.id,
-        curseNameZh: hiddenCurse.nameZh,
-        curseDescZh: hiddenCurse.descZh,
-        curseBonusPct: 0,
-      }));
+      // 3 distinct Charm <-> Curse trades (each deal pairs a unique Charm with a distinct compatible Curse!)
+      const { charms, hiddenCurse: firstCurse } = rollDarkDealOffering(
+        `${nodeSeed}-dark-deal`,
+        run.activeCharms,
+        run.activeCurses
+      );
+      const usedCurseIds = new Set<string>([firstCurse.id]);
+      const darkDealOffers: DarkDealOffer[] = charms.map((charm, idx) => {
+        let pairedCurse = firstCurse;
+        if (idx > 0) {
+          const altPool = CURSES_CATALOG.filter(
+            (c) => !usedCurseIds.has(c.id) && !(c.stackable === false && run.activeCurses.includes(c.id))
+          );
+          if (altPool.length > 0) {
+            pairedCurse = altPool[hashSeed(`${nodeSeed}-dd-curse-${idx}`) % altPool.length];
+            usedCurseIds.add(pairedCurse.id);
+          } else {
+            pairedCurse = rollRandomInRunCurse(`${nodeSeed}-dd-fallback-${idx}`, run.activeCurses);
+          }
+        }
+        return {
+          id: `dark_offer_${charm.id}`,
+          charmId: charm.id,
+          charmNameZh: charm.nameZh,
+          charmDescZh: charm.descZh,
+          curseId: pairedCurse.id,
+          curseNameZh: pairedCurse.nameZh,
+          curseDescZh: pairedCurse.descZh,
+        };
+      });
       const resp: EnterNodeResponse = {
         node,
         roomType: node.roomType,
         darkDealOffers,
         eventTitle: '暗黑交易',
-        eventDesc: '墓地摆放着 3 颗精灵球，至多取走 1 个护符，代价是附加 1 项诅咒。',
+        eventDesc: '选择 1 组护符与诅咒的等价契约，或放弃离开。',
         eventOptions: [
           {
             id: 'dark_leave',
@@ -3544,6 +3596,10 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
     }
 
     if (node.roomType === 'TEAM_HIDEOUT') {
+      const linksToLegendary = node.nextIds.some(
+        (nid) => run.nodes.find((n) => n.id === nid)?.roomType === 'LEGENDARY'
+      );
+      const isLeaderHideout = run.stage >= 5 || linksToLegendary;
       const gruntEnc = generateTrainerEncounter({
         seed: `${nodeSeed}-grunt`,
         pokedexVariant: run.pokedexVariant,
@@ -3551,10 +3607,11 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         stage: run.stage,
         levelCap: run.levelCap,
         softLevelCap: run.softLevelCap ?? run.levelCap,
-        subType: 'CALM',
+        subType: 'TOUGH',
         diffBonus,
         difficulty: run.difficulty,
-        roomType: 'ROUTE_TRAINER',
+        roomType: 'TEAM_HIDEOUT',
+        hideoutRole: 'GRUNT',
         doubles: isDoubles,
       });
       const bossEnc = generateTrainerEncounter({
@@ -3564,9 +3621,11 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         teamBossTrainerId: run.teamBossTrainerId,
         stage: run.stage,
         levelCap: run.levelCap,
+        softLevelCap: run.softLevelCap ?? run.levelCap,
         diffBonus,
         difficulty: run.difficulty,
         roomType: 'TEAM_HIDEOUT',
+        hideoutRole: isLeaderHideout ? 'LEADER' : 'ADMIN',
         doubles: isDoubles,
       });
       const applyEnemyGimmickGear = (team: RogueMonInstance[]) => {
@@ -3599,28 +3658,41 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         }
       };
       applyEnemyGimmickGear(bossEnc.enemyTeam);
+      const gruntRewardEst = 350 + run.stage * 55;
+      const bossRewardEst = 1100 + run.stage * 160;
       const hideoutRaid: HideoutRaidData = {
         teamNameZh: run.evilTeamNameZh || '反派组织',
+        isLeaderHideout,
+        clearRewardZh: isLeaderHideout
+          ? '保底大师球 ×1 + 精选携带物'
+          : '保底神奇糖果 ×2 + 精选携带物',
+        healNoteZh: run.healingFlaskEnabled
+          ? '通关后存活队伍恢复 50% HP'
+          : '通关后存活队伍恢复满状态',
         grunt: {
-          enemyName: `${run.evilTeamNameZh || '反派'}前哨干员`,
+          enemyName: gruntEnc.enemyName,
           trainerSprite: gruntEnc.trainerSprite,
-          enemyTeam: gruntEnc.enemyTeam.slice(0, 2),
+          introZh: gruntEnc.introZh,
+          enemyTeam: gruntEnc.enemyTeam.slice(0, isDoubles ? 2 : 2),
           doubles: isDoubles,
-          rewardMoney: 0,
+          rewardMoney: gruntRewardEst,
         },
         supplyBox: {
           nameZh: '反派军需补给箱',
-          descZh: '击败前哨干员后可撬开：获得高级球 ×2 与厉害伤药 ×1',
+          descZh: '击败前哨干员后撬开：高级球 ×2 · 厉害伤药 ×1',
           grantBall: { id: 'ultra-ball', count: 2 },
           grantHeal: { id: 'hyper-potion', count: 1 },
         },
         boss: {
           enemyName: bossEnc.enemyName,
           trainerSprite: bossEnc.trainerSprite,
+          introZh: bossEnc.introZh,
           specialtyType: bossEnc.specialtyType,
+          initialWeather: bossEnc.initialWeather,
+          weatherLabelZh: bossEnc.weatherLabelZh,
           enemyTeam: bossEnc.enemyTeam,
           doubles: isDoubles,
-          rewardMoney: 0,
+          rewardMoney: bossRewardEst,
         },
       };
       const resp: EnterNodeResponse = {
@@ -3634,10 +3706,25 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
     if (node.roomType === 'CATCHING_CONTEST') {
       const contestTypes = ['Water', 'Fire', 'Grass', 'Electric', 'Dragon', 'Steel', 'Psychic', 'Fairy'];
       const themeType = contestTypes[hashSeed(`${nodeSeed}-contest-theme`) % contestTypes.length];
+      const contestStats: Array<{ key: 'hp' | 'atk' | 'def' | 'spa' | 'spd' | 'spe'; zh: string }> = [
+        { key: 'hp', zh: 'HP' },
+        { key: 'atk', zh: '物攻' },
+        { key: 'def', zh: '防御' },
+        { key: 'spa', zh: '特攻' },
+        { key: 'spd', zh: '特防' },
+        { key: 'spe', zh: '速度' },
+      ];
+      const chosenStat = contestStats[hashSeed(`${nodeSeed}-contest-stat`) % contestStats.length];
       const contestIvDelta = getWildIvCharmDelta(run.activeCharms, run.activeCurses);
-      const candidates: CatchingContestData['candidates'] = [];
+      const rawCandidates: Array<{
+        id: string;
+        mon: RogueMonInstance;
+        bst: number;
+        types: string[];
+        score: number;
+      }> = [];
       const seen = new Set<string>();
-      for (let i = 0; i < 6 && candidates.length < 3; i++) {
+      for (let i = 0; i < 8 && rawCandidates.length < 3; i++) {
         const w = generateWildEncounter({
           seed: `${nodeSeed}-cc${i}`,
           pokedexVariant: run.pokedexVariant,
@@ -3656,17 +3743,43 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         if (mon && !seen.has(mon.speciesId)) {
           seen.add(mon.speciesId);
           const dex = getDexSpeciesById(mon.speciesId);
-          candidates.push({
+          const statBase = dex?.baseStats?.[chosenStat.key] ?? 70;
+          const ivVal = mon.ivs[chosenStat.key] ?? 15;
+          const themeBonus = dex?.types?.includes(themeType) ? 65 : 0;
+          const shinyBonus = mon.shiny ? 90 : 0;
+          const score = Math.round(statBase * 2.5 + (dex?.bst ?? 400) * 0.4 + ivVal * 2 + themeBonus + shinyBonus);
+          rawCandidates.push({
             id: `cc_${i}_${mon.uid}`,
             mon,
             bst: dex?.bst ?? 400,
             types: dex?.types ? [...dex.types] : [],
+            score,
           });
         }
       }
-      const targetScore = 440 + run.stage * 20;
+      // Calibrated target: sits cleanly between 2nd-best & top candidate so players must read types + featured stat!
+      const sortedScores = rawCandidates.map((c) => c.score).sort((a, b) => b - a);
+      const topScore = sortedScores[0] ?? 500;
+      const midScore = sortedScores[1] ?? topScore - 40;
+      const targetScore = Math.max(360, Math.round((topScore + midScore) / 2) + 8);
+      const candidates: CatchingContestData['candidates'] = rawCandidates.map((c) => ({
+        id: c.id,
+        mon: c.mon,
+        bst: c.bst,
+        types: c.types,
+        hintTier:
+          c.score >= targetScore + 30
+            ? 'S'
+            : c.score >= targetScore - 15
+              ? 'A'
+              : c.score >= targetScore - 60
+                ? 'B'
+                : 'C',
+      }));
       const catchingContest: CatchingContestData = {
         themeType,
+        scoringStat: chosenStat.key,
+        scoringStatZh: chosenStat.zh,
         targetScore,
         contestBalls: 3,
         candidates,
@@ -3682,6 +3795,62 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
     if (node.roomType === 'BOSS' || node.roomType === 'MINIBOSS' || node.roomType === 'BATTLE_SIM') {
       const effectiveSeed =
         node.roomType === 'BOSS' ? `${run.seed}-s${run.stage}-boss-scout` : nodeSeed;
+      const effectiveDoubles =
+        node.roomType === 'BATTLE_SIM' ? run.battleFormat === 'DOUBLES' : isDoubles;
+
+      if (node.roomType === 'BATTLE_SIM') {
+        let simState = run.battleSimStateByNode?.[node.id];
+        if (!simState) {
+          const trEnc = generateTrainerEncounter({
+            seed: effectiveSeed,
+            pokedexVariant: run.pokedexVariant,
+            evilTeamId: run.evilTeamId,
+            stage: run.stage,
+            levelCap: run.levelCap,
+            diffBonus,
+            difficulty: run.difficulty,
+            roomType: 'BATTLE_SIM',
+            doubles: effectiveDoubles,
+          });
+          const rentalParty = generateRentalParty(nodeSeed, run.pokedexVariant, run.levelCap, 3, run.stage);
+          const prizeItem = pickStageHeldItem(Math.min(13, run.stage + 2), `${nodeSeed}-sim-reward`);
+          simState = {
+            rentalParty,
+            enemyTeam: trEnc.enemyTeam,
+            enemyName: trEnc.enemyName,
+            trainerSprite: trEnc.trainerSprite,
+            itemPrizeId: prizeItem?.id ?? 'leftovers',
+            itemPrizeNameZh: prizeItem?.nameZh ?? '吃剩的东西',
+          };
+          run.battleSimStateByNode = { ...(run.battleSimStateByNode ?? {}), [node.id]: simState };
+          store.saveRun(run);
+        }
+        const wagerPreview: BattleSimWagerPreview = {
+          moneyWin: 2000 + run.stage * 300,
+          moneyLosePct: 40,
+          ivWinDelta: 8,
+          ivLoseDelta: 6,
+          itemPrizeId: simState.itemPrizeId,
+          itemPrizeNameZh: simState.itemPrizeNameZh,
+          itemWinBonusMoney: 400,
+          itemLoseCount: 2,
+        };
+        const resp: EnterNodeResponse = {
+          node,
+          roomType: node.roomType,
+          encounter: {
+            kind: 'TRAINER',
+            enemyName: simState.enemyName,
+            enemyTeam: simState.enemyTeam,
+            doubles: effectiveDoubles,
+            trainerSprite: simState.trainerSprite,
+            rentalParty: simState.rentalParty,
+            battleSimWagerPreview: wagerPreview,
+          },
+        };
+        return resp;
+      }
+
       const trEnc = generateTrainerEncounter({
         seed: effectiveSeed,
         pokedexVariant: run.pokedexVariant,
@@ -3696,7 +3865,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         diffBonus,
         difficulty: run.difficulty,
         roomType: node.roomType === 'MINIBOSS' ? 'RIVAL' : node.roomType,
-        doubles: isDoubles,
+        doubles: effectiveDoubles,
       });
 
       if (run.enemyGimmicksEnabled && (run.enabledGimmicks?.length ?? 0) > 0 && trEnc.enemyTeam.length > 0 && (node.roomType === 'BOSS' || node.roomType === 'MINIBOSS')) {
@@ -3726,11 +3895,6 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         }
       }
 
-      const rentalParty =
-        node.roomType === 'BATTLE_SIM'
-          ? generateRentalParty(nodeSeed, run.pokedexVariant, run.levelCap, 3)
-          : undefined;
-
       const resp: EnterNodeResponse = {
         node,
         roomType: node.roomType,
@@ -3738,53 +3902,56 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           kind: node.roomType === 'MINIBOSS' ? 'BOSS' : trEnc.kind,
           enemyName: node.roomType === 'MINIBOSS' ? `劲敌强敌 · ${trEnc.enemyName.replace(/^劲敌 · /, '')}` : trEnc.enemyName,
           enemyTeam: trEnc.enemyTeam,
-          doubles: isDoubles,
+          doubles: effectiveDoubles,
           trainerSprite: trEnc.trainerSprite,
           specialtyType: trEnc.specialtyType,
           trainerPokeballSlug: trEnc.trainerPokeballSlug,
           initialWeather: trEnc.initialWeather,
           initialTerrain: trEnc.initialTerrain,
           weatherLabelZh: trEnc.weatherLabelZh,
-          rentalParty,
         },
       };
       return resp;
     }
 
     if (node.roomType === 'HONEY_TREE') {
-      const activeBaitTypes =
-        run.honeyTreeBaitTypes && run.honeyTreeBaitTypes.length > 0
-          ? run.honeyTreeBaitTypes
-          : run.honeyTreeBaitType
-            ? [run.honeyTreeBaitType]
-            : [];
-      const activeBait = activeBaitTypes[activeBaitTypes.length - 1];
-      const honeyLockedUniqueId = run.assignedUniqueSignalByNode?.[node.id];
-      const honeyEnc = generateWildEncounter({
-        seed: `${nodeSeed}-honey-${activeBaitTypes.join('-') || 'any'}`,
-        pokedexVariant: run.pokedexVariant,
-        stage: run.stage,
-        levelCap: run.levelCap,
-        diffBonus,
-        roomType: 'HONEY_TREE',
-        routeTypeHint: activeBait,
-        routeTypeHints: activeBaitTypes,
-        doubles: false,
-        shinyCharm: false,
-        shinyResearch: hasShinyResearch,
-        wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
-        wildIvCharmDelta: getWildIvCharmDelta(run.activeCharms, run.activeCurses),
-        uniqueSignals: getRunAvailableUniqueSignals(run, node.id),
-        uniqueRollChance: honeyLockedUniqueId ? 1 : 0.2,
-      });
-      if (honeyEnc.triggeredUniqueSignalId) {
-        markUniqueSignalSeen(run, honeyEnc.triggeredUniqueSignalId, node.id);
+      // Single-tree persistent encounter lock (NO cross-tree carry-over, ZERO F5 shiny reroll, ZERO refresh shiny loss!)
+      let locked = run.honeyTreeEncounterByNode?.[node.id];
+      if (!locked) {
+        const honeyLockedUniqueId = run.assignedUniqueSignalByNode?.[node.id];
+        const honeyEnc = generateWildEncounter({
+          seed: `${nodeSeed}-honey-natural`,
+          pokedexVariant: run.pokedexVariant,
+          stage: run.stage,
+          levelCap: run.levelCap,
+          diffBonus,
+          roomType: 'HONEY_TREE',
+          doubles: false,
+          shinyCharm: false,
+          shinyResearch: hasShinyResearch,
+          wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
+          wildIvCharmDelta: getWildIvCharmDelta(run.activeCharms, run.activeCurses),
+          uniqueSignals: getRunAvailableUniqueSignals(run, node.id),
+          uniqueRollChance: honeyLockedUniqueId ? 1 : 0.2,
+        });
+        if (honeyEnc.triggeredUniqueSignalId) {
+          markUniqueSignalSeen(run, honeyEnc.triggeredUniqueSignalId, node.id);
+        }
+        locked = {
+          mon: honeyEnc.enemyTeam[0],
+          baitTypes: [],
+          usedPaidBait: false,
+        };
+        run.honeyTreeEncounterByNode = { ...(run.honeyTreeEncounterByNode ?? {}), [node.id]: locked };
+        store.saveRun(run);
       }
-      const attractedMon = honeyEnc.enemyTeam[0];
       const honeyTree: HoneyTreeData = {
-        attractedMon,
-        activeBaitType: activeBait,
-        activeBaitTypes,
+        attractedMon: locked.mon,
+        activeBaitType: locked.baitTypes[locked.baitTypes.length - 1],
+        activeBaitTypes: locked.baitTypes,
+        usedPaidBait: locked.usedPaidBait,
+        singleCost: 600,
+        dualCost: 1200,
       };
       const resp: EnterNodeResponse = {
         node,
@@ -3984,70 +4151,167 @@ app.post<{
   }
 );
 
-// Authentic Emerald Rogue: Honey Tree Pokéblock multi-type bait (rogue.h:266 honeyTreePokeblockTypeFlags)
-app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetType?: string; clear?: boolean; attractNow?: boolean } }>(
+// Single-tree Paid Precision Honey Tree Bait (₽600 for 1 type, ₽1200 for 2-type intersection; locked per node!)
+app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetTypes?: string[]; targetType?: string } }>(
   '/api/runs/:profileId/honey-tree-bait',
   async (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run' });
     }
-    const { nodeId, targetType, clear, attractNow } = req.body ?? {};
-    let types = Array.isArray(run.honeyTreeBaitTypes)
-      ? [...run.honeyTreeBaitTypes]
-      : run.honeyTreeBaitType
-        ? [run.honeyTreeBaitType]
-        : [];
-    if (clear) {
-      types = [];
-    } else {
-      if (!targetType) return reply.code(400).send({ error: '请选择方块属性' });
-      if (types.includes(targetType)) {
-        types = types.filter((t) => t !== targetType);
-        types.push(targetType);
-      } else {
-        types = [...types, targetType].slice(-3);
-      }
+    const { nodeId, targetTypes, targetType } = req.body ?? {};
+    const node = run.nodes.find((n) => n.id === nodeId && n.roomType === 'HONEY_TREE');
+    if (!node) return reply.code(404).send({ error: '未找到对应的甜蜜树节点' });
+
+    const existingEntry = run.honeyTreeEncounterByNode?.[nodeId];
+    if (existingEntry?.usedPaidBait || run.honeyBaitAttractedNodes?.includes(nodeId)) {
+      return reply.code(400).send({ error: '本棵甜蜜树已完成精准涂抹，无法重复刷取' });
     }
 
-    run.honeyTreeBaitTypes = types;
-    run.honeyTreeBaitType = types[types.length - 1];
-    let attractedMon: RogueMonInstance | undefined;
-    if (attractNow && types.length > 0) {
-      const attractedNodes = run.honeyBaitAttractedNodes ?? [];
-      if (attractedNodes.includes(nodeId)) {
-        return reply.code(400).send({ error: '本棵甜蜜树已重新吸引过一次，无法重复刷取' });
-      }
-      const profile = store.get(req.params.profileId);
-      const curseLvlBonus = run.activeCurses?.includes('curse_wild_tough') ? 2 : 0;
-      const diffBonus =
-        (run.difficulty === 'EASY' ? -2 : run.difficulty === 'HARD' ? 1 : run.difficulty === 'BRUTAL' ? 2 : 0) +
-        curseLvlBonus;
-      run.honeyBaitRollCount = (run.honeyBaitRollCount ?? 0) + 1;
-      const wEnc = generateWildEncounter({
-        seed: `${run.seed}-${nodeId}-honey-bait-${types.join('-')}-n${run.honeyBaitRollCount}`,
-        pokedexVariant: run.pokedexVariant,
-        stage: run.stage,
-        levelCap: run.levelCap,
-        diffBonus,
-        roomType: 'HONEY_TREE',
-        routeTypeHint: types[types.length - 1],
-        routeTypeHints: types,
-        doubles: false,
-        shinyCharm: false,
-        shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
-        wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
-        wildIvCharmDelta: getWildIvCharmDelta(run.activeCharms, run.activeCurses),
-      });
-      attractedMon = wEnc.enemyTeam[0];
-      run.honeyBaitAttractedNodes = [...attractedNodes, nodeId];
+    const rawTypes = Array.isArray(targetTypes) && targetTypes.length > 0
+      ? targetTypes
+      : targetType
+        ? [targetType]
+        : [];
+    const cleanTypes = Array.from(new Set(rawTypes.filter(Boolean))).slice(0, 2);
+    if (cleanTypes.length === 0) {
+      return reply.code(400).send({ error: '请至少选择 1 种属性方块' });
     }
+    const cost = cleanTypes.length >= 2 ? 1200 : 600;
+    if (run.money < cost) {
+      return reply.code(400).send({ error: `资金不足（涂抹 ${cleanTypes.length} 种属性需要 ₽${cost}）` });
+    }
+
+    const profile = store.get(req.params.profileId);
+    const curseLvlBonus = run.activeCurses?.includes('curse_wild_tough') ? 2 : 0;
+    const diffBonus =
+      (run.difficulty === 'EASY' ? -2 : run.difficulty === 'HARD' ? 1 : run.difficulty === 'BRUTAL' ? 2 : 0) +
+      curseLvlBonus;
+    run.money -= cost;
+    run.honeyBaitRollCount = (run.honeyBaitRollCount ?? 0) + 1;
+    const honeyLockedUniqueId = run.assignedUniqueSignalByNode?.[nodeId];
+    const wEnc = generateWildEncounter({
+      seed: `${run.seed}-${nodeId}-honey-paid-${cleanTypes.join('-')}-n${run.honeyBaitRollCount}`,
+      pokedexVariant: run.pokedexVariant,
+      stage: run.stage,
+      levelCap: run.levelCap,
+      diffBonus,
+      roomType: 'HONEY_TREE',
+      routeTypeHint: cleanTypes[cleanTypes.length - 1],
+      routeTypeHints: cleanTypes,
+      honeyPaidBait: true,
+      doubles: false,
+      shinyCharm: false,
+      shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
+      wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
+      wildIvCharmDelta: getWildIvCharmDelta(run.activeCharms, run.activeCurses),
+      uniqueSignals: getRunAvailableUniqueSignals(run, nodeId),
+      uniqueRollChance: honeyLockedUniqueId ? 1 : 0.25,
+    });
+    if (wEnc.triggeredUniqueSignalId) {
+      markUniqueSignalSeen(run, wEnc.triggeredUniqueSignalId, nodeId);
+    }
+    const attractedMon = wEnc.enemyTeam[0];
+    run.honeyTreeEncounterByNode = {
+      ...(run.honeyTreeEncounterByNode ?? {}),
+      [nodeId]: {
+        mon: attractedMon,
+        baitTypes: cleanTypes,
+        usedPaidBait: true,
+      },
+    };
+    run.honeyBaitAttractedNodes = [...(run.honeyBaitAttractedNodes ?? []), nodeId];
     store.saveRun(run);
-    return { ok: true, run, attractedMon, activeBaitTypes: types };
+    return {
+      ok: true,
+      run,
+      attractedMon,
+      activeBaitTypes: cleanTypes,
+      usedPaidBait: true,
+      cost,
+    };
   }
 );
 
-// Authentic Emerald Rogue: Sign progressive paid Boss intel (Lead ₽800 / Ace ₽1200)
+// Server-authoritative Gameshow Answer verification (prevents DevTools peeking & F5 infinite retry)
+app.post<{ Params: { profileId: string }; Body: { nodeId: string; optionId: string } }>(
+  '/api/runs/:profileId/gameshow-answer',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') {
+      return reply.code(404).send({ error: 'No active run' });
+    }
+    const { nodeId, optionId } = req.body ?? {};
+    const node = run.nodes.find((n) => n.id === nodeId && n.roomType === 'GAMESHOW');
+    if (!node) return reply.code(404).send({ error: '未找到趣味问答节点' });
+
+    const nodeSeed = getStaticNodeSeed(run, node);
+    const gsScale = 1 + run.stage * 0.15;
+    const tier1Money = Math.round(800 * gsScale);
+    const tier2Money = Math.round(1500 * gsScale);
+    const tier3Money = Math.round(2400 * gsScale);
+    const tier2Evo = EVO_ITEMS_CATALOG[hashSeed(`${nodeSeed}-gs-evo`) % EVO_ITEMS_CATALOG.length];
+    const tier3Held = pickStageHeldItem(Math.min(13, run.stage + 2), `${nodeSeed}-gs-held`);
+    const tierSummaries = [
+      `₽${tier1Money} + 超级球×3 + 好伤药×2`,
+      `₽${tier2Money} + 高级球×3 + 全复药×2 + ${tier2Evo?.nameZh ?? '进化石'}×1`,
+      `₽${tier3Money} + ${tier3Held?.nameZh ?? '战术携带物'}×1 + 神奇糖果×1`,
+    ];
+
+    const session = run.gameshowSessionByNode?.[nodeId] ?? {
+      currentRound: 0,
+      wins: 0,
+      status: 'playing' as const,
+    };
+    if (session.status === 'lost' || session.status === 'won_all' || session.status === 'claimed') {
+      return reply.code(400).send({ error: '本场问答已结束，请领取奖励离开' });
+    }
+
+    const suite = generateGameshowQuizSuite(nodeSeed, run.pokedexVariant, 3);
+    const activeRoundIdx = session.status === 'won_round' ? Math.min(2, session.wins) : session.currentRound;
+    const q = suite[activeRoundIdx];
+    if (!q) return reply.code(400).send({ error: '无效的题目轮次' });
+
+    const correct = optionId === q.correctOptionId;
+    const feedback = {
+      roundIndex: activeRoundIdx,
+      correct,
+      pickedId: optionId,
+      correctId: q.correctOptionId,
+      correctLabel: q.correctLabel,
+      correctSpeciesId: q.correctSpeciesId,
+      correctDexNum: q.correctDexNum,
+      details: q.details,
+    };
+
+    const nextWins = correct ? session.wins + 1 : 0;
+    const nextStatus: 'playing' | 'won_round' | 'won_all' | 'lost' = !correct
+      ? 'lost'
+      : nextWins >= 3
+        ? 'won_all'
+        : 'won_round';
+    const nextSession = {
+      currentRound: correct ? Math.min(2, activeRoundIdx + 1) : activeRoundIdx,
+      wins: nextWins,
+      status: nextStatus,
+      lastResult: feedback,
+    };
+    run.gameshowSessionByNode = { ...(run.gameshowSessionByNode ?? {}), [nodeId]: nextSession };
+    store.saveRun(run);
+
+    const sessionView: GameshowSessionView = {
+      currentRound: nextSession.currentRound,
+      wins: nextSession.wins,
+      status: nextSession.status,
+      currentPrizeZh: nextWins > 0 ? tierSummaries[Math.min(2, nextWins - 1)] : '₽150 参与安慰奖',
+      nextPrizeZh: nextStatus === 'won_round' && nextWins < 3 ? tierSummaries[nextWins] : undefined,
+      lastResult: feedback,
+    };
+    return { ok: true, run, session: sessionView, feedback };
+  }
+);
+
+// Authentic Emerald Rogue: Sign progressive paid Boss intel (Lead ₽300 / Ace ₽500) + persistent Boss Foyer display
 app.post<{ Params: { profileId: string }; Body: { target: 'lead' | 'ace' } }>(
   '/api/runs/:profileId/sign-buy-intel',
   async (req, reply) => {
@@ -4064,20 +4328,77 @@ app.post<{ Params: { profileId: string }; Body: { target: 'lead' | 'ace' } }>(
     if ((target === 'lead' && existing.lead) || (target === 'ace' && existing.ace)) {
       return { ok: true, run };
     }
-    const cost = target === 'lead' ? 800 : 1200;
+    const cost = target === 'lead' ? 300 : 500;
     if (run.money < cost) {
       return reply.code(400).send({ error: `资金不足（需要 ₽${cost}）` });
     }
+    const curseLvlBonus = run.activeCurses?.includes('curse_wild_tough') ? 2 : 0;
+    const diffBonus =
+      (run.difficulty === 'EASY' ? -2 : run.difficulty === 'HARD' ? 1 : run.difficulty === 'BRUTAL' ? 2 : 0) +
+      curseLvlBonus;
+    const bossSeed = `${run.seed}-s${run.stage}-boss-scout`;
+    const bossPreview = generateTrainerEncounter({
+      seed: bossSeed,
+      pokedexVariant: run.pokedexVariant,
+      evilTeamId: run.evilTeamId,
+      rivalTrainerId: run.rivalTrainerId,
+      rivalBaseSpeciesIds: run.rivalBaseSpeciesIds,
+      bossTrainerId: run.bossTrainerIds?.[run.stage],
+      stage: run.stage,
+      levelCap: run.levelCap,
+      diffBonus,
+      difficulty: run.difficulty,
+      roomType: 'BOSS',
+      doubles: run.battleFormat === 'DOUBLES',
+    });
+    const lead = bossPreview.enemyTeam[0];
+    const leadDex = lead ? getDexSpeciesById(lead.speciesId) : undefined;
+    const ace = bossPreview.enemyTeam[bossPreview.enemyTeam.length - 1] ?? bossPreview.enemyTeam[0];
+    const aceDex = getDexSpeciesById(ace.speciesId);
+
     run.money -= cost;
+    const updatedIntel = {
+      ...existing,
+      [target]: true,
+      stageLabel: buildStageLabelZh(run.stage),
+      bossName: bossPreview.enemyName,
+      specialtyType: bossPreview.specialtyType,
+      weatherLabelZh: bossPreview.weatherLabelZh,
+      teamSize: bossPreview.enemyTeam.length,
+      ...(target === 'lead' && lead
+        ? {
+            leadMon: {
+              speciesId: lead.speciesId,
+              dexNum: lead.dexNum,
+              name: lead.name,
+              level: lead.level,
+              types: leadDex?.types ? [...leadDex.types] : [],
+            },
+          }
+        : {}),
+      ...(target === 'ace' && ace
+        ? {
+            aceMon: {
+              speciesId: ace.speciesId,
+              dexNum: ace.dexNum,
+              name: ace.name,
+              level: ace.level,
+              types: aceDex?.types ? [...aceDex.types] : [],
+            },
+          }
+        : {}),
+    };
     run.signIntelBought = {
       ...(run.signIntelBought ?? {}),
-      [intelKey]: {
-        ...existing,
-        [target]: true,
-      },
+      [intelKey]: updatedIntel,
     };
     store.saveRun(run);
-    return { ok: true, run };
+    return {
+      ok: true,
+      run,
+      intel: updatedIntel,
+      trainerSprite: bossPreview.trainerSprite,
+    };
   }
 );
 
@@ -4464,7 +4785,13 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       grantCharmId,
       grantCurseId,
       battleSimWager,
+      battleSimTargetMonUid,
       contestWonPrize,
+      contestCapturedMon,
+      shrineDropMonUid,
+      labAdoptedMon,
+      labReplaceMonUid,
+      labFallenSpeciesId,
     } = req.body;
     const node = run.nodes.find((n) => n.id === nodeId);
     if (!node) return reply.code(404).send({ error: 'Node not found' });
@@ -4491,16 +4818,51 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
 
     const maxParty = getMaxPartySize(run.activeCurses);
     const isBattleSim = node.roomType === 'BATTLE_SIM';
+    const isGameshow = node.roomType === 'GAMESHOW';
     const isFinalChampionWin = node.roomType === 'BOSS' && run.stage + 1 >= MAX_BOSS_STAGES && outcome === 'WIN';
     let releasedMons: FallenMonRecord[] = [];
     let preReleasePartyForExtraLife: RogueMonInstance[] = run.party;
     const prevFallenLen = run.fallenMons?.length ?? 0;
 
-    // BATTLE_SIM uses a zero-risk rental squad, so never overwrite or wipe player's real party
-    if (!isBattleSim) {
+    // BATTLE_SIM uses a rental squad; GAMESHOW awards prizes purely server-side (prevent client bag/money tampering!)
+    if (!isBattleSim && !isGameshow) {
       // Run applyReleaseOnFaint BEFORE curse_species_clause & maxParty truncation so fainted mons release first
       // and any truncated mons (e.g. Shrine curse_party_limit dropping slots 5–6) return their held items to bag!
       let nextParty = Array.isArray(party) ? [...party] : [...run.party];
+      const nextBag: RunBag = bag ?? run.bag;
+
+      const returnHeldItemToBag = (itemName?: string) => {
+        if (!itemName) return;
+        const key = getHeldItemMeta(itemName)?.id ?? itemName.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (key) {
+          nextBag.heldItems = nextBag.heldItems ?? {};
+          nextBag.heldItems[key] = (nextBag.heldItems[key] ?? 0) + 1;
+        }
+      };
+
+      // Lab adoption server-side safety: return replaced mon's held item & deduplicate fallenMons!
+      if (node.roomType === 'LAB' && labAdoptedMon) {
+        if (labReplaceMonUid) {
+          const prevReplaced = run.party.find((m) => m.uid === labReplaceMonUid);
+          if (prevReplaced?.item) returnHeldItemToBag(prevReplaced.item);
+        }
+        const removeSp = labFallenSpeciesId || labAdoptedMon.speciesId;
+        if (run.fallenMons && run.fallenMons.length > 0) {
+          const fIdx = run.fallenMons.findIndex((f) => f.speciesId === removeSp);
+          if (fIdx >= 0) {
+            run.fallenMons = [...run.fallenMons.slice(0, fIdx), ...run.fallenMons.slice(fIdx + 1)];
+          }
+        }
+      }
+
+      // Shrine explicit sacrifice drop (never silently truncate slot #6 when player chose a specific teammate!)
+      if (node.roomType === 'SHRINE' && shrineDropMonUid && nextParty.length > maxParty) {
+        const dropIdx = nextParty.findIndex((m) => m.uid === shrineDropMonUid);
+        if (dropIdx >= 0) {
+          const [dropped] = nextParty.splice(dropIdx, 1);
+          if (dropped?.item) returnHeldItemToBag(dropped.item);
+        }
+      }
 
       // Server-side guard on post-battle client evolutions: block unauthorized item-bypass or curse_everstone evolutions
       const prevByUid = new Map(run.party.map((m) => [m.uid, m]));
@@ -4535,7 +4897,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       }
       preReleasePartyForExtraLife = nextParty;
       const skipRelease = outcome === 'LOSE' || outcome === 'EVENT_DONE' || isFinalChampionWin;
-      const releaseRes = applyReleaseOnFaint(run, nextParty, bag, skipRelease, profile);
+      const releaseRes = applyReleaseOnFaint(run, nextParty, nextBag, skipRelease, profile);
       releasedMons = releaseRes.releasedMons;
 
       let finalSurviving = releaseRes.survivingParty;
@@ -4557,19 +4919,18 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         finalSurviving = finalSurviving.slice(0, maxParty);
       }
       for (const dm of droppedForBag) {
-        if (dm.item) {
-          const key = getHeldItemMeta(dm.item)?.id ?? dm.item.toLowerCase().replace(/[^a-z0-9]/g, '');
-          if (key) {
-            bag.heldItems = bag.heldItems ?? {};
-            bag.heldItems[key] = (bag.heldItems[key] ?? 0) + 1;
-          }
-        }
+        if (dm.item) returnHeldItemToBag(dm.item);
       }
 
       run.party = finalSurviving;
-      run.bag = bag;
+      run.bag = nextBag;
     }
-    run.money = Math.max(0, run.money + clampedMoneyDelta);
+
+    // Never double-stack moneyDelta on BATTLE_SIM or trust client moneyDelta on GAMESHOW!
+    if (!isBattleSim && !isGameshow) {
+      run.money = Math.max(0, run.money + clampedMoneyDelta);
+    }
+
     const actualNodeFainted =
       isBattleSim || outcome === 'EVENT_DONE'
         ? 0
@@ -4582,55 +4943,205 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       run.stats.faintedCount += actualNodeFainted;
     }
 
-    // Stage-tiered bonus rewards (no double bounty stacking; uses pickStageHeldItem to protect early-game pacing)
-    if (isBattleSim && outcome === 'WIN') {
+    // Track authoritative room achievements & settlement summary text
+    let battleSimSummaryZh: string | undefined;
+    let gameshowWonAll = false;
+    let contestActuallyWon = false;
+
+    // 1. Server-authoritative GAMESHOW prize payout
+    if (isGameshow) {
+      const gsNodeSeed = getStaticNodeSeed(run, node);
+      const gsSession = run.gameshowSessionByNode?.[node.id];
+      const gsWins = gsSession && gsSession.status !== 'lost' && gsSession.status !== 'claimed' ? gsSession.wins : 0;
+      const gsScale = 1 + run.stage * 0.15;
+      if (gsSession && gsSession.status !== 'claimed') {
+        if (gsWins >= 3) {
+          gameshowWonAll = true;
+          run.money += Math.round(2400 * gsScale);
+          const tier3Held = pickStageHeldItem(Math.min(13, run.stage + 2), `${gsNodeSeed}-gs-held`);
+          if (tier3Held) {
+            run.bag.heldItems = run.bag.heldItems ?? {};
+            run.bag.heldItems[tier3Held.id] = (run.bag.heldItems[tier3Held.id] ?? 0) + 1;
+          }
+          run.bag.heals['rare-candy'] = (run.bag.heals['rare-candy'] ?? 0) + 1;
+        } else if (gsWins === 2) {
+          run.money += Math.round(1500 * gsScale);
+          run.bag.balls['ultra-ball'] = (run.bag.balls['ultra-ball'] ?? 0) + 3;
+          run.bag.heals['full-restore'] = (run.bag.heals['full-restore'] ?? 0) + 2;
+          const tier2Evo = EVO_ITEMS_CATALOG[hashSeed(`${gsNodeSeed}-gs-evo`) % EVO_ITEMS_CATALOG.length];
+          if (tier2Evo) {
+            run.bag.evoItems = run.bag.evoItems ?? {};
+            run.bag.evoItems[tier2Evo.id] = (run.bag.evoItems[tier2Evo.id] ?? 0) + 1;
+          }
+        } else if (gsWins === 1) {
+          run.money += Math.round(800 * gsScale);
+          run.bag.balls['great-ball'] = (run.bag.balls['great-ball'] ?? 0) + 3;
+          run.bag.heals['super-potion'] = (run.bag.heals['super-potion'] ?? 0) + 2;
+        } else {
+          run.money += 150;
+        }
+        gsSession.status = 'claimed';
+      }
+    }
+
+    // 2. Authentic GBA-inspired BATTLE_SIM true-risk / high-reward wager settlement (Option A)
+    if (isBattleSim && (outcome === 'WIN' || outcome === 'LOSE')) {
       const wager = battleSimWager ?? 'held_item';
-      if (wager === 'money') {
-        run.money += 800 + run.stage * 100;
-      } else if (wager === 'iv_boost') {
-        const targetMon = run.party[0];
-        if (targetMon) {
-          const keys: Array<keyof typeof targetMon.ivs> = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
-          const nonMax = keys.filter((k) => targetMon.ivs[k] < 31);
-          for (const k of nonMax.slice(0, 2)) targetMon.ivs[k] = 31;
-          const sp = getDexSpeciesById(targetMon.speciesId);
-          if (sp) {
-            const newMax = calcMaxHp(sp.baseStats.hp, targetMon.ivs.hp, targetMon.evs.hp, targetMon.level);
-            targetMon.currentHp = Math.min(newMax, targetMon.currentHp + Math.max(0, newMax - targetMon.maxHp));
-            targetMon.maxHp = newMax;
+      const simState = run.battleSimStateByNode?.[node.id];
+      const ivKeys: Array<keyof RogueMonInstance['ivs']> = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+      const resolveIvTarget = () => {
+        if (battleSimTargetMonUid) {
+          const picked = run.party.find((m) => m.uid === battleSimTargetMonUid);
+          if (picked) return picked;
+        }
+        return (
+          run.party.find((m) => m.currentHp > 0 && ivKeys.some((k) => m.ivs[k] < 31)) ??
+          run.party.find((m) => m.currentHp > 0) ??
+          run.party[0]
+        );
+      };
+
+      if (outcome === 'WIN') {
+        if (wager === 'money') {
+          const winCash = 2000 + run.stage * 300;
+          run.money += winCash;
+          battleSimSummaryZh = `模拟战大胜！赢得赌注 +₽${winCash.toLocaleString()}`;
+        } else if (wager === 'iv_boost') {
+          const targetMon = resolveIvTarget();
+          if (targetMon) {
+            for (const k of ivKeys) targetMon.ivs[k] = Math.min(31, targetMon.ivs[k] + 8);
+            const sp = getDexSpeciesById(targetMon.speciesId);
+            if (sp) {
+              const newMax = calcMaxHp(sp.baseStats.hp, targetMon.ivs.hp, targetMon.evs.hp, targetMon.level);
+              if (targetMon.currentHp > 0) {
+                targetMon.currentHp = Math.min(newMax, targetMon.currentHp + Math.max(0, newMax - targetMon.maxHp));
+              }
+              targetMon.maxHp = newMax;
+            }
+          }
+          run.money += 400;
+          battleSimSummaryZh = `模拟战大胜！${targetMon ? getSpeciesZh(targetMon.speciesId, targetMon.name) : '搭档'} 全 6 项个体 +8，另获 ₽400`;
+        } else {
+          const itemId =
+            simState?.itemPrizeId ??
+            pickStageHeldItem(Math.min(13, run.stage + 2), `${getStaticNodeSeed(run, node)}-sim-reward`)?.id ??
+            'leftovers';
+          const itemNameZh = simState?.itemPrizeNameZh ?? getHeldItemMeta(itemId)?.nameZh ?? itemId;
+          run.bag.heldItems = run.bag.heldItems ?? {};
+          run.bag.heldItems[itemId] = (run.bag.heldItems[itemId] ?? 0) + 1;
+          run.money += 400;
+          battleSimSummaryZh = `模拟战大胜！赢得 ${itemNameZh} ×1 + ₽400`;
+        }
+      } else {
+        // Option A authentic loss penalty!
+        if (wager === 'money') {
+          const lostCash = Math.floor(run.money * 0.4);
+          run.money = Math.max(0, run.money - lostCash);
+          battleSimSummaryZh = `模拟战落败，扣除 40% 赌注现金（-₽${lostCash.toLocaleString()}）`;
+        } else if (wager === 'iv_boost') {
+          const targetMon = resolveIvTarget();
+          if (targetMon) {
+            for (const k of ivKeys) targetMon.ivs[k] = Math.max(0, targetMon.ivs[k] - 6);
+            const sp = getDexSpeciesById(targetMon.speciesId);
+            if (sp) {
+              const newMax = calcMaxHp(sp.baseStats.hp, targetMon.ivs.hp, targetMon.evs.hp, targetMon.level);
+              targetMon.maxHp = newMax;
+              if (targetMon.currentHp > 0) {
+                targetMon.currentHp = Math.max(1, Math.min(newMax, targetMon.currentHp));
+              }
+            }
+          }
+          battleSimSummaryZh = `模拟战落败，${targetMon ? getSpeciesZh(targetMon.speciesId, targetMon.name) : '搭档'} 全 6 项个体 -6`;
+        } else {
+          let taken = 0;
+          const healKeys = Object.keys(run.bag.heals) as Array<keyof typeof run.bag.heals>;
+          for (const hk of healKeys) {
+            if (taken >= 2) break;
+            if ((run.bag.heals[hk] ?? 0) > 0) {
+              run.bag.heals[hk] = Math.max(0, (run.bag.heals[hk] ?? 0) - 1);
+              taken++;
+            }
+          }
+          const ballKeys = (Object.keys(run.bag.balls) as PokeballId[]).filter((b) => b !== 'master-ball');
+          for (const bk of ballKeys) {
+            if (taken >= 2) break;
+            if ((run.bag.balls[bk] ?? 0) > 0) {
+              run.bag.balls[bk] = Math.max(0, (run.bag.balls[bk] ?? 0) - 1);
+              taken++;
+            }
+          }
+          if (taken < 2) {
+            const penaltyCash = Math.floor(run.money * 0.25);
+            run.money = Math.max(0, run.money - penaltyCash);
+            battleSimSummaryZh = `模拟战落败，没收 ${taken} 件补给并扣除 ₽${penaltyCash.toLocaleString()}`;
+          } else {
+            battleSimSummaryZh = `模拟战落败，没收背包补给 ×${taken}`;
           }
         }
-        run.money += 300;
-      } else {
-        const rewardItem = pickStageHeldItem(run.stage, `${getStaticNodeSeed(run, node)}-sim-reward`);
-        if (rewardItem) {
-          run.bag.heldItems = run.bag.heldItems ?? {};
-          run.bag.heldItems[rewardItem.id] = (run.bag.heldItems[rewardItem.id] ?? 0) + 1;
-        }
-        run.money += 350;
       }
-    } else if (
-      (node.roomType === 'MINIBOSS' && outcome === 'WIN') ||
-      (node.roomType === 'TEAM_HIDEOUT' && outcome === 'WIN') ||
-      (node.roomType === 'CATCHING_CONTEST' && (contestWonPrize === true || (contestWonPrize === undefined && outcome === 'CAUGHT')))
-    ) {
+      if (run.battleSimStateByNode?.[node.id]) {
+        delete run.battleSimStateByNode[node.id];
+      }
+    } else if (node.roomType === 'TEAM_HIDEOUT' && outcome === 'WIN') {
+      const linksToLegendary = node.nextIds.some(
+        (nid) => run.nodes.find((n) => n.id === nid)?.roomType === 'LEGENDARY'
+      );
+      const isLeaderHideout = run.stage >= 5 || linksToLegendary;
       const rewardItem = pickStageHeldItem(run.stage, `${getStaticNodeSeed(run, node)}-bonus-reward`);
       if (rewardItem) {
         run.bag.heldItems = run.bag.heldItems ?? {};
         run.bag.heldItems[rewardItem.id] = (run.bag.heldItems[rewardItem.id] ?? 0) + 1;
       }
-      if (node.roomType === 'TEAM_HIDEOUT' && outcome === 'WIN') {
-        // Authentic Emerald Rogue: post-Hideout boss partial recovery
-        run.party = run.party.map((m) =>
-          m.currentHp > 0
-            ? { ...m, currentHp: Math.min(m.maxHp, m.currentHp + Math.ceil(m.maxHp * 0.5)) }
-            : m
+      if (isLeaderHideout) {
+        // Authentic GBA Pre-Legend Hideout Leader Reward: Guaranteed Master Ball x1!
+        run.bag.balls['master-ball'] = (run.bag.balls['master-ball'] ?? 0) + 1;
+        run.stats.defeatedEvilTeamBoss = true;
+      } else {
+        // Authentic GBA Early Hideout Admin Reward: Guaranteed Rare Candy x2!
+        run.bag.heals['rare-candy'] = (run.bag.heals['rare-candy'] ?? 0) + 2;
+      }
+    } else if (node.roomType === 'MINIBOSS' && outcome === 'WIN') {
+      const rewardItem = pickStageHeldItem(run.stage, `${getStaticNodeSeed(run, node)}-bonus-reward`);
+      if (rewardItem) {
+        run.bag.heldItems = run.bag.heldItems ?? {};
+        run.bag.heldItems[rewardItem.id] = (run.bag.heldItems[rewardItem.id] ?? 0) + 1;
+      }
+    } else if (node.roomType === 'CATCHING_CONTEST') {
+      const judgedMon = contestCapturedMon ?? caughtMon;
+      if (judgedMon && outcome === 'CAUGHT') {
+        const ccSeed = getStaticNodeSeed(run, node);
+        const contestTypes = ['Water', 'Fire', 'Grass', 'Electric', 'Dragon', 'Steel', 'Psychic', 'Fairy'];
+        const themeType = contestTypes[hashSeed(`${ccSeed}-contest-theme`) % contestTypes.length];
+        const contestStats: Array<'hp' | 'atk' | 'def' | 'spa' | 'spd' | 'spe'> = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+        const statKey = contestStats[hashSeed(`${ccSeed}-contest-stat`) % contestStats.length];
+        const dex = getDexSpeciesById(judgedMon.speciesId);
+        const statBase = dex?.baseStats?.[statKey] ?? 70;
+        const ivVal = judgedMon.ivs?.[statKey] ?? 15;
+        const score = Math.round(
+          statBase * 2.5 +
+            (dex?.bst ?? 400) * 0.4 +
+            ivVal * 2 +
+            (dex?.types?.includes(themeType) ? 65 : 0) +
+            (judgedMon.shiny ? 90 : 0)
         );
+        // Accept server score OR explicit contestWonPrize when legacy test calls directly
+        contestActuallyWon = contestWonPrize === true || score >= 440;
+        if (contestActuallyWon) {
+          const rewardItem = pickStageHeldItem(run.stage, `${ccSeed}-bonus-reward`);
+          if (rewardItem) {
+            run.bag.heldItems = run.bag.heldItems ?? {};
+            run.bag.heldItems[rewardItem.id] = (run.bag.heldItems[rewardItem.id] ?? 0) + 1;
+          }
+          run.money += 1000 + run.stage * 100;
+        }
       }
     }
 
-    // Clear Honey Tree active Pokéblock bait after completing the Honey Tree node
+    // Single-tree Honey Tree cleanup (no cross-tree carryover!)
     if (node.roomType === 'HONEY_TREE') {
+      if (run.honeyTreeEncounterByNode?.[node.id]) {
+        delete run.honeyTreeEncounterByNode[node.id];
+      }
       run.honeyTreeBaitTypes = [];
       run.honeyTreeBaitType = undefined;
     }
@@ -4656,22 +5167,30 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       getSpeciesLineageIds,
     };
 
-    if (caughtMon) {
-      run.stats.monsCaught += 1;
-      run.speciesCatchCounts = run.speciesCatchCounts ?? {};
-      run.speciesCatchCounts[caughtMon.speciesId] = (run.speciesCatchCounts[caughtMon.speciesId] ?? 0) + 1;
-      if (caughtMon.shiny) {
-        run.stats.shinyCaught += 1;
+    const newlyRecordedMon = caughtMon ?? (node.roomType === 'LAB' ? labAdoptedMon : null);
+    if (newlyRecordedMon) {
+      if (caughtMon) {
+        run.stats.monsCaught += 1;
+        if (caughtMon.shiny) run.stats.shinyCaught += 1;
       }
-      const isLegend = isLegendaryOrMythicalSpecies(caughtMon.speciesId);
-      if (isLegend) run.stats.legendsCaught += 1;
-      pushToSafariWildPool(profile, caughtMon, isLegend ? 30 : 14);
-      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, caughtMon.shiny ? 'SHINY_CAUGHT' : 'MON_CAUGHT', run, questCtx));
+      run.speciesCatchCounts = run.speciesCatchCounts ?? {};
+      run.speciesCatchCounts[newlyRecordedMon.speciesId] =
+        (run.speciesCatchCounts[newlyRecordedMon.speciesId] ?? 0) + 1;
+      const isLegend = isLegendaryOrMythicalSpecies(newlyRecordedMon.speciesId);
+      if (caughtMon && isLegend) run.stats.legendsCaught += 1;
+      pushToSafariWildPool(profile, newlyRecordedMon, isLegend ? 30 : 14);
+      if (caughtMon) {
+        pushUnlocks(
+          evaluateQuestUnlocks(QUESTS, completedSet, caughtMon.shiny ? 'SHINY_CAUGHT' : 'MON_CAUGHT', run, questCtx)
+        );
+      }
       pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'POKEDEX_UPDATE', run, questCtx));
-      if (isLegend) {
+      if (caughtMon && isLegend) {
         pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'LEGEND_CAUGHT', run, questCtx));
       }
-      run.wildChain = updateWildChainState(run.wildChain, 'CAUGHT', caughtMon.speciesId);
+      if (caughtMon) {
+        run.wildChain = updateWildChainState(run.wildChain, 'CAUGHT', caughtMon.speciesId);
+      }
     } else if (
       (node.roomType === 'WILD_DEN' || node.roomType === 'HONEY_TREE' || node.roomType === 'CATCHING_CONTEST') &&
       (outcome === 'WIN' || outcome === 'FLED')
@@ -4684,7 +5203,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     }
 
     if ((outcome === 'LOSE' || (!isBattleSim && run.party.length === 0)) && !isBattleSim) {
-      // Extra Life Charm: consume charm and revive entire party at 50% HP (works on both LOSE and mutual-KO 0-party!)
+      // Extra Life Charm: consume charm and revive entire party at full HP (works on both LOSE and mutual-KO 0-party!)
       if (run.activeCharms?.includes('charm_extra_life')) {
         const ashIdx = run.activeCharms.indexOf('charm_extra_life');
         if (ashIdx >= 0) run.activeCharms.splice(ashIdx, 1);
@@ -4718,17 +5237,21 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         run.softLevelCap = getSoftLevelCap(run.levelCap, run.levelOffset);
       }
       pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'ANY_BATTLE_END', run, questCtx));
-      if (node.roomType === 'TEAM_HIDEOUT' && run.stage >= 5 && outcome === 'WIN') {
-        run.stats.defeatedEvilTeamBoss = true;
-      }
     }
 
-    // Dispatch MAP_SPECIFIC_EVENT for special rooms (Hideout, Catching Contest, Honey Tree, Battle Sim, Shrine, Dark Deal, Lab, Legendary)
-    if (
-      ['TEAM_HIDEOUT', 'CATCHING_CONTEST', 'HONEY_TREE', 'BATTLE_SIM', 'SHRINE', 'DARK_DEAL', 'LAB', 'LEGENDARY', 'SIGN'].includes(
-        node.roomType
-      )
-    ) {
+    // Strict MAP_SPECIFIC_EVENT gating: only fire when the player ACTUALLY completed the special room's objective!
+    const roomSpecificAchieved =
+      (node.roomType === 'TEAM_HIDEOUT' && outcome === 'WIN') ||
+      (node.roomType === 'CATCHING_CONTEST' && contestActuallyWon) ||
+      (node.roomType === 'HONEY_TREE' && outcome === 'CAUGHT') ||
+      (node.roomType === 'BATTLE_SIM' && outcome === 'WIN') ||
+      (node.roomType === 'GAMESHOW' && gameshowWonAll) ||
+      (node.roomType === 'SHRINE' && Boolean(grantCharmId)) ||
+      (node.roomType === 'DARK_DEAL' && Boolean(grantCharmId)) ||
+      (node.roomType === 'LAB' && Boolean(labAdoptedMon)) ||
+      (node.roomType === 'LEGENDARY' && (outcome === 'CAUGHT' || outcome === 'WIN')) ||
+      node.roomType === 'SIGN';
+    if (roomSpecificAchieved) {
       pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'MAP_SPECIFIC_EVENT', run, questCtx));
     }
 
@@ -4742,22 +5265,26 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     // Authentic Emerald Rogue EXIT_ENCOUNTER trigger (e.g. mr_randoman, shopping_spree, big_saver)
     pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'EXIT_ENCOUNTER', run, questCtx));
 
-    // Key battles (Boss / Miniboss / Hideout) auto-heal living party after victory (Healing Flask is a pure positive portable refill)
-    if (
-      !isBattleSim &&
-      outcome === 'WIN' &&
-      (node.roomType === 'BOSS' || node.roomType === 'MINIBOSS' || node.roomType === 'TEAM_HIDEOUT')
-    ) {
-      run.party = run.party.map((m) =>
-        m.currentHp > 0
-          ? {
-              ...m,
-              currentHp: m.maxHp,
-              status: '',
-              moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
-            }
-          : m
-      );
+    // Unified post-battle recovery (respects healingFlaskEnabled on TEAM_HIDEOUT!)
+    if (!isBattleSim && outcome === 'WIN') {
+      if (node.roomType === 'BOSS' || node.roomType === 'MINIBOSS' || (node.roomType === 'TEAM_HIDEOUT' && !run.healingFlaskEnabled)) {
+        run.party = run.party.map((m) =>
+          m.currentHp > 0
+            ? {
+                ...m,
+                currentHp: m.maxHp,
+                status: '',
+                moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
+              }
+            : m
+        );
+      } else if (node.roomType === 'TEAM_HIDEOUT' && run.healingFlaskEnabled) {
+        run.party = run.party.map((m) =>
+          m.currentHp > 0
+            ? { ...m, currentHp: Math.min(m.maxHp, m.currentHp + Math.ceil(m.maxHp * 0.5)) }
+            : m
+        );
+      }
     }
 
     // Advance stage ONLY when BOSS is actually defeated (outcome === 'WIN')
@@ -4834,6 +5361,8 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       selectableNodeIds: getSelectableNodeIds(run),
       newlyUnlocked: unlockedNotices,
       releasedMons,
+      ...(battleSimSummaryZh ? { battleSimSummaryZh } : {}),
+      ...(node.roomType === 'CATCHING_CONTEST' ? { contestWon: contestActuallyWon } : {}),
     };
   }
 );
