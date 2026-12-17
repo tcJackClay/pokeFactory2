@@ -1,0 +1,300 @@
+import { useEffect, useState } from 'react';
+import { getDexSpeciesById } from '@rogue/battle-adapter';
+import { getCampaignById, getMaxPartySize } from '@rogue/core';
+import type { PlayerProfile, RunState, VictoryLapDifficulty } from '@rogue/shared';
+import { Crown, Flame, ShieldAlert, Sparkles } from 'lucide-react';
+import { BattleArena, type BattleFinishPayload } from './BattleArena';
+import { PokemonSprite } from './PokemonSprite';
+import { TrainerAvatar } from './TrainerAvatar';
+
+const DIFF_LABEL_ZH: Record<VictoryLapDifficulty, string> = {
+  EASY: '轻松',
+  AVERAGE: '标准',
+  HARD: '困难',
+  BRUTAL: '残酷',
+};
+
+interface VictoryLapArenaProps {
+  profile: PlayerProfile;
+  run: RunState;
+  onRunAndProfileUpdated: (run: RunState, profile?: PlayerProfile) => void;
+}
+
+/**
+ * Authentic GBA Victory Lap back-to-back gauntlet with 100% real cleared player opponents:
+ * - Zero between-battle team editing, zero reststop/staging buttons
+ * - Brief 2.5s VS Matchup Card (tap anywhere to start immediately) showing real player card + 6 open sprites
+ * - Seamless transition directly into the next battle until defeat or in-battle forfeit
+ */
+export function VictoryLapArena({
+  profile,
+  run,
+  onRunAndProfileUpdated,
+}: VictoryLapArenaProps) {
+  const vl = run.victoryLap;
+  const opponent = vl?.currentOpponent ?? null;
+  const [phase, setPhase] = useState<'VS_CARD' | 'BATTLE'>('VS_CARD');
+  const [reporting, setReporting] = useState(false);
+  const [countdownMs, setCountdownMs] = useState(2500);
+
+  const matchKey = opponent ? `${opponent.matchNumber}-${opponent.championId}` : 'none';
+
+  useEffect(() => {
+    if (!opponent) return;
+    setPhase('VS_CARD');
+    setCountdownMs(2500);
+  }, [matchKey]);
+
+  useEffect(() => {
+    if (phase !== 'VS_CARD' || !opponent || reporting) return;
+    const started = Date.now();
+    const timer = window.setInterval(() => {
+      const elapsed = Date.now() - started;
+      const remaining = Math.max(0, 2500 - elapsed);
+      setCountdownMs(remaining);
+      if (remaining <= 0) {
+        window.clearInterval(timer);
+        setPhase('BATTLE');
+      }
+    }, 50);
+    return () => window.clearInterval(timer);
+  }, [phase, opponent, reporting, matchKey]);
+
+  if (!vl || !opponent) return null;
+
+  const handleBattleFinish = async (payload: BattleFinishPayload) => {
+    if (reporting) return;
+    setReporting(true);
+    try {
+      const outcome: 'WIN' | 'LOSE' | 'FLED' =
+        payload.outcome === 'WIN' ? 'WIN' : payload.outcome === 'FLED' ? 'FLED' : 'LOSE';
+      const res = await fetch(`/api/runs/${profile.id}/victory-lap/report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          outcome,
+          party: payload.syncedParty,
+          bag: payload.bag,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          run: RunState;
+          profile?: PlayerProfile;
+        };
+        onRunAndProfileUpdated(data.run, data.profile);
+      }
+    } finally {
+      setReporting(false);
+    }
+  };
+
+  if (phase === 'VS_CARD' || reporting) {
+    const progressPct = Math.max(0, Math.min(100, ((2500 - countdownMs) / 2500) * 100));
+    const livingCount = run.party.filter((m) => m.currentHp > 0).length;
+    const isNoHealCurse = run.activeCurses?.includes('curse_no_battle_heal');
+    const isEnduranceMode = vl.streak >= 15;
+
+    return (
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => {
+          if (!reporting) setPhase('BATTLE');
+        }}
+        onKeyDown={(e) => {
+          if (!reporting && (e.key === 'Enter' || e.key === ' ')) setPhase('BATTLE');
+        }}
+        className="flex h-full cursor-pointer flex-col justify-between gap-3 p-3 text-[var(--wf-ink)] select-none"
+      >
+        {/* Top Victory Lap Progress Header */}
+        <div className="wf-panel flex items-center justify-between gap-2 px-3.5 py-2.5">
+          <div className="flex items-center gap-2">
+            <span className="wf-keep-white inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#f59e0b] to-[#ea580c] px-2.5 py-0.5 text-[11px] font-black text-white">
+              <Crown className="h-3 w-3" />
+              胜利圈 · 第 {opponent.matchNumber} 战
+            </span>
+            <span className="rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[10px] font-black text-[var(--wf-ink-muted)]">
+              {DIFF_LABEL_ZH[vl.difficulty]}榜
+            </span>
+          </div>
+          <div className="font-pixel-num flex items-center gap-1 text-xs font-black text-[#d97706]">
+            <Flame className="h-3.5 w-3.5" />
+            <span>{vl.streak} 连胜</span>
+          </div>
+        </div>
+
+        {/* Milestone / Cycle Sweep Notices */}
+        {(vl.milestoneNotice || vl.cycleResetNotice) && (
+          <div className="space-y-1.5">
+            {vl.milestoneNotice && (
+              <div className="wf-panel !border-[#f59e0b] bg-[#fffbeb] px-3 py-2 text-center text-xs font-black text-[#b45309]">
+                {vl.milestoneNotice}
+              </div>
+            )}
+            {vl.cycleResetNotice && (
+              <div className="wf-panel !border-[#1fc3b3] bg-[#ecfdf5] px-3 py-2 text-center text-xs font-black text-[#0f766e]">
+                {vl.cycleResetNotice}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Center Real-Player Opponent VS Card (1.A: Open 6 Sprites, Hidden Moves & Held Items) */}
+        <div
+          className={`wf-panel relative flex flex-1 flex-col items-center justify-center gap-3 overflow-hidden p-4 text-center ${
+            opponent.isMilestoneBoss
+              ? '!border-[#f59e0b] ring-2 ring-[#f59e0b]/35'
+              : opponent.isSelfMirror
+                ? '!border-[#8b5cf6] ring-2 ring-[#8b5cf6]/30'
+                : ''
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
+            {opponent.isMilestoneBoss && (
+              <span className="wf-keep-white inline-flex items-center gap-1 rounded-full bg-[#f59e0b] px-2.5 py-0.5 text-[10.5px] font-black text-white">
+                <Crown className="h-3 w-3" />
+                里程碑王者点名
+              </span>
+            )}
+            {opponent.isSelfMirror && (
+              <span className="wf-keep-white inline-flex items-center gap-1 rounded-full bg-[#7c3aed] px-2.5 py-0.5 text-[10.5px] font-black text-white">
+                <Sparkles className="h-3 w-3" />
+                时空镜像 · 曾经的自己
+              </span>
+            )}
+            {opponent.isCrossDifficulty && (
+              <span className="rounded-full bg-[#e11d48]/15 px-2.5 py-0.5 text-[10.5px] font-black text-[#e11d48]">
+                跨阶强敌 · {DIFF_LABEL_ZH[opponent.sourceDifficulty]}冠军
+              </span>
+            )}
+            {!opponent.isSelfMirror && !opponent.isCrossDifficulty && (
+              <span className="rounded-full bg-[#1fc3b3]/15 px-2.5 py-0.5 text-[10.5px] font-black text-[#0f766e]">
+                全服真实冠军 · {getCampaignById(opponent.campaignId).nameZh}
+              </span>
+            )}
+          </div>
+
+          <TrainerAvatar
+            sprite={opponent.trainerSprite}
+            alt={opponent.nickname}
+            variant="boss"
+            className="h-24 w-24"
+          />
+
+          <div>
+            <h2 className="text-xl font-black tracking-tight text-[var(--wf-ink)]">
+              {opponent.nickname}
+            </h2>
+            <p className="font-pixel-num mt-0.5 text-[11px] font-bold text-[var(--wf-ink-muted)]">
+              {DIFF_LABEL_ZH[opponent.sourceDifficulty]}难度通关 · 历史最高 {opponent.bestStreak} 连胜 · 评分{' '}
+              {opponent.score.toLocaleString()}
+            </p>
+          </div>
+
+          {/* 1.A: 6 Open Pokémon Sprites (Moves & Held Items intentionally hidden) */}
+          <div className="w-full border-t border-[var(--wf-border-card)] pt-3">
+            <div className="mb-1.5 text-[10px] font-black text-[var(--wf-ink-muted)]">
+              对手名人堂阵容（招式与携带道具隐藏）
+            </div>
+            <div className="grid grid-cols-6 gap-1">
+              {opponent.partySpeciesIds.slice(0, 6).map((spId, idx) => {
+                const isShiny = Boolean(opponent.partyShinyFlags?.[idx]);
+                return (
+                  <div
+                    key={`${spId}-${idx}`}
+                    className="relative flex h-12 items-center justify-center rounded-xl bg-[var(--wf-bg-card)]"
+                  >
+                    <PokemonSprite
+                      speciesId={spId}
+                      dexNum={getDexSpeciesById(spId)?.num || undefined}
+                      shiny={isShiny}
+                      variant="sky-gen9"
+                      className="h-11 w-11 object-contain"
+                    />
+                    {isShiny && (
+                      <span className="absolute right-0.5 top-0.5 text-[9px] text-[#f59e0b]">★</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Active Rules / Team Status Strip */}
+          <div className="flex flex-wrap items-center justify-center gap-2 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+            <span>
+              我方存活 <strong className="font-pixel-num text-[#0f9d8e]">{livingCount}/{run.party.length}</strong>
+            </span>
+            {isNoHealCurse && (
+              <span className="inline-flex items-center gap-0.5 text-[#e11d48]">
+                <ShieldAlert className="h-3 w-3" />
+                战中禁药生效
+              </span>
+            )}
+            {isEnduranceMode && (
+              <span className="text-[#d97706]">极限耐力期（战后不回血）</span>
+            )}
+          </div>
+        </div>
+
+        {/* Auto-advance Countdown Bar (Zero extra staging buttons; tap card to skip) */}
+        <div className="wf-panel overflow-hidden px-3.5 py-2.5 text-center">
+          <div className="text-xs font-black text-[var(--wf-ink)]">
+            {reporting ? '正在同步战果与匹配下一位冠军…' : '即将开战 · 轻点任意处立即进入'}
+          </div>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#1fc3b3] to-[#f59e0b] transition-all duration-75"
+              style={{ width: `${reporting ? 100 : progressPct}%` }}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const canDoubles =
+    run.battleFormat === 'DOUBLES' &&
+    opponent.enemyTeam.length >= 2 &&
+    run.party.filter((m) => m.currentHp > 0).length >= 2;
+  const enemyGimmicksActive =
+    vl.streak >= 5 || (opponent.enabledGimmicks?.length ?? 0) > 0 || Boolean(run.enemyGimmicksEnabled);
+
+  return (
+    <BattleArena
+      key={`vl-battle-${opponent.matchNumber}-${opponent.championId}`}
+      roomType="BOSS"
+      allowSurrender
+      initialParty={run.party}
+      enemyTeam={opponent.enemyTeam}
+      initialBag={run.bag}
+      config={{
+        kind: 'BOSS',
+        enemyName: opponent.isSelfMirror
+          ? `镜像 · ${opponent.nickname}`
+          : `冠军 · ${opponent.nickname}`,
+        levelCap: 100,
+        softLevelCap: 100,
+        stage: 12,
+        difficulty: run.difficulty,
+        speciesCatchCounts: run.speciesCatchCounts,
+        caughtSpeciesIds: profile.safariSpeciesIds,
+        overLevel: false,
+        evGain: false,
+        doubles: canDoubles,
+        releaseFainted: false,
+        maxPartySize: getMaxPartySize(run.activeCurses),
+        trainerSprite: opponent.trainerSprite,
+        activeCharms: run.activeCharms,
+        activeCurses: run.activeCurses,
+        enabledGimmicks: run.enabledGimmicks,
+        enemyGimmicksEnabled: enemyGimmicksActive,
+        isKeyBattle: true,
+        battleSeed: `${run.seed}-vl-${opponent.matchNumber}-${opponent.championId}`,
+        expAll: true,
+      }}
+      onFinish={handleBattleFinish}
+    />
+  );
+}

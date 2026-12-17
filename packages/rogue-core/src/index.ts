@@ -171,6 +171,56 @@ export function calculatePostRunHubRewards(
   };
 }
 
+export const VICTORY_LAP_MILESTONE_SUPPLIES: Readonly<Record<number, number>> = {
+  5: 10,
+  10: 20,
+  15: 35,
+};
+
+export function normalizeVictoryLapDifficulty(
+  difficulty: DifficultyPreset | string | undefined
+): 'EASY' | 'AVERAGE' | 'HARD' | 'BRUTAL' {
+  if (difficulty === 'EASY' || difficulty === 'AVERAGE' || difficulty === 'HARD' || difficulty === 'BRUTAL') {
+    return difficulty;
+  }
+  return 'AVERAGE';
+}
+
+export function calculateVictoryLapRewards(
+  totalWins: number,
+  alreadyClaimedMilestones: number[] = []
+): {
+  hubMoneyAwarded: number;
+  baseSuppliesAwarded: number;
+  milestoneSuppliesAwarded: number;
+  totalSuppliesAwarded: number;
+  newlyClaimedMilestones: number[];
+} {
+  const wins = Math.max(0, Math.floor(totalWins));
+  const fullTierWins = Math.min(wins, 10);
+  const reducedTierWins = Math.max(0, wins - 10);
+  const hubMoneyAwarded = Math.min(6000, fullTierWins * 300 + reducedTierWins * 150);
+  const baseSuppliesAwarded = Math.min(12, Math.floor(wins / 3) * 2);
+
+  const claimedSet = new Set(alreadyClaimedMilestones);
+  const newlyClaimedMilestones: number[] = [];
+  let milestoneSuppliesAwarded = 0;
+  for (const threshold of [5, 10, 15]) {
+    if (wins >= threshold && !claimedSet.has(threshold)) {
+      newlyClaimedMilestones.push(threshold);
+      milestoneSuppliesAwarded += VICTORY_LAP_MILESTONE_SUPPLIES[threshold] ?? 0;
+    }
+  }
+
+  return {
+    hubMoneyAwarded,
+    baseSuppliesAwarded,
+    milestoneSuppliesAwarded,
+    totalSuppliesAwarded: baseSuppliesAwarded + milestoneSuppliesAwarded,
+    newlyClaimedMilestones,
+  };
+}
+
 const ROUTE_SUBTYPES = ['CALM', 'AVERAGE', 'TOUGH'] as const;
 const ROUTE_ECO_TYPES = [
   'Grass', 'Fire', 'Water', 'Electric', 'Bug', 'Flying',

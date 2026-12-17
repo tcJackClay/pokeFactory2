@@ -141,6 +141,7 @@ import {
   TOWN_PRERUN_SUPPLIES_CATALOG,
   TOWN_STYLES_CATALOG,
   UNIQUE_LAB_SIGNALS_CATALOG,
+  normalizeVictoryLapDifficulty,
   updateWildChainState,
 } from '@rogue/core';
 import {
@@ -197,8 +198,15 @@ import {
   type TownStyleId,
   type UseBagHealRequest,
   type UseTmRequest,
+  type VictoryLapDifficulty,
 } from '@rogue/shared';
 import { ProfileStore } from './store.js';
+import {
+  applyVictoryLapPostWinHeal,
+  buildHallOfFameChampionInput,
+  pickNextVictoryLapOpponent,
+  settleVictoryLapOutcome,
+} from './victoryLap.js';
 
 const PORT = Number(process.env.PORT || 3001);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -477,10 +485,34 @@ app.get('/api/campaigns', async () => {
   return { items: CAMPAIGNS_CATALOG };
 });
 
-app.get<{ Querystring: { campaignId?: CampaignId } }>('/api/leaderboard', async (req) => {
-  const items = store.getLeaderboard(req.query.campaignId);
-  return { total: items.length, items };
-});
+app.get<{ Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficulty } }>(
+  '/api/leaderboard',
+  async (req) => {
+    const diff = req.query.difficulty
+      ? normalizeVictoryLapDifficulty(req.query.difficulty)
+      : undefined;
+    const items = store.getLeaderboard(req.query.campaignId, diff);
+    return { total: items.length, items };
+  }
+);
+
+app.get<{ Querystring: { difficulty?: VictoryLapDifficulty } }>(
+  '/api/victory-lap/leaderboard',
+  async (req) => {
+    const difficulty = normalizeVictoryLapDifficulty(req.query.difficulty ?? 'AVERAGE');
+    const items = store.getVictoryLapLeaderboard(difficulty, 50);
+    return { difficulty, total: items.length, items };
+  }
+);
+
+app.get<{ Querystring: { difficulty?: VictoryLapDifficulty } }>(
+  '/api/hall-of-fame',
+  async (req) => {
+    const difficulty = normalizeVictoryLapDifficulty(req.query.difficulty ?? 'AVERAGE');
+    const items = store.getActiveHallOfFameSummaries(difficulty, 60);
+    return { difficulty, total: items.length, items };
+  }
+);
 
 app.get<{ Params: { id: string } }>('/api/profile/:id/export', async (req, reply) => {
   const profile = store.get(req.params.id);
@@ -555,10 +587,10 @@ app.post<{ Body: { profileId: string; cardId: string } }>('/api/cards/unlock', a
   return { ok: true, profile };
 });
 
-app.post<{ Body: { profileId: string; cardId: string; nickname?: string; customTitle?: string } }>(
+app.post<{ Body: { profileId: string; cardId: string; nickname?: string } }>(
   '/api/cards/equip',
   async (req, reply) => {
-    const { profileId, cardId, nickname, customTitle } = req.body;
+    const { profileId, cardId, nickname } = req.body;
     const profile = store.get(profileId);
     if (!profile) return reply.code(404).send({ error: 'Profile not found' });
     if (!profile.unlockedCardIds.includes(cardId)) {
@@ -568,12 +600,25 @@ app.post<{ Body: { profileId: string; cardId: string; nickname?: string; customT
     const card = getCharacterCardById(cardId);
     profile.equippedCardId = card.id;
     if (nickname?.trim()) profile.nickname = nickname.trim().slice(0, 16);
-    if (customTitle?.trim()) {
-      profile.customTitle = customTitle.trim().slice(0, 16);
-    } else {
-      profile.customTitle = card.titleZh;
-    }
+    profile.customTitle = '';
     store.saveProfile(profile);
+    store.syncProfileIdentityToHallOfFame(profile);
+    return { ok: true, profile };
+  }
+);
+
+app.post<{ Params: { id: string }; Body: { nickname?: string } }>(
+  '/api/profile/:id/nickname',
+  async (req, reply) => {
+    const profile = store.get(req.params.id);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+    const cleaned = (req.body?.nickname ?? '').trim().slice(0, 16);
+    if (!cleaned) {
+      return reply.code(400).send({ error: '昵称不能为空' });
+    }
+    profile.nickname = cleaned;
+    store.saveProfile(profile);
+    store.syncProfileIdentityToHallOfFame(profile);
     return { ok: true, profile };
   }
 );
@@ -2430,6 +2475,13 @@ function settleRunOutcome(
       profile.bestPartySpeciesIds = run.party.map((m) => m.speciesId).slice(0, 6);
     }
 
+    if (isVictory && (run.victoryLapCount ?? 0) === 0 && !run.hallOfFameChampionId && run.party.length > 0) {
+      const hofChamp = store.recordHallOfFameChampion(
+        buildHallOfFameChampionInput(run, profile, score, settlement.settledAt)
+      );
+      run.hallOfFameChampionId = hofChamp.id;
+    }
+
     // Only submit leaderboard once per run (prevent Victory Lap loop spamming duplicate rows)
     if ((run.victoryLapCount ?? 0) === 0) {
       store.addLeaderboardEntry({
@@ -2437,6 +2489,7 @@ function settleRunOutcome(
         nickname: profile.nickname,
         equippedCardId: profile.equippedCardId,
         campaignId: run.campaignId || 'standard',
+        difficulty: normalizeVictoryLapDifficulty(run.difficulty),
         victory: isVictory,
         badges: run.badges,
         battlesWon: run.stats.battlesWon,
@@ -2817,35 +2870,174 @@ app.post<{ Params: { profileId: string } }>('/api/runs/:profileId/abandon', asyn
 
 app.post<{ Params: { profileId: string } }>('/api/runs/:profileId/victory-lap', async (req, reply) => {
   const run = store.getActiveRun(req.params.profileId);
-  if (!run || run.status !== 'VICTORY') {
+  const profile = store.get(req.params.profileId);
+  if (!run || !profile || run.status !== 'VICTORY') {
     return reply.code(400).send({ error: '仅冠军通关存档可开启胜利圈巡回' });
   }
-
-  const nextLap = (run.victoryLapCount ?? 0) + 1;
-  run.victoryLapCount = nextLap;
-  // Authentic GBA Victory Lap Milestones (rogue_controller.c:6461-6484): 5 wins -> Battle Item Curse
-  if (nextLap >= 5 && !run.activeCurses.includes('curse_no_battle_heal')) {
-    run.activeCurses = [...run.activeCurses, 'curse_no_battle_heal'];
-    run.victoryLapMilestones = Array.from(new Set([...(run.victoryLapMilestones ?? []), 5]));
+  if (run.victoryLap?.settlement) {
+    return reply.code(400).send({ error: '本局胜利圈已结算完成' });
   }
+  if (run.victoryLap?.active && run.victoryLap.currentOpponent) {
+    return { ok: true, run, selectableNodeIds: [] };
+  }
+
+  const difficulty = normalizeVictoryLapDifficulty(run.difficulty);
+
+  // Backfill Hall of Fame champion snapshot if this VICTORY save predated the real-player pool
+  if (!run.hallOfFameChampionId && run.party.length > 0) {
+    const hof = store.recordHallOfFameChampion(
+      buildHallOfFameChampionInput(
+        run,
+        profile,
+        run.settlement?.score ?? calculateRunScore(run),
+        run.settlement?.settledAt ?? new Date().toISOString()
+      )
+    );
+    run.hallOfFameChampionId = hof.id;
+  }
+
+  // Authentic GBA Rogue_Boss_VictoryLap_BattleLoop entry: heal living party once, lock team (zero between-battle editing)
+  run.party = applyVictoryLapPostWinHeal(run.party, 0);
+  if (run.party.every((m) => m.currentHp <= 0)) {
+    // Safety net: if somehow all fainted on victory screen, revive lead to full HP
+    run.party = run.party.map((m) => ({
+      ...m,
+      currentHp: m.maxHp,
+      status: '',
+      moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
+    }));
+  }
+
+  const pickRes = pickNextVictoryLapOpponent(store, {
+    seed: run.seed,
+    difficulty,
+    battleFormat: run.battleFormat,
+    profileId: profile.id,
+    currentRunChampionId: run.hallOfFameChampionId,
+    matchNumber: 1,
+    streak: 0,
+    cycle: 1,
+    defeatedChampionIds: [],
+    selfMirrorUsed: false,
+  });
+
+  if (!pickRes.opponent) {
+    return reply.code(400).send({ error: '名人堂暂无可用真实玩家阵容' });
+  }
+
   run.status = 'ACTIVE';
-  run.settlement = undefined;
   run.stage = 12;
   run.levelCap = 100;
   run.levelOffset = 0;
   run.softLevelCap = 100;
-  run.flaskCharges = run.healingFlaskEnabled ? (run.flaskMaxCharges ?? 3) : 0;
-  run.party = run.party.map((m) => ({
-    ...m,
-    currentHp: m.maxHp,
-    status: '',
-    moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
-  }));
-  run.nodes = generateStagePath(`${run.seed}-lap-${nextLap}`, 12, 2, 'gauntlet');
-  run.currentNodeId = null;
-  run.completedNodeIds = [];
+  run.victoryLapCount = 0;
+  run.victoryLap = {
+    active: true,
+    difficulty,
+    streak: 0,
+    cycle: pickRes.nextCycle,
+    selfMirrorUsed: pickRes.selfMirrorTriggered,
+    defeatedChampionIds: pickRes.nextDefeatedChampionIds,
+    defeatedHistory: [],
+    currentOpponent: pickRes.opponent,
+    cycleResetNotice: pickRes.cycleResetNotice,
+  };
+
   store.saveRun(run);
-  return { ok: true, run, selectableNodeIds: getSelectableNodeIds(run) };
+  return { ok: true, run, selectableNodeIds: [] };
+});
+
+app.post<{
+  Params: { profileId: string };
+  Body: { outcome: 'WIN' | 'LOSE' | 'FLED'; party?: RogueMonInstance[]; bag?: RunBag };
+}>('/api/runs/:profileId/victory-lap/report', async (req, reply) => {
+  const run = store.getActiveRun(req.params.profileId);
+  const profile = store.get(req.params.profileId);
+  if (!run || !profile || !run.victoryLap?.active || !run.victoryLap.currentOpponent) {
+    return reply.code(400).send({ error: '当前未处于胜利圈对战中' });
+  }
+
+  const { outcome, party, bag } = req.body;
+  // Sync post-battle party & bag WITHOUT releasing fainted Pokémon (authentic GBA Victory Lap rule)
+  if (Array.isArray(party) && party.length > 0) {
+    run.party = party;
+  }
+  if (bag) {
+    run.bag = bag;
+  }
+
+  const vl = run.victoryLap;
+  const opp = vl.currentOpponent;
+  if (!opp) {
+    return reply.code(400).send({ error: '当前未处于胜利圈对战中' });
+  }
+
+  if (outcome === 'WIN') {
+    vl.streak += 1;
+    run.victoryLapCount = vl.streak;
+    run.stats.battlesWon = (run.stats.battlesWon ?? 0) + 1;
+
+    if (!vl.defeatedChampionIds.includes(opp.championId)) {
+      vl.defeatedChampionIds = [...vl.defeatedChampionIds, opp.championId];
+    }
+    vl.defeatedHistory = [
+      ...vl.defeatedHistory,
+      {
+        matchNumber: opp.matchNumber,
+        championId: opp.championId,
+        nickname: opp.nickname,
+        equippedCardId: opp.equippedCardId,
+        sourceDifficulty: opp.sourceDifficulty,
+        isSelfMirror: opp.isSelfMirror,
+        partySpeciesIds: [...opp.partySpeciesIds],
+      },
+    ];
+
+    vl.milestoneNotice = undefined;
+    vl.cycleResetNotice = undefined;
+
+    // Authentic GBA Victory Lap Milestones (rogue_controller.c:6468-6483)
+    if (vl.streak === 5) {
+      if (!run.activeCurses.includes('curse_no_battle_heal')) {
+        run.activeCurses = [...run.activeCurses, 'curse_no_battle_heal'];
+      }
+      run.victoryLapMilestones = Array.from(new Set([...(run.victoryLapMilestones ?? []), 5]));
+      vl.milestoneNotice = '🏆 达成 5 连胜！已激活【大赛规则 · 战中禁药】，对手进入全机制阶段！';
+    } else if (vl.streak === 15) {
+      run.victoryLapMilestones = Array.from(new Set([...(run.victoryLapMilestones ?? []), 15]));
+      vl.milestoneNotice = '🔥 达成 15 连胜！进入极限耐力模式：战后不再自动免费回血！';
+    }
+
+    // Authentic GBA AttemptPostGymHeal: heal living mons for Wins 1..14; stop free heal from Win 15+
+    run.party = applyVictoryLapPostWinHeal(run.party, vl.streak);
+
+    const nextPick = pickNextVictoryLapOpponent(store, {
+      seed: run.seed,
+      difficulty: vl.difficulty,
+      battleFormat: run.battleFormat,
+      profileId: profile.id,
+      currentRunChampionId: run.hallOfFameChampionId,
+      matchNumber: vl.streak + 1,
+      streak: vl.streak,
+      cycle: vl.cycle,
+      defeatedChampionIds: vl.defeatedChampionIds,
+      selfMirrorUsed: vl.selfMirrorUsed,
+    });
+
+    vl.cycle = nextPick.nextCycle;
+    vl.defeatedChampionIds = nextPick.nextDefeatedChampionIds;
+    if (nextPick.selfMirrorTriggered) vl.selfMirrorUsed = true;
+    vl.cycleResetNotice = nextPick.cycleResetNotice;
+    vl.currentOpponent = nextPick.opponent;
+
+    store.saveRun(run);
+    return { ok: true, ended: false, run, profile };
+  }
+
+  // LOSE or FLED (in-battle surrender) -> finalize Victory Lap rewards & per-difficulty ranking
+  const settlement = settleVictoryLapOutcome(store, run, profile);
+  store.saveRunAndProfile(run, profile);
+  return { ok: true, ended: true, run, profile, settlement };
 });
 
 app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(

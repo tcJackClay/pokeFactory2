@@ -16,6 +16,7 @@ import {
   FRONTIER_PEDESTALS_CATALOG,
   getBountyMultiplier,
   getCampaignById,
+  getCharacterCardById,
   getHeldItemZh,
   getMaxFlaskCharges,
   getMaxPartySize,
@@ -56,13 +57,16 @@ import type {
   RunState,
 } from '@rogue/shared';
 import {
+  Check,
   ChevronRight,
   Coins,
   Crown,
   Dices,
   Droplets,
+  Flame,
   Hammer,
   Lock,
+  Pencil,
   PhoneCall,
   Play,
   Repeat2,
@@ -91,6 +95,7 @@ import { ReststopServicesModal } from '../components/ReststopServicesModal';
 import { RouteExploreView } from '../components/RouteExploreView';
 import { TrainerAvatar } from '../components/TrainerAvatar';
 import { TypeBadge } from '../components/TypeBadge';
+import { VictoryLapArena } from '../components/VictoryLapArena';
 import { WfBanner, WfSegment } from '../components/WfUi';
 import type { TopBarMeta } from '../layouts/MobileViewportShell';
 import { battleAudio } from '../utils/battleAudio';
@@ -257,6 +262,37 @@ export function AdventureMapPage({
   };
   const [daycareTargetUid, setDaycareTargetUid] = useState<string>('');
   const [quizFeedback, setQuizFeedback] = useState<string | null>(null);
+  const [hofNicknameInput, setHofNicknameInput] = useState<string>('');
+  const [hofNameSaving, setHofNameSaving] = useState(false);
+  const [hofNameSaved, setHofNameSaved] = useState(false);
+
+  useEffect(() => {
+    if (profile?.nickname) {
+      setHofNicknameInput(profile.nickname);
+    }
+  }, [profile?.nickname]);
+
+  const handleSaveHofNickname = async () => {
+    if (!profile) return;
+    const cleaned = hofNicknameInput.trim().slice(0, 16);
+    if (!cleaned) return;
+    setHofNameSaving(true);
+    try {
+      const res = await fetch(`/api/profile/${profile.id}/nickname`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nickname: cleaned }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { profile: PlayerProfile };
+        onProfileUpdated(data.profile);
+        setHofNameSaved(true);
+        setTimeout(() => setHofNameSaved(false), 2500);
+      }
+    } finally {
+      setHofNameSaving(false);
+    }
+  };
 
   // Load existing cloud run on profile change (reset stale run/node state first!)
   useEffect(() => {
@@ -973,6 +1009,21 @@ export function AdventureMapPage({
       grantCurseId: opt.grantCurseId,
     });
   };
+
+  // 00. Active Victory Lap Continuous Real-Player Gauntlet (Zero between-battle editing / Zero staging buttons)
+  if (run && profile && run.victoryLap?.active && run.victoryLap.currentOpponent) {
+    return (
+      <VictoryLapArena
+        key={`view-victory-lap-${run.id}`}
+        profile={profile}
+        run={run}
+        onRunAndProfileUpdated={(nextRun, nextProfile) => {
+          setRun(nextRun);
+          if (nextProfile) onProfileUpdated(nextProfile);
+        }}
+      />
+    );
+  }
 
   // 0. Active Route Exploration Hub (Multi-Wild + Route Trainers + Ground Loot + Berry + Randoman)
   if (run && activeNodeData?.routeExplore) {
@@ -2783,6 +2834,14 @@ export function AdventureMapPage({
   if (run && run.status !== 'ACTIVE') {
     const isWin = run.status === 'VICTORY';
     const settlement = run.settlement;
+    const vlSettlement = run.victoryLap?.settlement;
+    const isDefaultGuestName = Boolean(profile?.nickname && /^训练家-[A-F0-9]{4}$/i.test(profile.nickname));
+    const diffZhMap: Record<string, string> = {
+      EASY: '轻松',
+      AVERAGE: '标准',
+      HARD: '困难',
+      BRUTAL: '残酷',
+    };
     return (
       <div key="view-summary" className="flex h-full flex-col justify-between gap-3 overflow-y-auto p-3 text-[var(--wf-ink)]">
         <div className="wf-panel flex flex-col gap-3 p-4 text-center">
@@ -2793,9 +2852,165 @@ export function AdventureMapPage({
               <Shield className="h-9 w-9 text-[#e11d48]" />
             )}
             <h2 className="mt-1.5 text-lg font-black text-[var(--wf-ink)]">
-              {isWin ? '荣登名人堂！' : '冒险结算'}
+              {vlSettlement
+                ? `胜利圈终局 · ${vlSettlement.totalWins} 连胜！`
+                : isWin
+                  ? '荣登名人堂！'
+                  : '冒险结算'}
             </h2>
+            {isWin && !vlSettlement && (
+              <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[10.5px] font-black text-[#b45309]">
+                <Sparkles className="h-3 w-3" />
+                阵容已载入全服名人堂（{diffZhMap[run.difficulty] ?? '标准'}难度）
+              </span>
+            )}
           </div>
+
+          {/* Inline Hall of Fame Signature / Rename Bar on Stage 12 Victory */}
+          {isWin && profile && (
+            <div
+              className={`flex flex-col gap-1.5 rounded-xl border px-3 py-2 text-left ${
+                isDefaultGuestName
+                  ? 'border-[#f59e0b] bg-[#fffbeb]'
+                  : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]'
+              }`}
+            >
+              <div className="flex items-center justify-between text-[10.5px] font-black">
+                <span className="inline-flex items-center gap-1 text-[#b45309]">
+                  <Pencil className="h-3 w-3" />
+                  名人堂署名{isDefaultGuestName ? '（建议修改为你的专属昵称）' : ''}
+                </span>
+                {hofNameSaved && (
+                  <span className="inline-flex items-center gap-0.5 text-[#0f9d8e]">
+                    <Check className="h-3 w-3" />
+                    已同步榜单
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  maxLength={16}
+                  value={hofNicknameInput}
+                  onChange={(e) => setHofNicknameInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void handleSaveHofNickname();
+                  }}
+                  placeholder="输入你的训练家姓名"
+                  className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-2 text-xs font-bold text-[var(--wf-ink)]"
+                />
+                <button
+                  type="button"
+                  disabled={
+                    hofNameSaving ||
+                    !hofNicknameInput.trim() ||
+                    hofNicknameInput.trim() === profile.nickname
+                  }
+                  onClick={() => void handleSaveHofNickname()}
+                  className="wf-btn wf-btn-emerald h-8 shrink-0 px-3 text-[11px] disabled:opacity-45"
+                >
+                  {hofNameSaving ? '保存中…' : '确认署名'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Victory Lap Final Report (Shown after Victory Lap concludes) */}
+          {vlSettlement && (
+            <div className="flex flex-col gap-2.5 border-t border-[var(--wf-border-card)] pt-3 text-left">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1 text-xs font-black text-[#d97706]">
+                  <Flame className="h-3.5 w-3.5" />
+                  胜利圈战果（{diffZhMap[vlSettlement.difficulty] ?? '标准'}榜）
+                </span>
+                {vlSettlement.isNewPersonalBest && vlSettlement.totalWins > 0 && (
+                  <span className="wf-keep-white rounded-full bg-[#f59e0b] px-2 py-0.5 text-[10px] font-black text-white">
+                    新纪录！
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-3 divide-x divide-[var(--wf-border-card)] text-center">
+                <div className="px-1">
+                  <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">本次连胜</div>
+                  <div className="font-pixel-num text-sm font-black text-[#d97706]">
+                    {vlSettlement.totalWins} 胜
+                  </div>
+                </div>
+                <div className="px-1">
+                  <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">胜利圈金币</div>
+                  <div className="font-pixel-num text-sm font-black text-[#0f9d8e]">
+                    +₽{vlSettlement.hubMoneyAwarded.toLocaleString()}
+                  </div>
+                </div>
+                <div className="px-1">
+                  <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">胜利圈建材</div>
+                  <div className="font-pixel-num text-sm font-black text-[#0284c7]">
+                    +{vlSettlement.buildingSuppliesAwarded + vlSettlement.milestoneSuppliesAwarded}
+                  </div>
+                </div>
+              </div>
+              {vlSettlement.newlyClaimedMilestones.length > 0 && (
+                <div className="rounded-lg bg-[#fffbeb] px-2.5 py-1.5 text-center text-[10.5px] font-black text-[#b45309]">
+                  🎉 首次达成 {vlSettlement.newlyClaimedMilestones.join(' / ')} 连胜里程碑！额外获得 +
+                  {vlSettlement.milestoneSuppliesAwarded} ◈ 建材
+                </div>
+              )}
+              {vlSettlement.defeatedOpponents.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  <div className="text-[10.5px] font-black text-[var(--wf-ink-muted)]">
+                    本次击败的真实玩家冠军（{vlSettlement.defeatedOpponents.length} 位）
+                  </div>
+                  <div className="max-h-40 space-y-1.5 overflow-y-auto pr-0.5">
+                    {vlSettlement.defeatedOpponents.map((opp) => {
+                      const card = getCharacterCardById(opp.equippedCardId);
+                      return (
+                        <div
+                          key={`${opp.matchNumber}-${opp.championId}`}
+                          className="flex items-center justify-between gap-2 rounded-xl bg-[var(--wf-bg-card)] px-2.5 py-1.5"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="font-pixel-num text-[10px] font-black text-[#d97706]">
+                              #{opp.matchNumber}
+                            </span>
+                            <TrainerAvatar
+                              sprite={card.trainerSprite}
+                              alt={opp.nickname}
+                              variant="trainer"
+                              className="h-7 w-7 shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <div className="truncate text-[11px] font-black text-[var(--wf-ink)]">
+                                {opp.nickname}
+                                {opp.isSelfMirror && (
+                                  <span className="ml-1 rounded bg-[#7c3aed]/15 px-1 text-[9px] text-[#7c3aed]">
+                                    镜像
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                                {diffZhMap[opp.sourceDifficulty] ?? '标准'}冠军
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-0.5">
+                            {opp.partySpeciesIds.slice(0, 6).map((spId, sIdx) => (
+                              <PokemonSprite
+                                key={`${opp.matchNumber}-${spId}-${sIdx}`}
+                                speciesId={spId}
+                                dexNum={getDexSpeciesById(spId)?.num || undefined}
+                                variant="gen5"
+                                className="h-5 w-5 object-contain"
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <dl className="grid grid-cols-3 divide-x divide-[var(--wf-border-card)] border-t border-[var(--wf-border-card)] pt-3">
             <div>
@@ -2905,14 +3120,14 @@ export function AdventureMapPage({
         </div>
 
         <div className="flex flex-col gap-2">
-          {isWin && (
+          {isWin && !vlSettlement && (
             <button
               type="button"
               disabled={loading}
               onClick={handleStartVictoryLap}
               className="wf-btn wf-btn-gold h-11 w-full text-sm disabled:opacity-50"
             >
-              开启胜利圈（第 {(run.victoryLapCount ?? 0) + 1} 圈）
+              🏆 开启胜利圈（连战全服真实冠军）
             </button>
           )}
           <div className="grid grid-cols-2 gap-2">

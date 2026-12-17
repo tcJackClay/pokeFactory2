@@ -77,6 +77,7 @@ import {
   getUnlockedGimmicks,
   hasSafariRadar,
   isCampaignsUnlocked,
+  calculateVictoryLapRewards,
   isDoublesUnlocked,
   isHardDifficultyUnlocked,
   isHealingFlaskUnlocked,
@@ -84,7 +85,13 @@ import {
   pickStageHeldItem,
 } from '../packages/rogue-core/src/index.js';
 import { ProfileStore } from '../apps/server/src/store.js';
-import type { RunState } from '../packages/shared/src/index.js';
+import {
+  applyVictoryLapPostWinHeal,
+  normalizePartyToLevel100,
+  pickNextVictoryLapOpponent,
+  settleVictoryLapOutcome,
+} from '../apps/server/src/victoryLap.js';
+import type { RunState, VictoryLapDifficulty } from '../packages/shared/src/index.js';
 
 describe('@rogue/core rules & DAG invariants', () => {
   test('generateStagePath produces connected 5-layer DAG ending in BOSS for all 14 stages', () => {
@@ -2010,5 +2017,423 @@ describe('Special Abilities: Illusion, Imposter, Wonder Guard, Battle Formes & I
       { kind: 'WILD', enemyName: '盐石巨灵', levelCap: 50, battleSeed: 'AB-SALT' }
     ).getSnapshot();
     assert.equal(saltSnap.availableMoves.find((m) => m.id === 'shadowball')?.effectiveness, 0.5);
+  });
+});
+
+describe('Hall of Fame & Real-Player Victory Lap Suite', () => {
+  const makeChampParty = (speciesId: string, shiny = false) =>
+    normalizePartyToLevel100([
+      createRogueMon({ speciesId, level: 82, shiny, item: 'Leftovers', customMoves: ['flamethrower', 'dragonpulse'] }),
+      createRogueMon({ speciesId: 'pikachu', level: 80, item: 'Light Ball', customMoves: ['thunderbolt'] }),
+    ]);
+
+  test('60-slot dual-zone rolling pool (Top 20 Legends locked + 40 newest FIFO), single-slot overwrite & nickname sync', () => {
+    const store = new ProfileStore(':memory:');
+    try {
+      // Seed 20 Top-20 Legends with earliest timestamps (2026-01-01..20)
+      const legendIds: string[] = [];
+      for (let i = 1; i <= 20; i++) {
+        const p = store.createGuest(`传奇王者-${i}`);
+        const day = String(i).padStart(2, '0');
+        const c = store.recordHallOfFameChampion({
+          profileId: p.id,
+          nickname: p.nickname,
+          equippedCardId: 'brendan',
+          difficulty: 'HARD',
+          battleFormat: 'SINGLES',
+          campaignId: 'standard',
+          score: 5000 + i * 10,
+          bestStreak: 0,
+          party: makeChampParty('garchomp', true),
+          partySpeciesIds: ['garchomp', 'pikachu'],
+          partyShinyFlags: [true, false],
+          enabledGimmicks: ['mega'],
+          clearedAt: `2026-01-${day}T00:00:00.000Z`,
+        });
+        store.recordVictoryLapResult({
+          profileId: p.id,
+          championId: c.id,
+          nickname: p.nickname,
+          equippedCardId: 'brendan',
+          difficulty: 'HARD',
+          battleFormat: 'SINGLES',
+          campaignId: 'standard',
+          bestStreak: 10 + i,
+          score: 5000 + i * 10,
+          partySpeciesIds: ['garchomp', 'pikachu'],
+          achievedAt: `2026-01-${day}T01:00:00.000Z`,
+        });
+        legendIds.push(p.id);
+      }
+
+      // Add 41 fresh non-Top-20 players (2026-02-01..41) -> total 61; oldest fresh (#1) MUST be evicted, all 20 Legends MUST stay!
+      const freshProfiles: string[] = [];
+      for (let i = 1; i <= 41; i++) {
+        const p = store.createGuest(`新锐玩家-${i}`);
+        freshProfiles.push(p.id);
+        const ts = new Date(Date.UTC(2026, 1, 1, i, 0, 0)).toISOString();
+        store.recordHallOfFameChampion({
+          profileId: p.id,
+          nickname: p.nickname,
+          equippedCardId: 'may',
+          difficulty: 'HARD',
+          battleFormat: 'SINGLES',
+          campaignId: 'standard',
+          score: 3000 + i,
+          bestStreak: 0,
+          party: makeChampParty('charizard'),
+          partySpeciesIds: ['charizard', 'pikachu'],
+          partyShinyFlags: [false, false],
+          enabledGimmicks: [],
+          clearedAt: ts,
+        });
+      }
+
+      const activePool = store.getActiveHallOfFameChampions('HARD');
+      assert.equal(activePool.length, 60, 'Active pool must cap strictly at 60 slots');
+      const activeProfileSet = new Set(activePool.map((c) => c.profileId));
+      for (const lid of legendIds) {
+        assert.ok(activeProfileSet.has(lid), `Top 20 Legend ${lid} must remain locked in active pool`);
+      }
+      assert.equal(activeProfileSet.has(freshProfiles[0]), false, 'Oldest non-Top-20 fresh player must be evicted FIFO');
+      assert.equal(activeProfileSet.has(freshProfiles[40]), true, 'Newest fresh player must stay in active pool');
+
+      // Single-slot overwrite per (profileId, difficulty) & Lv.100 normalization check
+      const pRe = store.get(freshProfiles[40])!;
+      const reClear = store.recordHallOfFameChampion({
+        profileId: pRe.id,
+        nickname: pRe.nickname,
+        equippedCardId: 'may',
+        difficulty: 'HARD',
+        battleFormat: 'SINGLES',
+        campaignId: 'standard',
+        score: 9999,
+        bestStreak: 0,
+        party: makeChampParty('lucario', true),
+        partySpeciesIds: ['lucario', 'pikachu'],
+        partyShinyFlags: [true, false],
+        enabledGimmicks: ['tera'],
+        clearedAt: '2026-03-01T00:00:00.000Z',
+      });
+      assert.equal(reClear.party[0].level, 100, 'Snapshot must normalize party to Lv.100');
+      assert.equal(reClear.party[0].shiny, true, 'Snapshot must preserve shiny state');
+      assert.equal(reClear.party[0].item, 'Leftovers', 'Snapshot must preserve real held item');
+      const activeForRe = store.getActiveHallOfFameChampions('HARD').filter((c) => c.profileId === pRe.id);
+      assert.equal(activeForRe.length, 1, 'Re-clearing same difficulty must keep only 1 active slot per player');
+      assert.equal(activeForRe[0].id, reClear.id);
+      const histForRe = store.getPlayerHistoricalChampions(pRe.id, reClear.id);
+      assert.equal(histForRe.length, 1, 'Previous clear must move into historical archive for Former Self mirrors');
+
+      // Nickname sync propagates to Hall of Fame & Victory Lap Rankings
+      const legend1 = store.get(legendIds[0])!;
+      legend1.nickname = '真冠军阿响';
+      store.saveProfile(legend1);
+      store.syncProfileIdentityToHallOfFame(legend1);
+      const updatedRank = store.getVictoryLapLeaderboard('HARD', 30).find((r) => r.profileId === legend1.id);
+      assert.equal(updatedRank?.nickname, '真冠军阿响');
+      const updatedHof = store.getActiveHallOfFameChampions('HARD').find((c) => c.profileId === legend1.id);
+      assert.equal(updatedHof?.nickname, '真冠军阿响');
+    } finally {
+      store.close();
+    }
+  });
+
+  test('4-difficulty independent rankings, never-downgrade streak & 100% real-player matcher (zero NPCs, Former Self, sweep reset, milestone boss)', () => {
+    const store = new ProfileStore(':memory:');
+    try {
+      // 1. Solo-server cold start: ONLY 1 player cleared -> matches own real cleared snapshot (zero fake NPC!)
+      const pSolo = store.createGuest('首通勇者');
+      const cSolo = store.recordHallOfFameChampion({
+        profileId: pSolo.id,
+        nickname: pSolo.nickname,
+        equippedCardId: 'brendan',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        campaignId: 'standard',
+        score: 4200,
+        bestStreak: 0,
+        party: makeChampParty('blaziken'),
+        partySpeciesIds: ['blaziken', 'pikachu'],
+        partyShinyFlags: [false, false],
+        enabledGimmicks: [],
+        clearedAt: '2026-04-01T00:00:00.000Z',
+      });
+      const soloPick = pickNextVictoryLapOpponent(store, {
+        seed: 'VL-SOLO',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        profileId: pSolo.id,
+        currentRunChampionId: cSolo.id,
+        matchNumber: 1,
+        streak: 0,
+        cycle: 1,
+        defeatedChampionIds: [],
+        selfMirrorUsed: false,
+      });
+      assert.ok(soloPick.opponent, 'Solo-server real-player pool must still yield a real opponent');
+      assert.equal(soloPick.opponent!.championId, cSolo.id);
+      assert.equal(soloPick.opponent!.isSelfMirror, true);
+
+      // 2. Add another AVERAGE player + a BRUTAL player -> Priority 1 (same diff) -> Priority 2 (cross diff) -> Priority 3 (self) -> Priority 4 (cycle reset)
+      const pAvg2 = store.createGuest('标准冠军B');
+      const cAvg2 = store.recordHallOfFameChampion({
+        profileId: pAvg2.id,
+        nickname: pAvg2.nickname,
+        equippedCardId: 'may',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        campaignId: 'standard',
+        score: 6000,
+        bestStreak: 0,
+        party: makeChampParty('swampert'),
+        partySpeciesIds: ['swampert', 'pikachu'],
+        partyShinyFlags: [false, false],
+        enabledGimmicks: [],
+        clearedAt: '2026-04-02T00:00:00.000Z',
+      });
+      const pBrutal = store.createGuest('残酷魔王');
+      const cBrutal = store.recordHallOfFameChampion({
+        profileId: pBrutal.id,
+        nickname: pBrutal.nickname,
+        equippedCardId: 'steven',
+        difficulty: 'BRUTAL',
+        battleFormat: 'SINGLES',
+        campaignId: 'standard',
+        score: 9000,
+        bestStreak: 0,
+        party: makeChampParty('metagross', true),
+        partySpeciesIds: ['metagross', 'pikachu'],
+        partyShinyFlags: [true, false],
+        enabledGimmicks: ['mega'],
+        clearedAt: '2026-04-03T00:00:00.000Z',
+      });
+
+      // Match 1: picks same-difficulty real player pAvg2
+      const pick1 = pickNextVictoryLapOpponent(store, {
+        seed: 'VL-CHAIN',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        profileId: pSolo.id,
+        currentRunChampionId: cSolo.id,
+        matchNumber: 1,
+        streak: 0,
+        cycle: 1,
+        defeatedChampionIds: [],
+        selfMirrorUsed: false,
+      });
+      assert.equal(pick1.opponent?.championId, cAvg2.id);
+      assert.equal(pick1.opponent?.isCrossDifficulty, false);
+
+      // Match 2 (after defeating cAvg2): cross-difficulty pulls real player pBrutal
+      const pick2 = pickNextVictoryLapOpponent(store, {
+        seed: 'VL-CHAIN',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        profileId: pSolo.id,
+        currentRunChampionId: cSolo.id,
+        matchNumber: 2,
+        streak: 1,
+        cycle: 1,
+        defeatedChampionIds: [cAvg2.id],
+        selfMirrorUsed: false,
+      });
+      assert.equal(pick2.opponent?.championId, cBrutal.id);
+      assert.equal(pick2.opponent?.isCrossDifficulty, true);
+
+      // Match 3 (after defeating all other real players): pulls Former Self mirror
+      const pick3 = pickNextVictoryLapOpponent(store, {
+        seed: 'VL-CHAIN',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        profileId: pSolo.id,
+        currentRunChampionId: cSolo.id,
+        matchNumber: 3,
+        streak: 2,
+        cycle: 1,
+        defeatedChampionIds: [cAvg2.id, cBrutal.id],
+        selfMirrorUsed: false,
+      });
+      assert.equal(pick3.opponent?.championId, cSolo.id);
+      assert.equal(pick3.opponent?.isSelfMirror, true);
+
+      // Match 4 (all 3 real champions defeated -> full-pool sweep reset to Cycle 2!)
+      const pick4 = pickNextVictoryLapOpponent(store, {
+        seed: 'VL-CHAIN',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        profileId: pSolo.id,
+        currentRunChampionId: cSolo.id,
+        matchNumber: 4,
+        streak: 3,
+        cycle: 1,
+        defeatedChampionIds: [cAvg2.id, cBrutal.id, cSolo.id],
+        selfMirrorUsed: true,
+      });
+      assert.equal(pick4.nextCycle, 2, 'Full pool sweep must increment cycle to 2');
+      assert.ok(pick4.cycleResetNotice?.includes('第 2 轮巡礼'));
+      assert.equal(pick4.opponent?.championId, cAvg2.id);
+
+      // Match 5 Milestone Boss: pulls Top 3 Legend from AVERAGE ranking
+      store.recordVictoryLapResult({
+        profileId: pAvg2.id,
+        championId: cAvg2.id,
+        nickname: pAvg2.nickname,
+        equippedCardId: 'may',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        campaignId: 'standard',
+        bestStreak: 12,
+        score: 6000,
+        partySpeciesIds: ['swampert', 'pikachu'],
+        achievedAt: '2026-04-04T00:00:00.000Z',
+      });
+      // Lower streak later MUST NOT downgrade personal best 12!
+      const downgradeAttempt = store.recordVictoryLapResult({
+        profileId: pAvg2.id,
+        championId: cAvg2.id,
+        nickname: pAvg2.nickname,
+        equippedCardId: 'may',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        campaignId: 'standard',
+        bestStreak: 4,
+        score: 9999,
+        partySpeciesIds: ['swampert', 'pikachu'],
+        achievedAt: '2026-04-05T00:00:00.000Z',
+      });
+      assert.equal(downgradeAttempt.isNewBest, false);
+      assert.equal(store.getVictoryLapLeaderboard('AVERAGE')[0]?.bestStreak, 12, 'Personal best streak must never downgrade');
+      assert.equal(store.getVictoryLapLeaderboard('BRUTAL').length, 0, 'Different difficulties must maintain isolated leaderboards');
+
+      const pick5 = pickNextVictoryLapOpponent(store, {
+        seed: 'VL-BOSS5',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        profileId: pSolo.id,
+        currentRunChampionId: cSolo.id,
+        matchNumber: 5,
+        streak: 4,
+        cycle: 2,
+        defeatedChampionIds: [],
+        selfMirrorUsed: true,
+      });
+      assert.equal(pick5.opponent?.isMilestoneBoss, true);
+      assert.equal(pick5.opponent?.championId, cAvg2.id);
+    } finally {
+      store.close();
+    }
+  });
+
+  test('GBA Victory Lap heal rule (living healed wins 1-14, fainted stay 0 HP, win 15+ no free heal) & reward anti-farm caps', () => {
+    const monA = createRogueMon({ speciesId: 'garchomp', level: 100 });
+    const monB = createRogueMon({ speciesId: 'pikachu', level: 100 });
+    monA.currentHp = 20;
+    monA.status = 'par';
+    monA.moves[0].pp = 1;
+    monB.currentHp = 0; // Fainted mon stays fainted (never released, never free-revived)
+
+    const afterWin4 = applyVictoryLapPostWinHeal([monA, monB], 4);
+    assert.equal(afterWin4[0].currentHp, afterWin4[0].maxHp, 'Living mon must heal to full HP on wins 1..14');
+    assert.equal(afterWin4[0].status, '');
+    assert.equal(afterWin4[0].moves[0].pp, afterWin4[0].moves[0].maxPp);
+    assert.equal(afterWin4[1].currentHp, 0, 'Fainted mon must stay at 0 HP (not auto-revived)');
+
+    // Win 15+ stops automatic free post-battle heal
+    afterWin4[0].currentHp = 45;
+    const afterWin15 = applyVictoryLapPostWinHeal(afterWin4, 15);
+    assert.equal(afterWin15[0].currentHp, 45, 'Win 15+ endurance mode must stop automatic free post-battle heal');
+
+    // Reward caps & one-time milestones
+    const r5 = calculateVictoryLapRewards(5, []);
+    assert.equal(r5.hubMoneyAwarded, 1500);
+    assert.equal(r5.baseSuppliesAwarded, 2);
+    assert.equal(r5.milestoneSuppliesAwarded, 10);
+    assert.deepEqual(r5.newlyClaimedMilestones, [5]);
+
+    const r30 = calculateVictoryLapRewards(30, [5]);
+    assert.equal(r30.hubMoneyAwarded, 6000, 'Victory Lap gold must cap at 6000G');
+    assert.equal(r30.baseSuppliesAwarded, 12, 'Victory Lap base supplies must cap at 12');
+    assert.deepEqual(r30.newlyClaimedMilestones, [10, 15], 'Already claimed 5-win milestone must not double-pay');
+    assert.equal(r30.milestoneSuppliesAwarded, 55);
+
+    // settleVictoryLapOutcome NEVER increments hallOfFameCount
+    const store = new ProfileStore(':memory:');
+    try {
+      const profile = store.createGuest('防刷测试');
+      profile.hallOfFameCount = 1;
+      store.saveProfile(profile);
+      const champ = store.recordHallOfFameChampion({
+        profileId: profile.id,
+        nickname: profile.nickname,
+        equippedCardId: 'brendan',
+        difficulty: 'HARD',
+        battleFormat: 'SINGLES',
+        campaignId: 'standard',
+        score: 5500,
+        bestStreak: 0,
+        party: makeChampParty('garchomp'),
+        partySpeciesIds: ['garchomp', 'pikachu'],
+        partyShinyFlags: [false, false],
+        enabledGimmicks: [],
+        clearedAt: '2026-05-01T00:00:00.000Z',
+      });
+      const dummyRun = {
+        id: 'run_vl_test',
+        profileId: profile.id,
+        seed: 'VL-SETTLE',
+        status: 'ACTIVE',
+        stage: 12,
+        badges: 12,
+        levelCap: 100,
+        difficulty: 'HARD' as VictoryLapDifficulty,
+        battleFormat: 'SINGLES',
+        campaignId: 'standard',
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+        activeCharms: [],
+        activeCurses: [],
+        money: 0,
+        party: makeChampParty('garchomp'),
+        bag: createInitialRunBag(),
+        nodes: [],
+        currentNodeId: null,
+        completedNodeIds: [],
+        hallOfFameChampionId: champ.id,
+        settlement: {
+          isVictory: true,
+          roomsCleared: 48,
+          badges: 12,
+          battlesWon: 50,
+          difficultyRate: 300,
+          hubMoneyAwarded: 15000,
+          buildingSuppliesAwarded: 15,
+          score: 5500,
+          settledAt: '2026-05-01T00:00:00.000Z',
+        },
+        victoryLap: {
+          active: true,
+          difficulty: 'HARD' as VictoryLapDifficulty,
+          streak: 6,
+          cycle: 1,
+          selfMirrorUsed: false,
+          defeatedChampionIds: [champ.id],
+          defeatedHistory: [],
+          currentOpponent: null,
+        },
+        stats: { battlesWon: 56, monsCaught: 10, trainersDefeated: 20, roomsCleared: 48 },
+        startedAt: '2026-05-01T00:00:00.000Z',
+        updatedAt: '2026-05-01T00:00:00.000Z',
+      } as unknown as RunState;
+
+      const res = settleVictoryLapOutcome(store, dummyRun, profile);
+      assert.equal(profile.hallOfFameCount, 1, 'Victory Lap settlement must NEVER increment hallOfFameCount');
+      assert.equal(res.totalWins, 6);
+      assert.equal(res.hubMoneyAwarded, 1800);
+      assert.equal(res.buildingSuppliesAwarded, 4);
+      assert.equal(res.milestoneSuppliesAwarded, 10);
+      assert.equal(profile.victoryLapBestStreakByDifficulty?.HARD, 6);
+      assert.equal(store.getVictoryLapLeaderboard('HARD')[0]?.bestStreak, 6);
+    } finally {
+      store.close();
+    }
   });
 });

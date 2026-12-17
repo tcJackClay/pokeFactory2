@@ -130,6 +130,7 @@ interface BattleArenaProps {
   titleBadge?: string;
   roomType?: RoomType;
   isRentalSim?: boolean;
+  allowSurrender?: boolean;
   initialParty: RogueMonInstance[];
   enemyTeam: RogueMonInstance[];
   initialBag: RunBag;
@@ -141,6 +142,7 @@ interface BattleArenaProps {
 export function BattleArena({
   roomType,
   isRentalSim: isRentalSimProp,
+  allowSurrender = false,
   initialParty,
   enemyTeam,
   initialBag,
@@ -1446,12 +1448,27 @@ export function BattleArena({
                 </button>
                 <button
                   type="button"
-                  disabled={!snapshot.canRun || busyAnimating}
-                  onClick={() => dispatchAction({ type: 'run' })}
+                  disabled={(!snapshot.canRun && !allowSurrender) || busyAnimating}
+                  onClick={() => {
+                    if (allowSurrender && !snapshot.canRun) {
+                      const synced = sessionRef.current?.exportSyncedParty() ?? initialParty;
+                      void onFinish({
+                        outcome: 'FLED',
+                        syncedParty: synced,
+                        bag: bagRef.current,
+                        moneyReward: 0,
+                        expGainedTotal: 0,
+                        caughtMon: null,
+                        faintedInBattle: 0,
+                      });
+                      return;
+                    }
+                    dispatchAction({ type: 'run' });
+                  }}
                   className="flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black text-[var(--wf-ink-muted)] transition hover:text-[var(--wf-ink)] disabled:opacity-35"
                 >
                   <BattleActionIcon kind="run" className="h-[18px] w-[18px]" />
-                  逃跑
+                  {allowSurrender && !snapshot.canRun ? '退出' : '逃跑'}
                 </button>
               </TacticalTabBar>
             ) : undefined

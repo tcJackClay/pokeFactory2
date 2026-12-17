@@ -307,7 +307,12 @@ export interface PendingStarterOffer {
 export interface PlayerProfile {
   id: string;
   nickname: string;
-  customTitle: string;
+  /** @deprecated Legacy free-text title; new titles come exclusively from achievements (`equippedTitleId`). */
+  customTitle?: string;
+  equippedTitleId?: string | null;
+  unlockedTitleIds?: string[];
+  victoryLapMilestoneClaimed?: Partial<Record<'EASY' | 'AVERAGE' | 'HARD' | 'BRUTAL', number[]>>;
+  victoryLapBestStreakByDifficulty?: Partial<Record<'EASY' | 'AVERAGE' | 'HARD' | 'BRUTAL', number>>;
   isGuest: boolean;
   money: number;
   buildingSupplies: number;

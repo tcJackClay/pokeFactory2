@@ -1,6 +1,6 @@
 import type { BattleFormat, DifficultyPreset, RoomType } from './constants.js';
 import type { BagHealItemId, PokeballId, RogueMonInstance } from './battle.js';
-import type { CampaignId } from './phase4.js';
+import type { CampaignId, VictoryLapDifficulty } from './phase4.js';
 import type { AdventureNode, BattleGimmickId } from './types.js';
 
 export type RunStatus = 'ACTIVE' | 'VICTORY' | 'DEFEAT';
@@ -214,10 +214,71 @@ export interface RunState {
   speciesCatchCounts?: Record<string, number>;
   wildChain?: { speciesId: string; count: number };
   victoryLapCount?: number;
+  hallOfFameChampionId?: string;
+  victoryLap?: VictoryLapState;
   settlement?: RunSettlementSummary;
   stats: RunStats;
   startedAt: string;
   updatedAt: string;
+}
+
+export interface VictoryLapOpponentMatch {
+  matchNumber: number;
+  championId: string;
+  profileId: string;
+  nickname: string;
+  equippedCardId: string;
+  equippedTitleId?: string | null;
+  trainerSprite: string;
+  sourceDifficulty: VictoryLapDifficulty;
+  battleFormat: BattleFormat;
+  campaignId: CampaignId;
+  bestStreak: number;
+  score: number;
+  isSelfMirror: boolean;
+  isCrossDifficulty: boolean;
+  isMilestoneBoss: boolean;
+  partySpeciesIds: string[];
+  partyShinyFlags: boolean[];
+  enemyTeam: RogueMonInstance[];
+  enabledGimmicks: BattleGimmickId[];
+}
+
+export interface VictoryLapDefeatedRecord {
+  matchNumber: number;
+  championId: string;
+  nickname: string;
+  equippedCardId: string;
+  sourceDifficulty: VictoryLapDifficulty;
+  isSelfMirror: boolean;
+  partySpeciesIds: string[];
+}
+
+export interface VictoryLapSettlement {
+  difficulty: VictoryLapDifficulty;
+  totalWins: number;
+  isNewPersonalBest: boolean;
+  previousBestStreak: number;
+  hubMoneyAwarded: number;
+  buildingSuppliesAwarded: number;
+  milestoneSuppliesAwarded: number;
+  newlyClaimedMilestones: number[];
+  defeatedOpponents: VictoryLapDefeatedRecord[];
+  settledAt: string;
+}
+
+export interface VictoryLapState {
+  active: boolean;
+  difficulty: VictoryLapDifficulty;
+  streak: number;
+  cycle: number;
+  selfMirrorUsed: boolean;
+  defeatedChampionIds: string[];
+  defeatedHistory: VictoryLapDefeatedRecord[];
+  currentOpponent: VictoryLapOpponentMatch | null;
+  cycleResetNotice?: string;
+  milestoneNotice?: string;
+  settlement?: VictoryLapSettlement;
 }
 
 export interface RunLaunchConfig {

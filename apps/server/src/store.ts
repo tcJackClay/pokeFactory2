@@ -2,7 +2,19 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import type { CampaignId, HubUpgradeId, LeaderboardEntry, PlayerProfile, RunState, TownDistrictId, TownStyleId } from '@rogue/shared';
+import type {
+  CampaignId,
+  HallOfFameChampion,
+  HallOfFameChampionSummary,
+  HubUpgradeId,
+  LeaderboardEntry,
+  PlayerProfile,
+  RunState,
+  TownDistrictId,
+  TownStyleId,
+  VictoryLapDifficulty,
+  VictoryLapRankEntry,
+} from '@rogue/shared';
 
 interface SqliteStatement {
   get(...params: unknown[]): Record<string, unknown> | undefined;
@@ -75,7 +87,17 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
       (typeof p.buildingSupplies === 'number' && Number.isFinite(p.buildingSupplies)
         ? Math.max(0, p.buildingSupplies)
         : 0) + refundedSupplies,
-    customTitle: p.customTitle ?? '丰缘新星',
+    customTitle: '',
+    equippedTitleId: p.equippedTitleId ?? null,
+    unlockedTitleIds: Array.isArray(p.unlockedTitleIds) ? p.unlockedTitleIds : [],
+    victoryLapMilestoneClaimed:
+      p.victoryLapMilestoneClaimed && typeof p.victoryLapMilestoneClaimed === 'object'
+        ? p.victoryLapMilestoneClaimed
+        : {},
+    victoryLapBestStreakByDifficulty:
+      p.victoryLapBestStreakByDifficulty && typeof p.victoryLapBestStreakByDifficulty === 'object'
+        ? p.victoryLapBestStreakByDifficulty
+        : {},
     hubBerries: typeof p.hubBerries === 'number' && Number.isFinite(p.hubBerries) ? Math.max(0, p.hubBerries) : 0,
     pendingBerryHarvest:
       typeof p.pendingBerryHarvest === 'number' && Number.isFinite(p.pendingBerryHarvest)
@@ -186,6 +208,33 @@ export class ProfileStore {
       );
       CREATE INDEX IF NOT EXISTS idx_leaderboard_campaign_score
         ON leaderboard (campaign_id, score DESC);
+      CREATE TABLE IF NOT EXISTS hall_of_fame_champions (
+        id TEXT PRIMARY KEY,
+        profile_id TEXT NOT NULL,
+        difficulty TEXT NOT NULL,
+        battle_format TEXT NOT NULL,
+        score INTEGER NOT NULL,
+        best_streak INTEGER NOT NULL DEFAULT 0,
+        is_active_pool INTEGER NOT NULL DEFAULT 1,
+        cleared_at TEXT NOT NULL,
+        payload TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_hof_diff_active
+        ON hall_of_fame_champions (difficulty, is_active_pool, best_streak DESC, cleared_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_hof_profile_diff
+        ON hall_of_fame_champions (profile_id, difficulty, cleared_at DESC);
+      CREATE TABLE IF NOT EXISTS victory_lap_rankings (
+        id TEXT PRIMARY KEY,
+        profile_id TEXT NOT NULL,
+        difficulty TEXT NOT NULL,
+        best_streak INTEGER NOT NULL,
+        score INTEGER NOT NULL,
+        achieved_at TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        UNIQUE(profile_id, difficulty)
+      );
+      CREATE INDEX IF NOT EXISTS idx_vl_rank_diff_streak
+        ON victory_lap_rankings (difficulty, best_streak DESC, score DESC, achieved_at ASC);
     `);
   }
 
@@ -226,7 +275,11 @@ export class ProfileStore {
     const profile: PlayerProfile = {
       id,
       nickname: nickname?.trim() || `训练家-${id.slice(-4).toUpperCase()}`,
-      customTitle: '丰缘新星',
+      customTitle: '',
+      equippedTitleId: null,
+      unlockedTitleIds: [],
+      victoryLapMilestoneClaimed: {},
+      victoryLapBestStreakByDifficulty: {},
       isGuest: true,
       money: 1000,
       buildingSupplies: 0,
@@ -332,17 +385,364 @@ export class ProfileStore {
     return full;
   }
 
-  getLeaderboard(campaignId?: CampaignId): LeaderboardEntry[] {
+  getLeaderboard(campaignId?: CampaignId, difficulty?: VictoryLapDifficulty): LeaderboardEntry[] {
     const rows = campaignId
       ? this.db
-          .prepare('SELECT payload FROM leaderboard WHERE campaign_id = ? ORDER BY score DESC, finished_at ASC LIMIT 30')
+          .prepare('SELECT payload FROM leaderboard WHERE campaign_id = ? ORDER BY score DESC, finished_at ASC LIMIT 80')
           .all(campaignId)
       : this.db
-          .prepare('SELECT payload FROM leaderboard ORDER BY score DESC, finished_at ASC LIMIT 30')
+          .prepare('SELECT payload FROM leaderboard ORDER BY score DESC, finished_at ASC LIMIT 80')
           .all();
-    return rows
+    const parsed = rows
       .map((r) => (typeof r.payload === 'string' ? (JSON.parse(r.payload) as LeaderboardEntry) : null))
       .filter((x): x is LeaderboardEntry => Boolean(x));
+    const filtered = difficulty
+      ? parsed.filter((x) => (x.difficulty ?? 'AVERAGE') === difficulty)
+      : parsed;
+    return filtered.slice(0, 30);
+  }
+
+  /**
+   * Records a real player's Stage 12 Hall of Fame champion team snapshot.
+   * Enforces:
+   * - Single active slot per (profileId, difficulty): previous active snapshot moves to historical archive
+   *   (available for "Former Self" mirror encounters).
+   * - 60-slot dual-zone rolling active pool per difficulty:
+   *   Top 20 Victory Lap Legends locked + up to 40 newest non-Top-20 clears (FIFO eviction of oldest).
+   */
+  recordHallOfFameChampion(
+    input: Omit<HallOfFameChampion, 'id' | 'isActivePool'>,
+    opts?: { activePoolCap?: number; legendLockCap?: number }
+  ): HallOfFameChampion {
+    const id = `hof_${crypto.randomBytes(6).toString('hex')}`;
+    const full: HallOfFameChampion = {
+      ...input,
+      id,
+      isActivePool: true,
+    };
+
+    // Archive any previous active snapshot for the same (profileId, difficulty)
+    const prevActiveRows = this.db
+      .prepare('SELECT id, payload FROM hall_of_fame_champions WHERE profile_id = ? AND difficulty = ? AND is_active_pool = 1')
+      .all(full.profileId, full.difficulty);
+    const updateStmt = this.db.prepare(
+      'UPDATE hall_of_fame_champions SET is_active_pool = 0, payload = ? WHERE id = ?'
+    );
+    for (const row of prevActiveRows) {
+      if (typeof row.id !== 'string' || typeof row.payload !== 'string') continue;
+      try {
+        const parsed = JSON.parse(row.payload) as HallOfFameChampion;
+        parsed.isActivePool = false;
+        updateStmt.run(JSON.stringify(parsed), row.id);
+      } catch {
+        // ignore corrupt row
+      }
+    }
+
+    // Insert new active champion snapshot
+    this.db
+      .prepare(
+        `INSERT INTO hall_of_fame_champions
+          (id, profile_id, difficulty, battle_format, score, best_streak, is_active_pool, cleared_at, payload)
+         VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`
+      )
+      .run(
+        full.id,
+        full.profileId,
+        full.difficulty,
+        full.battleFormat,
+        full.score,
+        full.bestStreak,
+        full.clearedAt,
+        JSON.stringify(full)
+      );
+
+    // Keep archived history per (profileId, difficulty) bounded to 5 latest snapshots
+    const archivedRows = this.db
+      .prepare(
+        `SELECT id FROM hall_of_fame_champions
+         WHERE profile_id = ? AND difficulty = ? AND is_active_pool = 0
+         ORDER BY cleared_at DESC`
+      )
+      .all(full.profileId, full.difficulty);
+    if (archivedRows.length > 5) {
+      const delStmt = this.db.prepare('DELETE FROM hall_of_fame_champions WHERE id = ?');
+      for (const stale of archivedRows.slice(5)) {
+        if (typeof stale.id === 'string') delStmt.run(stale.id);
+      }
+    }
+
+    // Enforce 60-slot dual-zone rolling pool (Top 20 Legends locked + 40 newest FIFO)
+    this.enforceActivePoolLimit(
+      full.difficulty,
+      opts?.activePoolCap ?? 60,
+      opts?.legendLockCap ?? 20
+    );
+
+    return full;
+  }
+
+  enforceActivePoolLimit(
+    difficulty: VictoryLapDifficulty,
+    activePoolCap = 60,
+    legendLockCap = 20
+  ): void {
+    const topLegendRows = this.db
+      .prepare(
+        `SELECT profile_id FROM victory_lap_rankings
+         WHERE difficulty = ?
+         ORDER BY best_streak DESC, score DESC, achieved_at ASC
+         LIMIT ?`
+      )
+      .all(difficulty, legendLockCap);
+    const legendProfileIds = new Set(
+      topLegendRows.map((r) => String(r.profile_id ?? '')).filter(Boolean)
+    );
+
+    const activeRows = this.db
+      .prepare(
+        `SELECT id, profile_id, payload FROM hall_of_fame_champions
+         WHERE difficulty = ? AND is_active_pool = 1
+         ORDER BY cleared_at DESC`
+      )
+      .all(difficulty);
+
+    if (activeRows.length <= activePoolCap) return;
+
+    const locked: Array<Record<string, unknown>> = [];
+    const fresh: Array<Record<string, unknown>> = [];
+    for (const row of activeRows) {
+      const pid = String(row.profile_id ?? '');
+      if (legendProfileIds.has(pid) && locked.length < legendLockCap) {
+        locked.push(row);
+      } else {
+        fresh.push(row);
+      }
+    }
+
+    const freshQuota = Math.max(0, activePoolCap - locked.length);
+    const toEvict = fresh.slice(freshQuota);
+    if (toEvict.length === 0) return;
+
+    const evictStmt = this.db.prepare(
+      'UPDATE hall_of_fame_champions SET is_active_pool = 0, payload = ? WHERE id = ?'
+    );
+    for (const row of toEvict) {
+      if (typeof row.id !== 'string' || typeof row.payload !== 'string') continue;
+      try {
+        const parsed = JSON.parse(row.payload) as HallOfFameChampion;
+        parsed.isActivePool = false;
+        evictStmt.run(JSON.stringify(parsed), row.id);
+      } catch {
+        // ignore corrupt row
+      }
+    }
+  }
+
+  recordVictoryLapResult(
+    entry: Omit<VictoryLapRankEntry, 'id'>,
+    opts?: { activePoolCap?: number; legendLockCap?: number }
+  ): { rankEntry: VictoryLapRankEntry; isNewBest: boolean; previousBest: number } {
+    // Update best_streak on the specific champion snapshot if improved
+    const champRow = this.db
+      .prepare('SELECT payload FROM hall_of_fame_champions WHERE id = ?')
+      .get(entry.championId);
+    if (champRow && typeof champRow.payload === 'string') {
+      try {
+        const champ = JSON.parse(champRow.payload) as HallOfFameChampion;
+        if (entry.bestStreak > (champ.bestStreak ?? 0)) {
+          champ.bestStreak = entry.bestStreak;
+          this.db
+            .prepare('UPDATE hall_of_fame_champions SET best_streak = ?, payload = ? WHERE id = ?')
+            .run(champ.bestStreak, JSON.stringify(champ), champ.id);
+        }
+      } catch {
+        // ignore corrupt row
+      }
+    }
+
+    const existingRow = this.db
+      .prepare('SELECT id, best_streak, score, payload FROM victory_lap_rankings WHERE profile_id = ? AND difficulty = ?')
+      .get(entry.profileId, entry.difficulty);
+
+    const previousBest = existingRow ? Number(existingRow.best_streak ?? 0) : 0;
+    const prevScore = existingRow ? Number(existingRow.score ?? 0) : 0;
+    const isNewBest =
+      !existingRow ||
+      entry.bestStreak > previousBest ||
+      (entry.bestStreak === previousBest && entry.score > prevScore);
+
+    if (isNewBest) {
+      const id = (existingRow && typeof existingRow.id === 'string')
+        ? existingRow.id
+        : `vlr_${crypto.randomBytes(6).toString('hex')}`;
+      const full: VictoryLapRankEntry = { ...entry, id };
+      this.db
+        .prepare(
+          `INSERT INTO victory_lap_rankings
+            (id, profile_id, difficulty, best_streak, score, achieved_at, payload)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(profile_id, difficulty) DO UPDATE SET
+             best_streak = excluded.best_streak,
+             score = excluded.score,
+             achieved_at = excluded.achieved_at,
+             payload = excluded.payload`
+        )
+        .run(
+          full.id,
+          full.profileId,
+          full.difficulty,
+          full.bestStreak,
+          full.score,
+          full.achievedAt,
+          JSON.stringify(full)
+        );
+      this.enforceActivePoolLimit(
+        entry.difficulty,
+        opts?.activePoolCap ?? 60,
+        opts?.legendLockCap ?? 20
+      );
+      return { rankEntry: full, isNewBest: entry.bestStreak > previousBest, previousBest };
+    }
+
+    const kept =
+      existingRow && typeof existingRow.payload === 'string'
+        ? (JSON.parse(existingRow.payload) as VictoryLapRankEntry)
+        : { ...entry, id: `vlr_${crypto.randomBytes(6).toString('hex')}` };
+    return { rankEntry: kept, isNewBest: false, previousBest };
+  }
+
+  getActiveHallOfFameChampions(difficulty?: VictoryLapDifficulty): HallOfFameChampion[] {
+    const rows = difficulty
+      ? this.db
+          .prepare(
+            `SELECT payload FROM hall_of_fame_champions
+             WHERE difficulty = ? AND is_active_pool = 1
+             ORDER BY best_streak DESC, cleared_at DESC`
+          )
+          .all(difficulty)
+      : this.db
+          .prepare(
+            `SELECT payload FROM hall_of_fame_champions
+             WHERE is_active_pool = 1
+             ORDER BY best_streak DESC, cleared_at DESC`
+          )
+          .all();
+    return rows
+      .map((r) => (typeof r.payload === 'string' ? (JSON.parse(r.payload) as HallOfFameChampion) : null))
+      .filter((x): x is HallOfFameChampion => Boolean(x));
+  }
+
+  getActiveHallOfFameSummaries(difficulty?: VictoryLapDifficulty, limit = 60): HallOfFameChampionSummary[] {
+    return this.getActiveHallOfFameChampions(difficulty)
+      .slice(0, limit)
+      .map((c) => ({
+        id: c.id,
+        profileId: c.profileId,
+        nickname: c.nickname,
+        equippedCardId: c.equippedCardId,
+        equippedTitleId: c.equippedTitleId ?? null,
+        difficulty: c.difficulty,
+        battleFormat: c.battleFormat,
+        campaignId: c.campaignId,
+        score: c.score,
+        bestStreak: c.bestStreak,
+        partySpeciesIds: c.partySpeciesIds,
+        partyShinyFlags: c.partyShinyFlags,
+        isActivePool: c.isActivePool,
+        clearedAt: c.clearedAt,
+      }));
+  }
+
+  getPlayerHistoricalChampions(profileId: string, excludeChampionId?: string): HallOfFameChampion[] {
+    const rows = this.db
+      .prepare(
+        `SELECT payload FROM hall_of_fame_champions
+         WHERE profile_id = ?
+         ORDER BY cleared_at DESC LIMIT 20`
+      )
+      .all(profileId);
+    const parsed = rows
+      .map((r) => (typeof r.payload === 'string' ? (JSON.parse(r.payload) as HallOfFameChampion) : null))
+      .filter((x): x is HallOfFameChampion => Boolean(x));
+    return excludeChampionId ? parsed.filter((c) => c.id !== excludeChampionId) : parsed;
+  }
+
+  getHallOfFameChampionById(id: string): HallOfFameChampion | null {
+    const row = this.db
+      .prepare('SELECT payload FROM hall_of_fame_champions WHERE id = ?')
+      .get(id);
+    if (!row || typeof row.payload !== 'string') return null;
+    return JSON.parse(row.payload) as HallOfFameChampion;
+  }
+
+  getVictoryLapLeaderboard(difficulty: VictoryLapDifficulty, limit = 50): VictoryLapRankEntry[] {
+    const rows = this.db
+      .prepare(
+        `SELECT payload FROM victory_lap_rankings
+         WHERE difficulty = ?
+         ORDER BY best_streak DESC, score DESC, achieved_at ASC
+         LIMIT ?`
+      )
+      .all(difficulty, limit);
+    return rows
+      .map((r) => (typeof r.payload === 'string' ? (JSON.parse(r.payload) as VictoryLapRankEntry) : null))
+      .filter((x): x is VictoryLapRankEntry => Boolean(x));
+  }
+
+  /**
+   * Synchronizes updated nickname / trainer card / achievement title across Hall of Fame champions,
+   * Victory Lap rankings, and adventure leaderboard rows so leaderboards never show stale guest names.
+   */
+  syncProfileIdentityToHallOfFame(profile: PlayerProfile): void {
+    const hofRows = this.db
+      .prepare('SELECT id, payload FROM hall_of_fame_champions WHERE profile_id = ?')
+      .all(profile.id);
+    const updHof = this.db.prepare('UPDATE hall_of_fame_champions SET payload = ? WHERE id = ?');
+    for (const row of hofRows) {
+      if (typeof row.id !== 'string' || typeof row.payload !== 'string') continue;
+      try {
+        const parsed = JSON.parse(row.payload) as HallOfFameChampion;
+        parsed.nickname = profile.nickname;
+        parsed.equippedCardId = profile.equippedCardId;
+        parsed.equippedTitleId = profile.equippedTitleId ?? null;
+        updHof.run(JSON.stringify(parsed), row.id);
+      } catch {
+        // ignore corrupt row
+      }
+    }
+
+    const vlrRows = this.db
+      .prepare('SELECT id, payload FROM victory_lap_rankings WHERE profile_id = ?')
+      .all(profile.id);
+    const updVlr = this.db.prepare('UPDATE victory_lap_rankings SET payload = ? WHERE id = ?');
+    for (const row of vlrRows) {
+      if (typeof row.id !== 'string' || typeof row.payload !== 'string') continue;
+      try {
+        const parsed = JSON.parse(row.payload) as VictoryLapRankEntry;
+        parsed.nickname = profile.nickname;
+        parsed.equippedCardId = profile.equippedCardId;
+        parsed.equippedTitleId = profile.equippedTitleId ?? null;
+        updVlr.run(JSON.stringify(parsed), row.id);
+      } catch {
+        // ignore corrupt row
+      }
+    }
+
+    const lbRows = this.db.prepare('SELECT id, payload FROM leaderboard').all();
+    const updLb = this.db.prepare('UPDATE leaderboard SET payload = ? WHERE id = ?');
+    for (const row of lbRows) {
+      if (typeof row.id !== 'string' || typeof row.payload !== 'string') continue;
+      try {
+        const parsed = JSON.parse(row.payload) as LeaderboardEntry;
+        if (parsed.profileId !== profile.id) continue;
+        parsed.nickname = profile.nickname;
+        parsed.equippedCardId = profile.equippedCardId;
+        updLb.run(JSON.stringify(parsed), row.id);
+      } catch {
+        // ignore corrupt row
+      }
+    }
   }
 
   saveRunAndProfile(run: RunState, profile: PlayerProfile): void {
