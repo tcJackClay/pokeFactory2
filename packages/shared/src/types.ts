@@ -1,6 +1,38 @@
 import type { BattleFormat, DifficultyPreset, GameMode, QuestCategory, RoomType } from './constants.js';
 import type { BagHealItemId, PokeballId, StatBlock } from './battle.js';
 
+export type AchievementRarity = 'common' | 'rare' | 'epic' | 'legendary';
+
+export interface TitleDefinition {
+  id: string;
+  nameZh: string;
+  rarity: AchievementRarity;
+  sourceAchievementId: string;
+  descZh: string;
+}
+
+export interface CardFrameDefinition {
+  id: string;
+  nameZh: string;
+  descZh: string;
+  rarity: AchievementRarity;
+  unlockType: 'free' | 'gold' | 'achievement';
+  priceMoney?: number;
+  sourceAchievementId?: string;
+  borderClass: string;
+  accentHex: string;
+  surfaceTintClass: string;
+}
+
+export interface HonorBadgeDefinition {
+  id: string;
+  nameZh: string;
+  icon: string;
+  rarity: AchievementRarity;
+  sourceAchievementId: string;
+  descZh: string;
+}
+
 export interface QuestDefinition {
   id: string;
   name: string;
@@ -9,6 +41,12 @@ export interface QuestDefinition {
   descriptionZh: string;
   displayGroup: string;
   category: QuestCategory;
+  rarity?: AchievementRarity;
+  rewardTitleId?: string;
+  rewardFrameId?: string;
+  rewardBadgeId?: string;
+  rewardCardId?: string;
+  progressTarget?: number;
   flags: string[];
   triggers: Array<{
     on: string[];
@@ -311,6 +349,18 @@ export interface PlayerProfile {
   customTitle?: string;
   equippedTitleId?: string | null;
   unlockedTitleIds?: string[];
+  equippedFrameId?: string;
+  unlockedFrameIds?: string[];
+  equippedBadgeIds?: string[];
+  unlockedBadgeIds?: string[];
+  cardSuppliesRefunded?: boolean;
+  totalBattlesWon?: number;
+  maxBadgesReached?: number;
+  totalShinyCaught?: number;
+  defeatedSelfMirror?: boolean;
+  clearedDifficulties?: Array<'EASY' | 'AVERAGE' | 'HARD' | 'BRUTAL'>;
+  clearedCampaignIds?: string[];
+  clearedFormats?: Array<'SINGLES' | 'DOUBLES'>;
   victoryLapMilestoneClaimed?: Partial<Record<'EASY' | 'AVERAGE' | 'HARD' | 'BRUTAL', number[]>>;
   victoryLapBestStreakByDifficulty?: Partial<Record<'EASY' | 'AVERAGE' | 'HARD' | 'BRUTAL', number>>;
   isGuest: boolean;

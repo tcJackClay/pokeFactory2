@@ -1,22 +1,33 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getSpeciesZh, QUESTS } from '@rogue/assets';
-import { computeQuestRewards } from '@rogue/core';
+import { getSpeciesZh } from '@rogue/assets';
+import {
+  ACHIEVEMENTS_CATALOG,
+  computeQuestRewards,
+  getAchievementProgress,
+  getCardFrameById,
+  getCharacterCardById,
+  getHonorBadgeById,
+  getTitleById,
+  RARITY_STYLE_MAP,
+} from '@rogue/core';
 import type { PlayerProfile, QuestCategory, QuestDefinition } from '@rogue/shared';
-import { CheckCircle2, Crown, Gift } from 'lucide-react';
+import { CheckCircle2, Crown, Gift, Sparkles } from 'lucide-react';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { WfBanner, WfSegment } from '../components/WfUi';
 
 const CATEGORY_TABS: Array<{ id: 'ALL' | QuestCategory; label: string }> = [
   { id: 'ALL', label: '全部' },
-  { id: 'MAIN', label: '主线任务' },
-  { id: 'CHALLENGE', label: '挑战成就' },
-  { id: 'MON_MASTERY', label: '宝可梦精通' },
+  { id: 'ADVENTURE', label: '冒险' },
+  { id: 'CHALLENGE', label: '挑战' },
+  { id: 'HALL_OF_FAME', label: '殿堂' },
+  { id: 'COLLECTION', label: '收藏' },
 ];
 
 const CATEGORY_LABEL_ZH: Record<QuestCategory, string> = {
-  MAIN: '主线任务',
-  CHALLENGE: '挑战成就',
-  MON_MASTERY: '宝可梦精通',
+  ADVENTURE: '冒险征程',
+  CHALLENGE: '极限挑战',
+  HALL_OF_FAME: '殿堂胜利圈',
+  COLLECTION: '原野收藏',
 };
 
 interface AchievementsPageProps {
@@ -28,8 +39,10 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
   const [category, setCategory] = useState<'ALL' | QuestCategory>('ALL');
   const [query, setQuery] = useState('');
   const [onlyCompleted, setOnlyCompleted] = useState(false);
-  const [items, setItems] = useState<QuestDefinition[]>(QUESTS);
+  const [items, setItems] = useState<QuestDefinition[]>(ACHIEVEMENTS_CATALOG);
   const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [claimingAll, setClaimingAll] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -48,7 +61,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
         if (!active) return;
         const kw = query.trim().toLowerCase();
         setItems(
-          QUESTS.filter((q) => {
+          ACHIEVEMENTS_CATALOG.filter((q) => {
             if (category !== 'ALL' && q.category !== category) return false;
             if (!kw) return true;
             return (
@@ -65,15 +78,22 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
     };
   }, [category, query]);
 
-  const completedSet = useMemo(() => new Set(profile?.completedQuests ?? []), [profile?.completedQuests]);
-  const claimedSet = useMemo(() => new Set(profile?.claimedQuests ?? []), [profile?.claimedQuests]);
+  const validIdSet = useMemo(() => new Set(ACHIEVEMENTS_CATALOG.map((q) => q.id)), []);
+  const completedSet = useMemo(
+    () => new Set((profile?.completedQuests ?? []).filter((id) => validIdSet.has(id))),
+    [profile?.completedQuests, validIdSet]
+  );
+  const claimedSet = useMemo(
+    () => new Set((profile?.claimedQuests ?? []).filter((id) => validIdSet.has(id))),
+    [profile?.claimedQuests, validIdSet]
+  );
 
   const sortedItems = useMemo(() => {
     const filtered = onlyCompleted ? items.filter((q) => completedSet.has(q.id)) : items;
     return [...filtered].sort((a, b) => {
-      const aClaimable = completedSet.has(a.id) && !claimedSet.has(a.id) ? 2 : completedSet.has(a.id) ? 1 : 0;
-      const bClaimable = completedSet.has(b.id) && !claimedSet.has(b.id) ? 2 : completedSet.has(b.id) ? 1 : 0;
-      return bClaimable - aClaimable;
+      const aScore = completedSet.has(a.id) && !claimedSet.has(a.id) ? 3 : completedSet.has(a.id) ? 1 : 2;
+      const bScore = completedSet.has(b.id) && !claimedSet.has(b.id) ? 3 : completedSet.has(b.id) ? 1 : 2;
+      return bScore - aScore;
     });
   }, [items, onlyCompleted, completedSet, claimedSet]);
 
@@ -87,28 +107,103 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
         body: JSON.stringify({ profileId: profile.id, questId }),
       });
       if (res.ok) {
-        const data = (await res.json()) as { profile: PlayerProfile };
+        const data = (await res.json()) as {
+          profile: PlayerProfile;
+          rewardMoney: number;
+          rewardSupplies: number;
+          unlockedTitleId?: string | null;
+          unlockedFrameId?: string | null;
+          unlockedBadgeId?: string | null;
+          unlockedCardId?: string | null;
+        };
         onProfileUpdated(data.profile);
+        const extras: string[] = [];
+        if (data.unlockedTitleId) {
+          const t = getTitleById(data.unlockedTitleId);
+          if (t) extras.push(`称号「${t.nameZh}」`);
+        }
+        if (data.unlockedFrameId) {
+          const f = getCardFrameById(data.unlockedFrameId);
+          extras.push(`卡框「${f.nameZh}」`);
+        }
+        if (data.unlockedBadgeId) {
+          const b = getHonorBadgeById(data.unlockedBadgeId);
+          if (b) extras.push(`挂件「${b.icon}${b.nameZh}」`);
+        }
+        if (data.unlockedCardId) {
+          const c = getCharacterCardById(data.unlockedCardId);
+          extras.push(`角色卡「${c.nameZh}」`);
+        }
+        const msg = `领取成功：+₽${data.rewardMoney.toLocaleString()}${
+          data.rewardSupplies > 0 ? ` · ◈+${data.rewardSupplies}` : ''
+        }${extras.length > 0 ? ` · 解锁 ${extras.join('、')}` : ''}`;
+        setToastMsg(msg);
+        setTimeout(() => setToastMsg(null), 3500);
       }
     } finally {
       setClaimingId(null);
     }
   };
 
-  const claimableCount = (profile?.completedQuests ?? []).filter((id) => !claimedSet.has(id)).length;
-  const progressPct = QUESTS.length > 0 ? Math.round((completedSet.size / QUESTS.length) * 100) : 0;
+  const handleClaimAll = async () => {
+    if (!profile || claimingAll) return;
+    setClaimingAll(true);
+    try {
+      const res = await fetch('/api/achievements/claim-all', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profileId: profile.id }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          profile: PlayerProfile;
+          claimedIds: string[];
+          totalMoney: number;
+          totalSupplies: number;
+          unlockedTitles: string[];
+          unlockedFrames: string[];
+          unlockedBadges: string[];
+          unlockedCards: string[];
+        };
+        onProfileUpdated(data.profile);
+        const unlockedTotal =
+          data.unlockedTitles.length +
+          data.unlockedFrames.length +
+          data.unlockedBadges.length +
+          data.unlockedCards.length;
+        setToastMsg(
+          `已一键领取 ${data.claimedIds.length} 项：+₽${data.totalMoney.toLocaleString()} · ◈+${data.totalSupplies}${
+            unlockedTotal > 0 ? ` · 解锁 ${unlockedTotal} 项装扮/角色卡` : ''
+          }`
+        );
+        setTimeout(() => setToastMsg(null), 4000);
+      }
+    } finally {
+      setClaimingAll(false);
+    }
+  };
+
+  const claimableCount = Array.from(completedSet).filter((id) => !claimedSet.has(id)).length;
+  const totalCount = ACHIEVEMENTS_CATALOG.length;
+  const progressPct = totalCount > 0 ? Math.round((completedSet.size / totalCount) * 100) : 0;
 
   return (
     <div className="flex flex-col gap-2.5 px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
       <WfBanner
         title="冒险成就"
-        subtitle={`${completedSet.size}/${QUESTS.length} (${progressPct}%)`}
+        subtitle={`${completedSet.size}/${totalCount} (${progressPct}%)`}
         tone={claimableCount > 0 ? 'gold' : 'mint'}
         rightSlot={
           claimableCount > 0 ? (
-            <span className="wf-pill font-pixel-num px-2.5 py-1 text-[10.5px] font-black text-[#e0760c]">
-              🎁 {claimableCount} 待领
-            </span>
+            <button
+              type="button"
+              disabled={claimingAll}
+              onClick={() => void handleClaimAll()}
+              className="wf-btn wf-btn-gold h-7 gap-1 !rounded-full px-2.5 text-[10.5px] font-black shadow-sm"
+            >
+              <Gift className="h-3 w-3" />
+              {claimingAll ? '领取中…' : `一键全领 (${claimableCount})`}
+            </button>
           ) : (
             <span className="wf-pill font-pixel-num px-2.5 py-1 text-[10.5px] font-black text-[#14998c]">
               {progressPct}%
@@ -125,6 +220,12 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
         }
       />
 
+      {toastMsg && (
+        <div className="wf-panel !border-[#1fc3b3] bg-[#ecfdf5] px-3 py-2 text-center text-xs font-black text-[#0f766e]">
+          {toastMsg}
+        </div>
+      )}
+
       <div className="wf-panel space-y-2 p-2.5">
         <WfSegment
           size="sm"
@@ -133,7 +234,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
           options={CATEGORY_TABS.map((t) => ({
             id: t.id,
             label: t.label,
-            activeTone: t.id === 'CHALLENGE' ? 'gold' : 'cyan',
+            activeTone: t.id === 'CHALLENGE' || t.id === 'HALL_OF_FAME' ? 'gold' : 'cyan',
           }))}
         />
 
@@ -142,7 +243,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索成就名称或描述..."
+            placeholder="搜索成就名称、条件或称号..."
             className="h-8 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none"
           />
           <button
@@ -152,26 +253,26 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
               onlyCompleted ? 'wf-btn-gold' : 'wf-btn-slate'
             }`}
           >
-            仅已解锁
+            仅已达成
           </button>
         </div>
       </div>
 
       <div className="flex flex-col gap-2">
-        {(profile?.masteredSpeciesIds?.length ?? 0) > 0 && (
+        {(profile?.masteredSpeciesIds?.length ?? 0) > 0 && category === 'ALL' && !query.trim() && (
           <div className="wf-panel !border-[#ff9421]/65 p-3">
             <div className="flex items-center justify-between text-xs font-black text-[#e0760c]">
               <span className="flex items-center gap-1.5">
                 <Crown className="h-4 w-4" />
-                精通勋章墙
+                名人堂精通墙
               </span>
               <span className="font-pixel-num">{profile?.masteredSpeciesIds?.length ?? 0} 种</span>
             </div>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {(profile?.masteredSpeciesIds ?? []).map((spId) => (
+              {(profile?.masteredSpeciesIds ?? []).slice(0, 24).map((spId) => (
                 <div
                   key={spId}
-                  className="flex items-center gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1 text-[10px] font-black text-[var(--wf-ink)]"
+                  className="flex items-center gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-0.5 text-[10px] font-black text-[var(--wf-ink)]"
                 >
                   <PokemonSprite speciesId={spId} variant="gen5" className="h-6 w-6 object-contain" />
                   <span>{getSpeciesZh(spId, spId)}</span>
@@ -184,13 +285,14 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
         {sortedItems.map((quest) => {
           const isCompleted = completedSet.has(quest.id);
           const isClaimed = claimedSet.has(quest.id);
-          const { money, supplies, rewardSpecies } = computeQuestRewards(quest);
-          const speciesRewardText =
-            rewardSpecies.length > 0
-              ? ` · 解锁原野区：${rewardSpecies
-                  .map((s) => `${s.shiny ? '★' : ''}${getSpeciesZh(s.speciesId, s.speciesId)}`)
-                  .join('、')}`
-              : '';
+          const rewards = computeQuestRewards(quest);
+          const prog = getAchievementProgress(quest.id, profile);
+          const showProgressBar = prog.target > 1;
+          const titleDef = rewards.titleId ? getTitleById(rewards.titleId) : null;
+          const frameDef = rewards.frameId ? getCardFrameById(rewards.frameId) : null;
+          const badgeDef = rewards.badgeId ? getHonorBadgeById(rewards.badgeId) : null;
+          const cardDef = rewards.cardId ? getCharacterCardById(rewards.cardId) : null;
+          const rarityStyle = RARITY_STYLE_MAP[quest.rarity ?? 'common'];
 
           return (
             <div
@@ -199,37 +301,93 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                 isCompleted && !isClaimed
                   ? '!border-[#ff9421] ring-1 ring-[#ff9421]/30'
                   : isCompleted
-                    ? '!border-[#1fc3b3]/65'
+                    ? '!border-[#1fc3b3]/60'
                     : ''
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <h3 className="flex items-center gap-1.5 text-[13px] font-black text-[var(--wf-ink)]">
+                <h3 className="flex min-w-0 items-center gap-1.5 text-[13px] font-black text-[var(--wf-ink)]">
                   {isCompleted && <CheckCircle2 className="h-4 w-4 shrink-0 text-[#14998c]" />}
-                  {quest.nameZh}
+                  <span className="truncate">{quest.nameZh}</span>
                 </h3>
-                <span className="shrink-0 rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[9.5px] font-black text-[var(--wf-mint-dark)]">
-                  {CATEGORY_LABEL_ZH[quest.category] ?? quest.category}
-                </span>
+                <div className="flex shrink-0 items-center gap-1">
+                  <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-black ${rarityStyle.pillClass}`}>
+                    {rarityStyle.labelZh}
+                  </span>
+                  <span className="rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[9.5px] font-black text-[var(--wf-ink-muted)]">
+                    {CATEGORY_LABEL_ZH[quest.category] ?? quest.category}
+                  </span>
+                </div>
               </div>
+
               <p className="mt-1 text-[11.5px] font-medium leading-relaxed text-[var(--wf-ink-muted)]">
                 {quest.descriptionZh}
               </p>
 
+              {/* Real-time Progress Bar for multi-step achievements */}
+              {showProgressBar && (
+                <div className="mt-2">
+                  <div className="mb-1 flex items-center justify-between text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                    <span>达成进度</span>
+                    <span className="font-pixel-num font-black text-[var(--wf-ink)]">
+                      {prog.current.toLocaleString()} / {prog.target.toLocaleString()}
+                      {prog.unitZh ? ` ${prog.unitZh}` : ''}
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        isCompleted ? 'bg-[#1fc3b3]' : 'bg-[#f59e0b]'
+                      }`}
+                      style={{ width: `${Math.round(prog.ratio * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Prestige Cosmetic / Character Card Unlock Previews */}
+              {(titleDef || frameDef || badgeDef || cardDef) && (
+                <div className="mt-2 flex flex-wrap gap-1">
+                  {titleDef && (
+                    <span
+                      className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[9.5px] font-black ${
+                        RARITY_STYLE_MAP[titleDef.rarity].pillClass
+                      }`}
+                    >
+                      <Crown className="h-2.5 w-2.5" />
+                      称号·{titleDef.nameZh}
+                    </span>
+                  )}
+                  {frameDef && (
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#fef3c7] px-2 py-0.5 text-[9.5px] font-black text-[#b45309]">
+                      <Sparkles className="h-2.5 w-2.5" />
+                      卡框·{frameDef.nameZh}
+                    </span>
+                  )}
+                  {badgeDef && (
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#ede9fe] px-2 py-0.5 text-[9.5px] font-black text-[#6d28d9]">
+                      {badgeDef.icon} 挂件·{badgeDef.nameZh}
+                    </span>
+                  )}
+                  {cardDef && (
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#e0f2fe] px-2 py-0.5 text-[9.5px] font-black text-[#0369a1]">
+                      🎴 角色卡·{cardDef.nameZh}
+                    </span>
+                  )}
+                </div>
+              )}
+
               <div className="mt-2 flex items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  {money > 0 && (
+                  {rewards.money > 0 && (
                     <span className="font-pixel-num text-[11px] font-black text-[#e0760c]">
-                      ₽{money}
+                      ₽{rewards.money.toLocaleString()}
                     </span>
                   )}
-                  {supplies > 0 && (
+                  {rewards.supplies > 0 && (
                     <span className="font-pixel-num text-[11px] font-black text-[#14998c]">
-                      ◈+{supplies}
+                      ◈+{rewards.supplies}
                     </span>
-                  )}
-                  {speciesRewardText && (
-                    <span className="text-[10px] font-bold text-[#14998c]">{speciesRewardText}</span>
                   )}
                 </div>
 
@@ -248,7 +406,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                     已领取
                   </span>
                 ) : (
-                  <span className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">未解锁</span>
+                  <span className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">未达成</span>
                 )}
               </div>
             </div>

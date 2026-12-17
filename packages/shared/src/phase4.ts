@@ -29,6 +29,9 @@ export interface LeaderboardEntry {
   profileId: string;
   nickname: string;
   equippedCardId: string;
+  equippedTitleId?: string | null;
+  equippedFrameId?: string;
+  equippedBadgeIds?: string[];
   campaignId: CampaignId;
   difficulty?: VictoryLapDifficulty;
   victory: boolean;
@@ -46,6 +49,8 @@ export interface HallOfFameChampion {
   nickname: string;
   equippedCardId: string;
   equippedTitleId?: string | null;
+  equippedFrameId?: string;
+  equippedBadgeIds?: string[];
   difficulty: VictoryLapDifficulty;
   battleFormat: BattleFormat;
   campaignId: CampaignId;
@@ -65,6 +70,8 @@ export interface HallOfFameChampionSummary {
   nickname: string;
   equippedCardId: string;
   equippedTitleId?: string | null;
+  equippedFrameId?: string;
+  equippedBadgeIds?: string[];
   difficulty: VictoryLapDifficulty;
   battleFormat: BattleFormat;
   campaignId: CampaignId;
@@ -83,6 +90,8 @@ export interface VictoryLapRankEntry {
   nickname: string;
   equippedCardId: string;
   equippedTitleId?: string | null;
+  equippedFrameId?: string;
+  equippedBadgeIds?: string[];
   difficulty: VictoryLapDifficulty;
   battleFormat: BattleFormat;
   campaignId: CampaignId;

@@ -45,8 +45,10 @@ export interface RunStats {
   shinyCaught: number;
   legendsCaught: number;
   faintedCount: number;
+  partnerFainted?: boolean;
   roomsCleared?: number;
   totalMoneySpent?: number;
+  reststopMoneySpent?: number;
   defeatedEvilTeamBoss?: boolean;
 }
 
@@ -138,7 +140,12 @@ export interface RunState {
   enabledGimmicks?: BattleGimmickId[]; // GBA Challenge Frontier pedestals: mega / zmove / dynamax / tera
   enemyGimmicksEnabled?: boolean; // Plan A optional high-bounty toggle: bosses also use unlocked gimmicks (+30% hub rewards)
   healingFlaskEnabled?: boolean; // GBA ITEM_HEALING_FLASK challenge toggle (off = key-battle auto-heal, on = progressive flask)
-  wildCaptureBonusMult?: number; // Marts Catch Master permanent wild capture boost (1.15x)
+  wildCaptureBonusMult?: number; // Marts Catch Master + Character Card wild capture boost
+  equippedCardId?: string; // Snapshot of equipped character card at run start
+  cardExpMult?: number; // Wally +15% EXP passive
+  cardBountyMult?: number; // Nemona +20% Trainer/Boss bounty passive
+  cardShinyMult?: number; // N +15% wild shiny passive
+  leonDiscountUsed?: boolean; // Leon first TM/gimmick 30% off per run
   bankInterestEarned?: number; // Cumulative Gym Interest dividend earned in this run
   activeUniqueSignalIds?: string[]; // Snapshot of Prof Lab Unique Signals locked at run start
   seenUniqueSignalIds?: string[]; // Unique Signals already encountered in this run (per-run dedup)
@@ -229,6 +236,8 @@ export interface VictoryLapOpponentMatch {
   nickname: string;
   equippedCardId: string;
   equippedTitleId?: string | null;
+  equippedFrameId?: string;
+  equippedBadgeIds?: string[];
   trainerSprite: string;
   sourceDifficulty: VictoryLapDifficulty;
   battleFormat: BattleFormat;

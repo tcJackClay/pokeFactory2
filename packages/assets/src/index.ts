@@ -9,7 +9,7 @@ export * from './zhDictionary.js';
 
 export type LevelUpLearnsetEntry = [level: number, moveId: string];
 
-export const QUESTS: QuestDefinition[] = questsData as QuestDefinition[];
+export const QUESTS: QuestDefinition[] = questsData as unknown as QuestDefinition[];
 export const TRAINERS: TrainerDefinition[] = trainersData as TrainerDefinition[];
 export const POKEDEX_VARIANTS: PokedexVariantDefinition[] = pokedexVariantsData as PokedexVariantDefinition[];
 export const LEARNSETS: Record<string, LevelUpLearnsetEntry[]> = learnsetsData as unknown as Record<

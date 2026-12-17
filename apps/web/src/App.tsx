@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { TOWN_DISTRICTS_CATALOG, isTownDistrictUnlocked } from '@rogue/core';
+import { TOWN_DISTRICTS_CATALOG, getAchievementById, isTownDistrictUnlocked } from '@rogue/core';
 import type {
   AchievementUnlockNotice,
   ApiHealthResponse,
@@ -176,7 +176,9 @@ export default function App() {
 
   const activeToast = toastQueue[0];
   const claimableCount = profile
-    ? profile.completedQuests.filter((id) => !profile.claimedQuests.includes(id)).length
+    ? profile.completedQuests.filter(
+        (id) => Boolean(getAchievementById(id)) && !profile.claimedQuests.includes(id)
+      ).length
     : 0;
   const safariPoolCount = profile?.safariWildPool?.length ?? 0;
 

@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import { getDexSpeciesById } from '@rogue/battle-adapter';
-import { getCampaignById, getMaxPartySize } from '@rogue/core';
+import {
+  getCampaignById,
+  getCardFrameById,
+  getHonorBadgeById,
+  getMaxPartySize,
+  getTitleById,
+  RARITY_STYLE_MAP,
+} from '@rogue/core';
 import type { PlayerProfile, RunState, VictoryLapDifficulty } from '@rogue/shared';
 import { Crown, Flame, ShieldAlert, Sparkles } from 'lucide-react';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
@@ -94,6 +101,11 @@ export function VictoryLapArena({
     const livingCount = run.party.filter((m) => m.currentHp > 0).length;
     const isNoHealCurse = run.activeCurses?.includes('curse_no_battle_heal');
     const isEnduranceMode = vl.streak >= 15;
+    const oppTitle = getTitleById(opponent.equippedTitleId);
+    const oppFrame = getCardFrameById(opponent.equippedFrameId);
+    const oppBadges = (opponent.equippedBadgeIds ?? [])
+      .map((id) => getHonorBadgeById(id))
+      .filter((b): b is NonNullable<typeof b> => Boolean(b));
 
     return (
       <div
@@ -147,7 +159,7 @@ export function VictoryLapArena({
               ? '!border-[#f59e0b] ring-2 ring-[#f59e0b]/35'
               : opponent.isSelfMirror
                 ? '!border-[#8b5cf6] ring-2 ring-[#8b5cf6]/30'
-                : ''
+                : `${oppFrame.borderClass} ${oppFrame.surfaceTintClass}`
           }`}
         >
           <div className="flex flex-wrap items-center justify-center gap-1.5">
@@ -183,9 +195,30 @@ export function VictoryLapArena({
           />
 
           <div>
-            <h2 className="text-xl font-black tracking-tight text-[var(--wf-ink)]">
-              {opponent.nickname}
-            </h2>
+            {oppTitle && (
+              <div className="mb-1 flex justify-center">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-black ${
+                    RARITY_STYLE_MAP[oppTitle.rarity].pillClass
+                  }`}
+                >
+                  <Crown className="h-3 w-3" />
+                  {oppTitle.nameZh}
+                </span>
+              </div>
+            )}
+            <div className="flex items-center justify-center gap-1.5">
+              <h2 className="text-xl font-black tracking-tight text-[var(--wf-ink)]">
+                {opponent.nickname}
+              </h2>
+              {oppBadges.length > 0 && (
+                <span className="inline-flex items-center gap-0.5 text-sm" title={oppBadges.map((b) => b.nameZh).join(' · ')}>
+                  {oppBadges.map((b) => (
+                    <span key={b.id}>{b.icon}</span>
+                  ))}
+                </span>
+              )}
+            </div>
             <p className="font-pixel-num mt-0.5 text-[11px] font-bold text-[var(--wf-ink-muted)]">
               {DIFF_LABEL_ZH[opponent.sourceDifficulty]}难度通关 · 历史最高 {opponent.bestStreak} 连胜 · 评分{' '}
               {opponent.score.toLocaleString()}

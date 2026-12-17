@@ -1703,6 +1703,8 @@ export function AdventureMapPage({
           enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
           isKeyBattle: enc.kind === 'BOSS' || activeNodeData.node.roomType === 'MINIBOSS',
           wildCaptureBonusMult: run.wildCaptureBonusMult,
+          cardExpMult: run.cardExpMult,
+          trainerBountyMult: run.cardBountyMult,
           battleSeed: `${run.seed}-${activeNodeData.node.id}`,
           expAll: run.configLab?.expAll ?? true,
         }}

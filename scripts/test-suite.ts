@@ -37,14 +37,25 @@ import {
   RogueBattleSession,
 } from '../packages/battle-adapter/src/index.js';
 import {
+  ACHIEVEMENTS_CATALOG,
+  advanceLevelOffsetAfterBattle,
   buildHubMartCatalog,
+  CARD_FRAMES_CATALOG,
+  CHARACTER_CARDS,
+  canUnlockCardByAchievement,
+  computeLegacyCardSuppliesRefund,
   createEmptyHubBag,
   createRunBagFromHubSnapshot,
+  DEFAULT_LEVEL_OFFSET_STEP,
   EVO_ITEMS_CATALOG,
+  getAchievementProgress,
   getCatchRateCharmMultiplier,
+  getCharacterCardById,
   getMasteryUnlockItemsForSpecies,
   getWildChainShinyOdds,
+  grantAchievementRewardsToProfile,
   HELD_ITEMS_CATALOG,
+  HONOR_BADGES_CATALOG,
   HUB_UPGRADES_CATALOG,
   MEGA_STONES_CATALOG,
   rollDarkDealOffering,
@@ -52,6 +63,7 @@ import {
   SAFARI_REFRESH_COST,
   SAFARI_SHOP_CATALOG,
   TERA_SHARDS_CATALOG,
+  TITLES_CATALOG,
   TM_CATALOG,
   TOWN_DISTRICTS_CATALOG,
   TOWN_STYLES_CATALOG,
@@ -157,9 +169,9 @@ describe('@rogue/core rules & DAG invariants', () => {
     assert.ok(full.some((i) => i.category === 'tm') && full.some((i) => i.category === 'held_item'));
   });
 
-  test('evaluateQuestUnlocks honors multi-condition BREAK/SUCCESS pipeline', () => {
-    const plasmaQuest = QUESTS.find((q) => q.id === 'plasma_triumph');
-    assert.ok(plasmaQuest, 'plasma_triumph quest should exist');
+  test('evaluateQuestUnlocks honors strict roomType gating on MAP_SPECIFIC_EVENT', () => {
+    const hideoutAch = ACHIEVEMENTS_CATALOG.find((q) => q.id === 'blasting_off');
+    assert.ok(hideoutAch, 'blasting_off achievement should exist');
 
     const baseRun: RunState = {
       id: 'run_1',
@@ -188,17 +200,17 @@ describe('@rogue/core rules & DAG invariants', () => {
     };
 
     // Wrong room -> should NOT unlock
-    const wrongRoom = evaluateQuestUnlocks([plasmaQuest], new Set(), 'MAP_SPECIFIC_EVENT', baseRun, {
+    const wrongRoom = evaluateQuestUnlocks([hideoutAch], new Set(), 'MAP_SPECIFIC_EVENT', baseRun, {
       roomType: 'ROUTE',
     });
     assert.equal(wrongRoom.length, 0);
 
-    // Correct room + matching evil team -> SHOULD unlock
-    const okUnlock = evaluateQuestUnlocks([plasmaQuest], new Set(), 'MAP_SPECIFIC_EVENT', baseRun, {
+    // Correct room -> SHOULD unlock
+    const okUnlock = evaluateQuestUnlocks([hideoutAch], new Set(), 'MAP_SPECIFIC_EVENT', baseRun, {
       roomType: 'TEAM_HIDEOUT',
     });
     assert.equal(okUnlock.length, 1);
-    assert.equal(okUnlock[0].questId, 'plasma_triumph');
+    assert.equal(okUnlock[0].questId, 'blasting_off');
     assert.ok(calculateRunScore(baseRun) > 1000);
   });
 });
@@ -560,8 +572,8 @@ describe('Phase 10 Battle Gimmicks (Mega / Z-Move / Dynamax / Tera), Healing Fla
     assert.ok(fullGimmickShop.some((i) => i.meta?.gimmickKind === 'tera_shard'), 'Tera Shard should appear');
     assert.ok(fullGimmickShop.some((i) => i.meta?.gimmickKind === 'max_mushrooms'), 'Max Mushrooms should appear');
 
-    const gimmickQuestIds = ['mega_evolution', 'z_moves', 'dynamax', 'terastallization', 'gimmick_overflow', 'battle_gimmick'];
-    const targetQuests = QUESTS.filter((q) => gimmickQuestIds.includes(q.id));
+    const gimmickQuestIds = ['gimmick_mega_clear', 'gimmick_all_clear', 'flask_challenge_clear'];
+    const targetQuests = ACHIEVEMENTS_CATALOG.filter((q) => gimmickQuestIds.includes(q.id));
     const baseRun: RunState = {
       id: 'run_gm',
       profileId: 'p_gm',
@@ -577,6 +589,7 @@ describe('Phase 10 Battle Gimmicks (Mega / Z-Move / Dynamax / Tera), Healing Fla
       activeCharms: [],
       activeCurses: [],
       enabledGimmicks: [],
+      enemyGimmicksEnabled: false,
       healingFlaskEnabled: false,
       money: 2000,
       party: [createRogueMon({ speciesId: 'charizard', level: 100 })],
@@ -589,28 +602,30 @@ describe('Phase 10 Battle Gimmicks (Mega / Z-Move / Dynamax / Tera), Healing Fla
       updatedAt: new Date().toISOString(),
     };
 
-    // Normal run without gimmicks -> ZERO gimmick quests unlock!
+    // Normal run without gimmicks -> ZERO gimmick/flask quests unlock!
     const noneUnlocked = evaluateQuestUnlocks(targetQuests, new Set(), 'ENTER_HALL_OF_FAME', baseRun);
-    assert.equal(noneUnlocked.length, 0, 'Normal run must NOT unlock gimmick challenge quests');
+    assert.equal(noneUnlocked.length, 0, 'Normal run must NOT unlock gimmick/flask challenge quests');
 
-    // Run with Mega Ring -> unlocks mega_evolution + battle_gimmick ONLY
+    // Run with Mega Ring -> unlocks gimmick_mega_clear ONLY
     const megaUnlocked = evaluateQuestUnlocks(targetQuests, new Set(), 'ENTER_HALL_OF_FAME', {
       ...baseRun,
       enabledGimmicks: ['mega'],
     });
     assert.deepEqual(
-      megaUnlocked.map((u) => u.questId).sort(),
-      ['battle_gimmick', 'mega_evolution']
+      megaUnlocked.map((u) => u.questId),
+      ['gimmick_mega_clear']
     );
 
-    // Run with all 4 gimmicks + Healing Flask -> unlocks all 6 including gimmick_overflow
+    // Run with Mega + Enemy Gimmick Bounty Toggle + Healing Flask -> unlocks all 3!
     const allUnlocked = evaluateQuestUnlocks(targetQuests, new Set(), 'ENTER_HALL_OF_FAME', {
       ...baseRun,
       enabledGimmicks: ['mega', 'zmove', 'dynamax', 'tera'],
+      enemyGimmicksEnabled: true,
       healingFlaskEnabled: true,
     });
-    assert.equal(allUnlocked.length, 6);
-    assert.ok(allUnlocked.some((u) => u.questId === 'gimmick_overflow'));
+    assert.equal(allUnlocked.length, 3);
+    assert.ok(allUnlocked.some((u) => u.questId === 'gimmick_all_clear'));
+    assert.ok(allUnlocked.some((u) => u.questId === 'flask_challenge_clear'));
   });
 });
 
@@ -891,10 +906,10 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
   });
 
   test('P0 quest trigger bug fixes & smooth linear post-run Building Supplies (no 5-badge freeze)', () => {
-    const care = QUESTS.find((q) => q.id === 'care_tactics')!;
-    const smart = QUESTS.find((q) => q.id === 'smart_tactics')!;
-    const elite = QUESTS.find((q) => q.id === 'elite_master')!;
-    const dbl = QUESTS.find((q) => q.id === 'double_trouble')!;
+    const care = ACHIEVEMENTS_CATALOG.find((q) => q.id === 'care_tactics')!;
+    const smart = ACHIEVEMENTS_CATALOG.find((q) => q.id === 'smart_tactics')!;
+    const elite = ACHIEVEMENTS_CATALOG.find((q) => q.id === 'elite_four')!;
+    const dbl = ACHIEVEMENTS_CATALOG.find((q) => q.id === 'doubles_champion')!;
     assert.ok(care && smart && elite && dbl);
 
     const makeRun = (overrides: Partial<RunState>): RunState => ({
@@ -917,13 +932,21 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
       nodes: [],
       currentNodeId: null,
       completedNodeIds: [],
-      stats: { battlesWon: 5, monsCaught: 0, shinyCaught: 0, legendsCaught: 0, faintedCount: 0, roomsCleared: 6 },
+      stats: {
+        battlesWon: 5,
+        monsCaught: 0,
+        shinyCaught: 0,
+        legendsCaught: 0,
+        faintedCount: 0,
+        partnerFainted: false,
+        roomsCleared: 6,
+      },
       startedAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       ...overrides,
     });
 
-    // care_tactics must NOT trigger at 1 badge, MUST trigger at 4 badges
+    // care_tactics must NOT trigger at 1 badge, MUST trigger at 4 badges (and reject partnerFainted!)
     assert.equal(evaluateQuestUnlocks([care], new Set(), 'EARN_BADGE', makeRun({ badges: 1 })).length, 0);
     assert.equal(evaluateQuestUnlocks([care], new Set(), 'EARN_BADGE', makeRun({ badges: 4 })).length, 1);
 
@@ -931,11 +954,11 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
     assert.equal(evaluateQuestUnlocks([smart], new Set(), 'EARN_BADGE', makeRun({ badges: 7 })).length, 0);
     assert.equal(evaluateQuestUnlocks([smart], new Set(), 'EARN_BADGE', makeRun({ badges: 8 })).length, 1);
 
-    // elite_master must NOT trigger at 9 badges, MUST trigger at 12 badges
+    // elite_four must NOT trigger at 9 badges, MUST trigger at 12 badges
     assert.equal(evaluateQuestUnlocks([elite], new Set(), 'EARN_BADGE', makeRun({ badges: 9 })).length, 0);
     assert.equal(evaluateQuestUnlocks([elite], new Set(), 'EARN_BADGE', makeRun({ badges: 12 })).length, 1);
 
-    // double_trouble must reject SINGLES and accept DOUBLES
+    // doubles_champion must reject SINGLES and accept DOUBLES
     assert.equal(
       evaluateQuestUnlocks([dbl], new Set(), 'ENTER_HALL_OF_FAME', makeRun({ battleFormat: 'SINGLES' })).length,
       0
@@ -945,10 +968,10 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
       1
     );
 
-    // CHALLENGE quests award 0 Building Supplies (GBA parity)
-    const challengeQuests = QUESTS.filter((q) => q.category === 'CHALLENGE');
-    for (const cq of challengeQuests) {
-      assert.equal(computeQuestRewards(cq).supplies, 0, `Challenge quest ${cq.id} must grant 0 supplies`);
+    // All curated achievements have positive gold rewards and valid 4-category taxonomy
+    assert.equal(ACHIEVEMENTS_CATALOG.length, 82);
+    for (const q of ACHIEVEMENTS_CATALOG) {
+      assert.ok(computeQuestRewards(q).money > 0, `Achievement ${q.id} must grant Gold`);
     }
 
     // Smooth linear post-run supplies: 5 < 6 < 7 < 8 badges (no 5-badge freeze!) & victory = 15
@@ -1202,17 +1225,16 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
 });
 
 describe('Phase 12 GBA Full Item & Unlock System Alignment Suite', () => {
-  test('Quest rewards extract real shop_item, direct items, hub_upgrades, flags & Mastery unlocks', () => {
-    const collectorX = QUESTS.find((q) => q.id === 'collector_x');
-    assert.ok(collectorX, 'collector_x quest must exist');
-    const cxRew = computeQuestRewards(collectorX);
-    assert.ok(cxRew.shopItemIds.includes('master-ball'), 'Collector X unlocks Master Ball in Hub Mart');
+  test('Curated Achievement rewards grant Titles/Badges/Cards & Mastery unlocks Mega/Z/Tera catalogs', () => {
+    const champ = ACHIEVEMENTS_CATALOG.find((q) => q.id === 'champion');
+    assert.ok(champ, 'champion achievement must exist');
+    const chRew = computeQuestRewards(champ);
+    assert.equal(chRew.titleId, 'title_hof_rookie');
+    assert.equal(chRew.cardId, 'steven');
 
-    const trueLegend = QUESTS.find((q) => q.id === 'true_legend');
-    if (trueLegend) {
-      const tlRew = computeQuestRewards(trueLegend);
-      assert.ok(tlRew.hubUpgrades.includes('hub_safari_legends'), 'True Legend unlocks Legends Cave upgrade');
-    }
+    const trueLegend = ACHIEVEMENTS_CATALOG.find((q) => q.id === 'true_legend');
+    assert.ok(trueLegend, 'true_legend achievement must exist');
+    assert.equal(computeQuestRewards(trueLegend).titleId, 'title_legend_catcher');
 
     // Mastery unlocks: Groudon -> Red Orb, Zacian -> Rusted Sword, Mimikyu -> Mimikium Z, Charizard -> X/Y stones
     assert.ok(getMasteryUnlockItemsForSpecies('groudon').includes('redorb'));
@@ -1598,11 +1620,9 @@ describe('Phase 14 Special Rooms Overhaul (Gameshow, Honey Tree, Hideout, Battle
     assert.equal(leader.initialWeather, 'raindance');
     assert.equal(leader.kind, 'BOSS');
 
-    // Rocket hideout quest normalization fix (TEAM_NUM_KANTO_ROCKET -> TEAM_ROCKET)
-    const rocketQuest = QUESTS.find((q) =>
-      q.triggers.some((t) => t.condition === 'CurrentEvilTeamIs' && t.params.includes('TEAM_NUM_KANTO_ROCKET'))
-    );
-    assert.ok(rocketQuest, 'Rocket quest must exist in QUESTS');
+    // Hideout boss defeat unlocks blasting_off strictly on TEAM_HIDEOUT MAP_SPECIFIC_EVENT
+    const hideoutAch = ACHIEVEMENTS_CATALOG.find((q) => q.id === 'blasting_off');
+    assert.ok(hideoutAch, 'blasting_off must exist in ACHIEVEMENTS_CATALOG');
     const mockRocketRun = {
       id: 'r_rocket',
       profileId: 'p1',
@@ -1627,10 +1647,14 @@ describe('Phase 14 Special Rooms Overhaul (Gameshow, Honey Tree, Hideout, Battle
       startedAt: '',
       updatedAt: '',
     } as any;
-    const rocketUnlocked = evaluateQuestUnlocks([rocketQuest!], new Set(), 'MAP_SPECIFIC_EVENT', mockRocketRun, {
+    const hideoutRouteReject = evaluateQuestUnlocks([hideoutAch!], new Set(), 'MAP_SPECIFIC_EVENT', mockRocketRun, {
+      roomType: 'ROUTE',
+    });
+    assert.equal(hideoutRouteReject.length, 0, 'blasting_off must NOT trigger outside TEAM_HIDEOUT');
+    const rocketUnlocked = evaluateQuestUnlocks([hideoutAch!], new Set(), 'MAP_SPECIFIC_EVENT', mockRocketRun, {
       roomType: 'TEAM_HIDEOUT',
     });
-    assert.equal(rocketUnlocked.length, 1, 'TEAM_ROCKET must satisfy TEAM_NUM_KANTO_ROCKET quest condition');
+    assert.equal(rocketUnlocked.length, 1, 'blasting_off must trigger on TEAM_HIDEOUT MAP_SPECIFIC_EVENT');
   });
 
   test('Battle Sim: player rental & enemy teams match level, competitive tier, and 31 IV parity', () => {
@@ -2689,5 +2713,410 @@ describe('Combat AI, Enemy Gimmicks, Rival Diversity & Gym Leader Type Suite', (
       dblLogs.some((t) => t.includes('龙爪')),
       'Doubles AI Garchomp should pick single-target Dragon Claw instead of friendly-fire Earthquake'
     );
+  });
+});
+
+describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot Cosmetics Suite', () => {
+  const makeBaseRun = (overrides: Partial<RunState> = {}): RunState => ({
+    id: 'run_p16',
+    profileId: 'prof_p16',
+    seed: 'P16-SEED',
+    status: 'ACTIVE',
+    stage: 13,
+    badges: 14,
+    levelCap: 100,
+    difficulty: 'AVERAGE',
+    battleFormat: 'SINGLES',
+    pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+    campaignId: 'standard',
+    activeCharms: [],
+    activeCurses: [],
+    enabledGimmicks: [],
+    enemyGimmicksEnabled: false,
+    healingFlaskEnabled: false,
+    initialStarterSpeciesId: 'torchic',
+    money: 4000,
+    party: [
+      createRogueMon({ speciesId: 'blaziken', level: 100 }),
+      createRogueMon({ speciesId: 'swampert', level: 100 }),
+    ],
+    bag: createInitialRunBag(),
+    nodes: [],
+    currentNodeId: null,
+    completedNodeIds: [],
+    stats: {
+      battlesWon: 35,
+      monsCaught: 3,
+      shinyCaught: 0,
+      legendsCaught: 0,
+      faintedCount: 1,
+      partnerFainted: false,
+      roomsCleared: 45,
+      totalMoneySpent: 20000,
+      reststopMoneySpent: 2000,
+    },
+    startedAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    ...overrides,
+  });
+
+  test('Zero false-positive unlocks on normal Average Singles clear + all previously broken triggers fixed', () => {
+    const store = new ProfileStore(':memory:');
+    const profile = store.createGuest('核验员');
+    profile.money = 999999; // Rich Hub wallet must NOT trigger in-run big_saver!
+
+    const normalClear = makeBaseRun();
+    const hofNotices = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(), 'ENTER_HALL_OF_FAME', normalClear, {
+      profile,
+      isLegendarySpecies: isLegendaryOrMythicalSpecies,
+      getSpeciesBst: (id) => createRogueMon({ speciesId: id, level: 50 }).level ? 530 : 530,
+      getSpeciesLineageIds,
+    });
+    const hofIds = new Set(hofNotices.map((n) => n.questId));
+    assert.ok(hofIds.has('champion'));
+    assert.ok(hofIds.has('diff_easy_clear'));
+    assert.ok(hofIds.has('diff_average_clear'));
+    assert.ok(hofIds.has('no_legend_clear'));
+    // Must NOT falsely unlock higher difficulties, special challenges, or broken tactics!
+    for (const forbidden of [
+      'diff_hard_clear',
+      'diff_brutal_clear',
+      'doubles_champion',
+      'campaign_classic',
+      'campaign_one_hp',
+      'true_tactics',
+      'limited_capture',
+      'solo_partner_clear',
+      'underdog_bst',
+      'orre_style',
+      'fire_master',
+      'water_master',
+    ]) {
+      assert.equal(hofIds.has(forbidden), false, `Normal clear must NEVER falsely unlock ${forbidden}`);
+    }
+
+    // 1. big_saver MUST ignore Hub money (999999) and strictly check in-run money >= 30000 at RESTSTOP
+    assert.equal(
+      evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(), 'EXIT_ENCOUNTER', makeBaseRun({ money: 5000 }), {
+        roomType: 'RESTSTOP',
+        profile,
+      }).some((n) => n.questId === 'big_saver'),
+      false,
+      'big_saver must NOT trigger from Hub profile.money'
+    );
+    assert.equal(
+      evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(), 'EXIT_ENCOUNTER', makeBaseRun({ money: 30000 }), {
+        roomType: 'RESTSTOP',
+        profile,
+      }).some((n) => n.questId === 'big_saver'),
+      true,
+      'big_saver must trigger when run.money >= 30000 at RESTSTOP'
+    );
+
+    // 2. shopping_spree MUST check single-reststop reststopMoneySpent >= 15000 (NOT run cumulative totalMoneySpent!)
+    assert.equal(
+      evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(), 'SHOP_BUY', makeBaseRun(), {
+        roomType: 'RESTSTOP',
+        profile,
+      }).some((n) => n.questId === 'shopping_spree'),
+      false,
+      'shopping_spree must NOT trigger when reststopMoneySpent < 15000 even if totalMoneySpent >= 20000'
+    );
+    const bigRestRun = makeBaseRun({
+      stats: { ...makeBaseRun().stats, reststopMoneySpent: 15000 },
+    });
+    assert.equal(
+      evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(), 'SHOP_BUY', bigRestRun, {
+        roomType: 'RESTSTOP',
+        profile,
+      }).some((n) => n.questId === 'shopping_spree'),
+      true
+    );
+
+    // 3. care_tactics / smart_tactics MUST fail when partnerFainted is true
+    const faintedPartnerRun = makeBaseRun({
+      badges: 8,
+      stats: { ...makeBaseRun().stats, partnerFainted: true },
+    });
+    assert.equal(
+      evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(), 'EARN_BADGE', faintedPartnerRun, {
+        profile,
+        getSpeciesLineageIds,
+      }).some((n) => n.questId === 'care_tactics' || n.questId === 'smart_tactics'),
+      false,
+      'care_tactics/smart_tactics must reject runs where initial partner fainted'
+    );
+
+    // 4. limited_capture strictly requires monsCaught === 5 on Hall of Fame
+    assert.equal(
+      evaluateQuestUnlocks(
+        ACHIEVEMENTS_CATALOG,
+        new Set(),
+        'ENTER_HALL_OF_FAME',
+        makeBaseRun({ stats: { ...makeBaseRun().stats, monsCaught: 5 } }),
+        { profile }
+      ).some((n) => n.questId === 'limited_capture'),
+      true
+    );
+
+    // 5. orre_style strictly requires DOUBLES + Espeon & Umbreon
+    const orreTeam = [
+      createRogueMon({ speciesId: 'espeon', level: 100 }),
+      createRogueMon({ speciesId: 'umbreon', level: 100 }),
+    ];
+    assert.equal(
+      evaluateQuestUnlocks(
+        ACHIEVEMENTS_CATALOG,
+        new Set(),
+        'ENTER_HALL_OF_FAME',
+        makeBaseRun({ battleFormat: 'SINGLES', party: orreTeam }),
+        { profile }
+      ).some((n) => n.questId === 'orre_style'),
+      false,
+      'orre_style must reject SINGLES'
+    );
+    assert.equal(
+      evaluateQuestUnlocks(
+        ACHIEVEMENTS_CATALOG,
+        new Set(),
+        'ENTER_HALL_OF_FAME',
+        makeBaseRun({ battleFormat: 'DOUBLES', party: orreTeam }),
+        { profile }
+      ).some((n) => n.questId === 'orre_style'),
+      true
+    );
+
+    // 6. Monotype TRAINER_BATTLE_START guard: bringing Swampert mid-run permanently fails fire_master even if dropped later!
+    const taintedFireRun = makeBaseRun({
+      party: [
+        createRogueMon({ speciesId: 'blaziken', level: 60 }),
+        createRogueMon({ speciesId: 'swampert', level: 60 }),
+      ],
+    });
+    evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(), 'TRAINER_BATTLE_START', taintedFireRun, { profile });
+    taintedFireRun.party = [createRogueMon({ speciesId: 'blaziken', level: 100 })];
+    const taintedRes = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(), 'ENTER_HALL_OF_FAME', taintedFireRun, {
+      profile,
+    });
+    assert.equal(
+      taintedRes.some((n) => n.questId === 'fire_master'),
+      false,
+      'fire_master must stay failed if an off-type mon entered an earlier trainer battle'
+    );
+
+    // Clean pure-Fire run unlocks BOTH fire_master AND meta achievement monotype_any in one pass!
+    const pureFireRun = makeBaseRun({
+      party: [
+        createRogueMon({ speciesId: 'blaziken', level: 100 }),
+        createRogueMon({ speciesId: 'charizard', level: 100 }),
+      ],
+    });
+    evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(), 'TRAINER_BATTLE_START', pureFireRun, { profile });
+    const pureFireRes = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(), 'ENTER_HALL_OF_FAME', pureFireRun, {
+      profile,
+    });
+    assert.ok(pureFireRes.some((n) => n.questId === 'fire_master'));
+    assert.ok(pureFireRes.some((n) => n.questId === 'monotype_any'));
+
+    store.close();
+  });
+
+  test('Victory Lap, Safari, Town achievements, live progress bars & 4-slot cosmetics sync server-wide', () => {
+    const store = new ProfileStore(':memory:');
+    const profile = store.createGuest('殿堂先锋');
+    const run = makeBaseRun({ difficulty: 'BRUTAL' });
+
+    // Victory Lap 5-win Brutal + Self-Mirror unlock
+    const vlNotices = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(), 'VICTORY_LAP_WIN', run, {
+      profile,
+      victoryLapStreak: 5,
+      victoryLapDifficulty: 'BRUTAL',
+      victoryLapIsSelfMirror: true,
+    });
+    const vlIds = new Set(vlNotices.map((n) => n.questId));
+    assert.ok(vlIds.has('vl_first_win'));
+    assert.ok(vlIds.has('vl_streak_5'));
+    assert.ok(vlIds.has('vl_self_mirror'));
+    assert.ok(vlIds.has('vl_brutal_5'));
+    assert.equal(vlIds.has('vl_streak_10'), false);
+
+    // Real-time progress calculation
+    profile.safariSpeciesIds = Array.from({ length: 9 }, (_, i) => `sp_${i}`);
+    const prog15 = getAchievementProgress('safari_15', profile);
+    assert.equal(prog15.current, 9);
+    assert.equal(prog15.target, 15);
+    assert.ok(Math.abs(prog15.ratio - 0.6) < 0.001);
+
+    // Granting diff_brutal_clear unlocks Title + Exclusive Frame + Honor Badge + Cynthia Card!
+    profile.completedQuests.push('diff_brutal_clear');
+    profile.claimedQuests.push('diff_brutal_clear');
+    const granted = grantAchievementRewardsToProfile(profile, 'diff_brutal_clear');
+    assert.equal(granted.titleId, 'title_brutal_overlord');
+    assert.equal(granted.frameId, 'brutal_obsidian');
+    assert.equal(granted.badgeId, 'badge_brutal');
+    assert.equal(granted.cardId, 'cynthia');
+    assert.ok(profile.unlockedTitleIds?.includes('title_brutal_overlord'));
+    assert.ok(profile.unlockedFrameIds?.includes('brutal_obsidian'));
+    assert.ok(profile.unlockedBadgeIds?.includes('badge_brutal'));
+    assert.ok(profile.unlockedCardIds.includes('cynthia'));
+    assert.ok(TITLES_CATALOG.length >= 30);
+    assert.ok(CARD_FRAMES_CATALOG.length >= 9);
+    assert.ok(HONOR_BADGES_CATALOG.length >= 12);
+
+    // Cosmetics sync across Hall of Fame, Victory Lap Rankings, and Leaderboard
+    const hof = store.recordHallOfFameChampion({
+      profileId: profile.id,
+      nickname: profile.nickname,
+      equippedCardId: 'brendan',
+      equippedTitleId: null,
+      equippedFrameId: 'classic_mint',
+      equippedBadgeIds: [],
+      difficulty: 'BRUTAL',
+      battleFormat: 'SINGLES',
+      campaignId: 'standard',
+      score: 12000,
+      bestStreak: 5,
+      party: [createRogueMon({ speciesId: 'garchomp', level: 100 })],
+      partySpeciesIds: ['garchomp'],
+      isActivePool: true,
+      clearedAt: new Date().toISOString(),
+    } as any);
+    store.recordVictoryLapResult({
+      profileId: profile.id,
+      championId: hof.id,
+      nickname: profile.nickname,
+      equippedCardId: 'brendan',
+      equippedTitleId: null,
+      equippedFrameId: 'classic_mint',
+      equippedBadgeIds: [],
+      difficulty: 'BRUTAL',
+      battleFormat: 'SINGLES',
+      campaignId: 'standard',
+      bestStreak: 5,
+      score: 12000,
+      partySpeciesIds: ['garchomp'],
+      achievedAt: new Date().toISOString(),
+    });
+    profile.equippedCardId = 'cynthia';
+    profile.equippedTitleId = 'title_brutal_overlord';
+    profile.equippedFrameId = 'brutal_obsidian';
+    profile.equippedBadgeIds = ['badge_brutal'];
+    store.saveProfile(profile);
+    store.syncProfileIdentityToHallOfFame(profile);
+
+    const hofSynced = store.getHallOfFameChampionById(hof.id)!;
+    assert.equal(hofSynced.equippedCardId, 'cynthia');
+    assert.equal(hofSynced.equippedTitleId, 'title_brutal_overlord');
+    assert.equal(hofSynced.equippedFrameId, 'brutal_obsidian');
+    assert.deepEqual(hofSynced.equippedBadgeIds, ['badge_brutal']);
+
+    const vlSynced = store.getVictoryLapLeaderboard('BRUTAL')[0]!;
+    assert.equal(vlSynced.equippedTitleId, 'title_brutal_overlord');
+    assert.equal(vlSynced.equippedFrameId, 'brutal_obsidian');
+    assert.deepEqual(vlSynced.equippedBadgeIds, ['badge_brutal']);
+    store.close();
+  });
+
+  test('Option A Character Cards: Zero Building Supplies cost, 1x idempotent refund & real passive mechanics', () => {
+    // 1. Zero supplies cost across all 10 cards
+    assert.equal(CHARACTER_CARDS.length, 10);
+    for (const c of CHARACTER_CARDS) {
+      assert.equal(c.unlockCostSupplies, 0, `Card ${c.id} must cost 0 Building Supplies`);
+    }
+
+    // 2. Legacy supplies refund: wally(10) + steven(15) + cynthia(30) = 55 refunded ONCE!
+    assert.equal(computeLegacyCardSuppliesRefund(['brendan', 'may', 'wally', 'steven', 'cynthia']), 55);
+    const store = new ProfileStore(':memory:');
+    const p = store.createGuest('老玩家');
+    // Simulate legacy pre-migration DB row directly (cardSuppliesRefunded missing, old cards unlocked)
+    const legacyRow = {
+      ...p,
+      buildingSupplies: 10,
+      unlockedCardIds: ['brendan', 'may', 'wally', 'steven', 'cynthia'],
+      cardSuppliesRefunded: undefined,
+    };
+    (store as any).db
+      .prepare('UPDATE profiles SET payload = ? WHERE id = ?')
+      .run(JSON.stringify(legacyRow), p.id);
+
+    const firstLoad = store.get(p.id)!;
+    assert.equal(firstLoad.buildingSupplies, 65, 'First load must refund 55 legacy card supplies (10 + 55 = 65)');
+    assert.equal(firstLoad.cardSuppliesRefunded, true);
+    const secondLoad = store.get(p.id)!;
+    assert.equal(secondLoad.buildingSupplies, 65, 'Second load must be idempotent (never double-refund)');
+
+    // Achievement unlock helper for Champion cards
+    assert.equal(canUnlockCardByAchievement(getCharacterCardById('steven'), secondLoad), false);
+    secondLoad.completedQuests.push('champion');
+    assert.equal(canUnlockCardByAchievement(getCharacterCardById('steven'), secondLoad), true);
+
+    // 3. Lillie (-25% heal/medicine) & Leon (-30% first TM/gimmick) in buildReststopShopItems
+    const baseShop = buildReststopShopItems('SHOP', 'CARD-SHOP', 1, 3, true, false, {});
+    const lillieShop = buildReststopShopItems('SHOP', 'CARD-SHOP', 1, 3, true, false, {
+      healDiscountMult: getCharacterCardById('lillie').reststopHealDiscountMult,
+    });
+    const basePot = baseShop.find((i) => i.itemKey === 'potion')!;
+    const lilliePot = lillieShop.find((i) => i.itemKey === 'potion')!;
+    assert.equal(lilliePot.price, Math.round(basePot.price * 0.75), 'Lillie must discount medicine by 25%');
+
+    const leonShop = buildReststopShopItems('SHOP', 'CARD-SHOP', 1, 3, true, false, {
+      firstTmOrGimmickDiscountMult: getCharacterCardById('leon').firstTmOrGimmickDiscountMult,
+    });
+    const baseTm = baseShop.find((i) => i.category === 'tm')!;
+    const leonTm = leonShop.find((i) => i.id === baseTm.id)!;
+    assert.equal(leonTm.price, Math.round(baseTm.price * 0.7), 'Leon must discount first TM by 30%');
+
+    // 4. Wally (+15% EXP & +1 softCap step) & Nemona (+20% Trainer/Boss bounty) in RogueBattleSession
+    const makeDuel = (cardExpMult: number, trainerBountyMult: number) => {
+      const hero = createRogueMon({ speciesId: 'lucario', level: 50, customMoves: ['closecombat'] });
+      const foe = createRogueMon({ speciesId: 'blissey', level: 50, customMoves: ['splash'] });
+      const sess = new RogueBattleSession([hero], [foe], {
+        kind: 'TRAINER',
+        enemyName: '测试训练家',
+        levelCap: 50,
+        softLevelCap: 50,
+        overLevel: true,
+        stage: 4,
+        cardExpMult,
+        trainerBountyMult,
+        battleSeed: 'CARD-BATTLE',
+      });
+      sess.submitAction({ type: 'move', moveSlot: 1 });
+      return sess.getSnapshot();
+    };
+    const stdSnap = makeDuel(1.0, 1.0);
+    const cardSnap = makeDuel(
+      getCharacterCardById('wally').expGainMult!,
+      getCharacterCardById('nemona').trainerBountyMult!
+    );
+    assert.ok(cardSnap.expGainedTotal > stdSnap.expGainedTotal, 'Wally +15% EXP must increase battle EXP');
+    assert.equal(
+      advanceLevelOffsetAfterBattle(10, DEFAULT_LEVEL_OFFSET_STEP + (getCharacterCardById('wally').softCapStepBonus ?? 0)),
+      5,
+      'Wally softCapStepBonus must advance soft level cap by 5 instead of 4'
+    );
+    assert.equal(
+      cardSnap.moneyReward,
+      Math.round(stdSnap.moneyReward * 1.2),
+      'Nemona +20% bounty must boost trainer prize money'
+    );
+
+    // 5. Cynthia (+5% gold & score per unique primary type in final party)
+    const diverseParty = [
+      createRogueMon({ speciesId: 'garchomp', level: 100 }),  // Dragon
+      createRogueMon({ speciesId: 'lucario', level: 100 }),   // Fighting
+      createRogueMon({ speciesId: 'milotic', level: 100 }),   // Water
+      createRogueMon({ speciesId: 'roserade', level: 100 }),  // Grass
+    ];
+    const brendanRun = makeBaseRun({ equippedCardId: 'brendan', party: diverseParty, status: 'VICTORY' });
+    const cynthiaRun = makeBaseRun({ equippedCardId: 'cynthia', party: diverseParty, status: 'VICTORY' });
+    const bScore = calculateRunScore(brendanRun);
+    const cScore = calculateRunScore(cynthiaRun);
+    assert.equal(cScore, Math.round(bScore * 1.2), 'Cynthia with 4 distinct primary types must give +20% score');
+    const bGold = calculatePostRunHubRewards(brendanRun, true, bScore).hubMoneyAwarded;
+    const cGold = calculatePostRunHubRewards(cynthiaRun, true, cScore).hubMoneyAwarded;
+    assert.equal(cGold, Math.round(bGold * 1.2), 'Cynthia with 4 distinct primary types must give +20% Hub Gold');
+
+    store.close();
   });
 });

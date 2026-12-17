@@ -8,7 +8,6 @@ import {
   getSpeciesZh,
   getTypeZh,
   POKEDEX_VARIANTS,
-  QUESTS,
   TRAINERS,
 } from '@rogue/assets';
 import {
@@ -45,6 +44,7 @@ import {
   refreshPendingEvolutions,
 } from '@rogue/battle-adapter';
 import {
+  ACHIEVEMENTS_CATALOG,
   advanceLevelOffsetAfterBattle,
   BAKERY_TREATS_CATALOG,
   BERRY_HELD_ITEMS,
@@ -57,6 +57,8 @@ import {
   calculatePostRunHubRewards,
   calculateRunScore,
   CAMPAIGNS_CATALOG,
+  canUnlockCardByAchievement,
+  CARD_FRAMES_CATALOG,
   CHARACTER_CARDS,
   CHARMS_CATALOG,
   computeNextStageLevelOffset,
@@ -67,17 +69,21 @@ import {
   createRunBagFromHubSnapshot,
   createRunSchedule,
   CURSES_CATALOG,
+  DEFAULT_LEVEL_OFFSET_STEP,
   evaluateQuestUnlocks,
   EVO_ITEMS_CATALOG,
   EXPAND_PRERUN_SLOTS_PRICE,
   FORM_CHANGE_ITEMS_CATALOG,
   generateStagePath,
+  getAchievementById,
   getBerryYieldPerRound,
   getCampaignById,
+  getCardFrameById,
   getCharacterCardById,
   getCharmCurseMeta,
   getEvoItemMeta,
   getHeldItemMeta,
+  getHonorBadgeById,
   getHubShopDiscount,
   getHubStartMoneyBonus,
   getHubUpgradeById,
@@ -97,6 +103,7 @@ import {
   getSelectableNodeIds,
   getShopPriceMultiplier,
   getSoftLevelCap,
+  getTitleById,
   getTmOrTrMeta,
   getTownDistrictStatus,
   getTownDistrictById,
@@ -107,11 +114,14 @@ import {
   getWildIvFloorBonus,
   getZCrystalForType,
   GMAX_CAPABLE_SPECIES,
+  grantAchievementRewardsToProfile,
   hashSeed,
   hasHubUpgrade,
   hasSafariRadar,
   HELD_ITEMS_CATALOG,
+  HONOR_BADGES_CATALOG,
   HUB_UPGRADES_CATALOG,
+  isLeonDiscountEligibleItem,
   pickStageHeldItem,
   RESTSTOP_SHOP_ITEMS,
   rollDarkDealOffering,
@@ -130,7 +140,9 @@ import {
   SAFARI_LEGEND_POOL_LIMIT,
   SAFARI_REFRESH_COST,
   SAFARI_SHOP_CATALOG,
+  STEVEN_STARTER_HELD_POOL,
   SUPPLY_EXCHANGE_GOLD_RATE,
+  TITLES_CATALOG,
   TM_CATALOG,
   TOWN_ABILITY_CAPSULE_PRICE,
   TOWN_ABILITY_PATCH_PRICE,
@@ -143,6 +155,8 @@ import {
   UNIQUE_LAB_SIGNALS_CATALOG,
   normalizeVictoryLapDifficulty,
   updateWildChainState,
+  type QuestEvalContext,
+  type QuestTriggerEvent,
 } from '@rogue/core';
 import {
   MAX_BOSS_STAGES,
@@ -583,7 +597,7 @@ app.get('/api/health', async (): Promise<ApiHealthResponse> => {
     version: '2.0.0',
     timestamp: new Date().toISOString(),
     stats: {
-      quests: QUESTS.length,
+      quests: ACHIEVEMENTS_CATALOG.length,
       trainers: TRAINERS.length,
       pokedexVariants: POKEDEX_VARIANTS.length,
     },
@@ -706,13 +720,123 @@ app.post<{ Body: { profileId: string; cardId: string } }>('/api/cards/unlock', a
   if (profile.unlockedCardIds.includes(cardId)) {
     return { ok: true, profile };
   }
-  if (profile.buildingSupplies < card.unlockCostSupplies) {
-    return reply.code(400).send({ error: '建材不足' });
+
+  // Option A Character Cards NEVER cost Building Supplies (◈):
+  // - Achievement-unlocked cards unlock free once the achievement is completed
+  // - Milestone-or-Gold cards unlock free if achievement is completed, otherwise via Hub Gold
+  const unlockedByAchievement = canUnlockCardByAchievement(card, profile);
+  if (!unlockedByAchievement) {
+    if (card.unlockType === 'achievement') {
+      return reply.code(400).send({ error: card.unlockConditionZh });
+    }
+    const costMoney = card.unlockCostMoney ?? 0;
+    if (profile.money < costMoney) {
+      return reply.code(400).send({ error: `金币不足（需要 ₽${costMoney.toLocaleString()} 或完成对应成就免费解锁）` });
+    }
+    profile.money -= costMoney;
   }
 
-  profile.buildingSupplies -= card.unlockCostSupplies;
   profile.unlockedCardIds.push(cardId);
   store.saveProfile(profile);
+  return { ok: true, profile };
+});
+
+// ==================== 4-Slot Player Cosmetics (Zero-Stat Wardrobe) ====================
+
+app.get('/api/cosmetics', async () => {
+  return {
+    titles: TITLES_CATALOG,
+    frames: CARD_FRAMES_CATALOG,
+    badges: HONOR_BADGES_CATALOG,
+    townStyles: TOWN_STYLES_CATALOG,
+  };
+});
+
+app.post<{ Body: { profileId: string; frameId: string } }>(
+  '/api/cosmetics/buy-frame',
+  async (req, reply) => {
+    const { profileId, frameId } = req.body;
+    const profile = store.get(profileId);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+
+    const frame = CARD_FRAMES_CATALOG.find((f) => f.id === frameId);
+    if (!frame) return reply.code(404).send({ error: '名片卡框不存在' });
+
+    const unlocked = new Set(profile.unlockedFrameIds ?? ['classic_mint']);
+    if (!unlocked.has(frame.id)) {
+      if (frame.unlockType === 'achievement') {
+        return reply.code(400).send({ error: frame.descZh });
+      }
+      const price = frame.priceMoney ?? 0;
+      if (profile.money < price) {
+        return reply.code(400).send({ error: `金币不足（需要 ₽${price.toLocaleString()}）` });
+      }
+      profile.money -= price;
+      unlocked.add(frame.id);
+    }
+
+    profile.unlockedFrameIds = Array.from(unlocked);
+    profile.equippedFrameId = frame.id;
+    store.saveProfile(profile);
+    store.syncProfileIdentityToHallOfFame(profile);
+    return { ok: true, profile };
+  }
+);
+
+app.post<{
+  Body: {
+    profileId: string;
+    titleId?: string | null;
+    frameId?: string;
+    badgeIds?: string[];
+  };
+}>('/api/cosmetics/equip', async (req, reply) => {
+  const { profileId, titleId, frameId, badgeIds } = req.body;
+  const profile = store.get(profileId);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+
+  if (titleId !== undefined) {
+    if (titleId === null || titleId === '') {
+      profile.equippedTitleId = null;
+    } else {
+      const def = getTitleById(titleId);
+      if (!def) return reply.code(400).send({ error: '无效的成就称号' });
+      if (!(profile.unlockedTitleIds ?? []).includes(def.id)) {
+        return reply.code(400).send({ error: '尚未解锁该成就称号' });
+      }
+      profile.equippedTitleId = def.id;
+    }
+  }
+
+  if (frameId !== undefined) {
+    const def = getCardFrameById(frameId);
+    if (def.id !== frameId) return reply.code(400).send({ error: '无效的名片卡框' });
+    const unlockedFrames = profile.unlockedFrameIds ?? ['classic_mint'];
+    if (def.unlockType !== 'free' && !unlockedFrames.includes(def.id)) {
+      return reply.code(400).send({ error: '尚未解锁该名片卡框' });
+    }
+    profile.equippedFrameId = def.id;
+  }
+
+  if (badgeIds !== undefined) {
+    if (!Array.isArray(badgeIds)) {
+      return reply.code(400).send({ error: '无效的挂件列表' });
+    }
+    const unlockedBadges = new Set(profile.unlockedBadgeIds ?? []);
+    const uniqueValid: string[] = [];
+    for (const bid of badgeIds) {
+      if (uniqueValid.length >= 3) break;
+      if (typeof bid !== 'string' || uniqueValid.includes(bid)) continue;
+      if (!getHonorBadgeById(bid) || !unlockedBadges.has(bid)) {
+        return reply.code(400).send({ error: '包含未解锁的荣耀挂件' });
+      }
+      uniqueValid.push(bid);
+    }
+    profile.equippedBadgeIds = uniqueValid;
+  }
+
+  store.saveProfile(profile);
+  store.syncProfileIdentityToHallOfFame(profile);
   return { ok: true, profile };
 });
 
@@ -762,6 +886,10 @@ app.get<{ Params: { id: string } }>('/api/profile/:id', async (req, reply) => {
   const profile = store.get(req.params.id);
   if (!profile) {
     return reply.code(404).send({ error: 'Profile not found' });
+  }
+  const retroNotices = evaluateHubMiscQuests(profile);
+  if (retroNotices.length > 0) {
+    store.saveProfile(profile);
   }
   // One-time token issuance ONLY for legacy pre-token profiles (never re-issued once bound)
   if (!store.hasToken(profile.id)) {
@@ -942,7 +1070,7 @@ app.post<{ Params: { id: string }; Body: { districtId: TownDistrictId } }>(
     profile.buildingSupplies -= def.costSupplies;
     profile.money -= def.costMoney;
     profile.townDistricts = Array.from(new Set([...(profile.townDistricts ?? []), def.id]));
-    evaluateHubMiscQuests(profile);
+    evaluateHubMiscQuests(profile, 'TOWN_BUILD');
     store.saveProfile(profile);
     return { ok: true, profile, unlockedDistrict: def };
   }
@@ -1026,7 +1154,7 @@ app.post<{ Params: { id: string }; Body: { upgradeId: HubUpgradeId } }>(
       }
     }
 
-    evaluateHubMiscQuests(profile);
+    evaluateHubMiscQuests(profile, 'TOWN_BUILD');
     store.saveProfile(profile);
     return { ok: true, profile, unlockedUpgrade: def };
   }
@@ -2113,6 +2241,13 @@ app.post<{
         ? `成功收服 ${target.shiny ? '★' : ''}${origZh}${devolveNote}（总IV ${newSum}），已升级电脑个体！`
         : `收服 ${origZh}${devolveNote}（总IV ${newSum}），电脑已有更优个体，获得研究补贴 +₽${refundMoney}！`;
 
+    if (target.shiny) {
+      profile.totalShinyCaught = (profile.totalShinyCaught ?? 0) + 1;
+    }
+    evaluateHubMiscQuests(profile, 'SAFARI_CATCH', {
+      caughtShiny: Boolean(target.shiny),
+      caughtLegendary: Boolean(target.isLegendary),
+    });
     store.saveProfile(profile);
     return {
       ok: true,
@@ -2190,7 +2325,7 @@ app.post<{
 
 app.get<{ Querystring: { category?: string; q?: string } }>('/api/achievements', async (req) => {
   const { category, q } = req.query;
-  let items = QUESTS;
+  let items = ACHIEVEMENTS_CATALOG;
   if (category && category !== 'ALL') {
     items = items.filter((item) => item.category === category);
   }
@@ -2218,76 +2353,81 @@ app.post<{ Body: { profileId: string; questId: string } }>('/api/achievements/cl
     return reply.code(400).send({ error: 'Quest reward already claimed' });
   }
 
-  const quest = QUESTS.find((q) => q.id === questId);
+  const quest = getAchievementById(questId);
   if (!quest) return reply.code(404).send({ error: 'Quest not found' });
 
-  const { money, supplies, rewardSpecies, shopItemIds, directItems, hubUpgrades, flags } = computeQuestRewards(quest);
   profile.claimedQuests.push(questId);
-  profile.money += money;
-  profile.buildingSupplies += supplies;
-
-  // Apply real GBA Quest Unlocks: shop_item, direct item, hub_upgrade, flags!
-  const shopSet = new Set(profile.unlockedShopItems ?? []);
-  const newlyUnlockedShopItems: string[] = [];
-  for (const sid of shopItemIds) {
-    if (!shopSet.has(sid)) {
-      shopSet.add(sid);
-      newlyUnlockedShopItems.push(sid);
-    }
-  }
-  profile.unlockedShopItems = Array.from(shopSet);
-
-  const keySet = new Set(profile.unlockedKeyItems ?? []);
-  const hubBag = profile.hubBag ?? createEmptyHubBag();
-  profile.hubBag = hubBag;
-  for (const di of directItems) {
-    if (di.kind === 'key_item') {
-      keySet.add(di.itemKey);
-    } else if (di.kind === 'ball') {
-      const k = di.itemKey as PokeballId;
-      hubBag.balls[k] = Math.min(99, (hubBag.balls[k] ?? 0) + di.count);
-    } else {
-      hubBag.heldItems[di.itemKey] = Math.min(99, (hubBag.heldItems[di.itemKey] ?? 0) + di.count);
-    }
-  }
-  profile.unlockedKeyItems = Array.from(keySet);
-
-  if (hubUpgrades.length > 0) {
-    const upgSet = new Set(profile.hubUpgrades ?? []);
-    for (const u of hubUpgrades) upgSet.add(u);
-    profile.hubUpgrades = Array.from(upgSet);
-  }
-  if (flags.length > 0) {
-    const flgSet = new Set(profile.unlockedFlags ?? []);
-    for (const f of flags) flgSet.add(f);
-    profile.unlockedFlags = Array.from(flgSet);
-  }
-
-  const unlockedSpecies: string[] = [];
-  for (const sp of rewardSpecies) {
-    const dexSp = getDexSpeciesById(sp.speciesId);
-    if (!dexSp) continue;
-    const rewardMon = createRogueMon({
-      speciesId: dexSp.id,
-      level: STARTER_MON_LEVEL,
-      shiny: Boolean(sp.shiny),
-      minIv: 16,
-      perfectIvCount: 2,
-    });
-    recordSafariIndividual(profile, rewardMon);
-    unlockedSpecies.push(dexSp.id);
-  }
+  const granted = grantAchievementRewardsToProfile(profile, questId);
   store.saveProfile(profile);
 
   return {
     ok: true,
     profile,
-    rewardMoney: money,
-    rewardSupplies: supplies,
-    unlockedSpecies,
-    unlockedShopItems: newlyUnlockedShopItems,
-    unlockedHubUpgrades: hubUpgrades,
-    unlockedFlags: flags,
+    rewardMoney: granted.money,
+    rewardSupplies: granted.supplies,
+    unlockedTitleId: granted.titleId ?? null,
+    unlockedFrameId: granted.frameId ?? null,
+    unlockedBadgeId: granted.badgeId ?? null,
+    unlockedCardId: granted.cardId ?? null,
+    unlockedSpecies: [],
+    unlockedShopItems: [],
+    unlockedHubUpgrades: [],
+    unlockedFlags: [],
+  };
+});
+
+app.post<{ Body: { profileId: string } }>('/api/achievements/claim-all', async (req, reply) => {
+  const { profileId } = req.body;
+  const profile = store.get(profileId);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+
+  const claimedSet = new Set(profile.claimedQuests);
+  const claimableIds = profile.completedQuests.filter(
+    (id) => !claimedSet.has(id) && Boolean(getAchievementById(id))
+  );
+  if (claimableIds.length === 0) {
+    return {
+      ok: true,
+      profile,
+      claimedIds: [],
+      totalMoney: 0,
+      totalSupplies: 0,
+      unlockedTitles: [],
+      unlockedFrames: [],
+      unlockedBadges: [],
+      unlockedCards: [],
+    };
+  }
+
+  let totalMoney = 0;
+  let totalSupplies = 0;
+  const unlockedTitles: string[] = [];
+  const unlockedFrames: string[] = [];
+  const unlockedBadges: string[] = [];
+  const unlockedCards: string[] = [];
+
+  for (const id of claimableIds) {
+    profile.claimedQuests.push(id);
+    const granted = grantAchievementRewardsToProfile(profile, id);
+    totalMoney += granted.money;
+    totalSupplies += granted.supplies;
+    if (granted.titleId) unlockedTitles.push(granted.titleId);
+    if (granted.frameId) unlockedFrames.push(granted.frameId);
+    if (granted.badgeId) unlockedBadges.push(granted.badgeId);
+    if (granted.cardId) unlockedCards.push(granted.cardId);
+  }
+
+  store.saveProfile(profile);
+  return {
+    ok: true,
+    profile,
+    claimedIds: claimableIds,
+    totalMoney,
+    totalSupplies,
+    unlockedTitles,
+    unlockedFrames,
+    unlockedBadges,
+    unlockedCards,
   };
 });
 
@@ -2402,7 +2542,11 @@ function markUniqueSignalSeen(run: RunState, signalId?: string, nodeId?: string)
   if (dirty) store.saveRun(run);
 }
 
-function evaluateHubMiscQuests(profile: PlayerProfile): AchievementUnlockNotice[] {
+function evaluateHubMiscQuests(
+  profile: PlayerProfile,
+  event: QuestTriggerEvent = 'MISC_UPDATE',
+  extraCtx?: Partial<QuestEvalContext>
+): AchievementUnlockNotice[] {
   const completedSet = new Set(profile.completedQuests);
   const dummyRun = {
     id: 'hub',
@@ -2417,7 +2561,7 @@ function evaluateHubMiscQuests(profile: PlayerProfile): AchievementUnlockNotice[
     campaignId: 'standard' as const,
     activeCharms: [],
     activeCurses: [],
-    money: profile.money,
+    money: 0, // Never leak Hub Gold into in-run money checks!
     party: [],
     bag: createInitialRunBag(),
     nodes: [],
@@ -2427,10 +2571,12 @@ function evaluateHubMiscQuests(profile: PlayerProfile): AchievementUnlockNotice[
     startedAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
-  const notices = evaluateQuestUnlocks(QUESTS, completedSet, 'MISC_UPDATE', dummyRun, {
+  const notices = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, event, dummyRun, {
     profile,
     isLegendarySpecies: isLegendaryOrMythicalSpecies,
     getSpeciesBst: (id: string) => getDexSpeciesById(id)?.bst ?? 400,
+    getSpeciesLineageIds,
+    ...extraCtx,
   });
   for (const n of notices) {
     if (!completedSet.has(n.questId)) {
@@ -2439,6 +2585,22 @@ function evaluateHubMiscQuests(profile: PlayerProfile): AchievementUnlockNotice[
     }
   }
   return notices;
+}
+
+function checkAndMarkPartnerFainted(run: RunState, party: RunState['party']): void {
+  if (run.stats.partnerFainted || !run.initialStarterSpeciesId) return;
+  const starterLineage = new Set(
+    getSpeciesLineageIds(run.initialStarterSpeciesId).map((s) => s.toLowerCase().replace(/[^a-z0-9]/g, ''))
+  );
+  starterLineage.add(run.initialStarterSpeciesId.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  for (const mon of party) {
+    if (mon.currentHp > 0) continue;
+    const norm = mon.speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (starterLineage.has(norm)) {
+      run.stats.partnerFainted = true;
+      return;
+    }
+  }
 }
 
 function applyReleaseOnFaint(
@@ -2572,6 +2734,15 @@ function settleRunOutcome(
 
     if (isVictory) {
       profile.hallOfFameCount += 1;
+      profile.maxBadgesReached = Math.max(profile.maxBadgesReached ?? 0, run.badges, 14);
+      const normDiff = normalizeVictoryLapDifficulty(run.difficulty);
+      profile.clearedDifficulties = Array.from(new Set([...(profile.clearedDifficulties ?? []), normDiff]));
+      if (run.campaignId) {
+        profile.clearedCampaignIds = Array.from(new Set([...(profile.clearedCampaignIds ?? []), run.campaignId]));
+      }
+      if (run.battleFormat === 'SINGLES' || run.battleFormat === 'DOUBLES') {
+        profile.clearedFormats = Array.from(new Set([...(profile.clearedFormats ?? []), run.battleFormat]));
+      }
       if (run.party.length > 0) {
         const mastered = new Set(profile.masteredSpeciesIds ?? []);
         const unlockedShop = new Set(profile.unlockedShopItems ?? []);
@@ -2622,6 +2793,9 @@ function settleRunOutcome(
         profileId: profile.id,
         nickname: profile.nickname,
         equippedCardId: profile.equippedCardId,
+        equippedTitleId: profile.equippedTitleId ?? null,
+        equippedFrameId: profile.equippedFrameId ?? 'classic_mint',
+        equippedBadgeIds: Array.isArray(profile.equippedBadgeIds) ? profile.equippedBadgeIds.slice(0, 3) : [],
         campaignId: run.campaignId || 'standard',
         difficulty: normalizeVictoryLapDifficulty(run.difficulty),
         victory: isVictory,
@@ -2854,6 +3028,20 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
   if (!bagWipe && card.startBonusGreatBalls) {
     bag.balls['great-ball'] = (bag.balls['great-ball'] ?? 0) + card.startBonusGreatBalls;
   }
+  // Steven Option A passive: random practical held item in starting bag
+  if (!bagWipe && card.startRandomHeldItem) {
+    const pickedHeld = STEVEN_STARTER_HELD_POOL[hashSeed(`${runSeed}-steven-held`) % STEVEN_STARTER_HELD_POOL.length];
+    bag.heldItems = bag.heldItems ?? {};
+    bag.heldItems[pickedHeld] = (bag.heldItems[pickedHeld] ?? 0) + 1;
+  }
+  // Red Option A passive: start with X-Attack x1 + X-SpAtk x1
+  if (!bagWipe && card.startBattleBoosters) {
+    for (const [boosterKey, qty] of Object.entries(card.startBattleBoosters)) {
+      if (!qty || qty <= 0) continue;
+      const k = boosterKey as keyof typeof bag.heals;
+      bag.heals[k] = (bag.heals[k] ?? 0) + qty;
+    }
+  }
   if (campaign.maxPokeballsOverride !== undefined) {
     for (const key of Object.keys(bag.balls) as PokeballId[]) {
       bag.balls[key] = 0;
@@ -2934,7 +3122,13 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     enabledGimmicks: sanitizedGimmicks,
     enemyGimmicksEnabled: sanitizedEnemyGimmicks,
     healingFlaskEnabled: resolvedHealingFlask,
-    wildCaptureBonusMult: getWildCaptureBonusMult(profile.hubUpgrades),
+    wildCaptureBonusMult:
+      Math.round(getWildCaptureBonusMult(profile.hubUpgrades) * (card.wildCatchRateMult ?? 1.0) * 1000) / 1000,
+    equippedCardId: card.id,
+    cardExpMult: card.expGainMult ?? 1.0,
+    cardBountyMult: card.trainerBountyMult ?? 1.0,
+    cardShinyMult: card.wildShinyRateMult ?? 1.0,
+    leonDiscountUsed: false,
     bankInterestEarned: 0,
     activeUniqueSignalIds: hasHubUpgrade(profile.hubUpgrades, 'town_lab_unique_mon')
       ? [...(profile.activeUniqueSignalIds ?? [])].slice(0, MAX_ACTIVE_UNIQUE_SIGNALS)
@@ -2966,14 +3160,16 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
       shinyCaught: 0,
       legendsCaught: 0,
       faintedCount: 0,
+      partnerFainted: false,
       roomsCleared: 0,
+      reststopMoneySpent: 0,
     },
     startedAt: now,
     updatedAt: now,
   };
 
   // Evaluate RUN_START quest guards immediately (records failedQuestIds for challenge quests)
-  evaluateQuestUnlocks(QUESTS, new Set(profile.completedQuests), 'RUN_START', run, {
+  evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(profile.completedQuests), 'RUN_START', run, {
     profile,
     isLegendarySpecies: isLegendaryOrMythicalSpecies,
     getSpeciesBst: (id: string) => getDexSpeciesById(id)?.bst ?? 400,
@@ -3110,6 +3306,10 @@ app.post<{
     vl.streak += 1;
     run.victoryLapCount = vl.streak;
     run.stats.battlesWon = (run.stats.battlesWon ?? 0) + 1;
+    profile.totalBattlesWon = (profile.totalBattlesWon ?? 0) + 1;
+    if (opp.isSelfMirror) {
+      profile.defeatedSelfMirror = true;
+    }
 
     if (!vl.defeatedChampionIds.includes(opp.championId)) {
       vl.defeatedChampionIds = [...vl.defeatedChampionIds, opp.championId];
@@ -3129,6 +3329,24 @@ app.post<{
 
     vl.milestoneNotice = undefined;
     vl.cycleResetNotice = undefined;
+
+    // Evaluate real-player Victory Lap achievements (1 / 5 / 10 / 15 / Self-Mirror / Brutal 5)
+    const vlCompletedSet = new Set(profile.completedQuests);
+    const vlNotices = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, vlCompletedSet, 'VICTORY_LAP_WIN', run, {
+      profile,
+      isLegendarySpecies: isLegendaryOrMythicalSpecies,
+      getSpeciesBst: (id: string) => getDexSpeciesById(id)?.bst ?? 400,
+      getSpeciesLineageIds,
+      victoryLapStreak: vl.streak,
+      victoryLapDifficulty: vl.difficulty,
+      victoryLapIsSelfMirror: opp.isSelfMirror,
+    });
+    for (const n of vlNotices) {
+      if (!vlCompletedSet.has(n.questId)) {
+        vlCompletedSet.add(n.questId);
+        profile.completedQuests.push(n.questId);
+      }
+    }
 
     // Authentic GBA Victory Lap Milestones (rogue_controller.c:6468-6483)
     if (vl.streak === 5) {
@@ -3164,8 +3382,8 @@ app.post<{
     vl.cycleResetNotice = nextPick.cycleResetNotice;
     vl.currentOpponent = nextPick.opponent;
 
-    store.saveRun(run);
-    return { ok: true, ended: false, run, profile };
+    store.saveRunAndProfile(run, profile);
+    return { ok: true, ended: false, run, profile, newlyUnlocked: vlNotices };
   }
 
   // LOSE or FLED (in-battle surrender) -> finalize Victory Lap rewards & per-difficulty ranking
@@ -3223,6 +3441,10 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
     if (node.roomType === 'RESTSTOP') {
       const subType = node.subType ?? 'SHOP';
       const isNurseStop = subType === 'DAYCARE' || subType === 'FULL';
+      if (run.currentNodeId !== node.id) {
+        run.stats.reststopMoneySpent = 0;
+      }
+      const equippedCard = getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan');
       const maxFlask = getMaxFlaskCharges(profile?.hubUpgrades);
       // Authentic GBA (Rogue_Manager.pory:710-714): Healing Flask ONLY refills at Nurse Reststops (DAYCARE / FULL)!
       let flaskRefilled = false;
@@ -3288,6 +3510,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           doubles: false,
           shinyCharm: false,
           shinyResearch: hasShinyResearch,
+          cardShinyMult: run.cardShinyMult,
           wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
         });
         const offerMon = randEnc.enemyTeam[0];
@@ -3330,6 +3553,10 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
             runTrPool: run.runTrPool,
             ownedTmIds,
             releaseOnFaint,
+            healDiscountMult: equippedCard.reststopHealDiscountMult,
+            firstTmOrGimmickDiscountMult: !run.leonDiscountUsed
+              ? equippedCard.firstTmOrGimmickDiscountMult
+              : undefined,
           }
         ),
       };
@@ -3410,6 +3637,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         doubles: false,
         shinyCharm: false,
         shinyResearch: hasShinyResearch,
+          cardShinyMult: run.cardShinyMult,
       });
       const thirdSpId = thirdWild.enemyTeam[0]?.speciesId;
       const fallbackPool = [...unchosenStarters, spA.id, spB.id, thirdSpId || 'eevee'];
@@ -3634,6 +3862,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           doubles: false,
           shinyCharm: false,
           shinyResearch: hasShinyResearch,
+          cardShinyMult: run.cardShinyMult,
           wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
           wildIvCharmDelta,
           uniqueSignals: isRareSlot ? getRunAvailableUniqueSignals(run, node.id) : [],
@@ -3977,6 +4206,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           doubles: false,
           shinyCharm: false,
           shinyResearch: hasShinyResearch,
+          cardShinyMult: run.cardShinyMult,
           wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
           wildIvCharmDelta: contestIvDelta,
         });
@@ -4147,6 +4377,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           doubles: false,
           shinyCharm: false,
           shinyResearch: hasShinyResearch,
+          cardShinyMult: run.cardShinyMult,
           wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
           wildIvCharmDelta: getWildIvCharmDelta(run.activeCharms, run.activeCurses),
           uniqueSignals: getRunAvailableUniqueSignals(run, node.id),
@@ -4209,6 +4440,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       doubles: isLegendRoom ? false : isDoubles,
       shinyCharm: false,
       shinyResearch: hasShinyResearch,
+          cardShinyMult: run.cardShinyMult,
       wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
       wildIvCharmDelta: isLegendRoom ? 0 : getWildIvCharmDelta(run.activeCharms, run.activeCurses),
       uniqueSignals: isLegendRoom ? [] : getRunAvailableUniqueSignals(run, node.id),
@@ -4308,6 +4540,7 @@ app.post<{
           doubles: false,
           shinyCharm: false,
           shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
+          cardShinyMult: run.cardShinyMult,
           wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
         });
         const offer = randEnc.enemyTeam[0];
@@ -4345,6 +4578,7 @@ app.post<{
       doubles: false,
       shinyCharm: false,
       shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
+          cardShinyMult: run.cardShinyMult,
       wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
     });
     const verifiedOffer = randEnc.enemyTeam[0];
@@ -4421,6 +4655,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetTypes?: 
       doubles: false,
       shinyCharm: false,
       shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
+          cardShinyMult: run.cardShinyMult,
       wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
       wildIvCharmDelta: getWildIvCharmDelta(run.activeCharms, run.activeCurses),
       uniqueSignals: getRunAvailableUniqueSignals(run, nodeId),
@@ -4670,6 +4905,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetType: st
       doubles: false,
       shinyCharm: false,
       shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
+          cardShinyMult: run.cardShinyMult,
       wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
       wildIvCharmDelta: getWildIvCharmDelta(run.activeCharms, run.activeCurses),
     });
@@ -4796,7 +5032,14 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       profile,
       isLegendarySpecies: isLegendaryOrMythicalSpecies,
       getSpeciesBst: (id: string) => getDexSpeciesById(id)?.bst ?? 400,
+      getSpeciesLineageIds,
     };
+
+    if (battleKind === 'TRAINER') {
+      pushUnlocks(
+        evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'TRAINER_BATTLE_START', run, questCtx)
+      );
+    }
 
     if (effectiveCaughtMon) {
       run.stats.monsCaught += 1;
@@ -4805,18 +5048,25 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
         (run.speciesCatchCounts[effectiveCaughtMon.speciesId] ?? 0) + 1;
       if (effectiveCaughtMon.shiny) {
         run.stats.shinyCaught += 1;
+        profile.totalShinyCaught = (profile.totalShinyCaught ?? 0) + 1;
       }
       pushToSafariWildPool(profile, effectiveCaughtMon);
+      // Fire MON_CAUGHT unconditionally AND SHINY_CAUGHT when shiny (fixes mutual-exclusion bug!)
       pushUnlocks(
-        evaluateQuestUnlocks(
-          QUESTS,
-          completedSet,
-          effectiveCaughtMon.shiny ? 'SHINY_CAUGHT' : 'MON_CAUGHT',
-          run,
-          questCtx
-        )
+        evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MON_CAUGHT', run, {
+          ...questCtx,
+          caughtShiny: Boolean(effectiveCaughtMon.shiny),
+        })
       );
-      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'POKEDEX_UPDATE', run, questCtx));
+      if (effectiveCaughtMon.shiny) {
+        pushUnlocks(
+          evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'SHINY_CAUGHT', run, {
+            ...questCtx,
+            caughtShiny: true,
+          })
+        );
+      }
+      pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'POKEDEX_UPDATE', run, questCtx));
     }
 
     // Authentic Emerald Rogue 2.0 Wild Chain tracking (rogue_controller.c:6639-6645)
@@ -4837,7 +5087,12 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
         run.roamer.hpPercent = 0;
         if (outcome === 'CAUGHT') {
           run.stats.legendsCaught += 1;
-          pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'LEGEND_CAUGHT', run, questCtx));
+          pushUnlocks(
+            evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'LEGEND_CAUGHT', run, {
+              ...questCtx,
+              caughtLegendary: true,
+            })
+          );
         }
       } else if (outcome === 'FLED' || outcome === 'LOSE') {
         if (typeof roamerRemainingHp === 'number' && roamerRemainingHp > 0) {
@@ -4875,21 +5130,26 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
 
     if (outcome === 'WIN' || outcome === 'CAUGHT') {
       run.stats.battlesWon += 1;
-      // Authentic Emerald Rogue (rogue_controller.c:6551 & 6674): winning a battle (not catch-only) lowers soft-cap offset by 4
       if (outcome === 'WIN') {
-        run.levelOffset = advanceLevelOffsetAfterBattle(run.levelOffset);
+        profile.totalBattlesWon = (profile.totalBattlesWon ?? 0) + 1;
+        run.levelOffset = advanceLevelOffsetAfterBattle(
+          run.levelOffset,
+          DEFAULT_LEVEL_OFFSET_STEP +
+            (getCharacterCardById(run.equippedCardId || profile.equippedCardId || 'brendan').softCapStepBonus ?? 0)
+        );
         run.softLevelCap = getSoftLevelCap(run.levelCap, run.levelOffset);
       }
-      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'ANY_BATTLE_END', run, questCtx));
+      pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'ANY_BATTLE_END', run, questCtx));
     }
 
     run.money = Math.max(0, run.money + (Number(moneyDelta) || 0));
 
     if (outcome === 'LOSE') {
+      checkAndMarkPartnerFainted(run, nextParty);
       const loseFainted = Math.max(Number(faintedInBattle) || 0, nextParty.filter((m) => m.currentHp <= 0).length);
       if (loseFainted > 0) {
         run.stats.faintedCount += loseFainted;
-        pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'MON_FAINTED', run, questCtx));
+        pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MON_FAINTED', run, questCtx));
       }
       if (run.activeCharms?.includes('charm_extra_life')) {
         const ashIdx = run.activeCharms.indexOf('charm_extra_life');
@@ -4908,11 +5168,12 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       run.party = nextParty.slice(0, maxParty);
       run.bag = nextBag;
       const { score } = settleRunOutcome(run, profile, false);
-      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'RUN_END', run));
+      pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'RUN_END', run, questCtx));
       store.saveRunAndProfile(run, profile);
       return { run, profile, newlyUnlocked: unlockedNotices, releasedMons: [], finalScore: score };
     }
 
+    checkAndMarkPartnerFainted(run, nextParty);
     const prevFallenLen = run.fallenMons?.length ?? 0;
     const { survivingParty, releasedMons } = applyReleaseOnFaint(
       run,
@@ -4925,7 +5186,7 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       outcome === 'LOOT' ? 0 : Math.max(Number(faintedInBattle) || 0, releasedMons.length);
     if (actualRouteFainted > 0) {
       run.stats.faintedCount += actualRouteFainted;
-      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'MON_FAINTED', run, questCtx));
+      pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MON_FAINTED', run, questCtx));
     }
 
     // Apply curse_species_clause AFTER applyReleaseOnFaint so a fainted Pikachu doesn't block a newly caught Pikachu!
@@ -4975,7 +5236,7 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
         return { run, profile, newlyUnlocked: unlockedNotices, releasedMons: [], extraLifeTriggered: true };
       }
       settleRunOutcome(run, profile, false);
-      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'RUN_END', run));
+      pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'RUN_END', run, questCtx));
     }
 
     store.saveRunAndProfile(run, profile);
@@ -5385,11 +5646,27 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       getSpeciesLineageIds,
     };
 
+    if (
+      !isBattleSim &&
+      (node.roomType === 'BOSS' || node.roomType === 'MINIBOSS' || node.roomType === 'TEAM_HIDEOUT')
+    ) {
+      pushUnlocks(
+        evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'TRAINER_BATTLE_START', run, questCtx)
+      );
+    }
+
+    if (!isBattleSim) {
+      checkAndMarkPartnerFainted(run, preReleasePartyForExtraLife);
+    }
+
     const newlyRecordedMon = caughtMon ?? (node.roomType === 'LAB' ? labAdoptedMon : null);
     if (newlyRecordedMon) {
       if (caughtMon) {
         run.stats.monsCaught += 1;
-        if (caughtMon.shiny) run.stats.shinyCaught += 1;
+        if (caughtMon.shiny) {
+          run.stats.shinyCaught += 1;
+          profile.totalShinyCaught = (profile.totalShinyCaught ?? 0) + 1;
+        }
       }
       run.speciesCatchCounts = run.speciesCatchCounts ?? {};
       run.speciesCatchCounts[newlyRecordedMon.speciesId] =
@@ -5399,12 +5676,30 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       pushToSafariWildPool(profile, newlyRecordedMon, isLegend ? 30 : 14);
       if (caughtMon) {
         pushUnlocks(
-          evaluateQuestUnlocks(QUESTS, completedSet, caughtMon.shiny ? 'SHINY_CAUGHT' : 'MON_CAUGHT', run, questCtx)
+          evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MON_CAUGHT', run, {
+            ...questCtx,
+            caughtShiny: Boolean(caughtMon.shiny),
+            caughtLegendary: isLegend,
+          })
         );
+        if (caughtMon.shiny) {
+          pushUnlocks(
+            evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'SHINY_CAUGHT', run, {
+              ...questCtx,
+              caughtShiny: true,
+              caughtLegendary: isLegend,
+            })
+          );
+        }
       }
-      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'POKEDEX_UPDATE', run, questCtx));
+      pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'POKEDEX_UPDATE', run, questCtx));
       if (caughtMon && isLegend) {
-        pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'LEGEND_CAUGHT', run, questCtx));
+        pushUnlocks(
+          evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'LEGEND_CAUGHT', run, {
+            ...questCtx,
+            caughtLegendary: true,
+          })
+        );
       }
       if (caughtMon) {
         run.wildChain = updateWildChainState(run.wildChain, 'CAUGHT', caughtMon.speciesId);
@@ -5417,7 +5712,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     }
 
     if (actualNodeFainted > 0) {
-      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'MON_FAINTED', run, questCtx));
+      pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MON_FAINTED', run, questCtx));
     }
 
     if ((outcome === 'LOSE' || (!isBattleSim && run.party.length === 0)) && !isBattleSim) {
@@ -5443,18 +5738,25 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       }
 
       const { score } = settleRunOutcome(run, profile, false);
-      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'RUN_END', run));
+      pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'RUN_END', run, questCtx));
       store.saveRunAndProfile(run, profile);
       return { run, profile, selectableNodeIds: [], newlyUnlocked: unlockedNotices, finalScore: score };
     }
 
     if (outcome === 'WIN' || outcome === 'CAUGHT') {
       run.stats.battlesWon += 1;
+      if (outcome === 'WIN') {
+        profile.totalBattlesWon = (profile.totalBattlesWon ?? 0) + 1;
+      }
       if (outcome === 'WIN' && !isBattleSim && node.roomType !== 'BOSS') {
-        run.levelOffset = advanceLevelOffsetAfterBattle(run.levelOffset);
+        run.levelOffset = advanceLevelOffsetAfterBattle(
+          run.levelOffset,
+          DEFAULT_LEVEL_OFFSET_STEP +
+            (getCharacterCardById(run.equippedCardId || profile.equippedCardId || 'brendan').softCapStepBonus ?? 0)
+        );
         run.softLevelCap = getSoftLevelCap(run.levelCap, run.levelOffset);
       }
-      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'ANY_BATTLE_END', run, questCtx));
+      pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'ANY_BATTLE_END', run, questCtx));
     }
 
     // Strict MAP_SPECIFIC_EVENT gating: only fire when the player ACTUALLY completed the special room's objective!
@@ -5470,7 +5772,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       (node.roomType === 'LEGENDARY' && (outcome === 'CAUGHT' || outcome === 'WIN')) ||
       node.roomType === 'SIGN';
     if (roomSpecificAchieved) {
-      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'MAP_SPECIFIC_EVENT', run, questCtx));
+      pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MAP_SPECIFIC_EVENT', run, questCtx));
     }
 
     node.visited = true;
@@ -5481,7 +5783,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     }
 
     // Authentic Emerald Rogue EXIT_ENCOUNTER trigger (e.g. mr_randoman, shopping_spree, big_saver)
-    pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'EXIT_ENCOUNTER', run, questCtx));
+    pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'EXIT_ENCOUNTER', run, questCtx));
 
     // Unified post-battle recovery (respects healingFlaskEnabled on TEAM_HIDEOUT!)
     if (!isBattleSim && outcome === 'WIN') {
@@ -5508,6 +5810,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     // Advance stage ONLY when BOSS is actually defeated (outcome === 'WIN')
     if (node.roomType === 'BOSS' && outcome === 'WIN') {
       run.badges += 1;
+      profile.maxBadgesReached = Math.max(profile.maxBadgesReached ?? 0, run.badges);
       // Authentic GBA Snowball Curse (rogue_controller.c:6576-6582): gain 1 random curse after each badge
       if (run.activeCurses?.includes('curse_snowball')) {
         const extraCurse = rollRandomInRunCurse(`${run.seed}-snowball-b${run.badges}`, run.activeCurses);
@@ -5540,13 +5843,13 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
           speciesIds: run.party.map((m) => m.speciesId).slice(0, 6),
         },
       ];
-      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'EARN_BADGE', run, questCtx));
+      pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'EARN_BADGE', run, questCtx));
 
       if (run.stage + 1 >= MAX_BOSS_STAGES) {
         settleRunOutcome(run, profile, true);
-        pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'ENTER_HALL_OF_FAME', run, questCtx));
-        pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'RUN_END', run, questCtx));
-        pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'MISC_UPDATE', run, questCtx));
+        pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'ENTER_HALL_OF_FAME', run, questCtx));
+        pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'RUN_END', run, questCtx));
+        pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MISC_UPDATE', run, questCtx));
       } else {
         const prevCap = run.levelCap;
         run.stage += 1;
@@ -5564,11 +5867,11 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       }
     }
 
-    pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'MISC_UPDATE', run, questCtx));
+    pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MISC_UPDATE', run, questCtx));
 
     if (!isBattleSim && run.party.length === 0 && run.status === 'ACTIVE') {
       settleRunOutcome(run, profile, false);
-      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'RUN_END', run));
+      pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'RUN_END', run, questCtx));
     }
 
     store.saveRunAndProfile(run, profile);
@@ -5617,6 +5920,8 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
     );
     const ownedTmIds = Object.keys(run.bag.tms ?? {}).filter((k) => (run.bag.tms?.[k] ?? 0) > 0);
     const releaseOnFaint = run.configLab?.releaseOnFaint !== false;
+    const equippedCard = getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan');
+    const leonDiscountActive = Boolean(!run.leonDiscountUsed && equippedCard.firstTmOrGimmickDiscountMult);
     const catalog = buildReststopShopItems(
       activeRestNode.subType,
       nodeSeed,
@@ -5632,10 +5937,41 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
         runTrPool: run.runTrPool,
         ownedTmIds,
         releaseOnFaint,
+        healDiscountMult: equippedCard.reststopHealDiscountMult,
+        firstTmOrGimmickDiscountMult: leonDiscountActive
+          ? equippedCard.firstTmOrGimmickDiscountMult
+          : undefined,
       }
     );
     const item = catalog.find((i) => i.id === req.body.itemId);
     if (!item) return reply.code(404).send({ error: 'Shop item not found' });
+
+    const recordReststopSpend = (cost: number) => {
+      run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + cost;
+      run.stats.reststopMoneySpent = (run.stats.reststopMoneySpent ?? 0) + cost;
+      if (leonDiscountActive && isLeonDiscountEligibleItem(item)) {
+        run.leonDiscountUsed = true;
+      }
+      if (profile) {
+        const completedSet = new Set(profile.completedQuests);
+        const shopNotices = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'SHOP_BUY', run, {
+          roomType: 'RESTSTOP',
+          profile,
+          isLegendarySpecies: isLegendaryOrMythicalSpecies,
+          getSpeciesBst: (id: string) => getDexSpeciesById(id)?.bst ?? 400,
+          getSpeciesLineageIds,
+        });
+        if (shopNotices.length > 0) {
+          for (const n of shopNotices) {
+            if (!completedSet.has(n.questId)) {
+              completedSet.add(n.questId);
+              profile.completedQuests.push(n.questId);
+            }
+          }
+          store.saveProfile(profile);
+        }
+      }
+    };
 
     const isLimitedStock = Boolean(item.isRare || item.category === 'tm' || item.category === 'form_item');
     const boughtRareList = run.shopBoughtRareByNode?.[activeRestNode.id] ?? [];
@@ -5690,7 +6026,7 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       }
 
       run.money -= totalCost;
-      run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + totalCost;
+      recordReststopSpend(totalCost);
       store.saveRun(run);
       return { run };
     }
@@ -5707,7 +6043,7 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
         targetMon.gigantamax = true;
       }
       run.money -= totalCost;
-      run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + totalCost;
+      recordReststopSpend(totalCost);
       if (isLimitedStock) {
         run.shopBoughtRareByNode = {
           ...(run.shopBoughtRareByNode ?? {}),
@@ -5744,7 +6080,7 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
         return reply.code(400).send({ error: '形态切换失败' });
       }
       run.money -= totalCost;
-      run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + totalCost;
+      recordReststopSpend(totalCost);
       if (isLimitedStock) {
         run.shopBoughtRareByNode = {
           ...(run.shopBoughtRareByNode ?? {}),
@@ -5756,7 +6092,7 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
     }
 
     run.money -= totalCost;
-    run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + totalCost;
+    recordReststopSpend(totalCost);
     if (isLimitedStock) {
       run.shopBoughtRareByNode = {
         ...(run.shopBoughtRareByNode ?? {}),

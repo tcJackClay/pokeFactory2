@@ -28,7 +28,12 @@ export type GameMode = (typeof GAME_MODES)[number];
 export const BATTLE_FORMATS = ['SINGLES', 'DOUBLES', 'MIXED'] as const;
 export type BattleFormat = (typeof BATTLE_FORMATS)[number];
 
-export const QUEST_CATEGORIES = ['MAIN', 'CHALLENGE', 'MON_MASTERY'] as const;
+export const QUEST_CATEGORIES = [
+  'ADVENTURE',
+  'CHALLENGE',
+  'HALL_OF_FAME',
+  'COLLECTION',
+] as const;
 export type QuestCategory = (typeof QUEST_CATEGORIES)[number];
 
 export const MAX_BOSS_STAGES = 14; // 8 Gyms + 4 Elite Four + 2 Champion fights

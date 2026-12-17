@@ -1158,7 +1158,9 @@ export class RogueBattleSession {
         this.awardedEnemySims.add(enemySim);
         const species = Dex.species.get(enemySim.species.id);
         const rawExp = calculateDefeatExp(enemySim.level, species.bst || 300, this.config.kind !== 'WILD');
-        const expMult = this.config.activeCharms?.includes('charm_exp') ? 1.5 : 1.0;
+        const expMult =
+          (this.config.activeCharms?.includes('charm_exp') ? 1.5 : 1.0) *
+          (this.config.cardExpMult ?? 1.0);
         const exp = Math.round(rawExp * expMult);
         let maxExpAwardedForKo = 0;
 
@@ -1182,6 +1184,7 @@ export class RogueBattleSession {
           const res = applyExpGain(rec, exp, this.config.levelCap, {
             softLevelCap: softCap,
             overLevel: allowOverLevel,
+            expMult,
           });
           // Sync mid-battle level-up HP gain back onto the exact live Showdown simMon via object identity map
           if (res.leveledUp) {
@@ -1251,7 +1254,8 @@ export class RogueBattleSession {
         const hasAmuletCoin =
           this.config.kind !== 'WILD' &&
           this.playerParty.some((m) => m.item.toLowerCase().replace(/[^a-z0-9]/g, '') === 'amuletcoin');
-        this.moneyReward = Math.round(baseMoney * (hasAmuletCoin ? 2 : 1));
+        const cardBountyMult = this.config.kind !== 'WILD' ? (this.config.trainerBountyMult ?? 1.0) : 1.0;
+        this.moneyReward = Math.round(baseMoney * (hasAmuletCoin ? 2 : 1) * cardBountyMult);
         this.appendLog(
           hasAmuletCoin
             ? `战斗胜利！护符金币生效，获得双倍赏金 ₽${this.moneyReward}！`

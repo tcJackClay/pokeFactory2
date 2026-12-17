@@ -6,6 +6,8 @@ export interface CharmCurseDefinition {
   rewardBonusPct: number; // e.g. +30 for curses, 0 for charms
 }
 
+export type CardUnlockType = 'free' | 'gold' | 'achievement' | 'milestone_or_gold';
+
 export interface CharacterCardDefinition {
   id: string;
   nameZh: string;
@@ -13,8 +15,24 @@ export interface CharacterCardDefinition {
   regionZh: string;
   trainerSprite: string;
   accentGradient: string;
-  unlockCostSupplies: number; // 0 = unlocked by default
+  /** @deprecated Kept at 0 so character cards never cost Building Supplies */
+  unlockCostSupplies: number;
+  unlockType: CardUnlockType;
+  unlockCostMoney?: number;
+  unlockConditionZh: string;
+  unlockAchievementId?: string;
+  passiveTagZh: string;
   passiveDescZh: string;
   startBonusMoney?: number;
   startBonusGreatBalls?: number;
+  wildCatchRateMult?: number;
+  expGainMult?: number;
+  softCapStepBonus?: number;
+  reststopHealDiscountMult?: number;
+  wildShinyRateMult?: number;
+  trainerBountyMult?: number;
+  startRandomHeldItem?: boolean;
+  startBattleBoosters?: Partial<Record<'x-attack' | 'x-sp-atk', number>>;
+  firstTmOrGimmickDiscountMult?: number;
+  multiTypeRewardBonusPerType?: number;
 }

@@ -1,4 +1,5 @@
 import type { CampaignDefinition, CampaignId, RunState } from '@rogue/shared';
+import { getCharacterCardById } from './characterCards.js';
 
 export const CAMPAIGNS_CATALOG: CampaignDefinition[] = [
   {
@@ -90,5 +91,15 @@ export function calculateRunScore(run: RunState): number {
     run.stats.legendsCaught * 800 +
     (run.status === 'VICTORY' ? 5000 : 0);
 
-  return Math.max(100, Math.round(base * campaign.scoreMultiplier * diffMult));
+  // Cynthia Option A passive: +5% score per unique primary type in final party (max +30%)
+  let cardMult = 1.0;
+  if (run.equippedCardId) {
+    const card = getCharacterCardById(run.equippedCardId);
+    if (card.multiTypeRewardBonusPerType && run.party?.length) {
+      const uniqueTypes = new Set(run.party.map((m) => m.types?.[0]).filter(Boolean)).size;
+      cardMult = 1 + Math.min(6, uniqueTypes) * card.multiTypeRewardBonusPerType;
+    }
+  }
+
+  return Math.max(100, Math.round(base * campaign.scoreMultiplier * diffMult * cardMult));
 }

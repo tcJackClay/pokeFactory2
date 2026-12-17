@@ -723,6 +723,8 @@ export function RouteExploreView({
           enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
           isKeyBattle: Boolean(activeBattle.isGatekeeper),
           wildCaptureBonusMult: run.wildCaptureBonusMult,
+          cardExpMult: run.cardExpMult,
+          trainerBountyMult: run.cardBountyMult,
           battleSeed: `${run.seed}-${nodeId}-${activeBattle.spotId}-r${wildRepeatCounts[activeBattle.spotId] ?? 0}`,
           expAll: run.configLab?.expAll ?? true,
         }}

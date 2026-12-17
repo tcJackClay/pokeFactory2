@@ -110,6 +110,8 @@ export function HideoutRaidView({
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
           enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
+          cardExpMult: run.cardExpMult,
+          trainerBountyMult: run.cardBountyMult,
           battleSeed: `${run.seed}-${nodeId}-hideout-grunt`,
           expAll: run.configLab?.expAll ?? true,
         }}
@@ -159,6 +161,8 @@ export function HideoutRaidView({
           enabledGimmicks: run.enabledGimmicks,
           enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
           isKeyBattle: true,
+          cardExpMult: run.cardExpMult,
+          trainerBountyMult: run.cardBountyMult,
           battleSeed: `${run.seed}-${nodeId}-hideout-boss`,
           expAll: run.configLab?.expAll ?? true,
         }}

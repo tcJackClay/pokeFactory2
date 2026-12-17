@@ -2,6 +2,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import {
+  computeLegacyCardSuppliesRefund,
+  syncClaimedAchievementCosmetics,
+} from '@rogue/core';
 import type {
   CampaignId,
   HallOfFameChampion,
@@ -81,15 +85,51 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
   if (!rawUnlockedStyles.includes('wooden')) rawUnlockedStyles.unshift('wooden');
   if (!rawUnlockedStyles.includes(equippedStyle)) rawUnlockedStyles.push(equippedStyle);
 
-  return {
+  // One-time full refund of legacy Building Supplies spent on Character Cards (Option A redesign)
+  const needsCardRefund = !p.cardSuppliesRefunded;
+  const cardSuppliesRefund = needsCardRefund ? computeLegacyCardSuppliesRefund(p.unlockedCardIds) : 0;
+
+  const equippedFrameId = p.equippedFrameId || 'classic_mint';
+  const rawUnlockedFrames = Array.isArray(p.unlockedFrameIds) ? [...p.unlockedFrameIds] : ['classic_mint'];
+  if (!rawUnlockedFrames.includes('classic_mint')) rawUnlockedFrames.unshift('classic_mint');
+  if (!rawUnlockedFrames.includes(equippedFrameId)) rawUnlockedFrames.push(equippedFrameId);
+
+  const normalized: PlayerProfile = {
     ...p,
     buildingSupplies:
       (typeof p.buildingSupplies === 'number' && Number.isFinite(p.buildingSupplies)
         ? Math.max(0, p.buildingSupplies)
-        : 0) + refundedSupplies,
+        : 0) +
+      refundedSupplies +
+      cardSuppliesRefund,
+    cardSuppliesRefunded: true,
     customTitle: '',
     equippedTitleId: p.equippedTitleId ?? null,
-    unlockedTitleIds: Array.isArray(p.unlockedTitleIds) ? p.unlockedTitleIds : [],
+    unlockedTitleIds: Array.isArray(p.unlockedTitleIds) ? [...p.unlockedTitleIds] : [],
+    equippedFrameId,
+    unlockedFrameIds: rawUnlockedFrames,
+    equippedBadgeIds: Array.isArray(p.equippedBadgeIds) ? p.equippedBadgeIds.slice(0, 3) : [],
+    unlockedBadgeIds: Array.isArray(p.unlockedBadgeIds) ? [...p.unlockedBadgeIds] : [],
+    totalBattlesWon:
+      typeof p.totalBattlesWon === 'number' && Number.isFinite(p.totalBattlesWon)
+        ? Math.max(0, p.totalBattlesWon)
+        : 0,
+    maxBadgesReached:
+      typeof p.maxBadgesReached === 'number' && Number.isFinite(p.maxBadgesReached)
+        ? Math.max(0, p.maxBadgesReached)
+        : (p.hallOfFameCount ?? 0) > 0
+          ? 14
+          : 0,
+    totalShinyCaught:
+      typeof p.totalShinyCaught === 'number' && Number.isFinite(p.totalShinyCaught)
+        ? Math.max(0, p.totalShinyCaught)
+        : Array.isArray(p.shinySafariSpeciesIds)
+          ? p.shinySafariSpeciesIds.length
+          : 0,
+    defeatedSelfMirror: Boolean(p.defeatedSelfMirror),
+    clearedDifficulties: Array.isArray(p.clearedDifficulties) ? [...p.clearedDifficulties] : [],
+    clearedCampaignIds: Array.isArray(p.clearedCampaignIds) ? [...p.clearedCampaignIds] : [],
+    clearedFormats: Array.isArray(p.clearedFormats) ? [...p.clearedFormats] : [],
     victoryLapMilestoneClaimed:
       p.victoryLapMilestoneClaimed && typeof p.victoryLapMilestoneClaimed === 'object'
         ? p.victoryLapMilestoneClaimed
@@ -160,10 +200,12 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
     shinySafariSpeciesIds: Array.isArray(p.shinySafariSpeciesIds) ? p.shinySafariSpeciesIds : [],
     masteredSpeciesIds: Array.isArray(p.masteredSpeciesIds) ? p.masteredSpeciesIds : [],
     hallOfFameCount: p.hallOfFameCount ?? 0,
-    unlockedCardIds: p.unlockedCardIds?.length ? p.unlockedCardIds : ['brendan', 'may'],
+    unlockedCardIds: p.unlockedCardIds?.length ? [...p.unlockedCardIds] : ['brendan', 'may'],
     equippedCardId: p.equippedCardId || 'brendan',
     bestPartySpeciesIds: Array.isArray(p.bestPartySpeciesIds) ? p.bestPartySpeciesIds : [],
   };
+  syncClaimedAchievementCosmetics(normalized);
+  return normalized;
 }
 
 export class ProfileStore {
@@ -279,6 +321,18 @@ export class ProfileStore {
       customTitle: '',
       equippedTitleId: null,
       unlockedTitleIds: [],
+      equippedFrameId: 'classic_mint',
+      unlockedFrameIds: ['classic_mint'],
+      equippedBadgeIds: [],
+      unlockedBadgeIds: [],
+      cardSuppliesRefunded: true,
+      totalBattlesWon: 0,
+      maxBadgesReached: 0,
+      totalShinyCaught: 0,
+      defeatedSelfMirror: false,
+      clearedDifficulties: [],
+      clearedCampaignIds: [],
+      clearedFormats: [],
       victoryLapMilestoneClaimed: {},
       victoryLapBestStreakByDifficulty: {},
       isGuest: true,
@@ -375,7 +429,14 @@ export class ProfileStore {
   get(id: string): PlayerProfile | null {
     const row = this.db.prepare('SELECT payload FROM profiles WHERE id = ?').get(id);
     if (!row || typeof row.payload !== 'string') return null;
-    return normalizeProfile(JSON.parse(row.payload) as PlayerProfile);
+    const raw = JSON.parse(row.payload) as PlayerProfile;
+    const normalized = normalizeProfile(raw);
+    if (!raw.cardSuppliesRefunded) {
+      this.db
+        .prepare('UPDATE profiles SET payload = ?, updated_at = ? WHERE id = ?')
+        .run(JSON.stringify(normalized), normalized.updatedAt, normalized.id);
+    }
+    return normalized;
   }
 
   saveProfile(profile: PlayerProfile): PlayerProfile {
@@ -686,6 +747,8 @@ export class ProfileStore {
         nickname: c.nickname,
         equippedCardId: c.equippedCardId,
         equippedTitleId: c.equippedTitleId ?? null,
+        equippedFrameId: c.equippedFrameId ?? 'classic_mint',
+        equippedBadgeIds: Array.isArray(c.equippedBadgeIds) ? c.equippedBadgeIds.slice(0, 3) : [],
         difficulty: c.difficulty,
         battleFormat: c.battleFormat,
         campaignId: c.campaignId,
@@ -751,6 +814,10 @@ export class ProfileStore {
           parsed.nickname = profile.nickname;
           parsed.equippedCardId = profile.equippedCardId;
           parsed.equippedTitleId = profile.equippedTitleId ?? null;
+          parsed.equippedFrameId = profile.equippedFrameId ?? 'classic_mint';
+          parsed.equippedBadgeIds = Array.isArray(profile.equippedBadgeIds)
+            ? profile.equippedBadgeIds.slice(0, 3)
+            : [];
           updHof.run(JSON.stringify(parsed), row.id);
         } catch {
           // ignore corrupt row
@@ -768,6 +835,10 @@ export class ProfileStore {
           parsed.nickname = profile.nickname;
           parsed.equippedCardId = profile.equippedCardId;
           parsed.equippedTitleId = profile.equippedTitleId ?? null;
+          parsed.equippedFrameId = profile.equippedFrameId ?? 'classic_mint';
+          parsed.equippedBadgeIds = Array.isArray(profile.equippedBadgeIds)
+            ? profile.equippedBadgeIds.slice(0, 3)
+            : [];
           updVlr.run(JSON.stringify(parsed), row.id);
         } catch {
           // ignore corrupt row
@@ -783,6 +854,11 @@ export class ProfileStore {
           if (parsed.profileId !== profile.id) continue;
           parsed.nickname = profile.nickname;
           parsed.equippedCardId = profile.equippedCardId;
+          parsed.equippedTitleId = profile.equippedTitleId ?? null;
+          parsed.equippedFrameId = profile.equippedFrameId ?? 'classic_mint';
+          parsed.equippedBadgeIds = Array.isArray(profile.equippedBadgeIds)
+            ? profile.equippedBadgeIds.slice(0, 3)
+            : [];
           updLb.run(JSON.stringify(parsed), row.id);
         } catch {
           // ignore corrupt row

@@ -12,7 +12,8 @@ import {
 
 export * from './shop.js';
 export * from './items.js';
-export * from './quests.js';
+export * from './achievements.js';
+export * from './cosmetics.js';
 export * from './charms.js';
 export * from './characterCards.js';
 export * from './campaigns.js';
@@ -115,6 +116,18 @@ export function getHubRewardRateForDifficulty(difficulty: DifficultyPreset | str
   }
 }
 
+import { getCharacterCardById } from './characterCards.js';
+
+export function getUniquePrimaryTypeCount(party: RunState['party'] | undefined): number {
+  if (!Array.isArray(party)) return 0;
+  const types = new Set<string>();
+  for (const m of party) {
+    const primary = m.types?.[0];
+    if (primary) types.add(primary);
+  }
+  return types.size;
+}
+
 /**
  * Authentic Emerald Rogue 2.0 post-run Hub reward calculation (mirrors Rogue_PostRunRewardMoney
  * in rogue_controller.c:3783-3813), rewarding both Victory and mid-run Defeat based on progress.
@@ -155,6 +168,14 @@ export function calculatePostRunHubRewards(
   if (hasEnemyGimmickBonus) {
     hubMoneyAwarded = Math.round(hubMoneyAwarded * 1.3);
     buildingSuppliesAwarded = Math.round(buildingSuppliesAwarded * 1.3);
+  }
+
+  // Cynthia Option A passive: +5% post-run Hub Gold per unique primary type in final party (max +30%)
+  const equippedCard = run.equippedCardId ? getCharacterCardById(run.equippedCardId) : null;
+  if (equippedCard?.multiTypeRewardBonusPerType && hubMoneyAwarded > 0) {
+    const uniqueTypes = Math.min(6, getUniquePrimaryTypeCount(run.party));
+    const mult = 1 + uniqueTypes * equippedCard.multiTypeRewardBonusPerType;
+    hubMoneyAwarded = Math.round(hubMoneyAwarded * mult);
   }
 
   return {

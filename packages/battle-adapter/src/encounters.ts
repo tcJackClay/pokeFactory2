@@ -185,6 +185,7 @@ export interface WildEncounterParams {
   doubles: boolean;
   shinyCharm: boolean;
   shinyResearch?: boolean;
+  cardShinyMult?: number;
   wildIvFloorBonus?: number;
   wildIvCharmDelta?: number; // GBA Strength Charm (+20/stack) vs Strength Curse (-20/stack)
   honeyPaidBait?: boolean; // Paid single-tree Honey Tree bait: 3x 31 IV + guaranteed held item
@@ -357,7 +358,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
 } {
   const rng = createEncounterRng(params.seed);
   const pools = getVariantSpeciesPools(params.pokedexVariant);
-  const researchMult = params.shinyResearch ? 2 : 1;
+  const researchMult = (params.shinyResearch ? 2 : 1) * (params.cardShinyMult ?? 1);
 
   if (params.roomType === 'LEGENDARY') {
     const forcedDex = params.forcedSpeciesId ? Dex.species.get(params.forcedSpeciesId) : null;

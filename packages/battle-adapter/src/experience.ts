@@ -20,6 +20,7 @@ export interface ExpGainResult {
 export interface ExpGainOptions {
   softLevelCap?: number;
   overLevel?: boolean;
+  expMult?: number;
 }
 
 export interface MoveLearnPreview extends RogueMoveSlot {
@@ -490,10 +491,11 @@ export function applyExpGain(
       canEvolveToIds: existing,
     };
   } else if (allowOverLevel) {
-    // Authentic CONFIG_TOGGLE_OVER_LVL (rogue_controller.c:861-864): 34% of next level per KO.
+    // Authentic CONFIG_TOGGLE_OVER_LVL (rogue_controller.c:861-864): 34% of next level per KO (scaled by EXP Charm / Wally card).
     const currLvExp = expForLevel(mon.level);
     const nextLvExp = expForLevel(mon.level + 1);
-    effectiveAmount = Math.max(1, Math.floor((nextLvExp - currLvExp) * 0.34));
+    const mult = Math.max(0.5, options?.expMult ?? 1);
+    effectiveAmount = Math.max(1, Math.floor((nextLvExp - currLvExp) * 0.34 * mult));
     maxTargetLevel = 100;
     overLeveled = true;
   } else {

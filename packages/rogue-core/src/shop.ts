@@ -196,6 +196,17 @@ export interface ReststopGimmickShopContext {
   ownedTmIds?: string[]; // Already-owned reusable TMs (shown as ¥0 / skipped)
   releaseOnFaint?: boolean; // GBA hides Revive / Max Revive when releaseOnFaint is ON
   shelfUnlocks?: Partial<Record<string, boolean>>; // Deprecated; in-run shelves are purely stage-driven!
+  healDiscountMult?: number; // Lillie Option A passive: 0.75 on Nurse heal & medicine
+  firstTmOrGimmickDiscountMult?: number; // Leon Option A passive: 0.70 on first TM/TR/gimmick item per run
+}
+
+export function isLeonDiscountEligibleItem(item: ShopItemDefinition): boolean {
+  return (
+    item.category === 'tm' ||
+    item.category === 'tr' ||
+    item.category === 'gimmick_item' ||
+    Boolean(item.meta?.gimmickKind)
+  );
 }
 
 /**
@@ -464,30 +475,50 @@ export function buildReststopShopItems(
 
   const baseMapped = (list: ShopItemDefinition[]) => list.map((item) => ({ ...item, price: scalePrice(item.price) }));
 
+  const applyCardDiscounts = (items: ShopItemDefinition[]): ShopItemDefinition[] => {
+    const healMult = gimmickCtx?.healDiscountMult ?? 1.0;
+    const leonMult = gimmickCtx?.firstTmOrGimmickDiscountMult ?? 1.0;
+    if (healMult === 1.0 && leonMult === 1.0) return items;
+    return items.map((item) => {
+      if (item.price <= 0) return item;
+      if (
+        healMult !== 1.0 &&
+        ((item.category === 'service' && item.itemKey === 'heal_all') ||
+          (item.category === 'heal' && !BATTLE_ENHANCER_KEYS.has(item.itemKey)))
+      ) {
+        return { ...item, price: Math.max(10, Math.round(item.price * healMult)) };
+      }
+      if (leonMult !== 1.0 && isLeonDiscountEligibleItem(item)) {
+        return { ...item, price: Math.max(10, Math.round(item.price * leonMult)) };
+      }
+      return item;
+    });
+  };
+
   // Authentic GBA Reststop Subroom Layouts:
   // 1. BATTLE (Rogue_Encounter_Tutors): Rare Shop + Held Items + Battle Enhancers + Evo/Form Items (NO Nurse, NO Balls, NO TMs)
   if (mode === 'BATTLE') {
-    return [
+    return applyCardDiscounts([
       ...rareShelf,
       ...matchingFormItems,
       ...evoItemsShelf,
       ...heldPicks,
       ...battleEnhancers,
-    ];
+    ]);
   }
 
   // 2. DAYCARE (Rogue_Encounter_DayCare): Nurse Heal + Berry Merchant + Mints (NO Balls/Heals/TMs/Held)
   if (mode === 'DAYCARE') {
-    return [
+    return applyCardDiscounts([
       healCenter,
       ...berryPicks,
       ...mintPicks,
-    ];
+    ]);
   }
 
   // 3. FULL (Rogue_Encounter_RestStop): Nurse Heal + ALL Stalls Combined
   if (mode === 'FULL') {
-    return [
+    return applyCardDiscounts([
       healCenter,
       ...rareShelf,
       ...matchingFormItems,
@@ -500,16 +531,16 @@ export function buildReststopShopItems(
       ...battleEnhancers.slice(0, 4),
       ...baseMapped(coreBalls),
       ...baseMapped(coreHeals),
-    ];
+    ]);
   }
 
   // 4. Default SHOP (Rogue_Encounter_Shops): Poké Balls + General Medicine + Reusable TMs + Dynamic TRs (NO Nurse, NO Held Items)
-  return [
+  return applyCardDiscounts([
     ...baseMapped(coreBalls),
     ...baseMapped(coreHeals),
     ...tmPicks,
     ...trPicks,
-  ];
+  ]);
 }
 
 // ── Authentic GBA Hub Mart Catalog (Decision #2: Buy permanent carry-in items into profile.hubBag!) ──
