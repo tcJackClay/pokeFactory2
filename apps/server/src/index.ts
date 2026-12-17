@@ -291,6 +291,12 @@ function recordSafariIndividual(
         ((nextRec.shiny && !prev.shiny) ||
           (nextRec.shiny === prev.shiny && sumIvs(nextRec.ivs) >= sumIvs(prev.ivs))));
     if (shouldReplace) {
+      if (!nextRec.item && prev.item) {
+        nextRec.item = prev.item;
+      }
+      if ((!nextRec.customMoveIds || nextRec.customMoveIds.length === 0) && prev.customMoveIds && prev.customMoveIds.length > 0) {
+        nextRec.customMoveIds = [...prev.customMoveIds];
+      }
       list[existingIdx] = nextRec;
       replaced = true;
     }
@@ -688,6 +694,18 @@ app.post<{ Params: { id: string }; Body: { uid: string } }>(
     const target = mons.find((m) => m.uid === req.body?.uid);
     if (!target) return reply.code(404).send({ error: '未找到该个体' });
 
+    // Return equipped held item back to Hub Bag before releasing so items are never destroyed
+    const returnedItem = target.item ?? null;
+    if (target.item) {
+      const hubBag = profile.hubBag ?? createEmptyHubBag();
+      profile.hubBag = hubBag;
+      const meta = getHeldItemMeta(target.item);
+      const key = meta?.id ?? target.item.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (key) {
+        hubBag.heldItems[key] = Math.min(99, (hubBag.heldItems[key] ?? 0) + 1);
+      }
+    }
+
     // Releasing removes the individual from PC Box while permanently keeping Pokédex registration
     profile.safariMons = mons.filter((m) => m.uid !== target.uid);
     if (
@@ -703,7 +721,7 @@ app.post<{ Params: { id: string }; Body: { uid: string } }>(
       profile.preferredDaycarePartnerId = undefined;
     }
     store.saveProfile(profile);
-    return { ok: true, profile };
+    return { ok: true, profile, returnedItem };
   }
 );
 
@@ -965,7 +983,9 @@ app.post<{
 
 function buildLegalDojoMoves(
   speciesId: string,
-  hubUpgrades: HubUpgradeId[] | undefined
+  hubUpgrades: HubUpgradeId[] | undefined,
+  ownedTmIds: string[] = [],
+  startLevel = STARTER_MON_LEVEL
 ): Array<{
   id: string;
   nameZh: string;
@@ -973,7 +993,8 @@ function buildLegalDojoMoves(
   category: 'Physical' | 'Special' | 'Status';
   power: number;
   price: number;
-  source: 'level' | 'tm' | 'egg' | 'tutor';
+  source: 'owned_tm' | 'level' | 'tm' | 'egg' | 'tutor';
+  requiresDojo: boolean;
 }> {
   const seen = new Set<string>();
   const out: Array<{
@@ -983,11 +1004,72 @@ function buildLegalDojoMoves(
     category: 'Physical' | 'Special' | 'Status';
     power: number;
     price: number;
-    source: 'level' | 'tm' | 'egg' | 'tutor';
+    source: 'owned_tm' | 'level' | 'tm' | 'egg' | 'tutor';
+    requiresDojo: boolean;
   }> = [];
 
-  // 1. Authentic GBA Egg & Special Tutor Moves (src/party_menu.c:2024-2050, dynamic Rogue_CalculateMovePrice)
-  const sampleMon = createRogueMon({ speciesId, level: STARTER_MON_LEVEL });
+  // 1. Owned Permanent Hub TMs — always FREE & usable without Dojo upgrade!
+  const ownedSet = new Set(ownedTmIds ?? []);
+  if (ownedSet.size > 0) {
+    for (const tm of TM_CATALOG) {
+      if (!ownedSet.has(tm.moveId) && !ownedSet.has(`tm_${tm.moveId}`)) continue;
+      if (seen.has(tm.moveId)) continue;
+      if (!canSpeciesLearnMove(speciesId, tm.moveId)) continue;
+      const m = getDexMoveSummary(tm.moveId);
+      if (!m) continue;
+      seen.add(m.id);
+      out.push({
+        id: m.id,
+        nameZh: getMoveZh(m.id, m.name),
+        type: m.type,
+        category: m.category,
+        power: m.basePower,
+        price: 0,
+        source: 'owned_tm',
+        requiresDojo: false,
+      });
+    }
+  }
+
+  // 2. Authentic species level-up moves (<= max(20, startLevel) FREE relearning; Lv.21-35 paid Dojo)
+  const freeRelearnCap = Math.max(20, startLevel);
+  const lineage = getSpeciesLineageIds(speciesId);
+  const lineageList = lineage.length > 0 ? lineage : [speciesId];
+  const paidLevelBuffer: typeof out = [];
+  for (const spId of lineageList) {
+    for (const [reqLvl, rawMoveId] of getSpeciesLevelUpLearnset(spId)) {
+      if (reqLvl > 35) continue;
+      const m = getDexMoveSummary(rawMoveId);
+      if (!m || seen.has(m.id)) continue;
+      if (reqLvl <= freeRelearnCap) {
+        seen.add(m.id);
+        out.push({
+          id: m.id,
+          nameZh: getMoveZh(m.id, m.name),
+          type: m.type,
+          category: m.category,
+          power: m.basePower,
+          price: 0,
+          source: 'level',
+          requiresDojo: false,
+        });
+      } else {
+        paidLevelBuffer.push({
+          id: m.id,
+          nameZh: getMoveZh(m.id, m.name),
+          type: m.type,
+          category: m.category,
+          power: m.basePower,
+          price: calculateTutorMovePrice(m.id),
+          source: 'level',
+          requiresDojo: true,
+        });
+      }
+    }
+  }
+
+  // 3. Authentic GBA Egg & Special Tutor Moves (src/party_menu.c:2024-2050, dynamic Rogue_CalculateMovePrice)
+  const sampleMon = createRogueMon({ speciesId, level: startLevel });
   sampleMon.moves = [];
   for (const tm of getSpeciesTutorMoves(sampleMon)) {
     if (seen.has(tm.id)) continue;
@@ -1000,31 +1082,17 @@ function buildLegalDojoMoves(
       power: tm.basePower,
       price: tm.price,
       source: tm.source,
+      requiresDojo: true,
     });
   }
 
-  // 2. Authentic species level-up moves (up to Lv.35 for starter customization)
-  const lineage = getSpeciesLineageIds(speciesId);
-  const lineageList = lineage.length > 0 ? lineage : [speciesId];
-  for (const spId of lineageList) {
-    for (const [reqLvl, rawMoveId] of getSpeciesLevelUpLearnset(spId)) {
-      if (reqLvl > 35) continue;
-      const m = getDexMoveSummary(rawMoveId);
-      if (!m || seen.has(m.id)) continue;
-      seen.add(m.id);
-      out.push({
-        id: m.id,
-        nameZh: getMoveZh(m.id, m.name),
-        type: m.type,
-        category: m.category,
-        power: m.basePower,
-        price: calculateTutorMovePrice(m.id),
-        source: 'level',
-      });
-    }
+  for (const lvMove of paidLevelBuffer) {
+    if (seen.has(lvMove.id)) continue;
+    seen.add(lvMove.id);
+    out.push(lvMove);
   }
 
-  // 3. Compatible TMs via authentic @pkmn/sim learnset (not fake type guessing!)
+  // 4. Unowned compatible TMs via authentic @pkmn/sim learnset (paid Dojo preview)
   if (hasHubUpgrade(hubUpgrades, 'town_marts_tms') || hasHubUpgrade(hubUpgrades, 'town_marts_tms_plus')) {
     for (const tm of TM_CATALOG) {
       if (seen.has(tm.moveId)) continue;
@@ -1040,11 +1108,40 @@ function buildLegalDojoMoves(
         power: m.basePower,
         price: calculateTutorMovePrice(m.id),
         source: 'tm',
+        requiresDojo: true,
       });
     }
   }
 
-  return out.sort((a, b) => b.power - a.power || a.nameZh.localeCompare(b.nameZh, 'zh-CN'));
+  const rankOf = (item: (typeof out)[number]) => {
+    if (item.source === 'owned_tm') return 0;
+    if (item.source === 'level' && item.price === 0) return 1;
+    if (item.source === 'egg') return 2;
+    if (item.source === 'tutor') return 3;
+    if (item.source === 'level') return 4;
+    return 5;
+  };
+  return out.sort((a, b) => rankOf(a) - rankOf(b) || b.power - a.power || a.nameZh.localeCompare(b.nameZh, 'zh-CN'));
+}
+
+function resolvePartnerCurrentMoves(target: SafariMonRecord, startLevel: number) {
+  const baseMon = createRogueMon({ speciesId: target.speciesId, level: startLevel });
+  const ids =
+    target.customMoveIds && target.customMoveIds.length > 0
+      ? target.customMoveIds.slice(0, 4)
+      : baseMon.moves.map((m) => m.id).slice(0, 4);
+  return ids.map((id) => {
+    const summary = getDexMoveSummary(id);
+    const slot = makeMoveSlot(id);
+    return {
+      id: slot?.id ?? id,
+      nameZh: getMoveZh(slot?.id ?? id, summary?.name ?? id),
+      type: summary?.type ?? slot?.type ?? 'Normal',
+      category: (summary?.category ?? slot?.category ?? 'Physical') as 'Physical' | 'Special' | 'Status',
+      power: summary?.basePower ?? slot?.basePower ?? 0,
+      pp: slot?.maxPp ?? 15,
+    };
+  });
 }
 
 app.get<{ Params: { id: string; monUid: string } }>(
@@ -1054,9 +1151,13 @@ app.get<{ Params: { id: string; monUid: string } }>(
     if (!profile) return reply.code(404).send({ error: 'Profile not found' });
     const target = (profile.safariMons ?? []).find((m) => m.uid === req.params.monUid);
     if (!target) return reply.code(404).send({ error: '未在电脑中找到该宝可梦' });
+    const startLevel = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
     return {
       ok: true,
-      moves: buildLegalDojoMoves(target.speciesId, profile.hubUpgrades),
+      hasDojo: hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner'),
+      isCustomMoves: Boolean(target.customMoveIds && target.customMoveIds.length > 0),
+      currentMoves: resolvePartnerCurrentMoves(target, startLevel),
+      moves: buildLegalDojoMoves(target.speciesId, profile.hubUpgrades, profile.hubBag?.tms, startLevel),
     };
   }
 );
@@ -1067,9 +1168,6 @@ app.post<{
 }>('/api/profile/:id/town/dojo-learn', async (req, reply) => {
   const profile = store.get(req.params.id);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
-  if (!hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner')) {
-    return reply.code(400).send({ error: '请先在「城镇广场」建造「招式回忆师」' });
-  }
   const { monUid, moveId, slotIndex } = req.body ?? {};
   const mons = profile.safariMons ?? [];
   const target = mons.find((m) => m.uid === monUid);
@@ -1078,14 +1176,19 @@ app.post<{
   const slot = makeMoveSlot(moveId);
   if (!slot) return reply.code(400).send({ error: '无效的招式' });
 
-  const legalMoves = buildLegalDojoMoves(target.speciesId, profile.hubUpgrades);
+  const startLevel = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
+  const legalMoves = buildLegalDojoMoves(target.speciesId, profile.hubUpgrades, profile.hubBag?.tms, startLevel);
   const matchedMove = legalMoves.find((m) => m.id === slot.id);
   if (legalMoves.length > 0 && !matchedMove) {
-    return reply.code(400).send({ error: '该宝可梦无法在道场习得此招式' });
+    return reply.code(400).send({ error: '该宝可梦无法习得此招式' });
   }
-  const moveCost = matchedMove?.price ?? TOWN_DOJO_MOVE_PRICE;
+  const requiresDojo = matchedMove ? matchedMove.requiresDojo : true;
+  if (requiresDojo && !hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner')) {
+    return reply.code(400).send({ error: '请先在「城镇广场」建造「招式回忆师」' });
+  }
+  const moveCost = matchedMove ? matchedMove.price : TOWN_DOJO_MOVE_PRICE;
 
-  const baseMon = createRogueMon({ speciesId: target.speciesId, level: STARTER_MON_LEVEL });
+  const baseMon = createRogueMon({ speciesId: target.speciesId, level: startLevel });
   const currentMoves =
     target.customMoveIds && target.customMoveIds.length > 0
       ? [...target.customMoveIds]
@@ -1094,8 +1197,8 @@ app.post<{
   if (currentMoves.includes(slot.id)) {
     return reply.code(400).send({ error: '该宝可梦起手配招已包含此招式' });
   }
-  if (profile.money < moveCost) {
-    return reply.code(400).send({ error: `金币不足（局外招式教学需 ₽${moveCost}）` });
+  if (moveCost > 0 && profile.money < moveCost) {
+    return reply.code(400).send({ error: `金币不足（需 ₽${moveCost}）` });
   }
 
   if (currentMoves.length < 4) {
@@ -1105,10 +1208,65 @@ app.post<{
     currentMoves[idx] = slot.id;
   }
 
-  profile.money -= moveCost;
+  if (moveCost > 0) profile.money -= moveCost;
   target.customMoveIds = currentMoves.slice(0, 4);
   store.saveProfile(profile);
-  return { ok: true, profile, updatedMon: target };
+  return {
+    ok: true,
+    profile,
+    updatedMon: target,
+    currentMoves: resolvePartnerCurrentMoves(target, startLevel),
+    isCustomMoves: true,
+    paid: moveCost,
+  };
+});
+
+app.post<{
+  Params: { id: string };
+  Body: { monUid: string; action: 'delete' | 'reorder' | 'reset'; slotIndex?: number; targetIndex?: number };
+}>('/api/profile/:id/partner/manage-moves', async (req, reply) => {
+  const profile = store.get(req.params.id);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+  const { monUid, action, slotIndex, targetIndex } = req.body ?? {};
+  const target = (profile.safariMons ?? []).find((m) => m.uid === monUid);
+  if (!target) return reply.code(404).send({ error: '未在电脑中找到该宝可梦' });
+
+  const startLevel = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
+  const baseMon = createRogueMon({ speciesId: target.speciesId, level: startLevel });
+  const currentMoves =
+    target.customMoveIds && target.customMoveIds.length > 0
+      ? [...target.customMoveIds]
+      : baseMon.moves.map((m) => m.id);
+
+  if (action === 'reset') {
+    target.customMoveIds = undefined;
+  } else if (action === 'delete') {
+    if (currentMoves.length <= 1) {
+      return reply.code(400).send({ error: '至少需保留 1 个招式' });
+    }
+    const idx = Math.max(0, Math.min(currentMoves.length - 1, Math.floor(Number(slotIndex) || 0)));
+    currentMoves.splice(idx, 1);
+    target.customMoveIds = currentMoves;
+  } else if (action === 'reorder') {
+    const fromIdx = Math.max(0, Math.min(currentMoves.length - 1, Math.floor(Number(slotIndex) || 0)));
+    const toIdx = Math.max(0, Math.min(currentMoves.length - 1, Math.floor(Number(targetIndex) || 0)));
+    if (fromIdx !== toIdx) {
+      const [moved] = currentMoves.splice(fromIdx, 1);
+      currentMoves.splice(toIdx, 0, moved);
+      target.customMoveIds = currentMoves;
+    }
+  } else {
+    return reply.code(400).send({ error: '不支持的配招管理操作' });
+  }
+
+  store.saveProfile(profile);
+  return {
+    ok: true,
+    profile,
+    updatedMon: target,
+    currentMoves: resolvePartnerCurrentMoves(target, startLevel),
+    isCustomMoves: Boolean(target.customMoveIds && target.customMoveIds.length > 0),
+  };
 });
 
 // ── Decision #2: Persistent Hub Marts + Hub Bag + Partner Held Item Equip + Town Square Ball Guy ──
@@ -1139,7 +1297,39 @@ app.post<{ Params: { id: string }; Body: { entryId: string; quantity?: number } 
     if (entry.category === 'tm' && hubBag.tms.includes(entry.itemKey)) {
       return reply.code(400).send({ error: '已拥有该永久招式机（每局自动带入且无限使用）' });
     }
-    const qty = entry.category === 'tm' ? 1 : Math.max(1, Math.min(20, Math.floor(Number(req.body?.quantity || 1))));
+
+    const cap =
+      entry.category === 'tm'
+        ? 1
+        : entry.category === 'coin_case'
+          ? entry.itemKey === 'large'
+            ? 10
+            : 20
+          : 99;
+    const currentOwned =
+      entry.category === 'ball'
+        ? (hubBag.balls[entry.itemKey as keyof typeof hubBag.balls] ?? 0)
+        : entry.category === 'heal'
+          ? (hubBag.heals[entry.itemKey as keyof typeof hubBag.heals] ?? 0)
+          : entry.category === 'held_item'
+            ? (hubBag.heldItems[entry.itemKey] ?? 0)
+            : entry.category === 'tm'
+              ? hubBag.tms.includes(entry.itemKey)
+                ? 1
+                : 0
+              : entry.category === 'evo_item'
+                ? (hubBag.evoItems[entry.itemKey] ?? 0)
+                : entry.itemKey === 'large'
+                  ? (hubBag.coinCases.large ?? 0)
+                  : (hubBag.coinCases.small ?? 0);
+    const remainingRoom = Math.max(0, cap - currentOwned);
+    if (remainingRoom <= 0) {
+      return reply.code(400).send({ error: `该物品已达持有上限（${cap}）` });
+    }
+
+    const requestedQty =
+      entry.category === 'tm' ? 1 : Math.max(1, Math.min(20, Math.floor(Number(req.body?.quantity || 1))));
+    const qty = Math.min(requestedQty, remainingRoom);
     const totalCost = entry.price * qty;
     if (profile.money < totalCost) {
       return reply.code(400).send({ error: `金币不足（需 ₽${totalCost.toLocaleString()}）` });
@@ -1164,37 +1354,76 @@ app.post<{ Params: { id: string }; Body: { entryId: string; quantity?: number } 
     }
 
     store.saveProfile(profile);
-    return { ok: true, profile, catalog: buildHubMartCatalog(profile) };
+    return { ok: true, profile, boughtQty: qty, catalog: buildHubMartCatalog(profile) };
   }
 );
 
-app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | '' } }>(
+app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | ''; fromMonUid?: string } }>(
   '/api/profile/:id/partner/equip-item',
   async (req, reply) => {
     const profile = store.get(req.params.id);
     if (!profile) return reply.code(404).send({ error: 'Profile not found' });
-    const target = (profile.safariMons ?? []).find((m) => m.uid === req.body?.monUid);
+    const mons = profile.safariMons ?? [];
+    const target = mons.find((m) => m.uid === req.body?.monUid);
     if (!target) return reply.code(404).send({ error: '未找到指定电脑搭档' });
 
     const hubBag = profile.hubBag ?? createEmptyHubBag();
     profile.hubBag = hubBag;
+
+    const nextItemId = req.body?.itemId ?? '';
+    const fromMonUid = req.body?.fromMonUid;
+
+    if (fromMonUid && fromMonUid !== target.uid) {
+      const sourceMon = mons.find((m) => m.uid === fromMonUid);
+      if (!sourceMon || !sourceMon.item) {
+        return reply.code(400).send({ error: '源搭档未携带该道具' });
+      }
+      const sourceMeta = getHeldItemMeta(sourceMon.item);
+      if (nextItemId) {
+        const reqMeta = getHeldItemMeta(nextItemId);
+        if (!sourceMeta || !reqMeta || sourceMeta.id !== reqMeta.id) {
+          return reply.code(400).send({ error: '源搭档携带的道具已变更' });
+        }
+      }
+      // Return target's existing held item to Hub Bag before transfer
+      if (target.item) {
+        const prevMeta = getHeldItemMeta(target.item);
+        const prevKey = prevMeta?.id ?? target.item.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (prevKey) {
+          hubBag.heldItems[prevKey] = Math.min(99, (hubBag.heldItems[prevKey] ?? 0) + 1);
+        }
+      }
+      const transferredName = sourceMeta?.showdownName ?? sourceMon.item;
+      sourceMon.item = undefined;
+      target.item = transferredName;
+      store.saveProfile(profile);
+      return { ok: true, profile, updatedMon: target };
+    }
+
+    // Validate nextItemId before mutating target.item
+    const nextMeta = nextItemId ? getHeldItemMeta(nextItemId) : null;
+    if (nextItemId) {
+      const prevMeta = target.item ? getHeldItemMeta(target.item) : null;
+      const alreadySame = prevMeta && nextMeta && prevMeta.id === nextMeta.id;
+      if (!nextMeta || (!alreadySame && (hubBag.heldItems[nextMeta.id] ?? 0) <= 0)) {
+        return reply.code(400).send({ error: '局外背包中没有该携带道具' });
+      }
+      if (alreadySame) {
+        return { ok: true, profile, updatedMon: target };
+      }
+    }
 
     // Return previous equipped item back to Hub Bag
     if (target.item) {
       const prevMeta = getHeldItemMeta(target.item);
       const prevKey = prevMeta?.id ?? target.item.toLowerCase().replace(/[^a-z0-9]/g, '');
       if (prevKey) {
-        hubBag.heldItems[prevKey] = (hubBag.heldItems[prevKey] ?? 0) + 1;
+        hubBag.heldItems[prevKey] = Math.min(99, (hubBag.heldItems[prevKey] ?? 0) + 1);
       }
       target.item = undefined;
     }
 
-    const nextItemId = req.body?.itemId ?? '';
-    if (nextItemId) {
-      const nextMeta = getHeldItemMeta(nextItemId);
-      if (!nextMeta || (hubBag.heldItems[nextMeta.id] ?? 0) <= 0) {
-        return reply.code(400).send({ error: '局外背包中没有该携带道具' });
-      }
+    if (nextMeta) {
       hubBag.heldItems[nextMeta.id] -= 1;
       if (hubBag.heldItems[nextMeta.id] <= 0) delete hubBag.heldItems[nextMeta.id];
       target.item = nextMeta.showdownName;

@@ -82,6 +82,7 @@ import { HideoutRaidView } from '../components/HideoutRaidView';
 import { HoneyTreeView } from '../components/HoneyTreeView';
 import { InitialStarterModal } from '../components/InitialStarterModal';
 import { ItemSprite } from '../components/ItemSprite';
+import { PartnerCultivationSheet, type CultivationTab } from '../components/PartnerCultivationSheet';
 import { PartyMonCard } from '../components/PartyMonCard';
 import { PartyPrepDrawer } from '../components/PartyPrepDrawer';
 import { PokemonSprite } from '../components/PokemonSprite';
@@ -158,6 +159,7 @@ export function AdventureMapPage({
   const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
   const [rulesDexQuery, setRulesDexQuery] = useState('');
   const [rulesFocusTip, setRulesFocusTip] = useState<string | null>(null);
+  const [cultivatingMon, setCultivatingMon] = useState<{ uid: string; tab?: CultivationTab } | null>(null);
   const [berryHarvesting, setBerryHarvesting] = useState(false);
   const [berryHarvestNotice, setBerryHarvestNotice] = useState<string | null>(null);
 
@@ -278,6 +280,7 @@ export function AdventureMapPage({
         : null;
       return {
         id,
+        uid: rec?.uid,
         dexNum: dex?.num ?? rec?.dexNum ?? 0,
         zhName: getSpeciesZh(id, dex?.name ?? id),
         types: dex?.types ? [...dex.types] : [],
@@ -285,6 +288,8 @@ export function AdventureMapPage({
         shiny: Boolean(rec?.shiny || shinySet.has(id)),
         nature: rec?.nature,
         ability: rec?.ability,
+        item: rec?.item,
+        customMoveIds: rec?.customMoveIds,
         ivTotal,
         pokeball: rec?.pokeball ?? 'poke-ball',
         isLegendary: Boolean(rec?.isLegendary),
@@ -2506,17 +2511,31 @@ export function AdventureMapPage({
                       Lv.{entryStartLevel}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPickerTargetSlot('starter');
-                      setStarterPickerOpen(true);
-                    }}
-                    className="wf-btn wf-btn-slate !rounded-lg gap-0.5 px-2.5 py-1 text-[10.5px]"
-                  >
-                    <span>更换</span>
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {selectedStarterMeta?.uid && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCultivatingMon({ uid: selectedStarterMeta.uid!, tab: 'iv' })
+                        }
+                        className="wf-btn wf-btn-cyan !rounded-lg gap-1 px-2.5 py-1 text-[10.5px]"
+                      >
+                        <Sparkles className="h-3 w-3" />
+                        <span>培养</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPickerTargetSlot('starter');
+                        setStarterPickerOpen(true);
+                      }}
+                      className="wf-btn wf-btn-slate !rounded-lg gap-0.5 px-2.5 py-1 text-[10.5px]"
+                    >
+                      <span>更换</span>
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 {selectedStarterMeta && (
@@ -2569,6 +2588,40 @@ export function AdventureMapPage({
                           </span>
                         )}
                       </div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                        {selectedStarterMeta.ability && (
+                          <span>特性：{getAbilityZh(selectedStarterMeta.ability, selectedStarterMeta.ability)}</span>
+                        )}
+                        {selectedStarterMeta.uid && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setCultivatingMon({ uid: selectedStarterMeta.uid!, tab: 'item' });
+                            }}
+                            className="inline-flex items-center gap-1 font-black text-[#e0760c] hover:underline"
+                          >
+                            {selectedStarterMeta.item && (
+                              <ItemSprite itemKey={selectedStarterMeta.item} className="h-4 w-4 shrink-0" />
+                            )}
+                            <span>
+                              {selectedStarterMeta.item ? getHeldItemZh(selectedStarterMeta.item) : '装配携带物'}
+                            </span>
+                          </button>
+                        )}
+                        {selectedStarterMeta.uid && selectedStarterMeta.customMoveIds && selectedStarterMeta.customMoveIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setCultivatingMon({ uid: selectedStarterMeta.uid!, tab: 'moves' });
+                            }}
+                            className="font-black text-[#0284c7] hover:underline"
+                          >
+                            已配招
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -2617,9 +2670,14 @@ export function AdventureMapPage({
                             className="h-8 w-8 shrink-0"
                           />
                           <div className="min-w-0">
-                            <div className="truncate font-black text-[#e0760c]">
-                              {selectedPartnerMeta.shiny ? '★ ' : ''}
-                              {selectedPartnerMeta.zhName}
+                            <div className="flex items-center gap-1 truncate font-black text-[#e0760c]">
+                              <span className="truncate">
+                                {selectedPartnerMeta.shiny ? '★ ' : ''}
+                                {selectedPartnerMeta.zhName}
+                              </span>
+                              {selectedPartnerMeta.item && (
+                                <ItemSprite itemKey={selectedPartnerMeta.item} className="h-4 w-4 shrink-0" />
+                              )}
                             </div>
                             <div className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
                               同行搭档 · Lv.{entryStartLevel}
@@ -2627,6 +2685,17 @@ export function AdventureMapPage({
                           </div>
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
+                          {selectedPartnerMeta.uid && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCultivatingMon({ uid: selectedPartnerMeta.uid!, tab: 'iv' })
+                              }
+                              className="wf-btn wf-btn-cyan !rounded-lg px-2 py-1 text-[10px]"
+                            >
+                              培养
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {
@@ -2858,6 +2927,20 @@ export function AdventureMapPage({
                         裸包模式
                       </span>
                     )}
+                    {!launchConfig.bagWipe && (() => {
+                      const hb = profile?.hubBag;
+                      const ballCnt = Object.values(hb?.balls ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0);
+                      const healCnt = Object.values(hb?.heals ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0);
+                      const tmCnt = hb?.tms?.length ?? 0;
+                      const heldCnt = Object.values(hb?.heldItems ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0);
+                      const totalHub = ballCnt + healCnt + tmCnt + heldCnt;
+                      if (totalHub <= 0) return null;
+                      return (
+                        <span className="font-pixel-num rounded-full bg-[#e6faf7] px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
+                          随身包 球{ballCnt}·药{healCnt}·TM{tmCnt}·携{heldCnt}
+                        </span>
+                      );
+                    })()}
                     {!launchConfig.bagWipe &&
                       ((profile?.hubBag?.coinCases?.small ?? 0) > 0 || (profile?.hubBag?.coinCases?.large ?? 0) > 0) && (
                         <span className="rounded-full bg-[#ff9421]/18 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
@@ -2900,6 +2983,18 @@ export function AdventureMapPage({
               </button>
             </div>
           </div>
+        )}
+
+        {/* 1-Tap Out-of-Run Partner Cultivation Sheet */}
+        {cultivatingMon && profile && (
+          <PartnerCultivationSheet
+            profile={profile}
+            monUid={cultivatingMon.uid}
+            initialTab={cultivatingMon.tab ?? 'iv'}
+            onProfileUpdated={onProfileUpdated}
+            onClose={() => setCultivatingMon(null)}
+            onGoTown={onGoTown}
+          />
         )}
 
         {/* Quick In-Adventure Rules Drawer */}

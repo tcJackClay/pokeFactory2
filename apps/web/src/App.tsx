@@ -312,6 +312,7 @@ export default function App() {
           profile={profile}
           onProfileUpdated={setProfile}
           onGoAdventure={() => handleSelectTab('adventure')}
+          onGoTown={() => handleSelectTab('town')}
         />
       )}
       {!sandboxOpen && activeTab === 'pokedex' && <PokedexSpritePage profile={profile} />}

@@ -931,9 +931,14 @@ export function SafariZonePage({
         {/* Selected Item Quick Gold Purchase Strip */}
         <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">
           <div className="min-w-0">
-            <div className="truncate text-[11px] font-black text-[var(--wf-ink)]">
-              {selectedShopDef.nameZh} ·{' '}
-              <span className="font-bold text-[var(--wf-ink-muted)]">{selectedShopDef.descZh}</span>
+            <div className="flex items-center gap-1 truncate text-[11px] font-black text-[var(--wf-ink)]">
+              <span className="shrink-0 rounded bg-[#e6faf7] px-1 text-[9px] font-black text-[#128a7e]">
+                仅原野用
+              </span>
+              <span className="truncate">
+                {selectedShopDef.nameZh} ·{' '}
+                <span className="font-bold text-[var(--wf-ink-muted)]">{selectedShopDef.descZh}</span>
+              </span>
             </div>
           </div>
           {selectedItemUnlocked ? (

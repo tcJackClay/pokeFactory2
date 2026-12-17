@@ -1272,4 +1272,49 @@ describe('Phase 12 GBA Full Item & Unlock System Alignment Suite', () => {
     const charmPairs = new Set(deal.charms.map((c) => c.pairedEffect).filter(Boolean));
     assert.equal(charmPairs.has(deal.hiddenCurse.pairedEffect), false, 'Dark Deal curse never matches offered charm effect');
   });
+
+  test('Hub Cultivation & Commerce: Coin Case start-money bonus & ProfileStore partner item/customMoveIds persistence', () => {
+    const baseBonus = getHubStartMoneyBonus(['town_square', 'market'], ['hub_market_bank']);
+    const withCases = getHubStartMoneyBonus(
+      ['town_square', 'market'],
+      ['hub_market_bank'],
+      { small: 3, large: 2 }
+    );
+    assert.equal(withCases - baseBonus, 3 * 1000 + 2 * 10000, 'Coin Cases add 1000/small + 10000/large to start money');
+
+    const store = new ProfileStore(':memory:');
+    try {
+      const p = store.createGuest('CultivatePersistence');
+      p.hubBag = createEmptyHubBag();
+      p.hubBag.tms.push('flamethrower');
+      p.hubBag.heldItems.leftovers = 2;
+      p.hubBag.coinCases = { small: 2, large: 1 };
+      p.safariMons = [
+        {
+          uid: 'mon_a',
+          speciesId: 'charmander',
+          dexNum: 4,
+          name: 'Charmander',
+          nature: 'Timid',
+          ability: 'Blaze',
+          ivs: { hp: 31, atk: 12, def: 20, spa: 31, spd: 25, spe: 31 },
+          shiny: false,
+          pokeball: 'poke-ball',
+          item: 'Choice Specs',
+          customMoveIds: ['flamethrower', 'dragonpulse', 'ember', 'growl'],
+          caughtAt: new Date().toISOString(),
+        },
+      ];
+      store.saveProfile(p);
+      const reloaded = store.get(p.id)!;
+      assert.equal(reloaded.safariMons?.[0].item, 'Choice Specs');
+      assert.deepEqual(reloaded.safariMons?.[0].customMoveIds, ['flamethrower', 'dragonpulse', 'ember', 'growl']);
+      assert.deepEqual(reloaded.hubBag?.tms, ['flamethrower']);
+      assert.equal(reloaded.hubBag?.heldItems.leftovers, 2);
+      assert.equal(reloaded.hubBag?.coinCases.small, 2);
+      assert.equal(reloaded.hubBag?.coinCases.large, 1);
+    } finally {
+      store.close();
+    }
+  });
 });

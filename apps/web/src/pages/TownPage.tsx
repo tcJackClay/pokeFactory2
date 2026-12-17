@@ -43,6 +43,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { GimmickIcon } from '../components/BattleIcons';
+import { PartnerCultivationSheet, type CultivationTab } from '../components/PartnerCultivationSheet';
 import { ItemSprite } from '../components/ItemSprite';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { TownBakeryPanel } from '../components/TownBakeryPanel';
@@ -162,7 +163,14 @@ export function TownPage({
     ? (getCharacterCardById(profile.equippedCardId)?.startBonusMoney ?? 0)
     : 0;
   const startMoneyPreview =
-    600 + cardStartBonus + getHubStartMoneyBonus(profile?.townDistricts, profile?.hubUpgrades);
+    600 +
+    cardStartBonus +
+    getHubStartMoneyBonus(profile?.townDistricts, profile?.hubUpgrades, profile?.hubBag?.coinCases);
+  const [cultivateSheetTab, setCultivateSheetTab] = useState<CultivationTab | null>(null);
+  const defaultCultivateUid =
+    profile?.safariMons?.find((m) => m.speciesId === profile.preferredStarterSpeciesId)?.uid ??
+    profile?.safariMons?.[0]?.uid ??
+    '';
 
   const ownedChoices = useMemo(() => {
     const ids = Array.from(new Set(profile?.safariSpeciesIds ?? []));
@@ -668,18 +676,18 @@ export function TownPage({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--wf-border-card)] pb-2 text-[11px] font-bold">
           <span className="inline-flex items-center gap-1 text-[#14998c]">
             <ItemSprite itemKey="greatball" className="h-4 w-4" />
-            休息站 {hubShopDiscount <= 0.9 ? '9 折 · 稀有货架 · 超级球×2' : '95 折（基础）'}
+            永久局外背包 · 商店 {hubShopDiscount <= 0.9 ? '9 折' : '95 折'}
           </span>
-          {builtSet.has('town_marts_pokeballs_plus') && (
+          {builtSet.has('town_marts_pokeballs') && (
             <span className="inline-flex items-center gap-1 text-[#e0760c]">
               <ItemSprite itemKey="ultraball" className="h-4 w-4" />
-              捕获+15% · 高级球×2 · 先机球×1
+              {builtSet.has('town_marts_pokeballs_plus') ? '全系特种球柜' : '基础球柜'}
             </span>
           )}
           {builtSet.has('town_marts_held') && (
             <span className="inline-flex items-center gap-1 text-[#0284c7]">
               <ItemSprite itemKey="leftovers" className="h-4 w-4" />
-              出发随机携带物×1
+              携带道具行商已开放
             </span>
           )}
         </div>
@@ -827,33 +835,35 @@ export function TownPage({
                     className={`wf-btn !rounded-lg px-3 py-1 text-[10.5px] ${
                       isExpanded
                         ? 'wf-btn-cyan'
-                        : dist.canUpgrade
+                        : (dist.id === 'town_square' && profile?.ballGuyAvailable) || dist.canUpgrade
                           ? 'wf-btn-gold'
                           : 'wf-btn-slate'
                     }`}
                   >
                     {isExpanded
                       ? '收起'
-                      : dist.id === 'berry_field' && pendingBerryHarvest > 0
-                        ? `收果 +${pendingBerryHarvest}`
-                        : dist.id === 'market'
-                          ? '培养/升级'
-                          : dist.id === 'town_square' && builtSet.has('hub_move_relearner')
-                            ? '道场/升级'
-                            : dist.id === 'marts'
-                              ? '补给/升级'
-                              : dist.id === 'daycare' &&
-                                  (builtSet.has('town_daycare_exp') || builtSet.has('hub_daycare_breeder'))
-                                ? profile?.pendingBreederEgg?.gymsRemaining === 0
-                                  ? '可孵化!'
-                                  : '培育/升级'
-                                : dist.id === 'prof_lab' && builtSet.has('town_lab_unique_mon')
-                                  ? '异域/升级'
-                                  : dist.canUpgrade
-                                    ? '可升级'
-                                    : isMaxed
-                                      ? '已满级'
-                                      : '升级方向'}
+                      : dist.id === 'town_square' && profile?.ballGuyAvailable
+                        ? '球哥赠球!'
+                        : dist.id === 'berry_field' && pendingBerryHarvest > 0
+                          ? `收果 +${pendingBerryHarvest}`
+                          : dist.id === 'market'
+                            ? '培养/银行'
+                            : dist.id === 'town_square' && builtSet.has('hub_move_relearner')
+                              ? '道场/升级'
+                              : dist.id === 'marts'
+                                ? '商店/背包'
+                                : dist.id === 'daycare' &&
+                                    (builtSet.has('town_daycare_exp') || builtSet.has('hub_daycare_breeder'))
+                                  ? profile?.pendingBreederEgg?.gymsRemaining === 0
+                                    ? '可孵化!'
+                                    : '培育/升级'
+                                  : dist.id === 'prof_lab' && builtSet.has('town_lab_unique_mon')
+                                    ? '异域/升级'
+                                    : dist.canUpgrade
+                                      ? '可升级'
+                                      : isMaxed
+                                        ? '已满级'
+                                        : '升级方向'}
                   </button>
                 </div>
               ) : dist.status === 'BUILDABLE' ? (
@@ -950,16 +960,25 @@ export function TownPage({
                     <TownMoveDojoPanel
                       profile={profile}
                       onProfileUpdated={onProfileUpdated}
+                      onOpenCultivate={
+                        defaultCultivateUid ? (tab) => setCultivateSheetTab(tab ?? 'moves') : undefined
+                      }
                     />
                   ) : activeSubTab === 'use' && dist.id === 'marts' && profile ? (
                     <TownPreRunSuppliesPanel
                       profile={profile}
                       onProfileUpdated={onProfileUpdated}
+                      onOpenCultivate={
+                        defaultCultivateUid ? (tab) => setCultivateSheetTab(tab ?? 'item') : undefined
+                      }
                     />
                   ) : activeSubTab === 'use' && dist.id === 'market' && profile ? (
                     <TownBakeryPanel
                       profile={profile}
                       onProfileUpdated={onProfileUpdated}
+                      onOpenCultivate={
+                        defaultCultivateUid ? (tab) => setCultivateSheetTab(tab ?? 'iv') : undefined
+                      }
                     />
                   ) : activeSubTab === 'use' && dist.id === 'daycare' && profile ? (
                     <TownDaycarePanel
@@ -1260,6 +1279,18 @@ export function TownPage({
           </div>
           {lockedList.map(renderDistrictCard)}
         </section>
+      )}
+
+      {/* Unified Partner Cultivation Sheet (Opened from Town Dojo / Mart / Bakery) */}
+      {cultivateSheetTab && profile && defaultCultivateUid && (
+        <PartnerCultivationSheet
+          profile={profile}
+          monUid={defaultCultivateUid}
+          initialTab={cultivateSheetTab}
+          allowPartnerSwitch
+          onProfileUpdated={onProfileUpdated}
+          onClose={() => setCultivateSheetTab(null)}
+        />
       )}
     </div>
   );

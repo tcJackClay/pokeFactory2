@@ -5,15 +5,19 @@ import {
   BREEDER_EGG_NORMAL_PRICE,
   BREEDER_EGG_RARE_PRICE,
   buildHubMartCatalog,
+  EVO_ITEMS_CATALOG,
   getHeldItemZh,
   hasHubUpgrade,
   MAX_ACTIVE_UNIQUE_SIGNALS,
+  RESTSTOP_SHOP_ITEMS,
+  TM_CATALOG,
   TOWN_DOJO_MOVE_PRICE,
   UNIQUE_LAB_SIGNALS_CATALOG,
 } from '@rogue/core';
 import type { PlayerProfile, StatBlock } from '@rogue/shared';
 import { BookOpen, CheckCircle2, Egg, Gift, Radio, ShoppingBag, Sparkles } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
+import type { CultivationTab } from './PartnerCultivationSheet';
 import { PokemonSprite } from './PokemonSprite';
 import { WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
@@ -21,6 +25,7 @@ import { battleAudio } from '../utils/battleAudio';
 interface TownMoveDojoPanelProps {
   profile: PlayerProfile;
   onProfileUpdated: (profile: PlayerProfile) => void;
+  onOpenCultivate?: (tab?: CultivationTab) => void;
 }
 
 interface LegalDojoMove {
@@ -30,10 +35,15 @@ interface LegalDojoMove {
   category: 'Physical' | 'Special' | 'Status';
   power: number;
   price?: number;
-  source: 'level' | 'tm' | 'egg' | 'tutor';
+  source: 'owned_tm' | 'level' | 'tm' | 'egg' | 'tutor';
+  requiresDojo?: boolean;
 }
 
-export function TownMoveDojoPanel({ profile, onProfileUpdated }: TownMoveDojoPanelProps) {
+export function TownMoveDojoPanel({
+  profile,
+  onProfileUpdated,
+  onOpenCultivate,
+}: TownMoveDojoPanelProps) {
   const pcMons = profile.safariMons ?? [];
   const defaultUid =
     pcMons.find((m) => m.speciesId === profile.preferredStarterSpeciesId)?.uid ??
@@ -165,9 +175,19 @@ export function TownMoveDojoPanel({ profile, onProfileUpdated }: TownMoveDojoPan
           <div className="flex items-center justify-between text-[11px]">
             <span className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
               <BookOpen className="h-3.5 w-3.5 text-[#0284c7]" />
-              招式道场（蛋招/教学/起手配招）
+              招式道场（已购TM/回忆免费）
             </span>
-            <span className="font-pixel-num font-black text-[#e0760c]">按招式计价</span>
+            {onOpenCultivate ? (
+              <button
+                type="button"
+                onClick={() => onOpenCultivate('moves')}
+                className="font-black text-[#128a7e]"
+              >
+                全功能培养 →
+              </button>
+            ) : (
+              <span className="font-pixel-num font-black text-[#e0760c]">按招式计价</span>
+            )}
           </div>
 
       {notice && (
@@ -227,14 +247,33 @@ export function TownMoveDojoPanel({ profile, onProfileUpdated }: TownMoveDojoPan
         ) : (
           learnableList.map((mv) => {
             const mvPrice = mv.price ?? TOWN_DOJO_MOVE_PRICE;
+            const isFree = mvPrice === 0;
+            const badgeText =
+              mv.source === 'owned_tm'
+                ? '永久TM'
+                : mv.source === 'egg'
+                  ? '蛋招'
+                  : mv.source === 'tutor'
+                    ? '教学'
+                    : mv.source === 'tm'
+                      ? 'TM'
+                      : isFree
+                        ? '回忆'
+                        : '';
             return (
               <div key={mv.id} className="flex items-center justify-between gap-2 py-1.5">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
                     <span className="truncate">{mv.nameZh}</span>
-                    {mv.source !== 'level' && (
-                      <span className="rounded bg-[#0284c7]/12 px-1 text-[9px] font-black text-[#0284c7]">
-                        {mv.source === 'egg' ? '蛋招' : mv.source === 'tutor' ? '教学' : 'TM'}
+                    {badgeText && (
+                      <span
+                        className={`rounded px-1 text-[9px] font-black ${
+                          isFree
+                            ? 'bg-[#e6faf7] text-[#128a7e]'
+                            : 'bg-[#0284c7]/12 text-[#0284c7]'
+                        }`}
+                      >
+                        {badgeText}
                       </span>
                     )}
                   </div>
@@ -245,13 +284,17 @@ export function TownMoveDojoPanel({ profile, onProfileUpdated }: TownMoveDojoPan
                 </div>
                 <button
                   type="button"
-                  disabled={busy || profile.money < mvPrice}
+                  disabled={busy || (!isFree && profile.money < mvPrice)}
                   onClick={() => handleTeach(mv.id)}
                   className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
-                    profile.money >= mvPrice ? 'wf-btn-cyan' : 'wf-btn-slate'
+                    isFree
+                      ? 'wf-btn-emerald'
+                      : profile.money >= mvPrice
+                        ? 'wf-btn-cyan'
+                        : 'wf-btn-slate'
                   }`}
                 >
-                  ₽{mvPrice}
+                  {isFree ? '免费' : `₽${mvPrice}`}
                 </button>
               </div>
             );
@@ -267,19 +310,33 @@ export function TownMoveDojoPanel({ profile, onProfileUpdated }: TownMoveDojoPan
 interface TownPreRunSuppliesPanelProps {
   profile: PlayerProfile;
   onProfileUpdated: (profile: PlayerProfile) => void;
+  onOpenCultivate?: (tab?: CultivationTab) => void;
 }
 
+const HUB_BAG_BALL_NAMES: Record<string, string> = Object.fromEntries(
+  RESTSTOP_SHOP_ITEMS.filter((i) => i.category === 'ball').map((i) => [i.itemKey, i.nameZh])
+);
+const HUB_BAG_HEAL_NAMES: Record<string, string> = Object.fromEntries(
+  RESTSTOP_SHOP_ITEMS.filter((i) => i.category === 'heal').map((i) => [i.itemKey, i.nameZh])
+);
+const HUB_BAG_EVO_NAMES: Record<string, string> = Object.fromEntries(
+  EVO_ITEMS_CATALOG.map((e) => [e.id, e.nameZh])
+);
+const HUB_BAG_TM_MAP = new Map(TM_CATALOG.map((t) => [t.moveId, t]));
+
 /**
- * Decision #2: Authentic GBA Persistent Hub Mart + Hub Bag + Partner Held Item Equip Panel
+ * Decision #2: Authentic GBA Persistent Hub Mart + Full Hub Bag Overview
  * Items bought here live permanently in `profile.hubBag` — snapshotted into every run & restored intact on run end!
  */
 export function TownPreRunSuppliesPanel({
   profile,
   onProfileUpdated,
+  onOpenCultivate,
 }: TownPreRunSuppliesPanelProps) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [tab, setTab] = useState<'shop' | 'equip'>('shop');
+  const [tab, setTab] = useState<'shop' | 'bag'>('shop');
+  const [buyQty, setBuyQty] = useState<1 | 5>(1);
   const [section, setSection] = useState<'general' | 'balls' | 'tms' | 'enhancers' | 'held' | 'rare_mastery' | 'bank'>('general');
 
   const catalog = useMemo(() => buildHubMartCatalog(profile), [profile]);
@@ -295,14 +352,24 @@ export function TownPreRunSuppliesPanel({
     [catalog, activeSection]
   );
 
-  const pcMons = profile.safariMons ?? [];
-  const [selectedUid, setSelectedUid] = useState(
-    pcMons.find((m) => m.speciesId === profile.preferredStarterSpeciesId)?.uid ?? pcMons[0]?.uid ?? ''
-  );
-  const activeMon = pcMons.find((m) => m.uid === selectedUid) ?? pcMons[0];
-  const hubHeldEntries = Object.entries(profile.hubBag?.heldItems ?? {}).filter(([, c]) => c > 0);
+  const hubBag = profile.hubBag;
+  const bagBalls = Object.entries(hubBag?.balls ?? {}).filter(([, c]) => (c ?? 0) > 0);
+  const bagHeals = Object.entries(hubBag?.heals ?? {}).filter(([, c]) => (c ?? 0) > 0);
+  const bagHeld = Object.entries(hubBag?.heldItems ?? {}).filter(([, c]) => c > 0);
+  const bagTms = hubBag?.tms ?? [];
+  const bagEvos = Object.entries(hubBag?.evoItems ?? {}).filter(([, c]) => c > 0);
+  const smallCases = hubBag?.coinCases?.small ?? 0;
+  const largeCases = hubBag?.coinCases?.large ?? 0;
+  const totalBagKinds =
+    bagBalls.length +
+    bagHeals.length +
+    bagHeld.length +
+    bagTms.length +
+    bagEvos.length +
+    (smallCases > 0 ? 1 : 0) +
+    (largeCases > 0 ? 1 : 0);
 
-  const handleBuy = async (entryId: string) => {
+  const handleBuy = async (entryId: string, qty: number) => {
     if (busy) return;
     setBusy(true);
     setNotice(null);
@@ -310,39 +377,20 @@ export function TownPreRunSuppliesPanel({
       const res = await fetch(`/api/profile/${profile.id}/hub-mart/buy`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ entryId, quantity: 1 }),
+        body: JSON.stringify({ entryId, quantity: qty }),
       });
-      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
+      const data = (await res.json()) as {
+        profile?: PlayerProfile;
+        boughtQty?: number;
+        error?: string;
+      };
       if (!res.ok || !data.profile) {
         setNotice(data.error || '购买失败');
         return;
       }
       battleAudio.playCaptureSuccess();
       onProfileUpdated(data.profile);
-      setNotice('已存入永久局外背包（每局快照带入，局后无损保留！）');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleEquipPartner = async (itemId: string) => {
-    if (busy || !activeMon) return;
-    setBusy(true);
-    setNotice(null);
-    try {
-      const res = await fetch(`/api/profile/${profile.id}/partner/equip-item`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ monUid: activeMon.uid, itemId }),
-      });
-      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
-      if (!res.ok || !data.profile) {
-        setNotice(data.error || '装配失败');
-        return;
-      }
-      battleAudio.playHeal();
-      onProfileUpdated(data.profile);
-      setNotice(itemId ? `已为搭档装备「${getHeldItemZh(itemId)}」` : '已卸下携带物回局外背包');
+      setNotice(`已存入局外背包 ×${data.boughtQty ?? qty}（局后无损恢复）`);
     } finally {
       setBusy(false);
     }
@@ -364,8 +412,17 @@ export function TownPreRunSuppliesPanel({
       <div className="flex items-center justify-between gap-2 text-[11px]">
         <span className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
           <ShoppingBag className="h-3.5 w-3.5 text-[#14998c]" />
-          局外商店 · 永久背包（局后无损恢复）
+          局外商店（局后无损恢复）
         </span>
+        {onOpenCultivate && (
+          <button
+            type="button"
+            onClick={() => onOpenCultivate('item')}
+            className="shrink-0 font-black text-[#e0760c]"
+          >
+            搭档装配 →
+          </button>
+        )}
       </div>
 
       <WfSegment
@@ -374,7 +431,7 @@ export function TownPreRunSuppliesPanel({
         onChange={setTab}
         options={[
           { id: 'shop', label: '采购入包', activeTone: 'gold' },
-          { id: 'equip', label: '搭档装配', badge: hubHeldEntries.length, activeTone: 'emerald' },
+          { id: 'bag', label: '局外背包', badge: totalBagKinds, activeTone: 'emerald' },
         ]}
       />
 
@@ -386,27 +443,73 @@ export function TownPreRunSuppliesPanel({
 
       {tab === 'shop' ? (
         <>
-          <div className="no-scrollbar flex gap-1 overflow-x-auto pb-0.5">
-            {sectionTabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setSection(t.id)}
-                className={`shrink-0 rounded-lg px-2 py-1 text-[10.5px] font-black transition ${
-                  activeSection === t.id
-                    ? 'wf-keep-white bg-[#1fc3b3] text-white'
-                    : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto pb-0.5">
+              {sectionTabs.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setSection(t.id)}
+                  className={`shrink-0 rounded-lg px-2 py-1 text-[10.5px] font-black transition ${
+                    activeSection === t.id
+                      ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                      : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            {activeSection !== 'tms' && (
+              <div className="flex shrink-0 items-center rounded-lg bg-[var(--wf-seg-bg)] p-0.5 text-[10px] font-black">
+                <button
+                  type="button"
+                  onClick={() => setBuyQty(1)}
+                  className={`rounded-md px-1.5 py-0.5 ${
+                    buyQty === 1 ? 'wf-keep-white bg-[#ff9421] text-white' : 'text-[var(--wf-ink-muted)]'
+                  }`}
+                >
+                  ×1
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBuyQty(5)}
+                  className={`rounded-md px-1.5 py-0.5 ${
+                    buyQty === 5 ? 'wf-keep-white bg-[#ff9421] text-white' : 'text-[var(--wf-ink-muted)]'
+                  }`}
+                >
+                  ×5
+                </button>
+              </div>
+            )}
           </div>
+
+          {activeSection === 'balls' && (
+            <div className="text-[10px] font-bold text-[#128a7e]">
+              冒险专用精灵球 · 每局自动带入且局后无损恢复（与原野区球分开）
+            </div>
+          )}
 
           <div className="max-h-60 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
             {visibleEntries.map((item) => {
+              const cap =
+                item.category === 'tm'
+                  ? 1
+                  : item.category === 'coin_case'
+                    ? item.itemKey === 'large'
+                      ? 10
+                      : 20
+                    : 99;
               const ownedTm = item.category === 'tm' && item.ownedQty > 0;
-              const canBuy = !ownedTm && profile.money >= item.price;
+              const atCap = item.ownedQty >= cap;
+              const effectiveQty =
+                item.category === 'tm' ? 1 : Math.min(buyQty, Math.max(1, cap - item.ownedQty));
+              const totalPrice = item.price * effectiveQty;
+              const canBuy = !ownedTm && !atCap && profile.money >= totalPrice;
+              const inRunOnly =
+                item.category === 'evo_item' ||
+                item.itemKey === 'ability-capsule' ||
+                item.itemKey === 'ability-patch';
               return (
                 <div key={item.id} className="flex items-center justify-between gap-2 py-1.5">
                   <div className="flex min-w-0 items-center gap-2">
@@ -417,6 +520,11 @@ export function TownPreRunSuppliesPanel({
                     <div className="min-w-0">
                       <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
                         <span className="truncate">{item.nameZh}</span>
+                        {inRunOnly && (
+                          <span className="shrink-0 rounded bg-[#0284c7]/12 px-1 text-[9px] font-black text-[#0284c7]">
+                            局内用
+                          </span>
+                        )}
                         {item.ownedQty > 0 && (
                           <span className="font-pixel-num shrink-0 text-[10px] text-[#14998c]">
                             {item.category === 'tm' ? '已拥' : `×${item.ownedQty}`}
@@ -433,16 +541,20 @@ export function TownPreRunSuppliesPanel({
                       <CheckCircle2 className="h-3 w-3" />
                       永久
                     </span>
+                  ) : atCap ? (
+                    <span className="shrink-0 rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[10px] font-black text-[var(--wf-ink-muted)]">
+                      已满
+                    </span>
                   ) : (
                     <button
                       type="button"
                       disabled={!canBuy || busy}
-                      onClick={() => handleBuy(item.id)}
-                      className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+                      onClick={() => handleBuy(item.id, effectiveQty)}
+                      className={`wf-btn h-7 shrink-0 !rounded-lg px-2 text-[10.5px] ${
                         canBuy ? 'wf-btn-gold' : 'wf-btn-slate'
                       }`}
                     >
-                      ₽{item.price.toLocaleString()}
+                      {effectiveQty > 1 ? `×${effectiveQty} ` : ''}₽{totalPrice.toLocaleString()}
                     </button>
                   )}
                 </div>
@@ -451,72 +563,140 @@ export function TownPreRunSuppliesPanel({
           </div>
         </>
       ) : (
-        <div className="flex flex-col gap-2">
-          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            {pcMons.map((m) => (
-              <button
-                key={m.uid}
-                type="button"
-                onClick={() => setSelectedUid(m.uid)}
-                className={`flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-black ${
-                  activeMon?.uid === m.uid
-                    ? 'wf-keep-white bg-[#1fc3b3] text-white'
-                    : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
-                }`}
-              >
-                <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} shiny={m.shiny} variant="gen5" className="h-5 w-5" />
-                <span>{getSpeciesZh(m.speciesId, m.name)}</span>
-              </button>
-            ))}
-          </div>
-
-          {activeMon && (
-            <div className="flex items-center justify-between border-y border-[var(--wf-border-card)] py-1.5 text-xs">
-              <span className="flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
-                {activeMon.item && <ItemSprite itemKey={activeMon.item} className="h-5 w-5" />}
-                <span>
-                  出发携带：<strong className="font-black text-[#e0760c]">{activeMon.item ? getHeldItemZh(activeMon.item) : '无'}</strong>
-                </span>
-              </span>
-              {activeMon.item && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => handleEquipPartner('')}
-                  className="wf-btn wf-btn-danger h-6 !rounded-md px-2 text-[10px]"
-                >
-                  卸下
-                </button>
-              )}
+        <div className="max-h-64 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
+          {totalBagKinds === 0 ? (
+            <div className="py-6 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
+              局外背包为空（采购道具或向球哥领球后将永久保存在此）
             </div>
-          )}
-
-          <div className="max-h-48 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
-            {hubHeldEntries.length === 0 ? (
-              <div className="py-4 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                局外背包暂无携带物（在「采购入包 → 携带 / 大师稀有」购买）
-              </div>
-            ) : (
-              hubHeldEntries.map(([itemKey, qty]) => (
-                <div key={itemKey} className="flex items-center justify-between gap-2 py-1.5">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <ItemSprite itemKey={itemKey} className="h-6 w-6 shrink-0" />
-                    <span className="truncate text-xs font-black text-[var(--wf-ink)]">
-                      {getHeldItemZh(itemKey)} <span className="font-pixel-num text-[#14998c]">×{qty}</span>
+          ) : (
+            <>
+              {(smallCases > 0 || largeCases > 0) && (
+                <div className="py-1.5">
+                  <div className="mb-1 flex items-center justify-between text-[10px] font-black text-[#e0760c]">
+                    <span>硬币盒（出发自动折现）</span>
+                    <span className="font-pixel-num">
+                      +₽{(smallCases * 1000 + largeCases * 10000).toLocaleString()}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    disabled={busy || !activeMon}
-                    onClick={() => handleEquipPartner(itemKey)}
-                    className="wf-btn wf-btn-gold h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
-                  >
-                    装备
-                  </button>
+                  <div className="flex flex-wrap gap-2 text-[11px] font-black">
+                    {smallCases > 0 && (
+                      <span className="inline-flex items-center gap-1">
+                        <ItemSprite itemKey="amuletcoin" className="h-4 w-4" />
+                        小硬币盒 ×{smallCases}
+                      </span>
+                    )}
+                    {largeCases > 0 && (
+                      <span className="inline-flex items-center gap-1">
+                        <ItemSprite itemKey="amuletcoin" className="h-4 w-4" />
+                        大硬币盒 ×{largeCases}
+                      </span>
+                    )}
+                  </div>
                 </div>
-              ))
-            )}
-          </div>
+              )}
+
+              {bagBalls.length > 0 && (
+                <div className="py-1.5">
+                  <div className="mb-1 text-[10px] font-black text-[#128a7e]">冒险精灵球</div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-black">
+                    {bagBalls.map(([k, qty]) => (
+                      <span key={k} className="inline-flex items-center gap-1">
+                        <ItemSprite itemKey={k} className="h-4 w-4" />
+                        <span>{HUB_BAG_BALL_NAMES[k] ?? k}</span>
+                        <span className="font-pixel-num text-[#14998c]">×{qty}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {bagHeals.length > 0 && (
+                <div className="py-1.5">
+                  <div className="mb-1 text-[10px] font-black text-[#0284c7]">回复与强化药</div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-black">
+                    {bagHeals.map(([k, qty]) => (
+                      <span key={k} className="inline-flex items-center gap-1">
+                        <ItemSprite itemKey={k} className="h-4 w-4" />
+                        <span>{HUB_BAG_HEAL_NAMES[k] ?? k}</span>
+                        <span className="font-pixel-num text-[#0284c7]">×{qty}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {bagHeld.length > 0 && (
+                <div className="py-1.5">
+                  <div className="mb-1 flex items-center justify-between text-[10px] font-black text-[#e0760c]">
+                    <span>携带道具（可装配给搭档）</span>
+                    {onOpenCultivate && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenCultivate('item')}
+                        className="text-[#128a7e]"
+                      >
+                        去装配 →
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-black">
+                    {bagHeld.map(([k, qty]) => (
+                      <span key={k} className="inline-flex items-center gap-1">
+                        <ItemSprite itemKey={k} className="h-4 w-4" />
+                        <span>{getHeldItemZh(k)}</span>
+                        <span className="font-pixel-num text-[#e0760c]">×{qty}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {bagTms.length > 0 && (
+                <div className="py-1.5">
+                  <div className="mb-1 flex items-center justify-between text-[10px] font-black text-[#0284c7]">
+                    <span>永久招式机 TM（局内外免费无限教）</span>
+                    {onOpenCultivate && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenCultivate('moves')}
+                        className="text-[#128a7e]"
+                      >
+                        去配招 →
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-[11px] font-black">
+                    {bagTms.map((mvId) => {
+                      const tm = HUB_BAG_TM_MAP.get(mvId);
+                      return (
+                        <span key={mvId} className="inline-flex items-center gap-1">
+                          <ItemSprite itemKey="tm-normal" className="h-4 w-4" />
+                          <span>{tm?.nameZh ?? getMoveZh(mvId, mvId)}</span>
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {bagEvos.length > 0 && (
+                <div className="py-1.5">
+                  <div className="mb-1 text-[10px] font-black text-[var(--wf-ink-muted)]">
+                    进化道具（局内整备抽屉使用）
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-black">
+                    {bagEvos.map(([k, qty]) => (
+                      <span key={k} className="inline-flex items-center gap-1">
+                        <ItemSprite itemKey={k} className="h-4 w-4" />
+                        <span>{HUB_BAG_EVO_NAMES[k] ?? k}</span>
+                        <span className="font-pixel-num text-[#14998c]">×{qty}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
         </div>
       )}
     </div>

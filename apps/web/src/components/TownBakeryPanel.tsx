@@ -5,6 +5,8 @@ import {
   BAKERY_TREATS_CATALOG,
   hasHubUpgrade,
   isAllTownMaxed,
+  LARGE_COIN_CASE_PRICE,
+  SMALL_COIN_CASE_PRICE,
   SUPPLY_EXCHANGE_GOLD_RATE,
   TOWN_ABILITY_CAPSULE_PRICE,
   TOWN_ABILITY_PATCH_PRICE,
@@ -14,12 +16,14 @@ import {
 import type { BakeryTreatId, PlayerProfile, StatBlock } from '@rogue/shared';
 import { Coins } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
+import type { CultivationTab } from './PartnerCultivationSheet';
 import { PokemonSprite } from './PokemonSprite';
 import { battleAudio } from '../utils/battleAudio';
 
 interface TownBakeryPanelProps {
   profile: PlayerProfile;
   onProfileUpdated: (profile: PlayerProfile) => void;
+  onOpenCultivate?: (tab?: CultivationTab) => void;
 }
 
 const STAT_ROWS: Array<{ key: keyof StatBlock; label: string }> = [
@@ -42,7 +46,11 @@ const POPULAR_NATURES = [
   { id: 'Careful', label: '慎重(+特防-特)' },
 ] as const;
 
-export function TownBakeryPanel({ profile, onProfileUpdated }: TownBakeryPanelProps) {
+export function TownBakeryPanel({
+  profile,
+  onProfileUpdated,
+  onOpenCultivate,
+}: TownBakeryPanelProps) {
   const hasBakery = hasHubUpgrade(profile.hubUpgrades, 'town_market_bakery');
   const hasTreats = hasHubUpgrade(profile.hubUpgrades, 'town_market_treats');
   const hasBank = hasHubUpgrade(profile.hubUpgrades, 'hub_market_bank');
@@ -174,6 +182,39 @@ export function TownBakeryPanel({ profile, onProfileUpdated }: TownBakeryPanelPr
     }
   };
 
+  const handleBuyCoinCase = async (size: 'small' | 'large') => {
+    if (busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/profile/${profile.id}/hub-mart/buy`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          entryId: size === 'large' ? 'hub_coin_case_large' : 'hub_coin_case_small',
+          quantity: 1,
+        }),
+      });
+      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
+      if (!res.ok || !data.profile) {
+        setNotice(data.error || '购入失败');
+        return;
+      }
+      battleAudio.playCaptureSuccess();
+      onProfileUpdated(data.profile);
+      setNotice(
+        size === 'large'
+          ? '已购入大硬币盒（每局出发自动 +₽10,000）'
+          : '已购入小硬币盒（每局出发自动 +₽1,000）'
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const smallCases = profile.hubBag?.coinCases?.small ?? 0;
+  const largeCases = profile.hubBag?.coinCases?.large ?? 0;
+
   const regulars = activeDex
     ? ([activeDex.abilities?.['0'], activeDex.abilities?.['1']].filter(Boolean) as string[])
     : [];
@@ -189,14 +230,25 @@ export function TownBakeryPanel({ profile, onProfileUpdated }: TownBakeryPanelPr
           <ItemSprite itemKey="sitrusberry" className="h-4 w-4" />
           树果仓 {berries}
         </span>
-        <button
-          type="button"
-          disabled={busy || profile.money < TOWN_EMERGENCY_BERRY_PRICE * 3}
-          onClick={handleBuyEmergencyBerries}
-          className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
-        >
-          +3果 ₽{TOWN_EMERGENCY_BERRY_PRICE * 3}
-        </button>
+        <div className="flex items-center gap-1.5">
+          {onOpenCultivate && (hasBakery || hasTreats) && (
+            <button
+              type="button"
+              onClick={() => onOpenCultivate(hasBakery ? 'iv' : 'nature')}
+              className="text-[10.5px] font-black text-[#128a7e]"
+            >
+              综合培养 →
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={busy || profile.money < TOWN_EMERGENCY_BERRY_PRICE * 3}
+            onClick={handleBuyEmergencyBerries}
+            className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
+          >
+            +3果 ₽{TOWN_EMERGENCY_BERRY_PRICE * 3}
+          </button>
+        </div>
       </div>
 
       {notice && (
@@ -385,39 +437,72 @@ export function TownBakeryPanel({ profile, onProfileUpdated }: TownBakeryPanelPr
         </div>
       )}
 
-      {/* 3. Adventure Bank: Gym Interest + Endgame Supply Exchange */}
+      {/* 3. Adventure Bank: Coin Cases + Gym Interest + Endgame Supply Exchange */}
       {hasBank && (
         <div
-          className={`flex items-center justify-between gap-2 text-[11px] ${
+          className={`flex flex-col gap-2 text-[11px] ${
             hasBakery || hasTreats ? 'border-t border-[var(--wf-border-card)] pt-2' : ''
           }`}
         >
-          <span className="flex items-center gap-1 font-black text-[#e0760c]">
-            <Coins className="h-3.5 w-3.5" />
-            银行派息 10% · {allMaxed ? '溢出建材可兑' : '满建开放兑金币'}
-          </span>
-          {allMaxed && profile.buildingSupplies > 0 && (
-            <div className="flex shrink-0 items-center gap-1">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleExchangeSupplies(1)}
-                className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
-              >
-                ◈1→₽{SUPPLY_EXCHANGE_GOLD_RATE}
-              </button>
-              {profile.buildingSupplies > 1 && (
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1 font-black text-[#e0760c]">
+              <Coins className="h-3.5 w-3.5" />
+              银行派息 10% · 硬币盒 +₽{(smallCases * 1000 + largeCases * 10000).toLocaleString()}
+            </span>
+            {allMaxed && profile.buildingSupplies > 0 && (
+              <div className="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => handleExchangeSupplies(profile.buildingSupplies)}
-                  className="wf-btn wf-btn-emerald h-6 !rounded-md px-2 text-[10px]"
+                  onClick={() => handleExchangeSupplies(1)}
+                  className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
                 >
-                  全兑
+                  ◈1→₽{SUPPLY_EXCHANGE_GOLD_RATE}
                 </button>
-              )}
-            </div>
-          )}
+                {profile.buildingSupplies > 1 && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleExchangeSupplies(profile.buildingSupplies)}
+                    className="wf-btn wf-btn-emerald h-6 !rounded-md px-2 text-[10px]"
+                  >
+                    全兑
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              disabled={busy || smallCases >= 20 || profile.money < SMALL_COIN_CASE_PRICE}
+              onClick={() => handleBuyCoinCase('small')}
+              className={`wf-btn h-8 !rounded-lg px-2 text-[10px] ${
+                smallCases < 20 && profile.money >= SMALL_COIN_CASE_PRICE
+                  ? 'wf-btn-gold'
+                  : 'wf-btn-slate'
+              }`}
+            >
+              {smallCases >= 20
+                ? '小硬币盒 已满'
+                : `小盒(${smallCases}/20) ₽${SMALL_COIN_CASE_PRICE.toLocaleString()}`}
+            </button>
+            <button
+              type="button"
+              disabled={busy || largeCases >= 10 || profile.money < LARGE_COIN_CASE_PRICE}
+              onClick={() => handleBuyCoinCase('large')}
+              className={`wf-btn h-8 !rounded-lg px-2 text-[10px] ${
+                largeCases < 10 && profile.money >= LARGE_COIN_CASE_PRICE
+                  ? 'wf-btn-gold'
+                  : 'wf-btn-slate'
+              }`}
+            >
+              {largeCases >= 10
+                ? '大硬币盒 已满'
+                : `大盒(${largeCases}/10) ₽${LARGE_COIN_CASE_PRICE.toLocaleString()}`}
+            </button>
+          </div>
         </div>
       )}
     </div>

@@ -1,31 +1,23 @@
 import { useMemo, useState } from 'react';
 import { getDexSpeciesById } from '@rogue/battle-adapter';
-import { getAbilityZh, getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets';
-import { getMaxStartPartners, hasHubUpgrade } from '@rogue/core';
+import { getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets';
+import { hasHubUpgrade } from '@rogue/core';
 import type { PlayerProfile, SafariMonRecord } from '@rogue/shared';
-import { Check, Crown, Sparkles, Star, Trash2, Volume2, X } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { ItemSprite } from '../components/ItemSprite';
+import { PartnerCultivationSheet } from '../components/PartnerCultivationSheet';
 import { PokemonSprite } from '../components/PokemonSprite';
-import { TypeBadge } from '../components/TypeBadge';
 import { WfBanner, WfSegment } from '../components/WfUi';
 import { battleAudio } from '../utils/battleAudio';
 
 type BoxTab = 'regular' | 'legends';
 type SortMode = 'recent' | 'iv' | 'shiny';
 
-const IV_META: Array<{ key: keyof SafariMonRecord['ivs']; label: string }> = [
-  { key: 'hp', label: 'HP' },
-  { key: 'atk', label: '攻击' },
-  { key: 'def', label: '防御' },
-  { key: 'spa', label: '特攻' },
-  { key: 'spd', label: '特防' },
-  { key: 'spe', label: '速度' },
-];
-
 interface PcBoxPageProps {
   profile: PlayerProfile | null;
   onProfileUpdated: (profile: PlayerProfile) => void;
   onGoAdventure: () => void;
+  onGoTown?: () => void;
 }
 
 function getIvTotal(ivs: SafariMonRecord['ivs']): number {
@@ -37,17 +29,13 @@ function getIvTotal(ivs: SafariMonRecord['ivs']): number {
  * (stored pokéball, nature, ability, 6x 0-31 IVs, set default starter / daycare partner, release).
  * Distinct from Pokédex (图鉴), which is the read-only species encyclopedia & collection tracker.
  */
-export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure }: PcBoxPageProps) {
+export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }: PcBoxPageProps) {
   const [boxTab, setBoxTab] = useState<BoxTab>('regular');
   const [sortMode, setSortMode] = useState<SortMode>('recent');
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<SafariMonRecord | null>(null);
-  const [confirmRelease, setConfirmRelease] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [selectedUid, setSelectedUid] = useState<string | null>(null);
 
   const hasLegendsCave = hasHubUpgrade(profile?.hubUpgrades, 'hub_safari_legends');
-  const hasDaycarePartner = getMaxStartPartners(profile?.townDistricts, profile?.hubUpgrades) >= 2;
 
   const storedMons = useMemo<SafariMonRecord[]>(() => {
     const raw = profile?.safariMons ?? [];
@@ -101,52 +89,6 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure }: PcBoxPag
     }
     return sorted;
   }, [boxTab, legendMons, regularMons, query, sortMode]);
-
-  const handleSelectRole = async (role: 'starter' | 'partner', speciesId: string) => {
-    if (!profile || busy) return;
-    setBusy(true);
-    setFeedback(null);
-    try {
-      const res = await fetch(`/api/profile/${profile.id}/pc-select`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role, speciesId }),
-      });
-      const data = (await res.json()) as { ok?: boolean; profile?: PlayerProfile; error?: string };
-      if (!res.ok || !data.profile) {
-        setFeedback(data.error || '设置失败');
-        return;
-      }
-      battleAudio.playHeal();
-      onProfileUpdated(data.profile);
-      setFeedback(role === 'starter' ? '已设为冒险搭档' : '已更新同行搭档');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleRelease = async (mon: SafariMonRecord) => {
-    if (!profile || busy) return;
-    setBusy(true);
-    setFeedback(null);
-    try {
-      const res = await fetch(`/api/profile/${profile.id}/pc-release`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ uid: mon.uid }),
-      });
-      const data = (await res.json()) as { ok?: boolean; profile?: PlayerProfile; error?: string };
-      if (!res.ok || !data.profile) {
-        setFeedback(data.error || '放生失败');
-        return;
-      }
-      onProfileUpdated(data.profile);
-      setSelected(null);
-      setConfirmRelease(false);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const starterRecord = storedMons.find((m) => m.speciesId === preferredStarter);
 
@@ -238,9 +180,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure }: PcBoxPag
                 key={mon.uid}
                 type="button"
                 onClick={() => {
-                  setSelected(mon);
-                  setConfirmRelease(false);
-                  setFeedback(null);
+                  setSelectedUid(mon.uid);
                   battleAudio.playCry(mon.speciesId);
                 }}
                 className={`wf-card wf-card-interactive relative flex flex-col items-center p-2 text-center active:scale-[0.98] ${
@@ -251,8 +191,9 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure }: PcBoxPag
                       : ''
                 }`}
               >
-                <div className="absolute left-1.5 top-1.5">
+                <div className="absolute left-1.5 top-1.5 flex items-center gap-0.5">
                   <ItemSprite itemKey={mon.pokeball || 'poke-ball'} className="h-4 w-4" />
+                  {mon.item && <ItemSprite itemKey={mon.item} className="h-4 w-4" />}
                 </div>
                 <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
                   {mon.shiny && <Sparkles className="h-3 w-3 text-[#f59e0b]" />}
@@ -288,193 +229,17 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure }: PcBoxPag
         </div>
       )}
 
-      {/* Individual Pokémon Inspection & PC Management Modal */}
-      {selected && (() => {
-        const dex = getDexSpeciesById(selected.speciesId);
-        const ivTotal = getIvTotal(selected.ivs);
-        const isStarter = preferredStarter === selected.speciesId;
-        const isPartner = preferredPartner === selected.speciesId;
-        const canRelease = (profile?.safariMons?.length ?? 0) > 1 && !selected.uid.startsWith('legacy-');
-
-        return (
-          <div
-            className="fixed inset-0 z-40 flex items-end justify-center bg-[#0f172a]/55 p-3 backdrop-blur-[2px] md:items-center"
-            onClick={() => setSelected(null)}
-          >
-            <div
-              className="wf-panel w-full max-w-[410px] p-4 text-[var(--wf-ink)]"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <ItemSprite itemKey={selected.pokeball || 'poke-ball'} className="h-5 w-5" />
-                  <div>
-                    <h3 className="text-base font-black text-[var(--wf-ink)]">
-                      {selected.shiny ? '★ ' : ''}
-                      {getSpeciesZh(selected.speciesId, selected.name)}
-                    </h3>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                      <span>性格：{getNatureZh(selected.nature)}</span>
-                      {selected.ability && (
-                        <>
-                          <span>·</span>
-                          <span>特性：{getAbilityZh(selected.ability, selected.ability)}</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => battleAudio.playCry(selected.speciesId)}
-                    className="wf-btn wf-btn-cyan h-8 w-8 !rounded-lg p-0"
-                    aria-label="播放叫声"
-                  >
-                    <Volume2 className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelected(null)}
-                    className="wf-btn wf-btn-slate h-8 w-8 !rounded-lg p-0"
-                    aria-label="关闭"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="mt-3 flex items-center gap-3 border-t border-[var(--wf-border-card)] pt-3">
-                <PokemonSprite
-                  speciesId={selected.speciesId}
-                  dexNum={selected.dexNum || undefined}
-                  shiny={selected.shiny}
-                  variant="sky-gen9"
-                  className="h-20 w-20 shrink-0 object-contain"
-                />
-                <div className="flex flex-1 flex-col gap-1">
-                  <div className="flex flex-wrap gap-1">
-                    {(dex?.types ?? []).map((t) => (
-                      <TypeBadge key={t} type={t} size="xs" />
-                    ))}
-                  </div>
-                  <div className="font-pixel-num text-xs font-black text-[#e0760c]">
-                    IV {ivTotal}/186
-                  </div>
-                </div>
-              </div>
-
-              {/* Exact 6-Stat 0~31 IV Bars */}
-              <div className="mt-3 flex flex-col gap-1.5">
-                {IV_META.map((st) => {
-                  const val = selected.ivs[st.key];
-                  const pct = Math.round((val / 31) * 100);
-                  const isMax = val >= 31;
-                  return (
-                    <div key={st.key} className="flex items-center gap-2 text-xs">
-                      <span className="w-8 shrink-0 text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                        {st.label}
-                      </span>
-                      <span
-                        className={`font-pixel-num w-9 shrink-0 text-right text-[11px] font-black ${
-                          isMax ? 'text-[#e0760c]' : 'text-[var(--wf-ink)]'
-                        }`}
-                      >
-                        {isMax ? '31 V' : val}
-                      </span>
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
-                        <div
-                          className={`h-full rounded-full ${isMax ? 'bg-[#ff9421]' : 'bg-[#1fc3b3]'}`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {feedback && (
-                <div className="mt-3 rounded-xl border border-[#99e6dc] bg-[#e6faf7] px-3 py-1.5 text-center text-xs font-black text-[#127a70]">
-                  {feedback}
-                </div>
-              )}
-
-              {/* PC Box Actions */}
-              <div className="mt-3.5 flex flex-col gap-2">
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    disabled={busy || isStarter}
-                    onClick={() => handleSelectRole('starter', selected.speciesId)}
-                    className={`wf-btn h-10 gap-1 text-xs ${
-                      isStarter ? 'wf-btn-slate' : 'wf-btn-gold'
-                    }`}
-                  >
-                    {isStarter ? <Check className="h-3.5 w-3.5" /> : <Star className="h-3.5 w-3.5" />}
-                    <span>{isStarter ? '当前搭档' : '设为搭档'}</span>
-                  </button>
-
-                  {hasDaycarePartner ? (
-                    <button
-                      type="button"
-                      disabled={busy || isStarter}
-                      onClick={() =>
-                        handleSelectRole('partner', isPartner ? '' : selected.speciesId)
-                      }
-                      className={`wf-btn h-10 gap-1 text-xs ${
-                        isPartner ? 'wf-btn-slate' : 'wf-btn-cyan'
-                      }`}
-                    >
-                      <span>{isPartner ? '取消同行搭档' : '设为同行搭档'}</span>
-                    </button>
-                  ) : (
-                    <div className="flex h-10 items-center justify-center rounded-xl bg-[var(--wf-bg-card)] px-2 text-center text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                      需建培育屋同行槽
-                    </div>
-                  )}
-                </div>
-
-                {canRelease && !confirmRelease && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setConfirmRelease(true)}
-                    className="wf-btn wf-btn-danger h-9 gap-1 text-xs"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>放生</span>
-                  </button>
-                )}
-
-                {canRelease && confirmRelease && (
-                  <div className="border-t border-[var(--wf-border-card)] pt-2.5 text-center">
-                    <p className="text-[11px] font-bold text-[#be123c]">
-                      确认放生？（图鉴登录永久保留）
-                    </p>
-                    <div className="mt-2 grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setConfirmRelease(false)}
-                        className="wf-btn wf-btn-slate h-8 text-xs"
-                      >
-                        取消
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleRelease(selected)}
-                        className="wf-btn wf-btn-danger h-8 text-xs"
-                      >
-                        确认放生
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      {/* Unified Partner Cultivation & PC Management Sheet */}
+      {selectedUid && profile && (
+        <PartnerCultivationSheet
+          profile={profile}
+          monUid={selectedUid}
+          showPcActions
+          onProfileUpdated={onProfileUpdated}
+          onClose={() => setSelectedUid(null)}
+          onGoTown={onGoTown}
+        />
+      )}
     </div>
   );
 }
