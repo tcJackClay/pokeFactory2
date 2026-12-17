@@ -55,14 +55,23 @@ export function computeEffectiveTypeMultiplier(
   moveId: string,
   baseMoveType: string,
   attacker?: SimPokemon | null,
-  defender?: SimPokemon | null
+  defender?: SimPokemon | null,
+  respectIllusion = false
 ): number {
   if (!defender) return 1;
-  const defenderTypes = defender.getTypes();
+  const illusionTarget = respectIllusion
+    ? (defender as unknown as { illusion?: SimPokemon | null }).illusion
+    : null;
+  const defenderTypes = illusionTarget ? illusionTarget.getTypes() : defender.getTypes();
   const atkAbility = (attacker?.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const defAbility = (defender.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const defItem = (defender.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const defAbility = illusionTarget
+    ? ''
+    : (defender.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const defItem = illusionTarget
+    ? ''
+    : (defender.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const cleanMoveId = moveId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const dexMv = Dex.moves.get(cleanMoveId);
 
   // Attacker type-changing abilities
   let moveType = baseMoveType;
@@ -71,7 +80,6 @@ export function computeEffectiveTypeMultiplier(
   } else if (moveType === 'Normal' && ATE_ABILITY_TYPE[atkAbility]) {
     moveType = ATE_ABILITY_TYPE[atkAbility];
   } else if (atkAbility === 'liquidvoice') {
-    const dexMv = Dex.moves.get(cleanMoveId);
     if (dexMv.flags?.sound) moveType = 'Water';
   }
 
@@ -137,6 +145,18 @@ export function computeEffectiveTypeMultiplier(
     }
     if (defAbility === 'wonderguard' && mult <= 1) {
       return 0;
+    }
+    if (defAbility === 'soundproof' && dexMv.flags?.sound) {
+      return 0;
+    }
+    if (defAbility === 'bulletproof' && dexMv.flags?.bullet) {
+      return 0;
+    }
+    if (defAbility === 'windrider' && dexMv.flags?.wind) {
+      return 0;
+    }
+    if (defAbility === 'purifyingsalt' && moveType === 'Ghost') {
+      mult *= 0.5;
     }
     if (defAbility === 'thickfat' && (moveType === 'Fire' || moveType === 'Ice')) {
       mult *= 0.5;

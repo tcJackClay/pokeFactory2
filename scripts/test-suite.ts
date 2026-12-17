@@ -1675,3 +1675,340 @@ describe('Phase 14 Special Rooms Overhaul (Gameshow, Honey Tree, Hideout, Battle
     }
   });
 });
+
+describe('Special Abilities: Illusion, Imposter, Wonder Guard, Battle Formes & Immunities', () => {
+  const makeTestMon = (opts: {
+    speciesId: string;
+    level: number;
+    shiny?: boolean;
+    ability?: string;
+    moves?: string[];
+  }) => {
+    const m = createRogueMon({
+      speciesId: opts.speciesId,
+      level: opts.level,
+      shiny: opts.shiny,
+      customMoves: opts.moves,
+    });
+    if (opts.ability) m.ability = opts.ability;
+    return m;
+  };
+
+  test('Zoroark Illusion: disguises player & enemy sprites/shiny, hides enemy spoilers, reveals & logs on hit', () => {
+    const pZoroark = makeTestMon({
+      speciesId: 'zoroark',
+      level: 50,
+      shiny: false,
+      ability: 'Illusion',
+      moves: ['nightdaze'],
+    });
+    const pPikachu = makeTestMon({
+      speciesId: 'pikachu',
+      level: 50,
+      shiny: true,
+      moves: ['thunderbolt'],
+    });
+    const eSnorlax = makeTestMon({
+      speciesId: 'snorlax',
+      level: 50,
+      moves: ['splash'],
+    });
+
+    // 1. Player Illusion: shows disguised sprite & shiny while preserving player's real types & ability
+    const playerIllusionSession = new RogueBattleSession([pZoroark, pPikachu], [eSnorlax], {
+      kind: 'TRAINER',
+      enemyName: '测试训练家',
+      levelCap: 50,
+      battleSeed: 'ILLUSION-P1',
+    });
+    const pSnap = playerIllusionSession.getSnapshot();
+    assert.equal(pSnap.playerActives[0]?.speciesId, 'pikachu', 'Player Zoroark must display disguised Pikachu sprite');
+    assert.equal(pSnap.playerActives[0]?.dexNum, 25);
+    assert.equal(pSnap.playerActives[0]?.shiny, true, 'Player Illusion must mirror disguised teammate shiny state');
+    assert.deepEqual(pSnap.playerActives[0]?.types, ['Dark'], 'Player still sees own real Dark typing');
+    assert.equal(pSnap.playerActives[0]?.ability, '幻觉');
+
+    // 2. Enemy Illusion: disguises sprite/shiny/types/ability, hides effectiveness & opening log spoilers, breaks on hit
+    const pMachamp = makeTestMon({
+      speciesId: 'machamp',
+      level: 50,
+      ability: 'No Guard',
+      moves: ['tackle', 'brickbreak', 'psychic'],
+    });
+    const eZoroark = makeTestMon({
+      speciesId: 'zoroark',
+      level: 50,
+      shiny: false,
+      ability: 'Illusion',
+      moves: ['splash'],
+    });
+    const eCharizard = makeTestMon({
+      speciesId: 'charizard',
+      level: 50,
+      shiny: true,
+      moves: ['flamethrower'],
+    });
+
+    const enemyIllusionSession = new RogueBattleSession([pMachamp], [eZoroark, eCharizard], {
+      kind: 'TRAINER',
+      enemyName: '幻影训练家',
+      levelCap: 50,
+      battleSeed: 'ILLUSION-P2',
+    });
+    const beforeSnap = enemyIllusionSession.getSnapshot();
+    assert.equal(beforeSnap.enemyActives[0]?.speciesId, 'charizard', 'Enemy Zoroark must appear as Charizard');
+    assert.equal(beforeSnap.enemyActives[0]?.dexNum, 6);
+    assert.equal(beforeSnap.enemyActives[0]?.shiny, true, 'Enemy Zoroark must inherit Charizard shiny state');
+    assert.deepEqual(beforeSnap.enemyActives[0]?.types, ['Fire', 'Flying'], 'Enemy Illusion must hide real Dark type');
+    assert.equal(beforeSnap.enemyActives[0]?.ability, '', 'Enemy Illusion must hide ability before breaking');
+    assert.equal(
+      beforeSnap.logs.some((l) => l.text.includes('索罗亚克')),
+      false,
+      'Opening logs must not leak Zoroark identity'
+    );
+    const brickBreakBefore = beforeSnap.availableMoves.find((m) => m.id === 'brickbreak');
+    const psychicBefore = beforeSnap.availableMoves.find((m) => m.id === 'psychic');
+    assert.equal(brickBreakBefore?.effectiveness, 0.5, 'Fighting move preview must match disguised Fire/Flying (0.5x)');
+    assert.equal(psychicBefore?.effectiveness, 1, 'Psychic move preview must match disguised Fire/Flying (1x)');
+
+    // Hit with Tackle (slot 1) to break Illusion without OHKO
+    enemyIllusionSession.submitAction({ type: 'MOVE', slotIndex: 1 });
+    const afterSnap = enemyIllusionSession.getSnapshot();
+    assert.equal(afterSnap.enemyActives[0]?.speciesId, 'zoroark', 'Hitting enemy Zoroark must reveal true form');
+    assert.deepEqual(afterSnap.enemyActives[0]?.types, ['Dark']);
+    assert.equal(afterSnap.enemyActives[0]?.shiny, false);
+    assert.equal(afterSnap.enemyActives[0]?.ability, '幻觉');
+    const psychicAfter = afterSnap.availableMoves.find((m) => m.id === 'psychic');
+    assert.equal(psychicAfter?.effectiveness, 0, 'After Illusion breaks, Psychic preview reflects Dark immunity (0x)');
+    assert.ok(
+      afterSnap.logs.some((l) => l.text.includes('幻觉') && l.text.includes('破灭') && l.text.includes('索罗亚克')),
+      'Breaking enemy Illusion must emit Chinese reveal log'
+    );
+  });
+
+  test('Ditto default Transform & Imposter: preserves 5/5 copied PP, copies shiny, keeps Ditto in bench & post-battle sync', () => {
+    const defaultDitto = createRogueMon({ speciesId: 'ditto', level: 25 });
+    assert.equal(defaultDitto.moves[0]?.id, 'transform', 'Default Ditto must learn Transform');
+    const defaultUnown = createRogueMon({ speciesId: 'unown', level: 25 });
+    assert.equal(defaultUnown.moves[0]?.id, 'hiddenpower', 'Default Unown must learn Hidden Power');
+    const defaultSmeargle = createRogueMon({ speciesId: 'smeargle', level: 25 });
+    assert.equal(defaultSmeargle.moves[0]?.id, 'sketch', 'Default Smeargle must learn Sketch');
+
+    const pDitto = makeTestMon({
+      speciesId: 'ditto',
+      level: 50,
+      shiny: false,
+      ability: 'Imposter',
+      moves: ['transform'],
+    });
+    const eCharizard = makeTestMon({
+      speciesId: 'charizard',
+      level: 50,
+      shiny: true,
+      moves: ['flamethrower', 'airslash'],
+    });
+
+    const session = new RogueBattleSession([pDitto], [eCharizard], {
+      kind: 'WILD',
+      enemyName: '野生的 喷火龙',
+      levelCap: 50,
+      battleSeed: 'IMPOSTER-TEST',
+    });
+    const snap = session.getSnapshot();
+    assert.equal(snap.playerActives[0]?.speciesId, 'charizard', 'Imposter Ditto must transform into Charizard on entry');
+    assert.equal(snap.playerActives[0]?.shiny, true, 'Transformed Ditto must mirror target shiny state');
+    assert.deepEqual(snap.playerActives[0]?.types, ['Fire', 'Flying']);
+    assert.equal(snap.availableMoves[0]?.id, 'flamethrower');
+    assert.equal(snap.availableMoves[0]?.pp, 5, 'Imposter copied move slot 0 must keep authentic 5 PP');
+    assert.equal(snap.availableMoves[0]?.maxPp, 5, 'Imposter copied move slot 0 must keep authentic 5 maxPP');
+    assert.equal(snap.playerParty[0]?.speciesId, 'ditto', 'Bench party drawer must still display Ditto');
+    assert.ok(
+      snap.logs.some((l) => l.text.includes('变身成了') && l.text.includes('喷火龙')),
+      'Turn-0 Imposter must emit Chinese transform log'
+    );
+
+    const synced = session.exportSyncedParty();
+    assert.equal(synced[0]?.speciesId, 'ditto', 'Post-battle sync must keep Ditto species intact');
+    assert.equal(synced[0]?.moves[0]?.id, 'transform', 'Post-battle sync must keep original Transform move');
+  });
+
+  test('Shedinja Wonder Guard: 1 HP invariant, fainted level-up guard, immunity log & Mold Breaker bypass', () => {
+    const shedinja = makeTestMon({ speciesId: 'shedinja', level: 20, ability: 'Wonder Guard' });
+    assert.equal(shedinja.maxHp, 1);
+    assert.equal(shedinja.currentHp, 1);
+
+    // Alive Shedinja leveling up MUST stay at 1/1 HP
+    const aliveExpRes = applyExpGain(shedinja, 50000, 30);
+    assert.equal(aliveExpRes.leveledUp, true);
+    assert.equal(shedinja.maxHp, 1);
+    assert.equal(shedinja.currentHp, 1);
+
+    // Fainted Shedinja must NOT revive or gain EXP on level-up attempt
+    shedinja.currentHp = 0;
+    const faintedExpRes = applyExpGain(shedinja, 50000, 40);
+    assert.equal(faintedExpRes.leveledUp, false);
+    assert.equal(shedinja.maxHp, 1);
+    assert.equal(shedinja.currentHp, 0, 'Fainted Shedinja must stay at 0 HP on level-up');
+
+    // Wonder Guard blocks non-SE Thunderbolt and logs ability immunity
+    const pPikachu = makeTestMon({
+      speciesId: 'pikachu',
+      level: 50,
+      moves: ['thunderbolt', 'ember'],
+    });
+    const eShedinja = makeTestMon({
+      speciesId: 'shedinja',
+      level: 50,
+      ability: 'Wonder Guard',
+      moves: ['splash'],
+    });
+    const wgSession = new RogueBattleSession([pPikachu], [eShedinja], {
+      kind: 'WILD',
+      enemyName: '野生的 脱壳忍者',
+      levelCap: 50,
+      battleSeed: 'WG-TEST',
+    });
+    const wgSnap = wgSession.getSnapshot();
+    assert.equal(wgSnap.availableMoves.find((m) => m.id === 'thunderbolt')?.effectiveness, 0);
+    assert.equal(wgSnap.availableMoves.find((m) => m.id === 'ember')?.effectiveness, 2);
+
+    wgSession.submitAction({ type: 'MOVE', slotIndex: 1 }); // Thunderbolt
+    const wgAfter = wgSession.getSnapshot();
+    assert.equal(wgAfter.enemyActives[0]?.hp, 1, 'Wonder Guard must block Thunderbolt damage');
+    assert.ok(
+      wgAfter.logs.some((l) => l.text.includes('神奇守护') && l.text.includes('无效')),
+      'Wonder Guard block must emit Chinese ability immunity log'
+    );
+
+    // Mold Breaker bypasses Wonder Guard preview
+    const pHaxorus = makeTestMon({
+      speciesId: 'haxorus',
+      level: 50,
+      ability: 'Mold Breaker',
+      moves: ['earthquake'],
+    });
+    const mbSession = new RogueBattleSession(
+      [pHaxorus],
+      [makeTestMon({ speciesId: 'shedinja', level: 50, ability: 'Wonder Guard', moves: ['splash'] })],
+      {
+        kind: 'WILD',
+        enemyName: '野生的 脱壳忍者',
+        levelCap: 50,
+        battleSeed: 'MB-WG-TEST',
+      }
+    );
+    const mbSnap = mbSession.getSnapshot();
+    assert.equal(
+      mbSnap.availableMoves.find((m) => m.id === 'earthquake')?.effectiveness,
+      0.5,
+      'Mold Breaker must bypass Wonder Guard immunity in effectiveness calculation'
+    );
+  });
+
+  test('Battle Formes sprite resolver, Disguise/Stance Change/Schooling/Protean & Sound/Bullet/Wind/Salt immunities', () => {
+    const expectedFormes: Record<string, string> = {
+      mimikyubusted: 'mimikyu-busted',
+      wishiwashischool: 'wishiwashi-school',
+      eiscuenoice: 'eiscue-noice',
+      morpekohangry: 'morpeko-hangry',
+      miniormeteor: 'minior-meteor',
+      greninjaash: 'greninja-ash',
+      cramorantgulping: 'cramorant-gulping',
+      cramorantgorging: 'cramorant-gorging',
+    };
+    for (const [raw, expected] of Object.entries(expectedFormes)) {
+      assert.equal(normalizeShowdownSpriteId(raw), expected, `${raw} must normalize to ${expected}`);
+    }
+    for (const base of ['marshadow', 'regice', 'doublade', 'yanmega', 'mimikyu', 'wishiwashi', 'eiscue', 'morpeko', 'minior', 'greninja', 'cramorant']) {
+      assert.equal(normalizeShowdownSpriteId(base), base, `Base species ${base} must not be falsely split`);
+    }
+
+    // Schooling (turn-0 forme change)
+    const pWishi = makeTestMon({ speciesId: 'wishiwashi', level: 50, ability: 'Schooling', moves: ['watergun'] });
+    const eDummy = makeTestMon({ speciesId: 'snorlax', level: 50, moves: ['splash'] });
+    const schoolSession = new RogueBattleSession([pWishi], [eDummy], {
+      kind: 'WILD',
+      enemyName: '野生的 卡比兽',
+      levelCap: 50,
+      battleSeed: 'SCHOOL-TEST',
+    });
+    const schoolSnap = schoolSession.getSnapshot();
+    assert.equal(schoolSnap.playerActives[0]?.speciesId, 'wishiwashischool');
+    assert.ok(schoolSnap.logs.some((l) => l.text.includes('鱼群形态')));
+
+    // Disguise (Mimikyu -> Mimikyu-Busted)
+    const pMachamp = makeTestMon({ speciesId: 'machamp', level: 50, ability: 'No Guard', moves: ['rockthrow'] });
+    const eMimikyu = makeTestMon({ speciesId: 'mimikyu', level: 50, ability: 'Disguise', moves: ['splash'] });
+    const disguiseSession = new RogueBattleSession([pMachamp], [eMimikyu], {
+      kind: 'WILD',
+      enemyName: '野生的 谜拟丘',
+      levelCap: 50,
+      battleSeed: 'DISGUISE-TEST',
+    });
+    disguiseSession.submitAction({ type: 'MOVE', slotIndex: 1 });
+    const disguiseAfter = disguiseSession.getSnapshot();
+    assert.equal(disguiseAfter.enemyActives[0]?.speciesId, 'mimikyubusted');
+    assert.ok(disguiseAfter.logs.some((l) => l.text.includes('画皮')));
+    assert.ok(disguiseAfter.logs.some((l) => l.text.includes('现形形态')));
+
+    // Stance Change (Aegislash -> Aegislash-Blade)
+    const pAegi = makeTestMon({ speciesId: 'aegislash', level: 50, ability: 'Stance Change', moves: ['shadowball'] });
+    const stanceSession = new RogueBattleSession([pAegi], [makeTestMon({ speciesId: 'snorlax', level: 50, moves: ['splash'] })], {
+      kind: 'WILD',
+      enemyName: '野生的 卡比兽',
+      levelCap: 50,
+      battleSeed: 'STANCE-TEST',
+    });
+    stanceSession.submitAction({ type: 'MOVE', slotIndex: 1 });
+    const stanceAfter = stanceSession.getSnapshot();
+    assert.equal(stanceAfter.playerActives[0]?.speciesId, 'aegislashblade');
+    assert.ok(stanceAfter.logs.some((l) => l.text.includes('刀剑形态')));
+
+    // Protean (Greninja -> Ice typechange)
+    const pGreninja = makeTestMon({ speciesId: 'greninja', level: 50, ability: 'Protean', moves: ['icebeam'] });
+    const proteanSession = new RogueBattleSession([pGreninja], [makeTestMon({ speciesId: 'snorlax', level: 50, moves: ['splash'] })], {
+      kind: 'WILD',
+      enemyName: '野生的 卡比兽',
+      levelCap: 50,
+      battleSeed: 'PROTEAN-TEST',
+    });
+    proteanSession.submitAction({ type: 'MOVE', slotIndex: 1 });
+    const proteanAfter = proteanSession.getSnapshot();
+    assert.deepEqual(proteanAfter.playerActives[0]?.types, ['Ice']);
+    assert.ok(proteanAfter.logs.some((l) => l.text.includes('属性变成了【冰】')));
+
+    // Special ability immunity/modifier previews (Soundproof, Bulletproof, Wind Rider, Purifying Salt)
+    const attacker = makeTestMon({
+      speciesId: 'mew',
+      level: 50,
+      moves: ['hypervoice', 'shadowball', 'heatwave'],
+    });
+    const soundSnap = new RogueBattleSession(
+      [attacker],
+      [makeTestMon({ speciesId: 'electrode', level: 50, ability: 'Soundproof', moves: ['splash'] })],
+      { kind: 'WILD', enemyName: '顽皮雷弹', levelCap: 50, battleSeed: 'AB-SOUND' }
+    ).getSnapshot();
+    assert.equal(soundSnap.availableMoves.find((m) => m.id === 'hypervoice')?.effectiveness, 0);
+
+    const bulletSnap = new RogueBattleSession(
+      [attacker],
+      [makeTestMon({ speciesId: 'chesnaught', level: 50, ability: 'Bulletproof', moves: ['splash'] })],
+      { kind: 'WILD', enemyName: '布里卡隆', levelCap: 50, battleSeed: 'AB-BULLET' }
+    ).getSnapshot();
+    assert.equal(bulletSnap.availableMoves.find((m) => m.id === 'shadowball')?.effectiveness, 0);
+
+    const windSnap = new RogueBattleSession(
+      [attacker],
+      [makeTestMon({ speciesId: 'brambleghast', level: 50, ability: 'Wind Rider', moves: ['splash'] })],
+      { kind: 'WILD', enemyName: '怖纳噬草', levelCap: 50, battleSeed: 'AB-WIND' }
+    ).getSnapshot();
+    assert.equal(windSnap.availableMoves.find((m) => m.id === 'heatwave')?.effectiveness, 0);
+
+    const saltSnap = new RogueBattleSession(
+      [attacker],
+      [makeTestMon({ speciesId: 'garganacl', level: 50, ability: 'Purifying Salt', moves: ['splash'] })],
+      { kind: 'WILD', enemyName: '盐石巨灵', levelCap: 50, battleSeed: 'AB-SALT' }
+    ).getSnapshot();
+    assert.equal(saltSnap.availableMoves.find((m) => m.id === 'shadowball')?.effectiveness, 0.5);
+  });
+});

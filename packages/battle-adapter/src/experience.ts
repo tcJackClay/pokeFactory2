@@ -522,7 +522,9 @@ export function applyExpGain(
     const oldMaxHp = mon.maxHp;
     const newMaxHp = calcMaxHp(species.baseStats.hp, mon.ivs.hp, mon.evs.hp, mon.level);
     mon.maxHp = newMaxHp;
-    mon.currentHp = Math.min(newMaxHp, mon.currentHp + Math.max(1, newMaxHp - oldMaxHp));
+    if (mon.currentHp > 0) {
+      mon.currentHp = Math.min(newMaxHp, mon.currentHp + Math.max(1, newMaxHp - oldMaxHp));
+    }
   }
 
   // Prevent overflow EXP past softCap/hardCap when not currently over-leveling

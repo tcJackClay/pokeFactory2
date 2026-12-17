@@ -230,8 +230,9 @@ export function BattleArena({
   const sessionRef = useRef<RogueBattleSession | null>(null);
   if (!sessionRef.current) {
     sessionRef.current = new RogueBattleSession(initialParty, enemyTeam, config);
-    const initEnemy = enemyTeam[0];
-    if (initEnemy) battleAudio.playCry(initEnemy.speciesId);
+    const initEnemySpeciesId =
+      sessionRef.current.getSnapshot().enemyActives[0]?.speciesId ?? enemyTeam[0]?.speciesId;
+    if (initEnemySpeciesId) battleAudio.playCry(initEnemySpeciesId);
   }
 
   const [snapshot, setSnapshot] = useState<BattleSnapshot>(() => sessionRef.current!.getSnapshot());

@@ -360,6 +360,8 @@ export class RogueBattleSession {
   private playerTeraMonUid: string | null = null;
   private enemyUsedTera = false;
   private battleRng: () => number;
+  private transformedShinyMap = new Map<SimPokemon, boolean>();
+  private activeIllusionSpecies = new Map<SimPokemon, string>();
 
   constructor(playerParty: RogueMonInstance[], enemyParty: RogueMonInstance[], config: BattleConfig) {
     this.originalOrderUids = playerParty.map((m) => m.uid);
@@ -662,6 +664,18 @@ export class RogueBattleSession {
         // ignore if battle already ended or awaiting switch
       }
     }
+    // Snapshot pre-environment log cursor so turn-0 entry abilities (Imposter, Schooling, Intimidate, etc.)
+    // are parsed cleanly without duplicating boss/route initialWeather/initialTerrain announcements.
+    const preInitialEnvLogIdx = this.battle.log.length;
+
+    // Seed active Illusion disguises from Showdown's initial switch-in state
+    for (const simMon of [...this.battle.p1.active, ...this.battle.p2.active]) {
+      const ill = (simMon as unknown as { illusion?: SimPokemon | null } | undefined)?.illusion;
+      if (simMon && ill) {
+        this.activeIllusionSpecies.set(simMon, ill.species.id);
+      }
+    }
+
     // Authentic Emerald Rogue Boss Opening Weather / Terrain (rogue_trainers.c:295-319)
     if (config.initialWeather) {
       try {
@@ -678,11 +692,15 @@ export class RogueBattleSession {
       }
     }
 
-    const firstEnemyName = getSpeciesZh(
-      this.enemyParty[0]?.speciesId ?? '',
-      this.enemyParty[0]?.name ?? '宝可梦'
-    );
-    const firstEnemyShiny = Boolean(this.enemyParty[0]?.shiny);
+    const firstEnemySim = this.battle.p2.active[0];
+    const firstEnemyIllusion =
+      (firstEnemySim as unknown as { illusion?: SimPokemon | null } | undefined)?.illusion ?? null;
+    const firstEnemySpeciesId = firstEnemyIllusion?.species.id ?? this.enemyParty[0]?.speciesId ?? '';
+    const firstEnemyRawName = firstEnemyIllusion?.name ?? this.enemyParty[0]?.name ?? '宝可梦';
+    const firstEnemyName = getSpeciesZh(firstEnemySpeciesId, firstEnemyRawName);
+    const firstEnemyShiny = firstEnemyIllusion
+      ? Boolean(this.p2SimToMon.get(firstEnemyIllusion)?.shiny ?? firstEnemyIllusion.set?.shiny)
+      : Boolean(this.enemyParty[0]?.shiny);
     this.appendLog(
       config.kind === 'WILD'
         ? firstEnemyShiny
@@ -716,6 +734,7 @@ export class RogueBattleSession {
     if (this.dynamaxTeraNotice) {
       this.appendLog(`⚡ ${this.dynamaxTeraNotice}`, 'system');
     }
+    this.parseShowdownLogLines(this.battle.log.slice(0, preInitialEnvLogIdx), true);
     this.lastParsedLogIndex = this.battle.log.length;
   }
 
@@ -770,28 +789,31 @@ export class RogueBattleSession {
         }
       }
 
-      // Override @pkmn/sim's automatic 8/5 (1.6x) PP-Max inflation back to authentic base PP
-      for (let mIdx = 0; mIdx < simMon.moveSlots.length; mIdx++) {
-        const slot = simMon.moveSlots[mIdx];
-        const srcMove = src.moves[mIdx];
-        if (slot && srcMove) {
-          const dexMv = Dex.moves.get(slot.id);
-          const trueMaxPp =
-            dexMv.exists && dexMv.pp > 0
-              ? Math.min(srcMove.maxPp > 0 ? srcMove.maxPp : dexMv.pp, Math.round(dexMv.pp * 1.6))
-              : srcMove.maxPp > 0
-                ? srcMove.maxPp
-                : slot.maxpp;
-          // If old saved mon already had Showdown 1.6x inflated maxPp, normalize back to base PP
-          const normalizedMaxPp =
-            dexMv.exists && dexMv.pp > 0 && srcMove.maxPp === Math.floor((dexMv.pp * 8) / 5)
-              ? dexMv.pp
-              : trueMaxPp;
-          const isFull = srcMove.pp >= srcMove.maxPp;
-          slot.maxpp = normalizedMaxPp;
-          slot.pp = isFull ? normalizedMaxPp : Math.max(0, Math.min(normalizedMaxPp, srcMove.pp));
-          srcMove.maxPp = normalizedMaxPp;
-          srcMove.pp = slot.pp;
+      // Override @pkmn/sim's automatic 8/5 (1.6x) PP-Max inflation back to authentic base PP.
+      // Skip if the mon already transformed on entry (e.g. Imposter Ditto copies foe moves at 5/5 PP).
+      if (!this.isSimTransformed(simMon)) {
+        for (let mIdx = 0; mIdx < simMon.moveSlots.length; mIdx++) {
+          const slot = simMon.moveSlots[mIdx];
+          const srcMove = src.moves[mIdx];
+          if (slot && srcMove) {
+            const dexMv = Dex.moves.get(slot.id);
+            const trueMaxPp =
+              dexMv.exists && dexMv.pp > 0
+                ? Math.min(srcMove.maxPp > 0 ? srcMove.maxPp : dexMv.pp, Math.round(dexMv.pp * 1.6))
+                : srcMove.maxPp > 0
+                  ? srcMove.maxPp
+                  : slot.maxpp;
+            // If old saved mon already had Showdown 1.6x inflated maxPp, normalize back to base PP
+            const normalizedMaxPp =
+              dexMv.exists && dexMv.pp > 0 && srcMove.maxPp === Math.floor((dexMv.pp * 8) / 5)
+                ? dexMv.pp
+                : trueMaxPp;
+            const isFull = srcMove.pp >= srcMove.maxPp;
+            slot.maxpp = normalizedMaxPp;
+            slot.pp = isFull ? normalizedMaxPp : Math.max(0, Math.min(normalizedMaxPp, srcMove.pp));
+            srcMove.maxPp = normalizedMaxPp;
+            srcMove.pp = slot.pp;
+          }
         }
       }
     }
@@ -799,8 +821,9 @@ export class RogueBattleSession {
       this.battle.p1.pokemonLeft = Math.max(0, this.battle.p1.pokemon.length - preFaintedCount);
     }
 
-    // Also normalize enemy PP so foes don't get free 1.6x PP Max
+    // Also normalize enemy PP so foes don't get free 1.6x PP Max (skip Imposter-transformed foes)
     for (const simMon of this.battle.p2.pokemon) {
+      if (this.isSimTransformed(simMon)) continue;
       const src = this.p2SimToMon.get(simMon);
       for (let mIdx = 0; mIdx < simMon.moveSlots.length; mIdx++) {
         const slot = simMon.moveSlots[mIdx];
@@ -830,9 +853,80 @@ export class RogueBattleSession {
     }
   }
 
+  private isSimTransformed(simMon: SimPokemon | undefined): boolean {
+    if (!simMon) return false;
+    return Boolean(
+      (simMon as unknown as { transformed?: boolean }).transformed ||
+        (simMon.volatiles as Record<string, unknown>)?.transform
+    );
+  }
+
   private parseNewShowdownLogs() {
     const rawLines = this.battle.log.slice(this.lastParsedLogIndex);
     this.lastParsedLogIndex = this.battle.log.length;
+    this.parseShowdownLogLines(rawLines, false);
+  }
+
+  private resolveSimPokemonByIdent(ident?: string): SimPokemon | undefined {
+    if (!ident) return undefined;
+    const side = ident.startsWith('p1')
+      ? this.battle.p1
+      : ident.startsWith('p2')
+        ? this.battle.p2
+        : null;
+    if (!side) return undefined;
+    const slotChar = ident[2];
+    const slotIdx = slotChar === 'a' ? 0 : slotChar === 'b' ? 1 : slotChar === 'c' ? 2 : -1;
+    const rawName = ident.split(': ')[1]?.trim();
+    if (slotIdx >= 0 && side.active[slotIdx]) {
+      const active = side.active[slotIdx];
+      if (!rawName || active.name === rawName || active.species.name === rawName) {
+        return active;
+      }
+    }
+    if (rawName) {
+      const byName = side.pokemon.find((p) => p.name === rawName || p.species.name === rawName);
+      if (byName) return byName;
+    }
+    return slotIdx >= 0 ? side.active[slotIdx] : undefined;
+  }
+
+  private formatFormeLabel(rawSpecies: string): string {
+    const cleanId = rawSpecies.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const exactFormeZh: Record<string, string> = {
+      aegislashblade: '坚盾剑怪（刀剑形态）',
+      aegislash: '坚盾剑怪（盾牌形态）',
+      mimikyubusted: '谜拟丘（现形形态）',
+      wishiwashischool: '弱丁鱼（鱼群形态）',
+      wishiwashi: '弱丁鱼（单独形态）',
+      eiscuenoice: '冰砌鹅（解冻头）',
+      eiscue: '冰砌鹅（结冻头）',
+      morpekohangry: '莫鲁贝可（空腹花纹）',
+      morpeko: '莫鲁贝可（满腹花纹）',
+      miniormeteor: '小陨星（流星形态）',
+      minior: '小陨星（核心形态）',
+      darmanitanzen: '达摩狒狒（达摩模式）',
+      darmanitangalarzen: '伽勒尔达摩狒狒（达摩模式）',
+      cherrimsunshine: '樱花儿（晴天形态）',
+      castformsunny: '飘浮泡泡（太阳形态）',
+      castformrainy: '飘浮泡泡（雨水形态）',
+      castformsnowy: '飘浮泡泡（雪云形态）',
+      greninjaash: '小智版甲贺忍蛙',
+      cramorantgulping: '古月鸟（一口吞形态）',
+      cramorantgorging: '古月鸟（大口吞形态）',
+      palafinhero: '海豚侠（全能形态）',
+      zygardecomplete: '基格尔德（完全体）',
+      meloettapirouette: '美洛耶塔（舞步形态）',
+      terapagosterastal: '太乐巴戈斯（太晶形态）',
+      terapagosstellar: '太乐巴戈斯（星晶形态）',
+    };
+    if (exactFormeZh[cleanId]) return exactFormeZh[cleanId];
+    const basePart = rawSpecies.split('-')[0]?.trim() || rawSpecies;
+    return getSpeciesZh(cleanId, getSpeciesZh(basePart, rawSpecies));
+  }
+
+  private parseShowdownLogLines(rawLines: string[], isInitialEntry: boolean) {
+    const replacedIllusionIdents = new Set<string>();
 
     for (const line of rawLines) {
       if (!line.startsWith('|')) continue;
@@ -849,7 +943,18 @@ export class RogueBattleSession {
       } else if (cmd === '-resisted') {
         this.appendLog('效果不是很理想…', 'info');
       } else if (cmd === '-immune') {
-        this.appendLog('似乎没有效果…', 'info');
+        const fromAbPart = parts.slice(3).find((p) => p.includes('ability:'));
+        if (fromAbPart) {
+          const abRaw = fromAbPart.split('ability:')[1]?.trim() ?? '';
+          const actor = parts[2] ? this.formatActor(parts[2]) : '';
+          const abZh = getAbilityZh(abRaw, abRaw);
+          this.appendLog(
+            actor ? `${actor} 的特性【${abZh}】令招式无效！` : `特性【${abZh}】令招式无效！`,
+            'status'
+          );
+        } else {
+          this.appendLog('似乎没有效果…', 'info');
+        }
       } else if (cmd === '-crit') {
         const actor = parts[2] ? this.formatActor(parts[2]) : '';
         this.appendLog(actor ? `对 ${actor} 击中了要害！` : '击中了要害！', 'damage');
@@ -879,6 +984,65 @@ export class RogueBattleSession {
       } else if (cmd === '-ability' && parts[2] && parts[3]) {
         const actor = this.formatActor(parts[2]);
         this.appendLog(`${actor} 的特性【${getAbilityZh(parts[3], parts[3])}】发动了！`, 'status');
+      } else if (cmd === '-activate' && parts[2] && parts[3]?.startsWith('ability:')) {
+        const abRaw = parts[3].replace(/^ability:\s*/i, '').trim();
+        const actor = this.formatActor(parts[2]);
+        this.appendLog(`${actor} 的特性【${getAbilityZh(abRaw, abRaw)}】发动了！`, 'status');
+      } else if (cmd === '-transform' && parts[2] && parts[3]) {
+        const actorSim = this.resolveSimPokemonByIdent(parts[2]);
+        const targetSim = this.resolveSimPokemonByIdent(parts[3]);
+        if (actorSim && targetSim) {
+          const targetSideMap = targetSim.side.id === 'p1' ? this.p1SimToMon : this.p2SimToMon;
+          const targetShiny = Boolean(targetSideMap.get(targetSim)?.shiny ?? targetSim.set?.shiny);
+          this.transformedShinyMap.set(actorSim, targetShiny);
+        }
+        const actor = this.formatActor(parts[2]);
+        const targetSpeciesId = targetSim?.species.id ?? (parts[3].split(': ')[1] ?? parts[3]);
+        const targetZh = getSpeciesZh(targetSpeciesId, targetSim?.name ?? targetSpeciesId);
+        this.appendLog(`🧬 ${actor} 变身成了 ${targetZh}！`, 'status');
+      } else if (cmd === 'replace' && parts[2]) {
+        const ident = parts[2];
+        const details = parts[3] ?? '';
+        const realSpecies = details.split(',')[0]?.trim() || (ident.split(': ')[1] ?? '');
+        const simMon = this.resolveSimPokemonByIdent(ident);
+        const prevActor = this.formatActor(ident);
+        if (simMon) this.activeIllusionSpecies.delete(simMon);
+        replacedIllusionIdents.add(ident);
+        const realZh = getSpeciesZh(realSpecies, realSpecies);
+        this.appendLog(
+          ident.startsWith('p2')
+            ? `✨ ${prevActor} 的【幻觉】破灭，露出了 ${realZh} 的真面目！`
+            : `✨ ${prevActor} 的【幻觉】破灭，露出了真面目！`,
+          'status'
+        );
+      } else if (cmd === '-end' && parts[2] && parts[3]?.toLowerCase() === 'illusion') {
+        const simMon = this.resolveSimPokemonByIdent(parts[2]);
+        if (!replacedIllusionIdents.has(parts[2])) {
+          const prevActor = this.formatActor(parts[2]);
+          if (simMon) this.activeIllusionSpecies.delete(simMon);
+          const realName = simMon ? getSpeciesZh(simMon.species.id, simMon.name) : '';
+          this.appendLog(
+            parts[2].startsWith('p2') && realName
+              ? `✨ ${prevActor} 的【幻觉】破灭，露出了 ${realName} 的真面目！`
+              : `✨ ${prevActor} 的【幻觉】破灭，露出了真面目！`,
+            'status'
+          );
+        }
+      } else if ((cmd === '-formechange' || cmd === 'detailschange') && parts[2] && parts[3]) {
+        const rawDetails = parts[3].split(',')[0]?.trim() ?? '';
+        const isMegaDetail = cmd === 'detailschange' && /-mega(?:-?[xy])?$/i.test(rawDetails);
+        if (rawDetails && !isMegaDetail) {
+          const actor = this.formatActor(parts[2]);
+          const formZh = this.formatFormeLabel(rawDetails);
+          this.appendLog(`🔄 ${actor} 切换为了 ${formZh}！`, 'status');
+        }
+      } else if (cmd === '-start' && parts[2] && parts[3] === 'typechange' && parts[4]) {
+        const actor = this.formatActor(parts[2]);
+        const typeZh = parts[4]
+          .split('/')
+          .map((t) => getTypeZh(t.trim()))
+          .join('/');
+        this.appendLog(`${actor} 的属性变成了【${typeZh}】！`, 'status');
       } else if (cmd === '-enditem' && parts[2] && parts[3]) {
         const actor = this.formatActor(parts[2]);
         this.appendLog(`${actor} 消耗了携带道具「${translateItemName(parts[3])}」！`, 'status');
@@ -906,10 +1070,26 @@ export class RogueBattleSession {
       } else if (cmd === 'faint') {
         const actor = this.formatActor(parts[2]);
         this.appendLog(`${actor} 倒下了！`, 'damage');
-      } else if (cmd === 'switch' && this.battle.turn > 1) {
-        const actor = this.formatActor(parts[2]);
-        const isShinySwitch = Boolean(parts[3]?.includes(', shiny'));
-        this.appendLog(isShinySwitch ? `✨ 闪光 ${actor} 上场了！` : `${actor} 上场了！`, isShinySwitch ? 'capture' : 'info');
+      } else if (cmd === 'switch' || cmd === 'drag') {
+        const simMon = this.resolveSimPokemonByIdent(parts[2]);
+        const detailsSpecies = (parts[3] ?? '').split(',')[0]?.trim() ?? '';
+        if (simMon && parts[2]?.startsWith('p2') && detailsSpecies) {
+          const cleanDet = detailsSpecies.toLowerCase().replace(/[^a-z0-9]/g, '');
+          const cleanReal = simMon.species.id.toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (cleanDet && cleanDet !== cleanReal) {
+            this.activeIllusionSpecies.set(simMon, detailsSpecies);
+          } else {
+            this.activeIllusionSpecies.delete(simMon);
+          }
+        }
+        if (cmd === 'switch' && !isInitialEntry && this.battle.turn > 1) {
+          const actor = this.formatActor(parts[2]);
+          const isShinySwitch = Boolean(parts[3]?.includes(', shiny'));
+          this.appendLog(
+            isShinySwitch ? `✨ 闪光 ${actor} 上场了！` : `${actor} 上场了！`,
+            isShinySwitch ? 'capture' : 'info'
+          );
+        }
       }
     }
   }
@@ -917,6 +1097,13 @@ export class RogueBattleSession {
   private formatActor(ident?: string): string {
     if (!ident) return '宝可梦';
     const isPlayer = ident.startsWith('p1');
+    if (!isPlayer) {
+      const simMon = this.resolveSimPokemonByIdent(ident);
+      const disguisedSpecies = simMon ? this.activeIllusionSpecies.get(simMon) : undefined;
+      if (disguisedSpecies) {
+        return `敌方 ${getSpeciesZh(disguisedSpecies, disguisedSpecies)}`;
+      }
+    }
     const rawName = ident.split(': ')[1] ?? ident;
     const zhName = getSpeciesZh(rawName, rawName);
     return isPlayer ? `我方 ${zhName}` : `敌方 ${zhName}`;
@@ -929,7 +1116,7 @@ export class RogueBattleSession {
 
       const volatiles = simMon.volatiles as Record<string, unknown> | undefined;
       const isDynamaxed = Boolean(volatiles?.dynamax);
-      const isTransformed = Boolean(volatiles?.transform);
+      const isTransformed = this.isSimTransformed(simMon);
       const baseMaxHp = (simMon as unknown as { baseMaxhp?: number }).baseMaxhp ?? simMon.maxhp;
 
       dst.maxHp = baseMaxHp;
@@ -1914,17 +2101,42 @@ export class RogueBattleSession {
 
   private mapActiveMon(
     simMon: SimPokemon | undefined,
-    sideMap: Map<SimPokemon, RogueMonInstance>
+    sideMap: Map<SimPokemon, RogueMonInstance>,
+    isEnemy = false
   ): BattleActiveMonView | null {
     if (!simMon) return null;
     const src = sideMap.get(simMon);
     const level = src?.level ?? simMon.level;
+    const illusionTarget = (simMon as unknown as { illusion?: SimPokemon | null }).illusion ?? null;
+    const isTransformed = this.isSimTransformed(simMon);
+
+    const displaySpeciesId = illusionTarget ? illusionTarget.species.id : simMon.species.id;
+    const displayDexNum = illusionTarget ? illusionTarget.species.num : simMon.species.num;
+    const displayName = illusionTarget
+      ? illusionTarget.name
+      : isTransformed
+        ? simMon.species.name
+        : simMon.name;
+    const displayShiny = illusionTarget
+      ? Boolean(sideMap.get(illusionTarget)?.shiny ?? illusionTarget.set?.shiny)
+      : isTransformed
+        ? (this.transformedShinyMap.get(simMon) ?? Boolean(src?.shiny))
+        : Boolean(src?.shiny);
+    const displayTypes =
+      illusionTarget && isEnemy ? [...illusionTarget.getTypes()] : [...simMon.getTypes()];
+    const displayAbility =
+      illusionTarget && isEnemy
+        ? ''
+        : simMon.ability
+          ? getAbilityZh(simMon.ability, simMon.ability)
+          : '';
+
     return {
       uid: src?.uid ?? simMon.name,
-      speciesId: simMon.species.id,
-      dexNum: simMon.species.num,
-      name: simMon.name,
-      types: [...simMon.getTypes()],
+      speciesId: displaySpeciesId,
+      dexNum: displayDexNum,
+      name: displayName,
+      types: displayTypes,
       level,
       exp: src?.exp ?? expForLevel(level),
       prevLevelExp: expForLevel(level),
@@ -1934,8 +2146,8 @@ export class RogueBattleSession {
       status: simMon.fainted ? '' : String(simMon.status || ''),
       item: simMon.item ? translateItemName(simMon.item) : '',
       itemId: simMon.item || '',
-      ability: simMon.ability ? getAbilityZh(simMon.ability, simMon.ability) : '',
-      shiny: Boolean(src?.shiny),
+      ability: displayAbility,
+      shiny: displayShiny,
       fainted: simMon.fainted,
       boosts: { ...(simMon.boosts as unknown as Record<string, number>) },
       volatiles: extractTimedMap(
@@ -2019,14 +2231,21 @@ export class RogueBattleSession {
               effectiveMoveId,
               moveType,
               playerActiveSim,
-              foeSim
+              foeSim,
+              true
             );
           }
         }
       }
       const primaryEff =
         category !== 'Status' && enemyActiveSim
-          ? computeEffectiveTypeMultiplier(effectiveMoveId, moveType, playerActiveSim, enemyActiveSim)
+          ? computeEffectiveTypeMultiplier(
+              effectiveMoveId,
+              moveType,
+              playerActiveSim,
+              enemyActiveSim,
+              true
+            )
           : undefined;
 
       return {
@@ -2090,12 +2309,13 @@ export class RogueBattleSession {
     const activeSet = new Set(this.battle.p1.active.filter(Boolean));
     const playerParty: BattlePartyMemberView[] = this.battle.p1.pokemon.map((simMon, idx) => {
       const src = this.p1SimToMon.get(simMon);
+      const isTransformed = this.isSimTransformed(simMon);
       return {
         slotIndex: idx + 1,
         uid: src?.uid ?? `p1_${idx}`,
-        speciesId: simMon.species.id,
-        dexNum: simMon.species.num,
-        name: simMon.name,
+        speciesId: isTransformed ? (src?.speciesId ?? simMon.baseSpecies.id) : simMon.species.id,
+        dexNum: isTransformed ? (src?.dexNum ?? simMon.baseSpecies.num) : simMon.species.num,
+        name: isTransformed ? (src?.name ?? simMon.baseSpecies.name) : simMon.name,
         level: src?.level ?? simMon.level,
         hp: simMon.fainted ? 0 : Math.max(0, simMon.hp),
         maxHp: simMon.maxhp,
@@ -2108,11 +2328,11 @@ export class RogueBattleSession {
     });
 
     const playerActives = this.battle.p1.active
-      .map((m) => this.mapActiveMon(m, this.p1SimToMon))
+      .map((m) => this.mapActiveMon(m, this.p1SimToMon, false))
       .filter((x): x is BattleActiveMonView => Boolean(x));
 
     const enemyActives = this.battle.p2.active
-      .map((m) => this.mapActiveMon(m, this.p2SimToMon))
+      .map((m) => this.mapActiveMon(m, this.p2SimToMon, true))
       .filter((x): x is BattleActiveMonView => Boolean(x));
 
     const fieldRaw = this.battle.field as unknown as {

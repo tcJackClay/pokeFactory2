@@ -210,7 +210,18 @@ export function pickDefaultMovesForSpecies(speciesId: string, level: number): Ro
     }
   }
 
-  // Fallback for gimmick mons (e.g. Ditto/Transform, Unown/Hidden Power, Cosmog/Splash) or <1 move
+  // Explicit authentic signature moves for gimmick species whose level-up learnset is empty
+  if (selected.length === 0) {
+    if (species.id === 'ditto') {
+      addSlot(makeMoveSlot('Transform'));
+    } else if (species.id === 'unown') {
+      addSlot(makeMoveSlot('Hidden Power'));
+    } else if (species.id === 'smeargle') {
+      addSlot(makeMoveSlot('Sketch'));
+    }
+  }
+
+  // Fallback for other gimmick mons or <1 move
   if (selected.length === 0) {
     for (const type of species.types) {
       const pool = TYPE_FALLBACK_MOVES[type] ?? TYPE_FALLBACK_MOVES.Normal;

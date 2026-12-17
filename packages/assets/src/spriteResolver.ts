@@ -57,6 +57,13 @@ const SCOPED_FORM_RULES: Array<[RegExp, string]> = [
   [/^(indeedee|meowstic|basculegion|oinkologne)(f)$/, '$1-$2'],
   [/^(palafin)(hero)$/, '$1-$2'],
   [/^(terapagos)(terastal|stellar)$/, '$1-$2'],
+  [/^(mimikyu)(busted)$/, '$1-$2'],
+  [/^(wishiwashi)(school)$/, '$1-$2'],
+  [/^(eiscue)(noice)$/, '$1-$2'],
+  [/^(morpeko)(hangry)$/, '$1-$2'],
+  [/^(minior)(meteor)$/, '$1-$2'],
+  [/^(greninja)(ash)$/, '$1-$2'],
+  [/^(cramorant)(gulping|gorging)$/, '$1-$2'],
 ];
 
 const GENERIC_FORM_SUFFIX_REGEX =
