@@ -182,12 +182,20 @@ export interface SafariBagState {
   razz: number;
 }
 
+export interface SafariOverworldAreaState {
+  roamingUids: string[];
+  alertByUid?: Record<string, number>;
+  fledUids?: string[];
+  berryCalmedUids?: string[];
+}
+
 export interface SafariOverworldSession {
   area: SafariZoneArea;
   roamingUids: string[];
   alertByUid?: Record<string, number>;
   fledUids?: string[];
   berryCalmedUids?: string[];
+  roamingByArea?: Partial<Record<SafariZoneArea, SafariOverworldAreaState>>;
 }
 
 export interface SafariRoamMon {
@@ -263,8 +271,26 @@ export interface SafariMonRecord {
   shiny: boolean;
   pokeball: PokeballId;
   isLegendary: boolean;
+  isUniqueVariant?: boolean;
   customMoveIds?: string[];
   caughtAt: string;
+}
+
+export interface PendingStarterOffer {
+  pokedexVariant: string;
+  triangleTypes: [string, string, string];
+  starters: Array<{
+    speciesId: string;
+    dexNum: number;
+    name: string;
+    zhName: string;
+    types: string[];
+    bst: number;
+    ability: string;
+    shiny: boolean;
+    triangleType: string;
+  }>;
+  rolledAt: string;
 }
 
 export interface PlayerProfile {
@@ -292,6 +318,7 @@ export interface PlayerProfile {
   daycareGrowthCharges?: number;
   pendingBreederEgg?: BreederEggState | null;
   activeUniqueSignalIds?: string[];
+  pendingStarterOffer?: PendingStarterOffer | null;
   hasClaimedInitialStarter?: boolean;
   completedQuests: string[];
   claimedQuests: string[];

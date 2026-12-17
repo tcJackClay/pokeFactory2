@@ -27,26 +27,46 @@ export interface MoveLearnPreview extends RogueMoveSlot {
 }
 
 /**
+ * Returns true if evolving into `targetSpecies` requires an Evolution Stone, Link Cable (trade),
+ * or held item in mainline Pokémon / GBA Emerald Rogue (not pure level-up).
+ */
+export function isItemOrTradeEvolution(targetSpecies: Species): boolean {
+  return (
+    targetSpecies.evoType === 'useItem' ||
+    targetSpecies.evoType === 'trade' ||
+    targetSpecies.evoType === 'levelHold' ||
+    Boolean(targetSpecies.evoItem)
+  );
+}
+
+/**
  * Computes the effective Rogue evolution level threshold for any target evolution,
- * converting item / trade / friendship / special evolutions into reasonable level gates.
+ * keeping pure level-up thresholds authentic and preventing early Lv.22 freebie power spikes
+ * on stone / trade / friendship evolutions.
  */
 export function getEffectiveEvoLevel(currentSpecies: Species, targetSpecies: Species): number {
   if (typeof targetSpecies.evoLevel === 'number' && targetSpecies.evoLevel > 0) {
     return targetSpecies.evoLevel;
   }
 
+  // Stone / trade / held-item evolutions: primarily driven by Evo Stone (Stage 2+);
+  // natural late-run fallback only at Lv.36 (2-stage) / Lv.40 (3-stage)
+  if (isItemOrTradeEvolution(targetSpecies)) {
+    return currentSpecies.prevo ? 40 : 36;
+  }
+
   // Baby -> Basic stage (e.g. Pichu -> Pikachu, Cleffa -> Clefairy, Azurill -> Marill)
   if (targetSpecies.evos && targetSpecies.evos.length > 0 && !currentSpecies.prevo) {
-    return 15;
+    return 16;
   }
 
-  // 3-stage final evolution via trade / stone / item (e.g. Kadabra -> Alakazam, Haunter -> Gengar, Kirlia -> Gallade)
+  // 3-stage final evolution via friendship / special (e.g. Golbat -> Crobat)
   if (currentSpecies.prevo) {
-    return Math.max(30, (currentSpecies.evoLevel ?? 18) + 12);
+    return Math.max(36, (currentSpecies.evoLevel ?? 18) + 14);
   }
 
-  // 2-stage evolution via stone / friendship / trade / item (e.g. Eevee -> Eeveelutions, Riolu -> Lucario, Scyther -> Scizor)
-  return 22;
+  // 2-stage evolution via friendship / special (e.g. Riolu -> Lucario, Eevee -> Espeon/Umbreon)
+  return 30;
 }
 
 /**
@@ -107,7 +127,8 @@ function enqueueOrAutoLearnMove(
   mon: RogueMonInstance,
   moveId: string,
   autoLearned: string[],
-  queued: string[]
+  queued: string[],
+  prioritize = false
 ) {
   const slot = makeMoveSlot(moveId);
   if (!slot) return;
@@ -120,8 +141,16 @@ function enqueueOrAutoLearnMove(
   }
 
   const pending = Array.isArray(mon.pendingLearnMoves) ? [...mon.pendingLearnMoves] : [];
-  if (!pending.includes(slot.id) && pending.length < 3) {
-    pending.push(slot.id);
+  if (pending.includes(slot.id)) return;
+  const MAX_PENDING_MOVES = 6;
+  if (pending.length < MAX_PENDING_MOVES) {
+    if (prioritize) pending.unshift(slot.id);
+    else pending.push(slot.id);
+    mon.pendingLearnMoves = pending;
+    queued.push(slot.id);
+  } else if (prioritize) {
+    pending.pop();
+    pending.unshift(slot.id);
     mon.pendingLearnMoves = pending;
     queued.push(slot.id);
   }
@@ -250,8 +279,8 @@ export function applyExpGain(
     mon.currentHp = Math.min(newMaxHp, mon.currentHp + Math.max(1, newMaxHp - oldMaxHp));
   }
 
-  // Prevent overflow EXP past softCap/hardCap when not over-leveling
-  if (!allowOverLevel && mon.level >= maxTargetLevel && mon.level < 100) {
+  // Prevent overflow EXP past softCap/hardCap when not currently over-leveling
+  if (!overLeveled && mon.level >= maxTargetLevel && mon.level < 100) {
     const capFloor = expForLevel(mon.level);
     if (mon.exp > capFloor) {
       mon.exp = capFloor;
@@ -289,9 +318,27 @@ export function applyExpGain(
 }
 
 /**
- * Returns ALL direct battle-compatible evolution targets for a species when using an
- * Evolution Stone / Link Cable catalyst (mirrors activeEvoItemFlags in include/rogue.h:259),
- * regardless of level threshold.
+ * Returns direct battle-compatible evolution targets that legitimately evolve via
+ * Evolution Stone / Link Cable / Held-Item catalyst (never skips pure level-up evolutions).
+ */
+export function getItemEvolutionIds(speciesId: string): string[] {
+  const current = Dex.species.get(speciesId);
+  if (!current.exists || !current.evos || current.evos.length === 0) {
+    return [];
+  }
+  const out: string[] = [];
+  for (const evoName of current.evos) {
+    const target = Dex.species.get(evoName);
+    if (!target.exists || (target.isNonstandard && target.isNonstandard !== 'Past')) continue;
+    if (!isSimBattleSpecies(target.id)) continue;
+    if (!isItemOrTradeEvolution(target)) continue;
+    out.push(target.id);
+  }
+  return out;
+}
+
+/**
+ * Returns ALL direct battle-compatible evolution targets for a species.
  */
 export function getDirectEvolutionIds(speciesId: string): string[] {
   const current = Dex.species.get(speciesId);
@@ -313,7 +360,10 @@ export function evolveRogueMon(
   targetSpeciesId?: string,
   useEvoStone = false
 ): boolean {
-  const candidates = useEvoStone ? getDirectEvolutionIds(mon.speciesId) : getMonPendingEvoIds(mon);
+  // Never allow fainted Pokemon to evolve & self-revive (also protects curse_release_fainted)
+  if (mon.currentHp <= 0) return false;
+
+  const candidates = useEvoStone ? getItemEvolutionIds(mon.speciesId) : getMonPendingEvoIds(mon);
   if (candidates.length === 0) return false;
 
   const chosenId = targetSpeciesId
@@ -352,15 +402,19 @@ export function evolveRogueMon(
   mon.types = [...target.types];
   mon.ability = nextAbility;
   mon.maxHp = newMaxHp;
-  mon.currentHp = Math.min(newMaxHp, mon.currentHp + Math.max(1, newMaxHp - oldMaxHp));
+  if (mon.currentHp > 0) {
+    mon.currentHp = Math.min(newMaxHp, mon.currentHp + Math.max(1, newMaxHp - oldMaxHp));
+  }
 
-  // Check newly available signature / STAB moves upon evolution
+  // Check newly available signature / STAB moves upon evolution;
+  // filter out Lv.1 high-power relearn moves (>65 BP) at low/mid levels to match GBA pacing
   const newLearnset = getSpeciesLevelUpLearnset(target.id);
   const newSpeciesTypes = new Set<string>(target.types);
   const evoCandidateMoves = newLearnset
     .filter(([lvl, mvId]) => lvl <= mon.level && !prevMovesSet.has(mvId) && !mon.moves.some((m) => m.id === mvId))
     .map(([lvl, mvId]) => ({ lvl, slot: makeMoveSlot(mvId) }))
     .filter((x): x is { lvl: number; slot: RogueMoveSlot } => Boolean(x.slot))
+    .filter(({ lvl, slot }) => !(lvl <= 1 && mon.level < 35 && slot.basePower > 65))
     .sort((a, b) => {
       const aStab = newSpeciesTypes.has(a.slot.type) ? 1 : 0;
       const bStab = newSpeciesTypes.has(b.slot.type) ? 1 : 0;
@@ -370,7 +424,7 @@ export function evolveRogueMon(
   const autoDummy: string[] = [];
   const queueDummy: string[] = [];
   for (const cand of evoCandidateMoves.slice(0, 2)) {
-    enqueueOrAutoLearnMove(mon, cand.slot.id, autoDummy, queueDummy);
+    enqueueOrAutoLearnMove(mon, cand.slot.id, autoDummy, queueDummy, true);
   }
 
   refreshPendingEvolutions(mon);

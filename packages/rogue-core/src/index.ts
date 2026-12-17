@@ -323,11 +323,25 @@ export function generateStagePath(
 
   const pickUniqueRestSubType = (): string => {
     if (isGauntlet || stageIndex >= 12) return 'FULL';
-    const basePool: string[] = ['SHOP', 'BATTLE', 'DAYCARE'];
-    if (stageIndex >= 2) basePool.push('FULL');
-    const unused = basePool.filter((t) => !usedRestSubtypes.has(t));
-    const pool = unused.length > 0 ? unused : ['SHOP', 'BATTLE', 'DAYCARE'];
-    const chosen = pool[Math.floor(rng() * pool.length)];
+    // Authentic GBA reststop weights: Stage 0–1 (SHOP/BATTLE/DAYCARE equal), Stage 2–11 (15/15/15/1 rare FULL)
+    const weighted: Array<{ type: string; w: number }> = [
+      { type: 'SHOP', w: 15 },
+      { type: 'BATTLE', w: 15 },
+      { type: 'DAYCARE', w: 15 },
+      ...(stageIndex >= 2 ? [{ type: 'FULL', w: stageIndex >= 8 ? 6 : 1 }] : []),
+    ];
+    const unused = weighted.filter((e) => !usedRestSubtypes.has(e.type));
+    const pool = unused.length > 0 ? unused : weighted.slice(0, 3);
+    const totalW = pool.reduce((s, e) => s + e.w, 0);
+    let roll = rng() * totalW;
+    let chosen = pool[0].type;
+    for (const entry of pool) {
+      roll -= entry.w;
+      if (roll <= 0) {
+        chosen = entry.type;
+        break;
+      }
+    }
     usedRestSubtypes.add(chosen);
     return chosen;
   };
@@ -470,7 +484,7 @@ export function generateStagePath(
     if (rng() < 0.4) specialPool.push('DARK_DEAL');
   } else {
     // Authentic stage-gated LAB / GAMESHOW / DARK_DEAL (mirrors rogue_adventurepaths.c:734-778)
-    const allowLab = stageIndex >= 2 && stageIndex % 3 !== 1 && rng() < 0.35;
+    const allowLab = stageIndex >= 3 && stageIndex % 3 !== 1 && rng() < 0.25;
     if (allowLab) specialPool.push('LAB');
 
     const allowDarkDeal = stageIndex >= 3 && stageIndex % 3 !== 0 && rng() < 0.35;

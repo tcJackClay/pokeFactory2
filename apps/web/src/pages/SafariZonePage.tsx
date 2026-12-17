@@ -146,8 +146,8 @@ export function SafariZonePage({
     }
     roamingEntries.forEach((entry, idx) => {
       if (!curMap[entry.uid]) {
-        const cols = [24, 52, 76, 36, 68];
-        const rows = [32, 26, 42, 62, 60];
+        const cols = [20, 44, 68, 82, 28, 56, 78, 38];
+        const rows = [28, 24, 30, 46, 56, 62, 68, 42];
         curMap[entry.uid] = {
           uid: entry.uid,
           x: cols[idx % cols.length] + (Math.random() * 8 - 4),
@@ -320,8 +320,16 @@ export function SafariZonePage({
 
     if ((bag[selectedItem] ?? 0) <= 0) {
       const def = SAFARI_SHOP_CATALOG.find((s) => s.id === selectedItem);
+      const isItemUnlocked =
+        (!def?.requiresDistrictId ||
+          isTownDistrictUnlocked(p.townDistricts, p.hubUpgrades, def.requiresDistrictId)) &&
+        (!def?.requiresUpgradeId || hasHubUpgrade(p.hubUpgrades, def.requiresUpgradeId));
       setStatusTone('rose');
-      setStatusLog(`${def?.nameZh ?? '道具'}已用完，请点下方快捷补购`);
+      setStatusLog(
+        isItemUnlocked
+          ? `${def?.nameZh ?? '道具'}已用完，请点下方快捷补购`
+          : `${def?.nameZh ?? '道具'}尚未解锁，请先前往城镇升级解锁`
+      );
       return;
     }
 

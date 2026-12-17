@@ -26,6 +26,7 @@ import { battleAudio } from '../utils/battleAudio';
 
 interface HideoutRaidViewProps {
   run: RunState;
+  nodeId: string;
   raidData: HideoutRaidData;
   onSyncSubStep: (payload: {
     outcome: 'WIN' | 'LOSE' | 'CAUGHT' | 'FLED' | 'LOOT';
@@ -33,6 +34,8 @@ interface HideoutRaidViewProps {
     bag: RunBag;
     moneyDelta: number;
     faintedInBattle?: number;
+    claimedItemId?: string;
+    clearedTrainerId?: string;
   }) => Promise<FallenMonRecord[]>;
   onFinishBoss: (result: BattleFinishPayload) => void;
   onOpenPrep: () => void;
@@ -40,13 +43,19 @@ interface HideoutRaidViewProps {
 
 export function HideoutRaidView({
   run,
+  nodeId,
   raidData,
   onSyncSubStep,
   onFinishBoss,
   onOpenPrep,
 }: HideoutRaidViewProps) {
-  const [gruntDefeated, setGruntDefeated] = useState(false);
-  const [supplyLooted, setSupplyLooted] = useState(false);
+  const savedProg = run.routeProgressByNode?.[nodeId];
+  const [gruntDefeated, setGruntDefeated] = useState(() =>
+    Boolean(savedProg?.clearedTrainerIds?.includes('hideout_grunt'))
+  );
+  const [supplyLooted, setSupplyLooted] = useState(() =>
+    Boolean(savedProg?.claimedItemIds?.includes('hideout_supply'))
+  );
   const [activeStage, setActiveStage] = useState<'hub' | 'grunt' | 'boss'>('hub');
   const [busyLoot, setBusyLoot] = useState(false);
 
@@ -65,6 +74,7 @@ export function HideoutRaidView({
         party: run.party,
         bag: nextBag,
         moneyDelta: 0,
+        claimedItemId: 'hideout_supply',
       });
       setSupplyLooted(true);
     } finally {
@@ -97,7 +107,8 @@ export function HideoutRaidView({
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
-          battleSeed: `${run.seed}-hideout-grunt`,
+          enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
+          battleSeed: `${run.seed}-${nodeId}-hideout-grunt`,
           expAll: run.configLab?.expAll ?? true,
         }}
         onFinish={async (result) => {
@@ -105,8 +116,9 @@ export function HideoutRaidView({
             outcome: result.outcome,
             party: result.syncedParty,
             bag: result.bag,
-            moneyDelta: result.moneyReward + (result.outcome === 'WIN' ? raidData.grunt.rewardMoney : 0),
+            moneyDelta: result.moneyReward,
             faintedInBattle: result.faintedInBattle,
+            clearedTrainerId: result.outcome === 'WIN' ? 'hideout_grunt' : undefined,
           });
           if (result.outcome === 'WIN') setGruntDefeated(true);
           setActiveStage('hub');
@@ -141,16 +153,12 @@ export function HideoutRaidView({
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
+          enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
           isKeyBattle: true,
-          battleSeed: `${run.seed}-hideout-boss`,
+          battleSeed: `${run.seed}-${nodeId}-hideout-boss`,
           expAll: run.configLab?.expAll ?? true,
         }}
-        onFinish={(result) =>
-          onFinishBoss({
-            ...result,
-            moneyReward: result.moneyReward + (result.outcome === 'WIN' ? raidData.boss.rewardMoney : 0),
-          })
-        }
+        onFinish={(result) => onFinishBoss(result)}
       />
     );
   }
@@ -190,7 +198,8 @@ export function HideoutRaidView({
             <div className="min-w-0">
               <div className="truncate text-sm font-black text-[var(--wf-ink)]">{raidData.grunt.enemyName}</div>
               <div className="font-pixel-num text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                {raidData.grunt.enemyTeam.length} 只 · +₽{raidData.grunt.rewardMoney}
+                {raidData.grunt.enemyTeam.length} 只
+                {raidData.grunt.rewardMoney > 0 ? ` · +₽${raidData.grunt.rewardMoney}` : ''}
               </div>
             </div>
           </div>
@@ -249,7 +258,7 @@ export function HideoutRaidView({
               <div className="font-pixel-num text-[11px] font-bold text-[var(--wf-ink-muted)]">
                 {raidData.boss.enemyTeam.length} 只
                 {raidData.boss.specialtyType ? ` · ${getTypeZh(raidData.boss.specialtyType)}` : ''}
-                {' · '}+₽{raidData.boss.rewardMoney}
+                {raidData.boss.rewardMoney > 0 ? ` · +₽${raidData.boss.rewardMoney}` : ''}
               </div>
             </div>
           </div>

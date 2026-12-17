@@ -30,6 +30,7 @@ import {
   isHealingFlaskUnlocked,
   isLabDexRulesUnlocked,
   isTownDistrictUnlocked,
+  pickStageHeldItem,
 } from '@rogue/core';
 import {
   getAbilityZh,
@@ -421,8 +422,13 @@ export function AdventureMapPage({
         }),
       });
       if (res.ok) {
-        const data = (await res.json()) as { run: RunState; selectableNodeIds: string[] };
+        const data = (await res.json()) as {
+          run: RunState;
+          profile?: PlayerProfile;
+          selectableNodeIds: string[];
+        };
         setRun(data.run);
+        if (data.profile) onProfileUpdated(data.profile);
         setSelectableNodeIds(data.selectableNodeIds);
         setSelectedNode(null);
         setActiveNodeData(null);
@@ -551,34 +557,43 @@ export function AdventureMapPage({
     grantCharmId?: string;
     grantCurseId?: string;
     battleSimWager?: 'money' | 'held_item' | 'iv_boost';
+    contestWonPrize?: boolean;
   }) => {
-    if (!profile) return;
-    const res = await fetch(`/api/runs/${profile.id}/complete-node`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as {
-        run: RunState;
-        profile: PlayerProfile;
-        selectableNodeIds: string[];
-        newlyUnlocked: AchievementUnlockNotice[];
-        releasedMons?: FallenMonRecord[];
-      };
-      setRun(data.run);
-      setSelectableNodeIds(data.selectableNodeIds);
-      setActiveNodeData(null);
-      setLabSwapUid(null);
-      setPendingLabAdopt(null);
-      setEncounterConfirmed(false);
-      if (data.releasedMons && data.releasedMons.length > 0) {
-        setFallenNotice(data.releasedMons);
+    if (!profile || busyNodeAction) return;
+    setBusyNodeAction(true);
+    try {
+      const res = await fetch(`/api/runs/${profile.id}/complete-node`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          run: RunState;
+          profile: PlayerProfile;
+          selectableNodeIds: string[];
+          newlyUnlocked: AchievementUnlockNotice[];
+          releasedMons?: FallenMonRecord[];
+        };
+        setRun(data.run);
+        setSelectableNodeIds(data.selectableNodeIds);
+        setActiveNodeData(null);
+        setLabSwapUid(null);
+        setPendingLabAdopt(null);
+        setEncounterConfirmed(false);
+        if (data.releasedMons && data.releasedMons.length > 0) {
+          setFallenNotice(data.releasedMons);
+        }
+        onProfileUpdated(data.profile);
+        if (data.newlyUnlocked?.length > 0) {
+          onAchievementsUnlocked(data.newlyUnlocked);
+        }
+      } else {
+        const err = (await res.json().catch(() => null)) as { error?: string } | null;
+        setLaunchError(err?.error ?? '结算节点失败，请重试');
       }
-      onProfileUpdated(data.profile);
-      if (data.newlyUnlocked?.length > 0) {
-        onAchievementsUnlocked(data.newlyUnlocked);
-      }
+    } finally {
+      setBusyNodeAction(false);
     }
   };
 
@@ -594,6 +609,10 @@ export function AdventureMapPage({
     roamerRemainingStatus?: string;
     isRivalGatekeeper?: boolean;
     faintedInBattle?: number;
+    claimedItemId?: string;
+    clearedTrainerId?: string;
+    claimedEventId?: string;
+    progress?: import('@rogue/shared').RouteNodeProgress;
   }): Promise<FallenMonRecord[]> => {
     if (!profile || !activeNodeData) return [];
     const res = await fetch(`/api/runs/${profile.id}/sync-route-step`, {
@@ -748,21 +767,29 @@ export function AdventureMapPage({
   };
 
   const handleShopBuy = async (itemId: string) => {
-    if (!profile || !activeNodeData) return;
-    const res = await fetch(`/api/runs/${profile.id}/shop-buy`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        itemId,
-        quantity: 1,
-        nodeId: activeNodeData.node.id,
-        targetMonUid: daycareTargetUid || run?.party[0]?.uid,
-      }),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { run: RunState };
-      battleAudio.playHeal();
-      setRun(data.run);
+    if (!profile || !activeNodeData || busyNodeAction) return;
+    setBusyNodeAction(true);
+    try {
+      const res = await fetch(`/api/runs/${profile.id}/shop-buy`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          itemId,
+          quantity: 1,
+          nodeId: activeNodeData.node.id,
+          targetMonUid: daycareTargetUid || run?.party[0]?.uid,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { run: RunState };
+        battleAudio.playHeal();
+        setRun(data.run);
+      } else {
+        const err = (await res.json().catch(() => null)) as { error?: string } | null;
+        if (err?.error) setLaunchError(err.error);
+      }
+    } finally {
+      setBusyNodeAction(false);
     }
   };
 
@@ -920,6 +947,7 @@ export function AdventureMapPage({
       <div className="relative h-full">
         <HideoutRaidView
           run={run}
+          nodeId={activeNodeData.node.id}
           raidData={activeNodeData.hideoutRaid}
           onSyncSubStep={handleSyncRouteStep}
           onOpenPrep={() => setPrepDrawerOpen(true)}
@@ -1758,11 +1786,15 @@ export function AdventureMapPage({
         }
       };
 
+      const gameshowBonusItem = pickStageHeldItem(
+        run.stage,
+        `${run.seed}-${activeNodeData.node.id}-gs-held`
+      );
       const finishGameshow = (wonMoney: number, giveHeldItem: boolean) => {
         const nextBag = structuredClone(run.bag);
-        if (giveHeldItem) {
+        if (giveHeldItem && gameshowBonusItem) {
           nextBag.heldItems = nextBag.heldItems ?? {};
-          nextBag.heldItems.leftovers = (nextBag.heldItems.leftovers ?? 0) + 1;
+          nextBag.heldItems[gameshowBonusItem.id] = (nextBag.heldItems[gameshowBonusItem.id] ?? 0) + 1;
         }
         submitNodeCompletion({
           nodeId: activeNodeData.node.id,
@@ -1823,7 +1855,7 @@ export function AdventureMapPage({
                 <div className="text-base font-black text-[#14998c]">回答正确！</div>
                 <div className="font-pixel-num mt-1 text-sm font-black text-[#e0760c]">
                   ₽{gameshowWonMoney}
-                  {currentRound.bonusHeldItem ? ' + 吃剩的东西' : ''}
+                  {currentRound.bonusHeldItem ? ` + ${gameshowBonusItem.nameZh}` : ''}
                 </div>
                 {hasNextRound && (
                   <p className="mt-1 text-[11px] font-bold text-[var(--wf-ink-muted)]">
@@ -1946,9 +1978,9 @@ export function AdventureMapPage({
                       ↔ {offer.curseNameZh} +{offer.curseBonusPct}%
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                    <span className="truncate font-medium text-[var(--wf-ink-muted)]">{offer.charmDescZh}</span>
-                    <span className="shrink-0 font-bold text-[#e11d48]">{offer.curseDescZh}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px]">
+                    <span className="min-w-0 font-medium text-[var(--wf-ink-muted)]">{offer.charmDescZh}</span>
+                    <span className="font-bold text-[#e11d48]">{offer.curseDescZh}</span>
                   </div>
                 </button>
               ))}
@@ -1973,19 +2005,13 @@ export function AdventureMapPage({
               </div>
               <button
                 type="button"
-                disabled={Boolean(shrineContract.alreadyOwned)}
+                disabled={Boolean(shrineContract.alreadyOwned) || busyNodeAction}
                 onClick={() => {
-                  const healedParty = run.party.map((m) => ({
-                    ...m,
-                    currentHp: m.maxHp,
-                    status: '' as const,
-                    moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
-                  }));
                   battleAudio.playCaptureSuccess();
                   submitNodeCompletion({
                     nodeId: activeNodeData.node.id,
                     outcome: 'EVENT_DONE',
-                    party: healedParty,
+                    party: run.party,
                     bag: run.bag,
                     moneyDelta: 0,
                     grantCharmId: shrineContract.grantCharmId,

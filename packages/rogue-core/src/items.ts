@@ -4,115 +4,20 @@ export interface HeldItemMeta {
   nameZh: string;
   descZh: string;
   price: number;
+  tier: 1 | 2 | 3; // 1 = Stage 0–2, 2 = Stage 3–4, 3 = Stage 5+
   role: 'offensive' | 'defensive' | 'speed' | 'berry' | 'utility';
   usageMode?: 'consumable' | 'per_battle';
 }
 
 export const HELD_ITEMS_CATALOG: HeldItemMeta[] = [
-  {
-    id: 'leftovers',
-    showdownName: 'Leftovers',
-    nameZh: '吃剩的东西',
-    descZh: '每回合结束回复 1/16 最大 HP',
-    price: 1400,
-    role: 'defensive',
-  },
-  {
-    id: 'lifeorb',
-    showdownName: 'Life Orb',
-    nameZh: '生命宝珠',
-    descZh: '攻击伤害提升 30%，造成伤害后损 1/10 最大 HP',
-    price: 1600,
-    role: 'offensive',
-  },
-  {
-    id: 'focussash',
-    showdownName: 'Focus Sash',
-    nameZh: '气势披带',
-    descZh: '满血受到致命一击时必定保留 1 点 HP',
-    price: 1400,
-    role: 'utility',
-    usageMode: 'per_battle',
-  },
-  {
-    id: 'choiceband',
-    showdownName: 'Choice Band',
-    nameZh: '讲究头带',
-    descZh: '攻击提升 50%，上场后仅能使出首个招式（换下解除）',
-    price: 1600,
-    role: 'offensive',
-  },
-  {
-    id: 'choicespecs',
-    showdownName: 'Choice Specs',
-    nameZh: '讲究眼镜',
-    descZh: '特攻提升 50%，上场后仅能使出首个招式（换下解除）',
-    price: 1600,
-    role: 'offensive',
-  },
-  {
-    id: 'choicescarf',
-    showdownName: 'Choice Scarf',
-    nameZh: '讲究围巾',
-    descZh: '速度提升 50%，上场后仅能使出首个招式（换下解除）',
-    price: 1600,
-    role: 'speed',
-  },
-  {
-    id: 'assaultvest',
-    showdownName: 'Assault Vest',
-    nameZh: '突击背心',
-    descZh: '特防提升 50%，但无法使出变化招式',
-    price: 1500,
-    role: 'defensive',
-  },
-  {
-    id: 'eviolite',
-    showdownName: 'Eviolite',
-    nameZh: '进化奇石',
-    descZh: '还能进化的宝可梦防御与特防提升 50%',
-    price: 1300,
-    role: 'defensive',
-  },
-  {
-    id: 'rockyhelmet',
-    showdownName: 'Rocky Helmet',
-    nameZh: '凸凸头盔',
-    descZh: '受接触类招式攻击时，令攻击方损失 1/6 最大 HP',
-    price: 1300,
-    role: 'defensive',
-  },
-  {
-    id: 'expertbelt',
-    showdownName: 'Expert Belt',
-    nameZh: '达人带',
-    descZh: '效果绝佳的招式伤害提升 20%',
-    price: 1300,
-    role: 'offensive',
-  },
-  {
-    id: 'weaknesspolicy',
-    showdownName: 'Weakness Policy',
-    nameZh: '弱点保险',
-    descZh: '受效果绝佳攻击时，攻击与特攻各大幅提升 2 级',
-    price: 1500,
-    role: 'utility',
-    usageMode: 'per_battle',
-  },
-  {
-    id: 'heavydutyboots',
-    showdownName: 'Heavy-Duty Boots',
-    nameZh: '厚底靴',
-    descZh: '上场时不受隐形岩、撒菱、毒菱、黏黏网影响',
-    price: 1200,
-    role: 'utility',
-  },
+  // Tier 1 (Stage 0–2): Berries, utility & gentle single-type boosters
   {
     id: 'sitrusberry',
     showdownName: 'Sitrus Berry',
     nameZh: '文柚果',
     descZh: 'HP 降至一半或以下时自动回复 1/4 最大 HP',
     price: 900,
+    tier: 1,
     role: 'berry',
     usageMode: 'consumable',
   },
@@ -122,15 +27,80 @@ export const HELD_ITEMS_CATALOG: HeldItemMeta[] = [
     nameZh: '木子果',
     descZh: '陷入异常状态或混乱时自动解除',
     price: 900,
+    tier: 1,
     role: 'berry',
     usageMode: 'consumable',
+  },
+  {
+    id: 'shellbell',
+    showdownName: 'Shell Bell',
+    nameZh: '贝壳之铃',
+    descZh: '每次对对手造成伤害时，回复造成伤害的 1/8 HP',
+    price: 1000,
+    tier: 1,
+    role: 'defensive',
+  },
+  {
+    id: 'widelens',
+    showdownName: 'Wide Lens',
+    nameZh: '广角镜',
+    descZh: '招式命中率提升 10%',
+    price: 1000,
+    tier: 1,
+    role: 'utility',
+  },
+  {
+    id: 'quickclaw',
+    showdownName: 'Quick Claw',
+    nameZh: '先制之爪',
+    descZh: '每回合有 20% 概率抢先出招',
+    price: 1000,
+    tier: 1,
+    role: 'speed',
+  },
+  {
+    id: 'charcoal',
+    showdownName: 'Charcoal',
+    nameZh: '木炭',
+    descZh: '火属性招式威力提升 20%',
+    price: 1100,
+    tier: 1,
+    role: 'offensive',
+  },
+  {
+    id: 'mysticwater',
+    showdownName: 'Mystic Water',
+    nameZh: '神秘水滴',
+    descZh: '水属性招式威力提升 20%',
+    price: 1100,
+    tier: 1,
+    role: 'offensive',
+  },
+  {
+    id: 'miracleseed',
+    showdownName: 'Miracle Seed',
+    nameZh: '奇迹种子',
+    descZh: '草属性招式威力提升 20%',
+    price: 1100,
+    tier: 1,
+    role: 'offensive',
+  },
+  {
+    id: 'magnet',
+    showdownName: 'Magnet',
+    nameZh: '磁铁',
+    descZh: '电属性招式威力提升 20%',
+    price: 1100,
+    tier: 1,
+    role: 'offensive',
   },
   {
     id: 'blacksludge',
     showdownName: 'Black Sludge',
     nameZh: '黑色污泥',
     descZh: '毒系每回合回 1/16 最大 HP；非毒系每回合损 1/8',
-    price: 1100,
+    price: 1200,
+    tier: 1,
     role: 'defensive',
   },
   {
@@ -138,11 +108,139 @@ export const HELD_ITEMS_CATALOG: HeldItemMeta[] = [
     showdownName: 'Air Balloon',
     nameZh: '气球',
     descZh: '免疫地面属性招式，受到伤害后破裂',
-    price: 1100,
+    price: 1200,
+    tier: 1,
     role: 'utility',
     usageMode: 'per_battle',
   },
+  // Tier 2 (Stage 3–4): Mid-game tactical gear
+  {
+    id: 'heavydutyboots',
+    showdownName: 'Heavy-Duty Boots',
+    nameZh: '厚底靴',
+    descZh: '上场时不受隐形岩、撒菱、毒菱、黏黏网影响',
+    price: 2000,
+    tier: 2,
+    role: 'utility',
+  },
+  {
+    id: 'eviolite',
+    showdownName: 'Eviolite',
+    nameZh: '进化奇石',
+    descZh: '还能进化的宝可梦防御与特防提升 50%',
+    price: 2200,
+    tier: 2,
+    role: 'defensive',
+  },
+  {
+    id: 'rockyhelmet',
+    showdownName: 'Rocky Helmet',
+    nameZh: '凸凸头盔',
+    descZh: '受接触类招式攻击时，令攻击方损失 1/6 最大 HP',
+    price: 2200,
+    tier: 2,
+    role: 'defensive',
+  },
+  {
+    id: 'expertbelt',
+    showdownName: 'Expert Belt',
+    nameZh: '达人带',
+    descZh: '效果绝佳的招式伤害提升 20%',
+    price: 2400,
+    tier: 2,
+    role: 'offensive',
+  },
+  {
+    id: 'weaknesspolicy',
+    showdownName: 'Weakness Policy',
+    nameZh: '弱点保险',
+    descZh: '受效果绝佳攻击时，攻击与特攻各大幅提升 2 级',
+    price: 2600,
+    tier: 2,
+    role: 'utility',
+    usageMode: 'per_battle',
+  },
+  // Tier 3 (Stage 5+): Competitive endgame gear
+  {
+    id: 'focussash',
+    showdownName: 'Focus Sash',
+    nameZh: '气势披带',
+    descZh: '满血受到致命一击时必定保留 1 点 HP',
+    price: 3400,
+    tier: 3,
+    role: 'utility',
+    usageMode: 'per_battle',
+  },
+  {
+    id: 'leftovers',
+    showdownName: 'Leftovers',
+    nameZh: '吃剩的东西',
+    descZh: '每回合结束回复 1/16 最大 HP',
+    price: 3600,
+    tier: 3,
+    role: 'defensive',
+  },
+  {
+    id: 'assaultvest',
+    showdownName: 'Assault Vest',
+    nameZh: '突击背心',
+    descZh: '特防提升 50%，但无法使出变化招式',
+    price: 3800,
+    tier: 3,
+    role: 'defensive',
+  },
+  {
+    id: 'lifeorb',
+    showdownName: 'Life Orb',
+    nameZh: '生命宝珠',
+    descZh: '攻击伤害提升 30%，造成伤害后损 1/10 最大 HP',
+    price: 4200,
+    tier: 3,
+    role: 'offensive',
+  },
+  {
+    id: 'choiceband',
+    showdownName: 'Choice Band',
+    nameZh: '讲究头带',
+    descZh: '攻击提升 50%，上场后仅能使出首个招式（换下解除）',
+    price: 4200,
+    tier: 3,
+    role: 'offensive',
+  },
+  {
+    id: 'choicespecs',
+    showdownName: 'Choice Specs',
+    nameZh: '讲究眼镜',
+    descZh: '特攻提升 50%，上场后仅能使出首个招式（换下解除）',
+    price: 4200,
+    tier: 3,
+    role: 'offensive',
+  },
+  {
+    id: 'choicescarf',
+    showdownName: 'Choice Scarf',
+    nameZh: '讲究围巾',
+    descZh: '速度提升 50%，上场后仅能使出首个招式（换下解除）',
+    price: 4500,
+    tier: 3,
+    role: 'speed',
+  },
 ];
+
+export function pickStageHeldItem(stage: number, seed: string): HeldItemMeta {
+  const maxTier: 1 | 2 | 3 = stage <= 2 ? 1 : stage <= 4 ? 2 : 3;
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const primaryPool = HELD_ITEMS_CATALOG.filter((it) => it.tier === maxTier);
+  const fullPool = HELD_ITEMS_CATALOG.filter((it) => it.tier <= maxTier);
+  const usePrimary = primaryPool.length > 0 && (h % 10) < 7;
+  const pool = usePrimary ? primaryPool : fullPool.length > 0 ? fullPool : HELD_ITEMS_CATALOG;
+  h = (Math.imul(h ^ (h >>> 15), 0x85ebca6b) + 0x9e3779b9) >>> 0;
+  return pool[h % pool.length];
+}
 
 export interface TmCatalogEntry {
   moveId: string;
@@ -151,29 +249,48 @@ export interface TmCatalogEntry {
   power: number;
   descZh: string;
   price: number;
+  tier: 1 | 2 | 3; // 1 = Stage 0–2, 2 = Stage 3–4, 3 = Stage 5+ & highTms
 }
 
 export const TM_CATALOG: TmCatalogEntry[] = [
-  { moveId: 'earthquake', nameZh: '地震', type: 'Ground', power: 100, descZh: '地面系敌我全体物攻（双打会波及队友）', price: 1400 },
-  { moveId: 'thunderbolt', nameZh: '十万伏特', type: 'Electric', power: 90, descZh: '电系特攻，10% 概率令对手麻痹', price: 1200 },
-  { moveId: 'icebeam', nameZh: '冰冻光束', type: 'Ice', power: 90, descZh: '冰系特攻，10% 概率令对手冰冻', price: 1200 },
-  { moveId: 'flamethrower', nameZh: '喷射火焰', type: 'Fire', power: 90, descZh: '火系特攻，10% 概率令对手灼伤', price: 1200 },
-  { moveId: 'surf', nameZh: '冲浪', type: 'Water', power: 90, descZh: '水系敌我全体特攻（双打会波及队友）', price: 1200 },
-  { moveId: 'shadowball', nameZh: '暗影球', type: 'Ghost', power: 80, descZh: '幽灵系特攻，20% 概率降对手 1 级特防', price: 1100 },
-  { moveId: 'psychic', nameZh: '精神强念', type: 'Psychic', power: 90, descZh: '超能系特攻，10% 概率降对手 1 级特防', price: 1200 },
-  { moveId: 'energyball', nameZh: '能量球', type: 'Grass', power: 90, descZh: '草系特攻，10% 概率降对手 1 级特防', price: 1100 },
-  { moveId: 'sludgebomb', nameZh: '污泥炸弹', type: 'Poison', power: 90, descZh: '毒系特攻，30% 概率令对手中毒', price: 1100 },
-  { moveId: 'darkpulse', nameZh: '恶之波动', type: 'Dark', power: 80, descZh: '恶系特攻，20% 概率令对手畏缩', price: 1100 },
-  { moveId: 'dazzlinggleam', nameZh: '魔法闪耀', type: 'Fairy', power: 80, descZh: '妖精系敌方全体特攻（不误伤队友）', price: 1200 },
-  { moveId: 'closecombat', nameZh: '近身战', type: 'Fighting', power: 120, descZh: '格斗系高威力物攻，使用后自身双防各 -1', price: 1500 },
-  { moveId: 'rockslide', nameZh: '岩崩', type: 'Rock', power: 75, descZh: '岩石系敌方全体物攻，30% 概率畏缩', price: 1100 },
-  { moveId: 'ironhead', nameZh: '铁头', type: 'Steel', power: 80, descZh: '钢系物攻，30% 概率令对手畏缩', price: 1100 },
-  { moveId: 'dragonclaw', nameZh: '龙爪', type: 'Dragon', power: 80, descZh: '稳定高命中龙系物攻', price: 1100 },
-  { moveId: 'uturn', nameZh: '急速折返', type: 'Bug', power: 70, descZh: '虫系物攻，命中后立即替换后备登场', price: 1200 },
-  { moveId: 'protect', nameZh: '守住', type: 'Normal', power: 0, descZh: '本回合防住对手攻击（连续使用成功率下降）', price: 900 },
-  { moveId: 'swordsdance', nameZh: '剑舞', type: 'Normal', power: 0, descZh: '自身攻击大幅提升 2 级', price: 1300 },
-  { moveId: 'calmmind', nameZh: '冥想', type: 'Psychic', power: 0, descZh: '自身特攻与特防各提升 1 级', price: 1300 },
-  { moveId: 'stealthrock', nameZh: '隐形岩', type: 'Rock', power: 0, descZh: '在对手场地撒下岩石陷阱，换人时造成岩石伤害', price: 1100 },
+  // Tier 1 (Stage 0–2, 50–65 BP & utility, ₽800–1,200)
+  { moveId: 'protect', nameZh: '守住', type: 'Normal', power: 0, descZh: '本回合防住对手攻击（连续使用成功率下降）', price: 800, tier: 1 },
+  { moveId: 'thunderwave', nameZh: '电磁波', type: 'Electric', power: 0, descZh: '放出微弱电流令对手陷入麻痹状态', price: 900, tier: 1 },
+  { moveId: 'rocktomb', nameZh: '岩石封锁', type: 'Rock', power: 60, descZh: '投掷岩石攻击，100% 降低对手 1 级速度', price: 950, tier: 1 },
+  { moveId: 'aerialace', nameZh: '燕返', type: 'Flying', power: 60, descZh: '飞行系必中物攻，无视命中与闪避变化', price: 950, tier: 1 },
+  { moveId: 'waterpulse', nameZh: '水之波动', type: 'Water', power: 60, descZh: '水系特攻，20% 概率令对手混乱', price: 1000, tier: 1 },
+  { moveId: 'magicalleaf', nameZh: '魔法叶', type: 'Grass', power: 60, descZh: '草系必中特攻，发射神奇叶片追踪对手', price: 1000, tier: 1 },
+  { moveId: 'mudshot', nameZh: '泥巴射击', type: 'Ground', power: 55, descZh: '地面系特攻，100% 降低对手 1 级速度', price: 1000, tier: 1 },
+  { moveId: 'electroweb', nameZh: '电网', type: 'Electric', power: 55, descZh: '电系敌方全体特攻，降低对手 1 级速度', price: 1050, tier: 1 },
+  { moveId: 'flamecharge', nameZh: '蓄能焰袭', type: 'Fire', power: 50, descZh: '火系物攻，命中后自身速度提升 1 级', price: 1050, tier: 1 },
+  { moveId: 'snarl', nameZh: '大声咆哮', type: 'Dark', power: 55, descZh: '恶系敌方全体特攻，降低对手 1 级特攻', price: 1050, tier: 1 },
+  { moveId: 'icywind', nameZh: '冰冻之风', type: 'Ice', power: 55, descZh: '冰系敌方全体特攻，降低对手 1 级速度', price: 1100, tier: 1 },
+  { moveId: 'bulldoze', nameZh: '重踏', type: 'Ground', power: 60, descZh: '地面系全体物攻，降低命中目标 1 级速度', price: 1100, tier: 1 },
+  { moveId: 'lowsweep', nameZh: '下盘踢', type: 'Fighting', power: 65, descZh: '格斗系物攻，100% 降低对手 1 级速度', price: 1150, tier: 1 },
+  { moveId: 'venoshock', nameZh: '毒液冲击', type: 'Poison', power: 65, descZh: '毒系特攻，若对手处于中毒状态则威力翻倍', price: 1150, tier: 1 },
+  // Tier 2 (Stage 3–4, 70–85 BP & tactical, ₽1,800–2,400)
+  { moveId: 'brickbreak', nameZh: '劈瓦', type: 'Fighting', power: 75, descZh: '格斗系物攻，击碎对手光墙、反射壁与极光幕', price: 1850, tier: 2 },
+  { moveId: 'uturn', nameZh: '急速折返', type: 'Bug', power: 70, descZh: '虫系物攻，命中后立即替换后备登场', price: 2000, tier: 2 },
+  { moveId: 'rockslide', nameZh: '岩崩', type: 'Rock', power: 75, descZh: '岩石系敌方全体物攻，30% 概率畏缩', price: 2000, tier: 2 },
+  { moveId: 'stealthrock', nameZh: '隐形岩', type: 'Rock', power: 0, descZh: '在对手场地撒下岩石陷阱，换人时造成岩石伤害', price: 2000, tier: 2 },
+  { moveId: 'xscissor', nameZh: '十字剪', type: 'Bug', power: 80, descZh: '稳定高命中虫系物攻', price: 2000, tier: 2 },
+  { moveId: 'shadowball', nameZh: '暗影球', type: 'Ghost', power: 80, descZh: '幽灵系特攻，20% 概率降对手 1 级特防', price: 2200, tier: 2 },
+  { moveId: 'darkpulse', nameZh: '恶之波动', type: 'Dark', power: 80, descZh: '恶系特攻，20% 概率令对手畏缩', price: 2200, tier: 2 },
+  { moveId: 'ironhead', nameZh: '铁头', type: 'Steel', power: 80, descZh: '钢系物攻，30% 概率令对手畏缩', price: 2200, tier: 2 },
+  { moveId: 'dragonclaw', nameZh: '龙爪', type: 'Dragon', power: 80, descZh: '稳定高命中龙系物攻', price: 2200, tier: 2 },
+  { moveId: 'dazzlinggleam', nameZh: '魔法闪耀', type: 'Fairy', power: 80, descZh: '妖精系敌方全体特攻（不误伤队友）', price: 2300, tier: 2 },
+  // Tier 3 (Stage 5+ & highTms, 90–120 BP & top setup, ₽3,000–4,500)
+  { moveId: 'energyball', nameZh: '能量球', type: 'Grass', power: 90, descZh: '草系特攻，10% 概率降对手 1 级特防', price: 3000, tier: 3 },
+  { moveId: 'sludgebomb', nameZh: '污泥炸弹', type: 'Poison', power: 90, descZh: '毒系特攻，30% 概率令对手中毒', price: 3000, tier: 3 },
+  { moveId: 'thunderbolt', nameZh: '十万伏特', type: 'Electric', power: 90, descZh: '电系特攻，10% 概率令对手麻痹', price: 3200, tier: 3 },
+  { moveId: 'icebeam', nameZh: '冰冻光束', type: 'Ice', power: 90, descZh: '冰系特攻，10% 概率令对手冰冻', price: 3200, tier: 3 },
+  { moveId: 'flamethrower', nameZh: '喷射火焰', type: 'Fire', power: 90, descZh: '火系特攻，10% 概率令对手灼伤', price: 3200, tier: 3 },
+  { moveId: 'surf', nameZh: '冲浪', type: 'Water', power: 90, descZh: '水系敌我全体特攻（双打会波及队友）', price: 3200, tier: 3 },
+  { moveId: 'psychic', nameZh: '精神强念', type: 'Psychic', power: 90, descZh: '超能系特攻，10% 概率降对手 1 级特防', price: 3200, tier: 3 },
+  { moveId: 'swordsdance', nameZh: '剑舞', type: 'Normal', power: 0, descZh: '自身攻击大幅提升 2 级', price: 3500, tier: 3 },
+  { moveId: 'calmmind', nameZh: '冥想', type: 'Psychic', power: 0, descZh: '自身特攻与特防各提升 1 级', price: 3500, tier: 3 },
+  { moveId: 'earthquake', nameZh: '地震', type: 'Ground', power: 100, descZh: '地面系敌我全体物攻（双打会波及队友）', price: 4000, tier: 3 },
+  { moveId: 'closecombat', nameZh: '近身战', type: 'Fighting', power: 120, descZh: '格斗系高威力物攻，使用后自身双防各 -1', price: 4500, tier: 3 },
 ];
 
 export interface NatureMintMeta {
@@ -380,6 +497,7 @@ export function getHeldItemMeta(idOrName?: string): HeldItemMeta | undefined {
       nameZh: mega.nameZh,
       descZh: mega.descZh,
       price: mega.price,
+      tier: 3,
       role: 'offensive',
     };
   }
@@ -391,6 +509,7 @@ export function getHeldItemMeta(idOrName?: string): HeldItemMeta | undefined {
       nameZh: zc.nameZh,
       descZh: zc.descZh,
       price: zc.price,
+      tier: 2,
       role: 'offensive',
     };
   }

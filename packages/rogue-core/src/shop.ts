@@ -1,4 +1,4 @@
-import type { BattleGimmickId, NodeEventOption, RunBag, ShopItemDefinition } from '@rogue/shared';
+import type { BattleGimmickId, RunBag, ShopItemDefinition } from '@rogue/shared';
 import type { ReststopShelfUnlocks } from './hubUpgrades.js';
 import {
   HELD_ITEMS_CATALOG,
@@ -214,27 +214,37 @@ export function buildReststopShopItems(
       (allowGeneralStock || !ADVANCED_HEAL_KEYS.has(i.itemKey))
   );
 
-  // Stage-scaled tactical held items & TMs gated by Marts upgrades
-  const maxHeldPrice = stage <= 1 ? 1100 : stage <= 3 ? 1600 : 99999;
-  const stageHeldCatalog = HELD_ITEMS_CATALOG.filter((it) => it.price <= maxHeldPrice);
-  const heldPool = stageHeldCatalog.length >= 4 ? stageHeldCatalog : HELD_ITEMS_CATALOG;
-  const heldPicks = allowHeldItems
-    ? deterministicShuffle(heldPool, `${seed}-held`).map<ShopItemDefinition>((it) => ({
-        id: `held_${it.id}`,
-        category: 'held_item',
-        itemKey: it.id,
-        nameZh: it.nameZh,
-        descZh: it.descZh,
-        price: scalePrice(it.price),
-        ...(it.usageMode ? { meta: { usageMode: it.usageMode } } : {}),
-      }))
-    : [];
+  // Stage-scaled tactical held items & TMs gated by Marts upgrades (strict 3-tier gating, zero full-catalog fallback!)
+  const maxHeldTier: 1 | 2 | 3 = stage <= 2 ? 1 : stage <= 4 ? 2 : 3;
+  const shopHeldPool = HELD_ITEMS_CATALOG.filter((it) => it.tier === 1);
+  const battleHeldPool = HELD_ITEMS_CATALOG.filter((it) => it.tier <= maxHeldTier);
+  const mapHeldItems = (pool: typeof HELD_ITEMS_CATALOG, salt: string) =>
+    allowHeldItems
+      ? deterministicShuffle(pool, `${seed}-${salt}`).map<ShopItemDefinition>((it) => ({
+          id: `held_${it.id}`,
+          category: 'held_item',
+          itemKey: it.id,
+          nameZh: it.nameZh,
+          descZh: it.descZh,
+          price: scalePrice(it.price),
+          ...(it.usageMode ? { meta: { usageMode: it.usageMode } } : {}),
+        }))
+      : [];
+  const shopHeldPicks = mapHeldItems(shopHeldPool, 'held-shop');
+  const heldPicks = mapHeldItems(battleHeldPool, 'held');
 
-  const maxTmPrice = !allowHighTms ? 1200 : stage <= 1 ? 1000 : stage <= 3 ? 1500 : 99999;
-  const stageTmCatalog = TM_CATALOG.filter((tm) => tm.price <= maxTmPrice);
-  const tmPool = stageTmCatalog.length >= 4 ? stageTmCatalog : TM_CATALOG;
+  const maxTmTier: 1 | 2 | 3 = !allowHighTms
+    ? stage <= 2
+      ? 1
+      : 2
+    : stage <= 2
+      ? 1
+      : stage <= 4
+        ? 2
+        : 3;
+  const stageTmCatalog = TM_CATALOG.filter((tm) => tm.tier <= maxTmTier);
   const tmPicks = allowTms
-    ? deterministicShuffle(tmPool, `${seed}-tm`).map<ShopItemDefinition>((tm) => ({
+    ? deterministicShuffle(stageTmCatalog, `${seed}-tm`).map<ShopItemDefinition>((tm) => ({
         id: `tm_${tm.moveId}`,
         category: 'tm',
         itemKey: tm.moveId,
@@ -272,29 +282,31 @@ export function buildReststopShopItems(
 
   const baseMapped = (list: ShopItemDefinition[]) => list.map((item) => ({ ...item, price: scalePrice(item.price) }));
 
-  // Authentic GBA Evolution Stone / Link Cable catalyst (available Stage 1+ to evolve stone/trade/friendship species)
+  // Authentic GBA Evolution Stone / Link Cable catalyst: Stage 2+, ₽2,200, triggers stone/trade/item evolutions ONLY
   const evoStoneItem: ShopItemDefinition | null =
-    stage >= 1
+    stage >= 2
       ? {
           id: 'evo_stone_universal',
           category: 'evo_item',
           itemKey: 'evo-stone',
           nameZh: '进化石',
-          descZh: '无视等级与条件，立即触发宝可梦进化',
-          price: scalePrice(800),
+          descZh: '触发道具/通讯进化（不跳过纯等级进化）',
+          price: scalePrice(2200),
         }
       : null;
 
-  // Authentic GBA Rare Shop (include/rogue.h:285 rareShopEnabled)
-  // Includes Mega Stones / Z-Crystals / Tera Shards / Max Soup ONLY when corresponding Frontier pedestals are active!
+  // Authentic GBA Rare Shop (include/rogue.h:285 rareShopEnabled):
+  // Gimmick gear ONLY appears in BATTLE / FULL reststops with stage & price pacing:
+  // Tera / Z-Crystals Stage 2+ (₽2,600–3,500), Max Soup / Mega Stones Stage 3+ (₽4,500–5,500).
   const rareShelf: ShopItemDefinition[] = [];
   const enabledGimmicks = gimmickCtx?.enabledGimmicks ?? [];
   const partySpeciesSet = new Set(
     (gimmickCtx?.partySpeciesIds ?? []).map((s) => s.toLowerCase().replace(/[^a-z0-9]/g, ''))
   );
   const partyMoveTypes = Array.from(new Set(gimmickCtx?.partyMoveTypes ?? []));
+  const allowGimmickShelf = rareShopEnabled && (mode === 'BATTLE' || mode === 'FULL');
 
-  if (enabledGimmicks.includes('mega')) {
+  if (allowGimmickShelf && enabledGimmicks.includes('mega') && stage >= 3) {
     const partyMatching = MEGA_STONES_CATALOG.filter((ms) =>
       ms.lineageIds.some((lid) => partySpeciesSet.has(lid))
     );
@@ -302,22 +314,31 @@ export function buildReststopShopItems(
       MEGA_STONES_CATALOG.filter((ms) => !partyMatching.includes(ms)),
       `${seed}-mega`
     );
-    const megaPicks = [...partyMatching, ...others].slice(0, Math.max(2, partyMatching.length));
+    // Stage 3–4: 50% chance to prioritize party-matching stone; Stage 5+: 100% guarantee
+    let matchHash = 2166136261 >>> 0;
+    for (let i = 0; i < seed.length; i++) {
+      matchHash ^= seed.charCodeAt(i);
+      matchHash = Math.imul(matchHash, 16777619);
+    }
+    const prioritizePartyMatch = stage >= 5 || (matchHash & 1) === 0;
+    const megaPool = prioritizePartyMatch ? [...partyMatching, ...others] : [...others, ...partyMatching];
+    const megaPicks = megaPool.slice(0, 2);
     for (const ms of megaPicks) {
+      const pacedPrice = Math.max(4500, ms.price * 3);
       rareShelf.push({
         id: `held_${ms.id}`,
         category: 'held_item',
         itemKey: ms.id,
         nameZh: ms.nameZh,
         descZh: ms.descZh,
-        price: scalePrice(ms.price),
+        price: scalePrice(pacedPrice),
         isRare: true,
         meta: { gimmickKind: 'mega_stone' },
       });
     }
   }
 
-  if (enabledGimmicks.includes('zmove')) {
+  if (allowGimmickShelf && enabledGimmicks.includes('zmove') && stage >= 2) {
     const typeMatching = Z_CRYSTALS_CATALOG.filter((zc) =>
       partyMoveTypes.some((t) => t.toLowerCase() === zc.type.toLowerCase())
     );
@@ -327,20 +348,21 @@ export function buildReststopShopItems(
     );
     const zPicks = [...deterministicShuffle(typeMatching, `${seed}-zm-match`), ...others].slice(0, 2);
     for (const zc of zPicks) {
+      const pacedPrice = Math.max(3200, zc.price * 2 + 600);
       rareShelf.push({
         id: `held_${zc.id}`,
         category: 'held_item',
         itemKey: zc.id,
         nameZh: zc.nameZh,
         descZh: zc.descZh,
-        price: scalePrice(zc.price),
+        price: scalePrice(pacedPrice),
         isRare: true,
         meta: { gimmickKind: 'z_crystal' },
       });
     }
   }
 
-  if (enabledGimmicks.includes('tera')) {
+  if (allowGimmickShelf && enabledGimmicks.includes('tera') && stage >= 2) {
     const shardPicks = deterministicShuffle(TERA_SHARDS_CATALOG, `${seed}-tera`).slice(0, 2);
     for (const sh of shardPicks) {
       rareShelf.push({
@@ -349,27 +371,27 @@ export function buildReststopShopItems(
         itemKey: sh.id,
         nameZh: sh.nameZh,
         descZh: sh.descZh,
-        price: scalePrice(sh.price),
+        price: scalePrice(2600),
         isRare: true,
         meta: { gimmickKind: 'tera_shard', teraType: sh.type },
       });
     }
   }
 
-  if (enabledGimmicks.includes('dynamax')) {
+  if (allowGimmickShelf && enabledGimmicks.includes('dynamax') && stage >= 3) {
     rareShelf.push({
       id: 'gimmick_max_soup',
       category: 'gimmick_item',
       itemKey: 'max_soup',
       nameZh: '极巨汤',
       descZh: '赋予可超极巨化宝可梦超极巨化因子（极巨招式升级）',
-      price: scalePrice(1200),
+      price: scalePrice(4500),
       isRare: true,
       meta: { gimmickKind: 'max_soup' },
     });
   }
 
-  if (rareShopEnabled && stage >= 3) {
+  if (allowGimmickShelf && stage >= 5) {
     if (stage >= 6) {
       rareShelf.push({
         id: 'rare_master_ball',
@@ -387,16 +409,18 @@ export function buildReststopShopItems(
     }
   }
 
+  // BATTLE reststop: TMs + Stage-tiered Held Items + Gimmicks + Evo Stone (NO free heal)
   if (mode === 'BATTLE') {
     return [
-      healCenter,
       ...rareShelf,
+      ...(evoStoneItem ? [evoStoneItem] : []),
       ...tmPicks.slice(0, 4),
       ...heldPicks.slice(0, 3),
       ...baseMapped(coreHeals),
     ];
   }
 
+  // DAYCARE reststop: Free Heal + Evo Stone + Level Cap Training + Mints + Core Balls/Heals
   if (mode === 'DAYCARE') {
     return [
       healCenter,
@@ -408,6 +432,7 @@ export function buildReststopShopItems(
     ];
   }
 
+  // FULL reststop: Free Heal + All Shelves
   if (mode === 'FULL') {
     return [
       healCenter,
@@ -422,137 +447,10 @@ export function buildReststopShopItems(
     ];
   }
 
-  // Default: SHOP (Balls + Heals + Evo Stone + 4 Tactical Held Items)
+  // Default SHOP reststop: Core Balls + Core Heals + Tier-1 Held Items (NO free heal, NO T2/T3 competitive gear)
   return [
-    healCenter,
-    ...rareShelf,
-    ...(evoStoneItem ? [evoStoneItem] : []),
-    ...heldPicks.slice(0, 4),
+    ...shopHeldPicks.slice(0, 3),
     ...baseMapped(coreBalls),
     ...baseMapped(coreHeals),
   ];
-}
-
-export function buildSpecialNodeEvent(roomType: string): {
-  title: string;
-  desc: string;
-  options: NodeEventOption[];
-} {
-  if (roomType === 'DARK_DEAL') {
-    return {
-      title: '暗黑交易',
-      desc: '一位神秘商人向你伸出援手，但所有馈赠都标好了代价…',
-      options: [
-        {
-          id: 'dark_masterball',
-          label: '鲜血契约：换取大师球',
-          desc: '全队当前 HP 减少 35%，获得 1 颗大师球与 ₽800',
-          hpPercentDelta: -35,
-          moneyDelta: 800,
-          grantBall: { id: 'master-ball', count: 1 },
-        },
-        {
-          id: 'dark_lifeorb',
-          label: '禁忌武装：换取生命宝珠',
-          desc: '全队当前 HP 减少 25%，获得携带道具「生命宝珠」与 ₽600',
-          hpPercentDelta: -25,
-          moneyDelta: 600,
-          grantHeldItem: 'lifeorb',
-        },
-        {
-          id: 'dark_riches',
-          label: '高利悬赏：换取巨款',
-          desc: '全队当前 HP 减少 25%，获得 ₽1800',
-          hpPercentDelta: -25,
-          moneyDelta: 1800,
-        },
-        {
-          id: 'dark_leave',
-          label: '礼貌拒绝',
-          desc: '不接受交易，安全离开',
-        },
-      ],
-    };
-  }
-
-  if (roomType === 'LAB') {
-    return {
-      title: '野外研究实验室',
-      desc: '博士的助手正在整理实验宝可梦与补给箱，你可以挑选一项支援。',
-      options: [
-        {
-          id: 'lab_ralts',
-          label: '领养实验搭档：拉鲁拉丝',
-          desc: '获得一只拉鲁拉丝加入队伍（若满员则改为获得 2 颗高级球）',
-          grantSpeciesId: 'ralts',
-          grantBall: { id: 'ultra-ball', count: 2 },
-        },
-        {
-          id: 'lab_gible',
-          label: '领养实验搭档：圆陆鲨',
-          desc: '获得一只圆陆鲨加入队伍（若满员则改为获得 2 颗高级球）',
-          grantSpeciesId: 'gible',
-          grantBall: { id: 'ultra-ball', count: 2 },
-        },
-        {
-          id: 'lab_supply',
-          label: '领取补给箱',
-          desc: '获得 3 颗超级球与 2 瓶好伤药',
-          grantBall: { id: 'great-ball', count: 3 },
-          grantHeal: { id: 'super-potion', count: 2 },
-        },
-      ],
-    };
-  }
-
-  if (roomType === 'SIGN') {
-    return {
-      title: '神秘路标',
-      desc: '岔路口矗立着一块刻有历代冠军徽记的古老路标，附近藏着遗落的冒险补给。',
-      options: [
-        {
-          id: 'sign_sash',
-          label: '搜寻路标底座',
-          desc: '拾取一件携带道具「气势披带」与 2 颗先机球',
-          grantHeldItem: 'focussash',
-          grantBall: { id: 'quick-ball', count: 2 },
-        },
-        {
-          id: 'sign_camp',
-          label: '在树荫下短暂休整',
-          desc: '全队恢复 100% HP 与 PP，并获得 ₽600',
-          hpPercentDelta: 100,
-          moneyDelta: 600,
-        },
-      ],
-    };
-  }
-
-  // SHRINE fallback event
-  return {
-    title: '古老神殿',
-    desc: '静谧的神殿中涌动着治愈与祝福之力，请选择你的祈愿。',
-    options: [
-      {
-        id: 'shrine_heal',
-        label: '沐浴神殿圣泉',
-        desc: '全队恢复 100% HP 与 PP',
-        hpPercentDelta: 100,
-      },
-      {
-        id: 'shrine_leftovers',
-        label: '祈求守护圣物',
-        desc: '获得携带道具「吃剩的东西」与 1 瓶全复药',
-        grantHeldItem: 'leftovers',
-        grantHeal: { id: 'full-restore', count: 1 },
-      },
-      {
-        id: 'shrine_blessing',
-        label: '祈求财富与球具',
-        desc: '获得 ₽1000 与 2 颗高级球',
-        moneyDelta: 1000,
-        grantBall: { id: 'ultra-ball', count: 2 },
-      },
-    ],
-  };
 }

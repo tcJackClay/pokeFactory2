@@ -1,5 +1,5 @@
 import { Dex } from '@pkmn/dex';
-import type { Battle } from '@pkmn/sim';
+import type { Battle, Pokemon as SimPokemon } from '@pkmn/sim';
 import type { BattleGimmickId, BattleKind, DifficultyPreset } from '@rogue/shared';
 
 export interface EnemyAiContext {
@@ -7,6 +7,7 @@ export interface EnemyAiContext {
   stage?: number;
   isKeyTrainer?: boolean;
   enabledGimmicks?: BattleGimmickId[];
+  rng?: () => number;
 }
 
 /**
@@ -38,6 +39,125 @@ export function getTypeMultiplier(moveType: string, defenderTypes: readonly stri
   return mult;
 }
 
+const ATE_ABILITY_TYPE: Record<string, string> = {
+  aerilate: 'Flying',
+  pixilate: 'Fairy',
+  refrigerate: 'Ice',
+  galvanize: 'Electric',
+};
+
+/**
+ * Computes effective type multiplier accounting for attacker/defender abilities, held items,
+ * and special move overrides (Levitate, Water Absorb, Flash Fire, Wonder Guard, Air Balloon,
+ * Freeze-Dry, Thousand Arrows, Scrappy, Mold Breaker, -ate abilities, Thick Fat, etc.).
+ */
+export function computeEffectiveTypeMultiplier(
+  moveId: string,
+  baseMoveType: string,
+  attacker?: SimPokemon | null,
+  defender?: SimPokemon | null
+): number {
+  if (!defender) return 1;
+  const defenderTypes = defender.getTypes();
+  const atkAbility = (attacker?.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const defAbility = (defender.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const defItem = (defender.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const cleanMoveId = moveId.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+  // Attacker type-changing abilities
+  let moveType = baseMoveType;
+  if (atkAbility === 'normalize') {
+    moveType = 'Normal';
+  } else if (moveType === 'Normal' && ATE_ABILITY_TYPE[atkAbility]) {
+    moveType = ATE_ABILITY_TYPE[atkAbility];
+  } else if (atkAbility === 'liquidvoice') {
+    const dexMv = Dex.moves.get(cleanMoveId);
+    if (dexMv.flags?.sound) moveType = 'Water';
+  }
+
+  const ignoresDefAbility =
+    atkAbility === 'moldbreaker' ||
+    atkAbility === 'teravolt' ||
+    atkAbility === 'turboblaze' ||
+    cleanMoveId === 'sunsteelstrike' ||
+    cleanMoveId === 'moongeistbeam' ||
+    cleanMoveId === 'photongeyser';
+
+  const isGrounded =
+    defenderTypes.includes('Ground') ||
+    defItem === 'ironball' ||
+    Boolean((defender.volatiles as Record<string, unknown>)?.smackdown) ||
+    Boolean((defender.volatiles as Record<string, unknown>)?.ingrain);
+
+  // Special move type-chart overrides
+  if (cleanMoveId === 'thousandarrows' && moveType === 'Ground') {
+    let mult = 1;
+    for (const dt of defenderTypes) {
+      if (dt === 'Flying') continue; // Hits Flying neutrally
+      mult *= getTypeMultiplier('Ground', [dt]);
+    }
+    return mult;
+  }
+
+  let mult = 1;
+  for (const dt of defenderTypes) {
+    if (cleanMoveId === 'freezedry' && dt === 'Water') {
+      mult *= 2;
+      continue;
+    }
+    if ((atkAbility === 'scrappy' || atkAbility === 'mindseye') && dt === 'Ghost' && (moveType === 'Normal' || moveType === 'Fighting')) {
+      continue;
+    }
+    mult *= getTypeMultiplier(moveType, [dt]);
+  }
+
+  if (mult === 0) return 0;
+
+  // Defender held-item immunities
+  if (moveType === 'Ground' && defItem === 'airballoon' && !isGrounded && cleanMoveId !== 'thousandarrows') {
+    return 0;
+  }
+
+  // Defender ability immunities / modifiers (unless ignored by Mold Breaker)
+  if (!ignoresDefAbility) {
+    if (moveType === 'Ground' && (defAbility === 'levitate' || defAbility === 'eartheater') && !isGrounded && cleanMoveId !== 'thousandarrows') {
+      return 0;
+    }
+    if (moveType === 'Water' && (defAbility === 'waterabsorb' || defAbility === 'stormdrain' || defAbility === 'dryskin')) {
+      return 0;
+    }
+    if (moveType === 'Electric' && (defAbility === 'voltabsorb' || defAbility === 'lightningrod' || defAbility === 'motordrive')) {
+      return 0;
+    }
+    if (moveType === 'Fire' && (defAbility === 'flashfire' || defAbility === 'wellbakedbody')) {
+      return 0;
+    }
+    if (moveType === 'Grass' && defAbility === 'sapsipper') {
+      return 0;
+    }
+    if (defAbility === 'wonderguard' && mult <= 1) {
+      return 0;
+    }
+    if (defAbility === 'thickfat' && (moveType === 'Fire' || moveType === 'Ice')) {
+      mult *= 0.5;
+    }
+    if (defAbility === 'heatproof' && moveType === 'Fire') {
+      mult *= 0.5;
+    }
+    if (defAbility === 'dryskin' && moveType === 'Fire') {
+      mult *= 1.25;
+    }
+    if (defAbility === 'fluffy' && moveType === 'Fire') {
+      mult *= 2;
+    }
+    if (defAbility === 'waterbubble' && moveType === 'Fire') {
+      mult *= 0.5;
+    }
+  }
+
+  return mult;
+}
+
 interface SimActiveMoveReq {
   id: string;
   target?: string;
@@ -49,6 +169,7 @@ function needsExplicitTarget(moveTarget?: string): boolean {
     moveTarget === 'normal' ||
     moveTarget === 'any' ||
     moveTarget === 'adjacentFoe' ||
+    moveTarget === 'adjacentAlly' ||
     moveTarget === 'adjacentAllyOrSelf'
   );
 }
@@ -82,15 +203,18 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
         active?: Array<{
           moves: SimActiveMoveReq[];
           trapped?: boolean;
+          maybeTrapped?: boolean;
           canMegaEvo?: boolean;
-          canZMove?: Array<{ move: string; target: string } | null>;
+          canZMove?: Array<{ move: string; target?: string } | null>;
           canDynamax?: boolean;
+          maxMoves?: { maxMoves: Array<{ move: string; target?: string; disabled?: boolean }> };
         } | null>;
         side?: { pokemon: Array<{ active: boolean; condition: string }> };
       }
     | undefined;
 
   if (!req) return 'default';
+  const rand = aiCtx?.rng ?? Math.random;
 
   const isDoubles = battle.p2.active.length > 1;
   const smartSwitch =
@@ -142,6 +266,9 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
   if (activeReqs.length === 0) return 'default';
 
   const choices: string[] = [];
+  let usedMegaThisTurn = false;
+  let usedZThisTurn = false;
+  let usedDmaxThisTurn = false;
 
   for (let activeIdx = 0; activeIdx < activeReqs.length; activeIdx++) {
     const slotReq = activeReqs[activeIdx];
@@ -160,7 +287,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       continue;
     }
 
-    const targetEntry = livingPlayerSlots[Math.floor(Math.random() * Math.max(1, livingPlayerSlots.length))];
+    const targetEntry = livingPlayerSlots[Math.floor(rand() * Math.max(1, livingPlayerSlots.length))];
     const targetSlot = targetEntry?.slot ?? 1;
     const defenderTypes = targetEntry?.p ? targetEntry.p.getTypes() : ['Normal'];
     const attackerTypes = enemyActive.getTypes();
@@ -174,6 +301,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       smartSwitch &&
       !isDoubles &&
       !slotReq.trapped &&
+      !slotReq.maybeTrapped &&
       positiveBoostTotal < 2 &&
       battle.turn > 1 &&
       battle.turn % 2 === 0 &&
@@ -184,7 +312,9 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
         0,
         ...legal.map((c) => {
           const md = Dex.moves.get(c.m.id);
-          return md.category === 'Status' ? 0.5 : getTypeMultiplier(md.type, defenderTypes);
+          return md.category === 'Status'
+            ? 0.5
+            : computeEffectiveTypeMultiplier(md.id, md.type, enemyActive, targetEntry?.p);
         })
       );
       if (myThreatTaken >= 2 && myBestEff <= 1) {
@@ -210,12 +340,12 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
 
     let picked = legal[0];
     if (kind === 'WILD') {
-      picked = legal[Math.floor(Math.random() * legal.length)];
+      picked = legal[Math.floor(rand() * legal.length)];
     } else {
       let bestScore = -1;
       for (const candidate of legal) {
         const moveData = Dex.moves.get(candidate.m.id);
-        const noise = kind === 'BOSS' ? Math.random() * 5 : Math.random() * 15;
+        const noise = kind === 'BOSS' ? rand() * 5 : rand() * 15;
         let score: number;
         if (moveData.category === 'Status') {
           // Status moves (Swords Dance, Calm Mind, Recover, Thunder Wave) should NOT be zeroed by defender type immunity
@@ -224,7 +354,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
           const baseStatusScore = isStatusInflicting && targetAlreadyStatused ? 5 : 42;
           score = baseStatusScore + noise;
         } else {
-          const eff = getTypeMultiplier(moveData.type, defenderTypes);
+          const eff = computeEffectiveTypeMultiplier(moveData.id, moveData.type, enemyActive, targetEntry?.p);
           const stab = attackerTypes.includes(moveData.type) ? 1.5 : 1.0;
           const power = moveData.basePower || 40;
           score = power * eff * stab + noise;
@@ -239,24 +369,48 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
     let gimmickSuffix = '';
     const allowedGimmicks = aiCtx?.enabledGimmicks ?? [];
     if (kind !== 'WILD' && allowedGimmicks.length > 0) {
-      if (allowedGimmicks.includes('mega') && slotReq.canMegaEvo) {
+      if (allowedGimmicks.includes('mega') && slotReq.canMegaEvo && !usedMegaThisTurn) {
         gimmickSuffix = ' mega';
-      } else if (allowedGimmicks.includes('zmove') && slotReq.canZMove?.[picked.slot - 1]) {
+        usedMegaThisTurn = true;
+      } else if (allowedGimmicks.includes('zmove') && slotReq.canZMove?.[picked.slot - 1] && !usedZThisTurn) {
         gimmickSuffix = ' zmove';
+        usedZThisTurn = true;
       } else if (
         allowedGimmicks.includes('dynamax') &&
         slotReq.canDynamax &&
+        !usedDmaxThisTurn &&
         (kind === 'BOSS' || aiCtx?.isKeyTrainer)
       ) {
         const livingEnemies = battle.p2.pokemon.filter((p) => !p.fainted).length;
         if (livingEnemies <= 2 || enemyActive.hp <= enemyActive.maxhp * 0.75) {
           gimmickSuffix = ' dynamax';
+          usedDmaxThisTurn = true;
         }
       }
     }
 
-    if (isDoubles && needsExplicitTarget(picked.m.target)) {
-      choices.push(`move ${picked.slot} ${targetSlot}${gimmickSuffix}`);
+    const isAlreadyDmax = Boolean((enemyActive.volatiles as Record<string, unknown>)?.dynamax);
+    let effectiveTarget: string | undefined = picked.m.target;
+    if ((gimmickSuffix === ' dynamax' || isAlreadyDmax) && slotReq.maxMoves?.maxMoves?.[picked.slot - 1]) {
+      effectiveTarget = slotReq.maxMoves.maxMoves[picked.slot - 1]?.target;
+    } else if (gimmickSuffix === ' zmove' && slotReq.canZMove?.[picked.slot - 1]) {
+      effectiveTarget = slotReq.canZMove[picked.slot - 1]?.target;
+    }
+
+    if (isDoubles && effectiveTarget && needsExplicitTarget(effectiveTarget)) {
+      if (effectiveTarget === 'adjacentAlly') {
+        const allyIdx = activeIdx === 0 ? 1 : 0;
+        const allyMon = battle.p2.active[allyIdx];
+        if (allyMon && !allyMon.fainted) {
+          choices.push(`move ${picked.slot} -${allyIdx + 1}${gimmickSuffix}`);
+        } else {
+          choices.push(`move ${picked.slot}${gimmickSuffix}`);
+        }
+      } else if (effectiveTarget === 'adjacentAllyOrSelf') {
+        choices.push(`move ${picked.slot} -${activeIdx + 1}${gimmickSuffix}`);
+      } else {
+        choices.push(`move ${picked.slot} +${targetSlot}${gimmickSuffix}`);
+      }
     } else {
       choices.push(`move ${picked.slot}${gimmickSuffix}`);
     }

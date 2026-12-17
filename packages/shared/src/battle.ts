@@ -160,7 +160,8 @@ export interface BattleMoveChoice {
   disabled: boolean;
   priority?: number;
   isStab?: boolean;
-  effectiveness?: number; // 0, 0.25, 0.5, 1, 2, 4 against current enemy
+  effectiveness?: number; // 0, 0.25, 0.5, 1, 2, 4 against primary enemy
+  effectivenessByTarget?: Record<number, number>; // 1-based foe slot -> effectiveness (for doubles targeting)
 }
 
 export interface BattlePartyMemberView {
@@ -192,6 +193,8 @@ export interface BattleSnapshot {
   enemyName: string;
   outcome: BattleOutcome;
   forceSwitch: boolean;
+  trapped?: boolean;
+  pendingSwitchUids?: string[];
   canCatch: boolean;
   canRun: boolean;
   weather: string;

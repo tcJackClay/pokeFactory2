@@ -12,11 +12,13 @@ interface CatchingContestViewProps {
   run: RunState;
   contestData: CatchingContestData;
   onFinishContest: (payload: {
-    outcome: 'CAUGHT' | 'EVENT_DONE' | 'LOSE';
+    outcome: 'CAUGHT' | 'WIN' | 'FLED' | 'EVENT_DONE' | 'LOSE';
     party: RunState['party'];
     bag: RunBag;
     moneyDelta: number;
     caughtMon?: RunState['party'][number] | null;
+    faintedInBattle?: number;
+    contestWonPrize?: boolean;
   }) => void;
 }
 
@@ -33,11 +35,13 @@ export function CatchingContestView({
     score: number;
     wonPrize: boolean;
     payload: {
-      outcome: 'CAUGHT' | 'EVENT_DONE';
+      outcome: 'CAUGHT' | 'WIN' | 'FLED' | 'EVENT_DONE';
       party: RunState['party'];
       bag: RunBag;
       moneyDelta: number;
       caughtMon?: RunState['party'][number] | null;
+      faintedInBattle?: number;
+      contestWonPrize?: boolean;
     };
   } | null>(null);
 
@@ -57,12 +61,20 @@ export function CatchingContestView({
     };
 
     const handleContestBattleEnd = (result: BattleFinishPayload) => {
+      // Preserve player's real Poké Balls while keeping post-battle heals & heldItems restoration!
+      const mergedBag: RunBag = {
+        ...result.bag,
+        balls: structuredClone(run.bag.balls),
+      };
+
       if (result.outcome === 'LOSE') {
         onFinishContest({
           outcome: 'LOSE',
           party: result.syncedParty,
-          bag: { ...run.bag, heals: result.bag.heals },
+          bag: mergedBag,
           moneyDelta: 0,
+          faintedInBattle: result.faintedInBattle,
+          contestWonPrize: false,
         });
         return;
       }
@@ -72,6 +84,9 @@ export function CatchingContestView({
         const shinyBonus = result.caughtMon.shiny ? 120 : 0;
         const totalScore = selectedCandidate.bst + result.caughtMon.level * 4 + themeBonus + shinyBonus;
         const wonPrize = totalScore >= contestData.targetScore;
+        const prizeMoney = wonPrize
+          ? Math.round(550 + run.stage * 100)
+          : Math.round(150 + run.stage * 25);
         if (wonPrize) battleAudio.playCaptureSuccess();
 
         setScoreSummary({
@@ -79,11 +94,13 @@ export function CatchingContestView({
           score: totalScore,
           wonPrize,
           payload: {
-            outcome: wonPrize ? 'CAUGHT' : 'EVENT_DONE',
+            outcome: 'CAUGHT',
             party: result.syncedParty,
-            bag: { ...run.bag, heals: result.bag.heals },
-            moneyDelta: wonPrize ? 900 : 250,
+            bag: mergedBag,
+            moneyDelta: prizeMoney,
             caughtMon: result.caughtMon,
+            faintedInBattle: result.faintedInBattle,
+            contestWonPrize: wonPrize,
           },
         });
       } else {
@@ -92,10 +109,12 @@ export function CatchingContestView({
           score: 0,
           wonPrize: false,
           payload: {
-            outcome: 'EVENT_DONE',
+            outcome: result.outcome === 'WIN' ? 'WIN' : 'FLED',
             party: result.syncedParty,
-            bag: { ...run.bag, heals: result.bag.heals },
-            moneyDelta: 150,
+            bag: mergedBag,
+            moneyDelta: Math.round(100 + run.stage * 20),
+            faintedInBattle: result.faintedInBattle,
+            contestWonPrize: false,
           },
         });
       }
@@ -127,6 +146,7 @@ export function CatchingContestView({
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
+          wildCaptureBonusMult: run.wildCaptureBonusMult,
           battleSeed: `${run.seed}-contest-${selectedCandidate.mon.speciesId}`,
           expAll: run.configLab?.expAll ?? true,
         }}
@@ -162,7 +182,7 @@ export function CatchingContestView({
           </div>
           <p className="text-xs font-black text-[#14998c]">
             {scoreSummary.wonPrize
-              ? '携带物 ×1 · +₽900'
+              ? `携带物 ×1 · +₽${scoreSummary.payload.moneyDelta}`
               : `+₽${scoreSummary.payload.moneyDelta}`}
           </p>
         </div>

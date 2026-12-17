@@ -27,7 +27,7 @@ import type {
   RogueMonInstance,
   RunBag,
 } from '@rogue/shared';
-import { chooseEnemyAction, getTypeMultiplier } from './ai.js';
+import { chooseEnemyAction, computeEffectiveTypeMultiplier } from './ai.js';
 import { calculateCaptureAttempt } from './capture.js';
 import { applyExpGain, calculateDefeatExp } from './experience.js';
 import { applyPostTrainerNatureEvGain, expForLevel, toShowdownSet } from './monFactory.js';
@@ -108,6 +108,28 @@ const HELD_ITEM_ZH: Record<string, string> = {
   expertbelt: '达人带',
   weaknesspolicy: '弱点保险',
   heavydutyboots: '厚底靴',
+  safetygoggles: '防尘护目镜',
+  shellbell: '贝壳之铃',
+  widelens: '广角镜',
+  quickclaw: '先制之爪',
+  charcoal: '木炭',
+  mysticwater: '神秘水滴',
+  miracleseed: '奇迹种子',
+  magnet: '磁铁',
+  nevermeltice: '不融冰',
+  blackbelt: '黑带',
+  poisonbarb: '毒针',
+  softsand: '柔软沙子',
+  sharpbeak: '锐利鸟嘴',
+  twistedspoon: '弯曲的汤匙',
+  silverpowder: '银粉',
+  hardstone: '硬石头',
+  spelltag: '诅咒之符',
+  dragonfang: '龙之牙',
+  blackglasses: '黑色眼镜',
+  metalcoat: '金属膜',
+  silkscarf: '丝绸围巾',
+  pixieplate: '妖精石板',
   sitrusberry: '文柚果',
   lumberry: '木子果',
   blacksludge: '黑色污泥',
@@ -163,7 +185,38 @@ const STATUS_ZH: Record<string, string> = {
 };
 
 function moveNeedsTarget(target?: string): boolean {
-  return target === 'normal' || target === 'any' || target === 'adjacentFoe' || target === 'adjacentAllyOrSelf';
+  return (
+    target === 'normal' ||
+    target === 'any' ||
+    target === 'adjacentFoe' ||
+    target === 'adjacentAlly' ||
+    target === 'adjacentAllyOrSelf'
+  );
+}
+
+function createDeterministicRng(seedStr: string): () => number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < seedStr.length; i++) {
+    h ^= seedStr.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  let state = (h >>> 0) || 0x9e3779b9;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function deriveShowdownSeed(seedStr: string): [number, number, number, number] {
+  const rng = createDeterministicRng(`sd:${seedStr}`);
+  return [
+    Math.floor(rng() * 65536),
+    Math.floor(rng() * 65536),
+    Math.floor(rng() * 65536),
+    Math.floor(rng() * 65536),
+  ];
 }
 
 export class RogueBattleSession {
@@ -193,12 +246,15 @@ export class RogueBattleSession {
   private teraMap = new Map<SimPokemon, { teraType: string; originalTypes: string[] }>();
   private playerTeraMonUid: string | null = null;
   private enemyUsedTera = false;
+  private battleRng: () => number;
 
   constructor(playerParty: RogueMonInstance[], enemyParty: RogueMonInstance[], config: BattleConfig) {
     this.originalOrderUids = playerParty.map((m) => m.uid);
     this.playerParty = structuredClone(playerParty);
     this.enemyParty = structuredClone(enemyParty);
     this.config = config;
+    const effectiveSeed = config.battleSeed || `${config.enemyName}:${this.enemyParty[0]?.uid ?? ''}`;
+    this.battleRng = config.battleSeed ? createDeterministicRng(`battle:${effectiveSeed}`) : Math.random;
 
     // Ensure living mons are placed at front so Showdown leads with healthy mons
     const alive = this.playerParty.filter((m) => m.currentHp > 0);
@@ -212,6 +268,7 @@ export class RogueBattleSession {
 
     this.battle = new Battle({
       formatid: formatId as never,
+      ...(config.battleSeed ? { seed: deriveShowdownSeed(config.battleSeed) as never } : {}),
       p1: {
         name: 'Player',
         team: this.playerParty.map(toShowdownSet) as never,
@@ -272,7 +329,9 @@ export class RogueBattleSession {
     }
     this.enabledBattleGimmicks = activeGimmicks;
 
-    // Install authentic Gen 9 Terastallization STAB hook (2.0x matching original+Tera, 1.5x original & new Tera type)
+    // Install authentic Gen 9 Terastallization STAB & SwitchIn persistence hooks:
+    // @pkmn/sim@0.1.0 uses ModifyMove (move.forceSTAB / move.stab) instead of ModifySTAB,
+    // and clearVolatile() on switch-out resets types unless restored on SwitchIn.
     if (this.enabledBattleGimmicks.includes('tera')) {
       const origRunEvent = this.battle.runEvent.bind(this.battle);
       const teraMapRef = this.teraMap;
@@ -285,6 +344,12 @@ export class RogueBattleSession {
         onEffect?: unknown,
         fastExit?: unknown
       ) => {
+        if (eventid === 'SwitchIn' && target) {
+          const info = teraMapRef.get(target as SimPokemon);
+          if (info) {
+            (target as SimPokemon).setType(info.teraType, true);
+          }
+        }
         const res = origRunEvent(
           eventid,
           target as never,
@@ -294,15 +359,18 @@ export class RogueBattleSession {
           onEffect as never,
           fastExit as never
         );
-        if (eventid === 'ModifySTAB' && target && sourceEffect?.type) {
+        if (eventid === 'ModifyMove' && target && relayVar && typeof relayVar === 'object') {
           const info = teraMapRef.get(target as SimPokemon);
-          if (info) {
-            const mvType = sourceEffect.type;
-            if (mvType === info.teraType && info.originalTypes.includes(info.teraType)) {
-              return 2;
-            }
-            if (mvType === info.teraType || info.originalTypes.includes(mvType)) {
-              return Math.max(typeof res === 'number' ? res : 1, 1.5);
+          const mv = relayVar as { type?: string; category?: string; forceSTAB?: boolean; stab?: number };
+          if (info && mv.type && mv.category !== 'Status') {
+            if (mv.type === info.teraType && info.originalTypes.includes(info.teraType)) {
+              mv.forceSTAB = true;
+              mv.stab = 2;
+            } else if (mv.type === info.teraType || info.originalTypes.includes(mv.type)) {
+              mv.forceSTAB = true;
+              if (!mv.stab || mv.stab < 1.5) {
+                mv.stab = 1.5;
+              }
             }
           }
         }
@@ -311,6 +379,15 @@ export class RogueBattleSession {
     }
 
     this.injectInitialPartyState();
+    // Refresh Showdown's initial move request after injecting persisted PP/HP/fainted state
+    // so a Pokémon entering battle with 0 PP immediately receives Struggle instead of deadlocking!
+    if (!this.battle.ended && this.battle.p1.activeRequest) {
+      try {
+        this.battle.makeRequest('move');
+      } catch {
+        // ignore if battle already ended or awaiting switch
+      }
+    }
     // Authentic Emerald Rogue Boss Opening Weather / Terrain (rogue_trainers.c:295-319)
     if (config.initialWeather) {
       try {
@@ -352,7 +429,10 @@ export class RogueBattleSession {
         envNameMap[config.initialWeather ?? ''] ??
         envNameMap[config.initialTerrain ?? ''] ??
         '特殊场地';
-      this.appendLog(`道馆领域展开：${envZh}生效！`, 'system');
+      this.appendLog(
+        config.kind === 'BOSS' ? `道馆领域展开：${envZh}生效！` : `环境天气：${envZh}生效！`,
+        'system'
+      );
     }
     if (this.dynamaxTeraNotice) {
       this.appendLog(`⚡ ${this.dynamaxTeraNotice}`, 'system');
@@ -375,6 +455,7 @@ export class RogueBattleSession {
   }
 
   private injectInitialPartyState() {
+    let preFaintedCount = 0;
     for (const simMon of this.battle.p1.pokemon) {
       const src = this.p1SimToMon.get(simMon);
       if (!simMon || !src) continue;
@@ -386,6 +467,7 @@ export class RogueBattleSession {
         simMon.fainted = true;
         simMon.status = 'fnt' as never;
         this.preBattleFaintedSims.add(simMon);
+        preFaintedCount += 1;
       } else {
         simMon.hp = Math.min(baseMaxHp, src.currentHp);
         if (src.status) {
@@ -393,15 +475,50 @@ export class RogueBattleSession {
         }
       }
 
+      // Override @pkmn/sim's automatic 8/5 (1.6x) PP-Max inflation back to authentic base PP
       for (let mIdx = 0; mIdx < simMon.moveSlots.length; mIdx++) {
         const slot = simMon.moveSlots[mIdx];
         const srcMove = src.moves[mIdx];
         if (slot && srcMove) {
+          const dexMv = Dex.moves.get(slot.id);
+          const trueMaxPp =
+            dexMv.exists && dexMv.pp > 0
+              ? Math.min(srcMove.maxPp > 0 ? srcMove.maxPp : dexMv.pp, Math.round(dexMv.pp * 1.6))
+              : srcMove.maxPp > 0
+                ? srcMove.maxPp
+                : slot.maxpp;
+          // If old saved mon already had Showdown 1.6x inflated maxPp, normalize back to base PP
+          const normalizedMaxPp =
+            dexMv.exists && dexMv.pp > 0 && srcMove.maxPp === Math.floor((dexMv.pp * 8) / 5)
+              ? dexMv.pp
+              : trueMaxPp;
           const isFull = srcMove.pp >= srcMove.maxPp;
-          slot.pp = isFull ? slot.maxpp : Math.max(0, Math.min(slot.maxpp, srcMove.pp));
-          srcMove.maxPp = slot.maxpp;
+          slot.maxpp = normalizedMaxPp;
+          slot.pp = isFull ? normalizedMaxPp : Math.max(0, Math.min(normalizedMaxPp, srcMove.pp));
+          srcMove.maxPp = normalizedMaxPp;
           srcMove.pp = slot.pp;
         }
+      }
+    }
+    if (preFaintedCount > 0) {
+      this.battle.p1.pokemonLeft = Math.max(0, this.battle.p1.pokemon.length - preFaintedCount);
+    }
+
+    // Also normalize enemy PP so foes don't get free 1.6x PP Max
+    for (const simMon of this.battle.p2.pokemon) {
+      const src = this.p2SimToMon.get(simMon);
+      for (let mIdx = 0; mIdx < simMon.moveSlots.length; mIdx++) {
+        const slot = simMon.moveSlots[mIdx];
+        const srcMove = src?.moves[mIdx];
+        const dexMv = Dex.moves.get(slot.id);
+        const trueMaxPp =
+          dexMv.exists && dexMv.pp > 0
+            ? dexMv.pp
+            : srcMove?.maxPp && srcMove.maxPp > 0
+              ? srcMove.maxPp
+              : slot.maxpp;
+        slot.maxpp = trueMaxPp;
+        slot.pp = Math.min(trueMaxPp, slot.pp);
       }
     }
   }
@@ -620,7 +737,7 @@ export class RogueBattleSession {
               this.appendLog(`💡 ${zhName} 想要学习 ${getMoveZh(mvId, mvId)}（战后可替换招式）！`, 'exp');
             }
           }
-          if (res.canEvolveTo) {
+          if (res.canEvolveTo && !this.config.activeCurses?.includes('curse_everstone')) {
             this.appendLog(`✨ ${zhName} 看起来可以进化了（战后可进化）！`, 'exp');
           }
         }
@@ -631,8 +748,13 @@ export class RogueBattleSession {
     if (this.battle.ended && this.outcome === 'ONGOING') {
       if (this.battle.winner === 'Player') {
         this.outcome = 'WIN';
+        const stage = Math.max(0, this.config.stage ?? 0);
         const baseMoney =
-          this.config.kind === 'BOSS' ? 1500 : this.config.kind === 'TRAINER' ? 500 : 120;
+          this.config.kind === 'BOSS'
+            ? 1100 + stage * 160
+            : this.config.kind === 'TRAINER'
+              ? 350 + stage * 55
+              : 70 + stage * 15;
         let bonusPct = 0;
         if (this.config.activeCharms?.includes('charm_bounty')) bonusPct += 50;
         if (this.config.activeCurses?.includes('curse_party_limit')) bonusPct += 30;
@@ -659,40 +781,99 @@ export class RogueBattleSession {
 
   private executeEnemyFreeTurn() {
     if (this.outcome !== 'ONGOING' || this.battle.ended) return;
-    const enemyActive = this.battle.p2.active.find((p) => p && !p.fainted);
-    const playerActive = this.battle.p1.active.find((p) => p && !p.fainted);
-    if (!enemyActive || !playerActive) return;
+    const livingEnemies = this.battle.p2.active.filter((p) => p && !p.fainted);
+    if (livingEnemies.length === 0) return;
 
-    const enemyChoice = chooseEnemyAction(this.battle, this.config.kind, {
+    const enemyChoiceStr = chooseEnemyAction(this.battle, this.config.kind, {
       difficulty: this.config.difficulty,
       stage: this.config.stage,
       isKeyTrainer: this.config.kind === 'BOSS',
+      rng: this.battleRng,
     });
-    const match = /^move\s+(\d+)/.exec(enemyChoice);
-    const moveIdx = match ? Number(match[1]) - 1 : 0;
-    const slot = enemyActive.moveSlots[moveIdx] ?? enemyActive.moveSlots[0];
-    if (!slot) return;
+    const enemyTokens = enemyChoiceStr.split(',').map((s) => s.trim());
 
-    const move = this.battle.dex.getActiveMove(slot.id);
-    if (typeof slot.pp === 'number' && slot.pp > 0) {
-      slot.pp -= 1;
+    for (let idx = 0; idx < this.battle.p2.active.length; idx++) {
+      const enemyActive = this.battle.p2.active[idx];
+      if (!enemyActive || enemyActive.fainted) continue;
+      const livingPlayers = this.battle.p1.active.filter((p) => p && !p.fainted);
+      if (livingPlayers.length === 0) break;
+
+      const token = enemyTokens[idx] ?? enemyTokens[0] ?? 'move 1';
+      const match = /^move\s+(\d+)/.exec(token);
+      const moveIdx = match ? Number(match[1]) - 1 : 0;
+      const slot = enemyActive.moveSlots[moveIdx] ?? enemyActive.moveSlots[0];
+      if (!slot) continue;
+
+      const targetMatch = /\+?(\d+)$/.exec(token.replace(/\s+(mega|zmove|dynamax)$/i, ''));
+      const targetSlotIdx = targetMatch ? Number(targetMatch[1]) - 1 : 0;
+      const playerTarget =
+        (this.battle.p1.active[targetSlotIdx] && !this.battle.p1.active[targetSlotIdx].fainted
+          ? this.battle.p1.active[targetSlotIdx]
+          : livingPlayers[0]) ?? livingPlayers[0];
+
+      const move = this.battle.dex.getActiveMove(slot.id);
+      // Respect Sleep / Freeze / Paralysis / Flinch / Confusion via Showdown BeforeMove event
+      const canAct = this.battle.runEvent('BeforeMove', enemyActive, playerTarget, move);
+      if (!canAct) {
+        const enemyZh = getSpeciesZh(enemyActive.species.id, enemyActive.name);
+        this.appendLog(`敌方 ${enemyZh} 因异常状态无法行动！`, 'status');
+        continue;
+      }
+
+      if (typeof slot.pp === 'number' && slot.pp > 0) {
+        slot.pp -= 1;
+      }
+      this.battle.useMove(move, enemyActive, playerTarget);
+      this.battle.checkFainted();
+      this.battle.faintMessages();
+      if (this.battle.ended) break;
     }
-    this.battle.useMove(move, enemyActive, playerActive);
-    this.battle.checkFainted();
-    this.battle.faintMessages();
+
     this.battle.turn += 1;
 
-    // If the free attack KO'd our active mon, synchronize Showdown's request state so it never soft-locks
-    if (playerActive.fainted) {
-      const hasLivingBench = this.battle.p1.pokemon.some((p) => !p.fainted && !p.isActive);
-      const anyLivingPlayer = this.battle.p1.pokemon.some((p) => !p.fainted);
-      if (!anyLivingPlayer) {
+    // Handle enemy self-KO (recoil / explosion / Life Orb) so battle never soft-locks
+    const anyLivingEnemy = this.battle.p2.pokemon.some((p) => !p.fainted);
+    const anyLivingPlayer = this.battle.p1.pokemon.some((p) => !p.fainted);
+
+    if (!anyLivingEnemy && anyLivingPlayer) {
+      try {
+        this.battle.win('p1');
+      } catch {
+        this.outcome = 'WIN';
+      }
+    } else if (!anyLivingPlayer) {
+      try {
+        this.battle.win('p2');
+      } catch {
         this.outcome = 'LOSE';
-      } else if (hasLivingBench) {
+      }
+    } else {
+      // If any active enemy fainted and has bench, bring in replacement
+      const needEnemySwitch = this.battle.p2.active.some((p) => p && p.fainted);
+      const hasEnemyBench = this.battle.p2.pokemon.some((p) => !p.fainted && !p.isActive);
+      const needPlayerSwitch = this.battle.p1.active.some((p) => p && p.fainted);
+      const hasPlayerBench = this.battle.p1.pokemon.some((p) => !p.fainted && !p.isActive);
+      if ((needPlayerSwitch && hasPlayerBench) || (needEnemySwitch && hasEnemyBench)) {
         try {
           this.battle.makeRequest('switch');
         } catch {
-          // Fallback: force direct switch request shape if Showdown already queued one
+          // ignore if Showdown already queued switch request
+        }
+        // Auto-resolve enemy-only force switch if player doesn't need to switch
+        const r1 = this.battle.p1.activeRequest as { wait?: boolean } | undefined;
+        const r2 = this.battle.p2.activeRequest as { forceSwitch?: boolean[] } | undefined;
+        if (r1?.wait && r2?.forceSwitch) {
+          const p2Switch = chooseEnemyAction(this.battle, this.config.kind, {
+            difficulty: this.config.difficulty,
+            stage: this.config.stage,
+            isKeyTrainer: this.config.kind === 'BOSS',
+            rng: this.battleRng,
+          });
+          try {
+            this.battle.makeChoices('', p2Switch);
+          } catch {
+            // ignore
+          }
         }
       }
     }
@@ -731,7 +912,15 @@ export class RogueBattleSession {
     const req2 = this.battle.p2.activeRequest as { forceSwitch?: boolean[]; wait?: boolean } | undefined;
 
     if (req1?.forceSwitch && req2?.wait) {
-      this.battle.makeChoices(p1ChoiceStr, '');
+      try {
+        this.battle.makeChoices(p1ChoiceStr, '');
+      } catch {
+        try {
+          this.battle.makeChoices('default', '');
+        } catch {
+          // recover gracefully without crashing UI
+        }
+      }
     } else {
       // Plan A: enemies only use Battle Gimmicks when player explicitly enabled the high-bounty toggle
       const enemyAllowedGimmicks = this.config.enemyGimmicksEnabled ? this.enabledBattleGimmicks : [];
@@ -753,8 +942,22 @@ export class RogueBattleSession {
         stage: this.config.stage,
         isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
         enabledGimmicks: enemyAllowedGimmicks,
+        rng: this.battleRng,
       });
-      this.battle.makeChoices(p1ChoiceStr, p2Choice);
+      try {
+        this.battle.makeChoices(p1ChoiceStr, p2Choice);
+      } catch {
+        // Fallback: retry with Showdown-safe default on whichever side rejected the choice
+        try {
+          this.battle.makeChoices(p1ChoiceStr, 'default');
+        } catch {
+          try {
+            this.battle.makeChoices('default', 'default');
+          } catch {
+            // keep battle state intact
+          }
+        }
+      }
     }
 
     this.pendingDoublesChoices = [];
@@ -768,8 +971,17 @@ export class RogueBattleSession {
           difficulty: this.config.difficulty,
           stage: this.config.stage,
           isKeyTrainer: this.config.kind === 'BOSS',
+          rng: this.battleRng,
         });
-        this.battle.makeChoices('', p2Switch);
+        try {
+          this.battle.makeChoices('', p2Switch);
+        } catch {
+          try {
+            this.battle.makeChoices('', 'default');
+          } catch {
+            break;
+          }
+        }
         safety++;
       } else {
         break;
@@ -825,6 +1037,7 @@ export class RogueBattleSession {
         charmMultiplier:
           (this.config.activeCharms?.includes('charm_catching') ? 1.8 : 1.0) *
           (this.config.wildCaptureBonusMult ?? 1.0),
+        rng: this.battleRng,
       });
 
       this.appendLog(`投出了 ${attempt.ballNameZh}！`, 'capture');
@@ -843,7 +1056,7 @@ export class RogueBattleSession {
 
         this.caughtMon = caught;
         this.outcome = 'CAUGHT';
-        this.moneyReward = 150;
+        this.moneyReward = 90 + Math.max(0, this.config.stage ?? 0) * 15;
         this.appendLog(`✨ 摇晃了 3 次——成功收服了 ${enemyZh}！`, 'capture');
         this.syncAndCheckEnemyDefeats();
         return this.getSnapshot();
@@ -879,7 +1092,9 @@ export class RogueBattleSession {
         }
         simMon.fainted = false;
         simMon.status = '' as never;
-        simMon.hp = Math.max(1, Math.floor(simMon.maxhp / 2));
+        const baseMaxHp = (simMon as unknown as { baseMaxhp?: number }).baseMaxhp ?? simMon.maxhp;
+        simMon.hp = Math.max(1, Math.floor(baseMaxHp / 2));
+        this.battle.p1.pokemonLeft = this.battle.p1.pokemon.filter((p) => !p.fainted).length;
         this.appendLog(
           `使用了 ${item.nameZh}，${getSpeciesZh(simMon.species.id, simMon.name)} 重新恢复了战斗能力！`,
           'status'
@@ -969,7 +1184,13 @@ export class RogueBattleSession {
     const req = this.battle.p1.activeRequest as
       | {
           forceSwitch?: boolean[];
-          active?: Array<{ moves: Array<{ id: string; target?: string }> } | null>;
+          active?: Array<{
+            moves: Array<{ id: string; target?: string }>;
+            trapped?: boolean;
+            maybeTrapped?: boolean;
+            canZMove?: Array<{ move: string; target?: string } | null>;
+            maxMoves?: { maxMoves: Array<{ move: string; target?: string; disabled?: boolean }> };
+          } | null>;
         }
       | undefined;
 
@@ -977,28 +1198,78 @@ export class RogueBattleSession {
     let choiceToken: string;
 
     if (action.type === 'switch') {
-      choiceToken = `switch ${action.partySlot}`;
+      const candidateToken = `switch ${action.partySlot}`;
+      if (this.pendingDoublesChoices.includes(candidateToken)) {
+        this.appendLog('该替补宝可梦已被另一个出战位选中，请选择其他宝可梦。', 'system');
+        return this.getSnapshot();
+      }
+      choiceToken = candidateToken;
     } else {
-      const moveReq = req?.active?.[slot]?.moves?.[action.moveSlot - 1];
+      const activeReqSlot = req?.active?.[slot];
+      const moveReq = activeReqSlot?.moves?.[action.moveSlot - 1];
       const dexMove = moveReq ? Dex.moves.get(moveReq.id) : null;
-      const targetStr = moveReq?.target ?? dexMove?.target;
-      const livingFoeIdx = this.battle.p2.active.findIndex((p) => p && !p.fainted);
-      const targetSlot = action.targetSlot ?? (livingFoeIdx >= 0 ? livingFoeIdx + 1 : 1);
       const suffix = resolvePlayerGimmickSuffix(slot, action.moveSlot, action.gimmick);
-      choiceToken = moveNeedsTarget(targetStr)
-        ? `move ${action.moveSlot} +${targetSlot}${suffix}`
-        : `move ${action.moveSlot}${suffix}`;
+      const isAlreadyDmax = Boolean((this.battle.p1.active[slot]?.volatiles as Record<string, unknown>)?.dynamax);
+
+      // Compute effective move target (Dynamax / Z-Move change move targeting; 2-turn locked moves omit target)
+      let targetStr: string | undefined;
+      if ((suffix === ' dynamax' || isAlreadyDmax) && activeReqSlot?.maxMoves?.maxMoves?.[action.moveSlot - 1]) {
+        targetStr = activeReqSlot.maxMoves.maxMoves[action.moveSlot - 1]?.target;
+      } else if (suffix === ' zmove' && activeReqSlot?.canZMove?.[action.moveSlot - 1]) {
+        targetStr = activeReqSlot.canZMove[action.moveSlot - 1]?.target;
+      } else if (activeReqSlot?.moves?.length === 1 && moveReq?.target === undefined) {
+        // Locked 2-turn / Struggle / Recharge move: Showdown forbids explicit target
+        targetStr = undefined;
+      } else {
+        targetStr = moveReq?.target ?? dexMove?.target;
+      }
+
+      if (targetStr === 'adjacentAlly') {
+        const allyIdx = slot === 0 ? 1 : 0;
+        const allyMon = this.battle.p1.active[allyIdx];
+        choiceToken =
+          allyMon && !allyMon.fainted
+            ? `move ${action.moveSlot} -${allyIdx + 1}${suffix}`
+            : `move ${action.moveSlot}${suffix}`;
+      } else if (targetStr === 'adjacentAllyOrSelf') {
+        const explicitAlly = typeof action.targetSlot === 'number' && action.targetSlot < 0 ? action.targetSlot : -(slot + 1);
+        choiceToken = `move ${action.moveSlot} ${explicitAlly}${suffix}`;
+      } else if (moveNeedsTarget(targetStr)) {
+        const preferredIdx = typeof action.targetSlot === 'number' && action.targetSlot > 0 ? action.targetSlot - 1 : -1;
+        const preferredFoe = preferredIdx >= 0 ? this.battle.p2.active[preferredIdx] : undefined;
+        const livingFoeIdx =
+          preferredFoe && !preferredFoe.fainted
+            ? preferredIdx
+            : this.battle.p2.active.findIndex((p) => p && !p.fainted);
+        const targetSlot = livingFoeIdx >= 0 ? livingFoeIdx + 1 : 1;
+        choiceToken = `move ${action.moveSlot} +${targetSlot}${suffix}`;
+      } else {
+        choiceToken = `move ${action.moveSlot}${suffix}`;
+      }
     }
 
     this.pendingDoublesChoices[slot] = choiceToken;
 
-    // Auto-fill 'pass' for fainted or non-forced slots
+    // Auto-fill 'pass' for fainted, non-forced, or bench-exhausted force-switch slots
     const totalSlots = req?.forceSwitch ? req.forceSwitch.length : (req?.active?.length ?? 2);
+    const pickedSwitchSlots = new Set(
+      this.pendingDoublesChoices
+        .map((c) => /^switch\s+(\d+)$/.exec(c || '')?.[1])
+        .filter((s): s is string => Boolean(s))
+        .map(Number)
+    );
+    const activeSimSet = new Set(this.battle.p1.active.filter(Boolean));
+    const remainingLivingBench = this.battle.p1.pokemon
+      .map((p, idx) => ({ p, slotNum: idx + 1 }))
+      .filter(({ p, slotNum }) => !p.fainted && !activeSimSet.has(p) && !pickedSwitchSlots.has(slotNum));
+
     for (let i = 0; i < totalSlots; i++) {
       if (this.pendingDoublesChoices[i] !== undefined) continue;
-      if (req?.forceSwitch && !req.forceSwitch[i]) {
-        this.pendingDoublesChoices[i] = 'pass';
-      } else if (!req?.forceSwitch) {
+      if (req?.forceSwitch) {
+        if (!req.forceSwitch[i] || remainingLivingBench.length === 0) {
+          this.pendingDoublesChoices[i] = 'pass';
+        }
+      } else {
         const mon = this.battle.p1.active[i];
         if (!mon || mon.fainted) {
           this.pendingDoublesChoices[i] = 'pass';
@@ -1040,8 +1311,7 @@ export class RogueBattleSession {
       (raw || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
     for (const mon of clonedParty) {
-      if (mon.currentHp <= 0) continue; // Ignore fainted mons (rogue_controller.c:6808)
-
+      const isFainted = mon.currentHp <= 0;
       const preItem = this.initialHeldItems.get(mon.uid) ?? '';
       const endItem = mon.item || '';
       const preId = normalizeItemId(preItem);
@@ -1052,7 +1322,7 @@ export class RogueBattleSession {
       const monName = getSpeciesZh(mon.speciesId, mon.name);
 
       if (!preId && endId) {
-        if (allowThief) {
+        if (allowThief && !isFainted) {
           itemNotices.push({
             monUid: mon.uid,
             monName,
@@ -1079,6 +1349,10 @@ export class RogueBattleSession {
         const itemNameZh = translateItemName(preItem);
 
         if (isBerry) {
+          if (isFainted) {
+            mon.item = '';
+            continue;
+          }
           const bagHeld = clonedBag?.heldItems;
           const stock = bagHeld?.[preId] ?? 0;
           if (bagHeld && stock > 0) {
@@ -1109,6 +1383,8 @@ export class RogueBattleSession {
             });
           }
         } else {
+          // Restore non-berry held items (Focus Sash, Air Balloon, etc.) even if fainted
+          // so revived mons or applyReleaseOnFaint bag return never permanently lose Focus Sash
           mon.item = preItem;
           itemNotices.push({
             monUid: mon.uid,
@@ -1193,6 +1469,8 @@ export class RogueBattleSession {
       | {
           forceSwitch?: boolean[];
           active?: Array<{
+            trapped?: boolean;
+            maybeTrapped?: boolean;
             canMegaEvo?: boolean;
             canZMove?: Array<{ move: string; target: string } | null>;
             canDynamax?: boolean;
@@ -1212,12 +1490,16 @@ export class RogueBattleSession {
     const playerActiveSim = this.battle.p1.active[activeControlSlot] ?? this.battle.p1.active[0];
     const playerActiveSrc = playerActiveSim ? this.p1SimToMon.get(playerActiveSim) : undefined;
     const playerTypes = playerActiveSim ? playerActiveSim.getTypes() : [];
+    const playerTeraInfo = playerActiveSim ? this.teraMap.get(playerActiveSim) : undefined;
+    const playerStabTypes = playerTeraInfo
+      ? Array.from(new Set([...playerTypes, ...playerTeraInfo.originalTypes, playerTeraInfo.teraType]))
+      : playerTypes;
     const enemyActiveSim = this.battle.p2.active.find((p) => p && !p.fainted) ?? this.battle.p2.active[0];
-    const enemyTypes = enemyActiveSim ? enemyActiveSim.getTypes() : [];
 
     const forceSwitch =
       Boolean(req?.forceSwitch?.some(Boolean)) && this.outcome === 'ONGOING';
     const activeSlotReq = req?.active?.[activeControlSlot];
+    const trapped = Boolean(activeSlotReq?.trapped || activeSlotReq?.maybeTrapped);
     const isDynamaxed = Boolean(
       playerActiveSim && (playerActiveSim.volatiles as Record<string, unknown>)?.dynamax
     );
@@ -1226,9 +1508,43 @@ export class RogueBattleSession {
     const availableMoves: BattleMoveChoice[] = rawMoves.map((m, idx) => {
       const effectiveMoveId = isDynamaxed && maxMovesArr[idx]?.move ? maxMovesArr[idx].move : m.id;
       const dexMove = Dex.moves.get(effectiveMoveId);
-      const liveSlot = playerActiveSim?.moveSlots[idx];
+      const isStruggle = effectiveMoveId === 'struggle';
+      const liveSlot = isStruggle
+        ? undefined
+        : playerActiveSim?.moveSlots.find((s) => s.id === m.id) ??
+          (rawMoves.length === (playerActiveSim?.moveSlots.length ?? 0)
+            ? playerActiveSim?.moveSlots[idx]
+            : undefined);
       const category = dexMove.exists ? dexMove.category : 'Physical';
       const moveType = dexMove.exists ? dexMove.type : 'Normal';
+      const isLockedSingleMove = rawMoves.length === 1 && !m.disabled;
+      const ppVal = isStruggle ? 1 : (liveSlot ? liveSlot.pp : (m.pp ?? 1));
+      const maxPpVal = isStruggle ? 1 : (liveSlot ? liveSlot.maxpp : (m.maxpp ?? ppVal));
+      const disabledVal =
+        isStruggle || isLockedSingleMove
+          ? false
+          : Boolean(m.disabled) || (liveSlot ? liveSlot.pp <= 0 : false);
+
+      let effectivenessByTarget: Record<number, number> | undefined;
+      if (category !== 'Status') {
+        effectivenessByTarget = {};
+        for (let foeIdx = 0; foeIdx < this.battle.p2.active.length; foeIdx++) {
+          const foeSim = this.battle.p2.active[foeIdx];
+          if (foeSim && !foeSim.fainted) {
+            effectivenessByTarget[foeIdx + 1] = computeEffectiveTypeMultiplier(
+              effectiveMoveId,
+              moveType,
+              playerActiveSim,
+              foeSim
+            );
+          }
+        }
+      }
+      const primaryEff =
+        category !== 'Status' && enemyActiveSim
+          ? computeEffectiveTypeMultiplier(effectiveMoveId, moveType, playerActiveSim, enemyActiveSim)
+          : undefined;
+
       return {
         slotIndex: idx + 1,
         id: effectiveMoveId,
@@ -1238,15 +1554,13 @@ export class RogueBattleSession {
         basePower: dexMove.exists ? dexMove.basePower : 0,
         accuracy: dexMove.exists ? dexMove.accuracy : 100,
         shortDesc: getMoveDescZh(effectiveMoveId, dexMove.exists ? dexMove.shortDesc : ''),
-        pp: liveSlot ? liveSlot.pp : (m.pp ?? 0),
-        maxPp: liveSlot ? liveSlot.maxpp : (m.maxpp ?? 0),
-        disabled: Boolean(m.disabled) || (liveSlot ? liveSlot.pp <= 0 : false),
+        pp: ppVal,
+        maxPp: maxPpVal,
+        disabled: disabledVal,
         priority: dexMove.exists ? dexMove.priority : 0,
-        isStab: category !== 'Status' && playerTypes.includes(moveType),
-        effectiveness:
-          category !== 'Status' && enemyTypes.length > 0
-            ? getTypeMultiplier(moveType, enemyTypes)
-            : undefined,
+        isStab: category !== 'Status' && playerStabTypes.includes(moveType),
+        effectiveness: primaryEff,
+        effectivenessByTarget,
       };
     });
 
@@ -1325,6 +1639,15 @@ export class RogueBattleSession {
     const rawWeatherDur = fieldRaw.weatherState?.duration ?? fieldRaw.weatherData?.duration;
     const rawTerrainDur = fieldRaw.terrainState?.duration ?? fieldRaw.terrainData?.duration;
 
+    const pendingSwitchUids = this.pendingDoublesChoices
+      .map((c) => {
+        const m = /^switch\s+(\d+)$/.exec(c || '');
+        if (!m) return null;
+        const simMon = this.battle.p1.pokemon[Number(m[1]) - 1];
+        return simMon ? (this.p1SimToMon.get(simMon)?.uid ?? null) : null;
+      })
+      .filter((u): u is string => Boolean(u));
+
     return {
       turn: this.battle.turn,
       kind: this.config.kind,
@@ -1332,6 +1655,8 @@ export class RogueBattleSession {
       enemyName: this.config.enemyName,
       outcome: this.outcome,
       forceSwitch,
+      trapped,
+      pendingSwitchUids: pendingSwitchUids.length > 0 ? pendingSwitchUids : undefined,
       canCatch:
         this.config.kind === 'WILD' &&
         this.battle.p2.active.filter((p) => p && !p.fainted).length === 1 &&

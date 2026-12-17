@@ -67,9 +67,20 @@ export interface RoamerMonState {
   level: number;
   currentHp: number;
   maxHp: number;
+  hpPercent?: number;
   status?: string;
   shiny?: boolean;
   caughtOrDefeated?: boolean;
+}
+
+export interface RouteNodeProgress {
+  clearedTrainerIds?: string[];
+  claimedItemIds?: string[];
+  claimedEventIds?: string[];
+  discoveredWildIds?: string[];
+  consumedSpotIds?: string[];
+  wildRepeatCounts?: Record<string, number>;
+  deckCursor?: number;
 }
 
 export interface PartySnapshotRecord {
@@ -120,6 +131,13 @@ export interface RunState {
   bankInterestEarned?: number; // Cumulative Gym Interest dividend earned in this run
   activeUniqueSignalIds?: string[]; // Snapshot of Prof Lab Unique Signals locked at run start
   seenUniqueSignalIds?: string[]; // Unique Signals already encountered in this run (per-run dedup)
+  shinyResearch?: boolean; // Snapshot of town_lab_shiny_research for consistent shiny odds
+  routeProgressByNode?: Record<string, RouteNodeProgress>; // Persistent route/hideout F5 progress
+  assignedLegendaryByNode?: Record<string, string>; // Persistent node->legendary lock (prevents F5 reroll)
+  assignedUniqueSignalByNode?: Record<string, string>; // Persistent node->unique signal lock
+  honeyBaitAttractedNodes?: string[]; // Nodes where paid Honey Tree bait already attracted once
+  shopBoughtRareByNode?: Record<string, string[]>; // Single-purchase cap for rare shop items per reststop node
+  randomStarterArchivedToSafari?: boolean; // Prevents Victory Lap re-archiving random starter twice
   money: number;
   party: RogueMonInstance[];
   bag: RunBag;
@@ -194,6 +212,7 @@ export interface CompleteNodeRequest {
   grantCharmId?: string;
   grantCurseId?: string;
   battleSimWager?: 'money' | 'held_item' | 'iv_boost';
+  contestWonPrize?: boolean;
 }
 
 export interface ShopItemDefinition {
@@ -423,6 +442,10 @@ export interface RouteStepSyncRequest {
   roamerRemainingStatus?: string;
   isRivalGatekeeper?: boolean;
   faintedInBattle?: number;
+  claimedItemId?: string;
+  clearedTrainerId?: string;
+  claimedEventId?: string;
+  progress?: RouteNodeProgress;
 }
 
 export interface HideoutRaidData {

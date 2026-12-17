@@ -243,10 +243,10 @@ export function TownBakeryPanel({ profile, onProfileUpdated }: TownBakeryPanelPr
       {/* 1. Bakery: Out-of-Run IV Baking */}
       {hasBakery && activeMon && (
         <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between text-[11px]">
+          <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
             <span className="font-black text-[var(--wf-ink)]">树果烘焙坊（改个体 IV）</span>
             <span className="font-pixel-num text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
-              蛋糕 {cupcake.berryCost}果·₽{cupcake.moneyCost} · 派 {pie.berryCost}果·₽{pie.moneyCost}
+              +1:{cupcake.berryCost}果/₽{cupcake.moneyCost} · +5:{pie.berryCost}果/₽{pie.moneyCost} · -5:{weakenTea.berryCost}果/₽{weakenTea.moneyCost}
             </span>
           </div>
           <div className="divide-y divide-[var(--wf-border-card)]">

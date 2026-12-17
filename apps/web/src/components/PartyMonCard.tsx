@@ -43,7 +43,7 @@ export function PartyMonCard({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`wf-card wf-card-interactive flex items-center gap-2 p-2 text-left active:translate-y-[1px] disabled:opacity-65 ${
+      className={`wf-card wf-card-interactive flex w-full min-w-0 items-center gap-2 p-2 text-left active:translate-y-[1px] disabled:opacity-65 ${
         highlighted ? '!border-[#1fc3b3] ring-1 ring-[#1fc3b3]/35' : ''
       }`}
     >
@@ -62,11 +62,11 @@ export function PartyMonCard({
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
           <div className={`h-full ${hpClr}`} style={{ width: `${pct}%` }} />
         </div>
-        <div className="font-pixel-num flex items-center justify-between text-[10px] font-bold text-[var(--wf-ink-muted)]">
-          <span>
+        <div className="font-pixel-num flex items-center justify-between gap-1 whitespace-nowrap text-[10px] font-bold text-[var(--wf-ink-muted)]">
+          <span className="shrink-0">
             {hp}/{maxHp}
           </span>
-          {badge}
+          <span className="shrink-0">{badge}</span>
         </div>
       </div>
     </button>

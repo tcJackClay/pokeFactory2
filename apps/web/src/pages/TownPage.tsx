@@ -5,6 +5,7 @@ import { getDexSpeciesById } from '@rogue/battle-adapter';
 import {
   BERRY_MAX_PENDING_ROUNDS,
   getBerryYieldPerRound,
+  getCharacterCardById,
   getHubShopDiscount,
   getHubStartMoneyBonus,
   getHubUpgradeById,
@@ -157,8 +158,11 @@ export function TownPage({
   const unlockedGimmicks = getUnlockedGimmicks(profile?.hubUpgrades);
   const berryYieldPerRound = getBerryYieldPerRound(profile?.townDistricts, profile?.hubUpgrades);
   const hubShopDiscount = getHubShopDiscount(profile?.townDistricts, profile?.hubUpgrades);
+  const cardStartBonus = profile?.equippedCardId
+    ? (getCharacterCardById(profile.equippedCardId)?.startBonusMoney ?? 0)
+    : 0;
   const startMoneyPreview =
-    1200 + getHubStartMoneyBonus(profile?.townDistricts, profile?.hubUpgrades);
+    600 + cardStartBonus + getHubStartMoneyBonus(profile?.townDistricts, profile?.hubUpgrades);
 
   const ownedChoices = useMemo(() => {
     const ids = Array.from(new Set(profile?.safariSpeciesIds ?? []));
@@ -320,11 +324,15 @@ export function TownPage({
       hubBerries,
       pendingBerryHarvest,
       pendingBerryRounds,
+      safariWildCount,
       safariBalls,
       hubShopDiscount,
       startMoneyPreview,
       ownedChoices.length,
       shinyOwnedCount,
+      profile?.activeUniqueSignalIds?.length,
+      profile?.daycareGrowthCharges,
+      profile?.pendingBreederEgg?.gymsRemaining,
     ]
   );
 

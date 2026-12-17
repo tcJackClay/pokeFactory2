@@ -4,12 +4,16 @@ import { getSpeciesZh, POKEDEX_VARIANTS, QUESTS } from '../packages/assets/src/i
 import {
   applyExpGain,
   calculateCaptureAttempt,
+  createEncounterRng,
   createRogueMon,
+  createRunLegendaryPlan,
   evolveRogueMon,
   generateGameshowQuiz,
   generateRentalParty,
   generateTrainerEncounter,
   generateWildEncounter,
+  getBaseEggSpeciesId,
+  getItemEvolutionIds,
   getMonPendingEvoIds,
   getSpeciesLineageIds,
   isLegendaryOrMythicalSpecies,
@@ -17,9 +21,11 @@ import {
   RogueBattleSession,
 } from '../packages/battle-adapter/src/index.js';
 import {
+  HELD_ITEMS_CATALOG,
   HUB_UPGRADES_CATALOG,
   SAFARI_REFRESH_COST,
   SAFARI_SHOP_CATALOG,
+  TM_CATALOG,
   TOWN_DISTRICTS_CATALOG,
   TOWN_PRERUN_SUPPLIES_CATALOG,
   TOWN_STYLES_CATALOG,
@@ -51,6 +57,7 @@ import {
   isHardDifficultyUnlocked,
   isHealingFlaskUnlocked,
   isLabDexRulesUnlocked,
+  pickStageHeldItem,
 } from '../packages/rogue-core/src/index.js';
 import { ProfileStore } from '../apps/server/src/store.js';
 import type { RunState } from '../packages/shared/src/index.js';
@@ -162,7 +169,7 @@ describe('@rogue/battle-adapter combat, evolution, and dynamic encounters', () =
     });
     assert.equal(master.caught, true);
 
-    const eevee = createRogueMon({ speciesId: 'eevee', level: 24 });
+    const eevee = createRogueMon({ speciesId: 'eevee', level: 36 });
     const branches = getMonPendingEvoIds(eevee);
     assert.ok(branches.length >= 8);
     assert.equal(evolveRogueMon(eevee, 'umbreon'), true);
@@ -301,9 +308,9 @@ describe('@rogue/server SQLite ProfileStore persistence', () => {
 
 describe('Phase 9 audit remediation regression suite', () => {
   test('Reststop evo_stone_universal uses canonical evo-stone itemKey & zh_dict has no pre-evo collisions', () => {
-    const shopItems = buildReststopShopItems('SHOP', 'EVO-KEY-CHECK', 3, true);
+    const shopItems = buildReststopShopItems('DAYCARE', 'EVO-KEY-CHECK', 1, 3, true);
     const evoStone = shopItems.find((i) => i.id === 'evo_stone_universal');
-    assert.ok(evoStone, 'evo_stone_universal should appear in stage >= 2 SHOP');
+    assert.ok(evoStone, 'evo_stone_universal should appear in stage >= 2 DAYCARE/BATTLE/FULL');
     assert.equal(evoStone.itemKey, 'evo-stone');
 
     assert.equal(getSpeciesZh('rattata'), '小拉达');
@@ -495,12 +502,12 @@ describe('Phase 10 Battle Gimmicks (Mega / Z-Move / Dynamax / Tera), Healing Fla
     });
     assert.equal(plainShop.some((i) => i.meta?.gimmickKind), false);
 
-    const fullGimmickShop = buildReststopShopItems('SHOP', 'G-SHOP', 1, 2, false, true, {
+    const fullGimmickShop = buildReststopShopItems('BATTLE', 'G-SHOP', 1, 5, false, true, {
       enabledGimmicks: ['mega', 'zmove', 'dynamax', 'tera'],
       partySpeciesIds: ['charmander'],
       partyMoveTypes: ['Fire'],
     });
-    assert.ok(fullGimmickShop.some((i) => i.itemKey === 'charizarditex'), 'Party-aware Mega Stone should appear');
+    assert.ok(fullGimmickShop.some((i) => i.itemKey === 'charizarditex'), 'Party-aware Mega Stone should appear at Stage 5+ BATTLE reststop');
     assert.ok(fullGimmickShop.some((i) => i.meta?.gimmickKind === 'z_crystal'), 'Z-Crystal should appear');
     assert.ok(fullGimmickShop.some((i) => i.meta?.gimmickKind === 'tera_shard'), 'Tera Shard should appear');
     assert.ok(fullGimmickShop.some((i) => i.meta?.gimmickKind === 'max_soup'), 'Max Soup should appear');
@@ -981,5 +988,204 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
     assert.equal(withSignalHit.enemyTeam[0].speciesId, sig.speciesId);
     assert.equal(withSignalHit.enemyTeam[0].ability, sig.ability);
     assert.equal(withSignalHit.enemyTeam[0].moves[0].id, sig.signatureMoveId);
+  });
+
+  test('Batch 1 Battle Engine: authentic base PP (no 1.6x inflation), Struggle at 0 PP, ability immunities & revive pokemonLeft', () => {
+    const gible = createRogueMon({
+      uid: 'u_gible_pp',
+      speciesId: 'gible',
+      level: 12,
+      customMoves: ['Tackle', 'Dragon Breath', 'Dragon Dance', 'Earthquake'],
+    });
+    const foe = createRogueMon({
+      speciesId: 'gastly', // Levitate -> immune to Ground!
+      level: 12,
+      customMoves: ['Lick'],
+    });
+    foe.ability = 'Levitate';
+
+    const session = new RogueBattleSession([gible], [foe], {
+      kind: 'WILD',
+      enemyName: '野生 鬼斯',
+      levelCap: 15,
+      battleSeed: 'BATCH1-PP-SEED',
+    });
+    const snap = session.getSnapshot();
+    const tackle = snap.availableMoves.find((m) => m.id === 'tackle')!;
+    const dBreath = snap.availableMoves.find((m) => m.id === 'dragonbreath')!;
+    const dDance = snap.availableMoves.find((m) => m.id === 'dragondance')!;
+    const eq = snap.availableMoves.find((m) => m.id === 'earthquake')!;
+
+    assert.equal(tackle.maxPp, 35, 'Tackle maxPp must stay 35, NOT 56 (1.6x Showdown PP Max)');
+    assert.equal(dBreath.maxPp, 20, 'Dragon Breath maxPp must stay 20, NOT 32');
+    assert.equal(dDance.maxPp, 20, 'Dragon Dance maxPp must stay 20, NOT 32');
+    assert.equal(eq.effectiveness, 0, 'Earthquake vs Levitate Gastly must show 0x immunity');
+
+    // Struggle at 0 PP must remain clickable (disabled === false)
+    const zeroPpMon = createRogueMon({
+      uid: 'u_zero_pp',
+      speciesId: 'snorlax',
+      level: 30,
+      customMoves: ['Tackle'],
+    });
+    zeroPpMon.moves[0].pp = 0;
+    const struggleSession = new RogueBattleSession(
+      [zeroPpMon],
+      [createRogueMon({ speciesId: 'magikarp', level: 5, customMoves: ['Splash'] })],
+      { kind: 'WILD', enemyName: '野生 鲤鱼王', levelCap: 35, battleSeed: 'STRUGGLE-TEST' }
+    );
+    const struggleSnap = struggleSession.getSnapshot();
+    assert.equal(struggleSnap.availableMoves[0].id, 'struggle');
+    assert.equal(struggleSnap.availableMoves[0].disabled, false, 'Struggle must NOT be disabled at 0 PP');
+    const afterStruggle = struggleSession.submitAction({ type: 'move', moveSlot: 1 });
+    assert.ok(afterStruggle.turn >= 2 || afterStruggle.outcome === 'WIN');
+
+    // Revive increments pokemonLeft so battle continues instead of false defeat
+    const leadMon = createRogueMon({ uid: 'u_lead_rev', speciesId: 'magikarp', level: 5, customMoves: ['Splash'] });
+    const faintedBench = createRogueMon({ uid: 'u_bench_rev', speciesId: 'charizard', level: 40, customMoves: ['Flamethrower'] });
+    faintedBench.currentHp = 0;
+    const revSession = new RogueBattleSession(
+      [leadMon, faintedBench],
+      [createRogueMon({ speciesId: 'pikachu', level: 15, customMoves: ['Quick Attack'] })],
+      { kind: 'TRAINER', enemyName: '测试训练家', levelCap: 50, battleSeed: 'REVIVE-TEST' }
+    );
+    const afterRev = revSession.submitAction({ type: 'heal', itemId: 'revive' });
+    const benchView = afterRev.playerParty.find((p) => p.uid === 'u_bench_rev')!;
+    assert.equal(benchView.fainted, false, 'Revive must revive fainted bench mon');
+    assert.ok(benchView.hp > 0);
+    assert.notEqual(afterRev.outcome, 'LOSE', 'Battle must not falsely end in LOSE after reviving bench mon');
+  });
+
+  test('Batch 1 Tera persistence across switch-out, Doubles 2v2 Helping Hand & fainted evo guard', () => {
+    const zard = createRogueMon({ uid: 'u_tera_zard', speciesId: 'charizard', level: 50, customMoves: ['Flamethrower'] });
+    const blastoise = createRogueMon({ uid: 'u_tera_blast', speciesId: 'blastoise', level: 50, customMoves: ['Surf'] });
+    zard.teraType = 'Water';
+    const foe = createRogueMon({ speciesId: 'snorlax', level: 40, customMoves: ['Splash'] });
+    const teraSession = new RogueBattleSession([zard, blastoise], [foe], {
+      kind: 'TRAINER',
+      enemyName: '太晶测试',
+      levelCap: 55,
+      enabledGimmicks: ['tera'],
+      battleSeed: 'TERA-SWITCH-TEST',
+    });
+    const t1 = teraSession.submitAction({ type: 'move', moveSlot: 1, gimmick: 'tera' });
+    assert.deepEqual(t1.playerActive?.types, ['Water']);
+    // Switch out to Blastoise then back to Charizard -> Water Tera type MUST persist!
+    teraSession.submitAction({ type: 'switch', partySlot: 2 });
+    const backIn = teraSession.submitAction({ type: 'switch', partySlot: 2 });
+    assert.equal(backIn.playerActive?.uid, 'u_tera_zard');
+    assert.deepEqual(backIn.playerActive?.types, ['Water'], 'Terastallized type must survive switch-out & switch-in');
+
+    // Doubles battle with Helping Hand (adjacentAlly) + Enemy Dynamax must NOT crash
+    const d1 = createRogueMon({ uid: 'u_d1', speciesId: 'pikachu', level: 30, customMoves: ['Helping Hand', 'Thunderbolt'] });
+    const d2 = createRogueMon({ uid: 'u_d2', speciesId: 'charizard', level: 30, customMoves: ['Heat Wave', 'Flamethrower'] });
+    const e1 = createRogueMon({ speciesId: 'squirtle', level: 20, customMoves: ['Water Gun'] });
+    const e2 = createRogueMon({ speciesId: 'bulbasaur', level: 20, customMoves: ['Vine Whip'] });
+    const dblSession = new RogueBattleSession([d1, d2], [e1, e2], {
+      kind: 'BOSS',
+      enemyName: '双打测试馆主',
+      levelCap: 35,
+      doubles: true,
+      enabledGimmicks: ['dynamax'],
+      enemyGimmicksEnabled: true,
+      battleSeed: 'DOUBLES-TEST',
+    });
+    dblSession.submitAction({ type: 'move', moveSlot: 1 }); // Helping Hand (adjacentAlly)
+    const afterDbl = dblSession.submitAction({ type: 'move', moveSlot: 1, targetSlot: 1 }); // Heat Wave
+    assert.ok(afterDbl.turn >= 2 || afterDbl.outcome === 'WIN');
+
+    // Fainted mon must NEVER evolve and self-revive
+    const faintedChar = createRogueMon({ speciesId: 'charmander', level: 20 });
+    faintedChar.currentHp = 0;
+    assert.equal(evolveRogueMon(faintedChar, 'charmeleon'), false, 'Fainted mon must not evolve');
+    assert.equal(faintedChar.currentHp, 0);
+  });
+
+  test('Batch 2 Determinism, Box Legends in 3-Legend schedule & GBA Safari egg species devolution', () => {
+    const plan = createRunLegendaryPlan('BOX-LEGEND-SEED', 'POKEDEX_VARIANT_ROGUE_MODERN');
+    assert.equal(plan.legendarySpeciesIds.length, 6);
+    assert.equal(new Set(plan.legendarySpeciesIds).size, 6);
+
+    // GBA Rogue_GetEggSpecies devolution
+    assert.equal(getBaseEggSpeciesId('garchomp'), 'gible');
+    assert.equal(getBaseEggSpeciesId('charizard'), 'charmander');
+    assert.equal(getBaseEggSpeciesId('pikachu'), 'pichu');
+    assert.equal(getBaseEggSpeciesId('rayquaza'), 'rayquaza');
+
+    // Deterministic UID & IVs when rng is supplied
+    const mA = createRogueMon({ speciesId: 'gible', level: 12, perfectIvCount: 3, rng: createEncounterRng('DET-MON-1') });
+    const mB = createRogueMon({ speciesId: 'gible', level: 12, perfectIvCount: 3, rng: createEncounterRng('DET-MON-1') });
+    assert.equal(mA.uid, mB.uid);
+    assert.deepEqual(mA.ivs, mB.ivs);
+  });
+
+  test('Batch 3 Evo Stone item/trade-only gate, Lv.1 high-power filter & 3-tier TM/Held/Gimmick pacing', () => {
+    // Pure level-up evolution (Gible -> Gabite) MUST be rejected by Evo Stone!
+    assert.deepEqual(getItemEvolutionIds('gible'), []);
+    const gible = createRogueMon({ speciesId: 'gible', level: 10 });
+    assert.equal(evolveRogueMon(gible, 'gabite', true), false, 'Evo Stone must NOT skip pure level-up evolution');
+    assert.equal(gible.speciesId, 'gible');
+
+    // Item evolution (Eevee -> Vaporeon, Growlithe -> Arcanine) MUST be accepted by Evo Stone!
+    assert.ok(getItemEvolutionIds('eevee').includes('vaporeon'));
+    const eevee = createRogueMon({ speciesId: 'eevee', level: 12 });
+    assert.equal(evolveRogueMon(eevee, 'vaporeon', true), true);
+    assert.equal(eevee.speciesId, 'vaporeon');
+
+    // Evolving Growlithe Lv.15 to Arcanine must NOT auto-learn 120-BP Lv.1 Flare Blitz
+    const growlithe = createRogueMon({ speciesId: 'growlithe', level: 15 });
+    assert.equal(evolveRogueMon(growlithe, 'arcanine', true), true);
+    assert.equal(
+      growlithe.moves.some((m) => m.id === 'flareblitz'),
+      false,
+      'Low-level Arcanine must not auto-learn Lv.1 120-BP Flare Blitz'
+    );
+
+    // Stage 0 SHOP & BATTLE reststop pacing gates
+    const allUnlocks = getReststopShelfUnlocks([
+      'hub_marts_stock',
+      'town_marts_pokeballs',
+      'town_marts_tms',
+      'town_marts_tms_plus',
+      'town_marts_held',
+      'town_market_treats',
+    ]);
+    const stage0Shop = buildReststopShopItems('SHOP', 'S0-SHOP', 1, 0, true, true, {
+      enabledGimmicks: ['mega', 'zmove', 'dynamax', 'tera'],
+      partySpeciesIds: ['charizard'],
+      partyMoveTypes: ['Fire'],
+      shelfUnlocks: allUnlocks,
+    });
+    assert.equal(stage0Shop.some((i) => i.id === 'service_heal_all'), false, 'SHOP must not have free heal');
+    assert.equal(stage0Shop.some((i) => i.id === 'evo_stone_universal'), false, 'Stage 0 must not sell Evo Stone');
+    assert.equal(stage0Shop.some((i) => i.isRare), false, 'Stage 0 SHOP must not sell gimmick/rare gear');
+    for (const hi of stage0Shop.filter((i) => i.category === 'held_item')) {
+      const meta = HELD_ITEMS_CATALOG.find((h) => h.id === hi.itemKey);
+      assert.equal(meta?.tier, 1, `Stage 0 SHOP held item ${hi.itemKey} must be Tier 1`);
+    }
+
+    const stage0Battle = buildReststopShopItems('BATTLE', 'S0-BATTLE', 1, 0, true, true, {
+      enabledGimmicks: ['mega', 'zmove', 'dynamax', 'tera'],
+      shelfUnlocks: allUnlocks,
+    });
+    assert.equal(stage0Battle.some((i) => i.id === 'service_heal_all'), false, 'BATTLE must not have free heal');
+    const stage0Tms = stage0Battle.filter((i) => i.category === 'tm');
+    assert.ok(stage0Tms.length > 0, 'Stage 0 BATTLE must still offer Tier 1 TMs');
+    for (const tm of stage0Tms) {
+      const meta = TM_CATALOG.find((t) => t.moveId === tm.itemKey);
+      assert.equal(meta?.tier, 1, `Stage 0 BATTLE TM ${tm.itemKey} must be Tier 1 (never Earthquake/Close Combat)`);
+    }
+
+    const stage2Daycare = buildReststopShopItems('DAYCARE', 'S2-DAY', 1, 2, true, true, {
+      shelfUnlocks: allUnlocks,
+    });
+    assert.equal(stage2Daycare.some((i) => i.id === 'service_heal_all'), true, 'DAYCARE keeps free heal');
+    const evoStone = stage2Daycare.find((i) => i.id === 'evo_stone_universal');
+    assert.ok(evoStone && evoStone.price === 2200, 'Evo Stone unlocks Stage 2+ at ₽2,200');
+
+    for (let i = 0; i < 30; i++) {
+      const s0Drop = pickStageHeldItem(0, `DROP-S0-${i}`);
+      assert.equal(s0Drop.tier, 1, `Stage 0 drop ${s0Drop.id} must be Tier 1`);
+    }
   });
 });

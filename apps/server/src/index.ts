@@ -26,8 +26,10 @@ import {
   generateStarterTriangle,
   generateTrainerEncounter,
   generateWildEncounter,
+  getBaseEggSpeciesId,
   getDexMoveSummary,
   getDexSpeciesById,
+  getMonRelearnableMoves,
   isLegendaryOrMythicalSpecies,
   learnOrReplaceMove,
   makeMoveSlot,
@@ -42,7 +44,6 @@ import {
   BREEDER_EGG_NORMAL_PRICE,
   BREEDER_EGG_RARE_PRICE,
   buildReststopShopItems,
-  buildSpecialNodeEvent,
   calculatePostRunHubRewards,
   calculateRunScore,
   CAMPAIGNS_CATALOG,
@@ -89,6 +90,7 @@ import {
   hasSafariRadar,
   HELD_ITEMS_CATALOG,
   HUB_UPGRADES_CATALOG,
+  pickStageHeldItem,
   isAllTownMaxed,
   isCampaignsUnlocked,
   isDoublesUnlocked,
@@ -179,40 +181,99 @@ function sumIvs(ivs: RogueMonInstance['ivs']): number {
   return ivs.hp + ivs.atk + ivs.def + ivs.spa + ivs.spd + ivs.spe;
 }
 
-function recordSafariIndividual(profile: PlayerProfile, mon: RogueMonInstance): void {
+function recordSafariIndividual(
+  profile: PlayerProfile,
+  mon: RogueMonInstance,
+  opts?: { isUniqueVariant?: boolean; customMoveIds?: string[]; skipDevolve?: boolean }
+): { replaced: boolean; savedRecord: SafariMonRecord; devolvedFrom?: string } {
+  // Always keep original caught species registered in Pokédex
   if (!profile.safariSpeciesIds.includes(mon.speciesId)) {
     profile.safariSpeciesIds.unshift(mon.speciesId);
   }
+
+  // Authentic GBA Rogue_GetEggSpecies: non-legendary evolved Pokémon devolve to 1st-stage egg species on PC intake
+  const isLegend = isLegendaryOrMythicalSpecies(mon.speciesId);
+  let targetSpeciesId = mon.speciesId;
+  let targetDexNum = mon.dexNum;
+  let targetName = mon.name;
+  let targetAbility = mon.ability;
+  let devolvedFrom: string | undefined;
+
+  if (!opts?.skipDevolve && !isLegend) {
+    const baseEggId = getBaseEggSpeciesId(mon.speciesId);
+    if (baseEggId !== mon.speciesId) {
+      const baseDex = getDexSpeciesById(baseEggId);
+      const origDex = getDexSpeciesById(mon.speciesId);
+      if (baseDex) {
+        devolvedFrom = mon.speciesId;
+        targetSpeciesId = baseDex.id;
+        targetDexNum = baseDex.num;
+        targetName = baseDex.name;
+        // Preserve matching ability slot (0 / 1 / H) across devolution
+        if (!opts?.isUniqueVariant && origDex) {
+          const origSlot = (['0', '1', 'H', 'S'] as const).find(
+            (k) => origDex.abilities[k] && origDex.abilities[k] === mon.ability
+          );
+          if (origSlot && baseDex.abilities[origSlot]) {
+            targetAbility = baseDex.abilities[origSlot];
+          } else if (baseDex.abilities['0']) {
+            targetAbility = baseDex.abilities['0'];
+          }
+        }
+        if (!profile.safariSpeciesIds.includes(targetSpeciesId)) {
+          profile.safariSpeciesIds.unshift(targetSpeciesId);
+        }
+      }
+    }
+  }
+
   if (mon.shiny) {
     const shinyList = profile.shinySafariSpeciesIds ?? [];
+    if (!shinyList.includes(targetSpeciesId)) shinyList.push(targetSpeciesId);
     if (!shinyList.includes(mon.speciesId)) shinyList.push(mon.speciesId);
     profile.shinySafariSpeciesIds = shinyList;
   }
+
   const list: SafariMonRecord[] = Array.isArray(profile.safariMons) ? [...profile.safariMons] : [];
   const nextRec: SafariMonRecord = {
     uid: mon.uid || `saf_${crypto.randomBytes(4).toString('hex')}`,
-    speciesId: mon.speciesId,
-    dexNum: mon.dexNum,
-    name: mon.name,
+    speciesId: targetSpeciesId,
+    dexNum: targetDexNum,
+    name: targetName,
     nature: mon.nature,
-    ability: mon.ability,
+    ability: targetAbility,
     ivs: { ...mon.ivs },
     shiny: Boolean(mon.shiny),
     pokeball: mon.pokeball || 'poke-ball',
-    isLegendary: isLegendaryOrMythicalSpecies(mon.speciesId),
+    isLegendary: isLegend,
+    ...(opts?.isUniqueVariant ? { isUniqueVariant: true } : {}),
+    ...(opts?.customMoveIds && opts.customMoveIds.length > 0
+      ? { customMoveIds: [...opts.customMoveIds].slice(0, 4) }
+      : {}),
     caughtAt: new Date().toISOString(),
   };
-  const existingIdx = list.findIndex((r) => r.speciesId === mon.speciesId);
+
+  const existingIdx = list.findIndex((r) => r.speciesId === targetSpeciesId);
+  let replaced = false;
   if (existingIdx < 0) {
     list.unshift(nextRec);
+    replaced = true;
   } else {
     const prev = list[existingIdx];
+    const nextIsUnique = Boolean(nextRec.isUniqueVariant);
+    const prevIsUnique = Boolean(prev.isUniqueVariant);
     const shouldReplace =
-      (nextRec.shiny && !prev.shiny) ||
-      (nextRec.shiny === prev.shiny && sumIvs(nextRec.ivs) >= sumIvs(prev.ivs));
-    if (shouldReplace) list[existingIdx] = nextRec;
+      (nextIsUnique && !prevIsUnique) ||
+      (nextIsUnique === prevIsUnique &&
+        ((nextRec.shiny && !prev.shiny) ||
+          (nextRec.shiny === prev.shiny && sumIvs(nextRec.ivs) >= sumIvs(prev.ivs))));
+    if (shouldReplace) {
+      list[existingIdx] = nextRec;
+      replaced = true;
+    }
   }
   profile.safariMons = list;
+  return { replaced, savedRecord: replaced ? nextRec : list[existingIdx], devolvedFrom };
 }
 
 /**
@@ -330,12 +391,20 @@ function refreshSafariOverworldRoamers(
     }
     chosen = [...newest, ...rest.slice(0, Math.max(0, maxRoamers - 2))];
   }
-  profile.safariOverworld = {
-    area,
+  const nextAreaState = {
     roamingUids: chosen.map((e) => e.uid),
     alertByUid: {},
     fledUids: [],
     berryCalmedUids: [],
+  };
+  const prevByArea = profile.safariOverworld?.roamingByArea ?? {};
+  profile.safariOverworld = {
+    area,
+    ...nextAreaState,
+    roamingByArea: {
+      ...prevByArea,
+      [area]: nextAreaState,
+    },
   };
 }
 
@@ -492,8 +561,30 @@ app.get<{ Querystring: { pokedexVariant?: string; seed?: string; profileId?: str
   '/api/starters/roll',
   async (req) => {
     const profile = req.query.profileId ? store.get(req.query.profileId) : undefined;
+    const variantKey = getPokedexVariantByKey(req.query.pokedexVariant).key;
     const shinyResearch = hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research');
-    return generateStarterTriangle(req.query.pokedexVariant, req.query.seed, shinyResearch);
+
+    // Lock the 3-choice starter offer per profile until claimed or embarked (prevents close/reopen shiny reroll!)
+    if (profile && !req.query.seed) {
+      const existing = profile.pendingStarterOffer;
+      if (existing && existing.pokedexVariant === variantKey && existing.starters.length === 3) {
+        return {
+          triangleTypes: existing.triangleTypes,
+          starters: existing.starters,
+        };
+      }
+      const rolled = generateStarterTriangle(variantKey, undefined, shinyResearch);
+      profile.pendingStarterOffer = {
+        pokedexVariant: variantKey,
+        triangleTypes: rolled.triangleTypes,
+        starters: rolled.starters,
+        rolledAt: new Date().toISOString(),
+      };
+      store.saveProfile(profile);
+      return rolled;
+    }
+
+    return generateStarterTriangle(variantKey, req.query.seed, shinyResearch);
   }
 );
 
@@ -513,14 +604,26 @@ app.post<{ Params: { id: string }; Body: { speciesId: string; shiny?: boolean } 
       return reply.code(400).send({ error: '初始搭档仅限未进化的常规宝可梦' });
     }
 
+    // Server-authoritative shiny & species validation against cached pendingStarterOffer
+    let verifiedShiny = false;
+    const pendingOffer = profile.pendingStarterOffer;
+    if (pendingOffer && pendingOffer.starters.length > 0) {
+      const matched = pendingOffer.starters.find((s) => s.speciesId === sp.id);
+      if (!matched) {
+        return reply.code(400).send({ error: '请从当前生成的 3 只初始搭档中选择' });
+      }
+      verifiedShiny = Boolean(matched.shiny);
+    }
+
     const starterMon = createRogueMon({
       speciesId: sp.id,
       level: STARTER_MON_LEVEL,
-      shiny: Boolean(req.body.shiny),
+      shiny: verifiedShiny,
       minIv: 12,
       perfectIvCount: 1,
     });
     recordSafariIndividual(profile, starterMon);
+    profile.pendingStarterOffer = null;
     profile.hasClaimedInitialStarter = true;
     profile.preferredStarterSpeciesId = sp.id;
     store.saveProfile(profile);
@@ -858,13 +961,15 @@ function buildLegalDojoMoves(
     source: 'level' | 'tm';
   }> = [];
 
-  // 1. Full evolution lineage level-up learnset
+  // 1. Early/mid evolution lineage level-up learnset (reqLvl <= 25 & BP <= 75 so Lv.10 starters can't pre-load endgame nukes!)
   const lineage = getSpeciesLineageIds(speciesId);
   const lineageList = lineage.length > 0 ? lineage : [speciesId];
   for (const spId of lineageList) {
-    for (const [, rawMoveId] of getSpeciesLevelUpLearnset(spId)) {
+    for (const [reqLvl, rawMoveId] of getSpeciesLevelUpLearnset(spId)) {
+      if (reqLvl > 25) continue;
       const m = getDexMoveSummary(rawMoveId);
       if (!m || seen.has(m.id)) continue;
+      if (m.basePower > 75) continue;
       seen.add(m.id);
       out.push({
         id: m.id,
@@ -877,14 +982,13 @@ function buildLegalDojoMoves(
     }
   }
 
-  // 2. Compatible TM moves (unlocked when town_marts_tms is built; filtered by species types or universal TMs)
+  // 2. Compatible Tier-1 TM moves (early/utility TMs only for out-of-run starter prep; Tier 2/3 TMs are earned in-run!)
   if (hasHubUpgrade(hubUpgrades, 'town_marts_tms') || hasHubUpgrade(hubUpgrades, 'town_marts_tms_plus')) {
     const sp = getDexSpeciesById(speciesId);
     const spTypes = new Set(sp?.types ?? []);
-    const allowHigh = hasHubUpgrade(hubUpgrades, 'town_marts_tms_plus');
     const UNIVERSAL_TM_TYPES = new Set(['Normal', 'Dark', 'Fighting', 'Psychic', 'Ground', 'Rock', 'Ghost']);
     for (const tm of TM_CATALOG) {
-      if (!allowHigh && tm.price > 1200) continue;
+      if (tm.tier > 1) continue;
       const m = getDexMoveSummary(tm.moveId);
       if (!m || seen.has(m.id)) continue;
       if (!spTypes.has(m.type) && !UNIVERSAL_TM_TYPES.has(m.type) && m.category !== 'Status') continue;
@@ -1238,13 +1342,18 @@ app.post<{ Params: { id: string }; Body: { area?: SafariZoneArea; paid?: boolean
       area === 'legends_cave' ? e.isLegendary : !e.isLegendary
     );
     const paid = Boolean(req.body?.paid);
+    const maxRoamers = getSafariMaxRoamers(profile.hubUpgrades);
 
     if (paid) {
-      const hasFled = (profile.safariOverworld?.fledUids?.length ?? 0) > 0;
+      const savedAreaState =
+        profile.safariOverworld?.area === area
+          ? profile.safariOverworld
+          : profile.safariOverworld?.roamingByArea?.[area];
+      const hasFled = (savedAreaState?.fledUids?.length ?? 0) > 0;
       if (areaPool.length === 0) {
         return reply.code(400).send({ error: '该区域原野池暂无宝可梦，请先去冒险中捕捉！' });
       }
-      if (areaPool.length <= 5 && !hasFled && profile.safariOverworld?.area === area) {
+      if (areaPool.length <= maxRoamers && !hasFled && savedAreaState) {
         return reply.code(400).send({ error: '当前区域所有宝可梦已全部在场，无需花费金币刷新' });
       }
       if (profile.money < SAFARI_REFRESH_COST) {
@@ -1254,21 +1363,46 @@ app.post<{ Params: { id: string }; Body: { area?: SafariZoneArea; paid?: boolean
       refreshSafariOverworldRoamers(profile, area, true);
     } else {
       const prev = profile.safariOverworld;
-      const validExisting =
-        prev && prev.area === area
-          ? prev.roamingUids.filter(
-              (uid) => areaPool.some((e) => e.uid === uid) && !(prev.fledUids ?? []).includes(uid)
-            )
-          : [];
-      if (validExisting.length === 0 && areaPool.length > 0) {
-        refreshSafariOverworldRoamers(profile, area, false);
-      } else {
+      // Preserve current area state before switching so toggling Grass <-> Legends Cave never grants free refresh
+      const nextByArea = { ...(prev?.roamingByArea ?? {}) };
+      if (prev?.area) {
+        nextByArea[prev.area] = {
+          roamingUids: prev.roamingUids ?? [],
+          alertByUid: prev.alertByUid ?? {},
+          fledUids: prev.fledUids ?? [],
+          berryCalmedUids: prev.berryCalmedUids ?? [],
+        };
+      }
+      const targetSaved = nextByArea[area];
+      if (targetSaved) {
+        const validExisting = targetSaved.roamingUids.filter(
+          (uid) => areaPool.some((e) => e.uid === uid) && !(targetSaved.fledUids ?? []).includes(uid)
+        );
+        const restoredState = {
+          roamingUids: validExisting,
+          alertByUid: targetSaved.alertByUid ?? {},
+          fledUids: targetSaved.fledUids ?? [],
+          berryCalmedUids: targetSaved.berryCalmedUids ?? [],
+        };
+        nextByArea[area] = restoredState;
         profile.safariOverworld = {
           area,
-          roamingUids: validExisting,
-          alertByUid: prev?.area === area ? (prev.alertByUid ?? {}) : {},
-          fledUids: prev?.area === area ? (prev.fledUids ?? []) : [],
-          berryCalmedUids: prev?.area === area ? (prev.berryCalmedUids ?? []) : [],
+          ...restoredState,
+          roamingByArea: nextByArea,
+        };
+      } else if (areaPool.length > 0) {
+        profile.safariOverworld = {
+          ...(prev ?? { area, roamingUids: [] }),
+          roamingByArea: nextByArea,
+        };
+        refreshSafariOverworldRoamers(profile, area, false);
+      } else {
+        const emptyState = { roamingUids: [], alertByUid: {}, fledUids: [], berryCalmedUids: [] };
+        nextByArea[area] = emptyState;
+        profile.safariOverworld = {
+          area,
+          ...emptyState,
+          roamingByArea: nextByArea,
         };
       }
     }
@@ -1369,6 +1503,7 @@ app.post<{
   const roll = Math.random() * 100;
   if (roll < catchChance) {
     // Caught! Move EXACT adventure individual (IVs/nature/ability/shiny/unique moves) from Safari Pool -> PC Box
+    // Authentic GBA Rogue_GetEggSpecies: non-legendary evolved Pokémon devolve to 1st-stage egg species on PC intake!
     const exactMon: RogueMonInstance = {
       ...createRogueMon({ speciesId: target.speciesId, level: STARTER_MON_LEVEL, shiny: target.shiny }),
       uid: `pc_${crypto.randomBytes(5).toString('hex')}`,
@@ -1378,21 +1513,30 @@ app.post<{
       shiny: target.shiny,
       pokeball: item === 'master' ? 'master-ball' : item === 'ultra' ? 'ultra-ball' : item === 'great' ? 'great-ball' : 'poke-ball',
     };
-    const prevRec = profile.safariMons?.find((m) => m.speciesId === target.speciesId);
-    const prevSum = prevRec ? sumIvs(prevRec.ivs) : -1;
+    const intakeSpeciesId = target.isLegendary ? target.speciesId : getBaseEggSpeciesId(target.speciesId);
+    const hadPrevRec = Boolean(profile.safariMons?.some((m) => m.speciesId === intakeSpeciesId));
     const newSum = sumIvs(target.ivs);
-    const isUpgrade =
-      prevSum < 0 || Boolean(target.isUniqueVariant) || (target.shiny && !prevRec?.shiny) || newSum >= prevSum;
 
-    recordSafariIndividual(profile, exactMon);
-    if (target.customMoveIds && target.customMoveIds.length > 0) {
-      const savedPc = profile.safariMons?.find((m) => m.speciesId === target.speciesId);
-      if (savedPc) savedPc.customMoveIds = [...target.customMoveIds].slice(0, 4);
-    }
+    const intakeRes = recordSafariIndividual(profile, exactMon, {
+      isUniqueVariant: Boolean(target.isUniqueVariant),
+      customMoveIds: target.customMoveIds,
+    });
+    const isUpgrade = intakeRes.replaced;
+    const savedRec = intakeRes.savedRecord;
+
     profile.safariWildPool = (profile.safariWildPool ?? []).filter((e) => e.uid !== target.uid);
     overworld.roamingUids = overworld.roamingUids.filter((uid) => uid !== target.uid);
     overworld.berryCalmedUids = overworld.berryCalmedUids.filter((uid) => uid !== target.uid);
     delete overworld.alertByUid[target.uid];
+    overworld.roamingByArea = {
+      ...(overworld.roamingByArea ?? {}),
+      [overworld.area]: {
+        roamingUids: overworld.roamingUids,
+        alertByUid: overworld.alertByUid,
+        fledUids: overworld.fledUids,
+        berryCalmedUids: overworld.berryCalmedUids,
+      },
+    };
     profile.safariOverworld = overworld;
 
     let refundMoney = 0;
@@ -1401,13 +1545,14 @@ app.post<{
       profile.money += refundMoney;
     }
 
-    const zhName = getSpeciesZh(target.speciesId, target.name);
-    const logZh =
-      prevSum < 0
-        ? `成功收服 ${target.shiny ? '★' : ''}${zhName}（总IV ${newSum}），已收录入电脑！`
-        : isUpgrade
-          ? `成功收服 ${target.shiny ? '★' : ''}${zhName}（总IV ${newSum}），已升级电脑个体！`
-          : `收服 ${zhName}（总IV ${newSum}），电脑已有更优个体，获得研究补贴 +₽${refundMoney}！`;
+    const origZh = getSpeciesZh(target.speciesId, target.name);
+    const savedZh = getSpeciesZh(savedRec.speciesId, savedRec.name);
+    const devolveNote = intakeRes.devolvedFrom ? `（退化为初阶 ${savedZh}）` : '';
+    const logZh = !hadPrevRec
+      ? `成功收服 ${target.shiny ? '★' : ''}${origZh}${devolveNote}（总IV ${newSum}），已收录入电脑！`
+      : isUpgrade
+        ? `成功收服 ${target.shiny ? '★' : ''}${origZh}${devolveNote}（总IV ${newSum}），已升级电脑个体！`
+        : `收服 ${origZh}${devolveNote}（总IV ${newSum}），电脑已有更优个体，获得研究补贴 +₽${refundMoney}！`;
 
     store.saveProfile(profile);
     return {
@@ -1417,17 +1562,8 @@ app.post<{
       catchChance,
       accuracy,
       caughtRecord: {
-        uid: exactMon.uid,
-        speciesId: exactMon.speciesId,
-        dexNum: exactMon.dexNum,
-        name: zhName,
-        nature: exactMon.nature,
-        ability: exactMon.ability,
-        ivs: exactMon.ivs,
-        shiny: exactMon.shiny,
-        pokeball: exactMon.pokeball,
-        isLegendary: target.isLegendary,
-        caughtAt: new Date().toISOString(),
+        ...savedRec,
+        name: savedZh,
       },
       upgradedPc: isUpgrade,
       refundMoney,
@@ -1447,6 +1583,15 @@ app.post<{
   if (nextAlert >= 90) {
     overworld.fledUids.push(target.uid);
     overworld.roamingUids = overworld.roamingUids.filter((uid) => uid !== target.uid);
+    overworld.roamingByArea = {
+      ...(overworld.roamingByArea ?? {}),
+      [overworld.area]: {
+        roamingUids: overworld.roamingUids,
+        alertByUid: overworld.alertByUid,
+        fledUids: overworld.fledUids,
+        berryCalmedUids: overworld.berryCalmedUids,
+      },
+    };
     profile.safariOverworld = overworld;
     store.saveProfile(profile);
     return {
@@ -1461,6 +1606,15 @@ app.post<{
     };
   }
 
+  overworld.roamingByArea = {
+    ...(overworld.roamingByArea ?? {}),
+    [overworld.area]: {
+      roamingUids: overworld.roamingUids,
+      alertByUid: overworld.alertByUid,
+      fledUids: overworld.fledUids,
+      berryCalmedUids: overworld.berryCalmedUids,
+    },
+  };
   profile.safariOverworld = overworld;
   store.saveProfile(profile);
   return {
@@ -1513,20 +1667,20 @@ app.post<{ Body: { profileId: string; questId: string } }>('/api/achievements/cl
   profile.money += money;
   profile.buildingSupplies += supplies;
 
-  const shinyList = profile.shinySafariSpeciesIds ?? [];
   const unlockedSpecies: string[] = [];
   for (const sp of rewardSpecies) {
     const dexSp = getDexSpeciesById(sp.speciesId);
     if (!dexSp) continue;
-    if (!profile.safariSpeciesIds.includes(dexSp.id)) {
-      profile.safariSpeciesIds.push(dexSp.id);
-    }
-    if (sp.shiny && !shinyList.includes(dexSp.id)) {
-      shinyList.push(dexSp.id);
-    }
+    const rewardMon = createRogueMon({
+      speciesId: dexSp.id,
+      level: STARTER_MON_LEVEL,
+      shiny: Boolean(sp.shiny),
+      minIv: 16,
+      perfectIvCount: 2,
+    });
+    recordSafariIndividual(profile, rewardMon);
     unlockedSpecies.push(dexSp.id);
   }
-  profile.shinySafariSpeciesIds = shinyList;
   store.saveProfile(profile);
 
   return { ok: true, profile, rewardMoney: money, rewardSupplies: supplies, unlockedSpecies };
@@ -1614,20 +1768,33 @@ function applyLabIvGuarantee(mon: RogueMonInstance, hubUpgrades: HubUpgradeId[] 
   }
 }
 
-function getRunAvailableUniqueSignals(run: RunState) {
+function getRunAvailableUniqueSignals(run: RunState, nodeId?: string) {
   const activeIds = run.activeUniqueSignalIds ?? [];
   if (activeIds.length === 0) return [];
+  const lockedId = nodeId ? run.assignedUniqueSignalByNode?.[nodeId] : undefined;
+  if (lockedId) {
+    return UNIQUE_LAB_SIGNALS_CATALOG.filter((s) => s.id === lockedId);
+  }
   const seen = new Set(run.seenUniqueSignalIds ?? []);
   return UNIQUE_LAB_SIGNALS_CATALOG.filter((s) => activeIds.includes(s.id) && !seen.has(s.id));
 }
 
-function markUniqueSignalSeen(run: RunState, signalId?: string): void {
+function markUniqueSignalSeen(run: RunState, signalId?: string, nodeId?: string): void {
   if (!signalId) return;
+  let dirty = false;
+  if (nodeId) {
+    run.assignedUniqueSignalByNode = run.assignedUniqueSignalByNode ?? {};
+    if (run.assignedUniqueSignalByNode[nodeId] !== signalId) {
+      run.assignedUniqueSignalByNode[nodeId] = signalId;
+      dirty = true;
+    }
+  }
   const seen = run.seenUniqueSignalIds ?? [];
   if (!seen.includes(signalId)) {
     run.seenUniqueSignalIds = [...seen, signalId];
-    store.saveRun(run);
+    dirty = true;
   }
+  if (dirty) store.saveRun(run);
 }
 
 function evaluateHubMiscQuests(profile: PlayerProfile): AchievementUnlockNotice[] {
@@ -1733,9 +1900,12 @@ function settleRunOutcome(
 ): { score: number; hubMoneyAwarded: number; buildingSuppliesAwarded: number } {
   run.status = isVictory ? 'VICTORY' : 'DEFEAT';
 
-  if (run.usedRandomStarter) {
+  if (run.usedRandomStarter && !run.randomStarterArchivedToSafari) {
     const randStarterMon = run.party.find((m) => m.speciesId === run.initialStarterSpeciesId);
-    if (randStarterMon) pushToSafariWildPool(profile, randStarterMon, 18);
+    if (randStarterMon) {
+      pushToSafariWildPool(profile, randStarterMon, 18);
+      run.randomStarterArchivedToSafari = true;
+    }
   }
 
   const score = calculateRunScore(run);
@@ -1918,9 +2088,21 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
   const maxParty = getMaxPartySize(mergedCurses);
 
   let resolvedStarterId: string;
+  let verifiedRandomStarterShiny = false;
   if (isTemporaryRandomStarter) {
     const dexCheck = getDexSpeciesById(starterSpeciesId);
     if (!dexCheck) return reply.code(400).send({ error: '无效的随机搭档物种' });
+    if (isLegendaryOrMythicalSpecies(dexCheck.id) || dexCheck.prevo) {
+      return reply.code(400).send({ error: '随机搭档仅限未进化的常规宝可梦' });
+    }
+    const pendingOffer = profile.pendingStarterOffer;
+    if (pendingOffer && pendingOffer.starters.length > 0) {
+      const matched = pendingOffer.starters.find((s) => s.speciesId === dexCheck.id);
+      if (matched) {
+        verifiedRandomStarterShiny = Boolean(matched.shiny);
+      }
+      profile.pendingStarterOffer = null;
+    }
     resolvedStarterId = dexCheck.id;
   } else {
     resolvedStarterId =
@@ -1933,13 +2115,14 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
       return reply.code(400).send({ error: '请先领养首位初始搭档后再出发冒险' });
     }
   }
+  void randomStarterShiny;
 
   const savedSafariStarter = isTemporaryRandomStarter
     ? undefined
     : profile.safariMons?.find((s) => s.speciesId === resolvedStarterId);
   const starterShiny = isTemporaryRandomStarter
-    ? Boolean(randomStarterShiny)
-    : Boolean(savedSafariStarter?.shiny || profile.shinySafariSpeciesIds?.includes(resolvedStarterId));
+    ? verifiedRandomStarterShiny
+    : Boolean(savedSafariStarter?.shiny);
   const starter = createRogueMon({
     speciesId: resolvedStarterId,
     level: startLevel,
@@ -1985,7 +2168,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     const partnerMon = createRogueMon({
       speciesId: explicitPartnerId,
       level: startLevel,
-      shiny: Boolean(savedPartner?.shiny || profile.shinySafariSpeciesIds?.includes(explicitPartnerId)),
+      shiny: Boolean(savedPartner?.shiny),
       rng: createEncounterRng(`${runSeed}-partner-${explicitPartnerId}`),
     });
     if (savedPartner) {
@@ -2040,7 +2223,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     bag.balls['quick-ball'] = (bag.balls['quick-ball'] ?? 0) + 1;
   }
   if (hasHubUpgrade(profile.hubUpgrades, 'town_marts_held')) {
-    const pickHeld = HELD_ITEMS_CATALOG[hashSeed(`${runSeed}-town-held`) % HELD_ITEMS_CATALOG.length];
+    const pickHeld = pickStageHeldItem(0, `${runSeed}-town-held`);
     if (pickHeld) {
       bag.heldItems = bag.heldItems ?? {};
       bag.heldItems[pickHeld.id] = (bag.heldItems[pickHeld.id] ?? 0) + 1;
@@ -2080,8 +2263,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
       } else if (sId === 'coin_case') {
         preRunCoinBonus += 1500;
       } else if (sId === 'random_held') {
-        const pickPreHeld =
-          HELD_ITEMS_CATALOG[hashSeed(`${runSeed}-prerun-held`) % HELD_ITEMS_CATALOG.length];
+        const pickPreHeld = pickStageHeldItem(0, `${runSeed}-prerun-held`);
         if (pickPreHeld) {
           bag.heldItems = bag.heldItems ?? {};
           bag.heldItems[pickPreHeld.id] = (bag.heldItems[pickPreHeld.id] ?? 0) + 1;
@@ -2180,7 +2362,13 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
       ? [...(profile.activeUniqueSignalIds ?? [])].slice(0, MAX_ACTIVE_UNIQUE_SIGNALS)
       : [],
     seenUniqueSignalIds: [],
-    money: 1200 + (card.startBonusMoney ?? 0) + bankBonus,
+    shinyResearch: hasHubUpgrade(profile.hubUpgrades, 'town_lab_shiny_research'),
+    routeProgressByNode: {},
+    assignedLegendaryByNode: {},
+    assignedUniqueSignalByNode: {},
+    honeyBaitAttractedNodes: [],
+    shopBoughtRareByNode: {},
+    money: 600 + (card.startBonusMoney ?? 0) + bankBonus,
     party,
     bag,
     nodes: generateStagePath(runSeed, 0, 5, campaign.id, schedule),
@@ -2215,7 +2403,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
   });
 
   store.saveRun(run);
-  return { run, selectableNodeIds: getSelectableNodeIds(run) };
+  return { run, profile, selectableNodeIds: getSelectableNodeIds(run) };
 });
 
 app.get<{ Params: { profileId: string } }>('/api/runs/current/:profileId', async (req) => {
@@ -2348,7 +2536,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           stage: run.stage,
           levelCap: run.levelCap,
           diffBonus: 0,
-          roomType: 'WILD_DEN',
+          roomType: 'ROUTE',
           doubles: false,
           shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
           shinyResearch: hasShinyResearch,
@@ -2358,7 +2546,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         if (offerMon) {
           reststopRandoman = {
             id: `randoman_${node.id}`,
-            greetingZh: '用 1 只同行宝可梦交换神秘精灵',
+            greetingZh: '花费 ₽800 并用 1 只同行宝可梦交换神秘精灵',
             offerMon,
           };
         }
@@ -2392,10 +2580,11 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
     }
 
     if (node.roomType === 'GAMESHOW') {
+      const gsScale = 1 + run.stage * 0.12;
       const roundRewards = [
-        { money: 400, bonusHeldItem: false },
-        { money: 900, bonusHeldItem: false },
-        { money: 1800, bonusHeldItem: true },
+        { money: Math.round(300 * gsScale), bonusHeldItem: false },
+        { money: Math.round(650 * gsScale), bonusHeldItem: false },
+        { money: Math.round(1100 * gsScale), bonusHeldItem: true },
       ];
       const gameshowRounds: GameshowRoundData[] = roundRewards.map((cfg, idx) => {
         const q = generateGameshowQuiz(`${nodeSeed}-r${idx}`, run.pokedexVariant);
@@ -2433,7 +2622,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         stage: run.stage,
         levelCap: run.levelCap,
         diffBonus: 0,
-        roomType: 'WILD_DEN',
+        roomType: 'ROUTE',
         doubles: false,
         shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
         shinyResearch: hasShinyResearch,
@@ -2595,7 +2784,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       const shrineContract: ShrineContractData = {
         grantCharmId: extraLifeCharm.id,
         grantCharmNameZh: '圣灰 · 复活护符',
-        grantCharmDescZh: '全队立即满状态恢复，团灭时消耗圣灰全队 50% HP 复活',
+        grantCharmDescZh: '团灭时消耗圣灰，全队立即以 50% HP 复活再战',
         costCurseId: costCurse.id,
         costCurseNameZh: costCurse.nameZh,
         costCurseDescZh: costCurse.descZh,
@@ -2625,6 +2814,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       const wildTargetCount = Math.min(6, sub === 'TOUGH' ? 6 : sub === 'AVERAGE' ? 5 : 4);
       const wildSpots: RouteWildSpot[] = [];
       const seenWild = new Set<string>();
+      const lockedUniqueId = run.assignedUniqueSignalByNode?.[node.id];
       for (let i = 0; i < wildTargetCount + 5 && wildSpots.length < wildTargetCount; i++) {
         const isRareSlot = wildSpots.length === wildTargetCount - 1;
         const wEnc = generateWildEncounter({
@@ -2642,24 +2832,24 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
           shinyResearch: hasShinyResearch,
           wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
-          uniqueSignals: isRareSlot ? getRunAvailableUniqueSignals(run) : [],
-          uniqueRollChance: 0.2,
+          uniqueSignals: isRareSlot ? getRunAvailableUniqueSignals(run, node.id) : [],
+          uniqueRollChance: isRareSlot && lockedUniqueId ? 1 : 0.2,
         });
         if (wEnc.triggeredUniqueSignalId) {
-          markUniqueSignalSeen(run, wEnc.triggeredUniqueSignalId);
+          markUniqueSignalSeen(run, wEnc.triggeredUniqueSignalId, node.id);
         }
         const mon = wEnc.enemyTeam[0];
         if (mon && !seenWild.has(mon.speciesId)) {
           seenWild.add(mon.speciesId);
           wildSpots.push({
-            id: `wild_${i}_${mon.uid}`,
+            id: `wild_${i}_${mon.speciesId}`,
             mon,
             isRare: isRareSlot || Boolean(wEnc.triggeredUniqueSignalId),
           });
         }
       }
 
-      // Authentic GBA Roamer encounter (include/rogue.h:214): persistent HP/status across routes from Stage 2+
+      // Authentic GBA Roamer encounter (include/rogue.h:214): persistent HP% & status across routes from Stage 2+
       if (
         run.stage >= 2 &&
         run.roamer &&
@@ -2675,20 +2865,33 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           perfectIvCount: 3,
           rng: createEncounterRng(`${run.seed}-roamer-mon-${run.roamer.speciesId}`),
         });
-        // Preserve wounded HP ratio & persistent status if roamer previously fled
-        if (run.roamer.maxHp > 0 && run.roamer.currentHp < run.roamer.maxHp) {
-          const hpRatio = Math.max(0.05, Math.min(1, run.roamer.currentHp / run.roamer.maxHp));
+        // Preserve wounded HP ratio (via hpPercent or currentHp/maxHp) & persistent status if roamer previously fled
+        const storedRatio =
+          typeof run.roamer.hpPercent === 'number'
+            ? run.roamer.hpPercent
+            : run.roamer.maxHp > 0 && run.roamer.currentHp < run.roamer.maxHp
+              ? run.roamer.currentHp / run.roamer.maxHp
+              : 1;
+        if (storedRatio < 1) {
+          const hpRatio = Math.max(0.05, Math.min(1, storedRatio));
           roamerMon.currentHp = Math.max(1, Math.round(roamerMon.maxHp * hpRatio));
         }
         if (run.roamer.status) {
           roamerMon.status = run.roamer.status;
         }
-        wildSpots.unshift({
+        const roamerSpot: RouteWildSpot = {
           id: `roamer_${run.roamer.speciesId}_${node.id}`,
           mon: roamerMon,
           isRare: true,
           isRoamer: true,
-        });
+        };
+        // Replace a non-rare wild spot instead of unshifting past 6 spots (protects the 6th Unique Signal slot!)
+        const replaceNonRareIdx = wildSpots.findIndex((s) => !s.isRare);
+        if (wildSpots.length >= 6 && replaceNonRareIdx >= 0) {
+          wildSpots[replaceNonRareIdx] = roamerSpot;
+        } else {
+          wildSpots.unshift(roamerSpot);
+        }
       }
 
       const trainerCount = sub === 'CALM' ? 1 : 2;
@@ -2714,7 +2917,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           specialtyType: tr.specialtyType,
           enemyTeam: tr.enemyTeam,
           doubles: isDoubles,
-          rewardMoney: 380 + run.stage * 110 + (sub === 'TOUGH' ? 180 : 0),
+          rewardMoney: 0, // Battle bounty is computed centrally in RogueBattleSession (no double stacking)
         });
       }
 
@@ -2728,8 +2931,8 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           descZh: '路边草丛中拾取的精灵球补给',
         },
       ];
-      if (sub === 'TOUGH') {
-        const bonusHeld = HELD_ITEMS_CATALOG[hashSeed(`${nodeSeed}-tough-held`) % HELD_ITEMS_CATALOG.length];
+      if (sub === 'TOUGH' && run.stage >= 3) {
+        const bonusHeld = pickStageHeldItem(run.stage, `${nodeSeed}-tough-held`);
         if (bonusHeld) {
           groundItems.push({
             id: 'ground_held_1',
@@ -2755,7 +2958,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         { key: 'sitrusberry', nameZh: '文柚果 ×1', descZh: 'HP 降至一半或以下时自动回复 1/4 最大 HP' },
         { key: 'lumberry', nameZh: '木子果 ×1', descZh: '陷入异常状态或混乱时自动解除' },
       ];
-      const pickedBerry = berryPool[(run.stage + node.depth + node.lane) % berryPool.length];
+      const pickedBerry = berryPool[hashSeed(`${nodeSeed}-berry`) % berryPool.length];
       const berryTree: RouteBerryTree = {
         id: `berry_${node.id}`,
         berryKey: pickedBerry.key,
@@ -2808,7 +3011,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           trainerPokeballSlug: rivalEnc.trainerPokeballSlug,
           doubles: isDoubles,
           enemyTeam: rivalEnc.enemyTeam,
-          rewardMoney: 320 + run.stage * 110,
+          rewardMoney: 0, // Battle bounty is computed centrally in RogueBattleSession
           isGatekeeper: true,
           rivalEncounterIndex: encIdx,
           rivalDialogueZh: rivalQuotes[Math.min(rivalQuotes.length - 1, encIdx - 1)],
@@ -2816,7 +3019,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       }
 
       const weathers = ['晴朗微风', '骤雨阵阵', '沙尘漫天', '飘雪微寒'];
-      const weatherIdx = (run.stage + node.depth + node.lane) % weathers.length;
+      const weatherIdx = hashSeed(`${nodeSeed}-weather`) % weathers.length;
       const typePrefix = node.routeTypeHint ? `${getTypeZh(node.routeTypeHint)}系` : '';
       const routeExplore: RouteExploreData = {
         routeTitle: typePrefix ? `${typePrefix} · ${diffLabel}` : diffLabel,
@@ -2902,7 +3105,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           trainerSprite: gruntEnc.trainerSprite,
           enemyTeam: gruntEnc.enemyTeam.slice(0, 2),
           doubles: isDoubles,
-          rewardMoney: 420 + run.stage * 90,
+          rewardMoney: 0,
         },
         supplyBox: {
           nameZh: '反派军需补给箱',
@@ -2916,7 +3119,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           specialtyType: bossEnc.specialtyType,
           enemyTeam: bossEnc.enemyTeam,
           doubles: isDoubles,
-          rewardMoney: 750 + run.stage * 140,
+          rewardMoney: 0,
         },
       };
       const resp: EnterNodeResponse = {
@@ -2939,7 +3142,8 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           stage: run.stage,
           levelCap: run.levelCap,
           diffBonus,
-          roomType: 'WILD_DEN',
+          roomType: 'CATCHING_CONTEST',
+          routeTypeHint: i === 0 ? themeType : undefined,
           doubles: false,
           shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
           shinyResearch: hasShinyResearch,
@@ -3052,6 +3256,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
             ? [run.honeyTreeBaitType]
             : [];
       const activeBait = activeBaitTypes[activeBaitTypes.length - 1];
+      const honeyLockedUniqueId = run.assignedUniqueSignalByNode?.[node.id];
       const honeyEnc = generateWildEncounter({
         seed: `${nodeSeed}-honey-${activeBaitTypes.join('-') || 'any'}`,
         pokedexVariant: run.pokedexVariant,
@@ -3065,11 +3270,11 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
         shinyResearch: hasShinyResearch,
         wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
-        uniqueSignals: getRunAvailableUniqueSignals(run),
-        uniqueRollChance: 0.2,
+        uniqueSignals: getRunAvailableUniqueSignals(run, node.id),
+        uniqueRollChance: honeyLockedUniqueId ? 1 : 0.2,
       });
       if (honeyEnc.triggeredUniqueSignalId) {
-        markUniqueSignalSeen(run, honeyEnc.triggeredUniqueSignalId);
+        markUniqueSignalSeen(run, honeyEnc.triggeredUniqueSignalId, node.id);
       }
       const attractedMon = honeyEnc.enemyTeam[0];
       const honeyTree: HoneyTreeData = {
@@ -3085,17 +3290,24 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       return resp;
     }
 
-    // Wild combat rooms: WILD_DEN, LEGENDARY (with pre-assigned legendary dedup: include/rogue.h:250)
+    // Wild combat rooms: WILD_DEN, LEGENDARY (with persistent per-node legendary lock to prevent F5 reroll/consumption!)
     const isLegendRoom = node.roomType === 'LEGENDARY';
     let forcedLegendSpeciesId: string | undefined;
     if (isLegendRoom && run.legendarySpeciesIds && run.legendarySpeciesIds.length > 0) {
-      const usedSet = new Set(run.usedLegendarySpeciesIds ?? []);
-      forcedLegendSpeciesId = run.legendarySpeciesIds.find((id) => !usedSet.has(id));
-      if (forcedLegendSpeciesId) {
-        run.usedLegendarySpeciesIds = [...(run.usedLegendarySpeciesIds ?? []), forcedLegendSpeciesId];
-        store.saveRun(run);
+      const assignedMap = run.assignedLegendaryByNode ?? {};
+      if (assignedMap[node.id]) {
+        forcedLegendSpeciesId = assignedMap[node.id];
+      } else {
+        const usedSet = new Set(run.usedLegendarySpeciesIds ?? []);
+        forcedLegendSpeciesId = run.legendarySpeciesIds.find((id) => !usedSet.has(id));
+        if (forcedLegendSpeciesId) {
+          run.assignedLegendaryByNode = { ...assignedMap, [node.id]: forcedLegendSpeciesId };
+          run.usedLegendarySpeciesIds = [...(run.usedLegendarySpeciesIds ?? []), forcedLegendSpeciesId];
+          store.saveRun(run);
+        }
       }
     }
+    const wildLockedUniqueId = run.assignedUniqueSignalByNode?.[node.id];
     const wildEnc = generateWildEncounter({
       seed: nodeSeed,
       pokedexVariant: run.pokedexVariant,
@@ -3109,11 +3321,11 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
       shinyResearch: hasShinyResearch,
       wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
-      uniqueSignals: isLegendRoom ? [] : getRunAvailableUniqueSignals(run),
-      uniqueRollChance: 0.25,
+      uniqueSignals: isLegendRoom ? [] : getRunAvailableUniqueSignals(run, node.id),
+      uniqueRollChance: wildLockedUniqueId ? 1 : 0.25,
     });
     if (wildEnc.triggeredUniqueSignalId) {
-      markUniqueSignalSeen(run, wildEnc.triggeredUniqueSignalId);
+      markUniqueSignalSeen(run, wildEnc.triggeredUniqueSignalId, node.id);
     }
 
     const resp: EnterNodeResponse = {
@@ -3164,31 +3376,72 @@ app.post<{ Params: { profileId: string } }>(
   }
 );
 
-// Authentic Emerald Rogue: Reststop Randoman mystery trade
-app.post<{ Params: { profileId: string }; Body: { nodeId: string; giveMonUid: string; offerMon: RogueMonInstance } }>(
+// Authentic Emerald Rogue: Reststop Randoman mystery trade (server-authoritative offer + ₽800 fee)
+app.post<{ Params: { profileId: string }; Body: { nodeId: string; giveMonUid: string; offerMon?: RogueMonInstance } }>(
   '/api/runs/:profileId/reststop-randoman-trade',
   async (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run' });
     }
-    const { nodeId, giveMonUid, offerMon } = req.body ?? {};
-    if (!nodeId || !giveMonUid || !offerMon) {
+    const { nodeId, giveMonUid } = req.body ?? {};
+    if (!nodeId || !giveMonUid) {
       return reply.code(400).send({ error: '参数不完整' });
+    }
+    const node = run.nodes.find((n) => n.id === nodeId);
+    const selectableNow = getSelectableNodeIds(run);
+    if (!node || node.roomType !== 'RESTSTOP' || (!selectableNow.includes(node.id) && run.currentNodeId !== node.id)) {
+      return reply.code(400).send({ error: '当前不在有效的休息站节点' });
     }
     if (run.randomanUsedNodes?.includes(nodeId)) {
       return reply.code(400).send({ error: '本休息站已完成过神秘人交换' });
     }
+    const tradeFee = 800;
+    if (run.money < tradeFee) {
+      return reply.code(400).send({ error: `资金不足（神秘人交换需 ₽${tradeFee}）` });
+    }
     const idx = run.party.findIndex((m) => m.uid === giveMonUid);
     if (idx < 0) return reply.code(404).send({ error: '未找到指定宝可梦' });
 
+    // Server-recompute exact deterministic Randoman offer from nodeSeed (never trust client speciesId/shiny!)
+    const profile = store.get(req.params.profileId);
+    const nodeSeed = getStaticNodeSeed(run, node);
+    const randEnc = generateWildEncounter({
+      seed: `${nodeSeed}-reststop-randoman`,
+      pokedexVariant: run.pokedexVariant,
+      stage: run.stage,
+      levelCap: run.levelCap,
+      diffBonus: 0,
+      roomType: 'ROUTE',
+      doubles: false,
+      shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+      shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
+      wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
+    });
+    const verifiedOffer = randEnc.enemyTeam[0];
+    if (!verifiedOffer) return reply.code(500).send({ error: '生成交换宝可梦失败' });
+
+    // Return replaced teammate's held item to bag so it is never lost
+    const replacedItem = run.party[idx]?.item;
+    if (replacedItem) {
+      const meta = getHeldItemMeta(replacedItem);
+      const itemKey = meta?.id ?? replacedItem.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (itemKey) {
+        run.bag.heldItems = run.bag.heldItems ?? {};
+        run.bag.heldItems[itemKey] = (run.bag.heldItems[itemKey] ?? 0) + 1;
+      }
+    }
+
     const received = createRogueMon({
-      speciesId: offerMon.speciesId,
+      speciesId: verifiedOffer.speciesId,
       level: Math.max(8, run.levelCap - 2),
-      shiny: Boolean(offerMon.shiny),
-      rng: createEncounterRng(`${run.seed}-s${run.stage}-${nodeId}-randoman-recv-${offerMon.speciesId}`),
+      shiny: Boolean(verifiedOffer.shiny),
+      minIv: 14,
+      rng: createEncounterRng(`${nodeSeed}-randoman-recv-${verifiedOffer.speciesId}`),
     });
     run.party[idx] = received;
+    run.money -= tradeFee;
+    run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + tradeFee;
     run.randomanUsedNodes = [...(run.randomanUsedNodes ?? []), nodeId];
     store.saveRun(run);
     return { ok: true, run, received };
@@ -3225,22 +3478,32 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetType?: s
     run.honeyTreeBaitType = types[types.length - 1];
     let attractedMon: RogueMonInstance | undefined;
     if (attractNow && types.length > 0) {
+      const attractedNodes = run.honeyBaitAttractedNodes ?? [];
+      if (attractedNodes.includes(nodeId)) {
+        return reply.code(400).send({ error: '本棵甜蜜树已重新吸引过一次，无法重复刷取' });
+      }
       const profile = store.get(req.params.profileId);
+      const curseLvlBonus = run.activeCurses?.includes('curse_wild_tough') ? 2 : 0;
+      const diffBonus =
+        (run.difficulty === 'EASY' ? -2 : run.difficulty === 'HARD' ? 1 : run.difficulty === 'BRUTAL' ? 2 : 0) +
+        curseLvlBonus;
       run.honeyBaitRollCount = (run.honeyBaitRollCount ?? 0) + 1;
       const wEnc = generateWildEncounter({
         seed: `${run.seed}-${nodeId}-honey-bait-${types.join('-')}-n${run.honeyBaitRollCount}`,
         pokedexVariant: run.pokedexVariant,
         stage: run.stage,
         levelCap: run.levelCap,
-        diffBonus: 0,
+        diffBonus,
         roomType: 'HONEY_TREE',
         routeTypeHint: types[types.length - 1],
         routeTypeHints: types,
         doubles: false,
         shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
         shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
+        wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
       });
       attractedMon = wEnc.enemyTeam[0];
+      run.honeyBaitAttractedNodes = [...attractedNodes, nodeId];
     }
     store.saveRun(run);
     return { ok: true, run, attractedMon, activeBaitTypes: types };
@@ -3357,6 +3620,7 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
     }
 
     const {
+      nodeId,
       outcome,
       party,
       bag,
@@ -3368,19 +3632,65 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       roamerRemainingStatus,
       isRivalGatekeeper,
       faintedInBattle,
+      claimedItemId,
+      clearedTrainerId,
+      claimedEventId,
+      progress,
     } = req.body;
+
+    // Persist per-node route progress (F5 anti-exploit idempotency for ground items, berries, trainers & bush deck)
+    run.routeProgressByNode = run.routeProgressByNode ?? {};
+    const nodeProg = run.routeProgressByNode[nodeId] ?? {};
+    if (claimedItemId && nodeProg.claimedItemIds?.includes(claimedItemId)) {
+      return { run, profile, newlyUnlocked: [], releasedMons: [] };
+    }
+    if (claimedEventId && nodeProg.claimedEventIds?.includes(claimedEventId)) {
+      return { run, profile, newlyUnlocked: [], releasedMons: [] };
+    }
+    if (clearedTrainerId && nodeProg.clearedTrainerIds?.includes(clearedTrainerId) && outcome === 'WIN') {
+      return { run, profile, newlyUnlocked: [], releasedMons: [] };
+    }
+    if (claimedItemId) {
+      nodeProg.claimedItemIds = Array.from(new Set([...(nodeProg.claimedItemIds ?? []), claimedItemId]));
+    }
+    if (claimedEventId) {
+      nodeProg.claimedEventIds = Array.from(new Set([...(nodeProg.claimedEventIds ?? []), claimedEventId]));
+    }
+    if (clearedTrainerId && outcome === 'WIN') {
+      nodeProg.clearedTrainerIds = Array.from(new Set([...(nodeProg.clearedTrainerIds ?? []), clearedTrainerId]));
+    }
+    if (progress) {
+      if (Array.isArray(progress.discoveredWildIds)) {
+        nodeProg.discoveredWildIds = Array.from(
+          new Set([...(nodeProg.discoveredWildIds ?? []), ...progress.discoveredWildIds])
+        );
+      }
+      if (Array.isArray(progress.consumedSpotIds)) {
+        nodeProg.consumedSpotIds = Array.from(
+          new Set([...(nodeProg.consumedSpotIds ?? []), ...progress.consumedSpotIds])
+        );
+      }
+      if (progress.wildRepeatCounts) {
+        nodeProg.wildRepeatCounts = { ...(nodeProg.wildRepeatCounts ?? {}), ...progress.wildRepeatCounts };
+      }
+      if (typeof progress.deckCursor === 'number') {
+        nodeProg.deckCursor = Math.max(nodeProg.deckCursor ?? 0, progress.deckCursor);
+      }
+    }
+    run.routeProgressByNode[nodeId] = nodeProg;
+
     const maxParty = getMaxPartySize(run.activeCurses);
     // Keep full array before applyReleaseOnFaint so full-party faint + catch returns fainted held items and keeps the newly caught mon!
     let nextParty = Array.isArray(party) ? [...party] : [...run.party];
     const nextBag = bag ?? run.bag;
 
-    if (run.activeCurses?.includes('curse_species_clause')) {
-      const seenSp = new Set<string>();
-      nextParty = nextParty.filter((m) => {
-        if (seenSp.has(m.speciesId)) return false;
-        seenSp.add(m.speciesId);
-        return true;
-      });
+    // Reject duplicate roamer catch if roamer was already caught/defeated earlier
+    const isDuplicateRoamerCatch = Boolean(
+      caughtMon && run.roamer && caughtMon.speciesId === run.roamer.speciesId && run.roamer.caughtOrDefeated
+    );
+    const effectiveCaughtMon = isDuplicateRoamerCatch ? null : caughtMon;
+    if (isDuplicateRoamerCatch && caughtMon) {
+      nextParty = nextParty.filter((m) => m.uid !== caughtMon.uid);
     }
 
     if ((outcome === 'WIN' || outcome === 'CAUGHT') && run.activeCharms?.includes('charm_recovery')) {
@@ -3410,15 +3720,24 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       getSpeciesBst: (id: string) => getDexSpeciesById(id)?.bst ?? 400,
     };
 
-    if (caughtMon) {
+    if (effectiveCaughtMon) {
       run.stats.monsCaught += 1;
       run.speciesCatchCounts = run.speciesCatchCounts ?? {};
-      run.speciesCatchCounts[caughtMon.speciesId] = (run.speciesCatchCounts[caughtMon.speciesId] ?? 0) + 1;
-      if (caughtMon.shiny) {
+      run.speciesCatchCounts[effectiveCaughtMon.speciesId] =
+        (run.speciesCatchCounts[effectiveCaughtMon.speciesId] ?? 0) + 1;
+      if (effectiveCaughtMon.shiny) {
         run.stats.shinyCaught += 1;
       }
-      pushToSafariWildPool(profile, caughtMon);
-      pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, caughtMon.shiny ? 'SHINY_CAUGHT' : 'MON_CAUGHT', run, questCtx));
+      pushToSafariWildPool(profile, effectiveCaughtMon);
+      pushUnlocks(
+        evaluateQuestUnlocks(
+          QUESTS,
+          completedSet,
+          effectiveCaughtMon.shiny ? 'SHINY_CAUGHT' : 'MON_CAUGHT',
+          run,
+          questCtx
+        )
+      );
       pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'POKEDEX_UPDATE', run, questCtx));
     }
 
@@ -3427,23 +3746,30 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       run.wildChain = updateWildChainState(
         run.wildChain,
         outcome,
-        wildSpeciesId ?? caughtMon?.speciesId
+        wildSpeciesId ?? effectiveCaughtMon?.speciesId
       );
     }
 
-    // Authentic GBA Roamer persistence across routes (include/rogue.h:214)
-    const encounteredWildId = wildSpeciesId ?? caughtMon?.speciesId;
+    // Authentic GBA Roamer persistence across routes (include/rogue.h:214) using hpPercent across scaling levels
+    const encounteredWildId = wildSpeciesId ?? effectiveCaughtMon?.speciesId;
     if (encounteredWildId && run.roamer && encounteredWildId === run.roamer.speciesId && !run.roamer.caughtOrDefeated) {
       if (outcome === 'CAUGHT' || outcome === 'WIN') {
         run.roamer.caughtOrDefeated = true;
         run.roamer.currentHp = 0;
+        run.roamer.hpPercent = 0;
         if (outcome === 'CAUGHT') {
           run.stats.legendsCaught += 1;
           pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'LEGEND_CAUGHT', run, questCtx));
         }
       } else if (outcome === 'FLED' || outcome === 'LOSE') {
         if (typeof roamerRemainingHp === 'number' && roamerRemainingHp > 0) {
+          const roamerLvl = Math.max(run.roamer.level, Math.min(100, run.levelCap - 2));
+          const rDex = getDexSpeciesById(run.roamer.speciesId);
+          const curStageMaxHp = rDex ? calcMaxHp(rDex.baseStats.hp, 25, 0, roamerLvl) : run.roamer.maxHp;
+          run.roamer.level = roamerLvl;
+          run.roamer.maxHp = Math.max(1, curStageMaxHp);
           run.roamer.currentHp = Math.min(run.roamer.maxHp, Math.max(1, Math.round(roamerRemainingHp)));
+          run.roamer.hpPercent = Math.max(0.05, Math.min(1, run.roamer.currentHp / run.roamer.maxHp));
         }
         if (typeof roamerRemainingStatus === 'string') {
           run.roamer.status = roamerRemainingStatus;
@@ -3522,7 +3848,36 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'MON_FAINTED', run, questCtx));
     }
 
-    run.party = survivingParty.slice(0, maxParty);
+    // Apply curse_species_clause AFTER applyReleaseOnFaint so a fainted Pikachu doesn't block a newly caught Pikachu!
+    let finalSurviving = survivingParty;
+    const droppedForBag: RogueMonInstance[] = [];
+    if (run.activeCurses?.includes('curse_species_clause')) {
+      const seenSp = new Set<string>();
+      finalSurviving = [];
+      for (const m of survivingParty) {
+        if (seenSp.has(m.speciesId)) {
+          droppedForBag.push(m);
+        } else {
+          seenSp.add(m.speciesId);
+          finalSurviving.push(m);
+        }
+      }
+    }
+    if (finalSurviving.length > maxParty) {
+      droppedForBag.push(...finalSurviving.slice(maxParty));
+      finalSurviving = finalSurviving.slice(0, maxParty);
+    }
+    for (const dm of droppedForBag) {
+      if (dm.item) {
+        const key = getHeldItemMeta(dm.item)?.id ?? dm.item.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (key) {
+          nextBag.heldItems = nextBag.heldItems ?? {};
+          nextBag.heldItems[key] = (nextBag.heldItems[key] ?? 0) + 1;
+        }
+      }
+    }
+
+    run.party = finalSurviving;
     run.bag = nextBag;
 
     if (run.party.length === 0) {
@@ -3555,7 +3910,19 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       return reply.code(404).send({ error: 'Active run or profile not found' });
     }
 
-    const { nodeId, outcome, party, bag, moneyDelta, caughtMon, faintedInBattle, grantCharmId, grantCurseId, battleSimWager } = req.body;
+    const {
+      nodeId,
+      outcome,
+      party,
+      bag,
+      moneyDelta,
+      caughtMon,
+      faintedInBattle,
+      grantCharmId,
+      grantCurseId,
+      battleSimWager,
+      contestWonPrize,
+    } = req.body;
     const node = run.nodes.find((n) => n.id === nodeId);
     if (!node) return reply.code(404).send({ error: 'Node not found' });
     const selectableNow = getSelectableNodeIds(run);
@@ -3580,16 +3947,9 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
 
     // BATTLE_SIM uses a zero-risk rental squad, so never overwrite or wipe player's real party
     if (!isBattleSim) {
-      // Keep full party before applyReleaseOnFaint so full-party faint + catch releases fainted mons & returns held items first!
+      // Run applyReleaseOnFaint BEFORE curse_species_clause & maxParty truncation so fainted mons release first
+      // and any truncated mons (e.g. Shrine curse_party_limit dropping slots 5–6) return their held items to bag!
       let nextParty = Array.isArray(party) ? [...party] : [...run.party];
-      if (run.activeCurses?.includes('curse_species_clause')) {
-        const seenSp = new Set<string>();
-        nextParty = nextParty.filter((m) => {
-          if (seenSp.has(m.speciesId)) return false;
-          seenSp.add(m.speciesId);
-          return true;
-        });
-      }
       if ((outcome === 'WIN' || outcome === 'CAUGHT') && run.activeCharms?.includes('charm_recovery')) {
         nextParty = nextParty.map((m) =>
           m.currentHp > 0
@@ -3601,7 +3961,36 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       const skipRelease = outcome === 'LOSE' || outcome === 'EVENT_DONE' || isFinalChampionWin;
       const releaseRes = applyReleaseOnFaint(run, nextParty, bag, skipRelease, profile);
       releasedMons = releaseRes.releasedMons;
-      run.party = releaseRes.survivingParty.slice(0, maxParty);
+
+      let finalSurviving = releaseRes.survivingParty;
+      const droppedForBag: RogueMonInstance[] = [];
+      if (run.activeCurses?.includes('curse_species_clause')) {
+        const seenSp = new Set<string>();
+        finalSurviving = [];
+        for (const m of releaseRes.survivingParty) {
+          if (seenSp.has(m.speciesId)) {
+            droppedForBag.push(m);
+          } else {
+            seenSp.add(m.speciesId);
+            finalSurviving.push(m);
+          }
+        }
+      }
+      if (finalSurviving.length > maxParty) {
+        droppedForBag.push(...finalSurviving.slice(maxParty));
+        finalSurviving = finalSurviving.slice(0, maxParty);
+      }
+      for (const dm of droppedForBag) {
+        if (dm.item) {
+          const key = getHeldItemMeta(dm.item)?.id ?? dm.item.toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (key) {
+            bag.heldItems = bag.heldItems ?? {};
+            bag.heldItems[key] = (bag.heldItems[key] ?? 0) + 1;
+          }
+        }
+      }
+
+      run.party = finalSurviving;
       run.bag = bag;
     }
     run.money = Math.max(0, run.money + clampedMoneyDelta);
@@ -3617,11 +4006,11 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       run.stats.faintedCount += actualNodeFainted;
     }
 
-    // Bonus rewards for BATTLE_SIM (wager-aware), TEAM_HIDEOUT (authentic +50% HP recovery + held item), CATCHING_CONTEST
+    // Stage-tiered bonus rewards (no double bounty stacking; uses pickStageHeldItem to protect early-game pacing)
     if (isBattleSim && outcome === 'WIN') {
       const wager = battleSimWager ?? 'held_item';
       if (wager === 'money') {
-        run.money += 1200;
+        run.money += 800 + run.stage * 100;
       } else if (wager === 'iv_boost') {
         const targetMon = run.party[0];
         if (targetMon) {
@@ -3637,26 +4026,23 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         }
         run.money += 300;
       } else {
-        const rewardItem = HELD_ITEMS_CATALOG[hashSeed(`${getStaticNodeSeed(run, node)}-sim-reward`) % HELD_ITEMS_CATALOG.length];
+        const rewardItem = pickStageHeldItem(run.stage, `${getStaticNodeSeed(run, node)}-sim-reward`);
         if (rewardItem) {
           run.bag.heldItems = run.bag.heldItems ?? {};
           run.bag.heldItems[rewardItem.id] = (run.bag.heldItems[rewardItem.id] ?? 0) + 1;
         }
-        run.money += 400;
+        run.money += 350;
       }
     } else if (
       (node.roomType === 'MINIBOSS' && outcome === 'WIN') ||
       (node.roomType === 'TEAM_HIDEOUT' && outcome === 'WIN') ||
-      (node.roomType === 'CATCHING_CONTEST' && outcome === 'CAUGHT')
+      (node.roomType === 'CATCHING_CONTEST' && (contestWonPrize === true || (contestWonPrize === undefined && outcome === 'CAUGHT')))
     ) {
-      const rewardItem = HELD_ITEMS_CATALOG[hashSeed(`${getStaticNodeSeed(run, node)}-bonus-reward`) % HELD_ITEMS_CATALOG.length];
+      const rewardItem = pickStageHeldItem(run.stage, `${getStaticNodeSeed(run, node)}-bonus-reward`);
       if (rewardItem) {
         run.bag.heldItems = run.bag.heldItems ?? {};
         run.bag.heldItems[rewardItem.id] = (run.bag.heldItems[rewardItem.id] ?? 0) + 1;
       }
-      if (node.roomType === 'MINIBOSS') run.money += 650;
-      else if (node.roomType === 'TEAM_HIDEOUT') run.money += 600;
-      // CATCHING_CONTEST cash prize already sent via moneyDelta (avoid double reward)
       if (node.roomType === 'TEAM_HIDEOUT' && outcome === 'WIN') {
         // Authentic Emerald Rogue: post-Hideout boss partial recovery
         run.party = run.party.map((m) =>
@@ -3665,6 +4051,12 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
             : m
         );
       }
+    }
+
+    // Clear Honey Tree active Pokéblock bait after completing the Honey Tree node
+    if (node.roomType === 'HONEY_TREE') {
+      run.honeyTreeBaitTypes = [];
+      run.honeyTreeBaitType = undefined;
     }
 
     const unlockedNotices: AchievementUnlockNotice[] = [];
@@ -3703,7 +4095,12 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       if (isLegend) {
         pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'LEGEND_CAUGHT', run, questCtx));
       }
-      run.wildChain = undefined;
+      run.wildChain = updateWildChainState(run.wildChain, 'CAUGHT', caughtMon.speciesId);
+    } else if (
+      (node.roomType === 'WILD_DEN' || node.roomType === 'HONEY_TREE' || node.roomType === 'CATCHING_CONTEST') &&
+      (outcome === 'WIN' || outcome === 'FLED')
+    ) {
+      run.wildChain = updateWildChainState(run.wildChain, outcome, undefined);
     }
 
     if (actualNodeFainted > 0) {
@@ -3867,15 +4264,23 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
     const hasMartUpgrade = hasHubUpgrade(profile?.hubUpgrades, 'hub_marts_stock');
     const hubDiscount = getHubShopDiscount(profile?.townDistricts, profile?.hubUpgrades);
     const priceMult = getShopPriceMultiplier(run.activeCharms, run.activeCurses) * hubDiscount;
-    const activeRestNode =
-      (req.body.nodeId ? run.nodes.find((n) => n.id === req.body.nodeId) : undefined) ??
-      run.nodes.find((n) => n.roomType === 'RESTSTOP' && !run.completedNodeIds.includes(n.id)) ??
-      run.nodes.find((n) => n.roomType === 'RESTSTOP');
-    const nodeSeed = activeRestNode
-      ? getStaticNodeSeed(run, activeRestNode)
-      : `${run.seed}-s${run.stage}`;
+    const selectableNow = getSelectableNodeIds(run);
+    const activeRestNode = req.body.nodeId
+      ? run.nodes.find((n) => n.id === req.body.nodeId)
+      : run.currentNodeId
+        ? run.nodes.find((n) => n.id === run.currentNodeId)
+        : undefined;
+    if (
+      !activeRestNode ||
+      activeRestNode.roomType !== 'RESTSTOP' ||
+      run.completedNodeIds.includes(activeRestNode.id) ||
+      (!selectableNow.includes(activeRestNode.id) && run.currentNodeId !== activeRestNode.id)
+    ) {
+      return reply.code(400).send({ error: '仅可在当前未完成的休息站内使用商店与治疗服务' });
+    }
+    const nodeSeed = getStaticNodeSeed(run, activeRestNode);
     const catalog = buildReststopShopItems(
-      activeRestNode?.subType,
+      activeRestNode.subType,
       nodeSeed,
       priceMult,
       run.stage,
@@ -3891,7 +4296,15 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
     const item = catalog.find((i) => i.id === req.body.itemId);
     if (!item) return reply.code(404).send({ error: 'Shop item not found' });
 
-    const qty = Math.max(1, Math.min(10, Number(req.body.quantity || 1)));
+    const isLimitedStock = Boolean(item.isRare || item.category === 'evo_item');
+    const boughtRareList = run.shopBoughtRareByNode?.[activeRestNode.id] ?? [];
+    if (isLimitedStock && boughtRareList.includes(item.id)) {
+      return reply.code(400).send({ error: '该稀有商品在本休息站仅限购 1 件' });
+    }
+
+    const qty = isLimitedStock || item.category === 'service' || item.category === 'daycare' || item.category === 'gimmick_item'
+      ? 1
+      : Math.max(1, Math.min(10, Number(req.body.quantity || 1)));
     const totalCost = item.price * qty;
     if (run.money < totalCost) {
       return reply.code(400).send({ error: '金币不足' });
@@ -3912,23 +4325,26 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
           const newMax = calcMaxHp(sp.baseStats.hp, targetMon.ivs.hp, targetMon.evs.hp, targetMon.level);
           const diff = Math.max(0, newMax - targetMon.maxHp);
           targetMon.maxHp = newMax;
-          targetMon.currentHp = Math.min(newMax, targetMon.currentHp + diff);
+          if (targetMon.currentHp > 0) {
+            targetMon.currentHp = Math.min(newMax, targetMon.currentHp + diff);
+          }
         }
       } else if (item.meta?.daycareAction === 'level_cap') {
+        if (targetMon.currentHp <= 0) {
+          return reply.code(400).send({ error: '濒死宝可梦无法参加魔鬼集训' });
+        }
         if (targetMon.level >= run.levelCap) {
           return reply.code(400).send({ error: '该宝可梦已达到当前阶段等级上限' });
         }
-        run.levelOffset = 0;
-        run.softLevelCap = run.levelCap;
+        // Only level this specific Pokémon up to levelCap — NEVER reset global run.levelOffset / softLevelCap!
         const needed = Math.max(1, expForLevel(run.levelCap) - targetMon.exp);
-        if (targetMon.currentHp <= 0) targetMon.currentHp = 1;
         applyExpGain(targetMon, needed, run.levelCap, { softLevelCap: run.levelCap });
       } else if (item.meta?.daycareAction === 'mint' && item.meta.natureName) {
         targetMon.nature = item.meta.natureName;
       }
 
       run.money -= totalCost;
-    run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + totalCost;
+      run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + totalCost;
       store.saveRun(run);
       return { run };
     }
@@ -3946,12 +4362,24 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       }
       run.money -= totalCost;
       run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + totalCost;
+      if (isLimitedStock) {
+        run.shopBoughtRareByNode = {
+          ...(run.shopBoughtRareByNode ?? {}),
+          [activeRestNode.id]: [...boughtRareList, item.id],
+        };
+      }
       store.saveRun(run);
       return { run };
     }
 
     run.money -= totalCost;
     run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + totalCost;
+    if (isLimitedStock) {
+      run.shopBoughtRareByNode = {
+        ...(run.shopBoughtRareByNode ?? {}),
+        [activeRestNode.id]: [...boughtRareList, item.id],
+      };
+    }
     if (item.category === 'service' && item.itemKey === 'heal_all') {
       run.party = run.party.map((m) => ({
         ...m,
@@ -4037,6 +4465,29 @@ app.post<{ Params: { profileId: string }; Body: UseTmRequest }>(
       return reply.code(400).send({ error: '该宝可梦已学会此招式' });
     }
 
+    // Validate TM legality against TM_CATALOG & species type / lineage compatibility
+    const tmMeta = TM_CATALOG.find((t) => t.moveId === moveId);
+    const mvSummary = getDexMoveSummary(moveId);
+    if (!tmMeta || !mvSummary) {
+      return reply.code(400).send({ error: '无效的招式机' });
+    }
+    const targetDex = getDexSpeciesById(targetMon.speciesId);
+    const spTypes = new Set(targetDex?.types ?? targetMon.types);
+    const lineageMoves = new Set<string>();
+    for (const spId of getSpeciesLineageIds(targetMon.speciesId)) {
+      for (const [, rawId] of getSpeciesLevelUpLearnset(spId)) {
+        lineageMoves.add(rawId);
+      }
+    }
+    const UNIVERSAL_TM_MOVES = new Set(['protect', 'thunderwave', 'uturn', 'rocktomb', 'rockslide', 'bulldoze', 'aerialace', 'snarl', 'stealthrock', 'brickbreak', 'swordsdance', 'calmmind']);
+    const compatible =
+      lineageMoves.has(mvSummary.id) ||
+      spTypes.has(mvSummary.type) ||
+      UNIVERSAL_TM_MOVES.has(mvSummary.id);
+    if (!compatible) {
+      return reply.code(400).send({ error: `${getSpeciesZh(targetMon.speciesId, targetMon.name)} 与该招式机属性不兼容` });
+    }
+
     const ok = learnOrReplaceMove(targetMon, moveId, replaceSlotIndex ?? 0);
     if (!ok) return reply.code(400).send({ error: '无法学习该招式' });
 
@@ -4119,6 +4570,9 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
     if (!targetMon) {
       return reply.code(404).send({ error: 'Party member not found' });
     }
+    if (targetMon.currentHp <= 0) {
+      return reply.code(400).send({ error: '濒死宝可梦无法进化' });
+    }
 
     if (useEvoStone) {
       const stoneCount = run.bag.evoItems?.['evo-stone'] ?? 0;
@@ -4129,7 +4583,11 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
 
     const evolved = evolveRogueMon(targetMon, targetSpeciesId, Boolean(useEvoStone));
     if (!evolved) {
-      return reply.code(400).send({ error: '当前宝可梦尚未满足进化条件或目标形态无效' });
+      return reply.code(400).send({
+        error: useEvoStone
+          ? '该宝可梦属于等级进化或已达最终形态，无法使用进化石'
+          : '当前宝可梦尚未满足进化条件或目标形态无效',
+      });
     }
 
     if (useEvoStone && run.bag.evoItems) {
@@ -4174,8 +4632,27 @@ app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
       return reply.code(404).send({ error: 'No active run' });
     }
     const { nodeId, speciesId, replaceMonUid } = req.body ?? {};
+    const restNode = run.nodes.find((n) => n.id === nodeId);
+    const selectableNow = getSelectableNodeIds(run);
+    if (
+      !restNode ||
+      restNode.roomType !== 'RESTSTOP' ||
+      run.completedNodeIds.includes(restNode.id) ||
+      (!selectableNow.includes(restNode.id) && run.currentNodeId !== restNode.id)
+    ) {
+      return reply.code(400).send({ error: '仅可在有效休息站内使用培育屋无线电话' });
+    }
     if (!speciesId || !getPcOwnedSpeciesSet(profile).has(speciesId)) {
       return reply.code(400).send({ error: '仅可召唤电脑已收编的永久搭档' });
+    }
+    if (isLegendaryOrMythicalSpecies(speciesId) && run.stage < 4) {
+      return reply.code(400).send({ error: '传说宝可梦需在第 5 关（4 枚徽章）后才能通过电话召唤' });
+    }
+    if (
+      run.activeCurses?.includes('curse_species_clause') &&
+      run.party.some((m) => m.speciesId === speciesId && m.uid !== replaceMonUid)
+    ) {
+      return reply.code(400).send({ error: '【同种限制】生效中，队伍中已存在同类宝可梦' });
     }
     const usedNodes = run.daycarePhoneUsedNodes ?? [];
     if (usedNodes.includes(nodeId)) {
@@ -4194,8 +4671,8 @@ app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
     const savedSafari = profile.safariMons?.find((s) => s.speciesId === speciesId);
     const summoned = createRogueMon({
       speciesId,
-      level: Math.max(8, run.levelCap - 2),
-      shiny: Boolean(savedSafari?.shiny || profile.shinySafariSpeciesIds?.includes(speciesId)),
+      level: Math.max(5, run.levelCap - 5),
+      shiny: Boolean(savedSafari?.shiny),
       rng: createEncounterRng(`${run.seed}-s${run.stage}-${nodeId}-phone-${speciesId}`),
     });
     if (savedSafari) {
@@ -4222,6 +4699,14 @@ app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
     } else if (replaceMonUid) {
       const idx = run.party.findIndex((m) => m.uid === replaceMonUid);
       if (idx < 0) return reply.code(400).send({ error: '未找到要替换的队友' });
+      const replacedItem = run.party[idx]?.item;
+      if (replacedItem) {
+        const key = getHeldItemMeta(replacedItem)?.id ?? replacedItem.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (key) {
+          run.bag.heldItems = run.bag.heldItems ?? {};
+          run.bag.heldItems[key] = (run.bag.heldItems[key] ?? 0) + 1;
+        }
+      }
       run.party[idx] = summoned;
     } else {
       return reply.code(400).send({ error: '队伍已满，请先选择要替换的队友' });
@@ -4258,6 +4743,11 @@ app.post<{ Params: { profileId: string }; Body: RelearnMoveRequest }>(
     if (!slot) return reply.code(400).send({ error: '招式无效' });
     if (targetMon.moves.some((m) => m.id === slot.id)) {
       return reply.code(400).send({ error: '该宝可梦已掌握此招式' });
+    }
+    // Enforce authentic learnset legality on /relearn-move (blocks arbitrary move injection)
+    const legalRelearn = getMonRelearnableMoves(targetMon);
+    if (!legalRelearn.some((m) => m.id === slot.id)) {
+      return reply.code(400).send({ error: '该宝可梦当前等级无法回忆此招式' });
     }
 
     if (targetMon.moves.length < 4) {

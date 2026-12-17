@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getCategoryZh, getMoveZh, getSpeciesZh, getTypeZh } from '@rogue/assets';
-import { createRogueMon, getDexSpeciesById } from '@rogue/battle-adapter';
+import { createRogueMon, getDexSpeciesById, getDirectEvolutionIds, isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter';
 import {
   BREEDER_EGG_NORMAL_PRICE,
   BREEDER_EGG_RARE_PRICE,
@@ -384,25 +384,39 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
   const charges = profile.daycareGrowthCharges ?? 0;
   const pendingEgg = profile.pendingBreederEgg ?? null;
 
-  const breedableChoices = useMemo(() => {
+  const { breedableChoices, totalBreedableMatches } = useMemo(() => {
     const registered = profile.safariSpeciesIds ?? [];
     const seenBase = new Set<string>();
     const list: Array<{ id: string; dexNum: number; nameZh: string; price: number; isRare: boolean }> = [];
     for (const spId of registered) {
       let cur = getDexSpeciesById(spId);
       if (!cur) continue;
-      let maxBst = cur.bst;
+      if (isLegendaryOrMythicalSpecies(cur.id)) continue;
       let guard = 0;
       while (cur.prevo && guard++ < 4) {
         const pre = getDexSpeciesById(cur.prevo);
         if (!pre) break;
         cur = pre;
       }
-      if (seenBase.has(cur.id)) continue;
-      // Exclude legendaries (BST >= 600 single-stage or obvious restricted/sub-legends filtered server-side too)
-      if (!cur.prevo && cur.bst >= 570) continue;
+      if (seenBase.has(cur.id) || isLegendaryOrMythicalSpecies(cur.id)) continue;
       seenBase.add(cur.id);
-      const isRare = maxBst >= 560;
+      // Compute full evolution lineage max BST (matches backend Breeder pricing: e.g. Gible -> Garchomp 600 -> Rare ₽8,000)
+      let maxLineageBst = cur.bst;
+      const queue = [cur.id];
+      const visited = new Set<string>([cur.id]);
+      while (queue.length > 0) {
+        const nextId = queue.shift()!;
+        for (const evoId of getDirectEvolutionIds(nextId)) {
+          if (visited.has(evoId)) continue;
+          visited.add(evoId);
+          const evoDex = getDexSpeciesById(evoId);
+          if (evoDex) {
+            if (evoDex.bst > maxLineageBst) maxLineageBst = evoDex.bst;
+            queue.push(evoDex.id);
+          }
+        }
+      }
+      const isRare = maxLineageBst >= 560;
       list.push({
         id: cur.id,
         dexNum: cur.num,
@@ -412,9 +426,13 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
       });
     }
     const q = eggQuery.trim().toLowerCase();
-    return q
-      ? list.filter((x) => x.nameZh.toLowerCase().includes(q) || x.id.includes(q)).slice(0, 12)
-      : list.slice(0, 12);
+    const matched = q
+      ? list.filter((x) => x.nameZh.toLowerCase().includes(q) || x.id.includes(q))
+      : list;
+    return {
+      breedableChoices: matched.slice(0, 12),
+      totalBreedableMatches: matched.length,
+    };
   }, [profile.safariSpeciesIds, eggQuery]);
 
   const handleGrowthTrain = async (stat?: keyof StatBlock) => {
@@ -650,6 +668,11 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
                   ))
                 )}
               </div>
+              {totalBreedableMatches > 12 && (
+                <div className="text-center text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                  显示前 12 / {totalBreedableMatches} 种，输入名称筛选更多
+                </div>
+              )}
             </>
           )}
         </div>

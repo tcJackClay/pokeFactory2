@@ -329,9 +329,9 @@ export function AdventurePathMap({
     return set;
   }, [selectableNodeIds, nodeMap]);
 
-  // Layout geometry tuned for 390px mobile portrait (tall balanced tiles, zero horizontal scroll)
-  const MAP_W = 354;
-  const TRACK_X = [56, 177, 298] as const;
+  // Layout geometry tuned for 360px–390px mobile portrait (zero horizontal overflow)
+  const MAP_W = 332;
+  const TRACK_X = [48, 166, 284] as const;
   const ROW_H = 108;
   const PAD_TOP = 54;
   const PAD_BOTTOM = 48;
@@ -405,8 +405,8 @@ export function AdventurePathMap({
     <div className="relative flex h-full flex-col bg-[var(--wf-bg-canvas)] text-[var(--wf-ink)]">
       {/* 1. Compact Bright Status & Action Bar (.wf-panel style, zero zoom clutter) */}
       <div className="shrink-0 border-b-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-2.5 py-2 shadow-[0_2px_6px_rgba(36,52,71,0.06)]">
-        <div className="flex items-center justify-between gap-1.5">
-          <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
             <span
               className={`wf-keep-white inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-black text-white shadow-xs ${
                 run.stage >= 12
@@ -757,7 +757,7 @@ export function AdventurePathMap({
                     handleNodeTap(node);
                   }}
                   style={{ left: pos.x, top: pos.y }}
-                  className={`absolute flex w-[216px] -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-2 rounded-2xl border-2 px-4 py-3 transition active:scale-[0.98] ${
+                  className={`absolute flex w-[208px] -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-2 rounded-2xl border-2 px-3.5 py-3 transition active:scale-[0.98] ${
                     isSelectable
                       ? 'z-20 border-[#f59e0b] bg-[var(--wf-bg-panel)] shadow-[0_6px_18px_rgba(245,158,11,0.34)] ring-4 ring-[#fbbf24]/35'
                       : isSelected
@@ -852,7 +852,7 @@ export function AdventurePathMap({
                           ? '#cbd5e1'
                           : borderHex,
                 }}
-                className={`absolute flex w-[88px] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1.5 rounded-2xl border-2 bg-[var(--wf-bg-panel)] px-1.5 py-2.5 text-center transition active:scale-95 ${
+                className={`absolute flex w-[84px] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1.5 rounded-2xl border-2 bg-[var(--wf-bg-panel)] px-1.5 py-2.5 text-center transition active:scale-95 ${
                   isSelectable
                     ? 'z-20 shadow-[0_6px_16px_rgba(31,195,179,0.28)] ring-4 ring-[#1fc3b3]/25'
                     : isSelected

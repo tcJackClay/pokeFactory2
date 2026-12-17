@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getSpeciesZh, getTrainerSpriteUrl } from '@rogue/assets';
+import { createEncounterRng, createRogueMon } from '@rogue/battle-adapter';
 import { getMaxPartySize, getWildChainShinyOdds } from '@rogue/core';
 import type {
   BagHealItemId,
@@ -7,6 +8,7 @@ import type {
   RouteBerryTree,
   RouteExploreData,
   RouteGroundItem,
+  RouteNodeProgress,
   RouteTrainerSpot,
   RouteWildSpot,
   RunBag,
@@ -75,9 +77,14 @@ interface RouteExploreViewProps {
     roamerRemainingStatus?: string;
     isRivalGatekeeper?: boolean;
     faintedInBattle?: number;
+    claimedItemId?: string;
+    clearedTrainerId?: string;
+    claimedEventId?: string;
+    progress?: RouteNodeProgress;
   }) => Promise<FallenMonRecord[]>;
   onLeaveRoute: () => void;
   onOpenPrep: () => void;
+  onBallCountChange?: (count: number) => void;
 }
 
 const ROUTE_HEAL_ITEMS: Array<{
@@ -157,8 +164,8 @@ function mapWeatherHintToCode(hint?: string): string | undefined {
   if (!hint) return undefined;
   if (hint.includes('雨')) return 'raindance';
   if (hint.includes('沙')) return 'sandstorm';
-  if (hint.includes('雪')) return 'snow';
-  if (hint.includes('晴')) return 'sunnyday';
+  if (hint.includes('雪')) return 'hail';
+  if (hint.includes('烈日') || hint.includes('大晴')) return 'sunnyday';
   return undefined;
 }
 
@@ -207,18 +214,29 @@ export function RouteExploreView({
   onSyncSubStep,
   onLeaveRoute,
   onOpenPrep,
+  onBallCountChange,
 }: RouteExploreViewProps) {
+  const savedProgress = run.routeProgressByNode?.[nodeId];
   const bushDeck = useMemo(
-    () => buildShuffledBushDeck(routeData, `${nodeId}-${routeData.routeTitle}`),
-    [routeData, nodeId]
+    () => buildShuffledBushDeck(routeData, `${run.seed}-${nodeId}-${routeData.routeTitle}`),
+    [routeData, nodeId, run.seed]
   );
-  const visibleWildSpots = useMemo(() => routeData.wildSpots.slice(0, 6), [routeData.wildSpots]);
 
   const [routeTab, setRouteTab] = useState<RouteActionTab>('wild');
-  const [deckCursor, setDeckCursor] = useState(0);
-  const [discoveredWildIds, setDiscoveredWildIds] = useState<string[]>([]);
+  const [deckCursor, setDeckCursor] = useState(() => savedProgress?.deckCursor ?? 0);
+  const [discoveredWildIds, setDiscoveredWildIds] = useState<string[]>(
+    () => savedProgress?.discoveredWildIds ?? []
+  );
+  const [consumedSpotIds, setConsumedSpotIds] = useState<string[]>(
+    () => savedProgress?.consumedSpotIds ?? []
+  );
+  const [wildRepeatCounts, setWildRepeatCounts] = useState<Record<string, number>>(
+    () => savedProgress?.wildRepeatCounts ?? {}
+  );
   const [activeTrainerEncounter, setActiveTrainerEncounter] = useState<RouteTrainerSpot | null>(null);
-  const [clearedTrainerIds, setClearedTrainerIds] = useState<string[]>([]);
+  const [clearedTrainerIds, setClearedTrainerIds] = useState<string[]>(
+    () => savedProgress?.clearedTrainerIds ?? []
+  );
   const [confirmGatekeeper, setConfirmGatekeeper] = useState(false);
   const [activeBattle, setActiveBattle] = useState<ActiveSubBattle | null>(null);
   const [recentFallen, setRecentFallen] = useState<FallenMonRecord[]>([]);
@@ -227,6 +245,19 @@ export function RouteExploreView({
   const [spottingId, setSpottingId] = useState<string | null>(null);
   const [failedTrainerImgs, setFailedTrainerImgs] = useState<Record<string, boolean>>({});
   const repeatSeqRef = useRef(1);
+
+  const visibleWildSpots = useMemo(
+    () =>
+      routeData.wildSpots
+        .slice(0, 6)
+        .filter((s) => !(s.isRoamer && (consumedSpotIds.includes(s.id) || run.roamer?.caughtOrDefeated)))
+        .map((s) =>
+          consumedSpotIds.includes(s.id) && s.mon.shiny
+            ? { ...s, mon: { ...s.mon, shiny: false } }
+            : s
+        ),
+    [routeData.wildSpots, consumedSpotIds, run.roamer?.caughtOrDefeated]
+  );
 
   const logSeqRef = useRef(2);
   const logEndRef = useRef<HTMLDivElement | null>(null);
@@ -266,29 +297,52 @@ export function RouteExploreView({
   const stageWeather = mapWeatherHintToCode(routeData.weatherHint);
 
   const launchWildBattle = (spot: RouteWildSpot, isRepeat: boolean) => {
+    const alreadyConsumed = consumedSpotIds.includes(spot.id);
+    if (spot.isRoamer && (alreadyConsumed || run.roamer?.caughtOrDefeated)) {
+      appendLog('system', '游走传说已经离开了这片区域');
+      return;
+    }
+    const nextRep = (wildRepeatCounts[spot.id] ?? 0) + 1;
     repeatSeqRef.current += 1;
-    const chainCount =
-      run.wildChain?.speciesId === spot.mon.speciesId ? run.wildChain.count : 0;
-    const hasShinyCharm = Boolean(run.activeCharms?.includes('charm_wild_shiny'));
-    const chainOdds = getWildChainShinyOdds(chainCount, hasShinyCharm);
-    const rolledShiny = isRepeat
-      ? spot.mon.shiny || Math.random() < 1 / chainOdds
-      : spot.mon.shiny;
-    const freshMon = {
-      ...structuredClone(spot.mon),
-      uid: `${spot.mon.uid}-enc-${repeatSeqRef.current}`,
-      currentHp: spot.isRoamer ? spot.mon.currentHp : spot.mon.maxHp,
-      status: spot.isRoamer ? spot.mon.status : ('' as const),
-      shiny: rolledShiny,
-    };
+    const isFreshRoll = isRepeat || alreadyConsumed;
+
+    let encounterMon: RunState['party'][number];
+    if (!isFreshRoll) {
+      // First encounter on this spot uses the exact server-rolled individual (1-time shiny / Unique Signal / Roamer)
+      encounterMon = {
+        ...structuredClone(spot.mon),
+        uid: `${spot.mon.uid}-enc-0`,
+        currentHp: spot.isRoamer ? spot.mon.currentHp : spot.mon.maxHp,
+        status: spot.isRoamer ? spot.mon.status : ('' as const),
+      };
+    } else {
+      // Repeat encounters ALWAYS roll a fresh deterministic individual — NEVER clone initial shiny or Unique Signal!
+      const chainCount =
+        run.wildChain?.speciesId === spot.mon.speciesId ? run.wildChain.count : 0;
+      const hasShinyCharm = Boolean(run.activeCharms?.includes('charm_wild_shiny'));
+      const baseChainOdds = getWildChainShinyOdds(chainCount, hasShinyCharm);
+      const effectiveOdds = run.shinyResearch ? Math.max(2, Math.floor(baseChainOdds / 2)) : baseChainOdds;
+      const repRng = createEncounterRng(`${run.seed}-${nodeId}-${spot.id}-rep-${nextRep}`);
+      const rolledShiny = repRng() < 1 / effectiveOdds;
+      encounterMon = createRogueMon({
+        speciesId: spot.mon.speciesId,
+        level: spot.mon.level,
+        shiny: rolledShiny,
+        minIv: 8,
+        rng: repRng,
+      });
+    }
+
+    setWildRepeatCounts((prev) => ({ ...prev, [spot.id]: nextRep }));
+    setConsumedSpotIds((prev) => (prev.includes(spot.id) ? prev : [...prev, spot.id]));
     setDiscoveredWildIds((prev) => (prev.includes(spot.id) ? prev : [...prev, spot.id]));
     setActiveBattle({
       spotId: spot.id,
       kind: 'WILD',
-      enemyName: `${spot.isRoamer ? '游走传说' : '野生'} ${getSpeciesZh(spot.mon.speciesId, spot.mon.name)}`,
-      enemyTeam: [freshMon],
+      enemyName: `${spot.isRoamer ? '游走传说' : '野生'} ${getSpeciesZh(encounterMon.speciesId, encounterMon.name)}`,
+      enemyTeam: [encounterMon],
       doubles: false,
-      isWildRepeat: isRepeat,
+      isWildRepeat: isFreshRoll,
     });
   };
 
@@ -315,8 +369,10 @@ export function RouteExploreView({
     window.setTimeout(() => setBushRustle(false), 240);
 
     if (remainingBushCount <= 0) {
-      if (routeData.wildSpots.length > 0) {
-        const picked = routeData.wildSpots[Math.floor(Math.random() * routeData.wildSpots.length)];
+      const repeatablePool = visibleWildSpots.filter((s) => !s.isRoamer);
+      if (repeatablePool.length > 0) {
+        const pickRng = createEncounterRng(`${run.seed}-${nodeId}-bush-extra-${repeatSeqRef.current}`);
+        const picked = repeatablePool[Math.floor(pickRng() * repeatablePool.length)];
         appendLog(
           'system',
           `野生 ${getSpeciesZh(picked.mon.speciesId, picked.mon.name)} Lv.${picked.mon.level} 出现`
@@ -328,23 +384,53 @@ export function RouteExploreView({
       return;
     }
 
-    const nextEvent = bushDeck[deckCursor];
-    if (!nextEvent) return;
+    // Advance past any already-claimed items / cleared trainers / consumed roamers (F5 resume safe)
+    const claimedItems = savedProgress?.claimedItemIds ?? [];
+    const claimedEvents = savedProgress?.claimedEventIds ?? [];
+    let cursor = deckCursor;
+    while (cursor < bushDeck.length) {
+      const cand = bushDeck[cursor];
+      if (cand.kind === 'item' && claimedItems.includes(cand.item.id)) {
+        cursor += 1;
+        continue;
+      }
+      if (cand.kind === 'berry' && claimedEvents.includes(cand.berry.id)) {
+        cursor += 1;
+        continue;
+      }
+      if (cand.kind === 'trainer' && clearedTrainerIds.includes(cand.spot.id)) {
+        cursor += 1;
+        continue;
+      }
+      if (cand.kind === 'wild' && cand.spot.isRoamer && (consumedSpotIds.includes(cand.spot.id) || run.roamer?.caughtOrDefeated)) {
+        cursor += 1;
+        continue;
+      }
+      break;
+    }
+    const nextEvent = bushDeck[cursor];
+    if (!nextEvent) {
+      setDeckCursor(bushDeck.length);
+      appendLog('system', '草丛已探索完毕，再次点击可继续搜寻野生宝可梦');
+      return;
+    }
 
     setBusyAction(true);
     try {
-      setDeckCursor((c) => c + 1);
+      const nextCursor = cursor + 1;
+      setDeckCursor(nextCursor);
 
       if (nextEvent.kind === 'wild') {
         const spot = nextEvent.spot;
+        const alreadySeen = consumedSpotIds.includes(spot.id);
         appendLog(
           'system',
-          `野生 ${spot.mon.shiny ? '★ ' : ''}${getSpeciesZh(
+          `野生 ${!alreadySeen && spot.mon.shiny ? '★ ' : ''}${getSpeciesZh(
             spot.mon.speciesId,
             spot.mon.name
           )} Lv.${spot.mon.level} 出现`
         );
-        launchWildBattle(spot, false);
+        launchWildBattle(spot, alreadySeen);
       } else if (nextEvent.kind === 'trainer') {
         const spot = nextEvent.spot;
         setActiveTrainerEncounter(spot);
@@ -371,6 +457,8 @@ export function RouteExploreView({
           party: run.party,
           bag: nextBag,
           moneyDelta,
+          claimedItemId: item.id,
+          progress: { deckCursor: nextCursor, discoveredWildIds, consumedSpotIds, wildRepeatCounts },
         });
         appendLog('loot', `捡到「${item.nameZh}」`);
       } else if (nextEvent.kind === 'berry') {
@@ -384,6 +472,8 @@ export function RouteExploreView({
           party: run.party,
           bag: nextBag,
           moneyDelta: 0,
+          claimedEventId: berry.id,
+          progress: { deckCursor: nextCursor, discoveredWildIds, consumedSpotIds, wildRepeatCounts },
         });
         appendLog('loot', `采摘「${berry.nameZh}」`);
       }
@@ -512,8 +602,11 @@ export function RouteExploreView({
     if (!activeBattle) return;
     const spotId = activeBattle.spotId;
     const isGatekeeperWin = Boolean(activeBattle.isGatekeeper && result.outcome === 'WIN');
-    const bonusMoney =
-      result.outcome === 'WIN' && activeBattle.bonusMoney ? activeBattle.bonusMoney : 0;
+    const nextConsumed = consumedSpotIds.includes(spotId) ? consumedSpotIds : [...consumedSpotIds, spotId];
+    const nextCleared =
+      activeBattle.kind === 'TRAINER' && result.outcome === 'WIN' && !clearedTrainerIds.includes(spotId)
+        ? [...clearedTrainerIds, spotId]
+        : clearedTrainerIds;
 
     const syncedParty = isGatekeeperWin
       ? result.syncedParty.map((m) =>
@@ -527,7 +620,7 @@ export function RouteExploreView({
       outcome: result.outcome,
       party: syncedParty,
       bag: result.bag,
-      moneyDelta: result.moneyReward + bonusMoney,
+      moneyDelta: result.moneyReward,
       caughtMon: result.caughtMon,
       battleKind: activeBattle.kind,
       wildSpeciesId: activeBattle.kind === 'WILD' ? activeBattle.enemyTeam[0]?.speciesId : undefined,
@@ -535,12 +628,20 @@ export function RouteExploreView({
       roamerRemainingStatus: result.enemyLeadStatus,
       isRivalGatekeeper: activeBattle.isGatekeeper,
       faintedInBattle: result.faintedInBattle,
+      clearedTrainerId: activeBattle.kind === 'TRAINER' && result.outcome === 'WIN' ? spotId : undefined,
+      progress: {
+        deckCursor,
+        discoveredWildIds,
+        consumedSpotIds: nextConsumed,
+        wildRepeatCounts,
+      },
     });
     if (released.length > 0) {
       setRecentFallen(released);
     }
-    if (activeBattle.kind === 'TRAINER') {
-      setClearedTrainerIds((prev) => (prev.includes(spotId) ? prev : [...prev, spotId]));
+    setConsumedSpotIds(nextConsumed);
+    if (activeBattle.kind === 'TRAINER' && result.outcome === 'WIN') {
+      setClearedTrainerIds(nextCleared);
     }
     setActiveBattle(null);
 
@@ -550,7 +651,7 @@ export function RouteExploreView({
     } else if (result.outcome === 'CAUGHT' && result.caughtMon) {
       appendLog('ok', `收服 ${getSpeciesZh(result.caughtMon.speciesId, result.caughtMon.name)}`);
     } else if (result.outcome === 'WIN') {
-      appendLog('ok', `战胜 ${activeBattle.enemyName} +₽${result.moneyReward + bonusMoney}`);
+      appendLog('ok', `战胜 ${activeBattle.enemyName} +₽${result.moneyReward}`);
     } else if (result.outcome === 'FLED') {
       appendLog('system', '脱离战斗');
     }
@@ -564,6 +665,7 @@ export function RouteExploreView({
         initialParty={run.party}
         enemyTeam={activeBattle.enemyTeam}
         initialBag={run.bag}
+        onBallCountChange={onBallCountChange}
         config={{
           kind: activeBattle.kind,
           enemyName: activeBattle.enemyName,
@@ -579,12 +681,14 @@ export function RouteExploreView({
           maxPartySize: getMaxPartySize(run.activeCurses),
           trainerSprite: activeBattle.trainerSprite,
           specialtyType: activeBattle.specialtyType,
+          initialWeather: stageWeather,
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
+          enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
           isKeyBattle: Boolean(activeBattle.isGatekeeper),
           wildCaptureBonusMult: run.wildCaptureBonusMult,
-          battleSeed: `${run.seed}-${nodeId}-${activeBattle.spotId}`,
+          battleSeed: `${run.seed}-${nodeId}-${activeBattle.spotId}-r${wildRepeatCounts[activeBattle.spotId] ?? 0}`,
           expAll: run.configLab?.expAll ?? true,
         }}
         onFinish={handleSubBattleFinish}
@@ -660,7 +764,8 @@ export function RouteExploreView({
                     {activeTrainerEncounter.enemyName}
                   </div>
                   <div className="mt-0.5 text-[10.5px] text-slate-300">
-                    {activeTrainerEncounter.enemyTeam.length} 只宝可梦 · +₽{activeTrainerEncounter.rewardMoney}
+                    {activeTrainerEncounter.enemyTeam.length} 只宝可梦
+                    {activeTrainerEncounter.rewardMoney > 0 ? ` · +₽${activeTrainerEncounter.rewardMoney}` : ''}
                   </div>
                   <div className="mt-2 flex items-center gap-2">
                     <button

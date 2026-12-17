@@ -63,7 +63,9 @@ export function HoneyTreeView({
         ? [honeyTree.activeBaitType]
         : []
   );
-  const [baitAppliedHere, setBaitAppliedHere] = useState(false);
+  const [baitAppliedHere, setBaitAppliedHere] = useState(() =>
+    Boolean(run.honeyBaitAttractedNodes?.includes(nodeId))
+  );
   const [busy, setBusy] = useState(false);
   const [inBattle, setInBattle] = useState(false);
   const [logs, setLogs] = useState<string[]>(() => {
@@ -141,9 +143,13 @@ export function HoneyTreeView({
           overLevel: Boolean(run.configLab?.overLevel),
           evGain: run.configLab?.evGain ?? true,
           doubles: false,
+          releaseFainted: Boolean(run.configLab?.releaseOnFaint),
           maxPartySize: getMaxPartySize(run.activeCurses),
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
+          enabledGimmicks: run.enabledGimmicks,
+          wildCaptureBonusMult: run.wildCaptureBonusMult,
+          battleSeed: `${run.seed}-${nodeId}-honey-${currentMon.speciesId}`,
           expAll: run.configLab?.expAll ?? true,
         }}
         onFinish={onFinishEncounter}

@@ -199,8 +199,8 @@ export function createRunLegendaryPlan(seed: string, pokedexVariant?: string): {
   const picked: string[] = [];
   const used = new Set<string>();
 
-  // Pick 3 minor + 3 major legends (or fill from combined) without duplicates
-  for (const src of [minor, minor, minor, major, major, major]) {
+  // Interleave minor & major legends so a 3-legendary schedule guarantees at least 1 Box Legendary on late stages
+  for (const src of [minor, minor, major, minor, major, major]) {
     const avail = src.filter((s) => !used.has(s.id));
     if (avail.length > 0) {
       const sp = pickFrom(avail, rng);
@@ -305,9 +305,11 @@ export function generateWildEncounter(params: WildEncounterParams): {
   const shinyChance = Math.min(0.6, baseShinyChance * researchMult);
 
   let candidatePool =
-    isWildDen || isHoneyTree || isContest
-      ? getStageRegularPool(pools, Math.min(13, params.stage + (isWildDen ? 2 : 1)), 'TOUGH')
-      : getStageRegularPool(pools, params.stage, params.subType);
+    isWildDen
+      ? getStageRegularPool(pools, Math.min(13, params.stage + 1), 'AVERAGE')
+      : isHoneyTree || isContest
+        ? getStageRegularPool(pools, Math.min(13, params.stage), 'TOUGH')
+        : getStageRegularPool(pools, params.stage, params.subType);
 
   const activeTypeHints =
     params.routeTypeHints && params.routeTypeHints.length > 0
@@ -317,27 +319,54 @@ export function generateWildEncounter(params: WildEncounterParams): {
         : [];
   if (activeTypeHints.length > 0 && (isHoneyTree || rng() < 0.85)) {
     const hintSet = new Set(activeTypeHints);
-    const typedStagePool = candidatePool.filter((s) => s.types.some((t) => hintSet.has(t)));
-    if (typedStagePool.length > 0) {
-      candidatePool = typedStagePool;
+    if (isHoneyTree && activeTypeHints.length >= 2) {
+      // Multi-type Honey Tree bait: prioritize dual-type intersection first (AND), then union (OR)
+      const dualStage = candidatePool.filter((s) =>
+        activeTypeHints.every((t) => (s.types as readonly string[]).includes(t))
+      );
+      const dualAny =
+        dualStage.length > 0
+          ? dualStage
+          : pools.allRegular.filter((s) =>
+              activeTypeHints.every((t) => (s.types as readonly string[]).includes(t))
+            );
+      if (dualAny.length > 0) {
+        candidatePool = dualAny;
+      } else {
+        const unionStage = candidatePool.filter((s) => s.types.some((t) => hintSet.has(t)));
+        candidatePool = unionStage.length > 0 ? unionStage : pools.allRegular.filter((s) => s.types.some((t) => hintSet.has(t)));
+      }
     } else {
-      const typedAnyPool = pools.allRegular.filter((s) => s.types.some((t) => hintSet.has(t)));
-      if (typedAnyPool.length > 0) candidatePool = typedAnyPool;
+      const typedStagePool = candidatePool.filter((s) => s.types.some((t) => hintSet.has(t)));
+      if (typedStagePool.length > 0) {
+        candidatePool = typedStagePool;
+      } else {
+        const typedAnyPool = pools.allRegular.filter((s) => s.types.some((t) => hintSet.has(t)));
+        if (typedAnyPool.length > 0) candidatePool = typedAnyPool;
+      }
     }
   }
 
   const ivBonus = Math.max(0, Math.min(12, params.wildIvFloorBonus ?? 0));
   const activeSignals = params.uniqueSignals ?? [];
   // Isolated sub-seed RNG so toggling Unique Signals NEVER perturbs the main encounter RNG stream!
+  // On Honey Tree with active paid bait, only trigger Unique Signals whose species matches the bait type(s).
+  const eligibleSignals =
+    isHoneyTree && activeTypeHints.length > 0
+      ? activeSignals.filter((sig) => {
+          const sp = Dex.species.get(sig.speciesId);
+          return sp.exists && sp.types.some((t) => activeTypeHints.includes(t));
+        })
+      : activeSignals;
   if (
     !params.forcedSpeciesId &&
-    activeSignals.length > 0 &&
+    eligibleSignals.length > 0 &&
     (params.roomType === 'ROUTE' || isWildDen || isHoneyTree)
   ) {
     const uniqueRng = createEncounterRng(`${params.seed}-unique`);
     const rollChance = params.uniqueRollChance ?? (isWildDen ? 0.25 : 0.2);
     if (uniqueRng() < rollChance) {
-      const sig = pickFrom(activeSignals, uniqueRng);
+      const sig = pickFrom(eligibleSignals, uniqueRng);
       const sp = Dex.species.get(sig.speciesId);
       if (sp.exists) {
         const uniqueMon = createRogueMon({

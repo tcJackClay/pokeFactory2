@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { getAbilityZh, getMoveZh, getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets';
-import { getDirectEvolutionIds } from '@rogue/battle-adapter';
+import { getItemEvolutionIds } from '@rogue/battle-adapter';
 import { getHeldItemMeta, getHeldItemZh, TM_CATALOG } from '@rogue/core';
 import type { BagHealItemId, RunState } from '@rogue/shared';
 import { ArrowUpCircle, Backpack, Sparkles, X } from 'lucide-react';
@@ -112,8 +112,8 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
   const evoStoneCount = run.bag.evoItems?.['evo-stone'] ?? 0;
   const everstoneBlocked = Boolean(run.activeCurses?.includes('curse_everstone'));
   const directEvoTargets =
-    selectedMon && evoStoneCount > 0 && !everstoneBlocked
-      ? getDirectEvolutionIds(selectedMon.speciesId)
+    selectedMon && selectedMon.currentHp > 0 && evoStoneCount > 0 && !everstoneBlocked
+      ? getItemEvolutionIds(selectedMon.speciesId)
       : [];
 
   const heldEntries = Object.entries(run.bag.heldItems ?? {}).filter(([, count]) => count > 0);
@@ -157,7 +157,7 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                   setSelectedUid(mon.uid);
                   setPendingTmId(null);
                 }}
-                className={`relative flex items-center gap-1.5 rounded-xl bg-[var(--wf-bg-panel)] p-1.5 text-left transition ${
+                className={`relative flex w-full min-w-0 items-center gap-1.5 rounded-xl bg-[var(--wf-bg-panel)] p-1.5 text-left transition ${
                   active ? 'ring-2 ring-[#1fc3b3]' : 'opacity-80'
                 }`}
               >

@@ -49,10 +49,7 @@ export function ReststopServicesModal({
     const ids = Array.from(
       new Set(pcMons.length > 0 ? pcMons.map((m) => m.speciesId) : (profile.safariSpeciesIds ?? []))
     );
-    const shinySet = new Set([
-      ...(profile.shinySafariSpeciesIds ?? []),
-      ...pcMons.filter((m) => m.shiny).map((m) => m.speciesId),
-    ]);
+    const shinySet = new Set(pcMons.filter((m) => m.shiny).map((m) => m.speciesId));
     return ids.map((id) => {
       const dex = getDexSpeciesById(id);
       return {
@@ -62,7 +59,7 @@ export function ReststopServicesModal({
         shiny: shinySet.has(id),
       };
     });
-  }, [profile.safariSpeciesIds, profile.shinySafariSpeciesIds]);
+  }, [profile.safariMons, profile.safariSpeciesIds]);
 
   const filteredSafariChoices = useMemo(() => {
     const kw = safariQuery.trim().toLowerCase();
@@ -187,7 +184,7 @@ export function ReststopServicesModal({
             <div className="flex items-center justify-between text-[11px] font-bold text-[var(--wf-ink-muted)]">
               <span className="flex items-center gap-1">
                 <PhoneCall className="h-3.5 w-3.5 text-[#14998c]" />
-                {phoneUsed ? '本站已使用' : `召唤 Lv.${Math.max(8, run.levelCap - 2)}`}
+                {phoneUsed ? '本站已使用' : `召唤 Lv.${Math.max(5, run.levelCap - 5)}`}
               </span>
               {!phoneUsed && (
                 <span className="font-pixel-num font-black text-[#e0760c]">
@@ -240,7 +237,7 @@ export function ReststopServicesModal({
                     type="button"
                     disabled={phoneUsed || busy || (partyFull && !replaceUid) || run.money < phoneCost}
                     onClick={() => handleCallDaycare(sp.id)}
-                    className="flex flex-col items-center rounded-xl bg-[var(--wf-bg-card)] p-2 text-center active:scale-95 disabled:opacity-40"
+                    className="flex w-full min-w-0 flex-col items-center rounded-xl bg-[var(--wf-bg-card)] p-2 text-center active:scale-95 disabled:opacity-40"
                   >
                     <PokemonSprite
                       speciesId={sp.id}
@@ -249,7 +246,7 @@ export function ReststopServicesModal({
                       variant="gen5"
                       className="h-12 w-12"
                     />
-                    <span className="mt-1 truncate text-[11px] font-black text-[var(--wf-ink)]">
+                    <span className="mt-1 w-full truncate text-[11px] font-black text-[var(--wf-ink)]">
                       {sp.shiny ? '★' : ''}
                       {sp.zhName}
                     </span>

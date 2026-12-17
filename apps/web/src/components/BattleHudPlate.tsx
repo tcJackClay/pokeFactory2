@@ -192,10 +192,10 @@ export function BattleHudPlate({
         </div>
       )}
 
-      {/* Compact Stat Boost Pills */}
+      {/* Compact Stat Boost Pills (capped at 3 + overflow badge to prevent sprite overlap) */}
       {boosts.length > 0 && (
         <div className="mt-0.5 flex flex-wrap gap-0.5">
-          {boosts.map((b) => (
+          {boosts.slice(0, 3).map((b) => (
             <span
               key={b.key}
               className={`font-pixel-num rounded px-1 py-[1px] text-[7.5px] font-bold leading-none ${
@@ -205,6 +205,11 @@ export function BattleHudPlate({
               {b.label}
             </span>
           ))}
+          {boosts.length > 3 && (
+            <span className="font-pixel-num rounded bg-white/15 px-1 py-[1px] text-[7.5px] font-bold leading-none text-slate-200">
+              +{boosts.length - 3}
+            </span>
+          )}
         </div>
       )}
     </div>

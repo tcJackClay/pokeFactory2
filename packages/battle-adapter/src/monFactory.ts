@@ -285,7 +285,11 @@ export function createRogueMon(opts: CreateMonOptions): RogueMonInstance {
         };
 
   if (opts.perfectIvCount && opts.perfectIvCount > 0) {
-    const shuffled = [...STAT_KEYS].sort(() => rand() - 0.5);
+    const shuffled = [...STAT_KEYS];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
     for (let i = 0; i < Math.min(6, opts.perfectIvCount); i++) {
       ivs[shuffled[i]] = 31;
     }
@@ -304,8 +308,12 @@ export function createRogueMon(opts: CreateMonOptions): RogueMonInstance {
       ? opts.nature
       : NATURES[Math.floor(rand() * NATURES.length)];
 
+  const generatedUid = opts.rng
+    ? `mon_${species.id}_${Math.floor(rand() * 0x100000000).toString(36)}_${Math.floor(rand() * 0x1000000).toString(36)}`
+    : `mon_${Date.now().toString(36)}_${Math.floor(rand() * 1e7).toString(36)}`;
+
   return {
-    uid: opts.uid ?? `mon_${Date.now().toString(36)}_${Math.floor(rand() * 1e7).toString(36)}`,
+    uid: opts.uid ?? generatedUid,
     speciesId: species.id,
     dexNum: species.num,
     name: species.name,
@@ -333,6 +341,24 @@ export function createRogueMon(opts: CreateMonOptions): RogueMonInstance {
         : {};
     })(),
   };
+}
+
+/**
+ * Walks the evolution chain back to the 1st-stage egg species
+ * (mirrors GBA Rogue_GetEggSpecies in src/rogue_controller.c).
+ * Preserves battle-valid 1st-stage species; leaves legendaries/mythicals untouched.
+ */
+export function getBaseEggSpeciesId(speciesId: string): string {
+  let cur = Dex.species.get(speciesId);
+  if (!cur.exists) return speciesId;
+  const visited = new Set<string>([cur.id]);
+  while (cur.prevo) {
+    const prev = Dex.species.get(cur.prevo);
+    if (!prev.exists || visited.has(prev.id) || !isSimBattleSpecies(prev.id)) break;
+    visited.add(prev.id);
+    cur = prev;
+  }
+  return cur.id;
 }
 
 export function getMonRelearnableMoves(mon: RogueMonInstance): RogueMoveSlot[] {
