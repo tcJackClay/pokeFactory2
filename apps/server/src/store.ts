@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import type { CampaignId, LeaderboardEntry, PlayerProfile, RunState } from '@rogue/shared';
+import type { CampaignId, HubUpgradeId, LeaderboardEntry, PlayerProfile, RunState, TownDistrictId, TownStyleId } from '@rogue/shared';
 
 interface SqliteStatement {
   get(...params: unknown[]): Record<string, unknown> | undefined;
@@ -32,8 +32,41 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
     typeof p.safariBalls === 'number' && Number.isFinite(p.safariBalls)
       ? Math.max(0, Math.min(20, p.safariBalls))
       : 3;
+  // Graceful migration of legacy removed upgrades (refund supplies once so old saves never lose value)
+  const rawUpgrades = Array.isArray(p.hubUpgrades) ? (p.hubUpgrades as string[]) : [];
+  let refundedSupplies = 0;
+  const migratedDistricts: TownDistrictId[] = Array.isArray(p.townDistricts) ? [...p.townDistricts] : [];
+  const cleanedUpgrades: HubUpgradeId[] = [];
+  for (const id of rawUpgrades) {
+    if (id === 'town_market_blender') {
+      refundedSupplies += 8;
+      continue;
+    }
+    if (id === 'town_lab_starter_iv_plus') {
+      refundedSupplies += 14;
+      continue;
+    }
+    if (id === 'hub_daycare_partner') {
+      if (!migratedDistricts.includes('daycare')) migratedDistricts.push('daycare');
+      refundedSupplies += 10;
+      continue;
+    }
+    cleanedUpgrades.push(id as HubUpgradeId);
+  }
+
+  const equippedStyle: TownStyleId = p.townStyle || 'wooden';
+  const rawUnlockedStyles: TownStyleId[] = Array.isArray(p.unlockedTownStyles)
+    ? [...p.unlockedTownStyles]
+    : ['wooden'];
+  if (!rawUnlockedStyles.includes('wooden')) rawUnlockedStyles.unshift('wooden');
+  if (!rawUnlockedStyles.includes(equippedStyle)) rawUnlockedStyles.push(equippedStyle);
+
   return {
     ...p,
+    buildingSupplies:
+      (typeof p.buildingSupplies === 'number' && Number.isFinite(p.buildingSupplies)
+        ? Math.max(0, p.buildingSupplies)
+        : 0) + refundedSupplies,
     customTitle: p.customTitle ?? '丰缘新星',
     hubBerries: typeof p.hubBerries === 'number' && Number.isFinite(p.hubBerries) ? Math.max(0, p.hubBerries) : 0,
     pendingBerryHarvest:
@@ -65,7 +98,17 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
       berryCalmedUids: [],
     },
     pendingPreRunSupplies: Array.isArray(p.pendingPreRunSupplies) ? p.pendingPreRunSupplies : [],
-    hubUpgrades: Array.isArray(p.hubUpgrades) ? p.hubUpgrades : [],
+    townDistricts: migratedDistricts,
+    hubUpgrades: cleanedUpgrades,
+    townStyle: equippedStyle,
+    unlockedTownStyles: rawUnlockedStyles,
+    preRunSupplySlotExpanded: Boolean(p.preRunSupplySlotExpanded),
+    daycareGrowthCharges:
+      typeof p.daycareGrowthCharges === 'number' && Number.isFinite(p.daycareGrowthCharges)
+        ? Math.max(0, Math.min(5, p.daycareGrowthCharges))
+        : 0,
+    pendingBreederEgg: p.pendingBreederEgg ?? null,
+    activeUniqueSignalIds: Array.isArray(p.activeUniqueSignalIds) ? p.activeUniqueSignalIds.slice(0, 2) : [],
     hasClaimedInitialStarter: Boolean(p.hasClaimedInitialStarter),
     completedQuests: Array.isArray(p.completedQuests) ? p.completedQuests : [],
     claimedQuests: Array.isArray(p.claimedQuests) ? p.claimedQuests : [],
@@ -175,6 +218,12 @@ export class ProfileStore {
       safariWildPool: [],
       safariOverworld: { area: 'grass', roamingUids: [], alertByUid: {}, fledUids: [], berryCalmedUids: [] },
       pendingPreRunSupplies: [],
+      townStyle: 'wooden',
+      unlockedTownStyles: ['wooden'],
+      preRunSupplySlotExpanded: false,
+      daycareGrowthCharges: 0,
+      pendingBreederEgg: null,
+      activeUniqueSignalIds: [],
       completedQuests: [],
       claimedQuests: [],
       safariSpeciesIds: [],

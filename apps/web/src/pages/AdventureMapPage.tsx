@@ -20,6 +20,7 @@ import {
   getMaxFlaskCharges,
   getMaxPartySize,
   getMaxStartCharms,
+  getMaxStartPartners,
   getUnlockedGimmicks,
   hasHubUpgrade,
   HUB_UPGRADES_CATALOG,
@@ -382,7 +383,7 @@ export function AdventureMapPage({
       const allowSecond =
         !randomOpt &&
         (launchConfig.battleFormat === 'DOUBLES' ||
-          hasHubUpgrade(activeProfile.hubUpgrades, 'hub_daycare_partner'));
+          getMaxStartPartners(activeProfile.townDistricts, activeProfile.hubUpgrades) >= 2);
       const resolvedPartnerId =
         allowSecond &&
         daycarePartnerId &&
@@ -476,7 +477,7 @@ export function AdventureMapPage({
     const res = await fetch(`/api/runs/${profile.id}/abandon`, { method: 'POST' });
     const data = await res.json().catch(() => null);
     if (res.ok && data?.profile) {
-      onProfileChange(data.profile);
+      onProfileUpdated(data.profile);
     }
     setRun(null);
     setSelectableNodeIds([]);
@@ -1309,6 +1310,7 @@ export function AdventureMapPage({
           enabledGimmicks: run.enabledGimmicks,
           enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
           isKeyBattle: enc.kind === 'BOSS' || activeNodeData.node.roomType === 'MINIBOSS',
+          wildCaptureBonusMult: run.wildCaptureBonusMult,
           battleSeed: `${run.seed}-${activeNodeData.node.id}`,
           expAll: run.configLab?.expAll ?? true,
         }}
@@ -2403,7 +2405,8 @@ export function AdventureMapPage({
       DIFFICULTIES.find((d) => d.id === effectiveDifficulty)?.label ?? effectiveDifficulty;
     const maxFlask = getMaxFlaskCharges(profile?.hubUpgrades);
     const needsFirstAdopt = profileHydrated && starterPool.length === 0;
-    const hasDaycareUpgrade = hasHubUpgrade(profile?.hubUpgrades, 'hub_daycare_partner');
+    const hasDaycareUpgrade =
+      getMaxStartPartners(profile?.townDistricts, profile?.hubUpgrades) >= 2;
     const allowSecondPartner = effectiveBattleFormat === 'DOUBLES' || hasDaycareUpgrade;
     const selectedPartnerMeta =
       allowSecondPartner && daycarePartnerId
@@ -2411,8 +2414,7 @@ export function AdventureMapPage({
         : undefined;
     const entryStartLevel =
       (effectiveCampaign.starterLevelOverride ?? 10) +
-      (hasHubUpgrade(profile?.hubUpgrades, 'town_square_school') ? 1 : 0) +
-      (hasHubUpgrade(profile?.hubUpgrades, 'town_daycare_exp') ? 1 : 0);
+      (hasHubUpgrade(profile?.hubUpgrades, 'town_square_school') ? 1 : 0);
 
     return (
       <div className="relative flex h-full flex-col text-[var(--wf-ink)]">

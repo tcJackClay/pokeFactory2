@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { getDexSpeciesById } from '@rogue/battle-adapter';
 import { getAbilityZh, getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets';
-import { hasHubUpgrade } from '@rogue/core';
+import { getMaxStartPartners, hasHubUpgrade } from '@rogue/core';
 import type { PlayerProfile, SafariMonRecord } from '@rogue/shared';
 import { Check, Crown, Sparkles, Star, Trash2, Volume2, X } from 'lucide-react';
 import { ItemSprite } from '../components/ItemSprite';
@@ -47,7 +47,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure }: PcBoxPag
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const hasLegendsCave = hasHubUpgrade(profile?.hubUpgrades, 'hub_safari_legends');
-  const hasDaycarePartner = hasHubUpgrade(profile?.hubUpgrades, 'hub_daycare_partner');
+  const hasDaycarePartner = getMaxStartPartners(profile?.townDistricts, profile?.hubUpgrades) >= 2;
 
   const storedMons = useMemo<SafariMonRecord[]>(() => {
     const raw = profile?.safariMons ?? [];

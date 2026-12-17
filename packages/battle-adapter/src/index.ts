@@ -73,6 +73,24 @@ export function getDexSpeciesById(id: string): DexSpeciesSummary | null {
   };
 }
 
+export function getDexMoveSummary(moveId: string): {
+  id: string;
+  name: string;
+  type: string;
+  category: 'Physical' | 'Special' | 'Status';
+  basePower: number;
+} | null {
+  const m = Dex.moves.get(moveId);
+  if (!m.exists) return null;
+  return {
+    id: m.id,
+    name: m.name,
+    type: m.type,
+    category: (m.category as 'Physical' | 'Special' | 'Status') || 'Status',
+    basePower: m.basePower || 0,
+  };
+}
+
 export function getSpeciesLineageIds(speciesId: string): string[] {
   const result = new Set<string>();
   let cur = Dex.species.get(speciesId);

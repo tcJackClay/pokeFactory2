@@ -583,6 +583,7 @@ export function RouteExploreView({
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
           isKeyBattle: Boolean(activeBattle.isGatekeeper),
+          wildCaptureBonusMult: run.wildCaptureBonusMult,
           battleSeed: `${run.seed}-${nodeId}-${activeBattle.spotId}`,
           expAll: run.configLab?.expAll ?? true,
         }}

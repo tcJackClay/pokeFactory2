@@ -51,6 +51,7 @@ export interface RunSettlementSummary {
   berryRoundsMatured?: number;
   berriesMatured?: number;
   safariBallsAwarded?: number;
+  daycareGrowthAwarded?: boolean;
   score: number;
   settledAt: string;
 }
@@ -115,6 +116,8 @@ export interface RunState {
   enabledGimmicks?: BattleGimmickId[]; // GBA Challenge Frontier pedestals: mega / zmove / dynamax / tera
   enemyGimmicksEnabled?: boolean; // Plan A optional high-bounty toggle: bosses also use unlocked gimmicks (+30% hub rewards)
   healingFlaskEnabled?: boolean; // GBA ITEM_HEALING_FLASK challenge toggle (off = key-battle auto-heal, on = progressive flask)
+  wildCaptureBonusMult?: number; // Marts Catch Master permanent wild capture boost (1.15x)
+  bankInterestEarned?: number; // Cumulative Gym Interest dividend earned in this run
   money: number;
   party: RogueMonInstance[];
   bag: RunBag;

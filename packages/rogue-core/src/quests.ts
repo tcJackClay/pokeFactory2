@@ -46,9 +46,9 @@ const MONEY_REWARD_MAP: Record<string, number> = {
 };
 
 const BUILD_REWARD_MAP: Record<string, number> = {
-  QUEST_REWARD_SMALL_BUILD_AMOUNT: 5,
-  QUEST_REWARD_MEDIUM_BUILD_AMOUNT: 15,
-  QUEST_REWARD_LARGE_BUILD_AMOUNT: 30,
+  QUEST_REWARD_SMALL_BUILD_AMOUNT: 3,
+  QUEST_REWARD_MEDIUM_BUILD_AMOUNT: 8,
+  QUEST_REWARD_LARGE_BUILD_AMOUNT: 15,
 };
 
 const DIFFICULTY_RANK: Record<string, number> = {
@@ -80,11 +80,11 @@ export function computeQuestRewards(quest: QuestDefinition): {
       money += r.money;
     }
 
-    if (r.item === 'ITEM_BUILDING_SUPPLIES') {
+    if (r.item === 'ITEM_BUILDING_SUPPLIES' && quest.category !== 'CHALLENGE') {
       if (typeof r.count === 'string') {
-        supplies += BUILD_REWARD_MAP[r.count] ?? 5;
+        supplies += BUILD_REWARD_MAP[r.count] ?? 3;
       } else if (typeof r.count === 'number') {
-        supplies += r.count;
+        supplies += Math.min(15, r.count);
       }
     }
 
@@ -103,8 +103,8 @@ export function computeQuestRewards(quest: QuestDefinition): {
   }
 
   if (money === 0 && supplies === 0) {
-    money = 500;
-    supplies = 3;
+    money = quest.category === 'CHALLENGE' ? 1000 : 500;
+    supplies = quest.category === 'CHALLENGE' ? 0 : 3;
   }
 
   return { money, supplies, rewardSpecies };
@@ -171,9 +171,19 @@ function evaluateCondition(
 
     case 'DifficultyGreaterThan': {
       if (event === 'EARN_BADGE') {
-        const match = /ROGUE_GYM_START_DIFFICULTY\s*\+\s*(\d+)/.exec(p0);
-        if (match) return run.badges >= Number(match[1]) + 1;
-        if (p0.includes('ROGUE_ELITE_START_DIFFICULTY')) return run.badges >= 9;
+        const gymPlus = /ROGUE_GYM_START_DIFFICULTY\s*\+\s*(\d+)/.exec(p0);
+        if (gymPlus) return run.badges >= Number(gymPlus[1]) + 1;
+        if (p0.includes('ROGUE_GYM_MID_DIFFICULTY')) {
+          const minus = /-\s*(\d+)/.exec(p0);
+          return run.badges >= Math.max(1, 5 - (minus ? Number(minus[1]) : 0));
+        }
+        if (p0.includes('ROGUE_ELITE_START_DIFFICULTY')) {
+          const minus = /-\s*(\d+)/.exec(p0);
+          if (minus) return run.badges >= Math.max(1, 9 - Number(minus[1]));
+          const plus = /\+\s*(\d+)/.exec(p0);
+          if (plus) return run.badges >= 9 + Number(plus[1]);
+          return run.badges >= 9;
+        }
         if (p0.includes('ROGUE_CHAMP_START_DIFFICULTY')) return run.badges >= 13;
       }
       const rank = DIFFICULTY_RANK[run.difficulty] ?? 1;
@@ -420,6 +430,8 @@ function matchesQuestTrigger(
   ctx?: QuestEvalContext
 ): boolean {
   if (run.failedQuestIds?.includes(quest.id)) return false;
+  // P0 guard: double_trouble strictly requires DOUBLES format (missing from extracted JSON trigger)
+  if (quest.id === 'double_trouble' && run.battleFormat !== 'DOUBLES') return false;
 
   if (!quest.triggers || quest.triggers.length === 0) {
     return matchesEmptyTriggerTemplateQuest(quest, event, run);

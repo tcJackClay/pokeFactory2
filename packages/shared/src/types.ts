@@ -77,7 +77,7 @@ export type TownDistrictId =
   | 'challenge_frontier'
   | 'market';
 
-export type TownStyleId = 'wooden' | 'red_brick' | 'flowers' | 'gym_fort';
+export type TownStyleId = 'wooden' | 'red_brick' | 'flowers' | 'gym_fort' | 'champion_hall';
 
 export type TownDistrictStatus = 'LOCKED' | 'BUILDABLE' | 'BUILT';
 
@@ -92,9 +92,9 @@ export type HubUpgradeId =
   | 'town_marts_tms'
   | 'town_marts_tms_plus'
   | 'town_marts_held'
-  | 'hub_daycare_partner'
   | 'hub_daycare_phone'
   | 'town_daycare_exp'
+  | 'hub_daycare_breeder'
   | 'hub_move_relearner'
   | 'town_square_school'
   | 'town_square_campaigns'
@@ -104,6 +104,7 @@ export type HubUpgradeId =
   | 'town_berry_harvest'
   | 'town_berry_harvest_plus'
   | 'hub_challenge_frontier'
+  | 'hub_challenge_frontier_plus'
   | 'frontier_gimmick_mega'
   | 'frontier_gimmick_zmove'
   | 'frontier_gimmick_dynamax'
@@ -111,12 +112,13 @@ export type HubUpgradeId =
   | 'hub_market_bank'
   | 'town_market_bakery'
   | 'town_market_treats'
-  | 'town_market_blender'
+  | 'hub_safari_expand'
+  | 'hub_safari_radar'
   | 'hub_safari_legends'
   | 'town_lab_dex_rules'
   | 'town_lab_starter_iv'
-  | 'town_lab_starter_iv_plus'
-  | 'town_lab_shiny_research';
+  | 'town_lab_shiny_research'
+  | 'town_lab_unique_mon';
 
 export type SafariZoneArea = 'grass' | 'legends_cave';
 
@@ -124,11 +126,37 @@ export type SafariBallKind = 'safari' | 'great' | 'ultra' | 'master';
 
 export type SafariShopItemKind = SafariBallKind | 'razz';
 
-export type TownPreRunSupplyId = 'quick_balls' | 'super_potions' | 'coin_case' | 'random_held';
+export type TownPreRunSupplyId =
+  | 'quick_balls'
+  | 'super_potions'
+  | 'coin_case'
+  | 'random_held'
+  | 'training_brace_kit'
+  | 'lucky_charm_pack';
 
 export type BakeryTreatId = 'cupcake' | 'pie' | 'weaken_tea';
 
 export type PokeblockKind = 'high_iv' | 'shiny';
+
+export interface BreederEggState {
+  speciesId: string;
+  nameZh: string;
+  gymsRemaining: number;
+  isRare: boolean;
+  orderedAt: string;
+}
+
+export interface UniqueLabSignalDefinition {
+  id: string;
+  speciesId: string;
+  nameZh: string;
+  taglineZh: string;
+  ability: string;
+  abilityZh: string;
+  signatureMoveId: string;
+  signatureMoveZh: string;
+  nature: string;
+}
 
 export interface SafariWildPoolEntry {
   uid: string;
@@ -140,6 +168,8 @@ export interface SafariWildPoolEntry {
   ivs: StatBlock;
   shiny: boolean;
   isLegendary: boolean;
+  isUniqueVariant?: boolean;
+  customMoveIds?: string[];
   priority: number;
   caughtAt: string;
 }
@@ -257,6 +287,11 @@ export interface PlayerProfile {
   hubUpgrades?: HubUpgradeId[];
   townDistricts?: TownDistrictId[];
   townStyle?: TownStyleId;
+  unlockedTownStyles?: TownStyleId[];
+  preRunSupplySlotExpanded?: boolean;
+  daycareGrowthCharges?: number;
+  pendingBreederEgg?: BreederEggState | null;
+  activeUniqueSignalIds?: string[];
   hasClaimedInitialStarter?: boolean;
   completedQuests: string[];
   claimedQuests: string[];

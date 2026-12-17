@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getAbilityZh, getNatureZh, getSpeciesZh } from '@rogue/assets';
+import { getDexSpeciesById } from '@rogue/battle-adapter';
 import {
   getHubUpgradeById,
+  getSafariMaxRoamers,
+  getSafariNormalPoolLimit,
   getTownDistrictById,
   hasHubUpgrade,
+  hasSafariRadar,
   isTownDistrictUnlocked,
   SAFARI_LEGEND_POOL_LIMIT,
-  SAFARI_NORMAL_POOL_LIMIT,
   SAFARI_REFRESH_COST,
   SAFARI_SHOP_CATALOG,
 } from '@rogue/core';
@@ -86,6 +89,9 @@ export function SafariZonePage({
   const [berrySpot, setBerrySpot] = useState<{ x: number; y: number; until: number } | null>(null);
 
   const hasLegendsCave = hasHubUpgrade(profile?.hubUpgrades, 'hub_safari_legends');
+  const maxRoamers = getSafariMaxRoamers(profile?.hubUpgrades);
+  const normalPoolLimit = getSafariNormalPoolLimit(profile?.hubUpgrades);
+  const radarUnlocked = hasSafariRadar(profile?.hubUpgrades);
   const overworld = profile?.safariOverworld;
   const activeArea: SafariZoneArea = overworld?.area ?? 'grass';
   const wildPool = profile?.safariWildPool ?? [];
@@ -102,9 +108,9 @@ export function SafariZonePage({
       .map((uid) => map.get(uid))
       .filter((e): e is SafariWildPoolEntry => Boolean(e));
     if (fromSession.length > 0) return fromSession;
-    // If session hasn't been initialized yet for this area, show up to 5 directly
-    return areaPool.filter((e) => !fledSet.has(e.uid)).slice(0, 5);
-  }, [areaPool, overworld?.roamingUids, overworld?.fledUids]);
+    // If session hasn't been initialized yet for this area, show up to maxRoamers directly
+    return areaPool.filter((e) => !fledSet.has(e.uid)).slice(0, maxRoamers);
+  }, [areaPool, overworld?.roamingUids, overworld?.fledUids, maxRoamers]);
 
   const bag = profile?.safariBag ?? { safari: 3, great: 0, ultra: 0, master: 0, razz: 1 };
   const calmedSet = useMemo(
@@ -520,7 +526,7 @@ export function SafariZonePage({
       : '';
 
   const canPaidRefresh =
-    areaPool.length > 0 && (areaPool.length > 5 || (overworld?.fledUids?.length ?? 0) > 0);
+    areaPool.length > 0 && (areaPool.length > maxRoamers || (overworld?.fledUids?.length ?? 0) > 0);
   const nowTs = performance.now();
   // Keep renderTick read so React paints each animation frame cleanly
   void renderTick;
@@ -647,8 +653,13 @@ export function SafariZonePage({
         {/* Top-left subtle field indicator */}
         <div className="pointer-events-none absolute left-2.5 top-2 z-10 flex items-center gap-1.5">
           <span className="wf-keep-white rounded-full bg-black/45 px-2 py-0.5 text-[10px] font-black text-white backdrop-blur-xs">
-            {activeArea === 'legends_cave' ? '传说洞窟' : '原野草坪'} · 在场 {roamingEntries.length}/5
+            {activeArea === 'legends_cave' ? '传说洞窟' : '原野草坪'} · 在场 {roamingEntries.length}/{maxRoamers}
           </span>
+          {radarUnlocked && (
+            <span className="wf-keep-white rounded-full bg-amber-500/80 px-2 py-0.5 text-[9.5px] font-black text-white">
+              雷达 +15%
+            </span>
+          )}
           {roamingEntries.length > 0 && (
             <span className="wf-keep-white rounded-full bg-black/35 px-2 py-0.5 text-[9.5px] font-bold text-emerald-100">
               点精灵直接丢球
@@ -674,6 +685,8 @@ export function SafariZonePage({
           const isCalmed = calmedSet.has(entry.uid);
           const alert = alertByUid[entry.uid] ?? 0;
           const bestVs = countBestIvs(entry.ivs);
+          const isHiddenAbility =
+            radarUnlocked && getDexSpeciesById(entry.speciesId)?.abilities?.['H'] === entry.ability;
           const isBeingCaptured =
             throwAnim?.targetUid === entry.uid &&
             (throwAnim.phase === 'shaking' || throwAnim.phase === 'caught');
@@ -734,7 +747,17 @@ export function SafariZonePage({
                     !
                   </span>
                 )}
-                {bestVs >= 2 && (
+                {entry.isUniqueVariant && (
+                  <span className="rounded bg-violet-600/90 px-1 text-[8.5px] font-black text-white">
+                    异域
+                  </span>
+                )}
+                {isHiddenAbility && (
+                  <span className="rounded bg-sky-600/90 px-1 text-[8.5px] font-black text-white">
+                    梦特
+                  </span>
+                )}
+                {(radarUnlocked ? bestVs >= 1 : bestVs >= 2) && (
                   <span className="font-pixel-num rounded bg-black/55 px-1 text-[8.5px] font-black text-amber-200">
                     {bestVs}V
                   </span>
@@ -952,7 +975,7 @@ export function SafariZonePage({
               <div className="flex items-center gap-2">
                 <ClipboardList className="h-4 w-4 text-[#14998c]" />
                 <span className="text-sm font-black">
-                  原野放归名录（{activeArea === 'legends_cave' ? `${legendPool.length}/${SAFARI_LEGEND_POOL_LIMIT}` : `${grassPool.length}/${SAFARI_NORMAL_POOL_LIMIT}`}）
+                  原野放归名录（{activeArea === 'legends_cave' ? `${legendPool.length}/${SAFARI_LEGEND_POOL_LIMIT}` : `${grassPool.length}/${normalPoolLimit}`}）
                 </span>
               </div>
               <button

@@ -22,9 +22,11 @@ import {
   SAFARI_SHOP_CATALOG,
   TOWN_DISTRICTS_CATALOG,
   TOWN_PRERUN_SUPPLIES_CATALOG,
+  TOWN_STYLES_CATALOG,
   buildReststopShopItems,
   calculatePostRunHubRewards,
   calculateRunScore,
+  computeQuestRewards,
   createInitialRunBag,
   evaluateQuestUnlocks,
   generateStagePath,
@@ -34,10 +36,15 @@ import {
   getHubStartMoneyBonus,
   getMaxFlaskCharges,
   getMaxPartySize,
+  getMaxStartCharms,
+  getMaxStartPartners,
   getReststopShelfUnlocks,
+  getSafariMaxRoamers,
+  getSafariNormalPoolLimit,
   getShopPriceMultiplier,
   getTownDistrictStatus,
   getUnlockedGimmicks,
+  hasSafariRadar,
   isCampaignsUnlocked,
   isDoublesUnlocked,
   isHardDifficultyUnlocked,
@@ -687,7 +694,7 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
     assert.equal(getHubShopDiscount(['marts'], ['hub_marts_stock']), 0.9);
 
     assert.equal(getHubStartMoneyBonus([], []), 0);
-    assert.equal(getHubStartMoneyBonus(['market'], []), 200);
+    assert.equal(getHubStartMoneyBonus(['market'], []), 400);
     assert.equal(getHubStartMoneyBonus(['market'], ['hub_market_bank']), 1000);
 
     // Plan A individual Frontier gimmick pedestals
@@ -795,15 +802,30 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
       TOWN_DISTRICTS_CATALOG.reduce((sum, d) => sum + d.costSupplies, 0) +
       HUB_UPGRADES_CATALOG.reduce((sum, u) => sum + u.costSupplies, 0);
     assert.ok(
-      totalSupplies >= 300 && totalSupplies <= 450,
-      `Expected ~394 total supplies curve for 20-25 runs, got ${totalSupplies}`
+      totalSupplies >= 350 && totalSupplies <= 500,
+      `Expected ~434 total supplies curve for 20-25 runs, got ${totalSupplies}`
     );
 
     // Safari Gold shop & Town pre-run supplies catalog sanity
     assert.equal(SAFARI_REFRESH_COST, 300);
     assert.ok(SAFARI_SHOP_CATALOG.some((s) => s.id === 'safari' && s.price === 150 && s.bundlePrice === 650));
     assert.ok(SAFARI_SHOP_CATALOG.some((s) => s.id === 'master' && s.price === 8000));
-    assert.equal(TOWN_PRERUN_SUPPLIES_CATALOG.length, 4);
+    assert.equal(TOWN_PRERUN_SUPPLIES_CATALOG.length, 6);
+    assert.equal(TOWN_STYLES_CATALOG.length, 5);
+    assert.equal(TOWN_STYLES_CATALOG.find((s) => s.id === 'wooden')?.price, 0);
+    assert.ok((TOWN_STYLES_CATALOG.find((s) => s.id === 'champion_hall')?.price ?? 0) >= 30000);
+
+    // P1+P2 progression gates: Daycare immediate 2-partner, 2-tier Charm Altar, 3 Safari upgrades
+    assert.equal(getMaxStartPartners([], []), 1);
+    assert.equal(getMaxStartPartners(['daycare'], []), 2);
+    assert.equal(getMaxStartCharms([]), 1);
+    assert.equal(getMaxStartCharms(['hub_challenge_frontier']), 2);
+    assert.equal(getMaxStartCharms(['hub_challenge_frontier', 'hub_challenge_frontier_plus']), 3);
+    assert.equal(getSafariMaxRoamers([]), 5);
+    assert.equal(getSafariMaxRoamers(['hub_safari_expand']), 8);
+    assert.equal(getSafariNormalPoolLimit([]), 30);
+    assert.equal(getSafariNormalPoolLimit(['hub_safari_expand']), 50);
+    assert.equal(hasSafariRadar(['hub_safari_radar']), true);
 
     // Fresh guest profile starts at 0 Supplies, 1000 Gold, starter Safari bag, empty wild pool
     const store = new ProfileStore(':memory:');
@@ -815,8 +837,91 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
       assert.equal(p.safariBag?.razz, 1);
       assert.deepEqual(p.safariWildPool, []);
       assert.deepEqual(p.pendingPreRunSupplies, []);
+      assert.deepEqual(p.unlockedTownStyles, ['wooden']);
+
+      // Legacy migration refunds removed upgrades without loss
+      const legacy = {
+        ...p,
+        hubUpgrades: ['town_market_blender', 'town_lab_starter_iv_plus', 'hub_daycare_partner'] as unknown as typeof p.hubUpgrades,
+      };
+      const migrated = store.saveProfile(legacy);
+      assert.equal(migrated.buildingSupplies, 32); // 8 + 14 + 10 refunded
+      assert.equal(migrated.hubUpgrades?.length, 0);
+      assert.ok(migrated.townDistricts?.includes('daycare'));
     } finally {
       store.close();
     }
+  });
+
+  test('P0 quest trigger bug fixes & smooth linear post-run Building Supplies (no 5-badge freeze)', () => {
+    const care = QUESTS.find((q) => q.id === 'care_tactics')!;
+    const smart = QUESTS.find((q) => q.id === 'smart_tactics')!;
+    const elite = QUESTS.find((q) => q.id === 'elite_master')!;
+    const dbl = QUESTS.find((q) => q.id === 'double_trouble')!;
+    assert.ok(care && smart && elite && dbl);
+
+    const makeRun = (overrides: Partial<RunState>): RunState => ({
+      id: 'run_q',
+      profileId: 'p1',
+      seed: 'Q-FIX',
+      status: 'ACTIVE',
+      stage: 0,
+      badges: 1,
+      levelCap: 25,
+      difficulty: 'AVERAGE',
+      battleFormat: 'SINGLES',
+      campaignId: 'standard',
+      activeCharms: [],
+      activeCurses: [],
+      money: 2000,
+      party: [createRogueMon({ speciesId: 'treecko', level: 20 })],
+      initialStarterSpeciesId: 'treecko',
+      bag: createInitialRunBag(),
+      nodes: [],
+      currentNodeId: null,
+      completedNodeIds: [],
+      stats: { battlesWon: 5, monsCaught: 0, shinyCaught: 0, legendsCaught: 0, faintedCount: 0, roomsCleared: 6 },
+      startedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      ...overrides,
+    });
+
+    // care_tactics must NOT trigger at 1 badge, MUST trigger at 4 badges
+    assert.equal(evaluateQuestUnlocks([care], new Set(), 'EARN_BADGE', makeRun({ badges: 1 })).length, 0);
+    assert.equal(evaluateQuestUnlocks([care], new Set(), 'EARN_BADGE', makeRun({ badges: 4 })).length, 1);
+
+    // smart_tactics must NOT trigger at 7 badges, MUST trigger at 8 badges
+    assert.equal(evaluateQuestUnlocks([smart], new Set(), 'EARN_BADGE', makeRun({ badges: 7 })).length, 0);
+    assert.equal(evaluateQuestUnlocks([smart], new Set(), 'EARN_BADGE', makeRun({ badges: 8 })).length, 1);
+
+    // elite_master must NOT trigger at 9 badges, MUST trigger at 12 badges
+    assert.equal(evaluateQuestUnlocks([elite], new Set(), 'EARN_BADGE', makeRun({ badges: 9 })).length, 0);
+    assert.equal(evaluateQuestUnlocks([elite], new Set(), 'EARN_BADGE', makeRun({ badges: 12 })).length, 1);
+
+    // double_trouble must reject SINGLES and accept DOUBLES
+    assert.equal(
+      evaluateQuestUnlocks([dbl], new Set(), 'ENTER_HALL_OF_FAME', makeRun({ battleFormat: 'SINGLES' })).length,
+      0
+    );
+    assert.equal(
+      evaluateQuestUnlocks([dbl], new Set(), 'ENTER_HALL_OF_FAME', makeRun({ battleFormat: 'DOUBLES' })).length,
+      1
+    );
+
+    // CHALLENGE quests award 0 Building Supplies (GBA parity)
+    const challengeQuests = QUESTS.filter((q) => q.category === 'CHALLENGE');
+    for (const cq of challengeQuests) {
+      assert.equal(computeQuestRewards(cq).supplies, 0, `Challenge quest ${cq.id} must grant 0 supplies`);
+    }
+
+    // Smooth linear post-run supplies: 5 < 6 < 7 < 8 badges (no 5-badge freeze!) & victory = 15
+    const s5 = calculatePostRunHubRewards(makeRun({ badges: 5, stage: 5 }), false, 5000).buildingSuppliesAwarded;
+    const s6 = calculatePostRunHubRewards(makeRun({ badges: 6, stage: 6 }), false, 6000).buildingSuppliesAwarded;
+    const s8 = calculatePostRunHubRewards(makeRun({ badges: 8, stage: 8 }), false, 8000).buildingSuppliesAwarded;
+    const sWin = calculatePostRunHubRewards(makeRun({ badges: 13, stage: 13 }), true, 20000).buildingSuppliesAwarded;
+    assert.equal(s5, 5);
+    assert.equal(s6, 6);
+    assert.equal(s8, 8);
+    assert.equal(sWin, 15);
   });
 });

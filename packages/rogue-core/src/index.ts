@@ -137,15 +137,16 @@ export function calculatePostRunHubRewards(
 
   if (isVictory) {
     hubMoneyAwarded = Math.min(50000, 6000 + effectiveSteps * difficultyRate);
-    buildingSuppliesAwarded = 20 + Math.min(8, (run.victoryLapCount ?? 0) * 3);
+    buildingSuppliesAwarded = 15 + Math.min(6, (run.victoryLapCount ?? 0) * 2);
   } else if (effectiveSteps >= 1 || run.badges >= 1) {
-    // Mid-run wipeout reward proportional to cleared rooms & difficulty (no suicide-farming at 0 progress)
+    // Smooth linear post-run Building Supplies (breaks the old 5-badge 14-cap freeze!)
     hubMoneyAwarded = Math.min(25000, effectiveSteps * difficultyRate + run.badges * 300);
-    if (run.badges >= 1 || effectiveSteps >= 2) {
-      buildingSuppliesAwarded = Math.min(
-        14,
-        Math.max(2, run.badges * 2 + Math.floor(effectiveSteps / 5))
-      );
+    if (run.badges === 0) {
+      buildingSuppliesAwarded = effectiveSteps >= 2 ? 1 : 0;
+    } else if (run.badges <= 8) {
+      buildingSuppliesAwarded = run.badges;
+    } else {
+      buildingSuppliesAwarded = Math.min(13, 9 + (run.badges - 9));
     }
   }
 

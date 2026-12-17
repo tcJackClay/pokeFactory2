@@ -1,7 +1,7 @@
 import { Dex, type Species } from '@pkmn/dex';
 import { getPokedexVariantByKey, getSpeciesZh } from '@rogue/assets';
-import type { RogueMonInstance } from '@rogue/shared';
-import { createRogueMon, isSimBattleSpecies } from './monFactory.js';
+import type { RogueMonInstance, UniqueLabSignalDefinition } from '@rogue/shared';
+import { createRogueMon, isSimBattleSpecies, makeMoveSlot } from './monFactory.js';
 
 export interface VariantSpeciesPools {
   variantKey: string;
@@ -178,6 +178,8 @@ export interface WildEncounterParams {
   doubles: boolean;
   shinyCharm: boolean;
   shinyResearch?: boolean;
+  wildIvFloorBonus?: number;
+  uniqueSignals?: UniqueLabSignalDefinition[];
 }
 
 /**
@@ -322,14 +324,49 @@ export function generateWildEncounter(params: WildEncounterParams): {
     }
   }
 
+  const ivBonus = Math.max(0, Math.min(12, params.wildIvFloorBonus ?? 0));
+  const activeSignals = params.uniqueSignals ?? [];
+  const canRollUnique =
+    !params.forcedSpeciesId &&
+    activeSignals.length > 0 &&
+    (params.roomType === 'ROUTE' || isWildDen || isHoneyTree) &&
+    rng() < (isWildDen ? 0.25 : 0.16);
+
+  if (canRollUnique) {
+    const sig = pickFrom(activeSignals, rng);
+    const sp = Dex.species.get(sig.speciesId);
+    if (sp.exists) {
+      const uniqueMon = createRogueMon({
+        speciesId: sp.id,
+        level: Math.min(100, baseLevel),
+        nature: sig.nature,
+        shiny: rng() < Math.min(0.6, shinyChance * 1.5),
+        minIv: Math.min(31, (isWildDen ? 20 : 14) + ivBonus),
+        perfectIvCount: 3,
+        rng,
+      });
+      uniqueMon.ability = sig.ability;
+      const sigSlot = makeMoveSlot(sig.signatureMoveId);
+      if (sigSlot) {
+        const rest = uniqueMon.moves.filter((m) => m.id !== sigSlot.id).slice(0, 3);
+        uniqueMon.moves = [sigSlot, ...rest];
+      }
+      return {
+        enemyName: `✦ 异域奇遇 · ${sig.nameZh}`,
+        enemyTeam: [uniqueMon],
+      };
+    }
+  }
+
   const forcedRegular = params.forcedSpeciesId ? Dex.species.get(params.forcedSpeciesId) : null;
   const primarySp = forcedRegular && forcedRegular.exists ? forcedRegular : pickFrom(candidatePool, rng);
+  const baseMinIv = isWildDen ? 18 : isHoneyTree || isContest ? 15 : 8;
   const enemyTeam: RogueMonInstance[] = [
     createRogueMon({
       speciesId: primarySp.id,
       level: Math.min(100, baseLevel),
       shiny: rng() < shinyChance,
-      minIv: isWildDen ? 18 : isHoneyTree || isContest ? 15 : 8,
+      minIv: Math.min(31, baseMinIv + ivBonus),
       perfectIvCount: isWildDen ? 3 : isHoneyTree || isContest ? 2 : 0,
       rng,
     }),
@@ -342,6 +379,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
         speciesId: secondSp.id,
         level: Math.min(100, baseLevel),
         shiny: rng() < shinyChance * 0.5,
+        minIv: Math.min(31, baseMinIv + ivBonus),
         rng,
       })
     );

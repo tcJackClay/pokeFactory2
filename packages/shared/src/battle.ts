@@ -100,6 +100,7 @@ export interface BattleConfig {
   enabledGimmicks?: BattleGimmickId[];
   enemyGimmicksEnabled?: boolean; // Plan A: only true when player opts into high-bounty enemy gimmicks toggle
   isKeyBattle?: boolean; // Rival / Boss / Hideout / Legend (GBA Dynamax activation scope)
+  wildCaptureBonusMult?: number; // Marts Catch Master permanent wild capture boost (1.15x)
   battleSeed?: string; // Deterministic seed for Dynamax vs Tera coin-flip when both held
   formatId?: string;
 }

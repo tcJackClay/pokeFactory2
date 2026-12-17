@@ -822,7 +822,9 @@ export class RogueBattleSession {
         speciesId,
         stage: this.config.stage ?? 0,
         speciesCatchCount: this.config.speciesCatchCounts?.[speciesId] ?? 0,
-        charmMultiplier: this.config.activeCharms?.includes('charm_catching') ? 1.8 : 1.0,
+        charmMultiplier:
+          (this.config.activeCharms?.includes('charm_catching') ? 1.8 : 1.0) *
+          (this.config.wildCaptureBonusMult ?? 1.0),
       });
 
       this.appendLog(`投出了 ${attempt.ballNameZh}！`, 'capture');

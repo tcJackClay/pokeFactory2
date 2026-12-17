@@ -4,14 +4,15 @@ import { getDexSpeciesById } from '@rogue/battle-adapter';
 import {
   BAKERY_TREATS_CATALOG,
   hasHubUpgrade,
-  POKEBLOCK_RECIPES_CATALOG,
+  isAllTownMaxed,
+  SUPPLY_EXCHANGE_GOLD_RATE,
   TOWN_ABILITY_CAPSULE_PRICE,
   TOWN_ABILITY_PATCH_PRICE,
   TOWN_EMERGENCY_BERRY_PRICE,
   TOWN_MINT_PRICE,
 } from '@rogue/core';
-import type { BakeryTreatId, PlayerProfile, PokeblockKind, StatBlock } from '@rogue/shared';
-import { Sparkles } from 'lucide-react';
+import type { BakeryTreatId, PlayerProfile, StatBlock } from '@rogue/shared';
+import { Coins } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { battleAudio } from '../utils/battleAudio';
@@ -44,7 +45,8 @@ const POPULAR_NATURES = [
 export function TownBakeryPanel({ profile, onProfileUpdated }: TownBakeryPanelProps) {
   const hasBakery = hasHubUpgrade(profile.hubUpgrades, 'town_market_bakery');
   const hasTreats = hasHubUpgrade(profile.hubUpgrades, 'town_market_treats');
-  const hasBlender = hasHubUpgrade(profile.hubUpgrades, 'town_market_blender');
+  const hasBank = hasHubUpgrade(profile.hubUpgrades, 'hub_market_bank');
+  const allMaxed = isAllTownMaxed(profile.townDistricts, profile.hubUpgrades);
 
   const pcMons = profile.safariMons ?? [];
   const defaultMonUid =
@@ -58,8 +60,6 @@ export function TownBakeryPanel({ profile, onProfileUpdated }: TownBakeryPanelPr
   const activeMon = pcMons.find((m) => m.uid === selectedUid) ?? pcMons[0];
   const activeDex = activeMon ? getDexSpeciesById(activeMon.speciesId) : null;
   const berries = profile.hubBerries ?? 0;
-  const highIvBlocks = profile.pokeblocks?.highIv ?? 0;
-  const shinyBlocks = profile.pokeblocks?.shiny ?? 0;
 
   const cupcake = BAKERY_TREATS_CATALOG[0];
   const pie = BAKERY_TREATS_CATALOG[1];
@@ -146,24 +146,29 @@ export function TownBakeryPanel({ profile, onProfileUpdated }: TownBakeryPanelPr
     }
   };
 
-  const handleBlend = async (kind: PokeblockKind) => {
-    if (busy) return;
+  const handleExchangeSupplies = async (amount: number) => {
+    if (busy || amount <= 0) return;
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/market/blend`, {
+      const res = await fetch(`/api/profile/${profile.id}/town/exchange-supplies`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind }),
+        body: JSON.stringify({ amount }),
       });
-      const data = (await res.json()) as { ok?: boolean; profile?: PlayerProfile; error?: string };
+      const data = (await res.json()) as {
+        profile?: PlayerProfile;
+        exchanged?: number;
+        goldGain?: number;
+        error?: string;
+      };
       if (!res.ok || !data.profile) {
-        setNotice(data.error || '压制失败');
+        setNotice(data.error || '兑换失败');
         return;
       }
       battleAudio.playCaptureSuccess();
       onProfileUpdated(data.profile);
-      setNotice(`已合成 ${kind === 'high_iv' ? '高V方块' : '闪光方块'} ×1`);
+      setNotice(`已兑换 ◈${data.exchanged} → +₽${data.goldGain?.toLocaleString()}`);
     } finally {
       setBusy(false);
     }
@@ -178,29 +183,20 @@ export function TownBakeryPanel({ profile, onProfileUpdated }: TownBakeryPanelPr
 
   return (
     <div className="flex flex-col gap-2.5">
-      {/* Stock & Emergency Berry Buy Strip */}
+      {/* Stock & Immediate Emergency Berry Stall */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-[11px] font-black">
         <span className="font-pixel-num inline-flex items-center gap-1 text-emerald-600">
           <ItemSprite itemKey="sitrusberry" className="h-4 w-4" />
           树果仓 {berries}
         </span>
-        <div className="flex items-center gap-1.5">
-          {hasBakery && (
-            <button
-              type="button"
-              disabled={busy || profile.money < TOWN_EMERGENCY_BERRY_PRICE * 3}
-              onClick={handleBuyEmergencyBerries}
-              className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
-            >
-              +3果 ₽{TOWN_EMERGENCY_BERRY_PRICE * 3}
-            </button>
-          )}
-          {hasBlender && (
-            <span className="font-pixel-num text-[10px] text-[#0284c7]">
-              方块 {highIvBlocks + shinyBlocks}
-            </span>
-          )}
-        </div>
+        <button
+          type="button"
+          disabled={busy || profile.money < TOWN_EMERGENCY_BERRY_PRICE * 3}
+          onClick={handleBuyEmergencyBerries}
+          className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
+        >
+          +3果 ₽{TOWN_EMERGENCY_BERRY_PRICE * 3}
+        </button>
       </div>
 
       {notice && (
@@ -250,7 +246,7 @@ export function TownBakeryPanel({ profile, onProfileUpdated }: TownBakeryPanelPr
           <div className="flex items-center justify-between text-[11px]">
             <span className="font-black text-[var(--wf-ink)]">树果烘焙坊（改个体 IV）</span>
             <span className="font-pixel-num text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
-              蛋糕 3果·₽{cupcake.moneyCost} · 派 15果·₽{pie.moneyCost}
+              蛋糕 {cupcake.berryCost}果·₽{cupcake.moneyCost} · 派 {pie.berryCost}果·₽{pie.moneyCost}
             </span>
           </div>
           <div className="divide-y divide-[var(--wf-border-card)]">
@@ -389,43 +385,39 @@ export function TownBakeryPanel({ profile, onProfileUpdated }: TownBakeryPanelPr
         </div>
       )}
 
-      {/* 3. Pokéblock Blender */}
-      {hasBlender && (
+      {/* 3. Adventure Bank: Gym Interest + Endgame Supply Exchange */}
+      {hasBank && (
         <div
-          className={`flex flex-col gap-1.5 ${
+          className={`flex items-center justify-between gap-2 text-[11px] ${
             hasBakery || hasTreats ? 'border-t border-[var(--wf-border-card)] pt-2' : ''
           }`}
         >
-          <span className="flex items-center gap-1 text-[11px] font-black text-[var(--wf-ink)]">
-            <Sparkles className="h-3.5 w-3.5 text-[#0284c7]" />
-            方块搅拌机
+          <span className="flex items-center gap-1 font-black text-[#e0760c]">
+            <Coins className="h-3.5 w-3.5" />
+            银行派息 10% · {allMaxed ? '溢出建材可兑' : '满建开放兑金币'}
           </span>
-          <div className="divide-y divide-[var(--wf-border-card)]">
-            {POKEBLOCK_RECIPES_CATALOG.map((r) => {
-              const canCraft = !busy && berries >= r.berryCost && profile.money >= r.moneyCost;
-              return (
-                <div key={r.id} className="flex items-center justify-between gap-2 py-1.5">
-                  <div className="min-w-0">
-                    <div className="text-xs font-black text-[var(--wf-ink)]">{r.nameZh}</div>
-                    <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">{r.descZh}</div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={!canCraft}
-                    onClick={() => handleBlend(r.id)}
-                    className={`wf-btn shrink-0 flex-col px-2.5 py-1 text-[10px] ${
-                      canCraft ? 'wf-btn-cyan' : 'wf-btn-slate'
-                    }`}
-                  >
-                    <span>合成</span>
-                    <span className="font-pixel-num text-[9px]">
-                      {r.berryCost}果·₽{r.moneyCost}
-                    </span>
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+          {allMaxed && profile.buildingSupplies > 0 && (
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleExchangeSupplies(1)}
+                className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
+              >
+                ◈1→₽{SUPPLY_EXCHANGE_GOLD_RATE}
+              </button>
+              {profile.buildingSupplies > 1 && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleExchangeSupplies(profile.buildingSupplies)}
+                  className="wf-btn wf-btn-emerald h-6 !rounded-md px-2 text-[10px]"
+                >
+                  全兑
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>
