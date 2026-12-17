@@ -211,8 +211,14 @@ import {
 const PORT = Number(process.env.PORT || 3001);
 const HOST = process.env.HOST || '0.0.0.0';
 
-const app = Fastify({ logger: true });
+const app = Fastify({ logger: true, bodyLimit: 512 * 1024 });
 const store = new ProfileStore();
+
+// Periodic passive WAL checkpoint every 30 minutes to keep rogue.sqlite-wal bounded
+const walCheckpointTimer = setInterval(() => {
+  store.checkpointWal('PASSIVE');
+}, 30 * 60 * 1000);
+walCheckpointTimer.unref();
 
 function sumIvs(ivs: RogueMonInstance['ivs']): number {
   return ivs.hp + ivs.atk + ivs.def + ivs.spa + ivs.spd + ivs.spe;
@@ -462,8 +468,62 @@ function getPcOwnedSpeciesSet(profile: PlayerProfile): Set<string> {
   return new Set(profile.safariSpeciesIds ?? []);
 }
 
+const ALLOWED_CORS_ORIGINS = new Set([
+  'https://pokefactory.online',
+  'http://localhost:15173',
+  'http://127.0.0.1:15173',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+]);
+
 await app.register(cors, {
-  origin: true,
+  origin: (origin, cb) => {
+    if (!origin || process.env.NODE_ENV !== 'production' || ALLOWED_CORS_ORIGINS.has(origin)) {
+      cb(null, true);
+    } else {
+      cb(null, false);
+    }
+  },
+});
+
+// Global X-Profile-Token authentication guard for all profile-scoped mutations and sensitive reads
+app.addHook('preHandler', async (req, reply) => {
+  const urlPath = (req.url || '').split('?')[0];
+  if (
+    urlPath === '/api/health' ||
+    urlPath === '/api/auth/guest' ||
+    urlPath === '/api/profile/import'
+  ) {
+    return;
+  }
+
+  const method = req.method.toUpperCase();
+  const isSensitiveGet =
+    method === 'GET' &&
+    (urlPath.startsWith('/api/profile/') || urlPath.startsWith('/api/runs/current/'));
+  const isMutation = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
+
+  if (!isMutation && !isSensitiveGet) return;
+
+  const params = (req.params ?? {}) as Record<string, unknown>;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const targetProfileId =
+    (typeof params.profileId === 'string' && params.profileId) ||
+    (typeof params.id === 'string' && urlPath.startsWith('/api/profile/') ? params.id : '') ||
+    (typeof body.profileId === 'string' && body.profileId) ||
+    '';
+
+  if (!targetProfileId) return;
+  // Allow 404 handlers to respond normally if profile does not exist
+  if (!store.get(targetProfileId)) return;
+  // Legacy pre-token profile bootstrapping is handled once inside GET /api/profile/:id
+  if (!store.hasToken(targetProfileId)) return;
+
+  const headerToken =
+    typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
+  if (!store.verifyToken(targetProfileId, headerToken)) {
+    return reply.code(401).send({ error: '身份凭证无效，请刷新页面或重新导入存档' });
+  }
 });
 
 app.get('/api/health', async (): Promise<ApiHealthResponse> => {
@@ -491,7 +551,13 @@ app.get<{ Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficu
     const diff = req.query.difficulty
       ? normalizeVictoryLapDifficulty(req.query.difficulty)
       : undefined;
-    const items = store.getLeaderboard(req.query.campaignId, diff);
+    const headerToken =
+      typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
+    const viewerId = store.getProfileIdByToken(headerToken);
+    const items = store.getLeaderboard(req.query.campaignId, diff).map((item) => ({
+      ...item,
+      profileId: viewerId && item.profileId === viewerId ? item.profileId : '',
+    }));
     return { total: items.length, items };
   }
 );
@@ -500,7 +566,13 @@ app.get<{ Querystring: { difficulty?: VictoryLapDifficulty } }>(
   '/api/victory-lap/leaderboard',
   async (req) => {
     const difficulty = normalizeVictoryLapDifficulty(req.query.difficulty ?? 'AVERAGE');
-    const items = store.getVictoryLapLeaderboard(difficulty, 50);
+    const headerToken =
+      typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
+    const viewerId = store.getProfileIdByToken(headerToken);
+    const items = store.getVictoryLapLeaderboard(difficulty, 50).map((item) => ({
+      ...item,
+      profileId: viewerId && item.profileId === viewerId ? item.profileId : '',
+    }));
     return { difficulty, total: items.length, items };
   }
 );
@@ -509,7 +581,13 @@ app.get<{ Querystring: { difficulty?: VictoryLapDifficulty } }>(
   '/api/hall-of-fame',
   async (req) => {
     const difficulty = normalizeVictoryLapDifficulty(req.query.difficulty ?? 'AVERAGE');
-    const items = store.getActiveHallOfFameSummaries(difficulty, 60);
+    const headerToken =
+      typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
+    const viewerId = store.getProfileIdByToken(headerToken);
+    const items = store.getActiveHallOfFameSummaries(difficulty, 60).map((item) => ({
+      ...item,
+      profileId: viewerId && item.profileId === viewerId ? item.profileId : '',
+    }));
     return { difficulty, total: items.length, items };
   }
 );
@@ -633,6 +711,11 @@ app.get<{ Params: { id: string } }>('/api/profile/:id', async (req, reply) => {
   const profile = store.get(req.params.id);
   if (!profile) {
     return reply.code(404).send({ error: 'Profile not found' });
+  }
+  // One-time token issuance ONLY for legacy pre-token profiles (never re-issued once bound)
+  if (!store.hasToken(profile.id)) {
+    const authToken = store.getOrCreateToken(profile.id);
+    return { profile, authToken };
   }
   return { profile };
 });
@@ -6322,6 +6405,7 @@ app.post<{ Body: BattleReportRequest }>('/api/battles/report', async (req, reply
 });
 
 const shutdown = async () => {
+  clearInterval(walCheckpointTimer);
   try {
     await app.close();
   } finally {

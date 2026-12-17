@@ -2436,4 +2436,42 @@ describe('Hall of Fame & Real-Player Victory Lap Suite', () => {
       store.close();
     }
   });
+
+  test('Security hardening: Hall of Fame legality audit clamps tampered IV/EV/Ability/Moves & ProfileStore token lookup', () => {
+    const tamperedGarchomp = createRogueMon({ speciesId: 'garchomp', level: 100 });
+    tamperedGarchomp.ivs = { hp: 999, atk: -10, def: 31, spa: 31, spd: 31, spe: 999 };
+    tamperedGarchomp.evs = { hp: 252, atk: 252, def: 252, spa: 252, spd: 252, spe: 252 };
+    tamperedGarchomp.ability = 'Wonder Guard';
+    tamperedGarchomp.moves = [
+      { id: 'roaroftime', name: 'Roar of Time', type: 'Dragon', category: 'Special', basePower: 150, accuracy: 90, pp: 999, maxPp: 999 },
+      { id: 'earthquake', name: 'Earthquake', type: 'Ground', category: 'Physical', basePower: 100, accuracy: 100, pp: 999, maxPp: 999 },
+    ];
+    const fakeMon = { ...structuredClone(tamperedGarchomp), speciesId: 'hackedfakemon999' };
+
+    const audited = normalizePartyToLevel100([tamperedGarchomp, fakeMon]);
+    assert.equal(audited.length, 1, 'Nonexistent species must be stripped by Hall of Fame legality audit');
+    const clean = audited[0];
+    assert.equal(clean.ivs.hp, 31, 'Tampered 999 IV must clamp to 31');
+    assert.equal(clean.ivs.atk, 0, 'Negative IV must clamp to 0');
+    const evSum = clean.evs.hp + clean.evs.atk + clean.evs.def + clean.evs.spa + clean.evs.spd + clean.evs.spe;
+    assert.ok(evSum <= 510, `Total EVs must be <= 510, got ${evSum}`);
+    assert.notEqual(clean.ability, 'Wonder Guard', 'Illegal Wonder Guard on Garchomp must be replaced');
+    assert.equal(clean.moves.some((m) => m.id === 'roaroftime'), false, 'Illegal Roar of Time on Garchomp must be stripped');
+    const eq = clean.moves.find((m) => m.id === 'earthquake');
+    assert.ok(eq, 'Legal Earthquake must be preserved');
+    assert.ok(eq!.maxPp <= 16, `Tampered 999 PP must clamp to legal 1.6x cap (<=16), got ${eq!.maxPp}`);
+
+    const store = new ProfileStore(':memory:');
+    try {
+      const p = store.createGuest('安全校验测试');
+      assert.equal(store.hasToken(p.id), true);
+      const token = store.getOrCreateToken(p.id);
+      assert.equal(store.verifyToken(p.id, token), true);
+      assert.equal(store.verifyToken(p.id, 'wrong-token-value'), false);
+      assert.equal(store.getProfileIdByToken(token), p.id);
+      assert.equal(store.getProfileIdByToken('invalid-token-value'), null);
+    } finally {
+      store.close();
+    }
+  });
 });

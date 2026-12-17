@@ -1,4 +1,10 @@
-import { calcMaxHp, getDexSpeciesById } from '@rogue/battle-adapter';
+import {
+  calcMaxHp,
+  canSpeciesLearnMove,
+  createRogueMon,
+  getDexSpeciesById,
+  makeMoveSlot,
+} from '@rogue/battle-adapter';
 import {
   calculateVictoryLapRewards,
   getCharacterCardById,
@@ -11,6 +17,7 @@ import type {
   PlayerProfile,
   RogueMonInstance,
   RunState,
+  StatBlock,
   VictoryLapDifficulty,
   VictoryLapOpponentMatch,
   VictoryLapSettlement,
@@ -32,30 +39,135 @@ function createDeterministicRng(seedStr: string): () => number {
   };
 }
 
+const VALID_NATURES = new Set([
+  'Hardy', 'Lonely', 'Brave', 'Adamant', 'Naughty',
+  'Bold', 'Docile', 'Relaxed', 'Impish', 'Lax',
+  'Timid', 'Hasty', 'Serious', 'Jolly', 'Naive',
+  'Modest', 'Mild', 'Quiet', 'Bashful', 'Rash',
+  'Calm', 'Gentle', 'Sassy', 'Careful', 'Quirky',
+]);
+
+const GIMMICK_LEGAL_MOVES: Record<string, string[]> = {
+  ditto: ['transform'],
+  unown: ['hiddenpower'],
+  smeargle: ['sketch'],
+};
+
+function clampInt(val: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof val === 'number' && Number.isFinite(val) ? Math.floor(val) : fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function sanitizeIvs(ivs?: Partial<StatBlock>): StatBlock {
+  return {
+    hp: clampInt(ivs?.hp, 0, 31, 15),
+    atk: clampInt(ivs?.atk, 0, 31, 15),
+    def: clampInt(ivs?.def, 0, 31, 15),
+    spa: clampInt(ivs?.spa, 0, 31, 15),
+    spd: clampInt(ivs?.spd, 0, 31, 15),
+    spe: clampInt(ivs?.spe, 0, 31, 15),
+  };
+}
+
+function sanitizeEvs(evs?: Partial<StatBlock>): StatBlock {
+  const keys: Array<keyof StatBlock> = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+  const out: StatBlock = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+  let remaining = 510;
+  for (const k of keys) {
+    const raw = clampInt(evs?.[k], 0, 252, 0);
+    const capped = Math.min(raw, remaining);
+    out[k] = capped;
+    remaining -= capped;
+  }
+  return out;
+}
+
 /**
- * Scales a cleared player team to Lv.100 with full HP/PP/clean status while preserving
- * authentic species, shiny, ability, nature, held items, moves, IVs, EVs, Tera & G-Max flags.
+ * Strictly audits & normalizes a real player's Hall of Fame squad to Lv.100:
+ * - Rejects nonexistent species (falls back cleanly if invalid)
+ * - Clamps IVs to 0..31 and EVs to 0..252 (total <= 510)
+ * - Enforces authentic species ability slots (blocks tampered abilities like Wonder Guard on random mons)
+ * - Enforces legal learnable moves & authentic PP bounds (blocks tampered illegal moves / 999 PP)
+ * - Preserves authentic shiny, nature, held items, Tera & G-Max flags
  */
 export function normalizePartyToLevel100(party: RogueMonInstance[]): RogueMonInstance[] {
-  return party.slice(0, 6).map((raw, idx) => {
-    const cloned = structuredClone(raw);
-    const sp = getDexSpeciesById(cloned.speciesId);
-    const baseHp = sp?.baseStats.hp ?? 70;
-    const maxHp = calcMaxHp(baseHp, cloned.ivs?.hp ?? 31, cloned.evs?.hp ?? 0, 100);
-    return {
-      ...cloned,
-      uid: `vl_${cloned.speciesId}_${idx}`,
+  const sanitized: RogueMonInstance[] = [];
+  for (let idx = 0; idx < Math.min(6, party.length); idx++) {
+    const raw = party[idx];
+    if (!raw || typeof raw.speciesId !== 'string') continue;
+    const sp = getDexSpeciesById(raw.speciesId);
+    if (!sp) continue;
+
+    const ivs = sanitizeIvs(raw.ivs);
+    const evs = sanitizeEvs(raw.evs);
+    const maxHp = calcMaxHp(sp.baseStats.hp, ivs.hp, evs.hp, 100);
+
+    // Legal ability check against species' authentic ability slots
+    const legalAbilities = Object.values(sp.abilities ?? {}).filter(Boolean);
+    const rawAbility = typeof raw.ability === 'string' ? raw.ability.trim() : '';
+    const safeAbility =
+      rawAbility && legalAbilities.some((a) => a.toLowerCase() === rawAbility.toLowerCase())
+        ? legalAbilities.find((a) => a.toLowerCase() === rawAbility.toLowerCase())!
+        : (legalAbilities[0] ?? 'Pressure');
+
+    // Legal nature check
+    const rawNature = typeof raw.nature === 'string' ? raw.nature.trim() : '';
+    const safeNature = VALID_NATURES.has(rawNature) ? rawNature : 'Hardy';
+
+    // Legal move check (species learnset + gimmick signature exceptions + PP cap)
+    const gimmickAllow = new Set(GIMMICK_LEGAL_MOVES[sp.id] ?? []);
+    const seenMoves = new Set<string>();
+    const safeMoves: RogueMonInstance['moves'] = [];
+    for (const mv of raw.moves ?? []) {
+      if (safeMoves.length >= 4) break;
+      const cleanId = (mv?.id ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (!cleanId || seenMoves.has(cleanId)) continue;
+      if (!gimmickAllow.has(cleanId) && !canSpeciesLearnMove(sp.id, cleanId)) continue;
+      const slot = makeMoveSlot(cleanId);
+      if (!slot || slot.id !== cleanId) continue;
+      seenMoves.add(cleanId);
+      const basePp = Math.max(1, slot.maxPp || 5);
+      const maxLegalPp = Math.max(basePp, Math.floor((basePp * 8) / 5));
+      const safeMaxPp = clampInt(mv.maxPp, basePp, maxLegalPp, basePp);
+      safeMoves.push({
+        ...slot,
+        pp: safeMaxPp,
+        maxPp: safeMaxPp,
+      });
+    }
+
+    const finalMoves =
+      safeMoves.length > 0
+        ? safeMoves
+        : createRogueMon({ speciesId: sp.id, level: 100 }).moves.map((mv) => ({
+            ...mv,
+            pp: mv.maxPp,
+          }));
+
+    const safeItem =
+      typeof raw.item === 'string' ? raw.item.trim().slice(0, 40) : '';
+
+    sanitized.push({
+      ...structuredClone(raw),
+      uid: `vl_${sp.id}_${sanitized.length}`,
+      speciesId: sp.id,
+      dexNum: sp.num,
+      name: sp.name,
+      types: [...sp.types],
       level: 100,
       maxHp,
       currentHp: maxHp,
       status: '',
-      moves: (cloned.moves ?? []).map((mv) => ({
-        ...mv,
-        pp: Math.max(1, mv.maxPp || mv.pp || 5),
-        maxPp: Math.max(1, mv.maxPp || mv.pp || 5),
-      })),
-    };
-  });
+      ability: safeAbility,
+      nature: safeNature,
+      item: safeItem,
+      ivs,
+      evs,
+      moves: finalMoves,
+      shiny: Boolean(raw.shiny),
+    });
+  }
+  return sanitized;
 }
 
 export function buildHallOfFameChampionInput(

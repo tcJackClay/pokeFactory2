@@ -101,7 +101,10 @@ export default function App() {
         if (savedId) {
           const r = await fetch(`/api/profile/${savedId}`);
           if (r.ok) {
-            const data = (await r.json()) as { profile?: PlayerProfile };
+            const data = (await r.json()) as { profile?: PlayerProfile; authToken?: string };
+            if (data?.authToken) {
+              localStorage.setItem('rogue_profile_token', data.authToken);
+            }
             if (!cancelled && data?.profile) {
               setProfile(data.profile);
               return;
