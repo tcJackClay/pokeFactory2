@@ -361,6 +361,122 @@ export function getBaseEggSpeciesId(speciesId: string): string {
   return cur.id;
 }
 
+const LEARNSET_CACHE = new Map<string, Map<string, string[]>>();
+
+function getLearnsetForSpeciesRaw(speciesId: string): Map<string, string[]> {
+  const key = speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const cached = LEARNSET_CACHE.get(key);
+  if (cached) return cached;
+
+  const merged = new Map<string, string[]>();
+  const learnsetsDb = (SimDex as unknown as { data?: { Learnsets?: Record<string, { learnset?: Record<string, string[]> }> } }).data?.Learnsets ?? {};
+
+  const visited = new Set<string>();
+  const queue: string[] = [key];
+  while (queue.length > 0) {
+    const curId = queue.shift()!;
+    if (!curId || visited.has(curId)) continue;
+    visited.add(curId);
+
+    const entry = learnsetsDb[curId]?.learnset;
+    if (entry) {
+      for (const [mvId, sources] of Object.entries(entry)) {
+        const prev = merged.get(mvId);
+        if (prev) {
+          for (const s of sources) if (!prev.includes(s)) prev.push(s);
+        } else {
+          merged.set(mvId, [...sources]);
+        }
+      }
+    }
+
+    const sp = Dex.species.get(curId);
+    if (sp.exists) {
+      if (sp.prevo) {
+        const preId = Dex.species.get(sp.prevo).id;
+        if (preId && !visited.has(preId)) queue.push(preId);
+      }
+      if (sp.baseSpecies && sp.baseSpecies !== sp.name) {
+        const baseId = Dex.species.get(sp.baseSpecies).id;
+        if (baseId && !visited.has(baseId)) queue.push(baseId);
+      }
+    }
+  }
+
+  LEARNSET_CACHE.set(key, merged);
+  return merged;
+}
+
+/**
+ * Authentic @pkmn/sim learnset check (walks species -> prevo -> baseSpecies).
+ * Replaces crude STAB/type guessing for TM/TR/Tutor compatibility.
+ */
+export function canSpeciesLearnMove(speciesId: string, moveId: string): boolean {
+  const spKey = speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const mvKey = moveId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!mvKey) return false;
+  if (spKey === 'mew' || spKey === 'smeargle') return true;
+  const ls = getLearnsetForSpeciesRaw(spKey);
+  if (ls.has(mvKey)) return true;
+  // Also accept level-up learnset asset fallback
+  return getSpeciesLevelUpLearnset(spKey).some(([, id]) => id === mvKey);
+}
+
+/**
+ * Authentic GBA Rogue_CalculateMovePrice (src/rogue_baked.c:1632-1722)
+ * Computes dynamic Tutor/TR price from accuracy, PP, power & competitive role.
+ */
+export function calculateTutorMovePrice(moveId: string): number {
+  const mv = Dex.moves.get(moveId);
+  if (!mv.exists) return 1500;
+  let score = 0;
+  const acc = mv.accuracy === true ? 100 : mv.accuracy;
+  score += acc >= 100 ? 400 : acc >= 90 ? 300 : acc >= 80 ? 200 : 100;
+  score += Math.min(600, Math.round((mv.pp || 10) * 20));
+  if (mv.category === 'Status') {
+    score += 900;
+  } else {
+    score += Math.min(1800, Math.round((mv.basePower || 40) * 15));
+  }
+  if ((mv.priority ?? 0) > 0) score += 400;
+  return Math.max(1000, Math.min(4500, Math.round(score / 100) * 100));
+}
+
+export interface TutorMoveEntry extends RogueMoveSlot {
+  price: number;
+  source: 'egg' | 'tutor';
+}
+
+/**
+ * Authentic GBA Special + Egg Move Tutor list (src/party_menu.c:2024-2050, src/rogue_controller.c:8752)
+ * Returns authentic Egg ('E') & Tutor ('T') moves for the species (excluding already-known moves & active TMs/TRs).
+ */
+export function getSpeciesTutorMoves(
+  mon: RogueMonInstance,
+  excludeMoveIds: ReadonlySet<string> = new Set()
+): TutorMoveEntry[] {
+  const ls = getLearnsetForSpeciesRaw(mon.speciesId);
+  const currentIds = new Set(mon.moves.map((m) => m.id));
+  const results: TutorMoveEntry[] = [];
+
+  for (const [mvId, sources] of ls.entries()) {
+    if (currentIds.has(mvId) || excludeMoveIds.has(mvId)) continue;
+    const isEgg = sources.some((s) => s.includes('E'));
+    const isTutor = sources.some((s) => s.includes('T'));
+    if (!isEgg && !isTutor) continue;
+    const slot = makeMoveSlot(mvId);
+    if (!slot) continue;
+    results.push({
+      ...slot,
+      price: calculateTutorMovePrice(mvId),
+      source: isEgg ? 'egg' : 'tutor',
+    });
+  }
+
+  results.sort((a, b) => b.basePower - a.basePower || b.price - a.price || a.name.localeCompare(b.name));
+  return results.slice(0, 28);
+}
+
 export function getMonRelearnableMoves(mon: RogueMonInstance): RogueMoveSlot[] {
   const species = Dex.species.get(mon.speciesId);
   const learnset = getSpeciesLevelUpLearnset(species.id || mon.speciesId);
@@ -377,7 +493,7 @@ export function getMonRelearnableMoves(mon: RogueMonInstance): RogueMoveSlot[] {
   }
 
   results.sort((a, b) => b.slot.basePower - a.slot.basePower || b.lvl - a.lvl);
-  return results.slice(0, 14).map((r) => r.slot);
+  return results.slice(0, 32).map((r) => r.slot);
 }
 
 export function toShowdownSet(mon: RogueMonInstance) {

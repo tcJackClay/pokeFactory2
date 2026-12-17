@@ -4,19 +4,18 @@ import { createRogueMon, getDexSpeciesById, getDirectEvolutionIds, isLegendaryOr
 import {
   BREEDER_EGG_NORMAL_PRICE,
   BREEDER_EGG_RARE_PRICE,
-  EXPAND_PRERUN_SLOTS_PRICE,
-  getHubUpgradeById,
-  getMaxPreRunSupplies,
+  buildHubMartCatalog,
+  getHeldItemZh,
   hasHubUpgrade,
   MAX_ACTIVE_UNIQUE_SIGNALS,
   TOWN_DOJO_MOVE_PRICE,
-  TOWN_PRERUN_SUPPLIES_CATALOG,
   UNIQUE_LAB_SIGNALS_CATALOG,
 } from '@rogue/core';
-import type { PlayerProfile, StatBlock, TownPreRunSupplyId } from '@rogue/shared';
-import { BookOpen, CheckCircle2, Egg, Lock, Radio, ShoppingBag, Sparkles } from 'lucide-react';
+import type { PlayerProfile, StatBlock } from '@rogue/shared';
+import { BookOpen, CheckCircle2, Egg, Gift, Radio, ShoppingBag, Sparkles } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
+import { WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 
 interface TownMoveDojoPanelProps {
@@ -30,7 +29,8 @@ interface LegalDojoMove {
   type: string;
   category: 'Physical' | 'Special' | 'Status';
   power: number;
-  source: 'level' | 'tm';
+  price?: number;
+  source: 'level' | 'tm' | 'egg' | 'tutor';
 }
 
 export function TownMoveDojoPanel({ profile, onProfileUpdated }: TownMoveDojoPanelProps) {
@@ -108,23 +108,67 @@ export function TownMoveDojoPanel({ profile, onProfileUpdated }: TownMoveDojoPan
     }
   };
 
-  if (pcMons.length === 0) {
-    return (
-      <div className="py-2 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
-        电脑暂无搭档，先去冒险或原野区收编搭档吧
-      </div>
-    );
-  }
+  const handleClaimBallGuy = async () => {
+    if (busy || !profile.ballGuyAvailable) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/profile/${profile.id}/town/ball-guy`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = (await res.json()) as {
+        profile?: PlayerProfile;
+        awardedBall?: { nameZh: string };
+        error?: string;
+      };
+      if (!res.ok || !data.profile) {
+        setNotice(data.error || '领取失败');
+        return;
+      }
+      battleAudio.playCaptureSuccess();
+      onProfileUpdated(data.profile);
+      setNotice(`球哥赠予「${data.awardedBall?.nameZh ?? '精灵球'} ×1」（已入局外背包，每局自动携带！）`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const hasDojo = hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner');
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between text-[11px]">
-        <span className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
-          <BookOpen className="h-3.5 w-3.5 text-[#0284c7]" />
-          招式道场（永久定制起手配招）
-        </span>
-        <span className="font-pixel-num font-black text-[#e0760c]">₽{TOWN_DOJO_MOVE_PRICE}/次</span>
-      </div>
+      {profile.ballGuyAvailable && (
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-[#fff4e6] px-2.5 py-2">
+          <span className="flex items-center gap-1.5 text-xs font-black text-[#e0760c]">
+            <Gift className="h-4 w-4 shrink-0" />
+            球哥赠礼（每局后领 1 颗永久随机球）
+          </span>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleClaimBallGuy}
+            className="wf-btn wf-btn-gold h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
+          >
+            免费领球
+          </button>
+        </div>
+      )}
+
+      {!hasDojo ? null : pcMons.length === 0 ? (
+        <div className="py-2 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
+          电脑暂无搭档，先去冒险或原野区收编搭档吧
+        </div>
+      ) : (
+        <>
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
+              <BookOpen className="h-3.5 w-3.5 text-[#0284c7]" />
+              招式道场（蛋招/教学/起手配招）
+            </span>
+            <span className="font-pixel-num font-black text-[#e0760c]">按招式计价</span>
+          </div>
 
       {notice && (
         <div className="rounded-lg bg-[#1fc3b3]/15 px-2.5 py-1 text-[10.5px] font-black text-[#128a7e]">
@@ -181,36 +225,41 @@ export function TownMoveDojoPanel({ profile, onProfileUpdated }: TownMoveDojoPan
             暂无更多可学招式（升级商店区 TM 专柜可扩充）
           </div>
         ) : (
-          learnableList.map((mv) => (
-            <div key={mv.id} className="flex items-center justify-between gap-2 py-1.5">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
-                  <span className="truncate">{mv.nameZh}</span>
-                  {mv.source === 'tm' && (
-                    <span className="rounded bg-[#0284c7]/12 px-1 text-[9px] font-black text-[#0284c7]">
-                      TM
-                    </span>
-                  )}
+          learnableList.map((mv) => {
+            const mvPrice = mv.price ?? TOWN_DOJO_MOVE_PRICE;
+            return (
+              <div key={mv.id} className="flex items-center justify-between gap-2 py-1.5">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
+                    <span className="truncate">{mv.nameZh}</span>
+                    {mv.source !== 'level' && (
+                      <span className="rounded bg-[#0284c7]/12 px-1 text-[9px] font-black text-[#0284c7]">
+                        {mv.source === 'egg' ? '蛋招' : mv.source === 'tutor' ? '教学' : 'TM'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                    {getTypeZh(mv.type)} · {getCategoryZh(mv.category)}
+                    {mv.power > 0 ? ` · 威${mv.power}` : ''}
+                  </div>
                 </div>
-                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                  {getTypeZh(mv.type)} · {getCategoryZh(mv.category)}
-                  {mv.power > 0 ? ` · 威${mv.power}` : ''}
-                </div>
+                <button
+                  type="button"
+                  disabled={busy || profile.money < mvPrice}
+                  onClick={() => handleTeach(mv.id)}
+                  className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+                    profile.money >= mvPrice ? 'wf-btn-cyan' : 'wf-btn-slate'
+                  }`}
+                >
+                  ₽{mvPrice}
+                </button>
               </div>
-              <button
-                type="button"
-                disabled={busy || profile.money < TOWN_DOJO_MOVE_PRICE}
-                onClick={() => handleTeach(mv.id)}
-                className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
-                  profile.money >= TOWN_DOJO_MOVE_PRICE ? 'wf-btn-cyan' : 'wf-btn-slate'
-                }`}
-              >
-                ₽{TOWN_DOJO_MOVE_PRICE}
-              </button>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }
@@ -220,86 +269,114 @@ interface TownPreRunSuppliesPanelProps {
   onProfileUpdated: (profile: PlayerProfile) => void;
 }
 
+/**
+ * Decision #2: Authentic GBA Persistent Hub Mart + Hub Bag + Partner Held Item Equip Panel
+ * Items bought here live permanently in `profile.hubBag` — snapshotted into every run & restored intact on run end!
+ */
 export function TownPreRunSuppliesPanel({
   profile,
   onProfileUpdated,
 }: TownPreRunSuppliesPanelProps) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const equipped = profile.pendingPreRunSupplies ?? [];
-  const maxSlots = getMaxPreRunSupplies(profile.preRunSupplySlotExpanded);
+  const [tab, setTab] = useState<'shop' | 'equip'>('shop');
+  const [section, setSection] = useState<'general' | 'balls' | 'tms' | 'enhancers' | 'held' | 'rare_mastery' | 'bank'>('general');
 
-  const handleBuy = async (supplyId: TownPreRunSupplyId) => {
+  const catalog = useMemo(() => buildHubMartCatalog(profile), [profile]);
+  const sectionCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const c of catalog) counts[c.section] = (counts[c.section] ?? 0) + 1;
+    return counts;
+  }, [catalog]);
+
+  const activeSection = (sectionCounts[section] ?? 0) > 0 ? section : (catalog[0]?.section ?? 'general');
+  const visibleEntries = useMemo(
+    () => catalog.filter((c) => c.section === activeSection),
+    [catalog, activeSection]
+  );
+
+  const pcMons = profile.safariMons ?? [];
+  const [selectedUid, setSelectedUid] = useState(
+    pcMons.find((m) => m.speciesId === profile.preferredStarterSpeciesId)?.uid ?? pcMons[0]?.uid ?? ''
+  );
+  const activeMon = pcMons.find((m) => m.uid === selectedUid) ?? pcMons[0];
+  const hubHeldEntries = Object.entries(profile.hubBag?.heldItems ?? {}).filter(([, c]) => c > 0);
+
+  const handleBuy = async (entryId: string) => {
     if (busy) return;
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/town/buy-prerun-supply`, {
+      const res = await fetch(`/api/profile/${profile.id}/hub-mart/buy`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ supplyId }),
+        body: JSON.stringify({ entryId, quantity: 1 }),
       });
       const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
-        setNotice(data.error || '预购失败');
+        setNotice(data.error || '购买失败');
         return;
       }
       battleAudio.playCaptureSuccess();
       onProfileUpdated(data.profile);
-      setNotice('已装入下局携行箱，出发冒险自动带入背包！');
+      setNotice('已存入永久局外背包（每局快照带入，局后无损保留！）');
     } finally {
       setBusy(false);
     }
   };
 
-  const handleExpandSlots = async () => {
-    if (busy || profile.preRunSupplySlotExpanded) return;
+  const handleEquipPartner = async (itemId: string) => {
+    if (busy || !activeMon) return;
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/town/expand-supply-slots`, {
+      const res = await fetch(`/api/profile/${profile.id}/partner/equip-item`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ monUid: activeMon.uid, itemId }),
       });
       const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
-        setNotice(data.error || '扩容失败');
+        setNotice(data.error || '装配失败');
         return;
       }
-      battleAudio.playCaptureSuccess();
+      battleAudio.playHeal();
       onProfileUpdated(data.profile);
-      setNotice('携行箱已永久扩容至 3 槽！');
+      setNotice(itemId ? `已为搭档装备「${getHeldItemZh(itemId)}」` : '已卸下携带物回局外背包');
     } finally {
       setBusy(false);
     }
   };
+
+  const allSectionTabs: Array<{ id: typeof section; label: string }> = [
+    { id: 'general', label: '药品' },
+    { id: 'balls', label: '球柜' },
+    { id: 'tms', label: '永久TM' },
+    { id: 'enhancers', label: '进化' },
+    { id: 'held', label: '携带' },
+    { id: 'rare_mastery', label: '大师稀有' },
+    { id: 'bank', label: '硬币盒' },
+  ];
+  const sectionTabs = allSectionTabs.filter((t) => (sectionCounts[t.id] ?? 0) > 0);
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2 text-[11px]">
         <span className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
           <ShoppingBag className="h-3.5 w-3.5 text-[#14998c]" />
-          出发携行补给
+          局外商店 · 永久背包（局后无损恢复）
         </span>
-        <div className="flex items-center gap-1.5">
-          <span className="font-pixel-num font-black text-[#128a7e]">
-            {equipped.length}/{maxSlots}
-          </span>
-          {!profile.preRunSupplySlotExpanded && (
-            <button
-              type="button"
-              disabled={busy || profile.money < EXPAND_PRERUN_SLOTS_PRICE}
-              onClick={handleExpandSlots}
-              className={`wf-btn h-6 !rounded-md px-2 text-[9.5px] ${
-                profile.money >= EXPAND_PRERUN_SLOTS_PRICE ? 'wf-btn-cyan' : 'wf-btn-slate'
-              }`}
-            >
-              扩3槽 ₽{EXPAND_PRERUN_SLOTS_PRICE.toLocaleString()}
-            </button>
-          )}
-        </div>
       </div>
+
+      <WfSegment
+        size="sm"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { id: 'shop', label: '采购入包', activeTone: 'gold' },
+          { id: 'equip', label: '搭档装配', badge: hubHeldEntries.length, activeTone: 'emerald' },
+        ]}
+      />
 
       {notice && (
         <div className="rounded-lg bg-[#1fc3b3]/15 px-2.5 py-1 text-[10.5px] font-black text-[#128a7e]">
@@ -307,48 +384,141 @@ export function TownPreRunSuppliesPanel({
         </div>
       )}
 
-      <div className="divide-y divide-[var(--wf-border-card)]">
-        {TOWN_PRERUN_SUPPLIES_CATALOG.map((item) => {
-          const unlocked =
-            !item.requiresUpgradeId || hasHubUpgrade(profile.hubUpgrades, item.requiresUpgradeId);
-          const reqUpg = item.requiresUpgradeId ? getHubUpgradeById(item.requiresUpgradeId) : null;
-          const bought = equipped.includes(item.id);
-          const canBuy =
-            unlocked && !bought && equipped.length < maxSlots && profile.money >= item.price;
-          return (
-            <div key={item.id} className="flex items-center justify-between gap-2 py-2">
-              <div className="flex min-w-0 items-center gap-2">
-                <ItemSprite itemKey={item.spriteKey} className="h-6 w-6 shrink-0" />
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-black text-[var(--wf-ink)]">{item.nameZh}</div>
-                  <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                    {unlocked ? item.descZh : `需升级「${reqUpg?.nameZh ?? ''}」解锁`}
+      {tab === 'shop' ? (
+        <>
+          <div className="no-scrollbar flex gap-1 overflow-x-auto pb-0.5">
+            {sectionTabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setSection(t.id)}
+                className={`shrink-0 rounded-lg px-2 py-1 text-[10.5px] font-black transition ${
+                  activeSection === t.id
+                    ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                    : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="max-h-60 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
+            {visibleEntries.map((item) => {
+              const ownedTm = item.category === 'tm' && item.ownedQty > 0;
+              const canBuy = !ownedTm && profile.money >= item.price;
+              return (
+                <div key={item.id} className="flex items-center justify-between gap-2 py-1.5">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <ItemSprite
+                      itemKey={item.category === 'tm' ? 'tm-normal' : item.itemKey}
+                      className="h-6 w-6 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
+                        <span className="truncate">{item.nameZh}</span>
+                        {item.ownedQty > 0 && (
+                          <span className="font-pixel-num shrink-0 text-[10px] text-[#14998c]">
+                            {item.category === 'tm' ? '已拥' : `×${item.ownedQty}`}
+                          </span>
+                        )}
+                      </div>
+                      <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                        {item.descZh}
+                      </div>
+                    </div>
                   </div>
+                  {ownedTm ? (
+                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#e6faf7] px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
+                      <CheckCircle2 className="h-3 w-3" />
+                      永久
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!canBuy || busy}
+                      onClick={() => handleBuy(item.id)}
+                      className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+                        canBuy ? 'wf-btn-gold' : 'wf-btn-slate'
+                      }`}
+                    >
+                      ₽{item.price.toLocaleString()}
+                    </button>
+                  )}
                 </div>
-              </div>
-              {bought ? (
-                <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#e6faf7] px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
-                  <CheckCircle2 className="h-3 w-3" />
-                  已带
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {pcMons.map((m) => (
+              <button
+                key={m.uid}
+                type="button"
+                onClick={() => setSelectedUid(m.uid)}
+                className={`flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-black ${
+                  activeMon?.uid === m.uid
+                    ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                    : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
+                }`}
+              >
+                <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} shiny={m.shiny} variant="gen5" className="h-5 w-5" />
+                <span>{getSpeciesZh(m.speciesId, m.name)}</span>
+              </button>
+            ))}
+          </div>
+
+          {activeMon && (
+            <div className="flex items-center justify-between border-y border-[var(--wf-border-card)] py-1.5 text-xs">
+              <span className="flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
+                {activeMon.item && <ItemSprite itemKey={activeMon.item} className="h-5 w-5" />}
+                <span>
+                  出发携带：<strong className="font-black text-[#e0760c]">{activeMon.item ? getHeldItemZh(activeMon.item) : '无'}</strong>
                 </span>
-              ) : !unlocked ? (
-                <Lock className="h-3.5 w-3.5 shrink-0 text-[var(--wf-ink-muted)] opacity-60" />
-              ) : (
+              </span>
+              {activeMon.item && (
                 <button
                   type="button"
-                  disabled={!canBuy || busy}
-                  onClick={() => handleBuy(item.id)}
-                  className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
-                    canBuy ? 'wf-btn-gold' : 'wf-btn-slate'
-                  }`}
+                  disabled={busy}
+                  onClick={() => handleEquipPartner('')}
+                  className="wf-btn wf-btn-danger h-6 !rounded-md px-2 text-[10px]"
                 >
-                  ₽{item.price}
+                  卸下
                 </button>
               )}
             </div>
-          );
-        })}
-      </div>
+          )}
+
+          <div className="max-h-48 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
+            {hubHeldEntries.length === 0 ? (
+              <div className="py-4 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                局外背包暂无携带物（在「采购入包 → 携带 / 大师稀有」购买）
+              </div>
+            ) : (
+              hubHeldEntries.map(([itemKey, qty]) => (
+                <div key={itemKey} className="flex items-center justify-between gap-2 py-1.5">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <ItemSprite itemKey={itemKey} className="h-6 w-6 shrink-0" />
+                    <span className="truncate text-xs font-black text-[var(--wf-ink)]">
+                      {getHeldItemZh(itemKey)} <span className="font-pixel-num text-[#14998c]">×{qty}</span>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy || !activeMon}
+                    onClick={() => handleEquipPartner(itemKey)}
+                    className="wf-btn wf-btn-gold h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
+                  >
+                    装备
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

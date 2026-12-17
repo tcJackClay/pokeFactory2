@@ -3,23 +3,52 @@ import { getItemSpriteUrl } from '@rogue/assets';
 import { withBase } from '../utils/basePath';
 
 /**
- * Local transparent GBA pixel icon overrides for Rogue-specific / gimmick items
- * so Mega Stones, Z-Crystals, Tera Shards, Max Soup, Evo Stone & Healing Flask
- * NEVER depend on external CDNs or fall back to dark ◆ boxes.
+ * Local transparent GBA pixel icon overrides for Rogue-specific / gimmick / regional items
+ * so Mega Stones, Primal Orbs, Z-Crystals, Tera Shards, Max Mushrooms, Regional Artefacts,
+ * Coin Cases, Form Changers & Healing Flask NEVER depend on broken URLs.
  */
 function resolveLocalItemUrl(itemKey: string): string | null {
   const k = itemKey.toLowerCase().replace(/[^a-z0-9_-]/g, '');
   const compact = k.replace(/[_-]/g, '');
-  if (compact === 'evostone' || compact === 'evolutionstone') return withBase('/items/evo-stone.png');
+  if (
+    compact === 'evostone' ||
+    compact === 'evolutionstone' ||
+    compact === 'alolastone' ||
+    compact === 'galarstone' ||
+    compact === 'hisuistone' ||
+    compact === 'linkcable'
+  ) {
+    return withBase('/items/evo-stone.png');
+  }
   if (compact === 'healingflask' || compact === 'healall') return withBase('/items/healing-flask.png');
-  if (compact === 'maxsoup' || compact === 'dynamaxband') return withBase('/items/dynamax-ball.png');
+  if (compact === 'maxsoup' || compact === 'maxmushrooms' || compact === 'dynamaxband') {
+    return withBase('/items/dynamax-ball.png');
+  }
   if (compact === 'teraorb') return withBase('/items/tera-orb.png');
   if (compact.startsWith('terashard')) return withBase('/items/tera-shard.png');
-  if (compact === 'megaring' || /ite[xy]?$/.test(compact) && compact !== 'eviolite') {
+  if (
+    compact === 'megaring' ||
+    compact === 'redorb' ||
+    compact === 'blueorb' ||
+    (/ite[xy]?$/.test(compact) && compact !== 'eviolite' && compact !== 'meteorite')
+  ) {
     return withBase('/items/mega-stone.png');
   }
   if (compact === 'zpowerring' || /iumz$/.test(compact)) {
     return withBase('/items/z-crystal.png');
+  }
+  if (compact === 'small' || compact === 'large' || compact === 'coincase') {
+    return getItemSpriteUrl('amuletcoin');
+  }
+  if (
+    compact === 'rotomcatalog' ||
+    compact === 'gracidea' ||
+    compact === 'revealglass' ||
+    compact === 'prisonbottle' ||
+    compact === 'meteorite' ||
+    compact === 'oricorionectar'
+  ) {
+    return withBase('/items/tera-orb.png');
   }
   return null;
 }

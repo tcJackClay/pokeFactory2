@@ -6,11 +6,12 @@ import type { AdventureNode, BattleGimmickId } from './types.js';
 export type RunStatus = 'ACTIVE' | 'VICTORY' | 'DEFEAT';
 
 export interface RunBag {
-  balls: Record<PokeballId, number>;
-  heals: Record<BagHealItemId, number>;
+  balls: Partial<Record<PokeballId, number>>;
+  heals: Partial<Record<BagHealItemId, number>>;
   heldItems?: Record<string, number>; // Showdown item id -> count in bag
-  tms?: Record<string, number>; // Showdown move id -> count in bag
-  evoItems?: Record<string, number>; // Authentic Emerald Rogue evolution stones / link cable
+  tms?: Record<string, number>; // Reusable TMs (count >= 1 = permanently usable all run)
+  trs?: Record<string, number>; // Single-use dynamic TRs (moveId -> count)
+  evoItems?: Record<string, number>; // Specific evolution stones / link cable / regional artefacts
 }
 
 export interface RunConfigLab {
@@ -18,6 +19,16 @@ export interface RunConfigLab {
   overLevel: boolean;
   evGain?: boolean; // Authentic Emerald Rogue CONFIG_TOGGLE_EV_GAIN (default true)
   releaseOnFaint?: boolean; // Authentic Emerald Rogue permadeath (default true)
+  bagWipe?: boolean; // Authentic Emerald Rogue CONFIG_TOGGLE_BAG_WIPE (false = Hub Bag snapshot carry-in, true = basic bag)
+}
+
+export interface CourierOrderState {
+  category: 'ball' | 'heal' | 'held_item' | 'tm' | 'evo_item';
+  itemId: string;
+  itemKey: string;
+  nameZh: string;
+  quantity: number;
+  orderedAtNodeId: string;
 }
 
 export interface FallenMonRecord {
@@ -137,6 +148,10 @@ export interface RunState {
   assignedUniqueSignalByNode?: Record<string, string>; // Persistent node->unique signal lock
   honeyBaitAttractedNodes?: string[]; // Nodes where paid Honey Tree bait already attracted once
   shopBoughtRareByNode?: Record<string, string[]>; // Single-purchase cap for rare shop items per reststop node
+  runTrPool?: string[]; // Per-run deterministic 50-move TR catalog (GBA RandomiseTRMoves)
+  courierOrder?: CourierOrderState | null; // Pending Item Courier delivery
+  courierUsedNodes?: string[]; // Prevent re-ordering multiple times at same Daycare node
+  victoryLapMilestones?: number[]; // Claimed Victory Lap milestone thresholds (5 / 15)
   randomStarterArchivedToSafari?: boolean; // Prevents Victory Lap re-archiving random starter twice
   money: number;
   party: RogueMonInstance[];
@@ -178,6 +193,7 @@ export interface RunLaunchConfig {
   overLevel: boolean;
   evGain?: boolean;
   releaseOnFaint: boolean;
+  bagWipe?: boolean;
   seed: string;
 }
 
@@ -217,7 +233,7 @@ export interface CompleteNodeRequest {
 
 export interface ShopItemDefinition {
   id: string;
-  category: 'ball' | 'heal' | 'service' | 'held_item' | 'tm' | 'daycare' | 'evo_item' | 'gimmick_item';
+  category: 'ball' | 'heal' | 'service' | 'held_item' | 'tm' | 'tr' | 'daycare' | 'evo_item' | 'gimmick_item' | 'form_item';
   itemKey: string;
   nameZh: string;
   descZh: string;
@@ -228,9 +244,11 @@ export interface ShopItemDefinition {
     movePower?: number;
     natureName?: string;
     daycareAction?: 'iv_boost' | 'level_cap' | 'mint';
-    gimmickKind?: 'mega_stone' | 'z_crystal' | 'tera_shard' | 'max_soup';
+    gimmickKind?: 'mega_stone' | 'z_crystal' | 'tera_shard' | 'max_mushrooms' | 'max_soup' | 'form_change';
     teraType?: string;
     usageMode?: 'consumable' | 'per_battle';
+    reusable?: boolean;
+    targetSpeciesId?: string;
   };
 }
 
@@ -249,12 +267,14 @@ export interface EquipItemRequest {
 export interface UseBagHealRequest {
   monUid: string;
   itemId: BagHealItemId;
+  moveSlotIndex?: number;
 }
 
 export interface UseTmRequest {
   monUid: string;
   moveId: string;
   replaceSlotIndex?: number;
+  isTr?: boolean;
 }
 
 export interface ReorderPartyRequest {
@@ -266,6 +286,7 @@ export interface EvolveMonRequest {
   monUid: string;
   targetSpeciesId?: string;
   useEvoStone?: boolean;
+  evoItemId?: string;
 }
 
 export interface LearnMoveRequest {
@@ -333,7 +354,7 @@ export interface RouteTrainerSpot {
 
 export interface RouteGroundItem {
   id: string;
-  kind: 'ball' | 'heal' | 'held_item' | 'money';
+  kind: 'ball' | 'heal' | 'held_item' | 'tm' | 'tr' | 'evo_item' | 'money';
   itemKey: string;
   count: number;
   nameZh: string;
@@ -343,6 +364,7 @@ export interface RouteGroundItem {
 export interface RouteBerryTree {
   id: string;
   berryKey: string;
+  count?: number;
   nameZh: string;
   descZh: string;
 }

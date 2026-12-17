@@ -899,7 +899,8 @@ export function TownPage({
 
             {dist.status === 'BUILT' && (() => {
               const hasInteractiveUse =
-                (dist.id === 'town_square' && builtSet.has('hub_move_relearner')) ||
+                (dist.id === 'town_square' &&
+                  (builtSet.has('hub_move_relearner') || Boolean(profile?.ballGuyAvailable))) ||
                 dist.id === 'marts' ||
                 dist.id === 'market' ||
                 (dist.id === 'daycare' &&
@@ -910,9 +911,11 @@ export function TownPage({
                 : 'upgrade';
               const useTabLabel =
                 dist.id === 'town_square'
-                  ? '招式道场 (₽)'
+                  ? profile?.ballGuyAvailable
+                    ? '球哥/道场'
+                    : '招式道场 (₽)'
                   : dist.id === 'marts'
-                    ? '携行补给 (₽)'
+                    ? '局外商店/背包'
                     : dist.id === 'daycare'
                       ? '成长/寻蛋'
                       : dist.id === 'prof_lab'

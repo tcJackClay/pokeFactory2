@@ -27,10 +27,101 @@ export interface MoveLearnPreview extends RogueMoveSlot {
 }
 
 /**
+ * Authentic GBA Regional Evolution Artefact overrides (src/rogue_baked.c:297-371)
+ */
+const REGIONAL_EVO_ITEM_OVERRIDES: Record<string, string> = {
+  raichualola: 'alola-stone',
+  exeggutoralola: 'alola-stone',
+  marowakalola: 'alola-stone',
+  weezinggalar: 'galar-stone',
+  mrmimegalar: 'galar-stone',
+  typhlosionhisui: 'hisui-stone',
+  samurotthisui: 'hisui-stone',
+  decidueyehisui: 'hisui-stone',
+  lilliganthisui: 'hisui-stone',
+  braviaryhisui: 'hisui-stone',
+  sliggoohisui: 'hisui-stone',
+  avalugghisui: 'hisui-stone',
+  // GBA Eevee day/night -> Sun/Moon Stone, Kubfu -> Water/Moon Stone
+  espeon: 'sun-stone',
+  umbreon: 'moon-stone',
+  kingambit: 'leaders-crest',
+  gholdengo: 'gimmighoul-coin',
+  kleavor: 'black-augurite',
+  ursaluna: 'peat-block',
+  armarouge: 'auspicious-armor',
+  ceruledge: 'malicious-armor',
+};
+
+const SHOWDOWN_EVO_ITEM_TO_ID: Record<string, string> = {
+  'fire stone': 'fire-stone',
+  'water stone': 'water-stone',
+  'thunder stone': 'thunder-stone',
+  'leaf stone': 'leaf-stone',
+  'moon stone': 'moon-stone',
+  'sun stone': 'sun-stone',
+  'shiny stone': 'shiny-stone',
+  'dusk stone': 'dusk-stone',
+  'dawn stone': 'dawn-stone',
+  'ice stone': 'ice-stone',
+  "king's rock": 'kings-rock',
+  'metal coat': 'metal-coat',
+  'dragon scale': 'dragon-scale',
+  'up-grade': 'upgrade',
+  upgrade: 'upgrade',
+  'dubious disc': 'dubious-disc',
+  protector: 'protector',
+  electirizer: 'electirizer',
+  magmarizer: 'magmarizer',
+  'reaper cloth': 'reaper-cloth',
+  'prism scale': 'prism-scale',
+  'razor claw': 'razor-claw',
+  'razor fang': 'razor-fang',
+  'oval stone': 'oval-stone',
+  'whipped dream': 'whipped-dream',
+  sachet: 'sachet',
+  'deep sea tooth': 'deep-sea-tooth',
+  'deep sea scale': 'deep-sea-scale',
+  'sweet apple': 'sweet-apple',
+  'tart apple': 'tart-apple',
+  'cracked pot': 'cracked-pot',
+  'chipped pot': 'cracked-pot',
+  'black augurite': 'black-augurite',
+  'peat block': 'peat-block',
+  'auspicious armor': 'auspicious-armor',
+  'malicious armor': 'malicious-armor',
+  'galarica cuff': 'galarica-cuff',
+  'galarica wreath': 'galarica-wreath',
+};
+
+/**
+ * Maps a target evolution species to its authentic GBA evolution item ID (or null if level-up/friendship).
+ */
+export function getRequiredEvoItemId(targetSpecies: Species): string | null {
+  if (REGIONAL_EVO_ITEM_OVERRIDES[targetSpecies.id]) {
+    return REGIONAL_EVO_ITEM_OVERRIDES[targetSpecies.id];
+  }
+  if (targetSpecies.evoItem) {
+    const mapped = SHOWDOWN_EVO_ITEM_TO_ID[targetSpecies.evoItem.toLowerCase()];
+    if (mapped) return mapped;
+    return targetSpecies.evoItem.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  }
+  if (targetSpecies.evoType === 'trade') {
+    return 'link-cable';
+  }
+  return null;
+}
+
+/**
  * Returns true if evolving into `targetSpecies` requires an Evolution Stone, Link Cable (trade),
- * or held item in mainline Pokémon / GBA Emerald Rogue (not pure level-up).
+ * Regional Artefact, or held item in GBA Emerald Rogue (not pure level-up).
  */
 export function isItemOrTradeEvolution(targetSpecies: Species): boolean {
+  if (REGIONAL_EVO_ITEM_OVERRIDES[targetSpecies.id]) {
+    // Allow Espeon/Umbreon to evolve either via Sun/Moon Stone OR friendship level
+    if (targetSpecies.id === 'espeon' || targetSpecies.id === 'umbreon') return false;
+    return true;
+  }
   return (
     targetSpecies.evoType === 'useItem' ||
     targetSpecies.evoType === 'trade' ||
@@ -40,19 +131,16 @@ export function isItemOrTradeEvolution(targetSpecies: Species): boolean {
 }
 
 /**
- * Computes the effective Rogue evolution level threshold for any target evolution,
- * keeping pure level-up thresholds authentic and preventing early Lv.22 freebie power spikes
- * on stone / trade / friendship evolutions.
+ * Computes the effective Rogue evolution level threshold for any target evolution.
+ * Authentic GBA: Stone/Trade/Held-item evolutions require their item (never bypass via Lv.36/40 freebie).
  */
 export function getEffectiveEvoLevel(currentSpecies: Species, targetSpecies: Species): number {
-  if (typeof targetSpecies.evoLevel === 'number' && targetSpecies.evoLevel > 0) {
-    return targetSpecies.evoLevel;
+  if (isItemOrTradeEvolution(targetSpecies)) {
+    return 999; // Strictly item-triggered (GBA rogue_baked.c:491-499)
   }
 
-  // Stone / trade / held-item evolutions: primarily driven by Evo Stone (Stage 2+);
-  // natural late-run fallback only at Lv.36 (2-stage) / Lv.40 (3-stage)
-  if (isItemOrTradeEvolution(targetSpecies)) {
-    return currentSpecies.prevo ? 40 : 36;
+  if (typeof targetSpecies.evoLevel === 'number' && targetSpecies.evoLevel > 0) {
+    return targetSpecies.evoLevel;
   }
 
   // Baby -> Basic stage (e.g. Pichu -> Pikachu, Cleffa -> Clefairy, Azurill -> Marill)
@@ -62,11 +150,11 @@ export function getEffectiveEvoLevel(currentSpecies: Species, targetSpecies: Spe
 
   // 3-stage final evolution via friendship / special (e.g. Golbat -> Crobat)
   if (currentSpecies.prevo) {
-    return Math.max(36, (currentSpecies.evoLevel ?? 18) + 14);
+    return Math.max(32, (currentSpecies.evoLevel ?? 18) + 12);
   }
 
-  // 2-stage evolution via friendship / special (e.g. Riolu -> Lucario, Eevee -> Espeon/Umbreon)
-  return 30;
+  // 2-stage evolution via friendship / special (e.g. Riolu -> Lucario, Eevee -> Espeon/Umbreon/Sylveon)
+  return 28;
 }
 
 /**
@@ -318,23 +406,35 @@ export function applyExpGain(
 }
 
 /**
- * Returns direct battle-compatible evolution targets that legitimately evolve via
- * Evolution Stone / Link Cable / Held-Item catalyst (never skips pure level-up evolutions).
+ * Returns direct battle-compatible evolution targets along with their exact required GBA Evo Item ID.
  */
-export function getItemEvolutionIds(speciesId: string): string[] {
+export function getItemEvolutionsForMon(speciesId: string): Array<{ targetSpeciesId: string; itemId: string }> {
   const current = Dex.species.get(speciesId);
   if (!current.exists || !current.evos || current.evos.length === 0) {
     return [];
   }
-  const out: string[] = [];
+  const out: Array<{ targetSpeciesId: string; itemId: string }> = [];
   for (const evoName of current.evos) {
     const target = Dex.species.get(evoName);
     if (!target.exists || (target.isNonstandard && target.isNonstandard !== 'Past')) continue;
     if (!isSimBattleSpecies(target.id)) continue;
-    if (!isItemOrTradeEvolution(target)) continue;
-    out.push(target.id);
+    const reqItem = getRequiredEvoItemId(target);
+    if (!reqItem) continue;
+    out.push({ targetSpeciesId: target.id, itemId: reqItem });
   }
   return out;
+}
+
+/**
+ * Returns direct battle-compatible evolution targets that legitimately evolve via
+ * Evolution Stone / Link Cable / Regional Artefact / Held-Item catalyst.
+ */
+export function getItemEvolutionIds(speciesId: string, evoItemId?: string): string[] {
+  const pairs = getItemEvolutionsForMon(speciesId);
+  if (!evoItemId || evoItemId === 'evo-stone') {
+    return pairs.map((p) => p.targetSpeciesId);
+  }
+  return pairs.filter((p) => p.itemId === evoItemId).map((p) => p.targetSpeciesId);
 }
 
 /**
@@ -358,12 +458,13 @@ export function getDirectEvolutionIds(speciesId: string): string[] {
 export function evolveRogueMon(
   mon: RogueMonInstance,
   targetSpeciesId?: string,
-  useEvoStone = false
+  useEvoStone = false,
+  evoItemId?: string
 ): boolean {
   // Never allow fainted Pokemon to evolve & self-revive (also protects curse_release_fainted)
   if (mon.currentHp <= 0) return false;
 
-  const candidates = useEvoStone ? getItemEvolutionIds(mon.speciesId) : getMonPendingEvoIds(mon);
+  const candidates = useEvoStone ? getItemEvolutionIds(mon.speciesId, evoItemId) : getMonPendingEvoIds(mon);
   if (candidates.length === 0) return false;
 
   const chosenId = targetSpeciesId
@@ -428,5 +529,44 @@ export function evolveRogueMon(
   }
 
   refreshPendingEvolutions(mon);
+  return true;
+}
+
+/**
+ * Changes a Pokémon's battle form (Rotom appliances, Shaymin Sky, Genie Therian, Hoopa Unbound, Deoxys, Oricorio).
+ */
+export function changeRogueMonForm(mon: RogueMonInstance, targetSpeciesId: string): boolean {
+  if (mon.currentHp <= 0) return false;
+  const target = Dex.species.get(targetSpeciesId);
+  if (!target.exists || !isSimBattleSpecies(target.id)) return false;
+
+  const oldMaxHp = mon.maxHp;
+  const newMaxHp = calcMaxHp(target.baseStats.hp, mon.ivs.hp, mon.evs.hp, mon.level);
+  mon.speciesId = target.id;
+  mon.dexNum = target.num;
+  mon.name = target.name;
+  mon.types = [...target.types];
+  mon.ability = target.abilities[0] || mon.ability;
+  mon.maxHp = newMaxHp;
+  if (mon.currentHp > 0) {
+    const ratio = oldMaxHp > 0 ? mon.currentHp / oldMaxHp : 1;
+    mon.currentHp = Math.max(1, Math.min(newMaxHp, Math.round(newMaxHp * ratio)));
+  }
+  // Rotom form signature move grant (authentic mainline/GBA)
+  const rotomMoveByForm: Record<string, string> = {
+    rotomheat: 'overheat',
+    rotomwash: 'hydropump',
+    rotomfrost: 'blizzard',
+    rotomfan: 'airslash',
+    rotommow: 'leafstorm',
+  };
+  const sigMove = rotomMoveByForm[target.id];
+  if (sigMove && !mon.moves.some((m) => m.id === sigMove)) {
+    const slot = makeMoveSlot(sigMove);
+    if (slot) {
+      if (mon.moves.length < 4) mon.moves.push(slot);
+      else mon.moves[3] = slot;
+    }
+  }
   return true;
 }

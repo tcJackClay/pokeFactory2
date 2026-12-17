@@ -51,6 +51,14 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
       refundedSupplies += 10;
       continue;
     }
+    if (id === 'hub_challenge_frontier') {
+      refundedSupplies += 12;
+      continue;
+    }
+    if (id === 'hub_challenge_frontier_plus') {
+      refundedSupplies += 20;
+      continue;
+    }
     cleanedUpgrades.push(id as HubUpgradeId);
   }
 
@@ -98,6 +106,19 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
       berryCalmedUids: [],
     },
     pendingPreRunSupplies: Array.isArray(p.pendingPreRunSupplies) ? p.pendingPreRunSupplies : [],
+    hubBag: p.hubBag ?? {
+      balls: {},
+      heals: {},
+      heldItems: {},
+      tms: [],
+      evoItems: {},
+      coinCases: { small: 0, large: 0 },
+    },
+    unlockedShopItems: Array.isArray(p.unlockedShopItems) ? p.unlockedShopItems : [],
+    unlockedKeyItems: Array.isArray(p.unlockedKeyItems) ? p.unlockedKeyItems : [],
+    unlockedFlags: Array.isArray(p.unlockedFlags) ? p.unlockedFlags : [],
+    unlockedGmaxSpeciesIds: Array.isArray(p.unlockedGmaxSpeciesIds) ? p.unlockedGmaxSpeciesIds : [],
+    ballGuyAvailable: Boolean(p.ballGuyAvailable),
     townDistricts: migratedDistricts,
     hubUpgrades: cleanedUpgrades,
     townStyle: equippedStyle,

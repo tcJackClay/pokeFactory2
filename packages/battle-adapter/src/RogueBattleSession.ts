@@ -23,6 +23,7 @@ import type {
   BattlePlayerAction,
   BattleSnapshot,
   BattleTimedEffect,
+  PokeballId,
   PostBattleItemNotice,
   RogueMonInstance,
   RunBag,
@@ -85,14 +86,38 @@ function extractTimedMap(
 
 const HEAL_ITEMS: Record<
   BagHealItemId,
-  { nameZh: string; amount: number; cureStatus?: boolean; revive?: boolean; restorePp?: boolean }
+  {
+    nameZh: string;
+    amount: number;
+    cureStatus?: boolean;
+    revive?: boolean;
+    fullRevive?: boolean;
+    restorePp?: 'single10' | 'singleFull' | 'allFull';
+    statBoost?: 'atk' | 'def' | 'spa' | 'spe';
+    critBoost?: boolean;
+    fieldOnly?: boolean;
+  }
 > = {
   potion: { nameZh: '伤药', amount: 20 },
-  'super-potion': { nameZh: '好伤药', amount: 60 },
+  'super-potion': { nameZh: '好伤药', amount: 50 },
   'hyper-potion': { nameZh: '厉害伤药', amount: 120 },
+  'max-potion': { nameZh: '全满药', amount: 9999 },
   'full-restore': { nameZh: '全复药', amount: 9999, cureStatus: true },
+  'full-heal': { nameZh: '万灵药', amount: 0, cureStatus: true },
   revive: { nameZh: '活力碎片', amount: 0, revive: true },
-  'max-ether': { nameZh: 'PP 多项全补剂', amount: 0, restorePp: true },
+  'max-revive': { nameZh: '活力块', amount: 0, revive: true, fullRevive: true },
+  ether: { nameZh: 'PP 单项小补剂', amount: 0, restorePp: 'single10' },
+  'max-ether': { nameZh: 'PP 单项全补剂', amount: 0, restorePp: 'singleFull' },
+  'max-elixir': { nameZh: 'PP 多项全补剂', amount: 0, restorePp: 'allFull' },
+  'pp-up': { nameZh: 'PP 提升剂', amount: 0, fieldOnly: true },
+  'rare-candy': { nameZh: '神奇糖果', amount: 0, fieldOnly: true },
+  'ability-capsule': { nameZh: '特性胶囊', amount: 0, fieldOnly: true },
+  'ability-patch': { nameZh: '特性膏药', amount: 0, fieldOnly: true },
+  'x-attack': { nameZh: '力量强化', amount: 0, statBoost: 'atk' },
+  'x-defense': { nameZh: '防御强化', amount: 0, statBoost: 'def' },
+  'x-sp-atk': { nameZh: '特攻强化', amount: 0, statBoost: 'spa' },
+  'x-speed': { nameZh: '速度强化', amount: 0, statBoost: 'spe' },
+  'dire-hit': { nameZh: '要害攻击', amount: 0, critBoost: true },
 };
 
 const HELD_ITEM_ZH: Record<string, string> = {
@@ -263,6 +288,20 @@ export class RogueBattleSession {
     // Remember pre-battle held items (mirrors RememberPartyHeldItems in rogue_controller.c:6762)
     this.initialHeldItems = new Map(this.playerParty.map((m) => [m.uid, m.item || '']));
 
+    // Authentic GBA Item Shuffle Curse (rogue_controller.c:7033): shuffle held items among living party mons on battle entry
+    if (config.activeCurses?.includes('curse_item_shuffle') && alive.length >= 2) {
+      const items = alive.map((m) => m.item || '');
+      if (items.some(Boolean)) {
+        for (let i = items.length - 1; i > 0; i--) {
+          const j = Math.floor(this.battleRng() * (i + 1));
+          [items[i], items[j]] = [items[j], items[i]];
+        }
+        alive.forEach((m, idx) => {
+          m.item = items[idx];
+        });
+      }
+    }
+
     this.doubles = Boolean(config.doubles) && alive.length >= 2 && this.enemyParty.length >= 2;
     const formatId = config.formatId || (this.doubles ? 'gen8doublescustomgame' : 'gen8customgame');
 
@@ -300,6 +339,9 @@ export class RogueBattleSession {
     if ((this.battle.p1.activeRequest as { teamPreview?: boolean } | undefined)?.teamPreview) {
       this.battle.makeChoices('default', 'default');
     }
+
+    // Apply authentic GBA in-run Battle Charms & Curses (Torment, Crit)
+    this.applyActiveCharmCurseVolatiles(false);
 
     // Resolve active battle gimmicks (GBA Challenge Frontier rule: Dynamax & Tera cannot coexist in the same battle)
     const requestedGimmicks = Array.from(new Set(config.enabledGimmicks ?? []));
@@ -745,6 +787,11 @@ export class RogueBattleSession {
       }
     }
 
+    // Authentic GBA in-run Shed Skin / Torment / Crit charm & curse turn tick
+    if (this.outcome === 'ONGOING' && !this.battle.ended) {
+      this.applyActiveCharmCurseVolatiles(true);
+    }
+
     if (this.battle.ended && this.outcome === 'ONGOING') {
       if (this.battle.winner === 'Player') {
         this.outcome = 'WIN';
@@ -755,20 +802,65 @@ export class RogueBattleSession {
             : this.config.kind === 'TRAINER'
               ? 350 + stage * 55
               : 70 + stage * 15;
-        let bonusPct = 0;
-        if (this.config.activeCharms?.includes('charm_bounty')) bonusPct += 50;
-        if (this.config.activeCurses?.includes('curse_party_limit')) bonusPct += 30;
-        if (this.config.activeCurses?.includes('curse_no_battle_heal')) bonusPct += 25;
-        if (this.config.activeCurses?.includes('curse_shop_tax')) bonusPct += 20;
-        if (this.config.activeCurses?.includes('curse_release_fainted')) bonusPct += 50;
-        if (this.config.activeCurses?.includes('curse_wild_tough')) bonusPct += 35;
-        if (this.config.activeCurses?.includes('curse_everstone')) bonusPct += 40;
-        if (this.config.activeCurses?.includes('curse_species_clause')) bonusPct += 20;
-        this.moneyReward = Math.round(baseMoney * (1 + bonusPct / 100));
-        this.appendLog(`战斗胜利！获得赏金 ₽${this.moneyReward}。`, 'system');
+        // Authentic GBA: Curses give 0% bounty bonus; Amulet Coin doubles Trainer/Boss prize money!
+        const hasAmuletCoin =
+          this.config.kind !== 'WILD' &&
+          this.playerParty.some((m) => m.item.toLowerCase().replace(/[^a-z0-9]/g, '') === 'amuletcoin');
+        this.moneyReward = Math.round(baseMoney * (hasAmuletCoin ? 2 : 1));
+        this.appendLog(
+          hasAmuletCoin
+            ? `战斗胜利！护符金币生效，获得双倍赏金 ₽${this.moneyReward}！`
+            : `战斗胜利！获得赏金 ₽${this.moneyReward}。`,
+          'system'
+        );
       } else {
         this.outcome = 'LOSE';
         this.appendLog('你眼前一黑… 全部宝可梦都失去了战斗能力。', 'system');
+      }
+    }
+  }
+
+  private applyActiveCharmCurseVolatiles(isTurnTick: boolean) {
+    const charms = this.config.activeCharms ?? [];
+    const curses = this.config.activeCurses ?? [];
+    const countOf = (arr: string[], id: string) => arr.filter((x) => x === id).length;
+
+    const p1Actives = this.battle.p1.active.filter((p): p is SimPokemon => Boolean(p && !p.fainted));
+    const p2Actives = this.battle.p2.active.filter((p): p is SimPokemon => Boolean(p && !p.fainted));
+
+    if (charms.includes('charm_crit')) {
+      for (const p of p1Actives) if (!p.volatiles?.focusenergy) p.addVolatile('focusenergy' as never);
+    }
+    if (curses.includes('curse_crit')) {
+      for (const p of p2Actives) if (!p.volatiles?.focusenergy) p.addVolatile('focusenergy' as never);
+    }
+    if (charms.includes('charm_torment')) {
+      for (const p of p2Actives) if (!p.volatiles?.torment) p.addVolatile('torment' as never);
+    }
+    if (curses.includes('curse_torment')) {
+      for (const p of p1Actives) if (!p.volatiles?.torment) p.addVolatile('torment' as never);
+    }
+
+    if (isTurnTick) {
+      const p1ShedStacks = countOf(charms, 'charm_shed_skin');
+      if (p1ShedStacks > 0) {
+        const prob = Math.min(0.9, p1ShedStacks * 0.25);
+        for (const p of p1Actives) {
+          if (p.status && this.battleRng() < prob) {
+            p.status = '' as never;
+            this.appendLog(`【蜕皮护符】${getSpeciesZh(p.species.id, p.name)} 的异常状态解除了！`, 'status');
+          }
+        }
+      }
+      const p2ShedStacks = countOf(curses, 'curse_shed_skin');
+      if (p2ShedStacks > 0) {
+        const prob = Math.min(0.9, p2ShedStacks * 0.15);
+        for (const p of p2Actives) {
+          if (p.status && this.battleRng() < prob) {
+            p.status = '' as never;
+            this.appendLog(`【蜕皮诅咒】敌方 ${getSpeciesZh(p.species.id, p.name)} 的异常状态解除了！`, 'status');
+          }
+        }
       }
     }
   }
@@ -1024,19 +1116,36 @@ export class RogueBattleSession {
 
       const enemyZh = getSpeciesZh(enemyActive.species.id, enemyActive.name);
       const speciesId = enemyActive.species.id;
+
+      // Authentic GBA Species Clause Curse (battle_script_commands.c:10050)
+      if (
+        this.config.activeCurses?.includes('curse_species_clause') &&
+        this.playerParty.some((m) => m.speciesId === speciesId)
+      ) {
+        this.appendLog(`【唯一物种诅咒】生效：队伍中已有 ${enemyZh}，无法收服重复物种！`, 'system');
+        return this.getSnapshot();
+      }
+
+      const catchCharmStacks = (this.config.activeCharms ?? []).filter((c) => c === 'charm_catching').length;
+      const catchCurseStacks = (this.config.activeCurses ?? []).filter((c) => c === 'curse_catching').length;
+      const charmCatchMult = Math.max(0.1, (100 + catchCharmStacks * 200 - catchCurseStacks * 40) / 100);
+
       const attempt = calculateCaptureAttempt({
         ballId: action.ballId,
         currentHp: enemyActive.hp,
         maxHp: enemyActive.maxhp,
         status: String(enemyActive.status || ''),
         turn: this.battle.turn,
-        isDarkRoom: this.config.enemyName.includes('巢穴') || this.config.enemyName.includes('洞'),
+        targetLevel: enemyActive.level,
+        isDarkRoom:
+          this.config.enemyName.includes('巢穴') ||
+          this.config.enemyName.includes('洞') ||
+          this.config.enemyName.includes('传说'),
+        isRoamer: this.config.enemyName.includes('游走'),
         speciesId,
         stage: this.config.stage ?? 0,
         speciesCatchCount: this.config.speciesCatchCounts?.[speciesId] ?? 0,
-        charmMultiplier:
-          (this.config.activeCharms?.includes('charm_catching') ? 1.8 : 1.0) *
-          (this.config.wildCaptureBonusMult ?? 1.0),
+        charmMultiplier: charmCatchMult * (this.config.wildCaptureBonusMult ?? 1.0),
         rng: this.battleRng,
       });
 
@@ -1047,11 +1156,16 @@ export class RogueBattleSession {
         const caughtBaseMaxHp = (enemyActive as unknown as { baseMaxhp?: number }).baseMaxhp ?? enemyActive.maxhp;
         const caughtIsDmax = Boolean((enemyActive.volatiles as Record<string, unknown>)?.dynamax);
         caught.maxHp = caughtBaseMaxHp;
-        caught.currentHp =
-          caughtIsDmax && enemyActive.maxhp > 0
-            ? Math.max(1, Math.min(caughtBaseMaxHp, Math.round((enemyActive.hp / enemyActive.maxhp) * caughtBaseMaxHp)))
-            : Math.max(1, Math.min(caughtBaseMaxHp, enemyActive.hp));
-        caught.status = String(enemyActive.status || '');
+        if (action.ballId === 'heal-ball') {
+          caught.currentHp = caughtBaseMaxHp;
+          caught.status = '';
+        } else {
+          caught.currentHp =
+            caughtIsDmax && enemyActive.maxhp > 0
+              ? Math.max(1, Math.min(caughtBaseMaxHp, Math.round((enemyActive.hp / enemyActive.maxhp) * caughtBaseMaxHp)))
+              : Math.max(1, Math.min(caughtBaseMaxHp, enemyActive.hp));
+          caught.status = String(enemyActive.status || '');
+        }
         caught.pokeball = action.ballId;
 
         this.caughtMon = caught;
@@ -1085,7 +1199,23 @@ export class RogueBattleSession {
       const simMon = this.battle.p1.pokemon[targetIdx];
       if (!simMon) return this.getSnapshot();
 
-      if (item.revive) {
+      if (item.fieldOnly) {
+        this.appendLog(`${item.nameZh} 只能在战斗外的队伍整备界面使用！`, 'system');
+        return this.getSnapshot();
+      }
+      if (item.statBoost || item.critBoost) {
+        if (!activeSim || activeSim.fainted) return this.getSnapshot();
+        const activeZh = getSpeciesZh(activeSim.species.id, activeSim.name);
+        if (item.statBoost) {
+          const cur = (activeSim.boosts as unknown as Record<string, number>)[item.statBoost] ?? 0;
+          (activeSim.boosts as unknown as Record<string, number>)[item.statBoost] = Math.min(6, cur + 2);
+          const statZh: Record<string, string> = { atk: '攻击', def: '防御', spa: '特攻', spe: '速度' };
+          this.appendLog(`对 ${activeZh} 使用了 ${item.nameZh}，${statZh[item.statBoost]}大幅提升 2 级！`, 'status');
+        } else {
+          activeSim.addVolatile('focusenergy' as never);
+          this.appendLog(`对 ${activeZh} 使用了 ${item.nameZh}，击中要害的几率大幅提高！`, 'status');
+        }
+      } else if (item.revive) {
         if (!simMon.fainted) {
           this.appendLog('当前队伍中没有需要复活的濒死宝可梦。', 'system');
           return this.getSnapshot();
@@ -1093,7 +1223,7 @@ export class RogueBattleSession {
         simMon.fainted = false;
         simMon.status = '' as never;
         const baseMaxHp = (simMon as unknown as { baseMaxhp?: number }).baseMaxhp ?? simMon.maxhp;
-        simMon.hp = Math.max(1, Math.floor(baseMaxHp / 2));
+        simMon.hp = item.fullRevive ? baseMaxHp : Math.max(1, Math.floor(baseMaxHp / 2));
         this.battle.p1.pokemonLeft = this.battle.p1.pokemon.filter((p) => !p.fainted).length;
         this.appendLog(
           `使用了 ${item.nameZh}，${getSpeciesZh(simMon.species.id, simMon.name)} 重新恢复了战斗能力！`,
@@ -1104,26 +1234,36 @@ export class RogueBattleSession {
           this.appendLog('无法对失去战斗能力的宝可梦使用 PP 恢复道具。', 'system');
           return this.getSnapshot();
         }
-        for (const slot of simMon.moveSlots) {
-          slot.pp = slot.maxpp;
+        if (item.restorePp === 'allFull') {
+          for (const slot of simMon.moveSlots) slot.pp = slot.maxpp;
+          this.appendLog(`对 ${getSpeciesZh(simMon.species.id, simMon.name)} 使用了 ${item.nameZh}，所有招式 PP 已回满！`, 'status');
+        } else {
+          const targetSlot =
+            (typeof action.moveSlot === 'number' ? simMon.moveSlots[action.moveSlot] : undefined) ??
+            simMon.moveSlots.find((s) => s.pp < s.maxpp) ??
+            simMon.moveSlots[0];
+          if (targetSlot) {
+            targetSlot.pp = item.restorePp === 'single10' ? Math.min(targetSlot.maxpp, targetSlot.pp + 10) : targetSlot.maxpp;
+            this.appendLog(`对 ${getSpeciesZh(simMon.species.id, simMon.name)} 使用了 ${item.nameZh}，招式 PP 已回复！`, 'status');
+          }
         }
-        this.appendLog(
-          `对 ${getSpeciesZh(simMon.species.id, simMon.name)} 使用了 ${item.nameZh}，所有招式 PP 已回满！`,
-          'status'
-        );
       } else {
         if (simMon.fainted) {
           this.appendLog('无法对失去战斗能力的宝可梦使用伤药。', 'system');
           return this.getSnapshot();
         }
         const before = simMon.hp;
-        simMon.hp = Math.min(simMon.maxhp, simMon.hp + item.amount);
+        if (item.amount > 0) {
+          simMon.hp = Math.min(simMon.maxhp, simMon.hp + item.amount);
+        }
         if (item.cureStatus) {
           simMon.status = '' as never;
         }
         const healed = simMon.hp - before;
         this.appendLog(
-          `对 ${getSpeciesZh(simMon.species.id, simMon.name)} 使用了 ${item.nameZh}，回复了 ${healed} 点体力！`,
+          item.amount > 0
+            ? `对 ${getSpeciesZh(simMon.species.id, simMon.name)} 使用了 ${item.nameZh}，回复了 ${healed} 点体力！`
+            : `对 ${getSpeciesZh(simMon.species.id, simMon.name)} 使用了 ${item.nameZh}，异常状态解除了！`,
           'status'
         );
       }
@@ -1407,6 +1547,44 @@ export class RogueBattleSession {
         if (mon.currentHp > 0) {
           applyPostTrainerNatureEvGain(mon);
         }
+      }
+    }
+
+    // Authentic GBA Pickup Ability (battle_script_commands.c:9797-9852):
+    // 10% chance per battle victory for each surviving empty-handed Pickup party member
+    if (clonedBag && (this.outcome === 'WIN' || this.outcome === 'CAUGHT')) {
+      const pickupTable: Array<{ minLvl: number; kind: 'ball' | 'heal' | 'held'; key: string; nameZh: string }> = [
+        { minLvl: 1, kind: 'heal', key: 'potion', nameZh: '伤药' },
+        { minLvl: 1, kind: 'ball', key: 'poke-ball', nameZh: '精灵球' },
+        { minLvl: 10, kind: 'heal', key: 'super-potion', nameZh: '好伤药' },
+        { minLvl: 15, kind: 'ball', key: 'great-ball', nameZh: '超级球' },
+        { minLvl: 25, kind: 'heal', key: 'hyper-potion', nameZh: '厉害伤药' },
+        { minLvl: 30, kind: 'ball', key: 'ultra-ball', nameZh: '高级球' },
+        { minLvl: 40, kind: 'heal', key: 'full-restore', nameZh: '全复药' },
+        { minLvl: 45, kind: 'heal', key: 'rare-candy', nameZh: '神奇糖果' },
+        { minLvl: 55, kind: 'held', key: 'leftovers', nameZh: '吃剩的东西' },
+      ];
+      for (const mon of clonedParty) {
+        if (mon.currentHp <= 0 || mon.item) continue;
+        if (mon.ability.toLowerCase().replace(/[^a-z]/g, '') !== 'pickup') continue;
+        if (this.battleRng() >= 0.1) continue;
+        const eligible = pickupTable.filter((e) => mon.level >= e.minLvl);
+        const picked = eligible[Math.floor(this.battleRng() * eligible.length)] ?? pickupTable[0];
+        if (picked.kind === 'ball') {
+          clonedBag.balls[picked.key as PokeballId] = (clonedBag.balls[picked.key as PokeballId] ?? 0) + 1;
+        } else if (picked.kind === 'heal') {
+          clonedBag.heals[picked.key as BagHealItemId] = (clonedBag.heals[picked.key as BagHealItemId] ?? 0) + 1;
+        } else {
+          clonedBag.heldItems = clonedBag.heldItems ?? {};
+          clonedBag.heldItems[picked.key] = (clonedBag.heldItems[picked.key] ?? 0) + 1;
+        }
+        itemNotices.push({
+          monUid: mon.uid,
+          monName: getSpeciesZh(mon.speciesId, mon.name),
+          itemId: picked.key,
+          itemNameZh: `捡拾：${picked.nameZh}`,
+          action: 'stolen_kept',
+        });
       }
     }
 

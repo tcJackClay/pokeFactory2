@@ -1,5 +1,5 @@
 import type { BattleFormat, DifficultyPreset, GameMode, QuestCategory, RoomType } from './constants.js';
-import type { PokeballId, StatBlock } from './battle.js';
+import type { BagHealItemId, PokeballId, StatBlock } from './battle.js';
 
 export interface QuestDefinition {
   id: string;
@@ -91,6 +91,7 @@ export type HubUpgradeId =
   | 'town_marts_pokeballs_plus'
   | 'town_marts_tms'
   | 'town_marts_tms_plus'
+  | 'town_marts_enhancers'
   | 'town_marts_held'
   | 'hub_daycare_phone'
   | 'town_daycare_exp'
@@ -260,6 +261,15 @@ export interface HubUpgradeDefinition {
   unlockSpeciesIds?: string[];
 }
 
+export interface HubBagState {
+  balls: Partial<Record<PokeballId, number>>;
+  heals: Partial<Record<BagHealItemId, number>>;
+  heldItems: Record<string, number>;
+  tms: string[];
+  evoItems: Record<string, number>;
+  coinCases: { small: number; large: number };
+}
+
 export interface SafariMonRecord {
   uid: string;
   speciesId: string;
@@ -267,6 +277,7 @@ export interface SafariMonRecord {
   name: string;
   nature: string;
   ability: string;
+  item?: string;
   ivs: StatBlock;
   shiny: boolean;
   pokeball: PokeballId;
@@ -310,6 +321,12 @@ export interface PlayerProfile {
   safariOverworld?: SafariOverworldSession;
   safariSession?: SafariSessionState;
   pendingPreRunSupplies?: TownPreRunSupplyId[];
+  hubBag?: HubBagState;
+  unlockedShopItems?: string[];
+  unlockedKeyItems?: string[];
+  unlockedFlags?: string[];
+  unlockedGmaxSpeciesIds?: string[];
+  ballGuyAvailable?: boolean;
   hubUpgrades?: HubUpgradeId[];
   townDistricts?: TownDistrictId[];
   townStyle?: TownStyleId;

@@ -476,12 +476,12 @@ export function BattleArena({
     if (action.type === 'ball') {
       setBag((prev) => ({
         ...prev,
-        balls: { ...prev.balls, [action.ballId]: Math.max(0, prev.balls[action.ballId] - 1) },
+        balls: { ...prev.balls, [action.ballId]: Math.max(0, (prev.balls[action.ballId] ?? 0) - 1) },
       }));
     } else if (action.type === 'heal') {
       setBag((prev) => ({
         ...prev,
-        heals: { ...prev.heals, [action.itemId]: Math.max(0, prev.heals[action.itemId] - 1) },
+        heals: { ...prev.heals, [action.itemId]: Math.max(0, (prev.heals[action.itemId] ?? 0) - 1) },
       }));
     }
 
@@ -1896,21 +1896,33 @@ export function BattleArena({
                     {(() => {
                       const turn = Math.max(1, snapshot.turn ?? 1);
                       const isDarkRoom =
-                        snapshot.enemyName.includes('巢穴') || snapshot.enemyName.includes('洞');
+                        snapshot.enemyName.includes('巢穴') ||
+                        snapshot.enemyName.includes('洞') ||
+                        snapshot.enemyName.includes('传说');
                       const quickRate = turn <= 1 ? '4×' : '1×';
-                      const duskRate = isDarkRoom ? '3×' : '1.5×';
-                      const timerMult = Math.min(4.0, 1.0 + Math.max(0, turn - 1) * 0.35);
+                      const duskRate = isDarkRoom ? '3×' : '1×';
+                      const timerMult = Math.min(4.0, (turn + 10) / 10);
                       const timerRate = `${Number(timerMult.toFixed(1))}×`;
-                      const ballChoices: Array<[PokeballId, string]> = [
-                        ['poke-ball', '精灵球 1×'],
-                        ['great-ball', '超级球 1.5×'],
-                        ['ultra-ball', '高级球 2×'],
-                        ['quick-ball', `先机球 ${quickRate}`],
-                        ['dusk-ball', `黑暗球 ${duskRate}`],
-                        ['timer-ball', `计时球 ${timerRate}`],
-                        ['master-ball', '大师球 必中'],
+                      const allBallChoices: Array<[PokeballId, string, boolean]> = [
+                        ['poke-ball', '精灵球 1×', true],
+                        ['great-ball', '超级球 1.5×', true],
+                        ['ultra-ball', '高级球 2×', true],
+                        ['quick-ball', `先机球 ${quickRate}`, false],
+                        ['dusk-ball', `黑暗球 ${duskRate}`, false],
+                        ['timer-ball', `计时球 ${timerRate}`, false],
+                        ['net-ball', '捕网球 水虫3×', false],
+                        ['dive-ball', '潜水球 水3.5×', false],
+                        ['nest-ball', '巢穴球 低级+', false],
+                        ['repeat-ball', '重复球 已收3×', false],
+                        ['luxury-ball', '豪华球 1×', false],
+                        ['heal-ball', '治愈球 满血', false],
+                        ['beast-ball', '究极球 传说+', false],
+                        ['master-ball', '大师球 必中', false],
                       ];
-                      return ballChoices.map(([ballId, label]) => {
+                      const visibleBalls = allBallChoices.filter(
+                        ([ballId, , alwaysShow]) => alwaysShow || (bag.balls[ballId] ?? 0) > 0
+                      );
+                      return visibleBalls.map(([ballId, label]) => {
                         const count = bag.balls[ballId] ?? 0;
                         return (
                           <BagItemButton
@@ -1933,39 +1945,51 @@ export function BattleArena({
                   <div className="flex flex-col gap-1.5">
                     {config.activeCurses?.includes('curse_no_battle_heal') && (
                       <div className="rounded-lg bg-rose-500/12 px-2.5 py-1 text-center text-[11px] font-black text-rose-500">
-                        【禁药诅咒】生效中，战斗内无法使用恢复道具
+                        【禁药诅咒】生效中，战斗内无法使用非精灵球道具
                       </div>
                     )}
                     <div className="grid grid-cols-2 gap-2">
                       {(
                         [
-                          ['potion', '伤药 +20'],
-                          ['super-potion', '好伤药 +60'],
-                          ['hyper-potion', '厉害伤药 +120'],
-                          ['full-restore', '全复药'],
-                          ['revive', '活力碎片'],
-                          ['max-ether', 'PP 多项全补剂'],
-                        ] as Array<[BagHealItemId, string]>
-                      ).map(([itemId, label]) => {
-                        const count = bag.heals[itemId] ?? 0;
-                        const curseBlocked = Boolean(config.activeCurses?.includes('curse_no_battle_heal'));
-                        const hasFaintedMon = snapshot.playerParty.some((p) => p.fainted || p.hp <= 0);
-                        const reviveBlocked = itemId === 'revive' && !hasFaintedMon;
-                        return (
-                          <BagItemButton
-                            key={itemId}
-                            itemKey={itemId}
-                            label={label}
-                            count={count}
-                            accent="emerald"
-                            disabled={count <= 0 || busyAnimating || curseBlocked || reviveBlocked}
-                            onClick={() => {
-                              setActionTab('moves');
-                              dispatchAction({ type: 'heal', itemId });
-                            }}
-                          />
-                        );
-                      })}
+                          ['potion', '伤药 +20', true],
+                          ['super-potion', '好伤药 +50', true],
+                          ['hyper-potion', '厉害伤药 +120', true],
+                          ['max-potion', '全满药', false],
+                          ['full-restore', '全复药', true],
+                          ['full-heal', '万灵药', false],
+                          ['revive', '活力碎片', true],
+                          ['max-revive', '活力块', false],
+                          ['ether', 'PP小补 +10', false],
+                          ['max-ether', 'PP单项全补', false],
+                          ['max-elixir', 'PP全招全补', false],
+                          ['x-attack', '力量强化 +2攻', false],
+                          ['x-defense', '防御强化 +2防', false],
+                          ['x-sp-atk', '特攻强化 +2特攻', false],
+                          ['x-speed', '速度强化 +2速', false],
+                          ['dire-hit', '要害攻击', false],
+                        ] as Array<[BagHealItemId, string, boolean]>
+                      )
+                        .filter(([itemId, , alwaysShow]) => alwaysShow || (bag.heals[itemId] ?? 0) > 0)
+                        .map(([itemId, label]) => {
+                          const count = bag.heals[itemId] ?? 0;
+                          const curseBlocked = Boolean(config.activeCurses?.includes('curse_no_battle_heal'));
+                          const hasFaintedMon = snapshot.playerParty.some((p) => p.fainted || p.hp <= 0);
+                          const reviveBlocked = (itemId === 'revive' || itemId === 'max-revive') && !hasFaintedMon;
+                          return (
+                            <BagItemButton
+                              key={itemId}
+                              itemKey={itemId}
+                              label={label}
+                              count={count}
+                              accent="emerald"
+                              disabled={count <= 0 || busyAnimating || curseBlocked || reviveBlocked}
+                              onClick={() => {
+                                setActionTab('moves');
+                                dispatchAction({ type: 'heal', itemId });
+                              }}
+                            />
+                          );
+                        })}
                     </div>
                   </div>
                 )}

@@ -4,6 +4,8 @@ import { getSpeciesZh, POKEDEX_VARIANTS, QUESTS } from '../packages/assets/src/i
 import {
   applyExpGain,
   calculateCaptureAttempt,
+  canSpeciesLearnMove,
+  changeRogueMonForm,
   createEncounterRng,
   createRogueMon,
   createRunLegendaryPlan,
@@ -14,22 +16,34 @@ import {
   generateWildEncounter,
   getBaseEggSpeciesId,
   getItemEvolutionIds,
+  getItemEvolutionsForMon,
   getMonPendingEvoIds,
   getSpeciesLineageIds,
+  getSpeciesTutorMoves,
   isLegendaryOrMythicalSpecies,
   learnOrReplaceMove,
   RogueBattleSession,
 } from '../packages/battle-adapter/src/index.js';
 import {
+  buildHubMartCatalog,
+  createEmptyHubBag,
+  createRunBagFromHubSnapshot,
+  EVO_ITEMS_CATALOG,
+  getCatchRateCharmMultiplier,
+  getMasteryUnlockItemsForSpecies,
   HELD_ITEMS_CATALOG,
   HUB_UPGRADES_CATALOG,
+  MEGA_STONES_CATALOG,
+  rollDarkDealOffering,
+  rollRunTrPool,
   SAFARI_REFRESH_COST,
   SAFARI_SHOP_CATALOG,
+  TERA_SHARDS_CATALOG,
   TM_CATALOG,
   TOWN_DISTRICTS_CATALOG,
-  TOWN_PRERUN_SUPPLIES_CATALOG,
   TOWN_STYLES_CATALOG,
   UNIQUE_LAB_SIGNALS_CATALOG,
+  Z_CRYSTALS_CATALOG,
   buildReststopShopItems,
   calculatePostRunHubRewards,
   calculateRunScore,
@@ -93,23 +107,33 @@ describe('@rogue/core rules & DAG invariants', () => {
     }
   });
 
-  test('charms, curses, shop multiplier, and party size limits compute accurately', () => {
+  test('charms, curses, shop multiplier, and stackable party size limits match authentic GBA formulas', () => {
     assert.equal(getMaxPartySize([]), 6);
-    assert.equal(getMaxPartySize(['curse_party_limit']), 4);
-    assert.ok(Math.abs(getShopPriceMultiplier(['charm_shop_discount'], []) - 0.7) < 1e-6);
+    assert.equal(getMaxPartySize(['curse_party_limit']), 5);
+    assert.equal(getMaxPartySize(['curse_party_limit', 'curse_party_limit']), 4);
+    assert.equal(getMaxPartySize(Array(6).fill('curse_party_limit')), 1);
+    assert.ok(Math.abs(getShopPriceMultiplier(['charm_shop_discount'], []) - 0.5) < 1e-6);
     assert.ok(Math.abs(getShopPriceMultiplier([], ['curse_shop_tax']) - 1.4) < 1e-6);
-    assert.ok(getBountyMultiplier(['charm_bounty'], ['curse_everstone']) >= 1.9);
+    assert.ok(Math.abs(getShopPriceMultiplier(['charm_shop_discount'], ['curse_shop_tax']) - 0.9) < 1e-6);
+    assert.equal(getBountyMultiplier(['charm_shop_discount'], ['curse_everstone']), 1.0);
+    assert.ok(Math.abs(getCatchRateCharmMultiplier(['charm_catching'], []) - 3.0) < 1e-6);
   });
 
-  test('buildReststopShopItems differentiates SHOP, BATTLE, DAYCARE, and FULL subtypes', () => {
-    const shop = buildReststopShopItems('SHOP', 'S1', 1);
-    const battle = buildReststopShopItems('BATTLE', 'S1', 1);
-    const daycare = buildReststopShopItems('DAYCARE', 'S1', 1);
-    const full = buildReststopShopItems('FULL', 'S1', 1);
+  test('buildReststopShopItems follows authentic GBA SHOP, BATTLE, DAYCARE, and FULL subroom division', () => {
+    const shop = buildReststopShopItems('SHOP', 'S1', 1, 3);
+    const battle = buildReststopShopItems('BATTLE', 'S1', 1, 3);
+    const daycare = buildReststopShopItems('DAYCARE', 'S1', 1, 3);
+    const full = buildReststopShopItems('FULL', 'S1', 1, 3);
 
-    assert.ok(shop.some((i) => i.category === 'held_item'));
-    assert.ok(battle.some((i) => i.category === 'tm'));
-    assert.ok(daycare.some((i) => i.category === 'daycare'));
+    // Authentic GBA: SHOP sells Balls + Medicine + TMs/TRs (NO Held Items, NO Nurse)
+    assert.ok(shop.some((i) => i.category === 'tm') && shop.some((i) => i.category === 'tr'));
+    assert.equal(shop.some((i) => i.category === 'held_item'), false);
+    // Authentic GBA: BATTLE sells Held Items + Enhancers + Evo Items (NO TMs, NO Nurse)
+    assert.ok(battle.some((i) => i.category === 'held_item') && battle.some((i) => i.category === 'evo_item'));
+    assert.equal(battle.some((i) => i.category === 'tm'), false);
+    // Authentic GBA: DAYCARE sells Nurse Heal + Berries + Mints
+    assert.ok(daycare.some((i) => i.id === 'service_heal_all') && daycare.some((i) => i.category === 'daycare'));
+    // FULL combines everything
     assert.ok(full.some((i) => i.category === 'tm') && full.some((i) => i.category === 'held_item'));
   });
 
@@ -169,9 +193,12 @@ describe('@rogue/battle-adapter combat, evolution, and dynamic encounters', () =
     });
     assert.equal(master.caught, true);
 
+    // Friendship branches (Espeon/Umbreon/Sylveon) qualify by level; Stone branches (Vaporeon/Jolteon/Flareon/Leafeon/Glaceon) require stones!
     const eevee = createRogueMon({ speciesId: 'eevee', level: 36 });
-    const branches = getMonPendingEvoIds(eevee);
-    assert.ok(branches.length >= 8);
+    const levelBranches = getMonPendingEvoIds(eevee);
+    assert.ok(levelBranches.includes('umbreon') && !levelBranches.includes('vaporeon'));
+    const stoneBranches = getItemEvolutionsForMon('eevee');
+    assert.ok(stoneBranches.some((b) => b.targetSpeciesId === 'vaporeon' && b.itemId === 'water-stone'));
     assert.equal(evolveRogueMon(eevee, 'umbreon'), true);
     assert.equal(eevee.speciesId, 'umbreon');
 
@@ -307,11 +334,12 @@ describe('@rogue/server SQLite ProfileStore persistence', () => {
 });
 
 describe('Phase 9 audit remediation regression suite', () => {
-  test('Reststop evo_stone_universal uses canonical evo-stone itemKey & zh_dict has no pre-evo collisions', () => {
-    const shopItems = buildReststopShopItems('DAYCARE', 'EVO-KEY-CHECK', 1, 3, true);
-    const evoStone = shopItems.find((i) => i.id === 'evo_stone_universal');
-    assert.ok(evoStone, 'evo_stone_universal should appear in stage >= 2 DAYCARE/BATTLE/FULL');
-    assert.equal(evoStone.itemKey, 'evo-stone');
+  test('Reststop individual evo items appear in BATTLE/FULL & zh_dict has no pre-evo collisions', () => {
+    const shopItems = buildReststopShopItems('BATTLE', 'EVO-KEY-CHECK', 1, 3, true, false, {
+      partyNeededEvoItems: ['water-stone', 'link-cable'],
+    });
+    assert.ok(shopItems.some((i) => i.category === 'evo_item' && i.itemKey === 'water-stone'));
+    assert.ok(shopItems.some((i) => i.category === 'evo_item' && i.itemKey === 'link-cable'));
 
     assert.equal(getSpeciesZh('rattata'), '小拉达');
     assert.equal(getSpeciesZh('raticate'), '拉达');
@@ -510,7 +538,7 @@ describe('Phase 10 Battle Gimmicks (Mega / Z-Move / Dynamax / Tera), Healing Fla
     assert.ok(fullGimmickShop.some((i) => i.itemKey === 'charizarditex'), 'Party-aware Mega Stone should appear at Stage 5+ BATTLE reststop');
     assert.ok(fullGimmickShop.some((i) => i.meta?.gimmickKind === 'z_crystal'), 'Z-Crystal should appear');
     assert.ok(fullGimmickShop.some((i) => i.meta?.gimmickKind === 'tera_shard'), 'Tera Shard should appear');
-    assert.ok(fullGimmickShop.some((i) => i.meta?.gimmickKind === 'max_soup'), 'Max Soup should appear');
+    assert.ok(fullGimmickShop.some((i) => i.meta?.gimmickKind === 'max_mushrooms'), 'Max Mushrooms should appear');
 
     const gimmickQuestIds = ['mega_evolution', 'z_moves', 'dynamax', 'terastallization', 'gimmick_overflow', 'battle_gimmick'];
     const targetQuests = QUESTS.filter((q) => gimmickQuestIds.includes(q.id));
@@ -703,7 +731,7 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
 
     assert.equal(getHubStartMoneyBonus([], []), 0);
     assert.equal(getHubStartMoneyBonus(['market'], []), 400);
-    assert.equal(getHubStartMoneyBonus(['market'], ['hub_market_bank']), 1000);
+    assert.equal(getHubStartMoneyBonus(['market'], ['hub_market_bank'], { small: 2, large: 1 }), 12400);
 
     // Plan A individual Frontier gimmick pedestals
     assert.deepEqual(getUnlockedGimmicks([]), []);
@@ -713,43 +741,26 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
     ]);
   });
 
-  test('Reststop shelves progressively gate by Marts/Market upgrades & exclude Bottle Cap (王冠特训)', () => {
-    const emptyShelf = getReststopShelfUnlocks([]);
-    const lockedDaycare = buildReststopShopItems('DAYCARE', 'LOCK-SEED', 1, 5, false, false, {
-      shelfUnlocks: emptyShelf,
-    });
-    const lockedFull = buildReststopShopItems('FULL', 'LOCK-SEED', 1, 5, false, false, {
-      shelfUnlocks: emptyShelf,
-    });
+  test('In-run Reststop shelves are purely Stage-driven (never locked by Hub Marts) & exclude Bottle Cap (王冠特训)', () => {
+    const stage0Shop = buildReststopShopItems('SHOP', 'STAGE-SEED', 1, 0, false, false);
+    const stage5Full = buildReststopShopItems('FULL', 'STAGE-SEED', 1, 5, false, false);
+    const stage11Shop = buildReststopShopItems('SHOP', 'STAGE-SEED', 1, 11, false, false);
 
     // Authentic GBA: no in-run Bottle Cap / 王冠特训 anywhere
-    assert.equal(lockedDaycare.some((i) => i.id === 'daycare_iv_boost'), false);
-    assert.equal(lockedFull.some((i) => i.id === 'daycare_iv_boost'), false);
-    // Without upgrades: no TMs, no Held Items, no Mints, no Special Balls, no Full Restore
-    assert.equal(lockedFull.some((i) => i.category === 'tm'), false);
-    assert.equal(lockedFull.some((i) => i.category === 'held_item'), false);
-    assert.equal(lockedDaycare.some((i) => i.meta?.daycareAction === 'mint'), false);
-    assert.equal(lockedFull.some((i) => i.itemKey === 'quick-ball'), false);
-    assert.equal(lockedFull.some((i) => i.itemKey === 'full-restore'), false);
-
-    // With upgrades built: shelves unlock cleanly
-    const fullShelf = getReststopShelfUnlocks([
-      'hub_marts_stock',
-      'town_marts_pokeballs',
-      'town_marts_tms',
-      'town_marts_tms_plus',
-      'town_marts_held',
-      'town_market_treats',
-    ]);
-    const unlockedFull = buildReststopShopItems('FULL', 'UNLOCK-SEED', 1, 5, true, true, {
-      shelfUnlocks: fullShelf,
-    });
-    assert.equal(unlockedFull.some((i) => i.id === 'daycare_iv_boost'), false);
-    assert.equal(unlockedFull.some((i) => i.category === 'tm'), true);
-    assert.equal(unlockedFull.some((i) => i.category === 'held_item'), true);
-    assert.equal(unlockedFull.some((i) => i.meta?.daycareAction === 'mint'), true);
-    assert.equal(unlockedFull.some((i) => i.itemKey === 'quick-ball'), true);
-    assert.equal(unlockedFull.some((i) => i.itemKey === 'full-restore'), true);
+    assert.equal(stage5Full.some((i) => i.id === 'daycare_iv_boost'), false);
+    // Stage 0 SHOP: only Poké Ball (<=200), Potion + Revive, Tier 1 TMs/TRs (never Master Ball or Quick Ball)
+    assert.equal(stage0Shop.some((i) => i.itemKey === 'poke-ball'), true);
+    assert.equal(stage0Shop.some((i) => i.itemKey === 'quick-ball'), false);
+    assert.equal(stage0Shop.some((i) => i.category === 'tm'), true);
+    // Stage 5 FULL: TMs, Held Items, Mints, Full Restore all unlock purely by stage!
+    assert.equal(stage5Full.some((i) => i.category === 'tm'), true);
+    assert.equal(stage5Full.some((i) => i.category === 'held_item'), true);
+    assert.equal(stage5Full.some((i) => i.meta?.daycareAction === 'mint'), true);
+    assert.equal(stage5Full.some((i) => i.itemKey === 'full-restore'), false); // Stage 5 maxHeal = 2300 < 3000
+    // Stage 11 SHOP: Quick/Dusk/Timer/Beast/Master Ball + Full Restore unlock by Stage 11 (E4)!
+    assert.equal(stage11Shop.some((i) => i.itemKey === 'quick-ball'), true);
+    assert.equal(stage11Shop.some((i) => i.itemKey === 'master-ball'), true);
+    assert.equal(stage11Shop.some((i) => i.itemKey === 'full-restore'), true);
   });
 
   test('Plan A Enemy Gimmicks toggle grants +30% settlement rewards only when enabled', () => {
@@ -818,17 +829,15 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
     assert.equal(SAFARI_REFRESH_COST, 300);
     assert.ok(SAFARI_SHOP_CATALOG.some((s) => s.id === 'safari' && s.price === 150 && s.bundlePrice === 650));
     assert.ok(SAFARI_SHOP_CATALOG.some((s) => s.id === 'master' && s.price === 8000));
-    assert.equal(TOWN_PRERUN_SUPPLIES_CATALOG.length, 6);
     assert.equal(TOWN_STYLES_CATALOG.length, 5);
     assert.equal(TOWN_STYLES_CATALOG.find((s) => s.id === 'wooden')?.price, 0);
     assert.ok((TOWN_STYLES_CATALOG.find((s) => s.id === 'champion_hall')?.price ?? 0) >= 30000);
 
-    // P1+P2 progression gates: Daycare immediate 2-partner, 2-tier Charm Altar, 3 Safari upgrades
+    // Progression gates: Daycare immediate 2-partner, ZERO Hub Start Charms (Decision #3), 3 Safari upgrades
     assert.equal(getMaxStartPartners([], []), 1);
     assert.equal(getMaxStartPartners(['daycare'], []), 2);
-    assert.equal(getMaxStartCharms([]), 1);
-    assert.equal(getMaxStartCharms(['hub_challenge_frontier']), 2);
-    assert.equal(getMaxStartCharms(['hub_challenge_frontier', 'hub_challenge_frontier_plus']), 3);
+    assert.equal(getMaxStartCharms([]), 0);
+    assert.equal(getMaxStartCharms(['frontier_gimmick_mega']), 0);
     assert.equal(getSafariMaxRoamers([]), 5);
     assert.equal(getSafariMaxRoamers(['hub_safari_expand']), 8);
     assert.equal(getSafariNormalPoolLimit([]), 30);
@@ -1141,51 +1150,126 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
       'Low-level Arcanine must not auto-learn Lv.1 120-BP Flare Blitz'
     );
 
-    // Stage 0 SHOP & BATTLE reststop pacing gates
-    const allUnlocks = getReststopShelfUnlocks([
-      'hub_marts_stock',
-      'town_marts_pokeballs',
-      'town_marts_tms',
-      'town_marts_tms_plus',
-      'town_marts_held',
-      'town_market_treats',
-    ]);
+    // Stage 0 SHOP & BATTLE reststop authentic GBA division
     const stage0Shop = buildReststopShopItems('SHOP', 'S0-SHOP', 1, 0, true, true, {
       enabledGimmicks: ['mega', 'zmove', 'dynamax', 'tera'],
       partySpeciesIds: ['charizard'],
       partyMoveTypes: ['Fire'],
-      shelfUnlocks: allUnlocks,
     });
     assert.equal(stage0Shop.some((i) => i.id === 'service_heal_all'), false, 'SHOP must not have free heal');
-    assert.equal(stage0Shop.some((i) => i.id === 'evo_stone_universal'), false, 'Stage 0 must not sell Evo Stone');
-    assert.equal(stage0Shop.some((i) => i.isRare), false, 'Stage 0 SHOP must not sell gimmick/rare gear');
-    for (const hi of stage0Shop.filter((i) => i.category === 'held_item')) {
-      const meta = HELD_ITEMS_CATALOG.find((h) => h.id === hi.itemKey);
-      assert.equal(meta?.tier, 1, `Stage 0 SHOP held item ${hi.itemKey} must be Tier 1`);
-    }
-
-    const stage0Battle = buildReststopShopItems('BATTLE', 'S0-BATTLE', 1, 0, true, true, {
-      enabledGimmicks: ['mega', 'zmove', 'dynamax', 'tera'],
-      shelfUnlocks: allUnlocks,
-    });
-    assert.equal(stage0Battle.some((i) => i.id === 'service_heal_all'), false, 'BATTLE must not have free heal');
-    const stage0Tms = stage0Battle.filter((i) => i.category === 'tm');
-    assert.ok(stage0Tms.length > 0, 'Stage 0 BATTLE must still offer Tier 1 TMs');
+    assert.equal(stage0Shop.some((i) => i.isRare), false, 'SHOP must not sell gimmick/rare gear');
+    const stage0Tms = stage0Shop.filter((i) => i.category === 'tm');
+    assert.ok(stage0Tms.length > 0, 'Stage 0 SHOP must offer Tier 1 TMs');
     for (const tm of stage0Tms) {
       const meta = TM_CATALOG.find((t) => t.moveId === tm.itemKey);
-      assert.equal(meta?.tier, 1, `Stage 0 BATTLE TM ${tm.itemKey} must be Tier 1 (never Earthquake/Close Combat)`);
+      assert.equal(meta?.tier, 1, `Stage 0 SHOP TM ${tm.itemKey} must be Tier 1`);
     }
 
-    const stage2Daycare = buildReststopShopItems('DAYCARE', 'S2-DAY', 1, 2, true, true, {
-      shelfUnlocks: allUnlocks,
-    });
+    const stage0Battle = buildReststopShopItems('BATTLE', 'S0-BATTLE', 1, 0, true, false);
+    assert.equal(stage0Battle.some((i) => i.id === 'service_heal_all'), false, 'BATTLE must not have free heal');
+    assert.ok(stage0Battle.some((i) => i.category === 'held_item'), 'BATTLE offers Held Items');
+    assert.ok(stage0Battle.some((i) => i.category === 'evo_item'), 'BATTLE offers Individual Evo Items');
+
+    const stage2Daycare = buildReststopShopItems('DAYCARE', 'S2-DAY', 1, 2, true, true);
     assert.equal(stage2Daycare.some((i) => i.id === 'service_heal_all'), true, 'DAYCARE keeps free heal');
-    const evoStone = stage2Daycare.find((i) => i.id === 'evo_stone_universal');
-    assert.ok(evoStone && evoStone.price === 2200, 'Evo Stone unlocks Stage 2+ at ₽2,200');
+    assert.ok(stage2Daycare.some((i) => i.meta?.daycareAction === 'mint'), 'DAYCARE sells Mints');
 
     for (let i = 0; i < 30; i++) {
       const s0Drop = pickStageHeldItem(0, `DROP-S0-${i}`);
       assert.equal(s0Drop.tier, 1, `Stage 0 drop ${s0Drop.id} must be Tier 1`);
     }
+  });
+});
+
+describe('Phase 12 GBA Full Item & Unlock System Alignment Suite', () => {
+  test('Quest rewards extract real shop_item, direct items, hub_upgrades, flags & Mastery unlocks', () => {
+    const collectorX = QUESTS.find((q) => q.id === 'collector_x');
+    assert.ok(collectorX, 'collector_x quest must exist');
+    const cxRew = computeQuestRewards(collectorX);
+    assert.ok(cxRew.shopItemIds.includes('master-ball'), 'Collector X unlocks Master Ball in Hub Mart');
+
+    const trueLegend = QUESTS.find((q) => q.id === 'true_legend');
+    if (trueLegend) {
+      const tlRew = computeQuestRewards(trueLegend);
+      assert.ok(tlRew.hubUpgrades.includes('hub_safari_legends'), 'True Legend unlocks Legends Cave upgrade');
+    }
+
+    // Mastery unlocks: Groudon -> Red Orb, Zacian -> Rusted Sword, Mimikyu -> Mimikium Z, Charizard -> X/Y stones
+    assert.ok(getMasteryUnlockItemsForSpecies('groudon').includes('redorb'));
+    assert.ok(getMasteryUnlockItemsForSpecies('zacian').includes('rustedsword'));
+    assert.ok(getMasteryUnlockItemsForSpecies('mimikyu').includes('mimikiumz'));
+    assert.ok(getMasteryUnlockItemsForSpecies('charizard').includes('charizarditex'));
+    assert.ok(MEGA_STONES_CATALOG.length >= 49);
+    assert.ok(Z_CRYSTALS_CATALOG.length >= 34);
+    assert.ok(TERA_SHARDS_CATALOG.some((t) => t.id === 'terashard_stellar'));
+    assert.ok(HELD_ITEMS_CATALOG.length >= 70);
+    assert.ok(EVO_ITEMS_CATALOG.some((e) => e.id === 'alola-stone'));
+  });
+
+  test('Hub Bag snapshot carry-in restores intact after run & respects bagWipe toggle', () => {
+    const hubBag = createEmptyHubBag();
+    hubBag.balls['ultra-ball'] = 5;
+    hubBag.heldItems['leftovers'] = 1;
+    hubBag.tms.push('earthquake');
+    hubBag.evoItems['fire-stone'] = 2;
+    hubBag.coinCases = { small: 2, large: 1 };
+
+    const carried = createRunBagFromHubSnapshot(hubBag, false);
+    assert.equal(carried.balls['ultra-ball'], 5);
+    assert.equal(carried.heldItems?.leftovers, 1);
+    assert.equal(carried.tms?.earthquake, 1);
+    assert.equal(carried.evoItems?.['fire-stone'], 2);
+
+    // Consuming inside run NEVER mutates Hub Bag!
+    carried.balls['ultra-ball'] = 0;
+    delete carried.heldItems?.leftovers;
+    assert.equal(hubBag.balls['ultra-ball'], 5);
+    assert.equal(hubBag.heldItems.leftovers, 1);
+
+    // bagWipe=true starts clean basic bag
+    const wiped = createRunBagFromHubSnapshot(hubBag, true);
+    assert.equal(wiped.balls['poke-ball'], 5);
+    assert.equal(wiped.balls['ultra-ball'], 0);
+    assert.equal(wiped.heals.potion, 1);
+    assert.equal(Object.keys(wiped.tms ?? {}).length, 0);
+
+    // Hub Mart catalog gates by Hub Mart upgrades & unlockedShopItems
+    const store = new ProfileStore(':memory:');
+    try {
+      const p = store.createGuest('HubMartTester');
+      p.townDistricts = ['town_square', 'prof_lab', 'safari_zone', 'marts', 'market'];
+      p.hubUpgrades = ['hub_marts_stock', 'town_marts_pokeballs', 'town_marts_pokeballs_plus', 'town_marts_tms', 'town_marts_held', 'hub_market_bank'];
+      p.unlockedShopItems = ['master-ball', 'redorb', 'sitrusberry'];
+      const mart = buildHubMartCatalog(p);
+      assert.ok(mart.some((e) => e.itemKey === 'master-ball'), 'Quest-unlocked Master Ball appears in Hub Mart');
+      assert.ok(mart.some((e) => e.itemKey === 'redorb'), 'Mastery-unlocked Red Orb appears in Hub Mart');
+      assert.ok(mart.some((e) => e.category === 'coin_case' && e.itemKey === 'large'), 'Bank sells reusable Large Coin Case');
+    } finally {
+      store.close();
+    }
+  });
+
+  test('Real @pkmn/sim learnset compatibility, Egg/Tutor moves, Form Changers, 50-TR roll & Dark Deal pairing', () => {
+    assert.equal(canSpeciesLearnMove('charizard', 'flamethrower'), true);
+    assert.equal(canSpeciesLearnMove('charizard', 'surf'), false);
+    assert.equal(canSpeciesLearnMove('mew', 'surf'), true);
+
+    const charmander = createRogueMon({ speciesId: 'charmander', level: 10 });
+    const tutorMoves = getSpeciesTutorMoves(charmander);
+    assert.ok(tutorMoves.length > 0, 'Charmander should have authentic Egg/Tutor moves');
+
+    const rotom = createRogueMon({ speciesId: 'rotom', level: 30 });
+    assert.equal(changeRogueMonForm(rotom, 'rotomwash'), true);
+    assert.equal(rotom.speciesId, 'rotomwash');
+    assert.ok(rotom.moves.some((m) => m.id === 'hydropump'), 'Rotom-Wash auto-grants Hydro Pump');
+
+    const trPool = rollRunTrPool('TR-TEST-SEED');
+    assert.equal(trPool.length, 50);
+    assert.deepEqual(trPool, rollRunTrPool('TR-TEST-SEED'), '50-TR pool is deterministic by run seed');
+
+    const deal = rollDarkDealOffering('DEAL-SEED-1', [], []);
+    assert.equal(deal.charms.length, 3);
+    const charmPairs = new Set(deal.charms.map((c) => c.pairedEffect).filter(Boolean));
+    assert.equal(charmPairs.has(deal.hiddenCurse.pairedEffect), false, 'Dark Deal curse never matches offered charm effect');
   });
 });

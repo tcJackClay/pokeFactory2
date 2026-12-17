@@ -6,9 +6,16 @@ export const POKEBALL_MULTIPLIERS: Record<PokeballId, { nameZh: string; rate: nu
   'great-ball': { nameZh: '超级球', rate: 1.5 },
   'ultra-ball': { nameZh: '高级球', rate: 2.0 },
   'master-ball': { nameZh: '大师球', rate: 255.0 },
+  'net-ball': { nameZh: '捕网球', rate: 3.0 },
+  'dive-ball': { nameZh: '潜水球', rate: 3.5 },
+  'nest-ball': { nameZh: '巢穴球', rate: 3.0 },
+  'repeat-ball': { nameZh: '重复球', rate: 3.0 },
+  'luxury-ball': { nameZh: '豪华球', rate: 1.0 },
+  'heal-ball': { nameZh: '治愈球', rate: 1.0 },
   'quick-ball': { nameZh: '先机球', rate: 4.0 },
   'dusk-ball': { nameZh: '黑暗球', rate: 3.0 },
   'timer-ball': { nameZh: '计时球', rate: 4.0 },
+  'beast-ball': { nameZh: '究极球', rate: 3.5 },
 };
 
 export interface CaptureAttemptParams {
@@ -18,6 +25,9 @@ export interface CaptureAttemptParams {
   status: string;
   turn?: number;
   isDarkRoom?: boolean;
+  isRoamer?: boolean;
+  targetLevel?: number;
+  alreadyCaughtInDex?: boolean;
   speciesId?: string;
   baseCatchRate?: number; // 3..255
   stage?: number; // 0..13 (mirrors Rogue_GetCurrentDifficulty)
@@ -58,8 +68,8 @@ export function estimateSpeciesBaseCatchRate(speciesId?: string): number {
  * (mirrors Rogue_ModifyCatchRate in src/rogue_controller.c:934-1042):
  * - Stage 0..1 (Gyms 1–2): 8×
  * - Stage 2 (Gym 3): 4×
- * - Stage 3..4 (Gyms 4–5): 3×
- * - Stage 5..7 (Gyms 6–8): 2×
+ * - Stage 3 (Gym 4, ROGUE_GYM_MID_DIFFICULTY - 1): 3×
+ * - Stage 4..7 (Gyms 5–8): 2×
  * - Stage >= 8 (Elite 4 / Champion): 1×
  * - Repeat catch decay: >4 catches -> max(0.5, start/2), >2 catches -> start
  * - Min catch rate floor: if speciesCatchCount <= 3, catchRate = max(25, catchRate)
@@ -81,7 +91,7 @@ export function computeRogueModifiedCatchParams(opts: {
     tierMult = 8;
   } else if (stage === 2) {
     tierMult = 4;
-  } else if (stage <= 4) {
+  } else if (stage <= 3) {
     tierMult = 3;
   } else if (stage <= 7) {
     tierMult = 2;
@@ -122,14 +132,51 @@ export function calculateCaptureAttempt(params: CaptureAttemptParams): CaptureAt
     };
   }
 
-  let startBallRate = ball.rate;
+  const sp = params.speciesId ? Dex.species.get(params.speciesId) : null;
+  const types: readonly string[] = sp?.exists ? sp.types : [];
   const turn = Math.max(1, params.turn ?? 1);
-  if (params.ballId === 'quick-ball') {
-    startBallRate = turn <= 1 ? 4.0 : 1.0;
-  } else if (params.ballId === 'dusk-ball') {
-    startBallRate = params.isDarkRoom ? 3.0 : 1.5;
-  } else if (params.ballId === 'timer-ball') {
-    startBallRate = Math.min(4.0, 1.0 + Math.max(0, turn - 1) * 0.35);
+  let startBallRate = ball.rate;
+
+  switch (params.ballId) {
+    case 'quick-ball':
+      // Authentic GBA (rogue_controller.c:963): Quick Ball gets no bonus on roamers
+      startBallRate = turn <= 1 && !params.isRoamer ? 4.0 : 1.0;
+      break;
+    case 'dusk-ball':
+      // Authentic GBA: 3.0× in dark/cave/den rooms, 1.0× outside
+      startBallRate = params.isDarkRoom ? 3.0 : 1.0;
+      break;
+    case 'timer-ball':
+      // Authentic GBA (battle_script_commands.c:10113): min(4.0, (turn + 10) / 10)
+      startBallRate = Math.min(4.0, (turn + 10) / 10);
+      break;
+    case 'net-ball':
+      startBallRate = types.includes('Water') || types.includes('Bug') ? 3.0 : 1.0;
+      break;
+    case 'dive-ball':
+      startBallRate = types.includes('Water') ? 3.5 : 1.0;
+      break;
+    case 'nest-ball': {
+      const lvl = Math.max(1, params.targetLevel ?? 20);
+      startBallRate = Math.max(1.0, (41 - lvl) / 10);
+      break;
+    }
+    case 'repeat-ball':
+      startBallRate = params.alreadyCaughtInDex || (params.speciesCatchCount ?? 0) > 0 ? 3.0 : 1.0;
+      break;
+    case 'beast-ball': {
+      const isUltraOrLegend = Boolean(
+        sp?.exists &&
+          (sp.tags?.includes('Ultra Beast') ||
+            sp.tags?.includes('Restricted Legendary') ||
+            sp.tags?.includes('Sub-Legendary') ||
+            sp.tags?.includes('Mythical'))
+      );
+      startBallRate = isUltraOrLegend ? 3.5 : 0.5;
+      break;
+    }
+    default:
+      startBallRate = ball.rate;
   }
 
   const rawBaseRate = params.baseCatchRate ?? estimateSpeciesBaseCatchRate(params.speciesId);

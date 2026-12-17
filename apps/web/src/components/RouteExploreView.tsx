@@ -96,11 +96,15 @@ const ROUTE_HEAL_ITEMS: Array<{
   restorePp?: boolean;
 }> = [
   { id: 'potion', label: '伤药 +20', amount: 20 },
-  { id: 'super-potion', label: '好伤药 +60', amount: 60 },
+  { id: 'super-potion', label: '好伤药 +50', amount: 50 },
   { id: 'hyper-potion', label: '厉害伤药 +120', amount: 120 },
+  { id: 'max-potion', label: '全满药', amount: 9999 },
   { id: 'full-restore', label: '全复药', amount: 9999, cureStatus: true },
+  { id: 'full-heal', label: '万灵药', amount: 0, cureStatus: true },
   { id: 'revive', label: '活力碎片', amount: 0, revive: true },
-  { id: 'max-ether', label: 'PP 多项全补剂', amount: 0, restorePp: true },
+  { id: 'max-revive', label: '活力块', amount: 9999, revive: true },
+  { id: 'max-ether', label: 'PP 单项全补', amount: 0, restorePp: true },
+  { id: 'max-elixir', label: 'PP 全招全补', amount: 0, restorePp: true },
 ];
 
 function PixelTallGrassArt({ className = '' }: { className?: string }) {
@@ -448,6 +452,15 @@ export function RouteExploreView({
         } else if (item.kind === 'held_item') {
           nextBag.heldItems = nextBag.heldItems ?? {};
           nextBag.heldItems[item.itemKey] = (nextBag.heldItems[item.itemKey] ?? 0) + item.count;
+        } else if (item.kind === 'tm') {
+          nextBag.tms = nextBag.tms ?? {};
+          nextBag.tms[item.itemKey] = 1;
+        } else if (item.kind === 'tr') {
+          nextBag.trs = nextBag.trs ?? {};
+          nextBag.trs[item.itemKey] = (nextBag.trs[item.itemKey] ?? 0) + item.count;
+        } else if (item.kind === 'evo_item') {
+          nextBag.evoItems = nextBag.evoItems ?? {};
+          nextBag.evoItems[item.itemKey] = (nextBag.evoItems[item.itemKey] ?? 0) + item.count;
         } else if (item.kind === 'money') {
           moneyDelta = item.count;
         }
@@ -465,7 +478,8 @@ export function RouteExploreView({
         const berry = nextEvent.berry;
         const nextBag = structuredClone(run.bag);
         nextBag.heldItems = nextBag.heldItems ?? {};
-        nextBag.heldItems[berry.berryKey] = (nextBag.heldItems[berry.berryKey] ?? 0) + 1;
+        const qty = Math.max(1, berry.count ?? 1);
+        nextBag.heldItems[berry.berryKey] = (nextBag.heldItems[berry.berryKey] ?? 0) + qty;
         battleAudio.playHeal();
         await onSyncSubStep({
           outcome: 'LOOT',

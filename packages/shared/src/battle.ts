@@ -10,11 +10,38 @@ export type PokeballId =
   | 'great-ball'
   | 'ultra-ball'
   | 'master-ball'
+  | 'net-ball'
+  | 'dive-ball'
+  | 'nest-ball'
+  | 'repeat-ball'
+  | 'luxury-ball'
+  | 'heal-ball'
   | 'quick-ball'
   | 'dusk-ball'
-  | 'timer-ball';
+  | 'timer-ball'
+  | 'beast-ball';
 
-export type BagHealItemId = 'potion' | 'super-potion' | 'hyper-potion' | 'full-restore' | 'revive' | 'max-ether';
+export type BagHealItemId =
+  | 'potion'
+  | 'super-potion'
+  | 'hyper-potion'
+  | 'max-potion'
+  | 'full-restore'
+  | 'full-heal'
+  | 'revive'
+  | 'max-revive'
+  | 'ether'
+  | 'max-ether'
+  | 'max-elixir'
+  | 'pp-up'
+  | 'rare-candy'
+  | 'ability-capsule'
+  | 'ability-patch'
+  | 'x-attack'
+  | 'x-defense'
+  | 'x-sp-atk'
+  | 'x-speed'
+  | 'dire-hit';
 
 export interface RogueMoveSlot {
   id: string;
@@ -228,7 +255,7 @@ export type BattlePlayerAction =
   | { type: 'move'; moveSlot: number; targetSlot?: number; gimmick?: BattleGimmickId }
   | { type: 'switch'; partySlot: number }
   | { type: 'ball'; ballId: PokeballId }
-  | { type: 'heal'; itemId: BagHealItemId; partySlot?: number }
+  | { type: 'heal'; itemId: BagHealItemId; partySlot?: number; moveSlot?: number }
   | { type: 'run' };
 
 export interface BattleReportRequest {

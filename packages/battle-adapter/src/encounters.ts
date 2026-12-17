@@ -179,6 +179,7 @@ export interface WildEncounterParams {
   shinyCharm: boolean;
   shinyResearch?: boolean;
   wildIvFloorBonus?: number;
+  wildIvCharmDelta?: number; // GBA Strength Charm (+20/stack) vs Strength Curse (-20/stack)
   uniqueSignals?: UniqueLabSignalDefinition[];
   uniqueRollChance?: number;
 }
@@ -253,6 +254,82 @@ export function expandRouteEcologyTypes(primaryType?: string): string[] {
   if (!primaryType) return [];
   const companions = COMPANION_ECOLOGY_TYPES[primaryType] ?? [];
   return [primaryType, ...companions].slice(0, 3);
+}
+
+const WILD_SPECIES_HELD_ITEMS: Record<string, string> = {
+  pikachu: 'Light Ball',
+  cubone: 'Thick Club',
+  marowak: 'Thick Club',
+  marowakalola: 'Thick Club',
+  farfetchd: 'Leek',
+  farfetchdgalar: 'Leek',
+  sirfetchd: 'Leek',
+  clamperl: 'Deep Sea Tooth',
+  chansey: 'Eviolite',
+  snorlax: 'Leftovers',
+  munchlax: 'Leftovers',
+  sneasel: 'Razor Claw',
+  gligar: 'Razor Fang',
+  magnemite: 'Metal Coat',
+  magneton: 'Metal Coat',
+  scyther: 'Metal Coat',
+  onix: 'Metal Coat',
+  horsea: 'Dragon Scale',
+  seadra: 'Dragon Scale',
+  slowpoke: "King's Rock",
+  poliwhirl: "King's Rock",
+  shellder: 'Quick Claw',
+  meowth: 'Quick Claw',
+  sandshrew: 'Quick Claw',
+};
+
+const WILD_TYPE_HELD_DROPS: Record<string, string> = {
+  Fire: 'Charcoal',
+  Water: 'Mystic Water',
+  Grass: 'Miracle Seed',
+  Electric: 'Magnet',
+  Ice: 'Never-Melt Ice',
+  Fighting: 'Black Belt',
+  Poison: 'Black Sludge',
+  Ground: 'Soft Sand',
+  Flying: 'Sharp Beak',
+  Psychic: 'Twisted Spoon',
+  Bug: 'Silver Powder',
+  Rock: 'Hard Stone',
+  Ghost: 'Spell Tag',
+  Dragon: 'Dragon Fang',
+  Dark: 'Black Glasses',
+  Steel: 'Metal Coat',
+  Fairy: 'Fairy Feather',
+  Normal: 'Sitrus Berry',
+};
+
+function rollWildHeldItem(sp: Species, rng: () => number, roomType: string): string | undefined {
+  // Authentic GBA Rogue_ModifyWildMonHeldItem (rogue_controller.c:7523-7543):
+  // Stripped in Legendary, Wild Den, Catching Contest
+  if (roomType === 'LEGENDARY' || roomType === 'WILD_DEN' || roomType === 'CATCHING_CONTEST') {
+    return undefined;
+  }
+  const speciesItem = WILD_SPECIES_HELD_ITEMS[sp.id];
+  if (speciesItem && rng() < 0.2) return speciesItem;
+  const r = rng();
+  if (r < 0.06) return 'Sitrus Berry';
+  if (r < 0.1) return 'Lum Berry';
+  if (r < 0.15) return WILD_TYPE_HELD_DROPS[sp.types[0]] ?? 'Sitrus Berry';
+  return undefined;
+}
+
+function applyWildIvCharmDelta(mon: RogueMonInstance, delta: number): void {
+  if (!delta) return;
+  const clamp = (v: number) => Math.max(0, Math.min(31, v + delta));
+  mon.ivs = {
+    hp: clamp(mon.ivs.hp),
+    atk: clamp(mon.ivs.atk),
+    def: clamp(mon.ivs.def),
+    spa: clamp(mon.ivs.spa),
+    spd: clamp(mon.ivs.spd),
+    spe: clamp(mon.ivs.spe),
+  };
 }
 
 export function generateWildEncounter(params: WildEncounterParams): {
@@ -396,28 +473,31 @@ export function generateWildEncounter(params: WildEncounterParams): {
   const forcedRegular = params.forcedSpeciesId ? Dex.species.get(params.forcedSpeciesId) : null;
   const primarySp = forcedRegular && forcedRegular.exists ? forcedRegular : pickFrom(candidatePool, rng);
   const baseMinIv = isWildDen ? 18 : isHoneyTree || isContest ? 15 : 8;
-  const enemyTeam: RogueMonInstance[] = [
-    createRogueMon({
-      speciesId: primarySp.id,
-      level: Math.min(100, baseLevel),
-      shiny: rng() < shinyChance,
-      minIv: Math.min(31, baseMinIv + ivBonus),
-      perfectIvCount: isWildDen ? 3 : isHoneyTree || isContest ? 2 : 0,
-      rng,
-    }),
-  ];
+  const wildItemRng = createEncounterRng(`${params.seed}-wild-item`);
+  const primaryMon = createRogueMon({
+    speciesId: primarySp.id,
+    level: Math.min(100, baseLevel),
+    shiny: rng() < shinyChance,
+    minIv: Math.min(31, baseMinIv + ivBonus),
+    perfectIvCount: isWildDen ? 3 : isHoneyTree || isContest ? 2 : 0,
+    item: rollWildHeldItem(primarySp, wildItemRng, params.roomType),
+    rng,
+  });
+  if (params.wildIvCharmDelta) applyWildIvCharmDelta(primaryMon, params.wildIvCharmDelta);
+  const enemyTeam: RogueMonInstance[] = [primaryMon];
 
   if (params.doubles && !isContest) {
     const secondSp = pickFrom(candidatePool, rng);
-    enemyTeam.push(
-      createRogueMon({
-        speciesId: secondSp.id,
-        level: Math.min(100, baseLevel),
-        shiny: rng() < shinyChance * 0.5,
-        minIv: Math.min(31, baseMinIv + ivBonus),
-        rng,
-      })
-    );
+    const secondMon = createRogueMon({
+      speciesId: secondSp.id,
+      level: Math.min(100, baseLevel),
+      shiny: rng() < shinyChance * 0.5,
+      minIv: Math.min(31, baseMinIv + ivBonus),
+      item: rollWildHeldItem(secondSp, wildItemRng, params.roomType),
+      rng,
+    });
+    if (params.wildIvCharmDelta) applyWildIvCharmDelta(secondMon, params.wildIvCharmDelta);
+    enemyTeam.push(secondMon);
   }
 
   const enemyName = isWildDen

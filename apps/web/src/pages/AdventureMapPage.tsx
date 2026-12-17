@@ -411,10 +411,11 @@ export function AdventureMapPage({
             overLevel: launchConfig.overLevel,
             evGain: launchConfig.evGain ?? true,
             releaseOnFaint: launchConfig.releaseOnFaint,
+            bagWipe: Boolean(launchConfig.bagWipe),
           },
           campaignId: launchConfig.campaignId,
-          activeCharms: launchConfig.selectedCharms,
-          activeCurses: launchConfig.selectedCurses,
+          activeCharms: [],
+          activeCurses: [],
           enabledGimmicks: launchConfig.enabledGimmicks ?? [],
           enemyGimmicksEnabled: Boolean(launchConfig.enemyGimmicksEnabled),
           healingFlaskMode: Boolean(launchConfig.healingFlaskMode),
@@ -727,7 +728,7 @@ export function AdventureMapPage({
     }
   };
 
-  const handleReststopRandomanTrade = async (giveMonUid: string) => {
+  const handleReststopRandomanTrade = async (giveMonUid?: string, fullPartySwap = false) => {
     if (!profile || !activeNodeData?.reststopRandoman || reststopRandomanBusy) return;
     setReststopRandomanBusy(true);
     try {
@@ -737,6 +738,7 @@ export function AdventureMapPage({
         body: JSON.stringify({
           nodeId: activeNodeData.node.id,
           giveMonUid,
+          fullPartySwap,
           offerMon: activeNodeData.reststopRandoman.offerMon,
         }),
       });
@@ -1363,20 +1365,26 @@ export function AdventureMapPage({
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
     const hasDaycareItems = activeNodeData.shopItems.some(
-      (i) => i.category === 'daycare' || i.category === 'gimmick_item'
+      (i) => i.category === 'daycare' || i.category === 'gimmick_item' || i.category === 'form_item'
     );
     const selectedDaycareUid =
       run.party.some((m) => m.uid === daycareTargetUid) ? daycareTargetUid : (run.party[0]?.uid ?? '');
-    const restLabel = RESTSTOP_LABELS[activeNodeData.reststopSubType ?? 'SHOP'] ?? '冒险休息站';
+    const restSubType = activeNodeData.reststopSubType ?? 'SHOP';
+    const restLabel = RESTSTOP_LABELS[restSubType] ?? '冒险休息站';
     const freeHealItem = activeNodeData.shopItems.find((i) => i.price === 0);
     const paidShopItems = activeNodeData.shopItems.filter((i) => i.price > 0);
     const allowDaycarePhone = Boolean(
-      profile && hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_phone')
+      profile && (restSubType === 'DAYCARE' || restSubType === 'FULL') && hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_phone')
     );
-    const allowMoveRelearner = Boolean(
-      profile && hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner')
-    );
-    const showReststopServices = allowDaycarePhone || allowMoveRelearner;
+    const showReststopServices = restSubType === 'BATTLE' || restSubType === 'DAYCARE' || restSubType === 'FULL';
+    const servicesLabel =
+      restSubType === 'BATTLE'
+        ? '教学/忘招'
+        : restSubType === 'DAYCARE'
+          ? allowDaycarePhone
+            ? '快递/电话'
+            : '道具快递'
+          : '教学/快递';
 
     return (
       <div className="flex h-full flex-col text-[var(--wf-ink)]">
@@ -1422,11 +1430,7 @@ export function AdventureMapPage({
                   className="wf-btn wf-btn-cyan !rounded-lg gap-1 px-2.5 py-1 text-[11px]"
                 >
                   <PhoneCall className="h-3 w-3" />
-                  {allowDaycarePhone && allowMoveRelearner
-                    ? '电话/回忆'
-                    : allowDaycarePhone
-                      ? '培育屋电话'
-                      : '招式回忆'}
+                  {servicesLabel}
                 </button>
               )}
               {activeNodeData.reststopRandoman && (
@@ -1686,6 +1690,7 @@ export function AdventureMapPage({
             profile={profile}
             run={run}
             nodeId={activeNodeData.node.id}
+            reststopSubType={restSubType}
             allowPhone={allowDaycarePhone}
             onRunUpdated={setRun}
             onClose={() => setReststopServicesOpen(false)}
@@ -1732,8 +1737,18 @@ export function AdventureMapPage({
                   </div>
                 </div>
               </div>
-              <div className="mt-2.5 text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                选择送出队友
+              <div className="mt-2.5 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                  选择送出队友（₽1,000，保留携带物）
+                </span>
+                <button
+                  type="button"
+                  disabled={reststopRandomanBusy}
+                  onClick={() => handleReststopRandomanTrade(undefined, true)}
+                  className="wf-btn wf-btn-gold h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
+                >
+                  免费全队重抽
+                </button>
               </div>
               <div className="mt-2 grid max-h-[240px] grid-cols-2 gap-2 overflow-y-auto">
                 {run.party.map((m) => (
@@ -2805,9 +2820,9 @@ export function AdventureMapPage({
                     <div className="flex items-center gap-2">
                       <Droplets className="h-4 w-4 shrink-0 text-[#14998c]" />
                       <div className="min-w-0">
-                        <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">水壶 / 护符 / 诅咒</div>
+                        <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">水壶 / 局外背包</div>
                         <div className="font-pixel-num truncate font-black text-[#14998c]">
-                          {flaskUnlocked ? `${maxFlask}次` : '无水壶'} · {frontierBuilt ? `${launchConfig.selectedCharms.length}符 · ${launchConfig.selectedCurses.length}咒` : '未建前沿'}
+                          {flaskUnlocked ? `${maxFlask}次` : '无水壶'} · {launchConfig.bagWipe ? '裸包开局' : '快照带入'}
                         </div>
                       </div>
                     </div>
@@ -2838,11 +2853,21 @@ export function AdventureMapPage({
                         允许超限
                       </span>
                     )}
-                    {(profile?.pendingPreRunSupplies?.length ?? 0) > 0 && (
-                      <span className="rounded-full bg-[#ff9421]/18 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
-                        携行补给 ×{profile?.pendingPreRunSupplies?.length}
+                    {labDexRulesUnlocked && launchConfig.bagWipe && (
+                      <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[10px] font-black text-[var(--wf-ink-muted)]">
+                        裸包模式
                       </span>
                     )}
+                    {!launchConfig.bagWipe &&
+                      ((profile?.hubBag?.coinCases?.small ?? 0) > 0 || (profile?.hubBag?.coinCases?.large ?? 0) > 0) && (
+                        <span className="rounded-full bg-[#ff9421]/18 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
+                          硬币盒 +₽
+                          {(
+                            (profile?.hubBag?.coinCases?.small ?? 0) * 1000 +
+                            (profile?.hubBag?.coinCases?.large ?? 0) * 10000
+                          ).toLocaleString()}
+                        </span>
+                      )}
                   </div>
                 </>
               )}
@@ -3109,6 +3134,35 @@ export function AdventureMapPage({
                         </span>
                       </button>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!labDexRulesUnlocked) {
+                          setRulesFocusTip('裸包开局：需在城镇「博士实验室」升级「生态图鉴仪」解锁');
+                          return;
+                        }
+                        const next = !launchConfig.bagWipe;
+                        setRulesFocusTip(
+                          next
+                            ? '裸包开局：不带入局外背包与硬币盒，以 5 球 + 1 伤药纯净起步'
+                            : '快照带入：自动带入局外背包、硬币盒与搭档携带物（局后无损恢复）'
+                        );
+                        onLaunchConfigChange({ ...launchConfig, bagWipe: next });
+                      }}
+                      className={`mt-1.5 flex h-8 w-full items-center justify-between rounded-xl px-3 text-[10.5px] font-black transition ${
+                        !labDexRulesUnlocked
+                          ? 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-55'
+                          : launchConfig.bagWipe
+                            ? 'bg-[#fef3c7] text-[#b45309] ring-1 ring-[#f59e0b]/45'
+                            : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        {!labDexRulesUnlocked && <Lock className="h-2.5 w-2.5" />}
+                        裸包开局（清空局外背包带入）
+                      </span>
+                      <span>{labDexRulesUnlocked && launchConfig.bagWipe ? '开' : '关'}</span>
+                    </button>
                   </div>
 
                   {/* 4. Custom Seed & Special Challenges (Collapsed to 1-line locked rows until unlocked) */}
@@ -3245,14 +3299,14 @@ export function AdventureMapPage({
                     )}
                   </div>
 
-                  {/* 6. Battle Gimmicks + Charms & Curses */}
+                  {/* 6. Battle Gimmicks (Decision #3: Hub Charms & Curses removed; in-run only!) */}
                   <div className="border-t border-[var(--wf-border-card)] pt-2.5">
                     {frontierBuilt ? (
                       <div className="flex flex-col gap-2">
                         <div className="flex items-center justify-between text-[11px]">
                           <span className="font-black text-[#ec4899]">对战机制</span>
                           <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                            护符 {launchConfig.selectedCharms.length}/{maxStartCharms} · 诅咒 {launchConfig.selectedCurses.length}
+                            护符与诅咒仅在局内暗黑交易/神殿触发
                           </span>
                         </div>
                         <div className="flex flex-wrap gap-1.5">
@@ -3315,50 +3369,12 @@ export function AdventureMapPage({
                             极巨与太晶同开时，每战随机生效其一
                           </p>
                         )}
-                        <div className="flex flex-wrap gap-1 pt-0.5">
-                          {CHARMS_CATALOG.map((c) => {
-                            const active = launchConfig.selectedCharms.includes(c.id);
-                            return (
-                              <button
-                                key={c.id}
-                                type="button"
-                                onClick={() => toggleCharm(c.id)}
-                                className={`rounded-lg px-2 py-1 text-[10px] font-black transition ${
-                                  active
-                                    ? 'wf-keep-white bg-[#1fc3b3] text-white'
-                                    : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
-                                }`}
-                              >
-                                {c.nameZh}
-                              </button>
-                            );
-                          })}
-                        </div>
-                        <div className="flex flex-wrap gap-1">
-                          {CURSES_CATALOG.map((c) => {
-                            const active = launchConfig.selectedCurses.includes(c.id);
-                            return (
-                              <button
-                                key={c.id}
-                                type="button"
-                                onClick={() => toggleCurse(c.id)}
-                                className={`rounded-lg px-2 py-1 text-[10px] font-black transition ${
-                                  active
-                                    ? 'wf-keep-white bg-[#e11d48] text-white'
-                                    : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
-                                }`}
-                              >
-                                {c.nameZh} +{c.rewardBonusPct}%
-                              </button>
-                            );
-                          })}
-                        </div>
                       </div>
                     ) : (
                       <div className="flex items-center justify-between gap-2 text-[11px]">
                         <span className="inline-flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
                           <Lock className="h-3 w-3 text-[#ec4899]" />
-                          对战机制与护符 · 挑战前沿
+                          对战机制 · 挑战前沿
                         </span>
                         <button
                           type="button"

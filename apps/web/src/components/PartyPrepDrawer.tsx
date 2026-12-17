@@ -1,21 +1,34 @@
-import { useState } from 'react';
-import { getAbilityZh, getMoveZh, getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets';
-import { getItemEvolutionIds } from '@rogue/battle-adapter';
-import { getHeldItemMeta, getHeldItemZh, TM_CATALOG } from '@rogue/core';
+import { useMemo, useState } from 'react';
+import { getAbilityZh, getCategoryZh, getMoveZh, getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets';
+import {
+  canSpeciesLearnMove,
+  getItemEvolutionsForMon,
+  getMonRelearnableMoves,
+} from '@rogue/battle-adapter';
+import { getEvoItemMeta, getHeldItemMeta, getHeldItemZh, getTmOrTrMeta } from '@rogue/core';
 import type { BagHealItemId, RunState } from '@rogue/shared';
-import { ArrowUpCircle, Backpack, Sparkles, X } from 'lucide-react';
+import { ArrowUpCircle, Backpack, BookOpen, Infinity as InfinityIcon, Sparkles, X } from 'lucide-react';
 import { ItemUsageIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { WfSegment } from './WfUi';
 
-const HEAL_META: Array<{ id: BagHealItemId; label: string }> = [
+const FIELD_HEAL_META: Array<{ id: BagHealItemId; label: string }> = [
   { id: 'potion', label: '伤药 +20' },
-  { id: 'super-potion', label: '好伤药 +60' },
+  { id: 'super-potion', label: '好伤药 +50' },
   { id: 'hyper-potion', label: '厉害伤药 +120' },
+  { id: 'max-potion', label: '全满药' },
   { id: 'full-restore', label: '全复药' },
+  { id: 'full-heal', label: '万灵药' },
   { id: 'revive', label: '活力碎片' },
-  { id: 'max-ether', label: 'PP 多项全补剂' },
+  { id: 'max-revive', label: '活力块' },
+  { id: 'ether', label: 'PP小补 +10' },
+  { id: 'max-ether', label: 'PP单项全补' },
+  { id: 'max-elixir', label: 'PP全招全补' },
+  { id: 'pp-up', label: 'PP提升剂' },
+  { id: 'rare-candy', label: '神奇糖果 +1级' },
+  { id: 'ability-capsule', label: '特性胶囊' },
+  { id: 'ability-patch', label: '特性膏药' },
 ];
 
 interface PartyPrepDrawerProps {
@@ -27,8 +40,8 @@ interface PartyPrepDrawerProps {
 
 export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: PartyPrepDrawerProps) {
   const [selectedUid, setSelectedUid] = useState<string>(run.party[0]?.uid ?? '');
-  const [subTab, setSubTab] = useState<'items' | 'tms' | 'heals'>('items');
-  const [pendingTmId, setPendingTmId] = useState<string | null>(null);
+  const [subTab, setSubTab] = useState<'items' | 'tms' | 'relearn' | 'heals'>('items');
+  const [pendingTeach, setPendingTeach] = useState<{ moveId: string; kind: 'tm' | 'tr' | 'relearn' } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -81,13 +94,25 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
     );
   };
 
-  const handleUseTm = async (moveId: string, replaceSlotIndex?: number) => {
+  const handleTeachMove = async (
+    moveId: string,
+    kind: 'tm' | 'tr' | 'relearn',
+    replaceSlotIndex?: number
+  ) => {
     if (!selectedMon) return;
-    setPendingTmId(null);
+    setPendingTeach(null);
+    if (kind === 'relearn') {
+      await postAndSync(
+        `/api/runs/${profileId}/relearn-move`,
+        { monUid: selectedMon.uid, moveId, replaceSlotIndex: replaceSlotIndex ?? 0 },
+        `已免费回忆「${getMoveZh(moveId, moveId)}」！`
+      );
+      return;
+    }
     await postAndSync(
       `/api/runs/${profileId}/use-tm`,
-      { monUid: selectedMon.uid, moveId, replaceSlotIndex },
-      `已学会招式「${getMoveZh(moveId, moveId)}」！`
+      { monUid: selectedMon.uid, moveId, replaceSlotIndex, isTr: kind === 'tr' },
+      `已学会「${getMoveZh(moveId, moveId)}」${kind === 'tm' ? '（TM 可无限复用）' : ''}！`
     );
   };
 
@@ -96,28 +121,56 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
     await postAndSync(
       `/api/runs/${profileId}/use-heal`,
       { monUid: selectedMon.uid, itemId },
-      '恢复道具已生效！'
+      '道具已生效！'
     );
   };
 
-  const handleUseEvoStone = async (targetSpeciesId: string) => {
+  const handleUseEvoItem = async (targetSpeciesId: string, evoItemId: string) => {
     if (!selectedMon) return;
     await postAndSync(
       `/api/runs/${profileId}/evolve`,
-      { monUid: selectedMon.uid, targetSpeciesId, useEvoStone: true },
+      { monUid: selectedMon.uid, targetSpeciesId, useEvoStone: true, evoItemId },
       `已进化为 ${getSpeciesZh(targetSpeciesId, targetSpeciesId)}！`
     );
   };
 
-  const evoStoneCount = run.bag.evoItems?.['evo-stone'] ?? 0;
   const everstoneBlocked = Boolean(run.activeCurses?.includes('curse_everstone'));
-  const directEvoTargets =
-    selectedMon && selectedMon.currentHp > 0 && evoStoneCount > 0 && !everstoneBlocked
-      ? getItemEvolutionIds(selectedMon.speciesId)
-      : [];
+  const availableEvoButtons = useMemo(() => {
+    if (!selectedMon || selectedMon.currentHp <= 0 || everstoneBlocked) return [];
+    const bagEvos = run.bag.evoItems ?? {};
+    const legacyStoneCount = bagEvos['evo-stone'] ?? 0;
+    const pairs = getItemEvolutionsForMon(selectedMon.speciesId);
+    const out: Array<{ targetSpeciesId: string; evoItemId: string; itemNameZh: string; count: number }> = [];
+    for (const pair of pairs) {
+      const exactCount = bagEvos[pair.itemId] ?? 0;
+      if (exactCount > 0) {
+        out.push({
+          targetSpeciesId: pair.targetSpeciesId,
+          evoItemId: pair.itemId,
+          itemNameZh: getEvoItemMeta(pair.itemId)?.nameZh ?? pair.itemId,
+          count: exactCount,
+        });
+      } else if (legacyStoneCount > 0) {
+        out.push({
+          targetSpeciesId: pair.targetSpeciesId,
+          evoItemId: 'evo-stone',
+          itemNameZh: '通用进化石',
+          count: legacyStoneCount,
+        });
+      }
+    }
+    return out;
+  }, [selectedMon, everstoneBlocked, run.bag.evoItems]);
+
+  const relearnableMoves = useMemo(
+    () => (selectedMon ? getMonRelearnableMoves(selectedMon) : []),
+    [selectedMon]
+  );
 
   const heldEntries = Object.entries(run.bag.heldItems ?? {}).filter(([, count]) => count > 0);
   const tmEntries = Object.entries(run.bag.tms ?? {}).filter(([, count]) => count > 0);
+  const trEntries = Object.entries(run.bag.trs ?? {}).filter(([, count]) => count > 0);
+  const ownedHeals = FIELD_HEAL_META.filter((h) => (run.bag.heals[h.id] ?? 0) > 0);
 
   return (
     <div
@@ -128,7 +181,6 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
         className="wf-panel flex max-h-[88vh] w-full max-w-[420px] flex-col overflow-hidden text-[var(--wf-ink)]"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Compact Header (No redundant subtitle) */}
         <div className="flex items-center justify-between border-b border-[var(--wf-border-card)] px-4 py-2.5">
           <h3 className="flex items-center gap-1.5 text-sm font-black text-[var(--wf-ink)]">
             <Backpack className="h-4 w-4 text-[#14998c]" />
@@ -144,7 +196,6 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
           </button>
         </div>
 
-        {/* Party Selector Strip (Flat borderless tiles) */}
         <div className="grid grid-cols-3 gap-1.5 border-b border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] p-2">
           {run.party.map((mon, idx) => {
             const active = selectedMon?.uid === mon.uid;
@@ -155,7 +206,7 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                 type="button"
                 onClick={() => {
                   setSelectedUid(mon.uid);
-                  setPendingTmId(null);
+                  setPendingTeach(null);
                 }}
                 className={`relative flex w-full min-w-0 items-center gap-1.5 rounded-xl bg-[var(--wf-bg-panel)] p-1.5 text-left transition ${
                   active ? 'ring-2 ring-[#1fc3b3]' : 'opacity-80'
@@ -196,7 +247,6 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
           </div>
         )}
 
-        {/* Selected Mon Details + Bag Tabs (Zero nested borders — flat dividers) */}
         {selectedMon && (
           <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3.5">
             <div className="flex flex-col gap-2">
@@ -223,13 +273,11 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                     </span>
                     {selectedMon.teraType && (
                       <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[#0891b2]">
-                        太晶·{getTypeZh(selectedMon.teraType)}
+                        太晶·{selectedMon.teraType === 'Stellar' ? '星晶' : getTypeZh(selectedMon.teraType)}
                       </span>
                     )}
                     {selectedMon.gigantamax && (
-                      <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-rose-600">
-                        超极巨
-                      </span>
+                      <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-rose-600">超极巨</span>
                     )}
                   </div>
                 </div>
@@ -270,25 +318,24 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                 )}
               </div>
 
-              {/* Evolution Stone Trigger Row (Only when player holds evo-stone & mon can evolve) */}
-              {directEvoTargets.length > 0 && (
+              {/* Authentic Individual GBA Evolution Items Trigger Row */}
+              {availableEvoButtons.length > 0 && (
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2 text-xs">
                   <span className="flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
-                    <ItemSprite itemKey="evo-stone" className="h-5 w-5" />
-                    <span>
-                      进化石 <strong className="font-pixel-num text-[#e0760c]">×{evoStoneCount}</strong>
-                    </span>
+                    <ItemSprite itemKey={availableEvoButtons[0].evoItemId} className="h-5 w-5" />
+                    <span>可道具进化</span>
                   </span>
                   <div className="flex flex-wrap gap-1.5">
-                    {directEvoTargets.map((targetId) => (
+                    {availableEvoButtons.map((btn) => (
                       <button
-                        key={targetId}
+                        key={`${btn.evoItemId}_${btn.targetSpeciesId}`}
                         type="button"
                         disabled={busy}
-                        onClick={() => handleUseEvoStone(targetId)}
-                        className="wf-btn wf-btn-gold h-7 !rounded-lg px-2.5 text-[10.5px]"
+                        onClick={() => handleUseEvoItem(btn.targetSpeciesId, btn.evoItemId)}
+                        className="wf-btn wf-btn-gold h-7 gap-1 !rounded-lg px-2.5 text-[10.5px]"
                       >
-                        → {getSpeciesZh(targetId, targetId)}
+                        <span>{btn.itemNameZh}</span>
+                        <span>→ {getSpeciesZh(btn.targetSpeciesId, btn.targetSpeciesId)}</span>
                       </button>
                     ))}
                   </div>
@@ -310,36 +357,38 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                   </span>
                 </div>
                 <div className="grid grid-cols-6 divide-x divide-[var(--wf-border-card)] text-center text-[9.5px]">
-                {(
-                  [
-                    ['HP', selectedMon.ivs.hp],
-                    ['攻', selectedMon.ivs.atk],
-                    ['防', selectedMon.ivs.def],
-                    ['特攻', selectedMon.ivs.spa],
-                    ['特防', selectedMon.ivs.spd],
-                    ['速', selectedMon.ivs.spe],
-                  ] as Array<[string, number]>
-                ).map(([label, val]) => (
-                  <div key={label}>
-                    <div className="font-bold text-[var(--wf-ink-muted)]">{label}</div>
-                    <div
-                      className={`font-pixel-num font-black ${
-                        val >= 31 ? 'text-[#e0760c]' : 'text-[var(--wf-ink)]'
-                      }`}
-                    >
-                      {val}
+                  {(
+                    [
+                      ['HP', selectedMon.ivs.hp],
+                      ['攻', selectedMon.ivs.atk],
+                      ['防', selectedMon.ivs.def],
+                      ['特攻', selectedMon.ivs.spa],
+                      ['特防', selectedMon.ivs.spd],
+                      ['速', selectedMon.ivs.spe],
+                    ] as Array<[string, number]>
+                  ).map(([label, val]) => (
+                    <div key={label}>
+                      <div className="font-bold text-[var(--wf-ink-muted)]">{label}</div>
+                      <div
+                        className={`font-pixel-num font-black ${
+                          val >= 31 ? 'text-[#e0760c]' : 'text-[var(--wf-ink)]'
+                        }`}
+                      >
+                        {val}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
                 </div>
               </div>
             </div>
 
-            {/* Sub-tabs */}
             <WfSegment
               size="sm"
               value={subTab}
-              onChange={setSubTab}
+              onChange={(v) => {
+                setSubTab(v);
+                setPendingTeach(null);
+              }}
               options={[
                 {
                   id: 'items',
@@ -349,21 +398,46 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                 },
                 {
                   id: 'tms',
-                  label: '招式机',
-                  badge: tmEntries.reduce((s, [, c]) => s + c, 0),
+                  label: 'TM/TR',
+                  badge: tmEntries.length + trEntries.reduce((s, [, c]) => s + c, 0),
                   activeTone: 'cyan',
                 },
-                { id: 'heals', label: '恢复药', activeTone: 'emerald' },
+                {
+                  id: 'relearn',
+                  label: '免费回忆',
+                  badge: relearnableMoves.length,
+                  activeTone: 'emerald',
+                },
+                { id: 'heals', label: '药品', badge: ownedHeals.length, activeTone: 'emerald' },
               ]}
             />
+
+            {pendingTeach && (
+              <div className="rounded-xl bg-[#e6faf7] p-2.5">
+                <div className="text-xs font-black text-[#128a7e]">
+                  替换招式 · 学习「{getMoveZh(pendingTeach.moveId, pendingTeach.moveId)}」
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  {selectedMon.moves.map((mv, slotIdx) => (
+                    <button
+                      key={mv.id + slotIdx}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleTeachMove(pendingTeach.moveId, pendingTeach.kind, slotIdx)}
+                      className="wf-btn wf-btn-slate justify-start !rounded-lg px-2 py-1.5 text-left text-[11px]"
+                    >
+                      替 {getMoveZh(mv.id, mv.name)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Tab 1: Held Items */}
             {subTab === 'items' && (
               <div className="divide-y divide-[var(--wf-border-card)]">
                 {heldEntries.length === 0 ? (
-                  <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                    暂无携带物
-                  </p>
+                  <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">暂无携带物</p>
                 ) : (
                   heldEntries.map(([itemId, count]) => {
                     const meta = getHeldItemMeta(itemId);
@@ -399,99 +473,165 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
               </div>
             )}
 
-            {/* Tab 2: TMs */}
+            {/* Tab 2: Reusable TMs (∞) & Consumable TRs (×N) with real @pkmn/sim learnset check */}
             {subTab === 'tms' && (
-              <div className="flex flex-col gap-2">
-                {pendingTmId && (
-                  <div className="rounded-xl bg-[#e6faf7] p-2.5">
-                    <div className="text-xs font-black text-[#128a7e]">
-                      替换招式 · 学习「{getMoveZh(pendingTmId, pendingTmId)}」
-                    </div>
-                    <div className="mt-2 grid grid-cols-2 gap-1.5">
-                      {selectedMon.moves.map((mv, slotIdx) => (
-                        <button
-                          key={mv.id + slotIdx}
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleUseTm(pendingTmId, slotIdx)}
-                          className="wf-btn wf-btn-slate justify-start !rounded-lg px-2 py-1.5 text-left text-[11px]"
-                        >
-                          替 {getMoveZh(mv.id, mv.name)}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {tmEntries.length === 0 ? (
+              <div className="divide-y divide-[var(--wf-border-card)]">
+                {tmEntries.length === 0 && trEntries.length === 0 ? (
                   <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                    暂无招式机
+                    暂无招式机（TM）或招式唱片（TR）
                   </p>
                 ) : (
-                  <div className="divide-y divide-[var(--wf-border-card)]">
-                    {tmEntries.map(([moveId, count]) => {
-                      const tm = TM_CATALOG.find((t) => t.moveId === moveId);
+                  <>
+                    {tmEntries.map(([moveId]) => {
+                      const tm = getTmOrTrMeta(moveId);
                       const alreadyKnows = selectedMon.moves.some((m) => m.id === moveId);
+                      const compatible = canSpeciesLearnMove(selectedMon.speciesId, moveId);
                       return (
-                        <div key={moveId} className="flex items-center justify-between gap-2 py-2 first:pt-0">
+                        <div key={`tm_${moveId}`} className="flex items-center justify-between gap-2 py-2 first:pt-0">
                           <div className="flex min-w-0 flex-1 items-center gap-2">
                             <ItemSprite
                               itemKey={`tm-${(tm?.type ?? 'normal').toLowerCase()}`}
                               className="h-7 w-7 shrink-0"
                             />
                             <div className="min-w-0 flex-1">
-                              <div className="text-xs font-black text-[var(--wf-ink)]">
-                                <Sparkles className="mr-1 inline h-3 w-3 text-[#14998c]" />
-                                {tm?.nameZh ?? getMoveZh(moveId, moveId)}{' '}
-                                <span className="font-pixel-num text-[10px] text-[#14998c]">×{count}</span>
+                              <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
+                                <Sparkles className="h-3 w-3 shrink-0 text-[#0284c7]" />
+                                <span className="truncate">{tm?.nameZh ?? getMoveZh(moveId, moveId)}</span>
+                                <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[#0284c7]/15 px-1 text-[9px] font-black text-[#0284c7]">
+                                  TM <InfinityIcon className="h-2.5 w-2.5" />
+                                </span>
                               </div>
-                              <div className="line-clamp-2 text-[10px] font-medium leading-snug text-[var(--wf-ink-muted)]">
-                                {tm?.descZh}
+                              <div className="truncate text-[10px] font-medium text-[var(--wf-ink-muted)]">
+                                {tm ? `${getTypeZh(tm.type)}${tm.power > 0 ? ` · 威${tm.power}` : ''}` : ''}
                               </div>
                             </div>
                           </div>
                           <button
                             type="button"
-                            disabled={busy || alreadyKnows}
+                            disabled={busy || alreadyKnows || !compatible}
                             onClick={() =>
-                              selectedMon.moves.length < 4 ? handleUseTm(moveId) : setPendingTmId(moveId)
+                              selectedMon.moves.length < 4
+                                ? handleTeachMove(moveId, 'tm')
+                                : setPendingTeach({ moveId, kind: 'tm' })
                             }
-                            className={`wf-btn h-8 shrink-0 !rounded-lg px-3 text-[11px] ${
-                              alreadyKnows ? 'wf-btn-slate' : 'wf-btn-cyan'
+                            className={`wf-btn h-8 shrink-0 !rounded-lg px-2.5 text-[11px] ${
+                              alreadyKnows || !compatible ? 'wf-btn-slate' : 'wf-btn-cyan'
                             }`}
                           >
-                            {alreadyKnows ? '已会' : '学习'}
+                            {alreadyKnows ? '已会' : !compatible ? '不兼容' : '学习'}
                           </button>
                         </div>
                       );
                     })}
-                  </div>
+                    {trEntries.map(([moveId, count]) => {
+                      const tr = getTmOrTrMeta(moveId);
+                      const alreadyKnows = selectedMon.moves.some((m) => m.id === moveId);
+                      const compatible = canSpeciesLearnMove(selectedMon.speciesId, moveId);
+                      return (
+                        <div key={`tr_${moveId}`} className="flex items-center justify-between gap-2 py-2">
+                          <div className="flex min-w-0 flex-1 items-center gap-2">
+                            <ItemSprite
+                              itemKey={`tm-${(tr?.type ?? 'normal').toLowerCase()}`}
+                              className="h-7 w-7 shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
+                                <span className="truncate">{tr?.nameZh ?? getMoveZh(moveId, moveId)}</span>
+                                <span className="font-pixel-num shrink-0 rounded bg-amber-500/15 px-1 text-[9px] font-black text-[#e0760c]">
+                                  TR ×{count}
+                                </span>
+                              </div>
+                              <div className="truncate text-[10px] font-medium text-[var(--wf-ink-muted)]">
+                                {tr ? `${getTypeZh(tr.type)}${tr.power > 0 ? ` · 威${tr.power}` : ''}` : ''}
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={busy || alreadyKnows || !compatible}
+                            onClick={() =>
+                              selectedMon.moves.length < 4
+                                ? handleTeachMove(moveId, 'tr')
+                                : setPendingTeach({ moveId, kind: 'tr' })
+                            }
+                            className={`wf-btn h-8 shrink-0 !rounded-lg px-2.5 text-[11px] ${
+                              alreadyKnows || !compatible ? 'wf-btn-slate' : 'wf-btn-gold'
+                            }`}
+                          >
+                            {alreadyKnows ? '已会' : !compatible ? '不兼容' : '学习'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </>
                 )}
               </div>
             )}
 
-            {/* Tab 3: Out-of-battle Heals */}
-            {subTab === 'heals' && (
-              <div className="grid grid-cols-2 gap-1.5">
-                {HEAL_META.map((h) => {
-                  const count = run.bag.heals[h.id] ?? 0;
-                  return (
-                    <button
-                      key={h.id}
-                      type="button"
-                      disabled={busy || count <= 0}
-                      onClick={() => handleUseHeal(h.id)}
-                      className="wf-btn wf-btn-slate h-11 justify-between !rounded-xl px-3 text-[11px] disabled:opacity-35"
-                    >
-                      <span className="flex items-center gap-1.5">
-                        <ItemSprite itemKey={h.id} className="h-5 w-5" />
-                        <span>{h.label}</span>
-                      </span>
-                      <span className="font-pixel-num font-black text-[#14998c]">×{count}</span>
-                    </button>
-                  );
-                })}
+            {/* Tab 3: Authentic GBA Free Level-Up Move Relearner (Accessible Anywhere!) */}
+            {subTab === 'relearn' && (
+              <div className="divide-y divide-[var(--wf-border-card)]">
+                {relearnableMoves.length === 0 ? (
+                  <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
+                    当前等级暂无可免费回忆的升级招式
+                  </p>
+                ) : (
+                  relearnableMoves.map((mv) => (
+                    <div key={mv.id} className="flex items-center justify-between gap-2 py-2 first:pt-0">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
+                          <BookOpen className="h-3 w-3 shrink-0 text-[#14998c]" />
+                          <span className="truncate">{getMoveZh(mv.id, mv.name)}</span>
+                        </div>
+                        <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                          {getTypeZh(mv.type)} · {getCategoryZh(mv.category)}
+                          {mv.basePower > 0 ? ` · 威${mv.basePower}` : ''} · PP {mv.maxPp}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          selectedMon.moves.length < 4
+                            ? handleTeachMove(mv.id, 'relearn')
+                            : setPendingTeach({ moveId: mv.id, kind: 'relearn' })
+                        }
+                        className="wf-btn wf-btn-mint h-8 shrink-0 !rounded-lg px-3 text-[11px]"
+                      >
+                        免费回忆
+                      </button>
+                    </div>
+                  ))
+                )}
               </div>
+            )}
+
+            {/* Tab 4: Out-of-battle Heals / PP / Candy / Ability Items */}
+            {subTab === 'heals' && (
+              ownedHeals.length === 0 ? (
+                <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">暂无可用恢复或强化道具</p>
+              ) : (
+                <div className="grid grid-cols-2 gap-1.5">
+                  {ownedHeals.map((h) => {
+                    const count = run.bag.heals[h.id] ?? 0;
+                    return (
+                      <button
+                        key={h.id}
+                        type="button"
+                        disabled={busy || count <= 0}
+                        onClick={() => handleUseHeal(h.id)}
+                        className="wf-btn wf-btn-slate h-11 justify-between !rounded-xl px-2.5 text-[11px]"
+                      >
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <ItemSprite itemKey={h.id} className="h-5 w-5 shrink-0" />
+                          <span className="truncate">{h.label}</span>
+                        </span>
+                        <span className="font-pixel-num shrink-0 font-black text-[#14998c]">×{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )
             )}
           </div>
         )}

@@ -64,14 +64,91 @@ export interface QuestSpeciesReward {
   shiny: boolean;
 }
 
+export interface QuestDirectItemReward {
+  itemKey: string;
+  count: number;
+  kind: 'ball' | 'heal' | 'held_item' | 'key_item';
+}
+
+const GBA_SHOP_ITEM_TO_WEB_KEY: Record<string, string> = {
+  ITEM_MASTER_BALL: 'master-ball',
+  ITEM_ESCAPE_ROPE: 'escape-rope',
+  ITEM_SITRUS_BERRY: 'sitrusberry',
+  ITEM_LUM_BERRY: 'lumberry',
+  ITEM_STARF_BERRY: 'starfberry',
+  ITEM_SOUL_DEW: 'souldew',
+  ITEM_TAPUNIUM_Z: 'tapuniumz',
+  ITEM_SILK_SCARF: 'silkscarf',
+  ITEM_BLACK_BELT: 'blackbelt',
+  ITEM_SHARP_BEAK: 'sharpbeak',
+  ITEM_POISON_BARB: 'poisonbarb',
+  ITEM_SOFT_SAND: 'softsand',
+  ITEM_HARD_STONE: 'hardstone',
+  ITEM_SILVER_POWDER: 'silverpowder',
+  ITEM_SPELL_TAG: 'spelltag',
+  ITEM_METAL_COAT: 'metalcoat',
+  ITEM_CHARCOAL: 'charcoal',
+  ITEM_MYSTIC_WATER: 'mysticwater',
+  ITEM_MIRACLE_SEED: 'miracleseed',
+  ITEM_MAGNET: 'magnet',
+  ITEM_TWISTED_SPOON: 'twistedspoon',
+  ITEM_NEVER_MELT_ICE: 'nevermeltice',
+  ITEM_DRAGON_FANG: 'dragonfang',
+  ITEM_BLACK_GLASSES: 'blackglasses',
+  ITEM_CHILAN_BERRY: 'chilanberry',
+  ITEM_CHOPLE_BERRY: 'chopleberry',
+  ITEM_COBA_BERRY: 'cobaberry',
+  ITEM_KEBIA_BERRY: 'kebiaberry',
+  ITEM_SHUCA_BERRY: 'shucaberry',
+  ITEM_CHARTI_BERRY: 'chartiberry',
+  ITEM_TANGA_BERRY: 'tangaberry',
+  ITEM_KASIB_BERRY: 'kasibberry',
+  ITEM_BABIRI_BERRY: 'babiriberry',
+  ITEM_OCCA_BERRY: 'occaberry',
+  ITEM_PASSHO_BERRY: 'passhoberry',
+  ITEM_RINDO_BERRY: 'rindoberry',
+  ITEM_WACAN_BERRY: 'wacanberry',
+  ITEM_PAYAPA_BERRY: 'payapaberry',
+  ITEM_YACHE_BERRY: 'yacheberry',
+  ITEM_HABAN_BERRY: 'habanberry',
+  ITEM_COLBUR_BERRY: 'colburberry',
+  ITEM_ROSELI_BERRY: 'roseliberry',
+};
+
+const GBA_HUB_UPGRADE_TO_WEB: Record<string, import('@rogue/shared').HubUpgradeId> = {
+  HUB_UPGRADE_SAFARI_ZONE_LEGENDS_CAVE: 'hub_safari_legends',
+  HUB_UPGRADE_LAB_UNIQUE_MON_LAB: 'town_lab_unique_mon',
+  HUB_UPGRADE_LAB_UNIQUE_TYPINGS: 'town_lab_unique_mon',
+};
+
+export function normalizeGbaItemConst(raw: string): string {
+  if (GBA_SHOP_ITEM_TO_WEB_KEY[raw]) return GBA_SHOP_ITEM_TO_WEB_KEY[raw];
+  const teraMatch = /^ITEM_([A-Z]+)_TERA_SHARD$/.exec(raw);
+  if (teraMatch) return `terashard_${teraMatch[1].toLowerCase()}`;
+  const zMatch = /^ITEM_([A-Z]+IUM_Z)$/.exec(raw);
+  if (zMatch) return zMatch[1].toLowerCase().replace(/_/g, '');
+  if (raw.endsWith('_BALL')) {
+    return raw.replace(/^ITEM_/, '').toLowerCase().replace(/_/g, '-');
+  }
+  return raw.replace(/^ITEM_/, '').toLowerCase().replace(/_/g, '');
+}
+
 export function computeQuestRewards(quest: QuestDefinition): {
   money: number;
   supplies: number;
   rewardSpecies: QuestSpeciesReward[];
+  shopItemIds: string[];
+  directItems: QuestDirectItemReward[];
+  hubUpgrades: import('@rogue/shared').HubUpgradeId[];
+  flags: string[];
 } {
   let money = 0;
   let supplies = 0;
   const rewardSpecies: QuestSpeciesReward[] = [];
+  const shopItemIds = new Set<string>();
+  const directItems: QuestDirectItemReward[] = [];
+  const hubUpgrades = new Set<import('@rogue/shared').HubUpgradeId>();
+  const flags = new Set<string>();
 
   for (const r of quest.rewards) {
     if (typeof r.money === 'string') {
@@ -86,6 +163,36 @@ export function computeQuestRewards(quest: QuestDefinition): {
       } else if (typeof r.count === 'number') {
         supplies += Math.min(15, r.count);
       }
+    } else if (typeof r.item === 'string' && r.item.startsWith('ITEM_') && r.item !== 'ITEM_BUILDING_SUPPLIES') {
+      const key = normalizeGbaItemConst(r.item);
+      const count = typeof r.count === 'number' ? Math.max(1, r.count) : 1;
+      const isKey =
+        r.item === 'ITEM_REVEAL_GLASS' ||
+        r.item === 'ITEM_GRACIDEA' ||
+        r.item === 'ITEM_METEORITE' ||
+        r.item === 'ITEM_ZYGARDE_CUBE' ||
+        r.item === 'ITEM_PRISON_BOTTLE' ||
+        r.item === 'ITEM_BATTLE_CHECKER';
+      const isBall = key.endsWith('-ball');
+      if (r.item !== 'ITEM_POKEBLOCK_SHINY') {
+        directItems.push({
+          itemKey: key,
+          count,
+          kind: isKey ? 'key_item' : isBall ? 'ball' : 'held_item',
+        });
+      }
+    }
+
+    if (typeof r.shop_item === 'string' && r.shop_item.startsWith('ITEM_')) {
+      shopItemIds.add(normalizeGbaItemConst(r.shop_item));
+    }
+
+    if (typeof r.hub_upgrade === 'string' && GBA_HUB_UPGRADE_TO_WEB[r.hub_upgrade]) {
+      hubUpgrades.add(GBA_HUB_UPGRADE_TO_WEB[r.hub_upgrade]);
+    }
+
+    if (typeof r.flag === 'string' && r.flag.startsWith('FLAG_') && r.flag !== 'FLAG_ROGUE_STUB') {
+      flags.add(r.flag);
     }
 
     if (typeof r.species === 'string' && r.species.startsWith('SPECIES_')) {
@@ -102,12 +209,20 @@ export function computeQuestRewards(quest: QuestDefinition): {
     }
   }
 
-  if (money === 0 && supplies === 0) {
+  if (money === 0 && supplies === 0 && shopItemIds.size === 0 && directItems.length === 0 && hubUpgrades.size === 0) {
     money = quest.category === 'CHALLENGE' ? 1000 : 500;
     supplies = quest.category === 'CHALLENGE' ? 0 : 3;
   }
 
-  return { money, supplies, rewardSpecies };
+  return {
+    money,
+    supplies,
+    rewardSpecies,
+    shopItemIds: Array.from(shopItemIds),
+    directItems,
+    hubUpgrades: Array.from(hubUpgrades),
+    flags: Array.from(flags),
+  };
 }
 
 function eventMatchesTriggerList(event: QuestEventType, triggersOn: string[]): boolean {

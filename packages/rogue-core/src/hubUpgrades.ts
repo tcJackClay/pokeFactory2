@@ -1,6 +1,7 @@
 import type {
   BakeryTreatId,
   BattleGimmickId,
+  HubBagState,
   HubUpgradeDefinition,
   HubUpgradeId,
   PokeblockKind,
@@ -20,15 +21,19 @@ export const SAFARI_REFRESH_COST = 300;
 export const SAFARI_NORMAL_POOL_LIMIT = 30;
 export const SAFARI_EXPANDED_POOL_LIMIT = 50;
 export const SAFARI_LEGEND_POOL_LIMIT = 10;
-export const RESTSTOP_MOVE_RELEARNER_PRICE = 800;
+export const RESTSTOP_MOVE_RELEARNER_PRICE = 0; // Authentic GBA: Level-up relearning is FREE anywhere in Party Menu!
 export const RESTSTOP_DAYCARE_PHONE_PRICE = 1200;
 
-// Gold-only out-of-run Town Training, Breeder & Endgame Supply prices
+// Gold-only out-of-run Town Training, Breeder & Bank prices
 export const TOWN_DOJO_MOVE_PRICE = 1200;
 export const TOWN_MINT_PRICE = 1500;
-export const TOWN_ABILITY_CAPSULE_PRICE = 2000;
-export const TOWN_ABILITY_PATCH_PRICE = 4500;
+export const TOWN_ABILITY_CAPSULE_PRICE = 6000;
+export const TOWN_ABILITY_PATCH_PRICE = 7000;
 export const TOWN_EMERGENCY_BERRY_PRICE = 250;
+export const SMALL_COIN_CASE_PRICE = 1300; // Authentic GBA Bank: ¥1,300 -> +₽1,000 per run (reusable!)
+export const SMALL_COIN_CASE_VALUE = 1000;
+export const LARGE_COIN_CASE_PRICE = 12500; // Authentic GBA Bank: ¥12,500 -> +₽10,000 per run (reusable!)
+export const LARGE_COIN_CASE_VALUE = 10000;
 export const MAX_PRERUN_SUPPLIES = 2;
 export const EXPAND_PRERUN_SLOTS_PRICE = 15000;
 export const BREEDER_EGG_NORMAL_PRICE = 3000;
@@ -37,95 +42,26 @@ export const BREEDER_EGG_GYMS_REQUIRED = 3;
 export const SUPPLY_EXCHANGE_GOLD_RATE = 400;
 export const MAX_ACTIVE_UNIQUE_SIGNALS = 2;
 
+export function createEmptyHubBag(): HubBagState {
+  return {
+    balls: {},
+    heals: {},
+    heldItems: {},
+    tms: [],
+    evoItems: {},
+    coinCases: { small: 0, large: 0 },
+  };
+}
+
 export const UNIQUE_LAB_SIGNALS_CATALOG: UniqueLabSignalDefinition[] = [
-  {
-    id: 'unique_surf_pikachu',
-    speciesId: 'pikachu',
-    nameZh: '冲浪皮卡丘',
-    taglineZh: '异域水电双修',
-    ability: 'Lightning Rod',
-    abilityZh: '避雷针',
-    signatureMoveId: 'surf',
-    signatureMoveZh: '冲浪',
-    nature: 'Timid',
-  },
-  {
-    id: 'unique_adapt_dratini',
-    speciesId: 'dratini',
-    nameZh: '神速迷你龙',
-    taglineZh: '适应力先制龙裔',
-    ability: 'Adaptability',
-    abilityZh: '适应力',
-    signatureMoveId: 'extremespeed',
-    signatureMoveZh: '神速',
-    nature: 'Adamant',
-  },
-  {
-    id: 'unique_levitate_gastly',
-    speciesId: 'gastly',
-    nameZh: '漂浮鬼斯',
-    taglineZh: '免地经典暗影',
-    ability: 'Levitate',
-    abilityZh: '飘浮',
-    signatureMoveId: 'nastyplot',
-    signatureMoveZh: '诡计',
-    nature: 'Timid',
-  },
-  {
-    id: 'unique_magic_abra',
-    speciesId: 'abra',
-    nameZh: '魔守凯西',
-    taglineZh: '无伤生命宝珠胚',
-    ability: 'Magic Guard',
-    abilityZh: '魔法防守',
-    signatureMoveId: 'aurasphere',
-    signatureMoveZh: '波导弹',
-    nature: 'Timid',
-  },
-  {
-    id: 'unique_drizzle_lapras',
-    speciesId: 'lapras',
-    nameZh: '降雨拉普拉斯',
-    taglineZh: '自开雨天必中雷',
-    ability: 'Drizzle',
-    abilityZh: '降雨',
-    signatureMoveId: 'freezedry',
-    signatureMoveZh: '冷冻干燥',
-    nature: 'Modest',
-  },
-  {
-    id: 'unique_pixilate_ralts',
-    speciesId: 'ralts',
-    nameZh: '妖皮拉鲁拉丝',
-    taglineZh: '高音爆裂妖精胚',
-    ability: 'Pixilate',
-    abilityZh: '妖精皮肤',
-    signatureMoveId: 'hypervoice',
-    signatureMoveZh: '巨声',
-    nature: 'Timid',
-  },
-  {
-    id: 'unique_speed_torchic',
-    speciesId: 'torchic',
-    nameZh: '加速火稚鸡',
-    taglineZh: '健美推队斗鸡',
-    ability: 'Speed Boost',
-    abilityZh: '加速',
-    signatureMoveId: 'bulkup',
-    signatureMoveZh: '健美',
-    nature: 'Jolly',
-  },
-  {
-    id: 'unique_intimidate_gible',
-    speciesId: 'gible',
-    nameZh: '威吓圆陆鲨',
-    taglineZh: '龙舞陆鲨奇异种',
-    ability: 'Intimidate',
-    abilityZh: '威吓',
-    signatureMoveId: 'dragondance',
-    signatureMoveZh: '龙之舞',
-    nature: 'Jolly',
-  },
+  { id: 'unique_surf_pikachu', speciesId: 'pikachu', nameZh: '冲浪皮卡丘', taglineZh: '异域水电双修', ability: 'Lightning Rod', abilityZh: '避雷针', signatureMoveId: 'surf', signatureMoveZh: '冲浪', nature: 'Timid' },
+  { id: 'unique_adapt_dratini', speciesId: 'dratini', nameZh: '神速迷你龙', taglineZh: '适应力先制龙裔', ability: 'Adaptability', abilityZh: '适应力', signatureMoveId: 'extremespeed', signatureMoveZh: '神速', nature: 'Adamant' },
+  { id: 'unique_levitate_gastly', speciesId: 'gastly', nameZh: '漂浮鬼斯', taglineZh: '免地经典暗影', ability: 'Levitate', abilityZh: '飘浮', signatureMoveId: 'nastyplot', signatureMoveZh: '诡计', nature: 'Timid' },
+  { id: 'unique_magic_abra', speciesId: 'abra', nameZh: '魔守凯西', taglineZh: '无伤生命宝珠胚', ability: 'Magic Guard', abilityZh: '魔法防守', signatureMoveId: 'aurasphere', signatureMoveZh: '波导弹', nature: 'Timid' },
+  { id: 'unique_drizzle_lapras', speciesId: 'lapras', nameZh: '降雨拉普拉斯', taglineZh: '自开雨天必中雷', ability: 'Drizzle', abilityZh: '降雨', signatureMoveId: 'freezedry', signatureMoveZh: '冷冻干燥', nature: 'Modest' },
+  { id: 'unique_pixilate_ralts', speciesId: 'ralts', nameZh: '妖皮拉鲁拉丝', taglineZh: '高音爆裂妖精胚', ability: 'Pixilate', abilityZh: '妖精皮肤', signatureMoveId: 'hypervoice', signatureMoveZh: '巨声', nature: 'Timid' },
+  { id: 'unique_speed_torchic', speciesId: 'torchic', nameZh: '加速火稚鸡', taglineZh: '健美推队斗鸡', ability: 'Speed Boost', abilityZh: '加速', signatureMoveId: 'bulkup', signatureMoveZh: '健美', nature: 'Jolly' },
+  { id: 'unique_intimidate_gible', speciesId: 'gible', nameZh: '威吓圆陆鲨', taglineZh: '龙舞陆鲨奇异种', ability: 'Intimidate', abilityZh: '威吓', signatureMoveId: 'dragondance', signatureMoveZh: '龙之舞', nature: 'Jolly' },
 ];
 
 export const SAFARI_SHOP_CATALOG: Array<{
@@ -140,53 +76,14 @@ export const SAFARI_SHOP_CATALOG: Array<{
   requiresUpgradeId?: HubUpgradeId;
   descZh: string;
 }> = [
-  {
-    id: 'safari',
-    nameZh: '原野球',
-    spriteKey: 'pokeball',
-    price: 150,
-    bundleQty: 5,
-    bundlePrice: 650,
-    catchMult: 1.0,
-    descZh: '基础捕获 1.0×',
-  },
-  {
-    id: 'great',
-    nameZh: '超级球',
-    spriteKey: 'greatball',
-    price: 400,
-    catchMult: 1.6,
-    requiresDistrictId: 'marts',
-    descZh: '捕获 1.6×（建商店区解锁）',
-  },
-  {
-    id: 'ultra',
-    nameZh: '高级球',
-    spriteKey: 'ultraball',
-    price: 850,
-    catchMult: 2.3,
-    requiresUpgradeId: 'town_marts_pokeballs',
-    descZh: '捕获 2.3×（建精灵球专柜解锁）',
-  },
-  {
-    id: 'master',
-    nameZh: '大师球',
-    spriteKey: 'masterball',
-    price: 8000,
-    catchMult: 100,
-    requiresUpgradeId: 'hub_safari_legends',
-    descZh: '100% 必中必收（建传说洞窟解锁）',
-  },
-  {
-    id: 'razz',
-    nameZh: '蔓莓果',
-    spriteKey: 'sitrusberry',
-    price: 250,
-    catchMult: 1.2,
-    descZh: '引诱停步 5 秒，捕获 +20%',
-  },
+  { id: 'safari', nameZh: '原野球', spriteKey: 'pokeball', price: 150, bundleQty: 5, bundlePrice: 650, catchMult: 1.0, descZh: '基础捕获 1.0×' },
+  { id: 'great', nameZh: '超级球', spriteKey: 'greatball', price: 400, catchMult: 1.6, requiresDistrictId: 'marts', descZh: '捕获 1.6×（建商店区解锁）' },
+  { id: 'ultra', nameZh: '高级球', spriteKey: 'ultraball', price: 850, catchMult: 2.3, requiresUpgradeId: 'town_marts_pokeballs', descZh: '捕获 2.3×（建精灵球专柜解锁）' },
+  { id: 'master', nameZh: '大师球', spriteKey: 'masterball', price: 8000, catchMult: 100, requiresUpgradeId: 'hub_safari_legends', descZh: '100% 必中必收（建传说洞窟解锁）' },
+  { id: 'razz', nameZh: '蔓莓果', spriteKey: 'sitrusberry', price: 250, catchMult: 1.2, descZh: '引诱停步 5 秒，捕获 +20%' },
 ];
 
+// Kept empty/deprecated in favor of persistent Hub Bag snapshot carry-in (Decision #2)
 export const TOWN_PRERUN_SUPPLIES_CATALOG: Array<{
   id: TownPreRunSupplyId;
   nameZh: string;
@@ -194,53 +91,7 @@ export const TOWN_PRERUN_SUPPLIES_CATALOG: Array<{
   price: number;
   requiresUpgradeId?: HubUpgradeId;
   descZh: string;
-}> = [
-  {
-    id: 'super_potions',
-    nameZh: '好伤药 ×3',
-    spriteKey: 'super-potion',
-    price: 900,
-    descZh: '下局出发背包额外携带好伤药 ×3',
-  },
-  {
-    id: 'quick_balls',
-    nameZh: '先机球 ×3',
-    spriteKey: 'quickball',
-    price: 1200,
-    descZh: '下局出发背包额外携带先机球 ×3',
-  },
-  {
-    id: 'coin_case',
-    nameZh: '冒险硬币盒',
-    spriteKey: 'amuletcoin',
-    price: 2000,
-    descZh: '下局出发额外获得 +₽1,500 局内启动资金',
-  },
-  {
-    id: 'random_held',
-    nameZh: '携带物补给箱',
-    spriteKey: 'leftovers',
-    price: 2500,
-    requiresUpgradeId: 'town_marts_held',
-    descZh: '下局出发额外随机获赠 1 件战术携带物',
-  },
-  {
-    id: 'lucky_charm_pack',
-    nameZh: '强运补给包',
-    spriteKey: 'full-restore',
-    price: 3000,
-    requiresUpgradeId: 'hub_marts_stock',
-    descZh: '下局出发额外携带全复药 ×2 与高级球 ×2',
-  },
-  {
-    id: 'training_brace_kit',
-    nameZh: '特训护腕包',
-    spriteKey: 'rare-candy',
-    price: 3500,
-    requiresUpgradeId: 'town_marts_held',
-    descZh: '下局出发额外携带活力碎片 ×2 与 PP全补剂 ×2',
-  },
-];
+}> = [];
 
 export const BAKERY_TREATS_CATALOG: Array<{
   id: BakeryTreatId;
@@ -250,30 +101,9 @@ export const BAKERY_TREATS_CATALOG: Array<{
   moneyCost: number;
   descZh: string;
 }> = [
-  {
-    id: 'cupcake',
-    nameZh: '树果蛋糕',
-    deltaIv: 1,
-    berryCost: 2,
-    moneyCost: 500,
-    descZh: '指定单项 IV +1（上限 31）',
-  },
-  {
-    id: 'pie',
-    nameZh: '树果大派',
-    deltaIv: 5,
-    berryCost: 8,
-    moneyCost: 2000,
-    descZh: '指定单项 IV +5（上限 31）',
-  },
-  {
-    id: 'weaken_tea',
-    nameZh: '清淡果茶',
-    deltaIv: -5,
-    berryCost: 2,
-    moneyCost: 500,
-    descZh: '指定单项 IV -5（压 0 速/0 攻）',
-  },
+  { id: 'cupcake', nameZh: '树果蛋糕', deltaIv: 1, berryCost: 2, moneyCost: 500, descZh: '指定单项 IV +1（上限 31）' },
+  { id: 'pie', nameZh: '树果大派', deltaIv: 5, berryCost: 8, moneyCost: 2000, descZh: '指定单项 IV +5（上限 31）' },
+  { id: 'weaken_tea', nameZh: '清淡果茶', deltaIv: -5, berryCost: 2, moneyCost: 500, descZh: '指定单项 IV -5（压 0 速/0 攻）' },
 ];
 
 export const POKEBLOCK_RECIPES_CATALOG: Array<{
@@ -302,7 +132,7 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
   {
     id: 'town_square',
     nameZh: '城镇广场',
-    descZh: '解锁双打 2v2、高难度、种子、特殊挑战与局外/休息站招式道场。',
+    descZh: '解锁双打 2v2、高难度、种子、特殊挑战、球哥赠球与局外招式教学。',
     defaultUnlocked: true,
     costSupplies: 0,
     costMoney: 0,
@@ -310,7 +140,7 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
   {
     id: 'prof_lab',
     nameZh: '博士实验室',
-    descZh: '解锁 37 种生态图鉴、进阶规则、个体保底与异色研究。',
+    descZh: '解锁 37 种生态图鉴、进阶规则、个体保底与异色/异域研究。',
     defaultUnlocked: true,
     costSupplies: 0,
     costMoney: 0,
@@ -326,7 +156,7 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
   {
     id: 'challenge_frontier',
     nameZh: '挑战前沿',
-    descZh: '首通后免费开辟：逐座建造 4 大对战机制台座与护符祭坛。',
+    descZh: '首通后免费开辟：逐座建造 4 大对战机制台座（超级进化/Z招式/极巨/太晶）。',
     requiresHallOfFame: true,
     unlockConditionZh: '首次通关名人堂后免费建造',
     costSupplies: 0,
@@ -342,7 +172,7 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
   {
     id: 'marts',
     nameZh: '商店区',
-    descZh: '建成享休息站 95 折并开放局外携行补给，含 4 条货架升级线。',
+    descZh: '开放局外商店与永久局外背包（出发快照带入，局后无损恢复！）。',
     costSupplies: 18,
     costMoney: 0,
   },
@@ -358,7 +188,7 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
   {
     id: 'market',
     nameZh: '城镇集市',
-    descZh: '建成出发资金 +₽400 并开放树果摊，含烘焙坊、薄荷特性铺与冒险银行。',
+    descZh: '开放树果摊、烘焙坊、薄荷特性铺与冒险银行（可购永久复用的硬币盒）。',
     requiresDistrictId: 'marts',
     unlockConditionZh: '需先建造「商店区」',
     costSupplies: 18,
@@ -367,7 +197,7 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
 ];
 
 export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
-  // Town Square — Stage 1/2/4
+  // Town Square
   {
     id: 'town_square_school',
     districtId: 'town_square',
@@ -400,8 +230,8 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     branchZh: '招式教学线',
     tier: 1,
     areaZh: '城镇广场',
-    nameZh: '招式回忆师',
-    descZh: '开放局外招式道场（₽1200 定制搭档起手招）及休息站招式回忆（₽800）。',
+    nameZh: '招式教学道场',
+    descZh: '开放局外蛋招式与教学招式定制道场（升级回忆在队伍内免费可用）。',
     costSupplies: 8,
     costMoney: 0,
   },
@@ -415,7 +245,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '博士实验室',
     nameZh: '生态图鉴仪',
-    descZh: '在冒险规则中解锁 37 种生态图鉴池切换与突破上限/努力值开关。',
+    descZh: '在冒险规则中解锁 37 种生态图鉴池切换与突破上限/努力值/裸包开局开关。',
     costSupplies: 8,
     costMoney: 0,
   },
@@ -456,7 +286,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     costMoney: 0,
   },
 
-  // Safari Zone — 3 rich branches: Capacity Expand, Radar & Legends Cave
+  // Safari Zone
   {
     id: 'hub_safari_expand',
     districtId: 'safari_zone',
@@ -494,7 +324,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     costMoney: 0,
   },
 
-  // Challenge Frontier — Tiered Plan A 4 pedestals + 2-tier Charm Altar (107◈ endgame arc)
+  // Challenge Frontier — Plan A 4 Gimmick Pedestals ONLY (No Hub Charm/Curse Altar!)
   {
     id: 'frontier_gimmick_mega',
     districtId: 'challenge_frontier',
@@ -503,7 +333,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '挑战前沿',
     nameZh: '超级进化台座',
-    descZh: '我方解锁超级进化与休息站超级石货架（纯我方正向；开放敌方机制高赏金开关）。',
+    descZh: '我方解锁超级进化/原始回归与对战站超级石货架（开放敌方机制高赏金开关）。',
     costSupplies: 15,
     costMoney: 0,
   },
@@ -515,7 +345,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '挑战前沿',
     nameZh: 'Z 招式台座',
-    descZh: '我方解锁 Z 招式与休息站 Z 纯晶货架（纯我方正向）。',
+    descZh: '我方解锁 Z 招式与对战站 18 属性/16 专属 Z 纯晶货架。',
     costSupplies: 18,
     costMoney: 0,
   },
@@ -527,7 +357,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '挑战前沿',
     nameZh: '极巨化台座',
-    descZh: '我方解锁极巨化与休息站极巨汤货架（纯我方正向）。',
+    descZh: '我方解锁极巨/超极巨化与对战站极巨菇货架。',
     costSupplies: 20,
     costMoney: 0,
   },
@@ -539,37 +369,12 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '挑战前沿',
     nameZh: '太晶化台座',
-    descZh: '我方解锁太晶化与休息站太晶碎块货架（纯我方正向）。',
+    descZh: '我方解锁太晶化与对战站 18 属性+星晶太晶碎块货架。',
     costSupplies: 22,
     costMoney: 0,
   },
-  {
-    id: 'hub_challenge_frontier',
-    districtId: 'challenge_frontier',
-    branchId: 'altar',
-    branchZh: '护符祭坛线',
-    tier: 1,
-    areaZh: '挑战前沿',
-    nameZh: '护符祭坛 Lv.1',
-    descZh: '开局可装配护符上限由 1 枚提升至 2 枚。',
-    costSupplies: 12,
-    costMoney: 0,
-  },
-  {
-    id: 'hub_challenge_frontier_plus',
-    districtId: 'challenge_frontier',
-    branchId: 'altar',
-    branchZh: '护符祭坛线',
-    tier: 2,
-    areaZh: '挑战前沿',
-    nameZh: '护符祭坛 Lv.2',
-    descZh: '开局可装配护符上限提升至满级 3 枚。',
-    costSupplies: 20,
-    costMoney: 0,
-    requiresUpgradeId: 'hub_challenge_frontier',
-  },
 
-  // Marts — 4 GBA-faithful Reststop shelf branches
+  // Marts — Authentic GBA Hub Mart branches (expand permanent Hub Bag shopping; never lock in-run Reststops!)
   {
     id: 'hub_marts_stock',
     districtId: 'marts',
@@ -577,8 +382,8 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     branchZh: '综合百货线',
     tier: 1,
     areaZh: '商店区',
-    nameZh: '综合商店扩容',
-    descZh: '解锁休息站全复药/活力碎片/PP补剂与全商品 9 折，出发赠超级球 ×2。',
+    nameZh: '局外药品扩容',
+    descZh: '局外商店上架全满药、全复药、活力碎片/块、PP补剂与全商店 9 折。',
     costSupplies: 6,
     costMoney: 0,
   },
@@ -589,8 +394,8 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     branchZh: '精灵球专柜线',
     tier: 1,
     areaZh: '商店区',
-    nameZh: '精灵球专柜',
-    descZh: '解锁休息站特殊球货架与原野区高级球（₽850）购买权限。',
+    nameZh: '局外球专柜',
+    descZh: '局外商店上架超级球、高级球及捕网/巢穴/重复/治愈等特色球；原野开放高级球。',
     costSupplies: 6,
     costMoney: 0,
   },
@@ -601,8 +406,8 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     branchZh: '精灵球专柜线',
     tier: 2,
     areaZh: '商店区',
-    nameZh: '捕猎大师专柜',
-    descZh: '局内野生捕获率永久 +15%，且每次出发附赠高级球 ×2、先机球 ×1。',
+    nameZh: '全品类球柜',
+    descZh: '局外商店上架先机/黑暗/计时/究极球（及成就解锁的大师球），野生捕获率 +15%。',
     costSupplies: 10,
     costMoney: 0,
     requiresUpgradeId: 'town_marts_pokeballs',
@@ -614,8 +419,8 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     branchZh: '招式机专柜线',
     tier: 1,
     areaZh: '商店区',
-    nameZh: '招式机专柜',
-    descZh: '解锁休息站基础招式学习器（TM）货架。',
+    nameZh: '局外招式机柜',
+    descZh: '局外商店上架基础/进阶永久可复用 TM，购入局外背包每局自动携带。',
     costSupplies: 6,
     costMoney: 0,
   },
@@ -626,26 +431,39 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     branchZh: '招式机专柜线',
     tier: 2,
     areaZh: '商店区',
-    nameZh: '高阶招式机',
-    descZh: '休息站招式机货架扩容，上架全部高威力招式学习器。',
+    nameZh: '全套永久 TM',
+    descZh: '局外招式机专柜解锁全部 50 张永久可复用 TM。',
     costSupplies: 10,
     costMoney: 0,
     requiresUpgradeId: 'town_marts_tms',
   },
   {
+    id: 'town_marts_enhancers',
+    districtId: 'marts',
+    branchId: 'held',
+    branchZh: '行商专柜线',
+    tier: 1,
+    areaZh: '商店区',
+    nameZh: '局外进化强化铺',
+    descZh: '局外商店上架全套独立进化石、连接绳、三地区遗物与 X 战斗强化道具。',
+    costSupplies: 6,
+    costMoney: 0,
+  },
+  {
     id: 'town_marts_held',
     districtId: 'marts',
     branchId: 'held',
-    branchZh: '携带物行商线',
-    tier: 1,
+    branchZh: '行商专柜线',
+    tier: 2,
     areaZh: '商店区',
-    nameZh: '携带物行商',
-    descZh: '解锁休息站战术携带物货架、出发携行箱及出发随机赠 1 件携带物。',
-    costSupplies: 8,
+    nameZh: '局外携带物行商',
+    descZh: '局外商店上架全部战术携带物与大师/成就解锁的专属 Mega 石/Z 纯晶/神兽道具（可装备给搭档！）。',
+    costSupplies: 10,
     costMoney: 0,
+    requiresUpgradeId: 'town_marts_enhancers',
   },
 
-  // Berry Field — Brewing Flask (1 -> 2 -> 3 max) & Harvest Yield (3 -> 6 -> 10)
+  // Berry Field
   {
     id: 'town_berry_flask',
     districtId: 'berry_field',
@@ -654,7 +472,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '树果田',
     nameZh: '疗伤水壶',
-    descZh: '解锁随身疗伤水壶（每阶段 1 次全队满血回 PP，休息站补满）。',
+    descZh: '解锁随身疗伤水壶（每阶段 1 次全队满血回 PP，护士处补满）。',
     costSupplies: 6,
     costMoney: 0,
   },
@@ -692,7 +510,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '树果田',
     nameZh: '丰收树果田',
-    descZh: '树果田每轮成熟产量提升至 6 颗（最多叠存 30 颗），出发赠木子果 ×1。',
+    descZh: '树果田每轮成熟产量提升至 6 颗（最多叠存 30 颗），路线树果树产量 +2。',
     costSupplies: 6,
     costMoney: 0,
   },
@@ -704,13 +522,13 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 2,
     areaZh: '树果田',
     nameZh: '黄金果园',
-    descZh: '树果田每轮成熟产量提升至 10 颗（最多叠存 50 颗），出发赠文柚果 ×2。',
+    descZh: '树果田每轮成熟产量提升至 10 颗（最多叠存 50 颗），路线树果树产量 +4。',
     costSupplies: 10,
     costMoney: 0,
     requiresUpgradeId: 'town_berry_harvest',
   },
 
-  // Daycare (building Daycare directly unlocks 2-partner Singles opening!)
+  // Daycare
   {
     id: 'town_daycare_exp',
     districtId: 'daycare',
@@ -719,7 +537,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '培育屋',
     nameZh: '培育屋成长同步',
-    descZh: '每局打通 ≥3 道馆（或通关）获 1 次免费特训次数，为电脑伙伴随机/指定单项 IV +2。',
+    descZh: '每局打通 ≥3 道馆获 1 次免费特训次数，为电脑搭档指定单项 IV +2。',
     costSupplies: 10,
     costMoney: 0,
   },
@@ -731,7 +549,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '培育屋',
     nameZh: '培育屋无线电话',
-    descZh: '在休息站开放无线电话服务（每次 ₽1200 远程召唤 1 只电脑伙伴入队，继承定制配招）。',
+    descZh: '在培育休息站开放无线电话（每次 ₽1200 远程召唤 1 只电脑搭档入队）。',
     costSupplies: 10,
     costMoney: 0,
   },
@@ -748,7 +566,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     costMoney: 0,
   },
 
-  // Market — Clean 3-branch Gold-powered out-of-run Cultivation & Bank Center
+  // Market
   {
     id: 'town_market_bakery',
     districtId: 'market',
@@ -769,7 +587,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '城镇集市',
     nameZh: '薄荷特性铺',
-    descZh: '开放局外薄荷改性格(₽1500)、特性胶囊(₽2000)/膏药(₽4500)及休息站薄荷货架。',
+    descZh: '开放局外薄荷改性格(₽1500)、特性胶囊(₽6000)与特性膏药(₽7000)。',
     costSupplies: 8,
     costMoney: 0,
   },
@@ -781,7 +599,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '城镇集市',
     nameZh: '冒险基金银行',
-    descZh: '出发资金再 +₽600，击败每关 Boss 按局内现金派息 10%（上限 ₽800）；满建后可 ◈1 兑 ₽400。',
+    descZh: '出售永久复用的小/大硬币盒（每局自动兑换启动资金）；Boss 派息 10%；满建后 ◈1 兑 ₽400。',
     costSupplies: 8,
     costMoney: 0,
   },
@@ -802,7 +620,6 @@ export function getTownDistrictById(id: string): TownDistrictDefinition | undefi
   return TOWN_DISTRICTS_CATALOG.find((d) => d.id === id);
 }
 
-/** True when the district itself has already been built and is ready to use */
 export function isTownDistrictUnlocked(
   districts: TownDistrictId[] | undefined,
   upgrades: HubUpgradeId[] | undefined,
@@ -844,10 +661,9 @@ export function hasHubUpgrade(upgrades: HubUpgradeId[] | undefined, id: HubUpgra
   return Boolean(upgrades?.includes(id));
 }
 
-export function getMaxStartCharms(upgrades: HubUpgradeId[] | undefined): number {
-  if (hasHubUpgrade(upgrades, 'hub_challenge_frontier_plus')) return 3;
-  if (hasHubUpgrade(upgrades, 'hub_challenge_frontier')) return 2;
-  return 1;
+/** Out-of-run Hub Charms are disabled (Decision #3); always returns 0 */
+export function getMaxStartCharms(_upgrades: HubUpgradeId[] | undefined): number {
+  return 0;
 }
 
 export function getMaxStartPartners(
@@ -881,6 +697,12 @@ export function getWildCaptureBonusMult(upgrades: HubUpgradeId[] | undefined): n
 
 export function getWildIvFloorBonus(upgrades: HubUpgradeId[] | undefined): number {
   return hasHubUpgrade(upgrades, 'town_lab_starter_iv') ? 4 : 0;
+}
+
+export function getRouteBerryTreeYield(upgrades: HubUpgradeId[] | undefined): number {
+  if (hasHubUpgrade(upgrades, 'town_berry_harvest_plus')) return 5;
+  if (hasHubUpgrade(upgrades, 'town_berry_harvest')) return 3;
+  return 1;
 }
 
 export function isAllTownMaxed(
@@ -936,11 +758,15 @@ export function getHubShopDiscount(
 
 export function getHubStartMoneyBonus(
   districts: TownDistrictId[] | undefined,
-  upgrades: HubUpgradeId[] | undefined
+  upgrades: HubUpgradeId[] | undefined,
+  coinCases?: { small: number; large: number }
 ): number {
   let bonus = 0;
+  if (coinCases) {
+    bonus += Math.max(0, coinCases.small) * SMALL_COIN_CASE_VALUE;
+    bonus += Math.max(0, coinCases.large) * LARGE_COIN_CASE_VALUE;
+  }
   if (isTownDistrictUnlocked(districts, upgrades, 'market')) bonus += 400;
-  if (hasHubUpgrade(upgrades, 'hub_market_bank')) bonus += 600;
   return bonus;
 }
 
@@ -967,15 +793,18 @@ export function getBerryYieldPerRound(
   return 0;
 }
 
+/**
+ * Decision #2: In-run Reststop shelves are purely Stage-driven (NEVER locked by Hub Mart upgrades!).
+ */
 export function getReststopShelfUnlocks(upgrades: HubUpgradeId[] | undefined): ReststopShelfUnlocks {
   return {
-    generalStock: hasHubUpgrade(upgrades, 'hub_marts_stock'),
-    specialBalls: hasHubUpgrade(upgrades, 'town_marts_pokeballs') || hasHubUpgrade(upgrades, 'town_marts_pokeballs_plus'),
-    tms: hasHubUpgrade(upgrades, 'town_marts_tms') || hasHubUpgrade(upgrades, 'town_marts_tms_plus'),
-    highTms: hasHubUpgrade(upgrades, 'town_marts_tms_plus'),
-    heldItems: hasHubUpgrade(upgrades, 'town_marts_held'),
-    mints: hasHubUpgrade(upgrades, 'town_market_treats'),
-    moveRelearner: hasHubUpgrade(upgrades, 'hub_move_relearner'),
+    generalStock: true,
+    specialBalls: true,
+    tms: true,
+    highTms: true,
+    heldItems: true,
+    mints: true,
+    moveRelearner: true, // Free anywhere in Party Menu
     daycarePhone: hasHubUpgrade(upgrades, 'hub_daycare_phone'),
   };
 }

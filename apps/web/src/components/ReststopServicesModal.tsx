@@ -1,14 +1,18 @@
 import { useMemo, useState } from 'react';
-import { getDexSpeciesById, getMonRelearnableMoves } from '@rogue/battle-adapter';
+import { getDexSpeciesById, getSpeciesTutorMoves } from '@rogue/battle-adapter';
 import { getCategoryZh, getMoveZh, getSpeciesZh, getTypeZh } from '@rogue/assets';
 import {
+  EVO_ITEMS_CATALOG,
   getMaxPartySize,
+  getShopPriceMultiplier,
   hasHubUpgrade,
+  NON_BERRY_HELD_ITEMS,
   RESTSTOP_DAYCARE_PHONE_PRICE,
-  RESTSTOP_MOVE_RELEARNER_PRICE,
+  TM_CATALOG,
 } from '@rogue/core';
 import type { PlayerProfile, RunState } from '@rogue/shared';
-import { BookOpen, PhoneCall, X } from 'lucide-react';
+import { BookOpen, Package, PhoneCall, Trash2, X } from 'lucide-react';
+import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
@@ -17,6 +21,7 @@ interface ReststopServicesModalProps {
   profile: PlayerProfile;
   run: RunState;
   nodeId: string;
+  reststopSubType?: string;
   allowPhone?: boolean;
   onRunUpdated: (run: RunState) => void;
   onClose: () => void;
@@ -26,17 +31,27 @@ export function ReststopServicesModal({
   profile,
   run,
   nodeId,
+  reststopSubType = 'FULL',
   allowPhone = true,
   onRunUpdated,
   onClose,
 }: ReststopServicesModalProps) {
-  const phoneUnlocked = allowPhone && hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_phone');
-  const relearnUnlocked = hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner');
-  const [tab, setTab] = useState<'phone' | 'relearn'>(phoneUnlocked ? 'phone' : 'relearn');
+  const isDaycare = reststopSubType === 'DAYCARE' || reststopSubType === 'FULL';
+  const isBattle = reststopSubType === 'BATTLE' || reststopSubType === 'FULL';
+  const phoneUnlocked = allowPhone && isDaycare && hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_phone');
+  const courierAvailable = isDaycare;
+  const tutorAvailable = isBattle;
+
+  const availableTabs: Array<{ id: 'tutor' | 'phone' | 'courier'; label: string; activeTone: 'cyan' | 'emerald' | 'gold' }> = [];
+  if (tutorAvailable) availableTabs.push({ id: 'tutor', label: '蛋/教学·忘招', activeTone: 'cyan' });
+  if (courierAvailable) availableTabs.push({ id: 'courier', label: '道具快递', activeTone: 'gold' });
+  if (phoneUnlocked) availableTabs.push({ id: 'phone', label: '培育屋电话', activeTone: 'emerald' });
+
+  const [tab, setTab] = useState<'tutor' | 'phone' | 'courier'>(availableTabs[0]?.id ?? 'tutor');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Daycare Phone state (unlocked via Town Daycare upgrade, remains paid in-run)
+  // Daycare Phone state
   const [replaceUid, setReplaceUid] = useState<string>('');
   const [safariQuery, setSafariQuery] = useState('');
   const phoneUsed = Boolean(run.daycarePhoneUsedNodes?.includes(nodeId));
@@ -70,15 +85,43 @@ export function ReststopServicesModal({
       : safariChoices;
   }, [safariChoices, safariQuery]);
 
-  // Move Relearner state (unlocked via Town Square Move Tutor upgrade, remains paid in-run)
+  // Special + Egg Move Tutor & Move Deleter state
   const [selectedMonUid, setSelectedMonUid] = useState<string>(run.party[0]?.uid ?? '');
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number>(0);
-  const relearnCost = RESTSTOP_MOVE_RELEARNER_PRICE;
   const activeMon = run.party.find((m) => m.uid === selectedMonUid) ?? run.party[0];
-  const relearnableMoves = useMemo(
-    () => (activeMon ? getMonRelearnableMoves(activeMon) : []),
+  const priceMult = getShopPriceMultiplier(run.activeCharms, run.activeCurses);
+  const tutorMoves = useMemo(
+    () => (activeMon ? getSpeciesTutorMoves(activeMon) : []),
     [activeMon]
   );
+
+  // Item Courier state (GBA Rogue_Encounter_DayCare full-catalog order delivered at next Reststop)
+  const [courierCat, setCourierCat] = useState<'held_item' | 'evo_item' | 'tm'>('held_item');
+  const courierUsed = Boolean(run.courierOrder || run.courierUsedNodes?.includes(nodeId));
+  const courierItems = useMemo(() => {
+    if (courierCat === 'evo_item') {
+      return EVO_ITEMS_CATALOG.map((e) => ({
+        key: e.id,
+        nameZh: e.nameZh,
+        descZh: e.descZh,
+        price: Math.max(100, Math.round(e.price * priceMult)),
+      }));
+    }
+    if (courierCat === 'tm') {
+      return TM_CATALOG.map((t) => ({
+        key: t.moveId,
+        nameZh: `${t.nameZh} [TM]`,
+        descZh: t.descZh,
+        price: Math.max(100, Math.round(t.price * priceMult)),
+      }));
+    }
+    return NON_BERRY_HELD_ITEMS.slice(0, 32).map((h) => ({
+      key: h.id,
+      nameZh: h.nameZh,
+      descZh: h.descZh,
+      price: Math.max(100, Math.round(h.price * priceMult)),
+    }));
+  }, [courierCat, priceMult]);
 
   const handleCallDaycare = async (speciesId: string) => {
     if (busy || phoneUsed) return;
@@ -107,12 +150,12 @@ export function ReststopServicesModal({
     }
   };
 
-  const handleRelearn = async (moveId: string) => {
+  const handleTutorLearn = async (moveId: string) => {
     if (busy || !activeMon) return;
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/runs/${profile.id}/relearn-move`, {
+      const res = await fetch(`/api/runs/${profile.id}/tutor-move`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -123,12 +166,57 @@ export function ReststopServicesModal({
       });
       const data = (await res.json()) as { run?: RunState; error?: string };
       if (!res.ok || !data.run) {
-        setFeedback(data.error || '招式回忆失败');
+        setFeedback(data.error || '教学失败');
         return;
       }
       battleAudio.playHeal();
       onRunUpdated(data.run);
-      setFeedback(`已回忆「${getMoveZh(moveId, moveId)}」`);
+      setFeedback(`已学会「${getMoveZh(moveId, moveId)}」`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteMove = async (slotIndex: number) => {
+    if (busy || !activeMon || activeMon.moves.length <= 1) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/runs/${profile.id}/delete-move`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ monUid: activeMon.uid, slotIndex }),
+      });
+      const data = (await res.json()) as { run?: RunState; error?: string };
+      if (!res.ok || !data.run) {
+        setFeedback(data.error || '忘招失败');
+        return;
+      }
+      onRunUpdated(data.run);
+      setFeedback('已遗忘该招式');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCourierOrder = async (itemKey: string) => {
+    if (busy || courierUsed) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/runs/${profile.id}/courier-order`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nodeId, category: courierCat, itemKey }),
+      });
+      const data = (await res.json()) as { run?: RunState; order?: { nameZh: string }; error?: string };
+      if (!res.ok || !data.run) {
+        setFeedback(data.error || '下单失败');
+        return;
+      }
+      battleAudio.playCaptureSuccess();
+      onRunUpdated(data.run);
+      setFeedback(`已订购「${data.order?.nameZh ?? itemKey}」，下个休息站自动签收！`);
     } finally {
       setBusy(false);
     }
@@ -157,7 +245,7 @@ export function ReststopServicesModal({
           </button>
         </div>
 
-        {phoneUnlocked && relearnUnlocked && (
+        {availableTabs.length > 1 && (
           <WfSegment
             size="sm"
             value={tab}
@@ -165,10 +253,7 @@ export function ReststopServicesModal({
               setTab(v);
               setFeedback(null);
             }}
-            options={[
-              { id: 'phone', label: '培育屋电话', activeTone: 'emerald' },
-              { id: 'relearn', label: '招式回忆', activeTone: 'cyan' },
-            ]}
+            options={availableTabs}
             className="mb-2.5"
           />
         )}
@@ -179,18 +264,14 @@ export function ReststopServicesModal({
           </div>
         )}
 
-        {tab === 'phone' ? (
+        {tab === 'phone' && (
           <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto">
             <div className="flex items-center justify-between text-[11px] font-bold text-[var(--wf-ink-muted)]">
               <span className="flex items-center gap-1">
                 <PhoneCall className="h-3.5 w-3.5 text-[#14998c]" />
                 {phoneUsed ? '本站已使用' : `召唤 Lv.${Math.max(5, run.levelCap - 5)}`}
               </span>
-              {!phoneUsed && (
-                <span className="font-pixel-num font-black text-[#e0760c]">
-                  ₽{phoneCost}
-                </span>
-              )}
+              {!phoneUsed && <span className="font-pixel-num font-black text-[#e0760c]">₽{phoneCost}</span>}
             </div>
 
             {partyFull && !phoneUsed && (
@@ -225,45 +306,86 @@ export function ReststopServicesModal({
               />
             )}
 
-            {filteredSafariChoices.length === 0 ? (
-              <div className="py-6 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                暂无可召唤搭档
-              </div>
-            ) : (
-              <div className="grid grid-cols-3 gap-2 pb-2">
-                {filteredSafariChoices.map((sp) => (
-                  <button
-                    key={sp.id}
-                    type="button"
-                    disabled={phoneUsed || busy || (partyFull && !replaceUid) || run.money < phoneCost}
-                    onClick={() => handleCallDaycare(sp.id)}
-                    className="flex w-full min-w-0 flex-col items-center rounded-xl bg-[var(--wf-bg-card)] p-2 text-center active:scale-95 disabled:opacity-40"
-                  >
-                    <PokemonSprite
-                      speciesId={sp.id}
-                      dexNum={sp.dexNum || undefined}
-                      shiny={sp.shiny}
-                      variant="gen5"
-                      className="h-12 w-12"
-                    />
-                    <span className="mt-1 w-full truncate text-[11px] font-black text-[var(--wf-ink)]">
-                      {sp.shiny ? '★' : ''}
-                      {sp.zhName}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
+            <div className="grid grid-cols-3 gap-2 pb-2">
+              {filteredSafariChoices.map((sp) => (
+                <button
+                  key={sp.id}
+                  type="button"
+                  disabled={phoneUsed || busy || (partyFull && !replaceUid) || run.money < phoneCost}
+                  onClick={() => handleCallDaycare(sp.id)}
+                  className="flex w-full min-w-0 flex-col items-center rounded-xl bg-[var(--wf-bg-card)] p-2 text-center active:scale-95 disabled:opacity-40"
+                >
+                  <PokemonSprite
+                    speciesId={sp.id}
+                    dexNum={sp.dexNum || undefined}
+                    shiny={sp.shiny}
+                    variant="gen5"
+                    className="h-12 w-12"
+                  />
+                  <span className="mt-1 w-full truncate text-[11px] font-black text-[var(--wf-ink)]">
+                    {sp.shiny ? '★' : ''}
+                    {sp.zhName}
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
-        ) : (
+        )}
+
+        {tab === 'courier' && (
+          <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto">
+            <div className="flex items-center justify-between text-[11px] font-bold text-[var(--wf-ink-muted)]">
+              <span className="flex items-center gap-1">
+                <Package className="h-3.5 w-3.5 text-[#e0760c]" />
+                {run.courierOrder
+                  ? `待派送：${run.courierOrder.nameZh}（下站签收）`
+                  : courierUsed
+                    ? '本站已订购'
+                    : '全目录订购，下个休息站自动签收'}
+              </span>
+            </div>
+
+            <WfSegment
+              size="sm"
+              value={courierCat}
+              onChange={setCourierCat}
+              options={[
+                { id: 'held_item', label: '携带物', activeTone: 'gold' },
+                { id: 'evo_item', label: '进化石', activeTone: 'emerald' },
+                { id: 'tm', label: '永久TM', activeTone: 'cyan' },
+              ]}
+            />
+
+            <div className="divide-y divide-[var(--wf-border-card)] pb-2">
+              {courierItems.map((it) => (
+                <div key={it.key} className="flex items-center justify-between gap-2 py-2 first:pt-0">
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <ItemSprite itemKey={courierCat === 'tm' ? 'tm-normal' : it.key} className="h-6 w-6 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-black text-[var(--wf-ink)]">{it.nameZh}</div>
+                      <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">{it.descZh}</div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy || courierUsed || run.money < it.price}
+                    onClick={() => handleCourierOrder(it.key)}
+                    className="wf-btn wf-btn-gold h-8 shrink-0 !rounded-lg px-2.5 text-[11px]"
+                  >
+                    ₽{it.price}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {tab === 'tutor' && (
           <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto">
             <div className="flex items-center justify-between text-[11px] font-bold text-[var(--wf-ink-muted)]">
               <span className="flex items-center gap-1">
                 <BookOpen className="h-3.5 w-3.5 text-[#0284c7]" />
-                升级表招式
-              </span>
-              <span className="font-pixel-num font-black text-[#e0760c]">
-                ₽{relearnCost}
+                蛋招式 / 特殊教学 · 点垃圾桶可忘招
               </span>
             </div>
 
@@ -287,58 +409,76 @@ export function ReststopServicesModal({
               ))}
             </div>
 
-            {activeMon && activeMon.moves.length >= 4 && (
+            {activeMon && (
               <div>
-                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">替换槽位</div>
+                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">当前配招（点选替换位 / 右侧忘招）</div>
                 <div className="mt-1 grid grid-cols-2 gap-1.5">
                   {activeMon.moves.map((mv, idx) => (
-                    <button
+                    <div
                       key={mv.id + idx}
-                      type="button"
-                      onClick={() => setSelectedSlotIdx(idx)}
-                      className={`rounded-lg px-2 py-1.5 text-left text-[11px] font-black transition ${
+                      className={`flex items-center justify-between rounded-lg px-2 py-1 text-[11px] font-black transition ${
                         selectedSlotIdx === idx
                           ? 'bg-[#e6faf7] text-[#128a7e] ring-2 ring-[#1fc3b3]'
                           : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
                       }`}
                     >
-                      {getMoveZh(mv.id, mv.name)}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSlotIdx(idx)}
+                        className="min-w-0 flex-1 truncate text-left"
+                      >
+                        {getMoveZh(mv.id, mv.name)}
+                      </button>
+                      {activeMon.moves.length > 1 && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleDeleteMove(idx)}
+                          className="ml-1 text-rose-500 hover:text-rose-600"
+                          title="遗忘招式"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   ))}
                 </div>
               </div>
             )}
 
             <div className="divide-y divide-[var(--wf-border-card)] pb-2">
-              {relearnableMoves.length === 0 ? (
+              {tutorMoves.length === 0 ? (
                 <div className="py-6 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                  暂无可回忆招式
+                  暂无可教学的蛋/特殊招式（升级招式请在「整备」免费回忆）
                 </div>
               ) : (
-                relearnableMoves.map((mv) => (
-                  <div
-                    key={mv.id}
-                    className="flex items-center justify-between gap-2 py-2 first:pt-0"
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate text-xs font-black text-[var(--wf-ink)]">
-                        {getMoveZh(mv.id, mv.name)}
+                tutorMoves.map((mv) => {
+                  const cost = Math.max(100, Math.round(mv.price * priceMult));
+                  return (
+                    <div key={mv.id} className="flex items-center justify-between gap-2 py-2 first:pt-0">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
+                          <span className="truncate">{getMoveZh(mv.id, mv.name)}</span>
+                          <span className="rounded bg-[#0284c7]/15 px-1 text-[9px] font-black text-[#0284c7]">
+                            {mv.source === 'egg' ? '蛋招' : '教学'}
+                          </span>
+                        </div>
+                        <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                          {getTypeZh(mv.type)} · {getCategoryZh(mv.category)}{' '}
+                          {mv.basePower > 0 ? `威 ${mv.basePower}` : ''} · PP {mv.maxPp}
+                        </div>
                       </div>
-                      <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                        {getTypeZh(mv.type)} · {getCategoryZh(mv.category)}{' '}
-                        {mv.basePower > 0 ? `威 ${mv.basePower}` : ''} · PP {mv.maxPp}
-                      </div>
+                      <button
+                        type="button"
+                        disabled={busy || run.money < cost}
+                        onClick={() => handleTutorLearn(mv.id)}
+                        className="wf-btn wf-btn-cyan h-8 shrink-0 !rounded-lg px-3 text-[11px]"
+                      >
+                        ₽{cost}
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      disabled={busy || run.money < relearnCost}
-                      onClick={() => handleRelearn(mv.id)}
-                      className="wf-btn wf-btn-cyan h-8 shrink-0 !rounded-lg px-3 text-[11px]"
-                    >
-                      ₽{relearnCost}
-                    </button>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>

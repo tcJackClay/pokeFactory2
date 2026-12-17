@@ -14,6 +14,9 @@ import {
 import {
   applyExpGain,
   calcMaxHp,
+  calculateTutorMovePrice,
+  canSpeciesLearnMove,
+  changeRogueMonForm,
   createEncounterRng,
   createRogueMon,
   createRunLegendaryPlan,
@@ -29,7 +32,9 @@ import {
   getBaseEggSpeciesId,
   getDexMoveSummary,
   getDexSpeciesById,
+  getItemEvolutionsForMon,
   getMonRelearnableMoves,
+  getSpeciesTutorMoves,
   isLegendaryOrMythicalSpecies,
   learnOrReplaceMove,
   makeMoveSlot,
@@ -39,10 +44,12 @@ import {
 import {
   advanceLevelOffsetAfterBattle,
   BAKERY_TREATS_CATALOG,
+  BERRY_HELD_ITEMS,
   BERRY_MAX_PENDING_ROUNDS,
   BREEDER_EGG_GYMS_REQUIRED,
   BREEDER_EGG_NORMAL_PRICE,
   BREEDER_EGG_RARE_PRICE,
+  buildHubMartCatalog,
   buildReststopShopItems,
   calculatePostRunHubRewards,
   calculateRunScore,
@@ -51,21 +58,28 @@ import {
   CHARMS_CATALOG,
   computeNextStageLevelOffset,
   computeQuestRewards,
+  createEmptyHubBag,
   createInitialRunBag,
+  createRunBagFromHubSnapshot,
   createRunSchedule,
   CURSES_CATALOG,
   evaluateQuestUnlocks,
+  EVO_ITEMS_CATALOG,
   EXPAND_PRERUN_SLOTS_PRICE,
+  FORM_CHANGE_ITEMS_CATALOG,
   generateStagePath,
   getBerryYieldPerRound,
   getCampaignById,
   getCharacterCardById,
+  getCharmCurseMeta,
+  getEvoItemMeta,
   getHeldItemMeta,
   getHubShopDiscount,
   getHubStartMoneyBonus,
   getHubUpgradeById,
   getInitialLevelOffset,
   getLevelCapForStage,
+  getMasteryUnlockItemsForSpecies,
   getMaxFlaskCharges,
   getMaxPartySize,
   getMaxPreRunSupplies,
@@ -73,15 +87,19 @@ import {
   getMaxStartPartners,
   getMegaStoneForSpecies,
   getReststopShelfUnlocks,
+  getRouteBerryTreeYield,
   getSafariMaxRoamers,
   getSafariNormalPoolLimit,
   getSelectableNodeIds,
   getShopPriceMultiplier,
   getSoftLevelCap,
+  getTmOrTrMeta,
   getTownDistrictStatus,
   getTownDistrictById,
   getUnlockedGimmicks,
   getWildCaptureBonusMult,
+  getWildCountCharmDelta,
+  getWildIvCharmDelta,
   getWildIvFloorBonus,
   getZCrystalForType,
   GMAX_CAPABLE_SPECIES,
@@ -91,6 +109,10 @@ import {
   HELD_ITEMS_CATALOG,
   HUB_UPGRADES_CATALOG,
   pickStageHeldItem,
+  RESTSTOP_SHOP_ITEMS,
+  rollDarkDealOffering,
+  rollRandomInRunCurse,
+  rollRunTrPool,
   isAllTownMaxed,
   isCampaignsUnlocked,
   isDoublesUnlocked,
@@ -141,6 +163,7 @@ import {
   type HubUpgradeId,
   type LearnMoveRequest,
   type PlayerProfile,
+  type PokeballId,
   type PokeblockKind,
   type RelearnMoveRequest,
   type ReorderPartyRequest,
@@ -949,7 +972,8 @@ function buildLegalDojoMoves(
   type: string;
   category: 'Physical' | 'Special' | 'Status';
   power: number;
-  source: 'level' | 'tm';
+  price: number;
+  source: 'level' | 'tm' | 'egg' | 'tutor';
 }> {
   const seen = new Set<string>();
   const out: Array<{
@@ -958,18 +982,35 @@ function buildLegalDojoMoves(
     type: string;
     category: 'Physical' | 'Special' | 'Status';
     power: number;
-    source: 'level' | 'tm';
+    price: number;
+    source: 'level' | 'tm' | 'egg' | 'tutor';
   }> = [];
 
-  // 1. Early/mid evolution lineage level-up learnset (reqLvl <= 25 & BP <= 75 so Lv.10 starters can't pre-load endgame nukes!)
+  // 1. Authentic GBA Egg & Special Tutor Moves (src/party_menu.c:2024-2050, dynamic Rogue_CalculateMovePrice)
+  const sampleMon = createRogueMon({ speciesId, level: STARTER_MON_LEVEL });
+  sampleMon.moves = [];
+  for (const tm of getSpeciesTutorMoves(sampleMon)) {
+    if (seen.has(tm.id)) continue;
+    seen.add(tm.id);
+    out.push({
+      id: tm.id,
+      nameZh: getMoveZh(tm.id, tm.name),
+      type: tm.type,
+      category: tm.category,
+      power: tm.basePower,
+      price: tm.price,
+      source: tm.source,
+    });
+  }
+
+  // 2. Authentic species level-up moves (up to Lv.35 for starter customization)
   const lineage = getSpeciesLineageIds(speciesId);
   const lineageList = lineage.length > 0 ? lineage : [speciesId];
   for (const spId of lineageList) {
     for (const [reqLvl, rawMoveId] of getSpeciesLevelUpLearnset(spId)) {
-      if (reqLvl > 25) continue;
+      if (reqLvl > 35) continue;
       const m = getDexMoveSummary(rawMoveId);
       if (!m || seen.has(m.id)) continue;
-      if (m.basePower > 75) continue;
       seen.add(m.id);
       out.push({
         id: m.id,
@@ -977,21 +1018,19 @@ function buildLegalDojoMoves(
         type: m.type,
         category: m.category,
         power: m.basePower,
+        price: calculateTutorMovePrice(m.id),
         source: 'level',
       });
     }
   }
 
-  // 2. Compatible Tier-1 TM moves (early/utility TMs only for out-of-run starter prep; Tier 2/3 TMs are earned in-run!)
+  // 3. Compatible TMs via authentic @pkmn/sim learnset (not fake type guessing!)
   if (hasHubUpgrade(hubUpgrades, 'town_marts_tms') || hasHubUpgrade(hubUpgrades, 'town_marts_tms_plus')) {
-    const sp = getDexSpeciesById(speciesId);
-    const spTypes = new Set(sp?.types ?? []);
-    const UNIVERSAL_TM_TYPES = new Set(['Normal', 'Dark', 'Fighting', 'Psychic', 'Ground', 'Rock', 'Ghost']);
     for (const tm of TM_CATALOG) {
-      if (tm.tier > 1) continue;
+      if (seen.has(tm.moveId)) continue;
+      if (!canSpeciesLearnMove(speciesId, tm.moveId)) continue;
       const m = getDexMoveSummary(tm.moveId);
-      if (!m || seen.has(m.id)) continue;
-      if (!spTypes.has(m.type) && !UNIVERSAL_TM_TYPES.has(m.type) && m.category !== 'Status') continue;
+      if (!m) continue;
       seen.add(m.id);
       out.push({
         id: m.id,
@@ -999,6 +1038,7 @@ function buildLegalDojoMoves(
         type: m.type,
         category: m.category,
         power: m.basePower,
+        price: calculateTutorMovePrice(m.id),
         source: 'tm',
       });
     }
@@ -1039,9 +1079,11 @@ app.post<{
   if (!slot) return reply.code(400).send({ error: '无效的招式' });
 
   const legalMoves = buildLegalDojoMoves(target.speciesId, profile.hubUpgrades);
-  if (legalMoves.length > 0 && !legalMoves.some((m) => m.id === slot.id)) {
+  const matchedMove = legalMoves.find((m) => m.id === slot.id);
+  if (legalMoves.length > 0 && !matchedMove) {
     return reply.code(400).send({ error: '该宝可梦无法在道场习得此招式' });
   }
+  const moveCost = matchedMove?.price ?? TOWN_DOJO_MOVE_PRICE;
 
   const baseMon = createRogueMon({ speciesId: target.speciesId, level: STARTER_MON_LEVEL });
   const currentMoves =
@@ -1052,8 +1094,8 @@ app.post<{
   if (currentMoves.includes(slot.id)) {
     return reply.code(400).send({ error: '该宝可梦起手配招已包含此招式' });
   }
-  if (profile.money < TOWN_DOJO_MOVE_PRICE) {
-    return reply.code(400).send({ error: `金币不足（局外招式教学需 ₽${TOWN_DOJO_MOVE_PRICE}）` });
+  if (profile.money < moveCost) {
+    return reply.code(400).send({ error: `金币不足（局外招式教学需 ₽${moveCost}）` });
   }
 
   if (currentMoves.length < 4) {
@@ -1063,41 +1105,140 @@ app.post<{
     currentMoves[idx] = slot.id;
   }
 
-  profile.money -= TOWN_DOJO_MOVE_PRICE;
+  profile.money -= moveCost;
   target.customMoveIds = currentMoves.slice(0, 4);
   store.saveProfile(profile);
   return { ok: true, profile, updatedMon: target };
 });
 
-app.post<{ Params: { id: string }; Body: { supplyId: TownPreRunSupplyId } }>(
-  '/api/profile/:id/town/buy-prerun-supply',
+// ── Decision #2: Persistent Hub Marts + Hub Bag + Partner Held Item Equip + Town Square Ball Guy ──
+app.get<{ Params: { id: string } }>('/api/profile/:id/hub-mart', async (req, reply) => {
+  const profile = store.get(req.params.id);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+  const catalog = buildHubMartCatalog(profile);
+  return {
+    ok: true,
+    catalog,
+    hubBag: profile.hubBag ?? createEmptyHubBag(),
+    unlockedShopItems: profile.unlockedShopItems ?? [],
+  };
+});
+
+app.post<{ Params: { id: string }; Body: { entryId: string; quantity?: number } }>(
+  '/api/profile/:id/hub-mart/buy',
   async (req, reply) => {
     const profile = store.get(req.params.id);
     if (!profile) return reply.code(404).send({ error: 'Profile not found' });
-    if (!isTownDistrictUnlocked(profile.townDistricts, profile.hubUpgrades, 'marts')) {
-      return reply.code(400).send({ error: '请先建造「商店区」' });
+    const catalog = buildHubMartCatalog(profile);
+    const entry = catalog.find((e) => e.id === req.body?.entryId);
+    if (!entry) return reply.code(404).send({ error: '局外商店中未找到该商品（请确认已解锁对应专柜）' });
+
+    const hubBag = profile.hubBag ?? createEmptyHubBag();
+    profile.hubBag = hubBag;
+
+    if (entry.category === 'tm' && hubBag.tms.includes(entry.itemKey)) {
+      return reply.code(400).send({ error: '已拥有该永久招式机（每局自动带入且无限使用）' });
     }
-    const def = TOWN_PRERUN_SUPPLIES_CATALOG.find((s) => s.id === req.body?.supplyId);
-    if (!def) return reply.code(400).send({ error: '未知的出发携行补给' });
-    if (def.requiresUpgradeId && !hasHubUpgrade(profile.hubUpgrades, def.requiresUpgradeId)) {
-      const reqUpg = getHubUpgradeById(def.requiresUpgradeId);
-      return reply.code(400).send({ error: `需先建造「${reqUpg?.nameZh ?? def.requiresUpgradeId}」解锁此补给` });
+    const qty = entry.category === 'tm' ? 1 : Math.max(1, Math.min(20, Math.floor(Number(req.body?.quantity || 1))));
+    const totalCost = entry.price * qty;
+    if (profile.money < totalCost) {
+      return reply.code(400).send({ error: `金币不足（需 ₽${totalCost.toLocaleString()}）` });
     }
-    const maxSlots = getMaxPreRunSupplies(profile.preRunSupplySlotExpanded);
-    const existing = profile.pendingPreRunSupplies ?? [];
-    if (existing.length >= maxSlots) {
-      return reply.code(400).send({ error: `每局最多预购 ${maxSlots} 件出发携行补给` });
+
+    profile.money -= totalCost;
+    if (entry.category === 'ball') {
+      const k = entry.itemKey as keyof typeof hubBag.balls;
+      hubBag.balls[k] = Math.min(99, (hubBag.balls[k] ?? 0) + qty);
+    } else if (entry.category === 'heal') {
+      const k = entry.itemKey as keyof typeof hubBag.heals;
+      hubBag.heals[k] = Math.min(99, (hubBag.heals[k] ?? 0) + qty);
+    } else if (entry.category === 'held_item') {
+      hubBag.heldItems[entry.itemKey] = Math.min(99, (hubBag.heldItems[entry.itemKey] ?? 0) + qty);
+    } else if (entry.category === 'tm') {
+      if (!hubBag.tms.includes(entry.itemKey)) hubBag.tms.push(entry.itemKey);
+    } else if (entry.category === 'evo_item') {
+      hubBag.evoItems[entry.itemKey] = Math.min(99, (hubBag.evoItems[entry.itemKey] ?? 0) + qty);
+    } else if (entry.category === 'coin_case') {
+      if (entry.itemKey === 'large') hubBag.coinCases.large = Math.min(10, (hubBag.coinCases.large ?? 0) + qty);
+      else hubBag.coinCases.small = Math.min(20, (hubBag.coinCases.small ?? 0) + qty);
     }
-    if (existing.includes(def.id)) {
-      return reply.code(400).send({ error: '本局已预购该补给，出发后自动带入背包' });
-    }
-    if (profile.money < def.price) {
-      return reply.code(400).send({ error: `金币不足（需 ₽${def.price}）` });
-    }
-    profile.money -= def.price;
-    profile.pendingPreRunSupplies = [...existing, def.id];
+
     store.saveProfile(profile);
-    return { ok: true, profile };
+    return { ok: true, profile, catalog: buildHubMartCatalog(profile) };
+  }
+);
+
+app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | '' } }>(
+  '/api/profile/:id/partner/equip-item',
+  async (req, reply) => {
+    const profile = store.get(req.params.id);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+    const target = (profile.safariMons ?? []).find((m) => m.uid === req.body?.monUid);
+    if (!target) return reply.code(404).send({ error: '未找到指定电脑搭档' });
+
+    const hubBag = profile.hubBag ?? createEmptyHubBag();
+    profile.hubBag = hubBag;
+
+    // Return previous equipped item back to Hub Bag
+    if (target.item) {
+      const prevMeta = getHeldItemMeta(target.item);
+      const prevKey = prevMeta?.id ?? target.item.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (prevKey) {
+        hubBag.heldItems[prevKey] = (hubBag.heldItems[prevKey] ?? 0) + 1;
+      }
+      target.item = undefined;
+    }
+
+    const nextItemId = req.body?.itemId ?? '';
+    if (nextItemId) {
+      const nextMeta = getHeldItemMeta(nextItemId);
+      if (!nextMeta || (hubBag.heldItems[nextMeta.id] ?? 0) <= 0) {
+        return reply.code(400).send({ error: '局外背包中没有该携带道具' });
+      }
+      hubBag.heldItems[nextMeta.id] -= 1;
+      if (hubBag.heldItems[nextMeta.id] <= 0) delete hubBag.heldItems[nextMeta.id];
+      target.item = nextMeta.showdownName;
+    }
+
+    store.saveProfile(profile);
+    return { ok: true, profile, updatedMon: target };
+  }
+);
+
+// Authentic GBA Town Square Ball Guy: 1 free random Poké Ball into Hub Bag after each completed run
+app.post<{ Params: { id: string } }>('/api/profile/:id/town/ball-guy', async (req, reply) => {
+  const profile = store.get(req.params.id);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+  if (!profile.ballGuyAvailable) {
+    return reply.code(400).send({ error: '请完成一局冒险后再来找球哥领取随机精灵球！' });
+  }
+  const ballPool: Array<{ key: PokeballId; nameZh: string }> = [
+    { key: 'great-ball', nameZh: '超级球' },
+    { key: 'ultra-ball', nameZh: '高级球' },
+    { key: 'net-ball', nameZh: '捕网球' },
+    { key: 'dive-ball', nameZh: '潜水球' },
+    { key: 'nest-ball', nameZh: '巢穴球' },
+    { key: 'repeat-ball', nameZh: '重复球' },
+    { key: 'luxury-ball', nameZh: '豪华球' },
+    { key: 'heal-ball', nameZh: '治愈球' },
+    { key: 'quick-ball', nameZh: '先机球' },
+    { key: 'dusk-ball', nameZh: '黑暗球' },
+    { key: 'timer-ball', nameZh: '计时球' },
+    { key: 'beast-ball', nameZh: '究极球' },
+  ];
+  const pick = ballPool[crypto.randomInt(ballPool.length)];
+  const hubBag = profile.hubBag ?? createEmptyHubBag();
+  profile.hubBag = hubBag;
+  hubBag.balls[pick.key] = Math.min(99, (hubBag.balls[pick.key] ?? 0) + 1);
+  profile.ballGuyAvailable = false;
+  store.saveProfile(profile);
+  return { ok: true, profile, awardedBall: pick };
+});
+
+app.post<{ Params: { id: string }; Body: { supplyId: TownPreRunSupplyId } }>(
+  '/api/profile/:id/town/buy-prerun-supply',
+  async (_req, reply) => {
+    return reply.code(400).send({ error: '已升级为「永久局外背包」模式，请直接在城镇商店区购买并无损带入每局冒险！' });
   }
 );
 
@@ -1662,10 +1803,47 @@ app.post<{ Body: { profileId: string; questId: string } }>('/api/achievements/cl
   const quest = QUESTS.find((q) => q.id === questId);
   if (!quest) return reply.code(404).send({ error: 'Quest not found' });
 
-  const { money, supplies, rewardSpecies } = computeQuestRewards(quest);
+  const { money, supplies, rewardSpecies, shopItemIds, directItems, hubUpgrades, flags } = computeQuestRewards(quest);
   profile.claimedQuests.push(questId);
   profile.money += money;
   profile.buildingSupplies += supplies;
+
+  // Apply real GBA Quest Unlocks: shop_item, direct item, hub_upgrade, flags!
+  const shopSet = new Set(profile.unlockedShopItems ?? []);
+  const newlyUnlockedShopItems: string[] = [];
+  for (const sid of shopItemIds) {
+    if (!shopSet.has(sid)) {
+      shopSet.add(sid);
+      newlyUnlockedShopItems.push(sid);
+    }
+  }
+  profile.unlockedShopItems = Array.from(shopSet);
+
+  const keySet = new Set(profile.unlockedKeyItems ?? []);
+  const hubBag = profile.hubBag ?? createEmptyHubBag();
+  profile.hubBag = hubBag;
+  for (const di of directItems) {
+    if (di.kind === 'key_item') {
+      keySet.add(di.itemKey);
+    } else if (di.kind === 'ball') {
+      const k = di.itemKey as PokeballId;
+      hubBag.balls[k] = Math.min(99, (hubBag.balls[k] ?? 0) + di.count);
+    } else {
+      hubBag.heldItems[di.itemKey] = Math.min(99, (hubBag.heldItems[di.itemKey] ?? 0) + di.count);
+    }
+  }
+  profile.unlockedKeyItems = Array.from(keySet);
+
+  if (hubUpgrades.length > 0) {
+    const upgSet = new Set(profile.hubUpgrades ?? []);
+    for (const u of hubUpgrades) upgSet.add(u);
+    profile.hubUpgrades = Array.from(upgSet);
+  }
+  if (flags.length > 0) {
+    const flgSet = new Set(profile.unlockedFlags ?? []);
+    for (const f of flags) flgSet.add(f);
+    profile.unlockedFlags = Array.from(flgSet);
+  }
 
   const unlockedSpecies: string[] = [];
   for (const sp of rewardSpecies) {
@@ -1683,7 +1861,16 @@ app.post<{ Body: { profileId: string; questId: string } }>('/api/achievements/cl
   }
   store.saveProfile(profile);
 
-  return { ok: true, profile, rewardMoney: money, rewardSupplies: supplies, unlockedSpecies };
+  return {
+    ok: true,
+    profile,
+    rewardMoney: money,
+    rewardSupplies: supplies,
+    unlockedSpecies,
+    unlockedShopItems: newlyUnlockedShopItems,
+    unlockedHubUpgrades: hubUpgrades,
+    unlockedFlags: flags,
+  };
 });
 
 app.get('/api/pokedex/variants', async () => {
@@ -1962,12 +2149,19 @@ function settleRunOutcome(
     profile.money += settlement.hubMoneyAwarded;
     profile.buildingSupplies += settlement.buildingSuppliesAwarded;
 
+    // Authentic GBA Town Square Ball Guy refreshes after every settled run
+    profile.ballGuyAvailable = true;
+
     if (isVictory) {
       profile.hallOfFameCount += 1;
       if (run.party.length > 0) {
         const mastered = new Set(profile.masteredSpeciesIds ?? []);
-        // Authentic Emerald Rogue (rogue_quest.c:PartyContainsBaseSpecies): credit full evolutionary family
+        const unlockedShop = new Set(profile.unlockedShopItems ?? []);
+        const unlockedGmax = new Set(profile.unlockedGmaxSpeciesIds ?? []);
+        // Authentic Emerald Rogue (rogue_quest.c:PartyContainsBaseSpecies + default_masteries.json):
+        // Credit full evolutionary family AND unlock Mastery Mega Stones / Species Z-Crystals / Legend Items / Gmax!
         for (const m of run.party) {
+          const familyIds: string[] = [m.speciesId];
           mastered.add(m.speciesId);
           let cur = getDexSpeciesById(m.speciesId);
           let guard = 0;
@@ -1975,10 +2169,21 @@ function settleRunOutcome(
             const pre = getDexSpeciesById(cur.prevo);
             if (!pre) break;
             mastered.add(pre.id);
+            familyIds.push(pre.id);
             cur = pre;
+          }
+          for (const fid of familyIds) {
+            for (const itemKey of getMasteryUnlockItemsForSpecies(fid)) {
+              unlockedShop.add(itemKey);
+            }
+            if (GMAX_CAPABLE_SPECIES.has(fid)) {
+              unlockedGmax.add(fid);
+            }
           }
         }
         profile.masteredSpeciesIds = Array.from(mastered);
+        profile.unlockedShopItems = Array.from(unlockedShop);
+        profile.unlockedGmaxSpeciesIds = Array.from(unlockedGmax);
       }
     }
 
@@ -2080,12 +2285,11 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     : [];
   const sanitizedEnemyGimmicks = sanitizedGimmicks.length > 0 && Boolean(enemyGimmicksEnabled);
   const resolvedHealingFlask = isHealingFlaskUnlocked(profile.hubUpgrades);
-  const customCurses = frontierUnlocked && Array.isArray(activeCurses) ? activeCurses : [];
-  const mergedCurses = Array.from(new Set([...customCurses, ...campaign.forcedCurses]));
-  const maxStartCharms = getMaxStartCharms(profile.hubUpgrades);
-  const clampedCharms =
-    frontierUnlocked && Array.isArray(activeCharms) ? activeCharms.slice(0, maxStartCharms) : [];
+  // Decision #3: No out-of-run Hub Charms/Curses; runs always start clean (only campaign forcedCurses apply)
+  const mergedCurses = Array.from(new Set([...campaign.forcedCurses]));
+  const clampedCharms: string[] = [];
   const maxParty = getMaxPartySize(mergedCurses);
+  const bagWipe = labDexRulesUnlocked ? Boolean(configLab?.bagWipe) : false;
 
   let resolvedStarterId: string;
   let verifiedRandomStarterShiny = false;
@@ -2134,12 +2338,18 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     starter.nature = savedSafariStarter.nature;
     starter.ability = savedSafariStarter.ability;
     starter.pokeball = savedSafariStarter.pokeball;
+    if (!bagWipe && savedSafariStarter.item) {
+      starter.item = savedSafariStarter.item;
+    }
     if (savedSafariStarter.customMoveIds && savedSafariStarter.customMoveIds.length > 0) {
       const customSlots = savedSafariStarter.customMoveIds
         .map((id) => makeMoveSlot(id))
         .filter((s): s is NonNullable<typeof s> => Boolean(s));
       if (customSlots.length > 0) starter.moves = customSlots.slice(0, 4);
     }
+  }
+  if (profile.unlockedGmaxSpeciesIds?.includes(starter.speciesId)) {
+    starter.gigantamax = true;
   }
   applyLabIvGuarantee(starter, profile.hubUpgrades);
   const starterDex = getDexSpeciesById(starter.speciesId);
@@ -2176,12 +2386,18 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
       partnerMon.nature = savedPartner.nature;
       partnerMon.ability = savedPartner.ability;
       partnerMon.pokeball = savedPartner.pokeball;
+      if (!bagWipe && savedPartner.item) {
+        partnerMon.item = savedPartner.item;
+      }
       if (savedPartner.customMoveIds && savedPartner.customMoveIds.length > 0) {
         const customSlots = savedPartner.customMoveIds
           .map((id) => makeMoveSlot(id))
           .filter((s): s is NonNullable<typeof s> => Boolean(s));
         if (customSlots.length > 0) partnerMon.moves = customSlots.slice(0, 4);
       }
+    }
+    if (profile.unlockedGmaxSpeciesIds?.includes(partnerMon.speciesId)) {
+      partnerMon.gigantamax = true;
     }
     applyLabIvGuarantee(partnerMon, profile.hubUpgrades);
     const pDex = getDexSpeciesById(partnerMon.speciesId);
@@ -2207,83 +2423,27 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
   }
   const party = partyList.slice(0, maxParty);
 
-  const bag = createInitialRunBag();
-  if (card.startBonusGreatBalls) {
+  // Decision #2: Authentic GBA Hub Bag Snapshot Carry-In (profile.hubBag is NEVER consumed or mutated!)
+  const bag = createRunBagFromHubSnapshot(profile.hubBag, bagWipe);
+  if (!bagWipe && card.startBonusGreatBalls) {
     bag.balls['great-ball'] = (bag.balls['great-ball'] ?? 0) + card.startBonusGreatBalls;
   }
-  if (hasHubUpgrade(profile.hubUpgrades, 'hub_marts_stock')) {
-    bag.balls['great-ball'] = (bag.balls['great-ball'] ?? 0) + 2;
-    bag.heals['super-potion'] = (bag.heals['super-potion'] ?? 0) + 1;
-  }
-  if (hasHubUpgrade(profile.hubUpgrades, 'town_square_school')) {
-    bag.heals['super-potion'] = (bag.heals['super-potion'] ?? 0) + 1;
-  }
-  if (hasHubUpgrade(profile.hubUpgrades, 'town_marts_pokeballs_plus')) {
-    bag.balls['ultra-ball'] = (bag.balls['ultra-ball'] ?? 0) + 2;
-    bag.balls['quick-ball'] = (bag.balls['quick-ball'] ?? 0) + 1;
-  }
-  if (hasHubUpgrade(profile.hubUpgrades, 'town_marts_held')) {
-    const pickHeld = pickStageHeldItem(0, `${runSeed}-town-held`);
-    if (pickHeld) {
-      bag.heldItems = bag.heldItems ?? {};
-      bag.heldItems[pickHeld.id] = (bag.heldItems[pickHeld.id] ?? 0) + 1;
-    }
-  }
-  if (isTownDistrictUnlocked(profile.townDistricts, profile.hubUpgrades, 'berry_field')) {
-    bag.heldItems = bag.heldItems ?? {};
-    bag.heldItems.sitrusberry = (bag.heldItems.sitrusberry ?? 0) + 1;
-  }
-  if (hasHubUpgrade(profile.hubUpgrades, 'town_berry_harvest')) {
-    bag.heldItems = bag.heldItems ?? {};
-    bag.heldItems.lumberry = (bag.heldItems.lumberry ?? 0) + 1;
-  }
-  if (hasHubUpgrade(profile.hubUpgrades, 'town_berry_harvest_plus')) {
-    bag.heldItems = bag.heldItems ?? {};
-    bag.heldItems.sitrusberry = (bag.heldItems.sitrusberry ?? 0) + 1;
-  }
   if (campaign.maxPokeballsOverride !== undefined) {
-    bag.balls['poke-ball'] = campaign.maxPokeballsOverride;
-    bag.balls['great-ball'] = 0;
-    bag.balls['ultra-ball'] = 0;
-    bag.balls['master-ball'] = 0;
-    bag.balls['quick-ball'] = 0;
-    bag.balls['dusk-ball'] = 0;
-    bag.balls['timer-ball'] = 0;
-  }
-
-  // Apply & consume Gold-purchased Pre-Run Supplies from Town Marts
-  let preRunCoinBonus = 0;
-  const preSupplies = profile.pendingPreRunSupplies ?? [];
-  if (preSupplies.length > 0) {
-    for (const sId of preSupplies) {
-      if (sId === 'quick_balls') {
-        bag.balls['quick-ball'] = (bag.balls['quick-ball'] ?? 0) + 3;
-      } else if (sId === 'super_potions') {
-        bag.heals['super-potion'] = (bag.heals['super-potion'] ?? 0) + 3;
-      } else if (sId === 'coin_case') {
-        preRunCoinBonus += 1500;
-      } else if (sId === 'random_held') {
-        const pickPreHeld = pickStageHeldItem(0, `${runSeed}-prerun-held`);
-        if (pickPreHeld) {
-          bag.heldItems = bag.heldItems ?? {};
-          bag.heldItems[pickPreHeld.id] = (bag.heldItems[pickPreHeld.id] ?? 0) + 1;
-        }
-      } else if (sId === 'lucky_charm_pack') {
-        bag.heals['full-restore'] = (bag.heals['full-restore'] ?? 0) + 2;
-        bag.balls['ultra-ball'] = (bag.balls['ultra-ball'] ?? 0) + 2;
-      } else if (sId === 'training_brace_kit') {
-        bag.heals.revive = (bag.heals.revive ?? 0) + 2;
-        bag.heals['max-ether'] = (bag.heals['max-ether'] ?? 0) + 2;
-      }
+    for (const key of Object.keys(bag.balls) as PokeballId[]) {
+      bag.balls[key] = 0;
     }
-    profile.pendingPreRunSupplies = [];
+    bag.balls['poke-ball'] = campaign.maxPokeballsOverride;
   }
 
   // Embarking on a new run automatically refreshes the Top-Down Safari Overworld roamers!
   refreshSafariOverworldRoamers(profile, profile.safariOverworld?.area ?? 'grass', false);
   store.saveProfile(profile);
 
-  const bankBonus = getHubStartMoneyBonus(profile.townDistricts, profile.hubUpgrades) + preRunCoinBonus;
+  // Reusable Hub Bank Coin Cases convert into starting run cash every run (without consuming Hub Coin Cases!)
+  const bankBonus = bagWipe
+    ? 0
+    : getHubStartMoneyBonus(profile.townDistricts, profile.hubUpgrades, profile.hubBag?.coinCases);
+  const runTrPool = rollRunTrPool(runSeed);
   const maxFlask = getMaxFlaskCharges(profile.hubUpgrades);
   const initialHoneyBait: string | undefined = undefined;
   const schedule = createRunSchedule(runSeed);
@@ -2337,7 +2497,11 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     usedLegendarySpeciesIds: [],
     roamer: initialRoamer,
     partySnapshots: [],
-    rareShopEnabled: sanitizedGimmicks.length > 0 || hasHubUpgrade(profile.hubUpgrades, 'hub_marts_stock'),
+    rareShopEnabled: sanitizedGimmicks.length > 0,
+    runTrPool,
+    courierOrder: null,
+    courierUsedNodes: [],
+    victoryLapMilestones: [],
     initialStarterSpeciesId: resolvedStarterId,
     usedRandomStarter: Boolean(isTemporaryRandomStarter),
     labInitialSpeciesIds: Array.isArray(unchosenRandomStarterIds)
@@ -2348,6 +2512,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
       overLevel: labDexRulesUnlocked ? Boolean(configLab?.overLevel) : false,
       evGain: labDexRulesUnlocked ? (configLab?.evGain ?? true) : true,
       releaseOnFaint: configLab?.releaseOnFaint ?? true,
+      bagWipe,
     },
     schedule,
     campaignId: campaign.id,
@@ -2432,6 +2597,11 @@ app.post<{ Params: { profileId: string } }>('/api/runs/:profileId/victory-lap', 
 
   const nextLap = (run.victoryLapCount ?? 0) + 1;
   run.victoryLapCount = nextLap;
+  // Authentic GBA Victory Lap Milestones (rogue_controller.c:6461-6484): 5 wins -> Battle Item Curse
+  if (nextLap >= 5 && !run.activeCurses.includes('curse_no_battle_heal')) {
+    run.activeCurses = [...run.activeCurses, 'curse_no_battle_heal'];
+    run.victoryLapMilestones = Array.from(new Set([...(run.victoryLapMilestones ?? []), 5]));
+  }
   run.status = 'ACTIVE';
   run.settlement = undefined;
   run.stage = 12;
@@ -2499,15 +2669,41 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
     const nodeSeed = getStaticNodeSeed(run, node);
 
     if (node.roomType === 'RESTSTOP') {
-      const hasMartUpgrade = hasHubUpgrade(profile?.hubUpgrades, 'hub_marts_stock');
       const subType = node.subType ?? 'SHOP';
+      const isNurseStop = subType === 'DAYCARE' || subType === 'FULL';
       const maxFlask = getMaxFlaskCharges(profile?.hubUpgrades);
-      const flaskRefilled = Boolean(run.healingFlaskEnabled) && (run.flaskCharges ?? maxFlask) < maxFlask;
-      run.flaskCharges = run.healingFlaskEnabled ? maxFlask : 0;
-      run.flaskMaxCharges = run.healingFlaskEnabled ? maxFlask : 0;
+      // Authentic GBA (Rogue_Manager.pory:710-714): Healing Flask ONLY refills at Nurse Reststops (DAYCARE / FULL)!
+      let flaskRefilled = false;
+      if (isNurseStop && run.healingFlaskEnabled) {
+        flaskRefilled = (run.flaskCharges ?? maxFlask) < maxFlask;
+        run.flaskCharges = maxFlask;
+        run.flaskMaxCharges = maxFlask;
+      }
+
+      // Authentic GBA Item Courier delivery on arriving at a subsequent Reststop
+      if (run.courierOrder && run.courierOrder.orderedAtNodeId !== node.id) {
+        const ord = run.courierOrder;
+        if (ord.category === 'ball') {
+          const k = ord.itemKey as PokeballId;
+          run.bag.balls[k] = (run.bag.balls[k] ?? 0) + ord.quantity;
+        } else if (ord.category === 'heal') {
+          const k = ord.itemKey as keyof typeof run.bag.heals;
+          run.bag.heals[k] = (run.bag.heals[k] ?? 0) + ord.quantity;
+        } else if (ord.category === 'held_item') {
+          run.bag.heldItems = run.bag.heldItems ?? {};
+          run.bag.heldItems[ord.itemKey] = (run.bag.heldItems[ord.itemKey] ?? 0) + ord.quantity;
+        } else if (ord.category === 'tm') {
+          run.bag.tms = run.bag.tms ?? {};
+          run.bag.tms[ord.itemKey] = 1;
+        } else if (ord.category === 'evo_item') {
+          run.bag.evoItems = run.bag.evoItems ?? {};
+          run.bag.evoItems[ord.itemKey] = (run.bag.evoItems[ord.itemKey] ?? 0) + ord.quantity;
+        }
+        run.courierOrder = null;
+      }
 
       let autoHealed = false;
-      if (subType === 'DAYCARE' || subType === 'FULL') {
+      if (isNurseStop) {
         const needsHeal = run.party.some(
           (m) =>
             m.currentHp < m.maxHp ||
@@ -2538,7 +2734,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           diffBonus: 0,
           roomType: 'ROUTE',
           doubles: false,
-          shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+          shinyCharm: false,
           shinyResearch: hasShinyResearch,
           wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
         });
@@ -2546,11 +2742,17 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         if (offerMon) {
           reststopRandoman = {
             id: `randoman_${node.id}`,
-            greetingZh: '花费 ₽800 并用 1 只同行宝可梦交换神秘精灵',
+            greetingZh: '₽1,000 单只神秘交换，或免费全队随机重抽',
             offerMon,
           };
         }
       }
+
+      const partyNeededEvoItems = Array.from(
+        new Set(run.party.flatMap((m) => getItemEvolutionsForMon(m.speciesId).map((e) => e.itemId)))
+      );
+      const ownedTmIds = Object.keys(run.bag.tms ?? {}).filter((k) => (run.bag.tms?.[k] ?? 0) > 0);
+      const releaseOnFaint = run.configLab?.releaseOnFaint !== false;
 
       store.saveRun(run);
       const resp: EnterNodeResponse = {
@@ -2566,13 +2768,16 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           nodeSeed,
           priceMult,
           run.stage,
-          hasMartUpgrade,
+          true,
           run.rareShopEnabled ?? false,
           {
             enabledGimmicks: run.enabledGimmicks,
             partySpeciesIds: run.party.map((m) => m.speciesId),
             partyMoveTypes: run.party.flatMap((m) => m.moves.map((mv) => mv.type)),
-            shelfUnlocks: getReststopShelfUnlocks(profile?.hubUpgrades),
+            partyNeededEvoItems,
+            runTrPool: run.runTrPool,
+            ownedTmIds,
+            releaseOnFaint,
           }
         ),
       };
@@ -2734,34 +2939,24 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
     }
 
     if (node.roomType === 'DARK_DEAL') {
-      const unownedCharms = CHARMS_CATALOG.filter((c) => !(run.activeCharms ?? []).includes(c.id));
-      const unownedCurses = CURSES_CATALOG.filter((c) => !(run.activeCurses ?? []).includes(c.id));
-      const darkDealOffers: DarkDealOffer[] = [];
-      const darkBaseHash = hashSeed(`${nodeSeed}-dark-deal`);
-      for (let i = 0; i < Math.min(3, unownedCharms.length); i++) {
-        const charm = unownedCharms[(darkBaseHash + i) % unownedCharms.length];
-        if (darkDealOffers.some((o) => o.charmId === charm.id)) continue;
-        const curse =
-          unownedCurses.length > 0
-            ? unownedCurses[(darkBaseHash + i + 1) % unownedCurses.length]
-            : CURSES_CATALOG[i % CURSES_CATALOG.length];
-        darkDealOffers.push({
-          id: `dark_offer_${charm.id}`,
-          charmId: charm.id,
-          charmNameZh: charm.nameZh,
-          charmDescZh: charm.descZh,
-          curseId: curse.id,
-          curseNameZh: curse.nameZh,
-          curseDescZh: curse.descZh,
-          curseBonusPct: curse.rewardBonusPct,
-        });
-      }
+      // Authentic GBA Dark Deal (Rogue_Encounter_Graveyard): 3 distinct Charms + 1 paired-safe Curse (stackable!)
+      const { charms, hiddenCurse } = rollDarkDealOffering(`${nodeSeed}-dark-deal`, run.activeCharms, run.activeCurses);
+      const darkDealOffers: DarkDealOffer[] = charms.map((charm) => ({
+        id: `dark_offer_${charm.id}`,
+        charmId: charm.id,
+        charmNameZh: charm.nameZh,
+        charmDescZh: charm.descZh,
+        curseId: hiddenCurse.id,
+        curseNameZh: hiddenCurse.nameZh,
+        curseDescZh: hiddenCurse.descZh,
+        curseBonusPct: 0,
+      }));
       const resp: EnterNodeResponse = {
         node,
         roomType: node.roomType,
         darkDealOffers,
         eventTitle: '暗黑交易',
-        eventDesc: '墓地摆放着 3 颗精灵球，至多取走 1 个护符，代价是附带 1 项诅咒。',
+        eventDesc: '墓地摆放着 3 颗精灵球，至多取走 1 个护符，代价是附加 1 项诅咒。',
         eventOptions: [
           {
             id: 'dark_leave',
@@ -2774,28 +2969,32 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
     }
 
     if (node.roomType === 'SHRINE') {
+      // Authentic GBA Shrine (Rogue_Encounter_Shrine): stacks Sacred Ash (+1) AND stacks Party Capacity Curse (-1 max party, down to 1)!
       const extraLifeCharm = CHARMS_CATALOG.find((c) => c.id === 'charm_extra_life')!;
-      const alreadyHasExtraLife = Boolean(run.activeCharms?.includes('charm_extra_life'));
       const partyLimitCurse = CURSES_CATALOG.find((c) => c.id === 'curse_party_limit')!;
-      const fallbackCurse =
-        CURSES_CATALOG.find((c) => !(run.activeCurses ?? []).includes(c.id)) ?? partyLimitCurse;
-      const costCurse = run.activeCurses?.includes('curse_party_limit') ? fallbackCurse : partyLimitCurse;
+      const curLimitStacks = (run.activeCurses ?? []).filter((c) => c === 'curse_party_limit').length;
+      const canStackPartyCurse = curLimitStacks < 5;
+      const costCurse = canStackPartyCurse
+        ? partyLimitCurse
+        : rollRandomInRunCurse(`${nodeSeed}-shrine-fallback`, run.activeCurses);
 
       const shrineContract: ShrineContractData = {
         grantCharmId: extraLifeCharm.id,
         grantCharmNameZh: '圣灰 · 复活护符',
-        grantCharmDescZh: '团灭时消耗圣灰，全队立即以 50% HP 复活再战',
+        grantCharmDescZh: '团灭时消耗 1 份，令全队满血满状态复活并返回地图（可叠层）',
         costCurseId: costCurse.id,
         costCurseNameZh: costCurse.nameZh,
-        costCurseDescZh: costCurse.descZh,
-        alreadyOwned: alreadyHasExtraLife,
+        costCurseDescZh: canStackPartyCurse
+          ? `队伍上限由 ${Math.max(1, 6 - curLimitStacks)} 降至 ${Math.max(1, 5 - curLimitStacks)} 只`
+          : costCurse.descZh,
+        alreadyOwned: false,
       };
       const resp: EnterNodeResponse = {
         node,
         roomType: node.roomType,
         shrineContract,
         eventTitle: '古老神殿',
-        eventDesc: '以永久诅咒换取圣灰庇佑，或平静离开。',
+        eventDesc: '以队伍上限诅咒换取 1 份圣灰庇佑（可叠加），或平静离开。',
         eventOptions: [
           {
             id: 'shrine_leave',
@@ -2811,11 +3010,14 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       const sub = node.subType ?? 'AVERAGE';
       const diffLabel = sub === 'CALM' ? '轻松路线' : sub === 'TOUGH' ? '险峻路线' : '标准路线';
       const ecologyTypes = expandRouteEcologyTypes(node.routeTypeHint);
-      const wildTargetCount = Math.min(6, sub === 'TOUGH' ? 6 : sub === 'AVERAGE' ? 5 : 4);
+      const wildCountDelta = getWildCountCharmDelta(run.activeCharms, run.activeCurses);
+      const wildIvCharmDelta = getWildIvCharmDelta(run.activeCharms, run.activeCurses);
+      const baseWildTarget = sub === 'TOUGH' ? 6 : sub === 'AVERAGE' ? 5 : 4;
+      const wildTargetCount = Math.max(2, Math.min(8, baseWildTarget + wildCountDelta));
       const wildSpots: RouteWildSpot[] = [];
       const seenWild = new Set<string>();
       const lockedUniqueId = run.assignedUniqueSignalByNode?.[node.id];
-      for (let i = 0; i < wildTargetCount + 5 && wildSpots.length < wildTargetCount; i++) {
+      for (let i = 0; i < wildTargetCount + 6 && wildSpots.length < wildTargetCount; i++) {
         const isRareSlot = wildSpots.length === wildTargetCount - 1;
         const wEnc = generateWildEncounter({
           seed: `${nodeSeed}-w${i}`,
@@ -2829,9 +3031,10 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           routeTypeHint: node.routeTypeHint,
           routeTypeHints: ecologyTypes,
           doubles: false,
-          shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+          shinyCharm: false,
           shinyResearch: hasShinyResearch,
           wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
+          wildIvCharmDelta,
           uniqueSignals: isRareSlot ? getRunAvailableUniqueSignals(run, node.id) : [],
           uniqueRollChance: isRareSlot && lockedUniqueId ? 1 : 0.2,
         });
@@ -2921,17 +3124,41 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         });
       }
 
+      // Authentic GBA Route Ground Items (rogue_controller.c:9481-9544 & 1205-1277):
+      // Dynamic stage-scaled pool: Balls ×3, Medicine ×2, Evo Stone / TR / Held Item ×1
+      const groundHash = hashSeed(`${nodeSeed}-ground-pool`);
+      const ballTierPool: Array<{ key: PokeballId; nameZh: string }> =
+        run.stage >= 6
+          ? [
+              { key: 'ultra-ball', nameZh: '高级球' },
+              { key: 'quick-ball', nameZh: '先机球' },
+              { key: 'dusk-ball', nameZh: '黑暗球' },
+              { key: 'timer-ball', nameZh: '计时球' },
+            ]
+          : run.stage >= 2
+            ? [
+                { key: 'great-ball', nameZh: '超级球' },
+                { key: 'net-ball', nameZh: '捕网球' },
+                { key: 'nest-ball', nameZh: '巢穴球' },
+                { key: 'repeat-ball', nameZh: '重复球' },
+              ]
+            : [
+                { key: 'poke-ball', nameZh: '精灵球' },
+                { key: 'great-ball', nameZh: '超级球' },
+              ];
+      const pickedBall = ballTierPool[groundHash % ballTierPool.length];
       const groundItems: RouteGroundItem[] = [
         {
           id: 'ground_supply_0',
           kind: 'ball',
-          itemKey: run.stage >= 4 ? 'ultra-ball' : 'great-ball',
-          count: 2,
-          nameZh: run.stage >= 4 ? '高级球 ×2' : '超级球 ×2',
+          itemKey: pickedBall.key,
+          count: 3,
+          nameZh: `${pickedBall.nameZh} ×3`,
           descZh: '路边草丛中拾取的精灵球补给',
         },
       ];
-      if (sub === 'TOUGH' && run.stage >= 3) {
+      const slot2Roll = (groundHash >>> 4) % 4;
+      if (sub === 'TOUGH' && run.stage >= 4 && slot2Roll <= 1) {
         const bonusHeld = pickStageHeldItem(run.stage, `${nodeSeed}-tough-held`);
         if (bonusHeld) {
           groundItems.push({
@@ -2943,26 +3170,63 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
             descZh: `拾取携带道具：${bonusHeld.descZh}`,
           });
         }
+      } else if (slot2Roll === 2 && run.stage >= 1) {
+        const trPoolIds = run.runTrPool && run.runTrPool.length > 0 ? run.runTrPool : ['rocktomb', 'willowisp', 'scald'];
+        const trId = trPoolIds[(groundHash >>> 8) % trPoolIds.length];
+        const trMeta = getTmOrTrMeta(trId);
+        if (trMeta) {
+          groundItems.push({
+            id: 'ground_tr_1',
+            kind: 'tr',
+            itemKey: trMeta.moveId,
+            count: 1,
+            nameZh: `${trMeta.nameZh} [TR]`,
+            descZh: `拾取单次招式唱片：${trMeta.descZh}`,
+          });
+        }
+      } else if (slot2Roll === 3 && run.stage >= 2) {
+        const partyEvos = run.party.flatMap((m) => getItemEvolutionsForMon(m.speciesId).map((e) => e.itemId));
+        const evoPickId = partyEvos[0] ?? EVO_ITEMS_CATALOG[(groundHash >>> 12) % EVO_ITEMS_CATALOG.length].id;
+        const evoMeta = getEvoItemMeta(evoPickId);
+        if (evoMeta) {
+          groundItems.push({
+            id: 'ground_evo_1',
+            kind: 'evo_item',
+            itemKey: evoMeta.id,
+            count: 1,
+            nameZh: evoMeta.nameZh,
+            descZh: `拾取进化道具：${evoMeta.descZh}`,
+          });
+        }
       } else {
+        const healKey =
+          run.stage >= 6 ? 'full-restore' : run.stage >= 4 ? 'hyper-potion' : run.stage >= 1 ? 'super-potion' : 'potion';
+        const healName =
+          healKey === 'full-restore'
+            ? '全复药'
+            : healKey === 'hyper-potion'
+              ? '厉害伤药'
+              : healKey === 'super-potion'
+                ? '好伤药'
+                : '伤药';
         groundItems.push({
           id: 'ground_heal_1',
           kind: 'heal',
-          itemKey: run.stage >= 4 ? 'hyper-potion' : 'super-potion',
-          count: 1,
-          nameZh: run.stage >= 4 ? '厉害伤药 ×1' : '好伤药 ×1',
+          itemKey: healKey,
+          count: 2,
+          nameZh: `${healName} ×2`,
           descZh: '树果旁发现的冒险恢复药',
         });
       }
 
-      const berryPool: Array<{ key: string; nameZh: string; descZh: string }> = [
-        { key: 'sitrusberry', nameZh: '文柚果 ×1', descZh: 'HP 降至一半或以下时自动回复 1/4 最大 HP' },
-        { key: 'lumberry', nameZh: '木子果 ×1', descZh: '陷入异常状态或混乱时自动解除' },
-      ];
-      const pickedBerry = berryPool[hashSeed(`${nodeSeed}-berry`) % berryPool.length];
+      // Authentic GBA Route Berry Tree: full POCKET_BERRIES pool + Berry Yield upgrade scaling (1/3/5)
+      const berryYield = getRouteBerryTreeYield(profile?.hubUpgrades);
+      const pickedBerry = BERRY_HELD_ITEMS[hashSeed(`${nodeSeed}-berry`) % BERRY_HELD_ITEMS.length];
       const berryTree: RouteBerryTree = {
         id: `berry_${node.id}`,
-        berryKey: pickedBerry.key,
-        nameZh: pickedBerry.nameZh,
+        berryKey: pickedBerry.id,
+        count: berryYield,
+        nameZh: `${pickedBerry.nameZh} ×${berryYield}`,
         descZh: pickedBerry.descZh,
       };
 
@@ -3376,16 +3640,19 @@ app.post<{ Params: { profileId: string } }>(
   }
 );
 
-// Authentic Emerald Rogue: Reststop Randoman mystery trade (server-authoritative offer + ₽800 fee)
-app.post<{ Params: { profileId: string }; Body: { nodeId: string; giveMonUid: string; offerMon?: RogueMonInstance } }>(
+// Authentic Emerald Rogue: Reststop Randoman mystery trade (¥1,000 single swap OR FREE full-party swap!)
+app.post<{
+  Params: { profileId: string };
+  Body: { nodeId: string; giveMonUid?: string; fullPartySwap?: boolean; offerMon?: RogueMonInstance };
+}>(
   '/api/runs/:profileId/reststop-randoman-trade',
   async (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run' });
     }
-    const { nodeId, giveMonUid } = req.body ?? {};
-    if (!nodeId || !giveMonUid) {
+    const { nodeId, giveMonUid, fullPartySwap } = req.body ?? {};
+    if (!nodeId || (!fullPartySwap && !giveMonUid)) {
       return reply.code(400).send({ error: '参数不完整' });
     }
     const node = run.nodes.find((n) => n.id === nodeId);
@@ -3396,16 +3663,52 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; giveMonUid: st
     if (run.randomanUsedNodes?.includes(nodeId)) {
       return reply.code(400).send({ error: '本休息站已完成过神秘人交换' });
     }
-    const tradeFee = 800;
+
+    const profile = store.get(req.params.profileId);
+    const nodeSeed = getStaticNodeSeed(run, node);
+
+    if (fullPartySwap) {
+      // Authentic GBA (Rogue_Encounter_RestStop/scripts.pory:21-115): FREE full-party random swap preserving held items!
+      const nextParty: RogueMonInstance[] = [];
+      for (let i = 0; i < run.party.length; i++) {
+        const oldMon = run.party[i];
+        const randEnc = generateWildEncounter({
+          seed: `${nodeSeed}-randoman-full-${i}`,
+          pokedexVariant: run.pokedexVariant,
+          stage: run.stage,
+          levelCap: run.levelCap,
+          diffBonus: 0,
+          roomType: 'ROUTE',
+          doubles: false,
+          shinyCharm: false,
+          shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
+          wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
+        });
+        const offer = randEnc.enemyTeam[0];
+        if (!offer) continue;
+        const fresh = createRogueMon({
+          speciesId: offer.speciesId,
+          level: Math.max(8, oldMon.level),
+          shiny: Boolean(offer.shiny),
+          minIv: 14,
+          item: oldMon.item || undefined,
+          rng: createEncounterRng(`${nodeSeed}-randoman-full-recv-${i}-${offer.speciesId}`),
+        });
+        nextParty.push(fresh);
+      }
+      if (nextParty.length > 0) run.party = nextParty;
+      run.randomanUsedNodes = [...(run.randomanUsedNodes ?? []), nodeId];
+      store.saveRun(run);
+      return { ok: true, run, fullPartySwapped: true };
+    }
+
+    const tradeFee = 1000;
     if (run.money < tradeFee) {
-      return reply.code(400).send({ error: `资金不足（神秘人交换需 ₽${tradeFee}）` });
+      return reply.code(400).send({ error: `资金不足（神秘人单只交换需 ₽${tradeFee}）` });
     }
     const idx = run.party.findIndex((m) => m.uid === giveMonUid);
     if (idx < 0) return reply.code(404).send({ error: '未找到指定宝可梦' });
 
-    // Server-recompute exact deterministic Randoman offer from nodeSeed (never trust client speciesId/shiny!)
-    const profile = store.get(req.params.profileId);
-    const nodeSeed = getStaticNodeSeed(run, node);
     const randEnc = generateWildEncounter({
       seed: `${nodeSeed}-reststop-randoman`,
       pokedexVariant: run.pokedexVariant,
@@ -3414,29 +3717,21 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; giveMonUid: st
       diffBonus: 0,
       roomType: 'ROUTE',
       doubles: false,
-      shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+      shinyCharm: false,
       shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
       wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
     });
     const verifiedOffer = randEnc.enemyTeam[0];
     if (!verifiedOffer) return reply.code(500).send({ error: '生成交换宝可梦失败' });
 
-    // Return replaced teammate's held item to bag so it is never lost
-    const replacedItem = run.party[idx]?.item;
-    if (replacedItem) {
-      const meta = getHeldItemMeta(replacedItem);
-      const itemKey = meta?.id ?? replacedItem.toLowerCase().replace(/[^a-z0-9]/g, '');
-      if (itemKey) {
-        run.bag.heldItems = run.bag.heldItems ?? {};
-        run.bag.heldItems[itemKey] = (run.bag.heldItems[itemKey] ?? 0) + 1;
-      }
-    }
-
+    // Authentic GBA (rogue_script.c:177,184): preserves held item onto the swapped-in mon
+    const preservedItem = run.party[idx]?.item || undefined;
     const received = createRogueMon({
       speciesId: verifiedOffer.speciesId,
       level: Math.max(8, run.levelCap - 2),
       shiny: Boolean(verifiedOffer.shiny),
       minIv: 14,
+      item: preservedItem,
       rng: createEncounterRng(`${nodeSeed}-randoman-recv-${verifiedOffer.speciesId}`),
     });
     run.party[idx] = received;
@@ -3814,11 +4109,13 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
         pushUnlocks(evaluateQuestUnlocks(QUESTS, completedSet, 'MON_FAINTED', run, questCtx));
       }
       if (run.activeCharms?.includes('charm_extra_life')) {
-        run.activeCharms = run.activeCharms.filter((c) => c !== 'charm_extra_life');
+        const ashIdx = run.activeCharms.indexOf('charm_extra_life');
+        if (ashIdx >= 0) run.activeCharms.splice(ashIdx, 1);
         run.party = nextParty.slice(0, maxParty).map((m) => ({
           ...m,
-          currentHp: Math.max(1, Math.round(m.maxHp * 0.5)),
+          currentHp: m.maxHp,
           status: '',
+          moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
         }));
         run.bag = nextBag;
         store.saveRunAndProfile(run, profile);
@@ -3882,12 +4179,14 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
 
     if (run.party.length === 0) {
       if (run.activeCharms?.includes('charm_extra_life')) {
-        run.activeCharms = run.activeCharms.filter((c) => c !== 'charm_extra_life');
+        const ashIdx = run.activeCharms.indexOf('charm_extra_life');
+        if (ashIdx >= 0) run.activeCharms.splice(ashIdx, 1);
         run.fallenMons = (run.fallenMons ?? []).slice(0, prevFallenLen);
         run.party = nextParty.slice(0, maxParty).map((m) => ({
           ...m,
-          currentHp: Math.max(1, Math.round(m.maxHp * 0.5)),
+          currentHp: m.maxHp,
           status: '',
+          moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
         }));
         store.saveRunAndProfile(run, profile);
         return { run, profile, newlyUnlocked: unlockedNotices, releasedMons: [], extraLifeTriggered: true };
@@ -3931,11 +4230,19 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     }
     const clampedMoneyDelta = Math.max(-50000, Math.min(15000, Number(moneyDelta) || 0));
 
-    if (grantCharmId && !run.activeCharms.includes(grantCharmId)) {
-      run.activeCharms = [...run.activeCharms, grantCharmId];
+    if (grantCharmId) {
+      const cMeta = getCharmCurseMeta(grantCharmId);
+      const canStack = cMeta?.stackable !== false;
+      if (canStack || !run.activeCharms.includes(grantCharmId)) {
+        run.activeCharms = [...run.activeCharms, grantCharmId];
+      }
     }
-    if (grantCurseId && !run.activeCurses.includes(grantCurseId)) {
-      run.activeCurses = [...run.activeCurses, grantCurseId];
+    if (grantCurseId) {
+      const cuMeta = getCharmCurseMeta(grantCurseId);
+      const canStack = cuMeta?.stackable !== false;
+      if (canStack || !run.activeCurses.includes(grantCurseId)) {
+        run.activeCurses = [...run.activeCurses, grantCurseId];
+      }
     }
 
     const maxParty = getMaxPartySize(run.activeCurses);
@@ -4110,12 +4417,14 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     if ((outcome === 'LOSE' || (!isBattleSim && run.party.length === 0)) && !isBattleSim) {
       // Extra Life Charm: consume charm and revive entire party at 50% HP (works on both LOSE and mutual-KO 0-party!)
       if (run.activeCharms?.includes('charm_extra_life')) {
-        run.activeCharms = run.activeCharms.filter((c) => c !== 'charm_extra_life');
+        const ashIdx = run.activeCharms.indexOf('charm_extra_life');
+        if (ashIdx >= 0) run.activeCharms.splice(ashIdx, 1);
         run.fallenMons = (run.fallenMons ?? []).slice(0, prevFallenLen);
         run.party = preReleasePartyForExtraLife.slice(0, maxParty).map((m) => ({
           ...m,
-          currentHp: Math.max(1, Math.round(m.maxHp * 0.5)),
+          currentHp: m.maxHp,
           status: '',
+          moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
         }));
         store.saveRunAndProfile(run, profile);
         return {
@@ -4185,6 +4494,11 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     // Advance stage ONLY when BOSS is actually defeated (outcome === 'WIN')
     if (node.roomType === 'BOSS' && outcome === 'WIN') {
       run.badges += 1;
+      // Authentic GBA Snowball Curse (rogue_controller.c:6576-6582): gain 1 random curse after each badge
+      if (run.activeCurses?.includes('curse_snowball')) {
+        const extraCurse = rollRandomInRunCurse(`${run.seed}-snowball-b${run.badges}`, run.activeCurses);
+        if (extraCurse) run.activeCurses = [...run.activeCurses, extraCurse.id];
+      }
       // P1 Adventure Bank Gym Interest Dividend: 10% of current run money (capped at 800/boss)
       if (hasHubUpgrade(profile.hubUpgrades, 'hub_market_bank') && run.money > 0) {
         const interest = Math.min(800, Math.floor(run.money * 0.1));
@@ -4279,32 +4593,45 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       return reply.code(400).send({ error: '仅可在当前未完成的休息站内使用商店与治疗服务' });
     }
     const nodeSeed = getStaticNodeSeed(run, activeRestNode);
+    const partyNeededEvoItems = Array.from(
+      new Set(run.party.flatMap((m) => getItemEvolutionsForMon(m.speciesId).map((e) => e.itemId)))
+    );
+    const ownedTmIds = Object.keys(run.bag.tms ?? {}).filter((k) => (run.bag.tms?.[k] ?? 0) > 0);
+    const releaseOnFaint = run.configLab?.releaseOnFaint !== false;
     const catalog = buildReststopShopItems(
       activeRestNode.subType,
       nodeSeed,
       priceMult,
       run.stage,
-      hasMartUpgrade,
+      true,
       run.rareShopEnabled ?? false,
       {
         enabledGimmicks: run.enabledGimmicks,
         partySpeciesIds: run.party.map((m) => m.speciesId),
         partyMoveTypes: run.party.flatMap((m) => m.moves.map((mv) => mv.type)),
-        shelfUnlocks: getReststopShelfUnlocks(profile?.hubUpgrades),
+        partyNeededEvoItems,
+        runTrPool: run.runTrPool,
+        ownedTmIds,
+        releaseOnFaint,
       }
     );
     const item = catalog.find((i) => i.id === req.body.itemId);
     if (!item) return reply.code(404).send({ error: 'Shop item not found' });
 
-    const isLimitedStock = Boolean(item.isRare || item.category === 'evo_item');
+    const isLimitedStock = Boolean(item.isRare || item.category === 'tm' || item.category === 'form_item');
     const boughtRareList = run.shopBoughtRareByNode?.[activeRestNode.id] ?? [];
     if (isLimitedStock && boughtRareList.includes(item.id)) {
-      return reply.code(400).send({ error: '该稀有商品在本休息站仅限购 1 件' });
+      return reply.code(400).send({ error: '该商品在本休息站仅限购 1 件' });
     }
 
-    const qty = isLimitedStock || item.category === 'service' || item.category === 'daycare' || item.category === 'gimmick_item'
-      ? 1
-      : Math.max(1, Math.min(10, Number(req.body.quantity || 1)));
+    const qty =
+      isLimitedStock ||
+      item.category === 'service' ||
+      item.category === 'daycare' ||
+      item.category === 'gimmick_item' ||
+      item.category === 'form_item'
+        ? 1
+        : Math.max(1, Math.min(10, Number(req.body.quantity || 1)));
     const totalCost = item.price * qty;
     if (run.money < totalCost) {
       return reply.code(400).send({ error: '金币不足' });
@@ -4354,9 +4681,9 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       if (!targetMon) return reply.code(400).send({ error: '请先选择目标宝可梦' });
       if (item.meta?.gimmickKind === 'tera_shard' && item.meta.teraType) {
         targetMon.teraType = item.meta.teraType;
-      } else if (item.meta?.gimmickKind === 'max_soup') {
+      } else if (item.meta?.gimmickKind === 'max_mushrooms' || item.meta?.gimmickKind === 'max_soup') {
         if (!GMAX_CAPABLE_SPECIES.has(targetMon.speciesId)) {
-          return reply.code(400).send({ error: `${targetMon.name} 没有超极巨化形态，无法饮用极巨汤` });
+          return reply.code(400).send({ error: `${targetMon.name} 没有超极巨化形态，无法使用极巨菇` });
         }
         targetMon.gigantamax = true;
       }
@@ -4368,6 +4695,30 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
           [activeRestNode.id]: [...boughtRareList, item.id],
         };
       }
+      store.saveRun(run);
+      return { run };
+    }
+
+    if (item.category === 'form_item') {
+      const formDef = FORM_CHANGE_ITEMS_CATALOG.find((f) => f.id === item.itemKey);
+      const targetMon = run.party.find((m) => m.uid === req.body.targetMonUid) ?? run.party.find((m) => formDef?.baseSpeciesIds.includes(m.speciesId));
+      if (!formDef || !targetMon || !formDef.baseSpeciesIds.includes(targetMon.speciesId)) {
+        return reply.code(400).send({ error: '请先选择可切换形态的目标宝可梦' });
+      }
+      let nextSpeciesId = '';
+      if (formDef.id === 'reveal-glass') {
+        nextSpeciesId = targetMon.speciesId.endsWith('therian')
+          ? targetMon.speciesId.replace(/therian$/, '')
+          : `${targetMon.speciesId}therian`;
+      } else {
+        const curIdx = formDef.targetForms.findIndex((f) => f.speciesId === targetMon.speciesId);
+        nextSpeciesId = formDef.targetForms[(curIdx + 1) % formDef.targetForms.length]?.speciesId ?? '';
+      }
+      if (!nextSpeciesId || !changeRogueMonForm(targetMon, nextSpeciesId)) {
+        return reply.code(400).send({ error: '形态切换失败' });
+      }
+      run.money -= totalCost;
+      run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + totalCost;
       store.saveRun(run);
       return { run };
     }
@@ -4387,6 +4738,10 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
         status: '',
         moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
       }));
+      if (run.healingFlaskEnabled) {
+        const maxFlask = run.flaskMaxCharges ?? getMaxFlaskCharges(profile?.hubUpgrades);
+        run.flaskCharges = maxFlask;
+      }
     } else if (item.category === 'ball') {
       const k = item.itemKey as keyof typeof run.bag.balls;
       run.bag.balls[k] = (run.bag.balls[k] ?? 0) + qty;
@@ -4397,8 +4752,13 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       run.bag.heldItems = run.bag.heldItems ?? {};
       run.bag.heldItems[item.itemKey] = (run.bag.heldItems[item.itemKey] ?? 0) + qty;
     } else if (item.category === 'tm') {
+      // Authentic GBA: TMs are PERMANENT & REUSABLE (count = 1 forever!)
       run.bag.tms = run.bag.tms ?? {};
-      run.bag.tms[item.itemKey] = (run.bag.tms[item.itemKey] ?? 0) + qty;
+      run.bag.tms[item.itemKey] = 1;
+    } else if (item.category === 'tr') {
+      // Authentic GBA: TRs are SINGLE-USE consumables
+      run.bag.trs = run.bag.trs ?? {};
+      run.bag.trs[item.itemKey] = (run.bag.trs[item.itemKey] ?? 0) + qty;
     } else if (item.category === 'evo_item') {
       run.bag.evoItems = run.bag.evoItems ?? {};
       run.bag.evoItems[item.itemKey] = (run.bag.evoItems[item.itemKey] ?? 0) + qty;
@@ -4453,48 +4813,43 @@ app.post<{ Params: { profileId: string }; Body: UseTmRequest }>(
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
 
-    const { monUid, moveId, replaceSlotIndex } = req.body ?? {};
+    const { monUid, moveId, replaceSlotIndex, isTr } = req.body ?? {};
     const targetMon = run.party.find((m) => m.uid === monUid);
     if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });
 
     run.bag.tms = run.bag.tms ?? {};
-    if ((run.bag.tms[moveId] ?? 0) <= 0) {
-      return reply.code(400).send({ error: '背包中没有该招式机' });
+    run.bag.trs = run.bag.trs ?? {};
+    const usingTr = Boolean(isTr) || ((run.bag.tms[moveId] ?? 0) <= 0 && (run.bag.trs[moveId] ?? 0) > 0);
+    if (usingTr) {
+      if ((run.bag.trs[moveId] ?? 0) <= 0) {
+        return reply.code(400).send({ error: '背包中没有该招式唱片（TR）' });
+      }
+    } else if ((run.bag.tms[moveId] ?? 0) <= 0) {
+      return reply.code(400).send({ error: '背包中没有该招式机（TM）' });
     }
     if (targetMon.moves.some((m) => m.id === moveId)) {
       return reply.code(400).send({ error: '该宝可梦已学会此招式' });
     }
 
-    // Validate TM legality against TM_CATALOG & species type / lineage compatibility
-    const tmMeta = TM_CATALOG.find((t) => t.moveId === moveId);
+    // Authentic @pkmn/sim learnset compatibility check (replaces crude STAB/type guessing!)
     const mvSummary = getDexMoveSummary(moveId);
-    if (!tmMeta || !mvSummary) {
-      return reply.code(400).send({ error: '无效的招式机' });
+    if (!mvSummary || !getTmOrTrMeta(moveId)) {
+      return reply.code(400).send({ error: '无效的招式机 / 招式唱片' });
     }
-    const targetDex = getDexSpeciesById(targetMon.speciesId);
-    const spTypes = new Set(targetDex?.types ?? targetMon.types);
-    const lineageMoves = new Set<string>();
-    for (const spId of getSpeciesLineageIds(targetMon.speciesId)) {
-      for (const [, rawId] of getSpeciesLevelUpLearnset(spId)) {
-        lineageMoves.add(rawId);
-      }
-    }
-    const UNIVERSAL_TM_MOVES = new Set(['protect', 'thunderwave', 'uturn', 'rocktomb', 'rockslide', 'bulldoze', 'aerialace', 'snarl', 'stealthrock', 'brickbreak', 'swordsdance', 'calmmind']);
-    const compatible =
-      lineageMoves.has(mvSummary.id) ||
-      spTypes.has(mvSummary.type) ||
-      UNIVERSAL_TM_MOVES.has(mvSummary.id);
-    if (!compatible) {
-      return reply.code(400).send({ error: `${getSpeciesZh(targetMon.speciesId, targetMon.name)} 与该招式机属性不兼容` });
+    if (!canSpeciesLearnMove(targetMon.speciesId, mvSummary.id)) {
+      return reply.code(400).send({ error: `${getSpeciesZh(targetMon.speciesId, targetMon.name)} 无法学习此招式` });
     }
 
     const ok = learnOrReplaceMove(targetMon, moveId, replaceSlotIndex ?? 0);
     if (!ok) return reply.code(400).send({ error: '无法学习该招式' });
 
-    run.bag.tms[moveId] -= 1;
-    if (run.bag.tms[moveId] <= 0) delete run.bag.tms[moveId];
+    // Authentic GBA (party_menu.c:5297-5298): TMs are NEVER consumed; ONLY TRs are single-use!
+    if (usingTr) {
+      run.bag.trs[moveId] -= 1;
+      if (run.bag.trs[moveId] <= 0) delete run.bag.trs[moveId];
+    }
     store.saveRun(run);
-    return { ok: true, run };
+    return { ok: true, run, reusable: !usingTr };
   }
 );
 
@@ -4504,23 +4859,68 @@ app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
 
-    const { monUid, itemId } = req.body ?? {};
+    const { monUid, itemId, moveSlotIndex } = req.body ?? {};
     const targetMon = run.party.find((m) => m.uid === monUid);
     if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });
 
     const count = run.bag.heals[itemId] ?? 0;
-    if (count <= 0) return reply.code(400).send({ error: '背包中该恢复道具数量不足' });
+    if (count <= 0) return reply.code(400).send({ error: '背包中该道具数量不足' });
 
-    if (itemId === 'revive') {
+    if (itemId === 'x-attack' || itemId === 'x-defense' || itemId === 'x-sp-atk' || itemId === 'x-speed' || itemId === 'dire-hit') {
+      return reply.code(400).send({ error: '战斗强化道具仅可在对战中使用' });
+    }
+
+    if (itemId === 'revive' || itemId === 'max-revive') {
       if (targetMon.currentHp > 0) return reply.code(400).send({ error: '该宝可梦未濒死' });
-      targetMon.currentHp = Math.max(1, Math.floor(targetMon.maxHp / 2));
+      targetMon.currentHp = itemId === 'max-revive' ? targetMon.maxHp : Math.max(1, Math.floor(targetMon.maxHp / 2));
       targetMon.status = '';
-    } else if (itemId === 'max-ether') {
+    } else if (itemId === 'full-heal') {
+      if (targetMon.currentHp <= 0) return reply.code(400).send({ error: '濒死宝可梦请先使用活力碎片' });
+      if (!targetMon.status) return reply.code(400).send({ error: '该宝可梦没有异常状态' });
+      targetMon.status = '';
+    } else if (itemId === 'ether' || itemId === 'max-ether') {
+      const slotIdx =
+        typeof moveSlotIndex === 'number' && targetMon.moves[moveSlotIndex]
+          ? moveSlotIndex
+          : targetMon.moves.findIndex((mv) => mv.pp < mv.maxPp);
+      const slot = targetMon.moves[slotIdx >= 0 ? slotIdx : 0];
+      if (!slot || slot.pp >= slot.maxPp) return reply.code(400).send({ error: '该宝可梦招式 PP 已满' });
+      slot.pp = itemId === 'ether' ? Math.min(slot.maxPp, slot.pp + 10) : slot.maxPp;
+    } else if (itemId === 'max-elixir') {
+      if (targetMon.moves.every((mv) => mv.pp >= mv.maxPp)) return reply.code(400).send({ error: '全部招式 PP 已满' });
       targetMon.moves = targetMon.moves.map((mv) => ({ ...mv, pp: mv.maxPp }));
+    } else if (itemId === 'pp-up') {
+      const slot = targetMon.moves[typeof moveSlotIndex === 'number' ? moveSlotIndex : 0];
+      if (!slot) return reply.code(400).send({ error: '未找到目标招式' });
+      const baseMax = makeMoveSlot(slot.id)?.maxPp ?? slot.maxPp;
+      const cap = Math.floor(baseMax * 1.6);
+      if (slot.maxPp >= cap) return reply.code(400).send({ error: '该招式 PP 已达上限' });
+      const boost = Math.max(1, Math.floor(baseMax * 0.2));
+      slot.maxPp = Math.min(cap, slot.maxPp + boost);
+      slot.pp = Math.min(slot.maxPp, slot.pp + boost);
+    } else if (itemId === 'rare-candy') {
+      if (targetMon.currentHp <= 0) return reply.code(400).send({ error: '濒死宝可梦无法食用神奇糖果' });
+      if (targetMon.level >= run.levelCap) return reply.code(400).send({ error: '已达到当前阶段等级上限' });
+      const needed = Math.max(1, expForLevel(targetMon.level + 1) - targetMon.exp);
+      applyExpGain(targetMon, needed, run.levelCap, { softLevelCap: run.levelCap });
+    } else if (itemId === 'ability-capsule' || itemId === 'ability-patch') {
+      const sp = getDexSpeciesById(targetMon.speciesId);
+      if (!sp) return reply.code(400).send({ error: '物种数据缺失' });
+      if (itemId === 'ability-capsule') {
+        const a0 = sp.abilities['0'];
+        const a1 = sp.abilities['1'];
+        if (!a1 || a0 === a1) return reply.code(400).send({ error: '该宝可梦没有第 2 普通特性可切换' });
+        targetMon.ability = targetMon.ability === a0 ? a1 : a0;
+      } else {
+        const aH = sp.abilities['H'];
+        if (!aH) return reply.code(400).send({ error: '该宝可梦没有隐藏特性（梦特）' });
+        if (targetMon.ability === aH) return reply.code(400).send({ error: '该宝可梦已拥有隐藏特性' });
+        targetMon.ability = aH;
+      }
     } else {
       if (targetMon.currentHp <= 0) return reply.code(400).send({ error: '濒死宝可梦请先使用活力碎片' });
       const amount =
-        itemId === 'potion' ? 20 : itemId === 'super-potion' ? 60 : itemId === 'hyper-potion' ? 120 : targetMon.maxHp;
+        itemId === 'potion' ? 20 : itemId === 'super-potion' ? 50 : itemId === 'hyper-potion' ? 120 : targetMon.maxHp;
       targetMon.currentHp = Math.min(targetMon.maxHp, targetMon.currentHp + amount);
       if (itemId === 'full-restore') targetMon.status = '';
     }
@@ -4565,7 +4965,7 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
     if (run.activeCurses?.includes('curse_everstone')) {
       return reply.code(400).send({ error: '【不变之石诅咒】生效中，本局禁止进化！' });
     }
-    const { monUid, targetSpeciesId, useEvoStone } = req.body ?? {};
+    const { monUid, targetSpeciesId, useEvoStone, evoItemId } = req.body ?? {};
     const targetMon = run.party.find((m) => m.uid === monUid);
     if (!targetMon) {
       return reply.code(404).send({ error: 'Party member not found' });
@@ -4574,25 +4974,37 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
       return reply.code(400).send({ error: '濒死宝可梦无法进化' });
     }
 
-    if (useEvoStone) {
-      const stoneCount = run.bag.evoItems?.['evo-stone'] ?? 0;
-      if (stoneCount <= 0) {
-        return reply.code(400).send({ error: '背包中缺少进化石' });
+    let consumedKey: string | undefined;
+    if (useEvoStone || evoItemId) {
+      const pairs = getItemEvolutionsForMon(targetMon.speciesId);
+      const targetPair = targetSpeciesId
+        ? pairs.find((p) => p.targetSpeciesId === targetSpeciesId)
+        : evoItemId
+          ? pairs.find((p) => p.itemId === evoItemId)
+          : pairs[0];
+      const requestedKey = evoItemId || targetPair?.itemId || 'evo-stone';
+      if ((run.bag.evoItems?.[requestedKey] ?? 0) > 0) {
+        consumedKey = requestedKey;
+      } else if ((run.bag.evoItems?.['evo-stone'] ?? 0) > 0) {
+        consumedKey = 'evo-stone';
+      } else {
+        const meta = getEvoItemMeta(requestedKey);
+        return reply.code(400).send({ error: `背包中缺少 ${meta?.nameZh ?? '对应进化道具'}` });
       }
     }
 
-    const evolved = evolveRogueMon(targetMon, targetSpeciesId, Boolean(useEvoStone));
+    const evolved = evolveRogueMon(targetMon, targetSpeciesId, Boolean(useEvoStone || evoItemId), consumedKey);
     if (!evolved) {
       return reply.code(400).send({
-        error: useEvoStone
-          ? '该宝可梦属于等级进化或已达最终形态，无法使用进化石'
+        error: useEvoStone || evoItemId
+          ? '该宝可梦无法使用此进化道具进化'
           : '当前宝可梦尚未满足进化条件或目标形态无效',
       });
     }
 
-    if (useEvoStone && run.bag.evoItems) {
-      run.bag.evoItems['evo-stone'] = Math.max(0, (run.bag.evoItems['evo-stone'] ?? 1) - 1);
-      if (run.bag.evoItems['evo-stone'] <= 0) delete run.bag.evoItems['evo-stone'];
+    if (consumedKey && run.bag.evoItems) {
+      run.bag.evoItems[consumedKey] = Math.max(0, (run.bag.evoItems[consumedKey] ?? 1) - 1);
+      if (run.bag.evoItems[consumedKey] <= 0) delete run.bag.evoItems[consumedKey];
     }
 
     store.saveRun(run);
@@ -4719,32 +5131,24 @@ app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
   }
 );
 
+// Authentic GBA Level-Up Move Relearner (party_menu.c:3490, move_relearner.c:511):
+// FREE and accessible ANYWHERE directly from Party Prep Drawer!
 app.post<{ Params: { profileId: string }; Body: RelearnMoveRequest }>(
   '/api/runs/:profileId/relearn-move',
   async (req, reply) => {
-    const profile = store.get(req.params.profileId);
     const run = store.getActiveRun(req.params.profileId);
-    if (!profile || !run || run.status !== 'ACTIVE') {
+    if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run' });
     }
     const { monUid, moveId, replaceSlotIndex } = req.body ?? {};
     const targetMon = run.party.find((m) => m.uid === monUid);
     if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });
 
-    if (!hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner')) {
-      return reply.code(400).send({ error: '请先在城镇「城镇广场」建造「招式回忆师」升级' });
-    }
-    const cost = RESTSTOP_MOVE_RELEARNER_PRICE;
-    if (run.money < cost) {
-      return reply.code(400).send({ error: `资金不足（招式回忆需 ₽${cost}）` });
-    }
-
     const slot = makeMoveSlot(moveId);
     if (!slot) return reply.code(400).send({ error: '招式无效' });
     if (targetMon.moves.some((m) => m.id === slot.id)) {
       return reply.code(400).send({ error: '该宝可梦已掌握此招式' });
     }
-    // Enforce authentic learnset legality on /relearn-move (blocks arbitrary move injection)
     const legalRelearn = getMonRelearnableMoves(targetMon);
     if (!legalRelearn.some((m) => m.id === slot.id)) {
       return reply.code(400).send({ error: '该宝可梦当前等级无法回忆此招式' });
@@ -4757,11 +5161,129 @@ app.post<{ Params: { profileId: string }; Body: RelearnMoveRequest }>(
       targetMon.moves[idx] = slot;
     }
 
-    run.money -= cost;
     store.saveRun(run);
     return { ok: true, run };
   }
 );
+
+// Authentic GBA Special + Egg Move Tutor (BATTLE / FULL Reststops, dynamic Rogue_CalculateMovePrice)
+app.post<{ Params: { profileId: string }; Body: { monUid: string; moveId: string; replaceSlotIndex: number } }>(
+  '/api/runs/:profileId/tutor-move',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
+    const { monUid, moveId, replaceSlotIndex } = req.body ?? {};
+    const targetMon = run.party.find((m) => m.uid === monUid);
+    if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });
+
+    const tutorMoves = getSpeciesTutorMoves(targetMon);
+    const chosen = tutorMoves.find((m) => m.id === moveId);
+    if (!chosen) return reply.code(400).send({ error: '该宝可梦无法从招式教学师处学习此招式' });
+    const priceMult = getShopPriceMultiplier(run.activeCharms, run.activeCurses);
+    const cost = Math.max(100, Math.round(chosen.price * priceMult));
+    if (run.money < cost) return reply.code(400).send({ error: `资金不足（需 ₽${cost}）` });
+
+    const slot = makeMoveSlot(chosen.id);
+    if (!slot) return reply.code(400).send({ error: '招式无效' });
+    if (targetMon.moves.length < 4) {
+      targetMon.moves.push(slot);
+    } else {
+      const idx = Math.max(0, Math.min(3, Number(replaceSlotIndex) || 0));
+      targetMon.moves[idx] = slot;
+    }
+    run.money -= cost;
+    run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + cost;
+    store.saveRun(run);
+    return { ok: true, run, cost };
+  }
+);
+
+// Authentic GBA Move Deleter (Rogue_Tutor_MoveDelete)
+app.post<{ Params: { profileId: string }; Body: { monUid: string; slotIndex: number } }>(
+  '/api/runs/:profileId/delete-move',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
+    const { monUid, slotIndex } = req.body ?? {};
+    const targetMon = run.party.find((m) => m.uid === monUid);
+    if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });
+    if (targetMon.moves.length <= 1) return reply.code(400).send({ error: '至少需保留 1 个招式' });
+    const idx = Math.floor(Number(slotIndex));
+    if (idx < 0 || idx >= targetMon.moves.length) return reply.code(400).send({ error: '无效招式槽位' });
+    targetMon.moves.splice(idx, 1);
+    store.saveRun(run);
+    return { ok: true, run };
+  }
+);
+
+// Authentic GBA Item Courier (Rogue_Encounter_DayCare/scripts.pory:22-72):
+// Order any full-catalog item at DAYCARE/FULL Reststop; delivered automatically at next Reststop!
+app.post<{
+  Params: { profileId: string };
+  Body: { nodeId: string; category: 'ball' | 'heal' | 'held_item' | 'tm' | 'evo_item'; itemKey: string };
+}>('/api/runs/:profileId/courier-order', async (req, reply) => {
+  const run = store.getActiveRun(req.params.profileId);
+  if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
+  const { nodeId, category, itemKey } = req.body ?? {};
+  const node = run.nodes.find((n) => n.id === nodeId);
+  if (!node || node.roomType !== 'RESTSTOP' || (node.subType !== 'DAYCARE' && node.subType !== 'FULL')) {
+    return reply.code(400).send({ error: '道具快递员仅出现在培育/综合休息站' });
+  }
+  if (run.courierOrder) return reply.code(400).send({ error: '当前已有待派送的快递订单，下个休息站自动签收' });
+  if (run.courierUsedNodes?.includes(nodeId)) return reply.code(400).send({ error: '本休息站已完成快递订购' });
+
+  let nameZh = itemKey;
+  let basePrice = 2000;
+  let quantity = 1;
+  if (category === 'ball') {
+    const def = RESTSTOP_SHOP_ITEMS.find((i) => i.category === 'ball' && i.itemKey === itemKey);
+    if (!def) return reply.code(400).send({ error: '未知的精灵球' });
+    nameZh = def.nameZh;
+    basePrice = def.price;
+    quantity = itemKey === 'master-ball' ? 1 : 3;
+  } else if (category === 'heal') {
+    const def = RESTSTOP_SHOP_ITEMS.find((i) => i.category === 'heal' && i.itemKey === itemKey);
+    if (!def) return reply.code(400).send({ error: '未知的药品' });
+    nameZh = def.nameZh;
+    basePrice = def.price;
+    quantity = 2;
+  } else if (category === 'held_item') {
+    const meta = getHeldItemMeta(itemKey);
+    if (!meta) return reply.code(400).send({ error: '未知的携带道具' });
+    nameZh = meta.nameZh;
+    basePrice = meta.price;
+  } else if (category === 'tm') {
+    const meta = TM_CATALOG.find((t) => t.moveId === itemKey);
+    if (!meta) return reply.code(400).send({ error: '未知的永久 TM' });
+    nameZh = `${meta.nameZh} [TM]`;
+    basePrice = meta.price;
+  } else if (category === 'evo_item') {
+    const meta = getEvoItemMeta(itemKey);
+    if (!meta) return reply.code(400).send({ error: '未知的进化道具' });
+    nameZh = meta.nameZh;
+    basePrice = meta.price;
+  } else {
+    return reply.code(400).send({ error: '无效快递品类' });
+  }
+
+  const priceMult = getShopPriceMultiplier(run.activeCharms, run.activeCurses);
+  const totalCost = Math.max(100, Math.round(basePrice * quantity * priceMult));
+  if (run.money < totalCost) return reply.code(400).send({ error: `资金不足（快递订购需 ₽${totalCost}）` });
+
+  run.money -= totalCost;
+  run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + totalCost;
+  run.courierOrder = {
+    category,
+    itemId: `courier_${category}_${itemKey}`,
+    itemKey,
+    nameZh,
+    quantity,
+    orderedAtNodeId: nodeId,
+  };
+  run.courierUsedNodes = [...(run.courierUsedNodes ?? []), nodeId];
+  store.saveRun(run);
+  return { ok: true, run, order: run.courierOrder, cost: totalCost };
+});
 
 // Sandbox battle report is strictly local-only (never mutates real cloud profile or safari box)
 app.post<{ Body: BattleReportRequest }>('/api/battles/report', async (req, reply) => {
