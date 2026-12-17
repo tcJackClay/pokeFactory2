@@ -23,6 +23,7 @@ import {
   TOWN_DISTRICTS_CATALOG,
   TOWN_PRERUN_SUPPLIES_CATALOG,
   TOWN_STYLES_CATALOG,
+  UNIQUE_LAB_SIGNALS_CATALOG,
   buildReststopShopItems,
   calculatePostRunHubRewards,
   calculateRunScore,
@@ -923,5 +924,62 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
     assert.equal(s6, 6);
     assert.equal(s8, 8);
     assert.equal(sWin, 15);
+  });
+
+  test('Unique Lab Signal uses isolated sub-seed RNG (zero drift on main encounter RNG) and returns triggeredUniqueSignalId', () => {
+    const sig = UNIQUE_LAB_SIGNALS_CATALOG[0]!; // Surfing Pikachu
+    const base = generateWildEncounter({
+      seed: 'SEED-ISOLATION-TEST-42',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      stage: 2,
+      levelCap: 35,
+      diffBonus: 0,
+      roomType: 'ROUTE',
+      subType: 'AVERAGE',
+      routeTypeHint: 'Grass',
+      doubles: false,
+      shinyCharm: false,
+    });
+    const withSignalMiss = generateWildEncounter({
+      seed: 'SEED-ISOLATION-TEST-42',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      stage: 2,
+      levelCap: 35,
+      diffBonus: 0,
+      roomType: 'ROUTE',
+      subType: 'AVERAGE',
+      routeTypeHint: 'Grass',
+      doubles: false,
+      shinyCharm: false,
+      uniqueSignals: [sig],
+      uniqueRollChance: 0, // force miss to prove zero RNG drift on main stream
+    });
+    assert.equal(withSignalMiss.triggeredUniqueSignalId, undefined);
+    assert.equal(withSignalMiss.enemyTeam[0].speciesId, base.enemyTeam[0].speciesId);
+    assert.equal(withSignalMiss.enemyTeam[0].nature, base.enemyTeam[0].nature);
+    assert.equal(withSignalMiss.enemyTeam[0].ability, base.enemyTeam[0].ability);
+    assert.equal(withSignalMiss.enemyTeam[0].shiny, base.enemyTeam[0].shiny);
+    assert.deepEqual(withSignalMiss.enemyTeam[0].ivs, base.enemyTeam[0].ivs);
+    assert.deepEqual(
+      withSignalMiss.enemyTeam[0].moves.map((m) => m.id),
+      base.enemyTeam[0].moves.map((m) => m.id)
+    );
+
+    const withSignalHit = generateWildEncounter({
+      seed: 'SEED-ISOLATION-TEST-42',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      stage: 2,
+      levelCap: 35,
+      diffBonus: 0,
+      roomType: 'WILD_DEN',
+      doubles: false,
+      shinyCharm: false,
+      uniqueSignals: [sig],
+      uniqueRollChance: 1, // force hit
+    });
+    assert.equal(withSignalHit.triggeredUniqueSignalId, sig.id);
+    assert.equal(withSignalHit.enemyTeam[0].speciesId, sig.speciesId);
+    assert.equal(withSignalHit.enemyTeam[0].ability, sig.ability);
+    assert.equal(withSignalHit.enemyTeam[0].moves[0].id, sig.signatureMoveId);
   });
 });

@@ -1614,10 +1614,20 @@ function applyLabIvGuarantee(mon: RogueMonInstance, hubUpgrades: HubUpgradeId[] 
   }
 }
 
-function getProfileActiveUniqueSignals(profile: PlayerProfile | null | undefined) {
-  if (!profile || !hasHubUpgrade(profile.hubUpgrades, 'town_lab_unique_mon')) return [];
-  const ids = profile.activeUniqueSignalIds ?? [];
-  return UNIQUE_LAB_SIGNALS_CATALOG.filter((s) => ids.includes(s.id));
+function getRunAvailableUniqueSignals(run: RunState) {
+  const activeIds = run.activeUniqueSignalIds ?? [];
+  if (activeIds.length === 0) return [];
+  const seen = new Set(run.seenUniqueSignalIds ?? []);
+  return UNIQUE_LAB_SIGNALS_CATALOG.filter((s) => activeIds.includes(s.id) && !seen.has(s.id));
+}
+
+function markUniqueSignalSeen(run: RunState, signalId?: string): void {
+  if (!signalId) return;
+  const seen = run.seenUniqueSignalIds ?? [];
+  if (!seen.includes(signalId)) {
+    run.seenUniqueSignalIds = [...seen, signalId];
+    store.saveRun(run);
+  }
 }
 
 function evaluateHubMiscQuests(profile: PlayerProfile): AchievementUnlockNotice[] {
@@ -2166,6 +2176,10 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     healingFlaskEnabled: resolvedHealingFlask,
     wildCaptureBonusMult: getWildCaptureBonusMult(profile.hubUpgrades),
     bankInterestEarned: 0,
+    activeUniqueSignalIds: hasHubUpgrade(profile.hubUpgrades, 'town_lab_unique_mon')
+      ? [...(profile.activeUniqueSignalIds ?? [])].slice(0, MAX_ACTIVE_UNIQUE_SIGNALS)
+      : [],
+    seenUniqueSignalIds: [],
     money: 1200 + (card.startBonusMoney ?? 0) + bankBonus,
     party,
     bag,
@@ -2339,7 +2353,6 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
           shinyResearch: hasShinyResearch,
           wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
-          uniqueSignals: getProfileActiveUniqueSignals(profile),
         });
         const offerMon = randEnc.enemyTeam[0];
         if (offerMon) {
@@ -2613,6 +2626,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       const wildSpots: RouteWildSpot[] = [];
       const seenWild = new Set<string>();
       for (let i = 0; i < wildTargetCount + 5 && wildSpots.length < wildTargetCount; i++) {
+        const isRareSlot = wildSpots.length === wildTargetCount - 1;
         const wEnc = generateWildEncounter({
           seed: `${nodeSeed}-w${i}`,
           pokedexVariant: run.pokedexVariant,
@@ -2628,15 +2642,19 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
           shinyResearch: hasShinyResearch,
           wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
-          uniqueSignals: getProfileActiveUniqueSignals(profile),
+          uniqueSignals: isRareSlot ? getRunAvailableUniqueSignals(run) : [],
+          uniqueRollChance: 0.2,
         });
+        if (wEnc.triggeredUniqueSignalId) {
+          markUniqueSignalSeen(run, wEnc.triggeredUniqueSignalId);
+        }
         const mon = wEnc.enemyTeam[0];
         if (mon && !seenWild.has(mon.speciesId)) {
           seenWild.add(mon.speciesId);
           wildSpots.push({
             id: `wild_${i}_${mon.uid}`,
             mon,
-            isRare: i === wildTargetCount - 1,
+            isRare: isRareSlot || Boolean(wEnc.triggeredUniqueSignalId),
           });
         }
       }
@@ -2926,7 +2944,6 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
           shinyResearch: hasShinyResearch,
           wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
-          uniqueSignals: getProfileActiveUniqueSignals(profile),
         });
         const mon = w.enemyTeam[0];
         if (mon && !seen.has(mon.speciesId)) {
@@ -3047,7 +3064,13 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         doubles: false,
         shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
         shinyResearch: hasShinyResearch,
+        wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
+        uniqueSignals: getRunAvailableUniqueSignals(run),
+        uniqueRollChance: 0.2,
       });
+      if (honeyEnc.triggeredUniqueSignalId) {
+        markUniqueSignalSeen(run, honeyEnc.triggeredUniqueSignalId);
+      }
       const attractedMon = honeyEnc.enemyTeam[0];
       const honeyTree: HoneyTreeData = {
         attractedMon,
@@ -3086,8 +3109,12 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
       shinyResearch: hasShinyResearch,
       wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
-      uniqueSignals: isLegendRoom ? [] : getProfileActiveUniqueSignals(profile),
+      uniqueSignals: isLegendRoom ? [] : getRunAvailableUniqueSignals(run),
+      uniqueRollChance: 0.25,
     });
+    if (wildEnc.triggeredUniqueSignalId) {
+      markUniqueSignalSeen(run, wildEnc.triggeredUniqueSignalId);
+    }
 
     const resp: EnterNodeResponse = {
       node,

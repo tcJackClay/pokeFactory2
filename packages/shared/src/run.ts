@@ -118,6 +118,8 @@ export interface RunState {
   healingFlaskEnabled?: boolean; // GBA ITEM_HEALING_FLASK challenge toggle (off = key-battle auto-heal, on = progressive flask)
   wildCaptureBonusMult?: number; // Marts Catch Master permanent wild capture boost (1.15x)
   bankInterestEarned?: number; // Cumulative Gym Interest dividend earned in this run
+  activeUniqueSignalIds?: string[]; // Snapshot of Prof Lab Unique Signals locked at run start
+  seenUniqueSignalIds?: string[]; // Unique Signals already encountered in this run (per-run dedup)
   money: number;
   party: RogueMonInstance[];
   bag: RunBag;

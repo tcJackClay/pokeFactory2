@@ -180,6 +180,7 @@ export interface WildEncounterParams {
   shinyResearch?: boolean;
   wildIvFloorBonus?: number;
   uniqueSignals?: UniqueLabSignalDefinition[];
+  uniqueRollChance?: number;
 }
 
 /**
@@ -257,6 +258,7 @@ export function expandRouteEcologyTypes(primaryType?: string): string[] {
 export function generateWildEncounter(params: WildEncounterParams): {
   enemyName: string;
   enemyTeam: RogueMonInstance[];
+  triggeredUniqueSignalId?: string;
 } {
   const rng = createEncounterRng(params.seed);
   const pools = getVariantSpeciesPools(params.pokedexVariant);
@@ -326,35 +328,39 @@ export function generateWildEncounter(params: WildEncounterParams): {
 
   const ivBonus = Math.max(0, Math.min(12, params.wildIvFloorBonus ?? 0));
   const activeSignals = params.uniqueSignals ?? [];
-  const canRollUnique =
+  // Isolated sub-seed RNG so toggling Unique Signals NEVER perturbs the main encounter RNG stream!
+  if (
     !params.forcedSpeciesId &&
     activeSignals.length > 0 &&
-    (params.roomType === 'ROUTE' || isWildDen || isHoneyTree) &&
-    rng() < (isWildDen ? 0.25 : 0.16);
-
-  if (canRollUnique) {
-    const sig = pickFrom(activeSignals, rng);
-    const sp = Dex.species.get(sig.speciesId);
-    if (sp.exists) {
-      const uniqueMon = createRogueMon({
-        speciesId: sp.id,
-        level: Math.min(100, baseLevel),
-        nature: sig.nature,
-        shiny: rng() < Math.min(0.6, shinyChance * 1.5),
-        minIv: Math.min(31, (isWildDen ? 20 : 14) + ivBonus),
-        perfectIvCount: 3,
-        rng,
-      });
-      uniqueMon.ability = sig.ability;
-      const sigSlot = makeMoveSlot(sig.signatureMoveId);
-      if (sigSlot) {
-        const rest = uniqueMon.moves.filter((m) => m.id !== sigSlot.id).slice(0, 3);
-        uniqueMon.moves = [sigSlot, ...rest];
+    (params.roomType === 'ROUTE' || isWildDen || isHoneyTree)
+  ) {
+    const uniqueRng = createEncounterRng(`${params.seed}-unique`);
+    const rollChance = params.uniqueRollChance ?? (isWildDen ? 0.25 : 0.2);
+    if (uniqueRng() < rollChance) {
+      const sig = pickFrom(activeSignals, uniqueRng);
+      const sp = Dex.species.get(sig.speciesId);
+      if (sp.exists) {
+        const uniqueMon = createRogueMon({
+          speciesId: sp.id,
+          level: Math.min(100, baseLevel),
+          nature: sig.nature,
+          shiny: uniqueRng() < Math.min(0.6, shinyChance * 1.5),
+          minIv: Math.min(31, (isWildDen ? 20 : 14) + ivBonus),
+          perfectIvCount: 3,
+          rng: uniqueRng,
+        });
+        uniqueMon.ability = sig.ability;
+        const sigSlot = makeMoveSlot(sig.signatureMoveId);
+        if (sigSlot) {
+          const rest = uniqueMon.moves.filter((m) => m.id !== sigSlot.id).slice(0, 3);
+          uniqueMon.moves = [sigSlot, ...rest];
+        }
+        return {
+          enemyName: `✦ 异域奇遇 · ${sig.nameZh}`,
+          enemyTeam: [uniqueMon],
+          triggeredUniqueSignalId: sig.id,
+        };
       }
-      return {
-        enemyName: `✦ 异域奇遇 · ${sig.nameZh}`,
-        enemyTeam: [uniqueMon],
-      };
     }
   }
 
