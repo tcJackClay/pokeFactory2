@@ -376,7 +376,7 @@ const BOSS_SIGNATURE_ACE_MAP: Record<string, string> = {
   johto_whitney: 'miltank',
   johto_morty: 'gastly',
   johto_chuck: 'poliwag',
-  johto_jasmine: 'onix',
+  johto_jasmine: 'steelix',
   johto_pryce: 'swinub',
   johto_clair: 'horsea',
   johto_will: 'natu',
@@ -438,7 +438,7 @@ const BOSS_SIGNATURE_ACE_MAP: Record<string, string> = {
   kalos_korrina: 'riolu',
   kalos_ramos: 'skiddo',
   kalos_clemont: 'helioptile',
-  kalos_valerie: 'eevee',
+  kalos_valerie: 'sylveon',
   kalos_olympia: 'espurr',
   kalos_wulfric: 'bergmite',
   kalos_malva: 'fletchling',
@@ -449,7 +449,7 @@ const BOSS_SIGNATURE_ACE_MAP: Record<string, string> = {
   // Alola
   alola_hala: 'crabrawler',
   alola_olivia: 'rockruff',
-  alola_nanu: 'meowth',
+  alola_nanu: 'meowthalola',
   alola_hapu: 'mudbray',
   alola_ilima: 'yungoos',
   alola_lana: 'wishiwashi',
@@ -459,7 +459,7 @@ const BOSS_SIGNATURE_ACE_MAP: Record<string, string> = {
   alola_acerola: 'sandygast',
   alola_mina: 'cutiefly',
   alola_kahili: 'pikipek',
-  alola_molayne: 'diglett',
+  alola_molayne: 'diglettalola',
   alola_prof_kukui: 'rockruff',
   // Galar
   galar_milo: 'gossifleur',
@@ -470,11 +470,11 @@ const BOSS_SIGNATURE_ACE_MAP: Record<string, string> = {
   galar_opal: 'milcery',
   galar_gordie: 'rolycoly',
   galar_melony: 'lapras',
-  galar_piers: 'zigzagoon',
+  galar_piers: 'zigzagoongalar',
   galar_raihan: 'duraludon',
   galar_leon: 'charmander',
   // Paldea
-  paldea_katy: 'teddiursa',
+  paldea_katy: 'nymble',
   paldea_brassius: 'smoliv',
   paldea_iono: 'tadbulb',
   paldea_kofu: 'veluza',
@@ -722,11 +722,16 @@ export function createRunTrainerPlan(params: {
   const rng = createEncounterRng(`${params.seed}-run-trainer-plan`);
   const variant = getPokedexVariantByKey(params.pokedexVariant);
   const pools = getVariantSpeciesPools(variant.key);
-  const regionalFlag = `REGION_${variant.regionKey}`;
+  const isRainbowMode = variant.regionKey === 'ROGUE';
+  const regionalFlag = isRainbowMode ? '' : `REGION_${variant.regionKey}`;
 
   // 1. Choose 1 persistent Rival for the entire run + shiny chance + 4-stage encounter schedule
-  const rivalPool = TRAINERS.filter((t) => t.trainerFlags.includes('CLASS_RIVAL'));
-  const regionalRivals = rivalPool.filter((t) => t.trainerFlags.includes(regionalFlag));
+  // In Rainbow / Modern Rogue mode (regionKey === 'ROGUE'), draw uniformly across ALL regional rivals
+  // and exclude MISC_RAINBOW_EXCLUDE (prevents 90% lock onto rogue_pokabbie!).
+  const allRivals = TRAINERS.filter((t) => t.trainerFlags.includes('CLASS_RIVAL'));
+  const rainbowRivals = allRivals.filter((t) => !t.trainerFlags.includes('MISC_RAINBOW_EXCLUDE'));
+  const rivalPool = isRainbowMode && rainbowRivals.length > 0 ? rainbowRivals : allRivals;
+  const regionalRivals = regionalFlag ? rivalPool.filter((t) => t.trainerFlags.includes(regionalFlag)) : [];
   const pickedRival =
     regionalRivals.length > 0 && rng() < 0.7
       ? pickFrom(regionalRivals, rng)
@@ -807,6 +812,11 @@ export function createRunTrainerPlan(params: {
 
     let candidates = TRAINERS.filter((t) => {
       if (!t.trainerFlags.includes('CLASS_BOSS')) return false;
+      // Exclude untyped REGION_ROGUE protagonists from typed Gym 1-8 & Elite 4 slots
+      // so Gym Leaders always showcase authentic monotype specialists (never 82% NONE-type!).
+      if (stage < 12 && t.region === 'ROGUE' && (!t.typeAssignment || t.typeAssignment === 'NONE')) {
+        return false;
+      }
       if (stage >= 8 && stage < 12) {
         return t.classFlags.includes(targetClassFlag) || t.classFlags.includes('BOSS_ANY_ELITE');
       }
@@ -826,14 +836,15 @@ export function createRunTrainerPlan(params: {
       if (ty && typeHistory.has(ty)) return false;
       return true;
     });
-    // Fallback: relax stage-slot flag to any Gym Leader of an unused type before allowing duplicate types
+    // Fallback: relax stage-slot flag to any typed Gym Leader of an unused type before allowing duplicate types
     if (deduped.length === 0 && stage < 8) {
       deduped = TRAINERS.filter((t) => {
         if (!t.trainerFlags.includes('CLASS_BOSS')) return false;
+        if (t.region === 'ROGUE' && (!t.typeAssignment || t.typeAssignment === 'NONE')) return false;
         if (!t.classFlags.some((f) => f.startsWith('BOSS_GYM_'))) return false;
         if (idHistory.has(t.id)) return false;
         const ty = normalizeDexTypeName(t.typeAssignment);
-        return !ty || !typeHistory.has(ty);
+        return Boolean(ty && !typeHistory.has(ty));
       });
     }
     if (deduped.length === 0) {
@@ -843,7 +854,9 @@ export function createRunTrainerPlan(params: {
       deduped = candidates;
     }
 
-    const regionalMatches = deduped.filter((t) => t.trainerFlags.includes(regionalFlag));
+    const regionalMatches = regionalFlag
+      ? deduped.filter((t) => t.trainerFlags.includes(regionalFlag))
+      : [];
     const chosen =
       regionalMatches.length > 0 && rng() < 0.7 ? pickFrom(regionalMatches, rng) : pickFrom(deduped, rng);
 
@@ -905,8 +918,8 @@ function selectTypedSpeciesTeam(opts: {
   const chosen: Species[] = [];
   const usedIds = new Set<string>();
 
-  // Reserve 1 slot for coverage / wildcard on larger teams (>= 4), rest strictly typed
-  const typedTargetCount = typeSet.size > 0 ? Math.max(1, teamSize >= 4 ? teamSize - 1 : teamSize) : 0;
+  // Pure specialty monotype for typed Gym Leaders & Elite Four (no off-type random wildcard pollution)
+  const typedTargetCount = typeSet.size > 0 ? teamSize : 0;
 
   // Sort typed candidates ascending by BST so the last picked slot can be the highest-BST Ace
   const workingTyped = [...typedCandidates];
@@ -1302,6 +1315,9 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
   if (!pickedBoss) {
     let bossCandidates = TRAINERS.filter((t) => {
       if (!t.trainerFlags.includes('CLASS_BOSS')) return false;
+      if (params.stage < 12 && t.region === 'ROGUE' && (!t.typeAssignment || t.typeAssignment === 'NONE')) {
+        return false;
+      }
       if (params.stage >= 8 && params.stage < 12) {
         return t.classFlags.includes(targetClassFlag) || t.classFlags.includes('BOSS_ANY_ELITE');
       }
@@ -1312,8 +1328,10 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       bossCandidates = TRAINERS.filter((t) => t.trainerFlags.includes('CLASS_BOSS'));
     }
 
-    const regionalFlag = `REGION_${variant.regionKey}`;
-    const regionalMatches = bossCandidates.filter((t) => t.trainerFlags.includes(regionalFlag));
+    const regionalFlag = variant.regionKey === 'ROGUE' ? '' : `REGION_${variant.regionKey}`;
+    const regionalMatches = regionalFlag
+      ? bossCandidates.filter((t) => t.trainerFlags.includes(regionalFlag))
+      : [];
     pickedBoss =
       regionalMatches.length > 0 && rng() < 0.7 ? pickFrom(regionalMatches, rng) : pickFrom(bossCandidates, rng);
   }

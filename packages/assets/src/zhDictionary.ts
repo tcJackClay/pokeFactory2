@@ -126,9 +126,69 @@ export function getSpeciesZh(speciesIdOrName: string, fallback?: string): string
   return fallback ?? speciesIdOrName;
 }
 
+const SPECIAL_GIMMICK_MOVE_ZH: Record<string, string> = {
+  // 18 Generic Type Z-Moves
+  breakneckblitz: '究极无敌大冲撞',
+  alloutpummeling: '全力无双激烈拳',
+  supersonicskystrike: '极速俯冲轰烈撞',
+  aciddownpour: '强酸剧毒灭绝雨',
+  tectonicrage: '地隆啸天大终结',
+  continentalcrush: '毁天灭地巨岩坠',
+  savagespinout: '绝对捕食回旋斩',
+  neverendingnightmare: '无尽暗夜之诱惑',
+  corkscrewcrash: '超绝螺旋连击',
+  infernooverdrive: '超强极限爆焰弹',
+  hydrovortex: '超级水流大漩涡',
+  bloomdoom: '绚烂缤纷花怒放',
+  gigavolthavoc: '终极伏特狂雷闪',
+  shatteredpsyche: '至高精神破坏波',
+  subzeroslammer: '激狂大地万里冰',
+  devastatingdrake: '究极巨龙震天地',
+  blackholeeclipse: '黑洞吞噬万物灭',
+  twinkletackle: '可爱星星飞天撞',
+  // Signature Z-Moves
+  catastropika: '皮卡皮卡必杀击',
+  '10000000voltthunderbolt': '千万伏特',
+  stokedsparksurfer: '驾雷驭电戏冲浪',
+  sinisterarrowraid: '遮天蔽日暗影箭',
+  maliciousmoonsault: '极恶飞跃粉碎击',
+  oceanicoperetta: '海神庄严交响乐',
+  pulverizingpancake: '认真起来大爆击',
+  extremeevoboost: '九彩升华齐聚顶',
+  genesissupernova: '起源超新星大爆炸',
+  soulstealing7starstrike: '七星夺魂腿',
+  splinteredstormshards: '狼啸石牙飓风暴',
+  clangoroussoulblaze: '炽魂热舞烈音爆',
+  lightthatburnsthesky: '焚天灭世炽光爆',
+  menacingmoonrazemaelstrom: '月华飞溅落灵袭',
+  searingsunrazesmash: '日光回旋下苍穹',
+  letsnuggleforever: '亲密无间大乱揍',
+  guardianofalola: '巨人卫士·阿罗拉',
+  // 18 Generic Max Moves + Max Guard
+  maxstrike: '极巨攻击',
+  maxknuckle: '极巨拳斗',
+  maxairstream: '极巨飞冲',
+  maxooze: '极巨酸毒',
+  maxquake: '极巨大地',
+  maxrockfall: '极巨岩石',
+  maxflutterby: '极巨虫蛊',
+  maxphantasm: '极巨幽魂',
+  maxsteelspike: '极巨钢铁',
+  maxflare: '极巨火爆',
+  maxgeyser: '极巨水流',
+  maxovergrowth: '极巨草原',
+  maxlightning: '极巨闪电',
+  maxmindstorm: '极巨超能',
+  maxhailstorm: '极巨寒冰',
+  maxwyrmwind: '极巨龙骑',
+  maxdarkness: '极巨恶霸',
+  maxstarfall: '极巨妖精',
+  maxguard: '极巨防壁',
+};
+
 export function getMoveZh(moveIdOrName: string, fallback?: string): string {
   const key = normId(moveIdOrName);
-  return zhDict.moves[key] ?? fallback ?? moveIdOrName;
+  return zhDict.moves[key] ?? SPECIAL_GIMMICK_MOVE_ZH[key] ?? fallback ?? moveIdOrName;
 }
 
 export function getMoveDescZh(moveIdOrName: string, fallback?: string): string {

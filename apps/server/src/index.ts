@@ -211,7 +211,10 @@ import {
 const PORT = Number(process.env.PORT || 3001);
 const HOST = process.env.HOST || '0.0.0.0';
 
-const app = Fastify({ logger: true, bodyLimit: 512 * 1024 });
+const app = Fastify({
+  logger: { level: process.env.NODE_ENV === 'production' ? 'warn' : 'info' },
+  bodyLimit: 512 * 1024,
+});
 const store = new ProfileStore();
 
 // Periodic passive WAL checkpoint every 30 minutes to keep rogue.sqlite-wal bounded
@@ -219,6 +222,54 @@ const walCheckpointTimer = setInterval(() => {
   store.checkpointWal('PASSIVE');
 }, 30 * 60 * 1000);
 walCheckpointTimer.unref();
+
+function equipEnemyGimmickGear(
+  team: RogueMonInstance[],
+  run: RunState,
+  specialtyType?: string
+): void {
+  // Plan A: enemies only equip Mega Stones / Z-Crystals / G-Max when player enabled Enemy Gimmicks toggle
+  if (!run.enemyGimmicksEnabled) return;
+  const gm = run.enabledGimmicks ?? [];
+  if (gm.length === 0 || team.length === 0) return;
+  let megaGiven = false;
+  if (gm.includes('mega')) {
+    for (let i = team.length - 1; i >= 0; i--) {
+      const stone = getMegaStoneForSpecies(team[i].speciesId);
+      if (stone) {
+        team[i].item = stone.showdownName;
+        megaGiven = true;
+        break;
+      }
+    }
+  }
+  if (gm.includes('zmove') && !megaGiven) {
+    const ace = team[team.length - 1];
+    // Pick Ace's highest-power damaging move (preferring STAB) instead of blindly reading moves[0] (which could be Status!)
+    const damagingMoves = (ace.moves ?? []).filter((m) => m.category !== 'Status' && m.basePower > 0);
+    const sorted = [...damagingMoves].sort((a, b) => {
+      const aScore = a.basePower * (ace.types.includes(a.type) ? 1.5 : 1);
+      const bScore = b.basePower * (ace.types.includes(b.type) ? 1.5 : 1);
+      return bScore - aScore;
+    });
+    const bestType = sorted[0]?.type || ace.types[0] || 'Normal';
+    const zc = getZCrystalForType(bestType);
+    if (zc) ace.item = zc.showdownName;
+  }
+  if (gm.includes('dynamax')) {
+    for (const m of team) {
+      if (GMAX_CAPABLE_SPECIES.has(m.speciesId)) {
+        m.gigantamax = true;
+      }
+    }
+  }
+  if (gm.includes('tera')) {
+    const ace = team[team.length - 1];
+    if (ace && !ace.teraType) {
+      ace.teraType = specialtyType || ace.types[0] || 'Normal';
+    }
+  }
+}
 
 function sumIvs(ivs: RogueMonInstance['ivs']): number {
   return ivs.hp + ivs.atk + ivs.def + ivs.spa + ivs.spd + ivs.spe;
@@ -3767,6 +3818,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           roomType: 'RIVAL',
           doubles: isDoubles,
         });
+        equipEnemyGimmickGear(rivalEnc.enemyTeam, run, rivalEnc.specialtyType);
         const encIdx = encounteredStages.length + 1;
         const rivalQuotes = [
           '初次交手，试试搭档的成色！',
@@ -3846,36 +3898,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         hideoutRole: isLeaderHideout ? 'LEADER' : 'ADMIN',
         doubles: isDoubles,
       });
-      const applyEnemyGimmickGear = (team: RogueMonInstance[]) => {
-        // Plan A: enemies only equip Mega Stones / Z-Crystals / G-Max when player enabled Enemy Gimmicks toggle
-        if (!run.enemyGimmicksEnabled) return;
-        const gm = run.enabledGimmicks ?? [];
-        if (gm.length === 0 || team.length === 0) return;
-        let megaGiven = false;
-        if (gm.includes('mega')) {
-          for (let i = team.length - 1; i >= 0; i--) {
-            const stone = getMegaStoneForSpecies(team[i].speciesId);
-            if (stone) {
-              team[i].item = stone.showdownName;
-              megaGiven = true;
-              break;
-            }
-          }
-        }
-        if (gm.includes('zmove') && !megaGiven) {
-          const ace = team[team.length - 1];
-          const zc = getZCrystalForType(ace.moves[0]?.type || ace.types[0] || 'Normal');
-          if (zc) ace.item = zc.showdownName;
-        }
-        if (gm.includes('dynamax')) {
-          for (const m of team) {
-            if (GMAX_CAPABLE_SPECIES.has(m.speciesId)) {
-              m.gigantamax = true;
-            }
-          }
-        }
-      };
-      applyEnemyGimmickGear(bossEnc.enemyTeam);
+      equipEnemyGimmickGear(bossEnc.enemyTeam, run, bossEnc.specialtyType);
       const gruntRewardEst = 350 + run.stage * 55;
       const bossRewardEst = 1100 + run.stage * 160;
       const hideoutRaid: HideoutRaidData = {
@@ -4086,31 +4109,8 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         doubles: effectiveDoubles,
       });
 
-      if (run.enemyGimmicksEnabled && (run.enabledGimmicks?.length ?? 0) > 0 && trEnc.enemyTeam.length > 0 && (node.roomType === 'BOSS' || node.roomType === 'MINIBOSS')) {
-        const gm = run.enabledGimmicks ?? [];
-        let megaGiven = false;
-        if (gm.includes('mega')) {
-          for (let i = trEnc.enemyTeam.length - 1; i >= 0; i--) {
-            const stone = getMegaStoneForSpecies(trEnc.enemyTeam[i].speciesId);
-            if (stone) {
-              trEnc.enemyTeam[i].item = stone.showdownName;
-              megaGiven = true;
-              break;
-            }
-          }
-        }
-        if (gm.includes('zmove') && !megaGiven) {
-          const ace = trEnc.enemyTeam[trEnc.enemyTeam.length - 1];
-          const zc = getZCrystalForType(ace.moves[0]?.type || ace.types[0] || 'Normal');
-          if (zc) ace.item = zc.showdownName;
-        }
-        if (gm.includes('dynamax')) {
-          for (const m of trEnc.enemyTeam) {
-            if (GMAX_CAPABLE_SPECIES.has(m.speciesId)) {
-              m.gigantamax = true;
-            }
-          }
-        }
+      if (node.roomType === 'BOSS' || node.roomType === 'MINIBOSS') {
+        equipEnemyGimmickGear(trEnc.enemyTeam, run, trEnc.specialtyType);
       }
 
       const resp: EnterNodeResponse = {

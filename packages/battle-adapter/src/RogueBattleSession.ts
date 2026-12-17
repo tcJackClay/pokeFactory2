@@ -1315,10 +1315,12 @@ export class RogueBattleSession {
     const livingEnemies = this.battle.p2.active.filter((p) => p && !p.fainted);
     if (livingEnemies.length === 0) return;
 
+    const enemyAllowedGimmicks = this.config.enemyGimmicksEnabled ? this.enabledBattleGimmicks : [];
     const enemyChoiceStr = chooseEnemyAction(this.battle, this.config.kind, {
       difficulty: this.config.difficulty,
       stage: this.config.stage,
-      isKeyTrainer: this.config.kind === 'BOSS',
+      isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
+      enabledGimmicks: enemyAllowedGimmicks,
       rng: this.battleRng,
     });
     const enemyTokens = enemyChoiceStr.split(',').map((s) => s.trim());
@@ -1497,11 +1499,22 @@ export class RogueBattleSession {
         (this.config.kind === 'BOSS' || this.config.isKeyBattle)
       ) {
         const livingFoes = this.battle.p2.pokemon.filter((p) => !p.fainted);
-        const enemyLead = this.battle.p2.active[0];
-        if (enemyLead && !enemyLead.fainted && livingFoes.length <= 1 && !enemyLead.species.isMega) {
-          const enemySrc = this.p2SimToMon.get(enemyLead);
-          const teraType = enemySrc?.teraType || this.config.specialtyType || enemyLead.getTypes()[0] || 'Normal';
-          this.applyTerastallize('p2', enemyLead, teraType, enemySrc?.uid);
+        const aceSim = this.battle.p2.pokemon[this.battle.p2.pokemon.length - 1];
+        const teraCandidate = this.battle.p2.active.find(
+          (p) =>
+            p &&
+            !p.fainted &&
+            !p.species.isMega &&
+            !(p.volatiles as Record<string, unknown>)?.dynamax &&
+            (livingFoes.length <= 1 ||
+              p === aceSim ||
+              (livingFoes.length <= 2 && p.hp <= p.maxhp * 0.75))
+        );
+        if (teraCandidate) {
+          const enemySrc = this.p2SimToMon.get(teraCandidate);
+          const teraType =
+            enemySrc?.teraType || this.config.specialtyType || teraCandidate.getTypes()[0] || 'Normal';
+          this.applyTerastallize('p2', teraCandidate, teraType, enemySrc?.uid);
         }
       }
       const p2Choice = chooseEnemyAction(this.battle, this.config.kind, {

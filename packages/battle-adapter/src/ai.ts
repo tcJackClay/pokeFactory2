@@ -194,13 +194,231 @@ function needsExplicitTarget(moveTarget?: string): boolean {
   );
 }
 
-function scoreBenchMatchup(benchMon: Battle['p2']['pokemon'][number], foeTypes: readonly string[]): number {
+function boostStageMult(stage: number): number {
+  const s = Math.max(-6, Math.min(6, Math.round(stage || 0)));
+  return s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
+}
+
+function getEffectiveStat(mon: SimPokemon, stat: 'atk' | 'def' | 'spa' | 'spd' | 'spe'): number {
+  const stored = (mon as unknown as { storedStats?: Record<string, number> }).storedStats?.[stat];
+  const base =
+    typeof stored === 'number' && stored > 0
+      ? stored
+      : Math.floor(((2 * (mon.species.baseStats[stat] || 70) + 31) * mon.level) / 100) + 5;
+  const stage = (mon.boosts as unknown as Record<string, number> | undefined)?.[stat] ?? 0;
+  let val = base * boostStageMult(stage);
+  if (stat === 'spe' && mon.status === 'par') val *= 0.5;
+  return Math.max(1, val);
+}
+
+function getZMoveBasePower(dexMove: ReturnType<typeof Dex.moves.get>): number {
+  const explicit = (dexMove as unknown as { zMove?: { basePower?: number } }).zMove?.basePower;
+  if (typeof explicit === 'number' && explicit > 0) return explicit;
+  const bp = dexMove.basePower || 0;
+  if (bp <= 0) return 0;
+  if (bp <= 55) return 100;
+  if (bp <= 65) return 120;
+  if (bp <= 75) return 140;
+  if (bp <= 85) return 160;
+  if (bp <= 95) return 175;
+  if (bp <= 100) return 180;
+  if (bp <= 110) return 185;
+  if (bp <= 125) return 190;
+  if (bp <= 130) return 195;
+  return 200;
+}
+
+function estimateExpectedDamage(
+  moveData: ReturnType<typeof Dex.moves.get>,
+  attacker: SimPokemon,
+  defender: SimPokemon,
+  overridePower?: number
+): { damage: number; hpFrac: number; maxHpFrac: number; eff: number; accuracyFactor: number } {
+  if (moveData.category === 'Status') {
+    return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 1, accuracyFactor: 1 };
+  }
+  const eff = computeEffectiveTypeMultiplier(moveData.id, moveData.type, attacker, defender);
+  if (eff === 0) {
+    return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 1 };
+  }
+
+  let bp = overridePower ?? (moveData.basePower || 45);
+  // Multi-hit expected hit multiplier
+  const mh = moveData.multihit;
+  if (!overridePower && mh) {
+    const atkAb = (attacker.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (Array.isArray(mh)) {
+      bp *= atkAb === 'skilllink' ? mh[1] : (mh[0] + mh[1]) / 2;
+    } else if (typeof mh === 'number' && mh > 1) {
+      bp *= mh;
+    }
+  }
+
+  const isPhysical = moveData.category === 'Physical';
+  const atkStat = getEffectiveStat(attacker, isPhysical ? 'atk' : 'spa');
+  const defStat = getEffectiveStat(defender, isPhysical ? 'def' : 'spd');
+  const lvl = attacker.level || 50;
+  let dmg = (((2 * lvl) / 5 + 2) * bp * (atkStat / Math.max(1, defStat))) / 50 + 2;
+
+  const atkTypes = attacker.getTypes();
+  const atkAb = (attacker.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (atkTypes.includes(moveData.type)) {
+    dmg *= atkAb === 'adaptability' ? 2.0 : 1.5;
+  }
+  if (isPhysical && attacker.status === 'brn' && atkAb !== 'guts' && moveData.id !== 'facade') {
+    dmg *= 0.5;
+  }
+  dmg *= eff;
+
+  const acc = moveData.accuracy === true || overridePower ? 100 : Number(moveData.accuracy || 100);
+  const accuracyFactor = Math.max(0.4, Math.min(1, acc / 100));
+  const curHp = Math.max(1, defender.hp);
+  const maxHp = Math.max(1, defender.maxhp);
+
+  return {
+    damage: dmg,
+    hpFrac: dmg / curHp,
+    maxHpFrac: dmg / maxHp,
+    eff,
+    accuracyFactor,
+  };
+}
+
+const SELF_HEAL_MOVES = new Set([
+  'recover', 'roost', 'softboiled', 'slackoff', 'milkdrink', 'moonlight',
+  'morningsun', 'synthesis', 'shoreup', 'strengthsap', 'rest', 'healorder',
+  'lifedew', 'junglehealing', 'wish',
+]);
+
+const PROTECT_MOVES = new Set([
+  'protect', 'detect', 'kingsshield', 'spikyshield', 'banefulbunker',
+  'obstruct', 'silktrap', 'burningbulwark', 'endure',
+]);
+
+const HAZARD_MOVES = new Set(['stealthrock', 'spikes', 'toxicspikes', 'stickyweb']);
+const SIDE_SUPPORT_MOVES = new Set(['reflect', 'lightscreen', 'auroraveil', 'tailwind']);
+
+function scoreStatusMove(
+  battle: Battle,
+  moveData: ReturnType<typeof Dex.moves.get>,
+  attacker: SimPokemon,
+  defender: SimPokemon | undefined,
+  isDoubles: boolean
+): number {
+  const id = moveData.id;
+  const hpRatio = attacker.hp / Math.max(1, attacker.maxhp);
+  const attackerTypes = attacker.getTypes();
+  const defenderTypes = defender ? defender.getTypes() : ['Normal'];
+  const defAbility = (defender?.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const atkAbility = (attacker.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+  // 1. Self-healing moves: never heal at near-full HP; high priority below 50% HP
+  if (SELF_HEAL_MOVES.has(id)) {
+    if (hpRatio >= 0.72) return 2;
+    if (hpRatio <= 0.45) return 96;
+    return 32;
+  }
+
+  // 2. Protect / Detect: never double-Protect; modest tactical value in Doubles
+  if (PROTECT_MOVES.has(id)) {
+    const stalled = Boolean((attacker.volatiles as Record<string, unknown>)?.stall);
+    if (stalled) return 1;
+    return isDoubles ? 38 : 16;
+  }
+
+  // 3. Entry Hazards: check existing player sideConditions & remaining player Pokémon
+  if (HAZARD_MOVES.has(id)) {
+    const p1Living = battle.p1.pokemon.filter((p) => !p.fainted).length;
+    if (p1Living <= 1) return 0; // No switch-ins left!
+    const sc = battle.p1.sideConditions as Record<string, { layers?: number } | undefined>;
+    if (id === 'stealthrock' && sc.stealthrock) return 0;
+    if (id === 'stickyweb' && sc.stickyweb) return 0;
+    if (id === 'spikes' && (sc.spikes?.layers ?? 0) >= 3) return 0;
+    if (id === 'toxicspikes' && (sc.toxicspikes?.layers ?? 0) >= 2) return 0;
+    return battle.turn <= 2 ? 78 : 54;
+  }
+
+  // 4. Side screens / Tailwind: never cast if already active on enemy side
+  if (SIDE_SUPPORT_MOVES.has(id)) {
+    const sc = battle.p2.sideConditions as Record<string, unknown>;
+    if (sc[id]) return 0;
+    if (id === 'auroraveil') {
+      const w = (battle.field.weather || '').toLowerCase();
+      if (w !== 'hail' && w !== 'snow') return 0;
+    }
+    return 74;
+  }
+
+  // 5. Status infliction (Paralyze, Burn, Poison/Toxic, Sleep): strict immunity & duplicate checks
+  if (moveData.status && defender) {
+    if (defender.status) return 0;
+    if (Boolean((defender.volatiles as Record<string, unknown>)?.substitute)) return 0;
+    const isPowder = Boolean(moveData.flags?.powder);
+    if (isPowder && (defenderTypes.includes('Grass') || defAbility === 'overcoat')) return 0;
+    if (defAbility === 'purifyingsalt' || defAbility === 'goodasgold') return 0;
+
+    const st = moveData.status;
+    if (st === 'par') {
+      if (defenderTypes.includes('Electric') || defAbility === 'limber') return 0;
+      if (moveData.type === 'Electric' && defenderTypes.includes('Ground')) return 0;
+      const foeFaster = getEffectiveStat(defender, 'spe') > getEffectiveStat(attacker, 'spe');
+      return foeFaster ? 78 : 48;
+    }
+    if (st === 'brn') {
+      if (defenderTypes.includes('Fire') || defAbility === 'waterveil' || defAbility === 'waterbubble') return 0;
+      const foePhys = getEffectiveStat(defender, 'atk') >= getEffectiveStat(defender, 'spa');
+      return foePhys ? 82 : 42;
+    }
+    if (st === 'psn' || st === 'tox') {
+      if (
+        atkAbility !== 'corrosion' &&
+        (defenderTypes.includes('Poison') || defenderTypes.includes('Steel') || defAbility === 'immunity')
+      ) {
+        return 0;
+      }
+      return st === 'tox' ? 70 : 50;
+    }
+    if (st === 'slp') {
+      if (defAbility === 'insomnia' || defAbility === 'vitalspirit' || defAbility === 'sweetveil') return 0;
+      const terrain = (battle.field.terrain || '').toLowerCase();
+      if (terrain === 'electricterrain' || terrain === 'mistyterrain') return 0;
+      return 90;
+    }
+  }
+
+  // 6. Self-boosting setup moves (Swords Dance, Dragon Dance, Calm Mind, Nasty Plot, etc.)
+  const selfBoosts = moveData.boosts && moveData.target === 'self' ? moveData.boosts : null;
+  if (selfBoosts) {
+    const boostedEntries = Object.entries(selfBoosts).filter(([, v]) => typeof v === 'number' && v > 0);
+    if (boostedEntries.length > 0) {
+      const curBoosts = attacker.boosts as unknown as Record<string, number>;
+      const alreadyHigh = boostedEntries.every(([stat]) => (curBoosts[stat] ?? 0) >= 2);
+      if (alreadyHigh) return 6;
+      const foeThreat = Math.max(...defenderTypes.map((ft) => getTypeMultiplier(ft, attackerTypes)));
+      if (hpRatio < 0.45) return 8;
+      if (foeThreat >= 2 && getEffectiveStat(defender ?? attacker, 'spe') > getEffectiveStat(attacker, 'spe')) {
+        return 14;
+      }
+      return hpRatio >= 0.68 && foeThreat <= 1 ? 80 : 44;
+    }
+  }
+
+  // 7. Generic fallback for other tactical Status moves (Taunt, Encore, Leech Seed, Parting Shot, etc.)
+  if (id === 'leechseed' && defenderTypes.includes('Grass')) return 0;
+  if (id === 'taunt' && Boolean((defender?.volatiles as Record<string, unknown>)?.taunt)) return 0;
+  return 36;
+}
+
+function scoreBenchMatchup(benchMon: Battle['p2']['pokemon'][number], foe: SimPokemon | undefined): number {
+  const foeTypes = foe ? foe.getTypes() : ['Normal'];
   const myTypes = benchMon.getTypes();
   let offScore = 1;
   for (const mvSlot of benchMon.moveSlots) {
     const mv = Dex.moves.get(mvSlot.id);
     if (mv.category === 'Status') continue;
-    const eff = getTypeMultiplier(mv.type, foeTypes);
+    const eff = foe
+      ? computeEffectiveTypeMultiplier(mv.id, mv.type, benchMon, foe)
+      : getTypeMultiplier(mv.type, foeTypes);
     const stab = myTypes.includes(mv.type) ? 1.5 : 1;
     offScore = Math.max(offScore, eff * stab);
   }
@@ -213,8 +431,9 @@ function scoreBenchMatchup(benchMon: Battle['p2']['pokemon'][number], foeTypes: 
 }
 
 /**
- * Authentic Emerald Rogue AI supporting Singles, Doubles, and GBA Smart Switching:
- * WILD (random), TRAINER / BOSS (type-effectiveness + power + GBA Rogue_ShouldTrainerSmartSwitch).
+ * 6-Dimensional Emerald Rogue AI supporting Singles, Doubles, GBA Smart Switching,
+ * Real Expected Damage, OHKO/Priority Finishing, Semantic Status Filtering,
+ * Doubles Focus-Fire + Friendly-Fire Avoidance, and Smart Z-Move/Dynamax/Mega Timing.
  */
 export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: EnemyAiContext): string {
   const req = battle.p2.activeRequest as
@@ -235,20 +454,22 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
 
   if (!req) return 'default';
   const rand = aiCtx?.rng ?? Math.random;
+  const difficulty = aiCtx?.difficulty ?? 'AVERAGE';
+  const isBossOrKey = kind === 'BOSS' || Boolean(aiCtx?.isKeyTrainer);
 
   const isDoubles = battle.p2.active.length > 1;
   const smartSwitch =
     kind !== 'WILD' &&
     shouldTrainerSmartSwitch({
-      difficulty: aiCtx?.difficulty,
+      difficulty,
       stage: aiCtx?.stage,
-      isKeyTrainer: aiCtx?.isKeyTrainer ?? kind === 'BOSS',
+      isKeyTrainer: isBossOrKey,
     });
 
   const livingPlayerSlots = battle.p1.active
     .map((p, idx) => ({ p, slot: idx + 1 }))
     .filter(({ p }) => p && !p.fainted);
-  const primaryFoeTypes = livingPlayerSlots[0]?.p?.getTypes() ?? ['Normal'];
+  const primaryFoe = livingPlayerSlots[0]?.p;
 
   // Handle forced switch(es) — when smartSwitch is enabled, send best type counter instead of slot 1
   if (req.forceSwitch && req.side?.pokemon) {
@@ -268,8 +489,8 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
         if (smartSwitch && candidates.length > 1) {
           candidates.sort(
             (a, b) =>
-              (b.simMon ? scoreBenchMatchup(b.simMon, primaryFoeTypes) : 0) -
-              (a.simMon ? scoreBenchMatchup(a.simMon, primaryFoeTypes) : 0)
+              (b.simMon ? scoreBenchMatchup(b.simMon, primaryFoe) : 0) -
+              (a.simMon ? scoreBenchMatchup(a.simMon, primaryFoe) : 0)
           );
           chosen = candidates[0];
         }
@@ -285,10 +506,26 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
   const activeReqs = req.active ?? [];
   if (activeReqs.length === 0) return 'default';
 
+  // Difficulty-scaled noise: EASY plays looser; HARD/BRUTAL/BOSS play tight tactical lines
+  const noiseScale =
+    difficulty === 'EASY'
+      ? 26
+      : difficulty === 'AVERAGE'
+        ? isBossOrKey
+          ? 6
+          : 12
+        : difficulty === 'HARD'
+          ? isBossOrKey
+            ? 2
+            : 4
+          : 1; // BRUTAL / CUSTOM
+
   const choices: string[] = [];
   let usedMegaThisTurn = false;
   let usedZThisTurn = false;
   let usedDmaxThisTurn = false;
+  const aceSim = battle.p2.pokemon[battle.p2.pokemon.length - 1];
+  const livingEnemiesCount = battle.p2.pokemon.filter((p) => !p.fainted).length;
 
   for (let activeIdx = 0; activeIdx < activeReqs.length; activeIdx++) {
     const slotReq = activeReqs[activeIdx];
@@ -307,12 +544,11 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       continue;
     }
 
-    const targetEntry = livingPlayerSlots[Math.floor(rand() * Math.max(1, livingPlayerSlots.length))];
-    const targetSlot = targetEntry?.slot ?? 1;
-    const defenderTypes = targetEntry?.p ? targetEntry.p.getTypes() : ['Normal'];
     const attackerTypes = enemyActive.getTypes();
+    const allyIdx = activeIdx === 0 ? 1 : 0;
+    const allyMon = isDoubles ? battle.p2.active[allyIdx] : undefined;
 
-    // Voluntary Smart Switch in Singles when severely disadvantaged, not already boosted, and a stronger bench counter exists
+    // Voluntary Smart Switch in Singles when severely disadvantaged, not boosted, and a stronger bench counter exists
     const positiveBoostTotal = Object.values(enemyActive.boosts ?? {}).reduce(
       (sum, val) => sum + (val > 0 ? val : 0),
       0
@@ -324,9 +560,11 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       !slotReq.maybeTrapped &&
       positiveBoostTotal < 2 &&
       battle.turn > 1 &&
-      battle.turn % 2 === 0 &&
-      req.side?.pokemon
+      (difficulty === 'BRUTAL' || battle.turn % 2 === 0) &&
+      req.side?.pokemon &&
+      primaryFoe
     ) {
+      const defenderTypes = primaryFoe.getTypes();
       const myThreatTaken = Math.max(...defenderTypes.map((ft) => getTypeMultiplier(ft, attackerTypes)));
       const myBestEff = Math.max(
         0,
@@ -334,7 +572,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
           const md = Dex.moves.get(c.m.id);
           return md.category === 'Status'
             ? 0.5
-            : computeEffectiveTypeMultiplier(md.id, md.type, enemyActive, targetEntry?.p);
+            : computeEffectiveTypeMultiplier(md.id, md.type, enemyActive, primaryFoe);
         })
       );
       if (myThreatTaken >= 2 && myBestEff <= 1) {
@@ -346,11 +584,11 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
           );
         if (bench.length > 0) {
           bench.sort(
-            (a, b) => scoreBenchMatchup(b.simMon, defenderTypes) - scoreBenchMatchup(a.simMon, defenderTypes)
+            (a, b) => scoreBenchMatchup(b.simMon, primaryFoe) - scoreBenchMatchup(a.simMon, primaryFoe)
           );
           const bestBench = bench[0];
-          const currScore = scoreBenchMatchup(enemyActive, defenderTypes);
-          if (scoreBenchMatchup(bestBench.simMon, defenderTypes) >= currScore + 1.5) {
+          const currScore = scoreBenchMatchup(enemyActive, primaryFoe);
+          if (scoreBenchMatchup(bestBench.simMon, primaryFoe) >= currScore + 1.5) {
             choices.push(`switch ${bestBench.slot}`);
             continue;
           }
@@ -358,51 +596,144 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       }
     }
 
+    const allowedGimmicks = aiCtx?.enabledGimmicks ?? [];
     let picked = legal[0];
+    let pickedTargetSlot = livingPlayerSlots[0]?.slot ?? 1;
+    let pickedUseZ = false;
+
     if (kind === 'WILD') {
       picked = legal[Math.floor(rand() * legal.length)];
+      const randTarget = livingPlayerSlots[Math.floor(rand() * Math.max(1, livingPlayerSlots.length))];
+      pickedTargetSlot = randTarget?.slot ?? 1;
     } else {
-      let bestScore = -1;
+      let bestScore = -Infinity;
+
+      const scoreMoveAgainstTarget = (
+        moveData: ReturnType<typeof Dex.moves.get>,
+        targetEntry: { p: SimPokemon; slot: number } | undefined,
+        useZPower: boolean
+      ): number => {
+        const noise = rand() * noiseScale;
+
+        if (moveData.category === 'Status') {
+          if (useZPower) {
+            // Status Z-Moves grant bonus effects on top of status utility
+            return scoreStatusMove(battle, moveData, enemyActive, targetEntry?.p, isDoubles) + 22 + noise;
+          }
+          return scoreStatusMove(battle, moveData, enemyActive, targetEntry?.p, isDoubles) + noise;
+        }
+
+        const zBp = useZPower ? getZMoveBasePower(moveData) : undefined;
+        const isSpreadFoes = !useZPower && moveData.target === 'allAdjacentFoes';
+        const isAllAdjacent = !useZPower && moveData.target === 'allAdjacent';
+
+        const evalSingle = (foe: SimPokemon, spreadScale = 1): number => {
+          const est = estimateExpectedDamage(moveData, enemyActive, foe, zBp);
+          if (est.eff === 0) return 0;
+          const scaledHpFrac = est.hpFrac * spreadScale;
+          const scaledMaxHpFrac = est.maxHpFrac * spreadScale;
+          let s: number;
+          // OHKO Finisher + Priority Snipe: once a move KOs, overkill is worthless — favor accuracy & priority!
+          if (scaledHpFrac >= 0.95) {
+            s = 220 + 60 * est.accuracyFactor + Math.min(10, scaledHpFrac * 2);
+            if ((moveData.priority ?? 0) > 0) {
+              s += 80; // Priority finish secures KO before faster foe can act!
+            }
+          } else {
+            // Core damage score (100% maxHP = ~115 pts, scaled by reliability)
+            s = Math.min(160, scaledMaxHpFrac * 115) * est.accuracyFactor;
+            if (scaledHpFrac >= 0.5) {
+              s += 20;
+            }
+          }
+          // Prefer non-Z slightly when ordinary move ALREADY guarantees a 100% accurate OHKO (save Z-Move for tougher foe!)
+          if (useZPower && livingPlayerSlots.length > 0 && battle.p1.pokemon.filter((p) => !p.fainted).length > 1) {
+            const plain = estimateExpectedDamage(moveData, enemyActive, foe);
+            if (plain.hpFrac >= 1.05 && plain.accuracyFactor >= 0.95) {
+              s -= 35;
+            }
+          }
+          return s;
+        };
+
+        if (isDoubles && (isSpreadFoes || isAllAdjacent)) {
+          const spreadScale = livingPlayerSlots.length > 1 ? 0.75 : 1;
+          let total = 0;
+          for (const foeEntry of livingPlayerSlots) {
+            total += evalSingle(foeEntry.p, spreadScale);
+          }
+          // Friendly-fire avoidance for Earthquake / Surf / Discharge / Explosion!
+          if (isAllAdjacent && allyMon && !allyMon.fainted) {
+            const allyAb = (allyMon.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            if (allyAb !== 'telepathy') {
+              const allyEst = estimateExpectedDamage(moveData, enemyActive, allyMon);
+              if (allyEst.eff > 0) {
+                total -= allyEst.hpFrac >= 0.9 ? 220 : allyEst.maxHpFrac * 130;
+              }
+            }
+          }
+          return total + noise;
+        }
+
+        if (!targetEntry) return noise;
+        return evalSingle(targetEntry.p, 1) + noise;
+      };
+
+      const targetList =
+        livingPlayerSlots.length > 0 ? livingPlayerSlots : [{ p: undefined as unknown as SimPokemon, slot: 1 }];
+
       for (const candidate of legal) {
         const moveData = Dex.moves.get(candidate.m.id);
-        const noise = kind === 'BOSS' ? rand() * 5 : rand() * 15;
-        let score: number;
-        if (moveData.category === 'Status') {
-          // Status moves (Swords Dance, Calm Mind, Recover, Thunder Wave) should NOT be zeroed by defender type immunity
-          const targetAlreadyStatused = Boolean(targetEntry?.p?.status);
-          const isStatusInflicting = Boolean(moveData.status);
-          const baseStatusScore = isStatusInflicting && targetAlreadyStatused ? 5 : 42;
-          score = baseStatusScore + noise;
-        } else {
-          const eff = computeEffectiveTypeMultiplier(moveData.id, moveData.type, enemyActive, targetEntry?.p);
-          const stab = attackerTypes.includes(moveData.type) ? 1.5 : 1.0;
-          const power = moveData.basePower || 40;
-          score = power * eff * stab + noise;
-        }
-        if (score > bestScore) {
-          bestScore = score;
-          picked = candidate;
+        const canUseZHere =
+          allowedGimmicks.includes('zmove') &&
+          !usedZThisTurn &&
+          Boolean(slotReq.canZMove?.[candidate.slot - 1]);
+
+        const candidateTargets =
+          isDoubles && moveData.category !== 'Status' && needsExplicitTarget(candidate.m.target)
+            ? targetList
+            : [targetList[0]];
+
+        for (const tEntry of candidateTargets) {
+          const baseScore = scoreMoveAgainstTarget(moveData, tEntry.p ? tEntry : undefined, false);
+          if (baseScore > bestScore) {
+            bestScore = baseScore;
+            picked = candidate;
+            pickedTargetSlot = tEntry.slot;
+            pickedUseZ = false;
+          }
+          if (canUseZHere) {
+            const zScore = scoreMoveAgainstTarget(moveData, tEntry.p ? tEntry : undefined, true);
+            if (zScore > bestScore) {
+              bestScore = zScore;
+              picked = candidate;
+              pickedTargetSlot = tEntry.slot;
+              pickedUseZ = true;
+            }
+          }
         }
       }
     }
 
     let gimmickSuffix = '';
-    const allowedGimmicks = aiCtx?.enabledGimmicks ?? [];
     if (kind !== 'WILD' && allowedGimmicks.length > 0) {
       if (allowedGimmicks.includes('mega') && slotReq.canMegaEvo && !usedMegaThisTurn) {
         gimmickSuffix = ' mega';
         usedMegaThisTurn = true;
-      } else if (allowedGimmicks.includes('zmove') && slotReq.canZMove?.[picked.slot - 1] && !usedZThisTurn) {
+      } else if (pickedUseZ && allowedGimmicks.includes('zmove') && slotReq.canZMove?.[picked.slot - 1] && !usedZThisTurn) {
         gimmickSuffix = ' zmove';
         usedZThisTurn = true;
       } else if (
         allowedGimmicks.includes('dynamax') &&
         slotReq.canDynamax &&
         !usedDmaxThisTurn &&
-        (kind === 'BOSS' || aiCtx?.isKeyTrainer)
+        isBossOrKey
       ) {
-        const livingEnemies = battle.p2.pokemon.filter((p) => !p.fainted).length;
-        if (livingEnemies <= 2 || enemyActive.hp <= enemyActive.maxhp * 0.75) {
+        // Reserve Dynamax for the Boss's Ace or G-Max specialist (never waste on Turn 1 fodder!)
+        const isAceOrGmax =
+          enemyActive === aceSim ||
+          Boolean((enemyActive as unknown as { canGigantamax?: unknown }).canGigantamax);
+        if (livingEnemiesCount <= 1 || (isAceOrGmax && livingEnemiesCount <= 2)) {
           gimmickSuffix = ' dynamax';
           usedDmaxThisTurn = true;
         }
@@ -419,8 +750,6 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
 
     if (isDoubles && effectiveTarget && needsExplicitTarget(effectiveTarget)) {
       if (effectiveTarget === 'adjacentAlly') {
-        const allyIdx = activeIdx === 0 ? 1 : 0;
-        const allyMon = battle.p2.active[allyIdx];
         if (allyMon && !allyMon.fainted) {
           choices.push(`move ${picked.slot} -${allyIdx + 1}${gimmickSuffix}`);
         } else {
@@ -429,7 +758,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       } else if (effectiveTarget === 'adjacentAllyOrSelf') {
         choices.push(`move ${picked.slot} -${activeIdx + 1}${gimmickSuffix}`);
       } else {
-        choices.push(`move ${picked.slot} +${targetSlot}${gimmickSuffix}`);
+        choices.push(`move ${picked.slot} +${pickedTargetSlot}${gimmickSuffix}`);
       }
     } else {
       choices.push(`move ${picked.slot}${gimmickSuffix}`);

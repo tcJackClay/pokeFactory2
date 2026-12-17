@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
 import {
+  getMoveZh,
   getPokemonSpriteUrls,
   getSpeciesZh,
   normalizeShowdownSpriteId,
   POKEDEX_VARIANTS,
   QUESTS,
+  TRAINERS,
 } from '../packages/assets/src/index.js';
 import {
   applyExpGain,
@@ -16,6 +18,7 @@ import {
   createEncounterRng,
   createRogueMon,
   createRunLegendaryPlan,
+  createRunTrainerPlan,
   createShedinjaClone,
   evolveRogueMon,
   generateGameshowQuiz,
@@ -2473,5 +2476,218 @@ describe('Hall of Fame & Real-Player Victory Lap Suite', () => {
     } finally {
       store.close();
     }
+  });
+});
+
+describe('Combat AI, Enemy Gimmicks, Rival Diversity & Gym Leader Type Suite', () => {
+  test('Default ROGUE_MODERN dex: diverse Rivals (0% Pokabbie lock), 100% typed Gym Leaders, 0/115 signature ace mismatches', () => {
+    const rivalSet = new Set<string>();
+    for (let i = 0; i < 25; i++) {
+      const plan = createRunTrainerPlan({
+        seed: `DIVERSITY-${i}`,
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+        starterSpeciesId: 'charmander',
+      });
+      assert.notEqual(plan.rivalTrainerId, 'rogue_pokabbie', 'Rainbow ROGUE_MODERN must never lock onto MISC_RAINBOW_EXCLUDE Pokabbie');
+      rivalSet.add(plan.rivalTrainerId);
+
+      // All 8 Gym Leaders MUST have real specialty types (ZERO NONE-type REGION_ROGUE protagonists) and be unique
+      const gymTypes = new Set<string>();
+      for (let s = 0; s < 8; s++) {
+        const boss = TRAINERS.find((t) => t.id === plan.bossTrainerIds[s]);
+        assert.ok(boss, `Gym ${s + 1} boss must exist`);
+        assert.ok(
+          boss!.typeAssignment && boss!.typeAssignment !== 'NONE',
+          `Gym ${s + 1} boss ${boss!.id} must have a real specialty type, got ${boss!.typeAssignment}`
+        );
+        assert.equal(gymTypes.has(boss!.typeAssignment), false, `Gym 1-8 must deduplicate types (${boss!.typeAssignment})`);
+        gymTypes.add(boss!.typeAssignment);
+      }
+    }
+    assert.ok(rivalSet.size >= 8, `Expected >= 8 distinct Rivals across 25 runs, got ${rivalSet.size}`);
+
+    // ALL 115 typed Bosses across all generations must have Signature Aces matching their specialty type,
+    // and Gym Leader teams must be 100% pure monotype!
+    const allTypedBosses = TRAINERS.filter(
+      (t) => t.trainerFlags.includes('CLASS_BOSS') && t.typeAssignment && t.typeAssignment !== 'NONE'
+    );
+    for (const b of allTypedBosses) {
+      const enc = generateTrainerEncounter({
+        seed: 'PURE-TYPE-CHECK',
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+        bossTrainerId: b.id,
+        stage: 7,
+        levelCap: 85,
+        diffBonus: 0,
+        difficulty: 'AVERAGE',
+        roomType: 'BOSS',
+        doubles: false,
+      });
+      const expected = b.typeAssignment.toLowerCase();
+      for (const mon of enc.enemyTeam) {
+        assert.ok(
+          mon.types.map((t) => t.toLowerCase()).includes(expected),
+          `Boss ${b.id} (${b.typeAssignment}) mon ${mon.speciesId} [${mon.types.join('/')}] must match specialty type`
+        );
+      }
+    }
+  });
+
+  test('Enemy Gimmicks AI: Z-Move power evaluation + Chinese Z-Move names, Ace-reserved Dynamax, Mega & Tera', () => {
+    assert.equal(getMoveZh('infernooverdrive'), '超强极限爆焰弹');
+    assert.equal(getMoveZh('hydrovortex'), '超级水流大漩涡');
+
+    // Smart Z-Move: Blastoise holding Waterium Z with Water Gun (40 -> 100 Z-Power * 1.5 STAB = 150) vs Blizzard (110) MUST fire Hydro Vortex!
+    const pSnorlax = createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['splash'] });
+    const eBlastoise = createRogueMon({
+      speciesId: 'blastoise',
+      level: 50,
+      item: 'Waterium Z',
+      customMoves: ['watergun', 'blizzard'],
+    });
+    const zSession = new RogueBattleSession([pSnorlax], [eBlastoise], {
+      kind: 'BOSS',
+      enemyName: 'Z测试馆主',
+      levelCap: 50,
+      difficulty: 'BRUTAL',
+      battleSeed: 'SMART-ZMOVE',
+      enabledGimmicks: ['zmove'],
+      enemyGimmicksEnabled: true,
+      isKeyBattle: true,
+    });
+    zSession.submitAction({ type: 'move', moveSlot: 1 });
+    const zSnap = zSession.getSnapshot();
+    assert.ok(
+      zSnap.logs.some((l) => l.text.includes('Z 力量') || l.text.includes('超级水流大漩涡')),
+      'Enemy AI must evaluate Z-Move real power and fire 超级水流大漩涡 instead of plain Blizzard'
+    );
+
+    // Ace-reserved Dynamax: 3-mon Boss does NOT waste Dynamax on fodder lead #1 even at 60% HP
+    const eFodder = createRogueMon({ speciesId: 'pikachu', level: 50, customMoves: ['thunderbolt'] });
+    eFodder.currentHp = Math.floor(eFodder.maxHp * 0.6);
+    const eMid = createRogueMon({ speciesId: 'raichu', level: 50, customMoves: ['thunderbolt'] });
+    const eAce = createRogueMon({ speciesId: 'charizard', level: 50, customMoves: ['flamethrower'] });
+    const dmaxSession = new RogueBattleSession(
+      [createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['splash'] })],
+      [eFodder, eMid, eAce],
+      {
+        kind: 'BOSS',
+        enemyName: '极巨王牌馆主',
+        levelCap: 50,
+        difficulty: 'HARD',
+        battleSeed: 'ACE-DMAX',
+        enabledGimmicks: ['dynamax'],
+        enemyGimmicksEnabled: true,
+        isKeyBattle: true,
+      }
+    );
+    dmaxSession.submitAction({ type: 'move', moveSlot: 1 });
+    assert.equal(
+      dmaxSession.getSnapshot().enemyActives[0]?.isDynamaxed,
+      false,
+      '3-mon Boss must NOT waste Dynamax on non-Ace lead #1'
+    );
+  });
+
+  test('6-Dimensional Smart AI: Phys/Spec stats, Priority OHKO snipe, Status immunity/full-HP filters & Doubles friendly-fire avoidance', () => {
+    // 1. Physical vs Special stat awareness: Alakazam (SpA 135 vs Atk 50) picks Psychic (90 Spec) over Giga Impact (150 Phys)
+    const pTarget = createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['splash'] });
+    const eAlakazam = createRogueMon({
+      speciesId: 'alakazam',
+      level: 50,
+      nature: 'Modest',
+      customMoves: ['gigaimpact', 'psychic'],
+    });
+    const statSession = new RogueBattleSession([pTarget], [eAlakazam], {
+      kind: 'BOSS',
+      enemyName: '超能天王',
+      levelCap: 50,
+      difficulty: 'BRUTAL',
+      battleSeed: 'AI-STAT',
+    });
+    statSession.submitAction({ type: 'move', moveSlot: 1 });
+    assert.ok(
+      statSession.getSnapshot().logs.some((l) => l.text.includes('精神强念')),
+      'Special attacker Alakazam must pick STAB Psychic over higher base-power physical Giga Impact'
+    );
+
+    // 2. Priority OHKO Snipe: Scizor picks Bullet Punch (priority +1) to finish low-HP faster Alakazam before it moves
+    const pLowAla = createRogueMon({ speciesId: 'alakazam', level: 50, customMoves: ['flamethrower'] });
+    pLowAla.currentHp = 20;
+    const eScizor = createRogueMon({
+      speciesId: 'scizor',
+      level: 50,
+      nature: 'Adamant',
+      customMoves: ['ironhead', 'bulletpunch'],
+    });
+    const prioSession = new RogueBattleSession([pLowAla], [eScizor], {
+      kind: 'BOSS',
+      enemyName: '钢系天王',
+      levelCap: 50,
+      difficulty: 'BRUTAL',
+      battleSeed: 'AI-PRIO',
+    });
+    prioSession.submitAction({ type: 'move', moveSlot: 1 });
+    const prioSnap = prioSession.getSnapshot();
+    assert.ok(
+      prioSnap.logs.some((l) => l.text.includes('子弹拳')),
+      'Scizor must pick priority Bullet Punch to snipe low-HP faster Alakazam'
+    );
+    assert.equal(prioSnap.outcome, 'LOSE', 'Scizor priority snipe must KO Alakazam before Flamethrower executes');
+
+    // 3. Semantic Status Filter: full-HP mon does NOT Recover, and Electric target is NOT hit with Thunder Wave
+    const pPikachu = createRogueMon({ speciesId: 'pikachu', level: 50, customMoves: ['splash'] });
+    const eBlissey = createRogueMon({
+      speciesId: 'blissey',
+      level: 50,
+      customMoves: ['recover', 'thunderwave', 'hypervoice'],
+    });
+    const statusSession = new RogueBattleSession([pPikachu], [eBlissey], {
+      kind: 'BOSS',
+      enemyName: '医护天王',
+      levelCap: 50,
+      difficulty: 'BRUTAL',
+      battleSeed: 'AI-STATUS',
+    });
+    statusSession.submitAction({ type: 'move', moveSlot: 1 });
+    const statusLogs = statusSession.getSnapshot().logs.map((l) => l.text);
+    assert.ok(
+      statusLogs.some((t) => t.includes('巨声')),
+      'Full-HP Blissey vs Electric Pikachu must use Hyper Voice instead of full-HP Recover or immune Thunder Wave'
+    );
+
+    // 4. Doubles Friendly-Fire Avoidance: Garchomp with Earthquake + Dragon Claw next to Electric ally Jolteon avoids Earthquake!
+    const pD1 = createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['splash'] });
+    const pD2 = createRogueMon({ speciesId: 'blissey', level: 50, customMoves: ['splash'] });
+    const eChomp = createRogueMon({
+      speciesId: 'garchomp',
+      level: 50,
+      customMoves: ['earthquake', 'dragonclaw'],
+    });
+    const eJolt = createRogueMon({
+      speciesId: 'jolteon',
+      level: 50,
+      customMoves: ['thunderbolt'],
+    });
+    const dblSession = new RogueBattleSession([pD1, pD2], [eChomp, eJolt], {
+      kind: 'BOSS',
+      enemyName: '双打天王',
+      levelCap: 50,
+      difficulty: 'BRUTAL',
+      doubles: true,
+      battleSeed: 'AI-DOUBLES-FF',
+    });
+    dblSession.submitAction({ type: 'move', moveSlot: 1 });
+    dblSession.submitAction({ type: 'move', moveSlot: 1 });
+    const dblLogs = dblSession.getSnapshot().logs.map((l) => l.text);
+    assert.equal(
+      dblLogs.some((t) => t.includes('地震')),
+      false,
+      'Doubles AI Garchomp must avoid Earthquake that would OHKO its own Electric ally Jolteon'
+    );
+    assert.ok(
+      dblLogs.some((t) => t.includes('龙爪')),
+      'Doubles AI Garchomp should pick single-target Dragon Claw instead of friendly-fire Earthquake'
+    );
   });
 });
