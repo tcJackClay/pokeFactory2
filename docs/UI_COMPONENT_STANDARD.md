@@ -7,24 +7,24 @@
 
 ## 1. 布局铁律（手机竖屏三段固定高度）
 
-### 1.1 全局顶栏与 6 键底部导航（`MobileViewportShell`）
+### 1.1 全局顶栏与 7 键底部导航（`MobileViewportShell`）
 - **组件路径**：`apps/web/src/layouts/MobileViewportShell.tsx`
 - **外框规格**：对标 `web-starpoint` 9:16 移动端壳层（`max-w-[430px]`、`.wf-shell` 浅蓝斜纹画布），桌面端居中置放于深色外背景（`var(--wf-bg-outer)`）中。
-- **顶部状态栏**：亮白渐变顶栏，左侧为青绿色圆角 `RANK` 徽章（含左下在线状态点）与当前区域/关卡标题及紧凑子标签，右侧为堆叠式双货币 `.wf-pill`（金币 + 建材）与 3D 立体设置按钮。
-- **底部 6 键 3D 立体导航栏**：固定 6 列等宽网格，6 项一级入口（城镇 / 冒险 / 电脑 / 图鉴 / 成就 / 我的）始终同时展示图标（`WfNavIcon`）与短标签；激活项使用 `.wf-btn-cyan` 与顶部亮黄指示光条，非激活项使用亮白立体按钮样式。战斗属于冒险流程内部状态，严禁拆分为独立底部导航。
+- **顶部状态栏**：亮白渐变顶栏，左侧为青绿色圆角 `RANK` 徽章（含左下在线状态点）与当前区域/关卡标题及紧凑子标签，右侧为堆叠式双货币 `.wf-pill`（局外显示金币 + 建材；冒险运行态切换为局内资金 + 精灵球库存）与 3D 立体设置按钮。
+- **底部 7 键 3D 立体导航栏**：固定 7 列等宽紧凑网格，7 项一级入口（**冒险 / 城镇 / 原野 / 电脑 / 图鉴 / 成就 / 我的**，默认首屏「冒险」）始终单行同时展示图标（`WfNavIcon`）与短标签；激活项使用 `.wf-btn-cyan` 与顶部亮黄指示光条，非激活项使用亮白立体按钮样式；「原野」支持绿色角标显示待捕获原野池数量，「成就」支持橙色角标显示可领奖数量，「冒险」进行中切离时显示绿点提示。战斗属于冒险流程内部状态，严禁拆分为独立底部导航。
 - **禁止事项**：
-  - 禁止在全局顶栏下方新增第二行状态条或装饰性步骤点，禁止在顶栏显示精灵球计数胶囊，禁止在页面内部重复展示顶栏已有的金币与建材余额。
-  - **城镇职责与三态原位展开布局**：城镇（`TownPage`）顶部配置昼夜切换场景舞台与快捷入口，下方严格区分建筑 3 种独立状态——**使用（已建成） / 待建造（已解锁蓝图） / 待解锁（未达前置条件）**，采用手机竖屏单页竖向横幅卡片流（左侧原版 GBA 宝可梦像素建筑图 `public/town-buildings/*.png`）。点击任意横向建筑卡片后**直接在该卡片下方原位展开操作区**（严禁为建筑详情弹出遮罩弹窗）；同分支升级仅展示当前可升下一级（满级显示满级标记），不同升级方向仅用细分割线分隔，禁止套娃框选。
-  - **电脑与图鉴职责分离**：电脑（`PcBoxPage`）专管玩家实际持有的宝可梦个体（个体值/性格/球种/设为搭档与培育同伴/放生）；图鉴（`PokedexSpritePage`）专管全物种只读百科与收集进度（已登录/未登录/闪光/大师状态），放生个体不影响图鉴永久登录记录。
-  - 沙盒调试、主题切换、音效与倍速等设置项统一收敛至顶栏设置弹窗中。
+  - 禁止在全局顶栏下方新增第二行状态条或装饰性步骤点，禁止在页面内部重复展示顶栏已有的金币与建材余额。
+  - **城镇职责与三态原位展开布局**：城镇（`TownPage`）严格区分建筑 3 种独立状态——**使用（已建成） / 待建造（已解锁蓝图） / 待解锁（未达前置条件）**，采用手机竖屏单页竖向横幅卡片流（左侧原版 GBA 宝可梦像素建筑图 `public/town-buildings/*.png`）。建筑与升级价格统一仅显示建材图标与数值；点击任意横向建筑卡片后**直接在该卡片下方原位展开操作区**（严禁为建筑详情弹出遮罩弹窗）；同分支升级仅展示当前可升下一级（满级显示满级标记），不同升级方向仅用细分割线分隔，禁止套娃框选。
+  - **原野、电脑与图鉴职责分离**：原野（`SafariZonePage`）为独立一级页面，承接俯视角像素草坪直抛丢球与原野池名录；电脑（`PcBoxPage`）专管玩家实际持有的宝可梦个体（个体值/性格/球种/设为搭档与培育同伴/放生）；图鉴（`PokedexSpritePage`）专管全物种只读百科与收集进度（已登录/未登录/闪光/大师状态），放生个体不影响图鉴永久登录记录。
+  - 沙盒调试、主题切换、音效、倍速与新建档案等设置项统一收敛至顶栏设置弹窗中。
 
 ### 1.2 战术场景三段式固定高度（`TacticalSceneShell`）
 所有包含「像素场景画布 + 情报/战报 + 下方操作面板」的视图（当前包括 `BattleArena`、`RouteExploreView`，以及后续的 `HideoutRaidView`、`CatchingContestView` 等）**必须**使用 `TacticalSceneShell` 家族组件，严禁手写外层容器高度：
 
 | 区域 | 公共组件 | 高度与尺寸标准 | 说明 |
 | :--- | :--- | :--- | :--- |
-| **顶部场景区** | `TacticalStageFrame` | `mx-2.5`、`rounded-2xl`、`h-[clamp(195px,30dvh,230px)] shrink-0` | 自动包含 GBA 像素背景图、底部暗色渐隐层与 `<BattleStageEffects />` 天气/场地粒子 |
-| **中间情报/战报区** | `TacticalInfoCard` + `TACTICAL_INFO_BODY_CLASS` | `mx-2.5 mt-2 shrink-0`，内容滚动区固定 `h-[116px]` | 路线情报、战斗战报/天气场地/强化状态页签统一复用 |
+| **顶部场景区** | `TacticalStageFrame` | `mx-2.5`、`rounded-2xl`、`h-[clamp(195px,30dvh,230px)] shrink-0` | 自动包含 GBA 像素背景图、底部暗色渐隐层与 `<BattleStageEffects />` 天气/场地粒子；敌我 HUD 锚定于上下安全边距内以适配短屏手机 |
+| **中间情报/战报区** | `TacticalInfoCard` + `TACTICAL_INFO_BODY_CLASS` | `mx-2.5 mt-1.5 shrink-0`，内容滚动区紧凑固定高度 | 路线情报、战斗战报/天气场地/强化状态页签统一复用，确保短屏无需整页滚动即可直达招式按钮 |
 | **下方操作区** | `TacticalActionConsole` + `TacticalTabBar` | `flex-1 min-h-0 overflow-hidden`，顶栏固定 4 格页签 | **所有页签（招式/野生、道具、宝可梦）在固定高度区域内原位切换**，禁止弹出遮挡画布的浮层抽屉或改变下方区域高度 |
 
 ---
@@ -34,8 +34,9 @@
 ### 2.1 布局壳层与通用 WF 视觉基元组件
 | 组件 | 路径 | 职责与复用方 |
 | :--- | :--- | :--- |
-| `MobileViewportShell` | `apps/web/src/layouts/MobileViewportShell.tsx` | 全局 9:16 `.wf-shell` 手机竖屏框架、亮白状态顶栏、6 键 3D 底部导航栏与设置弹窗（所有主页面） |
-| `WfUi`（`WfBanner` / `WfSegment` / `WfNavIcon`） | `apps/web/src/components/WfUi.tsx` | 对标 `web-starpoint` 的通用横幅条（青绿/金橙/玫红/靛蓝）、分段切换器与 6 导航矢量图标（`TownPage`、`AdventureMapPage`、`PcBoxPage`、`PokedexSpritePage`、`AchievementsPage`、`MobileViewportShell`） |
+| `MobileViewportShell` | `apps/web/src/layouts/MobileViewportShell.tsx` | 全局 9:16 `.wf-shell` 手机竖屏框架、亮白状态顶栏、7 键 3D 底部导航栏与设置弹窗（所有主页面） |
+| `WfUi`（`WfBanner` / `WfSegment` / `WfNavIcon`） | `apps/web/src/components/WfUi.tsx` | 对标 `web-starpoint` 的通用横幅条（青绿/金橙/玫红/靛蓝）、分段切换器与 7 导航矢量图标（含原野精灵球图标） |
+| `UpdateBanner` | `apps/web/src/components/UpdateBanner.tsx` | 轮询 `version.json` 的非侵入式线上热更新提示条（不中断玩家当前对局） |
 | `AdventurePathMap` | `apps/web/src/components/AdventurePathMap.tsx` | 5 层 3 轨道明亮实体风冒险路径地图（分组 14 关进度条、可视化 6 格队伍条、无交叉沙石连线、实体白卡节点与紧凑底部行动条） |
 | `TacticalSceneShell` | `apps/web/src/components/TacticalSceneShell.tsx` | 三段式固定高度战术场景外壳，导出 `TacticalSceneShell`、`TacticalStageFrame`、`TacticalInfoCard`、`TacticalActionConsole`、`TacticalTabBar`、`TACTICAL_INFO_BODY_CLASS`（`BattleArena`、`RouteExploreView`） |
 
@@ -57,6 +58,9 @@
 | `TrainerAvatar` | `apps/web/src/components/TrainerAvatar.tsx` | 统一训练家/道馆主/角色卡立绘渲染，优先加载 `public/trainers/*.png` 原版透明底 GBA 本地像素图，全目录 0-404 且无调色板掩码异常 |
 | `ItemSprite` | `apps/web/src/components/ItemSprite.tsx` | 统一道具与精灵球像素图标（须传入英文 ID 键名，避免传中文译名导致图源 404） |
 | `PixelIcon` | `apps/web/src/components/PixelIcon.tsx` | 统一像素风功能图标（`swords`、`backpack`、`swap`、`run` 等） |
+| `BattleIcons` | `apps/web/src/components/BattleIcons.tsx` | 宝可梦冠军风 Mega/Z/极巨/太晶机制徽章、异常状态与消耗品/单场道具矢量图标 |
+| `TownBakeryPanel` / `TownGoldPanels` | `apps/web/src/components/TownBakeryPanel.tsx`<br>`apps/web/src/components/TownGoldPanels.tsx` | 城镇金币服务原位展开面板：集市个体培养（烘焙 IV / 薄荷 / 特性胶囊与膏药 / 方块搅拌）、广场招式道场与商店区出发携行补给 |
+| `SafariZonePage` | `apps/web/src/pages/SafariZonePage.tsx` | 独立原野区俯视角 60fps 像素草坪直抛丢球舞台、底部内联球种金币商店与原野池 6V 名录弹窗 |
 | `TypeBadge` / `SkyCategoryBadge` | `apps/web/src/components/TypeBadge.tsx` | 属性徽章（支持 `iconOnly`）与物理/特殊/变化分类徽章 |
 
 ### 2.4 通用业务弹窗 / 抽屉

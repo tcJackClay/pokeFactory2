@@ -1,63 +1,102 @@
-# 绿宝石肉鸽 Web（Emerald Rogue Web）开发与架构文档
+# 绿宝石肉鸽 Web（Emerald Rogue Web）开发进度与工程架构文档
 
-> **当前版本**：v2.0（已完成 Phase 1 ~ Phase 8 全部里程碑）  
-> **上游数据仓库**：`pcbom/pokeemerald-rogue_ToChinese`（默认提取 `pr-2` 分支 `expansion v2.2.1` 汉化数据）
+> **当前版本**：v3.0（Phase 0 ～ Phase 13 全部完成并验收）  
+> **最后更新**：2026-12-17  
+> **上游只读真源**：`D:\myw\pokeemerald-rogue_ToChinese`（原版 GBA《绿宝石肉鸽 2.0》源码与像素素材）  
+> **目标 UI 标杆**：`D:\02\web-starpoint`（明亮实体风 9:16 移动端 `.wf-*` 视觉体系）
 
-本文档梳理 **Emerald Rogue Web** 的工程架构、子包职责、数据提取管线、前后端交互协议，以及与原版 GBA（`pokeemerald-rogue`）的功能实现度对照与已知问题，供后续迭代开发参考。
-
----
-
-## 一、 项目定位与重构设计原则
-
-`emerald-rogue-web` 是基于原版 GBA 改版《Pokémon Emerald Rogue》规则与汉化资产打造的**前后端分离、移动端触屏优先、节点地图式**网页原生肉鸽游戏：
-
-1. **对战内核同构化**：采用 Pokémon Showdown 官方引擎（`@pkmn/sim` + `@pkmn/dex`）替代 GBA C 语言战斗引擎，在前端内存内直接运行 `RogueBattleSession`，实现零网络延迟的 1v1 单打与 2v2 双打结算，同时在节点完成时将队伍/背包状态同步至后端持久化。
-2. **地图交互触屏化**：舍弃 GBA 2D 俯视角瓦片跑图、骑乘秘传机与果树种植，重构为类《杀戮尖塔》的可缩放 **5 层确定性种子 DAG 节点地图**，适配单手竖屏（`max-w-[430px]`）操作。
-3. **局外养成轻量化**：跳过原版复杂的家园房屋地块拼接建造，将成就产出的「建材（`buildingSupplies`）」重定位为解锁 **10 张历代经典训练家角色卡**（提供开局金币/球具被动加成与全息名片展示）；历次收服物种自动录入「野生原野区」供后续开局直接选为初始搭档。
-4. **静态资源零体积打包**：宝可梦动图、像素图、立绘与叫声在运行时按降级链直拉 Pokémon Showdown 与 PokéAPI CDN，并配合 PWA Service Worker（`apps/web/public/sw.js`）实现本地离线缓存。
+本文档记录 **Emerald Rogue Web** 的最新开发进度、Monorepo 工程结构、核心业务与双货币循环、现役 REST API 全表、自动化测试及线上子路径部署方案，作为项目唯一的工程与进度总览。
 
 ---
 
-## 二、 Monorepo 工程结构与模块职责
+## 一、开发进度总览（Phase 0 ～ Phase 13）
 
-项目基于 `pnpm workspace` 管理，共包含 4 个共享库（`packages/*`）、2 个应用端（`apps/*`）与脚本目录（`scripts/*`）：
+| 阶段 | 核心交付内容 | 状态 | 代表提交 |
+| :--- | :--- | :---: | :---: |
+| **Phase 0 ~ 1** | 9:16 明亮实体风壳层、四大天王上限 `88/91/94/97`、软上限追赶经验、战后消耗品返还、5 层 3 轨道种子地图、出发后随机搭档 3 选 1、全站首轮去叠框 | ✅ 已验收 | `95f29ba` 以前 |
+| **Phase 2 ~ 5** | 捕获倍率阶梯与连锁闪光、战后性格 EV、4 子类休息站、全部 9 类特殊房间、104 成就多条件引擎、名人堂全家族精通、14 关馆主去重与固定成长劲敌、胜利圈 | ✅ 已验收 | `95f29ba` / `c657292` |
+| **Phase 6** | 提取 **251 张原版透明底 GBA 训练家像素立绘**（100% 映射 228 训练家 + 10 角色卡），图鉴/形态/道具全目录 0-404 清零 | ✅ 已验收 | `ff977ae` |
+| **Phase 7** | 对齐 `struct RogueRunData`：4 阶段劲敌日程与异色劲敌、传说预排去重与跨路线游走传说、甜蜜树多属性方块与 3 属性路线生态、进化石/战史快照/固定反派首领、四档智能换人 AI | ✅ 已验收 | `429d467` |
+| **Phase 8** | 静态节点 `rngSeed` 100% 确定性种子与遭遇/重随对齐、双主题全路由视觉精修与多阶段回归 | ✅ 已验收 | `2bb047f` / `20803f8` |
+| **Phase 9** | 系统性审核整改：默认首屏改「冒险」、SQLite WAL + 原子事务 + `X-Profile-Token` 鉴权、成就失败守卫状态机、双打捕获/进化保梦特、清理冗余依赖与大字体 | ✅ 已验收 | `118fa64` |
+| **Phase 10** | 完整实装 **Mega 进化 / Z 招式 / 极巨化（超极巨）/ 太晶化**、首通解锁「挑战前沿」、随身疗伤水壶开关与休息站机制道具货架 | ✅ 已验收 | `0aacebd` |
+| **Phase 11** | 修复濒死换人对象身份错位与极巨胜场血量回退、宝可梦冠军风战斗图标、道具精准百分比文案与消耗品角标、短屏战斗 HUD 锚定与紧凑战报、无打扰 `version.json` 更新横幅 | ✅ 已验收 | `5ca15e0` ~ `1c24ccd` |
+| **Phase 12** | GBA 逐步解锁城镇（3 级水壶封顶、双打/高难度/图鉴池/货架逐步解锁）、方案 A 敌方机制解放 +30% 赏金、树果田统一单树果 5 轮叠存一键全收（含冒险页熟果快捷条）、去王冠特训改烘焙坊、特殊挑战后置折叠 | ✅ 已验收 | `0373814` ~ `e6c297a` |
+| **Phase 13** | **双货币成长曲线彻底解耦**（建材 `394◈` 纯解锁 8 城区/31 升级 vs 金币 `₽` 纯用于原野/道场/携行补给/个体培养）+ **独立底部一级导航「原野」俯视角像素草坪直抛丢球**（100% 精准 6V/性格/特性/异色流转） | ✅ 已验收 | `0a9800f` |
+
+### 当前分支与部署同步状态
+
+| 环境 / 分支 | 当前版本 | 状态说明 |
+| :--- | :---: | :--- |
+| **GitHub `main` & `dev`**（`tcJackClay/pokeFactory2`） | `0a9800f` | 包含 Phase 0 ～ Phase 13 全部最新代码（双货币曲线 + 独立俯视角原野区） |
+| **本地开发服务**（`127.0.0.1:15173` / `:3001`） | `0a9800f` | 实时运行最新版本，可供本地验收试玩 |
+| **线上生产服务**（`https://pokefactory.online/rogue/`） | `e6c297a` | 运行至 Phase 12 末（待本地验收 Phase 13 后再执行生产发布） |
+
+---
+
+## 二、Monorepo 工程结构与模块职责
 
 ```text
 emerald-rogue-web/
 ├── apps/
-│   ├── server/                 # @rogue/server：Fastify 后端 API 服务与 SQLite 持久化 (端口 3001)
-│   │   ├── data/               # 运行时存档落盘目录 (rogue.sqlite，自动迁移旧 JSON 存档)
+│   ├── server/                         # @rogue/server：Fastify 后端 API + SQLite (端口 3001)
+│   │   ├── data/                       # 运行时数据库 rogue.sqlite（已 gitignore）
 │   │   └── src/
-│   │       ├── index.ts        # 全量 REST API 路由与节点遭遇/结算编排
-│   │       └── store.ts        # ProfileStore（基于 Node.js 原生 node:sqlite 持久化）
-│   └── web/                    # @rogue/web：Vite + React 19 + Tailwind CSS v4 前端 (端口 5173)
-│       ├── public/             # PWA 清单 manifest.webmanifest 与精灵图缓存 sw.js
+│   │       ├── index.ts                # 全量 REST API、鉴权中间件、冒险遭遇/结算、城镇与原野区业务
+│   │       └── store.ts                # ProfileStore（node:sqlite WAL、原子事务、profile_tokens、旧存档迁移）
+│   └── web/                            # @rogue/web：Vite + React 19 + Tailwind CSS v4 (端口 15173)
+│       ├── public/                     # trainers/(251 张)、town-buildings/(8 张)、battle-bgs/(6 张)、sky-ui/、PWA 清单
 │       └── src/
-│           ├── components/     # BattleArena（通用战斗舞台）、PokemonSprite（多源降级精灵图）
-│           ├── layouts/        # MobileViewportShell（竖屏视口外壳与底部五栏导航）
-│           ├── pages/          # 冒险地图、对战沙盒、图鉴浏览、成就领奖、个人名片与排行榜五大页面
-│           └── utils/          # battleAudio.ts（Web Audio 合成音效 + Showdown 宝可梦叫声）
+│           ├── App.tsx                 # 根路由、7 键标签切换、自动游客登录与 X-Profile-Token 注入
+│           ├── layouts/
+│           │   └── MobileViewportShell.tsx  # 9:16 竖屏壳层、双货币/局内状态顶栏、7 键 3D 底部导航、设置弹窗
+│           ├── pages/
+│           │   ├── AdventureMapPage.tsx     # 冒险入口、规则抽屉、熟果快捷条、5 层路径地图、全部房间与结算
+│           │   ├── TownPage.tsx             # 8 大区域三态原位展开（纯 ◈ 建材建造/升级 + 金币服务面板入口）
+│           │   ├── SafariZonePage.tsx       # 独立「原野」俯视角 60fps 像素草坪直抛丢球小游戏与 6V 名录
+│           │   ├── PcBoxPage.tsx            # 电脑个体仓库（6V/性格/特性/闪光、设主搭档与同行搭档、放生）
+│           │   ├── PokedexSpritePage.tsx    # 全世代 1,025 物种图鉴、筛选与种族详情
+│           │   ├── AchievementsPage.tsx     # 104 项中文成就与领奖同步
+│           │   ├── ProfilePage.tsx          # 训练家名片、10 张角色卡、名人堂精通与全服排行榜
+│           │   └── BattleSandboxPage.tsx    # 内置于设置面板的对战调试沙盒
+│           ├── components/
+│           │   ├── AdventurePathMap.tsx     # 5 层 3 轨道路径地图组件
+│           │   ├── BattleArena.tsx          # Showdown 战斗主舞台（1v1/2v2、Mega/Z/极巨/太晶、捕获与结算）
+│           │   ├── BattleIcons.tsx          # 宝可梦冠军风机制/状态/消耗品矢量图标
+│           │   ├── BattleHudPlate.tsx / BattleFieldHazards.tsx / BattleStageEffects.tsx / BattleCanvasVfx.tsx
+│           │   ├── RouteExploreView.tsx / HideoutRaidView.tsx / CatchingContestView.tsx / HoneyTreeView.tsx
+│           │   ├── TacticalSceneShell.tsx   # 三段式固定高度战术场景外壳（0px 切换跳动）
+│           │   ├── TownBakeryPanel.tsx      # 城镇集市：树果烘焙改 IV + 薄荷改性格 + 特性胶囊/膏药 + 方块搅拌
+│           │   ├── TownGoldPanels.tsx       # 城镇广场「招式道场 (₽1200)」与商店区「出发携行补给 (₽)」
+│           │   ├── PartyPrepDrawer.tsx / ReststopServicesModal.tsx / InitialStarterModal.tsx / UpdateBanner.tsx
+│           │   └── WfUi.tsx / PartyMonCard.tsx / BagItemButton.tsx / PokemonSprite.tsx / TrainerAvatar.tsx / ItemSprite.tsx / PixelIcon.tsx / TypeBadge.tsx
+│           └── utils/
+│               ├── basePath.ts              # 子路径（/rogue/）静态资源与 API 前缀适配
+│               ├── battleAudio.ts           # Web Audio 合成音效与叫声
+│               └── theme.ts                 # light（默认）/ dark / system 主题管理
 ├── packages/
-│   ├── shared/                 # @rogue/shared：前后端共享 TypeScript DTO 接口与业务枚举常量
-│   ├── assets/                 # @rogue/assets：提取自原版的静态 JSON、中文词典与 SpriteResolver
-│   ├── rogue-core/             # @rogue/core：种子随机数、DAG 生成、商店/事件、成就判定、护符诅咒、角色卡、战役计分
-│   └── battle-adapter/         # @rogue/battle-adapter：Showdown 对战包装器、三档双打 AI、捕获率、经验与进化
+│   ├── shared/                         # @rogue/shared：前后端共享 DTO、运行态、双货币与原野区类型定义
+│   ├── assets/                         # @rogue/assets：原版提取 JSON、中文词典与 SpriteResolver
+│   ├── rogue-core/                     # @rogue/core：确定性种子 RNG、DAG 生成、城镇 8 区 31 升级曲线、商店/道具/成就/护符/角色卡
+│   └── battle-adapter/                 # @rogue/battle-adapter：RogueBattleSession、四档智能换人 AI、捕获/经验/进化/228 训练家组队
 ├── scripts/
-│   ├── extract-rogue-data.mjs  # 从 ../pokeemerald-rogue_ToChinese 提取图鉴、技能表与中文词典
-│   ├── smoke-battle.ts         # 命令行无头对战与全链路冒烟测试脚本（18 项断言）
-│   └── test-suite.ts           # 基于 node:test 的自动化单元与集成测试套件（含 SQLite 内存库）
+│   ├── extract-rogue-data.mjs          # 提取任务/训练家/图鉴变体/技能表/中文词典
+│   ├── extract-gba-trainers.mjs        # 提取 251 张原版透明底 GBA 训练家立绘
+│   ├── extract-gba-battle-bgs.mjs      # 提取原版像素战斗背景
+│   ├── verify-assets-zero-404.mjs      # 全目录静态资源 0-404 校验脚本
+│   └── test-suite.ts                   # node:test 自动化单元测试与 SQLite 回归套件（21 项用例）
 └── docs/
-    ├── DEVELOPMENT.md          # 开发与架构文档（本文档）
-    ├── ROADMAP.md              # 阶段开发路线图（Phase 5 ~ Phase 8，已全部完成）
-    └── UI_AUDIT.md             # 整体 UI/UX 评估报告与体验优化清单
+    ├── DEVELOPMENT.md                  # 工程架构、进度总览与部署手册（本文档）
+    ├── LONG_TERM_ALIGNMENT_PLAN.md     # 原版玩法与 UI 对齐总纲及 Phase 0~13 验收账本
+    ├── ECONOMY_PROGRESSION_DESIGN.md   # 双货币成长曲线与俯视角原野区设计规范（v3.0）
+    └── UI_COMPONENT_STANDARD.md        # 公共组件清单与原子级游戏化 UI 标准
 ```
 
 ### 子包依赖拓扑
 
 ```mermaid
 flowchart TD
-    GBA["../pokeemerald-rogue_ToChinese (pr-2)"] -->|"pnpm extract:data"| Extract["scripts/extract-rogue-data.mjs"]
-    Extract --> Assets["@rogue/assets"]
+    GBA["pokeemerald-rogue_ToChinese (只读真源)"] -->|"extract:* 脚本"| Assets["@rogue/assets + web/public"]
     Shared["@rogue/shared"] --> Core["@rogue/core"]
     Shared --> Battle["@rogue/battle-adapter"]
     Assets --> Battle
@@ -68,138 +107,87 @@ flowchart TD
     Assets --> Web
     Core --> Web
     Battle --> Web
-    Web <-->|"/api/*"| Server
+    Web <-->|"/api/* (含 X-Profile-Token)"| Server
 ```
 
 ---
 
-## 三、 上游汉化资产提取管线
+## 三、上游汉化与像素资产提取管线
 
-脚本 `scripts/extract-rogue-data.mjs` 通过 `git -C ../pokeemerald-rogue_ToChinese show <ref>:<path>` 无损读取同级目录下的原版汉化仓库（默认读取 `pr-2` 分支，无需切换原仓库当前工作区分支；可通过环境变量 `ROGUE_SOURCE_REF` 指定其他分支或 Commit），输出至 `packages/assets/data/`：
-
-| 产物文件 | 数据来源（原仓库路径） | 当前提取规模 | 用途说明 |
+| 产物 | 来源（原仓库只读路径） | 规模 | 提取命令 |
 | :--- | :--- | :---: | :--- |
-| `quests.json` | `src/data/rogue/quests/*.json` | **104 条** | 成就中英文名称、描述、分类（`MAIN` / `CHALLENGE` / `MON_MASTERY`）、触发条件与奖励 |
-| `trainers.json` | `src/data/rogue/trainers/*.json` | **228 名** | 各世代馆主、四天王、冠军、劲敌与反派头目的中文名、地区、Boss 阶段标记与专精属性 |
-| `pokedex_variants.json` | `include/constants/rogue_pokedex.h`<br>`src/data/rogue_pokedex.h` | **37 种** | 37 种地区/世代图鉴的官方中文名、世代上限及完整物种池（如现代图鉴 365 种、关都 151 种等） |
-| `learnsets.json` | `@pkmn/dex` (继承进化链合并) | **1,101 物种** | 全物种升级技能表（`[level, moveId]`），驱动真实配招与升级学招 |
-| `zh_dict.json` | `src/data/pokemon/species_info/gen_1..9.h`<br>`src/data/text/move_names.h`<br>`src/data/text/abilities.h` | **1,330 物种**<br>**900 招式**<br>**319 特性** | Showdown ID 到官方中文宝可梦名、招式名/说明、特性名/说明的实时翻译字典 |
+| `packages/assets/data/quests.json` | `src/data/rogue/quests/*.json` | **104 条** | `pnpm extract:data` |
+| `packages/assets/data/trainers.json` | `src/data/rogue/trainers/*.json` | **228 名** | `pnpm extract:data` |
+| `packages/assets/data/pokedex_variants.json` | `src/data/rogue_pokedex.h` | **37 种** | `pnpm extract:data` |
+| `packages/assets/data/learnsets.json` | `@pkmn/dex`（含进化链继承） | **1,101 物种** | `pnpm extract:data` |
+| `packages/assets/data/zh_dict.json` | `species_info` / `move_names.h` / `abilities.h` | **1,330 物种 / 900 招式 / 319 特性** | `pnpm extract:data` |
+| `apps/web/public/trainers/*.png` | `graphics/trainers/front_pics/**` | **251 张透明底 PNG** | `pnpm extract:trainers` |
+| `apps/web/public/battle-bgs/*.png` | 原版战斗场景像素图 | **6 张背景** | `pnpm extract:bgs` |
 
 ---
 
-## 四、 核心业务流与接口说明
+## 四、现役 REST API 路由速查表
 
-### 1. 冒险主循环状态机
-
-1. **开局准备（Start Hub）**：前端选择初始搭档（6 只默认御三家/热门 + `profile.safariSpeciesIds` 历史收服池）、主题战役（`CAMPAIGNS_CATALOG`）、难度预设（`EASY` ~ `BRUTAL`）、赛制（`SINGLES` / `DOUBLES`）、护符（`CHARMS_CATALOG`）与诅咒（`CURSES_CATALOG`），调用 `POST /api/runs/start`。
-2. **DAG 路径推进**：`generateStagePath(seed, stage, 5)` 为每个阶段（`stage: 0..13`，共 8 道馆 + 4 天王 + 2 冠军战）生成 5 层有向无环图：
-   * `depth = 0`：固定单起点 `ROUTE (CALM)`；
-   * `depth = 1..2`：每层 2~3 条分支，按权重随机生成战斗或事件节点；
-   * `depth = 3`：Boss 战前固定生成 `RESTSTOP` 整备站；
-   * `depth = 4`：守关 `BOSS` 节点。
-3. **进入节点（`POST /api/runs/:profileId/enter-node`）**：校验节点可达性，按房间类型返回敌方阵容 `encounter`、折扣/加税后的商店列表 `shopItems` 或特殊事件选项 `eventOptions`。
-4. **客户端战斗交互（`RogueBattleSession`）**：
-   * 初始化时注入全队 `currentHp`、`status` 与各技能剩余 `pp`，跳过双打默认选人预览（Team Preview）。
-   * 玩家可执行出招（`move`）、换人（`switch`）、投球（`ball`，仅野生单打）、使用伤药（`heal`，受禁药诅咒限制）与逃跑（`run`，仅野生）。
-   * 实时拦截 Showdown 协议日志（`|move|`、`|-supereffective|`、`|-boost|`、`|-weather|`、`|-fieldstart|` 等）翻译为全中文战报，并按 `levelCap` 结算击败经验与待进化标记 `pendingEvoSpeciesId`。
-5. **节点完成结算（`POST /api/runs/:profileId/complete-node`）**：
-   * 回写队伍 HP/PP/状态、背包余量与赏金；若收服新宝可梦则写入 `profile.safariSpeciesIds`。
-   * 若战败（`LOSE`）：优先检测并消耗 `charm_extra_life`（复活护符，全队 50% HP 复活继续本局）；否则判定 `DEFEAT`，计算积分写入排行榜。
-   * 若击败 `BOSS`：`badges + 1`；满 14 枚徽章则判定 `VICTORY`（名人堂通关次数 +1、发放 ₽5000 与 15 建材、写入排行榜），否则 `stage + 1`、提升 `levelCap`（`15 + stage * 10`）并生成下一阶段 DAG。
-   * 全程触发 `evaluateQuestUnlocks` 返回新解锁成就列表 `newlyUnlocked`，前端弹出全局解锁通知。
-
-### 2. REST API 路由速查表
+> 所有写操作（档案修改、冒险推进、城镇与原野消费）均受 `X-Profile-Token` 校验保护。
 
 | 模块 | 方法 | 路径 | 功能描述 |
 | :--- | :---: | :--- | :--- |
-| 基础健康与静态表 | `GET` | `/api/health` | 返回服务状态与 `quests` / `trainers` / `pokedexVariants` 数量 |
-| | `GET` | `/api/pokedex/variants` | 返回 37 种图鉴变体定义 |
-| | `GET` | `/api/trainers` | 返回训练家列表（可选 `?region=HOENN` 等筛选） |
-| 玩家档案与备份 | `POST` | `/api/auth/guest` | 创建新游客档案并返回 `PlayerProfile` |
-| | `GET` | `/api/profile/:id` | 查询指定玩家档案 |
-| | `GET` | `/api/profile/:id/export` | 导出包含 `profile` 与 `activeRun` 的备份 JSON |
-| | `POST` | `/api/profile/import` | 导入备份 JSON 恢复云端档案与活跃冒险局 |
-| 肉鸽冒险运行态 | `GET` | `/api/runs/preview-path` | 预览指定 `seed` 与 `stage` 的节点图 |
-| | `POST` | `/api/runs/start` | 创建并持久化新 `RunState` |
-| | `GET` | `/api/runs/current/:profileId` | 获取玩家当前进行中的 `RunState` 与可选下一跳节点 |
-| | `POST` | `/api/runs/:profileId/enter-node` | 进入可达节点，获取战斗遭遇、商店或事件载荷 |
-| | `POST` | `/api/runs/:profileId/shop-buy` | 休息站购买道具或执行免费全队恢复 |
-| | `POST` | `/api/runs/:profileId/evolve` | 休息站即时进化指定队友（支持多分支目标物种）并落盘 |
-| | `POST` | `/api/runs/:profileId/learn-move` | 休息站确认替换学习或放弃待学习新招式并落盘 |
-| | `POST` | `/api/runs/:profileId/equip-item` | 局内为指定队友装备或卸下携带道具 |
-| | `POST` | `/api/runs/:profileId/use-tm` | 局内消耗招式机（TM）为队友教授招式 |
-| | `POST` | `/api/runs/:profileId/use-heal` | 局内场外使用伤药/全复药/活力碎片/PP 全补剂 |
-| | `POST` | `/api/runs/:profileId/reorder-party` | 调整队伍首发顺位 |
-| | `POST` | `/api/runs/:profileId/complete-node` | 提交节点战斗/事件结果，推进进度并判定成就 |
-| | `POST` | `/api/runs/:profileId/abandon` | 放弃或结束当前局，清理活跃运行态 |
-| 角色卡、成就与排行 | `GET` | `/api/achievements` | 查询成就列表（支持 `?category=` 与 `?q=` 搜索） |
-| | `POST` | `/api/achievements/claim` | 领取已解锁成就的金币与建材奖励 |
-| | `GET` | `/api/cards` | 获取 10 张训练家角色卡配置 |
-| | `POST` | `/api/cards/unlock` | 消耗建材解锁角色卡 |
-| | `POST` | `/api/cards/equip` | 装备角色卡并保存昵称与自定义称号 |
-| | `GET` | `/api/charms` | 获取护符与诅咒配置列表 |
-| | `GET` | `/api/campaigns` | 获取 7 大主题战役定义 |
-| | `GET` | `/api/leaderboard` | 查询全服积分排行榜（支持 `?campaignId=` 过滤） |
-| 独立对战沙盒 | `POST` | `/api/battles/report` | 沙盒页战斗胜利赏金上报 |
+| **基础与静态目录** | `GET` | `/api/health` | 服务健康检查与数据规模 |
+| | `GET` | `/api/pokedex/variants` / `/api/trainers` / `/api/charms` / `/api/campaigns` / `/api/cards` / `/api/achievements` / `/api/leaderboard` | 静态配置表、成就列表与全服排行榜 |
+| **档案与备份** | `POST` | `/api/auth/guest` | 创建新游客档案（`0◈ / ₽1,000`）并签发 `X-Profile-Token` |
+| | `GET` | `/api/profile/:id` / `/api/profile/:id/export` | 读取档案或导出完整 JSON 备份 |
+| | `POST` | `/api/profile/import` | 导入备份恢复档案与进行中冒险局 |
+| | `POST` | `/api/profile/:id/claim-starter` | 领养新手首位初始搭档（直接入电脑，仅限初阶非神兽） |
+| | `POST` | `/api/profile/:id/safari/set-starter` / `set-daycare` / `release` | 电脑仓库：设主搭档、设培育屋同行搭档、放生个体 |
+| **城镇建设（纯建材 `◈`）** | `POST` | `/api/profile/:id/town/build-district` | 消耗纯建材 `◈` 解锁建造城区（首通后挑战前沿免费） |
+| | `POST` | `/api/profile/:id/town/upgrade` | 消耗纯建材 `◈` 升级建筑分支（共 31 项升级） |
+| | `POST` | `/api/profile/:id/town/style` | 切换小镇外观主题风格 |
+| | `POST` | `/api/profile/:id/town/harvest-berries` | 树果田待收篮一键全收（最多叠存 5 轮） |
+| **城镇服务（纯金币 `₽`）** | `POST` | `/api/profile/:id/town/bake-treat` / `buy-berry` / `blend-pokeblock` | 城镇集市：树果烘焙改 IV、应急购树果、压制方块 |
+| | `POST` | `/api/profile/:id/town/cultivate` | 城镇集市：薄荷改性格 (`₽1,500`)、特性胶囊 (`₽2,000`)、梦特膏药 (`₽4,500`) |
+| | `POST` | `/api/profile/:id/town/dojo-learn` | 城镇广场：招式道场定制搭档起手招 (`₽1,200`) |
+| | `POST` | `/api/profile/:id/town/buy-prerun-supply` | 商店区：购买出发携行补给（最多携 2 件，开局核销） |
+| **独立原野区（纯金币 `₽`）** | `POST` | `/api/profile/:id/safari/buy-item` | 购买原野球（单买/5连）/超级球/高级球/大师球/蔓莓果 |
+| | `POST` | `/api/profile/:id/safari/refresh-field` | 切换草丛/传说洞窟，或花费 `₽300` 主动刷新在场漫游精灵（带全员在场防误扣保护） |
+| | `POST` | `/api/profile/:id/safari/throw` | 俯视角直抛投掷：蔓莓果定身或精灵球收服（100% 精准 6V/性格/特性/异色入电脑，逃跑退回池中） |
+| **冒险运行态** | `POST` | `/api/runs/start` | 开启新局（核销携行补给、应用招式道场配招、自动刷新原野草坪） |
+| | `GET` | `/api/runs/current/:profileId` / `/api/runs/preview-path` | 获取当前运行态或预览种子路径 |
+| | `POST` | `/api/runs/:profileId/enter-node` | 进入可达节点，按静态 `rngSeed` 生成确定性遭遇/商店/事件 |
+| | `POST` | `/api/runs/:profileId/sync-route-step` | 同步路线内单次战斗/捕获结果（捕获个体写入 `safariWildPool` 保留精确 6V） |
+| | `POST` | `/api/runs/:profileId/complete-node` | 结算节点、推进阶段/徽章、判定成就与战败/通关城镇回流 |
+| | `POST` | `/api/runs/:profileId/abandon` / `victory-lap` | 放弃当前局（自动刷新原野草坪）或开启冠军胜利圈 |
+| | `POST` | `/api/runs/:profileId/shop-buy` / `equip-item` / `use-tm` / `use-heal` / `reorder-party` / `evolve` / `learn-move` / `use-flask` / `relearn-move` / `daycare-phone` / `reststop-randoman-trade` / `honey-tree-bait` / `sign-buy-intel` / `boss-prep-heal` / `route-reroll-wild` | 局内整备、休息站付费服务、水壶补给与特殊房间交互 |
+| **成就与角色卡** | `POST` | `/api/achievements/claim` / `/api/cards/unlock` / `/api/cards/equip` | 成就领奖、角色卡解锁与名片装备 |
 
 ---
 
-## 五、 本地开发与构建指南
+## 五、本地开发、验收与生产部署指南
 
-### 环境要求
-* **Node.js**：建议使用 v20 LTS 或更高版本
-* **包管理器**：`pnpm`（v9+）
-* （可选）若需重新执行 `pnpm extract:data`，需确保上层同级目录存在 `../pokeemerald-rogue_ToChinese` Git 仓库且包含 `pr-2` 分支。
+### 1. 本地开发与全量验收
 
-### 常用命令
-
-```bash
-# 安装工作区全部依赖
+```powershell
+# 安装依赖
 pnpm install
 
-# （可选）从原版仓库提取最新中文词典与配置 JSON
-pnpm extract:data
-
-# 启动后端开发服务器（http://localhost:3001，tsx watch 热重载）
+# 启动本地后端（3001）与前端（15173）
 pnpm dev:server
-
-# 启动前端开发服务器（http://localhost:5173，自动代理 /api 至 3001）
 pnpm dev:web
 
-# 运行无头战斗引擎冒烟测试
-npx tsx scripts/smoke-battle.ts
-
-# 运行自动化单元与集成测试套件（node:test + SQLite 内存库）
-npx tsx --test scripts/test-suite.ts
-
-# 全仓 TypeScript 严格类型检查
+# 全量 5 工作区 TypeScript 类型校验
 pnpm typecheck
 
-# 生产环境构建（依次编译各子包与前端静态产物 apps/web/dist）
+# 自动化单元与 SQLite 回归测试（21/21 用例）
+pnpm test
+
+# 全量静态资源 0-404 校验
+pnpm verify:assets
+
+# 生产构建
 pnpm build
 ```
 
----
+### 2. 生产子路径部署架构（`https://pokefactory.online/rogue/`）
 
-## 六、 与原版 GBA 的功能实现度矩阵及已知缺陷
-
-### 1. 模块实现度对照
-
-| 功能模块 | 原版 GBA (`pokeemerald-rogue`) | Web 版现状 (`v1.0`) | 完成度 | 差距摘要 |
-| :--- | :--- | :--- | :---: | :--- |
-| **回合制战斗与双打** | 1~9 代机制 + Mega/Z/极巨/太晶 | `@pkmn/sim` Gen 8 单打/双打、携带道具/特性/场地陷阱全中文战报、7 种精灵球与活力碎片/PP 补剂 | **85%** | 保持 Gen 8 引擎稳定；Mega/太晶按需后续扩展 |
-| **冒险路径与阶段** | 14 场 Boss 战 + 32 房间路径生成 | 14 场 Boss 战 + 5 层种子 DAG（14 类节点全激活，含模拟租借战、捕捉大赛、图鉴问答台等） | **90%** | 全图节点生态与事件闭环完备 |
-| **野生遭遇与训练家阵容** | 37 图鉴过滤 + 真实升级招式/竞技配招 + 228 专精馆主 | 37 种图鉴动态刷怪、1,101 物种真实升级技能表/梦特、228 馆主专精组队 + Boss 携带物配装 | **85%** | 劲敌随机伏击待后续补充 |
-| **休息站与经济系统** | 14 类细分商店（球/药/TM/携带物/强化/树果/培育屋等） | 休息站 4 子类（`SHOP`/`BATTLE`/`DAYCARE`/`FULL`）：16 种携带物、20 张招式机、IV 特训、直达上限、6 种性格薄荷 + 局内整备抽屉 | **85%** | 核心肉鸽局内 Build 构筑闭环完整 |
-| **护符、诅咒与战役** | 16 护符 + 26 诅咒 + 7 战役 + 19 项实验室开关 | 7 护符 + 7 诅咒（含治愈/复活/不变之石/唯一物种等）+ 7 战役 + 博士规则实验室（学习装置/越级上限开关） | **85%** | 核心高玩词条与自定义规则闭环完备 |
-| **成就与局外养成** | 家园建造 + 原野区方块 + 100+ 成就 + 569 物种精通 | 10 角色卡 + 原野区搜索/闪光解锁 + 104 成就多条件流水线判定 + 名人堂宝可梦精通勋章墙 | **88%** | 支持反派首领、纯闪/全神兽、图鉴数量、唯一属性等多条件触发 |
-| **排行与云存档** | 双人联机冒险 + 远程存取箱 | SQLite 并发存储（含旧 JSON 自动迁移）+ 全服战役排行榜 + 全息名片分享 + JSON 导入导出 + PWA 缓存 | **95%** | Web 化异步社交、跨端迁移与自动化测试完备 |
-
-### 2. Phase 5 已修复闭环项记录
-
-1. ✅ **冒险模式收服入队与满编替换**：`BattleArena.tsx` 与服务端 `/complete-node` 已打通收服入队闭环，队伍满员时支持点击替换指定队友或仅送往野生原野区。
-2. ✅ **「孤狼诅咒（`curse_party_limit`）」全局生效**：战斗舞台、地图队伍条、收服判满、双打起手与野外实验室领养均已接入 `getMaxPartySize(run.activeCurses)`（锁定 4 槽位并展示锁定标识）。
-3. ✅ **休息站进化持久化与多分支/特殊进化**：新增 `POST /api/runs/:profileId/evolve`，消除进化后买药回退问题；支持伊布 8 分支等多分支进化选择及通信/道具进化等级折算。
-4. ✅ **出发台原野区搜索筛选与闪光成就伙伴**：支持原野区全量伙伴按中文名/属性搜索与展开浏览，且 40 项含宝可梦奖励的成就领奖后自动解锁对应（含 ★ 闪光）初始伙伴。
-
-> 下一阶段（Phase 6 ~ Phase 8）实施规划请查阅同目录下的 **[ROADMAP.md](./ROADMAP.md)**。
+- **前端子路径构建**：构建时注入 `VITE_BASE_PATH=/rogue/`，自动生成带构建版本哈希的 `dist/version.json`，客户端由 [UpdateBanner.tsx](../apps/web/src/components/UpdateBanner.tsx) 轮询检测新版本并提示无打扰刷新（不强制踢出对局）。
+- **后端单文件打包**：使用仓库内 `esbuild`（`--bundle --platform=node --format=esm --target=node22`，带 `createRequire` banner）打包为 `index.mjs`。
+- **服务器目录与守护**：部署在 `/opt/emerald-rogue-web/{server/index.mjs, web/, data/rogue.sqlite}`，由 `emerald-rogue-web.service`（systemd）常驻托管；更新发布时**严禁覆盖** `/opt/emerald-rogue-web/data/` 玩家存档目录，亦不影响同机 `pokecatch-qq-bot.service`。
