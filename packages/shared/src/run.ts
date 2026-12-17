@@ -257,11 +257,13 @@ export interface ShopBuyRequest {
   quantity?: number;
   nodeId?: string;
   targetMonUid?: string;
+  targetFormSpeciesId?: string;
 }
 
 export interface EquipItemRequest {
   monUid: string;
   itemId: string | ''; // empty string unequips back to bag
+  fromMonUid?: string; // optional teammate UID for 1-tap transfer/swap
 }
 
 export interface UseBagHealRequest {

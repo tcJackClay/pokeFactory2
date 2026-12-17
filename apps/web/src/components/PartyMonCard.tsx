@@ -1,6 +1,16 @@
 import type { ReactNode } from 'react';
 import { getSpeciesZh } from '@rogue/assets';
+import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
+
+const STATUS_TAG: Record<string, { label: string; cls: string }> = {
+  brn: { label: '灼', cls: 'bg-rose-500 text-white' },
+  par: { label: '麻', cls: 'bg-amber-500 text-white' },
+  psn: { label: '毒', cls: 'bg-purple-600 text-white' },
+  tox: { label: '剧', cls: 'bg-purple-700 text-white' },
+  slp: { label: '眠', cls: 'bg-slate-500 text-white' },
+  frz: { label: '冻', cls: 'bg-sky-500 text-white' },
+};
 
 interface PartyMonCardProps {
   speciesId: string;
@@ -10,6 +20,8 @@ interface PartyMonCardProps {
   level: number;
   hp: number;
   maxHp: number;
+  item?: string;
+  status?: string;
   highlighted?: boolean;
   fainted?: boolean;
   disabled?: boolean;
@@ -18,8 +30,8 @@ interface PartyMonCardProps {
 }
 
 /**
- * Shared compact 2-column party member card used in both
- * BattleArena (switch tab) and RouteExploreView (party tab).
+ * Shared compact 2-column party member card used across
+ * BattleArena, RouteExploreView, Boss Foyer, and HoneyTreeView.
  */
 export function PartyMonCard({
   speciesId,
@@ -29,6 +41,8 @@ export function PartyMonCard({
   level,
   hp,
   maxHp,
+  item,
+  status,
   highlighted = false,
   fainted = false,
   disabled = false,
@@ -37,6 +51,7 @@ export function PartyMonCard({
 }: PartyMonCardProps) {
   const pct = Math.max(0, Math.min(100, (hp / Math.max(1, maxHp)) * 100));
   const hpClr = pct > 50 ? 'bg-emerald-400' : pct > 20 ? 'bg-amber-400' : 'bg-rose-500';
+  const stMeta = !fainted && status ? STATUS_TAG[status] : undefined;
 
   return (
     <button
@@ -56,7 +71,15 @@ export function PartyMonCard({
       />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex items-center justify-between gap-1 text-xs font-black text-[var(--wf-ink)]">
-          <span className="truncate">{getSpeciesZh(speciesId, name)}</span>
+          <span className="flex min-w-0 items-center gap-1">
+            <span className="truncate">{getSpeciesZh(speciesId, name)}</span>
+            {item && <ItemSprite itemKey={item} className="h-3.5 w-3.5 shrink-0" />}
+            {stMeta && (
+              <span className={`wf-keep-white shrink-0 rounded px-1 text-[8.5px] font-black leading-tight ${stMeta.cls}`}>
+                {stMeta.label}
+              </span>
+            )}
+          </span>
           <span className="font-pixel-num shrink-0 text-[10px] font-black text-[#14998c]">Lv.{level}</span>
         </div>
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">

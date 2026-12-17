@@ -31,7 +31,7 @@ import type {
 import { chooseEnemyAction, computeEffectiveTypeMultiplier } from './ai.js';
 import { calculateCaptureAttempt } from './capture.js';
 import { applyExpGain, calculateDefeatExp } from './experience.js';
-import { applyPostTrainerNatureEvGain, expForLevel, toShowdownSet } from './monFactory.js';
+import { applyPostTrainerNatureEvGain, expForLevel, getBaseEggSpeciesId, toShowdownSet } from './monFactory.js';
 
 const PSEUDO_WEATHER_ZH: Record<string, string> = {
   trickroom: '戏法空间',
@@ -157,8 +157,96 @@ const HELD_ITEM_ZH: Record<string, string> = {
   pixieplate: '妖精石板',
   sitrusberry: '文柚果',
   lumberry: '木子果',
+  chestoberry: '零余果',
+  leppaberry: '苹野果',
+  cheriberry: '樱子果',
+  pechaberry: '桃桃果',
+  rawstberry: '莓莓果',
+  aspearberry: '利木果',
+  persimberry: '柿仔果',
+  aguavberry: '乐芭果',
+  figyberry: '勿花果',
+  iapapaberry: '芭亚果',
+  magoberry: '芒芒果',
+  wikiberry: '异奇果',
+  occaberry: '巧可果',
+  passhoberry: '千香果',
+  wacanberry: '独木果',
+  rindoberry: '罗子果',
+  yacheberry: '番荔果',
+  chopleberry: '莲蒲果',
+  kebiaberry: '通通果',
+  shucaberry: '腰木果',
+  cobaberry: '棱瓜果',
+  payapaberry: '福禄果',
+  tangaberry: '扁樱果',
+  chartiberry: '草蚕果',
+  kasibberry: '佛柑果',
+  habanberry: '莓榴果',
+  colburberry: '刺耳果',
+  babiriberry: '霹霹果',
+  roseliberry: '洛玫果',
+  chilanberry: '灯浆果',
+  liechiberry: '枝荔果',
+  ganlonberry: '龙睛果',
+  salacberry: '沙鳞果',
+  petayaberry: '龙火果',
+  apicotberry: '杏仔果',
+  starfberry: '星桃果',
   blacksludge: '黑色污泥',
   airballoon: '气球',
+  scopelens: '焦点镜',
+  razorclaw: '锐利之爪',
+  razorfang: '锐利之牙',
+  kingsrock: '王者之证',
+  leek: '大葱',
+  thickclub: '粗骨头',
+  lightball: '电气球',
+  deepseatooth: '深海之牙',
+  deepseascale: '深海鳞片',
+  soulDew: '心之水滴',
+  souldew: '心之水滴',
+  loadeddice: '机变骰子',
+  clearamulet: '清净坠饰',
+  covertcloak: '密探斗篷',
+  muscleband: '力量头带',
+  wiseglasses: '博识眼镜',
+  whiteherb: '白色香草',
+  powerherb: '强力香草',
+  mentalherb: '心灵香草',
+  mirrorherb: '模仿香草',
+  flameorb: '火焰宝珠',
+  toxicorb: '剧毒宝珠',
+  throatspray: '爽喉喷雾',
+  boosterenergy: '驱劲能量',
+  brightpowder: '光粉',
+  focusband: '气势头带',
+  lightclay: '光之黏土',
+  terrainextender: '大地膜',
+  damprock: '潮湿岩石',
+  heatrock: '炽热岩石',
+  smoothrock: '沙沙岩石',
+  icyrock: '冰冷岩石',
+  protectivepads: '部位护具',
+  punchingglove: '拳击手套',
+  redcard: '红牌',
+  ejectbutton: '逃脱按键',
+  ejectpack: '避难背包',
+  shedshell: '美丽空壳',
+  bigroot: '大根茎',
+  metronome: '节拍器',
+  normalgem: '一般宝石',
+  blunderpolicy: '打空保险',
+  roomservice: '客房服务',
+  abilityshield: '特性护具',
+  rustedsword: '腐朽的剑',
+  rustedshield: '腐朽的盾',
+  redorb: '朱红色宝珠',
+  blueorb: '靛蓝色宝珠',
+  griseousorb: '白金宝珠',
+  adamantorb: '金刚宝珠',
+  lustrousorb: '白玉宝珠',
+  adrenalineorb: '胆怯球',
 };
 
 const SIDE_CONDITION_ZH: Record<string, string> = {
@@ -371,27 +459,66 @@ export class RogueBattleSession {
     }
     this.enabledBattleGimmicks = activeGimmicks;
 
-    // Install authentic Gen 9 Terastallization STAB & SwitchIn persistence hooks:
-    // @pkmn/sim@0.1.0 uses ModifyMove (move.forceSTAB / move.stab) instead of ModifySTAB,
-    // and clearVolatile() on switch-out resets types unless restored on SwitchIn.
-    if (this.enabledBattleGimmicks.includes('tera')) {
+    // Install unified Showdown `runEvent` interceptor for:
+    // 1. Authentic Gen 9 Terastallization STAB & SwitchIn persistence
+    // 2. Authentic GBA in-run Battle Charms & Curses (Crit +1/stack, Torment on SwitchIn,
+    //    Adaptability, Serene Grace, Flinch, Priority, Endure, Pressure, Unaware)
+    {
       const origRunEvent = this.battle.runEvent.bind(this.battle);
       const teraMapRef = this.teraMap;
+      const teraEnabled = this.enabledBattleGimmicks.includes('tera');
+      const charms = this.config.activeCharms ?? [];
+      const curses = this.config.activeCurses ?? [];
+      const countOf = (arr: string[], id: string) => arr.filter((x) => x === id).length;
+
+      const p1Crit = countOf(charms, 'charm_crit');
+      const p2Crit = countOf(curses, 'curse_crit');
+      const p1Torment = charms.includes('charm_torment');
+      const p2Torment = curses.includes('curse_torment');
+      const p1Adapt = countOf(charms, 'charm_adaptability');
+      const p2Adapt = countOf(curses, 'curse_adaptability');
+      const p1Grace = countOf(charms, 'charm_grace');
+      const p2Grace = countOf(curses, 'curse_grace');
+      const p1Flinch = countOf(charms, 'charm_flinch');
+      const p2Flinch = countOf(curses, 'curse_flinch');
+      const p1Priority = countOf(charms, 'charm_priority');
+      const p2Priority = countOf(curses, 'curse_priority');
+      const p1Endure = countOf(charms, 'charm_endure');
+      const p2Endure = countOf(curses, 'curse_endure');
+      const p1Pressure = countOf(charms, 'charm_pressure');
+      const p2Pressure = countOf(curses, 'curse_pressure');
+      const p1Unaware = charms.includes('charm_unaware');
+      const p2Unaware = curses.includes('curse_unaware');
+      const sideOf = (mon: unknown): 'p1' | 'p2' | null => {
+        const id = (mon as SimPokemon | undefined)?.side?.id;
+        return id === 'p1' || id === 'p2' ? id : null;
+      };
+
       this.battle.runEvent = ((
         eventid: string,
         target?: unknown,
         source?: unknown,
-        sourceEffect?: { type?: string } | null,
+        sourceEffect?: { type?: string; category?: string; id?: string } | null,
         relayVar?: unknown,
         onEffect?: unknown,
         fastExit?: unknown
       ) => {
         if (eventid === 'SwitchIn' && target) {
-          const info = teraMapRef.get(target as SimPokemon);
-          if (info) {
-            (target as SimPokemon).setType(info.teraType, true);
+          const simTarget = target as SimPokemon;
+          if (teraEnabled) {
+            const info = teraMapRef.get(simTarget);
+            if (info) {
+              simTarget.setType(info.teraType, true);
+            }
+          }
+          const tSide = sideOf(simTarget);
+          if (tSide === 'p2' && p1Torment && !simTarget.volatiles?.torment) {
+            simTarget.addVolatile('torment' as never);
+          } else if (tSide === 'p1' && p2Torment && !simTarget.volatiles?.torment) {
+            simTarget.addVolatile('torment' as never);
           }
         }
+
         const res = origRunEvent(
           eventid,
           target as never,
@@ -401,21 +528,126 @@ export class RogueBattleSession {
           onEffect as never,
           fastExit as never
         );
+
+        // 1. Authentic GBA Crit Chance Charm/Curse (+1 stage per stack, NEVER +2 focusenergy!)
+        if (eventid === 'ModifyCritRatio' && typeof res === 'number' && target) {
+          const atkSide = sideOf(target);
+          if (atkSide === 'p1' && p1Crit > 0) return res + p1Crit;
+          if (atkSide === 'p2' && p2Crit > 0) return res + p2Crit;
+        }
+
+        // 2. Tera STAB + Adaptability Charm/Curse + Serene Grace Charm/Curse
         if (eventid === 'ModifyMove' && target && relayVar && typeof relayVar === 'object') {
-          const info = teraMapRef.get(target as SimPokemon);
-          const mv = relayVar as { type?: string; category?: string; forceSTAB?: boolean; stab?: number };
-          if (info && mv.type && mv.category !== 'Status') {
-            if (mv.type === info.teraType && info.originalTypes.includes(info.teraType)) {
-              mv.forceSTAB = true;
-              mv.stab = 2;
-            } else if (mv.type === info.teraType || info.originalTypes.includes(mv.type)) {
-              mv.forceSTAB = true;
-              if (!mv.stab || mv.stab < 1.5) {
-                mv.stab = 1.5;
+          const simAtk = target as SimPokemon;
+          const mv = relayVar as {
+            type?: string;
+            category?: string;
+            forceSTAB?: boolean;
+            stab?: number;
+            secondary?: { chance?: number } | null;
+            secondaries?: Array<{ chance?: number }> | null;
+          };
+          if (teraEnabled) {
+            const info = teraMapRef.get(simAtk);
+            if (info && mv.type && mv.category !== 'Status') {
+              if (mv.type === info.teraType && info.originalTypes.includes(info.teraType)) {
+                mv.forceSTAB = true;
+                mv.stab = 2;
+              } else if (mv.type === info.teraType || info.originalTypes.includes(mv.type)) {
+                mv.forceSTAB = true;
+                if (!mv.stab || mv.stab < 1.5) {
+                  mv.stab = 1.5;
+                }
+              }
+            }
+          }
+          const atkSide = sideOf(simAtk);
+          const adaptStacks = atkSide === 'p1' ? p1Adapt : atkSide === 'p2' ? p2Adapt : 0;
+          if (adaptStacks > 0 && mv.type && mv.category !== 'Status') {
+            const hasStab = Boolean(mv.forceSTAB) || simAtk.hasType(mv.type);
+            if (hasStab) {
+              mv.stab = Math.min(3.0, (mv.stab || 1.5) + adaptStacks * 0.5);
+            }
+          }
+          const graceStacks = atkSide === 'p1' ? p1Grace : atkSide === 'p2' ? p2Grace : 0;
+          if (graceStacks > 0) {
+            const mult = 1 + graceStacks * (atkSide === 'p1' ? 0.75 : 0.5);
+            if (mv.secondary && typeof mv.secondary.chance === 'number') {
+              mv.secondary.chance = Math.min(100, Math.round(mv.secondary.chance * mult));
+            }
+            if (Array.isArray(mv.secondaries)) {
+              for (const sec of mv.secondaries) {
+                if (sec && typeof sec.chance === 'number') {
+                  sec.chance = Math.min(100, Math.round(sec.chance * mult));
+                }
               }
             }
           }
         }
+
+        // 3. Flinch Charm (+15%/stack, cap 90%) / Flinch Curse (+10%/stack, cap 90%)
+        if (eventid === 'ModifySecondaries' && Array.isArray(res) && source && sourceEffect?.category !== 'Status') {
+          const atkSide = sideOf(source);
+          const flinchStacks = atkSide === 'p1' ? p1Flinch : atkSide === 'p2' ? p2Flinch : 0;
+          if (flinchStacks > 0) {
+            const chance = Math.min(90, flinchStacks * (atkSide === 'p1' ? 15 : 10));
+            return [...res, { chance, volatileStatus: 'flinch' }];
+          }
+        }
+
+        // 4. Priority Charm (15%/stack) / Priority Curse (10%/stack) — Quick Claw fractional priority
+        if (eventid === 'FractionalPriority' && typeof res === 'number' && target) {
+          const atkSide = sideOf(target);
+          const prioStacks = atkSide === 'p1' ? p1Priority : atkSide === 'p2' ? p2Priority : 0;
+          if (prioStacks > 0) {
+            const prob = Math.min(0.9, prioStacks * (atkSide === 'p1' ? 0.15 : 0.1));
+            if (this.battleRng() < prob) {
+              return res + 0.1;
+            }
+          }
+        }
+
+        // 5. Endure Charm (40%/stack, cap 90%) / Endure Curse (20% flat)
+        if (eventid === 'Damage' && typeof res === 'number' && target && sourceEffect?.category !== 'Status') {
+          const simDef = target as SimPokemon;
+          if (simDef.hp > 1 && res >= simDef.hp) {
+            const defSide = sideOf(simDef);
+            const endStacks = defSide === 'p1' ? p1Endure : defSide === 'p2' ? p2Endure : 0;
+            if (endStacks > 0) {
+              const prob = defSide === 'p1' ? Math.min(0.9, endStacks * 0.4) : 0.2;
+              if (this.battleRng() < prob) {
+                const defZh = getSpeciesZh(simDef.species.id, simDef.name);
+                this.appendLog(
+                  defSide === 'p1'
+                    ? `【挺住护符】我方 ${defZh} 咬牙挺住了致命一击！`
+                    : `【挺住诅咒】敌方 ${defZh} 挺住了致命一击！`,
+                  'status'
+                );
+                return simDef.hp - 1;
+              }
+            }
+          }
+        }
+
+        // 6. Pressure Charm (+1 PP cost on enemy) / Pressure Curse (+1 PP cost on player)
+        if (eventid === 'DeductPP' && typeof res === 'number' && target) {
+          const atkSide = sideOf(target);
+          if (atkSide === 'p2' && p1Pressure > 0) return res + p1Pressure;
+          if (atkSide === 'p1' && p2Pressure > 0) return res + p2Pressure;
+        }
+
+        // 7. Unaware Charm / Unaware Curse (ignore opponent stat boosts)
+        if (eventid === 'AnyModifyBoost' && res && typeof res === 'object' && target) {
+          const boostMonSide = sideOf(target);
+          const boosts = res as Record<string, number>;
+          if (boostMonSide === 'p2' && p1Unaware) {
+            return { ...boosts, atk: 0, def: 0, spa: 0, spd: 0, evasion: 0 };
+          }
+          if (boostMonSide === 'p1' && p2Unaware) {
+            return { ...boosts, atk: 0, def: 0, spa: 0, spd: 0, evasion: 0 };
+          }
+        }
+
         return res;
       }) as typeof this.battle.runEvent;
     }
@@ -450,11 +682,16 @@ export class RogueBattleSession {
       this.enemyParty[0]?.speciesId ?? '',
       this.enemyParty[0]?.name ?? '宝可梦'
     );
+    const firstEnemyShiny = Boolean(this.enemyParty[0]?.shiny);
     this.appendLog(
       config.kind === 'WILD'
-        ? `野生的 ${firstEnemyName} 出现了！`
-        : `${config.enemyName} 发起了${this.doubles ? '双打' : ''}对战！`,
-      'system'
+        ? firstEnemyShiny
+          ? `✨ 闪光的野生 ${firstEnemyName} 出现了！`
+          : `野生的 ${firstEnemyName} 出现了！`
+        : firstEnemyShiny
+          ? `${config.enemyName} 发起了${this.doubles ? '双打' : ''}对战！派出了 ✨ 闪光 ${firstEnemyName}！`
+          : `${config.enemyName} 发起了${this.doubles ? '双打' : ''}对战！`,
+      firstEnemyShiny ? 'capture' : 'system'
     );
     if (config.initialWeather || config.initialTerrain) {
       const envNameMap: Record<string, string> = {
@@ -513,7 +750,23 @@ export class RogueBattleSession {
       } else {
         simMon.hp = Math.min(baseMaxHp, src.currentHp);
         if (src.status) {
-          simMon.status = src.status as never;
+          const st = src.status === 'tox' ? 'psn' : src.status;
+          simMon.status = st as never;
+          if (st === 'slp') {
+            const sleepTurns = this.battle.random(2, 5);
+            (simMon as unknown as { statusData: Record<string, unknown> }).statusData = {
+              id: 'slp',
+              target: simMon,
+              startTime: sleepTurns,
+              time: sleepTurns,
+            };
+          } else {
+            (simMon as unknown as { statusData: Record<string, unknown> }).statusData = {
+              id: st,
+              target: simMon,
+              stage: 0,
+            };
+          }
         }
       }
 
@@ -591,13 +844,15 @@ export class RogueBattleSession {
         const moveName = getMoveZh(parts[3] ?? '', parts[3] ?? '');
         this.appendLog(`${actor} 使出了 ${moveName}！`, 'attack');
       } else if (cmd === '-supereffective') {
-        this.appendLog('效果绝佳！', 'damage');
+        const actor = parts[2] ? this.formatActor(parts[2]) : '';
+        this.appendLog(actor ? `对 ${actor} 效果绝佳！` : '效果绝佳！', 'damage');
       } else if (cmd === '-resisted') {
         this.appendLog('效果不是很理想…', 'info');
       } else if (cmd === '-immune') {
         this.appendLog('似乎没有效果…', 'info');
       } else if (cmd === '-crit') {
-        this.appendLog('击中了要害！', 'damage');
+        const actor = parts[2] ? this.formatActor(parts[2]) : '';
+        this.appendLog(actor ? `对 ${actor} 击中了要害！` : '击中了要害！', 'damage');
       } else if (cmd === '-miss') {
         this.appendLog('但是没有命中！', 'info');
       } else if (cmd === '-status') {
@@ -653,7 +908,8 @@ export class RogueBattleSession {
         this.appendLog(`${actor} 倒下了！`, 'damage');
       } else if (cmd === 'switch' && this.battle.turn > 1) {
         const actor = this.formatActor(parts[2]);
-        this.appendLog(`${actor} 上场了！`, 'info');
+        const isShinySwitch = Boolean(parts[3]?.includes(', shiny'));
+        this.appendLog(isShinySwitch ? `✨ 闪光 ${actor} 上场了！` : `${actor} 上场了！`, isShinySwitch ? 'capture' : 'info');
       }
     }
   }
@@ -689,7 +945,9 @@ export class RogueBattleSession {
           isDynamaxed && simMon.maxhp > 0
             ? Math.max(1, Math.min(baseMaxHp, Math.round((simMon.hp / simMon.maxhp) * baseMaxHp)))
             : Math.max(0, Math.min(baseMaxHp, simMon.hp));
-        dst.status = String(simMon.status || '');
+        // Authentic GBA: Badly Poisoned ('tox') reverts to regular Poison ('psn') once battle ends
+        const rawSt = String(simMon.status || '');
+        dst.status = rawSt === 'tox' && this.outcome !== 'ONGOING' ? 'psn' : rawSt;
       }
 
       if (simMon.item) {
@@ -828,12 +1086,6 @@ export class RogueBattleSession {
     const p1Actives = this.battle.p1.active.filter((p): p is SimPokemon => Boolean(p && !p.fainted));
     const p2Actives = this.battle.p2.active.filter((p): p is SimPokemon => Boolean(p && !p.fainted));
 
-    if (charms.includes('charm_crit')) {
-      for (const p of p1Actives) if (!p.volatiles?.focusenergy) p.addVolatile('focusenergy' as never);
-    }
-    if (curses.includes('curse_crit')) {
-      for (const p of p2Actives) if (!p.volatiles?.focusenergy) p.addVolatile('focusenergy' as never);
-    }
     if (charms.includes('charm_torment')) {
       for (const p of p2Actives) if (!p.volatiles?.torment) p.addVolatile('torment' as never);
     }
@@ -847,7 +1099,7 @@ export class RogueBattleSession {
         const prob = Math.min(0.9, p1ShedStacks * 0.25);
         for (const p of p1Actives) {
           if (p.status && this.battleRng() < prob) {
-            p.status = '' as never;
+            p.clearStatus();
             this.appendLog(`【蜕皮护符】${getSpeciesZh(p.species.id, p.name)} 的异常状态解除了！`, 'status');
           }
         }
@@ -857,7 +1109,7 @@ export class RogueBattleSession {
         const prob = Math.min(0.9, p2ShedStacks * 0.15);
         for (const p of p2Actives) {
           if (p.status && this.battleRng() < prob) {
-            p.status = '' as never;
+            p.clearStatus();
             this.appendLog(`【蜕皮诅咒】敌方 ${getSpeciesZh(p.species.id, p.name)} 的异常状态解除了！`, 'status');
           }
         }
@@ -891,6 +1143,20 @@ export class RogueBattleSession {
       if (livingPlayers.length === 0) break;
 
       const token = enemyTokens[idx] ?? enemyTokens[0] ?? 'move 1';
+      // Honor enemy AI switch decisions on free turns instead of falling back to move 1
+      const switchMatch = /^switch\s+(\d+)/.exec(token);
+      if (switchMatch) {
+        const targetPos = Number(switchMatch[1]) - 1;
+        const benchMon = this.battle.p2.pokemon[targetPos];
+        if (benchMon && !benchMon.fainted && !benchMon.isActive) {
+          try {
+            this.battle.switchIn(benchMon, idx);
+          } catch {
+            // fallback to move if switchIn fails
+          }
+          continue;
+        }
+      }
       const match = /^move\s+(\d+)/.exec(token);
       const moveIdx = match ? Number(match[1]) - 1 : 0;
       const slot = enemyActive.moveSlots[moveIdx] ?? enemyActive.moveSlots[0];
@@ -921,6 +1187,21 @@ export class RogueBattleSession {
       if (this.battle.ended) break;
     }
 
+    // Run end-of-turn Residual effects (weather, Leftovers, burn/poison, screen/terrain timers)
+    if (!this.battle.ended) {
+      try {
+        const b = this.battle as unknown as {
+          fieldEvent?: (eventid: string) => void;
+          eachEvent?: (eventid: string) => void;
+        };
+        if (typeof b.fieldEvent === 'function') b.fieldEvent('Residual');
+        else if (typeof b.eachEvent === 'function') b.eachEvent('Residual');
+        this.battle.checkFainted();
+        this.battle.faintMessages();
+      } catch {
+        // ignore if residual cannot run
+      }
+    }
     this.battle.turn += 1;
 
     // Handle enemy self-KO (recoil / explosion / Life Orb) so battle never soft-locks
@@ -966,6 +1247,13 @@ export class RogueBattleSession {
           } catch {
             // ignore
           }
+        }
+      } else if (!this.battle.ended) {
+        // Refresh move request so PP recovery (Ether/Elixir) immediately unlocks moves out of Struggle
+        try {
+          this.battle.makeRequest('move');
+        } catch {
+          // ignore
         }
       }
     }
@@ -1117,12 +1405,13 @@ export class RogueBattleSession {
       const enemyZh = getSpeciesZh(enemyActive.species.id, enemyActive.name);
       const speciesId = enemyActive.species.id;
 
-      // Authentic GBA Species Clause Curse (battle_script_commands.c:10050)
+      // Authentic GBA Species Clause Curse (battle_script_commands.c:10050): checks egg evolution chain
+      const targetEggSp = getBaseEggSpeciesId(speciesId);
       if (
         this.config.activeCurses?.includes('curse_species_clause') &&
-        this.playerParty.some((m) => m.speciesId === speciesId)
+        this.playerParty.some((m) => getBaseEggSpeciesId(m.speciesId) === targetEggSp)
       ) {
-        this.appendLog(`【唯一物种诅咒】生效：队伍中已有 ${enemyZh}，无法收服重复物种！`, 'system');
+        this.appendLog(`【唯一物种诅咒】生效：队伍中已有 ${enemyZh} 同进化链物种，无法收服！`, 'system');
         return this.getSnapshot();
       }
 
@@ -1145,6 +1434,10 @@ export class RogueBattleSession {
         speciesId,
         stage: this.config.stage ?? 0,
         speciesCatchCount: this.config.speciesCatchCounts?.[speciesId] ?? 0,
+        alreadyCaughtInDex: Boolean(
+          this.config.caughtSpeciesIds?.includes(speciesId) ||
+            this.config.caughtSpeciesIds?.includes(targetEggSp)
+        ),
         charmMultiplier: charmCatchMult * (this.config.wildCaptureBonusMult ?? 1.0),
         rng: this.battleRng,
       });
@@ -1164,14 +1457,20 @@ export class RogueBattleSession {
             caughtIsDmax && enemyActive.maxhp > 0
               ? Math.max(1, Math.min(caughtBaseMaxHp, Math.round((enemyActive.hp / enemyActive.maxhp) * caughtBaseMaxHp)))
               : Math.max(1, Math.min(caughtBaseMaxHp, enemyActive.hp));
-          caught.status = String(enemyActive.status || '');
+          const caughtSt = String(enemyActive.status || '');
+          caught.status = caughtSt === 'tox' ? 'psn' : caughtSt;
         }
         caught.pokeball = action.ballId;
 
         this.caughtMon = caught;
         this.outcome = 'CAUGHT';
         this.moneyReward = 90 + Math.max(0, this.config.stage ?? 0) * 15;
-        this.appendLog(`✨ 摇晃了 3 次——成功收服了 ${enemyZh}！`, 'capture');
+        this.appendLog(
+          caught.shiny
+            ? `✨ 摇晃了 3 次——成功收服了 ★ 闪光 ${enemyZh}！`
+            : `✨ 摇晃了 3 次——成功收服了 ${enemyZh}！`,
+          'capture'
+        );
         this.syncAndCheckEnemyDefeats();
         return this.getSnapshot();
       } else {
@@ -1208,12 +1507,20 @@ export class RogueBattleSession {
         const activeZh = getSpeciesZh(activeSim.species.id, activeSim.name);
         if (item.statBoost) {
           const cur = (activeSim.boosts as unknown as Record<string, number>)[item.statBoost] ?? 0;
-          (activeSim.boosts as unknown as Record<string, number>)[item.statBoost] = Math.min(6, cur + 2);
+          if (cur >= 6) {
+            this.appendLog(`${activeZh} 的能力已经无法再提升了！`, 'system');
+            return this.getSnapshot();
+          }
+          this.battle.boost({ [item.statBoost]: 2 } as never, activeSim);
           const statZh: Record<string, string> = { atk: '攻击', def: '防御', spa: '特攻', spe: '速度' };
           this.appendLog(`对 ${activeZh} 使用了 ${item.nameZh}，${statZh[item.statBoost]}大幅提升 2 级！`, 'status');
         } else {
+          if (activeSim.volatiles?.focusenergy) {
+            this.appendLog(`${activeZh} 已经处于要害集中状态！`, 'system');
+            return this.getSnapshot();
+          }
           activeSim.addVolatile('focusenergy' as never);
-          this.appendLog(`对 ${activeZh} 使用了 ${item.nameZh}，击中要害的几率大幅提高！`, 'status');
+          this.appendLog(`对 ${activeZh} 使用了 ${item.nameZh}，击中要害的几率大幅提高（+2 级）！`, 'status');
         }
       } else if (item.revive) {
         if (!simMon.fainted) {
@@ -1221,7 +1528,7 @@ export class RogueBattleSession {
           return this.getSnapshot();
         }
         simMon.fainted = false;
-        simMon.status = '' as never;
+        simMon.clearStatus();
         const baseMaxHp = (simMon as unknown as { baseMaxhp?: number }).baseMaxhp ?? simMon.maxhp;
         simMon.hp = item.fullRevive ? baseMaxHp : Math.max(1, Math.floor(baseMaxHp / 2));
         this.battle.p1.pokemonLeft = this.battle.p1.pokemon.filter((p) => !p.fainted).length;
@@ -1257,7 +1564,7 @@ export class RogueBattleSession {
           simMon.hp = Math.min(simMon.maxhp, simMon.hp + item.amount);
         }
         if (item.cureStatus) {
-          simMon.status = '' as never;
+          simMon.clearStatus();
         }
         const healed = simMon.hp - before;
         this.appendLog(
@@ -1268,7 +1575,6 @@ export class RogueBattleSession {
         );
       }
       this.pendingDoublesChoices = [];
-      this.syncAndCheckEnemyDefeats();
       this.executeEnemyFreeTurn();
       return this.getSnapshot();
     }
@@ -1797,6 +2103,7 @@ export class RogueBattleSession {
         fainted: simMon.fainted,
         active: activeSet.has(simMon),
         shiny: Boolean(src?.shiny),
+        item: simMon.item || '',
       };
     });
 

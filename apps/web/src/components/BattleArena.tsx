@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  createShedinjaClone,
   evolveRogueMon,
   getMonPendingEvoIds,
   getMoveLearnPreview,
@@ -190,12 +191,27 @@ export function BattleArena({
   const biome = resolveBattleBiome(roomType, config.kind, config.specialtyType);
 
   useEffect(() => {
+    const enemyShiny = Boolean(enemyTeam[0]?.shiny);
+    const playerShiny = Boolean(initialParty.find((m) => m.currentHp > 0)?.shiny);
     setCanvasVfx({
       id: fxSeqRef.current++,
-      kind: 'summon',
+      kind: enemyShiny ? 'shiny' : 'summon',
       side: 'enemy',
-      color: '#ef4444',
+      color: enemyShiny ? '#fde047' : '#ef4444',
     });
+    if (enemyShiny) {
+      battleAudio.playShinySparkle();
+    } else if (playerShiny) {
+      window.setTimeout(() => {
+        setCanvasVfx({
+          id: fxSeqRef.current++,
+          kind: 'shiny',
+          side: 'player',
+          color: '#fde047',
+        });
+        battleAudio.playShinySparkle();
+      }, 360);
+    }
   }, []);
 
   useEffect(() => {
@@ -249,8 +265,14 @@ export function BattleArena({
     const stepMs = (ms: number) => Math.max(60, Math.round(ms / battleAudio.speedMult));
     const prevLastLogId = prev.logs[prev.logs.length - 1]?.id ?? 0;
     const newLogs = next.logs.filter((l) => l.id > prevLastLogId);
-    const isSuper = newLogs.some((l) => l.text.includes('效果绝佳'));
-    const isCrit = newLogs.some((l) => l.text.includes('要害'));
+    const enemySuper = newLogs.some(
+      (l) => l.text.includes('效果绝佳') && (l.text.includes('敌方') || !l.text.includes('我方'))
+    );
+    const enemyCrit = newLogs.some(
+      (l) => l.text.includes('要害') && (l.text.includes('敌方') || !l.text.includes('我方'))
+    );
+    const playerSuper = newLogs.some((l) => l.text.includes('效果绝佳') && l.text.includes('我方'));
+    const playerCrit = newLogs.some((l) => l.text.includes('要害') && l.text.includes('我方'));
 
     const enemyChanges: Array<{ idx: number; diff: number }> = [];
     next.enemyActives.forEach((m, idx) => {
@@ -360,7 +382,7 @@ export function BattleArena({
       setPlayerAnim('none');
       if (enemyDamaged.length > 0) {
         const hitSlots = enemyDamaged.map((c) => c.idx);
-        const callout = isCrit ? '击中要害!' : isSuper ? '效果绝佳!' : undefined;
+        const callout = enemyCrit ? '击中要害!' : enemySuper ? '效果绝佳!' : undefined;
         const c = TYPE_HIT_GLOW[lastMoveTypeRef.current] ?? TYPE_HIT_GLOW.Normal;
         setCanvasVfx({
           id: nextFxId(),
@@ -383,15 +405,15 @@ export function BattleArena({
           color: TYPE_HIT_GLOW[lastMoveTypeRef.current] ?? TYPE_HIT_GLOW.Normal,
           category: moveCat,
         });
-        if (isCrit || isSuper) {
+        if (enemyCrit || enemySuper) {
           setImpactFlash({
             key: nextFxId(),
-            color: isCrit ? 'rgba(254,240,138,0.5)' : 'rgba(52,211,153,0.42)',
+            color: enemyCrit ? 'rgba(254,240,138,0.5)' : 'rgba(52,211,153,0.42)',
           });
         }
-        setStageShake(isSuper || isCrit ? 'heavy' : 'sm');
-        battleAudio.playHit(isSuper || isCrit);
-        triggerHaptic(isSuper || isCrit ? [30, 35, 65] : 18);
+        setStageShake(enemySuper || enemyCrit ? 'heavy' : 'sm');
+        battleAudio.playHit(enemySuper || enemyCrit);
+        triggerHaptic(enemySuper || enemyCrit ? [30, 35, 65] : 18);
       }
       setSnapshot(next);
 
@@ -402,6 +424,7 @@ export function BattleArena({
         setHitBurst(null);
         if (playerDamaged.length > 0) {
           const hitSlots = playerDamaged.map((c) => c.idx);
+          const pCallout = playerCrit ? '击中要害!' : playerSuper ? '效果绝佳!' : undefined;
           setEnemyLunge(true);
           setPlayerAnim('hit');
           setPlayerHitSlots(hitSlots);
@@ -409,7 +432,7 @@ export function BattleArena({
           setPlayerDeltas((prevD) => {
             const nextD = { ...prevD };
             playerDamaged.forEach((c) => {
-              nextD[c.idx] = { key: nextFxId(), text: `${c.diff}`, positive: false };
+              nextD[c.idx] = { key: nextFxId(), text: `${c.diff}`, positive: false, callout: pCallout };
             });
             return nextD;
           });
@@ -417,17 +440,24 @@ export function BattleArena({
             key: nextFxId(),
             side: 'player',
             slot: hitSlots[0],
-            color: 'rgba(244,63,94,0.75)',
+            color: playerCrit ? 'rgba(254,240,138,0.85)' : 'rgba(244,63,94,0.75)',
             category: 'Physical',
           });
-          setStageShake('sm');
-          battleAudio.playHit(false);
-          triggerHaptic(22);
+          if (playerCrit || playerSuper) {
+            setImpactFlash({
+              key: nextFxId(),
+              color: playerCrit ? 'rgba(254,240,138,0.45)' : 'rgba(244,63,94,0.38)',
+            });
+          }
+          setStageShake(playerCrit || playerSuper ? 'heavy' : 'sm');
+          battleAudio.playHit(playerCrit || playerSuper);
+          triggerHaptic(playerCrit || playerSuper ? [30, 35, 65] : 22);
           setTimeout(() => {
             setEnemyLunge(false);
             setPlayerAnim('none');
             setPlayerHitSlots([]);
             setStageShake('none');
+            setImpactFlash(null);
             setHitBurst(null);
             setBusyAnimating(false);
           }, stepMs(280));
@@ -448,16 +478,43 @@ export function BattleArena({
       if ((bag.heals[action.itemId] ?? 0) <= 0) return;
       const controlledActive =
         snapshot.playerActives[snapshot.activeControlSlot] ?? snapshot.playerActives[0];
+      const isReviveItem = action.itemId === 'revive' || action.itemId === 'max-revive';
+      const isPpItem =
+        action.itemId === 'ether' || action.itemId === 'max-ether' || action.itemId === 'max-elixir';
+      const isXStatItem =
+        action.itemId === 'x-attack' ||
+        action.itemId === 'x-defense' ||
+        action.itemId === 'x-sp-atk' ||
+        action.itemId === 'x-speed';
+      const isDireHit = action.itemId === 'dire-hit';
+
       const targetMon =
         action.partySlot != null
           ? snapshot.playerParty[action.partySlot - 1]
-          : action.itemId === 'revive'
+          : isReviveItem
             ? snapshot.playerParty.find((p) => p.fainted || p.hp <= 0)
             : controlledActive;
       if (!targetMon) return;
-      if (action.itemId === 'revive') {
+
+      if (isReviveItem) {
         if (!targetMon.fainted && targetMon.hp > 0) return;
-      } else if (action.itemId === 'max-ether') {
+      } else if (isDireHit) {
+        if (!controlledActive || controlledActive.fainted || controlledActive.hp <= 0) return;
+        if (controlledActive.volatiles?.some((v) => v.id === 'focusenergy')) return;
+      } else if (isXStatItem) {
+        if (!controlledActive || controlledActive.fainted || controlledActive.hp <= 0) return;
+        const statKey =
+          action.itemId === 'x-attack'
+            ? 'atk'
+            : action.itemId === 'x-defense'
+              ? 'def'
+              : action.itemId === 'x-sp-atk'
+                ? 'spa'
+                : 'spe';
+        if ((controlledActive.boosts?.[statKey] ?? 0) >= 6) return;
+      } else if (action.itemId === 'full-heal') {
+        if (targetMon.fainted || targetMon.hp <= 0 || !targetMon.status) return;
+      } else if (isPpItem) {
         if (targetMon.fainted || targetMon.hp <= 0) return;
         const isControlledActive = controlledActive && targetMon.uid === controlledActive.uid;
         if (isControlledActive && snapshot.availableMoves.every((m) => m.pp >= m.maxPp)) return;
@@ -499,7 +556,13 @@ export function BattleArena({
   const handlePostBattleEvolve = (uid: string, targetSpeciesId: string) => {
     const cloned = structuredClone(getEffectivePostParty());
     const mon = cloned.find((m) => m.uid === uid);
+    const wasNincada = mon?.speciesId === 'nincada';
+    const preEvoSnapshot = wasNincada && mon ? structuredClone(mon) : null;
     if (mon && evolveRogueMon(mon, targetSpeciesId)) {
+      if (wasNincada && mon.speciesId === 'ninjask' && preEvoSnapshot && cloned.length < maxPartySize) {
+        const shedinja = createShedinjaClone(preEvoSnapshot);
+        if (shedinja) cloned.push(shedinja);
+      }
       battleAudio.playCaptureSuccess();
       triggerHaptic([30, 40, 30, 40, 80]);
       setPostPartyOverride(cloned);
@@ -569,7 +632,11 @@ export function BattleArena({
 
   const effectiveTab: ActionTab = snapshot.forceSwitch ? 'party' : actionTab;
   const totalBalls = Object.values(bag.balls).reduce((s, n) => s + (n ?? 0), 0);
-  const totalHeals = Object.values(bag.heals).reduce((s, n) => s + (n ?? 0), 0);
+  const FIELD_ONLY_HEALS = new Set(['pp-up', 'rare-candy', 'ability-capsule', 'ability-patch']);
+  const totalHeals = Object.entries(bag.heals).reduce(
+    (s, [k, n]) => (FIELD_ONLY_HEALS.has(k) ? s : s + (n ?? 0)),
+    0
+  );
 
   const toggleLocalSpeed = (next: 1 | 2) => {
     battleAudio.speedMult = next;
@@ -804,12 +871,19 @@ export function BattleArena({
                         />
                       )}
                       {delta && (
-                        <span
+                        <div
                           key={`delta-${delta.key}`}
-                          className="animate-float-pop pointer-events-none absolute -top-2 z-30 rounded-full bg-rose-600/95 px-1.5 py-0.5 text-[10px] font-black text-white shadow"
+                          className="animate-float-pop pointer-events-none absolute -top-3 z-30 flex flex-col items-center gap-0.5"
                         >
-                          {delta.text}
-                        </span>
+                          {delta.callout && (
+                            <span className="whitespace-nowrap rounded bg-amber-400 px-1 py-0.2 text-[8.5px] font-black text-slate-950 shadow">
+                              {delta.callout}
+                            </span>
+                          )}
+                          <span className="rounded-full bg-rose-600/95 px-1.5 py-0.5 text-[10px] font-black text-white shadow">
+                            {delta.text}
+                          </span>
+                        </div>
                       )}
                       <div
                         className={`relative z-10 ${
@@ -869,14 +943,23 @@ export function BattleArena({
                       />
                     )}
                     {delta && (
-                      <span
+                      <div
                         key={`delta-${delta.key}`}
-                        className={`animate-float-pop pointer-events-none absolute -top-2 z-30 rounded-full px-2 py-0.5 text-xs font-black text-white shadow-lg ring-1 ring-white/30 ${
-                          delta.positive ? 'bg-emerald-500/95' : 'bg-rose-600/95'
-                        }`}
+                        className="animate-float-pop pointer-events-none absolute -top-3 z-30 flex flex-col items-center gap-0.5"
                       >
-                        {delta.text}
-                      </span>
+                        {delta.callout && (
+                          <span className="whitespace-nowrap rounded bg-amber-400 px-1.5 py-0.5 text-[9.5px] font-black text-slate-950 shadow">
+                            {delta.callout}
+                          </span>
+                        )}
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs font-black text-white shadow-lg ring-1 ring-white/30 ${
+                            delta.positive ? 'bg-emerald-500/95' : 'bg-rose-600/95'
+                          }`}
+                        >
+                          {delta.text}
+                        </span>
+                      </div>
                     )}
                     <div
                       className={`relative z-10 mb-1 ${
@@ -924,14 +1007,23 @@ export function BattleArena({
                         />
                       )}
                       {delta && (
-                        <span
+                        <div
                           key={`delta-${delta.key}`}
-                          className={`animate-float-pop pointer-events-none absolute -top-2 z-30 rounded-full px-1.5 py-0.5 text-[10px] font-black text-white shadow ${
-                            delta.positive ? 'bg-emerald-500/95' : 'bg-rose-600/95'
-                          }`}
+                          className="animate-float-pop pointer-events-none absolute -top-3 z-30 flex flex-col items-center gap-0.5"
                         >
-                          {delta.text}
-                        </span>
+                          {delta.callout && (
+                            <span className="whitespace-nowrap rounded bg-amber-400 px-1 py-0.2 text-[8.5px] font-black text-slate-950 shadow">
+                              {delta.callout}
+                            </span>
+                          )}
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-black text-white shadow ${
+                              delta.positive ? 'bg-emerald-500/95' : 'bg-rose-600/95'
+                            }`}
+                          >
+                            {delta.text}
+                          </span>
+                        </div>
                       )}
                       <div
                         className={`relative z-10 ${
@@ -1973,8 +2065,32 @@ export function BattleArena({
                         .map(([itemId, label]) => {
                           const count = bag.heals[itemId] ?? 0;
                           const curseBlocked = Boolean(config.activeCurses?.includes('curse_no_battle_heal'));
+                          const activeMon =
+                            snapshot.playerActives[snapshot.activeControlSlot] ?? snapshot.playerActives[0];
                           const hasFaintedMon = snapshot.playerParty.some((p) => p.fainted || p.hp <= 0);
-                          const reviveBlocked = (itemId === 'revive' || itemId === 'max-revive') && !hasFaintedMon;
+                          const isRevive = itemId === 'revive' || itemId === 'max-revive';
+                          const isDire = itemId === 'dire-hit';
+                          const isXStat =
+                            itemId === 'x-attack' ||
+                            itemId === 'x-defense' ||
+                            itemId === 'x-sp-atk' ||
+                            itemId === 'x-speed';
+                          const isPp = itemId === 'ether' || itemId === 'max-ether' || itemId === 'max-elixir';
+                          const itemBlocked =
+                            (isRevive && !hasFaintedMon) ||
+                            (isDire && Boolean(activeMon?.volatiles?.some((v) => v.id === 'focusenergy'))) ||
+                            (itemId === 'full-heal' && !activeMon?.status) ||
+                            (isPp && snapshot.availableMoves.every((m) => m.pp >= m.maxPp)) ||
+                            (isXStat &&
+                              (activeMon?.boosts?.[
+                                itemId === 'x-attack'
+                                  ? 'atk'
+                                  : itemId === 'x-defense'
+                                    ? 'def'
+                                    : itemId === 'x-sp-atk'
+                                      ? 'spa'
+                                      : 'spe'
+                              ] ?? 0) >= 6);
                           return (
                             <BagItemButton
                               key={itemId}
@@ -1982,7 +2098,7 @@ export function BattleArena({
                               label={label}
                               count={count}
                               accent="emerald"
-                              disabled={count <= 0 || busyAnimating || curseBlocked || reviveBlocked}
+                              disabled={count <= 0 || busyAnimating || curseBlocked || itemBlocked}
                               onClick={() => {
                                 setActionTab('moves');
                                 dispatchAction({ type: 'heal', itemId });

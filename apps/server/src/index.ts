@@ -21,6 +21,7 @@ import {
   createRogueMon,
   createRunLegendaryPlan,
   createRunTrainerPlan,
+  createShedinjaClone,
   evolveRogueMon,
   expForLevel,
   expandRouteEcologyTypes,
@@ -32,6 +33,7 @@ import {
   getBaseEggSpeciesId,
   getDexMoveSummary,
   getDexSpeciesById,
+  getEligibleEvolutionIds,
   getItemEvolutionsForMon,
   getMonRelearnableMoves,
   getSpeciesTutorMoves,
@@ -40,6 +42,7 @@ import {
   makeMoveSlot,
   pickEvilTeamForSeed,
   pickLabAdoptionPair,
+  refreshPendingEvolutions,
 } from '@rogue/battle-adapter';
 import {
   advanceLevelOffsetAfterBattle,
@@ -58,6 +61,7 @@ import {
   CHARMS_CATALOG,
   computeNextStageLevelOffset,
   computeQuestRewards,
+  DUAL_EVO_TO_HELD_ITEM_ID,
   createEmptyHubBag,
   createInitialRunBag,
   createRunBagFromHubSnapshot,
@@ -291,6 +295,10 @@ function recordSafariIndividual(
         ((nextRec.shiny && !prev.shiny) ||
           (nextRec.shiny === prev.shiny && sumIvs(nextRec.ivs) >= sumIvs(prev.ivs))));
     if (shouldReplace) {
+      // Never erase an existing Shiny flag when upgrading to a Unique variant or higher-IV roll
+      if (prev.shiny) {
+        nextRec.shiny = true;
+      }
       if (!nextRec.item && prev.item) {
         nextRec.item = prev.item;
       }
@@ -1618,7 +1626,7 @@ app.post<{ Params: { id: string } }>(
       level: STARTER_MON_LEVEL,
       minIv: 14,
       perfectIvCount: 3,
-      shiny: Math.random() < (hasHubUpgrade(profile.hubUpgrades, 'town_lab_shiny_research') ? 0.06 : 0.03),
+      shiny: Math.random() < (hasHubUpgrade(profile.hubUpgrades, 'town_lab_shiny_research') ? 0.03 : 0.015),
     });
     recordSafariIndividual(profile, hatchedMon);
     profile.pendingBreederEgg = null;
@@ -2685,6 +2693,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
   const legendPlan = createRunLegendaryPlan(runSeed, variant.key);
   const roamerDex = legendPlan.roamerSpeciesId ? getDexSpeciesById(legendPlan.roamerSpeciesId) : null;
   const roamerMaxHp = roamerDex ? calcMaxHp(roamerDex.baseStats.hp, 25, 0, 35) : 120;
+  const roamerShinyDenom = hasHubUpgrade(profile.hubUpgrades, 'town_lab_shiny_research') ? 25 : 50;
   const initialRoamer = legendPlan.roamerSpeciesId
     ? {
         speciesId: legendPlan.roamerSpeciesId,
@@ -2692,7 +2701,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
         currentHp: roamerMaxHp,
         maxHp: roamerMaxHp,
         status: '',
-        shiny: hashSeed(`${runSeed}-roamer-shiny`) % 128 === 0,
+        shiny: hashSeed(`${runSeed}-roamer-shiny`) % roamerShinyDenom === 0,
         caughtOrDefeated: false,
       }
     : undefined;
@@ -3058,21 +3067,20 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         diffBonus: 0,
         roomType: 'ROUTE',
         doubles: false,
-        shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+        shinyCharm: false,
         shinyResearch: hasShinyResearch,
       });
       const thirdSpId = thirdWild.enemyTeam[0]?.speciesId;
       const fallbackPool = [...unchosenStarters, spA.id, spB.id, thirdSpId || 'eevee'];
       const offerIds = Array.from(new Set([...fallenUnique, ...fallbackPool])).slice(0, 3);
+      const labShinyRate = hasShinyResearch ? 0.02 : 0.01;
       const labOffers = offerIds.map((spId, idx) => {
+        const offerRng = createEncounterRng(`${nodeSeed}-lab-offer-${idx}-${spId}`);
         const mon = createRogueMon({
           speciesId: spId,
           level: offerLv,
-          shiny:
-            (Boolean(run.activeCharms?.includes('charm_wild_shiny')) || hasShinyResearch) &&
-            spId === thirdSpId &&
-            Boolean(thirdWild.enemyTeam[0]?.shiny),
-          rng: createEncounterRng(`${nodeSeed}-lab-offer-${idx}-${spId}`),
+          shiny: offerRng() < labShinyRate,
+          rng: offerRng,
         });
         applyLabIvGuarantee(mon, profile?.hubUpgrades);
         return mon;
@@ -3626,6 +3634,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
     if (node.roomType === 'CATCHING_CONTEST') {
       const contestTypes = ['Water', 'Fire', 'Grass', 'Electric', 'Dragon', 'Steel', 'Psychic', 'Fairy'];
       const themeType = contestTypes[hashSeed(`${nodeSeed}-contest-theme`) % contestTypes.length];
+      const contestIvDelta = getWildIvCharmDelta(run.activeCharms, run.activeCurses);
       const candidates: CatchingContestData['candidates'] = [];
       const seen = new Set<string>();
       for (let i = 0; i < 6 && candidates.length < 3; i++) {
@@ -3638,9 +3647,10 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           roomType: 'CATCHING_CONTEST',
           routeTypeHint: i === 0 ? themeType : undefined,
           doubles: false,
-          shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+          shinyCharm: false,
           shinyResearch: hasShinyResearch,
           wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
+          wildIvCharmDelta: contestIvDelta,
         });
         const mon = w.enemyTeam[0];
         if (mon && !seen.has(mon.speciesId)) {
@@ -3760,9 +3770,10 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         routeTypeHint: activeBait,
         routeTypeHints: activeBaitTypes,
         doubles: false,
-        shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+        shinyCharm: false,
         shinyResearch: hasShinyResearch,
         wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
+        wildIvCharmDelta: getWildIvCharmDelta(run.activeCharms, run.activeCurses),
         uniqueSignals: getRunAvailableUniqueSignals(run, node.id),
         uniqueRollChance: honeyLockedUniqueId ? 1 : 0.2,
       });
@@ -3811,9 +3822,10 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       subType: node.subType,
       forcedSpeciesId: forcedLegendSpeciesId,
       doubles: isLegendRoom ? false : isDoubles,
-      shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+      shinyCharm: false,
       shinyResearch: hasShinyResearch,
       wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
+      wildIvCharmDelta: isLegendRoom ? 0 : getWildIvCharmDelta(run.activeCharms, run.activeCurses),
       uniqueSignals: isLegendRoom ? [] : getRunAvailableUniqueSignals(run, node.id),
       uniqueRollChance: wildLockedUniqueId ? 1 : 0.25,
     });
@@ -4022,9 +4034,10 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetType?: s
         routeTypeHint: types[types.length - 1],
         routeTypeHints: types,
         doubles: false,
-        shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+        shinyCharm: false,
         shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
         wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
+        wildIvCharmDelta: getWildIvCharmDelta(run.activeCharms, run.activeCurses),
       });
       attractedMon = wEnc.enemyTeam[0];
       run.honeyBaitAttractedNodes = [...attractedNodes, nodeId];
@@ -4116,8 +4129,10 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetType: st
       roomType: 'ROUTE',
       routeTypeHint: targetType,
       doubles: false,
-      shinyCharm: Boolean(run.activeCharms?.includes('charm_wild_shiny')),
+      shinyCharm: false,
       shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
+      wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades),
+      wildIvCharmDelta: getWildIvCharmDelta(run.activeCharms, run.activeCurses),
     });
     const mon = wEnc.enemyTeam[0];
     if (!mon) return reply.code(500).send({ error: '生成定向野生宝可梦失败' });
@@ -4486,6 +4501,31 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       // Run applyReleaseOnFaint BEFORE curse_species_clause & maxParty truncation so fainted mons release first
       // and any truncated mons (e.g. Shrine curse_party_limit dropping slots 5–6) return their held items to bag!
       let nextParty = Array.isArray(party) ? [...party] : [...run.party];
+
+      // Server-side guard on post-battle client evolutions: block unauthorized item-bypass or curse_everstone evolutions
+      const prevByUid = new Map(run.party.map((m) => [m.uid, m]));
+      const everstoneActive = Boolean(run.activeCurses?.includes('curse_everstone'));
+      for (let i = 0; i < nextParty.length; i++) {
+        const sub = nextParty[i];
+        const prev = prevByUid.get(sub.uid);
+        if (prev && prev.speciesId !== sub.speciesId) {
+          const validTargets = everstoneActive
+            ? []
+            : getEligibleEvolutionIds(prev.speciesId, sub.level, { ...prev, level: sub.level, moves: sub.moves });
+          if (!validTargets.includes(sub.speciesId)) {
+            nextParty[i] = {
+              ...sub,
+              speciesId: prev.speciesId,
+              dexNum: prev.dexNum,
+              name: prev.name,
+              types: [...prev.types],
+              ability: prev.ability,
+            };
+          }
+        }
+        refreshPendingEvolutions(nextParty[i]);
+      }
+
       if ((outcome === 'WIN' || outcome === 'CAUGHT') && run.activeCharms?.includes('charm_recovery')) {
         nextParty = nextParty.map((m) =>
           m.currentHp > 0
@@ -4748,7 +4788,10 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         ...(run.partySnapshots ?? []),
         {
           stage: run.stage,
-          labelZh: buildStageLabelZh(run.stage),
+          labelZh:
+            (run.victoryLapCount ?? 0) > 0
+              ? `胜利圈 #${run.victoryLapCount} 冠军`
+              : buildStageLabelZh(run.stage),
           speciesIds: run.party.map((m) => m.speciesId).slice(0, 6),
         },
       ];
@@ -4935,10 +4978,17 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
         return reply.code(400).send({ error: '请先选择可切换形态的目标宝可梦' });
       }
       let nextSpeciesId = '';
+      const requestedForm = req.body.targetFormSpeciesId;
       if (formDef.id === 'reveal-glass') {
         nextSpeciesId = targetMon.speciesId.endsWith('therian')
           ? targetMon.speciesId.replace(/therian$/, '')
           : `${targetMon.speciesId}therian`;
+      } else if (
+        requestedForm &&
+        requestedForm !== targetMon.speciesId &&
+        formDef.targetForms.some((f) => f.speciesId === requestedForm)
+      ) {
+        nextSpeciesId = requestedForm;
       } else {
         const curIdx = formDef.targetForms.findIndex((f) => f.speciesId === targetMon.speciesId);
         nextSpeciesId = formDef.targetForms[(curIdx + 1) % formDef.targetForms.length]?.speciesId ?? '';
@@ -4948,6 +4998,12 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       }
       run.money -= totalCost;
       run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + totalCost;
+      if (isLimitedStock) {
+        run.shopBoughtRareByNode = {
+          ...(run.shopBoughtRareByNode ?? {}),
+          [activeRestNode.id]: [...boughtRareList, item.id],
+        };
+      }
       store.saveRun(run);
       return { run };
     }
@@ -5006,11 +5062,36 @@ app.post<{ Params: { profileId: string }; Body: EquipItemRequest }>(
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
 
-    const { monUid, itemId } = req.body ?? {};
+    const { monUid, itemId, fromMonUid } = req.body ?? {};
     const targetMon = run.party.find((m) => m.uid === monUid);
     if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });
 
     run.bag.heldItems = run.bag.heldItems ?? {};
+
+    // 1-tap transfer or direct swap between two party teammates
+    if (fromMonUid && fromMonUid !== targetMon.uid) {
+      const sourceMon = run.party.find((m) => m.uid === fromMonUid);
+      if (!sourceMon || !sourceMon.item) {
+        return reply.code(400).send({ error: '源队友未携带该道具' });
+      }
+      const prevTargetItem = targetMon.item || '';
+      targetMon.item = sourceMon.item;
+      sourceMon.item = prevTargetItem;
+      store.saveRun(run);
+      return { ok: true, run };
+    }
+
+    // Validate incoming itemId BEFORE stripping targetMon's current item
+    const nextMeta = itemId ? getHeldItemMeta(itemId) : null;
+    if (itemId) {
+      const prevMeta = targetMon.item ? getHeldItemMeta(targetMon.item) : null;
+      if (prevMeta && nextMeta && prevMeta.id === nextMeta.id) {
+        return { ok: true, run };
+      }
+      if (!nextMeta || (run.bag.heldItems[nextMeta.id] ?? 0) <= 0) {
+        return reply.code(400).send({ error: '背包中没有该携带道具' });
+      }
+    }
 
     // Return previous held item to bag
     if (targetMon.item) {
@@ -5021,11 +5102,7 @@ app.post<{ Params: { profileId: string }; Body: EquipItemRequest }>(
       targetMon.item = '';
     }
 
-    if (itemId) {
-      const nextMeta = getHeldItemMeta(itemId);
-      if (!nextMeta || (run.bag.heldItems[nextMeta.id] ?? 0) <= 0) {
-        return reply.code(400).send({ error: '背包中没有该携带道具' });
-      }
+    if (nextMeta) {
       run.bag.heldItems[nextMeta.id] -= 1;
       if (run.bag.heldItems[nextMeta.id] <= 0) delete run.bag.heldItems[nextMeta.id];
       targetMon.item = nextMeta.showdownName;
@@ -5035,6 +5112,25 @@ app.post<{ Params: { profileId: string }; Body: EquipItemRequest }>(
     return { ok: true, run };
   }
 );
+
+app.post<{
+  Params: { profileId: string };
+  Body: { monUid: string; fromIndex: number; toIndex: number };
+}>('/api/runs/:profileId/reorder-moves', async (req, reply) => {
+  const run = store.getActiveRun(req.params.profileId);
+  if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
+  const { monUid, fromIndex, toIndex } = req.body ?? {};
+  const targetMon = run.party.find((m) => m.uid === monUid);
+  if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });
+  const from = Math.max(0, Math.min(targetMon.moves.length - 1, Math.floor(Number(fromIndex) || 0)));
+  const to = Math.max(0, Math.min(targetMon.moves.length - 1, Math.floor(Number(toIndex) || 0)));
+  if (from !== to && targetMon.moves[from] && targetMon.moves[to]) {
+    const [moved] = targetMon.moves.splice(from, 1);
+    targetMon.moves.splice(to, 0, moved);
+    store.saveRun(run);
+  }
+  return { ok: true, run };
+});
 
 app.post<{ Params: { profileId: string }; Body: UseTmRequest }>(
   '/api/runs/:profileId/use-tm',
@@ -5203,7 +5299,10 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
       return reply.code(400).send({ error: '濒死宝可梦无法进化' });
     }
 
-    let consumedKey: string | undefined;
+    let consumedEvoKey: string | undefined;
+    let consumedHeldKey: string | undefined;
+    let consumedEquipped = false;
+    let effectiveEvoItemId: string | undefined;
     if (useEvoStone || evoItemId) {
       const pairs = getItemEvolutionsForMon(targetMon.speciesId);
       const targetPair = targetSpeciesId
@@ -5212,17 +5311,37 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
           ? pairs.find((p) => p.itemId === evoItemId)
           : pairs[0];
       const requestedKey = evoItemId || targetPair?.itemId || 'evo-stone';
+      const dualHeldKey = DUAL_EVO_TO_HELD_ITEM_ID[requestedKey];
+      const equippedNorm = targetMon.item
+        ? targetMon.item.toLowerCase().replace(/[^a-z0-9]/g, '')
+        : '';
+
       if ((run.bag.evoItems?.[requestedKey] ?? 0) > 0) {
-        consumedKey = requestedKey;
+        consumedEvoKey = requestedKey;
+        effectiveEvoItemId = requestedKey;
+      } else if (dualHeldKey && (run.bag.heldItems?.[dualHeldKey] ?? 0) > 0) {
+        consumedHeldKey = dualHeldKey;
+        effectiveEvoItemId = requestedKey;
+      } else if (dualHeldKey && equippedNorm === dualHeldKey) {
+        consumedEquipped = true;
+        effectiveEvoItemId = requestedKey;
       } else if ((run.bag.evoItems?.['evo-stone'] ?? 0) > 0) {
-        consumedKey = 'evo-stone';
+        consumedEvoKey = 'evo-stone';
+        effectiveEvoItemId = 'evo-stone';
       } else {
         const meta = getEvoItemMeta(requestedKey);
         return reply.code(400).send({ error: `背包中缺少 ${meta?.nameZh ?? '对应进化道具'}` });
       }
     }
 
-    const evolved = evolveRogueMon(targetMon, targetSpeciesId, Boolean(useEvoStone || evoItemId), consumedKey);
+    const wasNincada = targetMon.speciesId === 'nincada';
+    const preEvoSnapshot = wasNincada ? structuredClone(targetMon) : null;
+    const evolved = evolveRogueMon(
+      targetMon,
+      targetSpeciesId,
+      Boolean(useEvoStone || evoItemId),
+      effectiveEvoItemId
+    );
     if (!evolved) {
       return reply.code(400).send({
         error: useEvoStone || evoItemId
@@ -5231,9 +5350,23 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
       });
     }
 
-    if (consumedKey && run.bag.evoItems) {
-      run.bag.evoItems[consumedKey] = Math.max(0, (run.bag.evoItems[consumedKey] ?? 1) - 1);
-      if (run.bag.evoItems[consumedKey] <= 0) delete run.bag.evoItems[consumedKey];
+    // Authentic GBA Nincada -> Ninjask auto-clones 1-HP Shedinja into an empty party slot
+    if (wasNincada && targetMon.speciesId === 'ninjask' && preEvoSnapshot) {
+      const maxParty = getMaxPartySize(run.activeCurses);
+      if (run.party.length < maxParty) {
+        const shedinja = createShedinjaClone(preEvoSnapshot);
+        if (shedinja) run.party.push(shedinja);
+      }
+    }
+
+    if (consumedEvoKey && run.bag.evoItems) {
+      run.bag.evoItems[consumedEvoKey] = Math.max(0, (run.bag.evoItems[consumedEvoKey] ?? 1) - 1);
+      if (run.bag.evoItems[consumedEvoKey] <= 0) delete run.bag.evoItems[consumedEvoKey];
+    } else if (consumedHeldKey && run.bag.heldItems) {
+      run.bag.heldItems[consumedHeldKey] = Math.max(0, (run.bag.heldItems[consumedHeldKey] ?? 1) - 1);
+      if (run.bag.heldItems[consumedHeldKey] <= 0) delete run.bag.heldItems[consumedHeldKey];
+    } else if (consumedEquipped) {
+      targetMon.item = '';
     }
 
     store.saveRun(run);

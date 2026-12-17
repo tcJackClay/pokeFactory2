@@ -319,7 +319,17 @@ function rollWildHeldItem(sp: Species, rng: () => number, roomType: string): str
   return undefined;
 }
 
-function applyWildIvCharmDelta(mon: RogueMonInstance, delta: number): void {
+export function rollWildHeldItemForSpecies(
+  speciesId: string,
+  rng: () => number,
+  roomType: string
+): string | undefined {
+  const sp = Dex.species.get(speciesId);
+  if (!sp.exists) return undefined;
+  return rollWildHeldItem(sp, rng, roomType);
+}
+
+export function applyWildIvCharmDelta(mon: RogueMonInstance, delta: number): void {
   if (!delta) return;
   const clamp = (v: number) => Math.max(0, Math.min(31, v + delta));
   mon.ivs = {
@@ -346,7 +356,8 @@ export function generateWildEncounter(params: WildEncounterParams): {
     const useMajor = params.stage >= 7 || (params.stage >= 4 && rng() < 0.35);
     const legendPool = useMajor && pools.majorLegends.length > 0 ? pools.majorLegends : pools.minorLegends;
     const chosen = forcedDex && forcedDex.exists ? forcedDex : pickFrom(legendPool, rng);
-    const shiny = rng() < Math.min(0.5, (params.shinyCharm ? 0.12 : 0.03) * researchMult);
+    // Balanced Web-Fast Shiny Tier: Static Legendary 2.0% base (4.0% with Lab Shiny Research)
+    const shiny = rng() < Math.min(0.25, 0.02 * researchMult);
     const mon = createRogueMon({
       speciesId: chosen.id,
       level: Math.min(100, Math.max(12, params.levelCap + params.diffBonus)),
@@ -370,16 +381,17 @@ export function generateWildEncounter(params: WildEncounterParams): {
     params.levelCap,
     Math.max(5, effectiveCap + subOffset + params.diffBonus + (isWildDen ? 2 : 0))
   );
-  const baseShinyChance = params.shinyCharm
-    ? isWildDen || isHoneyTree
-      ? 0.28
-      : 0.14
-    : isWildDen || isHoneyTree
-      ? 0.12
+  // Balanced Web-Fast Shiny Tier (Unified across 1st discovery & repeat encounters):
+  // - Wild Route: 1.0% base -> 2.0% w/ Research (chain cap 1/16)
+  // - Catching Contest: 1.5% base -> 3.0% w/ Research
+  // - Wild Den / Honey Tree: 2.0% base -> 4.0% w/ Research
+  const baseShinyChance =
+    isWildDen || isHoneyTree
+      ? 0.02
       : isContest
-        ? 0.08
-        : 0.02;
-  const shinyChance = Math.min(0.6, baseShinyChance * researchMult);
+        ? 0.015
+        : 0.01;
+  const shinyChance = Math.min(0.25, baseShinyChance * researchMult);
 
   let candidatePool =
     isWildDen
@@ -450,7 +462,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
           speciesId: sp.id,
           level: Math.min(100, baseLevel),
           nature: sig.nature,
-          shiny: uniqueRng() < Math.min(0.6, shinyChance * 1.5),
+          shiny: uniqueRng() < shinyChance,
           minIv: Math.min(31, (isWildDen ? 20 : 14) + ivBonus),
           perfectIvCount: 3,
           rng: uniqueRng,
@@ -491,7 +503,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
     const secondMon = createRogueMon({
       speciesId: secondSp.id,
       level: Math.min(100, baseLevel),
-      shiny: rng() < shinyChance * 0.5,
+      shiny: rng() < shinyChance,
       minIv: Math.min(31, baseMinIv + ivBonus),
       item: rollWildHeldItem(secondSp, wildItemRng, params.roomType),
       rng,
@@ -565,7 +577,7 @@ export function generateStarterTriangle(
   shinyResearch?: boolean
 ): StarterTriangleResult {
   const rng = seed ? createEncounterRng(seed) : Math.random;
-  const starterShinyRate = shinyResearch ? 0.05 : 0.025;
+  const starterShinyRate = shinyResearch ? 0.03 : 0.015;
   const pools = getVariantSpeciesPools(pokedexVariant);
   // Base-stage, non-legendary, must have at least one evolution (mirrors TransformIntoEggSpecies + AnyActiveEvos)
   const baseEvolvable = pools.allRegular.filter(

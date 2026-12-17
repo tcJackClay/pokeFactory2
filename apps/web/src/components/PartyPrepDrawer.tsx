@@ -1,17 +1,54 @@
-import { useMemo, useState } from 'react';
-import { getAbilityZh, getCategoryZh, getMoveZh, getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  getAbilityZh,
+  getCategoryZh,
+  getMoveZh,
+  getNatureZh,
+  getSpeciesZh,
+  getTypeZh,
+} from '@rogue/assets';
 import {
   canSpeciesLearnMove,
+  getDexSpeciesById,
   getItemEvolutionsForMon,
+  getMonPendingEvoIds,
   getMonRelearnableMoves,
+  getMoveLearnPreview,
 } from '@rogue/battle-adapter';
-import { getEvoItemMeta, getHeldItemMeta, getHeldItemZh, getTmOrTrMeta } from '@rogue/core';
-import type { BagHealItemId, RunState } from '@rogue/shared';
-import { ArrowUpCircle, Backpack, BookOpen, Infinity as InfinityIcon, Sparkles, X } from 'lucide-react';
+import {
+  DUAL_EVO_TO_HELD_ITEM_ID,
+  getEvoItemMeta,
+  getHeldItemMeta,
+  getHeldItemZh,
+  getTmOrTrMeta,
+} from '@rogue/core';
+import type { BagHealItemId, RunState, StatBlock } from '@rogue/shared';
+import {
+  ArrowDown,
+  ArrowUp,
+  Droplets,
+  Infinity as InfinityIcon,
+  Sparkles,
+  Volume2,
+  X,
+} from 'lucide-react';
 import { ItemUsageIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
+import { TypeBadge } from './TypeBadge';
 import { WfSegment } from './WfUi';
+import { battleAudio } from '../utils/battleAudio';
+
+export type PrepTab = 'moves' | 'items' | 'heals' | 'stats';
+
+const STATUS_PILL: Record<string, { label: string; cls: string }> = {
+  brn: { label: '灼伤', cls: 'bg-rose-500 text-white' },
+  par: { label: '麻痹', cls: 'bg-amber-500 text-white' },
+  psn: { label: '中毒', cls: 'bg-purple-600 text-white' },
+  tox: { label: '剧毒', cls: 'bg-purple-700 text-white' },
+  slp: { label: '睡眠', cls: 'bg-slate-500 text-white' },
+  frz: { label: '冰冻', cls: 'bg-sky-500 text-white' },
+};
 
 const FIELD_HEAL_META: Array<{ id: BagHealItemId; label: string }> = [
   { id: 'potion', label: '伤药 +20' },
@@ -31,209 +68,509 @@ const FIELD_HEAL_META: Array<{ id: BagHealItemId; label: string }> = [
   { id: 'ability-patch', label: '特性膏药' },
 ];
 
+const BATTLE_X_META: Array<{ id: BagHealItemId; label: string }> = [
+  { id: 'x-attack', label: '力量强化' },
+  { id: 'x-defense', label: '防御强化' },
+  { id: 'x-sp-atk', label: '特攻强化' },
+  { id: 'x-speed', label: '速度强化' },
+  { id: 'dire-hit', label: '要害攻击' },
+];
+
+const STAT_ROWS: Array<{ key: keyof StatBlock; label: string }> = [
+  { key: 'hp', label: 'HP' },
+  { key: 'atk', label: '攻击' },
+  { key: 'def', label: '防御' },
+  { key: 'spa', label: '特攻' },
+  { key: 'spd', label: '特防' },
+  { key: 'spe', label: '速度' },
+];
+
+const NATURE_MODS: Record<string, { plus?: keyof StatBlock; minus?: keyof StatBlock }> = {
+  Lonely: { plus: 'atk', minus: 'def' },
+  Brave: { plus: 'atk', minus: 'spe' },
+  Adamant: { plus: 'atk', minus: 'spa' },
+  Naughty: { plus: 'atk', minus: 'spd' },
+  Bold: { plus: 'def', minus: 'atk' },
+  Relaxed: { plus: 'def', minus: 'spe' },
+  Impish: { plus: 'def', minus: 'spa' },
+  Lax: { plus: 'def', minus: 'spd' },
+  Timid: { plus: 'spe', minus: 'atk' },
+  Hasty: { plus: 'spe', minus: 'def' },
+  Jolly: { plus: 'spe', minus: 'spa' },
+  Naive: { plus: 'spe', minus: 'spd' },
+  Modest: { plus: 'spa', minus: 'atk' },
+  Mild: { plus: 'spa', minus: 'def' },
+  Quiet: { plus: 'spa', minus: 'spe' },
+  Rash: { plus: 'spa', minus: 'spd' },
+  Calm: { plus: 'spd', minus: 'atk' },
+  Gentle: { plus: 'spd', minus: 'def' },
+  Sassy: { plus: 'spd', minus: 'spe' },
+  Careful: { plus: 'spd', minus: 'spa' },
+};
+
+function computeStatValue(
+  key: keyof StatBlock,
+  base: number,
+  iv: number,
+  ev: number,
+  level: number,
+  nature: string
+): number {
+  if (key === 'hp') {
+    if (base === 1) return 1;
+    return Math.floor(((2 * base + iv + Math.floor(ev / 4)) * level) / 100) + level + 10;
+  }
+  const core = Math.floor(((2 * base + iv + Math.floor(ev / 4)) * level) / 100) + 5;
+  const mod = NATURE_MODS[nature];
+  if (mod?.plus === key) return Math.floor(core * 1.1);
+  if (mod?.minus === key) return Math.floor(core * 0.9);
+  return core;
+}
+
 interface PartyPrepDrawerProps {
   profileId: string;
   run: RunState;
+  initialMonUid?: string;
+  initialTab?: PrepTab;
   onRunUpdated: (run: RunState) => void;
+  onUseFlask?: () => void;
+  flaskBusy?: boolean;
   onClose: () => void;
 }
 
-export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: PartyPrepDrawerProps) {
-  const [selectedUid, setSelectedUid] = useState<string>(run.party[0]?.uid ?? '');
-  const [subTab, setSubTab] = useState<'items' | 'tms' | 'relearn' | 'heals'>('items');
-  const [pendingTeach, setPendingTeach] = useState<{ moveId: string; kind: 'tm' | 'tr' | 'relearn' } | null>(null);
+export function PartyPrepDrawer({
+  profileId,
+  run,
+  initialMonUid,
+  initialTab = 'moves',
+  onRunUpdated,
+  onUseFlask,
+  flaskBusy = false,
+  onClose,
+}: PartyPrepDrawerProps) {
+  const [selectedUid, setSelectedUid] = useState<string>(
+    initialMonUid && run.party.some((m) => m.uid === initialMonUid)
+      ? initialMonUid
+      : (run.party[0]?.uid ?? '')
+  );
+  const [subTab, setSubTab] = useState<PrepTab>(initialTab);
+  const [selectedSlotIdx, setSelectedSlotIdx] = useState<number>(0);
+  const [moveQuery, setMoveQuery] = useState('');
+  const [moveFilter, setMoveFilter] = useState<'all' | 'relearn' | 'tm' | 'tr'>('all');
+  const [itemQuery, setItemQuery] = useState('');
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (initialMonUid && run.party.some((m) => m.uid === initialMonUid)) {
+      setSelectedUid(initialMonUid);
+    }
+  }, [initialMonUid]);
+
+  useEffect(() => {
+    setSubTab(initialTab);
+  }, [initialTab]);
 
   const selectedIdx = Math.max(
     0,
     run.party.findIndex((m) => m.uid === selectedUid)
   );
   const selectedMon = run.party[selectedIdx] ?? run.party[0];
+  const dex = selectedMon ? getDexSpeciesById(selectedMon.speciesId) : null;
+  const isDoubles = run.battleFormat === 'DOUBLES';
+  const everstoneCurse = Boolean(run.activeCurses?.includes('curse_everstone'));
 
-  const flash = (text: string) => {
-    setMsg(text);
-    setTimeout(() => setMsg(null), 2200);
+  useEffect(() => {
+    if (selectedMon && selectedSlotIdx >= selectedMon.moves.length) {
+      setSelectedSlotIdx(Math.max(0, selectedMon.moves.length - 1));
+    }
+  }, [selectedMon?.uid, selectedMon?.moves.length, selectedSlotIdx]);
+
+  const flash = (tone: 'ok' | 'err', text: string) => {
+    setMsg({ tone, text });
+    window.setTimeout(() => {
+      setMsg((cur) => (cur?.text === text ? null : cur));
+    }, 2400);
   };
 
-  const postAndSync = async (url: string, body: unknown, okMsg: string) => {
+  // Unified learnable move list (Free Relearn + Permanent TMs + Consumable TRs)
+  const unifiedMoves = useMemo(() => {
+    if (!selectedMon) return [];
+    const curIds = new Set(selectedMon.moves.map((m) => m.id));
+    const list: Array<{
+      moveId: string;
+      nameZh: string;
+      type: string;
+      category: 'Physical' | 'Special' | 'Status';
+      power: number;
+      pp: number;
+      kind: 'relearn' | 'tm' | 'tr';
+      qty: number;
+      compatible: boolean;
+      level?: number;
+    }> = [];
+
+    for (const rm of getMonRelearnableMoves(selectedMon)) {
+      if (curIds.has(rm.id)) continue;
+      list.push({
+        moveId: rm.id,
+        nameZh: getMoveZh(rm.id, rm.name),
+        type: rm.type,
+        category: rm.category,
+        power: rm.basePower,
+        pp: rm.maxPp,
+        kind: 'relearn',
+        qty: 1,
+        compatible: true,
+      });
+    }
+
+    for (const [moveId, count] of Object.entries(run.bag.tms ?? {})) {
+      if (count <= 0 || curIds.has(moveId)) continue;
+      const meta = getTmOrTrMeta(moveId);
+      if (!meta) continue;
+      list.push({
+        moveId,
+        nameZh: meta.nameZh,
+        type: meta.type,
+        category: meta.power > 0 ? 'Physical' : 'Status',
+        power: meta.power,
+        pp: 15,
+        kind: 'tm',
+        qty: count,
+        compatible: canSpeciesLearnMove(selectedMon.speciesId, moveId),
+      });
+    }
+
+    for (const [moveId, count] of Object.entries(run.bag.trs ?? {})) {
+      if (count <= 0 || curIds.has(moveId)) continue;
+      const meta = getTmOrTrMeta(moveId);
+      if (!meta) continue;
+      list.push({
+        moveId,
+        nameZh: meta.nameZh,
+        type: meta.type,
+        category: meta.power > 0 ? 'Physical' : 'Status',
+        power: meta.power,
+        pp: 15,
+        kind: 'tr',
+        qty: count,
+        compatible: canSpeciesLearnMove(selectedMon.speciesId, moveId),
+      });
+    }
+
+    const kw = moveQuery.trim().toLowerCase();
+    return list
+      .filter((m) => {
+        if (moveFilter !== 'all' && m.kind !== moveFilter) return false;
+        if (!kw) return true;
+        return (
+          m.nameZh.toLowerCase().includes(kw) ||
+          m.moveId.includes(kw) ||
+          getTypeZh(m.type).includes(kw)
+        );
+      })
+      .sort(
+        (a, b) =>
+          Number(b.compatible) - Number(a.compatible) ||
+          (a.kind === 'relearn' ? 0 : a.kind === 'tm' ? 1 : 2) -
+            (b.kind === 'relearn' ? 0 : b.kind === 'tm' ? 1 : 2) ||
+          b.power - a.power
+      );
+  }, [selectedMon, run.bag.tms, run.bag.trs, moveQuery, moveFilter]);
+
+  // Bag held items + teammates' held items for 1-tap transfer/swap
+  const heldBagEntries = useMemo(() => {
+    const kw = itemQuery.trim().toLowerCase();
+    return Object.entries(run.bag.heldItems ?? {})
+      .filter(([, qty]) => qty > 0)
+      .map(([id, qty]) => {
+        const meta = getHeldItemMeta(id);
+        return {
+          id,
+          qty,
+          nameZh: meta?.nameZh ?? getHeldItemZh(id),
+          descZh: meta?.descZh ?? '',
+          usageMode: meta?.usageMode,
+        };
+      })
+      .filter((it) => !kw || it.nameZh.toLowerCase().includes(kw) || it.id.includes(kw));
+  }, [run.bag.heldItems, itemQuery]);
+
+  const teammateItems = useMemo(() => {
+    if (!selectedMon) return [];
+    const kw = itemQuery.trim().toLowerCase();
+    return run.party
+      .filter((m) => m.uid !== selectedMon.uid && Boolean(m.item))
+      .map((m) => {
+        const meta = getHeldItemMeta(m.item);
+        return {
+          fromMon: m,
+          itemId: meta?.id ?? m.item,
+          nameZh: meta?.nameZh ?? getHeldItemZh(m.item),
+          descZh: meta?.descZh ?? '',
+          ownerNameZh: getSpeciesZh(m.speciesId, m.name),
+        };
+      })
+      .filter(
+        (it) =>
+          !kw ||
+          it.nameZh.toLowerCase().includes(kw) ||
+          it.ownerNameZh.toLowerCase().includes(kw) ||
+          it.itemId.includes(kw)
+      );
+  }, [run.party, selectedMon, itemQuery]);
+
+  // Level-up & Item Evolutions for selectedMon
+  const levelEvoTargets = useMemo(() => {
+    if (!selectedMon || everstoneCurse || selectedMon.currentHp <= 0) return [];
+    return getMonPendingEvoIds(selectedMon);
+  }, [selectedMon, everstoneCurse]);
+
+  const evoItemOptions = useMemo(() => {
+    if (!selectedMon || everstoneCurse || selectedMon.currentHp <= 0) return [];
+    const pairs = getItemEvolutionsForMon(selectedMon.speciesId);
+    const bagEvos = run.bag.evoItems ?? {};
+    const bagHeld = run.bag.heldItems ?? {};
+    const hasWildcard = (bagEvos['evo-stone'] ?? 0) > 0;
+    const equippedNorm = selectedMon.item
+      ? selectedMon.item.toLowerCase().replace(/[^a-z0-9]/g, '')
+      : '';
+    return pairs.map((p) => {
+      const dualHeld = DUAL_EVO_TO_HELD_ITEM_ID[p.itemId];
+      const bagCount =
+        (bagEvos[p.itemId] ?? 0) +
+        (dualHeld ? bagHeld[dualHeld] ?? 0 : 0) +
+        (dualHeld && equippedNorm === dualHeld ? 1 : 0);
+      const count = bagCount > 0 ? bagCount : hasWildcard ? bagEvos['evo-stone'] ?? 0 : 0;
+      const meta = getEvoItemMeta(p.itemId);
+      return {
+        targetSpeciesId: p.targetSpeciesId,
+        itemId: p.itemId,
+        itemNameZh: meta?.nameZh ?? p.itemId,
+        count,
+        usable: count > 0,
+      };
+    });
+  }, [selectedMon, everstoneCurse, run.bag.evoItems, run.bag.heldItems]);
+
+  const ownedEvoBagEntries = useMemo(
+    () =>
+      Object.entries(run.bag.evoItems ?? {})
+        .filter(([, q]) => q > 0)
+        .map(([id, qty]) => ({ id, qty, nameZh: getEvoItemMeta(id)?.nameZh ?? id })),
+    [run.bag.evoItems]
+  );
+
+  const ownedXEntries = useMemo(
+    () =>
+      BATTLE_X_META.filter((x) => (run.bag.heals[x.id] ?? 0) > 0).map((x) => ({
+        ...x,
+        qty: run.bag.heals[x.id] ?? 0,
+      })),
+    [run.bag.heals]
+  );
+
+  if (!selectedMon) return null;
+
+  const heldBagTotal = Object.values(run.bag.heldItems ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0);
+  const pendingMoveCount = selectedMon.pendingLearnMoves?.length ?? 0;
+  const hasReadyEvo = levelEvoTargets.length > 0 || evoItemOptions.some((o) => o.usable);
+
+  const postRunAction = async (path: string, body: Record<string, unknown>, okText: string) => {
+    if (busy) return false;
     setBusy(true);
     try {
-      const res = await fetch(url, {
+      const res = await fetch(`/api/runs/${profileId}/${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      const data = await res.json();
-      if (res.ok && data.run) {
-        onRunUpdated(data.run as RunState);
-        flash(okMsg);
-      } else {
-        flash(data?.error || '操作失败');
+      const data = (await res.json()) as { run?: RunState; error?: string };
+      if (!res.ok || !data.run) {
+        flash('err', data.error || '操作失败');
+        return false;
       }
+      onRunUpdated(data.run);
+      if (okText) flash('ok', okText);
+      return true;
     } finally {
       setBusy(false);
     }
   };
 
-  const handleSetLead = async (idx: number) => {
-    if (idx === 0) return;
-    await postAndSync(
-      `/api/runs/${profileId}/reorder-party`,
-      { fromIndex: idx, toIndex: 0 },
-      '已设为首发'
-    );
+  const handleReorderParty = async (fromIndex: number, toIndex: number, okText: string) => {
+    const ok = await postRunAction('reorder-party', { fromIndex, toIndex }, okText);
+    if (ok) battleAudio.playHeal();
   };
 
-  const handleEquipItem = async (itemId: string) => {
-    if (!selectedMon) return;
-    await postAndSync(
-      `/api/runs/${profileId}/equip-item`,
-      { monUid: selectedMon.uid, itemId },
-      itemId ? `已装备「${getHeldItemZh(itemId)}」` : '已卸下携带道具'
-    );
-  };
-
-  const handleTeachMove = async (
-    moveId: string,
-    kind: 'tm' | 'tr' | 'relearn',
-    replaceSlotIndex?: number
-  ) => {
-    if (!selectedMon) return;
-    setPendingTeach(null);
-    if (kind === 'relearn') {
-      await postAndSync(
-        `/api/runs/${profileId}/relearn-move`,
-        { monUid: selectedMon.uid, moveId, replaceSlotIndex: replaceSlotIndex ?? 0 },
-        `已免费回忆「${getMoveZh(moveId, moveId)}」！`
+  const handleTeachMove = async (mv: (typeof unifiedMoves)[number]) => {
+    const replaceIdx = selectedMon.moves.length < 4 ? selectedMon.moves.length : selectedSlotIdx;
+    if (mv.kind === 'relearn') {
+      const ok = await postRunAction(
+        'relearn-move',
+        { monUid: selectedMon.uid, moveId: mv.moveId, replaceSlotIndex: replaceIdx },
+        `已回忆「${mv.nameZh}」`
       );
-      return;
+      if (ok) battleAudio.playHeal();
+    } else {
+      const ok = await postRunAction(
+        'use-tm',
+        {
+          monUid: selectedMon.uid,
+          moveId: mv.moveId,
+          replaceSlotIndex: replaceIdx,
+          isTr: mv.kind === 'tr',
+        },
+        `已学会「${mv.nameZh}」${mv.kind === 'tm' ? '（TM永久保留）' : ''}`
+      );
+      if (ok) battleAudio.playHeal();
     }
-    await postAndSync(
-      `/api/runs/${profileId}/use-tm`,
-      { monUid: selectedMon.uid, moveId, replaceSlotIndex, isTr: kind === 'tr' },
-      `已学会「${getMoveZh(moveId, moveId)}」${kind === 'tm' ? '（TM 可无限复用）' : ''}！`
-    );
   };
 
-  const handleUseHeal = async (itemId: BagHealItemId) => {
-    if (!selectedMon) return;
-    await postAndSync(
-      `/api/runs/${profileId}/use-heal`,
-      { monUid: selectedMon.uid, itemId },
-      '道具已生效！'
+  const handlePendingMove = async (moveId: string, skip: boolean) => {
+    const replaceSlotIndex = skip
+      ? 'skip'
+      : selectedMon.moves.length < 4
+        ? selectedMon.moves.length
+        : selectedSlotIdx;
+    const ok = await postRunAction(
+      'learn-move',
+      { monUid: selectedMon.uid, moveId, replaceSlotIndex },
+      skip ? '已跳过招式' : `已学会「${getMoveZh(moveId, moveId)}」`
     );
+    if (ok && !skip) battleAudio.playHeal();
   };
 
-  const handleUseEvoItem = async (targetSpeciesId: string, evoItemId: string) => {
-    if (!selectedMon) return;
-    await postAndSync(
-      `/api/runs/${profileId}/evolve`,
-      { monUid: selectedMon.uid, targetSpeciesId, useEvoStone: true, evoItemId },
-      `已进化为 ${getSpeciesZh(targetSpeciesId, targetSpeciesId)}！`
-    );
+  const handleMoveReorder = async (fromIndex: number, toIndex: number) => {
+    const ok = await postRunAction('reorder-moves', { monUid: selectedMon.uid, fromIndex, toIndex }, '');
+    if (ok) battleAudio.playHeal();
   };
 
-  const everstoneBlocked = Boolean(run.activeCurses?.includes('curse_everstone'));
-  const availableEvoButtons = useMemo(() => {
-    if (!selectedMon || selectedMon.currentHp <= 0 || everstoneBlocked) return [];
-    const bagEvos = run.bag.evoItems ?? {};
-    const legacyStoneCount = bagEvos['evo-stone'] ?? 0;
-    const pairs = getItemEvolutionsForMon(selectedMon.speciesId);
-    const out: Array<{ targetSpeciesId: string; evoItemId: string; itemNameZh: string; count: number }> = [];
-    for (const pair of pairs) {
-      const exactCount = bagEvos[pair.itemId] ?? 0;
-      if (exactCount > 0) {
-        out.push({
-          targetSpeciesId: pair.targetSpeciesId,
-          evoItemId: pair.itemId,
-          itemNameZh: getEvoItemMeta(pair.itemId)?.nameZh ?? pair.itemId,
-          count: exactCount,
-        });
-      } else if (legacyStoneCount > 0) {
-        out.push({
-          targetSpeciesId: pair.targetSpeciesId,
-          evoItemId: 'evo-stone',
-          itemNameZh: '通用进化石',
-          count: legacyStoneCount,
-        });
-      }
-    }
-    return out;
-  }, [selectedMon, everstoneBlocked, run.bag.evoItems]);
+  const handleMoveDelete = async (slotIndex: number) => {
+    const ok = await postRunAction(
+      'delete-move',
+      { monUid: selectedMon.uid, slotIndex },
+      '已遗忘招式'
+    );
+    if (ok) battleAudio.playHeal();
+  };
 
-  const relearnableMoves = useMemo(
-    () => (selectedMon ? getMonRelearnableMoves(selectedMon) : []),
-    [selectedMon]
+  const handleEquip = async (itemId: string, fromMonUid?: string) => {
+    const ok = await postRunAction(
+      'equip-item',
+      { monUid: selectedMon.uid, itemId, fromMonUid },
+      itemId
+        ? `${fromMonUid ? '已转装' : '已装备'}「${getHeldItemZh(itemId)}」`
+        : '已卸下携带物回背包'
+    );
+    if (ok) battleAudio.playHeal();
+  };
+
+  const handleUseHeal = async (itemId: BagHealItemId, label: string) => {
+    const needsSlot = itemId === 'ether' || itemId === 'max-ether' || itemId === 'pp-up';
+    const ok = await postRunAction(
+      'use-heal',
+      {
+        monUid: selectedMon.uid,
+        itemId,
+        ...(needsSlot ? { moveSlotIndex: selectedSlotIdx } : {}),
+      },
+      `已使用 ${label}`
+    );
+    if (ok) battleAudio.playHeal();
+  };
+
+  const handleEvolve = async (targetSpeciesId: string, evoItemId?: string) => {
+    const ok = await postRunAction(
+      'evolve',
+      {
+        monUid: selectedMon.uid,
+        targetSpeciesId,
+        ...(evoItemId ? { useEvoStone: true, evoItemId } : {}),
+      },
+      `✨ 进化为 ${getSpeciesZh(targetSpeciesId, targetSpeciesId)}！`
+    );
+    if (ok) battleAudio.playCaptureSuccess();
+  };
+
+  const flaskCharges = run.flaskCharges ?? 3;
+  const flaskMax = run.flaskMaxCharges ?? 3;
+  const partyNeedsHeal = run.party.some(
+    (m) => m.currentHp < m.maxHp || Boolean(m.status) || m.moves.some((mv) => mv.pp < mv.maxPp)
   );
-
-  const heldEntries = Object.entries(run.bag.heldItems ?? {}).filter(([, count]) => count > 0);
-  const tmEntries = Object.entries(run.bag.tms ?? {}).filter(([, count]) => count > 0);
-  const trEntries = Object.entries(run.bag.trs ?? {}).filter(([, count]) => count > 0);
-  const ownedHeals = FIELD_HEAL_META.filter((h) => (run.bag.heals[h.id] ?? 0) > 0);
+  const ownedFieldHeals = FIELD_HEAL_META.filter((h) => (run.bag.heals[h.id] ?? 0) > 0);
+  const hasSlotTargetHeal = ownedFieldHeals.some(
+    (h) => h.id === 'ether' || h.id === 'max-ether' || h.id === 'pp-up'
+  );
+  const stMeta = selectedMon.currentHp > 0 && selectedMon.status ? STATUS_PILL[selectedMon.status] : undefined;
+  const regulars = dex
+    ? ([dex.abilities?.['0'], dex.abilities?.['1']].filter(Boolean) as string[])
+    : [];
+  const hasAltRegular = regulars.some((ab) => ab !== selectedMon.ability);
+  const hiddenAbility = dex?.abilities?.['H'];
+  const canPatch = Boolean(hiddenAbility && selectedMon.ability !== hiddenAbility);
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 p-2 backdrop-blur-[2px] md:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 p-2.5 backdrop-blur-[2px] md:items-center"
       onClick={onClose}
     >
       <div
-        className="wf-panel flex max-h-[88vh] w-full max-w-[420px] flex-col overflow-hidden text-[var(--wf-ink)]"
+        className="wf-panel flex max-h-[88vh] w-full max-w-[420px] flex-col overflow-hidden p-3.5 text-[var(--wf-ink)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[var(--wf-border-card)] px-4 py-2.5">
-          <h3 className="flex items-center gap-1.5 text-sm font-black text-[var(--wf-ink)]">
-            <Backpack className="h-4 w-4 text-[#14998c]" />
-            队伍整备
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="wf-btn wf-btn-slate h-8 w-8 !rounded-lg p-0"
-            aria-label="关闭"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-3 gap-1.5 border-b border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] p-2">
-          {run.party.map((mon, idx) => {
-            const active = selectedMon?.uid === mon.uid;
-            const hpPct = Math.max(0, Math.min(100, (mon.currentHp / Math.max(1, mon.maxHp)) * 100));
+        {/* 1. Slim Horizontal Party Strip (Zero Nested Box Clutter) */}
+        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-2">
+          {run.party.map((m, idx) => {
+            const active = m.uid === selectedMon.uid;
+            const fainted = m.currentHp <= 0;
+            const hpPct = Math.max(0, Math.min(100, (m.currentHp / Math.max(1, m.maxHp)) * 100));
             return (
               <button
-                key={mon.uid}
+                key={m.uid}
                 type="button"
                 onClick={() => {
-                  setSelectedUid(mon.uid);
-                  setPendingTeach(null);
+                  setSelectedUid(m.uid);
+                  setMsg(null);
                 }}
-                className={`relative flex w-full min-w-0 items-center gap-1.5 rounded-xl bg-[var(--wf-bg-panel)] p-1.5 text-left transition ${
-                  active ? 'ring-2 ring-[#1fc3b3]' : 'opacity-80'
+                className={`relative flex shrink-0 items-center gap-1.5 rounded-xl px-2 py-1 transition ${
+                  active
+                    ? 'bg-[#e6faf7] text-[#127a70] ring-2 ring-[#1fc3b3]'
+                    : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                 }`}
               >
-                {idx === 0 && (
-                  <span className="wf-keep-white absolute -top-1.5 left-1 rounded bg-[#ff9421] px-1 text-[8px] font-black text-white">
-                    首发
-                  </span>
-                )}
                 <PokemonSprite
-                  speciesId={mon.speciesId}
-                  dexNum={mon.dexNum}
-                  shiny={mon.shiny}
-                  variant="sky-gen9"
-                  className="h-9 w-9 shrink-0 object-contain"
+                  speciesId={m.speciesId}
+                  dexNum={m.dexNum}
+                  shiny={m.shiny}
+                  variant="gen5"
+                  className={`h-7 w-7 shrink-0 ${fainted ? 'grayscale opacity-60' : ''}`}
                 />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[10px] font-black text-[var(--wf-ink)]">
-                    {getSpeciesZh(mon.speciesId, mon.name)}
+                <div className="min-w-0 text-left">
+                  <div className="flex items-center gap-0.5 text-[10.5px] font-black leading-tight">
+                    {idx === 0 && (
+                      <span className="wf-keep-white rounded bg-[#1fc3b3] px-1 text-[8px] text-white">
+                        首
+                      </span>
+                    )}
+                    {isDoubles && idx === 1 && (
+                      <span className="wf-keep-white rounded bg-[#0284c7] px-1 text-[8px] text-white">
+                        副
+                      </span>
+                    )}
+                    <span className="max-w-[56px] truncate">{getSpeciesZh(m.speciesId, m.name)}</span>
                   </div>
-                  <div className="font-pixel-num text-[9px] font-bold text-[#14998c]">Lv.{mon.level}</div>
-                  <div className="mt-0.5 h-1 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
-                    <div
-                      className={`h-full ${hpPct > 50 ? 'bg-emerald-400' : hpPct > 20 ? 'bg-amber-400' : 'bg-rose-500'}`}
-                      style={{ width: `${hpPct}%` }}
-                    />
+                  <div className="mt-0.5 flex items-center gap-1">
+                    <div className="h-1 w-10 overflow-hidden rounded-full bg-black/15">
+                      <div
+                        className={`h-full ${
+                          hpPct > 50 ? 'bg-emerald-500' : hpPct > 20 ? 'bg-amber-500' : 'bg-rose-500'
+                        }`}
+                        style={{ width: `${hpPct}%` }}
+                      />
+                    </div>
+                    {m.item && <ItemSprite itemKey={m.item} className="h-3 w-3 shrink-0" />}
                   </div>
                 </div>
               </button>
@@ -241,66 +578,349 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
           })}
         </div>
 
-        {msg && (
-          <div className="bg-[#e6faf7] px-4 py-1.5 text-center text-[11px] font-black text-[#127a70]">
-            {msg}
+        {/* 2. Selected Pokémon Header (Aligned with PartnerCultivationSheet) */}
+        <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <PokemonSprite
+              speciesId={selectedMon.speciesId}
+              dexNum={selectedMon.dexNum}
+              shiny={selectedMon.shiny}
+              variant="sky-gen9"
+              className={`h-12 w-12 shrink-0 object-contain ${selectedMon.currentHp <= 0 ? 'grayscale' : ''}`}
+            />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1">
+                <ItemSprite itemKey={selectedMon.pokeball || 'poke-ball'} className="h-4 w-4 shrink-0" />
+                <h3 className="truncate text-sm font-black text-[var(--wf-ink)]">
+                  {selectedMon.shiny ? '★ ' : ''}
+                  {getSpeciesZh(selectedMon.speciesId, selectedMon.name)}
+                </h3>
+                <span className="font-pixel-num shrink-0 text-[11px] font-black text-[#14998c]">
+                  Lv.{selectedMon.level}
+                </span>
+                {stMeta && (
+                  <span className={`wf-keep-white shrink-0 rounded px-1 text-[9px] font-black ${stMeta.cls}`}>
+                    {stMeta.label}
+                  </span>
+                )}
+              </div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                {selectedMon.types.map((t) => (
+                  <TypeBadge key={t} type={t} size="xs" />
+                ))}
+                <span>{getNatureZh(selectedMon.nature)}·{getAbilityZh(selectedMon.ability, selectedMon.ability)}</span>
+                <span className="font-pixel-num font-black text-[var(--wf-ink)]">
+                  HP {selectedMon.currentHp}/{selectedMon.maxHp}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => battleAudio.playCry(selectedMon.speciesId)}
+              className="wf-btn wf-btn-cyan h-7 w-7 !rounded-lg p-0"
+              aria-label="播放叫声"
+            >
+              <Volume2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="wf-btn wf-btn-slate h-7 w-7 !rounded-lg p-0"
+              aria-label="关闭"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* 3. Quick Slot Ordering Bar (Lead / Up / Down) */}
+        {run.party.length > 1 && (
+          <div className="mt-2 flex items-center justify-between gap-1.5 text-[10.5px]">
+            <span className="font-bold text-[var(--wf-ink-muted)]">
+              站位 #{selectedIdx + 1}
+              {selectedIdx === 0 ? '（首发）' : isDoubles && selectedIdx === 1 ? '（双打副首发）' : ''}
+            </span>
+            <div className="flex items-center gap-1">
+              {selectedIdx > 0 && (
+                <button
+                  type="button"
+                  disabled={busy || selectedMon.currentHp <= 0}
+                  onClick={() => handleReorderParty(selectedIdx, 0, '已设为首发！')}
+                  className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
+                >
+                  设为首发
+                </button>
+              )}
+              {selectedIdx > 0 && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleReorderParty(selectedIdx, selectedIdx - 1, '已前移顺位')}
+                  className="wf-btn wf-btn-slate h-6 w-6 !rounded-md p-0"
+                  aria-label="前移顺位"
+                >
+                  <ArrowUp className="h-3 w-3" />
+                </button>
+              )}
+              {selectedIdx < run.party.length - 1 && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleReorderParty(selectedIdx, selectedIdx + 1, '已后移顺位')}
+                  className="wf-btn wf-btn-slate h-6 w-6 !rounded-md p-0"
+                  aria-label="后移顺位"
+                >
+                  <ArrowDown className="h-3 w-3" />
+                </button>
+              )}
+            </div>
           </div>
         )}
 
-        {selectedMon && (
-          <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3.5">
-            <div className="flex flex-col gap-2">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-black text-[var(--wf-ink)]">
-                      {selectedMon.shiny ? '★ ' : ''}
-                      {getSpeciesZh(selectedMon.speciesId, selectedMon.name)}
-                    </span>
-                    <span className="font-pixel-num text-xs font-black text-[#14998c]">Lv.{selectedMon.level}</span>
-                  </div>
-                  <div className="mt-1 flex flex-wrap gap-1 text-[10px] font-bold">
-                    {selectedMon.types.map((t) => (
-                      <span key={t} className="rounded bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[var(--wf-ink)]">
-                        {getTypeZh(t)}
-                      </span>
-                    ))}
-                    <span className="rounded bg-[#e6faf7] px-1.5 py-0.5 text-[#128a7e]">
-                      {getAbilityZh(selectedMon.ability, selectedMon.ability)}
-                    </span>
-                    <span className="rounded bg-[#fff4e6] px-1.5 py-0.5 text-[#e0760c]">
-                      {getNatureZh(selectedMon.nature)}
-                    </span>
-                    {selectedMon.teraType && (
-                      <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[#0891b2]">
-                        太晶·{selectedMon.teraType === 'Stellar' ? '星晶' : getTypeZh(selectedMon.teraType)}
-                      </span>
-                    )}
-                    {selectedMon.gigantamax && (
-                      <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-rose-600">超极巨</span>
-                    )}
-                  </div>
-                </div>
+        {/* 4. Unified 4-Tab Bar */}
+        <div className="mt-2">
+          <WfSegment
+            size="sm"
+            value={subTab}
+            onChange={(next) => {
+              setSubTab(next);
+              setMsg(null);
+            }}
+            options={[
+              { id: 'moves', label: '配招', badge: pendingMoveCount || undefined, activeTone: 'cyan' },
+              { id: 'items', label: '携带', badge: heldBagTotal || undefined, activeTone: 'gold' },
+              { id: 'heals', label: '药品', badge: ownedFieldHeals.length || undefined, activeTone: 'emerald' },
+              { id: 'stats', label: hasReadyEvo ? '培养!' : '培养', activeTone: 'gold' },
+            ]}
+          />
+        </div>
 
-                {selectedIdx > 0 && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handleSetLead(selectedIdx)}
-                    className="wf-btn wf-btn-gold shrink-0 gap-1 !rounded-lg px-2.5 py-1 text-[10px]"
-                  >
-                    <ArrowUpCircle className="h-3.5 w-3.5" />
-                    设为首发
-                  </button>
-                )}
+        {msg && (
+          <div
+            className={`mt-2 rounded-lg px-2.5 py-1 text-center text-[11px] font-black ${
+              msg.tone === 'ok'
+                ? 'bg-[#1fc3b3]/15 text-[#128a7e]'
+                : 'bg-rose-500/15 text-[#be123c]'
+            }`}
+          >
+            {msg.text}
+          </div>
+        )}
+
+        {/* 5. Scrollable Tab Content */}
+        <div className="mt-2.5 flex-1 overflow-y-auto pr-0.5">
+          {/* ── TAB 1: MOVES (Current 4 Slots + Pending Moves + Unified Relearn/TM/TR) ── */}
+          {subTab === 'moves' && (
+            <div className="flex flex-col gap-2">
+              <div className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                当前配招（点选替换位 · ↑调序 · ×忘招）
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {selectedMon.moves.map((mv, idx) => {
+                  const isSel = selectedSlotIdx === idx;
+                  return (
+                    <div
+                      key={mv.id + idx}
+                      onClick={() => setSelectedSlotIdx(idx)}
+                      className={`flex cursor-pointer items-center justify-between gap-1 rounded-lg px-2 py-1.5 transition ${
+                        isSel
+                          ? 'bg-[#0284c7]/15 text-[#0284c7] ring-1 ring-[#0284c7]'
+                          : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate text-[11px] font-black">
+                          {getMoveZh(mv.id, mv.name)}
+                        </div>
+                        <div className="font-pixel-num whitespace-nowrap text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                          {getTypeZh(mv.type)}·{mv.basePower > 0 ? `威${mv.basePower}` : '变化'}·{mv.pp}/{mv.maxPp}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        {idx > 0 && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleMoveReorder(idx, idx - 1);
+                            }}
+                            className="flex h-5 w-5 items-center justify-center rounded text-[var(--wf-ink-muted)] hover:bg-black/10"
+                            aria-label="上移"
+                          >
+                            <ArrowUp className="h-3 w-3" />
+                          </button>
+                        )}
+                        {selectedMon.moves.length > 1 && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleMoveDelete(idx);
+                            }}
+                            className="flex h-5 w-5 items-center justify-center rounded text-[#be123c] hover:bg-rose-500/15"
+                            aria-label="遗忘"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
 
-              {/* Held Item Row */}
-              <div className="flex items-center justify-between border-t border-[var(--wf-border-card)] pt-2 text-xs">
-                <span className="flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
-                  {selectedMon.item && <ItemSprite itemKey={selectedMon.item} className="h-5 w-5" />}
-                  <span>
-                    携带物：
+              {/* Inline Pending Level-Up Moves (fixes Rare Candy / post-battle pending queue!) */}
+              {selectedMon.pendingLearnMoves && selectedMon.pendingLearnMoves.length > 0 && (
+                <div className="border-t border-[var(--wf-border-card)] pt-2">
+                  <div className="mb-1 text-[10.5px] font-black text-[#e0760c]">
+                    ✨ 待学升级招式（将替换选中槽位）
+                  </div>
+                  <div className="divide-y divide-[var(--wf-border-card)]">
+                    {selectedMon.pendingLearnMoves.map((mvId) => {
+                      const prev = getMoveLearnPreview(mvId);
+                      return (
+                        <div key={mvId} className="flex items-center justify-between gap-2 py-1.5">
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-black text-[var(--wf-ink)]">
+                              {getMoveZh(mvId, prev?.name ?? mvId)}
+                            </div>
+                            {prev && (
+                              <div className="flex items-center gap-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                                <TypeBadge type={prev.type} size="xs" />
+                                <span>
+                                  {getCategoryZh(prev.category)}
+                                  {prev.basePower > 0 ? ` · 威${prev.basePower}` : ''} · PP {prev.maxPp}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handlePendingMove(mvId, false)}
+                              className="wf-btn wf-btn-gold h-7 !rounded-lg px-2 text-[10.5px]"
+                            >
+                              学习
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handlePendingMove(mvId, true)}
+                              className="wf-btn wf-btn-slate h-7 !rounded-lg px-2 text-[10.5px]"
+                            >
+                              跳过
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Search & Filter across Free Relearn + TM + TR */}
+              <div className="flex items-center gap-1 border-t border-[var(--wf-border-card)] pt-2">
+                <input
+                  type="search"
+                  value={moveQuery}
+                  onChange={(e) => setMoveQuery(e.target.value)}
+                  placeholder="搜回忆 / TM / TR…"
+                  className="h-7 min-w-0 flex-1 rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2 text-[11px] font-bold text-[var(--wf-ink)] outline-none focus:border-[#1fc3b3]"
+                />
+                {(
+                  [
+                    { id: 'all', label: '全部' },
+                    { id: 'relearn', label: '回忆' },
+                    { id: 'tm', label: 'TM' },
+                    { id: 'tr', label: 'TR' },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setMoveFilter(f.id)}
+                    className={`h-7 shrink-0 rounded-lg px-2 text-[10px] font-black ${
+                      moveFilter === f.id
+                        ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                        : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="max-h-48 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
+                {unifiedMoves.length === 0 ? (
+                  <div className="py-4 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                    暂无符合条件的可学招式
+                  </div>
+                ) : (
+                  unifiedMoves.map((mv) => (
+                    <div key={`${mv.kind}-${mv.moveId}`} className="flex items-center justify-between gap-2 py-1.5">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
+                          <span className="truncate">{mv.nameZh}</span>
+                          {mv.kind === 'relearn' ? (
+                            <span className="shrink-0 rounded bg-[#e6faf7] px-1 text-[9px] font-black text-[#128a7e]">
+                              免费回忆
+                            </span>
+                          ) : mv.kind === 'tm' ? (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[#0284c7]/12 px-1 text-[9px] font-black text-[#0284c7]">
+                              <InfinityIcon className="h-2.5 w-2.5" />
+                              TM
+                            </span>
+                          ) : (
+                            <span className="font-pixel-num shrink-0 rounded bg-[#ff9421]/15 px-1 text-[9px] font-black text-[#e0760c]">
+                              TR×{mv.qty}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-1.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                          <TypeBadge type={mv.type} size="xs" />
+                          <span>
+                            {mv.power > 0 ? `威${mv.power}` : '变化'}
+                            {mv.level !== undefined ? ` · Lv.${mv.level}` : ''}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy || !mv.compatible}
+                        onClick={() => handleTeachMove(mv)}
+                        className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+                          !mv.compatible
+                            ? 'wf-btn-slate'
+                            : mv.kind === 'relearn'
+                              ? 'wf-btn-emerald'
+                              : mv.kind === 'tm'
+                                ? 'wf-btn-cyan'
+                                : 'wf-btn-gold'
+                        }`}
+                      >
+                        {!mv.compatible ? '不可学' : mv.kind === 'relearn' ? '回忆' : '学习'}
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ── TAB 2: HELD ITEMS (Bag + 1-Tap Teammate Transfer/Swap) ── */}
+          {subTab === 'items' && (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-xs">
+                <span className="flex min-w-0 items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
+                  {selectedMon.item && <ItemSprite itemKey={selectedMon.item} className="h-5 w-5 shrink-0" />}
+                  <span className="truncate">
+                    当前携带：
                     <strong className="font-black text-[#e0760c]">
                       {selectedMon.item ? getHeldItemZh(selectedMon.item) : '无'}
                     </strong>
@@ -310,331 +930,362 @@ export function PartyPrepDrawer({ profileId, run, onRunUpdated, onClose }: Party
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => handleEquipItem('')}
-                    className="wf-btn wf-btn-danger !rounded-lg px-2 py-0.5 text-[10px]"
+                    onClick={() => handleEquip('')}
+                    className="wf-btn wf-btn-danger h-6 shrink-0 !rounded-md px-2 text-[10px]"
                   >
                     卸下
                   </button>
                 )}
               </div>
 
-              {/* Authentic Individual GBA Evolution Items Trigger Row */}
-              {availableEvoButtons.length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2 text-xs">
-                  <span className="flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
-                    <ItemSprite itemKey={availableEvoButtons[0].evoItemId} className="h-5 w-5" />
-                    <span>可道具进化</span>
+              {(heldBagTotal + teammateItems.length > 6 || itemQuery) && (
+                <input
+                  type="search"
+                  value={itemQuery}
+                  onChange={(e) => setItemQuery(e.target.value)}
+                  placeholder="搜携带道具…"
+                  className="h-7 rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2 text-[11px] font-bold text-[var(--wf-ink)] outline-none focus:border-[#1fc3b3]"
+                />
+              )}
+
+              <div className="max-h-56 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
+                {heldBagEntries.map((it) => (
+                  <div key={it.id} className="flex items-center justify-between gap-2 py-1.5">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <ItemSprite itemKey={it.id} className="h-6 w-6 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
+                          <span className="truncate">{it.nameZh}</span>
+                          {it.usageMode && <ItemUsageIcon mode={it.usageMode} />}
+                          <span className="font-pixel-num shrink-0 text-[10px] text-[#14998c]">
+                            ×{it.qty}
+                          </span>
+                        </div>
+                        {it.descZh && (
+                          <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                            {it.descZh}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleEquip(it.id)}
+                      className="wf-btn wf-btn-gold h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
+                    >
+                      装备
+                    </button>
+                  </div>
+                ))}
+
+                {teammateItems.map((it) => (
+                  <div
+                    key={`${it.fromMon.uid}-${it.itemId}`}
+                    className="flex items-center justify-between gap-2 py-1.5"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <ItemSprite itemKey={it.itemId} className="h-6 w-6 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
+                          <span className="truncate">{it.nameZh}</span>
+                          <span className="shrink-0 rounded bg-[#ff9421]/15 px-1 text-[9px] font-black text-[#e0760c]">
+                            {it.ownerNameZh}携带
+                          </span>
+                        </div>
+                        {it.descZh && (
+                          <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                            {it.descZh}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleEquip(it.itemId, it.fromMon.uid)}
+                      className="wf-btn wf-btn-cyan h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
+                    >
+                      {selectedMon.item ? '互换' : '转装'}
+                    </button>
+                  </div>
+                ))}
+
+                {heldBagEntries.length === 0 && teammateItems.length === 0 && (
+                  <div className="py-5 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                    背包与队友暂无可装配的携带道具
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ── TAB 3: HEALS (Flask + Move-Slot Target for PP Up/Ether + Smart Disabled + Stock) ── */}
+          {subTab === 'heals' && (
+            <div className="flex flex-col gap-2">
+              {run.healingFlaskEnabled && onUseFlask && (
+                <button
+                  type="button"
+                  disabled={busy || flaskBusy || flaskCharges <= 0 || !partyNeedsHeal}
+                  onClick={onUseFlask}
+                  className="wf-btn wf-btn-cyan h-9 w-full justify-between px-3 text-xs"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Droplets className="h-4 w-4 shrink-0" />
+                    <span>疗伤水壶（全队满恢复）</span>
                   </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {availableEvoButtons.map((btn) => (
+                  <span className="font-pixel-num rounded-full bg-black/20 px-2 py-0.5 text-[11px] font-black">
+                    {flaskCharges}/{flaskMax}
+                  </span>
+                </button>
+              )}
+
+              {/* Move-Slot Selector for Ether / Max-Ether / PP Up */}
+              {hasSlotTargetHeal && selectedMon.moves.length > 0 && (
+                <div className="border-b border-[var(--wf-border-card)] pb-2">
+                  <div className="mb-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                    PP药 / PP提升剂 目标招式位：
+                  </div>
+                  <div className="grid grid-cols-2 gap-1">
+                    {selectedMon.moves.map((mv, idx) => (
                       <button
-                        key={`${btn.evoItemId}_${btn.targetSpeciesId}`}
+                        key={mv.id + idx}
                         type="button"
-                        disabled={busy}
-                        onClick={() => handleUseEvoItem(btn.targetSpeciesId, btn.evoItemId)}
-                        className="wf-btn wf-btn-gold h-7 gap-1 !rounded-lg px-2.5 text-[10.5px]"
+                        onClick={() => setSelectedSlotIdx(idx)}
+                        className={`flex items-center justify-between rounded-lg px-2 py-1 text-[10px] font-black ${
+                          selectedSlotIdx === idx
+                            ? 'bg-[#0284c7]/15 text-[#0284c7] ring-1 ring-[#0284c7]'
+                            : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                        }`}
                       >
-                        <span>{btn.itemNameZh}</span>
-                        <span>→ {getSpeciesZh(btn.targetSpeciesId, btn.targetSpeciesId)}</span>
+                        <span className="truncate">{getMoveZh(mv.id, mv.name)}</span>
+                        <span className="font-pixel-num ml-1 shrink-0">
+                          {mv.pp}/{mv.maxPp}
+                        </span>
                       </button>
                     ))}
                   </div>
                 </div>
               )}
 
-              {/* Flat 6-Column IV Strip */}
-              <div className="border-y border-[var(--wf-border-card)] py-1.5">
-                <div className="mb-1 flex items-center justify-between text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
-                  <span>个体值 (IV · 满值 31)</span>
-                  <span className="font-pixel-num">
-                    总和{' '}
-                    {selectedMon.ivs.hp +
-                      selectedMon.ivs.atk +
-                      selectedMon.ivs.def +
-                      selectedMon.ivs.spa +
-                      selectedMon.ivs.spd +
-                      selectedMon.ivs.spe}
-                  </span>
+              {ownedFieldHeals.length === 0 ? (
+                <div className="py-4 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                  背包暂无可用的非战斗药品
                 </div>
-                <div className="grid grid-cols-6 divide-x divide-[var(--wf-border-card)] text-center text-[9.5px]">
-                  {(
-                    [
-                      ['HP', selectedMon.ivs.hp],
-                      ['攻', selectedMon.ivs.atk],
-                      ['防', selectedMon.ivs.def],
-                      ['特攻', selectedMon.ivs.spa],
-                      ['特防', selectedMon.ivs.spd],
-                      ['速', selectedMon.ivs.spe],
-                    ] as Array<[string, number]>
-                  ).map(([label, val]) => (
-                    <div key={label}>
-                      <div className="font-bold text-[var(--wf-ink-muted)]">{label}</div>
-                      <div
-                        className={`font-pixel-num font-black ${
-                          val >= 31 ? 'text-[#e0760c]' : 'text-[var(--wf-ink)]'
-                        }`}
-                      >
-                        {val}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+              ) : (
+                <div className="divide-y divide-[var(--wf-border-card)]">
+                  {ownedFieldHeals.map((h) => {
+                    const qty = run.bag.heals[h.id] ?? 0;
+                    const fainted = selectedMon.currentHp <= 0;
+                    const fullHp = selectedMon.currentHp >= selectedMon.maxHp;
+                    const selMove = selectedMon.moves[selectedSlotIdx];
+                    const itemDisabled =
+                      busy ||
+                      ((h.id === 'revive' || h.id === 'max-revive') && !fainted) ||
+                      (h.id !== 'revive' && h.id !== 'max-revive' && fainted) ||
+                      ((h.id === 'potion' || h.id === 'super-potion' || h.id === 'hyper-potion' || h.id === 'max-potion') &&
+                        fullHp) ||
+                      (h.id === 'full-restore' && fullHp && !selectedMon.status) ||
+                      (h.id === 'full-heal' && !selectedMon.status) ||
+                      ((h.id === 'ether' || h.id === 'max-ether') &&
+                        (!selMove || selMove.pp >= selMove.maxPp)) ||
+                      (h.id === 'max-elixir' && selectedMon.moves.every((m) => m.pp >= m.maxPp)) ||
+                      (h.id === 'rare-candy' && selectedMon.level >= run.levelCap) ||
+                      (h.id === 'ability-capsule' && !hasAltRegular) ||
+                      (h.id === 'ability-patch' && !canPatch);
 
-            <WfSegment
-              size="sm"
-              value={subTab}
-              onChange={(v) => {
-                setSubTab(v);
-                setPendingTeach(null);
-              }}
-              options={[
-                {
-                  id: 'items',
-                  label: '携带物',
-                  badge: heldEntries.reduce((s, [, c]) => s + c, 0),
-                  activeTone: 'gold',
-                },
-                {
-                  id: 'tms',
-                  label: 'TM/TR',
-                  badge: tmEntries.length + trEntries.reduce((s, [, c]) => s + c, 0),
-                  activeTone: 'cyan',
-                },
-                {
-                  id: 'relearn',
-                  label: '免费回忆',
-                  badge: relearnableMoves.length,
-                  activeTone: 'emerald',
-                },
-                { id: 'heals', label: '药品', badge: ownedHeals.length, activeTone: 'emerald' },
-              ]}
-            />
+                    const hint =
+                      h.id === 'ability-patch' && hiddenAbility
+                        ? `梦特：${getAbilityZh(hiddenAbility, hiddenAbility)}`
+                        : h.id === 'ability-capsule' && hasAltRegular
+                          ? `切普通特性`
+                          : undefined;
 
-            {pendingTeach && (
-              <div className="rounded-xl bg-[#e6faf7] p-2.5">
-                <div className="text-xs font-black text-[#128a7e]">
-                  替换招式 · 学习「{getMoveZh(pendingTeach.moveId, pendingTeach.moveId)}」
-                </div>
-                <div className="mt-2 grid grid-cols-2 gap-1.5">
-                  {selectedMon.moves.map((mv, slotIdx) => (
-                    <button
-                      key={mv.id + slotIdx}
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handleTeachMove(pendingTeach.moveId, pendingTeach.kind, slotIdx)}
-                      className="wf-btn wf-btn-slate justify-start !rounded-lg px-2 py-1.5 text-left text-[11px]"
-                    >
-                      替 {getMoveZh(mv.id, mv.name)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Tab 1: Held Items */}
-            {subTab === 'items' && (
-              <div className="divide-y divide-[var(--wf-border-card)]">
-                {heldEntries.length === 0 ? (
-                  <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">暂无携带物</p>
-                ) : (
-                  heldEntries.map(([itemId, count]) => {
-                    const meta = getHeldItemMeta(itemId);
                     return (
-                      <div key={itemId} className="flex items-center justify-between gap-2 py-2 first:pt-0">
-                        <div className="flex min-w-0 flex-1 items-center gap-2">
-                          <ItemSprite itemKey={itemId} className="h-7 w-7 shrink-0" />
-                          <div className="min-w-0 flex-1">
+                      <div key={h.id} className="flex items-center justify-between gap-2 py-1.5">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <ItemSprite itemKey={h.id} className="h-6 w-6 shrink-0" />
+                          <div className="min-w-0">
                             <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
-                              <span className="truncate">{meta?.nameZh ?? itemId}</span>
-                              {meta?.usageMode && (
-                                <ItemUsageIcon mode={meta.usageMode} className="h-3.5 w-3.5" />
-                              )}
-                              <span className="font-pixel-num shrink-0 text-[10px] text-[#e0760c]">×{count}</span>
+                              <span className="truncate">{h.label}</span>
+                              <span className="font-pixel-num shrink-0 text-[10px] text-[#14998c]">
+                                ×{qty}
+                              </span>
                             </div>
-                            <div className="line-clamp-2 text-[10px] font-medium leading-snug text-[var(--wf-ink-muted)]">
-                              {meta?.descZh}
-                            </div>
+                            {hint && (
+                              <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                                {hint}
+                              </div>
+                            )}
                           </div>
                         </div>
                         <button
                           type="button"
-                          disabled={busy}
-                          onClick={() => handleEquipItem(itemId)}
-                          className="wf-btn wf-btn-gold h-8 shrink-0 !rounded-lg px-3 text-[11px]"
+                          disabled={itemDisabled}
+                          onClick={() => handleUseHeal(h.id, h.label)}
+                          className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+                            itemDisabled ? 'wf-btn-slate' : 'wf-btn-emerald'
+                          }`}
                         >
-                          装备
+                          使用
                         </button>
                       </div>
                     );
-                  })
-                )}
-              </div>
-            )}
+                  })}
+                </div>
+              )}
 
-            {/* Tab 2: Reusable TMs (∞) & Consumable TRs (×N) with real @pkmn/sim learnset check */}
-            {subTab === 'tms' && (
-              <div className="divide-y divide-[var(--wf-border-card)]">
-                {tmEntries.length === 0 && trEntries.length === 0 ? (
-                  <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                    暂无招式机（TM）或招式唱片（TR）
-                  </p>
-                ) : (
-                  <>
-                    {tmEntries.map(([moveId]) => {
-                      const tm = getTmOrTrMeta(moveId);
-                      const alreadyKnows = selectedMon.moves.some((m) => m.id === moveId);
-                      const compatible = canSpeciesLearnMove(selectedMon.speciesId, moveId);
-                      return (
-                        <div key={`tm_${moveId}`} className="flex items-center justify-between gap-2 py-2 first:pt-0">
-                          <div className="flex min-w-0 flex-1 items-center gap-2">
-                            <ItemSprite
-                              itemKey={`tm-${(tm?.type ?? 'normal').toLowerCase()}`}
-                              className="h-7 w-7 shrink-0"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
-                                <Sparkles className="h-3 w-3 shrink-0 text-[#0284c7]" />
-                                <span className="truncate">{tm?.nameZh ?? getMoveZh(moveId, moveId)}</span>
-                                <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[#0284c7]/15 px-1 text-[9px] font-black text-[#0284c7]">
-                                  TM <InfinityIcon className="h-2.5 w-2.5" />
-                                </span>
-                              </div>
-                              <div className="truncate text-[10px] font-medium text-[var(--wf-ink-muted)]">
-                                {tm ? `${getTypeZh(tm.type)}${tm.power > 0 ? ` · 威${tm.power}` : ''}` : ''}
-                              </div>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={busy || alreadyKnows || !compatible}
-                            onClick={() =>
-                              selectedMon.moves.length < 4
-                                ? handleTeachMove(moveId, 'tm')
-                                : setPendingTeach({ moveId, kind: 'tm' })
-                            }
-                            className={`wf-btn h-8 shrink-0 !rounded-lg px-2.5 text-[11px] ${
-                              alreadyKnows || !compatible ? 'wf-btn-slate' : 'wf-btn-cyan'
-                            }`}
-                          >
-                            {alreadyKnows ? '已会' : !compatible ? '不兼容' : '学习'}
-                          </button>
-                        </div>
-                      );
-                    })}
-                    {trEntries.map(([moveId, count]) => {
-                      const tr = getTmOrTrMeta(moveId);
-                      const alreadyKnows = selectedMon.moves.some((m) => m.id === moveId);
-                      const compatible = canSpeciesLearnMove(selectedMon.speciesId, moveId);
-                      return (
-                        <div key={`tr_${moveId}`} className="flex items-center justify-between gap-2 py-2">
-                          <div className="flex min-w-0 flex-1 items-center gap-2">
-                            <ItemSprite
-                              itemKey={`tm-${(tr?.type ?? 'normal').toLowerCase()}`}
-                              className="h-7 w-7 shrink-0"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
-                                <span className="truncate">{tr?.nameZh ?? getMoveZh(moveId, moveId)}</span>
-                                <span className="font-pixel-num shrink-0 rounded bg-amber-500/15 px-1 text-[9px] font-black text-[#e0760c]">
-                                  TR ×{count}
-                                </span>
-                              </div>
-                              <div className="truncate text-[10px] font-medium text-[var(--wf-ink-muted)]">
-                                {tr ? `${getTypeZh(tr.type)}${tr.power > 0 ? ` · 威${tr.power}` : ''}` : ''}
-                              </div>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={busy || alreadyKnows || !compatible}
-                            onClick={() =>
-                              selectedMon.moves.length < 4
-                                ? handleTeachMove(moveId, 'tr')
-                                : setPendingTeach({ moveId, kind: 'tr' })
-                            }
-                            className={`wf-btn h-8 shrink-0 !rounded-lg px-2.5 text-[11px] ${
-                              alreadyKnows || !compatible ? 'wf-btn-slate' : 'wf-btn-gold'
-                            }`}
-                          >
-                            {alreadyKnows ? '已会' : !compatible ? '不兼容' : '学习'}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </>
-                )}
-              </div>
-            )}
+              {/* Read-Only Inventory Strip for Battle X-Items & Evo Stones */}
+              {(ownedXEntries.length > 0 || ownedEvoBagEntries.length > 0) && (
+                <div className="flex flex-col gap-1.5 border-t border-[var(--wf-border-card)] pt-2 text-[10.5px]">
+                  {ownedXEntries.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-bold text-[var(--wf-ink-muted)]">
+                      <span className="font-black text-[#0284c7]">对战强化：</span>
+                      {ownedXEntries.map((x) => (
+                        <span key={x.id} className="inline-flex items-center gap-0.5">
+                          <ItemSprite itemKey={x.id} className="h-3.5 w-3.5" />
+                          <span>
+                            {x.label}×{x.qty}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {ownedEvoBagEntries.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-bold text-[var(--wf-ink-muted)]">
+                      <span className="font-black text-[#e0760c]">进化道具：</span>
+                      {ownedEvoBagEntries.map((e) => (
+                        <span key={e.id} className="inline-flex items-center gap-0.5">
+                          <ItemSprite itemKey={e.id} className="h-3.5 w-3.5" />
+                          <span>
+                            {e.nameZh}×{e.qty}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
-            {/* Tab 3: Authentic GBA Free Level-Up Move Relearner (Accessible Anywhere!) */}
-            {subTab === 'relearn' && (
-              <div className="divide-y divide-[var(--wf-border-card)]">
-                {relearnableMoves.length === 0 ? (
-                  <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                    当前等级暂无可免费回忆的升级招式
-                  </p>
-                ) : (
-                  relearnableMoves.map((mv) => (
-                    <div key={mv.id} className="flex items-center justify-between gap-2 py-2 first:pt-0">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
-                          <BookOpen className="h-3 w-3 shrink-0 text-[#14998c]" />
-                          <span className="truncate">{getMoveZh(mv.id, mv.name)}</span>
-                        </div>
-                        <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                          {getTypeZh(mv.type)} · {getCategoryZh(mv.category)}
-                          {mv.basePower > 0 ? ` · 威${mv.basePower}` : ''} · PP {mv.maxPp}
-                        </div>
-                      </div>
+          {/* ── TAB 4: CULTIVATION & STATS (Level Evo + Item Evo + IV / EV / Real Stats) ── */}
+          {subTab === 'stats' && (
+            <div className="flex flex-col gap-2.5">
+              {/* Evolution Actions (Both Level-Up & Item/Dual-Held Evo!) */}
+              {(levelEvoTargets.length > 0 || evoItemOptions.length > 0) && (
+                <div className="flex flex-col gap-1.5 border-b border-[var(--wf-border-card)] pb-2.5">
+                  <div className="flex items-center gap-1 text-[11px] font-black text-[#e0760c]">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>进化路线</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {levelEvoTargets.map((targetId) => (
                       <button
+                        key={`lv-${targetId}`}
                         type="button"
                         disabled={busy}
-                        onClick={() =>
-                          selectedMon.moves.length < 4
-                            ? handleTeachMove(mv.id, 'relearn')
-                            : setPendingTeach({ moveId: mv.id, kind: 'relearn' })
-                        }
-                        className="wf-btn wf-btn-mint h-8 shrink-0 !rounded-lg px-3 text-[11px]"
+                        onClick={() => handleEvolve(targetId)}
+                        className="wf-btn wf-btn-gold h-8 gap-1 !rounded-lg px-2.5 text-[11px]"
                       >
-                        免费回忆
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>升级进化 → {getSpeciesZh(targetId, targetId)}</span>
                       </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
-
-            {/* Tab 4: Out-of-battle Heals / PP / Candy / Ability Items */}
-            {subTab === 'heals' && (
-              ownedHeals.length === 0 ? (
-                <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">暂无可用恢复或强化道具</p>
-              ) : (
-                <div className="grid grid-cols-2 gap-1.5">
-                  {ownedHeals.map((h) => {
-                    const count = run.bag.heals[h.id] ?? 0;
-                    return (
+                    ))}
+                    {evoItemOptions.map((opt) => (
                       <button
-                        key={h.id}
+                        key={`it-${opt.targetSpeciesId}-${opt.itemId}`}
                         type="button"
-                        disabled={busy || count <= 0}
-                        onClick={() => handleUseHeal(h.id)}
-                        className="wf-btn wf-btn-slate h-11 justify-between !rounded-xl px-2.5 text-[11px]"
+                        disabled={busy || !opt.usable}
+                        onClick={() => handleEvolve(opt.targetSpeciesId, opt.itemId)}
+                        className={`wf-btn h-8 gap-1 !rounded-lg px-2.5 text-[11px] ${
+                          opt.usable ? 'wf-btn-emerald' : 'wf-btn-slate'
+                        }`}
                       >
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          <ItemSprite itemKey={h.id} className="h-5 w-5 shrink-0" />
-                          <span className="truncate">{h.label}</span>
+                        <ItemSprite itemKey={opt.itemId} className="h-4 w-4" />
+                        <span>
+                          {opt.itemNameZh} → {getSpeciesZh(opt.targetSpeciesId, opt.targetSpeciesId)}
                         </span>
-                        <span className="font-pixel-num shrink-0 font-black text-[#14998c]">×{count}</span>
                       </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 6-Stat Table: Computed Stat + IV + EV */}
+              <div>
+                <div className="mb-1 flex items-center justify-between text-[10.5px] font-black">
+                  <span className="text-[var(--wf-ink)]">能力实数 / 个体值 IV / 努力值 EV</span>
+                  <span className="font-pixel-num text-[#e0760c]">
+                    IV {Object.values(selectedMon.ivs).reduce((a, b) => a + b, 0)} · EV{' '}
+                    {Object.values(selectedMon.evs).reduce((a, b) => a + b, 0)}
+                  </span>
+                </div>
+                <div className="divide-y divide-[var(--wf-border-card)]">
+                  {STAT_ROWS.map(({ key, label }) => {
+                    const iv = selectedMon.ivs[key];
+                    const ev = selectedMon.evs[key];
+                    const base = dex?.baseStats?.[key] ?? 60;
+                    const realVal =
+                      key === 'hp'
+                        ? selectedMon.maxHp
+                        : computeStatValue(key, base, iv, ev, selectedMon.level, selectedMon.nature);
+                    const mod = NATURE_MODS[selectedMon.nature];
+                    const isPlus = mod?.plus === key;
+                    const isMinus = mod?.minus === key;
+                    return (
+                      <div key={key} className="flex items-center gap-2 py-1 text-[11px]">
+                        <span
+                          className={`w-8 shrink-0 font-black ${
+                            isPlus ? 'text-rose-500' : isMinus ? 'text-sky-600' : 'text-[var(--wf-ink)]'
+                          }`}
+                        >
+                          {label}
+                          {isPlus ? '+' : isMinus ? '-' : ''}
+                        </span>
+                        <span className="font-pixel-num w-8 shrink-0 text-right font-black text-[var(--wf-ink)]">
+                          {realVal}
+                        </span>
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
+                          <div
+                            className={`h-full rounded-full ${
+                              iv >= 31 ? 'bg-[#ff9421]' : iv >= 25 ? 'bg-[#1fc3b3]' : 'bg-[#0284c7]'
+                            }`}
+                            style={{ width: `${Math.round((iv / 31) * 100)}%` }}
+                          />
+                        </div>
+                        <span
+                          className={`font-pixel-num w-10 shrink-0 text-right text-[10px] font-black ${
+                            iv >= 31 ? 'text-[#e0760c]' : 'text-[var(--wf-ink-muted)]'
+                          }`}
+                        >
+                          IV {iv}
+                        </span>
+                        <span className="font-pixel-num w-11 shrink-0 text-right text-[10px] font-bold text-[#14998c]">
+                          EV {ev}
+                        </span>
+                      </div>
                     );
                   })}
                 </div>
-              )
-            )}
-          </div>
-        )}
+              </div>
+
+              {selectedMon.teraType && (
+                <div className="flex items-center justify-between border-t border-[var(--wf-border-card)] pt-2 text-[11px]">
+                  <span className="font-bold text-[var(--wf-ink-muted)]">太晶属性</span>
+                  <div className="flex items-center gap-1.5">
+                    <TypeBadge type={selectedMon.teraType} size="xs" />
+                    {selectedMon.gigantamax && (
+                      <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-black text-rose-600">
+                        超极巨因子
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

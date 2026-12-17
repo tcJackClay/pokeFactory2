@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getSpeciesZh, getTrainerSpriteUrl } from '@rogue/assets';
-import { createEncounterRng, createRogueMon } from '@rogue/battle-adapter';
-import { getMaxPartySize, getWildChainShinyOdds } from '@rogue/core';
+import {
+  applyWildIvCharmDelta,
+  createEncounterRng,
+  createRogueMon,
+  rollWildHeldItemForSpecies,
+} from '@rogue/battle-adapter';
+import { getMaxPartySize, getWildChainShinyOdds, getWildIvCharmDelta } from '@rogue/core';
 import type {
   BagHealItemId,
   FallenMonRecord,
@@ -85,6 +90,7 @@ interface RouteExploreViewProps {
   onLeaveRoute: () => void;
   onOpenPrep: () => void;
   onBallCountChange?: (count: number) => void;
+  caughtSpeciesIds?: string[];
 }
 
 const ROUTE_HEAL_ITEMS: Array<{
@@ -219,6 +225,7 @@ export function RouteExploreView({
   onLeaveRoute,
   onOpenPrep,
   onBallCountChange,
+  caughtSpeciesIds,
 }: RouteExploreViewProps) {
   const savedProgress = run.routeProgressByNode?.[nodeId];
   const bushDeck = useMemo(
@@ -323,18 +330,20 @@ export function RouteExploreView({
       // Repeat encounters ALWAYS roll a fresh deterministic individual — NEVER clone initial shiny or Unique Signal!
       const chainCount =
         run.wildChain?.speciesId === spot.mon.speciesId ? run.wildChain.count : 0;
-      const hasShinyCharm = Boolean(run.activeCharms?.includes('charm_wild_shiny'));
-      const baseChainOdds = getWildChainShinyOdds(chainCount, hasShinyCharm);
-      const effectiveOdds = run.shinyResearch ? Math.max(2, Math.floor(baseChainOdds / 2)) : baseChainOdds;
+      const effectiveOdds = getWildChainShinyOdds(chainCount, Boolean(run.shinyResearch));
       const repRng = createEncounterRng(`${run.seed}-${nodeId}-${spot.id}-rep-${nextRep}`);
+      const repItemRng = createEncounterRng(`${run.seed}-${nodeId}-${spot.id}-rep-${nextRep}-item`);
       const rolledShiny = repRng() < 1 / effectiveOdds;
       encounterMon = createRogueMon({
         speciesId: spot.mon.speciesId,
         level: spot.mon.level,
         shiny: rolledShiny,
         minIv: 8,
+        item: rollWildHeldItemForSpecies(spot.mon.speciesId, repItemRng, 'ROUTE'),
         rng: repRng,
       });
+      const ivDelta = getWildIvCharmDelta(run.activeCharms, run.activeCurses);
+      if (ivDelta) applyWildIvCharmDelta(encounterMon, ivDelta);
     }
 
     setWildRepeatCounts((prev) => ({ ...prev, [spot.id]: nextRep }));
@@ -348,6 +357,7 @@ export function RouteExploreView({
       doubles: false,
       isWildRepeat: isFreshRoll,
     });
+    return encounterMon;
   };
 
   const launchTrainerBattle = (spot: RouteTrainerSpot) => {
@@ -377,11 +387,11 @@ export function RouteExploreView({
       if (repeatablePool.length > 0) {
         const pickRng = createEncounterRng(`${run.seed}-${nodeId}-bush-extra-${repeatSeqRef.current}`);
         const picked = repeatablePool[Math.floor(pickRng() * repeatablePool.length)];
+        const spawned = launchWildBattle(picked, true);
         appendLog(
-          'system',
-          `野生 ${getSpeciesZh(picked.mon.speciesId, picked.mon.name)} Lv.${picked.mon.level} 出现`
+          spawned?.shiny ? 'ok' : 'system',
+          `${spawned?.shiny ? '★ 闪光野生 ' : '野生 '}${getSpeciesZh(picked.mon.speciesId, picked.mon.name)} Lv.${picked.mon.level} 出现`
         );
-        launchWildBattle(picked, true);
       } else {
         appendLog('system', '草丛已无动静');
       }
@@ -521,8 +531,9 @@ export function RouteExploreView({
     setBusyAction(true);
     try {
       const nextParty = structuredClone(run.party);
-      const [picked] = nextParty.splice(index, 1);
-      nextParty.unshift(picked);
+      const picked = nextParty[index];
+      // Consistent with server /reorder-party: swap slot 0 and target slot
+      [nextParty[0], nextParty[index]] = [nextParty[index], nextParty[0]];
       await onSyncSubStep({
         outcome: 'LOOT',
         party: nextParty,
@@ -590,10 +601,16 @@ export function RouteExploreView({
       nextBag.heals[itemDef.id] = Math.max(0, count - 1);
 
       if (itemDef.revive) {
-        target.currentHp = Math.max(1, Math.floor(target.maxHp / 2));
+        target.currentHp =
+          itemDef.id === 'max-revive' ? target.maxHp : Math.max(1, Math.floor(target.maxHp / 2));
         target.status = '';
       } else if (itemDef.restorePp) {
-        target.moves.forEach((mv) => (mv.pp = mv.maxPp));
+        if (itemDef.id === 'max-ether') {
+          const mv = target.moves.find((m) => m.pp < m.maxPp) ?? target.moves[0];
+          if (mv) mv.pp = mv.maxPp;
+        } else {
+          target.moves.forEach((mv) => (mv.pp = mv.maxPp));
+        }
       } else {
         target.currentHp = Math.min(target.maxHp, target.currentHp + itemDef.amount);
         if (itemDef.cureStatus) target.status = '';
@@ -663,7 +680,10 @@ export function RouteExploreView({
       battleAudio.playHeal();
       appendLog('ok', `击败 ${activeBattle.enemyName} · 出口解封 +30% HP`);
     } else if (result.outcome === 'CAUGHT' && result.caughtMon) {
-      appendLog('ok', `收服 ${getSpeciesZh(result.caughtMon.speciesId, result.caughtMon.name)}`);
+      appendLog(
+        'ok',
+        `收服 ${result.caughtMon.shiny ? '★ 闪光 ' : ''}${getSpeciesZh(result.caughtMon.speciesId, result.caughtMon.name)}`
+      );
     } else if (result.outcome === 'WIN') {
       appendLog('ok', `战胜 ${activeBattle.enemyName} +₽${result.moneyReward}`);
     } else if (result.outcome === 'FLED') {
@@ -688,6 +708,7 @@ export function RouteExploreView({
           stage: run.stage,
           difficulty: run.difficulty,
           speciesCatchCounts: run.speciesCatchCounts,
+          caughtSpeciesIds,
           overLevel: Boolean(run.configLab?.overLevel),
           evGain: run.configLab?.evGain ?? true,
           doubles: activeBattle.doubles,
@@ -1031,22 +1052,34 @@ export function RouteExploreView({
                   </span>
                 </button>
               )}
-              <div className="grid grid-cols-2 gap-2">
-                {ROUTE_HEAL_ITEMS.map((item) => {
-                  const count = run.bag.heals[item.id] ?? 0;
+              {(() => {
+                const ownedHeals = ROUTE_HEAL_ITEMS.filter((item) => (run.bag.heals[item.id] ?? 0) > 0);
+                if (ownedHeals.length === 0) {
                   return (
-                    <BagItemButton
-                      key={item.id}
-                      itemKey={item.id}
-                      label={item.label}
-                      count={count}
-                      accent="neutral"
-                      disabled={count <= 0 || busyAction}
-                      onClick={() => handleUseRouteHeal(item)}
-                    />
+                    <div className="py-2 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                      暂无可用回复药品
+                    </div>
                   );
-                })}
-              </div>
+                }
+                return (
+                  <div className="grid grid-cols-2 gap-2">
+                    {ownedHeals.map((item) => {
+                      const count = run.bag.heals[item.id] ?? 0;
+                      return (
+                        <BagItemButton
+                          key={item.id}
+                          itemKey={item.id}
+                          label={item.label}
+                          count={count}
+                          accent="neutral"
+                          disabled={count <= 0 || busyAction}
+                          onClick={() => handleUseRouteHeal(item)}
+                        />
+                      );
+                    })}
+                  </div>
+                );
+              })()}
               <button
                 type="button"
                 onClick={onOpenPrep}
@@ -1075,6 +1108,8 @@ export function RouteExploreView({
                     level={m.level}
                     hp={m.currentHp}
                     maxHp={m.maxHp}
+                    item={m.item}
+                    status={m.status}
                     highlighted={isLead}
                     fainted={fainted}
                     disabled={isLead || fainted || busyAction}

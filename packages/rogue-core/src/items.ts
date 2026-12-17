@@ -179,19 +179,30 @@ export const EVO_ITEMS_CATALOG: EvoItemMeta[] = [
   { id: 'sweet-apple', showdownName: 'Sweet Apple', nameZh: '甜甜苹果', descZh: '令啃果虫进化为丰蜜龙', price: 2100 },
   { id: 'tart-apple', showdownName: 'Tart Apple', nameZh: '酸酸苹果', descZh: '令啃果虫进化为苹裹龙', price: 2100 },
   { id: 'cracked-pot', showdownName: 'Cracked Pot', nameZh: '破裂茶壶', descZh: '令来悲茶进化为怖思壶', price: 2100 },
-  { id: 'black-augurite', showdownName: 'Black Augurite', nameZh: '黑奇石', descZh: '令飞天螳螂进化为劈斧螳螂', price: 2100 },
-  { id: 'peat-block', showdownName: 'Peat Block', nameZh: '泥炭块', descZh: '令圈圈熊进化为月月熊', price: 2100 },
-  { id: 'auspicious-armor', showdownName: 'Auspicious Armor', nameZh: '庆祝之铠', descZh: '令炭小侍进化为红莲铠骑', price: 2100 },
-  { id: 'malicious-armor', showdownName: 'Malicious Armor', nameZh: '咒术之铠', descZh: '令炭小侍进化为苍炎刃鬼', price: 2100 },
-  { id: 'leaders-crest', showdownName: "Leader's Crest", nameZh: '头领凭证', descZh: '令劈斩司令进化为仆刀将军', price: 2100 },
-  { id: 'gimmighoul-coin', showdownName: 'Gimmighoul Coin', nameZh: '索财灵硬币', descZh: '令索财灵进化为赛富豪', price: 2100 },
   { id: 'galarica-cuff', showdownName: 'Galarica Cuff', nameZh: '伽勒豆蔻手环', descZh: '令伽勒尔呆呆兽进化为伽勒尔呆壳兽', price: 2100 },
-  { id: 'galarica-wreath', showdownName: 'Galarica Wreath', nameZh: '伽勒豆蔻花圈', descZh: '令伽勒尔呆呆兽进化为伽勒尔呆呆王', price: 2100 },
-  // GBA Custom Regional Artefacts (src/data/rogue_items.h:229-258)
+  // GBA Custom Regional Artefacts (src/data/rogue_items.h:229-258; Gen 8 sim-supported)
   { id: 'alola-stone', showdownName: 'Alola Stone', nameZh: '阿罗拉遗物', descZh: '令皮卡丘/蛋蛋/卡拉卡拉进化为阿罗拉形态', price: 2100, isRegional: true },
   { id: 'galar-stone', showdownName: 'Galar Stone', nameZh: '伽勒尔遗物', descZh: '令瓦斯弹/魔尼尼进化为伽勒尔形态', price: 2100, isRegional: true },
-  { id: 'hisui-stone', showdownName: 'Hisui Stone', nameZh: '洗翠遗物', descZh: '令火岩鼠/双刃丸/投羽枭/百合根娃娃/毛头小鹰/黏美儿/冰宝进化为洗翠形态', price: 2100, isRegional: true },
 ];
+
+// Dual-purpose held items that can also directly trigger evolution from bag.heldItems or equipped mon.item
+export const DUAL_EVO_TO_HELD_ITEM_ID: Record<string, string> = {
+  'metal-coat': 'metalcoat',
+  'kings-rock': 'kingsrock',
+  'deep-sea-tooth': 'deepseatooth',
+  'deep-sea-scale': 'deepseascale',
+};
+
+const LEGACY_EVO_ITEM_META: Record<string, EvoItemMeta> = {
+  'black-augurite': { id: 'black-augurite', showdownName: 'Black Augurite', nameZh: '黑奇石', descZh: '洗翠进化道具（待引擎扩展）', price: 2100 },
+  'peat-block': { id: 'peat-block', showdownName: 'Peat Block', nameZh: '泥炭块', descZh: '洗翠进化道具（待引擎扩展）', price: 2100 },
+  'auspicious-armor': { id: 'auspicious-armor', showdownName: 'Auspicious Armor', nameZh: '庆祝之铠', descZh: '帕底亚进化道具（待引擎扩展）', price: 2100 },
+  'malicious-armor': { id: 'malicious-armor', showdownName: 'Malicious Armor', nameZh: '咒术之铠', descZh: '帕底亚进化道具（待引擎扩展）', price: 2100 },
+  'leaders-crest': { id: 'leaders-crest', showdownName: "Leader's Crest", nameZh: '头领凭证', descZh: '帕底亚进化道具（待引擎扩展）', price: 2100 },
+  'gimmighoul-coin': { id: 'gimmighoul-coin', showdownName: 'Gimmighoul Coin', nameZh: '索财灵硬币', descZh: '帕底亚进化道具（待引擎扩展）', price: 2100 },
+  'galarica-wreath': { id: 'galarica-wreath', showdownName: 'Galarica Wreath', nameZh: '伽勒豆蔻花圈', descZh: '伽勒尔呆呆王进化道具（待引擎扩展）', price: 2100 },
+  'hisui-stone': { id: 'hisui-stone', showdownName: 'Hisui Stone', nameZh: '洗翠遗物', descZh: '洗翠形态进化道具（待引擎扩展）', price: 2100, isRegional: true },
+};
 
 export function getEvoItemMeta(id: string): EvoItemMeta | undefined {
   if (id === 'evo-stone') {
@@ -203,7 +214,7 @@ export function getEvoItemMeta(id: string): EvoItemMeta | undefined {
       price: 2100,
     };
   }
-  return EVO_ITEMS_CATALOG.find((e) => e.id === id);
+  return EVO_ITEMS_CATALOG.find((e) => e.id === id) ?? LEGACY_EVO_ITEM_META[id];
 }
 
 // ── Authentic GBA EX 50 Permanent Reusable TMs (src/data/party_menu.h:1257-1325) ──
@@ -644,13 +655,12 @@ export const FORM_CHANGE_ITEMS_CATALOG: FormChangeItemMeta[] = [
   {
     id: 'reveal-glass',
     nameZh: '现形镜',
-    descZh: '在化身形态与灵兽形态间切换三云神/眷恋云',
+    descZh: '在化身形态与灵兽形态间切换三云神',
     price: 2100,
     baseSpeciesIds: [
       'tornadus', 'tornadustherian',
       'thundurus', 'thundurustherian',
       'landorus', 'landorustherian',
-      'enamorus', 'enamorustherian',
     ],
     targetForms: [], // computed dynamically per species pair
   },

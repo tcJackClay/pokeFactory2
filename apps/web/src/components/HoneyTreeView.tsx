@@ -342,28 +342,54 @@ export function HoneyTreeView({
 
           {tab === 'pokemon' && (
             <div className="grid grid-cols-2 gap-2">
-              {run.party.map((m, idx) => (
-                <PartyMonCard
-                  key={m.uid}
-                  speciesId={m.speciesId}
-                  name={m.name}
-                  dexNum={m.dexNum}
-                  shiny={m.shiny}
-                  level={m.level}
-                  hp={m.currentHp}
-                  maxHp={m.maxHp}
-                  highlighted={idx === 0}
-                  fainted={m.currentHp <= 0}
-                  disabled
-                  badge={
-                    idx === 0 ? (
-                      <span className="font-sans font-bold text-emerald-500">★ 首发</span>
-                    ) : m.currentHp <= 0 ? (
-                      <span className="font-sans font-bold text-rose-500">濒死</span>
-                    ) : null
-                  }
-                />
-              ))}
+              {run.party.map((m, idx) => {
+                const isLead = idx === 0;
+                const fainted = m.currentHp <= 0;
+                return (
+                  <PartyMonCard
+                    key={m.uid}
+                    speciesId={m.speciesId}
+                    name={m.name}
+                    dexNum={m.dexNum}
+                    shiny={m.shiny}
+                    level={m.level}
+                    hp={m.currentHp}
+                    maxHp={m.maxHp}
+                    item={m.item}
+                    status={m.status}
+                    highlighted={isLead}
+                    fainted={fainted}
+                    disabled={isLead || fainted || busy}
+                    onClick={async () => {
+                      if (isLead || fainted || busy) return;
+                      setBusy(true);
+                      try {
+                        const res = await fetch(`/api/runs/${profileId}/reorder-party`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ fromIndex: idx, toIndex: 0 }),
+                        });
+                        const data = (await res.json()) as { run?: RunState };
+                        if (res.ok && data.run) {
+                          battleAudio.playHeal();
+                          onRunUpdated(data.run);
+                        }
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    badge={
+                      isLead ? (
+                        <span className="font-sans font-bold text-emerald-500">★ 首发</span>
+                      ) : fainted ? (
+                        <span className="font-sans font-bold text-rose-500">濒死</span>
+                      ) : (
+                        <span className="font-sans text-[9px]">设为首发</span>
+                      )
+                    }
+                  />
+                );
+              })}
             </div>
           )}
         </TacticalActionConsole>

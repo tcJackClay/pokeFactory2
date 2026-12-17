@@ -76,6 +76,7 @@ export interface RogueMonInstance {
   currentHp: number;
   status: string; // '', 'par', 'brn', 'psn', 'tox', 'slp', 'frz'
   ability: string;
+  abilitySlot?: '0' | '1' | 'H';
   nature: string;
   item: string;
   shiny: boolean;
@@ -112,6 +113,7 @@ export interface BattleConfig {
   stage?: number;
   difficulty?: DifficultyPreset;
   speciesCatchCounts?: Record<string, number>;
+  caughtSpeciesIds?: string[]; // Player Pokédex / Safari caught species for authentic Repeat Ball
   overLevel?: boolean;
   evGain?: boolean;
   doubles?: boolean;
@@ -204,6 +206,7 @@ export interface BattlePartyMemberView {
   fainted: boolean;
   active: boolean;
   shiny: boolean;
+  item?: string;
 }
 
 export interface BattleLogEntry {

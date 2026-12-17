@@ -25,8 +25,59 @@ const SKY_SPECIAL_NAMES: Record<string, string> = {
   kommoo: 'KOMMOO',
 };
 
-const FORM_SUFFIX_REGEX =
-  /^(.*?)(alola|galar|hisui|paldea|therian|origin|sky|wash|heat|frost|fan|mow|attack|defense|speed|blade|midnight|dusk|dawn|crowned|rapidstrike|ice|shadow|bloodmoon|hearthflame|wellspring|cornerstone|megax|megay|mega|gmax)$/;
+/**
+ * Narrow species-scoped alternate form rules so base species like `marshadow`, `regice`,
+ * `doublade`, and `yanmega` are NEVER falsely hyphenated into 404 slugs (`mar-shadow`, etc.).
+ */
+const SCOPED_FORM_RULES: Array<[RegExp, string]> = [
+  [/^(calyrex)(ice|shadow)$/, '$1-$2'],
+  [/^(aegislash)(blade)$/, '$1-$2'],
+  [/^(rotom)(wash|heat|frost|fan|mow)$/, '$1-$2'],
+  [/^(deoxys)(attack|defense|speed)$/, '$1-$2'],
+  [/^(shaymin)(sky)$/, '$1-$2'],
+  [/^(lycanroc)(midnight|dusk)$/, '$1-$2'],
+  [/^(necrozma)(duskmane|dawnwings|dusk|dawn|ultra)$/, '$1-$2'],
+  [/^(kyurem)(black|white)$/, '$1-$2'],
+  [/^(kyogre|groudon)(primal)$/, '$1-$2'],
+  [/^(hoopa)(unbound)$/, '$1-$2'],
+  [/^(giratina|dialga|palkia)(origin)$/, '$1-$2'],
+  [/^(tornadus|thundurus|landorus|enamorus)(therian)$/, '$1-$2'],
+  [/^(zacian|zamazenta)(crowned)$/, '$1-$2'],
+  [/^(urshifu)(rapidstrike)$/, '$1-$2'],
+  [/^(ursaluna)(bloodmoon)$/, '$1-$2'],
+  [/^(ogerpon)(hearthflame|wellspring|cornerstone)$/, '$1-$2'],
+  [/^(wormadam)(sandy|trash)$/, '$1-$2'],
+  [/^(castform)(sunny|rainy|snowy)$/, '$1-$2'],
+  [/^(cherrim)(sunshine)$/, '$1-$2'],
+  [/^(darmanitan)(zen|galarzen)$/, '$1-$2'],
+  [/^(meloetta)(pirouette)$/, '$1-$2'],
+  [/^(zygarde)(10|complete)$/, '$1-$2'],
+  [/^(oricorio)(pompom|pau|sensu)$/, '$1-$2'],
+  [/^(toxtricity)(lowkey)$/, '$1-$2'],
+  [/^(indeedee|meowstic|basculegion|oinkologne)(f)$/, '$1-$2'],
+  [/^(palafin)(hero)$/, '$1-$2'],
+  [/^(terapagos)(terastal|stellar)$/, '$1-$2'],
+];
+
+const GENERIC_FORM_SUFFIX_REGEX =
+  /^(.*?)(alola|galar|hisui|paldea|megax|megay|mega|gmax)$/;
+
+/** Base species whose names legitimately end with a generic form suffix (e.g. `yanmega`). */
+const BASE_SPECIES_FORM_EXCLUSIONS = new Set<string>(['yanmega']);
+
+function matchAlternateFormSlug(cleanNoHyphen: string): string | null {
+  if (BASE_SPECIES_FORM_EXCLUSIONS.has(cleanNoHyphen)) return null;
+  for (const [re, repl] of SCOPED_FORM_RULES) {
+    if (re.test(cleanNoHyphen)) {
+      return cleanNoHyphen.replace(re, repl);
+    }
+  }
+  const m = GENERIC_FORM_SUFFIX_REGEX.exec(cleanNoHyphen);
+  if (m && m[1].length >= 3) {
+    return `${m[1]}-${m[2]}`;
+  }
+  return null;
+}
 
 /**
  * Normalizes a species name or id to Showdown hyphenated sprite filename format.
@@ -35,17 +86,12 @@ const FORM_SUFFIX_REGEX =
 export function normalizeShowdownSpriteId(speciesId: string): string {
   const clean = speciesId.toLowerCase().replace(/[^a-z0-9-]/g, '');
   if (clean.includes('-')) return clean;
-  const m = FORM_SUFFIX_REGEX.exec(clean);
-  if (m && m[1].length >= 3) {
-    return `${m[1]}-${m[2]}`;
-  }
-  return clean;
+  return matchAlternateFormSlug(clean) ?? clean;
 }
 
 function isAlternateFormId(speciesId: string): boolean {
-  const clean = speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const m = FORM_SUFFIX_REGEX.exec(clean);
-  return Boolean(m && m[1].length >= 3);
+  const cleanNoHyphen = speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return matchAlternateFormSlug(cleanNoHyphen) !== null;
 }
 
 /**

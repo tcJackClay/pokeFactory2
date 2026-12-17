@@ -42,15 +42,76 @@ const REGIONAL_EVO_ITEM_OVERRIDES: Record<string, string> = {
   braviaryhisui: 'hisui-stone',
   sliggoohisui: 'hisui-stone',
   avalugghisui: 'hisui-stone',
-  // GBA Eevee day/night -> Sun/Moon Stone, Kubfu -> Water/Moon Stone
+  // GBA Eevee day/night -> Sun/Moon Stone, Kubfu -> Water/Moon Stone, Nosepass -> Thunder Stone, Meltan -> Metal Coat
   espeon: 'sun-stone',
   umbreon: 'moon-stone',
+  urshifu: 'moon-stone',
+  urshifurapidstrike: 'water-stone',
+  probopass: 'thunder-stone',
+  melmetal: 'metal-coat',
   kingambit: 'leaders-crest',
   gholdengo: 'gimmighoul-coin',
   kleavor: 'black-augurite',
   ursaluna: 'peat-block',
   armarouge: 'auspicious-armor',
   ceruledge: 'malicious-armor',
+};
+
+const CUSTOM_DIRECT_EVOS: Record<string, string[]> = {
+  meltan: ['Melmetal'],
+};
+
+const AMPED_TOXTRICITY_NATURES = new Set([
+  'Hardy', 'Brave', 'Adamant', 'Naughty', 'Docile', 'Impish', 'Lax',
+  'Hasty', 'Jolly', 'Naive', 'Rash', 'Sassy', 'Quirky',
+]);
+
+const GBA_SPECIAL_LEVEL_OVERRIDES: Record<string, number> = {
+  marill: 10,     // GBA rogue_baked.c:246-250 (Azurill -> Marill = Lv.10)
+  alcremie: 30,   // GBA rogue_baked.c:388-452
+  pangoro: 32,
+  malamar: 30,
+  runerigus: 34,  // GBA rogue_baked.c:253-268
+  sirfetchd: 36,  // GBA rogue_baked.c:548-572
+  mantine: 36,    // GBA rogue_baked.c:548-572
+  goodra: 50,
+  pawmot: 20,
+  brambleghast: 20,
+  rabsca: 20,
+  basculegion: 36,
+};
+
+function getRawEvolutionNames(current: Species): string[] {
+  const base: string[] = current.evos ? [...current.evos] : [];
+  const extra = CUSTOM_DIRECT_EVOS[current.id];
+  if (extra) {
+    for (const e of extra) {
+      if (!base.includes(e)) base.push(e);
+    }
+  }
+  return base;
+}
+
+function calcBattleStat(base: number, iv: number, ev: number, level: number, natureMult: number): number {
+  const core = Math.floor(((2 * base + iv + Math.floor(ev / 4)) * level) / 100) + 5;
+  return Math.floor(core * natureMult);
+}
+
+const NATURE_ATK_DEF_MULT: Record<string, { atk: number; def: number }> = {
+  Lonely: { atk: 1.1, def: 0.9 },
+  Brave: { atk: 1.1, def: 1 },
+  Adamant: { atk: 1.1, def: 1 },
+  Naughty: { atk: 1.1, def: 1 },
+  Bold: { atk: 0.9, def: 1.1 },
+  Relaxed: { atk: 1, def: 1.1 },
+  Impish: { atk: 1, def: 1.1 },
+  Lax: { atk: 1, def: 1.1 },
+  Timid: { atk: 0.9, def: 1 },
+  Modest: { atk: 0.9, def: 1 },
+  Calm: { atk: 0.9, def: 1 },
+  Mild: { atk: 1, def: 0.9 },
+  Gentle: { atk: 1, def: 0.9 },
+  Hasty: { atk: 1, def: 0.9 },
 };
 
 const SHOWDOWN_EVO_ITEM_TO_ID: Record<string, string> = {
@@ -118,8 +179,6 @@ export function getRequiredEvoItemId(targetSpecies: Species): string | null {
  */
 export function isItemOrTradeEvolution(targetSpecies: Species): boolean {
   if (REGIONAL_EVO_ITEM_OVERRIDES[targetSpecies.id]) {
-    // Allow Espeon/Umbreon to evolve either via Sun/Moon Stone OR friendship level
-    if (targetSpecies.id === 'espeon' || targetSpecies.id === 'umbreon') return false;
     return true;
   }
   return (
@@ -132,46 +191,120 @@ export function isItemOrTradeEvolution(targetSpecies: Species): boolean {
 
 /**
  * Computes the effective Rogue evolution level threshold for any target evolution.
- * Authentic GBA: Stone/Trade/Held-item evolutions require their item (never bypass via Lv.36/40 freebie).
+ * Authentic GBA: Stone/Trade/Held-item evolutions strictly require their item (never bypass via free level-up).
  */
-export function getEffectiveEvoLevel(currentSpecies: Species, targetSpecies: Species): number {
+export function getEffectiveEvoLevel(
+  currentSpecies: Species,
+  targetSpecies: Species,
+  mon?: RogueMonInstance
+): number {
   if (isItemOrTradeEvolution(targetSpecies)) {
     return 999; // Strictly item-triggered (GBA rogue_baked.c:491-499)
+  }
+
+  // Shedinja is NEVER a selectable direct evolution; it auto-clones on Nincada -> Ninjask
+  if (targetSpecies.id === 'shedinja') {
+    return 999;
+  }
+
+  // Authentic GBA Sylveon (rogue_baked.c:574-576): strictly requires knowing a Fairy-type move!
+  if (targetSpecies.id === 'sylveon') {
+    if (!mon) return 999;
+    return mon.moves.some((m) => m.type === 'Fairy') ? 15 : 999;
+  }
+
+  // Authentic GBA explicit special level overrides (Azurill 10, Alcremie 30, Runerigus 34, Sirfetch'd/Mantine 36)
+  if (GBA_SPECIAL_LEVEL_OVERRIDES[targetSpecies.id] !== undefined) {
+    return GBA_SPECIAL_LEVEL_OVERRIDES[targetSpecies.id];
+  }
+
+  // Authentic GBA Move-based evolutions (evoType === 'levelMove'):
+  // Evolve immediately if knowing the required move, OR fallback to GBA ModifyKnowMoveEvo max(38, learnLvl)
+  if (targetSpecies.evoType === 'levelMove') {
+    const reqMoveId = (targetSpecies.evoMove ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (mon && reqMoveId && mon.moves.some((m) => m.id === reqMoveId)) {
+      return typeof targetSpecies.evoLevel === 'number' && targetSpecies.evoLevel > 0
+        ? targetSpecies.evoLevel
+        : 20;
+    }
+    const learnEntry = reqMoveId
+      ? getSpeciesLevelUpLearnset(currentSpecies.id).find(([, mvId]) => mvId === reqMoveId)
+      : undefined;
+    const gbaFallback = Math.max(38, learnEntry ? learnEntry[0] : 38);
+    return typeof targetSpecies.evoLevel === 'number' && targetSpecies.evoLevel > gbaFallback
+      ? targetSpecies.evoLevel
+      : gbaFallback;
   }
 
   if (typeof targetSpecies.evoLevel === 'number' && targetSpecies.evoLevel > 0) {
     return targetSpecies.evoLevel;
   }
 
-  // Baby -> Basic stage (e.g. Pichu -> Pikachu, Cleffa -> Clefairy, Azurill -> Marill)
+  // Authentic GBA Friendship evolutions (non-Eevee, rogue_baked.c:486-489): uniformly Lv.30 (Azurill handled above at Lv.10)
+  if (targetSpecies.evoType === 'levelFriendship') {
+    return 30;
+  }
+
+  // Never let unknown 'other' / 'levelExtra' evolutions leak into free Lv.28 auto-evolution!
+  if (targetSpecies.evoType === 'other' || targetSpecies.evoType === 'levelExtra') {
+    return 999;
+  }
+
+  // Baby -> Basic stage fallback
   if (targetSpecies.evos && targetSpecies.evos.length > 0 && !currentSpecies.prevo) {
     return 16;
   }
 
-  // 3-stage final evolution via friendship / special (e.g. Golbat -> Crobat)
+  // 3-stage final evolution fallback
   if (currentSpecies.prevo) {
     return Math.max(32, (currentSpecies.evoLevel ?? 18) + 12);
   }
 
-  // 2-stage evolution via friendship / special (e.g. Riolu -> Lucario, Eevee -> Espeon/Umbreon/Sylveon)
-  return 28;
+  return 30;
 }
 
 /**
  * Returns all valid battle-compatible evolution target species IDs that `speciesId` qualifies for at `level`.
  */
-export function getEligibleEvolutionIds(speciesId: string, level: number): string[] {
+export function getEligibleEvolutionIds(
+  speciesId: string,
+  level: number,
+  mon?: RogueMonInstance
+): string[] {
+  // Held Everstone suppresses level-up evolution
+  if (mon?.item && mon.item.toLowerCase().replace(/[^a-z0-9]/g, '') === 'everstone') {
+    return [];
+  }
   const current = Dex.species.get(speciesId);
-  if (!current.exists || !current.evos || current.evos.length === 0) {
+  const rawEvos = current.exists ? getRawEvolutionNames(current) : [];
+  if (!current.exists || rawEvos.length === 0) {
     return [];
   }
 
   const eligible: string[] = [];
-  for (const evoName of current.evos) {
+  for (const evoName of rawEvos) {
     const target = Dex.species.get(evoName);
     if (!target.exists || (target.isNonstandard && target.isNonstandard !== 'Past')) continue;
     if (!isSimBattleSpecies(target.id)) continue;
-    const reqLevel = getEffectiveEvoLevel(current, target);
+
+    // Authentic Tyrogue Atk vs Def split at Lv.20
+    if (current.id === 'tyrogue' && mon) {
+      const mult = NATURE_ATK_DEF_MULT[mon.nature] ?? { atk: 1, def: 1 };
+      const atkStat = calcBattleStat(current.baseStats.atk, mon.ivs.atk, mon.evs.atk, level, mult.atk);
+      const defStat = calcBattleStat(current.baseStats.def, mon.ivs.def, mon.evs.def, level, mult.def);
+      if (target.id === 'hitmonlee' && !(atkStat > defStat)) continue;
+      if (target.id === 'hitmonchan' && !(atkStat < defStat)) continue;
+      if (target.id === 'hitmontop' && !(atkStat === defStat)) continue;
+    }
+
+    // Authentic Toxel nature split (Amped vs Low-Key)
+    if (current.id === 'toxel' && mon) {
+      const isAmped = AMPED_TOXTRICITY_NATURES.has(mon.nature);
+      if (target.id === 'toxtricity' && !isAmped) continue;
+      if (target.id === 'toxtricitylowkey' && isAmped) continue;
+    }
+
+    const reqLevel = getEffectiveEvoLevel(current, target, mon);
     if (level >= reqLevel) {
       eligible.push(target.id);
     }
@@ -180,7 +313,7 @@ export function getEligibleEvolutionIds(speciesId: string, level: number): strin
 }
 
 export function refreshPendingEvolutions(mon: RogueMonInstance): string[] {
-  const eligible = getEligibleEvolutionIds(mon.speciesId, mon.level);
+  const eligible = getEligibleEvolutionIds(mon.speciesId, mon.level, mon);
   if (eligible.length > 0) {
     mon.pendingEvoSpeciesIds = eligible;
     mon.pendingEvoSpeciesId = eligible[0];
@@ -191,14 +324,39 @@ export function refreshPendingEvolutions(mon: RogueMonInstance): string[] {
   return eligible;
 }
 
+/**
+ * Always re-validates live against `getEligibleEvolutionIds` so stale pre-fix `pendingEvoSpeciesIds`
+ * caches can NEVER trigger item/trade evolutions without their required item!
+ */
 export function getMonPendingEvoIds(mon: RogueMonInstance): string[] {
-  if (Array.isArray(mon.pendingEvoSpeciesIds) && mon.pendingEvoSpeciesIds.length > 0) {
-    return mon.pendingEvoSpeciesIds.filter(isSimBattleSpecies);
-  }
-  if (mon.pendingEvoSpeciesId && isSimBattleSpecies(mon.pendingEvoSpeciesId)) {
-    return [mon.pendingEvoSpeciesId];
-  }
-  return getEligibleEvolutionIds(mon.speciesId, mon.level);
+  if (mon.currentHp <= 0) return [];
+  return getEligibleEvolutionIds(mon.speciesId, mon.level, mon);
+}
+
+/**
+ * Authentic GBA CreateShedinja (src/evolution_scene.c:556-602):
+ * Clones a Nincada evolving into Ninjask into a 1-HP Shedinja when an empty party slot is available.
+ */
+export function createShedinjaClone(sourceNincada: RogueMonInstance): RogueMonInstance | null {
+  const shed = Dex.species.get('shedinja');
+  if (!shed.exists || !isSimBattleSpecies('shedinja')) return null;
+  return {
+    ...structuredClone(sourceNincada),
+    uid: `shed_${sourceNincada.uid}_${Date.now().toString(36).slice(-4)}`,
+    speciesId: shed.id,
+    dexNum: shed.num,
+    name: shed.name,
+    types: [...shed.types],
+    ability: shed.abilities[0] || 'Wonder Guard',
+    abilitySlot: '0',
+    maxHp: 1,
+    currentHp: 1,
+    status: '',
+    item: '',
+    pendingEvoSpeciesId: undefined,
+    pendingEvoSpeciesIds: undefined,
+    pendingLearnMoves: undefined,
+  };
 }
 
 export function getMoveLearnPreview(moveId: string): MoveLearnPreview | null {
@@ -410,11 +568,12 @@ export function applyExpGain(
  */
 export function getItemEvolutionsForMon(speciesId: string): Array<{ targetSpeciesId: string; itemId: string }> {
   const current = Dex.species.get(speciesId);
-  if (!current.exists || !current.evos || current.evos.length === 0) {
+  const rawEvos = current.exists ? getRawEvolutionNames(current) : [];
+  if (!current.exists || rawEvos.length === 0) {
     return [];
   }
   const out: Array<{ targetSpeciesId: string; itemId: string }> = [];
-  for (const evoName of current.evos) {
+  for (const evoName of rawEvos) {
     const target = Dex.species.get(evoName);
     if (!target.exists || (target.isNonstandard && target.isNonstandard !== 'Past')) continue;
     if (!isSimBattleSpecies(target.id)) continue;
@@ -442,11 +601,12 @@ export function getItemEvolutionIds(speciesId: string, evoItemId?: string): stri
  */
 export function getDirectEvolutionIds(speciesId: string): string[] {
   const current = Dex.species.get(speciesId);
-  if (!current.exists || !current.evos || current.evos.length === 0) {
+  const rawEvos = current.exists ? getRawEvolutionNames(current) : [];
+  if (!current.exists || rawEvos.length === 0) {
     return [];
   }
   const out: string[] = [];
-  for (const evoName of current.evos) {
+  for (const evoName of rawEvos) {
     const target = Dex.species.get(evoName);
     if (!target.exists || (target.isNonstandard && target.isNonstandard !== 'Past')) continue;
     if (!isSimBattleSpecies(target.id)) continue;
@@ -486,12 +646,16 @@ export function evolveRogueMon(
 
   // Preserve original ability slot (0 / 1 / H) across evolution instead of wiping Hidden Ability
   let nextAbility = target.abilities[0] || mon.ability;
+  let resolvedSlot: '0' | '1' | 'H' = mon.abilitySlot ?? '0';
   if (prevSpecies.exists) {
     const prevSlot = (['0', '1', 'H', 'S'] as const).find(
       (k) => prevSpecies.abilities[k] && prevSpecies.abilities[k] === mon.ability
     );
-    if (prevSlot && target.abilities[prevSlot]) {
-      nextAbility = target.abilities[prevSlot]!;
+    if (prevSlot === '0' || prevSlot === '1' || prevSlot === 'H') {
+      resolvedSlot = prevSlot;
+    }
+    if (resolvedSlot && target.abilities[resolvedSlot]) {
+      nextAbility = target.abilities[resolvedSlot]!;
     } else if (prevSlot === 'H' && target.abilities.H) {
       nextAbility = target.abilities.H;
     }
@@ -502,9 +666,10 @@ export function evolveRogueMon(
   mon.name = target.name;
   mon.types = [...target.types];
   mon.ability = nextAbility;
+  mon.abilitySlot = resolvedSlot;
   mon.maxHp = newMaxHp;
   if (mon.currentHp > 0) {
-    mon.currentHp = Math.min(newMaxHp, mon.currentHp + Math.max(1, newMaxHp - oldMaxHp));
+    mon.currentHp = Math.min(newMaxHp, mon.currentHp + Math.max(0, newMaxHp - oldMaxHp));
   }
 
   // Check newly available signature / STAB moves upon evolution;
@@ -540,19 +705,31 @@ export function changeRogueMonForm(mon: RogueMonInstance, targetSpeciesId: strin
   const target = Dex.species.get(targetSpeciesId);
   if (!target.exists || !isSimBattleSpecies(target.id)) return false;
 
+  const prevSpecies = Dex.species.get(mon.speciesId);
+  let savedSlot: '0' | '1' | 'H' | undefined = mon.abilitySlot;
+  if (!savedSlot && prevSpecies.exists) {
+    const matched = (['0', '1', 'H'] as const).find(
+      (k) => prevSpecies.abilities[k] && prevSpecies.abilities[k] === mon.ability
+    );
+    if (matched) savedSlot = matched;
+  }
+
   const oldMaxHp = mon.maxHp;
   const newMaxHp = calcMaxHp(target.baseStats.hp, mon.ivs.hp, mon.evs.hp, mon.level);
   mon.speciesId = target.id;
   mon.dexNum = target.num;
   mon.name = target.name;
   mon.types = [...target.types];
-  mon.ability = target.abilities[0] || mon.ability;
+  if (savedSlot) mon.abilitySlot = savedSlot;
+  mon.ability =
+    (savedSlot && target.abilities[savedSlot]) || target.abilities[0] || mon.ability;
   mon.maxHp = newMaxHp;
   if (mon.currentHp > 0) {
     const ratio = oldMaxHp > 0 ? mon.currentHp / oldMaxHp : 1;
     mon.currentHp = Math.max(1, Math.min(newMaxHp, Math.round(newMaxHp * ratio)));
   }
-  // Rotom form signature move grant (authentic mainline/GBA)
+
+  // Authentic Rotom appliance signature move replacement (never stack multiple appliance moves!)
   const rotomMoveByForm: Record<string, string> = {
     rotomheat: 'overheat',
     rotomwash: 'hydropump',
@@ -560,12 +737,24 @@ export function changeRogueMonForm(mon: RogueMonInstance, targetSpeciesId: strin
     rotomfan: 'airslash',
     rotommow: 'leafstorm',
   };
-  const sigMove = rotomMoveByForm[target.id];
-  if (sigMove && !mon.moves.some((m) => m.id === sigMove)) {
-    const slot = makeMoveSlot(sigMove);
-    if (slot) {
-      if (mon.moves.length < 4) mon.moves.push(slot);
-      else mon.moves[3] = slot;
+  const allRotomSigMoves = new Set(Object.values(rotomMoveByForm));
+  if (target.id.startsWith('rotom')) {
+    const sigMove = rotomMoveByForm[target.id];
+    const existingSigIdx = mon.moves.findIndex((m) => allRotomSigMoves.has(m.id));
+    if (sigMove) {
+      const slot = makeMoveSlot(sigMove);
+      if (slot && !mon.moves.some((m) => m.id === sigMove)) {
+        if (existingSigIdx >= 0) {
+          mon.moves[existingSigIdx] = slot;
+        } else if (mon.moves.length < 4) {
+          mon.moves.push(slot);
+        } else {
+          mon.moves[3] = slot;
+        }
+      }
+    } else if (existingSigIdx >= 0 && mon.moves.length > 1) {
+      // Returning to base Rotom strips the old appliance move
+      mon.moves.splice(existingSigIdx, 1);
     }
   }
   return true;

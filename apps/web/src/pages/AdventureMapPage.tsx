@@ -84,7 +84,7 @@ import { InitialStarterModal } from '../components/InitialStarterModal';
 import { ItemSprite } from '../components/ItemSprite';
 import { PartnerCultivationSheet, type CultivationTab } from '../components/PartnerCultivationSheet';
 import { PartyMonCard } from '../components/PartyMonCard';
-import { PartyPrepDrawer } from '../components/PartyPrepDrawer';
+import { PartyPrepDrawer, type PrepTab } from '../components/PartyPrepDrawer';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ReststopServicesModal } from '../components/ReststopServicesModal';
 import { RouteExploreView } from '../components/RouteExploreView';
@@ -226,8 +226,32 @@ export function AdventureMapPage({
 
     onTopBarStatusChange?.(region, balls, meta);
   }, [run, activeNodeData, onTopBarStatusChange]);
-  const [prepDrawerOpen, setPrepDrawerOpen] = useState(false);
+  const [prepTarget, setPrepTarget] = useState<{ monUid?: string; tab?: PrepTab } | null>(null);
+  const prepDrawerOpen = Boolean(prepTarget);
+  const openPrep = (monUid?: string, tab?: PrepTab) => setPrepTarget({ monUid, tab });
+  const closePrep = () => setPrepTarget(null);
   const [confirmAbandon, setConfirmAbandon] = useState(false);
+
+  const handleQuickSetLead = async (fromIndex: number) => {
+    if (!profile || !run || fromIndex <= 0 || busyNodeAction) return;
+    const mon = run.party[fromIndex];
+    if (!mon || mon.currentHp <= 0) return;
+    setBusyNodeAction(true);
+    try {
+      const res = await fetch(`/api/runs/${profile.id}/reorder-party`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fromIndex, toIndex: 0 }),
+      });
+      const data = (await res.json()) as { run?: RunState };
+      if (res.ok && data.run) {
+        battleAudio.playHeal();
+        setRun(data.run);
+      }
+    } finally {
+      setBusyNodeAction(false);
+    }
+  };
   const [daycareTargetUid, setDaycareTargetUid] = useState<string>('');
   const [quizFeedback, setQuizFeedback] = useState<string | null>(null);
 
@@ -237,7 +261,7 @@ export function AdventureMapPage({
     setSelectableNodeIds([]);
     setActiveNodeData(null);
     setSelectedNode(null);
-    setPrepDrawerOpen(false);
+    closePrep();
     setEmbarkStep(null);
     if (!profile) return;
     let cancelled = false;
@@ -917,15 +941,16 @@ export function AdventureMapPage({
   // 0. Active Route Exploration Hub (Multi-Wild + Route Trainers + Ground Loot + Berry + Randoman)
   if (run && activeNodeData?.routeExplore) {
     return (
-      <div className="relative h-full">
+      <div key="view-route" className="relative h-full">
         <RouteExploreView
           profileId={profile?.id ?? ''}
           run={run}
           nodeId={activeNodeData.node.id}
           routeData={activeNodeData.routeExplore}
+          caughtSpeciesIds={profile?.safariSpeciesIds}
           onRunUpdated={setRun}
           onSyncSubStep={handleSyncRouteStep}
-          onOpenPrep={() => setPrepDrawerOpen(true)}
+          onOpenPrep={() => openPrep()}
           onLeaveRoute={() =>
             submitNodeCompletion({
               nodeId: activeNodeData.node.id,
@@ -940,8 +965,12 @@ export function AdventureMapPage({
           <PartyPrepDrawer
             profileId={profile.id}
             run={run}
+            initialMonUid={prepTarget?.monUid}
+            initialTab={prepTarget?.tab}
             onRunUpdated={setRun}
-            onClose={() => setPrepDrawerOpen(false)}
+            onUseFlask={handleUseFlaskGlobal}
+            flaskBusy={busyNodeAction}
+            onClose={closePrep}
           />
         )}
       </div>
@@ -951,21 +980,25 @@ export function AdventureMapPage({
   // 0b. Active Hideout Raid (Grunt -> Supply Box -> Team Boss)
   if (run && activeNodeData?.hideoutRaid) {
     return (
-      <div className="relative h-full">
+      <div key="view-hideout" className="relative h-full">
         <HideoutRaidView
           run={run}
           nodeId={activeNodeData.node.id}
           raidData={activeNodeData.hideoutRaid}
           onSyncSubStep={handleSyncRouteStep}
-          onOpenPrep={() => setPrepDrawerOpen(true)}
+          onOpenPrep={() => openPrep()}
           onFinishBoss={handleBattleFinish}
         />
         {prepDrawerOpen && profile && (
           <PartyPrepDrawer
             profileId={profile.id}
             run={run}
+            initialMonUid={prepTarget?.monUid}
+            initialTab={prepTarget?.tab}
             onRunUpdated={setRun}
-            onClose={() => setPrepDrawerOpen(false)}
+            onUseFlask={handleUseFlaskGlobal}
+            flaskBusy={busyNodeAction}
+            onClose={closePrep}
           />
         )}
       </div>
@@ -976,6 +1009,7 @@ export function AdventureMapPage({
   if (run && activeNodeData?.catchingContest) {
     return (
       <CatchingContestView
+        key="view-contest"
         run={run}
         contestData={activeNodeData.catchingContest}
         onFinishContest={(payload) =>
@@ -991,14 +1025,14 @@ export function AdventureMapPage({
   // 0d. Active Honey Tree View (Attracted Wild Mon + Pokéblock Bait)
   if (run && activeNodeData?.honeyTree) {
     return (
-      <div className="relative h-full">
+      <div key="view-honey" className="relative h-full">
         <HoneyTreeView
           profileId={profile?.id ?? ''}
           run={run}
           nodeId={activeNodeData.node.id}
           honeyTree={activeNodeData.honeyTree}
           onRunUpdated={setRun}
-          onOpenPrep={() => setPrepDrawerOpen(true)}
+          onOpenPrep={() => openPrep()}
           onFinishEncounter={handleBattleFinish}
           onLeaveTree={() =>
             submitNodeCompletion({
@@ -1014,8 +1048,12 @@ export function AdventureMapPage({
           <PartyPrepDrawer
             profileId={profile.id}
             run={run}
+            initialMonUid={prepTarget?.monUid}
+            initialTab={prepTarget?.tab}
             onRunUpdated={setRun}
-            onClose={() => setPrepDrawerOpen(false)}
+            onUseFlask={handleUseFlaskGlobal}
+            flaskBusy={busyNodeAction}
+            onClose={closePrep}
           />
         )}
       </div>
@@ -1036,8 +1074,8 @@ export function AdventureMapPage({
     if (rType === 'BOSS' && !encounterConfirmed) {
       const stageBadge = formatSubTypeZh(activeNodeData.node.subType) || `第${run.stage + 1}关`;
       return (
-        <div className="relative flex h-full flex-col justify-between gap-2.5 p-3 text-[var(--wf-ink)]">
-          <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto">
+        <div key="view-boss-foyer" className="relative flex h-full flex-col justify-between gap-2.5 p-3 text-[var(--wf-ink)]">
+          <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto">
             <div className="wf-panel flex items-center gap-3 p-3.5">
               <TrainerAvatar sprite={enc.trainerSprite} alt={enc.enemyName} variant="boss" className="h-16 w-16 shrink-0 rounded-2xl" />
               <div className="min-w-0 flex-1">
@@ -1088,7 +1126,7 @@ export function AdventureMapPage({
               </button>
               <button
                 type="button"
-                onClick={() => setPrepDrawerOpen(true)}
+                onClick={() => openPrep()}
                 className="wf-btn wf-btn-slate h-12 flex-col gap-0.5 text-[11px]"
               >
                 <Shield className="h-4 w-4 text-[#e0760c]" />
@@ -1096,28 +1134,42 @@ export function AdventureMapPage({
               </button>
             </div>
 
-            {/* Party Status Overview */}
+            {/* Interactive Party Overview (1-Tap Lead Swap or Open Mon Prep!) */}
             <div className="grid grid-cols-2 gap-2">
-              {run.party.map((m, idx) => (
-                <PartyMonCard
-                  key={m.uid}
-                  speciesId={m.speciesId}
-                  name={m.name}
-                  dexNum={m.dexNum}
-                  shiny={m.shiny}
-                  level={m.level}
-                  hp={m.currentHp}
-                  maxHp={m.maxHp}
-                  highlighted={idx === 0}
-                  fainted={m.currentHp <= 0}
-                  disabled
-                  badge={
-                    idx === 0 ? (
-                      <span className="font-sans font-bold text-emerald-600">★ 首发</span>
-                    ) : null
-                  }
-                />
-              ))}
+              {run.party.map((m, idx) => {
+                const isLead = idx === 0;
+                const fainted = m.currentHp <= 0;
+                return (
+                  <PartyMonCard
+                    key={m.uid}
+                    speciesId={m.speciesId}
+                    name={m.name}
+                    dexNum={m.dexNum}
+                    shiny={m.shiny}
+                    level={m.level}
+                    hp={m.currentHp}
+                    maxHp={m.maxHp}
+                    item={m.item}
+                    status={m.status}
+                    highlighted={isLead}
+                    fainted={fainted}
+                    disabled={busyNodeAction || (!isLead && fainted)}
+                    onClick={() => {
+                      if (isLead) openPrep(m.uid, 'moves');
+                      else void handleQuickSetLead(idx);
+                    }}
+                    badge={
+                      isLead ? (
+                        <span className="font-sans font-bold text-emerald-600">★ 首发·整备</span>
+                      ) : fainted ? (
+                        <span className="font-sans font-bold text-rose-500">濒死</span>
+                      ) : (
+                        <span className="font-sans text-[9px] text-[#0284c7]">点换首发</span>
+                      )
+                    }
+                  />
+                );
+              })}
             </div>
           </div>
 
@@ -1134,8 +1186,12 @@ export function AdventureMapPage({
             <PartyPrepDrawer
               profileId={profile.id}
               run={run}
+              initialMonUid={prepTarget?.monUid}
+              initialTab={prepTarget?.tab}
               onRunUpdated={setRun}
-              onClose={() => setPrepDrawerOpen(false)}
+              onUseFlask={handleUseFlaskGlobal}
+              flaskBusy={busyNodeAction}
+              onClose={closePrep}
             />
           )}
         </div>
@@ -1150,8 +1206,8 @@ export function AdventureMapPage({
         { id: 'iv_boost', title: '特训', reward: '2 项个体 31 + ₽300', itemKey: 'bottle-cap' },
       ];
       return (
-        <div className="flex h-full flex-col justify-between gap-3 p-3 text-[var(--wf-ink)]">
-          <div className="flex flex-col gap-2.5">
+        <div key="view-sim-foyer" className="flex h-full flex-col justify-between gap-3 p-3 text-[var(--wf-ink)]">
+          <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto">
             <div className="wf-panel flex items-center justify-between gap-2 p-3.5">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
@@ -1220,8 +1276,8 @@ export function AdventureMapPage({
       const leadDex = leadEnemy ? getDexSpeciesById(leadEnemy.speciesId) : undefined;
       const isLegend = rType === 'LEGENDARY';
       return (
-        <div className="relative flex h-full flex-col justify-between gap-3 p-3 text-[var(--wf-ink)]">
-          <div className="flex flex-col gap-2.5">
+        <div key="view-legend-foyer" className="relative flex h-full flex-col justify-between gap-3 p-3 text-[var(--wf-ink)]">
+          <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto">
             <div
               className={`wf-panel p-4 text-center ${
                 isLegend ? '!border-[#f59e0b]' : '!border-[#1fc3b3]'
@@ -1271,7 +1327,7 @@ export function AdventureMapPage({
               )}
               <button
                 type="button"
-                onClick={() => setPrepDrawerOpen(true)}
+                onClick={() => openPrep()}
                 className="wf-btn wf-btn-slate h-10 gap-1.5 text-xs"
               >
                 <Shield className="h-4 w-4 text-[#14998c]" />
@@ -1309,8 +1365,12 @@ export function AdventureMapPage({
             <PartyPrepDrawer
               profileId={profile.id}
               run={run}
+              initialMonUid={prepTarget?.monUid}
+              initialTab={prepTarget?.tab}
               onRunUpdated={setRun}
-              onClose={() => setPrepDrawerOpen(false)}
+              onUseFlask={handleUseFlaskGlobal}
+              flaskBusy={busyNodeAction}
+              onClose={closePrep}
             />
           )}
         </div>
@@ -1319,6 +1379,7 @@ export function AdventureMapPage({
 
     return (
       <BattleArena
+        key={`view-battle-${activeNodeData.node.id}`}
         roomType={activeNodeData.node.roomType}
         initialParty={enc.rentalParty ?? run.party}
         enemyTeam={enc.enemyTeam}
@@ -1331,6 +1392,7 @@ export function AdventureMapPage({
           stage: run.stage,
           difficulty: run.difficulty,
           speciesCatchCounts: run.speciesCatchCounts,
+          caughtSpeciesIds: profile?.safariSpeciesIds,
           overLevel: Boolean(run.configLab?.overLevel),
           evGain: run.configLab?.evGain ?? true,
           doubles: enc.doubles,
@@ -1360,6 +1422,7 @@ export function AdventureMapPage({
     const pendingEvos = everstoneBlocked
       ? []
       : run.party
+          .filter((m) => m.currentHp > 0)
           .map((m) => ({ mon: m, targets: getMonPendingEvoIds(m) }))
           .filter((x) => x.targets.length > 0);
     const pendingMoves = run.party
@@ -1392,8 +1455,8 @@ export function AdventureMapPage({
           : '教学/快递';
 
     return (
-      <div className="flex h-full flex-col text-[var(--wf-ink)]">
-        <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto p-3">
+      <div key="view-reststop" className="flex h-full flex-col text-[var(--wf-ink)]">
+        <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
           {/* Compact Reststop Header & Quick Action Strip (Single .wf-panel, zero nested boxes) */}
           <div className="wf-panel p-3">
             <div className="flex items-center justify-between gap-2">
@@ -1422,7 +1485,7 @@ export function AdventureMapPage({
               {profile && (
                 <button
                   type="button"
-                  onClick={() => setPrepDrawerOpen(true)}
+                  onClick={() => openPrep()}
                   className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1 text-[11px]"
                 >
                   整备
@@ -1485,7 +1548,7 @@ export function AdventureMapPage({
             </button>
           )}
 
-          {/* Slim Target Mon Picker (Only for Daycare / Training items) */}
+          {/* Slim Target Mon Picker with Nature & Tera Context (Prevents Accidental Mint Overwrite) */}
           {hasDaycareItems && (
             <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto py-0.5">
               {run.party.map((m) => (
@@ -1493,7 +1556,7 @@ export function AdventureMapPage({
                   key={m.uid}
                   type="button"
                   onClick={() => setDaycareTargetUid(m.uid)}
-                  className={`flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-black transition ${
+                  className={`flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[10.5px] font-black transition ${
                     selectedDaycareUid === m.uid
                       ? 'wf-keep-white bg-[#1fc3b3] text-white shadow-xs'
                       : 'bg-[var(--wf-bg-panel)] text-[var(--wf-ink-muted)]'
@@ -1501,6 +1564,8 @@ export function AdventureMapPage({
                 >
                   <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} variant="gen5" className="h-5 w-5" />
                   <span>{getSpeciesZh(m.speciesId, m.name)}</span>
+                  <span className="opacity-80">·{getNatureZh(m.nature)}</span>
+                  {m.teraType && <span className="opacity-80">·太{getTypeZh(m.teraType)}</span>}
                 </button>
               ))}
             </div>
@@ -1686,8 +1751,12 @@ export function AdventureMapPage({
           <PartyPrepDrawer
             profileId={profile.id}
             run={run}
+            initialMonUid={prepTarget?.monUid}
+            initialTab={prepTarget?.tab}
             onRunUpdated={setRun}
-            onClose={() => setPrepDrawerOpen(false)}
+            onUseFlask={handleUseFlaskGlobal}
+            flaskBusy={busyNodeAction}
+            onClose={closePrep}
           />
         )}
         {reststopServicesOpen && profile && (
@@ -1945,22 +2014,31 @@ export function AdventureMapPage({
             : activeNodeData.eventTitle || '特殊节点';
 
     return (
-      <div className="relative flex h-full flex-col justify-between gap-3 overflow-y-auto p-3 text-[var(--wf-ink)]">
+      <div key="view-event" className="relative flex h-full flex-col justify-between gap-3 overflow-y-auto p-3 text-[var(--wf-ink)]">
         <div className="flex flex-col gap-2.5">
           {/* Compact Single-Line Event Header (Zero duplicate eyebrow+title, zero prose) */}
           <div className="wf-panel flex items-center justify-between gap-2 px-3.5 py-2.5">
             <h2 className="text-sm font-black text-[var(--wf-ink)]">{headerTitle}</h2>
-            <span className="font-pixel-num text-xs font-black text-[#e0760c]">
-              {labOffers
-                ? '3 选 1'
-                : darkDealOffers
-                  ? '护符 ↔ 诅咒'
-                  : scout
-                    ? `₽${run.money}`
-                    : shrineContract
-                      ? '圣灰契约'
-                      : ''}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="font-pixel-num text-xs font-black text-[#e0760c]">
+                {labOffers
+                  ? '3 选 1'
+                  : darkDealOffers
+                    ? '护符 ↔ 诅咒'
+                    : scout
+                      ? `₽${run.money}`
+                      : shrineContract
+                        ? '圣灰契约'
+                        : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => openPrep()}
+                className="wf-btn wf-btn-slate h-7 !rounded-lg px-2 text-[10.5px]"
+              >
+                整备
+              </button>
+            </div>
           </div>
 
           {quizFeedback && (
@@ -2245,6 +2323,8 @@ export function AdventureMapPage({
                     level={m.level}
                     hp={m.currentHp}
                     maxHp={m.maxHp}
+                    item={m.item}
+                    status={m.status}
                     onClick={() => handleAdoptLabMon(pendingLabAdopt, m.uid)}
                     badge={<span className="font-sans text-[10px] font-bold text-[#14998c]">替换</span>}
                   />
@@ -2252,6 +2332,19 @@ export function AdventureMapPage({
               </div>
             </div>
           </div>
+        )}
+
+        {prepDrawerOpen && profile && (
+          <PartyPrepDrawer
+            profileId={profile.id}
+            run={run}
+            initialMonUid={prepTarget?.monUid}
+            initialTab={prepTarget?.tab}
+            onRunUpdated={setRun}
+            onUseFlask={handleUseFlaskGlobal}
+            flaskBusy={busyNodeAction}
+            onClose={closePrep}
+          />
         )}
       </div>
     );
@@ -2262,7 +2355,7 @@ export function AdventureMapPage({
     const isWin = run.status === 'VICTORY';
     const settlement = run.settlement;
     return (
-      <div className="flex h-full flex-col justify-between gap-3 overflow-y-auto p-3 text-[var(--wf-ink)]">
+      <div key="view-summary" className="flex h-full flex-col justify-between gap-3 overflow-y-auto p-3 text-[var(--wf-ink)]">
         <div className="wf-panel flex flex-col gap-3 p-4 text-center">
           <div className="flex flex-col items-center">
             {isWin ? (
@@ -2358,19 +2451,20 @@ export function AdventureMapPage({
             <div className="flex flex-col gap-1.5 border-t border-[var(--wf-border-card)] pt-3 text-left">
               <div className="text-[11px] font-black text-[var(--wf-ink-muted)]">战史快照</div>
               <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
-                {run.partySnapshots.map((snap) => (
+                {run.partySnapshots.map((snap, snapIdx) => (
                   <div
-                    key={`${snap.stage}-${snap.labelZh}`}
-                    className="flex shrink-0 flex-col gap-1 rounded-xl bg-[var(--wf-bg-card)] px-2.5 py-1.5"
+                    key={`${snapIdx}-${snap.stage}-${snap.labelZh}`}
+                    className="flex shrink-0 flex-col gap-1 overflow-hidden rounded-xl bg-[var(--wf-bg-card)] px-2.5 py-1.5"
                   >
                     <span className="text-[10px] font-black text-[#14998c]">{snap.labelZh}</span>
                     <div className="flex items-center gap-1">
                       {snap.speciesIds.map((spId, idx) => (
                         <PokemonSprite
-                          key={`${spId}-${idx}`}
+                          key={`${snapIdx}-${spId}-${idx}`}
                           speciesId={spId}
+                          dexNum={getDexSpeciesById(spId)?.num || undefined}
                           variant="gen5"
-                          className="h-6 w-6 object-contain"
+                          className="h-6 w-6 shrink-0 object-contain"
                         />
                       ))}
                     </div>
@@ -2463,9 +2557,9 @@ export function AdventureMapPage({
       (hasHubUpgrade(profile?.hubUpgrades, 'town_square_school') ? 1 : 0);
 
     return (
-      <div className="relative flex h-full flex-col text-[var(--wf-ink)]">
-        {/* Scrollable Departure Gate Content */}
-        <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto px-3 pb-4 pt-2.5">
+      <div key="view-departure" className="relative flex h-full flex-col text-[var(--wf-ink)]">
+        {/* Scrollable Departure Gate Content (block scroll container prevents flexbox child crushing on short screens) */}
+        <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 pb-4 pt-2.5">
           {/* Compact Campaign Banner with Town shortcut (Rules trigger lives directly on the Rules card below) */}
           <WfBanner
             title={effectiveCampaign.nameZh}
@@ -2623,36 +2717,6 @@ export function AdventureMapPage({
                         )}
                       </div>
                     </div>
-                  </div>
-                )}
-
-                {/* Quick Partner Strip (Flat borderless chips, separated by clean divider) */}
-                {starterPool.length > 1 && (
-                  <div className="no-scrollbar relative z-10 mt-2.5 flex gap-1.5 overflow-x-auto border-t border-[var(--wf-border-card)] pt-2.5">
-                    {starterPool.slice(0, 6).map((sp) => {
-                      const active = selectedStarterMeta?.id === sp.id;
-                      return (
-                        <button
-                          key={sp.id}
-                          type="button"
-                          onClick={() => void handleSelectOwnedSlot('starter', sp.id)}
-                          className={`flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-black transition ${
-                            active
-                              ? 'bg-[#e6faf7] text-[#127a70] ring-1 ring-[#1fc3b3]'
-                              : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
-                          }`}
-                        >
-                          <PokemonSprite
-                            speciesId={sp.id}
-                            dexNum={sp.dexNum || undefined}
-                            shiny={sp.shiny}
-                            variant="sky-gen9"
-                            className="h-6 w-6"
-                          />
-                          <span>{sp.zhName}</span>
-                        </button>
-                      );
-                    })}
                   </div>
                 )}
 
@@ -3778,7 +3842,7 @@ export function AdventureMapPage({
             : '最终冠军';
 
   return (
-    <div className="relative h-full">
+    <div key="view-map" className="relative h-full">
       <AdventurePathMap
         run={run}
         selectableNodeIds={selectableNodeIds}
@@ -3788,7 +3852,9 @@ export function AdventureMapPage({
         loading={loading}
         busyNodeAction={busyNodeAction}
         onUseFlask={handleUseFlaskGlobal}
-        onOpenPrep={() => profile && setPrepDrawerOpen(true)}
+        onOpenPrep={() => profile && openPrep()}
+        onOpenPrepForMon={(uid, tab) => profile && openPrep(uid, tab)}
+        onQuickSetLead={(idx) => void handleQuickSetLead(idx)}
         onRequestAbandon={() => setConfirmAbandon(true)}
         fallenNotice={fallenNotice}
         onDismissFallenNotice={() => setFallenNotice([])}
@@ -3828,8 +3894,12 @@ export function AdventureMapPage({
         <PartyPrepDrawer
           profileId={profile.id}
           run={run}
+          initialMonUid={prepTarget?.monUid}
+          initialTab={prepTarget?.tab}
           onRunUpdated={setRun}
-          onClose={() => setPrepDrawerOpen(false)}
+          onUseFlask={handleUseFlaskGlobal}
+          flaskBusy={busyNodeAction}
+          onClose={closePrep}
         />
       )}
     </div>

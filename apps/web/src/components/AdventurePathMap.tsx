@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getSpeciesZh, getTypeZh } from '@rogue/assets';
 import { getMaxPartySize } from '@rogue/core';
 import type { AdventureNode, FallenMonRecord, RoomType, RunState } from '@rogue/shared';
@@ -254,6 +254,8 @@ interface AdventurePathMapProps {
   busyNodeAction: boolean;
   onUseFlask: () => void;
   onOpenPrep: () => void;
+  onOpenPrepForMon?: (monUid: string, tab?: 'moves' | 'items' | 'heals' | 'stats') => void;
+  onQuickSetLead?: (index: number) => void;
   onRequestAbandon: () => void;
   fallenNotice: FallenMonRecord[];
   onDismissFallenNotice: () => void;
@@ -269,11 +271,14 @@ export function AdventurePathMap({
   busyNodeAction,
   onUseFlask,
   onOpenPrep,
+  onOpenPrepForMon,
+  onQuickSetLead,
   onRequestAbandon,
   fallenNotice,
   onDismissFallenNotice,
 }: AdventurePathMapProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [quickSlotUid, setQuickSlotUid] = useState<string | null>(null);
 
   const stageLabel =
     (run.victoryLapCount ?? 0) > 0
@@ -545,70 +550,158 @@ export function AdventurePathMap({
         </div>
       </div>
 
-      {/* 2. Visual 6-Slot Party Strip with Sprites, Levels & HP Bars */}
-      <div
-        onClick={onOpenPrep}
-        className="grid shrink-0 cursor-pointer grid-cols-6 gap-1 border-b border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2 py-1.5"
-        title="点击打开队伍整备"
-      >
-        {Array.from({ length: 6 }, (_, i) => {
-          if (i >= maxParty) {
-            return (
-              <div
-                key={i}
-                className="flex h-[54px] flex-col items-center justify-center rounded-xl border border-dashed border-[#fda4af] bg-[#fff1f2]/70 text-[9px] font-black text-[#e11d48]"
-              >
-                <Lock className="h-3 w-3" />
-                <span>锁定</span>
-              </div>
-            );
-          }
-          const m = run.party[i];
-          if (!m) {
-            return (
-              <div
-                key={i}
-                className="flex h-[54px] items-center justify-center rounded-xl border border-dashed border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)]/50 text-[10px] font-bold text-[var(--wf-ink-muted)]"
-              >
-                空
-              </div>
-            );
-          }
-          const pct = Math.max(0, Math.min(100, (m.currentHp / Math.max(1, m.maxHp)) * 100));
-          const hpColor = pct > 50 ? 'bg-[#22c55e]' : pct > 22 ? 'bg-[#f59e0b]' : 'bg-[#ef4444]';
-          return (
-            <div
-              key={m.uid}
-              className="wf-card relative flex h-[54px] flex-col items-center justify-between overflow-hidden px-1 py-0.5"
-            >
-              {m.shiny && (
-                <span className="absolute left-0.5 top-0 text-[8px] font-black text-[#f59e0b]">★</span>
-              )}
-              {(m.item || m.status) && (
-                <span
-                  className={`absolute right-1 top-1 h-1.5 w-1.5 rounded-full ${
-                    m.status ? 'bg-[#ef4444]' : 'bg-[#f59e0b]'
-                  }`}
-                />
-              )}
-              <PokemonSprite
-                speciesId={m.speciesId}
-                dexNum={m.dexNum}
-                shiny={m.shiny}
-                variant="sky-gen9"
-                className="h-9 w-9 object-contain"
-              />
-              <div className="flex w-full items-center gap-0.5">
-                <span className="font-pixel-num shrink-0 text-[8px] font-black leading-none text-[var(--wf-ink-muted)]">
-                  {m.level}
-                </span>
-                <div className="h-1 flex-1 overflow-hidden rounded-full bg-[#e2e8f0]">
-                  <div className={`h-full transition-all ${hpColor}`} style={{ width: `${pct}%` }} />
+      {/* 2. Interactive 6-Slot Party Strip (Direct 1-Tap Slot Select -> Instant Lead Swap or Jump to Mon Tab) */}
+      <div className="shrink-0 border-b border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2 py-1.5">
+        <div className="grid grid-cols-6 gap-1">
+          {Array.from({ length: 6 }, (_, i) => {
+            if (i >= maxParty) {
+              return (
+                <div
+                  key={i}
+                  className="flex h-[54px] flex-col items-center justify-center rounded-xl border border-dashed border-[#fda4af] bg-[#fff1f2]/70 text-[9px] font-black text-[#e11d48]"
+                >
+                  <Lock className="h-3 w-3" />
+                  <span>锁定</span>
                 </div>
+              );
+            }
+            const m = run.party[i];
+            if (!m) {
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={onOpenPrep}
+                  className="flex h-[54px] items-center justify-center rounded-xl border border-dashed border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)]/50 text-[10px] font-bold text-[var(--wf-ink-muted)]"
+                >
+                  空
+                </button>
+              );
+            }
+            const pct = Math.max(0, Math.min(100, (m.currentHp / Math.max(1, m.maxHp)) * 100));
+            const hpColor = pct > 50 ? 'bg-[#22c55e]' : pct > 22 ? 'bg-[#f59e0b]' : 'bg-[#ef4444]';
+            const isSelected = quickSlotUid === m.uid;
+            const isDoubles = run.battleFormat === 'DOUBLES';
+            return (
+              <button
+                key={m.uid}
+                type="button"
+                onClick={() => setQuickSlotUid((prev) => (prev === m.uid ? null : m.uid))}
+                className={`wf-card relative flex h-[54px] flex-col items-center justify-between overflow-hidden px-1 py-0.5 transition active:scale-[0.97] ${
+                  isSelected
+                    ? '!border-[#1fc3b3] ring-2 ring-[#1fc3b3]/40'
+                    : i === 0
+                      ? '!border-[#1fc3b3]/70'
+                      : ''
+                }`}
+              >
+                {i === 0 ? (
+                  <span className="wf-keep-white absolute left-0 top-0 rounded-br bg-[#1fc3b3] px-1 text-[7.5px] font-black leading-tight text-white">
+                    首
+                  </span>
+                ) : isDoubles && i === 1 ? (
+                  <span className="wf-keep-white absolute left-0 top-0 rounded-br bg-[#0284c7] px-1 text-[7.5px] font-black leading-tight text-white">
+                    副
+                  </span>
+                ) : m.shiny ? (
+                  <span className="absolute left-0.5 top-0 text-[8px] font-black text-[#f59e0b]">★</span>
+                ) : null}
+
+                <div className="absolute right-0.5 top-0.5 flex items-center gap-0.5">
+                  {m.status && (
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#ef4444]" />
+                  )}
+                  {m.item && <ItemSprite itemKey={m.item} className="h-3.5 w-3.5" />}
+                </div>
+
+                <PokemonSprite
+                  speciesId={m.speciesId}
+                  dexNum={m.dexNum}
+                  shiny={m.shiny}
+                  variant="sky-gen9"
+                  className={`h-9 w-9 object-contain ${m.currentHp <= 0 ? 'grayscale opacity-60' : ''}`}
+                />
+                <div className="flex w-full items-center gap-0.5">
+                  <span className="font-pixel-num shrink-0 text-[8px] font-black leading-none text-[var(--wf-ink-muted)]">
+                    {m.level}
+                  </span>
+                  <div className="h-1 flex-1 overflow-hidden rounded-full bg-[#e2e8f0]">
+                    <div className={`h-full transition-all ${hpColor}`} style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Inline 1-Row Quick Action Bar for Selected Party Slot (No Modal Needed to Swap Lead!) */}
+        {quickSlotUid && (() => {
+          const slotIdx = run.party.findIndex((m) => m.uid === quickSlotUid);
+          const mon = slotIdx >= 0 ? run.party[slotIdx] : null;
+          if (!mon) return null;
+          return (
+            <div className="mt-1.5 flex items-center justify-between gap-1.5 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px]">
+              <span className="truncate font-black text-[var(--wf-ink)]">
+                {mon.shiny ? '★' : ''}
+                {getSpeciesZh(mon.speciesId, mon.name)}
+                <span className="font-pixel-num ml-1 font-bold text-[var(--wf-ink-muted)]">
+                  {mon.currentHp}/{mon.maxHp}
+                </span>
+              </span>
+              <div className="flex shrink-0 items-center gap-1">
+                {slotIdx > 0 && mon.currentHp > 0 && onQuickSetLead && (
+                  <button
+                    type="button"
+                    disabled={busyNodeAction}
+                    onClick={() => {
+                      onQuickSetLead(slotIdx);
+                      setQuickSlotUid(null);
+                    }}
+                    className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
+                  >
+                    设为首发
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const uid = mon.uid;
+                    setQuickSlotUid(null);
+                    if (onOpenPrepForMon) onOpenPrepForMon(uid, 'moves');
+                    else onOpenPrep();
+                  }}
+                  className="wf-btn wf-btn-cyan h-6 !rounded-md px-2 text-[10px]"
+                >
+                  配招
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const uid = mon.uid;
+                    setQuickSlotUid(null);
+                    if (onOpenPrepForMon) onOpenPrepForMon(uid, 'items');
+                    else onOpenPrep();
+                  }}
+                  className="wf-btn wf-btn-slate h-6 !rounded-md px-2 text-[10px]"
+                >
+                  携带
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const uid = mon.uid;
+                    setQuickSlotUid(null);
+                    if (onOpenPrepForMon) onOpenPrepForMon(uid, 'stats');
+                    else onOpenPrep();
+                  }}
+                  className="wf-btn wf-btn-emerald h-6 !rounded-md px-2 text-[10px]"
+                >
+                  培养
+                </button>
               </div>
             </div>
           );
-        })}
+        })()}
       </div>
 
       {/* Fallen Mons Notice (Bright High-Contrast) */}

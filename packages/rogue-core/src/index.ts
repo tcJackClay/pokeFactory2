@@ -667,15 +667,15 @@ export function generateStagePath(
 }
 
 /**
- * Authentic Emerald Rogue 2.0 Wild Encounter Chain shiny odds denominator
+ * Balanced Web-Fast Wild Encounter Chain shiny odds denominator
  * (mirrors GetEncounterChainShinyOdds in src/rogue_controller.c:284-302):
- * - Count <= 4: stays at baseOdds (default 100 -> 1/100, or 32 with Shiny Charm)
- * - Count 5..48 (or 5..24 with Shiny Boost): linearly interpolates down to targetOdds = 16 (1/16)
+ * - Count <= 4: stays at baseOdds (100 -> 1.0%, or 50 -> 2.0% with Lab Shiny Research)
+ * - Count 5..48 (or 5..24 with Shiny Research): linearly interpolates down to targetOdds = 16 (1/16 cap)
  */
 export function getWildChainShinyOdds(
   chainCount: number,
   hasShinyBoost = false,
-  baseOdds = hasShinyBoost ? 32 : 100
+  baseOdds = hasShinyBoost ? 50 : 100
 ): number {
   const targetOdds = 16;
   if (chainCount <= 4) return baseOdds;

@@ -88,40 +88,56 @@ export function ReststopServicesModal({
   // Special + Egg Move Tutor & Move Deleter state
   const [selectedMonUid, setSelectedMonUid] = useState<string>(run.party[0]?.uid ?? '');
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number>(0);
+  const [tutorQuery, setTutorQuery] = useState('');
   const activeMon = run.party.find((m) => m.uid === selectedMonUid) ?? run.party[0];
   const priceMult = getShopPriceMultiplier(run.activeCharms, run.activeCurses);
-  const tutorMoves = useMemo(
-    () => (activeMon ? getSpeciesTutorMoves(activeMon) : []),
-    [activeMon]
-  );
+  const tutorMoves = useMemo(() => {
+    const raw = activeMon ? getSpeciesTutorMoves(activeMon) : [];
+    const kw = tutorQuery.trim().toLowerCase();
+    if (!kw) return raw;
+    return raw.filter(
+      (mv) =>
+        getMoveZh(mv.id, mv.name).toLowerCase().includes(kw) ||
+        mv.id.includes(kw) ||
+        getTypeZh(mv.type).includes(kw)
+    );
+  }, [activeMon, tutorQuery]);
 
   // Item Courier state (GBA Rogue_Encounter_DayCare full-catalog order delivered at next Reststop)
   const [courierCat, setCourierCat] = useState<'held_item' | 'evo_item' | 'tm'>('held_item');
+  const [courierQuery, setCourierQuery] = useState('');
   const courierUsed = Boolean(run.courierOrder || run.courierUsedNodes?.includes(nodeId));
   const courierItems = useMemo(() => {
-    if (courierCat === 'evo_item') {
-      return EVO_ITEMS_CATALOG.map((e) => ({
-        key: e.id,
-        nameZh: e.nameZh,
-        descZh: e.descZh,
-        price: Math.max(100, Math.round(e.price * priceMult)),
-      }));
-    }
-    if (courierCat === 'tm') {
-      return TM_CATALOG.map((t) => ({
-        key: t.moveId,
-        nameZh: `${t.nameZh} [TM]`,
-        descZh: t.descZh,
-        price: Math.max(100, Math.round(t.price * priceMult)),
-      }));
-    }
-    return NON_BERRY_HELD_ITEMS.slice(0, 32).map((h) => ({
-      key: h.id,
-      nameZh: h.nameZh,
-      descZh: h.descZh,
-      price: Math.max(100, Math.round(h.price * priceMult)),
-    }));
-  }, [courierCat, priceMult]);
+    const kw = courierQuery.trim().toLowerCase();
+    const raw =
+      courierCat === 'evo_item'
+        ? EVO_ITEMS_CATALOG.map((e) => ({
+            key: e.id,
+            nameZh: e.nameZh,
+            descZh: e.descZh,
+            price: Math.max(100, Math.round(e.price * priceMult)),
+          }))
+        : courierCat === 'tm'
+          ? TM_CATALOG.map((t) => ({
+              key: t.moveId,
+              nameZh: `${t.nameZh} [TM]`,
+              descZh: t.descZh,
+              price: Math.max(100, Math.round(t.price * priceMult)),
+            }))
+          : NON_BERRY_HELD_ITEMS.map((h) => ({
+              key: h.id,
+              nameZh: h.nameZh,
+              descZh: h.descZh,
+              price: Math.max(100, Math.round(h.price * priceMult)),
+            }));
+    if (!kw) return raw;
+    return raw.filter(
+      (it) =>
+        it.nameZh.toLowerCase().includes(kw) ||
+        it.descZh.toLowerCase().includes(kw) ||
+        it.key.includes(kw)
+    );
+  }, [courierCat, priceMult, courierQuery]);
 
   const handleCallDaycare = async (speciesId: string) => {
     if (busy || phoneUsed) return;
@@ -348,12 +364,23 @@ export function ReststopServicesModal({
             <WfSegment
               size="sm"
               value={courierCat}
-              onChange={setCourierCat}
+              onChange={(next) => {
+                setCourierCat(next);
+                setCourierQuery('');
+              }}
               options={[
-                { id: 'held_item', label: '携带物', activeTone: 'gold' },
+                { id: 'held_item', label: `携带物(${NON_BERRY_HELD_ITEMS.length})`, activeTone: 'gold' },
                 { id: 'evo_item', label: '进化石', activeTone: 'emerald' },
                 { id: 'tm', label: '永久TM', activeTone: 'cyan' },
               ]}
+            />
+
+            <input
+              type="search"
+              value={courierQuery}
+              onChange={(e) => setCourierQuery(e.target.value)}
+              placeholder="搜道具名或效果（如 剩饭 / 讲究 / 披带 / 命玉）…"
+              className="h-8 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] outline-none focus:border-[#1fc3b3]"
             />
 
             <div className="divide-y divide-[var(--wf-border-card)] pb-2">
@@ -411,13 +438,17 @@ export function ReststopServicesModal({
 
             {activeMon && (
               <div>
-                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">当前配招（点选替换位 / 右侧忘招）</div>
+                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                  {activeMon.moves.length < 4
+                    ? '当前配招（还有空位将自动追加 / 右侧忘招）'
+                    : '当前配招（点选替换位 / 右侧忘招）'}
+                </div>
                 <div className="mt-1 grid grid-cols-2 gap-1.5">
                   {activeMon.moves.map((mv, idx) => (
                     <div
                       key={mv.id + idx}
                       className={`flex items-center justify-between rounded-lg px-2 py-1 text-[11px] font-black transition ${
-                        selectedSlotIdx === idx
+                        activeMon.moves.length >= 4 && selectedSlotIdx === idx
                           ? 'bg-[#e6faf7] text-[#128a7e] ring-2 ring-[#1fc3b3]'
                           : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
                       }`}
@@ -445,6 +476,14 @@ export function ReststopServicesModal({
                 </div>
               </div>
             )}
+
+            <input
+              type="search"
+              value={tutorQuery}
+              onChange={(e) => setTutorQuery(e.target.value)}
+              placeholder="搜蛋招/教学招式或属性…"
+              className="h-8 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] outline-none focus:border-[#1fc3b3]"
+            />
 
             <div className="divide-y divide-[var(--wf-border-card)] pb-2">
               {tutorMoves.length === 0 ? (

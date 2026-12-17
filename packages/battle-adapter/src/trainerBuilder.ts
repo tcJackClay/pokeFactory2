@@ -676,7 +676,7 @@ export function createRunTrainerPlan(params: {
         ? pickFrom(rivalPool, rng)
         : null;
   const rivalTrainerId = pickedRival?.id ?? 'hoenn_wally';
-  const rivalHasShiny = rng() < 0.08;
+  const rivalHasShiny = rng() < 0.2;
 
   // Authentic GBA rivalEncounterDifficulties[4] (rogue_trainers.c:1171-1193)
   // ROGUE_GYM_MID_DIFFICULTY = 4, ROGUE_ELITE_START_DIFFICULTY = 8
@@ -1003,12 +1003,14 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       const shouldHold =
         (isLeaderFight && (difficulty === 'BRUTAL' || isAce || params.stage >= 8)) ||
         (!isLeaderFight && difficulty === 'BRUTAL' && isAce);
+      const aceShiny = isLeaderFight && isAce && rng() < 0.2;
       return createRogueMon({
         speciesId: sp.id,
         level: Math.min(100, baseLvl + (isAce ? 2 : 0)),
         item: shouldHold ? pickFrom(itemPool, rng) : '',
         nature: useValidNature ? pickOptimalNatureForSpecies(sp, rng) : undefined,
         fixedIv,
+        shiny: aceShiny,
         rng,
       });
     });
@@ -1284,6 +1286,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
   const resolvedSpecialty = specialtyType ?? speciesList[speciesList.length - 1]?.types[0];
   const bossBallId = getAuthenticTrainerPokeballId(resolvedSpecialty);
   const bossBallSlug = getAuthenticTrainerPokeballSlug(resolvedSpecialty);
+  const bossAceShiny = rng() < 0.2;
   const enemyTeam = speciesList.map((sp, idx) => {
     const isAce = idx === speciesList.length - 1;
     const shouldHoldItem =
@@ -1298,6 +1301,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       item: heldItem,
       nature: useValidNature ? pickOptimalNatureForSpecies(sp, rng) : undefined,
       fixedIv,
+      shiny: Boolean(isAce && bossAceShiny),
       pokeball: bossBallId,
       rng,
     });

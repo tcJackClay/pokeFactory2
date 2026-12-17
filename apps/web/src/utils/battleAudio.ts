@@ -61,6 +61,14 @@ class BattleAudioManager {
     this.tone(1046, 0.28, 'triangle', 0.09, 0.34);
   }
 
+  public playShinySparkle() {
+    this.tone(1046, 0.09, 'sine', 0.08, 0);
+    this.tone(1318, 0.09, 'sine', 0.08, 0.07);
+    this.tone(1568, 0.1, 'triangle', 0.09, 0.14);
+    this.tone(2093, 0.22, 'sine', 0.08, 0.22);
+    this.tone(2637, 0.18, 'sine', 0.06, 0.3);
+  }
+
   public playCry(speciesId: string) {
     if (this.muted || typeof window === 'undefined') return;
     try {

@@ -211,13 +211,14 @@ export function calculateCaptureAttempt(params: CaptureAttemptParams): CaptureAt
   const rand = params.rng ?? Math.random;
   const shakeProb = Math.min(0.99, Math.pow(Math.max(0.001, modifiedRate) / 255, 0.25));
   let shakes = 0;
-  for (let i = 0; i < 3; i++) {
+  // Authentic GBA/Gen 3-9 capture uses 4 independent shake checks (BALL_3_SHAKES_SUCCESS == 4)
+  for (let i = 0; i < 4; i++) {
     if (rand() < shakeProb) {
       shakes++;
     } else {
       return {
         caught: false,
-        shakes,
+        shakes: Math.min(3, shakes),
         ballNameZh: ball.nameZh,
         effectiveCatchRate,
         effectiveBallRate,

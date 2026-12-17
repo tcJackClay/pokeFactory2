@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 
 export interface CanvasVfxEvent {
   id: number;
-  kind: 'summon' | 'slash' | 'beam' | 'status' | 'capture';
+  kind: 'summon' | 'slash' | 'beam' | 'status' | 'capture' | 'shiny';
   side: 'enemy' | 'player';
   color: string;
 }
@@ -163,6 +163,26 @@ export function BattleCanvasVfx({ event }: BattleCanvasVfxProps) {
           color: i % 2 === 0 ? '#ffffff' : event.color,
           life: 0,
           maxLife: 16,
+          gravity: 0.02,
+        });
+      }
+    } else if (event.kind === 'shiny') {
+      ringsRef.current.push(
+        { cx: tx, cy: ty, rStart: 5, rEnd: 30, color: '#fde047', dashed: true, life: 0, maxLife: 28 },
+        { cx: tx, cy: ty, rStart: 12, rEnd: 24, color: '#ffffff', dashed: false, life: 0, maxLife: 22 }
+      );
+      for (let i = 0; i < 20; i++) {
+        const a = (i / 20) * Math.PI * 2;
+        const spd = 1.0 + (i % 3) * 0.65;
+        particlesRef.current.push({
+          x: tx + (Math.random() - 0.5) * 10,
+          y: ty + (Math.random() - 0.5) * 10,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd - 0.4,
+          size: i % 3 === 0 ? 4 : 2,
+          color: i % 3 === 0 ? '#ffffff' : i % 2 === 0 ? '#fde047' : '#f59e0b',
+          life: 0,
+          maxLife: 24 + Math.floor(Math.random() * 12),
           gravity: 0.02,
         });
       }

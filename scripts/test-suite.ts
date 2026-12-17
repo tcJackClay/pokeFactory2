@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
-import { getSpeciesZh, POKEDEX_VARIANTS, QUESTS } from '../packages/assets/src/index.js';
+import {
+  getPokemonSpriteUrls,
+  getSpeciesZh,
+  normalizeShowdownSpriteId,
+  POKEDEX_VARIANTS,
+  QUESTS,
+} from '../packages/assets/src/index.js';
 import {
   applyExpGain,
   calculateCaptureAttempt,
@@ -9,6 +15,7 @@ import {
   createEncounterRng,
   createRogueMon,
   createRunLegendaryPlan,
+  createShedinjaClone,
   evolveRogueMon,
   generateGameshowQuiz,
   generateRentalParty,
@@ -31,6 +38,7 @@ import {
   EVO_ITEMS_CATALOG,
   getCatchRateCharmMultiplier,
   getMasteryUnlockItemsForSpecies,
+  getWildChainShinyOdds,
   HELD_ITEMS_CATALOG,
   HUB_UPGRADES_CATALOG,
   MEGA_STONES_CATALOG,
@@ -193,13 +201,13 @@ describe('@rogue/battle-adapter combat, evolution, and dynamic encounters', () =
     });
     assert.equal(master.caught, true);
 
-    // Friendship branches (Espeon/Umbreon/Sylveon) qualify by level; Stone branches (Vaporeon/Jolteon/Flareon/Leafeon/Glaceon) require stones!
-    const eevee = createRogueMon({ speciesId: 'eevee', level: 36 });
-    const levelBranches = getMonPendingEvoIds(eevee);
-    assert.ok(levelBranches.includes('umbreon') && !levelBranches.includes('vaporeon'));
+    // Authentic GBA: Espeon/Umbreon/Vaporeon/etc. strictly require their Evolution Stones; Sylveon requires a Fairy move!
+    const eevee = createRogueMon({ speciesId: 'eevee', level: 36, customMoves: ['Tackle', 'Quick Attack'] });
+    assert.deepEqual(getMonPendingEvoIds(eevee), []);
     const stoneBranches = getItemEvolutionsForMon('eevee');
     assert.ok(stoneBranches.some((b) => b.targetSpeciesId === 'vaporeon' && b.itemId === 'water-stone'));
-    assert.equal(evolveRogueMon(eevee, 'umbreon'), true);
+    assert.ok(stoneBranches.some((b) => b.targetSpeciesId === 'umbreon' && b.itemId === 'moon-stone'));
+    assert.equal(evolveRogueMon(eevee, 'umbreon', true, 'moon-stone'), true);
     assert.equal(eevee.speciesId, 'umbreon');
 
     const mon = createRogueMon({ speciesId: 'torchic', level: 8 });
@@ -1315,6 +1323,172 @@ describe('Phase 12 GBA Full Item & Unlock System Alignment Suite', () => {
       assert.equal(reloaded.hubBag?.coinCases.large, 1);
     } finally {
       store.close();
+    }
+  });
+});
+
+describe('Phase 13 In-Run Audit Remediation Suite (Crit/Items/Sleep, Evolutions, Shiny, Party UX)', () => {
+  test('Batch 1: charm_crit does NOT inject +2 focusenergy, Dire Hit & X-Attack work at full HP, and pre-battle Sleep wakes up', () => {
+    const lead = createRogueMon({
+      uid: 'u_crit_lead',
+      speciesId: 'scizor',
+      level: 50,
+      customMoves: ['Bullet Punch', 'Swords Dance'],
+    });
+    const foe = createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['Splash'] });
+    const session = new RogueBattleSession([lead], [foe], {
+      kind: 'TRAINER',
+      enemyName: '暴击测试',
+      levelCap: 55,
+      activeCharms: ['charm_crit'],
+      battleSeed: 'CRIT-CHARM-TEST',
+    });
+    const initSnap = session.getSnapshot();
+    assert.equal(
+      initSnap.playerActives[0]?.volatiles?.some((v) => v.id === 'focusenergy'),
+      false,
+      'charm_crit must NOT inject +2 focusenergy volatile'
+    );
+    // Dire Hit at 100% HP must succeed and apply focusenergy
+    const afterDire = session.submitAction({ type: 'heal', itemId: 'dire-hit' });
+    assert.equal(
+      afterDire.playerActives[0]?.volatiles?.some((v) => v.id === 'focusenergy'),
+      true,
+      'dire-hit must work at full HP and grant focusenergy'
+    );
+    // X-Attack at 100% HP must succeed and grant +2 atk
+    const afterXAtk = session.submitAction({ type: 'heal', itemId: 'x-attack' });
+    assert.equal(afterXAtk.playerActives[0]?.boosts?.atk, 2, 'x-attack must grant +2 atk');
+
+    // Pre-battle Sleep MUST wake up within 4 turns (never NaN infinite sleep!)
+    const sleeper = createRogueMon({
+      uid: 'u_sleeper',
+      speciesId: 'snorlax',
+      level: 50,
+      customMoves: ['Tackle'],
+    });
+    sleeper.status = 'slp';
+    const sleepyFoe = createRogueMon({ speciesId: 'blissey', level: 50, customMoves: ['Splash'] });
+    const slpSession = new RogueBattleSession([sleeper], [sleepyFoe], {
+      kind: 'TRAINER',
+      enemyName: '睡眠测试',
+      levelCap: 55,
+      battleSeed: 'SLEEP-WAKE-TEST',
+    });
+    let wokeUp = false;
+    for (let t = 0; t < 5; t++) {
+      const s = slpSession.submitAction({ type: 'move', moveSlot: 1 });
+      if (s.playerActives[0]?.status !== 'slp') {
+        wokeUp = true;
+        break;
+      }
+    }
+    assert.equal(wokeUp, true, 'Pre-battle persisted Sleep must wake up instead of NaN soft-lock');
+  });
+
+  test('Batch 2: Strict item/move/stat/nature evolution gates, stale cache defense, Shedinja clone, Rotom & Genie form fixes', () => {
+    const eevee = createRogueMon({ speciesId: 'eevee', level: 35, customMoves: ['Tackle', 'Quick Attack'] });
+    assert.deepEqual(getMonPendingEvoIds(eevee), [], 'Eevee without Fairy move must NOT level-evolve into Espeon/Umbreon/Sylveon');
+    assert.deepEqual(getItemEvolutionIds('eevee', 'sun-stone'), ['espeon']);
+    assert.deepEqual(getItemEvolutionIds('eevee', 'moon-stone'), ['umbreon']);
+
+    const fairyEevee = createRogueMon({ speciesId: 'eevee', level: 20, customMoves: ['Charm', 'Tackle'] });
+    assert.deepEqual(getMonPendingEvoIds(fairyEevee), ['sylveon']);
+
+    const kubfu = createRogueMon({ speciesId: 'kubfu', level: 40 });
+    assert.deepEqual(getMonPendingEvoIds(kubfu), [], 'Kubfu must NOT evolve without Moon/Water Stone');
+    assert.deepEqual(getItemEvolutionIds('kubfu', 'moon-stone'), ['urshifu']);
+    assert.deepEqual(getItemEvolutionIds('kubfu', 'water-stone'), ['urshifurapidstrike']);
+
+    const nosepass = createRogueMon({ speciesId: 'nosepass', level: 40 });
+    assert.deepEqual(getMonPendingEvoIds(nosepass), [], 'Nosepass must NOT evolve without Thunder Stone');
+    assert.deepEqual(getItemEvolutionIds('nosepass', 'thunder-stone'), ['probopass']);
+
+    assert.deepEqual(getItemEvolutionIds('meltan', 'metal-coat'), ['melmetal']);
+
+    const stalePika = createRogueMon({ speciesId: 'pikachu', level: 35 });
+    stalePika.pendingEvoSpeciesIds = ['raichu'];
+    stalePika.pendingEvoSpeciesId = 'raichu';
+    assert.deepEqual(getMonPendingEvoIds(stalePika), [], 'Stale pendingEvoSpeciesIds must be ignored');
+
+    const nincada = createRogueMon({ speciesId: 'nincada', level: 20 });
+    assert.deepEqual(getMonPendingEvoIds(nincada), ['ninjask']);
+    const shed = createShedinjaClone(nincada);
+    assert.ok(shed && shed.speciesId === 'shedinja' && shed.maxHp === 1 && shed.currentHp === 1);
+
+    const tyrAtk = createRogueMon({ speciesId: 'tyrogue', level: 20, nature: 'Adamant', fixedIv: 31 });
+    assert.deepEqual(getMonPendingEvoIds(tyrAtk), ['hitmonlee']);
+    const tyrDef = createRogueMon({ speciesId: 'tyrogue', level: 20, nature: 'Bold', fixedIv: 31 });
+    assert.deepEqual(getMonPendingEvoIds(tyrDef), ['hitmonchan']);
+    const toxAmp = createRogueMon({ speciesId: 'toxel', level: 30, nature: 'Adamant' });
+    assert.deepEqual(getMonPendingEvoIds(toxAmp), ['toxtricity']);
+    const toxLow = createRogueMon({ speciesId: 'toxel', level: 30, nature: 'Timid' });
+    assert.deepEqual(getMonPendingEvoIds(toxLow), ['toxtricitylowkey']);
+
+    const lando = createRogueMon({ speciesId: 'landorus', level: 60 });
+    lando.ability = 'Sheer Force';
+    lando.abilitySlot = 'H';
+    assert.equal(changeRogueMonForm(lando, 'landorustherian'), true);
+    assert.equal(changeRogueMonForm(lando, 'landorus'), true);
+    assert.equal(lando.ability, 'Sheer Force', 'Landorus form toggle must preserve Hidden Ability');
+
+    const rotom = createRogueMon({ speciesId: 'rotom', level: 40 });
+    assert.equal(changeRogueMonForm(rotom, 'rotomwash'), true);
+    assert.ok(rotom.moves.some((m) => m.id === 'hydropump'));
+    assert.equal(changeRogueMonForm(rotom, 'rotomheat'), true);
+    assert.ok(rotom.moves.some((m) => m.id === 'overheat'));
+    assert.equal(rotom.moves.some((m) => m.id === 'hydropump'), false, 'Rotom Heat must replace Hydro Pump');
+
+    for (const deadId of ['hisui-stone', 'black-augurite', 'peat-block', 'auspicious-armor', 'malicious-armor', 'leaders-crest', 'gimmighoul-coin', 'galarica-wreath']) {
+      assert.equal(EVO_ITEMS_CATALOG.some((e) => e.id === deadId), false, `${deadId} must not be sold in active Gen 8 catalog`);
+    }
+  });
+
+  test('Batch 3: Balanced shiny odds curve & chain cap 1/16 invariant', () => {
+    assert.equal(getWildChainShinyOdds(0, false), 100);
+    assert.equal(getWildChainShinyOdds(0, true), 50);
+    assert.equal(getWildChainShinyOdds(48, false), 16);
+    assert.equal(getWildChainShinyOdds(24, true), 16);
+    assert.equal(getWildChainShinyOdds(99, true), 16, 'Chain shiny odds must never break 1/16 cap');
+
+    let shinies = 0;
+    for (let i = 0; i < 200; i++) {
+      const enc = generateWildEncounter({
+        seed: `SHINY-CHECK-${i}`,
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+        stage: 3,
+        levelCap: 45,
+        diffBonus: 0,
+        roomType: 'WILD_DEN',
+        doubles: false,
+        shinyResearch: true,
+      });
+      if (enc.enemyTeam[0]?.shiny) shinies++;
+    }
+    assert.ok(shinies <= 25, `Wild Den w/ Research shiny count (${shinies}/200) must reflect balanced ~4% rate, not old 24%`);
+  });
+
+  test('Sprite Resolver: base species never falsely hyphenated (marshadow/regice/doublade/yanmega) & alt forms properly hyphenated', () => {
+    for (const baseId of ['marshadow', 'regice', 'doublade', 'yanmega', 'pikachu', 'groudon']) {
+      assert.equal(normalizeShowdownSpriteId(baseId), baseId, `${baseId} must NOT be hyphenated`);
+      const urls = getPokemonSpriteUrls({ speciesId: baseId, variant: 'gen5' });
+      assert.ok(
+        urls.some((u) => u.endsWith(`/gen5/${baseId}.png`)),
+        `${baseId} must resolve to /gen5/${baseId}.png, got ${urls.join(', ')}`
+      );
+    }
+    const formPairs: Array<[string, string]> = [
+      ['calyrexshadow', 'calyrex-shadow'],
+      ['aegislashblade', 'aegislash-blade'],
+      ['rotomwash', 'rotom-wash'],
+      ['raichualola', 'raichu-alola'],
+      ['charizardmegax', 'charizard-megax'],
+      ['urshifurapidstrike', 'urshifu-rapidstrike'],
+      ['landorustherian', 'landorus-therian'],
+      ['deoxysattack', 'deoxys-attack'],
+    ];
+    for (const [raw, expected] of formPairs) {
+      assert.equal(normalizeShowdownSpriteId(raw), expected, `${raw} must hyphenate to ${expected}`);
     }
   });
 });
