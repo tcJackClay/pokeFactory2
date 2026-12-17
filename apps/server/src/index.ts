@@ -2524,8 +2524,8 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     : [];
   const sanitizedEnemyGimmicks = sanitizedGimmicks.length > 0 && Boolean(enemyGimmicksEnabled);
   const resolvedHealingFlask = isHealingFlaskUnlocked(profile.hubUpgrades);
-  // Decision #3: No out-of-run Hub Charms/Curses; runs always start clean (only campaign forcedCurses apply)
-  const mergedCurses = Array.from(new Set([...campaign.forcedCurses]));
+  // Decision #3: No out-of-run Hub Charms/Curses; runs always start clean (only campaign forcedCurses apply, preserving intentional stacks like 2x curse_party_limit)
+  const mergedCurses = [...campaign.forcedCurses];
   const clampedCharms: string[] = [];
   const maxParty = getMaxPartySize(mergedCurses);
   const bagWipe = labDexRulesUnlocked ? Boolean(configLab?.bagWipe) : false;
@@ -2693,20 +2693,6 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     evilTeamId: evilTeam.id,
   });
   const legendPlan = createRunLegendaryPlan(runSeed, variant.key);
-  const roamerDex = legendPlan.roamerSpeciesId ? getDexSpeciesById(legendPlan.roamerSpeciesId) : null;
-  const roamerMaxHp = roamerDex ? calcMaxHp(roamerDex.baseStats.hp, 25, 0, 35) : 120;
-  const roamerShinyDenom = hasHubUpgrade(profile.hubUpgrades, 'town_lab_shiny_research') ? 25 : 50;
-  const initialRoamer = legendPlan.roamerSpeciesId
-    ? {
-        speciesId: legendPlan.roamerSpeciesId,
-        level: 35,
-        currentHp: roamerMaxHp,
-        maxHp: roamerMaxHp,
-        status: '',
-        shiny: hashSeed(`${runSeed}-roamer-shiny`) % roamerShinyDenom === 0,
-        caughtOrDefeated: false,
-      }
-    : undefined;
 
   const now = new Date().toISOString();
   const initialLevelCap = Math.max(getLevelCapForStage(0), startLevel + 5);
@@ -2735,7 +2721,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     bossTrainerIds: trainerPlan.bossTrainerIds,
     legendarySpeciesIds: legendPlan.legendarySpeciesIds,
     usedLegendarySpeciesIds: [],
-    roamer: initialRoamer,
+    roamer: undefined,
     partySnapshots: [],
     rareShopEnabled: sanitizedGimmicks.length > 0,
     runTrPool,
@@ -3341,50 +3327,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         }
       }
 
-      // Authentic GBA Roamer encounter (include/rogue.h:214): persistent HP% & status across routes from Stage 2+
-      if (
-        run.stage >= 2 &&
-        run.roamer &&
-        !run.roamer.caughtOrDefeated &&
-        hashSeed(`${nodeSeed}-roamer-roll`) % 10 < 3
-      ) {
-        const roamerLvl = Math.max(run.roamer.level, Math.min(100, run.levelCap - 2));
-        const roamerMon = createRogueMon({
-          speciesId: run.roamer.speciesId,
-          level: roamerLvl,
-          shiny: Boolean(run.roamer.shiny),
-          minIv: 22,
-          perfectIvCount: 3,
-          rng: createEncounterRng(`${run.seed}-roamer-mon-${run.roamer.speciesId}`),
-        });
-        // Preserve wounded HP ratio (via hpPercent or currentHp/maxHp) & persistent status if roamer previously fled
-        const storedRatio =
-          typeof run.roamer.hpPercent === 'number'
-            ? run.roamer.hpPercent
-            : run.roamer.maxHp > 0 && run.roamer.currentHp < run.roamer.maxHp
-              ? run.roamer.currentHp / run.roamer.maxHp
-              : 1;
-        if (storedRatio < 1) {
-          const hpRatio = Math.max(0.05, Math.min(1, storedRatio));
-          roamerMon.currentHp = Math.max(1, Math.round(roamerMon.maxHp * hpRatio));
-        }
-        if (run.roamer.status) {
-          roamerMon.status = run.roamer.status;
-        }
-        const roamerSpot: RouteWildSpot = {
-          id: `roamer_${run.roamer.speciesId}_${node.id}`,
-          mon: roamerMon,
-          isRare: true,
-          isRoamer: true,
-        };
-        // Replace a non-rare wild spot instead of unshifting past 6 spots (protects the 6th Unique Signal slot!)
-        const replaceNonRareIdx = wildSpots.findIndex((s) => !s.isRare);
-        if (wildSpots.length >= 6 && replaceNonRareIdx >= 0) {
-          wildSpots[replaceNonRareIdx] = roamerSpot;
-        } else {
-          wildSpots.unshift(roamerSpot);
-        }
-      }
+      // Decision Plan B: Legendaries appear STRICTLY in LEGENDARY rooms — no wild route Roamer injection!
 
       const trainerCount = sub === 'CALM' ? 1 : 2;
       const trainerSpots: RouteTrainerSpot[] = [];

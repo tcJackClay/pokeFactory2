@@ -1643,4 +1643,35 @@ describe('Phase 14 Special Rooms Overhaul (Gameshow, Honey Tree, Hideout, Battle
       assert.ok(Boolean(m.item), 'Every Battle Sim mon must hold a tactical item');
     }
   });
+
+  test('Strict Legendary Isolation (Plan B) & Shrine -1 vs 4-Mon Campaign parity', () => {
+    // 1 Shrine curse_party_limit = -1 (6 -> 5); 4-mon campaign stacks 2x (6 -> 4)
+    assert.equal(getMaxPartySize(['curse_party_limit']), 5, 'Single Shrine curse must reduce max party by 1 (6 -> 5)');
+    assert.equal(getMaxPartySize(['curse_party_limit', 'curse_party_limit']), 4, 'Two stacks must reduce max party to 4');
+    assert.equal(isLegendaryOrMythicalSpecies('fluttermane'), true, 'Paradox species must be excluded from regular wild pools');
+    assert.equal(isLegendaryOrMythicalSpecies('nihilego'), true, 'Ultra Beast must be excluded from regular wild pools');
+
+    // Non-legendary rooms must NEVER spawn any legendary/mythical/UB/paradox across 80 rolls
+    for (const rt of ['ROUTE', 'WILD_DEN', 'HONEY_TREE', 'CATCHING_CONTEST'] as const) {
+      for (let i = 0; i < 20; i++) {
+        const enc = generateWildEncounter({
+          seed: `NO-LEGEND-${rt}-${i}`,
+          pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+          stage: (i % 10),
+          levelCap: 50,
+          diffBonus: 0,
+          roomType: rt,
+          doubles: false,
+          shinyCharm: false,
+        });
+        for (const m of enc.enemyTeam) {
+          assert.equal(
+            isLegendaryOrMythicalSpecies(m.speciesId),
+            false,
+            `${rt} must NEVER spawn legendary ${m.speciesId}`
+          );
+        }
+      }
+    }
+  });
 });

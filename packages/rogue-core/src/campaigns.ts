@@ -37,11 +37,11 @@ export const CAMPAIGNS_CATALOG: CampaignDefinition[] = [
   },
   {
     id: 'low_bst',
-    nameZh: '四编低限挑战',
+    nameZh: '四人小队挑战',
     badgeZh: '2.0x 积分',
-    descZh: '最大队伍人数锁定 4 只，敌方等级额外提升。',
+    descZh: '队伍上限缩减至 4 只，敌方等级额外提升。',
     scoreMultiplier: 2.0,
-    forcedCurses: ['curse_party_limit', 'curse_wild_tough'],
+    forcedCurses: ['curse_party_limit', 'curse_party_limit', 'curse_wild_tough'],
   },
   {
     id: 'nuzlocke_iron',

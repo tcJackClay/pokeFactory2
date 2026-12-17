@@ -44,7 +44,14 @@ export function isLegendaryOrMythicalSpecies(speciesIdOrObj: string | Species): 
   if (!sp || !sp.exists) return false;
   if (
     Array.isArray(sp.tags) &&
-    sp.tags.some((t) => t === 'Restricted Legendary' || t === 'Sub-Legendary' || t === 'Mythical')
+    sp.tags.some(
+      (t) =>
+        t === 'Restricted Legendary' ||
+        t === 'Sub-Legendary' ||
+        t === 'Mythical' ||
+        t === 'Ultra Beast' ||
+        t === 'Paradox'
+    )
   ) {
     return true;
   }
