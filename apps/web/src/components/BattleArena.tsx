@@ -58,6 +58,7 @@ import {
 } from './battleStageThemes';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
+import { ShinyIcon } from './ShinyIcon';
 import { SkyCategoryBadge, TypeBadge } from './TypeBadge';
 import { battleAudio } from '../utils/battleAudio';
 import { withBase } from '../utils/basePath';
@@ -289,6 +290,8 @@ export function BattleArena({
   const seenShinyUidsRef = useRef<Set<string>>(new Set());
 
   const biome = resolveBattleBiome(roomType, config.kind, config.specialtyType);
+  const isLegendaryIntro = roomType === 'LEGENDARY';
+  const introDurationMs = speedMult === 2 ? 950 : isLegendaryIntro ? 1450 : 1400;
 
   useEffect(() => {
     const leadCount = config.doubles ? 2 : 1;
@@ -307,9 +310,38 @@ export function BattleArena({
   useEffect(() => {
     if (!showVsBanner) return;
     triggerHaptic([35, 50, 75]);
-    const t = window.setTimeout(() => setShowVsBanner(false), 1450);
-    return () => window.clearTimeout(t);
-  }, [showVsBanner]);
+    battleAudio.playIntroSting(isLegendaryIntro);
+
+    const timers: number[] = [];
+    const impactDelay = Math.round(introDurationMs * 0.26);
+    timers.push(
+      window.setTimeout(() => {
+        setStageShake('sm');
+        if (isLegendaryIntro) {
+          const leadMon = enemyTeam[0];
+          const leadSpeciesId =
+            sessionRef.current?.getSnapshot().enemyActives[0]?.speciesId ?? leadMon?.speciesId;
+          if (leadSpeciesId) battleAudio.playCry(leadSpeciesId);
+          if (!leadMon?.shiny) {
+            const legendAccent = TYPE_ACCENT_HEX[leadMon?.types[0] || 'Dragon'] ?? '#f59e0b';
+            setCanvasVfx({
+              id: fxSeqRef.current++,
+              kind: 'status',
+              side: 'enemy',
+              doubles: Boolean(config.doubles),
+              color: legendAccent,
+            });
+          }
+        }
+        timers.push(window.setTimeout(() => setStageShake('none'), 280));
+      }, impactDelay)
+    );
+    timers.push(window.setTimeout(() => setShowVsBanner(false), introDurationMs));
+
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+    };
+  }, [showVsBanner, isLegendaryIntro, introDurationMs]);
 
   const maxPartySize =
     config.maxPartySize ?? (config.activeCurses?.includes('curse_party_limit') ? 4 : 6);
@@ -317,9 +349,11 @@ export function BattleArena({
   const sessionRef = useRef<RogueBattleSession | null>(null);
   if (!sessionRef.current) {
     sessionRef.current = new RogueBattleSession(initialParty, enemyTeam, config);
-    const initEnemySpeciesId =
-      sessionRef.current.getSnapshot().enemyActives[0]?.speciesId ?? enemyTeam[0]?.speciesId;
-    if (initEnemySpeciesId) battleAudio.playCry(initEnemySpeciesId);
+    if (!isLegendaryIntro) {
+      const initEnemySpeciesId =
+        sessionRef.current.getSnapshot().enemyActives[0]?.speciesId ?? enemyTeam[0]?.speciesId;
+      if (initEnemySpeciesId) battleAudio.playCry(initEnemySpeciesId);
+    }
   }
 
   const [snapshot, setSnapshot] = useState<BattleSnapshot>(() => sessionRef.current!.getSnapshot());
@@ -1396,56 +1430,212 @@ export function BattleArena({
           )}
         </div>
 
-        {/* Boss / Legendary VS Cut-in Banner Overlay */}
-        {showVsBanner && (
-          <div
-            onClick={() => setShowVsBanner(false)}
-            className="animate-vs-banner absolute inset-0 z-40 flex cursor-pointer items-center justify-center overflow-hidden bg-slate-950/95 backdrop-blur-md"
-          >
-            <div className="pointer-events-none absolute -inset-x-10 h-28 -rotate-6 bg-gradient-to-r from-amber-500/25 via-rose-600/35 to-indigo-600/30 ring-y-2 ring-amber-300/60" />
-            <div className="relative flex w-full items-center justify-between px-5">
-              <div className="animate-vs-slide-right flex flex-col items-start">
-                <span className="rounded bg-amber-400 px-2 py-0.5 text-[10px] font-black tracking-widest text-slate-950">
-                  {roomType === 'LEGENDARY' ? 'LEGENDARY ENCOUNTER' : 'BOSS CHALLENGE'}
-                </span>
-                <div className="mt-1 text-lg font-black text-white drop-shadow">{config.enemyName}</div>
-                {config.specialtyType && (
-                  <span
-                    className={`mt-1 rounded-full px-2 py-0.5 text-[10px] font-bold text-white ${
-                      TYPE_COLORS[config.specialtyType] ?? 'bg-slate-700'
-                    }`}
-                  >
-                    {getTypeZh(config.specialtyType)}系强敌
-                  </span>
-                )}
-              </div>
+        {/* Differentiated Boss / Legendary Entrance Overlay (Tap anywhere to skip) */}
+        {showVsBanner && (() => {
+          const leadMon = enemyTeam[0];
+          const durStyle = { animationDuration: `${introDurationMs}ms` };
 
-              <div className="text-3xl font-black italic tracking-tighter text-amber-300 drop-shadow-[0_0_16px_rgba(250,204,21,0.8)]">
-                VS
-              </div>
+          if (isLegendaryIntro && leadMon) {
+            const legendType = leadMon.types[0] || 'Dragon';
+            const legendAccent = TYPE_ACCENT_HEX[legendType] ?? '#f59e0b';
+            return (
+              <button
+                type="button"
+                onClick={() => setShowVsBanner(false)}
+                aria-label="跳过传说宝可梦出场动画"
+                style={durStyle}
+                className="animate-vs-banner absolute inset-0 z-40 flex w-full cursor-pointer flex-col items-center justify-center overflow-hidden bg-slate-950/92 p-0 backdrop-blur-[2px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/60"
+              >
+                {/* 11% Cinema Letterbox Bars with Type-Colored Edge Lines */}
+                <div
+                  aria-hidden="true"
+                  style={{ ...durStyle, borderBottom: `2px solid ${legendAccent}` }}
+                  className="animate-cinema-bar-top pointer-events-none absolute inset-x-0 top-0 z-20 h-[11%] bg-slate-950"
+                />
+                <div
+                  aria-hidden="true"
+                  style={{ ...durStyle, borderTop: `2px solid ${legendAccent}` }}
+                  className="animate-cinema-bar-bottom pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[11%] bg-slate-950"
+                />
 
-              <div className="animate-vs-slide-left flex h-24 w-24 items-center justify-center">
-                {config.trainerSprite && !trainerImgError ? (
-                  <img
-                    src={withBase(getTrainerSpriteUrl(config.trainerSprite))}
-                    alt={config.enemyName}
-                    className="pixelated max-h-24 max-w-24 object-contain drop-shadow-[0_0_16px_rgba(250,204,21,0.5)]"
+                {/* Radial Type Aura */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background: `radial-gradient(circle at 50% 42%, ${legendAccent}38 0%, transparent 66%)`,
+                  }}
+                />
+                {/* Center Flash & Expanding Shockwave */}
+                <div
+                  aria-hidden="true"
+                  style={durStyle}
+                  className="animate-legend-flash pointer-events-none absolute inset-0 bg-white/80"
+                />
+                <span
+                  aria-hidden="true"
+                  style={{ ...durStyle, borderColor: legendAccent }}
+                  className="animate-legend-shockwave pointer-events-none absolute top-[40%] h-24 w-24 -translate-y-1/2 rounded-full border-2 shadow-[0_0_20px_rgba(255,255,255,0.65)]"
+                />
+
+                {/* Silhouette -> Flash -> Squash-and-Stretch Sprite Reveal */}
+                <div
+                  style={durStyle}
+                  className="animate-legend-reveal relative z-10 flex h-24 w-24 items-center justify-center"
+                >
+                  <PokemonSprite
+                    speciesId={leadMon.speciesId}
+                    dexNum={leadMon.dexNum}
+                    shiny={leadMon.shiny}
+                    variant="sky-gen9"
+                    className="h-24 w-24 object-contain"
                   />
-                ) : (
-                  enemyTeam[0] && (
-                    <PokemonSprite
-                      speciesId={enemyTeam[0].speciesId}
-                      dexNum={enemyTeam[0].dexNum}
-                      shiny={enemyTeam[0].shiny}
-                      variant="sky-gen9"
-                      className="max-h-24 max-w-24 object-contain drop-shadow-[0_0_18px_rgba(250,204,21,0.65)]"
+                </div>
+
+                {/* Title, Shiny Badge & Type Pills */}
+                <div
+                  style={durStyle}
+                  className="animate-legend-title relative z-10 mt-1 flex flex-col items-center gap-1"
+                >
+                  <span
+                    className="rounded-full px-2.5 py-0.5 text-[9.5px] font-black tracking-widest text-slate-950 shadow"
+                    style={{ backgroundColor: legendAccent }}
+                  >
+                    传说降临
+                  </span>
+                  <div className="flex items-center gap-1 text-base font-black text-white drop-shadow">
+                    {leadMon.shiny && <ShinyIcon className="h-4 w-4 shrink-0" pulse />}
+                    <span>{getSpeciesZh(leadMon.speciesId, leadMon.name)}</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {leadMon.types.map((t) => (
+                      <TypeBadge key={t} type={t} size="xs" />
+                    ))}
+                  </div>
+                </div>
+
+                <span className="pointer-events-none absolute bottom-[13%] right-2.5 z-20 text-[9.5px] font-bold text-slate-400/80">
+                  轻点跳过
+                </span>
+              </button>
+            );
+          }
+
+          const accentHex = config.specialtyType ? (TYPE_ACCENT_HEX[config.specialtyType] ?? '#f59e0b') : '#f59e0b';
+          const isEvilBoss =
+            roomType === 'TEAM_HIDEOUT' ||
+            /火箭队|水舰队|熔岩队|银河队|等离子|闪焰|骷髅|喊叫|星|反派/.test(config.enemyName);
+          const bossTierLabel = isEvilBoss
+            ? '反派首领'
+            : (config.stage ?? 0) >= 12 || config.enemyName.includes('冠军')
+              ? '联盟冠军'
+              : (config.stage ?? 0) >= 8 || config.enemyName.includes('天王')
+                ? '四天王'
+                : '道馆馆主';
+
+          return (
+            <button
+              type="button"
+              onClick={() => setShowVsBanner(false)}
+              aria-label="跳过首领出场动画"
+              style={durStyle}
+              className="animate-vs-banner absolute inset-0 z-40 flex w-full cursor-pointer items-center justify-center overflow-hidden bg-slate-950/92 p-0 backdrop-blur-[2px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/60"
+            >
+              {/* 11% Cinema Letterbox Bars with Type-Colored Edge Lines */}
+              <div
+                aria-hidden="true"
+                style={{ ...durStyle, borderBottom: `2px solid ${accentHex}` }}
+                className="animate-cinema-bar-top pointer-events-none absolute inset-x-0 top-0 z-20 h-[11%] bg-slate-950"
+              />
+              <div
+                aria-hidden="true"
+                style={{ ...durStyle, borderTop: `2px solid ${accentHex}` }}
+                className="animate-cinema-bar-bottom pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[11%] bg-slate-950"
+              />
+
+              {/* Diagonal Speed-Lines Backdrop */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 opacity-20"
+                style={{
+                  backgroundImage: `repeating-linear-gradient(-14deg, transparent 0px, transparent 10px, ${accentHex} 10px, ${accentHex} 12px)`,
+                }}
+              />
+              {/* Specialty-Type Angled Light Ribbon */}
+              <div
+                aria-hidden="true"
+                style={{
+                  ...durStyle,
+                  background: `linear-gradient(90deg, ${accentHex}44 0%, ${accentHex}88 50%, ${accentHex}33 100%)`,
+                  boxShadow: `0 0 24px ${accentHex}55`,
+                }}
+                className="animate-vs-ribbon pointer-events-none absolute -inset-x-10 h-28 border-y border-white/40"
+              />
+              {/* Clash Impact White Flash */}
+              <div
+                aria-hidden="true"
+                style={durStyle}
+                className="animate-legend-flash pointer-events-none absolute inset-0 bg-white/55"
+              />
+
+              <div className="relative z-10 flex w-full items-center justify-between px-5 text-left">
+                <div style={durStyle} className="animate-vs-slide-right flex flex-col items-start">
+                  <span
+                    className="rounded px-2 py-0.5 text-[10px] font-black tracking-wider text-slate-950 shadow"
+                    style={{ backgroundColor: accentHex }}
+                  >
+                    {bossTierLabel}
+                  </span>
+                  <div className="mt-1 text-lg font-black text-white drop-shadow">{config.enemyName}</div>
+                  {config.specialtyType && (
+                    <span
+                      className={`mt-1 rounded-full px-2 py-0.5 text-[10px] font-bold text-white ${
+                        TYPE_COLORS[config.specialtyType] ?? 'bg-slate-700'
+                      }`}
+                    >
+                      {getTypeZh(config.specialtyType)}系强敌
+                    </span>
+                  )}
+                </div>
+
+                <div
+                  style={{
+                    ...durStyle,
+                    textShadow: `0 0 18px ${accentHex}`,
+                  }}
+                  className="animate-vs-slam text-3xl font-black italic tracking-tighter text-white"
+                >
+                  VS
+                </div>
+
+                <div style={durStyle} className="animate-boss-reveal flex h-24 w-24 items-center justify-center">
+                  {config.trainerSprite && !trainerImgError ? (
+                    <img
+                      src={withBase(getTrainerSpriteUrl(config.trainerSprite))}
+                      alt={config.enemyName}
+                      style={{ filter: `drop-shadow(0 0 16px ${accentHex})` }}
+                      className="pixelated max-h-24 max-w-24 object-contain"
                     />
-                  )
-                )}
+                  ) : (
+                    leadMon && (
+                      <PokemonSprite
+                        speciesId={leadMon.speciesId}
+                        dexNum={leadMon.dexNum}
+                        shiny={leadMon.shiny}
+                        variant="sky-gen9"
+                        className="max-h-24 max-w-24 object-contain drop-shadow-[0_0_18px_rgba(250,204,21,0.65)]"
+                      />
+                    )
+                  )}
+                </div>
               </div>
-            </div>
-          </div>
-        )}
+
+              <span className="pointer-events-none absolute bottom-[13%] right-2.5 z-20 text-[9.5px] font-bold text-slate-400/80">
+                轻点跳过
+              </span>
+            </button>
+          );
+        })()}
         </TacticalStageFrame>
       }
       infoPanel={(() => {

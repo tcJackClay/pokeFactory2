@@ -69,6 +69,19 @@ class BattleAudioManager {
     this.tone(2637, 0.18, 'sine', 0.06, 0.3);
   }
 
+  public playIntroSting(isLegendary: boolean) {
+    if (isLegendary) {
+      this.tone(196, 0.22, 'triangle', 0.09, 0);
+      this.tone(294, 0.22, 'triangle', 0.08, 0.06);
+      this.tone(587, 0.28, 'sine', 0.08, 0.16);
+      this.tone(880, 0.25, 'sine', 0.06, 0.22);
+    } else {
+      this.tone(330, 0.12, 'sawtooth', 0.07, 0);
+      this.tone(440, 0.14, 'square', 0.07, 0.08);
+      this.tone(659, 0.22, 'triangle', 0.09, 0.15);
+    }
+  }
+
   public playCry(speciesId: string) {
     if (this.muted || typeof window === 'undefined') return;
     try {
