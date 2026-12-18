@@ -710,6 +710,8 @@ export class ProfileStore {
     if (difficulty) {
       where.push('difficulty = ?');
       params.push(difficulty);
+    } else {
+      where.push(`difficulty IN ('AVERAGE', 'BRUTAL')`);
     }
     if (campaignId) {
       where.push('campaign_id = ?');

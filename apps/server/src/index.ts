@@ -153,6 +153,7 @@ import {
   isHardDifficultyUnlocked,
   isHealingFlaskUnlocked,
   isLabDexRulesUnlocked,
+  isRankedDifficulty,
   isTownDistrictUnlocked,
   isValidNatureName,
   MAX_ACTIVE_UNIQUE_SIGNALS,
@@ -175,6 +176,7 @@ import {
   TOWN_STYLES_CATALOG,
   UNIQUE_LAB_REFRESH_COST,
   UNIQUE_LAB_SIGNALS_CATALOG,
+  normalizeRankedDifficulty,
   normalizeVictoryLapDifficulty,
   resolveGenerationByVariantKey,
   updateWildChainState,
@@ -276,6 +278,25 @@ const walCheckpointTimer = setInterval(() => {
 }, 30 * 60 * 1000);
 walCheckpointTimer.unref();
 
+const PROTECTED_FORM_OR_SIGNATURE_ITEMS = new Set([
+  'redorb',
+  'blueorb',
+  'rustedsword',
+  'rustedshield',
+  'wellspringmask',
+  'hearthflamemask',
+  'cornerstonemask',
+  'lightball',
+  'thickclub',
+  'adamantcrystal',
+  'lustrousglobe',
+  'griseouscore',
+  'griseousorb',
+  'souldew',
+  'leek',
+  'ultranecroziumz',
+]);
+
 function equipEnemyGimmickGear(
   team: RogueMonInstance[],
   run: RunState,
@@ -289,15 +310,24 @@ function equipEnemyGimmickGear(
   if (gm.includes('mega')) {
     // Primal Orbs for Groudon / Kyogre (mirrors rogue_trainers.c:3297-3304)
     for (const m of team) {
-      if (m.speciesId === 'groudon') m.item = 'Red Orb';
-      else if (m.speciesId === 'kyogre') m.item = 'Blue Orb';
-    }
-    for (let i = team.length - 1; i >= 0; i--) {
-      const stone = getMegaStoneForSpecies(team[i].speciesId);
-      if (stone) {
-        team[i].item = stone.showdownName;
+      if (m.speciesId === 'groudon') {
+        m.item = 'Red Orb';
         megaGiven = true;
-        break;
+      } else if (m.speciesId === 'kyogre') {
+        m.item = 'Blue Orb';
+        megaGiven = true;
+      }
+    }
+    if (!megaGiven) {
+      for (let i = team.length - 1; i >= 0; i--) {
+        const curItemKey = (team[i].item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (PROTECTED_FORM_OR_SIGNATURE_ITEMS.has(curItemKey)) continue;
+        const stone = getMegaStoneForSpecies(team[i].speciesId);
+        if (stone) {
+          team[i].item = stone.showdownName;
+          megaGiven = true;
+          break;
+        }
       }
     }
   }
@@ -308,17 +338,23 @@ function equipEnemyGimmickGear(
     if (ultraTarget) {
       ultraTarget.item = 'Ultranecrozium Z';
     } else if (!megaGiven) {
-      const ace = team[team.length - 1];
-      // Pick Ace's highest-power damaging move (preferring STAB) instead of blindly reading moves[0] (which could be Status!)
-      const damagingMoves = (ace.moves ?? []).filter((m) => m.category !== 'Status' && m.basePower > 0);
-      const sorted = [...damagingMoves].sort((a, b) => {
-        const aScore = a.basePower * (ace.types.includes(a.type) ? 1.5 : 1);
-        const bScore = b.basePower * (ace.types.includes(b.type) ? 1.5 : 1);
-        return bScore - aScore;
-      });
-      const bestType = sorted[0]?.type || ace.types[0] || 'Normal';
-      const zc = getZCrystalForType(bestType);
-      if (zc) ace.item = zc.showdownName;
+      // Pick the last mon that does NOT hold a protected form/signature item (never overwrite Ogerpon Masks / Rusted Sword / Orbs!)
+      const zRecipient =
+        [...team]
+          .reverse()
+          .find((m) => !PROTECTED_FORM_OR_SIGNATURE_ITEMS.has((m.item || '').toLowerCase().replace(/[^a-z0-9]/g, ''))) ??
+        null;
+      if (zRecipient) {
+        const damagingMoves = (zRecipient.moves ?? []).filter((m) => m.category !== 'Status' && m.basePower > 0);
+        const sorted = [...damagingMoves].sort((a, b) => {
+          const aScore = a.basePower * (zRecipient.types.includes(a.type) ? 1.5 : 1);
+          const bScore = b.basePower * (zRecipient.types.includes(b.type) ? 1.5 : 1);
+          return bScore - aScore;
+        });
+        const bestType = sorted[0]?.type || zRecipient.types[0] || 'Normal';
+        const zc = getZCrystalForType(bestType);
+        if (zc) zRecipient.item = zc.showdownName;
+      }
     }
   }
   if (gm.includes('dynamax')) {
@@ -813,7 +849,7 @@ app.get<{ Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficu
   '/api/leaderboard',
   async (req) => {
     const diff = req.query.difficulty
-      ? normalizeVictoryLapDifficulty(req.query.difficulty)
+      ? normalizeRankedDifficulty(req.query.difficulty)
       : undefined;
     const headerToken =
       typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
@@ -837,7 +873,7 @@ app.get<{
   const profile = store.get(req.params.id);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
   const diff = req.query.difficulty
-    ? normalizeVictoryLapDifficulty(req.query.difficulty)
+    ? normalizeRankedDifficulty(req.query.difficulty)
     : undefined;
   const items = store.getProfileLeaderboard(profile.id, diff, req.query.campaignId, 30);
   return { difficulty: diff ?? 'ALL', total: items.length, items };
@@ -846,7 +882,7 @@ app.get<{
 app.get<{ Querystring: { difficulty?: VictoryLapDifficulty } }>(
   '/api/victory-lap/leaderboard',
   async (req) => {
-    const difficulty = normalizeVictoryLapDifficulty(req.query.difficulty ?? 'AVERAGE');
+    const difficulty = normalizeRankedDifficulty(req.query.difficulty ?? 'AVERAGE');
     const headerToken =
       typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
     const viewerId = store.getProfileIdByToken(headerToken);
@@ -865,7 +901,7 @@ app.get<{ Querystring: { difficulty?: VictoryLapDifficulty } }>(
 app.get<{ Querystring: { difficulty?: VictoryLapDifficulty } }>(
   '/api/hall-of-fame',
   async (req) => {
-    const difficulty = normalizeVictoryLapDifficulty(req.query.difficulty ?? 'AVERAGE');
+    const difficulty = normalizeRankedDifficulty(req.query.difficulty ?? 'AVERAGE');
     const headerToken =
       typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
     const viewerId = store.getProfileIdByToken(headerToken);
@@ -3943,15 +3979,17 @@ function settleRunOutcome(
       profile.bestPartySpeciesIds = run.party.map((m) => m.speciesId).slice(0, 6);
     }
 
-    if (isVictory && (run.victoryLapCount ?? 0) === 0 && !run.hallOfFameChampionId && run.party.length > 0) {
+    const isRanked = isRankedDifficulty(run.difficulty);
+
+    if (isRanked && isVictory && (run.victoryLapCount ?? 0) === 0 && !run.hallOfFameChampionId && run.party.length > 0) {
       const hofChamp = store.recordHallOfFameChampion(
         buildHallOfFameChampionInput(run, profile, score, settlement.settledAt)
       );
       run.hallOfFameChampionId = hofChamp.id;
     }
 
-    // Only submit leaderboard once per run (prevent Victory Lap loop spamming duplicate rows)
-    if ((run.victoryLapCount ?? 0) === 0) {
+    // Only submit ranked difficulties (AVERAGE / BRUTAL) once per run; EASY is casual-only (no global board)
+    if (isRanked && (run.victoryLapCount ?? 0) === 0) {
       store.addLeaderboardEntry({
         profileId: profile.id,
         nickname: profile.nickname,
@@ -3960,7 +3998,7 @@ function settleRunOutcome(
         equippedFrameId: profile.equippedFrameId ?? 'classic_mint',
         equippedBadgeIds: Array.isArray(profile.equippedBadgeIds) ? profile.equippedBadgeIds.slice(0, 3) : [],
         campaignId: run.campaignId || 'standard',
-        difficulty: normalizeVictoryLapDifficulty(run.difficulty),
+        difficulty: normalizeRankedDifficulty(run.difficulty),
         battleFormat: run.battleFormat,
         seed: run.seed,
         victory: isVictory,
@@ -4478,6 +4516,9 @@ app.post<{ Params: { profileId: string } }>('/api/runs/:profileId/victory-lap', 
   const profile = store.get(req.params.profileId);
   if (!run || !profile || run.status !== 'VICTORY') {
     return reply.code(400).send({ error: '仅冠军通关存档可开启冠军连战' });
+  }
+  if (!isRankedDifficulty(run.difficulty)) {
+    return reply.code(400).send({ error: '简单模式为休闲体验，不计入全服榜单与冠军连战；请以「普通」或「残酷」难度通关开启' });
   }
   if (run.victoryLap?.settlement) {
     return reply.code(400).send({ error: '本局冠军连战已结算完成' });

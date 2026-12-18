@@ -302,6 +302,22 @@ export function normalizeVictoryLapDifficulty(
   return 'AVERAGE';
 }
 
+/**
+ * Ranked difficulties eligible for global Leaderboards, Hall of Fame pool, and Victory Lap.
+ * EASY is kept for pure casual / Pokédex play and never enters global boards.
+ */
+export function isRankedDifficulty(
+  difficulty: DifficultyPreset | string | undefined
+): difficulty is 'AVERAGE' | 'BRUTAL' {
+  return difficulty === 'AVERAGE' || difficulty === 'BRUTAL';
+}
+
+export function normalizeRankedDifficulty(
+  difficulty: DifficultyPreset | string | undefined
+): 'AVERAGE' | 'BRUTAL' {
+  return difficulty === 'BRUTAL' ? 'BRUTAL' : 'AVERAGE';
+}
+
 export function calculateVictoryLapRewards(
   totalWins: number,
   alreadyClaimedMilestones: number[] = []

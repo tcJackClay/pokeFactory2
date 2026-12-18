@@ -94,7 +94,6 @@ interface PendingJsonImport {
 }
 
 const DIFFICULTY_TABS: Array<{ id: VictoryLapDifficulty; label: string }> = [
-  { id: 'EASY', label: '简单' },
   { id: 'AVERAGE', label: '普通' },
   { id: 'BRUTAL', label: '残酷' },
 ];

@@ -144,8 +144,10 @@ import {
   isHardDifficultyUnlocked,
   isHealingFlaskUnlocked,
   isLabDexRulesUnlocked,
+  isRankedDifficulty,
   isValidNatureName,
   NATURE_MINTS_CATALOG,
+  normalizeRankedDifficulty,
   normalizeVictoryLapDifficulty,
   pickStageHeldItem,
   VALID_NATURE_NAMES,
@@ -5512,5 +5514,95 @@ describe('Module C Audit Remediation Suite (9 Special Event Rooms & 4 Shrine Var
     const fainted = createRogueMon({ speciesId: 'pikachu', level: 50 });
     fainted.currentHp = 0;
     assert.equal(getRareCandyAllowance({ levelCap: 75, softLevelCap: 75, party: [fainted] }, fainted.uid).reason, 'fainted');
+  });
+
+  test('Plan B EASY Casual Mode: playable locally, excluded from ranked boards, Hall of Fame & Victory Lap matcher', () => {
+    assert.equal(isRankedDifficulty('EASY'), false);
+    assert.equal(isRankedDifficulty('AVERAGE'), true);
+    assert.equal(isRankedDifficulty('BRUTAL'), true);
+    assert.equal(normalizeRankedDifficulty('EASY'), 'AVERAGE');
+    assert.equal(normalizeRankedDifficulty('AVERAGE'), 'AVERAGE');
+    assert.equal(normalizeRankedDifficulty('BRUTAL'), 'BRUTAL');
+
+    const store = new ProfileStore(':memory:');
+    try {
+      const pEasy = store.createGuest('休闲玩家');
+      const pAvg = store.createGuest('普通玩家');
+      store.addLeaderboardEntry({
+        profileId: pEasy.id,
+        nickname: pEasy.nickname,
+        equippedCardId: 'brendan',
+        campaignId: 'standard',
+        difficulty: 'EASY',
+        battleFormat: 'SINGLES',
+        victory: true,
+        badges: 14,
+        battlesWon: 30,
+        monsCaught: 5,
+        score: 99999,
+        partySpeciesIds: ['pikachu'],
+        finishedAt: '2026-12-18T00:00:00.000Z',
+      });
+      store.addLeaderboardEntry({
+        profileId: pAvg.id,
+        nickname: pAvg.nickname,
+        equippedCardId: 'brendan',
+        campaignId: 'standard',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        victory: true,
+        badges: 14,
+        battlesWon: 35,
+        monsCaught: 6,
+        score: 32000,
+        partySpeciesIds: ['garchomp'],
+        finishedAt: '2026-12-18T00:01:00.000Z',
+      });
+      const globalAll = store.getLeaderboard();
+      assert.equal(globalAll.length, 1, 'Global leaderboard must exclude EASY rows');
+      assert.equal(globalAll[0].profileId, pAvg.id);
+
+      // Even if a legacy EASY HoF row exists, AVERAGE/BRUTAL Victory Lap matcher must NEVER pull it
+      store.recordHallOfFameChampion({
+        profileId: pEasy.id,
+        nickname: pEasy.nickname,
+        equippedCardId: 'brendan',
+        difficulty: 'EASY',
+        battleFormat: 'SINGLES',
+        campaignId: 'standard',
+        score: 12000,
+        bestStreak: 0,
+        party: [createRogueMon({ speciesId: 'pikachu', level: 100 })],
+        partySpeciesIds: ['pikachu'],
+        clearedAt: '2026-12-18T00:00:00.000Z',
+      });
+      const cAvg = store.recordHallOfFameChampion({
+        profileId: pAvg.id,
+        nickname: pAvg.nickname,
+        equippedCardId: 'brendan',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        campaignId: 'standard',
+        score: 32000,
+        bestStreak: 0,
+        party: [createRogueMon({ speciesId: 'garchomp', level: 100 })],
+        partySpeciesIds: ['garchomp'],
+        clearedAt: '2026-12-18T00:01:00.000Z',
+      });
+      const picked = pickNextVictoryLapOpponent(store, {
+        seed: 'VL-NO-EASY',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        profileId: pAvg.id,
+        currentRunChampionId: cAvg.id,
+        matchNumber: 1,
+        defeatedChampionIds: [],
+        selfMirrorUsed: false,
+      });
+      assert.ok(picked.opponent);
+      assert.notEqual(picked.opponent.sourceDifficulty, 'EASY', 'Ranked Victory Lap must NEVER match EASY snapshots');
+    } finally {
+      store.close();
+    }
   });
 });

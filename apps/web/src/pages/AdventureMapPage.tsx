@@ -3582,15 +3582,21 @@ export function AdventureMapPage({
                   : '冒险结算'}
             </h2>
             {isWin && !vlSettlement && (
-              <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#f59e0b]/15 px-2.5 py-0.5 text-[10.5px] font-black text-[#d97706]">
-                <Sparkles className="h-3 w-3" />
-                阵容已载入全服名人堂（{diffZhMap[run.difficulty] ?? '普通'}难度）
-              </span>
+              run.difficulty === 'EASY' ? (
+                <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[var(--wf-seg-bg)] px-2.5 py-0.5 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                  简单休闲通关（不计入全服榜单、名人堂与冠军连战）
+                </span>
+              ) : (
+                <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#f59e0b]/15 px-2.5 py-0.5 text-[10.5px] font-black text-[#d97706]">
+                  <Sparkles className="h-3 w-3" />
+                  阵容已载入全服名人堂（{diffZhMap[run.difficulty] ?? '普通'}难度）
+                </span>
+              )
             )}
           </div>
 
-          {/* Inline Hall of Fame Signature / Rename Bar on Stage 12 Victory */}
-          {isWin && profile && (
+          {/* Inline Hall of Fame Signature / Rename Bar on Ranked Stage 12 Victory */}
+          {isWin && run.difficulty !== 'EASY' && profile && (
             <div
               className={`flex flex-col gap-1.5 rounded-xl border px-3 py-2 text-left ${
                 isDefaultGuestName
@@ -3898,7 +3904,7 @@ export function AdventureMapPage({
         </div>
 
         <div className="flex flex-col gap-2">
-          {isWin && !vlSettlement && (
+          {isWin && run.difficulty !== 'EASY' && !vlSettlement && (
             <button
               type="button"
               disabled={loading}
@@ -5039,7 +5045,11 @@ export function AdventureMapPage({
                           setRulesFocusTip('残酷难度：需在城镇「城镇广场」升级「对战学院」解锁');
                           return;
                         }
-                        setRulesFocusTip(null);
+                        setRulesFocusTip(
+                          nextDiff === 'EASY'
+                            ? '简单模式为休闲体验：敌方较弱、AI 放水，不计入全服排行榜、名人堂与冠军连战'
+                            : null
+                        );
                         onLaunchConfigChange({ ...launchConfig, difficulty: nextDiff });
                       }}
                       options={DIFFICULTIES.map((d) => ({
@@ -5049,6 +5059,11 @@ export function AdventureMapPage({
                         locked: d.id === 'BRUTAL' && !hardDiffUnlocked,
                       }))}
                     />
+                    {effectiveDifficulty === 'EASY' && (
+                      <div className="mt-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                        休闲体验模式 · 不计入全服排行榜、名人堂与冠军连战
+                      </div>
+                    )}
                   </div>
 
                   {/* 2. Format — Segmented Track */}
