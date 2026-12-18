@@ -90,21 +90,65 @@ export function getSoftLevelCap(levelCap: number, levelOffset?: number): number 
 
 /**
  * Plan A non-Boss free level-sync anchor:
- * Aligns lagging/newly-caught/bench living Pokémon up to max(softLevelCap, highestAlivePartyLevel),
- * clamped at run.levelCap — eliminates pointless grass grinding while preserving route progression!
+ * Strictly caps progress sync at current softLevelCap (never piggybacking off a single
+ * Rare-Candy-boosted or high-level teammate to drag the whole party above softLevelCap).
  */
 export function getProgressSyncTargetLevel(
   run: Pick<RunState, 'levelCap' | 'softLevelCap' | 'party'>
 ): number {
   const hardCap = Math.max(5, Math.min(100, Math.floor(run.levelCap)));
+  return Math.max(5, Math.min(hardCap, Math.floor(run.softLevelCap ?? hardCap)));
+}
+
+export interface RareCandyAllowanceResult {
+  allowed: boolean;
+  reason?: 'not_found' | 'fainted' | 'at_hard_cap' | 'other_over_soft_cap';
+  softCap: number;
+  maxLevel: number;
+  wouldExceedSoftCap: boolean;
+  otherOverSoftMon?: { uid: string; speciesId: string; name: string; level: number };
+}
+
+/**
+ * Rare Candy rule:
+ * - Can exceed current softLevelCap (+1 level per candy) up to stage hard levelCap (or Lv.100 if overLevel is enabled).
+ * - At most ONE Pokémon in the party may exceed softLevelCap at a time; feeding another teammate above softLevelCap is blocked.
+ */
+export function getRareCandyAllowance(
+  run: Pick<RunState, 'levelCap' | 'softLevelCap' | 'party' | 'configLab'>,
+  targetMonUid: string
+): RareCandyAllowanceResult {
+  const hardCap = Math.max(5, Math.min(100, Math.floor(run.levelCap)));
   const softCap = Math.max(5, Math.min(hardCap, Math.floor(run.softLevelCap ?? hardCap)));
-  let highestAlive = 5;
-  for (const m of run.party ?? []) {
-    if (m.currentHp > 0 && m.level > highestAlive) {
-      highestAlive = m.level;
-    }
+  const maxLevel = run.configLab?.overLevel ? 100 : hardCap;
+  const targetMon = (run.party ?? []).find((m) => m.uid === targetMonUid);
+  if (!targetMon) {
+    return { allowed: false, reason: 'not_found', softCap, maxLevel, wouldExceedSoftCap: false };
   }
-  return Math.min(hardCap, Math.max(softCap, highestAlive));
+  const wouldExceedSoftCap = targetMon.level + 1 > softCap;
+  if (targetMon.currentHp <= 0) {
+    return { allowed: false, reason: 'fainted', softCap, maxLevel, wouldExceedSoftCap };
+  }
+  if (targetMon.level >= maxLevel) {
+    return { allowed: false, reason: 'at_hard_cap', softCap, maxLevel, wouldExceedSoftCap };
+  }
+  const other = (run.party ?? []).find((m) => m.uid !== targetMon.uid && m.level > softCap);
+  if (wouldExceedSoftCap && other) {
+    return {
+      allowed: false,
+      reason: 'other_over_soft_cap',
+      softCap,
+      maxLevel,
+      wouldExceedSoftCap,
+      otherOverSoftMon: {
+        uid: other.uid,
+        speciesId: other.speciesId,
+        name: other.name,
+        level: other.level,
+      },
+    };
+  }
+  return { allowed: true, softCap, maxLevel, wouldExceedSoftCap };
 }
 
 export function advanceLevelOffsetAfterBattle(

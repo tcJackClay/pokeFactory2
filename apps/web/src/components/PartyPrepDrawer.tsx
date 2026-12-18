@@ -21,6 +21,7 @@ import {
   getHeldItemMeta,
   getHeldItemZh,
   getProgressSyncTargetLevel,
+  getRareCandyAllowance,
   getTmOrTrMeta,
 } from '@rogue/core';
 import type { BagHealItemId, RunState, StatBlock } from '@rogue/shared';
@@ -1224,6 +1225,8 @@ export function PartyPrepDrawer({
                     const fainted = selectedMon.currentHp <= 0;
                     const fullHp = selectedMon.currentHp >= selectedMon.maxHp;
                     const selMove = selectedMon.moves[selectedSlotIdx];
+                    const candyAllowance =
+                      h.id === 'rare-candy' ? getRareCandyAllowance(run, selectedMon.uid) : null;
                     const itemDisabled =
                       busy ||
                       ((h.id === 'revive' || h.id === 'max-revive') && !fainted) ||
@@ -1235,17 +1238,22 @@ export function PartyPrepDrawer({
                       ((h.id === 'ether' || h.id === 'max-ether') &&
                         (!selMove || selMove.pp >= selMove.maxPp)) ||
                       (h.id === 'max-elixir' && selectedMon.moves.every((m) => m.pp >= m.maxPp)) ||
-                      (h.id === 'rare-candy' &&
-                        selectedMon.level >= (run.configLab?.overLevel ? 100 : run.levelCap)) ||
+                      (h.id === 'rare-candy' && !candyAllowance?.allowed) ||
                       (h.id === 'ability-capsule' && !hasAltRegular) ||
                       (h.id === 'ability-patch' && !canPatch);
 
                     const hint =
-                      h.id === 'ability-patch' && hiddenAbility
-                        ? `梦特：${getAbilityZh(hiddenAbility, hiddenAbility)}`
-                        : h.id === 'ability-capsule' && hasAltRegular
-                          ? `切普通特性`
-                          : undefined;
+                      h.id === 'rare-candy' && candyAllowance
+                        ? candyAllowance.reason === 'other_over_soft_cap' && candyAllowance.otherOverSoftMon
+                          ? `仅限 1 只超软上限（当前：${getSpeciesZh(candyAllowance.otherOverSoftMon.speciesId, candyAllowance.otherOverSoftMon.name)} Lv.${candyAllowance.otherOverSoftMon.level}）`
+                          : candyAllowance.allowed && candyAllowance.wouldExceedSoftCap
+                            ? `可超软上限 Lv.${candyAllowance.softCap}（上限 Lv.${candyAllowance.maxLevel}，限 1 只）`
+                            : undefined
+                        : h.id === 'ability-patch' && hiddenAbility
+                          ? `梦特：${getAbilityZh(hiddenAbility, hiddenAbility)}`
+                          : h.id === 'ability-capsule' && hasAltRegular
+                            ? `切普通特性`
+                            : undefined;
 
                     return (
                       <div key={h.id} className="flex items-center justify-between gap-2 py-1.5">

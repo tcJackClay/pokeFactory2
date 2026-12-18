@@ -12,6 +12,7 @@ import {
 } from '@rogue/assets';
 import {
   applyExpGain,
+  applyRareCandyLevelUp,
   calcMaxHp,
   calculateTutorMovePrice,
   canReachKantoOriginSpecies,
@@ -109,6 +110,7 @@ import {
   getMaxStartCharms,
   getMegaStoneForSpecies,
   getProgressSyncTargetLevel,
+  getRareCandyAllowance,
   getReststopShelfUnlocks,
   getRouteBerryTreeYield,
   getSafariMaxRoamers,
@@ -8332,17 +8334,22 @@ app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
         }
       }
     } else if (itemId === 'rare-candy') {
-      if (targetMon.currentHp <= 0) return reply.code(400).send({ error: '濒死宝可梦无法食用神奇糖果' });
-      const allowOver = Boolean(run.configLab?.overLevel);
-      const candyMaxLvl = allowOver ? 100 : run.levelCap;
-      if (targetMon.level >= candyMaxLvl) {
-        return reply.code(400).send({ error: allowOver ? '已达满级 Lv.100' : '已达到当前阶段等级上限' });
+      const allowance = getRareCandyAllowance(run, targetMon.uid);
+      if (!allowance.allowed) {
+        if (allowance.reason === 'fainted') {
+          return reply.code(400).send({ error: '濒死宝可梦无法食用神奇糖果' });
+        }
+        if (allowance.reason === 'other_over_soft_cap' && allowance.otherOverSoftMon) {
+          const otherZh = getSpeciesZh(allowance.otherOverSoftMon.speciesId, allowance.otherOverSoftMon.name);
+          return reply.code(400).send({
+            error: `当前阶段仅限 1 只宝可梦超出软上限（已超出：${otherZh} Lv.${allowance.otherOverSoftMon.level}）`,
+          });
+        }
+        return reply.code(400).send({
+          error: run.configLab?.overLevel ? '已达满级 Lv.100' : '已达到当前阶段等级上限',
+        });
       }
-      const needed = Math.max(1, expForLevel(targetMon.level + 1) - targetMon.exp);
-      applyExpGain(targetMon, needed, run.levelCap, {
-        softLevelCap: run.levelCap,
-        overLevel: allowOver,
-      });
+      applyRareCandyLevelUp(targetMon, allowance.maxLevel);
       syncKeldeoResoluteForm(targetMon);
       refreshPendingEvolutions(targetMon);
     } else if (itemId === 'ability-capsule' || itemId === 'ability-patch') {
@@ -8627,7 +8634,7 @@ app.post<{ Params: { profileId: string }; Body: LearnMoveRequest }>(
 
 // Free Level Sync (Plan A):
 // - mode='boss': free sync living party up to stage hard levelCap before Gym/Elite/Champion
-// - mode='progress': free catch-up living party up to min(levelCap, max(softLevelCap, highestAlive))
+// - mode='progress': free catch-up living party strictly up to softLevelCap (never copies Rare Candy over-soft-cap)
 // Strictly manual evolution only — refreshes pendingEvoSpeciesIds without ever auto-evolving!
 app.post<{ Params: { profileId: string }; Body: SyncPartyLevelRequest }>(
   '/api/runs/:profileId/sync-level',

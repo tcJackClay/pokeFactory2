@@ -604,6 +604,69 @@ export function applyExpGain(
 }
 
 /**
+ * Exact +1 level-up for Rare Candy (bypasses both soft-cap catch-up multi-level jumps
+ * and the 34% battle over-level EXP clamp so 1 candy ALWAYS equals strictly +1 level).
+ */
+export function applyRareCandyLevelUp(
+  mon: RogueMonInstance,
+  maxLevel: number
+): ExpGainResult {
+  const cap = Math.min(100, Math.max(5, Math.floor(maxLevel)));
+  if (mon.currentHp <= 0 || mon.level >= cap || mon.level >= 100) {
+    const existing = refreshPendingEvolutions(mon);
+    return {
+      expGained: 0,
+      leveledUp: false,
+      newLevel: mon.level,
+      capped: mon.level >= cap,
+      canEvolveTo: existing[0],
+      canEvolveToIds: existing,
+    };
+  }
+
+  const oldLevel = mon.level;
+  const nextLevel = oldLevel + 1;
+  const prevEligibleCount = getMonPendingEvoIds(mon).length;
+  const targetExp = expForLevel(nextLevel);
+  const expGained = Math.max(1, targetExp - mon.exp);
+
+  mon.level = nextLevel;
+  mon.exp = targetExp;
+  mon.nextLevelExp = expForLevel(nextLevel + 1);
+
+  const species = Dex.species.get(mon.speciesId);
+  const oldMaxHp = mon.maxHp;
+  const newMaxHp = calcMaxHp(species.baseStats.hp, mon.ivs.hp, mon.evs.hp, mon.level);
+  mon.maxHp = newMaxHp;
+  if (mon.currentHp > 0) {
+    mon.currentHp = Math.min(newMaxHp, mon.currentHp + Math.max(1, newMaxHp - oldMaxHp));
+  }
+
+  const autoLearnedMoves: string[] = [];
+  const queuedLearnMoves: string[] = [];
+  const learnset = getEffectiveLevelUpLearnset(mon.speciesId);
+  for (const [reqLvl, moveId] of learnset) {
+    if (reqLvl > oldLevel && reqLvl <= mon.level) {
+      enqueueOrAutoLearnMove(mon, moveId, autoLearnedMoves, queuedLearnMoves);
+    }
+  }
+
+  const eligible = refreshPendingEvolutions(mon);
+  const newlyUnlockedEvo = eligible.length > 0 && prevEligibleCount === 0 ? eligible[0] : undefined;
+
+  return {
+    expGained,
+    leveledUp: true,
+    newLevel: mon.level,
+    capped: mon.level >= cap,
+    canEvolveTo: newlyUnlockedEvo,
+    canEvolveToIds: eligible,
+    autoLearnedMoves,
+    queuedLearnMoves,
+  };
+}
+
+/**
  * Returns direct battle-compatible evolution targets along with their exact required GBA Evo Item ID.
  */
 export function getItemEvolutionsForMon(speciesId: string): Array<{ targetSpeciesId: string; itemId: string }> {

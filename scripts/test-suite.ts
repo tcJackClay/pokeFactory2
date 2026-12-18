@@ -24,6 +24,7 @@ import {
 } from '../packages/assets/src/index.js';
 import {
   applyExpGain,
+  applyRareCandyLevelUp,
   calculateAuthenticRouteTrainerLevel,
   calculateCaptureAttempt,
   canReachKantoOriginSpecies,
@@ -87,6 +88,7 @@ import {
   getHeldItemZh,
   getMasteryUnlockItemsForSpecies,
   getProgressSyncTargetLevel,
+  getRareCandyAllowance,
   getWildChainShinyOdds,
   grantAchievementRewardsToProfile,
   HELD_ITEMS_CATALOG,
@@ -3796,15 +3798,15 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       assert.ok(hasZh(getAbilityDescZh(abId)), `getAbilityDescZh missing Chinese for ${abId}`);
     }
 
-    // 3. Plan A Level Sync target calculation (ignores fainted mons, respects softLevelCap & hard levelCap)
+    // 3. Plan A Level Sync target calculation (strictly capped at softLevelCap so Rare Candy over-soft-cap NEVER spreads to teammates!)
     const aliveHigh = createRogueMon({ speciesId: 'pikachu', level: 32 });
     const aliveLow = createRogueMon({ speciesId: 'caterpie', level: 5 });
     const faintedOver = createRogueMon({ speciesId: 'snorlax', level: 40 });
     faintedOver.currentHp = 0;
     assert.equal(
       getProgressSyncTargetLevel({ levelCap: 35, softLevelCap: 29, party: [aliveHigh, aliveLow, faintedOver] }),
-      32,
-      'Progress sync must anchor to max(softLevelCap, highestAliveLevel) and ignore fainted mons'
+      29,
+      'Progress sync must strictly cap at softLevelCap even when one teammate exceeds softLevelCap'
     );
     assert.equal(
       getProgressSyncTargetLevel({ levelCap: 35, softLevelCap: 33, party: [aliveHigh, aliveLow] }),
@@ -5460,5 +5462,63 @@ describe('Module C Audit Remediation Suite (9 Special Event Rooms & 4 Shrine Var
     const ivVals = Object.values(attracted.ivs);
     assert.ok(ivVals.every((v) => v >= 18), `Paid Honey Tree minIv must be >= 18, got ${ivVals.join(',')}`);
     assert.ok(ivVals.filter((v) => v === 31).length >= 3, 'Paid Honey Tree must guarantee at least 3×31 IVs');
+  });
+
+  test('Rare Candy: exact +1 level past softLevelCap (max 1 mon over softCap), works with overLevel & never inflates Level Sync', () => {
+    const ace = createRogueMon({ speciesId: 'charmeleon', level: 18 });
+    const teammate = createRogueMon({ speciesId: 'pikachu', level: 18 });
+    const underSoft = createRogueMon({ speciesId: 'gible', level: 15 });
+    const runStub = {
+      levelCap: 25,
+      softLevelCap: 18,
+      party: [ace, teammate, underSoft],
+      configLab: { overLevel: false },
+    };
+
+    // 1. Ace at softCap=18 can eat Rare Candy to exceed softCap by strictly +1 level (NOT jump to hardCap 25!)
+    const a1 = getRareCandyAllowance(runStub, ace.uid);
+    assert.equal(a1.allowed, true);
+    assert.equal(a1.wouldExceedSoftCap, true);
+    const res1 = applyRareCandyLevelUp(ace, a1.maxLevel);
+    assert.equal(res1.leveledUp, true);
+    assert.equal(ace.level, 19, '1 Rare Candy must level up strictly +1 (18 -> 19), never jump to hardCap 25');
+
+    // 2. Same Ace can continue eating Rare Candies up to hardCap (19 -> 20)
+    const a2 = getRareCandyAllowance(runStub, ace.uid);
+    assert.equal(a2.allowed, true);
+    applyRareCandyLevelUp(ace, a2.maxLevel);
+    assert.equal(ace.level, 20);
+
+    // 3. Second teammate at softCap=18 MUST be blocked because Ace already exceeds softCap
+    const b1 = getRareCandyAllowance(runStub, teammate.uid);
+    assert.equal(b1.allowed, false);
+    assert.equal(b1.reason, 'other_over_soft_cap');
+    assert.equal(b1.otherOverSoftMon?.uid, ace.uid);
+
+    // 4. Under-soft-cap teammate (Lv.15 < softCap 18) can still eat Rare Candy up to softCap (15 -> 16)
+    const c1 = getRareCandyAllowance(runStub, underSoft.uid);
+    assert.equal(c1.allowed, true);
+    assert.equal(c1.wouldExceedSoftCap, false);
+    applyRareCandyLevelUp(underSoft, c1.maxLevel);
+    assert.equal(underSoft.level, 16);
+
+    // 5. Level Sync target MUST stay strictly at softCap=18 (NEVER pull teammates up to Ace's Lv.20!)
+    assert.equal(
+      getProgressSyncTargetLevel(runStub),
+      18,
+      'Progress Level Sync must stay strictly at softLevelCap=18 even with Ace at Lv.20'
+    );
+
+    // 6. With overLevel enabled at hardCap=25, Rare Candy still grants strictly +1 level (25 -> 26, not 34% EXP!)
+    const overMon = createRogueMon({ speciesId: 'garchomp', level: 25 });
+    const overAllow = getRareCandyAllowance(
+      { levelCap: 25, softLevelCap: 25, party: [overMon], configLab: { overLevel: true } },
+      overMon.uid
+    );
+    assert.equal(overAllow.allowed, true);
+    assert.equal(overAllow.maxLevel, 100);
+    const overRes = applyRareCandyLevelUp(overMon, overAllow.maxLevel);
+    assert.equal(overRes.leveledUp, true);
+    assert.equal(overMon.level, 26, 'Rare Candy with overLevel=true must level up strictly +1 (25 -> 26)');
   });
 });
