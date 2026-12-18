@@ -335,6 +335,22 @@ for (const slug of pngRelToOutSlug.values()) {
   aliases[slug] = slug;
 }
 
+// Preserve dedicated local Showdown pixel sprites (e.g. Lillie & Evil Team leaders/grunts not in GBA front_pics)
+const customLocalOverrides = {
+  lillie: 'lillie',
+  ghetsis: 'ghetsis',
+  colress: 'colress',
+  lysandre: 'lysandre',
+  plasmagrunt: 'plasmagrunt',
+  'plasmagrunt-gen5bw2': 'plasmagrunt_f',
+  teamflare: 'teamflare',
+};
+for (const [alias, localSlug] of Object.entries(customLocalOverrides)) {
+  if (fs.existsSync(path.join(OUT_PNG_DIR, `${localSlug}.png`))) {
+    aliases[alias] = localSlug;
+  }
+}
+
 fs.writeFileSync(
   OUT_MAP_JSON,
   JSON.stringify({ byTrainerId: trainerIdToSlug, aliases }, null, 2)
