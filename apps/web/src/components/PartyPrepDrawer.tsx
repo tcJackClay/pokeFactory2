@@ -25,7 +25,8 @@ import {
 } from '@rogue/core';
 import type { BagHealItemId, RunState, StatBlock } from '@rogue/shared';
 import {
-  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   Bell,
   BellOff,
@@ -633,10 +634,10 @@ export function PartyPrepDrawer({
     <WfModal
       variant="sheet"
       onClose={onClose}
-      panelClassName="max-h-[86dvh] p-3.5"
+      panelClassName="h-[84dvh] max-h-[86dvh] p-3.5"
     >
-      {/* 1. Slim Horizontal Party Strip (Zero Nested Box Clutter) */}
-        <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto pb-2">
+      {/* 1. Slim Horizontal Party Strip (Inner border-2 avoids overflow-x clipping!) */}
+        <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto pb-2 pt-0.5">
           {run.party.map((m, idx) => {
             const active = m.uid === selectedMon.uid;
             const fainted = m.currentHp <= 0;
@@ -650,10 +651,10 @@ export function PartyPrepDrawer({
                   setConfirmRelease(false);
                   setMsg(null);
                 }}
-                className={`relative flex shrink-0 items-center gap-1.5 rounded-xl px-2 py-1 transition ${
+                className={`relative flex shrink-0 items-center gap-1.5 rounded-xl border-2 px-2 py-1 transition ${
                   active
-                    ? 'bg-[#1fc3b3]/15 text-[#14998c] ring-2 ring-[#1fc3b3]'
-                    : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                    ? 'border-[#1fc3b3] bg-[#1fc3b3]/15 text-[#14998c]'
+                    : 'border-transparent bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                 }`}
               >
                 <PokemonSprite
@@ -771,9 +772,9 @@ export function PartyPrepDrawer({
           </button>
         </div>
 
-        {/* 3. Compact Quick Actions Strip (Order + Free Level Sync, no redundant slot label) */}
-        {(selectedCanSync || laggingPartyCount > 1 || selectedIdx > 0 || selectedIdx < run.party.length - 1) && (
-          <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1 text-[10px]">
+        {/* 3. Compact Quick Actions Strip (Horizontal ← → order + Free Level Sync) */}
+        {(run.party.length > 1 || laggingPartyCount > 0) && (
+          <div className="mt-1.5 flex min-h-[24px] shrink-0 flex-wrap items-center justify-end gap-1 text-[10px]">
             {selectedCanSync && (
               <button
                 type="button"
@@ -810,22 +811,22 @@ export function PartyPrepDrawer({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => handleReorderParty(selectedIdx, selectedIdx - 1, '已前移顺位')}
+                onClick={() => handleReorderParty(selectedIdx, selectedIdx - 1, '已左移顺位')}
                 className="wf-btn wf-btn-slate h-6 w-6 !rounded-md p-0"
-                aria-label="前移顺位"
+                aria-label="左移一位"
               >
-                <ArrowUp className="h-3 w-3" />
+                <ArrowLeft className="h-3 w-3" />
               </button>
             )}
             {selectedIdx < run.party.length - 1 && (
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => handleReorderParty(selectedIdx, selectedIdx + 1, '已后移顺位')}
+                onClick={() => handleReorderParty(selectedIdx, selectedIdx + 1, '已右移顺位')}
                 className="wf-btn wf-btn-slate h-6 w-6 !rounded-md p-0"
-                aria-label="后移顺位"
+                aria-label="右移一位"
               >
-                <ArrowDown className="h-3 w-3" />
+                <ArrowRight className="h-3 w-3" />
               </button>
             )}
           </div>
@@ -1150,7 +1151,7 @@ export function PartyPrepDrawer({
                       onClick={() => handleEquip(it.itemId, it.fromMon.uid)}
                       className="wf-btn wf-btn-cyan h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
                     >
-                      {selectedMon.item ? '互换' : '转装'}
+                      {selectedMon.item ? '互换' : '转交'}
                     </button>
                   </div>
                 ))}
