@@ -14,6 +14,7 @@ import type { PlayerProfile, QuestCategory, QuestDefinition } from '@rogue/share
 import { CheckCircle2, Crown, Gift, Sparkles } from 'lucide-react';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { WfBanner, WfSegment } from '../components/WfUi';
+import { apiFetch } from '../utils/basePath';
 
 const CATEGORY_TABS: Array<{ id: 'ALL' | QuestCategory; label: string }> = [
   { id: 'ALL', label: '全部' },
@@ -50,7 +51,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
     if (category !== 'ALL') params.set('category', category);
     if (query.trim()) params.set('q', query.trim());
 
-    fetch(`/api/achievements?${params.toString()}`)
+    apiFetch(`/api/achievements?${params.toString()}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (active && data?.items) {
@@ -101,7 +102,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
     if (!profile) return;
     setClaimingId(questId);
     try {
-      const res = await fetch('/api/achievements/claim', {
+      const res = await apiFetch('/api/achievements/claim', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ profileId: profile.id, questId }),
@@ -149,7 +150,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
     if (!profile || claimingAll) return;
     setClaimingAll(true);
     try {
-      const res = await fetch('/api/achievements/claim-all', {
+      const res = await apiFetch('/api/achievements/claim-all', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ profileId: profile.id }),

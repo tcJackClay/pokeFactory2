@@ -38,6 +38,7 @@ import { PokemonSprite } from './PokemonSprite';
 import { TypeBadge } from './TypeBadge';
 import { WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
+import { apiFetch } from '../utils/basePath';
 
 export type PrepTab = 'moves' | 'items' | 'heals' | 'stats';
 
@@ -381,7 +382,7 @@ export function PartyPrepDrawer({
     if (busy) return false;
     setBusy(true);
     try {
-      const res = await fetch(`/api/runs/${profileId}/${path}`, {
+      const res = await apiFetch(`/api/runs/${profileId}/${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),

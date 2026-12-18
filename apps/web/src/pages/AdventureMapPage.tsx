@@ -99,6 +99,7 @@ import { VictoryLapArena } from '../components/VictoryLapArena';
 import { WfBanner, WfSegment } from '../components/WfUi';
 import type { TopBarMeta } from '../layouts/MobileViewportShell';
 import { battleAudio } from '../utils/battleAudio';
+import { apiFetch } from '../utils/basePath';
 
 const RESTSTOP_LABELS: Record<string, string> = {
   SHOP: '补给商店',
@@ -246,7 +247,7 @@ export function AdventureMapPage({
     if (!mon || mon.currentHp <= 0) return;
     setBusyNodeAction(true);
     try {
-      const res = await fetch(`/api/runs/${profile.id}/reorder-party`, {
+      const res = await apiFetch(`/api/runs/${profile.id}/reorder-party`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fromIndex, toIndex: 0 }),
@@ -278,7 +279,7 @@ export function AdventureMapPage({
     if (!cleaned) return;
     setHofNameSaving(true);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/nickname`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/nickname`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ nickname: cleaned }),
@@ -304,7 +305,7 @@ export function AdventureMapPage({
     setEmbarkStep(null);
     if (!profile) return;
     let cancelled = false;
-    fetch(`/api/runs/current/${profile.id}`)
+    apiFetch(`/api/runs/current/${profile.id}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!cancelled && data?.run) {
@@ -392,7 +393,7 @@ export function AdventureMapPage({
     }
     if (!profile) return;
     try {
-      const res = await fetch(`/api/profile/${profile.id}/pc-select`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/pc-select`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role, speciesId }),
@@ -461,7 +462,7 @@ export function AdventureMapPage({
           ? daycarePartnerId
           : undefined;
 
-      const res = await fetch('/api/runs/start', {
+      const res = await apiFetch('/api/runs/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -516,7 +517,7 @@ export function AdventureMapPage({
     if (berryHarvesting || !profile || (profile.pendingBerryHarvest ?? 0) <= 0) return;
     setBerryHarvesting(true);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/berry-harvest`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/berry-harvest`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
@@ -549,7 +550,7 @@ export function AdventureMapPage({
 
   const handleAbandonRun = async () => {
     if (!profile) return;
-    const res = await fetch(`/api/runs/${profile.id}/abandon`, { method: 'POST' });
+    const res = await apiFetch(`/api/runs/${profile.id}/abandon`, { method: 'POST' });
     const data = await res.json().catch(() => null);
     if (res.ok && data?.profile) {
       onProfileUpdated(data.profile);
@@ -564,7 +565,7 @@ export function AdventureMapPage({
     if (!profile) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/runs/${profile.id}/victory-lap`, { method: 'POST' });
+      const res = await apiFetch(`/api/runs/${profile.id}/victory-lap`, { method: 'POST' });
       if (res.ok) {
         const data = (await res.json()) as { run: RunState; selectableNodeIds: string[] };
         battleAudio.playCaptureSuccess();
@@ -582,7 +583,7 @@ export function AdventureMapPage({
     if (!profile || !run) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/runs/${profile.id}/enter-node`, {
+      const res = await apiFetch(`/api/runs/${profile.id}/enter-node`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ nodeId: node.id }),
@@ -641,7 +642,7 @@ export function AdventureMapPage({
     if (!profile || busyNodeAction) return;
     setBusyNodeAction(true);
     try {
-      const res = await fetch(`/api/runs/${profile.id}/complete-node`, {
+      const res = await apiFetch(`/api/runs/${profile.id}/complete-node`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -701,7 +702,7 @@ export function AdventureMapPage({
     progress?: import('@rogue/shared').RouteNodeProgress;
   }): Promise<FallenMonRecord[]> => {
     if (!profile || !activeNodeData) return [];
-    const res = await fetch(`/api/runs/${profile.id}/sync-route-step`, {
+    const res = await apiFetch(`/api/runs/${profile.id}/sync-route-step`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -759,7 +760,7 @@ export function AdventureMapPage({
     if (!profile || !run || busyNodeAction) return;
     setBusyNodeAction(true);
     try {
-      const res = await fetch(`/api/runs/${profile.id}/use-flask`, { method: 'POST' });
+      const res = await apiFetch(`/api/runs/${profile.id}/use-flask`, { method: 'POST' });
       const data = (await res.json()) as { ok?: boolean; run?: RunState };
       if (res.ok && data.run) {
         battleAudio.playHeal();
@@ -774,7 +775,7 @@ export function AdventureMapPage({
     if (!profile || !run || busyNodeAction || run.money < 500) return;
     setBusyNodeAction(true);
     try {
-      const res = await fetch(`/api/runs/${profile.id}/boss-prep-heal`, { method: 'POST' });
+      const res = await apiFetch(`/api/runs/${profile.id}/boss-prep-heal`, { method: 'POST' });
       const data = (await res.json()) as { ok?: boolean; run?: RunState };
       if (res.ok && data.run) {
         battleAudio.playHeal();
@@ -789,7 +790,7 @@ export function AdventureMapPage({
     if (!profile || !activeNodeData?.signScout || busyNodeAction) return;
     setBusyNodeAction(true);
     try {
-      const res = await fetch(`/api/runs/${profile.id}/sign-buy-intel`, {
+      const res = await apiFetch(`/api/runs/${profile.id}/sign-buy-intel`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ target }),
@@ -829,7 +830,7 @@ export function AdventureMapPage({
     if (!profile || !activeNodeData?.reststopRandoman || reststopRandomanBusy) return;
     setReststopRandomanBusy(true);
     try {
-      const res = await fetch(`/api/runs/${profile.id}/reststop-randoman-trade`, {
+      const res = await apiFetch(`/api/runs/${profile.id}/reststop-randoman-trade`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -873,7 +874,7 @@ export function AdventureMapPage({
     if (!profile || !activeNodeData || busyNodeAction) return;
     setBusyNodeAction(true);
     try {
-      const res = await fetch(`/api/runs/${profile.id}/shop-buy`, {
+      const res = await apiFetch(`/api/runs/${profile.id}/shop-buy`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -902,7 +903,7 @@ export function AdventureMapPage({
     setEvolvingKey(key);
     try {
       if (profile) {
-        const res = await fetch(`/api/runs/${profile.id}/evolve`, {
+        const res = await apiFetch(`/api/runs/${profile.id}/evolve`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ monUid: uid, targetSpeciesId }),
@@ -932,7 +933,7 @@ export function AdventureMapPage({
     setLearningKey(key);
     try {
       if (profile) {
-        const res = await fetch(`/api/runs/${profile.id}/learn-move`, {
+        const res = await apiFetch(`/api/runs/${profile.id}/learn-move`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ monUid: uid, moveId, replaceSlotIndex }),
@@ -2176,7 +2177,7 @@ export function AdventureMapPage({
         setGameshowSubmitting(true);
         setLaunchError(null);
         try {
-          const res = await fetch(`/api/runs/${profile.id}/gameshow-answer`, {
+          const res = await apiFetch(`/api/runs/${profile.id}/gameshow-answer`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ nodeId: activeNodeData.node.id, optionId }),
@@ -4382,7 +4383,7 @@ export function AdventureMapPage({
             onClaim={async (choice: StarterBlindBoxOption) => {
               const activeProfile = profile ?? (await ensureProfile());
               if (!activeProfile) return;
-              const res = await fetch(`/api/profile/${activeProfile.id}/claim-starter`, {
+              const res = await apiFetch(`/api/profile/${activeProfile.id}/claim-starter`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ speciesId: choice.speciesId, shiny: choice.shiny }),

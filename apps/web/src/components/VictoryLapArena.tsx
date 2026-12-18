@@ -13,6 +13,7 @@ import { Crown, Flame, ShieldAlert, Sparkles } from 'lucide-react';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
 import { PokemonSprite } from './PokemonSprite';
 import { TrainerAvatar } from './TrainerAvatar';
+import { apiFetch } from '../utils/basePath';
 
 const DIFF_LABEL_ZH: Record<VictoryLapDifficulty, string> = {
   EASY: '轻松',
@@ -75,7 +76,7 @@ export function VictoryLapArena({
     try {
       const outcome: 'WIN' | 'LOSE' | 'FLED' =
         payload.outcome === 'WIN' ? 'WIN' : payload.outcome === 'FLED' ? 'FLED' : 'LOSE';
-      const res = await fetch(`/api/runs/${profile.id}/victory-lap/report`, {
+      const res = await apiFetch(`/api/runs/${profile.id}/victory-lap/report`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

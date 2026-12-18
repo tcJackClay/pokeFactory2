@@ -25,6 +25,7 @@ import { PokemonSprite } from './PokemonSprite';
 import { TypeBadge } from './TypeBadge';
 import { WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
+import { apiFetch } from '../utils/basePath';
 
 export type CultivationTab = 'iv' | 'nature' | 'moves' | 'item';
 
@@ -146,7 +147,7 @@ export function PartnerCultivationSheet({
     if (!activeMon || tab !== 'moves') return;
     let alive = true;
     setLoadingMoves(true);
-    fetch(`/api/profile/${profile.id}/town/dojo-moves/${activeMon.uid}`)
+    apiFetch(`/api/profile/${profile.id}/town/dojo-moves/${activeMon.uid}`)
       .then((r) => r.json())
       .then(
         (data: {
@@ -261,7 +262,7 @@ export function PartnerCultivationSheet({
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/bakery/bake`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/bakery/bake`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, stat, treatId }),
@@ -287,7 +288,7 @@ export function PartnerCultivationSheet({
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/town/daycare-growth`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/town/daycare-growth`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, stat }),
@@ -311,7 +312,7 @@ export function PartnerCultivationSheet({
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/town/buy-berry`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/town/buy-berry`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ quantity: 3 }),
@@ -334,7 +335,7 @@ export function PartnerCultivationSheet({
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/town/cultivate`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/town/cultivate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, action, nature }),
@@ -364,7 +365,7 @@ export function PartnerCultivationSheet({
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/town/dojo-learn`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/town/dojo-learn`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, moveId: mv.id, slotIndex: slotIdx }),
@@ -398,7 +399,7 @@ export function PartnerCultivationSheet({
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/partner/manage-moves`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/partner/manage-moves`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -437,7 +438,7 @@ export function PartnerCultivationSheet({
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/partner/equip-item`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/partner/equip-item`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, itemId, fromMonUid }),
@@ -465,7 +466,7 @@ export function PartnerCultivationSheet({
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/pc-select`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/pc-select`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role, speciesId }),
@@ -488,7 +489,7 @@ export function PartnerCultivationSheet({
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/pc-release`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/pc-release`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ uid: activeMon.uid }),

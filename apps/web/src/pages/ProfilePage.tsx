@@ -44,6 +44,7 @@ import {
 } from 'lucide-react';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { TrainerAvatar } from '../components/TrainerAvatar';
+import { apiFetch } from '../utils/basePath';
 
 interface ProfilePageProps {
   health: ApiHealthResponse | null;
@@ -97,9 +98,9 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
           ? `?difficulty=${boardDiff}`
           : `?difficulty=${boardDiff}&campaignId=${lbCampaign}`;
       const [vlRes, hofRes, advRes] = await Promise.all([
-        fetch(`/api/victory-lap/leaderboard?difficulty=${boardDiff}`),
-        fetch(`/api/hall-of-fame?difficulty=${boardDiff}`),
-        fetch(`/api/leaderboard${qsAdv}`),
+        apiFetch(`/api/victory-lap/leaderboard?difficulty=${boardDiff}`),
+        apiFetch(`/api/hall-of-fame?difficulty=${boardDiff}`),
+        apiFetch(`/api/leaderboard${qsAdv}`),
       ]);
       if (vlRes.ok) {
         const d = (await vlRes.json()) as { items?: VictoryLapRankEntry[] };
@@ -126,7 +127,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
 
   const handleExportSave = async () => {
     if (!profile) return;
-    const res = await fetch(`/api/profile/${profile.id}/export`);
+    const res = await apiFetch(`/api/profile/${profile.id}/export`);
     if (!res.ok) return;
     const data = await res.json();
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -142,7 +143,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
-      const res = await fetch('/api/profile/import', {
+      const res = await apiFetch('/api/profile/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(parsed),
@@ -187,7 +188,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
     if (!cleaned) return;
     setSavingName(true);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/nickname`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/nickname`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ nickname: cleaned }),
@@ -207,7 +208,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
     if (!profile) return;
     setBusyCardId(cardId);
     try {
-      const res = await fetch('/api/cards/unlock', {
+      const res = await apiFetch('/api/cards/unlock', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ profileId: profile.id, cardId }),
@@ -228,7 +229,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
     if (!profile) return;
     setBusyCardId(cardId);
     try {
-      const res = await fetch('/api/cards/equip', {
+      const res = await apiFetch('/api/cards/equip', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ profileId: profile.id, cardId }),
@@ -251,7 +252,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
     if (!profile) return;
     setBusyCosmeticId(key);
     try {
-      const res = await fetch('/api/cosmetics/equip', {
+      const res = await apiFetch('/api/cosmetics/equip', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ profileId: profile.id, ...payload }),
@@ -272,7 +273,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
     if (!profile) return;
     setBusyCosmeticId(frameId);
     try {
-      const res = await fetch('/api/cosmetics/buy-frame', {
+      const res = await apiFetch('/api/cosmetics/buy-frame', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ profileId: profile.id, frameId }),
@@ -308,7 +309,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
       const endpoint = alreadyOwned
         ? `/api/profile/${profile.id}/town-style`
         : `/api/profile/${profile.id}/town/unlock-style`;
-      const res = await fetch(endpoint, {
+      const res = await apiFetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ styleId }),

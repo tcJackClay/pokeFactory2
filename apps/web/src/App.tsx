@@ -17,6 +17,7 @@ import { AchievementsPage } from './pages/AchievementsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { SafariZonePage } from './pages/SafariZonePage';
 import { TownPage } from './pages/TownPage';
+import { apiFetch } from './utils/basePath';
 
 const DEFAULT_LAUNCH_CONFIG: RunLaunchConfig = {
   difficulty: 'AVERAGE',
@@ -58,7 +59,7 @@ export default function App() {
   const [toastQueue, setToastQueue] = useState<AchievementUnlockNotice[]>([]);
 
   const handleGuestLogin = useCallback(async (): Promise<PlayerProfile | null> => {
-    const res = await fetch('/api/auth/guest', {
+    const res = await apiFetch('/api/auth/guest', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
@@ -85,7 +86,7 @@ export default function App() {
   }, [handleGuestLogin]);
 
   useEffect(() => {
-    fetch('/api/health')
+    apiFetch('/api/health')
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data) setHealth(data as ApiHealthResponse);
@@ -99,7 +100,7 @@ export default function App() {
       try {
         const savedId = localStorage.getItem('rogue_profile_id');
         if (savedId) {
-          const r = await fetch(`/api/profile/${savedId}`);
+          const r = await apiFetch(`/api/profile/${savedId}`);
           if (r.ok) {
             const data = (await r.json()) as { profile?: PlayerProfile; authToken?: string };
             if (data?.authToken) {

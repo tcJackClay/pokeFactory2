@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { withBase } from '../utils/basePath';
+import { withBase, apiFetch } from '../utils/basePath';
 import { getSpeciesZh } from '@rogue/assets';
 import { getDexSpeciesById } from '@rogue/battle-adapter';
 import {
@@ -390,7 +390,7 @@ export function TownPage({
     setBusyKey(`district:${districtId}`);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/profile/${p.id}/town-unlock-district`, {
+      const res = await apiFetch(`/api/profile/${p.id}/town-unlock-district`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ districtId }),
@@ -418,7 +418,7 @@ export function TownPage({
     setBusyKey(`upgrade:${upgradeId}`);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/profile/${p.id}/hub-upgrade`, {
+      const res = await apiFetch(`/api/profile/${p.id}/hub-upgrade`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ upgradeId }),
@@ -445,7 +445,7 @@ export function TownPage({
     setBusyKey('berry:harvest');
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/profile/${p.id}/berry-harvest`, {
+      const res = await apiFetch(`/api/profile/${p.id}/berry-harvest`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
@@ -480,7 +480,7 @@ export function TownPage({
       const endpoint = isUnlocked
         ? `/api/profile/${p.id}/town-style`
         : `/api/profile/${p.id}/town/unlock-style`;
-      const res = await fetch(endpoint, {
+      const res = await apiFetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ styleId }),

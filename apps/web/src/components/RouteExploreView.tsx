@@ -35,7 +35,7 @@ import {
 } from './TacticalSceneShell';
 import { resolveBattleBiome, triggerHaptic } from './battleStageThemes';
 import { battleAudio } from '../utils/battleAudio';
-import { withBase } from '../utils/basePath';
+import { withBase, apiFetch } from '../utils/basePath';
 
 interface ActiveSubBattle {
   spotId: string;
@@ -556,7 +556,7 @@ export function RouteExploreView({
     if (busyAction || flaskCharges <= 0 || !partyNeedsHeal || !profileId) return;
     setBusyAction(true);
     try {
-      const res = await fetch(`/api/runs/${profileId}/use-flask`, { method: 'POST' });
+      const res = await apiFetch(`/api/runs/${profileId}/use-flask`, { method: 'POST' });
       const data = (await res.json()) as { ok?: boolean; run?: RunState; error?: string };
       if (!res.ok || !data.run) {
         appendLog('system', data.error || '当前无法使用疗伤水壶');

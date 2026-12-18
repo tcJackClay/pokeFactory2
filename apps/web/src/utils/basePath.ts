@@ -1,8 +1,20 @@
 /**
- * Normalizes Vite BASE_URL (e.g. "/" in local dev or "/rogue/" in subpath deploy)
- * into a prefix without trailing slash ("" or "/rogue").
+ * Resolves the deployment base prefix ("" in root dev or "/rogue" in subpath deploy).
+ * Self-heals via window.location.pathname if a subpath deploy is ever built with default BASE_URL="/".
  */
-export const APP_BASE = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+function resolveAppBase(): string {
+  const envBase = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+  if (envBase) return envBase;
+  if (typeof window !== 'undefined') {
+    const p = window.location.pathname || '';
+    if (p === '/rogue' || p.startsWith('/rogue/')) {
+      return '/rogue';
+    }
+  }
+  return '';
+}
+
+export const APP_BASE = resolveAppBase();
 
 /**
  * Prefixes root-relative static asset or API paths with APP_BASE so both
@@ -17,47 +29,100 @@ export function withBase(path: string): string {
   return `${APP_BASE}${normalized}`;
 }
 
+function isApiPath(pathname: string): boolean {
+  return pathname.startsWith('/api/') || (Boolean(APP_BASE) && pathname.startsWith(`${APP_BASE}/api/`));
+}
+
+function attachProfileAuthHeader(init?: RequestInit, fallbackHeaders?: HeadersInit): RequestInit | undefined {
+  try {
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('rogue_profile_token') : null;
+    if (!token) return init;
+    const headers = new Headers(init?.headers ?? fallbackHeaders);
+    if (!headers.has('X-Profile-Token')) {
+      headers.set('X-Profile-Token', token);
+    }
+    return { ...init, headers };
+  } catch {
+    return init;
+  }
+}
+
 /**
- * Patches window.fetch once at startup:
- * 1) Automatically attaches X-Profile-Token from localStorage on /api/ calls for save protection.
- * 2) When deployed under a subpath (APP_BASE !== ""), prefixes /api/... -> `${APP_BASE}/api/...`.
+ * Explicit API fetch helper immune to browser extensions overwriting window.fetch:
+ * - Always resolves subpath prefix (e.g. "/api/..." -> "/rogue/api/...") before calling fetch
+ * - Always attaches X-Profile-Token from localStorage for authenticated save endpoints
+ */
+export function apiFetch(input: string | URL, init?: RequestInit): Promise<Response> {
+  let target: string | URL = input;
+  let needsAuth = false;
+
+  if (typeof input === 'string') {
+    if (isApiPath(input)) {
+      needsAuth = true;
+      target = withBase(input);
+    }
+  } else if (input instanceof URL) {
+    if (typeof window !== 'undefined' && input.origin === window.location.origin && isApiPath(input.pathname)) {
+      needsAuth = true;
+      const nextUrl = new URL(input.toString());
+      nextUrl.pathname = withBase(nextUrl.pathname);
+      target = nextUrl;
+    }
+  }
+
+  const nextInit = needsAuth ? attachProfileAuthHeader(init) : init;
+  return window.fetch(target, nextInit);
+}
+
+let fetchShimInstalled = false;
+
+/**
+ * Defense-in-depth fallback shim on window.fetch for any third-party or legacy caller.
+ * Application code should always call apiFetch() directly.
  */
 export function installBaseFetchShim(): void {
-  if (typeof window === 'undefined' || typeof window.fetch !== 'function') return;
+  if (fetchShimInstalled || typeof window === 'undefined' || typeof window.fetch !== 'function') return;
+  fetchShimInstalled = true;
   const origFetch = window.fetch.bind(window);
+
   window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const isApiStr = typeof input === 'string' && (input.startsWith('/api/') || (APP_BASE && input.startsWith(`${APP_BASE}/api/`)));
-    const isApiUrl =
-      input instanceof URL &&
-      input.origin === window.location.origin &&
-      (input.pathname.startsWith('/api/') || (APP_BASE && input.pathname.startsWith(`${APP_BASE}/api/`)));
+    let nextInput: RequestInfo | URL = input;
+    let isApi = false;
+    let reqHeaders: HeadersInit | undefined;
 
-    let nextInput = input;
-    if (APP_BASE) {
-      if (typeof input === 'string' && input.startsWith('/api/')) {
+    if (typeof input === 'string') {
+      isApi = isApiPath(input);
+      if (isApi && APP_BASE && input.startsWith('/api/')) {
         nextInput = withBase(input);
-      } else if (input instanceof URL && input.origin === window.location.origin && input.pathname.startsWith('/api/')) {
-        const nextUrl = new URL(input.toString());
-        nextUrl.pathname = withBase(nextUrl.pathname);
-        nextInput = nextUrl;
       }
-    }
-
-    if (isApiStr || isApiUrl) {
+    } else if (input instanceof URL) {
+      if (input.origin === window.location.origin && isApiPath(input.pathname)) {
+        isApi = true;
+        if (APP_BASE && input.pathname.startsWith('/api/')) {
+          const nextUrl = new URL(input.toString());
+          nextUrl.pathname = withBase(nextUrl.pathname);
+          nextInput = nextUrl;
+        }
+      }
+    } else if (typeof Request !== 'undefined' && input instanceof Request) {
+      reqHeaders = input.headers;
       try {
-        const token = localStorage.getItem('rogue_profile_token');
-        if (token) {
-          const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-          if (!headers.has('X-Profile-Token')) {
-            headers.set('X-Profile-Token', token);
+        const parsed = new URL(input.url);
+        if (parsed.origin === window.location.origin && isApiPath(parsed.pathname)) {
+          isApi = true;
+          if (APP_BASE && parsed.pathname.startsWith('/api/')) {
+            parsed.pathname = withBase(parsed.pathname);
+            nextInput = new Request(parsed.toString(), input);
           }
-          return origFetch(nextInput, { ...init, headers });
         }
       } catch {
-        // ignore storage errors
+        // ignore invalid Request URL
       }
     }
 
+    if (isApi) {
+      return origFetch(nextInput, attachProfileAuthHeader(init, reqHeaders));
+    }
     return origFetch(nextInput, init);
   }) as typeof window.fetch;
 }

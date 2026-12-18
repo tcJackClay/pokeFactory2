@@ -19,6 +19,7 @@ import { ItemSprite } from './ItemSprite';
 import type { CultivationTab } from './PartnerCultivationSheet';
 import { PokemonSprite } from './PokemonSprite';
 import { battleAudio } from '../utils/battleAudio';
+import { apiFetch } from '../utils/basePath';
 
 interface TownBakeryPanelProps {
   profile: PlayerProfile;
@@ -78,7 +79,7 @@ export function TownBakeryPanel({
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/bakery/bake`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/bakery/bake`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, stat, treatId }),
@@ -107,7 +108,7 @@ export function TownBakeryPanel({
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/town/buy-berry`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/town/buy-berry`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ quantity: 3 }),
@@ -130,7 +131,7 @@ export function TownBakeryPanel({
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/town/cultivate`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/town/cultivate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, action, nature }),
@@ -159,7 +160,7 @@ export function TownBakeryPanel({
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/town/exchange-supplies`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/town/exchange-supplies`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ amount }),
@@ -187,7 +188,7 @@ export function TownBakeryPanel({
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/hub-mart/buy`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/hub-mart/buy`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

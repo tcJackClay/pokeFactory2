@@ -21,6 +21,7 @@ import type { CultivationTab } from './PartnerCultivationSheet';
 import { PokemonSprite } from './PokemonSprite';
 import { WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
+import { apiFetch } from '../utils/basePath';
 
 interface TownMoveDojoPanelProps {
   profile: PlayerProfile;
@@ -72,7 +73,7 @@ export function TownMoveDojoPanel({
     }
     let alive = true;
     setLoadingMoves(true);
-    fetch(`/api/profile/${profile.id}/town/dojo-moves/${activeMon.uid}`)
+    apiFetch(`/api/profile/${profile.id}/town/dojo-moves/${activeMon.uid}`)
       .then((r) => r.json())
       .then((data: { moves?: LegalDojoMove[] }) => {
         if (alive && Array.isArray(data.moves)) {
@@ -100,7 +101,7 @@ export function TownMoveDojoPanel({
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/town/dojo-learn`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/town/dojo-learn`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, moveId, slotIndex: slotIdx }),
@@ -123,7 +124,7 @@ export function TownMoveDojoPanel({
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/town/ball-guy`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/town/ball-guy`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
@@ -374,7 +375,7 @@ export function TownPreRunSuppliesPanel({
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/hub-mart/buy`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/hub-mart/buy`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ entryId, quantity: qty }),
@@ -790,7 +791,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/town/daycare-growth`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/town/daycare-growth`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, stat }),
@@ -818,7 +819,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/town/breeder-order`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/town/breeder-order`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ speciesId }),
@@ -841,7 +842,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/town/breeder-hatch`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/town/breeder-hatch`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
@@ -1046,7 +1047,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
     setBusy(true);
     setNotice(null);
     try {
-      const res = await fetch(`/api/profile/${profile.id}/town/toggle-unique-signal`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/town/toggle-unique-signal`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ signalId }),

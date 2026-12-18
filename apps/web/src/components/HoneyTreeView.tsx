@@ -20,6 +20,7 @@ import {
 import { TypeBadge } from './TypeBadge';
 import { resolveBattleBiome, triggerHaptic } from './battleStageThemes';
 import { battleAudio } from '../utils/battleAudio';
+import { apiFetch } from '../utils/basePath';
 
 const ALL_18_TYPES = [
   'Normal',
@@ -120,7 +121,7 @@ export function HoneyTreeView({
     setBusy(true);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/runs/${profileId}/honey-tree-bait`, {
+      const res = await apiFetch(`/api/runs/${profileId}/honey-tree-bait`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -447,7 +448,7 @@ export function HoneyTreeView({
                       if (isLead || fainted || busy) return;
                       setBusy(true);
                       try {
-                        const res = await fetch(`/api/runs/${profileId}/reorder-party`, {
+                        const res = await apiFetch(`/api/runs/${profileId}/reorder-party`, {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({ fromIndex: idx, toIndex: 0 }),

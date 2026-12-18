@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { battleAudio } from '../utils/battleAudio';
+import { apiFetch } from '../utils/basePath';
 
 interface InitialStarterModalProps {
   pokedexVariant: string;
@@ -34,19 +35,25 @@ export function InitialStarterModal({
   const [revealedIndices, setRevealedIndices] = useState<number[]>([]);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
   const [claiming, setClaiming] = useState(false);
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
+    setLoadError(null);
     setRevealedIndices([]);
     setSelectedIdx(null);
     const qs = new URLSearchParams({ pokedexVariant });
     if (profileId) qs.set('profileId', profileId);
-    fetch(`/api/starters/roll?${qs.toString()}`)
-      .then((res) => (res.ok ? res.json() : null))
+    apiFetch(`/api/starters/roll?${qs.toString()}`)
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
       .then((data) => {
         if (alive && data) setRoll(data as StarterTriangleResult);
+      })
+      .catch(() => {
+        if (alive) setLoadError('精灵球加载失败，请检查网络后重试');
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -54,7 +61,7 @@ export function InitialStarterModal({
     return () => {
       alive = false;
     };
-  }, [pokedexVariant, profileId]);
+  }, [pokedexVariant, profileId, retryKey]);
 
   const handleTapBall = (idx: number) => {
     if (!roll) return;
@@ -92,9 +99,20 @@ export function InitialStarterModal({
         </div>
 
         {/* 3 Mystery Pokeballs */}
-        {loading || !roll ? (
+        {loading ? (
           <div className="my-6 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
             正在准备精灵球…
+          </div>
+        ) : !roll ? (
+          <div className="my-5 flex flex-col items-center gap-2.5 text-center">
+            <p className="text-xs font-bold text-[#e11d48]">{loadError ?? '精灵球加载失败，请重试'}</p>
+            <button
+              type="button"
+              onClick={() => setRetryKey((k) => k + 1)}
+              className="wf-btn wf-btn-cyan h-8 px-4 text-xs"
+            >
+              重新加载
+            </button>
           </div>
         ) : (
           <>

@@ -16,6 +16,7 @@ import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
+import { apiFetch } from '../utils/basePath';
 
 interface ReststopServicesModalProps {
   profile: PlayerProfile;
@@ -144,7 +145,7 @@ export function ReststopServicesModal({
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/runs/${profile.id}/daycare-phone`, {
+      const res = await apiFetch(`/api/runs/${profile.id}/daycare-phone`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -171,7 +172,7 @@ export function ReststopServicesModal({
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/runs/${profile.id}/tutor-move`, {
+      const res = await apiFetch(`/api/runs/${profile.id}/tutor-move`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -198,7 +199,7 @@ export function ReststopServicesModal({
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/runs/${profile.id}/delete-move`, {
+      const res = await apiFetch(`/api/runs/${profile.id}/delete-move`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, slotIndex }),
@@ -220,7 +221,7 @@ export function ReststopServicesModal({
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/runs/${profile.id}/courier-order`, {
+      const res = await apiFetch(`/api/runs/${profile.id}/courier-order`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ nodeId, category: courierCat, itemKey }),

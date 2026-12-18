@@ -22,7 +22,7 @@ import type {
 import { ClipboardList, Compass, Lock, RefreshCw, Sparkles, X } from 'lucide-react';
 import { ItemSprite } from '../components/ItemSprite';
 import { PokemonSprite } from '../components/PokemonSprite';
-import { withBase } from '../utils/basePath';
+import { withBase, apiFetch } from '../utils/basePath';
 import { battleAudio } from '../utils/battleAudio';
 
 interface SafariZonePageProps {
@@ -123,7 +123,7 @@ export function SafariZonePage({
   useEffect(() => {
     if (!profile) return;
     if (areaPool.length > 0 && (overworld?.roamingUids?.length ?? 0) === 0 && (overworld?.fledUids?.length ?? 0) === 0) {
-      fetch(`/api/profile/${profile.id}/safari/refresh-field`, {
+      apiFetch(`/api/profile/${profile.id}/safari/refresh-field`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ area: activeArea, paid: false }),
@@ -262,7 +262,7 @@ export function SafariZonePage({
     }
     setBusy(true);
     try {
-      const res = await fetch(`/api/profile/${p.id}/safari/refresh-field`, {
+      const res = await apiFetch(`/api/profile/${p.id}/safari/refresh-field`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ area, paid }),
@@ -287,7 +287,7 @@ export function SafariZonePage({
     if (!p || busy) return;
     setBusy(true);
     try {
-      const res = await fetch(`/api/profile/${p.id}/safari/buy-item`, {
+      const res = await apiFetch(`/api/profile/${p.id}/safari/buy-item`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ item, bundle }),
@@ -368,7 +368,7 @@ export function SafariZonePage({
       });
       setBerrySpot({ x: tapX, y: tapY, until: now + 5200 });
       try {
-        const res = await fetch(`/api/profile/${p.id}/safari/throw`, {
+        const res = await apiFetch(`/api/profile/${p.id}/safari/throw`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -451,7 +451,7 @@ export function SafariZonePage({
     });
 
     try {
-      const res = await fetch(`/api/profile/${p.id}/safari/throw`, {
+      const res = await apiFetch(`/api/profile/${p.id}/safari/throw`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ targetUid, item: selectedItem, accuracy }),
