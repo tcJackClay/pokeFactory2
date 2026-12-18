@@ -2467,7 +2467,72 @@ export class RogueBattleSession {
             ? playerActiveSim?.moveSlots[idx]
             : undefined);
       const category = dexMove.exists ? dexMove.category : 'Physical';
-      const moveType = dexMove.exists ? dexMove.type : 'Normal';
+      let moveType: string = dexMove.exists ? dexMove.type : 'Normal';
+      let displayBasePower = dexMove.exists ? dexMove.basePower : 0;
+
+      // Dynamic live basePower & type for conditional moves (matches @pkmn/sim basePowerCallback)
+      if (!isDynamaxed && playerActiveSim && dexMove.exists && category !== 'Status') {
+        const curItemId = (playerActiveSim.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const fieldWeather = String(this.battle.field?.weather || '');
+        const fieldTerrain = String(this.battle.field?.terrain || '');
+        const isGrounded = typeof playerActiveSim.isGrounded === 'function' ? Boolean(playerActiveSim.isGrounded()) : true;
+
+        if (effectiveMoveId === 'acrobatics') {
+          if (!curItemId || curItemId === 'flyinggem') displayBasePower = 110;
+        } else if (effectiveMoveId === 'facade') {
+          if (playerActiveSim.status) displayBasePower = 140;
+        } else if (effectiveMoveId === 'storedpower' || effectiveMoveId === 'powertrip') {
+          const boosts = playerActiveSim.boosts ?? {};
+          const posBoosts = Object.values(boosts).reduce((s, v) => s + (v > 0 ? v : 0), 0);
+          displayBasePower = 20 + 20 * posBoosts;
+        } else if (
+          effectiveMoveId === 'eruption' ||
+          effectiveMoveId === 'waterspout' ||
+          effectiveMoveId === 'dragonenergy'
+        ) {
+          displayBasePower = Math.max(
+            1,
+            Math.floor((150 * playerActiveSim.hp) / Math.max(1, playerActiveSim.maxhp))
+          );
+        } else if (effectiveMoveId === 'weatherball' && curItemId !== 'utilityumbrella') {
+          if (fieldWeather === 'sunnyday' || fieldWeather === 'desolateland') {
+            moveType = 'Fire';
+            displayBasePower = 100;
+          } else if (fieldWeather === 'raindance' || fieldWeather === 'primordialsea') {
+            moveType = 'Water';
+            displayBasePower = 100;
+          } else if (fieldWeather === 'sandstorm') {
+            moveType = 'Rock';
+            displayBasePower = 100;
+          } else if (fieldWeather === 'hail' || fieldWeather === 'snow' || fieldWeather === 'snowscape') {
+            moveType = 'Ice';
+            displayBasePower = 100;
+          }
+        } else if (effectiveMoveId === 'terrainpulse' && isGrounded) {
+          if (fieldTerrain === 'electricterrain') {
+            moveType = 'Electric';
+            displayBasePower = 100;
+          } else if (fieldTerrain === 'grassyterrain') {
+            moveType = 'Grass';
+            displayBasePower = 100;
+          } else if (fieldTerrain === 'mistyterrain') {
+            moveType = 'Fairy';
+            displayBasePower = 100;
+          } else if (fieldTerrain === 'psychicterrain') {
+            moveType = 'Psychic';
+            displayBasePower = 100;
+          }
+        } else if (effectiveMoveId === 'expandingforce' && isGrounded && fieldTerrain === 'psychicterrain') {
+          displayBasePower = 120;
+        } else if (effectiveMoveId === 'terablast' && playerActiveSim.terastallized) {
+          if (playerActiveSim.terastallized === 'Stellar') {
+            displayBasePower = 100;
+          } else {
+            moveType = playerActiveSim.terastallized;
+          }
+        }
+      }
+
       const isLockedSingleMove = rawMoves.length === 1 && !m.disabled;
       const ppVal = isStruggle ? 1 : (liveSlot ? liveSlot.pp : (m.pp ?? 1));
       const maxPpVal = isStruggle ? 1 : (liveSlot ? liveSlot.maxpp : (m.maxpp ?? ppVal));
@@ -2528,7 +2593,7 @@ export class RogueBattleSession {
         type: moveType,
         category,
         target: effectiveTarget,
-        basePower: dexMove.exists ? dexMove.basePower : 0,
+        basePower: displayBasePower,
         accuracy: dexMove.exists ? dexMove.accuracy : 100,
         shortDesc: getMoveDescZh(effectiveMoveId, dexMove.exists ? dexMove.shortDesc : ''),
         pp: ppVal,

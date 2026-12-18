@@ -552,6 +552,60 @@ export interface TutorMoveEntry extends RogueMoveSlot {
   source: 'egg' | 'tutor';
 }
 
+function getEffectiveTutorSortPower(slot: RogueMoveSlot): number {
+  const id = slot.id;
+  if (id === 'acrobatics') return 110;
+  if (id === 'tripleaxel') return 120;
+  if (id === 'scaleshot') return 100;
+  if (id === 'weatherball' || id === 'terrainpulse') return 95;
+  if (id === 'grassknot' || id === 'lowkick' || id === 'heavyslam' || id === 'heatcrash' || id === 'gyroball') return 90;
+  if (id === 'rockblast' || id === 'iciclespear' || id === 'bulletseed' || id === 'pinmissile') return 85;
+  if (id === 'rapidspin' || id === 'storedpower' || id === 'powertrip' || id === 'grassyglide' || id === 'fakeout') return 85;
+  if (id === 'dualwingbeat' || id === 'drainingkiss' || id === 'trailblaze' || id === 'flamecharge') return 80;
+  if (id === 'icywind' || id === 'snarl' || id === 'electroweb' || id === 'nuzzle') return 75;
+  const dexMv = Dex.moves.get(id);
+  if ((dexMv.priority ?? 0) > 0 && slot.basePower >= 30) return slot.basePower + 40;
+  return slot.basePower;
+}
+
+const HIGH_VALUE_LOW_BP_TUTOR_MOVES = new Set([
+  'acrobatics',
+  'grassknot',
+  'lowkick',
+  'heavyslam',
+  'heatcrash',
+  'gyroball',
+  'electroball',
+  'storedpower',
+  'powertrip',
+  'weatherball',
+  'terrainpulse',
+  'rapidspin',
+  'trailblaze',
+  'flamecharge',
+  'drainingkiss',
+  'icywind',
+  'snarl',
+  'electroweb',
+  'chillingwater',
+  'nuzzle',
+  'clearsmog',
+  'seismictoss',
+  'nightshade',
+  'superfang',
+  'counter',
+  'mirrorcoat',
+  'endeavor',
+  'grassyglide',
+  'pounce',
+  'strugglebug',
+  'chargebeam',
+  'poweruppunch',
+  'avalanche',
+  'payback',
+  'fakeout',
+]);
+
 /**
  * Authentic GBA Special + Egg Move Tutor list (src/party_menu.c:2024-2050, src/rogue_controller.c:8752)
  * Returns authentic Egg ('E') & Tutor ('T') moves for the species (excluding already-known moves & active TMs/TRs).
@@ -582,7 +636,8 @@ export function getSpeciesTutorMoves(
 
   // Gen 9 (SV/DLC) replaced Move Tutor ('T') flags with '9M' TMs, leaving 36 Gen 9 species
   // (Paradox, Treasures of Ruin, Koraidon/Miraidon, Gholdengo, Ogerpon, Terapagos, etc.) with 0 E/T moves.
-  // When authentic E/T moves are scarce (< 8), supplement with high-value non-level-up 9M/8M coverage moves.
+  // When authentic E/T moves are scarce (< 8), supplement with high-value non-level-up 9M/8M coverage moves,
+  // explicitly preserving low-nominal-BP competitive moves (Acrobatics, multi-hit, priority, weight/boost scaling).
   if (results.length < 8) {
     const levelUpIds = new Set(getEffectiveLevelUpLearnset(mon.speciesId).map(([, id]) => id));
     const supplements: TutorMoveEntry[] = [];
@@ -592,7 +647,14 @@ export function getSpeciesTutorMoves(
       if (!isModernTm) continue;
       const slot = makeMoveSlot(mvId);
       if (!slot) continue;
-      if (slot.category !== 'Status' && slot.basePower < 60) continue;
+      if (slot.category !== 'Status' && slot.basePower < 60) {
+        const dexMv = Dex.moves.get(mvId);
+        const keepLowBp =
+          HIGH_VALUE_LOW_BP_TUTOR_MOVES.has(slot.id) ||
+          Boolean(dexMv.multihit) ||
+          ((dexMv.priority ?? 0) > 0 && slot.basePower >= 30);
+        if (!keepLowBp) continue;
+      }
       seen.add(slot.id);
       supplements.push({
         ...slot,
@@ -600,11 +662,21 @@ export function getSpeciesTutorMoves(
         source: 'tutor',
       });
     }
-    supplements.sort((a, b) => b.basePower - a.basePower || b.price - a.price || a.name.localeCompare(b.name));
+    supplements.sort(
+      (a, b) =>
+        getEffectiveTutorSortPower(b) - getEffectiveTutorSortPower(a) ||
+        b.price - a.price ||
+        a.name.localeCompare(b.name)
+    );
     results.push(...supplements.slice(0, Math.max(0, 28 - results.length)));
   }
 
-  results.sort((a, b) => b.basePower - a.basePower || b.price - a.price || a.name.localeCompare(b.name));
+  results.sort(
+    (a, b) =>
+      getEffectiveTutorSortPower(b) - getEffectiveTutorSortPower(a) ||
+      b.price - a.price ||
+      a.name.localeCompare(b.name)
+  );
   return results.slice(0, 28);
 }
 

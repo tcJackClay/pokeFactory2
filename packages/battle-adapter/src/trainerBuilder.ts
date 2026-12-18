@@ -153,6 +153,29 @@ function shouldUseValidTeraType(difficulty: DifficultyPreset, stage: number, isK
   return false;
 }
 
+const ACROBATICS_FRIENDLY_CONSUMABLES = new Set([
+  'Sitrus Berry',
+  'Lum Berry',
+  'Booster Energy',
+  'Electric Seed',
+  'Grassy Seed',
+  'Psychic Seed',
+  'Misty Seed',
+  'White Herb',
+  'Focus Sash',
+  'Weakness Policy',
+  'Flying Gem',
+  'Mirror Herb',
+  'Mental Herb',
+  'Salac Berry',
+  'Liechi Berry',
+  'Petaya Berry',
+  'Custap Berry',
+  'Red Card',
+  'Eject Pack',
+  'Eject Button',
+]);
+
 /**
  * Authentic GBA per-team held-item deduplication & anti-self-sabotage sanitization
  * (mirrors src/rogue_trainers.c:3252-3363).
@@ -170,7 +193,18 @@ function finalizeTrainerHeldItem(
 
   const moveObjs = (moves ?? []).map((id) => SimDex.moves.get(id)).filter((m) => m.exists);
   const statusCount = moveObjs.filter((m) => m.category === 'Status').length;
+  const hasAcrobatics = moveObjs.some((m) => m.id === 'acrobatics');
   const fallbackBerry = () => (rng() < 0.5 ? 'Sitrus Berry' : 'Lum Berry');
+
+  // Preserve intentional itemless builds or consumables for Acrobatics users (never slap Leftovers/Life Orb on them!)
+  if (hasAcrobatics && !sigItem) {
+    if (rawItem === '') {
+      return '';
+    }
+    if (item && !ACROBATICS_FRIENDLY_CONSUMABLES.has(item)) {
+      item = rng() < 0.5 ? '' : 'Sitrus Berry';
+    }
+  }
 
   // Guard against anti-synergy items
   if (item === 'Assault Vest' && statusCount > 0) {
@@ -205,8 +239,11 @@ function finalizeTrainerHeldItem(
     item = fallbackBerry();
   }
 
-  // Fallback when preset lacked a valid item
+  // Fallback when preset lacked a valid item (skip forcing a permanent item onto Acrobatics users!)
   if (!item || !SimDex.items.get(item).exists) {
+    if (hasAcrobatics) {
+      return rng() < 0.6 ? '' : 'Sitrus Berry';
+    }
     const fallbackPool = doubles ? DOUBLES_SYNERGY_ITEMS : BOSS_TACTICAL_ITEMS;
     const isNfe = Boolean(sp.evos && sp.evos.length > 0);
     if (isNfe && rng() < 0.65) {

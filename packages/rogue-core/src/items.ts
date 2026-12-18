@@ -239,7 +239,9 @@ export interface TmCatalogEntry {
 export const TM_CATALOG: TmCatalogEntry[] = [
   // Normal / Utility
   { moveId: 'protect', nameZh: '守住', type: 'Normal', power: 0, descZh: '本回合防住对手攻击（永久复用）', price: 3200, tier: 1 },
+  { moveId: 'rapidspin', nameZh: '高速旋转', type: 'Normal', power: 50, descZh: '一般系物攻，清除场地陷阱并提速 +1（永久复用）', price: 3800, tier: 1 },
   { moveId: 'facade', nameZh: '硬撑', type: 'Normal', power: 70, descZh: '异常状态时威力翻倍（永久复用）', price: 3600, tier: 1 },
+  { moveId: 'terablast', nameZh: '太晶爆发', type: 'Normal', power: 80, descZh: '太晶化时变为太晶属性并按更高双攻计算（永久复用）', price: 4600, tier: 2 },
   { moveId: 'bodyslam', nameZh: '泰山压顶', type: 'Normal', power: 85, descZh: '一般系物攻，30% 麻痹（永久复用）', price: 4400, tier: 2 },
   // Fire
   { moveId: 'sunnyday', nameZh: '大晴天', type: 'Fire', power: 0, descZh: '5 回合烈日天气，强化火系（永久复用）', price: 3400, tier: 1 },
@@ -249,6 +251,7 @@ export const TM_CATALOG: TmCatalogEntry[] = [
   // Water
   { moveId: 'raindance', nameZh: '求雨', type: 'Water', power: 0, descZh: '5 回合雨天，强化水系（永久复用）', price: 3400, tier: 1 },
   { moveId: 'aquajet', nameZh: '水流喷射', type: 'Water', power: 40, descZh: '水系先制 +1 物攻（永久复用）', price: 3600, tier: 1 },
+  { moveId: 'flipturn', nameZh: '快速折返', type: 'Water', power: 60, descZh: '水系物攻命中后换人（永久复用）', price: 4800, tier: 2 },
   { moveId: 'surf', nameZh: '冲浪', type: 'Water', power: 90, descZh: '水系高威力全体特攻（永久复用）', price: 5400, tier: 3 },
   // Grass
   { moveId: 'grassyterrain', nameZh: '青草场地', type: 'Grass', power: 0, descZh: '5 回合青草场地，草系增伤回血（永久复用）', price: 3600, tier: 1 },
@@ -278,6 +281,7 @@ export const TM_CATALOG: TmCatalogEntry[] = [
   { moveId: 'earthquake', nameZh: '地震', type: 'Ground', power: 100, descZh: '地面系顶级物攻（永久复用）', price: 6400, tier: 3 },
   // Flying
   { moveId: 'aerialace', nameZh: '燕返', type: 'Flying', power: 60, descZh: '飞行系必中物攻（永久复用）', price: 3400, tier: 1 },
+  { moveId: 'acrobatics', nameZh: '杂技', type: 'Flying', power: 55, descZh: '无携带道具时威力翻倍至 110 的飞行物攻（永久复用）', price: 4600, tier: 2 },
   { moveId: 'tailwind', nameZh: '顺风', type: 'Flying', power: 0, descZh: '4 回合内我方全体速度翻倍（永久复用）', price: 4800, tier: 2 },
   // Psychic
   { moveId: 'trickroom', nameZh: '戏法空间', type: 'Psychic', power: 0, descZh: '5 回合内速度慢者先手（永久复用）', price: 4400, tier: 2 },
@@ -375,6 +379,32 @@ export const TR_CANDIDATE_CATALOG: TmCatalogEntry[] = [
   { moveId: 'moonblast', nameZh: '月亮之力', type: 'Fairy', power: 95, descZh: '单次 TR：妖精系顶级特攻，30% 降特攻', price: 2200, tier: 3 },
   { moveId: 'agility', nameZh: '高速移动', type: 'Psychic', power: 0, descZh: '单次 TR：自身速度大幅提升 2 级', price: 1600, tier: 2 },
   { moveId: 'hypervoice', nameZh: '巨声', type: 'Normal', power: 90, descZh: '单次 TR：穿透替身的全体声音特攻', price: 1900, tier: 2 },
+  // High-frequency competitive variable/multi-hit/priority TR staples
+  { moveId: 'foulplay', nameZh: '欺诈', type: 'Dark', power: 95, descZh: '单次 TR：借用对手物攻计算的恶系物攻', price: 2000, tier: 2 },
+  { moveId: 'grassknot', nameZh: '打草结', type: 'Grass', power: 0, descZh: '单次 TR：按对手体重计算威力的草系特攻', price: 1700, tier: 2 },
+  { moveId: 'lowkick', nameZh: '踢倒', type: 'Fighting', power: 0, descZh: '单次 TR：按对手体重计算威力的格斗物攻', price: 1700, tier: 2 },
+  { moveId: 'tripleaxel', nameZh: '三旋击', type: 'Ice', power: 20, descZh: '单次 TR：递增 3 连击冰系物攻（满中 120 威）', price: 2100, tier: 3 },
+  { moveId: 'scaleshot', nameZh: '鳞射', type: 'Dragon', power: 25, descZh: '单次 TR：2~5 连击龙系物攻，提速 +1 降防 -1', price: 2000, tier: 2 },
+  { moveId: 'rockblast', nameZh: '岩石爆击', type: 'Rock', power: 25, descZh: '单次 TR：2~5 连击岩石物攻，破替身披带', price: 1600, tier: 2 },
+  { moveId: 'bulletseed', nameZh: '种子机关枪', type: 'Grass', power: 25, descZh: '单次 TR：2~5 连击草系物攻，破替身披带', price: 1600, tier: 2 },
+  { moveId: 'iciclespear', nameZh: '冰锥', type: 'Ice', power: 25, descZh: '单次 TR：2~5 连击冰系物攻，破替身披带', price: 1600, tier: 2 },
+  { moveId: 'dualwingbeat', nameZh: '双翼', type: 'Flying', power: 40, descZh: '单次 TR：2 连击飞行物攻，破替身披带', price: 1700, tier: 2 },
+  { moveId: 'storedpower', nameZh: '辅助力量', type: 'Psychic', power: 20, descZh: '单次 TR：每提升 1 级能力威力 +20 的超能特攻', price: 1900, tier: 2 },
+  { moveId: 'weatherball', nameZh: '气象球', type: 'Normal', power: 50, descZh: '单次 TR：天气下威力翻倍至 100 并随天气变属性', price: 1700, tier: 2 },
+  { moveId: 'drainingkiss', nameZh: '吸取之吻', type: 'Fairy', power: 50, descZh: '单次 TR：妖精系特攻，回复伤害 75% HP', price: 1600, tier: 1 },
+  { moveId: 'grassyglide', nameZh: '青草滑梯', type: 'Grass', power: 55, descZh: '单次 TR：青草场地先制 +1 的草系物攻', price: 1800, tier: 2 },
+  { moveId: 'trailblaze', nameZh: '起草', type: 'Grass', power: 50, descZh: '单次 TR：草系物攻，自身速度 +1', price: 1400, tier: 1 },
+  { moveId: 'iceshard', nameZh: '冰砾', type: 'Ice', power: 40, descZh: '单次 TR：冰系先制 +1 物攻', price: 1600, tier: 1 },
+  { moveId: 'bulletpunch', nameZh: '子弹拳', type: 'Steel', power: 40, descZh: '单次 TR：钢系先制 +1 物攻', price: 1700, tier: 1 },
+  { moveId: 'doubleedge', nameZh: '舍身冲撞', type: 'Normal', power: 120, descZh: '单次 TR：高威力一般系物攻，附带反伤', price: 1900, tier: 2 },
+  { moveId: 'icespinner', nameZh: '冰旋', type: 'Ice', power: 80, descZh: '单次 TR：冰系稳定物攻，同时清除场地', price: 1800, tier: 2 },
+  { moveId: 'psychicfangs', nameZh: '精神之牙', type: 'Psychic', power: 85, descZh: '单次 TR：超能系物攻，击碎光墙与反射壁', price: 1800, tier: 2 },
+  { moveId: 'stompingtantrum', nameZh: '跺脚', type: 'Ground', power: 75, descZh: '单次 TR：地面系单体物攻，上回合未中则翻倍', price: 1700, tier: 2 },
+  { moveId: 'sludgewave', nameZh: '污泥波', type: 'Poison', power: 95, descZh: '单次 TR：毒系高威力全体特攻', price: 1900, tier: 2 },
+  { moveId: 'seedbomb', nameZh: '种子炸弹', type: 'Grass', power: 80, descZh: '单次 TR：草系稳定物攻', price: 1700, tier: 2 },
+  { moveId: 'trick', nameZh: '戏法', type: 'Psychic', power: 0, descZh: '单次 TR：与对手互换携带道具', price: 1600, tier: 2 },
+  { moveId: 'helpinghand', nameZh: '帮助', type: 'Normal', power: 0, descZh: '单次 TR：双打神技，本回合队友招式威力 1.5×', price: 1500, tier: 1 },
+  { moveId: 'rest', nameZh: '睡觉', type: 'Psychic', power: 0, descZh: '单次 TR：睡 2 回合并回满 HP 与异常状态', price: 1600, tier: 1 },
 ];
 
 export function rollRunTrPool(seed: string): string[] {

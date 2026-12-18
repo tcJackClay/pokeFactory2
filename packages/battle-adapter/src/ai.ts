@@ -232,48 +232,150 @@ function estimateExpectedDamage(
   moveData: ReturnType<typeof Dex.moves.get>,
   attacker: SimPokemon,
   defender: SimPokemon,
-  overridePower?: number
+  overridePower?: number,
+  battle?: Battle
 ): { damage: number; hpFrac: number; maxHpFrac: number; eff: number; accuracyFactor: number } {
   if (moveData.category === 'Status') {
     return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 1, accuracyFactor: 1 };
   }
-  const eff = computeEffectiveTypeMultiplier(moveData.id, moveData.type, attacker, defender);
+
+  const mvId = moveData.id;
+  const atkItem = (attacker.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const defItem = (defender.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const fieldWeather = String(battle?.field?.weather || '');
+  const fieldTerrain = String(battle?.field?.terrain || '');
+
+  // Poltergeist fails completely if target holds no item
+  if (!overridePower && mvId === 'poltergeist' && !defItem) {
+    return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 1 };
+  }
+
+  // Dynamic move type (Weather Ball, Terrain Pulse, Tera Blast)
+  let moveType: string = moveData.type;
+  if (!overridePower && mvId === 'weatherball' && atkItem !== 'utilityumbrella') {
+    if (fieldWeather === 'sunnyday' || fieldWeather === 'desolateland') moveType = 'Fire';
+    else if (fieldWeather === 'raindance' || fieldWeather === 'primordialsea') moveType = 'Water';
+    else if (fieldWeather === 'sandstorm') moveType = 'Rock';
+    else if (fieldWeather === 'hail' || fieldWeather === 'snow' || fieldWeather === 'snowscape') moveType = 'Ice';
+  } else if (!overridePower && mvId === 'terrainpulse' && attacker.isGrounded?.()) {
+    if (fieldTerrain === 'electricterrain') moveType = 'Electric';
+    else if (fieldTerrain === 'grassyterrain') moveType = 'Grass';
+    else if (fieldTerrain === 'mistyterrain') moveType = 'Fairy';
+    else if (fieldTerrain === 'psychicterrain') moveType = 'Psychic';
+  } else if (!overridePower && mvId === 'terablast' && attacker.terastallized && attacker.terastallized !== 'Stellar') {
+    moveType = attacker.terastallized;
+  }
+
+  const eff = computeEffectiveTypeMultiplier(mvId, moveType, attacker, defender);
   if (eff === 0) {
     return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 1 };
   }
 
+  const curHp = Math.max(1, defender.hp);
+  const maxHp = Math.max(1, defender.maxhp);
+  const acc = moveData.accuracy === true || overridePower ? 100 : Number(moveData.accuracy || 100);
+  const accuracyFactor = Math.max(0.4, Math.min(1, acc / 100));
+
+  // Fixed-damage moves (Seismic Toss, Night Shade, Super Fang, Nature's Madness, Ruination)
+  if (!overridePower) {
+    if (mvId === 'seismictoss' || mvId === 'nightshade') {
+      const fixedDmg = attacker.level || 50;
+      return { damage: fixedDmg, hpFrac: fixedDmg / curHp, maxHpFrac: fixedDmg / maxHp, eff: 1, accuracyFactor };
+    }
+    if (mvId === 'superfang' || mvId === 'naturesmadness' || mvId === 'ruination') {
+      const fixedDmg = Math.max(1, Math.floor(curHp / 2));
+      return { damage: fixedDmg, hpFrac: fixedDmg / curHp, maxHpFrac: fixedDmg / maxHp, eff: 1, accuracyFactor };
+    }
+  }
+
   let bp = overridePower ?? (moveData.basePower || 45);
-  // Multi-hit expected hit multiplier
-  const mh = moveData.multihit;
-  if (!overridePower && mh) {
-    const atkAb = (attacker.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (Array.isArray(mh)) {
-      bp *= atkAb === 'skilllink' ? mh[1] : (mh[0] + mh[1]) / 2;
-    } else if (typeof mh === 'number' && mh > 1) {
-      bp *= mh;
+  const atkAb = (attacker.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+  if (!overridePower) {
+    // Conditional & dynamic base power moves
+    if (mvId === 'acrobatics') {
+      bp = !atkItem || atkItem === 'flyinggem' ? 110 : 55;
+    } else if (mvId === 'facade') {
+      bp = attacker.status ? 140 : 70;
+    } else if (mvId === 'hex') {
+      bp = defender.status ? 130 : 65;
+    } else if (mvId === 'venoshock') {
+      bp = defender.status === 'psn' || defender.status === 'tox' ? 130 : 65;
+    } else if (mvId === 'knockoff') {
+      bp = defItem ? 97.5 : 65;
+    } else if (mvId === 'brine') {
+      bp = defender.hp * 2 <= defender.maxhp ? 130 : 65;
+    } else if (mvId === 'storedpower' || mvId === 'powertrip') {
+      const posBoosts = Object.values(attacker.boosts ?? {}).reduce((s, v) => s + (v > 0 ? v : 0), 0);
+      bp = 20 + 20 * posBoosts;
+    } else if (mvId === 'eruption' || mvId === 'waterspout' || mvId === 'dragonenergy') {
+      bp = Math.max(1, Math.floor((150 * attacker.hp) / Math.max(1, attacker.maxhp)));
+    } else if (mvId === 'weatherball' && moveType !== 'Normal') {
+      bp = 100;
+    } else if (mvId === 'terrainpulse' && moveType !== 'Normal') {
+      bp = 100;
+    } else if (mvId === 'expandingforce' && fieldTerrain === 'psychicterrain' && attacker.isGrounded?.()) {
+      bp = 120;
+    } else if (mvId === 'risingvoltage' && fieldTerrain === 'electricterrain' && defender.isGrounded?.()) {
+      bp = 140;
+    } else if (mvId === 'tripleaxel') {
+      bp = 120; // 20 + 40 + 60 escalating 3-hit
+    } else if (mvId === 'triplekick') {
+      bp = 60; // 10 + 20 + 30 escalating 3-hit
+    } else if (mvId === 'lowkick' || mvId === 'grassknot') {
+      const w = Dex.species.get(defender.species.id).weightkg ?? 50;
+      bp = w < 10 ? 20 : w < 25 ? 40 : w < 50 ? 60 : w < 100 ? 80 : w < 200 ? 100 : 120;
+    } else if (mvId === 'heavyslam' || mvId === 'heatcrash') {
+      const aw = Dex.species.get(attacker.species.id).weightkg ?? 50;
+      const dw = Math.max(0.1, Dex.species.get(defender.species.id).weightkg ?? 50);
+      const ratio = aw / dw;
+      bp = ratio >= 5 ? 120 : ratio >= 4 ? 100 : ratio >= 3 ? 80 : ratio >= 2 ? 60 : 40;
+    } else if (mvId === 'gyroball') {
+      const aSpe = Math.max(1, getEffectiveStat(attacker, 'spe'));
+      const dSpe = getEffectiveStat(defender, 'spe');
+      bp = Math.min(150, Math.floor((25 * dSpe) / aSpe) + 1);
+    } else if (mvId === 'electroball') {
+      const aSpe = getEffectiveStat(attacker, 'spe');
+      const dSpe = Math.max(1, getEffectiveStat(defender, 'spe'));
+      const ratio = aSpe / dSpe;
+      bp = ratio >= 4 ? 150 : ratio >= 3 ? 120 : ratio >= 2 ? 80 : ratio >= 1 ? 60 : 40;
+    } else if (moveData.multihit) {
+      const mh = moveData.multihit;
+      if (Array.isArray(mh)) {
+        bp *= atkAb === 'skilllink' ? mh[1] : (mh[0] + mh[1]) / 2;
+      } else if (typeof mh === 'number' && mh > 1) {
+        bp *= mh;
+      }
+    }
+    if (atkAb === 'technician' && bp <= 60) {
+      bp *= 1.5;
     }
   }
 
   const isPhysical = moveData.category === 'Physical';
-  const atkStat = getEffectiveStat(attacker, isPhysical ? 'atk' : 'spa');
-  const defStat = getEffectiveStat(defender, isPhysical ? 'def' : 'spd');
+  // Stat-swapping moves: Body Press (attacker Def), Foul Play (defender Atk), Psyshock/Psystrike/Secret Sword (defender Def)
+  let atkStat: number;
+  if (!overridePower && mvId === 'bodypress') {
+    atkStat = getEffectiveStat(attacker, 'def');
+  } else if (!overridePower && mvId === 'foulplay') {
+    atkStat = getEffectiveStat(defender, 'atk');
+  } else {
+    atkStat = getEffectiveStat(attacker, isPhysical ? 'atk' : 'spa');
+  }
+  const targetsPhysicalDef =
+    isPhysical || (!overridePower && (mvId === 'psyshock' || mvId === 'psystrike' || mvId === 'secretsword'));
+  const defStat = getEffectiveStat(defender, targetsPhysicalDef ? 'def' : 'spd');
   const lvl = attacker.level || 50;
   let dmg = (((2 * lvl) / 5 + 2) * bp * (atkStat / Math.max(1, defStat))) / 50 + 2;
 
   const atkTypes = attacker.getTypes();
-  const atkAb = (attacker.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (atkTypes.includes(moveData.type)) {
+  if (atkTypes.includes(moveType)) {
     dmg *= atkAb === 'adaptability' ? 2.0 : 1.5;
   }
-  if (isPhysical && attacker.status === 'brn' && atkAb !== 'guts' && moveData.id !== 'facade') {
+  if (isPhysical && attacker.status === 'brn' && atkAb !== 'guts' && mvId !== 'facade') {
     dmg *= 0.5;
   }
   dmg *= eff;
-
-  const acc = moveData.accuracy === true || overridePower ? 100 : Number(moveData.accuracy || 100);
-  const accuracyFactor = Math.max(0.4, Math.min(1, acc / 100));
-  const curHp = Math.max(1, defender.hp);
-  const maxHp = Math.max(1, defender.maxhp);
 
   return {
     damage: dmg,
@@ -630,7 +732,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
         const isAllAdjacent = !useZPower && moveData.target === 'allAdjacent';
 
         const evalSingle = (foe: SimPokemon, spreadScale = 1): number => {
-          const est = estimateExpectedDamage(moveData, enemyActive, foe, zBp);
+          const est = estimateExpectedDamage(moveData, enemyActive, foe, zBp, battle);
           if (est.eff === 0) return 0;
           const scaledHpFrac = est.hpFrac * spreadScale;
           const scaledMaxHpFrac = est.maxHpFrac * spreadScale;
@@ -650,7 +752,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
           }
           // Prefer non-Z slightly when ordinary move ALREADY guarantees a 100% accurate OHKO (save Z-Move for tougher foe!)
           if (useZPower && livingPlayerSlots.length > 0 && battle.p1.pokemon.filter((p) => !p.fainted).length > 1) {
-            const plain = estimateExpectedDamage(moveData, enemyActive, foe);
+            const plain = estimateExpectedDamage(moveData, enemyActive, foe, undefined, battle);
             if (plain.hpFrac >= 1.05 && plain.accuracyFactor >= 0.95) {
               s -= 35;
             }
@@ -668,7 +770,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
           if (isAllAdjacent && allyMon && !allyMon.fainted) {
             const allyAb = (allyMon.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
             if (allyAb !== 'telepathy') {
-              const allyEst = estimateExpectedDamage(moveData, enemyActive, allyMon);
+              const allyEst = estimateExpectedDamage(moveData, enemyActive, allyMon, undefined, battle);
               if (allyEst.eff > 0) {
                 total -= allyEst.hpFrac >= 0.9 ? 220 : allyEst.maxHpFrac * 130;
               }

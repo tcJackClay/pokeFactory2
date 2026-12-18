@@ -94,6 +94,7 @@ import {
   TERA_SHARDS_CATALOG,
   TITLES_CATALOG,
   TM_CATALOG,
+  TR_CANDIDATE_CATALOG,
   TOWN_DISTRICTS_CATALOG,
   TOWN_STYLES_CATALOG,
   UNIQUE_LAB_SIGNALS_CATALOG,
@@ -4422,5 +4423,84 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       true,
       'Reststop SHOP with releaseOnFaint=false at stage 5 should stock Revive/Max Revive'
     );
+  });
+
+  test('Acrobatics & sibling conditional moves: TM/TR catalog, Tutor filter, live dynamic display power & AI scoring', () => {
+    // 1. TM & TR catalogs include Acrobatics + sibling high-frequency competitive moves
+    for (const tmId of ['acrobatics', 'flipturn', 'terablast', 'rapidspin']) {
+      assert.ok(TM_CATALOG.some((t) => t.moveId === tmId), `TM_CATALOG must include ${tmId}`);
+    }
+    for (const trId of ['tripleaxel', 'scaleshot', 'grassknot', 'lowkick', 'storedpower', 'weatherball', 'foulplay', 'dualwingbeat']) {
+      assert.ok(TR_CANDIDATE_CATALOG.some((t) => t.moveId === trId), `TR_CANDIDATE_CATALOG must include ${trId}`);
+    }
+
+    // 2. Gen 9 Tutor supplement preserves low-nominal-BP competitive moves (Acrobatics, Scale Shot, Low Kick, Dual Wingbeat, Snarl)
+    const roaringMoon = createRogueMon({ speciesId: 'roaringmoon', level: 50 });
+    roaringMoon.moves = [];
+    const moonTutorIds = new Set(getSpeciesTutorMoves(roaringMoon).map((m) => m.id));
+    assert.ok(moonTutorIds.has('acrobatics'), 'Roaring Moon tutor list must preserve Acrobatics (55 -> 110)');
+    assert.ok(moonTutorIds.has('snarl'), 'Roaring Moon tutor list must preserve Snarl (55)');
+
+    const koraidon = createRogueMon({ speciesId: 'koraidon', level: 50 });
+    koraidon.moves = [];
+    const korTutorIds = new Set(getSpeciesTutorMoves(koraidon).map((m) => m.id));
+    assert.ok(korTutorIds.has('acrobatics'), 'Koraidon tutor list must preserve Acrobatics');
+    assert.ok(korTutorIds.has('scaleshot'), 'Koraidon tutor list must preserve Scale Shot (multi-hit)');
+    assert.ok(korTutorIds.has('lowkick'), 'Koraidon tutor list must preserve Low Kick (weight-based 0 BP)');
+    assert.ok(korTutorIds.has('dualwingbeat'), 'Koraidon tutor list must preserve Dual Wingbeat (2-hit)');
+
+    // 3. Live dynamic display basePower & type in RogueBattleSession
+    const makePair = (item: string, moves: string[], status: '' | 'brn' = '') => {
+      const hero = createRogueMon({ speciesId: 'hawlucha', level: 50, customMoves: moves, item, nature: 'Adamant' });
+      hero.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+      hero.status = status;
+      const foe = createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['splash'], nature: 'Bold' });
+      foe.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+      return new RogueBattleSession([hero], [foe], { kind: 'TRAINER', enemyName: 'Tester', levelCap: 50, stage: 4, battleSeed: 'ACRO-UI' });
+    };
+
+    const itemlessSess = makePair('', ['acrobatics', 'facade']);
+    const itemlessSnap = itemlessSess.getSnapshot();
+    assert.equal(itemlessSnap.availableMoves[0].basePower, 110, 'Itemless Acrobatics button must display 110 power');
+    assert.equal(itemlessSnap.availableMoves[1].basePower, 70, 'Healthy Facade button must display 70 power');
+
+    const heldSess = makePair('Leftovers', ['acrobatics', 'facade'], 'brn');
+    const heldSnap = heldSess.getSnapshot();
+    assert.equal(heldSnap.availableMoves[0].basePower, 55, 'Acrobatics with Leftovers must display 55 power');
+    assert.equal(heldSnap.availableMoves[1].basePower, 140, 'Burned Facade button must display 140 power');
+
+    // Verify real damage doubles when itemless vs Leftovers
+    const foeMax1 = itemlessSnap.enemyActive!.maxHp;
+    itemlessSess.submitAction({ type: 'move', moveSlot: 1 });
+    const itemlessDmg = foeMax1 - itemlessSess.getSnapshot().enemyActive!.hp;
+    const foeMax2 = heldSnap.enemyActive!.maxHp;
+    heldSess.submitAction({ type: 'move', moveSlot: 1 });
+    const heldDmg = foeMax2 - heldSess.getSnapshot().enemyActive!.hp;
+    assert.ok(itemlessDmg > heldDmg * 1.8, `Itemless Acrobatics (${itemlessDmg}) must deal ~2x held (${heldDmg})`);
+
+    // Weather Ball dynamically changes type & power to Fire / 100 under Sun
+    const charizard = createRogueMon({ speciesId: 'charizard', level: 50, customMoves: ['sunnyday', 'weatherball'] });
+    const target = createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['splash'] });
+    const wbSess = new RogueBattleSession([charizard], [target], { kind: 'TRAINER', enemyName: 'W', levelCap: 50, stage: 4, battleSeed: 'WB-1' });
+    assert.equal(wbSess.getSnapshot().availableMoves[1].type, 'Normal');
+    assert.equal(wbSess.getSnapshot().availableMoves[1].basePower, 50);
+    wbSess.submitAction({ type: 'move', moveSlot: 1 }); // Sunny Day
+    assert.equal(wbSess.getSnapshot().availableMoves[1].type, 'Fire', 'Weather Ball must switch to Fire in Sun');
+    assert.equal(wbSess.getSnapshot().availableMoves[1].basePower, 100, 'Weather Ball must display 100 power in Sun');
+
+    // 4. AI chooses Acrobatics (110) over Aerial Ace (60) when itemless
+    const playerWall = createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['splash'] });
+    const aiHawlucha = createRogueMon({ speciesId: 'hawlucha', level: 50, customMoves: ['aerialace', 'acrobatics'], item: '' });
+    const aiSess = new RogueBattleSession([playerWall], [aiHawlucha], {
+      kind: 'BOSS',
+      enemyName: 'AI',
+      levelCap: 50,
+      stage: 6,
+      difficulty: 'BRUTAL',
+      battleSeed: 'AI-ACRO',
+    });
+    aiSess.submitAction({ type: 'move', moveSlot: 1 });
+    const aiLogs = aiSess.getSnapshot().logs.map((l) => l.text).join('\n');
+    assert.ok(aiLogs.includes('杂技'), `Itemless AI Hawlucha must pick Acrobatics (110) over Aerial Ace (60), logs:\n${aiLogs}`);
   });
 });
