@@ -153,6 +153,7 @@ import {
   tickUniqueLabOffersAfterRun,
 } from '../packages/battle-adapter/src/index.js';
 import {
+  getCharmCurseMeta,
   getUniqueLabMaxLocked,
   getUniqueLabSlotCount,
   getUniqueLabUnlockedRarities,
@@ -4377,5 +4378,49 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     assert.equal(wildUnique.triggeredUniqueSignalId, refreshed[0].id);
     assert.equal(wildUnique.enemyTeam[0]?.uniqueMeta?.uniqueId, refreshed[0].id);
     assert.equal(wildUnique.enemyTeam[0]?.uniqueMeta?.rarity, refreshed[0].rarity);
+  });
+
+  test('Module A Embark & Rules Gate: curse_wild_tough/curse_release_fainted catalog metadata, Dark Deal exclusion & releaseOnFaint shop filter', () => {
+    const wildTough = getCharmCurseMeta('curse_wild_tough');
+    assert.ok(wildTough, 'curse_wild_tough must exist in CURSES_CATALOG');
+    assert.equal(wildTough.nameZh, '强敌诅咒');
+    assert.equal(wildTough.poolDisabled, true, 'curse_wild_tough must be poolDisabled (campaign-only)');
+
+    const releaseFainted = getCharmCurseMeta('curse_release_fainted');
+    assert.ok(releaseFainted, 'curse_release_fainted must exist in CURSES_CATALOG');
+    assert.equal(releaseFainted.nameZh, '放生诅咒');
+    assert.equal(releaseFainted.poolDisabled, true, 'curse_release_fainted must be poolDisabled (campaign-only)');
+
+    for (let i = 0; i < 30; i++) {
+      const offer = rollDarkDealOffering(`module-a-dark-deal-${i}`, [], []);
+      assert.notEqual(
+        offer.hiddenCurse.id,
+        'curse_wild_tough',
+        'rollDarkDealOffering must never roll campaign-only curse_wild_tough'
+      );
+      assert.notEqual(
+        offer.hiddenCurse.id,
+        'curse_release_fainted',
+        'rollDarkDealOffering must never roll campaign-only curse_release_fainted'
+      );
+    }
+
+    const shopWithRelease = buildReststopShopItems('SHOP', 'module-a-shop-seed', 1.0, 5, false, false, {
+      releaseOnFaint: true,
+    });
+    assert.equal(
+      shopWithRelease.some((item) => item.itemKey === 'revive' || item.itemKey === 'max-revive'),
+      false,
+      'Reststop SHOP with releaseOnFaint=true must hide Revive and Max Revive'
+    );
+
+    const shopWithoutRelease = buildReststopShopItems('SHOP', 'module-a-shop-seed', 1.0, 5, false, false, {
+      releaseOnFaint: false,
+    });
+    assert.equal(
+      shopWithoutRelease.some((item) => item.itemKey === 'revive' || item.itemKey === 'max-revive'),
+      true,
+      'Reststop SHOP with releaseOnFaint=false at stage 5 should stock Revive/Max Revive'
+    );
   });
 });

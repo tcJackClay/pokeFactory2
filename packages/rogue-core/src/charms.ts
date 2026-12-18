@@ -54,6 +54,8 @@ export const CURSES_CATALOG: AuthenticCharmCurseMeta[] = [
   { id: 'curse_species_clause', kind: 'CURSE', stackable: false, nameZh: '唯一物种诅咒', descZh: '不可收服队伍中已有的宝可梦物种', rewardBonusPct: 0 },
   { id: 'curse_item_shuffle', kind: 'CURSE', stackable: false, nameZh: '乱装诅咒', descZh: '每次进入战斗时随机打乱全队携带道具', rewardBonusPct: 0 },
   { id: 'curse_snowball', kind: 'CURSE', stackable: false, poolDisabled: true, nameZh: '滚雪球诅咒', descZh: '每赢取 1 枚徽章额外获得 1 枚随机诅咒', rewardBonusPct: 0 },
+  { id: 'curse_wild_tough', kind: 'CURSE', stackable: false, poolDisabled: true, nameZh: '强敌诅咒', descZh: '全图野生与训练家等级上限及压迫力提升', rewardBonusPct: 0 },
+  { id: 'curse_release_fainted', kind: 'CURSE', stackable: false, poolDisabled: true, nameZh: '放生诅咒', descZh: '战斗中濒死的宝可梦战后永久放生，且商店不售卖复活药', rewardBonusPct: 0 },
 ];
 
 export function countEffectStacks(list: string[] | undefined, id: string): number {

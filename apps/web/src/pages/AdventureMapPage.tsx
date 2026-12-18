@@ -1,5 +1,11 @@
 import { lazy, useEffect, useMemo, useState } from 'react';
-import { getDexMoveLearnPreview, getDexSpeciesById } from '@rogue/battle-adapter/dex';
+import {
+  canReachKantoOriginSpecies,
+  getDexMoveLearnPreview,
+  getDexSpeciesById,
+  getSpeciesForwardLineageTypes,
+  isLegendaryOrMythicalSpecies,
+} from '@rogue/battle-adapter/dex';
 import type { StarterBlindBoxOption } from '@rogue/battle-adapter';
 import {
   BERRY_MAX_PENDING_ROUNDS,
@@ -10,6 +16,7 @@ import {
   GENERATIONS_CATALOG,
   getCampaignById,
   getCharacterCardById,
+  getCharmCurseMeta,
   getHeldItemZh,
   getMaxFlaskCharges,
   getMaxPartySize,
@@ -49,6 +56,8 @@ import type {
   RunState,
 } from '@rogue/shared';
 import {
+  AlertTriangle,
+  ArrowLeftRight,
   BookOpen,
   Check,
   ChevronRight,
@@ -84,6 +93,7 @@ import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyBadge, ShinyIcon } from '../components/ShinyIcon';
 import { TrainerAvatar } from '../components/TrainerAvatar';
 import { TypeBadge } from '../components/TypeBadge';
+import { UniqueBadge } from '../components/UniqueBadge';
 import { NoticeBar, WfBanner, WfModal, WfSearchInput, WfSegment } from '../components/WfUi';
 import type { TopBarMeta } from '../layouts/MobileViewportShell';
 import { battleAudio } from '../utils/battleAudio';
@@ -204,7 +214,7 @@ export function AdventureMapPage({
   const [starterPickerOpen, setStarterPickerOpen] = useState(false);
   const [safariZoneTab, setSafariZoneTab] = useState<'regular' | 'legends'>('regular');
   const [firstAdoptOpen, setFirstAdoptOpen] = useState(false);
-  const [embarkStep, setEmbarkStep] = useState<'ask_random' | 'pick_random' | null>(null);
+  const [embarkStep, setEmbarkStep] = useState<'pick_random' | null>(null);
   const [reststopServicesOpen, setReststopServicesOpen] = useState(false);
   const [evolvingKey, setEvolvingKey] = useState<string | null>(null);
   const [learningKey, setLearningKey] = useState<string | null>(null);
@@ -468,6 +478,8 @@ export function AdventureMapPage({
         ivTotal,
         pokeball: rec?.pokeball ?? 'poke-ball',
         isLegendary: Boolean(rec?.isLegendary),
+        isUniqueVariant: Boolean(rec?.isUniqueVariant || rec?.uniqueMeta),
+        uniqueMeta: rec?.uniqueMeta,
         fromSafari: true,
       };
     });
@@ -511,6 +523,35 @@ export function AdventureMapPage({
       });
       if (res.ok) {
         const data = (await res.json()) as { profile?: PlayerProfile };
+        if (data.profile) onProfileUpdated(data.profile);
+      }
+    } catch {
+      // keep optimistic local state
+    }
+  };
+
+  const handleSwapDoublesLeads = async (leadId: string, partnerId: string) => {
+    if (!leadId || !partnerId || leadId === partnerId) return;
+    setLaunchError(null);
+    setStarterId(partnerId);
+    setDaycarePartnerId(leadId);
+    if (!profile) return;
+    try {
+      const res1 = await apiFetch(`/api/profile/${profile.id}/pc-select`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: 'starter', speciesId: partnerId }),
+      });
+      const res2 = await apiFetch(`/api/profile/${profile.id}/pc-select`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: 'partner', speciesId: leadId }),
+      });
+      if (res2.ok) {
+        const data = (await res2.json()) as { profile?: PlayerProfile };
+        if (data.profile) onProfileUpdated(data.profile);
+      } else if (res1.ok) {
+        const data = (await res1.json()) as { profile?: PlayerProfile };
         if (data.profile) onProfileUpdated(data.profile);
       }
     } catch {
@@ -595,7 +636,6 @@ export function AdventureMapPage({
           activeCurses: [],
           enabledGimmicks: launchConfig.enabledGimmicks ?? [],
           enemyGimmicksEnabled: Boolean(launchConfig.enemyGimmicksEnabled),
-          healingFlaskMode: Boolean(launchConfig.healingFlaskMode),
           seed: launchConfig.seed.trim() || undefined,
         }),
       });
@@ -3465,6 +3505,11 @@ export function AdventureMapPage({
       : resolveGenerationByVariantKey('POKEDEX_VARIANT_ROGUE_MODERN');
     const clearedGenSet = new Set(profile?.clearedGenerations ?? []);
     const clearedGenCount = countClearedOrthodoxGenerations(profile?.clearedGenerations);
+    const effectiveBagWipe = labDexRulesUnlocked && Boolean(launchConfig.bagWipe);
+    const effectiveEvGain = !labDexRulesUnlocked || (launchConfig.evGain ?? true);
+    const effectiveReleaseOnFaint = Boolean(
+      launchConfig.releaseOnFaint || effectiveCampaign.forcedCurses.includes('curse_release_fainted')
+    );
     const hasActiveEnemyGimmickBonus =
       frontierBuilt &&
       Boolean(launchConfig.enemyGimmicksEnabled) &&
@@ -3482,6 +3527,102 @@ export function AdventureMapPage({
     const entryStartLevel =
       (effectiveCampaign.starterLevelOverride ?? 10) +
       (hasHubUpgrade(profile?.hubUpgrades, 'town_square_school') ? 1 : 0);
+
+    const equippedCard = getCharacterCardById(profile?.equippedCardId ?? 'brendan');
+    const embarkSquad = [selectedStarterMeta, ...(allowSecondPartner && selectedPartnerMeta ? [selectedPartnerMeta] : [])].filter(
+      (m): m is NonNullable<typeof m> => Boolean(m)
+    );
+    const contractPreflight = (() => {
+      const c = equippedCard.leaderboardContract;
+      if (!c) return null;
+      if (c === 'kanto_origin') {
+        if (effectiveGen.id === 'gen1') {
+          return { ok: false, text: '契约冲突：赤红须在非 Gen 1 世代模式中挑战' };
+        }
+        const legendMon = embarkSquad.find((m) => isLegendaryOrMythicalSpecies(m.id));
+        if (legendMon) {
+          return { ok: false, text: `契约冲突：${legendMon.zhName} 为传说宝可梦，违背初代契约` };
+        }
+        const nonKanto = embarkSquad.find((m) => !canReachKantoOriginSpecies(m.id));
+        if (nonKanto) {
+          return { ok: false, text: `契约冲突：${nonKanto.zhName} 不属于关都初代血脉（#001~#151）` };
+        }
+        return { ok: true, text: '契约就绪 · 全程关都初代非传说（通关 +35% 评分）' };
+      }
+      if (c === 'dragon_flight') {
+        const bad = embarkSquad.find((m) => {
+          const lt = new Set([...m.types, ...getSpeciesForwardLineageTypes(m.id)]);
+          return !lt.has('Dragon') && !lt.has('Flying');
+        });
+        if (bad) {
+          return { ok: false, text: `契约冲突：${bad.zhName} 不具备龙/飞行进化血脉` };
+        }
+        return { ok: true, text: '契约就绪 · 全队龙/飞血脉（存活每只 +5% 评分）' };
+      }
+      if (c === 'mineral_guard') {
+        const bad = embarkSquad.find((m) => {
+          const lt = new Set([...m.types, ...getSpeciesForwardLineageTypes(m.id)]);
+          return !lt.has('Steel') && !lt.has('Rock');
+        });
+        if (bad) {
+          return { ok: false, text: `契约冲突：${bad.zhName} 不具备钢/岩石进化血脉` };
+        }
+        return { ok: true, text: '契约就绪 · 全队钢/岩血脉（携宝每只 +5% 评分）' };
+      }
+      if (c === 'rainbow_pure') {
+        const seen = new Set<string>();
+        const dups: string[] = [];
+        for (const m of embarkSquad) {
+          for (const t of m.types) {
+            if (seen.has(t)) dups.push(getTypeZh(t));
+            else seen.add(t);
+          }
+        }
+        if (dups.length > 0) {
+          return { ok: false, text: `契约冲突：双首发重样了 ${Array.from(new Set(dups)).join('/')} 系` };
+        }
+        return { ok: true, text: '契约就绪 · 全队主副属性零重样（每种 +3% 评分）' };
+      }
+      if (c === 'low_bst') {
+        const over = embarkSquad.find((m) => m.bst > 450);
+        if (over) {
+          return { ok: false, text: `契约冲突：${over.zhName}（BST ${over.bst}）超过满充 ≤450 上限` };
+        }
+        return { ok: true, text: '契约就绪 · 全程种族值 ≤450（通关 +45% 评分）' };
+      }
+      if (c === 'small_squad') {
+        return { ok: true, text: '契约就绪 · 全程同行不超 3 只（通关 +40% 评分）' };
+      }
+      return null;
+    })();
+    const campaignConstraintLabels = (() => {
+      if (effectiveCampaign.id === 'standard') return [];
+      const chips: string[] = [];
+      if (effectiveCampaign.starterLevelOverride) {
+        chips.push(`Lv.${effectiveCampaign.starterLevelOverride}起步`);
+      }
+      if (effectiveCampaign.maxPokeballsOverride !== undefined) {
+        chips.push(`${effectiveCampaign.maxPokeballsOverride}球上限`);
+      }
+      const partyLimitStacks = effectiveCampaign.forcedCurses.filter((id) => id === 'curse_party_limit').length;
+      if (partyLimitStacks > 0) {
+        chips.push(`最多${Math.max(1, 6 - partyLimitStacks)}人队`);
+      }
+      const seenCurse = new Set<string>();
+      for (const cid of effectiveCampaign.forcedCurses) {
+        if (cid === 'curse_party_limit' || seenCurse.has(cid)) continue;
+        seenCurse.add(cid);
+        const meta = getCharmCurseMeta(cid);
+        chips.push(meta ? meta.nameZh : cid);
+      }
+      return chips;
+    })();
+    const showFullRulesSummary =
+      (profile?.hallOfFameCount ?? 0) > 0 ||
+      starterPool.length > 1 ||
+      (profile?.hubUpgrades?.length ?? 0) > 0 ||
+      flaskUnlocked ||
+      effectiveCampaign.id !== 'standard';
 
     return (
       <div key="view-departure" className="relative flex h-full flex-col text-[var(--wf-ink)]">
@@ -3533,9 +3674,21 @@ export function AdventureMapPage({
                       Lv.{entryStartLevel}
                     </span>
                   </div>
-                  <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                    2v2 双首发同场出战
-                  </span>
+                  {selectedStarterMeta && selectedPartnerMeta ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleSwapDoublesLeads(selectedStarterMeta.id, selectedPartnerMeta.id)}
+                      className="wf-btn wf-btn-slate h-6 gap-1 !rounded-lg px-2 text-[10px]"
+                      title="互换首发 1 与首发 2 位置"
+                    >
+                      <ArrowLeftRight className="h-3 w-3" />
+                      <span>互换</span>
+                    </button>
+                  ) : (
+                    <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                      2v2 双首发同场出战
+                    </span>
+                  )}
                 </div>
 
                 <div className="relative z-10 grid grid-cols-2 divide-x divide-[var(--wf-border-card)] border-t border-[var(--wf-border-card)] pt-2.5">
@@ -3571,6 +3724,13 @@ export function AdventureMapPage({
                               <div className={`pointer-events-none absolute bottom-0.5 h-4.5 w-15 rounded-[100%] ring-2 ${ringCls}`} />
                               {meta.shiny && (
                                 <ShinyBadge className="absolute -right-1 top-0 z-20 scale-90" />
+                              )}
+                              {meta.isUniqueVariant && (
+                                <UniqueBadge
+                                  rarity={meta.uniqueMeta?.rarity}
+                                  compact
+                                  className="absolute -left-1 top-0 z-20"
+                                />
                               )}
                               <PokemonSprite
                                 speciesId={meta.id}
@@ -3744,10 +3904,13 @@ export function AdventureMapPage({
                     </div>
 
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                      <div className="flex items-baseline gap-1.5">
+                      <div className="flex flex-wrap items-baseline gap-1.5">
                         <h2 className="truncate text-lg font-black tracking-tight text-[var(--wf-ink)]">
                           {selectedStarterMeta.zhName}
                         </h2>
+                        {selectedStarterMeta.isUniqueVariant && (
+                          <UniqueBadge rarity={selectedStarterMeta.uniqueMeta?.rarity} />
+                        )}
                         {selectedStarterMeta.dexNum > 0 && (
                           <span className="font-pixel-num text-xs font-bold text-[var(--wf-ink-muted)]">
                             #{String(selectedStarterMeta.dexNum).padStart(3, '0')}
@@ -3933,6 +4096,55 @@ export function AdventureMapPage({
             </div>
           )}
 
+          {/* Active Character Card & Champion Prestige Contract Pre-Flight Strip */}
+          {!needsFirstAdopt && profile && (
+            <div
+              className={`wf-panel flex items-center gap-2.5 px-2.5 py-2 ${
+                contractPreflight && !contractPreflight.ok
+                  ? '!border-[#e11d48]/70 bg-[#e11d48]/5'
+                  : contractPreflight?.ok
+                    ? '!border-[#1fc3b3]/60'
+                    : ''
+              }`}
+            >
+              <TrainerAvatar
+                sprite={equippedCard.trainerSprite}
+                alt={equippedCard.nameZh}
+                variant="trainer"
+                className="h-9 w-9 shrink-0"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate text-xs font-black text-[var(--wf-ink)]">
+                    {equippedCard.nameZh}
+                  </span>
+                  <span className="shrink-0 rounded-md bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#128a7e]">
+                    {equippedCard.passiveTagZh}
+                  </span>
+                  {allowSecondPartner && !selectedPartnerMeta && contractPreflight && (
+                    <span className="shrink-0 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-black text-[#d97706]">
+                      双打自动补位契约搭档
+                    </span>
+                  )}
+                </div>
+                {contractPreflight ? (
+                  <div
+                    className={`mt-0.5 flex items-center gap-1 text-[10px] font-bold ${
+                      contractPreflight.ok ? 'text-[#0f766e] dark:text-[#2dd4bf]' : 'text-[#e11d48]'
+                    }`}
+                  >
+                    {!contractPreflight.ok && <AlertTriangle className="h-3 w-3 shrink-0" />}
+                    <span className="truncate">{contractPreflight.text}</span>
+                  </div>
+                ) : (
+                  <p className="mt-0.5 truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                    {equippedCard.passiveDescZh}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Progressive-disclosure Run Summary (Interactive panel — config trigger sits directly on the displayed rules card) */}
           {!needsFirstAdopt && (
             <div
@@ -3951,13 +4163,13 @@ export function AdventureMapPage({
               }
               className={`wf-panel p-3 ${onLaunchConfigChange ? 'wf-card-interactive cursor-pointer' : ''}`}
             >
-              {(profile?.hallOfFameCount ?? 0) === 0 && starterPool.length <= 1 ? (
+              {!showFullRulesSummary ? (
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <div className="flex min-w-0 items-center gap-2">
                     <Swords className="h-4 w-4 shrink-0 text-[#14998c]" />
                     <span className="truncate font-black text-[var(--wf-ink)]">
                       {diffLabelZh} · {effectiveBattleFormat === 'DOUBLES' ? '双打' : '单打'} ·{' '}
-                      {launchConfig.releaseOnFaint ? '经典放生' : '休闲模式'}
+                      {effectiveReleaseOnFaint ? '经典放生' : '休闲模式'}
                     </span>
                   </div>
                   {onLaunchConfigChange && (
@@ -4052,28 +4264,36 @@ export function AdventureMapPage({
                       <div className="min-w-0">
                         <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">水壶 / 局外背包</div>
                         <div className="font-pixel-num truncate font-black text-[#14998c]">
-                          {flaskUnlocked ? `${maxFlask}次` : '无水壶'} · {launchConfig.bagWipe ? '裸包开局' : '快照带入'}
+                          {flaskUnlocked ? `${maxFlask}次` : '无水壶'} · {effectiveBagWipe ? '裸包开局' : '快照带入'}
                         </div>
                       </div>
                     </div>
                   </div>
 
                   <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
+                    {campaignConstraintLabels.map((lbl) => (
+                      <span
+                        key={lbl}
+                        className="rounded-full bg-[#ff9421]/18 px-2 py-0.5 text-[10px] font-black text-[#d97706]"
+                      >
+                        挑战·{lbl}
+                      </span>
+                    ))}
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
-                        launchConfig.releaseOnFaint
+                        effectiveReleaseOnFaint
                           ? 'bg-[#f43f5e]/15 text-[#e11d48]'
                           : 'bg-[#1fc3b3]/15 text-[#128a7e]'
                       }`}
                     >
-                      {launchConfig.releaseOnFaint ? '濒死放生' : '休闲模式'}
+                      {effectiveReleaseOnFaint ? '濒死放生' : '休闲模式'}
                     </span>
-                    {frontierBuilt && launchConfig.enemyGimmicksEnabled && unlockedGimmicks.length > 0 && (
+                    {hasActiveEnemyGimmickBonus && (
                       <span className="rounded-full bg-[#e11d48]/15 px-2 py-0.5 text-[10px] font-black text-[#e11d48]">
                         敌方机制 +30%
                       </span>
                     )}
-                    {launchConfig.evGain !== false && (
+                    {effectiveEvGain && (
                       <span className="rounded-full bg-[#0284c7]/15 px-2 py-0.5 text-[10px] font-black text-[#0284c7]">
                         性格EV
                       </span>
@@ -4088,12 +4308,12 @@ export function AdventureMapPage({
                         允许超限
                       </span>
                     )}
-                    {labDexRulesUnlocked && launchConfig.bagWipe && (
+                    {effectiveBagWipe && (
                       <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[10px] font-black text-[var(--wf-ink-muted)]">
                         裸包模式
                       </span>
                     )}
-                    {!launchConfig.bagWipe && (() => {
+                    {!effectiveBagWipe && (() => {
                       const hb = profile?.hubBag;
                       const ballCnt = Object.values(hb?.balls ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0);
                       const healCnt = Object.values(hb?.heals ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0);
@@ -4107,7 +4327,7 @@ export function AdventureMapPage({
                         </span>
                       );
                     })()}
-                    {!launchConfig.bagWipe &&
+                    {!effectiveBagWipe &&
                       ((profile?.hubBag?.coinCases?.small ?? 0) > 0 || (profile?.hubBag?.coinCases?.large ?? 0) > 0) && (
                         <span className="rounded-full bg-[#ff9421]/18 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
                           硬币盒 +₽
@@ -4762,7 +4982,7 @@ export function AdventureMapPage({
                           active ? 'ring-2 ring-[#1fc3b3]' : ''
                         }`}
                       >
-                        <div className="absolute left-1.5 top-1.5">
+                        <div className="absolute left-1.5 top-1.5 flex items-center gap-0.5">
                           <ItemSprite itemKey={sp.pokeball} className="h-3.5 w-3.5" />
                         </div>
                         {occupiedByOther ? (
@@ -4770,7 +4990,10 @@ export function AdventureMapPage({
                             搭档
                           </span>
                         ) : (
-                          sp.shiny && <ShinyIcon className="absolute right-1.5 top-1.5 h-3.5 w-3.5" pulse />
+                          <div className="absolute right-1 top-1 flex items-center gap-0.5">
+                            {sp.isUniqueVariant && <UniqueBadge rarity={sp.uniqueMeta?.rarity} compact />}
+                            {sp.shiny && <ShinyIcon className="h-3.5 w-3.5" pulse />}
+                          </div>
                         )}
                         <PokemonSprite
                           speciesId={sp.id}
@@ -4795,7 +5018,7 @@ export function AdventureMapPage({
         {/* First-time Prof Lab Initial Partner Adoption (empty PC Box only) */}
         {firstAdoptOpen && needsFirstAdopt && (
           <InitialStarterModal
-            pokedexVariant={launchConfig.pokedexVariant}
+            pokedexVariant={effectiveGen.pokedexVariantKey}
             profileId={profile?.id}
             mode="initial_adopt"
             onClose={() => setFirstAdoptOpen(false)}
@@ -4820,47 +5043,10 @@ export function AdventureMapPage({
           />
         )}
 
-        {/* Authentic Post-Embark Adventure Entrance Prompt (mirrors Rogue_StartAdventureInternal) */}
-        {embarkStep === 'ask_random' && selectedStarterMeta && (
-          <WfModal
-            variant="dialog"
-            title="是否更换为本局随机搭档？"
-            onClose={() => !loading && setEmbarkStep(null)}
-            closeDisabled={loading}
-          >
-              <p className="text-xs font-medium leading-relaxed text-[var(--wf-ink-muted)]">
-                当前搭档：<strong className="font-black text-[var(--wf-ink)]">{selectedStarterMeta.zhName}</strong>
-                {selectedPartnerMeta ? ` + ${selectedPartnerMeta.zhName}` : ''}
-              </p>
-
-              <div className="mt-4 flex flex-col gap-2">
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => void executeStartRun()}
-                  className="wf-btn wf-btn-gold h-11 w-full text-xs"
-                >
-                  {loading
-                    ? '正在进入冒险…'
-                    : `带「${selectedStarterMeta.zhName}」直接出发`}
-                </button>
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => setEmbarkStep('pick_random')}
-                  className="wf-btn wf-btn-cyan h-11 w-full gap-1.5 text-xs"
-                >
-                  <Dices className="h-4 w-4" />
-                  <span>更换为本局随机搭档</span>
-                </button>
-              </div>
-          </WfModal>
-        )}
-
         {/* Authentic Post-Embark One-Shot 3-Ball Choice (mirrors GBA ChooseStarter) */}
         {embarkStep === 'pick_random' && selectedStarterMeta && (
           <InitialStarterModal
-            pokedexVariant={launchConfig.pokedexVariant}
+            pokedexVariant={effectiveGen.pokedexVariantKey}
             profileId={profile?.id}
             mode="embark_random"
             cancelLabel={`带「${selectedStarterMeta.zhName}」出发`}
