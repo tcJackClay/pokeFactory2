@@ -88,12 +88,13 @@ export function getCampaignById(id?: string): CampaignDefinition {
 }
 
 /**
- * Evaluates live & end-of-run status for the 5 Champion Prestige Leaderboard Contracts:
- * - Cynthia (rainbow_pure): >=4 living mons & ZERO type overlap across primary + secondary types (+5%/mon, max +30%)
- * - Lance (monotype): >=4 living mons & ALL share at least 1 common type (+5%/mon, max +30%)
- * - Red (no_legend_deathless): 0 legendaries/mythicals used all run + 0 faints (+35%; 0 legend + <=2 faints = +15%)
+ * Evaluates live & end-of-run status for the 6 Prestige Leaderboard Contracts (FULL-RUN anti-cheese):
+ * - Cynthia (rainbow_pure): FULL-RUN zero overlap across BOTH primary+secondary types; >=4 living -> +3% per distinct type (up to +36% for 12 types)
+ * - Lance (dragon_flight): FULL-RUN Dragon/Flying lineage; >=4 living all Dragon (+35%) or all Dragon/Flying (+25%)
+ * - Steven (mineral_guard): FULL-RUN Steel/Rock/Ground lineage; >=4 living all Steel or all Rock (+35%), mixed (+25%)
+ * - Red (no_legend_deathless): 0 legendaries/mythicals all run + 0 faints (+35%; 1 faint = +15%)
  * - Leon (small_squad): maxPartySizeReached <= 3 (+35%; <= 4 = +20%)
- * - Steven (low_bst): >=4 mons & maxMonBstUsed <= 500 (+35%; <= 530 = +20%)
+ * - Wally (low_bst): >=4 living & maxMonBstUsed <= 450 (+35%; <= 480 = +20%)
  */
 const TYPE_ZH_LOCAL: Record<string, string> = {
   Normal: '一般',
@@ -132,13 +133,27 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
   const living = party.filter((m) => m.currentHp > 0);
 
   if (contractId === 'rainbow_pure') {
-    const seen = new Set<string>();
+    if (run.stats?.rainbowContractBroken) {
+      const brokenTypes = (run.stats.rainbowBrokenTypes ?? []).map(typeNameZh);
+      return {
+        hasContract: true,
+        contractId,
+        labelZh,
+        intact: false,
+        bonusPct: 0,
+        statusZh:
+          brokenTypes.length > 0
+            ? `全程破戒（曾撞属性：${brokenTypes.join('/')}）`
+            : '中途出现属性重叠，契约已失效',
+      };
+    }
+    const seenAll = new Set<string>();
     const dupTypes = new Set<string>();
-    for (const m of living) {
+    for (const m of party) {
       for (const t of m.types ?? []) {
         if (!t) continue;
-        if (seen.has(t)) dupTypes.add(t);
-        else seen.add(t);
+        if (seenAll.has(t)) dupTypes.add(t);
+        else seenAll.add(t);
       }
     }
     if (dupTypes.size > 0) {
@@ -151,6 +166,13 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
         statusZh: `存在重复属性（${Array.from(dupTypes).map(typeNameZh).join('/')}）`,
       };
     }
+    const livingTypes = new Set<string>();
+    for (const m of living) {
+      for (const t of m.types ?? []) {
+        if (t) livingTypes.add(t);
+      }
+    }
+    const typeCount = livingTypes.size;
     if (living.length < 4) {
       return {
         hasContract: true,
@@ -158,58 +180,173 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
         labelZh,
         intact: true,
         bonusPct: 0,
-        statusZh: `零重叠保持中（满 4 只生效，当前 ${living.length} 只）`,
+        statusZh: `全程零重叠保持中（${typeCount} 种属性，满 4 只生效）`,
       };
     }
-    const bonusPct = Math.min(0.3, living.length * 0.05);
+    const bonusPct = Number(Math.min(0.36, typeCount * 0.03).toFixed(4));
     return {
       hasContract: true,
       contractId,
       labelZh,
       intact: true,
       bonusPct,
-      statusZh: `${living.length} 只全属性零重叠（+${Math.round(bonusPct * 100)}%）`,
+      statusZh: `全程零重叠 · ${typeCount} 种属性（+${Math.round(bonusPct * 100)}%）`,
     };
   }
 
-  if (contractId === 'monotype') {
-    if (living.length === 0) {
-      return { hasContract: true, contractId, labelZh, intact: false, bonusPct: 0, statusZh: '无存活宝可梦' };
-    }
-    let common = new Set<string>(living[0].types ?? []);
-    for (let i = 1; i < living.length; i++) {
-      const curTypes = new Set(living[i].types ?? []);
-      common = new Set(Array.from(common).filter((t) => curTypes.has(t)));
-    }
-    if (common.size === 0) {
+  if (contractId === 'dragon_flight') {
+    if (run.stats?.dragonFlightContractBroken) {
       return {
         hasContract: true,
         contractId,
         labelZh,
         intact: false,
         bonusPct: 0,
-        statusZh: '队内无共同属性',
+        statusZh: '曾入队非龙/飞行系宝可梦，契约失效',
       };
     }
-    const sharedLabel = typeNameZh(Array.from(common)[0]);
-    if (living.length < 4) {
+    if (living.length === 0) {
+      return { hasContract: true, contractId, labelZh, intact: false, bonusPct: 0, statusZh: '无存活宝可梦' };
+    }
+    const allLivingDragon = living.every((m) => (m.types ?? []).includes('Dragon'));
+    const allLivingDragonOrFly = living.every((m) =>
+      (m.types ?? []).some((t) => t === 'Dragon' || t === 'Flying')
+    );
+    const hasLatchedServerTracking = run.stats?.dragonFlightContractBroken !== undefined;
+    if (!allLivingDragonOrFly) {
+      if (!hasLatchedServerTracking || run.status !== 'ACTIVE') {
+        return {
+          hasContract: true,
+          contractId,
+          labelZh,
+          intact: false,
+          bonusPct: 0,
+          statusZh: '队内存在未具备龙/飞行属性的宝可梦',
+        };
+      }
       return {
         hasContract: true,
         contractId,
         labelZh,
         intact: true,
         bonusPct: 0,
-        statusZh: `纯色保持中（满 4 只生效，当前 ${living.length} 只）`,
+        statusZh: '进化链合规（终局须进化出龙/飞行属性）',
       };
     }
-    const bonusPct = Math.min(0.3, living.length * 0.05);
+    if (living.length < 4) {
+      const pureTag = allLivingDragon && !run.stats?.pureDragonContractBroken ? '纯龙' : '龙/飞';
+      return {
+        hasContract: true,
+        contractId,
+        labelZh,
+        intact: true,
+        bonusPct: 0,
+        statusZh: `${pureTag}血脉保持中（满 4 只生效，当前 ${living.length} 只）`,
+      };
+    }
+    if (allLivingDragon && !run.stats?.pureDragonContractBroken) {
+      return {
+        hasContract: true,
+        contractId,
+        labelZh,
+        intact: true,
+        bonusPct: 0.35,
+        statusZh: `全程纯龙血脉（${living.length} 只，+35%）`,
+      };
+    }
     return {
       hasContract: true,
       contractId,
       labelZh,
       intact: true,
-      bonusPct,
-      statusZh: `${living.length} 只同属${sharedLabel}系（+${Math.round(bonusPct * 100)}%）`,
+      bonusPct: 0.25,
+      statusZh: `全程御龙飞翼（${living.length} 只龙/飞，+25%）`,
+    };
+  }
+
+  if (contractId === 'mineral_guard') {
+    if (run.stats?.mineralContractBroken) {
+      return {
+        hasContract: true,
+        contractId,
+        labelZh,
+        intact: false,
+        bonusPct: 0,
+        statusZh: '曾入队非钢/岩/地面系宝可梦，契约失效',
+      };
+    }
+    if (living.length === 0) {
+      return { hasContract: true, contractId, labelZh, intact: false, bonusPct: 0, statusZh: '无存活宝可梦' };
+    }
+    const allLivingSteel = living.every((m) => (m.types ?? []).includes('Steel'));
+    const allLivingRock = living.every((m) => (m.types ?? []).includes('Rock'));
+    const allLivingMineral = living.every((m) =>
+      (m.types ?? []).some((t) => t === 'Steel' || t === 'Rock' || t === 'Ground')
+    );
+    const hasLatchedServerTracking = run.stats?.mineralContractBroken !== undefined;
+    if (!allLivingMineral) {
+      if (!hasLatchedServerTracking || run.status !== 'ACTIVE') {
+        return {
+          hasContract: true,
+          contractId,
+          labelZh,
+          intact: false,
+          bonusPct: 0,
+          statusZh: '队内存在未具备钢/岩/地面属性的宝可梦',
+        };
+      }
+      return {
+        hasContract: true,
+        contractId,
+        labelZh,
+        intact: true,
+        bonusPct: 0,
+        statusZh: '进化链合规（终局须进化出钢/岩/地面属性）',
+      };
+    }
+    if (living.length < 4) {
+      const pureTag =
+        allLivingSteel && !run.stats?.pureSteelContractBroken
+          ? '纯钢'
+          : allLivingRock && !run.stats?.pureRockContractBroken
+            ? '纯岩'
+            : '钢/岩/地';
+      return {
+        hasContract: true,
+        contractId,
+        labelZh,
+        intact: true,
+        bonusPct: 0,
+        statusZh: `${pureTag}矿脉保持中（满 4 只生效，当前 ${living.length} 只）`,
+      };
+    }
+    if (allLivingSteel && !run.stats?.pureSteelContractBroken) {
+      return {
+        hasContract: true,
+        contractId,
+        labelZh,
+        intact: true,
+        bonusPct: 0.35,
+        statusZh: `全程纯钢铁壁（${living.length} 只，+35%）`,
+      };
+    }
+    if (allLivingRock && !run.stats?.pureRockContractBroken) {
+      return {
+        hasContract: true,
+        contractId,
+        labelZh,
+        intact: true,
+        bonusPct: 0.35,
+        statusZh: `全程纯岩矿脉（${living.length} 只，+35%）`,
+      };
+    }
+    return {
+      hasContract: true,
+      contractId,
+      labelZh,
+      intact: true,
+      bonusPct: 0.25,
+      statusZh: `全程钢/岩/地矿脉（${living.length} 只，+25%）`,
     };
   }
 
@@ -236,14 +373,14 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
         statusZh: '0 传说 · 0 阵亡完美保持（+35%）',
       };
     }
-    if (faints <= 2) {
+    if (faints === 1) {
       return {
         hasContract: true,
         contractId,
         labelZh,
         intact: true,
         bonusPct: 0.15,
-        statusZh: `0 传说 · ${faints} 次阵亡（降档 +15%）`,
+        statusZh: '0 传说 · 1 次阵亡（降档 +15%）',
       };
     }
     return {
@@ -252,7 +389,7 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
       labelZh,
       intact: false,
       bonusPct: 0,
-      statusZh: `阵亡达 ${faints} 次（>2 次契约失效）`,
+      statusZh: `阵亡达 ${faints} 次（≥2 次契约失效）`,
     };
   }
 
@@ -288,16 +425,16 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
     };
   }
 
-  // low_bst (Steven)
+  // low_bst (Wally)
   const maxBst = run.stats?.maxMonBstUsed ?? 0;
-  if (maxBst > 530) {
+  if (maxBst > 480) {
     return {
       hasContract: true,
       contractId,
       labelZh,
       intact: false,
       bonusPct: 0,
-      statusZh: `曾入队高种族宝可梦（BST ${maxBst} > 530）`,
+      statusZh: `曾入队高种族宝可梦（BST ${maxBst} > 480）`,
     };
   }
   if (living.length < 4) {
@@ -310,14 +447,14 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
       statusZh: `低种族保持中（最高 BST ${maxBst || '—'}，满 4 只生效）`,
     };
   }
-  if (maxBst <= 500) {
+  if (maxBst <= 450) {
     return {
       hasContract: true,
       contractId,
       labelZh,
       intact: true,
       bonusPct: 0.35,
-      statusZh: `全程 BST ≤500 逆袭（最高 ${maxBst}，+35%）`,
+      statusZh: `全程 BST ≤450 逆袭（最高 ${maxBst}，+35%）`,
     };
   }
   return {
@@ -326,7 +463,7 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
     labelZh,
     intact: true,
     bonusPct: 0.2,
-    statusZh: `全程 BST ≤530 逆袭（最高 ${maxBst}，+20%）`,
+    statusZh: `全程 BST ≤480 逆袭（最高 ${maxBst}，+20%）`,
   };
 }
 

@@ -36,6 +36,7 @@ import {
   getItemEvolutionsForMon,
   getMonPendingEvoIds,
   getMonRelearnableMoves,
+  getSpeciesForwardLineageTypes,
   getSpeciesLineageIds,
   getSpeciesTutorMoves,
   isLegendaryOrMythicalSpecies,
@@ -2899,23 +2900,73 @@ function applyReleaseOnFaint(
  * registers random embark partners to Hub Safari, records leaderboard & best party.
  */
 /**
- * Server-authoritative tracker for Champion Prestige Leaderboard Contracts:
- * updates maxPartySizeReached (Leon), usedLegendInRun (Red), and maxMonBstUsed (Steven)
- * across every party mutation so players can never swap right before the Champion to cheese contracts.
+ * Server-authoritative full-run tracker for all 6 Prestige Leaderboard Contracts:
+ * latches maxPartySizeReached (Leon), usedLegendInRun (Red), maxMonBstUsed (Wally),
+ * rainbowContractBroken (Cynthia), dragonFlight/pureDragon (Lance), and mineral/pureSteel/pureRock (Steven)
+ * across every party mutation so players can never swap/release right before the Champion to cheese contracts.
  */
 function syncRunContractStats(run: RunState): void {
   if (!run.stats) return;
   const party = run.party ?? [];
   run.stats.maxPartySizeReached = Math.max(run.stats.maxPartySizeReached ?? 0, party.length);
+  if (run.stats.rainbowContractBroken === undefined) run.stats.rainbowContractBroken = false;
+  if (run.stats.dragonFlightContractBroken === undefined) run.stats.dragonFlightContractBroken = false;
+  if (run.stats.pureDragonContractBroken === undefined) run.stats.pureDragonContractBroken = false;
+  if (run.stats.mineralContractBroken === undefined) run.stats.mineralContractBroken = false;
+  if (run.stats.pureSteelContractBroken === undefined) run.stats.pureSteelContractBroken = false;
+  if (run.stats.pureRockContractBroken === undefined) run.stats.pureRockContractBroken = false;
+
   let maxBst = run.stats.maxMonBstUsed ?? 0;
+  const seenTypes = new Set<string>();
+  const dupTypes = new Set<string>();
+
   for (const m of party) {
     if (isLegendaryOrMythicalSpecies(m.speciesId)) {
       run.stats.usedLegendInRun = true;
     }
     const bst = getDexSpeciesById(m.speciesId)?.bst ?? 0;
     if (bst > maxBst) maxBst = bst;
+
+    // Cynthia full-run zero-overlap check across BOTH primary & secondary types
+    for (const t of m.types ?? []) {
+      if (!t) continue;
+      if (seenTypes.has(t)) dupTypes.add(t);
+      else seenTypes.add(t);
+    }
+
+    // Forward evolution lineage types (allows Charmander -> Charizard, Piplup -> Empoleon, etc.)
+    const lineageTypes = new Set<string>([
+      ...(m.types ?? []),
+      ...getSpeciesForwardLineageTypes(m.speciesId),
+    ]);
+
+    // Lance: full-run Dragon / Flying lineage
+    if (!lineageTypes.has('Dragon') && !lineageTypes.has('Flying')) {
+      run.stats.dragonFlightContractBroken = true;
+    }
+    if (!lineageTypes.has('Dragon')) {
+      run.stats.pureDragonContractBroken = true;
+    }
+
+    // Steven: full-run Steel / Rock / Ground lineage
+    if (!lineageTypes.has('Steel') && !lineageTypes.has('Rock') && !lineageTypes.has('Ground')) {
+      run.stats.mineralContractBroken = true;
+    }
+    if (!lineageTypes.has('Steel')) {
+      run.stats.pureSteelContractBroken = true;
+    }
+    if (!lineageTypes.has('Rock')) {
+      run.stats.pureRockContractBroken = true;
+    }
   }
+
   run.stats.maxMonBstUsed = maxBst;
+  if (dupTypes.size > 0) {
+    run.stats.rainbowContractBroken = true;
+    const prevBroken = new Set(run.stats.rainbowBrokenTypes ?? []);
+    for (const t of dupTypes) prevBroken.add(t);
+    run.stats.rainbowBrokenTypes = Array.from(prevBroken);
+  }
 }
 
 function settleRunOutcome(
@@ -4912,6 +4963,7 @@ app.post<{
       rng: createEncounterRng(`${nodeSeed}-randoman-recv-${verifiedOffer.speciesId}`),
     });
     run.party[idx] = received;
+    syncRunContractStats(run);
     run.money -= tradeFee;
     run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + tradeFee;
     run.randomanUsedNodes = [...(run.randomanUsedNodes ?? []), nodeId];
@@ -6453,6 +6505,7 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       if (!nextSpeciesId || !changeRogueMonForm(targetMon, nextSpeciesId)) {
         return reply.code(400).send({ error: '形态切换失败' });
       }
+      syncRunContractStats(run);
       if (profile && !profile.safariSpeciesIds.includes(targetMon.speciesId)) {
         profile.safariSpeciesIds.unshift(targetMon.speciesId);
         store.saveProfile(profile);

@@ -40,6 +40,7 @@ import {
   getItemEvolutionsForMon,
   getMonPendingEvoIds,
   getMonRelearnableMoves,
+  getSpeciesForwardLineageTypes,
   getSpeciesLineageIds,
   getSpeciesTutorMoves,
   getVariantSpeciesPools,
@@ -3138,18 +3139,18 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       'Nemona +20% bounty must boost trainer prize money'
     );
 
-    // 5. Cynthia (+5% gold & score per unique primary type in final party)
+    // 5. Cynthia (+5% hub gold per unique primary type; +3% score per distinct zero-overlap type, 7 types -> +21%)
     const diverseParty = [
-      createRogueMon({ speciesId: 'garchomp', level: 100 }),  // Dragon
-      createRogueMon({ speciesId: 'lucario', level: 100 }),   // Fighting
-      createRogueMon({ speciesId: 'milotic', level: 100 }),   // Water
-      createRogueMon({ speciesId: 'roserade', level: 100 }),  // Grass
+      createRogueMon({ speciesId: 'garchomp', level: 100 }),  // Dragon/Ground (2)
+      createRogueMon({ speciesId: 'lucario', level: 100 }),   // Fighting/Steel (2)
+      createRogueMon({ speciesId: 'milotic', level: 100 }),   // Water (1)
+      createRogueMon({ speciesId: 'roserade', level: 100 }),  // Grass/Poison (2) -> total 7 distinct types
     ];
     const brendanRun = makeBaseRun({ equippedCardId: 'brendan', party: diverseParty, status: 'VICTORY' });
     const cynthiaRun = makeBaseRun({ equippedCardId: 'cynthia', party: diverseParty, status: 'VICTORY' });
     const bScore = calculateRunScore(brendanRun);
     const cScore = calculateRunScore(cynthiaRun);
-    assert.equal(cScore, Math.round(bScore * 1.2), 'Cynthia with 4 distinct primary types must give +20% score');
+    assert.equal(cScore, Math.round(bScore * 1.21), 'Cynthia with 7 zero-overlap types must give +21% score');
     const bGold = calculatePostRunHubRewards(brendanRun, true, bScore).hubMoneyAwarded;
     const cGold = calculatePostRunHubRewards(cynthiaRun, true, cScore).hubMoneyAwarded;
     assert.equal(cGold, Math.round(bGold * 1.2), 'Cynthia with 4 distinct primary types must give +20% Hub Gold');
@@ -3914,27 +3915,50 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     assert.equal(assistHeavy.additivePoolMult, 0.5);
     assert.equal(assistHeavy.difficultyMult, 0.75);
 
-    // 4. Cynthia (rainbow_pure): strict zero overlap on BOTH primary & secondary types, >=4 living mons
-    const cynthiaPure = evaluateCardLeaderboardContract(mkRun({ equippedCardId: 'cynthia' }));
-    assert.equal(cynthiaPure.intact, true);
-    assert.ok(Math.abs(cynthiaPure.bonusPct - 0.2) < 1e-6);
-    const cynthiaDup = evaluateCardLeaderboardContract(
+    // 4. Cynthia (rainbow_pure): FULL-RUN zero overlap across BOTH primary+secondary types, +3% per distinct type (max +36% for 12)
+    const cynthiaPure7 = evaluateCardLeaderboardContract(mkRun({ equippedCardId: 'cynthia' }));
+    assert.equal(cynthiaPure7.intact, true);
+    assert.ok(Math.abs(cynthiaPure7.bonusPct - 0.21) < 1e-6, `7 types -> +21%, got ${cynthiaPure7.bonusPct}`);
+    const cynthiaPure12 = evaluateCardLeaderboardContract(
       mkRun({
         equippedCardId: 'cynthia',
         party: [
-          createRogueMon({ speciesId: 'garchomp', level: 100 }), // Dragon/Ground
-          createRogueMon({ speciesId: 'lucario', level: 100 }),  // Fighting/Steel
-          createRogueMon({ speciesId: 'swampert', level: 100 }), // Water/Ground -> Ground overlap!
-          createRogueMon({ speciesId: 'roserade', level: 100 }), // Grass/Poison
+          createRogueMon({ speciesId: 'garchomp', level: 100 }),   // Dragon/Ground
+          createRogueMon({ speciesId: 'lucario', level: 100 }),    // Fighting/Steel
+          createRogueMon({ speciesId: 'roserade', level: 100 }),   // Grass/Poison
+          createRogueMon({ speciesId: 'spiritomb', level: 100 }),  // Ghost/Dark
+          createRogueMon({ speciesId: 'togekiss', level: 100 }),   // Fairy/Flying
+          createRogueMon({ speciesId: 'lanturn', level: 100 }),    // Water/Electric -> 12 distinct types!
         ],
       })
     );
-    assert.equal(cynthiaDup.intact, false, 'Cynthia must break when secondary type overlaps (Ground)');
-    assert.equal(cynthiaDup.bonusPct, 0);
-    assert.ok(cynthiaDup.statusZh.includes('地面'), `Expected Chinese type name in statusZh, got ${cynthiaDup.statusZh}`);
+    assert.equal(cynthiaPure12.intact, true);
+    assert.ok(Math.abs(cynthiaPure12.bonusPct - 0.36) < 1e-6, `12 zero-overlap types -> +36%, got ${cynthiaPure12.bonusPct}`);
+    // Mid-run latched break stays broken even if final party is clean!
+    const cynthiaLatchedBreak = evaluateCardLeaderboardContract(
+      mkRun({
+        equippedCardId: 'cynthia',
+        stats: {
+          battlesWon: 36,
+          monsCaught: 6,
+          faintedCount: 0,
+          shinyCaught: 0,
+          legendsCaught: 0,
+          totalMoneyEarned: 0,
+          rainbowContractBroken: true,
+          rainbowBrokenTypes: ['Ground'],
+        },
+      })
+    );
+    assert.equal(cynthiaLatchedBreak.intact, false, 'Cynthia mid-run overlap latch must remain broken even if later released');
+    assert.ok(cynthiaLatchedBreak.statusZh.includes('地面'));
 
-    // 5. Lance (monotype): >=4 living mons all sharing >=1 type
-    const lancePure = evaluateCardLeaderboardContract(
+    // 5. Lance (dragon_flight): FULL-RUN Dragon/Flying lineage; Pure Dragon +35%, Dragon/Flying +25%
+    assert.ok(getSpeciesForwardLineageTypes('charmander').includes('Flying'), 'Charmander forward lineage includes Flying (Charizard)');
+    assert.ok(getSpeciesForwardLineageTypes('magikarp').includes('Flying'), 'Magikarp forward lineage includes Flying (Gyarados)');
+    assert.ok(!getSpeciesForwardLineageTypes('dustox').includes('Flying'), 'Dustox must NOT inherit sibling Beautifly Flying type');
+
+    const lancePureDragon = evaluateCardLeaderboardContract(
       mkRun({
         equippedCardId: 'lance',
         party: [
@@ -3942,39 +3966,136 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
           createRogueMon({ speciesId: 'garchomp', level: 100 }),
           createRogueMon({ speciesId: 'salamence', level: 100 }),
           createRogueMon({ speciesId: 'hydreigon', level: 100 }),
-          createRogueMon({ speciesId: 'dragapult', level: 100 }),
-          createRogueMon({ speciesId: 'goodra', level: 100 }),
         ],
+        stats: {
+          battlesWon: 36,
+          monsCaught: 4,
+          faintedCount: 0,
+          shinyCaught: 0,
+          legendsCaught: 0,
+          totalMoneyEarned: 0,
+          dragonFlightContractBroken: false,
+          pureDragonContractBroken: false,
+        },
       })
     );
-    assert.equal(lancePure.intact, true);
-    assert.ok(Math.abs(lancePure.bonusPct - 0.3) < 1e-6);
-    assert.ok(lancePure.statusZh.includes('龙系'), `Expected 龙系 in statusZh, got ${lancePure.statusZh}`);
-    const lanceBroken = evaluateCardLeaderboardContract(mkRun({ equippedCardId: 'lance' }));
+    assert.equal(lancePureDragon.intact, true);
+    assert.equal(lancePureDragon.bonusPct, 0.35);
+
+    const lanceClassicMix = evaluateCardLeaderboardContract(
+      mkRun({
+        equippedCardId: 'lance',
+        party: [
+          createRogueMon({ speciesId: 'dragonite', level: 100 }),  // Dragon/Flying
+          createRogueMon({ speciesId: 'gyarados', level: 100 }),   // Water/Flying
+          createRogueMon({ speciesId: 'charizard', level: 100 }),  // Fire/Flying
+          createRogueMon({ speciesId: 'aerodactyl', level: 100 }), // Rock/Flying
+        ],
+        stats: {
+          battlesWon: 36,
+          monsCaught: 4,
+          faintedCount: 0,
+          shinyCaught: 0,
+          legendsCaught: 0,
+          totalMoneyEarned: 0,
+          dragonFlightContractBroken: false,
+          pureDragonContractBroken: true,
+        },
+      })
+    );
+    assert.equal(lanceClassicMix.intact, true);
+    assert.equal(lanceClassicMix.bonusPct, 0.25);
+
+    const lanceBroken = evaluateCardLeaderboardContract(
+      mkRun({
+        equippedCardId: 'lance',
+        stats: {
+          battlesWon: 36,
+          monsCaught: 4,
+          faintedCount: 0,
+          shinyCaught: 0,
+          legendsCaught: 0,
+          totalMoneyEarned: 0,
+          dragonFlightContractBroken: true,
+        },
+      })
+    );
     assert.equal(lanceBroken.intact, false);
 
-    // 6. Red (no_legend_deathless): 0 legend + 0 faints = +35%; 0 legend + <=2 faints = +15%; legend used -> 0
+    // 6. Steven (mineral_guard): FULL-RUN Steel/Rock/Ground lineage; Pure Steel/Rock +35%, mixed +25%
+    assert.ok(getSpeciesForwardLineageTypes('piplup').includes('Steel'), 'Piplup forward lineage includes Steel (Empoleon)');
+    const stevenPureSteel = evaluateCardLeaderboardContract(
+      mkRun({
+        equippedCardId: 'steven',
+        party: [
+          createRogueMon({ speciesId: 'metagross', level: 100 }),
+          createRogueMon({ speciesId: 'aggron', level: 100 }),
+          createRogueMon({ speciesId: 'skarmory', level: 100 }),
+          createRogueMon({ speciesId: 'empoleon', level: 100 }),
+        ],
+        stats: {
+          battlesWon: 36,
+          monsCaught: 4,
+          faintedCount: 0,
+          shinyCaught: 0,
+          legendsCaught: 0,
+          totalMoneyEarned: 0,
+          mineralContractBroken: false,
+          pureSteelContractBroken: false,
+          pureRockContractBroken: true,
+        },
+      })
+    );
+    assert.equal(stevenPureSteel.intact, true);
+    assert.equal(stevenPureSteel.bonusPct, 0.35);
+
+    const stevenMixedMineral = evaluateCardLeaderboardContract(
+      mkRun({
+        equippedCardId: 'steven',
+        party: [
+          createRogueMon({ speciesId: 'metagross', level: 100 }), // Steel/Psychic
+          createRogueMon({ speciesId: 'aggron', level: 100 }),    // Steel/Rock
+          createRogueMon({ speciesId: 'claydol', level: 100 }),   // Ground/Psychic
+          createRogueMon({ speciesId: 'armaldo', level: 100 }),   // Rock/Bug
+        ],
+        stats: {
+          battlesWon: 36,
+          monsCaught: 4,
+          faintedCount: 0,
+          shinyCaught: 0,
+          legendsCaught: 0,
+          totalMoneyEarned: 0,
+          mineralContractBroken: false,
+          pureSteelContractBroken: true,
+          pureRockContractBroken: true,
+        },
+      })
+    );
+    assert.equal(stevenMixedMineral.intact, true);
+    assert.equal(stevenMixedMineral.bonusPct, 0.25);
+
+    // 7. Red (no_legend_deathless): 0 legend + 0 faints = +35%; 1 faint = +15%; >=2 faints = 0
     const redPerfect = evaluateCardLeaderboardContract(mkRun({ equippedCardId: 'red' }));
     assert.equal(redPerfect.intact, true);
     assert.equal(redPerfect.bonusPct, 0.35);
-    const redTier2 = evaluateCardLeaderboardContract(
+    const redOneFaint = evaluateCardLeaderboardContract(
+      mkRun({
+        equippedCardId: 'red',
+        stats: { battlesWon: 36, monsCaught: 6, faintedCount: 1, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0, usedLegendInRun: false },
+      })
+    );
+    assert.equal(redOneFaint.intact, true);
+    assert.equal(redOneFaint.bonusPct, 0.15);
+    const redTwoFaints = evaluateCardLeaderboardContract(
       mkRun({
         equippedCardId: 'red',
         stats: { battlesWon: 36, monsCaught: 6, faintedCount: 2, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0, usedLegendInRun: false },
       })
     );
-    assert.equal(redTier2.intact, true);
-    assert.equal(redTier2.bonusPct, 0.15);
-    const redUsedLegend = evaluateCardLeaderboardContract(
-      mkRun({
-        equippedCardId: 'red',
-        stats: { battlesWon: 36, monsCaught: 6, faintedCount: 0, shinyCaught: 0, legendsCaught: 1, totalMoneyEarned: 0, usedLegendInRun: true },
-      })
-    );
-    assert.equal(redUsedLegend.intact, false);
-    assert.equal(redUsedLegend.bonusPct, 0);
+    assert.equal(redTwoFaints.intact, false, 'Red contract must fail at >=2 faints');
+    assert.equal(redTwoFaints.bonusPct, 0);
 
-    // 7. Leon (small_squad): maxPartySizeReached <=3 (+35%), <=4 (+20%), >=5 (0)
+    // 8. Leon (small_squad): maxPartySizeReached <=3 (+35%), <=4 (+20%), >=5 (0)
     const leon3 = evaluateCardLeaderboardContract(
       mkRun({
         equippedCardId: 'leon',
@@ -3997,24 +4118,37 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     );
     assert.equal(leon5Broken.intact, false, 'Leon must remember historical maxPartySizeReached=5 even if later released');
 
-    // 8. Steven (low_bst): >=4 living & maxMonBstUsed <=500 (+35%), <=530 (+20%), >530 (0)
-    const steven500 = evaluateCardLeaderboardContract(
+    // 9. Wally (low_bst): >=4 living & maxMonBstUsed <=450 (+35%), <=480 (+20%), >480 (0)
+    const wally450 = evaluateCardLeaderboardContract(
       mkRun({
-        equippedCardId: 'steven',
+        equippedCardId: 'wally',
+        stats: { battlesWon: 36, monsCaught: 6, faintedCount: 0, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0, maxMonBstUsed: 445 },
+      })
+    );
+    assert.equal(wally450.intact, true);
+    assert.equal(wally450.bonusPct, 0.35);
+    const wally480 = evaluateCardLeaderboardContract(
+      mkRun({
+        equippedCardId: 'wally',
+        stats: { battlesWon: 36, monsCaught: 6, faintedCount: 0, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0, maxMonBstUsed: 475 },
+      })
+    );
+    assert.equal(wally480.intact, true);
+    assert.equal(wally480.bonusPct, 0.2);
+    const wally495Broken = evaluateCardLeaderboardContract(
+      mkRun({
+        equippedCardId: 'wally',
         stats: { battlesWon: 36, monsCaught: 6, faintedCount: 0, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0, maxMonBstUsed: 495 },
       })
     );
-    assert.equal(steven500.intact, true);
-    assert.equal(steven500.bonusPct, 0.35);
-    const steven600Broken = evaluateCardLeaderboardContract(mkRun({ equippedCardId: 'steven' }));
-    assert.equal(steven600Broken.intact, false);
+    assert.equal(wally495Broken.intact, false, 'Wally low_bst must reject BST 495 (>480)');
 
-    // 9. Contract bonus only applies on VICTORY, not DEFEAT
+    // 10. Contract bonus only applies on VICTORY, not DEFEAT
     const redDefeat = calculateRunScoreBreakdown(mkRun({ equippedCardId: 'red', status: 'DEFEAT' }));
     assert.equal(
-      redDefeat.additiveModifiers.some((m) => m.labelZh.includes('传说')),
+      redDefeat.additiveModifiers.some((m) => m.labelZh.includes('白银孤勇')),
       false,
-      'Champion Prestige Contract must not award bonus on DEFEAT'
+      'Prestige Contract must not award bonus on DEFEAT'
     );
   });
 

@@ -50,10 +50,17 @@ export interface RunStats {
   totalMoneySpent?: number;
   reststopMoneySpent?: number;
   defeatedEvilTeamBoss?: boolean;
-  /** Server-tracked anti-cheese stats for Champion Prestige Leaderboard Contracts */
+  /** Server-tracked anti-cheese stats for Prestige Leaderboard Contracts (latched across the entire run) */
   maxPartySizeReached?: number;
   usedLegendInRun?: boolean;
   maxMonBstUsed?: number;
+  rainbowContractBroken?: boolean;
+  rainbowBrokenTypes?: string[];
+  dragonFlightContractBroken?: boolean;
+  pureDragonContractBroken?: boolean;
+  mineralContractBroken?: boolean;
+  pureSteelContractBroken?: boolean;
+  pureRockContractBroken?: boolean;
 }
 
 export interface RunScoreBaseItem {
@@ -69,10 +76,16 @@ export interface RunScoreModifierItem {
 
 export interface CardContractStatus {
   hasContract: boolean;
-  contractId?: 'rainbow_pure' | 'monotype' | 'no_legend_deathless' | 'small_squad' | 'low_bst';
+  contractId?:
+    | 'rainbow_pure'
+    | 'dragon_flight'
+    | 'mineral_guard'
+    | 'no_legend_deathless'
+    | 'small_squad'
+    | 'low_bst';
   labelZh: string;
   intact: boolean;
-  /** Active bonus percentage (e.g. 0.30 = +30%) when run finishes in VICTORY */
+  /** Active bonus percentage (e.g. 0.35 = +35%) when run finishes in VICTORY */
   bonusPct: number;
   statusZh: string;
 }

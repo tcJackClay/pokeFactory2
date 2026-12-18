@@ -177,3 +177,38 @@ export function getSpeciesLineageIds(speciesId: string): string[] {
   }
   return Array.from(result);
 }
+
+const forwardLineageTypesCache = new Map<string, string[]>();
+
+/**
+ * Returns all types possessed by a species or any of its FORWARD evolutions (never sibling branches).
+ * Used by server-authoritative full-run Prestige Contracts (e.g. Charmander -> Charizard [Flying],
+ * Piplup -> Empoleon [Steel], Trapinch -> Flygon [Dragon/Ground]) without falsely granting sibling types.
+ */
+export function getSpeciesForwardLineageTypes(speciesId: string): string[] {
+  const key = speciesId.toLowerCase();
+  const cached = forwardLineageTypesCache.get(key);
+  if (cached) return cached;
+
+  const types = new Set<string>();
+  const visited = new Set<string>();
+  const queue: string[] = [speciesId];
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    const sp = Dex.species.get(id);
+    if (!sp.exists || visited.has(sp.id)) continue;
+    visited.add(sp.id);
+    for (const t of sp.types ?? []) {
+      if (t) types.add(t);
+    }
+    for (const evoName of sp.evos ?? []) {
+      const evo = Dex.species.get(evoName);
+      if (evo.exists && !visited.has(evo.id)) {
+        queue.push(evo.id);
+      }
+    }
+  }
+  const out = Array.from(types);
+  forwardLineageTypesCache.set(key, out);
+  return out;
+}
