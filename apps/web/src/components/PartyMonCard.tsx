@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { getSpeciesZh } from '@rogue/assets';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
+import { ShinyIcon } from './ShinyIcon';
 
 const STATUS_TAG: Record<string, { label: string; cls: string }> = {
   brn: { label: '灼', cls: 'bg-rose-500 text-white' },
@@ -72,6 +73,7 @@ export function PartyMonCard({
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex items-center justify-between gap-1 text-xs font-black text-[var(--wf-ink)]">
           <span className="flex min-w-0 items-center gap-1">
+            {shiny && <ShinyIcon className="h-3 w-3 shrink-0" />}
             <span className="truncate">{getSpeciesZh(speciesId, name)}</span>
             {item && <ItemSprite itemKey={item} className="h-3.5 w-3.5 shrink-0" />}
             {stMeta && (

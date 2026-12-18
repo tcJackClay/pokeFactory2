@@ -14,6 +14,7 @@ import type { PlayerProfile, RunState } from '@rogue/shared';
 import { BookOpen, Package, PhoneCall, Trash2, X } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
+import { ShinyIcon } from './ShinyIcon';
 import { WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
@@ -339,9 +340,9 @@ export function ReststopServicesModal({
                     variant="gen5"
                     className="h-12 w-12"
                   />
-                  <span className="mt-1 w-full truncate text-[11px] font-black text-[var(--wf-ink)]">
-                    {sp.shiny ? '★' : ''}
-                    {sp.zhName}
+                  <span className="mt-1 inline-flex w-full items-center justify-center gap-0.5 truncate text-[11px] font-black text-[var(--wf-ink)]">
+                    {sp.shiny && <ShinyIcon className="h-3 w-3 shrink-0" />}
+                    <span className="truncate">{sp.zhName}</span>
                   </span>
                 </button>
               ))}

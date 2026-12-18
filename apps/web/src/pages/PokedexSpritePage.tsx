@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { getDexSpeciesList, type DexSpeciesSummary } from '@rogue/battle-adapter';
 import { getAbilityDescZh, getAbilityZh, getSpeciesZh, getTypeZh } from '@rogue/assets';
 import type { PlayerProfile } from '@rogue/shared';
-import { BarChart3, CheckCircle2, CircleDashed, Crown, Gem, Sparkles, Volume2, X } from 'lucide-react';
+import { BarChart3, CheckCircle2, CircleDashed, Crown, Gem, Volume2, X } from 'lucide-react';
 import { PokemonSprite } from '../components/PokemonSprite';
+import { ShinyIcon } from '../components/ShinyIcon';
 import { TypeBadge } from '../components/TypeBadge';
 import { WfSegment } from '../components/WfUi';
 import { battleAudio } from '../utils/battleAudio';
@@ -137,7 +138,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                 <span className="ml-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">({dexPct}%)</span>
               </span>
               <span className="inline-flex items-center gap-0.5 text-[#d97706]" title="已收录闪光">
-                <Sparkles className="h-3 w-3" />
+                <ShinyIcon className="h-3 w-3" />
                 {shinySet.size}
               </span>
               <span className="inline-flex items-center gap-0.5 text-[#0284c7]" title="名人堂精通">
@@ -154,7 +155,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                 shiny ? 'wf-btn-gold' : 'wf-btn-slate'
               }`}
             >
-              <Sparkles className="h-3.5 w-3.5" />
+              <ShinyIcon className="h-3.5 w-3.5" pulse={shiny} />
             </button>
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
@@ -241,7 +242,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                   </span>
                   <span className="flex items-center gap-0.5">
                     {isMastered && <Crown className="h-2.5 w-2.5 text-[#0ea5e9]" />}
-                    {isShinyCaught && <Sparkles className="h-2.5 w-2.5 text-[#f59e0b]" />}
+                    {isShinyCaught && <ShinyIcon className="h-2.5 w-2.5" />}
                   </span>
                 </div>
                 <PokemonSprite
@@ -299,8 +300,8 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                   </span>
                 )}
                 {shinySet.has(selected.id) && (
-                  <span className="inline-flex shrink-0 text-[#f59e0b]" title="已收录闪光" aria-label="已收录闪光">
-                    <Sparkles className="h-3.5 w-3.5" />
+                  <span className="inline-flex shrink-0" title="已收录闪光" aria-label="已收录闪光">
+                    <ShinyIcon className="h-3.5 w-3.5" pulse />
                   </span>
                 )}
                 {masteredSet.has(selected.id) && (
@@ -319,7 +320,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                   aria-label="切换闪光预览"
                   title="切换闪光预览"
                 >
-                  <Sparkles className="h-3.5 w-3.5" />
+                  <ShinyIcon className="h-3.5 w-3.5" pulse={detailShiny} />
                 </button>
                 <button
                   type="button"

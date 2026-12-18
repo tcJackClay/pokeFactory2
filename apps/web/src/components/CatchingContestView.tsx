@@ -6,6 +6,7 @@ import type { CatchingContestData, RunBag, RunState } from '@rogue/shared';
 import { Award, Compass, Sparkles } from 'lucide-react';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
 import { PokemonSprite } from './PokemonSprite';
+import { ShinyIcon } from './ShinyIcon';
 import { TypeBadge } from './TypeBadge';
 import { battleAudio } from '../utils/battleAudio';
 
@@ -266,9 +267,9 @@ export function CatchingContestView({
                   />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="truncate text-sm font-black text-[var(--wf-ink)]">
-                        {cand.mon.shiny ? '★ ' : ''}
-                        {getSpeciesZh(cand.mon.speciesId, cand.mon.name)}
+                      <span className="inline-flex min-w-0 items-center gap-1 truncate text-sm font-black text-[var(--wf-ink)]">
+                        {cand.mon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
+                        <span className="truncate">{getSpeciesZh(cand.mon.speciesId, cand.mon.name)}</span>
                       </span>
                       <span className="font-pixel-num text-xs font-black text-[#14998c]">
                         Lv.{cand.mon.level}

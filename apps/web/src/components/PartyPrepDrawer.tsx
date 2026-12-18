@@ -35,6 +35,7 @@ import {
 import { ItemUsageIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
+import { ShinyIcon } from './ShinyIcon';
 import { TypeBadge } from './TypeBadge';
 import { WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
@@ -592,9 +593,9 @@ export function PartyPrepDrawer({
             <div className="min-w-0">
               <div className="flex items-center gap-1">
                 <ItemSprite itemKey={selectedMon.pokeball || 'poke-ball'} className="h-4 w-4 shrink-0" />
-                <h3 className="truncate text-sm font-black text-[var(--wf-ink)]">
-                  {selectedMon.shiny ? '★ ' : ''}
-                  {getSpeciesZh(selectedMon.speciesId, selectedMon.name)}
+                <h3 className="inline-flex min-w-0 items-center gap-1 truncate text-sm font-black text-[var(--wf-ink)]">
+                  {selectedMon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
+                  <span className="truncate">{getSpeciesZh(selectedMon.speciesId, selectedMon.name)}</span>
                 </h3>
                 <span className="font-pixel-num shrink-0 text-[11px] font-black text-[#14998c]">
                   Lv.{selectedMon.level}

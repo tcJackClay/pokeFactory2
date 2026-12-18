@@ -46,6 +46,7 @@ import { GimmickIcon } from '../components/BattleIcons';
 import { PartnerCultivationSheet, type CultivationTab } from '../components/PartnerCultivationSheet';
 import { ItemSprite } from '../components/ItemSprite';
 import { PokemonSprite } from '../components/PokemonSprite';
+import { ShinyIcon } from '../components/ShinyIcon';
 import { TownBakeryPanel } from '../components/TownBakeryPanel';
 import {
   TownDaycarePanel,
@@ -776,7 +777,7 @@ export function TownPage({
               {dist.status === 'LOCKED' && <Lock className="h-2.5 w-2.5" />}
               {dist.status === 'BUILT'
                 ? isMaxed
-                  ? '满级 ★'
+                  ? '满级'
                   : `${dist.builtCount}/${dist.totalCount}`
                 : dist.status === 'BUILDABLE'
                   ? '待建造'
@@ -1169,10 +1170,15 @@ export function TownPage({
               onClick={() => setQuoteIdx((i) => (i + 1) % townTips.length)}
               className="absolute bottom-2 left-2 right-2 z-20 flex items-center justify-between gap-2 rounded-xl border border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)]/95 px-2.5 py-1.5 text-left shadow-sm"
             >
-              <span className="shrink-0 text-[10.5px] font-black text-[var(--wf-ink)]">
-                {starterMonInfo
-                  ? `${starterMonInfo.shiny ? '★ ' : ''}${starterMonInfo.zhName}`
-                  : '城镇'}
+              <span className="inline-flex shrink-0 items-center gap-1 text-[10.5px] font-black text-[var(--wf-ink)]">
+                {starterMonInfo ? (
+                  <>
+                    {starterMonInfo.shiny && <ShinyIcon className="h-3 w-3 shrink-0" pulse />}
+                    <span>{starterMonInfo.zhName}</span>
+                  </>
+                ) : (
+                  '城镇'
+                )}
                 {partnerMonInfo && (
                   <span className="ml-1 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
                     +{partnerMonInfo.zhName}

@@ -882,3 +882,19 @@ body,
 .animate-dash-flow {
   animation: dash-flow 1.1s linear infinite;
 }
+
+@keyframes shiny-glint {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.86;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+
+.animate-shiny-glint {
+  animation: shiny-glint 2.2s ease-in-out infinite;
+}

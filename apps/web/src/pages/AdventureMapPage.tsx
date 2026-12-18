@@ -96,6 +96,7 @@ import { PartyPrepDrawer, type PrepTab } from '../components/PartyPrepDrawer';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ReststopServicesModal } from '../components/ReststopServicesModal';
 import { RouteExploreView } from '../components/RouteExploreView';
+import { ShinyBadge, ShinyIcon } from '../components/ShinyIcon';
 import { TrainerAvatar } from '../components/TrainerAvatar';
 import { TypeBadge } from '../components/TypeBadge';
 import { VictoryLapArena } from '../components/VictoryLapArena';
@@ -1304,7 +1305,7 @@ export function AdventureMapPage({
                     }}
                     badge={
                       isLead ? (
-                        <span className="font-sans font-bold text-emerald-600">★ 首发·整备</span>
+                        <span className="font-sans font-bold text-emerald-600">首发·整备</span>
                       ) : fainted ? (
                         <span className="font-sans font-bold text-rose-500">濒死</span>
                       ) : (
@@ -1433,7 +1434,7 @@ export function AdventureMapPage({
                         className="h-9 w-9 object-contain"
                       />
                       <span className="max-w-full truncate text-[10px] font-black text-[var(--wf-ink)]">
-                        {idx === 0 ? '★ ' : ''}
+                        {idx === 0 ? '首发 · ' : ''}
                         {getSpeciesZh(rm.speciesId, rm.name)}
                       </span>
                       {rm.item && (
@@ -1570,10 +1571,10 @@ export function AdventureMapPage({
                     variant="sky-gen9"
                     className="animate-sprite-idle h-28 w-28 object-contain drop-shadow-lg"
                   />
-                  <h2 className="mt-1 text-lg font-black text-[var(--wf-ink)]">
-                    {leadEnemy.shiny ? '★ ' : ''}
-                    {getSpeciesZh(leadEnemy.speciesId, leadEnemy.name)}
-                    <span className="font-pixel-num ml-1.5 text-sm text-[#e0760c]">Lv.{leadEnemy.level}</span>
+                  <h2 className="mt-1 inline-flex items-center justify-center gap-1 text-lg font-black text-[var(--wf-ink)]">
+                    {leadEnemy.shiny && <ShinyIcon className="h-4 w-4 shrink-0" pulse />}
+                    <span>{getSpeciesZh(leadEnemy.speciesId, leadEnemy.name)}</span>
+                    <span className="font-pixel-num ml-1 text-sm text-[#e0760c]">Lv.{leadEnemy.level}</span>
                   </h2>
                   <div className="mt-1.5 flex flex-wrap justify-center gap-1">
                     {(leadDex?.types ?? []).map((t) => (
@@ -2128,13 +2129,15 @@ export function AdventureMapPage({
                 />
                 <div className="min-w-0">
                   <div className="text-[10px] font-black text-[#7c3aed]">可换得</div>
-                  <div className="truncate text-sm font-black text-[var(--wf-ink)]">
-                    {activeNodeData.reststopRandoman.offerMon.shiny ? '★ ' : ''}
-                    {getSpeciesZh(
-                      activeNodeData.reststopRandoman.offerMon.speciesId,
-                      activeNodeData.reststopRandoman.offerMon.name
-                    )}
-                    <span className="font-pixel-num ml-1.5 text-xs text-[#14998c]">
+                  <div className="flex items-center gap-1 truncate text-sm font-black text-[var(--wf-ink)]">
+                    {activeNodeData.reststopRandoman.offerMon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
+                    <span className="truncate">
+                      {getSpeciesZh(
+                        activeNodeData.reststopRandoman.offerMon.speciesId,
+                        activeNodeData.reststopRandoman.offerMon.name
+                      )}
+                    </span>
+                    <span className="font-pixel-num ml-1 shrink-0 text-xs text-[#14998c]">
                       Lv.{Math.max(8, run.levelCap - 2)}
                     </span>
                   </div>
@@ -2705,9 +2708,9 @@ export function AdventureMapPage({
                     />
                     <div className="min-w-0">
                       <div className="flex items-baseline gap-1.5">
-                        <span className="truncate text-sm font-black text-[var(--wf-ink)]">
-                          {offer.shiny ? '★ ' : ''}
-                          {getSpeciesZh(offer.speciesId, offer.name)}
+                        <span className="inline-flex min-w-0 items-center gap-1 truncate text-sm font-black text-[var(--wf-ink)]">
+                          {offer.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
+                          <span className="truncate">{getSpeciesZh(offer.speciesId, offer.name)}</span>
                         </span>
                         <span className="font-pixel-num text-[11px] font-black text-[#14998c]">
                           Lv.{offer.level}
@@ -3324,9 +3327,7 @@ export function AdventureMapPage({
                     <div className="relative flex h-24 w-24 shrink-0 items-end justify-center">
                       <div className="pointer-events-none absolute bottom-1 h-6 w-20 rounded-[100%] bg-[#1fc3b3]/20 ring-2 ring-[#1fc3b3]/35" />
                       {selectedStarterMeta.shiny && (
-                        <span className="wf-keep-white absolute right-0.5 top-0.5 rounded-full bg-[#ff9421] px-1.5 py-0.5 text-[9px] font-black text-white shadow">
-                          ★ 闪光
-                        </span>
+                        <ShinyBadge className="absolute right-0 top-0.5 z-20" />
                       )}
                       <PokemonSprite
                         speciesId={selectedStarterMeta.id}
@@ -3416,10 +3417,8 @@ export function AdventureMapPage({
                           />
                           <div className="min-w-0">
                             <div className="flex items-center gap-1 truncate font-black text-[#e0760c]">
-                              <span className="truncate">
-                                {selectedPartnerMeta.shiny ? '★ ' : ''}
-                                {selectedPartnerMeta.zhName}
-                              </span>
+                              {selectedPartnerMeta.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
+                              <span className="truncate">{selectedPartnerMeta.zhName}</span>
                               {selectedPartnerMeta.item && (
                                 <ItemSprite itemKey={selectedPartnerMeta.item} className="h-4 w-4 shrink-0" />
                               )}
@@ -4499,11 +4498,7 @@ export function AdventureMapPage({
                             搭档
                           </span>
                         ) : (
-                          sp.shiny && (
-                            <span className="absolute right-1.5 top-1.5 text-[10px] font-black text-[#f59e0b]">
-                              ★
-                            </span>
-                          )
+                          sp.shiny && <ShinyIcon className="absolute right-1.5 top-1.5 h-3.5 w-3.5" pulse />
                         )}
                         <PokemonSprite
                           speciesId={sp.id}

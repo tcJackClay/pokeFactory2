@@ -286,30 +286,21 @@ export function BattleArena({
   const lastMoveTypeRef = useRef<string>('Normal');
   const lastMoveCatRef = useRef<'Physical' | 'Special' | 'Status'>('Physical');
   const fxSeqRef = useRef(1);
+  const seenShinyUidsRef = useRef<Set<string>>(new Set());
 
   const biome = resolveBattleBiome(roomType, config.kind, config.specialtyType);
 
   useEffect(() => {
-    const enemyShiny = Boolean(enemyTeam[0]?.shiny);
-    const playerShiny = Boolean(initialParty.find((m) => m.currentHp > 0)?.shiny);
-    setCanvasVfx({
-      id: fxSeqRef.current++,
-      kind: enemyShiny ? 'shiny' : 'summon',
-      side: 'enemy',
-      color: enemyShiny ? '#fde047' : '#ef4444',
-    });
-    if (enemyShiny) {
-      battleAudio.playShinySparkle();
-    } else if (playerShiny) {
-      window.setTimeout(() => {
-        setCanvasVfx({
-          id: fxSeqRef.current++,
-          kind: 'shiny',
-          side: 'player',
-          color: '#fde047',
-        });
-        battleAudio.playShinySparkle();
-      }, 360);
+    const leadCount = config.doubles ? 2 : 1;
+    const hasLeadEnemyShiny = enemyTeam.slice(0, leadCount).some((e) => Boolean(e?.shiny));
+    if (!hasLeadEnemyShiny) {
+      setCanvasVfx({
+        id: fxSeqRef.current++,
+        kind: 'summon',
+        side: 'enemy',
+        doubles: Boolean(config.doubles),
+        color: '#ef4444',
+      });
     }
   }, []);
 
@@ -334,6 +325,43 @@ export function BattleArena({
   const [snapshot, setSnapshot] = useState<BattleSnapshot>(() => sessionRef.current!.getSnapshot());
   const bagRef = useRef(bag);
   bagRef.current = bag;
+
+  // Trigger golden 4-point starburst VFX + chime whenever an unseen shiny Pokemon is active on stage
+  useEffect(() => {
+    if (showVsBanner) return;
+    const queue: Array<{ side: 'enemy' | 'player'; slot: number; uid: string }> = [];
+    snapshot.enemyActives.forEach((m, idx) => {
+      if (m && !m.fainted && m.shiny && !seenShinyUidsRef.current.has(m.uid)) {
+        seenShinyUidsRef.current.add(m.uid);
+        queue.push({ side: 'enemy', slot: idx, uid: m.uid });
+      }
+    });
+    snapshot.playerActives.forEach((m, idx) => {
+      if (m && !m.fainted && m.shiny && !seenShinyUidsRef.current.has(m.uid)) {
+        seenShinyUidsRef.current.add(m.uid);
+        queue.push({ side: 'player', slot: idx, uid: m.uid });
+      }
+    });
+    if (queue.length === 0) return;
+    const timers: number[] = [];
+    queue.forEach((item, qIdx) => {
+      const t = window.setTimeout(() => {
+        setCanvasVfx({
+          id: fxSeqRef.current++,
+          kind: 'shiny',
+          side: item.side,
+          slot: item.slot,
+          doubles: snapshot.doubles,
+          color: '#fde047',
+        });
+        battleAudio.playShinySparkle();
+      }, qIdx * 420);
+      timers.push(t);
+    });
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+    };
+  }, [snapshot.enemyActives, snapshot.playerActives, snapshot.doubles, showVsBanner]);
   const postBattleSyncRef = useRef<{
     outcome: Exclude<BattleOutcome, 'ONGOING'>;
     party: RogueMonInstance[];

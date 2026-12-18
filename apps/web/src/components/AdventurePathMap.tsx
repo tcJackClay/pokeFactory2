@@ -23,6 +23,7 @@ import {
 import { GimmickIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
+import { ShinyIcon } from './ShinyIcon';
 import { withBase } from '../utils/basePath';
 
 export interface AdventureMapRoomMeta {
@@ -604,7 +605,7 @@ export function AdventurePathMap({
                     副
                   </span>
                 ) : m.shiny ? (
-                  <span className="absolute left-0.5 top-0 text-[8px] font-black text-[#f59e0b]">★</span>
+                  <ShinyIcon className="absolute left-0.5 top-0.5 h-3 w-3" />
                 ) : null}
 
                 <div className="absolute right-0.5 top-0.5 flex items-center gap-0.5">
@@ -641,10 +642,10 @@ export function AdventurePathMap({
           if (!mon) return null;
           return (
             <div className="mt-1.5 flex items-center justify-between gap-1.5 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px]">
-              <span className="truncate font-black text-[var(--wf-ink)]">
-                {mon.shiny ? '★' : ''}
-                {getSpeciesZh(mon.speciesId, mon.name)}
-                <span className="font-pixel-num ml-1 font-bold text-[var(--wf-ink-muted)]">
+              <span className="inline-flex min-w-0 items-center gap-1 truncate font-black text-[var(--wf-ink)]">
+                {mon.shiny && <ShinyIcon className="h-3 w-3 shrink-0" />}
+                <span className="truncate">{getSpeciesZh(mon.speciesId, mon.name)}</span>
+                <span className="font-pixel-num ml-1 shrink-0 font-bold text-[var(--wf-ink-muted)]">
                   {mon.currentHp}/{mon.maxHp}
                 </span>
               </span>

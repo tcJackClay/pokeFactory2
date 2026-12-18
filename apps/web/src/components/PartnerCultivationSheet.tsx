@@ -23,6 +23,7 @@ import type { BakeryTreatId, PlayerProfile, SafariMonRecord, StatBlock } from '@
 import { ArrowUp, Check, RotateCcw, Sparkles, Star, Trash2, Volume2, X } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
+import { ShinyIcon } from './ShinyIcon';
 import { TypeBadge } from './TypeBadge';
 import { WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
@@ -556,9 +557,9 @@ export function PartnerCultivationSheet({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <ItemSprite itemKey={activeMon.pokeball || 'poke-ball'} className="h-4 w-4 shrink-0" />
-                <h3 className="truncate text-base font-black text-[var(--wf-ink)]">
-                  {activeMon.shiny ? '★ ' : ''}
-                  {getSpeciesZh(activeMon.speciesId, activeMon.name)}
+                <h3 className="inline-flex min-w-0 items-center gap-1 truncate text-base font-black text-[var(--wf-ink)]">
+                  {activeMon.shiny && <ShinyIcon className="h-4 w-4 shrink-0" pulse />}
+                  <span className="truncate">{getSpeciesZh(activeMon.speciesId, activeMon.name)}</span>
                 </h3>
                 {activeMon.dexNum > 0 && (
                   <span className="font-pixel-num shrink-0 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">

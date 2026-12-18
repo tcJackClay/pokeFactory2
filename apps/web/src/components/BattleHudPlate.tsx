@@ -3,7 +3,7 @@ import { BOOST_STAT_ZH, getSpeciesZh, getTypeZh } from '@rogue/assets';
 import type { BattleActiveMonView } from '@rogue/shared';
 import { GimmickIcon, WeatherStatusIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
-import { withBase } from '../utils/basePath';
+import { ShinyIcon } from './ShinyIcon';
 
 const STATUS_ZH: Record<string, { label: string; cls: string }> = {
   brn: { label: '灼伤', cls: 'bg-orange-500/90 text-white' },
@@ -121,9 +121,7 @@ export function BattleHudPlate({
               {getTypeZh(mon.terastallizedType)}
             </span>
           )}
-          {mon.shiny && (
-            <img src={withBase('/sky-ui/shiny.png')} alt="闪光" className="pixelated h-3.5 w-3.5 shrink-0 object-contain" />
-          )}
+          {mon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" />}
           <span
             className={`truncate font-bold tracking-tight text-slate-50 ${
               compact ? 'text-[10.5px]' : 'text-[11px]'

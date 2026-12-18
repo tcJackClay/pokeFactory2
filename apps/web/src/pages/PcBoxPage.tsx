@@ -3,10 +3,10 @@ import { getDexSpeciesById } from '@rogue/battle-adapter';
 import { getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets';
 import { hasHubUpgrade } from '@rogue/core';
 import type { PlayerProfile, SafariMonRecord } from '@rogue/shared';
-import { Sparkles } from 'lucide-react';
 import { ItemSprite } from '../components/ItemSprite';
 import { PartnerCultivationSheet } from '../components/PartnerCultivationSheet';
 import { PokemonSprite } from '../components/PokemonSprite';
+import { ShinyIcon } from '../components/ShinyIcon';
 import { WfBanner, WfSegment } from '../components/WfUi';
 import { battleAudio } from '../utils/battleAudio';
 
@@ -97,9 +97,14 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
       {/* Mint-Teal Active Departure Ribbon (Zero redundant eyebrow, zero nested white box) */}
       <WfBanner
         title={
-          starterRecord
-            ? `${starterRecord.shiny ? '★ ' : ''}${getSpeciesZh(starterRecord.speciesId, starterRecord.name)}`
-            : '宝可梦电脑'
+          starterRecord ? (
+            <span className="inline-flex items-center gap-1">
+              {starterRecord.shiny && <ShinyIcon className="h-4 w-4" pulse />}
+              <span>{getSpeciesZh(starterRecord.speciesId, starterRecord.name)}</span>
+            </span>
+          ) : (
+            '宝可梦电脑'
+          )
         }
         subtitle={
           starterRecord
@@ -196,7 +201,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                   {mon.item && <ItemSprite itemKey={mon.item} className="h-4 w-4" />}
                 </div>
                 <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
-                  {mon.shiny && <Sparkles className="h-3 w-3 text-[#f59e0b]" />}
+                  {mon.shiny && <ShinyIcon className="h-3.5 w-3.5" pulse />}
                   {isStarter && (
                     <span className="wf-keep-white rounded bg-[#1fc3b3] px-1 text-[8px] font-black text-white">
                       搭档

@@ -25,6 +25,7 @@ import { BattleArena, type BattleFinishPayload } from './BattleArena';
 import { BattleActionIcon } from './BattleIcons';
 import { PartyMonCard } from './PartyMonCard';
 import { PokemonSprite } from './PokemonSprite';
+import { ShinyIcon } from './ShinyIcon';
 import {
   TACTICAL_INFO_BODY_CLASS,
   TacticalActionConsole,
@@ -759,7 +760,8 @@ export function RouteExploreView({
                     variant="gen5"
                     className="h-5 w-5 object-contain"
                   />
-                  <span>✦×{run.wildChain.count}</span>
+                  <ShinyIcon className="h-3 w-3 shrink-0" />
+                  <span>×{run.wildChain.count}</span>
                 </span>
               )}
               {gatekeeperBlocking && (
@@ -1118,7 +1120,7 @@ export function RouteExploreView({
                     onClick={() => handleSetLeadMon(idx)}
                     badge={
                       isLead ? (
-                        <span className="font-sans font-bold text-emerald-500">★ 首发</span>
+                        <span className="font-sans font-bold text-emerald-500">首发</span>
                       ) : fainted ? (
                         <span className="font-sans font-bold text-rose-500">濒死</span>
                       ) : (

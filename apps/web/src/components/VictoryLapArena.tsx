@@ -12,6 +12,7 @@ import type { PlayerProfile, RunState, VictoryLapDifficulty } from '@rogue/share
 import { Crown, Flame, ShieldAlert, Sparkles } from 'lucide-react';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
 import { PokemonSprite } from './PokemonSprite';
+import { ShinyIcon } from './ShinyIcon';
 import { TrainerAvatar } from './TrainerAvatar';
 import { apiFetch } from '../utils/basePath';
 
@@ -247,7 +248,7 @@ export function VictoryLapArena({
                       className="h-11 w-11 object-contain"
                     />
                     {isShiny && (
-                      <span className="absolute right-0.5 top-0.5 text-[9px] text-[#f59e0b]">★</span>
+                      <ShinyIcon className="absolute right-0.5 top-0.5 h-3 w-3" pulse />
                     )}
                   </div>
                 );

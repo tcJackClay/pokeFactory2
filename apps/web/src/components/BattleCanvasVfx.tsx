@@ -4,6 +4,8 @@ export interface CanvasVfxEvent {
   id: number;
   kind: 'summon' | 'slash' | 'beam' | 'status' | 'capture' | 'shiny';
   side: 'enemy' | 'player';
+  slot?: number;
+  doubles?: boolean;
   color: string;
 }
 
@@ -18,6 +20,7 @@ interface PixelParticle {
   vy: number;
   size: number;
   color: string;
+  shape?: 'rect' | 'star';
   life: number;
   maxLife: number;
   gravity: number;
@@ -66,6 +69,24 @@ function drawPixelCircle(
   }
 }
 
+function drawPixelStar(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  arm: number,
+  color: string
+) {
+  const rx = Math.round(cx);
+  const ry = Math.round(cy);
+  ctx.fillStyle = color;
+  ctx.fillRect(rx - arm, ry, arm * 2 + 1, 1);
+  ctx.fillRect(rx, ry - arm, 1, arm * 2 + 1);
+  if (arm >= 2) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(rx, ry, 1, 1);
+  }
+}
+
 /**
  * Lightweight 240x140 integer-pixel Canvas 2D VFX overlay (zero anti-aliasing).
  * Handles pixel-snapped summon rings, projectile beams, slash sparks, and capture bursts
@@ -80,8 +101,18 @@ export function BattleCanvasVfx({ event }: BattleCanvasVfxProps) {
 
   useEffect(() => {
     if (!event) return;
-    const tx = event.side === 'enemy' ? 176 : 74;
-    const ty = event.side === 'enemy' ? 54 : 92;
+    const slot = event.slot ?? 0;
+    let tx = event.side === 'enemy' ? 176 : 74;
+    let ty = event.side === 'enemy' ? 54 : 92;
+    if (event.doubles) {
+      if (event.side === 'enemy') {
+        tx = slot === 0 ? 136 : 196;
+        ty = slot === 0 ? 48 : 62;
+      } else {
+        tx = slot === 0 ? 52 : 108;
+        ty = slot === 0 ? 92 : 84;
+      }
+    }
     const sx = event.side === 'enemy' ? 74 : 176;
     const sy = event.side === 'enemy' ? 92 : 54;
 
@@ -168,21 +199,38 @@ export function BattleCanvasVfx({ event }: BattleCanvasVfxProps) {
       }
     } else if (event.kind === 'shiny') {
       ringsRef.current.push(
-        { cx: tx, cy: ty, rStart: 5, rEnd: 30, color: '#fde047', dashed: true, life: 0, maxLife: 28 },
-        { cx: tx, cy: ty, rStart: 12, rEnd: 24, color: '#ffffff', dashed: false, life: 0, maxLife: 22 }
+        { cx: tx, cy: ty, rStart: 5, rEnd: 32, color: '#fde047', dashed: true, life: 0, maxLife: 28 },
+        { cx: tx, cy: ty, rStart: 10, rEnd: 24, color: '#ffffff', dashed: false, life: 0, maxLife: 22 }
       );
-      for (let i = 0; i < 20; i++) {
-        const a = (i / 20) * Math.PI * 2;
-        const spd = 1.0 + (i % 3) * 0.65;
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        const spd = 1.05 + (i % 3) * 0.55;
         particlesRef.current.push({
           x: tx + (Math.random() - 0.5) * 10,
           y: ty + (Math.random() - 0.5) * 10,
           vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd - 0.4,
-          size: i % 3 === 0 ? 4 : 2,
-          color: i % 3 === 0 ? '#ffffff' : i % 2 === 0 ? '#fde047' : '#f59e0b',
+          vy: Math.sin(a) * spd - 0.25,
+          size: i % 3 === 0 ? 4 : 3,
+          color: i % 4 === 0 ? '#ffffff' : i % 2 === 0 ? '#fde047' : '#f59e0b',
+          shape: 'star',
           life: 0,
-          maxLife: 24 + Math.floor(Math.random() * 12),
+          maxLife: 26 + Math.floor(Math.random() * 10),
+          gravity: 0.015,
+        });
+      }
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + 0.2;
+        const spd = 0.65 + Math.random() * 0.9;
+        particlesRef.current.push({
+          x: tx + (Math.random() - 0.5) * 12,
+          y: ty + (Math.random() - 0.5) * 12,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd - 0.35,
+          size: 2,
+          color: i % 2 === 0 ? '#fef08a' : '#ffffff',
+          shape: 'rect',
+          life: 0,
+          maxLife: 22 + Math.floor(Math.random() * 10),
           gravity: 0.02,
         });
       }
@@ -258,8 +306,12 @@ export function BattleCanvasVfx({ event }: BattleCanvasVfxProps) {
           p.x += p.vx;
           p.y += p.vy;
           p.vy += p.gravity;
-          ctx.fillStyle = p.color;
-          ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+          if (p.shape === 'star') {
+            drawPixelStar(ctx, p.x, p.y, Math.max(2, Math.round(p.size)), p.color);
+          } else {
+            ctx.fillStyle = p.color;
+            ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+          }
           return p.life < p.maxLife;
         });
 

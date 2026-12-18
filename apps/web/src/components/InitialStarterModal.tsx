@@ -4,6 +4,7 @@ import type { StarterBlindBoxOption, StarterTriangleResult } from '@rogue/battle
 import { X } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
+import { ShinyIcon } from './ShinyIcon';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
 
@@ -143,9 +144,7 @@ export function InitialStarterModal({
                     ) : (
                       <>
                         {mon.shiny && (
-                          <span className="wf-keep-white absolute right-1.5 top-1.5 rounded bg-[#ff9421] px-1 text-[9px] font-black text-white">
-                            ★
-                          </span>
+                          <ShinyIcon className="absolute right-1.5 top-1.5 h-4 w-4" pulse />
                         )}
                         <PokemonSprite
                           speciesId={mon.speciesId}
@@ -170,9 +169,9 @@ export function InitialStarterModal({
             {/* Compact Selected Info (hairline strip, zero nested card) */}
             {selectedMon && (
               <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2.5">
-                <div className="flex min-w-0 items-baseline gap-1.5">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  {selectedMon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
                   <span className="truncate text-xs font-black text-[var(--wf-ink)]">
-                    {selectedMon.shiny ? '★ ' : ''}
                     {selectedMon.zhName}
                   </span>
                   <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">

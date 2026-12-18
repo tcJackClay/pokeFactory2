@@ -22,6 +22,7 @@ import type {
 import { ClipboardList, Compass, Lock, RefreshCw, Sparkles, X } from 'lucide-react';
 import { ItemSprite } from '../components/ItemSprite';
 import { PokemonSprite } from '../components/PokemonSprite';
+import { ShinyIcon } from '../components/ShinyIcon';
 import { withBase, apiFetch } from '../utils/basePath';
 import { battleAudio } from '../utils/battleAudio';
 
@@ -740,13 +741,9 @@ export function SafariZonePage({
                 </div>
               )}
 
-              {/* Status Floating Badges (Shiny ★ / Calmed ♥ / Alert !) */}
+              {/* Status Floating Badges (Shiny / Calmed ♥ / Alert !) */}
               <div className="absolute -top-3.5 left-1/2 flex -translate-x-1/2 items-center gap-0.5 whitespace-nowrap">
-                {entry.shiny && (
-                  <span className="text-[11px] font-black text-[#fde047] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
-                    ★
-                  </span>
-                )}
+                {entry.shiny && <ShinyIcon className="h-3.5 w-3.5" pulse />}
                 {isCalmed && (
                   <span className="text-[11px] font-black text-pink-300 drop-shadow">♥</span>
                 )}
@@ -1022,9 +1019,9 @@ export function SafariZonePage({
                         />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1">
-                            <span className="truncate text-xs font-black text-[var(--wf-ink)]">
-                              {m.shiny && <span className="text-[#f59e0b]">★</span>}
-                              {getSpeciesZh(m.speciesId, m.name)}
+                            <span className="inline-flex min-w-0 items-center gap-1 truncate text-xs font-black text-[var(--wf-ink)]">
+                              {m.shiny && <ShinyIcon className="h-3 w-3 shrink-0" pulse />}
+                              <span className="truncate">{getSpeciesZh(m.speciesId, m.name)}</span>
                             </span>
                             {onField && (
                               <span className="rounded-full bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[9px] font-black text-[#128a7e]">

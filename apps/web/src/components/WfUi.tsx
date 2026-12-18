@@ -6,7 +6,7 @@ export type WfBannerTone = 'mint' | 'gold' | 'rose' | 'indigo';
 
 interface WfBannerProps {
   eyebrow?: string;
-  title: string;
+  title: ReactNode;
   subtitle?: string;
   rightSlot?: ReactNode;
   bottomSlot?: ReactNode;

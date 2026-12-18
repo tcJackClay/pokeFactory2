@@ -9,6 +9,7 @@ import { ItemSprite } from './ItemSprite';
 import { PartyMonCard } from './PartyMonCard';
 import { PixelIcon } from './PixelIcon';
 import { PokemonSprite } from './PokemonSprite';
+import { ShinyIcon } from './ShinyIcon';
 import {
   TACTICAL_INFO_BODY_CLASS,
   TacticalActionConsole,
@@ -221,9 +222,9 @@ export function HoneyTreeView({
                 variant="sky-gen9"
                 className="animate-sprite-idle h-28 w-28 object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.6)]"
               />
-              <span className="font-pixel-num -mt-1 flex items-center gap-1.5 rounded-full border border-amber-300/60 bg-[#0d121d]/85 px-3 py-1 text-[11px] font-extrabold text-amber-200 shadow-lg">
+              <span className="font-pixel-num -mt-1 flex items-center gap-1 rounded-full border border-amber-300/60 bg-[#0d121d]/85 px-3 py-1 text-[11px] font-extrabold text-amber-200 shadow-lg">
+                {currentMon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
                 <span>
-                  {currentMon.shiny ? '★ ' : ''}
                   {getSpeciesZh(currentMon.speciesId, currentMon.name)} Lv.{currentMon.level}
                 </span>
               </span>
@@ -318,10 +319,10 @@ export function HoneyTreeView({
                     className="h-12 w-12 shrink-0 object-contain"
                   />
                   <div className="min-w-0">
-                    <div className="flex items-baseline gap-1.5">
-                      <span className="truncate text-sm font-black text-[var(--wf-ink)]">
-                        {currentMon.shiny ? '★ ' : ''}
-                        {getSpeciesZh(currentMon.speciesId, currentMon.name)}
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-flex min-w-0 items-center gap-1 truncate text-sm font-black text-[var(--wf-ink)]">
+                        {currentMon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
+                        <span className="truncate">{getSpeciesZh(currentMon.speciesId, currentMon.name)}</span>
                       </span>
                       <span className="font-pixel-num text-xs font-black text-[#e0760c]">
                         Lv.{currentMon.level}
@@ -464,7 +465,7 @@ export function HoneyTreeView({
                     }}
                     badge={
                       isLead ? (
-                        <span className="font-sans font-bold text-emerald-500">★ 首发</span>
+                        <span className="font-sans font-bold text-emerald-500">首发</span>
                       ) : fainted ? (
                         <span className="font-sans font-bold text-rose-500">濒死</span>
                       ) : (
