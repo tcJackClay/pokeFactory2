@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { getItemSpriteUrl } from '@rogue/assets';
+import { getItemSpriteUrl } from '@rogue/assets/client';
 import { withBase } from '../utils/basePath';
 import { isSpriteUrlFailed, markSpriteUrlFailed, toCdnProxyUrl } from '../utils/spriteCache';
 

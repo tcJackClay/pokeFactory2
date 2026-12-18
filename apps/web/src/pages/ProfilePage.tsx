@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getDexSpeciesById } from '@rogue/battle-adapter';
+import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import {
   ACHIEVEMENTS_CATALOG,
   CAMPAIGNS_CATALOG,
@@ -17,7 +17,7 @@ import {
   TITLES_CATALOG,
   TOWN_STYLES_CATALOG,
 } from '@rogue/core';
-import { getSpeciesZh } from '@rogue/assets';
+import { getSpeciesZh } from '@rogue/assets/client';
 import type {
   ApiHealthResponse,
   BattleFormat,

@@ -1,5 +1,5 @@
 import { Dex, type Species } from '@pkmn/dex';
-import { getMoveDescZh } from '@rogue/assets';
+import { getMoveDescZh } from '@rogue/assets/client';
 import type { RogueMonInstance, RogueMoveSlot } from '@rogue/shared';
 import { calcMaxHp, expForLevel, getEffectiveLevelUpLearnset, isSimBattleSpecies, makeMoveSlot } from './monFactory.js';
 

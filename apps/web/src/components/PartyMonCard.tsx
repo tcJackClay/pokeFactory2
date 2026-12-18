@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { getSpeciesZh } from '@rogue/assets';
+import { getSpeciesZh } from '@rogue/assets/client';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';

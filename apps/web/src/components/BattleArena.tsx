@@ -8,7 +8,7 @@ import {
   refreshPendingEvolutions,
   RogueBattleSession,
   syncKeldeoResoluteForm,
-} from '@rogue/battle-adapter';
+} from '@rogue/battle-adapter/battle';
 import {
   BOOST_STAT_ZH,
   getCategoryZh,
@@ -18,7 +18,7 @@ import {
   getTrainerSpriteUrl,
   getTypeZh,
   getWeatherZh,
-} from '@rogue/assets';
+} from '@rogue/assets/client';
 import type {
   BagHealItemId,
   BattleConfig,

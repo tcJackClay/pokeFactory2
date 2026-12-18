@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { getTypeZh } from '@rogue/assets';
+import { getTypeZh } from '@rogue/assets/client';
 
 const SUPPLY_ITEM_ZH: Record<string, string> = {
   'poke-ball': '精灵球',

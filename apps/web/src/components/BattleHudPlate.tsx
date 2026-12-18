@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BOOST_STAT_ZH, getSpeciesZh, getTypeZh } from '@rogue/assets';
+import { BOOST_STAT_ZH, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import type { BattleActiveMonView } from '@rogue/shared';
 import type { BattleSpeedMode } from '../utils/battleAudio';
 import { GimmickIcon, WeatherStatusIcon } from './BattleIcons';
@@ -89,7 +89,7 @@ export function BattleHudPlate({
   return (
     <div
       onClick={onClick}
-      className={`relative select-none overflow-hidden rounded-lg border bg-[#0d121d]/76 backdrop-blur-[3px] shadow-sm transition ${
+      className={`relative select-none overflow-hidden rounded-lg border bg-[#0d121d]/88 shadow-sm transition ${
         doublesSlim ? 'px-1.5 py-1' : 'px-2 py-1'
       } ${borderCls} ${
         side === 'enemy' ? (doublesSlim ? 'pl-2' : 'pl-2.5') : doublesSlim ? 'pr-2' : 'pr-2.5'

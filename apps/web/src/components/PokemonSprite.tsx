@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { SpriteVariant } from '@rogue/assets';
+import type { SpriteVariant } from '@rogue/assets/client';
 import {
   getCachedSpriteUrls,
   markSpriteResolved,

@@ -1,5 +1,8 @@
 import { Dex, type Species } from '@pkmn/dex';
-import { getPokedexVariantByKey, getSpeciesZh } from '@rogue/assets';
+import { getSpeciesZh } from '@rogue/assets/client';
+import { getPokedexVariantByKey } from '@rogue/assets/variants';
+import { isLegendaryOrMythicalSpecies } from './dexLookup.js';
+export { isLegendaryOrMythicalSpecies };
 import type { RogueMonInstance, UniqueLabSignalDefinition } from '@rogue/shared';
 import { createRogueMon, isSimBattleSpecies, makeMoveSlot } from './monFactory.js';
 
@@ -39,17 +42,6 @@ export function createEncounterRng(seed: string): () => number {
   };
 }
 
-// GBA rogue_pokedex.c:4142-4152: only the 6 Legendary Paradoxes belong in Legendary rooms;
-// regular Area Zero Paradoxes (Great Tusk, Flutter Mane, Iron Valiant, etc.) spawn as endgame wild/den mons.
-const LEGENDARY_PARADOX_IDS = new Set<string>([
-  'walkingwake',
-  'ironleaves',
-  'gougingfire',
-  'ragingbolt',
-  'ironboulder',
-  'ironcrown',
-]);
-
 // Canonical species omitted from specific GBA regional lists that belong in their home generation
 const SUPPLEMENTAL_VARIANT_SPECIES: Record<string, string[]> = {
   POKEDEX_VARIANT_SINNOH_PL: ['heatran', 'phione', 'arceus', 'wyrdeer', 'enamorus'],
@@ -76,26 +68,6 @@ const BATTLE_DISTINCT_ALT_FORMES = new Set<string>([
 
 function hasLiveBattleEvos(sp: Species): boolean {
   return Boolean(sp.evos?.some((evoName) => isSimBattleSpecies(evoName)));
-}
-
-export function isLegendaryOrMythicalSpecies(speciesIdOrObj: string | Species): boolean {
-  const sp = typeof speciesIdOrObj === 'string' ? Dex.species.get(speciesIdOrObj) : speciesIdOrObj;
-  if (!sp || !sp.exists) return false;
-  if (LEGENDARY_PARADOX_IDS.has(sp.id)) return true;
-  if (
-    Array.isArray(sp.tags) &&
-    sp.tags.some(
-      (t) =>
-        t === 'Restricted Legendary' ||
-        t === 'Sub-Legendary' ||
-        t === 'Mythical' ||
-        t === 'Ultra Beast'
-    )
-  ) {
-    return true;
-  }
-  if (sp.abilities?.['0'] === 'Beast Boost') return true;
-  return false;
 }
 
 export function getAllBattleCompatibleSpecies(maxGen = 9): Species[] {

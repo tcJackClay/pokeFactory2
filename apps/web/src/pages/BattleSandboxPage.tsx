@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { createRogueMon } from '@rogue/battle-adapter';
+import { createRogueMon } from '@rogue/battle-adapter/battle';
 import type {
   BattleConfig,
   BattleKind,

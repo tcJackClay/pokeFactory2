@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { getSpeciesZh } from '@rogue/assets';
-import { getDexSpeciesById } from '@rogue/battle-adapter';
+import { getSpeciesZh } from '@rogue/assets/client';
+import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import { getMaxPartySize } from '@rogue/core';
 import type { CatchingContestData, RunBag, RunState } from '@rogue/shared';
 import { Award, Compass, Sparkles } from 'lucide-react';

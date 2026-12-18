@@ -1,4 +1,4 @@
-import { getPokemonSpriteUrls, type SpriteRequest } from '@rogue/assets';
+import { getPokemonSpriteUrls, type SpriteRequest } from '@rogue/assets/client';
 import { APP_BASE, withBase } from './basePath';
 
 const MAX_CACHE_ENTRIES = 2000;

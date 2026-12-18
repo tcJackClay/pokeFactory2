@@ -1004,3 +1004,8 @@ body,
 .animate-shiny-glint {
   animation: shiny-glint 2.2s ease-in-out infinite;
 }
+
+.pokedex-cell {
+  content-visibility: auto;
+  contain-intrinsic-size: 56px 56px;
+}

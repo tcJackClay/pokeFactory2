@@ -10,7 +10,7 @@ import {
   getTerrainZh,
   getTypeZh,
   getWeatherZh,
-} from '@rogue/assets';
+} from '@rogue/assets/client';
 import type {
   BagHealItemId,
   BattleActiveMonView,

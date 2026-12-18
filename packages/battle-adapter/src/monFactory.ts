@@ -1,6 +1,6 @@
 import { Dex, type Species } from '@pkmn/dex';
 import { Dex as SimDex } from '@pkmn/sim';
-import { getSpeciesLevelUpLearnset } from '@rogue/assets';
+import { getSpeciesLevelUpLearnset } from '@rogue/assets/learnsets';
 import type { PokeballId, RogueMonInstance, RogueMoveSlot, StatBlock } from '@rogue/shared';
 import { getEligibleEvolutionIds } from './experience.js';
 

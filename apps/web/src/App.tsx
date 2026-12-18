@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { TOWN_DISTRICTS_CATALOG, getAchievementById, isTownDistrictUnlocked } from '@rogue/core';
 import type {
   AchievementUnlockNotice,
@@ -11,14 +11,48 @@ import { MobileViewportShell, type NavTab, type TopBarMeta } from './layouts/Mob
 import { UpdateBanner } from './components/UpdateBanner';
 import { NoticeBar } from './components/WfUi';
 import { AdventureMapPage } from './pages/AdventureMapPage';
-import { BattleSandboxPage } from './pages/BattleSandboxPage';
-import { PcBoxPage } from './pages/PcBoxPage';
-import { PokedexSpritePage } from './pages/PokedexSpritePage';
-import { AchievementsPage } from './pages/AchievementsPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { SafariZonePage } from './pages/SafariZonePage';
-import { TownPage } from './pages/TownPage';
 import { apiFetch } from './utils/basePath';
+
+const TownPage = lazy(() => import('./pages/TownPage').then((m) => ({ default: m.TownPage })));
+const SafariZonePage = lazy(() =>
+  import('./pages/SafariZonePage').then((m) => ({ default: m.SafariZonePage }))
+);
+const BattleSandboxPage = lazy(() =>
+  import('./pages/BattleSandboxPage').then((m) => ({ default: m.BattleSandboxPage }))
+);
+const PcBoxPage = lazy(() => import('./pages/PcBoxPage').then((m) => ({ default: m.PcBoxPage })));
+const PokedexSpritePage = lazy(() =>
+  import('./pages/PokedexSpritePage').then((m) => ({ default: m.PokedexSpritePage }))
+);
+const AchievementsPage = lazy(() =>
+  import('./pages/AchievementsPage').then((m) => ({ default: m.AchievementsPage }))
+);
+const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+
+const TAB_FALLBACK = (
+  <div className="flex h-full min-h-[240px] items-center justify-center p-6 text-xs font-bold text-[var(--wf-ink-muted)]">
+    正在加载页面…
+  </div>
+);
+
+type AdventureKeepAliveProps = ComponentProps<typeof AdventureMapPage> & { visible: boolean };
+
+/**
+ * Keeps AdventureMapPage mounted across tab switches (preserving active battles) while
+ * blocking wasted re-renders of the 4,900-line tree whenever another tab updates profile state.
+ */
+const AdventureKeepAlive = memo(
+  function AdventureKeepAlive({ visible, ...props }: AdventureKeepAliveProps) {
+    return (
+      <div className={visible ? 'h-full' : 'hidden'}>
+        <Suspense fallback={TAB_FALLBACK}>
+          <AdventureMapPage {...props} />
+        </Suspense>
+      </div>
+    );
+  },
+  (prev, next) => !prev.visible && !next.visible
+);
 
 const DEFAULT_LAUNCH_CONFIG: RunLaunchConfig = {
   difficulty: 'AVERAGE',
@@ -263,71 +297,72 @@ export default function App() {
       </div>
 
       {/* Keep AdventureMapPage mounted across tab switches so active battles are never lost */}
-      <div className={!sandboxOpen && activeTab === 'adventure' ? 'h-full' : 'hidden'}>
-        <AdventureMapPage
-          profile={profile}
-          profileHydrated={profileHydrated}
-          ensureProfile={handleGuestLogin}
-          onProfileUpdated={setProfile}
-          onAchievementsUnlocked={handleAchievementsUnlocked}
-          onTopBarStatusChange={handleAdventureTopBarStatus}
-          launchConfig={launchConfig}
-          onLaunchConfigChange={handleLaunchConfigChange}
-          onGoTown={() => handleSelectTab('town')}
-        />
-      </div>
-      {!sandboxOpen && activeTab === 'town' && (
-        <TownPage
-          profile={profile}
-          ensureProfile={handleGuestLogin}
-          onProfileUpdated={setProfile}
-          launchConfig={launchConfig}
-          onLaunchConfigChange={handleLaunchConfigChange}
-          onGoPcBox={() => handleSelectTab('pc')}
-          onGoAdventure={() => handleSelectTab('adventure')}
-          onGoSafari={() => handleSelectTab('safari')}
-        />
-      )}
-      {!sandboxOpen && activeTab === 'safari' && (
-        <SafariZonePage
-          profile={profile}
-          ensureProfile={handleGuestLogin}
-          onProfileUpdated={setProfile}
-          onGoPcBox={() => handleSelectTab('pc')}
-          onGoAdventure={() => handleSelectTab('adventure')}
-          onGoTown={() => handleSelectTab('town')}
-        />
-      )}
-      {sandboxOpen && (
-        <BattleSandboxPage
-          profile={profile}
-          onProfileUpdated={setProfile}
-          onTopBarStatusChange={handleSandboxTopBarStatus}
-          onRegisterTestControls={setSandboxSettingsNode}
-        />
-      )}
-      {!sandboxOpen && activeTab === 'pc' && (
-        <PcBoxPage
-          profile={profile}
-          onProfileUpdated={setProfile}
-          onGoAdventure={() => handleSelectTab('adventure')}
-          onGoTown={() => handleSelectTab('town')}
-        />
-      )}
-      {!sandboxOpen && activeTab === 'pokedex' && <PokedexSpritePage profile={profile} />}
-      {!sandboxOpen && activeTab === 'achievements' && (
-        <AchievementsPage profile={profile} onProfileUpdated={setProfile} />
-      )}
-      {!sandboxOpen && activeTab === 'profile' && (
-        <ProfilePage
-          health={health}
-          profile={profile}
-          onGuestLogin={async () => {
-            await handleGuestLogin();
-          }}
-          onProfileUpdated={setProfile}
-        />
-      )}
+      <AdventureKeepAlive
+        visible={!sandboxOpen && activeTab === 'adventure'}
+        profile={profile}
+        profileHydrated={profileHydrated}
+        ensureProfile={handleGuestLogin}
+        onProfileUpdated={setProfile}
+        onAchievementsUnlocked={handleAchievementsUnlocked}
+        onTopBarStatusChange={handleAdventureTopBarStatus}
+        launchConfig={launchConfig}
+        onLaunchConfigChange={handleLaunchConfigChange}
+        onGoTown={() => handleSelectTab('town')}
+      />
+      <Suspense fallback={TAB_FALLBACK}>
+        {!sandboxOpen && activeTab === 'town' && (
+          <TownPage
+            profile={profile}
+            ensureProfile={handleGuestLogin}
+            onProfileUpdated={setProfile}
+            launchConfig={launchConfig}
+            onLaunchConfigChange={handleLaunchConfigChange}
+            onGoPcBox={() => handleSelectTab('pc')}
+            onGoAdventure={() => handleSelectTab('adventure')}
+            onGoSafari={() => handleSelectTab('safari')}
+          />
+        )}
+        {!sandboxOpen && activeTab === 'safari' && (
+          <SafariZonePage
+            profile={profile}
+            ensureProfile={handleGuestLogin}
+            onProfileUpdated={setProfile}
+            onGoPcBox={() => handleSelectTab('pc')}
+            onGoAdventure={() => handleSelectTab('adventure')}
+            onGoTown={() => handleSelectTab('town')}
+          />
+        )}
+        {sandboxOpen && (
+          <BattleSandboxPage
+            profile={profile}
+            onProfileUpdated={setProfile}
+            onTopBarStatusChange={handleSandboxTopBarStatus}
+            onRegisterTestControls={setSandboxSettingsNode}
+          />
+        )}
+        {!sandboxOpen && activeTab === 'pc' && (
+          <PcBoxPage
+            profile={profile}
+            onProfileUpdated={setProfile}
+            onGoAdventure={() => handleSelectTab('adventure')}
+            onGoTown={() => handleSelectTab('town')}
+          />
+        )}
+        {!sandboxOpen && activeTab === 'pokedex' && <PokedexSpritePage profile={profile} />}
+        {!sandboxOpen && activeTab === 'achievements' && (
+          <AchievementsPage profile={profile} onProfileUpdated={setProfile} />
+        )}
+        {!sandboxOpen && activeTab === 'profile' && (
+          <ProfilePage
+            health={health}
+            profile={profile}
+            onGuestLogin={async () => {
+              await handleGuestLogin();
+            }}
+            onProfileUpdated={setProfile}
+          />
+        )}
+      </Suspense>
     </MobileViewportShell>
   );
 }

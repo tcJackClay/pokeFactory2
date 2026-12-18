@@ -1,4 +1,4 @@
-import { getTypeZh } from '@rogue/assets';
+import { getTypeZh } from '@rogue/assets/client';
 import { withBase } from '../utils/basePath';
 
 /**

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getTrainerSpriteUrl } from '@rogue/assets';
+import { getTrainerSpriteUrl } from '@rogue/assets/client';
 import { Crown, Skull, Swords } from 'lucide-react';
 import { withBase } from '../utils/basePath';
 

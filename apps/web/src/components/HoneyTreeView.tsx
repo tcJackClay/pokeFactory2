@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { getSpeciesZh, getTypeZh } from '@rogue/assets';
-import { countHoneyTreeMatchingSpecies, getDexSpeciesById } from '@rogue/battle-adapter';
+import { getSpeciesZh, getTypeZh } from '@rogue/assets/client';
+import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
+import { countHoneyTreeMatchingSpecies } from '@rogue/battle-adapter/encounters';
 import { getHeldItemZh, getMaxPartySize } from '@rogue/core';
 import type { HoneyTreeData, RogueMonInstance, RunState } from '@rogue/shared';
 import { Sparkles, Swords } from 'lucide-react';

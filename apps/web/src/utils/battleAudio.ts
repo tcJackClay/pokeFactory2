@@ -1,4 +1,4 @@
-import { getPokemonCryUrl } from '@rogue/assets';
+import { getPokemonCryUrl } from '@rogue/assets/client';
 import { toCdnProxyUrl } from './spriteCache';
 
 export type BattleSpeedMode = 1 | 2 | 'skip';

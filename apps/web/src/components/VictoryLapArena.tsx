@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { getDexSpeciesById } from '@rogue/battle-adapter';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import {
   getCampaignById,
   getCardFrameById,
@@ -10,13 +10,15 @@ import {
 } from '@rogue/core';
 import type { PlayerProfile, RunState, VictoryLapDifficulty } from '@rogue/shared';
 import { Crown, Flame, ShieldAlert, Sparkles } from 'lucide-react';
-import { BattleArena, type BattleFinishPayload } from './BattleArena';
+import type { BattleFinishPayload } from './BattleArena';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { TrainerAvatar } from './TrainerAvatar';
 import { NoticeBar } from './WfUi';
 import { apiFetch } from '../utils/basePath';
 import { preloadPokemonSprites } from '../utils/spriteCache';
+
+const BattleArena = lazy(() => import('./BattleArena').then((m) => ({ default: m.BattleArena })));
 
 const DIFF_LABEL_ZH: Record<VictoryLapDifficulty, string> = {
   EASY: '轻松',
@@ -54,7 +56,8 @@ export function VictoryLapArena({
     if (!opponent) return;
     setPhase('VS_CARD');
     setCountdownMs(2500);
-    // Warm both teams during the 2.5s VS matchup card so battle starts with zero sprite pop-in
+    // Warm battle chunk & both teams during the 2.5s VS matchup card so battle starts with zero pop-in
+    void import('./BattleArena');
     preloadPokemonSprites([
       ...run.party.map((m) => ({
         speciesId: m.speciesId,
@@ -315,39 +318,47 @@ export function VictoryLapArena({
     vl.streak >= 5 || (opponent.enabledGimmicks?.length ?? 0) > 0 || Boolean(run.enemyGimmicksEnabled);
 
   return (
-    <BattleArena
-      key={`vl-battle-${opponent.matchNumber}-${opponent.championId}`}
-      roomType="BOSS"
-      allowSurrender
-      initialParty={run.party}
-      enemyTeam={opponent.enemyTeam}
-      initialBag={run.bag}
-      config={{
-        kind: 'BOSS',
-        enemyName: opponent.isSelfMirror
-          ? `镜像 · ${opponent.nickname}`
-          : `冠军 · ${opponent.nickname}`,
-        levelCap: 100,
-        softLevelCap: 100,
-        stage: 12,
-        difficulty: run.difficulty,
-        speciesCatchCounts: run.speciesCatchCounts,
-        caughtSpeciesIds: profile.safariSpeciesIds,
-        overLevel: false,
-        evGain: false,
-        doubles: canDoubles,
-        releaseFainted: false,
-        maxPartySize: getMaxPartySize(run.activeCurses),
-        trainerSprite: opponent.trainerSprite,
-        activeCharms: run.activeCharms,
-        activeCurses: run.activeCurses,
-        enabledGimmicks: run.enabledGimmicks,
-        enemyGimmicksEnabled: enemyGimmicksActive,
-        isKeyBattle: true,
-        battleSeed: `${run.seed}-vl-${opponent.matchNumber}-${opponent.championId}`,
-        expAll: true,
-      }}
-      onFinish={handleBattleFinish}
-    />
+    <Suspense
+      fallback={
+        <div className="flex h-full min-h-[260px] items-center justify-center p-6 text-xs font-bold text-[var(--wf-ink-muted)]">
+          正在准备冠军连战舞台…
+        </div>
+      }
+    >
+      <BattleArena
+        key={`vl-battle-${opponent.matchNumber}-${opponent.championId}`}
+        roomType="BOSS"
+        allowSurrender
+        initialParty={run.party}
+        enemyTeam={opponent.enemyTeam}
+        initialBag={run.bag}
+        config={{
+          kind: 'BOSS',
+          enemyName: opponent.isSelfMirror
+            ? `镜像 · ${opponent.nickname}`
+            : `冠军 · ${opponent.nickname}`,
+          levelCap: 100,
+          softLevelCap: 100,
+          stage: 12,
+          difficulty: run.difficulty,
+          speciesCatchCounts: run.speciesCatchCounts,
+          caughtSpeciesIds: profile.safariSpeciesIds,
+          overLevel: false,
+          evGain: false,
+          doubles: canDoubles,
+          releaseFainted: false,
+          maxPartySize: getMaxPartySize(run.activeCurses),
+          trainerSprite: opponent.trainerSprite,
+          activeCharms: run.activeCharms,
+          activeCurses: run.activeCurses,
+          enabledGimmicks: run.enabledGimmicks,
+          enemyGimmicksEnabled: enemyGimmicksActive,
+          isKeyBattle: true,
+          battleSeed: `${run.seed}-vl-${opponent.matchNumber}-${opponent.championId}`,
+          expAll: true,
+        }}
+        onFinish={handleBattleFinish}
+      />
+    </Suspense>
   );
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { getAbilityZh, getNatureZh, getSpeciesZh } from '@rogue/assets';
-import { getDexSpeciesById } from '@rogue/battle-adapter';
+import { getAbilityZh, getNatureZh, getSpeciesZh } from '@rogue/assets/client';
+import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import {
   BAKERY_TREATS_CATALOG,
   hasHubUpgrade,

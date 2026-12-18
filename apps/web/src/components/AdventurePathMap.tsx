@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getSpeciesZh, getTypeZh } from '@rogue/assets';
+import { getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import { getMaxPartySize } from '@rogue/core';
 import type { AdventureNode, FallenMonRecord, RoomType, RunState } from '@rogue/shared';
 import {

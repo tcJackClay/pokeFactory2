@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { withBase, apiFetch } from '../utils/basePath';
-import { getSpeciesZh } from '@rogue/assets';
-import { getDexSpeciesById } from '@rogue/battle-adapter';
+import { getSpeciesZh } from '@rogue/assets/client';
+import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import {
   BERRY_MAX_PENDING_ROUNDS,
   getBerryYieldPerRound,
@@ -43,19 +43,31 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { GimmickIcon } from '../components/BattleIcons';
-import { PartnerCultivationSheet, type CultivationTab } from '../components/PartnerCultivationSheet';
+import type { CultivationTab } from '../components/PartnerCultivationSheet';
 import { ItemSprite } from '../components/ItemSprite';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
-import { TownBakeryPanel } from '../components/TownBakeryPanel';
-import {
-  TownDaycarePanel,
-  TownMoveDojoPanel,
-  TownPreRunSuppliesPanel,
-  TownUniqueLabPanel,
-} from '../components/TownGoldPanels';
 import { NoticeBar, WfSegment } from '../components/WfUi';
 import { battleAudio } from '../utils/battleAudio';
+
+const PartnerCultivationSheet = lazy(() =>
+  import('../components/PartnerCultivationSheet').then((m) => ({ default: m.PartnerCultivationSheet }))
+);
+const TownBakeryPanel = lazy(() =>
+  import('../components/TownBakeryPanel').then((m) => ({ default: m.TownBakeryPanel }))
+);
+const TownDaycarePanel = lazy(() =>
+  import('../components/TownGoldPanels').then((m) => ({ default: m.TownDaycarePanel }))
+);
+const TownMoveDojoPanel = lazy(() =>
+  import('../components/TownGoldPanels').then((m) => ({ default: m.TownMoveDojoPanel }))
+);
+const TownPreRunSuppliesPanel = lazy(() =>
+  import('../components/TownGoldPanels').then((m) => ({ default: m.TownPreRunSuppliesPanel }))
+);
+const TownUniqueLabPanel = lazy(() =>
+  import('../components/TownGoldPanels').then((m) => ({ default: m.TownUniqueLabPanel }))
+);
 
 const TOWN_STYLE_THEMES: Record<TownStyleId, { dayBg: string; nightBg: string }> = {
   wooden: {
@@ -962,46 +974,54 @@ export function TownPage({
                     />
                   )}
 
-                  {activeSubTab === 'use' && dist.id === 'town_square' && profile ? (
-                    <TownMoveDojoPanel
-                      profile={profile}
-                      onProfileUpdated={onProfileUpdated}
-                      onOpenCultivate={
-                        defaultCultivateUid ? (tab) => setCultivateSheetTab(tab ?? 'moves') : undefined
-                      }
-                    />
-                  ) : activeSubTab === 'use' && dist.id === 'marts' && profile ? (
-                    <TownPreRunSuppliesPanel
-                      profile={profile}
-                      onProfileUpdated={onProfileUpdated}
-                      onOpenCultivate={
-                        defaultCultivateUid ? (tab) => setCultivateSheetTab(tab ?? 'item') : undefined
-                      }
-                    />
-                  ) : activeSubTab === 'use' && dist.id === 'market' && profile ? (
-                    <TownBakeryPanel
-                      profile={profile}
-                      onProfileUpdated={onProfileUpdated}
-                      onOpenCultivate={
-                        defaultCultivateUid ? (tab) => setCultivateSheetTab(tab ?? 'iv') : undefined
-                      }
-                    />
-                  ) : activeSubTab === 'use' && dist.id === 'daycare' && profile ? (
-                    <TownDaycarePanel
-                      profile={profile}
-                      onProfileUpdated={onProfileUpdated}
-                    />
-                  ) : activeSubTab === 'use' && dist.id === 'prof_lab' && profile ? (
-                    <TownUniqueLabPanel
-                      profile={profile}
-                      onProfileUpdated={onProfileUpdated}
-                    />
-                  ) : (
-                    <>
-                      {renderUnlockedSummaryStrip(dist)}
-                      {renderBranchUpgrades(dist, true)}
-                    </>
-                  )}
+                  <Suspense
+                    fallback={
+                      <div className="py-6 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
+                        正在打开设施面板…
+                      </div>
+                    }
+                  >
+                    {activeSubTab === 'use' && dist.id === 'town_square' && profile ? (
+                      <TownMoveDojoPanel
+                        profile={profile}
+                        onProfileUpdated={onProfileUpdated}
+                        onOpenCultivate={
+                          defaultCultivateUid ? (tab) => setCultivateSheetTab(tab ?? 'moves') : undefined
+                        }
+                      />
+                    ) : activeSubTab === 'use' && dist.id === 'marts' && profile ? (
+                      <TownPreRunSuppliesPanel
+                        profile={profile}
+                        onProfileUpdated={onProfileUpdated}
+                        onOpenCultivate={
+                          defaultCultivateUid ? (tab) => setCultivateSheetTab(tab ?? 'item') : undefined
+                        }
+                      />
+                    ) : activeSubTab === 'use' && dist.id === 'market' && profile ? (
+                      <TownBakeryPanel
+                        profile={profile}
+                        onProfileUpdated={onProfileUpdated}
+                        onOpenCultivate={
+                          defaultCultivateUid ? (tab) => setCultivateSheetTab(tab ?? 'iv') : undefined
+                        }
+                      />
+                    ) : activeSubTab === 'use' && dist.id === 'daycare' && profile ? (
+                      <TownDaycarePanel
+                        profile={profile}
+                        onProfileUpdated={onProfileUpdated}
+                      />
+                    ) : activeSubTab === 'use' && dist.id === 'prof_lab' && profile ? (
+                      <TownUniqueLabPanel
+                        profile={profile}
+                        onProfileUpdated={onProfileUpdated}
+                      />
+                    ) : (
+                      <>
+                        {renderUnlockedSummaryStrip(dist)}
+                        {renderBranchUpgrades(dist, true)}
+                      </>
+                    )}
+                  </Suspense>
                 </div>
               );
             })()}
@@ -1294,14 +1314,16 @@ export function TownPage({
 
       {/* Unified Partner Cultivation Sheet (Opened from Town Dojo / Mart / Bakery) */}
       {cultivateSheetTab && profile && defaultCultivateUid && (
-        <PartnerCultivationSheet
-          profile={profile}
-          monUid={defaultCultivateUid}
-          initialTab={cultivateSheetTab}
-          allowPartnerSwitch
-          onProfileUpdated={onProfileUpdated}
-          onClose={() => setCultivateSheetTab(null)}
-        />
+        <Suspense fallback={null}>
+          <PartnerCultivationSheet
+            profile={profile}
+            monUid={defaultCultivateUid}
+            initialTab={cultivateSheetTab}
+            allowPartnerSwitch
+            onProfileUpdated={onProfileUpdated}
+            onClose={() => setCultivateSheetTab(null)}
+          />
+        </Suspense>
       )}
     </div>
   );

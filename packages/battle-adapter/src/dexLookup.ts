@@ -1,0 +1,179 @@
+import { Dex, type Species } from '@pkmn/dex';
+import { getMoveDescZh } from '@rogue/assets/client';
+
+const LEGENDARY_PARADOX_IDS = new Set<string>([
+  'walkingwake',
+  'ironleaves',
+  'gougingfire',
+  'ragingbolt',
+  'ironboulder',
+  'ironcrown',
+]);
+
+export function isLegendaryOrMythicalSpecies(speciesIdOrObj: string | Species): boolean {
+  const sp = typeof speciesIdOrObj === 'string' ? Dex.species.get(speciesIdOrObj) : speciesIdOrObj;
+  if (!sp || !sp.exists) return false;
+  if (LEGENDARY_PARADOX_IDS.has(sp.id)) return true;
+  if (
+    Array.isArray(sp.tags) &&
+    sp.tags.some(
+      (t) =>
+        t === 'Restricted Legendary' ||
+        t === 'Sub-Legendary' ||
+        t === 'Mythical' ||
+        t === 'Ultra Beast'
+    )
+  ) {
+    return true;
+  }
+  if (sp.abilities?.['0'] === 'Beast Boost') return true;
+  return false;
+}
+
+export interface DexSpeciesSummary {
+  id: string;
+  num: number;
+  name: string;
+  types: readonly string[];
+  baseStats: {
+    hp: number;
+    atk: number;
+    def: number;
+    spa: number;
+    spd: number;
+    spe: number;
+  };
+  bst: number;
+  abilities: Record<string, string>;
+  gen: number;
+  prevo?: string;
+}
+
+export interface DexMoveLearnPreview {
+  id: string;
+  name: string;
+  type: string;
+  category: 'Physical' | 'Special' | 'Status';
+  basePower: number;
+  pp: number;
+  maxPp: number;
+  shortDesc: string;
+}
+
+let cachedDexList: DexSpeciesSummary[] | null = null;
+const cachedSpeciesById = new Map<string, DexSpeciesSummary | null>();
+
+export function getDexSpeciesList(limit?: number): DexSpeciesSummary[] {
+  if (!cachedDexList) {
+    cachedDexList = Dex.species
+      .all()
+      .filter(
+        (s) =>
+          s.exists &&
+          s.num > 0 &&
+          (!s.isNonstandard || s.isNonstandard === 'Past') &&
+          !s.forme &&
+          !s.isCosmeticForme &&
+          !s.isMega &&
+          !s.isPrimal &&
+          !s.battleOnly
+      )
+      .map((s) => ({
+        id: s.id,
+        num: s.num,
+        name: s.name,
+        types: s.types,
+        baseStats: s.baseStats,
+        bst: s.bst,
+        abilities: s.abilities as unknown as Record<string, string>,
+        gen: s.gen,
+        prevo: s.prevo || undefined,
+      }))
+      .sort((a, b) => a.num - b.num || a.id.localeCompare(b.id));
+  }
+
+  return typeof limit === 'number' ? cachedDexList.slice(0, limit) : cachedDexList;
+}
+
+export function getDexSpeciesById(id: string): DexSpeciesSummary | null {
+  if (!id) return null;
+  if (cachedSpeciesById.has(id)) {
+    return cachedSpeciesById.get(id) ?? null;
+  }
+  const s = Dex.species.get(id);
+  if (!s.exists) {
+    cachedSpeciesById.set(id, null);
+    return null;
+  }
+  const summary: DexSpeciesSummary = {
+    id: s.id,
+    num: s.num,
+    name: s.name,
+    types: s.types,
+    baseStats: s.baseStats,
+    bst: s.bst,
+    abilities: s.abilities as unknown as Record<string, string>,
+    gen: s.gen,
+    prevo: s.prevo || undefined,
+  };
+  cachedSpeciesById.set(id, summary);
+  return summary;
+}
+
+export function getDexMoveSummary(moveId: string): {
+  id: string;
+  name: string;
+  type: string;
+  category: 'Physical' | 'Special' | 'Status';
+  basePower: number;
+} | null {
+  const m = Dex.moves.get(moveId);
+  if (!m.exists) return null;
+  return {
+    id: m.id,
+    name: m.name,
+    type: m.type,
+    category: (m.category as 'Physical' | 'Special' | 'Status') || 'Status',
+    basePower: m.basePower || 0,
+  };
+}
+
+export function getDexMoveLearnPreview(moveId: string): DexMoveLearnPreview | null {
+  const m = Dex.moves.get(moveId);
+  if (!m.exists || m.isZ || m.isMax) return null;
+  const maxPp = Math.max(1, m.pp || 10);
+  return {
+    id: m.id,
+    name: m.name,
+    type: m.type,
+    category: (m.category as 'Physical' | 'Special' | 'Status') || 'Status',
+    basePower: m.basePower || 0,
+    pp: maxPp,
+    maxPp,
+    shortDesc: getMoveDescZh(m.id, m.shortDesc || ''),
+  };
+}
+
+export function getSpeciesLineageIds(speciesId: string): string[] {
+  const result = new Set<string>();
+  let cur = Dex.species.get(speciesId);
+  while (cur.exists && !result.has(cur.id)) {
+    result.add(cur.id);
+    if (!cur.prevo) break;
+    cur = Dex.species.get(cur.prevo);
+  }
+  const queue = Array.from(result);
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    const sp = Dex.species.get(id);
+    if (!sp.exists) continue;
+    for (const evoName of sp.evos ?? []) {
+      const evo = Dex.species.get(evoName);
+      if (evo.exists && !result.has(evo.id)) {
+        result.add(evo.id);
+        queue.push(evo.id);
+      }
+    }
+  }
+  return Array.from(result);
+}
