@@ -1243,12 +1243,8 @@ export function PartyPrepDrawer({
                       (h.id === 'ability-patch' && !canPatch);
 
                     const hint =
-                      h.id === 'rare-candy' && candyAllowance
-                        ? candyAllowance.reason === 'other_over_soft_cap' && candyAllowance.otherOverSoftMon
-                          ? `仅限 1 只超软上限（当前：${getSpeciesZh(candyAllowance.otherOverSoftMon.speciesId, candyAllowance.otherOverSoftMon.name)} Lv.${candyAllowance.otherOverSoftMon.level}）`
-                          : candyAllowance.allowed && candyAllowance.wouldExceedSoftCap
-                            ? `可超软上限 Lv.${candyAllowance.softCap}（上限 Lv.${candyAllowance.maxLevel}，限 1 只）`
-                            : undefined
+                      h.id === 'rare-candy' && candyAllowance?.allowed && candyAllowance.wouldExceedHardCap
+                        ? `可突破当前上限 Lv.${candyAllowance.hardCap}（同步等级仍封顶 Lv.${candyAllowance.hardCap}）`
                         : h.id === 'ability-patch' && hiddenAbility
                           ? `梦特：${getAbilityZh(hiddenAbility, hiddenAbility)}`
                           : h.id === 'ability-capsule' && hasAltRegular

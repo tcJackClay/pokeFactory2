@@ -8339,15 +8339,7 @@ app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
         if (allowance.reason === 'fainted') {
           return reply.code(400).send({ error: '濒死宝可梦无法食用神奇糖果' });
         }
-        if (allowance.reason === 'other_over_soft_cap' && allowance.otherOverSoftMon) {
-          const otherZh = getSpeciesZh(allowance.otherOverSoftMon.speciesId, allowance.otherOverSoftMon.name);
-          return reply.code(400).send({
-            error: `当前阶段仅限 1 只宝可梦超出软上限（已超出：${otherZh} Lv.${allowance.otherOverSoftMon.level}）`,
-          });
-        }
-        return reply.code(400).send({
-          error: run.configLab?.overLevel ? '已达满级 Lv.100' : '已达到当前阶段等级上限',
-        });
+        return reply.code(400).send({ error: '已达满级 Lv.100' });
       }
       applyRareCandyLevelUp(targetMon, allowance.maxLevel);
       syncKeldeoResoluteForm(targetMon);
