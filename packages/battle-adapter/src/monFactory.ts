@@ -685,7 +685,16 @@ export function getMonRelearnableMoves(mon: RogueMonInstance): RogueMoveSlot[] {
   const learnset = getEffectiveLevelUpLearnset(species.id || mon.speciesId);
   const currentIds = new Set(mon.moves.map((m) => m.id));
   const seen = new Set<string>();
+  const uniqueSlots: RogueMoveSlot[] = [];
   const results: Array<{ slot: RogueMoveSlot; lvl: number }> = [];
+
+  // Always allow free in-run relearning of this Unique Pokémon's cross-species exotic moves!
+  for (const mvId of mon.uniqueMeta?.exoticMoveIds ?? []) {
+    const slot = makeMoveSlot(mvId);
+    if (!slot || currentIds.has(slot.id) || seen.has(slot.id)) continue;
+    seen.add(slot.id);
+    uniqueSlots.push(slot);
+  }
 
   for (const [reqLvl, moveId] of learnset) {
     if (reqLvl > mon.level) continue;
@@ -696,7 +705,7 @@ export function getMonRelearnableMoves(mon: RogueMonInstance): RogueMoveSlot[] {
   }
 
   results.sort((a, b) => b.slot.basePower - a.slot.basePower || b.lvl - a.lvl);
-  return results.slice(0, 32).map((r) => r.slot);
+  return [...uniqueSlots, ...results.map((r) => r.slot)].slice(0, 36);
 }
 
 export function toShowdownSet(mon: RogueMonInstance) {

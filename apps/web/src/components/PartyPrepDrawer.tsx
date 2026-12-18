@@ -43,6 +43,7 @@ import { ItemSprite } from './ItemSprite';
 import { MoveOptionRow } from './MoveOptionRow';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
+import { UniqueBadge } from './UniqueBadge';
 import { TypeBadge } from './TypeBadge';
 import { NoticeBar, WfEmptyState, WfModal, WfSearchInput, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
@@ -317,12 +318,14 @@ export function PartyPrepDrawer({
       shortDesc?: string;
     }> = [];
 
+    const uniqueExoticSet = new Set(selectedMon.uniqueMeta?.exoticMoveIds ?? []);
     for (const rm of getMonRelearnableMoves(selectedMon)) {
       if (curIds.has(rm.id)) continue;
       const preview = getMoveLearnPreview(rm.id);
+      const isUniqueMove = uniqueExoticSet.has(rm.id);
       list.push({
         moveId: rm.id,
-        nameZh: getMoveZh(rm.id, rm.name),
+        nameZh: isUniqueMove ? `✦ ${getMoveZh(rm.id, rm.name)}` : getMoveZh(rm.id, rm.name),
         type: rm.type,
         category: rm.category,
         power: rm.basePower,
@@ -330,7 +333,9 @@ export function PartyPrepDrawer({
         kind: 'relearn',
         qty: 1,
         compatible: true,
-        shortDesc: preview?.shortDesc,
+        shortDesc: isUniqueMove
+          ? `独特绝招（免费回忆）· ${preview?.shortDesc || ''}`
+          : preview?.shortDesc,
       });
     }
 
@@ -617,12 +622,13 @@ export function PartyPrepDrawer({
     (h) => h.id === 'ether' || h.id === 'max-ether' || h.id === 'pp-up'
   );
   const stMeta = selectedMon.currentHp > 0 && selectedMon.status ? STATUS_PILL[selectedMon.status] : undefined;
+  const hasLockedUniqueAbility = Boolean(selectedMon.uniqueMeta?.exoticAbility);
   const regulars = dex
     ? ([dex.abilities?.['0'], dex.abilities?.['1']].filter(Boolean) as string[])
     : [];
-  const hasAltRegular = regulars.some((ab) => ab !== selectedMon.ability);
+  const hasAltRegular = !hasLockedUniqueAbility && regulars.some((ab) => ab !== selectedMon.ability);
   const hiddenAbility = dex?.abilities?.['H'];
-  const canPatch = Boolean(hiddenAbility && selectedMon.ability !== hiddenAbility);
+  const canPatch = !hasLockedUniqueAbility && Boolean(hiddenAbility && selectedMon.ability !== hiddenAbility);
 
   return (
     <WfModal
@@ -671,6 +677,7 @@ export function PartyPrepDrawer({
                       </span>
                     )}
                     <span className="max-w-[56px] truncate">{getSpeciesZh(m.speciesId, m.name)}</span>
+                    {m.uniqueMeta && <UniqueBadge rarity={m.uniqueMeta.rarity} compact />}
                   </div>
                   <div className="mt-0.5 flex items-center gap-1">
                     <div className="h-1 w-10 overflow-hidden rounded-full bg-black/15">
@@ -723,6 +730,9 @@ export function PartyPrepDrawer({
                   {selectedMon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
                   <span className="truncate">{getSpeciesZh(selectedMon.speciesId, selectedMon.name)}</span>
                 </h3>
+                {selectedMon.uniqueMeta && (
+                  <UniqueBadge rarity={selectedMon.uniqueMeta.rarity} compact />
+                )}
                 <span className="font-pixel-num shrink-0 text-[11px] font-black text-[#14998c]">
                   Lv.{selectedMon.level}
                 </span>

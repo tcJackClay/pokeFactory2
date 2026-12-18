@@ -1401,7 +1401,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
       )}
 
       <p className="text-[10px] font-bold leading-snug text-[var(--wf-ink-muted)]">
-        锁定后带入下局冒险偶遇（普通/史诗 3V，异域传奇 4V 满配 4 招且可直出闪光；电脑箱支持普通与闪光独立双存，未捕获不消耗锁定）。
+        每次可锁定追踪 1 只目标，100% 定向带入下局冒险偶遇（普通/史诗 3V，异域 4V 满配 4 招且可直出闪光；电脑箱支持普通与闪光独立双存，未捕获不消耗锁定）。
       </p>
     </div>
   );

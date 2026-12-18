@@ -4281,8 +4281,9 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     assert.equal(getUniqueLabSlotCount(['town_lab_unique_mon']), 3);
     assert.equal(getUniqueLabSlotCount(['town_lab_unique_mon', 'town_lab_unique_epic']), 4);
     assert.equal(getUniqueLabSlotCount(['town_lab_unique_mon', 'town_lab_unique_epic', 'town_lab_unique_exotic']), 5);
-    assert.equal(getUniqueLabMaxLocked(['town_lab_unique_mon']), 2);
-    assert.equal(getUniqueLabMaxLocked(['town_lab_unique_mon', 'town_lab_unique_epic', 'town_lab_unique_exotic']), 3);
+    assert.equal(getUniqueLabMaxLocked([]), 0);
+    assert.equal(getUniqueLabMaxLocked(['town_lab_unique_mon']), 1);
+    assert.equal(getUniqueLabMaxLocked(['town_lab_unique_mon', 'town_lab_unique_epic', 'town_lab_unique_exotic']), 1);
     assert.deepEqual(getUniqueLabUnlockedRarities(['town_lab_unique_mon']), ['COMMON', 'RARE']);
     assert.deepEqual(getUniqueLabUnlockedRarities(['town_lab_unique_mon', 'town_lab_unique_epic']), ['COMMON', 'RARE', 'EPIC']);
     assert.deepEqual(

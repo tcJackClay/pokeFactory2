@@ -42,7 +42,7 @@ export const BREEDER_EGG_NORMAL_PRICE = 3000;
 export const BREEDER_EGG_RARE_PRICE = 8000;
 export const BREEDER_EGG_GYMS_REQUIRED = 3;
 export const SUPPLY_EXCHANGE_GOLD_RATE = 400;
-export const MAX_ACTIVE_UNIQUE_SIGNALS = 2;
+export const MAX_ACTIVE_UNIQUE_SIGNALS = 1;
 export const UNIQUE_LAB_REFRESH_COST = 800;
 
 export const UNIQUE_LOCK_COST_BY_RARITY: Record<UniqueMonRarity, number> = {
@@ -100,9 +100,7 @@ export function getUniqueLabSlotCount(hubUpgrades?: HubUpgradeId[]): number {
 }
 
 export function getUniqueLabMaxLocked(hubUpgrades?: HubUpgradeId[]): number {
-  if (!hasHubUpgrade(hubUpgrades, 'town_lab_unique_mon')) return 0;
-  if (hasHubUpgrade(hubUpgrades, 'town_lab_unique_exotic')) return 3;
-  return 2;
+  return hasHubUpgrade(hubUpgrades, 'town_lab_unique_mon') ? 1 : 0;
 }
 
 export function getUniqueLabUnlockedRarities(hubUpgrades?: HubUpgradeId[]): UniqueMonRarity[] {
@@ -371,7 +369,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '博士实验室',
     nameZh: '独特宝可梦实验室',
-    descZh: '开放 3 格动态词条展示槽（普通/稀有），花金币锁定最多 2 只进下局冒险偶遇捕获。',
+    descZh: '开放 3 格动态词条展示槽（普通/稀有），花金币锁定 1 只目标进下局冒险定向偶遇捕获。',
     costSupplies: 12,
     costMoney: 0,
   },
@@ -396,7 +394,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 3,
     areaZh: '博士实验室',
     nameZh: '异域奇点解析',
-    descZh: '展示槽升满至 5 格、锁定上限升至 3 只，解锁 24 只 4 招满配「异域传奇」（4V 保底 + 实验室直出异域闪光）。',
+    descZh: '展示槽升满至 5 格，解锁 24 只 4 招满配「异域传奇」（4V 保底 + 实验室直出异域闪光）。',
     costSupplies: 16,
     costMoney: 0,
     requiresUpgradeId: 'town_lab_unique_epic',

@@ -21,6 +21,7 @@ import {
   getMaxFlaskCharges,
   getMaxPartySize,
   getProgressSyncTargetLevel,
+  getUniqueLabMaxLocked,
   getUnlockedGimmicks,
   getWildIvFloorBonus,
   hasHubUpgrade,
@@ -4503,8 +4504,10 @@ export function AdventureMapPage({
                   <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
                     {hasHubUpgrade(profile?.hubUpgrades, 'town_lab_unique_mon') &&
                       (() => {
-                        const lockedOffers = (profile?.uniqueLabOffers ?? []).filter((o) => o.locked);
-                        const maxLocks = hasHubUpgrade(profile?.hubUpgrades, 'town_lab_unique_exotic') ? 3 : 2;
+                        const maxLocks = getUniqueLabMaxLocked(profile?.hubUpgrades);
+                        const lockedOffers = (profile?.uniqueLabOffers ?? [])
+                          .filter((o) => o.locked)
+                          .slice(0, maxLocks);
                         const hasExoticLocked = lockedOffers.some((o) => o.rarity === 'EXOTIC');
                         const names = lockedOffers
                           .map((o) => `${o.isShiny ? '★' : ''}${o.titleZh || getSpeciesZh(o.speciesId, o.name)}`)
