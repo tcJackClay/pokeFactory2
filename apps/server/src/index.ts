@@ -446,6 +446,13 @@ function recordSafariIndividual(
       if ((!nextRec.customMoveIds || nextRec.customMoveIds.length === 0) && prev.customMoveIds && prev.customMoveIds.length > 0) {
         nextRec.customMoveIds = [...prev.customMoveIds];
       }
+      if (prev.movePpUps) {
+        const mergedPpUps: Record<string, number> = { ...prev.movePpUps };
+        for (const [mId, tier] of Object.entries(nextRec.movePpUps ?? {})) {
+          mergedPpUps[mId] = Math.max(mergedPpUps[mId] ?? 0, tier);
+        }
+        nextRec.movePpUps = mergedPpUps;
+      }
       list[existingIdx] = nextRec;
       replaced = true;
     }
@@ -1687,6 +1694,35 @@ function buildLegalDojoMoves(
   return out.sort((a, b) => rankOf(a) - rankOf(b) || b.power - a.power || a.nameZh.localeCompare(b.nameZh, 'zh-CN'));
 }
 
+function calcBoostedMaxPp(baseMax: number, tiers: number): number {
+  const t = Math.max(0, Math.min(3, Math.floor(tiers)));
+  if (t <= 0 || baseMax <= 1) return baseMax;
+  const cap = Math.floor(baseMax * 1.6);
+  const boost = Math.max(1, Math.floor(baseMax * 0.2));
+  return Math.min(cap, baseMax + boost * t);
+}
+
+function calcPpUpTiersFromMaxPp(baseMax: number, currentMax: number): number {
+  if (baseMax <= 1 || currentMax <= baseMax) return 0;
+  const step = Math.max(1, Math.floor(baseMax * 0.2));
+  return Math.max(0, Math.min(3, Math.ceil((currentMax - baseMax) / step)));
+}
+
+function applySavedMovePpUps(
+  moves: RogueMonInstance['moves'],
+  movePpUps?: Record<string, number>
+): void {
+  if (!movePpUps) return;
+  for (const mv of moves) {
+    const tiers = Math.max(0, Math.min(3, Math.floor(Number(movePpUps[mv.id] ?? 0))));
+    if (tiers <= 0) continue;
+    const baseMax = makeMoveSlot(mv.id)?.maxPp ?? mv.maxPp;
+    const boosted = calcBoostedMaxPp(baseMax, tiers);
+    mv.maxPp = Math.max(mv.maxPp, boosted);
+    mv.pp = Math.max(mv.pp, mv.maxPp);
+  }
+}
+
 function resolvePartnerCurrentMoves(target: SafariMonRecord, startLevel: number) {
   const baseMon = createRogueMon({ speciesId: target.speciesId, level: startLevel });
   const ids =
@@ -1696,13 +1732,21 @@ function resolvePartnerCurrentMoves(target: SafariMonRecord, startLevel: number)
   return ids.map((id) => {
     const summary = getDexMoveSummary(id);
     const slot = makeMoveSlot(id);
+    const moveId = slot?.id ?? id;
+    const basePp = slot?.maxPp ?? 15;
+    const ppUps = Math.max(0, Math.min(3, Math.floor(Number(target.movePpUps?.[moveId] ?? 0))));
+    const maxPp = calcBoostedMaxPp(basePp, ppUps);
+    const ppCap = basePp <= 1 ? basePp : Math.floor(basePp * 1.6);
     return {
-      id: slot?.id ?? id,
-      nameZh: getMoveZh(slot?.id ?? id, summary?.name ?? id),
+      id: moveId,
+      nameZh: getMoveZh(moveId, summary?.name ?? id),
       type: summary?.type ?? slot?.type ?? 'Normal',
       category: (summary?.category ?? slot?.category ?? 'Physical') as 'Physical' | 'Special' | 'Status',
       power: summary?.basePower ?? slot?.basePower ?? 0,
-      pp: slot?.maxPp ?? 15,
+      pp: maxPp,
+      basePp,
+      ppUps,
+      ppCap,
     };
   });
 }
@@ -1848,6 +1892,56 @@ app.post<{
     updatedMon: target,
     currentMoves: resolvePartnerCurrentMoves(target, startLevel),
     isCustomMoves: Boolean(target.customMoveIds && target.customMoveIds.length > 0),
+  };
+});
+
+app.post<{
+  Params: { id: string };
+  Body: { monUid: string; moveId: string };
+}>('/api/profile/:id/partner/use-pp-up', async (req, reply) => {
+  const profile = store.get(req.params.id);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+  const { monUid, moveId } = req.body ?? {};
+  const target = (profile.safariMons ?? []).find((m) => m.uid === monUid);
+  if (!target) return reply.code(404).send({ error: '未在电脑中找到该宝可梦' });
+
+  const hubBag = profile.hubBag ?? createEmptyHubBag();
+  profile.hubBag = hubBag;
+  const ppUpOwned = hubBag.heals['pp-up'] ?? 0;
+  if (ppUpOwned <= 0) {
+    return reply.code(400).send({ error: '背包中没有 PP 提升剂，请先在城镇药店购买' });
+  }
+
+  const startLevel = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
+  const currentMoves = resolvePartnerCurrentMoves(target, startLevel);
+  const matched = currentMoves.find((m) => m.id === moveId);
+  if (!matched) {
+    return reply.code(400).send({ error: '该宝可梦当前未携带此招式' });
+  }
+
+  const baseMax = matched.basePp;
+  const cap = matched.ppCap;
+  const curTiers = matched.ppUps;
+  if (baseMax <= 1 || curTiers >= 3 || matched.pp >= cap) {
+    return reply.code(400).send({ error: '该招式 PP 已达上限' });
+  }
+
+  const nextTiers = curTiers + 1;
+  target.movePpUps = { ...(target.movePpUps ?? {}), [matched.id]: nextTiers };
+  const remaining = ppUpOwned - 1;
+  if (remaining > 0) hubBag.heals['pp-up'] = remaining;
+  else delete hubBag.heals['pp-up'];
+
+  store.saveProfile(profile);
+  const updatedMoves = resolvePartnerCurrentMoves(target, startLevel);
+  return {
+    ok: true,
+    profile,
+    updatedMon: target,
+    currentMoves: updatedMoves,
+    boostedMoveId: matched.id,
+    newMaxPp: calcBoostedMaxPp(baseMax, nextTiers),
+    ppUps: nextTiers,
   };
 });
 
@@ -3509,6 +3603,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
         .filter((s): s is NonNullable<typeof s> => Boolean(s));
       if (customSlots.length > 0) starter.moves = customSlots.slice(0, 4);
     }
+    applySavedMovePpUps(starter.moves, savedSafariStarter.movePpUps);
   }
   if (profile.unlockedGmaxSpeciesIds?.includes(starter.speciesId)) {
     starter.gigantamax = true;
@@ -3613,6 +3708,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
           .filter((s): s is NonNullable<typeof s> => Boolean(s));
         if (customSlots.length > 0) partnerMon.moves = customSlots.slice(0, 4);
       }
+      applySavedMovePpUps(partnerMon.moves, savedPartner.movePpUps);
     }
     if (profile.unlockedGmaxSpeciesIds?.includes(partnerMon.speciesId)) {
       partnerMon.gigantamax = true;
@@ -7029,6 +7125,7 @@ app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
       return reply.code(400).send({ error: '战斗强化道具仅可在对战中使用' });
     }
 
+    let syncedToHub = false;
     if (itemId === 'revive' || itemId === 'max-revive') {
       if (targetMon.currentHp > 0) return reply.code(400).send({ error: '该宝可梦未濒死' });
       targetMon.currentHp = itemId === 'max-revive' ? targetMon.maxHp : Math.max(1, Math.floor(targetMon.maxHp / 2));
@@ -7057,6 +7154,23 @@ app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
       const boost = Math.max(1, Math.floor(baseMax * 0.2));
       slot.maxPp = Math.min(cap, slot.maxPp + boost);
       slot.pp = Math.min(slot.maxPp, slot.pp + boost);
+
+      const pcProfile = store.get(run.profileId);
+      if (pcProfile?.safariMons && pcProfile.safariMons.length > 0) {
+        const baseEggId = getBaseEggSpeciesId(targetMon.speciesId);
+        const pcRec =
+          pcProfile.safariMons.find((s) => s.speciesId === targetMon.speciesId) ??
+          pcProfile.safariMons.find((s) => s.speciesId === baseEggId);
+        if (pcRec) {
+          const prevTier = pcRec.movePpUps?.[slot.id] ?? 0;
+          const nextTier = calcPpUpTiersFromMaxPp(baseMax, slot.maxPp);
+          if (nextTier > prevTier) {
+            pcRec.movePpUps = { ...(pcRec.movePpUps ?? {}), [slot.id]: nextTier };
+            store.saveProfile(pcProfile);
+            syncedToHub = true;
+          }
+        }
+      }
     } else if (itemId === 'rare-candy') {
       if (targetMon.currentHp <= 0) return reply.code(400).send({ error: '濒死宝可梦无法食用神奇糖果' });
       const allowOver = Boolean(run.configLab?.overLevel);
@@ -7095,7 +7209,7 @@ app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
 
     run.bag.heals[itemId] = count - 1;
     store.saveRun(run);
-    return { ok: true, run };
+    return { ok: true, run, ...(syncedToHub ? { syncedToHub: true } : {}) };
   }
 );
 
@@ -7497,6 +7611,7 @@ app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
           .filter((s): s is NonNullable<typeof s> => Boolean(s));
         if (customSlots.length > 0) summoned.moves = customSlots.slice(0, 4);
       }
+      applySavedMovePpUps(summoned.moves, savedSafari.movePpUps);
     }
     applyLabIvGuarantee(summoned, profile.hubUpgrades);
     const spDex = getDexSpeciesById(summoned.speciesId);

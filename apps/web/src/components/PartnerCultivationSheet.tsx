@@ -52,6 +52,9 @@ interface CurrentMoveSlot {
   category: 'Physical' | 'Special' | 'Status';
   power: number;
   pp: number;
+  basePp?: number;
+  ppUps?: number;
+  ppCap?: number;
 }
 
 const POPULAR_NATURES = [
@@ -377,6 +380,35 @@ export function PartnerCultivationSheet({
       if (Array.isArray(data.currentMoves)) setCurrentMoves(data.currentMoves);
       setIsCustomMoves(Boolean(data.isCustomMoves ?? true));
       showMsg('ok', `已配招「${mv.nameZh}」`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUsePpUp = async (mv: CurrentMoveSlot) => {
+    if (busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await apiFetch(`/api/profile/${profile.id}/partner/use-pp-up`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ monUid: activeMon.uid, moveId: mv.id }),
+      });
+      const data = (await res.json()) as {
+        profile?: PlayerProfile;
+        currentMoves?: CurrentMoveSlot[];
+        newMaxPp?: number;
+        error?: string;
+      };
+      if (!res.ok || !data.profile) {
+        showMsg('err', data.error || 'PP 提升失败');
+        return;
+      }
+      battleAudio.playHeal();
+      onProfileUpdated(data.profile);
+      if (Array.isArray(data.currentMoves)) setCurrentMoves(data.currentMoves);
+      showMsg('ok', `「${mv.nameZh}」最大 PP 永久提升至 ${data.newMaxPp ?? mv.pp}！`);
     } finally {
       setBusy(false);
     }
@@ -946,29 +978,47 @@ export function PartnerCultivationSheet({
           )}
 
           {/* ── TAB 3: MOVES (Current 4 Slots + Free Owned TMs + Free Relearn + Dojo) ── */}
-          {tab === 'moves' && (
+          {tab === 'moves' && (() => {
+            const ppUpCount = profile.hubBag?.heals?.['pp-up'] ?? 0;
+            return (
             <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between text-[11px]">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="font-black text-[var(--wf-ink)]">
                   起手配招（点选要替换的槽位）
                 </span>
-                {isCustomMoves && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handleManageMove('reset')}
-                    className="inline-flex items-center gap-0.5 text-[10.5px] font-black text-[#0284c7]"
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`font-pixel-num rounded-full px-2 py-0.5 text-[10px] font-black ${
+                      ppUpCount > 0
+                        ? 'bg-[#f59e0b]/15 text-[#d97706]'
+                        : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                    }`}
+                    title="可在城镇药店购买 PP 提升剂，直接用于永久提升招式最大 PP"
                   >
-                    <RotateCcw className="h-3 w-3" />
-                    恢复默认
-                  </button>
-                )}
+                    PP提升剂 ×{ppUpCount}
+                  </span>
+                  {isCustomMoves && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleManageMove('reset')}
+                      className="inline-flex items-center gap-0.5 text-[10.5px] font-black text-[#0284c7]"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      恢复默认
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-1.5">
                 {[0, 1, 2, 3].map((idx) => {
                   const mv = currentMoves[idx];
                   const selectedSlot = slotIdx === idx;
+                  const ppUps = mv?.ppUps ?? 0;
+                  const canBoostPp = Boolean(
+                    mv && ppUpCount > 0 && ppUps < 3 && (mv.ppCap ?? mv.pp) > mv.pp
+                  );
                   return (
                     <div
                       key={idx}
@@ -987,11 +1037,31 @@ export function PartnerCultivationSheet({
                           <div className="truncate text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
                             {getCategoryZh(mv.category)}
                             {mv.power > 0 ? ` · 威${mv.power}` : ''}
+                            {` · PP${mv.pp}`}
+                            {ppUps > 0 && (
+                              <span className="ml-1 text-[#d97706]">
+                                {ppUps >= 3 ? 'MAX' : `+${ppUps}`}
+                              </span>
+                            )}
                           </div>
                         )}
                       </div>
                       {mv && (
                         <div className="flex shrink-0 items-center gap-0.5">
+                          {canBoostPp && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleUsePpUp(mv);
+                              }}
+                              title="消耗 1 个 PP 提升剂永久提高最大 PP"
+                              className="font-pixel-num rounded bg-[#ff9421]/18 px-1.5 py-0.5 text-[9.5px] font-black text-[#c45f05] hover:bg-[#ff9421]/30"
+                            >
+                              +PP
+                            </button>
+                          )}
                           {idx > 0 && (
                             <button
                               type="button"
@@ -1142,7 +1212,8 @@ export function PartnerCultivationSheet({
                 )}
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* ── TAB 4: HELD ITEM (Equip / Unequip / 1-Tap Transfer from Other Partners) ── */}
           {tab === 'item' && (

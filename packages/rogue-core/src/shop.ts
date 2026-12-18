@@ -95,6 +95,8 @@ export function createRunBagFromHubSnapshot(hubBag?: HubBagState, bagWipe = fals
     }
   }
   for (const [k, v] of Object.entries(hubBag.heals ?? {})) {
+    // pp-up is a permanent Hub cultivation consumable used in Town, not a free snapshot carry-in item
+    if (k === 'pp-up') continue;
     const qty = Math.max(0, Math.floor(Number(v) || 0));
     if (qty > 0) {
       bag.heals[k as keyof RunBag['heals']] = (bag.heals[k as keyof RunBag['heals']] ?? 0) + qty;
@@ -152,7 +154,7 @@ export const RESTSTOP_SHOP_ITEMS: ShopItemDefinition[] = [
   { id: 'heal_ether', category: 'heal', itemKey: 'ether', nameZh: 'PP 单项小补剂', descZh: '回复指定招式 10 点 PP', price: 1200 },
   { id: 'heal_revive', category: 'heal', itemKey: 'revive', nameZh: '活力碎片', descZh: '令濒死宝可梦复活并恢复 50% HP', price: 2000 },
   { id: 'heal_max_ether', category: 'heal', itemKey: 'max-ether', nameZh: 'PP 单项全补剂', descZh: '完全回复指定招式的 PP', price: 2000 },
-  { id: 'heal_pp_up', category: 'heal', itemKey: 'pp-up', nameZh: 'PP 提升剂', descZh: '永久提升指定招式最大 PP 20%（上限 +60%）', price: 2000 },
+  { id: 'heal_pp_up', category: 'heal', itemKey: 'pp-up', nameZh: 'PP 提升剂', descZh: '永久提升指定招式最大 PP 20%（上限 +60%，城镇培养可用、局内使用亦可带回）', price: 2000 },
   { id: 'heal_max_potion', category: 'heal', itemKey: 'max-potion', nameZh: '全满药', descZh: '回复全部 HP', price: 2500 },
   { id: 'heal_full', category: 'heal', itemKey: 'full-restore', nameZh: '全复药', descZh: '回复全部 HP 并解除异常状态', price: 3000 },
   { id: 'heal_max_revive', category: 'heal', itemKey: 'max-revive', nameZh: '活力块', descZh: '令濒死宝可梦复活并恢复全部 HP', price: 4000 },

@@ -379,6 +379,7 @@ export interface SafariMonRecord {
   isUniqueVariant?: boolean;
   uniqueMeta?: UniqueMonMeta;
   customMoveIds?: string[];
+  movePpUps?: Record<string, number>;
   caughtAt: string;
 }
 
