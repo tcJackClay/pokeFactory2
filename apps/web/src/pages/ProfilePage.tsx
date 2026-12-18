@@ -6,6 +6,7 @@ import {
   canUnlockCardByAchievement,
   CARD_FRAMES_CATALOG,
   CHARACTER_CARDS,
+  countClearedOrthodoxGenerations,
   getCampaignById,
   getCardFrameById,
   getCharacterCardById,
@@ -44,6 +45,7 @@ import {
 } from 'lucide-react';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { TrainerAvatar } from '../components/TrainerAvatar';
+import { WfSegment } from '../components/WfUi';
 import { apiFetch } from '../utils/basePath';
 
 interface ProfilePageProps {
@@ -343,7 +345,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
   return (
     <div className="flex flex-col gap-3 px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
       {actionNotice && (
-        <div className="wf-panel !border-[#1fc3b3] bg-[#ecfdf5] px-3 py-2 text-center text-xs font-black text-[#0f766e]">
+        <div className="wf-panel !border-[#1fc3b3] bg-[#1fc3b3]/15 px-3 py-2 text-center text-xs font-black text-[#14998c]">
           {actionNotice}
         </div>
       )}
@@ -507,7 +509,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                     return (
                       <span
                         key={d.id}
-                        className="rounded-full bg-[#fff7ed] px-2 py-0.5 text-[10px] font-black text-[#c2410c]"
+                        className="rounded-full bg-[#f59e0b]/15 px-2 py-0.5 text-[10px] font-black text-[#d97706]"
                       >
                         {d.label} {streak}胜
                       </span>
@@ -577,29 +579,18 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
             </span>
           </div>
 
-          <div className="mt-2.5 grid grid-cols-4 gap-1 rounded-xl bg-[var(--wf-seg-bg)] p-1">
-            {(
-              [
-                { id: 'TITLES', label: `称号(${unlockedTitleSet.size})` },
-                { id: 'FRAMES', label: `卡框(${unlockedFrameSet.size})` },
-                { id: 'BADGES', label: `挂件(${equippedBadgeSet.size}/3)` },
-                { id: 'TOWN', label: `城镇(${unlockedTownStyles.size})` },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setWardrobeTab(tab.id)}
-                className={`rounded-lg py-1.5 text-[10.5px] font-black transition ${
-                  wardrobeTab === tab.id
-                    ? 'bg-[var(--wf-bg-panel)] text-[#0f766e] shadow-xs'
-                    : 'text-[var(--wf-ink-muted)]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          <WfSegment
+            size="sm"
+            value={wardrobeTab}
+            onChange={setWardrobeTab}
+            className="mt-2.5"
+            options={[
+              { id: 'TITLES', label: `称号(${unlockedTitleSet.size})` },
+              { id: 'FRAMES', label: `卡框(${unlockedFrameSet.size})` },
+              { id: 'BADGES', label: `挂件(${equippedBadgeSet.size}/3)` },
+              { id: 'TOWN', label: `城镇(${unlockedTownStyles.size})` },
+            ]}
+          />
 
           {/* Slot 1: Achievement Titles */}
           {wardrobeTab === 'TITLES' && (
@@ -837,25 +828,13 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
         </div>
 
         {/* 4 Difficulty Tabs */}
-        <div className="mt-2.5 grid grid-cols-4 gap-1 rounded-xl bg-[var(--wf-seg-bg)] p-1">
-          {DIFFICULTY_TABS.map((tab) => {
-            const active = boardDiff === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setBoardDiff(tab.id)}
-                className={`rounded-lg py-1.5 text-[11px] font-black transition ${
-                  active
-                    ? 'bg-[var(--wf-bg-panel)] text-[#0f766e] shadow-xs'
-                    : 'text-[var(--wf-ink-muted)]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+        <WfSegment
+          size="sm"
+          value={boardDiff}
+          onChange={setBoardDiff}
+          className="mt-2.5"
+          options={DIFFICULTY_TABS.map((t) => ({ id: t.id, label: t.label }))}
+        />
 
         {/* Sub-view Switch */}
         <div className="mt-2 grid grid-cols-3 gap-1 border-b border-[var(--wf-border-card)] pb-2">
@@ -1044,7 +1023,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                           </div>
                         </div>
                         {champ.bestStreak > 0 && (
-                          <span className="font-pixel-num shrink-0 rounded-full bg-[#fff7ed] px-2 py-0.5 text-[10.5px] font-black text-[#c2410c]">
+                          <span className="font-pixel-num shrink-0 rounded-full bg-[#f59e0b]/15 px-2 py-0.5 text-[10.5px] font-black text-[#d97706]">
                             最高 {champ.bestStreak} 胜
                           </span>
                         )}
@@ -1053,7 +1032,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                         {champ.partySpeciesIds.slice(0, 6).map((sp, sIdx) => (
                           <div
                             key={`${champ.id}-${sp}-${sIdx}`}
-                            className="flex h-9 items-center justify-center rounded-lg bg-[var(--wf-bg-card)]"
+                            className="flex h-9 items-center justify-center"
                           >
                             <PokemonSprite
                               speciesId={sp}
@@ -1152,11 +1131,13 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
 
       {/* Character Card Collection Gallery (Option A: Equal Horizontal Light Playstyles, ZERO Supplies Cost!) */}
       <section className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <h3 className="text-xs font-black tracking-wide text-[var(--wf-ink)]">
             角色卡流派 ({unlockedCardSet.size}/{CHARACTER_CARDS.length})
           </h3>
-          <span className="text-[10px] font-bold text-[#14998c]">不耗建材 · 成就/金币解锁</span>
+          <span className="text-[10px] font-bold text-[#14998c]">
+            世代制霸 {countClearedOrthodoxGenerations(profile?.clearedGenerations)}/9 · 成就/金币解锁
+          </span>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
@@ -1189,8 +1170,13 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                       className={`h-13 w-13 ${isUnlocked ? '' : 'opacity-55 grayscale'}`}
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-black text-[var(--wf-ink)]">
-                        {card.nameZh}
+                      <div className="flex items-center gap-1">
+                        <span className="truncate text-xs font-black text-[var(--wf-ink)]">
+                          {card.nameZh}
+                        </span>
+                        <span className="shrink-0 rounded bg-[var(--wf-seg-bg)] px-1 py-0.2 text-[8.5px] font-bold text-[var(--wf-ink-muted)]">
+                          {card.regionZh}
+                        </span>
                       </div>
                       <div className="mt-0.5 inline-block rounded bg-[#1fc3b3]/15 px-1.5 py-0.2 text-[9px] font-black text-[#0f766e]">
                         {card.passiveTagZh}

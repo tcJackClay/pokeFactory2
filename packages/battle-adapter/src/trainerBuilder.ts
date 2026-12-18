@@ -328,8 +328,26 @@ const SHOWDOWN_TRAINER_SPRITE_OVERRIDES: Record<string, string> = {
   giovanni: 'giovanni',
 };
 
-export function pickEvilTeamForSeed(seed: string): EvilTeamMeta {
+const REGION_EVIL_TEAM_IDS: Readonly<Record<string, string[]>> = {
+  KANTO: ['TEAM_ROCKET'],
+  JOHTO: ['TEAM_ROCKET'],
+  HOENN: ['TEAM_AQUA', 'TEAM_MAGMA'],
+  SINNOH: ['TEAM_GALACTIC'],
+  UNOVA: ['TEAM_PLASMA', 'TEAM_NEOPLASMA'],
+  KALOS: ['TEAM_FLARE'],
+};
+
+export function pickEvilTeamForSeed(seed: string, regionKey?: string): EvilTeamMeta {
   const rng = createEncounterRng(`${seed}-evil-team`);
+  if (regionKey) {
+    const regionalIds = REGION_EVIL_TEAM_IDS[regionKey.toUpperCase()];
+    if (regionalIds && regionalIds.length > 0) {
+      const pool = EVIL_TEAMS.filter((t) => regionalIds.includes(t.id));
+      if (pool.length > 0) {
+        return pool[Math.floor(rng() * pool.length)];
+      }
+    }
+  }
   return EVIL_TEAMS[Math.floor(rng() * EVIL_TEAMS.length)];
 }
 

@@ -1,6 +1,33 @@
 import type { BattleFormat, DifficultyPreset, GameMode, QuestCategory, RoomType } from './constants.js';
 import type { BagHealItemId, PokeballId, StatBlock } from './battle.js';
 
+export type GenerationId =
+  | 'modern'
+  | 'gen1'
+  | 'gen2'
+  | 'gen3'
+  | 'gen4'
+  | 'gen5'
+  | 'gen6'
+  | 'gen7'
+  | 'gen8'
+  | 'gen9';
+
+export interface GenerationDefinition {
+  id: GenerationId;
+  badgeZh: string;
+  nameZh: string;
+  regionZh: string;
+  regionKey: string;
+  pokedexVariantKey: string;
+  speciesCount: number;
+  representativeSprite: string;
+  accentHex: string;
+  descZh: string;
+  clearAchievementId?: string;
+  unlockCardId?: string;
+}
+
 export type AchievementRarity = 'common' | 'rare' | 'epic' | 'legendary';
 
 export interface TitleDefinition {
@@ -361,6 +388,7 @@ export interface PlayerProfile {
   clearedDifficulties?: Array<'EASY' | 'AVERAGE' | 'HARD' | 'BRUTAL'>;
   clearedCampaignIds?: string[];
   clearedFormats?: Array<'SINGLES' | 'DOUBLES'>;
+  clearedGenerations?: GenerationId[];
   victoryLapMilestoneClaimed?: Partial<Record<'EASY' | 'AVERAGE' | 'HARD' | 'BRUTAL', number[]>>;
   victoryLapBestStreakByDifficulty?: Partial<Record<'EASY' | 'AVERAGE' | 'HARD' | 'BRUTAL', number>>;
   isGuest: boolean;

@@ -198,6 +198,9 @@ export interface ReststopGimmickShopContext {
   shelfUnlocks?: Partial<Record<string, boolean>>; // Deprecated; in-run shelves are purely stage-driven!
   healDiscountMult?: number; // Lillie Option A passive: 0.75 on Nurse heal & medicine
   firstTmOrGimmickDiscountMult?: number; // Leon Option A passive: 0.70 on first TM/TR/gimmick item per run
+  ballDiscountMult?: number; // Marnie Option A passive: 0.85 on Poké Balls
+  rareDiscountMult?: number; // Diantha Option A passive: 0.85 on Rare/Gimmick items
+  extraHeldSlots?: number; // Diantha Option A passive: +1 held item slot in Reststop
 }
 
 export function isLeonDiscountEligibleItem(item: ShopItemDefinition): boolean {
@@ -299,10 +302,11 @@ export function buildReststopShopItems(
   const generalHeldPool = NON_BERRY_HELD_ITEMS.filter(
     (it) => !it.speciesIds && it.tier <= maxHeldTier
   );
+  const heldSlotCount = 6 + Math.max(0, Math.floor(gimmickCtx?.extraHeldSlots ?? 0));
   const heldPicks = [
     ...partySpeciesHeld,
     ...deterministicShuffle(generalHeldPool, `${seed}-held`),
-  ].slice(0, 6).map<ShopItemDefinition>((it) => ({
+  ].slice(0, heldSlotCount).map<ShopItemDefinition>((it) => ({
     id: `held_${it.id}`,
     category: 'held_item',
     itemKey: it.id,
@@ -478,20 +482,30 @@ export function buildReststopShopItems(
   const applyCardDiscounts = (items: ShopItemDefinition[]): ShopItemDefinition[] => {
     const healMult = gimmickCtx?.healDiscountMult ?? 1.0;
     const leonMult = gimmickCtx?.firstTmOrGimmickDiscountMult ?? 1.0;
-    if (healMult === 1.0 && leonMult === 1.0) return items;
+    const ballMult = gimmickCtx?.ballDiscountMult ?? 1.0;
+    const rareMult = gimmickCtx?.rareDiscountMult ?? 1.0;
+    if (healMult === 1.0 && leonMult === 1.0 && ballMult === 1.0 && rareMult === 1.0) return items;
     return items.map((item) => {
       if (item.price <= 0) return item;
+      let mult = 1.0;
       if (
         healMult !== 1.0 &&
         ((item.category === 'service' && item.itemKey === 'heal_all') ||
           (item.category === 'heal' && !BATTLE_ENHANCER_KEYS.has(item.itemKey)))
       ) {
-        return { ...item, price: Math.max(10, Math.round(item.price * healMult)) };
+        mult *= healMult;
+      }
+      if (ballMult !== 1.0 && item.category === 'ball') {
+        mult *= ballMult;
+      }
+      if (rareMult !== 1.0 && (item.isRare || item.category === 'gimmick_item' || Boolean(item.meta?.gimmickKind))) {
+        mult *= rareMult;
       }
       if (leonMult !== 1.0 && isLeonDiscountEligibleItem(item)) {
-        return { ...item, price: Math.max(10, Math.round(item.price * leonMult)) };
+        mult *= leonMult;
       }
-      return item;
+      if (mult === 1.0) return item;
+      return { ...item, price: Math.max(10, Math.round(item.price * mult)) };
     });
   };
 

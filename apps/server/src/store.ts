@@ -130,6 +130,7 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
     clearedDifficulties: Array.isArray(p.clearedDifficulties) ? [...p.clearedDifficulties] : [],
     clearedCampaignIds: Array.isArray(p.clearedCampaignIds) ? [...p.clearedCampaignIds] : [],
     clearedFormats: Array.isArray(p.clearedFormats) ? [...p.clearedFormats] : [],
+    clearedGenerations: Array.isArray(p.clearedGenerations) ? [...p.clearedGenerations] : [],
     victoryLapMilestoneClaimed:
       p.victoryLapMilestoneClaimed && typeof p.victoryLapMilestoneClaimed === 'object'
         ? p.victoryLapMilestoneClaimed
@@ -214,10 +215,18 @@ export class ProfileStore {
 
   constructor(dbPath = DEFAULT_DB_FILE) {
     if (dbPath !== ':memory:') {
-      fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+      fs.mkdirSync(path.dirname(dbPath), { recursive: true, mode: 0o700 });
     }
     this.db = new DatabaseSync(dbPath);
     this.initSchema();
+    if (dbPath !== ':memory:') {
+      try {
+        fs.chmodSync(path.dirname(dbPath), 0o700);
+        if (fs.existsSync(dbPath)) fs.chmodSync(dbPath, 0o600);
+      } catch {
+        // ignore chmod errors on Windows
+      }
+    }
     if (dbPath === DEFAULT_DB_FILE) {
       this.migrateLegacyJsonIfEmpty();
     }
@@ -333,6 +342,7 @@ export class ProfileStore {
       clearedDifficulties: [],
       clearedCampaignIds: [],
       clearedFormats: [],
+      clearedGenerations: [],
       victoryLapMilestoneClaimed: {},
       victoryLapBestStreakByDifficulty: {},
       isGuest: true,

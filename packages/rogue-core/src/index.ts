@@ -14,6 +14,7 @@ export * from './shop.js';
 export * from './items.js';
 export * from './achievements.js';
 export * from './cosmetics.js';
+export * from './generations.js';
 export * from './charms.js';
 export * from './characterCards.js';
 export * from './campaigns.js';
@@ -176,6 +177,11 @@ export function calculatePostRunHubRewards(
     const uniqueTypes = Math.min(6, getUniquePrimaryTypeCount(run.party));
     const mult = 1 + uniqueTypes * equippedCard.multiTypeRewardBonusPerType;
     hubMoneyAwarded = Math.round(hubMoneyAwarded * mult);
+  }
+
+  // Lance Option A passive: +20% post-run Building Supplies
+  if (equippedCard?.postRunSuppliesMult && buildingSuppliesAwarded > 0) {
+    buildingSuppliesAwarded = Math.round(buildingSuppliesAwarded * equippedCard.postRunSuppliesMult);
   }
 
   return {

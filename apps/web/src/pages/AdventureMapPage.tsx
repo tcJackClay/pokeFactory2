@@ -12,8 +12,10 @@ import {
   BERRY_MAX_PENDING_ROUNDS,
   CAMPAIGNS_CATALOG,
   CHARMS_CATALOG,
+  countClearedOrthodoxGenerations,
   CURSES_CATALOG,
   FRONTIER_PEDESTALS_CATALOG,
+  GENERATIONS_CATALOG,
   getBountyMultiplier,
   getCampaignById,
   getCharacterCardById,
@@ -27,20 +29,20 @@ import {
   HUB_UPGRADES_CATALOG,
   isCampaignsUnlocked,
   isDoublesUnlocked,
+  isGenerationsUnlocked,
   isHardDifficultyUnlocked,
   isHealingFlaskUnlocked,
   isLabDexRulesUnlocked,
   isTownDistrictUnlocked,
+  resolveGenerationByVariantKey,
 } from '@rogue/core';
 import {
   getAbilityZh,
   getCategoryZh,
   getMoveZh,
   getNatureZh,
-  getPokedexVariantByKey,
   getSpeciesZh,
   getTypeZh,
-  POKEDEX_VARIANTS,
 } from '@rogue/assets';
 import type {
   AchievementUnlockNotice,
@@ -164,7 +166,7 @@ export function AdventureMapPage({
   const [selectableNodeIds, setSelectableNodeIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
-  const [rulesDexQuery, setRulesDexQuery] = useState('');
+  const [genModalOpen, setGenModalOpen] = useState(false);
   const [rulesFocusTip, setRulesFocusTip] = useState<string | null>(null);
   const [cultivatingMon, setCultivatingMon] = useState<{ uid: string; tab?: CultivationTab } | null>(null);
   const [berryHarvesting, setBerryHarvesting] = useState(false);
@@ -1418,7 +1420,7 @@ export function AdventureMapPage({
                       }}
                       className={`flex flex-col items-center rounded-xl px-1.5 py-1.5 transition ${
                         idx === 0
-                          ? 'bg-[#e6faf7] ring-1 ring-[#1fc3b3]'
+                          ? 'bg-[#1fc3b3]/15 ring-1 ring-[#1fc3b3]'
                           : 'bg-[var(--wf-seg-bg)] active:opacity-80'
                       }`}
                     >
@@ -1485,7 +1487,7 @@ export function AdventureMapPage({
                         onClick={() => setBattleSimTargetMonUid(pm.uid)}
                         className={`flex flex-col items-center rounded-xl px-1.5 py-1 transition ${
                           selected
-                            ? 'bg-[#fef3c7] ring-1 ring-[#f59e0b]'
+                            ? 'bg-[#f59e0b]/15 ring-1 ring-[#f59e0b]'
                             : 'bg-[var(--wf-seg-bg)] opacity-85'
                         }`}
                       >
@@ -1764,7 +1766,7 @@ export function AdventureMapPage({
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 {activeNodeData.reststopFlaskRefilled && (
-                  <span className="rounded-full bg-[#e6faf7] px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
+                  <span className="rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
                     水壶满
                   </span>
                 )}
@@ -1939,7 +1941,7 @@ export function AdventureMapPage({
         {/* On-Demand Evolution / Pending Move Modal */}
         {reststopTodoModal && (
           <div
-            className="fixed inset-0 z-40 flex items-end justify-center bg-[#0f172a]/55 p-3 backdrop-blur-[2px] md:items-center"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 p-3 backdrop-blur-[2px] md:items-center"
             onClick={() => setReststopTodoModal(null)}
           >
             <div
@@ -2004,7 +2006,7 @@ export function AdventureMapPage({
                             <span className="text-xs font-black text-[#0284c7]">
                               {getSpeciesZh(mon.speciesId, mon.name)} · {getMoveZh(preview.id, preview.name)}
                             </span>
-                            <span className="rounded bg-[#e6faf7] px-1.5 py-0.5 text-[10px] font-black text-[#128a7e]">
+                            <span className="rounded bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[10px] font-black text-[#128a7e]">
                               {getTypeZh(preview.type)} · {getCategoryZh(preview.category)}{' '}
                               {preview.basePower > 0 ? preview.basePower : ''}
                             </span>
@@ -2070,7 +2072,7 @@ export function AdventureMapPage({
         )}
         {reststopRandomanOpen && activeNodeData.reststopRandoman && (
           <div
-            className="fixed inset-0 z-40 flex items-end justify-center bg-[#0f172a]/55 p-3 backdrop-blur-[2px] md:items-center"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 p-3 backdrop-blur-[2px] md:items-center"
             onClick={() => setReststopRandomanOpen(false)}
           >
             <div
@@ -2586,7 +2588,7 @@ export function AdventureMapPage({
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="rounded bg-[#e6faf7] px-1.5 py-0.5 text-[9.5px] font-black text-[#128a7e]">首发</span>
+                        <span className="rounded bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#128a7e]">首发</span>
                         <span className="truncate text-xs font-black text-[var(--wf-ink)]">
                           {getSpeciesZh(scout.leadMon.speciesId, scout.leadMon.name)}
                         </span>
@@ -2723,7 +2725,7 @@ export function AdventureMapPage({
         {/* Full-Party Shrine Sacrifice Picker Modal (NEVER silently deletes slot #6!) */}
         {shrineDropOpen && shrineContract && (
           <div
-            className="fixed inset-0 z-40 flex items-end justify-center bg-[#0f172a]/55 p-3 backdrop-blur-[2px] md:items-center"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 p-3 backdrop-blur-[2px] md:items-center"
             onClick={() => setShrineDropOpen(false)}
           >
             <div
@@ -2778,7 +2780,7 @@ export function AdventureMapPage({
         {/* On-Demand Full-Party Swap Modal for Lab Adoption */}
         {pendingLabAdopt && (
           <div
-            className="fixed inset-0 z-40 flex items-end justify-center bg-[#0f172a]/55 p-3 backdrop-blur-[2px] md:items-center"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 p-3 backdrop-blur-[2px] md:items-center"
             onClick={() => setPendingLabAdopt(null)}
           >
             <div
@@ -2862,7 +2864,7 @@ export function AdventureMapPage({
                   : '冒险结算'}
             </h2>
             {isWin && !vlSettlement && (
-              <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[10.5px] font-black text-[#b45309]">
+              <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#f59e0b]/15 px-2.5 py-0.5 text-[10.5px] font-black text-[#d97706]">
                 <Sparkles className="h-3 w-3" />
                 阵容已载入全服名人堂（{diffZhMap[run.difficulty] ?? '标准'}难度）
               </span>
@@ -2874,7 +2876,7 @@ export function AdventureMapPage({
             <div
               className={`flex flex-col gap-1.5 rounded-xl border px-3 py-2 text-left ${
                 isDefaultGuestName
-                  ? 'border-[#f59e0b] bg-[#fffbeb]'
+                  ? 'border-[#f59e0b] bg-[#f59e0b]/12'
                   : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]'
               }`}
             >
@@ -2953,7 +2955,7 @@ export function AdventureMapPage({
                 </div>
               </div>
               {vlSettlement.newlyClaimedMilestones.length > 0 && (
-                <div className="rounded-lg bg-[#fffbeb] px-2.5 py-1.5 text-center text-[10.5px] font-black text-[#b45309]">
+                <div className="rounded-lg bg-[#f59e0b]/15 px-2.5 py-1.5 text-center text-[10.5px] font-black text-[#d97706]">
                   🎉 首次达成 {vlSettlement.newlyClaimedMilestones.join(' / ')} 连胜里程碑！额外获得 +
                   {vlSettlement.milestoneSuppliesAwarded} ◈ 建材
                 </div>
@@ -3181,9 +3183,12 @@ export function AdventureMapPage({
         ? 'SINGLES'
         : launchConfig.battleFormat;
     const effectiveCampaign = getCampaignById(campaignsUnlocked ? launchConfig.campaignId : 'standard');
-    const effectiveDexVariant = getPokedexVariantByKey(
-      labDexRulesUnlocked ? launchConfig.pokedexVariant : 'POKEDEX_VARIANT_ROGUE_MODERN'
-    );
+    const generationsUnlocked = isGenerationsUnlocked(profile);
+    const effectiveGen = generationsUnlocked
+      ? resolveGenerationByVariantKey(launchConfig.pokedexVariant)
+      : resolveGenerationByVariantKey('POKEDEX_VARIANT_ROGUE_MODERN');
+    const clearedGenSet = new Set(profile?.clearedGenerations ?? []);
+    const clearedGenCount = countClearedOrthodoxGenerations(profile?.clearedGenerations);
     const bountyMult = getBountyMultiplier(
       frontierBuilt ? launchConfig.selectedCharms : [],
       frontierBuilt ? launchConfig.selectedCurses : []
@@ -3319,7 +3324,7 @@ export function AdventureMapPage({
                           <TypeBadge key={t} type={t} size="xs" />
                         ))}
                         {selectedStarterMeta.nature && (
-                          <span className="rounded-full bg-[#e6faf7] px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
+                          <span className="rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
                             {getNatureZh(selectedStarterMeta.nature)}
                           </span>
                         )}
@@ -3509,6 +3514,74 @@ export function AdventureMapPage({
             </div>
           )}
 
+          {/* Unified First-Class Generation Selector Card (10 Pure Modes: Modern + Gen 1~9) */}
+          {!needsFirstAdopt && (
+            <div
+              role={onLaunchConfigChange ? 'button' : undefined}
+              tabIndex={onLaunchConfigChange ? 0 : undefined}
+              onClick={onLaunchConfigChange ? () => setGenModalOpen(true) : undefined}
+              onKeyDown={
+                onLaunchConfigChange
+                  ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setGenModalOpen(true);
+                      }
+                    }
+                  : undefined
+              }
+              className={`wf-panel flex items-center justify-between gap-2.5 p-2.5 ${
+                onLaunchConfigChange ? 'wf-card-interactive cursor-pointer' : ''
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <TrainerAvatar
+                  sprite={effectiveGen.representativeSprite}
+                  alt={effectiveGen.nameZh}
+                  variant="trainer"
+                  className="h-11 w-11 shrink-0"
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className="wf-keep-white shrink-0 rounded-md px-1.5 py-0.5 text-[9.5px] font-black text-white"
+                      style={{ backgroundColor: effectiveGen.accentHex }}
+                    >
+                      {effectiveGen.badgeZh}
+                    </span>
+                    <span className="truncate text-xs font-black text-[var(--wf-ink)]">
+                      {effectiveGen.nameZh}
+                    </span>
+                    {effectiveGen.id !== 'modern' && clearedGenSet.has(effectiveGen.id) && (
+                      <Crown className="h-3.5 w-3.5 shrink-0 text-[#f59e0b]" />
+                    )}
+                  </div>
+                  <p className="mt-0.5 truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                    {generationsUnlocked
+                      ? `${effectiveGen.speciesCount} 种生态 · 地区馆主/劲敌/反派联动 · 已制霸 ${clearedGenCount}/9`
+                      : `${effectiveGen.speciesCount} 种跨世代精选 · 首通名人堂解锁 Gen 1~9`}
+                  </p>
+                </div>
+              </div>
+              {onLaunchConfigChange && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setGenModalOpen(true);
+                  }}
+                  className={`wf-btn shrink-0 !rounded-lg gap-0.5 px-2.5 py-1 text-[10.5px] ${
+                    generationsUnlocked ? 'wf-btn-cyan' : 'wf-btn-slate'
+                  }`}
+                >
+                  {!generationsUnlocked && <Lock className="h-3 w-3" />}
+                  <span>{generationsUnlocked ? '切换世代' : '预览'}</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Progressive-disclosure Run Summary (Interactive panel — config trigger sits directly on the displayed rules card) */}
           {!needsFirstAdopt && (
             <div
@@ -3593,8 +3666,10 @@ export function AdventureMapPage({
                     <div className="flex items-center gap-2">
                       <Sparkles className="h-4 w-4 shrink-0 text-[#0284c7]" />
                       <div className="min-w-0">
-                        <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">图鉴池</div>
-                        <div className="truncate font-black text-[#0284c7]">{effectiveDexVariant.nameZh}</div>
+                        <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">冒险世代</div>
+                        <div className="truncate font-black text-[#0284c7]">
+                          {effectiveGen.badgeZh} · {effectiveGen.nameZh}
+                        </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -3612,8 +3687,8 @@ export function AdventureMapPage({
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
                         launchConfig.releaseOnFaint
-                          ? 'bg-[#ffe4e6] text-[#be123c]'
-                          : 'bg-[#e6faf7] text-[#128a7e]'
+                          ? 'bg-[#f43f5e]/15 text-[#e11d48]'
+                          : 'bg-[#1fc3b3]/15 text-[#128a7e]'
                       }`}
                     >
                       {launchConfig.releaseOnFaint ? '濒死放生' : '休闲模式'}
@@ -3624,12 +3699,12 @@ export function AdventureMapPage({
                       </span>
                     )}
                     {launchConfig.evGain !== false && (
-                      <span className="rounded-full bg-[#e0f2fe] px-2 py-0.5 text-[10px] font-black text-[#0369a1]">
+                      <span className="rounded-full bg-[#0284c7]/15 px-2 py-0.5 text-[10px] font-black text-[#0284c7]">
                         性格EV
                       </span>
                     )}
                     {labDexRulesUnlocked && launchConfig.overLevel && (
-                      <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[10px] font-black text-[#b45309]">
+                      <span className="rounded-full bg-[#f59e0b]/15 px-2 py-0.5 text-[10px] font-black text-[#d97706]">
                         允许超限
                       </span>
                     )}
@@ -3647,7 +3722,7 @@ export function AdventureMapPage({
                       const totalHub = ballCnt + healCnt + tmCnt + heldCnt;
                       if (totalHub <= 0) return null;
                       return (
-                        <span className="font-pixel-num rounded-full bg-[#e6faf7] px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
+                        <span className="font-pixel-num rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
                           随身包 球{ballCnt}·药{healCnt}·TM{tmCnt}·携{heldCnt}
                         </span>
                       );
@@ -3708,15 +3783,118 @@ export function AdventureMapPage({
           />
         )}
 
+        {/* Clean 2-Column 10-Generation Selector Modal */}
+        {genModalOpen && onLaunchConfigChange && (
+          <div
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-3 sm:items-center"
+            onClick={() => setGenModalOpen(false)}
+          >
+            <div
+              className="wf-panel flex max-h-[84vh] w-full max-w-md flex-col overflow-hidden p-3.5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2.5">
+                <div>
+                  <h3 className="flex items-center gap-1.5 text-sm font-black text-[var(--wf-ink)]">
+                    <Sparkles className="h-4 w-4 text-[#0284c7]" />
+                    选择冒险世代
+                  </h3>
+                  <p className="mt-0.5 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                    {generationsUnlocked
+                      ? `已制霸 ${clearedGenCount}/9 正统世代 · 制霸各世代解锁专属角色卡与渡`
+                      : '首次通关名人堂后解锁 Gen 1~9 自由切换（通关各世代解锁专属角色卡）'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGenModalOpen(false)}
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="mt-2.5 grid grid-cols-2 gap-2 overflow-y-auto pr-0.5">
+                {GENERATIONS_CATALOG.map((gen) => {
+                  const locked = gen.id !== 'modern' && !generationsUnlocked;
+                  const active = effectiveGen.id === gen.id;
+                  const cleared = gen.id !== 'modern' && clearedGenSet.has(gen.id);
+                  const rewardCard = gen.unlockCardId ? getCharacterCardById(gen.unlockCardId) : null;
+
+                  return (
+                    <button
+                      key={gen.id}
+                      type="button"
+                      disabled={locked}
+                      onClick={() => {
+                        onLaunchConfigChange({
+                          ...launchConfig,
+                          pokedexVariant: gen.pokedexVariantKey,
+                        });
+                        setGenModalOpen(false);
+                      }}
+                      className={`flex flex-col justify-between rounded-xl border p-2.5 text-left transition ${
+                        active
+                          ? 'border-[#1fc3b3] bg-[#1fc3b3]/10 ring-1 ring-[#1fc3b3]/40'
+                          : locked
+                            ? 'border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] opacity-60'
+                            : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] active:scale-[0.98]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <TrainerAvatar
+                            sprite={gen.representativeSprite}
+                            alt={gen.nameZh}
+                            variant="trainer"
+                            className={`h-11 w-11 shrink-0 ${locked ? 'grayscale' : ''}`}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1">
+                              <span
+                                className="wf-keep-white rounded px-1.5 py-0.2 text-[9px] font-black text-white"
+                                style={{ backgroundColor: gen.accentHex }}
+                              >
+                                {gen.badgeZh}
+                              </span>
+                              {cleared && <Crown className="h-3 w-3 shrink-0 text-[#f59e0b]" />}
+                              {locked && <Lock className="h-3 w-3 shrink-0 text-[var(--wf-ink-muted)]" />}
+                            </div>
+                            <div className="mt-0.5 truncate text-xs font-black text-[var(--wf-ink)]">
+                              {gen.nameZh}
+                            </div>
+                            <div className="font-pixel-num text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                              {gen.speciesCount} 种宝可梦
+                            </div>
+                          </div>
+                        </div>
+                        <p className="mt-1.5 line-clamp-2 text-[9.5px] font-medium leading-snug text-[var(--wf-ink-muted)]">
+                          {gen.descZh}
+                        </p>
+                      </div>
+
+                      <div className="mt-2 flex items-center justify-between gap-1 text-[9.5px] font-black">
+                        {cleared ? (
+                          <span className="text-[#d97706]">👑 已制霸</span>
+                        ) : rewardCard ? (
+                          <span className="truncate text-[#0369a1]">🎴 解锁·{rewardCard.nameZh}</span>
+                        ) : (
+                          <span className="text-[#14998c]">全世代平衡池</span>
+                        )}
+                        {active && <span className="shrink-0 text-[#0f766e]">✓ 当前</span>}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Quick In-Adventure Rules Drawer */}
         {rulesDrawerOpen && onLaunchConfigChange && (() => {
           const activeGimmicks = launchConfig.enabledGimmicks ?? [];
           const hasBothDmaxTera = activeGimmicks.includes('dynamax') && activeGimmicks.includes('tera');
-          const filteredDex = rulesDexQuery.trim()
-            ? POKEDEX_VARIANTS.filter((v) =>
-                v.nameZh.toLowerCase().includes(rulesDexQuery.trim().toLowerCase())
-              )
-            : POKEDEX_VARIANTS;
 
           const toggleGimmick = (id: BattleGimmickId) => {
             const meta = FRONTIER_PEDESTALS_CATALOG.find((p) => p.id === id);
@@ -3781,79 +3959,56 @@ export function AdventureMapPage({
                 )}
 
                 <div className="mt-2.5 flex flex-col gap-3 overflow-y-auto pr-0.5 text-xs">
-                  {/* 1. Difficulty — Sleek web-starpoint Segmented Track */}
+                  {/* 1. Difficulty — Segmented Track */}
                   <div>
                     <div className="mb-1 text-[11px] font-black text-[var(--wf-ink-muted)]">难度</div>
-                    <div className="grid grid-cols-4 gap-1 rounded-xl bg-[var(--wf-seg-bg)] p-1">
-                      {DIFFICULTIES.map((d) => {
-                        const locked = (d.id === 'HARD' || d.id === 'BRUTAL') && !hardDiffUnlocked;
-                        const active = !locked && effectiveDifficulty === d.id;
-                        return (
-                          <button
-                            key={d.id}
-                            type="button"
-                            onClick={() => {
-                              if (locked) {
-                                setRulesFocusTip('困难/残酷难度：需在城镇「城镇广场」升级「对战学院」解锁');
-                                return;
-                              }
-                              setRulesFocusTip(null);
-                              onLaunchConfigChange({ ...launchConfig, difficulty: d.id });
-                            }}
-                            className={`flex h-8 items-center justify-center gap-1 rounded-lg text-[11px] font-black transition ${
-                              active
-                                ? 'wf-keep-white bg-[#ff9421] text-white shadow-xs'
-                                : locked
-                                  ? 'text-[var(--wf-ink-muted)] opacity-55'
-                                  : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
-                            }`}
-                          >
-                            {locked && <Lock className="h-2.5 w-2.5" />}
-                            <span>{d.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <WfSegment
+                      size="sm"
+                      value={effectiveDifficulty}
+                      onChange={(nextDiff) => {
+                        const locked =
+                          (nextDiff === 'HARD' || nextDiff === 'BRUTAL') && !hardDiffUnlocked;
+                        if (locked) {
+                          setRulesFocusTip('困难/残酷难度：需在城镇「城镇广场」升级「对战学院」解锁');
+                          return;
+                        }
+                        setRulesFocusTip(null);
+                        onLaunchConfigChange({ ...launchConfig, difficulty: nextDiff });
+                      }}
+                      options={DIFFICULTIES.map((d) => ({
+                        id: d.id,
+                        label: d.label,
+                        activeTone: 'gold',
+                        locked: (d.id === 'HARD' || d.id === 'BRUTAL') && !hardDiffUnlocked,
+                      }))}
+                    />
                   </div>
 
-                  {/* 2. Format — Sleek Segmented Track */}
+                  {/* 2. Format — Segmented Track */}
                   <div>
                     <div className="mb-1 text-[11px] font-black text-[var(--wf-ink-muted)]">赛制</div>
-                    <div className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--wf-seg-bg)] p-1">
-                      {(
-                        [
-                          ['SINGLES', '单打 1v1'],
-                          ['DOUBLES', '双打 2v2'],
-                        ] as const
-                      ).map(([fmt, label]) => {
+                    <WfSegment
+                      size="sm"
+                      value={effectiveBattleFormat}
+                      onChange={(fmt) => {
                         const locked = fmt === 'DOUBLES' && !doublesUnlocked;
-                        const active = !locked && effectiveBattleFormat === fmt;
-                        return (
-                          <button
-                            key={fmt}
-                            type="button"
-                            onClick={() => {
-                              if (locked) {
-                                setRulesFocusTip('双打 2v2：需在城镇「城镇广场」升级「对战学院」解锁');
-                                return;
-                              }
-                              setRulesFocusTip(null);
-                              onLaunchConfigChange({ ...launchConfig, battleFormat: fmt });
-                            }}
-                            className={`flex h-8 items-center justify-center gap-1 rounded-lg text-[11.5px] font-black transition ${
-                              active
-                                ? 'wf-keep-white bg-[#1fc3b3] text-white shadow-xs'
-                                : locked
-                                  ? 'text-[var(--wf-ink-muted)] opacity-55'
-                                  : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
-                            }`}
-                          >
-                            {locked && <Lock className="h-2.5 w-2.5" />}
-                            <span>{label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                        if (locked) {
+                          setRulesFocusTip('双打 2v2：需在城镇「城镇广场」升级「对战学院」解锁');
+                          return;
+                        }
+                        setRulesFocusTip(null);
+                        onLaunchConfigChange({ ...launchConfig, battleFormat: fmt });
+                      }}
+                      options={[
+                        { id: 'SINGLES', label: '单打 1v1', activeTone: 'cyan' },
+                        {
+                          id: 'DOUBLES',
+                          label: '双打 2v2',
+                          activeTone: 'cyan',
+                          locked: !doublesUnlocked,
+                        },
+                      ]}
+                    />
                   </div>
 
                   {/* 3. Rule Toggles (3 compact pills — Exp All is always ON by default) */}
@@ -3873,8 +4028,8 @@ export function AdventureMapPage({
                         }}
                         className={`flex h-9 flex-col items-center justify-center rounded-xl text-[10.5px] font-black transition ${
                           launchConfig.releaseOnFaint
-                            ? 'bg-[#ffe4e6] text-[#be123c] ring-1 ring-[#fb7185]/45'
-                            : 'bg-[#e6faf7] text-[#128a7e] ring-1 ring-[#1fc3b3]/45'
+                            ? 'bg-[#f43f5e]/15 text-[#e11d48] ring-1 ring-[#fb7185]/45'
+                            : 'bg-[#1fc3b3]/15 text-[#128a7e] ring-1 ring-[#1fc3b3]/45'
                         }`}
                       >
                         <span>濒死放生</span>
@@ -3887,7 +4042,7 @@ export function AdventureMapPage({
                         type="button"
                         onClick={() => {
                           if (!labDexRulesUnlocked) {
-                            setRulesFocusTip('突破上限：需在城镇「博士实验室」升级「生态图鉴仪」解锁');
+                            setRulesFocusTip('突破上限：需在城镇「博士实验室」升级「高阶规则仪」解锁');
                             return;
                           }
                           setRulesFocusTip(null);
@@ -3897,7 +4052,7 @@ export function AdventureMapPage({
                           !labDexRulesUnlocked
                             ? 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-55'
                             : launchConfig.overLevel
-                              ? 'bg-[#fef3c7] text-[#b45309] ring-1 ring-[#f59e0b]/45'
+                              ? 'bg-[#f59e0b]/15 text-[#d97706] ring-1 ring-[#f59e0b]/45'
                               : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                         }`}
                       >
@@ -3914,7 +4069,7 @@ export function AdventureMapPage({
                         type="button"
                         onClick={() => {
                           if (!labDexRulesUnlocked) {
-                            setRulesFocusTip('性格努力值：需在城镇「博士实验室」升级「生态图鉴仪」解锁开关');
+                            setRulesFocusTip('性格努力值：需在城镇「博士实验室」升级「高阶规则仪」解锁开关');
                             return;
                           }
                           setRulesFocusTip(null);
@@ -3927,7 +4082,7 @@ export function AdventureMapPage({
                           !labDexRulesUnlocked
                             ? 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-55'
                             : (launchConfig.evGain ?? true)
-                              ? 'bg-[#e0f2fe] text-[#0369a1] ring-1 ring-[#0ea5e9]/45'
+                              ? 'bg-[#0284c7]/15 text-[#0284c7] ring-1 ring-[#0ea5e9]/45'
                               : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                         }`}
                       >
@@ -3944,7 +4099,7 @@ export function AdventureMapPage({
                       type="button"
                       onClick={() => {
                         if (!labDexRulesUnlocked) {
-                          setRulesFocusTip('裸包开局：需在城镇「博士实验室」升级「生态图鉴仪」解锁');
+                          setRulesFocusTip('裸包开局：需在城镇「博士实验室」升级「高阶规则仪」解锁');
                           return;
                         }
                         const next = !launchConfig.bagWipe;
@@ -3959,7 +4114,7 @@ export function AdventureMapPage({
                         !labDexRulesUnlocked
                           ? 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-55'
                           : launchConfig.bagWipe
-                            ? 'bg-[#fef3c7] text-[#b45309] ring-1 ring-[#f59e0b]/45'
+                            ? 'bg-[#f59e0b]/15 text-[#d97706] ring-1 ring-[#f59e0b]/45'
                             : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                       }`}
                     >
@@ -3981,7 +4136,7 @@ export function AdventureMapPage({
                           value={launchConfig.seed}
                           onChange={(e) => onLaunchConfigChange({ ...launchConfig, seed: e.target.value })}
                           placeholder="留空随机生成"
-                          className="h-8 min-w-0 flex-1 rounded-xl border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none"
+                          className="h-8 min-w-0 flex-1 rounded-xl border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/40"
                         />
                       </div>
                     ) : (
@@ -4052,57 +4207,26 @@ export function AdventureMapPage({
                     )}
                   </div>
 
-                  {/* 5. Regional / Gen Pokédex Pool */}
+                  {/* 5. Generation Mode Shortcut (Replaced old 37-variant tag cloud with clean 10-Gen modal) */}
                   <div className="border-t border-[var(--wf-border-card)] pt-2.5">
-                    {labDexRulesUnlocked ? (
-                      <>
-                        <div className="mb-1.5 flex items-center justify-between gap-2">
-                          <span className="truncate text-[11px] font-black text-[#0284c7]">
-                            图鉴池：{effectiveDexVariant.nameZh} ({effectiveDexVariant.speciesIds.length})
-                          </span>
-                          <input
-                            type="search"
-                            value={rulesDexQuery}
-                            onChange={(e) => setRulesDexQuery(e.target.value)}
-                            placeholder="筛选生态"
-                            className="h-7 w-24 shrink-0 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2 text-[10.5px] font-bold text-[var(--wf-ink)] focus:border-[#1fc3b3] focus:outline-none"
-                          />
-                        </div>
-                        <div className="no-scrollbar flex max-h-24 flex-wrap gap-1 overflow-y-auto">
-                          {filteredDex.map((v) => (
-                            <button
-                              key={v.key}
-                              type="button"
-                              onClick={() => onLaunchConfigChange({ ...launchConfig, pokedexVariant: v.key })}
-                              className={`rounded-lg px-2 py-0.5 text-[10px] font-bold transition ${
-                                launchConfig.pokedexVariant === v.key
-                                  ? 'wf-keep-white bg-[#0284c7] text-white'
-                                  : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
-                              }`}
-                            >
-                              {v.nameZh}
-                            </button>
-                          ))}
-                        </div>
-                      </>
-                    ) : (
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="inline-flex items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
-                          <Lock className="h-3 w-3 text-[#0284c7]" />
-                          37 种生态图鉴 · 博士实验室
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="inline-flex min-w-0 items-center gap-1.5 font-black text-[#0284c7]">
+                        {!generationsUnlocked && <Lock className="h-3 w-3 shrink-0" />}
+                        <span className="truncate">
+                          冒险世代：{effectiveGen.badgeZh} · {effectiveGen.nameZh}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRulesDrawerOpen(false);
-                            onGoTown();
-                          }}
-                          className="wf-btn wf-btn-slate shrink-0 !rounded-lg px-2 py-0.5 text-[10px]"
-                        >
-                          去解锁
-                        </button>
-                      </div>
-                    )}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRulesDrawerOpen(false);
+                          setGenModalOpen(true);
+                        }}
+                        className="wf-btn wf-btn-cyan shrink-0 !rounded-lg px-2.5 py-0.5 text-[10px]"
+                      >
+                        {generationsUnlocked ? `切换 (${clearedGenCount}/9)` : '首通解锁'}
+                      </button>
+                    </div>
                   </div>
 
                   {/* 6. Battle Gimmicks (Decision #3: Hub Charms & Curses removed; in-run only!) */}
@@ -4226,7 +4350,7 @@ export function AdventureMapPage({
                   <h3 className="text-sm font-black text-[var(--wf-ink)]">
                     {pickerTargetSlot === 'partner' ? '选择同行搭档' : '选择搭档'}
                   </h3>
-                  <span className="font-pixel-num rounded-full bg-[#e6faf7] px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
+                  <span className="font-pixel-num rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
                     Lv.{entryStartLevel}
                   </span>
                 </div>
@@ -4273,7 +4397,7 @@ export function AdventureMapPage({
                   value={starterQuery}
                   onChange={(e) => setStarterQuery(e.target.value)}
                   placeholder="搜索名称 / 属性 / 编号"
-                  className="h-9 w-full rounded-xl border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-3 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none"
+                  className="h-9 w-full rounded-xl border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-3 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/40"
                 />
                 {starterTypes.length > 1 && (
                   <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">

@@ -1,6 +1,7 @@
 import type {
   AchievementRarity,
   AchievementUnlockNotice,
+  GenerationId,
   HubUpgradeId,
   PlayerProfile,
   QuestCategory,
@@ -9,6 +10,12 @@ import type {
   RunState,
   VictoryLapDifficulty,
 } from '@rogue/shared';
+import {
+  countClearedOrthodoxGenerations,
+  GENERATIONS_CATALOG,
+  ORTHODOX_GENERATION_IDS,
+  resolveGenerationByVariantKey,
+} from './generations.js';
 import { TOWN_DISTRICTS_CATALOG } from './hubUpgrades.js';
 
 export type QuestTriggerEvent =
@@ -154,6 +161,21 @@ function countCompletedMonotypes(completedSet: Set<string>): number {
     if (completedSet.has(id)) n += 1;
   }
   return n;
+}
+
+const GENERATION_ACHIEVEMENT_IDS = new Set<string>(
+  ORTHODOX_GENERATION_IDS.map((g) => `${g}_clear`)
+);
+
+function countCompletedGenerations(completedSet: Set<string>, profile?: PlayerProfile | null): number {
+  const seen = new Set<string>();
+  for (const g of ORTHODOX_GENERATION_IDS) {
+    if (completedSet.has(`${g}_clear`)) seen.add(g);
+  }
+  for (const g of profile?.clearedGenerations ?? []) {
+    if (ORTHODOX_GENERATION_IDS.includes(g)) seen.add(g);
+  }
+  return seen.size;
 }
 
 function makeProgress(current: number, target: number, unitZh?: string): AchievementProgress {
@@ -683,6 +705,43 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
     check: (_ev, run) => Boolean(run.enemyGimmicksEnabled && (run.enabledGimmicks?.length ?? 0) > 0),
     progress: (profile) => makeProgress(profile?.completedQuests.includes('gimmick_all_clear') ? 1 : 0, 1),
   },
+  // 9 Orthodox Generation Tour Clears (gen1_clear ~ gen9_clear)
+  ...GENERATIONS_CATALOG.filter((g) => g.id !== 'modern').map<AchievementRule>((gen) => {
+    const achId = gen.clearAchievementId!;
+    const titleId = `title_${gen.id}`;
+    return {
+      def: defBase({
+        id: achId,
+        nameZh: `${gen.regionZh.replace('地区', '')}制霸`,
+        descriptionZh: `使用「${gen.badgeZh} · ${gen.nameZh}」通关完整冒险并进入名人堂。`,
+        category: 'ADVENTURE',
+        displayGroup: '世代巡礼',
+        rarity: 'rare',
+        money: 6000,
+        supplies: 10,
+        rewardTitleId: titleId,
+        rewardCardId: gen.unlockCardId,
+        progressTarget: 1,
+      }),
+      money: 6000,
+      supplies: 10,
+      events: ['ENTER_HALL_OF_FAME', 'MISC_UPDATE'],
+      check: (ev, run, ctx) => {
+        if (ev === 'ENTER_HALL_OF_FAME') {
+          return resolveGenerationByVariantKey(run.pokedexVariant).id === gen.id;
+        }
+        return Boolean(ctx.profile?.clearedGenerations?.includes(gen.id as GenerationId));
+      },
+      progress: (profile) =>
+        makeProgress(
+          profile?.completedQuests.includes(achId) ||
+            profile?.clearedGenerations?.includes(gen.id as GenerationId)
+            ? 1
+            : 0,
+          1
+        ),
+    };
+  }),
 
   // ==================== 2. CHALLENGE (极限挑战 · 20 items) ====================
   // 4 Difficulties
@@ -1277,6 +1336,65 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
       const liveBrutal = run?.victoryLap?.difficulty === 'BRUTAL' ? (run.victoryLap.streak ?? 0) : 0;
       return makeProgress(Math.max(getBestVlStreak(profile, 'BRUTAL'), liveBrutal), 5, '连胜');
     },
+  },
+  // Cross-Generation Meta Achievements (2)
+  {
+    def: defBase({
+      id: 'gen_explorer_3',
+      nameZh: '时空旅人',
+      descriptionZh: '累计制霸任意 3 个不同正统世代（Gen 1~9）。',
+      category: 'HALL_OF_FAME',
+      displayGroup: '世代荣耀',
+      rarity: 'epic',
+      money: 10000,
+      supplies: 15,
+      rewardTitleId: 'title_gen_explorer_3',
+      rewardBadgeId: 'badge_gen_explorer',
+      progressTarget: 3,
+    }),
+    money: 10000,
+    supplies: 15,
+    events: ['ENTER_HALL_OF_FAME', 'MISC_UPDATE'],
+    check: (_ev, _run, ctx, completedSet) => countCompletedGenerations(completedSet, ctx.profile) >= 3,
+    progress: (profile) =>
+      makeProgress(
+        Math.max(
+          countClearedOrthodoxGenerations(profile?.clearedGenerations),
+          Array.from(GENERATION_ACHIEVEMENT_IDS).filter((id) => profile?.completedQuests.includes(id)).length
+        ),
+        3,
+        '世代'
+      ),
+  },
+  {
+    def: defBase({
+      id: 'gen_master_all',
+      nameZh: '九世代全制霸',
+      descriptionZh: '累计制霸全部 9 个正统世代（Gen 1~9），登顶全世代传奇。',
+      category: 'HALL_OF_FAME',
+      displayGroup: '世代荣耀',
+      rarity: 'legendary',
+      money: 30000,
+      supplies: 40,
+      rewardTitleId: 'title_gen_master_all',
+      rewardFrameId: 'rainbow_nine_gens',
+      rewardBadgeId: 'badge_gen_master',
+      rewardCardId: 'lance',
+      progressTarget: 9,
+    }),
+    money: 30000,
+    supplies: 40,
+    events: ['ENTER_HALL_OF_FAME', 'MISC_UPDATE'],
+    check: (_ev, _run, ctx, completedSet) => countCompletedGenerations(completedSet, ctx.profile) >= 9,
+    progress: (profile) =>
+      makeProgress(
+        Math.max(
+          countClearedOrthodoxGenerations(profile?.clearedGenerations),
+          Array.from(GENERATION_ACHIEVEMENT_IDS).filter((id) => profile?.completedQuests.includes(id)).length
+        ),
+        9,
+        '世代'
+      ),
   },
   // 18 Monotype Masters (STRICTLY guarded during every Trainer/Boss battle + Hall of Fame!)
   ...MONOTYPE_META.map<AchievementRule>((mt) => ({

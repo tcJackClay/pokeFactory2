@@ -278,6 +278,84 @@ export const TITLES_CATALOG: TitleDefinition[] = [
     sourceAchievementId: 'monotype_5',
     descZh: '完成 5 个不同属性的纯色大师通关。',
   },
+  // Generation Tour Titles (11)
+  {
+    id: 'title_gen1',
+    nameZh: '关都制霸者',
+    rarity: 'rare',
+    sourceAchievementId: 'gen1_clear',
+    descZh: '使用 Gen 1 关都世代通关进入名人堂。',
+  },
+  {
+    id: 'title_gen2',
+    nameZh: '城都旅者',
+    rarity: 'rare',
+    sourceAchievementId: 'gen2_clear',
+    descZh: '使用 Gen 2 城都世代通关进入名人堂。',
+  },
+  {
+    id: 'title_gen3',
+    nameZh: '丰缘之子',
+    rarity: 'rare',
+    sourceAchievementId: 'gen3_clear',
+    descZh: '使用 Gen 3 丰缘世代通关进入名人堂。',
+  },
+  {
+    id: 'title_gen4',
+    nameZh: '神奥传承',
+    rarity: 'rare',
+    sourceAchievementId: 'gen4_clear',
+    descZh: '使用 Gen 4 神奥世代通关进入名人堂。',
+  },
+  {
+    id: 'title_gen5',
+    nameZh: '理想与真实',
+    rarity: 'rare',
+    sourceAchievementId: 'gen5_clear',
+    descZh: '使用 Gen 5 合众世代通关进入名人堂。',
+  },
+  {
+    id: 'title_gen6',
+    nameZh: '卡洛斯星光',
+    rarity: 'rare',
+    sourceAchievementId: 'gen6_clear',
+    descZh: '使用 Gen 6 卡洛斯世代通关进入名人堂。',
+  },
+  {
+    id: 'title_gen7',
+    nameZh: '诸岛巡礼者',
+    rarity: 'rare',
+    sourceAchievementId: 'gen7_clear',
+    descZh: '使用 Gen 7 阿罗拉世代通关进入名人堂。',
+  },
+  {
+    id: 'title_gen8',
+    nameZh: '伽勒尔之星',
+    rarity: 'rare',
+    sourceAchievementId: 'gen8_clear',
+    descZh: '使用 Gen 8 伽勒尔世代通关进入名人堂。',
+  },
+  {
+    id: 'title_gen9',
+    nameZh: '帕底亚宝藏',
+    rarity: 'rare',
+    sourceAchievementId: 'gen9_clear',
+    descZh: '使用 Gen 9 帕底亚世代通关进入名人堂。',
+  },
+  {
+    id: 'title_gen_explorer_3',
+    nameZh: '时空旅人',
+    rarity: 'epic',
+    sourceAchievementId: 'gen_explorer_3',
+    descZh: '累计制霸任意 3 个不同正统世代。',
+  },
+  {
+    id: 'title_gen_master_all',
+    nameZh: '全世代霸主',
+    rarity: 'legendary',
+    sourceAchievementId: 'gen_master_all',
+    descZh: '累计制霸全部 9 个正统世代（Gen 1~9）。',
+  },
 ];
 
 export const CARD_FRAMES_CATALOG: CardFrameDefinition[] = [
@@ -300,7 +378,7 @@ export const CARD_FRAMES_CATALOG: CardFrameDefinition[] = [
     priceMoney: 5000,
     borderClass: '!border-[#0ea5e9] ring-1 ring-[#0ea5e9]/35',
     accentHex: '#0284c7',
-    surfaceTintClass: 'bg-gradient-to-br from-[#f0f9ff]/70 to-transparent',
+    surfaceTintClass: 'bg-gradient-to-br from-[#0ea5e9]/12 to-transparent',
   },
   {
     id: 'crimson_flame',
@@ -311,7 +389,7 @@ export const CARD_FRAMES_CATALOG: CardFrameDefinition[] = [
     priceMoney: 8000,
     borderClass: '!border-[#f43f5e] ring-1 ring-[#f43f5e]/35',
     accentHex: '#e11d48',
-    surfaceTintClass: 'bg-gradient-to-br from-[#fff1f2]/70 to-transparent',
+    surfaceTintClass: 'bg-gradient-to-br from-[#f43f5e]/12 to-transparent',
   },
   {
     id: 'royal_indigo',
@@ -322,7 +400,7 @@ export const CARD_FRAMES_CATALOG: CardFrameDefinition[] = [
     priceMoney: 12000,
     borderClass: '!border-[#8b5cf6] ring-1 ring-[#8b5cf6]/40',
     accentHex: '#7c3aed',
-    surfaceTintClass: 'bg-gradient-to-br from-[#f5f3ff]/75 to-transparent',
+    surfaceTintClass: 'bg-gradient-to-br from-[#8b5cf6]/12 to-transparent',
   },
   {
     id: 'emerald_jade',
@@ -333,7 +411,7 @@ export const CARD_FRAMES_CATALOG: CardFrameDefinition[] = [
     priceMoney: 18000,
     borderClass: '!border-[#10b981] ring-2 ring-[#10b981]/35',
     accentHex: '#059669',
-    surfaceTintClass: 'bg-gradient-to-br from-[#ecfdf5]/80 to-transparent',
+    surfaceTintClass: 'bg-gradient-to-br from-[#10b981]/14 to-transparent',
   },
   {
     id: 'champion_prism',
@@ -344,7 +422,7 @@ export const CARD_FRAMES_CATALOG: CardFrameDefinition[] = [
     priceMoney: 25000,
     borderClass: '!border-[#f59e0b] ring-2 ring-[#f59e0b]/40',
     accentHex: '#d97706',
-    surfaceTintClass: 'bg-gradient-to-br from-[#fffbeb]/85 to-transparent',
+    surfaceTintClass: 'bg-gradient-to-br from-[#f59e0b]/15 to-transparent',
   },
   {
     id: 'starlight_aurora',
@@ -355,7 +433,7 @@ export const CARD_FRAMES_CATALOG: CardFrameDefinition[] = [
     sourceAchievementId: 'shiny_collector_5',
     borderClass: '!border-[#ec4899] ring-2 ring-[#a855f7]/45',
     accentHex: '#c026d3',
-    surfaceTintClass: 'bg-gradient-to-br from-[#fdf4ff]/85 via-[#ecfeff]/60 to-transparent',
+    surfaceTintClass: 'bg-gradient-to-br from-[#ec4899]/14 via-[#06b6d4]/10 to-transparent',
   },
   {
     id: 'brutal_obsidian',
@@ -366,7 +444,7 @@ export const CARD_FRAMES_CATALOG: CardFrameDefinition[] = [
     sourceAchievementId: 'diff_brutal_clear',
     borderClass: '!border-[#b45309] ring-2 ring-[#f59e0b]/55',
     accentHex: '#b45309',
-    surfaceTintClass: 'bg-gradient-to-br from-[#fef3c7]/80 via-[#fde68a]/35 to-transparent',
+    surfaceTintClass: 'bg-gradient-to-br from-[#f59e0b]/18 via-[#b45309]/10 to-transparent',
   },
   {
     id: 'radiant_ten_wins',
@@ -377,7 +455,7 @@ export const CARD_FRAMES_CATALOG: CardFrameDefinition[] = [
     sourceAchievementId: 'vl_streak_10',
     borderClass: '!border-[#ea580c] ring-2 ring-[#fbbf24]/60',
     accentHex: '#ea580c',
-    surfaceTintClass: 'bg-gradient-to-br from-[#fff7ed]/90 via-[#fef08a]/40 to-transparent',
+    surfaceTintClass: 'bg-gradient-to-br from-[#ea580c]/18 via-[#f59e0b]/12 to-transparent',
   },
   {
     id: 'inferno_ember',
@@ -388,7 +466,18 @@ export const CARD_FRAMES_CATALOG: CardFrameDefinition[] = [
     sourceAchievementId: 'campaign_one_hp',
     borderClass: '!border-[#dc2626] ring-2 ring-[#f97316]/55',
     accentHex: '#dc2626',
-    surfaceTintClass: 'bg-gradient-to-br from-[#fef2f2]/90 via-[#ffedd5]/50 to-transparent',
+    surfaceTintClass: 'bg-gradient-to-br from-[#dc2626]/18 via-[#f97316]/12 to-transparent',
+  },
+  {
+    id: 'rainbow_nine_gens',
+    nameZh: '九界虹光',
+    descZh: '成就专属：制霸全部 9 个正统世代（Gen 1~9）解锁。',
+    rarity: 'legendary',
+    unlockType: 'achievement',
+    sourceAchievementId: 'gen_master_all',
+    borderClass: '!border-[#0ea5e9] ring-2 ring-[#ec4899]/50',
+    accentHex: '#7c3aed',
+    surfaceTintClass: 'bg-gradient-to-br from-[#f59e0b]/14 via-[#0ea5e9]/12 to-[#ec4899]/14',
   },
 ];
 
@@ -520,6 +609,22 @@ export const HONOR_BADGES_CATALOG: HonorBadgeDefinition[] = [
     rarity: 'epic',
     sourceAchievementId: 'town_districts_all',
     descZh: '建成城镇全部 8 个区域。',
+  },
+  {
+    id: 'badge_gen_explorer',
+    nameZh: '时空旅人',
+    icon: '🧭',
+    rarity: 'epic',
+    sourceAchievementId: 'gen_explorer_3',
+    descZh: '累计制霸任意 3 个不同正统世代。',
+  },
+  {
+    id: 'badge_gen_master',
+    nameZh: '九世霸主',
+    icon: '🌈',
+    rarity: 'legendary',
+    sourceAchievementId: 'gen_master_all',
+    descZh: '制霸全部 9 个正统世代（Gen 1~9）。',
   },
 ];
 

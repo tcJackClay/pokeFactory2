@@ -7,6 +7,7 @@ import {
   normalizeShowdownSpriteId,
   POKEDEX_VARIANTS,
   QUESTS,
+  resolveLocalTrainerSpriteKey,
   TRAINERS,
 } from '../packages/assets/src/index.js';
 import {
@@ -34,6 +35,7 @@ import {
   getSpeciesTutorMoves,
   isLegendaryOrMythicalSpecies,
   learnOrReplaceMove,
+  pickEvilTeamForSeed,
   RogueBattleSession,
 } from '../packages/battle-adapter/src/index.js';
 import {
@@ -48,6 +50,7 @@ import {
   createRunBagFromHubSnapshot,
   DEFAULT_LEVEL_OFFSET_STEP,
   EVO_ITEMS_CATALOG,
+  GENERATIONS_CATALOG,
   getAchievementProgress,
   getCatchRateCharmMultiplier,
   getCharacterCardById,
@@ -57,7 +60,10 @@ import {
   HELD_ITEMS_CATALOG,
   HONOR_BADGES_CATALOG,
   HUB_UPGRADES_CATALOG,
+  isGenerationsUnlocked,
   MEGA_STONES_CATALOG,
+  ORTHODOX_GENERATION_IDS,
+  resolveGenerationByVariantKey,
   rollDarkDealOffering,
   rollRunTrPool,
   SAFARI_REFRESH_COST,
@@ -969,7 +975,7 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
     );
 
     // All curated achievements have positive gold rewards and valid 4-category taxonomy
-    assert.equal(ACHIEVEMENTS_CATALOG.length, 82);
+    assert.equal(ACHIEVEMENTS_CATALOG.length, 93);
     for (const q of ACHIEVEMENTS_CATALOG) {
       assert.ok(computeQuestRewards(q).money > 0, `Achievement ${q.id} must grant Gold`);
     }
@@ -3018,8 +3024,8 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
   });
 
   test('Option A Character Cards: Zero Building Supplies cost, 1x idempotent refund & real passive mechanics', () => {
-    // 1. Zero supplies cost across all 10 cards
-    assert.equal(CHARACTER_CARDS.length, 10);
+    // 1. Zero supplies cost across all 17 cards
+    assert.equal(CHARACTER_CARDS.length, 17);
     for (const c of CHARACTER_CARDS) {
       assert.equal(c.unlockCostSupplies, 0, `Card ${c.id} must cost 0 Building Supplies`);
     }
@@ -3116,6 +3122,112 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     const bGold = calculatePostRunHubRewards(brendanRun, true, bScore).hubMoneyAwarded;
     const cGold = calculatePostRunHubRewards(cynthiaRun, true, cScore).hubMoneyAwarded;
     assert.equal(cGold, Math.round(bGold * 1.2), 'Cynthia with 4 distinct primary types must give +20% Hub Gold');
+
+    store.close();
+  });
+
+  test('Phase 17 Generation Mode: 10 pure modes, HoF gate, regional Evil Team, 11 Gen achievements & 7 new Cards', () => {
+    // 1. Pure 10-Generation Catalog (modern + gen1..gen9) & legacy 37-variant normalization
+    assert.equal(GENERATIONS_CATALOG.length, 10);
+    assert.equal(ORTHODOX_GENERATION_IDS.length, 9);
+    assert.equal(resolveGenerationByVariantKey('POKEDEX_VARIANT_KANTO_RBY').id, 'gen1');
+    assert.equal(resolveGenerationByVariantKey('POKEDEX_VARIANT_GALAR_SWSH').id, 'gen8');
+    assert.equal(resolveGenerationByVariantKey('POKEDEX_VARIANT_ROGUE_MODERN').id, 'modern');
+
+    // 2. First Hall of Fame clear unlocks all 9 Orthodox Generations
+    assert.equal(isGenerationsUnlocked({ hallOfFameCount: 0 }), false);
+    assert.equal(isGenerationsUnlocked({ hallOfFameCount: 1 }), true);
+
+    // 3. Regional Evil Team coupling (1-click 4-way Generation sync)
+    assert.equal(pickEvilTeamForSeed('GEN-SEED', 'KANTO').id, 'TEAM_ROCKET');
+    assert.equal(pickEvilTeamForSeed('GEN-SEED', 'JOHTO').id, 'TEAM_ROCKET');
+    assert.ok(['TEAM_AQUA', 'TEAM_MAGMA'].includes(pickEvilTeamForSeed('GEN-SEED', 'HOENN').id));
+    assert.equal(pickEvilTeamForSeed('GEN-SEED', 'SINNOH').id, 'TEAM_GALACTIC');
+    assert.ok(['TEAM_PLASMA', 'TEAM_NEOPLASMA'].includes(pickEvilTeamForSeed('GEN-SEED', 'UNOVA').id));
+    assert.equal(pickEvilTeamForSeed('GEN-SEED', 'KALOS').id, 'TEAM_FLARE');
+
+    // 4. Generation Tour Achievements: gen1_clear -> Blue, 3 gens -> Explorer, 9 gens -> Master + Lance + Rainbow Frame!
+    const store = new ProfileStore(':memory:');
+    const p = store.createGuest('九世巡礼者');
+    const gen1Run = makeBaseRun({ pokedexVariant: 'POKEDEX_VARIANT_KANTO_LETSGO' });
+    const g1Unlocks = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(), 'ENTER_HALL_OF_FAME', gen1Run, {
+      profile: p,
+    });
+    assert.ok(g1Unlocks.some((u) => u.questId === 'gen1_clear'));
+    assert.equal(g1Unlocks.some((u) => u.questId === 'gen2_clear'), false);
+
+    p.completedQuests.push('gen1_clear');
+    p.claimedQuests.push('gen1_clear');
+    const g1Reward = grantAchievementRewardsToProfile(p, 'gen1_clear');
+    assert.equal(g1Reward.titleId, 'title_gen1');
+    assert.equal(g1Reward.cardId, 'blue');
+    assert.ok(p.unlockedCardIds.includes('blue'));
+
+    // Clearing 3 generations unlocks gen_explorer_3; clearing all 9 unlocks gen_master_all + Lance + Rainbow Frame!
+    p.clearedGenerations = ['gen1', 'gen2', 'gen3'];
+    const exp3 = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(p.completedQuests), 'MISC_UPDATE', gen1Run, {
+      profile: p,
+    });
+    assert.ok(exp3.some((u) => u.questId === 'gen_explorer_3'));
+    assert.equal(exp3.some((u) => u.questId === 'gen_master_all'), false);
+
+    p.clearedGenerations = ['gen1', 'gen2', 'gen3', 'gen4', 'gen5', 'gen6', 'gen7', 'gen8', 'gen9'];
+    const exp9 = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(p.completedQuests), 'MISC_UPDATE', gen1Run, {
+      profile: p,
+    });
+    assert.ok(exp9.some((u) => u.questId === 'gen_master_all'));
+    const masterReward = grantAchievementRewardsToProfile(p, 'gen_master_all');
+    assert.equal(masterReward.titleId, 'title_gen_master_all');
+    assert.equal(masterReward.frameId, 'rainbow_nine_gens');
+    assert.equal(masterReward.badgeId, 'badge_gen_master');
+    assert.equal(masterReward.cardId, 'lance');
+    assert.ok(p.unlockedCardIds.includes('lance'));
+
+    // Dual unlock path: gen3_clear unlocks Wally, gen5_clear unlocks N, gen7_clear unlocks Lillie!
+    const pDual = store.createGuest('世代解锁测试');
+    pDual.completedQuests.push('gen3_clear', 'gen5_clear', 'gen7_clear');
+    assert.equal(canUnlockCardByAchievement(getCharacterCardById('wally'), pDual), true);
+    assert.equal(canUnlockCardByAchievement(getCharacterCardById('n'), pDual), true);
+    assert.equal(canUnlockCardByAchievement(getCharacterCardById('lillie'), pDual), true);
+
+    // 5. All 17 Character Cards resolve to valid local sprite slugs & new card passives work!
+    for (const c of CHARACTER_CARDS) {
+      const slug = resolveLocalTrainerSpriteKey(c.trainerSprite);
+      assert.ok(slug && slug !== 'cooltrainer_m', `Card ${c.id} must resolve to dedicated sprite, got ${slug}`);
+    }
+
+    // Diantha (+1 held slot & 15% off rare/gimmick) & Marnie (-15% balls)
+    const baseBattleShop = buildReststopShopItems('BATTLE', 'GEN-SHOP', 1, 5, true, true, {
+      enabledGimmicks: ['mega'],
+      partySpeciesIds: ['charizard'],
+    });
+    const dianthaShop = buildReststopShopItems('BATTLE', 'GEN-SHOP', 1, 5, true, true, {
+      enabledGimmicks: ['mega'],
+      partySpeciesIds: ['charizard'],
+      extraHeldSlots: getCharacterCardById('diantha').reststopExtraHeldSlots,
+      rareDiscountMult: getCharacterCardById('diantha').reststopRareDiscountMult,
+    });
+    const baseHeldCount = baseBattleShop.filter((i) => i.category === 'held_item' && !i.isRare).length;
+    const dianthaHeldCount = dianthaShop.filter((i) => i.category === 'held_item' && !i.isRare).length;
+    assert.equal(dianthaHeldCount, baseHeldCount + 1, 'Diantha must add +1 held item slot');
+    const baseMega = baseBattleShop.find((i) => i.isRare)!;
+    const dianthaMega = dianthaShop.find((i) => i.id === baseMega.id)!;
+    assert.equal(dianthaMega.price, Math.round(baseMega.price * 0.85), 'Diantha must discount rare items by 15%');
+
+    const baseBallShop = buildReststopShopItems('SHOP', 'GEN-BALLS', 1, 3, true, false, {});
+    const marnieShop = buildReststopShopItems('SHOP', 'GEN-BALLS', 1, 3, true, false, {
+      ballDiscountMult: getCharacterCardById('marnie').reststopBallDiscountMult,
+    });
+    const baseBall = baseBallShop.find((i) => i.itemKey === 'great-ball')!;
+    const marnieBall = marnieShop.find((i) => i.itemKey === 'great-ball')!;
+    assert.equal(marnieBall.price, Math.round(baseBall.price * 0.85), 'Marnie must discount Poké Balls by 15%');
+
+    // Lance (+20% post-run Building Supplies)
+    const stdSup = calculatePostRunHubRewards(makeBaseRun({ equippedCardId: 'brendan' }), true, 15000)
+      .buildingSuppliesAwarded;
+    const lanceSup = calculatePostRunHubRewards(makeBaseRun({ equippedCardId: 'lance' }), true, 15000)
+      .buildingSuppliesAwarded;
+    assert.equal(lanceSup, Math.round(stdSup * 1.2), 'Lance must grant +20% post-run Building Supplies');
 
     store.close();
   });
