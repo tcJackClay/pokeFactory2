@@ -10,6 +10,7 @@ import { buildUniqueMonFromOffer } from './uniqueGenerator.js';
 export interface VariantSpeciesPools {
   variantKey: string;
   allRegular: Species[];
+  allFinalRegular: Species[]; // Regular species with NO evolution inside this Pokédex variant
   earlyStage: Species[]; // Stage 0..1 (un-evolved / low BST)
   midStage: Species[]; // Stage 2..4 (mid-evos / moderate single-stage)
   lateStage: Species[]; // Stage 5..8 (fully evolved / strong)
@@ -67,8 +68,15 @@ const BATTLE_DISTINCT_ALT_FORMES = new Set<string>([
   'ursalunabloodmoon',
 ]);
 
-function hasLiveBattleEvos(sp: Species): boolean {
-  return Boolean(sp.evos?.some((evoName) => isSimBattleSpecies(evoName)));
+function hasLiveBattleEvos(sp: Species, allowedIds?: ReadonlySet<string>): boolean {
+  return Boolean(
+    sp.evos?.some((evoName) => {
+      const evo = Dex.species.get(evoName);
+      if (!evo.exists || !isSimBattleSpecies(evo.id)) return false;
+      if (allowedIds && !allowedIds.has(evo.id)) return false;
+      return true;
+    })
+  );
 }
 
 export function getAllBattleCompatibleSpecies(maxGen = 9): Species[] {
@@ -172,34 +180,40 @@ export function getVariantSpeciesPools(variantKey?: string): VariantSpeciesPools
     }
   }
 
+  // Check evolution presence strictly within THIS Pokédex variant so Gen-locked final forms
+  // (e.g. Gen 1 Rhydon, Onix, Scyther, Electabuzz, Magmar) are NEVER misclassified as unevolved!
+  const regularIdSet = new Set(allRegular.map((s) => s.id));
+  const hasVariantEvo = (s: Species) => hasLiveBattleEvos(s, regularIdSet);
+  const allFinalRegular = allRegular.filter((s) => !hasVariantEvo(s));
+
   const earlyStage = allRegular.filter(
-    (s) => (!s.prevo && hasLiveBattleEvos(s) && s.bst <= 385) || (!s.prevo && !hasLiveBattleEvos(s) && s.bst <= 415)
+    (s) => (!s.prevo && hasVariantEvo(s) && s.bst <= 385) || (!s.prevo && !hasVariantEvo(s) && s.bst <= 415)
   );
 
   // Include high-BST base-stage evolvables (Scyther 500, Duraludon 535, Girafarig 455, Stantler 465)
   // so they NEVER fall through the cracks of all 4 stage pools!
   const midStage = allRegular.filter(
     (s) =>
-      (Boolean(s.prevo) && hasLiveBattleEvos(s)) ||
-      (!hasLiveBattleEvos(s) && s.bst >= 380 && s.bst <= 495) ||
+      (Boolean(s.prevo) && hasVariantEvo(s)) ||
+      (!hasVariantEvo(s) && s.bst >= 380 && s.bst <= 495) ||
       (!s.prevo && s.bst >= 330 && s.bst <= 540)
   );
 
   const lateStage = allRegular.filter(
     (s) =>
-      (!hasLiveBattleEvos(s) && s.bst >= 445) ||
+      (!hasVariantEvo(s) && s.bst >= 445) ||
       (Boolean(s.prevo) && s.bst >= 420) ||
-      (!s.prevo && hasLiveBattleEvos(s) && s.bst >= 450)
+      (!s.prevo && hasVariantEvo(s) && s.bst >= 450)
   );
 
-  const endgameStage = allRegular.filter((s) => !hasLiveBattleEvos(s) && s.bst >= 485);
+  const endgameStage = allRegular.filter((s) => !hasVariantEvo(s) && s.bst >= 485);
 
-  const wildDenPool = allRegular.filter((s) => s.bst >= 450 || (!s.prevo && hasLiveBattleEvos(s) && s.bst >= 300));
+  const wildDenPool = allRegular.filter((s) => s.bst >= 450 || (!s.prevo && hasVariantEvo(s) && s.bst >= 300));
 
   const labAdoptionPool = allRegular.filter(
     (s) =>
       !s.prevo &&
-      hasLiveBattleEvos(s) &&
+      hasVariantEvo(s) &&
       s.bst >= 280 &&
       s.bst <= 380 &&
       !s.types.every((t) => t === 'Normal' || t === 'Bug')
@@ -208,6 +222,7 @@ export function getVariantSpeciesPools(variantKey?: string): VariantSpeciesPools
   const built: VariantSpeciesPools = {
     variantKey: variant.key,
     allRegular,
+    allFinalRegular,
     earlyStage: earlyStage.length > 0 ? earlyStage : allRegular,
     midStage: midStage.length > 0 ? midStage : allRegular,
     lateStage: lateStage.length > 0 ? lateStage : allRegular,
@@ -485,17 +500,9 @@ export function generateWildEncounter(params: WildEncounterParams): {
     const hintSet = new Set(activeTypeHints);
     if (isHoneyTree && activeTypeHints.length >= 2) {
       // Multi-type Honey Tree bait: prioritize dual-type intersection first (AND), then union (OR)
-      const dualStage = candidatePool.filter((s) =>
-        activeTypeHints.every((t) => (s.types as readonly string[]).includes(t))
-      );
-      const dualAny =
-        dualStage.length > 0
-          ? dualStage
-          : pools.allRegular.filter((s) =>
-              activeTypeHints.every((t) => (s.types as readonly string[]).includes(t))
-            );
-      if (dualAny.length > 0) {
-        candidatePool = dualAny;
+      const dualPool = resolveHoneyTreeDualPool(pools, params.stage, activeTypeHints);
+      if (dualPool.length > 0) {
+        candidatePool = dualPool;
       } else {
         const unionStage = candidatePool.filter((s) => s.types.some((t) => hintSet.has(t)));
         if (unionStage.length > 0) {
@@ -694,6 +701,38 @@ export function generateWildEncounter(params: WildEncounterParams): {
   return { enemyName, enemyTeam };
 }
 
+function resolveHoneyTreeDualPool(
+  pools: VariantSpeciesPools,
+  stage: number,
+  cleanTypes: string[]
+): Species[] {
+  const dualAll = pools.allRegular.filter((s) =>
+    cleanTypes.every((t) => (s.types as readonly string[]).includes(t))
+  );
+  if (dualAll.length === 0) return [];
+  const stagePool = getStageRegularPool(pools, Math.min(13, stage), 'TOUGH');
+  const dualStage = stagePool.filter((s) =>
+    cleanTypes.every((t) => (s.types as readonly string[]).includes(t))
+  );
+  // In mid/late/endgame stages, merge in all variant-final forms matching the dual type
+  // (e.g. Gen 1 Onix 385 alongside Golem 495 & Rhydon 485) so low-BST final evolutions stay reachable!
+  if (stage >= 4) {
+    const seen = new Set(dualStage.map((s) => s.id));
+    const merged = [...dualStage];
+    for (const fin of pools.allFinalRegular) {
+      if (!seen.has(fin.id) && cleanTypes.every((t) => (fin.types as readonly string[]).includes(t))) {
+        seen.add(fin.id);
+        merged.push(fin);
+      }
+    }
+    if (merged.length >= 2) return merged;
+    if (dualAll.length >= 2) return dualAll;
+    return merged.length > 0 ? merged : dualAll;
+  }
+  if (dualStage.length >= 2) return dualStage;
+  return dualAll.length >= 2 ? dualAll : dualStage.length > 0 ? dualStage : dualAll;
+}
+
 export function countHoneyTreeMatchingSpecies(
   pokedexVariant: string | undefined,
   stage: number,
@@ -710,17 +749,9 @@ export function countHoneyTreeMatchingSpecies(
   if (cleanTypes.length === 1) {
     return { exactDualCount: unionAll.length, unionCount: unionAll.length };
   }
-  const dualStage = stagePool.filter((s) =>
-    cleanTypes.every((t) => (s.types as readonly string[]).includes(t))
-  );
-  const dualAll =
-    dualStage.length > 0
-      ? dualStage
-      : pools.allRegular.filter((s) =>
-          cleanTypes.every((t) => (s.types as readonly string[]).includes(t))
-        );
+  const dualPool = resolveHoneyTreeDualPool(pools, stage, cleanTypes);
   return {
-    exactDualCount: dualAll.length,
+    exactDualCount: dualPool.length,
     unionCount: unionAll.length,
   };
 }

@@ -6619,4 +6619,51 @@ describe('Module E Audit Remediation Suite (In-Run Prep & Hub Cultivation)', () 
     assert.ok(getItemSpriteUrl('rustedsword').endsWith('/rusted-sword.png'));
     assert.ok(getItemSpriteUrl('black-augurite').endsWith('/black-augurite.png'));
   });
+
+  test('Honey Tree & Gen-locked variant final forms: Gen 1 Rhydon/Onix/Scyther/Electabuzz/Magmar & Ground+Rock multi-family pool', () => {
+    const gen1Pools = getVariantSpeciesPools('POKEDEX_VARIANT_KANTO_LETSGO');
+    const endgameIds = new Set(gen1Pools.endgameStage.map((s) => s.id));
+    const finalIds = new Set(gen1Pools.allFinalRegular.map((s) => s.id));
+
+    // Gen 1 species whose evolutions only exist in later generations MUST be treated as final forms in Gen 1!
+    for (const spId of ['rhydon', 'scyther', 'electabuzz', 'magmar']) {
+      assert.ok(endgameIds.has(spId), `Gen 1 final form ${spId} must be included in endgameStage`);
+      assert.ok(finalIds.has(spId), `Gen 1 final form ${spId} must be included in allFinalRegular`);
+    }
+    assert.ok(finalIds.has('onix'), 'Gen 1 Onix must be recognized as a variant-final form in Gen 1');
+
+    // Gen 1 Ground+Rock Honey Tree preview MUST NEVER bottleneck to 1 species at any stage 0..13!
+    for (let st = 0; st <= 13; st++) {
+      const m = countHoneyTreeMatchingSpecies('POKEDEX_VARIANT_KANTO_LETSGO', st, ['Ground', 'Rock']);
+      assert.ok(
+        m.exactDualCount >= 3,
+        `Gen 1 Ground+Rock Honey Tree at stage ${st} must offer >= 3 species, got ${m.exactDualCount}`
+      );
+    }
+
+    // Paid dual-type Honey Tree at Stage 10 (endgame) must roll across all 3 Gen 1 Ground+Rock families (Golem, Rhydon, Onix)
+    const seenEndgameGroundRock = new Set<string>();
+    for (let i = 0; i < 40; i++) {
+      const enc = generateWildEncounter({
+        seed: `HONEY-GEN1-GR-${i}`,
+        pokedexVariant: 'POKEDEX_VARIANT_KANTO_LETSGO',
+        stage: 10,
+        levelCap: 75,
+        diffBonus: 0,
+        roomType: 'HONEY_TREE',
+        routeTypeHints: ['Ground', 'Rock'],
+        honeyPaidBait: true,
+        doubles: false,
+        shinyCharm: false,
+      });
+      const mon = enc.enemyTeam[0]!;
+      assert.ok(mon.item, 'Paid Honey Tree encounter must guarantee a held item');
+      const perfectCount = Object.values(mon.ivs).filter((v) => v === 31).length;
+      assert.ok(perfectCount >= 3, `Paid Honey Tree encounter must guarantee >= 3x31 IVs, got ${perfectCount}`);
+      seenEndgameGroundRock.add(mon.speciesId);
+    }
+    assert.ok(seenEndgameGroundRock.has('golem'), 'Endgame Gen 1 Ground+Rock Honey Tree must roll Golem');
+    assert.ok(seenEndgameGroundRock.has('rhydon'), 'Endgame Gen 1 Ground+Rock Honey Tree must roll Rhydon');
+    assert.ok(seenEndgameGroundRock.has('onix'), 'Endgame Gen 1 Ground+Rock Honey Tree must roll Onix');
+  });
 });

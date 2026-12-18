@@ -3298,6 +3298,30 @@ function buildStageLabelZh(stage: number): string {
   return '联盟冠军战';
 }
 
+const VALID_POKEBALL_IDS = new Set<PokeballId>([
+  'poke-ball',
+  'great-ball',
+  'ultra-ball',
+  'master-ball',
+  'net-ball',
+  'dive-ball',
+  'nest-ball',
+  'repeat-ball',
+  'luxury-ball',
+  'heal-ball',
+  'quick-ball',
+  'dusk-ball',
+  'timer-ball',
+  'beast-ball',
+]);
+
+function sanitizePokeballId(raw: unknown, fallback: PokeballId = 'poke-ball'): PokeballId {
+  if (typeof raw === 'string' && VALID_POKEBALL_IDS.has(raw as PokeballId)) {
+    return raw as PokeballId;
+  }
+  return fallback;
+}
+
 const VALID_POKE_TYPES = new Set<string>([
   'Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice',
   'Fighting', 'Poison', 'Ground', 'Flying', 'Psychic', 'Bug',
@@ -6616,11 +6640,13 @@ app.post<{
       typeof caughtMon?.currentHp === 'number' && caughtMon.currentHp > 0
         ? Math.min(candidate.mon.maxHp, Math.max(1, Math.round(caughtMon.currentHp)))
         : candidate.mon.maxHp;
+    const safeBall = sanitizePokeballId(caughtMon?.pokeball, candidate.mon.pokeball);
     authoritativeCaught = {
       ...structuredClone(candidate.mon),
       uid: typeof caughtMon?.uid === 'string' && caughtMon.uid ? caughtMon.uid : candidate.mon.uid,
       currentHp: safeHp,
       status: typeof caughtMon?.status === 'string' ? caughtMon.status : '',
+      pokeball: safeBall,
     };
   } else if (outcome === 'WIN') {
     rewardMoney = 100 + run.stage * 20;
@@ -7240,11 +7266,13 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         typeof rawCaughtMon.currentHp === 'number' && rawCaughtMon.currentHp > 0
           ? Math.min(honeyLocked.mon.maxHp, Math.max(1, Math.round(rawCaughtMon.currentHp)))
           : honeyLocked.mon.maxHp;
+      const safeBall = sanitizePokeballId(rawCaughtMon.pokeball, honeyLocked.mon.pokeball);
       authoritativeHoneyMon = {
         ...structuredClone(honeyLocked.mon),
         uid: typeof rawCaughtMon.uid === 'string' && rawCaughtMon.uid ? rawCaughtMon.uid : honeyLocked.mon.uid,
         currentHp: safeHp,
         status: typeof rawCaughtMon.status === 'string' ? rawCaughtMon.status : '',
+        pokeball: safeBall,
       };
     }
 
@@ -7295,11 +7323,13 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
           typeof submittedMon.currentHp === 'number' && submittedMon.currentHp > 0
             ? Math.min(matchedCand.mon.maxHp, Math.max(1, Math.round(submittedMon.currentHp)))
             : matchedCand.mon.maxHp;
+        const safeBall = sanitizePokeballId(submittedMon.pokeball, matchedCand.mon.pokeball);
         authoritativeContestMon = {
           ...structuredClone(matchedCand.mon),
           uid: typeof submittedMon.uid === 'string' && submittedMon.uid ? submittedMon.uid : matchedCand.mon.uid,
           currentHp: safeHp,
           status: typeof submittedMon.status === 'string' ? submittedMon.status : '',
+          pokeball: safeBall,
         };
       }
     }
