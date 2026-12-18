@@ -1087,8 +1087,8 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
       setNotice({
         text:
           data.action === 'locked'
-            ? `已花费 ₽${(data.paid ?? offer.lockCost).toLocaleString()} 锁定追踪，将在下局冒险中偶遇！`
-            : '已解除该信号锁定',
+            ? `已锁定追踪（-₽${(data.paid ?? offer.lockCost).toLocaleString()}），下局必遇`
+            : '已解除锁定',
         tone: 'success',
       });
     } finally {
@@ -1122,7 +1122,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
       if (data.collectedExoticIds) setCollectedExoticIds(data.collectedExoticIds);
       if (data.collectedShinyExoticIds) setCollectedShinyExoticIds(data.collectedShinyExoticIds);
       onProfileUpdated(data.profile);
-      setNotice({ text: '已刷新未锁定展示槽（保留已锁定信号）', tone: 'success' });
+      setNotice({ text: '已刷新未锁定槽位', tone: 'success' });
     } finally {
       setBusy(false);
     }
@@ -1132,14 +1132,25 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
 
   return (
     <div className="flex flex-col gap-2">
-      {/* Header Strip: Slot/Lock Counter + Paid Refresh */}
-      <div className="flex items-center justify-between gap-2 text-[11px]">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <Radio className="h-3.5 w-3.5 shrink-0 text-[#0284c7]" />
-          <span className="truncate font-black text-[var(--wf-ink)]">动态独特实验室</span>
-          <span className="font-pixel-num rounded-full bg-[#0284c7]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#0284c7]">
-            锁定 {lockedCount}/{maxLocked}
+      {/* Compact Header Strip: Tracking Counter + Exotic Pokédex Toggle + Paid Refresh */}
+      <div className="flex items-center justify-between gap-1.5 text-[10.5px]">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span className="font-pixel-num inline-flex items-center gap-1 rounded-full bg-[#0284c7]/15 px-2 py-0.5 text-[10px] font-black text-[#0284c7]">
+            <Radio className="h-3 w-3 shrink-0" />
+            追踪 {lockedCount}/{maxLocked}
           </span>
+          <button
+            type="button"
+            onClick={() => setShowExoticDex((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9.5px] font-black transition ${
+              showExoticDex
+                ? 'border-amber-500/60 bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                : 'border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
+            }`}
+          >
+            <BookOpen className="h-2.5 w-2.5" />
+            图鉴 {collectedNormalSet.size}/{totalExotics} · ★{collectedShinySet.size}/{totalExotics}
+          </button>
         </div>
         <button
           type="button"
@@ -1154,9 +1165,9 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
         </button>
       </div>
 
-      {/* Unlocked Rarity Tier Strip + Exotic Dual-Color Pokédex Toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-1 text-[9.5px]">
-        <div className="flex flex-wrap items-center gap-1">
+      {/* Show rarity unlock progress strip only while tiers remain locked */}
+      {unlockedRarities.length < allTiers.length && (
+        <div className="flex flex-wrap items-center gap-1 text-[9.5px]">
           {allTiers.map((tier) => {
             const isUnlocked = unlockedRarities.includes(tier);
             const meta = UNIQUE_RARITY_STYLE_MAP[tier];
@@ -1173,26 +1184,14 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
             );
           })}
         </div>
-        <button
-          type="button"
-          onClick={() => setShowExoticDex((v) => !v)}
-          className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9.5px] font-black transition ${
-            showExoticDex
-              ? 'border-amber-500/60 bg-amber-500/20 text-amber-800 dark:text-amber-300'
-              : 'border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
-          }`}
-        >
-          <BookOpen className="h-2.5 w-2.5" />
-          异域图鉴 {collectedNormalSet.size}/{totalExotics} · ★{collectedShinySet.size}/{totalExotics}
-        </button>
-      </div>
+      )}
 
       {/* Expandable 24-Species Exotic Dual-Color Pokédex */}
       {showExoticDex && (
         <div className="wf-card flex flex-col gap-1.5 !border-amber-400/60 bg-amber-500/5 p-2">
           <div className="flex items-center justify-between gap-2 text-[10px]">
             <span className="font-black text-amber-800 dark:text-amber-300">
-              ✦ 异域传奇双色图鉴（24 种 · 4 招满配 · 4V 保底）
+              ✦ 异域图鉴（24 种 · 4V满配）
             </span>
             <button
               type="button"
@@ -1200,7 +1199,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
               className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[9.5px] font-black text-amber-800 dark:text-amber-200"
             >
               <Sparkles className="h-2.5 w-2.5" />
-              {dexShowShinySprite ? '预览：闪光色' : '预览：普通色'}
+              {dexShowShinySprite ? '闪光色' : '普通色'}
             </button>
           </div>
           <div className="grid max-h-60 grid-cols-1 gap-1.5 overflow-y-auto pr-0.5 sm:grid-cols-2">
@@ -1324,11 +1323,6 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                           {displayName}
                         </span>
                         <UniqueBadge rarity={offer.rarity} compact />
-                        {offer.isShiny && (
-                          <span className="rounded bg-amber-500/25 px-1 py-0.5 text-[8.5px] font-black text-amber-800 dark:text-amber-200">
-                            直出闪光
-                          </span>
-                        )}
                         {tplId && (
                           <span
                             className={`rounded px-1 py-0.5 text-[8.5px] font-black ${
@@ -1337,18 +1331,16 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                                 : 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
                             }`}
                           >
-                            {isColorCollected ? '✓ 已收录' : 'NEW'}
+                            {isColorCollected ? '✓' : 'NEW'}
                           </span>
                         )}
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
                         <span>{getNatureZh(offer.nature)}</span>
                         <span>·</span>
-                        <span>{offer.rarity === 'EXOTIC' ? '4V保底' : '3V保底'}</span>
+                        <span>{offer.rarity === 'EXOTIC' ? '4V' : '3V'}</span>
                         <span>·</span>
-                        <span>
-                          {offer.locked ? '已锁定（不轮换）' : `剩余 ${offer.runsRemaining} 局轮换`}
-                        </span>
+                        <span>{offer.locked ? '已锁定' : `剩${offer.runsRemaining}局`}</span>
                       </div>
                     </div>
                   </div>
@@ -1382,7 +1374,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                 <div className="flex flex-wrap items-center gap-1 border-t border-[var(--wf-border-card)] pt-1.5 text-[9.5px] font-black">
                   {offer.exoticAbility && (
                     <span className="rounded bg-[#0ea5e9]/15 px-1.5 py-0.5 text-[#0369a1] dark:text-[#7dd3fc]">
-                      ✦ 跨种特性：{getAbilityZh(offer.exoticAbility, offer.exoticAbility)}
+                      特性·{getAbilityZh(offer.exoticAbility, offer.exoticAbility)}
                     </span>
                   )}
                   {offer.exoticMoveIds.map((mvId) => (
@@ -1390,7 +1382,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                       key={mvId}
                       className="rounded bg-[#8b5cf6]/15 px-1.5 py-0.5 text-[#6d28d9] dark:text-[#c4b5fd]"
                     >
-                      绝招「{getMoveZh(mvId, mvId)}」
+                      {getMoveZh(mvId, mvId)}
                     </span>
                   ))}
                 </div>
@@ -1401,7 +1393,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
       )}
 
       <p className="text-[10px] font-bold leading-snug text-[var(--wf-ink-muted)]">
-        每次可锁定追踪 1 只目标，100% 定向带入下局冒险偶遇（普通/史诗 3V，异域 4V 满配 4 招且可直出闪光；电脑箱支持普通与闪光独立双存，未捕获不消耗锁定）。
+        锁定后下局必遇，未捕获不消耗；电脑箱支持普/闪双存。
       </p>
     </div>
   );
