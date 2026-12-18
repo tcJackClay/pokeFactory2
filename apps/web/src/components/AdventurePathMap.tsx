@@ -24,6 +24,7 @@ import { GimmickIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
+import { NoticeBar } from './WfUi';
 import { withBase } from '../utils/basePath';
 
 export interface AdventureMapRoomMeta {
@@ -737,26 +738,18 @@ export function AdventurePathMap({
         })()}
       </div>
 
-      {/* Fallen Mons Notice (Bright High-Contrast) */}
+      {/* Fallen Mons Notice (Compact Unified NoticeBar) */}
       {fallenNotice.length > 0 && (
-        <div className="shrink-0 border-b border-[#f43f5e]/40 bg-[#f43f5e]/12 px-3 py-2 text-[11px] text-[#e11d48]">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1 font-black">
-              <Skull className="h-3.5 w-3.5 text-[#e11d48]" />
-              离队：{fallenNotice.map((f) => `${getSpeciesZh(f.speciesId, f.name)} Lv.${f.level}`).join('、')}
-            </span>
-            <button
-              type="button"
-              onClick={onDismissFallenNotice}
-              className="rounded-md border border-[#f43f5e]/45 bg-[var(--wf-bg-panel)] px-2 py-0.5 text-[10px] font-black text-[#e11d48]"
-            >
-              知道了
-            </button>
-          </div>
-          {fallenNotice.some((f) => f.heldItemReturned) && (
-            <div className="mt-0.5 text-[10px] font-bold text-[#b45309]">携带道具已自动回收至背包。</div>
-          )}
-        </div>
+        <NoticeBar
+          tone="error"
+          variant="inline"
+          icon={<Skull className="h-3.5 w-3.5 shrink-0 text-[#e11d48]" />}
+          onDismiss={onDismissFallenNotice}
+          className="mx-2 mt-1.5 shrink-0"
+        >
+          离队：{fallenNotice.map((f) => `${getSpeciesZh(f.speciesId, f.name)} Lv.${f.level}`).join('、')}
+          {fallenNotice.some((f) => f.heldItemReturned) ? ' · 道具已回收' : ''}
+        </NoticeBar>
       )}
 
       {/* 3. Sunlit Meadow & Sand-Trail 5-Layer Adventure Path Canvas */}

@@ -54,7 +54,7 @@ import {
   TownPreRunSuppliesPanel,
   TownUniqueLabPanel,
 } from '../components/TownGoldPanels';
-import { WfSegment } from '../components/WfUi';
+import { NoticeBar, WfSegment } from '../components/WfUi';
 import { battleAudio } from '../utils/battleAudio';
 
 const TOWN_STYLE_THEMES: Record<TownStyleId, { dayBg: string; nightBg: string }> = {
@@ -903,9 +903,14 @@ export function TownPage({
         {isExpanded && (
           <div className="border-t border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] px-3 py-2.5">
             {errorMsg && (
-              <div className="mb-2 rounded-lg bg-rose-500/12 px-2.5 py-1 text-[11px] font-bold text-rose-600">
+              <NoticeBar
+                tone="error"
+                variant="inline"
+                onDismiss={() => setErrorMsg(null)}
+                className="mb-2"
+              >
                 {errorMsg}
-              </div>
+              </NoticeBar>
             )}
 
             {dist.status === 'BUILT' && (() => {

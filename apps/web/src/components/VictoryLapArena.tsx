@@ -14,6 +14,7 @@ import { BattleArena, type BattleFinishPayload } from './BattleArena';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { TrainerAvatar } from './TrainerAvatar';
+import { NoticeBar } from './WfUi';
 import { apiFetch } from '../utils/basePath';
 import { preloadPokemonSprites } from '../utils/spriteCache';
 
@@ -158,14 +159,14 @@ export function VictoryLapArena({
         {(vl.milestoneNotice || vl.cycleResetNotice) && (
           <div className="space-y-1.5">
             {vl.milestoneNotice && (
-              <div className="wf-panel !border-[#f59e0b] bg-[#f59e0b]/15 px-3 py-2 text-center text-xs font-black text-[#d97706]">
+              <NoticeBar tone="warning" variant="inline">
                 {vl.milestoneNotice}
-              </div>
+              </NoticeBar>
             )}
             {vl.cycleResetNotice && (
-              <div className="wf-panel !border-[#1fc3b3] bg-[#1fc3b3]/15 px-3 py-2 text-center text-xs font-black text-[#14998c]">
+              <NoticeBar tone="success" variant="inline">
                 {vl.cycleResetNotice}
-              </div>
+              </NoticeBar>
             )}
           </div>
         )}

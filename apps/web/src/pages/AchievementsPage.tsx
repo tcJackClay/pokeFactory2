@@ -13,7 +13,7 @@ import {
 import type { PlayerProfile, QuestCategory, QuestDefinition } from '@rogue/shared';
 import { CheckCircle2, Crown, Gift, Sparkles } from 'lucide-react';
 import { PokemonSprite } from '../components/PokemonSprite';
-import { WfSegment } from '../components/WfUi';
+import { NoticeBar, WfSegment } from '../components/WfUi';
 import { apiFetch } from '../utils/basePath';
 
 const CATEGORY_TABS: Array<{ id: 'ALL' | QuestCategory; label: string }> = [
@@ -189,14 +189,17 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
   const progressPct = totalCount > 0 ? Math.round((completedSet.size / totalCount) * 100) : 0;
 
   return (
-    <div className="flex flex-col gap-2.5 px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
+    <div className="px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
       {toastMsg && (
-        <div className="wf-panel !border-[#1fc3b3] bg-[#1fc3b3]/15 px-3 py-2 text-center text-xs font-black text-[#14998c]">
-          {toastMsg}
+        <div className="pointer-events-none sticky top-2 z-30 h-0 overflow-visible">
+          <NoticeBar tone="success" variant="floating" onDismiss={() => setToastMsg(null)}>
+            {toastMsg}
+          </NoticeBar>
         </div>
       )}
 
-      <div className="wf-panel space-y-2 p-2.5">
+      <div className="flex flex-col gap-2.5">
+        <div className="wf-panel space-y-2 p-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-sm font-black text-[var(--wf-ink)]">冒险成就</span>
@@ -411,6 +414,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
             </div>
           );
         })}
+      </div>
       </div>
     </div>
   );

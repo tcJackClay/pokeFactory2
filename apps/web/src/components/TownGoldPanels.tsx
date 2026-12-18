@@ -19,7 +19,7 @@ import { BookOpen, CheckCircle2, Egg, Gift, Radio, ShoppingBag, Sparkles } from 
 import { ItemSprite } from './ItemSprite';
 import type { CultivationTab } from './PartnerCultivationSheet';
 import { PokemonSprite } from './PokemonSprite';
-import { WfSegment } from './WfUi';
+import { NoticeBar, WfSegment, type NoticeTone } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
 
@@ -53,7 +53,7 @@ export function TownMoveDojoPanel({
   const [selectedUid, setSelectedUid] = useState(defaultUid);
   const [slotIdx, setSlotIdx] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
   const [legalMoves, setLegalMoves] = useState<LegalDojoMove[]>([]);
   const [loadingMoves, setLoadingMoves] = useState(false);
 
@@ -108,12 +108,12 @@ export function TownMoveDojoPanel({
       });
       const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
-        setNotice(data.error || '教学失败');
+        setNotice({ text: data.error || '教学失败', tone: 'error' });
         return;
       }
       battleAudio.playHeal();
       onProfileUpdated(data.profile);
-      setNotice(`已定制起手招式「${getMoveZh(moveId, moveId)}」（下次出发直接生效）`);
+      setNotice({ text: `已定制起手招式「${getMoveZh(moveId, moveId)}」（下次出发直接生效）`, tone: 'success' });
     } finally {
       setBusy(false);
     }
@@ -135,12 +135,15 @@ export function TownMoveDojoPanel({
         error?: string;
       };
       if (!res.ok || !data.profile) {
-        setNotice(data.error || '领取失败');
+        setNotice({ text: data.error || '领取失败', tone: 'error' });
         return;
       }
       battleAudio.playCaptureSuccess();
       onProfileUpdated(data.profile);
-      setNotice(`球哥赠予「${data.awardedBall?.nameZh ?? '精灵球'} ×1」（已入局外背包，每局自动携带！）`);
+      setNotice({
+        text: `球哥赠予「${data.awardedBall?.nameZh ?? '精灵球'} ×1」（已入局外背包，每局自动携带！）`,
+        tone: 'success',
+      });
     } finally {
       setBusy(false);
     }
@@ -192,9 +195,9 @@ export function TownMoveDojoPanel({
           </div>
 
       {notice && (
-        <div className="rounded-lg bg-[#1fc3b3]/15 px-2.5 py-1 text-[10.5px] font-black text-[#128a7e]">
-          {notice}
-        </div>
+        <NoticeBar tone={notice.tone} variant="inline">
+          {notice.text}
+        </NoticeBar>
       )}
 
       <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto pb-0.5">
@@ -335,7 +338,7 @@ export function TownPreRunSuppliesPanel({
   onOpenCultivate,
 }: TownPreRunSuppliesPanelProps) {
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
   const [tab, setTab] = useState<'shop' | 'bag'>('shop');
   const [buyQty, setBuyQty] = useState<1 | 5>(1);
   const [section, setSection] = useState<'general' | 'balls' | 'tms' | 'enhancers' | 'held' | 'rare_mastery' | 'bank'>('general');
@@ -386,12 +389,12 @@ export function TownPreRunSuppliesPanel({
         error?: string;
       };
       if (!res.ok || !data.profile) {
-        setNotice(data.error || '购买失败');
+        setNotice({ text: data.error || '购买失败', tone: 'error' });
         return;
       }
       battleAudio.playCaptureSuccess();
       onProfileUpdated(data.profile);
-      setNotice(`已存入局外背包 ×${data.boughtQty ?? qty}（局后无损恢复）`);
+      setNotice({ text: `已存入局外背包 ×${data.boughtQty ?? qty}（局后无损恢复）`, tone: 'success' });
     } finally {
       setBusy(false);
     }
@@ -437,9 +440,9 @@ export function TownPreRunSuppliesPanel({
       />
 
       {notice && (
-        <div className="rounded-lg bg-[#1fc3b3]/15 px-2.5 py-1 text-[10.5px] font-black text-[#128a7e]">
-          {notice}
-        </div>
+        <NoticeBar tone={notice.tone} variant="inline">
+          {notice.text}
+        </NoticeBar>
       )}
 
       {tab === 'shop' ? (
@@ -729,7 +732,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
   const [selectedUid, setSelectedUid] = useState(defaultUid);
   const [eggQuery, setEggQuery] = useState('');
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
 
   const activeMon = pcMons.find((m) => m.uid === selectedUid) ?? pcMons[0];
   const charges = profile.daycareGrowthCharges ?? 0;
@@ -802,13 +805,13 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
         error?: string;
       };
       if (!res.ok || !data.profile) {
-        setNotice(data.error || '特训失败');
+        setNotice({ text: data.error || '特训失败', tone: 'error' });
         return;
       }
       battleAudio.playHeal();
       onProfileUpdated(data.profile);
       const sLabel = STAT_LABELS.find((s) => s.key === data.boostedStat)?.label ?? '';
-      setNotice(`${getSpeciesZh(activeMon.speciesId, activeMon.name)} ${sLabel} +2 IV！`);
+      setNotice({ text: `${getSpeciesZh(activeMon.speciesId, activeMon.name)} ${sLabel} +2 IV！`, tone: 'success' });
     } finally {
       setBusy(false);
     }
@@ -826,12 +829,12 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
       });
       const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
-        setNotice(data.error || '委托失败');
+        setNotice({ text: data.error || '委托失败', tone: 'error' });
         return;
       }
       battleAudio.playCaptureSuccess();
       onProfileUpdated(data.profile);
-      setNotice('已委托寻蛋，在冒险中击败 3 位道馆主后即可孵化 3V！');
+      setNotice({ text: '已委托寻蛋，在冒险中击败 3 位道馆主后即可孵化 3V！', tone: 'success' });
     } finally {
       setBusy(false);
     }
@@ -853,17 +856,18 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
         error?: string;
       };
       if (!res.ok || !data.profile) {
-        setNotice(data.error || '孵化失败');
+        setNotice({ text: data.error || '孵化失败', tone: 'error' });
         return;
       }
       battleAudio.playCaptureSuccess();
       onProfileUpdated(data.profile);
       const hm = data.hatchedMon;
-      setNotice(
-        hm
+      setNotice({
+        text: hm
           ? `孵化出 ${hm.shiny ? '★' : ''}${getSpeciesZh(hm.speciesId, hm.name)}（保底 3V），已入电脑！`
-          : '孵化成功，已入电脑！'
-      );
+          : '孵化成功，已入电脑！',
+        tone: 'success',
+      });
     } finally {
       setBusy(false);
     }
@@ -872,9 +876,9 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
   return (
     <div className="flex flex-col gap-2.5">
       {notice && (
-        <div className="rounded-lg bg-[#1fc3b3]/15 px-2.5 py-1 text-[10.5px] font-black text-[#128a7e]">
-          {notice}
-        </div>
+        <NoticeBar tone={notice.tone} variant="inline">
+          {notice.text}
+        </NoticeBar>
       )}
 
       {/* 1. Daycare Free Growth Sync */}
@@ -1039,7 +1043,7 @@ interface TownUniqueLabPanelProps {
 
 export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabPanelProps) {
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
   const activeIds = profile.activeUniqueSignalIds ?? [];
 
   const handleToggle = async (signalId: string) => {
@@ -1054,7 +1058,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
       });
       const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
-        setNotice(data.error || '切换失败');
+        setNotice({ text: data.error || '切换失败', tone: 'error' });
         return;
       }
       battleAudio.playHeal();
@@ -1077,9 +1081,9 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
       </div>
 
       {notice && (
-        <div className="rounded-lg bg-rose-500/12 px-2.5 py-1 text-[10.5px] font-black text-rose-600">
-          {notice}
-        </div>
+        <NoticeBar tone={notice.tone} variant="inline">
+          {notice.text}
+        </NoticeBar>
       )}
 
       <div className="max-h-52 divide-y divide-[var(--wf-border-card)] overflow-y-auto">

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Lock } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, Lock, X } from 'lucide-react';
 import type { NavTab } from '../layouts/MobileViewportShell';
 
 export type WfBannerTone = 'mint' | 'gold' | 'rose' | 'indigo';
@@ -248,4 +248,85 @@ export function WfNavIcon({ id, active }: { id: NavTab; active: boolean }) {
         </svg>
       );
   }
+}
+
+export type NoticeTone = 'success' | 'warning' | 'error' | 'info';
+
+export interface NoticeBarProps {
+  tone?: NoticeTone;
+  variant?: 'floating' | 'inline';
+  icon?: ReactNode;
+  children: ReactNode;
+  action?: ReactNode;
+  onDismiss?: () => void;
+  className?: string;
+}
+
+const NOTICE_FLOATING_TONE: Record<NoticeTone, string> = {
+  success: '!border-[#1fc3b3] text-[#0f766e]',
+  warning: '!border-[#f59e0b] text-[#b45309]',
+  error: '!border-[#fb7185] text-[#be123c]',
+  info: '!border-[#38bdf8] text-[#0369a1]',
+};
+
+const NOTICE_INLINE_TONE: Record<NoticeTone, string> = {
+  success: 'bg-[#1fc3b3]/15 text-[#0f766e]',
+  warning: 'bg-[#f59e0b]/15 text-[#b45309]',
+  error: 'bg-rose-500/15 text-[#be123c]',
+  info: 'bg-sky-500/15 text-[#0369a1]',
+};
+
+function DefaultNoticeIcon({ tone }: { tone: NoticeTone }) {
+  switch (tone) {
+    case 'success':
+      return <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />;
+    case 'warning':
+      return <AlertTriangle className="h-3.5 w-3.5 shrink-0" />;
+    case 'error':
+      return <AlertCircle className="h-3.5 w-3.5 shrink-0" />;
+    case 'info':
+      return <Info className="h-3.5 w-3.5 shrink-0" />;
+  }
+}
+
+/**
+ * Compact unified notification bar across the app (floating toasts & inline alerts).
+ */
+export function NoticeBar({
+  tone = 'info',
+  variant = 'inline',
+  icon,
+  children,
+  action,
+  onDismiss,
+  className = '',
+}: NoticeBarProps) {
+  const baseCls =
+    variant === 'floating'
+      ? `wf-panel pointer-events-auto flex items-center justify-between gap-2 !rounded-xl px-2.5 py-1.5 text-[11px] font-black shadow-lg ${NOTICE_FLOATING_TONE[tone]}`
+      : `flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[11px] font-black ${NOTICE_INLINE_TONE[tone]}`;
+
+  return (
+    <div role={tone === 'error' ? 'alert' : 'status'} className={`${baseCls} ${className}`}>
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        {icon ?? <DefaultNoticeIcon tone={tone} />}
+        <span className="min-w-0 leading-snug">{children}</span>
+      </div>
+      {(action || onDismiss) && (
+        <div className="flex shrink-0 items-center gap-1">
+          {action}
+          {onDismiss && (
+            <button
+              type="button"
+              onClick={onDismiss}
+              aria-label="关闭提示"
+              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md opacity-70 transition hover:opacity-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }

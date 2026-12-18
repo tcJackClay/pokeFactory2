@@ -15,7 +15,7 @@ import { BookOpen, Package, PhoneCall, Trash2, X } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
-import { WfSegment } from './WfUi';
+import { NoticeBar, WfSegment, type NoticeTone } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
 
@@ -51,7 +51,7 @@ export function ReststopServicesModal({
 
   const [tab, setTab] = useState<'tutor' | 'phone' | 'courier'>(availableTabs[0]?.id ?? 'tutor');
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ text: string; tone: NoticeTone } | null>(null);
 
   // Daycare Phone state
   const [replaceUid, setReplaceUid] = useState<string>('');
@@ -170,12 +170,12 @@ export function ReststopServicesModal({
       });
       const data = (await res.json()) as { run?: RunState; error?: string };
       if (!res.ok || !data.run) {
-        setFeedback(data.error || '呼叫培育屋失败');
+        setFeedback({ text: data.error || '呼叫培育屋失败', tone: 'error' });
         return;
       }
       battleAudio.playCaptureSuccess();
       onRunUpdated(data.run);
-      setFeedback(`已召唤 ${getSpeciesZh(speciesId, speciesId)}`);
+      setFeedback({ text: `已召唤 ${getSpeciesZh(speciesId, speciesId)}`, tone: 'success' });
     } finally {
       setBusy(false);
     }
@@ -198,12 +198,12 @@ export function ReststopServicesModal({
       });
       const data = (await res.json()) as { run?: RunState; error?: string };
       if (!res.ok || !data.run) {
-        setFeedback(data.error || '教学失败');
+        setFeedback({ text: data.error || '教学失败', tone: 'error' });
         return;
       }
       battleAudio.playHeal();
       onRunUpdated(data.run);
-      setFeedback(`已学会「${getMoveZh(moveId, moveId)}」`);
+      setFeedback({ text: `已学会「${getMoveZh(moveId, moveId)}」`, tone: 'success' });
     } finally {
       setBusy(false);
     }
@@ -221,11 +221,11 @@ export function ReststopServicesModal({
       });
       const data = (await res.json()) as { run?: RunState; error?: string };
       if (!res.ok || !data.run) {
-        setFeedback(data.error || '忘招失败');
+        setFeedback({ text: data.error || '忘招失败', tone: 'error' });
         return;
       }
       onRunUpdated(data.run);
-      setFeedback('已遗忘该招式');
+      setFeedback({ text: '已遗忘该招式', tone: 'success' });
     } finally {
       setBusy(false);
     }
@@ -243,12 +243,12 @@ export function ReststopServicesModal({
       });
       const data = (await res.json()) as { run?: RunState; order?: { nameZh: string }; error?: string };
       if (!res.ok || !data.run) {
-        setFeedback(data.error || '下单失败');
+        setFeedback({ text: data.error || '下单失败', tone: 'error' });
         return;
       }
       battleAudio.playCaptureSuccess();
       onRunUpdated(data.run);
-      setFeedback(`已订购「${data.order?.nameZh ?? itemKey}」，下个休息站自动签收！`);
+      setFeedback({ text: `已订购「${data.order?.nameZh ?? itemKey}」，下个休息站自动签收！`, tone: 'success' });
     } finally {
       setBusy(false);
     }
@@ -291,9 +291,9 @@ export function ReststopServicesModal({
         )}
 
         {feedback && (
-          <div className="mb-2 shrink-0 rounded-xl bg-[#1fc3b3]/15 px-3 py-1.5 text-xs font-black text-[var(--wf-mint-dark)]">
-            {feedback}
-          </div>
+          <NoticeBar tone={feedback.tone} variant="inline" className="mb-2 shrink-0">
+            {feedback.text}
+          </NoticeBar>
         )}
 
         {tab === 'phone' && (

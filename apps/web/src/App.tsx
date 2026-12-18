@@ -9,6 +9,7 @@ import type {
 import { Trophy } from 'lucide-react';
 import { MobileViewportShell, type NavTab, type TopBarMeta } from './layouts/MobileViewportShell';
 import { UpdateBanner } from './components/UpdateBanner';
+import { NoticeBar } from './components/WfUi';
 import { AdventureMapPage } from './pages/AdventureMapPage';
 import { BattleSandboxPage } from './pages/BattleSandboxPage';
 import { PcBoxPage } from './pages/PcBoxPage';
@@ -246,26 +247,20 @@ export default function App() {
       onResetProfile={handleResetProfile}
       settingsExtra={settingsExtraNode}
     >
-      {/* Non-intrusive Production Update Banner */}
-      <UpdateBanner hasActiveToast={Boolean(activeToast)} />
-
-      {/* Global Achievement Unlock Toast */}
-      {activeToast && (
-        <div className="pointer-events-none absolute inset-x-3 top-3 z-40">
-          <div className="wf-banner wf-banner-gold flex items-center gap-2.5 p-2.5 shadow-xl">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/25 text-white">
-              <Trophy className="h-5 w-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-[10px] font-black tracking-wider text-white/90">成就解锁！</div>
-              <div className="truncate text-xs font-black text-white">{activeToast.nameZh}</div>
-              <div className="text-[10px] font-bold text-white/90">
-                前往「成就」领取 ₽{activeToast.rewardMoney} + ◈{activeToast.rewardSupplies}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Unified Floating Global Notification Stack */}
+      <div className="pointer-events-none absolute inset-x-3 top-2 z-40 flex flex-col gap-1.5">
+        {activeToast && (
+          <NoticeBar
+            tone="warning"
+            variant="floating"
+            icon={<Trophy className="h-3.5 w-3.5 shrink-0 text-[#d97706]" />}
+            onDismiss={() => setToastQueue((prev) => prev.slice(1))}
+          >
+            解锁「{activeToast.nameZh}」· +₽{activeToast.rewardMoney} ◈{activeToast.rewardSupplies}
+          </NoticeBar>
+        )}
+        <UpdateBanner />
+      </div>
 
       {/* Keep AdventureMapPage mounted across tab switches so active battles are never lost */}
       <div className={!sandboxOpen && activeTab === 'adventure' ? 'h-full' : 'hidden'}>

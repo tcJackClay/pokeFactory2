@@ -7,6 +7,7 @@ import { Bell, BellOff, BookOpen, Sparkles, X } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
+import { NoticeBar } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
 
@@ -178,15 +179,13 @@ export function PartyEvolutionModal({
         </p>
 
         {feedback && (
-          <div
-            className={`mb-2 shrink-0 rounded-xl px-3 py-1.5 text-xs font-black ${
-              feedback.tone === 'ok'
-                ? 'bg-[#1fc3b3]/15 text-[#128a7e]'
-                : 'bg-rose-500/15 text-[#be123c]'
-            }`}
+          <NoticeBar
+            tone={feedback.tone === 'ok' ? 'success' : 'error'}
+            variant="inline"
+            className="mb-2 shrink-0"
           >
             {feedback.text}
-          </div>
+          </NoticeBar>
         )}
 
         <div className="min-h-0 flex-1 divide-y divide-[var(--wf-border-card)] overflow-y-auto pr-0.5">

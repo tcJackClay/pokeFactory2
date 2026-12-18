@@ -18,6 +18,7 @@ import { Coins } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
 import type { CultivationTab } from './PartnerCultivationSheet';
 import { PokemonSprite } from './PokemonSprite';
+import { NoticeBar, type NoticeTone } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
 
@@ -64,7 +65,7 @@ export function TownBakeryPanel({
     '';
   const [selectedUid, setSelectedUid] = useState<string>(defaultMonUid);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
 
   const activeMon = pcMons.find((m) => m.uid === selectedUid) ?? pcMons[0];
   const activeDex = activeMon ? getDexSpeciesById(activeMon.speciesId) : null;
@@ -86,18 +87,19 @@ export function TownBakeryPanel({
       });
       const data = (await res.json()) as { ok?: boolean; profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
-        setNotice(data.error || '烘焙失败');
+        setNotice({ text: data.error || '烘焙失败', tone: 'error' });
         return;
       }
       battleAudio.playHeal();
       onProfileUpdated(data.profile);
       const statLabel = STAT_ROWS.find((r) => r.key === stat)?.label ?? stat;
       const tMeta = BAKERY_TREATS_CATALOG.find((t) => t.id === treatId);
-      setNotice(
-        `${getSpeciesZh(activeMon.speciesId, activeMon.name)} ${statLabel} ${
+      setNotice({
+        text: `${getSpeciesZh(activeMon.speciesId, activeMon.name)} ${statLabel} ${
           (tMeta?.deltaIv ?? 0) > 0 ? `+${tMeta?.deltaIv}` : tMeta?.deltaIv
-        } IV！`
-      );
+        } IV！`,
+        tone: 'success',
+      });
     } finally {
       setBusy(false);
     }
@@ -115,12 +117,12 @@ export function TownBakeryPanel({
       });
       const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
-        setNotice(data.error || '购买失败');
+        setNotice({ text: data.error || '购买失败', tone: 'error' });
         return;
       }
       battleAudio.playHeal();
       onProfileUpdated(data.profile);
-      setNotice('已购入 3 颗培育树果入仓！');
+      setNotice({ text: '已购入 3 颗培育树果入仓！', tone: 'success' });
     } finally {
       setBusy(false);
     }
@@ -138,18 +140,20 @@ export function TownBakeryPanel({
       });
       const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
-        setNotice(data.error || '培养失败');
+        setNotice({ text: data.error || '培养失败', tone: 'error' });
         return;
       }
       battleAudio.playCaptureSuccess();
       onProfileUpdated(data.profile);
-      setNotice(
-        action === 'mint' && nature
-          ? `已修改性格为「${getNatureZh(nature)}」`
-          : action === 'patch'
-            ? '已觉醒隐藏特性（梦特）！'
-            : '已切换普通特性！'
-      );
+      setNotice({
+        text:
+          action === 'mint' && nature
+            ? `已修改性格为「${getNatureZh(nature)}」`
+            : action === 'patch'
+              ? '已觉醒隐藏特性（梦特）！'
+              : '已切换普通特性！',
+        tone: 'success',
+      });
     } finally {
       setBusy(false);
     }
@@ -172,12 +176,12 @@ export function TownBakeryPanel({
         error?: string;
       };
       if (!res.ok || !data.profile) {
-        setNotice(data.error || '兑换失败');
+        setNotice({ text: data.error || '兑换失败', tone: 'error' });
         return;
       }
       battleAudio.playCaptureSuccess();
       onProfileUpdated(data.profile);
-      setNotice(`已兑换 ◈${data.exchanged} → +₽${data.goldGain?.toLocaleString()}`);
+      setNotice({ text: `已兑换 ◈${data.exchanged} → +₽${data.goldGain?.toLocaleString()}`, tone: 'success' });
     } finally {
       setBusy(false);
     }
@@ -198,16 +202,18 @@ export function TownBakeryPanel({
       });
       const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
-        setNotice(data.error || '购入失败');
+        setNotice({ text: data.error || '购入失败', tone: 'error' });
         return;
       }
       battleAudio.playCaptureSuccess();
       onProfileUpdated(data.profile);
-      setNotice(
-        size === 'large'
-          ? '已购入大硬币盒（每局出发自动 +₽10,000）'
-          : '已购入小硬币盒（每局出发自动 +₽1,000）'
-      );
+      setNotice({
+        text:
+          size === 'large'
+            ? '已购入大硬币盒（每局出发自动 +₽10,000）'
+            : '已购入小硬币盒（每局出发自动 +₽1,000）',
+        tone: 'success',
+      });
     } finally {
       setBusy(false);
     }
@@ -253,9 +259,9 @@ export function TownBakeryPanel({
       </div>
 
       {notice && (
-        <div className="rounded-lg bg-[#1fc3b3]/15 px-2.5 py-1 text-[10.5px] font-black text-[#128a7e]">
-          {notice}
-        </div>
+        <NoticeBar tone={notice.tone} variant="inline">
+          {notice.text}
+        </NoticeBar>
       )}
 
       {/* Shared PC Pokémon Selector for Bakery & Mint/Ability Shop */}

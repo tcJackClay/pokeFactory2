@@ -48,7 +48,7 @@ import {
 } from 'lucide-react';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { TrainerAvatar } from '../components/TrainerAvatar';
-import { WfSegment } from '../components/WfUi';
+import { NoticeBar, WfSegment } from '../components/WfUi';
 import { apiFetch } from '../utils/basePath';
 
 interface ProfilePageProps {
@@ -527,14 +527,17 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
   })();
 
   return (
-    <div className="flex flex-col gap-3 px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
+    <div className="px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
       {actionNotice && (
-        <div className="wf-panel !border-[#1fc3b3] bg-[#1fc3b3]/15 px-3 py-1.5 text-center text-xs font-black text-[#14998c]">
-          {actionNotice}
+        <div className="pointer-events-none sticky top-2 z-30 h-0 overflow-visible">
+          <NoticeBar tone="success" variant="floating" onDismiss={() => setActionNotice(null)}>
+            {actionNotice}
+          </NoticeBar>
         </div>
       )}
 
-      {/* Slim Trainer Card */}
+      <div className="flex flex-col gap-3">
+        {/* Slim Trainer Card */}
       <section
         className={`wf-panel relative overflow-hidden p-3.5 ${equippedFrame.borderClass} ${equippedFrame.surfaceTintClass}`}
       >
@@ -1586,6 +1589,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
           <p className="mt-1.5 text-center text-[11px] font-black text-[#14998c]">{importMsg}</p>
         )}
       </section>
+      </div>
     </div>
   );
 }

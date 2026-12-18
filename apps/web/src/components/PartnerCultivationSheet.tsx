@@ -25,7 +25,7 @@ import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { TypeBadge } from './TypeBadge';
-import { WfSegment } from './WfUi';
+import { NoticeBar, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
 
@@ -709,15 +709,9 @@ export function PartnerCultivationSheet({
 
         {/* Inline Feedback Toast */}
         {notice && (
-          <div
-            className={`mt-2 rounded-lg px-2.5 py-1 text-center text-[11px] font-black ${
-              notice.tone === 'ok'
-                ? 'bg-[#1fc3b3]/15 text-[#128a7e]'
-                : 'bg-rose-500/15 text-[#be123c]'
-            }`}
-          >
+          <NoticeBar tone={notice.tone === 'ok' ? 'success' : 'error'} variant="inline" className="mt-2">
             {notice.text}
-          </div>
+          </NoticeBar>
         )}
 
         {/* Scrollable Tab Body */}

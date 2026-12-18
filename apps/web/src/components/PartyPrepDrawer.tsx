@@ -41,7 +41,7 @@ import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { TypeBadge } from './TypeBadge';
-import { WfSegment } from './WfUi';
+import { NoticeBar, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
 
@@ -800,15 +800,9 @@ export function PartyPrepDrawer({
         </div>
 
         {msg && (
-          <div
-            className={`mt-2 rounded-lg px-2.5 py-1 text-center text-[11px] font-black ${
-              msg.tone === 'ok'
-                ? 'bg-[#1fc3b3]/15 text-[#128a7e]'
-                : 'bg-rose-500/15 text-[#be123c]'
-            }`}
-          >
+          <NoticeBar tone={msg.tone === 'ok' ? 'success' : 'error'} variant="inline" className="mt-2">
             {msg.text}
-          </div>
+          </NoticeBar>
         )}
 
         {/* 5. Scrollable Tab Content */}

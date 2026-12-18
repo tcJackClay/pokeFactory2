@@ -104,7 +104,7 @@ import { ShinyBadge, ShinyIcon } from '../components/ShinyIcon';
 import { TrainerAvatar } from '../components/TrainerAvatar';
 import { TypeBadge } from '../components/TypeBadge';
 import { VictoryLapArena } from '../components/VictoryLapArena';
-import { WfBanner, WfSegment } from '../components/WfUi';
+import { NoticeBar, WfBanner, WfSegment } from '../components/WfUi';
 import type { TopBarMeta } from '../layouts/MobileViewportShell';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
@@ -1390,9 +1390,9 @@ export function AdventureMapPage({
             </div>
 
             {syncNotice && (
-              <div className="rounded-xl bg-[#1fc3b3]/15 px-3 py-1.5 text-center text-xs font-black text-[#128a7e]">
+              <NoticeBar tone="success" variant="inline">
                 {syncNotice}
-              </div>
+              </NoticeBar>
             )}
 
             {/* Quick Manual Evolution & Pending Move Strip after Level Sync */}
@@ -1784,9 +1784,9 @@ export function AdventureMapPage({
               </button>
             </div>
             {syncNotice && (
-              <div className="rounded-xl bg-[#1fc3b3]/15 px-3 py-1.5 text-center text-xs font-black text-[#128a7e]">
+              <NoticeBar tone="success" variant="inline">
                 {syncNotice}
-              </div>
+              </NoticeBar>
             )}
           </div>
 
@@ -2498,9 +2498,9 @@ export function AdventureMapPage({
             </div>
 
             {launchError && (
-              <div className="wf-panel !border-[#fb7185] px-3 py-2 text-xs font-bold text-[#be123c]">
+              <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
                 {launchError}
-              </div>
+              </NoticeBar>
             )}
 
             {isPlaying && (
@@ -3691,9 +3691,9 @@ export function AdventureMapPage({
           </div>
 
           {launchError && (
-            <div className="wf-panel !border-[#fb7185] px-3 py-2 text-xs font-bold text-[#be123c]">
+            <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
               {launchError}
-            </div>
+            </NoticeBar>
           )}
 
           {/* Conditional 1-Line Quick Berry Harvest Strip (Visible ONLY when ripe berries await collection) */}
@@ -4849,19 +4849,17 @@ export function AdventureMapPage({
   return (
     <div key="view-map" className="relative h-full">
       {(battleSimToast || syncNotice) && (
-        <div className="pointer-events-auto absolute inset-x-3 top-2 z-30 flex items-center justify-between gap-2 rounded-2xl border-2 border-[#f59e0b] bg-[var(--wf-bg-panel)] px-3 py-2 text-xs font-black text-[var(--wf-ink)] shadow-lg">
-          <span className="truncate">{battleSimToast || syncNotice}</span>
-          <button
-            type="button"
-            onClick={() => {
+        <div className="pointer-events-none absolute inset-x-3 top-2 z-30">
+          <NoticeBar
+            tone="warning"
+            variant="floating"
+            onDismiss={() => {
               setBattleSimToast(null);
               setSyncNotice(null);
             }}
-            className="shrink-0 text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]"
-            aria-label="关闭提示"
           >
-            <X className="h-4 w-4" />
-          </button>
+            {battleSimToast || syncNotice}
+          </NoticeBar>
         </div>
       )}
       <AdventurePathMap
