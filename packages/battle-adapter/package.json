@@ -5,8 +5,8 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "dependencies": {
-    "@pkmn/dex": "^0.10.2",
-    "@pkmn/sim": "^0.1.0-alpha.409",
+    "@pkmn/dex": "^0.11.3",
+    "@pkmn/sim": "^0.11.3",
     "@rogue/assets": "workspace:*",
     "@rogue/shared": "workspace:*"
   },

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Dex } from '../packages/battle-adapter/node_modules/@pkmn/dex/build/index.mjs';
-const SimDex = Dex.forGen(8);
+const SimDex = Dex.forGen(9);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(__dirname, '..');
@@ -67,7 +67,7 @@ function isCanonicalDexSpecies(sp) {
   if (sp.isNonstandard && sp.isNonstandard !== 'Past') return false;
   if (sp.isMega || sp.isPrimal || sp.battleOnly) return false;
   const simSp = SimDex.species.get(sp.id);
-  if (!simSp || !simSp.exists || simSp.num > 898 || sp.forme === 'Hisui' || sp.forme === 'Paldea') return false;
+  if (!simSp || !simSp.exists || simSp.num > 1025) return false;
   return true;
 }
 
@@ -404,7 +404,7 @@ function extractZhDictionary() {
 
 function extractBestGenLevelMoves(learnsetObj) {
   if (!learnsetObj) return [];
-  for (let gen = 8; gen >= 3; gen--) {
+  for (let gen = 9; gen >= 3; gen--) {
     const prefix = `${gen}L`;
     const entries = [];
     for (const [moveId, sources] of Object.entries(learnsetObj)) {
@@ -419,7 +419,7 @@ function extractBestGenLevelMoves(learnsetObj) {
             mv.exists &&
             simMv &&
             simMv.exists &&
-            simMv.gen <= 8 &&
+            simMv.gen <= 9 &&
             !simMv.isZ &&
             !simMv.isMax &&
             (!mv.isNonstandard || mv.isNonstandard === 'Past')
@@ -484,25 +484,37 @@ async function extractLearnsets() {
   return result;
 }
 
-console.log(`Extracting data from ${SOURCE_REPO} (${SOURCE_REF})...`);
+const onlyArg = process.argv.find((a) => a.startsWith('--only='));
+const onlySet = onlyArg
+  ? new Set(onlyArg.slice('--only='.length).split(',').map((s) => s.trim()).filter(Boolean))
+  : null;
+const want = (key) => !onlySet || onlySet.has(key);
 
-const quests = extractQuests();
-const trainers = extractTrainers();
-const pokedexVariants = extractPokedexVariants();
-const zhDict = extractZhDictionary();
-const learnsets = await extractLearnsets();
+console.log(`Extracting data from ${SOURCE_REPO} (${SOURCE_REF})...${onlySet ? ` [only=${[...onlySet].join(',')}]` : ''}`);
 
-fs.writeFileSync(path.join(OUT_DIR, 'quests.json'), JSON.stringify(quests, null, 2), 'utf8');
-fs.writeFileSync(path.join(OUT_DIR, 'trainers.json'), JSON.stringify(trainers, null, 2), 'utf8');
-fs.writeFileSync(path.join(OUT_DIR, 'pokedex_variants.json'), JSON.stringify(pokedexVariants, null, 2), 'utf8');
-fs.writeFileSync(path.join(OUT_DIR, 'zh_dict.json'), JSON.stringify(zhDict), 'utf8');
-fs.writeFileSync(path.join(OUT_DIR, 'learnsets.json'), JSON.stringify(learnsets), 'utf8');
-
+if (want('quests')) {
+  const quests = extractQuests();
+  fs.writeFileSync(path.join(OUT_DIR, 'quests.json'), JSON.stringify(quests, null, 2), 'utf8');
+  console.log(`  quests.json: ${quests.length} entries`);
+}
+if (want('trainers')) {
+  const trainers = extractTrainers();
+  fs.writeFileSync(path.join(OUT_DIR, 'trainers.json'), JSON.stringify(trainers, null, 2), 'utf8');
+  console.log(`  trainers.json: ${trainers.length} entries`);
+}
+if (want('variants')) {
+  const pokedexVariants = extractPokedexVariants();
+  fs.writeFileSync(path.join(OUT_DIR, 'pokedex_variants.json'), JSON.stringify(pokedexVariants, null, 2), 'utf8');
+  console.log(`  pokedex_variants.json: ${pokedexVariants.length} entries (ROGUE_MODERN: ${pokedexVariants[0]?.speciesIds.length}, PALDEA_FULLDLC: ${pokedexVariants.find((v) => v.key === 'POKEDEX_VARIANT_PALDEA_FULLDLC')?.speciesIds.length})`);
+}
+if (want('zh')) {
+  const zhDict = extractZhDictionary();
+  fs.writeFileSync(path.join(OUT_DIR, 'zh_dict.json'), JSON.stringify(zhDict), 'utf8');
+  console.log(`  zh_dict.json: ${Object.keys(zhDict.species).length} species, ${Object.keys(zhDict.moves).length} moves, ${Object.keys(zhDict.abilities).length} abilities`);
+}
+if (want('learnsets')) {
+  const learnsets = await extractLearnsets();
+  fs.writeFileSync(path.join(OUT_DIR, 'learnsets.json'), JSON.stringify(learnsets), 'utf8');
+  console.log(`  learnsets.json: ${Object.keys(learnsets).length} species level-up tables`);
+}
 console.log(`Done!`);
-console.log(`  quests.json: ${quests.length} entries`);
-console.log(`  trainers.json: ${trainers.length} entries`);
-console.log(`  pokedex_variants.json: ${pokedexVariants.length} entries (ROGUE_MODERN species: ${pokedexVariants[0]?.speciesIds.length})`);
-console.log(`  learnsets.json: ${Object.keys(learnsets).length} species level-up tables`);
-console.log(
-  `  zh_dict.json: ${Object.keys(zhDict.species).length} species, ${Object.keys(zhDict.moves).length} moves, ${Object.keys(zhDict.abilities).length} abilities`
-);

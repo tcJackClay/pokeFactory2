@@ -8,6 +8,7 @@ import {
 import { getDexSpeciesById } from '@rogue/battle-adapter';
 import {
   BAKERY_TREATS_CATALOG,
+  FORM_CHANGE_ITEMS_CATALOG,
   getHeldItemMeta,
   getHeldItemZh,
   getMaxStartPartners,
@@ -461,6 +462,33 @@ export function PartnerCultivationSheet({
     }
   };
 
+  const handleChangePartnerForm = async (formItemId: string, targetFormSpeciesId?: string) => {
+    if (busy || !activeMon) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await apiFetch(`/api/profile/${profile.id}/partner/change-form`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          monUid: activeMon.uid,
+          formItemId,
+          ...(targetFormSpeciesId ? { targetFormSpeciesId } : {}),
+        }),
+      });
+      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
+      if (!res.ok || !data.profile) {
+        showMsg('err', data.error || '形态切换失败');
+        return;
+      }
+      battleAudio.playHeal();
+      onProfileUpdated(data.profile);
+      showMsg('ok', '已完成形态切换！');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleSelectRole = async (role: 'starter' | 'partner', speciesId: string) => {
     if (busy) return;
     setBusy(true);
@@ -605,6 +633,60 @@ export function PartnerCultivationSheet({
             ))}
           </div>
         )}
+
+        {/* Optional Out-of-Run Form Changer Bar (Rotom, Deoxys, Shaymin, Genies, Hoopa, Oricorio, Kyurem, Necrozma, Zygarde, Calyrex) */}
+        {(() => {
+          const matchingForm = FORM_CHANGE_ITEMS_CATALOG.find((f) =>
+            f.baseSpeciesIds.includes(activeMon.speciesId)
+          );
+          if (!matchingForm) return null;
+          const canAffordForm = profile.money >= 1500;
+          return (
+            <div className="mt-2 border-t border-[var(--wf-border-card)] pt-2">
+              <div className="mb-1 flex items-center justify-between text-[10.5px] font-black text-[var(--wf-ink-muted)]">
+                <span>形态切换 · {matchingForm.nameZh}</span>
+                <span className="font-pixel-num text-[#128a7e]">₽1,500</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {matchingForm.targetForms.length > 0 ? (
+                  matchingForm.targetForms.map((tf) => {
+                    const isCurrent =
+                      tf.speciesId === activeMon.speciesId &&
+                      !(activeMon.speciesId.startsWith('zygarde') && activeMon.ability === 'Power Construct');
+                    const isCurrentPc =
+                      tf.speciesId === `${activeMon.speciesId}:pc` &&
+                      activeMon.ability === 'Power Construct';
+                    const activeForm = isCurrent || isCurrentPc;
+                    return (
+                      <button
+                        key={tf.speciesId}
+                        type="button"
+                        disabled={busy || activeForm || !canAffordForm}
+                        onClick={() => handleChangePartnerForm(matchingForm.id, tf.speciesId)}
+                        className={`wf-btn h-7 !rounded-lg px-2 text-[10.5px] font-black ${
+                          activeForm ? 'wf-btn-emerald' : canAffordForm ? 'wf-btn-cyan' : 'wf-btn-slate'
+                        }`}
+                      >
+                        {activeForm ? `✓ ${tf.labelZh}` : tf.labelZh}
+                      </button>
+                    );
+                  })
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy || !canAffordForm}
+                    onClick={() => handleChangePartnerForm(matchingForm.id)}
+                    className={`wf-btn h-7 !rounded-lg px-2.5 text-[10.5px] font-black ${
+                      canAffordForm ? 'wf-btn-cyan' : 'wf-btn-slate'
+                    }`}
+                  >
+                    切换化身 / 灵兽形态
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* 4-Tab Unified Cultivation Bar */}
         <div className="mt-2.5">

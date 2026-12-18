@@ -29,6 +29,7 @@ export const TYPE_ZH: Record<string, string> = {
   Dark: '恶',
   Steel: '钢',
   Fairy: '妖精',
+  Stellar: '星晶',
 };
 
 export const CATEGORY_ZH: Record<string, string> = {
@@ -115,14 +116,78 @@ export function getTerrainZh(terrainId: string): string {
 
 export function getSpeciesZh(speciesIdOrName: string, fallback?: string): string {
   const key = normId(speciesIdOrName);
-  if (zhDict.species[key]) return zhDict.species[key];
-  // Fallback for regional/mega suffixes by checking base species prefix
-  for (const suffix of ['megax', 'megay', 'mega', 'alola', 'galar', 'hisui', 'paldea', 'gmax']) {
-    if (key.endsWith(suffix)) {
+
+  // Explicit form suffixes with clear Chinese labels so regional/mega/legendary forms are visually distinct
+  // (applied whenever zhDict lacks a distinct form-specific label, e.g. GBA headers storing "快龙" for dragonitemega)
+  const suffixLabels: Array<[string, string, 'prefix' | 'suffix']> = [
+    ['megax', '超级', 'prefix'],
+    ['megay', '超级', 'prefix'],
+    ['mega', '超级', 'prefix'],
+    ['primal', '原始', 'prefix'],
+    ['gmax', '超极巨', 'prefix'],
+    ['alola', '阿罗拉·', 'prefix'],
+    ['galar', '伽勒尔·', 'prefix'],
+    ['hisui', '洗翠·', 'prefix'],
+    ['paldeacombat', '帕底亚斗战·', 'prefix'],
+    ['paldeablaze', '帕底亚火炽·', 'prefix'],
+    ['paldeaaqua', '帕底亚水澜·', 'prefix'],
+    ['paldea', '帕底亚·', 'prefix'],
+    ['origin', '·起源', 'suffix'],
+    ['therian', '·灵兽', 'suffix'],
+    ['unbound', '·解放', 'suffix'],
+    ['crowned', '·王形态', 'suffix'],
+    ['rapidstrike', '·连击流', 'suffix'],
+    ['ice', '·骑白马', 'suffix'],
+    ['shadow', '·骑黑马', 'suffix'],
+    ['black', '·暗黑', 'suffix'],
+    ['white', '·焰白', 'suffix'],
+    ['duskmane', '·黄昏之鬃', 'suffix'],
+    ['dawnwings', '·拂晓之翼', 'suffix'],
+    ['ultra', '·究极', 'suffix'],
+    ['bloodmoon', '·赫月', 'suffix'],
+    ['wellspring', '·水井面具', 'suffix'],
+    ['hearthflame', '·火灶面具', 'suffix'],
+    ['cornerstone', '·础石面具', 'suffix'],
+    ['stellar', '·星晶', 'suffix'],
+    ['terastal', '·太晶', 'suffix'],
+    ['resolute', '·觉悟', 'suffix'],
+    ['10', '·10%', 'suffix'],
+    ['complete', '·完全体', 'suffix'],
+    ['midnight', '·黑夜', 'suffix'],
+    ['dusk', '·黄昏', 'suffix'],
+    ['lowkey', '·低调', 'suffix'],
+    ['heat', '·加热', 'suffix'],
+    ['wash', '·清洗', 'suffix'],
+    ['frost', '·结冰', 'suffix'],
+    ['fan', '·旋转', 'suffix'],
+    ['mow', '·切割', 'suffix'],
+    ['sky', '·天空', 'suffix'],
+    ['attack', '·攻击', 'suffix'],
+    ['defense', '·防御', 'suffix'],
+    ['speed', '·速度', 'suffix'],
+    ['pompom', '·啪滋', 'suffix'],
+    ['pau', '·呼拉', 'suffix'],
+    ['sensu', '·轻盈', 'suffix'],
+    ['sandy', '·砂土', 'suffix'],
+    ['trash', '·垃圾', 'suffix'],
+    ['bluestriped', '·蓝条纹', 'suffix'],
+    ['whitestriped', '·白条纹', 'suffix'],
+    ['f', '♀', 'suffix'],
+  ];
+
+  const exactZh = zhDict.species[key];
+  for (const [suffix, label, pos] of suffixLabels) {
+    if (key.endsWith(suffix) && key.length > suffix.length) {
       const base = key.slice(0, -suffix.length);
-      if (zhDict.species[base]) return zhDict.species[base];
+      const baseZh = zhDict.species[base];
+      if (baseZh && (!exactZh || exactZh === baseZh)) {
+        if (suffix === 'megax') return `超级${baseZh}X`;
+        if (suffix === 'megay') return `超级${baseZh}Y`;
+        return pos === 'prefix' ? `${label}${baseZh}` : `${baseZh}${label}`;
+      }
     }
   }
+  if (exactZh) return exactZh;
   return fallback ?? speciesIdOrName;
 }
 

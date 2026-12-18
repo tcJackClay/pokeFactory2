@@ -383,9 +383,11 @@ export function buildReststopShopItems(
 
   if (mode === 'BATTLE' || mode === 'FULL') {
     // Non-gimmick Legend/Form Held Items (always appear for matching party species without requiring Frontier!)
-    const matchingLegendItems = RARE_FORM_HELD_ITEMS_CATALOG.filter((rf) =>
-      rf.speciesIds.some((sp) => partySpeciesSet.has(sp))
-    ).slice(0, 2);
+    // Deterministically shuffled so all 17 Arceus Plates, 17 Silvally Memories & 4 Genesect Drives rotate cleanly!
+    const matchingLegendItems = deterministicShuffle(
+      RARE_FORM_HELD_ITEMS_CATALOG.filter((rf) => rf.speciesIds.some((sp) => partySpeciesSet.has(sp))),
+      `${seed}-legend-rare`
+    ).slice(0, 4);
     for (const rf of matchingLegendItems) {
       rareShelf.push({
         id: `held_${rf.id}`,

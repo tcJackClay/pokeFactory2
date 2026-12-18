@@ -39,9 +39,49 @@ export function createEncounterRng(seed: string): () => number {
   };
 }
 
+// GBA rogue_pokedex.c:4142-4152: only the 6 Legendary Paradoxes belong in Legendary rooms;
+// regular Area Zero Paradoxes (Great Tusk, Flutter Mane, Iron Valiant, etc.) spawn as endgame wild/den mons.
+const LEGENDARY_PARADOX_IDS = new Set<string>([
+  'walkingwake',
+  'ironleaves',
+  'gougingfire',
+  'ragingbolt',
+  'ironboulder',
+  'ironcrown',
+]);
+
+// Canonical species omitted from specific GBA regional lists that belong in their home generation
+const SUPPLEMENTAL_VARIANT_SPECIES: Record<string, string[]> = {
+  POKEDEX_VARIANT_SINNOH_PL: ['heatran', 'phione', 'arceus', 'wyrdeer', 'enamorus'],
+  POKEDEX_VARIANT_KALOS: ['hoopa', 'volcanion'],
+  POKEDEX_VARIANT_GALAR_FULLDLC: ['enamorus'],
+  POKEDEX_VARIANT_PALDEA_FULLDLC: ['enamorus', 'ursalunabloodmoon'],
+  POKEDEX_VARIANT_ROGUE_MODERN: ['heatran', 'arceus', 'hoopa', 'volcanion', 'enamorus'],
+};
+
+const BATTLE_DISTINCT_ALT_FORMES = new Set<string>([
+  'rockruffdusk',
+  'wormadamsandy',
+  'wormadamtrash',
+  'meowsticf',
+  'indeedeef',
+  'basculegionf',
+  'oinkolognef',
+  'basculinbluestriped',
+  'basculinwhitestriped',
+  'sinisteaantique',
+  'poltchageistartisan',
+  'ursalunabloodmoon',
+]);
+
+function hasLiveBattleEvos(sp: Species): boolean {
+  return Boolean(sp.evos?.some((evoName) => isSimBattleSpecies(evoName)));
+}
+
 export function isLegendaryOrMythicalSpecies(speciesIdOrObj: string | Species): boolean {
   const sp = typeof speciesIdOrObj === 'string' ? Dex.species.get(speciesIdOrObj) : speciesIdOrObj;
   if (!sp || !sp.exists) return false;
+  if (LEGENDARY_PARADOX_IDS.has(sp.id)) return true;
   if (
     Array.isArray(sp.tags) &&
     sp.tags.some(
@@ -49,8 +89,7 @@ export function isLegendaryOrMythicalSpecies(speciesIdOrObj: string | Species): 
         t === 'Restricted Legendary' ||
         t === 'Sub-Legendary' ||
         t === 'Mythical' ||
-        t === 'Ultra Beast' ||
-        t === 'Paradox'
+        t === 'Ultra Beast'
     )
   ) {
     return true;
@@ -59,7 +98,7 @@ export function isLegendaryOrMythicalSpecies(speciesIdOrObj: string | Species): 
   return false;
 }
 
-export function getAllBattleCompatibleSpecies(maxGen = 8): Species[] {
+export function getAllBattleCompatibleSpecies(maxGen = 9): Species[] {
   if (!allBattleSpeciesCache) {
     allBattleSpeciesCache = Dex.species
       .all()
@@ -73,7 +112,7 @@ export function getAllBattleCompatibleSpecies(maxGen = 8): Species[] {
           s.id !== 'shedinja'
       );
   }
-  return maxGen >= 8 ? allBattleSpeciesCache : allBattleSpeciesCache.filter((s) => s.gen <= maxGen);
+  return maxGen >= 9 ? allBattleSpeciesCache : allBattleSpeciesCache.filter((s) => s.gen <= maxGen);
 }
 
 export function getVariantSpeciesPools(variantKey?: string): VariantSpeciesPools {
@@ -81,11 +120,45 @@ export function getVariantSpeciesPools(variantKey?: string): VariantSpeciesPools
   const cached = poolCache.get(variant.key);
   if (cached) return cached;
 
-  const rawSpecies = variant.speciesIds
+  const extraIds = SUPPLEMENTAL_VARIANT_SPECIES[variant.key] ?? [];
+  const mergedIds = Array.from(new Set([...variant.speciesIds, ...extraIds]));
+  const baseSpeciesList = mergedIds
     .map((id) => Dex.species.get(id))
-    .filter((s) => s.exists && isSimBattleSpecies(s.id) && s.id !== 'unown' && s.id !== 'ditto');
+    .filter((s) => s.exists && isSimBattleSpecies(s.id));
 
-  const sourceList = rawSpecies.length >= 20 ? rawSpecies : getAllBattleCompatibleSpecies(Math.min(8, variant.genLimit));
+  // GBA RoguePokedex_IsSpeciesEnabled dynamic regional & battle-distinct alt-form expansion
+  const effectiveGen = Math.min(9, Math.max(variant.genLimit || 9, variant.key === 'POKEDEX_VARIANT_SINNOH_PL' ? 8 : 0));
+  const includedIds = new Set(baseSpeciesList.map((s) => s.id));
+  const baseNames = new Set(baseSpeciesList.map((s) => s.baseSpecies.toLowerCase().replace(/[^a-z0-9]/g, '')));
+  const expandedSpecies: Species[] = [...baseSpeciesList];
+
+  for (const sp of getAllBattleCompatibleSpecies(9)) {
+    if (includedIds.has(sp.id) || !sp.forme) continue;
+    const baseKey = sp.baseSpecies.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const isAlola = sp.forme === 'Alola';
+    const isGalar = sp.forme === 'Galar';
+    const isHisui = sp.forme === 'Hisui';
+    const isPaldea = sp.forme.startsWith('Paldea');
+
+    const allowRegional =
+      (isAlola && variant.genLimit >= 7 && (variant.regionKey === 'ALOLA' || variant.regionKey === 'ROGUE' || baseNames.has(baseKey))) ||
+      (isGalar && variant.genLimit >= 8 && (variant.regionKey === 'GALAR' || variant.regionKey === 'ROGUE' || baseNames.has(baseKey))) ||
+      (isHisui && effectiveGen >= 8 && (variant.regionKey === 'SINNOH' || variant.regionKey === 'PALDEA' || variant.regionKey === 'ROGUE' || baseNames.has(baseKey))) ||
+      (isPaldea && variant.genLimit >= 9 && (variant.regionKey === 'PALDEA' || variant.regionKey === 'ROGUE' || baseNames.has(baseKey)));
+
+    const allowAlt =
+      BATTLE_DISTINCT_ALT_FORMES.has(sp.id) &&
+      sp.gen <= variant.genLimit &&
+      (baseNames.has(baseKey) || (sp.id === 'ursalunabloodmoon' && variant.regionKey === 'PALDEA'));
+
+    if (allowRegional || allowAlt) {
+      includedIds.add(sp.id);
+      expandedSpecies.push(sp);
+    }
+  }
+
+  const sourceList =
+    expandedSpecies.length >= 20 ? expandedSpecies : getAllBattleCompatibleSpecies(Math.min(9, variant.genLimit));
 
   const allRegular: Species[] = [];
   const minorLegends: Species[] = [];
@@ -93,7 +166,10 @@ export function getVariantSpeciesPools(variantKey?: string): VariantSpeciesPools
 
   for (const sp of sourceList) {
     if (isLegendaryOrMythicalSpecies(sp)) {
-      if (sp.bst > 600 || sp.tags?.includes('Restricted Legendary')) {
+      // Keep pre-evo Cosmog/Cosmoem out of Stage 9-11 Box Legendary majorLegends!
+      if (sp.id === 'cosmog' || sp.id === 'cosmoem') {
+        minorLegends.push(sp);
+      } else if (sp.bst > 600 || sp.tags?.includes('Restricted Legendary')) {
         majorLegends.push(sp);
       } else {
         minorLegends.push(sp);
@@ -105,8 +181,8 @@ export function getVariantSpeciesPools(variantKey?: string): VariantSpeciesPools
 
   // Fallback legends from gen-appropriate National Dex if a small regional variant has none
   if (minorLegends.length === 0 || majorLegends.length === 0) {
-    for (const sp of getAllBattleCompatibleSpecies(Math.min(8, variant.genLimit))) {
-      if (!isLegendaryOrMythicalSpecies(sp)) continue;
+    for (const sp of getAllBattleCompatibleSpecies(Math.min(9, variant.genLimit))) {
+      if (!isLegendaryOrMythicalSpecies(sp) || sp.id === 'cosmog' || sp.id === 'cosmoem') continue;
       if (sp.bst > 600 || sp.tags?.includes('Restricted Legendary')) {
         if (majorLegends.length < 12) majorLegends.push(sp);
       } else if (minorLegends.length < 16) {
@@ -116,26 +192,33 @@ export function getVariantSpeciesPools(variantKey?: string): VariantSpeciesPools
   }
 
   const earlyStage = allRegular.filter(
-    (s) => (!s.prevo && Boolean(s.evos?.length) && s.bst <= 385) || (!s.prevo && !s.evos?.length && s.bst <= 415)
+    (s) => (!s.prevo && hasLiveBattleEvos(s) && s.bst <= 385) || (!s.prevo && !hasLiveBattleEvos(s) && s.bst <= 415)
   );
 
+  // Include high-BST base-stage evolvables (Scyther 500, Duraludon 535, Girafarig 455, Stantler 465)
+  // so they NEVER fall through the cracks of all 4 stage pools!
   const midStage = allRegular.filter(
     (s) =>
-      (Boolean(s.prevo) && Boolean(s.evos?.length)) ||
-      (!s.evos?.length && s.bst >= 380 && s.bst <= 495) ||
-      (!s.prevo && s.bst >= 330 && s.bst <= 450)
+      (Boolean(s.prevo) && hasLiveBattleEvos(s)) ||
+      (!hasLiveBattleEvos(s) && s.bst >= 380 && s.bst <= 495) ||
+      (!s.prevo && s.bst >= 330 && s.bst <= 540)
   );
 
-  const lateStage = allRegular.filter((s) => (!s.evos?.length && s.bst >= 445) || (Boolean(s.prevo) && s.bst >= 420));
+  const lateStage = allRegular.filter(
+    (s) =>
+      (!hasLiveBattleEvos(s) && s.bst >= 445) ||
+      (Boolean(s.prevo) && s.bst >= 420) ||
+      (!s.prevo && hasLiveBattleEvos(s) && s.bst >= 450)
+  );
 
-  const endgameStage = allRegular.filter((s) => !s.evos?.length && s.bst >= 485);
+  const endgameStage = allRegular.filter((s) => !hasLiveBattleEvos(s) && s.bst >= 485);
 
-  const wildDenPool = allRegular.filter((s) => s.bst >= 450 || (!s.prevo && Boolean(s.evos?.length) && s.bst >= 300));
+  const wildDenPool = allRegular.filter((s) => s.bst >= 450 || (!s.prevo && hasLiveBattleEvos(s) && s.bst >= 300));
 
   const labAdoptionPool = allRegular.filter(
     (s) =>
       !s.prevo &&
-      Boolean(s.evos?.length) &&
+      hasLiveBattleEvos(s) &&
       s.bst >= 280 &&
       s.bst <= 380 &&
       !s.types.every((t) => t === 'Normal' || t === 'Bug')
@@ -623,9 +706,9 @@ export function generateStarterTriangle(
   const rng = seed ? createEncounterRng(seed) : Math.random;
   const starterShinyRate = shinyResearch ? 0.03 : 0.015;
   const pools = getVariantSpeciesPools(pokedexVariant);
-  // Base-stage, non-legendary, must have at least one evolution (mirrors TransformIntoEggSpecies + AnyActiveEvos)
+  // Base-stage, non-legendary, must have at least one battle-valid evolution (exclude Ditto/Unown)
   const baseEvolvable = pools.allRegular.filter(
-    (s) => !s.prevo && Boolean(s.evos?.length) && !isLegendaryOrMythicalSpecies(s)
+    (s) => !s.prevo && hasLiveBattleEvos(s) && !isLegendaryOrMythicalSpecies(s) && s.id !== 'ditto' && s.id !== 'unown'
   );
   const fallbackPool = baseEvolvable.length >= 9 ? baseEvolvable : pools.allRegular;
 

@@ -125,9 +125,72 @@ export function applyPostTrainerNatureEvGain(mon: RogueMonInstance): number {
 }
 
 export function isSimBattleSpecies(speciesIdOrName: string): boolean {
-  const simSp = SimDex.getSpecies(speciesIdOrName);
+  const simSp = SimDex.species.get(speciesIdOrName);
   if (!simSp || !simSp.exists || simSp.num <= 0) return false;
+  if (simSp.isNonstandard === 'CAP' || simSp.isNonstandard === 'Custom') return false;
   if (simSp.isMega || simSp.isPrimal || simSp.battleOnly) return false;
+  return true;
+}
+
+/**
+ * Maps held-item form-change species to their authentic out-of-battle Showdown species ID
+ * (Giratina-Origin, Dialga-Origin, Palkia-Origin, Ogerpon Masks; note Zacian/Zamazenta Crowned
+ * are native Gen 9 battleOnly switch-in transforms when holding Rusted Sword/Shield).
+ */
+export function resolveHeldItemFormSpecies(speciesId: string, item?: string): string {
+  const sp = speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const it = (item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (sp === 'giratina' || sp === 'giratinaorigin') {
+    return it === 'griseousorb' || it === 'griseouscore' ? 'giratinaorigin' : 'giratina';
+  }
+  if (sp === 'dialga' || sp === 'dialgaorigin') {
+    return it === 'adamantcrystal' ? 'dialgaorigin' : 'dialga';
+  }
+  if (sp === 'palkia' || sp === 'palkiaorigin') {
+    return it === 'lustrousglobe' ? 'palkiaorigin' : 'palkia';
+  }
+  if (
+    sp === 'ogerpon' ||
+    sp === 'ogerponwellspring' ||
+    sp === 'ogerponhearthflame' ||
+    sp === 'ogerponcornerstone'
+  ) {
+    if (it === 'wellspringmask') return 'ogerponwellspring';
+    if (it === 'hearthflamemask') return 'ogerponhearthflame';
+    if (it === 'cornerstonemask') return 'ogerponcornerstone';
+    return 'ogerpon';
+  }
+  return sp;
+}
+
+/**
+ * Synchronizes a RogueMonInstance's species/types/ability/teraType when equipping or unequipping
+ * a form-changing held item (Rusted Sword/Shield, Creation Orbs/Crystals, Ogerpon Masks).
+ */
+export function syncHeldItemFormOnMon(mon: RogueMonInstance): boolean {
+  const nextId = resolveHeldItemFormSpecies(mon.speciesId, mon.item);
+  if (nextId === mon.speciesId.toLowerCase().replace(/[^a-z0-9]/g, '')) return false;
+  const target = Dex.species.get(nextId);
+  if (!target.exists || !isSimBattleSpecies(target.id)) return false;
+
+  const oldMaxHp = mon.maxHp;
+  const newMaxHp = calcMaxHp(target.baseStats.hp, mon.ivs.hp, mon.evs.hp, mon.level);
+  mon.speciesId = target.id;
+  mon.dexNum = target.num;
+  mon.name = target.name;
+  mon.types = [...target.types];
+  mon.ability = target.abilities[0] || mon.ability;
+  mon.abilitySlot = '0';
+  mon.maxHp = newMaxHp;
+  if (mon.currentHp > 0) {
+    const ratio = oldMaxHp > 0 ? mon.currentHp / oldMaxHp : 1;
+    mon.currentHp = Math.max(1, Math.min(newMaxHp, Math.round(newMaxHp * ratio)));
+  }
+  // Fixed Tera types for Ogerpon Mask forms
+  if (target.id === 'ogerpon') mon.teraType = 'Grass';
+  else if (target.id === 'ogerponwellspring') mon.teraType = 'Water';
+  else if (target.id === 'ogerponhearthflame') mon.teraType = 'Fire';
+  else if (target.id === 'ogerponcornerstone') mon.teraType = 'Rock';
   return true;
 }
 
@@ -141,7 +204,7 @@ export function expForLevel(level: number): number {
 }
 
 export function makeMoveSlot(moveNameOrId: string): RogueMoveSlot | null {
-  const simMove = SimDex.getMove(moveNameOrId);
+  const simMove = SimDex.moves.get(moveNameOrId);
   if (!simMove || !simMove.exists || simMove.isZ || simMove.isMax) return null;
   const m = Dex.moves.get(simMove.id);
   const src = m.exists ? m : simMove;
@@ -236,13 +299,13 @@ export function pickDefaultMovesForSpecies(speciesId: string, level: number): Ro
 }
 
 function pickLegalAbility(species: Species, rand: () => number): string {
-  const simSp = SimDex.getSpecies(species.id);
+  const simSp = SimDex.species.get(species.id);
   const abilitiesObj = (simSp.exists ? simSp.abilities : species.abilities) as unknown as Record<string, string | undefined>;
   const regular = [abilitiesObj['0'], abilitiesObj['1']].filter(
-    (ab): ab is string => Boolean(ab && SimDex.getAbility(ab).exists)
+    (ab): ab is string => Boolean(ab && SimDex.abilities.get(ab).exists)
   );
   const hidden = abilitiesObj['H'];
-  const hasValidHidden = Boolean(hidden && !species.unreleasedHidden && SimDex.getAbility(hidden).exists);
+  const hasValidHidden = Boolean(hidden && !species.unreleasedHidden && SimDex.abilities.get(hidden).exists);
 
   if (hasValidHidden && hidden && (regular.length === 0 || rand() < 0.18)) {
     return hidden;
@@ -337,13 +400,24 @@ export function createRogueMon(opts: CreateMonOptions): RogueMonInstance {
     status: '',
     ability,
     nature,
-    item: opts.item && SimDex.getItem(opts.item).exists ? SimDex.getItem(opts.item).name : '',
+    item: opts.item && SimDex.items.get(opts.item).exists ? SimDex.items.get(opts.item).name : '',
     shiny: Boolean(opts.shiny),
     ivs,
     evs,
     moves: moves.length > 0 ? moves : pickDefaultMovesForSpecies('pikachu', opts.level),
     pokeball: opts.pokeball ?? 'poke-ball',
-    teraType: opts.teraType || species.types[0] || 'Normal',
+    teraType:
+      species.id === 'terapagos'
+        ? 'Stellar'
+        : species.id === 'ogerponwellspring'
+          ? 'Water'
+          : species.id === 'ogerponhearthflame'
+            ? 'Fire'
+            : species.id === 'ogerponcornerstone'
+              ? 'Rock'
+              : species.id === 'ogerpon'
+                ? 'Grass'
+                : opts.teraType || species.types[0] || 'Normal',
     ...(opts.gigantamax ? { gigantamax: true } : {}),
     ...(() => {
       const evos = getEligibleEvolutionIds(species.id, opts.level);
@@ -508,17 +582,37 @@ export function getMonRelearnableMoves(mon: RogueMonInstance): RogueMoveSlot[] {
 }
 
 export function toShowdownSet(mon: RogueMonInstance) {
+  const resolvedId = resolveHeldItemFormSpecies(mon.speciesId, mon.item);
+  const resolvedSp = Dex.species.get(resolvedId);
+  const effectiveSpecies = resolvedSp.exists && isSimBattleSpecies(resolvedSp.id) ? resolvedSp.name : mon.name;
+  const effectiveAbility =
+    resolvedId !== mon.speciesId.toLowerCase().replace(/[^a-z0-9]/g, '') && resolvedSp.exists
+      ? resolvedSp.abilities[0] || mon.ability
+      : mon.ability;
+  const effectiveTeraType =
+    resolvedId === 'terapagos'
+      ? 'Stellar'
+      : resolvedId === 'ogerponwellspring'
+        ? 'Water'
+        : resolvedId === 'ogerponhearthflame'
+          ? 'Fire'
+          : resolvedId === 'ogerponcornerstone'
+            ? 'Rock'
+            : resolvedId === 'ogerpon'
+              ? 'Grass'
+              : mon.teraType || mon.types?.[0] || 'Normal';
   return {
     name: mon.name,
-    species: mon.name,
+    species: effectiveSpecies,
     item: mon.item,
-    ability: mon.ability,
+    ability: effectiveAbility,
     moves: mon.moves.map((m) => m.name),
     nature: mon.nature,
     evs: mon.evs,
     ivs: mon.ivs,
     level: mon.level,
     shiny: mon.shiny,
+    teraType: effectiveTeraType,
     ...(mon.gigantamax ? { gigantamax: true } : {}),
   };
 }

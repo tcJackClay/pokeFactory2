@@ -35,13 +35,18 @@ import {
   getEligibleEvolutionIds,
   getItemEvolutionsForMon,
   getMonRelearnableMoves,
+  getSpeciesLineageIds,
   getSpeciesTutorMoves,
   isLegendaryOrMythicalSpecies,
+  isReachableLevelEvolution,
   learnOrReplaceMove,
   makeMoveSlot,
   pickEvilTeamForSeed,
   pickLabAdoptionPair,
   refreshPendingEvolutions,
+  resolveHeldItemFormSpecies,
+  syncHeldItemFormOnMon,
+  syncKeldeoResoluteForm,
 } from '@rogue/battle-adapter';
 import {
   ACHIEVEMENTS_CATALOG,
@@ -320,7 +325,7 @@ function recordSafariIndividual(
   let targetAbility = mon.ability;
   let devolvedFrom: string | undefined;
 
-  if (!opts?.skipDevolve && !isLegend) {
+  if (!opts?.skipDevolve && !opts?.isUniqueVariant && !isLegend) {
     const baseEggId = getBaseEggSpeciesId(mon.speciesId);
     if (baseEggId !== mon.speciesId) {
       const baseDex = getDexSpeciesById(baseEggId);
@@ -1769,6 +1774,18 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | ''; 
       const transferredName = sourceMeta?.showdownName ?? sourceMon.item;
       sourceMon.item = undefined;
       target.item = transferredName;
+      for (const m of [sourceMon, target]) {
+        const nextId = resolveHeldItemFormSpecies(m.speciesId, m.item);
+        if (nextId !== m.speciesId) {
+          const nextSp = getDexSpeciesById(nextId);
+          if (nextSp) {
+            m.speciesId = nextSp.id;
+            m.dexNum = nextSp.num;
+            m.name = nextSp.name;
+            m.ability = nextSp.abilities['0'] || m.ability;
+          }
+        }
+      }
       store.saveProfile(profile);
       return { ok: true, profile, updatedMon: target };
     }
@@ -1800,6 +1817,79 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | ''; 
       hubBag.heldItems[nextMeta.id] -= 1;
       if (hubBag.heldItems[nextMeta.id] <= 0) delete hubBag.heldItems[nextMeta.id];
       target.item = nextMeta.showdownName;
+    }
+
+    const syncedSpeciesId = resolveHeldItemFormSpecies(target.speciesId, target.item);
+    if (syncedSpeciesId !== target.speciesId) {
+      const syncedSp = getDexSpeciesById(syncedSpeciesId);
+      if (syncedSp) {
+        target.speciesId = syncedSp.id;
+        target.dexNum = syncedSp.num;
+        target.name = syncedSp.name;
+        target.ability = syncedSp.abilities['0'] || target.ability;
+      }
+    }
+
+    store.saveProfile(profile);
+    return { ok: true, profile, updatedMon: target };
+  }
+);
+
+// Out-of-run Hub Form Changer for PC Partners (Rotom, Deoxys, Shaymin, Genies, Hoopa, Oricorio, Kyurem, Necrozma, Zygarde, Calyrex)
+app.post<{ Params: { id: string }; Body: { monUid: string; formItemId: string; targetFormSpeciesId?: string } }>(
+  '/api/profile/:id/partner/change-form',
+  async (req, reply) => {
+    const profile = store.get(req.params.id);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+    const mons = profile.safariMons ?? [];
+    const target = mons.find((m) => m.uid === req.body?.monUid);
+    if (!target) return reply.code(404).send({ error: '未找到指定电脑搭档' });
+
+    const formDef = FORM_CHANGE_ITEMS_CATALOG.find(
+      (f) => f.id === req.body?.formItemId && f.baseSpeciesIds.includes(target.speciesId)
+    );
+    if (!formDef) {
+      return reply.code(400).send({ error: '该搭档不支持此形态切换道具' });
+    }
+
+    let nextFormId = '';
+    const requested = req.body?.targetFormSpeciesId;
+    if (formDef.id === 'reveal-glass') {
+      nextFormId = target.speciesId.endsWith('therian')
+        ? target.speciesId.replace(/therian$/, '')
+        : `${target.speciesId}therian`;
+    } else if (requested && formDef.targetForms.some((f) => f.speciesId === requested)) {
+      nextFormId = requested;
+    } else {
+      const curIdx = formDef.targetForms.findIndex((f) => f.speciesId === target.speciesId);
+      nextFormId = formDef.targetForms[(curIdx + 1) % formDef.targetForms.length]?.speciesId ?? '';
+    }
+
+    const tempMon = createRogueMon({
+      speciesId: target.speciesId,
+      level: 50,
+      nature: target.nature,
+      customMoves: target.customMoveIds,
+    });
+    tempMon.ability = target.ability;
+    if (!nextFormId || !changeRogueMonForm(tempMon, nextFormId)) {
+      return reply.code(400).send({ error: '形态切换失败' });
+    }
+
+    const cost = 1500;
+    if (profile.money < cost) {
+      return reply.code(400).send({ error: `城镇金币不足（切换形态需 ₽${cost}）` });
+    }
+    profile.money -= cost;
+    target.speciesId = tempMon.speciesId;
+    target.dexNum = tempMon.dexNum;
+    target.name = tempMon.name;
+    target.ability = tempMon.ability;
+    if (tempMon.moves.length > 0 && (target.speciesId.startsWith('rotom') || target.speciesId.startsWith('kyurem') || target.speciesId.startsWith('necrozma') || target.speciesId.startsWith('calyrex'))) {
+      target.customMoveIds = tempMon.moves.map((m) => m.id).slice(0, 4);
+    }
+    if (!profile.safariSpeciesIds.includes(target.speciesId)) {
+      profile.safariSpeciesIds.unshift(target.speciesId);
     }
 
     store.saveProfile(profile);
@@ -2515,18 +2605,6 @@ function buildStageLabelZh(stage: number): string {
   if (stage < 8) return `第 ${stage + 1} 道馆`;
   if (stage < 12) return `四天王 ${stage - 7}`;
   return '联盟冠军战';
-}
-
-function getSpeciesLineageIds(speciesId: string): string[] {
-  const lineage: string[] = [];
-  let cur = getDexSpeciesById(speciesId);
-  let guard = 0;
-  while (cur && guard++ < 5) {
-    lineage.push(cur.id);
-    if (!cur.prevo) break;
-    cur = getDexSpeciesById(cur.prevo);
-  }
-  return lineage;
 }
 
 /**
@@ -5438,17 +5516,24 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         }
       }
 
-      // Server-side guard on post-battle client evolutions: block unauthorized item-bypass or curse_everstone evolutions
+      // Server-side guard on post-battle client evolutions: supports multi-stage catch-up EXP jumps (up to 2 hops)
+      // while blocking unauthorized item-bypass or curse_everstone evolutions, and registers valid evos in Pokédex!
       const prevByUid = new Map(run.party.map((m) => [m.uid, m]));
       const everstoneActive = Boolean(run.activeCurses?.includes('curse_everstone'));
       for (let i = 0; i < nextParty.length; i++) {
         const sub = nextParty[i];
         const prev = prevByUid.get(sub.uid);
         if (prev && prev.speciesId !== sub.speciesId) {
-          const validTargets = everstoneActive
-            ? []
-            : getEligibleEvolutionIds(prev.speciesId, sub.level, { ...prev, level: sub.level, moves: sub.moves });
-          if (!validTargets.includes(sub.speciesId)) {
+          const isValidEvo =
+            !everstoneActive &&
+            isReachableLevelEvolution(
+              prev.speciesId,
+              sub.speciesId,
+              sub.level,
+              { ...prev, level: sub.level, moves: sub.moves },
+              2
+            );
+          if (!isValidEvo) {
             nextParty[i] = {
               ...sub,
               speciesId: prev.speciesId,
@@ -5457,8 +5542,11 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
               types: [...prev.types],
               ability: prev.ability,
             };
+          } else if (profile && !profile.safariSpeciesIds.includes(sub.speciesId)) {
+            profile.safariSpeciesIds.unshift(sub.speciesId);
           }
         }
+        syncKeldeoResoluteForm(nextParty[i]);
         refreshPendingEvolutions(nextParty[i]);
       }
 
@@ -6102,7 +6190,7 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       }
     };
 
-    const isLimitedStock = Boolean(item.isRare || item.category === 'tm' || item.category === 'form_item');
+    const isLimitedStock = Boolean(item.isRare || item.category === 'tm');
     const boughtRareList = run.shopBoughtRareByNode?.[activeRestNode.id] ?? [];
     if (isLimitedStock && boughtRareList.includes(item.id)) {
       return reply.code(400).send({ error: '该商品在本休息站仅限购 1 件' });
@@ -6185,7 +6273,13 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
 
     if (item.category === 'form_item') {
       const formDef = FORM_CHANGE_ITEMS_CATALOG.find((f) => f.id === item.itemKey);
-      const targetMon = run.party.find((m) => m.uid === req.body.targetMonUid) ?? run.party.find((m) => formDef?.baseSpeciesIds.includes(m.speciesId));
+      const requestedMon = req.body.targetMonUid
+        ? run.party.find((m) => m.uid === req.body.targetMonUid)
+        : undefined;
+      const targetMon =
+        requestedMon && formDef?.baseSpeciesIds.includes(requestedMon.speciesId)
+          ? requestedMon
+          : run.party.find((m) => formDef?.baseSpeciesIds.includes(m.speciesId));
       if (!formDef || !targetMon || !formDef.baseSpeciesIds.includes(targetMon.speciesId)) {
         return reply.code(400).send({ error: '请先选择可切换形态的目标宝可梦' });
       }
@@ -6197,7 +6291,6 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
           : `${targetMon.speciesId}therian`;
       } else if (
         requestedForm &&
-        requestedForm !== targetMon.speciesId &&
         formDef.targetForms.some((f) => f.speciesId === requestedForm)
       ) {
         nextSpeciesId = requestedForm;
@@ -6208,14 +6301,12 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       if (!nextSpeciesId || !changeRogueMonForm(targetMon, nextSpeciesId)) {
         return reply.code(400).send({ error: '形态切换失败' });
       }
+      if (profile && !profile.safariSpeciesIds.includes(targetMon.speciesId)) {
+        profile.safariSpeciesIds.unshift(targetMon.speciesId);
+        store.saveProfile(profile);
+      }
       run.money -= totalCost;
       recordReststopSpend(totalCost);
-      if (isLimitedStock) {
-        run.shopBoughtRareByNode = {
-          ...(run.shopBoughtRareByNode ?? {}),
-          [activeRestNode.id]: [...boughtRareList, item.id],
-        };
-      }
       store.saveRun(run);
       return { run };
     }
@@ -6289,6 +6380,8 @@ app.post<{ Params: { profileId: string }; Body: EquipItemRequest }>(
       const prevTargetItem = targetMon.item || '';
       targetMon.item = sourceMon.item;
       sourceMon.item = prevTargetItem;
+      syncHeldItemFormOnMon(targetMon);
+      syncHeldItemFormOnMon(sourceMon);
       store.saveRun(run);
       return { ok: true, run };
     }
@@ -6305,11 +6398,18 @@ app.post<{ Params: { profileId: string }; Body: EquipItemRequest }>(
       }
     }
 
-    // Return previous held item to bag
+    // Return previous held item to bag (wild evo catalysts like Razor Claw/Fang/Dragon Scale return to bag.evoItems!)
     if (targetMon.item) {
       const prevMeta = getHeldItemMeta(targetMon.item);
       if (prevMeta) {
         run.bag.heldItems[prevMeta.id] = (run.bag.heldItems[prevMeta.id] ?? 0) + 1;
+      } else {
+        const normPrev = targetMon.item.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const dualEntry = Object.entries(DUAL_EVO_TO_HELD_ITEM_ID).find(([, heldId]) => heldId === normPrev);
+        if (dualEntry) {
+          run.bag.evoItems = run.bag.evoItems ?? {};
+          run.bag.evoItems[dualEntry[0]] = (run.bag.evoItems[dualEntry[0]] ?? 0) + 1;
+        }
       }
       targetMon.item = '';
     }
@@ -6320,6 +6420,7 @@ app.post<{ Params: { profileId: string }; Body: EquipItemRequest }>(
       targetMon.item = nextMeta.showdownName;
     }
 
+    syncHeldItemFormOnMon(targetMon);
     store.saveRun(run);
     return { ok: true, run };
   }
@@ -6563,11 +6664,15 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
     }
 
     // Authentic GBA Nincada -> Ninjask auto-clones 1-HP Shedinja into an empty party slot
+    let clonedShedinja: RogueMonInstance | null = null;
     if (wasNincada && targetMon.speciesId === 'ninjask' && preEvoSnapshot) {
       const maxParty = getMaxPartySize(run.activeCurses);
       if (run.party.length < maxParty) {
         const shedinja = createShedinjaClone(preEvoSnapshot);
-        if (shedinja) run.party.push(shedinja);
+        if (shedinja) {
+          run.party.push(shedinja);
+          clonedShedinja = shedinja;
+        }
       }
     }
 
@@ -6581,7 +6686,22 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
       targetMon.item = '';
     }
 
-    store.saveRun(run);
+    // Register evolved species & cloned Shedinja into Pokédex (and push Shedinja to Safari Wild Pool!)
+    const profile = store.get(req.params.profileId);
+    if (profile) {
+      if (!profile.safariSpeciesIds.includes(targetMon.speciesId)) {
+        profile.safariSpeciesIds.unshift(targetMon.speciesId);
+      }
+      if (clonedShedinja) {
+        if (!profile.safariSpeciesIds.includes('shedinja')) {
+          profile.safariSpeciesIds.unshift('shedinja');
+        }
+        pushToSafariWildPool(profile, clonedShedinja);
+      }
+      store.saveRunAndProfile(run, profile);
+    } else {
+      store.saveRun(run);
+    }
     return { ok: true, run };
   }
 );
@@ -6603,6 +6723,7 @@ app.post<{ Params: { profileId: string }; Body: LearnMoveRequest }>(
     if (!ok) {
       return reply.code(400).send({ error: '招式替换失败或招式无效' });
     }
+    syncKeldeoResoluteForm(targetMon);
 
     store.saveRun(run);
     return { ok: true, run };
@@ -6765,6 +6886,7 @@ app.post<{ Params: { profileId: string }; Body: { monUid: string; moveId: string
       const idx = Math.max(0, Math.min(3, Number(replaceSlotIndex) || 0));
       targetMon.moves[idx] = slot;
     }
+    syncKeldeoResoluteForm(targetMon);
     run.money -= cost;
     run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + cost;
     store.saveRun(run);

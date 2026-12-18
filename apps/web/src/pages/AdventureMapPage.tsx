@@ -14,6 +14,7 @@ import {
   CHARMS_CATALOG,
   countClearedOrthodoxGenerations,
   CURSES_CATALOG,
+  FORM_CHANGE_ITEMS_CATALOG,
   FRONTIER_PEDESTALS_CATALOG,
   GENERATIONS_CATALOG,
   getBountyMultiplier,
@@ -872,7 +873,7 @@ export function AdventureMapPage({
     });
   };
 
-  const handleShopBuy = async (itemId: string) => {
+  const handleShopBuy = async (itemId: string, targetFormSpeciesId?: string) => {
     if (!profile || !activeNodeData || busyNodeAction) return;
     setBusyNodeAction(true);
     try {
@@ -884,6 +885,7 @@ export function AdventureMapPage({
           quantity: 1,
           nodeId: activeNodeData.node.id,
           targetMonUid: daycareTargetUid || run?.party[0]?.uid,
+          ...(targetFormSpeciesId ? { targetFormSpeciesId } : {}),
         }),
       });
       if (res.ok) {
@@ -1881,38 +1883,65 @@ export function AdventureMapPage({
                   : item.meta?.daycareAction === 'mint'
                     ? 'adamant-mint'
                     : item.itemKey;
+              const formDef =
+                item.category === 'form_item'
+                  ? FORM_CHANGE_ITEMS_CATALOG.find((f) => f.id === item.itemKey)
+                  : undefined;
               return (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-2.5 py-2.5"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <ItemSprite itemKey={spriteSlug} alt={item.nameZh} className="h-7 w-7 shrink-0 object-contain" />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-xs font-black text-[var(--wf-ink)]">{item.nameZh}</span>
-                        {item.meta?.usageMode && (
-                          <ItemUsageIcon mode={item.meta.usageMode} className="h-3.5 w-3.5" />
-                        )}
-                        {item.isRare && (
-                          <span className="shrink-0 rounded bg-[#ff9421]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#e0760c]">
-                            稀有
-                          </span>
-                        )}
+                <div key={item.id} className="py-2.5">
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <ItemSprite itemKey={spriteSlug} alt={item.nameZh} className="h-7 w-7 shrink-0 object-contain" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-xs font-black text-[var(--wf-ink)]">{item.nameZh}</span>
+                          {item.meta?.usageMode && (
+                            <ItemUsageIcon mode={item.meta.usageMode} className="h-3.5 w-3.5" />
+                          )}
+                          {item.isRare && (
+                            <span className="shrink-0 rounded bg-[#ff9421]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#e0760c]">
+                              稀有
+                            </span>
+                          )}
+                        </div>
+                        <div className="line-clamp-2 text-[10px] font-medium leading-snug text-[var(--wf-ink-muted)]">{item.descZh}</div>
                       </div>
-                      <div className="line-clamp-2 text-[10px] font-medium leading-snug text-[var(--wf-ink-muted)]">{item.descZh}</div>
                     </div>
+                    {(!formDef || formDef.targetForms.length === 0) && (
+                      <button
+                        type="button"
+                        disabled={!canAfford}
+                        onClick={() => handleShopBuy(item.id)}
+                        className={`wf-btn font-pixel-num h-8 shrink-0 !rounded-lg px-3 text-xs ${
+                          canAfford ? 'wf-btn-emerald' : 'wf-btn-slate'
+                        }`}
+                      >
+                        ₽{item.price}
+                      </button>
+                    )}
+                    {formDef && formDef.targetForms.length > 0 && (
+                      <span className="font-pixel-num shrink-0 text-xs font-black text-[#128a7e]">
+                        ₽{item.price}
+                      </span>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    disabled={!canAfford}
-                    onClick={() => handleShopBuy(item.id)}
-                    className={`wf-btn font-pixel-num h-8 shrink-0 !rounded-lg px-3 text-xs ${
-                      canAfford ? 'wf-btn-emerald' : 'wf-btn-slate'
-                    }`}
-                  >
-                    ₽{item.price}
-                  </button>
+                  {formDef && formDef.targetForms.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5 pl-9">
+                      {formDef.targetForms.map((tf) => (
+                        <button
+                          key={tf.speciesId}
+                          type="button"
+                          disabled={!canAfford || busyNodeAction}
+                          onClick={() => handleShopBuy(item.id, tf.speciesId)}
+                          className={`wf-btn h-7 !rounded-lg px-2 text-[10.5px] font-black ${
+                            canAfford ? 'wf-btn-cyan' : 'wf-btn-slate'
+                          }`}
+                        >
+                          {tf.labelZh}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               );
             })}

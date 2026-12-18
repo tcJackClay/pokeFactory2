@@ -92,11 +92,11 @@ importers:
   packages/battle-adapter:
     dependencies:
       '@pkmn/dex':
-        specifier: ^0.10.2
-        version: 0.10.15
+        specifier: ^0.11.3
+        version: 0.11.3
       '@pkmn/sim':
-        specifier: ^0.1.0-alpha.409
-        version: 0.1.0
+        specifier: ^0.11.3
+        version: 0.11.3
       '@rogue/assets':
         specifier: workspace:*
         version: link:../assets
@@ -554,20 +554,20 @@ packages:
   '@pinojs/redact@0.4.0':
     resolution: {integrity: sha512-k2ENnmBugE/rzQfEcdWHcCY+/FM3VLzH9cYEsbdsoqrvzAKRhUZeRNhAZvB8OitQJ1TBed3yqWtdjzS6wJKBwg==}
 
-  '@pkmn/dex-types@0.10.15':
-    resolution: {integrity: sha512-Fxa8djO08OfH08VmxaBPk5hovN8XaLgbYi3JK0elwPHcDCt7paV+W2RLg89eiaWrmPZBYijX0qP9HdThdj7OPA==}
+  '@pkmn/dex-types@0.11.3':
+    resolution: {integrity: sha512-WsrBE1nIUzqYEUVPYN+Usvgh7n8L6xeROgk9LfmICooxx71Ccv4gE2Os6RwUFonE6IsBa2uDKjxGlzPyQrrgPg==}
 
-  '@pkmn/dex@0.10.15':
-    resolution: {integrity: sha512-U43OtvzzeS56fz7Ir0lHupydnmGeYLXoSywjeiouEGGj70IRJHX/UGV2HzKE4UmAMDL2gSu+coFPAvOEv0HsPw==}
+  '@pkmn/dex@0.11.3':
+    resolution: {integrity: sha512-lqwbdXgDpz2Jg6kTCb7lSlNvtRJPl+RWXTLJal0or+g+aoB3xoV7kqHpvPej7MbUCiOeonOv/rf4YwXs7PJKjw==}
 
-  '@pkmn/sets@0.0.3':
-    resolution: {integrity: sha512-ok43/UmfLM9YUPM72RrrcWPCy5uqxKWXxJ2AI7iXhAKqoTV9BYU2CUER6rXyoo4KDO7DYZGLslnl5PY8OoAy6A==}
+  '@pkmn/sets@8.0.0':
+    resolution: {integrity: sha512-uV+obwB7QYJSwdgbZpCWc3rsIR9pW4awEZr5qia+bVyiqOe3FmR6YL4u+s1+BoSTgmip06qS0FQfyhHRVASJmQ==}
 
-  '@pkmn/sim@0.1.0':
-    resolution: {integrity: sha512-Y8Zr6U9gtCBDuMt/EM777dyQqey55y+20jPjgpZz1bSpCp0pFaWIcRDq2PKZhjHmXT0fpvsmwDxBNPnkmxs16w==}
+  '@pkmn/sim@0.11.3':
+    resolution: {integrity: sha512-aFWXxM+8iynjyp6l36OerGN+E3KTo1dZyEALKMx4BYQPwiK21HhTjKLJfEBie5AK0Q78ym5VYh7Re9Q+IHAZnw==}
 
-  '@pkmn/types@0.1.1':
-    resolution: {integrity: sha512-IQc/SJnMD6FtkbzqIyayQZAQbWQJ4j8qYE5gDC8uLuTf/fk4EXcBbY114Bg1GBsQNfZPg/ayTq62BFvW5ltunA==}
+  '@pkmn/streams@1.1.0':
+    resolution: {integrity: sha512-Pp9k7gt4xd76DqTU+LQEUyzuaauM4bV1MlehVtX1NS7o9zMFtjw50MfaEQ62dIMZyzxNjsJGoLGBeY1iSYLsRA==}
 
   '@pkmn/types@5.0.0':
     resolution: {integrity: sha512-kO/o0SfNBwFrsS3IkWJUlTpCBD+2ydVlvGeARbJ5pzZ3YABVXhDbqJCQUX5gRUp9uaWWQoa4gUqQT4LAqCE8Ng==}
@@ -1227,6 +1227,9 @@ packages:
     resolution: {integrity: sha512-m1TdR/rvT7kgGJZhspNtXdsdYk0fddFpJJFlG5s+UkPFo6lkLoZ3YLOaovPYjq1R75NP5JfeTlSHaOsE09peCg==}
     engines: {node: '>=20'}
 
+  ts-chacha20@1.2.0:
+    resolution: {integrity: sha512-PTyPoWYHc2we8P2NTn5hpYG211popWbkjiw+k63xqjeMrx9pPtXSclz9F3fu0Tpr+vfR1xxcQFwsEkh1cXMLqw==}
+
   tsx@4.23.15:
     resolution: {integrity: sha512-Yiex1Ovn8z2xPpOWckIiysV1SSyRMY9BkLF++q0yKiDxCqRhosKfMg3janKkiLBwZ5c/YryloKwGZcrEmtwxKw==}
     engines: {node: '>=18.0.0'}
@@ -1615,23 +1618,25 @@ snapshots:
 
   '@pinojs/redact@0.4.0': {}
 
-  '@pkmn/dex-types@0.10.15':
+  '@pkmn/dex-types@0.11.3':
     dependencies:
       '@pkmn/types': 5.0.0
 
-  '@pkmn/dex@0.10.15':
+  '@pkmn/dex@0.11.3':
     dependencies:
-      '@pkmn/dex-types': 0.10.15
+      '@pkmn/dex-types': 0.11.3
 
-  '@pkmn/sets@0.0.3':
+  '@pkmn/sets@8.0.0':
     dependencies:
-      '@pkmn/types': 0.1.1
+      '@pkmn/types': 5.0.0
 
-  '@pkmn/sim@0.1.0':
+  '@pkmn/sim@0.11.3':
     dependencies:
-      '@pkmn/sets': 0.0.3
+      '@pkmn/sets': 8.0.0
+      '@pkmn/streams': 1.1.0
+      ts-chacha20: 1.2.0
 
-  '@pkmn/types@0.1.1': {}
+  '@pkmn/streams@1.1.0': {}
 
   '@pkmn/types@5.0.0': {}
 
@@ -2219,6 +2224,8 @@ snapshots:
       picomatch: 4.0.7
 
   toad-cache@3.7.4: {}
+
+  ts-chacha20@1.2.0: {}
 
   tsx@4.23.15:
     dependencies:

@@ -64,6 +64,12 @@ const SCOPED_FORM_RULES: Array<[RegExp, string]> = [
   [/^(minior)(meteor)$/, '$1-$2'],
   [/^(greninja)(ash)$/, '$1-$2'],
   [/^(cramorant)(gulping|gorging)$/, '$1-$2'],
+  [/^(tauros)(paldeacombat|paldeablaze|paldeaaqua)$/, '$1-$2'],
+  [/^(keldeo)(resolute)$/, '$1-$2'],
+  [/^(basculin)(bluestriped|whitestriped)$/, '$1-$2'],
+  [/^(dudunsparce)(threesegment)$/, '$1-$2'],
+  [/^(maushold)(four)$/, '$1-$2'],
+  [/^(ogerpon)(wellspringtera|hearthflametera|cornerstonetera|tealtera)$/, '$1-$2'],
 ];
 
 const GENERIC_FORM_SUFFIX_REGEX =

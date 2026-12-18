@@ -56,10 +56,21 @@ const REGIONAL_EVO_ITEM_OVERRIDES: Record<string, string> = {
   ursaluna: 'peat-block',
   armarouge: 'auspicious-armor',
   ceruledge: 'malicious-armor',
+  dipplin: 'syrupy-apple',
+  archaludon: 'metal-alloy',
+  sinistcha: 'unremarkable-teacup',
+  sinistchamasterpiece: 'unremarkable-teacup',
 };
 
 const CUSTOM_DIRECT_EVOS: Record<string, string[]> = {
   meltan: ['Melmetal'],
+  rockruff: ['Lycanroc-Dusk'], // Allow Dusk Lycanroc directly alongside Midday/Midnight
+};
+
+const SPECIAL_MOVE_USE_EVOS: Record<string, { moveId: string; fallbackLevel: number }> = {
+  annihilape: { moveId: 'ragefist', fallbackLevel: 35 },
+  overqwil: { moveId: 'barbbarrage', fallbackLevel: 32 },
+  wyrdeer: { moveId: 'psyshieldbash', fallbackLevel: 32 },
 };
 
 const AMPED_TOXTRICITY_NATURES = new Set([
@@ -76,10 +87,16 @@ const GBA_SPECIAL_LEVEL_OVERRIDES: Record<string, number> = {
   sirfetchd: 36,  // GBA rogue_baked.c:548-572
   mantine: 36,    // GBA rogue_baked.c:548-572
   goodra: 50,
+  goodrahisui: 50,
   pawmot: 20,
   brambleghast: 20,
   rabsca: 20,
   basculegion: 36,
+  basculegionf: 36,
+  palafin: 38,
+  maushold: 25,
+  mausholdfour: 25,
+  lycanrocdusk: 25,
 };
 
 function getRawEvolutionNames(current: Species): string[] {
@@ -154,6 +171,10 @@ const SHOWDOWN_EVO_ITEM_TO_ID: Record<string, string> = {
   'malicious armor': 'malicious-armor',
   'galarica cuff': 'galarica-cuff',
   'galarica wreath': 'galarica-wreath',
+  'syrupy apple': 'syrupy-apple',
+  'metal alloy': 'metal-alloy',
+  'unremarkable teacup': 'unremarkable-teacup',
+  'masterpiece teacup': 'unremarkable-teacup',
 };
 
 /**
@@ -214,9 +235,18 @@ export function getEffectiveEvoLevel(
     return mon.moves.some((m) => m.type === 'Fairy') ? 15 : 999;
   }
 
-  // Authentic GBA explicit special level overrides (Azurill 10, Alcremie 30, Runerigus 34, Sirfetch'd/Mantine 36)
+  // Authentic GBA explicit special level overrides (Azurill 10, Alcremie 30, Runerigus 34, Sirfetch'd/Mantine 36, Palafin 38, etc.)
   if (GBA_SPECIAL_LEVEL_OVERRIDES[targetSpecies.id] !== undefined) {
     return GBA_SPECIAL_LEVEL_OVERRIDES[targetSpecies.id];
+  }
+
+  // Hisui & Gen 9 move-use evolutions (Annihilape / Overqwil / Wyrdeer): evolve early when knowing move, else GBA fallback level
+  const specialMoveEvo = SPECIAL_MOVE_USE_EVOS[targetSpecies.id];
+  if (specialMoveEvo) {
+    if (mon && mon.moves.some((m) => m.id === specialMoveEvo.moveId)) {
+      return 20;
+    }
+    return specialMoveEvo.fallbackLevel;
   }
 
   // Authentic GBA Move-based evolutions (evoType === 'levelMove'):
@@ -648,20 +678,26 @@ export function evolveRogueMon(
   const oldMaxHp = mon.maxHp;
   const newMaxHp = calcMaxHp(target.baseStats.hp, mon.ivs.hp, mon.evs.hp, mon.level);
 
-  // Preserve original ability slot (0 / 1 / H) across evolution instead of wiping Hidden Ability
+  // Preserve original ability slot (0 / 1 / H) across evolution, AND preserve exotic Unique Signal abilities
+  // that are not part of prevSpecies's normal ability table (e.g., Adaptability Dratini, Levitate Gastly, Pixilate Ralts, Intimidate Gible)!
   let nextAbility = target.abilities[0] || mon.ability;
   let resolvedSlot: '0' | '1' | 'H' = mon.abilitySlot ?? '0';
   if (prevSpecies.exists) {
     const prevSlot = (['0', '1', 'H', 'S'] as const).find(
       (k) => prevSpecies.abilities[k] && prevSpecies.abilities[k] === mon.ability
     );
-    if (prevSlot === '0' || prevSlot === '1' || prevSlot === 'H') {
-      resolvedSlot = prevSlot;
-    }
-    if (resolvedSlot && target.abilities[resolvedSlot]) {
-      nextAbility = target.abilities[resolvedSlot]!;
-    } else if (prevSlot === 'H' && target.abilities.H) {
-      nextAbility = target.abilities.H;
+    if (!prevSlot && mon.ability) {
+      // Exotic Unique Signal ability: preserve verbatim across evolution!
+      nextAbility = mon.ability;
+    } else {
+      if (prevSlot === '0' || prevSlot === '1' || prevSlot === 'H') {
+        resolvedSlot = prevSlot;
+      }
+      if (resolvedSlot && target.abilities[resolvedSlot]) {
+        nextAbility = target.abilities[resolvedSlot]!;
+      } else if (prevSlot === 'H' && target.abilities.H) {
+        nextAbility = target.abilities.H;
+      }
     }
   }
 
@@ -702,11 +738,62 @@ export function evolveRogueMon(
 }
 
 /**
- * Changes a Pokémon's battle form (Rotom appliances, Shaymin Sky, Genie Therian, Hoopa Unbound, Deoxys, Oricorio).
+ * Checks whether `targetSpeciesId` is reachable from `fromSpeciesId` via 1..maxSteps legal level-up evolutions
+ * at or below `level` (fixes multi-stage catch-up EXP jumps like Caterpie Lv.5 -> Metapod -> Butterfree Lv.12).
+ */
+export function isReachableLevelEvolution(
+  fromSpeciesId: string,
+  targetSpeciesId: string,
+  level: number,
+  mon?: RogueMonInstance,
+  maxSteps = 2
+): boolean {
+  const cleanFrom = fromSpeciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const cleanTarget = targetSpeciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (cleanFrom === cleanTarget) return true;
+  const queue: Array<{ id: string; depth: number }> = [{ id: cleanFrom, depth: 0 }];
+  const visited = new Set<string>([cleanFrom]);
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    if (cur.depth >= maxSteps) continue;
+    const nexts = getEligibleEvolutionIds(cur.id, level, cur.depth === 0 ? mon : undefined);
+    for (const nextId of nexts) {
+      if (nextId === cleanTarget) return true;
+      if (!visited.has(nextId)) {
+        visited.add(nextId);
+        queue.push({ id: nextId, depth: cur.depth + 1 });
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Authentic Keldeo Resolute Forme sync: switches Keldeo <-> Keldeo-Resolute when knowing Secret Sword.
+ */
+export function syncKeldeoResoluteForm(mon: RogueMonInstance): boolean {
+  const cleanId = mon.speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (cleanId !== 'keldeo' && cleanId !== 'keldeoresolute') return false;
+  const knowsSecretSword = mon.moves.some((m) => m.id === 'secretsword');
+  const desiredId = knowsSecretSword ? 'keldeoresolute' : 'keldeo';
+  if (cleanId === desiredId) return false;
+  const target = Dex.species.get(desiredId);
+  if (!target.exists || !isSimBattleSpecies(target.id)) return false;
+  mon.speciesId = target.id;
+  mon.name = target.name;
+  mon.types = [...target.types];
+  return true;
+}
+
+/**
+ * Changes a Pokémon's battle form (Rotom, Shaymin, Genies, Hoopa, Deoxys, Oricorio, Kyurem, Necrozma, Zygarde Cube, Calyrex).
+ * Supports `:pc` suffix on Zygarde targets (`zygarde:pc`, `zygarde10:pc`) to enable Power Construct!
  */
 export function changeRogueMonForm(mon: RogueMonInstance, targetSpeciesId: string): boolean {
   if (mon.currentHp <= 0) return false;
-  const target = Dex.species.get(targetSpeciesId);
+  const wantPowerConstruct = targetSpeciesId.endsWith(':pc');
+  const rawTargetId = wantPowerConstruct ? targetSpeciesId.slice(0, -3) : targetSpeciesId;
+  const target = Dex.species.get(rawTargetId);
   if (!target.exists || !isSimBattleSpecies(target.id)) return false;
 
   const prevSpecies = Dex.species.get(mon.speciesId);
@@ -724,27 +811,63 @@ export function changeRogueMonForm(mon: RogueMonInstance, targetSpeciesId: strin
   mon.dexNum = target.num;
   mon.name = target.name;
   mon.types = [...target.types];
-  if (savedSlot) mon.abilitySlot = savedSlot;
-  mon.ability =
-    (savedSlot && target.abilities[savedSlot]) || target.abilities[0] || mon.ability;
+  if (target.id === 'zygarde' || target.id === 'zygarde10') {
+    mon.ability = wantPowerConstruct ? 'Power Construct' : (target.abilities[0] || 'Aura Break');
+    mon.abilitySlot = wantPowerConstruct ? undefined : '0';
+  } else {
+    if (savedSlot) mon.abilitySlot = savedSlot;
+    mon.ability =
+      (savedSlot && target.abilities[savedSlot]) || target.abilities[0] || mon.ability;
+  }
   mon.maxHp = newMaxHp;
   if (mon.currentHp > 0) {
     const ratio = oldMaxHp > 0 ? mon.currentHp / oldMaxHp : 1;
     mon.currentHp = Math.max(1, Math.min(newMaxHp, Math.round(newMaxHp * ratio)));
   }
 
-  // Authentic Rotom appliance signature move replacement (never stack multiple appliance moves!)
-  const rotomMoveByForm: Record<string, string> = {
-    rotomheat: 'overheat',
-    rotomwash: 'hydropump',
-    rotomfrost: 'blizzard',
-    rotomfan: 'airslash',
-    rotommow: 'leafstorm',
-  };
-  const allRotomSigMoves = new Set(Object.values(rotomMoveByForm));
-  if (target.id.startsWith('rotom')) {
-    const sigMove = rotomMoveByForm[target.id];
-    const existingSigIdx = mon.moves.findIndex((m) => allRotomSigMoves.has(m.id));
+  // Authentic form-bound signature move swapping (Rotom, Kyurem, Necrozma, Calyrex)
+  const formMoveGroups: Array<{
+    prefix: string;
+    moveByForm: Record<string, string>;
+  }> = [
+    {
+      prefix: 'rotom',
+      moveByForm: {
+        rotomheat: 'overheat',
+        rotomwash: 'hydropump',
+        rotomfrost: 'blizzard',
+        rotomfan: 'airslash',
+        rotommow: 'leafstorm',
+      },
+    },
+    {
+      prefix: 'kyurem',
+      moveByForm: {
+        kyuremblack: 'freezeshock',
+        kyuremwhite: 'iceburn',
+      },
+    },
+    {
+      prefix: 'necrozma',
+      moveByForm: {
+        necrozmaduskmane: 'sunsteelstrike',
+        necrozmadawnwings: 'moongeistbeam',
+      },
+    },
+    {
+      prefix: 'calyrex',
+      moveByForm: {
+        calyrexice: 'glaciallance',
+        calyrexshadow: 'astralbarrage',
+      },
+    },
+  ];
+
+  for (const grp of formMoveGroups) {
+    if (!target.id.startsWith(grp.prefix)) continue;
+    const allSigMoves = new Set(Object.values(grp.moveByForm));
+    const sigMove = grp.moveByForm[target.id];
+    const existingSigIdx = mon.moves.findIndex((m) => allSigMoves.has(m.id));
     if (sigMove) {
       const slot = makeMoveSlot(sigMove);
       if (slot && !mon.moves.some((m) => m.id === sigMove)) {
@@ -757,9 +880,9 @@ export function changeRogueMonForm(mon: RogueMonInstance, targetSpeciesId: strin
         }
       }
     } else if (existingSigIdx >= 0 && mon.moves.length > 1) {
-      // Returning to base Rotom strips the old appliance move
       mon.moves.splice(existingSigIdx, 1);
     }
+    break;
   }
   return true;
 }

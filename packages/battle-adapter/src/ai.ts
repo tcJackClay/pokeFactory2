@@ -444,8 +444,10 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
           trapped?: boolean;
           maybeTrapped?: boolean;
           canMegaEvo?: boolean;
+          canUltraBurst?: boolean;
           canZMove?: Array<{ move: string; target?: string } | null>;
           canDynamax?: boolean;
+          canTerastallize?: string;
           maxMoves?: { maxMoves: Array<{ move: string; target?: string; disabled?: boolean }> };
         } | null>;
         side?: { pokemon: Array<{ active: boolean; condition: string }> };
@@ -716,16 +718,27 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
     }
 
     let gimmickSuffix = '';
+    const canEnemyDmaxNow =
+      allowedGimmicks.includes('dynamax') &&
+      Boolean(
+        slotReq.canDynamax ||
+          (!enemyActive.species.isMega &&
+            !(enemyActive as unknown as { terastallized?: string }).terastallized &&
+            !(enemyActive.volatiles as Record<string, unknown>)?.dynamax &&
+            (enemyActive as unknown as { getDynamaxRequest?: (skip?: boolean) => { maxMoves?: unknown[] } | null }).getDynamaxRequest?.(true)?.maxMoves?.length)
+      );
     if (kind !== 'WILD' && allowedGimmicks.length > 0) {
-      if (allowedGimmicks.includes('mega') && slotReq.canMegaEvo && !usedMegaThisTurn) {
+      if (allowedGimmicks.includes('mega') && slotReq.canUltraBurst && !usedMegaThisTurn) {
+        gimmickSuffix = ' ultra';
+        usedMegaThisTurn = true;
+      } else if (allowedGimmicks.includes('mega') && slotReq.canMegaEvo && !usedMegaThisTurn) {
         gimmickSuffix = ' mega';
         usedMegaThisTurn = true;
       } else if (pickedUseZ && allowedGimmicks.includes('zmove') && slotReq.canZMove?.[picked.slot - 1] && !usedZThisTurn) {
         gimmickSuffix = ' zmove';
         usedZThisTurn = true;
       } else if (
-        allowedGimmicks.includes('dynamax') &&
-        slotReq.canDynamax &&
+        canEnemyDmaxNow &&
         !usedDmaxThisTurn &&
         isBossOrKey
       ) {
@@ -737,13 +750,29 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
           gimmickSuffix = ' dynamax';
           usedDmaxThisTurn = true;
         }
+      } else if (
+        allowedGimmicks.includes('tera') &&
+        slotReq.canTerastallize &&
+        !usedDmaxThisTurn &&
+        isBossOrKey &&
+        !enemyActive.species.isMega &&
+        !(enemyActive.volatiles as Record<string, unknown>)?.dynamax
+      ) {
+        const isAce = enemyActive === aceSim;
+        if (livingEnemiesCount <= 1 || isAce || (livingEnemiesCount <= 2 && enemyActive.hp <= enemyActive.maxhp * 0.75)) {
+          gimmickSuffix = ' terastallize';
+          usedDmaxThisTurn = true;
+        }
       }
     }
 
     const isAlreadyDmax = Boolean((enemyActive.volatiles as Record<string, unknown>)?.dynamax);
+    const liveMaxMoves =
+      slotReq.maxMoves?.maxMoves ??
+      ((enemyActive as unknown as { getDynamaxRequest?: (skip?: boolean) => { maxMoves?: Array<{ move: string; target?: string }> } | null }).getDynamaxRequest?.(true)?.maxMoves);
     let effectiveTarget: string | undefined = picked.m.target;
-    if ((gimmickSuffix === ' dynamax' || isAlreadyDmax) && slotReq.maxMoves?.maxMoves?.[picked.slot - 1]) {
-      effectiveTarget = slotReq.maxMoves.maxMoves[picked.slot - 1]?.target;
+    if ((gimmickSuffix === ' dynamax' || isAlreadyDmax) && liveMaxMoves?.[picked.slot - 1]) {
+      effectiveTarget = liveMaxMoves[picked.slot - 1]?.target;
     } else if (gimmickSuffix === ' zmove' && slotReq.canZMove?.[picked.slot - 1]) {
       effectiveTarget = slotReq.canZMove[picked.slot - 1]?.target;
     }

@@ -2124,12 +2124,24 @@ export function BattleArena({
                           onClick={() => setArmedGimmick((g) => (g === 'mega' ? null : 'mega'))}
                           className={`flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-black transition ${
                             armedGimmick === 'mega'
-                              ? 'wf-keep-white bg-gradient-to-r from-pink-500 to-fuchsia-600 text-white shadow-sm ring-2 ring-pink-300'
-                              : 'bg-[var(--wf-bg-card)] text-pink-600 ring-1 ring-pink-400/50'
+                              ? gm.isUltraBurst
+                                ? 'wf-keep-white bg-gradient-to-r from-amber-500 to-yellow-500 text-white shadow-sm ring-2 ring-amber-300'
+                                : 'wf-keep-white bg-gradient-to-r from-pink-500 to-fuchsia-600 text-white shadow-sm ring-2 ring-pink-300'
+                              : gm.isUltraBurst
+                                ? 'bg-[var(--wf-bg-card)] text-amber-600 ring-1 ring-amber-400/50'
+                                : 'bg-[var(--wf-bg-card)] text-pink-600 ring-1 ring-pink-400/50'
                           }`}
                         >
                           <GimmickIcon kind="mega" className="h-4 w-4" />
-                          <span>{armedGimmick === 'mega' ? '超级进化·就绪' : '超级进化'}</span>
+                          <span>
+                            {gm.isUltraBurst
+                              ? armedGimmick === 'mega'
+                                ? '究极爆发·就绪'
+                                : '究极爆发'
+                              : armedGimmick === 'mega'
+                                ? '超级进化·就绪'
+                                : '超级进化'}
+                          </span>
                         </button>
                       )}
                       {gm.canZMove && (

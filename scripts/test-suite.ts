@@ -33,10 +33,15 @@ import {
   getMonPendingEvoIds,
   getSpeciesLineageIds,
   getSpeciesTutorMoves,
+  getVariantSpeciesPools,
   isLegendaryOrMythicalSpecies,
+  isReachableLevelEvolution,
+  isSimBattleSpecies,
   learnOrReplaceMove,
   pickEvilTeamForSeed,
   RogueBattleSession,
+  syncHeldItemFormOnMon,
+  syncKeldeoResoluteForm,
 } from '../packages/battle-adapter/src/index.js';
 import {
   ACHIEVEMENTS_CATALOG,
@@ -1486,8 +1491,8 @@ describe('Phase 13 In-Run Audit Remediation Suite (Crit/Items/Sleep, Evolutions,
     assert.ok(rotom.moves.some((m) => m.id === 'overheat'));
     assert.equal(rotom.moves.some((m) => m.id === 'hydropump'), false, 'Rotom Heat must replace Hydro Pump');
 
-    for (const deadId of ['hisui-stone', 'black-augurite', 'peat-block', 'auspicious-armor', 'malicious-armor', 'leaders-crest', 'gimmighoul-coin', 'galarica-wreath']) {
-      assert.equal(EVO_ITEMS_CATALOG.some((e) => e.id === deadId), false, `${deadId} must not be sold in active Gen 8 catalog`);
+    for (const activeId of ['hisui-stone', 'black-augurite', 'peat-block', 'auspicious-armor', 'malicious-armor', 'leaders-crest', 'gimmighoul-coin', 'galarica-wreath', 'syrupy-apple', 'metal-alloy', 'unremarkable-teacup']) {
+      assert.equal(EVO_ITEMS_CATALOG.some((e) => e.id === activeId), true, `${activeId} must be active in Gen 9 catalog`);
     }
   });
 
@@ -1695,7 +1700,7 @@ describe('Phase 14 Special Rooms Overhaul (Gameshow, Honey Tree, Hideout, Battle
     // 1 Shrine curse_party_limit = -1 (6 -> 5); 4-mon campaign stacks 2x (6 -> 4)
     assert.equal(getMaxPartySize(['curse_party_limit']), 5, 'Single Shrine curse must reduce max party by 1 (6 -> 5)');
     assert.equal(getMaxPartySize(['curse_party_limit', 'curse_party_limit']), 4, 'Two stacks must reduce max party to 4');
-    assert.equal(isLegendaryOrMythicalSpecies('fluttermane'), true, 'Paradox species must be excluded from regular wild pools');
+    assert.equal(isLegendaryOrMythicalSpecies('walkingwake'), true, 'Legendary Paradoxes (Walking Wake, etc.) must be excluded from regular wild pools');
     assert.equal(isLegendaryOrMythicalSpecies('nihilego'), true, 'Ultra Beast must be excluded from regular wild pools');
 
     // Non-legendary rooms must NEVER spawn any legendary/mythical/UB/paradox across 80 rolls
@@ -3355,5 +3360,113 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       afterTurn2.playerActives[1].hp < snorlaxHpBefore,
       'Ember targeting ally slot -2 must actually damage teammate Snorlax'
     );
+  });
+
+  test('Phase 18 Full Gen 1-9, Legends Z-A Megas, Regional Ecology, Evolutions, Form Changers & Ultra Burst', () => {
+    // 1. @pkmn/sim 0.11.3 supports Crown Tundra, Hisui, Paldea, and 40 Z-A Megas
+    for (const id of ['calyrex', 'regieleki', 'kleavor', 'ursaluna', 'enamorus', 'koraidon', 'ogerpon', 'terapagos', 'pecharunt', 'slowkinggalar']) {
+      assert.equal(isSimBattleSpecies(id), true, `Gen 8/9 species ${id} must be battle-compatible`);
+    }
+    assert.ok(MEGA_STONES_CATALOG.length >= 87, `MEGA_STONES_CATALOG must include 47 classic + 2 Primal + 40 Z-A Megas, got ${MEGA_STONES_CATALOG.length}`);
+    assert.ok(MEGA_STONES_CATALOG.some((m) => m.id === 'dragoninite'), 'Z-A Dragoninite must be cataloged');
+    assert.ok(MEGA_STONES_CATALOG.some((m) => m.id === 'greninjite'), 'Z-A Greninjite must be cataloged');
+
+    // 2. Z-A Mega Dragonite + Native Stellar Tera Terapagos + Ultra Burst Necrozma-Dusk-Mane live combat!
+    const zaDragonite = createRogueMon({ speciesId: 'dragonite', level: 60, item: 'Dragoninite', customMoves: ['outrage'] });
+    const foeKoraidon = createRogueMon({ speciesId: 'koraidon', level: 60, item: 'Loaded Dice', customMoves: ['splash'] });
+    const zaBattle = new RogueBattleSession([zaDragonite], [foeKoraidon], {
+      kind: 'TRAINER',
+      enemyName: 'Z-A测试',
+      levelCap: 60,
+      enabledGimmicks: ['mega'],
+      battleSeed: 'ZA-MEGA-TEST',
+    });
+    assert.equal(zaBattle.getSnapshot().gimmickState?.canMega, true, 'Z-A Mega Dragonite must enable canMega');
+    const zaAfter = zaBattle.submitAction({ type: 'move', moveSlot: 1, gimmick: 'mega' });
+    assert.equal(zaAfter.playerActives[0]?.speciesId, 'dragonitemega', 'Dragonite must Mega Evolve into dragonitemega');
+
+    const duskNecrozma = createRogueMon({ speciesId: 'necrozmaduskmane', level: 60, item: 'Ultranecrozium Z', customMoves: ['photongeyser'] });
+    const ultraBattle = new RogueBattleSession([duskNecrozma], [createRogueMon({ speciesId: 'snorlax', level: 60, customMoves: ['splash'] })], {
+      kind: 'TRAINER',
+      enemyName: '究极爆发测试',
+      levelCap: 60,
+      enabledGimmicks: ['mega'],
+      battleSeed: 'ULTRA-BURST-TEST',
+    });
+    assert.equal(ultraBattle.getSnapshot().gimmickState?.canMega, true, 'Necrozma-Dusk-Mane must surface Ultra Burst on Mega button');
+    assert.equal(ultraBattle.getSnapshot().gimmickState?.isUltraBurst, true, 'isUltraBurst flag must be true');
+    const ultraAfter = ultraBattle.submitAction({ type: 'move', moveSlot: 1, gimmick: 'mega' });
+    assert.equal(ultraAfter.playerActives[0]?.speciesId, 'necrozmaultra', 'Necrozma-Dusk-Mane must Ultra Burst into necrozmaultra');
+
+    // 3. Regional form expansion, 7 missing legends restored, high-BST orphans fixed, no Cosmog in majorLegends
+    const paldeaPools = getVariantSpeciesPools('POKEDEX_VARIANT_PALDEA_FULLDLC');
+    assert.ok(paldeaPools.allRegular.some((s) => s.id === 'sprigatito'), 'Paldea must contain Gen 9 starters');
+    assert.ok(paldeaPools.allRegular.some((s) => s.id === 'wooperpaldea'), 'Paldea must expand Paldean forms');
+    assert.ok(paldeaPools.allRegular.some((s) => s.id === 'greattusk'), 'Regular Area Zero Paradoxes must spawn in Paldea regular/endgame pools');
+    assert.ok(paldeaPools.majorLegends.some((s) => s.id === 'koraidon'), 'Paldea must have native Box Legendaries');
+    assert.ok(paldeaPools.midStage.some((s) => s.id === 'scyther') && paldeaPools.midStage.some((s) => s.id === 'duraludon'), 'High-BST base evolvables must not fall through stage pools');
+    const alolaPools = getVariantSpeciesPools('POKEDEX_VARIANT_ALOLA_USUM');
+    assert.ok(alolaPools.allRegular.some((s) => s.id === 'vulpixalola'), 'Alola must expand Alolan forms');
+    assert.equal(alolaPools.majorLegends.some((s) => s.id === 'cosmog'), false, 'Cosmog must not pollute Box Legendary majorLegends');
+    const sinnohPools = getVariantSpeciesPools('POKEDEX_VARIANT_SINNOH_PL');
+    assert.ok(sinnohPools.minorLegends.some((s) => s.id === 'heatran') && sinnohPools.majorLegends.some((s) => s.id === 'arceus'), 'Sinnoh must include Heatran & Arceus');
+    const kalosPools = getVariantSpeciesPools('POKEDEX_VARIANT_KALOS');
+    assert.ok(kalosPools.minorLegends.some((s) => s.id === 'hoopa') && kalosPools.minorLegends.some((s) => s.id === 'volcanion'), 'Kalos must include Hoopa & Volcanion');
+
+    // 4. Held-item form sync (Giratina-Origin, Ogerpon Masks, native Gen 9 Zacian-Crowned), Form Changers & Keldeo-Resolute
+    const giratina = createRogueMon({ speciesId: 'giratina', level: 70 });
+    giratina.item = 'Griseous Core';
+    assert.equal(syncHeldItemFormOnMon(giratina), true);
+    assert.equal(giratina.speciesId, 'giratinaorigin', 'Equipping Griseous Core must transform Giratina to Giratina-Origin');
+    giratina.item = '';
+    assert.equal(syncHeldItemFormOnMon(giratina), true);
+    assert.equal(giratina.speciesId, 'giratina', 'Unequipping Griseous Core must revert Giratina');
+
+    const ogerpon = createRogueMon({ speciesId: 'ogerpon', level: 70 });
+    ogerpon.item = 'Wellspring Mask';
+    assert.equal(syncHeldItemFormOnMon(ogerpon), true);
+    assert.equal(ogerpon.speciesId, 'ogerponwellspring', 'Equipping Wellspring Mask must transform Ogerpon');
+    assert.equal(ogerpon.teraType, 'Water', 'Ogerpon-Wellspring must lock Water Tera Type');
+
+    const zacianBattle = new RogueBattleSession(
+      [createRogueMon({ speciesId: 'zacian', level: 70, item: 'Rusted Sword', customMoves: ['ironhead'] })],
+      [createRogueMon({ speciesId: 'snorlax', level: 70, customMoves: ['splash'] })],
+      { kind: 'TRAINER', enemyName: '苍响变身测试', levelCap: 70, battleSeed: 'ZACIAN-CROWNED' }
+    );
+    const zSnap = zacianBattle.getSnapshot();
+    assert.equal(zSnap.playerActives[0]?.speciesId, 'zaciancrowned', 'Zacian @ Rusted Sword must enter battle as Zacian-Crowned');
+    assert.equal(zSnap.availableMoves[0]?.id, 'behemothblade', 'Iron Head must auto-convert to Behemoth Blade on Zacian-Crowned');
+
+    const zygarde = createRogueMon({ speciesId: 'zygarde', level: 70 });
+    assert.equal(changeRogueMonForm(zygarde, 'zygarde:pc'), true);
+    assert.equal(zygarde.ability, 'Power Construct', 'Zygarde Cube :pc must enable Power Construct');
+
+    const calyrex = createRogueMon({ speciesId: 'calyrex', level: 70 });
+    assert.equal(changeRogueMonForm(calyrex, 'calyrexshadow'), true);
+    assert.equal(calyrex.speciesId, 'calyrexshadow');
+    assert.ok(calyrex.moves.some((m) => m.id === 'astralbarrage'), 'Calyrex-Shadow form change must grant Astral Barrage');
+
+    const keldeo = createRogueMon({ speciesId: 'keldeo', level: 50, customMoves: ['secretsword', 'surf'] });
+    assert.equal(syncKeldeoResoluteForm(keldeo), true);
+    assert.equal(keldeo.speciesId, 'keldeoresolute', 'Keldeo knowing Secret Sword must sync to Resolute Forme');
+
+    // 5. Gen 8 Hisui & Gen 9 evolutions, multi-stage jump guard & Unique Signal exotic ability preservation
+    assert.ok(getItemEvolutionIds('scyther', 'black-augurite').includes('kleavor'), 'Scyther + Black Augurite -> Kleavor');
+    assert.ok(getItemEvolutionIds('bisharp', 'leaders-crest').includes('kingambit'), 'Bisharp + Leaders Crest -> Kingambit');
+    assert.ok(getItemEvolutionIds('applin', 'syrupy-apple').includes('dipplin'), 'Applin + Syrupy Apple -> Dipplin');
+    assert.ok(getItemEvolutionIds('duraludon', 'metal-alloy').includes('archaludon'), 'Duraludon + Metal Alloy -> Archaludon');
+    assert.ok(getMonPendingEvoIds(createRogueMon({ speciesId: 'primeape', level: 36 })).includes('annihilape'), 'Primeape Lv.36 -> Annihilape');
+    assert.ok(getMonPendingEvoIds(createRogueMon({ speciesId: 'finizen', level: 38 })).includes('palafin'), 'Finizen Lv.38 -> Palafin');
+    assert.equal(isReachableLevelEvolution('caterpie', 'butterfree', 12, undefined, 2), true, '2-hop Caterpie->Metapod->Butterfree at Lv.12 must pass server evo guard');
+
+    const uniqueDratini = createRogueMon({ speciesId: 'dratini', level: 30 });
+    uniqueDratini.ability = 'Adaptability'; // Exotic Unique Signal ability
+    assert.equal(evolveRogueMon(uniqueDratini, 'dragonair'), true);
+    assert.equal(uniqueDratini.ability, 'Adaptability', 'Exotic Unique Signal ability MUST persist across evolution');
+
+    // 6. Regional Chinese labels distinguish regional forms cleanly
+    assert.equal(getSpeciesZh('vulpixalola'), '阿罗拉·六尾');
+    assert.equal(getSpeciesZh('wooperpaldea'), '帕底亚·乌波');
+    assert.equal(getSpeciesZh('dragonitemega'), '超级快龙');
   });
 });
