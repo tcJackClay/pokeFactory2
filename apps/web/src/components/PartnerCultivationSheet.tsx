@@ -694,7 +694,7 @@ export function PartnerCultivationSheet({
                         </span>
                         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
                           <div
-                            className={`h-full rounded-full transition-all ${
+                            className={`h-full rounded-full transition-[width] ${
                               isMax ? 'bg-[#ff9421]' : val >= 25 ? 'bg-[#1fc3b3]' : 'bg-[#0284c7]'
                             }`}
                             style={{ width: `${Math.round((val / 31) * 100)}%` }}
@@ -1041,7 +1041,7 @@ export function PartnerCultivationSheet({
                             <span
                               className={`shrink-0 rounded px-1 text-[9px] font-black ${
                                 mv.price === 0
-                                  ? 'bg-[#e6faf7] text-[#128a7e]'
+                                  ? 'bg-[#1fc3b3]/15 text-[#128a7e]'
                                   : 'bg-[#0284c7]/12 text-[#0284c7]'
                               }`}
                             >

@@ -172,7 +172,7 @@ export function MobileViewportShell({
                     </span>
                   )}
                   {topBarMeta?.weatherLabel && (
-                    <span className="rounded bg-[#e0f2fe] px-1.5 py-0.5 text-[8.5px] font-black leading-none text-[#0369a1]">
+                    <span className="rounded bg-[#0284c7]/15 px-1.5 py-0.5 text-[8.5px] font-black leading-none text-[#0284c7]">
                       ☁ {topBarMeta.weatherLabel}
                     </span>
                   )}

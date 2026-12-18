@@ -1528,7 +1528,7 @@ export function BattleArena({
                     {snapshot.outcome === 'FLED' && '已脱离战斗'}
                     {snapshot.outcome === 'LOSE' && (isRentalSim ? '模拟战落败' : '全队阵亡')}
                   </h3>
-                  <span className="font-pixel-num shrink-0 rounded-full bg-[#e6faf7] px-2 py-0.5 text-xs font-black text-[#0f766e]">
+                  <span className="font-pixel-num shrink-0 rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-xs font-black text-[#14998c]">
                     {isRentalSim
                       ? '租借 3v3 · 结算赌注'
                       : `+${snapshot.expGainedTotal} EXP · +₽${snapshot.moneyReward}`}
@@ -1562,7 +1562,7 @@ export function BattleArena({
                             onClick={() => setReplaceUid(chosen ? null : m.uid)}
                             className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
                               chosen
-                                ? 'bg-[#fef3c7] text-[var(--wf-ink)] ring-2 ring-[#f59e0b]'
+                                ? 'bg-[#f59e0b]/15 text-[var(--wf-ink)] ring-2 ring-[#f59e0b]'
                                 : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink)]'
                             }`}
                           >
@@ -1862,7 +1862,7 @@ export function BattleArena({
                             }
                             triggerMove(move);
                           }}
-                          className={`relative flex h-[60px] w-full select-none items-center justify-between gap-1.5 overflow-hidden rounded-xl border pl-3 pr-2.5 text-left transition-all active:translate-y-[1px] ${
+                          className={`relative flex h-[60px] w-full select-none items-center justify-between gap-1.5 overflow-hidden rounded-xl border pl-3 pr-2.5 text-left transition-[transform,box-shadow,opacity,border-color,background-color] active:translate-y-[1px] ${
                             move.disabled || busyAnimating || zBlocked ? 'opacity-45' : ''
                           } ${isSelected ? 'shadow-md' : 'shadow-xs'}`}
                           style={{

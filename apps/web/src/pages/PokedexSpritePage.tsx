@@ -159,7 +159,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#1fc3b3] to-[#f59e0b] transition-all duration-300"
+              className="h-full rounded-full bg-gradient-to-r from-[#1fc3b3] to-[#f59e0b] transition-[width] duration-300"
               style={{ width: `${dexPct}%` }}
             />
           </div>
@@ -175,7 +175,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
               setVisibleCount(PAGE_SIZE);
             }}
             placeholder="搜索名称 / 编号 / 属性..."
-            className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none"
+            className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/40"
           />
           <select
             aria-label="筛选世代"
@@ -184,7 +184,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
               setSelectedGen(Number(e.target.value));
               setVisibleCount(PAGE_SIZE);
             }}
-            className="h-8 shrink-0 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2 text-[11px] font-black text-[var(--wf-ink)] focus:border-[#1fc3b3] focus:outline-none"
+            className="h-8 shrink-0 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2 text-[11px] font-black text-[var(--wf-ink)] focus:border-[#1fc3b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/40"
           >
             {GENERATIONS.map((g) => (
               <option key={g.id} value={g.id}>
@@ -271,7 +271,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
       {/* Slim Pixel Detail Modal */}
       {selected && (
         <div
-          className="fixed inset-0 z-40 flex items-end justify-center bg-[#0f172a]/55 p-3 backdrop-blur-[2px] md:items-center"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 p-3 backdrop-blur-[2px] md:items-center"
           onClick={() => setSelected(null)}
         >
           <div

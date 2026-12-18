@@ -151,7 +151,7 @@ export function TownMoveDojoPanel({
   return (
     <div className="flex flex-col gap-2">
       {profile.ballGuyAvailable && (
-        <div className="flex items-center justify-between gap-2 rounded-xl bg-[#fff4e6] px-2.5 py-2">
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f59e0b]/15 px-2.5 py-2">
           <span className="flex items-center gap-1.5 text-xs font-black text-[#e0760c]">
             <Gift className="h-4 w-4 shrink-0" />
             球哥赠礼（每局后领 1 颗永久随机球）
@@ -270,7 +270,7 @@ export function TownMoveDojoPanel({
                       <span
                         className={`rounded px-1 text-[9px] font-black ${
                           isFree
-                            ? 'bg-[#e6faf7] text-[#128a7e]'
+                            ? 'bg-[#1fc3b3]/15 text-[#128a7e]'
                             : 'bg-[#0284c7]/12 text-[#0284c7]'
                         }`}
                       >
@@ -538,7 +538,7 @@ export function TownPreRunSuppliesPanel({
                     </div>
                   </div>
                   {ownedTm ? (
-                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#e6faf7] px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
+                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
                       <CheckCircle2 className="h-3 w-3" />
                       永久
                     </span>

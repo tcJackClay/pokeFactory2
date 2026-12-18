@@ -450,7 +450,7 @@ export function ReststopServicesModal({
                       key={mv.id + idx}
                       className={`flex items-center justify-between rounded-lg px-2 py-1 text-[11px] font-black transition ${
                         activeMon.moves.length >= 4 && selectedSlotIdx === idx
-                          ? 'bg-[#e6faf7] text-[#128a7e] ring-2 ring-[#1fc3b3]'
+                          ? 'bg-[#1fc3b3]/15 text-[#128a7e] ring-2 ring-[#1fc3b3]'
                           : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
                       }`}
                     >

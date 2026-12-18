@@ -537,7 +537,7 @@ export function PartyPrepDrawer({
                 }}
                 className={`relative flex shrink-0 items-center gap-1.5 rounded-xl px-2 py-1 transition ${
                   active
-                    ? 'bg-[#e6faf7] text-[#127a70] ring-2 ring-[#1fc3b3]'
+                    ? 'bg-[#1fc3b3]/15 text-[#14998c] ring-2 ring-[#1fc3b3]'
                     : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                 }`}
               >
@@ -869,7 +869,7 @@ export function PartyPrepDrawer({
                         <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
                           <span className="truncate">{mv.nameZh}</span>
                           {mv.kind === 'relearn' ? (
-                            <span className="shrink-0 rounded bg-[#e6faf7] px-1 text-[9px] font-black text-[#128a7e]">
+                            <span className="shrink-0 rounded bg-[#1fc3b3]/15 px-1 text-[9px] font-black text-[#128a7e]">
                               免费回忆
                             </span>
                           ) : mv.kind === 'tm' ? (

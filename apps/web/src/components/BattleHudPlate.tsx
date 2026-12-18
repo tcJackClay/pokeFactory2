@@ -140,11 +140,11 @@ export function BattleHudPlate({
         </span>
         <div className="relative h-[5px] flex-1 overflow-hidden rounded-full bg-slate-900/90 ring-1 ring-white/10">
           <div
-            className="absolute inset-y-0 left-0 rounded-full bg-amber-200/75 transition-all duration-700 ease-out"
+            className="absolute inset-y-0 left-0 rounded-full bg-amber-200/75 transition-[width] duration-700 ease-out"
             style={{ width: `${trailPct}%` }}
           />
           <div
-            className={`relative h-full rounded-full transition-all duration-200 ${hpFillClass(mon.hp, mon.maxHp)}`}
+            className={`relative h-full rounded-full transition-[width] duration-200 ${hpFillClass(mon.hp, mon.maxHp)}`}
             style={{ width: `${pct}%` }}
           />
         </div>
@@ -169,7 +169,7 @@ export function BattleHudPlate({
           </div>
           <div className="mt-0.5 h-[2.5px] w-full overflow-hidden rounded-full bg-slate-900/90">
             <div
-              className="h-full rounded-full bg-sky-400 transition-all duration-300"
+              className="h-full rounded-full bg-sky-400 transition-[width] duration-300"
               style={{ width: `${expPct}%` }}
             />
           </div>

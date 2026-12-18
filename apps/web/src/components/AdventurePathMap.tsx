@@ -491,12 +491,12 @@ export function AdventurePathMap({
                 return (
                   <span
                     key={idx}
-                    className={`h-1.5 flex-1 rounded-full transition-all ${
+                    className={`h-1.5 flex-1 rounded-full transition-colors ${
                       done
                         ? 'bg-[#10b981]'
                         : curr
                           ? 'bg-[#1fc3b3] ring-2 ring-[#1fc3b3]/35'
-                          : 'bg-[#dbe7ee]'
+                          : 'bg-[var(--wf-seg-bg)]'
                     }`}
                   />
                 );
@@ -513,12 +513,12 @@ export function AdventurePathMap({
                 return (
                   <span
                     key={idx}
-                    className={`h-1.5 flex-1 rounded-full transition-all ${
+                    className={`h-1.5 flex-1 rounded-full transition-colors ${
                       done
                         ? 'bg-[#8b5cf6]'
                         : curr
                           ? 'bg-[#a855f7] ring-2 ring-[#a855f7]/35'
-                          : 'bg-[#e9d5ff]'
+                          : 'bg-[#a855f7]/20'
                     }`}
                   />
                 );
@@ -535,12 +535,12 @@ export function AdventurePathMap({
                 return (
                   <span
                     key={idx}
-                    className={`h-1.5 flex-1 rounded-full transition-all ${
+                    className={`h-1.5 flex-1 rounded-full transition-colors ${
                       done
                         ? 'bg-[#f59e0b]'
                         : curr
                           ? 'bg-[#fbbf24] ring-2 ring-[#fbbf24]/45'
-                          : 'bg-[#fde68a]'
+                          : 'bg-[#f59e0b]/25'
                     }`}
                   />
                 );
@@ -558,7 +558,7 @@ export function AdventurePathMap({
               return (
                 <div
                   key={i}
-                  className="flex h-[54px] flex-col items-center justify-center rounded-xl border border-dashed border-[#fda4af] bg-[#fff1f2]/70 text-[9px] font-black text-[#e11d48]"
+                  className="flex h-[54px] flex-col items-center justify-center rounded-xl border border-dashed border-[#f43f5e]/45 bg-[#f43f5e]/12 text-[9px] font-black text-[#e11d48]"
                 >
                   <Lock className="h-3 w-3" />
                   <span>锁定</span>
@@ -625,8 +625,8 @@ export function AdventurePathMap({
                   <span className="font-pixel-num shrink-0 text-[8px] font-black leading-none text-[var(--wf-ink-muted)]">
                     {m.level}
                   </span>
-                  <div className="h-1 flex-1 overflow-hidden rounded-full bg-[#e2e8f0]">
-                    <div className={`h-full transition-all ${hpColor}`} style={{ width: `${pct}%` }} />
+                  <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
+                    <div className={`h-full transition-[width] ${hpColor}`} style={{ width: `${pct}%` }} />
                   </div>
                 </div>
               </button>
@@ -706,7 +706,7 @@ export function AdventurePathMap({
 
       {/* Fallen Mons Notice (Bright High-Contrast) */}
       {fallenNotice.length > 0 && (
-        <div className="shrink-0 border-b border-[#fda4af] bg-[#fff1f2] px-3 py-2 text-[11px] text-[#9f1239]">
+        <div className="shrink-0 border-b border-[#f43f5e]/40 bg-[#f43f5e]/12 px-3 py-2 text-[11px] text-[#e11d48]">
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1 font-black">
               <Skull className="h-3.5 w-3.5 text-[#e11d48]" />
@@ -715,7 +715,7 @@ export function AdventurePathMap({
             <button
               type="button"
               onClick={onDismissFallenNotice}
-              className="rounded-md border border-[#fda4af] bg-white px-2 py-0.5 text-[10px] font-black text-[#be123c]"
+              className="rounded-md border border-[#f43f5e]/45 bg-[var(--wf-bg-panel)] px-2 py-0.5 text-[10px] font-black text-[#e11d48]"
             >
               知道了
             </button>
@@ -883,17 +883,17 @@ export function AdventurePathMap({
                   style={{ left: pos.x, top: pos.y }}
                   className={`absolute flex w-[78px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-2 px-2 py-1.5 transition active:scale-95 ${
                     isSelectable
-                      ? 'z-20 border-[#1fc3b3] bg-[#f0fdfa] shadow-[0_4px_12px_rgba(31,195,179,0.28)] ring-4 ring-[#1fc3b3]/25'
+                      ? 'z-20 border-[#1fc3b3] bg-[var(--wf-bg-panel)] shadow-[0_4px_12px_rgba(31,195,179,0.28)] ring-4 ring-[#1fc3b3]/25'
                       : isVisited
-                        ? 'z-10 border-[#6ee7b7] bg-[#ecfdf5]/95 opacity-85'
+                        ? 'z-10 border-[#6ee7b7] bg-[#1fc3b3]/15 opacity-85'
                         : isBlocked
-                          ? 'z-0 border-[#cbd5e1] bg-[#f8fafc]/80 opacity-45'
-                          : 'z-10 border-[#d6d3d1] bg-[#fafaf9]/95 shadow-xs'
+                          ? 'z-0 border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] opacity-45'
+                          : 'z-10 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] shadow-xs'
                   }`}
                 >
                   <div className="flex items-center gap-1">
-                    <Footprints className="h-3.5 w-3.5 text-[#78716c]" />
-                    <span className="text-[10px] font-black text-[#57534e]">捷径</span>
+                    <Footprints className="h-3.5 w-3.5 text-[var(--wf-ink-muted)]" />
+                    <span className="text-[10px] font-black text-[var(--wf-ink)]">捷径</span>
                   </div>
                   {isCurrent && (
                     <span className="wf-keep-white absolute -top-2.5 rounded-full bg-[#1fc3b3] px-1.5 py-0.5 text-[8px] font-black text-white shadow-xs">
@@ -901,7 +901,7 @@ export function AdventurePathMap({
                     </span>
                   )}
                   {isVisited && !isCurrent && (
-                    <CheckCircle2 className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full bg-white text-[#10b981]" />
+                    <CheckCircle2 className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full bg-[var(--wf-bg-panel)] text-[#10b981]" />
                   )}
                 </button>
               );
@@ -951,7 +951,7 @@ export function AdventurePathMap({
                     : isSelected
                       ? 'z-20 scale-105 shadow-md ring-2 ring-[#1fc3b3]/35'
                       : isCurrent
-                        ? 'z-15 shadow-sm ring-2 ring-[#10b981]/35'
+                        ? 'z-[15] shadow-sm ring-2 ring-[#10b981]/35'
                         : isVisited
                           ? 'z-10 opacity-85 shadow-2xs'
                           : isBlocked
@@ -966,11 +966,11 @@ export function AdventurePathMap({
                   </span>
                 )}
                 {isVisited && !isCurrent && (
-                  <CheckCircle2 className="absolute -right-1.5 -top-1.5 h-4 w-4 rounded-full bg-white text-[#10b981] shadow-2xs" />
+                  <CheckCircle2 className="absolute -right-1.5 -top-1.5 h-4 w-4 rounded-full bg-[var(--wf-bg-panel)] text-[#10b981] shadow-2xs" />
                 )}
                 {isBlocked && (
                   <span
-                    className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border border-[#cbd5e1] bg-[#f1f5f9] text-[#94a3b8]"
+                    className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]"
                     title="已封路"
                   >
                     <Lock className="h-2.5 w-2.5" />

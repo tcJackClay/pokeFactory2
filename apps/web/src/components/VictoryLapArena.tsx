@@ -141,12 +141,12 @@ export function VictoryLapArena({
         {(vl.milestoneNotice || vl.cycleResetNotice) && (
           <div className="space-y-1.5">
             {vl.milestoneNotice && (
-              <div className="wf-panel !border-[#f59e0b] bg-[#fffbeb] px-3 py-2 text-center text-xs font-black text-[#b45309]">
+              <div className="wf-panel !border-[#f59e0b] bg-[#f59e0b]/15 px-3 py-2 text-center text-xs font-black text-[#d97706]">
                 {vl.milestoneNotice}
               </div>
             )}
             {vl.cycleResetNotice && (
-              <div className="wf-panel !border-[#1fc3b3] bg-[#ecfdf5] px-3 py-2 text-center text-xs font-black text-[#0f766e]">
+              <div className="wf-panel !border-[#1fc3b3] bg-[#1fc3b3]/15 px-3 py-2 text-center text-xs font-black text-[#14998c]">
                 {vl.cycleResetNotice}
               </div>
             )}
@@ -237,7 +237,7 @@ export function VictoryLapArena({
                 return (
                   <div
                     key={`${spId}-${idx}`}
-                    className="relative flex h-12 items-center justify-center rounded-xl bg-[var(--wf-bg-card)]"
+                    className="relative flex h-12 items-center justify-center"
                   >
                     <PokemonSprite
                       speciesId={spId}
@@ -279,7 +279,7 @@ export function VictoryLapArena({
           </div>
           <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#1fc3b3] to-[#f59e0b] transition-all duration-75"
+              className="h-full rounded-full bg-gradient-to-r from-[#1fc3b3] to-[#f59e0b] transition-[width] duration-75"
               style={{ width: `${reporting ? 100 : progressPct}%` }}
             />
           </div>

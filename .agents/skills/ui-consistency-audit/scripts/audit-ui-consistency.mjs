@@ -52,7 +52,7 @@ const findings = {
 };
 
 const LIGHT_TAILWIND_RE =
-  /\bbg-(?:white|slate-(?:50|100)|gray-(?:50|100)|emerald-50|amber-50|rose-50|sky-50|orange-50)\b/;
+  /\bbg-(?:white(?!\/\d+)|slate-(?:50|100)|gray-(?:50|100)|emerald-50|amber-50|rose-50|sky-50|orange-50)\b/;
 const LIGHT_HEX_RE =
   /\bbg-(?:\[#(?:fff|ecfdf5|fffbeb|fff7ed|e6faf7|fef3c7|fef2f2|f0f9ff|f5f3ff|fdf4ff|ede9fe|e0f2fe)|gradient-to-\w+\s+from-\[#(?:f0f9ff|fff1f2|f5f3ff|ecfdf5|fffbeb|fdf4ff|fef3c7|fff7ed|fef2f2))/i;
 const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;

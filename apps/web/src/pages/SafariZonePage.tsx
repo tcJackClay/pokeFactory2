@@ -604,7 +604,7 @@ export function SafariZonePage({
         <div
           className={`flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-[11px] font-black ${
             statusTone === 'gold'
-              ? 'bg-[#fef3c7] text-[#b45309]'
+              ? 'bg-[#f59e0b]/15 text-[#d97706]'
               : statusTone === 'rose'
                 ? 'bg-rose-500/12 text-rose-600'
                 : 'bg-[#1fc3b3]/15 text-[#0f766e]'
@@ -794,7 +794,7 @@ export function SafariZonePage({
         {/* Thrown Pokéball / Berry Parabolic & Shaking Animation */}
         {throwAnim && (
           <div
-            className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2 transition-all duration-300 ease-out"
+            className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2 transition-[left,top] duration-300 ease-out"
             style={{
               left: `${throwAnim.toX}%`,
               top: `${throwAnim.toY}%`,
@@ -932,7 +932,7 @@ export function SafariZonePage({
         <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">
           <div className="min-w-0">
             <div className="flex items-center gap-1 truncate text-[11px] font-black text-[var(--wf-ink)]">
-              <span className="shrink-0 rounded bg-[#e6faf7] px-1 text-[9px] font-black text-[#128a7e]">
+              <span className="shrink-0 rounded bg-[#1fc3b3]/15 px-1 text-[9px] font-black text-[#128a7e]">
                 仅原野用
               </span>
               <span className="truncate">

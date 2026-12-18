@@ -319,7 +319,7 @@ export function TownBakeryPanel({
                     </span>
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
                       <div
-                        className={`h-full rounded-full transition-all ${
+                        className={`h-full rounded-full transition-[width] ${
                           val >= 31 ? 'bg-[#1fc3b3]' : val >= 25 ? 'bg-[#0284c7]' : 'bg-[#ff9421]'
                         }`}
                         style={{ width: `${Math.round((val / 31) * 100)}%` }}

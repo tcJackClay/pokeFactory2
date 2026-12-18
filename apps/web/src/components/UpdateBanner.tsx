@@ -66,7 +66,7 @@ export function UpdateBanner({ hasActiveToast = false }: { hasActiveToast?: bool
 
   return (
     <div
-      className={`pointer-events-none absolute inset-x-3 z-40 transition-all ${
+      className={`pointer-events-none absolute inset-x-3 z-40 transition-[top] ${
         hasActiveToast ? 'top-20' : 'top-2.5'
       }`}
     >

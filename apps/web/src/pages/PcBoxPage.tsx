@@ -135,7 +135,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜索名称 / 性格 / 属性"
-            className="h-8 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none"
+            className="h-8 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/40"
           />
           <button
             type="button"

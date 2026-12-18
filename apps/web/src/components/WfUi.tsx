@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Lock } from 'lucide-react';
 import type { NavTab } from '../layouts/MobileViewportShell';
 
 export type WfBannerTone = 'mint' | 'gold' | 'rose' | 'indigo';
@@ -55,6 +56,7 @@ export interface WfSegmentOption<T extends string> {
   label: string;
   badge?: number | string;
   activeTone?: 'cyan' | 'gold' | 'emerald' | 'rose';
+  locked?: boolean;
 }
 
 interface WfSegmentProps<T extends string> {
@@ -96,8 +98,9 @@ export function WfSegment<T extends string>({
               active
                 ? SEG_ACTIVE_CLASS[tone]
                 : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
-            }`}
+            } ${opt.locked ? 'opacity-55' : ''}`}
           >
+            {opt.locked && <Lock className="h-2.5 w-2.5 shrink-0" />}
             <span className="truncate">{opt.label}</span>
             {opt.badge !== undefined && (
               <span

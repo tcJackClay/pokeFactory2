@@ -225,7 +225,7 @@ export function CatchingContestView({
                 <h2 className="text-sm font-black text-[var(--wf-ink)]">捕捉大赛</h2>
                 <TypeBadge type={contestData.themeType} size="xs" />
                 {contestData.scoringStatZh && (
-                  <span className="rounded-full bg-[#e6faf7] px-1.5 py-0.5 text-[10px] font-black text-[#128a7e]">
+                  <span className="rounded-full bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[10px] font-black text-[#128a7e]">
                     {contestData.scoringStatZh}权重
                   </span>
                 )}

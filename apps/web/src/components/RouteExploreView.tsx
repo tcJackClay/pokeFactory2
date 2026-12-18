@@ -861,7 +861,7 @@ export function RouteExploreView({
                 disabled={busyAction || Boolean(spottingId)}
                 onClick={handleTapBush}
                 aria-label="探索草丛"
-                className={`group relative flex cursor-pointer flex-col items-center justify-center bg-transparent p-0 focus:outline-none transition-transform hover:scale-105 active:scale-95 ${
+                className={`group relative flex cursor-pointer flex-col items-center justify-center rounded-2xl bg-transparent p-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/50 transition-transform hover:scale-105 active:scale-95 ${
                   bushRustle ? 'animate-hit-shake' : 'animate-sprite-idle'
                 }`}
               >

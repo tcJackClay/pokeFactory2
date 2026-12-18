@@ -556,7 +556,7 @@ export function TownPage({
                 ◈{item.costSupplies}
               </span>
             ) : isMaxed ? (
-              <span className="flex shrink-0 items-center gap-1 rounded-full bg-[#e6faf7] px-2.5 py-1 text-[10px] font-black text-[#128a7e]">
+              <span className="flex shrink-0 items-center gap-1 rounded-full bg-[#1fc3b3]/15 px-2.5 py-1 text-[10px] font-black text-[#128a7e]">
                 <CheckCircle2 className="h-3 w-3" />
                 满级
               </span>
@@ -1071,7 +1071,7 @@ export function TownPage({
       {/* 1. Living Town Stage */}
       <section className="wf-panel relative overflow-hidden border-2 border-white">
         <div
-          className="relative overflow-hidden transition-all duration-500"
+          className="relative overflow-hidden transition-[background] duration-500"
           style={{
             background: isNight ? activeTownTheme.nightBg : activeTownTheme.dayBg,
           }}

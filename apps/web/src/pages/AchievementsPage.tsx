@@ -13,7 +13,7 @@ import {
 import type { PlayerProfile, QuestCategory, QuestDefinition } from '@rogue/shared';
 import { CheckCircle2, Crown, Gift, Sparkles } from 'lucide-react';
 import { PokemonSprite } from '../components/PokemonSprite';
-import { WfBanner, WfSegment } from '../components/WfUi';
+import { WfSegment } from '../components/WfUi';
 import { apiFetch } from '../utils/basePath';
 
 const CATEGORY_TABS: Array<{ id: 'ALL' | QuestCategory; label: string }> = [
@@ -190,12 +190,21 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
 
   return (
     <div className="flex flex-col gap-2.5 px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
-      <WfBanner
-        title="冒险成就"
-        subtitle={`${completedSet.size}/${totalCount} (${progressPct}%)`}
-        tone={claimableCount > 0 ? 'gold' : 'mint'}
-        rightSlot={
-          claimableCount > 0 ? (
+      {toastMsg && (
+        <div className="wf-panel !border-[#1fc3b3] bg-[#1fc3b3]/15 px-3 py-2 text-center text-xs font-black text-[#14998c]">
+          {toastMsg}
+        </div>
+      )}
+
+      <div className="wf-panel space-y-2 p-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-sm font-black text-[var(--wf-ink)]">冒险成就</span>
+            <span className="font-pixel-num text-[11px] font-black text-[#14998c]">
+              {completedSet.size}/{totalCount} ({progressPct}%)
+            </span>
+          </div>
+          {claimableCount > 0 ? (
             <button
               type="button"
               disabled={claimingAll}
@@ -206,28 +215,17 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
               {claimingAll ? '领取中…' : `一键全领 (${claimableCount})`}
             </button>
           ) : (
-            <span className="wf-pill font-pixel-num px-2.5 py-1 text-[10.5px] font-black text-[#14998c]">
+            <span className="wf-pill font-pixel-num px-2 py-0.5 text-[10px] font-black text-[#14998c]">
               {progressPct}%
             </span>
-          )
-        }
-        bottomSlot={
-          <div className="h-2 w-full overflow-hidden rounded-full bg-black/20">
-            <div
-              className="h-full rounded-full bg-[#fef08a] transition-all duration-500"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-        }
-      />
-
-      {toastMsg && (
-        <div className="wf-panel !border-[#1fc3b3] bg-[#ecfdf5] px-3 py-2 text-center text-xs font-black text-[#0f766e]">
-          {toastMsg}
+          )}
         </div>
-      )}
-
-      <div className="wf-panel space-y-2 p-2.5">
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-[#1fc3b3] to-[#f59e0b] transition-[width] duration-500"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
         <WfSegment
           size="sm"
           value={category}
@@ -245,7 +243,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜索成就名称、条件或称号..."
-            className="h-8 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none"
+            className="h-8 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/40"
           />
           <button
             type="button"
@@ -273,7 +271,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
               {(profile?.masteredSpeciesIds ?? []).slice(0, 24).map((spId) => (
                 <div
                   key={spId}
-                  className="flex items-center gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-0.5 text-[10px] font-black text-[var(--wf-ink)]"
+                  className="flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-black text-[var(--wf-ink)]"
                 >
                   <PokemonSprite speciesId={spId} variant="gen5" className="h-6 w-6 object-contain" />
                   <span>{getSpeciesZh(spId, spId)}</span>
@@ -337,7 +335,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
                     <div
-                      className={`h-full rounded-full transition-all duration-300 ${
+                      className={`h-full rounded-full transition-[width] duration-300 ${
                         isCompleted ? 'bg-[#1fc3b3]' : 'bg-[#f59e0b]'
                       }`}
                       style={{ width: `${Math.round(prog.ratio * 100)}%` }}
@@ -360,18 +358,18 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                     </span>
                   )}
                   {frameDef && (
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#fef3c7] px-2 py-0.5 text-[9.5px] font-black text-[#b45309]">
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#f59e0b]/15 px-2 py-0.5 text-[9.5px] font-black text-[#d97706]">
                       <Sparkles className="h-2.5 w-2.5" />
                       卡框·{frameDef.nameZh}
                     </span>
                   )}
                   {badgeDef && (
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#ede9fe] px-2 py-0.5 text-[9.5px] font-black text-[#6d28d9]">
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#7c3aed]/15 px-2 py-0.5 text-[9.5px] font-black text-[#7c3aed]">
                       {badgeDef.icon} 挂件·{badgeDef.nameZh}
                     </span>
                   )}
                   {cardDef && (
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#e0f2fe] px-2 py-0.5 text-[9.5px] font-black text-[#0369a1]">
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#0284c7]/15 px-2 py-0.5 text-[9.5px] font-black text-[#0284c7]">
                       🎴 角色卡·{cardDef.nameZh}
                     </span>
                   )}
