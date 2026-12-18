@@ -380,7 +380,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'hall_of_fame_3',
-      nameZh: '三度通关',
+      nameZh: '三冠加冕',
       descriptionZh: '累计通关进入名人堂 3 次。',
       category: 'ADVENTURE',
       displayGroup: '主线里程碑',
@@ -399,7 +399,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'hall_of_fame_10',
-      nameZh: '十度通关',
+      nameZh: '十冠传奇',
       descriptionZh: '累计通关进入名人堂 10 次。',
       category: 'ADVENTURE',
       displayGroup: '主线里程碑',
@@ -674,7 +674,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'gimmick_mega_clear',
-      nameZh: '超级进化通关',
+      nameZh: '超进化共鸣',
       descriptionZh: '启用超级进化（Mega）机制并通关一次冒险。',
       category: 'ADVENTURE',
       displayGroup: '经济与战斗',
@@ -1183,7 +1183,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'orre_style',
-      nameZh: '双伊布搭档',
+      nameZh: '欧雷双星',
       descriptionZh: '以双打 2v2 赛制通关，且最终夺冠队伍同时包含太阳伊布与月亮伊布。',
       category: 'CHALLENGE',
       displayGroup: '战术极限',
@@ -1273,7 +1273,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'vl_streak_15',
-      nameZh: '连战 15 胜',
+      nameZh: '不败神话',
       descriptionZh: '在真实玩家冠军连战达成 15 连胜，踏入极限耐力殿堂。',
       category: 'HALL_OF_FAME',
       displayGroup: '冠军连战',
@@ -1295,7 +1295,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'vl_self_mirror',
-      nameZh: '击败过去的自己',
+      nameZh: '超越昨日之我',
       descriptionZh: '在冠军连战击败时空镜像「曾经的自己」。',
       category: 'HALL_OF_FAME',
       displayGroup: '冠军连战',
@@ -1342,7 +1342,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'gen_explorer_3',
-      nameZh: '三世代通关',
+      nameZh: '时空旅人',
       descriptionZh: '累计制霸任意 3 个不同正统世代（Gen 1~9）。',
       category: 'HALL_OF_FAME',
       displayGroup: '世代荣耀',
@@ -1674,7 +1674,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'town_districts_all',
-      nameZh: '城镇全建成',
+      nameZh: '繁华镇长',
       descriptionZh: '建成城镇中的全部 8 个功能区域。',
       category: 'COLLECTION',
       displayGroup: '城镇建设',
