@@ -33,10 +33,11 @@ interface HideoutRaidViewProps {
     party: RunState['party'];
     bag: RunBag;
     moneyDelta: number;
+    battleKind?: 'WILD' | 'TRAINER';
     faintedInBattle?: number;
     claimedItemId?: string;
     clearedTrainerId?: string;
-  }) => Promise<FallenMonRecord[]>;
+  }) => Promise<{ ok: boolean; releasedMons: FallenMonRecord[]; error?: string }>;
   onFinishBoss: (result: BattleFinishPayload) => void;
   onFallenMons?: (fallen: FallenMonRecord[]) => void;
   onOpenPrep: () => void;
@@ -72,25 +73,26 @@ export function HideoutRaidView({
   );
   const [activeStage, setActiveStage] = useState<'hub' | 'grunt' | 'boss'>('hub');
   const [busyLoot, setBusyLoot] = useState(false);
+  const [stepError, setStepError] = useState<string | null>(null);
 
   const handleLootSupply = async () => {
     if (!gruntDefeated || supplyLooted || busyLoot) return;
     setBusyLoot(true);
+    setStepError(null);
     try {
-      const nextBag = structuredClone(run.bag);
-      const bKey = raidData.supplyBox.grantBall.id;
-      const hKey = raidData.supplyBox.grantHeal.id;
-      nextBag.balls[bKey] = (nextBag.balls[bKey] ?? 0) + raidData.supplyBox.grantBall.count;
-      nextBag.heals[hKey] = (nextBag.heals[hKey] ?? 0) + raidData.supplyBox.grantHeal.count;
-      battleAudio.playHeal();
-      await onSyncSubStep({
+      const res = await onSyncSubStep({
         outcome: 'LOOT',
         party: run.party,
-        bag: nextBag,
+        bag: run.bag,
         moneyDelta: 0,
         claimedItemId: 'hideout_supply',
       });
-      setSupplyLooted(true);
+      if (res.ok) {
+        battleAudio.playHeal();
+        setSupplyLooted(true);
+      } else {
+        setStepError(res.error ?? '拾取军需补给失败，请重试');
+      }
     } finally {
       setBusyLoot(false);
     }
@@ -128,16 +130,22 @@ export function HideoutRaidView({
           expAll: run.configLab?.expAll ?? true,
         }}
         onFinish={async (result) => {
-          const released = await onSyncSubStep({
+          setStepError(null);
+          const res = await onSyncSubStep({
             outcome: result.outcome,
             party: result.syncedParty,
             bag: result.bag,
             moneyDelta: result.moneyReward,
+            battleKind: 'TRAINER',
             faintedInBattle: result.faintedInBattle,
-            clearedTrainerId: result.outcome === 'WIN' ? 'hideout_grunt' : undefined,
+            clearedTrainerId: 'hideout_grunt',
           });
-          if (released.length > 0 && onFallenMons) onFallenMons(released);
-          if (result.outcome === 'WIN') setGruntDefeated(true);
+          if (res.releasedMons.length > 0 && onFallenMons) onFallenMons(res.releasedMons);
+          if (res.ok && result.outcome === 'WIN') {
+            setGruntDefeated(true);
+          } else if (!res.ok) {
+            setStepError(res.error ?? '战果同步失败，请重试');
+          }
           setActiveStage('hub');
         }}
       />
@@ -168,6 +176,7 @@ export function HideoutRaidView({
           trainerSprite: raidData.boss.trainerSprite,
           specialtyType: raidData.boss.specialtyType,
           initialWeather: raidData.boss.initialWeather,
+          initialTerrain: raidData.boss.initialTerrain,
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
@@ -185,19 +194,19 @@ export function HideoutRaidView({
 
   return (
     <div className="flex h-full flex-col gap-2.5 overflow-y-auto p-3 text-[var(--wf-ink)]">
-      <div className="wf-panel flex items-center justify-between gap-2 p-3">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="wf-panel flex flex-wrap items-center justify-between gap-2 p-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <Skull className="h-5 w-5 shrink-0 text-[#e11d48]" />
           <div className="min-w-0">
             <h2 className="truncate text-sm font-black text-[var(--wf-ink)]">
               {raidData.teamNameZh}{raidData.isLeaderHideout ? '总坛' : '前哨据点'}
             </h2>
-            <div className="truncate text-[10.5px] font-bold text-[#0f9d8e]">
+            <div className="text-[10.5px] font-bold leading-snug text-[#0f9d8e]">
               {raidData.clearRewardZh ?? '精选携带物'} · {raidData.healNoteZh ?? '通关回复'}
             </div>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 flex-wrap items-center gap-1">
           {laggingProgressCount > 0 && progressSyncTarget && onSyncProgressLevel && (
             <button
               type="button"
@@ -226,6 +235,12 @@ export function HideoutRaidView({
           </button>
         </div>
       </div>
+
+      {stepError && (
+        <div className="rounded-xl border border-rose-400/40 bg-rose-500/12 px-3 py-2 text-xs font-black text-[#be123c]">
+          {stepError}
+        </div>
+      )}
 
       {/* Single Flat 3-Stage Raid Panel (Hairline dividers, zero stacked cards) */}
       <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">

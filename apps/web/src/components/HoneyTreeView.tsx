@@ -20,6 +20,7 @@ import {
   TacticalTabBar,
 } from './TacticalSceneShell';
 import { TypeBadge } from './TypeBadge';
+import { UniqueBadge } from './UniqueBadge';
 import { resolveBattleBiome, triggerHaptic } from './battleStageThemes';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
@@ -50,9 +51,11 @@ interface HoneyTreeViewProps {
   run: RunState;
   nodeId: string;
   honeyTree: HoneyTreeData;
+  caughtSpeciesIds?: string[];
+  busyNodeAction?: boolean;
   onRunUpdated: (run: RunState) => void;
   onOpenPrep: () => void;
-  onFinishEncounter: (result: BattleFinishPayload) => void;
+  onFinishEncounter: (result: BattleFinishPayload, wildSpeciesId?: string) => void;
   onLeaveTree: () => void;
 }
 
@@ -61,6 +64,8 @@ export function HoneyTreeView({
   run,
   nodeId,
   honeyTree,
+  caughtSpeciesIds,
+  busyNodeAction = false,
   onRunUpdated,
   onOpenPrep,
   onFinishEncounter,
@@ -156,6 +161,8 @@ export function HoneyTreeView({
         `花费 ₽${data.cost ?? currentBaitCost} 涂抹${nextTypes.map((t) => getTypeZh(t)).join('+')}方块 → 吸引 ${data.attractedMon?.shiny ? '★' : ''}${name}`,
       ]);
       setTab('encounter');
+    } catch {
+      setErrorMsg('网络波动，精准涂抹未能提交，请重试');
     } finally {
       setBusy(false);
     }
@@ -176,6 +183,7 @@ export function HoneyTreeView({
           stage: run.stage,
           difficulty: run.difficulty,
           speciesCatchCounts: run.speciesCatchCounts,
+          caughtSpeciesIds,
           overLevel: Boolean(run.configLab?.overLevel),
           evGain: run.configLab?.evGain ?? true,
           doubles: false,
@@ -188,7 +196,7 @@ export function HoneyTreeView({
           battleSeed: `${run.seed}-${nodeId}-honey-${currentMon.speciesId}`,
           expAll: run.configLab?.expAll ?? true,
         }}
-        onFinish={onFinishEncounter}
+        onFinish={(result) => onFinishEncounter(result, currentMon.speciesId)}
       />
     );
   }
@@ -225,6 +233,7 @@ export function HoneyTreeView({
               />
               <span className="font-pixel-num -mt-1 flex items-center gap-1 rounded-full border border-amber-300/60 bg-[#0d121d]/85 px-3 py-1 text-[11px] font-extrabold text-amber-200 shadow-lg">
                 {currentMon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
+                {currentMon.uniqueMeta && <UniqueBadge rarity={currentMon.uniqueMeta.rarity} compact />}
                 <span>
                   {getSpeciesZh(currentMon.speciesId, currentMon.name)} Lv.{currentMon.level}
                 </span>
@@ -300,14 +309,20 @@ export function HoneyTreeView({
               </button>
               <button
                 type="button"
+                disabled={busy || busyNodeAction}
                 onClick={onLeaveTree}
-                className="wf-btn wf-btn-emerald h-9 !rounded-lg gap-1 text-xs"
+                className="wf-btn wf-btn-emerald h-9 !rounded-lg gap-1 text-xs disabled:opacity-50"
               >
                 离开 »
               </button>
             </TacticalTabBar>
           }
         >
+          {errorMsg && (
+            <div className="mb-2 rounded-lg bg-rose-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#be123c]">
+              {errorMsg}
+            </div>
+          )}
           {tab === 'encounter' && (
             <div className="flex flex-col gap-2">
               <div className="wf-panel flex items-center justify-between gap-3 p-3">
@@ -330,6 +345,7 @@ export function HoneyTreeView({
                       </span>
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-1">
+                      {currentMon.uniqueMeta && <UniqueBadge rarity={currentMon.uniqueMeta.rarity} compact />}
                       {(dex?.types ?? []).map((t) => (
                         <TypeBadge key={t} type={t} size="xs" />
                       ))}
@@ -344,8 +360,9 @@ export function HoneyTreeView({
                 </div>
                 <button
                   type="button"
+                  disabled={busy || busyNodeAction}
                   onClick={() => setInBattle(true)}
-                  className="wf-btn wf-btn-gold h-10 shrink-0 px-4 text-xs"
+                  className="wf-btn wf-btn-gold h-10 shrink-0 px-4 text-xs disabled:opacity-50"
                 >
                   遭遇
                 </button>
@@ -383,12 +400,6 @@ export function HoneyTreeView({
                   );
                 })}
               </div>
-
-              {errorMsg && (
-                <div className="rounded-lg bg-rose-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#be123c]">
-                  {errorMsg}
-                </div>
-              )}
 
               <div className="flex items-center justify-between gap-2 pt-0.5">
                 <div className="min-w-0 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
@@ -450,16 +461,21 @@ export function HoneyTreeView({
                       if (isLead || fainted || busy) return;
                       setBusy(true);
                       try {
+                        setErrorMsg(null);
                         const res = await apiFetch(`/api/runs/${profileId}/reorder-party`, {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({ fromIndex: idx, toIndex: 0 }),
                         });
-                        const data = (await res.json()) as { run?: RunState };
+                        const data = (await res.json()) as { run?: RunState; error?: string };
                         if (res.ok && data.run) {
                           battleAudio.playHeal();
                           onRunUpdated(data.run);
+                        } else {
+                          setErrorMsg(data.error ?? '更换首发失败，请重试');
                         }
+                      } catch {
+                        setErrorMsg('网络波动，更换首发失败');
                       } finally {
                         setBusy(false);
                       }

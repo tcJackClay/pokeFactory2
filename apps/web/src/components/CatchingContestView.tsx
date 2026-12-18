@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { getSpeciesZh } from '@rogue/assets/client';
-import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import { getMaxPartySize } from '@rogue/core';
-import type { CatchingContestData, RunBag, RunState } from '@rogue/shared';
+import type { CatchingContestData, EnterNodeResponse, RunBag, RunState } from '@rogue/shared';
 import { Award, Compass, Sparkles } from 'lucide-react';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { TypeBadge } from './TypeBadge';
 import { battleAudio } from '../utils/battleAudio';
+import { apiFetch } from '../utils/basePath';
 
 const HINT_TIER_META: Record<'S' | 'A' | 'B' | 'C', { label: string; cls: string }> = {
   S: { label: 'S 夺冠热门', cls: 'bg-[#ff9421]/18 text-[#e0760c]' },
@@ -18,8 +18,14 @@ const HINT_TIER_META: Record<'S' | 'A' | 'B' | 'C', { label: string; cls: string
 };
 
 interface CatchingContestViewProps {
+  profileId: string;
+  nodeId: string;
   run: RunState;
   contestData: CatchingContestData;
+  initialSettled?: EnterNodeResponse['catchingContestSettled'];
+  caughtSpeciesIds?: string[];
+  busyNodeAction?: boolean;
+  onRunUpdated?: (run: RunState) => void;
   onOpenPrep?: () => void;
   onFinishContest: (payload: {
     outcome: 'CAUGHT' | 'WIN' | 'FLED' | 'EVENT_DONE' | 'LOSE';
@@ -28,24 +34,35 @@ interface CatchingContestViewProps {
     moneyDelta: number;
     caughtMon?: RunState['party'][number] | null;
     contestCapturedMon?: RunState['party'][number] | null;
+    wildSpeciesId?: string;
     faintedInBattle?: number;
     contestWonPrize?: boolean;
   }) => void;
 }
 
 export function CatchingContestView({
+  profileId,
+  nodeId,
   run,
   contestData,
+  initialSettled,
+  caughtSpeciesIds,
+  busyNodeAction = false,
+  onRunUpdated,
   onOpenPrep,
   onFinishContest,
 }: CatchingContestViewProps) {
   const [selectedCandidate, setSelectedCandidate] = useState<
     CatchingContestData['candidates'][number] | null
   >(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [scoreSummary, setScoreSummary] = useState<{
     monName: string;
     score: number;
     wonPrize: boolean;
+    rewardMoney: number;
+    prizeItemNameZh?: string;
     payload: {
       outcome: 'CAUGHT' | 'WIN' | 'FLED' | 'EVENT_DONE';
       party: RunState['party'];
@@ -53,10 +70,30 @@ export function CatchingContestView({
       moneyDelta: number;
       caughtMon?: RunState['party'][number] | null;
       contestCapturedMon?: RunState['party'][number] | null;
+      wildSpeciesId?: string;
       faintedInBattle?: number;
       contestWonPrize?: boolean;
     };
-  } | null>(null);
+  } | null>(() => {
+    if (!initialSettled) return null;
+    return {
+      monName: initialSettled.outcome === 'CAUGHT' ? initialSettled.monName : '未成功收服',
+      score: initialSettled.totalScore,
+      wonPrize: initialSettled.wonPrize,
+      rewardMoney: initialSettled.rewardMoney,
+      prizeItemNameZh: initialSettled.prizeItemNameZh,
+      payload: {
+        outcome: initialSettled.outcome,
+        party: run.party,
+        bag: run.bag,
+        moneyDelta: 0,
+        caughtMon: initialSettled.caughtMon ?? null,
+        contestCapturedMon: initialSettled.caughtMon ?? null,
+        wildSpeciesId: initialSettled.speciesId,
+        contestWonPrize: initialSettled.wonPrize,
+      },
+    };
+  });
 
   if (selectedCandidate && !scoreSummary) {
     // Contest-limited bag: strictly 3 Ultra Balls (Contest Balls) + current heals
@@ -73,7 +110,7 @@ export function CatchingContestView({
       },
     };
 
-    const handleContestBattleEnd = (result: BattleFinishPayload) => {
+    const handleContestBattleEnd = async (result: BattleFinishPayload) => {
       // Preserve player's real Poké Balls while keeping post-battle heals & heldItems restoration!
       const mergedBag: RunBag = {
         ...result.bag,
@@ -86,54 +123,68 @@ export function CatchingContestView({
           party: result.syncedParty,
           bag: mergedBag,
           moneyDelta: 0,
+          wildSpeciesId: selectedCandidate.mon.speciesId,
           faintedInBattle: result.faintedInBattle,
           contestWonPrize: false,
         });
         return;
       }
 
-      if (result.outcome === 'CAUGHT' && result.caughtMon) {
-        const statKey = contestData.scoringStat ?? 'atk';
-        const dex = getDexSpeciesById(result.caughtMon.speciesId);
-        const statBase = dex?.baseStats?.[statKey] ?? 70;
-        const ivVal = result.caughtMon.ivs?.[statKey] ?? 15;
-        const themeBonus = selectedCandidate.types.includes(contestData.themeType) ? 65 : 0;
-        const shinyBonus = result.caughtMon.shiny ? 90 : 0;
-        const totalScore = Math.round(
-          statBase * 2.5 + selectedCandidate.bst * 0.4 + ivVal * 2 + themeBonus + shinyBonus
-        );
-        const wonPrize = totalScore >= contestData.targetScore;
-        if (wonPrize) battleAudio.playCaptureSuccess();
+      const normalizedOutcome: 'CAUGHT' | 'WIN' | 'FLED' =
+        result.outcome === 'CAUGHT' && result.caughtMon
+          ? 'CAUGHT'
+          : result.outcome === 'WIN'
+            ? 'WIN'
+            : 'FLED';
 
+      setSubmitting(true);
+      setSubmitError(null);
+      try {
+        const res = await apiFetch(`/api/runs/${profileId}/catching-contest-submit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nodeId,
+            candidateId: selectedCandidate.id,
+            outcome: normalizedOutcome,
+            caughtMon: normalizedOutcome === 'CAUGHT' ? result.caughtMon : null,
+          }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          error?: string;
+          run?: RunState;
+          settledResult?: NonNullable<EnterNodeResponse['catchingContestSettled']>;
+        };
+        if (!res.ok || !data.settledResult) {
+          setSubmitError(data.error ?? '评委计分同步失败，请稍后重试');
+          return;
+        }
+        if (data.run && onRunUpdated) onRunUpdated(data.run);
+        const settled = data.settledResult;
+        if (settled.wonPrize) battleAudio.playCaptureSuccess();
         setScoreSummary({
-          monName: getSpeciesZh(result.caughtMon.speciesId, result.caughtMon.name),
-          score: totalScore,
-          wonPrize,
+          monName: settled.outcome === 'CAUGHT' ? settled.monName : '未成功收服',
+          score: settled.totalScore,
+          wonPrize: settled.wonPrize,
+          rewardMoney: settled.rewardMoney,
+          prizeItemNameZh: settled.prizeItemNameZh,
           payload: {
-            outcome: 'CAUGHT',
+            outcome: settled.outcome,
             party: result.syncedParty,
             bag: mergedBag,
-            moneyDelta: wonPrize ? 0 : Math.round(150 + run.stage * 25),
-            caughtMon: result.caughtMon,
-            contestCapturedMon: result.caughtMon,
+            moneyDelta: 0,
+            caughtMon: settled.caughtMon ?? null,
+            contestCapturedMon: settled.caughtMon ?? null,
+            wildSpeciesId: settled.speciesId,
             faintedInBattle: result.faintedInBattle,
-            contestWonPrize: wonPrize,
+            contestWonPrize: settled.wonPrize,
           },
         });
-      } else {
-        setScoreSummary({
-          monName: '未成功收服',
-          score: 0,
-          wonPrize: false,
-          payload: {
-            outcome: result.outcome === 'WIN' ? 'WIN' : 'FLED',
-            party: result.syncedParty,
-            bag: mergedBag,
-            moneyDelta: Math.round(100 + run.stage * 20),
-            faintedInBattle: result.faintedInBattle,
-            contestWonPrize: false,
-          },
-        });
+      } catch {
+        setSubmitError('网络波动，评委计分同步失败');
+      } finally {
+        setSubmitting(false);
       }
     };
 
@@ -155,6 +206,7 @@ export function CatchingContestView({
           stage: run.stage,
           difficulty: run.difficulty,
           speciesCatchCounts: run.speciesCatchCounts,
+          caughtSpeciesIds,
           overLevel: Boolean(run.configLab?.overLevel),
           evGain: run.configLab?.evGain ?? true,
           doubles: false,
@@ -199,17 +251,20 @@ export function CatchingContestView({
           </div>
           <p className="text-xs font-black text-[#14998c]">
             {scoreSummary.wonPrize
-              ? `精选携带物 ×1 · +₽${(1000 + run.stage * 100).toLocaleString()}`
-              : `+₽${scoreSummary.payload.moneyDelta}`}
+              ? `${scoreSummary.prizeItemNameZh ?? '精选携带物'} ×1 · +₽${scoreSummary.rewardMoney.toLocaleString()}`
+              : scoreSummary.rewardMoney > 0
+                ? `参与纪念奖 +₽${scoreSummary.rewardMoney.toLocaleString()}`
+                : '本次未获名次奖励'}
           </p>
         </div>
 
         <button
           type="button"
+          disabled={busyNodeAction || submitting}
           onClick={() => onFinishContest(scoreSummary.payload)}
-          className="wf-btn wf-btn-emerald h-12 w-full text-sm"
+          className="wf-btn wf-btn-emerald h-12 w-full text-sm disabled:opacity-50"
         >
-          领取奖励 →
+          {busyNodeAction ? '结算中…' : '领取奖励 →'}
         </button>
       </div>
     );
@@ -297,8 +352,15 @@ export function CatchingContestView({
         </div>
       </div>
 
+      {submitError && (
+        <div className="rounded-xl border border-rose-400/40 bg-rose-500/12 px-3 py-2 text-xs font-black text-[#be123c]">
+          {submitError}
+        </div>
+      )}
+
       <button
         type="button"
+        disabled={busyNodeAction || submitting}
         onClick={() =>
           onFinishContest({
             outcome: 'EVENT_DONE',
@@ -307,7 +369,7 @@ export function CatchingContestView({
             moneyDelta: 0,
           })
         }
-        className="wf-btn wf-btn-slate h-11 w-full text-xs"
+        className="wf-btn wf-btn-slate h-11 w-full text-xs disabled:opacity-50"
       >
         离开
       </button>

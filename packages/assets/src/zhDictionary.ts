@@ -172,6 +172,8 @@ export function getSpeciesZh(speciesIdOrName: string, fallback?: string): string
     ['trash', '·垃圾', 'suffix'],
     ['bluestriped', '·蓝条纹', 'suffix'],
     ['whitestriped', '·白条纹', 'suffix'],
+    ['antique', '·真品', 'suffix'],
+    ['artisan', '·杰作', 'suffix'],
     ['f', '♀', 'suffix'],
   ];
 
@@ -558,6 +560,86 @@ export function getItemZh(itemIdOrName?: string, fallback?: string): string {
   return ITEM_ZH[key] ?? fallback ?? itemIdOrName;
 }
 
+const CRY_HYPHENATED_FORMES: Readonly<Record<string, string>> = {
+  ursalunabloodmoon: 'ursaluna-bloodmoon',
+  shayminsky: 'shaymin-sky',
+  tornadustherian: 'tornadus-therian',
+  thundurustherian: 'thundurus-therian',
+  landorustherian: 'landorus-therian',
+  enamorustherian: 'enamorus-therian',
+  kyuremblack: 'kyurem-black',
+  kyuremwhite: 'kyurem-white',
+  hoopaunbound: 'hoopa-unbound',
+  lycanrocmidnight: 'lycanroc-midnight',
+  lycanrocdusk: 'lycanroc-dusk',
+  wishiwashischool: 'wishiwashi-school',
+  necrozmaduskmane: 'necrozma-duskmane',
+  necrozmadawnwings: 'necrozma-dawnwings',
+  necrozmaultra: 'necrozma-ultra',
+  toxtricitylowkey: 'toxtricity-lowkey',
+  eiscuenoice: 'eiscue-noice',
+  zacianrowned: 'zacian-crowned',
+  zaciancrowned: 'zacian-crowned',
+  zamazentacrowned: 'zamazenta-crowned',
+  calyrexice: 'calyrex-ice',
+  calyrexshadow: 'calyrex-shadow',
+  basculegionf: 'basculegion-f',
+  oinkolognef: 'oinkologne-f',
+  palafinhero: 'palafin-hero',
+  ogerponwellspring: 'ogerpon-wellspring',
+  ogerponhearthflame: 'ogerpon-hearthflame',
+  ogerponcornerstone: 'ogerpon-cornerstone',
+  terapagosterastal: 'terapagos-terastal',
+  terapagosstellar: 'terapagos-stellar',
+  zygardeccomplete: 'zygarde-complete',
+  zygardecomplete: 'zygarde-complete',
+  zygarde10: 'zygarde-10',
+  oricoriopompom: 'oricorio-pompom',
+  oricoriopau: 'oricorio-pau',
+  oricoriosensu: 'oricorio-sensu',
+  urshifurapidstrike: 'urshifu-rapidstrike',
+};
+
+const CRY_BASE_FALLBACK_SUFFIXES = [
+  'paldeacombat',
+  'paldeablaze',
+  'paldeaaqua',
+  'paldea',
+  'alola',
+  'galar',
+  'hisui',
+  'antique',
+  'artisan',
+  'bluestriped',
+  'whitestriped',
+  'sandy',
+  'trash',
+  'dusk',
+  'megax',
+  'megay',
+  'mega',
+  'primal',
+  'gmax',
+];
+
+export function resolvePokemonCrySlug(speciesId: string): string {
+  const key = normId(speciesId);
+  if (CRY_HYPHENATED_FORMES[key]) return CRY_HYPHENATED_FORMES[key];
+  for (const suffix of CRY_BASE_FALLBACK_SUFFIXES) {
+    if (key.endsWith(suffix) && key.length > suffix.length + 2) {
+      const base = key.slice(0, -suffix.length);
+      if (zhDict.species[base]) return base;
+    }
+  }
+  if (key.endsWith('f') && key.length > 4) {
+    const base = key.slice(0, -1);
+    if (base === 'meowstic' || base === 'indeedee' || base === 'unfezant' || base === 'frillish' || base === 'jellicent' || base === 'pyroar') {
+      return base;
+    }
+  }
+  return key;
+}
+
 export function getPokemonCryUrl(speciesId: string): string {
-  return `https://play.pokemonshowdown.com/audio/cries/${normId(speciesId)}.mp3`;
+  return `https://play.pokemonshowdown.com/audio/cries/${resolvePokemonCrySlug(speciesId)}.mp3`;
 }

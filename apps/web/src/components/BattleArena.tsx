@@ -238,6 +238,7 @@ interface BattleArenaProps {
 }
 
 export function BattleArena({
+  titleBadge,
   roomType,
   isRentalSim: isRentalSimProp,
   allowSurrender = false,
@@ -1991,11 +1992,17 @@ export function BattleArena({
         return (
           <TacticalInfoCard
             header={
-              <div
-                role="tablist"
-                aria-label="战斗信息面板"
-                className="grid grid-cols-3 border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-1 pt-1 text-[11px] font-bold"
-              >
+              <div>
+                {titleBadge && (
+                  <div className="flex items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-2.5 py-1 text-[10.5px] font-black text-[#0f9d8e]">
+                    <span className="truncate">{titleBadge}</span>
+                  </div>
+                )}
+                <div
+                  role="tablist"
+                  aria-label="战斗信息面板"
+                  className="grid grid-cols-3 border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-1 pt-1 text-[11px] font-bold"
+                >
                 <button
                   type="button"
                   role="tab"
@@ -2041,6 +2048,7 @@ export function BattleArena({
                     <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle" />
                   )}
                 </button>
+              </div>
               </div>
             }
           >
@@ -2371,7 +2379,9 @@ export function BattleArena({
                   <span className="font-pixel-num shrink-0 rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-xs font-black text-[#14998c]">
                     {isRentalSim
                       ? '租借 3v3 · 结算赌注'
-                      : `+${snapshot.expGainedTotal} EXP · +₽${snapshot.moneyReward}`}
+                      : roomType === 'CATCHING_CONTEST'
+                        ? '进入评委打分'
+                        : `+${snapshot.expGainedTotal} EXP · +₽${snapshot.moneyReward}`}
                   </span>
                 </div>
 

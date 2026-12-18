@@ -158,13 +158,42 @@ export function rollDarkDealOffering(
       (!c.pairedEffect || !blockedPairs.has(c.pairedEffect)) &&
       (c.stackable !== false || !activeCurses.includes(c.id))
   );
-  const fallbackPool = CURSES_CATALOG.filter((c) => !c.poolDisabled);
+  const nonOwnedFallback = CURSES_CATALOG.filter(
+    (c) => !c.poolDisabled && (c.stackable !== false || !activeCurses.includes(c.id))
+  );
+  const fallbackPool =
+    nonOwnedFallback.length > 0 ? nonOwnedFallback : CURSES_CATALOG.filter((c) => !c.poolDisabled);
   const hiddenCurse = shuffle(cursePool.length > 0 ? cursePool : fallbackPool)[0];
 
   return { charms: pickedCharms, hiddenCurse };
 }
 
-export function rollRandomInRunCurse(seed: string, activeCurses: string[] = []): AuthenticCharmCurseMeta {
-  const { hiddenCurse } = rollDarkDealOffering(`${seed}-snowball`, [], activeCurses);
-  return hiddenCurse;
+/**
+ * Unbiased deterministic random in-run curse roll (no phantom-charm pairedEffect distortion!).
+ * Optionally excludes a specific pairedEffect (e.g. for Shrine contracts) or already-owned non-stackable curses.
+ */
+export function rollRandomInRunCurse(
+  seed: string,
+  activeCurses: string[] = [],
+  excludePairedEffects: string[] = []
+): AuthenticCharmCurseMeta {
+  let h = 2166136261 >>> 0;
+  const fullSeed = `${seed}-curse-roll`;
+  for (let i = 0; i < fullSeed.length; i++) {
+    h ^= fullSeed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const blocked = new Set(excludePairedEffects.filter(Boolean));
+  const primaryPool = CURSES_CATALOG.filter(
+    (c) =>
+      !c.poolDisabled &&
+      (!c.pairedEffect || !blocked.has(c.pairedEffect)) &&
+      (c.stackable !== false || !activeCurses.includes(c.id))
+  );
+  const secondaryPool = CURSES_CATALOG.filter(
+    (c) => !c.poolDisabled && (c.stackable !== false || !activeCurses.includes(c.id))
+  );
+  const pool = primaryPool.length > 0 ? primaryPool : secondaryPool.length > 0 ? secondaryPool : CURSES_CATALOG.filter((c) => !c.poolDisabled);
+  h = (Math.imul(h ^ (h >>> 15), 0x85ebca6b) + 0x9e3779b9) >>> 0;
+  return pool[h % pool.length];
 }

@@ -11,6 +11,7 @@ import {
   getItemZh,
   getMoveDescZh,
   getMoveZh,
+  getPokemonCryUrl,
   getPokemonSpriteUrls,
   getSpeciesCompetitiveSets,
   getSpeciesZh,
@@ -18,6 +19,7 @@ import {
   POKEDEX_VARIANTS,
   QUESTS,
   resolveLocalTrainerSpriteKey,
+  resolvePokemonCrySlug,
   TRAINERS,
 } from '../packages/assets/src/index.js';
 import {
@@ -58,6 +60,7 @@ import {
   isSimBattleSpecies,
   learnOrReplaceMove,
   pickEvilTeamForSeed,
+  pickLabAdoptionPair,
   refreshPendingEvolutions,
   RogueBattleSession,
   shouldUseCompetitiveSet,
@@ -95,6 +98,7 @@ import {
   RARE_FORM_HELD_ITEMS_CATALOG,
   resolveGenerationByVariantKey,
   rollDarkDealOffering,
+  rollRandomInRunCurse,
   rollRunTrPool,
   SAFARI_REFRESH_COST,
   SAFARI_SHOP_CATALOG,
@@ -272,13 +276,23 @@ describe('@rogue/core rules & DAG invariants', () => {
     });
     assert.equal(wrongRoom.length, 0);
 
-    // Correct room -> SHOULD unlock
-    const okUnlock = evaluateQuestUnlocks([hideoutAch], new Set(), 'MAP_SPECIFIC_EVENT', baseRun, {
+    // Hideout Admin (defeatedEvilTeamBoss not set) -> should NOT unlock blasting_off (C13)
+    const adminOnly = evaluateQuestUnlocks([hideoutAch], new Set(), 'MAP_SPECIFIC_EVENT', baseRun, {
+      roomType: 'TEAM_HIDEOUT',
+    });
+    assert.equal(adminOnly.length, 0);
+
+    // Hideout Leader defeated -> SHOULD unlock
+    const bossRun: RunState = {
+      ...baseRun,
+      stats: { ...baseRun.stats, defeatedEvilTeamBoss: true },
+    };
+    const okUnlock = evaluateQuestUnlocks([hideoutAch], new Set(), 'MAP_SPECIFIC_EVENT', bossRun, {
       roomType: 'TEAM_HIDEOUT',
     });
     assert.equal(okUnlock.length, 1);
     assert.equal(okUnlock[0].questId, 'blasting_off');
-    assert.ok(calculateRunScore(baseRun) > 1000);
+    assert.ok(calculateRunScore(bossRun) > 1000);
   });
 });
 
@@ -5178,5 +5192,273 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       assert.equal(popCount, 2, 'DAYCARE 4-mint shelf must balance 2 popular + 2 specialty mints');
     }
     assert.equal(seenMints.size, 21, `All 21 official mints must be obtainable in DAYCARE shops, got ${seenMints.size}`);
+  });
+});
+
+describe('Module C Audit Remediation Suite (9 Special Event Rooms & 4 Shrine Variants)', () => {
+  test('C7 & C15: Cry slug normalization, Gameshow base-only silhouette/cry pool, zero baseSpecies/Zh duplicates & no pikachualola', () => {
+    // Distinct cry forms use hyphenated slug; cosmetic/regional/mega forms fall back safely to base species
+    assert.equal(resolvePokemonCrySlug('shayminsky'), 'shaymin-sky');
+    assert.equal(resolvePokemonCrySlug('kyuremblack'), 'kyurem-black');
+    assert.equal(resolvePokemonCrySlug('charizardmegax'), 'charizard');
+    assert.equal(resolvePokemonCrySlug('raichualola'), 'raichu');
+    assert.equal(resolvePokemonCrySlug('vulpixalola'), 'vulpix');
+    assert.equal(resolvePokemonCrySlug('pikachu'), 'pikachu');
+    assert.ok(getPokemonCryUrl('shayminsky').endsWith('/shaymin-sky.mp3'));
+    assert.ok(getPokemonCryUrl('raichualola').endsWith('/raichu.mp3'));
+
+    // Antique / Artisan form names must be distinct in Chinese (C15)
+    assert.notEqual(getSpeciesZh('sinisteaantique', 'Sinistea-Antique'), getSpeciesZh('sinistea', 'Sinistea'));
+    assert.notEqual(getSpeciesZh('poltchageistartisan', 'Poltchageist-Artisan'), getSpeciesZh('poltchageist', 'Poltchageist'));
+
+    // Pikachu must NOT leak into Alola regional pool (C15)
+    const alolaPool = getVariantSpeciesPools('POKEDEX_VARIANT_ALOLA');
+    assert.equal(
+      alolaPool.allRegular.some((s) => s.id === 'pikachualola'),
+      false,
+      'Non-existent pikachualola must never appear in Alola pool'
+    );
+
+    // 100 Gameshow seeds: zero alt-form cries/silhouettes, zero duplicate baseSpecies/Zh labels, distinct stat metrics
+    for (let i = 0; i < 100; i++) {
+      const suite = generateGameshowQuizSuite(`MODC-GS-${i}`, 'POKEDEX_VARIANT_ROGUE_MODERN', 3);
+      assert.equal(suite.length, 3);
+      for (const r of suite) {
+        const zhSet = new Set(r.options.map((o) => o.label));
+        assert.equal(zhSet.size, r.options.length, `Seed ${i} round ${r.roundIndex} has duplicate Chinese option labels`);
+        if (r.mode === 'cry' || r.mode === 'silhouette') {
+          assert.ok(r.promptSpeciesId, 'Media round must have promptSpeciesId');
+          assert.equal(
+            resolvePokemonCrySlug(r.promptSpeciesId),
+            r.promptSpeciesId.toLowerCase().replace(/[^a-z0-9]/g, ''),
+            `Media prompt ${r.promptSpeciesId} should be a clean base form`
+          );
+        }
+      }
+      // Legacy helper must still return exactly 1 correct option
+      const legacy = generateGameshowQuiz(`MODC-GS-LEG-${i}`, 'POKEDEX_VARIANT_ROGUE_MODERN');
+      assert.equal(legacy.options.filter((o) => o.isQuizCorrect).length, 1);
+    }
+  });
+
+  test('C11 & C14: Unbiased rollRandomInRunCurse with pairedEffect exclusion, Dark Deal non-stackable fallback & Lab dedup', () => {
+    const seenCurses = new Set<string>();
+    for (let i = 0; i < 80; i++) {
+      const c = rollRandomInRunCurse(`MODC-CURSE-${i}`, [], ['crit', 'shop_price']);
+      assert.notEqual(c.pairedEffect, 'crit', 'Must exclude pairedEffect crit');
+      assert.notEqual(c.pairedEffect, 'shop_price', 'Must exclude pairedEffect shop_price');
+      seenCurses.add(c.id);
+    }
+    assert.ok(seenCurses.size >= 4, `Expected unbiased variety of curses, got ${seenCurses.size}`);
+
+    // Non-stackable active curses must NOT be re-offered by rollDarkDealOffering
+    const offer = rollDarkDealOffering('MODC-DEAL-1', ['charm_wild_iv'], ['curse_species_clause', 'curse_no_battle_heal']);
+    assert.notEqual(offer.hiddenCurse.id, 'curse_species_clause');
+    assert.notEqual(offer.hiddenCurse.id, 'curse_no_battle_heal');
+
+    // Lab pair must respect excludeSpeciesIds and pick 2 distinct baseSpecies
+    for (let i = 0; i < 40; i++) {
+      const [a, b] = pickLabAdoptionPair(`MODC-LAB-${i}`, 'POKEDEX_VARIANT_ROGUE_MODERN', ['pikachu', 'eevee', 'charmander']);
+      assert.notEqual(a.baseSpecies, b.baseSpecies, 'Lab offers must have distinct baseSpecies');
+      assert.equal(['pikachu', 'eevee', 'charmander'].includes(a.id), false);
+      assert.equal(['pikachu', 'eevee', 'charmander'].includes(b.id), false);
+    }
+  });
+
+  test('C12 & C18: Rental party Doubles parity & RBY genLimit evolution cap on Rival/Boss', () => {
+    const singlesRental = generateRentalParty('MODC-RENTAL-1', 'POKEDEX_VARIANT_ROGUE_MODERN', 55, 3, 4, false);
+    const doublesRental = generateRentalParty('MODC-RENTAL-1', 'POKEDEX_VARIANT_ROGUE_MODERN', 55, 3, 4, true);
+    assert.equal(singlesRental.length, 3);
+    assert.equal(doublesRental.length, 3);
+
+    // Classic Gen 1 (KANTO_RBY / genLimit=1) Rival & Boss must NEVER evolve into Gen 2+ evolutions like Crobat/Scizor/Blissey
+    const rbyTrainer = generateTrainerEncounter({
+      seed: 'MODC-RBY-RIVAL',
+      pokedexVariant: 'POKEDEX_VARIANT_KANTO_RBY',
+      rivalBaseSpeciesIds: ['golbat', 'scyther', 'chansey'],
+      stage: 10,
+      levelCap: 85,
+      diffBonus: 0,
+      difficulty: 'AVERAGE',
+      roomType: 'RIVAL',
+      doubles: false,
+    });
+    for (const m of rbyTrainer.enemyTeam) {
+      assert.equal(
+        ['crobat', 'scizor', 'kleavor', 'blissey'].includes(m.speciesId),
+        false,
+        `Gen 1 Kanto rival must not evolve past genLimit=1, got ${m.speciesId}`
+      );
+    }
+  });
+
+  test('C13 & C20: Hideout Leader sprites, zero self-sabotaging hail, difficulty-gated env, intact 2-mon Grunt & blasting_off Boss gate', () => {
+    assert.equal(resolveLocalTrainerSpriteKey('team_flare_lysandre'), 'lysandre');
+    assert.equal(resolveLocalTrainerSpriteKey('team_neoplasma_colress'), 'colress');
+    assert.equal(resolveLocalTrainerSpriteKey('team_plasma_ghetsis'), 'ghetsis');
+
+    // Galactic / Neo-Plasma / Plasma leaders must NEVER spawn self-sabotaging hail
+    for (const teamId of ['TEAM_GALACTIC', 'TEAM_NEOPLASMA', 'TEAM_PLASMA'] as const) {
+      const leaderEasy = generateTrainerEncounter({
+        seed: `MODC-HIDEOUT-${teamId}-EASY`,
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+        evilTeamId: teamId,
+        stage: 6,
+        levelCap: 65,
+        diffBonus: -2,
+        difficulty: 'EASY',
+        roomType: 'TEAM_HIDEOUT',
+        hideoutRole: 'LEADER',
+        doubles: false,
+      });
+      assert.notEqual(leaderEasy.initialWeather, 'hail', `${teamId} must not spawn hail`);
+      assert.equal(leaderEasy.initialWeather, undefined, 'EASY difficulty must not force Hideout Leader weather');
+      assert.equal(leaderEasy.initialTerrain, undefined, 'EASY difficulty must not force Hideout Leader terrain');
+
+      const leaderBrutal = generateTrainerEncounter({
+        seed: `MODC-HIDEOUT-${teamId}-BRUTAL`,
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+        evilTeamId: teamId,
+        stage: 7,
+        levelCap: 75,
+        diffBonus: 2,
+        difficulty: 'BRUTAL',
+        roomType: 'TEAM_HIDEOUT',
+        hideoutRole: 'LEADER',
+        doubles: false,
+      });
+      assert.notEqual(leaderBrutal.initialWeather, 'hail', `${teamId} must never spawn hail even on BRUTAL`);
+      if (teamId === 'TEAM_GALACTIC') assert.equal(leaderBrutal.initialTerrain, 'psychicterrain');
+      if (teamId === 'TEAM_NEOPLASMA') assert.equal(leaderBrutal.initialTerrain, 'electricterrain');
+    }
+
+    // Grunt teamSizeOverride: 2 must yield 2 mons with intact Ace (level <= 100)
+    const grunt = generateTrainerEncounter({
+      seed: 'MODC-GRUNT-2',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      evilTeamId: 'TEAM_AQUA',
+      stage: 12,
+      levelCap: 100,
+      diffBonus: 2,
+      difficulty: 'BRUTAL',
+      roomType: 'TEAM_HIDEOUT',
+      hideoutRole: 'GRUNT',
+      teamSizeOverride: 2,
+      doubles: false,
+    });
+    assert.equal(grunt.enemyTeam.length, 2);
+    for (const gm of grunt.enemyTeam) {
+      assert.ok(gm.level <= 100, `Grunt mon level ${gm.level} must not exceed 100`);
+    }
+
+    // blasting_off achievement must require defeatedEvilTeamBoss === true (not Admin!)
+    const adminRun: RunState = {
+      id: 'run_hideout_admin',
+      profileId: 'p_h',
+      seed: 'H-ADMIN',
+      status: 'ACTIVE',
+      stage: 2,
+      badges: 2,
+      levelCap: 35,
+      difficulty: 'AVERAGE',
+      battleFormat: 'SINGLES',
+      campaignId: 'standard',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      activeCharms: [],
+      activeCurses: [],
+      money: 1000,
+      party: [createRogueMon({ speciesId: 'charizard', level: 35 })],
+      bag: createInitialRunBag(),
+      nodes: [],
+      currentNodeId: null,
+      completedNodeIds: [],
+      stats: { battlesWon: 5, monsCaught: 1, trainersDefeated: 3, roomsCleared: 4, defeatedEvilTeamBoss: false },
+      startedAt: '2026-12-18T00:00:00.000Z',
+      updatedAt: '2026-12-18T00:00:00.000Z',
+    };
+    const adminUnlocks = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(), 'MAP_SPECIFIC_EVENT', adminRun, {
+      roomType: 'TEAM_HIDEOUT',
+    });
+    assert.equal(
+      adminUnlocks.some((u) => u.questId === 'blasting_off'),
+      false,
+      'Defeating early Hideout Admin must NOT unlock blasting_off'
+    );
+    const bossUnlocks = evaluateQuestUnlocks(
+      ACHIEVEMENTS_CATALOG,
+      new Set(),
+      'MAP_SPECIFIC_EVENT',
+      { ...adminRun, stats: { ...adminRun.stats, defeatedEvilTeamBoss: true } },
+      { roomType: 'TEAM_HIDEOUT' }
+    );
+    assert.equal(
+      bossUnlocks.some((u) => u.questId === 'blasting_off'),
+      true,
+      'Defeating Evil Team Leader must unlock blasting_off'
+    );
+  });
+
+  test('C3 & C10: Catching Contest candidate-0 theme guarantee & Honey Tree paid dual-type Unique AND-filter + minIv >= 18 + held item', () => {
+    // Catching Contest candidate-0 MUST match themeType
+    for (const theme of ['Water', 'Fire', 'Dragon', 'Steel', 'Fairy']) {
+      const w = generateWildEncounter({
+        seed: `MODC-CONTEST-${theme}`,
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+        stage: 4,
+        levelCap: 50,
+        diffBonus: 0,
+        roomType: 'CATCHING_CONTEST',
+        routeTypeHint: theme,
+        doubles: false,
+      });
+      const mon = w.enemyTeam[0];
+      assert.ok(mon, `Contest must return a candidate for ${theme}`);
+      assert.ok(
+        mon.types.includes(theme),
+        `Contest candidate-0 (${mon.speciesId}: ${mon.types.join('/')}) must match themeType ${theme}`
+      );
+    }
+
+    // Paid Honey Tree bait with a Unique offer whose types only partially match must NOT hijack dual-type AND intersection
+    const paidWithMismatchUnique = generateWildEncounter({
+      seed: 'MODC-HONEY-DUAL-UNIQUE',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      stage: 5,
+      levelCap: 55,
+      diffBonus: 0,
+      roomType: 'HONEY_TREE',
+      routeTypeHint: 'Dragon',
+      routeTypeHints: ['Ground', 'Dragon'],
+      honeyPaidBait: true,
+      doubles: false,
+      uniqueOffers: [
+        {
+          id: 'uniq_fire_only',
+          speciesId: 'charizard',
+          dexNum: 6,
+          name: 'Charizard',
+          rarity: 'EXOTIC',
+          slot: 1,
+          source: 'LAB_ROTATION',
+          captured: false,
+        },
+      ],
+      uniqueRollChance: 1,
+    });
+    const attracted = paidWithMismatchUnique.enemyTeam[0];
+    assert.ok(attracted);
+    assert.notEqual(
+      attracted.speciesId,
+      'charizard',
+      'Fire/Flying Unique must NOT hijack a Ground+Dragon paid Honey Tree bait'
+    );
+    assert.ok(
+      attracted.types.includes('Ground') && attracted.types.includes('Dragon'),
+      `Paid dual-type bait must match Ground+Dragon intersection, got ${attracted.speciesId} (${attracted.types.join('/')})`
+    );
+    assert.ok(attracted.item, 'Paid Honey Tree encounter must guarantee a held item');
+    const ivVals = Object.values(attracted.ivs);
+    assert.ok(ivVals.every((v) => v >= 18), `Paid Honey Tree minIv must be >= 18, got ${ivVals.join(',')}`);
+    assert.ok(ivVals.filter((v) => v === 31).length >= 3, 'Paid Honey Tree must guarantee at least 3×31 IVs');
   });
 });

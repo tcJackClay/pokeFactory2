@@ -455,6 +455,7 @@ export interface EvilTeamMeta {
   leaderNameZh: string;
   leaderSprite: string;
   leaderWeather?: string;
+  leaderTerrain?: string;
   leaderWeatherLabelZh?: string;
   gruntIntroZh: string;
   leaderIntroZh: string;
@@ -512,8 +513,8 @@ export const EVIL_TEAMS: EvilTeamMeta[] = [
     adminSprite: 'team_galactic_grunt_f',
     leaderNameZh: '赤日',
     leaderSprite: 'cyrus',
-    leaderWeather: 'hail',
-    leaderWeatherLabelZh: '冰雹',
+    leaderTerrain: 'psychicterrain',
+    leaderWeatherLabelZh: '精神场地',
     gruntIntroZh: '银河队正在执行绝密任务，立刻退下！',
     leaderIntroZh: '不完美的世界，就由我亲手重塑。',
   },
@@ -524,10 +525,8 @@ export const EVIL_TEAMS: EvilTeamMeta[] = [
     gruntSprite: 'plasmagrunt',
     adminNameZh: '七贤人护卫',
     adminSprite: 'plasmagrunt-gen5bw2',
-    leaderNameZh: '盖奇斯',
+    leaderNameZh: '魁奇思',
     leaderSprite: 'ghetsis',
-    leaderWeather: 'hail',
-    leaderWeatherLabelZh: '冰雹',
     gruntIntroZh: '解放宝可梦！这也是为了正义！',
     leaderIntroZh: '只有我才有资格统治这片合众大地！',
   },
@@ -540,8 +539,8 @@ export const EVIL_TEAMS: EvilTeamMeta[] = [
     adminSprite: 'plasmagrunt',
     leaderNameZh: '阿克罗玛',
     leaderSprite: 'colress',
-    leaderWeather: 'hail',
-    leaderWeatherLabelZh: '冰雹',
+    leaderTerrain: 'electricterrain',
+    leaderWeatherLabelZh: '电气场地',
     gruntIntroZh: '新等离子队的舰队不容挑衅！',
     leaderIntroZh: '来吧，让我测试你与宝可梦的羁绊极限！',
   },
@@ -560,36 +559,6 @@ export const EVIL_TEAMS: EvilTeamMeta[] = [
     leaderIntroZh: '为了美丽的世界，只能请你退场了。',
   },
 ];
-
-const SHOWDOWN_TRAINER_SPRITE_OVERRIDES: Record<string, string> = {
-  tate_and_liza: 'tateandliza',
-  lt_surge: 'ltsurge',
-  crasher_wake: 'crasherwake',
-  professor_kukui: 'kukui',
-  prof_oak: 'oak',
-  blue_1: 'blue',
-  red_1: 'red',
-  leaf: 'leaf-gen3',
-  green: 'leaf-gen3',
-  dusty: 'hiker-gen3',
-  iris_champ: 'iris-gen5bw2',
-  wallace_champ: 'wallace-gen3',
-  steven: 'steven',
-  cynthia: 'cynthia',
-  lance: 'lance',
-  diantha: 'diantha',
-  alder: 'alder',
-  leon: 'leon',
-  geeta: 'geeta',
-  nemona: 'nemona',
-  archie: 'archie',
-  maxie: 'maxie',
-  cyrus: 'cyrus',
-  ghetsis: 'ghetsis',
-  colress: 'colress',
-  lysandre: 'lysandre',
-  giovanni: 'giovanni',
-};
 
 const REGION_EVIL_TEAM_IDS: Readonly<Record<string, string[]>> = {
   KANTO: ['TEAM_ROCKET'],
@@ -870,7 +839,12 @@ export function resolveBossInitialEnvironment(
  * Evolves a base species along its real @pkmn/dex evolutionary chain to match
  * the target stage & level (used for persistent Rival growth & Boss signature Aces).
  */
-export function evolveSpeciesForStage(baseSpeciesId: string, targetLevel: number, stage: number): Species | null {
+export function evolveSpeciesForStage(
+  baseSpeciesId: string,
+  targetLevel: number,
+  stage: number,
+  genLimit?: number
+): Species | null {
   let cur = Dex.species.get(baseSpeciesId);
   if (!cur.exists) return null;
   const maxSteps = stage <= 1 ? 0 : stage <= 4 ? 1 : 2;
@@ -879,7 +853,7 @@ export function evolveSpeciesForStage(baseSpeciesId: string, targetLevel: number
   while (steps < maxSteps && cur.evos && cur.evos.length > 0) {
     const candidates = cur.evos
       .map((name) => Dex.species.get(name))
-      .filter((s) => s.exists && isSimBattleSpecies(s.id) && !s.isNonstandard);
+      .filter((s) => s.exists && isSimBattleSpecies(s.id) && !s.isNonstandard && (!genLimit || s.gen <= genLimit));
     if (candidates.length === 0) break;
     const next = candidates[0];
     const reqLevel = next.evoLevel ?? (steps === 0 ? 18 : 36);
@@ -1295,6 +1269,7 @@ export interface TrainerEncounterParams {
   difficulty?: DifficultyPreset;
   roomType: 'BOSS' | 'TEAM_HIDEOUT' | 'BATTLE_SIM' | 'ROUTE_TRAINER' | 'RIVAL';
   hideoutRole?: 'GRUNT' | 'ADMIN' | 'LEADER';
+  teamSizeOverride?: number;
   doubles: boolean;
 }
 
@@ -1330,13 +1305,15 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
         (leaderPool.length > 0 ? pickFrom(leaderPool, rng) : null)
       : null;
 
-    const teamSize = calculateAuthenticTrainerTeamSize({
-      difficulty,
-      stage: params.stage,
-      role: isKeyFight ? 'TEAM_BOSS' : 'ROUTE',
-      doubles: params.doubles,
-      rng,
-    });
+    const teamSize =
+      params.teamSizeOverride ??
+      calculateAuthenticTrainerTeamSize({
+        difficulty,
+        stage: params.stage,
+        role: isKeyFight ? 'TEAM_BOSS' : 'ROUTE',
+        doubles: params.doubles,
+        rng,
+      });
     const speciesList = selectTypedSpeciesTeam({
       pokedexVariant: params.pokedexVariant,
       stage: params.stage,
@@ -1351,11 +1328,11 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       stage: params.stage,
       isKeyTrainer: isKeyFight,
     });
-    // Authentic GBA: Grunts use TOUGH route pacing, Admins/Leaders sit closer to level cap
+    // Authentic GBA: Grunts use TOUGH route pacing (-3), Admins (-2), Leaders (-1) and clamp at 100 matching BOSS
     const baseLvl = Math.max(
       6,
       (params.softLevelCap ?? params.levelCap) +
-        (isLeaderFight ? -1 : isAdminFight ? -2 : -2) +
+        (isLeaderFight ? -1 : isAdminFight ? -2 : -3) +
         params.diffBonus
     );
     const hideoutScratch = createHeldItemScratch();
@@ -1364,7 +1341,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       const aceShiny = isKeyFight && isAce && rng() < 0.2;
       return buildTrainerMonWithCompetitiveSet({
         sp,
-        level: Math.min(params.levelCap, baseLvl + (isAce ? (isLeaderFight ? 2 : 1) : 0)),
+        level: Math.min(100, baseLvl + (isAce ? (isLeaderFight ? 2 : 1) : 0)),
         difficulty,
         stage: params.stage,
         isKeyTrainer: isKeyFight,
@@ -1378,6 +1355,11 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
         rng,
       });
     });
+
+    const allowLeaderEnv =
+      isLeaderFight &&
+      difficulty !== 'EASY' &&
+      (difficulty !== 'AVERAGE' || params.stage >= 4);
 
     return {
       kind: isKeyFight ? 'BOSS' : 'TRAINER',
@@ -1393,8 +1375,12 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
           ? teamMeta.adminSprite
           : teamMeta.gruntSprite,
       specialtyType: teamMeta.preferredTypes[0],
-      ...(isLeaderFight && teamMeta.leaderWeather
-        ? { initialWeather: teamMeta.leaderWeather, weatherLabelZh: teamMeta.leaderWeatherLabelZh }
+      ...(allowLeaderEnv && (teamMeta.leaderWeather || teamMeta.leaderTerrain)
+        ? {
+            ...(teamMeta.leaderWeather ? { initialWeather: teamMeta.leaderWeather } : {}),
+            ...(teamMeta.leaderTerrain ? { initialTerrain: teamMeta.leaderTerrain } : {}),
+            weatherLabelZh: teamMeta.leaderWeatherLabelZh,
+          }
         : {}),
       introZh: isKeyFight ? teamMeta.leaderIntroZh : teamMeta.gruntIntroZh,
     };
@@ -1489,7 +1475,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
     if (params.rivalBaseSpeciesIds && params.rivalBaseSpeciesIds.length > 0) {
       const evolved = params.rivalBaseSpeciesIds
         .slice(0, teamSize)
-        .map((baseId) => evolveSpeciesForStage(baseId, baseLvl, params.stage))
+        .map((baseId) => evolveSpeciesForStage(baseId, baseLvl, params.stage, variant.genLimit))
         .filter((s): s is Species => Boolean(s));
       speciesList = evolved;
     }
@@ -1660,7 +1646,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
   const baseBossLevel = Math.max(10, params.levelCap - 1 + params.diffBonus);
   const sigBaseId = pickedBoss ? BOSS_SIGNATURE_ACE_MAP[pickedBoss.id] : undefined;
   if (sigBaseId) {
-    const evolvedAce = evolveSpeciesForStage(sigBaseId, baseBossLevel + 2, params.stage);
+    const evolvedAce = evolveSpeciesForStage(sigBaseId, baseBossLevel + 2, params.stage, variant.genLimit);
     if (evolvedAce && isSimBattleSpecies(evolvedAce.id)) {
       const existingIdx = speciesList.findIndex((s) => s.id === evolvedAce.id);
       if (existingIdx >= 0) {
@@ -1731,7 +1717,8 @@ export function generateRentalParty(
   pokedexVariant: string | undefined,
   level: number,
   count = 3,
-  stage = 6
+  stage = 6,
+  doubles = false
 ): RogueMonInstance[] {
   const rng = createEncounterRng(`${seed}-rental`);
   const simTierStage = Math.max(6, Math.min(10, stage + 3));
@@ -1754,7 +1741,7 @@ export function generateRentalParty(
       isKeyTrainer: true,
       monIndex: idx,
       totalMonCount: speciesList.length,
-      doubles: false,
+      doubles,
       isBattleSim: true,
       fixedIv: 31,
       scratch: rentalScratch,
@@ -1795,7 +1782,8 @@ export function generateGameshowQuizSuite(
 ): GameshowServerRound[] {
   const rng = createEncounterRng(`${seed}-gameshow-suite`);
   const pools = getVariantSpeciesPools(pokedexVariant);
-  const pool = pools.allRegular.length >= 15 ? pools.allRegular : getAllBattleCompatibleSpecies(8);
+  const fullPool = pools.allRegular.length >= 15 ? pools.allRegular : getAllBattleCompatibleSpecies(8);
+  const baseOnlyPool = fullPool.filter((sp) => !sp.forme);
   const usedAcrossRounds = new Set<string>();
 
   // Deterministic shuffled mode lineup guaranteeing variety: silhouette + cry + 1 stat comparison
@@ -1810,9 +1798,13 @@ export function generateGameshowQuizSuite(
   const rounds: GameshowServerRound[] = [];
   for (let r = 0; r < roundCount; r++) {
     const mode = modeOrder[r % modeOrder.length];
-    const optionCount = mode === 'silhouette' || mode === 'cry' ? Math.min(4, 3 + Math.floor(r / 2)) : 3;
+    const isMediaMode = mode === 'silhouette' || mode === 'cry';
+    const pool = isMediaMode && baseOnlyPool.length >= 12 ? baseOnlyPool : fullPool;
+    const optionCount = isMediaMode ? Math.min(4, 3 + Math.floor(r / 2)) : 3;
     const picked: Species[] = [];
     const localUsed = new Set<string>();
+    const localBaseUsed = new Set<string>();
+    const localZhUsed = new Set<string>();
 
     const getMetric = (sp: Species): number => {
       if (mode === 'spe') return sp.baseStats.spe;
@@ -1829,26 +1821,37 @@ export function generateGameshowQuizSuite(
       return sp.types.map((t) => getTypeZh(t)).join('/');
     };
 
-    let guard = 0;
-    while (picked.length < optionCount && guard++ < 120) {
-      const sp = pickFrom(pool, rng);
-      if (localUsed.has(sp.id)) continue;
-      if (guard < 80 && usedAcrossRounds.has(sp.id)) continue;
-      if ((mode === 'bst' || mode === 'spe' || mode === 'atk' || mode === 'spa') && picked.some((x) => getMetric(x) === getMetric(sp))) {
-        continue;
+    const isStatMode = mode === 'bst' || mode === 'spe' || mode === 'atk' || mode === 'spa';
+    const tryAdd = (sp: Species, enforceDistinctMetric: boolean): boolean => {
+      const zh = getSpeciesZh(sp.id, sp.name);
+      if (localUsed.has(sp.id) || localBaseUsed.has(sp.baseSpecies) || localZhUsed.has(zh)) return false;
+      if (enforceDistinctMetric && isStatMode && picked.some((x) => getMetric(x) === getMetric(sp))) {
+        return false;
       }
       localUsed.add(sp.id);
+      localBaseUsed.add(sp.baseSpecies);
+      localZhUsed.add(zh);
       picked.push(sp);
+      return true;
+    };
+
+    let guard = 0;
+    while (picked.length < optionCount && guard++ < 150) {
+      const sp = pickFrom(pool, rng);
+      if (guard < 90 && usedAcrossRounds.has(sp.baseSpecies)) continue;
+      tryAdd(sp, true);
     }
-    // Fallback if small dex pool had ties
+    // Fallback 1: preserve distinct metric & baseSpecies before relaxing
     for (const sp of pool) {
       if (picked.length >= optionCount) break;
-      if (!localUsed.has(sp.id)) {
-        localUsed.add(sp.id);
-        picked.push(sp);
-      }
+      tryAdd(sp, true);
     }
-    for (const sp of picked) usedAcrossRounds.add(sp.id);
+    // Fallback 2: relax metric tie only if tiny custom pool has no distinct values left
+    for (const sp of pool) {
+      if (picked.length >= optionCount) break;
+      tryAdd(sp, false);
+    }
+    for (const sp of picked) usedAcrossRounds.add(sp.baseSpecies);
 
     const correctSp =
       mode === 'silhouette' || mode === 'cry'
@@ -1922,15 +1925,17 @@ export function generateGameshowQuiz(
   seed: string,
   pokedexVariant?: string
 ): { title: string; desc: string; options: NodeEventOption[] } {
-  const first = generateGameshowQuizSuite(seed, pokedexVariant, 1)[0];
+  const suite = generateGameshowQuizSuite(seed, pokedexVariant, 3);
+  const statRound =
+    suite.find((r) => r.mode === 'bst' || r.mode === 'spe' || r.mode === 'atk' || r.mode === 'spa') ?? suite[0];
   return {
-    title: first.title,
-    desc: first.desc,
-    options: first.options.map((opt) => ({
+    title: statRound.title,
+    desc: statRound.desc,
+    options: statRound.options.map((opt) => ({
       id: opt.id,
       label: `${opt.label}（${opt.types.map((t) => getTypeZh(t)).join('/')}）`,
       desc: '',
-      isQuizCorrect: opt.id === first.correctOptionId,
+      isQuizCorrect: opt.id === statRound.correctOptionId,
     })),
   };
 }

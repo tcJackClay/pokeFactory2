@@ -231,8 +231,34 @@ export interface RunState {
       trainerSprite?: string;
       itemPrizeId: string;
       itemPrizeNameZh: string;
+      lockedWager?: 'money' | 'held_item' | 'iv_boost';
+      lockedTargetMonUid?: string;
     }
-  >; // Server-authoritative Battle Sim rental & prize lock
+  >; // Server-authoritative Battle Sim rental, wager & prize lock
+  catchingContestByNode?: Record<
+    string,
+    {
+      data: CatchingContestData;
+      settledResult?: {
+        outcome: 'CAUGHT' | 'WIN' | 'FLED';
+        monName: string;
+        speciesId: string;
+        totalScore: number;
+        targetScore: number;
+        wonPrize: boolean;
+        rewardMoney: number;
+        prizeItemNameZh?: string;
+        caughtMon?: RogueMonInstance | null;
+      };
+    }
+  >; // Server-authoritative Catching Contest candidates, targetScore & F5 settlement lock
+  labOffersByNode?: Record<
+    string,
+    {
+      offers: RogueMonInstance[];
+      hasFallen: boolean;
+    }
+  >; // Server-authoritative Lab adoption offers lock
   shopBoughtRareByNode?: Record<string, string[]>; // Single-purchase cap for rare shop items per reststop node
   runTrPool?: string[]; // Per-run deterministic 50-move TR catalog (GBA RandomiseTRMoves)
   courierOrder?: CourierOrderState | null; // Pending Item Courier delivery
@@ -398,6 +424,8 @@ export interface CompleteNodeRequest {
   contestWonPrize?: boolean;
   contestCapturedMon?: RogueMonInstance | null;
   shrineDropMonUid?: string;
+  labOfferIndex?: number;
+  labTakeSupply?: boolean;
   labAdoptedMon?: RogueMonInstance | null;
   labReplaceMonUid?: string;
   labFallenSpeciesId?: string;
@@ -629,6 +657,12 @@ export interface DarkDealOffer {
 }
 
 export interface ShrineContractData {
+  variantId?: 'sacred_ash' | 'war_altar' | 'vitality_spring' | 'relic_altar';
+  titleZh?: string;
+  bonusSummaryZh?: string;
+  healsParty?: boolean;
+  ivBonusAll?: number;
+  bonusItemsZh?: string;
   grantCharmId: string;
   grantCharmNameZh: string;
   grantCharmDescZh: string;
@@ -744,6 +778,7 @@ export interface HideoutRaidData {
     introZh?: string;
     specialtyType?: string;
     initialWeather?: string;
+    initialTerrain?: string;
     weatherLabelZh?: string;
     enemyTeam: RogueMonInstance[];
     doubles: boolean;
@@ -790,6 +825,7 @@ export interface EnterNodeResponse {
   routeExplore?: RouteExploreData;
   hideoutRaid?: HideoutRaidData;
   catchingContest?: CatchingContestData;
+  catchingContestSettled?: NonNullable<RunState['catchingContestByNode']>[string]['settledResult'];
   honeyTree?: HoneyTreeData;
   darkDealOffers?: DarkDealOffer[];
   shrineContract?: ShrineContractData;

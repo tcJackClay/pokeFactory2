@@ -432,7 +432,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
     money: 2500,
     supplies: 5,
     events: ['MAP_SPECIFIC_EVENT'],
-    check: (_ev, _run, ctx) => ctx.roomType === 'TEAM_HIDEOUT',
+    check: (_ev, run, ctx) => ctx.roomType === 'TEAM_HIDEOUT' && Boolean(run.stats.defeatedEvilTeamBoss),
     progress: (profile) => makeProgress(profile?.completedQuests.includes('blasting_off') ? 1 : 0, 1),
   },
   {

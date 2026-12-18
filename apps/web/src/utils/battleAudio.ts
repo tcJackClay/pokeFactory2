@@ -216,15 +216,27 @@ class BattleAudioManager {
     }
   }
 
-  public playCry(speciesId: string) {
-    if (this.muted || typeof window === 'undefined') return;
-    try {
-      const audio = new Audio(toCdnProxyUrl(getPokemonCryUrl(speciesId)));
-      audio.volume = 0.22;
-      audio.play().catch(() => {});
-    } catch {
-      // Ignore autoplay/network failures silently
+  public async playCry(speciesId: string): Promise<'ok' | 'muted' | 'error'> {
+    if (this.muted) return 'muted';
+    if (typeof window === 'undefined') return 'error';
+    const tryPlayUrl = async (url: string): Promise<boolean> => {
+      try {
+        const audio = new Audio(toCdnProxyUrl(url));
+        audio.volume = 0.25;
+        await audio.play();
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const primaryUrl = getPokemonCryUrl(speciesId);
+    if (await tryPlayUrl(primaryUrl)) return 'ok';
+    const baseFallback = speciesId.toLowerCase().replace(/[^a-z0-9-]/g, '').replace(/-.*$/, '');
+    if (baseFallback && baseFallback !== speciesId.toLowerCase()) {
+      const fallbackUrl = getPokemonCryUrl(baseFallback);
+      if (fallbackUrl !== primaryUrl && (await tryPlayUrl(fallbackUrl))) return 'ok';
     }
+    return 'error';
   }
 }
 

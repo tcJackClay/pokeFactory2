@@ -115,7 +115,7 @@ const ROOM_VISUAL_META: Record<RoomType, AdventureMapRoomMeta> = {
   },
   SHRINE: {
     label: '古老神殿',
-    desc: '以永久诅咒换取圣灰复活庇佑与满状态恢复。',
+    desc: '随机神殿祭坛：以诅咒换取圣灰复活、全队回血、IV 强化或秘宝护符。',
     accentHex: '#0891b2',
     tintBg: '#cffafe',
     borderHex: '#67e8f9',
@@ -137,7 +137,7 @@ const ROOM_VISUAL_META: Record<RoomType, AdventureMapRoomMeta> = {
   },
   BATTLE_SIM: {
     label: '对战模拟',
-    desc: '零风险 3v3 租借战，战前自选押注奖励。',
+    desc: '公平 3v3 租借赌注战，胜出赢大奖，落败承担赌注代价。',
     accentHex: '#ea580c',
     tintBg: '#ffedd5',
     borderHex: '#fdba74',

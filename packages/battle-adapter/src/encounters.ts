@@ -108,7 +108,7 @@ export function getVariantSpeciesPools(variantKey?: string): VariantSpeciesPools
   for (const sp of getAllBattleCompatibleSpecies(9)) {
     if (includedIds.has(sp.id) || !sp.forme) continue;
     const baseKey = sp.baseSpecies.toLowerCase().replace(/[^a-z0-9]/g, '');
-    const isAlola = sp.forme === 'Alola';
+    const isAlola = sp.forme === 'Alola' && sp.baseSpecies !== 'Pikachu';
     const isGalar = sp.forme === 'Galar';
     const isHisui = sp.forme === 'Hisui';
     const isPaldea = sp.forme.startsWith('Paldea');
@@ -481,7 +481,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
       : params.routeTypeHint
         ? [params.routeTypeHint]
         : [];
-  if (activeTypeHints.length > 0 && (isHoneyTree || rng() < 0.85)) {
+  if (activeTypeHints.length > 0 && (isHoneyTree || isContest || rng() < 0.85)) {
     const hintSet = new Set(activeTypeHints);
     if (isHoneyTree && activeTypeHints.length >= 2) {
       // Multi-type Honey Tree bait: prioritize dual-type intersection first (AND), then union (OR)
@@ -517,15 +517,25 @@ export function generateWildEncounter(params: WildEncounterParams): {
   }
 
   const ivBonus = Math.max(0, Math.min(12, params.wildIvFloorBonus ?? 0));
+  const paidHoney = Boolean(isHoneyTree && params.honeyPaidBait);
   const activeOffers = params.uniqueOffers ?? [];
   const activeSignals = params.uniqueSignals ?? [];
   // Isolated sub-seed RNG so toggling/locking Unique Lab offers NEVER perturbs the main encounter RNG stream!
-  // On Honey Tree with active paid bait, only trigger Unique offers whose species matches the bait type(s).
+  // On Honey Tree with dual-type paid bait, require dual-type AND intersection whenever dual matches exist!
+  const requireDualExact =
+    isHoneyTree &&
+    activeTypeHints.length >= 2 &&
+    countHoneyTreeMatchingSpecies(params.pokedexVariant, params.stage, activeTypeHints).exactDualCount > 0;
+  const matchesHoneyTypes = (speciesTypes: readonly string[]): boolean =>
+    requireDualExact
+      ? activeTypeHints.every((t) => speciesTypes.includes(t))
+      : speciesTypes.some((t) => activeTypeHints.includes(t));
+
   const eligibleOffers =
     isHoneyTree && activeTypeHints.length > 0
       ? activeOffers.filter((offer) => {
           const sp = Dex.species.get(offer.speciesId);
-          return sp.exists && sp.types.some((t) => activeTypeHints.includes(t));
+          return sp.exists && matchesHoneyTypes(sp.types);
         })
       : activeOffers;
 
@@ -540,12 +550,19 @@ export function generateWildEncounter(params: WildEncounterParams): {
       const offer = pickFrom(eligibleOffers, uniqueRng);
       const sp = Dex.species.get(offer.speciesId);
       if (sp.exists) {
+        const uniqueMinIv = isWildDen ? 20 : paidHoney ? 18 : 16;
         const uniqueMon = buildUniqueMonFromOffer(offer, {
           level: Math.min(100, baseLevel),
           shiny: Boolean(offer.isShiny) || uniqueRng() < shinyChance,
-          minIv: Math.min(31, (isWildDen ? 20 : 16) + ivBonus),
+          minIv: Math.min(31, uniqueMinIv + ivBonus),
           rng: uniqueRng,
         });
+        if (paidHoney && !uniqueMon.item) {
+          uniqueMon.item =
+            rollWildHeldItem(sp, uniqueRng, params.roomType) ??
+            WILD_TYPE_HELD_DROPS[sp.types[0]] ??
+            'Sitrus Berry';
+        }
         if (params.wildIvCharmDelta) applyWildIvCharmDelta(uniqueMon, params.wildIvCharmDelta);
         const label = offer.titleZh || getSpeciesZh(sp.id, sp.name);
         return {
@@ -561,7 +578,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
     isHoneyTree && activeTypeHints.length > 0
       ? activeSignals.filter((sig) => {
           const sp = Dex.species.get(sig.speciesId);
-          return sp.exists && sp.types.some((t) => activeTypeHints.includes(t));
+          return sp.exists && matchesHoneyTypes(sp.types);
         })
       : activeSignals;
   if (
@@ -576,6 +593,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
       const sp = Dex.species.get(sig.speciesId);
       if (sp.exists) {
         const allExoticMoves = [sig.signatureMoveId, ...(sig.extraMoveIds ?? [])];
+        const uniqueMinIv = isWildDen ? 20 : paidHoney ? 18 : 14;
         const uniqueMon = buildUniqueMonFromOffer(
           {
             id: sig.id,
@@ -595,10 +613,16 @@ export function generateWildEncounter(params: WildEncounterParams): {
           {
             level: Math.min(100, baseLevel),
             shiny: uniqueRng() < shinyChance,
-            minIv: Math.min(31, (isWildDen ? 20 : 14) + ivBonus),
+            minIv: Math.min(31, uniqueMinIv + ivBonus),
             rng: uniqueRng,
           }
         );
+        if (paidHoney && !uniqueMon.item) {
+          uniqueMon.item =
+            rollWildHeldItem(sp, uniqueRng, params.roomType) ??
+            WILD_TYPE_HELD_DROPS[sp.types[0]] ??
+            'Sitrus Berry';
+        }
         if (params.wildIvCharmDelta) applyWildIvCharmDelta(uniqueMon, params.wildIvCharmDelta);
         return {
           enemyName: `✦ 异域奇遇 · ${sig.nameZh}`,
@@ -611,7 +635,6 @@ export function generateWildEncounter(params: WildEncounterParams): {
 
   const forcedRegular = params.forcedSpeciesId ? Dex.species.get(params.forcedSpeciesId) : null;
   const primarySp = forcedRegular && forcedRegular.exists ? forcedRegular : pickFrom(candidatePool, rng);
-  const paidHoney = Boolean(isHoneyTree && params.honeyPaidBait);
   const baseMinIv = isWildDen || paidHoney ? 18 : isHoneyTree || isContest ? 15 : 8;
   const wildItemRng = createEncounterRng(`${params.seed}-wild-item`);
   const rolledItem = rollWildHeldItem(primarySp, wildItemRng, params.roomType);
@@ -702,11 +725,32 @@ export function countHoneyTreeMatchingSpecies(
   };
 }
 
-export function pickLabAdoptionPair(seed: string, pokedexVariant?: string): [Species, Species] {
+export function pickLabAdoptionPair(
+  seed: string,
+  pokedexVariant?: string,
+  excludeSpeciesIds: string[] = []
+): [Species, Species] {
   const rng = createEncounterRng(`${seed}-lab`);
   const pools = getVariantSpeciesPools(pokedexVariant);
-  const first = pickFrom(pools.labAdoptionPool, rng);
-  const remaining = pools.labAdoptionPool.filter((s) => s.id !== first.id);
+  const excludeSet = new Set(excludeSpeciesIds.map((id) => id.toLowerCase()));
+  const excludeBases = new Set(
+    excludeSpeciesIds
+      .map((id) => Dex.species.get(id))
+      .filter((s) => s.exists)
+      .map((s) => s.baseSpecies)
+  );
+  const filteredPool = pools.labAdoptionPool.filter(
+    (s) => !excludeSet.has(s.id) && !excludeBases.has(s.baseSpecies)
+  );
+  const primaryPool = filteredPool.length >= 2 ? filteredPool : pools.labAdoptionPool;
+  const first = pickFrom(primaryPool, rng);
+  const remainingDistinctBase = primaryPool.filter(
+    (s) => s.id !== first.id && s.baseSpecies !== first.baseSpecies
+  );
+  const remaining =
+    remainingDistinctBase.length > 0
+      ? remainingDistinctBase
+      : primaryPool.filter((s) => s.id !== first.id);
   const second = remaining.length > 0 ? pickFrom(remaining, rng) : first;
   return [first, second];
 }
