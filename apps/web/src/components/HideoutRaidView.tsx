@@ -40,6 +40,12 @@ interface HideoutRaidViewProps {
   onFinishBoss: (result: BattleFinishPayload) => void;
   onFallenMons?: (fallen: FallenMonRecord[]) => void;
   onOpenPrep: () => void;
+  readyEvoCount?: number;
+  progressSyncTarget?: number;
+  laggingProgressCount?: number;
+  busySync?: boolean;
+  onSyncProgressLevel?: () => void;
+  onOpenEvoModal?: () => void;
 }
 
 export function HideoutRaidView({
@@ -50,6 +56,12 @@ export function HideoutRaidView({
   onFinishBoss,
   onFallenMons,
   onOpenPrep,
+  readyEvoCount = 0,
+  progressSyncTarget,
+  laggingProgressCount = 0,
+  busySync = false,
+  onSyncProgressLevel,
+  onOpenEvoModal,
 }: HideoutRaidViewProps) {
   const savedProg = run.routeProgressByNode?.[nodeId];
   const [gruntDefeated, setGruntDefeated] = useState(() =>
@@ -185,13 +197,34 @@ export function HideoutRaidView({
             </div>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onOpenPrep}
-          className="wf-btn wf-btn-emerald h-8 shrink-0 !rounded-lg px-3 text-xs"
-        >
-          整备
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {laggingProgressCount > 0 && progressSyncTarget && onSyncProgressLevel && (
+            <button
+              type="button"
+              disabled={busySync}
+              onClick={onSyncProgressLevel}
+              className="wf-btn wf-btn-cyan h-8 shrink-0 !rounded-lg px-2 text-[10.5px]"
+            >
+              同步Lv.{progressSyncTarget}
+            </button>
+          )}
+          {readyEvoCount > 0 && onOpenEvoModal && (
+            <button
+              type="button"
+              onClick={onOpenEvoModal}
+              className="wf-btn wf-btn-gold h-8 shrink-0 !rounded-lg px-2 text-[10.5px]"
+            >
+              进化({readyEvoCount})
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onOpenPrep}
+            className="wf-btn wf-btn-emerald h-8 shrink-0 !rounded-lg px-3 text-xs"
+          >
+            整备
+          </button>
+        </div>
       </div>
 
       {/* Single Flat 3-Stage Raid Panel (Hairline dividers, zero stacked cards) */}

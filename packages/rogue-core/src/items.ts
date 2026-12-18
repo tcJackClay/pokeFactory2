@@ -931,7 +931,59 @@ export function getHeldItemMeta(idOrName?: string): HeldItemMeta | undefined {
   return undefined;
 }
 
+const EXTRA_HELD_ITEM_ZH: Readonly<Record<string, string>> = {
+  aguavberry: '乐芭果',
+  figyberry: '勿花果',
+  iapapaberry: '芭亚果',
+  magoberry: '芒芒果',
+  wikiberry: '异奇果',
+  custapberry: '释陀果',
+  keeberry: '亚开果',
+  marangaberry: '香罗果',
+  enigmaberry: '谜芝果',
+  micleberry: '奇秘果',
+  lansatberry: '兰萨果',
+  starfberry: '星桃果',
+  jabocaberry: '嘉珍果',
+  rowapberry: '雾莲果',
+  oranberry: '橙橙果',
+  blunderpolicy: '打空保险',
+  brightpowder: '光粉',
+  ejectpack: '避难背包',
+  mirrorherb: '模仿香草',
+  protectivepads: '部位护具',
+  shedshell: '美丽空壳',
+  terrainextender: '大地膜',
+  redorb: '朱红色宝珠',
+  blueorb: '靛蓝色宝珠',
+  griseousorb: '白金宝珠',
+  adamantorb: '金刚宝珠',
+  lustrousorb: '白玉宝珠',
+  luckyegg: '幸运蛋',
+  machobrace: '强制锻炼器',
+  zoomlens: '对焦镜',
+  absorbbulb: '球根',
+  cellbattery: '充电电池',
+  snowball: '雪球',
+  luminousmoss: '光苔',
+  utilityumbrella: '万能伞',
+  gripclaw: '紧缠钩爪',
+  bindingband: '紧绑束带',
+  floatstone: '轻石',
+  pikashuniumz: '智皮卡Z',
+};
+
 export function getHeldItemZh(idOrName?: string): string {
   if (!idOrName) return '';
-  return getHeldItemMeta(idOrName)?.nameZh ?? idOrName;
+  const meta = getHeldItemMeta(idOrName);
+  if (meta) return meta.nameZh;
+  const key = idOrName.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (EXTRA_HELD_ITEM_ZH[key]) return EXTRA_HELD_ITEM_ZH[key];
+  const evo = EVO_ITEMS_CATALOG.find(
+    (e) => e.id.replace(/[^a-z0-9]/g, '') === key || e.showdownName.toLowerCase().replace(/[^a-z0-9]/g, '') === key
+  );
+  if (evo) return evo.nameZh;
+  const form = FORM_CHANGE_ITEMS_CATALOG.find((f) => f.id.replace(/[^a-z0-9]/g, '') === key);
+  if (form) return form.nameZh;
+  return idOrName;
 }

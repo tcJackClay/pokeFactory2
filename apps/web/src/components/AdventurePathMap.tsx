@@ -257,6 +257,11 @@ interface AdventurePathMapProps {
   onOpenPrep: () => void;
   onOpenPrepForMon?: (monUid: string, tab?: 'moves' | 'items' | 'heals' | 'stats') => void;
   onQuickSetLead?: (index: number) => void;
+  readyEvoCount?: number;
+  progressSyncTarget?: number;
+  laggingProgressCount?: number;
+  onSyncProgressLevel?: () => void;
+  onOpenEvoModal?: () => void;
   onRequestAbandon: () => void;
   fallenNotice: FallenMonRecord[];
   onDismissFallenNotice: () => void;
@@ -274,6 +279,11 @@ export function AdventurePathMap({
   onOpenPrep,
   onOpenPrepForMon,
   onQuickSetLead,
+  readyEvoCount = 0,
+  progressSyncTarget,
+  laggingProgressCount = 0,
+  onSyncProgressLevel,
+  onOpenEvoModal,
   onRequestAbandon,
   fallenNotice,
   onDismissFallenNotice,
@@ -462,6 +472,28 @@ export function AdventurePathMap({
                 <span className="font-pixel-num">
                   {mapFlaskCharges}/{mapFlaskMax}
                 </span>
+              </button>
+            )}
+            {laggingProgressCount > 0 && progressSyncTarget && onSyncProgressLevel && (
+              <button
+                type="button"
+                disabled={busyNodeAction}
+                onClick={onSyncProgressLevel}
+                className="wf-btn wf-btn-cyan h-7 !rounded-lg px-2 text-[10px]"
+                title={`免费将落后队友同步至 Lv.${progressSyncTarget}`}
+              >
+                同步Lv.{progressSyncTarget}
+              </button>
+            )}
+            {readyEvoCount > 0 && onOpenEvoModal && (
+              <button
+                type="button"
+                onClick={onOpenEvoModal}
+                className="wf-btn wf-btn-gold h-7 gap-0.5 !rounded-lg px-2 text-[10px]"
+                title="打开队伍手动进化清单"
+              >
+                <Sparkles className="h-3 w-3" />
+                <span>进化({readyEvoCount})</span>
               </button>
             )}
             <button

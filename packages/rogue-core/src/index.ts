@@ -80,6 +80,25 @@ export function getSoftLevelCap(levelCap: number, levelOffset?: number): number 
   return Math.max(5, Math.min(levelCap, levelCap - offset));
 }
 
+/**
+ * Plan A non-Boss free level-sync anchor:
+ * Aligns lagging/newly-caught/bench living Pokémon up to max(softLevelCap, highestAlivePartyLevel),
+ * clamped at run.levelCap — eliminates pointless grass grinding while preserving route progression!
+ */
+export function getProgressSyncTargetLevel(
+  run: Pick<RunState, 'levelCap' | 'softLevelCap' | 'party'>
+): number {
+  const hardCap = Math.max(5, Math.min(100, Math.floor(run.levelCap)));
+  const softCap = Math.max(5, Math.min(hardCap, Math.floor(run.softLevelCap ?? hardCap)));
+  let highestAlive = 5;
+  for (const m of run.party ?? []) {
+    if (m.currentHp > 0 && m.level > highestAlive) {
+      highestAlive = m.level;
+    }
+  }
+  return Math.min(hardCap, Math.max(softCap, highestAlive));
+}
+
 export function advanceLevelOffsetAfterBattle(
   currentOffset: number | undefined,
   step = DEFAULT_LEVEL_OFFSET_STEP

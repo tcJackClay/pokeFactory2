@@ -426,6 +426,17 @@ export interface RelearnMoveRequest {
   replaceSlotIndex: number;
 }
 
+export interface SyncPartyLevelRequest {
+  mode: 'boss' | 'progress';
+  nodeId?: string;
+  monUid?: string;
+}
+
+export interface ToggleEvoPromptRequest {
+  monUid: string;
+  suppressed: boolean;
+}
+
 export interface AchievementUnlockNotice {
   questId: string;
   nameZh: string;

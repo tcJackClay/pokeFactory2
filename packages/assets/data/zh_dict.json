@@ -2309,7 +2309,8 @@
     "gmaxdepletion": "超极巨劣化衰变",
     "gmaxoneblow": "超极巨夺命一击",
     "gmaxrapidflow": "超极巨流水连击",
-    "swirlingblade": "回旋刃"
+    "swirlingblade": "回旋刃",
+    "nihillight": "归无之光"
   },
   "moveDescriptions": {
     "pound": "使用长长的尾巴或手等拍打对手攻击。",
@@ -3135,7 +3136,31 @@
     "supercellslam": "让身体带电后压向对手。如果未命中则自身受伤。",
     "psychicnoise": "用令对手不舒服的音波攻击。让对手2回合内无法回复HP。",
     "upperhand": "察觉动作后攻击让对手畏缩。若对手招式不是先制会失败。",
-    "malignantchain": "用毒锁链缠住对手加以侵蚀。有时会让对手陷入剧毒状态。"
+    "malignantchain": "用毒锁链缠住对手加以侵蚀。有时会让对手陷入剧毒状态。",
+    "avalanche": "本回合若受到目标伤害，威力翻倍。",
+    "bugbite": "咬住目标攻击，若对手携带有树果则会吃掉并获得其效果。",
+    "crushgrip": "对手当前体力越高，招式威力越大。",
+    "dragonascent": "急速俯冲猛攻，使用后自身防御与特防各降 1 级。",
+    "dragontail": "击飞对手强制替换后备宝可梦，野生战中直接结束战斗。",
+    "drainpunch": "重拳出击并回复造成伤害一半的体力。",
+    "frostbreath": "吹出极寒冰息，必定击中要害。",
+    "gigaimpact": "倾尽全力撞击对手，下回合自身无法行动。",
+    "hardpress": "对手当前体力比例越高，招式威力越大（最高 100）。",
+    "heatcrash": "自身体重比对手越重，招式威力越大（最高 120）。",
+    "holdback": "手下留情地攻击，必定会给对手留下至少 1 点体力。",
+    "hornleech": "用角吸取养分并回复造成伤害一半的体力。",
+    "hyperspacefury": "无视守住发动猛攻，使用后自身防御降 1 级。",
+    "lunardance": "自身陷入濒死，使下一位上场的同伴体力、异常状态与 PP 全回复。",
+    "mightycleave": "挥出光刃劈砍，能够无视守住类招式造成伤害。",
+    "nihillight": "基格尔德释放归无之光束，无视目标能力变化造成高额伤害。",
+    "oblivionwing": "吸取对手生命力，回复造成伤害 75% 的体力。",
+    "phantomforce": "第 1 回合潜入暗影消失，第 2 回合无视守住发动奇袭。",
+    "psystrike": "用念波实体化攻击，以对手的物理防御计算特攻伤害。",
+    "rockwrecker": "发射巨岩猛击对手，下回合自身无法行动。",
+    "sacredsword": "用长角劈斩，无视对手防御与闪避率的能力变化。",
+    "searingshot": "向周围喷射赤红火焰弹，有 30% 几率使目标灼伤。",
+    "thunderclap": "先制落雷劈向正准备使用攻击招式的对手；若对手不出攻击招则失败。",
+    "voltswitch": "放出电流攻击后立刻与后备宝可梦替换。"
   },
   "abilities": {
     "317": "-------",
@@ -3456,7 +3481,11 @@
     "firemane": "火焰鬃毛",
     "spicyspray": "辣椒喷发",
     "forecastpriority": "即时预报",
-    "dragonfly": "蜻蜓之力"
+    "dragonfly": "蜻蜓之力",
+    "asoneglastrier": "人马一体（雪暴马）",
+    "asonespectrier": "人马一体（灵幽马）",
+    "auraguard": "气场守护",
+    "specialorder": "特别指令"
   },
   "abilityDescriptions": {
     "stench": "招式有时会使对手畏缩",
@@ -3763,6 +3792,23 @@
     "spicyspray": "受攻击时使对手灼伤",
     "firemane": "火属性的招式威力会提高",
     "forecastpriority": "优先使出改变天气的招式",
-    "dragonfly": "龙招式变虫并强化虫招式"
+    "dragonfly": "龙招式变虫并强化虫招式",
+    "asoneglastrier": "同时拥有「紧张感」与「苍白嘶鸣」两种特性效果。",
+    "asonespectrier": "同时拥有「紧张感」与「漆黑嘶鸣」两种特性效果。",
+    "auraguard": "在自身周围展开守护气场，减轻受到的部分伤害与负面影响。",
+    "dazzling": "令对手无法对自己及同伴使出先制招式。",
+    "emergencyexit": "体力因受伤害降至一半以下时，自动退回同行队伍替换后备。",
+    "ironbarbs": "受到接触类招式攻击时，对攻击方造成最大体力 1/8 的反伤。",
+    "magician": "用招式命中对手时，若自身未携带道具则夺走对手的携带道具。",
+    "piercingdrill": "攻击招式能够穿透守住类招式并造成部分伤害。",
+    "poisontouch": "使出接触类招式命中时，有 30% 几率使对手中毒。",
+    "powerofalchemy": "双打中同伴倒下时，复制该同伴的特性。",
+    "prismarmor": "受到效果绝佳招式的伤害减少 25%，且不会被破格无视。",
+    "regenerator": "替换下场回到同行队伍时，回复最大体力的 1/3。",
+    "shadowshield": "满体力时受到的伤害减半，且不会被破格无视。",
+    "solidrock": "受到效果绝佳招式的伤害减少 25%。",
+    "specialorder": "在特定战斗条件下强化自身招式或姿态表现。",
+    "teravolt": "可以无视对手特性对招式的影响发动攻击。",
+    "turboblaze": "可以无视对手特性对招式的影响发动攻击。"
   }
 }

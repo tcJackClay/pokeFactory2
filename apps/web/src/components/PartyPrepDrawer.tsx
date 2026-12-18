@@ -20,15 +20,19 @@ import {
   getEvoItemMeta,
   getHeldItemMeta,
   getHeldItemZh,
+  getProgressSyncTargetLevel,
   getTmOrTrMeta,
 } from '@rogue/core';
 import type { BagHealItemId, RunState, StatBlock } from '@rogue/shared';
 import {
   ArrowDown,
   ArrowUp,
+  Bell,
+  BellOff,
   Droplets,
   Infinity as InfinityIcon,
   Sparkles,
+  TrendingUp,
   Volume2,
   X,
 } from 'lucide-react';
@@ -134,6 +138,8 @@ interface PartyPrepDrawerProps {
   run: RunState;
   initialMonUid?: string;
   initialTab?: PrepTab;
+  syncMode?: 'boss' | 'progress';
+  bossNodeId?: string;
   onRunUpdated: (run: RunState) => void;
   onUseFlask?: () => void;
   flaskBusy?: boolean;
@@ -145,6 +151,8 @@ export function PartyPrepDrawer({
   run,
   initialMonUid,
   initialTab = 'moves',
+  syncMode = 'progress',
+  bossNodeId,
   onRunUpdated,
   onUseFlask,
   flaskBusy = false,
@@ -181,6 +189,68 @@ export function PartyPrepDrawer({
   const dex = selectedMon ? getDexSpeciesById(selectedMon.speciesId) : null;
   const isDoubles = run.battleFormat === 'DOUBLES';
   const everstoneCurse = Boolean(run.activeCurses?.includes('curse_everstone'));
+  const syncTargetLevel = syncMode === 'boss' ? run.levelCap : getProgressSyncTargetLevel(run);
+  const laggingPartyCount = run.party.filter((m) => m.currentHp > 0 && m.level < syncTargetLevel).length;
+  const selectedCanSync = Boolean(selectedMon && selectedMon.currentHp > 0 && selectedMon.level < syncTargetLevel);
+
+  const handleSyncLevel = async (monUid?: string) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await apiFetch(`/api/runs/${profileId}/sync-level`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: syncMode,
+          ...(syncMode === 'boss' && bossNodeId ? { nodeId: bossNodeId } : {}),
+          ...(monUid ? { monUid } : {}),
+        }),
+      });
+      const data = (await res.json()) as {
+        run?: RunState;
+        targetLevel?: number;
+        syncedCount?: number;
+        unlockedEvoCount?: number;
+        newPendingMoveCount?: number;
+        error?: string;
+      };
+      if (!res.ok || !data.run) {
+        flash('err', data.error || '等级同步失败');
+        return;
+      }
+      battleAudio.playHeal();
+      onRunUpdated(data.run);
+      const extras: string[] = [];
+      if ((data.unlockedEvoCount ?? 0) > 0) extras.push(`${data.unlockedEvoCount} 只可进化`);
+      if ((data.newPendingMoveCount ?? 0) > 0) extras.push(`${data.newPendingMoveCount} 个新招`);
+      flash(
+        'ok',
+        `已免费同步至 Lv.${data.targetLevel ?? syncTargetLevel}${extras.length > 0 ? `（${extras.join(' · ')}）` : ''}`
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleSuppressEvo = async () => {
+    if (busy || !selectedMon) return;
+    setBusy(true);
+    try {
+      const nextSuppressed = !selectedMon.suppressEvoPrompt;
+      const res = await apiFetch(`/api/runs/${profileId}/toggle-evo-prompt`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ monUid: selectedMon.uid, suppressed: nextSuppressed }),
+      });
+      const data = (await res.json()) as { run?: RunState; error?: string };
+      if (res.ok && data.run) {
+        onRunUpdated(data.run);
+        flash('ok', nextSuppressed ? '已隐藏该宝可梦进化红点提示' : '已恢复进化红点提示');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (selectedMon && selectedSlotIdx >= selectedMon.moves.length) {
@@ -645,14 +715,36 @@ export function PartyPrepDrawer({
           </div>
         </div>
 
-        {/* 3. Quick Slot Ordering Bar (Lead / Up / Down) */}
-        {run.party.length > 1 && (
-          <div className="mt-2 flex items-center justify-between gap-1.5 text-[10.5px]">
+        {/* 3. Quick Slot Ordering + Free Level Sync Bar */}
+        {(run.party.length > 1 || laggingPartyCount > 0) && (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 text-[10.5px]">
             <span className="font-bold text-[var(--wf-ink-muted)]">
               站位 #{selectedIdx + 1}
               {selectedIdx === 0 ? '（首发）' : isDoubles && selectedIdx === 1 ? '（双打副首发）' : ''}
             </span>
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
+              {selectedCanSync && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleSyncLevel(selectedMon.uid)}
+                  className="wf-btn wf-btn-cyan h-6 gap-0.5 !rounded-md px-2 text-[10px]"
+                >
+                  <TrendingUp className="h-3 w-3" />
+                  <span>同步 Lv.{syncTargetLevel}</span>
+                </button>
+              )}
+              {laggingPartyCount > 1 && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleSyncLevel()}
+                  className="wf-btn wf-btn-emerald h-6 gap-0.5 !rounded-md px-2 text-[10px]"
+                >
+                  <TrendingUp className="h-3 w-3" />
+                  <span>全队同步({laggingPartyCount})</span>
+                </button>
+              )}
               {selectedIdx > 0 && (
                 <button
                   type="button"
@@ -1102,7 +1194,8 @@ export function PartyPrepDrawer({
                       ((h.id === 'ether' || h.id === 'max-ether') &&
                         (!selMove || selMove.pp >= selMove.maxPp)) ||
                       (h.id === 'max-elixir' && selectedMon.moves.every((m) => m.pp >= m.maxPp)) ||
-                      (h.id === 'rare-candy' && selectedMon.level >= run.levelCap) ||
+                      (h.id === 'rare-candy' &&
+                        selectedMon.level >= (run.configLab?.overLevel ? 100 : run.levelCap)) ||
                       (h.id === 'ability-capsule' && !hasAltRegular) ||
                       (h.id === 'ability-patch' && !canPatch);
 
@@ -1187,9 +1280,29 @@ export function PartyPrepDrawer({
               {/* Evolution Actions (Both Level-Up & Item/Dual-Held Evo!) */}
               {(levelEvoTargets.length > 0 || evoItemOptions.length > 0) && (
                 <div className="flex flex-col gap-1.5 border-b border-[var(--wf-border-card)] pb-2.5">
-                  <div className="flex items-center gap-1 text-[11px] font-black text-[#e0760c]">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span>进化路线</span>
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-black text-[#e0760c]">
+                    <span className="flex items-center gap-1">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>手动进化路线</span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleToggleSuppressEvo}
+                      className="inline-flex items-center gap-1 rounded-md bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]"
+                    >
+                      {selectedMon.suppressEvoPrompt ? (
+                        <>
+                          <BellOff className="h-3 w-3" />
+                          <span>已静音红点</span>
+                        </>
+                      ) : (
+                        <>
+                          <Bell className="h-3 w-3 text-[#e0760c]" />
+                          <span>忽略红点</span>
+                        </>
+                      )}
+                    </button>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {levelEvoTargets.map((targetId) => (

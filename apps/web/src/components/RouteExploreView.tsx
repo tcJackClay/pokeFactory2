@@ -90,6 +90,12 @@ interface RouteExploreViewProps {
   }) => Promise<FallenMonRecord[]>;
   onLeaveRoute: () => void;
   onOpenPrep: () => void;
+  readyEvoCount?: number;
+  progressSyncTarget?: number;
+  laggingProgressCount?: number;
+  busySync?: boolean;
+  onSyncProgressLevel?: () => void;
+  onOpenEvoModal?: () => void;
   onBallCountChange?: (count: number) => void;
   caughtSpeciesIds?: string[];
 }
@@ -225,6 +231,12 @@ export function RouteExploreView({
   onSyncSubStep,
   onLeaveRoute,
   onOpenPrep,
+  readyEvoCount = 0,
+  progressSyncTarget,
+  laggingProgressCount = 0,
+  busySync = false,
+  onSyncProgressLevel,
+  onOpenEvoModal,
   onBallCountChange,
   caughtSpeciesIds,
 }: RouteExploreViewProps) {
@@ -769,6 +781,25 @@ export function RouteExploreView({
                   <ShieldAlert className="h-3 w-3" />
                   守门劲敌
                 </span>
+              )}
+              {laggingProgressCount > 0 && progressSyncTarget && onSyncProgressLevel && (
+                <button
+                  type="button"
+                  disabled={busySync}
+                  onClick={onSyncProgressLevel}
+                  className="rounded-md border border-sky-400/50 bg-slate-950/80 px-2 py-0.5 text-[10px] font-bold text-sky-300 shadow active:scale-95 disabled:opacity-50"
+                >
+                  同步Lv.{progressSyncTarget}
+                </button>
+              )}
+              {readyEvoCount > 0 && onOpenEvoModal && (
+                <button
+                  type="button"
+                  onClick={onOpenEvoModal}
+                  className="rounded-md border border-amber-400/60 bg-slate-950/85 px-2 py-0.5 text-[10px] font-bold text-amber-300 shadow active:scale-95"
+                >
+                  进化({readyEvoCount})
+                </button>
               )}
               <button
                 type="button"

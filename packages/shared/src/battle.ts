@@ -90,6 +90,8 @@ export interface RogueMonInstance {
   pendingEvoSpeciesId?: string;
   pendingEvoSpeciesIds?: string[];
   pendingLearnMoves?: string[];
+  /** When true, hides global ready-to-evolve red-dot badges (e.g. Eviolite builds) while keeping manual evolve available */
+  suppressEvoPrompt?: boolean;
 }
 
 export interface BattleGimmickState {

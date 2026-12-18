@@ -3,6 +3,7 @@ import { Battle, type Pokemon as SimPokemon } from '@pkmn/sim';
 import {
   BOOST_STAT_ZH,
   getAbilityZh,
+  getItemZh,
   getMoveDescZh,
   getMoveZh,
   getSpeciesZh,
@@ -263,6 +264,8 @@ const SIDE_CONDITION_ZH: Record<string, string> = {
 
 function translateItemName(raw?: string): string {
   if (!raw) return '';
+  const dictZh = getItemZh(raw, '');
+  if (dictZh) return dictZh;
   const key = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
   if (HELD_ITEM_ZH[key]) return HELD_ITEM_ZH[key];
   const dexItem = Dex.items.get(raw);
@@ -271,8 +274,8 @@ function translateItemName(raw?: string): string {
       const baseSpecies = Object.keys(dexItem.megaStone)[0];
       if (baseSpecies) {
         const spZh = getSpeciesZh(baseSpecies, baseSpecies);
-        const xyMatch = dexItem.name.match(/\s([XY])$/);
-        return `${spZh}进化石${xyMatch ? xyMatch[1] : ''}`;
+        const xyzMatch = dexItem.name.match(/\s([XYZ])$/);
+        return `${spZh}进化石${xyzMatch ? xyzMatch[1] : ''}`;
       }
     }
     if (dexItem.zMoveType) {

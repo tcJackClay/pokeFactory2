@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
 import {
   COMPETITIVE_SETS,
+  getAbilityDescZh,
+  getAbilityZh,
+  getItemZh,
+  getMoveDescZh,
   getMoveZh,
   getPokemonSpriteUrls,
   getSpeciesCompetitiveSets,
@@ -24,6 +28,7 @@ import {
   createRunTrainerPlan,
   createShedinjaClone,
   evolveRogueMon,
+  expForLevel,
   generateGameshowQuiz,
   generateGameshowQuizSuite,
   generateRentalParty,
@@ -61,11 +66,14 @@ import {
   createRunBagFromHubSnapshot,
   DEFAULT_LEVEL_OFFSET_STEP,
   EVO_ITEMS_CATALOG,
+  FORM_CHANGE_ITEMS_CATALOG,
   GENERATIONS_CATALOG,
   getAchievementProgress,
   getCatchRateCharmMultiplier,
   getCharacterCardById,
+  getHeldItemZh,
   getMasteryUnlockItemsForSpecies,
+  getProgressSyncTargetLevel,
   getWildChainShinyOdds,
   grantAchievementRewardsToProfile,
   HELD_ITEMS_CATALOG,
@@ -74,6 +82,7 @@ import {
   isGenerationsUnlocked,
   MEGA_STONES_CATALOG,
   ORTHODOX_GENERATION_IDS,
+  RARE_FORM_HELD_ITEMS_CATALOG,
   resolveGenerationByVariantKey,
   rollDarkDealOffering,
   rollRunTrPool,
@@ -3644,6 +3653,77 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       else fourCount++;
     }
     assert.ok(threeCount > 35 && fourCount > 5, `Expected ~75%/25% split of 3 vs 4 rival stages, got ${threeCount}/${fourCount}`);
+  });
+
+  test('Full Chinese Localization (0 missing items/moves/Z-moves/abilities/descs) & Plan A Free Level Sync', () => {
+    const hasZh = (s: string) => /[\u4e00-\u9fff]/.test(s);
+
+    // 1. Every item in competitive_sets.json & all catalogs translates to Chinese in both getItemZh & getHeldItemZh
+    const compItems = new Set<string>();
+    for (const arr of Object.values(COMPETITIVE_SETS)) {
+      for (const s of arr) if (s.i) compItems.add(s.i);
+    }
+    for (const itemName of compItems) {
+      assert.ok(hasZh(getItemZh(itemName)), `getItemZh missing Chinese for competitive item: ${itemName}`);
+      assert.ok(hasZh(getHeldItemZh(itemName)), `getHeldItemZh missing Chinese for competitive item: ${itemName}`);
+    }
+    for (const cat of [
+      ...HELD_ITEMS_CATALOG.map((x) => x.showdownName),
+      ...MEGA_STONES_CATALOG.map((x) => x.showdownName),
+      ...Z_CRYSTALS_CATALOG.map((x) => x.showdownName),
+      ...RARE_FORM_HELD_ITEMS_CATALOG.map((x) => x.showdownName),
+      ...EVO_ITEMS_CATALOG.map((x) => x.showdownName),
+      ...FORM_CHANGE_ITEMS_CATALOG.map((x) => x.id),
+    ]) {
+      assert.ok(hasZh(getHeldItemZh(cat)), `getHeldItemZh missing Chinese for catalog item: ${cat}`);
+    }
+    // Species Z-crystals & Plates/Masks/Memories/Seeds in getItemZh
+    for (const keyItem of ['Ultranecrozium Z', 'Mimikium Z', 'Wellspring Mask', 'Griseous Core', 'Flame Plate', 'Fairy Memory', 'Electric Seed', 'Custap Berry']) {
+      assert.ok(hasZh(getItemZh(keyItem)), `getItemZh missing Chinese for ${keyItem}`);
+    }
+
+    // 2. Moves, Z-moves, move descriptions, abilities & ability descriptions
+    for (const mvId of ['nihillight', '10000000voltthunderbolt', 'letssnuggleforever', 'voltswitch', 'drainpunch', 'thunderclap', 'mightycleave']) {
+      assert.ok(hasZh(getMoveZh(mvId)), `getMoveZh missing Chinese for ${mvId}`);
+    }
+    for (const mvId of ['voltswitch', 'drainpunch', 'dragontail', 'dragonascent', 'sacredsword', 'thunderclap', 'mightycleave', 'hardpress', 'psystrike', 'nihillight']) {
+      assert.ok(hasZh(getMoveDescZh(mvId)), `getMoveDescZh missing Chinese for ${mvId}`);
+    }
+    for (const abId of ['asoneglastrier', 'asonespectrier', 'auraguard', 'specialorder', 'regenerator', 'ironbarbs', 'poisontouch', 'prismarmor', 'shadowshield']) {
+      assert.ok(hasZh(getAbilityZh(abId)), `getAbilityZh missing Chinese for ${abId}`);
+      assert.ok(hasZh(getAbilityDescZh(abId)), `getAbilityDescZh missing Chinese for ${abId}`);
+    }
+
+    // 3. Plan A Level Sync target calculation (ignores fainted mons, respects softLevelCap & hard levelCap)
+    const aliveHigh = createRogueMon({ speciesId: 'pikachu', level: 32 });
+    const aliveLow = createRogueMon({ speciesId: 'caterpie', level: 5 });
+    const faintedOver = createRogueMon({ speciesId: 'snorlax', level: 40 });
+    faintedOver.currentHp = 0;
+    assert.equal(
+      getProgressSyncTargetLevel({ levelCap: 35, softLevelCap: 29, party: [aliveHigh, aliveLow, faintedOver] }),
+      32,
+      'Progress sync must anchor to max(softLevelCap, highestAliveLevel) and ignore fainted mons'
+    );
+    assert.equal(
+      getProgressSyncTargetLevel({ levelCap: 35, softLevelCap: 33, party: [aliveHigh, aliveLow] }),
+      33,
+      'Progress sync must anchor to softLevelCap when softLevelCap > highestAliveLevel'
+    );
+
+    // 4. Syncing Lv.5 Caterpie to Lv.25 never auto-evolves, preserves HP delta without free full-heal, and supports manual chained evo
+    aliveLow.currentHp = Math.max(1, aliveLow.maxHp - 5);
+    const missingHpBefore = aliveLow.maxHp - aliveLow.currentHp;
+    const needed = Math.max(1, expForLevel(25) - aliveLow.exp);
+    applyExpGain(aliveLow, needed, 25, { softLevelCap: 25 });
+    refreshPendingEvolutions(aliveLow);
+    assert.equal(aliveLow.level, 25);
+    assert.equal(aliveLow.speciesId, 'caterpie', 'Level sync must NEVER auto-evolve');
+    assert.equal(aliveLow.maxHp - aliveLow.currentHp, missingHpBefore, 'Level sync must not grant free full-heal');
+    assert.ok(aliveLow.pendingEvoSpeciesIds?.includes('metapod'), 'Synced Lv.25 Caterpie must unlock Metapod manual evo');
+    assert.equal(evolveRogueMon(aliveLow, 'metapod'), true);
+    assert.ok(getMonPendingEvoIds(aliveLow).includes('butterfree'), 'Metapod at Lv.25 must immediately allow chained manual evo to Butterfree');
+    assert.equal(evolveRogueMon(aliveLow, 'butterfree'), true);
+    assert.equal(aliveLow.speciesId, 'butterfree');
   });
 
   test('Leaderboard & Hall of Fame persist run seed and filter personal board by profileId & difficulty', () => {

@@ -34,6 +34,7 @@ import {
   getDexSpeciesById,
   getEligibleEvolutionIds,
   getItemEvolutionsForMon,
+  getMonPendingEvoIds,
   getMonRelearnableMoves,
   getSpeciesLineageIds,
   getSpeciesTutorMoves,
@@ -102,6 +103,7 @@ import {
   getMaxStartCharms,
   getMaxStartPartners,
   getMegaStoneForSpecies,
+  getProgressSyncTargetLevel,
   getReststopShelfUnlocks,
   getRouteBerryTreeYield,
   getSafariMaxRoamers,
@@ -213,6 +215,8 @@ import {
   type ShopBuyRequest,
   type ShrineContractData,
   type SignScoutReport,
+  type SyncPartyLevelRequest,
+  type ToggleEvoPromptRequest,
   type StartRunRequest,
   type StatBlock,
   type TownDistrictId,
@@ -6606,9 +6610,18 @@ app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
       slot.pp = Math.min(slot.maxPp, slot.pp + boost);
     } else if (itemId === 'rare-candy') {
       if (targetMon.currentHp <= 0) return reply.code(400).send({ error: '濒死宝可梦无法食用神奇糖果' });
-      if (targetMon.level >= run.levelCap) return reply.code(400).send({ error: '已达到当前阶段等级上限' });
+      const allowOver = Boolean(run.configLab?.overLevel);
+      const candyMaxLvl = allowOver ? 100 : run.levelCap;
+      if (targetMon.level >= candyMaxLvl) {
+        return reply.code(400).send({ error: allowOver ? '已达满级 Lv.100' : '已达到当前阶段等级上限' });
+      }
       const needed = Math.max(1, expForLevel(targetMon.level + 1) - targetMon.exp);
-      applyExpGain(targetMon, needed, run.levelCap, { softLevelCap: run.levelCap });
+      applyExpGain(targetMon, needed, run.levelCap, {
+        softLevelCap: run.levelCap,
+        overLevel: allowOver,
+      });
+      syncKeldeoResoluteForm(targetMon);
+      refreshPendingEvolutions(targetMon);
     } else if (itemId === 'ability-capsule' || itemId === 'ability-patch') {
       const sp = getDexSpeciesById(targetMon.speciesId);
       if (!sp) return reply.code(400).send({ error: '物种数据缺失' });
@@ -6800,6 +6813,107 @@ app.post<{ Params: { profileId: string }; Body: LearnMoveRequest }>(
     syncKeldeoResoluteForm(targetMon);
     refreshPendingEvolutions(targetMon);
 
+    store.saveRun(run);
+    return { ok: true, run };
+  }
+);
+
+// Free Level Sync (Plan A):
+// - mode='boss': free sync living party up to stage hard levelCap before Gym/Elite/Champion
+// - mode='progress': free catch-up living party up to min(levelCap, max(softLevelCap, highestAlive))
+// Strictly manual evolution only — refreshes pendingEvoSpeciesIds without ever auto-evolving!
+app.post<{ Params: { profileId: string }; Body: SyncPartyLevelRequest }>(
+  '/api/runs/:profileId/sync-level',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') {
+      return reply.code(404).send({ error: 'No active run' });
+    }
+    const mode = req.body?.mode === 'boss' ? 'boss' : 'progress';
+    const { nodeId, monUid } = req.body ?? {};
+
+    let targetLevel = getProgressSyncTargetLevel(run);
+    if (mode === 'boss') {
+      const selectableNow = getSelectableNodeIds(run);
+      const bossNode = nodeId
+        ? run.nodes.find((n) => n.id === nodeId)
+        : run.nodes.find((n) => n.id === run.currentNodeId && n.roomType === 'BOSS') ??
+          run.nodes.find((n) => selectableNow.includes(n.id) && n.roomType === 'BOSS');
+      if (
+        !bossNode ||
+        bossNode.roomType !== 'BOSS' ||
+        run.completedNodeIds.includes(bossNode.id) ||
+        (!selectableNow.includes(bossNode.id) && run.currentNodeId !== bossNode.id)
+      ) {
+        return reply.code(400).send({ error: '满上限免费同步仅可在道馆/四天王/冠军战前使用' });
+      }
+      targetLevel = Math.max(5, Math.min(100, run.levelCap));
+    }
+
+    const candidates = monUid
+      ? run.party.filter((m) => m.uid === monUid)
+      : run.party;
+    if (monUid && candidates.length === 0) {
+      return reply.code(404).send({ error: 'Party member not found' });
+    }
+
+    const everstoneBlocked = Boolean(run.activeCurses?.includes('curse_everstone'));
+    let syncedCount = 0;
+    let unlockedEvoCount = 0;
+    let newPendingMoveCount = 0;
+
+    for (const mon of candidates) {
+      if (mon.currentHp <= 0) continue;
+      if (mon.level >= targetLevel) continue;
+      const hadEvoBefore = !everstoneBlocked && getMonPendingEvoIds(mon).length > 0;
+      const prevPendingMoves = mon.pendingLearnMoves?.length ?? 0;
+      const needed = Math.max(1, expForLevel(targetLevel) - mon.exp);
+      applyExpGain(mon, needed, targetLevel, { softLevelCap: targetLevel });
+      syncKeldeoResoluteForm(mon);
+      const evosAfter = refreshPendingEvolutions(mon);
+      syncedCount += 1;
+      if (!everstoneBlocked && !hadEvoBefore && evosAfter.length > 0) {
+        unlockedEvoCount += 1;
+      }
+      const nextPendingMoves = mon.pendingLearnMoves?.length ?? 0;
+      if (nextPendingMoves > prevPendingMoves) {
+        newPendingMoveCount += nextPendingMoves - prevPendingMoves;
+      }
+    }
+
+    if (syncedCount === 0) {
+      return reply.code(400).send({
+        error: monUid
+          ? '该宝可梦已达到同步等级（或处于濒死状态）'
+          : `存活队友均已达到 Lv.${targetLevel}`,
+      });
+    }
+
+    store.saveRun(run);
+    return {
+      ok: true,
+      run,
+      targetLevel,
+      syncedCount,
+      unlockedEvoCount,
+      newPendingMoveCount,
+    };
+  }
+);
+
+app.post<{ Params: { profileId: string }; Body: ToggleEvoPromptRequest }>(
+  '/api/runs/:profileId/toggle-evo-prompt',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') {
+      return reply.code(404).send({ error: 'No active run' });
+    }
+    const { monUid, suppressed } = req.body ?? {};
+    const targetMon = run.party.find((m) => m.uid === monUid);
+    if (!targetMon) {
+      return reply.code(404).send({ error: 'Party member not found' });
+    }
+    targetMon.suppressEvoPrompt = suppressed ? true : undefined;
     store.saveRun(run);
     return { ok: true, run };
   }

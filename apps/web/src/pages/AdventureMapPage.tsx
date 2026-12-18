@@ -25,6 +25,7 @@ import {
   getMaxPartySize,
   getMaxStartCharms,
   getMaxStartPartners,
+  getProgressSyncTargetLevel,
   getUnlockedGimmicks,
   hasHubUpgrade,
   HUB_UPGRADES_CATALOG,
@@ -60,6 +61,7 @@ import type {
   RunState,
 } from '@rogue/shared';
 import {
+  BookOpen,
   Check,
   ChevronRight,
   Coins,
@@ -78,6 +80,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Swords,
+  TrendingUp,
   Volume2,
   X,
 } from 'lucide-react';
@@ -91,6 +94,7 @@ import { HoneyTreeView } from '../components/HoneyTreeView';
 import { InitialStarterModal } from '../components/InitialStarterModal';
 import { ItemSprite } from '../components/ItemSprite';
 import { PartnerCultivationSheet, type CultivationTab } from '../components/PartnerCultivationSheet';
+import { getPartyReadyEvoEntries, PartyEvolutionModal } from '../components/PartyEvolutionModal';
 import { PartyMonCard } from '../components/PartyMonCard';
 import { PartyPrepDrawer, type PrepTab } from '../components/PartyPrepDrawer';
 import { PokemonSprite } from '../components/PokemonSprite';
@@ -266,7 +270,68 @@ export function AdventureMapPage({
     }
   };
   const [daycareTargetUid, setDaycareTargetUid] = useState<string>('');
+  const [evoModalOpen, setEvoModalOpen] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [quizFeedback, setQuizFeedback] = useState<string | null>(null);
+
+  const progressSyncTarget = run ? getProgressSyncTargetLevel(run) : 5;
+  const laggingProgressCount = run
+    ? run.party.filter((m) => m.currentHp > 0 && m.level < progressSyncTarget).length
+    : 0;
+  const laggingBossCount = run
+    ? run.party.filter((m) => m.currentHp > 0 && m.level < run.levelCap).length
+    : 0;
+  const readyEvoCount = useMemo(
+    () => (run ? getPartyReadyEvoEntries(run, false).length : 0),
+    [run]
+  );
+  const pendingMoveCount = run
+    ? run.party.reduce((sum, m) => sum + (m.pendingLearnMoves?.length ?? 0), 0)
+    : 0;
+
+  const handleSyncPartyLevel = async (
+    mode: 'boss' | 'progress',
+    opts?: { nodeId?: string; monUid?: string }
+  ) => {
+    if (!profile || !run || busyNodeAction) return;
+    setBusyNodeAction(true);
+    try {
+      const res = await apiFetch(`/api/runs/${profile.id}/sync-level`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode,
+          ...(opts?.nodeId ? { nodeId: opts.nodeId } : {}),
+          ...(opts?.monUid ? { monUid: opts.monUid } : {}),
+        }),
+      });
+      const data = (await res.json()) as {
+        run?: RunState;
+        targetLevel?: number;
+        syncedCount?: number;
+        unlockedEvoCount?: number;
+        newPendingMoveCount?: number;
+        error?: string;
+      };
+      if (!res.ok || !data.run) {
+        setSyncNotice(data.error || '等级同步失败');
+        window.setTimeout(() => setSyncNotice(null), 2600);
+        return;
+      }
+      battleAudio.playHeal();
+      setRun(data.run);
+      const extras: string[] = [];
+      if ((data.unlockedEvoCount ?? 0) > 0) extras.push(`${data.unlockedEvoCount} 只可进化`);
+      if ((data.newPendingMoveCount ?? 0) > 0) extras.push(`${data.newPendingMoveCount} 个新招`);
+      const text = `已免费同步 ${data.syncedCount ?? 1} 只队友至 Lv.${data.targetLevel ?? run.levelCap}${
+        extras.length > 0 ? `（${extras.join(' · ')}）` : ''
+      }`;
+      setSyncNotice(text);
+      window.setTimeout(() => setSyncNotice((cur) => (cur === text ? null : cur)), 3200);
+    } finally {
+      setBusyNodeAction(false);
+    }
+  };
   const [hofNicknameInput, setHofNicknameInput] = useState<string>('');
   const [hofNameSaving, setHofNameSaving] = useState(false);
   const [hofNameSaved, setHofNameSaved] = useState(false);
@@ -1044,6 +1109,12 @@ export function AdventureMapPage({
           onRunUpdated={setRun}
           onSyncSubStep={handleSyncRouteStep}
           onOpenPrep={() => openPrep()}
+          readyEvoCount={readyEvoCount}
+          progressSyncTarget={progressSyncTarget}
+          laggingProgressCount={laggingProgressCount}
+          busySync={busyNodeAction}
+          onSyncProgressLevel={() => void handleSyncPartyLevel('progress')}
+          onOpenEvoModal={() => setEvoModalOpen(true)}
           onLeaveRoute={() =>
             submitNodeCompletion({
               nodeId: activeNodeData.node.id,
@@ -1066,6 +1137,15 @@ export function AdventureMapPage({
             onClose={closePrep}
           />
         )}
+        {evoModalOpen && profile && (
+          <PartyEvolutionModal
+            profileId={profile.id}
+            run={run}
+            onRunUpdated={setRun}
+            onJumpToMoves={(uid) => openPrep(uid, 'moves')}
+            onClose={() => setEvoModalOpen(false)}
+          />
+        )}
       </div>
     );
   }
@@ -1081,6 +1161,12 @@ export function AdventureMapPage({
           onSyncSubStep={handleSyncRouteStep}
           onFallenMons={(fallen) => setFallenNotice(fallen)}
           onOpenPrep={() => openPrep()}
+          readyEvoCount={readyEvoCount}
+          progressSyncTarget={progressSyncTarget}
+          laggingProgressCount={laggingProgressCount}
+          busySync={busyNodeAction}
+          onSyncProgressLevel={() => void handleSyncPartyLevel('progress')}
+          onOpenEvoModal={() => setEvoModalOpen(true)}
           onFinishBoss={handleBattleFinish}
         />
         {prepDrawerOpen && profile && (
@@ -1093,6 +1179,15 @@ export function AdventureMapPage({
             onUseFlask={handleUseFlaskGlobal}
             flaskBusy={busyNodeAction}
             onClose={closePrep}
+          />
+        )}
+        {evoModalOpen && profile && (
+          <PartyEvolutionModal
+            profileId={profile.id}
+            run={run}
+            onRunUpdated={setRun}
+            onJumpToMoves={(uid) => openPrep(uid, 'moves')}
+            onClose={() => setEvoModalOpen(false)}
           />
         )}
       </div>
@@ -1247,14 +1342,29 @@ export function AdventureMapPage({
               );
             })()}
 
-            {/* Prep Actions: Flask (if enabled) / Paid Heal / Party Prep */}
-            <div className={`grid gap-2 ${run.healingFlaskEnabled ? 'grid-cols-3' : 'grid-cols-2'}`}>
+            {/* Prep Actions: Free Boss Level Sync / Flask / Paid Heal / Party Prep */}
+            <div className={`grid gap-1.5 ${run.healingFlaskEnabled ? 'grid-cols-4' : 'grid-cols-3'}`}>
+              <button
+                type="button"
+                disabled={busyNodeAction || laggingBossCount === 0}
+                onClick={() => void handleSyncPartyLevel('boss', { nodeId: activeNodeData.node.id })}
+                className={`wf-btn h-12 flex-col gap-0.5 text-[10.5px] ${
+                  laggingBossCount > 0 ? 'wf-btn-gold' : 'wf-btn-slate opacity-65'
+                }`}
+              >
+                <TrendingUp className="h-4 w-4" />
+                <span>
+                  {laggingBossCount > 0
+                    ? `同步Lv.${run.levelCap}(${laggingBossCount})`
+                    : `已满Lv.${run.levelCap}`}
+                </span>
+              </button>
               {run.healingFlaskEnabled && (
                 <button
                   type="button"
                   disabled={busyNodeAction || flaskCharges <= 0 || !needsHeal}
                   onClick={handleUseFlaskGlobal}
-                  className="wf-btn wf-btn-cyan h-12 flex-col gap-0.5 text-[11px]"
+                  className="wf-btn wf-btn-cyan h-12 flex-col gap-0.5 text-[10.5px]"
                 >
                   <Droplets className="h-4 w-4" />
                   <span>水壶 {flaskCharges}/{flaskMax}</span>
@@ -1264,7 +1374,7 @@ export function AdventureMapPage({
                 type="button"
                 disabled={busyNodeAction || !needsHeal || run.money < 500}
                 onClick={handleBossPaidHeal}
-                className="wf-btn wf-btn-emerald h-12 flex-col gap-0.5 text-[11px]"
+                className="wf-btn wf-btn-emerald h-12 flex-col gap-0.5 text-[10.5px]"
               >
                 <Coins className="h-4 w-4" />
                 <span>满血 ₽500</span>
@@ -1272,12 +1382,47 @@ export function AdventureMapPage({
               <button
                 type="button"
                 onClick={() => openPrep()}
-                className="wf-btn wf-btn-slate h-12 flex-col gap-0.5 text-[11px]"
+                className="wf-btn wf-btn-slate h-12 flex-col gap-0.5 text-[10.5px]"
               >
                 <Shield className="h-4 w-4 text-[#e0760c]" />
                 <span>整备</span>
               </button>
             </div>
+
+            {syncNotice && (
+              <div className="rounded-xl bg-[#1fc3b3]/15 px-3 py-1.5 text-center text-xs font-black text-[#128a7e]">
+                {syncNotice}
+              </div>
+            )}
+
+            {/* Quick Manual Evolution & Pending Move Strip after Level Sync */}
+            {(readyEvoCount > 0 || pendingMoveCount > 0) && (
+              <div className="flex flex-wrap gap-2">
+                {readyEvoCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setEvoModalOpen(true)}
+                    className="wf-btn wf-btn-gold h-9 flex-1 gap-1.5 text-xs"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>手动进化 ({readyEvoCount})</span>
+                  </button>
+                )}
+                {pendingMoveCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const firstWithMove = run.party.find((m) => (m.pendingLearnMoves?.length ?? 0) > 0);
+                      openPrep(firstWithMove?.uid, 'moves');
+                    }}
+                    className="wf-btn wf-btn-cyan h-9 flex-1 gap-1.5 text-xs"
+                  >
+                    <BookOpen className="h-3.5 w-3.5" />
+                    <span>待学新招 ({pendingMoveCount})</span>
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Interactive Party Overview (1-Tap Lead Swap or Open Mon Prep!) */}
             <div className="grid grid-cols-2 gap-2">
@@ -1333,10 +1478,21 @@ export function AdventureMapPage({
               run={run}
               initialMonUid={prepTarget?.monUid}
               initialTab={prepTarget?.tab}
+              syncMode="boss"
+              bossNodeId={activeNodeData.node.id}
               onRunUpdated={setRun}
               onUseFlask={handleUseFlaskGlobal}
               flaskBusy={busyNodeAction}
               onClose={closePrep}
+            />
+          )}
+          {evoModalOpen && profile && (
+            <PartyEvolutionModal
+              profileId={profile.id}
+              run={run}
+              onRunUpdated={setRun}
+              onJumpToMoves={(uid) => openPrep(uid, 'moves')}
+              onClose={() => setEvoModalOpen(false)}
             />
           )}
         </div>
@@ -1585,13 +1741,34 @@ export function AdventureMapPage({
               )}
             </div>
 
-            <div className={`grid gap-2 ${run.healingFlaskEnabled ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            <div className="flex flex-wrap gap-2">
+              {laggingProgressCount > 0 && (
+                <button
+                  type="button"
+                  disabled={busyNodeAction}
+                  onClick={() => void handleSyncPartyLevel('progress')}
+                  className="wf-btn wf-btn-gold h-10 flex-1 gap-1 text-xs"
+                >
+                  <TrendingUp className="h-4 w-4" />
+                  <span>同步Lv.{progressSyncTarget}</span>
+                </button>
+              )}
+              {readyEvoCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setEvoModalOpen(true)}
+                  className="wf-btn wf-btn-emerald h-10 flex-1 gap-1 text-xs"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  <span>进化({readyEvoCount})</span>
+                </button>
+              )}
               {run.healingFlaskEnabled && (
                 <button
                   type="button"
                   disabled={busyNodeAction || flaskCharges <= 0 || !needsHeal}
                   onClick={handleUseFlaskGlobal}
-                  className="wf-btn wf-btn-cyan h-10 gap-1.5 text-xs"
+                  className="wf-btn wf-btn-cyan h-10 flex-1 gap-1.5 text-xs"
                 >
                   <Droplets className="h-4 w-4" />
                   <span>水壶 {flaskCharges}/{flaskMax}</span>
@@ -1600,12 +1777,17 @@ export function AdventureMapPage({
               <button
                 type="button"
                 onClick={() => openPrep()}
-                className="wf-btn wf-btn-slate h-10 gap-1.5 text-xs"
+                className="wf-btn wf-btn-slate h-10 flex-1 gap-1.5 text-xs"
               >
                 <Shield className="h-4 w-4 text-[#14998c]" />
                 <span>整备</span>
               </button>
             </div>
+            {syncNotice && (
+              <div className="rounded-xl bg-[#1fc3b3]/15 px-3 py-1.5 text-center text-xs font-black text-[#128a7e]">
+                {syncNotice}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-2">
@@ -1643,6 +1825,15 @@ export function AdventureMapPage({
               onUseFlask={handleUseFlaskGlobal}
               flaskBusy={busyNodeAction}
               onClose={closePrep}
+            />
+          )}
+          {evoModalOpen && profile && (
+            <PartyEvolutionModal
+              profileId={profile.id}
+              run={run}
+              onRunUpdated={setRun}
+              onJumpToMoves={(uid) => openPrep(uid, 'moves')}
+              onClose={() => setEvoModalOpen(false)}
             />
           )}
         </div>
@@ -4657,12 +4848,15 @@ export function AdventureMapPage({
 
   return (
     <div key="view-map" className="relative h-full">
-      {battleSimToast && (
+      {(battleSimToast || syncNotice) && (
         <div className="pointer-events-auto absolute inset-x-3 top-2 z-30 flex items-center justify-between gap-2 rounded-2xl border-2 border-[#f59e0b] bg-[var(--wf-bg-panel)] px-3 py-2 text-xs font-black text-[var(--wf-ink)] shadow-lg">
-          <span className="truncate">{battleSimToast}</span>
+          <span className="truncate">{battleSimToast || syncNotice}</span>
           <button
             type="button"
-            onClick={() => setBattleSimToast(null)}
+            onClick={() => {
+              setBattleSimToast(null);
+              setSyncNotice(null);
+            }}
             className="shrink-0 text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]"
             aria-label="关闭提示"
           >
@@ -4682,6 +4876,11 @@ export function AdventureMapPage({
         onOpenPrep={() => profile && openPrep()}
         onOpenPrepForMon={(uid, tab) => profile && openPrep(uid, tab)}
         onQuickSetLead={(idx) => void handleQuickSetLead(idx)}
+        readyEvoCount={readyEvoCount}
+        progressSyncTarget={progressSyncTarget}
+        laggingProgressCount={laggingProgressCount}
+        onSyncProgressLevel={() => void handleSyncPartyLevel('progress')}
+        onOpenEvoModal={() => setEvoModalOpen(true)}
         onRequestAbandon={() => setConfirmAbandon(true)}
         fallenNotice={fallenNotice}
         onDismissFallenNotice={() => setFallenNotice([])}
@@ -4727,6 +4926,15 @@ export function AdventureMapPage({
           onUseFlask={handleUseFlaskGlobal}
           flaskBusy={busyNodeAction}
           onClose={closePrep}
+        />
+      )}
+      {evoModalOpen && profile && (
+        <PartyEvolutionModal
+          profileId={profile.id}
+          run={run}
+          onRunUpdated={setRun}
+          onJumpToMoves={(uid) => openPrep(uid, 'moves')}
+          onClose={() => setEvoModalOpen(false)}
         />
       )}
     </div>
