@@ -197,7 +197,7 @@ export function TownMoveDojoPanel({
         </div>
       )}
 
-      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+      <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto pb-0.5">
         {pcMons.map((m) => (
           <button
             key={m.uid}
@@ -889,7 +889,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
           </div>
           {pcMons.length > 0 && activeMon ? (
             <>
-              <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto pb-0.5">
                 {pcMons.map((m) => (
                   <button
                     key={m.uid}

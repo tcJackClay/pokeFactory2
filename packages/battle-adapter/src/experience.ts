@@ -1,7 +1,7 @@
 import { Dex, type Species } from '@pkmn/dex';
-import { getMoveDescZh, getSpeciesLevelUpLearnset } from '@rogue/assets';
+import { getMoveDescZh } from '@rogue/assets';
 import type { RogueMonInstance, RogueMoveSlot } from '@rogue/shared';
-import { calcMaxHp, expForLevel, isSimBattleSpecies, makeMoveSlot } from './monFactory.js';
+import { calcMaxHp, expForLevel, getEffectiveLevelUpLearnset, isSimBattleSpecies, makeMoveSlot } from './monFactory.js';
 
 export interface ExpGainResult {
   expGained: number;
@@ -259,7 +259,7 @@ export function getEffectiveEvoLevel(
         : 20;
     }
     const learnEntry = reqMoveId
-      ? getSpeciesLevelUpLearnset(currentSpecies.id).find(([, mvId]) => mvId === reqMoveId)
+      ? getEffectiveLevelUpLearnset(currentSpecies.id).find(([, mvId]) => mvId === reqMoveId)
       : undefined;
     const gbaFallback = Math.max(38, learnEntry ? learnEntry[0] : 38);
     return typeof targetSpecies.evoLevel === 'number' && targetSpecies.evoLevel > gbaFallback
@@ -571,7 +571,7 @@ export function applyExpGain(
   const queuedLearnMoves: string[] = [];
 
   if (leveledUp) {
-    const learnset = getSpeciesLevelUpLearnset(mon.speciesId);
+    const learnset = getEffectiveLevelUpLearnset(mon.speciesId);
     for (const [reqLvl, moveId] of learnset) {
       if (reqLvl > oldLevel && reqLvl <= mon.level) {
         enqueueOrAutoLearnMove(mon, moveId, autoLearnedMoves, queuedLearnMoves);
@@ -669,7 +669,7 @@ export function evolveRogueMon(
   if (!chosenId) return false;
 
   const prevSpeciesId = mon.speciesId;
-  const prevMovesSet = new Set(getSpeciesLevelUpLearnset(prevSpeciesId).map(([, m]) => m));
+  const prevMovesSet = new Set(getEffectiveLevelUpLearnset(prevSpeciesId).map(([, m]) => m));
 
   const target = Dex.species.get(chosenId);
   if (!target.exists || !isSimBattleSpecies(target.id)) return false;
@@ -714,7 +714,7 @@ export function evolveRogueMon(
 
   // Check newly available signature / STAB moves upon evolution;
   // filter out Lv.1 high-power relearn moves (>65 BP) at low/mid levels to match GBA pacing
-  const newLearnset = getSpeciesLevelUpLearnset(target.id);
+  const newLearnset = getEffectiveLevelUpLearnset(target.id);
   const newSpeciesTypes = new Set<string>(target.types);
   const evoCandidateMoves = newLearnset
     .filter(([lvl, mvId]) => lvl <= mon.level && !prevMovesSet.has(mvId) && !mon.moves.some((m) => m.id === mvId))

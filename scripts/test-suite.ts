@@ -28,9 +28,11 @@ import {
   generateTrainerEncounter,
   generateWildEncounter,
   getBaseEggSpeciesId,
+  getEffectiveLevelUpLearnset,
   getItemEvolutionIds,
   getItemEvolutionsForMon,
   getMonPendingEvoIds,
+  getMonRelearnableMoves,
   getSpeciesLineageIds,
   getSpeciesTutorMoves,
   getVariantSpeciesPools,
@@ -39,6 +41,7 @@ import {
   isSimBattleSpecies,
   learnOrReplaceMove,
   pickEvilTeamForSeed,
+  refreshPendingEvolutions,
   RogueBattleSession,
   syncHeldItemFormOnMon,
   syncKeldeoResoluteForm,
@@ -3490,5 +3493,44 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     assert.equal(eMove?.moveId, 'originpulse');
     assert.equal(eMove?.type, 'Water');
     assert.equal(eMove?.target, 'allAdjacentFoes');
+  });
+
+  test('In-Run Move Teaching Fixes: Gen 9 tutor fallback, alt-form relearn, Mega-Z guard & move-evo refresh', () => {
+    // 1. Gen 9 species without legacy E/T flags receive 9M/8M supplemental tutor pools
+    for (const spId of ['koraidon', 'fluttermane', 'gholdengo', 'ogerpon', 'terapagos']) {
+      const mon = createRogueMon({ speciesId: spId, level: 50 });
+      const tutor = getSpeciesTutorMoves(mon);
+      assert.ok(tutor.length >= 8, `Gen 9 ${spId} must have >= 8 tutor moves, got ${tutor.length}`);
+    }
+
+    // 2. Alt forms with empty direct learnsets inherit baseSpecies level-up & relearnable moves
+    for (const formId of ['rotomwash', 'zygarde10', 'necrozmaduskmane']) {
+      const ls = getEffectiveLevelUpLearnset(formId);
+      assert.ok(ls.length > 0, `${formId} must inherit non-empty effective level-up learnset`);
+      const mon = createRogueMon({ speciesId: formId, level: 60 });
+      const relearn = getMonRelearnableMoves(mon);
+      assert.ok(relearn.length > 0, `${formId} at Lv.60 must have relearnable moves, got ${relearn.length}`);
+    }
+
+    // 3. Legends Z-A Mega-Z forms must be excluded from wild/battle-ready base species
+    for (const megaZ of ['absolmegaz', 'garchompmegaz', 'lucariomegaz']) {
+      assert.equal(isSimBattleSpecies(megaZ), false, `${megaZ} must NOT pass isSimBattleSpecies`);
+    }
+
+    // 4. Learning/replacing Fairy move immediately refreshes Eevee -> Sylveon pending evolution
+    const eevee = createRogueMon({ speciesId: 'eevee', level: 25, customMoves: ['tackle', 'quickattack', 'bite', 'swift'] });
+    refreshPendingEvolutions(eevee);
+    assert.equal(eevee.pendingEvoSpeciesIds?.includes('sylveon') ?? false, false, 'Eevee without Fairy move must not unlock Sylveon');
+    assert.equal(learnOrReplaceMove(eevee, 'dazzlinggleam', 0), true);
+    refreshPendingEvolutions(eevee);
+    assert.ok(eevee.pendingEvoSpeciesIds?.includes('sylveon'), 'Eevee learning Fairy move must immediately unlock Sylveon');
+
+    // 5. Keldeo forgetting Secret Sword reverts Resolute Forme
+    const keldeo = createRogueMon({ speciesId: 'keldeo', level: 50, customMoves: ['secretsword', 'surf'] });
+    syncKeldeoResoluteForm(keldeo);
+    assert.equal(keldeo.speciesId, 'keldeoresolute');
+    keldeo.moves.splice(0, 1);
+    syncKeldeoResoluteForm(keldeo);
+    assert.equal(keldeo.speciesId, 'keldeo', 'Keldeo forgetting Secret Sword must revert to Ordinary Forme');
   });
 });

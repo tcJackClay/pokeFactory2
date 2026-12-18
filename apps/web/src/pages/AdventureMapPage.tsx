@@ -2033,14 +2033,26 @@ export function AdventureMapPage({
                       return (
                         <div key={`${mon.uid}-${preview.id}`} className="flex flex-col gap-2">
                           <div className="flex items-center justify-between gap-1.5">
-                            <span className="text-xs font-black text-[#0284c7]">
-                              {getSpeciesZh(mon.speciesId, mon.name)} · {getMoveZh(preview.id, preview.name)}
+                            <span className="flex min-w-0 items-center gap-1 text-xs font-black text-[#0284c7]">
+                              <span className="truncate">
+                                {getSpeciesZh(mon.speciesId, mon.name)} · {getMoveZh(preview.id, preview.name)}
+                              </span>
+                              {(mon.pendingLearnMoves?.length ?? 0) > 1 && (
+                                <span className="shrink-0 rounded bg-[#0284c7]/15 px-1 text-[9px] font-black text-[#0284c7]">
+                                  队列 {mon.pendingLearnMoves?.length}
+                                </span>
+                              )}
                             </span>
-                            <span className="rounded bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[10px] font-black text-[#128a7e]">
+                            <span className="shrink-0 rounded bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[10px] font-black text-[#128a7e]">
                               {getTypeZh(preview.type)} · {getCategoryZh(preview.category)}{' '}
                               {preview.basePower > 0 ? preview.basePower : ''}
                             </span>
                           </div>
+                          {preview.shortDesc && (
+                            <div className="truncate text-[10.5px] font-semibold text-[var(--wf-ink-muted)]">
+                              {preview.shortDesc}
+                            </div>
+                          )}
                           <div className="grid grid-cols-2 gap-1.5">
                             {mon.moves.map((oldMv, slotIdx) => (
                               <button

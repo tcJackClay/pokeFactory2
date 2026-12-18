@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { getDexSpeciesById, getSpeciesTutorMoves } from '@rogue/battle-adapter';
-import { getCategoryZh, getMoveZh, getSpeciesZh, getTypeZh } from '@rogue/assets';
+import { getCategoryZh, getMoveDescZh, getMoveZh, getSpeciesZh, getTypeZh } from '@rogue/assets';
 import {
   EVO_ITEMS_CATALOG,
   getMaxPartySize,
@@ -93,6 +93,19 @@ export function ReststopServicesModal({
   const [tutorQuery, setTutorQuery] = useState('');
   const activeMon = run.party.find((m) => m.uid === selectedMonUid) ?? run.party[0];
   const priceMult = getShopPriceMultiplier(run.activeCharms, run.activeCurses);
+
+  useEffect(() => {
+    if (availableTabs.length > 0 && !availableTabs.some((t) => t.id === tab)) {
+      setTab(availableTabs[0].id);
+    }
+  }, [availableTabs, tab]);
+
+  useEffect(() => {
+    const moveCount = activeMon?.moves.length ?? 0;
+    if (moveCount > 0 && selectedSlotIdx >= moveCount) {
+      setSelectedSlotIdx(moveCount - 1);
+    }
+  }, [activeMon?.moves.length, selectedSlotIdx]);
   const tutorMoves = useMemo(() => {
     const raw = activeMon ? getSpeciesTutorMoves(activeMon) : [];
     const kw = tutorQuery.trim().toLowerCase();
@@ -177,6 +190,7 @@ export function ReststopServicesModal({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          nodeId,
           monUid: activeMon.uid,
           moveId,
           replaceSlotIndex: selectedSlotIdx,
@@ -246,10 +260,10 @@ export function ReststopServicesModal({
       onClick={onClose}
     >
       <div
-        className="wf-panel flex max-h-[85dvh] w-full max-w-[430px] flex-col !rounded-b-none !rounded-t-3xl p-4 text-[var(--wf-ink)]"
+        className="wf-panel flex max-h-[85dvh] w-full max-w-[430px] flex-col overflow-hidden !rounded-b-none !rounded-t-3xl p-4 text-[var(--wf-ink)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-2 pb-2.5">
+        <div className="flex shrink-0 items-center justify-between gap-2 pb-2.5">
           <h3 className="flex items-center gap-2 text-sm font-black text-[var(--wf-ink)]">
             <span>休息站服务</span>
             <span className="font-pixel-num text-xs font-black text-[#e0760c]">₽{run.money}</span>
@@ -272,19 +286,19 @@ export function ReststopServicesModal({
               setFeedback(null);
             }}
             options={availableTabs}
-            className="mb-2.5"
+            className="mb-2.5 shrink-0"
           />
         )}
 
         {feedback && (
-          <div className="mb-2 rounded-xl bg-[#1fc3b3]/15 px-3 py-1.5 text-xs font-black text-[var(--wf-mint-dark)]">
+          <div className="mb-2 shrink-0 rounded-xl bg-[#1fc3b3]/15 px-3 py-1.5 text-xs font-black text-[var(--wf-mint-dark)]">
             {feedback}
           </div>
         )}
 
         {tab === 'phone' && (
-          <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto">
-            <div className="flex items-center justify-between text-[11px] font-bold text-[var(--wf-ink-muted)]">
+          <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">
+            <div className="flex shrink-0 items-center justify-between text-[11px] font-bold text-[var(--wf-ink-muted)]">
               <span className="flex items-center gap-1">
                 <PhoneCall className="h-3.5 w-3.5 text-[#14998c]" />
                 {phoneUsed ? '本站已使用' : `召唤 Lv.${Math.max(5, run.levelCap - 5)}`}
@@ -293,9 +307,9 @@ export function ReststopServicesModal({
             </div>
 
             {partyFull && !phoneUsed && (
-              <div className="border-t border-[var(--wf-border-card)] pt-2">
+              <div className="shrink-0 border-t border-[var(--wf-border-card)] pt-2">
                 <div className="text-[11px] font-black text-[#e0760c]">选择替换队友</div>
-                <div className="mt-1.5 flex gap-1.5 overflow-x-auto pb-0.5">
+                <div className="no-scrollbar mt-1.5 flex shrink-0 gap-1.5 overflow-x-auto pb-0.5">
                   {run.party.map((m) => (
                     <button
                       key={m.uid}
@@ -320,11 +334,11 @@ export function ReststopServicesModal({
                 value={safariQuery}
                 onChange={(e) => setSafariQuery(e.target.value)}
                 placeholder={`搜索搭档 (${safariChoices.length})...`}
-                className="h-8 w-full rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-semibold text-[var(--wf-ink)] outline-none focus:border-[#1fc3b3]"
+                className="h-8 w-full shrink-0 rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-semibold text-[var(--wf-ink)] outline-none focus:border-[#1fc3b3]"
               />
             )}
 
-            <div className="grid grid-cols-3 gap-2 pb-2">
+            <div className="grid min-h-0 flex-1 grid-cols-3 content-start gap-2 overflow-y-auto pb-2">
               {filteredSafariChoices.map((sp) => (
                 <button
                   key={sp.id}
@@ -351,8 +365,8 @@ export function ReststopServicesModal({
         )}
 
         {tab === 'courier' && (
-          <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto">
-            <div className="flex items-center justify-between text-[11px] font-bold text-[var(--wf-ink-muted)]">
+          <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">
+            <div className="flex shrink-0 items-center justify-between text-[11px] font-bold text-[var(--wf-ink-muted)]">
               <span className="flex items-center gap-1">
                 <Package className="h-3.5 w-3.5 text-[#e0760c]" />
                 {run.courierOrder
@@ -370,6 +384,7 @@ export function ReststopServicesModal({
                 setCourierCat(next);
                 setCourierQuery('');
               }}
+              className="shrink-0"
               options={[
                 { id: 'held_item', label: `携带物(${NON_BERRY_HELD_ITEMS.length})`, activeTone: 'gold' },
                 { id: 'evo_item', label: '进化石', activeTone: 'emerald' },
@@ -382,10 +397,10 @@ export function ReststopServicesModal({
               value={courierQuery}
               onChange={(e) => setCourierQuery(e.target.value)}
               placeholder="搜道具名或效果（如 剩饭 / 讲究 / 披带 / 命玉）…"
-              className="h-8 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] outline-none focus:border-[#1fc3b3]"
+              className="h-8 shrink-0 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] outline-none focus:border-[#1fc3b3]"
             />
 
-            <div className="divide-y divide-[var(--wf-border-card)] pb-2">
+            <div className="min-h-0 flex-1 divide-y divide-[var(--wf-border-card)] overflow-y-auto pb-2">
               {courierItems.map((it) => (
                 <div key={it.key} className="flex items-center justify-between gap-2 py-2 first:pt-0">
                   <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -410,15 +425,15 @@ export function ReststopServicesModal({
         )}
 
         {tab === 'tutor' && (
-          <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto">
-            <div className="flex items-center justify-between text-[11px] font-bold text-[var(--wf-ink-muted)]">
+          <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">
+            <div className="flex shrink-0 items-center justify-between text-[11px] font-bold text-[var(--wf-ink-muted)]">
               <span className="flex items-center gap-1">
                 <BookOpen className="h-3.5 w-3.5 text-[#0284c7]" />
                 蛋招式 / 特殊教学 · 点垃圾桶可忘招
               </span>
             </div>
 
-            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+            <div className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto pb-0.5">
               {run.party.map((m) => (
                 <button
                   key={m.uid}
@@ -439,7 +454,7 @@ export function ReststopServicesModal({
             </div>
 
             {activeMon && (
-              <div>
+              <div className="shrink-0">
                 <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
                   {activeMon.moves.length < 4
                     ? '当前配招（还有空位将自动追加 / 右侧忘招）'
@@ -484,10 +499,10 @@ export function ReststopServicesModal({
               value={tutorQuery}
               onChange={(e) => setTutorQuery(e.target.value)}
               placeholder="搜蛋招/教学招式或属性…"
-              className="h-8 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] outline-none focus:border-[#1fc3b3]"
+              className="h-8 shrink-0 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] outline-none focus:border-[#1fc3b3]"
             />
 
-            <div className="divide-y divide-[var(--wf-border-card)] pb-2">
+            <div className="min-h-0 flex-1 divide-y divide-[var(--wf-border-card)] overflow-y-auto pb-2">
               {tutorMoves.length === 0 ? (
                 <div className="py-6 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
                   暂无可教学的蛋/特殊招式（升级招式请在「整备」免费回忆）
@@ -495,12 +510,13 @@ export function ReststopServicesModal({
               ) : (
                 tutorMoves.map((mv) => {
                   const cost = Math.max(100, Math.round(mv.price * priceMult));
+                  const desc = getMoveDescZh(mv.id);
                   return (
                     <div key={mv.id} className="flex items-center justify-between gap-2 py-2 first:pt-0">
                       <div className="min-w-0">
                         <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
                           <span className="truncate">{getMoveZh(mv.id, mv.name)}</span>
-                          <span className="rounded bg-[#0284c7]/15 px-1 text-[9px] font-black text-[#0284c7]">
+                          <span className="shrink-0 rounded bg-[#0284c7]/15 px-1 text-[9px] font-black text-[#0284c7]">
                             {mv.source === 'egg' ? '蛋招' : '教学'}
                           </span>
                         </div>
@@ -508,6 +524,9 @@ export function ReststopServicesModal({
                           {getTypeZh(mv.type)} · {getCategoryZh(mv.category)}{' '}
                           {mv.basePower > 0 ? `威 ${mv.basePower}` : ''} · PP {mv.maxPp}
                         </div>
+                        {desc && (
+                          <div className="truncate text-[10px] text-[var(--wf-ink-muted)]">{desc}</div>
+                        )}
                       </div>
                       <button
                         type="button"

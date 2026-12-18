@@ -210,10 +210,12 @@ export function PartyPrepDrawer({
       qty: number;
       compatible: boolean;
       level?: number;
+      shortDesc?: string;
     }> = [];
 
     for (const rm of getMonRelearnableMoves(selectedMon)) {
       if (curIds.has(rm.id)) continue;
+      const preview = getMoveLearnPreview(rm.id);
       list.push({
         moveId: rm.id,
         nameZh: getMoveZh(rm.id, rm.name),
@@ -224,6 +226,7 @@ export function PartyPrepDrawer({
         kind: 'relearn',
         qty: 1,
         compatible: true,
+        shortDesc: preview?.shortDesc,
       });
     }
 
@@ -231,16 +234,18 @@ export function PartyPrepDrawer({
       if (count <= 0 || curIds.has(moveId)) continue;
       const meta = getTmOrTrMeta(moveId);
       if (!meta) continue;
+      const preview = getMoveLearnPreview(moveId);
       list.push({
         moveId,
         nameZh: meta.nameZh,
-        type: meta.type,
-        category: meta.power > 0 ? 'Physical' : 'Status',
-        power: meta.power,
-        pp: 15,
+        type: preview?.type ?? meta.type,
+        category: preview?.category ?? (meta.power > 0 ? 'Physical' : 'Status'),
+        power: preview?.basePower ?? meta.power,
+        pp: preview?.maxPp ?? 15,
         kind: 'tm',
         qty: count,
         compatible: canSpeciesLearnMove(selectedMon.speciesId, moveId),
+        shortDesc: preview?.shortDesc || meta.descZh,
       });
     }
 
@@ -248,16 +253,18 @@ export function PartyPrepDrawer({
       if (count <= 0 || curIds.has(moveId)) continue;
       const meta = getTmOrTrMeta(moveId);
       if (!meta) continue;
+      const preview = getMoveLearnPreview(moveId);
       list.push({
         moveId,
         nameZh: meta.nameZh,
-        type: meta.type,
-        category: meta.power > 0 ? 'Physical' : 'Status',
-        power: meta.power,
-        pp: 15,
+        type: preview?.type ?? meta.type,
+        category: preview?.category ?? (meta.power > 0 ? 'Physical' : 'Status'),
+        power: preview?.basePower ?? meta.power,
+        pp: preview?.maxPp ?? 15,
         kind: 'tr',
         qty: count,
         compatible: canSpeciesLearnMove(selectedMon.speciesId, moveId),
+        shortDesc: preview?.shortDesc || meta.descZh,
       });
     }
 
@@ -523,7 +530,7 @@ export function PartyPrepDrawer({
         onClick={(e) => e.stopPropagation()}
       >
         {/* 1. Slim Horizontal Party Strip (Zero Nested Box Clutter) */}
-        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-2">
+        <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto pb-2">
           {run.party.map((m, idx) => {
             const active = m.uid === selectedMon.uid;
             const fainted = m.currentHp <= 0;
@@ -887,10 +894,13 @@ export function PartyPrepDrawer({
                         <div className="mt-0.5 flex items-center gap-1.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
                           <TypeBadge type={mv.type} size="xs" />
                           <span>
-                            {mv.power > 0 ? `威${mv.power}` : '变化'}
+                            {getCategoryZh(mv.category)} · {mv.power > 0 ? `威${mv.power}` : '变化'} · PP {mv.pp}
                             {mv.level !== undefined ? ` · Lv.${mv.level}` : ''}
                           </span>
                         </div>
+                        {mv.shortDesc && (
+                          <div className="truncate text-[10px] text-[var(--wf-ink-muted)]">{mv.shortDesc}</div>
+                        )}
                       </div>
                       <button
                         type="button"

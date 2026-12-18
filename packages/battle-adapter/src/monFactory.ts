@@ -128,7 +128,7 @@ export function isSimBattleSpecies(speciesIdOrName: string): boolean {
   const simSp = SimDex.species.get(speciesIdOrName);
   if (!simSp || !simSp.exists || simSp.num <= 0) return false;
   if (simSp.isNonstandard === 'CAP' || simSp.isNonstandard === 'Custom') return false;
-  if (simSp.isMega || simSp.isPrimal || simSp.battleOnly) return false;
+  if (simSp.isMega || simSp.isPrimal || simSp.battleOnly || simSp.forme?.startsWith('Mega')) return false;
   return true;
 }
 
@@ -220,9 +220,23 @@ export function makeMoveSlot(moveNameOrId: string): RogueMoveSlot | null {
   };
 }
 
+export function getEffectiveLevelUpLearnset(speciesId: string): Array<[number, string]> {
+  const sp = Dex.species.get(speciesId);
+  const direct = getSpeciesLevelUpLearnset(sp.exists ? sp.id : speciesId);
+  if (direct.length > 0) return direct;
+  if (sp.exists && sp.baseSpecies && sp.baseSpecies !== sp.name) {
+    const base = Dex.species.get(sp.baseSpecies);
+    if (base.exists) {
+      const baseLs = getSpeciesLevelUpLearnset(base.id);
+      if (baseLs.length > 0) return baseLs;
+    }
+  }
+  return direct;
+}
+
 export function pickDefaultMovesForSpecies(speciesId: string, level: number): RogueMoveSlot[] {
   const species = Dex.species.get(speciesId);
-  const learnset = getSpeciesLevelUpLearnset(species.id || speciesId);
+  const learnset = getEffectiveLevelUpLearnset(species.id || speciesId);
 
   // Gather moves learned at or below `level`, keeping highest learned level per move
   const learnedMap = new Map<string, number>();
@@ -503,8 +517,8 @@ export function canSpeciesLearnMove(speciesId: string, moveId: string): boolean 
   if (spKey === 'mew' || spKey === 'smeargle') return true;
   const ls = getLearnsetForSpeciesRaw(spKey);
   if (ls.has(mvKey)) return true;
-  // Also accept level-up learnset asset fallback
-  return getSpeciesLevelUpLearnset(spKey).some(([, id]) => id === mvKey);
+  // Also accept level-up learnset asset fallback (including baseSpecies fallback for alt forms)
+  return getEffectiveLevelUpLearnset(spKey).some(([, id]) => id === mvKey);
 }
 
 /**
@@ -542,20 +556,46 @@ export function getSpeciesTutorMoves(
 ): TutorMoveEntry[] {
   const ls = getLearnsetForSpeciesRaw(mon.speciesId);
   const currentIds = new Set(mon.moves.map((m) => m.id));
+  const seen = new Set<string>();
   const results: TutorMoveEntry[] = [];
 
   for (const [mvId, sources] of ls.entries()) {
-    if (currentIds.has(mvId) || excludeMoveIds.has(mvId)) continue;
+    if (currentIds.has(mvId) || excludeMoveIds.has(mvId) || seen.has(mvId)) continue;
     const isEgg = sources.some((s) => s.includes('E'));
     const isTutor = sources.some((s) => s.includes('T'));
     if (!isEgg && !isTutor) continue;
     const slot = makeMoveSlot(mvId);
     if (!slot) continue;
+    seen.add(slot.id);
     results.push({
       ...slot,
       price: calculateTutorMovePrice(mvId),
       source: isEgg ? 'egg' : 'tutor',
     });
+  }
+
+  // Gen 9 (SV/DLC) replaced Move Tutor ('T') flags with '9M' TMs, leaving 36 Gen 9 species
+  // (Paradox, Treasures of Ruin, Koraidon/Miraidon, Gholdengo, Ogerpon, Terapagos, etc.) with 0 E/T moves.
+  // When authentic E/T moves are scarce (< 8), supplement with high-value non-level-up 9M/8M coverage moves.
+  if (results.length < 8) {
+    const levelUpIds = new Set(getEffectiveLevelUpLearnset(mon.speciesId).map(([, id]) => id));
+    const supplements: TutorMoveEntry[] = [];
+    for (const [mvId, sources] of ls.entries()) {
+      if (currentIds.has(mvId) || excludeMoveIds.has(mvId) || seen.has(mvId) || levelUpIds.has(mvId)) continue;
+      const isModernTm = sources.some((s) => s.endsWith('M') && (s.startsWith('9') || s.startsWith('8')));
+      if (!isModernTm) continue;
+      const slot = makeMoveSlot(mvId);
+      if (!slot) continue;
+      if (slot.category !== 'Status' && slot.basePower < 60) continue;
+      seen.add(slot.id);
+      supplements.push({
+        ...slot,
+        price: calculateTutorMovePrice(mvId),
+        source: 'tutor',
+      });
+    }
+    supplements.sort((a, b) => b.basePower - a.basePower || b.price - a.price || a.name.localeCompare(b.name));
+    results.push(...supplements.slice(0, Math.max(0, 28 - results.length)));
   }
 
   results.sort((a, b) => b.basePower - a.basePower || b.price - a.price || a.name.localeCompare(b.name));
@@ -564,7 +604,7 @@ export function getSpeciesTutorMoves(
 
 export function getMonRelearnableMoves(mon: RogueMonInstance): RogueMoveSlot[] {
   const species = Dex.species.get(mon.speciesId);
-  const learnset = getSpeciesLevelUpLearnset(species.id || mon.speciesId);
+  const learnset = getEffectiveLevelUpLearnset(species.id || mon.speciesId);
   const currentIds = new Set(mon.moves.map((m) => m.id));
   const seen = new Set<string>();
   const results: Array<{ slot: RogueMoveSlot; lvl: number }> = [];

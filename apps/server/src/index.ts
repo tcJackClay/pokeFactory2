@@ -6480,6 +6480,8 @@ app.post<{ Params: { profileId: string }; Body: UseTmRequest }>(
 
     const ok = learnOrReplaceMove(targetMon, moveId, replaceSlotIndex ?? 0);
     if (!ok) return reply.code(400).send({ error: '无法学习该招式' });
+    syncKeldeoResoluteForm(targetMon);
+    refreshPendingEvolutions(targetMon);
 
     // Authentic GBA (party_menu.c:5297-5298): TMs are NEVER consumed; ONLY TRs are single-use!
     if (usingTr) {
@@ -6719,11 +6721,18 @@ app.post<{ Params: { profileId: string }; Body: LearnMoveRequest }>(
       return reply.code(404).send({ error: 'Party member not found' });
     }
 
-    const ok = learnOrReplaceMove(targetMon, moveId, replaceSlotIndex);
+    const cleanMoveId = String(moveId ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const pendingList = Array.isArray(targetMon.pendingLearnMoves) ? targetMon.pendingLearnMoves : [];
+    if (!cleanMoveId || !pendingList.includes(cleanMoveId)) {
+      return reply.code(400).send({ error: '该招式不在当前待学列表中' });
+    }
+
+    const ok = learnOrReplaceMove(targetMon, cleanMoveId, replaceSlotIndex);
     if (!ok) {
       return reply.code(400).send({ error: '招式替换失败或招式无效' });
     }
     syncKeldeoResoluteForm(targetMon);
+    refreshPendingEvolutions(targetMon);
 
     store.saveRun(run);
     return { ok: true, run };
@@ -6855,6 +6864,8 @@ app.post<{ Params: { profileId: string }; Body: RelearnMoveRequest }>(
       const idx = Math.max(0, Math.min(3, Number(replaceSlotIndex) || 0));
       targetMon.moves[idx] = slot;
     }
+    syncKeldeoResoluteForm(targetMon);
+    refreshPendingEvolutions(targetMon);
 
     store.saveRun(run);
     return { ok: true, run };
@@ -6862,12 +6873,26 @@ app.post<{ Params: { profileId: string }; Body: RelearnMoveRequest }>(
 );
 
 // Authentic GBA Special + Egg Move Tutor (BATTLE / FULL Reststops, dynamic Rogue_CalculateMovePrice)
-app.post<{ Params: { profileId: string }; Body: { monUid: string; moveId: string; replaceSlotIndex: number } }>(
+app.post<{ Params: { profileId: string }; Body: { nodeId?: string; monUid: string; moveId: string; replaceSlotIndex: number } }>(
   '/api/runs/:profileId/tutor-move',
   async (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
-    const { monUid, moveId, replaceSlotIndex } = req.body ?? {};
+    const { nodeId, monUid, moveId, replaceSlotIndex } = req.body ?? {};
+    const selectableNow = getSelectableNodeIds(run);
+    const restNode = nodeId
+      ? run.nodes.find((n) => n.id === nodeId)
+      : run.nodes.find((n) => n.id === run.currentNodeId && n.roomType === 'RESTSTOP') ??
+        run.nodes.find((n) => selectableNow.includes(n.id) && n.roomType === 'RESTSTOP');
+    if (
+      !restNode ||
+      restNode.roomType !== 'RESTSTOP' ||
+      run.completedNodeIds.includes(restNode.id) ||
+      (!selectableNow.includes(restNode.id) && run.currentNodeId !== restNode.id) ||
+      (restNode.subType !== 'BATTLE' && restNode.subType !== 'FULL')
+    ) {
+      return reply.code(400).send({ error: '蛋招/特殊教学师仅出现在备战/综合休息站' });
+    }
     const targetMon = run.party.find((m) => m.uid === monUid);
     if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });
 
@@ -6887,6 +6912,7 @@ app.post<{ Params: { profileId: string }; Body: { monUid: string; moveId: string
       targetMon.moves[idx] = slot;
     }
     syncKeldeoResoluteForm(targetMon);
+    refreshPendingEvolutions(targetMon);
     run.money -= cost;
     run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + cost;
     store.saveRun(run);
@@ -6907,6 +6933,8 @@ app.post<{ Params: { profileId: string }; Body: { monUid: string; slotIndex: num
     const idx = Math.floor(Number(slotIndex));
     if (idx < 0 || idx >= targetMon.moves.length) return reply.code(400).send({ error: '无效招式槽位' });
     targetMon.moves.splice(idx, 1);
+    syncKeldeoResoluteForm(targetMon);
+    refreshPendingEvolutions(targetMon);
     store.saveRun(run);
     return { ok: true, run };
   }
