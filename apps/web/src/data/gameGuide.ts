@@ -10,7 +10,6 @@ export interface CreditEntry {
   name: string;
   role: string;
   desc: string;
-  url?: string;
 }
 
 export interface DisclaimerSection {
@@ -95,19 +94,16 @@ export const GAME_CREDITS: CreditEntry[] = [
     name: 'Pokémon Emerald Rogue 2.0',
     role: '核心原作与玩法灵感',
     desc: '由 Pokabbie 及原版开发团队创作的经典宝可梦肉鸽改版，本作的路线探索、城镇建设、原野区、动态独特宝可梦与胜利圈玩法均深受其启发。',
-    url: 'https://www.pokecommunity.com/threads/pokemon-emerald-rogue.479406/',
   },
   {
     name: 'Pokémon Showdown & @pkmn/sim / @pkmn/dex',
     role: '开源对战引擎与资料库',
     desc: '提供第 1~9 世代完整宝可梦对战规则演算、属性/特性/招式与图鉴底层数据支持。',
-    url: 'https://github.com/pkmn/ps',
   },
   {
     name: 'PokéAPI / PokeSprite / Pokémon Showdown Sprites',
     role: '开源像素美术与图标素材',
     desc: '提供宝可梦精灵动画、异色差分、进化形态与各类精灵球/道具图标素材支持。',
-    url: 'https://pokeapi.co/',
   },
 ];
 

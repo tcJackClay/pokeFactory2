@@ -1,4 +1,4 @@
-export type GameInfoTab = 'guide' | 'changelog' | 'credits' | 'disclaimer';
+export type SettingsPageTab = 'prefs' | 'guide' | 'changelog' | 'about';
 
 export const APP_RELEASE_VERSION = 'v0.2-dev';
 export const CHANGELOG_SEEN_STORAGE_KEY = 'rogue_last_seen_changelog';

@@ -1,14 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { BookOpen, Heart, History, Scale, SkipForward } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { PixelIcon } from '../components/PixelIcon';
-import { WfModal, WfNavIcon, WfSegment } from '../components/WfUi';
-import type { GameInfoTab } from '../data/releaseMeta';
-import { battleAudio, type BattleSpeedMode } from '../utils/battleAudio';
-import {
-  applyThemePreference,
-  getStoredThemePreference,
-  type ThemePreference,
-} from '../utils/theme';
+import { WfNavIcon } from '../components/WfUi';
 
 export type NavTab = 'town' | 'adventure' | 'safari' | 'pc' | 'pokedex' | 'achievements' | 'profile';
 
@@ -33,11 +25,9 @@ interface MobileViewportShellProps {
   online: boolean;
   claimableBadgeCount?: number;
   hasUnreadChangelog?: boolean;
-  releaseVersion?: string;
-  onOpenInfoModal?: (tab: GameInfoTab) => void;
+  settingsActive?: boolean;
+  onToggleSettings?: () => void;
   topBarMeta?: TopBarMeta;
-  onResetProfile?: () => void;
-  settingsExtra?: ReactNode;
   children: ReactNode;
 }
 
@@ -49,12 +39,6 @@ const TABS: Array<{ id: NavTab; label: string }> = [
   { id: 'pokedex', label: '图鉴' },
   { id: 'achievements', label: '成就' },
   { id: 'profile', label: '我的' },
-];
-
-const THEME_OPTIONS: Array<{ id: ThemePreference; label: string }> = [
-  { id: 'light', label: '浅色' },
-  { id: 'dark', label: '深色' },
-  { id: 'system', label: '系统' },
 ];
 
 export function MobileViewportShell({
@@ -70,67 +54,11 @@ export function MobileViewportShell({
   online,
   claimableBadgeCount = 0,
   hasUnreadChangelog = false,
-  releaseVersion,
-  onOpenInfoModal,
+  settingsActive = false,
+  onToggleSettings,
   topBarMeta,
-  onResetProfile,
-  settingsExtra,
   children,
 }: MobileViewportShellProps) {
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
-  const [muted, setMuted] = useState(battleAudio.muted);
-  const [speedMode, setSpeedMode] = useState<BattleSpeedMode>(() => battleAudio.speedMode);
-  const [themePref, setThemePref] = useState<ThemePreference>(() => getStoredThemePreference());
-
-  useEffect(() => {
-    return battleAudio.subscribeSpeed(setSpeedMode);
-  }, []);
-
-  useEffect(() => {
-    if (settingsOpen) {
-      setMuted(battleAudio.muted);
-      setSpeedMode(battleAudio.speedMode);
-      setConfirmReset(false);
-    }
-  }, [settingsOpen]);
-
-  useEffect(() => {
-    applyThemePreference(themePref, false);
-    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
-    const onMqChange = () => {
-      if (themePref === 'system') applyThemePreference('system', false);
-    };
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === 'color-scheme') {
-        const next = getStoredThemePreference();
-        setThemePref(next);
-        applyThemePreference(next, false);
-      }
-    };
-    mq?.addEventListener?.('change', onMqChange);
-    window.addEventListener('storage', onStorage);
-    return () => {
-      mq?.removeEventListener?.('change', onMqChange);
-      window.removeEventListener('storage', onStorage);
-    };
-  }, [themePref]);
-
-  const handleSelectTheme = (next: ThemePreference) => {
-    setThemePref(next);
-    applyThemePreference(next, true);
-  };
-
-  const toggleMute = () => {
-    const next = !muted;
-    battleAudio.muted = next;
-    setMuted(next);
-  };
-
-  const handleSelectSpeed = (next: BattleSpeedMode) => {
-    battleAudio.setSpeedMode(next);
-  };
-
   return (
     <div className="relative flex h-[100dvh] w-full justify-center overflow-hidden bg-[var(--wf-bg-outer)] text-[var(--wf-ink)]">
       {/* 9:16 World Flipper Mobile Viewport Frame */}
@@ -226,13 +154,16 @@ export function MobileViewportShell({
 
               <button
                 type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="wf-btn wf-btn-slate relative h-9 w-9 shrink-0 !rounded-xl p-0"
+                onClick={onToggleSettings}
+                className={`wf-btn relative h-9 w-9 shrink-0 !rounded-xl p-0 ${
+                  settingsActive ? 'wf-btn-cyan' : 'wf-btn-slate'
+                }`}
                 title="系统设置"
                 aria-label="系统设置"
+                aria-pressed={settingsActive}
               >
                 <PixelIcon name="settings" className="h-4 w-4" />
-                {hasUnreadChangelog && (
+                {hasUnreadChangelog && !settingsActive && (
                   <span
                     aria-label="有未读更新日志"
                     className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[#f43f5e] ring-2 ring-[var(--wf-bg-panel)]"
@@ -252,7 +183,7 @@ export function MobileViewportShell({
           style={{ paddingBottom: 'max(0.4rem, var(--sab))' }}
         >
           {TABS.map((tab) => {
-            const active = activeTab === tab.id;
+            const active = !settingsActive && activeTab === tab.id;
             const showDot = tab.id === 'achievements' && claimableBadgeCount > 0;
             const showRunDot = tab.id === 'adventure' && inRunActive && !active;
             return (
@@ -290,194 +221,6 @@ export function MobileViewportShell({
             );
           })}
         </nav>
-
-        {/* Tactile WF Settings Modal */}
-        {settingsOpen && (
-          <WfModal
-            variant="dialog"
-            positioning="absolute"
-            title={
-              <>
-                <PixelIcon name="settings" className="h-4 w-4" />
-                <span>系统设置</span>
-              </>
-            }
-            onClose={() => setSettingsOpen(false)}
-            panelClassName="max-w-[340px] text-xs"
-          >
-            <div className="flex flex-col gap-3">
-                {/* Theme Selector */}
-                <div className="flex items-center justify-between gap-2">
-                  <span className="shrink-0 font-black text-[var(--wf-ink)]">界面主题</span>
-                  <WfSegment
-                    size="sm"
-                    value={themePref}
-                    onChange={handleSelectTheme}
-                    options={THEME_OPTIONS.map((o) => ({
-                      id: o.id,
-                      label: o.label,
-                      activeTone: 'cyan',
-                    }))}
-                    className="w-44"
-                  />
-                </div>
-
-                {/* Battle Audio */}
-                <div className="flex items-center justify-between">
-                  <span className="font-black text-[var(--wf-ink)]">战斗音效</span>
-                  <button
-                    type="button"
-                    onClick={toggleMute}
-                    className={`wf-btn gap-1.5 px-3 py-1.5 text-[11px] ${
-                      muted ? 'wf-btn-slate' : 'wf-btn-emerald'
-                    }`}
-                  >
-                    <PixelIcon name={muted ? 'sound-off' : 'sound-on'} className="h-3.5 w-3.5" />
-                    <span>{muted ? '已静音' : '开启'}</span>
-                  </button>
-                </div>
-
-                {/* Battle Speed */}
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-black text-[var(--wf-ink)]">战斗倍速</span>
-                  <WfSegment
-                    size="sm"
-                    value={String(speedMode) as '1' | '2' | 'skip'}
-                    onChange={(v) =>
-                      handleSelectSpeed(v === 'skip' ? 'skip' : (Number(v) as 1 | 2))
-                    }
-                    options={[
-                      { id: '1', label: '×1', activeTone: 'cyan' },
-                      { id: '2', label: '×2', activeTone: 'gold' },
-                      {
-                        id: 'skip',
-                        label: <SkipForward className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />,
-                        title: '跳过战斗动画',
-                        ariaLabel: '跳过战斗动画',
-                        activeTone: 'gold',
-                      },
-                    ]}
-                    className="w-36"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between border-t border-[var(--wf-border-card)] pt-2.5 text-[11px] text-[var(--wf-ink-muted)]">
-                  <span>服务连接</span>
-                  <span
-                    className={
-                      online ? 'font-black text-[#14998c]' : 'font-black text-[#e0760c]'
-                    }
-                  >
-                    {online ? '● 在线同步' : '○ 离线模式'}
-                  </span>
-                </div>
-
-                {onResetProfile && (
-                  <div className="flex items-center justify-between border-t border-[var(--wf-border-card)] pt-2.5">
-                    <span className="font-black text-[var(--wf-ink)]">重新开档</span>
-                    {!confirmReset ? (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmReset(true)}
-                        className="wf-btn wf-btn-slate px-2.5 py-1 text-[11px]"
-                      >
-                        新建档案
-                      </button>
-                    ) : (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setConfirmReset(false)}
-                          className="wf-btn wf-btn-slate px-2 py-1 text-[10.5px]"
-                        >
-                          取消
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setConfirmReset(false);
-                            setSettingsOpen(false);
-                            onResetProfile();
-                          }}
-                          className="wf-btn wf-btn-danger px-2.5 py-1 text-[10.5px]"
-                        >
-                          确认新档
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {onOpenInfoModal && (
-                  <div className="space-y-2 border-t border-[var(--wf-border-card)] pt-2.5">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-black text-[var(--wf-ink)]">帮助与关于</span>
-                      {releaseVersion && (
-                        <span className="font-pixel-num rounded bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9.5px] font-black text-[var(--wf-ink-muted)]">
-                          {releaseVersion}
-                        </span>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSettingsOpen(false);
-                          onOpenInfoModal('guide');
-                        }}
-                        className="wf-btn wf-btn-slate h-8 gap-1.5 !rounded-lg text-[11px]"
-                      >
-                        <BookOpen className="h-3.5 w-3.5 text-[#14998c]" />
-                        <span>玩法说明</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSettingsOpen(false);
-                          onOpenInfoModal('changelog');
-                        }}
-                        className="wf-btn wf-btn-slate relative h-8 gap-1.5 !rounded-lg text-[11px]"
-                      >
-                        <History className="h-3.5 w-3.5 text-[#0284c7]" />
-                        <span>更新日志</span>
-                        {hasUnreadChangelog && (
-                          <span className="h-2 w-2 rounded-full bg-[#f43f5e]" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSettingsOpen(false);
-                          onOpenInfoModal('credits');
-                        }}
-                        className="wf-btn wf-btn-slate h-8 gap-1.5 !rounded-lg text-[11px]"
-                      >
-                        <Heart className="h-3.5 w-3.5 text-[#f43f5e]" />
-                        <span>致谢名单</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSettingsOpen(false);
-                          onOpenInfoModal('disclaimer');
-                        }}
-                        className="wf-btn wf-btn-slate h-8 gap-1.5 !rounded-lg text-[11px]"
-                      >
-                        <Scale className="h-3.5 w-3.5 text-[#d97706]" />
-                        <span>免责说明</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {settingsExtra && (
-                  <div className="mt-1 border-t border-[var(--wf-border-card)] pt-3">
-                    {settingsExtra}
-                  </div>
-                )}
-            </div>
-          </WfModal>
-        )}
       </div>
     </div>
   );

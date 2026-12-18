@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useState, type ComponentProps } from 'react';
 import { TOWN_DISTRICTS_CATALOG, getAchievementById, isTownDistrictUnlocked } from '@rogue/core';
 import type {
   AchievementUnlockNotice,
@@ -10,24 +10,21 @@ import { Trophy } from 'lucide-react';
 import { MobileViewportShell, type NavTab, type TopBarMeta } from './layouts/MobileViewportShell';
 import { UpdateBanner } from './components/UpdateBanner';
 import { NoticeBar } from './components/WfUi';
-import {
-  APP_RELEASE_VERSION,
-  hasUnreadChangelog,
-  type GameInfoTab,
-} from './data/releaseMeta';
+import { hasUnreadChangelog, type SettingsPageTab } from './data/releaseMeta';
 import { AdventureMapPage } from './pages/AdventureMapPage';
 import { apiFetch } from './utils/basePath';
+import {
+  applyThemePreference,
+  getStoredThemePreference,
+  type ThemePreference,
+} from './utils/theme';
 
-const GameInfoModal = lazy(() =>
-  import('./components/GameInfoModal').then((m) => ({ default: m.GameInfoModal }))
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
 );
-
 const TownPage = lazy(() => import('./pages/TownPage').then((m) => ({ default: m.TownPage })));
 const SafariZonePage = lazy(() =>
   import('./pages/SafariZonePage').then((m) => ({ default: m.SafariZonePage }))
-);
-const BattleSandboxPage = lazy(() =>
-  import('./pages/BattleSandboxPage').then((m) => ({ default: m.BattleSandboxPage }))
 );
 const PcBoxPage = lazy(() => import('./pages/PcBoxPage').then((m) => ({ default: m.PcBoxPage })));
 const PokedexSpritePage = lazy(() =>
@@ -98,7 +95,8 @@ function loadLaunchConfig(): RunLaunchConfig {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('adventure');
-  const [sandboxOpen, setSandboxOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsPageTab | null>(null);
+  const [themePref, setThemePref] = useState<ThemePreference>(() => getStoredThemePreference());
   const [launchConfig, setLaunchConfig] = useState<RunLaunchConfig>(() => loadLaunchConfig());
   const [health, setHealth] = useState<ApiHealthResponse | null>(null);
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
@@ -107,10 +105,34 @@ export default function App() {
   const [topBarRegion, setTopBarRegion] = useState<string>('自由冒险');
   const [topBarBalls, setTopBarBalls] = useState<number>(0);
   const [topBarMeta, setTopBarMeta] = useState<TopBarMeta | undefined>(undefined);
-  const [sandboxSettingsNode, setSandboxSettingsNode] = useState<ReactNode>(null);
   const [toastQueue, setToastQueue] = useState<AchievementUnlockNotice[]>([]);
-  const [infoModalTab, setInfoModalTab] = useState<GameInfoTab | null>(null);
   const [unreadChangelog, setUnreadChangelog] = useState<boolean>(() => hasUnreadChangelog());
+
+  useEffect(() => {
+    applyThemePreference(themePref, false);
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    const onMqChange = () => {
+      if (themePref === 'system') applyThemePreference('system', false);
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'color-scheme') {
+        const next = getStoredThemePreference();
+        setThemePref(next);
+        applyThemePreference(next, false);
+      }
+    };
+    mq?.addEventListener?.('change', onMqChange);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      mq?.removeEventListener?.('change', onMqChange);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [themePref]);
+
+  const handleSelectTheme = useCallback((next: ThemePreference) => {
+    setThemePref(next);
+    applyThemePreference(next, true);
+  }, []);
 
   const handleGuestLogin = useCallback(async (): Promise<PlayerProfile | null> => {
     const res = await apiFetch('/api/auth/guest', {
@@ -135,6 +157,7 @@ export default function App() {
     localStorage.removeItem('rogue_profile_token');
     setProfile(null);
     setTopBarMeta(undefined);
+    setSettingsTab(null);
     setActiveTab('adventure');
     await handleGuestLogin();
   }, [handleGuestLogin]);
@@ -210,11 +233,6 @@ export default function App() {
     []
   );
 
-  const handleSandboxTopBarStatus = useCallback((region: string, balls: number) => {
-    setTopBarRegion((prev) => (prev === region ? prev : region));
-    setTopBarBalls((prev) => (prev === balls ? prev : balls));
-  }, []);
-
   const handleLaunchConfigChange = useCallback((next: RunLaunchConfig) => {
     setLaunchConfig(next);
     try {
@@ -225,8 +243,12 @@ export default function App() {
   }, []);
 
   const handleSelectTab = useCallback((tab: NavTab) => {
-    setSandboxOpen(false);
+    setSettingsTab(null);
     setActiveTab(tab);
+  }, []);
+
+  const handleToggleSettings = useCallback(() => {
+    setSettingsTab((prev) => (prev ? null : 'prefs'));
   }, []);
 
   const handleSaveRestored = useCallback((nextProfile: PlayerProfile) => {
@@ -241,8 +263,8 @@ export default function App() {
       ).length
     : 0;
 
-  const effectiveRegion = sandboxOpen
-    ? topBarRegion
+  const effectiveRegion = settingsTab
+    ? '系统设置'
     : activeTab === 'town'
       ? '冒险城镇'
       : activeTab === 'safari'
@@ -256,24 +278,6 @@ export default function App() {
               : activeTab === 'achievements'
                 ? '冒险成就'
                 : '训练家';
-
-  const settingsExtraNode = (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <span className="font-black text-[var(--wf-ink)]">对战沙盒</span>
-        <button
-          type="button"
-          onClick={() => setSandboxOpen((v) => !v)}
-          className={`wf-btn px-2.5 py-1 text-[11px] ${
-            sandboxOpen ? 'wf-btn-gold' : 'wf-btn-slate'
-          }`}
-        >
-          {sandboxOpen ? '返回冒险' : '进入演练'}
-        </button>
-      </div>
-      {sandboxOpen && sandboxSettingsNode}
-    </div>
-  );
 
   const trainerRank = Math.max(
     1,
@@ -302,11 +306,9 @@ export default function App() {
       online={Boolean(health)}
       claimableBadgeCount={claimableCount}
       hasUnreadChangelog={unreadChangelog}
-      releaseVersion={APP_RELEASE_VERSION}
-      onOpenInfoModal={setInfoModalTab}
-      topBarMeta={!sandboxOpen && activeTab === 'adventure' ? topBarMeta : undefined}
-      onResetProfile={handleResetProfile}
-      settingsExtra={settingsExtraNode}
+      settingsActive={Boolean(settingsTab)}
+      onToggleSettings={handleToggleSettings}
+      topBarMeta={!settingsTab && activeTab === 'adventure' ? topBarMeta : undefined}
     >
       {/* Unified Floating Global Notification Stack */}
       <div className="pointer-events-none absolute inset-x-3 top-2 z-40 flex flex-col gap-1.5">
@@ -320,12 +322,12 @@ export default function App() {
             解锁「{activeToast.nameZh}」· +₽{activeToast.rewardMoney} ◈{activeToast.rewardSupplies}
           </NoticeBar>
         )}
-        <UpdateBanner onOpenChangelog={() => setInfoModalTab('changelog')} />
+        <UpdateBanner onOpenChangelog={() => setSettingsTab('changelog')} />
       </div>
 
       {/* Keep AdventureMapPage mounted across tab switches so active battles are never lost */}
       <AdventureKeepAlive
-        visible={!sandboxOpen && activeTab === 'adventure'}
+        visible={!settingsTab && activeTab === 'adventure'}
         saveSyncNonce={saveSyncNonce}
         profile={profile}
         profileHydrated={profileHydrated}
@@ -338,7 +340,21 @@ export default function App() {
         onGoTown={() => handleSelectTab('town')}
       />
       <Suspense fallback={TAB_FALLBACK}>
-        {!sandboxOpen && activeTab === 'town' && (
+        {settingsTab && (
+          <SettingsPage
+            activeTab={settingsTab}
+            onChangeTab={setSettingsTab}
+            online={Boolean(health)}
+            themePref={themePref}
+            onSelectTheme={handleSelectTheme}
+            hasUnreadChangelog={unreadChangelog}
+            onChangelogSeen={() => setUnreadChangelog(false)}
+            onResetProfile={handleResetProfile}
+            onGoProfile={() => handleSelectTab('profile')}
+            onBack={() => setSettingsTab(null)}
+          />
+        )}
+        {!settingsTab && activeTab === 'town' && (
           <TownPage
             profile={profile}
             ensureProfile={handleGuestLogin}
@@ -350,7 +366,7 @@ export default function App() {
             onGoSafari={() => handleSelectTab('safari')}
           />
         )}
-        {!sandboxOpen && activeTab === 'safari' && (
+        {!settingsTab && activeTab === 'safari' && (
           <SafariZonePage
             profile={profile}
             ensureProfile={handleGuestLogin}
@@ -360,15 +376,7 @@ export default function App() {
             onGoTown={() => handleSelectTab('town')}
           />
         )}
-        {sandboxOpen && (
-          <BattleSandboxPage
-            profile={profile}
-            onProfileUpdated={setProfile}
-            onTopBarStatusChange={handleSandboxTopBarStatus}
-            onRegisterTestControls={setSandboxSettingsNode}
-          />
-        )}
-        {!sandboxOpen && activeTab === 'pc' && (
+        {!settingsTab && activeTab === 'pc' && (
           <PcBoxPage
             profile={profile}
             onProfileUpdated={setProfile}
@@ -376,11 +384,11 @@ export default function App() {
             onGoTown={() => handleSelectTab('town')}
           />
         )}
-        {!sandboxOpen && activeTab === 'pokedex' && <PokedexSpritePage profile={profile} />}
-        {!sandboxOpen && activeTab === 'achievements' && (
+        {!settingsTab && activeTab === 'pokedex' && <PokedexSpritePage profile={profile} />}
+        {!settingsTab && activeTab === 'achievements' && (
           <AchievementsPage profile={profile} onProfileUpdated={setProfile} />
         )}
-        {!sandboxOpen && activeTab === 'profile' && (
+        {!settingsTab && activeTab === 'profile' && (
           <ProfilePage
             health={health}
             profile={profile}
@@ -389,22 +397,11 @@ export default function App() {
             }}
             onProfileUpdated={setProfile}
             onSaveRestored={handleSaveRestored}
-            onOpenInfoModal={setInfoModalTab}
+            onOpenSettings={setSettingsTab}
             hasUnreadChangelog={unreadChangelog}
           />
         )}
       </Suspense>
-
-      {infoModalTab && (
-        <Suspense fallback={null}>
-          <GameInfoModal
-            initialTab={infoModalTab}
-            hasUnreadChangelog={unreadChangelog}
-            onChangelogSeen={() => setUnreadChangelog(false)}
-            onClose={() => setInfoModalTab(null)}
-          />
-        </Suspense>
-      )}
     </MobileViewportShell>
   );
 }
