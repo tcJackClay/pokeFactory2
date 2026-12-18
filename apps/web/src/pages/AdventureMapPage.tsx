@@ -4,19 +4,15 @@ import type { StarterBlindBoxOption } from '@rogue/battle-adapter';
 import {
   BERRY_MAX_PENDING_ROUNDS,
   CAMPAIGNS_CATALOG,
-  CHARMS_CATALOG,
   countClearedOrthodoxGenerations,
-  CURSES_CATALOG,
   FORM_CHANGE_ITEMS_CATALOG,
   FRONTIER_PEDESTALS_CATALOG,
   GENERATIONS_CATALOG,
-  getBountyMultiplier,
   getCampaignById,
   getCharacterCardById,
   getHeldItemZh,
   getMaxFlaskCharges,
   getMaxPartySize,
-  getMaxStartCharms,
   getMaxStartPartners,
   getProgressSyncTargetLevel,
   getUnlockedGimmicks,
@@ -3401,7 +3397,6 @@ export function AdventureMapPage({
       profile?.hubUpgrades,
       'challenge_frontier'
     );
-    const maxStartCharms = getMaxStartCharms(profile?.hubUpgrades);
     const effectiveDifficulty: DifficultyPreset =
       (launchConfig.difficulty === 'HARD' || launchConfig.difficulty === 'BRUTAL') && !hardDiffUnlocked
         ? 'AVERAGE'
@@ -3417,10 +3412,11 @@ export function AdventureMapPage({
       : resolveGenerationByVariantKey('POKEDEX_VARIANT_ROGUE_MODERN');
     const clearedGenSet = new Set(profile?.clearedGenerations ?? []);
     const clearedGenCount = countClearedOrthodoxGenerations(profile?.clearedGenerations);
-    const bountyMult = getBountyMultiplier(
-      frontierBuilt ? launchConfig.selectedCharms : [],
-      frontierBuilt ? launchConfig.selectedCurses : []
-    );
+    const hasActiveEnemyGimmickBonus =
+      frontierBuilt &&
+      Boolean(launchConfig.enemyGimmicksEnabled) &&
+      (launchConfig.enabledGimmicks ?? []).some((g) => unlockedGimmicks.includes(g));
+    const bountyMult = hasActiveEnemyGimmickBonus ? 1.3 : 1.0;
     const diffLabelZh =
       DIFFICULTIES.find((d) => d.id === effectiveDifficulty)?.label ?? effectiveDifficulty;
     const maxFlask = getMaxFlaskCharges(profile?.hubUpgrades);
@@ -4143,24 +4139,6 @@ export function AdventureMapPage({
               : [...activeGimmicks, id];
             onLaunchConfigChange({ ...launchConfig, enabledGimmicks: next });
           };
-          const toggleCharm = (id: string) => {
-            const prev = launchConfig.selectedCharms;
-            const next = prev.includes(id)
-              ? prev.filter((x) => x !== id)
-              : prev.length >= maxStartCharms
-                ? [...prev.slice(prev.length - maxStartCharms + 1), id]
-                : [...prev, id];
-            onLaunchConfigChange({ ...launchConfig, selectedCharms: next });
-            const meta = CHARMS_CATALOG.find((c) => c.id === id);
-            if (meta) setRulesFocusTip(`${meta.nameZh}：${meta.descZh}`);
-          };
-          const toggleCurse = (id: string) => {
-            const prev = launchConfig.selectedCurses;
-            const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
-            onLaunchConfigChange({ ...launchConfig, selectedCurses: next });
-            const meta = CURSES_CATALOG.find((c) => c.id === id);
-            if (meta) setRulesFocusTip(`${meta.nameZh}：${meta.descZh}`);
-          };
 
           return (
             <WfModal
@@ -4440,9 +4418,6 @@ export function AdventureMapPage({
                       <div className="flex flex-col gap-2">
                         <div className="flex items-center justify-between text-[11px]">
                           <span className="font-black text-[#ec4899]">对战机制</span>
-                          <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                            护符与诅咒仅在局内暗黑交易/神殿触发
-                          </span>
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {FRONTIER_PEDESTALS_CATALOG.map((p) => {
