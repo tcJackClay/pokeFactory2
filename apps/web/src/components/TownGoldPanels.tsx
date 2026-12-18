@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getCategoryZh, getMoveZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
+import { getMoveZh, getSpeciesZh } from '@rogue/assets/client';
 import { createRogueMon, getDexSpeciesById, getDirectEvolutionIds, isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter/battle';
 import {
   BREEDER_EGG_NORMAL_PRICE,
@@ -17,11 +17,14 @@ import {
 import type { PlayerProfile, StatBlock } from '@rogue/shared';
 import { BookOpen, CheckCircle2, Egg, Gift, Radio, ShoppingBag, Sparkles } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
+import { MonPickerStrip } from './MonPickerStrip';
+import { MoveOptionRow } from './MoveOptionRow';
 import type { CultivationTab } from './PartnerCultivationSheet';
 import { PokemonSprite } from './PokemonSprite';
-import { NoticeBar, WfSearchInput, WfSegment, type NoticeTone } from './WfUi';
+import { NoticeBar, WfEmptyState, WfSearchInput, WfSegment, type NoticeTone } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
+import { getStatLabelZh, STAT_IV_ROWS } from '../utils/pokemonStats';
 
 interface TownMoveDojoPanelProps {
   profile: PlayerProfile;
@@ -171,9 +174,7 @@ export function TownMoveDojoPanel({
       )}
 
       {!hasDojo ? null : pcMons.length === 0 ? (
-        <div className="py-2 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
-          电脑暂无搭档，先去冒险或原野区收编搭档吧
-        </div>
+        <WfEmptyState size="sm">电脑暂无搭档，先去冒险或原野区收编搭档吧</WfEmptyState>
       ) : (
         <>
           <div className="flex items-center justify-between text-[11px]">
@@ -200,23 +201,11 @@ export function TownMoveDojoPanel({
         </NoticeBar>
       )}
 
-      <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto pb-0.5">
-        {pcMons.map((m) => (
-          <button
-            key={m.uid}
-            type="button"
-            onClick={() => setSelectedUid(m.uid)}
-            className={`flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-black ${
-              activeMon?.uid === m.uid
-                ? 'wf-keep-white bg-[#1fc3b3] text-white'
-                : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
-            }`}
-          >
-            <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} shiny={m.shiny} variant="gen5" className="h-5 w-5" />
-            <span>{getSpeciesZh(m.speciesId, m.name)}</span>
-          </button>
-        ))}
-      </div>
+      <MonPickerStrip
+        items={pcMons}
+        selectedUid={activeMon?.uid}
+        onSelect={setSelectedUid}
+      />
 
       {/* Current 4 move slots (pick slot to replace) */}
       <div className="grid grid-cols-2 gap-1">
@@ -241,13 +230,9 @@ export function TownMoveDojoPanel({
 
       <div className="max-h-48 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
         {loadingMoves ? (
-          <div className="py-3 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
-            加载可学招式中…
-          </div>
+          <WfEmptyState size="sm">加载可学招式中…</WfEmptyState>
         ) : learnableList.length === 0 ? (
-          <div className="py-3 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
-            暂无更多可学招式（升级商店区 TM 专柜可扩充）
-          </div>
+          <WfEmptyState size="sm">暂无更多可学招式（升级商店区 TM 专柜可扩充）</WfEmptyState>
         ) : (
           learnableList.map((mv) => {
             const mvPrice = mv.price ?? TOWN_DOJO_MOVE_PRICE;
@@ -265,42 +250,42 @@ export function TownMoveDojoPanel({
                         ? '回忆'
                         : '';
             return (
-              <div key={mv.id} className="flex items-center justify-between gap-2 py-1.5">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
-                    <span className="truncate">{mv.nameZh}</span>
-                    {badgeText && (
-                      <span
-                        className={`rounded px-1 text-[9px] font-black ${
-                          isFree
-                            ? 'bg-[#1fc3b3]/15 text-[#128a7e]'
-                            : 'bg-[#0284c7]/12 text-[#0284c7]'
-                        }`}
-                      >
-                        {badgeText}
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                    {getTypeZh(mv.type)} · {getCategoryZh(mv.category)}
-                    {mv.power > 0 ? ` · 威${mv.power}` : ''}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={busy || (!isFree && profile.money < mvPrice)}
-                  onClick={() => handleTeach(mv.id)}
-                  className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
-                    isFree
-                      ? 'wf-btn-emerald'
-                      : profile.money >= mvPrice
-                        ? 'wf-btn-cyan'
-                        : 'wf-btn-slate'
-                  }`}
-                >
-                  {isFree ? '免费' : `₽${mvPrice}`}
-                </button>
-              </div>
+              <MoveOptionRow
+                key={mv.id}
+                nameZh={mv.nameZh}
+                badge={
+                  badgeText ? (
+                    <span
+                      className={`shrink-0 rounded px-1 text-[9px] font-black ${
+                        isFree
+                          ? 'bg-[#1fc3b3]/15 text-[#128a7e]'
+                          : 'bg-[#0284c7]/12 text-[#0284c7]'
+                      }`}
+                    >
+                      {badgeText}
+                    </span>
+                  ) : undefined
+                }
+                type={mv.type}
+                category={mv.category}
+                power={mv.power}
+                action={
+                  <button
+                    type="button"
+                    disabled={busy || (!isFree && profile.money < mvPrice)}
+                    onClick={() => handleTeach(mv.id)}
+                    className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+                      isFree
+                        ? 'wf-btn-emerald'
+                        : profile.money >= mvPrice
+                          ? 'wf-btn-cyan'
+                          : 'wf-btn-slate'
+                    }`}
+                  >
+                    {isFree ? '免费' : `₽${mvPrice}`}
+                  </button>
+                }
+              />
             );
           })
         )}
@@ -569,9 +554,7 @@ export function TownPreRunSuppliesPanel({
       ) : (
         <div className="max-h-64 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
           {totalBagKinds === 0 ? (
-            <div className="py-6 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
-              局外背包为空（采购道具或向球哥领球后将永久保存在此）
-            </div>
+            <WfEmptyState>局外背包为空（采购道具或向球哥领球后将永久保存在此）</WfEmptyState>
           ) : (
             <>
               {(smallCases > 0 || largeCases > 0) && (
@@ -712,15 +695,6 @@ interface TownDaycarePanelProps {
   onProfileUpdated: (profile: PlayerProfile) => void;
 }
 
-const STAT_LABELS: Array<{ key: keyof StatBlock; label: string }> = [
-  { key: 'hp', label: 'HP' },
-  { key: 'atk', label: '攻' },
-  { key: 'def', label: '防' },
-  { key: 'spa', label: '特攻' },
-  { key: 'spd', label: '特防' },
-  { key: 'spe', label: '速' },
-];
-
 export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanelProps) {
   const hasGrowth = hasHubUpgrade(profile.hubUpgrades, 'town_daycare_exp');
   const hasBreeder = hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_breeder');
@@ -810,7 +784,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
       }
       battleAudio.playHeal();
       onProfileUpdated(data.profile);
-      const sLabel = STAT_LABELS.find((s) => s.key === data.boostedStat)?.label ?? '';
+      const sLabel = data.boostedStat ? getStatLabelZh(data.boostedStat) : '';
       setNotice({ text: `${getSpeciesZh(activeMon.speciesId, activeMon.name)} ${sLabel} +2 IV！`, tone: 'success' });
     } finally {
       setBusy(false);
@@ -893,25 +867,13 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
           </div>
           {pcMons.length > 0 && activeMon ? (
             <>
-              <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto pb-0.5">
-                {pcMons.map((m) => (
-                  <button
-                    key={m.uid}
-                    type="button"
-                    onClick={() => setSelectedUid(m.uid)}
-                    className={`flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-black ${
-                      activeMon.uid === m.uid
-                        ? 'wf-keep-white bg-[#1fc3b3] text-white'
-                        : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
-                    }`}
-                  >
-                    <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} shiny={m.shiny} variant="gen5" className="h-5 w-5" />
-                    <span>{getSpeciesZh(m.speciesId, m.name)}</span>
-                  </button>
-                ))}
-              </div>
+              <MonPickerStrip
+                items={pcMons}
+                selectedUid={activeMon.uid}
+                onSelect={setSelectedUid}
+              />
               <div className="grid grid-cols-3 gap-1">
-                {STAT_LABELS.map(({ key, label }) => {
+                {STAT_IV_ROWS.map(({ key, label }) => {
                   const val = activeMon.ivs[key];
                   const canBoost = !busy && charges > 0 && val < 31;
                   return (
@@ -991,9 +953,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
               />
               <div className="max-h-36 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
                 {breedableChoices.length === 0 ? (
-                  <div className="py-2 text-center text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                    暂无匹配的已收录非传说物种
-                  </div>
+                  <WfEmptyState size="sm">暂无匹配的已收录非传说物种</WfEmptyState>
                 ) : (
                   breedableChoices.map((sp) => (
                     <div key={sp.id} className="flex items-center justify-between gap-2 py-1">

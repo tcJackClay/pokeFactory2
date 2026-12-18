@@ -23,9 +23,10 @@ import { ClipboardList, Compass, Lock, RefreshCw, Sparkles } from 'lucide-react'
 import { ItemSprite } from '../components/ItemSprite';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
-import { WfModal } from '../components/WfUi';
+import { WfEmptyState, WfModal } from '../components/WfUi';
 import { withBase, apiFetch } from '../utils/basePath';
 import { battleAudio } from '../utils/battleAudio';
+import { countBestIvs, getIvTotal } from '../utils/pokemonStats';
 
 interface SafariZonePageProps {
   profile: PlayerProfile | null;
@@ -59,14 +60,6 @@ interface ActiveThrowAnim {
   shakes: number;
   ratingLabel?: string;
   ratingTone?: 'gold' | 'mint' | 'slate';
-}
-
-function sumIvs(ivs: SafariWildPoolEntry['ivs']): number {
-  return ivs.hp + ivs.atk + ivs.def + ivs.spa + ivs.spd + ivs.spe;
-}
-
-function countBestIvs(ivs: SafariWildPoolEntry['ivs']): number {
-  return [ivs.hp, ivs.atk, ivs.def, ivs.spa, ivs.spd, ivs.spe].filter((v) => v >= 31).length;
 }
 
 export function SafariZonePage({
@@ -1082,12 +1075,10 @@ export function SafariZonePage({
         >
             <div className="flex-1 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
               {areaPool.length === 0 ? (
-                <div className="py-8 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                  暂无放归个体，快去冒险捕捉吧！
-                </div>
+                <WfEmptyState className="py-8">暂无放归个体，快去冒险捕捉吧！</WfEmptyState>
               ) : (
                 areaPool.map((m) => {
-                  const totalIv = sumIvs(m.ivs);
+                  const totalIv = getIvTotal(m.ivs);
                   const bestV = countBestIvs(m.ivs);
                   const onField = roamingEntries.some((r) => r.uid === m.uid);
                   return (

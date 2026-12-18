@@ -472,3 +472,22 @@ export function WfSearchInput({
     </div>
   );
 }
+
+export interface WfEmptyStateProps {
+  children: ReactNode;
+  size?: 'sm' | 'md';
+  className?: string;
+}
+
+/**
+ * Compact standardized empty-state placeholder for lists and sub-views.
+ */
+export function WfEmptyState({ children, size = 'md', className = '' }: WfEmptyStateProps) {
+  const sizeCls =
+    size === 'sm' ? 'py-3 text-[11px]' : 'py-6 text-xs';
+  return (
+    <div className={`text-center font-bold text-[var(--wf-ink-muted)] ${sizeCls} ${className}`}>
+      {children}
+    </div>
+  );
+}

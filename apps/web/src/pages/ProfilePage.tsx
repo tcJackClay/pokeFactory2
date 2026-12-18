@@ -48,7 +48,7 @@ import {
 } from 'lucide-react';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { TrainerAvatar } from '../components/TrainerAvatar';
-import { NoticeBar, WfSegment } from '../components/WfUi';
+import { NoticeBar, WfEmptyState, WfSegment } from '../components/WfUi';
 import { apiFetch } from '../utils/basePath';
 
 interface ProfilePageProps {
@@ -1187,13 +1187,9 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
         {boardTab === 'MINE' && (
           <div className="mt-2.5">
             {!profile ? (
-              <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                登录后查看个人榜单
-              </p>
+              <WfEmptyState>登录后查看个人榜单</WfEmptyState>
             ) : myRecords.length === 0 ? (
-              <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                暂无个人记录
-              </p>
+              <WfEmptyState>暂无个人记录</WfEmptyState>
             ) : (
               <div className="space-y-2">
                 {myRecords.slice(0, 20).map((entry, idx) => {
@@ -1262,9 +1258,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
         {boardTab === 'VICTORY_LAP' && (
           <div className="mt-2.5">
             {vlRanks.length === 0 ? (
-              <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                暂无连战记录
-              </p>
+              <WfEmptyState>暂无连战记录</WfEmptyState>
             ) : (
               <div className="space-y-2">
                 {vlRanks.slice(0, 20).map((entry, idx) => {
@@ -1353,9 +1347,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
         {boardTab === 'HALL_OF_FAME' && (
           <div className="mt-2.5">
             {hofChampions.length === 0 ? (
-              <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                暂无冠军记录
-              </p>
+              <WfEmptyState>暂无冠军记录</WfEmptyState>
             ) : (
               <div className="space-y-2">
                 {hofChampions.slice(0, 30).map((champ) => {
@@ -1475,9 +1467,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
               </select>
             </div>
             {leaderboard.length === 0 ? (
-              <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                暂无总分记录
-              </p>
+              <WfEmptyState>暂无总分记录</WfEmptyState>
             ) : (
               <div className="space-y-2">
                 {leaderboard.slice(0, 20).map((entry, idx) => {

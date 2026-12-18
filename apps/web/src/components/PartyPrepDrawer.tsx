@@ -38,12 +38,14 @@ import {
 } from 'lucide-react';
 import { ItemUsageIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
+import { MoveOptionRow } from './MoveOptionRow';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { TypeBadge } from './TypeBadge';
-import { NoticeBar, WfModal, WfSearchInput, WfSegment } from './WfUi';
+import { NoticeBar, WfEmptyState, WfModal, WfSearchInput, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
+import { STAT_IV_ROWS } from '../utils/pokemonStats';
 
 export type PrepTab = 'moves' | 'items' | 'heals' | 'stats';
 
@@ -80,15 +82,6 @@ const BATTLE_X_META: Array<{ id: BagHealItemId; label: string }> = [
   { id: 'x-sp-atk', label: '特攻强化' },
   { id: 'x-speed', label: '速度强化' },
   { id: 'dire-hit', label: '要害攻击' },
-];
-
-const STAT_ROWS: Array<{ key: keyof StatBlock; label: string }> = [
-  { key: 'hp', label: 'HP' },
-  { key: 'atk', label: '攻击' },
-  { key: 'def', label: '防御' },
-  { key: 'spa', label: '特攻' },
-  { key: 'spd', label: '特防' },
-  { key: 'spe', label: '速度' },
 ];
 
 const NATURE_MODS: Record<string, { plus?: keyof StatBlock; minus?: keyof StatBlock }> = {
@@ -950,58 +943,53 @@ export function PartyPrepDrawer({
 
               <div className="max-h-48 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
                 {unifiedMoves.length === 0 ? (
-                  <div className="py-4 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                    暂无符合条件的可学招式
-                  </div>
+                  <WfEmptyState size="sm">暂无符合条件的可学招式</WfEmptyState>
                 ) : (
                   unifiedMoves.map((mv) => (
-                    <div key={`${mv.kind}-${mv.moveId}`} className="flex items-center justify-between gap-2 py-1.5">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
-                          <span className="truncate">{mv.nameZh}</span>
-                          {mv.kind === 'relearn' ? (
-                            <span className="shrink-0 rounded bg-[#1fc3b3]/15 px-1 text-[9px] font-black text-[#128a7e]">
-                              免费回忆
-                            </span>
-                          ) : mv.kind === 'tm' ? (
-                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[#0284c7]/12 px-1 text-[9px] font-black text-[#0284c7]">
-                              <InfinityIcon className="h-2.5 w-2.5" />
-                              TM
-                            </span>
-                          ) : (
-                            <span className="font-pixel-num shrink-0 rounded bg-[#ff9421]/15 px-1 text-[9px] font-black text-[#e0760c]">
-                              TR×{mv.qty}
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-0.5 flex items-center gap-1.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                          <TypeBadge type={mv.type} size="xs" />
-                          <span>
-                            {getCategoryZh(mv.category)} · {mv.power > 0 ? `威${mv.power}` : '变化'} · PP {mv.pp}
-                            {mv.level !== undefined ? ` · Lv.${mv.level}` : ''}
+                    <MoveOptionRow
+                      key={`${mv.kind}-${mv.moveId}`}
+                      nameZh={mv.nameZh}
+                      badge={
+                        mv.kind === 'relearn' ? (
+                          <span className="shrink-0 rounded bg-[#1fc3b3]/15 px-1 text-[9px] font-black text-[#128a7e]">
+                            免费回忆
                           </span>
-                        </div>
-                        {mv.shortDesc && (
-                          <div className="truncate text-[10px] text-[var(--wf-ink-muted)]">{mv.shortDesc}</div>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        disabled={busy || !mv.compatible}
-                        onClick={() => handleTeachMove(mv)}
-                        className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
-                          !mv.compatible
-                            ? 'wf-btn-slate'
-                            : mv.kind === 'relearn'
-                              ? 'wf-btn-emerald'
-                              : mv.kind === 'tm'
-                                ? 'wf-btn-cyan'
-                                : 'wf-btn-gold'
-                        }`}
-                      >
-                        {!mv.compatible ? '不可学' : mv.kind === 'relearn' ? '回忆' : '学习'}
-                      </button>
-                    </div>
+                        ) : mv.kind === 'tm' ? (
+                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[#0284c7]/12 px-1 text-[9px] font-black text-[#0284c7]">
+                            <InfinityIcon className="h-2.5 w-2.5" />
+                            TM
+                          </span>
+                        ) : (
+                          <span className="font-pixel-num shrink-0 rounded bg-[#ff9421]/15 px-1 text-[9px] font-black text-[#e0760c]">
+                            TR×{mv.qty}
+                          </span>
+                        )
+                      }
+                      type={mv.type}
+                      category={mv.category}
+                      power={mv.power}
+                      pp={mv.pp}
+                      level={mv.level}
+                      desc={mv.shortDesc}
+                      action={
+                        <button
+                          type="button"
+                          disabled={busy || !mv.compatible}
+                          onClick={() => handleTeachMove(mv)}
+                          className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+                            !mv.compatible
+                              ? 'wf-btn-slate'
+                              : mv.kind === 'relearn'
+                                ? 'wf-btn-emerald'
+                                : mv.kind === 'tm'
+                                  ? 'wf-btn-cyan'
+                                  : 'wf-btn-gold'
+                          }`}
+                        >
+                          {!mv.compatible ? '不可学' : mv.kind === 'relearn' ? '回忆' : '学习'}
+                        </button>
+                      }
+                    />
                   ))
                 )}
               </div>
@@ -1106,9 +1094,9 @@ export function PartyPrepDrawer({
                 ))}
 
                 {heldBagEntries.length === 0 && teammateItems.length === 0 && (
-                  <div className="py-5 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                  <WfEmptyState size="sm" className="py-5">
                     背包与队友暂无可装配的携带道具
-                  </div>
+                  </WfEmptyState>
                 )}
               </div>
             </div>
@@ -1163,9 +1151,9 @@ export function PartyPrepDrawer({
               )}
 
               {ownedFieldHeals.length === 0 ? (
-                <div className="py-4 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                <WfEmptyState size="sm" className="py-4">
                   背包暂无可用的非战斗药品
-                </div>
+                </WfEmptyState>
               ) : (
                 <div className="divide-y divide-[var(--wf-border-card)]">
                   {ownedFieldHeals.map((h) => {
@@ -1337,7 +1325,7 @@ export function PartyPrepDrawer({
                   </span>
                 </div>
                 <div className="divide-y divide-[var(--wf-border-card)]">
-                  {STAT_ROWS.map(({ key, label }) => {
+                  {STAT_IV_ROWS.map(({ key, label }) => {
                     const iv = selectedMon.ivs[key];
                     const ev = selectedMon.evs[key];
                     const base = dex?.baseStats?.[key] ?? 60;

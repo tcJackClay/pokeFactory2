@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getDexSpeciesById, getSpeciesTutorMoves } from '@rogue/battle-adapter/battle';
-import { getCategoryZh, getMoveDescZh, getMoveZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
+import { getMoveDescZh, getMoveZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import {
   EVO_ITEMS_CATALOG,
   getMaxPartySize,
@@ -13,9 +13,11 @@ import {
 import type { PlayerProfile, RunState } from '@rogue/shared';
 import { BookOpen, Package, PhoneCall, Trash2 } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
+import { MonPickerStrip } from './MonPickerStrip';
+import { MoveOptionRow } from './MoveOptionRow';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
-import { NoticeBar, WfModal, WfSearchInput, WfSegment, type NoticeTone } from './WfUi';
+import { NoticeBar, WfEmptyState, WfModal, WfSearchInput, WfSegment, type NoticeTone } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
 
@@ -298,22 +300,19 @@ export function ReststopServicesModal({
             {partyFull && !phoneUsed && (
               <div className="shrink-0 border-t border-[var(--wf-border-card)] pt-2">
                 <div className="text-[11px] font-black text-[#e0760c]">选择替换队友</div>
-                <div className="no-scrollbar mt-1.5 flex shrink-0 gap-1.5 overflow-x-auto pb-0.5">
-                  {run.party.map((m) => (
-                    <button
-                      key={m.uid}
-                      type="button"
-                      onClick={() => setReplaceUid(replaceUid === m.uid ? '' : m.uid)}
-                      className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-black ${
-                        replaceUid === m.uid
-                          ? 'wf-keep-white bg-[#ff9421] text-white'
-                          : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
-                      }`}
-                    >
-                      {getSpeciesZh(m.speciesId, m.name)} Lv.{m.level}
-                    </button>
-                  ))}
-                </div>
+                <MonPickerStrip
+                  className="mt-1.5"
+                  showSprite={false}
+                  activeTone="gold"
+                  items={run.party.map((m) => ({
+                    uid: m.uid,
+                    speciesId: m.speciesId,
+                    name: m.name,
+                    suffix: ` Lv.${m.level}`,
+                  }))}
+                  selectedUid={replaceUid}
+                  onSelect={(uid) => setReplaceUid(replaceUid === uid ? '' : uid)}
+                />
               </div>
             )}
 
@@ -420,25 +419,20 @@ export function ReststopServicesModal({
               </span>
             </div>
 
-            <div className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto pb-0.5">
-              {run.party.map((m) => (
-                <button
-                  key={m.uid}
-                  type="button"
-                  onClick={() => {
-                    setSelectedMonUid(m.uid);
-                    setSelectedSlotIdx(0);
-                  }}
-                  className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-black ${
-                    activeMon?.uid === m.uid
-                      ? 'wf-keep-white bg-[#1fc3b3] text-white'
-                      : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
-                  }`}
-                >
-                  {getSpeciesZh(m.speciesId, m.name)} Lv.{m.level}
-                </button>
-              ))}
-            </div>
+            <MonPickerStrip
+              showSprite={false}
+              items={run.party.map((m) => ({
+                uid: m.uid,
+                speciesId: m.speciesId,
+                name: m.name,
+                suffix: ` Lv.${m.level}`,
+              }))}
+              selectedUid={activeMon?.uid}
+              onSelect={(uid) => {
+                setSelectedMonUid(uid);
+                setSelectedSlotIdx(0);
+              }}
+            />
 
             {activeMon && (
               <div className="shrink-0">
@@ -490,39 +484,38 @@ export function ReststopServicesModal({
 
             <div className="min-h-0 flex-1 divide-y divide-[var(--wf-border-card)] overflow-y-auto pb-2">
               {tutorMoves.length === 0 ? (
-                <div className="py-6 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
+                <WfEmptyState>
                   暂无可教学的蛋/特殊招式（升级招式请在「整备」免费回忆）
-                </div>
+                </WfEmptyState>
               ) : (
                 tutorMoves.map((mv) => {
                   const cost = Math.max(100, Math.round(mv.price * priceMult));
                   const desc = getMoveDescZh(mv.id);
                   return (
-                    <div key={mv.id} className="flex items-center justify-between gap-2 py-2 first:pt-0">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
-                          <span className="truncate">{getMoveZh(mv.id, mv.name)}</span>
-                          <span className="shrink-0 rounded bg-[#0284c7]/15 px-1 text-[9px] font-black text-[#0284c7]">
-                            {mv.source === 'egg' ? '蛋招' : '教学'}
-                          </span>
-                        </div>
-                        <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                          {getTypeZh(mv.type)} · {getCategoryZh(mv.category)}{' '}
-                          {mv.basePower > 0 ? `威 ${mv.basePower}` : ''} · PP {mv.maxPp}
-                        </div>
-                        {desc && (
-                          <div className="truncate text-[10px] text-[var(--wf-ink-muted)]">{desc}</div>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        disabled={busy || run.money < cost}
-                        onClick={() => handleTutorLearn(mv.id)}
-                        className="wf-btn wf-btn-cyan h-8 shrink-0 !rounded-lg px-3 text-[11px]"
-                      >
-                        ₽{cost}
-                      </button>
-                    </div>
+                    <MoveOptionRow
+                      key={mv.id}
+                      nameZh={getMoveZh(mv.id, mv.name)}
+                      badge={
+                        <span className="shrink-0 rounded bg-[#0284c7]/15 px-1 text-[9px] font-black text-[#0284c7]">
+                          {mv.source === 'egg' ? '蛋招' : '教学'}
+                        </span>
+                      }
+                      type={mv.type}
+                      category={mv.category}
+                      power={mv.basePower}
+                      pp={mv.maxPp}
+                      desc={desc}
+                      action={
+                        <button
+                          type="button"
+                          disabled={busy || run.money < cost}
+                          onClick={() => handleTutorLearn(mv.id)}
+                          className="wf-btn wf-btn-cyan h-8 shrink-0 !rounded-lg px-3 text-[11px]"
+                        >
+                          ₽{cost}
+                        </button>
+                      }
+                    />
                   );
                 })
               )}

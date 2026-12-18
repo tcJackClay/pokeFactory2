@@ -22,12 +22,14 @@ import {
 import type { BakeryTreatId, PlayerProfile, SafariMonRecord, StatBlock } from '@rogue/shared';
 import { ArrowUp, Check, RotateCcw, Sparkles, Star, Trash2, Volume2, X } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
+import { MoveOptionRow } from './MoveOptionRow';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { TypeBadge } from './TypeBadge';
-import { NoticeBar, WfModal, WfSearchInput, WfSegment } from './WfUi';
+import { NoticeBar, WfEmptyState, WfModal, WfSearchInput, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
+import { getIvTotal, getStatLabelZh, STAT_IV_ROWS } from '../utils/pokemonStats';
 
 export type CultivationTab = 'iv' | 'nature' | 'moves' | 'item';
 
@@ -51,15 +53,6 @@ interface CurrentMoveSlot {
   pp: number;
 }
 
-const IV_ROWS: Array<{ key: keyof StatBlock; label: string }> = [
-  { key: 'hp', label: 'HP' },
-  { key: 'atk', label: '攻击' },
-  { key: 'def', label: '防御' },
-  { key: 'spa', label: '特攻' },
-  { key: 'spd', label: '特防' },
-  { key: 'spe', label: '速度' },
-];
-
 const POPULAR_NATURES = [
   { id: 'Adamant', label: '固执(+攻-特)' },
   { id: 'Jolly', label: '爽朗(+速-特)' },
@@ -70,10 +63,6 @@ const POPULAR_NATURES = [
   { id: 'Impish', label: '淘气(+防-特)' },
   { id: 'Careful', label: '慎重(+特防-特)' },
 ] as const;
-
-function getIvTotal(ivs: StatBlock): number {
-  return ivs.hp + ivs.atk + ivs.def + ivs.spa + ivs.spd + ivs.spe;
-}
 
 export interface PartnerCultivationSheetProps {
   profile: PlayerProfile;
@@ -276,7 +265,7 @@ export function PartnerCultivationSheet({
       }
       battleAudio.playHeal();
       onProfileUpdated(data.profile);
-      const statLabel = IV_ROWS.find((r) => r.key === stat)?.label ?? stat;
+      const statLabel = getStatLabelZh(stat);
       const tMeta = BAKERY_TREATS_CATALOG.find((t) => t.id === treatId);
       const delta = tMeta?.deltaIv ?? 0;
       showMsg('ok', `${statLabel} ${delta > 0 ? `+${delta}` : delta} IV`);
@@ -302,7 +291,7 @@ export function PartnerCultivationSheet({
       }
       battleAudio.playHeal();
       onProfileUpdated(data.profile);
-      const statLabel = IV_ROWS.find((r) => r.key === stat)?.label ?? stat;
+      const statLabel = getStatLabelZh(stat);
       showMsg('ok', `${statLabel} +2 IV`);
     } finally {
       setBusy(false);
@@ -750,7 +739,7 @@ export function PartnerCultivationSheet({
               )}
 
               <div className="divide-y divide-[var(--wf-border-card)]">
-                {IV_ROWS.map(({ key, label }) => {
+                {STAT_IV_ROWS.map(({ key, label }) => {
                   const val = activeMon.ivs[key];
                   const isMax = val >= 31;
                   const canSync = !busy && hasGrowth && charges > 0 && !isMax;
@@ -1084,13 +1073,9 @@ export function PartnerCultivationSheet({
 
               <div className="max-h-48 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
                 {loadingMoves ? (
-                  <div className="py-4 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                    加载可学招式中…
-                  </div>
+                  <WfEmptyState size="sm">加载可学招式中…</WfEmptyState>
                 ) : filteredMoves.length === 0 ? (
-                  <div className="py-4 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                    暂无符合条件的可学招式
-                  </div>
+                  <WfEmptyState size="sm">暂无符合条件的可学招式</WfEmptyState>
                 ) : (
                   filteredMoves.map((mv) => {
                     const lockedByDojo = mv.requiresDojo && !hasDojo;
@@ -1108,45 +1093,42 @@ export function PartnerCultivationSheet({
                                 ? '回忆'
                                 : '升级';
                     return (
-                      <div key={mv.id} className="flex items-center justify-between gap-2 py-1.5">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 text-xs font-black text-[var(--wf-ink)]">
-                            <span className="truncate">{mv.nameZh}</span>
-                            <span
-                              className={`shrink-0 rounded px-1 text-[9px] font-black ${
-                                mv.price === 0
-                                  ? 'bg-[#1fc3b3]/15 text-[#128a7e]'
-                                  : 'bg-[#0284c7]/12 text-[#0284c7]'
-                              }`}
-                            >
-                              {badgeLabel}
-                            </span>
-                          </div>
-                          <div className="mt-0.5 flex items-center gap-1.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                            <TypeBadge type={mv.type} size="xs" />
-                            <span>
-                              {getCategoryZh(mv.category)}
-                              {mv.power > 0 ? ` · 威${mv.power}` : ''}
-                            </span>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={busy || lockedByDojo || !canAfford}
-                          onClick={() => handleTeachMove(mv)}
-                          className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
-                            lockedByDojo
-                              ? 'wf-btn-slate'
-                              : mv.price === 0
-                                ? 'wf-btn-emerald'
-                                : canAfford
-                                  ? 'wf-btn-cyan'
-                                  : 'wf-btn-slate'
-                          }`}
-                        >
-                          {lockedByDojo ? '需道场' : mv.price === 0 ? '免费' : `₽${mv.price}`}
-                        </button>
-                      </div>
+                      <MoveOptionRow
+                        key={mv.id}
+                        nameZh={mv.nameZh}
+                        badge={
+                          <span
+                            className={`shrink-0 rounded px-1 text-[9px] font-black ${
+                              mv.price === 0
+                                ? 'bg-[#1fc3b3]/15 text-[#128a7e]'
+                                : 'bg-[#0284c7]/12 text-[#0284c7]'
+                            }`}
+                          >
+                            {badgeLabel}
+                          </span>
+                        }
+                        type={mv.type}
+                        category={mv.category}
+                        power={mv.power}
+                        action={
+                          <button
+                            type="button"
+                            disabled={busy || lockedByDojo || !canAfford}
+                            onClick={() => handleTeachMove(mv)}
+                            className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+                              lockedByDojo
+                                ? 'wf-btn-slate'
+                                : mv.price === 0
+                                  ? 'wf-btn-emerald'
+                                  : canAfford
+                                    ? 'wf-btn-cyan'
+                                    : 'wf-btn-slate'
+                            }`}
+                          >
+                            {lockedByDojo ? '需道场' : mv.price === 0 ? '免费' : `₽${mv.price}`}
+                          </button>
+                        }
+                      />
                     );
                   })
                 )}

@@ -9,6 +9,7 @@ import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
 import { WfBanner, WfSearchInput, WfSegment } from '../components/WfUi';
 import { battleAudio } from '../utils/battleAudio';
+import { getIvTotal } from '../utils/pokemonStats';
 
 type BoxTab = 'regular' | 'legends';
 type SortMode = 'recent' | 'iv' | 'shiny';
@@ -18,10 +19,6 @@ interface PcBoxPageProps {
   onProfileUpdated: (profile: PlayerProfile) => void;
   onGoAdventure: () => void;
   onGoTown?: () => void;
-}
-
-function getIvTotal(ivs: SafariMonRecord['ivs']): number {
-  return ivs.hp + ivs.atk + ivs.def + ivs.spa + ivs.spd + ivs.spe;
 }
 
 /**

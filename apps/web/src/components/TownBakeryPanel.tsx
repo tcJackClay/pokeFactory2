@@ -16,26 +16,18 @@ import {
 import type { BakeryTreatId, PlayerProfile, StatBlock } from '@rogue/shared';
 import { Coins } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
+import { MonPickerStrip } from './MonPickerStrip';
 import type { CultivationTab } from './PartnerCultivationSheet';
-import { PokemonSprite } from './PokemonSprite';
-import { NoticeBar, type NoticeTone } from './WfUi';
+import { NoticeBar, WfEmptyState, type NoticeTone } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
+import { getStatLabelZh, STAT_IV_ROWS } from '../utils/pokemonStats';
 
 interface TownBakeryPanelProps {
   profile: PlayerProfile;
   onProfileUpdated: (profile: PlayerProfile) => void;
   onOpenCultivate?: (tab?: CultivationTab) => void;
 }
-
-const STAT_ROWS: Array<{ key: keyof StatBlock; label: string }> = [
-  { key: 'hp', label: 'HP' },
-  { key: 'atk', label: '攻击' },
-  { key: 'def', label: '防御' },
-  { key: 'spa', label: '特攻' },
-  { key: 'spd', label: '特防' },
-  { key: 'spe', label: '速度' },
-];
 
 const POPULAR_NATURES = [
   { id: 'Adamant', label: '固执(+攻-特)' },
@@ -92,7 +84,7 @@ export function TownBakeryPanel({
       }
       battleAudio.playHeal();
       onProfileUpdated(data.profile);
-      const statLabel = STAT_ROWS.find((r) => r.key === stat)?.label ?? stat;
+      const statLabel = getStatLabelZh(stat);
       const tMeta = BAKERY_TREATS_CATALOG.find((t) => t.id === treatId);
       setNotice({
         text: `${getSpeciesZh(activeMon.speciesId, activeMon.name)} ${statLabel} ${
@@ -268,33 +260,13 @@ export function TownBakeryPanel({
       {(hasBakery || hasTreats) && (
         <>
           {pcMons.length === 0 ? (
-            <div className="py-2 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
-              电脑暂无宝可梦，先去原野区收编搭档吧
-            </div>
+            <WfEmptyState size="sm">电脑暂无宝可梦，先去原野区收编搭档吧</WfEmptyState>
           ) : (
-            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
-              {pcMons.map((m) => (
-                <button
-                  key={m.uid}
-                  type="button"
-                  onClick={() => setSelectedUid(m.uid)}
-                  className={`flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-black transition ${
-                    activeMon?.uid === m.uid
-                      ? 'wf-keep-white bg-[#1fc3b3] text-white'
-                      : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
-                  }`}
-                >
-                  <PokemonSprite
-                    speciesId={m.speciesId}
-                    dexNum={m.dexNum}
-                    shiny={m.shiny}
-                    variant="gen5"
-                    className="h-5 w-5"
-                  />
-                  <span>{getSpeciesZh(m.speciesId, m.name)}</span>
-                </button>
-              ))}
-            </div>
+            <MonPickerStrip
+              items={pcMons}
+              selectedUid={activeMon?.uid}
+              onSelect={setSelectedUid}
+            />
           )}
         </>
       )}
@@ -309,7 +281,7 @@ export function TownBakeryPanel({
             </span>
           </div>
           <div className="divide-y divide-[var(--wf-border-card)]">
-            {STAT_ROWS.map(({ key, label }) => {
+            {STAT_IV_ROWS.map(({ key, label }) => {
               const val = activeMon.ivs[key];
               const canPlus1 =
                 !busy && val < 31 && berries >= cupcake.berryCost && profile.money >= cupcake.moneyCost;
