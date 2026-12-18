@@ -380,7 +380,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'hall_of_fame_3',
-      nameZh: '三冠加冕',
+      nameZh: '三度通关',
       descriptionZh: '累计通关进入名人堂 3 次。',
       category: 'ADVENTURE',
       displayGroup: '主线里程碑',
@@ -399,7 +399,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'hall_of_fame_10',
-      nameZh: '十冠传奇',
+      nameZh: '十度通关',
       descriptionZh: '累计通关进入名人堂 10 次。',
       category: 'ADVENTURE',
       displayGroup: '主线里程碑',
@@ -473,7 +473,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'enticing_pokeblock',
-      nameZh: '甜蜜垂钓',
+      nameZh: '寻香而来',
       descriptionZh: '在甜蜜树房间成功捕获被香气吸引的宝可梦。',
       category: 'ADVENTURE',
       displayGroup: '奇遇探索',
@@ -674,7 +674,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'gimmick_mega_clear',
-      nameZh: '超进化共鸣',
+      nameZh: '超级进化通关',
       descriptionZh: '启用超级进化（Mega）机制并通关一次冒险。',
       category: 'ADVENTURE',
       displayGroup: '经济与战斗',
@@ -691,7 +691,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'gimmick_all_clear',
-      nameZh: '机制主宰',
+      nameZh: '全机制强敌通关',
       descriptionZh: '开启「敌方机制高赏金开关」并成功通关一次冒险。',
       category: 'ADVENTURE',
       displayGroup: '经济与战斗',
@@ -794,7 +794,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'diff_hard_clear',
-      nameZh: '困难征服者',
+      nameZh: '困难通关',
       descriptionZh: '以困难或残酷难度通关完整冒险。',
       category: 'CHALLENGE',
       displayGroup: '难度征服',
@@ -819,7 +819,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'diff_brutal_clear',
-      nameZh: '残酷霸主',
+      nameZh: '残酷通关',
       descriptionZh: '以最高「残酷」难度通关完整冒险。',
       category: 'CHALLENGE',
       displayGroup: '难度征服',
@@ -865,7 +865,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'campaign_gauntlet',
-      nameZh: '神仙打架制霸',
+      nameZh: '神仙打架通关',
       descriptionZh: '以特殊挑战「神仙打架」（Lv.50 起步高强连战）模式通关冒险。',
       category: 'CHALLENGE',
       displayGroup: '特殊挑战',
@@ -885,7 +885,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'campaign_pokeball_limit',
-      nameZh: '三球入魂大师',
+      nameZh: '三球入魂通关',
       descriptionZh: '以特殊挑战「三球入魂」（开局仅 3 球+物价上涨）模式通关冒险。',
       category: 'CHALLENGE',
       displayGroup: '特殊挑战',
@@ -907,7 +907,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'campaign_low_bst',
-      nameZh: '怪物猎人王牌',
+      nameZh: '怪物猎人通关',
       descriptionZh: '以特殊挑战「怪物猎人」（4 人狩猎小队）模式通关冒险。',
       category: 'CHALLENGE',
       displayGroup: '特殊挑战',
@@ -951,7 +951,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'campaign_one_hp',
-      nameZh: '地狱全开主宰',
+      nameZh: '地狱全开通关',
       descriptionZh: '以终极特殊挑战「地狱全开」（全诅咒叠加）模式通关冒险。',
       category: 'CHALLENGE',
       displayGroup: '特殊挑战',
@@ -1102,7 +1102,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'limited_capture',
-      nameZh: '五灵成军',
+      nameZh: '精简阵容',
       descriptionZh: '通关进入名人堂时，本局冒险恰好捕获了 5 只宝可梦。',
       category: 'CHALLENGE',
       displayGroup: '战术极限',
@@ -1183,7 +1183,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'orre_style',
-      nameZh: '欧雷双星',
+      nameZh: '双伊布搭档',
       descriptionZh: '以双打 2v2 赛制通关，且最终夺冠队伍同时包含太阳伊布与月亮伊布。',
       category: 'CHALLENGE',
       displayGroup: '战术极限',
@@ -1228,7 +1228,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'vl_streak_5',
-      nameZh: '五连斩王者',
+      nameZh: '连战 5 胜',
       descriptionZh: '在真实玩家冠军连战达成单次 5 连胜。',
       category: 'HALL_OF_FAME',
       displayGroup: '冠军连战',
@@ -1251,7 +1251,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'vl_streak_10',
-      nameZh: '十连胜战神',
+      nameZh: '连战 10 胜',
       descriptionZh: '在真实玩家冠军连战达成单次 10 连胜。',
       category: 'HALL_OF_FAME',
       displayGroup: '冠军连战',
@@ -1273,7 +1273,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'vl_streak_15',
-      nameZh: '不败神话',
+      nameZh: '连战 15 胜',
       descriptionZh: '在真实玩家冠军连战达成 15 连胜，踏入极限耐力殿堂。',
       category: 'HALL_OF_FAME',
       displayGroup: '冠军连战',
@@ -1295,7 +1295,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'vl_self_mirror',
-      nameZh: '超越昨日之我',
+      nameZh: '击败过去的自己',
       descriptionZh: '在冠军连战击败时空镜像「曾经的自己」。',
       category: 'HALL_OF_FAME',
       displayGroup: '冠军连战',
@@ -1342,7 +1342,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'gen_explorer_3',
-      nameZh: '时空旅人',
+      nameZh: '三世代通关',
       descriptionZh: '累计制霸任意 3 个不同正统世代（Gen 1~9）。',
       category: 'HALL_OF_FAME',
       displayGroup: '世代荣耀',
@@ -1370,7 +1370,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'gen_master_all',
-      nameZh: '九世代全制霸',
+      nameZh: '全世代通关',
       descriptionZh: '累计制霸全部 9 个正统世代（Gen 1~9），登顶全世代传奇。',
       category: 'HALL_OF_FAME',
       displayGroup: '世代荣耀',
@@ -1467,7 +1467,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'safari_120',
-      nameZh: '生态博物学家',
+      nameZh: '原野大收藏家',
       descriptionZh: '在电脑与原野区累计收录满 120 种不同宝可梦。',
       category: 'COLLECTION',
       displayGroup: '图鉴与原野',
@@ -1514,7 +1514,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'safari_legend_3',
-      nameZh: '神话收容所',
+      nameZh: '传说收藏家',
       descriptionZh: '电脑中收录满 3 种不同传说或幻之宝可梦。',
       category: 'COLLECTION',
       displayGroup: '图鉴与原野',
@@ -1584,7 +1584,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'shiny_collector_5',
-      nameZh: '星辰收集家',
+      nameZh: '闪光收藏家',
       descriptionZh: '在电脑与原野区累计收录满 5 种不同闪光宝可梦。',
       category: 'COLLECTION',
       displayGroup: '闪光狩猎',
@@ -1674,7 +1674,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'town_districts_all',
-      nameZh: '繁华镇长',
+      nameZh: '城镇全建成',
       descriptionZh: '建成城镇中的全部 8 个功能区域。',
       category: 'COLLECTION',
       displayGroup: '城镇建设',
@@ -1733,7 +1733,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'monotype_5',
-      nameZh: '元素掌控者',
+      nameZh: '五系通吃',
       descriptionZh: '累计完成 5 个不同属性的纯色大师通关成就。',
       category: 'COLLECTION',
       displayGroup: '纯色荣耀',
