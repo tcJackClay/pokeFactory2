@@ -46,6 +46,7 @@ export const WEATHER_ZH: Record<string, string> = {
   sandstorm: '沙暴',
   hail: '冰雹',
   snow: '下雪',
+  snowscape: '下雪',
   deltastream: '乱流',
 };
 

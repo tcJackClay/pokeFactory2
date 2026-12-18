@@ -44,6 +44,17 @@ const PSEUDO_WEATHER_ZH: Record<string, string> = {
   mudsport: '玩泥巴',
   watersport: '玩水',
   fairylock: '妖精之锁',
+  iondeluge: '等离子浴',
+};
+
+const LOG_STAT_ZH: Record<string, string> = {
+  atk: '攻击',
+  def: '防御',
+  spa: '特攻',
+  spd: '特防',
+  spe: '速度',
+  accuracy: '命中率',
+  evasion: '闪避率',
 };
 
 const VOLATILE_ZH: Record<string, string> = {
@@ -261,6 +272,18 @@ const SIDE_CONDITION_ZH: Record<string, string> = {
   lightscreen: '光墙',
   auroraveil: '极光幕',
   tailwind: '顺风',
+  safeguard: '神秘守护',
+  mist: '白雾',
+  luckychant: '幸运咒语',
+  wideguard: '广域防守',
+  quickguard: '快速防守',
+  matblock: '掀榻榻米',
+  craftyshield: '戏法防守',
+  gmaxsteelsurge: '超极巨钢铁阵',
+  gmaxwildfire: '超极巨地狱灭焰',
+  gmaxvolcalith: '超极巨岩阵以待',
+  gmaxvinelash: '超极巨灰飞鞭灭',
+  gmaxcannonade: '超极巨水炮轰灭',
 };
 
 function translateItemName(raw?: string): string {
@@ -291,6 +314,20 @@ function translateSideCondition(raw?: string): string {
   const clean = raw.replace(/^move:\s*/i, '').trim();
   const key = clean.toLowerCase().replace(/[^a-z0-9]/g, '');
   return SIDE_CONDITION_ZH[key] ?? getMoveZh(key, clean);
+}
+
+function translateFieldEffect(raw?: string): string {
+  if (!raw) return '';
+  const clean = raw.replace(/^move:\s*/i, '').trim();
+  const key = clean.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (PSEUDO_WEATHER_ZH[key]) return PSEUDO_WEATHER_ZH[key];
+  const terrainZh = getTerrainZh(key);
+  if (terrainZh !== key) return terrainZh;
+  return getMoveZh(key, clean);
+}
+
+function normalizeLogKey(raw?: string): string {
+  return (raw ?? '').replace(/^(?:move|ability|item):\s*/i, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
 const STATUS_ZH: Record<string, string> = {
@@ -353,6 +390,10 @@ export class RogueBattleSession {
   private logs: BattleLogEntry[] = [];
   private logCounter = 1;
   private lastParsedLogIndex = 0;
+  private currentLogTurn = 1;
+  private activeWeatherLogId = '';
+  private loggedCapNoticeUids = new Set<string>();
+  private loggedEvoNoticeUids = new Set<string>();
   private awardedEnemySims = new Set<SimPokemon>();
   private caughtMon: RogueMonInstance | null = null;
   private expGainedTotal = 0;
@@ -445,6 +486,39 @@ export class RogueBattleSession {
 
     // Inject persisted HP / status / fainted flags BEFORE Turn-0 Team Preview switch-in so Illusion, Schooling, Power Construct & Berries evaluate real state! (D14)
     this.injectInitialPartyState();
+
+    // Authentic Emerald Rogue Route / Boss Opening Weather & Terrain (battle_main.c:3966-3982, rogue_trainers.c:295-319):
+    // MUST be applied BEFORE Team Preview lead SwitchIn with an explicit source so:
+    //   1. Initial field weather/terrain is permanent (duration = 0) until overwritten.
+    //   2. Lead weather/terrain abilities (Drizzle, Drought, Sand Stream, Snow Warning, Primal Weather, Surges)
+    //      properly OVERRIDE the initial field weather/terrain in speed order (slower wins).
+    //   3. Entry consumers (Protosynthesis, Quark Drive, Seeds, Forecast, Flower Gift) activate on Turn 0.
+    //   4. setTerrain/setWeather never throw "without a source" and silently fail!
+    const envSource = this.battle.p2.pokemon[0] ?? this.battle.p1.pokemon[0];
+    if (config.initialWeather && envSource) {
+      try {
+        this.battle.field.setWeather(config.initialWeather as never, envSource);
+        const ws = (this.battle.field as unknown as { weatherState?: { duration?: number } }).weatherState;
+        if (ws) ws.duration = 0;
+        this.activeWeatherLogId = normalizeLogKey(config.initialWeather);
+      } catch {
+        // ignore unsupported weather id
+      }
+    }
+    if (config.initialTerrain && envSource) {
+      try {
+        this.battle.field.setTerrain(config.initialTerrain as never, envSource);
+        const ts = (this.battle.field as unknown as { terrainState?: { duration?: number } }).terrainState;
+        if (ts) ts.duration = 0;
+      } catch {
+        // ignore unsupported terrain id
+      }
+    }
+
+    // Snapshot log cursor AFTER initial field weather/terrain setup so Turn-0 SwitchIn abilities
+    // (Drizzle, Drought, Surges, Primal Reversion, Protosynthesis, Imposter, Schooling, Intimidate, etc.)
+    // are parsed cleanly AFTER the field announcement without duplicating initialWeather/initialTerrain!
+    const postInitialEnvLogIdx = this.battle.log.length;
 
     // Skip Showdown Team Preview (enabled by default in gen8/9 customgame)
     if ((this.battle.p1.activeRequest as { teamPreview?: boolean } | undefined)?.teamPreview) {
@@ -770,31 +844,11 @@ export class RogueBattleSession {
         // ignore if battle already ended or awaiting switch
       }
     }
-    // Snapshot pre-environment log cursor so turn-0 entry abilities (Imposter, Schooling, Intimidate, etc.)
-    // are parsed cleanly without duplicating boss/route initialWeather/initialTerrain announcements.
-    const preInitialEnvLogIdx = this.battle.log.length;
-
     // Seed active Illusion disguises from Showdown's initial switch-in state
     for (const simMon of [...this.battle.p1.active, ...this.battle.p2.active]) {
       const ill = (simMon as unknown as { illusion?: SimPokemon | null } | undefined)?.illusion;
       if (simMon && ill) {
         this.activeIllusionSpecies.set(simMon, ill.species.id);
-      }
-    }
-
-    // Authentic Emerald Rogue Boss Opening Weather / Terrain (rogue_trainers.c:295-319)
-    if (config.initialWeather) {
-      try {
-        this.battle.field.setWeather(config.initialWeather as never);
-      } catch {
-        // ignore unsupported weather id
-      }
-    }
-    if (config.initialTerrain) {
-      try {
-        this.battle.field.setTerrain(config.initialTerrain as never);
-      } catch {
-        // ignore unsupported terrain id
       }
     }
 
@@ -823,15 +877,18 @@ export class RogueBattleSession {
         raindance: '下雨',
         sandstorm: '沙暴',
         hail: '冰雹',
+        snow: '下雪',
+        snowscape: '下雪',
         grassyterrain: '青草场地',
         electricterrain: '电气场地',
         psychicterrain: '精神场地',
         mistyterrain: '薄雾场地',
       };
-      const envZh =
-        envNameMap[config.initialWeather ?? ''] ??
-        envNameMap[config.initialTerrain ?? ''] ??
-        '特殊场地';
+      const envParts = [
+        config.initialWeather ? envNameMap[normalizeLogKey(config.initialWeather)] ?? getWeatherZh(config.initialWeather) : '',
+        config.initialTerrain ? envNameMap[normalizeLogKey(config.initialTerrain)] ?? translateFieldEffect(config.initialTerrain) : '',
+      ].filter(Boolean);
+      const envZh = envParts.length > 0 ? envParts.join(' + ') : '特殊场地';
       this.appendLog(
         config.kind === 'BOSS' ? `道馆领域展开：${envZh}生效！` : `环境天气：${envZh}生效！`,
         'system'
@@ -840,7 +897,7 @@ export class RogueBattleSession {
     if (this.dynamaxTeraNotice) {
       this.appendLog(`⚡ ${this.dynamaxTeraNotice}`, 'system');
     }
-    this.parseShowdownLogLines(this.battle.log.slice(0, preInitialEnvLogIdx), true);
+    this.parseShowdownLogLines(this.battle.log.slice(postInitialEnvLogIdx), true);
     this.lastParsedLogIndex = this.battle.log.length;
   }
 
@@ -968,15 +1025,15 @@ export class RogueBattleSession {
     }
   }
 
-  private appendLog(text: string, kind: BattleLogEntry['kind'] = 'info') {
+  private appendLog(text: string, kind: BattleLogEntry['kind'] = 'info', turnOverride?: number) {
     this.logs.push({
       id: this.logCounter++,
-      turn: this.battle.turn,
+      turn: turnOverride ?? this.battle.turn,
       text,
       kind,
     });
-    if (this.logs.length > 80) {
-      this.logs = this.logs.slice(-80);
+    if (this.logs.length > 160) {
+      this.logs = this.logs.slice(-160);
     }
   }
 
@@ -1089,13 +1146,30 @@ export class RogueBattleSession {
       if (!line.startsWith('|')) continue;
       const parts = line.split('|');
       const cmd = parts[1];
+      const extraTags = parts.slice(2);
+      const isSilent = extraTags.some((p) => p.trim() === '[silent]');
+      const logTurn = this.currentLogTurn > 0 ? this.currentLogTurn : this.battle.turn;
+      const pushLog = (text: string, kind: BattleLogEntry['kind'] = 'info') => {
+        this.appendLog(text, kind, logTurn);
+      };
+      const findFromTag = (startIdx: number): string | undefined =>
+        parts.slice(startIdx).find((p) => p.startsWith('[from] '))?.slice(7).trim();
 
       if (cmd === 'split') {
         skipMoveHitLineIdx = i + 2;
         continue;
       }
 
-      if (cmd === 'upkeep' || cmd === 'turn') {
+      if (cmd === 'turn') {
+        const parsedTurn = Number(parts[2]);
+        if (Number.isFinite(parsedTurn) && parsedTurn > 0) {
+          this.currentLogTurn = parsedTurn;
+        }
+        activeMoveEvent = null;
+        continue;
+      }
+
+      if (cmd === 'upkeep') {
         activeMoveEvent = null;
         continue;
       }
@@ -1103,7 +1177,7 @@ export class RogueBattleSession {
       if (cmd === 'move') {
         const actor = this.formatActor(parts[2]);
         const moveName = getMoveZh(parts[3] ?? '', parts[3] ?? '');
-        this.appendLog(`${actor} 使出了 ${moveName}！`, 'attack');
+        pushLog(`${actor} 使出了 ${moveName}！`, 'attack');
         activeMoveEvent = null;
         if (!isInitialEntry && parts[2]) {
           const attackerSide: 'player' | 'enemy' | null = parts[2].startsWith('p1')
@@ -1144,15 +1218,58 @@ export class RogueBattleSession {
             activeMoveEvent = moveEvent;
           }
         }
+      } else if (cmd === 'cant' && parts[2]) {
+        const actor = this.formatActor(parts[2]);
+        const reasonRaw = (parts[3] ?? '').trim();
+        const reasonKey = normalizeLogKey(reasonRaw);
+        const blockedMoveZh = parts[4] ? getMoveZh(parts[4], parts[4]) : '';
+        if (reasonKey === 'par') {
+          pushLog(`${actor} 因麻痹而无法动弹！`, 'status');
+        } else if (reasonKey === 'slp') {
+          pushLog(`${actor} 正在呼呼大睡，无法行动！`, 'status');
+        } else if (reasonKey === 'frz') {
+          pushLog(`${actor} 被冻住了，无法动弹！`, 'status');
+        } else if (reasonKey === 'flinch') {
+          pushLog(`${actor} 畏缩了，无法出招！`, 'status');
+        } else if (reasonKey === 'recharge') {
+          pushLog(`${actor} 因反作用力无法动弹！`, 'status');
+        } else if (reasonKey === 'attract') {
+          pushLog(`${actor} 陷入着迷，无法出招！`, 'status');
+        } else if (reasonKey === 'truant') {
+          pushLog(`${actor} 正在偷懒！`, 'status');
+        } else if (reasonKey === 'focuspunch') {
+          pushLog(`${actor} 失去了专注，无法使出气合拳！`, 'status');
+        } else if (reasonKey === 'shelltrap') {
+          pushLog(`${actor} 的陷阱甲壳没有触发！`, 'status');
+        } else if (reasonKey === 'nopp') {
+          pushLog(`${actor} 的招式已经没有 PP 了！`, 'info');
+        } else if (reasonRaw.startsWith('ability:')) {
+          const abRaw = reasonRaw.replace(/^ability:\s*/i, '').trim();
+          pushLog(
+            `${actor} 受特性【${getAbilityZh(abRaw, abRaw)}】阻挡，无法使出${blockedMoveZh ? `「${blockedMoveZh}」` : '招式'}！`,
+            'status'
+          );
+        } else if (reasonRaw) {
+          const reasonZh =
+            VOLATILE_ZH[reasonKey] ??
+            PSEUDO_WEATHER_ZH[reasonKey] ??
+            getMoveZh(reasonKey, reasonRaw.replace(/^move:\s*/i, '').trim());
+          pushLog(
+            `${actor} 受「${reasonZh}」影响，无法使出${blockedMoveZh ? `「${blockedMoveZh}」` : '招式'}！`,
+            'status'
+          );
+        } else {
+          pushLog(`${actor} 无法行动！`, 'status');
+        }
       } else if (cmd === '-supereffective') {
         const actor = parts[2] ? this.formatActor(parts[2]) : '';
-        this.appendLog(actor ? `对 ${actor} 效果绝佳！` : '效果绝佳！', 'damage');
+        pushLog(actor ? `对 ${actor} 效果绝佳！` : '效果绝佳！', 'damage');
         if (!isInitialEntry && activeMoveEvent && i !== skipMoveHitLineIdx) {
           const t = parseIdentTarget(parts[2]);
           if (t) getOrCreateHit(activeMoveEvent, t.side, t.slot).superEffective = true;
         }
       } else if (cmd === '-resisted') {
-        this.appendLog('效果不是很理想…', 'info');
+        pushLog('效果不是很理想…', 'info');
         if (!isInitialEntry && activeMoveEvent && i !== skipMoveHitLineIdx) {
           const t = parseIdentTarget(parts[2]);
           if (t) getOrCreateHit(activeMoveEvent, t.side, t.slot).resisted = true;
@@ -1163,12 +1280,12 @@ export class RogueBattleSession {
           const abRaw = fromAbPart.split('ability:')[1]?.trim() ?? '';
           const actor = parts[2] ? this.formatActor(parts[2]) : '';
           const abZh = getAbilityZh(abRaw, abRaw);
-          this.appendLog(
+          pushLog(
             actor ? `${actor} 的特性【${abZh}】令招式无效！` : `特性【${abZh}】令招式无效！`,
             'status'
           );
-        } else {
-          this.appendLog('似乎没有效果…', 'info');
+        } else if (!isSilent) {
+          pushLog('似乎没有效果…', 'info');
         }
         if (!isInitialEntry && activeMoveEvent && i !== skipMoveHitLineIdx) {
           const t = parseIdentTarget(parts[2]);
@@ -1176,21 +1293,108 @@ export class RogueBattleSession {
         }
       } else if (cmd === '-crit') {
         const actor = parts[2] ? this.formatActor(parts[2]) : '';
-        this.appendLog(actor ? `对 ${actor} 击中了要害！` : '击中了要害！', 'damage');
+        pushLog(actor ? `对 ${actor} 击中了要害！` : '击中了要害！', 'damage');
         if (!isInitialEntry && activeMoveEvent && i !== skipMoveHitLineIdx) {
           const t = parseIdentTarget(parts[2]);
           if (t) getOrCreateHit(activeMoveEvent, t.side, t.slot).crit = true;
         }
+      } else if (cmd === '-ohko') {
+        pushLog('一击必杀！', 'damage');
       } else if (cmd === '-miss') {
-        this.appendLog('但是没有命中！', 'info');
+        pushLog('但是没有命中！', 'info');
         if (!isInitialEntry && activeMoveEvent && i !== skipMoveHitLineIdx) {
           activeMoveEvent.missed = true;
         }
+      } else if (cmd === '-notarget') {
+        pushLog('但是没有攻击目标！', 'info');
+      } else if (cmd === '-fail') {
+        if (!isSilent) {
+          const failReason = (parts[3] ?? '').trim();
+          const failKey = normalizeLogKey(failReason);
+          const actor = parts[2] ? this.formatActor(parts[2]) : '';
+          if (failKey === 'unboost') {
+            pushLog(actor ? `${actor} 的能力已经无法再降低了！` : '能力已经无法再降低了！', 'info');
+          } else if (failKey === 'heal') {
+            pushLog(actor ? `${actor} 的体力已经是满的！` : '体力已经是满的！', 'info');
+          } else if (failKey === 'substitute') {
+            pushLog('体力不足或已有替身，招式失败了！', 'info');
+          } else if (STATUS_ZH[failKey]) {
+            pushLog(actor ? `${actor} 已经处于${STATUS_ZH[failKey]}状态，招式没有生效！` : '但是招式失败了！', 'info');
+          } else {
+            pushLog('但是招式失败了！', 'info');
+          }
+        }
+      } else if (cmd === '-hitcount' && parts[3]) {
+        const hits = Number(parts[3]);
+        if (Number.isFinite(hits) && hits > 1) {
+          pushLog(`连续命中了 ${hits} 次！`, 'damage');
+        }
+      } else if (cmd === '-prepare' && parts[2] && parts[3]) {
+        const actor = this.formatActor(parts[2]);
+        const moveZh = getMoveZh(parts[3], parts[3]);
+        pushLog(`${actor} 正在蓄力准备「${moveZh}」！`, 'status');
+      } else if (cmd === '-mustrecharge' && parts[2]) {
+        // Logged via `cant|...|recharge` on the next turn; no duplicate pre-notice needed
       } else if (cmd === '-damage') {
-        if (parts[2] && parts[4]?.includes('item:')) {
+        const fromSource = findFromTag(4);
+        if (parts[2] && fromSource && !isSilent) {
           const actor = this.formatActor(parts[2]);
-          const itemRaw = parts[4].split('item:')[1]?.trim();
-          this.appendLog(`${actor} 受到了「${translateItemName(itemRaw)}」的反伤！`, 'damage');
+          const fromKey = normalizeLogKey(fromSource);
+          const isPartiallyTrapped = parts.slice(4).some((p) => p.trim() === '[partiallytrapped]');
+          if (fromSource.includes('item:')) {
+            const itemRaw = fromSource.split('item:')[1]?.trim();
+            const itemKey = normalizeLogKey(itemRaw);
+            const itemZh = translateItemName(itemRaw);
+            if (itemKey === 'lifeorb') {
+              pushLog(`${actor} 因「${itemZh}」消耗了体力！`, 'damage');
+            } else {
+              pushLog(`${actor} 受到了「${itemZh}」的反伤！`, 'damage');
+            }
+          } else if (fromSource.includes('ability:')) {
+            const abRaw = fromSource.split('ability:')[1]?.trim() ?? '';
+            pushLog(`${actor} 受到了特性【${getAbilityZh(abRaw, abRaw)}】的伤害！`, 'damage');
+          } else if (fromKey === 'brn') {
+            pushLog(`${actor} 受到了灼伤的伤害！`, 'damage');
+          } else if (fromKey === 'psn' || fromKey === 'tox') {
+            pushLog(`${actor} 受到了中毒的伤害！`, 'damage');
+          } else if (fromKey === 'confusion') {
+            pushLog(`${actor} 陷入混乱，不小心攻击了自己！`, 'damage');
+          } else if (fromKey === 'leechseed') {
+            pushLog(`${actor} 的体力被寄生种子吸取了！`, 'damage');
+          } else if (fromKey === 'curse') {
+            pushLog(`${actor} 受到了诅咒的伤害！`, 'damage');
+          } else if (fromKey === 'nightmare') {
+            pushLog(`${actor} 受到了噩梦的伤害！`, 'damage');
+          } else if (fromKey === 'saltcure') {
+            pushLog(`${actor} 受到了盐腌的伤害！`, 'damage');
+          } else if (fromKey === 'sandstorm' || fromKey === 'hail') {
+            pushLog(`${actor} 受到了${getWeatherZh(fromKey)}的袭击！`, 'damage');
+          } else if (
+            fromKey === 'stealthrock' ||
+            fromKey === 'spikes' ||
+            fromKey === 'gmaxsteelsurge' ||
+            fromKey === 'gmaxwildfire' ||
+            fromKey === 'gmaxvolcalith' ||
+            fromKey === 'gmaxvinelash' ||
+            fromKey === 'gmaxcannonade'
+          ) {
+            pushLog(`${actor} 受到了「${translateSideCondition(fromSource)}」的伤害！`, 'damage');
+          } else if (fromKey === 'recoil') {
+            pushLog(`${actor} 受到了反作用力伤害！`, 'damage');
+          } else if (fromKey === 'highjumpkick' || fromKey === 'jumpkick') {
+            pushLog(`${actor} 势头过猛，撞伤了自己！`, 'damage');
+          } else if (fromKey === 'mindblown' || fromKey === 'steelbeam' || fromKey === 'chloroblast') {
+            pushLog(`${actor} 承受了招式的反噬伤害！`, 'damage');
+          } else if (isPartiallyTrapped || fromSource.startsWith('move:')) {
+            const mvRaw = fromSource.replace(/^move:\s*/i, '').trim();
+            const mvZh = getMoveZh(mvRaw, mvRaw);
+            pushLog(
+              isPartiallyTrapped
+                ? `${actor} 受到了「${mvZh}」的束缚伤害！`
+                : `${actor} 受到了「${mvZh}」的伤害！`,
+              'damage'
+            );
+          }
         }
         if (
           !isInitialEntry &&
@@ -1213,34 +1417,250 @@ export class RogueBattleSession {
             }
           }
         }
-      } else if (cmd === '-status') {
-        const actor = this.formatActor(parts[2]);
-        const st = STATUS_ZH[parts[3]] ?? parts[3];
-        this.appendLog(`${actor} 陷入了${st}状态！`, 'status');
+      } else if (cmd === '-status' && parts[2] && parts[3]) {
+        if (!isSilent) {
+          const actor = this.formatActor(parts[2]);
+          const stKey = parts[3].trim().toLowerCase();
+          const st = STATUS_ZH[stKey] ?? parts[3];
+          const fromSource = findFromTag(4);
+          if (fromSource?.includes('item:')) {
+            const itemRaw = fromSource.split('item:')[1]?.trim();
+            pushLog(`${actor} 因「${translateItemName(itemRaw)}」陷入了${st}状态！`, 'status');
+          } else if (fromSource?.includes('ability:')) {
+            const abRaw = fromSource.split('ability:')[1]?.trim() ?? '';
+            pushLog(`${actor} 因特性【${getAbilityZh(abRaw, abRaw)}】陷入了${st}状态！`, 'status');
+          } else {
+            pushLog(`${actor} 陷入了${st}状态！`, 'status');
+          }
+        }
+      } else if (cmd === '-curestatus' && parts[2] && parts[3]) {
+        if (!isSilent) {
+          const actor = this.formatActor(parts[2]);
+          const stKey = parts[3].trim().toLowerCase();
+          const st = STATUS_ZH[stKey] ?? parts[3];
+          const fromSource = findFromTag(4);
+          const sourceSuffix = fromSource?.includes('item:')
+            ? `（通过「${translateItemName(fromSource.split('item:')[1]?.trim())}」）`
+            : fromSource?.includes('ability:')
+              ? `（特性【${getAbilityZh(fromSource.split('ability:')[1]?.trim() ?? '', '')}】）`
+              : '';
+          if (stKey === 'slp') {
+            pushLog(`${actor} 醒过来了！${sourceSuffix}`, 'status');
+          } else if (stKey === 'frz') {
+            pushLog(`${actor} 的冰冻解除了！${sourceSuffix}`, 'status');
+          } else {
+            pushLog(`${actor} 的${st}状态解除了！${sourceSuffix}`, 'status');
+          }
+        }
+      } else if (cmd === '-cureteam' && parts[2]) {
+        const sideLabel = parts[2].startsWith('p1') ? '我方' : '敌方';
+        pushLog(`${sideLabel}全队的异常状态解除了！`, 'status');
       } else if (cmd === '-boost' || cmd === '-unboost') {
-        const actor = this.formatActor(parts[2]);
-        const stat = BOOST_STAT_ZH[parts[3]] ?? parts[3];
-        const stage = Number(parts[4] || 1);
-        const dir = cmd === '-boost' ? '提升了' : '降低了';
-        this.appendLog(`${actor} 的${stat}${dir} ${stage} 级！`, 'status');
-      } else if (cmd === '-weather' && parts[2] && parts[2] !== 'none') {
-        this.appendLog(`天气变成了 ${getWeatherZh(parts[2])}！`, 'status');
+        if (!isSilent) {
+          const actor = this.formatActor(parts[2]);
+          const stat = LOG_STAT_ZH[parts[3]] ?? BOOST_STAT_ZH[parts[3]] ?? parts[3];
+          const stage = Number(parts[4] || 1);
+          const dir = cmd === '-boost' ? '提升了' : '降低了';
+          pushLog(`${actor} 的${stat}${dir} ${stage} 级！`, 'status');
+        }
+      } else if (cmd === '-setboost' && parts[2] && parts[3] && parts[4]) {
+        if (!isSilent) {
+          const actor = this.formatActor(parts[2]);
+          const stat = LOG_STAT_ZH[parts[3]] ?? BOOST_STAT_ZH[parts[3]] ?? parts[3];
+          const stage = Number(parts[4]);
+          pushLog(
+            stage >= 6
+              ? `${actor} 的${stat}直接提升到了最大！`
+              : `${actor} 的${stat}变化为 ${stage > 0 ? `+${stage}` : stage} 级！`,
+            'status'
+          );
+        }
+      } else if (cmd === '-clearallboost') {
+        pushLog('场上所有宝可梦的能力变化被重置了！', 'status');
+      } else if (cmd === '-clearboost' && parts[2]) {
+        pushLog(`${this.formatActor(parts[2])} 的能力变化被重置了！`, 'status');
+      } else if (cmd === '-clearnegativeboost' && parts[2]) {
+        pushLog(`${this.formatActor(parts[2])} 降低了的能力恢复原状了！`, 'status');
+      } else if (cmd === '-clearpositiveboost' && parts[2]) {
+        pushLog(`${this.formatActor(parts[2])} 提升的能力被夺走了！`, 'status');
+      } else if (cmd === '-invertboost' && parts[2]) {
+        pushLog(`${this.formatActor(parts[2])} 的能力变化完全颠倒了！`, 'status');
+      } else if (cmd === '-copyboost' && parts[2] && parts[3]) {
+        pushLog(`${this.formatActor(parts[2])} 复制了 ${this.formatActor(parts[3])} 的能力变化！`, 'status');
+      } else if (cmd === '-swapboost' && parts[2] && parts[3]) {
+        pushLog(`${this.formatActor(parts[2])} 与 ${this.formatActor(parts[3])} 互换了能力变化！`, 'status');
+      } else if (cmd === '-weather' && parts[2]) {
+        const isUpkeep = parts.slice(3).some((p) => p.trim() === '[upkeep]');
+        const wRaw = parts[2].trim();
+        const wKey = normalizeLogKey(wRaw);
+        if (wKey === 'none') {
+          if (this.activeWeatherLogId) {
+            pushLog(`${getWeatherZh(this.activeWeatherLogId)}停了，天气恢复正常。`, 'info');
+            this.activeWeatherLogId = '';
+          }
+        } else if (!isUpkeep) {
+          if (wKey !== this.activeWeatherLogId) {
+            this.activeWeatherLogId = wKey;
+            const fromSource = findFromTag(3);
+            const ofIdent = parts.slice(3).find((p) => p.startsWith('[of] '))?.slice(5).trim();
+            if (fromSource?.includes('ability:')) {
+              const abRaw = fromSource.split('ability:')[1]?.trim() ?? '';
+              const abZh = getAbilityZh(abRaw, abRaw);
+              const actor = ofIdent ? this.formatActor(ofIdent) : '';
+              pushLog(
+                actor
+                  ? `${actor} 的特性【${abZh}】将天气变成了 ${getWeatherZh(wRaw)}！`
+                  : `特性【${abZh}】将天气变成了 ${getWeatherZh(wRaw)}！`,
+                'status'
+              );
+            } else {
+              pushLog(`天气变成了 ${getWeatherZh(wRaw)}！`, 'status');
+            }
+          }
+        } else {
+          this.activeWeatherLogId = wKey;
+        }
       } else if (cmd === '-fieldstart' && parts[2]) {
-        const clean = parts[2].replace(/^move:\s*/i, '');
-        this.appendLog(`场地展开：${getTerrainZh(clean)}！`, 'status');
+        const clean = parts[2].replace(/^move:\s*/i, '').trim();
+        const fromSource = findFromTag(3);
+        const ofIdent = parts.slice(3).find((p) => p.startsWith('[of] '))?.slice(5).trim();
+        if (fromSource?.includes('ability:')) {
+          const abRaw = fromSource.split('ability:')[1]?.trim() ?? '';
+          const abZh = getAbilityZh(abRaw, abRaw);
+          const actor = ofIdent ? this.formatActor(ofIdent) : '';
+          pushLog(
+            actor
+              ? `${actor} 的特性【${abZh}】展开了 ${translateFieldEffect(clean)}！`
+              : `场地展开：${translateFieldEffect(clean)}！`,
+            'status'
+          );
+        } else {
+          pushLog(`场地展开：${translateFieldEffect(clean)}！`, 'status');
+        }
+      } else if (cmd === '-fieldend' && parts[2]) {
+        const clean = parts[2].replace(/^move:\s*/i, '').trim();
+        pushLog(`${translateFieldEffect(clean)} 结束了。`, 'info');
       } else if (cmd === '-sidestart' && parts[2] && parts[3]) {
         const sideLabel = parts[2].startsWith('p1') ? '我方场地' : '敌方场地';
-        this.appendLog(`${sideLabel}布下了 ${translateSideCondition(parts[3])}！`, 'status');
+        pushLog(`${sideLabel}布下了 ${translateSideCondition(parts[3])}！`, 'status');
       } else if (cmd === '-sideend' && parts[2] && parts[3]) {
         const sideLabel = parts[2].startsWith('p1') ? '我方场地' : '敌方场地';
-        this.appendLog(`${sideLabel}的 ${translateSideCondition(parts[3])} 消散了！`, 'info');
+        pushLog(`${sideLabel}的 ${translateSideCondition(parts[3])} 消散了！`, 'info');
+      } else if (cmd === '-swapsideconditions') {
+        pushLog('双方的场地效果互换了！', 'status');
       } else if (cmd === '-ability' && parts[2] && parts[3]) {
+        if (!isSilent) {
+          const actor = this.formatActor(parts[2]);
+          const abZh = getAbilityZh(parts[3], parts[3]);
+          const isFailed = parts.slice(4).some((p) => p.trim() === '[fail]');
+          if (isFailed) {
+            const fromSource = findFromTag(4);
+            const blockWeather = fromSource ? getWeatherZh(fromSource) : '极端天气';
+            pushLog(`${actor} 的特性【${abZh}】受${blockWeather}压制，未能改变天气！`, 'info');
+          } else {
+            pushLog(`${actor} 的特性【${abZh}】发动了！`, 'status');
+          }
+        }
+      } else if (cmd === '-endability' && parts[2]) {
+        if (!isSilent) {
+          pushLog(`${this.formatActor(parts[2])} 的特性被压制了！`, 'status');
+        }
+      } else if (cmd === '-singleturn' && parts[2] && parts[3]) {
         const actor = this.formatActor(parts[2]);
-        this.appendLog(`${actor} 的特性【${getAbilityZh(parts[3], parts[3])}】发动了！`, 'status');
-      } else if (cmd === '-activate' && parts[2] && parts[3]?.startsWith('ability:')) {
-        const abRaw = parts[3].replace(/^ability:\s*/i, '').trim();
+        const effKey = normalizeLogKey(parts[3]);
+        if (
+          effKey === 'protect' ||
+          effKey === 'detect' ||
+          effKey === 'spikyshield' ||
+          effKey === 'kingsshield' ||
+          effKey === 'banefulbunker' ||
+          effKey === 'obstruct' ||
+          effKey === 'silktrap' ||
+          effKey === 'burningbulwark' ||
+          effKey === 'maxguard'
+        ) {
+          pushLog(`${actor} 守住了自己！`, 'status');
+        } else if (effKey === 'endure') {
+          pushLog(`${actor} 摆出了挺住的架势！`, 'status');
+        } else if (effKey === 'helpinghand') {
+          pushLog(`${actor} 准备协助同伴进攻！`, 'status');
+        } else if (effKey === 'followme' || effKey === 'ragepowder') {
+          pushLog(`${actor} 吸引了对手的注意力！`, 'status');
+        } else if (effKey === 'magiccoat') {
+          pushLog(`${actor} 张开了魔法反射屏障！`, 'status');
+        }
+      } else if (cmd === '-singlemove' && parts[2] && parts[3]) {
         const actor = this.formatActor(parts[2]);
-        this.appendLog(`${actor} 的特性【${getAbilityZh(abRaw, abRaw)}】发动了！`, 'status');
+        const effKey = normalizeLogKey(parts[3]);
+        if (effKey === 'destinybond') {
+          pushLog(`${actor} 准备与对手同命！`, 'status');
+        } else if (effKey === 'grudge') {
+          pushLog(`${actor} 埋下了怨念！`, 'status');
+        }
+      } else if (cmd === '-block' && parts[2] && parts[3]) {
+        const actor = this.formatActor(parts[2]);
+        const blkRaw = parts[3].trim();
+        if (blkRaw.startsWith('ability:')) {
+          const abRaw = blkRaw.replace(/^ability:\s*/i, '').trim();
+          pushLog(`${actor} 的特性【${getAbilityZh(abRaw, abRaw)}】挡下了效果！`, 'status');
+        } else if (blkRaw.startsWith('move:')) {
+          const mvRaw = blkRaw.replace(/^move:\s*/i, '').trim();
+          pushLog(`${actor} 用「${getMoveZh(mvRaw, mvRaw)}」挡下了效果！`, 'status');
+        }
+      } else if (cmd === '-activate' && parts[2] && parts[3]) {
+        const actor = this.formatActor(parts[2]);
+        const actRaw = parts[3].trim();
+        const actKey = normalizeLogKey(actRaw);
+        if (actRaw.startsWith('ability:')) {
+          const abRaw = actRaw.replace(/^ability:\s*/i, '').trim();
+          pushLog(`${actor} 的特性【${getAbilityZh(abRaw, abRaw)}】发动了！`, 'status');
+        } else if (actRaw.startsWith('item:')) {
+          const itemRaw = actRaw.replace(/^item:\s*/i, '').trim();
+          const itemKey = normalizeLogKey(itemRaw);
+          if (itemKey === 'focussash' || itemKey === 'focusband') {
+            pushLog(`${actor} 凭借「${translateItemName(itemRaw)}」挺住了致命一击！`, 'status');
+          } else {
+            pushLog(`${actor} 的「${translateItemName(itemRaw)}」发动了！`, 'status');
+          }
+        } else if (
+          actKey === 'protect' ||
+          actKey === 'detect' ||
+          actKey === 'spikyshield' ||
+          actKey === 'kingsshield' ||
+          actKey === 'banefulbunker' ||
+          actKey === 'obstruct' ||
+          actKey === 'silktrap' ||
+          actKey === 'burningbulwark' ||
+          actKey === 'maxguard'
+        ) {
+          pushLog(`${actor} 守住了这次攻击！`, 'status');
+        } else if (actKey === 'substitute' && parts.slice(4).some((p) => p.includes('[damage]'))) {
+          pushLog(`${actor} 的替身挡下了攻击！`, 'status');
+        } else if (actKey === 'endure') {
+          pushLog(`${actor} 咬牙挺住了致命一击！`, 'status');
+        } else if (actKey === 'destinybond') {
+          pushLog(`${actor} 触发同命，将对手一同拖入濒死！`, 'damage');
+        } else if (actKey === 'trick' || actKey === 'switcheroo') {
+          pushLog(`${actor} 与对手互换了携带道具！`, 'status');
+        } else if (
+          actKey === 'firespin' ||
+          actKey === 'bind' ||
+          actKey === 'wrap' ||
+          actKey === 'whirlpool' ||
+          actKey === 'sandtomb' ||
+          actKey === 'infestation' ||
+          actKey === 'magmastorm' ||
+          actKey === 'clamp' ||
+          actKey === 'snaptrap' ||
+          actKey === 'thundercage'
+        ) {
+          const mvRaw = actRaw.replace(/^move:\s*/i, '').trim();
+          pushLog(`${actor} 被「${getMoveZh(mvRaw, mvRaw)}」困住了！`, 'status');
+        } else if (actKey === 'struggle') {
+          // Struggle damage logged normally
+        } else if (actKey === 'confusion') {
+          // Self-hit or snap-out is logged directly by -damage [from] confusion / -end confusion
+        }
       } else if (cmd === '-transform' && parts[2] && parts[3]) {
         const actorSim = this.resolveSimPokemonByIdent(parts[2]);
         const targetSim = this.resolveSimPokemonByIdent(parts[3]);
@@ -1252,7 +1672,7 @@ export class RogueBattleSession {
         const actor = this.formatActor(parts[2]);
         const targetSpeciesId = targetSim?.species.id ?? (parts[3].split(': ')[1] ?? parts[3]);
         const targetZh = getSpeciesZh(targetSpeciesId, targetSim?.name ?? targetSpeciesId);
-        this.appendLog(`🧬 ${actor} 变身成了 ${targetZh}！`, 'status');
+        pushLog(`🧬 ${actor} 变身成了 ${targetZh}！`, 'status');
       } else if (cmd === 'replace' && parts[2]) {
         const ident = parts[2];
         const details = parts[3] ?? '';
@@ -1262,24 +1682,55 @@ export class RogueBattleSession {
         if (simMon) this.activeIllusionSpecies.delete(simMon);
         replacedIllusionIdents.add(ident);
         const realZh = getSpeciesZh(realSpecies, realSpecies);
-        this.appendLog(
+        pushLog(
           ident.startsWith('p2')
             ? `✨ ${prevActor} 的【幻觉】破灭，露出了 ${realZh} 的真面目！`
             : `✨ ${prevActor} 的【幻觉】破灭，露出了真面目！`,
           'status'
         );
-      } else if (cmd === '-end' && parts[2] && parts[3]?.toLowerCase() === 'illusion') {
-        const simMon = this.resolveSimPokemonByIdent(parts[2]);
-        if (!replacedIllusionIdents.has(parts[2])) {
-          const prevActor = this.formatActor(parts[2]);
-          if (simMon) this.activeIllusionSpecies.delete(simMon);
-          const realName = simMon ? getSpeciesZh(simMon.species.id, simMon.name) : '';
-          this.appendLog(
-            parts[2].startsWith('p2') && realName
-              ? `✨ ${prevActor} 的【幻觉】破灭，露出了 ${realName} 的真面目！`
-              : `✨ ${prevActor} 的【幻觉】破灭，露出了真面目！`,
-            'status'
-          );
+      } else if (cmd === '-end' && parts[2] && parts[3]) {
+        const effRaw = parts[3].trim();
+        const effKey = normalizeLogKey(effRaw);
+        if (effKey === 'illusion') {
+          const simMon = this.resolveSimPokemonByIdent(parts[2]);
+          if (!replacedIllusionIdents.has(parts[2])) {
+            const prevActor = this.formatActor(parts[2]);
+            if (simMon) this.activeIllusionSpecies.delete(simMon);
+            const realName = simMon ? getSpeciesZh(simMon.species.id, simMon.name) : '';
+            pushLog(
+              parts[2].startsWith('p2') && realName
+                ? `✨ ${prevActor} 的【幻觉】破灭，露出了 ${realName} 的真面目！`
+                : `✨ ${prevActor} 的【幻觉】破灭，露出了真面目！`,
+              'status'
+            );
+          }
+        } else if (effKey.includes('dynamax')) {
+          pushLog(`${this.formatActor(parts[2])} 的极巨化结束了。`, 'info');
+        } else if (!isSilent) {
+          const actor = this.formatActor(parts[2]);
+          const isPartiallyTrapped = parts.slice(4).some((p) => p.trim() === '[partiallytrapped]');
+          if (effKey === 'confusion') {
+            pushLog(`${actor} 的混乱解除了！`, 'status');
+          } else if (effKey === 'substitute') {
+            pushLog(`${actor} 的替身消失了！`, 'info');
+          } else if (effKey === 'taunt') {
+            pushLog(`${actor} 的挑衅解除了。`, 'info');
+          } else if (effKey === 'encore') {
+            pushLog(`${actor} 的再来一次结束了。`, 'info');
+          } else if (effKey === 'disable') {
+            pushLog(`${actor} 的定身法解除了。`, 'info');
+          } else if (effKey === 'healblock') {
+            pushLog(`${actor} 的回复封锁解除了。`, 'info');
+          } else if (effKey === 'magnetrise') {
+            pushLog(`${actor} 的电磁飘浮结束了。`, 'info');
+          } else if (effKey === 'attract') {
+            pushLog(`${actor} 的着迷解除了！`, 'info');
+          } else if (effKey === 'futuresight' || effKey === 'doomdesire') {
+            pushLog(`${actor} 承受了「${getMoveZh(effKey, effRaw)}」的攻击！`, 'damage');
+          } else if (isPartiallyTrapped) {
+            const mvRaw = effRaw.replace(/^move:\s*/i, '').trim();
+            pushLog(`${actor} 挣脱了「${getMoveZh(mvRaw, mvRaw)}」的束缚！`, 'info');
+          }
         }
       } else if ((cmd === '-formechange' || cmd === 'detailschange') && parts[2] && parts[3]) {
         const rawDetails = parts[3].split(',')[0]?.trim() ?? '';
@@ -1287,15 +1738,76 @@ export class RogueBattleSession {
         if (rawDetails && !isMegaDetail) {
           const actor = this.formatActor(parts[2]);
           const formZh = this.formatFormeLabel(rawDetails);
-          this.appendLog(`🔄 ${actor} 切换为了 ${formZh}！`, 'status');
+          pushLog(`🔄 ${actor} 切换为了 ${formZh}！`, 'status');
         }
-      } else if (cmd === '-start' && parts[2] && parts[3] === 'typechange' && parts[4]) {
+      } else if (cmd === '-start' && parts[2] && parts[3]) {
+        const effRaw = parts[3].trim();
+        const effKey = normalizeLogKey(effRaw);
         const actor = this.formatActor(parts[2]);
-        const typeZh = parts[4]
-          .split('/')
-          .map((t) => getTypeZh(t.trim()))
-          .join('/');
-        this.appendLog(`${actor} 的属性变成了【${typeZh}】！`, 'status');
+        if (effRaw === 'typechange' && parts[4]) {
+          const typeZh = parts[4]
+            .split('/')
+            .map((t) => getTypeZh(t.trim()))
+            .join('/');
+          pushLog(`${actor} 的属性变成了【${typeZh}】！`, 'status');
+        } else if (effKey.includes('dynamax')) {
+          const isGmax = effKey.includes('gmax');
+          pushLog(`🔴 ${actor} ${isGmax ? '超极巨化' : '极巨化'}了！`, 'status');
+        } else if (!isSilent) {
+          if (effKey === 'confusion') {
+            const isFatigue = parts.slice(4).some((p) => p.includes('[fatigue]'));
+            pushLog(isFatigue ? `${actor} 因疲劳陷入了混乱！` : `${actor} 陷入了混乱！`, 'status');
+          } else if (effKey === 'yawn') {
+            pushLog(`${actor} 打了个大哈欠，渐渐产生睡意！`, 'status');
+          } else if (effKey === 'leechseed') {
+            pushLog(`${actor} 被种下了寄生种子！`, 'status');
+          } else if (effKey === 'taunt') {
+            pushLog(`${actor} 陷入了挑衅状态，无法使出变化招式！`, 'status');
+          } else if (effKey === 'encore') {
+            pushLog(`${actor} 被迫再来一次！`, 'status');
+          } else if (effKey === 'disable') {
+            const disabledMv = parts[4] ? getMoveZh(parts[4], parts[4]) : '';
+            pushLog(
+              disabledMv ? `${actor} 的「${disabledMv}」被定身法封印了！` : `${actor} 陷入了定身法状态！`,
+              'status'
+            );
+          } else if (effKey === 'torment') {
+            pushLog(`${actor} 陷入了无理取闹，无法连续使用同一招式！`, 'status');
+          } else if (effKey === 'healblock') {
+            pushLog(`${actor} 被封锁了体力回复！`, 'status');
+          } else if (effKey === 'embargo') {
+            pushLog(`${actor} 被查封了携带道具！`, 'status');
+          } else if (effKey === 'substitute') {
+            pushLog(`${actor} 制造了替身！`, 'status');
+          } else if (effKey === 'curse') {
+            pushLog(`${actor} 被施加了诅咒！`, 'status');
+          } else if (effKey === 'attract') {
+            pushLog(`${actor} 陷入了着迷状态！`, 'status');
+          } else if (effKey === 'saltcure') {
+            pushLog(`${actor} 陷入了盐腌状态！`, 'status');
+          } else if (effKey === 'smackdown') {
+            pushLog(`${actor} 被击落到了地面！`, 'status');
+          } else if (effKey === 'focusenergy') {
+            pushLog(`${actor} 深吸一口气，进入了聚气状态！`, 'status');
+          } else if (effKey === 'aquaring') {
+            pushLog(`${actor} 被水流环包围了！`, 'status');
+          } else if (effKey === 'ingrain') {
+            pushLog(`${actor} 扎根在了地面上！`, 'status');
+          } else if (effKey === 'magnetrise') {
+            pushLog(`${actor} 凭借电磁力飘浮起来了！`, 'status');
+          } else if (effKey === 'futuresight' || effKey === 'doomdesire') {
+            pushLog(`${actor} 预知了未来的攻击！`, 'status');
+          } else if (/^perish[0-3]$/.test(effKey)) {
+            pushLog(`${actor} 的灭亡之歌倒计时：${effKey.slice(-1)}！`, 'status');
+          } else if (/^(protosynthesis|quarkdrive)(atk|def|spa|spd|spe)$/.test(effKey)) {
+            const m = /^(protosynthesis|quarkdrive)(atk|def|spa|spd|spe)$/.exec(effKey);
+            if (m) {
+              const abName = m[1] === 'protosynthesis' ? '古代活性' : '夸克充能';
+              const statName = LOG_STAT_ZH[m[2]] ?? m[2];
+              pushLog(`${actor} 触发特性【${abName}】，${statName}大幅提升了！`, 'status');
+            }
+          }
+        }
       } else if (cmd === '-item' && parts[2] && parts[3]) {
         // Track items genuinely obtained from an enemy (Thief / Covet / Trick / Pickpocket / Magician) so ally swaps never duplicate items! (D13)
         if (parts[2].startsWith('p1')) {
@@ -1308,16 +1820,44 @@ export class RogueBattleSession {
             }
           }
         }
+        const fromSource = findFromTag(4);
+        if (!isSilent && fromSource) {
+          const actor = this.formatActor(parts[2]);
+          const itemZh = translateItemName(parts[3]);
+          const fromKey = normalizeLogKey(fromSource);
+          if (fromKey === 'frisk') {
+            pushLog(`察觉到 ${actor} 携带着「${itemZh}」！`, 'info');
+          } else if (fromKey === 'thief' || fromKey === 'covet' || fromKey === 'pickpocket' || fromKey === 'magician') {
+            pushLog(`${actor} 夺取了「${itemZh}」！`, 'status');
+          } else if (fromKey === 'harvest' || fromKey === 'recycle') {
+            pushLog(`${actor} 找回了「${itemZh}」！`, 'status');
+          }
+        }
       } else if (cmd === '-enditem' && parts[2] && parts[3]) {
         const actor = this.formatActor(parts[2]);
-        this.appendLog(`${actor} 消耗了携带道具「${translateItemName(parts[3])}」！`, 'status');
+        const itemZh = translateItemName(parts[3]);
+        const fromSource = findFromTag(4);
+        const fromKey = normalizeLogKey(fromSource);
+        const wasEaten = parts.slice(4).some((p) => p.includes('[eat]'));
+        if (!isSilent) {
+          if (fromKey === 'knockoff') {
+            pushLog(`${actor} 的「${itemZh}」被打落了！`, 'status');
+          } else if (fromKey === 'incinerate') {
+            pushLog(`${actor} 的「${itemZh}」被烧毁了！`, 'status');
+          } else if (fromKey === 'corrosivegas') {
+            pushLog(`${actor} 的「${itemZh}」被腐蚀融化了！`, 'status');
+          } else if (wasEaten) {
+            pushLog(`${actor} 吃下了「${itemZh}」！`, 'status');
+          } else {
+            pushLog(`${actor} 消耗了携带道具「${itemZh}」！`, 'status');
+          }
+        }
         // Track truly consumed berries (not Tricked/Knocked-off/shuffled berries!) (D13)
         if (parts[2].startsWith('p1')) {
           const itemRaw = parts[3].trim();
           const itemKey = itemRaw.toLowerCase().replace(/[^a-z0-9]/g, '');
           const dexIt = Dex.items.get(itemRaw);
           const isBerryItem = Boolean(dexIt.isBerry || itemKey.endsWith('berry'));
-          const wasEaten = parts.slice(4).some((p) => p.includes('[eat]'));
           const wasKnocked = parts.slice(4).some((p) => p.includes('Knock Off') || p.includes('Incinerate') || p.includes('Corrosive Gas'));
           if (isBerryItem && (wasEaten || !wasKnocked)) {
             const simMon = this.resolveSimPokemonByIdent(parts[2]);
@@ -1325,16 +1865,44 @@ export class RogueBattleSession {
             if (src) this.eatenBerryUids.add(src.uid);
           }
         }
-      } else if (cmd === '-heal' && parts[2] && parts[4]?.includes('item:')) {
-        const actor = this.formatActor(parts[2]);
-        const itemRaw = parts[4].split('item:')[1]?.trim();
-        this.appendLog(`${actor} 通过「${translateItemName(itemRaw)}」回复了体力！`, 'status');
+      } else if (cmd === '-heal' && parts[2]) {
+        if (!isSilent) {
+          const actor = this.formatActor(parts[2]);
+          const fromSource = findFromTag(4);
+          const fromKey = normalizeLogKey(fromSource);
+          if (fromSource?.includes('item:')) {
+            const itemRaw = fromSource.split('item:')[1]?.trim();
+            pushLog(`${actor} 通过「${translateItemName(itemRaw)}」回复了体力！`, 'status');
+          } else if (fromSource?.includes('ability:')) {
+            const abRaw = fromSource.split('ability:')[1]?.trim() ?? '';
+            pushLog(`${actor} 通过特性【${getAbilityZh(abRaw, abRaw)}】回复了体力！`, 'status');
+          } else if (fromKey === 'drain') {
+            pushLog(`${actor} 吸取对手的体力并回复了体力！`, 'status');
+          } else if (fromKey === 'grassyterrain') {
+            pushLog(`${actor} 通过青草场地回复了体力！`, 'status');
+          } else if (fromKey === 'aquaring') {
+            pushLog(`${actor} 通过水流环回复了体力！`, 'status');
+          } else if (fromKey === 'ingrain') {
+            pushLog(`${actor} 通过扎根回复了体力！`, 'status');
+          } else if (fromKey === 'leechseed') {
+            pushLog(`${actor} 通过寄生种子回复了体力！`, 'status');
+          } else if (fromKey === 'wish') {
+            pushLog(`${actor} 的祈愿生效，回复了体力！`, 'status');
+          } else if (fromKey === 'lunardance' || fromKey === 'healingwish') {
+            pushLog(`${actor} 接受了祝福，体力完全恢复！`, 'status');
+          } else {
+            pushLog(`${actor} 回复了体力！`, 'status');
+          }
+        }
       } else if (cmd === '-mega' && parts[2]) {
         const actor = this.formatActor(parts[2]);
-        this.appendLog(`🧬 ${actor} 触发了超级进化！`, 'status');
+        pushLog(`🧬 ${actor} 触发了超级进化！`, 'status');
+      } else if (cmd === '-primal' && parts[2]) {
+        const actor = this.formatActor(parts[2]);
+        pushLog(`🌋 ${actor} 触发了原始回归！`, 'status');
       } else if (cmd === '-burst' && parts[2]) {
         const actor = this.formatActor(parts[2]);
-        this.appendLog(`✨ ${actor} 触发了究极爆发！`, 'status');
+        pushLog(`✨ ${actor} 触发了究极爆发！`, 'status');
       } else if (cmd === '-terastallize' && parts[2] && parts[3]) {
         const actor = this.formatActor(parts[2]);
         const simMon = this.resolveSimPokemonByIdent(parts[2]);
@@ -1350,20 +1918,15 @@ export class RogueBattleSession {
             this.enemyUsedTera = true;
           }
         }
-        this.appendLog(`💎 ${actor} 太晶化为【${getTypeZh(teraType)}】属性！`, 'status');
+        pushLog(`💎 ${actor} 太晶化为【${getTypeZh(teraType)}】属性！`, 'status');
       } else if (cmd === '-zpower' && parts[2]) {
         const actor = this.formatActor(parts[2]);
-        this.appendLog(`⚡ ${actor} 释放了全力 Z 力量！`, 'status');
-      } else if (cmd === '-start' && parts[2] && parts[3]?.toLowerCase().includes('dynamax')) {
-        const actor = this.formatActor(parts[2]);
-        const isGmax = parts[3]?.toLowerCase().includes('gmax');
-        this.appendLog(`🔴 ${actor} ${isGmax ? '超极巨化' : '极巨化'}了！`, 'status');
-      } else if (cmd === '-end' && parts[2] && parts[3]?.toLowerCase().includes('dynamax')) {
-        const actor = this.formatActor(parts[2]);
-        this.appendLog(`${actor} 的极巨化结束了。`, 'info');
+        pushLog(`⚡ ${actor} 释放了全力 Z 力量！`, 'status');
+      } else if (cmd === '-zbroken' && parts[2]) {
+        pushLog(`${this.formatActor(parts[2])} 没能完全守住 Z 招式的威力！`, 'damage');
       } else if (cmd === 'faint') {
         const actor = this.formatActor(parts[2]);
-        this.appendLog(`${actor} 倒下了！`, 'damage');
+        pushLog(`${actor} 倒下了！`, 'damage');
         if (!isInitialEntry && activeMoveEvent && i !== skipMoveHitLineIdx) {
           const t = parseIdentTarget(parts[2]);
           if (t) {
@@ -1384,13 +1947,20 @@ export class RogueBattleSession {
             this.activeIllusionSpecies.delete(simMon);
           }
         }
-        if (cmd === 'switch' && !isInitialEntry && this.battle.turn > 1) {
+        if (!isInitialEntry) {
           const actor = this.formatActor(parts[2]);
           const isShinySwitch = Boolean(parts[3]?.includes(', shiny'));
-          this.appendLog(
-            isShinySwitch ? `✨ 闪光 ${actor} 上场了！` : `${actor} 上场了！`,
-            isShinySwitch ? 'capture' : 'info'
-          );
+          if (cmd === 'drag') {
+            pushLog(
+              isShinySwitch ? `✨ 闪光 ${actor} 被强行拖上场了！` : `${actor} 被强行拖上场了！`,
+              isShinySwitch ? 'capture' : 'info'
+            );
+          } else {
+            pushLog(
+              isShinySwitch ? `✨ 闪光 ${actor} 上场了！` : `${actor} 上场了！`,
+              isShinySwitch ? 'capture' : 'info'
+            );
+          }
         }
       }
     }
@@ -1486,6 +2056,8 @@ export class RogueBattleSession {
 
         const softCap = this.config.softLevelCap ?? this.config.levelCap;
         const allowOverLevel = Boolean(this.config.overLevel);
+        const newlySoftCappedNames: string[] = [];
+        const newlyHardCappedNames: string[] = [];
 
         for (const rec of recipients) {
           const prevMaxHp = rec.maxHp;
@@ -1528,20 +2100,27 @@ export class RogueBattleSession {
             maxExpAwardedForKo = res.expGained;
           }
           if (res.expGained > 0) {
+            const lvlSuffix = res.leveledUp ? `并升至 Lv.${res.newLevel}！` : '！';
             if (res.catchupApplied) {
-              this.appendLog(`${zhName} 触发追赶经验，获得了 ${res.expGained} 点经验！`, 'exp');
+              this.appendLog(`${zhName} 触发追赶经验，获得 ${res.expGained} 点经验${lvlSuffix}`, 'exp');
             } else if (res.overLeveled) {
-              this.appendLog(`${zhName} 突破上限获得了 ${res.expGained} 点经验！`, 'exp');
+              this.appendLog(`${zhName} 突破上限获得 ${res.expGained} 点经验${lvlSuffix}`, 'exp');
             } else {
-              this.appendLog(`${zhName} 获得了 ${res.expGained} 点经验！`, 'exp');
+              this.appendLog(`${zhName} 获得 ${res.expGained} 点经验${lvlSuffix}`, 'exp');
+            }
+            if (res.softCapped || res.capped) {
+              this.loggedCapNoticeUids.add(rec.uid);
             }
           } else if (res.softCapped) {
-            this.appendLog(`${zhName} 已达当前软上限 Lv.${softCap}（战后将继续提升，阶段上限 Lv.${this.config.levelCap}）。`, 'exp');
+            if (!this.loggedCapNoticeUids.has(rec.uid)) {
+              this.loggedCapNoticeUids.add(rec.uid);
+              newlySoftCappedNames.push(zhName);
+            }
           } else if (res.capped) {
-            this.appendLog(`${zhName} 已达到当前阶段等级上限 Lv.${this.config.levelCap}。`, 'exp');
-          }
-          if (res.leveledUp) {
-            this.appendLog(`${zhName} 升到了 Lv.${res.newLevel}！`, 'exp');
+            if (!this.loggedCapNoticeUids.has(rec.uid)) {
+              this.loggedCapNoticeUids.add(rec.uid);
+              newlyHardCappedNames.push(zhName);
+            }
           }
           if (res.autoLearnedMoves && res.autoLearnedMoves.length > 0) {
             for (const mvId of res.autoLearnedMoves) {
@@ -1553,9 +2132,35 @@ export class RogueBattleSession {
               this.appendLog(`💡 ${zhName} 想要学习 ${getMoveZh(mvId, mvId)}（战后可替换招式）！`, 'exp');
             }
           }
-          if (res.canEvolveTo && !this.config.activeCurses?.includes('curse_everstone')) {
+          if (
+            res.canEvolveTo &&
+            !this.config.activeCurses?.includes('curse_everstone') &&
+            !this.loggedEvoNoticeUids.has(rec.uid)
+          ) {
+            this.loggedEvoNoticeUids.add(rec.uid);
             this.appendLog(`✨ ${zhName} 看起来可以进化了（战后可进化）！`, 'exp');
           }
+        }
+        if (newlySoftCappedNames.length > 0) {
+          const subject =
+            newlySoftCappedNames.length === 1
+              ? newlySoftCappedNames[0]
+              : newlySoftCappedNames.length === recipients.length && recipients.length >= 3
+                ? '全队'
+                : newlySoftCappedNames.join('、');
+          this.appendLog(
+            `${subject}已达当前软上限 Lv.${softCap}（战后将继续提升，阶段上限 Lv.${this.config.levelCap}）。`,
+            'exp'
+          );
+        }
+        if (newlyHardCappedNames.length > 0) {
+          const subject =
+            newlyHardCappedNames.length === 1
+              ? newlyHardCappedNames[0]
+              : newlyHardCappedNames.length === recipients.length && recipients.length >= 3
+                ? '全队'
+                : newlyHardCappedNames.join('、');
+          this.appendLog(`${subject}已达到当前阶段等级上限 Lv.${this.config.levelCap}。`, 'exp');
         }
         this.expGainedTotal += maxExpAwardedForKo;
       }
@@ -1765,10 +2370,16 @@ export class RogueBattleSession {
 
       const move = this.battle.dex.getActiveMove(moveId);
       // Respect Sleep / Freeze / Paralysis / Flinch / Confusion via Showdown BeforeMove event
+      const logLenBefore = this.battle.log.length;
       const canAct = this.battle.runEvent('BeforeMove', enemyActive, resolvedTarget, move);
       if (!canAct) {
-        const enemyZh = getSpeciesZh(enemyActive.species.id, enemyActive.name);
-        this.appendLog(`敌方 ${enemyZh} 因异常状态无法行动！`, 'status');
+        const emittedCant = this.battle.log
+          .slice(logLenBefore)
+          .some((l) => l.startsWith('|cant|'));
+        if (!emittedCant) {
+          const enemyZh = getSpeciesZh(enemyActive.species.id, enemyActive.name);
+          this.appendLog(`敌方 ${enemyZh} 因异常状态无法行动！`, 'status');
+        }
         continue;
       }
 

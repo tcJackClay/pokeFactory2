@@ -6326,6 +6326,96 @@ describe('Module C Audit Remediation Suite (9 Special Event Rooms & 4 Shrine Var
       'Mons that just leveled up to softCap already showed level-up and must not spam softCap notice on KO #2 and KO #3'
     );
   });
+
+  test('Field Weather & Terrain vs Ability Override: permanent domain env before SwitchIn, lead/mid-battle override & Turn-0 consumers', () => {
+    // 1. Sunny Day Boss Field + Lead Kyogre (Drizzle) -> Drizzle MUST override to RainDance (5 turns), NOT be overwritten back to SunnyDay!
+    const kyogre = createRogueMon({ speciesId: 'kyogre', level: 50, ability: 'Drizzle', customMoves: ['splash'] });
+    const charizard = createRogueMon({ speciesId: 'charizard', level: 50, ability: 'Blaze', customMoves: ['splash'] });
+    const rainOverrideSess = new RogueBattleSession([kyogre], [charizard], {
+      kind: 'BOSS',
+      enemyName: '火系馆主',
+      levelCap: 50,
+      initialWeather: 'sunnyday',
+      battleSeed: 'FIELD-WEATHER-1',
+    });
+    const rainSnap = rainOverrideSess.getSnapshot();
+    assert.equal(rainSnap.weather, 'raindance', 'Lead Kyogre Drizzle must override initial Sunny Day field weather');
+    assert.equal(rainSnap.weatherTurns, 5, 'Ability-overwritten weather must use standard 5-turn timer');
+    assert.ok(
+      rainSnap.logs.some((l) => l.text.includes('道馆领域展开：大晴天生效')),
+      'Must announce initial field domain weather first'
+    );
+    assert.ok(
+      rainSnap.logs.some((l) => l.text.includes('降雨') && l.text.includes('下雨')),
+      'Must log Kyogre Drizzle overriding weather to Rain'
+    );
+
+    // 2. Electric Terrain Boss Field MUST actually activate (permanent) & trigger Quark Drive + Electric Seed on Turn 0!
+    const valiant = createRogueMon({
+      speciesId: 'ironvaliant',
+      level: 50,
+      ability: 'Quark Drive',
+      item: 'Electric Seed',
+      customMoves: ['splash'],
+    });
+    const pikachu = createRogueMon({ speciesId: 'pikachu', level: 50, ability: 'Static', customMoves: ['splash'] });
+    const terrainSess = new RogueBattleSession([valiant], [pikachu], {
+      kind: 'BOSS',
+      enemyName: '电系馆主',
+      levelCap: 50,
+      initialTerrain: 'electricterrain',
+      battleSeed: 'FIELD-TERRAIN-1',
+    });
+    const terrainSnap = terrainSess.getSnapshot();
+    assert.equal(terrainSnap.terrain, 'electricterrain', 'Boss initialTerrain must actually activate in @pkmn/sim');
+    assert.equal(terrainSnap.terrainTurns, undefined, 'Initial domain terrain must be permanent (no 5-turn expiry)');
+    assert.equal(terrainSnap.playerActive?.boosts.def, 1, 'Electric Seed must activate on Turn 0 in Electric Terrain');
+    assert.ok(
+      terrainSnap.logs.some((l) => l.text.includes('夸克充能')),
+      'Quark Drive must trigger on Turn 0 in Electric Terrain'
+    );
+
+    // 3. Electric Terrain Boss Field + Lead Tapu Bulu (Grassy Surge) -> Grassy Surge overrides to 5-turn Grassy Terrain!
+    const bulu = createRogueMon({ speciesId: 'tapubulu', level: 50, ability: 'Grassy Surge', customMoves: ['splash'] });
+    const surgeOverrideSess = new RogueBattleSession([bulu], [pikachu], {
+      kind: 'BOSS',
+      enemyName: '电系馆主',
+      levelCap: 50,
+      initialTerrain: 'electricterrain',
+      battleSeed: 'FIELD-TERRAIN-2',
+    });
+    const surgeSnap = surgeOverrideSess.getSnapshot();
+    assert.equal(surgeSnap.terrain, 'grassyterrain', 'Lead Grassy Surge must override initial Electric Terrain');
+    assert.equal(surgeSnap.terrainTurns, 5, 'Surge-overwritten terrain must use standard 5-turn timer');
+
+    // 4. Same-weather Lead (Sunny Day field + Lead Groudon Drought) stays permanent (never downgraded to 5 turns)
+    const groudon = createRogueMon({ speciesId: 'groudon', level: 50, ability: 'Drought', customMoves: ['splash'] });
+    const sameWeatherSess = new RogueBattleSession([groudon], [charizard], {
+      kind: 'BOSS',
+      enemyName: '火系馆主',
+      levelCap: 50,
+      initialWeather: 'sunnyday',
+      battleSeed: 'FIELD-WEATHER-2',
+    });
+    assert.equal(sameWeatherSess.getSnapshot().weather, 'sunnyday');
+    assert.equal(sameWeatherSess.getSnapshot().weatherTurns, undefined, 'Same-weather Drought must preserve permanent field weather');
+
+    // 5. Permanent Sunny Day field + Mid-battle switch-in Tyranitar (Sand Stream) overrides to 5-turn Sandstorm
+    const leadKarp = createRogueMon({ speciesId: 'magikarp', level: 50, customMoves: ['splash'] });
+    const ttar = createRogueMon({ speciesId: 'tyranitar', level: 50, ability: 'Sand Stream', customMoves: ['splash'] });
+    const midSwitchSess = new RogueBattleSession([leadKarp, ttar], [charizard], {
+      kind: 'BOSS',
+      enemyName: '火系馆主',
+      levelCap: 50,
+      initialWeather: 'sunnyday',
+      battleSeed: 'FIELD-WEATHER-3',
+    });
+    assert.equal(midSwitchSess.getSnapshot().weather, 'sunnyday');
+    assert.equal(midSwitchSess.getSnapshot().weatherTurns, undefined);
+    const afterSwitch = midSwitchSess.submitAction({ type: 'switch', partySlot: 2 });
+    assert.equal(afterSwitch.weather, 'sandstorm', 'Mid-battle Sand Stream switch-in must override permanent field weather');
+    assert.equal(afterSwitch.weatherTurns, 4, 'Sandstorm set on Turn 1 must tick down from 5 to 4 after Turn 1 residual');
+  });
 });
 
 describe('Module E Audit Remediation Suite (In-Run Prep & Hub Cultivation)', () => {

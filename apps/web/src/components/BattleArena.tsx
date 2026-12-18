@@ -1244,9 +1244,12 @@ export function BattleArena({
     onBallCountChange?.(totalBalls);
   }, [totalBalls, onBallCountChange]);
 
+  const lastLogId = snapshot.logs[snapshot.logs.length - 1]?.id ?? 0;
   useEffect(() => {
-    logEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [snapshot.logs.length]);
+    if (infoTab === 'log') {
+      logEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }, [lastLogId, infoTab]);
 
   // Reset transient selection / gimmick arming whenever active turn, control slot, or active mon changes
   useEffect(() => {
@@ -2271,11 +2274,13 @@ export function BattleArena({
                     className={`border-l-2 py-0.5 pl-2 ${
                       log.kind === 'damage'
                         ? 'border-rose-500/70 text-rose-500'
-                        : log.kind === 'capture' || log.kind === 'exp'
-                          ? 'border-emerald-500/70 text-[#0f9d8e]'
-                          : log.kind === 'system'
-                            ? 'border-sky-500/70 font-semibold text-[#0284c7]'
-                            : 'border-[var(--wf-border-card)] text-[var(--wf-ink)]'
+                        : log.kind === 'status'
+                          ? 'border-amber-500/75 text-[#d97706]'
+                          : log.kind === 'capture' || log.kind === 'exp'
+                            ? 'border-emerald-500/70 text-[#0f9d8e]'
+                            : log.kind === 'system'
+                              ? 'border-sky-500/70 font-semibold text-[#0284c7]'
+                              : 'border-[var(--wf-border-card)] text-[var(--wf-ink)]'
                     }`}
                   >
                     {log.text}
