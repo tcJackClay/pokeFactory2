@@ -223,17 +223,32 @@ export interface BattleLogEntry {
   kind: 'info' | 'attack' | 'damage' | 'status' | 'capture' | 'exp' | 'system';
 }
 
+export interface BattleTurnMoveHit {
+  side: 'player' | 'enemy';
+  slot: number;
+  hpAfter?: number;
+  maxHp?: number;
+  crit?: boolean;
+  superEffective?: boolean;
+  resisted?: boolean;
+  immune?: boolean;
+  fainted?: boolean;
+}
+
 export interface BattleTurnMoveEvent {
   attackerSide: 'player' | 'enemy';
   attackerSlot: number;
   targetSide?: 'player' | 'enemy';
   targetSlot?: number;
   moveId: string;
+  moveNameZh?: string;
   type: string;
   category: 'Physical' | 'Special' | 'Status';
   basePower: number;
   target?: string;
   isZOrMax?: boolean;
+  hits?: BattleTurnMoveHit[];
+  missed?: boolean;
 }
 
 export interface BattleSnapshot {

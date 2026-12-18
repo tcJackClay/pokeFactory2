@@ -960,16 +960,48 @@ export class RogueBattleSession {
 
   private parseShowdownLogLines(rawLines: string[], isInitialEntry: boolean) {
     const replacedIllusionIdents = new Set<string>();
+    let activeMoveEvent: BattleTurnMoveEvent | null = null;
+    let skipMoveHitLineIdx = -1;
 
-    for (const line of rawLines) {
+    const parseIdentTarget = (ident?: string): { side: 'player' | 'enemy'; slot: number } | null => {
+      if (!ident || (!ident.startsWith('p1') && !ident.startsWith('p2'))) return null;
+      return {
+        side: ident.startsWith('p1') ? 'player' : 'enemy',
+        slot: ident[2] === 'b' ? 1 : 0,
+      };
+    };
+
+    const getOrCreateHit = (move: BattleTurnMoveEvent, side: 'player' | 'enemy', slot: number) => {
+      if (!move.hits) move.hits = [];
+      let hit = move.hits.find((h) => h.side === side && h.slot === slot);
+      if (!hit) {
+        hit = { side, slot };
+        move.hits.push(hit);
+      }
+      return hit;
+    };
+
+    for (let i = 0; i < rawLines.length; i++) {
+      const line = rawLines[i];
       if (!line.startsWith('|')) continue;
       const parts = line.split('|');
       const cmd = parts[1];
+
+      if (cmd === 'split') {
+        skipMoveHitLineIdx = i + 2;
+        continue;
+      }
+
+      if (cmd === 'upkeep' || cmd === 'turn') {
+        activeMoveEvent = null;
+        continue;
+      }
 
       if (cmd === 'move') {
         const actor = this.formatActor(parts[2]);
         const moveName = getMoveZh(parts[3] ?? '', parts[3] ?? '');
         this.appendLog(`${actor} 使出了 ${moveName}！`, 'attack');
+        activeMoveEvent = null;
         if (!isInitialEntry && parts[2]) {
           const attackerSide: 'player' | 'enemy' | null = parts[2].startsWith('p1')
             ? 'player'
@@ -992,25 +1024,36 @@ export class RogueBattleSession {
               Boolean(dexMove.isZ || dexMove.isMax) ||
               rawMove.startsWith('Max ') ||
               rawMove.startsWith('G-Max ');
-            this.lastTurnMoves.push({
+            const moveEvent: BattleTurnMoveEvent = {
               attackerSide,
               attackerSlot,
               targetSide,
               targetSlot,
               moveId: dexMove.exists ? dexMove.id : rawMove.toLowerCase().replace(/[^a-z0-9]/g, ''),
+              moveNameZh: moveName,
               type: dexMove.exists ? dexMove.type : 'Normal',
               category: dexMove.exists ? dexMove.category : 'Physical',
               basePower: dexMove.exists ? dexMove.basePower : 0,
               target: dexMove.exists ? dexMove.target : undefined,
               isZOrMax: isZOrMax || undefined,
-            });
+            };
+            this.lastTurnMoves.push(moveEvent);
+            activeMoveEvent = moveEvent;
           }
         }
       } else if (cmd === '-supereffective') {
         const actor = parts[2] ? this.formatActor(parts[2]) : '';
         this.appendLog(actor ? `对 ${actor} 效果绝佳！` : '效果绝佳！', 'damage');
+        if (!isInitialEntry && activeMoveEvent && i !== skipMoveHitLineIdx) {
+          const t = parseIdentTarget(parts[2]);
+          if (t) getOrCreateHit(activeMoveEvent, t.side, t.slot).superEffective = true;
+        }
       } else if (cmd === '-resisted') {
         this.appendLog('效果不是很理想…', 'info');
+        if (!isInitialEntry && activeMoveEvent && i !== skipMoveHitLineIdx) {
+          const t = parseIdentTarget(parts[2]);
+          if (t) getOrCreateHit(activeMoveEvent, t.side, t.slot).resisted = true;
+        }
       } else if (cmd === '-immune') {
         const fromAbPart = parts.slice(3).find((p) => p.includes('ability:'));
         if (fromAbPart) {
@@ -1024,11 +1067,49 @@ export class RogueBattleSession {
         } else {
           this.appendLog('似乎没有效果…', 'info');
         }
+        if (!isInitialEntry && activeMoveEvent && i !== skipMoveHitLineIdx) {
+          const t = parseIdentTarget(parts[2]);
+          if (t) getOrCreateHit(activeMoveEvent, t.side, t.slot).immune = true;
+        }
       } else if (cmd === '-crit') {
         const actor = parts[2] ? this.formatActor(parts[2]) : '';
         this.appendLog(actor ? `对 ${actor} 击中了要害！` : '击中了要害！', 'damage');
+        if (!isInitialEntry && activeMoveEvent && i !== skipMoveHitLineIdx) {
+          const t = parseIdentTarget(parts[2]);
+          if (t) getOrCreateHit(activeMoveEvent, t.side, t.slot).crit = true;
+        }
       } else if (cmd === '-miss') {
         this.appendLog('但是没有命中！', 'info');
+        if (!isInitialEntry && activeMoveEvent && i !== skipMoveHitLineIdx) {
+          activeMoveEvent.missed = true;
+        }
+      } else if (cmd === '-damage') {
+        if (parts[2] && parts[4]?.includes('item:')) {
+          const actor = this.formatActor(parts[2]);
+          const itemRaw = parts[4].split('item:')[1]?.trim();
+          this.appendLog(`${actor} 受到了「${translateItemName(itemRaw)}」的反伤！`, 'damage');
+        }
+        if (
+          !isInitialEntry &&
+          activeMoveEvent &&
+          i !== skipMoveHitLineIdx &&
+          !parts.slice(4).some((p) => p.includes('[from]'))
+        ) {
+          const t = parseIdentTarget(parts[2]);
+          if (t && parts[3]) {
+            const hit = getOrCreateHit(activeMoveEvent, t.side, t.slot);
+            if (parts[3].includes('fnt')) {
+              hit.hpAfter = 0;
+              hit.fainted = true;
+            } else {
+              const hpMatch = /^(\d+)\s*\/\s*(\d+)/.exec(parts[3].trim());
+              if (hpMatch) {
+                hit.hpAfter = Number(hpMatch[1]);
+                hit.maxHp = Number(hpMatch[2]);
+              }
+            }
+          }
+        }
       } else if (cmd === '-status') {
         const actor = this.formatActor(parts[2]);
         const st = STATUS_ZH[parts[3]] ?? parts[3];
@@ -1119,10 +1200,6 @@ export class RogueBattleSession {
         const actor = this.formatActor(parts[2]);
         const itemRaw = parts[4].split('item:')[1]?.trim();
         this.appendLog(`${actor} 通过「${translateItemName(itemRaw)}」回复了体力！`, 'status');
-      } else if (cmd === '-damage' && parts[2] && parts[4]?.includes('item:')) {
-        const actor = this.formatActor(parts[2]);
-        const itemRaw = parts[4].split('item:')[1]?.trim();
-        this.appendLog(`${actor} 受到了「${translateItemName(itemRaw)}」的反伤！`, 'damage');
       } else if (cmd === '-mega' && parts[2]) {
         const actor = this.formatActor(parts[2]);
         this.appendLog(`🧬 ${actor} 触发了超级进化！`, 'status');
@@ -1158,6 +1235,14 @@ export class RogueBattleSession {
       } else if (cmd === 'faint') {
         const actor = this.formatActor(parts[2]);
         this.appendLog(`${actor} 倒下了！`, 'damage');
+        if (!isInitialEntry && activeMoveEvent && i !== skipMoveHitLineIdx) {
+          const t = parseIdentTarget(parts[2]);
+          if (t) {
+            const hit = getOrCreateHit(activeMoveEvent, t.side, t.slot);
+            hit.hpAfter = 0;
+            hit.fainted = true;
+          }
+        }
       } else if (cmd === 'switch' || cmd === 'drag') {
         const simMon = this.resolveSimPokemonByIdent(parts[2]);
         const detailsSpecies = (parts[3] ?? '').split(',')[0]?.trim() ?? '';

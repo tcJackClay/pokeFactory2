@@ -20,31 +20,34 @@ interface BattleCanvasVfxProps {
   speedMode?: BattleSpeedMode;
 }
 
-interface PixelParticle {
+interface VfxParticle {
   x: number;
   y: number;
   vx: number;
   vy: number;
   size: number;
   color: string;
-  shape?: 'rect' | 'star' | 'diamond';
+  shape: 'orb' | 'star' | 'shard' | 'streak' | 'ember';
   life: number;
   maxLife: number;
   gravity: number;
+  drag: number;
 }
 
-interface PixelRing {
+interface VfxRing {
   cx: number;
   cy: number;
   rStart: number;
   rEnd: number;
   color: string;
+  lineWidth: number;
   dashed: boolean;
+  delay: number;
   life: number;
   maxLife: number;
 }
 
-interface PixelBeam {
+interface VfxBeam {
   x0: number;
   y0: number;
   x1: number;
@@ -52,12 +55,13 @@ interface PixelBeam {
   color: string;
   coreColor: string;
   width: number;
-  mode: 'beam' | 'orb' | 'wave' | 'meteor';
+  mode: 'beam' | 'orb' | 'wave' | 'meteor' | 'flame';
+  delay: number;
   life: number;
   maxLife: number;
 }
 
-interface PixelBolt {
+interface VfxBolt {
   x0: number;
   y0: number;
   x1: number;
@@ -70,18 +74,19 @@ interface PixelBolt {
   maxLife: number;
 }
 
-interface PixelSlash {
+interface VfxSlash {
   cx: number;
   cy: number;
   radius: number;
   angle: number;
+  curve: number;
   color: string;
   delay: number;
   life: number;
   maxLife: number;
 }
 
-interface PixelPillar {
+interface VfxPillar {
   cx: number;
   cy: number;
   height: number;
@@ -93,7 +98,7 @@ interface PixelPillar {
   maxLife: number;
 }
 
-interface PixelShield {
+interface VfxShield {
   cx: number;
   cy: number;
   radius: number;
@@ -102,160 +107,211 @@ interface PixelShield {
   maxLife: number;
 }
 
-const W = 240;
-const H = 140;
+const W = 480;
+const H = 280;
 
 function getSlotCenter(side: 'enemy' | 'player', slot: number, doubles: boolean): { x: number; y: number } {
   if (!doubles) {
-    return side === 'enemy' ? { x: 176, y: 54 } : { x: 74, y: 92 };
+    return side === 'enemy' ? { x: W * 0.74, y: H * 0.36 } : { x: W * 0.25, y: H * 0.67 };
   }
   if (side === 'enemy') {
-    return slot === 0 ? { x: 136, y: 48 } : { x: 196, y: 62 };
+    return slot === 0 ? { x: W * 0.56, y: H * 0.37 } : { x: W * 0.82, y: H * 0.45 };
   }
-  return slot === 0 ? { x: 52, y: 92 } : { x: 108, y: 84 };
+  return slot === 0 ? { x: W * 0.19, y: H * 0.66 } : { x: W * 0.43, y: H * 0.61 };
 }
 
-function drawPixelCircle(
+function drawGlowStroke(
+  ctx: CanvasRenderingContext2D,
+  color: string,
+  outerWidth: number,
+  innerWidth: number,
+  alpha: number,
+  buildPath: () => void
+) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Outer vibrant glow halo
+  ctx.globalAlpha = alpha * 0.42;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = outerWidth;
+  ctx.beginPath();
+  buildPath();
+  ctx.stroke();
+
+  // Mid saturated body
+  ctx.globalAlpha = alpha * 0.88;
+  ctx.lineWidth = outerWidth * 0.58;
+  ctx.beginPath();
+  buildPath();
+  ctx.stroke();
+
+  // Razor-bright white inner core
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = innerWidth;
+  ctx.beginPath();
+  buildPath();
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawStarFlare(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
   r: number,
   color: string,
-  dashed: boolean
+  alpha: number
 ) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
   ctx.fillStyle = color;
-  const steps = Math.max(16, Math.round(r * 6));
-  for (let i = 0; i < steps; i++) {
-    if (dashed && i % 3 === 0) continue;
-    const angle = (i / steps) * Math.PI * 2;
-    const px = Math.round(cx + Math.cos(angle) * r);
-    const py = Math.round(cy + Math.sin(angle) * r);
-    ctx.fillRect(px, py, 2, 2);
-  }
-}
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r * 1.45);
+  ctx.quadraticCurveTo(cx + r * 0.22, cy - r * 0.22, cx + r * 1.45, cy);
+  ctx.quadraticCurveTo(cx + r * 0.22, cy + r * 0.22, cx, cy + r * 1.45);
+  ctx.quadraticCurveTo(cx - r * 0.22, cy + r * 0.22, cx - r * 1.45, cy);
+  ctx.quadraticCurveTo(cx - r * 0.22, cy - r * 0.22, cx, cy - r * 1.45);
+  ctx.closePath();
+  ctx.fill();
 
-function drawPixelStar(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  arm: number,
-  color: string
-) {
-  const rx = Math.round(cx);
-  const ry = Math.round(cy);
-  ctx.fillStyle = color;
-  ctx.fillRect(rx - arm, ry, arm * 2 + 1, 1);
-  ctx.fillRect(rx, ry - arm, 1, arm * 2 + 1);
-  if (arm >= 2) {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(rx, ry, 1, 1);
-  }
-}
-
-function drawPixelDiamond(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  r: number,
-  color: string
-) {
-  const rx = Math.round(cx);
-  const ry = Math.round(cy);
-  ctx.fillStyle = color;
-  for (let dy = -r; dy <= r; dy++) {
-    const span = r - Math.abs(dy);
-    ctx.fillRect(rx - span, ry + dy, span * 2 + 1, 1);
-  }
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(rx, ry, 1, 1);
+  ctx.beginPath();
+  ctx.arc(cx, cy, Math.max(1.5, r * 0.36), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
-function drawPixelSegment(
-  ctx: CanvasRenderingContext2D,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  size: number,
-  color: string
-) {
-  const dist = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
-  ctx.fillStyle = color;
-  const half = Math.floor(size / 2);
-  for (let i = 0; i <= dist; i++) {
-    const t = i / dist;
-    const px = Math.round(x0 + (x1 - x0) * t) - half;
-    const py = Math.round(y0 + (y1 - y0) * t) - half;
-    ctx.fillRect(px, py, size, size);
-  }
-}
-
-function drawPixelLightning(
-  ctx: CanvasRenderingContext2D,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  thick: number,
-  seed: number,
-  color: string
-) {
-  const segments = 5;
-  let px = x0;
-  let py = y0;
-  for (let i = 1; i <= segments; i++) {
-    const frac = i / segments;
-    const jitter = i === segments ? 0 : Math.sin(seed * 7.3 + i * 2.9) * 11;
-    const nx = x0 + (x1 - x0) * frac + jitter;
-    const ny = y0 + (y1 - y0) * frac;
-    drawPixelSegment(ctx, px, py, nx, ny, thick + 1, color);
-    drawPixelSegment(ctx, px, py, nx, ny, Math.max(1, thick - 1), '#ffffff');
-    px = nx;
-    py = ny;
-  }
-}
-
-function drawPixelShield(
+function drawIceShard(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
   r: number,
-  color: string
+  color: string,
+  alpha: number
 ) {
-  const rx = Math.round(cx);
-  const ry = Math.round(cy);
-  const half = Math.round(r * 0.65);
+  ctx.save();
+  ctx.globalAlpha = alpha;
   ctx.fillStyle = color;
-  // Top & Bottom horizontal bars
-  ctx.fillRect(rx - half, ry - r, half * 2, 2);
-  ctx.fillRect(rx - half, ry + r - 1, half * 2, 2);
-  // Left & Right vertical bars
-  ctx.fillRect(rx - r, ry - half, 2, half * 2);
-  ctx.fillRect(rx + r - 1, ry - half, 2, half * 2);
-  // Chamfer corners
-  drawPixelSegment(ctx, rx - r, ry - half, rx - half, ry - r, 2, '#ffffff');
-  drawPixelSegment(ctx, rx + half, ry - r, rx + r, ry - half, 2, '#ffffff');
-  drawPixelSegment(ctx, rx - r, ry + half, rx - half, ry + r, 2, '#ffffff');
-  drawPixelSegment(ctx, rx + half, ry + r, rx + r, ry + half, 2, '#ffffff');
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r * 1.5);
+  ctx.lineTo(cx + r * 0.8, cy);
+  ctx.lineTo(cx, cy + r * 1.5);
+  ctx.lineTo(cx - r * 0.8, cy);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r * 0.75);
+  ctx.lineTo(cx + r * 0.35, cy);
+  ctx.lineTo(cx, cy + r * 0.75);
+  ctx.lineTo(cx - r * 0.35, cy);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawLightningBolt(
+  ctx: CanvasRenderingContext2D,
+  b: VfxBolt,
+  alpha: number
+) {
+  const segments = 7;
+  const dx = b.x1 - b.x0;
+  const dy = b.y1 - b.y0;
+  const len = Math.max(1, Math.hypot(dx, dy));
+  const nx = -dy / len;
+  const ny = dx / len;
+
+  const pts: Array<{ x: number; y: number }> = [{ x: b.x0, y: b.y0 }];
+  for (let i = 1; i < segments; i++) {
+    const t = i / segments;
+    const jitter = Math.sin(b.seed * 6.7 + i * 2.9) * 20;
+    pts.push({
+      x: b.x0 + dx * t + nx * jitter,
+      y: b.y0 + dy * t + ny * jitter,
+    });
+  }
+  pts.push({ x: b.x1, y: b.y1 });
+
+  drawGlowStroke(ctx, b.color, b.thick * 3.4, Math.max(1.8, b.thick * 0.9), alpha, () => {
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) {
+      ctx.lineTo(pts[i].x, pts[i].y);
+    }
+  });
+
+  // Secondary branch fork
+  if (pts.length >= 5) {
+    const branchBase = pts[2];
+    const forkEnd = {
+      x: branchBase.x + nx * 24 + dx * 0.12,
+      y: branchBase.y + ny * 24 + dy * 0.16,
+    };
+    drawGlowStroke(ctx, b.color, b.thick * 1.9, 1.2, alpha * 0.85, () => {
+      ctx.moveTo(branchBase.x, branchBase.y);
+      ctx.lineTo(
+        (branchBase.x + forkEnd.x) * 0.5 - nx * 8,
+        (branchBase.y + forkEnd.y) * 0.5 + ny * 6
+      );
+      ctx.lineTo(forkEnd.x, forkEnd.y);
+    });
+  }
+}
+
+function drawHexShield(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  color: string,
+  alpha: number
+) {
+  ctx.save();
+  const buildHex = (rad: number) => {
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+      const x = cx + Math.cos(a) * rad;
+      const y = cy + Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+  };
+
+  ctx.globalAlpha = alpha * 0.24;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  buildHex(r);
+  ctx.fill();
+
+  drawGlowStroke(ctx, color, 6, 2, alpha, () => buildHex(r));
+  ctx.restore();
 }
 
 /**
- * Lightweight 240x140 integer-pixel Canvas 2D VFX overlay (zero anti-aliasing).
- * Supports 10 elemental/archetype patterns, 8 curated signature specials,
- * Singles/Doubles slot precision, and multi-target spread bursts.
+ * 480x280 HD Modern Vector & Additive-Glow Battle VFX Overlay.
+ * Features white-core + colored glow strokes, tapered beams, crescent blades,
+ * faceted ice/rock shards, branching lightning, and high-contrast bursts.
  */
 export function BattleCanvasVfx({ event, speedMode }: BattleCanvasVfxProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const particlesRef = useRef<PixelParticle[]>([]);
-  const ringsRef = useRef<PixelRing[]>([]);
-  const beamsRef = useRef<PixelBeam[]>([]);
-  const boltsRef = useRef<PixelBolt[]>([]);
-  const slashesRef = useRef<PixelSlash[]>([]);
-  const pillarsRef = useRef<PixelPillar[]>([]);
-  const shieldsRef = useRef<PixelShield[]>([]);
+  const particlesRef = useRef<VfxParticle[]>([]);
+  const ringsRef = useRef<VfxRing[]>([]);
+  const beamsRef = useRef<VfxBeam[]>([]);
+  const boltsRef = useRef<VfxBolt[]>([]);
+  const slashesRef = useRef<VfxSlash[]>([]);
+  const pillarsRef = useRef<VfxPillar[]>([]);
+  const shieldsRef = useRef<VfxShield[]>([]);
   const rafRef = useRef<number | null>(null);
-  const speedModeRef = useRef<BattleSpeedMode>(speedMode ?? battleAudio.speedMode);
-  speedModeRef.current = speedMode ?? battleAudio.speedMode;
 
   useEffect(() => {
     if (speedMode !== 'skip') return;
@@ -271,352 +327,619 @@ export function BattleCanvasVfx({ event, speedMode }: BattleCanvasVfxProps) {
       rafRef.current = null;
     }
     const ctx = canvasRef.current?.getContext('2d');
-    if (ctx) ctx.clearRect(0, 0, W, H);
+    ctx?.clearRect(0, 0, W, H);
   }, [speedMode]);
 
   useEffect(() => {
     if (!event) return;
     if ((speedMode ?? battleAudio.speedMode) === 'skip') return;
+
     const doubles = Boolean(event.doubles);
-    const attSlot = event.attackerSlot ?? 0;
-    const targets = event.targetSlots && event.targetSlots.length > 0 ? event.targetSlots : [event.slot ?? 0];
-    const attSide: 'enemy' | 'player' = event.side === 'enemy' ? 'player' : 'enemy';
-    const src = getSlotCenter(attSide, attSlot, doubles);
-    const primaryTarget = getSlotCenter(event.side, targets[0] ?? 0, doubles);
-    const densityMult = event.intensity === 'signature' ? 1.6 : event.intensity === 'heavy' ? 1.35 : 1;
-    const secColor = event.secondaryColor || '#ffffff';
+    const attackerSide = event.side === 'enemy' ? 'player' : 'enemy';
+    const origin = getSlotCenter(attackerSide, event.attackerSlot ?? 0, doubles);
+    const rawTargetSlots =
+      event.targetSlots && event.targetSlots.length > 0
+        ? event.targetSlots
+        : [event.slot ?? 0];
+    const targetCenters = rawTargetSlots.map((s) => getSlotCenter(event.side, s, doubles));
+    const accent = event.secondaryColor ?? '#ffffff';
+    const mult = event.intensity === 'signature' ? 1.38 : event.intensity === 'heavy' ? 1.18 : 1;
 
     const spawnBurstParticles = (
       cx: number,
       cy: number,
       count: number,
-      shape: 'rect' | 'star' | 'diamond',
-      c1: string,
-      c2: string,
-      gravity = 0.04,
-      speed = 1.6
+      colors: string[],
+      shape: VfxParticle['shape'] = 'orb',
+      speedMin = 2.6,
+      speedMax = 7.2,
+      sizeBase = 4.2,
+      gravity = 0.06,
+      maxLife = 20
     ) => {
-      const total = Math.round(count * densityMult);
-      for (let i = 0; i < total; i++) {
-        const a = (i / total) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
-        const spd = speed * (0.55 + Math.random() * 0.85);
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+        const speed = speedMin + Math.random() * (speedMax - speedMin);
         particlesRef.current.push({
-          x: cx + (Math.random() - 0.5) * 10,
-          y: cy + (Math.random() - 0.5) * 10,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
-          size: shape === 'diamond' ? (i % 3 === 0 ? 3 : 2) : i % 3 === 0 ? 3 : 2,
-          color: i % 2 === 0 ? c1 : c2,
+          x: cx + (Math.random() - 0.5) * 14,
+          y: cy + (Math.random() - 0.5) * 14,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: sizeBase + Math.random() * 2.5,
+          color: colors[i % colors.length],
           shape,
           life: 0,
-          maxLife: 16 + Math.floor(Math.random() * 10),
+          maxLife: Math.round(maxLife + Math.random() * 6),
           gravity,
+          drag: 0.94,
         });
       }
     };
 
-    if (event.kind === 'summon') {
-      const tx = primaryTarget.x;
-      const ty = primaryTarget.y;
-      ringsRef.current.push(
-        { cx: tx, cy: ty, rStart: 26, rEnd: 6, color: '#ef4444', dashed: true, life: 0, maxLife: 24 },
-        { cx: tx, cy: ty, rStart: 18, rEnd: 3, color: '#ffffff', dashed: false, life: 0, maxLife: 20 }
-      );
-      spawnBurstParticles(tx, ty, 12, 'rect', '#ffffff', '#fb7185', 0.04, 1.5);
-    } else if (event.kind === 'shiny') {
-      const tx = primaryTarget.x;
-      const ty = primaryTarget.y;
-      ringsRef.current.push(
-        { cx: tx, cy: ty, rStart: 5, rEnd: 32, color: '#fde047', dashed: true, life: 0, maxLife: 28 },
-        { cx: tx, cy: ty, rStart: 10, rEnd: 24, color: '#ffffff', dashed: false, life: 0, maxLife: 22 }
-      );
-      spawnBurstParticles(tx, ty, 14, 'star', '#fde047', '#ffffff', 0.015, 1.7);
-      spawnBurstParticles(tx, ty, 8, 'rect', '#fef08a', '#f59e0b', 0.02, 1.2);
-    } else if (event.kind === 'capture') {
-      const tx = primaryTarget.x;
-      const ty = primaryTarget.y;
-      ringsRef.current.push({
-        cx: tx,
-        cy: ty,
-        rStart: 6,
-        rEnd: 26,
-        color: '#fde047',
-        dashed: true,
-        life: 0,
-        maxLife: 22,
-      });
-      for (let i = 0; i < 12; i++) {
-        particlesRef.current.push({
-          x: tx + (Math.random() - 0.5) * 24,
-          y: ty + 8,
-          vx: (Math.random() - 0.5) * 0.6,
-          vy: -(1.0 + Math.random() * 1.2),
-          size: 2,
-          color: i % 2 === 0 ? '#ffffff' : '#fde047',
-          shape: 'star',
-          life: 0,
-          maxLife: 22,
-          gravity: -0.02,
-        });
-      }
-    } else if (event.kind === 'shield') {
-      for (const tSlot of targets) {
-        const tgt = getSlotCenter(event.side, tSlot, doubles);
-        shieldsRef.current.push({ cx: tgt.x, cy: tgt.y, radius: 18, color: event.color, life: 0, maxLife: 22 });
-        ringsRef.current.push({ cx: tgt.x, cy: tgt.y, rStart: 14, rEnd: 26, color: secColor, dashed: true, life: 0, maxLife: 20 });
-      }
-    } else if (event.kind === 'buff' || event.kind === 'heal') {
-      const c1 = event.kind === 'heal' ? '#34d399' : event.color;
-      const c2 = '#fef08a';
-      for (const tSlot of targets) {
-        const tgt = getSlotCenter(event.side, tSlot, doubles);
-        ringsRef.current.push({ cx: tgt.x, cy: tgt.y + 4, rStart: 10, rEnd: 24, color: c1, dashed: true, life: 0, maxLife: 20 });
-        for (let i = 0; i < 14; i++) {
-          particlesRef.current.push({
-            x: tgt.x + (Math.random() - 0.5) * 26,
-            y: tgt.y + 12,
-            vx: (Math.random() - 0.5) * 0.45,
-            vy: -(1.1 + Math.random() * 1.3),
-            size: i % 3 === 0 ? 3 : 2,
-            color: i % 2 === 0 ? c1 : c2,
-            shape: event.kind === 'heal' ? 'star' : 'rect',
-            life: 0,
-            maxLife: 20,
-            gravity: -0.03,
-          });
+    switch (event.kind) {
+      case 'summon':
+      case 'capture': {
+        for (const c of targetCenters) {
+          ringsRef.current.push(
+            {
+              cx: c.x,
+              cy: c.y,
+              rStart: 8,
+              rEnd: 58,
+              color: event.color,
+              lineWidth: 4,
+              dashed: false,
+              delay: 0,
+              life: 0,
+              maxLife: 18,
+            },
+            {
+              cx: c.x,
+              cy: c.y,
+              rStart: 4,
+              rEnd: 40,
+              color: '#ffffff',
+              lineWidth: 2.5,
+              dashed: true,
+              delay: 2,
+              life: 0,
+              maxLife: 16,
+            }
+          );
+          spawnBurstParticles(c.x, c.y, 12, [event.color, '#ffffff', '#fde047'], 'star', 2.4, 5.8, 4.5, 0.04, 18);
         }
+        break;
       }
-    } else if (event.kind === 'debuff' || event.kind === 'status') {
-      for (const tSlot of targets) {
-        const tgt = getSlotCenter(event.side, tSlot, doubles);
-        ringsRef.current.push({ cx: tgt.x, cy: tgt.y, rStart: 24, rEnd: 6, color: event.color, dashed: true, life: 0, maxLife: 20 });
-        spawnBurstParticles(tgt.x, tgt.y, 10, 'rect', event.color, '#ffffff', 0.03, 1.1);
+
+      case 'shiny': {
+        for (const c of targetCenters) {
+          ringsRef.current.push({
+            cx: c.x,
+            cy: c.y,
+            rStart: 10,
+            rEnd: 64,
+            color: '#fde047',
+            lineWidth: 3.5,
+            dashed: true,
+            delay: 0,
+            life: 0,
+            maxLife: 22,
+          });
+          spawnBurstParticles(c.x, c.y - 6, 16, ['#fde047', '#fef08a', '#ffffff'], 'star', 1.8, 4.8, 5.5, 0.02, 24);
+        }
+        break;
       }
-    } else if (event.kind === 'slash') {
-      for (const tSlot of targets) {
-        const tgt = getSlotCenter(event.side, tSlot, doubles);
-        slashesRef.current.push(
-          { cx: tgt.x, cy: tgt.y, radius: 18, angle: -0.7, color: event.color, delay: 0, life: 0, maxLife: 13 },
-          { cx: tgt.x + 2, cy: tgt.y - 2, radius: 16, angle: 0.65, color: '#ffffff', delay: 3, life: 0, maxLife: 12 }
-        );
-        spawnBurstParticles(tgt.x, tgt.y, 12, 'rect', event.color, '#ffffff', 0.05, 1.8);
-      }
-    } else if (event.kind === 'impact') {
-      for (const tSlot of targets) {
-        const tgt = getSlotCenter(event.side, tSlot, doubles);
-        ringsRef.current.push(
-          { cx: tgt.x, cy: tgt.y, rStart: 4, rEnd: 24, color: '#ffffff', dashed: false, life: 0, maxLife: 14 },
-          { cx: tgt.x, cy: tgt.y, rStart: 8, rEnd: 28, color: event.color, dashed: true, life: 0, maxLife: 16 }
-        );
-        spawnBurstParticles(tgt.x, tgt.y, 14, 'rect', event.color, '#ffffff', 0.06, 2.0);
-      }
-    } else if (event.kind === 'bolt' || event.kind === 'sig_thunder') {
-      const isSig = event.kind === 'sig_thunder';
-      for (const tSlot of targets) {
-        const tgt = getSlotCenter(event.side, tSlot, doubles);
-        const bolts = isSig ? 3 : 1;
-        for (let b = 0; b < bolts; b++) {
-          boltsRef.current.push({
-            x0: tgt.x + (b - 1) * 14 + (Math.random() - 0.5) * 6,
-            y0: 4,
-            x1: tgt.x + (b - 1) * 5,
-            y1: tgt.y + 4,
-            color: b === 1 && isSig ? '#38bdf8' : event.color,
-            thick: isSig ? 3 : event.intensity === 'heavy' ? 3 : 2,
-            seed: event.id + b + tSlot * 3,
-            delay: b * 3,
+
+      case 'slash': {
+        for (const c of targetCenters) {
+          slashesRef.current.push(
+            {
+              cx: c.x,
+              cy: c.y,
+              radius: Math.round(44 * mult),
+              angle: -0.78,
+              curve: 18,
+              color: event.color,
+              delay: 0,
+              life: 0,
+              maxLife: 14,
+            },
+            {
+              cx: c.x + 6,
+              cy: c.y - 4,
+              radius: Math.round(40 * mult),
+              angle: 0.72,
+              curve: -16,
+              color: accent,
+              delay: 4,
+              life: 0,
+              maxLife: 14,
+            }
+          );
+          ringsRef.current.push({
+            cx: c.x,
+            cy: c.y,
+            rStart: 6,
+            rEnd: 46 * mult,
+            color: event.color,
+            lineWidth: 3.5,
+            dashed: false,
+            delay: 2,
             life: 0,
             maxLife: 14,
           });
+          spawnBurstParticles(c.x, c.y, Math.round(14 * mult), [event.color, '#ffffff', accent], 'streak', 3.5, 8.2, 4, 0.06, 16);
         }
-        ringsRef.current.push({
-          cx: tgt.x,
-          cy: tgt.y + 2,
-          rStart: 4,
-          rEnd: isSig ? 30 : 22,
-          color: '#fef08a',
-          dashed: true,
-          life: 0,
-          maxLife: 18,
-        });
-        spawnBurstParticles(tgt.x, tgt.y, isSig ? 18 : 12, 'star', '#facc15', '#ffffff', 0.02, 2.0);
+        break;
       }
-    } else if (event.kind === 'flame' || event.kind === 'sig_inferno') {
-      const isSig = event.kind === 'sig_inferno';
-      for (const tSlot of targets) {
-        const tgt = getSlotCenter(event.side, tSlot, doubles);
-        beamsRef.current.push({
-          x0: src.x,
-          y0: src.y,
-          x1: tgt.x,
-          y1: tgt.y,
-          color: event.color,
-          coreColor: isSig ? '#fef08a' : '#ffffff',
-          width: isSig ? 7 : 5,
-          mode: 'orb',
-          life: 0,
-          maxLife: 16,
-        });
-        if (isSig) {
-          pillarsRef.current.push(
-            { cx: tgt.x - 10, cy: tgt.y + 12, height: 34, width: 7, color: event.color, tipColor: secColor, delay: 4, life: 0, maxLife: 18 },
-            { cx: tgt.x, cy: tgt.y + 14, height: 42, width: 9, color: event.color, tipColor: '#ffffff', delay: 2, life: 0, maxLife: 20 },
-            { cx: tgt.x + 10, cy: tgt.y + 12, height: 34, width: 7, color: event.color, tipColor: secColor, delay: 6, life: 0, maxLife: 18 }
+
+      case 'sig_combo': {
+        for (const c of targetCenters) {
+          const angles = [-0.85, 0.8, -0.25, 1.35, -1.35];
+          angles.forEach((angle, idx) => {
+            slashesRef.current.push({
+              cx: c.x + (idx % 2 === 0 ? -8 : 8),
+              cy: c.y + (idx % 3 === 0 ? -6 : 6),
+              radius: 50,
+              angle,
+              curve: idx % 2 === 0 ? 20 : -20,
+              color: idx % 2 === 0 ? event.color : accent,
+              delay: idx * 2,
+              life: 0,
+              maxLife: 14,
+            });
+          });
+          ringsRef.current.push(
+            { cx: c.x, cy: c.y, rStart: 8, rEnd: 68, color: event.color, lineWidth: 5, dashed: false, delay: 2, life: 0, maxLife: 18 },
+            { cx: c.x, cy: c.y, rStart: 4, rEnd: 52, color: '#ffffff', lineWidth: 3, dashed: false, delay: 6, life: 0, maxLife: 16 }
           );
+          spawnBurstParticles(c.x, c.y, 24, [event.color, '#ffffff', '#facc15'], 'streak', 4.2, 9.8, 5, 0.05, 18);
         }
-        ringsRef.current.push({ cx: tgt.x, cy: tgt.y, rStart: 4, rEnd: isSig ? 30 : 22, color: event.color, dashed: true, life: 0, maxLife: 18 });
-        spawnBurstParticles(tgt.x, tgt.y, isSig ? 18 : 12, 'rect', event.color, secColor, -0.04, 1.7);
+        break;
       }
-    } else if (event.kind === 'wave' || event.kind === 'sig_rift') {
-      const isSig = event.kind === 'sig_rift';
-      for (const tSlot of targets) {
-        const tgt = getSlotCenter(event.side, tSlot, doubles);
-        beamsRef.current.push({
-          x0: src.x,
-          y0: src.y,
-          x1: tgt.x,
-          y1: tgt.y,
-          color: event.color,
-          coreColor: secColor,
-          width: isSig ? 8 : 6,
-          mode: 'wave',
-          life: 0,
-          maxLife: 18,
-        });
-        if (isSig) {
-          slashesRef.current.push(
-            { cx: tgt.x, cy: tgt.y, radius: 26, angle: -0.5, color: secColor, delay: 3, life: 0, maxLife: 16 },
-            { cx: tgt.x, cy: tgt.y, radius: 24, angle: 0.5, color: '#ffffff', delay: 5, life: 0, maxLife: 16 }
+
+      case 'impact': {
+        for (const c of targetCenters) {
+          ringsRef.current.push(
+            {
+              cx: c.x,
+              cy: c.y,
+              rStart: 8,
+              rEnd: 58 * mult,
+              color: event.color,
+              lineWidth: 5,
+              dashed: false,
+              delay: 0,
+              life: 0,
+              maxLife: 16,
+            },
+            {
+              cx: c.x,
+              cy: c.y,
+              rStart: 4,
+              rEnd: 38 * mult,
+              color: '#ffffff',
+              lineWidth: 3,
+              dashed: true,
+              delay: 2,
+              life: 0,
+              maxLife: 15,
+            }
           );
+          spawnBurstParticles(c.x, c.y, Math.round(14 * mult), [event.color, '#ffffff', accent], 'star', 3.2, 7.6, 5, 0.04, 16);
+          spawnBurstParticles(c.x, c.y, 10, ['#ffffff', event.color], 'streak', 4.5, 9.2, 4, 0.05, 15);
         }
-        ringsRef.current.push({ cx: tgt.x, cy: tgt.y, rStart: 5, rEnd: isSig ? 30 : 22, color: event.color, dashed: false, life: 0, maxLife: 18 });
-        spawnBurstParticles(tgt.x, tgt.y, isSig ? 16 : 12, isSig ? 'diamond' : 'rect', event.color, '#ffffff', 0.03, 1.8);
+        break;
       }
-    } else if (event.kind === 'frost') {
-      for (const tSlot of targets) {
-        const tgt = getSlotCenter(event.side, tSlot, doubles);
-        beamsRef.current.push({
-          x0: src.x,
-          y0: src.y,
-          x1: tgt.x,
-          y1: tgt.y,
-          color: event.color,
-          coreColor: '#ffffff',
-          width: event.intensity === 'heavy' ? 5 : 4,
-          mode: 'beam',
-          life: 0,
-          maxLife: 16,
-        });
-        ringsRef.current.push({ cx: tgt.x, cy: tgt.y, rStart: 6, rEnd: 24, color: '#e0f2fe', dashed: true, life: 0, maxLife: 18 });
-        spawnBurstParticles(tgt.x, tgt.y, 14, 'diamond', '#67e8f9', '#ffffff', 0.01, 1.7);
-      }
-    } else if (event.kind === 'quake' || event.kind === 'sig_blades') {
-      const isSig = event.kind === 'sig_blades';
-      for (const tSlot of targets) {
-        const tgt = getSlotCenter(event.side, tSlot, doubles);
-        const cols = isSig ? 4 : 3;
-        for (let k = 0; k < cols; k++) {
-          pillarsRef.current.push({
-            cx: tgt.x + (k - (cols - 1) / 2) * 11,
-            cy: tgt.y + 14,
-            height: (isSig ? 34 : 24) + (k % 2) * 8,
-            width: isSig ? 6 : 5,
-            color: event.color,
-            tipColor: isSig ? '#fef08a' : '#ffffff',
-            delay: k * 2,
+
+      case 'bolt':
+      case 'sig_thunder': {
+        const boltCount = event.kind === 'sig_thunder' ? 4 : event.intensity === 'heavy' ? 3 : 2;
+        for (const c of targetCenters) {
+          for (let b = 0; b < boltCount; b++) {
+            boltsRef.current.push({
+              x0: c.x + (b - 1) * 28 + (Math.random() - 0.5) * 14,
+              y0: 4,
+              x1: c.x + (Math.random() - 0.5) * 14,
+              y1: c.y + 8,
+              color: event.color,
+              thick: event.kind === 'sig_thunder' ? 5.2 : 3.8,
+              seed: event.id + b * 3.1,
+              delay: b * 3,
+              life: 0,
+              maxLife: 16,
+            });
+          }
+          ringsRef.current.push({
+            cx: c.x,
+            cy: c.y,
+            rStart: 8,
+            rEnd: event.kind === 'sig_thunder' ? 70 : 52,
+            color: '#fef08a',
+            lineWidth: 4.5,
+            dashed: true,
+            delay: 2,
             life: 0,
             maxLife: 18,
           });
+          spawnBurstParticles(c.x, c.y, Math.round(16 * mult), ['#facc15', '#ffffff', '#7dd3fc'], 'streak', 3.5, 8.8, 4.5, 0.04, 18);
         }
-        ringsRef.current.push({ cx: tgt.x, cy: tgt.y + 6, rStart: 6, rEnd: isSig ? 30 : 22, color: event.color, dashed: true, life: 0, maxLife: 18 });
-        spawnBurstParticles(tgt.x, tgt.y + 4, isSig ? 16 : 10, 'rect', event.color, secColor, 0.08, 1.9);
+        break;
       }
-    } else if (event.kind === 'orb' || event.kind === 'sig_astral') {
-      const isSig = event.kind === 'sig_astral';
-      for (const tSlot of targets) {
-        const tgt = getSlotCenter(event.side, tSlot, doubles);
-        const orbs = isSig ? 3 : 1;
-        for (let k = 0; k < orbs; k++) {
+
+      case 'flame':
+      case 'sig_inferno': {
+        for (const c of targetCenters) {
           beamsRef.current.push({
-            x0: src.x + (k - 1) * 10,
-            y0: src.y - k * 8,
-            x1: tgt.x,
-            y1: tgt.y,
-            color: k === 1 && isSig ? secColor : event.color,
+            x0: origin.x,
+            y0: origin.y,
+            x1: c.x,
+            y1: c.y,
+            color: event.color,
+            coreColor: '#fef08a',
+            width: event.kind === 'sig_inferno' ? 32 : 22,
+            mode: 'flame',
+            delay: 0,
+            life: 0,
+            maxLife: 20,
+          });
+          ringsRef.current.push({
+            cx: c.x,
+            cy: c.y,
+            rStart: 10,
+            rEnd: event.kind === 'sig_inferno' ? 70 : 52,
+            color: '#fb923c',
+            lineWidth: 5,
+            dashed: false,
+            delay: 4,
+            life: 0,
+            maxLife: 18,
+          });
+          spawnBurstParticles(c.x, c.y, Math.round(20 * mult), ['#f97316', '#fde047', '#ef4444', '#ffffff'], 'ember', 2.4, 6.8, 6, -0.14, 22);
+        }
+        break;
+      }
+
+      case 'wave':
+      case 'sig_rift': {
+        for (const c of targetCenters) {
+          beamsRef.current.push({
+            x0: origin.x,
+            y0: origin.y,
+            x1: c.x,
+            y1: c.y,
+            color: event.color,
+            coreColor: event.kind === 'sig_rift' ? '#e9d5ff' : '#e0f2fe',
+            width: event.kind === 'sig_rift' ? 28 : 20,
+            mode: 'wave',
+            delay: 0,
+            life: 0,
+            maxLife: 20,
+          });
+          ringsRef.current.push(
+            {
+              cx: c.x,
+              cy: c.y,
+              rStart: 10,
+              rEnd: 62 * mult,
+              color: event.color,
+              lineWidth: 4.5,
+              dashed: false,
+              delay: 3,
+              life: 0,
+              maxLife: 18,
+            }
+          );
+          spawnBurstParticles(c.x, c.y, Math.round(18 * mult), [event.color, '#ffffff', accent], 'orb', 2.8, 7.2, 5, 0.14, 20);
+        }
+        break;
+      }
+
+      case 'frost': {
+        for (const c of targetCenters) {
+          for (let i = 0; i < 6; i++) {
+            const ang = (i / 6) * Math.PI * 2;
+            particlesRef.current.push({
+              x: c.x + Math.cos(ang) * 34,
+              y: c.y + Math.sin(ang) * 28,
+              vx: -Math.cos(ang) * 3.1,
+              vy: -Math.sin(ang) * 2.5,
+              size: 8.5,
+              color: '#67e8f9',
+              shape: 'shard',
+              life: 0,
+              maxLife: 18,
+              gravity: 0,
+              drag: 0.96,
+            });
+          }
+          ringsRef.current.push({
+            cx: c.x,
+            cy: c.y,
+            rStart: 8,
+            rEnd: 56 * mult,
+            color: '#a5f3fc',
+            lineWidth: 3.5,
+            dashed: true,
+            delay: 3,
+            life: 0,
+            maxLife: 18,
+          });
+          spawnBurstParticles(c.x, c.y, 14, ['#67e8f9', '#ffffff', '#bae6fd'], 'shard', 2.5, 6.2, 5.5, 0.03, 20);
+        }
+        break;
+      }
+
+      case 'quake':
+      case 'sig_blades': {
+        const pillarCount = event.kind === 'sig_blades' ? 6 : 4;
+        for (const c of targetCenters) {
+          for (let i = 0; i < pillarCount; i++) {
+            const offsetX = (i - (pillarCount - 1) / 2) * 22;
+            pillarsRef.current.push({
+              cx: c.x + offsetX,
+              cy: c.y + 24,
+              height: (event.kind === 'sig_blades' ? 76 : 56) + (i % 2) * 16,
+              width: event.kind === 'sig_blades' ? 16 : 13,
+              color: event.color,
+              tipColor: accent,
+              delay: i * 2,
+              life: 0,
+              maxLife: 19,
+            });
+          }
+          ringsRef.current.push({
+            cx: c.x,
+            cy: c.y + 18,
+            rStart: 12,
+            rEnd: 74 * mult,
+            color: event.color,
+            lineWidth: 4,
+            dashed: true,
+            delay: 1,
+            life: 0,
+            maxLife: 18,
+          });
+          spawnBurstParticles(c.x, c.y + 8, Math.round(16 * mult), [event.color, '#fde68a', '#ffffff'], 'shard', 3.0, 7.0, 5, 0.24, 20);
+        }
+        break;
+      }
+
+      case 'beam':
+      case 'sig_hyper': {
+        for (const c of targetCenters) {
+          beamsRef.current.push({
+            x0: origin.x,
+            y0: origin.y,
+            x1: c.x,
+            y1: c.y,
+            color: event.color,
             coreColor: '#ffffff',
-            width: isSig ? 7 : 6,
+            width: event.kind === 'sig_hyper' ? 28 : 18,
+            mode: 'beam',
+            delay: 0,
+            life: 0,
+            maxLife: 20,
+          });
+          ringsRef.current.push(
+            {
+              cx: c.x,
+              cy: c.y,
+              rStart: 8,
+              rEnd: event.kind === 'sig_hyper' ? 72 : 52,
+              color: event.color,
+              lineWidth: 4.5,
+              dashed: false,
+              delay: 4,
+              life: 0,
+              maxLife: 17,
+            }
+          );
+          spawnBurstParticles(c.x, c.y, Math.round(18 * mult), [event.color, '#ffffff', accent], 'star', 3.2, 8.2, 5, 0.03, 18);
+        }
+        break;
+      }
+
+      case 'orb':
+      case 'sig_astral': {
+        for (const c of targetCenters) {
+          beamsRef.current.push({
+            x0: origin.x,
+            y0: origin.y,
+            x1: c.x,
+            y1: c.y,
+            color: event.color,
+            coreColor: accent,
+            width: event.kind === 'sig_astral' ? 22 : 16,
             mode: 'orb',
-            life: -k * 3,
-            maxLife: 17,
+            delay: 0,
+            life: 0,
+            maxLife: 18,
           });
+          if (event.kind === 'sig_astral') {
+            ringsRef.current.push(
+              { cx: c.x, cy: c.y, rStart: 70, rEnd: 14, color: '#e879f9', lineWidth: 3.5, dashed: true, delay: 0, life: 0, maxLife: 16 },
+              { cx: c.x, cy: c.y, rStart: 10, rEnd: 74, color: event.color, lineWidth: 5, dashed: false, delay: 6, life: 0, maxLife: 18 }
+            );
+          } else {
+            ringsRef.current.push({
+              cx: c.x,
+              cy: c.y,
+              rStart: 8,
+              rEnd: 52,
+              color: event.color,
+              lineWidth: 4,
+              dashed: false,
+              delay: 5,
+              life: 0,
+              maxLife: 16,
+            });
+          }
+          spawnBurstParticles(c.x, c.y, Math.round(18 * mult), [event.color, '#ffffff', accent], 'star', 2.8, 7.2, 5, 0.03, 20);
         }
-        ringsRef.current.push({ cx: tgt.x, cy: tgt.y, rStart: 4, rEnd: isSig ? 28 : 22, color: event.color, dashed: false, life: 0, maxLife: 18 });
-        spawnBurstParticles(tgt.x, tgt.y, isSig ? 18 : 12, isSig ? 'star' : 'rect', event.color, secColor, 0.01, 1.8);
+        break;
       }
-    } else if (event.kind === 'beam' || event.kind === 'sig_hyper') {
-      const isSig = event.kind === 'sig_hyper';
-      for (const tSlot of targets) {
-        const tgt = getSlotCenter(event.side, tSlot, doubles);
-        beamsRef.current.push({
-          x0: src.x,
-          y0: src.y,
-          x1: tgt.x,
-          y1: tgt.y,
-          color: event.color,
-          coreColor: isSig ? '#fef08a' : '#ffffff',
-          width: isSig ? 9 : event.intensity === 'heavy' ? 7 : 5,
-          mode: 'beam',
-          life: 0,
-          maxLife: isSig ? 22 : 17,
+
+      case 'sig_meteor': {
+        targetCenters.forEach((c, tIdx) => {
+          for (let m = 0; m < 3; m++) {
+            beamsRef.current.push({
+              x0: c.x - 130 + m * 42,
+              y0: -18,
+              x1: c.x + (m - 1) * 20,
+              y1: c.y + 8,
+              color: m % 2 === 0 ? event.color : '#fb923c',
+              coreColor: '#ffffff',
+              width: 22,
+              mode: 'meteor',
+              delay: tIdx * 3 + m * 4,
+              life: 0,
+              maxLife: 17,
+            });
+          }
+          ringsRef.current.push(
+            { cx: c.x, cy: c.y, rStart: 12, rEnd: 78, color: '#fb923c', lineWidth: 5, dashed: false, delay: 5, life: 0, maxLife: 18 }
+          );
+          spawnBurstParticles(c.x, c.y, 24, [event.color, '#fb923c', '#fde047', '#ffffff'], 'ember', 3.4, 8.8, 5.5, 0.08, 22);
         });
-        ringsRef.current.push(
-          { cx: tgt.x, cy: tgt.y, rStart: 3, rEnd: isSig ? 34 : 24, color: event.color, dashed: false, life: 0, maxLife: 18 },
-          ...(isSig
-            ? [{ cx: tgt.x, cy: tgt.y, rStart: 8, rEnd: 26, color: '#ffffff', dashed: true, life: 0, maxLife: 22 }]
-            : [])
-        );
-        spawnBurstParticles(tgt.x, tgt.y, isSig ? 20 : 12, isSig ? 'star' : 'rect', event.color, secColor, 0.015, 2.1);
+        break;
       }
-    } else if (event.kind === 'sig_meteor') {
-      for (const tSlot of targets) {
-        const tgt = getSlotCenter(event.side, tSlot, doubles);
-        for (let m = 0; m < 3; m++) {
-          beamsRef.current.push({
-            x0: tgt.x - 44 + m * 16,
-            y0: 4,
-            x1: tgt.x + (m - 1) * 7,
-            y1: tgt.y + (m % 2) * 4,
-            color: m === 1 ? '#facc15' : event.color,
-            coreColor: '#ffffff',
-            width: 8,
-            mode: 'meteor',
-            life: -m * 3,
-            maxLife: 16,
+
+      case 'shield': {
+        for (const c of targetCenters) {
+          shieldsRef.current.push({
+            cx: c.x,
+            cy: c.y,
+            radius: 44,
+            color: event.color,
+            life: 0,
+            maxLife: 22,
+          });
+          ringsRef.current.push({
+            cx: c.x,
+            cy: c.y,
+            rStart: 16,
+            rEnd: 56,
+            color: '#ffffff',
+            lineWidth: 3,
+            dashed: true,
+            delay: 0,
+            life: 0,
+            maxLife: 20,
           });
         }
-        ringsRef.current.push(
-          { cx: tgt.x, cy: tgt.y, rStart: 5, rEnd: 32, color: '#fb923c', dashed: true, life: 0, maxLife: 22 },
-          { cx: tgt.x, cy: tgt.y, rStart: 12, rEnd: 26, color: '#ffffff', dashed: false, life: 0, maxLife: 20 }
-        );
-        spawnBurstParticles(tgt.x, tgt.y, 18, 'star', '#fde047', event.color, 0.04, 2.2);
+        break;
       }
-    } else if (event.kind === 'sig_combo') {
-      for (const tSlot of targets) {
-        const tgt = getSlotCenter(event.side, tSlot, doubles);
-        slashesRef.current.push(
-          { cx: tgt.x - 4, cy: tgt.y - 3, radius: 19, angle: -0.75, color: event.color, delay: 0, life: 0, maxLife: 12 },
-          { cx: tgt.x + 4, cy: tgt.y + 2, radius: 20, angle: 0.75, color: '#ffffff', delay: 3, life: 0, maxLife: 12 },
-          { cx: tgt.x, cy: tgt.y, radius: 24, angle: -0.15, color: '#fde047', delay: 6, life: 0, maxLife: 14 }
-        );
-        ringsRef.current.push({ cx: tgt.x, cy: tgt.y, rStart: 6, rEnd: 28, color: event.color, dashed: true, life: 0, maxLife: 18 });
-        spawnBurstParticles(tgt.x, tgt.y, 16, 'star', '#ffffff', event.color, 0.04, 2.1);
+
+      case 'heal': {
+        for (const c of targetCenters) {
+          ringsRef.current.push({
+            cx: c.x,
+            cy: c.y,
+            rStart: 10,
+            rEnd: 52,
+            color: '#34d399',
+            lineWidth: 3.5,
+            dashed: false,
+            delay: 0,
+            life: 0,
+            maxLife: 20,
+          });
+          for (let i = 0; i < 14; i++) {
+            particlesRef.current.push({
+              x: c.x + (Math.random() - 0.5) * 44,
+              y: c.y + 24 + (Math.random() - 0.5) * 16,
+              vx: (Math.random() - 0.5) * 0.9,
+              vy: -(2.2 + Math.random() * 2.4),
+              size: 5,
+              color: i % 2 === 0 ? '#34d399' : '#fef08a',
+              shape: 'star',
+              life: 0,
+              maxLife: 22,
+              gravity: -0.04,
+              drag: 0.98,
+            });
+          }
+        }
+        break;
+      }
+
+      case 'debuff': {
+        for (const c of targetCenters) {
+          ringsRef.current.push(
+            { cx: c.x, cy: c.y, rStart: 54, rEnd: 12, color: event.color, lineWidth: 4, dashed: true, delay: 0, life: 0, maxLife: 19 },
+            { cx: c.x, cy: c.y, rStart: 38, rEnd: 8, color: '#ffffff', lineWidth: 2.5, dashed: false, delay: 4, life: 0, maxLife: 16 }
+          );
+          for (let i = 0; i < 12; i++) {
+            particlesRef.current.push({
+              x: c.x + (Math.random() - 0.5) * 44,
+              y: c.y - 26 + (Math.random() - 0.5) * 14,
+              vx: (Math.random() - 0.5) * 1.1,
+              vy: 2.0 + Math.random() * 2.2,
+              size: 4.5,
+              color: i % 2 === 0 ? event.color : '#cbd5e1',
+              shape: 'orb',
+              life: 0,
+              maxLife: 20,
+              gravity: 0.08,
+              drag: 0.97,
+            });
+          }
+        }
+        break;
+      }
+
+      case 'buff':
+      case 'status':
+      default: {
+        for (const c of targetCenters) {
+          ringsRef.current.push({
+            cx: c.x,
+            cy: c.y,
+            rStart: 12,
+            rEnd: 54,
+            color: event.color,
+            lineWidth: 4,
+            dashed: true,
+            delay: 0,
+            life: 0,
+            maxLife: 20,
+          });
+          for (let i = 0; i < 14; i++) {
+            particlesRef.current.push({
+              x: c.x + (Math.random() - 0.5) * 44,
+              y: c.y + 22 + (Math.random() - 0.5) * 14,
+              vx: (Math.random() - 0.5) * 1.1,
+              vy: -(2.4 + Math.random() * 2.4),
+              size: 5,
+              color: i % 2 === 0 ? event.color : '#ffffff',
+              shape: 'star',
+              life: 0,
+              maxLife: 21,
+              gravity: -0.04,
+              drag: 0.98,
+            });
+          }
+        }
+        break;
       }
     }
 
     const startLoop = () => {
       if (rafRef.current !== null) return;
       const tick = () => {
-        if (speedModeRef.current === 'skip') {
+        const canvas = canvasRef.current;
+        if (!canvas) {
+          rafRef.current = null;
+          return;
+        }
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          rafRef.current = null;
+          return;
+        }
+        const currentSpeed = speedMode ?? battleAudio.speedMode;
+        if (currentSpeed === 'skip') {
           particlesRef.current = [];
           ringsRef.current = [];
           beamsRef.current = [];
@@ -624,57 +947,125 @@ export function BattleCanvasVfx({ event, speedMode }: BattleCanvasVfxProps) {
           slashesRef.current = [];
           pillarsRef.current = [];
           shieldsRef.current = [];
-          const clearCtx = canvasRef.current?.getContext('2d');
-          if (clearCtx) clearCtx.clearRect(0, 0, W, H);
+          ctx.clearRect(0, 0, W, H);
           rafRef.current = null;
           return;
         }
-        const canvas = canvasRef.current;
-        if (!canvas) {
-          rafRef.current = null;
-          return;
-        }
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        const step = speedModeRef.current === 2 ? 2 : 1;
-        ctx.imageSmoothingEnabled = false;
-        ctx.clearRect(0, 0, W, H);
 
-        // Beams / Flying Orbs / Waves / Meteors
+        const step = currentSpeed === 2 ? 2 : 1;
+        ctx.clearRect(0, 0, W, H);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        // Beams, Flaming Streams, Aqua Waves, Projectiles & Meteors
         beamsRef.current = beamsRef.current.filter((b) => {
+          if (b.delay > 0) {
+            b.delay = Math.max(0, b.delay - step);
+            return true;
+          }
           b.life += step;
-          if (b.life < 0) return true;
           const t = Math.min(1, b.life / b.maxLife);
-          if (b.mode === 'beam') {
-            const steps = 20;
-            for (let i = 0; i <= steps; i++) {
-              const frac = i / steps;
-              if (frac > Math.min(1, t * 2.2)) break;
-              const px = Math.round(b.x0 + (b.x1 - b.x0) * frac);
-              const py = Math.round(b.y0 + (b.y1 - b.y0) * frac);
-              const half = Math.floor(b.width / 2);
+          const alpha = t < 0.7 ? 1 : Math.max(0, (1 - t) / 0.3);
+
+          if (b.mode === 'orb') {
+            const prog = Math.min(1, t * 1.45);
+            const curX = b.x0 + (b.x1 - b.x0) * prog;
+            const curY = b.y0 + (b.y1 - b.y0) * prog;
+            const tailX = b.x0 + (b.x1 - b.x0) * Math.max(0, prog - 0.32);
+            const tailY = b.y0 + (b.y1 - b.y0) * Math.max(0, prog - 0.32);
+
+            drawGlowStroke(ctx, b.color, b.width * 1.15, b.width * 0.36, alpha * 0.85, () => {
+              ctx.moveTo(tailX, tailY);
+              ctx.lineTo(curX, curY);
+            });
+
+            ctx.save();
+            ctx.globalAlpha = alpha * 0.45;
+            ctx.fillStyle = b.color;
+            ctx.beginPath();
+            ctx.arc(curX, curY, b.width * 1.35, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = b.coreColor;
+            ctx.beginPath();
+            ctx.arc(curX, curY, b.width * 0.62, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          } else if (b.mode === 'meteor') {
+            const prog = Math.min(1, t * 1.4);
+            const curX = b.x0 + (b.x1 - b.x0) * prog;
+            const curY = b.y0 + (b.y1 - b.y0) * prog;
+            const tailX = curX - (b.x1 - b.x0) * 0.42;
+            const tailY = curY - (b.y1 - b.y0) * 0.42;
+
+            drawGlowStroke(ctx, b.color, b.width * 1.3, b.width * 0.42, alpha, () => {
+              ctx.moveTo(tailX, tailY);
+              ctx.lineTo(curX, curY);
+            });
+
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(curX, curY, b.width * 0.65, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          } else if (b.mode === 'wave') {
+            const reach = Math.min(1, t * 1.55);
+            const curX = b.x0 + (b.x1 - b.x0) * reach;
+            const curY = b.y0 + (b.y1 - b.y0) * reach;
+            const midX = (b.x0 + curX) * 0.5;
+            const midY = (b.y0 + curY) * 0.5 - 32 * Math.sin(t * Math.PI);
+
+            drawGlowStroke(ctx, b.color, b.width * 1.35, b.width * 0.45, alpha, () => {
+              ctx.moveTo(b.x0, b.y0);
+              ctx.quadraticCurveTo(midX, midY, curX, curY);
+            });
+            drawStarFlare(ctx, curX, curY, b.width * 0.7, b.coreColor, alpha);
+          } else if (b.mode === 'flame') {
+            const reach = Math.min(1, t * 1.7);
+            const endX = b.x0 + (b.x1 - b.x0) * reach;
+            const endY = b.y0 + (b.y1 - b.y0) * reach;
+            drawGlowStroke(ctx, b.color, b.width * 1.3, b.width * 0.45, alpha, () => {
+              ctx.moveTo(b.x0, b.y0);
+              ctx.lineTo(endX, endY);
+            });
+            // Overlapping fireball nodes along the flame jet
+            for (let k = 1; k <= 5; k++) {
+              const frac = (k / 5) * reach;
+              const fx = b.x0 + (b.x1 - b.x0) * frac + Math.sin(b.life * 0.9 + k * 1.7) * 7;
+              const fy = b.y0 + (b.y1 - b.y0) * frac + Math.cos(b.life * 0.8 + k * 2.1) * 7;
+              const rad = b.width * (0.45 + frac * 0.45);
+              ctx.save();
+              ctx.globalAlpha = alpha * 0.55;
               ctx.fillStyle = b.color;
-              ctx.fillRect(px - half, py - half, b.width, b.width);
-              const coreSize = Math.max(1, b.width - 3);
+              ctx.beginPath();
+              ctx.arc(fx, fy, rad, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.globalAlpha = alpha * 0.9;
               ctx.fillStyle = b.coreColor;
-              ctx.fillRect(px - Math.floor(coreSize / 2), py - Math.floor(coreSize / 2), coreSize, coreSize);
+              ctx.beginPath();
+              ctx.arc(fx, fy, rad * 0.45, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
             }
           } else {
-            const head = Math.min(1, t * 1.35);
-            const px = Math.round(b.x0 + (b.x1 - b.x0) * head);
-            const py = Math.round(b.y0 + (b.y1 - b.y0) * head);
-            const r = Math.max(3, Math.round(b.width * 0.7));
-            drawPixelDiamond(ctx, px, py, r, b.color);
-            // Short glowing trail behind orb/wave/meteor
-            const tail = Math.max(0, head - 0.18);
-            const tx0 = Math.round(b.x0 + (b.x1 - b.x0) * tail);
-            const ty0 = Math.round(b.y0 + (b.y1 - b.y0) * tail);
-            drawPixelSegment(ctx, tx0, ty0, px, py, Math.max(2, Math.floor(b.width / 2)), b.coreColor);
+            // High-intensity pulsed energy beam
+            const reach = Math.min(1, t * 2.0);
+            const endX = b.x0 + (b.x1 - b.x0) * reach;
+            const endY = b.y0 + (b.y1 - b.y0) * reach;
+            const pulse = 1 + Math.sin(t * Math.PI * 3) * 0.18;
+
+            drawGlowStroke(ctx, b.color, b.width * 1.45 * pulse, b.width * 0.48 * pulse, alpha, () => {
+              ctx.moveTo(b.x0, b.y0);
+              ctx.lineTo(endX, endY);
+            });
+            drawStarFlare(ctx, endX, endY, b.width * 0.85, '#ffffff', alpha);
           }
           return b.life < b.maxLife;
         });
 
-        // Ground Pillars / Tectonic Blades / Inferno Plumes
+        // Tectonic / Crystal Pillars
         pillarsRef.current = pillarsRef.current.filter((p) => {
           if (p.delay > 0) {
             p.delay = Math.max(0, p.delay - step);
@@ -682,18 +1073,42 @@ export function BattleCanvasVfx({ event, speedMode }: BattleCanvasVfxProps) {
           }
           p.life += step;
           const t = Math.min(1, p.life / p.maxLife);
-          const rise = t < 0.4 ? t / 0.4 : 1 - (t - 0.4) / 0.6;
-          const h = Math.max(2, Math.round(p.height * rise));
-          const x = Math.round(p.cx - p.width / 2);
-          const y = Math.round(p.cy - h);
+          const rise = t < 0.35 ? t / 0.35 : 1 - (t - 0.35) / 0.65;
+          const alpha = t < 0.7 ? 0.95 : Math.max(0, (1 - t) / 0.3);
+          const h = Math.max(6, p.height * rise);
+          const halfW = p.width * 0.5;
+
+          ctx.save();
+          ctx.globalAlpha = alpha * 0.85;
           ctx.fillStyle = p.color;
-          ctx.fillRect(x, y, p.width, h);
-          ctx.fillStyle = p.tipColor;
-          ctx.fillRect(x + 1, y, Math.max(1, p.width - 2), Math.min(4, h));
+          ctx.beginPath();
+          ctx.moveTo(p.cx - halfW, p.cy);
+          ctx.lineTo(p.cx - halfW * 0.45, p.cy - h * 0.75);
+          ctx.lineTo(p.cx, p.cy - h);
+          ctx.lineTo(p.cx + halfW * 0.45, p.cy - h * 0.75);
+          ctx.lineTo(p.cx + halfW, p.cy);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = p.tipColor;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.moveTo(p.cx, p.cy - h);
+          ctx.lineTo(p.cx + halfW * 0.25, p.cy - h * 0.65);
+          ctx.lineTo(p.cx, p.cy - h * 0.5);
+          ctx.lineTo(p.cx - halfW * 0.25, p.cy - h * 0.65);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
           return p.life < p.maxLife;
         });
 
-        // Diagonal / Cross Slashes
+        // Curved Tapered Crescent Slashes
         slashesRef.current = slashesRef.current.filter((s) => {
           if (s.delay > 0) {
             s.delay = Math.max(0, s.delay - step);
@@ -701,63 +1116,110 @@ export function BattleCanvasVfx({ event, speedMode }: BattleCanvasVfxProps) {
           }
           s.life += step;
           const t = Math.min(1, s.life / s.maxLife);
-          const prog = Math.min(1, t * 1.6);
+          const prog = Math.min(1, t * 1.75);
+          const alpha = t < 0.6 ? 1 : Math.max(0, (1 - t) / 0.4);
+
           const x0 = s.cx - Math.cos(s.angle) * s.radius;
           const y0 = s.cy - Math.sin(s.angle) * s.radius;
-          const x1 = x0 + Math.cos(s.angle) * s.radius * 2 * prog;
-          const y1 = y0 + Math.sin(s.angle) * s.radius * 2 * prog;
-          drawPixelSegment(ctx, x0, y0, x1, y1, 4, s.color);
-          drawPixelSegment(ctx, x0, y0, x1, y1, 2, '#ffffff');
+          const fullX1 = s.cx + Math.cos(s.angle) * s.radius;
+          const fullY1 = s.cy + Math.sin(s.angle) * s.radius;
+          const x1 = x0 + (fullX1 - x0) * prog;
+          const y1 = y0 + (fullY1 - y0) * prog;
+          const perpX = -Math.sin(s.angle) * s.curve;
+          const perpY = Math.cos(s.angle) * s.curve;
+          const ctrlX = (x0 + x1) * 0.5 + perpX;
+          const ctrlY = (y0 + y1) * 0.5 + perpY;
+
+          drawGlowStroke(ctx, s.color, 11, 3.2, alpha, () => {
+            ctx.moveTo(x0, y0);
+            ctx.quadraticCurveTo(ctrlX, ctrlY, x1, y1);
+          });
           return s.life < s.maxLife;
         });
 
-        // Jagged Lightning Bolts
+        // Branching Lightning Bolts
         boltsRef.current = boltsRef.current.filter((b) => {
           if (b.delay > 0) {
             b.delay = Math.max(0, b.delay - step);
             return true;
           }
           b.life += step;
-          drawPixelLightning(ctx, b.x0, b.y0, b.x1, b.y1, b.thick, b.seed, b.color);
+          const t = Math.min(1, b.life / b.maxLife);
+          const alpha = t < 0.65 ? 1 : Math.max(0, (1 - t) / 0.35);
+          drawLightningBolt(ctx, b, alpha);
           return b.life < b.maxLife;
         });
 
-        // Defensive Shields
+        // Hexagonal Shields
         shieldsRef.current = shieldsRef.current.filter((sh) => {
           sh.life += step;
-          const prog = Math.min(1, sh.life / sh.maxLife);
-          const pulseR = sh.radius + Math.sin(prog * Math.PI) * 3;
-          drawPixelShield(ctx, sh.cx, sh.cy, Math.round(pulseR), sh.color);
+          const t = Math.min(1, sh.life / sh.maxLife);
+          const alpha = t < 0.7 ? 0.95 : Math.max(0, (1 - t) / 0.3);
+          const pulseR = sh.radius + Math.sin(t * Math.PI) * 7;
+          drawHexShield(ctx, sh.cx, sh.cy, pulseR, sh.color, alpha);
           return sh.life < sh.maxLife;
         });
 
-        // Concentric pixel rings
+        // Shockwave Rings
         ringsRef.current = ringsRef.current.filter((r) => {
+          if (r.delay > 0) {
+            r.delay = Math.max(0, r.delay - step);
+            return true;
+          }
           r.life += step;
           const t = Math.min(1, r.life / r.maxLife);
-          const radius = r.rStart + (r.rEnd - r.rStart) * t;
-          drawPixelCircle(ctx, r.cx, r.cy, Math.max(2, radius), r.color, r.dashed);
+          const alpha = Math.max(0, 1 - t);
+          const radius = r.rStart + (r.rEnd - r.rStart) * (1 - (1 - t) * (1 - t));
+
+          ctx.save();
+          if (r.dashed) ctx.setLineDash([10, 7]);
+          drawGlowStroke(ctx, r.color, r.lineWidth * 2.2, Math.max(1.4, r.lineWidth * 0.55), alpha, () => {
+            ctx.arc(r.cx, r.cy, Math.max(2, radius), 0, Math.PI * 2);
+          });
+          ctx.restore();
           return r.life < r.maxLife;
         });
 
-        // Pixel particles
+        // Vector & Glow Particles
         particlesRef.current = particlesRef.current.filter((p) => {
           for (let s = 0; s < step; s++) {
             p.life++;
             p.x += p.vx;
             p.y += p.vy;
             p.vy += p.gravity;
+            p.vx *= p.drag;
+            p.vy *= p.drag;
           }
+          const t = Math.min(1, p.life / p.maxLife);
+          const alpha = t < 0.65 ? 1 : Math.max(0, (1 - t) / 0.35);
+
           if (p.shape === 'star') {
-            drawPixelStar(ctx, p.x, p.y, Math.max(2, Math.round(p.size)), p.color);
-          } else if (p.shape === 'diamond') {
-            drawPixelDiamond(ctx, p.x, p.y, Math.max(1, Math.round(p.size - 1)), p.color);
+            drawStarFlare(ctx, p.x, p.y, p.size, p.color, alpha);
+          } else if (p.shape === 'shard') {
+            drawIceShard(ctx, p.x, p.y, p.size, p.color, alpha);
+          } else if (p.shape === 'streak') {
+            drawGlowStroke(ctx, p.color, p.size * 1.4, 1.6, alpha, () => {
+              ctx.moveTo(p.x - p.vx * 1.8, p.y - p.vy * 1.8);
+              ctx.lineTo(p.x + p.vx * 0.5, p.y + p.vy * 0.5);
+            });
           } else {
+            ctx.save();
+            ctx.globalAlpha = alpha * 0.45;
             ctx.fillStyle = p.color;
-            ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size * 1.65, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = p.shape === 'ember' ? '#fef08a' : '#ffffff';
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size * 0.55, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
           }
           return p.life < p.maxLife;
         });
+
+        ctx.restore();
 
         if (
           particlesRef.current.length > 0 ||
@@ -778,7 +1240,7 @@ export function BattleCanvasVfx({ event, speedMode }: BattleCanvasVfxProps) {
     };
 
     startLoop();
-  }, [event]);
+  }, [event, speedMode]);
 
   useEffect(() => {
     return () => {
@@ -791,7 +1253,7 @@ export function BattleCanvasVfx({ event, speedMode }: BattleCanvasVfxProps) {
       ref={canvasRef}
       width={W}
       height={H}
-      className="pixelated pointer-events-none absolute inset-0 z-20 h-full w-full"
+      className="pointer-events-none absolute inset-0 z-[25] h-full w-full"
       aria-hidden="true"
     />
   );

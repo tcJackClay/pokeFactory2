@@ -37,6 +37,9 @@ interface TacticalStageFrameProps {
   bgImage: string;
   bgAlt: string;
   biomeId: BattleBiomeTheme['id'];
+  bgFilter?: string;
+  atmosphereGradient?: string;
+  horizonGlow?: string;
   weather?: string;
   terrain?: string;
   stageClassName?: string;
@@ -47,6 +50,9 @@ export function TacticalStageFrame({
   bgImage,
   bgAlt,
   biomeId,
+  bgFilter,
+  atmosphereGradient,
+  horizonGlow,
   weather,
   terrain,
   stageClassName = '',
@@ -59,9 +65,24 @@ export function TacticalStageFrame({
       <img
         src={bgImage}
         alt={bgAlt}
-        className="pixelated pointer-events-none absolute inset-0 h-full w-full object-fill"
+        style={bgFilter ? { filter: bgFilter } : undefined}
+        className="pixelated pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
       />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-slate-950/60 to-transparent" />
+      {atmosphereGradient && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{ background: atmosphereGradient }}
+        />
+      )}
+      {horizonGlow && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{ background: horizonGlow }}
+        />
+      )}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-slate-950/20" />
       <BattleStageEffects biomeId={biomeId} weather={weather} terrain={terrain} />
       {children}
     </section>
