@@ -283,7 +283,7 @@ export function AdventurePathMap({
 
   const stageLabel =
     (run.victoryLapCount ?? 0) > 0
-      ? `胜利圈 #${run.victoryLapCount}`
+      ? `冠军连战 #${run.victoryLapCount}`
       : run.stage < 8
         ? `道馆 ${run.stage + 1}/8`
         : run.stage < 12

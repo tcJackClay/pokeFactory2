@@ -15,6 +15,7 @@ import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { TrainerAvatar } from './TrainerAvatar';
 import { apiFetch } from '../utils/basePath';
+import { preloadPokemonSprites } from '../utils/spriteCache';
 
 const DIFF_LABEL_ZH: Record<VictoryLapDifficulty, string> = {
   EASY: '轻松',
@@ -52,6 +53,21 @@ export function VictoryLapArena({
     if (!opponent) return;
     setPhase('VS_CARD');
     setCountdownMs(2500);
+    // Warm both teams during the 2.5s VS matchup card so battle starts with zero sprite pop-in
+    preloadPokemonSprites([
+      ...run.party.map((m) => ({
+        speciesId: m.speciesId,
+        dexNum: m.dexNum,
+        shiny: m.shiny,
+        variant: 'sky-gen9-back' as const,
+      })),
+      ...opponent.enemyTeam.map((m) => ({
+        speciesId: m.speciesId,
+        dexNum: m.dexNum,
+        shiny: m.shiny,
+        variant: 'sky-gen9' as const,
+      })),
+    ]);
   }, [matchKey]);
 
   useEffect(() => {
@@ -126,7 +142,7 @@ export function VictoryLapArena({
           <div className="flex items-center gap-2">
             <span className="wf-keep-white inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#f59e0b] to-[#ea580c] px-2.5 py-0.5 text-[11px] font-black text-white">
               <Crown className="h-3 w-3" />
-              胜利圈 · 第 {opponent.matchNumber} 战
+              冠军连战 · 第 {opponent.matchNumber} 战
             </span>
             <span className="rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[10px] font-black text-[var(--wf-ink-muted)]">
               {DIFF_LABEL_ZH[vl.difficulty]}榜
@@ -245,6 +261,7 @@ export function VictoryLapArena({
                       dexNum={getDexSpeciesById(spId)?.num || undefined}
                       shiny={isShiny}
                       variant="sky-gen9"
+                      priority="eager"
                       className="h-11 w-11 object-contain"
                     />
                     {isShiny && (

@@ -3533,4 +3533,86 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     syncKeldeoResoluteForm(keldeo);
     assert.equal(keldeo.speciesId, 'keldeo', 'Keldeo forgetting Secret Sword must revert to Ordinary Forme');
   });
+
+  test('Leaderboard & Hall of Fame persist run seed and filter personal board by profileId & difficulty', () => {
+    const store = new ProfileStore(':memory:');
+    try {
+      const p1 = store.createGuest('SeedOwner');
+      const p2 = store.createGuest('OtherRunner');
+
+      store.addLeaderboardEntry({
+        profileId: p1.id,
+        nickname: p1.nickname,
+        equippedCardId: p1.equippedCardId,
+        campaignId: 'standard',
+        difficulty: 'HARD',
+        battleFormat: 'DOUBLES',
+        seed: 'MAP-SEED-ALPHA',
+        victory: true,
+        badges: 12,
+        battlesWon: 38,
+        monsCaught: 9,
+        score: 41200,
+        partySpeciesIds: ['garchomp', 'metagross'],
+        finishedAt: '2026-12-18T01:00:00.000Z',
+      });
+      store.addLeaderboardEntry({
+        profileId: p2.id,
+        nickname: p2.nickname,
+        equippedCardId: p2.equippedCardId,
+        campaignId: 'standard',
+        difficulty: 'HARD',
+        battleFormat: 'SINGLES',
+        seed: 'MAP-SEED-BETA',
+        victory: true,
+        badges: 12,
+        battlesWon: 36,
+        monsCaught: 7,
+        score: 52000,
+        partySpeciesIds: ['rayquaza'],
+        finishedAt: '2026-12-18T02:00:00.000Z',
+      });
+
+      const mineHard = store.getProfileLeaderboard(p1.id, 'HARD');
+      assert.equal(mineHard.length, 1);
+      assert.equal(mineHard[0].seed, 'MAP-SEED-ALPHA');
+      assert.equal(mineHard[0].battleFormat, 'DOUBLES');
+
+      const champ = store.recordHallOfFameChampion({
+        profileId: p1.id,
+        nickname: p1.nickname,
+        equippedCardId: p1.equippedCardId,
+        difficulty: 'HARD',
+        battleFormat: 'DOUBLES',
+        campaignId: 'standard',
+        seed: 'MAP-SEED-ALPHA',
+        score: 41200,
+        bestStreak: 0,
+        party: [createRogueMon({ speciesId: 'garchomp', level: 100 })],
+        partySpeciesIds: ['garchomp'],
+        clearedAt: '2026-12-18T01:00:00.000Z',
+      });
+      const hofSummaries = store.getActiveHallOfFameSummaries('HARD');
+      assert.equal(hofSummaries.find((s) => s.id === champ.id)?.seed, 'MAP-SEED-ALPHA');
+
+      store.recordVictoryLapResult({
+        profileId: p1.id,
+        championId: champ.id,
+        nickname: p1.nickname,
+        equippedCardId: p1.equippedCardId,
+        difficulty: 'HARD',
+        battleFormat: 'DOUBLES',
+        campaignId: 'standard',
+        seed: 'MAP-SEED-ALPHA',
+        bestStreak: 7,
+        score: 41200,
+        partySpeciesIds: ['garchomp'],
+        achievedAt: '2026-12-18T01:30:00.000Z',
+      });
+      const vlRows = store.getVictoryLapLeaderboard('HARD');
+      assert.equal(vlRows[0]?.seed, 'MAP-SEED-ALPHA');
+    } finally {
+      store.close();
+    }
+  });
 });

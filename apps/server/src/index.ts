@@ -637,13 +637,30 @@ app.get<{ Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficu
     const headerToken =
       typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
     const viewerId = store.getProfileIdByToken(headerToken);
-    const items = store.getLeaderboard(req.query.campaignId, diff).map((item) => ({
-      ...item,
-      profileId: viewerId && item.profileId === viewerId ? item.profileId : '',
-    }));
+    const items = store.getLeaderboard(req.query.campaignId, diff).map((item) => {
+      const isSelf = Boolean(viewerId && item.profileId === viewerId);
+      return {
+        ...item,
+        profileId: isSelf ? item.profileId : '',
+        seed: isSelf ? item.seed : undefined,
+      };
+    });
     return { total: items.length, items };
   }
 );
+
+app.get<{
+  Params: { id: string };
+  Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficulty };
+}>('/api/profile/:id/leaderboard', async (req, reply) => {
+  const profile = store.get(req.params.id);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+  const diff = req.query.difficulty
+    ? normalizeVictoryLapDifficulty(req.query.difficulty)
+    : undefined;
+  const items = store.getProfileLeaderboard(profile.id, diff, req.query.campaignId, 30);
+  return { difficulty: diff ?? 'ALL', total: items.length, items };
+});
 
 app.get<{ Querystring: { difficulty?: VictoryLapDifficulty } }>(
   '/api/victory-lap/leaderboard',
@@ -652,10 +669,14 @@ app.get<{ Querystring: { difficulty?: VictoryLapDifficulty } }>(
     const headerToken =
       typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
     const viewerId = store.getProfileIdByToken(headerToken);
-    const items = store.getVictoryLapLeaderboard(difficulty, 50).map((item) => ({
-      ...item,
-      profileId: viewerId && item.profileId === viewerId ? item.profileId : '',
-    }));
+    const items = store.getVictoryLapLeaderboard(difficulty, 50).map((item) => {
+      const isSelf = Boolean(viewerId && item.profileId === viewerId);
+      return {
+        ...item,
+        profileId: isSelf ? item.profileId : '',
+        seed: isSelf ? item.seed : undefined,
+      };
+    });
     return { difficulty, total: items.length, items };
   }
 );
@@ -667,10 +688,14 @@ app.get<{ Querystring: { difficulty?: VictoryLapDifficulty } }>(
     const headerToken =
       typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
     const viewerId = store.getProfileIdByToken(headerToken);
-    const items = store.getActiveHallOfFameSummaries(difficulty, 60).map((item) => ({
-      ...item,
-      profileId: viewerId && item.profileId === viewerId ? item.profileId : '',
-    }));
+    const items = store.getActiveHallOfFameSummaries(difficulty, 60).map((item) => {
+      const isSelf = Boolean(viewerId && item.profileId === viewerId);
+      return {
+        ...item,
+        profileId: isSelf ? item.profileId : '',
+        seed: isSelf ? item.seed : undefined,
+      };
+    });
     return { difficulty, total: items.length, items };
   }
 );
@@ -2944,6 +2969,8 @@ function settleRunOutcome(
         equippedBadgeIds: Array.isArray(profile.equippedBadgeIds) ? profile.equippedBadgeIds.slice(0, 3) : [],
         campaignId: run.campaignId || 'standard',
         difficulty: normalizeVictoryLapDifficulty(run.difficulty),
+        battleFormat: run.battleFormat,
+        seed: run.seed,
         victory: isVictory,
         badges: run.badges,
         battlesWon: run.stats.battlesWon,
@@ -3366,10 +3393,10 @@ app.post<{ Params: { profileId: string } }>('/api/runs/:profileId/victory-lap', 
   const run = store.getActiveRun(req.params.profileId);
   const profile = store.get(req.params.profileId);
   if (!run || !profile || run.status !== 'VICTORY') {
-    return reply.code(400).send({ error: '仅冠军通关存档可开启胜利圈巡回' });
+    return reply.code(400).send({ error: '仅冠军通关存档可开启冠军连战' });
   }
   if (run.victoryLap?.settlement) {
-    return reply.code(400).send({ error: '本局胜利圈已结算完成' });
+    return reply.code(400).send({ error: '本局冠军连战已结算完成' });
   }
   if (run.victoryLap?.active && run.victoryLap.currentOpponent) {
     return { ok: true, run, selectableNodeIds: [] };
@@ -3448,7 +3475,7 @@ app.post<{
   const run = store.getActiveRun(req.params.profileId);
   const profile = store.get(req.params.profileId);
   if (!run || !profile || !run.victoryLap?.active || !run.victoryLap.currentOpponent) {
-    return reply.code(400).send({ error: '当前未处于胜利圈对战中' });
+    return reply.code(400).send({ error: '当前未处于冠军连战对战中' });
   }
 
   const { outcome, party, bag } = req.body;
@@ -3463,7 +3490,7 @@ app.post<{
   const vl = run.victoryLap;
   const opp = vl.currentOpponent;
   if (!opp) {
-    return reply.code(400).send({ error: '当前未处于胜利圈对战中' });
+    return reply.code(400).send({ error: '当前未处于冠军连战对战中' });
   }
 
   if (outcome === 'WIN') {
@@ -6052,7 +6079,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
           stage: run.stage,
           labelZh:
             (run.victoryLapCount ?? 0) > 0
-              ? `胜利圈 #${run.victoryLapCount} 冠军`
+              ? `冠军连战 #${run.victoryLapCount}`
               : buildStageLabelZh(run.stage),
           speciesIds: run.party.map((m) => m.speciesId).slice(0, 6),
         },

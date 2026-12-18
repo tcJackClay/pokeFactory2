@@ -20,6 +20,7 @@ import {
 import { getSpeciesZh } from '@rogue/assets';
 import type {
   ApiHealthResponse,
+  BattleFormat,
   CampaignId,
   HallOfFameChampionSummary,
   LeaderboardEntry,
@@ -34,11 +35,13 @@ import {
   Crown,
   Download,
   Flame,
+  Hash,
   Lock,
   Medal,
   Palette,
   Pencil,
   RefreshCw,
+  Share2,
   Sparkles,
   Trophy,
   Upload,
@@ -62,23 +65,101 @@ const DIFFICULTY_TABS: Array<{ id: VictoryLapDifficulty; label: string }> = [
   { id: 'BRUTAL', label: '残酷' },
 ];
 
-type BoardViewTab = 'VICTORY_LAP' | 'HALL_OF_FAME' | 'ADVENTURE';
-type WardrobeTab = 'TITLES' | 'FRAMES' | 'BADGES' | 'TOWN';
+const DIFF_LABEL_ZH: Record<VictoryLapDifficulty, string> = {
+  EASY: '轻松',
+  AVERAGE: '标准',
+  HARD: '困难',
+  BRUTAL: '残酷',
+};
+
+type BoardViewTab = 'MINE' | 'VICTORY_LAP' | 'HALL_OF_FAME' | 'ADVENTURE';
+type WardrobeTab = 'CARDS' | 'TITLES' | 'FRAMES' | 'BADGES' | 'TOWN';
+
+function safeCopyToClipboard(text: string) {
+  try {
+    navigator.clipboard?.writeText(text).catch(() => {});
+  } catch {
+    // Ignore clipboard unavailability in restricted contexts
+  }
+}
+
+function formatShortDate(iso?: string): string {
+  if (!iso || iso.length < 10) return '';
+  return iso.slice(5, 10);
+}
+
+function buildRunShareText(opts: {
+  difficulty?: VictoryLapDifficulty;
+  battleFormat?: BattleFormat;
+  campaignId: CampaignId;
+  victory?: boolean;
+  score: number;
+  streak?: number;
+  partySpeciesIds: string[];
+  seed?: string;
+}): string {
+  const diffLabel = DIFF_LABEL_ZH[opts.difficulty ?? 'AVERAGE'] ?? '标准';
+  const formatLabel = opts.battleFormat === 'DOUBLES' ? '双打' : '单打';
+  const campLabel = opts.campaignId !== 'standard' ? `·${getCampaignById(opts.campaignId).nameZh}` : '';
+  const resultTag = opts.streak && opts.streak > 0
+    ? `冠军连战${opts.streak}胜`
+    : opts.victory
+      ? '通关'
+      : '挑战';
+  const teamNames = opts.partySpeciesIds
+    .slice(0, 6)
+    .map((sp) => getSpeciesZh(sp, sp))
+    .join(' / ');
+  const lines = [
+    `【绿宝石肉鸽】${diffLabel}·${formatLabel}${campLabel} ${resultTag} ${opts.score.toLocaleString()}分`,
+    `阵容：${teamNames || '未知'}`,
+  ];
+  if (opts.seed) lines.push(`地图种子：${opts.seed}`);
+  return lines.join('\n');
+}
+
+function RankBadge({ rank }: { rank: number }) {
+  const cls =
+    rank === 1
+      ? 'bg-[#ff9421] text-white'
+      : rank === 2
+        ? 'bg-[#94a3b8] text-white'
+        : rank === 3
+          ? 'bg-[#b45309] text-white'
+          : 'bg-[var(--wf-seg-bg)] !text-[var(--wf-ink-muted)]';
+  return (
+    <span
+      className={`wf-keep-white font-pixel-num flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-black ${cls}`}
+    >
+      {rank}
+    </span>
+  );
+}
 
 export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }: ProfilePageProps) {
   const [busyCardId, setBusyCardId] = useState<string | null>(null);
   const [busyCosmeticId, setBusyCosmeticId] = useState<string | null>(null);
   const [savingName, setSavingName] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [editingName, setEditingName] = useState(false);
   const [nicknameInput, setNicknameInput] = useState(profile?.nickname ?? '');
   const [wardrobeOpen, setWardrobeOpen] = useState(false);
-  const [wardrobeTab, setWardrobeTab] = useState<WardrobeTab>('TITLES');
+  const [wardrobeTab, setWardrobeTab] = useState<WardrobeTab>('CARDS');
+  const [showCardDetail, setShowCardDetail] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   const [boardDiff, setBoardDiff] = useState<VictoryLapDifficulty>('AVERAGE');
-  const [boardTab, setBoardTab] = useState<BoardViewTab>('VICTORY_LAP');
+  const [boardTab, setBoardTab] = useState<BoardViewTab>(() => (profile ? 'MINE' : 'VICTORY_LAP'));
+  const didInitProfileTabRef = useRef(Boolean(profile));
+
+  useEffect(() => {
+    if (!didInitProfileTabRef.current && profile) {
+      didInitProfileTabRef.current = true;
+      setBoardTab('MINE');
+    }
+  }, [profile]);
   const [lbCampaign, setLbCampaign] = useState<'ALL' | CampaignId>('ALL');
+  const [myRecords, setMyRecords] = useState<LeaderboardEntry[]>([]);
   const [vlRanks, setVlRanks] = useState<VictoryLapRankEntry[]>([]);
   const [hofChampions, setHofChampions] = useState<HallOfFameChampionSummary[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
@@ -86,10 +167,24 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
 
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const flashCopy = (key: string, text: string) => {
+    safeCopyToClipboard(text);
+    setCopiedKey(key);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopiedKey(null), 1800);
+  };
 
   const showNotice = (msg: string) => {
     setActionNotice(msg);
-    setTimeout(() => setActionNotice(null), 3000);
+    setTimeout(() => setActionNotice(null), 2600);
   };
 
   const fetchBoards = useCallback(async () => {
@@ -99,11 +194,15 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
         lbCampaign === 'ALL'
           ? `?difficulty=${boardDiff}`
           : `?difficulty=${boardDiff}&campaignId=${lbCampaign}`;
-      const [vlRes, hofRes, advRes] = await Promise.all([
+      const requests: Array<Promise<Response>> = [
         apiFetch(`/api/victory-lap/leaderboard?difficulty=${boardDiff}`),
         apiFetch(`/api/hall-of-fame?difficulty=${boardDiff}`),
         apiFetch(`/api/leaderboard${qsAdv}`),
-      ]);
+      ];
+      if (profile?.id) {
+        requests.push(apiFetch(`/api/profile/${profile.id}/leaderboard?difficulty=${boardDiff}`));
+      }
+      const [vlRes, hofRes, advRes, myRes] = await Promise.all(requests);
       if (vlRes.ok) {
         const d = (await vlRes.json()) as { items?: VictoryLapRankEntry[] };
         setVlRanks(d.items ?? []);
@@ -116,12 +215,18 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
         const d = (await advRes.json()) as { items?: LeaderboardEntry[] };
         setLeaderboard(d.items ?? []);
       }
+      if (myRes?.ok) {
+        const d = (await myRes.json()) as { items?: LeaderboardEntry[] };
+        setMyRecords(d.items ?? []);
+      } else if (!profile?.id) {
+        setMyRecords([]);
+      }
     } catch {
       // ignore transient network errors
     } finally {
       setRefreshingBoards(false);
     }
-  }, [boardDiff, lbCampaign]);
+  }, [boardDiff, lbCampaign, profile?.id]);
 
   useEffect(() => {
     void fetchBoards();
@@ -157,14 +262,14 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
           localStorage.setItem('rogue_profile_token', data.authToken);
         }
         onProfileUpdated(data.profile);
-        setImportMsg('存档导入成功！');
+        setImportMsg('导入成功');
       } else {
-        setImportMsg('存档格式无效');
+        setImportMsg('格式无效');
       }
     } catch {
-      setImportMsg('读取存档文件失败');
+      setImportMsg('读取失败');
     }
-    setTimeout(() => setImportMsg(null), 3000);
+    setTimeout(() => setImportMsg(null), 2600);
   };
 
   const equippedCard = getCharacterCardById(profile?.equippedCardId ?? 'brendan');
@@ -218,7 +323,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
       const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
       if (res.ok && data.profile) {
         onProfileUpdated(data.profile);
-        showNotice(`已解锁角色卡「${getCharacterCardById(cardId).nameZh}」！`);
+        showNotice(`已解锁「${getCharacterCardById(cardId).nameZh}」`);
       } else if (data.error) {
         showNotice(data.error);
       }
@@ -246,11 +351,10 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
     }
   };
 
-  const handleEquipCosmetic = async (payload: {
-    titleId?: string | null;
-    frameId?: string;
-    badgeIds?: string[];
-  }, key: string) => {
+  const handleEquipCosmetic = async (
+    payload: { titleId?: string | null; frameId?: string; badgeIds?: string[] },
+    key: string
+  ) => {
     if (!profile) return;
     setBusyCosmeticId(key);
     try {
@@ -284,7 +388,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
       if (res.ok && data.profile) {
         onProfileUpdated(data.profile);
         void fetchBoards();
-        showNotice(`已解锁并装备卡框「${getCardFrameById(frameId).nameZh}」！`);
+        showNotice(`已装备「${getCardFrameById(frameId).nameZh}」`);
       } else if (data.error) {
         showNotice(data.error);
       }
@@ -300,7 +404,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
     } else if (current.length < 3) {
       void handleEquipCosmetic({ badgeIds: [...current, badgeId] }, badgeId);
     } else {
-      showNotice('最多同时佩戴 3 枚荣耀挂件，请先取消 1 枚。');
+      showNotice('最多佩戴 3 枚挂件');
     }
   };
 
@@ -319,7 +423,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
       const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
       if (res.ok && data.profile) {
         onProfileUpdated(data.profile);
-        showNotice(alreadyOwned ? '已切换城镇风貌！' : '已解锁并切换城镇风貌！');
+        showNotice(alreadyOwned ? '已切换风貌' : '已解锁风貌');
       } else if (data.error) {
         showNotice(data.error);
       }
@@ -334,35 +438,120 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
       .map((s) => getSpeciesZh(s, s))
       .join(' / ');
     const titleStr = equippedTitle ? `【${equippedTitle.nameZh}】` : '';
-    const shareText = `【绿宝石肉鸽 · 训练家名片】\n训练家：${titleStr}${profile.nickname}\n角色卡：${equippedCard.nameZh} · ${equippedCard.passiveTagZh}\n名人堂通关：${profile.hallOfFameCount} 次 | 成就：${validCompletedCount}/${ACHIEVEMENTS_CATALOG.length} | 收录：${profile.safariSpeciesIds.length} 种\n代表阵容：${teamText || '冒险准备中'}`;
-    navigator.clipboard?.writeText(shareText).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    const shareText = `【绿宝石肉鸽】${titleStr}${profile.nickname} · ${equippedCard.nameZh}\n殿堂 ${profile.hallOfFameCount}次 | 成就 ${validCompletedCount}/${ACHIEVEMENTS_CATALOG.length} | 收录 ${profile.safariSpeciesIds.length}种\n阵容：${teamText || '冒险中'}`;
+    flashCopy('card-share', shareText);
   };
 
+  const renderSeedBar = (rowId: string, seed: string, shareText: string) => {
+    const seedCopied = copiedKey === `seed-${rowId}`;
+    const reportCopied = copiedKey === `share-${rowId}`;
+    return (
+      <div className="mt-1.5 flex items-center justify-between gap-1.5 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1 ring-1 ring-[var(--wf-border-card)]">
+        <div className="flex min-w-0 items-center gap-1 text-[10px]">
+          <Hash className="h-3 w-3 shrink-0 text-[#14998c]" />
+          <code className="font-pixel-num truncate font-bold text-[var(--wf-ink)]">{seed}</code>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => flashCopy(`seed-${rowId}`, seed)}
+            className="inline-flex items-center gap-0.5 rounded bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#0f766e] transition active:scale-95"
+          >
+            {seedCopied ? <Check className="h-2.5 w-2.5" /> : <Copy className="h-2.5 w-2.5" />}
+            {seedCopied ? '已复制' : '复制'}
+          </button>
+          <button
+            type="button"
+            onClick={() => flashCopy(`share-${rowId}`, shareText)}
+            className="inline-flex items-center gap-0.5 rounded bg-[#f59e0b]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#b45309] transition active:scale-95"
+          >
+            {reportCopied ? <Check className="h-2.5 w-2.5" /> : <Share2 className="h-2.5 w-2.5" />}
+            {reportCopied ? '已分享' : '分享'}
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const renderSpriteStrip = (speciesIds: string[], keyPrefix: string, shinyFlags?: boolean[]) => (
+    <div className="flex items-center gap-0.5">
+      {speciesIds.slice(0, 6).map((sp, sIdx) => (
+        <PokemonSprite
+          key={`${keyPrefix}-${sp}-${sIdx}`}
+          speciesId={sp}
+          dexNum={getDexSpeciesById(sp)?.num || undefined}
+          shiny={Boolean(shinyFlags?.[sIdx])}
+          variant="gen5"
+          className="h-5 w-5 object-contain"
+        />
+      ))}
+    </div>
+  );
+
   const bestStreaks = profile?.victoryLapBestStreakByDifficulty ?? {};
+
+  // Compute personal anchor banner when viewing server-wide leaderboards
+  const myRankBanner = (() => {
+    if (!profile || boardTab === 'MINE') return null;
+    if (boardTab === 'VICTORY_LAP') {
+      const idx = vlRanks.findIndex((r) => r.profileId === profile.id);
+      if (idx < 0) return null;
+      const e = vlRanks[idx];
+      return {
+        key: `vl-top-${e.id}`,
+        rank: idx + 1,
+        metric: `${e.bestStreak}连胜 · ${e.score.toLocaleString()}分`,
+        seed: e.seed,
+      };
+    }
+    if (boardTab === 'HALL_OF_FAME') {
+      const idx = hofChampions.findIndex((c) => c.profileId === profile.id);
+      if (idx < 0) return null;
+      const c = hofChampions[idx];
+      return {
+        key: `hof-top-${c.id}`,
+        rank: idx + 1,
+        metric: `${c.bestStreak > 0 ? `${c.bestStreak}胜 · ` : ''}${c.score.toLocaleString()}分`,
+        seed: c.seed,
+      };
+    }
+    const idx = leaderboard.findIndex((e) => e.profileId === profile.id);
+    if (idx < 0) return null;
+    const e = leaderboard[idx];
+    return {
+      key: `adv-top-${e.id}`,
+      rank: idx + 1,
+      metric: `${e.score.toLocaleString()}分`,
+      seed: e.seed,
+    };
+  })();
 
   return (
     <div className="flex flex-col gap-3 px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
       {actionNotice && (
-        <div className="wf-panel !border-[#1fc3b3] bg-[#1fc3b3]/15 px-3 py-2 text-center text-xs font-black text-[#14998c]">
+        <div className="wf-panel !border-[#1fc3b3] bg-[#1fc3b3]/15 px-3 py-1.5 text-center text-xs font-black text-[#14998c]">
           {actionNotice}
         </div>
       )}
 
-      {/* Trainer Character Card (Live 4-Slot Cosmetics Preview!) */}
+      {/* Slim Trainer Card */}
       <section
-        className={`wf-panel relative overflow-hidden p-4 ${equippedFrame.borderClass} ${equippedFrame.surfaceTintClass}`}
+        className={`wf-panel relative overflow-hidden p-3.5 ${equippedFrame.borderClass} ${equippedFrame.surfaceTintClass}`}
       >
         <div className="flex items-center justify-between gap-2">
-          <span
-            className="wf-keep-white inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-black text-white"
+          <button
+            type="button"
+            onClick={() => setShowCardDetail((v) => !v)}
+            className="wf-keep-white inline-flex min-w-0 items-center gap-1 truncate rounded-full px-2.5 py-0.5 text-[10.5px] font-black text-white transition active:scale-95"
             style={{ backgroundColor: equippedFrame.accentHex }}
+            title="点击查看角色被动"
           >
-            <Sparkles className="h-3 w-3" />
-            {equippedCard.regionZh} · {equippedCard.nameZh}
-          </span>
-          <div className="flex items-center gap-1.5">
+            <Sparkles className="h-3 w-3 shrink-0" />
+            <span className="truncate">
+              {equippedCard.nameZh} · {equippedCard.passiveTagZh}
+            </span>
+          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
             {profile && (
               <button
                 type="button"
@@ -372,7 +561,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                 }`}
               >
                 <Palette className="h-3 w-3" />
-                {wardrobeOpen ? '收起装扮' : '外观装扮'}
+                {wardrobeOpen ? '收起' : '装扮'}
               </button>
             )}
             {profile && (
@@ -381,24 +570,34 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                 onClick={handleShareCard}
                 className="wf-btn wf-btn-slate h-7 gap-1 !rounded-full px-2.5 text-[10.5px]"
               >
-                {copied ? <Check className="h-3 w-3 text-[#14998c]" /> : <Copy className="h-3 w-3" />}
-                {copied ? '已复制' : '分享'}
+                {copiedKey === 'card-share' ? (
+                  <Check className="h-3 w-3 text-[#14998c]" />
+                ) : (
+                  <Copy className="h-3 w-3" />
+                )}
+                {copiedKey === 'card-share' ? '已复制' : '分享'}
               </button>
             )}
           </div>
         </div>
 
-        <div className="mt-3.5 flex items-center gap-3.5">
+        {showCardDetail && (
+          <div className="mt-2 rounded-lg bg-[var(--wf-bg-card)] px-2.5 py-1.5 text-[10.5px] font-bold text-[#0f766e]">
+            {equippedCard.passiveDescZh}
+          </div>
+        )}
+
+        <div className="mt-3 flex items-center gap-3">
           <TrainerAvatar
             sprite={equippedCard.trainerSprite}
             alt={equippedCard.nameZh}
             variant="boss"
-            className="h-20 w-20"
+            className="h-16 w-16 shrink-0"
           />
           <div className="min-w-0 flex-1">
             {equippedTitle && (
               <div
-                className={`mb-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black ${
+                className={`mb-0.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9.5px] font-black ${
                   RARITY_STYLE_MAP[equippedTitle.rarity].pillClass
                 }`}
               >
@@ -407,7 +606,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
               </div>
             )}
             <div className="flex items-center gap-1.5">
-              <h2 className="truncate text-lg font-black text-[var(--wf-ink)]">
+              <h2 className="truncate text-base font-black text-[var(--wf-ink)]">
                 {profile ? profile.nickname : '游客训练家'}
               </h2>
               {equippedBadges.length > 0 && (
@@ -423,26 +622,26 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
               {profile && (
                 <button
                   type="button"
+                  aria-label="修改昵称"
                   onClick={() => {
                     setNicknameInput(profile.nickname);
                     setEditingName((v) => !v);
                   }}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[10.5px] font-black text-[#0f766e] transition active:scale-95"
+                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#1fc3b3]/15 text-[#0f766e] transition active:scale-95"
                 >
                   <Pencil className="h-3 w-3" />
-                  {editingName ? '取消' : '改名'}
                 </button>
               )}
             </div>
-            <p className="mt-1 text-[11px] font-bold text-[#14998c]">
-              【{equippedCard.passiveTagZh}】{equippedCard.passiveDescZh}
-            </p>
+            <div className="mt-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+              {equippedCard.regionZh} · 角色卡 {unlockedCardSet.size}/{CHARACTER_CARDS.length}
+            </div>
           </div>
         </div>
 
         {/* Inline Nickname Editor */}
         {profile && editingName && (
-          <div className="mt-3 flex items-center gap-2 border-t border-[var(--wf-border-card)] pt-3">
+          <div className="mt-2.5 flex items-center gap-2 border-t border-[var(--wf-border-card)] pt-2.5">
             <input
               type="text"
               maxLength={16}
@@ -451,24 +650,24 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void handleSaveNickname();
               }}
-              placeholder="输入训练家昵称（最多16字）"
-              className="h-9 min-w-0 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)]"
+              placeholder="输入昵称（≤16字）"
+              className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)]"
             />
             <button
               type="button"
               disabled={savingName || !nicknameInput.trim()}
               onClick={() => void handleSaveNickname()}
-              className="wf-btn wf-btn-emerald h-9 shrink-0 px-3.5 text-xs disabled:opacity-50"
+              className="wf-btn wf-btn-emerald h-8 shrink-0 px-3 text-xs disabled:opacity-50"
             >
-              {savingName ? '保存中…' : '保存昵称'}
+              {savingName ? '保存…' : '保存'}
             </button>
           </div>
         )}
 
-        {/* Profile Stats & Showcase Party */}
+        {/* Stats + Streaks + Representative 6-Slot Team */}
         {profile && (
           <>
-            <dl className="mt-3.5 grid grid-cols-3 divide-x divide-[var(--wf-border-card)] border-t border-[var(--wf-border-card)] pt-3 text-center">
+            <dl className="mt-3 grid grid-cols-3 divide-x divide-[var(--wf-border-card)] border-t border-[var(--wf-border-card)] pt-2.5 text-center">
               <div className="px-1">
                 <dt className="flex items-center justify-center gap-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
                   <Crown className="h-3 w-3 text-[#e0760c]" />
@@ -495,14 +694,13 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
               </div>
             </dl>
 
-            {/* Personal Victory Lap Best Streaks per Difficulty */}
             {Object.values(bestStreaks).some((v) => (v ?? 0) > 0) && (
-              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1 border-t border-[var(--wf-border-card)] pt-2 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-1 border-t border-[var(--wf-border-card)] pt-2 text-[10px] font-bold">
                 <span className="inline-flex items-center gap-1 font-black text-[#d97706]">
                   <Flame className="h-3 w-3" />
-                  胜利圈最高连胜
+                  冠军连战
                 </span>
-                <div className="font-pixel-num flex flex-wrap gap-1.5">
+                <div className="font-pixel-num flex flex-wrap gap-1">
                   {DIFFICULTY_TABS.map((d) => {
                     const streak = bestStreaks[d.id] ?? 0;
                     if (streak <= 0) return null;
@@ -519,12 +717,8 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
               </div>
             )}
 
-            {/* Showcase 6-slot Team */}
-            <div className="mt-3 border-t border-[var(--wf-border-card)] pt-2.5">
-              <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                <span>代表阵容</span>
-                <span className="text-[10px] font-bold opacity-75">称号·卡框·挂件全服榜单同步展示</span>
-              </div>
+            <div className="mt-2 border-t border-[var(--wf-border-card)] pt-2">
+              <div className="mb-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">代表阵容</div>
               <div className="grid grid-cols-6 gap-1">
                 {Array.from({ length: 6 }, (_, idx) => {
                   const sp = (profile.bestPartySpeciesIds ?? []).filter(Boolean)[idx];
@@ -532,19 +726,19 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                     return (
                       <div
                         key={idx}
-                        className="flex h-11 items-center justify-center text-[11px] font-bold text-[var(--wf-ink-muted)] opacity-50"
+                        className="flex h-10 items-center justify-center text-[11px] font-bold text-[var(--wf-ink-muted)] opacity-45"
                       >
                         ·
                       </div>
                     );
                   }
                   return (
-                    <div key={sp + idx} className="flex h-11 items-center justify-center">
+                    <div key={sp + idx} className="flex h-10 items-center justify-center">
                       <PokemonSprite
                         speciesId={sp}
                         dexNum={getDexSpeciesById(sp)?.num || undefined}
                         variant="sky-gen9"
-                        className="h-10 w-10 object-contain"
+                        className="h-9 w-9 object-contain"
                       />
                     </div>
                   );
@@ -559,20 +753,20 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
             type="button"
             onClick={onGuestLogin}
             disabled={!health}
-            className="wf-btn wf-btn-gold mt-4 h-11 w-full text-sm"
+            className="wf-btn wf-btn-gold mt-3 h-10 w-full text-sm"
           >
-            {health ? '创建云端训练家档案' : '后端未连接'}
+            {health ? '创建训练家档案' : '后端未连接'}
           </button>
         )}
       </section>
 
-      {/* Unified 4-Slot Player Cosmetics Wardrobe (Zero Stat Inflation) */}
+      {/* Consolidated 5-Tab Wardrobe (2.A: Cards + Cosmetics in One Drawer) */}
       {profile && wardrobeOpen && (
         <section className="wf-panel p-3.5">
           <div className="flex items-center justify-between">
             <h3 className="flex items-center gap-1.5 text-xs font-black text-[#0f766e]">
               <Palette className="h-4 w-4" />
-              外观装扮衣橱（纯荣誉外观 · 零战力膨胀）
+              装扮
             </h3>
             <span className="font-pixel-num text-[10.5px] font-black text-[#e0760c]">
               ₽{profile.money.toLocaleString()}
@@ -585,18 +779,132 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
             onChange={setWardrobeTab}
             className="mt-2.5"
             options={[
-              { id: 'TITLES', label: `称号(${unlockedTitleSet.size})` },
-              { id: 'FRAMES', label: `卡框(${unlockedFrameSet.size})` },
-              { id: 'BADGES', label: `挂件(${equippedBadgeSet.size}/3)` },
-              { id: 'TOWN', label: `城镇(${unlockedTownStyles.size})` },
+              { id: 'CARDS', label: '角色卡' },
+              { id: 'TITLES', label: '称号' },
+              { id: 'FRAMES', label: '卡框' },
+              { id: 'BADGES', label: '挂件' },
+              { id: 'TOWN', label: '城镇' },
             ]}
           />
+
+          {/* Slot 0: Character Cards */}
+          {wardrobeTab === 'CARDS' && (
+            <div className="mt-2.5 space-y-2">
+              <div className="flex items-center justify-between text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                <span>
+                  已解锁 {unlockedCardSet.size}/{CHARACTER_CARDS.length}
+                </span>
+                <span className="text-[#14998c]">
+                  世代 {countClearedOrthodoxGenerations(profile.clearedGenerations)}/9
+                </span>
+              </div>
+              <div className="grid max-h-80 grid-cols-2 gap-2 overflow-y-auto pr-0.5">
+                {CHARACTER_CARDS.map((card) => {
+                  const isUnlocked = unlockedCardSet.has(card.id);
+                  const isEquipped = profile.equippedCardId === card.id;
+                  const readyByAch = canUnlockCardByAchievement(card, profile);
+                  const canBuyGold =
+                    card.unlockType === 'milestone_or_gold' &&
+                    (profile.money ?? 0) >= (card.unlockCostMoney ?? 0);
+
+                  return (
+                    <div
+                      key={card.id}
+                      className={`flex flex-col justify-between rounded-xl border p-2 ${
+                        isEquipped
+                          ? 'border-[#1fc3b3] bg-[#1fc3b3]/10'
+                          : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <TrainerAvatar
+                            sprite={card.trainerSprite}
+                            alt={card.nameZh}
+                            variant="trainer"
+                            className={`h-10 w-10 shrink-0 ${isUnlocked ? '' : 'opacity-55 grayscale'}`}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1">
+                              <span className="truncate text-[11px] font-black text-[var(--wf-ink)]">
+                                {card.nameZh}
+                              </span>
+                              <span className="shrink-0 rounded bg-[var(--wf-seg-bg)] px-1 text-[8px] font-bold text-[var(--wf-ink-muted)]">
+                                {card.regionZh}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 inline-block rounded bg-[#1fc3b3]/15 px-1 text-[8.5px] font-black text-[#0f766e]">
+                              {card.passiveTagZh}
+                            </div>
+                          </div>
+                        </div>
+                        <p className="mt-1.5 text-[9.5px] font-medium leading-snug text-[var(--wf-ink-muted)]">
+                          {card.passiveDescZh}
+                        </p>
+                        {!isUnlocked && (
+                          <p className="mt-1 text-[9px] font-bold text-[#d97706]">
+                            {card.unlockConditionZh}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="mt-2">
+                        {isEquipped ? (
+                          <div className="rounded-lg bg-[#1fc3b3]/15 py-1 text-center text-[10px] font-black text-[#0f766e]">
+                            ✓ 使用中
+                          </div>
+                        ) : isUnlocked ? (
+                          <button
+                            type="button"
+                            disabled={busyCardId === card.id}
+                            onClick={() => handleEquipCard(card.id)}
+                            className="wf-btn wf-btn-cyan h-7 w-full !rounded-lg text-[10.5px]"
+                          >
+                            装备
+                          </button>
+                        ) : readyByAch ? (
+                          <button
+                            type="button"
+                            disabled={busyCardId === card.id}
+                            onClick={() => handleUnlockCard(card.id)}
+                            className="wf-btn wf-btn-gold h-7 w-full gap-1 !rounded-lg text-[10px]"
+                          >
+                            <Sparkles className="h-3 w-3" />
+                            免费解锁
+                          </button>
+                        ) : card.unlockType === 'milestone_or_gold' ? (
+                          <button
+                            type="button"
+                            disabled={!canBuyGold || busyCardId === card.id}
+                            onClick={() => handleUnlockCard(card.id)}
+                            className={`wf-btn h-7 w-full gap-1 !rounded-lg text-[10px] ${
+                              canBuyGold ? 'wf-btn-gold' : 'wf-btn-slate'
+                            }`}
+                          >
+                            <Lock className="h-2.5 w-2.5" />
+                            ₽{(card.unlockCostMoney ?? 0).toLocaleString()}
+                          </button>
+                        ) : (
+                          <div className="rounded-lg bg-[var(--wf-seg-bg)] py-1 text-center text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                            <Lock className="mr-0.5 inline h-2.5 w-2.5" />
+                            成就解锁
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Slot 1: Achievement Titles */}
           {wardrobeTab === 'TITLES' && (
             <div className="mt-2.5 space-y-1.5">
               <div className="flex items-center justify-between text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                <span>纯成就解锁 · 领取成就后自动收录</span>
+                <span>
+                  已解锁 {unlockedTitleSet.size}/{TITLES_CATALOG.length}
+                </span>
                 {profile.equippedTitleId && (
                   <button
                     type="button"
@@ -604,7 +912,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                     onClick={() => void handleEquipCosmetic({ titleId: null }, 'clear_title')}
                     className="text-[#e11d48] underline"
                   >
-                    卸下称号
+                    卸下
                   </button>
                 )}
               </div>
@@ -615,15 +923,13 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                   return (
                     <div key={t.id} className="flex items-center justify-between gap-2 py-2">
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-black ${
-                              RARITY_STYLE_MAP[t.rarity].pillClass
-                            } ${unlocked ? '' : 'opacity-55'}`}
-                          >
-                            {t.nameZh}
-                          </span>
-                        </div>
+                        <span
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-black ${
+                            RARITY_STYLE_MAP[t.rarity].pillClass
+                          } ${unlocked ? '' : 'opacity-55'}`}
+                        >
+                          {t.nameZh}
+                        </span>
                         <p className="mt-0.5 truncate text-[10px] font-medium text-[var(--wf-ink-muted)]">
                           {t.descZh}
                         </p>
@@ -641,7 +947,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                         </button>
                       ) : (
                         <span className="shrink-0 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                          <Lock className="inline h-3 w-3" /> 成就解锁
+                          <Lock className="inline h-3 w-3" /> 成就
                         </span>
                       )}
                     </div>
@@ -699,12 +1005,12 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                             canAfford ? 'wf-btn-gold' : 'wf-btn-slate'
                           }`}
                         >
-                          ₽{(f.priceMoney ?? 0).toLocaleString()} 解锁
+                          ₽{(f.priceMoney ?? 0).toLocaleString()}
                         </button>
                       ) : (
                         <div className="rounded-lg bg-[var(--wf-seg-bg)] py-1 text-center text-[10px] font-bold text-[var(--wf-ink-muted)]">
                           <Lock className="mr-0.5 inline h-2.5 w-2.5" />
-                          成就专属
+                          成就解锁
                         </div>
                       )}
                     </div>
@@ -714,11 +1020,11 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
             </div>
           )}
 
-          {/* Slot 3: Honor Badges (Max 3 Equipped) */}
+          {/* Slot 3: Honor Badges */}
           {wardrobeTab === 'BADGES' && (
             <div className="mt-2.5 space-y-2">
               <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                可自由勾选最多 3 枚已解锁成就挂件展示在名片与全服榜单（已选 {equippedBadgeSet.size}/3）
+                已佩戴 {equippedBadgeSet.size}/3
               </div>
               <div className="grid grid-cols-2 gap-1.5">
                 {HONOR_BADGES_CATALOG.map((b) => {
@@ -754,7 +1060,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
             </div>
           )}
 
-          {/* Slot 4: Town Styles (Consolidated from TownPage) */}
+          {/* Slot 4: Town Styles */}
           {wardrobeTab === 'TOWN' && (
             <div className="mt-2.5 grid grid-cols-2 gap-2">
               {TOWN_STYLES_CATALOG.map((st) => {
@@ -771,13 +1077,13 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                     <div>
                       <div className="text-xs font-black text-[var(--wf-ink)]">{st.nameZh}</div>
                       <p className="mt-0.5 text-[10px] text-[var(--wf-ink-muted)]">
-                        {st.price === 0 ? '默认城镇外观风貌' : `收藏外观 · ₽${st.price.toLocaleString()}`}
+                        {st.price === 0 ? '默认风貌' : `₽${st.price.toLocaleString()}`}
                       </p>
                     </div>
                     <div className="mt-2">
                       {active ? (
                         <div className="rounded-lg bg-[#1fc3b3]/15 py-1 text-center text-[10.5px] font-black text-[#0f766e]">
-                          ✓ 当前风貌
+                          ✓ 使用中
                         </div>
                       ) : owned ? (
                         <button
@@ -797,7 +1103,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                             canAfford ? 'wf-btn-gold' : 'wf-btn-slate'
                           }`}
                         >
-                          ₽{st.price.toLocaleString()} 解锁
+                          ₽{st.price.toLocaleString()}
                         </button>
                       )}
                     </div>
@@ -809,151 +1115,138 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
         </section>
       )}
 
-      {/* Per-Difficulty Hall of Fame & Victory Lap Leaderboards (With Server-Wide Cosmetics!) */}
+      {/* Overhauled Leaderboards Section */}
       <section className="wf-panel p-3.5">
         <div className="flex items-center justify-between gap-2">
           <h3 className="flex items-center gap-1.5 text-xs font-black text-[#e0760c]">
             <Medal className="h-4 w-4" />
-            全服名人堂与分难度榜
+            排行榜
           </h3>
           <button
             type="button"
+            aria-label="刷新榜单"
+            title="刷新榜单"
             disabled={refreshingBoards}
             onClick={() => void fetchBoards()}
-            className="inline-flex items-center gap-1 rounded-full bg-[var(--wf-seg-bg)] px-2 py-1 text-[10.5px] font-black text-[var(--wf-ink-muted)] transition hover:text-[var(--wf-ink)] disabled:opacity-50"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] transition hover:text-[var(--wf-ink)] disabled:opacity-50"
           >
-            <RefreshCw className={`h-3 w-3 ${refreshingBoards ? 'animate-spin' : ''}`} />
-            刷新
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshingBoards ? 'animate-spin' : ''}`} />
           </button>
         </div>
 
-        {/* 4 Difficulty Tabs */}
+        {/* Primary Board Switch: Mine / Champion Streak / Hall of Fame / Score */}
+        <WfSegment
+          size="sm"
+          value={boardTab}
+          onChange={setBoardTab}
+          className="mt-2.5"
+          options={[
+            { id: 'MINE', label: '我的' },
+            { id: 'VICTORY_LAP', label: '冠军连战' },
+            { id: 'HALL_OF_FAME', label: '名人堂' },
+            { id: 'ADVENTURE', label: '总分' },
+          ]}
+        />
+
+        {/* Difficulty Tabs */}
         <WfSegment
           size="sm"
           value={boardDiff}
           onChange={setBoardDiff}
-          className="mt-2.5"
+          className="mt-2"
           options={DIFFICULTY_TABS.map((t) => ({ id: t.id, label: t.label }))}
         />
 
-        {/* Sub-view Switch */}
-        <div className="mt-2 grid grid-cols-3 gap-1 border-b border-[var(--wf-border-card)] pb-2">
-          <button
-            type="button"
-            onClick={() => setBoardTab('VICTORY_LAP')}
-            className={`rounded-lg py-1 text-[11px] font-black transition ${
-              boardTab === 'VICTORY_LAP'
-                ? 'bg-[#ff9421]/15 text-[#d97706]'
-                : 'text-[var(--wf-ink-muted)]'
-            }`}
-          >
-            胜利圈连胜榜
-          </button>
-          <button
-            type="button"
-            onClick={() => setBoardTab('HALL_OF_FAME')}
-            className={`rounded-lg py-1 text-[11px] font-black transition ${
-              boardTab === 'HALL_OF_FAME'
-                ? 'bg-[#1fc3b3]/15 text-[#0f766e]'
-                : 'text-[var(--wf-ink-muted)]'
-            }`}
-          >
-            殿堂名人录 ({hofChampions.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setBoardTab('ADVENTURE')}
-            className={`rounded-lg py-1 text-[11px] font-black transition ${
-              boardTab === 'ADVENTURE'
-                ? 'bg-[#0284c7]/15 text-[#0284c7]'
-                : 'text-[var(--wf-ink-muted)]'
-            }`}
-          >
-            冒险总分榜
-          </button>
-        </div>
+        {/* Sticky My Best Anchor when viewing Server-Wide Tabs */}
+        {myRankBanner && (
+          <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-[#1fc3b3]/45 bg-[#1fc3b3]/10 px-2.5 py-1.5 text-[10.5px]">
+            <span className="font-black text-[#0f766e]">
+              ★ 我的最佳 #{myRankBanner.rank} · {myRankBanner.metric}
+            </span>
+            {myRankBanner.seed && (
+              <button
+                type="button"
+                onClick={() => flashCopy(myRankBanner.key, myRankBanner.seed!)}
+                className="inline-flex shrink-0 items-center gap-1 rounded bg-[var(--wf-bg-panel)] px-1.5 py-0.5 text-[9.5px] font-black text-[#0f766e] shadow-xs"
+              >
+                {copiedKey === myRankBanner.key ? (
+                  <Check className="h-2.5 w-2.5" />
+                ) : (
+                  <Copy className="h-2.5 w-2.5" />
+                )}
+                {copiedKey === myRankBanner.key ? '已复制' : '复制种子'}
+              </button>
+            )}
+          </div>
+        )}
 
-        {/* Sub-view 1: Victory Lap Streak Leaderboard */}
-        {boardTab === 'VICTORY_LAP' && (
-          <div className="mt-2">
-            {vlRanks.length === 0 ? (
-              <p className="py-4 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                该难度暂无胜利圈连胜记录，通关第12关后即可挑战冲榜！
+        {/* Tab 1: MINE (Personal History + Map Seed + Copy / Share) */}
+        {boardTab === 'MINE' && (
+          <div className="mt-2.5">
+            {!profile ? (
+              <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
+                登录后查看个人榜单
+              </p>
+            ) : myRecords.length === 0 ? (
+              <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
+                暂无个人记录
               </p>
             ) : (
-              <div className="divide-y divide-[var(--wf-border-card)]">
-                {vlRanks.slice(0, 20).map((entry, idx) => {
-                  const card = getCharacterCardById(entry.equippedCardId);
-                  const titleDef = getTitleById(entry.equippedTitleId);
-                  const badges = (entry.equippedBadgeIds ?? [])
-                    .map((id) => getHonorBadgeById(id))
-                    .filter((b): b is NonNullable<typeof b> => Boolean(b));
+              <div className="space-y-2">
+                {myRecords.slice(0, 20).map((entry, idx) => {
+                  const camp = getCampaignById(entry.campaignId);
+                  const dateTag = formatShortDate(entry.finishedAt);
+                  const shareText = buildRunShareText({
+                    difficulty: entry.difficulty ?? boardDiff,
+                    battleFormat: entry.battleFormat,
+                    campaignId: entry.campaignId,
+                    victory: entry.victory,
+                    score: entry.score,
+                    partySpeciesIds: entry.partySpeciesIds,
+                    seed: entry.seed,
+                  });
                   return (
                     <div
                       key={entry.id}
-                      className="flex items-center justify-between gap-2 py-2 first:pt-1 last:pb-0 text-xs"
+                      className="rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] p-2.5 text-xs"
                     >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span
-                          className={`wf-keep-white flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-black ${
-                            idx === 0
-                              ? 'bg-[#ff9421] text-white'
-                              : idx === 1
-                                ? 'bg-[#94a3b8] text-white'
-                                : idx === 2
-                                  ? 'bg-[#b45309] text-white'
-                                  : 'bg-[var(--wf-seg-bg)] !text-[var(--wf-ink-muted)]'
-                          }`}
-                        >
-                          {idx + 1}
-                        </span>
-                        <TrainerAvatar
-                          sprite={card.trainerSprite}
-                          alt={entry.nickname}
-                          variant="trainer"
-                          className="h-8 w-8 shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1">
-                            <span className="truncate font-black text-[var(--wf-ink)]">
-                              {entry.nickname}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <RankBadge rank={idx + 1} />
+                          <div className="flex min-w-0 flex-wrap items-center gap-1">
+                            <span className="rounded bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9.5px] font-black text-[var(--wf-ink)]">
+                              {entry.battleFormat === 'DOUBLES' ? '双打' : '单打'}
                             </span>
-                            {titleDef && (
-                              <span
-                                className={`rounded-full px-1.5 py-0.2 text-[8.5px] font-black ${
-                                  RARITY_STYLE_MAP[titleDef.rarity].pillClass
-                                }`}
-                              >
-                                {titleDef.nameZh}
+                            {entry.campaignId !== 'standard' && (
+                              <span className="rounded bg-[#0284c7]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#0284c7]">
+                                {camp.nameZh}
                               </span>
                             )}
-                            {badges.map((b) => (
-                              <span key={b.id} className="text-[11px]" title={b.nameZh}>
-                                {b.icon}
+                            {entry.victory && (
+                              <span className="rounded bg-[#f59e0b]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#d97706]">
+                                👑 通关
                               </span>
-                            ))}
-                          </div>
-                          <div className="mt-0.5 flex items-center gap-0.5">
-                            {entry.partySpeciesIds.slice(0, 6).map((sp, sIdx) => (
-                              <PokemonSprite
-                                key={`${entry.id}-${sp}-${sIdx}`}
-                                speciesId={sp}
-                                dexNum={getDexSpeciesById(sp)?.num || undefined}
-                                variant="gen5"
-                                className="h-5 w-5 object-contain"
-                              />
-                            ))}
+                            )}
+                            <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                              {entry.badges}徽章 · {entry.battlesWon}胜
+                            </span>
                           </div>
                         </div>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <div className="font-pixel-num text-sm font-black text-[#d97706]">
-                          {entry.bestStreak} 连胜
+                        <div className="shrink-0 text-right">
+                          <div className="font-pixel-num text-sm font-black text-[#14998c]">
+                            {entry.score.toLocaleString()}
+                          </div>
+                          {dateTag && (
+                            <div className="font-pixel-num text-[9px] font-bold text-[var(--wf-ink-muted)]">
+                              {dateTag}
+                            </div>
+                          )}
                         </div>
-                        <div className="font-pixel-num text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
-                          {entry.score.toLocaleString()} 分
-                        </div>
                       </div>
+                      <div className="mt-1.5 flex items-center justify-between gap-2">
+                        {renderSpriteStrip(entry.partySpeciesIds, `mine-${entry.id}`)}
+                      </div>
+                      {entry.seed && renderSeedBar(`mine-${entry.id}`, entry.seed, shareText)}
                     </div>
                   );
                 })}
@@ -962,25 +1255,131 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
           </div>
         )}
 
-        {/* Sub-view 2: Hall of Fame Champions Pool */}
-        {boardTab === 'HALL_OF_FAME' && (
-          <div className="mt-2">
-            {hofChampions.length === 0 ? (
-              <p className="py-4 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                该难度暂无现役名人堂冠军，成为首位通关录入者吧！
+        {/* Tab 2: VICTORY_LAP (冠军连战榜) */}
+        {boardTab === 'VICTORY_LAP' && (
+          <div className="mt-2.5">
+            {vlRanks.length === 0 ? (
+              <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
+                暂无连战记录
               </p>
             ) : (
-              <div className="divide-y divide-[var(--wf-border-card)]">
+              <div className="space-y-2">
+                {vlRanks.slice(0, 20).map((entry, idx) => {
+                  const isSelf = Boolean(profile?.id && entry.profileId === profile.id);
+                  const card = getCharacterCardById(entry.equippedCardId);
+                  const titleDef = getTitleById(entry.equippedTitleId);
+                  const badges = (entry.equippedBadgeIds ?? [])
+                    .map((id) => getHonorBadgeById(id))
+                    .filter((b): b is NonNullable<typeof b> => Boolean(b));
+                  const shareText = buildRunShareText({
+                    difficulty: entry.difficulty,
+                    battleFormat: entry.battleFormat,
+                    campaignId: entry.campaignId,
+                    score: entry.score,
+                    streak: entry.bestStreak,
+                    partySpeciesIds: entry.partySpeciesIds,
+                    seed: entry.seed,
+                  });
+                  return (
+                    <div
+                      key={entry.id}
+                      className={`rounded-xl border p-2 text-xs ${
+                        isSelf
+                          ? 'border-[#1fc3b3] bg-[#1fc3b3]/5'
+                          : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <RankBadge rank={idx + 1} />
+                          <TrainerAvatar
+                            sprite={card.trainerSprite}
+                            alt={entry.nickname}
+                            variant="trainer"
+                            className="h-8 w-8 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="truncate font-black text-[var(--wf-ink)]">
+                                {entry.nickname}
+                              </span>
+                              {titleDef && (
+                                <span
+                                  className={`rounded-full px-1.5 text-[8.5px] font-black ${
+                                    RARITY_STYLE_MAP[titleDef.rarity].pillClass
+                                  }`}
+                                >
+                                  {titleDef.nameZh}
+                                </span>
+                              )}
+                              {badges.map((b) => (
+                                <span key={b.id} className="text-[11px]" title={b.nameZh}>
+                                  {b.icon}
+                                </span>
+                              ))}
+                              {isSelf && (
+                                <span className="rounded bg-[#1fc3b3]/20 px-1 text-[9px] font-black text-[#0f766e]">
+                                  我
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-0.5">
+                              {renderSpriteStrip(entry.partySpeciesIds, `vl-${entry.id}`)}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <div className="font-pixel-num text-sm font-black text-[#d97706]">
+                            {entry.bestStreak}连胜
+                          </div>
+                          <div className="font-pixel-num text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                            {entry.score.toLocaleString()}
+                          </div>
+                        </div>
+                      </div>
+                      {isSelf && entry.seed && renderSeedBar(`vl-${entry.id}`, entry.seed, shareText)}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab 3: HALL_OF_FAME (名人堂) */}
+        {boardTab === 'HALL_OF_FAME' && (
+          <div className="mt-2.5">
+            {hofChampions.length === 0 ? (
+              <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
+                暂无冠军记录
+              </p>
+            ) : (
+              <div className="space-y-2">
                 {hofChampions.slice(0, 30).map((champ) => {
+                  const isSelf = Boolean(profile?.id && champ.profileId === profile.id);
                   const card = getCharacterCardById(champ.equippedCardId);
                   const titleDef = getTitleById(champ.equippedTitleId);
                   const badges = (champ.equippedBadgeIds ?? [])
                     .map((id) => getHonorBadgeById(id))
                     .filter((b): b is NonNullable<typeof b> => Boolean(b));
+                  const shareText = buildRunShareText({
+                    difficulty: champ.difficulty,
+                    battleFormat: champ.battleFormat,
+                    campaignId: champ.campaignId,
+                    victory: true,
+                    score: champ.score,
+                    streak: champ.bestStreak,
+                    partySpeciesIds: champ.partySpeciesIds,
+                    seed: champ.seed,
+                  });
                   return (
                     <div
                       key={champ.id}
-                      className="flex flex-col gap-1.5 py-2.5 first:pt-1 last:pb-0 text-xs"
+                      className={`rounded-xl border p-2 text-xs ${
+                        isSelf
+                          ? 'border-[#1fc3b3] bg-[#1fc3b3]/5'
+                          : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)]'
+                      }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-2">
@@ -997,7 +1396,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                               </span>
                               {titleDef && (
                                 <span
-                                  className={`rounded-full px-1.5 py-0.2 text-[8.5px] font-black ${
+                                  className={`rounded-full px-1.5 text-[8.5px] font-black ${
                                     RARITY_STYLE_MAP[titleDef.rarity].pillClass
                                   }`}
                                 >
@@ -1009,41 +1408,44 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                                   {b.icon}
                                 </span>
                               ))}
-                              {champ.profileId === profile?.id && (
-                                <span className="rounded bg-[#1fc3b3]/15 px-1 py-0.5 text-[9px] font-black text-[#0f766e]">
+                              {isSelf && (
+                                <span className="rounded bg-[#1fc3b3]/20 px-1 text-[9px] font-black text-[#0f766e]">
                                   我
                                 </span>
                               )}
                             </div>
-                            <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                              {getCampaignById(champ.campaignId).nameZh} ·{' '}
-                              {champ.battleFormat === 'DOUBLES' ? '双打' : '单打'} · 评分{' '}
-                              {champ.score.toLocaleString()}
+                            <div className="mt-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                              {champ.battleFormat === 'DOUBLES' ? '双打' : '单打'}
+                              {champ.campaignId !== 'standard'
+                                ? ` · ${getCampaignById(champ.campaignId).nameZh}`
+                                : ''}
+                              {` · ${champ.score.toLocaleString()}分`}
                             </div>
                           </div>
                         </div>
                         {champ.bestStreak > 0 && (
-                          <span className="font-pixel-num shrink-0 rounded-full bg-[#f59e0b]/15 px-2 py-0.5 text-[10.5px] font-black text-[#d97706]">
-                            最高 {champ.bestStreak} 胜
+                          <span className="font-pixel-num shrink-0 rounded-full bg-[#f59e0b]/15 px-2 py-0.5 text-[10px] font-black text-[#d97706]">
+                            {champ.bestStreak}连胜
                           </span>
                         )}
                       </div>
-                      <div className="grid grid-cols-6 gap-1">
+                      <div className="mt-1.5 grid grid-cols-6 gap-1">
                         {champ.partySpeciesIds.slice(0, 6).map((sp, sIdx) => (
                           <div
                             key={`${champ.id}-${sp}-${sIdx}`}
-                            className="flex h-9 items-center justify-center"
+                            className="flex h-8 items-center justify-center"
                           >
                             <PokemonSprite
                               speciesId={sp}
                               dexNum={getDexSpeciesById(sp)?.num || undefined}
                               shiny={Boolean(champ.partyShinyFlags?.[sIdx])}
                               variant="sky-gen9"
-                              className="h-8 w-8 object-contain"
+                              className="h-7 w-7 object-contain"
                             />
                           </div>
                         ))}
                       </div>
+                      {isSelf && champ.seed && renderSeedBar(`hof-${champ.id}`, champ.seed, shareText)}
                     </div>
                   );
                 })}
@@ -1052,9 +1454,9 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
           </div>
         )}
 
-        {/* Sub-view 3: Adventure Score Leaderboard */}
+        {/* Tab 4: ADVENTURE (总分榜) */}
         {boardTab === 'ADVENTURE' && (
-          <div className="mt-2">
+          <div className="mt-2.5">
             <div className="mb-2 flex justify-end">
               <select
                 value={lbCampaign}
@@ -1070,56 +1472,75 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
               </select>
             </div>
             {leaderboard.length === 0 ? (
-              <p className="py-3 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-                暂无上榜记录
+              <p className="py-5 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
+                暂无总分记录
               </p>
             ) : (
-              <div className="divide-y divide-[var(--wf-border-card)]">
-                {leaderboard.slice(0, 10).map((entry, idx) => {
+              <div className="space-y-2">
+                {leaderboard.slice(0, 20).map((entry, idx) => {
+                  const isSelf = Boolean(profile?.id && entry.profileId === profile.id);
+                  const card = getCharacterCardById(entry.equippedCardId);
                   const titleDef = getTitleById(entry.equippedTitleId);
+                  const shareText = buildRunShareText({
+                    difficulty: entry.difficulty ?? boardDiff,
+                    battleFormat: entry.battleFormat,
+                    campaignId: entry.campaignId,
+                    victory: entry.victory,
+                    score: entry.score,
+                    partySpeciesIds: entry.partySpeciesIds,
+                    seed: entry.seed,
+                  });
                   return (
                     <div
                       key={entry.id}
-                      className="flex items-center justify-between gap-2 py-2 first:pt-1 last:pb-0 text-xs"
+                      className={`rounded-xl border p-2 text-xs ${
+                        isSelf
+                          ? 'border-[#1fc3b3] bg-[#1fc3b3]/5'
+                          : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)]'
+                      }`}
                     >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span
-                          className={`wf-keep-white flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-black ${
-                            idx === 0
-                              ? 'bg-[#ff9421] text-white'
-                              : idx === 1
-                                ? 'bg-[#94a3b8] text-white'
-                                : idx === 2
-                                  ? 'bg-[#b45309] text-white'
-                                  : 'bg-[var(--wf-seg-bg)] !text-[var(--wf-ink-muted)]'
-                          }`}
-                        >
-                          {idx + 1}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1">
-                            <span className="truncate font-black text-[var(--wf-ink)]">
-                              {entry.nickname} {entry.victory ? '👑' : ''}
-                            </span>
-                            {titleDef && (
-                              <span
-                                className={`rounded-full px-1.5 py-0.2 text-[8.5px] font-black ${
-                                  RARITY_STYLE_MAP[titleDef.rarity].pillClass
-                                }`}
-                              >
-                                {titleDef.nameZh}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <RankBadge rank={idx + 1} />
+                          <TrainerAvatar
+                            sprite={card.trainerSprite}
+                            alt={entry.nickname}
+                            variant="trainer"
+                            className="h-7 w-7 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="truncate font-black text-[var(--wf-ink)]">
+                                {entry.nickname} {entry.victory ? '👑' : ''}
                               </span>
-                            )}
-                          </div>
-                          <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                            {getCampaignById(entry.campaignId).nameZh} · {entry.badges} 徽章 ·{' '}
-                            {entry.battlesWon} 胜
+                              {titleDef && (
+                                <span
+                                  className={`rounded-full px-1.5 text-[8.5px] font-black ${
+                                    RARITY_STYLE_MAP[titleDef.rarity].pillClass
+                                  }`}
+                                >
+                                  {titleDef.nameZh}
+                                </span>
+                              )}
+                              {isSelf && (
+                                <span className="rounded bg-[#1fc3b3]/20 px-1 text-[9px] font-black text-[#0f766e]">
+                                  我
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                              {renderSpriteStrip(entry.partySpeciesIds, `adv-${entry.id}`)}
+                              <span className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                                {entry.badges}徽章·{entry.battlesWon}胜
+                              </span>
+                            </div>
                           </div>
                         </div>
+                        <span className="font-pixel-num shrink-0 text-sm font-black text-[#14998c]">
+                          {entry.score.toLocaleString()}
+                        </span>
                       </div>
-                      <span className="font-pixel-num shrink-0 text-sm font-black text-[#14998c]">
-                        {entry.score}
-                      </span>
+                      {isSelf && entry.seed && renderSeedBar(`adv-${entry.id}`, entry.seed, shareText)}
                     </div>
                   );
                 })}
@@ -1129,133 +1550,14 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
         )}
       </section>
 
-      {/* Character Card Collection Gallery (Option A: Equal Horizontal Light Playstyles, ZERO Supplies Cost!) */}
-      <section className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-black tracking-wide text-[var(--wf-ink)]">
-            角色卡流派 ({unlockedCardSet.size}/{CHARACTER_CARDS.length})
-          </h3>
-          <span className="text-[10px] font-bold text-[#14998c]">
-            世代制霸 {countClearedOrthodoxGenerations(profile?.clearedGenerations)}/9 · 成就/金币解锁
-          </span>
-        </div>
-
+      {/* Compact Cloud Save Action Bar */}
+      <section className="wf-panel p-2.5">
         <div className="grid grid-cols-2 gap-2">
-          {CHARACTER_CARDS.map((card) => {
-            const isUnlocked = unlockedCardSet.has(card.id);
-            const isEquipped = profile?.equippedCardId === card.id;
-            const readyByAch = profile ? canUnlockCardByAchievement(card, profile) : false;
-            const canBuyGold =
-              profile &&
-              card.unlockType === 'milestone_or_gold' &&
-              (profile.money ?? 0) >= (card.unlockCostMoney ?? 0);
-
-            return (
-              <div
-                key={card.id}
-                className={`wf-panel flex flex-col justify-between p-2.5 ${
-                  isEquipped
-                    ? '!border-[#1fc3b3] ring-1 ring-[#1fc3b3]/35'
-                    : isUnlocked
-                      ? ''
-                      : 'opacity-90'
-                }`}
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <TrainerAvatar
-                      sprite={card.trainerSprite}
-                      alt={card.nameZh}
-                      variant="trainer"
-                      className={`h-13 w-13 ${isUnlocked ? '' : 'opacity-55 grayscale'}`}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1">
-                        <span className="truncate text-xs font-black text-[var(--wf-ink)]">
-                          {card.nameZh}
-                        </span>
-                        <span className="shrink-0 rounded bg-[var(--wf-seg-bg)] px-1 py-0.2 text-[8.5px] font-bold text-[var(--wf-ink-muted)]">
-                          {card.regionZh}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 inline-block rounded bg-[#1fc3b3]/15 px-1.5 py-0.2 text-[9px] font-black text-[#0f766e]">
-                        {card.passiveTagZh}
-                      </div>
-                    </div>
-                  </div>
-
-                  <p className="mt-2 text-[10px] font-medium leading-snug text-[var(--wf-ink-muted)]">
-                    {card.passiveDescZh}
-                  </p>
-                  {!isUnlocked && (
-                    <p className="mt-1 text-[9.5px] font-bold text-[#d97706]">
-                      {card.unlockConditionZh}
-                    </p>
-                  )}
-                </div>
-
-                <div className="mt-2.5">
-                  {!profile ? (
-                    <div className="py-1.5 text-center text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                      需登录
-                    </div>
-                  ) : isEquipped ? (
-                    <div className="rounded-lg bg-[#1fc3b3]/15 py-1.5 text-center text-[11px] font-black text-[var(--wf-mint-dark)]">
-                      ✓ 已装备
-                    </div>
-                  ) : isUnlocked ? (
-                    <button
-                      type="button"
-                      disabled={busyCardId === card.id}
-                      onClick={() => handleEquipCard(card.id)}
-                      className="wf-btn wf-btn-cyan h-8 w-full !rounded-lg text-[11px]"
-                    >
-                      装备
-                    </button>
-                  ) : readyByAch ? (
-                    <button
-                      type="button"
-                      disabled={busyCardId === card.id}
-                      onClick={() => handleUnlockCard(card.id)}
-                      className="wf-btn wf-btn-gold h-8 w-full gap-1 !rounded-lg text-[11px]"
-                    >
-                      <Sparkles className="h-3 w-3" />
-                      成就免费解锁
-                    </button>
-                  ) : card.unlockType === 'milestone_or_gold' ? (
-                    <button
-                      type="button"
-                      disabled={!canBuyGold || busyCardId === card.id}
-                      onClick={() => handleUnlockCard(card.id)}
-                      className={`wf-btn h-8 w-full gap-1 !rounded-lg text-[11px] ${
-                        canBuyGold ? 'wf-btn-gold' : 'wf-btn-slate'
-                      }`}
-                    >
-                      <Lock className="h-3 w-3" />
-                      ₽{(card.unlockCostMoney ?? 0).toLocaleString()} 解锁
-                    </button>
-                  ) : (
-                    <div className="rounded-lg bg-[var(--wf-seg-bg)] py-1.5 text-center text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                      <Lock className="mr-0.5 inline h-3 w-3" />
-                      成就专属
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Cloud Save Export / Import */}
-      <section className="wf-panel p-3.5">
-        <h3 className="text-xs font-black text-[var(--wf-ink-muted)]">云存档</h3>
-        <div className="mt-2.5 grid grid-cols-2 gap-2">
           <button
             type="button"
             disabled={!profile}
             onClick={handleExportSave}
-            className="wf-btn wf-btn-slate h-10 gap-1.5 text-xs"
+            className="wf-btn wf-btn-slate h-9 gap-1.5 text-xs"
           >
             <Download className="h-3.5 w-3.5" />
             导出存档
@@ -1263,7 +1565,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="wf-btn wf-btn-cyan h-10 gap-1.5 text-xs"
+            className="wf-btn wf-btn-cyan h-9 gap-1.5 text-xs"
           >
             <Upload className="h-3.5 w-3.5" />
             导入恢复
@@ -1281,7 +1583,7 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
           />
         </div>
         {importMsg && (
-          <p className="mt-2 text-center text-xs font-black text-[#14998c]">{importMsg}</p>
+          <p className="mt-1.5 text-center text-[11px] font-black text-[#14998c]">{importMsg}</p>
         )}
       </section>
     </div>

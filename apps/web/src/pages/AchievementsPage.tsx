@@ -27,7 +27,7 @@ const CATEGORY_TABS: Array<{ id: 'ALL' | QuestCategory; label: string }> = [
 const CATEGORY_LABEL_ZH: Record<QuestCategory, string> = {
   ADVENTURE: '冒险征程',
   CHALLENGE: '极限挑战',
-  HALL_OF_FAME: '殿堂胜利圈',
+  HALL_OF_FAME: '冠军连战',
   COLLECTION: '原野收藏',
 };
 

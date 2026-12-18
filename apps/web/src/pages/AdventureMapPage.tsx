@@ -2902,7 +2902,7 @@ export function AdventureMapPage({
             )}
             <h2 className="mt-1.5 text-lg font-black text-[var(--wf-ink)]">
               {vlSettlement
-                ? `胜利圈终局 · ${vlSettlement.totalWins} 连胜！`
+                ? `冠军连战终局 · ${vlSettlement.totalWins} 连胜！`
                 : isWin
                   ? '荣登名人堂！'
                   : '冒险结算'}
@@ -2970,7 +2970,7 @@ export function AdventureMapPage({
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1 text-xs font-black text-[#d97706]">
                   <Flame className="h-3.5 w-3.5" />
-                  胜利圈战果（{diffZhMap[vlSettlement.difficulty] ?? '标准'}榜）
+                  冠军连战战果（{diffZhMap[vlSettlement.difficulty] ?? '标准'}榜）
                 </span>
                 {vlSettlement.isNewPersonalBest && vlSettlement.totalWins > 0 && (
                   <span className="wf-keep-white rounded-full bg-[#f59e0b] px-2 py-0.5 text-[10px] font-black text-white">
@@ -2986,13 +2986,13 @@ export function AdventureMapPage({
                   </div>
                 </div>
                 <div className="px-1">
-                  <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">胜利圈金币</div>
+                  <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">连战金币</div>
                   <div className="font-pixel-num text-sm font-black text-[#0f9d8e]">
                     +₽{vlSettlement.hubMoneyAwarded.toLocaleString()}
                   </div>
                 </div>
                 <div className="px-1">
-                  <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">胜利圈建材</div>
+                  <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">连战建材</div>
                   <div className="font-pixel-num text-sm font-black text-[#0284c7]">
                     +{vlSettlement.buildingSuppliesAwarded + vlSettlement.milestoneSuppliesAwarded}
                   </div>
@@ -3176,7 +3176,7 @@ export function AdventureMapPage({
               onClick={handleStartVictoryLap}
               className="wf-btn wf-btn-gold h-11 w-full text-sm disabled:opacity-50"
             >
-              🏆 开启胜利圈（连战全服真实冠军）
+              🏆 开启冠军连战（连战全服真实冠军）
             </button>
           )}
           <div className="grid grid-cols-2 gap-2">
@@ -4639,7 +4639,7 @@ export function AdventureMapPage({
   // 6. Active Run -> Authentic 5-Layer Bright Tactile Adventure Path Map
   const stageLabel =
     (run.victoryLapCount ?? 0) > 0
-      ? `胜利圈 #${run.victoryLapCount}`
+      ? `冠军连战 #${run.victoryLapCount}`
       : run.stage < 8
         ? `道馆 ${run.stage + 1}/8`
         : run.stage < 12

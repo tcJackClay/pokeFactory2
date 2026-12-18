@@ -513,6 +513,28 @@ export class ProfileStore {
     return filtered.slice(0, 30);
   }
 
+  getProfileLeaderboard(
+    profileId: string,
+    difficulty?: VictoryLapDifficulty,
+    campaignId?: CampaignId,
+    limit = 30
+  ): LeaderboardEntry[] {
+    const rows = campaignId
+      ? this.db
+          .prepare('SELECT payload FROM leaderboard WHERE campaign_id = ? ORDER BY score DESC, finished_at DESC')
+          .all(campaignId)
+      : this.db
+          .prepare('SELECT payload FROM leaderboard ORDER BY score DESC, finished_at DESC')
+          .all();
+    const parsed = rows
+      .map((r) => (typeof r.payload === 'string' ? (JSON.parse(r.payload) as LeaderboardEntry) : null))
+      .filter((x): x is LeaderboardEntry => Boolean(x && x.profileId === profileId));
+    const filtered = difficulty
+      ? parsed.filter((x) => (x.difficulty ?? 'AVERAGE') === difficulty)
+      : parsed;
+    return filtered.slice(0, limit);
+  }
+
   /**
    * Records a real player's Stage 12 Hall of Fame champion team snapshot.
    * Enforces:
@@ -762,6 +784,7 @@ export class ProfileStore {
         difficulty: c.difficulty,
         battleFormat: c.battleFormat,
         campaignId: c.campaignId,
+        seed: c.seed,
         score: c.score,
         bestStreak: c.bestStreak,
         partySpeciesIds: c.partySpeciesIds,

@@ -1202,15 +1202,15 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
     progress: (profile) => makeProgress(profile?.completedQuests.includes('orre_style') ? 1 : 0, 1),
   },
 
-  // ==================== 3. HALL_OF_FAME (殿堂与胜利圈 · 24 items) ====================
+  // ==================== 3. HALL_OF_FAME (殿堂与冠军连战 · 24 items) ====================
   // 6 Real-Player Victory Lap Achievements
   {
     def: defBase({
       id: 'vl_first_win',
       nameZh: '殿堂首胜',
-      descriptionZh: '在真实玩家胜利圈中击败首位名人堂冠军对手。',
+      descriptionZh: '在真实玩家冠军连战中击败首位名人堂冠军对手。',
       category: 'HALL_OF_FAME',
-      displayGroup: '胜利圈殿堂',
+      displayGroup: '冠军连战',
       rarity: 'common',
       money: 2500,
       supplies: 5,
@@ -1228,9 +1228,9 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
     def: defBase({
       id: 'vl_streak_5',
       nameZh: '五连斩王者',
-      descriptionZh: '在真实玩家胜利圈达成单次 5 连胜。',
+      descriptionZh: '在真实玩家冠军连战达成单次 5 连胜。',
       category: 'HALL_OF_FAME',
-      displayGroup: '胜利圈殿堂',
+      displayGroup: '冠军连战',
       rarity: 'rare',
       money: 6000,
       supplies: 12,
@@ -1251,9 +1251,9 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
     def: defBase({
       id: 'vl_streak_10',
       nameZh: '十连胜战神',
-      descriptionZh: '在真实玩家胜利圈达成单次 10 连胜。',
+      descriptionZh: '在真实玩家冠军连战达成单次 10 连胜。',
       category: 'HALL_OF_FAME',
-      displayGroup: '胜利圈殿堂',
+      displayGroup: '冠军连战',
       rarity: 'epic',
       money: 12000,
       supplies: 20,
@@ -1273,9 +1273,9 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
     def: defBase({
       id: 'vl_streak_15',
       nameZh: '不败神话',
-      descriptionZh: '在真实玩家胜利圈达成 15 连胜，踏入极限耐力殿堂。',
+      descriptionZh: '在真实玩家冠军连战达成 15 连胜，踏入极限耐力殿堂。',
       category: 'HALL_OF_FAME',
-      displayGroup: '胜利圈殿堂',
+      displayGroup: '冠军连战',
       rarity: 'legendary',
       money: 25000,
       supplies: 35,
@@ -1295,9 +1295,9 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
     def: defBase({
       id: 'vl_self_mirror',
       nameZh: '超越昨日之我',
-      descriptionZh: '在胜利圈击败时空镜像「曾经的自己」。',
+      descriptionZh: '在冠军连战击败时空镜像「曾经的自己」。',
       category: 'HALL_OF_FAME',
-      displayGroup: '胜利圈殿堂',
+      displayGroup: '冠军连战',
       rarity: 'epic',
       money: 6000,
       supplies: 10,
@@ -1315,9 +1315,9 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
     def: defBase({
       id: 'vl_brutal_5',
       nameZh: '残酷殿堂五连胜',
-      descriptionZh: '在残酷难度的胜利圈中达成单次 5 连胜。',
+      descriptionZh: '在残酷难度的冠军连战中达成单次 5 连胜。',
       category: 'HALL_OF_FAME',
-      displayGroup: '胜利圈殿堂',
+      displayGroup: '冠军连战',
       rarity: 'legendary',
       money: 15000,
       supplies: 25,

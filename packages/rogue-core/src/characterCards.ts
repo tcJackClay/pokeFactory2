@@ -164,7 +164,7 @@ export const CHARACTER_CARDS: CharacterCardDefinition[] = [
     unlockCostSupplies: 0,
     unlockType: 'achievement',
     unlockAchievementId: 'vl_streak_5',
-    unlockConditionZh: '成就专属：胜利圈达成 5 连胜解锁',
+    unlockConditionZh: '成就专属：冠军连战达成 5 连胜解锁',
     passiveTagZh: '白银威压',
     passiveDescZh: '每局开局自带力量强化 ×1 与特攻强化 ×1（战中随时爆发）。',
     startBattleBoosters: { 'x-attack': 1, 'x-sp-atk': 1 },

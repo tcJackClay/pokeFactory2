@@ -34,6 +34,8 @@ export interface LeaderboardEntry {
   equippedBadgeIds?: string[];
   campaignId: CampaignId;
   difficulty?: VictoryLapDifficulty;
+  battleFormat?: BattleFormat;
+  seed?: string;
   victory: boolean;
   badges: number;
   battlesWon: number;
@@ -54,6 +56,7 @@ export interface HallOfFameChampion {
   difficulty: VictoryLapDifficulty;
   battleFormat: BattleFormat;
   campaignId: CampaignId;
+  seed?: string;
   score: number;
   bestStreak: number;
   party: RogueMonInstance[];
@@ -75,6 +78,7 @@ export interface HallOfFameChampionSummary {
   difficulty: VictoryLapDifficulty;
   battleFormat: BattleFormat;
   campaignId: CampaignId;
+  seed?: string;
   score: number;
   bestStreak: number;
   partySpeciesIds: string[];
@@ -95,6 +99,7 @@ export interface VictoryLapRankEntry {
   difficulty: VictoryLapDifficulty;
   battleFormat: BattleFormat;
   campaignId: CampaignId;
+  seed?: string;
   bestStreak: number;
   score: number;
   partySpeciesIds: string[];
