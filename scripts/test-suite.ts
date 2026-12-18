@@ -908,9 +908,10 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
     assert.equal(TOWN_STYLES_CATALOG.find((s) => s.id === 'wooden')?.price, 0);
     assert.ok((TOWN_STYLES_CATALOG.find((s) => s.id === 'champion_hall')?.price ?? 0) >= 30000);
 
-    // Progression gates: Daycare immediate 2-partner, ZERO Hub Start Charms (Decision #3), 3 Safari upgrades
+    // Progression gates: Authentic GBA 1-starter in Singles (even with daycare), 2-starter ONLY in Doubles
     assert.equal(getMaxStartPartners([], []), 1);
-    assert.equal(getMaxStartPartners(['daycare'], []), 2);
+    assert.equal(getMaxStartPartners(['daycare'], [], 'SINGLES'), 1);
+    assert.equal(getMaxStartPartners(['daycare'], [], 'DOUBLES'), 2);
     assert.equal(getMaxStartCharms([]), 0);
     assert.equal(getMaxStartCharms(['frontier_gimmick_mega']), 0);
     assert.equal(getSafariMaxRoamers([]), 5);
@@ -1009,7 +1010,7 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
     );
 
     // All curated achievements have positive gold rewards and valid 4-category taxonomy
-    assert.equal(ACHIEVEMENTS_CATALOG.length, 93);
+    assert.equal(ACHIEVEMENTS_CATALOG.length, 94);
     for (const q of ACHIEVEMENTS_CATALOG) {
       assert.ok(computeQuestRewards(q).money > 0, `Achievement ${q.id} must grant Gold`);
     }
@@ -2957,6 +2958,61 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     });
     assert.ok(pureFireRes.some((n) => n.questId === 'fire_master'));
     assert.ok(pureFireRes.some((n) => n.questId === 'monotype_any'));
+
+    // 7. Full-Shiny Hall of Fame clear (full_shiny_clear)
+    const mkShinyTeam = (count: number, allShiny: boolean) =>
+      Array.from({ length: count }, (_, idx) => ({
+        ...createRogueMon({ speciesId: 'pikachu', level: 100 }),
+        shiny: allShiny || idx < count - 1,
+      }));
+    assert.equal(
+      evaluateQuestUnlocks(
+        ACHIEVEMENTS_CATALOG,
+        new Set(),
+        'ENTER_HALL_OF_FAME',
+        makeBaseRun({ party: mkShinyTeam(6, false) }),
+        { profile }
+      ).some((n) => n.questId === 'full_shiny_clear'),
+      false,
+      'full_shiny_clear must reject team with a non-shiny member'
+    );
+    assert.equal(
+      evaluateQuestUnlocks(
+        ACHIEVEMENTS_CATALOG,
+        new Set(),
+        'ENTER_HALL_OF_FAME',
+        makeBaseRun({ party: mkShinyTeam(5, true) }),
+        { profile }
+      ).some((n) => n.questId === 'full_shiny_clear'),
+      false,
+      'full_shiny_clear must require full 6-mon party in standard mode'
+    );
+    assert.equal(
+      evaluateQuestUnlocks(
+        ACHIEVEMENTS_CATALOG,
+        new Set(),
+        'ENTER_HALL_OF_FAME',
+        makeBaseRun({ party: mkShinyTeam(6, true) }),
+        { profile }
+      ).some((n) => n.questId === 'full_shiny_clear'),
+      true,
+      'full_shiny_clear must unlock when clearing with 6 shiny mons'
+    );
+    assert.equal(
+      evaluateQuestUnlocks(
+        ACHIEVEMENTS_CATALOG,
+        new Set(),
+        'ENTER_HALL_OF_FAME',
+        makeBaseRun({
+          campaignId: 'low_bst',
+          activeCurses: ['curse_party_limit', 'curse_party_limit'],
+          party: mkShinyTeam(4, true),
+        }),
+        { profile }
+      ).some((n) => n.questId === 'full_shiny_clear'),
+      true,
+      'full_shiny_clear must also unlock in 4-mon Monster Hunter mode with 4 shiny mons'
+    );
 
     store.close();
   });

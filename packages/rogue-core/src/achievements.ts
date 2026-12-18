@@ -16,6 +16,7 @@ import {
   ORTHODOX_GENERATION_IDS,
   resolveGenerationByVariantKey,
 } from './generations.js';
+import { getMaxPartySize } from './charms.js';
 import { TOWN_DISTRICTS_CATALOG } from './hubUpgrades.js';
 
 export type QuestTriggerEvent =
@@ -1599,6 +1600,35 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
     events: ['SHINY_CAUGHT', 'SAFARI_CATCH', 'MISC_UPDATE'],
     check: (_ev, _run, ctx) => (ctx.profile?.shinySafariSpeciesIds?.length ?? 0) >= 5,
     progress: (profile) => makeProgress(profile?.shinySafariSpeciesIds?.length ?? 0, 5, '种'),
+  },
+  {
+    def: defBase({
+      id: 'full_shiny_clear',
+      nameZh: '闪亮闪亮',
+      descriptionZh: '通关进入殿堂时，当前模式满编队伍（常规 6 只 / 限编至少 4 只）全部为闪光宝可梦。',
+      category: 'COLLECTION',
+      displayGroup: '闪光狩猎',
+      rarity: 'legendary',
+      money: 15000,
+      supplies: 20,
+      progressTarget: 6,
+    }),
+    money: 15000,
+    supplies: 20,
+    events: ['ENTER_HALL_OF_FAME'],
+    check: (ev, run) => {
+      if (ev !== 'ENTER_HALL_OF_FAME') return false;
+      const requiredSize = Math.max(4, getMaxPartySize(run.activeCurses));
+      return run.party.length >= requiredSize && run.party.every((m) => Boolean(m.shiny));
+    },
+    progress: (profile, run) => {
+      const target = Math.max(4, getMaxPartySize(run?.activeCurses));
+      if (profile?.completedQuests.includes('full_shiny_clear')) {
+        return makeProgress(target, target, '只');
+      }
+      const shinyCount = run?.party?.filter((m) => Boolean(m.shiny)).length ?? 0;
+      return makeProgress(Math.min(shinyCount, target), target, '只');
+    },
   },
   {
     def: defBase({
