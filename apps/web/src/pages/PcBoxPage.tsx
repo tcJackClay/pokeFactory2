@@ -7,6 +7,7 @@ import { ItemSprite } from '../components/ItemSprite';
 import { PartnerCultivationSheet } from '../components/PartnerCultivationSheet';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
+import { UniqueBadge } from '../components/UniqueBadge';
 import { WfBanner, WfSearchInput, WfSegment } from '../components/WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { getIvTotal } from '../utils/pokemonStats';
@@ -198,6 +199,9 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                 </div>
                 <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
                   {mon.shiny && <ShinyIcon className="h-3.5 w-3.5" pulse />}
+                  {(mon.uniqueMeta || mon.isUniqueVariant) && (
+                    <UniqueBadge rarity={mon.uniqueMeta?.rarity ?? 'EXOTIC'} compact />
+                  )}
                   {isStarter && (
                     <span className="wf-keep-white rounded bg-[#1fc3b3] px-1 text-[8px] font-black text-white">
                       搭档

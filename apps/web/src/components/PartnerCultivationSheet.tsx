@@ -26,6 +26,7 @@ import { MoveOptionRow } from './MoveOptionRow';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { TypeBadge } from './TypeBadge';
+import { UniqueBadge } from './UniqueBadge';
 import { NoticeBar, WfEmptyState, WfModal, WfSearchInput, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
@@ -40,7 +41,7 @@ interface LegalDojoMove {
   category: 'Physical' | 'Special' | 'Status';
   power: number;
   price: number;
-  source: 'owned_tm' | 'level' | 'tm' | 'egg' | 'tutor';
+  source: 'unique' | 'owned_tm' | 'level' | 'tm' | 'egg' | 'tutor';
   requiresDojo: boolean;
 }
 
@@ -545,8 +546,13 @@ export function PartnerCultivationSheet({
                 <ItemSprite itemKey={activeMon.pokeball || 'poke-ball'} className="h-4 w-4 shrink-0" />
                 <h3 className="inline-flex min-w-0 items-center gap-1 truncate text-base font-black text-[var(--wf-ink)]">
                   {activeMon.shiny && <ShinyIcon className="h-4 w-4 shrink-0" pulse />}
-                  <span className="truncate">{getSpeciesZh(activeMon.speciesId, activeMon.name)}</span>
+                  <span className="truncate">
+                    {activeMon.uniqueMeta?.titleZh || getSpeciesZh(activeMon.speciesId, activeMon.name)}
+                  </span>
                 </h3>
+                {(activeMon.uniqueMeta || activeMon.isUniqueVariant) && (
+                  <UniqueBadge rarity={activeMon.uniqueMeta?.rarity ?? 'EXOTIC'} compact />
+                )}
                 {activeMon.dexNum > 0 && (
                   <span className="font-pixel-num shrink-0 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
                     #{String(activeMon.dexNum).padStart(3, '0')}
@@ -1081,7 +1087,9 @@ export function PartnerCultivationSheet({
                     const lockedByDojo = mv.requiresDojo && !hasDojo;
                     const canAfford = mv.price === 0 || profile.money >= mv.price;
                     const badgeLabel =
-                      mv.source === 'owned_tm'
+                      mv.source === 'unique'
+                        ? '✦独特'
+                        : mv.source === 'owned_tm'
                         ? '永久TM'
                         : mv.source === 'egg'
                           ? '蛋招'

@@ -48,8 +48,11 @@ import {
   pickLabAdoptionPair,
   refreshPendingEvolutions,
   resolveHeldItemFormSpecies,
+  rollUniqueLabOffers,
+  sanitizeUniqueMeta,
   syncHeldItemFormOnMon,
   syncKeldeoResoluteForm,
+  tickUniqueLabOffersAfterRun,
 } from '@rogue/battle-adapter';
 import {
   ACHIEVEMENTS_CATALOG,
@@ -117,6 +120,9 @@ import {
   getTmOrTrMeta,
   getTownDistrictStatus,
   getTownDistrictById,
+  getUniqueLabMaxLocked,
+  getUniqueLabSlotCount,
+  getUniqueLabUnlockedRarities,
   getUnlockedGimmicks,
   getWildCaptureBonusMult,
   getWildCountCharmDelta,
@@ -163,6 +169,7 @@ import {
   TOWN_MINT_PRICE,
   TOWN_PRERUN_SUPPLIES_CATALOG,
   TOWN_STYLES_CATALOG,
+  UNIQUE_LAB_REFRESH_COST,
   UNIQUE_LAB_SIGNALS_CATALOG,
   normalizeVictoryLapDifficulty,
   resolveGenerationByVariantKey,
@@ -180,6 +187,7 @@ import {
   type BattleReportRequest,
   type BattleSimWagerPreview,
   type DifficultyPreset,
+  type DynamicUniqueOffer,
   type CampaignId,
   type CatchingContestData,
   type CompleteNodeRequest,
@@ -221,6 +229,7 @@ import {
   type ToggleEvoPromptRequest,
   type StartRunRequest,
   type StatBlock,
+  type UniqueMonMeta,
   type TownDistrictId,
   type TownPreRunSupplyId,
   type TownStyleId,
@@ -334,8 +343,10 @@ function sumIvs(ivs: RogueMonInstance['ivs']): number {
 function recordSafariIndividual(
   profile: PlayerProfile,
   mon: RogueMonInstance,
-  opts?: { isUniqueVariant?: boolean; customMoveIds?: string[]; skipDevolve?: boolean }
+  opts?: { isUniqueVariant?: boolean; uniqueMeta?: UniqueMonMeta; customMoveIds?: string[]; skipDevolve?: boolean }
 ): { replaced: boolean; savedRecord: SafariMonRecord; devolvedFrom?: string } {
+  const effectiveUniqueMeta = opts?.uniqueMeta ?? mon.uniqueMeta;
+  const effectiveIsUnique = Boolean(opts?.isUniqueVariant || effectiveUniqueMeta);
   // Always keep original caught species registered in Pokédex
   if (!profile.safariSpeciesIds.includes(mon.speciesId)) {
     profile.safariSpeciesIds.unshift(mon.speciesId);
@@ -346,10 +357,10 @@ function recordSafariIndividual(
   let targetSpeciesId = mon.speciesId;
   let targetDexNum = mon.dexNum;
   let targetName = mon.name;
-  let targetAbility = mon.ability;
+  let targetAbility = effectiveUniqueMeta?.exoticAbility || mon.ability;
   let devolvedFrom: string | undefined;
 
-  if (!opts?.skipDevolve && !opts?.isUniqueVariant && !isLegend) {
+  if (!opts?.skipDevolve && !effectiveIsUnique && !isLegend) {
     const baseEggId = getBaseEggSpeciesId(mon.speciesId);
     if (baseEggId !== mon.speciesId) {
       const baseDex = getDexSpeciesById(baseEggId);
@@ -360,7 +371,7 @@ function recordSafariIndividual(
         targetDexNum = baseDex.num;
         targetName = baseDex.name;
         // Preserve matching ability slot (0 / 1 / H) across devolution
-        if (!opts?.isUniqueVariant && origDex) {
+        if (!effectiveIsUnique && origDex) {
           const origSlot = (['0', '1', 'H', 'S'] as const).find(
             (k) => origDex.abilities[k] && origDex.abilities[k] === mon.ability
           );
@@ -385,6 +396,12 @@ function recordSafariIndividual(
   }
 
   const list: SafariMonRecord[] = Array.isArray(profile.safariMons) ? [...profile.safariMons] : [];
+  const mergedCustomMoves =
+    opts?.customMoveIds && opts.customMoveIds.length > 0
+      ? [...opts.customMoveIds].slice(0, 4)
+      : effectiveUniqueMeta && effectiveUniqueMeta.exoticMoveIds.length > 0
+        ? Array.from(new Set([...effectiveUniqueMeta.exoticMoveIds, ...mon.moves.map((m) => m.id)])).slice(0, 4)
+        : undefined;
   const nextRec: SafariMonRecord = {
     uid: mon.uid || `saf_${crypto.randomBytes(4).toString('hex')}`,
     speciesId: targetSpeciesId,
@@ -396,9 +413,10 @@ function recordSafariIndividual(
     shiny: Boolean(mon.shiny),
     pokeball: mon.pokeball || 'poke-ball',
     isLegendary: isLegend,
-    ...(opts?.isUniqueVariant ? { isUniqueVariant: true } : {}),
-    ...(opts?.customMoveIds && opts.customMoveIds.length > 0
-      ? { customMoveIds: [...opts.customMoveIds].slice(0, 4) }
+    ...(effectiveIsUnique ? { isUniqueVariant: true } : {}),
+    ...(effectiveUniqueMeta ? { uniqueMeta: effectiveUniqueMeta } : {}),
+    ...(mergedCustomMoves && mergedCustomMoves.length > 0
+      ? { customMoveIds: mergedCustomMoves }
       : {}),
     caughtAt: new Date().toISOString(),
   };
@@ -457,21 +475,44 @@ function pushToSafariWildPool(profile: PlayerProfile, mon: RogueMonInstance, bas
     (mon.shiny ? 24 : 0) +
     Math.floor(Math.max(0, (mon.level || 10) - 10) / 5) * 2;
 
-  const isUniqueHit = UNIQUE_LAB_SIGNALS_CATALOG.find(
-    (s) => s.speciesId === mon.speciesId && s.ability === mon.ability && mon.moves.some((m) => m.id === s.signatureMoveId)
-  );
+  const legacyUniqueHit = !mon.uniqueMeta
+    ? UNIQUE_LAB_SIGNALS_CATALOG.find(
+        (s) => s.speciesId === mon.speciesId && s.ability === mon.ability && mon.moves.some((m) => m.id === s.signatureMoveId)
+      )
+    : undefined;
+  const resolvedUniqueMeta =
+    mon.uniqueMeta ??
+    (legacyUniqueHit
+      ? {
+          uniqueId: legacyUniqueHit.id,
+          rarity: 'EXOTIC' as const,
+          titleZh: legacyUniqueHit.nameZh,
+          exoticAbility: legacyUniqueHit.ability,
+          exoticMoveIds: [legacyUniqueHit.signatureMoveId, ...(legacyUniqueHit.extraMoveIds ?? [])],
+        }
+      : undefined);
+  const isUniqueEntry = Boolean(resolvedUniqueMeta);
+  const uniqueCustomMoves = resolvedUniqueMeta
+    ? Array.from(new Set([...resolvedUniqueMeta.exoticMoveIds, ...mon.moves.map((m) => m.id)])).slice(0, 4)
+    : undefined;
   const entry: SafariWildPoolEntry = {
     uid: `swp_${crypto.randomBytes(5).toString('hex')}`,
     speciesId: mon.speciesId,
     dexNum: mon.dexNum,
     name: mon.name,
     nature: mon.nature,
-    ability: mon.ability,
+    ability: resolvedUniqueMeta?.exoticAbility || mon.ability,
     ivs: { ...mon.ivs },
     shiny: Boolean(mon.shiny),
     isLegendary: isLegend,
-    ...(isUniqueHit ? { isUniqueVariant: true, customMoveIds: mon.moves.map((m) => m.id).slice(0, 4) } : {}),
-    priority: priority + (isUniqueHit ? 18 : 0),
+    ...(isUniqueEntry
+      ? {
+          isUniqueVariant: true,
+          uniqueMeta: resolvedUniqueMeta,
+          customMoveIds: uniqueCustomMoves,
+        }
+      : {}),
+    priority: priority + (isUniqueEntry ? 28 : 0),
     caughtAt: new Date().toISOString(),
   };
 
@@ -1116,16 +1157,16 @@ app.post<{ Params: { id: string }; Body: { speciesId: string; shiny?: boolean } 
       return reply.code(400).send({ error: '初始搭档仅限未进化的常规宝可梦' });
     }
 
-    // Server-authoritative shiny & species validation against cached pendingStarterOffer
-    let verifiedShiny = false;
+    // Server-authoritative shiny & species validation against cached pendingStarterOffer (strictly blocks bypass)
     const pendingOffer = profile.pendingStarterOffer;
-    if (pendingOffer && pendingOffer.starters.length > 0) {
-      const matched = pendingOffer.starters.find((s) => s.speciesId === sp.id);
-      if (!matched) {
-        return reply.code(400).send({ error: '请从当前生成的 3 只初始搭档中选择' });
-      }
-      verifiedShiny = Boolean(matched.shiny);
+    if (!pendingOffer || pendingOffer.starters.length === 0) {
+      return reply.code(400).send({ error: '请先打开三球盲盒抽取初始搭档后再领养' });
     }
+    const matched = pendingOffer.starters.find((s) => s.speciesId === sp.id);
+    if (!matched) {
+      return reply.code(400).send({ error: '请从当前生成的 3 只初始搭档中选择' });
+    }
+    const verifiedShiny = Boolean(matched.shiny);
 
     const starterMon = createRogueMon({
       speciesId: sp.id,
@@ -1320,6 +1361,14 @@ app.post<{ Params: { id: string }; Body: { upgradeId: HubUpgradeId } }>(
       }
     }
 
+    if (
+      def.id === 'town_lab_unique_mon' ||
+      def.id === 'town_lab_unique_epic' ||
+      def.id === 'town_lab_unique_exotic'
+    ) {
+      ensureProfileUniqueLabOffers(profile);
+    }
+
     evaluateHubMiscQuests(profile, 'TOWN_BUILD');
     store.saveProfile(profile);
     return { ok: true, profile, unlockedUpgrade: def };
@@ -1433,6 +1482,11 @@ app.post<{
     profile.money -= TOWN_MINT_PRICE;
     target.nature = nature;
   } else if (action === 'capsule') {
+    if (target.uniqueMeta?.exoticAbility) {
+      return reply.code(400).send({
+        error: `该独特宝可梦拥有跨物种特异特性「${target.uniqueMeta.exoticAbility}」，已锁定保护以防误洗`,
+      });
+    }
     const regulars = [dex.abilities?.['0'], dex.abilities?.['1']].filter(Boolean) as string[];
     const alt = regulars.find((ab) => ab !== target.ability);
     if (!alt) {
@@ -1444,6 +1498,11 @@ app.post<{
     profile.money -= TOWN_ABILITY_CAPSULE_PRICE;
     target.ability = alt;
   } else if (action === 'patch') {
+    if (target.uniqueMeta?.exoticAbility) {
+      return reply.code(400).send({
+        error: `该独特宝可梦拥有跨物种特异特性「${target.uniqueMeta.exoticAbility}」，已锁定保护以防误洗`,
+      });
+    }
     const hidden = dex.abilities?.['H'];
     if (!hidden) {
       return reply.code(400).send({ error: '该宝可梦没有隐藏特性（梦特）' });
@@ -1468,7 +1527,8 @@ function buildLegalDojoMoves(
   speciesId: string,
   hubUpgrades: HubUpgradeId[] | undefined,
   ownedTmIds: string[] = [],
-  startLevel = STARTER_MON_LEVEL
+  startLevel = STARTER_MON_LEVEL,
+  uniqueExoticMoveIds: string[] = []
 ): Array<{
   id: string;
   nameZh: string;
@@ -1476,7 +1536,7 @@ function buildLegalDojoMoves(
   category: 'Physical' | 'Special' | 'Status';
   power: number;
   price: number;
-  source: 'owned_tm' | 'level' | 'tm' | 'egg' | 'tutor';
+  source: 'unique' | 'owned_tm' | 'level' | 'tm' | 'egg' | 'tutor';
   requiresDojo: boolean;
 }> {
   const seen = new Set<string>();
@@ -1487,9 +1547,28 @@ function buildLegalDojoMoves(
     category: 'Physical' | 'Special' | 'Status';
     power: number;
     price: number;
-    source: 'owned_tm' | 'level' | 'tm' | 'egg' | 'tutor';
+    source: 'unique' | 'owned_tm' | 'level' | 'tm' | 'egg' | 'tutor';
     requiresDojo: boolean;
   }> = [];
+
+  // 0. Unique Lab Exotic Moves — ALWAYS free & permanently recallable!
+  for (const rawId of uniqueExoticMoveIds) {
+    const clean = rawId.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!clean || seen.has(clean)) continue;
+    const m = getDexMoveSummary(clean);
+    if (!m) continue;
+    seen.add(m.id);
+    out.push({
+      id: m.id,
+      nameZh: getMoveZh(m.id, m.name),
+      type: m.type,
+      category: m.category,
+      power: m.basePower,
+      price: 0,
+      source: 'unique',
+      requiresDojo: false,
+    });
+  }
 
   // 1. Owned Permanent Hub TMs — always FREE & usable without Dojo upgrade!
   const ownedSet = new Set(ownedTmIds ?? []);
@@ -1597,6 +1676,7 @@ function buildLegalDojoMoves(
   }
 
   const rankOf = (item: (typeof out)[number]) => {
+    if (item.source === 'unique') return -1;
     if (item.source === 'owned_tm') return 0;
     if (item.source === 'level' && item.price === 0) return 1;
     if (item.source === 'egg') return 2;
@@ -1640,7 +1720,13 @@ app.get<{ Params: { id: string; monUid: string } }>(
       hasDojo: hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner'),
       isCustomMoves: Boolean(target.customMoveIds && target.customMoveIds.length > 0),
       currentMoves: resolvePartnerCurrentMoves(target, startLevel),
-      moves: buildLegalDojoMoves(target.speciesId, profile.hubUpgrades, profile.hubBag?.tms, startLevel),
+      moves: buildLegalDojoMoves(
+        target.speciesId,
+        profile.hubUpgrades,
+        profile.hubBag?.tms,
+        startLevel,
+        target.uniqueMeta?.exoticMoveIds ?? []
+      ),
     };
   }
 );
@@ -1660,7 +1746,13 @@ app.post<{
   if (!slot) return reply.code(400).send({ error: '无效的招式' });
 
   const startLevel = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
-  const legalMoves = buildLegalDojoMoves(target.speciesId, profile.hubUpgrades, profile.hubBag?.tms, startLevel);
+  const legalMoves = buildLegalDojoMoves(
+    target.speciesId,
+    profile.hubUpgrades,
+    profile.hubBag?.tms,
+    startLevel,
+    target.uniqueMeta?.exoticMoveIds ?? []
+  );
   const matchedMove = legalMoves.find((m) => m.id === slot.id);
   if (legalMoves.length > 0 && !matchedMove) {
     return reply.code(400).send({ error: '该宝可梦无法习得此招式' });
@@ -1722,7 +1814,14 @@ app.post<{
       : baseMon.moves.map((m) => m.id);
 
   if (action === 'reset') {
-    target.customMoveIds = undefined;
+    if (target.uniqueMeta && target.uniqueMeta.exoticMoveIds.length > 0) {
+      const filler = baseMon.moves
+        .map((m) => m.id)
+        .filter((id) => !target.uniqueMeta!.exoticMoveIds.includes(id));
+      target.customMoveIds = [...target.uniqueMeta.exoticMoveIds, ...filler].slice(0, 4);
+    } else {
+      target.customMoveIds = undefined;
+    }
   } else if (action === 'delete') {
     if (currentMoves.length <= 1) {
       return reply.code(400).send({ error: '至少需保留 1 个招式' });
@@ -2195,6 +2294,106 @@ app.post<{ Params: { id: string } }>(
   }
 );
 
+function ensureProfileUniqueLabOffers(profile: PlayerProfile): DynamicUniqueOffer[] {
+  const slotCount = getUniqueLabSlotCount(profile.hubUpgrades);
+  if (slotCount <= 0) return [];
+  const unlockedRarities = getUniqueLabUnlockedRarities(profile.hubUpgrades);
+  const nextOffers = rollUniqueLabOffers({
+    existingOffers: profile.uniqueLabOffers,
+    slotCount,
+    unlockedRarities,
+    exoticCatalog: UNIQUE_LAB_SIGNALS_CATALOG,
+  });
+  profile.uniqueLabOffers = nextOffers;
+  return nextOffers;
+}
+
+app.get<{ Params: { id: string } }>('/api/profile/:id/town/unique-lab', async (req, reply) => {
+  const profile = store.get(req.params.id);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+  const slotCount = getUniqueLabSlotCount(profile.hubUpgrades);
+  if (slotCount <= 0) {
+    return reply.code(400).send({ error: '请先在「博士实验室」建造「独特宝可梦实验室」' });
+  }
+  const prevLen = profile.uniqueLabOffers?.length ?? 0;
+  const offers = ensureProfileUniqueLabOffers(profile);
+  if (offers.length !== prevLen) {
+    store.saveProfile(profile);
+  }
+  return {
+    ok: true,
+    profile,
+    offers,
+    slotCount,
+    maxLocked: getUniqueLabMaxLocked(profile.hubUpgrades),
+    unlockedRarities: getUniqueLabUnlockedRarities(profile.hubUpgrades),
+    refreshCost: UNIQUE_LAB_REFRESH_COST,
+  };
+});
+
+app.post<{ Params: { id: string }; Body: { offerId?: string } }>(
+  '/api/profile/:id/town/unique-lab/lock',
+  async (req, reply) => {
+    const profile = store.get(req.params.id);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+    const slotCount = getUniqueLabSlotCount(profile.hubUpgrades);
+    if (slotCount <= 0) {
+      return reply.code(400).send({ error: '请先在「博士实验室」建造「独特宝可梦实验室」' });
+    }
+    const offers = ensureProfileUniqueLabOffers(profile);
+    const target = offers.find((o) => o.id === req.body?.offerId);
+    if (!target) return reply.code(404).send({ error: '该独特信号已轮换或不存在' });
+
+    if (target.locked) {
+      target.locked = false;
+      store.saveProfile(profile);
+      return { ok: true, action: 'unlocked', profile, offers };
+    }
+
+    const maxLocked = getUniqueLabMaxLocked(profile.hubUpgrades);
+    const lockedCount = offers.filter((o) => o.locked).length;
+    if (lockedCount >= maxLocked) {
+      return reply.code(400).send({ error: `最多同时锁定追踪 ${maxLocked} 只独特宝可梦` });
+    }
+    if (profile.money < target.lockCost) {
+      return reply.code(400).send({ error: `金币不足（锁定追踪需 ₽${target.lockCost.toLocaleString()}）` });
+    }
+    profile.money -= target.lockCost;
+    target.locked = true;
+    store.saveProfile(profile);
+    return { ok: true, action: 'locked', paid: target.lockCost, profile, offers };
+  }
+);
+
+app.post<{ Params: { id: string } }>('/api/profile/:id/town/unique-lab/refresh', async (req, reply) => {
+  const profile = store.get(req.params.id);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+  const slotCount = getUniqueLabSlotCount(profile.hubUpgrades);
+  if (slotCount <= 0) {
+    return reply.code(400).send({ error: '请先在「博士实验室」建造「独特宝可梦实验室」' });
+  }
+  const existing = ensureProfileUniqueLabOffers(profile);
+  const unlockedCount = existing.filter((o) => !o.locked).length;
+  if (unlockedCount === 0) {
+    return reply.code(400).send({ error: '当前所有展示槽均已锁定，请先解除或捕获后再刷新' });
+  }
+  if (profile.money < UNIQUE_LAB_REFRESH_COST) {
+    return reply.code(400).send({ error: `金币不足（刷新实验室需 ₽${UNIQUE_LAB_REFRESH_COST}）` });
+  }
+  profile.money -= UNIQUE_LAB_REFRESH_COST;
+  profile.uniqueLabRefreshCount = (profile.uniqueLabRefreshCount ?? 0) + 1;
+  const offers = rollUniqueLabOffers({
+    existingOffers: existing,
+    slotCount,
+    unlockedRarities: getUniqueLabUnlockedRarities(profile.hubUpgrades),
+    exoticCatalog: UNIQUE_LAB_SIGNALS_CATALOG,
+    forceRefreshUnlocked: true,
+  });
+  profile.uniqueLabOffers = offers;
+  store.saveProfile(profile);
+  return { ok: true, paid: UNIQUE_LAB_REFRESH_COST, profile, offers };
+});
+
 app.post<{ Params: { id: string }; Body: { signalId: string } }>(
   '/api/profile/:id/town/toggle-unique-signal',
   async (req, reply) => {
@@ -2456,7 +2655,8 @@ app.post<{
     const newSum = sumIvs(target.ivs);
 
     const intakeRes = recordSafariIndividual(profile, exactMon, {
-      isUniqueVariant: Boolean(target.isUniqueVariant),
+      isUniqueVariant: Boolean(target.isUniqueVariant || target.uniqueMeta),
+      uniqueMeta: target.uniqueMeta,
       customMoveIds: target.customMoveIds,
     });
     const isUpgrade = intakeRes.replaced;
@@ -2752,7 +2952,21 @@ function applyLabIvGuarantee(mon: RogueMonInstance, hubUpgrades: HubUpgradeId[] 
   }
 }
 
+function getRunAvailableUniqueOffers(run: RunState, nodeId?: string): DynamicUniqueOffer[] {
+  const tracked = run.trackedUniqueOffers ?? [];
+  if (tracked.length === 0) return [];
+  const resolved = new Set(run.resolvedUniqueOfferIds ?? []);
+  const lockedId = nodeId ? run.assignedUniqueSignalByNode?.[nodeId] : undefined;
+  if (lockedId) {
+    if (resolved.has(lockedId)) return [];
+    return tracked.filter((o) => o.id === lockedId);
+  }
+  return tracked.filter((o) => !resolved.has(o.id));
+}
+
 function getRunAvailableUniqueSignals(run: RunState, nodeId?: string) {
+  // Legacy fallback only if run has no dynamic trackedUniqueOffers
+  if ((run.trackedUniqueOffers?.length ?? 0) > 0) return [];
   const activeIds = run.activeUniqueSignalIds ?? [];
   if (activeIds.length === 0) return [];
   const lockedId = nodeId ? run.assignedUniqueSignalByNode?.[nodeId] : undefined;
@@ -2763,22 +2977,32 @@ function getRunAvailableUniqueSignals(run: RunState, nodeId?: string) {
   return UNIQUE_LAB_SIGNALS_CATALOG.filter((s) => activeIds.includes(s.id) && !seen.has(s.id));
 }
 
-function markUniqueSignalSeen(run: RunState, signalId?: string, nodeId?: string): void {
-  if (!signalId) return;
-  let dirty = false;
-  if (nodeId) {
-    run.assignedUniqueSignalByNode = run.assignedUniqueSignalByNode ?? {};
-    if (run.assignedUniqueSignalByNode[nodeId] !== signalId) {
-      run.assignedUniqueSignalByNode[nodeId] = signalId;
-      dirty = true;
-    }
+function markUniqueNodeAssigned(run: RunState, signalId?: string, nodeId?: string): void {
+  if (!signalId || !nodeId) return;
+  run.assignedUniqueSignalByNode = run.assignedUniqueSignalByNode ?? {};
+  if (run.assignedUniqueSignalByNode[nodeId] !== signalId) {
+    run.assignedUniqueSignalByNode[nodeId] = signalId;
+    store.saveRun(run);
   }
-  const seen = run.seenUniqueSignalIds ?? [];
-  if (!seen.includes(signalId)) {
-    run.seenUniqueSignalIds = [...seen, signalId];
-    dirty = true;
+}
+
+function markUniqueOfferCaptured(run: RunState, profile: PlayerProfile, uniqueId?: string): void {
+  if (!uniqueId) return;
+  const resolved = run.resolvedUniqueOfferIds ?? [];
+  if (!resolved.includes(uniqueId)) {
+    run.resolvedUniqueOfferIds = [...resolved, uniqueId];
   }
-  if (dirty) store.saveRun(run);
+  // Also free the captured locked slot in the player's Unique Lab and refill it immediately
+  if (Array.isArray(profile.uniqueLabOffers) && profile.uniqueLabOffers.some((o) => o.id === uniqueId)) {
+    const remaining = profile.uniqueLabOffers.filter((o) => o.id !== uniqueId);
+    const slotCount = getUniqueLabSlotCount(profile.hubUpgrades);
+    profile.uniqueLabOffers = rollUniqueLabOffers({
+      existingOffers: remaining,
+      slotCount,
+      unlockedRarities: getUniqueLabUnlockedRarities(profile.hubUpgrades),
+      exoticCatalog: UNIQUE_LAB_SIGNALS_CATALOG,
+    });
+  }
 }
 
 function evaluateHubMiscQuests(
@@ -3036,6 +3260,17 @@ function settleRunOutcome(
     // Refresh Top-Down Safari Overworld roamers with newly caught pool entries on run settlement
     refreshSafariOverworldRoamers(profile, profile.safariOverworld?.area ?? 'grass', false);
 
+    // Tick Dynamic Unique Lab rotation countdowns after legitimate runs (>= 1 badge or Victory)
+    const uniqueSlots = getUniqueLabSlotCount(profile.hubUpgrades);
+    if (uniqueSlots > 0 && (isVictory || run.badges >= 1)) {
+      profile.uniqueLabOffers = tickUniqueLabOffersAfterRun({
+        existingOffers: profile.uniqueLabOffers,
+        slotCount: uniqueSlots,
+        unlockedRarities: getUniqueLabUnlockedRarities(profile.hubUpgrades),
+        exoticCatalog: UNIQUE_LAB_SIGNALS_CATALOG,
+      });
+    }
+
     run.settlement = settlement;
     profile.money += settlement.hubMoneyAwarded;
     profile.buildingSupplies += settlement.buildingSuppliesAwarded;
@@ -3222,13 +3457,15 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
       return reply.code(400).send({ error: '随机搭档仅限未进化的常规宝可梦' });
     }
     const pendingOffer = profile.pendingStarterOffer;
-    if (pendingOffer && pendingOffer.starters.length > 0) {
-      const matched = pendingOffer.starters.find((s) => s.speciesId === dexCheck.id);
-      if (matched) {
-        verifiedRandomStarterShiny = Boolean(matched.shiny);
-      }
-      profile.pendingStarterOffer = null;
+    if (!pendingOffer || pendingOffer.starters.length === 0) {
+      return reply.code(400).send({ error: '请先通过随机搭档三球抽取后再出发' });
     }
+    const matched = pendingOffer.starters.find((s) => s.speciesId === dexCheck.id);
+    if (!matched) {
+      return reply.code(400).send({ error: '请从当前随机抽取的 3 只搭档中选择' });
+    }
+    verifiedRandomStarterShiny = Boolean(matched.shiny);
+    profile.pendingStarterOffer = null;
     resolvedStarterId = dexCheck.id;
   } else {
     resolvedStarterId =
@@ -3258,8 +3495,11 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
   if (savedSafariStarter) {
     starter.ivs = { ...savedSafariStarter.ivs };
     starter.nature = savedSafariStarter.nature;
-    starter.ability = savedSafariStarter.ability;
+    starter.ability = savedSafariStarter.uniqueMeta?.exoticAbility || savedSafariStarter.ability;
     starter.pokeball = savedSafariStarter.pokeball;
+    if (savedSafariStarter.uniqueMeta) {
+      starter.uniqueMeta = sanitizeUniqueMeta(savedSafariStarter.uniqueMeta);
+    }
     if (!bagWipe && savedSafariStarter.item) {
       starter.item = savedSafariStarter.item;
     }
@@ -3281,7 +3521,62 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
   }
 
   const [candA, candB] = pickLabAdoptionPair(runSeed, variant.key);
-  const fallbackPartnerId = candA.id !== resolvedStarterId ? candA.id : candB.id !== resolvedStarterId ? candB.id : 'torchic';
+  const defaultFallbackId =
+    candA.id !== resolvedStarterId ? candA.id : candB.id !== resolvedStarterId ? candB.id : 'torchic';
+  const starterTypeSet = new Set<string>(starter.types ?? []);
+  const matchesCardContract = (spId: string): boolean => {
+    const contract = card.leaderboardContract;
+    if (!contract || contract === 'small_squad') return true;
+    const sp = getDexSpeciesById(spId);
+    if (!sp || isLegendaryOrMythicalSpecies(sp.id)) return false;
+    if (contract === 'low_bst') return sp.bst <= 450;
+    if (contract === 'rainbow_pure') {
+      return sp.types.every((t) => !starterTypeSet.has(t));
+    }
+    if (contract === 'dragon_flight') {
+      const lt = new Set([...sp.types, ...getSpeciesForwardLineageTypes(sp.id)]);
+      return lt.has('Dragon') || lt.has('Flying');
+    }
+    if (contract === 'mineral_guard') {
+      const lt = new Set([...sp.types, ...getSpeciesForwardLineageTypes(sp.id)]);
+      return lt.has('Steel') || lt.has('Rock');
+    }
+    if (contract === 'kanto_origin') {
+      return canReachKantoOriginSpecies(sp.id);
+    }
+    return true;
+  };
+  let fallbackPartnerId = defaultFallbackId;
+  if (sanitizedBattleFormat === 'DOUBLES' && card.leaderboardContract && !matchesCardContract(fallbackPartnerId)) {
+    const contractFallbackPool = [
+      candA.id,
+      candB.id,
+      'dratini',
+      'pidgey',
+      'charmander',
+      'gible',
+      'beldum',
+      'aron',
+      'geodude',
+      'piplup',
+      'bulbasaur',
+      'squirtle',
+      'pikachu',
+      'eevee',
+      'growlithe',
+      'poliwag',
+      'abra',
+      'gastly',
+      'horsea',
+      'ralts',
+      'torchic',
+      'mudkip',
+    ].filter((id) => id !== resolvedStarterId && matchesCardContract(id));
+    if (contractFallbackPool.length > 0) {
+      const rngPick = createEncounterRng(`${runSeed}-contract-partner`);
+      fallbackPartnerId = contractFallbackPool[Math.floor(rngPick() * contractFallbackPool.length)];
+    }
+  }
   // Authentic GBA Emerald Rogue: Singles ALWAYS embarks with 1 starter; only Doubles (2v2) allows a 2nd embark partner
   const allowExplicitPartner = !isTemporaryRandomStarter && sanitizedBattleFormat === 'DOUBLES';
   const explicitPartnerId =
@@ -3304,8 +3599,11 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     if (savedPartner) {
       partnerMon.ivs = { ...savedPartner.ivs };
       partnerMon.nature = savedPartner.nature;
-      partnerMon.ability = savedPartner.ability;
+      partnerMon.ability = savedPartner.uniqueMeta?.exoticAbility || savedPartner.ability;
       partnerMon.pokeball = savedPartner.pokeball;
+      if (savedPartner.uniqueMeta) {
+        partnerMon.uniqueMeta = sanitizeUniqueMeta(savedPartner.uniqueMeta);
+      }
       if (!bagWipe && savedPartner.item) {
         partnerMon.item = savedPartner.item;
       }
@@ -3447,7 +3745,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
       expAll: configLab?.expAll ?? true,
       overLevel: labDexRulesUnlocked ? Boolean(configLab?.overLevel) : false,
       evGain: labDexRulesUnlocked ? (configLab?.evGain ?? true) : true,
-      releaseOnFaint: configLab?.releaseOnFaint ?? true,
+      releaseOnFaint: Boolean((configLab?.releaseOnFaint ?? true) || mergedCurses.includes('curse_release_fainted')),
       bagWipe,
     },
     schedule,
@@ -3469,6 +3767,13 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
       ? [...(profile.activeUniqueSignalIds ?? [])].slice(0, MAX_ACTIVE_UNIQUE_SIGNALS)
       : [],
     seenUniqueSignalIds: [],
+    trackedUniqueOffers: hasHubUpgrade(profile.hubUpgrades, 'town_lab_unique_mon')
+      ? (profile.uniqueLabOffers ?? [])
+          .filter((o) => o.locked)
+          .slice(0, getUniqueLabMaxLocked(profile.hubUpgrades))
+          .map((o) => ({ ...o }))
+      : [],
+    resolvedUniqueOfferIds: [],
     shinyResearch: hasHubUpgrade(profile.hubUpgrades, 'town_lab_shiny_research'),
     routeProgressByNode: {},
     assignedLegendaryByNode: {},
@@ -3863,7 +4168,9 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         new Set(run.party.flatMap((m) => getItemEvolutionsForMon(m.speciesId).map((e) => e.itemId)))
       );
       const ownedTmIds = Object.keys(run.bag.tms ?? {}).filter((k) => (run.bag.tms?.[k] ?? 0) > 0);
-      const releaseOnFaint = run.configLab?.releaseOnFaint !== false;
+      const releaseOnFaint = Boolean(
+        run.configLab?.releaseOnFaint !== false || run.activeCurses?.includes('curse_release_fainted')
+      );
 
       store.saveRun(run);
       const resp: EnterNodeResponse = {
@@ -4204,11 +4511,12 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           cardShinyMult: run.cardShinyMult,
           wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades) + (getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan').wildIvFloorBonus ?? 0),
           wildIvCharmDelta,
+          uniqueOffers: isRareSlot ? getRunAvailableUniqueOffers(run, node.id) : [],
           uniqueSignals: isRareSlot ? getRunAvailableUniqueSignals(run, node.id) : [],
-          uniqueRollChance: isRareSlot && lockedUniqueId ? 1 : 0.2,
+          uniqueRollChance: isRareSlot && lockedUniqueId ? 1 : 0.35,
         });
         if (wEnc.triggeredUniqueSignalId) {
-          markUniqueSignalSeen(run, wEnc.triggeredUniqueSignalId, node.id);
+          markUniqueNodeAssigned(run, wEnc.triggeredUniqueSignalId, node.id);
         }
         const mon = wEnc.enemyTeam[0];
         if (mon && !seenWild.has(mon.speciesId)) {
@@ -4740,11 +5048,12 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           cardShinyMult: run.cardShinyMult,
           wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades) + (getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan').wildIvFloorBonus ?? 0),
           wildIvCharmDelta: getWildIvCharmDelta(run.activeCharms, run.activeCurses),
+          uniqueOffers: getRunAvailableUniqueOffers(run, node.id),
           uniqueSignals: getRunAvailableUniqueSignals(run, node.id),
-          uniqueRollChance: honeyLockedUniqueId ? 1 : 0.2,
+          uniqueRollChance: honeyLockedUniqueId ? 1 : 0.35,
         });
         if (honeyEnc.triggeredUniqueSignalId) {
-          markUniqueSignalSeen(run, honeyEnc.triggeredUniqueSignalId, node.id);
+          markUniqueNodeAssigned(run, honeyEnc.triggeredUniqueSignalId, node.id);
         }
         locked = {
           mon: honeyEnc.enemyTeam[0],
@@ -4803,11 +5112,12 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           cardShinyMult: run.cardShinyMult,
       wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades) + (getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan').wildIvFloorBonus ?? 0),
       wildIvCharmDelta: isLegendRoom ? 0 : getWildIvCharmDelta(run.activeCharms, run.activeCurses),
+      uniqueOffers: isLegendRoom ? [] : getRunAvailableUniqueOffers(run, node.id),
       uniqueSignals: isLegendRoom ? [] : getRunAvailableUniqueSignals(run, node.id),
-      uniqueRollChance: wildLockedUniqueId ? 1 : 0.25,
+      uniqueRollChance: wildLockedUniqueId ? 1 : 0.45,
     });
     if (wildEnc.triggeredUniqueSignalId) {
-      markUniqueSignalSeen(run, wildEnc.triggeredUniqueSignalId, node.id);
+      markUniqueNodeAssigned(run, wildEnc.triggeredUniqueSignalId, node.id);
     }
 
     const resp: EnterNodeResponse = {
@@ -5019,11 +5329,12 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetTypes?: 
           cardShinyMult: run.cardShinyMult,
       wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades) + (getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan').wildIvFloorBonus ?? 0),
       wildIvCharmDelta: getWildIvCharmDelta(run.activeCharms, run.activeCurses),
+      uniqueOffers: getRunAvailableUniqueOffers(run, nodeId),
       uniqueSignals: getRunAvailableUniqueSignals(run, nodeId),
-      uniqueRollChance: honeyLockedUniqueId ? 1 : 0.25,
+      uniqueRollChance: honeyLockedUniqueId ? 1 : 0.4,
     });
     if (wEnc.triggeredUniqueSignalId) {
-      markUniqueSignalSeen(run, wEnc.triggeredUniqueSignalId, nodeId);
+      markUniqueNodeAssigned(run, wEnc.triggeredUniqueSignalId, nodeId);
     }
     const attractedMon = wEnc.enemyTeam[0];
     run.honeyTreeEncounterByNode = {
@@ -5412,6 +5723,9 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
         profile.totalShinyCaught = (profile.totalShinyCaught ?? 0) + 1;
       }
       pushToSafariWildPool(profile, effectiveCaughtMon);
+      if (effectiveCaughtMon.uniqueMeta?.uniqueId) {
+        markUniqueOfferCaptured(run, profile, effectiveCaughtMon.uniqueMeta.uniqueId);
+      }
       // Fire MON_CAUGHT unconditionally AND SHINY_CAUGHT when shiny (fixes mutual-exclusion bug!)
       pushUnlocks(
         evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MON_CAUGHT', run, {
@@ -6052,6 +6366,9 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       const isLegend = isLegendaryOrMythicalSpecies(newlyRecordedMon.speciesId);
       if (caughtMon && isLegend) run.stats.legendsCaught += 1;
       pushToSafariWildPool(profile, newlyRecordedMon, isLegend ? 30 : 14);
+      if (caughtMon?.uniqueMeta?.uniqueId) {
+        markUniqueOfferCaptured(run, profile, caughtMon.uniqueMeta.uniqueId);
+      }
       if (caughtMon) {
         pushUnlocks(
           evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MON_CAUGHT', run, {
@@ -6332,7 +6649,9 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       new Set(run.party.flatMap((m) => getItemEvolutionsForMon(m.speciesId).map((e) => e.itemId)))
     );
     const ownedTmIds = Object.keys(run.bag.tms ?? {}).filter((k) => (run.bag.tms?.[k] ?? 0) > 0);
-    const releaseOnFaint = run.configLab?.releaseOnFaint !== false;
+    const releaseOnFaint = Boolean(
+      run.configLab?.releaseOnFaint !== false || run.activeCurses?.includes('curse_release_fainted')
+    );
     const equippedCard = getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan');
     const leonDiscountActive = Boolean(!run.leonDiscountUsed && equippedCard.firstTmOrGimmickDiscountMult);
     const catalog = buildReststopShopItems(

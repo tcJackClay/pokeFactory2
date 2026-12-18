@@ -322,6 +322,8 @@ export function sanitizeImportedProfile(
     daycareGrowthCharges: clampInt(incoming.daycareGrowthCharges, 0, 5, 0),
     pendingBreederEgg: incoming.pendingBreederEgg ?? null,
     activeUniqueSignalIds: filterStringArray(incoming.activeUniqueSignalIds, undefined, 2),
+    uniqueLabOffers: opts.signed && Array.isArray(incoming.uniqueLabOffers) ? incoming.uniqueLabOffers.slice(0, 6) : [],
+    uniqueLabRefreshCount: clampInt(incoming.uniqueLabRefreshCount, 0, 100_000, 0),
     pendingStarterOffer: null,
     hasClaimedInitialStarter: Boolean(incoming.hasClaimedInitialStarter),
     completedQuests,

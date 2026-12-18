@@ -13,6 +13,7 @@ import {
   getMaxStartCharms,
   getTownDistrictById,
   getTownDistrictStatus,
+  getUniqueLabMaxLocked,
   getUnlockedGimmicks,
   HUB_UPGRADES_CATALOG,
   isCampaignsUnlocked,
@@ -259,7 +260,7 @@ export function TownPage({
                   builtSet.has('town_lab_starter_iv') ? '智能2V·野怪+4' : '',
                   builtSet.has('town_lab_shiny_research') ? '闪光×2' : '',
                   builtSet.has('town_lab_unique_mon')
-                    ? `异域 ${(profile?.activeUniqueSignalIds?.length ?? 0)}/2`
+                    ? `独特 ${(profile?.uniqueLabOffers ?? []).filter((o) => o.locked).length}/${getUniqueLabMaxLocked(profile?.hubUpgrades)}`
                     : '',
                 ]
                   .filter(Boolean)
@@ -347,7 +348,7 @@ export function TownPage({
       startMoneyPreview,
       ownedChoices.length,
       shinyOwnedCount,
-      profile?.activeUniqueSignalIds?.length,
+      profile?.uniqueLabOffers,
       profile?.daycareGrowthCharges,
       profile?.pendingBreederEgg?.gymsRemaining,
     ]
@@ -867,7 +868,7 @@ export function TownPage({
                                     ? '可孵化!'
                                     : '培育/升级'
                                   : dist.id === 'prof_lab' && builtSet.has('town_lab_unique_mon')
-                                    ? '异域/升级'
+                                    ? '独特/升级'
                                     : dist.canUpgrade
                                       ? '可升级'
                                       : isMaxed

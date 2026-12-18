@@ -23,6 +23,7 @@ import { ClipboardList, Compass, Lock, RefreshCw, Sparkles } from 'lucide-react'
 import { ItemSprite } from '../components/ItemSprite';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
+import { UniqueBadge } from '../components/UniqueBadge';
 import { WfEmptyState, WfModal } from '../components/WfUi';
 import { withBase, apiFetch } from '../utils/basePath';
 import { battleAudio } from '../utils/battleAudio';
@@ -832,10 +833,8 @@ export function SafariZonePage({
                     !
                   </span>
                 )}
-                {entry.isUniqueVariant && (
-                  <span className="rounded bg-violet-600/90 px-1 text-[8.5px] font-black text-white">
-                    异域
-                  </span>
+                {(entry.uniqueMeta || entry.isUniqueVariant) && (
+                  <UniqueBadge rarity={entry.uniqueMeta?.rarity ?? 'EXOTIC'} compact />
                 )}
                 {isHiddenAbility && (
                   <span className="rounded bg-sky-600/90 px-1 text-[8.5px] font-black text-white">

@@ -3,8 +3,9 @@ import { getSpeciesZh } from '@rogue/assets/client';
 import { getPokedexVariantByKey } from '@rogue/assets/variants';
 import { isLegendaryOrMythicalSpecies } from './dexLookup.js';
 export { isLegendaryOrMythicalSpecies };
-import type { RogueMonInstance, UniqueLabSignalDefinition } from '@rogue/shared';
+import type { DynamicUniqueOffer, RogueMonInstance, UniqueLabSignalDefinition } from '@rogue/shared';
 import { createRogueMon, isSimBattleSpecies, makeMoveSlot } from './monFactory.js';
+import { buildUniqueMonFromOffer } from './uniqueGenerator.js';
 
 export interface VariantSpeciesPools {
   variantKey: string;
@@ -245,6 +246,7 @@ export interface WildEncounterParams {
   wildIvCharmDelta?: number; // GBA Strength Charm (+20/stack) vs Strength Curse (-20/stack)
   honeyPaidBait?: boolean; // Paid single-tree Honey Tree bait: 3x 31 IV + guaranteed held item
   uniqueSignals?: UniqueLabSignalDefinition[];
+  uniqueOffers?: DynamicUniqueOffer[];
   uniqueRollChance?: number;
 }
 
@@ -501,9 +503,45 @@ export function generateWildEncounter(params: WildEncounterParams): {
   }
 
   const ivBonus = Math.max(0, Math.min(12, params.wildIvFloorBonus ?? 0));
+  const activeOffers = params.uniqueOffers ?? [];
   const activeSignals = params.uniqueSignals ?? [];
-  // Isolated sub-seed RNG so toggling Unique Signals NEVER perturbs the main encounter RNG stream!
-  // On Honey Tree with active paid bait, only trigger Unique Signals whose species matches the bait type(s).
+  // Isolated sub-seed RNG so toggling/locking Unique Lab offers NEVER perturbs the main encounter RNG stream!
+  // On Honey Tree with active paid bait, only trigger Unique offers whose species matches the bait type(s).
+  const eligibleOffers =
+    isHoneyTree && activeTypeHints.length > 0
+      ? activeOffers.filter((offer) => {
+          const sp = Dex.species.get(offer.speciesId);
+          return sp.exists && sp.types.some((t) => activeTypeHints.includes(t));
+        })
+      : activeOffers;
+
+  if (
+    !params.forcedSpeciesId &&
+    eligibleOffers.length > 0 &&
+    (params.roomType === 'ROUTE' || isWildDen || isHoneyTree)
+  ) {
+    const uniqueRng = createEncounterRng(`${params.seed}-unique`);
+    const rollChance = params.uniqueRollChance ?? (isWildDen ? 0.45 : 0.35);
+    if (uniqueRng() < rollChance) {
+      const offer = pickFrom(eligibleOffers, uniqueRng);
+      const sp = Dex.species.get(offer.speciesId);
+      if (sp.exists) {
+        const uniqueMon = buildUniqueMonFromOffer(offer, {
+          level: Math.min(100, baseLevel),
+          shiny: uniqueRng() < shinyChance,
+          minIv: Math.min(31, (isWildDen ? 20 : 16) + ivBonus),
+          rng: uniqueRng,
+        });
+        const label = offer.titleZh || getSpeciesZh(sp.id, sp.name);
+        return {
+          enemyName: `✦ 独特奇遇 · ${label}`,
+          enemyTeam: [uniqueMon],
+          triggeredUniqueSignalId: offer.id,
+        };
+      }
+    }
+  }
+
   const eligibleSignals =
     isHoneyTree && activeTypeHints.length > 0
       ? activeSignals.filter((sig) => {
@@ -522,21 +560,29 @@ export function generateWildEncounter(params: WildEncounterParams): {
       const sig = pickFrom(eligibleSignals, uniqueRng);
       const sp = Dex.species.get(sig.speciesId);
       if (sp.exists) {
-        const uniqueMon = createRogueMon({
-          speciesId: sp.id,
-          level: Math.min(100, baseLevel),
-          nature: sig.nature,
-          shiny: uniqueRng() < shinyChance,
-          minIv: Math.min(31, (isWildDen ? 20 : 14) + ivBonus),
-          perfectIvCount: 3,
-          rng: uniqueRng,
-        });
-        uniqueMon.ability = sig.ability;
-        const sigSlot = makeMoveSlot(sig.signatureMoveId);
-        if (sigSlot) {
-          const rest = uniqueMon.moves.filter((m) => m.id !== sigSlot.id).slice(0, 3);
-          uniqueMon.moves = [sigSlot, ...rest];
-        }
+        const allExoticMoves = [sig.signatureMoveId, ...(sig.extraMoveIds ?? [])];
+        const uniqueMon = buildUniqueMonFromOffer(
+          {
+            id: sig.id,
+            speciesId: sp.id,
+            dexNum: sp.num,
+            name: sp.name,
+            rarity: 'EXOTIC',
+            titleZh: sig.nameZh,
+            exoticAbility: sig.ability,
+            exoticMoveIds: allExoticMoves,
+            nature: sig.nature,
+            runsRemaining: 1,
+            lockCost: 0,
+            locked: true,
+          },
+          {
+            level: Math.min(100, baseLevel),
+            shiny: uniqueRng() < shinyChance,
+            minIv: Math.min(31, (isWildDen ? 20 : 14) + ivBonus),
+            rng: uniqueRng,
+          }
+        );
         return {
           enemyName: `✦ 异域奇遇 · ${sig.nameZh}`,
           enemyTeam: [uniqueMon],

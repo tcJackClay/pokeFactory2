@@ -26,6 +26,7 @@ import { BattleActionIcon } from './BattleIcons';
 import { PartyMonCard } from './PartyMonCard';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
+import { UniqueBadge } from './UniqueBadge';
 import {
   TACTICAL_INFO_BODY_CLASS,
   TacticalActionConsole,
@@ -1023,6 +1024,7 @@ export function RouteExploreView({
             <div className="grid grid-cols-3 gap-2">
               {visibleWildSpots.map((spot) => {
                 const discovered = discoveredWildIds.includes(spot.id);
+                const isUniqueSpot = Boolean(spot.mon.uniqueMeta);
                 return (
                   <button
                     key={spot.id}
@@ -1031,19 +1033,28 @@ export function RouteExploreView({
                     onClick={() => discovered && launchWildBattle(spot, true)}
                     title={
                       discovered
-                        ? `${getSpeciesZh(spot.mon.speciesId, spot.mon.name)} Lv.${spot.mon.level}`
+                        ? `${isUniqueSpot ? '✦ 独特奇遇 · ' : ''}${getSpeciesZh(spot.mon.speciesId, spot.mon.name)} Lv.${spot.mon.level}`
                         : '未发现'
                     }
                     className={`relative flex flex-col items-center justify-center gap-1 rounded-xl border transition ${
                       isTwoRowWildGrid ? 'h-[88px]' : 'h-[112px]'
                     } ${
                       discovered
-                        ? 'cursor-pointer border-[#1fc3b3] bg-[var(--wf-bg-panel)] shadow-xs active:scale-95'
+                        ? isUniqueSpot
+                          ? 'cursor-pointer border-[#f59e0b] bg-[#f59e0b]/10 shadow-xs ring-1 ring-[#f59e0b]/35 active:scale-95'
+                          : 'cursor-pointer border-[#1fc3b3] bg-[var(--wf-bg-panel)] shadow-xs active:scale-95'
                         : 'cursor-default border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
                     }`}
                   >
                     {discovered ? (
                       <>
+                        {isUniqueSpot && spot.mon.uniqueMeta && (
+                          <UniqueBadge
+                            rarity={spot.mon.uniqueMeta.rarity}
+                            compact
+                            className="absolute right-1 top-1"
+                          />
+                        )}
                         <PokemonSprite
                           speciesId={spot.mon.speciesId}
                           dexNum={spot.mon.dexNum}
@@ -1052,7 +1063,7 @@ export function RouteExploreView({
                           className="h-14 w-14 object-contain drop-shadow"
                         />
                         <span className="max-w-full truncate px-1.5 text-[11px] font-black leading-none text-[var(--wf-ink)]">
-                          {getSpeciesZh(spot.mon.speciesId, spot.mon.name)}
+                          {spot.mon.uniqueMeta?.titleZh || getSpeciesZh(spot.mon.speciesId, spot.mon.name)}
                         </span>
                       </>
                     ) : (

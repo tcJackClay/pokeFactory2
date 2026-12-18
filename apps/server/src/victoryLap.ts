@@ -4,6 +4,7 @@ import {
   createRogueMon,
   getDexSpeciesById,
   makeMoveSlot,
+  sanitizeUniqueMeta,
 } from '@rogue/battle-adapter';
 import {
   calculateRunScore,
@@ -103,20 +104,28 @@ export function normalizePartyToLevel100(party: RogueMonInstance[]): RogueMonIns
     const evs = sanitizeEvs(raw.evs);
     const maxHp = calcMaxHp(sp.baseStats.hp, ivs.hp, evs.hp, 100);
 
-    // Legal ability check against species' authentic ability slots
+    // Validate optional Unique Lab metadata against authoritative exotic whitelists
+    const cleanUnique = sanitizeUniqueMeta(raw.uniqueMeta);
+
+    // Legal ability check against species' authentic ability slots OR validated Unique exotic ability
     const legalAbilities = Object.values(sp.abilities ?? {}).filter(Boolean);
     const rawAbility = typeof raw.ability === 'string' ? raw.ability.trim() : '';
     const safeAbility =
-      rawAbility && legalAbilities.some((a) => a.toLowerCase() === rawAbility.toLowerCase())
-        ? legalAbilities.find((a) => a.toLowerCase() === rawAbility.toLowerCase())!
-        : (legalAbilities[0] ?? 'Pressure');
+      cleanUnique?.exoticAbility && rawAbility.toLowerCase() === cleanUnique.exoticAbility.toLowerCase()
+        ? cleanUnique.exoticAbility
+        : rawAbility && legalAbilities.some((a) => a.toLowerCase() === rawAbility.toLowerCase())
+          ? legalAbilities.find((a) => a.toLowerCase() === rawAbility.toLowerCase())!
+          : (cleanUnique?.exoticAbility ?? legalAbilities[0] ?? 'Pressure');
 
     // Legal nature check
     const rawNature = typeof raw.nature === 'string' ? raw.nature.trim() : '';
     const safeNature = VALID_NATURES.has(rawNature) ? rawNature : 'Hardy';
 
-    // Legal move check (species learnset + gimmick signature exceptions + PP cap)
-    const gimmickAllow = new Set(GIMMICK_LEGAL_MOVES[sp.id] ?? []);
+    // Legal move check (species learnset + gimmick exceptions + validated Unique exotic moves + PP cap)
+    const gimmickAllow = new Set([
+      ...(GIMMICK_LEGAL_MOVES[sp.id] ?? []),
+      ...(cleanUnique?.exoticMoveIds ?? []),
+    ]);
     const seenMoves = new Set<string>();
     const safeMoves: RogueMonInstance['moves'] = [];
     for (const mv of raw.moves ?? []) {
@@ -166,6 +175,7 @@ export function normalizePartyToLevel100(party: RogueMonInstance[]): RogueMonIns
       evs,
       moves: finalMoves,
       shiny: Boolean(raw.shiny),
+      ...(cleanUnique ? { uniqueMeta: cleanUnique } : { uniqueMeta: undefined }),
     });
   }
   return sanitized;

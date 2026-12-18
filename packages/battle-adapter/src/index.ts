@@ -6,3 +6,4 @@ export * from './ai.js';
 export * from './RogueBattleSession.js';
 export * from './encounters.js';
 export * from './trainerBuilder.js';
+export * from './uniqueGenerator.js';

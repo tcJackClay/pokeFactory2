@@ -196,8 +196,10 @@ export interface RunState {
   cardShinyMult?: number; // N +15% wild shiny passive
   leonDiscountUsed?: boolean; // Leon first TM/gimmick 30% off per run
   bankInterestEarned?: number; // Cumulative Gym Interest dividend earned in this run
-  activeUniqueSignalIds?: string[]; // Snapshot of Prof Lab Unique Signals locked at run start
-  seenUniqueSignalIds?: string[]; // Unique Signals already encountered in this run (per-run dedup)
+  activeUniqueSignalIds?: string[]; // Legacy snapshot of Prof Lab Unique Signals locked at run start
+  seenUniqueSignalIds?: string[]; // Legacy per-run dedup
+  trackedUniqueOffers?: import('./types.js').DynamicUniqueOffer[]; // Snapshot of locked Dynamic Unique Lab offers tracked into this run
+  resolvedUniqueOfferIds?: string[]; // Only marked once actually caught or defeated (never wasted on unvisited routes!)
   shinyResearch?: boolean; // Snapshot of town_lab_shiny_research for consistent shiny odds
   routeProgressByNode?: Record<string, RouteNodeProgress>; // Persistent route/hideout F5 progress
   assignedLegendaryByNode?: Record<string, string>; // Persistent node->legendary lock (prevents F5 reroll)

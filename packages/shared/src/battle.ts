@@ -1,5 +1,5 @@
 import type { DifficultyPreset } from './constants.js';
-import type { BattleGimmickId } from './types.js';
+import type { BattleGimmickId, UniqueMonMeta, UniqueMonRarity } from './types.js';
 
 export type BattleKind = 'WILD' | 'TRAINER' | 'BOSS';
 
@@ -92,6 +92,8 @@ export interface RogueMonInstance {
   pendingLearnMoves?: string[];
   /** When true, hides global ready-to-evolve red-dot badges (e.g. Eviolite builds) while keeping manual evolve available */
   suppressEvoPrompt?: boolean;
+  /** Persistent exotic identity (preserved across evolution, Safari, PC Box, move recall, and Hall of Fame) */
+  uniqueMeta?: UniqueMonMeta;
 }
 
 export interface BattleGimmickState {
@@ -179,6 +181,7 @@ export interface BattleActiveMonView {
   terastallizedType?: string;
   isDynamaxed?: boolean;
   isMega?: boolean;
+  uniqueRarity?: UniqueMonRarity;
 }
 
 export interface BattleMoveChoice {

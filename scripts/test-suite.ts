@@ -146,6 +146,18 @@ import {
   pickNextVictoryLapOpponent,
   settleVictoryLapOutcome,
 } from '../apps/server/src/victoryLap.js';
+import {
+  buildUniqueMonFromOffer,
+  rollUniqueLabOffers,
+  sanitizeUniqueMeta,
+  tickUniqueLabOffersAfterRun,
+} from '../packages/battle-adapter/src/index.js';
+import {
+  getUniqueLabMaxLocked,
+  getUniqueLabSlotCount,
+  getUniqueLabUnlockedRarities,
+  UNIQUE_LAB_SIGNALS_CATALOG,
+} from '../packages/rogue-core/src/index.js';
 import type { RunState, VictoryLapDifficulty } from '../packages/shared/src/index.js';
 
 describe('@rogue/core rules & DAG invariants', () => {
@@ -4254,5 +4266,116 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     } finally {
       store.close();
     }
+  });
+
+  test('Dynamic Unique Lab (Option A1): rolling rarities/slots, lock persistence, Levitate Gengar evolution & HoF legality preservation', () => {
+    // 1. Progressive slots & rarities scale across the 3 Prof Lab upgrades
+    assert.equal(getUniqueLabSlotCount([]), 0);
+    assert.equal(getUniqueLabSlotCount(['town_lab_unique_mon']), 3);
+    assert.equal(getUniqueLabSlotCount(['town_lab_unique_mon', 'town_lab_unique_epic']), 4);
+    assert.equal(getUniqueLabSlotCount(['town_lab_unique_mon', 'town_lab_unique_epic', 'town_lab_unique_exotic']), 5);
+    assert.equal(getUniqueLabMaxLocked(['town_lab_unique_mon']), 2);
+    assert.equal(getUniqueLabMaxLocked(['town_lab_unique_mon', 'town_lab_unique_epic', 'town_lab_unique_exotic']), 3);
+    assert.deepEqual(getUniqueLabUnlockedRarities(['town_lab_unique_mon']), ['COMMON', 'RARE']);
+    assert.deepEqual(getUniqueLabUnlockedRarities(['town_lab_unique_mon', 'town_lab_unique_epic']), ['COMMON', 'RARE', 'EPIC']);
+    assert.deepEqual(
+      getUniqueLabUnlockedRarities(['town_lab_unique_mon', 'town_lab_unique_epic', 'town_lab_unique_exotic']),
+      ['COMMON', 'RARE', 'EPIC', 'EXOTIC']
+    );
+
+    // 2. Dynamic roll fills slots, preserves locked offers across forceRefresh and run countdown ticks
+    const rng = createEncounterRng('UNIQUE-LAB-TEST-SEED');
+    const initial = rollUniqueLabOffers({
+      slotCount: 5,
+      unlockedRarities: ['COMMON', 'RARE', 'EPIC', 'EXOTIC'],
+      exoticCatalog: UNIQUE_LAB_SIGNALS_CATALOG,
+      rng,
+    });
+    assert.equal(initial.length, 5);
+    initial[0].locked = true;
+    const lockedId = initial[0].id;
+    const refreshed = rollUniqueLabOffers({
+      existingOffers: initial,
+      slotCount: 5,
+      unlockedRarities: ['COMMON', 'RARE', 'EPIC', 'EXOTIC'],
+      exoticCatalog: UNIQUE_LAB_SIGNALS_CATALOG,
+      rng,
+      forceRefreshUnlocked: true,
+    });
+    assert.equal(refreshed.length, 5);
+    assert.equal(refreshed.some((o) => o.id === lockedId && o.locked), true, 'Locked offer must survive manual refresh');
+
+    const ticked = tickUniqueLabOffersAfterRun({
+      existingOffers: [{ ...refreshed[0], locked: true, runsRemaining: 1 }, { ...refreshed[1], locked: false, runsRemaining: 1 }],
+      slotCount: 2,
+      unlockedRarities: ['COMMON', 'RARE'],
+      exoticCatalog: UNIQUE_LAB_SIGNALS_CATALOG,
+      rng,
+    });
+    assert.equal(ticked.some((o) => o.id === refreshed[0].id), true, 'Locked offer must never expire');
+    assert.equal(ticked.some((o) => o.id === refreshed[1].id), false, 'Expired unlocked offer must rotate out');
+
+    // 3. Bug 2 regression: Exotic Levitate Gastly -> Haunter -> Gengar MUST preserve Levitate!
+    const gastlyDef = UNIQUE_LAB_SIGNALS_CATALOG.find((s) => s.id === 'unique_levitate_gastly')!;
+    const uniqueGastly = buildUniqueMonFromOffer(
+      {
+        id: 'uq_gastly_test',
+        speciesId: gastlyDef.speciesId,
+        dexNum: 92,
+        name: 'Gastly',
+        rarity: 'EXOTIC',
+        titleZh: gastlyDef.nameZh,
+        exoticAbility: gastlyDef.ability,
+        exoticMoveIds: [gastlyDef.signatureMoveId, ...(gastlyDef.extraMoveIds ?? [])],
+        nature: gastlyDef.nature,
+        runsRemaining: 3,
+        lockCost: 6500,
+        locked: true,
+      },
+      { level: 30, rng }
+    );
+    assert.equal(uniqueGastly.ability, 'Levitate');
+    assert.equal(uniqueGastly.uniqueMeta?.exoticAbility, 'Levitate');
+    assert.equal(uniqueGastly.moves.some((m) => m.id === 'nastyplot'), true);
+    assert.equal(uniqueGastly.moves.some((m) => m.id === 'icebeam'), true);
+
+    assert.equal(evolveRogueMon(uniqueGastly, 'haunter'), true);
+    assert.equal(uniqueGastly.ability, 'Levitate');
+    assert.equal(evolveRogueMon(uniqueGastly, 'gengar', true, 'link-cable'), true);
+    assert.equal(uniqueGastly.speciesId, 'gengar');
+    assert.equal(uniqueGastly.ability, 'Levitate', 'Unique Levitate Gastly MUST keep Levitate upon evolving into Gengar!');
+
+    // 4. Bug 1 regression: Hall of Fame audit preserves valid Unique abilities & moves while blocking hacks
+    const hofClean = normalizePartyToLevel100([uniqueGastly]);
+    assert.equal(hofClean.length, 1);
+    assert.equal(hofClean[0].ability, 'Levitate', 'HoF Lv.100 audit must preserve valid Unique Levitate on Gengar');
+    assert.equal(hofClean[0].moves.some((m) => m.id === 'icebeam'), true, 'HoF audit must preserve valid Unique exotic Ice Beam on Gengar');
+    assert.equal(hofClean[0].uniqueMeta?.rarity, 'EXOTIC');
+
+    // Tampered uniqueMeta with Wonder Guard / Roar of Time must STILL be rejected!
+    const hackedMeta = sanitizeUniqueMeta({
+      uniqueId: 'hack',
+      rarity: 'EXOTIC',
+      exoticAbility: 'Wonder Guard',
+      exoticMoveIds: ['roaroftime'],
+    });
+    assert.equal(hackedMeta, undefined, 'Forged Wonder Guard / Roar of Time uniqueMeta must be rejected');
+
+    // 5. Wild encounter with locked DynamicUniqueOffer spawns stamped uniqueMeta mon
+    const wildUnique = generateWildEncounter({
+      seed: 'UNIQUE-ENCOUNTER-SEED',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      stage: 2,
+      levelCap: 35,
+      diffBonus: 0,
+      roomType: 'WILD_DEN',
+      doubles: false,
+      shinyCharm: false,
+      uniqueOffers: [refreshed[0]],
+      uniqueRollChance: 1,
+    });
+    assert.equal(wildUnique.triggeredUniqueSignalId, refreshed[0].id);
+    assert.equal(wildUnique.enemyTeam[0]?.uniqueMeta?.uniqueId, refreshed[0].id);
+    assert.equal(wildUnique.enemyTeam[0]?.uniqueMeta?.rarity, refreshed[0].rarity);
   });
 });

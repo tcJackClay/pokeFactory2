@@ -2398,6 +2398,7 @@ export class RogueBattleSession {
         this.teraMap.get(simMon)?.teraType,
       isDynamaxed: Boolean((simMon.volatiles as Record<string, unknown>)?.dynamax),
       isMega: Boolean(simMon.species.isMega),
+      uniqueRarity: src?.uniqueMeta?.rarity,
     };
   }
 

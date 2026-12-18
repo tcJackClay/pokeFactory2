@@ -13,6 +13,7 @@ import type {
   TownPreRunSupplyId,
   TownStyleId,
   UniqueLabSignalDefinition,
+  UniqueMonRarity,
 } from '@rogue/shared';
 
 export const BERRY_MAX_PENDING_ROUNDS = 5;
@@ -42,6 +43,75 @@ export const BREEDER_EGG_RARE_PRICE = 8000;
 export const BREEDER_EGG_GYMS_REQUIRED = 3;
 export const SUPPLY_EXCHANGE_GOLD_RATE = 400;
 export const MAX_ACTIVE_UNIQUE_SIGNALS = 2;
+export const UNIQUE_LAB_REFRESH_COST = 800;
+
+export const UNIQUE_LOCK_COST_BY_RARITY: Record<UniqueMonRarity, number> = {
+  COMMON: 1200,
+  RARE: 2500,
+  EPIC: 4500,
+  EXOTIC: 6500,
+};
+
+export const UNIQUE_RARITY_STYLE_MAP: Record<
+  UniqueMonRarity,
+  {
+    labelZh: string;
+    shortZh: string;
+    pillClass: string;
+    borderClass: string;
+    accentHex: string;
+  }
+> = {
+  COMMON: {
+    labelZh: '普通独特',
+    shortZh: '独特',
+    pillClass: 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/35',
+    borderClass: '!border-teal-400/70',
+    accentHex: '#14b8a6',
+  },
+  RARE: {
+    labelZh: '稀有独特',
+    shortZh: '稀有独特',
+    pillClass: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/40',
+    borderClass: '!border-sky-400/75',
+    accentHex: '#0ea5e9',
+  },
+  EPIC: {
+    labelZh: '史诗独特',
+    shortZh: '史诗独特',
+    pillClass: 'bg-violet-500/18 text-violet-700 dark:text-violet-300 border border-violet-500/45',
+    borderClass: '!border-violet-400/80',
+    accentHex: '#8b5cf6',
+  },
+  EXOTIC: {
+    labelZh: '异域传奇',
+    shortZh: '异域传奇',
+    pillClass: 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/50',
+    borderClass: '!border-amber-400/85',
+    accentHex: '#f59e0b',
+  },
+};
+
+export function getUniqueLabSlotCount(hubUpgrades?: HubUpgradeId[]): number {
+  if (!hasHubUpgrade(hubUpgrades, 'town_lab_unique_mon')) return 0;
+  if (hasHubUpgrade(hubUpgrades, 'town_lab_unique_exotic')) return 5;
+  if (hasHubUpgrade(hubUpgrades, 'town_lab_unique_epic')) return 4;
+  return 3;
+}
+
+export function getUniqueLabMaxLocked(hubUpgrades?: HubUpgradeId[]): number {
+  if (!hasHubUpgrade(hubUpgrades, 'town_lab_unique_mon')) return 0;
+  if (hasHubUpgrade(hubUpgrades, 'town_lab_unique_exotic')) return 3;
+  return 2;
+}
+
+export function getUniqueLabUnlockedRarities(hubUpgrades?: HubUpgradeId[]): UniqueMonRarity[] {
+  if (!hasHubUpgrade(hubUpgrades, 'town_lab_unique_mon')) return [];
+  const tiers: UniqueMonRarity[] = ['COMMON', 'RARE'];
+  if (hasHubUpgrade(hubUpgrades, 'town_lab_unique_epic')) tiers.push('EPIC');
+  if (hasHubUpgrade(hubUpgrades, 'town_lab_unique_exotic')) tiers.push('EXOTIC');
+  return tiers;
+}
 
 export function createEmptyHubBag(): HubBagState {
   return {
@@ -55,14 +125,14 @@ export function createEmptyHubBag(): HubBagState {
 }
 
 export const UNIQUE_LAB_SIGNALS_CATALOG: UniqueLabSignalDefinition[] = [
-  { id: 'unique_surf_pikachu', speciesId: 'pikachu', nameZh: '冲浪皮卡丘', taglineZh: '异域水电双修', ability: 'Lightning Rod', abilityZh: '避雷针', signatureMoveId: 'surf', signatureMoveZh: '冲浪', nature: 'Timid' },
-  { id: 'unique_adapt_dratini', speciesId: 'dratini', nameZh: '神速迷你龙', taglineZh: '适应力先制龙裔', ability: 'Adaptability', abilityZh: '适应力', signatureMoveId: 'extremespeed', signatureMoveZh: '神速', nature: 'Adamant' },
-  { id: 'unique_levitate_gastly', speciesId: 'gastly', nameZh: '漂浮鬼斯', taglineZh: '免地经典暗影', ability: 'Levitate', abilityZh: '飘浮', signatureMoveId: 'nastyplot', signatureMoveZh: '诡计', nature: 'Timid' },
-  { id: 'unique_magic_abra', speciesId: 'abra', nameZh: '魔守凯西', taglineZh: '无伤生命宝珠胚', ability: 'Magic Guard', abilityZh: '魔法防守', signatureMoveId: 'aurasphere', signatureMoveZh: '波导弹', nature: 'Timid' },
-  { id: 'unique_drizzle_lapras', speciesId: 'lapras', nameZh: '降雨拉普拉斯', taglineZh: '自开雨天必中雷', ability: 'Drizzle', abilityZh: '降雨', signatureMoveId: 'freezedry', signatureMoveZh: '冷冻干燥', nature: 'Modest' },
-  { id: 'unique_pixilate_ralts', speciesId: 'ralts', nameZh: '妖皮拉鲁拉丝', taglineZh: '高音爆裂妖精胚', ability: 'Pixilate', abilityZh: '妖精皮肤', signatureMoveId: 'hypervoice', signatureMoveZh: '巨声', nature: 'Timid' },
-  { id: 'unique_speed_torchic', speciesId: 'torchic', nameZh: '加速火稚鸡', taglineZh: '健美推队斗鸡', ability: 'Speed Boost', abilityZh: '加速', signatureMoveId: 'bulkup', signatureMoveZh: '健美', nature: 'Jolly' },
-  { id: 'unique_intimidate_gible', speciesId: 'gible', nameZh: '威吓圆陆鲨', taglineZh: '龙舞陆鲨奇异种', ability: 'Intimidate', abilityZh: '威吓', signatureMoveId: 'dragondance', signatureMoveZh: '龙之舞', nature: 'Jolly' },
+  { id: 'unique_surf_pikachu', speciesId: 'pikachu', nameZh: '电涌冲浪皮卡丘', taglineZh: '电气场地水电双修', ability: 'Electric Surge', abilityZh: '电气制造者', signatureMoveId: 'surf', signatureMoveZh: '冲浪', extraMoveIds: ['fly'], nature: 'Timid' },
+  { id: 'unique_adapt_dratini', speciesId: 'dratini', nameZh: '神速迷你龙', taglineZh: '适应力先制龙裔', ability: 'Adaptability', abilityZh: '适应力', signatureMoveId: 'extremespeed', signatureMoveZh: '神速', extraMoveIds: ['sacredsword'], nature: 'Adamant' },
+  { id: 'unique_levitate_gastly', speciesId: 'gastly', nameZh: '漂浮鬼斯', taglineZh: '耿鬼永恒免地经典种', ability: 'Levitate', abilityZh: '飘浮', signatureMoveId: 'nastyplot', signatureMoveZh: '诡计', extraMoveIds: ['icebeam'], nature: 'Timid' },
+  { id: 'unique_magic_abra', speciesId: 'abra', nameZh: '念场凯西', taglineZh: '精神场地广域炮台', ability: 'Psychic Surge', abilityZh: '精神制造者', signatureMoveId: 'aurasphere', signatureMoveZh: '波导弹', extraMoveIds: ['expandingforce'], nature: 'Timid' },
+  { id: 'unique_drizzle_lapras', speciesId: 'lapras', nameZh: '降雨拉普拉斯', taglineZh: '自开雨天必中暴风', ability: 'Drizzle', abilityZh: '降雨', signatureMoveId: 'freezedry', signatureMoveZh: '冷冻干燥', extraMoveIds: ['hurricane'], nature: 'Modest' },
+  { id: 'unique_pixilate_ralts', speciesId: 'ralts', nameZh: '妖皮拉鲁拉丝', taglineZh: '蝶舞高音爆裂妖精', ability: 'Pixilate', abilityZh: '妖精皮肤', signatureMoveId: 'hypervoice', signatureMoveZh: '巨声', extraMoveIds: ['quiverdance'], nature: 'Timid' },
+  { id: 'unique_speed_torchic', speciesId: 'torchic', nameZh: '无防猛禽火稚鸡', taglineZh: '必中飞膝与炼狱灼烧', ability: 'No Guard', abilityZh: '无防守', signatureMoveId: 'highjumpkick', signatureMoveZh: '飞膝踢', extraMoveIds: ['inferno'], nature: 'Jolly' },
+  { id: 'unique_intimidate_gible', speciesId: 'gible', nameZh: '威吓圆陆鲨', taglineZh: '龙舞突飞陆鲨奇异种', ability: 'Intimidate', abilityZh: '威吓', signatureMoveId: 'dragondance', signatureMoveZh: '龙之舞', extraMoveIds: ['headlongrush'], nature: 'Jolly' },
 ];
 
 export const SAFARI_SHOP_CATALOG: Array<{
@@ -278,13 +348,39 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     id: 'town_lab_unique_mon',
     districtId: 'prof_lab',
     branchId: 'unique_lab',
-    branchZh: '异域研究线',
+    branchZh: '独特研究线',
     tier: 1,
     areaZh: '博士实验室',
-    nameZh: '异域信号仪',
-    descZh: '激活最多 2 个异域信号，在冒险路线偶遇带特异特性与绝招的稀有变体。',
+    nameZh: '独特宝可梦实验室',
+    descZh: '开放 3 格动态词条展示槽（普通/稀有），花金币锁定最多 2 只进下局冒险偶遇捕获。',
+    costSupplies: 12,
+    costMoney: 0,
+  },
+  {
+    id: 'town_lab_unique_epic',
+    districtId: 'prof_lab',
+    branchId: 'unique_lab',
+    branchZh: '独特研究线',
+    tier: 2,
+    areaZh: '博士实验室',
+    nameZh: '深层异域共振',
+    descZh: '独特实验室扩展至 4 格展示槽，并解锁「史诗独特」（1 跨物种特性 + 3 跨物种绝招）。',
+    costSupplies: 10,
+    costMoney: 0,
+    requiresUpgradeId: 'town_lab_unique_mon',
+  },
+  {
+    id: 'town_lab_unique_exotic',
+    districtId: 'prof_lab',
+    branchId: 'unique_lab',
+    branchZh: '独特研究线',
+    tier: 3,
+    areaZh: '博士实验室',
+    nameZh: '异域奇点解析',
+    descZh: '展示槽升满至 5 格、锁定追踪上限升至 3 只，并解锁「异域传奇」精选神词条彩蛋种。',
     costSupplies: 16,
     costMoney: 0,
+    requiresUpgradeId: 'town_lab_unique_epic',
   },
 
   // Safari Zone

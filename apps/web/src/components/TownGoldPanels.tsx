@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getMoveZh, getSpeciesZh } from '@rogue/assets/client';
+import { getAbilityZh, getMoveZh, getNatureZh, getSpeciesZh } from '@rogue/assets/client';
 import { createRogueMon, getDexSpeciesById, getDirectEvolutionIds, isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter/battle';
 import {
   BREEDER_EGG_NORMAL_PRICE,
@@ -7,20 +7,24 @@ import {
   buildHubMartCatalog,
   EVO_ITEMS_CATALOG,
   getHeldItemZh,
+  getUniqueLabMaxLocked,
+  getUniqueLabSlotCount,
+  getUniqueLabUnlockedRarities,
   hasHubUpgrade,
-  MAX_ACTIVE_UNIQUE_SIGNALS,
   RESTSTOP_SHOP_ITEMS,
   TM_CATALOG,
   TOWN_DOJO_MOVE_PRICE,
-  UNIQUE_LAB_SIGNALS_CATALOG,
+  UNIQUE_LAB_REFRESH_COST,
+  UNIQUE_RARITY_STYLE_MAP,
 } from '@rogue/core';
-import type { PlayerProfile, StatBlock } from '@rogue/shared';
-import { BookOpen, CheckCircle2, Egg, Gift, Radio, ShoppingBag, Sparkles } from 'lucide-react';
+import type { DynamicUniqueOffer, PlayerProfile, StatBlock, UniqueMonRarity } from '@rogue/shared';
+import { BookOpen, CheckCircle2, Egg, Gift, Lock, Radio, RefreshCw, ShoppingBag, Sparkles, Unlock } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
 import { MonPickerStrip } from './MonPickerStrip';
 import { MoveOptionRow } from './MoveOptionRow';
 import type { CultivationTab } from './PartnerCultivationSheet';
 import { PokemonSprite } from './PokemonSprite';
+import { UniqueBadge } from './UniqueBadge';
 import { NoticeBar, WfEmptyState, WfSearchInput, WfSegment, type NoticeTone } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
@@ -1001,42 +1005,144 @@ interface TownUniqueLabPanelProps {
 }
 
 export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabPanelProps) {
+  const [offers, setOffers] = useState<DynamicUniqueOffer[]>(profile.uniqueLabOffers ?? []);
+  const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
-  const activeIds = profile.activeUniqueSignalIds ?? [];
 
-  const handleToggle = async (signalId: string) => {
+  const slotCount = getUniqueLabSlotCount(profile.hubUpgrades);
+  const maxLocked = getUniqueLabMaxLocked(profile.hubUpgrades);
+  const unlockedRarities = getUniqueLabUnlockedRarities(profile.hubUpgrades);
+  const lockedCount = offers.filter((o) => o.locked).length;
+  const hasUnlockedSlots = offers.some((o) => !o.locked);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    apiFetch(`/api/profile/${profile.id}/town/unique-lab`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { profile?: PlayerProfile; offers?: DynamicUniqueOffer[] } | null) => {
+        if (!alive || !data) return;
+        if (data.offers) setOffers(data.offers);
+        if (data.profile) onProfileUpdated(data.profile);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [profile.id, slotCount, unlockedRarities.length]);
+
+  const handleToggleLock = async (offer: DynamicUniqueOffer) => {
     if (busy) return;
     setBusy(true);
     setNotice(null);
     try {
-      const res = await apiFetch(`/api/profile/${profile.id}/town/toggle-unique-signal`, {
+      const res = await apiFetch(`/api/profile/${profile.id}/town/unique-lab/lock`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ signalId }),
+        body: JSON.stringify({ offerId: offer.id }),
       });
-      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
+      const data = (await res.json()) as {
+        profile?: PlayerProfile;
+        offers?: DynamicUniqueOffer[];
+        action?: 'locked' | 'unlocked';
+        paid?: number;
+        error?: string;
+      };
       if (!res.ok || !data.profile) {
-        setNotice({ text: data.error || '切换失败', tone: 'error' });
+        setNotice({ text: data.error || '操作失败', tone: 'error' });
         return;
       }
       battleAudio.playHeal();
+      if (data.offers) setOffers(data.offers);
       onProfileUpdated(data.profile);
+      setNotice({
+        text:
+          data.action === 'locked'
+            ? `已花费 ₽${(data.paid ?? offer.lockCost).toLocaleString()} 锁定追踪，将在下局冒险中偶遇！`
+            : '已解除该信号锁定',
+        tone: 'success',
+      });
     } finally {
       setBusy(false);
     }
   };
 
+  const handleRefresh = async () => {
+    if (busy || !hasUnlockedSlots) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await apiFetch(`/api/profile/${profile.id}/town/unique-lab/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = (await res.json()) as {
+        profile?: PlayerProfile;
+        offers?: DynamicUniqueOffer[];
+        error?: string;
+      };
+      if (!res.ok || !data.profile) {
+        setNotice({ text: data.error || '刷新失败', tone: 'error' });
+        return;
+      }
+      battleAudio.playHeal();
+      if (data.offers) setOffers(data.offers);
+      onProfileUpdated(data.profile);
+      setNotice({ text: '已刷新未锁定展示槽（保留已锁定信号）', tone: 'success' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const allTiers: UniqueMonRarity[] = ['COMMON', 'RARE', 'EPIC', 'EXOTIC'];
+
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between text-[11px]">
-        <span className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
-          <Radio className="h-3.5 w-3.5 text-[#0284c7]" />
-          异域信号仪（冒险偶遇特异变体）
-        </span>
-        <span className="font-pixel-num font-black text-[#0284c7]">
-          已激活 {activeIds.length}/{MAX_ACTIVE_UNIQUE_SIGNALS}
-        </span>
+      {/* Header Strip: Slot/Lock Counter + Paid Refresh */}
+      <div className="flex items-center justify-between gap-2 text-[11px]">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Radio className="h-3.5 w-3.5 shrink-0 text-[#0284c7]" />
+          <span className="truncate font-black text-[var(--wf-ink)]">动态独特实验室</span>
+          <span className="font-pixel-num rounded-full bg-[#0284c7]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#0284c7]">
+            锁定 {lockedCount}/{maxLocked}
+          </span>
+        </div>
+        <button
+          type="button"
+          disabled={busy || loading || !hasUnlockedSlots || profile.money < UNIQUE_LAB_REFRESH_COST}
+          onClick={() => void handleRefresh()}
+          className={`wf-btn h-7 shrink-0 gap-1 !rounded-lg px-2 text-[10px] ${
+            hasUnlockedSlots && profile.money >= UNIQUE_LAB_REFRESH_COST ? 'wf-btn-slate' : 'wf-btn-slate opacity-55'
+          }`}
+        >
+          <RefreshCw className={`h-3 w-3 ${busy ? 'animate-spin' : ''}`} />
+          刷新 ₽{UNIQUE_LAB_REFRESH_COST}
+        </button>
+      </div>
+
+      {/* Unlocked Rarity Tier Strip */}
+      <div className="flex flex-wrap items-center gap-1 text-[9.5px]">
+        <span className="font-bold text-[var(--wf-ink-muted)]">已解锁稀有度：</span>
+        {allTiers.map((tier) => {
+          const isUnlocked = unlockedRarities.includes(tier);
+          const meta = UNIQUE_RARITY_STYLE_MAP[tier];
+          return (
+            <span
+              key={tier}
+              className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-black ${
+                isUnlocked ? meta.pillClass : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-55'
+              }`}
+            >
+              {!isUnlocked && <Lock className="h-2.5 w-2.5" />}
+              {meta.labelZh}
+            </span>
+          );
+        })}
       </div>
 
       {notice && (
@@ -1045,34 +1151,100 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
         </NoticeBar>
       )}
 
-      <div className="max-h-52 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
-        {UNIQUE_LAB_SIGNALS_CATALOG.map((sig) => {
-          const isOn = activeIds.includes(sig.id);
-          return (
-            <div key={sig.id} className="flex items-center justify-between gap-2 py-1.5">
-              <div className="flex min-w-0 items-center gap-2">
-                <PokemonSprite speciesId={sig.speciesId} variant="gen5" className="h-7 w-7 shrink-0" />
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-black text-[var(--wf-ink)]">{sig.nameZh}</div>
-                  <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                    {sig.abilityZh} · 绝招「{sig.signatureMoveZh}」
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={busy || (!isOn && activeIds.length >= MAX_ACTIVE_UNIQUE_SIGNALS)}
-                onClick={() => handleToggle(sig.id)}
-                className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
-                  isOn ? 'wf-btn-cyan' : 'wf-btn-slate'
+      {/* Dynamic Rolling Unique Offer Cards */}
+      {loading && offers.length === 0 ? (
+        <WfEmptyState size="sm">正在扫描异域波形…</WfEmptyState>
+      ) : offers.length === 0 ? (
+        <WfEmptyState size="sm">暂无活跃独特信号</WfEmptyState>
+      ) : (
+        <div className="flex max-h-72 flex-col gap-1.5 overflow-y-auto pr-0.5">
+          {offers.map((offer) => {
+            const styleMeta = UNIQUE_RARITY_STYLE_MAP[offer.rarity];
+            const displayName = offer.titleZh || getSpeciesZh(offer.speciesId, offer.name);
+            const canAfford = profile.money >= offer.lockCost;
+            const atLimit = !offer.locked && lockedCount >= maxLocked;
+            return (
+              <div
+                key={offer.id}
+                className={`wf-card flex flex-col gap-1.5 p-2 ${
+                  offer.locked ? '!border-[#1fc3b3] ring-1 ring-[#1fc3b3]/35' : styleMeta.borderClass
                 }`}
               >
-                {isOn ? '追踪中' : '激活'}
-              </button>
-            </div>
-          );
-        })}
-      </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <PokemonSprite
+                      speciesId={offer.speciesId}
+                      dexNum={offer.dexNum}
+                      variant="gen5"
+                      className="h-9 w-9 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="truncate text-xs font-black text-[var(--wf-ink)]">
+                          {displayName}
+                        </span>
+                        <UniqueBadge rarity={offer.rarity} compact />
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                        <span>{getNatureZh(offer.nature)}</span>
+                        <span>·</span>
+                        <span>
+                          {offer.locked ? '已锁定（不轮换）' : `剩余 ${offer.runsRemaining} 局轮换`}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy || (!offer.locked && (atLimit || !canAfford))}
+                    onClick={() => void handleToggleLock(offer)}
+                    className={`wf-btn h-7 shrink-0 gap-1 !rounded-lg px-2 text-[10px] ${
+                      offer.locked
+                        ? 'wf-btn-cyan'
+                        : !atLimit && canAfford
+                          ? 'wf-btn-gold'
+                          : 'wf-btn-slate'
+                    }`}
+                  >
+                    {offer.locked ? (
+                      <>
+                        <Unlock className="h-3 w-3" />
+                        追踪中
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="h-3 w-3" />
+                        ₽{offer.lockCost.toLocaleString()} 锁定
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* Exotic Trait & Cross-Species Moves Pills */}
+                <div className="flex flex-wrap items-center gap-1 border-t border-[var(--wf-border-card)] pt-1.5 text-[9.5px] font-black">
+                  {offer.exoticAbility && (
+                    <span className="rounded bg-[#0ea5e9]/15 px-1.5 py-0.5 text-[#0369a1] dark:text-[#7dd3fc]">
+                      ✦ 跨种特性：{getAbilityZh(offer.exoticAbility, offer.exoticAbility)}
+                    </span>
+                  )}
+                  {offer.exoticMoveIds.map((mvId) => (
+                    <span
+                      key={mvId}
+                      className="rounded bg-[#8b5cf6]/15 px-1.5 py-0.5 text-[#6d28d9] dark:text-[#c4b5fd]"
+                    >
+                      绝招「{getMoveZh(mvId, mvId)}」
+                    </span>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <p className="text-[10px] font-bold leading-snug text-[var(--wf-ink-muted)]">
+        锁定后带入下局冒险，在路线稀有格 / 野生巢穴 / 甜蜜树高概率偶遇（3V 保底，进化与名人堂永久保留特异词条；未抓到不会消耗锁定）。
+      </p>
     </div>
   );
 }

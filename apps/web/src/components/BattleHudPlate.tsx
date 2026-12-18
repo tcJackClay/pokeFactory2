@@ -5,6 +5,7 @@ import type { BattleSpeedMode } from '../utils/battleAudio';
 import { GimmickIcon, WeatherStatusIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { ShinyIcon } from './ShinyIcon';
+import { UniqueBadge } from './UniqueBadge';
 
 const STATUS_ZH: Record<string, { label: string; cls: string }> = {
   brn: { label: '灼伤', cls: 'bg-orange-500/90 text-white' },
@@ -125,6 +126,7 @@ export function BattleHudPlate({
             </span>
           )}
           {mon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" />}
+          {mon.uniqueRarity && <UniqueBadge rarity={mon.uniqueRarity} compact />}
           <span
             className={`truncate font-bold tracking-tight text-slate-50 ${
               compact ? 'text-[10.5px]' : 'text-[11px]'

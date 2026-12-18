@@ -184,7 +184,9 @@ export type HubUpgradeId =
   | 'town_lab_dex_rules'
   | 'town_lab_starter_iv'
   | 'town_lab_shiny_research'
-  | 'town_lab_unique_mon';
+  | 'town_lab_unique_mon'
+  | 'town_lab_unique_epic'
+  | 'town_lab_unique_exotic';
 
 export type SafariZoneArea = 'grass' | 'legends_cave';
 
@@ -212,6 +214,31 @@ export interface BreederEggState {
   orderedAt: string;
 }
 
+export type UniqueMonRarity = 'COMMON' | 'RARE' | 'EPIC' | 'EXOTIC';
+
+export interface UniqueMonMeta {
+  uniqueId: string;
+  rarity: UniqueMonRarity;
+  titleZh?: string;
+  exoticAbility?: string;
+  exoticMoveIds: string[];
+}
+
+export interface DynamicUniqueOffer {
+  id: string;
+  speciesId: string;
+  dexNum: number;
+  name: string;
+  rarity: UniqueMonRarity;
+  titleZh?: string;
+  exoticAbility?: string;
+  exoticMoveIds: string[];
+  nature: string;
+  runsRemaining: number;
+  lockCost: number;
+  locked: boolean;
+}
+
 export interface UniqueLabSignalDefinition {
   id: string;
   speciesId: string;
@@ -221,6 +248,7 @@ export interface UniqueLabSignalDefinition {
   abilityZh: string;
   signatureMoveId: string;
   signatureMoveZh: string;
+  extraMoveIds?: string[];
   nature: string;
 }
 
@@ -235,6 +263,7 @@ export interface SafariWildPoolEntry {
   shiny: boolean;
   isLegendary: boolean;
   isUniqueVariant?: boolean;
+  uniqueMeta?: UniqueMonMeta;
   customMoveIds?: string[];
   priority: number;
   caughtAt: string;
@@ -348,6 +377,7 @@ export interface SafariMonRecord {
   pokeball: PokeballId;
   isLegendary: boolean;
   isUniqueVariant?: boolean;
+  uniqueMeta?: UniqueMonMeta;
   customMoveIds?: string[];
   caughtAt: string;
 }
@@ -418,6 +448,8 @@ export interface PlayerProfile {
   daycareGrowthCharges?: number;
   pendingBreederEgg?: BreederEggState | null;
   activeUniqueSignalIds?: string[];
+  uniqueLabOffers?: DynamicUniqueOffer[];
+  uniqueLabRefreshCount?: number;
   pendingStarterOffer?: PendingStarterOffer | null;
   hasClaimedInitialStarter?: boolean;
   completedQuests: string[];

@@ -678,16 +678,18 @@ export function evolveRogueMon(
   const oldMaxHp = mon.maxHp;
   const newMaxHp = calcMaxHp(target.baseStats.hp, mon.ivs.hp, mon.evs.hp, mon.level);
 
-  // Preserve original ability slot (0 / 1 / H) across evolution, AND preserve exotic Unique Signal abilities
-  // that are not part of prevSpecies's normal ability table (e.g., Adaptability Dratini, Levitate Gastly, Pixilate Ralts, Intimidate Gible)!
+  // Preserve original ability slot (0 / 1 / H) across evolution, AND ALWAYS preserve explicit Unique Lab exoticAbility
+  // (e.g., Levitate Gastly -> Haunter -> Gengar, Adaptability Dratini -> Dragonite, Intimidate Gible -> Garchomp)!
   let nextAbility = target.abilities[0] || mon.ability;
   let resolvedSlot: '0' | '1' | 'H' = mon.abilitySlot ?? '0';
-  if (prevSpecies.exists) {
+  if (mon.uniqueMeta?.exoticAbility) {
+    nextAbility = mon.uniqueMeta.exoticAbility;
+  } else if (prevSpecies.exists) {
     const prevSlot = (['0', '1', 'H', 'S'] as const).find(
       (k) => prevSpecies.abilities[k] && prevSpecies.abilities[k] === mon.ability
     );
     if (!prevSlot && mon.ability) {
-      // Exotic Unique Signal ability: preserve verbatim across evolution!
+      // Legacy exotic ability without uniqueMeta: preserve verbatim across evolution!
       nextAbility = mon.ability;
     } else {
       if (prevSlot === '0' || prevSlot === '1' || prevSlot === 'H') {
