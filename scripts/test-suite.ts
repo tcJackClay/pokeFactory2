@@ -3953,7 +3953,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     assert.equal(cynthiaLatchedBreak.intact, false, 'Cynthia mid-run overlap latch must remain broken even if later released');
     assert.ok(cynthiaLatchedBreak.statusZh.includes('地面'));
 
-    // 5. Lance (dragon_flight): single rule — FULL-RUN Dragon/Flying lineage, >=4 living -> +30%
+    // 5. Lance (dragon_flight): +5% per living Dragon/Flying mon (4 mons -> +20%, 6 mons -> +30%)
     assert.ok(getSpeciesForwardLineageTypes('charmander').includes('Flying'), 'Charmander forward lineage includes Flying (Charizard)');
     assert.ok(getSpeciesForwardLineageTypes('magikarp').includes('Flying'), 'Magikarp forward lineage includes Flying (Gyarados)');
     assert.ok(!getSpeciesForwardLineageTypes('dustox').includes('Flying'), 'Dustox must NOT inherit sibling Beautifly Flying type');
@@ -3966,10 +3966,12 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
           createRogueMon({ speciesId: 'gyarados', level: 100 }),   // Water/Flying
           createRogueMon({ speciesId: 'charizard', level: 100 }),  // Fire/Flying
           createRogueMon({ speciesId: 'aerodactyl', level: 100 }), // Rock/Flying
+          createRogueMon({ speciesId: 'salamence', level: 100 }),  // Dragon/Flying
+          createRogueMon({ speciesId: 'kingdra', level: 100 }),    // Water/Dragon
         ],
         stats: {
           battlesWon: 36,
-          monsCaught: 4,
+          monsCaught: 6,
           faintedCount: 0,
           shinyCaught: 0,
           legendsCaught: 0,
@@ -3997,16 +3999,16 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     );
     assert.equal(lanceBroken.intact, false);
 
-    // 6. Steven (mineral_guard): single rule — FULL-RUN Steel/Rock/Ground lineage, >=4 living -> +30%
+    // 6. Steven (mineral_guard): +6% per item-holding living Steel/Rock/Ground mon (3 equipped -> +18%, 6 equipped -> +36%)
     assert.ok(getSpeciesForwardLineageTypes('piplup').includes('Steel'), 'Piplup forward lineage includes Steel (Empoleon)');
     const stevenMineral = evaluateCardLeaderboardContract(
       mkRun({
         equippedCardId: 'steven',
         party: [
-          createRogueMon({ speciesId: 'metagross', level: 100 }), // Steel/Psychic
-          createRogueMon({ speciesId: 'aggron', level: 100 }),    // Steel/Rock
-          createRogueMon({ speciesId: 'claydol', level: 100 }),   // Ground/Psychic
-          createRogueMon({ speciesId: 'armaldo', level: 100 }),   // Rock/Bug
+          createRogueMon({ speciesId: 'metagross', level: 100, item: 'leftovers' }),
+          createRogueMon({ speciesId: 'aggron', level: 100, item: 'rockyhelmet' }),
+          createRogueMon({ speciesId: 'claydol', level: 100, item: 'sitrusberry' }),
+          createRogueMon({ speciesId: 'armaldo', level: 100 }), // no item -> not counted
         ],
         stats: {
           battlesWon: 36,
@@ -4020,12 +4022,12 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       })
     );
     assert.equal(stevenMineral.intact, true);
-    assert.equal(stevenMineral.bonusPct, 0.3);
+    assert.equal(stevenMineral.bonusPct, 0.18);
 
-    // 7. Red (no_legend_deathless): single rule — 0 legend + 0 faints -> +35% (any faint breaks)
+    // 7. Red (no_legend_deathless): 0 legend + 0 faints -> +45% (any faint breaks)
     const redPerfect = evaluateCardLeaderboardContract(mkRun({ equippedCardId: 'red' }));
     assert.equal(redPerfect.intact, true);
-    assert.equal(redPerfect.bonusPct, 0.35);
+    assert.equal(redPerfect.bonusPct, 0.45);
     const redOneFaintBroken = evaluateCardLeaderboardContract(
       mkRun({
         equippedCardId: 'red',
@@ -4035,7 +4037,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     assert.equal(redOneFaintBroken.intact, false, 'Red single-rule contract must fail on any faint');
     assert.equal(redOneFaintBroken.bonusPct, 0);
 
-    // 8. Leon (small_squad): single rule — maxPartySizeReached <= 3 -> +35% (>=4 breaks)
+    // 8. Leon (small_squad): maxPartySizeReached <= 3 -> +40% (>=4 breaks)
     const leon3 = evaluateCardLeaderboardContract(
       mkRun({
         equippedCardId: 'leon',
@@ -4048,7 +4050,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       })
     );
     assert.equal(leon3.intact, true);
-    assert.equal(leon3.bonusPct, 0.35);
+    assert.equal(leon3.bonusPct, 0.4);
     const leon4Broken = evaluateCardLeaderboardContract(
       mkRun({
         equippedCardId: 'leon',
@@ -4058,7 +4060,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     );
     assert.equal(leon4Broken.intact, false, 'Leon single-rule contract must break at maxPartySizeReached=4');
 
-    // 9. Wally (low_bst): single rule — >=4 living & maxMonBstUsed <= 450 -> +35% (>450 breaks)
+    // 9. Wally (low_bst): maxMonBstUsed <= 450 -> +45% (>450 breaks)
     const wally450 = evaluateCardLeaderboardContract(
       mkRun({
         equippedCardId: 'wally',
@@ -4066,7 +4068,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       })
     );
     assert.equal(wally450.intact, true);
-    assert.equal(wally450.bonusPct, 0.35);
+    assert.equal(wally450.bonusPct, 0.45);
     const wally460Broken = evaluateCardLeaderboardContract(
       mkRun({
         equippedCardId: 'wally',
@@ -4078,7 +4080,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     // 10. Contract bonus only applies on VICTORY, not DEFEAT
     const redDefeat = calculateRunScoreBreakdown(mkRun({ equippedCardId: 'red', status: 'DEFEAT' }));
     assert.equal(
-      redDefeat.additiveModifiers.some((m) => m.labelZh.includes('白银孤勇')),
+      redDefeat.additiveModifiers.some((m) => m.labelZh.includes('白银孤峰')),
       false,
       'Prestige Contract must not award bonus on DEFEAT'
     );
