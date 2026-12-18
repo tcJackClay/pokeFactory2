@@ -37,6 +37,7 @@ import {
   generateWildEncounter,
   getBaseEggSpeciesId,
   getEffectiveLevelUpLearnset,
+  getEligibleEvolutionIds,
   getItemEvolutionIds,
   getItemEvolutionsForMon,
   getMonPendingEvoIds,
@@ -4692,5 +4693,25 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       pivSnap.enemyActive?.speciesId === 'swampert' || pivLogs.includes('急速折返'),
       `Disadvantaged HARD Boss Scizor must either pivot via U-turn or hard-switch to Swampert, active=${pivSnap.enemyActive?.speciesId}`
     );
+
+    // 5. Baby 3-stage friendship evolutions unlock at Lv.16 while final-stage friendship evolutions stay at Lv.30
+    for (const [preId, targetId] of [
+      ['pichu', 'pikachu'],
+      ['cleffa', 'clefairy'],
+      ['igglybuff', 'jigglypuff'],
+      ['togepi', 'togetic'],
+      ['budew', 'roselia'],
+    ]) {
+      assert.equal(getEligibleEvolutionIds(preId, 15).includes(targetId), false, `${preId} must not evolve at Lv.15`);
+      assert.equal(getEligibleEvolutionIds(preId, 16).includes(targetId), true, `${preId} must evolve into ${targetId} at Lv.16`);
+    }
+    for (const [preId, targetId] of [
+      ['riolu', 'lucario'],
+      ['munchlax', 'snorlax'],
+      ['golbat', 'crobat'],
+    ]) {
+      assert.equal(getEligibleEvolutionIds(preId, 29).includes(targetId), false, `${preId} must stay gated until Lv.30`);
+      assert.equal(getEligibleEvolutionIds(preId, 30).includes(targetId), true, `${preId} must evolve into ${targetId} at Lv.30`);
+    }
   });
 });

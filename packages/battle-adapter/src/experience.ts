@@ -80,6 +80,12 @@ const AMPED_TOXTRICITY_NATURES = new Set([
 
 const GBA_SPECIAL_LEVEL_OVERRIDES: Record<string, number> = {
   marill: 10,     // GBA rogue_baked.c:246-250 (Azurill -> Marill = Lv.10)
+  // 3-stage baby friendship evolutions (BST 270-405 mid-stage; final forms still gated by Evo Stones)
+  pikachu: 16,
+  clefairy: 16,
+  jigglypuff: 16,
+  togetic: 16,
+  roselia: 16,
   alcremie: 30,   // GBA rogue_baked.c:388-452
   pangoro: 32,
   malamar: 30,
