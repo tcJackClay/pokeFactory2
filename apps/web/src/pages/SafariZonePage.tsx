@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getAbilityZh, getNatureZh, getSpeciesZh } from '@rogue/assets';
-import { getDexSpeciesById } from '@rogue/battle-adapter';
+import { getAbilityZh, getNatureZh, getSpeciesZh } from '@rogue/assets/client';
+import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import {
   getHubUpgradeById,
   getSafariMaxRoamers,
@@ -19,10 +19,11 @@ import type {
   SafariWildPoolEntry,
   SafariZoneArea,
 } from '@rogue/shared';
-import { ClipboardList, Compass, Lock, RefreshCw, Sparkles, X } from 'lucide-react';
+import { ClipboardList, Compass, Lock, RefreshCw, Sparkles } from 'lucide-react';
 import { ItemSprite } from '../components/ItemSprite';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
+import { WfModal } from '../components/WfUi';
 import { withBase, apiFetch } from '../utils/basePath';
 import { battleAudio } from '../utils/battleAudio';
 
@@ -77,7 +78,12 @@ export function SafariZonePage({
   onGoTown,
 }: SafariZonePageProps) {
   const fieldRef = useRef<HTMLDivElement | null>(null);
+  const fieldSizeRef = useRef<{ w: number; h: number }>({ w: 360, h: 320 });
   const actorsRef = useRef<Record<string, RoamActor>>({});
+  const actorElRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const shadowElRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const ringElRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const spriteWrapRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const throwIdRef = useRef(1);
 
   const [selectedItem, setSelectedItem] = useState<SafariShopItemKind>('safari');
@@ -85,7 +91,6 @@ export function SafariZonePage({
   const [rosterOpen, setRosterOpen] = useState(false);
   const [statusLog, setStatusLog] = useState<string | null>(null);
   const [statusTone, setStatusTone] = useState<'mint' | 'gold' | 'rose'>('mint');
-  const [renderTick, setRenderTick] = useState(0);
   const [throwAnim, setThrowAnim] = useState<ActiveThrowAnim | null>(null);
   const [berrySpot, setBerrySpot] = useState<{ x: number; y: number; until: number } | null>(null);
 
@@ -137,34 +142,65 @@ export function SafariZonePage({
     }
   }, [profile?.id, activeArea, areaPool.length]);
 
-  // Initialize & smoothly animate top-down roaming Pokémon at ~30fps
-  useEffect(() => {
-    const now = performance.now();
-    const curMap = { ...actorsRef.current };
-    const activeIds = new Set(roamingEntries.map((e) => e.uid));
-    for (const k of Object.keys(curMap)) {
-      if (!activeIds.has(k)) delete curMap[k];
-    }
-    roamingEntries.forEach((entry, idx) => {
-      if (!curMap[entry.uid]) {
-        const cols = [20, 44, 68, 82, 28, 56, 78, 38];
-        const rows = [28, 24, 30, 46, 56, 62, 68, 42];
-        curMap[entry.uid] = {
-          uid: entry.uid,
-          x: cols[idx % cols.length] + (Math.random() * 8 - 4),
-          y: rows[idx % rows.length] + (Math.random() * 6 - 3),
-          vx: (Math.random() - 0.5) * 0.14,
-          vy: (Math.random() - 0.5) * 0.1,
-          facingLeft: Math.random() > 0.5,
-          hopUntil: 0,
-          nextDecisionAt: now + 1200 + Math.random() * 1800,
-          ringPhase: Math.random(),
-        };
-      }
-    });
-    actorsRef.current = curMap;
-  }, [roamingEntries]);
+  // Keep latest reactive state in ref so the GPU RAF loop never tears down or triggers React re-renders
+  const liveRafStateRef = useRef({ calmedSet, alertByUid, selectedItem, throwAnim, berrySpot });
+  liveRafStateRef.current = { calmedSet, alertByUid, selectedItem, throwAnim, berrySpot };
 
+  // Synchronously ensure every visible roaming entry has an actor record before first paint
+  const nowInitTs = performance.now();
+  const activeIdSet = new Set(roamingEntries.map((e) => e.uid));
+  for (const k of Object.keys(actorsRef.current)) {
+    if (!activeIdSet.has(k)) {
+      delete actorsRef.current[k];
+      delete actorElRefs.current[k];
+      delete shadowElRefs.current[k];
+      delete ringElRefs.current[k];
+      delete spriteWrapRefs.current[k];
+    }
+  }
+  roamingEntries.forEach((entry, idx) => {
+    if (!actorsRef.current[entry.uid]) {
+      const cols = [20, 44, 68, 82, 28, 56, 78, 38];
+      const rows = [28, 24, 30, 46, 56, 62, 68, 42];
+      actorsRef.current[entry.uid] = {
+        uid: entry.uid,
+        x: cols[idx % cols.length] + (Math.random() * 8 - 4),
+        y: rows[idx % rows.length] + (Math.random() * 6 - 3),
+        vx: (Math.random() - 0.5) * 0.14,
+        vy: (Math.random() - 0.5) * 0.1,
+        facingLeft: Math.random() > 0.5,
+        hopUntil: 0,
+        nextDecisionAt: nowInitTs + 1200 + Math.random() * 1800,
+        ringPhase: Math.random(),
+      };
+    }
+  });
+
+  // Track field dimensions via ResizeObserver so RAF never triggers layout reflow
+  useEffect(() => {
+    const el = fieldRef.current;
+    if (!el) return;
+    const syncSize = () => {
+      if (el.clientWidth > 0 && el.clientHeight > 0) {
+        fieldSizeRef.current = { w: el.clientWidth, h: el.clientHeight };
+      }
+    };
+    syncSize();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(syncSize);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [roamingEntries.length]);
+
+  // Clear thrown berry marker cleanly via a single timeout instead of per-frame React renders
+  useEffect(() => {
+    if (!berrySpot) return;
+    const remaining = Math.max(0, berrySpot.until - performance.now());
+    const tid = window.setTimeout(() => setBerrySpot(null), remaining);
+    return () => window.clearTimeout(tid);
+  }, [berrySpot]);
+
+  // Pure GPU compositor RAF loop: updates transform/borderColor directly on DOM refs (0 React renders/sec)
   useEffect(() => {
     let rafId = 0;
     let lastTs = performance.now();
@@ -174,84 +210,120 @@ export function SafariZonePage({
       const actors = actorsRef.current;
       const keys = Object.keys(actors);
       if (keys.length > 0) {
-        const activeBerry = berrySpot && berrySpot.until > ts ? berrySpot : null;
+        const {
+          calmedSet: curCalmed,
+          alertByUid: curAlert,
+          selectedItem: curItem,
+          throwAnim: curThrow,
+          berrySpot: curBerry,
+        } = liveRafStateRef.current;
+        const activeBerry = curBerry && curBerry.until > ts ? curBerry : null;
+        const { w: fw, h: fh } = fieldSizeRef.current;
+
         for (const uid of keys) {
           const a = actors[uid];
-          const isCalmed = calmedSet.has(uid);
-          const alert = alertByUid[uid] ?? 0;
+          const isCalmed = curCalmed.has(uid);
+          const alert = curAlert[uid] ?? 0;
           const speedMult = isCalmed ? 0.25 : 1 + alert / 120;
 
           // Shrink targeting ring smoothly (slower & easier when calmed or Great/Ultra ball selected)
           const ringSpeed =
-            isCalmed || selectedItem === 'great' || selectedItem === 'ultra' ? 0.00042 : 0.00058;
+            isCalmed || curItem === 'great' || curItem === 'ultra' ? 0.00042 : 0.00058;
           a.ringPhase = (a.ringPhase + dt * ringSpeed) % 1;
 
-          // If this mon is frozen during capture animation, hold still
-          if (throwAnim?.targetUid === uid && (throwAnim.phase === 'shaking' || throwAnim.phase === 'caught')) {
-            continue;
-          }
+          const isFrozen =
+            curThrow?.targetUid === uid && (curThrow.phase === 'shaking' || curThrow.phase === 'caught');
 
-          if (activeBerry && isCalmed) {
-            // Walk gently toward thrown berry and nibble happily
-            const dx = activeBerry.x - a.x;
-            const dy = activeBerry.y - a.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist > 4) {
-              a.x += (dx / dist) * 0.08 * dt;
-              a.y += (dy / dist) * 0.08 * dt;
-              a.facingLeft = dx < 0;
-            }
-            a.hopUntil = 0;
-            continue;
-          }
-
-          if (ts >= a.nextDecisionAt) {
-            const roll = Math.random();
-            if (roll < 0.28) {
-              // Pause briefly
-              a.vx = 0;
-              a.vy = 0;
-            } else if (roll < 0.44 && !isCalmed) {
-              // Quick telegraphed playful hop (dodges balls during 420ms hop!)
-              a.hopUntil = ts + 420;
-              a.vx = 0;
-              a.vy = 0;
+          if (!isFrozen) {
+            if (activeBerry && isCalmed) {
+              const dx = activeBerry.x - a.x;
+              const dy = activeBerry.y - a.y;
+              const dist = Math.hypot(dx, dy);
+              if (dist > 4) {
+                a.x += (dx / dist) * 0.08 * dt;
+                a.y += (dy / dist) * 0.08 * dt;
+                a.facingLeft = dx < 0;
+              }
+              a.hopUntil = 0;
             } else {
-              const angle = Math.random() * Math.PI * 2;
-              const spd = (0.011 + Math.random() * 0.011) * speedMult;
-              a.vx = Math.cos(angle) * spd;
-              a.vy = Math.sin(angle) * spd * 0.72;
-              if (Math.abs(a.vx) > 0.002) a.facingLeft = a.vx < 0;
+              if (ts >= a.nextDecisionAt) {
+                const roll = Math.random();
+                if (roll < 0.28) {
+                  a.vx = 0;
+                  a.vy = 0;
+                } else if (roll < 0.44 && !isCalmed) {
+                  a.hopUntil = ts + 420;
+                  a.vx = 0;
+                  a.vy = 0;
+                } else {
+                  const angle = Math.random() * Math.PI * 2;
+                  const spd = (0.011 + Math.random() * 0.011) * speedMult;
+                  a.vx = Math.cos(angle) * spd;
+                  a.vy = Math.sin(angle) * spd * 0.72;
+                  if (Math.abs(a.vx) > 0.002) a.facingLeft = a.vx < 0;
+                }
+                a.nextDecisionAt = ts + 1100 + Math.random() * 1900;
+              }
+
+              a.x += a.vx * dt;
+              a.y += a.vy * dt;
+              if (a.x < 12) {
+                a.x = 12;
+                a.vx = Math.abs(a.vx);
+                a.facingLeft = false;
+              } else if (a.x > 88) {
+                a.x = 88;
+                a.vx = -Math.abs(a.vx);
+                a.facingLeft = true;
+              }
+              if (a.y < 18) {
+                a.y = 18;
+                a.vy = Math.abs(a.vy);
+              } else if (a.y > 76) {
+                a.y = 76;
+                a.vy = -Math.abs(a.vy);
+              }
             }
-            a.nextDecisionAt = ts + 1100 + Math.random() * 1900;
           }
 
-          a.x += a.vx * dt;
-          a.y += a.vy * dt;
-          if (a.x < 12) {
-            a.x = 12;
-            a.vx = Math.abs(a.vx);
-            a.facingLeft = false;
-          } else if (a.x > 88) {
-            a.x = 88;
-            a.vx = -Math.abs(a.vx);
-            a.facingLeft = true;
+          // Apply GPU-composited transforms directly to DOM nodes
+          const rootEl = actorElRefs.current[uid];
+          if (rootEl) {
+            const px = (a.x / 100) * fw;
+            const py = (a.y / 100) * fh;
+            rootEl.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%)`;
           }
-          if (a.y < 18) {
-            a.y = 18;
-            a.vy = Math.abs(a.vy);
-          } else if (a.y > 76) {
-            a.y = 76;
-            a.vy = -Math.abs(a.vy);
+
+          const isHopping = a.hopUntil > ts;
+          const wrapEl = spriteWrapRefs.current[uid];
+          if (wrapEl) {
+            wrapEl.style.transform = `translate3d(0, ${isHopping ? -14 : 0}px, 0) scaleX(${a.facingLeft ? 1 : -1})`;
+          }
+
+          const shadowEl = shadowElRefs.current[uid];
+          if (shadowEl) {
+            shadowEl.style.transform = `translateX(-50%) scale(${isHopping ? 0.75 : 1})`;
+            shadowEl.style.opacity = isHopping ? '0.6' : '1';
+          }
+
+          const ringEl = ringElRefs.current[uid];
+          if (ringEl) {
+            const ringScale = 1 - a.ringPhase * 0.72;
+            ringEl.style.transform = `scale(${ringScale.toFixed(3)})`;
+            ringEl.style.borderColor =
+              a.ringPhase >= 0.58
+                ? '#fbbf24'
+                : a.ringPhase >= 0.3
+                  ? '#2dd4bf'
+                  : 'rgba(255,255,255,0.75)';
           }
         }
-        setRenderTick((t) => (t + 1) % 10000);
       }
       rafId = window.requestAnimationFrame(step);
     };
     rafId = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(rafId);
-  }, [calmedSet, alertByUid, selectedItem, throwAnim, berrySpot]);
+  }, []);
 
   const handleRefreshArea = async (area: SafariZoneArea, paid: boolean) => {
     const p = profile ?? (await ensureProfile());
@@ -537,8 +609,6 @@ export function SafariZonePage({
   const canPaidRefresh =
     areaPool.length > 0 && (areaPool.length > maxRoamers || (overworld?.fledUids?.length ?? 0) > 0);
   const nowTs = performance.now();
-  // Keep renderTick read so React paints each animation frame cleanly
-  void renderTick;
 
   return (
     <div className="flex h-full flex-col gap-2 px-3 pb-3 pt-2.5 text-[var(--wf-ink)]">
@@ -661,7 +731,7 @@ export function SafariZonePage({
 
         {/* Top-left subtle field indicator */}
         <div className="pointer-events-none absolute left-2.5 top-2 z-10 flex items-center gap-1.5">
-          <span className="wf-keep-white rounded-full bg-black/45 px-2 py-0.5 text-[10px] font-black text-white backdrop-blur-xs">
+          <span className="wf-keep-white rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-black text-white">
             {activeArea === 'legends_cave' ? '传说洞窟' : '原野草坪'} · 在场 {roamingEntries.length}/{maxRoamers}
           </span>
           {radarUnlocked && (
@@ -686,7 +756,7 @@ export function SafariZonePage({
           </div>
         )}
 
-        {/* Roaming Pokémon Sprites directly on Top-Down Field */}
+        {/* Roaming Pokémon Sprites directly on Top-Down Field (GPU transform-driven via refs) */}
         {roamingEntries.map((entry) => {
           const actor = actorsRef.current[entry.uid];
           if (!actor) return null;
@@ -699,31 +769,42 @@ export function SafariZonePage({
           const isBeingCaptured =
             throwAnim?.targetUid === entry.uid &&
             (throwAnim.phase === 'shaking' || throwAnim.phase === 'caught');
-          // Shrinking pixel ring radius (1.0 -> 0.25)
+          const { w: fw, h: fh } = fieldSizeRef.current;
+          const initPx = ((actor.x / 100) * fw).toFixed(1);
+          const initPy = ((actor.y / 100) * fh).toFixed(1);
           const ringScale = 1 - actor.ringPhase * 0.72;
-          const ringColor =
+          const ringBorderHex =
             actor.ringPhase >= 0.58
-              ? 'border-[#fbbf24]'
+              ? '#fbbf24'
               : actor.ringPhase >= 0.3
-                ? 'border-[#2dd4bf]'
-                : 'border-white/75';
+                ? '#2dd4bf'
+                : 'rgba(255,255,255,0.75)';
 
           return (
             <div
               key={entry.uid}
-              className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-1/2 transition-opacity duration-200"
+              ref={(node) => {
+                actorElRefs.current[entry.uid] = node;
+              }}
+              className="pointer-events-none absolute left-0 top-0 z-20 transition-opacity duration-200 will-change-transform"
               style={{
-                left: `${actor.x}%`,
-                top: `${actor.y}%`,
+                transform: `translate3d(${initPx}px, ${initPy}px, 0) translate(-50%, -50%)`,
                 opacity: isBeingCaptured ? 0 : 1,
               }}
             >
               {/* Ground Shadow */}
               <div
-                className={`mx-auto h-2.5 w-10 rounded-full bg-black/35 blur-[1px] transition-transform ${
-                  isHopping ? 'scale-75 opacity-60' : 'scale-100'
-                }`}
-                style={{ position: 'absolute', bottom: '2px', left: '50%', transform: 'translateX(-50%)' }}
+                ref={(node) => {
+                  shadowElRefs.current[entry.uid] = node;
+                }}
+                className="mx-auto h-2.5 w-10 rounded-full bg-black/35 blur-[1px]"
+                style={{
+                  position: 'absolute',
+                  bottom: '2px',
+                  left: '50%',
+                  transform: `translateX(-50%) scale(${isHopping ? 0.75 : 1})`,
+                  opacity: isHopping ? 0.6 : 1,
+                }}
               />
 
               {/* Subtle 3V+ Golden Ground Aura */}
@@ -735,8 +816,14 @@ export function SafariZonePage({
               {selectedItem !== 'razz' && (
                 <div className="pointer-events-none absolute left-1/2 top-1/2 h-14 w-14 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/35">
                   <div
-                    className={`h-full w-full rounded-full border-2 ${ringColor}`}
-                    style={{ transform: `scale(${ringScale.toFixed(3)})` }}
+                    ref={(node) => {
+                      ringElRefs.current[entry.uid] = node;
+                    }}
+                    className="h-full w-full rounded-full border-2 will-change-transform"
+                    style={{
+                      borderColor: ringBorderHex,
+                      transform: `scale(${ringScale.toFixed(3)})`,
+                    }}
                   />
                 </div>
               )}
@@ -771,9 +858,12 @@ export function SafariZonePage({
 
               {/* Bare Pixel Sprite */}
               <div
-                className="transition-transform duration-150"
+                ref={(node) => {
+                  spriteWrapRefs.current[entry.uid] = node;
+                }}
+                className="will-change-transform"
                 style={{
-                  transform: `translateY(${isHopping ? '-14px' : '0px'}) scaleX(${actor.facingLeft ? 1 : -1})`,
+                  transform: `translate3d(0, ${isHopping ? -14 : 0}px, 0) scaleX(${actor.facingLeft ? 1 : -1})`,
                 }}
               >
                 <PokemonSprite
@@ -880,7 +970,7 @@ export function SafariZonePage({
         {/* Bottom-Center Throw Origin Indicator */}
         {roamingEntries.length > 0 && (
           <div className="pointer-events-none absolute bottom-2 left-1/2 z-10 -translate-x-1/2">
-            <div className="flex items-center gap-1 rounded-full bg-black/45 px-2.5 py-1 text-[10px] font-black text-white backdrop-blur-xs">
+            <div className="flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-black text-white">
               <ItemSprite itemKey={selectedShopDef.spriteKey} className="h-4 w-4" />
               <span>
                 {selectedShopDef.nameZh} ×{bag[selectedItem] ?? 0}
@@ -973,31 +1063,24 @@ export function SafariZonePage({
 
       {/* Safari Pool Signboard Modal (Authentic GBA Rogue_Area_SafariZone_TalkSign) */}
       {rosterOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 backdrop-blur-[2px]"
-          onClick={() => setRosterOpen(false)}
+        <WfModal
+          variant="sheet"
+          title={
+            <>
+              <ClipboardList className="h-4 w-4 text-[#14998c]" />
+              <span>
+                原野放归名录（
+                {activeArea === 'legends_cave'
+                  ? `${legendPool.length}/${SAFARI_LEGEND_POOL_LIMIT}`
+                  : `${grassPool.length}/${normalPoolLimit}`}
+                ）
+              </span>
+            </>
+          }
+          onClose={() => setRosterOpen(false)}
+          panelClassName="max-h-[78dvh]"
         >
-          <div
-            className="wf-panel flex max-h-[78dvh] w-full max-w-[430px] flex-col !rounded-b-none !rounded-t-3xl p-4 text-[var(--wf-ink)]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-[var(--wf-border-card)] pb-2.5">
-              <div className="flex items-center gap-2">
-                <ClipboardList className="h-4 w-4 text-[#14998c]" />
-                <span className="text-sm font-black">
-                  原野放归名录（{activeArea === 'legends_cave' ? `${legendPool.length}/${SAFARI_LEGEND_POOL_LIMIT}` : `${grassPool.length}/${normalPoolLimit}`}）
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setRosterOpen(false)}
-                className="wf-btn wf-btn-slate h-7 w-7 !rounded-lg p-0"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="mt-2.5 flex-1 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
+            <div className="flex-1 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
               {areaPool.length === 0 ? (
                 <div className="py-8 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
                   暂无放归个体，快去冒险捕捉吧！
@@ -1047,8 +1130,7 @@ export function SafariZonePage({
                 })
               )}
             </div>
-          </div>
-        </div>
+        </WfModal>
       )}
     </div>
   );

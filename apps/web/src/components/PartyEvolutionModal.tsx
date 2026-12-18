@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
-import { getSpeciesZh } from '@rogue/assets';
-import { getItemEvolutionsForMon, getMonPendingEvoIds } from '@rogue/battle-adapter';
+import { getSpeciesZh } from '@rogue/assets/client';
+import { getItemEvolutionsForMon, getMonPendingEvoIds } from '@rogue/battle-adapter/battle';
 import { DUAL_EVO_TO_HELD_ITEM_ID, getEvoItemMeta } from '@rogue/core';
 import type { RogueMonInstance, RunState } from '@rogue/shared';
-import { Bell, BellOff, BookOpen, Sparkles, X } from 'lucide-react';
+import { Bell, BellOff, BookOpen, Sparkles } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
-import { NoticeBar } from './WfUi';
+import { NoticeBar, WfModal } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
 
@@ -149,31 +149,20 @@ export function PartyEvolutionModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 p-2.5 backdrop-blur-[2px] md:items-center"
-      onClick={onClose}
+    <WfModal
+      variant="sheet"
+      onClose={onClose}
+      panelClassName="max-h-[82dvh] max-w-[420px] md:!rounded-2xl"
+      title={
+        <>
+          <Sparkles className="h-4 w-4 text-[#e0760c]" />
+          <span>队伍手动进化清单</span>
+          <span className="font-pixel-num rounded-md bg-[#ff9421]/15 px-1.5 py-0.5 text-[10px] font-black text-[#e0760c]">
+            {entries.length} 只可进化
+          </span>
+        </>
+      }
     >
-      <div
-        className="wf-panel flex max-h-[82dvh] w-full max-w-[420px] flex-col overflow-hidden p-4 text-[var(--wf-ink)]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex shrink-0 items-center justify-between gap-2 pb-2.5">
-          <div className="flex items-center gap-1.5">
-            <Sparkles className="h-4 w-4 text-[#e0760c]" />
-            <h3 className="text-sm font-black">队伍手动进化清单</h3>
-            <span className="font-pixel-num rounded-md bg-[#ff9421]/15 px-1.5 py-0.5 text-[10px] font-black text-[#e0760c]">
-              {entries.length} 只可进化
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="wf-btn wf-btn-slate h-8 w-8 !rounded-lg p-0"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
         <p className="shrink-0 pb-2 text-[11px] font-bold text-[var(--wf-ink-muted)]">
           所有进化均为纯手动触发，支持多段连续进化；携带进化奇石可点右侧铃铛静音红点。
         </p>
@@ -295,7 +284,6 @@ export function PartyEvolutionModal({
             })
           )}
         </div>
-      </div>
-    </div>
+    </WfModal>
   );
 }

@@ -1,13 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import {
-  createRogueMon,
-  evolveRogueMon,
-  getDexSpeciesById,
-  getMonPendingEvoIds,
-  getMoveLearnPreview,
-  learnOrReplaceMove,
-  type StarterBlindBoxOption,
-} from '@rogue/battle-adapter';
+import { lazy, useEffect, useMemo, useState } from 'react';
+import { getDexMoveLearnPreview, getDexSpeciesById } from '@rogue/battle-adapter/dex';
+import type { StarterBlindBoxOption } from '@rogue/battle-adapter';
 import {
   BERRY_MAX_PENDING_ROUNDS,
   CAMPAIGNS_CATALOG,
@@ -45,7 +38,7 @@ import {
   getNatureZh,
   getSpeciesZh,
   getTypeZh,
-} from '@rogue/assets';
+} from '@rogue/assets/client';
 import type {
   AchievementUnlockNotice,
   AdventureNode,
@@ -82,32 +75,58 @@ import {
   Swords,
   TrendingUp,
   Volume2,
-  X,
 } from 'lucide-react';
 import { AdventurePathMap } from '../components/AdventurePathMap';
-import { BattleArena, type BattleFinishPayload } from '../components/BattleArena';
+import type { BattleFinishPayload } from '../components/BattleArena';
 import { GimmickIcon, ItemUsageIcon } from '../components/BattleIcons';
 import { resolveBattleBiome } from '../components/battleStageThemes';
-import { CatchingContestView } from '../components/CatchingContestView';
-import { HideoutRaidView } from '../components/HideoutRaidView';
-import { HoneyTreeView } from '../components/HoneyTreeView';
-import { InitialStarterModal } from '../components/InitialStarterModal';
 import { ItemSprite } from '../components/ItemSprite';
-import { PartnerCultivationSheet, type CultivationTab } from '../components/PartnerCultivationSheet';
-import { getPartyReadyEvoEntries, PartyEvolutionModal } from '../components/PartyEvolutionModal';
+import type { CultivationTab } from '../components/PartnerCultivationSheet';
+import type { PartyReadyEvoEntry } from '../components/PartyEvolutionModal';
 import { PartyMonCard } from '../components/PartyMonCard';
-import { PartyPrepDrawer, type PrepTab } from '../components/PartyPrepDrawer';
+import type { PrepTab } from '../components/PartyPrepDrawer';
 import { PokemonSprite } from '../components/PokemonSprite';
-import { ReststopServicesModal } from '../components/ReststopServicesModal';
-import { RouteExploreView } from '../components/RouteExploreView';
 import { ShinyBadge, ShinyIcon } from '../components/ShinyIcon';
 import { TrainerAvatar } from '../components/TrainerAvatar';
 import { TypeBadge } from '../components/TypeBadge';
-import { VictoryLapArena } from '../components/VictoryLapArena';
-import { NoticeBar, WfBanner, WfSegment } from '../components/WfUi';
+import { NoticeBar, WfBanner, WfModal, WfSearchInput, WfSegment } from '../components/WfUi';
 import type { TopBarMeta } from '../layouts/MobileViewportShell';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
+
+const BattleArena = lazy(() =>
+  import('../components/BattleArena').then((m) => ({ default: m.BattleArena }))
+);
+const CatchingContestView = lazy(() =>
+  import('../components/CatchingContestView').then((m) => ({ default: m.CatchingContestView }))
+);
+const HideoutRaidView = lazy(() =>
+  import('../components/HideoutRaidView').then((m) => ({ default: m.HideoutRaidView }))
+);
+const HoneyTreeView = lazy(() =>
+  import('../components/HoneyTreeView').then((m) => ({ default: m.HoneyTreeView }))
+);
+const InitialStarterModal = lazy(() =>
+  import('../components/InitialStarterModal').then((m) => ({ default: m.InitialStarterModal }))
+);
+const PartnerCultivationSheet = lazy(() =>
+  import('../components/PartnerCultivationSheet').then((m) => ({ default: m.PartnerCultivationSheet }))
+);
+const PartyEvolutionModal = lazy(() =>
+  import('../components/PartyEvolutionModal').then((m) => ({ default: m.PartyEvolutionModal }))
+);
+const PartyPrepDrawer = lazy(() =>
+  import('../components/PartyPrepDrawer').then((m) => ({ default: m.PartyPrepDrawer }))
+);
+const ReststopServicesModal = lazy(() =>
+  import('../components/ReststopServicesModal').then((m) => ({ default: m.ReststopServicesModal }))
+);
+const RouteExploreView = lazy(() =>
+  import('../components/RouteExploreView').then((m) => ({ default: m.RouteExploreView }))
+);
+const VictoryLapArena = lazy(() =>
+  import('../components/VictoryLapArena').then((m) => ({ default: m.VictoryLapArena }))
+);
 
 const RESTSTOP_LABELS: Record<string, string> = {
   SHOP: '补给商店',
@@ -281,9 +300,35 @@ export function AdventureMapPage({
   const laggingBossCount = run
     ? run.party.filter((m) => m.currentHp > 0 && m.level < run.levelCap).length
     : 0;
+  const [evoHelpers, setEvoHelpers] = useState<{
+    getPartyReadyEvoEntries: (r: RunState, includeSuppressed?: boolean) => PartyReadyEvoEntry[];
+    getMonPendingEvoIds: (mon: RogueMonInstance) => string[];
+  } | null>(null);
+
+  useEffect(() => {
+    if (!run || evoHelpers) return;
+    let cancelled = false;
+    Promise.all([
+      import('../components/PartyEvolutionModal'),
+      import('@rogue/battle-adapter/battle'),
+    ])
+      .then(([evoMod, battleMod]) => {
+        if (!cancelled) {
+          setEvoHelpers({
+            getPartyReadyEvoEntries: evoMod.getPartyReadyEvoEntries,
+            getMonPendingEvoIds: battleMod.getMonPendingEvoIds,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [run, evoHelpers]);
+
   const readyEvoCount = useMemo(
-    () => (run ? getPartyReadyEvoEntries(run, false).length : 0),
-    [run]
+    () => (run && evoHelpers ? evoHelpers.getPartyReadyEvoEntries(run, false).length : 0),
+    [run, evoHelpers]
   );
   const pendingMoveCount = run
     ? run.party.reduce((sum, m) => sum + (m.pendingLearnMoves?.length ?? 0), 0)
@@ -1017,6 +1062,7 @@ export function AdventureMapPage({
       }
       const clonedParty = structuredClone(run.party);
       const mon = clonedParty.find((m) => m.uid === uid);
+      const { learnOrReplaceMove } = await import('@rogue/battle-adapter/battle');
       if (mon && learnOrReplaceMove(mon, moveId, replaceSlotIndex)) {
         if (replaceSlotIndex !== 'skip') battleAudio.playHeal();
         setRun({ ...run, party: clonedParty });
@@ -1046,6 +1092,7 @@ export function AdventureMapPage({
     }
 
     if (opt.grantSpeciesId && nextParty.length < maxParty) {
+      const { createRogueMon } = await import('@rogue/battle-adapter/battle');
       nextParty.push(createRogueMon({ speciesId: opt.grantSpeciesId, level: Math.max(8, run.levelCap - 3) }));
     } else if (opt.grantBall) {
       nextBag.balls[opt.grantBall.id] = (nextBag.balls[opt.grantBall.id] ?? 0) + opt.grantBall.count;
@@ -1913,16 +1960,17 @@ export function AdventureMapPage({
   // 2. Active Reststop Shop View
   if (run && activeNodeData?.shopItems) {
     const everstoneBlocked = Boolean(run.activeCurses?.includes('curse_everstone'));
-    const pendingEvos = everstoneBlocked
-      ? []
-      : run.party
-          .filter((m) => m.currentHp > 0)
-          .map((m) => ({ mon: m, targets: getMonPendingEvoIds(m) }))
-          .filter((x) => x.targets.length > 0);
+    const pendingEvos =
+      everstoneBlocked || !evoHelpers
+        ? []
+        : run.party
+            .filter((m) => m.currentHp > 0)
+            .map((m) => ({ mon: m, targets: evoHelpers.getMonPendingEvoIds(m) }))
+            .filter((x) => x.targets.length > 0);
     const pendingMoves = run.party
       .map((m) => {
         const nextMoveId = m.pendingLearnMoves?.[0];
-        const preview = nextMoveId ? getMoveLearnPreview(nextMoveId) : null;
+        const preview = nextMoveId ? getDexMoveLearnPreview(nextMoveId) : null;
         return preview ? { mon: m, preview } : null;
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
@@ -2161,29 +2209,14 @@ export function AdventureMapPage({
 
         {/* On-Demand Evolution / Pending Move Modal */}
         {reststopTodoModal && (
-          <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 p-3 backdrop-blur-[2px] md:items-center"
-            onClick={() => setReststopTodoModal(null)}
+          <WfModal
+            variant="sheet"
+            title={reststopTodoModal === 'evo' ? '可进化' : '待学招式'}
+            onClose={() => setReststopTodoModal(null)}
+            panelClassName="max-w-[410px] md:!rounded-2xl"
           >
-            <div
-              className="wf-panel w-full max-w-[410px] p-4 text-[var(--wf-ink)]"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between border-b border-[var(--wf-border-card)] pb-2.5">
-                <span className="text-sm font-black">
-                  {reststopTodoModal === 'evo' ? '可进化' : '待学招式'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setReststopTodoModal(null)}
-                  className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1 text-[11px]"
-                >
-                  关闭
-                </button>
-              </div>
-
               {reststopTodoModal === 'evo' && (
-                <div className="mt-3 flex flex-col gap-2">
+                <div className="flex flex-col gap-2">
                   {pendingEvos.length === 0 ? (
                     <p className="py-3 text-center text-xs font-bold text-[var(--wf-ink-muted)]">已全部进化</p>
                   ) : (
@@ -2215,7 +2248,7 @@ export function AdventureMapPage({
               )}
 
               {reststopTodoModal === 'moves' && (
-                <div className="mt-3 flex flex-col gap-3">
+                <div className="flex flex-col gap-3">
                   {pendingMoves.length === 0 ? (
                     <p className="py-3 text-center text-xs font-bold text-[var(--wf-ink-muted)]">暂无待学招式</p>
                   ) : (
@@ -2276,8 +2309,7 @@ export function AdventureMapPage({
                   )}
                 </div>
               )}
-            </div>
-          </div>
+          </WfModal>
         )}
 
         {prepDrawerOpen && profile && (
@@ -2304,25 +2336,13 @@ export function AdventureMapPage({
           />
         )}
         {reststopRandomanOpen && activeNodeData.reststopRandoman && (
-          <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 p-3 backdrop-blur-[2px] md:items-center"
-            onClick={() => setReststopRandomanOpen(false)}
+          <WfModal
+            variant="sheet"
+            title="神秘人 · 换宠"
+            onClose={() => setReststopRandomanOpen(false)}
+            panelClassName="max-w-[410px] md:!rounded-2xl"
           >
-            <div
-              className="wf-panel w-full max-w-[410px] p-4 text-[var(--wf-ink)]"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between border-b border-[var(--wf-border-card)] pb-2.5">
-                <span className="text-sm font-black">神秘人 · 换宠</span>
-                <button
-                  type="button"
-                  onClick={() => setReststopRandomanOpen(false)}
-                  className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1 text-[11px]"
-                >
-                  关闭
-                </button>
-              </div>
-              <div className="mt-3 flex items-center gap-3 pb-3 border-b border-[var(--wf-border-card)]">
+              <div className="flex items-center gap-3 border-b border-[var(--wf-border-card)] pb-3">
                 <PokemonSprite
                   speciesId={activeNodeData.reststopRandoman.offerMon.speciesId}
                   dexNum={activeNodeData.reststopRandoman.offerMon.dexNum}
@@ -2376,8 +2396,7 @@ export function AdventureMapPage({
                   />
                 ))}
               </div>
-            </div>
-          </div>
+          </WfModal>
         )}
       </div>
     );
@@ -2959,25 +2978,13 @@ export function AdventureMapPage({
 
         {/* Full-Party Shrine Sacrifice Picker Modal (NEVER silently deletes slot #6!) */}
         {shrineDropOpen && shrineContract && (
-          <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 p-3 backdrop-blur-[2px] md:items-center"
-            onClick={() => setShrineDropOpen(false)}
+          <WfModal
+            variant="sheet"
+            title={<span className="text-[#be123c]">选择 1 只放生队友（携带物退还背包）</span>}
+            onClose={() => setShrineDropOpen(false)}
+            panelClassName="max-w-[410px] md:!rounded-2xl"
           >
-            <div
-              className="wf-panel w-full max-w-[410px] p-4 text-[var(--wf-ink)]"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between border-b border-[var(--wf-border-card)] pb-2">
-                <span className="text-sm font-black text-[#be123c]">选择 1 只放生队友（携带物退还背包）</span>
-                <button
-                  type="button"
-                  onClick={() => setShrineDropOpen(false)}
-                  className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1 text-[11px]"
-                >
-                  取消
-                </button>
-              </div>
-              <div className="mt-3 grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto">
+              <div className="grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto">
                 {run.party.map((m) => (
                   <PartyMonCard
                     key={m.uid}
@@ -3008,31 +3015,18 @@ export function AdventureMapPage({
                   />
                 ))}
               </div>
-            </div>
-          </div>
+          </WfModal>
         )}
 
         {/* On-Demand Full-Party Swap Modal for Lab Adoption */}
         {pendingLabAdopt && (
-          <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 p-3 backdrop-blur-[2px] md:items-center"
-            onClick={() => setPendingLabAdopt(null)}
+          <WfModal
+            variant="sheet"
+            title="选择替换队友"
+            onClose={() => setPendingLabAdopt(null)}
+            panelClassName="max-w-[410px] md:!rounded-2xl"
           >
-            <div
-              className="wf-panel w-full max-w-[410px] p-4 text-[var(--wf-ink)]"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between border-b border-[var(--wf-border-card)] pb-2">
-                <span className="text-sm font-black">选择替换队友</span>
-                <button
-                  type="button"
-                  onClick={() => setPendingLabAdopt(null)}
-                  className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1 text-[11px]"
-                >
-                  取消
-                </button>
-              </div>
-              <div className="mt-3 grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto">
+              <div className="grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto">
                 {run.party.map((m) => (
                   <PartyMonCard
                     key={m.uid}
@@ -3050,8 +3044,7 @@ export function AdventureMapPage({
                   />
                 ))}
               </div>
-            </div>
-          </div>
+          </WfModal>
         )}
 
         {prepDrawerOpen && profile && (
@@ -4045,36 +4038,23 @@ export function AdventureMapPage({
 
         {/* Clean 2-Column 10-Generation Selector Modal */}
         {genModalOpen && onLaunchConfigChange && (
-          <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-3 sm:items-center"
-            onClick={() => setGenModalOpen(false)}
+          <WfModal
+            variant="sheet"
+            onClose={() => setGenModalOpen(false)}
+            panelClassName="max-h-[84dvh] max-w-md p-3.5 sm:!rounded-2xl"
+            title={
+              <>
+                <Sparkles className="h-4 w-4 text-[#0284c7]" />
+                <span>选择冒险世代</span>
+              </>
+            }
+            subtitle={
+              generationsUnlocked
+                ? `已制霸 ${clearedGenCount}/9 正统世代 · 制霸各世代解锁专属角色卡与渡`
+                : '首次通关名人堂后解锁 Gen 1~9 自由切换（通关各世代解锁专属角色卡）'
+            }
           >
-            <div
-              className="wf-panel flex max-h-[84vh] w-full max-w-md flex-col overflow-hidden p-3.5"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2.5">
-                <div>
-                  <h3 className="flex items-center gap-1.5 text-sm font-black text-[var(--wf-ink)]">
-                    <Sparkles className="h-4 w-4 text-[#0284c7]" />
-                    选择冒险世代
-                  </h3>
-                  <p className="mt-0.5 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                    {generationsUnlocked
-                      ? `已制霸 ${clearedGenCount}/9 正统世代 · 制霸各世代解锁专属角色卡与渡`
-                      : '首次通关名人堂后解锁 Gen 1~9 自由切换（通关各世代解锁专属角色卡）'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setGenModalOpen(false)}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              <div className="mt-2.5 grid grid-cols-2 gap-2 overflow-y-auto pr-0.5">
+              <div className="grid grid-cols-2 gap-2 overflow-y-auto pr-0.5">
                 {GENERATIONS_CATALOG.map((gen) => {
                   const locked = gen.id !== 'modern' && !generationsUnlocked;
                   const active = effectiveGen.id === gen.id;
@@ -4147,8 +4127,7 @@ export function AdventureMapPage({
                   );
                 })}
               </div>
-            </div>
-          </div>
+          </WfModal>
         )}
 
         {/* Quick In-Adventure Rules Drawer */}
@@ -4184,41 +4163,29 @@ export function AdventureMapPage({
           };
 
           return (
-            <div
-              className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 backdrop-blur-[2px]"
-              onClick={() => setRulesDrawerOpen(false)}
+            <WfModal
+              variant="sheet"
+              onClose={() => setRulesDrawerOpen(false)}
+              panelClassName="max-h-[84dvh] pb-3.5 pt-2.5"
+              title={
+                <>
+                  <SlidersHorizontal className="h-4 w-4 text-[#14998c]" />
+                  <span>冒险规则</span>
+                  {bountyMult > 1 && (
+                    <span className="font-pixel-num rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
+                      赏金 {bountyMult.toFixed(2)}×
+                    </span>
+                  )}
+                </>
+              }
             >
-              <div
-                className="wf-panel flex max-h-[84dvh] w-full max-w-[430px] flex-col !rounded-b-none !rounded-t-3xl px-4 pb-3.5 pt-2.5 text-[var(--wf-ink)]"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-[var(--wf-border-panel)]" />
-                <div className="flex items-center justify-between border-b border-[var(--wf-border-card)] pb-2.5">
-                  <div className="flex items-center gap-2">
-                    <SlidersHorizontal className="h-4 w-4 text-[#14998c]" />
-                    <span className="text-sm font-black">冒险规则</span>
-                    {bountyMult > 1 && (
-                      <span className="font-pixel-num rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
-                        赏金 {bountyMult.toFixed(2)}×
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setRulesDrawerOpen(false)}
-                    className="wf-btn wf-btn-slate h-7 w-7 !rounded-lg p-0"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-
                 {rulesFocusTip && (
-                  <div className="mt-2 rounded-xl bg-[#1fc3b3]/12 px-2.5 py-1.5 text-[10.5px] font-bold text-[#0f766e]">
+                  <div className="mb-2 rounded-xl bg-[#1fc3b3]/12 px-2.5 py-1.5 text-[10.5px] font-bold text-[#0f766e]">
                     {rulesFocusTip}
                   </div>
                 )}
 
-                <div className="mt-2.5 flex flex-col gap-3 overflow-y-auto pr-0.5 text-xs">
+                <div className="flex flex-col gap-3 overflow-y-auto pr-0.5 text-xs">
                   {/* 1. Difficulty — Segmented Track */}
                   <div>
                     <div className="mb-1 text-[11px] font-black text-[var(--wf-ink-muted)]">难度</div>
@@ -4568,39 +4535,25 @@ export function AdventureMapPage({
                     完成配置
                   </button>
                 </div>
-              </div>
-            </div>
+            </WfModal>
           );
         })()}
 
         {/* Starter / Partner Picker Bottom Sheet Drawer */}
         {starterPickerOpen && (
-          <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 backdrop-blur-[2px]"
-            onClick={() => setStarterPickerOpen(false)}
+          <WfModal
+            variant="sheet"
+            onClose={() => setStarterPickerOpen(false)}
+            panelClassName="max-h-[82dvh]"
+            title={
+              <>
+                <span>{pickerTargetSlot === 'partner' ? '选择同行搭档' : '选择搭档'}</span>
+                <span className="font-pixel-num rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
+                  Lv.{entryStartLevel}
+                </span>
+              </>
+            }
           >
-            <div
-              className="wf-panel flex max-h-[82dvh] w-full max-w-[430px] flex-col !rounded-b-none !rounded-t-3xl p-4 text-[var(--wf-ink)]"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-black text-[var(--wf-ink)]">
-                    {pickerTargetSlot === 'partner' ? '选择同行搭档' : '选择搭档'}
-                  </h3>
-                  <span className="font-pixel-num rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
-                    Lv.{entryStartLevel}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setStarterPickerOpen(false)}
-                  className="wf-btn wf-btn-slate h-8 w-8 !rounded-lg p-0"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
               {/* Safari Zone Tabs: Regular vs Legends Cave */}
               <WfSegment
                 size="sm"
@@ -4620,7 +4573,6 @@ export function AdventureMapPage({
                     activeTone: 'gold',
                   },
                 ]}
-                className="mt-2.5"
               />
 
               {safariZoneTab === 'legends' && !hasHubUpgrade(profile?.hubUpgrades, 'hub_safari_legends') && (
@@ -4630,12 +4582,11 @@ export function AdventureMapPage({
               )}
 
               <div className="mt-2.5 flex flex-col gap-2">
-                <input
-                  type="search"
+                <WfSearchInput
                   value={starterQuery}
-                  onChange={(e) => setStarterQuery(e.target.value)}
+                  onChange={setStarterQuery}
                   placeholder="搜索名称 / 属性 / 编号"
-                  className="h-9 w-full rounded-xl border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-3 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/40"
+                  inputClassName="h-9 rounded-xl"
                 />
                 {starterTypes.length > 1 && (
                   <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
@@ -4727,8 +4678,7 @@ export function AdventureMapPage({
                   });
                 })()}
               </div>
-            </div>
-          </div>
+          </WfModal>
         )}
 
         {/* First-time Prof Lab Initial Partner Adoption (empty PC Box only) */}
@@ -4761,30 +4711,13 @@ export function AdventureMapPage({
 
         {/* Authentic Post-Embark Adventure Entrance Prompt (mirrors Rogue_StartAdventureInternal) */}
         {embarkStep === 'ask_random' && selectedStarterMeta && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f172a]/60 p-4 backdrop-blur-[2px]"
-            onClick={() => !loading && setEmbarkStep(null)}
+          <WfModal
+            variant="dialog"
+            title="是否更换为本局随机搭档？"
+            onClose={() => !loading && setEmbarkStep(null)}
+            closeDisabled={loading}
           >
-            <div
-              className="wf-panel w-full max-w-[360px] p-4 text-[var(--wf-ink)]"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-black text-[var(--wf-ink)]">
-                  是否更换为本局随机搭档？
-                </h3>
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => setEmbarkStep(null)}
-                  className="wf-btn wf-btn-slate h-7 w-7 shrink-0 !rounded-lg p-0"
-                  aria-label="返回整备"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-
-              <p className="mt-2 text-xs font-medium leading-relaxed text-[var(--wf-ink-muted)]">
+              <p className="text-xs font-medium leading-relaxed text-[var(--wf-ink-muted)]">
                 当前搭档：<strong className="font-black text-[var(--wf-ink)]">{selectedStarterMeta.zhName}</strong>
                 {selectedPartnerMeta ? ` + ${selectedPartnerMeta.zhName}` : ''}
               </p>
@@ -4810,8 +4743,7 @@ export function AdventureMapPage({
                   <span>更换为本局随机搭档</span>
                 </button>
               </div>
-            </div>
-          </div>
+          </WfModal>
         )}
 
         {/* Authentic Post-Embark One-Shot 3-Ball Choice (mirrors GBA ChooseStarter) */}
@@ -4885,10 +4817,13 @@ export function AdventureMapPage({
       />
 
       {confirmAbandon && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f172a]/55 p-4 backdrop-blur-[2px]">
-          <div className="wf-panel w-full max-w-xs p-4 text-[var(--wf-ink)]">
-            <h3 className="text-sm font-black">放弃本次冒险？</h3>
-            <p className="mt-1.5 text-xs font-medium text-[var(--wf-ink-muted)]">
+        <WfModal
+          variant="dialog"
+          title="放弃本次冒险？"
+          onClose={() => setConfirmAbandon(false)}
+          panelClassName="max-w-xs"
+        >
+            <p className="text-xs font-medium text-[var(--wf-ink-muted)]">
               清空 {stageLabel} 进度（图鉴与成就保留）
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
@@ -4910,8 +4845,7 @@ export function AdventureMapPage({
                 确认放弃
               </button>
             </div>
-          </div>
-        </div>
+        </WfModal>
       )}
 
       {prepDrawerOpen && profile && (

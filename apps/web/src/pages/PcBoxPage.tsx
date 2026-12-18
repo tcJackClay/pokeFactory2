@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
-import { getDexSpeciesById } from '@rogue/battle-adapter';
-import { getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets';
+import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
+import { getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import { hasHubUpgrade } from '@rogue/core';
 import type { PlayerProfile, SafariMonRecord } from '@rogue/shared';
 import { ItemSprite } from '../components/ItemSprite';
 import { PartnerCultivationSheet } from '../components/PartnerCultivationSheet';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
-import { WfBanner, WfSegment } from '../components/WfUi';
+import { WfBanner, WfSearchInput, WfSegment } from '../components/WfUi';
 import { battleAudio } from '../utils/battleAudio';
 
 type BoxTab = 'regular' | 'legends';
@@ -135,12 +135,11 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
         />
 
         <div className="flex items-center gap-2">
-          <input
-            type="search"
+          <WfSearchInput
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={setQuery}
             placeholder="搜索名称 / 性格 / 属性"
-            className="h-8 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/40"
+            className="flex-1"
           />
           <button
             type="button"

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { getAbilityZh, getTypeZh } from '@rogue/assets';
+import { getAbilityZh, getTypeZh } from '@rogue/assets/client';
 import type { StarterBlindBoxOption, StarterTriangleResult } from '@rogue/battle-adapter';
-import { X } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
+import { WfModal } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
 import { preloadPokemonSprites } from '../utils/spriteCache';
@@ -91,27 +91,15 @@ export function InitialStarterModal({
   const selectedMon = roll && selectedIdx !== null ? roll.starters[selectedIdx] : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f172a]/60 p-3.5 backdrop-blur-[2px]">
-      <div className="wf-panel flex max-h-[90dvh] w-full max-w-[390px] flex-col overflow-hidden p-3.5 text-[var(--wf-ink)]">
-        {/* Compact Header */}
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-black text-[var(--wf-ink)]">
-            {isInitialAdopt ? '选择首位搭档' : '随机搭档'}
-          </h2>
-          {onClose && (
-            <button
-              type="button"
-              disabled={claiming}
-              onClick={onClose}
-              className="wf-btn wf-btn-slate h-7 w-7 shrink-0 !rounded-lg p-0"
-              aria-label="关闭"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-
-        {/* 3 Mystery Pokeballs */}
+    <WfModal
+      variant="dialog"
+      title={isInitialAdopt ? '选择首位搭档' : '随机搭档'}
+      onClose={onClose}
+      closeOnBackdrop={false}
+      closeDisabled={claiming}
+      panelClassName="max-w-[390px] p-3.5"
+    >
+      {/* 3 Mystery Pokeballs */}
         {loading ? (
           <div className="my-6 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
             正在准备精灵球…
@@ -242,7 +230,6 @@ export function InitialStarterModal({
             </div>
           </>
         )}
-      </div>
-    </div>
+    </WfModal>
   );
 }

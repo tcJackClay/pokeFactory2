@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getCategoryZh, getMoveZh, getSpeciesZh, getTypeZh } from '@rogue/assets';
-import { createRogueMon, getDexSpeciesById, getDirectEvolutionIds, isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter';
+import { getCategoryZh, getMoveZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
+import { createRogueMon, getDexSpeciesById, getDirectEvolutionIds, isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter/battle';
 import {
   BREEDER_EGG_NORMAL_PRICE,
   BREEDER_EGG_RARE_PRICE,
@@ -19,7 +19,7 @@ import { BookOpen, CheckCircle2, Egg, Gift, Radio, ShoppingBag, Sparkles } from 
 import { ItemSprite } from './ItemSprite';
 import type { CultivationTab } from './PartnerCultivationSheet';
 import { PokemonSprite } from './PokemonSprite';
-import { NoticeBar, WfSegment, type NoticeTone } from './WfUi';
+import { NoticeBar, WfSearchInput, WfSegment, type NoticeTone } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
 
@@ -983,12 +983,11 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
             </div>
           ) : (
             <>
-              <input
-                type="text"
+              <WfSearchInput
                 value={eggQuery}
-                onChange={(e) => setEggQuery(e.target.value)}
+                onChange={setEggQuery}
                 placeholder="筛选已收录图鉴物种…"
-                className="h-7 rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2 text-[11px] font-bold text-[var(--wf-ink)] outline-none focus:border-[#1fc3b3]"
+                inputClassName="h-7 text-[11px]"
               />
               <div className="max-h-36 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
                 {breedableChoices.length === 0 ? (

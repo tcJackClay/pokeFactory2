@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { SkipForward } from 'lucide-react';
 import { PixelIcon } from '../components/PixelIcon';
-import { WfNavIcon, WfSegment } from '../components/WfUi';
+import { WfModal, WfNavIcon, WfSegment } from '../components/WfUi';
 import { battleAudio, type BattleSpeedMode } from '../utils/battleAudio';
 import {
   applyThemePreference,
@@ -280,29 +280,19 @@ export function MobileViewportShell({
 
         {/* Tactile WF Settings Modal */}
         {settingsOpen && (
-          <div
-            className="absolute inset-0 z-50 flex items-center justify-center bg-[#0f172a]/55 p-4 backdrop-blur-[2px]"
-            onClick={() => setSettingsOpen(false)}
+          <WfModal
+            variant="dialog"
+            positioning="absolute"
+            title={
+              <>
+                <PixelIcon name="settings" className="h-4 w-4" />
+                <span>系统设置</span>
+              </>
+            }
+            onClose={() => setSettingsOpen(false)}
+            panelClassName="max-w-[340px] text-xs"
           >
-            <div
-              className="wf-panel w-full max-w-[340px] p-4 text-xs text-[var(--wf-ink)]"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between border-b border-[var(--wf-border-card)] pb-2.5">
-                <span className="flex items-center gap-1.5 text-sm font-black text-[var(--wf-ink)]">
-                  <PixelIcon name="settings" className="h-4 w-4" />
-                  系统设置
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSettingsOpen(false)}
-                  className="wf-btn wf-btn-slate px-2.5 py-1 text-[11px]"
-                >
-                  关闭
-                </button>
-              </div>
-
-              <div className="mt-3 flex flex-col gap-3">
+            <div className="flex flex-col gap-3">
                 {/* Theme Selector */}
                 <div className="flex items-center justify-between gap-2">
                   <span className="shrink-0 font-black text-[var(--wf-ink)]">界面主题</span>
@@ -410,9 +400,8 @@ export function MobileViewportShell({
                     {settingsExtra}
                   </div>
                 )}
-              </div>
             </div>
-          </div>
+          </WfModal>
         )}
       </div>
     </div>

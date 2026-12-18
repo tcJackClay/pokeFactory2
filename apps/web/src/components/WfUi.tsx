@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { AlertCircle, AlertTriangle, CheckCircle2, Info, Lock, X } from 'lucide-react';
+import { useEffect, type ReactNode } from 'react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, Lock, Search, X } from 'lucide-react';
 import type { NavTab } from '../layouts/MobileViewportShell';
 
 export type WfBannerTone = 'mint' | 'gold' | 'rose' | 'indigo';
@@ -326,6 +326,148 @@ export function NoticeBar({
             </button>
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+export interface WfModalProps {
+  variant?: 'sheet' | 'dialog';
+  positioning?: 'fixed' | 'absolute';
+  title?: ReactNode;
+  subtitle?: ReactNode;
+  headerRight?: ReactNode;
+  onClose?: () => void;
+  closeOnBackdrop?: boolean;
+  closeDisabled?: boolean;
+  panelClassName?: string;
+  children: ReactNode;
+}
+
+/**
+ * Unified modal / bottom-sheet container with Escape key support, uniform backdrop,
+ * and optional standard header + close button.
+ */
+export function WfModal({
+  variant = 'sheet',
+  positioning = 'fixed',
+  title,
+  subtitle,
+  headerRight,
+  onClose,
+  closeOnBackdrop = true,
+  closeDisabled = false,
+  panelClassName = '',
+  children,
+}: WfModalProps) {
+  useEffect(() => {
+    if (!onClose || closeDisabled) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose, closeDisabled]);
+
+  const backdropPos =
+    variant === 'sheet' ? 'items-end justify-center' : 'items-center justify-center p-3.5';
+  const defaultPanel =
+    variant === 'sheet'
+      ? 'wf-panel flex max-h-[85dvh] w-full max-w-[430px] flex-col overflow-hidden !rounded-b-none !rounded-t-3xl p-4 text-[var(--wf-ink)]'
+      : 'wf-panel flex max-h-[90dvh] w-full max-w-[360px] flex-col overflow-hidden p-4 text-[var(--wf-ink)]';
+
+  return (
+    <div
+      className={`${positioning} inset-0 z-50 flex ${backdropPos} bg-[#0f172a]/55 backdrop-blur-[2px]`}
+      onClick={() => {
+        if (onClose && closeOnBackdrop && !closeDisabled) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        className={`${defaultPanel} ${panelClassName}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {title !== undefined && (
+          <div className="mb-2.5 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 text-sm font-black text-[var(--wf-ink)]">
+                {title}
+              </div>
+              {subtitle && (
+                <div className="mt-0.5 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                  {subtitle}
+                </div>
+              )}
+            </div>
+            {(headerRight || onClose) && (
+              <div className="flex shrink-0 items-center gap-1.5">
+                {headerRight}
+                {onClose && (
+                  <button
+                    type="button"
+                    disabled={closeDisabled}
+                    onClick={onClose}
+                    aria-label="关闭"
+                    className="wf-btn wf-btn-slate h-7 w-7 shrink-0 !rounded-lg p-0"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export interface WfSearchInputProps {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  className?: string;
+  inputClassName?: string;
+  ariaLabel?: string;
+}
+
+/**
+ * Compact search input with leading Search icon and one-tap clear button.
+ */
+export function WfSearchInput({
+  value,
+  onChange,
+  placeholder = '搜索…',
+  className = '',
+  inputClassName = '',
+  ariaLabel,
+}: WfSearchInputProps) {
+  return (
+    <div className={`relative flex items-center ${className}`}>
+      <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--wf-ink-muted)]" />
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={ariaLabel ?? placeholder}
+        className={`h-8 w-full rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] pl-7 pr-7 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/40 ${inputClassName}`}
+      />
+      {value.length > 0 && (
+        <button
+          type="button"
+          onClick={() => onChange('')}
+          aria-label="清空搜索"
+          className="absolute right-1.5 flex h-5 w-5 items-center justify-center rounded-md text-[var(--wf-ink-muted)] transition hover:text-[var(--wf-ink)]"
+        >
+          <X className="h-3 w-3" />
+        </button>
       )}
     </div>
   );

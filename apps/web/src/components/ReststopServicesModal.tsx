@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getDexSpeciesById, getSpeciesTutorMoves } from '@rogue/battle-adapter';
-import { getCategoryZh, getMoveDescZh, getMoveZh, getSpeciesZh, getTypeZh } from '@rogue/assets';
+import { getDexSpeciesById, getSpeciesTutorMoves } from '@rogue/battle-adapter/battle';
+import { getCategoryZh, getMoveDescZh, getMoveZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import {
   EVO_ITEMS_CATALOG,
   getMaxPartySize,
@@ -11,11 +11,11 @@ import {
   TM_CATALOG,
 } from '@rogue/core';
 import type { PlayerProfile, RunState } from '@rogue/shared';
-import { BookOpen, Package, PhoneCall, Trash2, X } from 'lucide-react';
+import { BookOpen, Package, PhoneCall, Trash2 } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
-import { NoticeBar, WfSegment, type NoticeTone } from './WfUi';
+import { NoticeBar, WfModal, WfSearchInput, WfSegment, type NoticeTone } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
 
@@ -255,27 +255,16 @@ export function ReststopServicesModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 backdrop-blur-[2px]"
-      onClick={onClose}
+    <WfModal
+      variant="sheet"
+      onClose={onClose}
+      title={
+        <>
+          <span>休息站服务</span>
+          <span className="font-pixel-num text-xs font-black text-[#e0760c]">₽{run.money}</span>
+        </>
+      }
     >
-      <div
-        className="wf-panel flex max-h-[85dvh] w-full max-w-[430px] flex-col overflow-hidden !rounded-b-none !rounded-t-3xl p-4 text-[var(--wf-ink)]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex shrink-0 items-center justify-between gap-2 pb-2.5">
-          <h3 className="flex items-center gap-2 text-sm font-black text-[var(--wf-ink)]">
-            <span>休息站服务</span>
-            <span className="font-pixel-num text-xs font-black text-[#e0760c]">₽{run.money}</span>
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="wf-btn wf-btn-slate h-8 w-8 !rounded-lg p-0"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
 
         {availableTabs.length > 1 && (
           <WfSegment
@@ -329,12 +318,11 @@ export function ReststopServicesModal({
             )}
 
             {safariChoices.length > 9 && (
-              <input
-                type="search"
+              <WfSearchInput
                 value={safariQuery}
-                onChange={(e) => setSafariQuery(e.target.value)}
+                onChange={setSafariQuery}
                 placeholder={`搜索搭档 (${safariChoices.length})...`}
-                className="h-8 w-full shrink-0 rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-semibold text-[var(--wf-ink)] outline-none focus:border-[#1fc3b3]"
+                className="shrink-0"
               />
             )}
 
@@ -392,12 +380,11 @@ export function ReststopServicesModal({
               ]}
             />
 
-            <input
-              type="search"
+            <WfSearchInput
               value={courierQuery}
-              onChange={(e) => setCourierQuery(e.target.value)}
+              onChange={setCourierQuery}
               placeholder="搜道具名或效果（如 剩饭 / 讲究 / 披带 / 命玉）…"
-              className="h-8 shrink-0 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] outline-none focus:border-[#1fc3b3]"
+              className="shrink-0"
             />
 
             <div className="min-h-0 flex-1 divide-y divide-[var(--wf-border-card)] overflow-y-auto pb-2">
@@ -494,12 +481,11 @@ export function ReststopServicesModal({
               </div>
             )}
 
-            <input
-              type="search"
+            <WfSearchInput
               value={tutorQuery}
-              onChange={(e) => setTutorQuery(e.target.value)}
+              onChange={setTutorQuery}
               placeholder="搜蛋招/教学招式或属性…"
-              className="h-8 shrink-0 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] outline-none focus:border-[#1fc3b3]"
+              className="shrink-0"
             />
 
             <div className="min-h-0 flex-1 divide-y divide-[var(--wf-border-card)] overflow-y-auto pb-2">
@@ -543,7 +529,6 @@ export function ReststopServicesModal({
             </div>
           </div>
         )}
-      </div>
-    </div>
+    </WfModal>
   );
 }

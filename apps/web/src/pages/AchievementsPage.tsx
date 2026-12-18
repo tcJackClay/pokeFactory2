@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getSpeciesZh } from '@rogue/assets';
+import { getSpeciesZh } from '@rogue/assets/client';
 import {
   ACHIEVEMENTS_CATALOG,
   computeQuestRewards,
@@ -13,7 +13,7 @@ import {
 import type { PlayerProfile, QuestCategory, QuestDefinition } from '@rogue/shared';
 import { CheckCircle2, Crown, Gift, Sparkles } from 'lucide-react';
 import { PokemonSprite } from '../components/PokemonSprite';
-import { NoticeBar, WfSegment } from '../components/WfUi';
+import { NoticeBar, WfSearchInput, WfSegment } from '../components/WfUi';
 import { apiFetch } from '../utils/basePath';
 
 const CATEGORY_TABS: Array<{ id: 'ALL' | QuestCategory; label: string }> = [
@@ -241,12 +241,11 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
         />
 
         <div className="flex items-center gap-2">
-          <input
-            type="search"
+          <WfSearchInput
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={setQuery}
             placeholder="搜索成就名称、条件或称号..."
-            className="h-8 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/40"
+            className="flex-1"
           />
           <button
             type="button"

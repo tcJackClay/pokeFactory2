@@ -6,7 +6,7 @@ import {
   getNatureZh,
   getSpeciesZh,
   getTypeZh,
-} from '@rogue/assets';
+} from '@rogue/assets/client';
 import {
   canSpeciesLearnMove,
   getDexSpeciesById,
@@ -14,7 +14,7 @@ import {
   getMonPendingEvoIds,
   getMonRelearnableMoves,
   getMoveLearnPreview,
-} from '@rogue/battle-adapter';
+} from '@rogue/battle-adapter/battle';
 import {
   DUAL_EVO_TO_HELD_ITEM_ID,
   getEvoItemMeta,
@@ -41,7 +41,7 @@ import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { TypeBadge } from './TypeBadge';
-import { NoticeBar, WfSegment } from './WfUi';
+import { NoticeBar, WfModal, WfSearchInput, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
 
@@ -591,15 +591,12 @@ export function PartyPrepDrawer({
   const canPatch = Boolean(hiddenAbility && selectedMon.ability !== hiddenAbility);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 p-2.5 backdrop-blur-[2px] md:items-center"
-      onClick={onClose}
+    <WfModal
+      variant="sheet"
+      onClose={onClose}
+      panelClassName="max-h-[86dvh] p-3.5"
     >
-      <div
-        className="wf-panel flex max-h-[88vh] w-full max-w-[420px] flex-col overflow-hidden p-3.5 text-[var(--wf-ink)]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* 1. Slim Horizontal Party Strip (Zero Nested Box Clutter) */}
+      {/* 1. Slim Horizontal Party Strip (Zero Nested Box Clutter) */}
         <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto pb-2">
           {run.party.map((m, idx) => {
             const active = m.uid === selectedMon.uid;
@@ -921,12 +918,12 @@ export function PartyPrepDrawer({
 
               {/* Search & Filter across Free Relearn + TM + TR */}
               <div className="flex items-center gap-1 border-t border-[var(--wf-border-card)] pt-2">
-                <input
-                  type="search"
+                <WfSearchInput
                   value={moveQuery}
-                  onChange={(e) => setMoveQuery(e.target.value)}
+                  onChange={setMoveQuery}
                   placeholder="搜回忆 / TM / TR…"
-                  className="h-7 min-w-0 flex-1 rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2 text-[11px] font-bold text-[var(--wf-ink)] outline-none focus:border-[#1fc3b3]"
+                  className="min-w-0 flex-1"
+                  inputClassName="h-7 text-[11px]"
                 />
                 {(
                   [
@@ -1037,12 +1034,11 @@ export function PartyPrepDrawer({
               </div>
 
               {(heldBagTotal + teammateItems.length > 6 || itemQuery) && (
-                <input
-                  type="search"
+                <WfSearchInput
                   value={itemQuery}
-                  onChange={(e) => setItemQuery(e.target.value)}
+                  onChange={setItemQuery}
                   placeholder="搜携带道具…"
-                  className="h-7 rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2 text-[11px] font-bold text-[var(--wf-ink)] outline-none focus:border-[#1fc3b3]"
+                  inputClassName="h-7 text-[11px]"
                 />
               )}
 
@@ -1405,7 +1401,6 @@ export function PartyPrepDrawer({
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </WfModal>
   );
 }

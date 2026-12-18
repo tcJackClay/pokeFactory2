@@ -4,8 +4,8 @@ import {
   getCategoryZh,
   getNatureZh,
   getSpeciesZh,
-} from '@rogue/assets';
-import { getDexSpeciesById } from '@rogue/battle-adapter';
+} from '@rogue/assets/client';
+import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import {
   BAKERY_TREATS_CATALOG,
   FORM_CHANGE_ITEMS_CATALOG,
@@ -25,7 +25,7 @@ import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { TypeBadge } from './TypeBadge';
-import { NoticeBar, WfSegment } from './WfUi';
+import { NoticeBar, WfModal, WfSearchInput, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
 
@@ -536,15 +536,12 @@ export function PartnerCultivationSheet({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/55 p-2.5 backdrop-blur-[2px] md:items-center"
-      onClick={onClose}
+    <WfModal
+      variant="sheet"
+      onClose={onClose}
+      panelClassName="max-h-[86dvh] p-3.5"
     >
-      <div
-        className="wf-panel flex max-h-[86vh] w-full max-w-[420px] flex-col overflow-hidden p-3.5 text-[var(--wf-ink)]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header: Bare Sprite + Name + Meta + Cry/Close */}
+      {/* Header: Bare Sprite + Name + Meta + Cry/Close */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
             <PokemonSprite
@@ -1037,12 +1034,12 @@ export function PartnerCultivationSheet({
 
               {/* Search & Source Filter */}
               <div className="flex items-center gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
-                <input
-                  type="search"
+                <WfSearchInput
                   value={moveQuery}
-                  onChange={(e) => setMoveQuery(e.target.value)}
+                  onChange={setMoveQuery}
                   placeholder="搜招式名称…"
-                  className="h-7 min-w-0 flex-1 rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2 text-[11px] font-bold text-[var(--wf-ink)] outline-none focus:border-[#1fc3b3]"
+                  className="min-w-0 flex-1"
+                  inputClassName="h-7 text-[11px]"
                 />
                 {(
                   [
@@ -1183,12 +1180,11 @@ export function PartnerCultivationSheet({
               </div>
 
               {(totalBagHeldCount + otherPartnerItems.length > 6 || itemQuery) && (
-                <input
-                  type="search"
+                <WfSearchInput
                   value={itemQuery}
-                  onChange={(e) => setItemQuery(e.target.value)}
+                  onChange={setItemQuery}
                   placeholder="搜携带道具名称…"
-                  className="h-7 rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2 text-[11px] font-bold text-[var(--wf-ink)] outline-none focus:border-[#1fc3b3]"
+                  inputClassName="h-7 text-[11px]"
                 />
               )}
 
@@ -1344,7 +1340,6 @@ export function PartnerCultivationSheet({
             )}
           </div>
         )}
-      </div>
-    </div>
+    </WfModal>
   );
 }
