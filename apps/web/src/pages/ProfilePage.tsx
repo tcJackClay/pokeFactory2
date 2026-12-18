@@ -88,16 +88,14 @@ interface PendingJsonImport {
 }
 
 const DIFFICULTY_TABS: Array<{ id: VictoryLapDifficulty; label: string }> = [
-  { id: 'EASY', label: '轻松' },
-  { id: 'AVERAGE', label: '标准' },
-  { id: 'HARD', label: '困难' },
+  { id: 'EASY', label: '简单' },
+  { id: 'AVERAGE', label: '普通' },
   { id: 'BRUTAL', label: '残酷' },
 ];
 
 const DIFF_LABEL_ZH: Record<VictoryLapDifficulty, string> = {
-  EASY: '轻松',
-  AVERAGE: '标准',
-  HARD: '困难',
+  EASY: '简单',
+  AVERAGE: '普通',
   BRUTAL: '残酷',
 };
 
@@ -127,7 +125,7 @@ function buildRunShareText(opts: {
   partySpeciesIds: string[];
   seed?: string;
 }): string {
-  const diffLabel = DIFF_LABEL_ZH[opts.difficulty ?? 'AVERAGE'] ?? '标准';
+  const diffLabel = DIFF_LABEL_ZH[opts.difficulty ?? 'AVERAGE'] ?? '普通';
   const formatLabel = opts.battleFormat === 'DOUBLES' ? '双打' : '单打';
   const campLabel = opts.campaignId !== 'standard' ? `·${getCampaignById(opts.campaignId).nameZh}` : '';
   const resultTag = opts.streak && opts.streak > 0

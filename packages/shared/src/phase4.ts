@@ -11,7 +11,7 @@ export type CampaignId =
   | 'nuzlocke_iron'
   | 'one_hp';
 
-export type VictoryLapDifficulty = 'EASY' | 'AVERAGE' | 'HARD' | 'BRUTAL';
+export type VictoryLapDifficulty = 'EASY' | 'AVERAGE' | 'BRUTAL';
 
 export interface CampaignDefinition {
   id: CampaignId;

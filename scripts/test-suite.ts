@@ -1,3 +1,7 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
 import {
@@ -134,6 +138,7 @@ import {
   isHardDifficultyUnlocked,
   isHealingFlaskUnlocked,
   isLabDexRulesUnlocked,
+  normalizeVictoryLapDifficulty,
   pickStageHeldItem,
 } from '../packages/rogue-core/src/index.js';
 import { ProfileStore } from '../apps/server/src/store.js';
@@ -240,7 +245,7 @@ describe('@rogue/core rules & DAG invariants', () => {
       stage: 6,
       badges: 6,
       levelCap: 75,
-      difficulty: 'HARD',
+      difficulty: 'BRUTAL',
       battleFormat: 'SINGLES',
       pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
       evilTeamId: 'TEAM_PLASMA',
@@ -2126,7 +2131,7 @@ describe('Hall of Fame & Real-Player Victory Lap Suite', () => {
           profileId: p.id,
           nickname: p.nickname,
           equippedCardId: 'brendan',
-          difficulty: 'HARD',
+          difficulty: 'BRUTAL',
           battleFormat: 'SINGLES',
           campaignId: 'standard',
           score: 5000 + i * 10,
@@ -2142,7 +2147,7 @@ describe('Hall of Fame & Real-Player Victory Lap Suite', () => {
           championId: c.id,
           nickname: p.nickname,
           equippedCardId: 'brendan',
-          difficulty: 'HARD',
+          difficulty: 'BRUTAL',
           battleFormat: 'SINGLES',
           campaignId: 'standard',
           bestStreak: 10 + i,
@@ -2163,7 +2168,7 @@ describe('Hall of Fame & Real-Player Victory Lap Suite', () => {
           profileId: p.id,
           nickname: p.nickname,
           equippedCardId: 'may',
-          difficulty: 'HARD',
+          difficulty: 'BRUTAL',
           battleFormat: 'SINGLES',
           campaignId: 'standard',
           score: 3000 + i,
@@ -2176,7 +2181,7 @@ describe('Hall of Fame & Real-Player Victory Lap Suite', () => {
         });
       }
 
-      const activePool = store.getActiveHallOfFameChampions('HARD');
+      const activePool = store.getActiveHallOfFameChampions('BRUTAL');
       assert.equal(activePool.length, 60, 'Active pool must cap strictly at 60 slots');
       const activeProfileSet = new Set(activePool.map((c) => c.profileId));
       for (const lid of legendIds) {
@@ -2191,7 +2196,7 @@ describe('Hall of Fame & Real-Player Victory Lap Suite', () => {
         profileId: pRe.id,
         nickname: pRe.nickname,
         equippedCardId: 'may',
-        difficulty: 'HARD',
+        difficulty: 'BRUTAL',
         battleFormat: 'SINGLES',
         campaignId: 'standard',
         score: 9999,
@@ -2205,7 +2210,7 @@ describe('Hall of Fame & Real-Player Victory Lap Suite', () => {
       assert.equal(reClear.party[0].level, 100, 'Snapshot must normalize party to Lv.100');
       assert.equal(reClear.party[0].shiny, true, 'Snapshot must preserve shiny state');
       assert.equal(reClear.party[0].item, 'Leftovers', 'Snapshot must preserve real held item');
-      const activeForRe = store.getActiveHallOfFameChampions('HARD').filter((c) => c.profileId === pRe.id);
+      const activeForRe = store.getActiveHallOfFameChampions('BRUTAL').filter((c) => c.profileId === pRe.id);
       assert.equal(activeForRe.length, 1, 'Re-clearing same difficulty must keep only 1 active slot per player');
       assert.equal(activeForRe[0].id, reClear.id);
       const histForRe = store.getPlayerHistoricalChampions(pRe.id, reClear.id);
@@ -2216,9 +2221,9 @@ describe('Hall of Fame & Real-Player Victory Lap Suite', () => {
       legend1.nickname = '真冠军阿响';
       store.saveProfile(legend1);
       store.syncProfileIdentityToHallOfFame(legend1);
-      const updatedRank = store.getVictoryLapLeaderboard('HARD', 30).find((r) => r.profileId === legend1.id);
+      const updatedRank = store.getVictoryLapLeaderboard('BRUTAL', 30).find((r) => r.profileId === legend1.id);
       assert.equal(updatedRank?.nickname, '真冠军阿响');
-      const updatedHof = store.getActiveHallOfFameChampions('HARD').find((c) => c.profileId === legend1.id);
+      const updatedHof = store.getActiveHallOfFameChampions('BRUTAL').find((c) => c.profileId === legend1.id);
       assert.equal(updatedHof?.nickname, '真冠军阿响');
     } finally {
       store.close();
@@ -2453,7 +2458,7 @@ describe('Hall of Fame & Real-Player Victory Lap Suite', () => {
         profileId: profile.id,
         nickname: profile.nickname,
         equippedCardId: 'brendan',
-        difficulty: 'HARD',
+        difficulty: 'BRUTAL',
         battleFormat: 'SINGLES',
         campaignId: 'standard',
         score: 5500,
@@ -2472,7 +2477,7 @@ describe('Hall of Fame & Real-Player Victory Lap Suite', () => {
         stage: 12,
         badges: 12,
         levelCap: 100,
-        difficulty: 'HARD' as VictoryLapDifficulty,
+        difficulty: 'BRUTAL' as VictoryLapDifficulty,
         battleFormat: 'SINGLES',
         campaignId: 'standard',
         pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
@@ -2490,7 +2495,7 @@ describe('Hall of Fame & Real-Player Victory Lap Suite', () => {
           roomsCleared: 48,
           badges: 12,
           battlesWon: 50,
-          difficultyRate: 300,
+          difficultyRate: 350,
           hubMoneyAwarded: 15000,
           buildingSuppliesAwarded: 15,
           score: 5500,
@@ -2498,7 +2503,7 @@ describe('Hall of Fame & Real-Player Victory Lap Suite', () => {
         },
         victoryLap: {
           active: true,
-          difficulty: 'HARD' as VictoryLapDifficulty,
+          difficulty: 'BRUTAL' as VictoryLapDifficulty,
           streak: 6,
           cycle: 1,
           selfMirrorUsed: false,
@@ -2517,8 +2522,8 @@ describe('Hall of Fame & Real-Player Victory Lap Suite', () => {
       assert.equal(res.hubMoneyAwarded, 1800);
       assert.equal(res.buildingSuppliesAwarded, 4);
       assert.equal(res.milestoneSuppliesAwarded, 10);
-      assert.equal(profile.victoryLapBestStreakByDifficulty?.HARD, 6);
-      assert.equal(store.getVictoryLapLeaderboard('HARD')[0]?.bestStreak, 6);
+      assert.equal(profile.victoryLapBestStreakByDifficulty?.BRUTAL, 6);
+      assert.equal(store.getVictoryLapLeaderboard('BRUTAL')[0]?.bestStreak, 6);
     } finally {
       store.close();
     }
@@ -2658,7 +2663,7 @@ describe('Combat AI, Enemy Gimmicks, Rival Diversity & Gym Leader Type Suite', (
         kind: 'BOSS',
         enemyName: '极巨王牌馆主',
         levelCap: 50,
-        difficulty: 'HARD',
+        difficulty: 'BRUTAL',
         battleSeed: 'ACE-DMAX',
         enabledGimmicks: ['dynamax'],
         enemyGimmicksEnabled: true,
@@ -2839,7 +2844,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     assert.ok(hofIds.has('no_legend_clear'));
     // Must NOT falsely unlock higher difficulties, special challenges, or broken tactics!
     for (const forbidden of [
-      'diff_hard_clear',
+      'campaign_any_clear',
       'diff_brutal_clear',
       'doubles_champion',
       'campaign_classic',
@@ -3645,18 +3650,16 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     assert.ok(getSpeciesCompetitiveSets('garchomp', 's').length >= 1);
     assert.ok(getSpeciesCompetitiveSets('incineroar', 'd').some((s) => s.f === 'd'));
 
-    // 2. Authentic GBA UseCompetitiveMoveset curve
+    // 2. Authentic 3-tier UseCompetitiveMoveset curve (EASY / AVERAGE / BRUTAL)
     assert.equal(shouldUseCompetitiveSet({ difficulty: 'AVERAGE', stage: 0, isKeyTrainer: true, monIndex: 2, totalMonCount: 3 }), false);
     assert.equal(shouldUseCompetitiveSet({ difficulty: 'AVERAGE', stage: 1, isKeyTrainer: true, monIndex: 2, totalMonCount: 3 }), true);
     assert.equal(shouldUseCompetitiveSet({ difficulty: 'AVERAGE', stage: 1, isKeyTrainer: true, monIndex: 0, totalMonCount: 3 }), false);
     assert.equal(shouldUseCompetitiveSet({ difficulty: 'AVERAGE', stage: 4, isKeyTrainer: true, monIndex: 0, totalMonCount: 5 }), true);
-    assert.equal(shouldUseCompetitiveSet({ difficulty: 'HARD', stage: 0, isKeyTrainer: true, monIndex: 3, totalMonCount: 4 }), true);
-    assert.equal(shouldUseCompetitiveSet({ difficulty: 'HARD', stage: 1, isKeyTrainer: true, monIndex: 0, totalMonCount: 5 }), true);
     assert.equal(shouldUseCompetitiveSet({ difficulty: 'BRUTAL', stage: 0, isKeyTrainer: false, monIndex: 0, totalMonCount: 2 }), true);
     assert.equal(shouldUseCompetitiveSet({ difficulty: 'AVERAGE', stage: 2, isKeyTrainer: false, monIndex: 0, totalMonCount: 3, isToughRoute: true }), true);
     assert.equal(shouldUseCompetitiveSet({ difficulty: 'AVERAGE', stage: 2, isKeyTrainer: false, monIndex: 1, totalMonCount: 3, isToughRoute: true }), false);
 
-    // 3. Per-team item dedup & anti-self-sabotage across Boss, Rival (HARD) & TOUGH Route teams
+    // 3. Per-team item dedup & anti-self-sabotage across Boss (BRUTAL/AVERAGE), Rival (BRUTAL) & TOUGH Route teams
     const CHOICE = new Set(['Choice Band', 'Choice Specs', 'Choice Scarf']);
     for (let i = 0; i < 20; i++) {
       const boss = generateTrainerEncounter({
@@ -3665,7 +3668,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
         stage: 6 + (i % 6),
         levelCap: 75,
         diffBonus: 0,
-        difficulty: i % 2 === 0 ? 'BRUTAL' : 'HARD',
+        difficulty: i % 2 === 0 ? 'BRUTAL' : 'AVERAGE',
         roomType: 'BOSS',
         doubles: i % 3 === 0,
       });
@@ -3673,7 +3676,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       let choiceCount = 0;
       let sashCount = 0;
       for (const mon of boss.enemyTeam) {
-        assert.ok(Boolean(mon.item), `High-stage HARD/BRUTAL boss mon ${mon.speciesId} must hold an item`);
+        assert.ok(Boolean(mon.item), `High-stage AVERAGE/BRUTAL boss mon ${mon.speciesId} must hold an item`);
         if (mon.item === 'Leftovers') leftoversCount++;
         if (CHOICE.has(mon.item)) choiceCount++;
         if (mon.item === 'Focus Sash') sashCount++;
@@ -3690,19 +3693,19 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       assert.ok(sashCount <= 1, `Team must have <= 1 Focus Sash, got ${sashCount}`);
     }
 
-    // HARD Rival at stage 1 gets items on Lead & Ace; TOUGH route trainer at stage 2 gets items on Lead & Ace
-    const hardRival = generateTrainerEncounter({
-      seed: 'HARD-RIVAL-S1',
+    // BRUTAL Rival at stage 1 gets items on Lead & Ace; TOUGH route trainer at stage 2 gets items on Lead & Ace
+    const brutalRival = generateTrainerEncounter({
+      seed: 'BRUTAL-RIVAL-S1',
       pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
       stage: 1,
       levelCap: 25,
       diffBonus: 0,
-      difficulty: 'HARD',
+      difficulty: 'BRUTAL',
       roomType: 'RIVAL',
       doubles: false,
     });
-    assert.ok(Boolean(hardRival.enemyTeam[0]?.item), 'HARD Rival stage 1 lead must hold an item');
-    assert.ok(Boolean(hardRival.enemyTeam[hardRival.enemyTeam.length - 1]?.item), 'HARD Rival stage 1 ace must hold an item');
+    assert.ok(Boolean(brutalRival.enemyTeam[0]?.item), 'BRUTAL Rival stage 1 lead must hold an item');
+    assert.ok(Boolean(brutalRival.enemyTeam[brutalRival.enemyTeam.length - 1]?.item), 'BRUTAL Rival stage 1 ace must hold an item');
 
     const toughRoute = generateTrainerEncounter({
       seed: 'TOUGH-ROUTE-S2',
@@ -3819,7 +3822,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
         nickname: p1.nickname,
         equippedCardId: p1.equippedCardId,
         campaignId: 'standard',
-        difficulty: 'HARD',
+        difficulty: 'BRUTAL',
         battleFormat: 'DOUBLES',
         seed: 'MAP-SEED-ALPHA',
         victory: true,
@@ -3835,7 +3838,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
         nickname: p2.nickname,
         equippedCardId: p2.equippedCardId,
         campaignId: 'standard',
-        difficulty: 'HARD',
+        difficulty: 'BRUTAL',
         battleFormat: 'SINGLES',
         seed: 'MAP-SEED-BETA',
         victory: true,
@@ -3847,16 +3850,16 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
         finishedAt: '2026-12-18T02:00:00.000Z',
       });
 
-      const mineHard = store.getProfileLeaderboard(p1.id, 'HARD');
-      assert.equal(mineHard.length, 1);
-      assert.equal(mineHard[0].seed, 'MAP-SEED-ALPHA');
-      assert.equal(mineHard[0].battleFormat, 'DOUBLES');
+      const mineBrutal = store.getProfileLeaderboard(p1.id, 'BRUTAL');
+      assert.equal(mineBrutal.length, 1);
+      assert.equal(mineBrutal[0].seed, 'MAP-SEED-ALPHA');
+      assert.equal(mineBrutal[0].battleFormat, 'DOUBLES');
 
       const champ = store.recordHallOfFameChampion({
         profileId: p1.id,
         nickname: p1.nickname,
         equippedCardId: p1.equippedCardId,
-        difficulty: 'HARD',
+        difficulty: 'BRUTAL',
         battleFormat: 'DOUBLES',
         campaignId: 'standard',
         seed: 'MAP-SEED-ALPHA',
@@ -3866,7 +3869,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
         partySpeciesIds: ['garchomp'],
         clearedAt: '2026-12-18T01:00:00.000Z',
       });
-      const hofSummaries = store.getActiveHallOfFameSummaries('HARD');
+      const hofSummaries = store.getActiveHallOfFameSummaries('BRUTAL');
       assert.equal(hofSummaries.find((s) => s.id === champ.id)?.seed, 'MAP-SEED-ALPHA');
 
       store.recordVictoryLapResult({
@@ -3874,7 +3877,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
         championId: champ.id,
         nickname: p1.nickname,
         equippedCardId: p1.equippedCardId,
-        difficulty: 'HARD',
+        difficulty: 'BRUTAL',
         battleFormat: 'DOUBLES',
         campaignId: 'standard',
         seed: 'MAP-SEED-ALPHA',
@@ -3883,7 +3886,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
         partySpeciesIds: ['garchomp'],
         achievedAt: '2026-12-18T01:30:00.000Z',
       });
-      const vlRows = store.getVictoryLapLeaderboard('HARD');
+      const vlRows = store.getVictoryLapLeaderboard('BRUTAL');
       assert.equal(vlRows[0]?.seed, 'MAP-SEED-ALPHA');
     } finally {
       store.close();
@@ -4710,7 +4713,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       enemyName: 'PivotBoss',
       levelCap: 50,
       stage: 8,
-      difficulty: 'HARD',
+      difficulty: 'BRUTAL',
       battleSeed: 'AI-PIVOT',
     });
     pivSess.submitAction({ type: 'move', moveSlot: 1 });
@@ -4718,7 +4721,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     const pivLogs = pivSnap.logs.map((l) => l.text).join('\n');
     assert.ok(
       pivSnap.enemyActive?.speciesId === 'swampert' || pivLogs.includes('急速折返'),
-      `Disadvantaged HARD Boss Scizor must either pivot via U-turn or hard-switch to Swampert, active=${pivSnap.enemyActive?.speciesId}`
+      `Disadvantaged BRUTAL Boss Scizor must either pivot via U-turn or hard-switch to Swampert, active=${pivSnap.enemyActive?.speciesId}`
     );
 
     // 5. Baby 3-stage friendship evolutions unlock at Lv.16 while final-stage friendship evolutions stay at Lv.30
@@ -4924,5 +4927,214 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       Object.values(ivs).every((v) => v <= 11),
       `Unique encounter with -20 IV curse must apply wildIvCharmDelta (got ${JSON.stringify(ivs)})`
     );
+  });
+
+  test('3-Tier Difficulty Consolidation: HARD removed, Leon unlocked via any Special Challenge clear & legacy SQLite/profile migration', () => {
+    // 1. Normalization maps legacy HARD -> AVERAGE cleanly
+    assert.equal(normalizeVictoryLapDifficulty('EASY'), 'EASY');
+    assert.equal(normalizeVictoryLapDifficulty('AVERAGE'), 'AVERAGE');
+    assert.equal(normalizeVictoryLapDifficulty('BRUTAL'), 'BRUTAL');
+    assert.equal(normalizeVictoryLapDifficulty('HARD'), 'AVERAGE');
+
+    // 2. Leon card is tied to campaign_any_clear (any non-standard Special Challenge clear)
+    const leonCard = getCharacterCardById('leon');
+    assert.equal(leonCard.unlockAchievementId, 'campaign_any_clear');
+    const ach = ACHIEVEMENTS_CATALOG.find((a) => a.id === 'campaign_any_clear');
+    assert.ok(ach, 'campaign_any_clear must exist in ACHIEVEMENTS_CATALOG');
+    assert.equal(ach?.rewardCardId, 'leon');
+    assert.equal(ach?.rewardTitleId, 'title_challenge_conqueror');
+
+    const baseClearRun: RunState = {
+      id: 'run_any_camp',
+      profileId: 'p_camp',
+      seed: 'CAMP-ANY',
+      status: 'VICTORY',
+      stage: 14,
+      badges: 14,
+      levelCap: 100,
+      difficulty: 'AVERAGE',
+      battleFormat: 'SINGLES',
+      campaignId: 'standard',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      activeCharms: [],
+      activeCurses: [],
+      money: 5000,
+      party: [createRogueMon({ speciesId: 'charizard', level: 100 })],
+      bag: createInitialRunBag(),
+      nodes: [],
+      currentNodeId: null,
+      completedNodeIds: [],
+      stats: { battlesWon: 40, monsCaught: 6, trainersDefeated: 20, roomsCleared: 45 },
+      startedAt: '2026-12-18T00:00:00.000Z',
+      updatedAt: '2026-12-18T00:00:00.000Z',
+    };
+    const stdNotices = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(), 'ENTER_HALL_OF_FAME', baseClearRun, {});
+    assert.equal(
+      stdNotices.some((n) => n.questId === 'campaign_any_clear'),
+      false,
+      'Standard campaign clear must NOT trigger campaign_any_clear / Leon'
+    );
+    const specialNotices = evaluateQuestUnlocks(
+      ACHIEVEMENTS_CATALOG,
+      new Set(),
+      'ENTER_HALL_OF_FAME',
+      { ...baseClearRun, campaignId: 'classic' },
+      {}
+    );
+    assert.equal(
+      specialNotices.some((n) => n.questId === 'campaign_any_clear'),
+      true,
+      'Any Special Challenge clear (e.g. classic) MUST trigger campaign_any_clear / Leon'
+    );
+
+    // 3. Legacy SQLite HARD rows & Profile fields migrate idempotently into AVERAGE (resolving UNIQUE conflicts!)
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rogue-hard-mig-'));
+    const dbFile = path.join(tmpDir, 'test.sqlite');
+    try {
+      const store1 = new ProfileStore(dbFile);
+      const pBoth = store1.createGuest('双档老玩家');
+      const pHardOnly = store1.createGuest('仅困难玩家');
+      store1.recordVictoryLapResult({
+        profileId: pBoth.id,
+        championId: 'c_avg_1',
+        nickname: pBoth.nickname,
+        equippedCardId: 'brendan',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        campaignId: 'standard',
+        bestStreak: 4,
+        score: 30000,
+        partySpeciesIds: ['garchomp'],
+        achievedAt: '2026-12-01T00:00:00.000Z',
+      });
+      store1.close();
+
+      // Inject legacy HARD rows directly into SQLite tables + legacy profile fields
+      const rawDb = new DatabaseSync(dbFile);
+      rawDb
+        .prepare(
+          `INSERT INTO leaderboard (id, profile_id, difficulty, campaign_id, score, payload, finished_at)
+           VALUES ('lb_hard_1', ?, 'HARD', 'standard', 44000, ?, '2026-12-02T00:00:00.000Z')`
+        )
+        .run(pHardOnly.id, JSON.stringify({ id: 'lb_hard_1', profileId: pHardOnly.id, difficulty: 'HARD', score: 44000 }));
+      rawDb
+        .prepare(
+          `INSERT INTO hall_of_fame_champions (id, profile_id, difficulty, battle_format, score, best_streak, is_active_pool, cleared_at, payload)
+           VALUES ('hof_hard_1', ?, 'HARD', 'SINGLES', 44000, 9, 1, '2026-12-02T00:00:00.000Z', ?)`
+        )
+        .run(
+          pHardOnly.id,
+          JSON.stringify({
+            id: 'hof_hard_1',
+            profileId: pHardOnly.id,
+            nickname: pHardOnly.nickname,
+            equippedCardId: 'brendan',
+            difficulty: 'HARD',
+            battleFormat: 'SINGLES',
+            campaignId: 'standard',
+            score: 44000,
+            bestStreak: 9,
+            party: [createRogueMon({ speciesId: 'charizard', level: 100 })],
+            partySpeciesIds: ['charizard'],
+            clearedAt: '2026-12-02T00:00:00.000Z',
+          })
+        );
+      // pBoth has AVERAGE streak=4 AND legacy HARD streak=9 -> migration must keep higher streak=9 under AVERAGE!
+      rawDb
+        .prepare(
+          `INSERT INTO victory_lap_rankings (id, profile_id, difficulty, best_streak, score, achieved_at, payload)
+           VALUES ('vl_hard_both', ?, 'HARD', 9, 48000, '2026-12-03T00:00:00.000Z', ?)`
+        )
+        .run(
+          pBoth.id,
+          JSON.stringify({
+            id: 'vl_hard_both',
+            profileId: pBoth.id,
+            championId: 'c_hard_both',
+            nickname: pBoth.nickname,
+            equippedCardId: 'brendan',
+            difficulty: 'HARD',
+            battleFormat: 'SINGLES',
+            campaignId: 'standard',
+            bestStreak: 9,
+            score: 48000,
+            partySpeciesIds: ['garchomp'],
+            achievedAt: '2026-12-03T00:00:00.000Z',
+          })
+        );
+      // pHardOnly has ONLY legacy HARD streak=6 -> moves cleanly to AVERAGE
+      rawDb
+        .prepare(
+          `INSERT INTO victory_lap_rankings (id, profile_id, difficulty, best_streak, score, achieved_at, payload)
+           VALUES ('vl_hard_only', ?, 'HARD', 6, 35000, '2026-12-03T00:00:00.000Z', ?)`
+        )
+        .run(
+          pHardOnly.id,
+          JSON.stringify({
+            id: 'vl_hard_only',
+            profileId: pHardOnly.id,
+            championId: 'hof_hard_1',
+            nickname: pHardOnly.nickname,
+            equippedCardId: 'brendan',
+            difficulty: 'HARD',
+            battleFormat: 'SINGLES',
+            campaignId: 'standard',
+            bestStreak: 6,
+            score: 35000,
+            partySpeciesIds: ['charizard'],
+            achievedAt: '2026-12-03T00:00:00.000Z',
+          })
+        );
+      // Legacy profile with HARD difficulty + title_hard_conqueror + leon already unlocked
+      const legacyProfilePayload = {
+        ...pBoth,
+        clearedDifficulties: ['HARD', 'BRUTAL'],
+        victoryLapBestStreakByDifficulty: { AVERAGE: 4, HARD: 9 },
+        victoryLapMilestoneClaimed: { AVERAGE: [5], HARD: [5, 10] },
+        unlockedTitleIds: ['title_hard_conqueror'],
+        equippedTitleId: 'title_hard_conqueror',
+        unlockedCardIds: ['brendan', 'may', 'leon'],
+      };
+      rawDb
+        .prepare(`UPDATE profiles SET payload = ? WHERE id = ?`)
+        .run(JSON.stringify(legacyProfilePayload), pBoth.id);
+      rawDb
+        .prepare(`INSERT INTO runs (profile_id, payload, updated_at) VALUES (?, ?, '2026-12-03T00:00:00.000Z')`)
+        .run(pHardOnly.id, JSON.stringify({ ...baseClearRun, profileId: pHardOnly.id, difficulty: 'HARD' }));
+      rawDb.close();
+
+      // Re-open ProfileStore -> triggers automatic idempotent HARD -> AVERAGE migration
+      const store2 = new ProfileStore(dbFile);
+      try {
+        const vlAvg = store2.getVictoryLapLeaderboard('AVERAGE', 20);
+        const bothRow = vlAvg.find((r) => r.profileId === pBoth.id);
+        const hardOnlyRow = vlAvg.find((r) => r.profileId === pHardOnly.id);
+        assert.equal(bothRow?.bestStreak, 9, 'Conflict resolution must preserve higher HARD streak (9 > 4)');
+        assert.equal(bothRow?.difficulty, 'AVERAGE');
+        assert.equal(hardOnlyRow?.bestStreak, 6, 'HARD-only VL ranking must migrate to AVERAGE');
+        assert.equal(hardOnlyRow?.difficulty, 'AVERAGE');
+
+        const hofAvg = store2.getActiveHallOfFameSummaries('AVERAGE', 20);
+        assert.ok(hofAvg.some((c) => c.id === 'hof_hard_1'), 'Legacy HARD HoF champion must migrate to AVERAGE');
+
+        const lbAvg = store2.getProfileLeaderboard(pHardOnly.id, 'AVERAGE');
+        assert.equal(lbAvg.length, 1);
+        assert.equal(lbAvg[0].difficulty, 'AVERAGE');
+
+        const loadedProfile = store2.get(pBoth.id)!;
+        assert.deepEqual(loadedProfile.clearedDifficulties, ['AVERAGE', 'BRUTAL']);
+        assert.equal(loadedProfile.victoryLapBestStreakByDifficulty?.AVERAGE, 9);
+        assert.deepEqual(loadedProfile.victoryLapMilestoneClaimed?.AVERAGE, [5, 10]);
+        assert.equal(loadedProfile.equippedTitleId, 'title_challenge_conqueror');
+        assert.ok(loadedProfile.unlockedCardIds.includes('leon'), 'Existing unlocked Leon card must be preserved');
+
+        const loadedRun = store2.getActiveRun(pHardOnly.id)!;
+        assert.equal(loadedRun.difficulty, 'AVERAGE', 'Legacy active HARD run must normalize to AVERAGE on load');
+      } finally {
+        store2.close();
+      }
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

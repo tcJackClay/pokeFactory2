@@ -116,16 +116,9 @@ export function shouldUseCompetitiveSet(opts: {
 
   if (difficulty === 'BRUTAL') return true;
 
-  // Authentic GBA: TOUGH route trainers get competitive sets on Lead & Ace (stage >= 1, or stage >= 0 on HARD)
-  if (isToughRoute && (isFirst || isLast) && (stage >= 1 || difficulty === 'HARD')) {
+  // Authentic GBA: TOUGH route trainers get competitive sets on Lead & Ace (stage >= 1)
+  if (isToughRoute && (isFirst || isLast) && stage >= 1) {
     return true;
-  }
-
-  if (difficulty === 'HARD') {
-    if (!isKeyTrainer) return false;
-    if (stage >= 4) return true;
-    if (stage >= 1) return isFirst || isLast;
-    return isLast;
   }
 
   if (difficulty === 'AVERAGE') {
@@ -148,7 +141,6 @@ export function shouldUseCompetitiveSet(opts: {
 
 function shouldUseValidTeraType(difficulty: DifficultyPreset, stage: number, isKeyTrainer: boolean): boolean {
   if (difficulty === 'BRUTAL') return true;
-  if (difficulty === 'HARD') return isKeyTrainer ? stage >= 1 : stage >= 4;
   if (difficulty === 'AVERAGE') return isKeyTrainer && stage >= 4;
   return false;
 }
@@ -356,19 +348,7 @@ export function calculateAuthenticTrainerFixedIv(opts: {
     return 0;
   }
 
-  if (difficulty === 'HARD') {
-    if (isKeyTrainer) {
-      if (stage >= 12) return 31;
-      if (stage >= 8) return 21;
-      if (stage >= 6) return 19;
-      if (stage >= 3) return 15;
-      if (stage >= 1) return 11;
-      return 5;
-    }
-    return stage > 8 ? 13 : 5;
-  }
-
-  // BRUTAL (or CUSTOM treated as HARD/BRUTAL)
+  // BRUTAL
   if (isKeyTrainer) {
     if (stage >= 5) return 31;
     if (stage >= 3) return 21;
@@ -406,10 +386,6 @@ export function calculateAuthenticTrainerTeamSize(opts: {
       else if (stage <= 1) count = 3;
       else if (stage <= 2) count = 4;
       else if (stage <= 4) count = 5;
-      else count = 6;
-    } else if (difficulty === 'HARD') {
-      if (stage === 0) count = role === 'RIVAL' ? 3 : 4;
-      else if (stage === 1) count = 5;
       else count = 6;
     } else {
       // BRUTAL
@@ -465,7 +441,6 @@ export function pickOptimalNatureForSpecies(sp: Species, rng: () => number): str
 function shouldUseValidNature(difficulty: DifficultyPreset, stage: number, isKeyTrainer: boolean): boolean {
   if (!isKeyTrainer) return false;
   if (difficulty === 'BRUTAL') return true;
-  if (difficulty === 'HARD') return stage >= 8;
   if (difficulty === 'AVERAGE') return stage >= 12;
   return false;
 }
@@ -866,7 +841,6 @@ export function resolveBossInitialEnvironment(
   if (!specialtyType) return {};
   if (difficulty === 'EASY') return {};
   if (difficulty === 'AVERAGE' && stage < 4) return {};
-  if (difficulty === 'HARD' && stage < 2) return {};
 
   switch (specialtyType) {
     case 'Fire':

@@ -3868,10 +3868,9 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
   const campaignsUnlocked = isCampaignsUnlocked(profile.hubUpgrades);
   const labDexRulesUnlocked = isLabDexRulesUnlocked(profile.hubUpgrades);
 
+  const requestedDifficulty = normalizeVictoryLapDifficulty(difficulty);
   const sanitizedDifficulty: DifficultyPreset =
-    (difficulty === 'HARD' || difficulty === 'BRUTAL') && !hardDiffUnlocked
-      ? 'AVERAGE'
-      : difficulty || 'AVERAGE';
+    requestedDifficulty === 'BRUTAL' && !hardDiffUnlocked ? 'AVERAGE' : requestedDifficulty;
   const sanitizedBattleFormat =
     battleFormat === 'DOUBLES' && !doublesUnlocked ? 'SINGLES' : battleFormat || 'SINGLES';
   const campaign = getCampaignById(campaignsUnlocked ? campaignId : 'standard');
@@ -4572,7 +4571,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
 
     const curseLvlBonus = run.activeCurses?.includes('curse_wild_tough') ? 2 : 0;
     const diffBonus =
-      (run.difficulty === 'EASY' ? -2 : run.difficulty === 'HARD' ? 1 : run.difficulty === 'BRUTAL' ? 2 : 0) +
+      (run.difficulty === 'EASY' ? -2 : run.difficulty === 'BRUTAL' ? 2 : 0) +
       curseLvlBonus;
     const isDoubles = run.battleFormat === 'DOUBLES' && run.party.filter((m) => m.currentHp > 0).length >= 2;
     const profile = store.get(req.params.profileId);
@@ -5814,7 +5813,7 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetTypes?: 
     const profile = store.get(req.params.profileId);
     const curseLvlBonus = run.activeCurses?.includes('curse_wild_tough') ? 2 : 0;
     const diffBonus =
-      (run.difficulty === 'EASY' ? -2 : run.difficulty === 'HARD' ? 1 : run.difficulty === 'BRUTAL' ? 2 : 0) +
+      (run.difficulty === 'EASY' ? -2 : run.difficulty === 'BRUTAL' ? 2 : 0) +
       curseLvlBonus;
     run.money -= cost;
     run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + cost;
@@ -5991,7 +5990,7 @@ app.post<{ Params: { profileId: string }; Body: { target: 'lead' | 'ace' } }>(
     }
     const curseLvlBonus = run.activeCurses?.includes('curse_wild_tough') ? 2 : 0;
     const diffBonus =
-      (run.difficulty === 'EASY' ? -2 : run.difficulty === 'HARD' ? 1 : run.difficulty === 'BRUTAL' ? 2 : 0) +
+      (run.difficulty === 'EASY' ? -2 : run.difficulty === 'BRUTAL' ? 2 : 0) +
       curseLvlBonus;
     const bossSeed = `${run.seed}-s${run.stage}-boss-scout`;
     const bossDoubles = run.battleFormat === 'DOUBLES' && run.party.filter((m) => m.currentHp > 0).length >= 2;

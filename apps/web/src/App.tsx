@@ -73,7 +73,14 @@ const DEFAULT_LAUNCH_CONFIG: RunLaunchConfig = {
 function loadLaunchConfig(): RunLaunchConfig {
   try {
     const raw = localStorage.getItem('rogue_launch_config');
-    if (raw) return { ...DEFAULT_LAUNCH_CONFIG, ...(JSON.parse(raw) as Partial<RunLaunchConfig>) };
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<RunLaunchConfig> & { difficulty?: string };
+      const diff =
+        parsed.difficulty === 'EASY' || parsed.difficulty === 'AVERAGE' || parsed.difficulty === 'BRUTAL'
+          ? parsed.difficulty
+          : 'AVERAGE';
+      return { ...DEFAULT_LAUNCH_CONFIG, ...parsed, difficulty: diff };
+    }
   } catch {
     // ignore storage errors
   }

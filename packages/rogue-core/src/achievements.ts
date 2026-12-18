@@ -132,7 +132,7 @@ function getBestVlStreak(profile: PlayerProfile | null | undefined, diff?: Victo
   const map = profile?.victoryLapBestStreakByDifficulty;
   if (!map) return 0;
   if (diff) return Math.max(0, map[diff] ?? 0);
-  return Math.max(0, map.EASY ?? 0, map.AVERAGE ?? 0, map.HARD ?? 0, map.BRUTAL ?? 0);
+  return Math.max(0, map.EASY ?? 0, map.AVERAGE ?? 0, map.BRUTAL ?? 0);
 }
 
 function countBuiltDistricts(profile: PlayerProfile | null | undefined): number {
@@ -745,12 +745,12 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   }),
 
   // ==================== 2. CHALLENGE (极限挑战 · 20 items) ====================
-  // 4 Difficulties
+  // 3 Difficulties (简单 / 普通 / 残酷)
   {
     def: defBase({
       id: 'diff_easy_clear',
-      nameZh: '轻松启程',
-      descriptionZh: '以轻松或更高难度通关完整冒险。',
+      nameZh: '简单启程',
+      descriptionZh: '以简单或更高难度通关完整冒险。',
       category: 'CHALLENGE',
       displayGroup: '难度征服',
       rarity: 'common',
@@ -770,8 +770,8 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   {
     def: defBase({
       id: 'diff_average_clear',
-      nameZh: '标准试炼',
-      descriptionZh: '以标准或更高难度通关完整冒险。',
+      nameZh: '普通试炼',
+      descriptionZh: '以普通或更高难度通关完整冒险。',
       category: 'CHALLENGE',
       displayGroup: '难度征服',
       rarity: 'common',
@@ -783,38 +783,13 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
     events: ['ENTER_HALL_OF_FAME', 'MISC_UPDATE'],
     check: (ev, run, ctx) => {
       if (ev === 'ENTER_HALL_OF_FAME') {
-        return run.difficulty === 'AVERAGE' || run.difficulty === 'HARD' || run.difficulty === 'BRUTAL';
+        return run.difficulty === 'AVERAGE' || run.difficulty === 'BRUTAL';
       }
       const cleared = ctx.profile?.clearedDifficulties ?? [];
-      return cleared.includes('AVERAGE') || cleared.includes('HARD') || cleared.includes('BRUTAL');
+      return cleared.includes('AVERAGE') || cleared.includes('BRUTAL');
     },
     progress: (profile) =>
       makeProgress(profile?.completedQuests.includes('diff_average_clear') ? 1 : 0, 1),
-  },
-  {
-    def: defBase({
-      id: 'diff_hard_clear',
-      nameZh: '困难通关',
-      descriptionZh: '以困难或残酷难度通关完整冒险。',
-      category: 'CHALLENGE',
-      displayGroup: '难度征服',
-      rarity: 'epic',
-      money: 8000,
-      supplies: 15,
-      rewardTitleId: 'title_hard_conqueror',
-      rewardCardId: 'leon',
-    }),
-    money: 8000,
-    supplies: 15,
-    events: ['ENTER_HALL_OF_FAME', 'MISC_UPDATE'],
-    check: (ev, run, ctx) => {
-      if (ev === 'ENTER_HALL_OF_FAME') {
-        return run.difficulty === 'HARD' || run.difficulty === 'BRUTAL';
-      }
-      const cleared = ctx.profile?.clearedDifficulties ?? [];
-      return cleared.includes('HARD') || cleared.includes('BRUTAL');
-    },
-    progress: (profile) => makeProgress(profile?.completedQuests.includes('diff_hard_clear') ? 1 : 0, 1),
   },
   {
     def: defBase({
@@ -840,7 +815,38 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
         : Boolean(ctx.profile?.clearedDifficulties?.includes('BRUTAL')),
     progress: (profile) => makeProgress(profile?.completedQuests.includes('diff_brutal_clear') ? 1 : 0, 1),
   },
-  // 6 Special Challenge Campaigns (1:1 aligned to campaigns.ts!)
+  // Any Special Challenge + 6 Specific Campaigns (1:1 aligned to campaigns.ts!)
+  {
+    def: defBase({
+      id: 'campaign_any_clear',
+      nameZh: '特殊挑战通关',
+      descriptionZh: '以任意「特殊挑战」模式通关完整冒险。',
+      category: 'CHALLENGE',
+      displayGroup: '特殊挑战',
+      rarity: 'epic',
+      money: 8000,
+      supplies: 15,
+      rewardTitleId: 'title_challenge_conqueror',
+      rewardCardId: 'leon',
+    }),
+    money: 8000,
+    supplies: 15,
+    events: ['ENTER_HALL_OF_FAME', 'MISC_UPDATE'],
+    check: (ev, run, ctx) => {
+      if (ev === 'ENTER_HALL_OF_FAME') {
+        return Boolean(run.campaignId && run.campaignId !== 'standard');
+      }
+      return Boolean((ctx.profile?.clearedCampaignIds ?? []).some((id) => Boolean(id) && id !== 'standard'));
+    },
+    progress: (profile) =>
+      makeProgress(
+        profile?.completedQuests.includes('campaign_any_clear') ||
+          (profile?.clearedCampaignIds ?? []).some((id) => Boolean(id) && id !== 'standard')
+          ? 1
+          : 0,
+        1
+      ),
+  },
   {
     def: defBase({
       id: 'campaign_classic',

@@ -100,6 +100,50 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
   if (!rawUnlockedFrames.includes('classic_mint')) rawUnlockedFrames.unshift('classic_mint');
   if (!rawUnlockedFrames.includes(equippedFrameId)) rawUnlockedFrames.push(equippedFrameId);
 
+  const rawUnlockedTitles = Array.isArray(p.unlockedTitleIds)
+    ? Array.from(
+        new Set(
+          p.unlockedTitleIds.map((tid) => (tid === 'title_hard_conqueror' ? 'title_challenge_conqueror' : tid))
+        )
+      )
+    : [];
+  const rawEquippedTitle =
+    p.equippedTitleId === 'title_hard_conqueror' ? 'title_challenge_conqueror' : (p.equippedTitleId ?? null);
+
+  const normalizedClearedDiffs = Array.isArray(p.clearedDifficulties)
+    ? (Array.from(
+        new Set(
+          p.clearedDifficulties
+            .map((d) => ((d as string) === 'HARD' ? 'AVERAGE' : d))
+            .filter((d): d is 'EASY' | 'AVERAGE' | 'BRUTAL' => d === 'EASY' || d === 'AVERAGE' || d === 'BRUTAL')
+        )
+      ) as Array<'EASY' | 'AVERAGE' | 'BRUTAL'>)
+    : [];
+
+  const rawMilestoneMap =
+    p.victoryLapMilestoneClaimed && typeof p.victoryLapMilestoneClaimed === 'object'
+      ? (p.victoryLapMilestoneClaimed as Record<string, number[] | undefined>)
+      : {};
+  const normalizedMilestones: Partial<Record<'EASY' | 'AVERAGE' | 'BRUTAL', number[]>> = {};
+  if (Array.isArray(rawMilestoneMap.EASY)) normalizedMilestones.EASY = [...new Set(rawMilestoneMap.EASY)].sort((a, b) => a - b);
+  if (Array.isArray(rawMilestoneMap.BRUTAL)) normalizedMilestones.BRUTAL = [...new Set(rawMilestoneMap.BRUTAL)].sort((a, b) => a - b);
+  if (Array.isArray(rawMilestoneMap.AVERAGE) || Array.isArray(rawMilestoneMap.HARD)) {
+    normalizedMilestones.AVERAGE = [
+      ...new Set([...(rawMilestoneMap.AVERAGE ?? []), ...(rawMilestoneMap.HARD ?? [])]),
+    ].sort((a, b) => a - b);
+  }
+
+  const rawStreakMap =
+    p.victoryLapBestStreakByDifficulty && typeof p.victoryLapBestStreakByDifficulty === 'object'
+      ? (p.victoryLapBestStreakByDifficulty as Record<string, number | undefined>)
+      : {};
+  const normalizedStreaks: Partial<Record<'EASY' | 'AVERAGE' | 'BRUTAL', number>> = {};
+  if (typeof rawStreakMap.EASY === 'number') normalizedStreaks.EASY = Math.max(0, rawStreakMap.EASY);
+  if (typeof rawStreakMap.BRUTAL === 'number') normalizedStreaks.BRUTAL = Math.max(0, rawStreakMap.BRUTAL);
+  if (typeof rawStreakMap.AVERAGE === 'number' || typeof rawStreakMap.HARD === 'number') {
+    normalizedStreaks.AVERAGE = Math.max(0, rawStreakMap.AVERAGE ?? 0, rawStreakMap.HARD ?? 0);
+  }
+
   const normalized: PlayerProfile = {
     ...p,
     buildingSupplies:
@@ -110,8 +154,8 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
       cardSuppliesRefund,
     cardSuppliesRefunded: true,
     customTitle: '',
-    equippedTitleId: p.equippedTitleId ?? null,
-    unlockedTitleIds: Array.isArray(p.unlockedTitleIds) ? [...p.unlockedTitleIds] : [],
+    equippedTitleId: rawEquippedTitle,
+    unlockedTitleIds: rawUnlockedTitles,
     equippedFrameId,
     unlockedFrameIds: rawUnlockedFrames,
     equippedBadgeIds: Array.isArray(p.equippedBadgeIds) ? p.equippedBadgeIds.slice(0, 3) : [],
@@ -133,18 +177,12 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
           ? p.shinySafariSpeciesIds.length
           : 0,
     defeatedSelfMirror: Boolean(p.defeatedSelfMirror),
-    clearedDifficulties: Array.isArray(p.clearedDifficulties) ? [...p.clearedDifficulties] : [],
+    clearedDifficulties: normalizedClearedDiffs,
     clearedCampaignIds: Array.isArray(p.clearedCampaignIds) ? [...p.clearedCampaignIds] : [],
     clearedFormats: Array.isArray(p.clearedFormats) ? [...p.clearedFormats] : [],
     clearedGenerations: Array.isArray(p.clearedGenerations) ? [...p.clearedGenerations] : [],
-    victoryLapMilestoneClaimed:
-      p.victoryLapMilestoneClaimed && typeof p.victoryLapMilestoneClaimed === 'object'
-        ? p.victoryLapMilestoneClaimed
-        : {},
-    victoryLapBestStreakByDifficulty:
-      p.victoryLapBestStreakByDifficulty && typeof p.victoryLapBestStreakByDifficulty === 'object'
-        ? p.victoryLapBestStreakByDifficulty
-        : {},
+    victoryLapMilestoneClaimed: normalizedMilestones,
+    victoryLapBestStreakByDifficulty: normalizedStreaks,
     hubBerries: typeof p.hubBerries === 'number' && Number.isFinite(p.hubBerries) ? Math.max(0, p.hubBerries) : 0,
     pendingBerryHarvest:
       typeof p.pendingBerryHarvest === 'number' && Number.isFinite(p.pendingBerryHarvest)
@@ -345,6 +383,94 @@ export class ProfileStore {
       CREATE INDEX IF NOT EXISTS idx_leaderboard_profile_diff
         ON leaderboard (profile_id, difficulty, score DESC, finished_at DESC);
     `);
+
+    this.migrateLegacyHardDifficultyRows();
+  }
+
+  /**
+   * Idempotently merges legacy 'HARD' difficulty records into 'AVERAGE' across
+   * leaderboard, hall_of_fame_champions, and victory_lap_rankings (resolving UNIQUE conflicts).
+   */
+  private migrateLegacyHardDifficultyRows() {
+    const hardLb = this.db.prepare(`SELECT id, payload FROM leaderboard WHERE difficulty = 'HARD'`).all();
+    const hardHof = this.db.prepare(`SELECT id, payload FROM hall_of_fame_champions WHERE difficulty = 'HARD'`).all();
+    const hardVl = this.db
+      .prepare(
+        `SELECT id, profile_id, best_streak, score, achieved_at, payload FROM victory_lap_rankings WHERE difficulty = 'HARD'`
+      )
+      .all();
+
+    if (hardLb.length === 0 && hardHof.length === 0 && hardVl.length === 0) return;
+
+    this.runInTransaction(() => {
+      if (hardLb.length > 0) {
+        const updLb = this.db.prepare(`UPDATE leaderboard SET difficulty = 'AVERAGE', payload = ? WHERE id = ?`);
+        for (const r of hardLb) {
+          if (typeof r.id !== 'string' || typeof r.payload !== 'string') continue;
+          try {
+            const parsed = JSON.parse(r.payload) as Record<string, unknown>;
+            parsed.difficulty = 'AVERAGE';
+            updLb.run(JSON.stringify(parsed), r.id);
+          } catch {
+            updLb.run(r.payload, r.id);
+          }
+        }
+      }
+
+      if (hardHof.length > 0) {
+        const updHof = this.db.prepare(
+          `UPDATE hall_of_fame_champions SET difficulty = 'AVERAGE', payload = ? WHERE id = ?`
+        );
+        for (const r of hardHof) {
+          if (typeof r.id !== 'string' || typeof r.payload !== 'string') continue;
+          try {
+            const parsed = JSON.parse(r.payload) as Record<string, unknown>;
+            parsed.difficulty = 'AVERAGE';
+            updHof.run(JSON.stringify(parsed), r.id);
+          } catch {
+            updHof.run(r.payload, r.id);
+          }
+        }
+      }
+
+      if (hardVl.length > 0) {
+        const findAvg = this.db.prepare(
+          `SELECT id, best_streak, score FROM victory_lap_rankings WHERE profile_id = ? AND difficulty = 'AVERAGE'`
+        );
+        const updAvg = this.db.prepare(
+          `UPDATE victory_lap_rankings SET best_streak = ?, score = ?, achieved_at = ?, payload = ? WHERE id = ?`
+        );
+        const moveHard = this.db.prepare(
+          `UPDATE victory_lap_rankings SET difficulty = 'AVERAGE', payload = ? WHERE id = ?`
+        );
+        const delHard = this.db.prepare(`DELETE FROM victory_lap_rankings WHERE id = ?`);
+
+        for (const r of hardVl) {
+          if (typeof r.id !== 'string' || typeof r.profile_id !== 'string' || typeof r.payload !== 'string') continue;
+          let nextPayload = r.payload;
+          try {
+            const parsed = JSON.parse(r.payload) as Record<string, unknown>;
+            parsed.difficulty = 'AVERAGE';
+            nextPayload = JSON.stringify(parsed);
+          } catch {
+            // keep raw
+          }
+          const existingAvg = findAvg.get(r.profile_id);
+          if (!existingAvg) {
+            moveHard.run(nextPayload, r.id);
+          } else {
+            const hardStreak = Number(r.best_streak ?? 0);
+            const hardScore = Number(r.score ?? 0);
+            const avgStreak = Number(existingAvg.best_streak ?? 0);
+            const avgScore = Number(existingAvg.score ?? 0);
+            if (hardStreak > avgStreak || (hardStreak === avgStreak && hardScore > avgScore)) {
+              updAvg.run(hardStreak, hardScore, String(r.achieved_at ?? ''), nextPayload, String(existingAvg.id));
+            }
+            delHard.run(r.id);
+          }
+        }
+      }
+    });
   }
 
   private migrateLegacyJsonIfEmpty() {
@@ -535,7 +661,14 @@ export class ProfileStore {
   getActiveRun(profileId: string): RunState | null {
     const row = this.db.prepare('SELECT payload FROM runs WHERE profile_id = ?').get(profileId);
     if (!row || typeof row.payload !== 'string') return null;
-    return JSON.parse(row.payload) as RunState;
+    const run = JSON.parse(row.payload) as RunState;
+    if ((run.difficulty as string) === 'HARD') {
+      run.difficulty = 'AVERAGE';
+    }
+    if (run.victoryLap && (run.victoryLap.difficulty as string) === 'HARD') {
+      run.victoryLap.difficulty = 'AVERAGE';
+    }
+    return run;
   }
 
   saveRun(run: RunState): RunState {

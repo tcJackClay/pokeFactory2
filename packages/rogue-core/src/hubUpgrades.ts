@@ -294,7 +294,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '城镇广场',
     nameZh: '对战学院',
-    descZh: '解锁双打 2v2、困难/残酷难度与自定义种子，出发 Lv+1。',
+    descZh: '解锁双打 2v2、残酷难度与自定义种子，出发 Lv+1。',
     costSupplies: 8,
     costMoney: 0,
   },

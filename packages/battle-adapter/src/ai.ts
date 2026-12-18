@@ -19,8 +19,7 @@ export function shouldTrainerSmartSwitch(ctx?: EnemyAiContext): boolean {
   const stage = ctx?.stage ?? 0;
   const isKey = Boolean(ctx?.isKeyTrainer);
 
-  if (diff === 'BRUTAL' || diff === 'CUSTOM') return true;
-  if (diff === 'HARD') return isKey ? stage >= 2 : stage >= 4;
+  if (diff === 'BRUTAL') return true;
   if (diff === 'AVERAGE') return isKey ? stage >= 4 : stage >= 8;
   // EASY
   return isKey && stage >= 12;
@@ -699,7 +698,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
   const activeReqs = req.active ?? [];
   if (activeReqs.length === 0) return 'default';
 
-  // Difficulty-scaled noise: EASY plays looser; HARD/BRUTAL/BOSS play tight tactical lines
+  // Difficulty-scaled noise: EASY plays looser; BRUTAL/BOSS play tight tactical lines
   const noiseScale =
     difficulty === 'EASY'
       ? 26
@@ -707,11 +706,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
         ? isBossOrKey
           ? 6
           : 12
-        : difficulty === 'HARD'
-          ? isBossOrKey
-            ? 2
-            : 4
-          : 1; // BRUTAL / CUSTOM
+        : 1; // BRUTAL
 
   const choices: string[] = [];
   const usedVoluntarySwitchSlots = new Set<number>();
@@ -810,7 +805,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
         (maxThreatTaken >= 2 &&
           myBestAttackEff <= (isDoubles ? 0.5 : 1) &&
           !hasSafeFastPivot &&
-          (difficulty === 'BRUTAL' || difficulty === 'HARD' || isBossOrKey || battle.turn % 2 === 0));
+          (difficulty === 'BRUTAL' || isBossOrKey || battle.turn % 2 === 0));
 
       if (shouldEvaluateBench) {
         const bench = (req.side?.pokemon ?? [])

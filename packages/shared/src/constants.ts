@@ -19,7 +19,7 @@ export const ROOM_TYPES = [
 
 export type RoomType = (typeof ROOM_TYPES)[number];
 
-export const DIFFICULTY_PRESETS = ['EASY', 'AVERAGE', 'HARD', 'BRUTAL', 'CUSTOM'] as const;
+export const DIFFICULTY_PRESETS = ['EASY', 'AVERAGE', 'BRUTAL'] as const;
 export type DifficultyPreset = (typeof DIFFICULTY_PRESETS)[number];
 
 export const GAME_MODES = ['STANDARD', 'RAINBOW', 'OFFICIAL', 'GAUNTLET', 'FAST_PATH'] as const;

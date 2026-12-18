@@ -21,9 +21,8 @@ import { preloadPokemonSprites } from '../utils/spriteCache';
 const BattleArena = lazy(() => import('./BattleArena').then((m) => ({ default: m.BattleArena })));
 
 const DIFF_LABEL_ZH: Record<VictoryLapDifficulty, string> = {
-  EASY: '轻松',
-  AVERAGE: '标准',
-  HARD: '困难',
+  EASY: '简单',
+  AVERAGE: '普通',
   BRUTAL: '残酷',
 };
 

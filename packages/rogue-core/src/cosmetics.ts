@@ -83,11 +83,11 @@ export const TITLES_CATALOG: TitleDefinition[] = [
     descZh: '开启敌方机制高赏金开关通关冒险。',
   },
   {
-    id: 'title_hard_conqueror',
-    nameZh: '困难征服者',
+    id: 'title_challenge_conqueror',
+    nameZh: '破局挑战者',
     rarity: 'epic',
-    sourceAchievementId: 'diff_hard_clear',
-    descZh: '以困难或残酷难度通关冒险。',
+    sourceAchievementId: 'campaign_any_clear',
+    descZh: '以任意「特殊挑战」模式通关冒险。',
   },
   {
     id: 'title_brutal_overlord',

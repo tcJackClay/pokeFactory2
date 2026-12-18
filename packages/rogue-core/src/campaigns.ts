@@ -492,9 +492,6 @@ export function calculateRunScoreBreakdown(run: RunState): RunScoreBreakdown {
   if (run.difficulty === 'EASY') {
     difficultyMult = 0.75;
     difficultyLabelZh = '简单';
-  } else if (run.difficulty === 'HARD') {
-    difficultyMult = 1.3;
-    difficultyLabelZh = '困难';
   } else if (run.difficulty === 'BRUTAL') {
     difficultyMult = 1.65;
     difficultyLabelZh = '残酷';

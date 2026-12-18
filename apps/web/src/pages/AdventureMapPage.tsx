@@ -168,7 +168,6 @@ function formatSubTypeZh(subType?: string): string {
 const DIFFICULTIES: Array<{ id: DifficultyPreset; label: string }> = [
   { id: 'EASY', label: '简单' },
   { id: 'AVERAGE', label: '普通' },
-  { id: 'HARD', label: '困难' },
   { id: 'BRUTAL', label: '残酷' },
 ];
 
@@ -3308,9 +3307,8 @@ export function AdventureMapPage({
     const vlSettlement = run.victoryLap?.settlement;
     const isDefaultGuestName = Boolean(profile?.nickname && /^训练家-[A-F0-9]{4}$/i.test(profile.nickname));
     const diffZhMap: Record<string, string> = {
-      EASY: '轻松',
-      AVERAGE: '标准',
-      HARD: '困难',
+      EASY: '简单',
+      AVERAGE: '普通',
       BRUTAL: '残酷',
     };
     return (
@@ -3332,7 +3330,7 @@ export function AdventureMapPage({
             {isWin && !vlSettlement && (
               <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#f59e0b]/15 px-2.5 py-0.5 text-[10.5px] font-black text-[#d97706]">
                 <Sparkles className="h-3 w-3" />
-                阵容已载入全服名人堂（{diffZhMap[run.difficulty] ?? '标准'}难度）
+                阵容已载入全服名人堂（{diffZhMap[run.difficulty] ?? '普通'}难度）
               </span>
             )}
           </div>
@@ -3392,7 +3390,7 @@ export function AdventureMapPage({
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1 text-xs font-black text-[#d97706]">
                   <Flame className="h-3.5 w-3.5" />
-                  冠军连战战果（{diffZhMap[vlSettlement.difficulty] ?? '标准'}榜）
+                  冠军连战战果（{diffZhMap[vlSettlement.difficulty] ?? '普通'}榜）
                 </span>
                 {vlSettlement.isNewPersonalBest && vlSettlement.totalWins > 0 && (
                   <span className="wf-keep-white rounded-full bg-[#f59e0b] px-2 py-0.5 text-[10px] font-black text-white">
@@ -3459,7 +3457,7 @@ export function AdventureMapPage({
                                 )}
                               </div>
                               <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
-                                {diffZhMap[opp.sourceDifficulty] ?? '标准'}冠军
+                                {diffZhMap[opp.sourceDifficulty] ?? '普通'}冠军
                               </div>
                             </div>
                           </div>
@@ -3721,10 +3719,14 @@ export function AdventureMapPage({
       profile?.hubUpgrades,
       'challenge_frontier'
     );
+    const normalizedLaunchDiff: DifficultyPreset =
+      launchConfig.difficulty === 'EASY' || launchConfig.difficulty === 'AVERAGE' || launchConfig.difficulty === 'BRUTAL'
+        ? launchConfig.difficulty
+        : 'AVERAGE';
     const effectiveDifficulty: DifficultyPreset =
-      (launchConfig.difficulty === 'HARD' || launchConfig.difficulty === 'BRUTAL') && !hardDiffUnlocked
+      normalizedLaunchDiff === 'BRUTAL' && !hardDiffUnlocked
         ? 'AVERAGE'
-        : launchConfig.difficulty;
+        : normalizedLaunchDiff;
     const effectiveBattleFormat =
       launchConfig.battleFormat === 'DOUBLES' && !doublesUnlocked
         ? 'SINGLES'
@@ -4778,10 +4780,9 @@ export function AdventureMapPage({
                       size="sm"
                       value={effectiveDifficulty}
                       onChange={(nextDiff) => {
-                        const locked =
-                          (nextDiff === 'HARD' || nextDiff === 'BRUTAL') && !hardDiffUnlocked;
+                        const locked = nextDiff === 'BRUTAL' && !hardDiffUnlocked;
                         if (locked) {
-                          setRulesFocusTip('困难/残酷难度：需在城镇「城镇广场」升级「对战学院」解锁');
+                          setRulesFocusTip('残酷难度：需在城镇「城镇广场」升级「对战学院」解锁');
                           return;
                         }
                         setRulesFocusTip(null);
@@ -4791,7 +4792,7 @@ export function AdventureMapPage({
                         id: d.id,
                         label: d.label,
                         activeTone: 'gold',
-                        locked: (d.id === 'HARD' || d.id === 'BRUTAL') && !hardDiffUnlocked,
+                        locked: d.id === 'BRUTAL' && !hardDiffUnlocked,
                       }))}
                     />
                   </div>

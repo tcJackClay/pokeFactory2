@@ -248,7 +248,7 @@ export function TownPage({
         const summaryLine =
           dist.id === 'town_square'
             ? [
-                hardDiffUnlocked ? '双打·困难/残酷·种子' : '基础难度',
+                hardDiffUnlocked ? '双打·残酷·种子' : '基础难度',
                 campaignsUnlocked ? '特殊挑战' : '',
                 builtSet.has('hub_move_relearner') ? '招式回忆' : '',
               ]

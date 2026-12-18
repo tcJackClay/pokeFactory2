@@ -133,12 +133,9 @@ export function getHubRewardRateForDifficulty(difficulty: DifficultyPreset | str
   switch (difficulty) {
     case 'EASY':
       return 200;
-    case 'HARD':
-      return 300;
     case 'BRUTAL':
       return 350;
     case 'AVERAGE':
-    case 'CUSTOM':
     default:
       return 250;
   }
@@ -235,8 +232,8 @@ export const VICTORY_LAP_MILESTONE_SUPPLIES: Readonly<Record<number, number>> = 
 
 export function normalizeVictoryLapDifficulty(
   difficulty: DifficultyPreset | string | undefined
-): 'EASY' | 'AVERAGE' | 'HARD' | 'BRUTAL' {
-  if (difficulty === 'EASY' || difficulty === 'AVERAGE' || difficulty === 'HARD' || difficulty === 'BRUTAL') {
+): 'EASY' | 'AVERAGE' | 'BRUTAL' {
+  if (difficulty === 'EASY' || difficulty === 'AVERAGE' || difficulty === 'BRUTAL') {
     return difficulty;
   }
   return 'AVERAGE';

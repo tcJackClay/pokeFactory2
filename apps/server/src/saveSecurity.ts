@@ -220,10 +220,17 @@ export function sanitizeImportedProfile(
       ? incoming.equippedCardId
       : 'brendan';
 
-  const unlockedTitleIds = filterStringArray(incoming.unlockedTitleIds, VALID_TITLE_IDS, 100);
+  const mappedIncomingTitles = Array.isArray(incoming.unlockedTitleIds)
+    ? incoming.unlockedTitleIds.map((t) => (t === 'title_hard_conqueror' ? 'title_challenge_conqueror' : t))
+    : [];
+  const unlockedTitleIds = filterStringArray(mappedIncomingTitles, VALID_TITLE_IDS, 100);
+  const incomingEquippedTitle =
+    incoming.equippedTitleId === 'title_hard_conqueror'
+      ? 'title_challenge_conqueror'
+      : incoming.equippedTitleId;
   const equippedTitleId =
-    typeof incoming.equippedTitleId === 'string' && unlockedTitleIds.includes(incoming.equippedTitleId)
-      ? incoming.equippedTitleId
+    typeof incomingEquippedTitle === 'string' && unlockedTitleIds.includes(incomingEquippedTitle)
+      ? incomingEquippedTitle
       : null;
 
   const unlockedFrameIds = filterStringArray(incoming.unlockedFrameIds, VALID_FRAME_IDS, 30);
@@ -248,9 +255,12 @@ export function sanitizeImportedProfile(
   const townDistricts = filterStringArray(incoming.townDistricts, VALID_DISTRICT_IDS, 20) as TownDistrictId[];
   const hubUpgrades = filterStringArray(incoming.hubUpgrades, VALID_UPGRADE_IDS, 60) as HubUpgradeId[];
 
-  const validDiffs = new Set(['EASY', 'AVERAGE', 'HARD', 'BRUTAL']);
-  const clearedDifficulties = filterStringArray(incoming.clearedDifficulties, validDiffs, 4) as Array<
-    'EASY' | 'AVERAGE' | 'HARD' | 'BRUTAL'
+  const validDiffs = new Set(['EASY', 'AVERAGE', 'BRUTAL']);
+  const mappedIncomingDiffs = Array.isArray(incoming.clearedDifficulties)
+    ? incoming.clearedDifficulties.map((d) => ((d as string) === 'HARD' ? 'AVERAGE' : d))
+    : [];
+  const clearedDifficulties = filterStringArray(mappedIncomingDiffs, validDiffs, 3) as Array<
+    'EASY' | 'AVERAGE' | 'BRUTAL'
   >;
   const clearedFormats = filterStringArray(incoming.clearedFormats, new Set(['SINGLES', 'DOUBLES']), 2) as Array<
     'SINGLES' | 'DOUBLES'

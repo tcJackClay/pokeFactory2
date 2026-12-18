@@ -419,12 +419,12 @@ export interface PlayerProfile {
   maxBadgesReached?: number;
   totalShinyCaught?: number;
   defeatedSelfMirror?: boolean;
-  clearedDifficulties?: Array<'EASY' | 'AVERAGE' | 'HARD' | 'BRUTAL'>;
+  clearedDifficulties?: Array<'EASY' | 'AVERAGE' | 'BRUTAL'>;
   clearedCampaignIds?: string[];
   clearedFormats?: Array<'SINGLES' | 'DOUBLES'>;
   clearedGenerations?: GenerationId[];
-  victoryLapMilestoneClaimed?: Partial<Record<'EASY' | 'AVERAGE' | 'HARD' | 'BRUTAL', number[]>>;
-  victoryLapBestStreakByDifficulty?: Partial<Record<'EASY' | 'AVERAGE' | 'HARD' | 'BRUTAL', number>>;
+  victoryLapMilestoneClaimed?: Partial<Record<'EASY' | 'AVERAGE' | 'BRUTAL', number[]>>;
+  victoryLapBestStreakByDifficulty?: Partial<Record<'EASY' | 'AVERAGE' | 'BRUTAL', number>>;
   isGuest: boolean;
   money: number;
   buildingSupplies: number;

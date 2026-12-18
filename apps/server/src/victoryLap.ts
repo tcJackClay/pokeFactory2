@@ -211,10 +211,9 @@ export function buildHallOfFameChampionInput(
 }
 
 const ADJACENT_DIFFICULTIES: Record<VictoryLapDifficulty, VictoryLapDifficulty[]> = {
-  EASY: ['AVERAGE', 'HARD', 'BRUTAL'],
-  AVERAGE: ['HARD', 'EASY', 'BRUTAL'],
-  HARD: ['BRUTAL', 'AVERAGE', 'EASY'],
-  BRUTAL: ['HARD', 'AVERAGE', 'EASY'],
+  EASY: ['AVERAGE', 'BRUTAL'],
+  AVERAGE: ['BRUTAL', 'EASY'],
+  BRUTAL: ['AVERAGE', 'EASY'],
 };
 
 function buildOpponentMatch(
