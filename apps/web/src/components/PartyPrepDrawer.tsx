@@ -17,6 +17,7 @@ import {
 } from '@rogue/battle-adapter/battle';
 import {
   DUAL_EVO_TO_HELD_ITEM_ID,
+  evaluateCardLeaderboardContract,
   getEvoItemMeta,
   getHeldItemMeta,
   getHeldItemZh,
@@ -646,6 +647,23 @@ export function PartyPrepDrawer({
             );
           })}
         </div>
+
+        {(() => {
+          const contract = evaluateCardLeaderboardContract(run);
+          if (!contract.hasContract) return null;
+          return (
+            <div
+              className={`mb-2 flex shrink-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1 text-[10px] font-bold ${
+                contract.intact
+                  ? 'bg-[#f59e0b]/12 text-[#b45309] dark:text-[#fbbf24]'
+                  : 'bg-[#e11d48]/10 text-[#e11d48]'
+              }`}
+            >
+              <span className="shrink-0 font-black">{contract.labelZh}</span>
+              <span className="truncate text-right">{contract.statusZh}</span>
+            </div>
+          );
+        })()}
 
         {/* 2. Selected Pokémon Header (Aligned with PartnerCultivationSheet) */}
         <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">

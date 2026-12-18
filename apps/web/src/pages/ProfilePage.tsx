@@ -836,8 +836,15 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
                                 {card.regionZh}
                               </span>
                             </div>
-                            <div className="mt-0.5 inline-block rounded bg-[#1fc3b3]/15 px-1 text-[8.5px] font-black text-[#0f766e]">
-                              {card.passiveTagZh}
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                              <span className="inline-block rounded bg-[#1fc3b3]/15 px-1 text-[8.5px] font-black text-[#0f766e]">
+                                {card.passiveTagZh}
+                              </span>
+                              {card.leaderboardContract && (
+                                <span className="inline-block rounded bg-[#f59e0b]/15 px-1 text-[8.5px] font-black text-[#b45309] dark:text-[#fbbf24]">
+                                  冲榜契约
+                                </span>
+                              )}
                             </div>
                           </div>
                         </div>

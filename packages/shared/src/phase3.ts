@@ -49,4 +49,8 @@ export interface CharacterCardDefinition {
   specialRoomBonusMoney?: number;
   postRunSuppliesMult?: number;
   postRunBonusSafariBalls?: number;
+  /** Optional high-skill leaderboard contract archetype for Champion Prestige cards */
+  leaderboardContract?: 'rainbow_pure' | 'monotype' | 'no_legend_deathless' | 'small_squad' | 'low_bst';
+  leaderboardContractLabelZh?: string;
+  leaderboardContractDescZh?: string;
 }

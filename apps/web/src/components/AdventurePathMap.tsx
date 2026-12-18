@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getSpeciesZh, getTypeZh } from '@rogue/assets/client';
-import { getMaxPartySize } from '@rogue/core';
+import { evaluateCardLeaderboardContract, getMaxPartySize } from '@rogue/core';
 import type { AdventureNode, FallenMonRecord, RoomType, RunState } from '@rogue/shared';
 import {
   CheckCircle2,
@@ -18,6 +18,7 @@ import {
   Swords,
   Tent,
   Trees,
+  Trophy,
   X,
 } from 'lucide-react';
 import { GimmickIcon } from './BattleIcons';
@@ -582,6 +583,25 @@ export function AdventurePathMap({
             </div>
           </div>
         </div>
+        {(() => {
+          const contract = evaluateCardLeaderboardContract(run);
+          if (!contract.hasContract) return null;
+          return (
+            <div
+              className={`mt-1.5 flex items-center justify-between gap-2 rounded-lg px-2 py-0.5 text-[10px] font-bold ${
+                contract.intact
+                  ? 'bg-[#f59e0b]/12 text-[#b45309] dark:text-[#fbbf24]'
+                  : 'bg-[#e11d48]/10 text-[#e11d48]'
+              }`}
+            >
+              <span className="inline-flex shrink-0 items-center gap-1 font-black">
+                <Trophy className="h-3 w-3 shrink-0" />
+                {contract.labelZh}
+              </span>
+              <span className="truncate text-right">{contract.statusZh}</span>
+            </div>
+          );
+        })()}
       </div>
 
       {/* 2. Interactive 6-Slot Party Strip (Direct 1-Tap Slot Select -> Instant Lead Swap or Jump to Mon Tab) */}

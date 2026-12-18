@@ -3291,6 +3291,61 @@ export function AdventureMapPage({
                   </div>
                 </div>
               </div>
+              {settlement.scoreBreakdown && (
+                <details className="border-t border-[var(--wf-border-card)] pt-2">
+                  <summary className="flex cursor-pointer list-none items-center justify-between text-[10.5px] font-black text-[var(--wf-ink-muted)]">
+                    <span>积分明细拆解</span>
+                    <span className="font-pixel-num text-[10px] text-[#0284c7]">
+                      基础 {settlement.scoreBreakdown.baseTotal.toLocaleString()} × {settlement.scoreBreakdown.totalMult.toFixed(2)} ▾
+                    </span>
+                  </summary>
+                  <div className="mt-2 space-y-1.5 text-[10.5px]">
+                    <div className="space-y-0.5">
+                      {settlement.scoreBreakdown.baseItems.map((item) => (
+                        <div key={item.labelZh} className="flex items-center justify-between gap-2">
+                          <span className="text-[var(--wf-ink-muted)]">
+                            {item.labelZh}
+                            {item.detailZh ? <span className="ml-1 text-[9.5px] opacity-80">({item.detailZh})</span> : null}
+                          </span>
+                          <span
+                            className={`font-pixel-num shrink-0 font-black ${
+                              item.points < 0 ? 'text-[#e11d48]' : 'text-[var(--wf-ink)]'
+                            }`}
+                          >
+                            {item.points > 0 ? `+${item.points.toLocaleString()}` : item.points.toLocaleString()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1 border-t border-[var(--wf-border-card)] pt-1.5">
+                      <span className="rounded bg-[#0284c7]/12 px-1.5 py-0.5 text-[9.5px] font-black text-[#0284c7]">
+                        {settlement.scoreBreakdown.difficultyLabelZh} ×{settlement.scoreBreakdown.difficultyMult.toFixed(2)}
+                      </span>
+                      {settlement.scoreBreakdown.additiveModifiers.map((mod) => (
+                        <span
+                          key={mod.labelZh}
+                          className={`rounded px-1.5 py-0.5 text-[9.5px] font-black ${
+                            mod.deltaPct >= 0
+                              ? 'bg-[#10b981]/12 text-[#0f766e]'
+                              : 'bg-[#e11d48]/12 text-[#e11d48]'
+                          }`}
+                        >
+                          {mod.labelZh} {mod.deltaPct >= 0 ? `+${Math.round(mod.deltaPct * 100)}%` : `${Math.round(mod.deltaPct * 100)}%`}
+                        </span>
+                      ))}
+                    </div>
+                    {settlement.scoreBreakdown.contractStatus?.hasContract && (
+                      <div
+                        className={`text-[9.5px] font-bold ${
+                          settlement.scoreBreakdown.contractStatus.intact ? 'text-[#d97706]' : 'text-[#e11d48]'
+                        }`}
+                      >
+                        {settlement.scoreBreakdown.contractStatus.labelZh}：{settlement.scoreBreakdown.contractStatus.statusZh}
+                      </div>
+                    )}
+                  </div>
+                </details>
+              )}
               {((settlement.berriesMatured ?? 0) > 0 || (settlement.safariBallsAwarded ?? 0) > 0) && (
                 <div className="flex flex-wrap items-center justify-center gap-2 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px] font-black text-[var(--wf-ink-muted)]">
                   {(settlement.berriesMatured ?? 0) > 0 && (
@@ -4387,6 +4442,11 @@ export function AdventureMapPage({
                                 }`}
                               >
                                 {camp.nameZh}
+                                {camp.scoreBonusPct > 0 && (
+                                  <span className={`font-pixel-num text-[9.5px] ${active ? 'opacity-90' : 'text-[#d97706]'}`}>
+                                    +{Math.round(camp.scoreBonusPct * 100)}%
+                                  </span>
+                                )}
                               </button>
                             );
                           })}

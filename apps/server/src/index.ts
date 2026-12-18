@@ -62,6 +62,7 @@ import {
   buildReststopShopItems,
   calculatePostRunHubRewards,
   calculateRunScore,
+  calculateRunScoreBreakdown,
   CAMPAIGNS_CATALOG,
   canUnlockCardByAchievement,
   CARD_FRAMES_CATALOG,
@@ -2841,12 +2842,33 @@ function applyReleaseOnFaint(
  * awards Hub Money & Building Supplies (mirrors Rogue_PostRunRewardMoney),
  * registers random embark partners to Hub Safari, records leaderboard & best party.
  */
+/**
+ * Server-authoritative tracker for Champion Prestige Leaderboard Contracts:
+ * updates maxPartySizeReached (Leon), usedLegendInRun (Red), and maxMonBstUsed (Steven)
+ * across every party mutation so players can never swap right before the Champion to cheese contracts.
+ */
+function syncRunContractStats(run: RunState): void {
+  if (!run.stats) return;
+  const party = run.party ?? [];
+  run.stats.maxPartySizeReached = Math.max(run.stats.maxPartySizeReached ?? 0, party.length);
+  let maxBst = run.stats.maxMonBstUsed ?? 0;
+  for (const m of party) {
+    if (isLegendaryOrMythicalSpecies(m.speciesId)) {
+      run.stats.usedLegendInRun = true;
+    }
+    const bst = getDexSpeciesById(m.speciesId)?.bst ?? 0;
+    if (bst > maxBst) maxBst = bst;
+  }
+  run.stats.maxMonBstUsed = maxBst;
+}
+
 function settleRunOutcome(
   run: RunState,
   profile: PlayerProfile,
   isVictory: boolean
 ): { score: number; hubMoneyAwarded: number; buildingSuppliesAwarded: number } {
   run.status = isVictory ? 'VICTORY' : 'DEFEAT';
+  syncRunContractStats(run);
 
   if (run.usedRandomStarter && !run.randomStarterArchivedToSafari) {
     const randStarterMon = run.party.find((m) => m.speciesId === run.initialStarterSpeciesId);
@@ -2856,10 +2878,11 @@ function settleRunOutcome(
     }
   }
 
-  const score = calculateRunScore(run);
+  const scoreBreakdown = calculateRunScoreBreakdown(run);
+  const score = scoreBreakdown.finalScore;
 
   if (!run.settlement) {
-    const settlement = calculatePostRunHubRewards(run, isVictory, score);
+    const settlement = calculatePostRunHubRewards(run, isVictory, score, scoreBreakdown);
 
     // Out-of-run Berry Field maturation: 1 mature round per cleared gym/stage (anti-quit-farming), stacked up to 5 rounds
     const berryYieldPerRound = getBerryYieldPerRound(profile.townDistricts, profile.hubUpgrades);
@@ -3389,6 +3412,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     getSpeciesLineageIds,
   });
 
+  syncRunContractStats(run);
   store.saveRun(run);
   return { run, profile, selectableNodeIds: getSelectableNodeIds(run) };
 });
@@ -5482,6 +5506,7 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'RUN_END', run, questCtx));
     }
 
+    syncRunContractStats(run);
     store.saveRunAndProfile(run, profile);
     return { run, profile, newlyUnlocked: unlockedNotices, releasedMons };
   }
@@ -6158,6 +6183,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'RUN_END', run, questCtx));
     }
 
+    syncRunContractStats(run);
     store.saveRunAndProfile(run, profile);
 
     return {
@@ -6768,6 +6794,7 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
     }
 
     // Register evolved species & cloned Shedinja into Pokédex (and push Shedinja to Safari Wild Pool!)
+    syncRunContractStats(run);
     const profile = store.get(req.params.profileId);
     if (profile) {
       if (!profile.safariSpeciesIds.includes(targetMon.speciesId)) {
@@ -7010,6 +7037,7 @@ app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
 
     run.money -= callCost;
     run.daycarePhoneUsedNodes = [...usedNodes, nodeId];
+    syncRunContractStats(run);
     store.saveRun(run);
     return { ok: true, run };
   }

@@ -98,8 +98,10 @@ import {
   buildReststopShopItems,
   calculatePostRunHubRewards,
   calculateRunScore,
+  calculateRunScoreBreakdown,
   computeQuestRewards,
   createInitialRunBag,
+  evaluateCardLeaderboardContract,
   evaluateQuestUnlocks,
   generateStagePath,
   getBerryYieldPerRound,
@@ -3806,5 +3808,211 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     } finally {
       store.close();
     }
+  });
+
+  test('Phase 20 Scoring Overhaul: anti-farming caps, death penalty, additive pool & 5 Champion Prestige Contracts', () => {
+    const mkRun = (overrides: Partial<RunState> = {}): RunState => ({
+      id: 'score-run',
+      profileId: 'p-score',
+      seed: 'SCORE-TEST',
+      status: 'VICTORY',
+      stage: 13,
+      badges: 12,
+      levelCap: 100,
+      difficulty: 'AVERAGE',
+      battleFormat: 'SINGLES',
+      campaignId: 'standard',
+      activeCharms: [],
+      activeCurses: [],
+      enabledGimmicks: [],
+      enemyGimmicksEnabled: false,
+      equippedCardId: 'brendan',
+      configLab: { expAll: true, overLevel: false, evGain: true, releaseOnFaint: true, bagWipe: false },
+      party: [
+        createRogueMon({ speciesId: 'garchomp', level: 100 }),
+        createRogueMon({ speciesId: 'lucario', level: 100 }),
+        createRogueMon({ speciesId: 'milotic', level: 100 }),
+        createRogueMon({ speciesId: 'roserade', level: 100 }),
+      ],
+      bag: createInitialRunBag(),
+      nodes: [],
+      currentNodeId: null,
+      completedNodeIds: [],
+      stats: {
+        battlesWon: 36,
+        monsCaught: 10,
+        faintedCount: 0,
+        shinyCaught: 0,
+        legendsCaught: 0,
+        totalMoneyEarned: 20000,
+        maxPartySizeReached: 4,
+        usedLegendInRun: false,
+        maxMonBstUsed: 600,
+      },
+      startedAt: '2026-12-18T00:00:00.000Z',
+      updatedAt: '2026-12-18T00:00:00.000Z',
+      ...overrides,
+    });
+
+    // 1. Anti-farming caps: grinding 999 wild battles & 99 catches at stage 0 cannot inflate score
+    const normalEarly = mkRun({
+      status: 'DEFEAT',
+      stage: 0,
+      badges: 0,
+      stats: { battlesWon: 4, monsCaught: 2, faintedCount: 1, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0 },
+    });
+    const farmedEarly = mkRun({
+      status: 'DEFEAT',
+      stage: 0,
+      badges: 0,
+      stats: { battlesWon: 999, monsCaught: 99, faintedCount: 1, shinyCaught: 50, legendsCaught: 20, totalMoneyEarned: 999999 },
+    });
+    const earlyFarmBreakdown = calculateRunScoreBreakdown(farmedEarly);
+    assert.ok(calculateRunScore(farmedEarly) > calculateRunScore(normalEarly));
+    // Exact mathematical cap at badges=0, fainted=1: 6*120 + 12*100 + 3*500 + 3*600 - 500 = 4720 (vs >220,000 uncapped)
+    assert.equal(earlyFarmBreakdown.baseTotal, 4720, `Stage-0 max farming baseTotal must cap at exactly 4720, got ${earlyFarmBreakdown.baseTotal}`);
+
+    // 2. Explicit death penalty (-500/faint, capped at -6000) & 0-death +3000 victory bonus
+    const zeroDeath = calculateRunScoreBreakdown(mkRun());
+    const threeDeaths = calculateRunScoreBreakdown(
+      mkRun({ stats: { battlesWon: 36, monsCaught: 10, faintedCount: 3, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0 } })
+    );
+    const twentyDeaths = calculateRunScoreBreakdown(
+      mkRun({ stats: { battlesWon: 36, monsCaught: 10, faintedCount: 20, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0 } })
+    );
+    assert.equal(zeroDeath.baseTotal - threeDeaths.baseTotal, 3000 + 3 * 500, '3 deaths must lose +3000 deathless bonus and incur -1500 penalty');
+    assert.equal(zeroDeath.baseTotal - twentyDeaths.baseTotal, 3000 + 6000, 'Death penalty must cap at -6000');
+
+    // 3. Additive multiplier pool: Difficulty × max(0.50, 1 + campaign + rules + contract)
+    const brutalStack = calculateRunScoreBreakdown(
+      mkRun({
+        difficulty: 'BRUTAL',
+        battleFormat: 'DOUBLES',
+        campaignId: 'low_bst', // +60%, has 3 forcedCurses
+        enemyGimmicksEnabled: true, // +25%
+        enabledGimmicks: ['mega', 'tera'], // enemy gimmicks ON -> no player-only penalty!
+        activeCurses: ['curse_party_limit', 'curse_party_limit', 'curse_wild_tough', 'curse_extra_1', 'curse_extra_2'], // 3 forced (not double-counted) + 2 extra = +16%
+        configLab: { expAll: true, overLevel: false, evGain: false, releaseOnFaint: true, bagWipe: true }, // bagWipe +15%, evOff +5%
+      })
+    );
+    // 1.00 + 0.60 + 0.25 + 0.15 + 0.15 + 0.16 + 0.05 = 2.36; × 1.65 (BRUTAL)
+    assert.ok(Math.abs(brutalStack.additivePoolMult - 2.36) < 1e-6, `Expected additivePoolMult 2.36, got ${brutalStack.additivePoolMult}`);
+    assert.ok(Math.abs(brutalStack.difficultyMult - 1.65) < 1e-6);
+
+    // Assist penalties clamp at 0.50 floor
+    const assistHeavy = calculateRunScoreBreakdown(
+      mkRun({
+        difficulty: 'EASY',
+        enabledGimmicks: ['mega', 'zmove', 'dynamax', 'tera'], // player-only -15% cap
+        enemyGimmicksEnabled: false,
+        configLab: { expAll: true, overLevel: true, evGain: true, releaseOnFaint: false, bagWipe: false }, // -25% -15%
+      })
+    );
+    // 1.00 - 0.25 - 0.15 - 0.15 = 0.45 -> floored to 0.50
+    assert.equal(assistHeavy.additivePoolMult, 0.5);
+    assert.equal(assistHeavy.difficultyMult, 0.75);
+
+    // 4. Cynthia (rainbow_pure): strict zero overlap on BOTH primary & secondary types, >=4 living mons
+    const cynthiaPure = evaluateCardLeaderboardContract(mkRun({ equippedCardId: 'cynthia' }));
+    assert.equal(cynthiaPure.intact, true);
+    assert.ok(Math.abs(cynthiaPure.bonusPct - 0.2) < 1e-6);
+    const cynthiaDup = evaluateCardLeaderboardContract(
+      mkRun({
+        equippedCardId: 'cynthia',
+        party: [
+          createRogueMon({ speciesId: 'garchomp', level: 100 }), // Dragon/Ground
+          createRogueMon({ speciesId: 'lucario', level: 100 }),  // Fighting/Steel
+          createRogueMon({ speciesId: 'swampert', level: 100 }), // Water/Ground -> Ground overlap!
+          createRogueMon({ speciesId: 'roserade', level: 100 }), // Grass/Poison
+        ],
+      })
+    );
+    assert.equal(cynthiaDup.intact, false, 'Cynthia must break when secondary type overlaps (Ground)');
+    assert.equal(cynthiaDup.bonusPct, 0);
+    assert.ok(cynthiaDup.statusZh.includes('地面'), `Expected Chinese type name in statusZh, got ${cynthiaDup.statusZh}`);
+
+    // 5. Lance (monotype): >=4 living mons all sharing >=1 type
+    const lancePure = evaluateCardLeaderboardContract(
+      mkRun({
+        equippedCardId: 'lance',
+        party: [
+          createRogueMon({ speciesId: 'dragonite', level: 100 }),
+          createRogueMon({ speciesId: 'garchomp', level: 100 }),
+          createRogueMon({ speciesId: 'salamence', level: 100 }),
+          createRogueMon({ speciesId: 'hydreigon', level: 100 }),
+          createRogueMon({ speciesId: 'dragapult', level: 100 }),
+          createRogueMon({ speciesId: 'goodra', level: 100 }),
+        ],
+      })
+    );
+    assert.equal(lancePure.intact, true);
+    assert.ok(Math.abs(lancePure.bonusPct - 0.3) < 1e-6);
+    assert.ok(lancePure.statusZh.includes('龙系'), `Expected 龙系 in statusZh, got ${lancePure.statusZh}`);
+    const lanceBroken = evaluateCardLeaderboardContract(mkRun({ equippedCardId: 'lance' }));
+    assert.equal(lanceBroken.intact, false);
+
+    // 6. Red (no_legend_deathless): 0 legend + 0 faints = +35%; 0 legend + <=2 faints = +15%; legend used -> 0
+    const redPerfect = evaluateCardLeaderboardContract(mkRun({ equippedCardId: 'red' }));
+    assert.equal(redPerfect.intact, true);
+    assert.equal(redPerfect.bonusPct, 0.35);
+    const redTier2 = evaluateCardLeaderboardContract(
+      mkRun({
+        equippedCardId: 'red',
+        stats: { battlesWon: 36, monsCaught: 6, faintedCount: 2, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0, usedLegendInRun: false },
+      })
+    );
+    assert.equal(redTier2.intact, true);
+    assert.equal(redTier2.bonusPct, 0.15);
+    const redUsedLegend = evaluateCardLeaderboardContract(
+      mkRun({
+        equippedCardId: 'red',
+        stats: { battlesWon: 36, monsCaught: 6, faintedCount: 0, shinyCaught: 0, legendsCaught: 1, totalMoneyEarned: 0, usedLegendInRun: true },
+      })
+    );
+    assert.equal(redUsedLegend.intact, false);
+    assert.equal(redUsedLegend.bonusPct, 0);
+
+    // 7. Leon (small_squad): maxPartySizeReached <=3 (+35%), <=4 (+20%), >=5 (0)
+    const leon3 = evaluateCardLeaderboardContract(
+      mkRun({
+        equippedCardId: 'leon',
+        party: [
+          createRogueMon({ speciesId: 'charizard', level: 100 }),
+          createRogueMon({ speciesId: 'dragapult', level: 100 }),
+          createRogueMon({ speciesId: 'aegislash', level: 100 }),
+        ],
+        stats: { battlesWon: 36, monsCaught: 3, faintedCount: 0, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0, maxPartySizeReached: 3 },
+      })
+    );
+    assert.equal(leon3.intact, true);
+    assert.equal(leon3.bonusPct, 0.35);
+    const leon5Broken = evaluateCardLeaderboardContract(
+      mkRun({
+        equippedCardId: 'leon',
+        party: [createRogueMon({ speciesId: 'charizard', level: 100 })],
+        stats: { battlesWon: 36, monsCaught: 5, faintedCount: 0, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0, maxPartySizeReached: 5 },
+      })
+    );
+    assert.equal(leon5Broken.intact, false, 'Leon must remember historical maxPartySizeReached=5 even if later released');
+
+    // 8. Steven (low_bst): >=4 living & maxMonBstUsed <=500 (+35%), <=530 (+20%), >530 (0)
+    const steven500 = evaluateCardLeaderboardContract(
+      mkRun({
+        equippedCardId: 'steven',
+        stats: { battlesWon: 36, monsCaught: 6, faintedCount: 0, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0, maxMonBstUsed: 495 },
+      })
+    );
+    assert.equal(steven500.intact, true);
+    assert.equal(steven500.bonusPct, 0.35);
+    const steven600Broken = evaluateCardLeaderboardContract(mkRun({ equippedCardId: 'steven' }));
+    assert.equal(steven600Broken.intact, false);
+
+    // 9. Contract bonus only applies on VICTORY, not DEFEAT
+    const redDefeat = calculateRunScoreBreakdown(mkRun({ equippedCardId: 'red', status: 'DEFEAT' }));
+    assert.equal(
+      redDefeat.additiveModifiers.some((m) => m.labelZh.includes('传说')),
+      false,
+      'Champion Prestige Contract must not award bonus on DEFEAT'
+    );
   });
 });

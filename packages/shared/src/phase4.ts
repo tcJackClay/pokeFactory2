@@ -18,6 +18,9 @@ export interface CampaignDefinition {
   nameZh: string;
   badgeZh: string;
   descZh: string;
+  /** Additive score bonus percentage (e.g. 0.25 = +25% into the unified additive multiplier pool) */
+  scoreBonusPct: number;
+  /** Backwards-compatible multiplier view (1 + scoreBonusPct) */
   scoreMultiplier: number;
   forcedCurses: string[];
   starterLevelOverride?: number;

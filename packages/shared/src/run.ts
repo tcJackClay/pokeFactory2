@@ -50,6 +50,43 @@ export interface RunStats {
   totalMoneySpent?: number;
   reststopMoneySpent?: number;
   defeatedEvilTeamBoss?: boolean;
+  /** Server-tracked anti-cheese stats for Champion Prestige Leaderboard Contracts */
+  maxPartySizeReached?: number;
+  usedLegendInRun?: boolean;
+  maxMonBstUsed?: number;
+}
+
+export interface RunScoreBaseItem {
+  labelZh: string;
+  points: number;
+  detailZh?: string;
+}
+
+export interface RunScoreModifierItem {
+  labelZh: string;
+  deltaPct: number; // e.g. +0.25 = +25%, -0.15 = -15%
+}
+
+export interface CardContractStatus {
+  hasContract: boolean;
+  contractId?: 'rainbow_pure' | 'monotype' | 'no_legend_deathless' | 'small_squad' | 'low_bst';
+  labelZh: string;
+  intact: boolean;
+  /** Active bonus percentage (e.g. 0.30 = +30%) when run finishes in VICTORY */
+  bonusPct: number;
+  statusZh: string;
+}
+
+export interface RunScoreBreakdown {
+  baseItems: RunScoreBaseItem[];
+  baseTotal: number;
+  difficultyMult: number;
+  difficultyLabelZh: string;
+  additiveModifiers: RunScoreModifierItem[];
+  additivePoolMult: number; // max(0.50, 1 + sum(deltaPct))
+  totalMult: number;
+  finalScore: number;
+  contractStatus?: CardContractStatus;
 }
 
 export interface RunSettlementSummary {
@@ -66,6 +103,7 @@ export interface RunSettlementSummary {
   safariBallsAwarded?: number;
   daycareGrowthAwarded?: boolean;
   score: number;
+  scoreBreakdown?: RunScoreBreakdown;
   settledAt: string;
 }
 

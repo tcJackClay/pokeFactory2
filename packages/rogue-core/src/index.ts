@@ -6,6 +6,7 @@ import {
   type DifficultyPreset,
   type RoomType,
   type RunSchedule,
+  type RunScoreBreakdown,
   type RunSettlementSummary,
   type RunState,
 } from '@rogue/shared';
@@ -155,7 +156,8 @@ export function getUniquePrimaryTypeCount(party: RunState['party'] | undefined):
 export function calculatePostRunHubRewards(
   run: RunState,
   isVictory: boolean,
-  score: number
+  score: number,
+  scoreBreakdown?: RunScoreBreakdown
 ): RunSettlementSummary {
   const roomsCleared = Math.max(
     run.stats.roomsCleared ?? 0,
@@ -213,6 +215,7 @@ export function calculatePostRunHubRewards(
     buildingSuppliesAwarded,
     ...(hasEnemyGimmickBonus ? { enemyGimmickBonus: true } : {}),
     score,
+    ...(scoreBreakdown ? { scoreBreakdown } : {}),
     settledAt: new Date().toISOString(),
   };
 }
