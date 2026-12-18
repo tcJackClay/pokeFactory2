@@ -526,9 +526,10 @@ export function generateWildEncounter(params: WildEncounterParams): {
       const offer = pickFrom(eligibleOffers, uniqueRng);
       const sp = Dex.species.get(offer.speciesId);
       if (sp.exists) {
+        const effectiveShinyChance = offer.rarity === 'EXOTIC' ? Math.min(0.65, shinyChance * 3) : shinyChance;
         const uniqueMon = buildUniqueMonFromOffer(offer, {
           level: Math.min(100, baseLevel),
-          shiny: uniqueRng() < shinyChance,
+          shiny: Boolean(offer.isShiny) || uniqueRng() < effectiveShinyChance,
           minIv: Math.min(31, (isWildDen ? 20 : 16) + ivBonus),
           rng: uniqueRng,
         });
@@ -568,6 +569,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
             dexNum: sp.num,
             name: sp.name,
             rarity: 'EXOTIC',
+            exoticTemplateId: sig.id,
             titleZh: sig.nameZh,
             exoticAbility: sig.ability,
             exoticMoveIds: allExoticMoves,

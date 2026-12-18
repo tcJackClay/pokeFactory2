@@ -324,6 +324,8 @@ export function sanitizeImportedProfile(
     activeUniqueSignalIds: filterStringArray(incoming.activeUniqueSignalIds, undefined, 2),
     uniqueLabOffers: opts.signed && Array.isArray(incoming.uniqueLabOffers) ? incoming.uniqueLabOffers.slice(0, 6) : [],
     uniqueLabRefreshCount: clampInt(incoming.uniqueLabRefreshCount, 0, 100_000, 0),
+    collectedExoticIds: filterStringArray(incoming.collectedExoticIds, undefined, 64),
+    collectedShinyExoticIds: filterStringArray(incoming.collectedShinyExoticIds, undefined, 64),
     pendingStarterOffer: null,
     hasClaimedInitialStarter: Boolean(incoming.hasClaimedInitialStarter),
     completedQuests,
@@ -336,9 +338,17 @@ export function sanitizeImportedProfile(
       typeof incoming.preferredStarterSpeciesId === 'string'
         ? incoming.preferredStarterSpeciesId.trim().slice(0, 40)
         : undefined,
+    preferredStarterUid:
+      typeof incoming.preferredStarterUid === 'string'
+        ? incoming.preferredStarterUid.trim().slice(0, 64)
+        : undefined,
     preferredDaycarePartnerId:
       typeof incoming.preferredDaycarePartnerId === 'string'
         ? incoming.preferredDaycarePartnerId.trim().slice(0, 40)
+        : undefined,
+    preferredDaycarePartnerUid:
+      typeof incoming.preferredDaycarePartnerUid === 'string'
+        ? incoming.preferredDaycarePartnerUid.trim().slice(0, 64)
         : undefined,
     hallOfFameCount: clampInt(incoming.hallOfFameCount, 0, maxHof, 0),
     unlockedCardIds,

@@ -127,8 +127,16 @@ export function PartnerCultivationSheet({
 
   const preferredStarter = profile.preferredStarterSpeciesId ?? pcMons[0]?.speciesId;
   const preferredPartner = profile.preferredDaycarePartnerId;
-  const isStarter = Boolean(activeMon && preferredStarter === activeMon.speciesId);
-  const isPartner = Boolean(activeMon && preferredPartner === activeMon.speciesId);
+  const starterRec =
+    (profile.preferredStarterUid && pcMons.find((m) => m.uid === profile.preferredStarterUid)) ||
+    pcMons.find((m) => m.speciesId === preferredStarter);
+  const partnerRec =
+    (profile.preferredDaycarePartnerUid && pcMons.find((m) => m.uid === profile.preferredDaycarePartnerUid)) ||
+    (preferredPartner
+      ? pcMons.find((m) => m.speciesId === preferredPartner && m.uid !== starterRec?.uid)
+      : undefined);
+  const isStarter = Boolean(activeMon && (starterRec ? starterRec.uid === activeMon.uid : preferredStarter === activeMon.speciesId));
+  const isPartner = Boolean(activeMon && (partnerRec ? partnerRec.uid === activeMon.uid : preferredPartner === activeMon.speciesId));
   const canRelease = Boolean(activeMon && pcMons.length > 1 && !activeMon.uid.startsWith('legacy-'));
 
   const berries = profile.hubBerries ?? 0;
@@ -520,7 +528,7 @@ export function PartnerCultivationSheet({
       const res = await apiFetch(`/api/profile/${profile.id}/pc-select`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role, speciesId }),
+        body: JSON.stringify({ role, speciesId, uid: speciesId ? activeMon.uid : undefined }),
       });
       const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {

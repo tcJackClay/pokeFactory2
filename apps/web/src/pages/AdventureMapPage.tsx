@@ -443,7 +443,17 @@ export function AdventureMapPage({
   const starterPool = useMemo(() => {
     const shinySet = new Set(profile?.shinySafariSpeciesIds ?? []);
     const pcMons = profile?.safariMons ?? [];
-    const monBySpecies = new Map(pcMons.map((m) => [m.speciesId, m]));
+    const preferredUids = new Set(
+      [profile?.preferredStarterUid, profile?.preferredDaycarePartnerUid].filter(Boolean) as string[]
+    );
+    // When multiple individuals exist for the same species (e.g. Normal + Shiny + Exotic), prefer the user's selected UID first
+    const monBySpecies = new Map<string, (typeof pcMons)[number]>();
+    for (const m of pcMons) {
+      const existingRec = monBySpecies.get(m.speciesId);
+      if (!existingRec || preferredUids.has(m.uid)) {
+        monBySpecies.set(m.speciesId, m);
+      }
+    }
     const orderedIds: string[] = [];
     const existing = new Set<string>();
 
@@ -470,7 +480,7 @@ export function AdventureMapPage({
         zhName: getSpeciesZh(id, dex?.name ?? id),
         types: dex?.types ? [...dex.types] : [],
         bst: dex?.bst ?? 0,
-        shiny: Boolean(rec?.shiny || shinySet.has(id)),
+        shiny: rec ? Boolean(rec.shiny) : shinySet.has(id),
         nature: rec?.nature,
         ability: rec?.ability,
         item: rec?.item,
@@ -483,7 +493,13 @@ export function AdventureMapPage({
         fromSafari: true,
       };
     });
-  }, [profile?.safariSpeciesIds, profile?.safariMons, profile?.shinySafariSpeciesIds]);
+  }, [
+    profile?.safariSpeciesIds,
+    profile?.safariMons,
+    profile?.shinySafariSpeciesIds,
+    profile?.preferredStarterUid,
+    profile?.preferredDaycarePartnerUid,
+  ]);
 
   useEffect(() => {
     if (
@@ -617,7 +633,9 @@ export function AdventureMapPage({
         body: JSON.stringify({
           profileId: activeProfile.id,
           starterSpeciesId: resolvedStarterId,
+          starterUid: !randomOpt ? activeProfile.preferredStarterUid : undefined,
           daycarePartnerSpeciesId: resolvedPartnerId,
+          daycarePartnerUid: resolvedPartnerId ? activeProfile.preferredDaycarePartnerUid : undefined,
           isTemporaryRandomStarter: Boolean(randomOpt),
           randomStarterShiny: randomOpt?.choice.shiny,
           unchosenRandomStarterIds: randomOpt?.unchosenIds,

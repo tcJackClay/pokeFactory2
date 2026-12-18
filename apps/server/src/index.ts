@@ -340,12 +340,110 @@ function sumIvs(ivs: RogueMonInstance['ivs']): number {
   return ivs.hp + ivs.atk + ivs.def + ivs.spa + ivs.spd + ivs.spe;
 }
 
+function resolveExoticTemplateId(uniqueMeta?: UniqueMonMeta): string | undefined {
+  if (!uniqueMeta || uniqueMeta.rarity !== 'EXOTIC') return undefined;
+  if (uniqueMeta.exoticTemplateId) return uniqueMeta.exoticTemplateId;
+  const matched = UNIQUE_LAB_SIGNALS_CATALOG.find((s) => uniqueMeta.uniqueId.startsWith(s.id));
+  return matched?.id;
+}
+
+function syncExoticCollectionOnProfile(
+  profile: PlayerProfile,
+  rec: { uniqueMeta?: UniqueMonMeta; shiny?: boolean }
+): void {
+  const tplId = resolveExoticTemplateId(rec.uniqueMeta);
+  if (!tplId) return;
+  if (rec.shiny) {
+    const set = new Set(profile.collectedShinyExoticIds ?? []);
+    set.add(tplId);
+    profile.collectedShinyExoticIds = Array.from(set);
+  } else {
+    const set = new Set(profile.collectedExoticIds ?? []);
+    set.add(tplId);
+    profile.collectedExoticIds = Array.from(set);
+  }
+}
+
+function getEffectiveExoticCollection(profile: PlayerProfile): {
+  collectedExoticIds: string[];
+  collectedShinyExoticIds: string[];
+} {
+  const normSet = new Set(profile.collectedExoticIds ?? []);
+  const shinySet = new Set(profile.collectedShinyExoticIds ?? []);
+  for (const m of profile.safariMons ?? []) {
+    const tplId = resolveExoticTemplateId(m.uniqueMeta);
+    if (!tplId) continue;
+    if (m.shiny) shinySet.add(tplId);
+    else normSet.add(tplId);
+  }
+  for (const w of profile.safariWildPool ?? []) {
+    const tplId = resolveExoticTemplateId(w.uniqueMeta);
+    if (!tplId) continue;
+    if (w.shiny) shinySet.add(tplId);
+    else normSet.add(tplId);
+  }
+  const collectedExoticIds = Array.from(normSet);
+  const collectedShinyExoticIds = Array.from(shinySet);
+  profile.collectedExoticIds = collectedExoticIds;
+  profile.collectedShinyExoticIds = collectedShinyExoticIds;
+  return { collectedExoticIds, collectedShinyExoticIds };
+}
+
+/**
+ * Dual-color PC Box slot identity:
+ * - Regular species: up to 2 records (1 Non-Shiny + 1 Shiny)
+ * - EXOTIC Legends: independent from regular species, up to 2 records per Exotic template (1 Non-Shiny + 1 Shiny)
+ * - Dynamic Unique (COMMON/RARE/EPIC): independent from regular & Exotic, up to 2 records per species+rarity (1 Non-Shiny + 1 Shiny)
+ */
+function getPcBoxRecordSlotKey(rec: {
+  speciesId: string;
+  shiny?: boolean;
+  isUniqueVariant?: boolean;
+  uniqueMeta?: UniqueMonMeta;
+}): string {
+  const color = rec.shiny ? 'shiny' : 'std';
+  if (rec.uniqueMeta?.rarity === 'EXOTIC') {
+    const tplId = resolveExoticTemplateId(rec.uniqueMeta) ?? rec.speciesId;
+    return `exotic:${tplId}:${color}`;
+  }
+  if (rec.uniqueMeta || rec.isUniqueVariant) {
+    return `unique:${rec.speciesId}:${rec.uniqueMeta?.rarity ?? 'UNIQUE'}:${color}`;
+  }
+  return `normal:${rec.speciesId}:${color}`;
+}
+
+function resolvePcMonByUidOrSpecies(
+  profile: PlayerProfile,
+  opts: { uid?: string; speciesId?: string; excludeUid?: string }
+): SafariMonRecord | undefined {
+  const list = profile.safariMons ?? [];
+  if (opts.uid) {
+    const byUid = list.find((m) => m.uid === opts.uid && m.uid !== opts.excludeUid);
+    if (byUid && (!opts.speciesId || byUid.speciesId === opts.speciesId)) {
+      return byUid;
+    }
+  }
+  if (!opts.speciesId) return undefined;
+  const matches = list.filter((m) => m.speciesId === opts.speciesId && m.uid !== opts.excludeUid);
+  if (matches.length <= 1) return matches[0];
+  const rank = (m: SafariMonRecord) => {
+    const r = m.uniqueMeta?.rarity;
+    const rarityScore = r === 'EXOTIC' ? 4 : r === 'EPIC' ? 3 : r === 'RARE' ? 2 : r === 'COMMON' ? 1 : m.isUniqueVariant ? 2 : 0;
+    return rarityScore * 10000 + (m.shiny ? 1000 : 0) + sumIvs(m.ivs);
+  };
+  return [...matches].sort((a, b) => rank(b) - rank(a))[0];
+}
+
 function recordSafariIndividual(
   profile: PlayerProfile,
   mon: RogueMonInstance,
   opts?: { isUniqueVariant?: boolean; uniqueMeta?: UniqueMonMeta; customMoveIds?: string[]; skipDevolve?: boolean }
-): { replaced: boolean; savedRecord: SafariMonRecord; devolvedFrom?: string } {
-  const effectiveUniqueMeta = opts?.uniqueMeta ?? mon.uniqueMeta;
+): { replaced: boolean; isNewSlot: boolean; savedRecord: SafariMonRecord; devolvedFrom?: string } {
+  const rawUniqueMeta = opts?.uniqueMeta ?? mon.uniqueMeta;
+  const resolvedTplId = resolveExoticTemplateId(rawUniqueMeta);
+  const effectiveUniqueMeta = rawUniqueMeta
+    ? { ...rawUniqueMeta, ...(resolvedTplId ? { exoticTemplateId: resolvedTplId } : {}) }
+    : undefined;
   const effectiveIsUnique = Boolean(opts?.isUniqueVariant || effectiveUniqueMeta);
   // Always keep original caught species registered in Pokédex
   if (!profile.safariSpeciesIds.includes(mon.speciesId)) {
@@ -421,25 +519,20 @@ function recordSafariIndividual(
     caughtAt: new Date().toISOString(),
   };
 
-  const existingIdx = list.findIndex((r) => r.speciesId === targetSpeciesId);
+  syncExoticCollectionOnProfile(profile, nextRec);
+
+  const nextSlotKey = getPcBoxRecordSlotKey(nextRec);
+  const existingIdx = list.findIndex((r) => getPcBoxRecordSlotKey(r) === nextSlotKey);
   let replaced = false;
+  let isNewSlot = false;
   if (existingIdx < 0) {
     list.unshift(nextRec);
     replaced = true;
+    isNewSlot = true;
   } else {
     const prev = list[existingIdx];
-    const nextIsUnique = Boolean(nextRec.isUniqueVariant);
-    const prevIsUnique = Boolean(prev.isUniqueVariant);
-    const shouldReplace =
-      (nextIsUnique && !prevIsUnique) ||
-      (nextIsUnique === prevIsUnique &&
-        ((nextRec.shiny && !prev.shiny) ||
-          (nextRec.shiny === prev.shiny && sumIvs(nextRec.ivs) >= sumIvs(prev.ivs))));
+    const shouldReplace = sumIvs(nextRec.ivs) >= sumIvs(prev.ivs);
     if (shouldReplace) {
-      // Never erase an existing Shiny flag when upgrading to a Unique variant or higher-IV roll
-      if (prev.shiny) {
-        nextRec.shiny = true;
-      }
       if (!nextRec.item && prev.item) {
         nextRec.item = prev.item;
       }
@@ -453,12 +546,14 @@ function recordSafariIndividual(
         }
         nextRec.movePpUps = mergedPpUps;
       }
+      // Preserve uid when upgrading in-place so preferredStarterUid never breaks!
+      nextRec.uid = prev.uid;
       list[existingIdx] = nextRec;
       replaced = true;
     }
   }
   profile.safariMons = list;
-  return { replaced, savedRecord: replaced ? nextRec : list[existingIdx], devolvedFrom };
+  return { replaced, isNewSlot, savedRecord: replaced ? nextRec : list[existingIdx], devolvedFrom };
 }
 
 /**
@@ -493,11 +588,17 @@ function pushToSafariWildPool(profile: PlayerProfile, mon: RogueMonInstance, bas
       ? {
           uniqueId: legacyUniqueHit.id,
           rarity: 'EXOTIC' as const,
+          exoticTemplateId: legacyUniqueHit.id,
           titleZh: legacyUniqueHit.nameZh,
           exoticAbility: legacyUniqueHit.ability,
           exoticMoveIds: [legacyUniqueHit.signatureMoveId, ...(legacyUniqueHit.extraMoveIds ?? [])],
         }
       : undefined);
+  if (resolvedUniqueMeta) {
+    const tplId = resolveExoticTemplateId(resolvedUniqueMeta);
+    if (tplId) resolvedUniqueMeta.exoticTemplateId = tplId;
+    syncExoticCollectionOnProfile(profile, { uniqueMeta: resolvedUniqueMeta, shiny: Boolean(mon.shiny) });
+  }
   const isUniqueEntry = Boolean(resolvedUniqueMeta);
   const uniqueCustomMoves = resolvedUniqueMeta
     ? Array.from(new Set([...resolvedUniqueMeta.exoticMoveIds, ...mon.moves.map((m) => m.id)])).slice(0, 4)
@@ -1182,10 +1283,11 @@ app.post<{ Params: { id: string }; Body: { speciesId: string; shiny?: boolean } 
       minIv: 12,
       perfectIvCount: 1,
     });
-    recordSafariIndividual(profile, starterMon);
+    const claimedRec = recordSafariIndividual(profile, starterMon).savedRecord;
     profile.pendingStarterOffer = null;
     profile.hasClaimedInitialStarter = true;
     profile.preferredStarterSpeciesId = sp.id;
+    profile.preferredStarterUid = claimedRec.uid;
     store.saveProfile(profile);
     return { ok: true, profile, claimedSpeciesId: sp.id };
   }
@@ -1193,19 +1295,36 @@ app.post<{ Params: { id: string }; Body: { speciesId: string; shiny?: boolean } 
 
 app.post<{
   Params: { id: string };
-  Body: { role: 'starter' | 'partner'; speciesId: string };
+  Body: { role: 'starter' | 'partner'; speciesId: string; uid?: string };
 }>('/api/profile/:id/pc-select', async (req, reply) => {
   const profile = store.get(req.params.id);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
-  const { role, speciesId } = req.body ?? {};
+  const { role, speciesId, uid } = req.body ?? {};
+  const matchedRec = uid
+    ? (profile.safariMons ?? []).find((m) => m.uid === uid)
+    : speciesId
+      ? resolvePcMonByUidOrSpecies(profile, { speciesId })
+      : undefined;
   if (role === 'starter') {
-    if (!speciesId) return reply.code(400).send({ error: '请选择搭档物种' });
-    profile.preferredStarterSpeciesId = speciesId;
-    if (profile.preferredDaycarePartnerId === speciesId) {
+    const targetSpecies = matchedRec?.speciesId ?? speciesId;
+    if (!targetSpecies) return reply.code(400).send({ error: '请选择搭档物种' });
+    profile.preferredStarterSpeciesId = targetSpecies;
+    profile.preferredStarterUid = matchedRec?.uid;
+    if (
+      (matchedRec?.uid && profile.preferredDaycarePartnerUid === matchedRec.uid) ||
+      (!profile.preferredDaycarePartnerUid && profile.preferredDaycarePartnerId === targetSpecies)
+    ) {
       profile.preferredDaycarePartnerId = undefined;
+      profile.preferredDaycarePartnerUid = undefined;
     }
   } else if (role === 'partner') {
-    profile.preferredDaycarePartnerId = speciesId || undefined;
+    if (!speciesId && !uid) {
+      profile.preferredDaycarePartnerId = undefined;
+      profile.preferredDaycarePartnerUid = undefined;
+    } else {
+      profile.preferredDaycarePartnerId = matchedRec?.speciesId ?? (speciesId || undefined);
+      profile.preferredDaycarePartnerUid = matchedRec?.uid;
+    }
   } else {
     return reply.code(400).send({ error: '无效的角色类型' });
   }
@@ -1240,16 +1359,22 @@ app.post<{ Params: { id: string }; Body: { uid: string } }>(
     // Releasing removes the individual from PC Box while permanently keeping Pokédex registration
     profile.safariMons = mons.filter((m) => m.uid !== target.uid);
     if (
-      profile.preferredStarterSpeciesId === target.speciesId &&
-      !profile.safariMons.some((m) => m.speciesId === target.speciesId)
+      profile.preferredStarterUid === target.uid ||
+      (profile.preferredStarterSpeciesId === target.speciesId &&
+        !profile.safariMons.some((m) => m.speciesId === target.speciesId))
     ) {
-      profile.preferredStarterSpeciesId = profile.safariMons[0]?.speciesId;
+      const nextStarter =
+        profile.safariMons.find((m) => m.speciesId === target.speciesId) ?? profile.safariMons[0];
+      profile.preferredStarterSpeciesId = nextStarter?.speciesId;
+      profile.preferredStarterUid = nextStarter?.uid;
     }
     if (
-      profile.preferredDaycarePartnerId === target.speciesId &&
-      !profile.safariMons.some((m) => m.speciesId === target.speciesId)
+      profile.preferredDaycarePartnerUid === target.uid ||
+      (profile.preferredDaycarePartnerId === target.speciesId &&
+        !profile.safariMons.some((m) => m.speciesId === target.speciesId))
     ) {
       profile.preferredDaycarePartnerId = undefined;
+      profile.preferredDaycarePartnerUid = undefined;
     }
     store.saveProfile(profile);
     return { ok: true, profile, returnedItem };
@@ -2392,11 +2517,15 @@ function ensureProfileUniqueLabOffers(profile: PlayerProfile): DynamicUniqueOffe
   const slotCount = getUniqueLabSlotCount(profile.hubUpgrades);
   if (slotCount <= 0) return [];
   const unlockedRarities = getUniqueLabUnlockedRarities(profile.hubUpgrades);
+  const { collectedExoticIds, collectedShinyExoticIds } = getEffectiveExoticCollection(profile);
   const nextOffers = rollUniqueLabOffers({
     existingOffers: profile.uniqueLabOffers,
     slotCount,
     unlockedRarities,
     exoticCatalog: UNIQUE_LAB_SIGNALS_CATALOG,
+    hasShinyResearch: hasHubUpgrade(profile.hubUpgrades, 'town_lab_shiny_research'),
+    collectedExoticIds,
+    collectedShinyExoticIds,
   });
   profile.uniqueLabOffers = nextOffers;
   return nextOffers;
@@ -2411,6 +2540,7 @@ app.get<{ Params: { id: string } }>('/api/profile/:id/town/unique-lab', async (r
   }
   const prevLen = profile.uniqueLabOffers?.length ?? 0;
   const offers = ensureProfileUniqueLabOffers(profile);
+  const { collectedExoticIds, collectedShinyExoticIds } = getEffectiveExoticCollection(profile);
   if (offers.length !== prevLen) {
     store.saveProfile(profile);
   }
@@ -2422,6 +2552,8 @@ app.get<{ Params: { id: string } }>('/api/profile/:id/town/unique-lab', async (r
     maxLocked: getUniqueLabMaxLocked(profile.hubUpgrades),
     unlockedRarities: getUniqueLabUnlockedRarities(profile.hubUpgrades),
     refreshCost: UNIQUE_LAB_REFRESH_COST,
+    collectedExoticIds,
+    collectedShinyExoticIds,
   };
 });
 
@@ -2476,16 +2608,27 @@ app.post<{ Params: { id: string } }>('/api/profile/:id/town/unique-lab/refresh',
   }
   profile.money -= UNIQUE_LAB_REFRESH_COST;
   profile.uniqueLabRefreshCount = (profile.uniqueLabRefreshCount ?? 0) + 1;
+  const { collectedExoticIds, collectedShinyExoticIds } = getEffectiveExoticCollection(profile);
   const offers = rollUniqueLabOffers({
     existingOffers: existing,
     slotCount,
     unlockedRarities: getUniqueLabUnlockedRarities(profile.hubUpgrades),
     exoticCatalog: UNIQUE_LAB_SIGNALS_CATALOG,
+    hasShinyResearch: hasHubUpgrade(profile.hubUpgrades, 'town_lab_shiny_research'),
+    collectedExoticIds,
+    collectedShinyExoticIds,
     forceRefreshUnlocked: true,
   });
   profile.uniqueLabOffers = offers;
   store.saveProfile(profile);
-  return { ok: true, paid: UNIQUE_LAB_REFRESH_COST, profile, offers };
+  return {
+    ok: true,
+    paid: UNIQUE_LAB_REFRESH_COST,
+    profile,
+    offers,
+    collectedExoticIds,
+    collectedShinyExoticIds,
+  };
 });
 
 app.post<{ Params: { id: string }; Body: { signalId: string } }>(
@@ -2744,8 +2887,6 @@ app.post<{
       shiny: target.shiny,
       pokeball: item === 'master' ? 'master-ball' : item === 'ultra' ? 'ultra-ball' : item === 'great' ? 'great-ball' : 'poke-ball',
     };
-    const intakeSpeciesId = target.isLegendary ? target.speciesId : getBaseEggSpeciesId(target.speciesId);
-    const hadPrevRec = Boolean(profile.safariMons?.some((m) => m.speciesId === intakeSpeciesId));
     const newSum = sumIvs(target.ivs);
 
     const intakeRes = recordSafariIndividual(profile, exactMon, {
@@ -2773,18 +2914,35 @@ app.post<{
 
     let refundMoney = 0;
     if (!isUpgrade) {
-      refundMoney = target.isLegendary ? 800 : 300;
+      refundMoney =
+        target.uniqueMeta?.rarity === 'EXOTIC'
+          ? 1500
+          : target.isUniqueVariant || target.uniqueMeta || target.isLegendary
+            ? 800
+            : 300;
       profile.money += refundMoney;
     }
 
     const origZh = getSpeciesZh(target.speciesId, target.name);
     const savedZh = getSpeciesZh(savedRec.speciesId, savedRec.name);
     const devolveNote = intakeRes.devolvedFrom ? `（退化为初阶 ${savedZh}）` : '';
-    const logZh = !hadPrevRec
-      ? `成功收服 ${target.shiny ? '★' : ''}${origZh}${devolveNote}（总IV ${newSum}），已收录入电脑！`
+    const slotTag =
+      target.uniqueMeta?.rarity === 'EXOTIC'
+        ? target.shiny
+          ? '闪光异域'
+          : '异域传奇'
+        : target.uniqueMeta || target.isUniqueVariant
+          ? target.shiny
+            ? '闪光独特'
+            : '独特个体'
+          : target.shiny
+            ? '闪光个体'
+            : '';
+    const logZh = intakeRes.isNewSlot
+      ? `成功收服 ${target.shiny ? '★' : ''}${origZh}${devolveNote}${slotTag ? `（${slotTag}新槽位` : '（'}总IV ${newSum}），已收录入电脑！`
       : isUpgrade
-        ? `成功收服 ${target.shiny ? '★' : ''}${origZh}${devolveNote}（总IV ${newSum}），已升级电脑个体！`
-        : `收服 ${origZh}${devolveNote}（总IV ${newSum}），电脑已有更优个体，获得研究补贴 +₽${refundMoney}！`;
+        ? `成功收服 ${target.shiny ? '★' : ''}${origZh}${devolveNote}（总IV ${newSum}），已升级同槽位电脑个体！`
+        : `收服 ${origZh}${devolveNote}（总IV ${newSum}），同槽位已有更优个体，获得研究补贴 +₽${refundMoney}！`;
 
     if (target.shiny) {
       profile.totalShinyCaught = (profile.totalShinyCaught ?? 0) + 1;
@@ -3090,11 +3248,15 @@ function markUniqueOfferCaptured(run: RunState, profile: PlayerProfile, uniqueId
   if (Array.isArray(profile.uniqueLabOffers) && profile.uniqueLabOffers.some((o) => o.id === uniqueId)) {
     const remaining = profile.uniqueLabOffers.filter((o) => o.id !== uniqueId);
     const slotCount = getUniqueLabSlotCount(profile.hubUpgrades);
+    const { collectedExoticIds, collectedShinyExoticIds } = getEffectiveExoticCollection(profile);
     profile.uniqueLabOffers = rollUniqueLabOffers({
       existingOffers: remaining,
       slotCount,
       unlockedRarities: getUniqueLabUnlockedRarities(profile.hubUpgrades),
       exoticCatalog: UNIQUE_LAB_SIGNALS_CATALOG,
+      hasShinyResearch: hasHubUpgrade(profile.hubUpgrades, 'town_lab_shiny_research'),
+      collectedExoticIds,
+      collectedShinyExoticIds,
     });
   }
 }
@@ -3357,11 +3519,15 @@ function settleRunOutcome(
     // Tick Dynamic Unique Lab rotation countdowns after legitimate runs (>= 1 badge or Victory)
     const uniqueSlots = getUniqueLabSlotCount(profile.hubUpgrades);
     if (uniqueSlots > 0 && (isVictory || run.badges >= 1)) {
+      const { collectedExoticIds, collectedShinyExoticIds } = getEffectiveExoticCollection(profile);
       profile.uniqueLabOffers = tickUniqueLabOffersAfterRun({
         existingOffers: profile.uniqueLabOffers,
         slotCount: uniqueSlots,
         unlockedRarities: getUniqueLabUnlockedRarities(profile.hubUpgrades),
         exoticCatalog: UNIQUE_LAB_SIGNALS_CATALOG,
+        hasShinyResearch: hasHubUpgrade(profile.hubUpgrades, 'town_lab_shiny_research'),
+        collectedExoticIds,
+        collectedShinyExoticIds,
       });
     }
 
@@ -3468,7 +3634,9 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
   const {
     profileId,
     starterSpeciesId,
+    starterUid,
     daycarePartnerSpeciesId,
+    daycarePartnerUid,
     isTemporaryRandomStarter,
     randomStarterShiny,
     unchosenRandomStarterIds,
@@ -3576,7 +3744,10 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
 
   const savedSafariStarter = isTemporaryRandomStarter
     ? undefined
-    : profile.safariMons?.find((s) => s.speciesId === resolvedStarterId);
+    : resolvePcMonByUidOrSpecies(profile, {
+        uid: starterUid ?? (resolvedStarterId === profile.preferredStarterSpeciesId ? profile.preferredStarterUid : undefined),
+        speciesId: resolvedStarterId,
+      });
   const starterShiny = isTemporaryRandomStarter
     ? verifiedRandomStarterShiny
     : Boolean(savedSafariStarter?.shiny);
@@ -3674,17 +3845,34 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
   }
   // Authentic GBA Emerald Rogue: Singles ALWAYS embarks with 1 starter; only Doubles (2v2) allows a 2nd embark partner
   const allowExplicitPartner = !isTemporaryRandomStarter && sanitizedBattleFormat === 'DOUBLES';
+  const resolvedPartnerUid =
+    daycarePartnerUid ??
+    (daycarePartnerSpeciesId === profile.preferredDaycarePartnerId ? profile.preferredDaycarePartnerUid : undefined);
+  const explicitPartnerRecord = allowExplicitPartner
+    ? resolvePcMonByUidOrSpecies(profile, {
+        uid: resolvedPartnerUid,
+        speciesId: daycarePartnerSpeciesId,
+        excludeUid: savedSafariStarter?.uid,
+      })
+    : undefined;
   const explicitPartnerId =
     allowExplicitPartner &&
     daycarePartnerSpeciesId &&
-    daycarePartnerSpeciesId !== resolvedStarterId &&
-    ownedSpeciesSet.has(daycarePartnerSpeciesId)
-      ? daycarePartnerSpeciesId
+    ownedSpeciesSet.has(daycarePartnerSpeciesId) &&
+    (explicitPartnerRecord
+      ? explicitPartnerRecord.uid !== savedSafariStarter?.uid
+      : daycarePartnerSpeciesId !== resolvedStarterId)
+      ? explicitPartnerRecord?.speciesId ?? daycarePartnerSpeciesId
       : undefined;
 
   const partyList = [starter];
   if (explicitPartnerId) {
-    const savedPartner = profile.safariMons?.find((s) => s.speciesId === explicitPartnerId);
+    const savedPartner =
+      explicitPartnerRecord ??
+      resolvePcMonByUidOrSpecies(profile, {
+        speciesId: explicitPartnerId,
+        excludeUid: savedSafariStarter?.uid,
+      });
     const partnerMon = createRogueMon({
       speciesId: explicitPartnerId,
       level: startLevel,

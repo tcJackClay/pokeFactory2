@@ -125,14 +125,33 @@ export function createEmptyHubBag(): HubBagState {
 }
 
 export const UNIQUE_LAB_SIGNALS_CATALOG: UniqueLabSignalDefinition[] = [
-  { id: 'unique_surf_pikachu', speciesId: 'pikachu', nameZh: '电涌冲浪皮卡丘', taglineZh: '电气场地水电双修', ability: 'Electric Surge', abilityZh: '电气制造者', signatureMoveId: 'surf', signatureMoveZh: '冲浪', extraMoveIds: ['fly'], nature: 'Timid' },
-  { id: 'unique_adapt_dratini', speciesId: 'dratini', nameZh: '神速迷你龙', taglineZh: '适应力先制龙裔', ability: 'Adaptability', abilityZh: '适应力', signatureMoveId: 'extremespeed', signatureMoveZh: '神速', extraMoveIds: ['sacredsword'], nature: 'Adamant' },
-  { id: 'unique_levitate_gastly', speciesId: 'gastly', nameZh: '漂浮鬼斯', taglineZh: '耿鬼永恒免地经典种', ability: 'Levitate', abilityZh: '飘浮', signatureMoveId: 'nastyplot', signatureMoveZh: '诡计', extraMoveIds: ['icebeam'], nature: 'Timid' },
-  { id: 'unique_magic_abra', speciesId: 'abra', nameZh: '念场凯西', taglineZh: '精神场地广域炮台', ability: 'Psychic Surge', abilityZh: '精神制造者', signatureMoveId: 'aurasphere', signatureMoveZh: '波导弹', extraMoveIds: ['expandingforce'], nature: 'Timid' },
-  { id: 'unique_drizzle_lapras', speciesId: 'lapras', nameZh: '降雨拉普拉斯', taglineZh: '自开雨天必中暴风', ability: 'Drizzle', abilityZh: '降雨', signatureMoveId: 'freezedry', signatureMoveZh: '冷冻干燥', extraMoveIds: ['hurricane'], nature: 'Modest' },
-  { id: 'unique_pixilate_ralts', speciesId: 'ralts', nameZh: '妖皮拉鲁拉丝', taglineZh: '蝶舞高音爆裂妖精', ability: 'Pixilate', abilityZh: '妖精皮肤', signatureMoveId: 'hypervoice', signatureMoveZh: '巨声', extraMoveIds: ['quiverdance'], nature: 'Timid' },
-  { id: 'unique_speed_torchic', speciesId: 'torchic', nameZh: '无防猛禽火稚鸡', taglineZh: '必中飞膝与炼狱灼烧', ability: 'No Guard', abilityZh: '无防守', signatureMoveId: 'highjumpkick', signatureMoveZh: '飞膝踢', extraMoveIds: ['inferno'], nature: 'Jolly' },
-  { id: 'unique_intimidate_gible', speciesId: 'gible', nameZh: '威吓圆陆鲨', taglineZh: '龙舞突飞陆鲨奇异种', ability: 'Intimidate', abilityZh: '威吓', signatureMoveId: 'dragondance', signatureMoveZh: '龙之舞', extraMoveIds: ['headlongrush'], nature: 'Jolly' },
+  // 8 Popular Fan-Favorites (upgraded to full 4 signature cross-species moves!)
+  { id: 'unique_surf_pikachu', speciesId: 'pikachu', nameZh: '电涌冲浪皮卡丘', taglineZh: '电气场地水冰飞四修', ability: 'Electric Surge', abilityZh: '电气制造者', signatureMoveId: 'surf', signatureMoveZh: '冲浪', extraMoveIds: ['fly', 'extremespeed', 'icebeam'], nature: 'Timid' },
+  { id: 'unique_adapt_dratini', speciesId: 'dratini', nameZh: '神速迷你龙', taglineZh: '适应力龙舞先制龙裔', ability: 'Adaptability', abilityZh: '适应力', signatureMoveId: 'extremespeed', signatureMoveZh: '神速', extraMoveIds: ['sacredsword', 'dragondance', 'flareblitz'], nature: 'Adamant' },
+  { id: 'unique_levitate_gastly', speciesId: 'gastly', nameZh: '漂浮鬼斯', taglineZh: '耿鬼永恒免地经典种', ability: 'Levitate', abilityZh: '飘浮', signatureMoveId: 'nastyplot', signatureMoveZh: '诡计', extraMoveIds: ['icebeam', 'aurasphere', 'recover'], nature: 'Timid' },
+  { id: 'unique_magic_abra', speciesId: 'abra', nameZh: '念场凯西', taglineZh: '精神场地蝶舞广域炮台', ability: 'Psychic Surge', abilityZh: '精神制造者', signatureMoveId: 'expandingforce', signatureMoveZh: '广域战力', extraMoveIds: ['aurasphere', 'moonblast', 'quiverdance'], nature: 'Timid' },
+  { id: 'unique_drizzle_lapras', speciesId: 'lapras', nameZh: '降雨拉普拉斯', taglineZh: '雨天满血喷水必中暴风', ability: 'Drizzle', abilityZh: '降雨', signatureMoveId: 'freezedry', signatureMoveZh: '冷冻干燥', extraMoveIds: ['hurricane', 'waterspout', 'recover'], nature: 'Modest' },
+  { id: 'unique_pixilate_ralts', speciesId: 'ralts', nameZh: '妖皮拉鲁拉丝', taglineZh: '蝶舞爆音波妖精核弹', ability: 'Pixilate', abilityZh: '妖精皮肤', signatureMoveId: 'boomburst', signatureMoveZh: '爆音波', extraMoveIds: ['quiverdance', 'hypervoice', 'earthpower'], nature: 'Timid' },
+  { id: 'unique_speed_torchic', speciesId: 'torchic', nameZh: '无防猛禽火稚鸡', taglineZh: '必中飞膝与胜利之舞', ability: 'No Guard', abilityZh: '无防守', signatureMoveId: 'highjumpkick', signatureMoveZh: '飞膝踢', extraMoveIds: ['inferno', 'stoneedge', 'victorydance'], nature: 'Jolly' },
+  { id: 'unique_intimidate_gible', speciesId: 'gible', nameZh: '威吓圆陆鲨', taglineZh: '龙舞突飞先制陆鲨王', ability: 'Intimidate', abilityZh: '威吓', signatureMoveId: 'dragondance', signatureMoveZh: '龙之舞', extraMoveIds: ['headlongrush', 'flareblitz', 'bulletpunch'], nature: 'Jolly' },
+
+  // 16 Authentic GBA Emerald Rogue 2.0 Underdog-Ascended EXOTIC Legends (4 signature moves each!)
+  { id: 'unique_sharp_farfetchd', speciesId: 'farfetchd', nameZh: '锋锐剑圣大葱鸭', taglineZh: '四斩击神技全吃锋锐加成', ability: 'Sharpness', abilityZh: '锋锐', signatureMoveId: 'sacredsword', signatureMoveZh: '圣剑', extraMoveIds: ['ceaselessedge', 'solarblade', 'bitterblade'], nature: 'Jolly' },
+  { id: 'unique_adapt_spinarak', speciesId: 'spinarak', nameZh: '致命刺客圆丝蛛', taglineZh: '适应力致命针刺迎头一击', ability: 'Adaptability', abilityZh: '适应力', signatureMoveId: 'firstimpression', signatureMoveZh: '迎头一击', extraMoveIds: ['fellstinger', 'gunkshot', 'uturn'], nature: 'Adamant' },
+  { id: 'unique_storm_castform', speciesId: 'castform', nameZh: '三风暴飘浮泡泡', taglineZh: '无防守必中三大神兽风暴', ability: 'No Guard', abilityZh: '无防守', signatureMoveId: 'bleakwindstorm', signatureMoveZh: '枯叶风暴', extraMoveIds: ['wildboltstorm', 'sandsearstorm', 'shoreup'], nature: 'Timid' },
+  { id: 'unique_dancer_lotad', speciesId: 'lotad', nameZh: '舞者莲叶童子', taglineZh: '蝶舞火之舞全场狂欢', ability: 'Dancer', abilityZh: '舞者', signatureMoveId: 'quiverdance', signatureMoveZh: '蝶舞', extraMoveIds: ['fierydance', 'petaldance', 'featherdance'], nature: 'Timid' },
+  { id: 'unique_serene_carnivine', speciesId: 'carnivine', nameZh: '毒链天恩尖牙笼', taglineZh: '天恩邪毒锁链与蘑菇孢子', ability: 'Serene Grace', abilityZh: '天恩', signatureMoveId: 'malignantchain', signatureMoveZh: '邪毒锁链', extraMoveIds: ['spore', 'airslash', 'tropkick'], nature: 'Jolly' },
+  { id: 'unique_levitate_klink', speciesId: 'klink', nameZh: '悬浮铁壁齿轮儿', taglineZh: '免地健美扑击等离子拳', ability: 'Levitate', abilityZh: '飘浮', signatureMoveId: 'plasmafists', signatureMoveZh: '等离子闪电拳', extraMoveIds: ['bodypress', 'bulkup', 'rapidspin'], nature: 'Impish' },
+  { id: 'unique_flash_litleo', speciesId: 'litleo', nameZh: '烈焰怒火小狮狮', taglineZh: '怒火中烧与火焰守护', ability: 'Flash Fire', abilityZh: '引火', signatureMoveId: 'fierywrath', signatureMoveZh: '怒火中烧', extraMoveIds: ['aurasphere', 'burningjealousy', 'burningbulwark'], nature: 'Timid' },
+  { id: 'unique_fluffy_drampa', speciesId: 'drampa', nameZh: '绒甲龙光老翁龙', taglineZh: '毛茸茸减伤随机双倍龙光', ability: 'Fluffy', abilityZh: '毛茸茸', signatureMoveId: 'ficklebeam', signatureMoveZh: '随机光', extraMoveIds: ['sludgebomb', 'psychic', 'recover'], nature: 'Modest' },
+  { id: 'unique_swim_clobbopus', speciesId: 'clobbopus', nameZh: '浪拳拳拳蛸', taglineZh: '悠游自如喷射拳飞身重压', ability: 'Swift Swim', abilityZh: '悠游自如', signatureMoveId: 'jetpunch', signatureMoveZh: '喷射拳', extraMoveIds: ['flipturn', 'swordsdance', 'flyingpress'], nature: 'Adamant' },
+  { id: 'unique_shell_capsakid', speciesId: 'capsakid', nameZh: '怒壳熔岩热辣娃', taglineZh: '愤怒甲壳种子闪光闪焰高歌', ability: 'Anger Shell', abilityZh: '愤怒甲壳', signatureMoveId: 'seedflare', signatureMoveZh: '种子闪光', extraMoveIds: ['magmastorm', 'torchsong', 'quiverdance'], nature: 'Timid' },
+  { id: 'unique_fist_tympole', speciesId: 'tympole', nameZh: '连打铁拳圆蝌蚪', taglineZh: '铁拳水流连打三色重拳', ability: 'Iron Fist', abilityZh: '铁拳', signatureMoveId: 'surgingstrikes', signatureMoveZh: '水流连打', extraMoveIds: ['firepunch', 'thunderpunch', 'bulletpunch'], nature: 'Adamant' },
+  { id: 'unique_ruin_burmy', speciesId: 'burmy', nameZh: '灾玉萤火结草儿', taglineZh: '灾祸之玉萤火阳春核爆', ability: 'Beads of Ruin', abilityZh: '灾祸之玉', signatureMoveId: 'tailglow', signatureMoveZh: '萤火', extraMoveIds: ['seedflare', 'springtidestorm', 'earthpower'], nature: 'Timid' },
+  { id: 'unique_earth_carbink', speciesId: 'carbink', nameZh: '食土圣钻小碎钻', taglineZh: '食土免地新月祈祷大扫除', ability: 'Earth Eater', abilityZh: '食土', signatureMoveId: 'lunarblessing', signatureMoveZh: '新月祈祷', extraMoveIds: ['tidyup', 'hyperdrill', 'mortalspin'], nature: 'Impish' },
+  { id: 'unique_storm_wattrel', speciesId: 'wattrel', nameZh: '雷翼电海燕', taglineZh: '引水迅雷死亡之翼电光束', ability: 'Storm Drain', abilityZh: '引水', signatureMoveId: 'thunderclap', signatureMoveZh: '迅雷', extraMoveIds: ['oblivionwing', 'electroshot', 'aurasphere'], nature: 'Timid' },
+  { id: 'unique_moxie_shinx', speciesId: 'shinx', nameZh: '圣火暴走小猫怪', taglineZh: '自信过度磨爪神圣之火', ability: 'Moxie', abilityZh: '自信过度', signatureMoveId: 'sacredfire', signatureMoveZh: '神圣之火', extraMoveIds: ['honeclaws', 'highhorsepower', 'gunkshot'], nature: 'Jolly' },
+  { id: 'unique_puppet_venipede', speciesId: 'venipede', nameZh: '毒儡百足蜈蚣', taglineZh: '毒傀儡剧毒混乱晶光转转', ability: 'Poison Puppeteer', abilityZh: '毒傀儡', signatureMoveId: 'mortalspin', signatureMoveZh: '晶光转转', extraMoveIds: ['pounce', 'suckerpunch', 'milkdrink'], nature: 'Jolly' },
 ];
 
 export const SAFARI_SHOP_CATALOG: Array<{
@@ -377,7 +396,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 3,
     areaZh: '博士实验室',
     nameZh: '异域奇点解析',
-    descZh: '展示槽升满至 5 格、锁定追踪上限升至 3 只，并解锁「异域传奇」精选神词条彩蛋种。',
+    descZh: '展示槽升满至 5 格、锁定上限升至 3 只，解锁 24 只 4 招满配「异域传奇」（4V 保底 + 实验室直出异域闪光）。',
     costSupplies: 16,
     costMoney: 0,
     requiresUpgradeId: 'town_lab_unique_epic',

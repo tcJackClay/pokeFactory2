@@ -362,7 +362,9 @@ export interface RunLaunchConfig {
 export interface StartRunRequest {
   profileId: string;
   starterSpeciesId: string;
+  starterUid?: string;
   daycarePartnerSpeciesId?: string;
+  daycarePartnerUid?: string;
   isTemporaryRandomStarter?: boolean;
   randomStarterShiny?: boolean;
   unchosenRandomStarterIds?: string[];

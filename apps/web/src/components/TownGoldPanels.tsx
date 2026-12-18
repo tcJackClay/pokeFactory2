@@ -15,6 +15,7 @@ import {
   TM_CATALOG,
   TOWN_DOJO_MOVE_PRICE,
   UNIQUE_LAB_REFRESH_COST,
+  UNIQUE_LAB_SIGNALS_CATALOG,
   UNIQUE_RARITY_STYLE_MAP,
 } from '@rogue/core';
 import type { DynamicUniqueOffer, PlayerProfile, StatBlock, UniqueMonRarity } from '@rogue/shared';
@@ -24,6 +25,7 @@ import { MonPickerStrip } from './MonPickerStrip';
 import { MoveOptionRow } from './MoveOptionRow';
 import type { CultivationTab } from './PartnerCultivationSheet';
 import { PokemonSprite } from './PokemonSprite';
+import { ShinyIcon } from './ShinyIcon';
 import { UniqueBadge } from './UniqueBadge';
 import { NoticeBar, WfEmptyState, WfSearchInput, WfSegment, type NoticeTone } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
@@ -54,8 +56,9 @@ export function TownMoveDojoPanel({
 }: TownMoveDojoPanelProps) {
   const pcMons = profile.safariMons ?? [];
   const defaultUid =
-    pcMons.find((m) => m.speciesId === profile.preferredStarterSpeciesId)?.uid ??
-    pcMons[0]?.uid ??
+    (profile.preferredStarterUid && pcMons.find((m) => m.uid === profile.preferredStarterUid)?.uid) ||
+    pcMons.find((m) => m.speciesId === profile.preferredStarterSpeciesId)?.uid ||
+    pcMons[0]?.uid ||
     '';
   const [selectedUid, setSelectedUid] = useState(defaultUid);
   const [slotIdx, setSlotIdx] = useState(0);
@@ -704,8 +707,9 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
   const hasBreeder = hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_breeder');
   const pcMons = profile.safariMons ?? [];
   const defaultUid =
-    pcMons.find((m) => m.speciesId === profile.preferredStarterSpeciesId)?.uid ??
-    pcMons[0]?.uid ??
+    (profile.preferredStarterUid && pcMons.find((m) => m.uid === profile.preferredStarterUid)?.uid) ||
+    pcMons.find((m) => m.speciesId === profile.preferredStarterSpeciesId)?.uid ||
+    pcMons[0]?.uid ||
     '';
   const [selectedUid, setSelectedUid] = useState(defaultUid);
   const [eggQuery, setEggQuery] = useState('');
@@ -1006,6 +1010,12 @@ interface TownUniqueLabPanelProps {
 
 export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabPanelProps) {
   const [offers, setOffers] = useState<DynamicUniqueOffer[]>(profile.uniqueLabOffers ?? []);
+  const [collectedExoticIds, setCollectedExoticIds] = useState<string[]>(profile.collectedExoticIds ?? []);
+  const [collectedShinyExoticIds, setCollectedShinyExoticIds] = useState<string[]>(
+    profile.collectedShinyExoticIds ?? []
+  );
+  const [showExoticDex, setShowExoticDex] = useState(false);
+  const [dexShowShinySprite, setDexShowShinySprite] = useState(false);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
@@ -1016,16 +1026,31 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
   const lockedCount = offers.filter((o) => o.locked).length;
   const hasUnlockedSlots = offers.some((o) => !o.locked);
 
+  const collectedNormalSet = useMemo(() => new Set(collectedExoticIds), [collectedExoticIds]);
+  const collectedShinySet = useMemo(() => new Set(collectedShinyExoticIds), [collectedShinyExoticIds]);
+  const totalExotics = UNIQUE_LAB_SIGNALS_CATALOG.length;
+
   useEffect(() => {
     let alive = true;
     setLoading(true);
     apiFetch(`/api/profile/${profile.id}/town/unique-lab`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((data: { profile?: PlayerProfile; offers?: DynamicUniqueOffer[] } | null) => {
-        if (!alive || !data) return;
-        if (data.offers) setOffers(data.offers);
-        if (data.profile) onProfileUpdated(data.profile);
-      })
+      .then(
+        (
+          data: {
+            profile?: PlayerProfile;
+            offers?: DynamicUniqueOffer[];
+            collectedExoticIds?: string[];
+            collectedShinyExoticIds?: string[];
+          } | null
+        ) => {
+          if (!alive || !data) return;
+          if (data.offers) setOffers(data.offers);
+          if (data.collectedExoticIds) setCollectedExoticIds(data.collectedExoticIds);
+          if (data.collectedShinyExoticIds) setCollectedShinyExoticIds(data.collectedShinyExoticIds);
+          if (data.profile) onProfileUpdated(data.profile);
+        }
+      )
       .catch(() => {})
       .finally(() => {
         if (alive) setLoading(false);
@@ -1084,6 +1109,8 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
       const data = (await res.json()) as {
         profile?: PlayerProfile;
         offers?: DynamicUniqueOffer[];
+        collectedExoticIds?: string[];
+        collectedShinyExoticIds?: string[];
         error?: string;
       };
       if (!res.ok || !data.profile) {
@@ -1092,6 +1119,8 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
       }
       battleAudio.playHeal();
       if (data.offers) setOffers(data.offers);
+      if (data.collectedExoticIds) setCollectedExoticIds(data.collectedExoticIds);
+      if (data.collectedShinyExoticIds) setCollectedShinyExoticIds(data.collectedShinyExoticIds);
       onProfileUpdated(data.profile);
       setNotice({ text: '已刷新未锁定展示槽（保留已锁定信号）', tone: 'success' });
     } finally {
@@ -1125,25 +1154,120 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
         </button>
       </div>
 
-      {/* Unlocked Rarity Tier Strip */}
-      <div className="flex flex-wrap items-center gap-1 text-[9.5px]">
-        <span className="font-bold text-[var(--wf-ink-muted)]">已解锁稀有度：</span>
-        {allTiers.map((tier) => {
-          const isUnlocked = unlockedRarities.includes(tier);
-          const meta = UNIQUE_RARITY_STYLE_MAP[tier];
-          return (
-            <span
-              key={tier}
-              className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-black ${
-                isUnlocked ? meta.pillClass : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-55'
-              }`}
-            >
-              {!isUnlocked && <Lock className="h-2.5 w-2.5" />}
-              {meta.labelZh}
-            </span>
-          );
-        })}
+      {/* Unlocked Rarity Tier Strip + Exotic Dual-Color Pokédex Toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-1 text-[9.5px]">
+        <div className="flex flex-wrap items-center gap-1">
+          {allTiers.map((tier) => {
+            const isUnlocked = unlockedRarities.includes(tier);
+            const meta = UNIQUE_RARITY_STYLE_MAP[tier];
+            return (
+              <span
+                key={tier}
+                className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-black ${
+                  isUnlocked ? meta.pillClass : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-55'
+                }`}
+              >
+                {!isUnlocked && <Lock className="h-2.5 w-2.5" />}
+                {meta.labelZh}
+              </span>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowExoticDex((v) => !v)}
+          className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9.5px] font-black transition ${
+            showExoticDex
+              ? 'border-amber-500/60 bg-amber-500/20 text-amber-800 dark:text-amber-300'
+              : 'border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
+          }`}
+        >
+          <BookOpen className="h-2.5 w-2.5" />
+          异域图鉴 {collectedNormalSet.size}/{totalExotics} · ★{collectedShinySet.size}/{totalExotics}
+        </button>
       </div>
+
+      {/* Expandable 24-Species Exotic Dual-Color Pokédex */}
+      {showExoticDex && (
+        <div className="wf-card flex flex-col gap-1.5 !border-amber-400/60 bg-amber-500/5 p-2">
+          <div className="flex items-center justify-between gap-2 text-[10px]">
+            <span className="font-black text-amber-800 dark:text-amber-300">
+              ✦ 异域传奇双色图鉴（24 种 · 4 招满配 · 4V 保底）
+            </span>
+            <button
+              type="button"
+              onClick={() => setDexShowShinySprite((v) => !v)}
+              className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[9.5px] font-black text-amber-800 dark:text-amber-200"
+            >
+              <Sparkles className="h-2.5 w-2.5" />
+              {dexShowShinySprite ? '预览：闪光色' : '预览：普通色'}
+            </button>
+          </div>
+          <div className="grid max-h-60 grid-cols-1 gap-1.5 overflow-y-auto pr-0.5 sm:grid-cols-2">
+            {UNIQUE_LAB_SIGNALS_CATALOG.map((sig) => {
+              const hasNorm = collectedNormalSet.has(sig.id);
+              const hasShiny = collectedShinySet.has(sig.id);
+              const allMoves = [sig.signatureMoveId, ...(sig.extraMoveIds ?? [])].slice(0, 4);
+              return (
+                <div
+                  key={sig.id}
+                  className={`flex flex-col gap-1 rounded-lg border p-1.5 text-[9.5px] ${
+                    hasNorm && hasShiny
+                      ? 'border-amber-400/75 bg-amber-500/10'
+                      : hasNorm || hasShiny
+                        ? 'border-teal-400/50 bg-[var(--wf-panel-bg)]'
+                        : 'border-[var(--wf-border-card)] bg-[var(--wf-panel-bg)] opacity-85'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5">
+                    <PokemonSprite
+                      speciesId={sig.speciesId}
+                      shiny={dexShowShinySprite || (!hasNorm && hasShiny)}
+                      variant="gen5"
+                      className="h-8 w-8 shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate font-black text-[var(--wf-ink)]">{sig.nameZh}</span>
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          <span
+                            className={`rounded px-1 py-0.2 text-[8.5px] font-black ${
+                              hasNorm
+                                ? 'bg-teal-500/20 text-teal-700 dark:text-teal-300'
+                                : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                            }`}
+                          >
+                            普{hasNorm ? '✓' : '·'}
+                          </span>
+                          <span
+                            className={`rounded px-1 py-0.2 text-[8.5px] font-black ${
+                              hasShiny
+                                ? 'bg-amber-500/25 text-amber-800 dark:text-amber-300'
+                                : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                            }`}
+                          >
+                            ★{hasShiny ? '✓' : '·'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="truncate text-[9px] font-bold text-[var(--wf-ink-muted)]">
+                        特性「{sig.abilityZh}」· {sig.taglineZh}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-0.5 text-[8.5px] font-bold text-[#6d28d9] dark:text-[#c4b5fd]">
+                    {allMoves.map((mvId) => (
+                      <span key={mvId} className="rounded bg-[#8b5cf6]/12 px-1 py-0.2">
+                        {getMoveZh(mvId, mvId)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {notice && (
         <NoticeBar tone={notice.tone} variant="inline">
@@ -1163,11 +1287,25 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
             const displayName = offer.titleZh || getSpeciesZh(offer.speciesId, offer.name);
             const canAfford = profile.money >= offer.lockCost;
             const atLimit = !offer.locked && lockedCount >= maxLocked;
+            const tplId =
+              offer.rarity === 'EXOTIC'
+                ? offer.exoticTemplateId ??
+                  UNIQUE_LAB_SIGNALS_CATALOG.find((s) => offer.id.startsWith(s.id))?.id
+                : undefined;
+            const isColorCollected = tplId
+              ? offer.isShiny
+                ? collectedShinySet.has(tplId)
+                : collectedNormalSet.has(tplId)
+              : false;
             return (
               <div
                 key={offer.id}
                 className={`wf-card flex flex-col gap-1.5 p-2 ${
-                  offer.locked ? '!border-[#1fc3b3] ring-1 ring-[#1fc3b3]/35' : styleMeta.borderClass
+                  offer.locked
+                    ? '!border-[#1fc3b3] ring-1 ring-[#1fc3b3]/35'
+                    : offer.isShiny
+                      ? '!border-amber-400 ring-1 ring-amber-400/45'
+                      : styleMeta.borderClass
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -1175,18 +1313,38 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                     <PokemonSprite
                       speciesId={offer.speciesId}
                       dexNum={offer.dexNum}
+                      shiny={Boolean(offer.isShiny)}
                       variant="gen5"
                       className="h-9 w-9 shrink-0"
                     />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1">
+                        {offer.isShiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
                         <span className="truncate text-xs font-black text-[var(--wf-ink)]">
                           {displayName}
                         </span>
                         <UniqueBadge rarity={offer.rarity} compact />
+                        {offer.isShiny && (
+                          <span className="rounded bg-amber-500/25 px-1 py-0.5 text-[8.5px] font-black text-amber-800 dark:text-amber-200">
+                            直出闪光
+                          </span>
+                        )}
+                        {tplId && (
+                          <span
+                            className={`rounded px-1 py-0.5 text-[8.5px] font-black ${
+                              isColorCollected
+                                ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300'
+                                : 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                            }`}
+                          >
+                            {isColorCollected ? '✓ 已收录' : 'NEW'}
+                          </span>
+                        )}
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
                         <span>{getNatureZh(offer.nature)}</span>
+                        <span>·</span>
+                        <span>{offer.rarity === 'EXOTIC' ? '4V保底' : '3V保底'}</span>
                         <span>·</span>
                         <span>
                           {offer.locked ? '已锁定（不轮换）' : `剩余 ${offer.runsRemaining} 局轮换`}
@@ -1243,7 +1401,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
       )}
 
       <p className="text-[10px] font-bold leading-snug text-[var(--wf-ink-muted)]">
-        锁定后带入下局冒险，在路线稀有格 / 野生巢穴 / 甜蜜树高概率偶遇（3V 保底，进化与名人堂永久保留特异词条；未抓到不会消耗锁定）。
+        锁定后带入下局冒险偶遇（普通/史诗 3V，异域传奇 4V 满配 4 招且可直出闪光；电脑箱支持普通与闪光独立双存，未捕获不消耗锁定）。
       </p>
     </div>
   );

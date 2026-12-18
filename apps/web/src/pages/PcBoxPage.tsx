@@ -61,7 +61,9 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
   const regularMons = useMemo(() => storedMons.filter((m) => !m.isLegendary), [storedMons]);
   const legendMons = useMemo(() => storedMons.filter((m) => m.isLegendary), [storedMons]);
   const preferredStarter = profile?.preferredStarterSpeciesId ?? storedMons[0]?.speciesId;
+  const preferredStarterUid = profile?.preferredStarterUid;
   const preferredPartner = profile?.preferredDaycarePartnerId;
+  const preferredPartnerUid = profile?.preferredDaycarePartnerUid;
 
   const filteredMons = useMemo(() => {
     const base = boxTab === 'legends' ? legendMons : regularMons;
@@ -88,7 +90,14 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
     return sorted;
   }, [boxTab, legendMons, regularMons, query, sortMode]);
 
-  const starterRecord = storedMons.find((m) => m.speciesId === preferredStarter);
+  const starterRecord =
+    (preferredStarterUid && storedMons.find((m) => m.uid === preferredStarterUid)) ||
+    storedMons.find((m) => m.speciesId === preferredStarter);
+  const partnerRecord =
+    (preferredPartnerUid && storedMons.find((m) => m.uid === preferredPartnerUid)) ||
+    (preferredPartner
+      ? storedMons.find((m) => m.speciesId === preferredPartner && m.uid !== starterRecord?.uid)
+      : undefined);
 
   return (
     <div className="relative flex flex-col gap-2.5 px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
@@ -175,8 +184,8 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
         <div className="grid grid-cols-3 gap-2">
           {filteredMons.map((mon) => {
             const ivTotal = getIvTotal(mon.ivs);
-            const isStarter = preferredStarter === mon.speciesId;
-            const isPartner = preferredPartner === mon.speciesId;
+            const isStarter = starterRecord ? starterRecord.uid === mon.uid : preferredStarter === mon.speciesId;
+            const isPartner = partnerRecord ? partnerRecord.uid === mon.uid : preferredPartner === mon.speciesId;
             return (
               <button
                 key={mon.uid}

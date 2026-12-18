@@ -219,6 +219,7 @@ export type UniqueMonRarity = 'COMMON' | 'RARE' | 'EPIC' | 'EXOTIC';
 export interface UniqueMonMeta {
   uniqueId: string;
   rarity: UniqueMonRarity;
+  exoticTemplateId?: string;
   titleZh?: string;
   exoticAbility?: string;
   exoticMoveIds: string[];
@@ -230,10 +231,12 @@ export interface DynamicUniqueOffer {
   dexNum: number;
   name: string;
   rarity: UniqueMonRarity;
+  exoticTemplateId?: string;
   titleZh?: string;
   exoticAbility?: string;
   exoticMoveIds: string[];
   nature: string;
+  isShiny?: boolean;
   runsRemaining: number;
   lockCost: number;
   locked: boolean;
@@ -451,6 +454,8 @@ export interface PlayerProfile {
   activeUniqueSignalIds?: string[];
   uniqueLabOffers?: DynamicUniqueOffer[];
   uniqueLabRefreshCount?: number;
+  collectedExoticIds?: string[];
+  collectedShinyExoticIds?: string[];
   pendingStarterOffer?: PendingStarterOffer | null;
   hasClaimedInitialStarter?: boolean;
   completedQuests: string[];
@@ -460,7 +465,9 @@ export interface PlayerProfile {
   shinySafariSpeciesIds?: string[];
   masteredSpeciesIds?: string[];
   preferredStarterSpeciesId?: string;
+  preferredStarterUid?: string;
   preferredDaycarePartnerId?: string;
+  preferredDaycarePartnerUid?: string;
   hallOfFameCount: number;
   unlockedCardIds: string[];
   equippedCardId: string;

@@ -133,6 +133,19 @@ const CURATED_EXOTIC_ABILITIES = [
   'No Guard',
   'Speed Boost',
   'Intimidate',
+  'Sharpness',
+  'Dancer',
+  'Serene Grace',
+  'Flash Fire',
+  'Fluffy',
+  'Swift Swim',
+  'Anger Shell',
+  'Iron Fist',
+  'Beads of Ruin',
+  'Earth Eater',
+  'Storm Drain',
+  'Moxie',
+  'Poison Puppeteer',
 ];
 
 const CURATED_EXOTIC_MOVES = [
@@ -146,13 +159,74 @@ const CURATED_EXOTIC_MOVES = [
   'expandingforce',
   'freezedry',
   'hurricane',
+  'waterspout',
   'hypervoice',
+  'boomburst',
+  'earthpower',
   'quiverdance',
   'highjumpkick',
   'inferno',
+  'stoneedge',
+  'victorydance',
   'bulkup',
   'dragondance',
   'headlongrush',
+  'flareblitz',
+  'bulletpunch',
+  'moonblast',
+  'recover',
+  'ceaselessedge',
+  'solarblade',
+  'bitterblade',
+  'firstimpression',
+  'fellstinger',
+  'gunkshot',
+  'uturn',
+  'bleakwindstorm',
+  'wildboltstorm',
+  'sandsearstorm',
+  'shoreup',
+  'fierydance',
+  'petaldance',
+  'featherdance',
+  'malignantchain',
+  'spore',
+  'airslash',
+  'tropkick',
+  'plasmafists',
+  'bodypress',
+  'rapidspin',
+  'fierywrath',
+  'burningjealousy',
+  'burningbulwark',
+  'ficklebeam',
+  'sludgebomb',
+  'psychic',
+  'jetpunch',
+  'flipturn',
+  'swordsdance',
+  'flyingpress',
+  'seedflare',
+  'magmastorm',
+  'torchsong',
+  'surgingstrikes',
+  'firepunch',
+  'thunderpunch',
+  'tailglow',
+  'springtidestorm',
+  'lunarblessing',
+  'tidyup',
+  'hyperdrill',
+  'mortalspin',
+  'thunderclap',
+  'oblivionwing',
+  'electroshot',
+  'sacredfire',
+  'honeclaws',
+  'highhorsepower',
+  'pounce',
+  'suckerpunch',
+  'milkdrink',
 ];
 
 /**
@@ -239,7 +313,12 @@ function rollSingleOffer(
   exoticCatalog: UniqueLabSignalDefinition[],
   usedSpeciesIds: Set<string>,
   usedExoticIds: Set<string>,
-  rng: () => number
+  rng: () => number,
+  exoticOpts?: {
+    hasShinyResearch?: boolean;
+    collectedExoticSet?: Set<string>;
+    collectedShinyExoticSet?: Set<string>;
+  }
 ): DynamicUniqueOffer {
   const runsRemaining = 3 + Math.min(3, slotIndex);
 
@@ -248,20 +327,51 @@ function rollSingleOffer(
       (s) => !usedExoticIds.has(s.id) && !usedSpeciesIds.has(s.speciesId)
     );
     if (exoticPool.length > 0) {
-      const picked = exoticPool[Math.floor(rng() * exoticPool.length)]!;
+      // Smart priority: prefer Exotics missing either Normal or Shiny color before repeating 100%-completed ones
+      const collNorm = exoticOpts?.collectedExoticSet;
+      const collShiny = exoticOpts?.collectedShinyExoticSet;
+      const uncollectedNormal = collNorm ? exoticPool.filter((s) => !collNorm.has(s.id)) : [];
+      const uncollectedAny =
+        collNorm || collShiny
+          ? exoticPool.filter((s) => !(collNorm?.has(s.id) && collShiny?.has(s.id)))
+          : [];
+      const selectionPool =
+        uncollectedNormal.length > 0 && rng() < 0.72
+          ? uncollectedNormal
+          : uncollectedAny.length > 0 && rng() < 0.85
+            ? uncollectedAny
+            : exoticPool;
+
+      const picked = selectionPool[Math.floor(rng() * selectionPool.length)]!;
       const dex = Dex.species.get(picked.speciesId);
       usedSpeciesIds.add(picked.speciesId);
       usedExoticIds.add(picked.id);
+
+      // Direct Exotic Shiny roll! Base 15% (25% with Shiny Research); boosted to 45% (55%) if Normal is already owned & Shiny missing!
+      const alreadyHasNormal = Boolean(collNorm?.has(picked.id));
+      const alreadyHasShiny = Boolean(collShiny?.has(picked.id));
+      const shinyChance =
+        alreadyHasNormal && !alreadyHasShiny
+          ? exoticOpts?.hasShinyResearch
+            ? 0.55
+            : 0.45
+          : exoticOpts?.hasShinyResearch
+            ? 0.25
+            : 0.15;
+      const isShiny = rng() < shinyChance;
+
       return {
         id: `${picked.id}_${makeOfferId(rng).slice(-6)}`,
         speciesId: picked.speciesId,
         dexNum: dex.exists ? dex.num : 25,
         name: dex.exists ? dex.name : picked.speciesId,
         rarity: 'EXOTIC',
+        exoticTemplateId: picked.id,
         titleZh: picked.nameZh,
         exoticAbility: picked.ability,
-        exoticMoveIds: [picked.signatureMoveId, ...(picked.extraMoveIds ?? [])],
+        exoticMoveIds: [picked.signatureMoveId, ...(picked.extraMoveIds ?? [])].slice(0, 4),
         nature: picked.nature,
+        ...(isShiny ? { isShiny: true } : {}),
         runsRemaining,
         lockCost: UNIQUE_LOCK_COSTS.EXOTIC,
         locked: false,
@@ -322,6 +432,9 @@ export function rollUniqueLabOffers(opts: {
   slotCount: number;
   unlockedRarities: UniqueMonRarity[];
   exoticCatalog?: UniqueLabSignalDefinition[];
+  hasShinyResearch?: boolean;
+  collectedExoticIds?: string[];
+  collectedShinyExoticIds?: string[];
   rng?: () => number;
   forceRefreshUnlocked?: boolean;
 }): DynamicUniqueOffer[] {
@@ -333,6 +446,8 @@ export function rollUniqueLabOffers(opts: {
   const kept: DynamicUniqueOffer[] = [];
   const usedSpeciesIds = new Set<string>();
   const usedExoticIds = new Set<string>();
+  const collectedExoticSet = opts.collectedExoticIds ? new Set(opts.collectedExoticIds) : undefined;
+  const collectedShinyExoticSet = opts.collectedShinyExoticIds ? new Set(opts.collectedShinyExoticIds) : undefined;
 
   for (const offer of opts.existingOffers ?? []) {
     if (!offer || !offer.speciesId) continue;
@@ -341,7 +456,9 @@ export function rollUniqueLabOffers(opts: {
         kept.push({ ...offer });
         usedSpeciesIds.add(offer.speciesId);
         if (offer.rarity === 'EXOTIC') {
-          const baseExotic = exoticCatalog.find((s) => offer.id.startsWith(s.id));
+          const baseExotic =
+            (offer.exoticTemplateId ? exoticCatalog.find((s) => s.id === offer.exoticTemplateId) : undefined) ??
+            exoticCatalog.find((s) => offer.id.startsWith(s.id));
           if (baseExotic) usedExoticIds.add(baseExotic.id);
         }
       }
@@ -351,7 +468,13 @@ export function rollUniqueLabOffers(opts: {
   while (kept.length < slotCount) {
     const idx = kept.length;
     const rarity = pickWeightedRarity(unlockedRarities, rng);
-    kept.push(rollSingleOffer(rarity, idx, exoticCatalog, usedSpeciesIds, usedExoticIds, rng));
+    kept.push(
+      rollSingleOffer(rarity, idx, exoticCatalog, usedSpeciesIds, usedExoticIds, rng, {
+        hasShinyResearch: opts.hasShinyResearch,
+        collectedExoticSet,
+        collectedShinyExoticSet,
+      })
+    );
   }
 
   return kept;
@@ -365,6 +488,9 @@ export function tickUniqueLabOffersAfterRun(opts: {
   slotCount: number;
   unlockedRarities: UniqueMonRarity[];
   exoticCatalog?: UniqueLabSignalDefinition[];
+  hasShinyResearch?: boolean;
+  collectedExoticIds?: string[];
+  collectedShinyExoticIds?: string[];
   rng?: () => number;
 }): DynamicUniqueOffer[] {
   if (opts.slotCount <= 0) return [];
@@ -376,14 +502,18 @@ export function tickUniqueLabOffersAfterRun(opts: {
     slotCount: opts.slotCount,
     unlockedRarities: opts.unlockedRarities,
     exoticCatalog: opts.exoticCatalog,
+    hasShinyResearch: opts.hasShinyResearch,
+    collectedExoticIds: opts.collectedExoticIds,
+    collectedShinyExoticIds: opts.collectedShinyExoticIds,
     rng: opts.rng,
     forceRefreshUnlocked: false,
   });
 }
 
 /**
- * Instantiates a battle-ready RogueMonInstance from a DynamicUniqueOffer with guaranteed 3x31 IVs,
- * stamped `uniqueMeta`, exotic ability, and exotic cross-species moves prepended to its moveset.
+ * Instantiates a battle-ready RogueMonInstance from a DynamicUniqueOffer with guaranteed 3x31 IVs
+ * (4x31 IVs for EXOTIC!), stamped `uniqueMeta`, exotic ability, guaranteed shiny if rolled shiny in lab,
+ * and exotic cross-species moves prepended to its moveset.
  */
 export function buildUniqueMonFromOffer(
   offer: DynamicUniqueOffer,
@@ -399,9 +529,9 @@ export function buildUniqueMonFromOffer(
     speciesId: offer.speciesId,
     level: Math.max(1, Math.min(100, opts.level)),
     nature: offer.nature,
-    shiny: Boolean(opts.shiny),
-    minIv: Math.min(31, opts.minIv ?? 16),
-    perfectIvCount: 3,
+    shiny: Boolean(offer.isShiny || opts.shiny),
+    minIv: Math.min(31, opts.minIv ?? (offer.rarity === 'EXOTIC' ? 20 : 16)),
+    perfectIvCount: offer.rarity === 'EXOTIC' ? 4 : 3,
     rng,
   });
 
@@ -421,9 +551,10 @@ export function buildUniqueMonFromOffer(
   const uniqueMeta: UniqueMonMeta = {
     uniqueId: offer.id,
     rarity: offer.rarity,
+    ...(offer.exoticTemplateId ? { exoticTemplateId: offer.exoticTemplateId } : {}),
     ...(offer.titleZh ? { titleZh: offer.titleZh } : {}),
     ...(offer.exoticAbility ? { exoticAbility: offer.exoticAbility } : {}),
-    exoticMoveIds: [...offer.exoticMoveIds],
+    exoticMoveIds: [...offer.exoticMoveIds].slice(0, 4),
   };
   mon.uniqueMeta = uniqueMeta;
 
@@ -445,6 +576,10 @@ export function sanitizeUniqueMeta(raw: unknown): UniqueMonMeta | undefined {
 
   const uniqueId =
     typeof obj.uniqueId === 'string' && obj.uniqueId.trim() ? obj.uniqueId.trim().slice(0, 64) : 'uq_legacy';
+  const exoticTemplateId =
+    typeof obj.exoticTemplateId === 'string' && obj.exoticTemplateId.trim()
+      ? obj.exoticTemplateId.trim().slice(0, 64)
+      : undefined;
   const titleZh =
     typeof obj.titleZh === 'string' && obj.titleZh.trim() ? obj.titleZh.trim().slice(0, 24) : undefined;
 
@@ -461,7 +596,7 @@ export function sanitizeUniqueMeta(raw: unknown): UniqueMonMeta | undefined {
   const seen = new Set<string>();
   if (Array.isArray(obj.exoticMoveIds)) {
     for (const mv of obj.exoticMoveIds) {
-      if (exoticMoveIds.length >= 3) break;
+      if (exoticMoveIds.length >= 4) break;
       if (typeof mv !== 'string') continue;
       const clean = mv.toLowerCase().replace(/[^a-z0-9]/g, '');
       if (!clean || seen.has(clean)) continue;
@@ -475,6 +610,7 @@ export function sanitizeUniqueMeta(raw: unknown): UniqueMonMeta | undefined {
   return {
     uniqueId,
     rarity,
+    ...(exoticTemplateId ? { exoticTemplateId } : {}),
     ...(titleZh ? { titleZh } : {}),
     ...(exoticAbility ? { exoticAbility } : {}),
     exoticMoveIds,

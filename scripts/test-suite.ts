@@ -4381,6 +4381,85 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     assert.equal(wildUnique.enemyTeam[0]?.uniqueMeta?.rarity, refreshed[0].rarity);
   });
 
+  test('Exotic 24-species 4-move expansion, 4x31 IVs, direct lab shiny rolls & 4-move HoF audit', () => {
+    // 1. Catalog has 24 curated EXOTIC species, every one with 4 valid moves & whitelisted ability/moves
+    assert.equal(UNIQUE_LAB_SIGNALS_CATALOG.length, 24);
+    for (const sig of UNIQUE_LAB_SIGNALS_CATALOG) {
+      const moves = [sig.signatureMoveId, ...(sig.extraMoveIds ?? [])];
+      assert.equal(moves.length, 4, `Exotic ${sig.id} must have 4 curated cross-species moves`);
+      const sanitized = sanitizeUniqueMeta({
+        uniqueId: `${sig.id}_test`,
+        rarity: 'EXOTIC',
+        exoticTemplateId: sig.id,
+        titleZh: sig.nameZh,
+        exoticAbility: sig.ability,
+        exoticMoveIds: moves,
+      });
+      assert.ok(sanitized, `sanitizeUniqueMeta must accept Exotic ${sig.id}`);
+      assert.equal(sanitized.exoticAbility, sig.ability, `Ability ${sig.ability} must be whitelisted`);
+      assert.equal(sanitized.exoticMoveIds.length, 4, `All 4 moves of ${sig.id} must survive sanitizeUniqueMeta`);
+      assert.equal(sanitized.exoticTemplateId, sig.id);
+    }
+
+    // 2. Exotic build guarantees 4x31 IVs, 4 moves, and guaranteed shiny when offer.isShiny=true
+    const farfetchd = UNIQUE_LAB_SIGNALS_CATALOG.find((s) => s.id === 'unique_sharp_farfetchd')!;
+    assert.ok(farfetchd);
+    const shinyExoticMon = buildUniqueMonFromOffer(
+      {
+        id: 'unique_sharp_farfetchd_s1',
+        speciesId: farfetchd.speciesId,
+        dexNum: 83,
+        name: "Farfetch'd",
+        rarity: 'EXOTIC',
+        exoticTemplateId: farfetchd.id,
+        titleZh: farfetchd.nameZh,
+        exoticAbility: farfetchd.ability,
+        exoticMoveIds: [farfetchd.signatureMoveId, ...(farfetchd.extraMoveIds ?? [])],
+        nature: farfetchd.nature,
+        isShiny: true,
+        runsRemaining: 4,
+        lockCost: 6500,
+        locked: true,
+      },
+      { level: 40, shiny: false, rng: createEncounterRng('EXOTIC-4V-SHINY') }
+    );
+    assert.equal(shinyExoticMon.shiny, true, 'Offer rolled shiny in lab MUST spawn shiny even if wild shiny roll is false');
+    const perfectIvs = Object.values(shinyExoticMon.ivs).filter((v) => v === 31).length;
+    assert.ok(perfectIvs >= 4, `EXOTIC must guarantee >= 4x31 IVs, got ${perfectIvs}`);
+    assert.equal(shinyExoticMon.moves.length, 4);
+
+    // 3. HoF Lv.100 legality audit preserves ALL 4 cross-species moves + Sharpness on Farfetch'd
+    const hofFarfetchd = normalizePartyToLevel100([shinyExoticMon])[0]!;
+    assert.equal(hofFarfetchd.ability, 'Sharpness');
+    assert.deepEqual(
+      hofFarfetchd.moves.map((m) => m.id),
+      ['sacredsword', 'ceaselessedge', 'solarblade', 'bitterblade']
+    );
+
+    // 4. Direct lab shiny rolls occur for EXOTIC offers across a batch of rolls
+    let seenExotic = 0;
+    let seenShinyExotic = 0;
+    for (let i = 0; i < 40; i++) {
+      const rolled = rollUniqueLabOffers({
+        slotCount: 5,
+        unlockedRarities: ['COMMON', 'RARE', 'EPIC', 'EXOTIC'],
+        exoticCatalog: UNIQUE_LAB_SIGNALS_CATALOG,
+        hasShinyResearch: true,
+        collectedExoticIds: UNIQUE_LAB_SIGNALS_CATALOG.map((s) => s.id),
+        collectedShinyExoticIds: [],
+        rng: createEncounterRng(`EXOTIC-SHINY-LAB-${i}`),
+      });
+      for (const o of rolled) {
+        if (o.rarity === 'EXOTIC') {
+          seenExotic++;
+          if (o.isShiny) seenShinyExotic++;
+        }
+      }
+    }
+    assert.ok(seenExotic > 0, 'Must roll EXOTIC offers');
+    assert.ok(seenShinyExotic > 0, 'Must roll direct shiny EXOTIC offers in lab');
+  });
+
   test('Module A Embark & Rules Gate: curse_wild_tough/curse_release_fainted catalog metadata, Dark Deal exclusion & releaseOnFaint shop filter', () => {
     const wildTough = getCharmCurseMeta('curse_wild_tough');
     assert.ok(wildTough, 'curse_wild_tough must exist in CURSES_CATALOG');
