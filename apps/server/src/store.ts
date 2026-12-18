@@ -6,6 +6,12 @@ import {
   computeLegacyCardSuppliesRefund,
   syncClaimedAchievementCosmetics,
 } from '@rogue/core';
+import {
+  generateTransferCode,
+  hashTransferCode,
+  normalizeTransferCode,
+  TRANSFER_CODE_TTL_MS,
+} from './saveSecurity.js';
 import type {
   CampaignId,
   HallOfFameChampion,
@@ -287,6 +293,14 @@ export class ProfileStore {
       );
       CREATE INDEX IF NOT EXISTS idx_vl_rank_diff_streak
         ON victory_lap_rankings (difficulty, best_streak DESC, score DESC, achieved_at ASC);
+      CREATE TABLE IF NOT EXISTS transfer_codes (
+        code_hash TEXT PRIMARY KEY,
+        profile_id TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_transfer_codes_profile
+        ON transfer_codes (profile_id);
     `);
   }
 
@@ -897,6 +911,70 @@ export class ProfileStore {
           // ignore corrupt row
         }
       }
+    });
+  }
+
+  createTransferCode(
+    profileId: string,
+    ttlMs = TRANSFER_CODE_TTL_MS
+  ): { code: string; expiresAt: string; ttlSeconds: number } {
+    const now = Date.now();
+    const expiresAtMs = now + ttlMs;
+    const code = generateTransferCode();
+    const codeHash = hashTransferCode(code);
+    this.runInTransaction(() => {
+      this.db.prepare('DELETE FROM transfer_codes WHERE expires_at <= ? OR profile_id = ?').run(now, profileId);
+      this.db
+        .prepare(
+          'INSERT INTO transfer_codes (code_hash, profile_id, expires_at, created_at) VALUES (?, ?, ?, ?)'
+        )
+        .run(codeHash, profileId, expiresAtMs, now);
+    });
+    return {
+      code,
+      expiresAt: new Date(expiresAtMs).toISOString(),
+      ttlSeconds: Math.max(1, Math.floor(ttlMs / 1000)),
+    };
+  }
+
+  peekTransferCode(rawCode: string): { profileId: string; expiresAt: string } | null {
+    const normalized = normalizeTransferCode(rawCode);
+    if (!normalized) return null;
+    const codeHash = hashTransferCode(normalized);
+    const now = Date.now();
+    const row = this.db
+      .prepare('SELECT profile_id, expires_at FROM transfer_codes WHERE code_hash = ?')
+      .get(codeHash);
+    if (!row || typeof row.profile_id !== 'string' || typeof row.expires_at !== 'number') {
+      return null;
+    }
+    if (row.expires_at <= now) {
+      this.db.prepare('DELETE FROM transfer_codes WHERE code_hash = ?').run(codeHash);
+      return null;
+    }
+    return {
+      profileId: row.profile_id,
+      expiresAt: new Date(row.expires_at).toISOString(),
+    };
+  }
+
+  consumeTransferCode(rawCode: string): { profileId: string } | null {
+    const normalized = normalizeTransferCode(rawCode);
+    if (!normalized) return null;
+    const codeHash = hashTransferCode(normalized);
+    const now = Date.now();
+    return this.runInTransaction(() => {
+      const row = this.db
+        .prepare('SELECT profile_id, expires_at FROM transfer_codes WHERE code_hash = ?')
+        .get(codeHash);
+      if (!row || typeof row.profile_id !== 'string' || typeof row.expires_at !== 'number') {
+        return null;
+      }
+      this.db.prepare('DELETE FROM transfer_codes WHERE code_hash = ?').run(codeHash);
+      if (row.expires_at <= now) {
+        return null;
+      }
+      return { profileId: row.profile_id };
     });
   }
 

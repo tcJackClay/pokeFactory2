@@ -23,6 +23,38 @@ import type {
 
 export const SAVE_SCHEMA_VERSION = 2;
 export const PROFILE_ID_REGEX = /^guest_[a-f0-9]{12}$/;
+export const TRANSFER_CODE_TTL_MS = 10 * 60 * 1000;
+
+// Unambiguous 32-char Crockford-style alphabet (excludes 0/O/1/I to avoid human typos)
+const TRANSFER_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const TRANSFER_CODE_BODY_RE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$/;
+
+export function generateTransferCode(): string {
+  const bytes = crypto.randomBytes(8);
+  let raw = '';
+  for (let i = 0; i < 8; i++) {
+    raw += TRANSFER_ALPHABET[bytes[i] % TRANSFER_ALPHABET.length];
+  }
+  return `ER-${raw.slice(0, 4)}-${raw.slice(4, 8)}`;
+}
+
+/**
+ * Normalizes user-entered transfer codes such as "ER-8K4P-9M2X", "er 8k4p 9m2x", or "8k4p9m2x"
+ * into canonical "ER-XXXX-XXXX" form, or returns null if malformed.
+ */
+export function normalizeTransferCode(input: unknown): string | null {
+  if (typeof input !== 'string') return null;
+  let cleaned = input.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (cleaned.startsWith('ER') && cleaned.length === 10) {
+    cleaned = cleaned.slice(2);
+  }
+  if (!TRANSFER_CODE_BODY_RE.test(cleaned)) return null;
+  return `ER-${cleaned.slice(0, 4)}-${cleaned.slice(4, 8)}`;
+}
+
+export function hashTransferCode(normalizedCode: string): string {
+  return crypto.createHash('sha256').update(normalizedCode, 'utf8').digest('hex');
+}
 
 const VALID_ACH_IDS = new Set(ACHIEVEMENTS_CATALOG.map((q) => q.id));
 const VALID_CARD_IDS = new Set(CHARACTER_CARDS.map((c) => c.id));
@@ -39,6 +71,51 @@ function clampInt(val: unknown, min: number, max: number, fallback = 0): number 
   return Math.max(min, Math.min(max, n));
 }
 
+function sanitizeQtyRecord(
+  val: unknown,
+  maxQty: number,
+  maxKeys = 80
+): Record<string, number> {
+  if (!val || typeof val !== 'object' || Array.isArray(val)) return {};
+  const out: Record<string, number> = {};
+  let count = 0;
+  for (const [k, rawQty] of Object.entries(val as Record<string, unknown>)) {
+    if (count >= maxKeys) break;
+    const key = k.trim().slice(0, 48);
+    if (!key || !/^[a-z0-9_-]+$/i.test(key)) continue;
+    const qty = clampInt(rawQty, 0, maxQty, 0);
+    if (qty > 0) {
+      out[key] = qty;
+      count++;
+    }
+  }
+  return out;
+}
+
+function sanitizeHubBag(
+  raw: unknown,
+  signed: boolean
+): PlayerProfile['hubBag'] {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const cap = signed ? 99 : 20;
+  const coinCap = signed ? 20 : 3;
+  const rawCases = (obj.coinCases && typeof obj.coinCases === 'object' ? obj.coinCases : {}) as Record<
+    string,
+    unknown
+  >;
+  return {
+    balls: sanitizeQtyRecord(obj.balls, cap, 30) as NonNullable<PlayerProfile['hubBag']>['balls'],
+    heals: sanitizeQtyRecord(obj.heals, cap, 40) as NonNullable<PlayerProfile['hubBag']>['heals'],
+    heldItems: sanitizeQtyRecord(obj.heldItems, cap, 100),
+    tms: filterStringArray(obj.tms, undefined, 200),
+    evoItems: sanitizeQtyRecord(obj.evoItems, cap, 60),
+    coinCases: {
+      small: clampInt(rawCases.small, 0, coinCap, 0),
+      large: clampInt(rawCases.large, 0, coinCap, 0),
+    },
+  };
+}
 function filterStringArray(val: unknown, allowed?: Set<string>, maxLen = 2000): string[] {
   if (!Array.isArray(val)) return [];
   const out: string[] = [];
@@ -229,9 +306,9 @@ export function sanitizeImportedProfile(
       razz: clampInt(incoming.safariBag?.razz, 0, 99, 1),
     },
     safariWildPool,
-    safariOverworld: incoming.safariOverworld,
+    safariOverworld: opts.signed ? incoming.safariOverworld : undefined,
     pendingPreRunSupplies: filterStringArray(incoming.pendingPreRunSupplies, undefined, 6) as PlayerProfile['pendingPreRunSupplies'],
-    hubBag: incoming.hubBag,
+    hubBag: sanitizeHubBag(incoming.hubBag, opts.signed),
     unlockedShopItems: filterStringArray(incoming.unlockedShopItems, undefined, 300),
     unlockedKeyItems: filterStringArray(incoming.unlockedKeyItems, undefined, 50),
     unlockedFlags: filterStringArray(incoming.unlockedFlags, undefined, 100),

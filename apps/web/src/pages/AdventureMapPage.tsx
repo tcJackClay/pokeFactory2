@@ -163,6 +163,7 @@ const DIFFICULTIES: Array<{ id: DifficultyPreset; label: string }> = [
 interface AdventureMapPageProps {
   profile: PlayerProfile | null;
   profileHydrated?: boolean;
+  saveSyncNonce?: number;
   ensureProfile: () => Promise<PlayerProfile | null>;
   onProfileUpdated: (profile: PlayerProfile) => void;
   onAchievementsUnlocked: (notices: AchievementUnlockNotice[]) => void;
@@ -175,6 +176,7 @@ interface AdventureMapPageProps {
 export function AdventureMapPage({
   profile,
   profileHydrated = true,
+  saveSyncNonce = 0,
   ensureProfile,
   onProfileUpdated,
   onAchievementsUnlocked,
@@ -427,7 +429,7 @@ export function AdventureMapPage({
     return () => {
       cancelled = true;
     };
-  }, [profile?.id]);
+  }, [profile?.id, saveSyncNonce]);
 
   const starterPool = useMemo(() => {
     const shinySet = new Set(profile?.shinySafariSpeciesIds ?? []);

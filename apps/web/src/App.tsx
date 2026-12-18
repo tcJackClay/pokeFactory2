@@ -51,7 +51,7 @@ const AdventureKeepAlive = memo(
       </div>
     );
   },
-  (prev, next) => !prev.visible && !next.visible
+  (prev, next) => !prev.visible && !next.visible && prev.saveSyncNonce === next.saveSyncNonce
 );
 
 const DEFAULT_LAUNCH_CONFIG: RunLaunchConfig = {
@@ -87,6 +87,7 @@ export default function App() {
   const [health, setHealth] = useState<ApiHealthResponse | null>(null);
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [profileHydrated, setProfileHydrated] = useState<boolean>(false);
+  const [saveSyncNonce, setSaveSyncNonce] = useState<number>(0);
   const [topBarRegion, setTopBarRegion] = useState<string>('自由冒险');
   const [topBarBalls, setTopBarBalls] = useState<number>(0);
   const [topBarMeta, setTopBarMeta] = useState<TopBarMeta | undefined>(undefined);
@@ -210,6 +211,11 @@ export default function App() {
     setActiveTab(tab);
   }, []);
 
+  const handleSaveRestored = useCallback((nextProfile: PlayerProfile) => {
+    setProfile(nextProfile);
+    setSaveSyncNonce((n) => n + 1);
+  }, []);
+
   const activeToast = toastQueue[0];
   const claimableCount = profile
     ? profile.completedQuests.filter(
@@ -299,6 +305,7 @@ export default function App() {
       {/* Keep AdventureMapPage mounted across tab switches so active battles are never lost */}
       <AdventureKeepAlive
         visible={!sandboxOpen && activeTab === 'adventure'}
+        saveSyncNonce={saveSyncNonce}
         profile={profile}
         profileHydrated={profileHydrated}
         ensureProfile={handleGuestLogin}
@@ -360,6 +367,7 @@ export default function App() {
               await handleGuestLogin();
             }}
             onProfileUpdated={setProfile}
+            onSaveRestored={handleSaveRestored}
           />
         )}
       </Suspense>

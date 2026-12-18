@@ -598,7 +598,9 @@ app.addHook('preHandler', async (req, reply) => {
   if (
     urlPath === '/api/health' ||
     urlPath === '/api/auth/guest' ||
-    urlPath === '/api/profile/import'
+    urlPath === '/api/profile/import' ||
+    urlPath === '/api/profile/transfer-preview' ||
+    urlPath === '/api/profile/transfer-redeem'
   ) {
     return;
   }
@@ -794,6 +796,60 @@ app.post<{
     store.saveRun({ ...req.body.activeRun, profileId: saved.id });
   }
   return { ok: true, profile: saved, authToken, verifiedSignature: signed };
+});
+
+app.post<{ Params: { id: string } }>('/api/profile/:id/transfer-code', async (req, reply) => {
+  const profile = store.get(req.params.id);
+  if (!profile) return reply.code(404).send({ error: '存档不存在' });
+  const issued = store.createTransferCode(profile.id);
+  return { ok: true, ...issued };
+});
+
+app.post<{ Body: { code?: string } }>('/api/profile/transfer-preview', async (req, reply) => {
+  const rawCode = typeof req.body?.code === 'string' ? req.body.code : '';
+  const hit = store.peekTransferCode(rawCode);
+  if (!hit) {
+    return reply.code(404).send({ error: '引继码无效、已使用或已过期（有效期 10 分钟）' });
+  }
+  const profile = store.get(hit.profileId);
+  if (!profile) {
+    return reply.code(404).send({ error: '引继码对应的云端存档不存在' });
+  }
+  const activeRun = store.getActiveRun(profile.id);
+  return {
+    ok: true,
+    preview: {
+      profileId: profile.id,
+      nickname: profile.nickname,
+      hallOfFameCount: profile.hallOfFameCount ?? 0,
+      money: profile.money ?? 0,
+      buildingSupplies: profile.buildingSupplies ?? 0,
+      speciesCount: (profile.safariSpeciesIds ?? []).length,
+      hasActiveRun: Boolean(activeRun && activeRun.status === 'ACTIVE'),
+      activeRunStage: activeRun && activeRun.status === 'ACTIVE' ? activeRun.stage + 1 : null,
+      expiresAt: hit.expiresAt,
+    },
+  };
+});
+
+app.post<{ Body: { code?: string } }>('/api/profile/transfer-redeem', async (req, reply) => {
+  const rawCode = typeof req.body?.code === 'string' ? req.body.code : '';
+  const consumed = store.consumeTransferCode(rawCode);
+  if (!consumed) {
+    return reply.code(404).send({ error: '引继码无效、已使用或已过期（请重新生成）' });
+  }
+  const profile = store.get(consumed.profileId);
+  if (!profile) {
+    return reply.code(404).send({ error: '引继码对应的云端存档不存在' });
+  }
+  const authToken = store.getOrCreateToken(profile.id);
+  const activeRun = store.getActiveRun(profile.id);
+  return {
+    ok: true,
+    profile,
+    authToken,
+    hasActiveRun: Boolean(activeRun && activeRun.status === 'ACTIVE'),
+  };
 });
 
 // ==================== Phase 3: Character Cards & Charms Catalog ====================

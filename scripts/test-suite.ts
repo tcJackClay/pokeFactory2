@@ -131,6 +131,8 @@ import { ProfileStore } from '../apps/server/src/store.js';
 import {
   clampBattleMoneyDelta,
   sanitizeImportedProfile,
+  generateTransferCode,
+  normalizeTransferCode,
   SAVE_SCHEMA_VERSION,
   signSaveExportPayload,
   verifySaveExportSignature,
@@ -4014,5 +4016,69 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       false,
       'Champion Prestige Contract must not award bonus on DEFEAT'
     );
+  });
+
+  test('Cloud One-Time Transfer Code (Plan B): format, peek, atomic one-time consume, superseding, expiry & hubBag sanitization', () => {
+    const rawCode = generateTransferCode();
+    assert.match(rawCode, /^ER-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/);
+    const stripped = rawCode.replace(/^ER-/, '').replace(/-/g, '').toLowerCase();
+    assert.equal(normalizeTransferCode(stripped), rawCode, 'Must accept lowercase 8-char code without ER- prefix');
+    assert.equal(normalizeTransferCode(` er ${stripped.slice(0, 4)} ${stripped.slice(4)} `), rawCode);
+    assert.equal(normalizeTransferCode('ER-0000-1111'), null, 'Must reject ambiguous 0/O/1/I characters');
+
+    const store = new ProfileStore(':memory:');
+    try {
+      const p = store.createGuest('引继测试员');
+      p.money = 88888;
+      p.hallOfFameCount = 3;
+      store.saveProfile(p);
+
+      // Issue code 1 -> issue code 2 must invalidate code 1
+      const c1 = store.createTransferCode(p.id);
+      const c2 = store.createTransferCode(p.id);
+      assert.equal(store.peekTransferCode(c1.code), null, 'Regenerating transfer code must invalidate previous code');
+
+      // Peek does NOT consume code 2
+      const peek1 = store.peekTransferCode(c2.code.toLowerCase().replace(/-/g, ''));
+      assert.equal(peek1?.profileId, p.id);
+      const peek2 = store.peekTransferCode(c2.code);
+      assert.equal(peek2?.profileId, p.id);
+
+      // Consume works once and returns the exact original profileId
+      const redeemed = store.consumeTransferCode(c2.code);
+      assert.equal(redeemed?.profileId, p.id);
+      assert.equal(store.peekTransferCode(c2.code), null, 'Consumed transfer code must not peek again');
+      assert.equal(store.consumeTransferCode(c2.code), null, 'Consumed transfer code must not redeem twice');
+
+      // Expired code must fail immediately
+      const expired = store.createTransferCode(p.id, -1000);
+      assert.equal(store.peekTransferCode(expired.code), null);
+      assert.equal(store.consumeTransferCode(expired.code), null);
+
+      // Unsigned legacy import must clamp hubBag quantities
+      const cleanLegacy = sanitizeImportedProfile(
+        {
+          id: p.id,
+          nickname: '旧存档测试',
+          hubBag: {
+            balls: { 'master-ball': 9999 } as unknown as NonNullable<PlayerProfile['hubBag']>['balls'],
+            heals: { 'full-restore': 500 } as unknown as NonNullable<PlayerProfile['hubBag']>['heals'],
+            heldItems: { leftovers: 999, 'bad$key': 5 },
+            tms: ['earthquake', 'earthquake', 'icebeam'],
+            evoItems: { 'evo-stone': 999 },
+            coinCases: { small: 99, large: 99 },
+          },
+        },
+        { signed: false, safeProfileId: p.id }
+      );
+      assert.equal((cleanLegacy.hubBag?.balls as Record<string, number>)?.['master-ball'], 20);
+      assert.equal((cleanLegacy.hubBag?.heldItems as Record<string, number>)?.leftovers, 20);
+      assert.equal((cleanLegacy.hubBag?.heldItems as Record<string, number>)?.['bad$key'], undefined);
+      assert.deepEqual(cleanLegacy.hubBag?.tms, ['earthquake', 'icebeam']);
+      assert.equal(cleanLegacy.hubBag?.coinCases.small, 3);
+      assert.equal(cleanLegacy.hubBag?.coinCases.large, 3);
+    } finally {
+      store.close();
+    }
   });
 });

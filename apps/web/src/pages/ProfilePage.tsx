@@ -30,25 +30,28 @@ import type {
   VictoryLapRankEntry,
 } from '@rogue/shared';
 import {
+  AlertTriangle,
   Check,
   Copy,
   Crown,
   Download,
   Flame,
   Hash,
+  KeyRound,
   Lock,
   Medal,
   Palette,
   Pencil,
   RefreshCw,
   Share2,
+  Smartphone,
   Sparkles,
   Trophy,
   Upload,
 } from 'lucide-react';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { TrainerAvatar } from '../components/TrainerAvatar';
-import { NoticeBar, WfEmptyState, WfSegment } from '../components/WfUi';
+import { NoticeBar, WfEmptyState, WfModal, WfSegment } from '../components/WfUi';
 import { apiFetch } from '../utils/basePath';
 
 interface ProfilePageProps {
@@ -56,6 +59,33 @@ interface ProfilePageProps {
   profile: PlayerProfile | null;
   onGuestLogin: () => Promise<void>;
   onProfileUpdated: (profile: PlayerProfile) => void;
+  onSaveRestored?: (profile: PlayerProfile) => void;
+}
+
+interface TransferPreviewSummary {
+  profileId: string;
+  nickname: string;
+  hallOfFameCount: number;
+  money: number;
+  buildingSupplies: number;
+  speciesCount: number;
+  hasActiveRun: boolean;
+  activeRunStage: number | null;
+  expiresAt: string;
+}
+
+interface PendingJsonImport {
+  rawPayload: Record<string, unknown>;
+  fileName: string;
+  nickname: string;
+  profileId: string;
+  hallOfFameCount: number;
+  money: number;
+  buildingSupplies: number;
+  speciesCount: number;
+  hasActiveRun: boolean;
+  hasSignature: boolean;
+  exportedAt?: string;
 }
 
 const DIFFICULTY_TABS: Array<{ id: VictoryLapDifficulty; label: string }> = [
@@ -136,7 +166,13 @@ function RankBadge({ rank }: { rank: number }) {
   );
 }
 
-export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }: ProfilePageProps) {
+export function ProfilePage({
+  health,
+  profile,
+  onGuestLogin,
+  onProfileUpdated,
+  onSaveRestored,
+}: ProfilePageProps) {
   const [busyCardId, setBusyCardId] = useState<string | null>(null);
   const [busyCosmeticId, setBusyCosmeticId] = useState<string | null>(null);
   const [savingName, setSavingName] = useState(false);
@@ -165,9 +201,46 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [refreshingBoards, setRefreshingBoards] = useState(false);
 
-  const [importMsg, setImportMsg] = useState<string | null>(null);
+  const [importMsg, setImportMsg] = useState<{ text: string; tone: 'mint' | 'rose' } | null>(null);
+  const [exportingSave, setExportingSave] = useState(false);
+  const [pendingJsonImport, setPendingJsonImport] = useState<PendingJsonImport | null>(null);
+  const [jsonImporting, setJsonImporting] = useState(false);
+
+  // Cloud One-Time Transfer Code (Plan B)
+  const [transferCodeData, setTransferCodeData] = useState<{ code: string; expiresAtMs: number } | null>(null);
+  const [transferRemainSec, setTransferRemainSec] = useState(0);
+  const [transferGenerating, setTransferGenerating] = useState(false);
+  const [transferModalOpen, setTransferModalOpen] = useState(false);
+  const [transferInput, setTransferInput] = useState('');
+  const [transferPreview, setTransferPreview] = useState<TransferPreviewSummary | null>(null);
+  const [transferLookupBusy, setTransferLookupBusy] = useState(false);
+  const [transferRedeeming, setTransferRedeeming] = useState(false);
+  const [transferError, setTransferError] = useState<string | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+
+  const showSaveFeedback = useCallback((text: string, tone: 'mint' | 'rose' = 'mint', ms = 3600) => {
+    setImportMsg({ text, tone });
+    window.setTimeout(() => {
+      setImportMsg((cur) => (cur?.text === text ? null : cur));
+    }, ms);
+  }, []);
+
+  useEffect(() => {
+    if (!transferCodeData) {
+      setTransferRemainSec(0);
+      return;
+    }
+    const updateRemain = () => {
+      const rem = Math.max(0, Math.ceil((transferCodeData.expiresAtMs - Date.now()) / 1000));
+      setTransferRemainSec(rem);
+      if (rem <= 0) setTransferCodeData(null);
+    };
+    updateRemain();
+    const tid = window.setInterval(updateRemain, 1000);
+    return () => window.clearInterval(tid);
+  }, [transferCodeData]);
 
   useEffect(() => {
     return () => {
@@ -232,44 +305,222 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
     void fetchBoards();
   }, [fetchBoards, profile?.hallOfFameCount, profile?.updatedAt]);
 
-  const handleExportSave = async () => {
-    if (!profile) return;
-    const res = await apiFetch(`/api/profile/${profile.id}/export`);
-    if (!res.ok) return;
-    const data = await res.json();
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `emerald-rogue-save-${profile.nickname}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const notifyRestored = useCallback(
+    (nextProfile: PlayerProfile) => {
+      if (onSaveRestored) {
+        onSaveRestored(nextProfile);
+      } else {
+        onProfileUpdated(nextProfile);
+      }
+    },
+    [onProfileUpdated, onSaveRestored]
+  );
+
+  const handleGenerateTransferCode = async () => {
+    if (!profile || transferGenerating) return;
+    setTransferGenerating(true);
+    try {
+      const res = await apiFetch(`/api/profile/${profile.id}/transfer-code`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        code?: string;
+        expiresAt?: string;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.code || !data.expiresAt) {
+        showSaveFeedback(data?.error || '生成引继码失败，请稍后重试', 'rose');
+        return;
+      }
+      setTransferCodeData({
+        code: data.code,
+        expiresAtMs: new Date(data.expiresAt).getTime(),
+      });
+      showSaveFeedback('已生成 10 分钟一次性引继码，请在新设备输入', 'mint');
+    } catch {
+      showSaveFeedback('网络异常，无法生成引继码', 'rose');
+    } finally {
+      setTransferGenerating(false);
+    }
   };
 
-  const handleImportFile = async (file: File) => {
+  const handleLookupTransferCode = async () => {
+    const cleaned = transferInput.trim();
+    if (!cleaned || transferLookupBusy) return;
+    setTransferLookupBusy(true);
+    setTransferError(null);
+    setTransferPreview(null);
+    try {
+      const res = await apiFetch('/api/profile/transfer-preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: cleaned }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        preview?: TransferPreviewSummary;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.preview) {
+        setTransferError(data?.error || (res.status === 429 ? '尝试过于频繁，请稍后再试' : '引继码无效或已过期'));
+        return;
+      }
+      setTransferPreview(data.preview);
+    } catch {
+      setTransferError('网络连接失败，请稍后重试');
+    } finally {
+      setTransferLookupBusy(false);
+    }
+  };
+
+  const handleConfirmTransferRedeem = async () => {
+    const cleaned = transferInput.trim();
+    if (!cleaned || !transferPreview || transferRedeeming) return;
+    setTransferRedeeming(true);
+    setTransferError(null);
+    try {
+      const res = await apiFetch('/api/profile/transfer-redeem', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: cleaned }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        profile?: PlayerProfile;
+        authToken?: string;
+        hasActiveRun?: boolean;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.profile) {
+        setTransferError(data?.error || '引继失败，引继码可能已过期');
+        return;
+      }
+      localStorage.setItem('rogue_profile_id', data.profile.id);
+      if (data.authToken) {
+        localStorage.setItem('rogue_profile_token', data.authToken);
+      }
+      setTransferCodeData(null);
+      setTransferModalOpen(false);
+      setTransferInput('');
+      setTransferPreview(null);
+      notifyRestored(data.profile);
+      showSaveFeedback(
+        `已继承「${data.profile.nickname}」的云端存档${data.hasActiveRun ? '（含进行中冒险）' : ''}`,
+        'mint',
+        4500
+      );
+    } catch {
+      setTransferError('网络连接失败，请稍后重试');
+    } finally {
+      setTransferRedeeming(false);
+    }
+  };
+
+  const handleExportSave = async () => {
+    if (!profile || exportingSave) return;
+    setExportingSave(true);
+    try {
+      const res = await apiFetch(`/api/profile/${profile.id}/export`);
+      if (!res.ok) {
+        const err = (await res.json().catch(() => null)) as { error?: string } | null;
+        showSaveFeedback(err?.error || `导出失败（HTTP ${res.status}）`, 'rose');
+        return;
+      }
+      const data = await res.json();
+      const safeNick = (profile.nickname || 'trainer')
+        .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
+        .trim()
+        .slice(0, 20) || 'trainer';
+      const d = new Date();
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `emerald-rogue-save-${safeNick}-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      // Delay revoke so iOS Safari / mobile browsers finish initiating the download stream
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      showSaveFeedback('已触发 JSON 备份下载（手机端换机推荐直接用引继码）', 'mint', 4200);
+    } catch {
+      showSaveFeedback('导出失败，请检查网络连接', 'rose');
+    } finally {
+      setExportingSave(false);
+    }
+  };
+
+  const handleSelectImportFile = async (file: File) => {
     try {
       const text = await file.text();
-      const parsed = JSON.parse(text);
+      const parsed = JSON.parse(text) as Record<string, unknown>;
+      const inc = parsed?.profile as Partial<PlayerProfile> | undefined;
+      if (!inc || typeof inc !== 'object' || typeof inc.id !== 'string' || typeof inc.nickname !== 'string') {
+        showSaveFeedback('文件内容不是有效的绿宝石肉鸽存档', 'rose');
+        return;
+      }
+      setPendingJsonImport({
+        rawPayload: parsed,
+        fileName: file.name,
+        nickname: inc.nickname,
+        profileId: inc.id,
+        hallOfFameCount: typeof inc.hallOfFameCount === 'number' ? inc.hallOfFameCount : 0,
+        money: typeof inc.money === 'number' ? inc.money : 0,
+        buildingSupplies: typeof inc.buildingSupplies === 'number' ? inc.buildingSupplies : 0,
+        speciesCount: Array.isArray(inc.safariSpeciesIds) ? inc.safariSpeciesIds.length : 0,
+        hasActiveRun: Boolean(parsed.activeRun && typeof parsed.activeRun === 'object'),
+        hasSignature: typeof parsed.signature === 'string' && parsed.signature.length === 64,
+        exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : undefined,
+      });
+    } catch {
+      showSaveFeedback('文件读取失败，请确认选择了正确的 .json 存档', 'rose');
+    }
+  };
+
+  const handleConfirmJsonImport = async () => {
+    if (!pendingJsonImport || jsonImporting) return;
+    setJsonImporting(true);
+    try {
       const res = await apiFetch('/api/profile/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(parsed),
+        body: JSON.stringify(pendingJsonImport.rawPayload),
       });
-      if (res.ok) {
-        const data = (await res.json()) as { profile: PlayerProfile; authToken?: string };
-        localStorage.setItem('rogue_profile_id', data.profile.id);
-        if (data.authToken) {
-          localStorage.setItem('rogue_profile_token', data.authToken);
-        }
-        onProfileUpdated(data.profile);
-        setImportMsg('导入成功');
-      } else {
-        setImportMsg('格式无效');
+      const data = (await res.json().catch(() => null)) as {
+        profile?: PlayerProfile;
+        authToken?: string;
+        verifiedSignature?: boolean;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.profile) {
+        showSaveFeedback(
+          data?.error || (res.status === 429 ? '导入操作过于频繁，请稍后再试' : `导入失败（HTTP ${res.status}）`),
+          'rose',
+          4500
+        );
+        return;
       }
+      const idChanged = data.profile.id !== pendingJsonImport.profileId;
+      localStorage.setItem('rogue_profile_id', data.profile.id);
+      if (data.authToken) {
+        localStorage.setItem('rogue_profile_token', data.authToken);
+      }
+      setPendingJsonImport(null);
+      notifyRestored(data.profile);
+      showSaveFeedback(
+        idChanged
+          ? `已恢复「${data.profile.nickname}」（跨设备已分配独立 ID，如需保留原榜单推荐用引继码）`
+          : `已成功恢复「${data.profile.nickname}」的本地存档`,
+        'mint',
+        4800
+      );
     } catch {
-      setImportMsg('读取失败');
+      showSaveFeedback('网络异常，导入失败', 'rose');
+    } finally {
+      setJsonImporting(false);
     }
-    setTimeout(() => setImportMsg(null), 2600);
   };
 
   const equippedCard = getCharacterCardById(profile?.equippedCardId ?? 'brendan');
@@ -1550,42 +1801,299 @@ export function ProfilePage({ health, profile, onGuestLogin, onProfileUpdated }:
         )}
       </section>
 
-      {/* Compact Cloud Save Action Bar */}
-      <section className="wf-panel p-2.5">
+      {/* Cloud Transfer Code (Plan B) & Offline JSON Backup Bar */}
+      <section className="wf-panel space-y-2.5 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-black text-[var(--wf-ink)]">
+            <Smartphone className="h-3.5 w-3.5 text-[#14998c]" />
+            <span>跨设备云端引继</span>
+          </div>
+          <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
+            换机继承原 ID、榜单与局内进度
+          </span>
+        </div>
+
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            disabled={!profile}
-            onClick={handleExportSave}
-            className="wf-btn wf-btn-slate h-9 gap-1.5 text-xs"
+            disabled={!profile || transferGenerating}
+            onClick={() => void handleGenerateTransferCode()}
+            className="wf-btn wf-btn-gold h-9 gap-1.5 text-xs"
           >
-            <Download className="h-3.5 w-3.5" />
-            导出存档
+            <KeyRound className="h-3.5 w-3.5" />
+            {transferGenerating ? '生成中…' : transferCodeData ? '换新引继码' : '生成引继码'}
           </button>
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => {
+              setTransferError(null);
+              setTransferPreview(null);
+              setTransferModalOpen(true);
+            }}
             className="wf-btn wf-btn-cyan h-9 gap-1.5 text-xs"
           >
-            <Upload className="h-3.5 w-3.5" />
-            导入恢复
+            <Smartphone className="h-3.5 w-3.5" />
+            输入引继码
           </button>
+        </div>
+
+        {/* Active Generated Transfer Code Strip */}
+        {transferCodeData && transferRemainSec > 0 && (
+          <div className="rounded-xl border border-[#f59e0b]/45 bg-[#f59e0b]/10 p-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold text-[#b45309] dark:text-[#fbbf24]">
+                  一次性引继码 · 剩余{' '}
+                  <span className="font-pixel-num">
+                    {Math.floor(transferRemainSec / 60)}:
+                    {String(transferRemainSec % 60).padStart(2, '0')}
+                  </span>
+                </div>
+                <div className="font-pixel-num mt-0.5 select-all text-lg font-black tracking-widest text-[var(--wf-ink)]">
+                  {transferCodeData.code}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => flashCopy('transfer-code', transferCodeData.code)}
+                className="wf-btn wf-btn-gold h-8 shrink-0 gap-1 px-3 text-[11px]"
+              >
+                {copiedKey === 'transfer-code' ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    已复制
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    复制
+                  </>
+                )}
+              </button>
+            </div>
+            <p className="mt-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+              在新设备「我的 → 输入引继码」填入即可继承。单次使用或 10 分钟后自动失效。
+            </p>
+          </div>
+        )}
+
+        {/* Secondary Compact Offline JSON Backup Row */}
+        <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">
+          <span className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">本地离线备份</span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={!profile || exportingSave}
+              onClick={() => void handleExportSave()}
+              className="wf-btn wf-btn-slate h-7 gap-1 !rounded-lg px-2.5 text-[10.5px]"
+            >
+              <Download className="h-3 w-3" />
+              {exportingSave ? '导出中…' : '导出 .json'}
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="wf-btn wf-btn-slate h-7 gap-1 !rounded-lg px-2.5 text-[10.5px]"
+            >
+              <Upload className="h-3 w-3" />
+              文件恢复
+            </button>
+          </div>
           <input
             ref={fileInputRef}
             type="file"
-            accept="application/json"
+            accept=".json,application/json,text/plain"
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];
-              if (f) void handleImportFile(f);
+              if (f) void handleSelectImportFile(f);
               e.target.value = '';
             }}
           />
         </div>
+
         {importMsg && (
-          <p className="mt-1.5 text-center text-[11px] font-black text-[#14998c]">{importMsg}</p>
+          <p
+            className={`text-center text-[11px] font-black ${
+              importMsg.tone === 'rose' ? 'text-[#e11d48]' : 'text-[#14998c]'
+            }`}
+          >
+            {importMsg.text}
+          </p>
         )}
       </section>
+
+      {/* Modal 1: Redeem Cloud Transfer Code */}
+      {transferModalOpen && (
+        <WfModal
+          variant="dialog"
+          title={
+            <>
+              <KeyRound className="h-4 w-4 text-[#14998c]" />
+              <span>输入云端引继码</span>
+            </>
+          }
+          subtitle="输入旧设备生成的 8 位引继码，无损继承完整账号"
+          onClose={() => {
+            if (!transferRedeeming) setTransferModalOpen(false);
+          }}
+          closeDisabled={transferRedeeming}
+        >
+          <div className="space-y-3">
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={transferInput}
+                onChange={(e) => {
+                  setTransferInput(e.target.value.toUpperCase());
+                  setTransferPreview(null);
+                  setTransferError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && transferInput.trim()) {
+                    void handleLookupTransferCode();
+                  }
+                }}
+                placeholder="例如 ER-8K4P-9M2X"
+                maxLength={16}
+                autoFocus
+                className="font-pixel-num h-9 min-w-0 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-sm font-black tracking-wider text-[var(--wf-ink)] uppercase placeholder:font-sans placeholder:text-xs placeholder:tracking-normal placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/40"
+              />
+              <button
+                type="button"
+                disabled={!transferInput.trim() || transferLookupBusy || transferRedeeming}
+                onClick={() => void handleLookupTransferCode()}
+                className="wf-btn wf-btn-cyan h-9 shrink-0 px-3 text-xs"
+              >
+                {transferLookupBusy ? '核验中…' : '核验'}
+              </button>
+            </div>
+
+            {transferError && (
+              <div className="flex items-start gap-1.5 rounded-lg border border-[#e11d48]/35 bg-[#e11d48]/10 px-2.5 py-2 text-[11px] font-bold text-[#e11d48]">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{transferError}</span>
+              </div>
+            )}
+
+            {transferPreview && (
+              <div className="space-y-2.5 rounded-xl border border-[#1fc3b3]/50 bg-[#1fc3b3]/8 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-black text-[var(--wf-ink)]">
+                    {transferPreview.nickname}
+                  </span>
+                  <span className="font-pixel-num rounded bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                    {transferPreview.profileId}
+                  </span>
+                </div>
+                <div className="font-pixel-num grid grid-cols-2 gap-1.5 text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                  <span>殿堂通关：{transferPreview.hallOfFameCount} 次</span>
+                  <span>图鉴收录：{transferPreview.speciesCount} 只</span>
+                  <span>金币：₽ {transferPreview.money.toLocaleString()}</span>
+                  <span>建材：◈ {transferPreview.buildingSupplies}</span>
+                </div>
+                {transferPreview.hasActiveRun && (
+                  <div className="rounded-lg bg-[#f59e0b]/15 px-2 py-1 text-[10.5px] font-black text-[#b45309] dark:text-[#fbbf24]">
+                    包含进行中冒险（第 {transferPreview.activeRunStage} 关），继承后将直接续战
+                  </div>
+                )}
+                <p className="text-[10.5px] font-bold leading-relaxed text-[var(--wf-ink-muted)]">
+                  确认后本设备将切换至该云端存档（与旧设备共享同一账号 ID，完整保留个人榜单与名人堂）。
+                </p>
+                <button
+                  type="button"
+                  disabled={transferRedeeming}
+                  onClick={() => void handleConfirmTransferRedeem()}
+                  className="wf-btn wf-btn-gold h-9 w-full text-xs"
+                >
+                  {transferRedeeming ? '正在继承存档…' : `确认继承「${transferPreview.nickname}」`}
+                </button>
+              </div>
+            )}
+          </div>
+        </WfModal>
+      )}
+
+      {/* Modal 2: Confirm Local JSON File Import */}
+      {pendingJsonImport && (
+        <WfModal
+          variant="dialog"
+          title={
+            <>
+              <Upload className="h-4 w-4 text-[#14998c]" />
+              <span>确认恢复本地存档</span>
+            </>
+          }
+          subtitle={pendingJsonImport.fileName}
+          onClose={() => {
+            if (!jsonImporting) setPendingJsonImport(null);
+          }}
+          closeDisabled={jsonImporting}
+        >
+          <div className="space-y-3">
+            <div className="space-y-2 rounded-xl border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-black text-[var(--wf-ink)]">
+                  {pendingJsonImport.nickname}
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[9.5px] font-black ${
+                    pendingJsonImport.hasSignature
+                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                      : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                  }`}
+                >
+                  {pendingJsonImport.hasSignature ? '官方签名存档' : '旧版无签名存档'}
+                </span>
+              </div>
+              <div className="font-pixel-num grid grid-cols-2 gap-1.5 text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                <span>殿堂通关：{pendingJsonImport.hallOfFameCount} 次</span>
+                <span>图鉴收录：{pendingJsonImport.speciesCount} 只</span>
+                <span>金币：₽ {pendingJsonImport.money.toLocaleString()}</span>
+                <span>建材：◈ {pendingJsonImport.buildingSupplies}</span>
+              </div>
+              {pendingJsonImport.exportedAt && (
+                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                  备份时间：{new Date(pendingJsonImport.exportedAt).toLocaleString()}
+                </div>
+              )}
+              {pendingJsonImport.hasActiveRun && (
+                <div className="text-[10.5px] font-bold text-[#14998c]">
+                  {pendingJsonImport.hasSignature
+                    ? '包含局内冒险进度，恢复后将立即同步'
+                    : '旧版无签名存档仅恢复城镇与盒子，不恢复局内进度'}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-start gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-2 text-[10.5px] font-bold text-amber-800 dark:text-amber-200">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                恢复后本设备当前显示的存档将被替换。如仅需换机保留同一账号与榜单，建议优先使用「生成引继码」。
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={jsonImporting}
+                onClick={() => setPendingJsonImport(null)}
+                className="wf-btn wf-btn-slate h-9 text-xs"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={jsonImporting}
+                onClick={() => void handleConfirmJsonImport()}
+                className="wf-btn wf-btn-gold h-9 text-xs"
+              >
+                {jsonImporting ? '正在恢复…' : '确认恢复'}
+              </button>
+            </div>
+          </div>
+        </WfModal>
+      )}
       </div>
     </div>
   );
