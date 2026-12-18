@@ -3598,8 +3598,8 @@ export function AdventureMapPage({
                   </div>
                   <p className="mt-0.5 truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
                     {generationsUnlocked
-                      ? `${effectiveGen.speciesCount} 种生态 · 地区馆主/劲敌/反派联动 · 已制霸 ${clearedGenCount}/9`
-                      : `${effectiveGen.speciesCount} 种跨世代精选 · 首通名人堂解锁 Gen 1~9`}
+                      ? `${effectiveGen.speciesCount} 种生态 · 已制霸 ${clearedGenCount}/9`
+                      : `${effectiveGen.speciesCount} 种生态 · 首通名人堂解锁 Gen 1~9`}
                   </p>
                 </div>
               </div>
@@ -3704,12 +3704,36 @@ export function AdventureMapPage({
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Sparkles className="h-4 w-4 shrink-0 text-[#0284c7]" />
+                      <Sparkles className="h-4 w-4 shrink-0 text-[#ec4899]" />
                       <div className="min-w-0">
-                        <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">冒险世代</div>
-                        <div className="truncate font-black text-[#0284c7]">
-                          {effectiveGen.badgeZh} · {effectiveGen.nameZh}
-                        </div>
+                        <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">对战机制</div>
+                        {(() => {
+                          if (!frontierBuilt || unlockedGimmicks.length === 0) {
+                            return (
+                              <div className="truncate font-black text-[var(--wf-ink-muted)]">
+                                挑战前沿解锁
+                              </div>
+                            );
+                          }
+                          const activeGimmickNames = FRONTIER_PEDESTALS_CATALOG.filter(
+                            (p) =>
+                              unlockedGimmicks.includes(p.id) &&
+                              (launchConfig.enabledGimmicks ?? []).includes(p.id)
+                          ).map((p) => p.nameZh);
+                          return (
+                            <div
+                              className={`truncate font-black ${
+                                activeGimmickNames.length > 0
+                                  ? 'text-[#ec4899]'
+                                  : 'text-[var(--wf-ink-muted)]'
+                              }`}
+                            >
+                              {activeGimmickNames.length > 0
+                                ? activeGimmickNames.join('·')
+                                : '未开启'}
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -3741,6 +3765,11 @@ export function AdventureMapPage({
                     {launchConfig.evGain !== false && (
                       <span className="rounded-full bg-[#0284c7]/15 px-2 py-0.5 text-[10px] font-black text-[#0284c7]">
                         性格EV
+                      </span>
+                    )}
+                    {hardDiffUnlocked && launchConfig.seed.trim() && (
+                      <span className="font-pixel-num rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[10px] font-black text-[#0f766e]">
+                        种子 {launchConfig.seed.trim()}
                       </span>
                     )}
                     {labDexRulesUnlocked && launchConfig.overLevel && (
@@ -4247,29 +4276,7 @@ export function AdventureMapPage({
                     )}
                   </div>
 
-                  {/* 5. Generation Mode Shortcut (Replaced old 37-variant tag cloud with clean 10-Gen modal) */}
-                  <div className="border-t border-[var(--wf-border-card)] pt-2.5">
-                    <div className="flex items-center justify-between gap-2 text-[11px]">
-                      <span className="inline-flex min-w-0 items-center gap-1.5 font-black text-[#0284c7]">
-                        {!generationsUnlocked && <Lock className="h-3 w-3 shrink-0" />}
-                        <span className="truncate">
-                          冒险世代：{effectiveGen.badgeZh} · {effectiveGen.nameZh}
-                        </span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRulesDrawerOpen(false);
-                          setGenModalOpen(true);
-                        }}
-                        className="wf-btn wf-btn-cyan shrink-0 !rounded-lg px-2.5 py-0.5 text-[10px]"
-                      >
-                        {generationsUnlocked ? `切换 (${clearedGenCount}/9)` : '首通解锁'}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* 6. Battle Gimmicks (Decision #3: Hub Charms & Curses removed; in-run only!) */}
+                  {/* 5. Battle Gimmicks (Decision #3: Hub Charms & Curses removed; in-run only!) */}
                   <div className="border-t border-[var(--wf-border-card)] pt-2.5">
                     {frontierBuilt ? (
                       <div className="flex flex-col gap-2">
