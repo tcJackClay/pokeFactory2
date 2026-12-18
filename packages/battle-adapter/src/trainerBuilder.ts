@@ -1,10 +1,13 @@
 import { Dex, type Species } from '@pkmn/dex';
+import { Dex as SimDex } from '@pkmn/sim';
 import {
   getPokedexVariantByKey,
+  getSpeciesCompetitiveSets,
   getSpeciesZh,
   getTypeZh,
   resolveLocalTrainerSpriteKey,
   TRAINERS,
+  type CompactCompetitiveSet,
 } from '@rogue/assets';
 import type {
   DifficultyPreset,
@@ -32,7 +35,9 @@ const BOSS_TACTICAL_ITEMS = [
   'Lum Berry',
   'Expert Belt',
   'Rocky Helmet',
-  'Choice Scarf',
+  'Heavy-Duty Boots',
+  'Weakness Policy',
+  'Air Balloon',
 ];
 
 const DOUBLES_SYNERGY_ITEMS = [
@@ -43,8 +48,254 @@ const DOUBLES_SYNERGY_ITEMS = [
   'Life Orb',
   'Rocky Helmet',
   'Safety Goggles',
-  'Assault Vest',
+  'Clear Amulet',
+  'Covert Cloak',
 ];
+
+const CHOICE_ITEMS = new Set(['Choice Band', 'Choice Specs', 'Choice Scarf']);
+
+/**
+ * Species/form-bound signature held items that should take priority on enemy trainers
+ * (mirrors authentic Showdown/Smogon & Emerald Rogue competitive presets).
+ */
+const SPECIES_SIGNATURE_HELD_ITEMS: Readonly<Record<string, string>> = {
+  pikachu: 'Light Ball',
+  cubone: 'Thick Club',
+  marowak: 'Thick Club',
+  marowakalola: 'Thick Club',
+  farfetchd: 'Leek',
+  farfetchdgalar: 'Leek',
+  sirfetchd: 'Leek',
+  latios: 'Soul Dew',
+  latias: 'Soul Dew',
+  zacian: 'Rusted Sword',
+  zamazenta: 'Rusted Shield',
+  giratinaorigin: 'Griseous Core',
+  dialgaorigin: 'Adamant Crystal',
+  palkiaorigin: 'Lustrous Globe',
+  ogerponwellspring: 'Wellspring Mask',
+  ogerponhearthflame: 'Hearthflame Mask',
+  ogerponcornerstone: 'Cornerstone Mask',
+};
+
+interface TrainerHeldItemScratch {
+  hasLeftovers: boolean;
+  hasShellBell: boolean;
+  hasBlackSludge: boolean;
+  hasChoiceItem: boolean;
+  hasFocusSash: boolean;
+}
+
+function createHeldItemScratch(): TrainerHeldItemScratch {
+  return {
+    hasLeftovers: false,
+    hasShellBell: false,
+    hasBlackSludge: false,
+    hasChoiceItem: false,
+    hasFocusSash: false,
+  };
+}
+
+/**
+ * Authentic GBA Emerald Rogue 2.0 `UseCompetitiveMoveset` difficulty & stage curve
+ * (mirrors src/rogue_trainers.c:2980-3086).
+ */
+export function shouldUseCompetitiveSet(opts: {
+  difficulty: DifficultyPreset;
+  stage: number;
+  isKeyTrainer: boolean;
+  monIndex: number;
+  totalMonCount: number;
+  isToughRoute?: boolean;
+  isBattleSim?: boolean;
+}): boolean {
+  if (opts.isBattleSim) return true;
+  const { difficulty, stage, isKeyTrainer, monIndex, totalMonCount, isToughRoute } = opts;
+  const isFirst = monIndex === 0;
+  const isLast = monIndex === totalMonCount - 1;
+
+  if (difficulty === 'BRUTAL') return true;
+
+  // Authentic GBA: TOUGH route trainers get competitive sets on Lead & Ace (stage >= 1, or stage >= 0 on HARD)
+  if (isToughRoute && (isFirst || isLast) && (stage >= 1 || difficulty === 'HARD')) {
+    return true;
+  }
+
+  if (difficulty === 'HARD') {
+    if (!isKeyTrainer) return false;
+    if (stage >= 4) return true;
+    if (stage >= 1) return isFirst || isLast;
+    return isLast;
+  }
+
+  if (difficulty === 'AVERAGE') {
+    if (stage === 0) return false;
+    if (!isKeyTrainer) return false;
+    if (stage >= 4) return true;
+    if (stage >= 3) return !isFirst;
+    if (stage >= 2) return isFirst || isLast;
+    return isLast;
+  }
+
+  // EASY
+  if (stage === 0) return false;
+  if (!isKeyTrainer) return false;
+  if (stage >= 6) return true;
+  if (stage >= 4) return !isFirst;
+  if (stage >= 2) return isFirst || isLast;
+  return isLast;
+}
+
+function shouldUseValidTeraType(difficulty: DifficultyPreset, stage: number, isKeyTrainer: boolean): boolean {
+  if (difficulty === 'BRUTAL') return true;
+  if (difficulty === 'HARD') return isKeyTrainer ? stage >= 1 : stage >= 4;
+  if (difficulty === 'AVERAGE') return isKeyTrainer && stage >= 4;
+  return false;
+}
+
+/**
+ * Authentic GBA per-team held-item deduplication & anti-self-sabotage sanitization
+ * (mirrors src/rogue_trainers.c:3252-3363).
+ */
+function finalizeTrainerHeldItem(
+  sp: Species,
+  rawItem: string | undefined,
+  moves: string[] | undefined,
+  doubles: boolean,
+  scratch: TrainerHeldItemScratch,
+  rng: () => number
+): string {
+  const sigItem = SPECIES_SIGNATURE_HELD_ITEMS[sp.id];
+  let item = sigItem || rawItem || '';
+
+  const moveObjs = (moves ?? []).map((id) => SimDex.moves.get(id)).filter((m) => m.exists);
+  const statusCount = moveObjs.filter((m) => m.category === 'Status').length;
+  const fallbackBerry = () => (rng() < 0.5 ? 'Sitrus Berry' : 'Lum Berry');
+
+  // Guard against anti-synergy items
+  if (item === 'Assault Vest' && statusCount > 0) {
+    item = fallbackBerry();
+  }
+  if (CHOICE_ITEMS.has(item) && statusCount >= 2) {
+    item = 'Life Orb';
+  }
+  if (item === 'Eviolite' && (!sp.evos || sp.evos.length === 0)) {
+    item = 'Leftovers';
+  }
+  if (item === 'Black Sludge' && !sp.types.includes('Poison')) {
+    item = 'Leftovers';
+  }
+
+  // Authentic GBA per-team deduplication (rogue_trainers.c:3253-3345)
+  if (item === 'Leftovers' && scratch.hasLeftovers) {
+    item = 'Shell Bell';
+  }
+  if (item === 'Black Sludge' && scratch.hasBlackSludge) {
+    item = 'Shell Bell';
+  }
+  if (item === 'Shell Bell' && scratch.hasShellBell) {
+    item = fallbackBerry();
+  }
+  if (CHOICE_ITEMS.has(item) && scratch.hasChoiceItem) {
+    if (item === 'Choice Band') item = 'Muscle Band';
+    else if (item === 'Choice Specs') item = 'Wise Glasses';
+    else item = 'Expert Belt';
+  }
+  if (item === 'Focus Sash' && scratch.hasFocusSash) {
+    item = fallbackBerry();
+  }
+
+  // Fallback when preset lacked a valid item
+  if (!item || !SimDex.items.get(item).exists) {
+    const fallbackPool = doubles ? DOUBLES_SYNERGY_ITEMS : BOSS_TACTICAL_ITEMS;
+    const isNfe = Boolean(sp.evos && sp.evos.length > 0);
+    if (isNfe && rng() < 0.65) {
+      item = 'Eviolite';
+    } else {
+      const candidate = pickFrom(fallbackPool, rng);
+      item = candidate === 'Leftovers' && scratch.hasLeftovers ? fallbackBerry() : candidate;
+    }
+  }
+
+  if (item === 'Leftovers') scratch.hasLeftovers = true;
+  else if (item === 'Shell Bell') scratch.hasShellBell = true;
+  else if (item === 'Black Sludge') scratch.hasBlackSludge = true;
+  else if (CHOICE_ITEMS.has(item)) scratch.hasChoiceItem = true;
+  else if (item === 'Focus Sash') scratch.hasFocusSash = true;
+
+  return item;
+}
+
+/**
+ * Selects a Showdown/Smogon competitive build (moves, held item, ability, nature, teraType)
+ * for an enemy or rental Pokémon, obeying GBA difficulty/stage rules & per-team item dedup.
+ */
+export function buildTrainerMonWithCompetitiveSet(opts: {
+  sp: Species;
+  level: number;
+  difficulty: DifficultyPreset;
+  stage: number;
+  isKeyTrainer: boolean;
+  monIndex: number;
+  totalMonCount: number;
+  doubles: boolean;
+  isToughRoute?: boolean;
+  isBattleSim?: boolean;
+  fixedIv: number;
+  shiny?: boolean;
+  pokeball?: PokeballId;
+  scratch: TrainerHeldItemScratch;
+  rng: () => number;
+}): RogueMonInstance {
+  const { sp, level, difficulty, stage, isKeyTrainer, monIndex, totalMonCount, doubles, isToughRoute, isBattleSim, fixedIv, shiny, pokeball, scratch, rng } = opts;
+
+  const useComp = shouldUseCompetitiveSet({
+    difficulty,
+    stage,
+    isKeyTrainer,
+    monIndex,
+    totalMonCount,
+    isToughRoute,
+    isBattleSim,
+  });
+
+  let chosenSet: CompactCompetitiveSet | undefined;
+  if (useComp) {
+    const sets = getSpeciesCompetitiveSets(sp.id, doubles ? 'd' : 's');
+    if (sets.length > 0) {
+      chosenSet = pickFrom(sets, rng);
+    }
+  }
+
+  const useValidNature = isBattleSim || shouldUseValidNature(difficulty, stage, isKeyTrainer);
+  const useValidTera = isBattleSim || shouldUseValidTeraType(difficulty, stage, isKeyTrainer);
+
+  // On EASY (outside Battle Sim), keep ability random and avoid overly punishing stall-heavy sets
+  const customMoves = useComp && chosenSet ? [...chosenSet.m] : undefined;
+  const ability = useComp && (isBattleSim || difficulty !== 'EASY') ? chosenSet?.a : undefined;
+  const nature = useValidNature
+    ? chosenSet?.n ?? pickOptimalNatureForSpecies(sp, rng)
+    : undefined;
+  const teraType = useValidTera ? chosenSet?.t : undefined;
+
+  const item = useComp
+    ? finalizeTrainerHeldItem(sp, chosenSet?.i, customMoves, doubles, scratch, rng)
+    : '';
+
+  return createRogueMon({
+    speciesId: sp.id,
+    level,
+    item,
+    ability,
+    nature,
+    customMoves,
+    teraType,
+    fixedIv,
+    shiny,
+    pokeball,
+    rng,
+  });
+}
 
 /**
  * Authentic Emerald Rogue 2.0 Fixed IV curve by difficulty & stage
@@ -1048,7 +1299,6 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
   const rng = createEncounterRng(params.seed);
   const variant = getPokedexVariantByKey(params.pokedexVariant);
   const difficulty: DifficultyPreset = params.difficulty ?? 'AVERAGE';
-  const itemPool = params.doubles ? DOUBLES_SYNERGY_ITEMS : BOSS_TACTICAL_ITEMS;
 
   if (params.roomType === 'TEAM_HIDEOUT') {
     const teamMeta = getEvilTeamById(params.evilTeamId);
@@ -1087,7 +1337,6 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       stage: params.stage,
       isKeyTrainer: isKeyFight,
     });
-    const useValidNature = shouldUseValidNature(difficulty, params.stage, isKeyFight);
     // Authentic GBA: Grunts use TOUGH route pacing, Admins/Leaders sit closer to level cap
     const baseLvl = Math.max(
       6,
@@ -1095,20 +1344,23 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
         (isLeaderFight ? -1 : isAdminFight ? -2 : -2) +
         params.diffBonus
     );
+    const hideoutScratch = createHeldItemScratch();
     const enemyTeam = speciesList.map((sp, idx) => {
       const isAce = idx === speciesList.length - 1;
-      const shouldHold =
-        (isLeaderFight && (difficulty === 'BRUTAL' || isAce || params.stage >= 8)) ||
-        (isAdminFight && (difficulty === 'BRUTAL' || isAce)) ||
-        (!isKeyFight && difficulty === 'BRUTAL' && isAce);
       const aceShiny = isKeyFight && isAce && rng() < 0.2;
-      return createRogueMon({
-        speciesId: sp.id,
+      return buildTrainerMonWithCompetitiveSet({
+        sp,
         level: Math.min(params.levelCap, baseLvl + (isAce ? (isLeaderFight ? 2 : 1) : 0)),
-        item: shouldHold ? pickFrom(itemPool, rng) : '',
-        nature: useValidNature ? pickOptimalNatureForSpecies(sp, rng) : undefined,
+        difficulty,
+        stage: params.stage,
+        isKeyTrainer: isKeyFight,
+        monIndex: idx,
+        totalMonCount: speciesList.length,
+        doubles: params.doubles,
+        isToughRoute: !isKeyFight,
         fixedIv,
         shiny: aceShiny,
+        scratch: hideoutScratch,
         rng,
       });
     });
@@ -1165,14 +1417,22 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       subType: params.subType,
       diffBonus: params.diffBonus,
     });
+    const routeScratch = createHeldItemScratch();
+    const isToughRoute = params.subType === 'TOUGH';
     const enemyTeam = speciesList.map((sp, idx) => {
       const isAce = idx === speciesList.length - 1;
-      const shouldHold = difficulty === 'BRUTAL' && isAce;
-      return createRogueMon({
-        speciesId: sp.id,
+      return buildTrainerMonWithCompetitiveSet({
+        sp,
         level: Math.min(100, baseLvl + (isAce ? 1 : 0)),
-        item: shouldHold ? pickFrom(itemPool, rng) : '',
+        difficulty,
+        stage: params.stage,
+        isKeyTrainer: false,
+        monIndex: idx,
+        totalMonCount: speciesList.length,
+        doubles: params.doubles,
+        isToughRoute,
         fixedIv,
+        scratch: routeScratch,
         rng,
       });
     });
@@ -1244,21 +1504,24 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       stage: params.stage,
       isKeyTrainer: true,
     });
-    const useValidNature = shouldUseValidNature(difficulty, params.stage, true);
     const rivalSpecialty = speciesList[speciesList.length - 1]?.types[0];
     const rivalBallId = getAuthenticTrainerPokeballId(rivalSpecialty);
+    const rivalScratch = createHeldItemScratch();
     const enemyTeam = speciesList.map((sp, idx) => {
       const isAce = idx === speciesList.length - 1;
-      const shouldHold =
-        isFinalBossRival || difficulty === 'BRUTAL' || (params.stage >= 3 && isAce) || params.stage >= 8;
-      return createRogueMon({
-        speciesId: sp.id,
+      return buildTrainerMonWithCompetitiveSet({
+        sp,
         level: Math.min(100, baseLvl + (isAce ? 2 : 0)),
-        item: shouldHold ? pickFrom(itemPool, rng) : '',
-        nature: useValidNature ? pickOptimalNatureForSpecies(sp, rng) : undefined,
+        difficulty,
+        stage: isFinalBossRival ? 13 : params.stage,
+        isKeyTrainer: true,
+        monIndex: idx,
+        totalMonCount: speciesList.length,
+        doubles: params.doubles,
         fixedIv,
         shiny: Boolean(params.rivalHasShiny && isAce),
         pokeball: rivalBallId,
+        scratch: rivalScratch,
         rng,
       });
     });
@@ -1298,13 +1561,20 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       rng,
     });
     const simLevel = Math.min(100, Math.max(25, params.levelCap));
-    const enemyTeam = speciesList.map((sp) =>
-      createRogueMon({
-        speciesId: sp.id,
+    const simScratch = createHeldItemScratch();
+    const enemyTeam = speciesList.map((sp, idx) =>
+      buildTrainerMonWithCompetitiveSet({
+        sp,
         level: simLevel,
-        item: pickFrom(itemPool, rng),
-        nature: pickOptimalNatureForSpecies(sp, rng),
+        difficulty,
+        stage: simTierStage,
+        isKeyTrainer: true,
+        monIndex: idx,
+        totalMonCount: speciesList.length,
+        doubles: params.doubles,
+        isBattleSim: true,
         fixedIv: 31, // Authentic BATTLE_SIM fixedIV = 31 (rogue_trainers.c:1683-1686)
+        scratch: simScratch,
         rng,
       })
     );
@@ -1395,27 +1665,26 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
     stage: params.stage,
     isKeyTrainer: true,
   });
-  const useValidNature = shouldUseValidNature(difficulty, params.stage, true);
   const resolvedSpecialty = specialtyType ?? speciesList[speciesList.length - 1]?.types[0];
   const bossBallId = getAuthenticTrainerPokeballId(resolvedSpecialty);
   const bossBallSlug = getAuthenticTrainerPokeballSlug(resolvedSpecialty);
   const bossAceShiny = rng() < 0.2;
+  const bossScratch = createHeldItemScratch();
   const enemyTeam = speciesList.map((sp, idx) => {
     const isAce = idx === speciesList.length - 1;
-    const shouldHoldItem =
-      difficulty === 'BRUTAL' ||
-      (difficulty === 'HARD' && (params.stage >= 5 || (params.stage >= 2 && isAce))) ||
-      params.stage >= 8 ||
-      (params.stage >= 3 && isAce);
-    const heldItem = shouldHoldItem ? pickFrom(itemPool, rng) : '';
-    return createRogueMon({
-      speciesId: sp.id,
+    return buildTrainerMonWithCompetitiveSet({
+      sp,
       level: Math.min(100, baseBossLevel + (isAce ? 2 : 0)),
-      item: heldItem,
-      nature: useValidNature ? pickOptimalNatureForSpecies(sp, rng) : undefined,
+      difficulty,
+      stage: params.stage,
+      isKeyTrainer: true,
+      monIndex: idx,
+      totalMonCount: speciesList.length,
+      doubles: params.doubles,
       fixedIv,
       shiny: Boolean(isAce && bossAceShiny),
       pokeball: bossBallId,
+      scratch: bossScratch,
       rng,
     });
   });
@@ -1461,13 +1730,20 @@ export function generateRentalParty(
     rng,
   });
   const simLevel = Math.min(100, Math.max(25, level));
-  return speciesList.map((sp) =>
-    createRogueMon({
-      speciesId: sp.id,
+  const rentalScratch = createHeldItemScratch();
+  return speciesList.map((sp, idx) =>
+    buildTrainerMonWithCompetitiveSet({
+      sp,
       level: simLevel,
-      item: pickFrom(BOSS_TACTICAL_ITEMS, rng),
-      nature: pickOptimalNatureForSpecies(sp, rng),
+      difficulty: 'BRUTAL',
+      stage: simTierStage,
+      isKeyTrainer: true,
+      monIndex: idx,
+      totalMonCount: speciesList.length,
+      doubles: false,
+      isBattleSim: true,
       fixedIv: 31,
+      scratch: rentalScratch,
       rng,
     })
   );

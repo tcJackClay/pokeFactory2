@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
 import {
+  COMPETITIVE_SETS,
   getMoveZh,
   getPokemonSpriteUrls,
+  getSpeciesCompetitiveSets,
   getSpeciesZh,
   normalizeShowdownSpriteId,
   POKEDEX_VARIANTS,
@@ -43,6 +45,7 @@ import {
   pickEvilTeamForSeed,
   refreshPendingEvolutions,
   RogueBattleSession,
+  shouldUseCompetitiveSet,
   syncHeldItemFormOnMon,
   syncKeldeoResoluteForm,
 } from '../packages/battle-adapter/src/index.js';
@@ -3532,6 +3535,115 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     keldeo.moves.splice(0, 1);
     syncKeldeoResoluteForm(keldeo);
     assert.equal(keldeo.speciesId, 'keldeo', 'Keldeo forgetting Secret Sword must revert to Ordinary Forme');
+  });
+
+  test('Showdown Competitive Sets Pool, Enemy Held-Item Deduplication & Authentic Rival Schedule', () => {
+    // 1. Competitive sets coverage & sanity
+    const speciesCount = Object.keys(COMPETITIVE_SETS).length;
+    assert.ok(speciesCount >= 1200, `Expected >= 1200 species in COMPETITIVE_SETS, got ${speciesCount}`);
+    const doublesSpecies = Object.values(COMPETITIVE_SETS).filter((arr) => arr.some((s) => s.f === 'd')).length;
+    assert.ok(doublesSpecies >= 500, `Expected >= 500 species with Doubles sets, got ${doublesSpecies}`);
+    const uniqueItems = new Set<string>();
+    for (const arr of Object.values(COMPETITIVE_SETS)) {
+      for (const s of arr) {
+        if (s.i) uniqueItems.add(s.i);
+        assert.ok(s.m.length >= 2 && s.m.length <= 4, 'Every competitive set must have 2-4 validated moves');
+      }
+    }
+    assert.ok(uniqueItems.size >= 90, `Expected >= 90 unique Showdown held items, got ${uniqueItems.size}`);
+    assert.ok(getSpeciesCompetitiveSets('garchomp', 's').length >= 1);
+    assert.ok(getSpeciesCompetitiveSets('incineroar', 'd').some((s) => s.f === 'd'));
+
+    // 2. Authentic GBA UseCompetitiveMoveset curve
+    assert.equal(shouldUseCompetitiveSet({ difficulty: 'AVERAGE', stage: 0, isKeyTrainer: true, monIndex: 2, totalMonCount: 3 }), false);
+    assert.equal(shouldUseCompetitiveSet({ difficulty: 'AVERAGE', stage: 1, isKeyTrainer: true, monIndex: 2, totalMonCount: 3 }), true);
+    assert.equal(shouldUseCompetitiveSet({ difficulty: 'AVERAGE', stage: 1, isKeyTrainer: true, monIndex: 0, totalMonCount: 3 }), false);
+    assert.equal(shouldUseCompetitiveSet({ difficulty: 'AVERAGE', stage: 4, isKeyTrainer: true, monIndex: 0, totalMonCount: 5 }), true);
+    assert.equal(shouldUseCompetitiveSet({ difficulty: 'HARD', stage: 0, isKeyTrainer: true, monIndex: 3, totalMonCount: 4 }), true);
+    assert.equal(shouldUseCompetitiveSet({ difficulty: 'HARD', stage: 1, isKeyTrainer: true, monIndex: 0, totalMonCount: 5 }), true);
+    assert.equal(shouldUseCompetitiveSet({ difficulty: 'BRUTAL', stage: 0, isKeyTrainer: false, monIndex: 0, totalMonCount: 2 }), true);
+    assert.equal(shouldUseCompetitiveSet({ difficulty: 'AVERAGE', stage: 2, isKeyTrainer: false, monIndex: 0, totalMonCount: 3, isToughRoute: true }), true);
+    assert.equal(shouldUseCompetitiveSet({ difficulty: 'AVERAGE', stage: 2, isKeyTrainer: false, monIndex: 1, totalMonCount: 3, isToughRoute: true }), false);
+
+    // 3. Per-team item dedup & anti-self-sabotage across Boss, Rival (HARD) & TOUGH Route teams
+    const CHOICE = new Set(['Choice Band', 'Choice Specs', 'Choice Scarf']);
+    for (let i = 0; i < 20; i++) {
+      const boss = generateTrainerEncounter({
+        seed: `COMP-BOSS-${i}`,
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+        stage: 6 + (i % 6),
+        levelCap: 75,
+        diffBonus: 0,
+        difficulty: i % 2 === 0 ? 'BRUTAL' : 'HARD',
+        roomType: 'BOSS',
+        doubles: i % 3 === 0,
+      });
+      let leftoversCount = 0;
+      let choiceCount = 0;
+      let sashCount = 0;
+      for (const mon of boss.enemyTeam) {
+        assert.ok(Boolean(mon.item), `High-stage HARD/BRUTAL boss mon ${mon.speciesId} must hold an item`);
+        if (mon.item === 'Leftovers') leftoversCount++;
+        if (CHOICE.has(mon.item)) choiceCount++;
+        if (mon.item === 'Focus Sash') sashCount++;
+        const statusCount = mon.moves.filter((m) => m.category === 'Status').length;
+        if (mon.item === 'Assault Vest') {
+          assert.equal(statusCount, 0, `Assault Vest mon ${mon.speciesId} must have 0 Status moves`);
+        }
+        if (CHOICE.has(mon.item)) {
+          assert.ok(statusCount < 2, `Choice item mon ${mon.speciesId} must have < 2 Status moves`);
+        }
+      }
+      assert.ok(leftoversCount <= 1, `Team must have <= 1 Leftovers, got ${leftoversCount}`);
+      assert.ok(choiceCount <= 1, `Team must have <= 1 Choice item, got ${choiceCount}`);
+      assert.ok(sashCount <= 1, `Team must have <= 1 Focus Sash, got ${sashCount}`);
+    }
+
+    // HARD Rival at stage 1 gets items on Lead & Ace; TOUGH route trainer at stage 2 gets items on Lead & Ace
+    const hardRival = generateTrainerEncounter({
+      seed: 'HARD-RIVAL-S1',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      stage: 1,
+      levelCap: 25,
+      diffBonus: 0,
+      difficulty: 'HARD',
+      roomType: 'RIVAL',
+      doubles: false,
+    });
+    assert.ok(Boolean(hardRival.enemyTeam[0]?.item), 'HARD Rival stage 1 lead must hold an item');
+    assert.ok(Boolean(hardRival.enemyTeam[hardRival.enemyTeam.length - 1]?.item), 'HARD Rival stage 1 ace must hold an item');
+
+    const toughRoute = generateTrainerEncounter({
+      seed: 'TOUGH-ROUTE-S2',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      stage: 2,
+      levelCap: 35,
+      subType: 'TOUGH',
+      diffBonus: 0,
+      difficulty: 'AVERAGE',
+      roomType: 'ROUTE_TRAINER',
+      doubles: false,
+    });
+    assert.ok(Boolean(toughRoute.enemyTeam[0]?.item), 'TOUGH route trainer lead must hold an item');
+    assert.ok(Boolean(toughRoute.enemyTeam[toughRoute.enemyTeam.length - 1]?.item), 'TOUGH route trainer ace must hold an item');
+
+    // 4. Authentic GBA Rival Schedule strictly yields 3 or 4 encounters in stages 0..8
+    let threeCount = 0;
+    let fourCount = 0;
+    for (let i = 0; i < 80; i++) {
+      const plan = createRunTrainerPlan({
+        seed: `RIVAL-SCHED-${i}`,
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+        starterSpeciesId: 'torchic',
+      });
+      assert.ok(
+        plan.rivalEncounterStages.length === 3 || plan.rivalEncounterStages.length === 4,
+        `Rival schedule must have 3 or 4 stages, got ${JSON.stringify(plan.rivalEncounterStages)}`
+      );
+      if (plan.rivalEncounterStages.length === 3) threeCount++;
+      else fourCount++;
+    }
+    assert.ok(threeCount > 35 && fourCount > 5, `Expected ~75%/25% split of 3 vs 4 rival stages, got ${threeCount}/${fourCount}`);
   });
 
   test('Leaderboard & Hall of Fame persist run seed and filter personal board by profileId & difficulty', () => {

@@ -266,6 +266,11 @@ function equipEnemyGimmickGear(
   if (gm.length === 0 || team.length === 0) return;
   let megaGiven = false;
   if (gm.includes('mega')) {
+    // Primal Orbs for Groudon / Kyogre (mirrors rogue_trainers.c:3297-3304)
+    for (const m of team) {
+      if (m.speciesId === 'groudon') m.item = 'Red Orb';
+      else if (m.speciesId === 'kyogre') m.item = 'Blue Orb';
+    }
     for (let i = team.length - 1; i >= 0; i--) {
       const stone = getMegaStoneForSpecies(team[i].speciesId);
       if (stone) {
@@ -275,18 +280,25 @@ function equipEnemyGimmickGear(
       }
     }
   }
-  if (gm.includes('zmove') && !megaGiven) {
-    const ace = team[team.length - 1];
-    // Pick Ace's highest-power damaging move (preferring STAB) instead of blindly reading moves[0] (which could be Status!)
-    const damagingMoves = (ace.moves ?? []).filter((m) => m.category !== 'Status' && m.basePower > 0);
-    const sorted = [...damagingMoves].sort((a, b) => {
-      const aScore = a.basePower * (ace.types.includes(a.type) ? 1.5 : 1);
-      const bScore = b.basePower * (ace.types.includes(b.type) ? 1.5 : 1);
-      return bScore - aScore;
-    });
-    const bestType = sorted[0]?.type || ace.types[0] || 'Normal';
-    const zc = getZCrystalForType(bestType);
-    if (zc) ace.item = zc.showdownName;
+  if (gm.includes('zmove')) {
+    const ultraTarget = team.find(
+      (m) => m.speciesId === 'necrozmaduskmane' || m.speciesId === 'necrozmadawnwings'
+    );
+    if (ultraTarget) {
+      ultraTarget.item = 'Ultranecrozium Z';
+    } else if (!megaGiven) {
+      const ace = team[team.length - 1];
+      // Pick Ace's highest-power damaging move (preferring STAB) instead of blindly reading moves[0] (which could be Status!)
+      const damagingMoves = (ace.moves ?? []).filter((m) => m.category !== 'Status' && m.basePower > 0);
+      const sorted = [...damagingMoves].sort((a, b) => {
+        const aScore = a.basePower * (ace.types.includes(a.type) ? 1.5 : 1);
+        const bScore = b.basePower * (ace.types.includes(b.type) ? 1.5 : 1);
+        return bScore - aScore;
+      });
+      const bestType = sorted[0]?.type || ace.types[0] || 'Normal';
+      const zc = getZCrystalForType(bestType);
+      if (zc) ace.item = zc.showdownName;
+    }
   }
   if (gm.includes('dynamax')) {
     for (const m of team) {
@@ -297,8 +309,14 @@ function equipEnemyGimmickGear(
   }
   if (gm.includes('tera')) {
     const ace = team[team.length - 1];
-    if (ace && !ace.teraType) {
-      ace.teraType = specialtyType || ace.types[0] || 'Normal';
+    if (ace) {
+      if (!ace.teraType) {
+        ace.teraType = specialtyType || ace.types[0] || 'Normal';
+      }
+      // Authentic GBA rogue_trainers.c:3348-3352: avoid Black Sludge on non-Poison Tera mon
+      if (ace.item === 'Black Sludge' && ace.teraType !== 'Poison') {
+        ace.item = 'Leftovers';
+      }
     }
   }
 }
@@ -4217,14 +4235,35 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         tr.evadeChance = evadeChance;
       }
 
-      // Authentic GBA Rival Encounter Schedule (rogue_trainers.c:1155-1193)
+      // Authentic GBA Rival Encounter Schedule (rogue_trainers.c:1155-1193, rogue_controller.c:6417-6431):
+      // Strictly 3-4 route encounters per run on pre-scheduled rivalEncounterStages (+ Stage 13 Final Boss).
+      // Prefer spawning at depth >= 1 so the player isn't ambushed on the very first step of a stage,
+      // falling back to depth === 0 only if no downstream ROUTE node is reachable from this node.
       let gatekeeperRival: RouteTrainerSpot | undefined;
       const encounteredStages = run.rivalEncounteredStages ?? [];
       const isScheduledRivalStage =
         Boolean(run.rivalEncounterStages?.includes(run.stage)) && !encounteredStages.includes(run.stage);
-      const shouldSpawnGatekeeper =
-        isScheduledRivalStage ||
-        (!encounteredStages.includes(run.stage) && node.subType === 'TOUGH' && node.depth >= 2);
+      let hasDownstreamRoute = false;
+      if (isScheduledRivalStage && node.depth === 0) {
+        const nodeById = new Map(run.nodes.map((n) => [n.id, n]));
+        const visitedIds = new Set<string>([node.id]);
+        const bfsQueue: string[] = [...node.nextIds];
+        while (bfsQueue.length > 0) {
+          const nid = bfsQueue.shift()!;
+          if (visitedIds.has(nid)) continue;
+          visitedIds.add(nid);
+          const nextNode = nodeById.get(nid);
+          if (!nextNode) continue;
+          if (nextNode.roomType === 'ROUTE') {
+            hasDownstreamRoute = true;
+            break;
+          }
+          for (const childId of nextNode.nextIds) {
+            if (!visitedIds.has(childId)) bfsQueue.push(childId);
+          }
+        }
+      }
+      const shouldSpawnGatekeeper = isScheduledRivalStage && (node.depth >= 1 || !hasDownstreamRoute);
       if (shouldSpawnGatekeeper) {
         const rivalEnc = generateTrainerEncounter({
           seed: `${nodeSeed}-rival-gatekeeper`,

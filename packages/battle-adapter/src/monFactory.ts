@@ -336,6 +336,7 @@ export interface CreateMonOptions {
   shiny?: boolean;
   pokeball?: PokeballId;
   item?: string;
+  ability?: string;
   nature?: string;
   customMoves?: string[];
   uid?: string;
@@ -390,7 +391,12 @@ export function createRogueMon(opts: CreateMonOptions): RogueMonInstance {
       ? (opts.customMoves.map(makeMoveSlot).filter(Boolean) as RogueMoveSlot[])
       : pickDefaultMovesForSpecies(species.id, opts.level);
 
-  const ability = pickLegalAbility(species, rand);
+  const simSpForAb = SimDex.species.get(species.id);
+  const legalAbilities = Object.values((simSpForAb.exists ? simSpForAb.abilities : species.abilities) as unknown as Record<string, string | undefined>).filter(Boolean);
+  const ability =
+    opts.ability && legalAbilities.includes(opts.ability) && SimDex.abilities.get(opts.ability).exists
+      ? opts.ability
+      : pickLegalAbility(species, rand);
   const nature =
     opts.nature && NATURES.includes(opts.nature)
       ? opts.nature
