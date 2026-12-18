@@ -91,9 +91,9 @@ export function getCampaignById(id?: string): CampaignDefinition {
  * Evaluates live & end-of-run status for the 6 single-rule Prestige Contracts (distinct scaling & rewards):
  * - Cynthia (rainbow_pure): Zero type overlap all run -> +3% per distinct type (up to +36%)
  * - Lance (dragon_flight): Dragon/Flying lineage all run -> +5% per living mon (up to +30%)
- * - Steven (mineral_guard): Steel/Rock/Ground lineage all run -> +6% per item-holding living mon (up to +36%)
+ * - Steven (mineral_guard): Steel/Rock lineage all run -> +5% per item-holding living mon (up to +30%)
+ * - Red (no_legend_deathless): 0 gimmicks + 0 legendaries + 0 faints all run -> +40%
  * - Leon (small_squad): maxPartySizeReached <= 3 all run -> +40%
- * - Red (no_legend_deathless): 0 legendaries + 0 faints all run -> +45%
  * - Wally (low_bst): maxMonBstUsed <= 450 all run -> +45%
  */
 const TYPE_ZH_LOCAL: Record<string, string> = {
@@ -241,14 +241,14 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
         labelZh,
         intact: false,
         bonusPct: 0,
-        statusZh: '契约已破（混入了非钢/岩/地同伴）',
+        statusZh: '契约已破（混入了非钢/岩同伴）',
       };
     }
     if (living.length === 0) {
       return { hasContract: true, contractId, labelZh, intact: false, bonusPct: 0, statusZh: '暂无存活同伴' };
     }
     const allLivingMineral = living.every((m) =>
-      (m.types ?? []).some((t) => t === 'Steel' || t === 'Rock' || t === 'Ground')
+      (m.types ?? []).some((t) => t === 'Steel' || t === 'Rock')
     );
     const hasLatchedServerTracking = run.stats?.mineralContractBroken !== undefined;
     if (!allLivingMineral) {
@@ -259,7 +259,7 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
           labelZh,
           intact: false,
           bonusPct: 0,
-          statusZh: '契约已破（尚有未具备钢/岩/地属性的同伴）',
+          statusZh: '契约已破（尚有未具备钢/岩属性的同伴）',
         };
       }
       return {
@@ -268,11 +268,11 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
         labelZh,
         intact: true,
         bonusPct: 0,
-        statusZh: '矿脉待成型（通关前须进化出钢/岩/地属性）',
+        statusZh: '矿脉待成型（通关前须进化出钢/岩属性）',
       };
     }
     const equippedCount = living.filter((m) => Boolean(m.item)).length;
-    const bonusPct = Number(Math.min(0.36, equippedCount * 0.06).toFixed(4));
+    const bonusPct = Number(Math.min(0.3, equippedCount * 0.05).toFixed(4));
     return {
       hasContract: true,
       contractId,
@@ -282,13 +282,24 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
       statusZh:
         equippedCount > 0
           ? `${equippedCount}/${living.length} 只携宝同行（+${Math.round(bonusPct * 100)}%）`
-          : '给矿系同伴佩戴携带物即可叠分（每只 +6%）',
+          : '给钢/岩同伴佩戴携带物即可叠分（每只 +5%）',
     };
   }
 
   if (contractId === 'no_legend_deathless') {
+    const hasGimmick = (run.enabledGimmicks?.length ?? 0) > 0;
     const usedLegend = Boolean(run.stats?.usedLegendInRun);
     const faints = Math.max(0, run.stats?.faintedCount ?? 0);
+    if (hasGimmick) {
+      return {
+        hasContract: true,
+        contractId,
+        labelZh,
+        intact: false,
+        bonusPct: 0,
+        statusZh: '契约已破（开启了世代机制）',
+      };
+    }
     if (usedLegend) {
       return {
         hasContract: true,
@@ -305,8 +316,8 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
         contractId,
         labelZh,
         intact: true,
-        bonusPct: 0.45,
-        statusZh: '零传说无伤前行（+45%）',
+        bonusPct: 0.4,
+        statusZh: '零机制 · 零传说 · 无伤前行（+40%）',
       };
     }
     return {

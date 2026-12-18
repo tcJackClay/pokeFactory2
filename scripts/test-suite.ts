@@ -3999,7 +3999,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     );
     assert.equal(lanceBroken.intact, false);
 
-    // 6. Steven (mineral_guard): +6% per item-holding living Steel/Rock/Ground mon (3 equipped -> +18%, 6 equipped -> +36%)
+    // 6. Steven (mineral_guard): Steel/Rock only (Ground excluded!), +5% per item-holding living mon (3 equipped -> +15%, 6 equipped -> +30%)
     assert.ok(getSpeciesForwardLineageTypes('piplup').includes('Steel'), 'Piplup forward lineage includes Steel (Empoleon)');
     const stevenMineral = evaluateCardLeaderboardContract(
       mkRun({
@@ -4007,7 +4007,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
         party: [
           createRogueMon({ speciesId: 'metagross', level: 100, item: 'leftovers' }),
           createRogueMon({ speciesId: 'aggron', level: 100, item: 'rockyhelmet' }),
-          createRogueMon({ speciesId: 'claydol', level: 100, item: 'sitrusberry' }),
+          createRogueMon({ speciesId: 'skarmory', level: 100, item: 'sitrusberry' }),
           createRogueMon({ speciesId: 'armaldo', level: 100 }), // no item -> not counted
         ],
         stats: {
@@ -4022,20 +4022,44 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       })
     );
     assert.equal(stevenMineral.intact, true);
-    assert.equal(stevenMineral.bonusPct, 0.18);
+    assert.equal(stevenMineral.bonusPct, 0.15);
+    // Pure Ground (Claydol: Ground/Psychic) must NOT qualify for Steven's Steel/Rock contract
+    const stevenGroundReject = evaluateCardLeaderboardContract(
+      mkRun({
+        equippedCardId: 'steven',
+        party: [
+          createRogueMon({ speciesId: 'metagross', level: 100, item: 'leftovers' }),
+          createRogueMon({ speciesId: 'claydol', level: 100, item: 'sitrusberry' }),
+        ],
+      })
+    );
+    assert.equal(stevenGroundReject.intact, false, 'Steven mineral_guard must exclude Ground-only species like Claydol');
 
-    // 7. Red (no_legend_deathless): 0 legend + 0 faints -> +45% (any faint breaks)
-    const redPerfect = evaluateCardLeaderboardContract(mkRun({ equippedCardId: 'red' }));
-    assert.equal(redPerfect.intact, true);
-    assert.equal(redPerfect.bonusPct, 0.45);
-    const redOneFaintBroken = evaluateCardLeaderboardContract(
+    // 7. Red (no_legend_deathless): 0 gimmicks + 0 legend + 0 faints -> +40%
+    const redClassicOk = evaluateCardLeaderboardContract(
       mkRun({
         equippedCardId: 'red',
+        enabledGimmicks: [],
+        stats: { battlesWon: 36, monsCaught: 6, faintedCount: 0, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0, usedLegendInRun: false },
+      })
+    );
+    assert.equal(redClassicOk.intact, true);
+    assert.equal(redClassicOk.bonusPct, 0.4);
+    const redGimmickBroken = evaluateCardLeaderboardContract(
+      mkRun({
+        equippedCardId: 'red',
+        enabledGimmicks: ['mega'],
+      })
+    );
+    assert.equal(redGimmickBroken.intact, false, 'Red classic contract must break when any gimmick is enabled');
+    const redFaintBroken = evaluateCardLeaderboardContract(
+      mkRun({
+        equippedCardId: 'red',
+        enabledGimmicks: [],
         stats: { battlesWon: 36, monsCaught: 6, faintedCount: 1, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0, usedLegendInRun: false },
       })
     );
-    assert.equal(redOneFaintBroken.intact, false, 'Red single-rule contract must fail on any faint');
-    assert.equal(redOneFaintBroken.bonusPct, 0);
+    assert.equal(redFaintBroken.intact, false, 'Red classic contract must break on any faint');
 
     // 8. Leon (small_squad): maxPartySizeReached <= 3 -> +40% (>=4 breaks)
     const leon3 = evaluateCardLeaderboardContract(

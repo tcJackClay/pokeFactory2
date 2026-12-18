@@ -2942,8 +2942,8 @@ function syncRunContractStats(run: RunState): void {
       run.stats.dragonFlightContractBroken = true;
     }
 
-    // Steven: full-run Steel / Rock / Ground lineage
-    if (!lineageTypes.has('Steel') && !lineageTypes.has('Rock') && !lineageTypes.has('Ground')) {
+    // Steven: full-run Steel / Rock lineage (no Ground!)
+    if (!lineageTypes.has('Steel') && !lineageTypes.has('Rock')) {
       run.stats.mineralContractBroken = true;
     }
   }
