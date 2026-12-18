@@ -838,14 +838,14 @@ export class ProfileStore {
           .prepare(
             `SELECT payload FROM hall_of_fame_champions
              WHERE difficulty = ? AND is_active_pool = 1
-             ORDER BY best_streak DESC, cleared_at DESC`
+             ORDER BY cleared_at DESC`
           )
           .all(difficulty)
       : this.db
           .prepare(
             `SELECT payload FROM hall_of_fame_champions
              WHERE is_active_pool = 1
-             ORDER BY best_streak DESC, cleared_at DESC`
+             ORDER BY cleared_at DESC`
           )
           .all();
     return rows

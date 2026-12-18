@@ -770,10 +770,12 @@ export function ProfilePage({
       const idx = hofChampions.findIndex((c) => c.profileId === profile.id);
       if (idx < 0) return null;
       const c = hofChampions[idx];
+      const dateStr = formatShortDate(c.clearedAt);
       return {
         key: `hof-top-${c.id}`,
+        prefix: '★ 已入选近期殿堂',
         rank: idx + 1,
-        metric: `${c.bestStreak > 0 ? `${c.bestStreak}胜 · ` : ''}${Number(c.score ?? 0).toLocaleString()}分`,
+        metric: `${dateStr ? `${dateStr}通关 · ` : ''}${Number(c.score ?? 0).toLocaleString()}分`,
         seed: c.seed,
       };
     }
@@ -1403,7 +1405,7 @@ export function ProfilePage({
           options={[
             { id: 'MINE', label: '我的' },
             { id: 'VICTORY_LAP', label: '冠军连战' },
-            { id: 'HALL_OF_FAME', label: '名人堂' },
+            { id: 'HALL_OF_FAME', label: '殿堂墙' },
             { id: 'ADVENTURE', label: '总分' },
           ]}
         />
@@ -1452,7 +1454,7 @@ export function ProfilePage({
         {myRankBanner && (
           <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-[#1fc3b3]/45 bg-[#1fc3b3]/10 px-2.5 py-1.5 text-[10.5px]">
             <span className="font-black text-[#0f766e]">
-              ★ 我的最佳 #{myRankBanner.rank} · {myRankBanner.metric}
+              {myRankBanner.prefix ?? `★ 我的最佳 #${myRankBanner.rank}`} · {myRankBanner.metric}
             </span>
             {myRankBanner.seed && (
               <button
@@ -1632,17 +1634,18 @@ export function ProfilePage({
           </div>
         )}
 
-        {/* Tab 3: HALL_OF_FAME (名人堂) */}
+        {/* Tab 3: HALL_OF_FAME (近期殿堂墙) */}
         {boardTab === 'HALL_OF_FAME' && (
           <div>
             {hofChampions.length === 0 ? (
-              <WfEmptyState>暂无冠军记录</WfEmptyState>
+              <WfEmptyState>暂无近期通关殿堂记录</WfEmptyState>
             ) : (
               <div className="space-y-2">
                 {hofChampions.slice(0, 30).map((champ) => {
                   const isSelf = Boolean(profile?.id && champ.profileId === profile.id);
                   const card = getCharacterCardById(champ.equippedCardId);
                   const titleDef = getTitleById(champ.equippedTitleId);
+                  const dateTag = formatShortDate(champ.clearedAt);
                   const badges = (champ.equippedBadgeIds ?? [])
                     .map((id) => getHonorBadgeById(id))
                     .filter((b): b is NonNullable<typeof b> => Boolean(b));
@@ -1707,11 +1710,18 @@ export function ProfilePage({
                             </div>
                           </div>
                         </div>
-                        {champ.bestStreak > 0 && (
-                          <span className="font-pixel-num shrink-0 rounded-full bg-[#f59e0b]/15 px-2 py-0.5 text-[10px] font-black text-[#d97706]">
-                            {champ.bestStreak}连胜
-                          </span>
-                        )}
+                        <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+                          {dateTag && (
+                            <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                              {dateTag} 通关
+                            </span>
+                          )}
+                          {champ.bestStreak > 0 && (
+                            <span className="font-pixel-num rounded-full bg-[#f59e0b]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#d97706]">
+                              {champ.bestStreak}连胜
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <div className="mt-1.5 grid grid-cols-6 gap-1">
                         {champ.partySpeciesIds.slice(0, 6).map((sp, sIdx) => (
