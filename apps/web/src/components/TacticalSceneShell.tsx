@@ -7,7 +7,7 @@ import type { BattleBiomeTheme } from './battleStageThemes';
  * Standard fixed height for the scrollable body inside TacticalInfoCard
  * so Route Exploration and Battle never shift vertically when switching views.
  */
-export const TACTICAL_INFO_BODY_CLASS = 'h-[clamp(56px,9dvh,76px)] overflow-y-auto bg-[var(--wf-bg-panel)]';
+export const TACTICAL_INFO_BODY_CLASS = 'h-[64px] overflow-y-auto bg-[var(--wf-bg-panel)]';
 
 interface TacticalSceneShellProps {
   stage: ReactNode;
@@ -25,7 +25,7 @@ interface TacticalSceneShellProps {
  */
 export function TacticalSceneShell({ stage, infoPanel, console: consoleNode, overlay }: TacticalSceneShellProps) {
   return (
-    <div className="relative flex h-full flex-col pt-2 text-[var(--wf-ink)]">
+    <div className="relative flex h-full flex-col pt-1.5 text-[var(--wf-ink)]">
       {stage}
       {infoPanel}
       {consoleNode}
@@ -63,7 +63,7 @@ export function TacticalStageFrame({
 }: TacticalStageFrameProps) {
   return (
     <section
-      className={`theme-keep-dark relative mx-2.5 flex h-[clamp(184px,28.5dvh,228px)] shrink-0 flex-col justify-between overflow-hidden rounded-2xl border-2 border-white bg-[#101824] shadow-md ${stageClassName}`}
+      className={`theme-keep-dark relative mx-2.5 flex h-[clamp(174px,27dvh,214px)] shrink-0 flex-col justify-between overflow-hidden rounded-2xl border-2 border-white bg-[#101824] shadow-md ${stageClassName}`}
     >
       <img
         src={bgImage}
@@ -99,7 +99,7 @@ interface TacticalInfoCardProps {
 
 export function TacticalInfoCard({ header, children }: TacticalInfoCardProps) {
   return (
-    <div className="wf-panel mx-2.5 mt-2 shrink-0 overflow-hidden !rounded-xl">
+    <div className="wf-panel mx-2.5 mt-1.5 shrink-0 overflow-hidden !rounded-xl">
       {header}
       {children}
     </div>
@@ -113,7 +113,7 @@ interface TacticalActionConsoleProps {
 
 export function TacticalActionConsole({ tabBar, children }: TacticalActionConsoleProps) {
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-hidden px-2.5 pb-2.5 pt-2">
+    <section className="flex min-h-0 flex-1 flex-col overflow-hidden px-2.5 pb-1.5 pt-1.5">
       {tabBar}
       <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
     </section>
@@ -126,7 +126,7 @@ interface TacticalTabBarProps {
 
 export function TacticalTabBar({ children }: TacticalTabBarProps) {
   return (
-    <div className="wf-segment mb-2 grid shrink-0 grid-cols-4 gap-1">
+    <div className="wf-segment mb-1.5 grid shrink-0 grid-cols-4 gap-1">
       {children}
     </div>
   );

@@ -115,54 +115,98 @@ export function getTerrainZh(terrainId: string): string {
   return TERRAIN_ZH[normId(terrainId)] ?? terrainId;
 }
 
+const COMPACT_EXACT_SPECIES_ZH: Record<string, string> = {
+  necrozmaduskmane: '黄昏之鬃',
+  necrozmadawnwings: '拂晓之翼',
+  necrozmaultra: '究极奈克洛兹玛',
+  zaciancrowned: '剑之王苍响',
+  zamazentacrowned: '盾之王藏玛然特',
+  calyrexice: '白马蕾冠王',
+  calyrexshadow: '黑马蕾冠王',
+  urshifurapidstrike: '连击武道熊师',
+  taurospaldeacombat: '斗战肯泰罗',
+  taurospaldeablaze: '火炽肯泰罗',
+  taurospaldeaaqua: '水澜肯泰罗',
+  ogerponwellspring: '厄诡椪·水井',
+  ogerponhearthflame: '厄诡椪·火灶',
+  ogerponcornerstone: '厄诡椪·础石',
+  ogerponwellspringtera: '厄诡椪·水井',
+  ogerponhearthflametera: '厄诡椪·火灶',
+  ogerponcornerstonetera: '厄诡椪·础石',
+  zygardecomplete: '完全基格尔德',
+  zygarde10: '10%基格尔德',
+  kyuremblack: '暗黑酋雷姆',
+  kyuremwhite: '焰白酋雷姆',
+  ursalunabloodmoon: '赫月月月熊',
+  hoopaunbound: '解放胡帕',
+  keldeoresolute: '觉悟凯路迪欧',
+  giratinaorigin: '起源骑拉帝纳',
+  dialgaorigin: '起源帝牙卢卡',
+  palkiaorigin: '起源帕路奇亚',
+  landorustherian: '灵兽土地云',
+  tornadustherian: '灵兽龙卷云',
+  thundurustherian: '灵兽雷电云',
+  enamorustherian: '灵兽眷恋云',
+  lycanrocdusk: '黄昏鬃岩狼人',
+  lycanrocmidnight: '黑夜鬃岩狼人',
+  rotomheat: '加热洛托姆',
+  rotomwash: '清洗洛托姆',
+  rotomfrost: '结冰洛托姆',
+  rotomfan: '旋转洛托姆',
+  rotommow: '切割洛托姆',
+  shayminsky: '天空谢米',
+};
+
 export function getSpeciesZh(speciesIdOrName: string, fallback?: string): string {
   const key = normId(speciesIdOrName);
+  if (COMPACT_EXACT_SPECIES_ZH[key]) {
+    return COMPACT_EXACT_SPECIES_ZH[key];
+  }
 
-  // Explicit form suffixes with clear Chinese labels so regional/mega/legendary forms are visually distinct
-  // (applied whenever zhDict lacks a distinct form-specific label, e.g. GBA headers storing "快龙" for dragonitemega)
+  // Explicit form suffixes with concise, authentic Chinese labels (Option 1A: no redundant mid-dot on regional forms)
   const suffixLabels: Array<[string, string, 'prefix' | 'suffix']> = [
     ['megax', '超级', 'prefix'],
     ['megay', '超级', 'prefix'],
     ['mega', '超级', 'prefix'],
     ['primal', '原始', 'prefix'],
     ['gmax', '超极巨', 'prefix'],
-    ['alola', '阿罗拉·', 'prefix'],
-    ['galar', '伽勒尔·', 'prefix'],
-    ['hisui', '洗翠·', 'prefix'],
-    ['paldeacombat', '帕底亚斗战·', 'prefix'],
-    ['paldeablaze', '帕底亚火炽·', 'prefix'],
-    ['paldeaaqua', '帕底亚水澜·', 'prefix'],
-    ['paldea', '帕底亚·', 'prefix'],
-    ['origin', '·起源', 'suffix'],
-    ['therian', '·灵兽', 'suffix'],
-    ['unbound', '·解放', 'suffix'],
-    ['crowned', '·王形态', 'suffix'],
-    ['rapidstrike', '·连击流', 'suffix'],
-    ['ice', '·骑白马', 'suffix'],
-    ['shadow', '·骑黑马', 'suffix'],
-    ['black', '·暗黑', 'suffix'],
-    ['white', '·焰白', 'suffix'],
-    ['duskmane', '·黄昏之鬃', 'suffix'],
-    ['dawnwings', '·拂晓之翼', 'suffix'],
-    ['ultra', '·究极', 'suffix'],
-    ['bloodmoon', '·赫月', 'suffix'],
-    ['wellspring', '·水井面具', 'suffix'],
-    ['hearthflame', '·火灶面具', 'suffix'],
-    ['cornerstone', '·础石面具', 'suffix'],
-    ['stellar', '·星晶', 'suffix'],
-    ['terastal', '·太晶', 'suffix'],
-    ['resolute', '·觉悟', 'suffix'],
-    ['10', '·10%', 'suffix'],
-    ['complete', '·完全体', 'suffix'],
-    ['midnight', '·黑夜', 'suffix'],
-    ['dusk', '·黄昏', 'suffix'],
-    ['lowkey', '·低调', 'suffix'],
-    ['heat', '·加热', 'suffix'],
-    ['wash', '·清洗', 'suffix'],
-    ['frost', '·结冰', 'suffix'],
-    ['fan', '·旋转', 'suffix'],
-    ['mow', '·切割', 'suffix'],
-    ['sky', '·天空', 'suffix'],
+    ['alola', '阿罗拉', 'prefix'],
+    ['galar', '伽勒尔', 'prefix'],
+    ['hisui', '洗翠', 'prefix'],
+    ['paldeacombat', '斗战', 'prefix'],
+    ['paldeablaze', '火炽', 'prefix'],
+    ['paldeaaqua', '水澜', 'prefix'],
+    ['paldea', '帕底亚', 'prefix'],
+    ['origin', '起源', 'prefix'],
+    ['therian', '灵兽', 'prefix'],
+    ['unbound', '解放', 'prefix'],
+    ['crowned', '王', 'prefix'],
+    ['rapidstrike', '连击', 'prefix'],
+    ['ice', '白马', 'prefix'],
+    ['shadow', '黑马', 'prefix'],
+    ['black', '暗黑', 'prefix'],
+    ['white', '焰白', 'prefix'],
+    ['duskmane', '黄昏', 'prefix'],
+    ['dawnwings', '拂晓', 'prefix'],
+    ['ultra', '究极', 'prefix'],
+    ['bloodmoon', '赫月', 'prefix'],
+    ['wellspring', '·水井', 'suffix'],
+    ['hearthflame', '·火灶', 'suffix'],
+    ['cornerstone', '·础石', 'suffix'],
+    ['stellar', '星晶', 'prefix'],
+    ['terastal', '太晶', 'prefix'],
+    ['resolute', '觉悟', 'prefix'],
+    ['10', '10%', 'prefix'],
+    ['complete', '完全', 'prefix'],
+    ['midnight', '黑夜', 'prefix'],
+    ['dusk', '黄昏', 'prefix'],
+    ['lowkey', '低调', 'prefix'],
+    ['heat', '加热', 'prefix'],
+    ['wash', '清洗', 'prefix'],
+    ['frost', '结冰', 'prefix'],
+    ['fan', '旋转', 'prefix'],
+    ['mow', '切割', 'prefix'],
+    ['sky', '天空', 'prefix'],
     ['attack', '·攻击', 'suffix'],
     ['defense', '·防御', 'suffix'],
     ['speed', '·速度', 'suffix'],
@@ -171,8 +215,8 @@ export function getSpeciesZh(speciesIdOrName: string, fallback?: string): string
     ['sensu', '·轻盈', 'suffix'],
     ['sandy', '·砂土', 'suffix'],
     ['trash', '·垃圾', 'suffix'],
-    ['bluestriped', '·蓝条纹', 'suffix'],
-    ['whitestriped', '·白条纹', 'suffix'],
+    ['bluestriped', '·蓝纹', 'suffix'],
+    ['whitestriped', '·白纹', 'suffix'],
     ['antique', '·真品', 'suffix'],
     ['artisan', '·杰作', 'suffix'],
     ['f', '♀', 'suffix'],
@@ -192,6 +236,25 @@ export function getSpeciesZh(speciesIdOrName: string, fallback?: string): string
   }
   if (exactZh) return exactZh;
   return fallback ?? speciesIdOrName;
+}
+
+/**
+ * Compact display name for tight Battle HUD plates where Mega / Dynamax / Primal icons
+ * are already rendered beside the name, avoiding double labels like "[DNA] 超级巨钳螳螂".
+ */
+export function getBattleSpeciesZh(
+  speciesIdOrName: string,
+  fallback?: string,
+  opts?: { hideMegaPrefix?: boolean; hideGmaxPrefix?: boolean }
+): string {
+  let label = getSpeciesZh(speciesIdOrName, fallback);
+  if (opts?.hideMegaPrefix && label.startsWith('超级') && label.length > 2) {
+    label = label.slice(2);
+  }
+  if (opts?.hideGmaxPrefix && label.startsWith('超极巨') && label.length > 3) {
+    label = label.slice(3);
+  }
+  return label;
 }
 
 const SPECIAL_GIMMICK_MOVE_ZH: Record<string, string> = {

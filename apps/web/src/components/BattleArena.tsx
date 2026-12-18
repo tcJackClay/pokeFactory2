@@ -1366,7 +1366,7 @@ export function BattleArena({
           <div
             key={`move-banner-${moveBanner.key}`}
             className={`animate-move-callout pointer-events-none absolute z-30 ${
-              snapshot.doubles ? 'left-1/2 top-1.5 -translate-x-1/2' : 'left-2.5 top-[54px]'
+              snapshot.doubles ? 'left-1/2 top-1.5 -translate-x-1/2' : 'left-2 top-[76px]'
             }`}
           >
             <div className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/25 bg-slate-950/88 px-2.5 py-0.5 text-[10.5px] font-black text-white shadow-lg backdrop-blur-[2px]">
@@ -1382,10 +1382,10 @@ export function BattleArena({
           </div>
         )}
 
-        {/* Top Overlay Inside Canvas: Trainer Balls, Speed Pill & Audio Mute Toggle */}
+        {/* Top-Right Controls Inside Canvas: Compact Audio & Speed (Enemy Pokéballs moved below Enemy HUD in Singles to never overlap Name/Level!) */}
         <div className="absolute right-2 top-1.5 z-20 flex items-center gap-1">
-          {snapshot.enemyPartyTotal > 1 && (
-            <div className="flex items-center gap-1 rounded-xl border border-white/15 bg-slate-950/75 px-2 py-1 shadow backdrop-blur-[2px]">
+          {snapshot.doubles && snapshot.enemyPartyTotal > 1 && (
+            <div className="flex items-center gap-0.5 rounded-lg border border-white/15 bg-slate-950/75 px-1.5 py-0.5 shadow backdrop-blur-[2px]">
               {Array.from({ length: Math.min(6, snapshot.enemyPartyTotal) }, (_, idx) => {
                 const alive = idx < snapshot.enemyPartyRemaining;
                 return (
@@ -1393,7 +1393,7 @@ export function BattleArena({
                     key={idx}
                     src={withBase(alive ? '/sky-ui/battle/icon_ball.png' : '/sky-ui/battle/icon_ball_faint.png')}
                     alt=""
-                    className="pixelated h-3.5 w-3.5 object-contain"
+                    className="pixelated h-2.5 w-2.5 object-contain"
                   />
                 );
               })}
@@ -1443,28 +1443,37 @@ export function BattleArena({
           if (!snapshot.weather && !snapshot.terrain && !trickRoom) return null;
           return (
             <div
-              className={`pointer-events-none absolute z-20 flex gap-1 text-[9px] ${
+              className={`pointer-events-none absolute z-20 flex gap-1 text-[8.5px] ${
                 snapshot.doubles
-                  ? 'left-2 top-1.5 flex-row flex-wrap items-center max-w-[54%]'
-                  : 'right-1.5 top-8 flex-col items-end'
+                  ? 'left-2 top-1.5 flex-row flex-wrap items-center max-w-[48%]'
+                  : 'right-2 top-8 flex-col items-end'
               }`}
             >
               {snapshot.weather && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-amber-950/90 px-1.5 py-0.5 font-bold text-amber-200 ring-1 ring-amber-400/40">
-                  <WeatherStatusIcon kind={snapshot.weather} className="h-3 w-3" />
-                  {getWeatherZh(snapshot.weather)}
+                <span className="inline-flex items-center gap-1 rounded-md bg-amber-950/85 px-1.5 py-0.5 font-bold text-amber-200 ring-1 ring-amber-400/40 backdrop-blur-[1px]">
+                  <WeatherStatusIcon kind={snapshot.weather} className="h-2.5 w-2.5" />
+                  <span>{getWeatherZh(snapshot.weather)}</span>
+                  <span className="font-pixel-num text-[8px] opacity-85">
+                    {snapshot.weatherTurns ? snapshot.weatherTurns : '∞'}
+                  </span>
                 </span>
               )}
               {snapshot.terrain && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-cyan-950/90 px-1.5 py-0.5 font-bold text-cyan-200 ring-1 ring-cyan-400/40">
-                  <WeatherStatusIcon kind={snapshot.terrain} className="h-3 w-3" />
-                  {getTerrainZh(snapshot.terrain)}
+                <span className="inline-flex items-center gap-1 rounded-md bg-cyan-950/85 px-1.5 py-0.5 font-bold text-cyan-200 ring-1 ring-cyan-400/40 backdrop-blur-[1px]">
+                  <WeatherStatusIcon kind={snapshot.terrain} className="h-2.5 w-2.5" />
+                  <span>{getTerrainZh(snapshot.terrain)}</span>
+                  <span className="font-pixel-num text-[8px] opacity-85">
+                    {snapshot.terrainTurns ? snapshot.terrainTurns : '∞'}
+                  </span>
                 </span>
               )}
               {trickRoom && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-violet-950/90 px-1.5 py-0.5 font-bold text-violet-200 ring-1 ring-violet-400/45">
-                  <WeatherStatusIcon kind="trickroom" className="h-3 w-3" />
-                  戏法空间{trickRoom.remainingTurns ? ` ${trickRoom.remainingTurns}` : ''}
+                <span className="inline-flex items-center gap-1 rounded-md bg-violet-950/85 px-1.5 py-0.5 font-bold text-violet-200 ring-1 ring-violet-400/45 backdrop-blur-[1px]">
+                  <WeatherStatusIcon kind="trickroom" className="h-2.5 w-2.5" />
+                  <span>戏法空间</span>
+                  {trickRoom.remainingTurns && (
+                    <span className="font-pixel-num text-[8px] opacity-85">{trickRoom.remainingTurns}</span>
+                  )}
                 </span>
               )}
             </div>
@@ -1484,14 +1493,34 @@ export function BattleArena({
                 activeActor?.side === 'enemy' && activeActor.slot === 0 && activeActor.style === 'dash';
               return (
                 <>
-                  <div className="absolute left-2.5 top-2.5 z-20 w-[44%] max-w-[154px]">
-                    <BattleHudPlate
-                      key={`single-enemy-hud-${enemy.uid}`}
-                      mon={enemy}
-                      side="enemy"
-                      compact
-                      speedMode={speedMode}
-                    />
+                  <div className="absolute left-2 top-2 z-20 flex w-[54%] max-w-[192px] flex-col items-start gap-1">
+                    <div className="w-full">
+                      <BattleHudPlate
+                        key={`single-enemy-hud-${enemy.uid}`}
+                        mon={enemy}
+                        side="enemy"
+                        compact
+                        speedMode={speedMode}
+                      />
+                    </div>
+                    {snapshot.enemyPartyTotal > 1 && (
+                      <div
+                        className="inline-flex items-center gap-0.5 rounded-full border border-white/15 bg-slate-950/75 px-1.5 py-0.5 shadow backdrop-blur-[2px]"
+                        aria-label={`敌方剩余 ${snapshot.enemyPartyRemaining}/${snapshot.enemyPartyTotal} 只宝可梦`}
+                      >
+                        {Array.from({ length: Math.min(6, snapshot.enemyPartyTotal) }, (_, idx) => {
+                          const alive = idx < snapshot.enemyPartyRemaining;
+                          return (
+                            <img
+                              key={idx}
+                              src={withBase(alive ? '/sky-ui/battle/icon_ball.png' : '/sky-ui/battle/icon_ball_faint.png')}
+                              alt=""
+                              className="pixelated h-2.5 w-2.5 object-contain"
+                            />
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                   <div
                     className={`absolute right-[6%] top-[16%] flex h-[96px] w-[140px] shrink-0 items-end justify-center ${
@@ -1759,7 +1788,7 @@ export function BattleArena({
                       />
                     </div>
                   </div>
-                  <div className="absolute bottom-3.5 right-2.5 z-20 w-[45%] max-w-[156px]">
+                  <div className="absolute bottom-2.5 right-2 z-20 w-[54%] max-w-[192px]">
                     <BattleHudPlate
                       key={`single-player-hud-${mon.uid}`}
                       mon={mon}
@@ -2261,17 +2290,17 @@ export function BattleArena({
               </div>
             }
           >
-            {/* Tab 1: Scrollable Combat Broadcast (Dual-Theme High Contrast) */}
+            {/* Tab 1: Scrollable Combat Broadcast (Exact 3-line height, zero half-clipped text) */}
             {infoTab === 'log' && (
               <div
                 role="tabpanel"
                 aria-label="战报"
-                className={`${TACTICAL_INFO_BODY_CLASS} px-3 py-2 text-[11px] font-medium leading-relaxed`}
+                className={`${TACTICAL_INFO_BODY_CLASS} px-2.5 py-1 text-[11px] font-medium leading-[18px]`}
               >
                 {snapshot.logs.map((log) => (
                   <div
                     key={log.id}
-                    className={`border-l-2 py-0.5 pl-2 ${
+                    className={`border-l-2 py-[1px] pl-2 ${
                       log.kind === 'damage'
                         ? 'border-rose-500/70 text-rose-500'
                         : log.kind === 'status'
@@ -2924,7 +2953,7 @@ export function BattleArena({
               };
 
               return (
-                <div className="flex flex-1 flex-col justify-start gap-2">
+                <div className="flex flex-1 flex-col justify-start gap-1.5">
                   {/* Single-Row Battle Gimmick Activation Bar (Mega / Z-Move / Dynamax / Terastallize) */}
                   {hasAnyGimmickBtn && gm && (
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -2933,7 +2962,7 @@ export function BattleArena({
                           type="button"
                           disabled={busyAnimating}
                           onClick={() => setArmedGimmick((g) => (g === 'mega' ? null : 'mega'))}
-                          className={`flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-black transition ${
+                          className={`flex h-6 items-center gap-1 rounded-full px-2.5 text-[10.5px] font-black transition ${
                             armedGimmick === 'mega'
                               ? gm.isUltraBurst
                                 ? 'wf-keep-white bg-gradient-to-r from-amber-500 to-yellow-500 text-white shadow-sm ring-2 ring-amber-300'
@@ -2943,7 +2972,7 @@ export function BattleArena({
                                 : 'bg-[var(--wf-bg-card)] text-pink-600 ring-1 ring-pink-400/50'
                           }`}
                         >
-                          <GimmickIcon kind="mega" className="h-4 w-4" />
+                          <GimmickIcon kind="mega" className="h-3.5 w-3.5" />
                           <span>
                             {gm.isUltraBurst
                               ? armedGimmick === 'mega'
@@ -2960,13 +2989,13 @@ export function BattleArena({
                           type="button"
                           disabled={busyAnimating}
                           onClick={() => setArmedGimmick((g) => (g === 'zmove' ? null : 'zmove'))}
-                          className={`flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-black transition ${
+                          className={`flex h-6 items-center gap-1 rounded-full px-2.5 text-[10.5px] font-black transition ${
                             armedGimmick === 'zmove'
                               ? 'wf-keep-white bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm ring-2 ring-amber-300'
                               : 'bg-[var(--wf-bg-card)] text-amber-600 ring-1 ring-amber-400/50'
                           }`}
                         >
-                          <GimmickIcon kind="zmove" className="h-4 w-4" />
+                          <GimmickIcon kind="zmove" className="h-3.5 w-3.5" />
                           <span>{armedGimmick === 'zmove' ? 'Z招式·就绪' : 'Z 招式'}</span>
                         </button>
                       )}
@@ -2975,19 +3004,19 @@ export function BattleArena({
                           type="button"
                           disabled={busyAnimating}
                           onClick={() => setArmedGimmick((g) => (g === 'dynamax' ? null : 'dynamax'))}
-                          className={`flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-black transition ${
+                          className={`flex h-6 items-center gap-1 rounded-full px-2.5 text-[10.5px] font-black transition ${
                             armedGimmick === 'dynamax'
                               ? 'wf-keep-white bg-gradient-to-r from-rose-500 to-red-600 text-white shadow-sm ring-2 ring-rose-300'
                               : 'bg-[var(--wf-bg-card)] text-rose-600 ring-1 ring-rose-400/50'
                           }`}
                         >
-                          <GimmickIcon kind="dynamax" className="h-4 w-4" />
+                          <GimmickIcon kind="dynamax" className="h-3.5 w-3.5" />
                           <span>{armedGimmick === 'dynamax' ? '极巨化·就绪' : '极巨化'}</span>
                         </button>
                       )}
                       {gm.isDynamaxed && (
-                        <span className="wf-keep-white inline-flex h-7 items-center gap-1 rounded-full bg-rose-600 px-2.5 text-[11px] font-black text-white">
-                          <GimmickIcon kind="dynamax" className="h-4 w-4" />
+                        <span className="wf-keep-white inline-flex h-6 items-center gap-1 rounded-full bg-rose-600 px-2.5 text-[10.5px] font-black text-white">
+                          <GimmickIcon kind="dynamax" className="h-3.5 w-3.5" />
                           <span>极巨化生效中</span>
                         </span>
                       )}
@@ -2996,13 +3025,13 @@ export function BattleArena({
                           type="button"
                           disabled={busyAnimating}
                           onClick={() => setArmedGimmick((g) => (g === 'tera' ? null : 'tera'))}
-                          className={`flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-black transition ${
+                          className={`flex h-6 items-center gap-1 rounded-full px-2.5 text-[10.5px] font-black transition ${
                             armedGimmick === 'tera'
                               ? 'wf-keep-white bg-gradient-to-r from-cyan-500 to-sky-500 text-white shadow-sm ring-2 ring-cyan-300'
                               : 'bg-[var(--wf-bg-card)] text-cyan-600 ring-1 ring-cyan-400/50'
                           }`}
                         >
-                          <GimmickIcon kind="tera" teraType={gm.activeTeraType} className="h-4 w-4" />
+                          <GimmickIcon kind="tera" teraType={gm.activeTeraType} className="h-3.5 w-3.5" />
                           <span>
                             太晶·{getTypeZh(gm.activeTeraType || 'Normal')}
                             {armedGimmick === 'tera' ? '·就绪' : ''}
@@ -3012,8 +3041,8 @@ export function BattleArena({
                     </div>
                   )}
 
-                  {/* Cohesive Fixed-Height 2x2 Move Buttons (Single-line PP, zero wrapping at 360px+) */}
-                  <div className="grid grid-cols-2 gap-2">
+                  {/* Cohesive Fixed-Height 2x2 Move Buttons (Compact 52px so all 4 moves + Gimmick Bar stay visible above mobile bottom nav!) */}
+                  <div className="grid grid-cols-2 gap-1.5">
                     {snapshot.availableMoves.map((rawMove) => {
                       const move = resolveEffectiveMove(rawMove);
                       const isSelected = activeSelectedMove?.slotIndex === rawMove.slotIndex;
@@ -3076,7 +3105,7 @@ export function BattleArena({
                             }
                             triggerMove(rawMove);
                           }}
-                          className={`relative flex h-[60px] w-full select-none items-center justify-between gap-1.5 overflow-hidden rounded-xl border pl-3 pr-2.5 text-left transition-[transform,box-shadow,opacity,border-color,background-color] active:translate-y-[1px] ${
+                          className={`relative flex h-[52px] w-full select-none items-center justify-between gap-1.5 overflow-hidden rounded-xl border pl-3 pr-2 text-left transition-[transform,box-shadow,opacity,border-color,background-color] active:translate-y-[1px] ${
                             move.disabled || busyAnimating || zBlocked ? 'opacity-45' : ''
                           } ${isSelected ? 'shadow-md' : 'shadow-xs'}`}
                           style={{
@@ -3097,10 +3126,10 @@ export function BattleArena({
                           />
 
                           <div className="flex min-w-0 flex-1 flex-col justify-center">
-                            <span className="truncate text-[13.5px] font-bold leading-tight text-[var(--ui-text)]">
+                            <span className="truncate text-[13px] font-bold leading-tight text-[var(--ui-text)]">
                               {displayMoveLabel}
                             </span>
-                            <div className="mt-1 flex min-w-0 items-center gap-1 text-[11px] font-semibold text-[var(--ui-text-muted)]">
+                            <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[10.5px] font-semibold text-[var(--ui-text-muted)]">
                               <TypeBadge type={move.type} size="xs" iconOnly />
                               <span className="font-pixel-num whitespace-nowrap leading-none">
                                 {move.pp}/{move.maxPp}

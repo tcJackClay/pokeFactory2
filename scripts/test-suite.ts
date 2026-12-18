@@ -8,6 +8,7 @@ import {
   COMPETITIVE_SETS,
   getAbilityDescZh,
   getAbilityZh,
+  getBattleSpeciesZh,
   getItemSpriteUrl,
   getItemZh,
   getMoveDescZh,
@@ -3594,10 +3595,19 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     assert.equal(evolveRogueMon(uniqueDratini, 'dragonair'), true);
     assert.equal(uniqueDratini.ability, 'Adaptability', 'Exotic Unique Signal ability MUST persist across evolution');
 
-    // 6. Regional Chinese labels distinguish regional forms cleanly
-    assert.equal(getSpeciesZh('vulpixalola'), '阿罗拉·六尾');
-    assert.equal(getSpeciesZh('wooperpaldea'), '帕底亚·乌波');
+    // 6. Compact authentic Chinese labels distinguish regional/mega/special forms cleanly (Option 1A)
+    assert.equal(getSpeciesZh('vulpixalola'), '阿罗拉六尾');
+    assert.equal(getSpeciesZh('wooperpaldea'), '帕底亚乌波');
+    assert.equal(getSpeciesZh('raichualola'), '阿罗拉雷丘');
+    assert.equal(getSpeciesZh('raichualolan'), '阿罗拉雷丘');
+    assert.equal(getSpeciesZh('darmanitangalarianstandardmode'), '伽勒尔达摩狒狒');
+    assert.equal(getSpeciesZh('taurospaldeaaqua'), '水澜肯泰罗');
+    assert.equal(getSpeciesZh('necrozmaduskmane'), '黄昏之鬃');
+    assert.equal(getSpeciesZh('calyrexice'), '白马蕾冠王');
+    assert.equal(getSpeciesZh('zaciancrowned'), '剑之王苍响');
     assert.equal(getSpeciesZh('dragonitemega'), '超级快龙');
+    assert.equal(getBattleSpeciesZh('scizormega', undefined, { hideMegaPrefix: true }), '巨钳螳螂');
+    assert.equal(getBattleSpeciesZh('charizardmegax', undefined, { hideMegaPrefix: true }), '喷火龙X');
   });
 
   test('Move VFX metadata: lastTurnMoves captures player & enemy move types, signature IDs & slots', () => {

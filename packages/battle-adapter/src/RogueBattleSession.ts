@@ -1969,15 +1969,17 @@ export class RogueBattleSession {
   private formatActor(ident?: string): string {
     if (!ident) return '宝可梦';
     const isPlayer = ident.startsWith('p1');
-    if (!isPlayer) {
-      const simMon = this.resolveSimPokemonByIdent(ident);
-      const disguisedSpecies = simMon ? this.activeIllusionSpecies.get(simMon) : undefined;
+    const simMon = this.resolveSimPokemonByIdent(ident);
+    if (!isPlayer && simMon) {
+      const disguisedSpecies = this.activeIllusionSpecies.get(simMon);
       if (disguisedSpecies) {
         return `敌方 ${getSpeciesZh(disguisedSpecies, disguisedSpecies)}`;
       }
     }
     const rawName = ident.split(': ')[1] ?? ident;
-    const zhName = getSpeciesZh(rawName, rawName);
+    const useSimSpecies = Boolean(simMon && !this.isSimTransformed(simMon));
+    const speciesKey = useSimSpecies ? simMon!.species.id : rawName;
+    const zhName = getSpeciesZh(speciesKey, getSpeciesZh(rawName, rawName));
     return isPlayer ? `我方 ${zhName}` : `敌方 ${zhName}`;
   }
 

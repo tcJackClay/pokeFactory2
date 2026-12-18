@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BOOST_STAT_ZH, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
+import { BOOST_STAT_ZH, getBattleSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import type { BattleActiveMonView } from '@rogue/shared';
 import type { BattleSpeedMode } from '../utils/battleAudio';
 import { GimmickIcon, WeatherStatusIcon } from './BattleIcons';
@@ -110,42 +110,52 @@ export function BattleHudPlate({
         }`}
       />
 
-      {/* Top Row: Name + Shiny + Level (in doublesSlim, gimmick/status/role micro-chips move to secondary row so Name never squishes on 360px) */}
+      {/* Top Row: Pure Symbol Badges + Full Species Name + Level (zero text pills crowding the name!) */}
       <div className="flex items-center justify-between gap-1 leading-none">
-        <div className="flex min-w-0 items-center gap-1">
-          {!doublesSlim && mon.isMega && (
-            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-pink-500/95 px-1 py-[1px] text-[8px] font-black text-white">
-              <GimmickIcon kind="mega" className="h-3 w-3" />
-              MEGA
+        <div className="flex min-w-0 items-center gap-0.5">
+          {mon.isMega && (
+            <span
+              className="inline-flex shrink-0 items-center justify-center"
+              title="超级进化"
+              aria-label="超级进化"
+            >
+              <GimmickIcon kind="mega" className="h-3.5 w-3.5 drop-shadow-[0_0_3px_rgba(236,72,153,0.75)]" />
             </span>
           )}
-          {!doublesSlim && mon.isDynamaxed && (
-            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-rose-600 px-1 py-[1px] text-[8px] font-black text-white">
-              <GimmickIcon kind="dynamax" className="h-3 w-3" />
-              极巨
+          {mon.isDynamaxed && (
+            <span
+              className="inline-flex shrink-0 items-center justify-center"
+              title="极巨化"
+              aria-label="极巨化"
+            >
+              <GimmickIcon kind="dynamax" className="h-3.5 w-3.5 drop-shadow-[0_0_3px_rgba(225,29,72,0.75)]" />
             </span>
           )}
-          {!doublesSlim && mon.terastallizedType && (
-            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-cyan-500 px-1 py-[1px] text-[8px] font-black text-slate-950">
-              <GimmickIcon kind="tera" teraType={mon.terastallizedType} className="h-3 w-3" />
-              {getTypeZh(mon.terastallizedType)}
+          {mon.terastallizedType && (
+            <span
+              className="inline-flex shrink-0 items-center justify-center"
+              title={`太晶·${getTypeZh(mon.terastallizedType)}`}
+              aria-label={`太晶·${getTypeZh(mon.terastallizedType)}`}
+            >
+              <GimmickIcon
+                kind="tera"
+                teraType={mon.terastallizedType}
+                className="h-3.5 w-3.5 drop-shadow-[0_0_3px_rgba(56,189,248,0.75)]"
+              />
             </span>
           )}
-          {mon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" />}
-          {!doublesSlim && mon.uniqueRarity && <UniqueBadge rarity={mon.uniqueRarity} compact />}
+          {mon.shiny && <ShinyIcon className="h-3 w-3 shrink-0" />}
+          {mon.uniqueRarity && <UniqueBadge rarity={mon.uniqueRarity} iconOnly />}
           <span
             className={`truncate font-bold tracking-tight text-slate-50 ${
-              compact ? 'text-[10.5px]' : 'text-[11px]'
+              doublesSlim ? 'text-[10px]' : compact ? 'text-[10.5px]' : 'text-[11px]'
             }`}
           >
-            {getSpeciesZh(mon.speciesId, mon.name)}
+            {getBattleSpeciesZh(mon.speciesId, mon.name, {
+              hideMegaPrefix: mon.isMega,
+              hideGmaxPrefix: mon.isDynamaxed,
+            })}
           </span>
-          {!doublesSlim && statusMeta && (
-            <span className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-[1px] text-[7.5px] font-bold ${statusMeta.cls}`}>
-              <WeatherStatusIcon kind={mon.status!} className="h-2.5 w-2.5" />
-              {statusMeta.label}
-            </span>
-          )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <span className="font-pixel-num shrink-0 text-[9.5px] font-bold text-slate-300">
@@ -183,18 +193,29 @@ export function BattleHudPlate({
         </div>
       </div>
 
-      {/* Player Only: Compact HP Numbers + Held Item + EXP Track (Omitted in doublesSlim) */}
+      {/* Player Only: Compact HP Numbers + Status + Held Item + EXP Track */}
       {side === 'player' && !doublesSlim && (
         <>
           <div className="mt-0.5 flex items-center justify-between gap-1 text-[8.5px] font-semibold leading-none text-slate-300">
-            <span className="font-pixel-num">
-              {mon.hp}/{mon.maxHp}
-            </span>
+            <div className="flex shrink-0 items-center gap-1">
+              <span className="font-pixel-num">
+                {mon.hp}/{mon.maxHp}
+              </span>
+              {statusMeta && (
+                <span className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-[1px] text-[7px] font-bold ${statusMeta.cls}`}>
+                  <WeatherStatusIcon kind={mon.status!} className="h-2.5 w-2.5" />
+                  {statusMeta.label}
+                </span>
+              )}
+            </div>
             <div className="flex min-w-0 items-center gap-1">
-              {mon.item && (
-                <span className="flex min-w-0 items-center gap-0.5 truncate rounded bg-white/10 px-1 py-[1px] text-[7.5px] font-semibold text-slate-200">
-                  <ItemSprite itemKey={mon.itemId || mon.item} className="h-3.5 w-3.5" />
-                  <span className="max-w-[44px] truncate">{mon.item}</span>
+              {mon.item && !(mon.isMega && (mon.item.includes('进化石') || /ite[xy]?$/i.test(mon.itemId || ''))) && (
+                <span
+                  className="flex min-w-0 items-center gap-0.5 truncate rounded bg-white/10 px-1 py-[1px] text-[7.5px] font-semibold text-slate-200"
+                  title={mon.item}
+                >
+                  <ItemSprite itemKey={mon.itemId || mon.item} className="h-3 w-3 shrink-0" />
+                  <span className="max-w-[74px] truncate">{mon.item}</span>
                 </span>
               )}
               {remainingText && <span className="shrink-0 text-slate-400">{remainingText}</span>}
@@ -214,21 +235,6 @@ export function BattleHudPlate({
             {mon.hp}/{mon.maxHp}
           </span>
           <div className="flex flex-wrap items-center justify-end gap-0.5">
-            {mon.isMega && (
-              <span className="inline-flex shrink-0 items-center rounded bg-pink-500/95 px-1 py-[1px] text-[7px] font-black text-white">
-                MEGA
-              </span>
-            )}
-            {mon.isDynamaxed && (
-              <span className="inline-flex shrink-0 items-center rounded bg-rose-600 px-1 py-[1px] text-[7px] font-black text-white">
-                极巨
-              </span>
-            )}
-            {mon.terastallizedType && (
-              <span className="inline-flex shrink-0 items-center rounded bg-cyan-500 px-1 py-[1px] text-[7px] font-black text-slate-950">
-                太晶·{getTypeZh(mon.terastallizedType)}
-              </span>
-            )}
             {statusMeta && (
               <span className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-[1px] text-[7px] font-bold ${statusMeta.cls}`}>
                 {statusMeta.label}
@@ -236,12 +242,12 @@ export function BattleHudPlate({
             )}
             {isControlling && (
               <span className="rounded bg-[#1fc3b3] px-1 py-[1px] text-[7px] font-black text-slate-950">
-                操作中
+                操作
               </span>
             )}
             {!isControlling && isReady && (
               <span className="rounded bg-emerald-500/85 px-1 py-[1px] text-[7px] font-black text-slate-950">
-                ✓就绪
+                ✓
               </span>
             )}
             {isTarget && (
@@ -254,38 +260,43 @@ export function BattleHudPlate({
         </div>
       )}
 
-      {/* Enemy Only: Secondary Badges (doublesSlim) or Optional Target Tag / Held Item (singles) */}
-      {side === 'enemy' &&
-        (doublesSlim
-          ? Boolean(isTarget || statusMeta || mon.isMega || mon.isDynamaxed || mon.terastallizedType)
-          : Boolean(isTarget || mon.item || remainingText)) && (
-          <div className="mt-0.5 flex flex-wrap items-center justify-end gap-0.5 text-[7.5px] font-semibold leading-none text-slate-300">
-            {doublesSlim && mon.isMega && (
-              <span className="rounded bg-pink-500/95 px-1 py-[1px] text-[7px] font-black text-white">MEGA</span>
-            )}
-            {doublesSlim && mon.isDynamaxed && (
-              <span className="rounded bg-rose-600 px-1 py-[1px] text-[7px] font-black text-white">极巨</span>
-            )}
-            {doublesSlim && mon.terastallizedType && (
-              <span className="rounded bg-cyan-500 px-1 py-[1px] text-[7px] font-black text-slate-950">
-                太晶·{getTypeZh(mon.terastallizedType)}
-              </span>
-            )}
-            {doublesSlim && statusMeta && (
-              <span className={`rounded px-1 py-[1px] text-[7px] font-bold ${statusMeta.cls}`}>{statusMeta.label}</span>
-            )}
-            {isTarget && (
-              <span className="rounded bg-amber-400 px-1 py-[1px] text-[7px] font-black text-slate-950">目标</span>
-            )}
-            {!doublesSlim && mon.item && (
-              <span className="flex min-w-0 items-center gap-0.5 truncate rounded bg-white/10 px-1 py-[1px] text-slate-200">
-                <ItemSprite itemKey={mon.itemId || mon.item} className="h-3.5 w-3.5" />
-                <span className="max-w-[44px] truncate">{mon.item}</span>
-              </span>
-            )}
-            {!doublesSlim && remainingText && <span className="shrink-0 text-slate-400">{remainingText}</span>}
+      {/* Enemy Only: Secondary Badges (status / target / non-redundant held item) */}
+      {side === 'enemy' && (() => {
+        const showEnemyItem = Boolean(
+          !doublesSlim &&
+            mon.item &&
+            !(mon.isMega && (mon.item.includes('进化石') || /ite[xy]?$/i.test(mon.itemId || '')))
+        );
+        const hasSubRow = Boolean(statusMeta || isTarget || showEnemyItem || (!doublesSlim && remainingText));
+        if (!hasSubRow) return null;
+        return (
+          <div className="mt-0.5 flex flex-wrap items-center justify-between gap-0.5 text-[7.5px] font-semibold leading-none text-slate-300">
+            <div className="flex items-center gap-0.5">
+              {statusMeta && (
+                <span className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-[1px] text-[7px] font-bold ${statusMeta.cls}`}>
+                  <WeatherStatusIcon kind={mon.status!} className="h-2.5 w-2.5" />
+                  {statusMeta.label}
+                </span>
+              )}
+              {isTarget && (
+                <span className="rounded bg-amber-400 px-1 py-[1px] text-[7px] font-black text-slate-950">目标</span>
+              )}
+            </div>
+            <div className="flex min-w-0 items-center justify-end gap-0.5">
+              {showEnemyItem && mon.item && (
+                <span
+                  className="flex min-w-0 items-center gap-0.5 truncate rounded bg-white/10 px-1 py-[1px] text-slate-200"
+                  title={mon.item}
+                >
+                  <ItemSprite itemKey={mon.itemId || mon.item} className="h-3 w-3 shrink-0" />
+                  <span className="max-w-[74px] truncate">{mon.item}</span>
+                </span>
+              )}
+              {!doublesSlim && remainingText && <span className="shrink-0 text-slate-400">{remainingText}</span>}
+            </div>
           </div>
-        )}
+        );
+      })()}
 
       {/* Compact Stat Boost Pills (capped at 2 in doublesSlim / 3 in singles + overflow badge) */}
       {boosts.length > 0 && (
