@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   getAbilityZh,
-  getCategoryZh,
   getMoveZh,
   getNatureZh,
   getSpeciesZh,
@@ -35,7 +34,6 @@ import {
   Sparkles,
   Trash2,
   TrendingUp,
-  Volume2,
   X,
 } from 'lucide-react';
 import { ItemUsageIcon } from './BattleIcons';
@@ -318,9 +316,10 @@ export function PartyPrepDrawer({
       shortDesc?: string;
     }> = [];
 
+    const pendingIds = new Set(selectedMon.pendingLearnMoves ?? []);
     const uniqueExoticSet = new Set(selectedMon.uniqueMeta?.exoticMoveIds ?? []);
     for (const rm of getMonRelearnableMoves(selectedMon)) {
-      if (curIds.has(rm.id)) continue;
+      if (curIds.has(rm.id) || pendingIds.has(rm.id)) continue;
       const preview = getMoveLearnPreview(rm.id);
       const isUniqueMove = uniqueExoticSet.has(rm.id);
       list.push({
@@ -334,7 +333,7 @@ export function PartyPrepDrawer({
         qty: 1,
         compatible: true,
         shortDesc: isUniqueMove
-          ? `独特绝招（免费回忆）· ${preview?.shortDesc || ''}`
+          ? `独特绝招 · ${preview?.shortDesc || ''}`
           : preview?.shortDesc,
       });
     }
@@ -713,16 +712,24 @@ export function PartyPrepDrawer({
           );
         })()}
 
-        {/* 2. Selected Pokémon Header (Aligned with PartnerCultivationSheet) */}
+        {/* 2. Selected Pokémon Header (Tap sprite to play cry; compact action strip) */}
         <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">
           <div className="flex min-w-0 items-center gap-2">
-            <PokemonSprite
-              speciesId={selectedMon.speciesId}
-              dexNum={selectedMon.dexNum}
-              shiny={selectedMon.shiny}
-              variant="sky-gen9"
-              className={`h-12 w-12 shrink-0 object-contain ${selectedMon.currentHp <= 0 ? 'grayscale' : ''}`}
-            />
+            <button
+              type="button"
+              onClick={() => battleAudio.playCry(selectedMon.speciesId)}
+              title="点击播放叫声"
+              aria-label="播放叫声"
+              className="shrink-0 rounded-lg transition active:scale-95"
+            >
+              <PokemonSprite
+                speciesId={selectedMon.speciesId}
+                dexNum={selectedMon.dexNum}
+                shiny={selectedMon.shiny}
+                variant="sky-gen9"
+                className={`h-11 w-11 object-contain ${selectedMon.currentHp <= 0 ? 'grayscale' : ''}`}
+              />
+            </button>
             <div className="min-w-0">
               <div className="flex items-center gap-1">
                 <ItemSprite itemKey={selectedMon.pokeball || 'poke-ball'} className="h-4 w-4 shrink-0" />
@@ -754,89 +761,73 @@ export function PartyPrepDrawer({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={() => battleAudio.playCry(selectedMon.speciesId)}
-              className="wf-btn wf-btn-cyan h-7 w-7 !rounded-lg p-0"
-              aria-label="播放叫声"
-            >
-              <Volume2 className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="wf-btn wf-btn-slate h-7 w-7 !rounded-lg p-0"
-              aria-label="关闭"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="wf-btn wf-btn-slate h-7 w-7 shrink-0 !rounded-lg p-0"
+            aria-label="关闭"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
 
-        {/* 3. Quick Slot Ordering + Free Level Sync Bar */}
-        {(run.party.length > 1 || laggingPartyCount > 0) && (
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 text-[10.5px]">
-            <span className="font-bold text-[var(--wf-ink-muted)]">
-              站位 #{selectedIdx + 1}
-              {selectedIdx === 0 ? '（首发）' : isDoubles && selectedIdx === 1 ? '（双打副首发）' : ''}
-            </span>
-            <div className="flex flex-wrap items-center gap-1">
-              {selectedCanSync && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => handleSyncLevel(selectedMon.uid)}
-                  className="wf-btn wf-btn-cyan h-6 gap-0.5 !rounded-md px-2 text-[10px]"
-                >
-                  <TrendingUp className="h-3 w-3" />
-                  <span>同步 Lv.{syncTargetLevel}</span>
-                </button>
-              )}
-              {laggingPartyCount > 1 && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => handleSyncLevel()}
-                  className="wf-btn wf-btn-emerald h-6 gap-0.5 !rounded-md px-2 text-[10px]"
-                >
-                  <TrendingUp className="h-3 w-3" />
-                  <span>全队同步({laggingPartyCount})</span>
-                </button>
-              )}
-              {selectedIdx > 0 && (
-                <button
-                  type="button"
-                  disabled={busy || selectedMon.currentHp <= 0}
-                  onClick={() => handleReorderParty(selectedIdx, 0, '已设为首发！')}
-                  className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
-                >
-                  设为首发
-                </button>
-              )}
-              {selectedIdx > 0 && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => handleReorderParty(selectedIdx, selectedIdx - 1, '已前移顺位')}
-                  className="wf-btn wf-btn-slate h-6 w-6 !rounded-md p-0"
-                  aria-label="前移顺位"
-                >
-                  <ArrowUp className="h-3 w-3" />
-                </button>
-              )}
-              {selectedIdx < run.party.length - 1 && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => handleReorderParty(selectedIdx, selectedIdx + 1, '已后移顺位')}
-                  className="wf-btn wf-btn-slate h-6 w-6 !rounded-md p-0"
-                  aria-label="后移顺位"
-                >
-                  <ArrowDown className="h-3 w-3" />
-                </button>
-              )}
-            </div>
+        {/* 3. Compact Quick Actions Strip (Order + Free Level Sync, no redundant slot label) */}
+        {(selectedCanSync || laggingPartyCount > 1 || selectedIdx > 0 || selectedIdx < run.party.length - 1) && (
+          <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1 text-[10px]">
+            {selectedCanSync && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleSyncLevel(selectedMon.uid)}
+                className="wf-btn wf-btn-cyan h-6 gap-0.5 !rounded-md px-2 text-[10px]"
+              >
+                <TrendingUp className="h-3 w-3" />
+                <span>同步 Lv.{syncTargetLevel}</span>
+              </button>
+            )}
+            {laggingPartyCount > 1 && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleSyncLevel()}
+                className="wf-btn wf-btn-emerald h-6 gap-0.5 !rounded-md px-2 text-[10px]"
+              >
+                <TrendingUp className="h-3 w-3" />
+                <span>全队同步({laggingPartyCount})</span>
+              </button>
+            )}
+            {selectedIdx > 0 && (
+              <button
+                type="button"
+                disabled={busy || selectedMon.currentHp <= 0}
+                onClick={() => handleReorderParty(selectedIdx, 0, '已设为首发！')}
+                className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
+              >
+                设为首发
+              </button>
+            )}
+            {selectedIdx > 0 && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleReorderParty(selectedIdx, selectedIdx - 1, '已前移顺位')}
+                className="wf-btn wf-btn-slate h-6 w-6 !rounded-md p-0"
+                aria-label="前移顺位"
+              >
+                <ArrowUp className="h-3 w-3" />
+              </button>
+            )}
+            {selectedIdx < run.party.length - 1 && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleReorderParty(selectedIdx, selectedIdx + 1, '已后移顺位')}
+                className="wf-btn wf-btn-slate h-6 w-6 !rounded-md p-0"
+                aria-label="后移顺位"
+              >
+                <ArrowDown className="h-3 w-3" />
+              </button>
+            )}
           </div>
         )}
 
@@ -867,14 +858,15 @@ export function PartyPrepDrawer({
         {/* 5. Scrollable Tab Content */}
         <div className="mt-2.5 flex-1 overflow-y-auto pr-0.5">
           {/* ── TAB 1: MOVES (Current 4 Slots + Pending Moves + Unified Relearn/TM/TR) ── */}
-          {subTab === 'moves' && (
+          {subTab === 'moves' && (() => {
+            const activeSlotMove = selectedMon.moves[selectedSlotIdx] ?? selectedMon.moves[0];
+            const activeSlotPreview = activeSlotMove ? getMoveLearnPreview(activeSlotMove.id) : null;
+            return (
             <div className="flex flex-col gap-2">
-              <div className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                当前配招（点选替换位 · ↑调序 · ×忘招）
-              </div>
               <div className="grid grid-cols-2 gap-1.5">
                 {selectedMon.moves.map((mv, idx) => {
                   const isSel = selectedSlotIdx === idx;
+                  const catShort = mv.category === 'Physical' ? '物' : mv.category === 'Special' ? '特' : '变';
                   return (
                     <div
                       key={mv.id + idx}
@@ -890,7 +882,7 @@ export function PartyPrepDrawer({
                           {getMoveZh(mv.id, mv.name)}
                         </div>
                         <div className="font-pixel-num whitespace-nowrap text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
-                          {getTypeZh(mv.type)}·{mv.basePower > 0 ? `威${mv.basePower}` : '变化'}·{mv.pp}/{mv.maxPp}
+                          {getTypeZh(mv.type)}·{catShort}{mv.basePower > 0 ? mv.basePower : ''}·{mv.pp}/{mv.maxPp}
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-0.5">
@@ -928,50 +920,54 @@ export function PartyPrepDrawer({
                 })}
               </div>
 
-              {/* Inline Pending Level-Up Moves (fixes Rare Candy / post-battle pending queue!) */}
+              {activeSlotMove && (
+                <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                  <span className="font-black text-[#0284c7]">
+                    替换位「{getMoveZh(activeSlotMove.id, activeSlotMove.name)}」
+                  </span>
+                  {activeSlotPreview?.shortDesc ? `：${activeSlotPreview.shortDesc}` : ''}
+                </div>
+              )}
+
+              {/* Inline Pending Level-Up Moves (deduplicated from Relearn list + full Chinese description) */}
               {selectedMon.pendingLearnMoves && selectedMon.pendingLearnMoves.length > 0 && (
                 <div className="border-t border-[var(--wf-border-card)] pt-2">
                   <div className="mb-1 text-[10.5px] font-black text-[#e0760c]">
-                    ✨ 待学升级招式（将替换选中槽位）
+                    ✨ 待学招式（替换选中槽位）
                   </div>
                   <div className="divide-y divide-[var(--wf-border-card)]">
                     {selectedMon.pendingLearnMoves.map((mvId) => {
                       const prev = getMoveLearnPreview(mvId);
                       return (
-                        <div key={mvId} className="flex items-center justify-between gap-2 py-1.5">
-                          <div className="min-w-0">
-                            <div className="truncate text-xs font-black text-[var(--wf-ink)]">
-                              {getMoveZh(mvId, prev?.name ?? mvId)}
+                        <MoveOptionRow
+                          key={mvId}
+                          nameZh={getMoveZh(mvId, prev?.name ?? mvId)}
+                          type={prev?.type ?? 'Normal'}
+                          category={prev?.category ?? 'Status'}
+                          power={prev?.basePower ?? 0}
+                          pp={prev?.maxPp ?? 15}
+                          desc={prev?.shortDesc}
+                          action={
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handlePendingMove(mvId, false)}
+                                className="wf-btn wf-btn-gold h-7 !rounded-lg px-2 text-[10.5px]"
+                              >
+                                学习
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handlePendingMove(mvId, true)}
+                                className="wf-btn wf-btn-slate h-7 !rounded-lg px-2 text-[10.5px]"
+                              >
+                                跳过
+                              </button>
                             </div>
-                            {prev && (
-                              <div className="flex items-center gap-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                                <TypeBadge type={prev.type} size="xs" />
-                                <span>
-                                  {getCategoryZh(prev.category)}
-                                  {prev.basePower > 0 ? ` · 威${prev.basePower}` : ''} · PP {prev.maxPp}
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1">
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => handlePendingMove(mvId, false)}
-                              className="wf-btn wf-btn-gold h-7 !rounded-lg px-2 text-[10.5px]"
-                            >
-                              学习
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => handlePendingMove(mvId, true)}
-                              className="wf-btn wf-btn-slate h-7 !rounded-lg px-2 text-[10.5px]"
-                            >
-                              跳过
-                            </button>
-                          </div>
-                        </div>
+                          }
+                        />
                       );
                     })}
                   </div>
@@ -1010,7 +1006,7 @@ export function PartyPrepDrawer({
                 ))}
               </div>
 
-              <div className="max-h-48 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
+              <div className="divide-y divide-[var(--wf-border-card)]">
                 {unifiedMoves.length === 0 ? (
                   <WfEmptyState size="sm">暂无符合条件的可学招式</WfEmptyState>
                 ) : (
@@ -1019,20 +1015,16 @@ export function PartyPrepDrawer({
                       key={`${mv.kind}-${mv.moveId}`}
                       nameZh={mv.nameZh}
                       badge={
-                        mv.kind === 'relearn' ? (
-                          <span className="shrink-0 rounded bg-[#1fc3b3]/15 px-1 text-[9px] font-black text-[#128a7e]">
-                            免费回忆
-                          </span>
-                        ) : mv.kind === 'tm' ? (
+                        mv.kind === 'tm' ? (
                           <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[#0284c7]/12 px-1 text-[9px] font-black text-[#0284c7]">
                             <InfinityIcon className="h-2.5 w-2.5" />
                             TM
                           </span>
-                        ) : (
+                        ) : mv.kind === 'tr' ? (
                           <span className="font-pixel-num shrink-0 rounded bg-[#ff9421]/15 px-1 text-[9px] font-black text-[#e0760c]">
                             TR×{mv.qty}
                           </span>
-                        )
+                        ) : undefined
                       }
                       type={mv.type}
                       category={mv.category}
@@ -1063,7 +1055,8 @@ export function PartyPrepDrawer({
                 )}
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* ── TAB 2: HELD ITEMS (Bag + 1-Tap Teammate Transfer/Swap) ── */}
           {subTab === 'items' && (
@@ -1099,7 +1092,7 @@ export function PartyPrepDrawer({
                 />
               )}
 
-              <div className="max-h-56 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
+              <div className="divide-y divide-[var(--wf-border-card)]">
                 {heldBagEntries.map((it) => (
                   <div key={it.id} className="flex items-center justify-between gap-2 py-1.5">
                     <div className="flex min-w-0 items-center gap-2">
@@ -1455,55 +1448,55 @@ export function PartyPrepDrawer({
                   </div>
                 </div>
               )}
+
+              {/* Low-frequency Release Action tucked inside Cultivate/Stats tab */}
+              {canRelease && (
+                <div className="border-t border-[var(--wf-border-card)] pt-2">
+                  {!confirmRelease ? (
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="truncate font-bold text-[var(--wf-ink-muted)]">
+                        放生当前同伴（腾出队位）
+                      </span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setConfirmRelease(true)}
+                        className="wf-btn wf-btn-danger h-7 shrink-0 gap-1 !rounded-lg px-2.5 text-[10.5px]"
+                        aria-label="放生"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>放生</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-[#be123c]">
+                        确认放生？{selectedMon.item ? '携带物自动回包' : '本局不可找回'}
+                      </span>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmRelease(false)}
+                          className="wf-btn wf-btn-slate h-7 !rounded-lg px-2.5 text-[11px]"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={handleReleaseMon}
+                          className="wf-btn wf-btn-danger h-7 !rounded-lg px-2.5 text-[11px]"
+                        >
+                          确认
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
-
-        {/* Footer Release Action (Aligned with PartnerCultivationSheet) */}
-        {canRelease && (
-          <div className="mt-2 shrink-0 border-t border-[var(--wf-border-card)] pt-2">
-            {!confirmRelease ? (
-              <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="truncate font-bold text-[var(--wf-ink-muted)]">
-                  放生当前同伴，腾出队伍空位
-                </span>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setConfirmRelease(true)}
-                  className="wf-btn wf-btn-danger h-8 shrink-0 gap-1 !rounded-lg px-2.5 text-[11px]"
-                  aria-label="放生"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>放生</span>
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-bold text-[#be123c]">
-                  确认放生？{selectedMon.item ? '携带物自动回包' : '本局不可找回'}
-                </span>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setConfirmRelease(false)}
-                    className="wf-btn wf-btn-slate h-7 !rounded-lg px-2.5 text-[11px]"
-                  >
-                    取消
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleReleaseMon}
-                    className="wf-btn wf-btn-danger h-7 !rounded-lg px-2.5 text-[11px]"
-                  >
-                    确认
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
     </WfModal>
   );
 }
