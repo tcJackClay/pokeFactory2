@@ -1,9 +1,11 @@
+import type { BattleTimedEffect } from '@rogue/shared';
 import type { BattleBiomeId } from './battleStageThemes';
 
 interface BattleStageEffectsProps {
   biomeId: BattleBiomeId;
   weather?: string;
   terrain?: string;
+  pseudoWeathers?: BattleTimedEffect[];
 }
 
 interface AmbientMote {
@@ -84,13 +86,14 @@ const BIOME_MOTES: Record<BattleBiomeId, AmbientMote[]> = {
   ],
 };
 
-function resolveWeatherKind(weather?: string): 'rain' | 'sun' | 'sand' | 'snow' | null {
+function resolveWeatherKind(weather?: string): 'rain' | 'sun' | 'sand' | 'snow' | 'wind' | null {
   if (!weather) return null;
   const w = weather.toLowerCase();
   if (w.includes('rain') || w.includes('primordial')) return 'rain';
   if (w.includes('sun') || w.includes('desolate')) return 'sun';
   if (w.includes('sand')) return 'sand';
   if (w.includes('snow') || w.includes('hail')) return 'snow';
+  if (w.includes('deltastream') || w.includes('wind')) return 'wind';
   return null;
 }
 
@@ -99,15 +102,16 @@ function resolveTerrainColor(terrain?: string): string | null {
   const t = terrain.toLowerCase();
   if (t.includes('electric')) return '#facc15';
   if (t.includes('grassy')) return '#34d399';
-  if (t.includes('psychic')) return '#f472b6';
+  if (t.includes('psychic')) return '#c026d3';
   if (t.includes('misty')) return '#f9a8d4';
   return null;
 }
 
-export function BattleStageEffects({ biomeId, weather, terrain }: BattleStageEffectsProps) {
+export function BattleStageEffects({ biomeId, weather, terrain, pseudoWeathers }: BattleStageEffectsProps) {
   const motes = BIOME_MOTES[biomeId] ?? BIOME_MOTES.meadow;
   const weatherKind = resolveWeatherKind(weather);
   const terrainColor = resolveTerrainColor(terrain);
+  const hasTrickRoom = Boolean(pseudoWeathers?.some((p) => p.id === 'trickroom'));
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
@@ -282,6 +286,36 @@ export function BattleStageEffects({ biomeId, weather, terrain }: BattleStageEff
             );
           })}
         </div>
+      )}
+
+      {weatherKind === 'wind' && (
+        <div className="absolute inset-0 bg-emerald-950/12">
+          {Array.from({ length: 10 }, (_, i) => (
+            <span
+              key={`wind-${i}`}
+              className="animate-weather-sand absolute h-[2px] rounded-full bg-gradient-to-r from-transparent via-teal-200/90 to-emerald-100/80"
+              style={{
+                top: `${8 + i * 8.8}%`,
+                left: '-14%',
+                width: `${28 + (i % 3) * 16}px`,
+                animationDelay: `${(i * 0.13) % 1.0}s`,
+                animationDuration: `${0.62 + (i % 3) * 0.14}s`,
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Trick Room Spatial Warp Grid Overlay */}
+      {hasTrickRoom && (
+        <div
+          className="absolute inset-0 opacity-35"
+          style={{
+            backgroundImage:
+              'repeating-linear-gradient(45deg, rgba(168,85,247,0.34) 0px, rgba(168,85,247,0.34) 1px, transparent 1px, transparent 16px), repeating-linear-gradient(-45deg, rgba(192,132,252,0.28) 0px, rgba(192,132,252,0.28) 1px, transparent 1px, transparent 16px)',
+            boxShadow: 'inset 0 0 28px rgba(139,92,246,0.45)',
+          }}
+        />
       )}
 
       {/* Luminous Terrain Floor Aura */}

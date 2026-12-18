@@ -2,9 +2,10 @@ import { getPokemonSpriteUrls, type SpriteRequest } from '@rogue/assets/client';
 import { APP_BASE, withBase } from './basePath';
 
 const MAX_CACHE_ENTRIES = 2000;
+const FAILED_URL_TTL_MS = 60_000;
 
 const RESOLVED_SPRITE_CACHE = new Map<string, string>();
-const FAILED_URL_SET = new Set<string>();
+const FAILED_URL_MAP = new Map<string, number>();
 const PRELOADED_KEYS = new Set<string>();
 
 const SKY_URL_RE =
@@ -65,11 +66,18 @@ export function getSpriteCacheKey(req: SpriteRequest): string {
 }
 
 export function isSpriteUrlFailed(url: string): boolean {
-  return FAILED_URL_SET.has(url);
+  const ts = FAILED_URL_MAP.get(url);
+  if (ts === undefined) return false;
+  if (Date.now() - ts >= FAILED_URL_TTL_MS) {
+    FAILED_URL_MAP.delete(url);
+    return false;
+  }
+  return true;
 }
 
 export function markSpriteResolved(cacheKey: string, url: string): void {
   if (!cacheKey || !url) return;
+  FAILED_URL_MAP.delete(url);
   if (RESOLVED_SPRITE_CACHE.size >= MAX_CACHE_ENTRIES && !RESOLVED_SPRITE_CACHE.has(cacheKey)) {
     const oldestKey = RESOLVED_SPRITE_CACHE.keys().next().value;
     if (oldestKey !== undefined) RESOLVED_SPRITE_CACHE.delete(oldestKey);
@@ -79,11 +87,11 @@ export function markSpriteResolved(cacheKey: string, url: string): void {
 
 export function markSpriteUrlFailed(url: string): void {
   if (!url) return;
-  if (FAILED_URL_SET.size >= MAX_CACHE_ENTRIES && !FAILED_URL_SET.has(url)) {
-    const oldestUrl = FAILED_URL_SET.values().next().value;
-    if (oldestUrl !== undefined) FAILED_URL_SET.delete(oldestUrl);
+  if (FAILED_URL_MAP.size >= MAX_CACHE_ENTRIES && !FAILED_URL_MAP.has(url)) {
+    const oldestUrl = FAILED_URL_MAP.keys().next().value;
+    if (oldestUrl !== undefined) FAILED_URL_MAP.delete(oldestUrl);
   }
-  FAILED_URL_SET.add(url);
+  FAILED_URL_MAP.set(url, Date.now());
   for (const [key, cachedUrl] of RESOLVED_SPRITE_CACHE) {
     if (cachedUrl === url) {
       RESOLVED_SPRITE_CACHE.delete(key);
@@ -93,14 +101,14 @@ export function markSpriteUrlFailed(url: string): void {
 
 /**
  * Returns the ordered candidate URLs for a Pokémon sprite, rewritten to same-origin CDN proxy,
- * placing any previously resolved winning URL first and skipping known-404 URLs.
+ * placing any previously resolved winning URL first and skipping recently failed URLs (60s TTL).
  */
 export function getCachedSpriteUrls(req: SpriteRequest): { cacheKey: string; urls: string[] } {
   const cacheKey = getSpriteCacheKey(req);
   const rawUrls = getPokemonSpriteUrls(req).map((u) => toCdnProxyUrl(u));
-  const filtered = rawUrls.filter((u) => !FAILED_URL_SET.has(u));
+  const filtered = rawUrls.filter((u) => !isSpriteUrlFailed(u));
   const winner = RESOLVED_SPRITE_CACHE.get(cacheKey);
-  if (winner && !FAILED_URL_SET.has(winner)) {
+  if (winner && !isSpriteUrlFailed(winner)) {
     return {
       cacheKey,
       urls: [winner, ...filtered.filter((u) => u !== winner)],
@@ -131,8 +139,11 @@ export function preloadPokemonSprites(items: SpriteRequest[]): void {
 
     const tryLoad = (idx: number) => {
       const url = urls[idx];
-      if (!url) return;
-      if (FAILED_URL_SET.has(url)) {
+      if (!url) {
+        PRELOADED_KEYS.delete(cacheKey);
+        return;
+      }
+      if (isSpriteUrlFailed(url)) {
         tryLoad(idx + 1);
         return;
       }

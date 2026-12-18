@@ -7,6 +7,7 @@ export interface EnemyAiContext {
   stage?: number;
   isKeyTrainer?: boolean;
   enabledGimmicks?: BattleGimmickId[];
+  aceSim?: SimPokemon | null;
   rng?: () => number;
 }
 
@@ -46,16 +47,68 @@ const ATE_ABILITY_TYPE: Record<string, string> = {
 };
 
 /**
+ * Resolves the effective move type after Weather Ball, Terrain Pulse, Tera Blast,
+ * and attacker type-changing abilities (-ate, Normalize, Liquid Voice).
+ */
+export function resolveEffectiveMoveType(
+  moveId: string,
+  baseMoveType: string,
+  attacker?: SimPokemon | null,
+  battle?: Battle,
+  plannedTeraType?: string
+): { moveType: string; ateBoost: boolean } {
+  const cleanMoveId = moveId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const dexMv = Dex.moves.get(cleanMoveId);
+  const atkAbility = (attacker?.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const atkItem = (attacker?.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const fieldWeather = String(battle?.field?.weather || '').toLowerCase();
+  const fieldTerrain = String(battle?.field?.terrain || '').toLowerCase();
+
+  let moveType = baseMoveType;
+  let ateBoost = false;
+
+  if (cleanMoveId === 'weatherball' && atkItem !== 'utilityumbrella') {
+    if (fieldWeather === 'sunnyday' || fieldWeather === 'desolateland') moveType = 'Fire';
+    else if (fieldWeather === 'raindance' || fieldWeather === 'primordialsea') moveType = 'Water';
+    else if (fieldWeather === 'sandstorm') moveType = 'Rock';
+    else if (fieldWeather === 'hail' || fieldWeather === 'snow' || fieldWeather === 'snowscape') moveType = 'Ice';
+  } else if (cleanMoveId === 'terrainpulse' && attacker?.isGrounded?.()) {
+    if (fieldTerrain === 'electricterrain') moveType = 'Electric';
+    else if (fieldTerrain === 'grassyterrain') moveType = 'Grass';
+    else if (fieldTerrain === 'mistyterrain') moveType = 'Fairy';
+    else if (fieldTerrain === 'psychicterrain') moveType = 'Psychic';
+  } else if (cleanMoveId === 'terablast') {
+    const activeTera = plannedTeraType || attacker?.terastallized;
+    if (activeTera && activeTera !== 'Stellar') {
+      moveType = activeTera;
+    }
+  }
+
+  if (atkAbility === 'normalize') {
+    moveType = 'Normal';
+    ateBoost = true;
+  } else if (moveType === 'Normal' && ATE_ABILITY_TYPE[atkAbility]) {
+    moveType = ATE_ABILITY_TYPE[atkAbility];
+    ateBoost = true;
+  } else if (atkAbility === 'liquidvoice' && dexMv.flags?.sound) {
+    moveType = 'Water';
+  }
+
+  return { moveType, ateBoost };
+}
+
+/**
  * Computes effective type multiplier accounting for attacker/defender abilities, held items,
- * and special move overrides (Levitate, Water Absorb, Flash Fire, Wonder Guard, Air Balloon,
- * Freeze-Dry, Thousand Arrows, Scrappy, Mold Breaker, -ate abilities, Thick Fat, etc.).
+ * and special move overrides (Levitate, Earth Eater, Water Absorb, Flash Fire, Wonder Guard,
+ * Air Balloon, Freeze-Dry, Thousand Arrows, Scrappy, Mold Breaker, -ate abilities, Thick Fat, etc.).
  */
 export function computeEffectiveTypeMultiplier(
   moveId: string,
   baseMoveType: string,
   attacker?: SimPokemon | null,
   defender?: SimPokemon | null,
-  respectIllusion = false
+  respectIllusion = false,
+  battle?: Battle
 ): number {
   if (!defender) return 1;
   const illusionTarget = respectIllusion
@@ -72,15 +125,7 @@ export function computeEffectiveTypeMultiplier(
   const cleanMoveId = moveId.toLowerCase().replace(/[^a-z0-9]/g, '');
   const dexMv = Dex.moves.get(cleanMoveId);
 
-  // Attacker type-changing abilities
-  let moveType = baseMoveType;
-  if (atkAbility === 'normalize') {
-    moveType = 'Normal';
-  } else if (moveType === 'Normal' && ATE_ABILITY_TYPE[atkAbility]) {
-    moveType = ATE_ABILITY_TYPE[atkAbility];
-  } else if (atkAbility === 'liquidvoice') {
-    if (dexMv.flags?.sound) moveType = 'Water';
-  }
+  const { moveType } = resolveEffectiveMoveType(cleanMoveId, baseMoveType, attacker, battle);
 
   const ignoresDefAbility =
     atkAbility === 'moldbreaker' ||
@@ -90,44 +135,53 @@ export function computeEffectiveTypeMultiplier(
     cleanMoveId === 'moongeistbeam' ||
     cleanMoveId === 'photongeyser';
 
-  const isGrounded =
-    defenderTypes.includes('Ground') ||
+  // Being Ground-type does NOT force grounding (Flygon/Claydol have Levitate; Ground mons can hold Air Balloon!)
+  const hasGravity = Boolean((battle?.field?.pseudoWeather as Record<string, unknown> | undefined)?.gravity);
+  const forcedGrounded =
+    hasGravity ||
     defItem === 'ironball' ||
     Boolean((defender.volatiles as Record<string, unknown>)?.smackdown) ||
     Boolean((defender.volatiles as Record<string, unknown>)?.ingrain);
+  const isAirborneByVolatile =
+    !forcedGrounded &&
+    (Boolean((defender.volatiles as Record<string, unknown>)?.magnetrise) ||
+      Boolean((defender.volatiles as Record<string, unknown>)?.telekinesis));
 
-  // Special move type-chart overrides
+  let mult = 1;
   if (cleanMoveId === 'thousandarrows' && moveType === 'Ground') {
-    let mult = 1;
     for (const dt of defenderTypes) {
       if (dt === 'Flying') continue; // Hits Flying neutrally
       mult *= getTypeMultiplier('Ground', [dt]);
     }
-    return mult;
-  }
-
-  let mult = 1;
-  for (const dt of defenderTypes) {
-    if (cleanMoveId === 'freezedry' && dt === 'Water') {
-      mult *= 2;
-      continue;
+  } else {
+    for (const dt of defenderTypes) {
+      if (cleanMoveId === 'freezedry' && dt === 'Water') {
+        mult *= 2;
+        continue;
+      }
+      if ((atkAbility === 'scrappy' || atkAbility === 'mindseye') && dt === 'Ghost' && (moveType === 'Normal' || moveType === 'Fighting')) {
+        continue;
+      }
+      mult *= getTypeMultiplier(moveType, [dt]);
     }
-    if ((atkAbility === 'scrappy' || atkAbility === 'mindseye') && dt === 'Ghost' && (moveType === 'Normal' || moveType === 'Fighting')) {
-      continue;
-    }
-    mult *= getTypeMultiplier(moveType, [dt]);
   }
 
   if (mult === 0) return 0;
 
-  // Defender held-item immunities
-  if (moveType === 'Ground' && defItem === 'airballoon' && !isGrounded && cleanMoveId !== 'thousandarrows') {
-    return 0;
+  // Defender held-item & volatile immunities
+  if (moveType === 'Ground' && cleanMoveId !== 'thousandarrows' && !forcedGrounded) {
+    if (defItem === 'airballoon' || isAirborneByVolatile) {
+      return 0;
+    }
   }
 
   // Defender ability immunities / modifiers (unless ignored by Mold Breaker)
   if (!ignoresDefAbility) {
-    if (moveType === 'Ground' && (defAbility === 'levitate' || defAbility === 'eartheater') && !isGrounded && cleanMoveId !== 'thousandarrows') {
+    // Earth Eater absorbs Ground moves EVEN through Thousand Arrows & Iron Ball!
+    if (moveType === 'Ground' && defAbility === 'eartheater') {
+      return 0;
+    }
+    if (moveType === 'Ground' && defAbility === 'levitate' && !forcedGrounded && cleanMoveId !== 'thousandarrows') {
       return 0;
     }
     if (moveType === 'Water' && (defAbility === 'waterabsorb' || defAbility === 'stormdrain' || defAbility === 'dryskin')) {
@@ -172,6 +226,14 @@ export function computeEffectiveTypeMultiplier(
     if (defAbility === 'waterbubble' && moveType === 'Fire') {
       mult *= 0.5;
     }
+    if ((defAbility === 'filter' || defAbility === 'solidrock' || defAbility === 'prismarmor') && mult > 1) {
+      mult *= 0.75;
+    }
+  }
+
+  // Attacker Tinted Lens doubles resisted hits
+  if (atkAbility === 'tintedlens' && mult < 1) {
+    mult *= 2;
   }
 
   return mult;
@@ -198,19 +260,90 @@ function boostStageMult(stage: number): number {
   return s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
 }
 
-function getEffectiveStat(mon: SimPokemon, stat: 'atk' | 'def' | 'spa' | 'spd' | 'spe'): number {
-  const stored = (mon as unknown as { storedStats?: Record<string, number> }).storedStats?.[stat];
+function getEffectiveStat(
+  mon: SimPokemon,
+  stat: 'atk' | 'def' | 'spa' | 'spd' | 'spe',
+  battle?: Battle,
+  respectIllusion = false
+): number {
+  const illusionTarget = respectIllusion
+    ? (mon as unknown as { illusion?: SimPokemon | null }).illusion
+    : null;
+  const effectiveSpecies = illusionTarget ? illusionTarget.species : mon.species;
+  const stored = illusionTarget
+    ? undefined
+    : (mon as unknown as { storedStats?: Record<string, number> }).storedStats?.[stat];
   const base =
     typeof stored === 'number' && stored > 0
       ? stored
-      : Math.floor(((2 * (mon.species.baseStats[stat] || 70) + 31) * mon.level) / 100) + 5;
+      : Math.floor(((2 * (effectiveSpecies.baseStats[stat] || 70) + 31) * mon.level) / 100) + 5;
   const stage = (mon.boosts as unknown as Record<string, number> | undefined)?.[stat] ?? 0;
   let val = base * boostStageMult(stage);
-  if (stat === 'spe' && mon.status === 'par') val *= 0.5;
+
+  const ab = illusionTarget ? '' : (mon.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const item = illusionTarget ? '' : (mon.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const weather = String(battle?.field?.weather || '').toLowerCase();
+  const types = illusionTarget ? illusionTarget.getTypes() : mon.getTypes();
+
+  if (stat === 'atk') {
+    if (ab === 'hugepower' || ab === 'purepower') val *= 2.0;
+    if (ab === 'hustle' || ab === 'gorillatactics') val *= 1.5;
+    if (ab === 'guts' && mon.status) val *= 1.5;
+    if (item === 'choiceband') val *= 1.5;
+    if (item === 'thickclub' && (effectiveSpecies.id === 'marowak' || effectiveSpecies.id === 'marowakalola' || effectiveSpecies.id === 'cubone')) val *= 2.0;
+    if (item === 'lightball' && effectiveSpecies.id === 'pikachu') val *= 2.0;
+  } else if (stat === 'spa') {
+    if (item === 'choicespecs') val *= 1.5;
+    if (item === 'lightball' && effectiveSpecies.id === 'pikachu') val *= 2.0;
+  } else if (stat === 'def') {
+    if (ab === 'furcoat') val *= 2.0;
+    if (ab === 'marvelscale' && mon.status) val *= 1.5;
+    if (item === 'eviolite' && effectiveSpecies.evos && effectiveSpecies.evos.length > 0) val *= 1.5;
+    if ((weather === 'snow' || weather === 'snowscape') && types.includes('Ice')) val *= 1.5;
+  } else if (stat === 'spd') {
+    if (item === 'assaultvest') val *= 1.5;
+    if (item === 'eviolite' && effectiveSpecies.evos && effectiveSpecies.evos.length > 0) val *= 1.5;
+    if (weather === 'sandstorm' && types.includes('Rock')) val *= 1.5;
+  } else if (stat === 'spe') {
+    if (mon.status === 'par' && ab !== 'quickfeet') val *= 0.5;
+    if (ab === 'quickfeet' && mon.status) val *= 1.5;
+    if (item === 'choicescarf') val *= 1.5;
+    if (ab === 'chlorophyll' && (weather === 'sunnyday' || weather === 'desolateland')) val *= 2.0;
+    if (ab === 'swiftswim' && (weather === 'raindance' || weather === 'primordialsea')) val *= 2.0;
+    if (ab === 'sandrush' && weather === 'sandstorm') val *= 2.0;
+    if (ab === 'slushrush' && (weather === 'hail' || weather === 'snow' || weather === 'snowscape')) val *= 2.0;
+    if (ab === 'surgesurfer' && String(battle?.field?.terrain || '').toLowerCase() === 'electricterrain') val *= 2.0;
+  }
   return Math.max(1, val);
 }
 
-function getZMoveBasePower(dexMove: ReturnType<typeof Dex.moves.get>): number {
+/**
+ * Authentic Gen 8 Max Move base power conversion table (Fighting/Poison capped lower at 70–100).
+ */
+export function getMaxMoveBasePower(dexMove: ReturnType<typeof Dex.moves.get>): number {
+  if (dexMove.category === 'Status') return 0;
+  const bp = dexMove.basePower || 0;
+  const isFightOrPoison = dexMove.type === 'Fighting' || dexMove.type === 'Poison';
+  if (bp <= 0) return isFightOrPoison ? 75 : 100;
+  if (isFightOrPoison) {
+    if (bp <= 40) return 70;
+    if (bp <= 50) return 75;
+    if (bp <= 60) return 80;
+    if (bp <= 70) return 85;
+    if (bp <= 100) return 90;
+    if (bp <= 140) return 95;
+    return 100;
+  }
+  if (bp <= 40) return 90;
+  if (bp <= 50) return 100;
+  if (bp <= 60) return 110;
+  if (bp <= 70) return 120;
+  if (bp <= 100) return 130;
+  if (bp <= 140) return 140;
+  return 150;
+}
+
+export function getZMoveBasePower(dexMove: ReturnType<typeof Dex.moves.get>): number {
   const explicit = (dexMove as unknown as { zMove?: { basePower?: number } }).zMove?.basePower;
   if (typeof explicit === 'number' && explicit > 0) return explicit;
   const bp = dexMove.basePower || 0;
@@ -227,12 +360,68 @@ function getZMoveBasePower(dexMove: ReturnType<typeof Dex.moves.get>): number {
   return 200;
 }
 
+function getEffectiveMovePriority(
+  moveData: ReturnType<typeof Dex.moves.get>,
+  attacker: SimPokemon,
+  battle?: Battle
+): number {
+  let prio = moveData.priority ?? 0;
+  const atkAb = (attacker.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (atkAb === 'prankster' && moveData.category === 'Status') prio += 1;
+  if (atkAb === 'galewings' && moveData.type === 'Flying' && attacker.hp >= attacker.maxhp) prio += 1;
+  if (atkAb === 'triage' && moveData.flags?.heal) prio += 3;
+  if (moveData.id === 'grassyglide' && String(battle?.field?.terrain || '').toLowerCase() === 'grassyterrain' && attacker.isGrounded?.()) {
+    prio += 1;
+  }
+  return prio;
+}
+
+function isPriorityBlockedAgainstTarget(
+  moveData: ReturnType<typeof Dex.moves.get>,
+  attacker: SimPokemon,
+  defender: SimPokemon,
+  battle?: Battle,
+  respectIllusion = false
+): boolean {
+  const prio = getEffectiveMovePriority(moveData, attacker, battle);
+  if (prio <= 0) return false;
+  const fieldTerrain = String(battle?.field?.terrain || '').toLowerCase();
+  if (fieldTerrain === 'psychicterrain' && defender.isGrounded?.()) {
+    return true;
+  }
+  const atkAb = (attacker.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const ignoresDefAbility =
+    atkAb === 'moldbreaker' ||
+    atkAb === 'teravolt' ||
+    atkAb === 'turboblaze' ||
+    moveData.id === 'sunsteelstrike' ||
+    moveData.id === 'moongeistbeam' ||
+    moveData.id === 'photongeyser';
+  if (ignoresDefAbility) return false;
+  const defSide = defender.side?.active ?? [defender];
+  for (const mon of defSide) {
+    if (!mon || mon.fainted) continue;
+    const illusion = respectIllusion ? (mon as unknown as { illusion?: SimPokemon | null }).illusion : null;
+    if (illusion) continue;
+    const ab = (mon.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (ab === 'dazzling' || ab === 'queenlymajesty' || ab === 'armortail') {
+      return true;
+    }
+  }
+  return false;
+}
+
+const OHKO_MOVES = new Set(['sheercold', 'horndrill', 'guillotine', 'fissure']);
+const SELF_DESTRUCT_MOVES = new Set(['explosion', 'selfdestruct', 'mistyexplosion']);
+
 function estimateExpectedDamage(
   moveData: ReturnType<typeof Dex.moves.get>,
   attacker: SimPokemon,
   defender: SimPokemon,
   overridePower?: number,
-  battle?: Battle
+  battle?: Battle,
+  respectIllusion = true,
+  plannedTeraType?: string
 ): { damage: number; hpFrac: number; maxHpFrac: number; eff: number; accuracyFactor: number } {
   if (moveData.category === 'Status') {
     return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 1, accuracyFactor: 1 };
@@ -240,42 +429,102 @@ function estimateExpectedDamage(
 
   const mvId = moveData.id;
   const atkItem = (attacker.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const defItem = (defender.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const fieldWeather = String(battle?.field?.weather || '');
-  const fieldTerrain = String(battle?.field?.terrain || '');
+  const illusionTarget = respectIllusion
+    ? (defender as unknown as { illusion?: SimPokemon | null }).illusion
+    : null;
+  const defItem = illusionTarget ? '' : (defender.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const defAb = illusionTarget ? '' : (defender.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const defTypes = illusionTarget ? illusionTarget.getTypes() : defender.getTypes();
+  const fieldWeather = String(battle?.field?.weather || '').toLowerCase();
+  const fieldTerrain = String(battle?.field?.terrain || '').toLowerCase();
+  const atkAb = (attacker.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
-  // Poltergeist fails completely if target holds no item
-  if (!overridePower && mvId === 'poltergeist' && !defItem) {
+  // Turn-1-only priority moves (Fake Out / First Impression) ALWAYS fail when activeMoveActions > 0 (D8)
+  if (!overridePower && (mvId === 'fakeout' || mvId === 'firstimpression')) {
+    const moveActions = (attacker as unknown as { activeMoveActions?: number }).activeMoveActions ?? 0;
+    if (moveActions > 0) {
+      return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 1 };
+    }
+  }
+
+  // Conditional-failure moves (D24)
+  if (!overridePower) {
+    if (mvId === 'poltergeist' && !defItem) {
+      return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 1 };
+    }
+    if (mvId === 'fling' && !atkItem) {
+      return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 1 };
+    }
+    if (mvId === 'steelroller' && !fieldTerrain) {
+      return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 1 };
+    }
+    if (mvId === 'dreameater' && defender.status !== 'slp') {
+      return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 1 };
+    }
+    if (mvId === 'doubleshock' && !attacker.getTypes().includes('Electric')) {
+      return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 1 };
+    }
+    if (mvId === 'burnup' && !attacker.getTypes().includes('Fire')) {
+      return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 1 };
+    }
+    if (mvId === 'lastresort') {
+      const moveActions = (attacker as unknown as { activeMoveActions?: number }).activeMoveActions ?? 0;
+      if (moveActions === 0) {
+        return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 1 };
+      }
+    }
+    if (SELF_DESTRUCT_MOVES.has(mvId) && battle) {
+      const anyDamp = [...battle.p1.active, ...battle.p2.active].some(
+        (m) => m && !m.fainted && (m.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '') === 'damp'
+      );
+      if (anyDamp) {
+        return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 1 };
+      }
+    }
+  }
+
+  // Priority-blocking Psychic Terrain / Dazzling / Queenly Majesty / Armor Tail (D17)
+  if (!overridePower && isPriorityBlockedAgainstTarget(moveData, attacker, defender, battle, respectIllusion)) {
     return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 1 };
   }
 
-  // Dynamic move type (Weather Ball, Terrain Pulse, Tera Blast)
-  let moveType: string = moveData.type;
-  if (!overridePower && mvId === 'weatherball' && atkItem !== 'utilityumbrella') {
-    if (fieldWeather === 'sunnyday' || fieldWeather === 'desolateland') moveType = 'Fire';
-    else if (fieldWeather === 'raindance' || fieldWeather === 'primordialsea') moveType = 'Water';
-    else if (fieldWeather === 'sandstorm') moveType = 'Rock';
-    else if (fieldWeather === 'hail' || fieldWeather === 'snow' || fieldWeather === 'snowscape') moveType = 'Ice';
-  } else if (!overridePower && mvId === 'terrainpulse' && attacker.isGrounded?.()) {
-    if (fieldTerrain === 'electricterrain') moveType = 'Electric';
-    else if (fieldTerrain === 'grassyterrain') moveType = 'Grass';
-    else if (fieldTerrain === 'mistyterrain') moveType = 'Fairy';
-    else if (fieldTerrain === 'psychicterrain') moveType = 'Psychic';
-  } else if (!overridePower && mvId === 'terablast' && attacker.terastallized && attacker.terastallized !== 'Stellar') {
-    moveType = attacker.terastallized;
+  // Dynamic & ability-shifted move type (D18)
+  const { moveType, ateBoost } = overridePower
+    ? { moveType: moveData.type, ateBoost: false }
+    : resolveEffectiveMoveType(mvId, moveData.type, attacker, battle, plannedTeraType);
+
+  // Primal weather complete evaporations
+  if (fieldWeather === 'desolateland' && moveType === 'Water') {
+    return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 1 };
+  }
+  if (fieldWeather === 'primordialsea' && moveType === 'Fire') {
+    return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 1 };
   }
 
-  const eff = computeEffectiveTypeMultiplier(mvId, moveType, attacker, defender);
+  const eff = computeEffectiveTypeMultiplier(mvId, moveType, attacker, defender, respectIllusion, battle);
   if (eff === 0) {
     return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 1 };
   }
 
   const curHp = Math.max(1, defender.hp);
   const maxHp = Math.max(1, defender.maxhp);
-  const acc = moveData.accuracy === true || overridePower ? 100 : Number(moveData.accuracy || 100);
-  const accuracyFactor = Math.max(0.4, Math.min(1, acc / 100));
 
-  // Fixed-damage moves (Seismic Toss, Night Shade, Super Fang, Nature's Madness, Ruination)
+  // OHKO moves: true 0.30 base acc + level / Sturdy / Sheer Cold Ice immunity (D24)
+  if (!overridePower && OHKO_MOVES.has(mvId)) {
+    if (defAb === 'sturdy' || attacker.level < defender.level) {
+      return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 0 };
+    }
+    if (mvId === 'sheercold' && defTypes.includes('Ice')) {
+      return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 0 };
+    }
+    const ohkoAcc = Math.min(0.8, Math.max(0.2, (30 + (attacker.level - defender.level)) / 100));
+    return { damage: curHp, hpFrac: 1.0, maxHpFrac: curHp / maxHp, eff: 1, accuracyFactor: ohkoAcc };
+  }
+
+  const acc = moveData.accuracy === true || overridePower ? 100 : Number(moveData.accuracy || 100);
+  const accuracyFactor = Math.max(0.3, Math.min(1, acc / 100));
+
+  // Fixed-damage & HP-relative moves (Seismic Toss, Night Shade, Super Fang, Endeavor, Counter/Mirror Coat, Final Gambit)
   if (!overridePower) {
     if (mvId === 'seismictoss' || mvId === 'nightshade') {
       const fixedDmg = attacker.level || 50;
@@ -285,10 +534,35 @@ function estimateExpectedDamage(
       const fixedDmg = Math.max(1, Math.floor(curHp / 2));
       return { damage: fixedDmg, hpFrac: fixedDmg / curHp, maxHpFrac: fixedDmg / maxHp, eff: 1, accuracyFactor };
     }
+    if (mvId === 'endeavor') {
+      const fixedDmg = Math.max(0, defender.hp - attacker.hp);
+      if (fixedDmg <= 0) return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 1 };
+      return { damage: fixedDmg, hpFrac: fixedDmg / curHp, maxHpFrac: fixedDmg / maxHp, eff: 1, accuracyFactor };
+    }
+    if (mvId === 'counter' || mvId === 'mirrorcoat') {
+      // Only modestly valuable when defender matches attack profile; never treat as reliable 45 BP attack
+      const dAtk = getEffectiveStat(defender, 'atk', battle, respectIllusion);
+      const dSpa = getEffectiveStat(defender, 'spa', battle, respectIllusion);
+      const match = mvId === 'counter' ? dAtk >= dSpa : dSpa >= dAtk;
+      if (!match || attacker.hp <= attacker.maxhp * 0.2) {
+        return { damage: 0, hpFrac: 0, maxHpFrac: 0, eff: 0, accuracyFactor: 1 };
+      }
+      const estDmg = Math.floor(attacker.maxhp * 0.45);
+      return { damage: estDmg, hpFrac: estDmg / curHp, maxHpFrac: estDmg / maxHp, eff: 1, accuracyFactor: 0.55 };
+    }
+    if (mvId === 'finalgambit') {
+      const fixedDmg = attacker.hp;
+      return { damage: fixedDmg, hpFrac: fixedDmg / curHp, maxHpFrac: fixedDmg / maxHp, eff: 1, accuracyFactor };
+    }
+    if (mvId === 'dragonrage') {
+      return { damage: 40, hpFrac: 40 / curHp, maxHpFrac: 40 / maxHp, eff: 1, accuracyFactor };
+    }
+    if (mvId === 'sonicboom') {
+      return { damage: 20, hpFrac: 20 / curHp, maxHpFrac: 20 / maxHp, eff: 1, accuracyFactor };
+    }
   }
 
   let bp = overridePower ?? (moveData.basePower || 45);
-  const atkAb = (attacker.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
   if (!overridePower) {
     // Conditional & dynamic base power moves
@@ -309,6 +583,9 @@ function estimateExpectedDamage(
       bp = 20 + 20 * posBoosts;
     } else if (mvId === 'eruption' || mvId === 'waterspout' || mvId === 'dragonenergy') {
       bp = Math.max(1, Math.floor((150 * attacker.hp) / Math.max(1, attacker.maxhp)));
+    } else if (mvId === 'flail' || mvId === 'reversal') {
+      const pct = (attacker.hp * 48) / Math.max(1, attacker.maxhp);
+      bp = pct < 2 ? 200 : pct < 5 ? 150 : pct < 10 ? 100 : pct < 17 ? 80 : pct < 33 ? 40 : 20;
     } else if (mvId === 'weatherball' && moveType !== 'Normal') {
       bp = 100;
     } else if (mvId === 'terrainpulse' && moveType !== 'Normal') {
@@ -322,23 +599,32 @@ function estimateExpectedDamage(
     } else if (mvId === 'triplekick') {
       bp = 60; // 10 + 20 + 30 escalating 3-hit
     } else if (mvId === 'lowkick' || mvId === 'grassknot') {
-      const w = Dex.species.get(defender.species.id).weightkg ?? 50;
+      const w = Dex.species.get((illusionTarget ?? defender).species.id).weightkg ?? 50;
       bp = w < 10 ? 20 : w < 25 ? 40 : w < 50 ? 60 : w < 100 ? 80 : w < 200 ? 100 : 120;
     } else if (mvId === 'heavyslam' || mvId === 'heatcrash') {
       const aw = Dex.species.get(attacker.species.id).weightkg ?? 50;
-      const dw = Math.max(0.1, Dex.species.get(defender.species.id).weightkg ?? 50);
+      const dw = Math.max(0.1, Dex.species.get((illusionTarget ?? defender).species.id).weightkg ?? 50);
       const ratio = aw / dw;
       bp = ratio >= 5 ? 120 : ratio >= 4 ? 100 : ratio >= 3 ? 80 : ratio >= 2 ? 60 : 40;
     } else if (mvId === 'gyroball') {
-      const aSpe = Math.max(1, getEffectiveStat(attacker, 'spe'));
-      const dSpe = getEffectiveStat(defender, 'spe');
+      const aSpe = Math.max(1, getEffectiveStat(attacker, 'spe', battle));
+      const dSpe = getEffectiveStat(defender, 'spe', battle, respectIllusion);
       bp = Math.min(150, Math.floor((25 * dSpe) / aSpe) + 1);
     } else if (mvId === 'electroball') {
-      const aSpe = getEffectiveStat(attacker, 'spe');
-      const dSpe = Math.max(1, getEffectiveStat(defender, 'spe'));
+      const aSpe = getEffectiveStat(attacker, 'spe', battle);
+      const dSpe = Math.max(1, getEffectiveStat(defender, 'spe', battle, respectIllusion));
       const ratio = aSpe / dSpe;
       bp = ratio >= 4 ? 150 : ratio >= 3 ? 120 : ratio >= 2 ? 80 : ratio >= 1 ? 60 : 40;
-    } else if (moveData.multihit) {
+    }
+
+    // Apply Technician PER HIT before multihit multiplication (D18)
+    if (atkAb === 'technician' && bp <= 60) {
+      bp *= 1.5;
+    }
+    if (ateBoost) {
+      bp *= 1.2;
+    }
+    if (moveData.multihit && mvId !== 'tripleaxel' && mvId !== 'triplekick') {
       const mh = moveData.multihit;
       if (Array.isArray(mh)) {
         bp *= atkAb === 'skilllink' ? mh[1] : (mh[0] + mh[1]) / 2;
@@ -346,34 +632,81 @@ function estimateExpectedDamage(
         bp *= mh;
       }
     }
-    if (atkAb === 'technician' && bp <= 60) {
-      bp *= 1.5;
-    }
   }
 
-  const isPhysical = moveData.category === 'Physical';
-  // Stat-swapping moves: Body Press (attacker Def), Foul Play (defender Atk), Psyshock/Psystrike/Secret Sword (defender Def)
+  // Tera Blast uses Physical Attack when Atk > SpA while Terastallized
+  const activeTera = plannedTeraType || attacker.terastallized;
+  const isTeraBlastPhysical =
+    !overridePower &&
+    mvId === 'terablast' &&
+    Boolean(activeTera) &&
+    getEffectiveStat(attacker, 'atk', battle) > getEffectiveStat(attacker, 'spa', battle);
+  const isPhysical = moveData.category === 'Physical' || isTeraBlastPhysical;
+
   let atkStat: number;
   if (!overridePower && mvId === 'bodypress') {
-    atkStat = getEffectiveStat(attacker, 'def');
+    atkStat = getEffectiveStat(attacker, 'def', battle);
   } else if (!overridePower && mvId === 'foulplay') {
-    atkStat = getEffectiveStat(defender, 'atk');
+    atkStat = getEffectiveStat(defender, 'atk', battle, respectIllusion);
   } else {
-    atkStat = getEffectiveStat(attacker, isPhysical ? 'atk' : 'spa');
+    atkStat = getEffectiveStat(attacker, isPhysical ? 'atk' : 'spa', battle);
   }
   const targetsPhysicalDef =
     isPhysical || (!overridePower && (mvId === 'psyshock' || mvId === 'psystrike' || mvId === 'secretsword'));
-  const defStat = getEffectiveStat(defender, targetsPhysicalDef ? 'def' : 'spd');
+  const defStat = getEffectiveStat(defender, targetsPhysicalDef ? 'def' : 'spd', battle, respectIllusion);
   const lvl = attacker.level || 50;
   let dmg = (((2 * lvl) / 5 + 2) * bp * (atkStat / Math.max(1, defStat))) / 50 + 2;
 
-  const atkTypes = attacker.getTypes();
-  if (atkTypes.includes(moveType)) {
+  // Dual Tera + Base-Type STAB calculation (D18)
+  const baseTypes = (attacker as unknown as { baseTypes?: string[] }).baseTypes ?? attacker.getTypes();
+  const hasBaseStab = baseTypes.includes(moveType);
+  const hasTeraStab = Boolean(activeTera && activeTera === moveType);
+  if (hasBaseStab && hasTeraStab) {
+    dmg *= atkAb === 'adaptability' ? 2.25 : 2.0;
+  } else if (hasBaseStab || hasTeraStab) {
     dmg *= atkAb === 'adaptability' ? 2.0 : 1.5;
   }
+
   if (isPhysical && attacker.status === 'brn' && atkAb !== 'guts' && mvId !== 'facade') {
     dmg *= 0.5;
   }
+  if (atkItem === 'lifeorb') {
+    dmg *= 1.3;
+  }
+
+  // Weather damage modifiers
+  if (atkItem !== 'utilityumbrella') {
+    if (fieldWeather === 'sunnyday' || fieldWeather === 'desolateland') {
+      if (moveType === 'Fire') dmg *= 1.5;
+      else if (moveType === 'Water') dmg *= 0.5;
+    } else if (fieldWeather === 'raindance' || fieldWeather === 'primordialsea') {
+      if (moveType === 'Water') dmg *= 1.5;
+      else if (moveType === 'Fire') dmg *= 0.5;
+    }
+  }
+
+  // Terrain damage modifiers
+  if (fieldTerrain === 'electricterrain' && moveType === 'Electric' && attacker.isGrounded?.()) dmg *= 1.3;
+  if (fieldTerrain === 'psychicterrain' && moveType === 'Psychic' && attacker.isGrounded?.()) dmg *= 1.3;
+  if (fieldTerrain === 'grassyterrain') {
+    if (moveType === 'Grass' && attacker.isGrounded?.()) dmg *= 1.3;
+    if ((mvId === 'earthquake' || mvId === 'bulldoze' || mvId === 'magnitude') && defender.isGrounded?.()) dmg *= 0.5;
+  }
+  if (fieldTerrain === 'mistyterrain' && moveType === 'Dragon' && defender.isGrounded?.()) dmg *= 0.5;
+
+  // Defender screens & defensive abilities
+  const defSideCond = (defender.side?.sideConditions ?? {}) as Record<string, unknown>;
+  if (atkAb !== 'infiltrator' && mvId !== 'brickbreak' && mvId !== 'psychicfangs') {
+    const isDoubles = (battle?.p1?.active?.length ?? 1) > 1;
+    const screenMult = isDoubles ? 0.67 : 0.5;
+    if (defSideCond.auroraveil) dmg *= screenMult;
+    else if (isPhysical && defSideCond.reflect) dmg *= screenMult;
+    else if (!isPhysical && defSideCond.lightscreen) dmg *= screenMult;
+  }
+  if (defAb === 'icescales' && !isPhysical) dmg *= 0.5;
+  if (defAb === 'fluffy' && moveData.flags?.contact) dmg *= 0.5;
+  if ((defAb === 'multiscale' || defAb === 'shadowshield') && defender.hp >= defender.maxhp) dmg *= 0.5;
+
   dmg *= eff;
 
   return {
@@ -393,8 +726,16 @@ const SELF_HEAL_MOVES = new Set([
 
 const PROTECT_MOVES = new Set([
   'protect', 'detect', 'kingsshield', 'spikyshield', 'banefulbunker',
-  'obstruct', 'silktrap', 'burningbulwark', 'endure',
+  'obstruct', 'silktrap', 'burningbulwark', 'endure', 'maxguard',
 ]);
+
+const DOUBLES_SUPPORT_ONLY_MOVES = new Set([
+  'helpinghand', 'coaching', 'instruct', 'followme', 'ragepowder',
+  'allyswitch', 'wideguard', 'quickguard', 'afteryou', 'quash',
+  'spotlight', 'healpulse', 'floralhealing', 'decorate', 'aromaticmist', 'holdhands',
+]);
+
+const CHOICE_ITEM_IDS = new Set(['choiceband', 'choicespecs', 'choicescarf']);
 
 const HAZARD_MOVES = new Set(['stealthrock', 'spikes', 'toxicspikes', 'stickyweb']);
 const SIDE_SUPPORT_MOVES = new Set(['reflect', 'lightscreen', 'auroraveil', 'tailwind']);
@@ -404,33 +745,90 @@ function scoreStatusMove(
   moveData: ReturnType<typeof Dex.moves.get>,
   attacker: SimPokemon,
   defender: SimPokemon | undefined,
-  isDoubles: boolean
+  isDoubles: boolean,
+  allyMon?: SimPokemon
 ): number {
   const id = moveData.id;
   const hpRatio = attacker.hp / Math.max(1, attacker.maxhp);
   const attackerTypes = attacker.getTypes();
-  const defenderTypes = defender ? defender.getTypes() : ['Normal'];
-  const defAbility = (defender?.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const defIllusion = defender ? (defender as unknown as { illusion?: SimPokemon | null }).illusion : null;
+  const defenderTypes = defender ? (defIllusion ? defIllusion.getTypes() : defender.getTypes()) : ['Normal'];
+  const defAbility = defIllusion ? '' : (defender?.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const defItem = defIllusion ? '' : (defender?.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const atkAbility = (attacker.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const atkItem = (attacker.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const terrain = String(battle.field.terrain || '').toLowerCase();
+  const defVolatiles = (defender?.volatiles ?? {}) as Record<string, unknown>;
+  const atkVolatiles = (attacker.volatiles ?? {}) as Record<string, unknown>;
 
-  // 1. Self-healing moves: never heal at near-full HP; high priority below 50% HP
+  // 0a. Choice-item guard: never lock into non-Trick/Sleep Talk status moves (D11)
+  if (CHOICE_ITEM_IDS.has(atkItem) && id !== 'trick' && id !== 'switcheroo' && id !== 'sleeptalk') {
+    return 0;
+  }
+
+  // 0b. Doubles-only support moves: 0 in Singles or when Doubles ally is fainted (D9)
+  if (DOUBLES_SUPPORT_ONLY_MOVES.has(id)) {
+    if (!isDoubles || !allyMon || allyMon.fainted) return 0;
+    return id === 'followme' || id === 'ragepowder' ? 46 : 40;
+  }
+
+  // 0c. Turn-1-only Mat Block
+  if (id === 'matblock') {
+    const moveActions = (attacker as unknown as { activeMoveActions?: number }).activeMoveActions ?? 0;
+    if (moveActions > 0) return 0;
+    return isDoubles ? 56 : 10;
+  }
+
+  // 0d. Opponent-targeted status move immunities: Prankster vs Dark, Psychic Terrain/Dazzling, Good as Gold, Magic Bounce (D17)
+  const targetsFoe =
+    moveData.target !== 'self' &&
+    moveData.target !== 'allySide' &&
+    moveData.target !== 'allies' &&
+    moveData.target !== 'allyTeam' &&
+    moveData.target !== 'adjacentAlly' &&
+    moveData.target !== 'adjacentAllyOrSelf';
+  if (targetsFoe && defender) {
+    if (atkAbility === 'prankster' && defenderTypes.includes('Dark')) return 0;
+    if (isPriorityBlockedAgainstTarget(moveData, attacker, defender, battle, true)) return 0;
+    if (defAbility === 'goodasgold' && moveData.target !== 'foeSide') return 0;
+    if (defAbility === 'magicbounce' && moveData.flags?.reflectable) return 0;
+  }
+
+  // 1. Self-healing moves: never heal at near-full HP; check Rest sleep-blocks & Strength Sap blocks
   if (SELF_HEAL_MOVES.has(id)) {
+    if (id === 'rest') {
+      if (atkAbility === 'insomnia' || atkAbility === 'vitalspirit' || atkAbility === 'purifyingsalt' || atkAbility === 'comatose') {
+        return 0;
+      }
+      if ((terrain === 'electricterrain' || terrain === 'mistyterrain') && attacker.isGrounded?.()) {
+        return 0;
+      }
+    }
+    if (id === 'strengthsap' && defender) {
+      if (defAbility === 'sapsipper' || defAbility === 'clearbody' || defAbility === 'whitesmoke' || defAbility === 'fullmetalbody' || defAbility === 'mirrorarmor' || defAbility === 'contrary') {
+        return 0;
+      }
+      if ((defender.boosts?.atk ?? 0) <= -6) return 0;
+    }
     if (hpRatio >= 0.72) return 2;
     if (hpRatio <= 0.45) return 96;
     return 32;
   }
 
-  // 2. Protect / Detect: never double-Protect; modest tactical value in Doubles
+  // 2. Protect / Detect / Max Guard: never double-Protect; modest tactical value in Doubles
   if (PROTECT_MOVES.has(id)) {
-    const stalled = Boolean((attacker.volatiles as Record<string, unknown>)?.stall);
+    const stalled = Boolean(atkVolatiles.stall);
     if (stalled) return 1;
     return isDoubles ? 38 : 16;
   }
 
-  // 3. Entry Hazards: check existing player sideConditions & remaining player Pokémon
+  // 3. Entry Hazards: check existing player sideConditions, Magic Bounce & remaining player Pokémon
   if (HAZARD_MOVES.has(id)) {
+    if (battle.p1.active.some((p) => p && !p.fainted && (p.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '') === 'magicbounce')) {
+      return 0;
+    }
     const p1Living = battle.p1.pokemon.filter((p) => !p.fainted).length;
-    if (p1Living <= 1) return 0; // No switch-ins left!
+    if (p1Living <= 1) return 0;
     const sc = battle.p1.sideConditions as Record<string, { layers?: number } | undefined>;
     if (id === 'stealthrock' && sc.stealthrock) return 0;
     if (id === 'stickyweb' && sc.stickyweb) return 0;
@@ -439,41 +837,64 @@ function scoreStatusMove(
     return battle.turn <= 2 ? 78 : 54;
   }
 
-  // 4. Side screens / Tailwind: never cast if already active on enemy side
+  // 4. Side screens / Tailwind / Trick Room: never cast if already active
   if (SIDE_SUPPORT_MOVES.has(id)) {
     const sc = battle.p2.sideConditions as Record<string, unknown>;
     if (sc[id]) return 0;
     if (id === 'auroraveil') {
       const w = (battle.field.weather || '').toLowerCase();
-      if (w !== 'hail' && w !== 'snow') return 0;
+      if (w !== 'hail' && w !== 'snow' && w !== 'snowscape') return 0;
     }
     return 74;
   }
+  if (id === 'trickroom') {
+    const trActive = Boolean((battle.field.pseudoWeather as Record<string, unknown> | undefined)?.trickroom);
+    if (trActive) return 0;
+    const mySpe = getEffectiveStat(attacker, 'spe', battle);
+    const foeSpe = defender ? getEffectiveStat(defender, 'spe', battle, true) : 100;
+    return mySpe < foeSpe ? 72 : 4;
+  }
 
-  // 5. Status infliction (Paralyze, Burn, Poison/Toxic, Sleep): strict immunity & duplicate checks
-  if (moveData.status && defender) {
+  // 5. Status infliction (Paralyze, Burn, Poison/Toxic, Sleep, Yawn): strict immunity & duplicate checks (D17)
+  if ((moveData.status || id === 'yawn') && defender) {
     if (defender.status) return 0;
-    if (Boolean((defender.volatiles as Record<string, unknown>)?.substitute)) return 0;
+    if (Boolean(defVolatiles.substitute)) return 0;
+    if (id === 'yawn' && Boolean(defVolatiles.yawn)) return 0;
+    const defSideCond = (defender.side?.sideConditions ?? {}) as Record<string, unknown>;
+    if (defSideCond.safeguard && atkAbility !== 'infiltrator') return 0;
+    if (terrain === 'mistyterrain' && defender.isGrounded?.()) return 0;
     const isPowder = Boolean(moveData.flags?.powder);
-    if (isPowder && (defenderTypes.includes('Grass') || defAbility === 'overcoat')) return 0;
-    if (defAbility === 'purifyingsalt' || defAbility === 'goodasgold') return 0;
+    if (isPowder && (defenderTypes.includes('Grass') || defAbility === 'overcoat' || defItem === 'safetygoggles')) return 0;
+    if (defAbility === 'purifyingsalt' || defAbility === 'goodasgold' || defAbility === 'comatose') return 0;
 
-    const st = moveData.status;
+    const st = id === 'yawn' ? 'slp' : moveData.status;
     if (st === 'par') {
       if (defenderTypes.includes('Electric') || defAbility === 'limber') return 0;
-      if (moveData.type === 'Electric' && defenderTypes.includes('Ground')) return 0;
-      const foeFaster = getEffectiveStat(defender, 'spe') > getEffectiveStat(attacker, 'spe');
+      if (moveData.type === 'Electric') {
+        if (defenderTypes.includes('Ground') || defAbility === 'voltabsorb' || defAbility === 'lightningrod' || defAbility === 'motordrive') {
+          return 0;
+        }
+      }
+      const foeFaster = getEffectiveStat(defender, 'spe', battle, true) > getEffectiveStat(attacker, 'spe', battle);
       return foeFaster ? 78 : 48;
     }
     if (st === 'brn') {
-      if (defenderTypes.includes('Fire') || defAbility === 'waterveil' || defAbility === 'waterbubble') return 0;
-      const foePhys = getEffectiveStat(defender, 'atk') >= getEffectiveStat(defender, 'spa');
+      if (
+        defenderTypes.includes('Fire') ||
+        defAbility === 'waterveil' ||
+        defAbility === 'waterbubble' ||
+        defAbility === 'thermalexchange' ||
+        (moveData.type === 'Fire' && (defAbility === 'flashfire' || defAbility === 'wellbakedbody'))
+      ) {
+        return 0;
+      }
+      const foePhys = getEffectiveStat(defender, 'atk', battle, true) >= getEffectiveStat(defender, 'spa', battle, true);
       return foePhys ? 82 : 42;
     }
     if (st === 'psn' || st === 'tox') {
       if (
         atkAbility !== 'corrosion' &&
-        (defenderTypes.includes('Poison') || defenderTypes.includes('Steel') || defAbility === 'immunity')
+        (defenderTypes.includes('Poison') || defenderTypes.includes('Steel') || defAbility === 'immunity' || defAbility === 'pastelveil')
       ) {
         return 0;
       }
@@ -481,13 +902,28 @@ function scoreStatusMove(
     }
     if (st === 'slp') {
       if (defAbility === 'insomnia' || defAbility === 'vitalspirit' || defAbility === 'sweetveil') return 0;
-      const terrain = (battle.field.terrain || '').toLowerCase();
-      if (terrain === 'electricterrain' || terrain === 'mistyterrain') return 0;
-      return 90;
+      if (terrain === 'electricterrain' && defender.isGrounded?.()) return 0;
+      return id === 'yawn' ? 68 : 90;
     }
   }
 
-  // 6. Self-boosting setup moves (Swords Dance, Dragon Dance, Calm Mind, Nasty Plot, etc.)
+  // 6. Self-boosting setup moves (Swords Dance, Dragon Dance, Belly Drum, No Retreat, Fillet Away, etc.)
+  if (id === 'noretreat') {
+    if (atkVolatiles.noretreat) return 0;
+    return hpRatio >= 0.5 ? 82 : 12;
+  }
+  if (id === 'bellydrum') {
+    if (hpRatio <= 0.55 || (attacker.boosts?.atk ?? 0) >= 6) return 0;
+    return 86;
+  }
+  if (id === 'filletaway') {
+    if (hpRatio <= 0.55 || (attacker.boosts?.atk ?? 0) >= 4) return 0;
+    return 86;
+  }
+  if (id === 'clangoroussoul') {
+    if (hpRatio <= 0.4 || (attacker.boosts?.atk ?? 0) >= 2) return 0;
+    return 78;
+  }
   const selfBoosts = moveData.boosts && moveData.target === 'self' ? moveData.boosts : null;
   if (selfBoosts) {
     const boostedEntries = Object.entries(selfBoosts).filter(([, v]) => typeof v === 'number' && v > 0);
@@ -495,25 +931,48 @@ function scoreStatusMove(
       const curBoosts = attacker.boosts as unknown as Record<string, number>;
       const alreadyHigh = boostedEntries.every(([stat]) => (curBoosts[stat] ?? 0) >= 2);
       if (alreadyHigh) return 6;
-      const foeThreat = Math.max(...defenderTypes.map((ft) => getTypeMultiplier(ft, attackerTypes)));
+      const foeThreat = Math.max(
+        ...defenderTypes.map((ft) => computeEffectiveTypeMultiplier(ft.toLowerCase(), ft, defender, attacker, false, battle))
+      );
       if (hpRatio < 0.45) return 8;
-      if (foeThreat >= 2 && getEffectiveStat(defender ?? attacker, 'spe') > getEffectiveStat(attacker, 'spe')) {
+      if (foeThreat >= 2 && defender && getEffectiveStat(defender, 'spe', battle, true) > getEffectiveStat(attacker, 'spe', battle)) {
         return 14;
       }
       return hpRatio >= 0.68 && foeThreat <= 1 ? 80 : 44;
     }
   }
 
-  // 7. Tactical pivot & utility status moves (Parting Shot, Chilly Reception, Shed Tail, Baton Pass, Taunt, Leech Seed)
-  if (id === 'leechseed' && defenderTypes.includes('Grass')) return 0;
-  if (id === 'taunt' && Boolean((defender?.volatiles as Record<string, unknown>)?.taunt)) return 0;
+  // 7. Tactical pivot & utility status moves
+  if (id === 'substitute') {
+    if (atkVolatiles.substitute || hpRatio <= 0.3) return 0;
+    return 52;
+  }
+  if (id === 'leechseed') {
+    if (!defender || defenderTypes.includes('Grass') || defAbility === 'sapsipper' || Boolean(defVolatiles.leechseed) || Boolean(defVolatiles.substitute)) {
+      return 0;
+    }
+    return 66;
+  }
+  if (id === 'taunt' && Boolean(defVolatiles.taunt)) return 0;
+  if (id === 'trick' || id === 'switcheroo') {
+    if (!defender || !atkItem) return 0;
+    if (defAbility === 'stickyhold' || defItem === 'boosterenergy' || defItem.endsWith('ite') || defItem.endsWith('iumz') || CHOICE_ITEM_IDS.has(defItem)) {
+      return 0;
+    }
+    if (CHOICE_ITEM_IDS.has(atkItem) || atkItem === 'flameorb' || atkItem === 'toxicorb') {
+      return 58;
+    }
+    return 0;
+  }
   if (id === 'partingshot' || id === 'chillyreception' || id === 'shedtail' || id === 'teleport') {
     const hasHealthyBench = battle.p2.pokemon.some(
       (p) => p !== attacker && !p.isActive && !p.fainted && p.hp > p.maxhp * 0.35
     );
     if (!hasHealthyBench) return 0;
     if (id === 'shedtail' && hpRatio <= 0.55) return 0;
-    const foeThreat = Math.max(...defenderTypes.map((ft) => getTypeMultiplier(ft, attackerTypes)));
+    const foeThreat = Math.max(
+      ...defenderTypes.map((ft) => computeEffectiveTypeMultiplier(ft.toLowerCase(), ft, defender, attacker, false, battle))
+    );
     return foeThreat >= 2 ? 96 : 62;
   }
   if (id === 'batonpass') {
@@ -524,7 +983,7 @@ function scoreStatusMove(
     if (curBoosts < 2 || !hasHealthyBench) return 0;
     return hpRatio < 0.55 ? 115 : 82;
   }
-  return 36;
+  return 32;
 }
 
 const OFFENSIVE_PIVOT_MOVES = new Set(['uturn', 'voltswitch', 'flipturn']);
@@ -595,21 +1054,25 @@ function scoreBenchMatchupMulti(
   const targetList = foes.length > 0 ? foes : [undefined];
   let totalScore = 0;
   for (const foe of targetList) {
-    const foeTypes = foe ? foe.getTypes() : ['Normal'];
+    const foeIllusion = foe ? (foe as unknown as { illusion?: SimPokemon | null }).illusion : null;
+    const foeTypes = foe ? (foeIllusion ? foeIllusion.getTypes() : foe.getTypes()) : ['Normal'];
     let offScore = 0;
     for (const mvSlot of mon.moveSlots) {
       if ((mvSlot.pp ?? 1) <= 0) continue;
       const mv = Dex.moves.get(mvSlot.id);
       if (mv.category === 'Status') continue;
+      const { moveType } = resolveEffectiveMoveType(mv.id, mv.type, mon, battle);
       const eff = foe
-        ? computeEffectiveTypeMultiplier(mv.id, mv.type, mon, foe)
-        : getTypeMultiplier(mv.type, foeTypes);
-      const stab = myTypes.includes(mv.type) ? 1.5 : 1;
+        ? computeEffectiveTypeMultiplier(mv.id, moveType, mon, foe, true, battle)
+        : getTypeMultiplier(moveType, foeTypes);
+      const stab = myTypes.includes(moveType) ? 1.5 : 1;
       offScore = Math.max(offScore, eff * stab);
     }
     let defPenalty = 1;
     for (const ft of foeTypes) {
-      defPenalty = Math.max(defPenalty, getTypeMultiplier(ft, myTypes));
+      // Respect Levitate / Earth Eater / Flash Fire / Water Absorb / Sap Sipper when judging incoming threat (D18)
+      const incoming = computeEffectiveTypeMultiplier(ft.toLowerCase(), ft, foe, mon, false, battle);
+      defPenalty = Math.max(defPenalty, incoming);
     }
     totalScore += offScore * 2 - defPenalty;
   }
@@ -639,7 +1102,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
           canTerastallize?: string;
           maxMoves?: { maxMoves: Array<{ move: string; target?: string; disabled?: boolean }> };
         } | null>;
-        side?: { pokemon: Array<{ active: boolean; condition: string }> };
+        side?: { pokemon: Array<{ active: boolean; condition: string; reviving?: boolean }> };
       }
     | undefined;
 
@@ -663,7 +1126,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
   const livingPlayerMons = livingPlayerSlots.map((x) => x.p);
   const primaryFoe = livingPlayerSlots[0]?.p;
 
-  // Handle forced switch(es) — when smartSwitch is enabled, pick best hazard-aware counter across ALL living foes
+  // Handle forced switch(es) — supports Revival Blessing (`reviving: true`) & smartSwitch hazard-aware counter picking
   if (req.forceSwitch && req.side?.pokemon) {
     const usedSlots = new Set<number>();
     const choices: string[] = [];
@@ -673,12 +1136,17 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
         choices.push('pass');
         continue;
       }
+      const isReviving = Boolean(req.side.pokemon[i]?.reviving);
       const candidates = req.side.pokemon
         .map((p, idx) => ({ p, slot: idx + 1, simMon: battle.p2.pokemon[idx] }))
-        .filter(({ p, slot }) => !p.active && !p.condition.endsWith('fnt') && !usedSlots.has(slot));
+        .filter(({ p, slot }) => {
+          if (p.active || usedSlots.has(slot)) return false;
+          const isFainted = p.condition.endsWith('fnt');
+          return isReviving ? isFainted : !isFainted;
+        });
       if (candidates.length > 0) {
         let chosen = candidates[0];
-        if (smartSwitch && candidates.length > 1) {
+        if (!isReviving && smartSwitch && candidates.length > 1) {
           candidates.sort(
             (a, b) =>
               (b.simMon ? scoreBenchMatchupMulti(b.simMon, livingPlayerMons, battle, true) : -99) -
@@ -714,7 +1182,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
   let usedMegaThisTurn = false;
   let usedZThisTurn = false;
   let usedDmaxThisTurn = false;
-  const aceSim = battle.p2.pokemon[battle.p2.pokemon.length - 1];
+  const aceSim = aiCtx?.aceSim ?? battle.p2.pokemon[battle.p2.pokemon.length - 1];
   const livingEnemiesCount = battle.p2.pokemon.filter((p) => !p.fainted).length;
   const lastSwitchTurn = lastVoluntarySwitchTurnByBattle.get(battle) ?? -99;
 
@@ -735,7 +1203,6 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       continue;
     }
 
-    const attackerTypes = enemyActive.getTypes();
     const allyIdx = activeIdx === 0 ? 1 : 0;
     const allyMon = isDoubles ? battle.p2.active[allyIdx] : undefined;
 
@@ -748,9 +1215,13 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
     const maxThreatTaken =
       livingPlayerMons.length > 0
         ? Math.max(
-            ...livingPlayerMons.flatMap((foe) =>
-              foe.getTypes().map((ft) => getTypeMultiplier(ft, attackerTypes))
-            )
+            ...livingPlayerMons.flatMap((foe) => {
+              const foeIllusion = (foe as unknown as { illusion?: SimPokemon | null }).illusion;
+              const foeTypes = foeIllusion ? foeIllusion.getTypes() : foe.getTypes();
+              return foeTypes.map((ft) =>
+                computeEffectiveTypeMultiplier(ft.toLowerCase(), ft, foe, enemyActive, false, battle)
+              );
+            })
           )
         : 1;
 
@@ -758,17 +1229,18 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
     let hasDamagingMove = false;
     let bestStatusUtil = 0;
     let hasSafeFastPivot = false;
-    const mySpe = getEffectiveStat(enemyActive, 'spe');
-    const fastestFoeSpe = livingPlayerMons.reduce((mx, f) => Math.max(mx, getEffectiveStat(f, 'spe')), 0);
+    const mySpe = getEffectiveStat(enemyActive, 'spe', battle);
+    const fastestFoeSpe = livingPlayerMons.reduce((mx, f) => Math.max(mx, getEffectiveStat(f, 'spe', battle, true)), 0);
 
     for (const c of legal) {
       const md = Dex.moves.get(c.m.id);
       if (md.category === 'Status') {
-        bestStatusUtil = Math.max(bestStatusUtil, scoreStatusMove(battle, md, enemyActive, primaryFoe, isDoubles));
+        bestStatusUtil = Math.max(bestStatusUtil, scoreStatusMove(battle, md, enemyActive, primaryFoe, isDoubles, allyMon));
       } else {
         hasDamagingMove = true;
+        const { moveType } = resolveEffectiveMoveType(md.id, md.type, enemyActive, battle);
         for (const foe of livingPlayerMons) {
-          const eff = computeEffectiveTypeMultiplier(md.id, md.type, enemyActive, foe);
+          const eff = computeEffectiveTypeMultiplier(md.id, moveType, enemyActive, foe, true, battle);
           if (eff > myBestAttackEff) myBestAttackEff = eff;
           if (OFFENSIVE_PIVOT_MOVES.has(md.id) && eff > 0 && mySpe >= fastestFoeSpe && maxThreatTaken < 4) {
             hasSafeFastPivot = true;
@@ -777,7 +1249,12 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       }
     }
 
-    const walledZeroDamage = hasDamagingMove && myBestAttackEff === 0 && bestStatusUtil < 55;
+    const choiceLockedStatus =
+      Boolean((enemyActive.volatiles as Record<string, unknown> | undefined)?.choicelock) &&
+      !hasDamagingMove &&
+      bestStatusUtil < 55;
+    const walledZeroDamage =
+      (hasDamagingMove && myBestAttackEff === 0 && bestStatusUtil < 55) || choiceLockedStatus;
     const lethal4xWeak = maxThreatTaken >= 4 && myBestAttackEff < 2;
     const atkBoost = enemyActive.boosts?.atk ?? 0;
     const spaBoost = enemyActive.boosts?.spa ?? 0;
@@ -786,7 +1263,9 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       (enemyActive.baseStoredStats.spa >= enemyActive.baseStoredStats.atk && spaBoost <= -2);
 
     const cooldownReady = battle.turn - lastSwitchTurn >= 2;
-    const justSwitchedIn = (enemyActive.activeTurns ?? 0) === 0 && battle.turn > 1;
+    // Use activeMoveActions === 0 (activeTurns is already incremented to 1 before request!) (D10)
+    const justSwitchedIn =
+      ((enemyActive as unknown as { activeMoveActions?: number }).activeMoveActions ?? 0) === 0 && battle.turn > 1;
     const canAttemptSwitch =
       smartSwitch &&
       !switchedThisTurn &&
@@ -828,14 +1307,31 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
           const bestBench = bench[0];
           const bestBenchScore = scoreBenchMatchupMulti(bestBench.simMon, livingPlayerMons, battle, true);
           const currScore = scoreBenchMatchupMulti(enemyActive, livingPlayerMons, battle, false);
-          const requiredMargin = walledZeroDamage
+          // Prevent A <-> B switch oscillation when walled: only bypass cooldown if bench can actually hit a foe!
+          let benchCanDamageFoe = false;
+          for (const mvSlot of bestBench.simMon.moveSlots) {
+            if ((mvSlot.pp ?? 1) <= 0) continue;
+            const bmv = Dex.moves.get(mvSlot.id);
+            if (bmv.category === 'Status') continue;
+            const { moveType } = resolveEffectiveMoveType(bmv.id, bmv.type, bestBench.simMon, battle);
+            if (livingPlayerMons.some((f) => computeEffectiveTypeMultiplier(bmv.id, moveType, bestBench.simMon, f, true, battle) > 0)) {
+              benchCanDamageFoe = true;
+              break;
+            }
+          }
+          const allowWalledBypass = walledZeroDamage && benchCanDamageFoe;
+          const requiredMargin = allowWalledBypass
             ? 0.2
             : lethal4xWeak || primaryStatDropped
               ? 1.1
               : isDoubles
                 ? 1.6
                 : 1.4;
-          if (bestBenchScore > -50 && bestBenchScore >= currScore + requiredMargin) {
+          if (
+            (allowWalledBypass || (!justSwitchedIn && cooldownReady)) &&
+            bestBenchScore > -50 &&
+            bestBenchScore >= currScore + requiredMargin
+          ) {
             usedVoluntarySwitchSlots.add(bestBench.slot);
             switchedThisTurn = true;
             lastVoluntarySwitchTurnByBattle.set(battle, battle.turn);
@@ -855,6 +1351,15 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
     );
 
     const allowedGimmicks = aiCtx?.enabledGimmicks ?? [];
+    const isAlreadyDmax = Boolean((enemyActive.volatiles as Record<string, unknown>)?.dynamax);
+    const liveMaxMoves =
+      slotReq.maxMoves?.maxMoves ??
+      ((enemyActive as unknown as { getDynamaxRequest?: (skip?: boolean) => { maxMoves?: Array<{ move: string; target?: string; disabled?: boolean }> } | null }).getDynamaxRequest?.(true)?.maxMoves);
+    const plannedTeraType =
+      allowedGimmicks.includes('tera') && slotReq.canTerastallize && !usedDmaxThisTurn && isBossOrKey
+        ? slotReq.canTerastallize
+        : undefined;
+
     let picked = legal[0];
     let pickedTargetSlot = livingPlayerSlots[0]?.slot ?? 1;
     let pickedUseZ = false;
@@ -867,45 +1372,79 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       let bestScore = -Infinity;
 
       const scoreMoveAgainstTarget = (
-        moveData: ReturnType<typeof Dex.moves.get>,
+        baseMoveData: ReturnType<typeof Dex.moves.get>,
         targetEntry: { p: SimPokemon; slot: number } | undefined,
-        useZPower: boolean
+        useZPower: boolean,
+        useMaxMoveSlot?: { move: string; target?: string } | null,
+        teraPreviewType?: string
       ): number => {
         const noise = rand() * noiseScale;
 
+        // When Dynamaxed, score the ACTUAL Max Move (Max Guard vs single-target Max attack!) (D9)
+        const moveData =
+          useMaxMoveSlot && useMaxMoveSlot.move
+            ? Dex.moves.get(useMaxMoveSlot.move)
+            : baseMoveData;
+
         if (moveData.category === 'Status') {
+          const baseStatusScore = scoreStatusMove(battle, moveData, enemyActive, targetEntry?.p, isDoubles, allyMon);
           if (useZPower) {
-            // Status Z-Moves grant bonus effects on top of status utility
-            return scoreStatusMove(battle, moveData, enemyActive, targetEntry?.p, isDoubles) + 22 + noise;
+            // Only grant Status Z-Move bonus when the base Status move is actually legal/useful (D24)
+            return baseStatusScore > 0 ? baseStatusScore + 22 + noise : 0;
           }
-          return scoreStatusMove(battle, moveData, enemyActive, targetEntry?.p, isDoubles) + noise;
+          return baseStatusScore + noise;
         }
 
-        const zBp = useZPower ? getZMoveBasePower(moveData) : undefined;
-        const isSpreadFoes = !useZPower && moveData.target === 'allAdjacentFoes';
-        const isAllAdjacent = !useZPower && moveData.target === 'allAdjacent';
+        const overrideBp = useZPower
+          ? getZMoveBasePower(baseMoveData)
+          : useMaxMoveSlot
+            ? getMaxMoveBasePower(baseMoveData)
+            : undefined;
+        const effectiveTargetKind = useMaxMoveSlot?.target ?? (useZPower ? 'normal' : moveData.target);
+        const isSpreadFoes = !useZPower && !useMaxMoveSlot && effectiveTargetKind === 'allAdjacentFoes';
+        const isAllAdjacent = !useZPower && !useMaxMoveSlot && effectiveTargetKind === 'allAdjacent';
+
+        // Self-KO moves (Explosion/Self-Destruct/Misty Explosion): NEVER suicide as last mon! (D17)
+        if (!useZPower && !useMaxMoveSlot && SELF_DESTRUCT_MOVES.has(baseMoveData.id)) {
+          if (livingEnemiesCount <= 1) return 0;
+        }
 
         const evalSingle = (foe: SimPokemon, spreadScale = 1): number => {
-          const est = estimateExpectedDamage(moveData, enemyActive, foe, zBp, battle);
+          const est = estimateExpectedDamage(
+            useMaxMoveSlot ? { ...baseMoveData, id: moveData.id, type: moveData.type, priority: 0, accuracy: true } as ReturnType<typeof Dex.moves.get> : baseMoveData,
+            enemyActive,
+            foe,
+            overrideBp,
+            battle,
+            true,
+            teraPreviewType
+          );
           if (est.eff === 0) return 0;
           const scaledHpFrac = est.hpFrac * spreadScale;
           const scaledMaxHpFrac = est.maxHpFrac * spreadScale;
           let s: number;
-          // OHKO Finisher + Priority Snipe: once a move KOs, overkill is worthless — favor accuracy & priority!
+          const effPrio = overrideBp ? 0 : getEffectiveMovePriority(baseMoveData, enemyActive, battle);
           if (scaledHpFrac >= 0.95) {
             s = 220 + 60 * est.accuracyFactor + Math.min(10, scaledHpFrac * 2);
-            if ((moveData.priority ?? 0) > 0) {
-              s += 80; // Priority finish secures KO before faster foe can act!
+            if (effPrio > 0) {
+              // Sucker Punch / Thunderclap are conditional priority: slightly discount vs passive foes
+              const isConditionalPrio =
+                baseMoveData.id === 'suckerpunch' || baseMoveData.id === 'thunderclap' || baseMoveData.id === 'upperhand';
+              s += isConditionalPrio ? 45 : 80;
             }
           } else {
-            // Core damage score (100% maxHP = ~115 pts, scaled by reliability)
             s = Math.min(160, scaledMaxHpFrac * 115) * est.accuracyFactor;
             if (scaledHpFrac >= 0.5) {
               s += 20;
             }
           }
+          // Heavily penalize Self-Destruct/Explosion when still healthy (>35% HP) so AI doesn't throw away full-HP mons
+          if (!useZPower && !useMaxMoveSlot && SELF_DESTRUCT_MOVES.has(baseMoveData.id)) {
+            const hpRatio = enemyActive.hp / Math.max(1, enemyActive.maxhp);
+            if (hpRatio > 0.35) s -= 130;
+          }
           // Tactical pivot bonus (U-turn / Volt Switch / Flip Turn) when disadvantaged and healthy bench exists
-          if (!useZPower && OFFENSIVE_PIVOT_MOVES.has(moveData.id) && hasHealthyBenchForPivot) {
+          if (!useZPower && !useMaxMoveSlot && OFFENSIVE_PIVOT_MOVES.has(baseMoveData.id) && hasHealthyBenchForPivot) {
             if (maxThreatTaken >= 2 || primaryStatDropped) {
               s += 38;
             } else {
@@ -914,7 +1453,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
           }
           // Prefer non-Z slightly when ordinary move ALREADY guarantees a 100% accurate OHKO (save Z-Move for tougher foe!)
           if (useZPower && livingPlayerSlots.length > 0 && battle.p1.pokemon.filter((p) => !p.fainted).length > 1) {
-            const plain = estimateExpectedDamage(moveData, enemyActive, foe, undefined, battle);
+            const plain = estimateExpectedDamage(baseMoveData, enemyActive, foe, undefined, battle, true);
             if (plain.hpFrac >= 1.05 && plain.accuracyFactor >= 0.95) {
               s -= 35;
             }
@@ -932,7 +1471,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
           if (isAllAdjacent && allyMon && !allyMon.fainted) {
             const allyAb = (allyMon.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
             if (allyAb !== 'telepathy') {
-              const allyEst = estimateExpectedDamage(moveData, enemyActive, allyMon, undefined, battle);
+              const allyEst = estimateExpectedDamage(baseMoveData, enemyActive, allyMon, undefined, battle, false);
               if (allyEst.eff > 0) {
                 total -= allyEst.hpFrac >= 0.9 ? 220 : allyEst.maxHpFrac * 130;
               }
@@ -950,26 +1489,45 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
 
       for (const candidate of legal) {
         const moveData = Dex.moves.get(candidate.m.id);
+        const maxMoveSlot = isAlreadyDmax ? liveMaxMoves?.[candidate.slot - 1] ?? null : null;
+        if (isAlreadyDmax && maxMoveSlot?.disabled) continue;
+
         const canUseZHere =
+          !isAlreadyDmax &&
           allowedGimmicks.includes('zmove') &&
           !usedZThisTurn &&
           Boolean(slotReq.canZMove?.[candidate.slot - 1]);
 
-        const candidateTargets =
-          isDoubles && moveData.category !== 'Status' && needsExplicitTarget(candidate.m.target)
+        const baseTargetKind = maxMoveSlot?.target ?? candidate.m.target;
+        const baseTargets =
+          isDoubles && needsExplicitTarget(baseTargetKind)
             ? targetList
             : [targetList[0]];
 
-        for (const tEntry of candidateTargets) {
-          const baseScore = scoreMoveAgainstTarget(moveData, tEntry.p ? tEntry : undefined, false);
+        for (const tEntry of baseTargets) {
+          const baseScore = scoreMoveAgainstTarget(
+            moveData,
+            tEntry.p ? tEntry : undefined,
+            false,
+            maxMoveSlot,
+            moveData.id === 'terablast' ? plannedTeraType : undefined
+          );
           if (baseScore > bestScore) {
             bestScore = baseScore;
             picked = candidate;
             pickedTargetSlot = tEntry.slot;
             pickedUseZ = false;
           }
-          if (canUseZHere) {
-            const zScore = scoreMoveAgainstTarget(moveData, tEntry.p ? tEntry : undefined, true);
+        }
+
+        if (canUseZHere) {
+          const zTargetKind = slotReq.canZMove?.[candidate.slot - 1]?.target ?? 'normal';
+          const zTargets =
+            isDoubles && needsExplicitTarget(zTargetKind)
+              ? targetList
+              : [targetList[0]];
+          for (const tEntry of zTargets) {
+            const zScore = scoreMoveAgainstTarget(moveData, tEntry.p ? tEntry : undefined, true, null);
             if (zScore > bestScore) {
               bestScore = zScore;
               picked = candidate;
@@ -982,17 +1540,19 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
     }
 
     let gimmickSuffix = '';
+    const pickedMoveData = Dex.moves.get(picked.m.id);
     const canEnemyDmaxNow =
       allowedGimmicks.includes('dynamax') &&
+      !isAlreadyDmax &&
+      pickedMoveData.category !== 'Status' &&
       Boolean(
         slotReq.canDynamax ||
           (!enemyActive.species.isMega &&
             !(enemyActive as unknown as { terastallized?: string }).terastallized &&
-            !(enemyActive.volatiles as Record<string, unknown>)?.dynamax &&
             (enemyActive as unknown as { getDynamaxRequest?: (skip?: boolean) => { maxMoves?: unknown[] } | null }).getDynamaxRequest?.(true)?.maxMoves?.length)
       );
     if (kind !== 'WILD' && allowedGimmicks.length > 0) {
-      if (allowedGimmicks.includes('mega') && slotReq.canUltraBurst && !usedMegaThisTurn) {
+      if ((allowedGimmicks.includes('mega') || allowedGimmicks.includes('zmove')) && slotReq.canUltraBurst && !usedMegaThisTurn) {
         gimmickSuffix = ' ultra';
         usedMegaThisTurn = true;
       } else if (allowedGimmicks.includes('mega') && slotReq.canMegaEvo && !usedMegaThisTurn) {
@@ -1006,7 +1566,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
         !usedDmaxThisTurn &&
         isBossOrKey
       ) {
-        // Reserve Dynamax for the Boss's Ace or G-Max specialist (never waste on Turn 1 fodder!)
+        // Reserve Dynamax for the Boss's Ace or G-Max specialist on a damaging turn! (D9, D10)
         const isAceOrGmax =
           enemyActive === aceSim ||
           Boolean((enemyActive as unknown as { canGigantamax?: unknown }).canGigantamax);
@@ -1020,20 +1580,26 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
         !usedDmaxThisTurn &&
         isBossOrKey &&
         !enemyActive.species.isMega &&
-        !(enemyActive.volatiles as Record<string, unknown>)?.dynamax
+        !isAlreadyDmax &&
+        enemyActive.hp > enemyActive.maxhp * 0.2
       ) {
         const isAce = enemyActive === aceSim;
-        if (livingEnemiesCount <= 1 || isAce || (livingEnemiesCount <= 2 && enemyActive.hp <= enemyActive.maxhp * 0.75)) {
+        const teraType = slotReq.canTerastallize;
+        const teraWeakToFoe = livingPlayerMons.some((f) => {
+          const fi = (f as unknown as { illusion?: SimPokemon | null }).illusion;
+          return (fi ? fi.getTypes() : f.getTypes()).some((ft) => getTypeMultiplier(ft, [teraType]) >= 2);
+        });
+        const teraHelpsAttack = pickedMoveData.category !== 'Status' && (pickedMoveData.type === teraType || pickedMoveData.id === 'terablast');
+        if (
+          (livingEnemiesCount <= 1 || isAce || (livingEnemiesCount <= 2 && enemyActive.hp <= enemyActive.maxhp * 0.75)) &&
+          (!teraWeakToFoe || teraHelpsAttack)
+        ) {
           gimmickSuffix = ' terastallize';
           usedDmaxThisTurn = true;
         }
       }
     }
 
-    const isAlreadyDmax = Boolean((enemyActive.volatiles as Record<string, unknown>)?.dynamax);
-    const liveMaxMoves =
-      slotReq.maxMoves?.maxMoves ??
-      ((enemyActive as unknown as { getDynamaxRequest?: (skip?: boolean) => { maxMoves?: Array<{ move: string; target?: string }> } | null }).getDynamaxRequest?.(true)?.maxMoves);
     let effectiveTarget: string | undefined = picked.m.target;
     if ((gimmickSuffix === ' dynamax' || isAlreadyDmax) && liveMaxMoves?.[picked.slot - 1]) {
       effectiveTarget = liveMaxMoves[picked.slot - 1]?.target;
@@ -1043,11 +1609,8 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
 
     if (isDoubles && effectiveTarget && needsExplicitTarget(effectiveTarget)) {
       if (effectiveTarget === 'adjacentAlly') {
-        if (allyMon && !allyMon.fainted) {
-          choices.push(`move ${picked.slot} -${allyIdx + 1}${gimmickSuffix}`);
-        } else {
-          choices.push(`move ${picked.slot}${gimmickSuffix}`);
-        }
+        // ALWAYS emit -allySlot even if ally is fainted so @pkmn/sim never throws "needs a target" (D9)
+        choices.push(`move ${picked.slot} -${allyIdx + 1}${gimmickSuffix}`);
       } else if (effectiveTarget === 'adjacentAllyOrSelf') {
         choices.push(`move ${picked.slot} -${activeIdx + 1}${gimmickSuffix}`);
       } else {

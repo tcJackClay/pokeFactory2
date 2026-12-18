@@ -96,15 +96,28 @@ export interface RogueMonInstance {
   uniqueMeta?: UniqueMonMeta;
 }
 
+export interface BattleTransformedMoveMeta {
+  id: string;
+  name: string;
+  type: string;
+  category: 'Physical' | 'Special' | 'Status';
+  target?: string;
+  basePower: number;
+  accuracy: number | true;
+  shortDesc?: string;
+}
+
 export interface BattleGimmickState {
   enabledInBattle: BattleGimmickId[];
   canMega: boolean;
   isUltraBurst?: boolean;
   canZMove: boolean;
   zMoveNames?: Array<string | null>;
+  zMovesMeta?: Array<BattleTransformedMoveMeta | null>;
   canDynamax: boolean;
   isDynamaxed: boolean;
   maxMoveNames?: Array<string | null>;
+  maxMovesMeta?: Array<BattleTransformedMoveMeta | null>;
   canTera: boolean;
   activeTeraType?: string;
   playerTeraMonUid?: string;
@@ -133,6 +146,7 @@ export interface BattleConfig {
   activeCharms?: string[];
   activeCurses?: string[];
   enabledGimmicks?: BattleGimmickId[];
+  enemyEnabledGimmicks?: BattleGimmickId[]; // Independent enemy gimmick allowlist (e.g. Victory Lap 5+ milestone)
   enemyGimmicksEnabled?: boolean; // Plan A: only true when player opts into high-bounty enemy gimmicks toggle
   isKeyBattle?: boolean; // Rival / Boss / Hideout / Legend (GBA Dynamax activation scope)
   wildCaptureBonusMult?: number; // Marts Catch Master + Character Card wild capture boost
@@ -182,6 +196,7 @@ export interface BattleActiveMonView {
   isDynamaxed?: boolean;
   isMega?: boolean;
   uniqueRarity?: UniqueMonRarity;
+  hasMissingPp?: boolean;
 }
 
 export interface BattleMoveChoice {
@@ -261,7 +276,10 @@ export interface BattleSnapshot {
   enemyName: string;
   outcome: BattleOutcome;
   forceSwitch: boolean;
+  reviving?: boolean;
   trapped?: boolean;
+  speciesClauseBlocked?: boolean;
+  lastBallRejected?: boolean;
   pendingSwitchUids?: string[];
   pendingDoublesChoices?: Array<{ slot: number; label: string }>;
   lastTurnMoves?: BattleTurnMoveEvent[];

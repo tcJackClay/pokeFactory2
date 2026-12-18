@@ -140,11 +140,14 @@ export function HideoutRaidView({
             faintedInBattle: result.faintedInBattle,
             clearedTrainerId: 'hideout_grunt',
           });
+          if (!res.ok) {
+            const msg = res.error ?? '战果同步失败，请重试';
+            setStepError(msg);
+            throw new Error(msg);
+          }
           if (res.releasedMons.length > 0 && onFallenMons) onFallenMons(res.releasedMons);
-          if (res.ok && result.outcome === 'WIN') {
+          if (result.outcome === 'WIN') {
             setGruntDefeated(true);
-          } else if (!res.ok) {
-            setStepError(res.error ?? '战果同步失败，请重试');
           }
           setActiveStage('hub');
         }}

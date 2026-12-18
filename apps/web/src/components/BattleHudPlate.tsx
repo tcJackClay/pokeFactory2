@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BOOST_STAT_ZH, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import type { BattleActiveMonView } from '@rogue/shared';
 import type { BattleSpeedMode } from '../utils/battleAudio';
@@ -55,15 +55,21 @@ export function BattleHudPlate({
 }: BattleHudPlateProps) {
   const pct = Math.max(0, Math.min(100, (mon.hp / Math.max(1, mon.maxHp)) * 100));
   const [trailPct, setTrailPct] = useState(pct);
+  const prevUidRef = useRef(mon.uid);
 
   useEffect(() => {
+    if (prevUidRef.current !== mon.uid) {
+      prevUidRef.current = mon.uid;
+      setTrailPct(pct);
+      return;
+    }
     if (pct >= trailPct || speedMode === 'skip') {
       setTrailPct(pct);
       return;
     }
     const timer = window.setTimeout(() => setTrailPct(pct), speedMode === 2 ? 110 : 220);
     return () => window.clearTimeout(timer);
-  }, [pct, trailPct, speedMode]);
+  }, [mon.uid, pct, trailPct, speedMode]);
 
   const statusMeta = mon.status ? STATUS_ZH[mon.status.toLowerCase()] : undefined;
   const boosts = Object.entries(mon.boosts)
@@ -104,29 +110,29 @@ export function BattleHudPlate({
         }`}
       />
 
-      {/* Top Row: Name + Shiny + Active Gimmick Badge + Status + Level */}
+      {/* Top Row: Name + Shiny + Level (in doublesSlim, gimmick/status/role micro-chips move to secondary row so Name never squishes on 360px) */}
       <div className="flex items-center justify-between gap-1 leading-none">
         <div className="flex min-w-0 items-center gap-1">
-          {mon.isMega && (
+          {!doublesSlim && mon.isMega && (
             <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-pink-500/95 px-1 py-[1px] text-[8px] font-black text-white">
               <GimmickIcon kind="mega" className="h-3 w-3" />
               MEGA
             </span>
           )}
-          {mon.isDynamaxed && (
+          {!doublesSlim && mon.isDynamaxed && (
             <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-rose-600 px-1 py-[1px] text-[8px] font-black text-white">
               <GimmickIcon kind="dynamax" className="h-3 w-3" />
               极巨
             </span>
           )}
-          {mon.terastallizedType && (
+          {!doublesSlim && mon.terastallizedType && (
             <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-cyan-500 px-1 py-[1px] text-[8px] font-black text-slate-950">
               <GimmickIcon kind="tera" teraType={mon.terastallizedType} className="h-3 w-3" />
               {getTypeZh(mon.terastallizedType)}
             </span>
           )}
           {mon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" />}
-          {mon.uniqueRarity && <UniqueBadge rarity={mon.uniqueRarity} compact />}
+          {!doublesSlim && mon.uniqueRarity && <UniqueBadge rarity={mon.uniqueRarity} compact />}
           <span
             className={`truncate font-bold tracking-tight text-slate-50 ${
               compact ? 'text-[10.5px]' : 'text-[11px]'
@@ -134,7 +140,7 @@ export function BattleHudPlate({
           >
             {getSpeciesZh(mon.speciesId, mon.name)}
           </span>
-          {statusMeta && (
+          {!doublesSlim && statusMeta && (
             <span className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-[1px] text-[7.5px] font-bold ${statusMeta.cls}`}>
               <WeatherStatusIcon kind={mon.status!} className="h-2.5 w-2.5" />
               {statusMeta.label}
@@ -142,21 +148,6 @@ export function BattleHudPlate({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          {doublesSlim && side === 'player' && isControlling && (
-            <span className="rounded bg-[#1fc3b3] px-1 py-[1px] text-[7.5px] font-black text-slate-950">
-              操作中
-            </span>
-          )}
-          {doublesSlim && side === 'player' && !isControlling && isReady && (
-            <span className="rounded bg-emerald-500/85 px-1 py-[1px] text-[7.5px] font-black text-slate-950">
-              ✓就绪
-            </span>
-          )}
-          {doublesSlim && isTarget && (
-            <span className="rounded bg-amber-400 px-1 py-[1px] text-[7.5px] font-black text-slate-950">
-              目标
-            </span>
-          )}
           <span className="font-pixel-num shrink-0 text-[9.5px] font-bold text-slate-300">
             Lv.{mon.level}
           </span>
@@ -218,29 +209,83 @@ export function BattleHudPlate({
         </>
       )}
       {side === 'player' && doublesSlim && (
-        <div className="mt-0.5 flex items-center justify-between gap-1 text-[8px] font-semibold leading-none text-slate-300">
+        <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1 text-[8px] font-semibold leading-none text-slate-300">
           <span className="font-pixel-num">
             {mon.hp}/{mon.maxHp}
           </span>
-          {remainingText && <span className="shrink-0 text-slate-400">{remainingText}</span>}
+          <div className="flex flex-wrap items-center justify-end gap-0.5">
+            {mon.isMega && (
+              <span className="inline-flex shrink-0 items-center rounded bg-pink-500/95 px-1 py-[1px] text-[7px] font-black text-white">
+                MEGA
+              </span>
+            )}
+            {mon.isDynamaxed && (
+              <span className="inline-flex shrink-0 items-center rounded bg-rose-600 px-1 py-[1px] text-[7px] font-black text-white">
+                极巨
+              </span>
+            )}
+            {mon.terastallizedType && (
+              <span className="inline-flex shrink-0 items-center rounded bg-cyan-500 px-1 py-[1px] text-[7px] font-black text-slate-950">
+                太晶·{getTypeZh(mon.terastallizedType)}
+              </span>
+            )}
+            {statusMeta && (
+              <span className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-[1px] text-[7px] font-bold ${statusMeta.cls}`}>
+                {statusMeta.label}
+              </span>
+            )}
+            {isControlling && (
+              <span className="rounded bg-[#1fc3b3] px-1 py-[1px] text-[7px] font-black text-slate-950">
+                操作中
+              </span>
+            )}
+            {!isControlling && isReady && (
+              <span className="rounded bg-emerald-500/85 px-1 py-[1px] text-[7px] font-black text-slate-950">
+                ✓就绪
+              </span>
+            )}
+            {isTarget && (
+              <span className="rounded bg-amber-400 px-1 py-[1px] text-[7px] font-black text-slate-950">
+                目标
+              </span>
+            )}
+            {remainingText && <span className="shrink-0 text-slate-400">{remainingText}</span>}
+          </div>
         </div>
       )}
 
-      {/* Enemy Only: Optional Target Tag / Held Item (NO type icons, NO HP numbers, NO EXP bar) */}
-      {side === 'enemy' && (isTarget || (!doublesSlim && (mon.item || remainingText))) && (
-        <div className="mt-0.5 flex items-center justify-end gap-1 text-[7.5px] font-semibold leading-none text-slate-300">
-          {isTarget && !doublesSlim && (
-            <span className="rounded bg-amber-400 px-1 py-[1px] font-black text-slate-950">目标</span>
-          )}
-          {!doublesSlim && mon.item && (
-            <span className="flex min-w-0 items-center gap-0.5 truncate rounded bg-white/10 px-1 py-[1px] text-slate-200">
-              <ItemSprite itemKey={mon.itemId || mon.item} className="h-3.5 w-3.5" />
-              <span className="max-w-[44px] truncate">{mon.item}</span>
-            </span>
-          )}
-          {!doublesSlim && remainingText && <span className="shrink-0 text-slate-400">{remainingText}</span>}
-        </div>
-      )}
+      {/* Enemy Only: Secondary Badges (doublesSlim) or Optional Target Tag / Held Item (singles) */}
+      {side === 'enemy' &&
+        (doublesSlim
+          ? Boolean(isTarget || statusMeta || mon.isMega || mon.isDynamaxed || mon.terastallizedType)
+          : Boolean(isTarget || mon.item || remainingText)) && (
+          <div className="mt-0.5 flex flex-wrap items-center justify-end gap-0.5 text-[7.5px] font-semibold leading-none text-slate-300">
+            {doublesSlim && mon.isMega && (
+              <span className="rounded bg-pink-500/95 px-1 py-[1px] text-[7px] font-black text-white">MEGA</span>
+            )}
+            {doublesSlim && mon.isDynamaxed && (
+              <span className="rounded bg-rose-600 px-1 py-[1px] text-[7px] font-black text-white">极巨</span>
+            )}
+            {doublesSlim && mon.terastallizedType && (
+              <span className="rounded bg-cyan-500 px-1 py-[1px] text-[7px] font-black text-slate-950">
+                太晶·{getTypeZh(mon.terastallizedType)}
+              </span>
+            )}
+            {doublesSlim && statusMeta && (
+              <span className={`rounded px-1 py-[1px] text-[7px] font-bold ${statusMeta.cls}`}>{statusMeta.label}</span>
+            )}
+            {isTarget && (
+              <span className="rounded bg-amber-400 px-1 py-[1px] text-[7px] font-black text-slate-950">目标</span>
+            )}
+            {!doublesSlim && mon.item && (
+              <span className="flex min-w-0 items-center gap-0.5 truncate rounded bg-white/10 px-1 py-[1px] text-slate-200">
+                <ItemSprite itemKey={mon.itemId || mon.item} className="h-3.5 w-3.5" />
+                <span className="max-w-[44px] truncate">{mon.item}</span>
+              </span>
+            )}
+            {!doublesSlim && remainingText && <span className="shrink-0 text-slate-400">{remainingText}</span>}
+          </div>
+        )}
 
       {/* Compact Stat Boost Pills (capped at 2 in doublesSlim / 3 in singles + overflow badge) */}
       {boosts.length > 0 && (

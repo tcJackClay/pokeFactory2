@@ -4,6 +4,7 @@ import { toCdnProxyUrl } from './spriteCache';
 export type BattleSpeedMode = 1 | 2 | 'skip';
 
 const BATTLE_SPEED_STORAGE_KEY = 'erw_battle_speed';
+const BATTLE_MUTED_STORAGE_KEY = 'erw_battle_muted';
 
 function readStoredBattleSpeed(): BattleSpeedMode {
   if (typeof window === 'undefined') return 1;
@@ -17,11 +18,50 @@ function readStoredBattleSpeed(): BattleSpeedMode {
   return 1;
 }
 
+function readStoredBattleMuted(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(BATTLE_MUTED_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 class BattleAudioManager {
   private ctx: AudioContext | null = null;
-  public muted = false;
+  private _muted = readStoredBattleMuted();
   private _speedMode: BattleSpeedMode = readStoredBattleSpeed();
   private speedListeners = new Set<(mode: BattleSpeedMode) => void>();
+  private muteListeners = new Set<(muted: boolean) => void>();
+
+  public get muted(): boolean {
+    return this._muted;
+  }
+
+  public set muted(next: boolean) {
+    this.setMuted(next);
+  }
+
+  public setMuted(next: boolean) {
+    const val = Boolean(next);
+    if (this._muted === val) return;
+    this._muted = val;
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(BATTLE_MUTED_STORAGE_KEY, val ? '1' : '0');
+      } catch {
+        // Ignore storage write errors
+      }
+    }
+    this.muteListeners.forEach((listener) => listener(val));
+  }
+
+  public subscribeMuted(listener: (muted: boolean) => void): () => void {
+    this.muteListeners.add(listener);
+    return () => {
+      this.muteListeners.delete(listener);
+    };
+  }
 
   public get speedMode(): BattleSpeedMode {
     return this._speedMode;

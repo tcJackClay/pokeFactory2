@@ -24,16 +24,17 @@ import type {
   BattlePlayerAction,
   BattleSnapshot,
   BattleTimedEffect,
+  BattleTransformedMoveMeta,
   BattleTurnMoveEvent,
   PokeballId,
   PostBattleItemNotice,
   RogueMonInstance,
   RunBag,
 } from '@rogue/shared';
-import { chooseEnemyAction, computeEffectiveTypeMultiplier } from './ai.js';
+import { chooseEnemyAction, computeEffectiveTypeMultiplier, getMaxMoveBasePower, getZMoveBasePower } from './ai.js';
 import { calculateCaptureAttempt } from './capture.js';
 import { applyExpGain, calculateDefeatExp } from './experience.js';
-import { applyPostTrainerNatureEvGain, expForLevel, getBaseEggSpeciesId, toShowdownSet } from './monFactory.js';
+import { applyPostTrainerNatureEvGain, calcMaxHp, expForLevel, getBaseEggSpeciesId, toShowdownSet } from './monFactory.js';
 
 const PSEUDO_WEATHER_ZH: Record<string, string> = {
   trickroom: '戏法空间',
@@ -358,14 +359,21 @@ export class RogueBattleSession {
   private moneyReward = 0;
   private pendingDoublesChoices: string[] = [];
   private pendingDoublesLabels: Array<string | undefined> = [];
+  private pendingDoublesDynamaxSlots = new Set<number>();
   private initialHeldItems = new Map<string, string>();
+  private battleStartHeldItems = new Map<string, string>();
+  private eatenBerryUids = new Set<string>();
+  private enemyStolenItemUids = new Map<string, string>();
   private enabledBattleGimmicks: BattleGimmickId[] = [];
+  private enemyEnabledBattleGimmicks: BattleGimmickId[] = [];
+  private enemyAceSim: SimPokemon | null = null;
   private dynamaxTeraNotice?: string;
   private teraMap = new Map<SimPokemon, { teraType: string; originalTypes: string[] }>();
   private playerTeraMonUid: string | null = null;
   private enemyUsedTera = false;
   private playerDynamaxUsed = false;
   private enemyDynamaxUsed = false;
+  private lastBallRejected = false;
   private battleRng: () => number;
   private transformedShinyMap = new Map<SimPokemon, boolean>();
   private activeIllusionSpecies = new Map<SimPokemon, string>();
@@ -399,6 +407,7 @@ export class RogueBattleSession {
         });
       }
     }
+    this.battleStartHeldItems = new Map(this.playerParty.map((m) => [m.uid, m.item || '']));
 
     this.doubles = Boolean(config.doubles) && alive.length >= 2 && this.enemyParty.length >= 2;
     const formatId = config.formatId || (this.doubles ? 'gen9doublescustomgame' : 'gen9customgame');
@@ -432,47 +441,68 @@ export class RogueBattleSession {
         this.p2SimToMon.set(simMon, src);
       }
     }
+    this.enemyAceSim = this.battle.p2.pokemon[this.battle.p2.pokemon.length - 1] ?? null;
 
-    // Skip Showdown Team Preview (enabled by default in gen8doublescustomgame)
+    // Inject persisted HP / status / fainted flags BEFORE Turn-0 Team Preview switch-in so Illusion, Schooling, Power Construct & Berries evaluate real state! (D14)
+    this.injectInitialPartyState();
+
+    // Skip Showdown Team Preview (enabled by default in gen8/9 customgame)
     if ((this.battle.p1.activeRequest as { teamPreview?: boolean } | undefined)?.teamPreview) {
       this.battle.makeChoices('default', 'default');
+    }
+    // Re-sync pokemonLeft & re-apply persisted HP/fainted flags in case Battle.start() reset pokemonLeft
+    const preFaintedTotal = this.preBattleFaintedSims.size;
+    if (preFaintedTotal > 0) {
+      for (const fSim of this.preBattleFaintedSims) {
+        fSim.hp = 0;
+        fSim.fainted = true;
+        fSim.status = 'fnt' as never;
+      }
+      this.battle.p1.pokemonLeft = this.battle.p1.pokemon.filter((p) => !p.fainted).length;
     }
 
     // Apply authentic GBA in-run Battle Charms & Curses (Torment, Crit)
     this.applyActiveCharmCurseVolatiles(false);
 
     // Resolve active battle gimmicks (GBA Challenge Frontier rule: Dynamax & Tera cannot coexist in the same battle)
-    const requestedGimmicks = Array.from(new Set(config.enabledGimmicks ?? []));
-    const activeGimmicks: BattleGimmickId[] = [];
-    if (requestedGimmicks.includes('mega')) activeGimmicks.push('mega');
-    if (requestedGimmicks.includes('zmove')) activeGimmicks.push('zmove');
-    const hasDmax = requestedGimmicks.includes('dynamax');
-    const hasTera = requestedGimmicks.includes('tera');
-    if (hasDmax && hasTera) {
-      const seedStr = `${config.battleSeed ?? ''}:${config.enemyName}:${this.enemyParty[0]?.uid ?? ''}`;
-      let h = 2166136261 >>> 0;
-      for (let i = 0; i < seedStr.length; i++) {
-        h ^= seedStr.charCodeAt(i);
-        h = Math.imul(h, 16777619);
+    const resolveGimmickPool = (rawList: BattleGimmickId[], setNotice: boolean): BattleGimmickId[] => {
+      const requested = Array.from(new Set(rawList));
+      const active: BattleGimmickId[] = [];
+      if (requested.includes('mega')) active.push('mega');
+      if (requested.includes('zmove')) active.push('zmove');
+      const hasDmax = requested.includes('dynamax');
+      const hasTera = requested.includes('tera');
+      if (hasDmax && hasTera) {
+        const seedStr = `${config.battleSeed ?? ''}:${config.enemyName}:${this.enemyParty[0]?.uid ?? ''}`;
+        let h = 2166136261 >>> 0;
+        for (let i = 0; i < seedStr.length; i++) {
+          h ^= seedStr.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        if ((h & 1) === 0) {
+          active.push('dynamax');
+          if (setNotice) this.dynamaxTeraNotice = '本场判定：极巨腕带激活（太晶珠暂休）';
+        } else {
+          active.push('tera');
+          if (setNotice) this.dynamaxTeraNotice = '本场判定：太晶珠激活（极巨腕带暂休）';
+        }
+      } else if (hasDmax) {
+        active.push('dynamax');
+      } else if (hasTera) {
+        active.push('tera');
       }
-      if ((h & 1) === 0) {
-        activeGimmicks.push('dynamax');
-        this.dynamaxTeraNotice = '本场判定：极巨腕带激活（太晶珠暂休）';
-      } else {
-        activeGimmicks.push('tera');
-        this.dynamaxTeraNotice = '本场判定：太晶珠激活（极巨腕带暂休）';
-      }
-    } else if (hasDmax) {
-      activeGimmicks.push('dynamax');
-    } else if (hasTera) {
-      activeGimmicks.push('tera');
-    }
-    this.enabledBattleGimmicks = activeGimmicks;
+      return active;
+    };
+    this.enabledBattleGimmicks = resolveGimmickPool(config.enabledGimmicks ?? [], true);
+    this.enemyEnabledBattleGimmicks = config.enemyEnabledGimmicks
+      ? resolveGimmickPool(config.enemyEnabledGimmicks, false)
+      : [...this.enabledBattleGimmicks];
 
-    // Install unified Showdown `runEvent` interceptor for:
+    // Install unified Showdown `runEvent` + `fieldEvent` interceptors for:
     // 1. Authentic Gen 9 Terastallization STAB & SwitchIn persistence
     // 2. Authentic GBA in-run Battle Charms & Curses (Crit +1/stack, Torment on SwitchIn,
-    //    Adaptability, Serene Grace, Flinch, Priority, Endure, Pressure, Unaware)
+    //    Adaptability via ModifySTAB, Serene Grace, Flinch via ModifyMove secondaries,
+    //    Priority, Move-only Endure, Pressure via DeductPP source, Unaware via ModifyBoost)
     {
       const origRunEvent = this.battle.runEvent.bind(this.battle);
       const teraMapRef = this.teraMap;
@@ -499,36 +529,50 @@ export class RogueBattleSession {
       const p2Pressure = countOf(curses, 'curse_pressure');
       const p1Unaware = charms.includes('charm_unaware');
       const p2Unaware = curses.includes('curse_unaware');
+      const pressureChargedMoves = new WeakSet<object>();
       const sideOf = (mon: unknown): 'p1' | 'p2' | null => {
         const id = (mon as SimPokemon | undefined)?.side?.id;
         return id === 'p1' || id === 'p2' ? id : null;
       };
 
+      // Hook fieldEvent('SwitchIn') so Torment Charm/Curse & fallback Tera fire immediately on every mid-battle switch-in (D22)
+      const battleAny = this.battle as unknown as {
+        fieldEvent?: (eventid: string, targets?: SimPokemon[]) => void;
+      };
+      if (typeof battleAny.fieldEvent === 'function') {
+        const origFieldEvent = battleAny.fieldEvent.bind(this.battle);
+        battleAny.fieldEvent = (eventid: string, targets?: SimPokemon[]) => {
+          origFieldEvent(eventid, targets);
+          if (eventid === 'SwitchIn') {
+            const list = Array.isArray(targets) && targets.length > 0
+              ? targets
+              : [...this.battle.p1.active, ...this.battle.p2.active].filter((p): p is SimPokemon => Boolean(p && !p.fainted));
+            for (const simTarget of list) {
+              if (!simTarget || simTarget.fainted) continue;
+              if (teraEnabled && !(simTarget as unknown as { terastallized?: string }).terastallized) {
+                const info = teraMapRef.get(simTarget);
+                if (info) simTarget.setType(info.teraType, true);
+              }
+              const tSide = sideOf(simTarget);
+              if (tSide === 'p2' && p1Torment && !simTarget.volatiles?.torment) {
+                simTarget.addVolatile('torment' as never);
+              } else if (tSide === 'p1' && p2Torment && !simTarget.volatiles?.torment) {
+                simTarget.addVolatile('torment' as never);
+              }
+            }
+          }
+        };
+      }
+
       this.battle.runEvent = ((
         eventid: string,
         target?: unknown,
         source?: unknown,
-        sourceEffect?: { type?: string; category?: string; id?: string } | null,
+        sourceEffect?: { type?: string; category?: string; id?: string; effectType?: string } | null,
         relayVar?: unknown,
         onEffect?: unknown,
         fastExit?: unknown
       ) => {
-        if (eventid === 'SwitchIn' && target) {
-          const simTarget = target as SimPokemon;
-          if (teraEnabled && !(simTarget as unknown as { terastallized?: string }).terastallized) {
-            const info = teraMapRef.get(simTarget);
-            if (info) {
-              simTarget.setType(info.teraType, true);
-            }
-          }
-          const tSide = sideOf(simTarget);
-          if (tSide === 'p2' && p1Torment && !simTarget.volatiles?.torment) {
-            simTarget.addVolatile('torment' as never);
-          } else if (tSide === 'p1' && p2Torment && !simTarget.volatiles?.torment) {
-            simTarget.addVolatile('torment' as never);
-          }
-        }
-
         const res = origRunEvent(
           eventid,
           target as never,
@@ -546,39 +590,25 @@ export class RogueBattleSession {
           if (atkSide === 'p2' && p2Crit > 0) return res + p2Crit;
         }
 
-        // 2. Tera STAB + Adaptability Charm/Curse + Serene Grace Charm/Curse
+        // 2. Serene Grace + Flinch Charm/Curse (ModifyMove injects flinch secondary even on moves without native secondaries!) (D3)
         if (eventid === 'ModifyMove' && target && relayVar && typeof relayVar === 'object') {
           const simAtk = target as SimPokemon;
           const mv = relayVar as {
             type?: string;
             category?: string;
             forceSTAB?: boolean;
-            stab?: number;
-            secondary?: { chance?: number } | null;
-            secondaries?: Array<{ chance?: number }> | null;
+            secondary?: { chance?: number; volatileStatus?: string } | null;
+            secondaries?: Array<{ chance?: number; volatileStatus?: string }> | null;
           };
           if (teraEnabled && !(simAtk as unknown as { terastallized?: string }).terastallized) {
             const info = teraMapRef.get(simAtk);
             if (info && mv.type && mv.category !== 'Status') {
-              if (mv.type === info.teraType && info.originalTypes.includes(info.teraType)) {
+              if (mv.type === info.teraType || info.originalTypes.includes(mv.type)) {
                 mv.forceSTAB = true;
-                mv.stab = 2;
-              } else if (mv.type === info.teraType || info.originalTypes.includes(mv.type)) {
-                mv.forceSTAB = true;
-                if (!mv.stab || mv.stab < 1.5) {
-                  mv.stab = 1.5;
-                }
               }
             }
           }
           const atkSide = sideOf(simAtk);
-          const adaptStacks = atkSide === 'p1' ? p1Adapt : atkSide === 'p2' ? p2Adapt : 0;
-          if (adaptStacks > 0 && mv.type && mv.category !== 'Status') {
-            const hasStab = Boolean(mv.forceSTAB) || simAtk.hasType(mv.type);
-            if (hasStab) {
-              mv.stab = Math.min(3.0, (mv.stab || 1.5) + adaptStacks * 0.5);
-            }
-          }
           const graceStacks = atkSide === 'p1' ? p1Grace : atkSide === 'p2' ? p2Grace : 0;
           if (graceStacks > 0) {
             const mult = 1 + graceStacks * (atkSide === 'p1' ? 0.75 : 0.5);
@@ -593,16 +623,42 @@ export class RogueBattleSession {
               }
             }
           }
+          const flinchStacks = atkSide === 'p1' ? p1Flinch : atkSide === 'p2' ? p2Flinch : 0;
+          if (flinchStacks > 0 && mv.category !== 'Status') {
+            const chance = Math.min(90, flinchStacks * (atkSide === 'p1' ? 15 : 10));
+            const alreadyHasFlinch =
+              mv.secondary?.volatileStatus === 'flinch' ||
+              (Array.isArray(mv.secondaries) && mv.secondaries.some((s) => s?.volatileStatus === 'flinch'));
+            if (!alreadyHasFlinch) {
+              if (!Array.isArray(mv.secondaries)) {
+                mv.secondaries = mv.secondary ? [mv.secondary] : [];
+              }
+              mv.secondaries.push({ chance, volatileStatus: 'flinch' });
+            }
+          }
         }
 
-        // 3. Flinch Charm (+15%/stack, cap 90%) / Flinch Curse (+10%/stack, cap 90%)
-        if (eventid === 'ModifySecondaries' && Array.isArray(res) && source && sourceEffect?.category !== 'Status') {
-          const atkSide = sideOf(source);
-          const flinchStacks = atkSide === 'p1' ? p1Flinch : atkSide === 'p2' ? p2Flinch : 0;
-          if (flinchStacks > 0) {
-            const chance = Math.min(90, flinchStacks * (atkSide === 'p1' ? 15 : 10));
-            return [...res, { chance, volatileStatus: 'flinch' }];
+        // 3. Adaptability Charm/Curse & Fallback Tera STAB via authentic @pkmn/sim ModifySTAB hook! (D3)
+        if (eventid === 'ModifySTAB' && typeof res === 'number' && target) {
+          const simAtk = target as SimPokemon;
+          let stab = res;
+          const mvType = (sourceEffect as { type?: string } | null)?.type;
+          if (teraEnabled && !(simAtk as unknown as { terastallized?: string }).terastallized) {
+            const info = teraMapRef.get(simAtk);
+            if (info && mvType) {
+              if (mvType === info.teraType && info.originalTypes.includes(info.teraType)) {
+                stab = Math.max(stab, 2.0);
+              } else if (mvType === info.teraType || info.originalTypes.includes(mvType)) {
+                stab = Math.max(stab, 1.5);
+              }
+            }
           }
+          const atkSide = sideOf(simAtk);
+          const adaptStacks = atkSide === 'p1' ? p1Adapt : atkSide === 'p2' ? p2Adapt : 0;
+          if (adaptStacks > 0 && stab > 1) {
+            stab = Math.min(3.0, stab + adaptStacks * 0.5);
+          }
+          return stab;
         }
 
         // 4. Priority Charm (15%/stack) / Priority Curse (10%/stack) — Quick Claw fractional priority
@@ -617,8 +673,14 @@ export class RogueBattleSession {
           }
         }
 
-        // 5. Endure Charm (40%/stack, cap 90%) / Endure Curse (20% flat)
-        if (eventid === 'Damage' && typeof res === 'number' && target && sourceEffect?.category !== 'Status') {
+        // 5. Endure Charm (40%/stack, cap 90%) / Endure Curse (20% flat) — direct damaging Moves ONLY (never Burn/Hazard/Weather/Recoil!) (D15)
+        if (
+          eventid === 'Damage' &&
+          typeof res === 'number' &&
+          target &&
+          sourceEffect?.effectType === 'Move' &&
+          sourceEffect?.category !== 'Status'
+        ) {
           const simDef = target as SimPokemon;
           if (simDef.hp > 1 && res >= simDef.hp) {
             const defSide = sideOf(simDef);
@@ -639,22 +701,59 @@ export class RogueBattleSession {
           }
         }
 
-        // 6. Pressure Charm (+1 PP cost on enemy) / Pressure Curse (+1 PP cost on player)
-        if (eventid === 'DeductPP' && typeof res === 'number' && target) {
-          const atkSide = sideOf(target);
-          if (atkSide === 'p2' && p1Pressure > 0) return res + p1Pressure;
-          if (atkSide === 'p1' && p2Pressure > 0) return res + p2Pressure;
+        // 6. Pressure Charm (+1 PP cost on enemy) / Pressure Curse (+1 PP cost on player) — source is attacker! (D3)
+        if (eventid === 'DeductPP' && source) {
+          const atkSide = sideOf(source);
+          const extra = atkSide === 'p2' ? p1Pressure : atkSide === 'p1' ? p2Pressure : 0;
+          if (extra > 0) {
+            const baseExtra = typeof res === 'number' ? res : 0;
+            if (sourceEffect && typeof sourceEffect === 'object') {
+              if (!pressureChargedMoves.has(sourceEffect)) {
+                pressureChargedMoves.add(sourceEffect);
+                return baseExtra + extra;
+              }
+            } else {
+              return baseExtra + extra;
+            }
+          }
         }
 
-        // 7. Unaware Charm / Unaware Curse (ignore opponent stat boosts)
-        if (eventid === 'AnyModifyBoost' && res && typeof res === 'object' && target) {
-          const boostMonSide = sideOf(target);
-          const boosts = res as Record<string, number>;
-          if (boostMonSide === 'p2' && p1Unaware) {
-            return { ...boosts, atk: 0, def: 0, spa: 0, spd: 0, evasion: 0 };
+        // 7. Unaware Charm / Unaware Curse via authentic ModifyBoost hook (mirrors @pkmn/sim unaware ability!) (D3)
+        if (eventid === 'ModifyBoost' && res && typeof res === 'object' && target) {
+          const boostMon = target as SimPokemon;
+          const boostSide = sideOf(boostMon);
+          const activeAtk = this.battle.activePokemon;
+          const activeDef = this.battle.activeTarget;
+          const boosts = { ...(res as Record<string, number>) };
+          if (p1Unaware && boostSide === 'p2') {
+            if (activeAtk && sideOf(activeAtk) === 'p1' && activeDef === boostMon) {
+              boosts.def = 0;
+              boosts.spd = 0;
+              boosts.evasion = 0;
+              return boosts;
+            }
+            if (activeAtk === boostMon && activeDef && sideOf(activeDef) === 'p1') {
+              boosts.atk = 0;
+              boosts.def = 0;
+              boosts.spa = 0;
+              boosts.accuracy = 0;
+              return boosts;
+            }
           }
-          if (boostMonSide === 'p1' && p2Unaware) {
-            return { ...boosts, atk: 0, def: 0, spa: 0, spd: 0, evasion: 0 };
+          if (p2Unaware && boostSide === 'p1') {
+            if (activeAtk && sideOf(activeAtk) === 'p2' && activeDef === boostMon) {
+              boosts.def = 0;
+              boosts.spd = 0;
+              boosts.evasion = 0;
+              return boosts;
+            }
+            if (activeAtk === boostMon && activeDef && sideOf(activeDef) === 'p2') {
+              boosts.atk = 0;
+              boosts.def = 0;
+              boosts.spa = 0;
+              boosts.accuracy = 0;
+              return boosts;
+            }
           }
         }
 
@@ -662,7 +761,6 @@ export class RogueBattleSession {
       }) as typeof this.battle.runEvent;
     }
 
-    this.injectInitialPartyState();
     // Refresh Showdown's initial move request after injecting persisted PP/HP/fainted state
     // so a Pokémon entering battle with 0 PP immediately receives Struggle instead of deadlocking!
     if (!this.battle.ended && this.battle.p1.activeRequest) {
@@ -748,7 +846,8 @@ export class RogueBattleSession {
 
   private canSimDynamax(side: 'p1' | 'p2', simMon?: SimPokemon): boolean {
     if (!simMon || simMon.fainted) return false;
-    if (!this.enabledBattleGimmicks.includes('dynamax')) return false;
+    const pool = side === 'p1' ? this.enabledBattleGimmicks : this.enemyEnabledBattleGimmicks;
+    if (!pool.includes('dynamax')) return false;
     if (side === 'p1' && this.playerDynamaxUsed) return false;
     if (side === 'p2' && this.enemyDynamaxUsed) return false;
     if (simMon.species.isMega) return false;
@@ -831,19 +930,15 @@ export class RogueBattleSession {
             const dexMv = Dex.moves.get(slot.id);
             const trueMaxPp =
               dexMv.exists && dexMv.pp > 0
-                ? Math.min(srcMove.maxPp > 0 ? srcMove.maxPp : dexMv.pp, Math.round(dexMv.pp * 1.6))
+                ? Math.min(srcMove.maxPp > 0 ? srcMove.maxPp : dexMv.pp, Math.floor((dexMv.pp * 8) / 5))
                 : srcMove.maxPp > 0
                   ? srcMove.maxPp
                   : slot.maxpp;
-            // If old saved mon already had Showdown 1.6x inflated maxPp, normalize back to base PP
-            const normalizedMaxPp =
-              dexMv.exists && dexMv.pp > 0 && srcMove.maxPp === Math.floor((dexMv.pp * 8) / 5)
-                ? dexMv.pp
-                : trueMaxPp;
+            // Preserve legitimate player PP Ups up to 1.6x (never wipe 3x PP Up back to base PP!) (D12)
             const isFull = srcMove.pp >= srcMove.maxPp;
-            slot.maxpp = normalizedMaxPp;
-            slot.pp = isFull ? normalizedMaxPp : Math.max(0, Math.min(normalizedMaxPp, srcMove.pp));
-            srcMove.maxPp = normalizedMaxPp;
+            slot.maxpp = trueMaxPp;
+            slot.pp = isFull ? trueMaxPp : Math.max(0, Math.min(trueMaxPp, srcMove.pp));
+            srcMove.maxPp = trueMaxPp;
             srcMove.pp = slot.pp;
           }
         }
@@ -913,7 +1008,13 @@ export class RogueBattleSession {
     const rawName = ident.split(': ')[1]?.trim();
     if (slotIdx >= 0 && side.active[slotIdx]) {
       const active = side.active[slotIdx];
-      if (!rawName || active.name === rawName || active.species.name === rawName) {
+      const ill = (active as unknown as { illusion?: SimPokemon | null }).illusion;
+      if (
+        !rawName ||
+        active.name === rawName ||
+        active.species.name === rawName ||
+        (ill && (ill.name === rawName || ill.species.name === rawName))
+      ) {
         return active;
       }
     }
@@ -982,6 +1083,8 @@ export class RogueBattleSession {
     };
 
     for (let i = 0; i < rawLines.length; i++) {
+      // Skip public duplicate line of Showdown |split| blocks so logs & hit tracking never double-fire (D22)
+      if (i === skipMoveHitLineIdx) continue;
       const line = rawLines[i];
       if (!line.startsWith('|')) continue;
       const parts = line.split('|');
@@ -1193,9 +1296,35 @@ export class RogueBattleSession {
           .map((t) => getTypeZh(t.trim()))
           .join('/');
         this.appendLog(`${actor} 的属性变成了【${typeZh}】！`, 'status');
+      } else if (cmd === '-item' && parts[2] && parts[3]) {
+        // Track items genuinely obtained from an enemy (Thief / Covet / Trick / Pickpocket / Magician) so ally swaps never duplicate items! (D13)
+        if (parts[2].startsWith('p1')) {
+          const fromEnemy = parts.slice(4).some((p) => p.includes('[of] p2'));
+          if (fromEnemy) {
+            const simMon = this.resolveSimPokemonByIdent(parts[2]);
+            const src = simMon ? this.p1SimToMon.get(simMon) : undefined;
+            if (src) {
+              this.enemyStolenItemUids.set(src.uid, parts[3].toLowerCase().replace(/[^a-z0-9]/g, ''));
+            }
+          }
+        }
       } else if (cmd === '-enditem' && parts[2] && parts[3]) {
         const actor = this.formatActor(parts[2]);
         this.appendLog(`${actor} 消耗了携带道具「${translateItemName(parts[3])}」！`, 'status');
+        // Track truly consumed berries (not Tricked/Knocked-off/shuffled berries!) (D13)
+        if (parts[2].startsWith('p1')) {
+          const itemRaw = parts[3].trim();
+          const itemKey = itemRaw.toLowerCase().replace(/[^a-z0-9]/g, '');
+          const dexIt = Dex.items.get(itemRaw);
+          const isBerryItem = Boolean(dexIt.isBerry || itemKey.endsWith('berry'));
+          const wasEaten = parts.slice(4).some((p) => p.includes('[eat]'));
+          const wasKnocked = parts.slice(4).some((p) => p.includes('Knock Off') || p.includes('Incinerate') || p.includes('Corrosive Gas'));
+          if (isBerryItem && (wasEaten || !wasKnocked)) {
+            const simMon = this.resolveSimPokemonByIdent(parts[2]);
+            const src = simMon ? this.p1SimToMon.get(simMon) : undefined;
+            if (src) this.eatenBerryUids.add(src.uid);
+          }
+        }
       } else if (cmd === '-heal' && parts[2] && parts[4]?.includes('item:')) {
         const actor = this.formatActor(parts[2]);
         const itemRaw = parts[4].split('item:')[1]?.trim();
@@ -1290,9 +1419,12 @@ export class RogueBattleSession {
       const volatiles = simMon.volatiles as Record<string, unknown> | undefined;
       const isDynamaxed = Boolean(volatiles?.dynamax);
       const isTransformed = this.isSimTransformed(simMon);
-      const baseMaxHp = (simMon as unknown as { baseMaxhp?: number }).baseMaxhp ?? simMon.maxhp;
+      const baseDexSp = Dex.species.get(dst.speciesId);
+      const trueBaseMaxHp = baseDexSp.exists
+        ? calcMaxHp(baseDexSp.baseStats.hp, dst.ivs.hp, dst.evs.hp, dst.level)
+        : ((simMon as unknown as { baseMaxhp?: number }).baseMaxhp ?? simMon.maxhp);
 
-      dst.maxHp = baseMaxHp;
+      dst.maxHp = trueBaseMaxHp;
       if (simMon.fainted) {
         dst.currentHp = 0;
         dst.status = '';
@@ -1300,14 +1432,14 @@ export class RogueBattleSession {
           this.faintedPlayerSimsThisBattle.add(simMon);
         }
       } else {
-        // Restore true un-dynamaxed HP ratio if battle ends while Dynamaxed (never persist doubled Dynamax HP!)
+        // Restore true base-form HP ratio if Dynamaxed, Zygarde-Complete, or Terapagos-Terastal/Stellar! (D14)
         dst.currentHp =
-          isDynamaxed && simMon.maxhp > 0
-            ? Math.max(1, Math.min(baseMaxHp, Math.round((simMon.hp / simMon.maxhp) * baseMaxHp)))
-            : Math.max(0, Math.min(baseMaxHp, simMon.hp));
-        // Authentic GBA: Badly Poisoned ('tox') reverts to regular Poison ('psn') once battle ends
+          (isDynamaxed || simMon.maxhp !== trueBaseMaxHp) && simMon.maxhp > 0
+            ? Math.max(1, Math.min(trueBaseMaxHp, Math.round((simMon.hp / simMon.maxhp) * trueBaseMaxHp)))
+            : Math.max(0, Math.min(trueBaseMaxHp, simMon.hp));
+        // Authentic GBA: Badly Poisoned ('tox') reverts to regular Poison ('psn') once battle ends; never leak 'fnt' onto living mon!
         const rawSt = String(simMon.status || '');
-        dst.status = rawSt === 'tox' && this.outcome !== 'ONGOING' ? 'psn' : rawSt;
+        dst.status = rawSt === 'fnt' ? '' : rawSt === 'tox' && this.outcome !== 'ONGOING' ? 'psn' : rawSt;
       }
 
       if (simMon.item) {
@@ -1318,9 +1450,15 @@ export class RogueBattleSession {
       }
 
       if (!isTransformed) {
-        for (let mIdx = 0; mIdx < simMon.moveSlots.length; mIdx++) {
-          if (dst.moves[mIdx]) {
-            dst.moves[mIdx].pp = simMon.moveSlots[mIdx].pp;
+        // Guard against Mimic / Sketch temporary move slot PP overflow (D23)
+        const baseSlots = (simMon as unknown as { baseMoveSlots?: typeof simMon.moveSlots }).baseMoveSlots;
+        for (let mIdx = 0; mIdx < dst.moves.length; mIdx++) {
+          const dstMv = dst.moves[mIdx];
+          const liveSlot = simMon.moveSlots[mIdx];
+          if (liveSlot && liveSlot.id === dstMv.id) {
+            dstMv.pp = Math.max(0, Math.min(dstMv.maxPp, liveSlot.pp));
+          } else if (baseSlots?.[mIdx] && baseSlots[mIdx].id === dstMv.id) {
+            dstMv.pp = Math.max(0, Math.min(dstMv.maxPp, baseSlots[mIdx].pp));
           }
         }
       }
@@ -1331,9 +1469,7 @@ export class RogueBattleSession {
         this.awardedEnemySims.add(enemySim);
         const species = Dex.species.get(enemySim.species.id);
         const rawExp = calculateDefeatExp(enemySim.level, species.bst || 300, this.config.kind !== 'WILD');
-        const expMult =
-          (this.config.activeCharms?.includes('charm_exp') ? 1.5 : 1.0) *
-          (this.config.cardExpMult ?? 1.0);
+        const expMult = this.config.cardExpMult ?? 1.0;
         const exp = Math.round(rawExp * expMult);
         let maxExpAwardedForKo = 0;
 
@@ -1359,16 +1495,33 @@ export class RogueBattleSession {
             overLevel: allowOverLevel,
             expMult,
           });
-          // Sync mid-battle level-up HP gain back onto the exact live Showdown simMon via object identity map
+          // Sync mid-battle level-up HP, level & live combat stats cleanly (preserving Zygarde-Complete / Terapagos form HP!) (D14, D23)
           if (res.leveledUp) {
             const simP = this.p1MonToSim.get(rec);
             if (simP && !simP.fainted) {
               const hpGain = Math.max(0, rec.maxHp - prevMaxHp);
               const simIsDmax = Boolean((simP.volatiles as Record<string, unknown>)?.dynamax);
-              const simMutable = simP as unknown as { baseMaxhp?: number };
-              simMutable.baseMaxhp = rec.maxHp;
-              simP.maxhp = simIsDmax ? rec.maxHp * 2 : rec.maxHp;
+              const simMutable = simP as unknown as {
+                level: number;
+                baseMaxhp?: number;
+                storedStats?: Record<string, number>;
+                baseStoredStats?: Record<string, number>;
+              };
+              const liveFormSp = simP.species;
+              const liveFormMaxHp = calcMaxHp(liveFormSp.baseStats.hp, rec.ivs.hp, rec.evs.hp, rec.level);
+              simMutable.level = rec.level;
+              simMutable.baseMaxhp = liveFormMaxHp;
+              simP.maxhp = simIsDmax ? liveFormMaxHp * 2 : liveFormMaxHp;
               simP.hp = Math.min(simP.maxhp, simP.hp + (simIsDmax ? hpGain * 2 : hpGain));
+              const nat = Dex.natures.get(rec.nature);
+              const statKeys: Array<'atk' | 'def' | 'spa' | 'spd' | 'spe'> = ['atk', 'def', 'spa', 'spd', 'spe'];
+              for (const sk of statKeys) {
+                const rawStat = Math.floor(((2 * liveFormSp.baseStats[sk] + rec.ivs[sk] + Math.floor(rec.evs[sk] / 4)) * rec.level) / 100) + 5;
+                const mult = nat.plus === sk ? 1.1 : nat.minus === sk ? 0.9 : 1;
+                const computed = Math.max(1, Math.floor(rawStat * mult));
+                if (simMutable.baseStoredStats) simMutable.baseStoredStats[sk] = computed;
+                if (simMutable.storedStats) simMutable.storedStats[sk] = computed;
+              }
             }
           }
           if (res.expGained > maxExpAwardedForKo) {
@@ -1404,7 +1557,7 @@ export class RogueBattleSession {
             this.appendLog(`✨ ${zhName} 看起来可以进化了（战后可进化）！`, 'exp');
           }
         }
-        this.expGainedTotal += maxExpAwardedForKo > 0 ? maxExpAwardedForKo : exp;
+        this.expGainedTotal += maxExpAwardedForKo;
       }
     }
 
@@ -1423,10 +1576,11 @@ export class RogueBattleSession {
             : this.config.kind === 'TRAINER'
               ? 350 + stage * 55
               : 70 + stage * 15;
-        // Authentic GBA: Curses give 0% bounty bonus; Amulet Coin doubles Trainer/Boss prize money!
+        // Authentic GBA: Curses give 0% bounty bonus; Amulet Coin doubles Trainer/Boss prize money even if Knocked Off mid-battle! (D22)
         const hasAmuletCoin =
           this.config.kind !== 'WILD' &&
-          this.playerParty.some((m) => m.item.toLowerCase().replace(/[^a-z0-9]/g, '') === 'amuletcoin');
+          (this.playerParty.some((m) => m.item.toLowerCase().replace(/[^a-z0-9]/g, '') === 'amuletcoin') ||
+            Array.from(this.initialHeldItems.values()).some((it) => it.toLowerCase().replace(/[^a-z0-9]/g, '') === 'amuletcoin'));
         const cardBountyMult = this.config.kind !== 'WILD' ? (this.config.trainerBountyMult ?? 1.0) : 1.0;
         this.moneyReward = Math.round(baseMoney * (hasAmuletCoin ? 2 : 1) * cardBountyMult);
         this.appendLog(
@@ -1487,20 +1641,70 @@ export class RogueBattleSession {
     return this.p1SimToMon.get(active) ?? null;
   }
 
+  private getEnemyAllowedGimmicks(): BattleGimmickId[] {
+    if (!this.config.enemyGimmicksEnabled) return [];
+    return this.enemyEnabledBattleGimmicks.filter(
+      (g) => !(g === 'dynamax' && this.enemyDynamaxUsed) && !(g === 'tera' && this.enemyUsedTera)
+    );
+  }
+
+  private isPlayerMonTrappedForWildRun(slotIdx: number): boolean {
+    const req = this.battle.p1.activeRequest as
+      | { active?: Array<{ trapped?: boolean; maybeTrapped?: boolean } | null> }
+      | undefined;
+    const activeSim = this.battle.p1.active[slotIdx] ?? this.battle.p1.active[0];
+    if (!activeSim || activeSim.fainted) return false;
+    // Ghost types, Run Away, Smoke Ball & Shed Shell always escape wild encounters (authentic Gen 6+/GBA)
+    const activeTypes = activeSim.getTypes();
+    if (activeTypes.includes('Ghost')) return false;
+    const ab = (activeSim.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const item = (activeSim.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const srcMon = this.p1SimToMon.get(activeSim);
+    const srcItem = (srcMon?.item || (srcMon ? this.battleStartHeldItems.get(srcMon.uid) : '') || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '');
+    if (ab === 'runaway' || item === 'smokeball' || srcItem === 'smokeball' || item === 'shedshell') return false;
+    const slotReq = req?.active?.[slotIdx];
+    if (slotReq?.trapped || slotReq?.maybeTrapped) return true;
+    const vol = (activeSim.volatiles ?? {}) as Record<string, unknown>;
+    if (vol.trapped || vol.partiallytrapped || vol.ingrain || vol.noretreat || vol.octolock || vol.jawlock) {
+      return true;
+    }
+    // In 1-mon parties, Showdown omits slotReq.trapped because there is no bench to switch to — check opposing trapping abilities directly!
+    const isGrounded =
+      typeof activeSim.isGrounded === 'function'
+        ? Boolean(activeSim.isGrounded())
+        : !activeTypes.includes('Flying') && ab !== 'levitate' && item !== 'airballoon';
+    for (const foe of this.battle.p2.active) {
+      if (!foe || foe.fainted) continue;
+      const foeAb = (foe.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (foeAb === 'shadowtag' && ab !== 'shadowtag') return true;
+      if (foeAb === 'arenatrap' && isGrounded) return true;
+      if (foeAb === 'magnetpull' && activeTypes.includes('Steel')) return true;
+    }
+    return false;
+  }
+
   private executeEnemyFreeTurn() {
     if (this.outcome !== 'ONGOING' || this.battle.ended) return;
     const livingEnemies = this.battle.p2.active.filter((p) => p && !p.fainted);
     if (livingEnemies.length === 0) return;
 
-    const enemyAllowedGimmicks = this.config.enemyGimmicksEnabled ? this.enabledBattleGimmicks : [];
+    const enemyAllowedGimmicks = this.getEnemyAllowedGimmicks();
     const enemyChoiceStr = chooseEnemyAction(this.battle, this.config.kind, {
       difficulty: this.config.difficulty,
       stage: this.config.stage,
       isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
       enabledGimmicks: enemyAllowedGimmicks,
+      aceSim: this.enemyAceSim,
       rng: this.battleRng,
     });
     const enemyTokens = enemyChoiceStr.split(',').map((s) => s.trim());
+    const p2ActiveReq = (
+      this.battle.p2.activeRequest as
+        | { active?: Array<{ moves?: Array<{ id: string }> } | null> }
+        | undefined
+    )?.active;
 
     for (let idx = 0; idx < this.battle.p2.active.length; idx++) {
       const enemyActive = this.battle.p2.active[idx];
@@ -1523,31 +1727,55 @@ export class RogueBattleSession {
           continue;
         }
       }
-      const match = /^move\s+(\d+)/.exec(token);
-      const moveIdx = match ? Number(match[1]) - 1 : 0;
-      const slot = enemyActive.moveSlots[moveIdx] ?? enemyActive.moveSlots[0];
-      if (!slot) continue;
 
-      const targetMatch = /\+?(\d+)$/.exec(token.replace(/\s+(mega|ultra|zmove|dynamax|terastallize)$/i, ''));
-      const targetSlotIdx = targetMatch ? Number(targetMatch[1]) - 1 : 0;
-      const playerTarget =
-        (this.battle.p1.active[targetSlotIdx] && !this.battle.p1.active[targetSlotIdx].fainted
-          ? this.battle.p1.active[targetSlotIdx]
-          : livingPlayers[0]) ?? livingPlayers[0];
+      const cleanToken = token.replace(/\s+(mega|ultra|zmove|dynamax|terastallize)$/i, '').trim();
+      const moveAndTargetMatch = /^move\s+(\d+)(?:\s+([+-]\d+))?/.exec(cleanToken);
+      const moveIdx = moveAndTargetMatch ? Number(moveAndTargetMatch[1]) - 1 : 0;
 
-      const move = this.battle.dex.getActiveMove(slot.id);
+      // Resolve actual requested move (honors Recharge, locked 2-turn moves & Struggle!) (D4)
+      const reqMoveId = p2ActiveReq?.[idx]?.moves?.[moveIdx]?.id;
+      if (reqMoveId === 'recharge') {
+        const enemyZh = getSpeciesZh(enemyActive.species.id, enemyActive.name);
+        this.appendLog(`敌方 ${enemyZh} 因反作用力无法动弹！`, 'status');
+        continue;
+      }
+      const isStruggleMove = reqMoveId === 'struggle';
+      const slot = isStruggleMove
+        ? undefined
+        : (reqMoveId ? enemyActive.moveSlots.find((s) => s.id === reqMoveId) : undefined) ??
+          enemyActive.moveSlots[moveIdx] ??
+          enemyActive.moveSlots[0];
+      const moveId = isStruggleMove ? 'struggle' : (reqMoveId || slot?.id);
+      if (!moveId) continue;
+
+      // Strictly parse explicit signed target (+1/+2 for player, -1/-2 for enemy ally!) (D4)
+      let resolvedTarget: SimPokemon = livingPlayers[0];
+      if (moveAndTargetMatch?.[2]) {
+        const signedTarget = Number(moveAndTargetMatch[2]);
+        if (signedTarget < 0) {
+          const allySlotIdx = Math.abs(signedTarget) - 1;
+          const ally = this.battle.p2.active[allySlotIdx];
+          if (ally && !ally.fainted) resolvedTarget = ally;
+        } else if (signedTarget > 0) {
+          const foeSlotIdx = signedTarget - 1;
+          const foe = this.battle.p1.active[foeSlotIdx];
+          if (foe && !foe.fainted) resolvedTarget = foe;
+        }
+      }
+
+      const move = this.battle.dex.getActiveMove(moveId);
       // Respect Sleep / Freeze / Paralysis / Flinch / Confusion via Showdown BeforeMove event
-      const canAct = this.battle.runEvent('BeforeMove', enemyActive, playerTarget, move);
+      const canAct = this.battle.runEvent('BeforeMove', enemyActive, resolvedTarget, move);
       if (!canAct) {
         const enemyZh = getSpeciesZh(enemyActive.species.id, enemyActive.name);
         this.appendLog(`敌方 ${enemyZh} 因异常状态无法行动！`, 'status');
         continue;
       }
 
-      if (typeof slot.pp === 'number' && slot.pp > 0) {
+      if (slot && typeof slot.pp === 'number' && slot.pp > 0) {
         slot.pp -= 1;
       }
-      this.battle.actions.useMove(move, enemyActive, { target: playerTarget });
+      this.battle.actions.useMove(move, enemyActive, { target: resolvedTarget });
       this.battle.checkFainted();
       this.battle.resolveFaints();
       if (this.battle.ended) break;
@@ -1587,16 +1815,40 @@ export class RogueBattleSession {
         this.outcome = 'LOSE';
       }
     } else {
-      // If any active enemy fainted and has bench, bring in replacement
-      const needEnemySwitch = this.battle.p2.active.some((p) => p && p.fainted);
+      // Check both fainted slots AND pivot switchFlags (U-turn/Volt Switch/Red Card/Eject Button) (D2, D4)
       const hasEnemyBench = this.battle.p2.pokemon.some((p) => !p.fainted && !p.isActive);
-      const needPlayerSwitch = this.battle.p1.active.some((p) => p && p.fainted);
       const hasPlayerBench = this.battle.p1.pokemon.some((p) => !p.fainted && !p.isActive);
-      if ((needPlayerSwitch && hasPlayerBench) || (needEnemySwitch && hasEnemyBench)) {
+      let needEnemySwitch = false;
+      let needPlayerSwitch = false;
+      for (const p of this.battle.p2.active) {
+        if (!p) continue;
+        if ((p.fainted || Boolean(p.switchFlag)) && hasEnemyBench) {
+          p.switchFlag = true;
+          needEnemySwitch = true;
+        } else {
+          p.switchFlag = false;
+        }
+      }
+      for (const p of this.battle.p1.active) {
+        if (!p) continue;
+        if ((p.fainted || Boolean(p.switchFlag)) && hasPlayerBench) {
+          p.switchFlag = true;
+          needPlayerSwitch = true;
+        } else {
+          p.switchFlag = false;
+        }
+      }
+
+      if (needPlayerSwitch || needEnemySwitch) {
         try {
           this.battle.makeRequest('switch');
         } catch {
-          // ignore if Showdown already queued switch request
+          // Recover cleanly so activeRequest is NEVER left in { wait: true } after Doubles Revive! (D2)
+          try {
+            this.battle.makeRequest('move');
+          } catch {
+            // ignore
+          }
         }
         // Auto-resolve enemy-only force switch if player doesn't need to switch
         const r1 = this.battle.p1.activeRequest as { wait?: boolean } | undefined;
@@ -1605,13 +1857,18 @@ export class RogueBattleSession {
           const p2Switch = chooseEnemyAction(this.battle, this.config.kind, {
             difficulty: this.config.difficulty,
             stage: this.config.stage,
-            isKeyTrainer: this.config.kind === 'BOSS',
+            isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
+            aceSim: this.enemyAceSim,
             rng: this.battleRng,
           });
           try {
             this.battle.makeChoices('', p2Switch);
           } catch {
-            // ignore
+            try {
+              this.battle.makeChoices('', 'default');
+            } catch {
+              // ignore
+            }
           }
         }
       } else if (!this.battle.ended) {
@@ -1657,6 +1914,15 @@ export class RogueBattleSession {
     const req1 = this.battle.p1.activeRequest as { forceSwitch?: boolean[] } | undefined;
     const req2 = this.battle.p2.activeRequest as { forceSwitch?: boolean[]; wait?: boolean } | undefined;
 
+    // Activate deferred player Gen 9 Dynamax volatile right before makeChoices so Doubles Undo is 100% reversible! (D5)
+    if (this.pendingDoublesDynamaxSlots.size > 0) {
+      for (const slotIdx of this.pendingDoublesDynamaxSlots) {
+        const pSim = this.battle.p1.active[slotIdx];
+        if (pSim) this.activateSimDynamax('p1', pSim);
+      }
+      this.pendingDoublesDynamaxSlots.clear();
+    }
+
     if (req1?.forceSwitch && req2?.wait) {
       try {
         this.battle.makeChoices(p1ChoiceStr, '');
@@ -1668,15 +1934,14 @@ export class RogueBattleSession {
         }
       }
     } else {
-      // Plan A: enemies only use Battle Gimmicks when player explicitly enabled the high-bounty toggle
-      const enemyAllowedGimmicks = this.config.enemyGimmicksEnabled
-        ? this.enabledBattleGimmicks.filter((g) => !(g === 'dynamax' && this.enemyDynamaxUsed) && !(g === 'tera' && this.enemyUsedTera))
-        : [];
+      // Plan A: enemies only use Battle Gimmicks when enabled (or Victory Lap 5+ milestone via enemyEnabledGimmicks)
+      const enemyAllowedGimmicks = this.getEnemyAllowedGimmicks();
       let p2Choice = chooseEnemyAction(this.battle, this.config.kind, {
         difficulty: this.config.difficulty,
         stage: this.config.stage,
         isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
         enabledGimmicks: enemyAllowedGimmicks,
+        aceSim: this.enemyAceSim,
         rng: this.battleRng,
       });
       // Gen 9 Dynamax adapter: activate enemy Dynamax volatile cleanly before makeChoices
@@ -1710,6 +1975,7 @@ export class RogueBattleSession {
 
     this.pendingDoublesChoices = [];
     this.pendingDoublesLabels = [];
+    this.pendingDoublesDynamaxSlots.clear();
 
     let safety = 0;
     while (!this.battle.ended && safety < 6) {
@@ -1719,7 +1985,8 @@ export class RogueBattleSession {
         const p2Switch = chooseEnemyAction(this.battle, this.config.kind, {
           difficulty: this.config.difficulty,
           stage: this.config.stage,
-          isKeyTrainer: this.config.kind === 'BOSS',
+          isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
+          aceSim: this.enemyAceSim,
           rng: this.battleRng,
         });
         try {
@@ -1742,6 +2009,7 @@ export class RogueBattleSession {
   }
 
   public submitAction(action: BattlePlayerAction): BattleSnapshot {
+    this.lastBallRejected = false;
     if (this.outcome !== 'ONGOING') {
       return this.getSnapshot();
     }
@@ -1750,6 +2018,7 @@ export class RogueBattleSession {
       if (this.doubles && this.pendingDoublesChoices.length > 0) {
         this.pendingDoublesChoices = [];
         this.pendingDoublesLabels = [];
+        this.pendingDoublesDynamaxSlots.clear();
       }
       return this.getSnapshot();
     }
@@ -1757,6 +2026,12 @@ export class RogueBattleSession {
     if (action.type === 'run') {
       if (this.config.kind !== 'WILD') {
         this.appendLog('训练家对战中无法逃跑！', 'system');
+        return this.getSnapshot();
+      }
+      // Option A Wild Escape: strictly enforce trapping abilities/moves (Shadow Tag / Arena Trap / Mean Look / Bind), 100% escape when untrapped! (D16)
+      const controlSlot = this.getCurrentControlSlot();
+      if (this.isPlayerMonTrappedForWildRun(controlSlot)) {
+        this.appendLog('被束缚住了，无法逃跑！', 'system');
         return this.getSnapshot();
       }
       this.outcome = 'FLED';
@@ -1768,6 +2043,7 @@ export class RogueBattleSession {
     if (action.type === 'ball') {
       const livingWildEnemies = this.battle.p2.active.filter((p) => p && !p.fainted);
       if (this.config.kind !== 'WILD' || livingWildEnemies.length !== 1) {
+        this.lastBallRejected = true;
         this.appendLog(
           this.config.kind !== 'WILD'
             ? '训练家对战中无法投掷精灵球！'
@@ -1777,10 +2053,18 @@ export class RogueBattleSession {
         return this.getSnapshot();
       }
       const enemyActive = livingWildEnemies[0];
-      if (!enemyActive || enemyActive.fainted) return this.getSnapshot();
+      if (!enemyActive || enemyActive.fainted) {
+        this.lastBallRejected = true;
+        return this.getSnapshot();
+      }
 
-      const enemyZh = getSpeciesZh(enemyActive.species.id, enemyActive.name);
-      const speciesId = enemyActive.species.id;
+      // Use authoritative original species (prevents transformed Ditto / form-changers from breaking catch rate & Species Clause!) (D15)
+      const sourceMon = this.p2SimToMon.get(enemyActive);
+      const speciesId = sourceMon?.speciesId ?? enemyActive.baseSpecies.id;
+      const disguisedSpecies = this.activeIllusionSpecies.get(enemyActive);
+      const displayEnemyZh = disguisedSpecies
+        ? getSpeciesZh(disguisedSpecies, disguisedSpecies)
+        : getSpeciesZh(speciesId, sourceMon?.name ?? enemyActive.name);
 
       // Authentic GBA Species Clause Curse (battle_script_commands.c:10050): checks egg evolution chain
       const targetEggSp = getBaseEggSpeciesId(speciesId);
@@ -1788,7 +2072,8 @@ export class RogueBattleSession {
         this.config.activeCurses?.includes('curse_species_clause') &&
         this.playerParty.some((m) => getBaseEggSpeciesId(m.speciesId) === targetEggSp)
       ) {
-        this.appendLog(`【唯一物种诅咒】生效：队伍中已有 ${enemyZh} 同进化链物种，无法收服！`, 'system');
+        this.lastBallRejected = true;
+        this.appendLog(`【唯一物种诅咒】生效：队伍中已有 ${displayEnemyZh} 同进化链物种，无法收服！`, 'system');
         return this.getSnapshot();
       }
 
@@ -1821,9 +2106,12 @@ export class RogueBattleSession {
 
       this.appendLog(`投出了 ${attempt.ballNameZh}！`, 'capture');
       if (attempt.caught) {
-        const caughtSrc = this.p2SimToMon.get(enemyActive) ?? this.enemyParty[0];
+        const caughtSrc = sourceMon ?? this.enemyParty[0];
         const caught = structuredClone(caughtSrc);
-        const caughtBaseMaxHp = (enemyActive as unknown as { baseMaxhp?: number }).baseMaxhp ?? enemyActive.maxhp;
+        const caughtDexSp = Dex.species.get(caught.speciesId);
+        const caughtBaseMaxHp = caughtDexSp.exists
+          ? calcMaxHp(caughtDexSp.baseStats.hp, caught.ivs.hp, caught.evs.hp, caught.level)
+          : ((enemyActive as unknown as { baseMaxhp?: number }).baseMaxhp ?? enemyActive.maxhp);
         const caughtIsDmax = Boolean((enemyActive.volatiles as Record<string, unknown>)?.dynamax);
         caught.maxHp = caughtBaseMaxHp;
         if (action.ballId === 'heal-ball') {
@@ -1831,7 +2119,7 @@ export class RogueBattleSession {
           caught.status = '';
         } else {
           caught.currentHp =
-            caughtIsDmax && enemyActive.maxhp > 0
+            (caughtIsDmax || enemyActive.maxhp !== caughtBaseMaxHp) && enemyActive.maxhp > 0
               ? Math.max(1, Math.min(caughtBaseMaxHp, Math.round((enemyActive.hp / enemyActive.maxhp) * caughtBaseMaxHp)))
               : Math.max(1, Math.min(caughtBaseMaxHp, enemyActive.hp));
           const caughtSt = String(enemyActive.status || '');
@@ -1842,16 +2130,21 @@ export class RogueBattleSession {
         this.caughtMon = caught;
         this.outcome = 'CAUGHT';
         this.moneyReward = 90 + Math.max(0, this.config.stage ?? 0) * 15;
+        const trueCaughtZh = getSpeciesZh(caught.speciesId, caught.name);
         this.appendLog(
           caught.shiny
-            ? `✨ 摇晃了 3 次——成功收服了 ★ 闪光 ${enemyZh}！`
-            : `✨ 摇晃了 3 次——成功收服了 ${enemyZh}！`,
+            ? `✨ 摇晃了 3 次——成功收服了 ★ 闪光 ${trueCaughtZh}！`
+            : `✨ 摇晃了 3 次——成功收服了 ${trueCaughtZh}！`,
           'capture'
         );
         this.syncAndCheckEnemyDefeats();
         return this.getSnapshot();
       } else {
-        this.appendLog(`精灵球摇晃了 ${attempt.shakes} 次，${enemyZh} 挣脱出来了！`, 'capture');
+        this.appendLog(`精灵球摇晃了 ${attempt.shakes} 次，${displayEnemyZh} 挣脱出来了！`, 'capture');
+        // Always clear pending Doubles choices before enemy free turn so Turn N Slot 0 choice never leaks into Turn N+1! (D6)
+        this.pendingDoublesChoices = [];
+        this.pendingDoublesLabels = [];
+        this.pendingDoublesDynamaxSlots.clear();
         this.executeEnemyFreeTurn();
         return this.getSnapshot();
       }
@@ -1904,10 +2197,12 @@ export class RogueBattleSession {
           this.appendLog('当前队伍中没有需要复活的濒死宝可梦。', 'system');
           return this.getSnapshot();
         }
-        simMon.fainted = false;
-        simMon.clearStatus();
+        // Restore HP BEFORE clearing status AND explicitly wipe 'fnt' statusState so Showdown doesn't leave status='fnt'! (D2)
         const baseMaxHp = (simMon as unknown as { baseMaxhp?: number }).baseMaxhp ?? simMon.maxhp;
+        simMon.fainted = false;
         simMon.hp = item.fullRevive ? baseMaxHp : Math.max(1, Math.floor(baseMaxHp / 2));
+        simMon.status = '' as never;
+        (simMon as unknown as { statusState: Record<string, unknown> }).statusState = { id: '' };
         this.battle.p1.pokemonLeft = this.battle.p1.pokemon.filter((p) => !p.fainted).length;
         this.appendLog(
           `使用了 ${item.nameZh}，${getSpeciesZh(simMon.species.id, simMon.name)} 重新恢复了战斗能力！`,
@@ -1953,13 +2248,21 @@ export class RogueBattleSession {
       }
       this.pendingDoublesChoices = [];
       this.pendingDoublesLabels = [];
+      this.pendingDoublesDynamaxSlots.clear();
       this.executeEnemyFreeTurn();
       return this.getSnapshot();
     }
 
+    // Check which once-per-battle gimmicks are already queued on another Doubles slot (D5)
+    const pendingHasToken = (tok: RegExp) => this.pendingDoublesChoices.some((c) => Boolean(c && tok.test(c)));
+    const pendingMegaQueued = pendingHasToken(/\b(mega|ultra)\b/i);
+    const pendingZQueued = pendingHasToken(/\bzmove\b/i);
+    const pendingDmaxQueued = pendingHasToken(/\bdynamax\b/i) || this.pendingDoublesDynamaxSlots.size > 0;
+    const pendingTeraQueued = pendingHasToken(/\bterastallize\b/i);
+
     // Standard Showdown move / switch (+ Mega / Ultra Burst / Z-Move / Dynamax / Native Gen 9 Terastallize)
     const resolvePlayerGimmickSuffix = (slotIdx: number, moveSlot: number, gimmick?: BattleGimmickId): string => {
-      if (!gimmick || !this.enabledBattleGimmicks.includes(gimmick)) return '';
+      if (!gimmick) return '';
       const activeReq = (this.battle.p1.activeRequest as {
         active?: Array<{
           canMegaEvo?: boolean;
@@ -1972,26 +2275,33 @@ export class RogueBattleSession {
       const activeSim = this.battle.p1.active[slotIdx];
       if (!activeReq || !activeSim || activeSim.fainted) return '';
 
-      if (gimmick === 'mega' && activeReq.canUltraBurst) {
+      // Allow Ultra Burst when EITHER 'mega' OR 'zmove' is enabled! (D19)
+      if (
+        (gimmick === 'mega' || gimmick === 'zmove') &&
+        (this.enabledBattleGimmicks.includes('mega') || this.enabledBattleGimmicks.includes('zmove')) &&
+        activeReq.canUltraBurst &&
+        !pendingMegaQueued
+      ) {
         return ' ultra';
       }
-      if (gimmick === 'mega' && activeReq.canMegaEvo) {
+      if (!this.enabledBattleGimmicks.includes(gimmick)) return '';
+      if (gimmick === 'mega' && activeReq.canMegaEvo && !pendingMegaQueued) {
         return ' mega';
       }
-      if (gimmick === 'zmove' && activeReq.canZMove?.[moveSlot - 1]) {
+      if (gimmick === 'zmove' && activeReq.canZMove?.[moveSlot - 1] && !pendingZQueued) {
         return ' zmove';
       }
-      if (gimmick === 'dynamax' && this.canSimDynamax('p1', activeSim)) {
+      if (gimmick === 'dynamax' && !pendingDmaxQueued && this.canSimDynamax('p1', activeSim)) {
         if (activeReq.canDynamax) {
-          this.playerDynamaxUsed = true;
           return ' dynamax';
         }
-        // Gen 9 Dynamax adapter: add volatile cleanly so Showdown executes Max / G-Max Move
-        this.activateSimDynamax('p1', activeSim);
+        // Defer Gen 9 Dynamax volatile activation to finalizeTurnChoices so Doubles Undo cleanly cancels it! (D5)
+        this.pendingDoublesDynamaxSlots.add(slotIdx);
         return '';
       }
       if (
         gimmick === 'tera' &&
+        !pendingTeraQueued &&
         !this.playerTeraMonUid &&
         !activeSim.species.isMega &&
         !(activeSim.volatiles as Record<string, unknown>)?.dynamax
@@ -1999,9 +2309,12 @@ export class RogueBattleSession {
         if (activeReq.canTerastallize) {
           return ' terastallize';
         }
-        const src = this.p1SimToMon.get(activeSim);
-        const teraType = src?.teraType || activeSim.getTypes()[0] || 'Normal';
-        this.applyTerastallize('p1', activeSim, teraType, src?.uid);
+        // In Gen 9 formats, respect Showdown's Mega Stone / Z-Crystal / Primal Orb Tera lockout (no illegal Tera+Mega!) (D14)
+        if (this.battle.gen < 9) {
+          const src = this.p1SimToMon.get(activeSim);
+          const teraType = src?.teraType || activeSim.getTypes()[0] || 'Normal';
+          this.applyTerastallize('p1', activeSim, teraType, src?.uid);
+        }
       }
       return '';
     };
@@ -2059,7 +2372,8 @@ export class RogueBattleSession {
 
       // Compute effective move target (Dynamax / Z-Move change move targeting; 2-turn locked moves omit target)
       let targetStr: string | undefined;
-      if ((suffix === ' dynamax' || isAlreadyDmax) && liveMaxMoves?.[action.moveSlot - 1]) {
+      const isQueuedDmax = suffix === ' dynamax' || this.pendingDoublesDynamaxSlots.has(slot);
+      if ((isQueuedDmax || isAlreadyDmax) && liveMaxMoves?.[action.moveSlot - 1]) {
         targetStr = liveMaxMoves[action.moveSlot - 1]?.target;
       } else if (suffix === ' zmove' && activeReqSlot?.canZMove?.[action.moveSlot - 1]) {
         targetStr = activeReqSlot.canZMove[action.moveSlot - 1]?.target;
@@ -2075,9 +2389,8 @@ export class RogueBattleSession {
       const allyAlive = Boolean(allyMon && !allyMon.fainted);
 
       if (targetStr === 'adjacentAlly') {
-        choiceToken = allyAlive
-          ? `move ${action.moveSlot} -${allyIdx + 1}${suffix}`
-          : `move ${action.moveSlot}${suffix}`;
+        // ALWAYS emit -allySlot even if ally is fainted so @pkmn/sim never throws "needs a target" (D9)
+        choiceToken = `move ${action.moveSlot} -${allyIdx + 1}${suffix}`;
       } else if (targetStr === 'adjacentAllyOrSelf') {
         const requestedAllyIdx =
           typeof action.targetSlot === 'number' && action.targetSlot < 0
@@ -2112,7 +2425,7 @@ export class RogueBattleSession {
         choiceToken = `move ${action.moveSlot}${suffix}`;
       }
 
-      const maxMv = (suffix === ' dynamax' || isAlreadyDmax) ? activeReqSlot?.maxMoves?.maxMoves?.[action.moveSlot - 1]?.move : undefined;
+      const maxMv = (isQueuedDmax || isAlreadyDmax) ? liveMaxMoves?.[action.moveSlot - 1]?.move : undefined;
       const zMv = suffix === ' zmove' ? activeReqSlot?.canZMove?.[action.moveSlot - 1]?.move : undefined;
       const labelId = zMv ? zMv.toLowerCase().replace(/[^a-z0-9]/g, '') : (maxMv || moveReq?.id || '');
       const labelFallback = zMv || maxMv || moveReq?.move || dexMove?.name || '招式';
@@ -2122,8 +2435,9 @@ export class RogueBattleSession {
     this.pendingDoublesChoices[slot] = choiceToken;
     this.pendingDoublesLabels[slot] = choiceLabel;
 
-    // Auto-fill 'pass' for fainted, non-forced, or bench-exhausted force-switch slots
+    // Auto-fill 'pass' for fainted, non-forced, or bench-exhausted force-switch slots (supports Revival Blessing!) (D1)
     const totalSlots = req?.forceSwitch ? req.forceSwitch.length : (req?.active?.length ?? 2);
+    const reqSidePokemon = (req as { side?: { pokemon?: Array<{ reviving?: boolean }> } } | undefined)?.side?.pokemon;
     const pickedSwitchSlots = new Set(
       this.pendingDoublesChoices
         .map((c) => /^switch\s+(\d+)$/.exec(c || '')?.[1])
@@ -2134,11 +2448,16 @@ export class RogueBattleSession {
     const remainingLivingBench = this.battle.p1.pokemon
       .map((p, idx) => ({ p, slotNum: idx + 1 }))
       .filter(({ p, slotNum }) => !p.fainted && !activeSimSet.has(p) && !pickedSwitchSlots.has(slotNum));
+    const remainingFaintedBench = this.battle.p1.pokemon
+      .map((p, idx) => ({ p, slotNum: idx + 1 }))
+      .filter(({ p, slotNum }) => p.fainted && !activeSimSet.has(p) && !pickedSwitchSlots.has(slotNum));
 
     for (let i = 0; i < totalSlots; i++) {
       if (this.pendingDoublesChoices[i] !== undefined) continue;
       if (req?.forceSwitch) {
-        if (!req.forceSwitch[i] || remainingLivingBench.length === 0) {
+        const isRevivingSlot = Boolean(reqSidePokemon?.[i]?.reviving);
+        const eligibleCount = isRevivingSlot ? remainingFaintedBench.length : remainingLivingBench.length;
+        if (!req.forceSwitch[i] || eligibleCount === 0) {
           this.pendingDoublesChoices[i] = 'pass';
         }
       } else {
@@ -2194,7 +2513,9 @@ export class RogueBattleSession {
       const monName = getSpeciesZh(mon.speciesId, mon.name);
 
       if (!preId && endId) {
-        if (allowThief && !isFainted) {
+        // Only keep stolen_kept if genuinely stolen from an enemy (never duplicate items shuffled by curse_item_shuffle or ally Trick!) (D13)
+        const genuinelyFromEnemy = this.enemyStolenItemUids.get(mon.uid) === endId;
+        if (allowThief && !isFainted && genuinelyFromEnemy) {
           itemNotices.push({
             monUid: mon.uid,
             monName,
@@ -2204,13 +2525,15 @@ export class RogueBattleSession {
           });
         } else {
           mon.item = '';
-          itemNotices.push({
-            monUid: mon.uid,
-            monName,
-            itemId: endId,
-            itemNameZh: translateItemName(endItem),
-            action: 'stolen_reverted',
-          });
+          if (genuinelyFromEnemy) {
+            itemNotices.push({
+              monUid: mon.uid,
+              monName,
+              itemId: endId,
+              itemNameZh: translateItemName(endItem),
+              action: 'stolen_reverted',
+            });
+          }
         }
         continue;
       }
@@ -2220,7 +2543,8 @@ export class RogueBattleSession {
         const isBerry = Boolean(dexItem.isBerry || preId.endsWith('berry'));
         const itemNameZh = translateItemName(preItem);
 
-        if (isBerry) {
+        // Only consume/re-equip a Berry if it was ACTUALLY eaten during battle (not shuffled/Tricked without being eaten!) (D13)
+        if (isBerry && this.eatenBerryUids.has(mon.uid)) {
           if (isFainted) {
             mon.item = '';
             continue;
@@ -2255,16 +2579,17 @@ export class RogueBattleSession {
             });
           }
         } else {
-          // Restore non-berry held items (Focus Sash, Air Balloon, etc.) even if fainted
-          // so revived mons or applyReleaseOnFaint bag return never permanently lose Focus Sash
+          // Restore non-berry held items (and uneaten Berries shuffled by curse_item_shuffle / Tricked)
           mon.item = preItem;
-          itemNotices.push({
-            monUid: mon.uid,
-            monName,
-            itemId: preId,
-            itemNameZh,
-            action: 'restored',
-          });
+          if (!isBerry && !this.config.activeCurses?.includes('curse_item_shuffle')) {
+            itemNotices.push({
+              monUid: mon.uid,
+              monName,
+              itemId: preId,
+              itemNameZh,
+              action: 'restored',
+            });
+          }
         }
       }
     }
@@ -2399,6 +2724,7 @@ export class RogueBattleSession {
       isDynamaxed: Boolean((simMon.volatiles as Record<string, unknown>)?.dynamax),
       isMega: Boolean(simMon.species.isMega),
       uniqueRarity: src?.uniqueMeta?.rarity,
+      hasMissingPp: simMon.moveSlots.some((s) => s.pp < s.maxpp),
     };
   }
 
@@ -2406,6 +2732,7 @@ export class RogueBattleSession {
     const req = this.battle.p1.activeRequest as
       | {
           forceSwitch?: boolean[];
+          side?: { pokemon?: Array<{ reviving?: boolean }> };
           active?: Array<{
             trapped?: boolean;
             maybeTrapped?: boolean;
@@ -2439,15 +2766,23 @@ export class RogueBattleSession {
 
     const forceSwitch =
       Boolean(req?.forceSwitch?.some(Boolean)) && this.outcome === 'ONGOING';
+    const reviving =
+      forceSwitch && Boolean(req?.side?.pokemon?.[activeControlSlot]?.reviving);
     const activeSlotReq = req?.active?.[activeControlSlot];
     const trapped = Boolean(activeSlotReq?.trapped || activeSlotReq?.maybeTrapped);
     const isDynamaxed = Boolean(
       playerActiveSim && (playerActiveSim.volatiles as Record<string, unknown>)?.dynamax
     );
     const rawMoves = activeSlotReq?.moves ?? [];
+    const pendingHasToken = (tok: RegExp) => this.pendingDoublesChoices.some((c) => Boolean(c && tok.test(c)));
+    const pendingMegaQueued = pendingHasToken(/\b(mega|ultra)\b/i);
+    const pendingZQueued = pendingHasToken(/\bzmove\b/i);
+    const pendingDmaxQueued = pendingHasToken(/\bdynamax\b/i) || this.pendingDoublesDynamaxSlots.size > 0;
+    const pendingTeraQueued = pendingHasToken(/\bterastallize\b/i);
     const canDynamaxNow =
       !forceSwitch &&
       this.outcome === 'ONGOING' &&
+      !pendingDmaxQueued &&
       this.canSimDynamax('p1', playerActiveSim);
     const maxMovesArr =
       activeSlotReq?.maxMoves?.maxMoves ??
@@ -2457,6 +2792,7 @@ export class RogueBattleSession {
           } | undefined)?.getDynamaxRequest?.(true)?.maxMoves ?? [])
         : []);
     const availableMoves: BattleMoveChoice[] = rawMoves.map((m, idx) => {
+      const baseDexMove = Dex.moves.get(m.id);
       const effectiveMoveId = isDynamaxed && maxMovesArr[idx]?.move ? maxMovesArr[idx].move : m.id;
       const dexMove = Dex.moves.get(effectiveMoveId);
       const isStruggle = effectiveMoveId === 'struggle';
@@ -2468,7 +2804,13 @@ export class RogueBattleSession {
             : undefined);
       const category = dexMove.exists ? dexMove.category : 'Physical';
       let moveType: string = dexMove.exists ? dexMove.type : 'Normal';
-      let displayBasePower = dexMove.exists ? dexMove.basePower : 0;
+      // Compute REAL Gen 8 Max Move base power (90-150 BP, never @pkmn/dex's placeholder 10!) (D20)
+      let displayBasePower =
+        isDynamaxed && maxMovesArr[idx]?.move
+          ? getMaxMoveBasePower(baseDexMove)
+          : dexMove.exists
+            ? dexMove.basePower
+            : 0;
 
       // Dynamic live basePower & type for conditional moves (matches @pkmn/sim basePowerCallback)
       if (!isDynamaxed && playerActiveSim && dexMove.exists && category !== 'Status') {
@@ -2539,7 +2881,9 @@ export class RogueBattleSession {
       const disabledVal =
         isStruggle || isLockedSingleMove
           ? false
-          : Boolean(m.disabled) || (liveSlot ? liveSlot.pp <= 0 : false);
+          : isDynamaxed
+            ? Boolean(maxMovesArr[idx]?.disabled) || (liveSlot ? liveSlot.pp <= 0 : false)
+            : Boolean(m.disabled) || (liveSlot ? liveSlot.pp <= 0 : false);
 
       const effectiveTarget =
         isDynamaxed && maxMovesArr[idx]?.target
@@ -2557,7 +2901,8 @@ export class RogueBattleSession {
               moveType,
               playerActiveSim,
               foeSim,
-              true
+              true,
+              this.battle
             );
           }
         }
@@ -2570,7 +2915,8 @@ export class RogueBattleSession {
               moveType,
               playerActiveSim,
               allySim,
-              true
+              true,
+              this.battle
             );
           }
         }
@@ -2582,7 +2928,8 @@ export class RogueBattleSession {
               moveType,
               playerActiveSim,
               enemyActiveSim,
-              true
+              true,
+              this.battle
             )
           : undefined;
 
@@ -2609,31 +2956,76 @@ export class RogueBattleSession {
     const zMoveNames = activeSlotReq?.canZMove?.map((z) =>
       z ? getMoveZh(z.move.toLowerCase().replace(/[^a-z0-9]/g, ''), z.move) : null
     );
+    const zMovesMeta: Array<BattleTransformedMoveMeta | null> | undefined = activeSlotReq?.canZMove?.map((z, idx) => {
+      if (!z) return null;
+      const zId = z.move.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const zDex = Dex.moves.get(zId);
+      const baseMv = rawMoves[idx] ? Dex.moves.get(rawMoves[idx].id) : null;
+      const bp = baseMv ? getZMoveBasePower(baseMv) : (zDex.exists ? zDex.basePower : 0);
+      return {
+        id: zId,
+        name: getMoveZh(zId, z.move),
+        type: zDex.exists ? zDex.type : (baseMv?.type ?? 'Normal'),
+        category: baseMv?.category ?? (zDex.exists ? zDex.category : 'Physical'),
+        target: z.target ?? (zDex.exists ? zDex.target : 'normal'),
+        basePower: bp,
+        accuracy: true,
+        shortDesc: getMoveDescZh(zId, zDex.exists ? zDex.shortDesc : ''),
+      };
+    });
     const maxMoveNames = maxMovesArr.map((mm) =>
       mm?.move ? getMoveZh(mm.move, mm.move) : null
     );
+    const maxMovesMeta: Array<BattleTransformedMoveMeta | null> | undefined =
+      maxMovesArr.length > 0
+        ? maxMovesArr.map((mm, idx) => {
+            if (!mm?.move) return null;
+            const mDex = Dex.moves.get(mm.move);
+            const baseMv = rawMoves[idx] ? Dex.moves.get(rawMoves[idx].id) : null;
+            const bp = baseMv ? getMaxMoveBasePower(baseMv) : 100;
+            return {
+              id: mm.move,
+              name: getMoveZh(mm.move, mDex.exists ? mDex.name : mm.move),
+              type: mDex.exists ? mDex.type : (baseMv?.type ?? 'Normal'),
+              category: mDex.exists ? mDex.category : (baseMv?.category ?? 'Physical'),
+              target: mm.target ?? (mDex.exists ? mDex.target : 'adjacentFoe'),
+              basePower: bp,
+              accuracy: true,
+              shortDesc: getMoveDescZh(mm.move, mDex.exists ? mDex.shortDesc : ''),
+            };
+          })
+        : undefined;
     const activeTeraType = activeSlotReq?.canTerastallize || playerActiveSrc?.teraType || playerTypes[0] || 'Normal';
     const isUltraBurst = Boolean(activeSlotReq?.canUltraBurst && !activeSlotReq?.canMegaEvo);
+    const canUltraEnabled =
+      this.enabledBattleGimmicks.includes('mega') || this.enabledBattleGimmicks.includes('zmove');
     const gimmickState: BattleGimmickState = {
       enabledInBattle: [...this.enabledBattleGimmicks],
       canMega:
         !forceSwitch &&
         this.outcome === 'ONGOING' &&
-        this.enabledBattleGimmicks.includes('mega') &&
-        Boolean(activeSlotReq?.canMegaEvo || activeSlotReq?.canUltraBurst),
+        !pendingMegaQueued &&
+        Boolean(
+          (this.enabledBattleGimmicks.includes('mega') && activeSlotReq?.canMegaEvo) ||
+            (canUltraEnabled && activeSlotReq?.canUltraBurst)
+        ),
       ...(isUltraBurst ? { isUltraBurst: true } : {}),
       canZMove:
         !forceSwitch &&
         this.outcome === 'ONGOING' &&
+        !pendingZQueued &&
         this.enabledBattleGimmicks.includes('zmove') &&
         Boolean(activeSlotReq?.canZMove?.some(Boolean)),
       zMoveNames,
+      zMovesMeta,
       canDynamax: canDynamaxNow,
       isDynamaxed,
       maxMoveNames: maxMoveNames.length > 0 ? maxMoveNames : undefined,
+      maxMovesMeta,
       canTera:
         !forceSwitch &&
         this.outcome === 'ONGOING' &&
+        !pendingTeraQueued &&
         this.enabledBattleGimmicks.includes('tera') &&
         !this.playerTeraMonUid &&
         Boolean(
@@ -2641,7 +3033,9 @@ export class RogueBattleSession {
             !playerActiveSim.fainted &&
             !playerActiveSim.species.isMega &&
             !isDynamaxed &&
-            (activeSlotReq?.canTerastallize || !(playerActiveSim as unknown as { terastallized?: string }).terastallized)
+            (this.battle.gen >= 9
+              ? Boolean(activeSlotReq?.canTerastallize)
+              : activeSlotReq?.canTerastallize || !(playerActiveSim as unknown as { terastallized?: string }).terastallized)
         ),
       activeTeraType,
       playerTeraMonUid: this.playerTeraMonUid ?? undefined,
@@ -2702,6 +3096,16 @@ export class RogueBattleSession {
       })
       .filter((x): x is { slot: number; label: string } => Boolean(x));
 
+    const livingWildEnemiesNow = this.battle.p2.active.filter((p) => p && !p.fainted);
+    const wildTargetSrc = livingWildEnemiesNow.length === 1 ? this.p2SimToMon.get(livingWildEnemiesNow[0]) : undefined;
+    const wildTargetSpId = wildTargetSrc?.speciesId ?? livingWildEnemiesNow[0]?.baseSpecies.id;
+    const speciesClauseBlocked = Boolean(
+      this.config.kind === 'WILD' &&
+        wildTargetSpId &&
+        this.config.activeCurses?.includes('curse_species_clause') &&
+        this.playerParty.some((m) => getBaseEggSpeciesId(m.speciesId) === getBaseEggSpeciesId(wildTargetSpId))
+    );
+
     return {
       turn: this.battle.turn,
       kind: this.config.kind,
@@ -2709,16 +3113,23 @@ export class RogueBattleSession {
       enemyName: this.config.enemyName,
       outcome: this.outcome,
       forceSwitch,
+      ...(reviving ? { reviving: true } : {}),
       trapped,
+      ...(speciesClauseBlocked ? { speciesClauseBlocked: true } : {}),
+      ...(this.lastBallRejected ? { lastBallRejected: true } : {}),
       pendingSwitchUids: pendingSwitchUids.length > 0 ? pendingSwitchUids : undefined,
       pendingDoublesChoices: pendingDoublesChoicesList.length > 0 ? pendingDoublesChoicesList : undefined,
       lastTurnMoves: this.lastTurnMoves.length > 0 ? [...this.lastTurnMoves] : undefined,
       canCatch:
         this.config.kind === 'WILD' &&
-        this.battle.p2.active.filter((p) => p && !p.fainted).length === 1 &&
+        livingWildEnemiesNow.length === 1 &&
         this.outcome === 'ONGOING' &&
         !forceSwitch,
-      canRun: this.config.kind === 'WILD' && this.outcome === 'ONGOING' && !forceSwitch,
+      canRun:
+        this.config.kind === 'WILD' &&
+        this.outcome === 'ONGOING' &&
+        !forceSwitch &&
+        !this.isPlayerMonTrappedForWildRun(activeControlSlot),
       weather: String(this.battle.field.weather || ''),
       weatherTurns: typeof rawWeatherDur === 'number' && rawWeatherDur > 0 ? rawWeatherDur : undefined,
       terrain: String(this.battle.field.terrain || ''),

@@ -537,6 +537,32 @@ export function WeatherStatusIcon({
       </svg>
     );
   }
+  if (k.includes('deltastream') || k.includes('wind')) {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
+        <path
+          d="M2 6h8.2a2 2 0 100-4M2 9.5h10.5a1.8 1.8 0 110 3.6M2 12.6h6"
+          stroke="#5eead4"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+  if (k.includes('trickroom')) {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
+        <path
+          d="M8 1.6L14.4 8 8 14.4 1.6 8 8 1.6z"
+          stroke="#c084fc"
+          strokeWidth="1.5"
+          fill="#a855f7"
+          fillOpacity="0.28"
+        />
+        <circle cx="8" cy="8" r="1.7" fill="#f5d0fe" />
+      </svg>
+    );
+  }
 
   // Terrain
   if (k.includes('grass')) {

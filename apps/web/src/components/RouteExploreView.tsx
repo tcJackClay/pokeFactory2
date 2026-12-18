@@ -731,8 +731,9 @@ export function RouteExploreView({
       },
     });
     if (!syncRes.ok) {
-      appendLog('warn', syncRes.error || '战果同步失败，请检查网络后重试');
-      return;
+      const msg = syncRes.error || '战果同步失败，请检查网络后重试';
+      appendLog('warn', msg);
+      throw new Error(msg);
     }
     if (syncRes.releasedMons.length > 0) {
       setRecentFallen(syncRes.releasedMons);

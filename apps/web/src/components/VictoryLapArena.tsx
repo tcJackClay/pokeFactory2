@@ -47,6 +47,8 @@ export function VictoryLapArena({
   const opponent = vl?.currentOpponent ?? null;
   const [phase, setPhase] = useState<'VS_CARD' | 'BATTLE'>('VS_CARD');
   const [reporting, setReporting] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [pendingReport, setPendingReport] = useState<BattleFinishPayload | null>(null);
   const [countdownMs, setCountdownMs] = useState(2500);
 
   const matchKey = opponent ? `${opponent.matchNumber}-${opponent.championId}` : 'none';
@@ -54,6 +56,8 @@ export function VictoryLapArena({
   useEffect(() => {
     if (!opponent) return;
     setPhase('VS_CARD');
+    setReportError(null);
+    setPendingReport(null);
     setCountdownMs(2500);
     // Warm battle chunk & both teams during the 2.5s VS matchup card so battle starts with zero pop-in
     void import('./BattleArena');
@@ -93,6 +97,8 @@ export function VictoryLapArena({
   const handleBattleFinish = async (payload: BattleFinishPayload) => {
     if (reporting) return;
     setReporting(true);
+    setReportError(null);
+    setPendingReport(payload);
     try {
       const outcome: 'WIN' | 'LOSE' | 'FLED' =
         payload.outcome === 'WIN' ? 'WIN' : payload.outcome === 'FLED' ? 'FLED' : 'LOSE';
@@ -105,19 +111,29 @@ export function VictoryLapArena({
           bag: payload.bag,
         }),
       });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          run: RunState;
-          profile?: PlayerProfile;
-        };
-        onRunAndProfileUpdated(data.run, data.profile);
+      if (!res.ok) {
+        const err = (await res.json().catch(() => null)) as { error?: string } | null;
+        const msg = err?.error ?? '同步战果失败，请重试';
+        setReportError(msg);
+        throw new Error(msg);
       }
+      const data = (await res.json()) as {
+        run: RunState;
+        profile?: PlayerProfile;
+      };
+      setPendingReport(null);
+      setReportError(null);
+      onRunAndProfileUpdated(data.run, data.profile);
+    } catch (err) {
+      const msg = err instanceof Error && err.message ? err.message : '网络波动，同步战果失败，请重试';
+      setReportError(msg);
+      throw new Error(msg);
     } finally {
       setReporting(false);
     }
   };
 
-  if (phase === 'VS_CARD' || reporting) {
+  if (phase === 'VS_CARD') {
     const progressPct = Math.max(0, Math.min(100, ((2500 - countdownMs) / 2500) * 100));
     const livingCount = run.party.filter((m) => m.currentHp > 0).length;
     const isNoHealCurse = run.activeCurses?.includes('curse_no_battle_heal');
@@ -315,49 +331,79 @@ export function VictoryLapArena({
     run.party.filter((m) => m.currentHp > 0).length >= 2;
   const enemyGimmicksActive =
     vl.streak >= 5 || (opponent.enabledGimmicks?.length ?? 0) > 0 || Boolean(run.enemyGimmicksEnabled);
+  const resolvedEnemyGimmicks = enemyGimmicksActive
+    ? opponent.enabledGimmicks && opponent.enabledGimmicks.length > 0
+      ? opponent.enabledGimmicks
+      : (['mega', 'zmove', 'dynamax', 'tera'] as const).slice()
+    : undefined;
 
   return (
-    <Suspense
-      fallback={
-        <div className="flex h-full min-h-[260px] items-center justify-center p-6 text-xs font-bold text-[var(--wf-ink-muted)]">
-          正在准备冠军连战舞台…
+    <div className="relative h-full w-full">
+      <Suspense
+        fallback={
+          <div className="flex h-full min-h-[260px] items-center justify-center p-6 text-xs font-bold text-[var(--wf-ink-muted)]">
+            正在准备冠军连战舞台…
+          </div>
+        }
+      >
+        <BattleArena
+          key={`vl-battle-${opponent.matchNumber}-${opponent.championId}`}
+          roomType="BOSS"
+          allowSurrender
+          initialParty={run.party}
+          enemyTeam={opponent.enemyTeam}
+          initialBag={run.bag}
+          config={{
+            kind: 'BOSS',
+            enemyName: opponent.isSelfMirror
+              ? `镜像 · ${opponent.nickname}`
+              : `冠军 · ${opponent.nickname}`,
+            levelCap: 100,
+            softLevelCap: 100,
+            stage: 12,
+            difficulty: run.difficulty,
+            speciesCatchCounts: run.speciesCatchCounts,
+            caughtSpeciesIds: profile.safariSpeciesIds,
+            overLevel: false,
+            evGain: false,
+            doubles: canDoubles,
+            releaseFainted: false,
+            maxPartySize: getMaxPartySize(run.activeCurses),
+            trainerSprite: opponent.trainerSprite,
+            activeCharms: run.activeCharms,
+            activeCurses: run.activeCurses,
+            enabledGimmicks: run.enabledGimmicks,
+            enemyEnabledGimmicks: resolvedEnemyGimmicks,
+            enemyGimmicksEnabled: enemyGimmicksActive,
+            isKeyBattle: true,
+            battleSeed: `${run.seed}-vl-${opponent.matchNumber}-${opponent.championId}`,
+            expAll: true,
+          }}
+          onFinish={handleBattleFinish}
+        />
+      </Suspense>
+
+      {(reporting || (reportError && pendingReport)) && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-[2px]">
+          <div className="wf-panel flex w-full max-w-xs flex-col items-center gap-3 p-4 text-center">
+            <div className="text-sm font-black text-[var(--wf-ink)]">
+              {reporting ? '正在同步冠军连战战果…' : '战果同步失败'}
+            </div>
+            {reportError && (
+              <p className="text-xs font-bold text-rose-500">{reportError}</p>
+            )}
+            {!reporting && pendingReport && (
+              <button
+                type="button"
+                onClick={() => void handleBattleFinish(pendingReport)}
+                className="wf-btn wf-btn-emerald h-10 w-full text-xs"
+              >
+                重试同步战果
+              </button>
+            )}
+          </div>
         </div>
-      }
-    >
-      <BattleArena
-        key={`vl-battle-${opponent.matchNumber}-${opponent.championId}`}
-        roomType="BOSS"
-        allowSurrender
-        initialParty={run.party}
-        enemyTeam={opponent.enemyTeam}
-        initialBag={run.bag}
-        config={{
-          kind: 'BOSS',
-          enemyName: opponent.isSelfMirror
-            ? `镜像 · ${opponent.nickname}`
-            : `冠军 · ${opponent.nickname}`,
-          levelCap: 100,
-          softLevelCap: 100,
-          stage: 12,
-          difficulty: run.difficulty,
-          speciesCatchCounts: run.speciesCatchCounts,
-          caughtSpeciesIds: profile.safariSpeciesIds,
-          overLevel: false,
-          evGain: false,
-          doubles: canDoubles,
-          releaseFainted: false,
-          maxPartySize: getMaxPartySize(run.activeCurses),
-          trainerSprite: opponent.trainerSprite,
-          activeCharms: run.activeCharms,
-          activeCurses: run.activeCurses,
-          enabledGimmicks: run.enabledGimmicks,
-          enemyGimmicksEnabled: enemyGimmicksActive,
-          isKeyBattle: true,
-          battleSeed: `${run.seed}-vl-${opponent.matchNumber}-${opponent.championId}`,
-          expAll: true,
-        }}
-        onFinish={handleBattleFinish}
-      />
-    </Suspense>
+      )}
+    </div>
   );
 }

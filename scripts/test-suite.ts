@@ -30,6 +30,8 @@ import {
   canReachKantoOriginSpecies,
   canSpeciesLearnMove,
   changeRogueMonForm,
+  chooseEnemyAction,
+  computeEffectiveTypeMultiplier,
   computeRogueModifiedCatchParams,
   countHoneyTreeMatchingSpecies,
   createEncounterRng,
@@ -49,6 +51,7 @@ import {
   getEligibleEvolutionIds,
   getItemEvolutionIds,
   getItemEvolutionsForMon,
+  getMaxMoveBasePower,
   getMonPendingEvoIds,
   getMonRelearnableMoves,
   getSpeciesForwardLineageTypes,
@@ -752,6 +755,7 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
       kind: 'TRAINER',
       enemyName: '换人测试训练家',
       levelCap: 60,
+      overLevel: true,
       expAll: false,
     });
 
@@ -5604,5 +5608,501 @@ describe('Module C Audit Remediation Suite (9 Special Event Rooms & 4 Shrine Var
     } finally {
       store.close();
     }
+  });
+
+  test('Module D (D1, D2): Revival Blessing reviving flow & in-battle Revive/Max Revive restore HP and clear fnt cleanly in Singles & Doubles', () => {
+    // D1: Revival Blessing triggers forceSwitch + reviving=true and revives fainted bench teammate
+    const pawmot = createRogueMon({
+      speciesId: 'pawmot',
+      level: 60,
+      customMoves: ['revivalblessing', 'thunderbolt', 'closecombat', 'protect'],
+    });
+    const benchFainted = createRogueMon({
+      speciesId: 'snorlax',
+      level: 60,
+      customMoves: ['bodyslam'],
+    });
+    benchFainted.currentHp = 0;
+    const foe = createRogueMon({
+      speciesId: 'magikarp',
+      level: 30,
+      customMoves: ['splash'],
+    });
+    const revBlessSession = new RogueBattleSession([pawmot, benchFainted], [foe], {
+      kind: 'TRAINER',
+      enemyName: '复生测试员',
+      levelCap: 60,
+      battleSeed: 'MOD-D1-REVIVAL',
+    });
+    const afterBless = revBlessSession.submitAction({ type: 'move', moveSlot: 1 });
+    assert.equal(afterBless.forceSwitch, true, 'Revival Blessing must trigger forceSwitch');
+    assert.equal(afterBless.reviving, true, 'Revival Blessing must expose reviving=true on BattleSnapshot');
+    const afterPick = revBlessSession.submitAction({ type: 'switch', partySlot: 2 });
+    assert.equal(Boolean(afterPick.reviving), false, 'Picking fainted target must complete Revival Blessing');
+    const revivedSnorlax = afterPick.playerParty.find((p) => p.speciesId === 'snorlax');
+    assert.ok(revivedSnorlax && !revivedSnorlax.fainted && revivedSnorlax.hp > 0, 'Snorlax must be revived with HP > 0');
+
+    // D2: In-battle Revive restores HP > 0 with empty status (not fnt), and Doubles Max Revive does not deadlock
+    const lead1 = createRogueMon({ speciesId: 'blissey', level: 60, customMoves: ['tackle'] });
+    const lead2 = createRogueMon({ speciesId: 'snorlax', level: 60, customMoves: ['tackle'] });
+    const fallen = createRogueMon({ speciesId: 'pikachu', level: 60, customMoves: ['thunderbolt'] });
+    fallen.currentHp = 0;
+    const foe1 = createRogueMon({ speciesId: 'magikarp', level: 20, customMoves: ['splash'] });
+    const foe2 = createRogueMon({ speciesId: 'magikarp', level: 20, customMoves: ['splash'] });
+
+    const singlesRev = new RogueBattleSession([lead1, fallen], [foe1], {
+      kind: 'TRAINER',
+      enemyName: '活力碎片单打',
+      levelCap: 60,
+      battleSeed: 'MOD-D2-SINGLES',
+    });
+    const sRevSnap = singlesRev.submitAction({ type: 'heal', itemId: 'revive' });
+    const sRevMon = sRevSnap.playerParty.find((p) => p.speciesId === 'pikachu');
+    assert.ok(sRevMon && !sRevMon.fainted && sRevMon.hp > 0, 'Singles Revive must revive fainted bench mon');
+    assert.equal(sRevMon?.status, '', 'Revived mon status must be cleared (not fnt)');
+    const exportedSingles = singlesRev.exportSyncedPartyWithItemRestore(createInitialRunBag()).party;
+    const expPika = exportedSingles.find((m) => m.speciesId === 'pikachu');
+    assert.ok(expPika && expPika.currentHp > 0 && expPika.status === '', 'Exported revived mon must keep HP > 0 & empty status');
+
+    const doublesRev = new RogueBattleSession([structuredClone(lead1), lead2, structuredClone(fallen)], [foe1, foe2], {
+      kind: 'TRAINER',
+      enemyName: '活力块双打',
+      levelCap: 60,
+      doubles: true,
+      battleSeed: 'MOD-D2-DOUBLES',
+    });
+    const dRevSnap = doublesRev.submitAction({ type: 'heal', itemId: 'max-revive' });
+    const dRevMon = dRevSnap.playerParty.find((p) => p.speciesId === 'pikachu');
+    assert.ok(dRevMon && !dRevMon.fainted && dRevMon.hp === dRevMon.maxHp, 'Doubles Max Revive must restore full HP');
+    assert.equal(dRevSnap.outcome, 'ONGOING');
+    // Must not deadlock in {wait: true}: next turn moves must be accepted normally
+    const dNext1 = doublesRev.submitAction({ type: 'move', moveSlot: 1, targetSlot: 1 });
+    const dNext2 = doublesRev.submitAction({ type: 'move', moveSlot: 1, targetSlot: 1 });
+    assert.ok(dNext2.turn > dNext1.turn || dNext2.outcome !== 'ONGOING', 'Doubles battle must advance normally after Max Revive');
+  });
+
+  test('Module D (D3, D15): Charms Unaware / Adaptability / Pressure / Flinch & direct-Move-only Endure', () => {
+    // 1. charm_adaptability increases player STAB damage noticeably vs baseline
+    const makePair = () => {
+      const attacker = createRogueMon({ speciesId: 'lucario', level: 50, customMoves: ['aurasphere'] });
+      attacker.nature = 'Modest';
+      attacker.ability = 'Inner Focus';
+      const defender = createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['splash'] });
+      defender.nature = 'Calm';
+      defender.ability = 'Immunity';
+      return { attacker, defender };
+    };
+    const basePair = makePair();
+    const baseSess = new RogueBattleSession([basePair.attacker], [basePair.defender], {
+      kind: 'TRAINER',
+      enemyName: '适应力基准',
+      levelCap: 50,
+      battleSeed: 'MOD-D3-ADAPT-SEED',
+    });
+    const baseHpAfter = baseSess.submitAction({ type: 'move', moveSlot: 1 }).enemyActive?.hp ?? 999;
+
+    const adaptPair = makePair();
+    const adaptSess = new RogueBattleSession([adaptPair.attacker], [adaptPair.defender], {
+      kind: 'TRAINER',
+      enemyName: '适应力护符',
+      levelCap: 50,
+      activeCharms: ['charm_adaptability'],
+      battleSeed: 'MOD-D3-ADAPT-SEED',
+    });
+    const adaptHpAfter = adaptSess.submitAction({ type: 'move', moveSlot: 1 }).enemyActive?.hp ?? 999;
+    assert.ok(adaptHpAfter < baseHpAfter, `charm_adaptability must deal more STAB damage (${adaptHpAfter} < ${baseHpAfter})`);
+
+    // 2. charm_unaware ignores opponent's Defense boosts
+    const runUnawareCheck = (withCharm: boolean) => {
+      const p = createRogueMon({ speciesId: 'machamp', level: 50, customMoves: ['splash', 'brickbreak'] });
+      p.ability = 'Guts';
+      const e = createRogueMon({ speciesId: 'registeel', level: 50, customMoves: ['irondefense'] });
+      e.ability = 'Clear Body';
+      const s = new RogueBattleSession([p], [e], {
+        kind: 'TRAINER',
+        enemyName: '纯朴测试',
+        levelCap: 50,
+        activeCharms: withCharm ? ['charm_unaware'] : [],
+        battleSeed: 'MOD-D3-UNAWARE',
+      });
+      s.submitAction({ type: 'move', moveSlot: 1 }); // foe uses Iron Defense (+2 Def)
+      s.submitAction({ type: 'move', moveSlot: 1 }); // foe uses Iron Defense (+4 Def)
+      const afterHit = s.submitAction({ type: 'move', moveSlot: 2 }); // Brick Break
+      return (afterHit.enemyActive?.maxHp ?? 0) - (afterHit.enemyActive?.hp ?? 0);
+    };
+    const dmgNoUnaware = runUnawareCheck(false);
+    const dmgWithUnaware = runUnawareCheck(true);
+    assert.ok(
+      dmgWithUnaware > dmgNoUnaware * 2,
+      `charm_unaware must ignore +4 Def boosts (with=${dmgWithUnaware}, without=${dmgNoUnaware})`
+    );
+
+    // 3. charm_pressure deducts 2 PP from enemy move targeting player
+    const tank = createRogueMon({ speciesId: 'blissey', level: 60, customMoves: ['splash'] });
+    const striker = createRogueMon({ speciesId: 'rattata', level: 20, customMoves: ['tackle'] });
+    const pressSess = new RogueBattleSession([tank], [striker], {
+      kind: 'TRAINER',
+      enemyName: '压迫感测试',
+      levelCap: 60,
+      activeCharms: ['charm_pressure'],
+      battleSeed: 'MOD-D3-PRESSURE',
+    });
+    pressSess.submitAction({ type: 'move', moveSlot: 1 });
+    const enemySim = (pressSess as unknown as { battle: { p2: { active: Array<{ moveSlots: Array<{ pp: number; maxpp: number }> }> } } }).battle.p2.active[0];
+    assert.equal(
+      enemySim.moveSlots[0].maxpp - enemySim.moveSlots[0].pp,
+      2,
+      'charm_pressure must deduct 2 PP from the enemy attacker targeting the player'
+    );
+
+    // 4. charm_endure does NOT trigger on indirect Burn residual damage (D15)
+    const burntMon = createRogueMon({ speciesId: 'caterpie', level: 20, customMoves: ['splash'] });
+    burntMon.currentHp = 1;
+    burntMon.status = 'brn';
+    const passiveFoe = createRogueMon({ speciesId: 'magikarp', level: 20, customMoves: ['splash'] });
+    const burnSess = new RogueBattleSession([burntMon], [passiveFoe], {
+      kind: 'TRAINER',
+      enemyName: '挺住灼伤测试',
+      levelCap: 30,
+      activeCharms: ['charm_endure'],
+      battleSeed: 'MOD-D15-ENDURE-BURN',
+    });
+    const burnAfter = burnSess.submitAction({ type: 'move', moveSlot: 1 });
+    assert.equal(burnAfter.outcome, 'LOSE', 'charm_endure must NOT save a mon from residual Burn damage');
+  });
+
+  test('Module D (D4, D5, D6): Doubles undo cleanly cancels Dynamax, Slot 1 masks dual-gimmicks, failed ball clears queued choice', () => {
+    // D5: Doubles undo cancels Dynamax without burning playerDynamaxUsed, and Slot 1 masks Mega/Tera/Dynamax
+    const charizard = createRogueMon({
+      speciesId: 'charizard',
+      level: 60,
+      item: 'Charizardite X',
+      customMoves: ['flamethrower', 'airslash', 'dragonpulse', 'roost'],
+    });
+    const garchomp = createRogueMon({
+      speciesId: 'garchomp',
+      level: 60,
+      teraType: 'Ground',
+      customMoves: ['earthquake', 'dragonclaw', 'rockslide', 'protect'],
+    });
+    const f1 = createRogueMon({ speciesId: 'blissey', level: 60, customMoves: ['splash'] });
+    const f2 = createRogueMon({ speciesId: 'snorlax', level: 60, customMoves: ['splash'] });
+    const dSess = new RogueBattleSession([garchomp, charizard], [f1, f2], {
+      kind: 'TRAINER',
+      enemyName: '双打机制测试',
+      levelCap: 60,
+      doubles: true,
+      enabledGimmicks: ['mega', 'dynamax'],
+      battleSeed: 'MOD-D5-DOUBLES-UNDO',
+    });
+    const snap0 = dSess.getSnapshot();
+    assert.equal(snap0.gimmickState?.canDynamax, true, 'Slot 0 must be able to Dynamax initially');
+    assert.ok((snap0.gimmickState?.maxMovesMeta?.[0]?.basePower ?? 0) >= 130, 'D20: Earthquake -> Max Quake meta must expose real BP >= 130');
+    assert.equal(snap0.gimmickState?.maxMovesMeta?.[0]?.target, 'adjacentFoe', 'D20: Max Quake target must be single-target adjacentFoe');
+
+    // Queue Slot 0 with Dynamax -> Slot 1 must mask canDynamax!
+    const snap1 = dSess.submitAction({ type: 'move', moveSlot: 1, targetSlot: 1, gimmick: 'dynamax' });
+    assert.equal(snap1.activeControlSlot, 1);
+    assert.equal(snap1.gimmickState?.canDynamax, false, 'D5: Slot 1 must mask Dynamax when Slot 0 queued Dynamax');
+
+    // Undo Slot 0 -> canDynamax must STILL be true (deferred until finalizeTurnChoices!)
+    const snapUndo = dSess.submitAction({ type: 'undo' });
+    assert.equal(snapUndo.activeControlSlot, 0);
+    assert.equal(snapUndo.gimmickState?.canDynamax, true, 'D5: Undo must restore canDynamax without burning once-per-battle charge');
+
+    // Now finish Turn 1 WITHOUT Dynamax -> Garchomp must NOT be Dynamaxed
+    dSess.submitAction({ type: 'move', moveSlot: 2, targetSlot: 1 });
+    const afterT1 = dSess.submitAction({ type: 'move', moveSlot: 1, targetSlot: 1 });
+    assert.equal(afterT1.playerActives[0]?.isDynamaxed, false, 'Cancelled Dynamax must NOT activate on turn execution');
+
+    // D6: Doubles failed Pokéball clears pendingDoublesChoices cleanly
+    const wSolo = createRogueMon({ speciesId: 'mewtwo', level: 90, customMoves: ['splash'] });
+    const wWeak = createRogueMon({ speciesId: 'caterpie', level: 5, customMoves: ['splash'] });
+    const wildDoubles = new RogueBattleSession(
+      [createRogueMon({ speciesId: 'garchomp', level: 60, customMoves: ['dragonclaw'] }), createRogueMon({ speciesId: 'snorlax', level: 60, customMoves: ['splash'] })],
+      [wSolo, wWeak],
+      {
+        kind: 'WILD',
+        enemyName: '野生残存双打',
+        levelCap: 90,
+        doubles: true,
+        battleSeed: 'MOD-D6-WILD-CLEAR',
+      }
+    );
+    // Turn 1: KO the Lv.5 Caterpie (slot 2) so only 1 living wild enemy (Mewtwo) remains -> canCatch=true
+    wildDoubles.submitAction({ type: 'move', moveSlot: 1, targetSlot: 2 });
+    const afterKoWild = wildDoubles.submitAction({ type: 'move', moveSlot: 1 });
+    assert.equal(afterKoWild.canCatch, true, 'After KOing 1 wild foe, Doubles wild battle must allow catching');
+    const q1 = wildDoubles.submitAction({ type: 'move', moveSlot: 1, targetSlot: 1 });
+    assert.equal(q1.pendingDoublesChoices?.length, 1);
+    const afterBall = wildDoubles.submitAction({ type: 'ball', ballId: 'poke-ball' });
+    assert.equal(Boolean(afterBall.lastBallRejected), false);
+    if (afterBall.outcome === 'ONGOING') {
+      assert.equal(
+        afterBall.pendingDoublesChoices?.length ?? 0,
+        0,
+        'D6: Failed Pokéball in Doubles must clear pendingDoublesChoices'
+      );
+      assert.equal(afterBall.activeControlSlot, 0);
+    }
+  });
+
+  test('Module D (D8, D9, D10, D11, D18, D19, D20): AI accuracy (Fake Out T2, Levitate Ground, Earth Eater, Helping Hand, Choice lock, EASY Orbs)', () => {
+    // D10 & D18: Ground vs Levitate Ground-type (Flygon) = 0; Thousand Arrows vs Earth Eater (Orthworm) = 0
+    const flygonSess = new RogueBattleSession(
+      [createRogueMon({ speciesId: 'garchomp', level: 50, customMoves: ['earthquake'] })],
+      [createRogueMon({ speciesId: 'flygon', level: 50, customMoves: ['splash'] })],
+      { kind: 'TRAINER', enemyName: '漂浮地面测试', levelCap: 50, battleSeed: 'MOD-D10-FLYGON' }
+    );
+    const flyBattle = (flygonSess as unknown as { battle: Parameters<typeof chooseEnemyAction>[0] }).battle;
+    assert.equal(
+      computeEffectiveTypeMultiplier('earthquake', 'Ground', flyBattle.p1.active[0], flyBattle.p2.active[0], false, flyBattle),
+      0,
+      'D10: Levitate Flygon (Ground/Dragon) must be immune (0x) to Earthquake'
+    );
+    const orthMon = createRogueMon({ speciesId: 'orthworm', level: 50, customMoves: ['splash'] });
+    orthMon.ability = 'Earth Eater';
+    const orthSess = new RogueBattleSession(
+      [createRogueMon({ speciesId: 'zygarde', level: 50, customMoves: ['thousandarrows'] })],
+      [orthMon],
+      { kind: 'TRAINER', enemyName: '食土千箭测试', levelCap: 50, battleSeed: 'MOD-D18-ORTHWORM' }
+    );
+    const orthBattle = (orthSess as unknown as { battle: Parameters<typeof chooseEnemyAction>[0] }).battle;
+    assert.equal(
+      computeEffectiveTypeMultiplier('thousandarrows', 'Ground', orthBattle.p1.active[0], orthBattle.p2.active[0], false, orthBattle),
+      0,
+      'D18: Earth Eater Orthworm must remain immune (0x) even to Thousand Arrows'
+    );
+    assert.ok(getMaxMoveBasePower({ id: 'earthquake', type: 'Ground', category: 'Physical', basePower: 100 }) >= 130, 'D20: Max Quake BP from Earthquake must be >= 130');
+
+    // D8: AI does NOT click Fake Out on Turn 2+ (activeMoveActions > 0)
+    const pSnorlax = createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['splash'] });
+    const eAmbipom = createRogueMon({ speciesId: 'ambipom', level: 50, customMoves: ['fakeout', 'doubleedge'] });
+    const fakeOutSess = new RogueBattleSession([pSnorlax], [eAmbipom], {
+      kind: 'TRAINER',
+      enemyName: '击掌奇袭AI',
+      levelCap: 50,
+      difficulty: 'BRUTAL',
+      battleSeed: 'MOD-D8-FAKEOUT',
+    });
+    fakeOutSess.submitAction({ type: 'move', moveSlot: 1 }); // Turn 1
+    const t2Snap = fakeOutSess.submitAction({ type: 'move', moveSlot: 1 }); // Turn 2
+    const enemyMoveT2 = t2Snap.lastTurnMoves?.find((m) => m.attackerSide === 'enemy');
+    assert.notEqual(enemyMoveT2?.moveId, 'fakeout', 'D8: BRUTAL AI must never pick Fake Out on Turn 2');
+
+    // D9: Doubles AI with Helping Hand & fainted ally does NOT pick Helping Hand (and emits -2 when ally alive)
+    const pA = createRogueMon({ speciesId: 'blissey', level: 50, customMoves: ['splash'] });
+    const pB = createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['splash'] });
+    const eSupport = createRogueMon({ speciesId: 'togekiss', level: 50, customMoves: ['helpinghand', 'dazzlinggleam'] });
+    const eAlly = createRogueMon({ speciesId: 'magikarp', level: 50, customMoves: ['splash'] });
+    const hhSess = new RogueBattleSession([pA, pB], [eSupport, eAlly], {
+      kind: 'TRAINER',
+      enemyName: '帮助双打AI',
+      levelCap: 50,
+      doubles: true,
+      difficulty: 'BRUTAL',
+      battleSeed: 'MOD-D9-HH',
+    });
+    const hhBattle = (hhSess as unknown as { battle: Parameters<typeof chooseEnemyAction>[0] }).battle;
+    // Mark enemy ally fainted in live battle state
+    hhBattle.p2.active[1].fainted = true;
+    hhBattle.p2.active[1].hp = 0;
+    const hhChoice = chooseEnemyAction(hhBattle, 'TRAINER', { difficulty: 'BRUTAL', isKeyTrainer: true });
+    assert.ok(!hhChoice.startsWith('move 1'), `D9: AI must not pick Helping Hand when ally is fainted, got "${hhChoice}"`);
+
+    // D11: Choice-locked Status mon triggers Smart Switch on BRUTAL AI
+    const pTank = createRogueMon({ speciesId: 'snorlax', level: 60, customMoves: ['splash'] });
+    const eChoiceLocked = createRogueMon({
+      speciesId: 'skarmory',
+      level: 60,
+      item: 'Choice Scarf',
+      customMoves: ['stealthrock', 'bravebird'],
+    });
+    const eBenchSweeper = createRogueMon({
+      speciesId: 'machamp',
+      level: 60,
+      customMoves: ['closecombat'],
+    });
+    const clSess = new RogueBattleSession([pTank], [eChoiceLocked, eBenchSweeper], {
+      kind: 'TRAINER',
+      enemyName: '专爱锁状态AI',
+      levelCap: 60,
+      difficulty: 'BRUTAL',
+      battleSeed: 'MOD-D11-CHOICE-LOCK',
+    });
+    const clBattle = (clSess as unknown as { battle: Parameters<typeof chooseEnemyAction>[0] }).battle;
+    // Simulate Skarmory locked into Stealth Rock via choicelock volatile
+    clBattle.p2.active[0].volatiles['choicelock'] = { id: 'choicelock', move: 'stealthrock' } as never;
+    const clReq = clBattle.p2.activeRequest as { active?: Array<{ moves: Array<{ id: string; disabled?: boolean }> }> };
+    if (clReq?.active?.[0]?.moves?.[1]) {
+      clReq.active[0].moves[1].disabled = true;
+    }
+    const clChoice = chooseEnemyAction(clBattle, 'TRAINER', { difficulty: 'BRUTAL', isKeyTrainer: true });
+    assert.ok(clChoice.startsWith('switch '), `D11: Choice-locked Status mon must smart-switch out, got "${clChoice}"`);
+
+    // D19: EASY trainers never hold self-sabotaging Flame Orb / Toxic Orb without safe abilities
+    const flameSafe = new Set(['guts', 'flareboost', 'magicguard', 'quickfeet', 'marvelscale', 'waterveil', 'waterbubble', 'thermalexchange']);
+    const toxicSafe = new Set(['poisonheal', 'toxicboost', 'guts', 'magicguard', 'quickfeet', 'marvelscale', 'immunity']);
+    for (let i = 0; i < 30; i++) {
+      const enc = generateTrainerEncounter({
+        seed: `EASY-ORB-CHECK-${i}`,
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+        stage: 7,
+        levelCap: 65,
+        diffBonus: 0,
+        difficulty: 'EASY',
+        roomType: 'BOSS',
+        doubles: false,
+      });
+      for (const mon of enc.enemyTeam) {
+        const abId = mon.ability.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (mon.item === 'Flame Orb') {
+          assert.ok(flameSafe.has(abId), `D19: EASY ${mon.speciesId} (${mon.ability}) must not self-sabotage with Flame Orb`);
+        }
+        if (mon.item === 'Toxic Orb') {
+          assert.ok(toxicSafe.has(abId), `D19: EASY ${mon.speciesId} (${mon.ability}) must not self-sabotage with Toxic Orb`);
+        }
+      }
+    }
+  });
+
+  test('Module D (D12, D13, D14, D15, D16, D20, D22): PP Ups, Item Shuffle/Berry, Gen9 CanTera, Form MaxHP, Species Clause Illusion, Wild Trapping & |split| Dedup', () => {
+    // D12: 3x PP Up (24 maxPp on Surf) is preserved after battle
+    const surfMon = createRogueMon({ speciesId: 'blastoise', level: 50, customMoves: ['surf'] });
+    surfMon.moves[0].maxPp = 24;
+    surfMon.moves[0].pp = 24;
+    const foeKarp = createRogueMon({ speciesId: 'magikarp', level: 10, customMoves: ['splash'] });
+    const ppSess = new RogueBattleSession([surfMon], [foeKarp], {
+      kind: 'TRAINER',
+      enemyName: 'PP提升保留',
+      levelCap: 50,
+      battleSeed: 'MOD-D12-PPUP',
+    });
+    ppSess.submitAction({ type: 'move', moveSlot: 1 });
+    const expPpMon = ppSess.exportSyncedPartyWithItemRestore(createInitialRunBag()).party[0];
+    assert.equal(expPpMon.moves[0].maxPp, 24, 'D12: 3x PP Up maxPp=24 must be preserved after battle');
+    assert.equal(expPpMon.moves[0].pp, 23, 'D12: Used 1 PP must leave 23/24');
+
+    // D13: curse_item_shuffle never duplicates Leftovers & never falsely depletes uneaten Sitrus Berry
+    const monA = createRogueMon({ speciesId: 'blastoise', level: 50, item: 'Leftovers', customMoves: ['surf'] });
+    const monB = createRogueMon({ speciesId: 'snorlax', level: 50, item: 'Sitrus Berry', customMoves: ['tackle'] });
+    const shufSess = new RogueBattleSession([monA, monB], [createRogueMon({ speciesId: 'magikarp', level: 10, customMoves: ['splash'] })], {
+      kind: 'TRAINER',
+      enemyName: '洗牌不复制',
+      levelCap: 50,
+      activeCurses: ['curse_item_shuffle'],
+      battleSeed: 'MOD-D13-SHUFFLE',
+    });
+    shufSess.submitAction({ type: 'move', moveSlot: 1 });
+    const expShuf = shufSess.exportSyncedPartyWithItemRestore(createInitialRunBag());
+    const itemsAfter = expShuf.party.map((m) => m.item).sort();
+    assert.deepEqual(itemsAfter, ['Leftovers', 'Sitrus Berry'], 'D13: curse_item_shuffle must restore original items without duplicating Leftovers or depleting uneaten Sitrus Berry');
+
+    // D14: Gen 9 Mega Stone holder cannot Terastallize (canTera=false)
+    const megaZard = createRogueMon({
+      speciesId: 'charizard',
+      level: 60,
+      item: 'Charizardite X',
+      teraType: 'Fire',
+      customMoves: ['flamethrower'],
+    });
+    const teraGateSess = new RogueBattleSession([megaZard], [createRogueMon({ speciesId: 'snorlax', level: 60, customMoves: ['splash'] })], {
+      kind: 'TRAINER',
+      enemyName: '太晶门控',
+      levelCap: 60,
+      enabledGimmicks: ['tera'],
+      battleSeed: 'MOD-D14-TERA-GATE',
+    });
+    assert.equal(
+      teraGateSess.getSnapshot().gimmickState?.canTera,
+      false,
+      'D14: Mega Stone holder must have canTera=false when Showdown rejects Terastallization'
+    );
+
+    // D15: Species Clause uses real wild species (Illusion Zorua catchable, real duplicate blocked + lastBallRejected=true)
+    const pPika = createRogueMon({ speciesId: 'pikachu', level: 40, customMoves: ['tackle'] });
+    const dupWild = createRogueMon({ speciesId: 'pikachu', level: 20, customMoves: ['splash'] });
+    const scBlockedSess = new RogueBattleSession([pPika], [dupWild], {
+      kind: 'WILD',
+      enemyName: '野生皮卡丘',
+      levelCap: 40,
+      activeCurses: ['curse_species_clause'],
+      battleSeed: 'MOD-D15-SC-BLOCK',
+    });
+    assert.equal(scBlockedSess.getSnapshot().speciesClauseBlocked, true, 'D15: Genuine duplicate under curse_species_clause must set speciesClauseBlocked=true');
+    const rejSnap = scBlockedSess.submitAction({ type: 'ball', ballId: 'master-ball' });
+    assert.equal(rejSnap.lastBallRejected, true, 'D15: Throwing ball at Species-Clause-blocked target must set lastBallRejected=true');
+    assert.equal(rejSnap.outcome, 'ONGOING');
+
+    // D16 Option A: Shadow Tag traps non-Ghost player, while Ghost-type and Smoke Ball escape cleanly
+    const wobb = createRogueMon({ speciesId: 'wobbuffet', level: 40, customMoves: ['splash'] });
+    wobb.ability = 'Shadow Tag';
+    const trappedLead = createRogueMon({ speciesId: 'pikachu', level: 40, customMoves: ['tackle'] });
+    const trapSess = new RogueBattleSession([trappedLead], [wobb], {
+      kind: 'WILD',
+      enemyName: '野生果然翁',
+      levelCap: 40,
+      battleSeed: 'MOD-D16-TRAPPED',
+    });
+    assert.equal(trapSess.getSnapshot().canRun, false, 'D16 Option A: Wild Shadow Tag must trap non-Ghost lead (canRun=false)');
+    const trapRunRes = trapSess.submitAction({ type: 'run' });
+    assert.equal(trapRunRes.outcome, 'ONGOING', 'D16 Option A: Trapped lead cannot flee');
+
+    const ghostLead = createRogueMon({ speciesId: 'gengar', level: 40, customMoves: ['tackle'] });
+    const ghostSess = new RogueBattleSession([ghostLead], [structuredClone(wobb)], {
+      kind: 'WILD',
+      enemyName: '野生果然翁',
+      levelCap: 40,
+      battleSeed: 'MOD-D16-GHOST',
+    });
+    assert.equal(ghostSess.getSnapshot().canRun, true, 'D16 Option A: Ghost-type must bypass Shadow Tag');
+    assert.equal(ghostSess.submitAction({ type: 'run' }).outcome, 'FLED');
+
+    const smokeLead = createRogueMon({ speciesId: 'pikachu', level: 40, customMoves: ['tackle'] });
+    smokeLead.item = 'Smoke Ball';
+    const smokeSess = new RogueBattleSession([smokeLead], [structuredClone(wobb)], {
+      kind: 'WILD',
+      enemyName: '野生果然翁',
+      levelCap: 40,
+      battleSeed: 'MOD-D16-SMOKE',
+    });
+    assert.equal(smokeSess.getSnapshot().canRun, true, 'D16 Option A: Smoke Ball must bypass Shadow Tag');
+    assert.equal(smokeSess.submitAction({ type: 'run' }).outcome, 'FLED');
+
+    const shedLead = createRogueMon({ speciesId: 'pikachu', level: 40, item: 'Shed Shell', customMoves: ['tackle'] });
+    const shedSess = new RogueBattleSession([shedLead], [structuredClone(wobb)], {
+      kind: 'WILD',
+      enemyName: '野生果然翁',
+      levelCap: 40,
+      battleSeed: 'MOD-D16-SHED',
+    });
+    assert.equal(shedSess.getSnapshot().canRun, true, 'D16 Option A: Shed Shell must bypass Shadow Tag');
+    assert.equal(shedSess.submitAction({ type: 'run' }).outcome, 'FLED');
+
+    // D20: Active mon at 0 PP (Struggle) still reports hasMissingPp=true
+    const emptyPpMon = createRogueMon({ speciesId: 'pikachu', level: 30, customMoves: ['tackle'] });
+    emptyPpMon.moves[0].pp = 0;
+    const struggleSess = new RogueBattleSession([emptyPpMon], [createRogueMon({ speciesId: 'magikarp', level: 10, customMoves: ['splash'] })], {
+      kind: 'TRAINER',
+      enemyName: '挣扎PP测试',
+      levelCap: 30,
+      battleSeed: 'MOD-D20-STRUGGLE',
+    });
+    const strSnap = struggleSess.getSnapshot();
+    assert.equal(strSnap.availableMoves[0]?.id, 'struggle');
+    assert.equal(strSnap.playerActive?.hasMissingPp, true, 'D20: Struggle state must expose hasMissingPp=true so PP items stay enabled');
+
+    // D22: |split| Leftovers heal emits exactly 1 log entry per turn (no duplicate)
+    const leftMon = createRogueMon({ speciesId: 'snorlax', level: 50, item: 'Leftovers', customMoves: ['splash'] });
+    leftMon.currentHp = Math.floor(leftMon.maxHp / 2);
+    const splitSess = new RogueBattleSession([leftMon], [createRogueMon({ speciesId: 'magikarp', level: 10, customMoves: ['splash'] })], {
+      kind: 'TRAINER',
+      enemyName: '吃剩的东西去重',
+      levelCap: 50,
+      battleSeed: 'MOD-D22-SPLIT',
+    });
+    const splitAfter = splitSess.submitAction({ type: 'move', moveSlot: 1 });
+    const healLogs = splitAfter.logs.filter((l) => l.text.includes('回复了体力'));
+    assert.equal(healLogs.length, 1, `D22: |split| must emit exactly 1 Leftovers heal log, got ${healLogs.length}`);
   });
 });

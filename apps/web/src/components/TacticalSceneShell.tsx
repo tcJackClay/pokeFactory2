@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { BattleTimedEffect } from '@rogue/shared';
 import { BattleStageEffects } from './BattleStageEffects';
 import type { BattleBiomeTheme } from './battleStageThemes';
 
@@ -42,6 +43,7 @@ interface TacticalStageFrameProps {
   horizonGlow?: string;
   weather?: string;
   terrain?: string;
+  pseudoWeathers?: BattleTimedEffect[];
   stageClassName?: string;
   children: ReactNode;
 }
@@ -55,6 +57,7 @@ export function TacticalStageFrame({
   horizonGlow,
   weather,
   terrain,
+  pseudoWeathers,
   stageClassName = '',
   children,
 }: TacticalStageFrameProps) {
@@ -83,7 +86,7 @@ export function TacticalStageFrame({
         />
       )}
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-slate-950/20" />
-      <BattleStageEffects biomeId={biomeId} weather={weather} terrain={terrain} />
+      <BattleStageEffects biomeId={biomeId} weather={weather} terrain={terrain} pseudoWeathers={pseudoWeathers} />
       {children}
     </section>
   );

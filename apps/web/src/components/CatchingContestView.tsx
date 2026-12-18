@@ -157,8 +157,9 @@ export function CatchingContestView({
           settledResult?: NonNullable<EnterNodeResponse['catchingContestSettled']>;
         };
         if (!res.ok || !data.settledResult) {
-          setSubmitError(data.error ?? '评委计分同步失败，请稍后重试');
-          return;
+          const msg = data.error ?? '评委计分同步失败，请稍后重试';
+          setSubmitError(msg);
+          throw new Error(msg);
         }
         if (data.run && onRunUpdated) onRunUpdated(data.run);
         const settled = data.settledResult;
@@ -181,8 +182,10 @@ export function CatchingContestView({
             contestWonPrize: settled.wonPrize,
           },
         });
-      } catch {
-        setSubmitError('网络波动，评委计分同步失败');
+      } catch (err) {
+        const msg = err instanceof Error && err.message ? err.message : '网络波动，评委计分同步失败';
+        setSubmitError(msg);
+        throw new Error(msg);
       } finally {
         setSubmitting(false);
       }

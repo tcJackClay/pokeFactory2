@@ -37,13 +37,25 @@ export function BattleFieldHazards({
   const toxicSpikes = Math.min(2, getLayers('toxicspikes', '毒菱', sideEffects, hazardLabels));
   const stickyWeb = getLayers('stickyweb', '黏黏网', sideEffects, hazardLabels);
 
-  const hasScreen =
-    sideEffects?.some((e) => e.id === 'reflect' || e.id === 'lightscreen' || e.id === 'auroraveil') ??
-    false;
+  const hasReflect = sideEffects?.some((e) => e.id === 'reflect') ?? false;
+  const hasLightScreen = sideEffects?.some((e) => e.id === 'lightscreen') ?? false;
+  const hasAuroraVeil = sideEffects?.some((e) => e.id === 'auroraveil') ?? false;
+  const hasTailwind = sideEffects?.some((e) => e.id === 'tailwind') ?? false;
+  const hasSafeguard = sideEffects?.some((e) => e.id === 'safeguard') ?? false;
+  const hasMist = sideEffects?.some((e) => e.id === 'mist') ?? false;
+  const hasScreen = hasReflect || hasLightScreen || hasAuroraVeil;
 
-  if (!stealthRock && !spikes && !toxicSpikes && !stickyWeb && !hasScreen) {
+  if (!stealthRock && !spikes && !toxicSpikes && !stickyWeb && !hasScreen && !hasTailwind && !hasSafeguard && !hasMist) {
     return null;
   }
+
+  const screenStyleCls = hasAuroraVeil
+    ? 'border-cyan-300/75 bg-gradient-to-t from-cyan-400/18 via-indigo-400/12 to-transparent'
+    : hasReflect && hasLightScreen
+      ? 'border-violet-300/75 bg-gradient-to-r from-amber-400/15 via-violet-400/12 to-sky-400/15'
+      : hasReflect
+        ? 'border-amber-300/75 bg-amber-400/14'
+        : 'border-sky-300/75 bg-sky-400/14';
 
   const spikePositions =
     side === 'enemy'
@@ -96,15 +108,27 @@ export function BattleFieldHazards({
         />
       )}
 
-      {/* Subtle translucent barrier arc for Reflect / Light Screen / Aurora Veil */}
+      {/* Translucent barrier arc distinguishing Reflect (amber), Light Screen (sky), Aurora Veil (cyan/indigo) */}
       {hasScreen && (
         <div
-          className={`absolute bottom-2 left-1/2 h-11 w-24 -translate-x-1/2 rounded-t-full border-t-2 border-x ${
-            side === 'enemy'
-              ? 'border-rose-300/60 bg-rose-400/10'
-              : 'border-sky-300/60 bg-sky-400/10'
-          }`}
+          className={`absolute bottom-2 left-1/2 h-11 w-24 -translate-x-1/2 rounded-t-full border-x border-t-2 ${screenStyleCls}`}
         />
+      )}
+
+      {/* Tailwind breeze streaks behind platform */}
+      {hasTailwind && (
+        <div className="absolute bottom-3 left-1/2 flex w-28 -translate-x-1/2 flex-col gap-1 opacity-75">
+          <span className="h-[2px] w-16 self-start rounded-full bg-gradient-to-r from-transparent via-emerald-300 to-teal-100" />
+          <span className="h-[2px] w-20 self-end rounded-full bg-gradient-to-r from-transparent via-teal-300 to-emerald-100" />
+        </div>
+      )}
+
+      {/* Safeguard golden aura rim / Mist pale haze */}
+      {hasSafeguard && (
+        <div className="absolute bottom-1 left-1/2 h-6 w-24 -translate-x-1/2 rounded-full border border-amber-200/75 bg-amber-200/12" />
+      )}
+      {hasMist && (
+        <div className="absolute bottom-0 left-1/2 h-5 w-28 -translate-x-1/2 rounded-full bg-gradient-to-t from-slate-100/35 to-transparent blur-[2px]" />
       )}
 
       {/* Stealth Rock hovering/embedded stones */}

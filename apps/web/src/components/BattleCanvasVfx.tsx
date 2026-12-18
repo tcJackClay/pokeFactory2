@@ -7,8 +7,10 @@ export interface CanvasVfxEvent {
   kind: 'summon' | 'capture' | 'shiny' | 'status' | MoveVfxKind;
   side: 'enemy' | 'player';
   slot?: number;
+  attackerSide?: 'enemy' | 'player';
   attackerSlot?: number;
   targetSlots?: number[];
+  targets?: Array<{ side: 'enemy' | 'player'; slot: number }>;
   doubles?: boolean;
   color: string;
   secondaryColor?: string;
@@ -312,6 +314,9 @@ export function BattleCanvasVfx({ event, speedMode }: BattleCanvasVfxProps) {
   const pillarsRef = useRef<VfxPillar[]>([]);
   const shieldsRef = useRef<VfxShield[]>([]);
   const rafRef = useRef<number | null>(null);
+  const speedModeRef = useRef<BattleSpeedMode | undefined>(speedMode);
+  speedModeRef.current = speedMode;
+  const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
 
   useEffect(() => {
     if (speedMode !== 'skip') return;
@@ -327,21 +332,25 @@ export function BattleCanvasVfx({ event, speedMode }: BattleCanvasVfxProps) {
       rafRef.current = null;
     }
     const ctx = canvasRef.current?.getContext('2d');
-    ctx?.clearRect(0, 0, W, H);
-  }, [speedMode]);
+    if (ctx) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+    }
+  }, [speedMode, dpr]);
 
   useEffect(() => {
     if (!event) return;
-    if ((speedMode ?? battleAudio.speedMode) === 'skip') return;
+    if ((speedModeRef.current ?? battleAudio.speedMode) === 'skip') return;
 
     const doubles = Boolean(event.doubles);
-    const attackerSide = event.side === 'enemy' ? 'player' : 'enemy';
+    const attackerSide = event.attackerSide ?? (event.side === 'enemy' ? 'player' : 'enemy');
     const origin = getSlotCenter(attackerSide, event.attackerSlot ?? 0, doubles);
-    const rawTargetSlots =
-      event.targetSlots && event.targetSlots.length > 0
-        ? event.targetSlots
-        : [event.slot ?? 0];
-    const targetCenters = rawTargetSlots.map((s) => getSlotCenter(event.side, s, doubles));
+    const targetCenters =
+      event.targets && event.targets.length > 0
+        ? event.targets.map((t) => getSlotCenter(t.side, t.slot, doubles))
+        : (event.targetSlots && event.targetSlots.length > 0 ? event.targetSlots : [event.slot ?? 0]).map((s) =>
+            getSlotCenter(event.side, s, doubles)
+          );
     const accent = event.secondaryColor ?? '#ffffff';
     const mult = event.intensity === 'signature' ? 1.38 : event.intensity === 'heavy' ? 1.18 : 1;
 
@@ -938,7 +947,8 @@ export function BattleCanvasVfx({ event, speedMode }: BattleCanvasVfxProps) {
           rafRef.current = null;
           return;
         }
-        const currentSpeed = speedMode ?? battleAudio.speedMode;
+        const currentSpeed = speedModeRef.current ?? battleAudio.speedMode;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         if (currentSpeed === 'skip') {
           particlesRef.current = [];
           ringsRef.current = [];
@@ -1240,7 +1250,7 @@ export function BattleCanvasVfx({ event, speedMode }: BattleCanvasVfxProps) {
     };
 
     startLoop();
-  }, [event, speedMode]);
+  }, [event, dpr]);
 
   useEffect(() => {
     return () => {
@@ -1251,8 +1261,8 @@ export function BattleCanvasVfx({ event, speedMode }: BattleCanvasVfxProps) {
   return (
     <canvas
       ref={canvasRef}
-      width={W}
-      height={H}
+      width={Math.round(W * dpr)}
+      height={Math.round(H * dpr)}
       className="pointer-events-none absolute inset-0 z-[25] h-full w-full"
       aria-hidden="true"
     />

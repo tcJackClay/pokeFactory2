@@ -168,6 +168,28 @@ const ACROBATICS_FRIENDLY_CONSUMABLES = new Set([
   'Eject Button',
 ]);
 
+const DOUBLES_ONLY_MOVES = new Set([
+  'helpinghand',
+  'followme',
+  'ragepowder',
+  'allyswitch',
+  'coaching',
+  'instruct',
+  'afteryou',
+  'quash',
+  'spotlight',
+  'healpulse',
+  'floralhealing',
+  'decorate',
+  'aromaticmist',
+  'holdhands',
+  'wideguard',
+]);
+
+const CHOICE_ALLOWED_STATUS = new Set(['trick', 'switcheroo', 'sleeptalk']);
+const FLAME_ORB_SAFE_ABILITIES = new Set(['guts', 'flareboost', 'magicguard', 'quickfeet', 'marvelscale']);
+const TOXIC_ORB_SAFE_ABILITIES = new Set(['poisonheal', 'toxicboost', 'magicguard', 'quickfeet', 'marvelscale', 'guts']);
+
 /**
  * Authentic GBA per-team held-item deduplication & anti-self-sabotage sanitization
  * (mirrors src/rogue_trainers.c:3252-3363).
@@ -176,6 +198,7 @@ function finalizeTrainerHeldItem(
   sp: Species,
   rawItem: string | undefined,
   moves: string[] | undefined,
+  resolvedAbility: string | undefined,
   doubles: boolean,
   scratch: TrainerHeldItemScratch,
   rng: () => number
@@ -184,8 +207,12 @@ function finalizeTrainerHeldItem(
   let item = sigItem || rawItem || '';
 
   const moveObjs = (moves ?? []).map((id) => SimDex.moves.get(id)).filter((m) => m.exists);
-  const statusCount = moveObjs.filter((m) => m.category === 'Status').length;
+  const statusMoves = moveObjs.filter((m) => m.category === 'Status');
+  const statusCount = statusMoves.length;
+  const nonChoiceStatusCount = statusMoves.filter((m) => !CHOICE_ALLOWED_STATUS.has(m.id)).length;
+  const hasTrickOrFling = moveObjs.some((m) => m.id === 'trick' || m.id === 'switcheroo' || m.id === 'fling');
   const hasAcrobatics = moveObjs.some((m) => m.id === 'acrobatics');
+  const abKey = (resolvedAbility || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const fallbackBerry = () => (rng() < 0.5 ? 'Sitrus Berry' : 'Lum Berry');
 
   // Preserve intentional itemless builds or consumables for Acrobatics users (never slap Leftovers/Life Orb on them!)
@@ -198,12 +225,18 @@ function finalizeTrainerHeldItem(
     }
   }
 
-  // Guard against anti-synergy items
+  // Guard against anti-synergy items (Assault Vest, Choice + Status, Flame/Toxic Orb self-sabotage!)
   if (item === 'Assault Vest' && statusCount > 0) {
     item = fallbackBerry();
   }
-  if (CHOICE_ITEMS.has(item) && statusCount >= 2) {
+  if (CHOICE_ITEMS.has(item) && nonChoiceStatusCount > 0) {
     item = 'Life Orb';
+  }
+  if (item === 'Flame Orb' && !hasTrickOrFling && !FLAME_ORB_SAFE_ABILITIES.has(abKey)) {
+    item = fallbackBerry();
+  }
+  if (item === 'Toxic Orb' && !hasTrickOrFling && !TOXIC_ORB_SAFE_ABILITIES.has(abKey)) {
+    item = fallbackBerry();
   }
   if (item === 'Eviolite' && (!sp.evos || sp.evos.length === 0)) {
     item = 'Leftovers';
@@ -242,7 +275,14 @@ function finalizeTrainerHeldItem(
       item = 'Eviolite';
     } else {
       const candidate = pickFrom(fallbackPool, rng);
-      item = candidate === 'Leftovers' && scratch.hasLeftovers ? fallbackBerry() : candidate;
+      if (
+        (candidate === 'Leftovers' && scratch.hasLeftovers) ||
+        (candidate === 'Focus Sash' && scratch.hasFocusSash)
+      ) {
+        item = fallbackBerry();
+      } else {
+        item = candidate;
+      }
     }
   }
 
@@ -288,27 +328,46 @@ export function buildTrainerMonWithCompetitiveSet(opts: {
     isBattleSim,
   });
 
+  const useValidNature = isBattleSim || shouldUseValidNature(difficulty, stage, isKeyTrainer);
+  const useValidTera = isBattleSim || shouldUseValidTeraType(difficulty, stage, isKeyTrainer);
+
   let chosenSet: CompactCompetitiveSet | undefined;
   if (useComp) {
     const sets = getSpeciesCompetitiveSets(sp.id, doubles ? 'd' : 's');
     if (sets.length > 0) {
-      chosenSet = pickFrom(sets, rng);
+      // Avoid picking dead Tera Blast sets when Tera is not valid for this trainer
+      const filteredSets = !useValidTera
+        ? sets.filter((s) => !s.m.some((mv) => mv.toLowerCase().replace(/[^a-z0-9]/g, '') === 'terablast'))
+        : sets;
+      const pool = filteredSets.length > 0 ? filteredSets : sets;
+      chosenSet = pickFrom(pool, rng);
     }
   }
 
-  const useValidNature = isBattleSim || shouldUseValidNature(difficulty, stage, isKeyTrainer);
-  const useValidTera = isBattleSim || shouldUseValidTeraType(difficulty, stage, isKeyTrainer);
+  // Filter Doubles-only support moves out of Singles sets
+  let customMoves = useComp && chosenSet ? [...chosenSet.m] : undefined;
+  if (customMoves && !doubles) {
+    const cleaned = customMoves.filter((mv) => !DOUBLES_ONLY_MOVES.has(mv.toLowerCase().replace(/[^a-z0-9]/g, '')));
+    if (cleaned.length > 0) customMoves = cleaned;
+  }
 
-  // On EASY (outside Battle Sim), keep ability random and avoid overly punishing stall-heavy sets
-  const customMoves = useComp && chosenSet ? [...chosenSet.m] : undefined;
-  const ability = useComp && (isBattleSim || difficulty !== 'EASY') ? chosenSet?.a : undefined;
+  // On EASY (outside Battle Sim), pick a concrete random legal ability BEFORE finalizing held item so Flame/Toxic Orb never self-sabotages!
+  let ability: string | undefined;
+  if (useComp && (isBattleSim || difficulty !== 'EASY')) {
+    ability = chosenSet?.a;
+  } else {
+    const legalAbilities = Object.values(sp.abilities).filter((a): a is string => Boolean(a));
+    if (legalAbilities.length > 0) {
+      ability = pickFrom(legalAbilities, rng);
+    }
+  }
   const nature = useValidNature
     ? chosenSet?.n ?? pickOptimalNatureForSpecies(sp, rng)
     : undefined;
   const teraType = useValidTera ? chosenSet?.t : undefined;
 
   const item = useComp
-    ? finalizeTrainerHeldItem(sp, chosenSet?.i, customMoves, doubles, scratch, rng)
+    ? finalizeTrainerHeldItem(sp, chosenSet?.i, customMoves, ability, doubles, scratch, rng)
     : '';
 
   return createRogueMon({

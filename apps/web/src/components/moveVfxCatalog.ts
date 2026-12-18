@@ -151,6 +151,8 @@ const HEAL_STATUS_IDS = new Set([
   'ingrain',
 ]);
 
+const HEAL_STATUS_BLOCKLIST = new Set(['healblock', 'forestscurse', 'forestcurse']);
+
 const SPREAD_TARGETS = new Set(['allAdjacentFoes', 'allAdjacent', 'all', 'foeSide']);
 
 export interface ResolvedMoveVfx {
@@ -193,7 +195,14 @@ export function resolveMoveVfx(input: {
     if (SHIELD_STATUS_IDS.has(id) || /shield|guard|screen|veil|protect|detect/.test(id)) {
       return { kind: 'shield', color: '#38bdf8', secondaryColor: '#e0f2fe', intensity: 'normal', isSpread };
     }
-    if (HEAL_STATUS_IDS.has(id) || /recover|roost|heal|wish|rest|synthesis|drink/.test(id)) {
+    if (
+      !HEAL_STATUS_BLOCKLIST.has(id) &&
+      (HEAL_STATUS_IDS.has(id) ||
+        id === 'rest' ||
+        /recover|roost|wish|synthesis|drink|healbell|healorder|healpulse|floralhealing|lunarblessing|junglehealing|lifedew/.test(
+          id
+        ))
+    ) {
       return { kind: 'heal', color: '#34d399', secondaryColor: '#fef08a', intensity: 'normal', isSpread };
     }
     if (
@@ -209,9 +218,15 @@ export function resolveMoveVfx(input: {
     return { kind: 'debuff', color, secondaryColor: '#ffffff', intensity: 'normal', isSpread };
   }
 
-  // 3. Offensive 9 archetypes (keyword match first, then type + category fallback)
+  // 3. Offensive 9 archetypes (specific beam/psyshock/iceburn checked before broad element buckets)
   let kind: MoveVfxArchetype;
-  if (/thunder|bolt|shock|volt|spark|discharge|zap|wildcharge|electroweb/.test(id)) {
+  if (/beam|ray|cannon|hyper|laser|solar|dragonpulse|darkpulse|terrainpulse|chargebeam|icebeam|aurorabeam|psybeam|signalbeam|flashcannon/.test(id)) {
+    kind = 'beam';
+  } else if (id === 'psyshock') {
+    kind = 'orb';
+  } else if (id === 'iceburn') {
+    kind = 'frost';
+  } else if (/thunder|bolt|shock|volt|spark|discharge|zap|wildcharge|electroweb/.test(id)) {
     kind = 'bolt';
   } else if (/fire|flame|flare|burn|blaze|ember|heat|lava|pyro|incinerate|inferno|willowisp/.test(id)) {
     kind = 'flame';
@@ -219,12 +234,10 @@ export function resolveMoveVfx(input: {
     kind = 'wave';
   } else if (/ice|frost|blizzard|freeze|icy|hail|sheer|avalanche|icicle|tripleaxel/.test(id)) {
     kind = 'frost';
-  } else if (/quake|earth|rock|stone|sand|mud|tectonic|dig|bulldozer|drill|highhorsepower|stomping/.test(id)) {
+  } else if (/quake|earth|rock|stone|sand|mud|tectonic|dig|bulldoze|drill|highhorsepower|stomping/.test(id)) {
     kind = 'quake';
   } else if (/slash|cut|claw|blade|slice|bite|crunch|fang|chop|horn|aerial|brave|xscissor|razor|nightslash|leafblade|aquacutter|psychocut/.test(id)) {
     kind = 'slash';
-  } else if (/beam|ray|cannon|hyper|laser|solar|flash|signal|chargebeam|icebeam|dragonpulse|darkpulse/.test(id)) {
-    kind = 'beam';
   } else if (/ball|orb|sphere|bomb|moon|psychic|shadow|energy|focus|aura|dazzling|draining/.test(id)) {
     kind = 'orb';
   } else if (type === 'Electric') {
