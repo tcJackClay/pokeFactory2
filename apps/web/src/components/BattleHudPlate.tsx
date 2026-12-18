@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BOOST_STAT_ZH, getSpeciesZh, getTypeZh } from '@rogue/assets';
 import type { BattleActiveMonView } from '@rogue/shared';
+import type { BattleSpeedMode } from '../utils/battleAudio';
 import { GimmickIcon, WeatherStatusIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { ShinyIcon } from './ShinyIcon';
@@ -30,6 +31,7 @@ interface BattleHudPlateProps {
   isControlling?: boolean;
   isReady?: boolean;
   remainingText?: string;
+  speedMode?: BattleSpeedMode;
   onClick?: () => void;
 }
 
@@ -47,19 +49,20 @@ export function BattleHudPlate({
   isControlling = false,
   isReady = false,
   remainingText,
+  speedMode = 1,
   onClick,
 }: BattleHudPlateProps) {
   const pct = Math.max(0, Math.min(100, (mon.hp / Math.max(1, mon.maxHp)) * 100));
   const [trailPct, setTrailPct] = useState(pct);
 
   useEffect(() => {
-    if (pct >= trailPct) {
+    if (pct >= trailPct || speedMode === 'skip') {
       setTrailPct(pct);
       return;
     }
-    const timer = window.setTimeout(() => setTrailPct(pct), 220);
+    const timer = window.setTimeout(() => setTrailPct(pct), speedMode === 2 ? 110 : 220);
     return () => window.clearTimeout(timer);
-  }, [pct, trailPct]);
+  }, [pct, trailPct, speedMode]);
 
   const statusMeta = mon.status ? STATUS_ZH[mon.status.toLowerCase()] : undefined;
   const boosts = Object.entries(mon.boosts)
@@ -165,11 +168,23 @@ export function BattleHudPlate({
         </span>
         <div className="relative h-[5px] flex-1 overflow-hidden rounded-full bg-slate-900/90 ring-1 ring-white/10">
           <div
-            className="absolute inset-y-0 left-0 rounded-full bg-amber-200/75 transition-[width] duration-700 ease-out"
+            className={`absolute inset-y-0 left-0 rounded-full bg-amber-200/75 ${
+              speedMode === 'skip'
+                ? 'transition-none'
+                : speedMode === 2
+                  ? 'transition-[width] duration-300 ease-out'
+                  : 'transition-[width] duration-700 ease-out'
+            }`}
             style={{ width: `${trailPct}%` }}
           />
           <div
-            className={`relative h-full rounded-full transition-[width] duration-200 ${hpFillClass(mon.hp, mon.maxHp)}`}
+            className={`relative h-full rounded-full ${
+              speedMode === 'skip'
+                ? 'transition-[width] duration-75'
+                : speedMode === 2
+                  ? 'transition-[width] duration-100'
+                  : 'transition-[width] duration-200'
+            } ${hpFillClass(mon.hp, mon.maxHp)}`}
             style={{ width: `${pct}%` }}
           />
         </div>

@@ -5,7 +5,9 @@ import {
   getMonPendingEvoIds,
   getMoveLearnPreview,
   learnOrReplaceMove,
+  refreshPendingEvolutions,
   RogueBattleSession,
+  syncKeldeoResoluteForm,
 } from '@rogue/battle-adapter';
 import {
   BOOST_STAT_ZH,
@@ -60,8 +62,9 @@ import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { SkyCategoryBadge, TypeBadge } from './TypeBadge';
-import { battleAudio } from '../utils/battleAudio';
+import { battleAudio, type BattleSpeedMode } from '../utils/battleAudio';
 import { withBase } from '../utils/basePath';
+import { preloadPokemonSprites } from '../utils/spriteCache';
 
 const TYPE_COLORS: Record<string, string> = {
   Normal: 'bg-stone-500',
@@ -265,7 +268,7 @@ export function BattleArena({
   const [stageShake, setStageShake] = useState<'none' | 'sm' | 'heavy'>('none');
   const [impactFlash, setImpactFlash] = useState<{ key: number; color: string } | null>(null);
   const [thrownBall, setThrownBall] = useState<{ key: number; ballId: PokeballId } | null>(null);
-  const [speedMult, setSpeedMult] = useState<1 | 2>(battleAudio.speedMult);
+  const [speedMode, setSpeedMode] = useState<BattleSpeedMode>(() => battleAudio.speedMode);
   const [canvasVfx, setCanvasVfx] = useState<CanvasVfxEvent | null>(null);
   const [hitBurst, setHitBurst] = useState<{
     key: number;
@@ -276,7 +279,9 @@ export function BattleArena({
   } | null>(null);
   const [playerDeltas, setPlayerDeltas] = useState<Record<number, FloatingDelta>>({});
   const [enemyDeltas, setEnemyDeltas] = useState<Record<number, FloatingDelta>>({});
-  const [showVsBanner, setShowVsBanner] = useState(() => config.kind === 'BOSS' || roomType === 'LEGENDARY');
+  const [showVsBanner, setShowVsBanner] = useState(
+    () => battleAudio.speedMode !== 'skip' && (config.kind === 'BOSS' || roomType === 'LEGENDARY')
+  );
   const [postPartyOverride, setPostPartyOverride] = useState<RogueMonInstance[] | null>(null);
   const [replaceUid, setReplaceUid] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
@@ -292,12 +297,62 @@ export function BattleArena({
   const lastMoveZOrMaxRef = useRef<boolean>(false);
   const fxSeqRef = useRef(1);
   const seenShinyUidsRef = useRef<Set<string>>(new Set());
+  const feedbackTimersRef = useRef<number[]>([]);
+  const pendingSnapRef = useRef<BattleSnapshot | null>(null);
+
+  const clearFeedbackTimers = () => {
+    feedbackTimersRef.current.forEach((t) => window.clearTimeout(t));
+    feedbackTimersRef.current = [];
+  };
+
+  const scheduleFeedback = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      feedbackTimersRef.current = feedbackTimersRef.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    feedbackTimersRef.current.push(id);
+    return id;
+  };
+
+  const flushActiveAnimation = () => {
+    clearFeedbackTimers();
+    if (pendingSnapRef.current) {
+      setSnapshot(pendingSnapRef.current);
+      pendingSnapRef.current = null;
+    }
+    setPlayerAnim('none');
+    setEnemyLunge(false);
+    setEnemyHitSlots([]);
+    setPlayerHitSlots([]);
+    setStageShake('none');
+    setImpactFlash(null);
+    setHitBurst(null);
+    setThrownBall(null);
+    setCanvasVfx(null);
+    setBusyAnimating(false);
+  };
+
+  useEffect(() => {
+    const unsub = battleAudio.subscribeSpeed((next) => {
+      setSpeedMode(next);
+      if (next === 'skip') {
+        setShowVsBanner(false);
+        flushActiveAnimation();
+      }
+    });
+    return () => {
+      unsub();
+      clearFeedbackTimers();
+    };
+  }, []);
 
   const biome = resolveBattleBiome(roomType, config.kind, config.specialtyType);
   const isLegendaryIntro = roomType === 'LEGENDARY';
-  const introDurationMs = speedMult === 2 ? 950 : isLegendaryIntro ? 1450 : 1400;
+  const introDurationMs =
+    speedMode === 'skip' ? 0 : speedMode === 2 ? 950 : isLegendaryIntro ? 1450 : 1400;
 
   useEffect(() => {
+    if (battleAudio.speedMode === 'skip') return;
     const leadCount = config.doubles ? 2 : 1;
     const hasLeadEnemyShiny = enemyTeam.slice(0, leadCount).some((e) => Boolean(e?.shiny));
     if (!hasLeadEnemyShiny) {
@@ -364,6 +419,30 @@ export function BattleArena({
   const bagRef = useRef(bag);
   bagRef.current = bag;
 
+  // Preload full player party (back + front bench icons) and enemy team sprites ahead of switch-ins
+  useEffect(() => {
+    preloadPokemonSprites([
+      ...initialParty.map((m) => ({
+        speciesId: m.speciesId,
+        dexNum: m.dexNum,
+        shiny: m.shiny,
+        variant: 'sky-gen9-back' as const,
+      })),
+      ...initialParty.map((m) => ({
+        speciesId: m.speciesId,
+        dexNum: m.dexNum,
+        shiny: m.shiny,
+        variant: 'sky-gen9' as const,
+      })),
+      ...enemyTeam.map((m) => ({
+        speciesId: m.speciesId,
+        dexNum: m.dexNum,
+        shiny: m.shiny,
+        variant: 'sky-gen9' as const,
+      })),
+    ]);
+  }, [initialParty, enemyTeam]);
+
   // Trigger golden 4-point starburst VFX + chime whenever an unseen shiny Pokemon is active on stage
   useEffect(() => {
     if (showVsBanner) return;
@@ -381,8 +460,10 @@ export function BattleArena({
       }
     });
     if (queue.length === 0) return;
+    if (battleAudio.speedMode === 'skip') return;
     const timers: number[] = [];
     queue.forEach((item, qIdx) => {
+      const delayMs = Math.round((qIdx * 420) / battleAudio.speedMult);
       const t = window.setTimeout(() => {
         setCanvasVfx({
           id: fxSeqRef.current++,
@@ -393,7 +474,7 @@ export function BattleArena({
           color: '#fde047',
         });
         battleAudio.playShinySparkle();
-      }, qIdx * 420);
+      }, delayMs);
       timers.push(t);
     });
     return () => {
@@ -460,12 +541,73 @@ export function BattleArena({
     const playerDamaged = playerChanges.filter((c) => c.diff < 0);
     const playerHealed = playerChanges.filter((c) => c.diff > 0);
 
+    if (battleAudio.speedMode === 'skip') {
+      clearFeedbackTimers();
+      pendingSnapRef.current = null;
+      setBusyAnimating(false);
+      setSnapshot(next);
+
+      if (actionType === 'ball') {
+        if (next.outcome === 'CAUGHT') {
+          battleAudio.playCaptureSuccess();
+          triggerHaptic([25, 45, 25, 45, 80]);
+        } else {
+          battleAudio.playBallShake();
+          triggerHaptic(20);
+        }
+      } else if (actionType === 'heal') {
+        battleAudio.playHeal();
+        triggerHaptic([15, 25, 15]);
+      } else if (enemyDamaged.length > 0 || playerDamaged.length > 0) {
+        const anyAccent = enemySuper || enemyCrit || playerSuper || playerCrit;
+        battleAudio.playHit(anyAccent);
+        triggerHaptic(anyAccent ? [25, 30, 50] : 16);
+      }
+
+      if (enemyDamaged.length > 0) {
+        const eCallout = enemyCrit ? '击中要害!' : enemySuper ? '效果绝佳!' : undefined;
+        setEnemyDeltas((prevD) => {
+          const nextD = { ...prevD };
+          enemyDamaged.forEach((c) => {
+            nextD[c.idx] = { key: nextFxId(), text: `${c.diff}`, positive: false, callout: eCallout };
+          });
+          return nextD;
+        });
+      }
+
+      if (actionType === 'heal' && (playerHealed.length > 0 || playerDamaged.length > 0)) {
+        setPlayerDeltas((prevD) => {
+          const nextD = { ...prevD };
+          playerChanges.forEach((c) => {
+            nextD[c.idx] = {
+              key: nextFxId(),
+              text: c.diff > 0 ? `+${c.diff}` : `${c.diff}`,
+              positive: c.diff > 0,
+            };
+          });
+          return nextD;
+        });
+      } else if (playerDamaged.length > 0) {
+        const pCallout = playerCrit ? '击中要害!' : playerSuper ? '效果绝佳!' : undefined;
+        setPlayerDeltas((prevD) => {
+          const nextD = { ...prevD };
+          playerDamaged.forEach((c) => {
+            nextD[c.idx] = { key: nextFxId(), text: `${c.diff}`, positive: false, callout: pCallout };
+          });
+          return nextD;
+        });
+      }
+      return;
+    }
+
     if (actionType === 'ball') {
+      clearFeedbackTimers();
+      pendingSnapRef.current = next;
       setBusyAnimating(true);
       if (ballId) setThrownBall({ key: nextFxId(), ballId });
       battleAudio.playBallShake();
       triggerHaptic(20);
-      setTimeout(() => {
+      scheduleFeedback(() => {
         if (next.outcome === 'CAUGHT') {
           battleAudio.playCaptureSuccess();
           setImpactFlash({ key: nextFxId(), color: 'rgba(52,211,153,0.42)' });
@@ -474,6 +616,7 @@ export function BattleArena({
         } else {
           battleAudio.playBallShake();
         }
+        pendingSnapRef.current = null;
         setSnapshot(next);
         if (playerDamaged.length > 0) {
           setEnemyLunge(true);
@@ -489,7 +632,7 @@ export function BattleArena({
           battleAudio.playHit(false);
           triggerHaptic(22);
         }
-        setTimeout(() => {
+        scheduleFeedback(() => {
           setThrownBall(null);
           setImpactFlash(null);
           setEnemyLunge(false);
@@ -526,6 +669,8 @@ export function BattleArena({
       return;
     }
 
+    clearFeedbackTimers();
+    pendingSnapRef.current = next;
     setBusyAnimating(true);
     const moveCat = lastMoveCatRef.current;
     const playerMoves = next.lastTurnMoves?.filter((m) => m.attackerSide === 'player') ?? [];
@@ -587,7 +732,7 @@ export function BattleArena({
       }
     }
 
-    setTimeout(() => {
+    scheduleFeedback(() => {
       setPlayerAnim('none');
       if (enemyDamaged.length > 0) {
         const hitSlots = enemyDamaged.map((c) => c.idx);
@@ -632,9 +777,10 @@ export function BattleArena({
         battleAudio.playMoveSfx(playerVfx.kind, enemySuper || enemyCrit);
         triggerHaptic(enemySuper || enemyCrit || playerVfx.intensity === 'signature' ? [30, 35, 65] : 18);
       }
+      pendingSnapRef.current = null;
       setSnapshot(next);
 
-      setTimeout(() => {
+      scheduleFeedback(() => {
         setEnemyHitSlots([]);
         setStageShake('none');
         setImpactFlash(null);
@@ -693,7 +839,7 @@ export function BattleArena({
           setStageShake(playerCrit || playerSuper || enemyVfx.intensity === 'signature' ? 'heavy' : 'sm');
           battleAudio.playMoveSfx(enemyVfx.kind, playerCrit || playerSuper);
           triggerHaptic(playerCrit || playerSuper || enemyVfx.intensity === 'signature' ? [30, 35, 65] : 22);
-          setTimeout(() => {
+          scheduleFeedback(() => {
             setEnemyLunge(false);
             setPlayerAnim('none');
             setPlayerHitSlots([]);
@@ -733,7 +879,7 @@ export function BattleArena({
             color: enemyStatusVfx.color,
             category: 'Status',
           });
-          setTimeout(() => {
+          scheduleFeedback(() => {
             setHitBurst(null);
             setBusyAnimating(false);
           }, stepMs(240));
@@ -849,6 +995,8 @@ export function BattleArena({
     const cloned = structuredClone(getEffectivePostParty());
     const mon = cloned.find((m) => m.uid === uid);
     if (mon && learnOrReplaceMove(mon, moveId, replaceSlotIndex)) {
+      syncKeldeoResoluteForm(mon);
+      refreshPendingEvolutions(mon);
       if (replaceSlotIndex !== 'skip') battleAudio.playHeal();
       setPostPartyOverride(cloned);
     }
@@ -918,9 +1066,8 @@ export function BattleArena({
     0
   );
 
-  const toggleLocalSpeed = (next: 1 | 2) => {
-    battleAudio.speedMult = next;
-    setSpeedMult(next);
+  const toggleLocalSpeed = (next: BattleSpeedMode) => {
+    battleAudio.setSpeedMode(next);
   };
 
   useEffect(() => {
@@ -984,6 +1131,8 @@ export function BattleArena({
           weather={snapshot.weather}
           terrain={snapshot.terrain}
           stageClassName={`${snapshot.doubles ? '!h-[clamp(232px,34dvh,272px)] ' : ''}${
+            speedMode === 2 ? 'battle-speed-2x ' : speedMode === 'skip' ? 'battle-speed-skip ' : ''
+          }${
             stageShake === 'heavy'
               ? 'animate-screen-shake-heavy'
               : stageShake === 'sm'
@@ -993,7 +1142,7 @@ export function BattleArena({
         >
 
         {/* 240x140 Integer-Pixel HTML5 Canvas 2D VFX Overlay (Summon Rings, Beams, Sparks) */}
-        <BattleCanvasVfx event={canvasVfx} />
+        <BattleCanvasVfx event={canvasVfx} speedMode={speedMode} />
 
         {/* Super-Effective / Critical Hit Screen Flash */}
         {impactFlash && (
@@ -1022,16 +1171,21 @@ export function BattleArena({
             </div>
           )}
           <div className="flex overflow-hidden rounded-lg border border-white/15 bg-slate-950/80 p-0.5 shadow">
-            {([1, 2] as const).map((spd) => (
+            {([1, 2, 'skip'] as const).map((spd) => (
               <button
-                key={spd}
+                key={String(spd)}
                 type="button"
+                title={spd === 'skip' ? '跳过战斗动画（极速）' : `${spd}倍战斗速度`}
                 onClick={() => toggleLocalSpeed(spd)}
                 className={`font-pixel-num rounded px-1.5 py-0.5 text-[10px] font-bold leading-none transition ${
-                  speedMult === spd ? 'bg-rose-500 text-white' : 'text-slate-400 hover:text-white'
+                  speedMode === spd
+                    ? spd === 'skip'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-rose-500 text-white'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
-                x{spd}
+                {spd === 'skip' ? '极速' : `x${spd}`}
               </button>
             ))}
           </div>
@@ -1068,7 +1222,7 @@ export function BattleArena({
               return (
                 <>
                   <div className="absolute left-2.5 top-2.5 z-20 w-[44%] max-w-[154px]">
-                    <BattleHudPlate mon={enemy} side="enemy" compact />
+                    <BattleHudPlate mon={enemy} side="enemy" compact speedMode={speedMode} />
                   </div>
                   <div className="absolute right-6 top-5 z-10 flex h-24 w-36 shrink-0 items-end justify-center">
                     <img
@@ -1139,6 +1293,7 @@ export function BattleArena({
                         dexNum={enemy.dexNum}
                         shiny={enemy.shiny}
                         variant="sky-gen9"
+                        priority="eager"
                         className="h-24 w-24 object-contain"
                       />
                     </div>
@@ -1176,6 +1331,7 @@ export function BattleArena({
                           mon={enemy}
                           side="enemy"
                           doublesSlim
+                          speedMode={speedMode}
                           isTarget={isEnemyTargeted(idx)}
                           onClick={() => !enemy.fainted && setSelectedTargetSlot(slotNum)}
                         />
@@ -1284,6 +1440,7 @@ export function BattleArena({
                             dexNum={enemy.dexNum}
                             shiny={enemy.shiny}
                             variant="sky-gen9"
+                            priority="eager"
                             className={`${spriteSizeCls} object-contain`}
                           />
                         </div>
@@ -1361,12 +1518,13 @@ export function BattleArena({
                         dexNum={mon.dexNum}
                         shiny={mon.shiny}
                         variant="sky-gen9-back"
+                        priority="eager"
                         className="h-28 w-28 object-contain"
                       />
                     </div>
                   </div>
                   <div className="absolute bottom-3.5 right-2.5 z-20 w-[45%] max-w-[156px]">
-                    <BattleHudPlate mon={mon} side="player" compact isControlling={isControlling} />
+                    <BattleHudPlate mon={mon} side="player" compact speedMode={speedMode} isControlling={isControlling} />
                   </div>
                 </>
               );
@@ -1487,6 +1645,7 @@ export function BattleArena({
                             dexNum={mon.dexNum}
                             shiny={mon.shiny}
                             variant="sky-gen9-back"
+                            priority="eager"
                             className={`${spriteSizeCls} object-contain`}
                           />
                         </div>
@@ -1524,6 +1683,7 @@ export function BattleArena({
                           mon={mon}
                           side="player"
                           doublesSlim
+                          speedMode={speedMode}
                           isControlling={isControlling}
                           isReady={!isControlling && queuedSet.has(idx)}
                           isTarget={isPlayerTargeted(idx)}
@@ -1602,6 +1762,7 @@ export function BattleArena({
                     dexNum={leadMon.dexNum}
                     shiny={leadMon.shiny}
                     variant="sky-gen9"
+                    priority="eager"
                     className="h-24 w-24 object-contain"
                   />
                 </div>
@@ -1737,6 +1898,7 @@ export function BattleArena({
                         dexNum={leadMon.dexNum}
                         shiny={leadMon.shiny}
                         variant="sky-gen9"
+                        priority="eager"
                         className="max-h-24 max-w-24 object-contain drop-shadow-[0_0_18px_rgba(250,204,21,0.65)]"
                       />
                     )
@@ -2258,11 +2420,18 @@ export function BattleArena({
                     {pendingMoveMons.map(({ mon, preview }) => (
                       <div key={`${mon.uid}-${preview.id}`} className="flex flex-col gap-1.5">
                         <div className="flex items-center justify-between gap-1.5">
-                          <span className="text-xs font-black text-[#0284c7]">
-                            {getSpeciesZh(mon.speciesId, mon.name)} 学习「{getMoveZh(preview.id, preview.name)}」
+                          <span className="flex min-w-0 items-center gap-1 text-xs font-black text-[#0284c7]">
+                            <span className="truncate">
+                              {getSpeciesZh(mon.speciesId, mon.name)} 学习「{getMoveZh(preview.id, preview.name)}」
+                            </span>
+                            {(mon.pendingLearnMoves?.length ?? 0) > 1 && (
+                              <span className="shrink-0 rounded bg-[#0284c7]/15 px-1 text-[9px] font-black text-[#0284c7]">
+                                队列 {(mon.pendingLearnMoves?.length ?? 1)}
+                              </span>
+                            )}
                           </span>
                           <span
-                            className={`wf-keep-white rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${
+                            className={`wf-keep-white shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${
                               TYPE_COLORS[preview.type] ?? 'bg-slate-600'
                             }`}
                           >
@@ -2270,6 +2439,11 @@ export function BattleArena({
                             {preview.basePower > 0 ? preview.basePower : ''}
                           </span>
                         </div>
+                        {preview.shortDesc && (
+                          <div className="truncate text-[10.5px] font-semibold text-[var(--wf-ink-muted)]">
+                            {preview.shortDesc}
+                          </div>
+                        )}
                         <div className="grid grid-cols-2 gap-1.5">
                           {mon.moves.map((oldMv, slotIdx) => (
                             <button

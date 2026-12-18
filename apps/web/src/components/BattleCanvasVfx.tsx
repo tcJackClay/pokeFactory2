@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { battleAudio, type BattleSpeedMode } from '../utils/battleAudio';
 import type { MoveVfxKind } from './moveVfxCatalog';
 
 export interface CanvasVfxEvent {
@@ -16,6 +17,7 @@ export interface CanvasVfxEvent {
 
 interface BattleCanvasVfxProps {
   event: CanvasVfxEvent | null;
+  speedMode?: BattleSpeedMode;
 }
 
 interface PixelParticle {
@@ -242,7 +244,7 @@ function drawPixelShield(
  * Supports 10 elemental/archetype patterns, 8 curated signature specials,
  * Singles/Doubles slot precision, and multi-target spread bursts.
  */
-export function BattleCanvasVfx({ event }: BattleCanvasVfxProps) {
+export function BattleCanvasVfx({ event, speedMode }: BattleCanvasVfxProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const particlesRef = useRef<PixelParticle[]>([]);
   const ringsRef = useRef<PixelRing[]>([]);
@@ -252,9 +254,29 @@ export function BattleCanvasVfx({ event }: BattleCanvasVfxProps) {
   const pillarsRef = useRef<PixelPillar[]>([]);
   const shieldsRef = useRef<PixelShield[]>([]);
   const rafRef = useRef<number | null>(null);
+  const speedModeRef = useRef<BattleSpeedMode>(speedMode ?? battleAudio.speedMode);
+  speedModeRef.current = speedMode ?? battleAudio.speedMode;
+
+  useEffect(() => {
+    if (speedMode !== 'skip') return;
+    particlesRef.current = [];
+    ringsRef.current = [];
+    beamsRef.current = [];
+    boltsRef.current = [];
+    slashesRef.current = [];
+    pillarsRef.current = [];
+    shieldsRef.current = [];
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    const ctx = canvasRef.current?.getContext('2d');
+    if (ctx) ctx.clearRect(0, 0, W, H);
+  }, [speedMode]);
 
   useEffect(() => {
     if (!event) return;
+    if ((speedMode ?? battleAudio.speedMode) === 'skip') return;
     const doubles = Boolean(event.doubles);
     const attSlot = event.attackerSlot ?? 0;
     const targets = event.targetSlots && event.targetSlots.length > 0 ? event.targetSlots : [event.slot ?? 0];
@@ -594,6 +616,19 @@ export function BattleCanvasVfx({ event }: BattleCanvasVfxProps) {
     const startLoop = () => {
       if (rafRef.current !== null) return;
       const tick = () => {
+        if (speedModeRef.current === 'skip') {
+          particlesRef.current = [];
+          ringsRef.current = [];
+          beamsRef.current = [];
+          boltsRef.current = [];
+          slashesRef.current = [];
+          pillarsRef.current = [];
+          shieldsRef.current = [];
+          const clearCtx = canvasRef.current?.getContext('2d');
+          if (clearCtx) clearCtx.clearRect(0, 0, W, H);
+          rafRef.current = null;
+          return;
+        }
         const canvas = canvasRef.current;
         if (!canvas) {
           rafRef.current = null;
@@ -601,14 +636,15 @@ export function BattleCanvasVfx({ event }: BattleCanvasVfxProps) {
         }
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
+        const step = speedModeRef.current === 2 ? 2 : 1;
         ctx.imageSmoothingEnabled = false;
         ctx.clearRect(0, 0, W, H);
 
         // Beams / Flying Orbs / Waves / Meteors
         beamsRef.current = beamsRef.current.filter((b) => {
-          b.life++;
+          b.life += step;
           if (b.life < 0) return true;
-          const t = b.life / b.maxLife;
+          const t = Math.min(1, b.life / b.maxLife);
           if (b.mode === 'beam') {
             const steps = 20;
             for (let i = 0; i <= steps; i++) {
@@ -641,11 +677,11 @@ export function BattleCanvasVfx({ event }: BattleCanvasVfxProps) {
         // Ground Pillars / Tectonic Blades / Inferno Plumes
         pillarsRef.current = pillarsRef.current.filter((p) => {
           if (p.delay > 0) {
-            p.delay--;
+            p.delay = Math.max(0, p.delay - step);
             return true;
           }
-          p.life++;
-          const t = p.life / p.maxLife;
+          p.life += step;
+          const t = Math.min(1, p.life / p.maxLife);
           const rise = t < 0.4 ? t / 0.4 : 1 - (t - 0.4) / 0.6;
           const h = Math.max(2, Math.round(p.height * rise));
           const x = Math.round(p.cx - p.width / 2);
@@ -660,11 +696,11 @@ export function BattleCanvasVfx({ event }: BattleCanvasVfxProps) {
         // Diagonal / Cross Slashes
         slashesRef.current = slashesRef.current.filter((s) => {
           if (s.delay > 0) {
-            s.delay--;
+            s.delay = Math.max(0, s.delay - step);
             return true;
           }
-          s.life++;
-          const t = s.life / s.maxLife;
+          s.life += step;
+          const t = Math.min(1, s.life / s.maxLife);
           const prog = Math.min(1, t * 1.6);
           const x0 = s.cx - Math.cos(s.angle) * s.radius;
           const y0 = s.cy - Math.sin(s.angle) * s.radius;
@@ -678,26 +714,27 @@ export function BattleCanvasVfx({ event }: BattleCanvasVfxProps) {
         // Jagged Lightning Bolts
         boltsRef.current = boltsRef.current.filter((b) => {
           if (b.delay > 0) {
-            b.delay--;
+            b.delay = Math.max(0, b.delay - step);
             return true;
           }
-          b.life++;
+          b.life += step;
           drawPixelLightning(ctx, b.x0, b.y0, b.x1, b.y1, b.thick, b.seed, b.color);
           return b.life < b.maxLife;
         });
 
         // Defensive Shields
         shieldsRef.current = shieldsRef.current.filter((sh) => {
-          sh.life++;
-          const pulseR = sh.radius + Math.sin((sh.life / sh.maxLife) * Math.PI) * 3;
+          sh.life += step;
+          const prog = Math.min(1, sh.life / sh.maxLife);
+          const pulseR = sh.radius + Math.sin(prog * Math.PI) * 3;
           drawPixelShield(ctx, sh.cx, sh.cy, Math.round(pulseR), sh.color);
           return sh.life < sh.maxLife;
         });
 
         // Concentric pixel rings
         ringsRef.current = ringsRef.current.filter((r) => {
-          r.life++;
-          const t = r.life / r.maxLife;
+          r.life += step;
+          const t = Math.min(1, r.life / r.maxLife);
           const radius = r.rStart + (r.rEnd - r.rStart) * t;
           drawPixelCircle(ctx, r.cx, r.cy, Math.max(2, radius), r.color, r.dashed);
           return r.life < r.maxLife;
@@ -705,10 +742,12 @@ export function BattleCanvasVfx({ event }: BattleCanvasVfxProps) {
 
         // Pixel particles
         particlesRef.current = particlesRef.current.filter((p) => {
-          p.life++;
-          p.x += p.vx;
-          p.y += p.vy;
-          p.vy += p.gravity;
+          for (let s = 0; s < step; s++) {
+            p.life++;
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vy += p.gravity;
+          }
           if (p.shape === 'star') {
             drawPixelStar(ctx, p.x, p.y, Math.max(2, Math.round(p.size)), p.color);
           } else if (p.shape === 'diamond') {

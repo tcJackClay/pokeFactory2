@@ -2,6 +2,8 @@
 
 :root {
   color-scheme: light;
+  --battle-speed-scale: 1;
+  --battle-intro-scale: 1;
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
@@ -850,23 +852,23 @@ body,
 }
 
 .animate-hit-shake {
-  animation: hit-shake 0.36s ease-out;
+  animation: hit-shake calc(0.36s * var(--battle-speed-scale, 1)) ease-out;
 }
 
 .animate-lunge {
-  animation: lunge-attack 0.28s ease-out;
+  animation: lunge-attack calc(0.28s * var(--battle-speed-scale, 1)) ease-out;
 }
 
 .animate-enemy-lunge {
-  animation: enemy-lunge 0.28s ease-out;
+  animation: enemy-lunge calc(0.28s * var(--battle-speed-scale, 1)) ease-out;
 }
 
 .animate-impact-flash {
-  animation: impact-flash 0.28s ease-out forwards;
+  animation: impact-flash calc(0.28s * var(--battle-speed-scale, 1)) ease-out forwards;
 }
 
 .animate-ball-throw {
-  animation: ball-throw 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: ball-throw calc(0.42s * var(--battle-speed-scale, 1)) cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-pixel-float {
@@ -894,15 +896,15 @@ body,
 }
 
 .animate-screen-shake-sm {
-  animation: screen-shake-sm 0.28s ease-out;
+  animation: screen-shake-sm calc(0.28s * var(--battle-speed-scale, 1)) ease-out;
 }
 
 .animate-screen-shake-heavy {
-  animation: screen-shake-heavy 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+  animation: screen-shake-heavy calc(0.42s * var(--battle-speed-scale, 1)) cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }
 
 .animate-hit-burst {
-  animation: hit-burst 0.38s ease-out forwards;
+  animation: hit-burst calc(0.38s * var(--battle-speed-scale, 1)) ease-out forwards;
 }
 
 .animate-sprite-idle {
@@ -910,67 +912,77 @@ body,
 }
 
 .animate-slash-arc {
-  animation: slash-arc 0.32s ease-out forwards;
+  animation: slash-arc calc(0.32s * var(--battle-speed-scale, 1)) ease-out forwards;
 }
 
 .animate-beam-fly {
-  animation: beam-fly 0.34s ease-out forwards;
+  animation: beam-fly calc(0.34s * var(--battle-speed-scale, 1)) ease-out forwards;
 }
 
 .animate-status-aura {
-  animation: status-aura 0.5s ease-out forwards;
+  animation: status-aura calc(0.5s * var(--battle-speed-scale, 1)) ease-out forwards;
 }
 
 .animate-vs-banner {
-  animation: vs-banner-in 1.45s ease-out forwards;
+  animation: vs-banner-in calc(1.45s * var(--battle-intro-scale, 1)) ease-out forwards;
 }
 
 .animate-vs-slide-left {
-  animation: vs-slide-left 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: vs-slide-left calc(1.35s * var(--battle-intro-scale, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-vs-slide-right {
-  animation: vs-slide-right 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: vs-slide-right calc(1.35s * var(--battle-intro-scale, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-float-pop {
-  animation: float-pop 0.85s ease-out forwards;
+  animation: float-pop calc(0.85s * var(--battle-speed-scale, 1)) ease-out forwards;
 }
 
 .animate-cinema-bar-top {
-  animation: cinema-bar-top 1.4s ease-out forwards;
+  animation: cinema-bar-top calc(1.4s * var(--battle-intro-scale, 1)) ease-out forwards;
 }
 
 .animate-cinema-bar-bottom {
-  animation: cinema-bar-bottom 1.4s ease-out forwards;
+  animation: cinema-bar-bottom calc(1.4s * var(--battle-intro-scale, 1)) ease-out forwards;
 }
 
 .animate-vs-slam {
-  animation: vs-slam 1.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: vs-slam calc(1.4s * var(--battle-intro-scale, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-boss-reveal {
-  animation: boss-silhouette-snap 1.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: boss-silhouette-snap calc(1.4s * var(--battle-intro-scale, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-vs-ribbon {
-  animation: vs-ribbon-sweep 1.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: vs-ribbon-sweep calc(1.4s * var(--battle-intro-scale, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-legend-reveal {
-  animation: legend-silhouette-reveal 1.4s ease-out forwards;
+  animation: legend-silhouette-reveal calc(1.4s * var(--battle-intro-scale, 1)) ease-out forwards;
 }
 
 .animate-legend-flash {
-  animation: legend-flash 1.4s ease-out forwards;
+  animation: legend-flash calc(1.4s * var(--battle-intro-scale, 1)) ease-out forwards;
 }
 
 .animate-legend-shockwave {
-  animation: legend-shockwave 1.4s ease-out forwards;
+  animation: legend-shockwave calc(1.4s * var(--battle-intro-scale, 1)) ease-out forwards;
 }
 
 .animate-legend-title {
-  animation: legend-title-in 1.4s ease-out forwards;
+  animation: legend-title-in calc(1.4s * var(--battle-intro-scale, 1)) ease-out forwards;
+}
+
+.battle-speed-2x {
+  --battle-speed-scale: 0.5;
+  --battle-intro-scale: 0.68;
+}
+
+.battle-speed-skip {
+  --battle-speed-scale: 0.45;
+  --battle-intro-scale: 0.01;
 }
 
 .animate-dash-flow {

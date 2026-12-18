@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { PixelIcon } from '../components/PixelIcon';
 import { WfNavIcon, WfSegment } from '../components/WfUi';
-import { battleAudio } from '../utils/battleAudio';
+import { battleAudio, type BattleSpeedMode } from '../utils/battleAudio';
 import {
   applyThemePreference,
   getStoredThemePreference,
@@ -72,13 +72,17 @@ export function MobileViewportShell({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [muted, setMuted] = useState(battleAudio.muted);
-  const [speedMult, setSpeedMult] = useState<1 | 2>(battleAudio.speedMult);
+  const [speedMode, setSpeedMode] = useState<BattleSpeedMode>(() => battleAudio.speedMode);
   const [themePref, setThemePref] = useState<ThemePreference>(() => getStoredThemePreference());
+
+  useEffect(() => {
+    return battleAudio.subscribeSpeed(setSpeedMode);
+  }, []);
 
   useEffect(() => {
     if (settingsOpen) {
       setMuted(battleAudio.muted);
-      setSpeedMult(battleAudio.speedMult);
+      setSpeedMode(battleAudio.speedMode);
       setConfirmReset(false);
     }
   }, [settingsOpen]);
@@ -115,10 +119,8 @@ export function MobileViewportShell({
     setMuted(next);
   };
 
-  const toggleSpeed = () => {
-    const next: 1 | 2 = speedMult === 1 ? 2 : 1;
-    battleAudio.speedMult = next;
-    setSpeedMult(next);
+  const handleSelectSpeed = (next: BattleSpeedMode) => {
+    battleAudio.setSpeedMode(next);
   };
 
   return (
@@ -332,20 +334,20 @@ export function MobileViewportShell({
                 </div>
 
                 {/* Battle Speed */}
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="font-black text-[var(--wf-ink)]">战斗倍速</span>
                   <WfSegment
                     size="sm"
-                    value={String(speedMult) as '1' | '2'}
-                    onChange={(v) => {
-                      const next = Number(v) as 1 | 2;
-                      if (speedMult !== next) toggleSpeed();
-                    }}
+                    value={String(speedMode) as '1' | '2' | 'skip'}
+                    onChange={(v) =>
+                      handleSelectSpeed(v === 'skip' ? 'skip' : (Number(v) as 1 | 2))
+                    }
                     options={[
                       { id: '1', label: '×1', activeTone: 'cyan' },
                       { id: '2', label: '×2', activeTone: 'gold' },
+                      { id: 'skip', label: '极速', activeTone: 'gold' },
                     ]}
-                    className="w-28"
+                    className="w-40"
                   />
                 </div>
 

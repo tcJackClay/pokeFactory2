@@ -1,9 +1,63 @@
 import { getPokemonCryUrl } from '@rogue/assets';
+import { toCdnProxyUrl } from './spriteCache';
+
+export type BattleSpeedMode = 1 | 2 | 'skip';
+
+const BATTLE_SPEED_STORAGE_KEY = 'erw_battle_speed';
+
+function readStoredBattleSpeed(): BattleSpeedMode {
+  if (typeof window === 'undefined') return 1;
+  try {
+    const raw = window.localStorage.getItem(BATTLE_SPEED_STORAGE_KEY);
+    if (raw === '2') return 2;
+    if (raw === 'skip') return 'skip';
+  } catch {
+    // Ignore storage access errors (SSR / private browsing)
+  }
+  return 1;
+}
 
 class BattleAudioManager {
   private ctx: AudioContext | null = null;
   public muted = false;
-  public speedMult: 1 | 2 = 1;
+  private _speedMode: BattleSpeedMode = readStoredBattleSpeed();
+  private speedListeners = new Set<(mode: BattleSpeedMode) => void>();
+
+  public get speedMode(): BattleSpeedMode {
+    return this._speedMode;
+  }
+
+  public get speedMult(): 1 | 2 {
+    return this._speedMode === 2 ? 2 : 1;
+  }
+
+  public set speedMult(next: 1 | 2) {
+    this.setSpeedMode(next);
+  }
+
+  public get skipAnimations(): boolean {
+    return this._speedMode === 'skip';
+  }
+
+  public setSpeedMode(mode: BattleSpeedMode) {
+    if (this._speedMode === mode) return;
+    this._speedMode = mode;
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(BATTLE_SPEED_STORAGE_KEY, String(mode));
+      } catch {
+        // Ignore storage write errors
+      }
+    }
+    this.speedListeners.forEach((listener) => listener(mode));
+  }
+
+  public subscribeSpeed(listener: (mode: BattleSpeedMode) => void): () => void {
+    this.speedListeners.add(listener);
+    return () => {
+      this.speedListeners.delete(listener);
+    };
+  }
 
   private ensureContext(): AudioContext | null {
     if (this.muted || typeof window === 'undefined') return null;
@@ -165,7 +219,7 @@ class BattleAudioManager {
   public playCry(speciesId: string) {
     if (this.muted || typeof window === 'undefined') return;
     try {
-      const audio = new Audio(getPokemonCryUrl(speciesId));
+      const audio = new Audio(toCdnProxyUrl(getPokemonCryUrl(speciesId)));
       audio.volume = 0.22;
       audio.play().catch(() => {});
     } catch {
