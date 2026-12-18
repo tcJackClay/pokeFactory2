@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { SkipForward } from 'lucide-react';
+import { BookOpen, Heart, History, Scale, SkipForward } from 'lucide-react';
 import { PixelIcon } from '../components/PixelIcon';
 import { WfModal, WfNavIcon, WfSegment } from '../components/WfUi';
+import type { GameInfoTab } from '../data/releaseMeta';
 import { battleAudio, type BattleSpeedMode } from '../utils/battleAudio';
 import {
   applyThemePreference,
@@ -31,6 +32,9 @@ interface MobileViewportShellProps {
   inRunActive?: boolean;
   online: boolean;
   claimableBadgeCount?: number;
+  hasUnreadChangelog?: boolean;
+  releaseVersion?: string;
+  onOpenInfoModal?: (tab: GameInfoTab) => void;
   topBarMeta?: TopBarMeta;
   onResetProfile?: () => void;
   settingsExtra?: ReactNode;
@@ -65,6 +69,9 @@ export function MobileViewportShell({
   inRunActive = false,
   online,
   claimableBadgeCount = 0,
+  hasUnreadChangelog = false,
+  releaseVersion,
+  onOpenInfoModal,
   topBarMeta,
   onResetProfile,
   settingsExtra,
@@ -220,11 +227,17 @@ export function MobileViewportShell({
               <button
                 type="button"
                 onClick={() => setSettingsOpen(true)}
-                className="wf-btn wf-btn-slate h-9 w-9 shrink-0 !rounded-xl p-0"
+                className="wf-btn wf-btn-slate relative h-9 w-9 shrink-0 !rounded-xl p-0"
                 title="系统设置"
                 aria-label="系统设置"
               >
                 <PixelIcon name="settings" className="h-4 w-4" />
+                {hasUnreadChangelog && (
+                  <span
+                    aria-label="有未读更新日志"
+                    className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[#f43f5e] ring-2 ring-[var(--wf-bg-panel)]"
+                  />
+                )}
               </button>
             </div>
           </div>
@@ -392,6 +405,68 @@ export function MobileViewportShell({
                         </button>
                       </div>
                     )}
+                  </div>
+                )}
+
+                {onOpenInfoModal && (
+                  <div className="space-y-2 border-t border-[var(--wf-border-card)] pt-2.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-black text-[var(--wf-ink)]">帮助与关于</span>
+                      {releaseVersion && (
+                        <span className="font-pixel-num rounded bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9.5px] font-black text-[var(--wf-ink-muted)]">
+                          {releaseVersion}
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSettingsOpen(false);
+                          onOpenInfoModal('guide');
+                        }}
+                        className="wf-btn wf-btn-slate h-8 gap-1.5 !rounded-lg text-[11px]"
+                      >
+                        <BookOpen className="h-3.5 w-3.5 text-[#14998c]" />
+                        <span>玩法说明</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSettingsOpen(false);
+                          onOpenInfoModal('changelog');
+                        }}
+                        className="wf-btn wf-btn-slate relative h-8 gap-1.5 !rounded-lg text-[11px]"
+                      >
+                        <History className="h-3.5 w-3.5 text-[#0284c7]" />
+                        <span>更新日志</span>
+                        {hasUnreadChangelog && (
+                          <span className="h-2 w-2 rounded-full bg-[#f43f5e]" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSettingsOpen(false);
+                          onOpenInfoModal('credits');
+                        }}
+                        className="wf-btn wf-btn-slate h-8 gap-1.5 !rounded-lg text-[11px]"
+                      >
+                        <Heart className="h-3.5 w-3.5 text-[#f43f5e]" />
+                        <span>致谢名单</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSettingsOpen(false);
+                          onOpenInfoModal('disclaimer');
+                        }}
+                        className="wf-btn wf-btn-slate h-8 gap-1.5 !rounded-lg text-[11px]"
+                      >
+                        <Scale className="h-3.5 w-3.5 text-[#d97706]" />
+                        <span>免责说明</span>
+                      </button>
+                    </div>
                   </div>
                 )}
 

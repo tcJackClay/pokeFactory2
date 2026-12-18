@@ -6,11 +6,15 @@ import { withBase } from '../utils/basePath';
 const POLL_INTERVAL_MS = 3 * 60 * 1000;
 const MIN_CHECK_GAP_MS = 30 * 1000;
 
+interface UpdateBannerProps {
+  onOpenChangelog?: () => void;
+}
+
 /**
  * Lightweight, non-intrusive production update banner.
  * Polls `/version.json` quietly when visible; never interrupts battles or forces a reload.
  */
-export function UpdateBanner() {
+export function UpdateBanner({ onOpenChangelog }: UpdateBannerProps = {}) {
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const lastCheckRef = useRef(0);
@@ -71,13 +75,24 @@ export function UpdateBanner() {
       variant="floating"
       icon={<RefreshCw className="h-3.5 w-3.5 shrink-0 text-[#14998c]" />}
       action={
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="wf-btn wf-btn-emerald h-6 !rounded-lg px-2 text-[10.5px]"
-        >
-          更新
-        </button>
+        <div className="flex items-center gap-1">
+          {onOpenChangelog && (
+            <button
+              type="button"
+              onClick={onOpenChangelog}
+              className="wf-btn wf-btn-slate h-6 !rounded-lg px-2 text-[10.5px]"
+            >
+              日志
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="wf-btn wf-btn-emerald h-6 !rounded-lg px-2 text-[10.5px]"
+          >
+            更新
+          </button>
+        </div>
       }
       onDismiss={() => setDismissed(true)}
     >

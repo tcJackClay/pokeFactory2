@@ -10,8 +10,17 @@ import { Trophy } from 'lucide-react';
 import { MobileViewportShell, type NavTab, type TopBarMeta } from './layouts/MobileViewportShell';
 import { UpdateBanner } from './components/UpdateBanner';
 import { NoticeBar } from './components/WfUi';
+import {
+  APP_RELEASE_VERSION,
+  hasUnreadChangelog,
+  type GameInfoTab,
+} from './data/releaseMeta';
 import { AdventureMapPage } from './pages/AdventureMapPage';
 import { apiFetch } from './utils/basePath';
+
+const GameInfoModal = lazy(() =>
+  import('./components/GameInfoModal').then((m) => ({ default: m.GameInfoModal }))
+);
 
 const TownPage = lazy(() => import('./pages/TownPage').then((m) => ({ default: m.TownPage })));
 const SafariZonePage = lazy(() =>
@@ -100,6 +109,8 @@ export default function App() {
   const [topBarMeta, setTopBarMeta] = useState<TopBarMeta | undefined>(undefined);
   const [sandboxSettingsNode, setSandboxSettingsNode] = useState<ReactNode>(null);
   const [toastQueue, setToastQueue] = useState<AchievementUnlockNotice[]>([]);
+  const [infoModalTab, setInfoModalTab] = useState<GameInfoTab | null>(null);
+  const [unreadChangelog, setUnreadChangelog] = useState<boolean>(() => hasUnreadChangelog());
 
   const handleGuestLogin = useCallback(async (): Promise<PlayerProfile | null> => {
     const res = await apiFetch('/api/auth/guest', {
@@ -290,6 +301,9 @@ export default function App() {
       inRunActive={topBarMeta?.inRunMoney !== undefined}
       online={Boolean(health)}
       claimableBadgeCount={claimableCount}
+      hasUnreadChangelog={unreadChangelog}
+      releaseVersion={APP_RELEASE_VERSION}
+      onOpenInfoModal={setInfoModalTab}
       topBarMeta={!sandboxOpen && activeTab === 'adventure' ? topBarMeta : undefined}
       onResetProfile={handleResetProfile}
       settingsExtra={settingsExtraNode}
@@ -306,7 +320,7 @@ export default function App() {
             解锁「{activeToast.nameZh}」· +₽{activeToast.rewardMoney} ◈{activeToast.rewardSupplies}
           </NoticeBar>
         )}
-        <UpdateBanner />
+        <UpdateBanner onOpenChangelog={() => setInfoModalTab('changelog')} />
       </div>
 
       {/* Keep AdventureMapPage mounted across tab switches so active battles are never lost */}
@@ -375,9 +389,22 @@ export default function App() {
             }}
             onProfileUpdated={setProfile}
             onSaveRestored={handleSaveRestored}
+            onOpenInfoModal={setInfoModalTab}
+            hasUnreadChangelog={unreadChangelog}
           />
         )}
       </Suspense>
+
+      {infoModalTab && (
+        <Suspense fallback={null}>
+          <GameInfoModal
+            initialTab={infoModalTab}
+            hasUnreadChangelog={unreadChangelog}
+            onChangelogSeen={() => setUnreadChangelog(false)}
+            onClose={() => setInfoModalTab(null)}
+          />
+        </Suspense>
+      )}
     </MobileViewportShell>
   );
 }

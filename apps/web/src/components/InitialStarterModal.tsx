@@ -227,6 +227,12 @@ export function InitialStarterModal({
                   {cancelLabel ?? '带原搭档出发'}
                 </button>
               )}
+
+              {isInitialAdopt && (
+                <p className="pt-1 text-center text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                  免费非商业粉丝同人项目 · 宝可梦版权归 Nintendo / GAME FREAK / The Pokémon Company 所有
+                </p>
+              )}
             </div>
           </>
         )}

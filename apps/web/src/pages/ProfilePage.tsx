@@ -31,17 +31,21 @@ import type {
 } from '@rogue/shared';
 import {
   AlertTriangle,
+  BookOpen,
   Check,
   Copy,
   Crown,
   Download,
   Flame,
   Hash,
+  Heart,
+  History,
   KeyRound,
   Lock,
   Medal,
   Palette,
   Pencil,
+  Scale,
   Share2,
   Smartphone,
   Sparkles,
@@ -51,6 +55,7 @@ import {
 import { PokemonSprite } from '../components/PokemonSprite';
 import { TrainerAvatar } from '../components/TrainerAvatar';
 import { NoticeBar, WfEmptyState, WfModal, WfSegment } from '../components/WfUi';
+import { APP_RELEASE_VERSION, type GameInfoTab } from '../data/releaseMeta';
 import { apiFetch } from '../utils/basePath';
 
 interface ProfilePageProps {
@@ -59,6 +64,8 @@ interface ProfilePageProps {
   onGuestLogin: () => Promise<void>;
   onProfileUpdated: (profile: PlayerProfile) => void;
   onSaveRestored?: (profile: PlayerProfile) => void;
+  onOpenInfoModal?: (tab: GameInfoTab) => void;
+  hasUnreadChangelog?: boolean;
 }
 
 interface TransferPreviewSummary {
@@ -169,6 +176,8 @@ export function ProfilePage({
   onGuestLogin,
   onProfileUpdated,
   onSaveRestored,
+  onOpenInfoModal,
+  hasUnreadChangelog = false,
 }: ProfilePageProps) {
   const [busyCardId, setBusyCardId] = useState<string | null>(null);
   const [busyCosmeticId, setBusyCosmeticId] = useState<string | null>(null);
@@ -1948,6 +1957,54 @@ export function ProfilePage({
           </p>
         )}
       </section>
+
+      {onOpenInfoModal && (
+        <section className="wf-panel space-y-2.5 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-black text-[var(--wf-ink)]">帮助与关于</span>
+            <span className="font-pixel-num rounded bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[10px] font-black text-[var(--wf-ink-muted)]">
+              {APP_RELEASE_VERSION}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => onOpenInfoModal('guide')}
+              className="wf-btn wf-btn-slate h-8 gap-1.5 !rounded-lg text-[11px]"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-[#14998c]" />
+              <span>玩法说明</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenInfoModal('changelog')}
+              className="wf-btn wf-btn-slate relative h-8 gap-1.5 !rounded-lg text-[11px]"
+            >
+              <History className="h-3.5 w-3.5 text-[#0284c7]" />
+              <span>更新日志</span>
+              {hasUnreadChangelog && (
+                <span className="h-2 w-2 rounded-full bg-[#f43f5e]" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenInfoModal('credits')}
+              className="wf-btn wf-btn-slate h-8 gap-1.5 !rounded-lg text-[11px]"
+            >
+              <Heart className="h-3.5 w-3.5 text-[#f43f5e]" />
+              <span>致谢名单</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenInfoModal('disclaimer')}
+              className="wf-btn wf-btn-slate h-8 gap-1.5 !rounded-lg text-[11px]"
+            >
+              <Scale className="h-3.5 w-3.5 text-[#d97706]" />
+              <span>免责说明</span>
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Modal 1: Redeem Cloud Transfer Code */}
       {transferModalOpen && (
