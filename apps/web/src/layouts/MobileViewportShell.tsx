@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { SkipForward } from 'lucide-react';
 import { PixelIcon } from '../components/PixelIcon';
 import { WfNavIcon, WfSegment } from '../components/WfUi';
 import { battleAudio, type BattleSpeedMode } from '../utils/battleAudio';
@@ -345,9 +346,15 @@ export function MobileViewportShell({
                     options={[
                       { id: '1', label: '×1', activeTone: 'cyan' },
                       { id: '2', label: '×2', activeTone: 'gold' },
-                      { id: 'skip', label: '极速', activeTone: 'gold' },
+                      {
+                        id: 'skip',
+                        label: <SkipForward className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />,
+                        title: '跳过战斗动画',
+                        ariaLabel: '跳过战斗动画',
+                        activeTone: 'gold',
+                      },
                     ]}
-                    className="w-40"
+                    className="w-36"
                   />
                 </div>
 

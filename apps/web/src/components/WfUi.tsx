@@ -53,10 +53,12 @@ export function WfBanner({
 
 export interface WfSegmentOption<T extends string> {
   id: T;
-  label: string;
+  label: ReactNode;
   badge?: number | string;
   activeTone?: 'cyan' | 'gold' | 'emerald' | 'rose';
   locked?: boolean;
+  title?: string;
+  ariaLabel?: string;
 }
 
 interface WfSegmentProps<T extends string> {
@@ -93,6 +95,8 @@ export function WfSegment<T extends string>({
             type="button"
             role="tab"
             aria-selected={active}
+            title={opt.title}
+            aria-label={opt.ariaLabel}
             onClick={() => onChange(opt.id)}
             className={`flex flex-1 items-center justify-center gap-1 rounded-lg px-2 font-black transition ${padClass} ${
               active
@@ -101,7 +105,7 @@ export function WfSegment<T extends string>({
             } ${opt.locked ? 'opacity-55' : ''}`}
           >
             {opt.locked && <Lock className="h-2.5 w-2.5 shrink-0" />}
-            <span className="truncate">{opt.label}</span>
+            <span className="inline-flex items-center justify-center truncate">{opt.label}</span>
             {opt.badge !== undefined && (
               <span
                 className={`font-pixel-num rounded-full px-1.5 text-[9px] font-black leading-tight ${

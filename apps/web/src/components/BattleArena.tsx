@@ -32,7 +32,7 @@ import type {
   RoomType,
   RunBag,
 } from '@rogue/shared';
-import { Sparkles, Undo2 } from 'lucide-react';
+import { SkipForward, Sparkles, Undo2 } from 'lucide-react';
 import { BagItemButton } from './BagItemButton';
 import { BattleCanvasVfx, type CanvasVfxEvent } from './BattleCanvasVfx';
 import { BattleFieldHazards } from './BattleFieldHazards';
@@ -1175,9 +1175,10 @@ export function BattleArena({
               <button
                 key={String(spd)}
                 type="button"
-                title={spd === 'skip' ? '跳过战斗动画（极速）' : `${spd}倍战斗速度`}
+                title={spd === 'skip' ? '跳过战斗动画' : `${spd}倍战斗速度`}
+                aria-label={spd === 'skip' ? '跳过战斗动画' : `${spd}倍战斗速度`}
                 onClick={() => toggleLocalSpeed(spd)}
-                className={`font-pixel-num rounded px-1.5 py-0.5 text-[10px] font-bold leading-none transition ${
+                className={`font-pixel-num inline-flex items-center justify-center rounded px-1.5 py-0.5 text-[10px] font-bold leading-none transition ${
                   speedMode === spd
                     ? spd === 'skip'
                       ? 'bg-amber-400 text-slate-950'
@@ -1185,7 +1186,11 @@ export function BattleArena({
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                {spd === 'skip' ? '极速' : `x${spd}`}
+                {spd === 'skip' ? (
+                  <SkipForward className="h-3 w-3" strokeWidth={2.5} aria-hidden="true" />
+                ) : (
+                  `x${spd}`
+                )}
               </button>
             ))}
           </div>
