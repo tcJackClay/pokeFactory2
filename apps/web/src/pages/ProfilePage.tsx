@@ -219,6 +219,7 @@ export function ProfilePage({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+  const boardReqSeqRef = useRef(0);
 
   const showSaveFeedback = useCallback((text: string, tone: 'mint' | 'rose' = 'mint', ms = 3600) => {
     setImportMsg({ text, tone });
@@ -261,6 +262,7 @@ export function ProfilePage({
   };
 
   const fetchBoards = useCallback(async () => {
+    const seq = ++boardReqSeqRef.current;
     setRefreshingBoards(true);
     try {
       const qsAdv =
@@ -273,31 +275,41 @@ export function ProfilePage({
         apiFetch(`/api/leaderboard${qsAdv}`),
       ];
       if (profile?.id) {
-        requests.push(apiFetch(`/api/profile/${profile.id}/leaderboard?difficulty=${boardDiff}`));
+        requests.push(apiFetch(`/api/profile/${profile.id}/leaderboard${qsAdv}`));
       }
       const [vlRes, hofRes, advRes, myRes] = await Promise.all(requests);
+      if (seq !== boardReqSeqRef.current) return;
+
       if (vlRes.ok) {
         const d = (await vlRes.json()) as { items?: VictoryLapRankEntry[] };
         setVlRanks(d.items ?? []);
+      } else {
+        setVlRanks([]);
       }
       if (hofRes.ok) {
         const d = (await hofRes.json()) as { items?: HallOfFameChampionSummary[] };
         setHofChampions(d.items ?? []);
+      } else {
+        setHofChampions([]);
       }
       if (advRes.ok) {
         const d = (await advRes.json()) as { items?: LeaderboardEntry[] };
         setLeaderboard(d.items ?? []);
+      } else {
+        setLeaderboard([]);
       }
       if (myRes?.ok) {
         const d = (await myRes.json()) as { items?: LeaderboardEntry[] };
         setMyRecords(d.items ?? []);
-      } else if (!profile?.id) {
+      } else {
         setMyRecords([]);
       }
     } catch {
       // ignore transient network errors
     } finally {
-      setRefreshingBoards(false);
+      if (seq === boardReqSeqRef.current) {
+        setRefreshingBoards(false);
+      }
     }
   }, [boardDiff, lbCampaign, profile?.id]);
 
@@ -751,7 +763,7 @@ export function ProfilePage({
       return {
         key: `vl-top-${e.id}`,
         rank: idx + 1,
-        metric: `${e.bestStreak}连胜 · ${e.score.toLocaleString()}分`,
+        metric: `${e.bestStreak}连胜 · ${Number(e.score ?? 0).toLocaleString()}分`,
         seed: e.seed,
       };
     }
@@ -762,7 +774,7 @@ export function ProfilePage({
       return {
         key: `hof-top-${c.id}`,
         rank: idx + 1,
-        metric: `${c.bestStreak > 0 ? `${c.bestStreak}胜 · ` : ''}${c.score.toLocaleString()}分`,
+        metric: `${c.bestStreak > 0 ? `${c.bestStreak}胜 · ` : ''}${Number(c.score ?? 0).toLocaleString()}分`,
         seed: c.seed,
       };
     }
@@ -772,7 +784,7 @@ export function ProfilePage({
     return {
       key: `adv-top-${e.id}`,
       rank: idx + 1,
-      metric: `${e.score.toLocaleString()}分`,
+      metric: `${Number(e.score ?? 0).toLocaleString()}分`,
       seed: e.seed,
     };
   })();
@@ -1409,14 +1421,45 @@ export function ProfilePage({
           ]}
         />
 
-        {/* Difficulty Tabs */}
-        <WfSegment
-          size="sm"
-          value={boardDiff}
-          onChange={setBoardDiff}
-          className="mt-2"
-          options={DIFFICULTY_TABS.map((t) => ({ id: t.id, label: t.label }))}
-        />
+        {/* Tier-2 Subordinate Filter Strip: Compact Difficulty Pills + Inline Campaign Selector */}
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2 py-1.5">
+          <div className="flex items-center gap-1" role="tablist" aria-label="榜单难度筛选">
+            {DIFFICULTY_TABS.map((t) => {
+              const active = boardDiff === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setBoardDiff(t.id)}
+                  className={`rounded-md px-2 py-0.5 text-[10.5px] font-black transition ${
+                    active
+                      ? 'bg-[var(--wf-bg-panel)] text-[#0f766e] ring-1 ring-[#1fc3b3]/50 shadow-2xs'
+                      : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+          {(boardTab === 'ADVENTURE' || boardTab === 'MINE') && (
+            <select
+              aria-label="筛选模式"
+              value={lbCampaign}
+              onChange={(e) => setLbCampaign(e.target.value as 'ALL' | CampaignId)}
+              className="rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--wf-ink)]"
+            >
+              <option value="ALL">全部模式</option>
+              {CAMPAIGNS_CATALOG.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nameZh}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
 
         {/* Sticky My Best Anchor when viewing Server-Wide Tabs */}
         {myRankBanner && (
@@ -1441,9 +1484,10 @@ export function ProfilePage({
           </div>
         )}
 
+        <div className={`mt-2.5 transition-opacity ${refreshingBoards ? 'opacity-55' : 'opacity-100'}`}>
         {/* Tab 1: MINE (Personal History + Map Seed + Copy / Share) */}
         {boardTab === 'MINE' && (
-          <div className="mt-2.5">
+          <div>
             {!profile ? (
               <WfEmptyState>登录后查看个人榜单</WfEmptyState>
             ) : myRecords.length === 0 ? (
@@ -1491,7 +1535,7 @@ export function ProfilePage({
                         </div>
                         <div className="shrink-0 text-right">
                           <div className="font-pixel-num text-sm font-black text-[#14998c]">
-                            {entry.score.toLocaleString()}
+                            {Number(entry.score ?? 0).toLocaleString()}
                           </div>
                           {dateTag && (
                             <div className="font-pixel-num text-[9px] font-bold text-[var(--wf-ink-muted)]">
@@ -1514,7 +1558,7 @@ export function ProfilePage({
 
         {/* Tab 2: VICTORY_LAP (冠军连战榜) */}
         {boardTab === 'VICTORY_LAP' && (
-          <div className="mt-2.5">
+          <div>
             {vlRanks.length === 0 ? (
               <WfEmptyState>暂无连战记录</WfEmptyState>
             ) : (
@@ -1588,7 +1632,7 @@ export function ProfilePage({
                             {entry.bestStreak}连胜
                           </div>
                           <div className="font-pixel-num text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
-                            {entry.score.toLocaleString()}
+                            {Number(entry.score ?? 0).toLocaleString()}
                           </div>
                         </div>
                       </div>
@@ -1603,7 +1647,7 @@ export function ProfilePage({
 
         {/* Tab 3: HALL_OF_FAME (名人堂) */}
         {boardTab === 'HALL_OF_FAME' && (
-          <div className="mt-2.5">
+          <div>
             {hofChampions.length === 0 ? (
               <WfEmptyState>暂无冠军记录</WfEmptyState>
             ) : (
@@ -1672,7 +1716,7 @@ export function ProfilePage({
                               {champ.campaignId !== 'standard'
                                 ? ` · ${getCampaignById(champ.campaignId).nameZh}`
                                 : ''}
-                              {` · ${champ.score.toLocaleString()}分`}
+                              {` · ${Number(champ.score ?? 0).toLocaleString()}分`}
                             </div>
                           </div>
                         </div>
@@ -1709,21 +1753,7 @@ export function ProfilePage({
 
         {/* Tab 4: ADVENTURE (总分榜) */}
         {boardTab === 'ADVENTURE' && (
-          <div className="mt-2.5">
-            <div className="mb-2 flex justify-end">
-              <select
-                value={lbCampaign}
-                onChange={(e) => setLbCampaign(e.target.value as 'ALL' | CampaignId)}
-                className="rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2 py-1 text-[11px] font-bold text-[var(--wf-ink)]"
-              >
-                <option value="ALL">全部模式</option>
-                {CAMPAIGNS_CATALOG.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nameZh}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div>
             {leaderboard.length === 0 ? (
               <WfEmptyState>暂无总分记录</WfEmptyState>
             ) : (
@@ -1788,7 +1818,7 @@ export function ProfilePage({
                           </div>
                         </div>
                         <span className="font-pixel-num shrink-0 text-sm font-black text-[#14998c]">
-                          {entry.score.toLocaleString()}
+                          {Number(entry.score ?? 0).toLocaleString()}
                         </span>
                       </div>
                       {isSelf && entry.seed && renderSeedBar(`adv-${entry.id}`, entry.seed, shareText)}
@@ -1799,6 +1829,7 @@ export function ProfilePage({
             )}
           </div>
         )}
+        </div>
       </section>
 
       {/* Cloud Transfer Code (Plan B) & Offline JSON Backup Bar */}

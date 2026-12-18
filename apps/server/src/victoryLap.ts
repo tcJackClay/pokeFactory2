@@ -6,6 +6,7 @@ import {
   makeMoveSlot,
 } from '@rogue/battle-adapter';
 import {
+  calculateRunScore,
   calculateVictoryLapRewards,
   getCharacterCardById,
   normalizeVictoryLapDifficulty,
@@ -546,7 +547,7 @@ export function settleVictoryLapOutcome(
 
   const settledAt = new Date().toISOString();
   const championId = run.hallOfFameChampionId || '';
-  const score = run.settlement?.score ?? 0;
+  const score = run.settlement?.score ?? calculateRunScore(run);
 
   let isNewPersonalBest = false;
   let previousBestStreak = profile.victoryLapBestStreakByDifficulty?.[difficulty] ?? 0;

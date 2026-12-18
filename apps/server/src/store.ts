@@ -259,6 +259,8 @@ export class ProfileStore {
       );
       CREATE TABLE IF NOT EXISTS leaderboard (
         id TEXT PRIMARY KEY,
+        profile_id TEXT NOT NULL DEFAULT '',
+        difficulty TEXT NOT NULL DEFAULT 'AVERAGE',
         campaign_id TEXT NOT NULL,
         score INTEGER NOT NULL,
         payload TEXT NOT NULL,
@@ -302,6 +304,47 @@ export class ProfileStore {
       CREATE INDEX IF NOT EXISTS idx_transfer_codes_profile
         ON transfer_codes (profile_id);
     `);
+
+    const lbCols = this.db.prepare('PRAGMA table_info(leaderboard)').all();
+    const lbColNames = new Set(
+      lbCols.map((c) => (typeof c.name === 'string' ? c.name : '')).filter(Boolean)
+    );
+    let addedMigrationCols = false;
+    if (!lbColNames.has('profile_id')) {
+      this.db.exec(`ALTER TABLE leaderboard ADD COLUMN profile_id TEXT NOT NULL DEFAULT ''`);
+      addedMigrationCols = true;
+    }
+    if (!lbColNames.has('difficulty')) {
+      this.db.exec(`ALTER TABLE leaderboard ADD COLUMN difficulty TEXT NOT NULL DEFAULT 'AVERAGE'`);
+      addedMigrationCols = true;
+    }
+
+    if (addedMigrationCols) {
+      this.runInTransaction(() => {
+        const rows = this.db.prepare('SELECT id, payload FROM leaderboard').all();
+        const upd = this.db.prepare(
+          'UPDATE leaderboard SET profile_id = ?, difficulty = ? WHERE id = ?'
+        );
+        for (const r of rows) {
+          if (typeof r.id !== 'string' || typeof r.payload !== 'string') continue;
+          try {
+            const parsed = JSON.parse(r.payload) as Partial<LeaderboardEntry>;
+            const pid = typeof parsed.profileId === 'string' ? parsed.profileId : '';
+            const diff = parsed.difficulty ?? 'AVERAGE';
+            upd.run(pid, diff, r.id);
+          } catch {
+            // ignore corrupt row
+          }
+        }
+      });
+    }
+
+    this.db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_leaderboard_diff_score
+        ON leaderboard (difficulty, score DESC, finished_at ASC);
+      CREATE INDEX IF NOT EXISTS idx_leaderboard_profile_diff
+        ON leaderboard (profile_id, difficulty, score DESC, finished_at DESC);
+    `);
   }
 
   private migrateLegacyJsonIfEmpty() {
@@ -324,10 +367,18 @@ export class ProfileStore {
       if (fs.existsSync(LEGACY_LEADERBOARD_FILE)) {
         const parsedLb = JSON.parse(fs.readFileSync(LEGACY_LEADERBOARD_FILE, 'utf8')) as LeaderboardEntry[];
         const stmt = this.db.prepare(
-          'INSERT OR REPLACE INTO leaderboard (id, campaign_id, score, payload, finished_at) VALUES (?, ?, ?, ?, ?)'
+          'INSERT OR REPLACE INTO leaderboard (id, profile_id, difficulty, campaign_id, score, payload, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
         );
         for (const entry of parsedLb) {
-          stmt.run(entry.id, entry.campaignId, entry.score, JSON.stringify(entry), entry.finishedAt);
+          stmt.run(
+            entry.id,
+            entry.profileId ?? '',
+            entry.difficulty ?? 'AVERAGE',
+            entry.campaignId,
+            entry.score,
+            JSON.stringify(entry),
+            entry.finishedAt
+          );
         }
       }
     } catch {
@@ -505,26 +556,39 @@ export class ProfileStore {
       id: `lb_${crypto.randomBytes(5).toString('hex')}`,
     };
     this.db
-      .prepare('INSERT OR REPLACE INTO leaderboard (id, campaign_id, score, payload, finished_at) VALUES (?, ?, ?, ?, ?)')
-      .run(full.id, full.campaignId, full.score, JSON.stringify(full), full.finishedAt);
+      .prepare(
+        'INSERT OR REPLACE INTO leaderboard (id, profile_id, difficulty, campaign_id, score, payload, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      )
+      .run(
+        full.id,
+        full.profileId,
+        full.difficulty ?? 'AVERAGE',
+        full.campaignId,
+        full.score,
+        JSON.stringify(full),
+        full.finishedAt
+      );
     return full;
   }
 
   getLeaderboard(campaignId?: CampaignId, difficulty?: VictoryLapDifficulty): LeaderboardEntry[] {
-    const rows = campaignId
-      ? this.db
-          .prepare('SELECT payload FROM leaderboard WHERE campaign_id = ? ORDER BY score DESC, finished_at ASC LIMIT 80')
-          .all(campaignId)
-      : this.db
-          .prepare('SELECT payload FROM leaderboard ORDER BY score DESC, finished_at ASC LIMIT 80')
-          .all();
-    const parsed = rows
+    const where: string[] = [];
+    const params: unknown[] = [];
+    if (difficulty) {
+      where.push('difficulty = ?');
+      params.push(difficulty);
+    }
+    if (campaignId) {
+      where.push('campaign_id = ?');
+      params.push(campaignId);
+    }
+    const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    const rows = this.db
+      .prepare(`SELECT payload FROM leaderboard ${whereSql} ORDER BY score DESC, finished_at ASC LIMIT 30`)
+      .all(...params);
+    return rows
       .map((r) => (typeof r.payload === 'string' ? (JSON.parse(r.payload) as LeaderboardEntry) : null))
       .filter((x): x is LeaderboardEntry => Boolean(x));
-    const filtered = difficulty
-      ? parsed.filter((x) => (x.difficulty ?? 'AVERAGE') === difficulty)
-      : parsed;
-    return filtered.slice(0, 30);
   }
 
   getProfileLeaderboard(
@@ -533,20 +597,25 @@ export class ProfileStore {
     campaignId?: CampaignId,
     limit = 30
   ): LeaderboardEntry[] {
-    const rows = campaignId
-      ? this.db
-          .prepare('SELECT payload FROM leaderboard WHERE campaign_id = ? ORDER BY score DESC, finished_at DESC')
-          .all(campaignId)
-      : this.db
-          .prepare('SELECT payload FROM leaderboard ORDER BY score DESC, finished_at DESC')
-          .all();
-    const parsed = rows
+    const where: string[] = ['profile_id = ?'];
+    const params: unknown[] = [profileId];
+    if (difficulty) {
+      where.push('difficulty = ?');
+      params.push(difficulty);
+    }
+    if (campaignId) {
+      where.push('campaign_id = ?');
+      params.push(campaignId);
+    }
+    params.push(limit);
+    const rows = this.db
+      .prepare(
+        `SELECT payload FROM leaderboard WHERE ${where.join(' AND ')} ORDER BY score DESC, finished_at DESC LIMIT ?`
+      )
+      .all(...params);
+    return rows
       .map((r) => (typeof r.payload === 'string' ? (JSON.parse(r.payload) as LeaderboardEntry) : null))
-      .filter((x): x is LeaderboardEntry => Boolean(x && x.profileId === profileId));
-    const filtered = difficulty
-      ? parsed.filter((x) => (x.difficulty ?? 'AVERAGE') === difficulty)
-      : parsed;
-    return filtered.slice(0, limit);
+      .filter((x): x is LeaderboardEntry => Boolean(x));
   }
 
   /**
