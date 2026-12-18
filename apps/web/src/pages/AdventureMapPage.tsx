@@ -3521,6 +3521,168 @@ export function AdventureMapPage({
                   <span>领取搭档</span>
                 </button>
               </div>
+            ) : allowSecondPartner ? (
+              <>
+                {/* Doubles 2v2: Equal-size side-by-side Co-Lead Slots (zero nested boxes, compact mobile height) */}
+                <div className="relative z-10 flex items-center justify-between gap-2 pb-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="wf-keep-white rounded-full bg-[#0284c7] px-2.5 py-0.5 text-[10px] font-black text-white">
+                      双打搭档 ×2
+                    </span>
+                    <span className="font-pixel-num text-[11px] font-black text-[#14998c]">
+                      Lv.{entryStartLevel}
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                    2v2 双首发同场出战
+                  </span>
+                </div>
+
+                <div className="relative z-10 grid grid-cols-2 divide-x divide-[var(--wf-border-card)] border-t border-[var(--wf-border-card)] pt-2.5">
+                  {([
+                    { slot: 'starter' as const, badge: '首发 1', badgeCls: 'bg-[#1fc3b3]', ringCls: 'bg-[#1fc3b3]/20 ring-[#1fc3b3]/35', meta: selectedStarterMeta },
+                    { slot: 'partner' as const, badge: '首发 2', badgeCls: 'bg-[#ff9421]', ringCls: 'bg-[#ff9421]/20 ring-[#ff9421]/35', meta: selectedPartnerMeta },
+                  ]).map(({ slot, badge, badgeCls, ringCls, meta }, idx) => (
+                    <div
+                      key={slot}
+                      className={`flex min-w-0 flex-col justify-between gap-2 ${idx === 0 ? 'pr-2.5' : 'pl-2.5'}`}
+                    >
+                      {meta ? (
+                        <>
+                          <div
+                            onClick={() => {
+                              setPickerTargetSlot(slot);
+                              setStarterPickerOpen(true);
+                            }}
+                            className="flex cursor-pointer flex-col items-center text-center"
+                          >
+                            <div className="flex w-full items-center justify-between gap-1">
+                              <span className={`wf-keep-white rounded-full px-2 py-0.5 text-[9px] font-black text-white ${badgeCls}`}>
+                                {badge}
+                              </span>
+                              {meta.ivTotal !== null && (
+                                <span className="font-pixel-num text-[9.5px] font-black text-[#e0760c]">
+                                  IV {meta.ivTotal}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="relative mt-1 flex h-18 w-18 items-end justify-center">
+                              <div className={`pointer-events-none absolute bottom-0.5 h-4.5 w-15 rounded-[100%] ring-2 ${ringCls}`} />
+                              {meta.shiny && (
+                                <ShinyBadge className="absolute -right-1 top-0 z-20 scale-90" />
+                              )}
+                              <PokemonSprite
+                                speciesId={meta.id}
+                                dexNum={meta.dexNum || undefined}
+                                shiny={meta.shiny}
+                                variant="sky-gen9"
+                                className="wf-town-unit relative z-10 mb-1 max-h-16 max-w-16 object-contain drop-shadow-[0_4px_6px_rgba(36,52,71,0.28)]"
+                              />
+                            </div>
+
+                            <div className="mt-1 flex max-w-full items-baseline justify-center gap-1">
+                              <h3 className="truncate text-[13px] font-black text-[var(--wf-ink)]">
+                                {meta.zhName}
+                              </h3>
+                              {meta.nature && (
+                                <span className="shrink-0 text-[9.5px] font-bold text-[#128a7e]">
+                                  {getNatureZh(meta.nature)}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="mt-1 flex flex-wrap items-center justify-center gap-1">
+                              {meta.types.map((t) => (
+                                <TypeBadge key={t} type={t} size="xs" />
+                              ))}
+                            </div>
+
+                            <div className="mt-1.5 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                              {meta.ability && (
+                                <span className="max-w-full truncate">
+                                  {getAbilityZh(meta.ability, meta.ability)}
+                                </span>
+                              )}
+                              {meta.uid && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setCultivatingMon({ uid: meta.uid!, tab: 'item' });
+                                  }}
+                                  className="inline-flex max-w-full items-center gap-0.5 font-black text-[#e0760c] hover:underline"
+                                >
+                                  {meta.item && (
+                                    <ItemSprite itemKey={meta.item} className="h-3.5 w-3.5 shrink-0" />
+                                  )}
+                                  <span className="truncate">
+                                    {meta.item ? getHeldItemZh(meta.item) : '配道具'}
+                                  </span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 pt-0.5">
+                            {meta.uid && (
+                              <button
+                                type="button"
+                                onClick={() => setCultivatingMon({ uid: meta.uid!, tab: 'iv' })}
+                                className="wf-btn wf-btn-cyan h-7 flex-1 gap-0.5 !rounded-lg px-1.5 text-[10px]"
+                              >
+                                <Sparkles className="h-3 w-3 shrink-0" />
+                                <span>培养</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPickerTargetSlot(slot);
+                                setStarterPickerOpen(true);
+                              }}
+                              className="wf-btn wf-btn-slate h-7 flex-1 !rounded-lg px-1.5 text-[10px]"
+                            >
+                              更换
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="flex h-full flex-col items-center justify-between gap-2 py-1 text-center">
+                          <div className="flex w-full items-center justify-between">
+                            <span className={`wf-keep-white rounded-full px-2 py-0.5 text-[9px] font-black text-white ${badgeCls}`}>
+                              {badge}
+                            </span>
+                            <span className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                              {starterPool.length <= 1 ? '自动补位' : '未配置'}
+                            </span>
+                          </div>
+                          <div className="flex flex-1 flex-col items-center justify-center gap-1.5 py-3">
+                            <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-dashed border-[#ff9421]/45 bg-[#ff9421]/8 text-lg font-black text-[#e0760c]">
+                              +
+                            </div>
+                            <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                              {starterPool.length <= 1 ? '出发时随机补齐副手' : '选择第 2 位首发搭档'}
+                            </span>
+                          </div>
+                          {starterPool.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPickerTargetSlot('partner');
+                                setStarterPickerOpen(true);
+                              }}
+                              className="wf-btn wf-btn-gold h-7 w-full !rounded-lg px-2 text-[10px]"
+                            >
+                              选择副搭档
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </>
             ) : (
               <>
                 <div className="relative z-10 flex items-center justify-between gap-2">
@@ -3642,88 +3804,6 @@ export function AdventureMapPage({
                         )}
                       </div>
                     </div>
-                  </div>
-                )}
-
-                {/* 2nd Partner Row (Clean divider row inside the same panel — no nested box) */}
-                {allowSecondPartner && (
-                  <div className="relative z-10 mt-2.5 flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2.5 text-[11px]">
-                    {selectedPartnerMeta ? (
-                      <>
-                        <div className="flex min-w-0 items-center gap-2">
-                          <PokemonSprite
-                            speciesId={selectedPartnerMeta.id}
-                            dexNum={selectedPartnerMeta.dexNum || undefined}
-                            shiny={selectedPartnerMeta.shiny}
-                            variant="gen5"
-                            className="h-8 w-8 shrink-0"
-                          />
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1 truncate font-black text-[#e0760c]">
-                              {selectedPartnerMeta.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
-                              <span className="truncate">{selectedPartnerMeta.zhName}</span>
-                              {selectedPartnerMeta.item && (
-                                <ItemSprite itemKey={selectedPartnerMeta.item} className="h-4 w-4 shrink-0" />
-                              )}
-                            </div>
-                            <div className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                              双打副搭档 · Lv.{entryStartLevel}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          {selectedPartnerMeta.uid && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setCultivatingMon({ uid: selectedPartnerMeta.uid!, tab: 'iv' })
-                              }
-                              className="wf-btn wf-btn-cyan !rounded-lg px-2 py-1 text-[10px]"
-                            >
-                              培养
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPickerTargetSlot('partner');
-                              setStarterPickerOpen(true);
-                            }}
-                            className="wf-btn wf-btn-slate !rounded-lg px-2 py-1 text-[10px]"
-                          >
-                            更换
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleSelectOwnedSlot('partner', '')}
-                            className="wf-btn wf-btn-slate !rounded-lg px-2 py-1 text-[10px]"
-                          >
-                            卸下
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="font-black text-[#e0760c]">双打副搭档</span>
-                          <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                            {starterPool.length <= 1 ? '自动补位' : '空位'}
-                          </span>
-                        </div>
-                        {starterPool.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPickerTargetSlot('partner');
-                              setStarterPickerOpen(true);
-                            }}
-                            className="wf-btn wf-btn-gold shrink-0 !rounded-lg px-2.5 py-1 text-[10px]"
-                          >
-                            选择
-                          </button>
-                        )}
-                      </>
-                    )}
                   </div>
                 )}
               </>
