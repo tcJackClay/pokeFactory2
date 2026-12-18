@@ -57,10 +57,7 @@ export interface RunStats {
   rainbowContractBroken?: boolean;
   rainbowBrokenTypes?: string[];
   dragonFlightContractBroken?: boolean;
-  pureDragonContractBroken?: boolean;
   mineralContractBroken?: boolean;
-  pureSteelContractBroken?: boolean;
-  pureRockContractBroken?: boolean;
 }
 
 export interface RunScoreBaseItem {

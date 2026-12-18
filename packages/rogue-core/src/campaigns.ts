@@ -88,13 +88,13 @@ export function getCampaignById(id?: string): CampaignDefinition {
 }
 
 /**
- * Evaluates live & end-of-run status for the 6 Prestige Leaderboard Contracts (FULL-RUN anti-cheese):
- * - Cynthia (rainbow_pure): FULL-RUN zero overlap across BOTH primary+secondary types; >=4 living -> +3% per distinct type (up to +36% for 12 types)
- * - Lance (dragon_flight): FULL-RUN Dragon/Flying lineage; >=4 living all Dragon (+35%) or all Dragon/Flying (+25%)
- * - Steven (mineral_guard): FULL-RUN Steel/Rock/Ground lineage; >=4 living all Steel or all Rock (+35%), mixed (+25%)
- * - Red (no_legend_deathless): 0 legendaries/mythicals all run + 0 faints (+35%; 1 faint = +15%)
- * - Leon (small_squad): maxPartySizeReached <= 3 (+35%; <= 4 = +20%)
- * - Wally (low_bst): >=4 living & maxMonBstUsed <= 450 (+35%; <= 480 = +20%)
+ * Evaluates live & end-of-run status for the 6 single-rule Prestige Leaderboard Contracts (FULL-RUN anti-cheese):
+ * - Cynthia (rainbow_pure): FULL-RUN zero overlap across primary+secondary types; >=4 living -> +3% per distinct type (max +36%)
+ * - Lance (dragon_flight): FULL-RUN Dragon/Flying lineage; >=4 living all Dragon/Flying -> +30%
+ * - Steven (mineral_guard): FULL-RUN Steel/Rock/Ground lineage; >=4 living all Steel/Rock/Ground -> +30%
+ * - Red (no_legend_deathless): FULL-RUN 0 legendaries/mythicals + 0 faints -> +35%
+ * - Leon (small_squad): FULL-RUN maxPartySizeReached <= 3 -> +35%
+ * - Wally (low_bst): >=4 living & FULL-RUN maxMonBstUsed <= 450 -> +35%
  */
 const TYPE_ZH_LOCAL: Record<string, string> = {
   Normal: '一般',
@@ -208,7 +208,6 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
     if (living.length === 0) {
       return { hasContract: true, contractId, labelZh, intact: false, bonusPct: 0, statusZh: '无存活宝可梦' };
     }
-    const allLivingDragon = living.every((m) => (m.types ?? []).includes('Dragon'));
     const allLivingDragonOrFly = living.every((m) =>
       (m.types ?? []).some((t) => t === 'Dragon' || t === 'Flying')
     );
@@ -234,24 +233,13 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
       };
     }
     if (living.length < 4) {
-      const pureTag = allLivingDragon && !run.stats?.pureDragonContractBroken ? '纯龙' : '龙/飞';
       return {
         hasContract: true,
         contractId,
         labelZh,
         intact: true,
         bonusPct: 0,
-        statusZh: `${pureTag}血脉保持中（满 4 只生效，当前 ${living.length} 只）`,
-      };
-    }
-    if (allLivingDragon && !run.stats?.pureDragonContractBroken) {
-      return {
-        hasContract: true,
-        contractId,
-        labelZh,
-        intact: true,
-        bonusPct: 0.35,
-        statusZh: `全程纯龙血脉（${living.length} 只，+35%）`,
+        statusZh: `龙/飞血脉保持中（满 4 只生效，当前 ${living.length} 只）`,
       };
     }
     return {
@@ -259,8 +247,8 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
       contractId,
       labelZh,
       intact: true,
-      bonusPct: 0.25,
-      statusZh: `全程御龙飞翼（${living.length} 只龙/飞，+25%）`,
+      bonusPct: 0.3,
+      statusZh: `全程龙/飞血脉（${living.length} 只，+30%）`,
     };
   }
 
@@ -278,8 +266,6 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
     if (living.length === 0) {
       return { hasContract: true, contractId, labelZh, intact: false, bonusPct: 0, statusZh: '无存活宝可梦' };
     }
-    const allLivingSteel = living.every((m) => (m.types ?? []).includes('Steel'));
-    const allLivingRock = living.every((m) => (m.types ?? []).includes('Rock'));
     const allLivingMineral = living.every((m) =>
       (m.types ?? []).some((t) => t === 'Steel' || t === 'Rock' || t === 'Ground')
     );
@@ -305,39 +291,13 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
       };
     }
     if (living.length < 4) {
-      const pureTag =
-        allLivingSteel && !run.stats?.pureSteelContractBroken
-          ? '纯钢'
-          : allLivingRock && !run.stats?.pureRockContractBroken
-            ? '纯岩'
-            : '钢/岩/地';
       return {
         hasContract: true,
         contractId,
         labelZh,
         intact: true,
         bonusPct: 0,
-        statusZh: `${pureTag}矿脉保持中（满 4 只生效，当前 ${living.length} 只）`,
-      };
-    }
-    if (allLivingSteel && !run.stats?.pureSteelContractBroken) {
-      return {
-        hasContract: true,
-        contractId,
-        labelZh,
-        intact: true,
-        bonusPct: 0.35,
-        statusZh: `全程纯钢铁壁（${living.length} 只，+35%）`,
-      };
-    }
-    if (allLivingRock && !run.stats?.pureRockContractBroken) {
-      return {
-        hasContract: true,
-        contractId,
-        labelZh,
-        intact: true,
-        bonusPct: 0.35,
-        statusZh: `全程纯岩矿脉（${living.length} 只，+35%）`,
+        statusZh: `钢/岩/地矿脉保持中（满 4 只生效，当前 ${living.length} 只）`,
       };
     }
     return {
@@ -345,8 +305,8 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
       contractId,
       labelZh,
       intact: true,
-      bonusPct: 0.25,
-      statusZh: `全程钢/岩/地矿脉（${living.length} 只，+25%）`,
+      bonusPct: 0.3,
+      statusZh: `全程钢/岩/地矿脉（${living.length} 只，+30%）`,
     };
   }
 
@@ -373,23 +333,13 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
         statusZh: '0 传说 · 0 阵亡完美保持（+35%）',
       };
     }
-    if (faints === 1) {
-      return {
-        hasContract: true,
-        contractId,
-        labelZh,
-        intact: true,
-        bonusPct: 0.15,
-        statusZh: '0 传说 · 1 次阵亡（降档 +15%）',
-      };
-    }
     return {
       hasContract: true,
       contractId,
       labelZh,
       intact: false,
       bonusPct: 0,
-      statusZh: `阵亡达 ${faints} 次（≥2 次契约失效）`,
+      statusZh: `已阵亡 ${faints} 次，契约失效`,
     };
   }
 
@@ -405,36 +355,26 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
         statusZh: `全程 ≤3 人精兵（最高 ${maxReached} 只，+35%）`,
       };
     }
-    if (maxReached <= 4) {
-      return {
-        hasContract: true,
-        contractId,
-        labelZh,
-        intact: true,
-        bonusPct: 0.2,
-        statusZh: `全程 ≤4 人精简（最高 ${maxReached} 只，+20%）`,
-      };
-    }
     return {
       hasContract: true,
       contractId,
       labelZh,
       intact: false,
       bonusPct: 0,
-      statusZh: `同行人数曾达 ${maxReached} 只（>4 只失效）`,
+      statusZh: `同行人数曾达 ${maxReached} 只（>3 只失效）`,
     };
   }
 
   // low_bst (Wally)
   const maxBst = run.stats?.maxMonBstUsed ?? 0;
-  if (maxBst > 480) {
+  if (maxBst > 450) {
     return {
       hasContract: true,
       contractId,
       labelZh,
       intact: false,
       bonusPct: 0,
-      statusZh: `曾入队高种族宝可梦（BST ${maxBst} > 480）`,
+      statusZh: `曾入队高种族宝可梦（BST ${maxBst} > 450）`,
     };
   }
   if (living.length < 4) {
@@ -447,23 +387,13 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
       statusZh: `低种族保持中（最高 BST ${maxBst || '—'}，满 4 只生效）`,
     };
   }
-  if (maxBst <= 450) {
-    return {
-      hasContract: true,
-      contractId,
-      labelZh,
-      intact: true,
-      bonusPct: 0.35,
-      statusZh: `全程 BST ≤450 逆袭（最高 ${maxBst}，+35%）`,
-    };
-  }
   return {
     hasContract: true,
     contractId,
     labelZh,
     intact: true,
-    bonusPct: 0.2,
-    statusZh: `全程 BST ≤480 逆袭（最高 ${maxBst}，+20%）`,
+    bonusPct: 0.35,
+    statusZh: `全程 BST ≤450 逆袭（最高 ${maxBst}，+35%）`,
   };
 }
 

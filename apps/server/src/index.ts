@@ -2911,10 +2911,7 @@ function syncRunContractStats(run: RunState): void {
   run.stats.maxPartySizeReached = Math.max(run.stats.maxPartySizeReached ?? 0, party.length);
   if (run.stats.rainbowContractBroken === undefined) run.stats.rainbowContractBroken = false;
   if (run.stats.dragonFlightContractBroken === undefined) run.stats.dragonFlightContractBroken = false;
-  if (run.stats.pureDragonContractBroken === undefined) run.stats.pureDragonContractBroken = false;
   if (run.stats.mineralContractBroken === undefined) run.stats.mineralContractBroken = false;
-  if (run.stats.pureSteelContractBroken === undefined) run.stats.pureSteelContractBroken = false;
-  if (run.stats.pureRockContractBroken === undefined) run.stats.pureRockContractBroken = false;
 
   let maxBst = run.stats.maxMonBstUsed ?? 0;
   const seenTypes = new Set<string>();
@@ -2944,19 +2941,10 @@ function syncRunContractStats(run: RunState): void {
     if (!lineageTypes.has('Dragon') && !lineageTypes.has('Flying')) {
       run.stats.dragonFlightContractBroken = true;
     }
-    if (!lineageTypes.has('Dragon')) {
-      run.stats.pureDragonContractBroken = true;
-    }
 
     // Steven: full-run Steel / Rock / Ground lineage
     if (!lineageTypes.has('Steel') && !lineageTypes.has('Rock') && !lineageTypes.has('Ground')) {
       run.stats.mineralContractBroken = true;
-    }
-    if (!lineageTypes.has('Steel')) {
-      run.stats.pureSteelContractBroken = true;
-    }
-    if (!lineageTypes.has('Rock')) {
-      run.stats.pureRockContractBroken = true;
     }
   }
 
