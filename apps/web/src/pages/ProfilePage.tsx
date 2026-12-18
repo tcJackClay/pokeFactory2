@@ -42,7 +42,6 @@ import {
   Medal,
   Palette,
   Pencil,
-  RefreshCw,
   Share2,
   Smartphone,
   Sparkles,
@@ -315,7 +314,7 @@ export function ProfilePage({
 
   useEffect(() => {
     void fetchBoards();
-  }, [fetchBoards, profile?.hallOfFameCount, profile?.updatedAt]);
+  }, [fetchBoards, boardTab, profile?.hallOfFameCount, profile?.updatedAt]);
 
   const notifyRestored = useCallback(
     (nextProfile: PlayerProfile) => {
@@ -1390,22 +1389,10 @@ export function ProfilePage({
 
       {/* Overhauled Leaderboards Section */}
       <section className="wf-panel p-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="flex items-center gap-1.5 text-xs font-black text-[#e0760c]">
-            <Medal className="h-4 w-4" />
-            排行榜
-          </h3>
-          <button
-            type="button"
-            aria-label="刷新榜单"
-            title="刷新榜单"
-            disabled={refreshingBoards}
-            onClick={() => void fetchBoards()}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] transition hover:text-[var(--wf-ink)] disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshingBoards ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
+        <h3 className="flex items-center gap-1.5 text-xs font-black text-[#e0760c]">
+          <Medal className="h-4 w-4" />
+          排行榜
+        </h3>
 
         {/* Primary Board Switch: Mine / Champion Streak / Hall of Fame / Score */}
         <WfSegment
