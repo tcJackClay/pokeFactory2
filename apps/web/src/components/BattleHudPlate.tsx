@@ -25,8 +25,10 @@ interface BattleHudPlateProps {
   mon: BattleActiveMonView;
   side: 'enemy' | 'player';
   compact?: boolean;
+  doublesSlim?: boolean;
   isTarget?: boolean;
   isControlling?: boolean;
+  isReady?: boolean;
   remainingText?: string;
   onClick?: () => void;
 }
@@ -40,8 +42,10 @@ export function BattleHudPlate({
   mon,
   side,
   compact = false,
+  doublesSlim = false,
   isTarget = false,
   isControlling = false,
+  isReady = false,
   remainingText,
   onClick,
 }: BattleHudPlateProps) {
@@ -70,16 +74,22 @@ export function BattleHudPlate({
   const expPct = Math.max(0, Math.min(100, ((mon.exp - mon.prevLevelExp) / span) * 100));
 
   const borderCls = isTarget
-    ? 'border-amber-400/80 ring-1 ring-amber-400/40'
+    ? 'border-amber-400 ring-1 ring-amber-400/70'
     : isControlling
-      ? 'border-emerald-400/40'
-      : 'border-white/12';
+      ? 'border-[#1fc3b3] ring-1 ring-[#1fc3b3]/60'
+      : isReady
+        ? 'border-emerald-400/55'
+        : 'border-white/12';
+
+  const visibleBoostLimit = doublesSlim ? 2 : 3;
 
   return (
     <div
       onClick={onClick}
-      className={`relative select-none overflow-hidden rounded-lg border bg-[#0d121d]/76 px-2 py-1 backdrop-blur-[3px] shadow-sm transition ${borderCls} ${
-        side === 'enemy' ? 'pl-2.5' : 'pr-2.5'
+      className={`relative select-none overflow-hidden rounded-lg border bg-[#0d121d]/76 backdrop-blur-[3px] shadow-sm transition ${
+        doublesSlim ? 'px-1.5 py-1' : 'px-2 py-1'
+      } ${borderCls} ${
+        side === 'enemy' ? (doublesSlim ? 'pl-2' : 'pl-2.5') : doublesSlim ? 'pr-2' : 'pr-2.5'
       } ${mon.fainted ? 'opacity-50' : ''} ${onClick ? 'cursor-pointer' : ''}`}
     >
       {/* Slim 2px Side Accent Bar */}
@@ -128,9 +138,26 @@ export function BattleHudPlate({
             </span>
           )}
         </div>
-        <span className="font-pixel-num shrink-0 text-[9.5px] font-bold text-slate-300">
-          Lv.{mon.level}
-        </span>
+        <div className="flex shrink-0 items-center gap-1">
+          {doublesSlim && side === 'player' && isControlling && (
+            <span className="rounded bg-[#1fc3b3] px-1 py-[1px] text-[7.5px] font-black text-slate-950">
+              操作中
+            </span>
+          )}
+          {doublesSlim && side === 'player' && !isControlling && isReady && (
+            <span className="rounded bg-emerald-500/85 px-1 py-[1px] text-[7.5px] font-black text-slate-950">
+              ✓就绪
+            </span>
+          )}
+          {doublesSlim && isTarget && (
+            <span className="rounded bg-amber-400 px-1 py-[1px] text-[7.5px] font-black text-slate-950">
+              目标
+            </span>
+          )}
+          <span className="font-pixel-num shrink-0 text-[9.5px] font-bold text-slate-300">
+            Lv.{mon.level}
+          </span>
+        </div>
       </div>
 
       {/* Slim HP Bar */}
@@ -150,8 +177,8 @@ export function BattleHudPlate({
         </div>
       </div>
 
-      {/* Player Only: Compact HP Numbers + Held Item + 2.5px EXP Track */}
-      {side === 'player' && (
+      {/* Player Only: Compact HP Numbers + Held Item + EXP Track (Omitted in doublesSlim) */}
+      {side === 'player' && !doublesSlim && (
         <>
           <div className="mt-0.5 flex items-center justify-between gap-1 text-[8.5px] font-semibold leading-none text-slate-300">
             <span className="font-pixel-num">
@@ -175,27 +202,35 @@ export function BattleHudPlate({
           </div>
         </>
       )}
+      {side === 'player' && doublesSlim && (
+        <div className="mt-0.5 flex items-center justify-between gap-1 text-[8px] font-semibold leading-none text-slate-300">
+          <span className="font-pixel-num">
+            {mon.hp}/{mon.maxHp}
+          </span>
+          {remainingText && <span className="shrink-0 text-slate-400">{remainingText}</span>}
+        </div>
+      )}
 
       {/* Enemy Only: Optional Target Tag / Held Item (NO type icons, NO HP numbers, NO EXP bar) */}
-      {side === 'enemy' && (isTarget || mon.item || remainingText) && (
+      {side === 'enemy' && (isTarget || (!doublesSlim && (mon.item || remainingText))) && (
         <div className="mt-0.5 flex items-center justify-end gap-1 text-[7.5px] font-semibold leading-none text-slate-300">
-          {isTarget && (
+          {isTarget && !doublesSlim && (
             <span className="rounded bg-amber-400 px-1 py-[1px] font-black text-slate-950">目标</span>
           )}
-          {mon.item && (
+          {!doublesSlim && mon.item && (
             <span className="flex min-w-0 items-center gap-0.5 truncate rounded bg-white/10 px-1 py-[1px] text-slate-200">
               <ItemSprite itemKey={mon.itemId || mon.item} className="h-3.5 w-3.5" />
               <span className="max-w-[44px] truncate">{mon.item}</span>
             </span>
           )}
-          {remainingText && <span className="shrink-0 text-slate-400">{remainingText}</span>}
+          {!doublesSlim && remainingText && <span className="shrink-0 text-slate-400">{remainingText}</span>}
         </div>
       )}
 
-      {/* Compact Stat Boost Pills (capped at 3 + overflow badge to prevent sprite overlap) */}
+      {/* Compact Stat Boost Pills (capped at 2 in doublesSlim / 3 in singles + overflow badge) */}
       {boosts.length > 0 && (
         <div className="mt-0.5 flex flex-wrap gap-0.5">
-          {boosts.slice(0, 3).map((b) => (
+          {boosts.slice(0, visibleBoostLimit).map((b) => (
             <span
               key={b.key}
               className={`font-pixel-num rounded px-1 py-[1px] text-[7.5px] font-bold leading-none ${
@@ -205,9 +240,9 @@ export function BattleHudPlate({
               {b.label}
             </span>
           ))}
-          {boosts.length > 3 && (
+          {boosts.length > visibleBoostLimit && (
             <span className="font-pixel-num rounded bg-white/15 px-1 py-[1px] text-[7.5px] font-bold leading-none text-slate-200">
-              +{boosts.length - 3}
+              +{boosts.length - visibleBoostLimit}
             </span>
           )}
         </div>

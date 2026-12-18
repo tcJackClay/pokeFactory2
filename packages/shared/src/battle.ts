@@ -48,6 +48,7 @@ export interface RogueMoveSlot {
   name: string;
   type: string;
   category: 'Physical' | 'Special' | 'Status';
+  target?: string;
   basePower: number;
   accuracy: number | true;
   pp: number;
@@ -94,6 +95,7 @@ export interface RogueMonInstance {
 export interface BattleGimmickState {
   enabledInBattle: BattleGimmickId[];
   canMega: boolean;
+  isUltraBurst?: boolean;
   canZMove: boolean;
   zMoveNames?: Array<string | null>;
   canDynamax: boolean;
@@ -183,6 +185,7 @@ export interface BattleMoveChoice {
   name: string;
   type: string;
   category: 'Physical' | 'Special' | 'Status';
+  target?: string;
   basePower: number;
   accuracy: number | true;
   shortDesc: string;
@@ -227,6 +230,7 @@ export interface BattleSnapshot {
   forceSwitch: boolean;
   trapped?: boolean;
   pendingSwitchUids?: string[];
+  pendingDoublesChoices?: Array<{ slot: number; label: string }>;
   canCatch: boolean;
   canRun: boolean;
   weather: string;
@@ -261,6 +265,7 @@ export type BattlePlayerAction =
   | { type: 'switch'; partySlot: number }
   | { type: 'ball'; ballId: PokeballId }
   | { type: 'heal'; itemId: BagHealItemId; partySlot?: number; moveSlot?: number }
+  | { type: 'undo' }
   | { type: 'run' };
 
 export interface BattleReportRequest {

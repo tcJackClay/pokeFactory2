@@ -30,7 +30,7 @@ import type {
   RoomType,
   RunBag,
 } from '@rogue/shared';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, Undo2 } from 'lucide-react';
 import { BagItemButton } from './BagItemButton';
 import { BattleCanvasVfx, type CanvasVfxEvent } from './BattleCanvasVfx';
 import { BattleFieldHazards } from './BattleFieldHazards';
@@ -106,6 +106,100 @@ const TYPE_ACCENT_HEX: Record<string, string> = {
 
 type ActionTab = 'moves' | 'bag' | 'party';
 type InfoPanelTab = 'log' | 'field' | 'boosts';
+type MoveTargetScope =
+  | 'foe_or_ally'
+  | 'foe_only'
+  | 'ally_only'
+  | 'ally_or_self'
+  | 'spread_foes'
+  | 'spread_all'
+  | 'self_or_auto';
+
+function classifyMoveTarget(target?: string): MoveTargetScope {
+  switch (target) {
+    case 'normal':
+    case 'any':
+      return 'foe_or_ally';
+    case 'adjacentFoe':
+    case 'scripted':
+      return 'foe_only';
+    case 'adjacentAlly':
+      return 'ally_only';
+    case 'adjacentAllyOrSelf':
+      return 'ally_or_self';
+    case 'allAdjacentFoes':
+    case 'foeSide':
+    case 'randomNormal':
+      return 'spread_foes';
+    case 'allAdjacent':
+    case 'all':
+      return 'spread_all';
+    default:
+      return 'self_or_auto';
+  }
+}
+
+function getDoublesMoveScopeTag(scope: MoveTargetScope): { label: string; cls: string } | null {
+  switch (scope) {
+    case 'spread_foes':
+      return { label: '群攻', cls: 'bg-[#0284c7]/15 text-[#0284c7]' };
+    case 'spread_all':
+      return { label: '含队友', cls: 'bg-[#f59e0b]/15 text-[#d97706]' };
+    case 'ally_only':
+      return { label: '队友', cls: 'bg-[#1fc3b3]/15 text-[#14998c]' };
+    case 'ally_or_self':
+      return { label: '我方', cls: 'bg-[#1fc3b3]/15 text-[#14998c]' };
+    default:
+      return null;
+  }
+}
+
+function resolveTargetForMove(
+  move: BattleMoveChoice | null | undefined,
+  preferredTargetSlot: number,
+  snapshot: BattleSnapshot
+): number {
+  const activeSlot = snapshot.activeControlSlot;
+  const allyIdx = activeSlot === 0 ? 1 : 0;
+  const selfSlot = -(activeSlot + 1);
+  const allySlot = -(allyIdx + 1);
+  const allyMon = snapshot.playerActives[allyIdx];
+  const allyAlive = Boolean(allyMon && !allyMon.fainted);
+  const firstAliveFoeIdx = snapshot.enemyActives.findIndex((e) => e && !e.fainted);
+  const firstFoeSlot = firstAliveFoeIdx >= 0 ? firstAliveFoeIdx + 1 : 1;
+
+  if (!move) {
+    if (preferredTargetSlot < 0) {
+      return preferredTargetSlot === allySlot && allyAlive ? allySlot : firstFoeSlot;
+    }
+    const prefFoe = snapshot.enemyActives[preferredTargetSlot - 1];
+    return prefFoe && !prefFoe.fainted ? preferredTargetSlot : firstFoeSlot;
+  }
+
+  const scope = classifyMoveTarget(move.target);
+  if (scope === 'ally_only') {
+    return allyAlive ? allySlot : selfSlot;
+  }
+  if (scope === 'ally_or_self') {
+    return preferredTargetSlot === allySlot && allyAlive ? allySlot : selfSlot;
+  }
+  if (scope === 'foe_or_ally') {
+    if (preferredTargetSlot === allySlot && allyAlive) return allySlot;
+    if (preferredTargetSlot > 0) {
+      const prefFoe = snapshot.enemyActives[preferredTargetSlot - 1];
+      if (prefFoe && !prefFoe.fainted) return preferredTargetSlot;
+    }
+    return firstFoeSlot;
+  }
+  if (scope === 'foe_only') {
+    if (preferredTargetSlot > 0) {
+      const prefFoe = snapshot.enemyActives[preferredTargetSlot - 1];
+      if (prefFoe && !prefFoe.fainted) return preferredTargetSlot;
+    }
+    return firstFoeSlot;
+  }
+  return firstFoeSlot;
+}
 
 interface FloatingDelta {
   key: number;
@@ -153,7 +247,7 @@ export function BattleArena({
   const isRentalSim = Boolean(isRentalSimProp ?? roomType === 'BATTLE_SIM');
   const logEndRef = useRef<HTMLDivElement | null>(null);
   const [bag, setBag] = useState<RunBag>(() => structuredClone(initialBag));
-  const [targetEnemySlot, setTargetEnemySlot] = useState(1);
+  const [selectedTargetSlot, setSelectedTargetSlot] = useState(1);
   const [actionTab, setActionTab] = useState<ActionTab>('moves');
   const [infoTab, setInfoTab] = useState<InfoPanelTab>('log');
   const [selectedMoveSlot, setSelectedMoveSlot] = useState<number | null>(null);
@@ -670,14 +764,39 @@ export function BattleArena({
   // Auto-switch doubles target slot if the currently targeted enemy fainted
   useEffect(() => {
     if (!snapshot.doubles) return;
-    const currentTarget = snapshot.enemyActives[targetEnemySlot - 1];
+    if (selectedTargetSlot < 0) {
+      const allyIdx = snapshot.activeControlSlot === 0 ? 1 : 0;
+      const expectedAllySlot = -(allyIdx + 1);
+      const allyMon = snapshot.playerActives[allyIdx];
+      const selfSlot = -(snapshot.activeControlSlot + 1);
+      const allyOk = selectedTargetSlot === expectedAllySlot && allyMon && !allyMon.fainted;
+      const selfOk = selectedTargetSlot === selfSlot;
+      if (allyOk || selfOk) return;
+      const firstAliveIdx = snapshot.enemyActives.findIndex((e) => !e.fainted);
+      setSelectedTargetSlot(firstAliveIdx >= 0 ? firstAliveIdx + 1 : 1);
+      return;
+    }
+    const currentTarget = snapshot.enemyActives[selectedTargetSlot - 1];
     if (!currentTarget || currentTarget.fainted) {
       const firstAliveIdx = snapshot.enemyActives.findIndex((e) => !e.fainted);
-      if (firstAliveIdx >= 0 && firstAliveIdx + 1 !== targetEnemySlot) {
-        setTargetEnemySlot(firstAliveIdx + 1);
+      if (firstAliveIdx >= 0 && firstAliveIdx + 1 !== selectedTargetSlot) {
+        setSelectedTargetSlot(firstAliveIdx + 1);
       }
     }
-  }, [snapshot.doubles, snapshot.enemyActives, targetEnemySlot]);
+  }, [snapshot.doubles, snapshot.activeControlSlot, snapshot.enemyActives, snapshot.playerActives, selectedTargetSlot]);
+
+  // Reset ally target selection to living enemy whenever active control slot or turn advances
+  useEffect(() => {
+    if (!snapshot.doubles) return;
+    setSelectedTargetSlot((prev) => {
+      if (prev > 0) {
+        const cur = snapshot.enemyActives[prev - 1];
+        if (cur && !cur.fainted) return prev;
+      }
+      const firstAliveIdx = snapshot.enemyActives.findIndex((e) => !e.fainted);
+      return firstAliveIdx >= 0 ? firstAliveIdx + 1 : 1;
+    });
+  }, [snapshot.doubles, snapshot.activeControlSlot, snapshot.turn]);
 
   return (
     <TacticalSceneShell
@@ -688,7 +807,7 @@ export function BattleArena({
           biomeId={biome.id}
           weather={snapshot.weather}
           terrain={snapshot.terrain}
-          stageClassName={`${snapshot.doubles ? '!h-[clamp(212px,32dvh,248px)] ' : ''}${
+          stageClassName={`${snapshot.doubles ? '!h-[clamp(232px,34dvh,272px)] ' : ''}${
             stageShake === 'heavy'
               ? 'animate-screen-shake-heavy'
               : stageShake === 'sm'
@@ -761,12 +880,8 @@ export function BattleArena({
         )}
 
         {/* Open Angled Battle Arena (Viewport-Safe Anchored HUD & Centered Framing) */}
-        <div
-          className={`relative z-10 flex-1 ${
-            snapshot.doubles ? 'flex flex-col justify-between px-2.5 pb-1.5 pt-7' : ''
-          }`}
-        >
-          {/* Enemy Row: Anchored Top-Left HUD + Upper-Right Sprite & Platform */}
+        <div className="relative z-10 flex-1">
+          {/* Enemy Row: Anchored Top-Left HUD + Upper-Right Sprite & Platform (Singles) or Angled 2v2 Stage (Doubles) */}
           {!snapshot.doubles ? (
             (() => {
               const enemy = snapshot.enemyActives[0];
@@ -856,67 +971,152 @@ export function BattleArena({
               );
             })()
           ) : (
-            <div className="grid grid-cols-2 gap-1 px-0.5">
-              {snapshot.enemyActives.map((enemy, idx) => {
-                const slotNum = idx + 1;
-                const isTarget = targetEnemySlot === slotNum;
-                const delta = enemyDeltas[idx];
-                const isHit = enemyHitSlots.includes(idx);
-                const showBurst = hitBurst?.side === 'enemy' && hitBurst.slot === idx;
-                return (
-                  <div
-                    key={enemy.uid + idx}
-                    onClick={() => !enemy.fainted && setTargetEnemySlot(slotNum)}
-                    className="flex cursor-pointer flex-col gap-0.5"
-                  >
-                    <BattleHudPlate mon={enemy} side="enemy" compact isTarget={isTarget} />
-                    <div className="relative mx-auto flex h-12 w-20 items-end justify-center">
-                      {showBurst && (
-                        <span
-                          key={`burst-${hitBurst.key}`}
-                          className="animate-hit-burst pointer-events-none absolute inset-0 z-20 rounded-full"
-                          style={{
-                            background: `radial-gradient(circle, #ffffff 0%, ${hitBurst.color} 45%, transparent 72%)`,
-                          }}
+            (() => {
+              const previewMove =
+                selectedMoveSlot != null && snapshot.outcome === 'ONGOING' && !snapshot.forceSwitch && actionTab === 'moves'
+                  ? (snapshot.availableMoves.find((m) => m.slotIndex === selectedMoveSlot) ?? null)
+                  : null;
+              const previewScope = previewMove ? classifyMoveTarget(previewMove.target) : null;
+              const resolvedTarget = resolveTargetForMove(previewMove, selectedTargetSlot, snapshot);
+              const isEnemyTargeted = (idx: number) => {
+                const foe = snapshot.enemyActives[idx];
+                if (!foe || foe.fainted) return false;
+                if (previewScope === 'spread_foes' || previewScope === 'spread_all') return true;
+                if (previewScope === 'self_or_auto' || previewScope === 'ally_only' || previewScope === 'ally_or_self') {
+                  return false;
+                }
+                return resolvedTarget === idx + 1;
+              };
+
+              return (
+                <>
+                  {/* Top Doubles Enemy HUD Row */}
+                  <div className="absolute inset-x-2 top-8 z-20 grid grid-cols-2 gap-1.5">
+                    {snapshot.enemyActives.map((enemy, idx) => {
+                      const slotNum = idx + 1;
+                      return (
+                        <BattleHudPlate
+                          key={`enemy-hud-${enemy.uid}-${idx}`}
+                          mon={enemy}
+                          side="enemy"
+                          doublesSlim
+                          isTarget={isEnemyTargeted(idx)}
+                          onClick={() => !enemy.fainted && setSelectedTargetSlot(slotNum)}
                         />
-                      )}
-                      {delta && (
-                        <div
-                          key={`delta-${delta.key}`}
-                          className="animate-float-pop pointer-events-none absolute -top-3 z-30 flex flex-col items-center gap-0.5"
-                        >
-                          {delta.callout && (
-                            <span className="whitespace-nowrap rounded bg-amber-400 px-1 py-0.2 text-[8.5px] font-black text-slate-950 shadow">
-                              {delta.callout}
-                            </span>
-                          )}
-                          <span className="rounded-full bg-rose-600/95 px-1.5 py-0.5 text-[10px] font-black text-white shadow">
-                            {delta.text}
-                          </span>
-                        </div>
-                      )}
-                      <div
-                        className={`relative z-10 ${
-                          isHit
-                            ? 'animate-hit-shake'
-                            : enemyLunge
-                              ? 'animate-enemy-lunge'
-                              : 'animate-sprite-idle'
+                      );
+                    })}
+                  </div>
+
+                  {/* Staggered Upper-Right 2v2 Enemy Platforms & Sprites */}
+                  {snapshot.enemyActives.map((enemy, idx) => {
+                    const slotNum = idx + 1;
+                    const targeted = isEnemyTargeted(idx);
+                    const delta = enemyDeltas[idx];
+                    const isHit = enemyHitSlots.includes(idx);
+                    const showBurst = hitBurst?.side === 'enemy' && hitBurst.slot === idx;
+                    const posCls =
+                      idx === 0
+                        ? 'right-[31%] top-[68px] z-10 h-[74px] w-[104px]'
+                        : 'right-2 top-[84px] z-[12] h-[78px] w-[108px]';
+                    const spriteSizeCls = idx === 0 ? 'h-16 w-16' : 'h-[68px] w-[68px]';
+                    return (
+                      <button
+                        key={`enemy-sprite-${enemy.uid}-${idx}`}
+                        type="button"
+                        disabled={enemy.fainted}
+                        aria-label={`选择敌方${slotNum}号位 ${getSpeciesZh(enemy.speciesId, enemy.name)}`}
+                        onClick={() => !enemy.fainted && setSelectedTargetSlot(slotNum)}
+                        className={`absolute flex cursor-pointer items-end justify-center bg-transparent p-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80 ${posCls} ${
+                          enemy.fainted ? 'pointer-events-none opacity-35 grayscale' : ''
                         }`}
                       >
-                        <PokemonSprite
-                          speciesId={enemy.speciesId}
-                          dexNum={enemy.dexNum}
-                          shiny={enemy.shiny}
-                          variant="sky-gen9"
-                          className="h-12 w-12 object-contain"
+                        <img
+                          src={biome.enemyBaseImage}
+                          alt=""
+                          className={`pixelated pointer-events-none absolute -bottom-1 h-9 w-28 object-contain ${
+                            targeted ? 'drop-shadow-[0_0_8px_rgba(251,191,36,0.75)]' : ''
+                          }`}
                         />
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                        {idx === 0 && (
+                          <BattleFieldHazards
+                            side="enemy"
+                            sideEffects={snapshot.enemySideEffects}
+                            hazardLabels={snapshot.enemyHazards}
+                          />
+                        )}
+                        {targeted && (
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute bottom-0.5 h-4 w-16 rounded-[100%] border-2 border-amber-400/90 shadow-[0_0_10px_rgba(251,191,36,0.7)]"
+                          />
+                        )}
+                        {showBurst && (
+                          <span
+                            key={`burst-${hitBurst.key}`}
+                            className={`pointer-events-none absolute inset-1 z-20 rounded-full ${
+                              hitBurst.category === 'Physical'
+                                ? 'animate-slash-arc'
+                                : hitBurst.category === 'Special'
+                                  ? 'animate-beam-fly'
+                                  : 'animate-hit-burst'
+                            }`}
+                            style={{
+                              background:
+                                hitBurst.category === 'Physical'
+                                  ? `linear-gradient(135deg, transparent 35%, #ffffff 50%, ${hitBurst.color} 60%, transparent 72%)`
+                                  : `radial-gradient(circle, #ffffff 0%, ${hitBurst.color} 45%, transparent 72%)`,
+                            }}
+                          />
+                        )}
+                        {thrownBall && !enemy.fainted && (
+                          <div
+                            key={`ball-${thrownBall.key}`}
+                            className="animate-ball-throw pointer-events-none absolute bottom-3 z-30 flex items-center justify-center"
+                          >
+                            <ItemSprite
+                              itemKey={thrownBall.ballId}
+                              className="h-7 w-7 drop-shadow-[0_4px_6px_rgba(0,0,0,0.65)]"
+                            />
+                          </div>
+                        )}
+                        {delta && (
+                          <div
+                            key={`delta-${delta.key}`}
+                            className="animate-float-pop pointer-events-none absolute -top-2 z-30 flex flex-col items-center gap-0.5"
+                          >
+                            {delta.callout && (
+                              <span className="whitespace-nowrap rounded bg-amber-400 px-1 py-0.2 text-[8.5px] font-black text-slate-950 shadow">
+                                {delta.callout}
+                              </span>
+                            )}
+                            <span className="rounded-full bg-rose-600/95 px-1.5 py-0.5 text-[10px] font-black text-white shadow">
+                              {delta.text}
+                            </span>
+                          </div>
+                        )}
+                        <div
+                          className={`relative z-10 mb-0.5 ${
+                            isHit
+                              ? 'animate-hit-shake'
+                              : enemyLunge
+                                ? 'animate-enemy-lunge'
+                                : 'animate-sprite-idle'
+                          }`}
+                        >
+                          <PokemonSprite
+                            speciesId={enemy.speciesId}
+                            dexNum={enemy.dexNum}
+                            shiny={enemy.shiny}
+                            variant="sky-gen9"
+                            className={`${spriteSizeCls} object-contain`}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </>
+              );
+            })()
           )}
 
           {/* Player Row: Angled Platform & Large Back-Sprite Bottom-Left + HUD Bottom-Right */}
@@ -996,68 +1196,175 @@ export function BattleArena({
               );
             })()
           ) : (
-            <div className="grid grid-cols-2 gap-1 px-0.5">
-              {snapshot.playerActives.map((mon, idx) => {
-                const isControlling = snapshot.activeControlSlot === idx && snapshot.outcome === 'ONGOING';
-                const delta = playerDeltas[idx];
-                const isHit = playerHitSlots.includes(idx);
-                const showBurst = hitBurst?.side === 'player' && hitBurst.slot === idx;
-                return (
-                  <div key={mon.uid + idx} className="flex flex-col gap-0.5">
-                    <div className="relative mx-auto flex h-12 w-20 items-end justify-center">
-                      {showBurst && (
-                        <span
-                          key={`burst-${hitBurst.key}`}
-                          className={`pointer-events-none absolute inset-0 z-20 rounded-full ${
-                            hitBurst.category === 'Status' ? 'animate-status-aura' : 'animate-hit-burst'
+            (() => {
+              const previewMove =
+                selectedMoveSlot != null && snapshot.outcome === 'ONGOING' && !snapshot.forceSwitch && actionTab === 'moves'
+                  ? (snapshot.availableMoves.find((m) => m.slotIndex === selectedMoveSlot) ?? null)
+                  : null;
+              const previewScope = previewMove ? classifyMoveTarget(previewMove.target) : null;
+              const resolvedTarget = resolveTargetForMove(previewMove, selectedTargetSlot, snapshot);
+              const queuedSet = new Set((snapshot.pendingDoublesChoices ?? []).map((c) => c.slot));
+              const isPlayerTargeted = (idx: number) => {
+                const pm = snapshot.playerActives[idx];
+                if (!pm || pm.fainted) return false;
+                if (previewScope === 'spread_all' && idx !== snapshot.activeControlSlot) return true;
+                if (
+                  (previewScope === 'ally_only' || previewScope === 'ally_or_self' || previewScope === 'foe_or_ally') &&
+                  resolvedTarget === -(idx + 1)
+                ) {
+                  return true;
+                }
+                if (!previewMove && selectedTargetSlot === -(idx + 1)) return true;
+                return false;
+              };
+
+              return (
+                <>
+                  {/* Staggered Lower-Left 2v2 Player Platforms & Large Back-Sprites */}
+                  {snapshot.playerActives.map((mon, idx) => {
+                    const isControlling = snapshot.activeControlSlot === idx && snapshot.outcome === 'ONGOING';
+                    const isAllyTapAllowed = idx !== snapshot.activeControlSlot && !mon.fainted;
+                    const targeted = isPlayerTargeted(idx);
+                    const delta = playerDeltas[idx];
+                    const isHit = playerHitSlots.includes(idx);
+                    const showBurst = hitBurst?.side === 'player' && hitBurst.slot === idx;
+                    const posCls =
+                      idx === 0
+                        ? 'left-2 bottom-[46px] z-[15] h-[84px] w-[112px]'
+                        : 'left-[30%] bottom-[58px] z-[13] h-[80px] w-[108px]';
+                    const spriteSizeCls = idx === 0 ? 'h-[76px] w-[76px]' : 'h-[72px] w-[72px]';
+                    const inner = (
+                      <>
+                        <img
+                          src={biome.playerBaseImage}
+                          alt=""
+                          className={`pixelated pointer-events-none absolute -bottom-1.5 h-9 w-32 object-contain ${
+                            isControlling
+                              ? 'drop-shadow-[0_0_8px_rgba(31,195,179,0.65)]'
+                              : targeted
+                                ? 'drop-shadow-[0_0_8px_rgba(251,191,36,0.75)]'
+                                : ''
                           }`}
-                          style={{
-                            background: `radial-gradient(circle, #ffffff 0%, ${hitBurst.color} 45%, transparent 72%)`,
-                          }}
                         />
-                      )}
-                      {delta && (
-                        <div
-                          key={`delta-${delta.key}`}
-                          className="animate-float-pop pointer-events-none absolute -top-3 z-30 flex flex-col items-center gap-0.5"
-                        >
-                          {delta.callout && (
-                            <span className="whitespace-nowrap rounded bg-amber-400 px-1 py-0.2 text-[8.5px] font-black text-slate-950 shadow">
-                              {delta.callout}
-                            </span>
-                          )}
+                        {idx === 0 && (
+                          <BattleFieldHazards
+                            side="player"
+                            sideEffects={snapshot.playerSideEffects}
+                            hazardLabels={snapshot.playerHazards}
+                          />
+                        )}
+                        {isControlling && (
                           <span
-                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-black text-white shadow ${
-                              delta.positive ? 'bg-emerald-500/95' : 'bg-rose-600/95'
+                            aria-hidden="true"
+                            className="pointer-events-none absolute bottom-0 h-4 w-20 rounded-[100%] border-2 border-[#1fc3b3]/85 shadow-[0_0_10px_rgba(31,195,179,0.6)]"
+                          />
+                        )}
+                        {targeted && (
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute bottom-0 h-4 w-20 rounded-[100%] border-2 border-amber-400/90 shadow-[0_0_10px_rgba(251,191,36,0.7)]"
+                          />
+                        )}
+                        {showBurst && (
+                          <span
+                            key={`burst-${hitBurst.key}`}
+                            className={`pointer-events-none absolute inset-1 z-20 rounded-full ${
+                              hitBurst.category === 'Status' ? 'animate-status-aura' : 'animate-hit-burst'
                             }`}
+                            style={{
+                              background: `radial-gradient(circle, #ffffff 0%, ${hitBurst.color} 45%, transparent 72%)`,
+                            }}
+                          />
+                        )}
+                        {delta && (
+                          <div
+                            key={`delta-${delta.key}`}
+                            className="animate-float-pop pointer-events-none absolute -top-2 z-30 flex flex-col items-center gap-0.5"
                           >
-                            {delta.text}
-                          </span>
+                            {delta.callout && (
+                              <span className="whitespace-nowrap rounded bg-amber-400 px-1 py-0.2 text-[8.5px] font-black text-slate-950 shadow">
+                                {delta.callout}
+                              </span>
+                            )}
+                            <span
+                              className={`rounded-full px-1.5 py-0.5 text-[10px] font-black text-white shadow ${
+                                delta.positive ? 'bg-emerald-500/95' : 'bg-rose-600/95'
+                              }`}
+                            >
+                              {delta.text}
+                            </span>
+                          </div>
+                        )}
+                        <div
+                          className={`relative z-10 mb-0.5 transition-transform ${
+                            isControlling ? 'scale-105' : mon.fainted ? 'opacity-35 grayscale' : 'opacity-90'
+                          } ${
+                            playerAnim === 'lunge' && isControlling
+                              ? 'animate-lunge'
+                              : isHit
+                                ? 'animate-hit-shake'
+                                : 'animate-sprite-idle'
+                          }`}
+                        >
+                          <PokemonSprite
+                            speciesId={mon.speciesId}
+                            dexNum={mon.dexNum}
+                            shiny={mon.shiny}
+                            variant="sky-gen9-back"
+                            className={`${spriteSizeCls} object-contain`}
+                          />
                         </div>
-                      )}
-                      <div
-                        className={`relative z-10 ${
-                          playerAnim === 'lunge' && isControlling
-                            ? 'animate-lunge'
-                            : isHit
-                              ? 'animate-hit-shake'
-                              : 'animate-sprite-idle'
-                        }`}
+                      </>
+                    );
+
+                    return isAllyTapAllowed ? (
+                      <button
+                        key={`player-sprite-${mon.uid}-${idx}`}
+                        type="button"
+                        aria-label={`指向队友 ${getSpeciesZh(mon.speciesId, mon.name)}`}
+                        onClick={() => setSelectedTargetSlot(-(idx + 1))}
+                        className={`absolute flex cursor-pointer items-end justify-center bg-transparent p-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80 ${posCls}`}
                       >
-                        <PokemonSprite
-                          speciesId={mon.speciesId}
-                          dexNum={mon.dexNum}
-                          shiny={mon.shiny}
-                          variant="sky-gen9-back"
-                          className="h-12 w-12 object-contain"
-                        />
+                        {inner}
+                      </button>
+                    ) : (
+                      <div
+                        key={`player-sprite-${mon.uid}-${idx}`}
+                        className={`absolute flex items-end justify-center ${posCls}`}
+                      >
+                        {inner}
                       </div>
-                    </div>
-                    <BattleHudPlate mon={mon} side="player" compact isControlling={isControlling} />
+                    );
+                  })}
+
+                  {/* Bottom Doubles Player HUD Row */}
+                  <div className="absolute inset-x-2 bottom-1.5 z-20 grid grid-cols-2 gap-1.5">
+                    {snapshot.playerActives.map((mon, idx) => {
+                      const isControlling = snapshot.activeControlSlot === idx && snapshot.outcome === 'ONGOING';
+                      const isAllyTapAllowed = idx !== snapshot.activeControlSlot && !mon.fainted;
+                      return (
+                        <BattleHudPlate
+                          key={`player-hud-${mon.uid}-${idx}`}
+                          mon={mon}
+                          side="player"
+                          doublesSlim
+                          isControlling={isControlling}
+                          isReady={!isControlling && queuedSet.has(idx)}
+                          isTarget={isPlayerTargeted(idx)}
+                          onClick={
+                            isAllyTapAllowed
+                              ? () => setSelectedTargetSlot(-(idx + 1))
+                              : previewScope === 'ally_or_self' && isControlling
+                                ? () => setSelectedTargetSlot(-(idx + 1))
+                                : undefined
+                          }
+                        />
+                      );
+                    })}
                   </div>
-                );
-              })}
-            </div>
+                </>
+              );
+            })()
           )}
         </div>
 
@@ -1704,6 +2011,80 @@ export function BattleArena({
           })()
         ) : (
           <>
+            {snapshot.doubles && snapshot.outcome === 'ONGOING' && (() => {
+              const p0 = snapshot.playerActives[0];
+              const p1 = snapshot.playerActives[1];
+              const q0 = snapshot.pendingDoublesChoices?.find((c) => c.slot === 0);
+              const q1 = snapshot.pendingDoublesChoices?.find((c) => c.slot === 1);
+              const hasUndo = Boolean(snapshot.pendingDoublesChoices && snapshot.pendingDoublesChoices.length > 0);
+              return (
+                <div className="mb-1.5 flex items-center justify-between gap-1.5 rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2.5 py-1.5 text-[10.5px]">
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+                    {p0 && (!p0.fainted || snapshot.forceSwitch) && (
+                      <span
+                        className={`inline-flex min-w-0 items-center gap-1 truncate rounded-md px-1.5 py-0.5 font-black ${
+                          snapshot.activeControlSlot === 0
+                            ? 'bg-[#1fc3b3]/15 text-[#14998c] ring-1 ring-[#1fc3b3]/50'
+                            : q0
+                              ? 'bg-emerald-500/15 text-emerald-600'
+                              : 'text-[var(--wf-ink-muted)]'
+                        }`}
+                      >
+                        <span>①</span>
+                        <span className="truncate">{getSpeciesZh(p0.speciesId, p0.name)}</span>
+                        <span className="shrink-0 opacity-85">
+                          {q0
+                            ? `· ${q0.label}`
+                            : snapshot.activeControlSlot === 0
+                              ? snapshot.forceSwitch && p0.fainted
+                                ? '· 待替补'
+                                : '· 操作中'
+                              : ''}
+                        </span>
+                      </span>
+                    )}
+                    {p1 && (!p1.fainted || snapshot.forceSwitch) && (
+                      <span
+                        className={`inline-flex min-w-0 items-center gap-1 truncate rounded-md px-1.5 py-0.5 font-black ${
+                          snapshot.activeControlSlot === 1
+                            ? 'bg-[#1fc3b3]/15 text-[#14998c] ring-1 ring-[#1fc3b3]/50'
+                            : q1
+                              ? 'bg-emerald-500/15 text-emerald-600'
+                              : 'text-[var(--wf-ink-muted)]'
+                        }`}
+                      >
+                        <span>②</span>
+                        <span className="truncate">{getSpeciesZh(p1.speciesId, p1.name)}</span>
+                        <span className="shrink-0 opacity-85">
+                          {q1
+                            ? `· ${q1.label}`
+                            : snapshot.activeControlSlot === 1
+                              ? snapshot.forceSwitch && p1.fainted
+                                ? '· 待替补'
+                                : '· 操作中'
+                              : '· 待命'}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                  {hasUndo && (
+                    <button
+                      type="button"
+                      disabled={busyAnimating}
+                      onClick={() => {
+                        setSelectedMoveSlot(null);
+                        setArmedGimmick(null);
+                        dispatchAction({ type: 'undo' });
+                      }}
+                      className="wf-btn wf-btn-slate h-6 shrink-0 gap-1 !rounded-md px-2 text-[10px] font-black"
+                    >
+                      <Undo2 className="h-3 w-3" />
+                      重选①
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
             {effectiveTab === 'moves' && (() => {
               const gm = snapshot.gimmickState;
               const hasAnyGimmickBtn = Boolean(
@@ -1718,12 +2099,15 @@ export function BattleArena({
                 lastMoveTypeRef.current = move.type;
                 lastMoveCatRef.current = move.category;
                 const chosenGimmick = armedGimmick ?? undefined;
+                const resolvedTarget = snapshot.doubles
+                  ? resolveTargetForMove(move, selectedTargetSlot, snapshot)
+                  : undefined;
                 setSelectedMoveSlot(null);
                 setArmedGimmick(null);
                 dispatchAction({
                   type: 'move',
                   moveSlot: move.slotIndex,
-                  targetSlot: snapshot.doubles ? targetEnemySlot : undefined,
+                  targetSlot: resolvedTarget,
                   gimmick: chosenGimmick,
                 });
               };
@@ -1814,9 +2198,14 @@ export function BattleArena({
                       const maxPreviewName = armedGimmick === 'dynamax' ? gm?.maxMoveNames?.[move.slotIndex - 1] : null;
                       const displayMoveLabel = zPreviewName || maxPreviewName || getMoveZh(move.id, move.name);
                       const zBlocked = armedGimmick === 'zmove' && !zPreviewName;
+                      const moveScope = snapshot.doubles ? classifyMoveTarget(move.target) : null;
+                      const scopeTag = moveScope ? getDoublesMoveScopeTag(moveScope) : null;
+                      const moveTargetSlot = snapshot.doubles
+                        ? resolveTargetForMove(move, selectedTargetSlot, snapshot)
+                        : 1;
                       const moveEff =
-                        snapshot.doubles && move.effectivenessByTarget?.[targetEnemySlot] !== undefined
-                          ? move.effectivenessByTarget[targetEnemySlot]
+                        snapshot.doubles && move.effectivenessByTarget?.[moveTargetSlot] !== undefined
+                          ? move.effectivenessByTarget[moveTargetSlot]
                           : move.effectiveness;
                       const cancelLongPress = () => {
                         if (longPressTimerRef.current) {
@@ -1891,6 +2280,13 @@ export function BattleArena({
                               <span className="font-pixel-num whitespace-nowrap leading-none">
                                 {move.pp}/{move.maxPp}
                               </span>
+                              {scopeTag && (
+                                <span
+                                  className={`shrink-0 rounded px-1 py-[1px] text-[9px] font-black leading-none ${scopeTag.cls}`}
+                                >
+                                  {scopeTag.label}
+                                </span>
+                              )}
                             </div>
                           </div>
 
@@ -1909,14 +2305,23 @@ export function BattleArena({
                     })}
                   </div>
 
-                  {/* Dual-Theme Tactical Move Preview & Primary Confirm Bar (fixed height, zero layout shift) */}
+                  {/* Dual-Theme Tactical Move Preview & Primary Confirm Bar (with Doubles Thumb-Friendly Target Selector) */}
                   {activeSelectedMove ? (() => {
+                    const activeScope = snapshot.doubles ? classifyMoveTarget(activeSelectedMove.target) : null;
+                    const resolvedActiveTarget = snapshot.doubles
+                      ? resolveTargetForMove(activeSelectedMove, selectedTargetSlot, snapshot)
+                      : 1;
                     const activeEff =
-                      snapshot.doubles && activeSelectedMove.effectivenessByTarget?.[targetEnemySlot] !== undefined
-                        ? activeSelectedMove.effectivenessByTarget[targetEnemySlot]
+                      snapshot.doubles && activeSelectedMove.effectivenessByTarget?.[resolvedActiveTarget] !== undefined
+                        ? activeSelectedMove.effectivenessByTarget[resolvedActiveTarget]
                         : activeSelectedMove.effectiveness;
                     const activeZBlocked =
                       armedGimmick === 'zmove' && !gm?.zMoveNames?.[activeSelectedMove.slotIndex - 1];
+                    const allyIdx = snapshot.activeControlSlot === 0 ? 1 : 0;
+                    const allyMon = snapshot.playerActives[allyIdx];
+                    const allyAlive = Boolean(allyMon && !allyMon.fainted);
+                    const selfMon = snapshot.playerActives[snapshot.activeControlSlot];
+
                     return (
                     <div
                       className="wf-panel relative flex min-h-[58px] items-center justify-between gap-2.5 overflow-hidden !rounded-xl py-2 pl-3.5 pr-2.5"
@@ -1927,6 +2332,89 @@ export function BattleArena({
                         style={{ backgroundColor: TYPE_ACCENT_HEX[activeSelectedMove.type] ?? '#94a3b8' }}
                       />
                       <div className="flex min-w-0 flex-1 flex-col gap-1">
+                        {snapshot.doubles && activeScope && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className="text-[10px] font-black text-[var(--wf-ink-muted)]">目标</span>
+                            {(activeScope === 'foe_only' || activeScope === 'foe_or_ally') &&
+                              snapshot.enemyActives.map((foe, idx) => {
+                                if (!foe || foe.fainted) return null;
+                                const fSlot = idx + 1;
+                                const active = resolvedActiveTarget === fSlot;
+                                const foeEff = activeSelectedMove.effectivenessByTarget?.[fSlot];
+                                const foeEffHint =
+                                  foeEff === 0 ? ' 无效' : foeEff && foeEff >= 2 ? ` ×${foeEff}` : foeEff && foeEff < 1 ? ` ×${foeEff}` : '';
+                                return (
+                                  <button
+                                    key={`tgt-foe-${fSlot}`}
+                                    type="button"
+                                    onClick={() => setSelectedTargetSlot(fSlot)}
+                                    className={`inline-flex h-6 max-w-[120px] items-center gap-0.5 truncate rounded-md px-1.5 text-[10px] font-black transition ${
+                                      active
+                                        ? 'wf-keep-white bg-amber-500 text-white shadow-2xs'
+                                        : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)] hover:opacity-90'
+                                    }`}
+                                  >
+                                    <span className="truncate">
+                                      敌{fSlot} {getSpeciesZh(foe.speciesId, foe.name)}
+                                    </span>
+                                    {foeEffHint && (
+                                      <span className="font-pixel-num shrink-0 opacity-90">{foeEffHint}</span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            {(activeScope === 'foe_or_ally' || activeScope === 'ally_only' || activeScope === 'ally_or_self') &&
+                              allyAlive &&
+                              allyMon && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedTargetSlot(-(allyIdx + 1))}
+                                  className={`inline-flex h-6 max-w-[120px] items-center gap-0.5 truncate rounded-md px-1.5 text-[10px] font-black transition ${
+                                    resolvedActiveTarget === -(allyIdx + 1)
+                                      ? 'wf-keep-white bg-[#1fc3b3] text-white shadow-2xs'
+                                      : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)] hover:opacity-90'
+                                  }`}
+                                >
+                                  <span className="truncate">
+                                    队友 {getSpeciesZh(allyMon.speciesId, allyMon.name)}
+                                  </span>
+                                  {activeSelectedMove.effectivenessByTarget?.[-(allyIdx + 1)] !== undefined && (
+                                    <span className="font-pixel-num shrink-0 opacity-90">
+                                      ×{activeSelectedMove.effectivenessByTarget[-(allyIdx + 1)]}
+                                    </span>
+                                  )}
+                                </button>
+                              )}
+                            {activeScope === 'ally_or_self' && selfMon && (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedTargetSlot(-(snapshot.activeControlSlot + 1))}
+                                className={`inline-flex h-6 items-center truncate rounded-md px-1.5 text-[10px] font-black transition ${
+                                  resolvedActiveTarget === -(snapshot.activeControlSlot + 1)
+                                    ? 'wf-keep-white bg-[#1fc3b3] text-white shadow-2xs'
+                                    : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)] hover:opacity-90'
+                                }`}
+                              >
+                                自身
+                              </button>
+                            )}
+                            {activeScope === 'spread_foes' && (
+                              <span className="rounded-md bg-[#0284c7]/15 px-1.5 py-0.5 text-[10px] font-black text-[#0284c7]">
+                                全体敌方
+                              </span>
+                            )}
+                            {activeScope === 'spread_all' && (
+                              <span className="rounded-md bg-[#f59e0b]/15 px-1.5 py-0.5 text-[10px] font-black text-[#d97706]">
+                                ⚠ 全场含队友
+                              </span>
+                            )}
+                            {activeScope === 'self_or_auto' && (
+                              <span className="rounded-md bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[10px] font-black text-[#14998c]">
+                                自身 / 我方
+                              </span>
+                            )}
+                          </div>
+                        )}
                         <div className="flex flex-wrap items-center gap-1.5">
                           <TypeBadge type={activeSelectedMove.type} size="xs" />
                           <SkyCategoryBadge category={activeSelectedMove.category} />
@@ -1980,7 +2468,7 @@ export function BattleArena({
                     );
                   })() : (
                     <div className="flex min-h-[58px] items-center justify-center rounded-xl border border-dashed border-[var(--wf-border-card)] px-3 text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                      点选招式预览 · 再次点击出招
+                      {snapshot.doubles ? '点选招式预览 · 可点下方目标或敌方立绘切换后出招' : '点选招式预览 · 再次点击出招'}
                     </div>
                   )}
                 </div>

@@ -3291,4 +3291,69 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
 
     store.close();
   });
+
+  test('Doubles UX: undo restores slot 0, target metadata & ally-targeting (-1/-2) execute cleanly', () => {
+    const p1 = createRogueMon({
+      speciesId: 'charizard',
+      level: 50,
+      customMoves: ['helpinghand', 'ember', 'earthquake'],
+    });
+    const p2 = createRogueMon({
+      speciesId: 'snorlax',
+      level: 50,
+      customMoves: ['tackle', 'protect'],
+    });
+    const e1 = createRogueMon({ speciesId: 'pikachu', level: 40, customMoves: ['splash'] });
+    const e2 = createRogueMon({ speciesId: 'eevee', level: 40, customMoves: ['splash'] });
+
+    const session = new RogueBattleSession([p1, p2], [e1, e2], {
+      kind: 'TRAINER',
+      enemyName: '双打测试',
+      levelCap: 60,
+      doubles: true,
+      battleSeed: 'DOUBLES-UX',
+    });
+
+    const s0 = session.getSnapshot();
+    assert.equal(s0.doubles, true);
+    assert.equal(s0.activeControlSlot, 0);
+    assert.equal(s0.availableMoves[0].target, 'adjacentAlly', 'Helping Hand must report adjacentAlly target');
+    assert.equal(s0.availableMoves[1].target, 'normal', 'Ember must report normal target');
+    assert.equal(s0.availableMoves[2].target, 'allAdjacent', 'Earthquake must report allAdjacent target');
+    assert.ok(
+      typeof s0.availableMoves[1].effectivenessByTarget?.[-2] === 'number',
+      'Normal attack in doubles must expose effectivenessByTarget against ally slot -2'
+    );
+
+    // 1. Slot 0 picks move 1 -> advances to slot 1 with pendingDoublesChoices[0], then undo reverts to slot 0
+    const afterSlot0 = session.submitAction({ type: 'move', moveSlot: 1, targetSlot: -2 });
+    assert.equal(afterSlot0.turn, s0.turn);
+    assert.equal(afterSlot0.activeControlSlot, 1);
+    assert.equal(afterSlot0.pendingDoublesChoices?.length, 1);
+    assert.equal(afterSlot0.pendingDoublesChoices?.[0].slot, 0);
+
+    const afterUndo = session.submitAction({ type: 'undo' });
+    assert.equal(afterUndo.turn, s0.turn);
+    assert.equal(afterUndo.activeControlSlot, 0, 'undo must return control to slot 0');
+    assert.equal(afterUndo.pendingDoublesChoices, undefined, 'undo must clear queued choices');
+
+    // 2. Ally-targeting (adjacentAlly Helping Hand -> slot -2) + foe attack -> advances turn cleanly
+    session.submitAction({ type: 'move', moveSlot: 1, targetSlot: -2 });
+    const afterTurn1 = session.submitAction({ type: 'move', moveSlot: 1, targetSlot: 1 });
+    assert.equal(afterTurn1.turn, s0.turn + 1, 'Turn 1 must resolve after both slots submit');
+    assert.ok(
+      afterTurn1.logs.some((l) => l.text.includes('帮助')),
+      'Helping Hand log must appear after ally-targeted turn'
+    );
+
+    // 3. Normal offensive move targeting teammate (-2) damages ally Snorlax
+    const snorlaxHpBefore = afterTurn1.playerActives[1].hp;
+    session.submitAction({ type: 'move', moveSlot: 2, targetSlot: -2 }); // Charizard Ember -> ally Snorlax
+    const afterTurn2 = session.submitAction({ type: 'move', moveSlot: 1, targetSlot: 1 }); // Snorlax Tackle -> Pikachu
+    assert.equal(afterTurn2.turn, afterTurn1.turn + 1);
+    assert.ok(
+      afterTurn2.playerActives[1].hp < snorlaxHpBefore,
+      'Ember targeting ally slot -2 must actually damage teammate Snorlax'
+    );
+  });
 });

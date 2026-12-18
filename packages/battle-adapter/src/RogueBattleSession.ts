@@ -353,12 +353,15 @@ export class RogueBattleSession {
   private expGainedTotal = 0;
   private moneyReward = 0;
   private pendingDoublesChoices: string[] = [];
+  private pendingDoublesLabels: Array<string | undefined> = [];
   private initialHeldItems = new Map<string, string>();
   private enabledBattleGimmicks: BattleGimmickId[] = [];
   private dynamaxTeraNotice?: string;
   private teraMap = new Map<SimPokemon, { teraType: string; originalTypes: string[] }>();
   private playerTeraMonUid: string | null = null;
   private enemyUsedTera = false;
+  private playerDynamaxUsed = false;
+  private enemyDynamaxUsed = false;
   private battleRng: () => number;
   private transformedShinyMap = new Map<SimPokemon, boolean>();
   private activeIllusionSpecies = new Map<SimPokemon, string>();
@@ -393,7 +396,7 @@ export class RogueBattleSession {
     }
 
     this.doubles = Boolean(config.doubles) && alive.length >= 2 && this.enemyParty.length >= 2;
-    const formatId = config.formatId || (this.doubles ? 'gen8doublescustomgame' : 'gen8customgame');
+    const formatId = config.formatId || (this.doubles ? 'gen9doublescustomgame' : 'gen9customgame');
 
     this.battle = new Battle({
       formatid: formatId as never,
@@ -507,7 +510,7 @@ export class RogueBattleSession {
       ) => {
         if (eventid === 'SwitchIn' && target) {
           const simTarget = target as SimPokemon;
-          if (teraEnabled) {
+          if (teraEnabled && !(simTarget as unknown as { terastallized?: string }).terastallized) {
             const info = teraMapRef.get(simTarget);
             if (info) {
               simTarget.setType(info.teraType, true);
@@ -549,7 +552,7 @@ export class RogueBattleSession {
             secondary?: { chance?: number } | null;
             secondaries?: Array<{ chance?: number }> | null;
           };
-          if (teraEnabled) {
+          if (teraEnabled && !(simAtk as unknown as { terastallized?: string }).terastallized) {
             const info = teraMapRef.get(simAtk);
             if (info && mv.type && mv.category !== 'Status') {
               if (mv.type === info.teraType && info.originalTypes.includes(info.teraType)) {
@@ -738,11 +741,35 @@ export class RogueBattleSession {
     this.lastParsedLogIndex = this.battle.log.length;
   }
 
+  private canSimDynamax(side: 'p1' | 'p2', simMon?: SimPokemon): boolean {
+    if (!simMon || simMon.fainted) return false;
+    if (!this.enabledBattleGimmicks.includes('dynamax')) return false;
+    if (side === 'p1' && this.playerDynamaxUsed) return false;
+    if (side === 'p2' && this.enemyDynamaxUsed) return false;
+    if (simMon.species.isMega) return false;
+    if ((simMon as unknown as { terastallized?: string }).terastallized) return false;
+    if ((simMon.volatiles as Record<string, unknown>)?.dynamax) return false;
+    const dmaxReq = (
+      simMon as unknown as { getDynamaxRequest?: (skipChecks?: boolean) => { maxMoves?: unknown[] } | null }
+    ).getDynamaxRequest?.(true);
+    return Boolean(dmaxReq?.maxMoves && dmaxReq.maxMoves.length > 0);
+  }
+
+  private activateSimDynamax(side: 'p1' | 'p2', simMon: SimPokemon): boolean {
+    if (!this.canSimDynamax(side, simMon)) return false;
+    simMon.addVolatile('dynamax' as never);
+    if (side === 'p1') this.playerDynamaxUsed = true;
+    else this.enemyDynamaxUsed = true;
+    return true;
+  }
+
   private applyTerastallize(side: 'p1' | 'p2', simMon: SimPokemon, teraType: string, monUid?: string) {
     if (this.teraMap.has(simMon)) return;
     const originalTypes = [...simMon.getTypes()];
     this.teraMap.set(simMon, { teraType, originalTypes });
-    simMon.setType(teraType, true);
+    if (!(simMon as unknown as { terastallized?: string }).terastallized) {
+      simMon.setType(teraType, true);
+    }
     if (side === 'p1') {
       this.playerTeraMonUid = monUid ?? simMon.name;
     } else {
@@ -773,14 +800,14 @@ export class RogueBattleSession {
           simMon.status = st as never;
           if (st === 'slp') {
             const sleepTurns = this.battle.random(2, 5);
-            (simMon as unknown as { statusData: Record<string, unknown> }).statusData = {
+            (simMon as unknown as { statusState: Record<string, unknown> }).statusState = {
               id: 'slp',
               target: simMon,
               startTime: sleepTurns,
               time: sleepTurns,
             };
           } else {
-            (simMon as unknown as { statusData: Record<string, unknown> }).statusData = {
+            (simMon as unknown as { statusState: Record<string, unknown> }).statusState = {
               id: st,
               target: simMon,
               stage: 0,
@@ -1057,6 +1084,25 @@ export class RogueBattleSession {
       } else if (cmd === '-mega' && parts[2]) {
         const actor = this.formatActor(parts[2]);
         this.appendLog(`🧬 ${actor} 触发了超级进化！`, 'status');
+      } else if (cmd === '-burst' && parts[2]) {
+        const actor = this.formatActor(parts[2]);
+        this.appendLog(`✨ ${actor} 触发了究极爆发！`, 'status');
+      } else if (cmd === '-terastallize' && parts[2] && parts[3]) {
+        const actor = this.formatActor(parts[2]);
+        const simMon = this.resolveSimPokemonByIdent(parts[2]);
+        const teraType = parts[3].trim();
+        if (simMon) {
+          if (!this.teraMap.has(simMon)) {
+            this.teraMap.set(simMon, { teraType, originalTypes: [...simMon.baseSpecies.types] });
+          }
+          if (parts[2].startsWith('p1')) {
+            const src = this.p1SimToMon.get(simMon);
+            this.playerTeraMonUid = src?.uid ?? simMon.name;
+          } else {
+            this.enemyUsedTera = true;
+          }
+        }
+        this.appendLog(`💎 ${actor} 太晶化为【${getTypeZh(teraType)}】属性！`, 'status');
       } else if (cmd === '-zpower' && parts[2]) {
         const actor = this.formatActor(parts[2]);
         this.appendLog(`⚡ ${actor} 释放了全力 Z 力量！`, 'status');
@@ -1343,7 +1389,7 @@ export class RogueBattleSession {
         const benchMon = this.battle.p2.pokemon[targetPos];
         if (benchMon && !benchMon.fainted && !benchMon.isActive) {
           try {
-            this.battle.switchIn(benchMon, idx);
+            this.battle.actions.switchIn(benchMon, idx);
           } catch {
             // fallback to move if switchIn fails
           }
@@ -1355,7 +1401,7 @@ export class RogueBattleSession {
       const slot = enemyActive.moveSlots[moveIdx] ?? enemyActive.moveSlots[0];
       if (!slot) continue;
 
-      const targetMatch = /\+?(\d+)$/.exec(token.replace(/\s+(mega|zmove|dynamax)$/i, ''));
+      const targetMatch = /\+?(\d+)$/.exec(token.replace(/\s+(mega|ultra|zmove|dynamax|terastallize)$/i, ''));
       const targetSlotIdx = targetMatch ? Number(targetMatch[1]) - 1 : 0;
       const playerTarget =
         (this.battle.p1.active[targetSlotIdx] && !this.battle.p1.active[targetSlotIdx].fainted
@@ -1374,9 +1420,9 @@ export class RogueBattleSession {
       if (typeof slot.pp === 'number' && slot.pp > 0) {
         slot.pp -= 1;
       }
-      this.battle.useMove(move, enemyActive, playerTarget);
+      this.battle.actions.useMove(move, enemyActive, { target: playerTarget });
       this.battle.checkFainted();
-      this.battle.faintMessages();
+      this.battle.resolveFaints();
       if (this.battle.ended) break;
     }
 
@@ -1390,7 +1436,7 @@ export class RogueBattleSession {
         if (typeof b.fieldEvent === 'function') b.fieldEvent('Residual');
         else if (typeof b.eachEvent === 'function') b.eachEvent('Residual');
         this.battle.checkFainted();
-        this.battle.faintMessages();
+        this.battle.resolveFaints();
       } catch {
         // ignore if residual cannot run
       }
@@ -1496,38 +1542,29 @@ export class RogueBattleSession {
       }
     } else {
       // Plan A: enemies only use Battle Gimmicks when player explicitly enabled the high-bounty toggle
-      const enemyAllowedGimmicks = this.config.enemyGimmicksEnabled ? this.enabledBattleGimmicks : [];
-      if (
-        enemyAllowedGimmicks.includes('tera') &&
-        !this.enemyUsedTera &&
-        (this.config.kind === 'BOSS' || this.config.isKeyBattle)
-      ) {
-        const livingFoes = this.battle.p2.pokemon.filter((p) => !p.fainted);
-        const aceSim = this.battle.p2.pokemon[this.battle.p2.pokemon.length - 1];
-        const teraCandidate = this.battle.p2.active.find(
-          (p) =>
-            p &&
-            !p.fainted &&
-            !p.species.isMega &&
-            !(p.volatiles as Record<string, unknown>)?.dynamax &&
-            (livingFoes.length <= 1 ||
-              p === aceSim ||
-              (livingFoes.length <= 2 && p.hp <= p.maxhp * 0.75))
-        );
-        if (teraCandidate) {
-          const enemySrc = this.p2SimToMon.get(teraCandidate);
-          const teraType =
-            enemySrc?.teraType || this.config.specialtyType || teraCandidate.getTypes()[0] || 'Normal';
-          this.applyTerastallize('p2', teraCandidate, teraType, enemySrc?.uid);
-        }
-      }
-      const p2Choice = chooseEnemyAction(this.battle, this.config.kind, {
+      const enemyAllowedGimmicks = this.config.enemyGimmicksEnabled
+        ? this.enabledBattleGimmicks.filter((g) => !(g === 'dynamax' && this.enemyDynamaxUsed) && !(g === 'tera' && this.enemyUsedTera))
+        : [];
+      let p2Choice = chooseEnemyAction(this.battle, this.config.kind, {
         difficulty: this.config.difficulty,
         stage: this.config.stage,
         isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
         enabledGimmicks: enemyAllowedGimmicks,
         rng: this.battleRng,
       });
+      // Gen 9 Dynamax adapter: activate enemy Dynamax volatile cleanly before makeChoices
+      if (/\bdynamax\b/i.test(p2Choice)) {
+        const tokens = p2Choice.split(',').map((t) => t.trim());
+        const rewritten = tokens.map((tok, slotIdx) => {
+          if (/\bdynamax\b/i.test(tok)) {
+            const foeSim = this.battle.p2.active[slotIdx];
+            if (foeSim) this.activateSimDynamax('p2', foeSim);
+            return tok.replace(/\s+dynamax\b/i, '').trim();
+          }
+          return tok;
+        });
+        p2Choice = rewritten.join(', ');
+      }
       try {
         this.battle.makeChoices(p1ChoiceStr, p2Choice);
       } catch {
@@ -1545,6 +1582,7 @@ export class RogueBattleSession {
     }
 
     this.pendingDoublesChoices = [];
+    this.pendingDoublesLabels = [];
 
     let safety = 0;
     while (!this.battle.ended && safety < 6) {
@@ -1578,6 +1616,14 @@ export class RogueBattleSession {
 
   public submitAction(action: BattlePlayerAction): BattleSnapshot {
     if (this.outcome !== 'ONGOING') {
+      return this.getSnapshot();
+    }
+
+    if (action.type === 'undo') {
+      if (this.doubles && this.pendingDoublesChoices.length > 0) {
+        this.pendingDoublesChoices = [];
+        this.pendingDoublesLabels = [];
+      }
       return this.getSnapshot();
     }
 
@@ -1779,31 +1825,43 @@ export class RogueBattleSession {
         );
       }
       this.pendingDoublesChoices = [];
+      this.pendingDoublesLabels = [];
       this.executeEnemyFreeTurn();
       return this.getSnapshot();
     }
 
-    // Standard Showdown move / switch (+ Mega / Z-Move / Dynamax / Terastallize activation)
+    // Standard Showdown move / switch (+ Mega / Ultra Burst / Z-Move / Dynamax / Native Gen 9 Terastallize)
     const resolvePlayerGimmickSuffix = (slotIdx: number, moveSlot: number, gimmick?: BattleGimmickId): string => {
       if (!gimmick || !this.enabledBattleGimmicks.includes(gimmick)) return '';
       const activeReq = (this.battle.p1.activeRequest as {
         active?: Array<{
           canMegaEvo?: boolean;
+          canUltraBurst?: boolean;
           canZMove?: Array<{ move: string } | null>;
           canDynamax?: boolean;
+          canTerastallize?: string;
         } | null>;
       } | undefined)?.active?.[slotIdx];
       const activeSim = this.battle.p1.active[slotIdx];
       if (!activeReq || !activeSim || activeSim.fainted) return '';
 
+      if (gimmick === 'mega' && activeReq.canUltraBurst) {
+        return ' ultra';
+      }
       if (gimmick === 'mega' && activeReq.canMegaEvo) {
         return ' mega';
       }
       if (gimmick === 'zmove' && activeReq.canZMove?.[moveSlot - 1]) {
         return ' zmove';
       }
-      if (gimmick === 'dynamax' && activeReq.canDynamax) {
-        return ' dynamax';
+      if (gimmick === 'dynamax' && this.canSimDynamax('p1', activeSim)) {
+        if (activeReq.canDynamax) {
+          this.playerDynamaxUsed = true;
+          return ' dynamax';
+        }
+        // Gen 9 Dynamax adapter: add volatile cleanly so Showdown executes Max / G-Max Move
+        this.activateSimDynamax('p1', activeSim);
+        return '';
       }
       if (
         gimmick === 'tera' &&
@@ -1811,6 +1869,9 @@ export class RogueBattleSession {
         !activeSim.species.isMega &&
         !(activeSim.volatiles as Record<string, unknown>)?.dynamax
       ) {
+        if (activeReq.canTerastallize) {
+          return ' terastallize';
+        }
         const src = this.p1SimToMon.get(activeSim);
         const teraType = src?.teraType || activeSim.getTypes()[0] || 'Normal';
         this.applyTerastallize('p1', activeSim, teraType, src?.uid);
@@ -1835,7 +1896,7 @@ export class RogueBattleSession {
       | {
           forceSwitch?: boolean[];
           active?: Array<{
-            moves: Array<{ id: string; target?: string }>;
+            moves: Array<{ id: string; move?: string; target?: string }>;
             trapped?: boolean;
             maybeTrapped?: boolean;
             canZMove?: Array<{ move: string; target?: string } | null>;
@@ -1846,6 +1907,7 @@ export class RogueBattleSession {
 
     const slot = this.getCurrentControlSlot();
     let choiceToken: string;
+    let choiceLabel: string;
 
     if (action.type === 'switch') {
       const candidateToken = `switch ${action.partySlot}`;
@@ -1854,17 +1916,24 @@ export class RogueBattleSession {
         return this.getSnapshot();
       }
       choiceToken = candidateToken;
+      const swMon = this.battle.p1.pokemon[action.partySlot - 1];
+      choiceLabel = swMon ? `换 ${getSpeciesZh(swMon.species.id, swMon.name)}` : '换人';
     } else {
       const activeReqSlot = req?.active?.[slot];
       const moveReq = activeReqSlot?.moves?.[action.moveSlot - 1];
       const dexMove = moveReq ? Dex.moves.get(moveReq.id) : null;
       const suffix = resolvePlayerGimmickSuffix(slot, action.moveSlot, action.gimmick);
       const isAlreadyDmax = Boolean((this.battle.p1.active[slot]?.volatiles as Record<string, unknown>)?.dynamax);
+      const liveMaxMoves =
+        activeReqSlot?.maxMoves?.maxMoves ??
+        (this.battle.p1.active[slot] as unknown as {
+          getDynamaxRequest?: (skip?: boolean) => { maxMoves?: Array<{ move: string; target?: string }> } | null;
+        } | undefined)?.getDynamaxRequest?.(true)?.maxMoves;
 
       // Compute effective move target (Dynamax / Z-Move change move targeting; 2-turn locked moves omit target)
       let targetStr: string | undefined;
-      if ((suffix === ' dynamax' || isAlreadyDmax) && activeReqSlot?.maxMoves?.maxMoves?.[action.moveSlot - 1]) {
-        targetStr = activeReqSlot.maxMoves.maxMoves[action.moveSlot - 1]?.target;
+      if ((suffix === ' dynamax' || isAlreadyDmax) && liveMaxMoves?.[action.moveSlot - 1]) {
+        targetStr = liveMaxMoves[action.moveSlot - 1]?.target;
       } else if (suffix === ' zmove' && activeReqSlot?.canZMove?.[action.moveSlot - 1]) {
         targetStr = activeReqSlot.canZMove[action.moveSlot - 1]?.target;
       } else if (activeReqSlot?.moves?.length === 1 && moveReq?.target === undefined) {
@@ -1874,16 +1943,35 @@ export class RogueBattleSession {
         targetStr = moveReq?.target ?? dexMove?.target;
       }
 
+      const allyIdx = slot === 0 ? 1 : 0;
+      const allyMon = this.battle.p1.active[allyIdx];
+      const allyAlive = Boolean(allyMon && !allyMon.fainted);
+
       if (targetStr === 'adjacentAlly') {
-        const allyIdx = slot === 0 ? 1 : 0;
-        const allyMon = this.battle.p1.active[allyIdx];
-        choiceToken =
-          allyMon && !allyMon.fainted
-            ? `move ${action.moveSlot} -${allyIdx + 1}${suffix}`
-            : `move ${action.moveSlot}${suffix}`;
+        choiceToken = allyAlive
+          ? `move ${action.moveSlot} -${allyIdx + 1}${suffix}`
+          : `move ${action.moveSlot}${suffix}`;
       } else if (targetStr === 'adjacentAllyOrSelf') {
-        const explicitAlly = typeof action.targetSlot === 'number' && action.targetSlot < 0 ? action.targetSlot : -(slot + 1);
-        choiceToken = `move ${action.moveSlot} ${explicitAlly}${suffix}`;
+        const requestedAllyIdx =
+          typeof action.targetSlot === 'number' && action.targetSlot < 0
+            ? Math.abs(action.targetSlot) - 1
+            : slot;
+        const useAlly = requestedAllyIdx === allyIdx && allyAlive;
+        const resolvedSelfOrAlly = useAlly ? -(allyIdx + 1) : -(slot + 1);
+        choiceToken = `move ${action.moveSlot} ${resolvedSelfOrAlly}${suffix}`;
+      } else if (
+        (targetStr === 'normal' || targetStr === 'any') &&
+        typeof action.targetSlot === 'number' &&
+        action.targetSlot < 0
+      ) {
+        const requestedAllyIdx = Math.abs(action.targetSlot) - 1;
+        if (requestedAllyIdx !== slot && this.battle.p1.active[requestedAllyIdx] && !this.battle.p1.active[requestedAllyIdx].fainted) {
+          choiceToken = `move ${action.moveSlot} -${requestedAllyIdx + 1}${suffix}`;
+        } else {
+          const livingFoeIdx = this.battle.p2.active.findIndex((p) => p && !p.fainted);
+          const targetSlot = livingFoeIdx >= 0 ? livingFoeIdx + 1 : 1;
+          choiceToken = `move ${action.moveSlot} +${targetSlot}${suffix}`;
+        }
       } else if (moveNeedsTarget(targetStr)) {
         const preferredIdx = typeof action.targetSlot === 'number' && action.targetSlot > 0 ? action.targetSlot - 1 : -1;
         const preferredFoe = preferredIdx >= 0 ? this.battle.p2.active[preferredIdx] : undefined;
@@ -1896,9 +1984,16 @@ export class RogueBattleSession {
       } else {
         choiceToken = `move ${action.moveSlot}${suffix}`;
       }
+
+      const maxMv = (suffix === ' dynamax' || isAlreadyDmax) ? activeReqSlot?.maxMoves?.maxMoves?.[action.moveSlot - 1]?.move : undefined;
+      const zMv = suffix === ' zmove' ? activeReqSlot?.canZMove?.[action.moveSlot - 1]?.move : undefined;
+      const labelId = zMv ? zMv.toLowerCase().replace(/[^a-z0-9]/g, '') : (maxMv || moveReq?.id || '');
+      const labelFallback = zMv || maxMv || moveReq?.move || dexMove?.name || '招式';
+      choiceLabel = getMoveZh(labelId, labelFallback);
     }
 
     this.pendingDoublesChoices[slot] = choiceToken;
+    this.pendingDoublesLabels[slot] = choiceLabel;
 
     // Auto-fill 'pass' for fainted, non-forced, or bench-exhausted force-switch slots
     const totalSlots = req?.forceSwitch ? req.forceSwitch.length : (req?.active?.length ?? 2);
@@ -2171,7 +2266,9 @@ export class RogueBattleSession {
         simMon.volatiles as unknown as Record<string, unknown>,
         (id) => VOLATILE_ZH[id] ?? null
       ),
-      terastallizedType: this.teraMap.get(simMon)?.teraType,
+      terastallizedType:
+        (simMon as unknown as { terastallized?: string }).terastallized ||
+        this.teraMap.get(simMon)?.teraType,
       isDynamaxed: Boolean((simMon.volatiles as Record<string, unknown>)?.dynamax),
       isMega: Boolean(simMon.species.isMega),
     };
@@ -2185,12 +2282,15 @@ export class RogueBattleSession {
             trapped?: boolean;
             maybeTrapped?: boolean;
             canMegaEvo?: boolean;
+            canUltraBurst?: boolean;
             canZMove?: Array<{ move: string; target: string } | null>;
             canDynamax?: boolean;
+            canTerastallize?: string;
             maxMoves?: { maxMoves: Array<{ move: string; target: string; disabled?: boolean }> };
             moves: Array<{
               id: string;
               move: string;
+              target?: string;
               pp: number;
               maxpp: number;
               disabled?: boolean | string;
@@ -2217,7 +2317,17 @@ export class RogueBattleSession {
       playerActiveSim && (playerActiveSim.volatiles as Record<string, unknown>)?.dynamax
     );
     const rawMoves = activeSlotReq?.moves ?? [];
-    const maxMovesArr = activeSlotReq?.maxMoves?.maxMoves ?? [];
+    const canDynamaxNow =
+      !forceSwitch &&
+      this.outcome === 'ONGOING' &&
+      this.canSimDynamax('p1', playerActiveSim);
+    const maxMovesArr =
+      activeSlotReq?.maxMoves?.maxMoves ??
+      (canDynamaxNow || isDynamaxed
+        ? ((playerActiveSim as unknown as {
+            getDynamaxRequest?: (skip?: boolean) => { maxMoves?: Array<{ move: string; target: string; disabled?: boolean }> } | null;
+          } | undefined)?.getDynamaxRequest?.(true)?.maxMoves ?? [])
+        : []);
     const availableMoves: BattleMoveChoice[] = rawMoves.map((m, idx) => {
       const effectiveMoveId = isDynamaxed && maxMovesArr[idx]?.move ? maxMovesArr[idx].move : m.id;
       const dexMove = Dex.moves.get(effectiveMoveId);
@@ -2238,6 +2348,11 @@ export class RogueBattleSession {
           ? false
           : Boolean(m.disabled) || (liveSlot ? liveSlot.pp <= 0 : false);
 
+      const effectiveTarget =
+        isDynamaxed && maxMovesArr[idx]?.target
+          ? maxMovesArr[idx].target
+          : (m.target ?? (dexMove.exists ? dexMove.target : undefined));
+
       let effectivenessByTarget: Record<number, number> | undefined;
       if (category !== 'Status') {
         effectivenessByTarget = {};
@@ -2249,6 +2364,19 @@ export class RogueBattleSession {
               moveType,
               playerActiveSim,
               foeSim,
+              true
+            );
+          }
+        }
+        if (this.doubles && (effectiveTarget === 'normal' || effectiveTarget === 'any')) {
+          const allyIdx = activeControlSlot === 0 ? 1 : 0;
+          const allySim = this.battle.p1.active[allyIdx];
+          if (allySim && !allySim.fainted) {
+            effectivenessByTarget[-(allyIdx + 1)] = computeEffectiveTypeMultiplier(
+              effectiveMoveId,
+              moveType,
+              playerActiveSim,
+              allySim,
               true
             );
           }
@@ -2271,6 +2399,7 @@ export class RogueBattleSession {
         name: dexMove.exists ? dexMove.name : m.move,
         type: moveType,
         category,
+        target: effectiveTarget,
         basePower: dexMove.exists ? dexMove.basePower : 0,
         accuracy: dexMove.exists ? dexMove.accuracy : 100,
         shortDesc: getMoveDescZh(effectiveMoveId, dexMove.exists ? dexMove.shortDesc : ''),
@@ -2290,26 +2419,23 @@ export class RogueBattleSession {
     const maxMoveNames = maxMovesArr.map((mm) =>
       mm?.move ? getMoveZh(mm.move, mm.move) : null
     );
-    const activeTeraType = playerActiveSrc?.teraType || playerTypes[0] || 'Normal';
+    const activeTeraType = activeSlotReq?.canTerastallize || playerActiveSrc?.teraType || playerTypes[0] || 'Normal';
+    const isUltraBurst = Boolean(activeSlotReq?.canUltraBurst && !activeSlotReq?.canMegaEvo);
     const gimmickState: BattleGimmickState = {
       enabledInBattle: [...this.enabledBattleGimmicks],
       canMega:
         !forceSwitch &&
         this.outcome === 'ONGOING' &&
         this.enabledBattleGimmicks.includes('mega') &&
-        Boolean(activeSlotReq?.canMegaEvo),
+        Boolean(activeSlotReq?.canMegaEvo || activeSlotReq?.canUltraBurst),
+      ...(isUltraBurst ? { isUltraBurst: true } : {}),
       canZMove:
         !forceSwitch &&
         this.outcome === 'ONGOING' &&
         this.enabledBattleGimmicks.includes('zmove') &&
         Boolean(activeSlotReq?.canZMove?.some(Boolean)),
       zMoveNames,
-      canDynamax:
-        !forceSwitch &&
-        this.outcome === 'ONGOING' &&
-        this.enabledBattleGimmicks.includes('dynamax') &&
-        Boolean(activeSlotReq?.canDynamax) &&
-        !isDynamaxed,
+      canDynamax: canDynamaxNow,
       isDynamaxed,
       maxMoveNames: maxMoveNames.length > 0 ? maxMoveNames : undefined,
       canTera:
@@ -2317,7 +2443,13 @@ export class RogueBattleSession {
         this.outcome === 'ONGOING' &&
         this.enabledBattleGimmicks.includes('tera') &&
         !this.playerTeraMonUid &&
-        Boolean(playerActiveSim && !playerActiveSim.fainted && !playerActiveSim.species.isMega && !isDynamaxed),
+        Boolean(
+          playerActiveSim &&
+            !playerActiveSim.fainted &&
+            !playerActiveSim.species.isMega &&
+            !isDynamaxed &&
+            (activeSlotReq?.canTerastallize || !(playerActiveSim as unknown as { terastallized?: string }).terastallized)
+        ),
       activeTeraType,
       playerTeraMonUid: this.playerTeraMonUid ?? undefined,
       dynamaxTeraNotice: this.dynamaxTeraNotice,
@@ -2370,6 +2502,13 @@ export class RogueBattleSession {
       })
       .filter((u): u is string => Boolean(u));
 
+    const pendingDoublesChoicesList = this.pendingDoublesChoices
+      .map((choice, slotIdx) => {
+        if (!choice || choice === 'pass') return null;
+        return { slot: slotIdx, label: this.pendingDoublesLabels[slotIdx] ?? '已选' };
+      })
+      .filter((x): x is { slot: number; label: string } => Boolean(x));
+
     return {
       turn: this.battle.turn,
       kind: this.config.kind,
@@ -2379,6 +2518,7 @@ export class RogueBattleSession {
       forceSwitch,
       trapped,
       pendingSwitchUids: pendingSwitchUids.length > 0 ? pendingSwitchUids : undefined,
+      pendingDoublesChoices: pendingDoublesChoicesList.length > 0 ? pendingDoublesChoicesList : undefined,
       canCatch:
         this.config.kind === 'WILD' &&
         this.battle.p2.active.filter((p) => p && !p.fainted).length === 1 &&
