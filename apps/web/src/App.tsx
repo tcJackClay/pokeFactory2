@@ -181,7 +181,6 @@ export default function App() {
         (id) => Boolean(getAchievementById(id)) && !profile.claimedQuests.includes(id)
       ).length
     : 0;
-  const safariPoolCount = profile?.safariWildPool?.length ?? 0;
 
   const effectiveRegion = sandboxOpen
     ? topBarRegion
@@ -243,7 +242,6 @@ export default function App() {
       inRunActive={topBarMeta?.inRunMoney !== undefined}
       online={Boolean(health)}
       claimableBadgeCount={claimableCount}
-      safariPoolBadgeCount={safariPoolCount}
       topBarMeta={!sandboxOpen && activeTab === 'adventure' ? topBarMeta : undefined}
       onResetProfile={handleResetProfile}
       settingsExtra={settingsExtraNode}

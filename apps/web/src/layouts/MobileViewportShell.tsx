@@ -30,7 +30,6 @@ interface MobileViewportShellProps {
   inRunActive?: boolean;
   online: boolean;
   claimableBadgeCount?: number;
-  safariPoolBadgeCount?: number;
   topBarMeta?: TopBarMeta;
   onResetProfile?: () => void;
   settingsExtra?: ReactNode;
@@ -65,7 +64,6 @@ export function MobileViewportShell({
   inRunActive = false,
   online,
   claimableBadgeCount = 0,
-  safariPoolBadgeCount = 0,
   topBarMeta,
   onResetProfile,
   settingsExtra,
@@ -240,7 +238,6 @@ export function MobileViewportShell({
           {TABS.map((tab) => {
             const active = activeTab === tab.id;
             const showDot = tab.id === 'achievements' && claimableBadgeCount > 0;
-            const showSafariDot = tab.id === 'safari' && safariPoolBadgeCount > 0 && !active;
             const showRunDot = tab.id === 'adventure' && inRunActive && !active;
             return (
               <button
@@ -263,11 +260,6 @@ export function MobileViewportShell({
                   {showDot && (
                     <span className="wf-keep-white font-pixel-num absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#ff9421] px-1 text-[9px] font-black text-white shadow">
                       {claimableBadgeCount}
-                    </span>
-                  )}
-                  {showSafariDot && (
-                    <span className="wf-keep-white font-pixel-num absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#16a34a] px-1 text-[9px] font-black text-white shadow">
-                      {safariPoolBadgeCount > 99 ? '99' : safariPoolBadgeCount}
                     </span>
                   )}
                   {showRunDot && (
