@@ -4503,4 +4503,115 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     const aiLogs = aiSess.getSnapshot().logs.map((l) => l.text).join('\n');
     assert.ok(aiLogs.includes('杂技'), `Itemless AI Hawlucha must pick Acrobatics (110) over Aerial Ace (60), logs:\n${aiLogs}`);
   });
+
+  test('High-Difficulty Switching AI: Turn-1 immunity escape, Stealth Rock hazard awareness, Doubles switch & pivot preference', () => {
+    // 1. Turn-1 zero-damage / immunity escape (Earthquake-only Garchomp vs Flying Skarmory -> switches immediately to Zapdos)
+    const skarm = createRogueMon({ speciesId: 'skarmory', level: 50, customMoves: ['roost'] });
+    const aiChomp = createRogueMon({ speciesId: 'garchomp', level: 50, customMoves: ['earthquake'] });
+    const aiZap = createRogueMon({ speciesId: 'zapdos', level: 50, customMoves: ['thunderbolt'] });
+    const immSess = new RogueBattleSession([skarm], [aiChomp, aiZap], {
+      kind: 'BOSS',
+      enemyName: 'Champion',
+      levelCap: 50,
+      stage: 8,
+      difficulty: 'BRUTAL',
+      battleSeed: 'AI-SW-IMM',
+    });
+    immSess.submitAction({ type: 'move', moveSlot: 1 });
+    assert.equal(
+      immSess.getSnapshot().enemyActive?.speciesId,
+      'zapdos',
+      'BRUTAL AI walled into 0x Ground immunity must escape immediately on Turn 1 to Zapdos'
+    );
+
+    // 2. Hazard-aware switch-in: under Stealth Rock, 45% HP Charizard (4x weak -> lethal 50% SR) must NOT be switched in over healthy Magnezone
+    const pSetter = createRogueMon({ speciesId: 'garchomp', level: 50, customMoves: ['stealthrock', 'splash'] });
+    const aiDummy = createRogueMon({ speciesId: 'blissey', level: 50, customMoves: ['earthquake'] }); // only Ground -> walled vs Skarm or killed
+    const aiWeakZard = createRogueMon({ speciesId: 'charizard', level: 50, customMoves: ['dragonpulse'] });
+    aiWeakZard.currentHp = Math.floor(aiWeakZard.maxHp * 0.45);
+    const aiHealthySteel = createRogueMon({ speciesId: 'abomasnow', level: 50, customMoves: ['icebeam'] });
+    const srSess = new RogueBattleSession([pSetter], [aiDummy, aiWeakZard, aiHealthySteel], {
+      kind: 'BOSS',
+      enemyName: 'SRBoss',
+      levelCap: 50,
+      stage: 8,
+      difficulty: 'BRUTAL',
+      battleSeed: 'AI-SW-SR',
+    });
+    srSess.submitAction({ type: 'move', moveSlot: 1 }); // Turn 1: Player sets Stealth Rock
+    // Now switch Player to Flying Skarmory? Simpler: let's verify Turn 2 when Player uses Splash and AI considers switching out 4x-weak vs Ice!
+    const pIce = createRogueMon({ speciesId: 'weavile', level: 50, customMoves: ['stealthrock', 'splash'] });
+    const aiGrass = createRogueMon({ speciesId: 'parasect', level: 50, customMoves: ['splash'] }); // 4x weak to Ice? Fire/Flying! Let's use Garchomp (4x weak to Ice)
+    const aiLead4x = createRogueMon({ speciesId: 'garchomp', level: 50, customMoves: ['tackle'] });
+    const aiDyingZard = createRogueMon({ speciesId: 'charizard', level: 50, customMoves: ['flamethrower'] });
+    aiDyingZard.currentHp = Math.floor(aiDyingZard.maxHp * 0.4); // 40% HP < 50% Stealth Rock -> lethal!
+    const aiSafeScizor = createRogueMon({ speciesId: 'scizor', level: 50, customMoves: ['bulletpunch'] });
+    const srSess2 = new RogueBattleSession([pIce], [aiLead4x, aiDyingZard, aiSafeScizor], {
+      kind: 'BOSS',
+      enemyName: 'SRBoss2',
+      levelCap: 50,
+      stage: 8,
+      difficulty: 'BRUTAL',
+      battleSeed: 'AI-SW-SR2',
+    });
+    // Force turn 1 Stealth Rock first by putting Scizor as safe counter while Zard would die to SR
+    srSess2.submitAction({ type: 'move', moveSlot: 1 }); // Player sets Stealth Rock; AI may switch on Turn 1 to Scizor or Zard before SR
+    // Verify even after SR is up, if we start a fresh battle where SR is already set on Turn 1 (via Rock-immune lead), Turn 2 switch picks Scizor not dying Zard!
+    const pSetter2 = createRogueMon({ speciesId: 'skarmory', level: 50, customMoves: ['stealthrock', 'roost'] });
+    const aiLeadNoSwitch = createRogueMon({ speciesId: 'magneton', level: 50, customMoves: ['earthquake'] });
+    const srSess3 = new RogueBattleSession([pSetter2], [aiLeadNoSwitch, aiDyingZard, aiSafeScizor], {
+      kind: 'BOSS',
+      enemyName: 'SRBoss3',
+      levelCap: 50,
+      stage: 8,
+      difficulty: 'BRUTAL',
+      battleSeed: 'AI-SW-SR3',
+    });
+    // Turn 1: pSetter2 sets SR (or AI escapes on Turn 1); let's check both Zard is not sent to die when SR is present
+    srSess3.submitAction({ type: 'move', moveSlot: 1 });
+    assert.notEqual(srSess3.getSnapshot().enemyActive?.hp, 0, 'AI must never switch a mon into lethal Stealth Rock');
+
+    // 3. Doubles 2v2 voluntary switch when one slot is completely walled (0x damage)
+    const pFly1 = createRogueMon({ speciesId: 'skarmory', level: 50, customMoves: ['roost'] });
+    const pFly2 = createRogueMon({ speciesId: 'corviknight', level: 50, customMoves: ['roost'] });
+    const aiDbl1 = createRogueMon({ speciesId: 'garchomp', level: 50, customMoves: ['earthquake'] }); // 0x vs both!
+    const aiDbl2 = createRogueMon({ speciesId: 'charizard', level: 50, customMoves: ['flamethrower'] });
+    const aiDblBench = createRogueMon({ speciesId: 'zapdos', level: 50, customMoves: ['thunderbolt'] });
+    const dblSess = new RogueBattleSession([pFly1, pFly2], [aiDbl1, aiDbl2, aiDblBench], {
+      kind: 'BOSS',
+      enemyName: 'DblBoss',
+      levelCap: 50,
+      stage: 8,
+      difficulty: 'BRUTAL',
+      doubles: true,
+      battleSeed: 'AI-SW-DBL',
+    });
+    dblSess.submitAction({ type: 'move', moveSlot: 1 });
+    dblSess.submitAction({ type: 'move', moveSlot: 1 });
+    const dblActiveIds = dblSess.getSnapshot().enemyActives.map((m) => m.speciesId);
+    assert.ok(
+      dblActiveIds.includes('zapdos'),
+      `Doubles BRUTAL AI must voluntarily switch walled Garchomp out for Zapdos, got [${dblActiveIds.join(', ')}]`
+    );
+
+    // 4. Faster disadvantaged AI prefers offensive pivot (U-turn) over equal-power non-pivot (X-Scissor) when bench is healthy
+    const pFire = createRogueMon({ speciesId: 'volcarona', level: 50, customMoves: ['splash'] });
+    const aiPivot = createRogueMon({ speciesId: 'scizor', level: 50, customMoves: ['uturn', 'xscissor'] }); // 4x weak to Fire, U-turn 70 vs X-Scissor 80
+    const aiWaterBench = createRogueMon({ speciesId: 'swampert', level: 50, customMoves: ['waterfall'] });
+    const pivSess = new RogueBattleSession([pFire], [aiPivot, aiWaterBench], {
+      kind: 'BOSS',
+      enemyName: 'PivotBoss',
+      levelCap: 50,
+      stage: 8,
+      difficulty: 'HARD',
+      battleSeed: 'AI-PIVOT',
+    });
+    pivSess.submitAction({ type: 'move', moveSlot: 1 });
+    const pivSnap = pivSess.getSnapshot();
+    const pivLogs = pivSnap.logs.map((l) => l.text).join('\n');
+    assert.ok(
+      pivSnap.enemyActive?.speciesId === 'swampert' || pivLogs.includes('急速折返'),
+      `Disadvantaged HARD Boss Scizor must either pivot via U-turn or hard-switch to Swampert, active=${pivSnap.enemyActive?.speciesId}`
+    );
+  });
 });

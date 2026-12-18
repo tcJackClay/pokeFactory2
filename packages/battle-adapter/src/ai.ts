@@ -505,36 +505,124 @@ function scoreStatusMove(
     }
   }
 
-  // 7. Generic fallback for other tactical Status moves (Taunt, Encore, Leech Seed, Parting Shot, etc.)
+  // 7. Tactical pivot & utility status moves (Parting Shot, Chilly Reception, Shed Tail, Baton Pass, Taunt, Leech Seed)
   if (id === 'leechseed' && defenderTypes.includes('Grass')) return 0;
   if (id === 'taunt' && Boolean((defender?.volatiles as Record<string, unknown>)?.taunt)) return 0;
+  if (id === 'partingshot' || id === 'chillyreception' || id === 'shedtail' || id === 'teleport') {
+    const hasHealthyBench = battle.p2.pokemon.some(
+      (p) => p !== attacker && !p.isActive && !p.fainted && p.hp > p.maxhp * 0.35
+    );
+    if (!hasHealthyBench) return 0;
+    if (id === 'shedtail' && hpRatio <= 0.55) return 0;
+    const foeThreat = Math.max(...defenderTypes.map((ft) => getTypeMultiplier(ft, attackerTypes)));
+    return foeThreat >= 2 ? 96 : 62;
+  }
+  if (id === 'batonpass') {
+    const curBoosts = Object.values(attacker.boosts ?? {}).reduce((s, v) => s + (v > 0 ? v : 0), 0);
+    const hasHealthyBench = battle.p2.pokemon.some(
+      (p) => p !== attacker && !p.isActive && !p.fainted && p.hp > p.maxhp * 0.35
+    );
+    if (curBoosts < 2 || !hasHealthyBench) return 0;
+    return hpRatio < 0.55 ? 115 : 82;
+  }
   return 36;
 }
 
-function scoreBenchMatchup(benchMon: Battle['p2']['pokemon'][number], foe: SimPokemon | undefined): number {
-  const foeTypes = foe ? foe.getTypes() : ['Normal'];
-  const myTypes = benchMon.getTypes();
-  let offScore = 1;
-  for (const mvSlot of benchMon.moveSlots) {
-    const mv = Dex.moves.get(mvSlot.id);
-    if (mv.category === 'Status') continue;
-    const eff = foe
-      ? computeEffectiveTypeMultiplier(mv.id, mv.type, benchMon, foe)
-      : getTypeMultiplier(mv.type, foeTypes);
-    const stab = myTypes.includes(mv.type) ? 1.5 : 1;
-    offScore = Math.max(offScore, eff * stab);
+const OFFENSIVE_PIVOT_MOVES = new Set(['uturn', 'voltswitch', 'flipturn']);
+const lastVoluntarySwitchTurnByBattle = new WeakMap<Battle, number>();
+
+/**
+ * Estimates entry hazard HP loss fraction (and Toxic Spikes pressure) for switching a bench mon into p2's side.
+ * Respects Heavy-Duty Boots, Magic Guard, Flying/Levitate/Air Balloon grounding, and Poison absorption.
+ */
+function estimateSwitchHazardCost(
+  mon: Battle['p2']['pokemon'][number],
+  battle: Battle
+): { hpLossFrac: number; statusPenalty: number } {
+  const item = (mon.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const ab = (mon.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (item === 'heavydutyboots' || ab === 'magicguard') {
+    return { hpLossFrac: 0, statusPenalty: 0 };
   }
-  let defPenalty = 1;
-  for (const ft of foeTypes) {
-    defPenalty = Math.max(defPenalty, getTypeMultiplier(ft, myTypes));
+
+  const sc = (battle.p2.sideConditions ?? {}) as Record<string, { layers?: number } | undefined>;
+  const myTypes = mon.getTypes();
+  const isGrounded = !myTypes.includes('Flying') && ab !== 'levitate' && item !== 'airballoon';
+
+  let hpLossFrac = 0;
+  if (sc.stealthrock) {
+    const rockEff = getTypeMultiplier('Rock', myTypes);
+    hpLossFrac += 0.125 * rockEff;
   }
-  const hpRatio = benchMon.hp / Math.max(1, benchMon.maxhp);
-  return (offScore * 2 - defPenalty) * (0.5 + 0.5 * hpRatio);
+  if (sc.spikes && isGrounded) {
+    const layers = Number(sc.spikes.layers ?? 1);
+    hpLossFrac += layers >= 3 ? 0.25 : layers === 2 ? 0.167 : 0.125;
+  }
+
+  let statusPenalty = 0;
+  if (sc.toxicspikes && isGrounded) {
+    if (myTypes.includes('Poison')) {
+      statusPenalty = -0.35; // Grounded Poison absorbs Toxic Spikes for the whole team!
+    } else if (!myTypes.includes('Steel') && !mon.status && ab !== 'immunity' && ab !== 'purifyingsalt') {
+      const layers = Number(sc.toxicspikes.layers ?? 1);
+      statusPenalty = layers >= 2 ? 0.65 : 0.35;
+    }
+  }
+
+  return { hpLossFrac, statusPenalty };
+}
+
+function scoreBenchMatchupMulti(
+  mon: Battle['p2']['pokemon'][number],
+  foes: SimPokemon[],
+  battle: Battle,
+  isSwitchIn: boolean
+): number {
+  const myTypes = mon.getTypes();
+  const hpRatio = mon.hp / Math.max(1, mon.maxhp);
+  let effectiveHpRatio = hpRatio;
+  let hazardStatusPenalty = 0;
+
+  if (isSwitchIn) {
+    const { hpLossFrac, statusPenalty } = estimateSwitchHazardCost(mon, battle);
+    effectiveHpRatio = hpRatio - hpLossFrac;
+    hazardStatusPenalty = statusPenalty;
+    // Never willingly switch a Pokémon in to immediately faint to Stealth Rock / Spikes
+    if (effectiveHpRatio <= 0.05) {
+      return -99;
+    }
+  }
+
+  const targetList = foes.length > 0 ? foes : [undefined];
+  let totalScore = 0;
+  for (const foe of targetList) {
+    const foeTypes = foe ? foe.getTypes() : ['Normal'];
+    let offScore = 0;
+    for (const mvSlot of mon.moveSlots) {
+      if ((mvSlot.pp ?? 1) <= 0) continue;
+      const mv = Dex.moves.get(mvSlot.id);
+      if (mv.category === 'Status') continue;
+      const eff = foe
+        ? computeEffectiveTypeMultiplier(mv.id, mv.type, mon, foe)
+        : getTypeMultiplier(mv.type, foeTypes);
+      const stab = myTypes.includes(mv.type) ? 1.5 : 1;
+      offScore = Math.max(offScore, eff * stab);
+    }
+    let defPenalty = 1;
+    for (const ft of foeTypes) {
+      defPenalty = Math.max(defPenalty, getTypeMultiplier(ft, myTypes));
+    }
+    totalScore += offScore * 2 - defPenalty;
+  }
+
+  const avgMatchup = totalScore / targetList.length;
+  return avgMatchup * (0.45 + 0.55 * Math.max(0, effectiveHpRatio)) - hazardStatusPenalty;
 }
 
 /**
- * 6-Dimensional Emerald Rogue AI supporting Singles, Doubles, GBA Smart Switching,
- * Real Expected Damage, OHKO/Priority Finishing, Semantic Status Filtering,
+ * 6-Dimensional Emerald Rogue AI supporting Singles, Doubles, Human-Like Smart Switching
+ * (Hazard-Aware, Choice-Lock/Immunity Escape, Stat-Drop Retreat, Doubles Switch, Anti-Ping-Pong),
+ * Real Expected Damage, OHKO/Priority Finishing, Pivot Moves, Semantic Status Filtering,
  * Doubles Focus-Fire + Friendly-Fire Avoidance, and Smart Z-Move/Dynamax/Mega Timing.
  */
 export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: EnemyAiContext): string {
@@ -573,9 +661,10 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
   const livingPlayerSlots = battle.p1.active
     .map((p, idx) => ({ p, slot: idx + 1 }))
     .filter(({ p }) => p && !p.fainted);
+  const livingPlayerMons = livingPlayerSlots.map((x) => x.p);
   const primaryFoe = livingPlayerSlots[0]?.p;
 
-  // Handle forced switch(es) — when smartSwitch is enabled, send best type counter instead of slot 1
+  // Handle forced switch(es) — when smartSwitch is enabled, pick best hazard-aware counter across ALL living foes
   if (req.forceSwitch && req.side?.pokemon) {
     const usedSlots = new Set<number>();
     const choices: string[] = [];
@@ -593,8 +682,8 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
         if (smartSwitch && candidates.length > 1) {
           candidates.sort(
             (a, b) =>
-              (b.simMon ? scoreBenchMatchup(b.simMon, primaryFoe) : 0) -
-              (a.simMon ? scoreBenchMatchup(a.simMon, primaryFoe) : 0)
+              (b.simMon ? scoreBenchMatchupMulti(b.simMon, livingPlayerMons, battle, true) : -99) -
+              (a.simMon ? scoreBenchMatchupMulti(a.simMon, livingPlayerMons, battle, true) : -99)
           );
           chosen = candidates[0];
         }
@@ -625,11 +714,14 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
           : 1; // BRUTAL / CUSTOM
 
   const choices: string[] = [];
+  const usedVoluntarySwitchSlots = new Set<number>();
+  let switchedThisTurn = false;
   let usedMegaThisTurn = false;
   let usedZThisTurn = false;
   let usedDmaxThisTurn = false;
   const aceSim = battle.p2.pokemon[battle.p2.pokemon.length - 1];
   const livingEnemiesCount = battle.p2.pokemon.filter((p) => !p.fainted).length;
+  const lastSwitchTurn = lastVoluntarySwitchTurnByBattle.get(battle) ?? -99;
 
   for (let activeIdx = 0; activeIdx < activeReqs.length; activeIdx++) {
     const slotReq = activeReqs[activeIdx];
@@ -652,53 +744,120 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
     const allyIdx = activeIdx === 0 ? 1 : 0;
     const allyMon = isDoubles ? battle.p2.active[allyIdx] : undefined;
 
-    // Voluntary Smart Switch in Singles when severely disadvantaged, not boosted, and a stronger bench counter exists
+    // Human-like Voluntary Smart Switch (Singles & Doubles, max 1 switch/turn, hazard-aware, anti-ping-pong)
     const positiveBoostTotal = Object.values(enemyActive.boosts ?? {}).reduce(
       (sum, val) => sum + (val > 0 ? val : 0),
       0
     );
-    if (
+    const isDynamaxActive = Boolean((enemyActive.volatiles as Record<string, unknown> | undefined)?.dynamax);
+    const maxThreatTaken =
+      livingPlayerMons.length > 0
+        ? Math.max(
+            ...livingPlayerMons.flatMap((foe) =>
+              foe.getTypes().map((ft) => getTypeMultiplier(ft, attackerTypes))
+            )
+          )
+        : 1;
+
+    let myBestAttackEff = 0;
+    let hasDamagingMove = false;
+    let bestStatusUtil = 0;
+    let hasSafeFastPivot = false;
+    const mySpe = getEffectiveStat(enemyActive, 'spe');
+    const fastestFoeSpe = livingPlayerMons.reduce((mx, f) => Math.max(mx, getEffectiveStat(f, 'spe')), 0);
+
+    for (const c of legal) {
+      const md = Dex.moves.get(c.m.id);
+      if (md.category === 'Status') {
+        bestStatusUtil = Math.max(bestStatusUtil, scoreStatusMove(battle, md, enemyActive, primaryFoe, isDoubles));
+      } else {
+        hasDamagingMove = true;
+        for (const foe of livingPlayerMons) {
+          const eff = computeEffectiveTypeMultiplier(md.id, md.type, enemyActive, foe);
+          if (eff > myBestAttackEff) myBestAttackEff = eff;
+          if (OFFENSIVE_PIVOT_MOVES.has(md.id) && eff > 0 && mySpe >= fastestFoeSpe && maxThreatTaken < 4) {
+            hasSafeFastPivot = true;
+          }
+        }
+      }
+    }
+
+    const walledZeroDamage = hasDamagingMove && myBestAttackEff === 0 && bestStatusUtil < 55;
+    const lethal4xWeak = maxThreatTaken >= 4 && myBestAttackEff < 2;
+    const atkBoost = enemyActive.boosts?.atk ?? 0;
+    const spaBoost = enemyActive.boosts?.spa ?? 0;
+    const primaryStatDropped =
+      (enemyActive.baseStoredStats.atk >= enemyActive.baseStoredStats.spa && atkBoost <= -2) ||
+      (enemyActive.baseStoredStats.spa >= enemyActive.baseStoredStats.atk && spaBoost <= -2);
+
+    const cooldownReady = battle.turn - lastSwitchTurn >= 2;
+    const justSwitchedIn = (enemyActive.activeTurns ?? 0) === 0 && battle.turn > 1;
+    const canAttemptSwitch =
       smartSwitch &&
-      !isDoubles &&
+      !switchedThisTurn &&
+      !isDynamaxActive &&
       !slotReq.trapped &&
       !slotReq.maybeTrapped &&
-      positiveBoostTotal < 2 &&
-      battle.turn > 1 &&
-      (difficulty === 'BRUTAL' || battle.turn % 2 === 0) &&
       req.side?.pokemon &&
-      primaryFoe
-    ) {
-      const defenderTypes = primaryFoe.getTypes();
-      const myThreatTaken = Math.max(...defenderTypes.map((ft) => getTypeMultiplier(ft, attackerTypes)));
-      const myBestEff = Math.max(
-        0,
-        ...legal.map((c) => {
-          const md = Dex.moves.get(c.m.id);
-          return md.category === 'Status'
-            ? 0.5
-            : computeEffectiveTypeMultiplier(md.id, md.type, enemyActive, primaryFoe);
-        })
-      );
-      if (myThreatTaken >= 2 && myBestEff <= 1) {
-        const bench = req.side.pokemon
+      livingPlayerMons.length > 0 &&
+      (walledZeroDamage || (positiveBoostTotal < 2 && !justSwitchedIn && cooldownReady));
+
+    if (canAttemptSwitch) {
+      const shouldEvaluateBench =
+        walledZeroDamage ||
+        lethal4xWeak ||
+        (primaryStatDropped && !hasSafeFastPivot) ||
+        (maxThreatTaken >= 2 &&
+          myBestAttackEff <= (isDoubles ? 0.5 : 1) &&
+          !hasSafeFastPivot &&
+          (difficulty === 'BRUTAL' || difficulty === 'HARD' || isBossOrKey || battle.turn % 2 === 0));
+
+      if (shouldEvaluateBench) {
+        const bench = (req.side?.pokemon ?? [])
           .map((p, idx) => ({ p, slot: idx + 1, simMon: battle.p2.pokemon[idx] }))
-          .filter(
-            ({ p, simMon }) =>
-              !p.active && !p.condition.endsWith('fnt') && simMon && simMon.hp > simMon.maxhp * 0.45
-          );
+          .filter(({ p, slot, simMon }) => {
+            if (p.active || p.condition.endsWith('fnt') || usedVoluntarySwitchSlots.has(slot) || !simMon) {
+              return false;
+            }
+            const { hpLossFrac } = estimateSwitchHazardCost(simMon, battle);
+            const postHpRatio = simMon.hp / Math.max(1, simMon.maxhp) - hpLossFrac;
+            return postHpRatio > (walledZeroDamage ? 0.15 : 0.35);
+          });
+
         if (bench.length > 0) {
           bench.sort(
-            (a, b) => scoreBenchMatchup(b.simMon, primaryFoe) - scoreBenchMatchup(a.simMon, primaryFoe)
+            (a, b) =>
+              scoreBenchMatchupMulti(b.simMon, livingPlayerMons, battle, true) -
+              scoreBenchMatchupMulti(a.simMon, livingPlayerMons, battle, true)
           );
           const bestBench = bench[0];
-          const currScore = scoreBenchMatchup(enemyActive, primaryFoe);
-          if (scoreBenchMatchup(bestBench.simMon, primaryFoe) >= currScore + 1.5) {
+          const bestBenchScore = scoreBenchMatchupMulti(bestBench.simMon, livingPlayerMons, battle, true);
+          const currScore = scoreBenchMatchupMulti(enemyActive, livingPlayerMons, battle, false);
+          const requiredMargin = walledZeroDamage
+            ? 0.2
+            : lethal4xWeak || primaryStatDropped
+              ? 1.1
+              : isDoubles
+                ? 1.6
+                : 1.4;
+          if (bestBenchScore > -50 && bestBenchScore >= currScore + requiredMargin) {
+            usedVoluntarySwitchSlots.add(bestBench.slot);
+            switchedThisTurn = true;
+            lastVoluntarySwitchTurnByBattle.set(battle, battle.turn);
             choices.push(`switch ${bestBench.slot}`);
             continue;
           }
         }
       }
     }
+
+    const hasHealthyBenchForPivot = Boolean(
+      req.side?.pokemon?.some((p, idx) => {
+        if (p.active || p.condition.endsWith('fnt')) return false;
+        const sm = battle.p2.pokemon[idx];
+        return Boolean(sm && sm.hp > sm.maxhp * 0.35);
+      })
+    );
 
     const allowedGimmicks = aiCtx?.enabledGimmicks ?? [];
     let picked = legal[0];
@@ -748,6 +907,14 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
             s = Math.min(160, scaledMaxHpFrac * 115) * est.accuracyFactor;
             if (scaledHpFrac >= 0.5) {
               s += 20;
+            }
+          }
+          // Tactical pivot bonus (U-turn / Volt Switch / Flip Turn) when disadvantaged and healthy bench exists
+          if (!useZPower && OFFENSIVE_PIVOT_MOVES.has(moveData.id) && hasHealthyBenchForPivot) {
+            if (maxThreatTaken >= 2 || primaryStatDropped) {
+              s += 38;
+            } else {
+              s += 14;
             }
           }
           // Prefer non-Z slightly when ordinary move ALREADY guarantees a 100% accurate OHKO (save Z-Move for tougher foe!)
