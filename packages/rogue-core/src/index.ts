@@ -23,6 +23,13 @@ export * from './hubUpgrades.js';
 
 export function getSelectableNodeIds(run: RunState): string[] {
   if (run.status !== 'ACTIVE') return [];
+  if (
+    run.activeNodeId &&
+    !run.completedNodeIds.includes(run.activeNodeId) &&
+    run.nodes.some((n) => n.id === run.activeNodeId)
+  ) {
+    return [run.activeNodeId];
+  }
   if (!run.currentNodeId) {
     return run.nodes.filter((n) => n.depth === 0).map((n) => n.id);
   }
@@ -367,13 +374,20 @@ export function generateStagePath(
     const preset = colPresets[Math.min(colPresets.length - 1, stepFromBoss)];
     const currCells = Array.from(layerMaps[d].values()).sort((a, b) => a.gridY - b.gridY);
 
+    // Planar non-crossing edge selection: as targetCell.gridY increases, its chosen predecessors
+    // must be >= maxPrevYUsed so two edges (prevA -> currA) and (prevB -> currB) never X-cross.
+    let maxPrevYUsed = 0;
     for (const targetCell of currCells) {
       const candidates: Array<{ y: number; chance: number }> = [];
       for (const dy of [-1, 0, 1] as const) {
         const ny = targetCell.gridY + dy;
-        if (ny >= 0 && ny <= 2) {
+        if (ny >= 0 && ny <= 2 && ny >= maxPrevYUsed) {
           candidates.push({ y: ny, chance: preset.chances[dy + 1] });
         }
+      }
+      // Always guarantee at least 1 planar predecessor (clamping to maxPrevYUsed if needed)
+      if (candidates.length === 0) {
+        candidates.push({ y: Math.min(2, Math.max(maxPrevYUsed, targetCell.gridY)), chance: 1 });
       }
 
       const chosenYs: number[] = [];
@@ -395,21 +409,36 @@ export function generateStagePath(
       for (const prevY of chosenYs) {
         const prevCell = ensureCell(d - 1, prevY);
         prevCell.nextYs.add(targetCell.gridY);
+        if (prevY > maxPrevYUsed) maxPrevYUsed = prevY;
       }
     }
 
-    // Guarantee depth 0 has 2..3 parallel starting entrances on standard multi-layer maps
+    // Guarantee depth 0 has 2..3 parallel starting entrances on standard multi-layer maps without introducing crossings
     if (d === 1 && totalLength >= 4 && layerMaps[0].size < 2) {
       const targetYs = currCells.map((c) => c.gridY);
+      const existingEdges = (): Array<{ from: number; to: number }> => {
+        const list: Array<{ from: number; to: number }> = [];
+        for (const [fy, cell] of layerMaps[0].entries()) {
+          for (const ty of cell.nextYs) list.push({ from: fy, to: ty });
+        }
+        return list;
+      };
       for (const candidateY of [0, 1, 2]) {
         if (layerMaps[0].size >= 2) break;
         if (layerMaps[0].has(candidateY)) continue;
-        const nearestTarget = targetYs.reduce((best, y) =>
-          Math.abs(y - candidateY) < Math.abs(best - candidateY) ? y : best
+        const edges = existingEdges();
+        const nonCrossingTargets = targetYs.filter(
+          (ty) =>
+            Math.abs(ty - candidateY) <= 1 &&
+            edges.every((e) => !((candidateY < e.from && ty > e.to) || (candidateY > e.from && ty < e.to)))
         );
-        if (Math.abs(nearestTarget - candidateY) <= 1) {
+        const targetPick =
+          nonCrossingTargets.length > 0
+            ? nonCrossingTargets.reduce((best, y) => (Math.abs(y - candidateY) < Math.abs(best - candidateY) ? y : best))
+            : null;
+        if (targetPick !== null) {
           const entryCell = ensureCell(0, candidateY);
-          entryCell.nextYs.add(nearestTarget);
+          entryCell.nextYs.add(targetPick);
         }
       }
     }
@@ -459,17 +488,26 @@ export function generateStagePath(
     const layerNodes: AdventureNode[] = cells.map((cell, laneIdx) => {
       const isBoss = d === totalLength - 1;
       const isStart = d === 0;
+      const pickRouteDifficulty = (): string => {
+        const r = rng();
+        if (stageIndex >= 8) {
+          // Authentic GBA E4 & Champion route weighting (0:1:8 CALM:AVERAGE:TOUGH; start col slightly gentler)
+          if (isStart) return r < 0.3 ? 'AVERAGE' : 'TOUGH';
+          return r < 1 / 9 ? 'AVERAGE' : 'TOUGH';
+        }
+        // Gym stages (0..7): authentic 3:4:1 CALM:AVERAGE:TOUGH (start col calmer)
+        if (isStart) return r < 0.6 ? 'CALM' : 'AVERAGE';
+        if (r < 3 / 8) return 'CALM';
+        if (r < 7 / 8) return 'AVERAGE';
+        return 'TOUGH';
+      };
       const routeDiff: string | undefined = isBoss
         ? stageIndex < 8
           ? `GYM_${stageIndex + 1}`
           : stageIndex < 12
             ? `ELITE_${stageIndex - 7}`
             : 'CHAMPION'
-        : isStart
-          ? rng() < 0.65
-            ? 'CALM'
-            : 'AVERAGE'
-          : ROUTE_SUBTYPES[Math.floor(rng() * ROUTE_SUBTYPES.length)];
+        : pickRouteDifficulty();
 
       const node: AdventureNode = {
         id: `s${stageIndex}-d${d}-y${cell.gridY}`,
@@ -548,6 +586,10 @@ export function generateStagePath(
     const passCandidates = allNodes.filter(
       (n) => n.roomType === 'ROUTE' && n.depth >= 1 && n.depth <= totalLength - 2
     );
+    for (let i = passCandidates.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [passCandidates[i], passCandidates[j]] = [passCandidates[j], passCandidates[i]];
+    }
     for (const node of passCandidates) {
       if (passPlaced >= maxPassNodes) break;
       const layerSiblings = layers[node.depth];
@@ -566,8 +608,10 @@ export function generateStagePath(
   const specialPool: RoomType[] = [];
   if (!isGauntlet) specialPool.push('RESTSTOP');
 
-  const wantsLegend = Boolean(schedule?.legendaryStages.includes(stageIndex));
-  const wantsHideout = Boolean(schedule?.hideoutStages.includes(stageIndex));
+  const wantsLegend = isGauntlet
+    ? stageIndex === 0
+    : Boolean(schedule?.legendaryStages.includes(stageIndex));
+  const wantsHideout = !isGauntlet && Boolean(schedule?.hideoutStages.includes(stageIndex));
   const wantsShrine = isGauntlet || schedule?.shrineStage === stageIndex;
 
   if (wantsLegend) specialPool.push('LEGENDARY');
@@ -704,9 +748,19 @@ export function generateStagePath(
     if (sNode) assignRoomType(sNode, 'SHRINE');
   }
 
-  // Always ensure at least 1 RESTSTOP on standard paths (and optionally a 2nd non-adjacent RESTSTOP)
+  // Always ensure at least 1 RESTSTOP on standard paths (with progressive fallback so 0-Reststop maps never happen)
   if (!isGauntlet) {
-    const firstRest = pickWeightedNodeForRoom('RESTSTOP');
+    let firstRest = pickWeightedNodeForRoom('RESTSTOP');
+    if (!firstRest) {
+      // Fallback 1: relax LEGENDARY-adjacency veto, prefer depth >= 1 routes (late layers first)
+      const nonStartRoutes = allNodes
+        .filter((n) => n.roomType === 'ROUTE' && n.depth >= 1)
+        .sort((a, b) => b.depth - a.depth);
+      const anyRoutes = allNodes
+        .filter((n) => n.roomType === 'ROUTE')
+        .sort((a, b) => b.depth - a.depth);
+      firstRest = nonStartRoutes[0] ?? anyRoutes[0] ?? null;
+    }
     if (firstRest) assignRoomType(firstRest, 'RESTSTOP');
   }
 
@@ -745,7 +799,12 @@ export function generateStagePath(
   const denFalloff = stageIndex >= 12 ? 0.15 : stageIndex >= 8 ? 0.1 : stageIndex >= 1 ? 0.18 : 0;
   const minRouteCount = stageIndex >= 12 ? 1 : 2;
 
-  for (const node of allNodes) {
+  const denCandidates = allNodes.filter((n) => n.roomType === 'ROUTE');
+  for (let i = denCandidates.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [denCandidates[i], denCandidates[j]] = [denCandidates[j], denCandidates[i]];
+  }
+  for (const node of denCandidates) {
     if (remainingRoutes <= minRouteCount) break;
     if (node.roomType === 'ROUTE' && rng() < denChance) {
       assignRoomType(node, 'WILD_DEN');

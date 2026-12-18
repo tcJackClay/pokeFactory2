@@ -54,7 +54,7 @@ const ROOM_VISUAL_META: Record<RoomType, AdventureMapRoomMeta> = {
   },
   RESTSTOP: {
     label: '休息站',
-    desc: '补满疗伤水壶、选购补给，概率遇见神秘人。',
+    desc: '选购补给或服务；仅培育/大休整提供护士满血与水壶补满。',
     accentHex: '#0284c7',
     tintBg: '#e0f2fe',
     borderHex: '#7dd3fc',
@@ -376,19 +376,23 @@ export function AdventurePathMap({
     return map;
   }, [layers, totalLayers]);
 
-  // Auto-scroll smoothly toward active selectable depth so thumb reaches entry/next layer immediately
+  const posMapRef = useRef(posMap);
+  posMapRef.current = posMap;
+  const selectableScrollKey = selectableNodeIds.join(',');
+
+  // Auto-scroll smoothly ONLY when stage, active position, or selectable nodes change (never hijacks scroll on Flask/Prep!)
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const targetId = selectableNodeIds[0] ?? run.currentNodeId;
-    const pos = targetId ? posMap.get(targetId) : null;
+    const pos = targetId ? posMapRef.current.get(targetId) : null;
     if (!pos) {
       el.scrollTop = el.scrollHeight;
       return;
     }
     const desiredTop = Math.max(0, pos.y - el.clientHeight * 0.62);
     el.scrollTo({ top: desiredTop, behavior: 'smooth' });
-  }, [run.stage, run.currentNodeId, selectableNodeIds, posMap]);
+  }, [run.stage, run.currentNodeId, selectableScrollKey]);
 
   const handleNodeTap = (node: AdventureNode) => {
     const isSelectable = selectableNodeIds.includes(node.id);
@@ -657,9 +661,14 @@ export function AdventurePathMap({
                   <span className="wf-keep-white absolute left-0 top-0 rounded-br bg-[#0284c7] px-1 text-[7.5px] font-black leading-tight text-white">
                     副
                   </span>
-                ) : m.shiny ? (
-                  <ShinyIcon className="absolute left-0.5 top-0.5 h-3 w-3" />
                 ) : null}
+                {m.shiny && (
+                  <ShinyIcon
+                    className={`absolute h-3 w-3 ${
+                      i === 0 || (isDoubles && i === 1) ? 'left-0.5 top-3.5' : 'left-0.5 top-0.5'
+                    }`}
+                  />
+                )}
 
                 <div className="absolute right-0.5 top-0.5 flex items-center gap-0.5">
                   {m.status && (
@@ -776,9 +785,9 @@ export function AdventurePathMap({
       <div
         ref={scrollRef}
         onClick={() => onSelectNode(null)}
-        className="wf-map-canvas relative flex-1 overflow-y-auto overflow-x-hidden px-2 py-2"
+        className="wf-map-canvas relative flex-1 overflow-y-auto overflow-x-auto px-2 py-2"
       >
-        <div className="relative mx-auto" style={{ width: MAP_W, height: MAP_H }}>
+        <div className="relative mx-auto" style={{ width: MAP_W, minWidth: MAP_W, height: MAP_H }}>
           {/* SVG Sand-Trail & Path Connections */}
           <svg
             width={MAP_W}
@@ -1064,18 +1073,53 @@ export function AdventurePathMap({
                   : ROOM_VISUAL_META[selectedNode.roomType].label}
                 {selectedNode.subType ? ` · ${formatSubTypeShort(selectedNode.subType)}` : ''}
               </span>
-              {selectedNode.roomType === 'BOSS' && (() => {
-                const scouted = run.signIntelBought?.[`s${run.stage}`];
-                if (!scouted) return null;
-                const parts: string[] = [];
-                if (scouted.bossName) parts.push(scouted.bossName);
-                if (scouted.weatherLabelZh) parts.push(scouted.weatherLabelZh);
-                if (scouted.leadMon) parts.push(`首发:${getSpeciesZh(scouted.leadMon.speciesId, scouted.leadMon.name)}`);
-                if (scouted.aceMon) parts.push(`王牌:${getSpeciesZh(scouted.aceMon.speciesId, scouted.aceMon.name)}`);
-                if (parts.length === 0) return null;
+              {(() => {
+                const restSubDesc: Record<string, string> = {
+                  SHOP: '精灵球 / 回复药品 / TM·TR（无护士治疗）',
+                  BATTLE: '携带物 / 进化石 / 稀有商店 / 教学师（无护士治疗）',
+                  DAYCARE: '护士满血+补满水壶 · 树果 / 薄荷 / 快递与电话',
+                  FULL: '全摊位开放 · 护士满血+补满水壶 + 神秘人',
+                };
+                const routeSubDesc: Record<string, string> = {
+                  CALM: '轻松难度 · 4 只野生点 + 1 名巡逻训练家',
+                  AVERAGE: '标准难度 · 5 只野生点 + 2 名巡逻训练家',
+                  TOUGH: '险峻难度 · 6 只高阶野生点 + 2 名强力训练家',
+                };
+                let previewDesc = ROOM_VISUAL_META[selectedNode.roomType].desc;
+                if (selectedNode.roomType === 'RESTSTOP' && selectedNode.subType && restSubDesc[selectedNode.subType]) {
+                  previewDesc = restSubDesc[selectedNode.subType];
+                } else if (selectedNode.roomType === 'ROUTE' && selectedNode.subType && routeSubDesc[selectedNode.subType]) {
+                  previewDesc = routeSubDesc[selectedNode.subType];
+                }
+                if (selectedNode.roomType === 'BOSS') {
+                  const scouted = run.signIntelBought?.[`s${run.stage}`];
+                  if (scouted) {
+                    const parts: string[] = [];
+                    if (scouted.bossName) parts.push(scouted.bossName);
+                    if (scouted.weatherLabelZh) parts.push(scouted.weatherLabelZh);
+                    if (scouted.leadMon) parts.push(`首发:${getSpeciesZh(scouted.leadMon.speciesId, scouted.leadMon.name)}`);
+                    if (scouted.aceMon) parts.push(`王牌:${getSpeciesZh(scouted.aceMon.speciesId, scouted.aceMon.name)}`);
+                    if (parts.length > 0) {
+                      return (
+                        <span className="block truncate text-[10px] font-bold text-[#0284c7]">
+                          {parts.join(' · ')}
+                        </span>
+                      );
+                    }
+                  }
+                }
+                const lockHint = !selectedIsSelectable
+                  ? selectedIsVisited
+                    ? '已完成此节点'
+                    : selectedIsBlocked
+                      ? '已错过的分支路径'
+                      : run.activeNodeId && run.activeNodeId !== selectedNode.id
+                        ? '请先完成当前已进入的节点'
+                        : '需先通过前置相连节点'
+                  : null;
                 return (
-                  <span className="block truncate text-[10px] font-bold text-[#0284c7]">
-                    {parts.join(' · ')}
+                  <span className="block truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                    {lockHint ? `${lockHint} · ${previewDesc}` : previewDesc}
                   </span>
                 );
               })()}

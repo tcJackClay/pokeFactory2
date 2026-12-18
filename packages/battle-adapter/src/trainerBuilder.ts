@@ -1207,7 +1207,7 @@ function selectTypedSpeciesTeam(opts: {
 
   // Expand to National Dex up to genLimit if regional dex lacks enough mons of that type (e.g. Kanto Dragon/Ice)
   if (typeSet.size > 0 && typedCandidates.length < teamSize) {
-    const natPool = getAllBattleCompatibleSpecies(Math.min(8, variant.genLimit)).filter(
+    const natPool = getAllBattleCompatibleSpecies(Math.min(9, variant.genLimit)).filter(
       (s) =>
         s.types.some((t) => typeSet.has(t)) &&
         (stage <= 2 ? s.bst <= 480 : stage <= 6 ? s.bst >= 380 : !s.evos?.length && s.bst >= 450)
@@ -1252,11 +1252,9 @@ function selectTypedSpeciesTeam(opts: {
 }
 
 /**
- * Authentic Emerald Rogue 2.0 Route Trainer level curve
- * (mirrors Rogue_CalculateTrainerMonLvl in src/rogue_trainers.c:386-431):
- * - CALM: startLvl (previous gym cap, or 5 on stage 0)
- * - AVERAGE: floor((startLvl + playerLvl) / 2)
- * - TOUGH: max(startLvl, playerLvl - 5)
+ * Monotonic Route Trainer level curve (fixes CALM <= AVERAGE <= TOUGH inversion across all stages & Gauntlet Stage 0):
+ * - Stage 0: scales cleanly with levelCap/softCap (standard cap 15 -> CALM 7 / AVG 9 / TOUGH 11; Gauntlet cap 55 -> CALM 47 / AVG 50 / TOUGH 52)
+ * - Stage 1..13: prevCap..softCap monotonic progression so TOUGH is ALWAYS >= AVERAGE >= CALM
  */
 export function calculateAuthenticRouteTrainerLevel(opts: {
   stage: number;
@@ -1266,32 +1264,37 @@ export function calculateAuthenticRouteTrainerLevel(opts: {
   diffBonus?: number;
 }): number {
   const { stage, levelCap, subType, diffBonus = 0 } = opts;
-  const softCap = opts.softLevelCap ?? levelCap;
+  const softCap = Math.min(levelCap, opts.softLevelCap ?? levelCap);
   let startLvl: number;
-  let playerLvl: number;
+  let highLvl: number;
 
   if (stage <= 0) {
-    playerLvl = Math.max(5, Math.floor(softCap / 2));
-    startLvl = playerLvl <= 7 ? 2 : 5;
+    startLvl = Math.max(5, Math.min(softCap - 3, levelCap - 8));
+    highLvl = Math.max(startLvl + 2, Math.min(levelCap, softCap - 1));
   } else {
-    // Previous stage level cap: Gyms 15..85 step 10, E4 88/91/94/97, Champ 100
     const prevStage = stage - 1;
-    startLvl =
+    const prevCap =
       prevStage < 8
         ? 15 + prevStage * 10
         : prevStage < 12
           ? 85 + (prevStage - 7) * 3
           : 100;
-    playerLvl = softCap;
+    startLvl = Math.min(prevCap, softCap);
+    highLvl = Math.max(startLvl, softCap);
   }
+
+  const span = Math.max(0, highLvl - startLvl);
+  const calmLvl = startLvl;
+  const avgLvl = span <= 1 ? highLvl : Math.round(startLvl + span * 0.5);
+  const toughLvl = span === 0 ? Math.min(levelCap, highLvl) : Math.max(avgLvl + (span >= 2 ? 1 : 0), highLvl - (span >= 6 ? 1 : 0));
 
   let base: number;
   if (subType === 'CALM') {
-    base = startLvl;
+    base = calmLvl;
   } else if (subType === 'TOUGH') {
-    base = Math.max(startLvl, playerLvl > 5 ? playerLvl - 5 : 5);
+    base = Math.min(levelCap, toughLvl);
   } else {
-    base = Math.floor((startLvl + playerLvl) / 2);
+    base = Math.min(levelCap, avgLvl);
   }
 
   return Math.max(5, Math.min(100, base + diffBonus));

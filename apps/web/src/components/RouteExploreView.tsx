@@ -88,9 +88,10 @@ interface RouteExploreViewProps {
     clearedTrainerId?: string;
     claimedEventId?: string;
     progress?: RouteNodeProgress;
-  }) => Promise<FallenMonRecord[]>;
+  }) => Promise<{ ok: boolean; releasedMons: FallenMonRecord[]; error?: string }>;
   onLeaveRoute: () => void;
   onOpenPrep: () => void;
+  wildIvFloorBonus?: number;
   readyEvoCount?: number;
   progressSyncTarget?: number;
   laggingProgressCount?: number;
@@ -117,6 +118,7 @@ const ROUTE_HEAL_ITEMS: Array<{
   { id: 'full-heal', label: '万灵药', amount: 0, cureStatus: true },
   { id: 'revive', label: '活力碎片', amount: 0, revive: true },
   { id: 'max-revive', label: '活力块', amount: 9999, revive: true },
+  { id: 'ether', label: 'PP 单项 +10', amount: 10, restorePp: true },
   { id: 'max-ether', label: 'PP 单项全补', amount: 0, restorePp: true },
   { id: 'max-elixir', label: 'PP 全招全补', amount: 0, restorePp: true },
 ];
@@ -189,7 +191,7 @@ function mapWeatherHintToCode(hint?: string): string | undefined {
 
 function buildShuffledBushDeck(routeData: RouteExploreData, seedStr: string): BushEvent[] {
   const deck: BushEvent[] = [
-    ...routeData.wildSpots.slice(0, 6).map((spot) => ({ id: spot.id, kind: 'wild' as const, spot })),
+    ...routeData.wildSpots.map((spot) => ({ id: spot.id, kind: 'wild' as const, spot })),
     ...routeData.groundItems.map((item) => ({ id: item.id, kind: 'item' as const, item })),
     ...(routeData.berryTree
       ? [{ id: routeData.berryTree.id, kind: 'berry' as const, berry: routeData.berryTree }]
@@ -232,6 +234,7 @@ export function RouteExploreView({
   onSyncSubStep,
   onLeaveRoute,
   onOpenPrep,
+  wildIvFloorBonus = 0,
   readyEvoCount = 0,
   progressSyncTarget,
   laggingProgressCount = 0,
@@ -268,17 +271,34 @@ export function RouteExploreView({
   const [busyAction, setBusyAction] = useState(false);
   const [bushRustle, setBushRustle] = useState(false);
   const [spottingId, setSpottingId] = useState<string | null>(null);
+  const spottingTimerRef = useRef<number | null>(null);
   const [failedTrainerImgs, setFailedTrainerImgs] = useState<Record<string, boolean>>({});
   const repeatSeqRef = useRef(1);
+
+  useEffect(() => {
+    return () => {
+      if (spottingTimerRef.current !== null) {
+        window.clearTimeout(spottingTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!confirmGatekeeper) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setConfirmGatekeeper(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [confirmGatekeeper]);
 
   const visibleWildSpots = useMemo(
     () =>
       routeData.wildSpots
-        .slice(0, 6)
         .filter((s) => !(s.isRoamer && (consumedSpotIds.includes(s.id) || run.roamer?.caughtOrDefeated)))
         .map((s) =>
-          consumedSpotIds.includes(s.id) && s.mon.shiny
-            ? { ...s, mon: { ...s.mon, shiny: false } }
+          consumedSpotIds.includes(s.id) && (s.mon.shiny || s.mon.uniqueMeta)
+            ? { ...s, mon: { ...s.mon, shiny: false, uniqueMeta: undefined } }
             : s
         ),
     [routeData.wildSpots, consumedSpotIds, run.roamer?.caughtOrDefeated]
@@ -318,7 +338,13 @@ export function RouteExploreView({
   const gatekeeper = routeData.gatekeeperRival;
   const gatekeeperBlocking = Boolean(gatekeeper && !clearedTrainerIds.includes(gatekeeper.id));
   const remainingBushCount = Math.max(0, bushDeck.length - deckCursor);
-  const biome = resolveBattleBiome('ROUTE', 'WILD');
+  const biome = resolveBattleBiome(
+    'ROUTE',
+    'WILD',
+    routeData.ecologyTypes?.[0],
+    run.stage,
+    `${run.seed}-${nodeId}`
+  );
   const stageWeather = mapWeatherHintToCode(routeData.weatherHint);
 
   const launchWildBattle = (spot: RouteWildSpot, isRepeat: boolean) => {
@@ -347,12 +373,13 @@ export function RouteExploreView({
       const effectiveOdds = getWildChainShinyOdds(chainCount, Boolean(run.shinyResearch));
       const repRng = createEncounterRng(`${run.seed}-${nodeId}-${spot.id}-rep-${nextRep}`);
       const repItemRng = createEncounterRng(`${run.seed}-${nodeId}-${spot.id}-rep-${nextRep}-item`);
-      const rolledShiny = repRng() < 1 / effectiveOdds;
+      const effectiveShinyRate = Math.min(0.25, (1 / Math.max(1, effectiveOdds)) * (run.cardShinyMult ?? 1));
+      const rolledShiny = repRng() < effectiveShinyRate;
       encounterMon = createRogueMon({
         speciesId: spot.mon.speciesId,
         level: spot.mon.level,
         shiny: rolledShiny,
-        minIv: 8,
+        minIv: Math.min(31, 8 + Math.max(0, Math.min(12, wildIvFloorBonus))),
         item: rollWildHeldItemForSpecies(spot.mon.speciesId, repItemRng, 'ROUTE'),
         rng: repRng,
       });
@@ -446,9 +473,9 @@ export function RouteExploreView({
     setBusyAction(true);
     try {
       const nextCursor = cursor + 1;
-      setDeckCursor(nextCursor);
 
       if (nextEvent.kind === 'wild') {
+        setDeckCursor(nextCursor);
         const spot = nextEvent.spot;
         const alreadySeen = consumedSpotIds.includes(spot.id);
         appendLog(
@@ -460,6 +487,7 @@ export function RouteExploreView({
         );
         launchWildBattle(spot, alreadySeen);
       } else if (nextEvent.kind === 'trainer') {
+        setDeckCursor(nextCursor);
         const spot = nextEvent.spot;
         setActiveTrainerEncounter(spot);
         appendLog('warn', `遭遇巡逻：${spot.enemyName}`);
@@ -488,8 +516,7 @@ export function RouteExploreView({
         } else if (item.kind === 'money') {
           moneyDelta = item.count;
         }
-        battleAudio.playHeal();
-        await onSyncSubStep({
+        const syncRes = await onSyncSubStep({
           outcome: 'LOOT',
           party: run.party,
           bag: nextBag,
@@ -497,6 +524,12 @@ export function RouteExploreView({
           claimedItemId: item.id,
           progress: { deckCursor: nextCursor, discoveredWildIds, consumedSpotIds, wildRepeatCounts },
         });
+        if (!syncRes.ok) {
+          appendLog('warn', syncRes.error || '同步拾取道具失败，请重试');
+          return;
+        }
+        battleAudio.playHeal();
+        setDeckCursor(nextCursor);
         appendLog('loot', `捡到「${item.nameZh}」`);
       } else if (nextEvent.kind === 'berry') {
         const berry = nextEvent.berry;
@@ -504,8 +537,7 @@ export function RouteExploreView({
         nextBag.heldItems = nextBag.heldItems ?? {};
         const qty = Math.max(1, berry.count ?? 1);
         nextBag.heldItems[berry.berryKey] = (nextBag.heldItems[berry.berryKey] ?? 0) + qty;
-        battleAudio.playHeal();
-        await onSyncSubStep({
+        const syncRes = await onSyncSubStep({
           outcome: 'LOOT',
           party: run.party,
           bag: nextBag,
@@ -513,6 +545,12 @@ export function RouteExploreView({
           claimedEventId: berry.id,
           progress: { deckCursor: nextCursor, discoveredWildIds, consumedSpotIds, wildRepeatCounts },
         });
+        if (!syncRes.ok) {
+          appendLog('warn', syncRes.error || '同步采摘树果失败，请重试');
+          return;
+        }
+        battleAudio.playHeal();
+        setDeckCursor(nextCursor);
         appendLog('loot', `采摘「${berry.nameZh}」`);
       }
     } finally {
@@ -533,7 +571,11 @@ export function RouteExploreView({
       triggerHaptic([25, 40, 25]);
       setSpottingId(spot.id);
       appendLog('warn', `被 ${spot.enemyName} 发现！`);
-      window.setTimeout(() => {
+      if (spottingTimerRef.current !== null) {
+        window.clearTimeout(spottingTimerRef.current);
+      }
+      spottingTimerRef.current = window.setTimeout(() => {
+        spottingTimerRef.current = null;
         setSpottingId(null);
         launchTrainerBattle(spot);
       }, 600);
@@ -548,12 +590,16 @@ export function RouteExploreView({
       const picked = nextParty[index];
       // Consistent with server /reorder-party: swap slot 0 and target slot
       [nextParty[0], nextParty[index]] = [nextParty[index], nextParty[0]];
-      await onSyncSubStep({
+      const syncRes = await onSyncSubStep({
         outcome: 'LOOT',
         party: nextParty,
         bag: run.bag,
         moneyDelta: 0,
       });
+      if (!syncRes.ok) {
+        appendLog('warn', syncRes.error || '切换首发失败');
+        return;
+      }
       appendLog('system', `首发：${getSpeciesZh(picked.speciesId, picked.name)}`);
     } finally {
       setBusyAction(false);
@@ -563,7 +609,7 @@ export function RouteExploreView({
   const flaskCharges = run.flaskCharges ?? 3;
   const flaskMaxCharges = run.flaskMaxCharges ?? 3;
   const partyNeedsHeal = run.party.some(
-    (m) => m.currentHp < m.maxHp || Boolean(m.status) || m.moves.some((mv) => mv.pp < mv.maxPp)
+    (m) => m.currentHp > 0 && (m.currentHp < m.maxHp || Boolean(m.status) || m.moves.some((mv) => mv.pp < mv.maxPp))
   );
 
   const handleUseFlask = async () => {
@@ -600,7 +646,9 @@ export function RouteExploreView({
       target = nextParty.find((m) => m.moves.some((mv) => mv.pp < mv.maxPp));
     } else {
       target = nextParty.find(
-        (m) => m.currentHp > 0 && (m.currentHp < m.maxHp || (itemDef.cureStatus && Boolean(m.status)))
+        (m) =>
+          m.currentHp > 0 &&
+          ((itemDef.amount > 0 && m.currentHp < m.maxHp) || (itemDef.cureStatus && Boolean(m.status)))
       );
     }
 
@@ -619,24 +667,33 @@ export function RouteExploreView({
           itemDef.id === 'max-revive' ? target.maxHp : Math.max(1, Math.floor(target.maxHp / 2));
         target.status = '';
       } else if (itemDef.restorePp) {
-        if (itemDef.id === 'max-ether') {
+        if (itemDef.id === 'ether') {
+          const mv = target.moves.find((m) => m.pp < m.maxPp) ?? target.moves[0];
+          if (mv) mv.pp = Math.min(mv.maxPp, mv.pp + 10);
+        } else if (itemDef.id === 'max-ether') {
           const mv = target.moves.find((m) => m.pp < m.maxPp) ?? target.moves[0];
           if (mv) mv.pp = mv.maxPp;
         } else {
           target.moves.forEach((mv) => (mv.pp = mv.maxPp));
         }
       } else {
-        target.currentHp = Math.min(target.maxHp, target.currentHp + itemDef.amount);
+        if (itemDef.amount > 0) {
+          target.currentHp = Math.min(target.maxHp, target.currentHp + itemDef.amount);
+        }
         if (itemDef.cureStatus) target.status = '';
       }
 
-      battleAudio.playHeal();
-      await onSyncSubStep({
+      const syncRes = await onSyncSubStep({
         outcome: 'LOOT',
         party: nextParty,
         bag: nextBag,
         moneyDelta: 0,
       });
+      if (!syncRes.ok) {
+        appendLog('warn', syncRes.error || '使用药品同步失败');
+        return;
+      }
+      battleAudio.playHeal();
       appendLog('ok', `${getSpeciesZh(target.speciesId, target.name)} 使用 ${itemDef.label}`);
     } finally {
       setBusyAction(false);
@@ -653,17 +710,9 @@ export function RouteExploreView({
         ? [...clearedTrainerIds, spotId]
         : clearedTrainerIds;
 
-    const syncedParty = isGatekeeperWin
-      ? result.syncedParty.map((m) =>
-          m.currentHp > 0
-            ? { ...m, currentHp: Math.min(m.maxHp, m.currentHp + Math.ceil(m.maxHp * 0.3)) }
-            : m
-        )
-      : result.syncedParty;
-
-    const released = await onSyncSubStep({
+    const syncRes = await onSyncSubStep({
       outcome: result.outcome,
-      party: syncedParty,
+      party: result.syncedParty,
       bag: result.bag,
       moneyDelta: result.moneyReward,
       caughtMon: result.caughtMon,
@@ -681,8 +730,12 @@ export function RouteExploreView({
         wildRepeatCounts,
       },
     });
-    if (released.length > 0) {
-      setRecentFallen(released);
+    if (!syncRes.ok) {
+      appendLog('warn', syncRes.error || '战果同步失败，请检查网络后重试');
+      return;
+    }
+    if (syncRes.releasedMons.length > 0) {
+      setRecentFallen(syncRes.releasedMons);
     }
     setConsumedSpotIds(nextConsumed);
     if (activeBattle.kind === 'TRAINER' && result.outcome === 'WIN') {
@@ -692,14 +745,22 @@ export function RouteExploreView({
 
     if (isGatekeeperWin) {
       battleAudio.playHeal();
-      appendLog('ok', `击败 ${activeBattle.enemyName} · 出口解封 +30% HP`);
+      appendLog(
+        'ok',
+        `击败 ${activeBattle.enemyName} · 出口解封 · ${run.healingFlaskEnabled ? '存活队友 +50% HP' : '全队满恢复'}`
+      );
     } else if (result.outcome === 'CAUGHT' && result.caughtMon) {
       appendLog(
         'ok',
         `收服 ${result.caughtMon.shiny ? '★ 闪光 ' : ''}${getSpeciesZh(result.caughtMon.speciesId, result.caughtMon.name)}`
       );
     } else if (result.outcome === 'WIN') {
-      appendLog('ok', `战胜 ${activeBattle.enemyName} +₽${result.moneyReward}`);
+      appendLog(
+        'ok',
+        result.moneyReward > 0
+          ? `战胜 ${activeBattle.enemyName} +₽${result.moneyReward}`
+          : `战胜 ${activeBattle.enemyName}`
+      );
     } else if (result.outcome === 'FLED') {
       appendLog('system', '脱离战斗');
     }
@@ -729,7 +790,7 @@ export function RouteExploreView({
           releaseFainted: Boolean(run.configLab?.releaseOnFaint),
           maxPartySize: getMaxPartySize(run.activeCurses),
           trainerSprite: activeBattle.trainerSprite,
-          specialtyType: activeBattle.specialtyType,
+          specialtyType: activeBattle.specialtyType ?? routeData.ecologyTypes?.[0],
           initialWeather: stageWeather,
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
@@ -748,7 +809,7 @@ export function RouteExploreView({
   }
 
   const totalBalls = Object.values(run.bag.balls).reduce((s, n) => s + (n ?? 0), 0);
-  const totalHeals = Object.values(run.bag.heals).reduce((s, n) => s + (n ?? 0), 0);
+  const totalHeals = ROUTE_HEAL_ITEMS.reduce((s, it) => s + (run.bag.heals[it.id] ?? 0), 0);
   const isTwoRowWildGrid = visibleWildSpots.length > 3;
 
   return (
@@ -758,14 +819,24 @@ export function RouteExploreView({
           bgImage={biome.bgImage}
           bgAlt={biome.labelZh}
           biomeId={biome.id}
+          bgFilter={biome.bgFilter}
+          atmosphereGradient={biome.atmosphereGradient}
+          horizonGlow={biome.horizonGlow}
           weather={stageWeather}
         >
           {/* Top Overlay Inside Canvas: Route Title (Left) + Gatekeeper / Prep (Right) */}
-          <div className="relative z-20 flex items-center justify-between gap-2 px-2.5 pt-2">
-            <span className="truncate rounded-md border border-white/15 bg-slate-950/75 px-2 py-0.5 text-[10.5px] font-bold text-slate-100 shadow">
-              {routeData.routeTitle}
-            </span>
-            <div className="flex shrink-0 items-center gap-1.5">
+          <div className="relative z-20 flex flex-wrap items-center justify-between gap-1.5 px-2.5 pt-2">
+            <div className="flex min-w-0 items-center gap-1">
+              <span className="truncate rounded-md border border-white/15 bg-slate-950/75 px-2 py-0.5 text-[10.5px] font-bold text-slate-100 shadow">
+                {routeData.routeTitle}
+              </span>
+              {stageWeather && routeData.weatherHint && (
+                <span className="shrink-0 rounded-md border border-sky-400/40 bg-slate-950/75 px-1.5 py-0.5 text-[9.5px] font-bold text-sky-200 shadow">
+                  {routeData.weatherHint.slice(0, 2)}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-1">
               {run.wildChain && run.wildChain.count > 0 && (
                 <span className="font-pixel-num flex items-center gap-1 rounded-md border border-amber-400/55 bg-slate-950/85 px-1.5 py-0.5 text-[10px] font-black text-amber-300 shadow">
                   <PokemonSprite
@@ -878,11 +949,12 @@ export function RouteExploreView({
                     </button>
                     <button
                       type="button"
+                      disabled={busyAction || busySync || Boolean(spottingId)}
                       onClick={() => {
                         setConfirmGatekeeper(false);
                         launchTrainerBattle(gatekeeper);
                       }}
-                      className="h-8 rounded-lg bg-rose-500 px-3.5 text-[11px] font-black text-white active:bg-rose-400"
+                      className="h-8 rounded-lg bg-rose-500 px-3.5 text-[11px] font-black text-white active:bg-rose-400 disabled:opacity-50"
                     >
                       确认迎战
                     </button>
@@ -1001,7 +1073,7 @@ export function RouteExploreView({
               {gatekeeperBlocking && gatekeeper ? (
                 <button
                   type="button"
-                  disabled={Boolean(spottingId)}
+                  disabled={busyAction || busySync || Boolean(spottingId) || Boolean(activeTrainerEncounter)}
                   onClick={() => setConfirmGatekeeper((v) => !v)}
                   className="wf-btn wf-btn-danger h-9 !rounded-lg gap-1 text-xs"
                 >
@@ -1011,6 +1083,7 @@ export function RouteExploreView({
               ) : (
                 <button
                   type="button"
+                  disabled={busyAction || busySync || Boolean(spottingId) || Boolean(activeTrainerEncounter)}
                   onClick={onLeaveRoute}
                   className="wf-btn wf-btn-emerald h-9 !rounded-lg gap-1 text-xs"
                 >
@@ -1029,14 +1102,14 @@ export function RouteExploreView({
                   <button
                     key={spot.id}
                     type="button"
-                    disabled={!discovered || Boolean(spottingId) || Boolean(activeTrainerEncounter)}
+                    disabled={!discovered || busyAction || busySync || Boolean(spottingId) || Boolean(activeTrainerEncounter)}
                     onClick={() => discovered && launchWildBattle(spot, true)}
                     title={
                       discovered
                         ? `${isUniqueSpot ? '✦ 独特奇遇 · ' : ''}${getSpeciesZh(spot.mon.speciesId, spot.mon.name)} Lv.${spot.mon.level}`
                         : '未发现'
                     }
-                    className={`relative flex flex-col items-center justify-center gap-1 rounded-xl border transition ${
+                    className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl border transition ${
                       isTwoRowWildGrid ? 'h-[88px]' : 'h-[112px]'
                     } ${
                       discovered
@@ -1048,6 +1121,9 @@ export function RouteExploreView({
                   >
                     {discovered ? (
                       <>
+                        <span className="font-pixel-num absolute left-1 top-1 rounded bg-[var(--wf-bg-card)]/90 px-1 py-0.5 text-[8.5px] font-black leading-none text-[var(--wf-ink-muted)]">
+                          Lv.{spot.mon.level}
+                        </span>
                         {isUniqueSpot && spot.mon.uniqueMeta && (
                           <UniqueBadge
                             rarity={spot.mon.uniqueMeta.rarity}

@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getDexSpeciesById, getSpeciesTutorMoves } from '@rogue/battle-adapter/battle';
+import { isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter/dex';
 import { getMoveDescZh, getMoveZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import {
   EVO_ITEMS_CATALOG,
+  getHubShopDiscount,
   getMaxPartySize,
   getShopPriceMultiplier,
   hasHubUpgrade,
@@ -17,6 +19,7 @@ import { MonPickerStrip } from './MonPickerStrip';
 import { MoveOptionRow } from './MoveOptionRow';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
+import { UniqueBadge } from './UniqueBadge';
 import { NoticeBar, WfEmptyState, WfModal, WfSearchInput, WfSegment, type NoticeTone } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
@@ -68,14 +71,23 @@ export function ReststopServicesModal({
     const ids = Array.from(
       new Set(pcMons.length > 0 ? pcMons.map((m) => m.speciesId) : (profile.safariSpeciesIds ?? []))
     );
-    const shinySet = new Set(pcMons.filter((m) => m.shiny).map((m) => m.speciesId));
+    const monBySp = new Map<string, (typeof pcMons)[number]>();
+    for (const m of pcMons) {
+      const existing = monBySp.get(m.speciesId);
+      if (!existing || (!existing.uniqueMeta && m.uniqueMeta) || (!existing.shiny && m.shiny)) {
+        monBySp.set(m.speciesId, m);
+      }
+    }
     return ids.map((id) => {
       const dex = getDexSpeciesById(id);
+      const rec = monBySp.get(id);
       return {
         id,
         dexNum: dex?.num ?? 0,
         zhName: getSpeciesZh(id, dex?.name ?? id),
-        shiny: shinySet.has(id),
+        shiny: Boolean(rec?.shiny),
+        uniqueMeta: rec?.uniqueMeta,
+        isLegend: isLegendaryOrMythicalSpecies(id),
       };
     });
   }, [profile.safariMons, profile.safariSpeciesIds]);
@@ -92,9 +104,12 @@ export function ReststopServicesModal({
   // Special + Egg Move Tutor & Move Deleter state
   const [selectedMonUid, setSelectedMonUid] = useState<string>(run.party[0]?.uid ?? '');
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number>(0);
+  const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<number | null>(null);
   const [tutorQuery, setTutorQuery] = useState('');
   const activeMon = run.party.find((m) => m.uid === selectedMonUid) ?? run.party[0];
-  const priceMult = getShopPriceMultiplier(run.activeCharms, run.activeCurses);
+  const hubDiscount = getHubShopDiscount(profile.townDistricts, profile.hubUpgrades);
+  const priceMult = getShopPriceMultiplier(run.activeCharms, run.activeCurses) * hubDiscount;
+  const maxStageTier: 1 | 2 | 3 = run.stage <= 2 ? 1 : run.stage <= 4 ? 2 : 3;
 
   useEffect(() => {
     if (availableTabs.length > 0 && !availableTabs.some((t) => t.id === tab)) {
@@ -130,22 +145,31 @@ export function ReststopServicesModal({
       courierCat === 'evo_item'
         ? EVO_ITEMS_CATALOG.map((e) => ({
             key: e.id,
+            spriteKey: e.id,
             nameZh: e.nameZh,
             descZh: e.descZh,
             price: Math.max(100, Math.round(e.price * priceMult)),
+            tier: 1 as 1 | 2 | 3,
+            ownedTm: false,
           }))
         : courierCat === 'tm'
           ? TM_CATALOG.map((t) => ({
               key: t.moveId,
+              spriteKey: `tm-${(t.type || 'normal').toLowerCase()}`,
               nameZh: `${t.nameZh} [TM]`,
               descZh: t.descZh,
               price: Math.max(100, Math.round(t.price * priceMult)),
+              tier: t.tier,
+              ownedTm: (run.bag.tms?.[t.moveId] ?? 0) > 0,
             }))
           : NON_BERRY_HELD_ITEMS.map((h) => ({
               key: h.id,
+              spriteKey: h.id,
               nameZh: h.nameZh,
               descZh: h.descZh,
               price: Math.max(100, Math.round(h.price * priceMult)),
+              tier: h.tier,
+              ownedTm: false,
             }));
     if (!kw) return raw;
     return raw.filter(
@@ -154,7 +178,7 @@ export function ReststopServicesModal({
         it.descZh.toLowerCase().includes(kw) ||
         it.key.includes(kw)
     );
-  }, [courierCat, priceMult, courierQuery]);
+  }, [courierCat, priceMult, courierQuery, run.bag.tms]);
 
   const handleCallDaycare = async (speciesId: string) => {
     if (busy || phoneUsed) return;
@@ -326,27 +350,59 @@ export function ReststopServicesModal({
             )}
 
             <div className="grid min-h-0 flex-1 grid-cols-3 content-start gap-2 overflow-y-auto pb-2">
-              {filteredSafariChoices.map((sp) => (
-                <button
-                  key={sp.id}
-                  type="button"
-                  disabled={phoneUsed || busy || (partyFull && !replaceUid) || run.money < phoneCost}
-                  onClick={() => handleCallDaycare(sp.id)}
-                  className="flex w-full min-w-0 flex-col items-center rounded-xl bg-[var(--wf-bg-card)] p-2 text-center active:scale-95 disabled:opacity-40"
-                >
-                  <PokemonSprite
-                    speciesId={sp.id}
-                    dexNum={sp.dexNum || undefined}
-                    shiny={sp.shiny}
-                    variant="gen5"
-                    className="h-12 w-12"
-                  />
-                  <span className="mt-1 inline-flex w-full items-center justify-center gap-0.5 truncate text-[11px] font-black text-[var(--wf-ink)]">
-                    {sp.shiny && <ShinyIcon className="h-3 w-3 shrink-0" />}
-                    <span className="truncate">{sp.zhName}</span>
-                  </span>
-                </button>
-              ))}
+              {filteredSafariChoices.length === 0 ? (
+                <div className="col-span-3">
+                  <WfEmptyState>未找到匹配的永久搭档</WfEmptyState>
+                </div>
+              ) : (
+                filteredSafariChoices.map((sp) => {
+                  const legendLocked = sp.isLegend && run.stage < 4;
+                  const speciesBlocked = Boolean(
+                    run.activeCurses?.includes('curse_species_clause') &&
+                      run.party.some((m) => m.speciesId === sp.id && m.uid !== replaceUid)
+                  );
+                  const disabled =
+                    phoneUsed ||
+                    busy ||
+                    (partyFull && !replaceUid) ||
+                    run.money < phoneCost ||
+                    legendLocked ||
+                    speciesBlocked;
+                  return (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => handleCallDaycare(sp.id)}
+                      className="relative flex w-full min-w-0 flex-col items-center rounded-xl bg-[var(--wf-bg-card)] p-2 text-center active:scale-95 disabled:opacity-45"
+                    >
+                      {sp.uniqueMeta && (
+                        <UniqueBadge
+                          rarity={sp.uniqueMeta.rarity}
+                          compact
+                          className="absolute right-1 top-1"
+                        />
+                      )}
+                      <PokemonSprite
+                        speciesId={sp.id}
+                        dexNum={sp.dexNum || undefined}
+                        shiny={sp.shiny}
+                        variant="gen5"
+                        className="h-12 w-12"
+                      />
+                      <span className="mt-1 inline-flex w-full items-center justify-center gap-0.5 truncate text-[11px] font-black text-[var(--wf-ink)]">
+                        {sp.shiny && <ShinyIcon className="h-3 w-3 shrink-0" />}
+                        <span className="truncate">{sp.zhName}</span>
+                      </span>
+                      {(legendLocked || speciesBlocked) && (
+                        <span className="mt-0.5 rounded bg-rose-500/15 px-1 text-[8.5px] font-black text-rose-500">
+                          {legendLocked ? '第5关解锁' : '同种限制'}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
+              )}
             </div>
           </div>
         )}
@@ -387,25 +443,39 @@ export function ReststopServicesModal({
             />
 
             <div className="min-h-0 flex-1 divide-y divide-[var(--wf-border-card)] overflow-y-auto pb-2">
-              {courierItems.map((it) => (
-                <div key={it.key} className="flex items-center justify-between gap-2 py-2 first:pt-0">
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <ItemSprite itemKey={courierCat === 'tm' ? 'tm-normal' : it.key} className="h-6 w-6 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="truncate text-xs font-black text-[var(--wf-ink)]">{it.nameZh}</div>
-                      <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">{it.descZh}</div>
+              {courierItems.length === 0 ? (
+                <WfEmptyState>没有匹配的快递道具</WfEmptyState>
+              ) : (
+                courierItems.map((it) => {
+                  const stageLocked = it.tier > maxStageTier;
+                  const disabled = busy || courierUsed || it.ownedTm || stageLocked || run.money < it.price;
+                  return (
+                    <div key={it.key} className="flex items-center justify-between gap-2 py-2 first:pt-0">
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        <ItemSprite itemKey={it.spriteKey} className="h-6 w-6 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-black text-[var(--wf-ink)]">{it.nameZh}</div>
+                          <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">{it.descZh}</div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => handleCourierOrder(it.key)}
+                        className={`wf-btn h-8 shrink-0 !rounded-lg px-2.5 text-[11px] ${
+                          it.ownedTm || stageLocked ? 'wf-btn-slate' : 'wf-btn-gold'
+                        }`}
+                      >
+                        {it.ownedTm
+                          ? '已拥有'
+                          : stageLocked
+                            ? `第${it.tier === 2 ? 4 : 6}关`
+                            : `₽${it.price}`}
+                      </button>
                     </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={busy || courierUsed || run.money < it.price}
-                    onClick={() => handleCourierOrder(it.key)}
-                    className="wf-btn wf-btn-gold h-8 shrink-0 !rounded-lg px-2.5 text-[11px]"
-                  >
-                    ₽{it.price}
-                  </button>
-                </div>
-              ))}
+                  );
+                })
+              )}
             </div>
           </div>
         )}
@@ -431,6 +501,7 @@ export function ReststopServicesModal({
               onSelect={(uid) => {
                 setSelectedMonUid(uid);
                 setSelectedSlotIdx(0);
+                setConfirmDeleteIdx(null);
               }}
             />
 
@@ -459,15 +530,29 @@ export function ReststopServicesModal({
                         {getMoveZh(mv.id, mv.name)}
                       </button>
                       {activeMon.moves.length > 1 && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleDeleteMove(idx)}
-                          className="ml-1 text-rose-500 hover:text-rose-600"
-                          title="遗忘招式"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        confirmDeleteIdx === idx ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              setConfirmDeleteIdx(null);
+                              void handleDeleteMove(idx);
+                            }}
+                            className="ml-1 shrink-0 rounded bg-rose-500 px-1.5 py-0.5 text-[9.5px] font-black text-white"
+                          >
+                            确认忘
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setConfirmDeleteIdx(idx)}
+                            className="ml-1 text-rose-500 hover:text-rose-600"
+                            title="遗忘招式"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )
                       )}
                     </div>
                   ))}

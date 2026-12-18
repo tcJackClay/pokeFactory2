@@ -152,13 +152,21 @@ export function getVariantSpeciesPools(variantKey?: string): VariantSpeciesPools
     }
   }
 
-  // Fallback legends from gen-appropriate National Dex if a small regional variant has none
+  // Fallback legends from gen-appropriate National Dex ONLY for whichever pool is empty, with strict deduplication
   if (minorLegends.length === 0 || majorLegends.length === 0) {
+    const needMinor = minorLegends.length === 0;
+    const needMajor = majorLegends.length === 0;
+    const seenLegendIds = new Set<string>([...minorLegends, ...majorLegends].map((s) => s.id));
     for (const sp of getAllBattleCompatibleSpecies(Math.min(9, variant.genLimit))) {
       if (!isLegendaryOrMythicalSpecies(sp) || sp.id === 'cosmog' || sp.id === 'cosmoem') continue;
+      if (seenLegendIds.has(sp.id)) continue;
       if (sp.bst > 600 || sp.tags?.includes('Restricted Legendary')) {
-        if (majorLegends.length < 12) majorLegends.push(sp);
-      } else if (minorLegends.length < 16) {
+        if (needMajor && majorLegends.length < 12) {
+          seenLegendIds.add(sp.id);
+          majorLegends.push(sp);
+        }
+      } else if (needMinor && minorLegends.length < 16) {
+        seenLegendIds.add(sp.id);
         minorLegends.push(sp);
       }
     }
@@ -242,6 +250,7 @@ export interface WildEncounterParams {
   shinyCharm: boolean;
   shinyResearch?: boolean;
   cardShinyMult?: number;
+  wildChain?: { speciesId: string; count: number } | null;
   wildIvFloorBonus?: number;
   wildIvCharmDelta?: number; // GBA Strength Charm (+20/stack) vs Strength Curse (-20/stack)
   honeyPaidBait?: boolean; // Paid single-tree Honey Tree bait: 3x 31 IV + guaranteed held item
@@ -489,7 +498,12 @@ export function generateWildEncounter(params: WildEncounterParams): {
         candidatePool = dualAny;
       } else {
         const unionStage = candidatePool.filter((s) => s.types.some((t) => hintSet.has(t)));
-        candidatePool = unionStage.length > 0 ? unionStage : pools.allRegular.filter((s) => s.types.some((t) => hintSet.has(t)));
+        if (unionStage.length > 0) {
+          candidatePool = unionStage;
+        } else {
+          const unionAny = pools.allRegular.filter((s) => s.types.some((t) => hintSet.has(t)));
+          if (unionAny.length > 0) candidatePool = unionAny;
+        }
       }
     } else {
       const typedStagePool = candidatePool.filter((s) => s.types.some((t) => hintSet.has(t)));
@@ -532,6 +546,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
           minIv: Math.min(31, (isWildDen ? 20 : 16) + ivBonus),
           rng: uniqueRng,
         });
+        if (params.wildIvCharmDelta) applyWildIvCharmDelta(uniqueMon, params.wildIvCharmDelta);
         const label = offer.titleZh || getSpeciesZh(sp.id, sp.name);
         return {
           enemyName: `✦ 独特奇遇 · ${label}`,
@@ -584,6 +599,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
             rng: uniqueRng,
           }
         );
+        if (params.wildIvCharmDelta) applyWildIvCharmDelta(uniqueMon, params.wildIvCharmDelta);
         return {
           enemyName: `✦ 异域奇遇 · ${sig.nameZh}`,
           enemyTeam: [uniqueMon],
@@ -601,10 +617,25 @@ export function generateWildEncounter(params: WildEncounterParams): {
   const rolledItem = rollWildHeldItem(primarySp, wildItemRng, params.roomType);
   const guaranteedItem =
     rolledItem ?? (paidHoney ? WILD_TYPE_HELD_DROPS[primarySp.types[0]] ?? 'Sitrus Berry' : undefined);
+  const computeSpeciesShinyChance = (speciesId: string): number => {
+    if (params.wildChain && params.wildChain.speciesId === speciesId && params.wildChain.count > 0) {
+      const hasBoost = Boolean(params.shinyResearch);
+      const baseOdds = hasBoost ? 50 : 100;
+      const targetOdds = 16;
+      let chainOdds = baseOdds;
+      if (params.wildChain.count > 4) {
+        const range = (hasBoost ? 24 : 48) - 4;
+        const t = Math.min(params.wildChain.count - 4, range);
+        chainOdds = Math.max(targetOdds, Math.floor((targetOdds * t + baseOdds * (range - t)) / range));
+      }
+      return Math.min(0.25, Math.max(shinyChance, (1 / Math.max(1, chainOdds)) * (params.cardShinyMult ?? 1)));
+    }
+    return shinyChance;
+  };
   const primaryMon = createRogueMon({
     speciesId: primarySp.id,
     level: Math.min(100, baseLevel),
-    shiny: rng() < shinyChance,
+    shiny: rng() < computeSpeciesShinyChance(primarySp.id),
     minIv: Math.min(31, baseMinIv + ivBonus),
     perfectIvCount: isWildDen || paidHoney ? 3 : isHoneyTree || isContest ? 2 : 0,
     item: guaranteedItem,
@@ -618,7 +649,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
     const secondMon = createRogueMon({
       speciesId: secondSp.id,
       level: Math.min(100, baseLevel),
-      shiny: rng() < shinyChance,
+      shiny: rng() < computeSpeciesShinyChance(secondSp.id),
       minIv: Math.min(31, baseMinIv + ivBonus),
       item: rollWildHeldItem(secondSp, wildItemRng, params.roomType),
       rng,

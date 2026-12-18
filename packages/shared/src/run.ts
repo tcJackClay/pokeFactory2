@@ -243,6 +243,7 @@ export interface RunState {
   party: RogueMonInstance[];
   bag: RunBag;
   nodes: AdventureNode[];
+  activeNodeId?: string | null;
   currentNodeId: string | null;
   completedNodeIds: string[];
   daycarePhoneUsedNodes?: string[];
@@ -388,6 +389,7 @@ export interface CompleteNodeRequest {
   bag: RunBag;
   moneyDelta: number;
   caughtMon?: RogueMonInstance | null;
+  wildSpeciesId?: string;
   faintedInBattle?: number;
   grantCharmId?: string;
   grantCurseId?: string;
@@ -408,6 +410,9 @@ export interface ShopItemDefinition {
   nameZh: string;
   descZh: string;
   price: number;
+  basePrice?: number;
+  discountBadgeZh?: string;
+  soldOut?: boolean;
   isRare?: boolean;
   meta?: {
     moveType?: string;

@@ -18,6 +18,7 @@ import {
 } from '../packages/assets/src/index.js';
 import {
   applyExpGain,
+  calculateAuthenticRouteTrainerLevel,
   calculateCaptureAttempt,
   canReachKantoOriginSpecies,
   canSpeciesLearnMove,
@@ -107,9 +108,11 @@ import {
   calculateRunScoreBreakdown,
   computeQuestRewards,
   createInitialRunBag,
+  createRunSchedule,
   evaluateCardLeaderboardContract,
   evaluateQuestUnlocks,
   generateStagePath,
+  getSelectableNodeIds,
   getBerryYieldPerRound,
   getBountyMultiplier,
   getHubShopDiscount,
@@ -4438,6 +4441,18 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       ['sacredsword', 'ceaselessedge', 'solarblade', 'bitterblade']
     );
 
+    // 3b. In-run free Move Relearner ALWAYS allows relearning overwritten Unique exotic moves at the top!
+    const overwrittenExotic = {
+      ...shinyExoticMon,
+      moves: shinyExoticMon.moves.filter((m) => m.id !== 'bitterblade'),
+    };
+    const relearnList = getMonRelearnableMoves(overwrittenExotic);
+    assert.equal(
+      relearnList[0]?.id,
+      'bitterblade',
+      'Overwritten Unique exotic move (Bitter Blade) must be freely relearnable at top of in-run relearn list'
+    );
+
     // 4. Direct lab shiny rolls occur at balanced ~3%-8% rate (no longer 45%-55% inflation)
     let seenExotic = 0;
     let seenShinyExotic = 0;
@@ -4724,5 +4739,189 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       assert.equal(getEligibleEvolutionIds(preId, 29).includes(targetId), false, `${preId} must stay gated until Lv.30`);
       assert.equal(getEligibleEvolutionIds(preId, 30).includes(targetId), true, `${preId} must evolve into ${targetId} at Lv.30`);
     }
+  });
+
+  test('Module B Audit Remediation: guaranteed Reststops, non-crossing DAG, Gauntlet Stage-0 Legend, stable TM shelf, monotonic route trainer levels & encounter guards', () => {
+    // 1. B10 & B20: Zero 0-Reststop maps & zero X-crossing edges across 200 seeds x 14 stages (including previously broken audit-seed-33 stage 11)
+    const testSeeds = ['audit-seed-33', ...Array.from({ length: 199 }, (_, i) => `mod-b-dag-${i}`)];
+    for (const seed of testSeeds) {
+      const sched = createRunSchedule(seed);
+      for (let stage = 0; stage < 14; stage++) {
+        const nodes = generateStagePath(seed, stage, 5, 'standard', sched);
+        const restCount = nodes.filter((n) => n.roomType === 'RESTSTOP').length;
+        assert.ok(restCount >= 1, `Standard map (${seed}, stage ${stage}) must have >= 1 RESTSTOP, got ${restCount}`);
+
+        const byId = new Map(nodes.map((n) => [n.id, n]));
+        const edgesByDepth = new Map<number, Array<{ fromY: number; toY: number }>>();
+        for (const n of nodes) {
+          for (const nextId of n.nextIds) {
+            const target = byId.get(nextId);
+            assert.ok(target, `Edge target ${nextId} must exist`);
+            const list = edgesByDepth.get(n.depth) ?? [];
+            list.push({ fromY: n.gridY ?? n.lane, toY: target.gridY ?? target.lane });
+            edgesByDepth.set(n.depth, list);
+          }
+        }
+        for (const [depth, edges] of edgesByDepth.entries()) {
+          for (let i = 0; i < edges.length; i++) {
+            for (let j = i + 1; j < edges.length; j++) {
+              const a = edges[i];
+              const b = edges[j];
+              const crosses = (a.fromY < b.fromY && a.toY > b.toY) || (a.fromY > b.fromY && a.toY < b.toY);
+              assert.equal(
+                crosses,
+                false,
+                `DAG (${seed}, stage ${stage}, depth ${depth}) must have zero X-crossing edges`
+              );
+            }
+          }
+        }
+      }
+    }
+
+    // 2. B12: Gauntlet Stage 0 always spawns LEGENDARY and zero TEAM_HIDEOUT
+    for (let i = 0; i < 20; i++) {
+      const seed = `mod-b-gauntlet-${i}`;
+      const sched = createRunSchedule(seed);
+      const nodes = generateStagePath(seed, 0, 6, 'gauntlet', sched);
+      assert.equal(
+        nodes.some((n) => n.roomType === 'LEGENDARY'),
+        true,
+        `Gauntlet stage 0 (${seed}) must spawn a LEGENDARY room`
+      );
+      assert.equal(
+        nodes.some((n) => n.roomType === 'TEAM_HIDEOUT'),
+        false,
+        `Gauntlet stage 0 (${seed}) must not spawn TEAM_HIDEOUT`
+      );
+    }
+
+    // 3. B2: getSelectableNodeIds enforces activeNodeId lock until completed
+    const sampleNodes = generateStagePath('mod-b-lock', 0, 5, 'standard');
+    const depth0 = sampleNodes.filter((n) => n.depth === 0);
+    assert.ok(depth0.length >= 2, 'Depth 0 should have >= 2 sibling entrances');
+    const lockedRun = {
+      status: 'ACTIVE' as const,
+      nodes: sampleNodes,
+      activeNodeId: depth0[0].id,
+      currentNodeId: null,
+      completedNodeIds: [] as string[],
+    } as Parameters<typeof getSelectableNodeIds>[0];
+    assert.deepEqual(
+      getSelectableNodeIds(lockedRun),
+      [depth0[0].id],
+      'activeNodeId must lock selectable nodes to the entered node (no sibling branch hopping)'
+    );
+
+    // 4. B4, B5, B13: Stable TM shelf across purchases, FULL enhancers complete, discount badges & Mega rotation
+    for (let i = 0; i < 50; i++) {
+      const seed = `mod-b-shop-${i}`;
+      const before = buildReststopShopItems('SHOP', seed, 1.0, 3, true, false, {
+        ownedTmIds: [],
+        firstTmOrGimmickDiscountMult: 0.7,
+      });
+      const tmsBefore = before.filter((x) => x.category === 'tm');
+      assert.equal(tmsBefore.length, 3);
+      assert.ok(tmsBefore[0].basePrice && tmsBefore[0].basePrice > tmsBefore[0].price, 'Leon 7折 must populate basePrice');
+      assert.ok(tmsBefore[0].discountBadgeZh?.includes('丹帝'), 'Leon 7折 must populate discountBadgeZh');
+
+      const after = buildReststopShopItems('SHOP', seed, 1.0, 3, true, false, {
+        ownedTmIds: [tmsBefore[0].itemKey],
+      });
+      const tmsAfter = after.filter((x) => x.category === 'tm');
+      assert.deepEqual(
+        tmsAfter.map((x) => x.id),
+        tmsBefore.map((x) => x.id),
+        `Buying 1st TM on seed ${seed} must NEVER scramble remaining TM IDs`
+      );
+      assert.equal(tmsAfter[0].soldOut, true, 'Purchased TM must be marked soldOut=true');
+      assert.equal(Boolean(tmsAfter[1].soldOut), false);
+    }
+
+    const fullShop = buildReststopShopItems('FULL', 'mod-b-full', 1.0, 12, true, true, {
+      enabledGimmicks: ['mega'],
+      partySpeciesIds: ['charizard'],
+      ownedHeldItemKeys: ['charizarditex', 'charizarditey'],
+    });
+    assert.equal(fullShop.some((i) => i.itemKey === 'dire-hit'), true, 'FULL reststop must include dire-hit');
+    assert.equal(fullShop.some((i) => i.itemKey === 'ability-capsule'), true, 'FULL reststop must include ability-capsule');
+    assert.equal(fullShop.some((i) => i.itemKey === 'ability-patch'), true, 'FULL reststop must include ability-patch');
+    const megaItems = fullShop.filter((i) => i.meta?.gimmickKind === 'mega_stone');
+    assert.equal(
+      megaItems.every((i) => i.itemKey !== 'charizarditex' && i.itemKey !== 'charizarditey'),
+      true,
+      'Owned Mega Stones must be deprioritized so other Mega Stones rotate into the shop'
+    );
+
+    // 5. B12: Route trainer level curve strictly monotonic CALM <= AVERAGE <= TOUGH across all stages & Gauntlet Stage 0
+    for (let stage = 0; stage < 14; stage++) {
+      const cap = stage < 8 ? 15 + stage * 10 : stage < 12 ? 85 + (stage - 7) * 3 : 100;
+      const prevCap = stage === 0 ? 10 : stage - 1 < 8 ? 15 + (stage - 1) * 10 : stage - 1 < 12 ? 85 + (stage - 8) * 3 : 100;
+      for (const soft of [Math.min(cap, prevCap + 4), cap]) {
+        const calm = calculateAuthenticRouteTrainerLevel({ stage, levelCap: cap, softLevelCap: soft, subType: 'CALM' });
+        const avg = calculateAuthenticRouteTrainerLevel({ stage, levelCap: cap, softLevelCap: soft, subType: 'AVERAGE' });
+        const tough = calculateAuthenticRouteTrainerLevel({ stage, levelCap: cap, softLevelCap: soft, subType: 'TOUGH' });
+        assert.ok(
+          calm <= avg && avg <= tough,
+          `Stage ${stage} (cap=${cap}, soft=${soft}) levels must be monotonic: CALM=${calm}, AVG=${avg}, TOUGH=${tough}`
+        );
+      }
+    }
+    const gCalm = calculateAuthenticRouteTrainerLevel({ stage: 0, levelCap: 55, softLevelCap: 52, subType: 'CALM' });
+    const gAvg = calculateAuthenticRouteTrainerLevel({ stage: 0, levelCap: 55, softLevelCap: 52, subType: 'AVERAGE' });
+    const gTough = calculateAuthenticRouteTrainerLevel({ stage: 0, levelCap: 55, softLevelCap: 52, subType: 'TOUGH' });
+    assert.ok(gCalm >= 45 && gCalm <= gAvg && gAvg <= gTough && gTough <= 55, `Gauntlet Stage 0 trainer levels invalid: ${gCalm}/${gAvg}/${gTough}`);
+
+    // 6. B14 & B16: Dual-type Honey Tree invalid-type guard, Isle of Armor legend dedup & Unique IV charm delta
+    const safeHoney = generateWildEncounter({
+      seed: 'mod-b-honey-invalid',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      stage: 3,
+      levelCap: 45,
+      diffBonus: 0,
+      roomType: 'HONEY_TREE',
+      routeTypeHints: ['NotAType1', 'NotAType2'],
+      doubles: false,
+      shinyCharm: false,
+    });
+    assert.ok(safeHoney.enemyTeam[0]?.speciesId, 'Invalid Honey Tree types must safely fall back without crashing');
+
+    const ioaPools = getVariantSpeciesPools('POKEDEX_VARIANT_GALAR_ISLEOFARMOR');
+    const uniqueMinorIds = new Set(ioaPools.minorLegends.map((s) => s.id));
+    assert.equal(uniqueMinorIds.size, ioaPools.minorLegends.length, 'Isle of Armor minorLegends must have 0 duplicates');
+
+    const cursedUnique = generateWildEncounter({
+      seed: 'mod-b-unique-iv-curse',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      stage: 3,
+      levelCap: 45,
+      diffBonus: 0,
+      roomType: 'ROUTE',
+      doubles: false,
+      shinyCharm: false,
+      wildIvCharmDelta: -20,
+      uniqueOffers: [
+        {
+          id: 'uq_curse_test',
+          speciesId: 'pikachu',
+          dexNum: 25,
+          name: 'Pikachu',
+          rarity: 'RARE',
+          titleZh: '测试皮卡丘',
+          exoticAbility: 'Lightning Rod',
+          exoticMoveIds: ['surf'],
+          nature: 'Timid',
+          runsRemaining: 2,
+          lockCost: 1000,
+          locked: true,
+        },
+      ],
+      uniqueRollChance: 1,
+    });
+    const ivs = cursedUnique.enemyTeam[0].ivs;
+    assert.ok(
+      Object.values(ivs).every((v) => v <= 11),
+      `Unique encounter with -20 IV curse must apply wildIvCharmDelta (got ${JSON.stringify(ivs)})`
+    );
   });
 });

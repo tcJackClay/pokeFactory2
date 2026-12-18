@@ -1,4 +1,4 @@
-import { lazy, useEffect, useMemo, useState } from 'react';
+import { lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   canReachKantoOriginSpecies,
   getDexMoveLearnPreview,
@@ -22,6 +22,7 @@ import {
   getMaxPartySize,
   getProgressSyncTargetLevel,
   getUnlockedGimmicks,
+  getWildIvFloorBonus,
   hasHubUpgrade,
   HUB_UPGRADES_CATALOG,
   isCampaignsUnlocked,
@@ -54,6 +55,7 @@ import type {
   RogueMonInstance,
   RunLaunchConfig,
   RunState,
+  ShopItemDefinition,
 } from '@rogue/shared';
 import {
   AlertTriangle,
@@ -299,6 +301,12 @@ export function AdventureMapPage({
   const [evoModalOpen, setEvoModalOpen] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [quizFeedback, setQuizFeedback] = useState<string | null>(null);
+  const [shopToast, setShopToast] = useState<string | null>(null);
+  const [confirmFullSwap, setConfirmFullSwap] = useState(false);
+  const [runHydrating, setRunHydrating] = useState<boolean>(Boolean(profile));
+  const [runLoadError, setRunLoadError] = useState<string | null>(null);
+  const [runReloadTick, setRunReloadTick] = useState(0);
+  const enteringNodeRef = useRef(false);
 
   const progressSyncTarget = run ? getProgressSyncTargetLevel(run) : 5;
   const laggingProgressCount = run
@@ -416,7 +424,7 @@ export function AdventureMapPage({
     }
   };
 
-  // Load existing cloud run on profile change (reset stale run/node state first!)
+  // Load existing cloud run on profile change (keep loading skeleton until resolved so F5 never flashes Departure Gate!)
   useEffect(() => {
     setRun(null);
     setSelectableNodeIds([]);
@@ -424,21 +432,38 @@ export function AdventureMapPage({
     setSelectedNode(null);
     closePrep();
     setEmbarkStep(null);
-    if (!profile) return;
+    setRunLoadError(null);
+    if (!profile) {
+      setRunHydrating(false);
+      return;
+    }
     let cancelled = false;
+    setRunHydrating(true);
     apiFetch(`/api/runs/current/${profile.id}`)
-      .then((r) => (r.ok ? r.json() : null))
+      .then(async (r) => {
+        if (!r.ok) {
+          throw new Error(`云端存档同步失败（HTTP ${r.status}）`);
+        }
+        return r.json();
+      })
       .then((data) => {
         if (!cancelled && data?.run) {
           setRun(data.run as RunState);
           setSelectableNodeIds((data.selectableNodeIds as string[]) ?? []);
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!cancelled) {
+          setRunLoadError(err instanceof Error ? err.message : '网络异常，无法读取进行中的冒险存档');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setRunHydrating(false);
+      });
     return () => {
       cancelled = true;
     };
-  }, [profile?.id, saveSyncNonce]);
+  }, [profile?.id, saveSyncNonce, runReloadTick]);
 
   const starterPool = useMemo(() => {
     const shinySet = new Set(profile?.shinySafariSpeciesIds ?? []);
@@ -715,16 +740,26 @@ export function AdventureMapPage({
   };
 
   const handleAbandonRun = async () => {
-    if (!profile) return;
-    const res = await apiFetch(`/api/runs/${profile.id}/abandon`, { method: 'POST' });
-    const data = await res.json().catch(() => null);
-    if (res.ok && data?.profile) {
-      onProfileUpdated(data.profile);
+    if (!profile || busyNodeAction) return;
+    setBusyNodeAction(true);
+    try {
+      const res = await apiFetch(`/api/runs/${profile.id}/abandon`, { method: 'POST' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setLaunchError((data as { error?: string } | null)?.error ?? '放弃冒险失败，请重试');
+        return;
+      }
+      if (data?.profile) {
+        onProfileUpdated(data.profile);
+      }
+      setRun(null);
+      setSelectableNodeIds([]);
+      setSelectedNode(null);
+      setActiveNodeData(null);
+      setLaunchError(null);
+    } finally {
+      setBusyNodeAction(false);
     }
-    setRun(null);
-    setSelectableNodeIds([]);
-    setSelectedNode(null);
-    setActiveNodeData(null);
   };
 
   const handleStartVictoryLap = async () => {
@@ -746,7 +781,8 @@ export function AdventureMapPage({
   };
 
   const handleEnterNode = async (node: AdventureNode) => {
-    if (!profile || !run) return;
+    if (!profile || !run || enteringNodeRef.current || loading) return;
+    enteringNodeRef.current = true;
     setLoading(true);
     try {
       const res = await apiFetch(`/api/runs/${profile.id}/enter-node`, {
@@ -778,10 +814,16 @@ export function AdventureMapPage({
         setPendingLabAdopt(null);
         setShrineDropOpen(false);
         setReststopRandomanOpen(false);
+        setConfirmFullSwap(false);
+        setShopToast(null);
         setGameshowSession(data.gameshowSession ?? null);
         setLaunchError(null);
+      } else {
+        const err = (await res.json().catch(() => null)) as { error?: string } | null;
+        setLaunchError(err?.error ?? '进入节点失败，请重试');
       }
     } finally {
+      enteringNodeRef.current = false;
       setLoading(false);
     }
   };
@@ -793,6 +835,7 @@ export function AdventureMapPage({
     bag: RunState['bag'];
     moneyDelta: number;
     caughtMon?: RunState['party'][number] | null;
+    wildSpeciesId?: string;
     faintedInBattle?: number;
     grantCharmId?: string;
     grantCurseId?: string;
@@ -866,32 +909,46 @@ export function AdventureMapPage({
     clearedTrainerId?: string;
     claimedEventId?: string;
     progress?: import('@rogue/shared').RouteNodeProgress;
-  }): Promise<FallenMonRecord[]> => {
-    if (!profile || !activeNodeData) return [];
-    const res = await apiFetch(`/api/runs/${profile.id}/sync-route-step`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        nodeId: activeNodeData.node.id,
-        ...payload,
-      }),
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as {
-      run: RunState;
-      profile: PlayerProfile;
-      newlyUnlocked?: AchievementUnlockNotice[];
-      releasedMons?: FallenMonRecord[];
-    };
-    setRun(data.run);
-    onProfileUpdated(data.profile);
-    if (data.newlyUnlocked && data.newlyUnlocked.length > 0) {
-      onAchievementsUnlocked(data.newlyUnlocked);
+  }): Promise<{ ok: boolean; releasedMons: FallenMonRecord[]; error?: string }> => {
+    if (!profile || !activeNodeData) {
+      return { ok: false, releasedMons: [], error: '当前状态异常，请刷新页面' };
     }
-    if (data.run.status !== 'ACTIVE') {
-      setActiveNodeData(null);
+    try {
+      const res = await apiFetch(`/api/runs/${profile.id}/sync-route-step`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nodeId: activeNodeData.node.id,
+          ...payload,
+        }),
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => null)) as { error?: string } | null;
+        const msg = err?.error ?? `路线同步失败（HTTP ${res.status}）`;
+        setLaunchError(msg);
+        return { ok: false, releasedMons: [], error: msg };
+      }
+      const data = (await res.json()) as {
+        run: RunState;
+        profile: PlayerProfile;
+        newlyUnlocked?: AchievementUnlockNotice[];
+        releasedMons?: FallenMonRecord[];
+      };
+      setRun(data.run);
+      setLaunchError(null);
+      onProfileUpdated(data.profile);
+      if (data.newlyUnlocked && data.newlyUnlocked.length > 0) {
+        onAchievementsUnlocked(data.newlyUnlocked);
+      }
+      if (data.run.status !== 'ACTIVE') {
+        setActiveNodeData(null);
+      }
+      return { ok: true, releasedMons: data.releasedMons ?? [] };
+    } catch {
+      const msg = '网络波动，路线状态同步失败';
+      setLaunchError(msg);
+      return { ok: false, releasedMons: [], error: msg };
     }
-    return data.releasedMons ?? [];
   };
 
   const handleAdoptLabMon = async (offer: RogueMonInstance, overrideSwapUid?: string) => {
@@ -927,25 +984,36 @@ export function AdventureMapPage({
     setBusyNodeAction(true);
     try {
       const res = await apiFetch(`/api/runs/${profile.id}/use-flask`, { method: 'POST' });
-      const data = (await res.json()) as { ok?: boolean; run?: RunState };
-      if (res.ok && data.run) {
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; run?: RunState; error?: string } | null;
+      if (res.ok && data?.run) {
         battleAudio.playHeal();
         setRun(data.run);
+        setLaunchError(null);
+      } else {
+        setLaunchError(data?.error ?? '当前无法使用疗伤水壶');
       }
     } finally {
       setBusyNodeAction(false);
     }
   };
 
+  const bossHealCost = useMemo(() => {
+    const card = getCharacterCardById(run?.equippedCardId || profile?.equippedCardId || 'brendan');
+    return Math.max(50, Math.round(500 * (card.reststopHealDiscountMult ?? 1.0)));
+  }, [run?.equippedCardId, profile?.equippedCardId]);
+
   const handleBossPaidHeal = async () => {
-    if (!profile || !run || busyNodeAction || run.money < 500) return;
+    if (!profile || !run || busyNodeAction || run.money < bossHealCost) return;
     setBusyNodeAction(true);
     try {
       const res = await apiFetch(`/api/runs/${profile.id}/boss-prep-heal`, { method: 'POST' });
-      const data = (await res.json()) as { ok?: boolean; run?: RunState };
-      if (res.ok && data.run) {
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; run?: RunState; error?: string } | null;
+      if (res.ok && data?.run) {
         battleAudio.playHeal();
         setRun(data.run);
+        setLaunchError(null);
+      } else {
+        setLaunchError(data?.error ?? '战前治疗失败');
       }
     } finally {
       setBusyNodeAction(false);
@@ -1006,12 +1074,16 @@ export function AdventureMapPage({
           offerMon: activeNodeData.reststopRandoman.offerMon,
         }),
       });
-      const data = (await res.json()) as { ok?: boolean; run?: RunState };
-      if (res.ok && data.run) {
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; run?: RunState; error?: string } | null;
+      if (res.ok && data?.run) {
         battleAudio.playCaptureSuccess();
         setRun(data.run);
         setActiveNodeData((prev) => (prev ? { ...prev, reststopRandoman: undefined } : prev));
         setReststopRandomanOpen(false);
+        setConfirmFullSwap(false);
+        setLaunchError(null);
+      } else {
+        setLaunchError(data?.error ?? '神秘人交换失败');
       }
     } finally {
       setReststopRandomanBusy(false);
@@ -1027,6 +1099,10 @@ export function AdventureMapPage({
       bag: result.bag,
       moneyDelta: result.moneyReward,
       caughtMon: result.caughtMon,
+      wildSpeciesId:
+        activeNodeData.encounter?.kind === 'WILD'
+          ? activeNodeData.encounter.enemyTeam[0]?.speciesId
+          : undefined,
       faintedInBattle: result.faintedInBattle,
       battleSimWager: activeNodeData.node.roomType === 'BATTLE_SIM' ? battleSimWager : undefined,
       battleSimTargetMonUid:
@@ -1036,9 +1112,10 @@ export function AdventureMapPage({
     });
   };
 
-  const handleShopBuy = async (itemId: string, targetFormSpeciesId?: string) => {
+  const handleShopBuy = async (itemId: string, targetFormSpeciesId?: string, itemLabel?: string) => {
     if (!profile || !activeNodeData || busyNodeAction) return;
     setBusyNodeAction(true);
+    setLaunchError(null);
     try {
       const res = await apiFetch(`/api/runs/${profile.id}/shop-buy`, {
         method: 'POST',
@@ -1052,9 +1129,16 @@ export function AdventureMapPage({
         }),
       });
       if (res.ok) {
-        const data = (await res.json()) as { run: RunState };
+        const data = (await res.json()) as { run: RunState; shopItems?: ShopItemDefinition[] };
         battleAudio.playHeal();
         setRun(data.run);
+        if (Array.isArray(data.shopItems)) {
+          setActiveNodeData((prev) => (prev ? { ...prev, shopItems: data.shopItems } : prev));
+        }
+        if (itemLabel) {
+          setShopToast(`已购买「${itemLabel}」`);
+          window.setTimeout(() => setShopToast((cur) => (cur === `已购买「${itemLabel}」` ? null : cur)), 2000);
+        }
       } else {
         const err = (await res.json().catch(() => null)) as { error?: string } | null;
         if (err?.error) setLaunchError(err.error);
@@ -1109,15 +1193,12 @@ export function AdventureMapPage({
           const data = (await res.json()) as { run: RunState };
           if (replaceSlotIndex !== 'skip') battleAudio.playHeal();
           setRun(data.run);
+          setLaunchError(null);
           return;
         }
-      }
-      const clonedParty = structuredClone(run.party);
-      const mon = clonedParty.find((m) => m.uid === uid);
-      const { learnOrReplaceMove } = await import('@rogue/battle-adapter/battle');
-      if (mon && learnOrReplaceMove(mon, moveId, replaceSlotIndex)) {
-        if (replaceSlotIndex !== 'skip') battleAudio.playHeal();
-        setRun({ ...run, party: clonedParty });
+        const err = (await res.json().catch(() => null)) as { error?: string } | null;
+        setLaunchError(err?.error ?? '学习招式失败，请重试');
+        return;
       }
     } finally {
       setLearningKey(null);
@@ -1197,14 +1278,25 @@ export function AdventureMapPage({
 
   // 0. Active Route Exploration Hub (Multi-Wild + Route Trainers + Ground Loot + Berry + Randoman)
   if (run && activeNodeData?.routeExplore) {
+    const routeWildIvBonus =
+      getWildIvFloorBonus(profile?.hubUpgrades) +
+      (getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan').wildIvFloorBonus ?? 0);
     return (
       <div key="view-route" className="relative h-full">
+        {launchError && (
+          <div className="absolute inset-x-3 top-2 z-40">
+            <NoticeBar tone="error" variant="floating" onDismiss={() => setLaunchError(null)}>
+              {launchError}
+            </NoticeBar>
+          </div>
+        )}
         <RouteExploreView
           profileId={profile?.id ?? ''}
           run={run}
           nodeId={activeNodeData.node.id}
           routeData={activeNodeData.routeExplore}
           caughtSpeciesIds={profile?.safariSpeciesIds}
+          wildIvFloorBonus={routeWildIvBonus}
           onRunUpdated={setRun}
           onSyncSubStep={handleSyncRouteStep}
           onOpenPrep={() => openPrep()}
@@ -1257,7 +1349,10 @@ export function AdventureMapPage({
           run={run}
           nodeId={activeNodeData.node.id}
           raidData={activeNodeData.hideoutRaid}
-          onSyncSubStep={handleSyncRouteStep}
+          onSyncSubStep={async (p) => {
+            const res = await handleSyncRouteStep(p);
+            return res.releasedMons;
+          }}
           onFallenMons={(fallen) => setFallenNotice(fallen)}
           onOpenPrep={() => openPrep()}
           readyEvoCount={readyEvoCount}
@@ -1471,12 +1566,12 @@ export function AdventureMapPage({
               )}
               <button
                 type="button"
-                disabled={busyNodeAction || !needsHeal || run.money < 500}
+                disabled={busyNodeAction || !needsHeal || run.money < bossHealCost}
                 onClick={handleBossPaidHeal}
                 className="wf-btn wf-btn-emerald h-12 flex-col gap-0.5 text-[10.5px]"
               >
                 <Coins className="h-4 w-4" />
-                <span>满血 ₽500</span>
+                <span>满血 ₽{bossHealCost}</span>
               </button>
               <button
                 type="button"
@@ -1488,6 +1583,11 @@ export function AdventureMapPage({
               </button>
             </div>
 
+            {launchError && (
+              <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
+                {launchError}
+              </NoticeBar>
+            )}
             {syncNotice && (
               <NoticeBar tone="success" variant="inline">
                 {syncNotice}
@@ -2128,10 +2228,21 @@ export function AdventureMapPage({
           </div>
 
           {/* 1-Tap Free Heal CTA (if this Reststop includes Nurse) */}
+          {launchError && (
+            <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
+              {launchError}
+            </NoticeBar>
+          )}
+          {shopToast && (
+            <NoticeBar tone="success" variant="inline" onDismiss={() => setShopToast(null)}>
+              {shopToast}
+            </NoticeBar>
+          )}
           {freeHealItem && (
             <button
               type="button"
-              onClick={() => handleShopBuy(freeHealItem.id)}
+              disabled={busyNodeAction}
+              onClick={() => handleShopBuy(freeHealItem.id, undefined, freeHealItem.nameZh)}
               className="wf-btn wf-btn-emerald h-11 w-full justify-between px-3.5 text-xs"
             >
               <span className="flex items-center gap-2">
@@ -2168,7 +2279,25 @@ export function AdventureMapPage({
           {/* Flat Single-Panel Shop Shelf (Icon + Name + Concise Tag + Price, zero nested borders) */}
           <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
             {paidShopItems.map((item) => {
-              const canAfford = run.money >= item.price;
+              const isBoughtRare = Boolean(
+                (item.isRare || item.category === 'tm') &&
+                  run.shopBoughtRareByNode?.[activeNodeData.node.id]?.includes(item.id)
+              );
+              const isOwnedTm = item.category === 'tm' && (run.bag.tms?.[item.itemKey] ?? 0) > 0;
+              const isSoldOut = Boolean(item.soldOut || isBoughtRare || isOwnedTm);
+              const canAfford = run.money >= item.price && !isSoldOut;
+              const ownedQty =
+                item.category === 'ball'
+                  ? (run.bag.balls?.[item.itemKey as keyof typeof run.bag.balls] ?? 0)
+                  : item.category === 'heal'
+                    ? (run.bag.heals?.[item.itemKey as keyof typeof run.bag.heals] ?? 0)
+                    : item.category === 'held_item'
+                      ? (run.bag.heldItems?.[item.itemKey] ?? 0)
+                      : item.category === 'tr'
+                        ? (run.bag.trs?.[item.itemKey] ?? 0)
+                        : item.category === 'evo_item'
+                          ? (run.bag.evoItems?.[item.itemKey] ?? 0)
+                          : 0;
               const spriteSlug =
                 item.category === 'tm'
                   ? `tm-${(item.meta?.moveType ?? 'normal').toLowerCase()}`
@@ -2185,7 +2314,7 @@ export function AdventureMapPage({
                     <div className="flex min-w-0 items-center gap-2.5">
                       <ItemSprite itemKey={spriteSlug} alt={item.nameZh} className="h-7 w-7 shrink-0 object-contain" />
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1">
                           <span className="truncate text-xs font-black text-[var(--wf-ink)]">{item.nameZh}</span>
                           {item.meta?.usageMode && (
                             <ItemUsageIcon mode={item.meta.usageMode} className="h-3.5 w-3.5" />
@@ -2195,6 +2324,16 @@ export function AdventureMapPage({
                               稀有
                             </span>
                           )}
+                          {item.discountBadgeZh && !isSoldOut && (
+                            <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-black text-emerald-600">
+                              {item.discountBadgeZh}
+                            </span>
+                          )}
+                          {ownedQty > 0 && (
+                            <span className="font-pixel-num shrink-0 rounded bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--wf-ink-muted)]">
+                              持有×{ownedQty}
+                            </span>
+                          )}
                         </div>
                         <div className="line-clamp-2 text-[10px] font-medium leading-snug text-[var(--wf-ink-muted)]">{item.descZh}</div>
                       </div>
@@ -2202,13 +2341,22 @@ export function AdventureMapPage({
                     {(!formDef || formDef.targetForms.length === 0) && (
                       <button
                         type="button"
-                        disabled={!canAfford}
-                        onClick={() => handleShopBuy(item.id)}
-                        className={`wf-btn font-pixel-num h-8 shrink-0 !rounded-lg px-3 text-xs ${
+                        disabled={!canAfford || busyNodeAction}
+                        onClick={() => handleShopBuy(item.id, undefined, item.nameZh)}
+                        className={`wf-btn font-pixel-num h-8 shrink-0 !rounded-lg px-2.5 text-xs ${
                           canAfford ? 'wf-btn-emerald' : 'wf-btn-slate'
                         }`}
                       >
-                        ₽{item.price}
+                        {isSoldOut ? (
+                          <span>{isOwnedTm ? '已拥有' : '已售罄'}</span>
+                        ) : (
+                          <span className="flex items-center gap-1">
+                            {item.basePrice && item.basePrice > item.price && (
+                              <span className="text-[9.5px] line-through opacity-65">₽{item.basePrice}</span>
+                            )}
+                            <span>₽{item.price}</span>
+                          </span>
+                        )}
                       </button>
                     )}
                     {formDef && formDef.targetForms.length > 0 && (
@@ -2224,7 +2372,7 @@ export function AdventureMapPage({
                           key={tf.speciesId}
                           type="button"
                           disabled={!canAfford || busyNodeAction}
-                          onClick={() => handleShopBuy(item.id, tf.speciesId)}
+                          onClick={() => handleShopBuy(item.id, tf.speciesId, `${item.nameZh}·${tf.labelZh}`)}
                           className={`wf-btn h-7 !rounded-lg px-2 text-[10.5px] font-black ${
                             canAfford ? 'wf-btn-cyan' : 'wf-btn-slate'
                           }`}
@@ -2244,6 +2392,7 @@ export function AdventureMapPage({
         <div className="shrink-0 border-t-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-3.5 py-2.5">
           <button
             type="button"
+            disabled={busyNodeAction}
             onClick={() =>
               submitNodeCompletion({
                 nodeId: activeNodeData.node.id,
@@ -2268,7 +2417,7 @@ export function AdventureMapPage({
             panelClassName="max-w-[410px] md:!rounded-2xl"
           >
               {reststopTodoModal === 'evo' && (
-                <div className="flex flex-col gap-2">
+                <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5">
                   {pendingEvos.length === 0 ? (
                     <p className="py-3 text-center text-xs font-bold text-[var(--wf-ink-muted)]">已全部进化</p>
                   ) : (
@@ -2300,7 +2449,7 @@ export function AdventureMapPage({
               )}
 
               {reststopTodoModal === 'moves' && (
-                <div className="flex flex-col gap-3">
+                <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-0.5">
                   {pendingMoves.length === 0 ? (
                     <p className="py-3 text-center text-xs font-bold text-[var(--wf-ink-muted)]">暂无待学招式</p>
                   ) : (
@@ -2328,6 +2477,16 @@ export function AdventureMapPage({
                             <div className="truncate text-[10.5px] font-semibold text-[var(--wf-ink-muted)]">
                               {preview.shortDesc}
                             </div>
+                          )}
+                          {mon.moves.length < 4 && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleLearnMoveInReststop(mon.uid, preview.id, mon.moves.length)}
+                              className="wf-btn wf-btn-emerald h-9 text-xs"
+                            >
+                              直接学会（空槽位）
+                            </button>
                           )}
                           <div className="grid grid-cols-2 gap-1.5">
                             {mon.moves.map((oldMv, slotIdx) => (
@@ -2420,17 +2579,43 @@ export function AdventureMapPage({
               </div>
               <div className="mt-2.5 flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                  选择送出队友（₽1,000，保留携带物）
+                  选择送出队友（₽1,000，保留携带物{run.money < 1000 ? ' · 资金不足' : ''}）
                 </span>
-                <button
-                  type="button"
-                  disabled={reststopRandomanBusy}
-                  onClick={() => handleReststopRandomanTrade(undefined, true)}
-                  className="wf-btn wf-btn-gold h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
-                >
-                  免费全队重抽
-                </button>
+                {confirmFullSwap ? (
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={reststopRandomanBusy}
+                      onClick={() => setConfirmFullSwap(false)}
+                      className="wf-btn wf-btn-slate h-7 !rounded-lg px-2 text-[10px]"
+                    >
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reststopRandomanBusy}
+                      onClick={() => void handleReststopRandomanTrade(undefined, true)}
+                      className="wf-btn wf-btn-danger h-7 !rounded-lg px-2 text-[10px]"
+                    >
+                      确认全换
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={reststopRandomanBusy}
+                    onClick={() => setConfirmFullSwap(true)}
+                    className="wf-btn wf-btn-gold h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
+                  >
+                    免费全队重抽
+                  </button>
+                )}
               </div>
+              {launchError && (
+                <NoticeBar tone="error" variant="inline" className="mt-2" onDismiss={() => setLaunchError(null)}>
+                  {launchError}
+                </NoticeBar>
+              )}
               <div className="mt-2 grid max-h-[240px] grid-cols-2 gap-2 overflow-y-auto">
                 {run.party.map((m) => (
                   <PartyMonCard
@@ -2442,7 +2627,7 @@ export function AdventureMapPage({
                     level={m.level}
                     hp={m.currentHp}
                     maxHp={m.maxHp}
-                    disabled={reststopRandomanBusy}
+                    disabled={reststopRandomanBusy || run.money < 1000}
                     onClick={() => handleReststopRandomanTrade(m.uid)}
                     badge={<span className="font-sans text-[10px] font-bold text-[#7c3aed]">交换</span>}
                   />
@@ -3494,6 +3679,33 @@ export function AdventureMapPage({
     );
   }
 
+  // 4.5 Cloud Run Hydration Skeleton / Retry Guard (prevents F5 flash overwriting active cloud run!)
+  if (!run && (runHydrating || runLoadError)) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-[var(--wf-ink)]">
+        {runHydrating ? (
+          <>
+            <div className="h-8 w-8 animate-spin rounded-full border-3 border-[#1fc3b3]/30 border-t-[#1fc3b3]" />
+            <div className="text-xs font-black text-[var(--wf-ink-muted)]">正在同步云端冒险进度…</div>
+          </>
+        ) : (
+          <div className="wf-panel max-w-xs space-y-3 p-4">
+            <NoticeBar tone="error" variant="inline">
+              {runLoadError}
+            </NoticeBar>
+            <button
+              type="button"
+              onClick={() => setRunReloadTick((t) => t + 1)}
+              className="wf-btn wf-btn-cyan h-10 w-full text-xs"
+            >
+              重新读取云端存档
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   // 5. No Active Run -> Clean Game-First Adventure Departure Gate (Zero stacked boxes, icon + short labels)
   if (!run) {
     const selectedStarterMeta = starterPool.find((s) => s.id === starterId) ?? starterPool[0];
@@ -4289,6 +4501,29 @@ export function AdventureMapPage({
                   </div>
 
                   <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
+                    {hasHubUpgrade(profile?.hubUpgrades, 'town_lab_unique_mon') &&
+                      (() => {
+                        const lockedOffers = (profile?.uniqueLabOffers ?? []).filter((o) => o.locked);
+                        const maxLocks = hasHubUpgrade(profile?.hubUpgrades, 'town_lab_unique_exotic') ? 3 : 2;
+                        const hasExoticLocked = lockedOffers.some((o) => o.rarity === 'EXOTIC');
+                        const names = lockedOffers
+                          .map((o) => `${o.isShiny ? '★' : ''}${o.titleZh || getSpeciesZh(o.speciesId, o.name)}`)
+                          .join('、');
+                        return (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+                              lockedOffers.length > 0
+                                ? hasExoticLocked
+                                  ? 'bg-amber-500/18 text-amber-800 dark:text-amber-300'
+                                  : 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
+                                : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                            }`}
+                          >
+                            ✦ 独特追踪 {lockedOffers.length}/{maxLocks}
+                            {names ? `：${names}` : '（实验室未锁定）'}
+                          </span>
+                        );
+                      })()}
                     {campaignConstraintLabels.map((lbl) => (
                       <span
                         key={lbl}
@@ -5095,6 +5330,13 @@ export function AdventureMapPage({
 
   return (
     <div key="view-map" className="relative h-full">
+      {launchError && (
+        <div className="absolute inset-x-3 top-2 z-40">
+          <NoticeBar tone="error" variant="floating" onDismiss={() => setLaunchError(null)}>
+            {launchError}
+          </NoticeBar>
+        </div>
+      )}
       {(battleSimToast || syncNotice) && (
         <div className="pointer-events-none absolute inset-x-3 top-2 z-30">
           <NoticeBar

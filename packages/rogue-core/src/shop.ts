@@ -195,7 +195,9 @@ export interface ReststopGimmickShopContext {
   partyMoveTypes?: string[];
   partyNeededEvoItems?: string[]; // Exact GBA evo items usable by current party
   runTrPool?: string[]; // Per-run 50-move TR pool
-  ownedTmIds?: string[]; // Already-owned reusable TMs (shown as ¥0 / skipped)
+  ownedTmIds?: string[]; // Already-owned reusable TMs (marked soldOut in stable 3-slot shelf)
+  ownedHeldItemKeys?: string[]; // Already-owned held items (deprioritized on Mega/Z shelves)
+  soldOutItemIds?: string[]; // Already-purchased limited items in this reststop node
   releaseOnFaint?: boolean; // GBA hides Revive / Max Revive when releaseOnFaint is ON
   shelfUnlocks?: Partial<Record<string, boolean>>; // Deprecated; in-run shelves are purely stage-driven!
   healDiscountMult?: number; // Lillie Option A passive: 0.75 on Nurse heal & medicine
@@ -262,13 +264,12 @@ export function buildReststopShopItems(
   ).map((i) => ({ ...i, price: scalePrice(i.price) }));
 
   // Party-aware + stage-shuffled individual GBA Evolution Items (¥2,100 uniform, no Stage 2 lock!)
+  // Shuffle invariant catalog FIRST so party changes never scramble unrelated fallback slots
   const partyNeededEvo = Array.from(new Set(gimmickCtx?.partyNeededEvoItems ?? []));
+  const shuffledAllEvos = deterministicShuffle(EVO_ITEMS_CATALOG, `${seed}-evo`);
   const prioritizedEvos = [
     ...partyNeededEvo.map((id) => EVO_ITEMS_CATALOG.find((e) => e.id === id)).filter((x): x is NonNullable<typeof x> => Boolean(x)),
-    ...deterministicShuffle(
-      EVO_ITEMS_CATALOG.filter((e) => !partyNeededEvo.includes(e.id)),
-      `${seed}-evo`
-    ),
+    ...shuffledAllEvos.filter((e) => !partyNeededEvo.includes(e.id)),
   ].slice(0, Math.max(3, partyNeededEvo.length + 1));
 
   const evoItemsShelf: ShopItemDefinition[] = prioritizedEvos.map((ev) => ({
@@ -333,9 +334,10 @@ export function buildReststopShopItems(
 
   // 6. Reusable TMs (4× price, permanent) + Dynamic Single-Use TRs (1× price, from run's 50-TR pool)
   // Appears in SHOP & FULL Reststops (exact GBA Rogue_Encounter_Shops!)
+  // Shuffle invariant stage-tier pool FIRST so buying 1 TM never scrambles the remaining 2 displayed TMs!
   const maxTmTier: 1 | 2 | 3 = stage <= 2 ? 1 : stage <= 4 ? 2 : 3;
-  const tmPool = TM_CATALOG.filter((tm) => tm.tier <= maxTmTier && !ownedTms.has(tm.moveId));
-  const tmPicks = deterministicShuffle(tmPool, `${seed}-tm`)
+  const invariantTmPool = TM_CATALOG.filter((tm) => tm.tier <= maxTmTier);
+  const tmPicks = deterministicShuffle(invariantTmPool, `${seed}-tm`)
     .slice(0, 3)
     .map<ShopItemDefinition>((tm) => ({
       id: `tm_${tm.moveId}`,
@@ -344,6 +346,7 @@ export function buildReststopShopItems(
       nameZh: `${tm.nameZh} [TM]`,
       descZh: tm.descZh,
       price: scalePrice(tm.price),
+      soldOut: ownedTms.has(tm.moveId),
       meta: { moveType: tm.type, movePower: tm.power, reusable: true },
     }));
 
@@ -402,15 +405,24 @@ export function buildReststopShopItems(
       });
     }
 
+    const ownedHeldSet = new Set((gimmickCtx?.ownedHeldItemKeys ?? []).map((k) => k.toLowerCase()));
+    const isOwnedHeld = (id: string) => ownedHeldSet.has(id.toLowerCase());
+
     if (rareShopEnabled && enabledGimmicks.includes('mega')) {
-      const partyMatching = MEGA_STONES_CATALOG.filter((ms) =>
-        ms.lineageIds.some((lid) => partySpeciesSet.has(lid))
+      const partyMatching = deterministicShuffle(
+        MEGA_STONES_CATALOG.filter((ms) => ms.lineageIds.some((lid) => partySpeciesSet.has(lid))),
+        `${seed}-mega-match`
       );
       const others = deterministicShuffle(
-        MEGA_STONES_CATALOG.filter((ms) => !partyMatching.includes(ms)),
+        MEGA_STONES_CATALOG.filter((ms) => !ms.lineageIds.some((lid) => partySpeciesSet.has(lid))),
         `${seed}-mega`
       );
-      const megaPicks = [...partyMatching, ...others].slice(0, 2);
+      const megaPicks = [
+        ...partyMatching.filter((ms) => !isOwnedHeld(ms.id)),
+        ...others.filter((ms) => !isOwnedHeld(ms.id)),
+        ...partyMatching.filter((ms) => isOwnedHeld(ms.id)),
+        ...others.filter((ms) => isOwnedHeld(ms.id)),
+      ].slice(0, 2);
       for (const ms of megaPicks) {
         rareShelf.push({
           id: `held_${ms.id}`,
@@ -426,17 +438,30 @@ export function buildReststopShopItems(
     }
 
     if (rareShopEnabled && enabledGimmicks.includes('zmove')) {
-      const speciesMatchingZ = Z_CRYSTALS_CATALOG.filter(
-        (zc) => zc.speciesIds && zc.speciesIds.some((sp) => partySpeciesSet.has(sp))
+      const speciesMatchingZ = deterministicShuffle(
+        Z_CRYSTALS_CATALOG.filter((zc) => zc.speciesIds && zc.speciesIds.some((sp) => partySpeciesSet.has(sp))),
+        `${seed}-z-match`
       );
-      const typeMatchingZ = Z_CRYSTALS_CATALOG.filter(
-        (zc) => !zc.speciesIds && partyMoveTypes.some((t) => t.toLowerCase() === zc.type.toLowerCase())
+      const typeMatchingZ = deterministicShuffle(
+        Z_CRYSTALS_CATALOG.filter(
+          (zc) => !zc.speciesIds && partyMoveTypes.some((t) => t.toLowerCase() === zc.type.toLowerCase())
+        ),
+        `${seed}-zm`
       );
+      const speciesZSet = new Set(speciesMatchingZ.map((z) => z.id));
+      const typeZSet = new Set(typeMatchingZ.map((z) => z.id));
       const othersZ = deterministicShuffle(
-        Z_CRYSTALS_CATALOG.filter((zc) => !speciesMatchingZ.includes(zc) && !typeMatchingZ.includes(zc)),
+        Z_CRYSTALS_CATALOG.filter((zc) => !speciesZSet.has(zc.id) && !typeZSet.has(zc.id)),
         `${seed}-zmove`
       );
-      const zPicks = [...speciesMatchingZ, ...deterministicShuffle(typeMatchingZ, `${seed}-zm`), ...othersZ].slice(0, 2);
+      const zPicks = [
+        ...speciesMatchingZ.filter((z) => !isOwnedHeld(z.id)),
+        ...typeMatchingZ.filter((z) => !isOwnedHeld(z.id)),
+        ...othersZ.filter((z) => !isOwnedHeld(z.id)),
+        ...speciesMatchingZ.filter((z) => isOwnedHeld(z.id)),
+        ...typeMatchingZ.filter((z) => isOwnedHeld(z.id)),
+        ...othersZ.filter((z) => isOwnedHeld(z.id)),
+      ].slice(0, 2);
       for (const zc of zPicks) {
         rareShelf.push({
           id: `held_${zc.id}`,
@@ -483,33 +508,42 @@ export function buildReststopShopItems(
 
   const baseMapped = (list: ShopItemDefinition[]) => list.map((item) => ({ ...item, price: scalePrice(item.price) }));
 
+  const soldOutSet = new Set(gimmickCtx?.soldOutItemIds ?? []);
+
   const applyCardDiscounts = (items: ShopItemDefinition[]): ShopItemDefinition[] => {
     const healMult = gimmickCtx?.healDiscountMult ?? 1.0;
     const leonMult = gimmickCtx?.firstTmOrGimmickDiscountMult ?? 1.0;
     const ballMult = gimmickCtx?.ballDiscountMult ?? 1.0;
     const rareMult = gimmickCtx?.rareDiscountMult ?? 1.0;
-    if (healMult === 1.0 && leonMult === 1.0 && ballMult === 1.0 && rareMult === 1.0) return items;
     return items.map((item) => {
-      if (item.price <= 0) return item;
+      const isSoldOut = Boolean(item.soldOut || soldOutSet.has(item.id));
+      if (item.price <= 0) return isSoldOut ? { ...item, soldOut: true } : item;
       let mult = 1.0;
-      if (
-        healMult !== 1.0 &&
-        ((item.category === 'service' && item.itemKey === 'heal_all') ||
-          (item.category === 'heal' && !BATTLE_ENHANCER_KEYS.has(item.itemKey)))
-      ) {
+      const badges: string[] = [];
+      if (healMult !== 1.0 && item.category === 'heal' && !BATTLE_ENHANCER_KEYS.has(item.itemKey)) {
         mult *= healMult;
+        badges.push('莉莉艾75折');
       }
       if (ballMult !== 1.0 && item.category === 'ball') {
         mult *= ballMult;
+        badges.push('玛俐85折');
       }
       if (rareMult !== 1.0 && (item.isRare || item.category === 'gimmick_item' || Boolean(item.meta?.gimmickKind))) {
         mult *= rareMult;
+        badges.push('卡露妮85折');
       }
       if (leonMult !== 1.0 && isLeonDiscountEligibleItem(item)) {
         mult *= leonMult;
+        badges.push('丹帝首单7折');
       }
-      if (mult === 1.0) return item;
-      return { ...item, price: Math.max(10, Math.round(item.price * mult)) };
+      if (mult === 1.0) return isSoldOut ? { ...item, soldOut: true } : item;
+      const discountedPrice = Math.max(10, Math.round(item.price * mult));
+      return {
+        ...item,
+        ...(discountedPrice < item.price ? { basePrice: item.price, discountBadgeZh: badges.join('·') } : {}),
+        price: discountedPrice,
+        ...(isSoldOut ? { soldOut: true } : {}),
+      };
     });
   };
 
@@ -546,7 +580,7 @@ export function buildReststopShopItems(
       ...trPicks,
       ...berryPicks.slice(0, 3),
       ...mintPicks.slice(0, 3),
-      ...battleEnhancers.slice(0, 4),
+      ...battleEnhancers,
       ...baseMapped(coreBalls),
       ...baseMapped(coreHeals),
     ]);
