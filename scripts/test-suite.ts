@@ -107,6 +107,13 @@ import {
 } from '../packages/rogue-core/src/index.js';
 import { ProfileStore } from '../apps/server/src/store.js';
 import {
+  clampBattleMoneyDelta,
+  sanitizeImportedProfile,
+  SAVE_SCHEMA_VERSION,
+  signSaveExportPayload,
+  verifySaveExportSignature,
+} from '../apps/server/src/saveSecurity.js';
+import {
   applyVictoryLapPostWinHeal,
   normalizePartyToLevel100,
   pickNextVictoryLapOpponent,
@@ -3228,6 +3235,59 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     const lanceSup = calculatePostRunHubRewards(makeBaseRun({ equippedCardId: 'lance' }), true, 15000)
       .buildingSuppliesAwarded;
     assert.equal(lanceSup, Math.round(stdSup * 1.2), 'Lance must grant +20% post-run Building Supplies');
+
+    store.close();
+  });
+
+  test('Security Hardening: Save HMAC signature verification, import whitelist/caps & battle moneyDelta clamp', () => {
+    const store = new ProfileStore(':memory:');
+    const p = store.createGuest('安全校验员');
+    p.money = 12345;
+    p.buildingSupplies = 40;
+    const secret = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
+    const sig = signSaveExportPayload({ schemaVersion: SAVE_SCHEMA_VERSION, profile: p, activeRun: null }, secret);
+    assert.equal(
+      verifySaveExportSignature({ schemaVersion: SAVE_SCHEMA_VERSION, profile: p, activeRun: null }, sig, secret),
+      true,
+      'Untampered save export must verify cleanly'
+    );
+    const tampered = { ...p, money: 999999999 };
+    assert.equal(
+      verifySaveExportSignature({ schemaVersion: SAVE_SCHEMA_VERSION, profile: tampered, activeRun: null }, sig, secret),
+      false,
+      'Tampering money by any amount must fail HMAC verification'
+    );
+
+    // Unsigned legacy import strictly whitelists fields & clamps extreme economy values
+    const dirty: any = {
+      id: 'guest_deadbeef1234',
+      nickname: '正常\u0000名字',
+      money: 999999999,
+      buildingSupplies: 99999,
+      hallOfFameCount: 999,
+      completedQuests: ['champion', 'fake_hacked_quest'],
+      unlockedCardIds: ['brendan', 'hacked_card'],
+      unlockedFrameIds: ['classic_mint', 'fake_frame'],
+      clearedGenerations: ['gen1', 'fake_gen99'],
+      __evilPayload: 'should_be_dropped',
+    };
+    const cleaned = sanitizeImportedProfile(dirty, { signed: false, safeProfileId: 'guest_deadbeef1234' });
+    assert.equal((cleaned as any).__evilPayload, undefined, 'Unknown keys must be stripped');
+    assert.equal(cleaned.nickname, '正常名字');
+    assert.equal(cleaned.money, 500_000, 'Unsigned import money must clamp at 500,000');
+    assert.equal(cleaned.buildingSupplies, 500, 'Unsigned import supplies must clamp at 500');
+    assert.equal(cleaned.hallOfFameCount, 50, 'Unsigned import HoF must clamp at 50');
+    assert.deepEqual(cleaned.completedQuests, ['champion']);
+    assert.deepEqual(cleaned.unlockedFrameIds, ['classic_mint']);
+    assert.deepEqual(cleaned.clearedGenerations, ['gen1']);
+    assert.ok(cleaned.unlockedCardIds.includes('brendan') && !cleaned.unlockedCardIds.includes('hacked_card'));
+
+    // Battle moneyDelta clamp blocks 999,999 tampering on both ROUTE and NODE while permitting legitimate bounties
+    assert.equal(clampBattleMoneyDelta({ stage: 0, money: 1000 }, 999999, 'ROUTE'), 2375);
+    assert.equal(clampBattleMoneyDelta({ stage: 13, money: 5000 }, 999999, 'NODE'), 10950);
+    assert.equal(clampBattleMoneyDelta({ stage: 5, money: 2000 }, 1500, 'ROUTE'), 1500);
+    assert.equal(clampBattleMoneyDelta({ stage: 5, money: 2000 }, -99999, 'NODE'), -2000);
 
     store.close();
   });

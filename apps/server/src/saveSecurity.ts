@@ -5,6 +5,7 @@ import {
   ACHIEVEMENTS_CATALOG,
   CARD_FRAMES_CATALOG,
   CHARACTER_CARDS,
+  GENERATIONS_CATALOG,
   HONOR_BADGES_CATALOG,
   HUB_UPGRADES_CATALOG,
   TITLES_CATALOG,
@@ -12,6 +13,7 @@ import {
   TOWN_STYLES_CATALOG,
 } from '@rogue/core';
 import type {
+  GenerationId,
   HubUpgradeId,
   PlayerProfile,
   RunState,
@@ -30,6 +32,7 @@ const VALID_BADGE_IDS = new Set(HONOR_BADGES_CATALOG.map((b) => b.id));
 const VALID_DISTRICT_IDS = new Set<string>(TOWN_DISTRICTS_CATALOG.map((d) => d.id));
 const VALID_UPGRADE_IDS = new Set<string>(HUB_UPGRADES_CATALOG.map((u) => u.id));
 const VALID_TOWN_STYLE_IDS = new Set<string>(TOWN_STYLES_CATALOG.map((s) => s.id));
+const VALID_GENERATION_IDS = new Set<string>(GENERATIONS_CATALOG.map((g) => g.id));
 
 function clampInt(val: unknown, min: number, max: number, fallback = 0): number {
   const n = typeof val === 'number' && Number.isFinite(val) ? Math.floor(val) : fallback;
@@ -175,6 +178,7 @@ export function sanitizeImportedProfile(
   const clearedFormats = filterStringArray(incoming.clearedFormats, new Set(['SINGLES', 'DOUBLES']), 2) as Array<
     'SINGLES' | 'DOUBLES'
   >;
+  const clearedGenerations = filterStringArray(incoming.clearedGenerations, VALID_GENERATION_IDS, 12) as GenerationId[];
 
   const safariMons = Array.isArray(incoming.safariMons) ? incoming.safariMons.slice(0, 1200) : [];
   const safariWildPool = Array.isArray(incoming.safariWildPool) ? incoming.safariWildPool.slice(0, 80) : [];
@@ -197,6 +201,7 @@ export function sanitizeImportedProfile(
     clearedDifficulties,
     clearedCampaignIds: filterStringArray(incoming.clearedCampaignIds, undefined, 20),
     clearedFormats,
+    clearedGenerations,
     victoryLapMilestoneClaimed:
       incoming.victoryLapMilestoneClaimed && typeof incoming.victoryLapMilestoneClaimed === 'object'
         ? incoming.victoryLapMilestoneClaimed
