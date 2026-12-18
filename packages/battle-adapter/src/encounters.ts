@@ -422,8 +422,8 @@ export function generateWildEncounter(params: WildEncounterParams): {
     const useMajor = params.stage >= 7 || (params.stage >= 4 && rng() < 0.35);
     const legendPool = useMajor && pools.majorLegends.length > 0 ? pools.majorLegends : pools.minorLegends;
     const chosen = forcedDex && forcedDex.exists ? forcedDex : pickFrom(legendPool, rng);
-    // Balanced Web-Fast Shiny Tier: Static Legendary 2.0% base (4.0% with Lab Shiny Research)
-    const shiny = rng() < Math.min(0.25, 0.02 * researchMult);
+    // Balanced Web-Fast Shiny Tier: Static Legendary 1.5% base (3.0% with Lab Shiny Research)
+    const shiny = rng() < Math.min(0.25, 0.015 * researchMult);
     const mon = createRogueMon({
       speciesId: chosen.id,
       level: Math.min(100, Math.max(12, params.levelCap + params.diffBonus)),
@@ -449,13 +449,13 @@ export function generateWildEncounter(params: WildEncounterParams): {
   );
   // Balanced Web-Fast Shiny Tier (Unified across 1st discovery & repeat encounters):
   // - Wild Route: 1.0% base -> 2.0% w/ Research (chain cap 1/16)
-  // - Catching Contest: 1.5% base -> 3.0% w/ Research
-  // - Wild Den / Honey Tree: 2.0% base -> 4.0% w/ Research
+  // - Catching Contest: 1.2% base -> 2.4% w/ Research
+  // - Wild Den / Honey Tree: 1.5% base -> 3.0% w/ Research
   const baseShinyChance =
     isWildDen || isHoneyTree
-      ? 0.02
+      ? 0.015
       : isContest
-        ? 0.015
+        ? 0.012
         : 0.01;
   const shinyChance = Math.min(0.25, baseShinyChance * researchMult);
 
@@ -526,10 +526,9 @@ export function generateWildEncounter(params: WildEncounterParams): {
       const offer = pickFrom(eligibleOffers, uniqueRng);
       const sp = Dex.species.get(offer.speciesId);
       if (sp.exists) {
-        const effectiveShinyChance = offer.rarity === 'EXOTIC' ? Math.min(0.65, shinyChance * 3) : shinyChance;
         const uniqueMon = buildUniqueMonFromOffer(offer, {
           level: Math.min(100, baseLevel),
-          shiny: Boolean(offer.isShiny) || uniqueRng() < effectiveShinyChance,
+          shiny: Boolean(offer.isShiny) || uniqueRng() < shinyChance,
           minIv: Math.min(31, (isWildDen ? 20 : 16) + ivBonus),
           rng: uniqueRng,
         });

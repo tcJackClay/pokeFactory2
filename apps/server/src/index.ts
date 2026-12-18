@@ -2844,7 +2844,7 @@ app.post<{
       ok: true,
       result: 'calmed',
       logZh: target
-        ? `${getSpeciesZh(target.speciesId, target.name)} 被蔓莓果吸引停下了脚步（捕获率 +20%）！`
+        ? `${getSpeciesZh(target.speciesId, target.name)} 被蔓莓果吸引停下了脚步（捕获率 +12%）！`
         : '蔓莓果落在了草地上！',
       profile,
     };
@@ -2863,16 +2863,16 @@ app.post<{
     };
   }
 
-  // Catch probability calculation: species base × ball mult × throw accuracy × Safari Radar (+15%) + Razz Berry bonus
+  // Balanced Safari catch probability: species base × ball mult × throw accuracy × Safari Radar (+15%) + Razz Berry (+12%)
   const dex = getDexSpeciesById(target.speciesId);
-  const baseRate = target.isLegendary ? 24 : (dex?.bst ?? 400) >= 520 ? 38 : 54;
-  const accMult = accuracy === 'excellent' ? 1.8 : accuracy === 'great' ? 1.35 : 1.0;
+  const baseRate = target.isLegendary ? 10 : (dex?.bst ?? 400) >= 520 ? 20 : 34;
+  const accMult = accuracy === 'excellent' ? 1.55 : accuracy === 'great' ? 1.25 : 1.0;
   const radarMult = hasSafariRadar(profile.hubUpgrades) ? 1.15 : 1.0;
   const calmed = overworld.berryCalmedUids.includes(target.uid);
   const catchChance =
     item === 'master'
       ? 100
-      : Math.min(96, Math.round(baseRate * itemDef.catchMult * accMult * radarMult + (calmed ? 20 : 0)));
+      : Math.min(95, Math.round(baseRate * itemDef.catchMult * accMult * radarMult + (calmed ? 12 : 0)));
 
   const roll = Math.random() * 100;
   if (roll < catchChance) {

@@ -347,17 +347,17 @@ function rollSingleOffer(
       usedSpeciesIds.add(picked.speciesId);
       usedExoticIds.add(picked.id);
 
-      // Direct Exotic Shiny roll! Base 15% (25% with Shiny Research); boosted to 45% (55%) if Normal is already owned & Shiny missing!
+      // Balanced Exotic Shiny roll: Base 3% (6% with Shiny Research); gentle bump to 5% (8%) if Normal is owned & Shiny missing
       const alreadyHasNormal = Boolean(collNorm?.has(picked.id));
       const alreadyHasShiny = Boolean(collShiny?.has(picked.id));
       const shinyChance =
         alreadyHasNormal && !alreadyHasShiny
           ? exoticOpts?.hasShinyResearch
-            ? 0.55
-            : 0.45
+            ? 0.08
+            : 0.05
           : exoticOpts?.hasShinyResearch
-            ? 0.25
-            : 0.15;
+            ? 0.06
+            : 0.03;
       const isShiny = rng() < shinyChance;
 
       return {

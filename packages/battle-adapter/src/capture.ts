@@ -64,15 +64,15 @@ export function estimateSpeciesBaseCatchRate(speciesId?: string): number {
 }
 
 /**
- * Authentic Emerald Rogue 2.0 catch rate tier multiplier & repeat-catch decay
- * (mirrors Rogue_ModifyCatchRate in src/rogue_controller.c:934-1042):
- * - Stage 0..1 (Gyms 1–2): 8×
- * - Stage 2 (Gym 3): 4×
- * - Stage 3 (Gym 4, ROGUE_GYM_MID_DIFFICULTY - 1): 3×
- * - Stage 4..7 (Gyms 5–8): 2×
+ * Balanced Rogue catch rate tier multiplier & repeat-catch decay:
+ * - Stage 0..1 (Gyms 1–2): 4×
+ * - Stage 2 (Gym 3): 3×
+ * - Stage 3 (Gym 4): 2×
+ * - Stage 4..7 (Gyms 5–8): 1.5×
  * - Stage >= 8 (Elite 4 / Champion): 1×
  * - Repeat catch decay: >4 catches -> max(0.5, start/2), >2 catches -> start
- * - Min catch rate floor: if speciesCatchCount <= 3, catchRate = max(25, catchRate)
+ * - Min catch rate floor while speciesCatchCount <= 3:
+ *   Legendaries (base <= 15) -> max(12, base); Non-legendaries -> max(25, base)
  */
 export function computeRogueModifiedCatchParams(opts: {
   startBallRate: number;
@@ -88,13 +88,13 @@ export function computeRogueModifiedCatchParams(opts: {
 
   let tierMult = 1;
   if (stage <= 1) {
-    tierMult = 8;
-  } else if (stage === 2) {
     tierMult = 4;
-  } else if (stage <= 3) {
+  } else if (stage === 2) {
     tierMult = 3;
-  } else if (stage <= 7) {
+  } else if (stage <= 3) {
     tierMult = 2;
+  } else if (stage <= 7) {
+    tierMult = 1.5;
   }
 
   let effectiveBallRate = startRate * tierMult;
@@ -111,10 +111,14 @@ export function computeRogueModifiedCatchParams(opts: {
   const curseMult = opts.curseMultiplier ?? 1.0;
   effectiveBallRate = effectiveBallRate * charmMult * curseMult;
 
-  // Low catch-rate floor (Snorlax = 25) while speciesCatchCount <= 3 (rogue_controller.c:1035-1040)
+  // Balanced catch-rate floor while speciesCatchCount <= 3 (Legendaries floor at 12, regular rare species at 25)
   let effectiveCatchRate = opts.baseCatchRate;
-  if (catchCount <= 3 && effectiveCatchRate < 25) {
-    effectiveCatchRate = 25;
+  if (catchCount <= 3) {
+    if (effectiveCatchRate <= 15) {
+      effectiveCatchRate = Math.max(12, effectiveCatchRate);
+    } else if (effectiveCatchRate < 25) {
+      effectiveCatchRate = 25;
+    }
   }
 
   return { effectiveCatchRate, effectiveBallRate };

@@ -22,6 +22,7 @@ import {
   canReachKantoOriginSpecies,
   canSpeciesLearnMove,
   changeRogueMonForm,
+  computeRogueModifiedCatchParams,
   countHoneyTreeMatchingSpecies,
   createEncounterRng,
   createRogueMon,
@@ -4437,10 +4438,10 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       ['sacredsword', 'ceaselessedge', 'solarblade', 'bitterblade']
     );
 
-    // 4. Direct lab shiny rolls occur for EXOTIC offers across a batch of rolls
+    // 4. Direct lab shiny rolls occur at balanced ~3%-8% rate (no longer 45%-55% inflation)
     let seenExotic = 0;
     let seenShinyExotic = 0;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 80; i++) {
       const rolled = rollUniqueLabOffers({
         slotCount: 5,
         unlockedRarities: ['COMMON', 'RARE', 'EPIC', 'EXOTIC'],
@@ -4458,7 +4459,17 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       }
     }
     assert.ok(seenExotic > 0, 'Must roll EXOTIC offers');
-    assert.ok(seenShinyExotic > 0, 'Must roll direct shiny EXOTIC offers in lab');
+    assert.ok(seenShinyExotic > 0, 'Must still roll direct shiny EXOTIC offers in lab');
+    assert.ok(
+      seenShinyExotic / seenExotic < 0.25,
+      `EXOTIC shiny rate (${seenShinyExotic}/${seenExotic}) must reflect balanced ~8% instead of old 55%`
+    );
+
+    // 5. Balanced in-run catch tier multipliers (4x/3x/2x/1.5x/1x) & Legendary floor 12
+    assert.equal(computeRogueModifiedCatchParams({ startBallRate: 1, baseCatchRate: 3, stage: 0 }).effectiveBallRate, 4);
+    assert.equal(computeRogueModifiedCatchParams({ startBallRate: 1, baseCatchRate: 3, stage: 0 }).effectiveCatchRate, 12);
+    assert.equal(computeRogueModifiedCatchParams({ startBallRate: 1, baseCatchRate: 45, stage: 5 }).effectiveBallRate, 1.5);
+    assert.equal(computeRogueModifiedCatchParams({ startBallRate: 1, baseCatchRate: 20, stage: 8 }).effectiveCatchRate, 25);
   });
 
   test('Module A Embark & Rules Gate: curse_wild_tough/curse_release_fainted catalog metadata, Dark Deal exclusion & releaseOnFaint shop filter', () => {
