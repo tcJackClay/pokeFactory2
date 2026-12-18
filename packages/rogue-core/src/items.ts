@@ -428,24 +428,62 @@ export function getTmOrTrMeta(moveId: string): TmCatalogEntry | undefined {
   return TM_CATALOG.find((m) => m.moveId === k) ?? TR_CANDIDATE_CATALOG.find((m) => m.moveId === k);
 }
 
-export interface NatureMintMeta {
-  nature: string;
-  nameZh: string;
-  descZh: string;
-  price: number;
+export const VALID_NATURE_NAMES = [
+  'Hardy', 'Lonely', 'Brave', 'Adamant', 'Naughty',
+  'Bold', 'Docile', 'Relaxed', 'Impish', 'Lax',
+  'Timid', 'Hasty', 'Serious', 'Jolly', 'Naive',
+  'Modest', 'Mild', 'Quiet', 'Bashful', 'Rash',
+  'Calm', 'Gentle', 'Sassy', 'Careful', 'Quirky',
+] as const;
+
+export type NatureName = (typeof VALID_NATURE_NAMES)[number];
+
+const VALID_NATURE_SET: ReadonlySet<string> = new Set(VALID_NATURE_NAMES);
+
+export function isValidNatureName(nature: unknown): nature is NatureName {
+  return typeof nature === 'string' && VALID_NATURE_SET.has(nature);
 }
 
+export interface NatureMintMeta {
+  nature: NatureName;
+  nameZh: string;
+  shortLabelZh: string;
+  descZh: string;
+  price: number;
+  popular?: boolean;
+}
+
+/**
+ * All 21 official Pokémon Nature Mints (20 stat-modifying + 1 Serious Mint for neutral stats).
+ * Ordered with the 8 most popular competitive natures first (`popular: true`),
+ * followed by Trick Room (-Spe), Mixed/Hybrid (-Def/-SpD), and Neutral (Serious).
+ */
 export const NATURE_MINTS_CATALOG: NatureMintMeta[] = [
-  { nature: 'Adamant', nameZh: '固执薄荷', descZh: '改为固执性格（攻击+ / 特攻-）', price: 1500 },
-  { nature: 'Modest', nameZh: '内敛薄荷', descZh: '改为内敛性格（特攻+ / 攻击-）', price: 1500 },
-  { nature: 'Jolly', nameZh: '爽朗薄荷', descZh: '改为爽朗性格（速度+ / 特攻-）', price: 1500 },
-  { nature: 'Timid', nameZh: '胆小薄荷', descZh: '改为胆小性格（速度+ / 攻击-）', price: 1500 },
-  { nature: 'Bold', nameZh: '大胆薄荷', descZh: '改为大胆性格（防御+ / 攻击-）', price: 1500 },
-  { nature: 'Calm', nameZh: '温和薄荷', descZh: '改为温和性格（特防+ / 攻击-）', price: 1500 },
-  { nature: 'Impish', nameZh: '淘气薄荷', descZh: '改为淘气性格（防御+ / 特攻-）', price: 1500 },
-  { nature: 'Careful', nameZh: '慎重薄荷', descZh: '改为慎重性格（特防+ / 特攻-）', price: 1500 },
-  { nature: 'Brave', nameZh: '勇敢薄荷', descZh: '改为勇敢性格（攻击+ / 速度-）', price: 1500 },
-  { nature: 'Quiet', nameZh: '冷静薄荷', descZh: '改为冷静性格（特攻+ / 速度-）', price: 1500 },
+  // Top 8 popular competitive natures
+  { nature: 'Adamant', nameZh: '固执薄荷', shortLabelZh: '固执(+攻-特)', descZh: '改为固执性格（攻击+ / 特攻-）', price: 1500, popular: true },
+  { nature: 'Jolly', nameZh: '爽朗薄荷', shortLabelZh: '爽朗(+速-特)', descZh: '改为爽朗性格（速度+ / 特攻-）', price: 1500, popular: true },
+  { nature: 'Modest', nameZh: '内敛薄荷', shortLabelZh: '内敛(+特-攻)', descZh: '改为内敛性格（特攻+ / 攻击-）', price: 1500, popular: true },
+  { nature: 'Timid', nameZh: '胆小薄荷', shortLabelZh: '胆小(+速-攻)', descZh: '改为胆小性格（速度+ / 攻击-）', price: 1500, popular: true },
+  { nature: 'Bold', nameZh: '大胆薄荷', shortLabelZh: '大胆(+防-攻)', descZh: '改为大胆性格（防御+ / 攻击-）', price: 1500, popular: true },
+  { nature: 'Calm', nameZh: '温和薄荷', shortLabelZh: '温和(+特防-攻)', descZh: '改为温和性格（特防+ / 攻击-）', price: 1500, popular: true },
+  { nature: 'Impish', nameZh: '淘气薄荷', shortLabelZh: '淘气(+防-特)', descZh: '改为淘气性格（防御+ / 特攻-）', price: 1500, popular: true },
+  { nature: 'Careful', nameZh: '慎重薄荷', shortLabelZh: '慎重(+特防-特)', descZh: '改为慎重性格（特防+ / 特攻-）', price: 1500, popular: true },
+  // Trick Room / slow bulky (-Spe)
+  { nature: 'Brave', nameZh: '勇敢薄荷', shortLabelZh: '勇敢(+攻-速)', descZh: '改为勇敢性格（攻击+ / 速度-）', price: 1500 },
+  { nature: 'Quiet', nameZh: '冷静薄荷', shortLabelZh: '冷静(+特-速)', descZh: '改为冷静性格（特攻+ / 速度-）', price: 1500 },
+  { nature: 'Relaxed', nameZh: '悠闲薄荷', shortLabelZh: '悠闲(+防-速)', descZh: '改为悠闲性格（防御+ / 速度-）', price: 1500 },
+  { nature: 'Sassy', nameZh: '自大薄荷', shortLabelZh: '自大(+特防-速)', descZh: '改为自大性格（特防+ / 速度-）', price: 1500 },
+  // Mixed / fast hybrid (-Def / -SpD)
+  { nature: 'Hasty', nameZh: '急躁薄荷', shortLabelZh: '急躁(+速-防)', descZh: '改为急躁性格（速度+ / 防御-）', price: 1500 },
+  { nature: 'Naive', nameZh: '天真薄荷', shortLabelZh: '天真(+速-特防)', descZh: '改为天真性格（速度+ / 特防-）', price: 1500 },
+  { nature: 'Naughty', nameZh: '顽皮薄荷', shortLabelZh: '顽皮(+攻-特防)', descZh: '改为顽皮性格（攻击+ / 特防-）', price: 1500 },
+  { nature: 'Rash', nameZh: '马虎薄荷', shortLabelZh: '马虎(+特-特防)', descZh: '改为马虎性格（特攻+ / 特防-）', price: 1500 },
+  { nature: 'Lonely', nameZh: '怕寂寞薄荷', shortLabelZh: '怕寂寞(+攻-防)', descZh: '改为怕寂寞性格（攻击+ / 防御-）', price: 1500 },
+  { nature: 'Mild', nameZh: '慢吞吞薄荷', shortLabelZh: '慢吞吞(+特-防)', descZh: '改为慢吞吞性格（特攻+ / 防御-）', price: 1500 },
+  { nature: 'Lax', nameZh: '乐天薄荷', shortLabelZh: '乐天(+防-特防)', descZh: '改为乐天性格（防御+ / 特防-）', price: 1500 },
+  { nature: 'Gentle', nameZh: '温顺薄荷', shortLabelZh: '温顺(+特防-防)', descZh: '改为温顺性格（特防+ / 防御-）', price: 1500 },
+  // Neutral
+  { nature: 'Serious', nameZh: '认真薄荷', shortLabelZh: '认真(无修正)', descZh: '改为认真性格（全能力无增减）', price: 1500 },
 ];
 
 export interface MegaStoneMeta {

@@ -152,6 +152,7 @@ import {
   isHealingFlaskUnlocked,
   isLabDexRulesUnlocked,
   isTownDistrictUnlocked,
+  isValidNatureName,
   MAX_ACTIVE_UNIQUE_SIGNALS,
   RESTSTOP_DAYCARE_PHONE_PRICE,
   RESTSTOP_MOVE_RELEARNER_PRICE,
@@ -1610,6 +1611,7 @@ app.post<{
 
   if (action === 'mint') {
     if (!nature?.trim()) return reply.code(400).send({ error: '请选择目标性格' });
+    if (!isValidNatureName(nature)) return reply.code(400).send({ error: '无效的性格名称' });
     if (target.nature === nature) return reply.code(400).send({ error: '该宝可梦已是此性格' });
     if (profile.money < TOWN_MINT_PRICE) {
       return reply.code(400).send({ error: `金币不足（性格薄荷需 ₽${TOWN_MINT_PRICE}）` });

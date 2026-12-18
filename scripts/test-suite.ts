@@ -138,8 +138,11 @@ import {
   isHardDifficultyUnlocked,
   isHealingFlaskUnlocked,
   isLabDexRulesUnlocked,
+  isValidNatureName,
+  NATURE_MINTS_CATALOG,
   normalizeVictoryLapDifficulty,
   pickStageHeldItem,
+  VALID_NATURE_NAMES,
 } from '../packages/rogue-core/src/index.js';
 import { ProfileStore } from '../apps/server/src/store.js';
 import {
@@ -5136,5 +5139,44 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  test('Complete 25 Natures whitelist & all 21 official Nature Mints (catalog, weighted Daycare shelves)', () => {
+    assert.equal(VALID_NATURE_NAMES.length, 25);
+    assert.equal(new Set(VALID_NATURE_NAMES).size, 25);
+    for (const n of VALID_NATURE_NAMES) {
+      assert.equal(isValidNatureName(n), true, `Nature ${n} must be accepted`);
+    }
+    assert.equal(isValidNatureName('InvalidNature'), false);
+    assert.equal(isValidNatureName(''), false);
+    assert.equal(isValidNatureName(undefined), false);
+
+    assert.equal(NATURE_MINTS_CATALOG.length, 21, 'Must include all 21 official mints (20 stat-mod + Serious)');
+    assert.equal(new Set(NATURE_MINTS_CATALOG.map((m) => m.nature)).size, 21, 'No duplicate mints');
+    const popularSet = new Set(NATURE_MINTS_CATALOG.filter((m) => m.popular).map((m) => m.nature));
+    assert.equal(popularSet.size, 8, 'Exactly 8 top competitive mints marked popular');
+    for (const required of ['Brave', 'Quiet', 'Relaxed', 'Sassy', 'Hasty', 'Naive', 'Naughty', 'Rash', 'Lonely', 'Mild', 'Lax', 'Gentle', 'Serious']) {
+      assert.ok(
+        NATURE_MINTS_CATALOG.some((m) => m.nature === required),
+        `NATURE_MINTS_CATALOG must include ${required} Mint`
+      );
+    }
+
+    // Verify DAYCARE reststop shelves always stock 2 popular + 2 specialty mints and cover all 21 mints across seeds
+    const seenMints = new Set<string>();
+    for (let i = 0; i < 60; i++) {
+      const items = buildReststopShopItems('DAYCARE', `MINT-SEED-${i}`, 1, 4, true, false);
+      const mints = items.filter((it) => it.meta?.daycareAction === 'mint');
+      assert.equal(mints.length, 4, 'DAYCARE must stock 4 mints');
+      let popCount = 0;
+      for (const m of mints) {
+        const nat = String(m.meta?.natureName ?? '');
+        assert.ok(isValidNatureName(nat));
+        seenMints.add(nat);
+        if (popularSet.has(nat as (typeof VALID_NATURE_NAMES)[number])) popCount++;
+      }
+      assert.equal(popCount, 2, 'DAYCARE 4-mint shelf must balance 2 popular + 2 specialty mints');
+    }
+    assert.equal(seenMints.size, 21, `All 21 official mints must be obtainable in DAYCARE shops, got ${seenMints.size}`);
   });
 });

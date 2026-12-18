@@ -367,8 +367,17 @@ export function buildReststopShopItems(
     }));
 
   // 7. Daycare Mints & Services (DAYCARE & FULL)
-  const mintPicks = deterministicShuffle(NATURE_MINTS_CATALOG, `${seed}-mint`)
-    .slice(0, 4)
+  // Pick 2 popular competitive mints + 2 from the remaining 13 specialty mints (Trick Room / Mixed / Serious),
+  // so all 21 official mints rotate into shops without drowning shelves in niche rolls.
+  const popularMints = deterministicShuffle(
+    NATURE_MINTS_CATALOG.filter((m) => m.popular),
+    `${seed}-mint-pop`
+  ).slice(0, 2);
+  const specialtyMints = deterministicShuffle(
+    NATURE_MINTS_CATALOG.filter((m) => !m.popular),
+    `${seed}-mint-spec`
+  ).slice(0, 2);
+  const mintPicks = deterministicShuffle([...popularMints, ...specialtyMints], `${seed}-mint`)
     .map<ShopItemDefinition>((mt) => ({
       id: `daycare_mint_${mt.nature.toLowerCase()}`,
       category: 'daycare',

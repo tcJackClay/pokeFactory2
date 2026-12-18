@@ -14,6 +14,7 @@ import {
   hasHubUpgrade,
   isDoublesUnlocked,
   isTownDistrictUnlocked,
+  NATURE_MINTS_CATALOG,
   TOWN_ABILITY_CAPSULE_PRICE,
   TOWN_ABILITY_PATCH_PRICE,
   TOWN_EMERGENCY_BERRY_PRICE,
@@ -57,16 +58,7 @@ interface CurrentMoveSlot {
   ppCap?: number;
 }
 
-const POPULAR_NATURES = [
-  { id: 'Adamant', label: '固执(+攻-特)' },
-  { id: 'Jolly', label: '爽朗(+速-特)' },
-  { id: 'Modest', label: '内敛(+特-攻)' },
-  { id: 'Timid', label: '胆小(+速-攻)' },
-  { id: 'Bold', label: '大胆(+防-攻)' },
-  { id: 'Calm', label: '温和(+特防-攻)' },
-  { id: 'Impish', label: '淘气(+防-特)' },
-  { id: 'Careful', label: '慎重(+特防-特)' },
-] as const;
+const POPULAR_NATURE_MINTS = NATURE_MINTS_CATALOG.filter((m) => m.popular);
 
 export interface PartnerCultivationSheetProps {
   profile: PlayerProfile;
@@ -92,6 +84,7 @@ export function PartnerCultivationSheet({
   const pcMons = profile.safariMons ?? [];
   const [activeUid, setActiveUid] = useState(monUid);
   const [tab, setTab] = useState<CultivationTab>(initialTab);
+  const [showAllMints, setShowAllMints] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
   const [confirmRelease, setConfirmRelease] = useState(false);
@@ -912,31 +905,40 @@ export function PartnerCultivationSheet({
                 </div>
               ) : (
                 <>
-                  <div className="flex items-center justify-between text-[11px]">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
                     <span className="font-black text-[var(--wf-ink)]">
                       薄荷改性格 · 当前「{getNatureZh(activeMon.nature)}」
                     </span>
-                    <span className="font-pixel-num font-black text-[#e0760c]">
-                      ₽{TOWN_MINT_PRICE.toLocaleString()}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowAllMints((v) => !v)}
+                        className="rounded-md bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[10px] font-black text-[#0284c7] transition hover:opacity-80"
+                      >
+                        {showAllMints ? '收起常用 ▴' : `全部 ${NATURE_MINTS_CATALOG.length} 种 ▾`}
+                      </button>
+                      <span className="font-pixel-num font-black text-[#e0760c]">
+                        ₽{TOWN_MINT_PRICE.toLocaleString()}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-1.5">
-                    {POPULAR_NATURES.map((n) => {
-                      const isCur = activeMon.nature === n.id;
+                    {(showAllMints ? NATURE_MINTS_CATALOG : POPULAR_NATURE_MINTS).map((n) => {
+                      const isCur = activeMon.nature === n.nature;
                       return (
                         <button
-                          key={n.id}
+                          key={n.nature}
                           type="button"
                           disabled={busy || isCur || profile.money < TOWN_MINT_PRICE}
-                          onClick={() => handleCultivate('mint', n.id)}
+                          onClick={() => handleCultivate('mint', n.nature)}
                           className={`h-8 rounded-lg px-2 text-[10.5px] font-black transition ${
                             isCur
                               ? 'wf-keep-white bg-[#1fc3b3] text-white'
                               : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)] disabled:opacity-45'
                           }`}
                         >
-                          {n.label}
+                          {n.shortLabelZh}
                         </button>
                       );
                     })}
