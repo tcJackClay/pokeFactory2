@@ -19,6 +19,7 @@ import {
 import {
   applyExpGain,
   calculateCaptureAttempt,
+  canReachKantoOriginSpecies,
   canSpeciesLearnMove,
   changeRogueMonForm,
   countHoneyTreeMatchingSpecies,
@@ -44,6 +45,7 @@ import {
   getSpeciesLineageIds,
   getSpeciesTutorMoves,
   getVariantSpeciesPools,
+  isKantoOriginSpecies,
   isLegendaryOrMythicalSpecies,
   isReachableLevelEvolution,
   isSimBattleSpecies,
@@ -4035,31 +4037,53 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     );
     assert.equal(stevenGroundReject.intact, false, 'Steven mineral_guard must exclude Ground-only species like Claydol');
 
-    // 7. Red (no_legend_deathless): 0 gimmicks + 0 legend + 0 faints -> +40%
-    const redClassicOk = evaluateCardLeaderboardContract(
+    // 7. Red (kanto_origin): non-Gen1 mode + Gen 1 Kanto non-legendary (#001-#151) all run -> +35%; ₽400 boss bounty passive
+    const redCard = getCharacterCardById('red');
+    assert.equal(redCard.bossWinBonusMoney, 400);
+    assert.equal(redCard.startBattleBoosters, undefined, 'Red must no longer grant overpowered X-Attack/X-SpAtk boosters');
+    assert.equal(canReachKantoOriginSpecies('pichu'), true, 'Pichu can evolve into Kanto Pikachu');
+    assert.equal(canReachKantoOriginSpecies('munchlax'), true, 'Munchlax can evolve into Kanto Snorlax');
+    assert.equal(isKantoOriginSpecies('ninetalesalola'), false, 'Alolan regional form is not Kanto origin');
+    assert.equal(isKantoOriginSpecies('zapdos'), false, 'Gen 1 legendaries are excluded from Red contract');
+    assert.equal(canReachKantoOriginSpecies('scizor'), false, 'Gen 2 evolution Scizor breaks Kanto origin');
+
+    const redKantoParty = [
+      createRogueMon({ speciesId: 'pikachu', level: 100 }),
+      createRogueMon({ speciesId: 'charizard', level: 100 }),
+      createRogueMon({ speciesId: 'snorlax', level: 100 }),
+      createRogueMon({ speciesId: 'lapras', level: 100 }),
+    ];
+    const redModernOk = evaluateCardLeaderboardContract(
       mkRun({
         equippedCardId: 'red',
-        enabledGimmicks: [],
-        stats: { battlesWon: 36, monsCaught: 6, faintedCount: 0, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0, usedLegendInRun: false },
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+        party: redKantoParty,
+        stats: { battlesWon: 36, monsCaught: 4, faintedCount: 0, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0, usedLegendInRun: false, kantoOriginContractBroken: false },
       })
     );
-    assert.equal(redClassicOk.intact, true);
-    assert.equal(redClassicOk.bonusPct, 0.4);
-    const redGimmickBroken = evaluateCardLeaderboardContract(
+    assert.equal(redModernOk.intact, true);
+    assert.equal(redModernOk.bonusPct, 0.35);
+
+    const redGen1ModeRejected = evaluateCardLeaderboardContract(
       mkRun({
         equippedCardId: 'red',
-        enabledGimmicks: ['mega'],
+        pokedexVariant: 'POKEDEX_VARIANT_KANTO_LETSGO',
+        party: redKantoParty,
+        stats: { battlesWon: 36, monsCaught: 4, faintedCount: 0, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0, usedLegendInRun: false, kantoOriginContractBroken: false },
       })
     );
-    assert.equal(redGimmickBroken.intact, false, 'Red classic contract must break when any gimmick is enabled');
-    const redFaintBroken = evaluateCardLeaderboardContract(
+    assert.equal(redGen1ModeRejected.intact, false, 'Red kanto_origin must NOT activate in Gen 1-only mode');
+    assert.equal(redGen1ModeRejected.bonusPct, 0);
+
+    const redNonKantoBroken = evaluateCardLeaderboardContract(
       mkRun({
         equippedCardId: 'red',
-        enabledGimmicks: [],
-        stats: { battlesWon: 36, monsCaught: 6, faintedCount: 1, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0, usedLegendInRun: false },
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+        party: redKantoParty,
+        stats: { battlesWon: 36, monsCaught: 5, faintedCount: 0, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0, usedLegendInRun: false, kantoOriginContractBroken: true },
       })
     );
-    assert.equal(redFaintBroken.intact, false, 'Red classic contract must break on any faint');
+    assert.equal(redNonKantoBroken.intact, false);
 
     // 8. Leon (small_squad): maxPartySizeReached <= 3 -> +40% (>=4 breaks)
     const leon3 = evaluateCardLeaderboardContract(
@@ -4102,9 +4126,11 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     assert.equal(wally460Broken.intact, false, 'Wally single-rule low_bst must reject BST 460 (>450)');
 
     // 10. Contract bonus only applies on VICTORY, not DEFEAT
-    const redDefeat = calculateRunScoreBreakdown(mkRun({ equippedCardId: 'red', status: 'DEFEAT' }));
+    const redDefeat = calculateRunScoreBreakdown(
+      mkRun({ equippedCardId: 'red', pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN', party: redKantoParty, status: 'DEFEAT' })
+    );
     assert.equal(
-      redDefeat.additiveModifiers.some((m) => m.labelZh.includes('白银孤峰')),
+      redDefeat.additiveModifiers.some((m) => m.labelZh.includes('初代传奇')),
       false,
       'Prestige Contract must not award bonus on DEFEAT'
     );

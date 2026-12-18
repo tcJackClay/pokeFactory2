@@ -8,6 +8,7 @@ import type {
   RunState,
 } from '@rogue/shared';
 import { getCharacterCardById } from './characterCards.js';
+import { resolveGenerationByVariantKey } from './generations.js';
 
 export const CAMPAIGNS_CATALOG: CampaignDefinition[] = [
   {
@@ -92,7 +93,7 @@ export function getCampaignById(id?: string): CampaignDefinition {
  * - Cynthia (rainbow_pure): Zero type overlap all run -> +3% per distinct type (up to +36%)
  * - Lance (dragon_flight): Dragon/Flying lineage all run -> +5% per living mon (up to +30%)
  * - Steven (mineral_guard): Steel/Rock lineage all run -> +5% per item-holding living mon (up to +30%)
- * - Red (no_legend_deathless): 0 gimmicks + 0 legendaries + 0 faints all run -> +40%
+ * - Red (kanto_origin): Gen 1 Kanto non-legendary (#001-#151, incl. baby pre-evos) all run -> +35%
  * - Leon (small_squad): maxPartySizeReached <= 3 all run -> +40%
  * - Wally (low_bst): maxMonBstUsed <= 450 all run -> +45%
  */
@@ -286,20 +287,18 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
     };
   }
 
-  if (contractId === 'no_legend_deathless') {
-    const hasGimmick = (run.enabledGimmicks?.length ?? 0) > 0;
-    const usedLegend = Boolean(run.stats?.usedLegendInRun);
-    const faints = Math.max(0, run.stats?.faintedCount ?? 0);
-    if (hasGimmick) {
+  if (contractId === 'kanto_origin') {
+    if (resolveGenerationByVariantKey(run.pokedexVariant).id === 'gen1') {
       return {
         hasContract: true,
         contractId,
         labelZh,
         intact: false,
         bonusPct: 0,
-        statusZh: '契约已破（开启了世代机制）',
+        statusZh: '契约未激活（须在非 Gen 1 世代模式中挑战）',
       };
     }
+    const usedLegend = Boolean(run.stats?.usedLegendInRun);
     if (usedLegend) {
       return {
         hasContract: true,
@@ -310,23 +309,51 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
         statusZh: '契约已破（曾借用传说之力）',
       };
     }
-    if (faints === 0) {
+    if (run.stats?.kantoOriginContractBroken) {
+      return {
+        hasContract: true,
+        contractId,
+        labelZh,
+        intact: false,
+        bonusPct: 0,
+        statusZh: '契约已破（混入了非关都初代同伴）',
+      };
+    }
+    if (living.length === 0) {
+      return { hasContract: true, contractId, labelZh, intact: false, bonusPct: 0, statusZh: '暂无存活同伴' };
+    }
+    const regionalRe = /(alola|galar|hisui|paldea)$/i;
+    const allLivingKanto = living.every(
+      (m) => m.dexNum >= 1 && m.dexNum <= 151 && !regionalRe.test(m.speciesId)
+    );
+    const hasLatchedServerTracking = run.stats?.kantoOriginContractBroken !== undefined;
+    if (!allLivingKanto) {
+      if (!hasLatchedServerTracking || run.status !== 'ACTIVE') {
+        return {
+          hasContract: true,
+          contractId,
+          labelZh,
+          intact: false,
+          bonusPct: 0,
+          statusZh: '契约已破（尚有非关都初代同伴）',
+        };
+      }
       return {
         hasContract: true,
         contractId,
         labelZh,
         intact: true,
-        bonusPct: 0.4,
-        statusZh: '零机制 · 零传说 · 无伤前行（+40%）',
+        bonusPct: 0,
+        statusZh: '幼年待进化（通关前须进化为关都初代）',
       };
     }
     return {
       hasContract: true,
       contractId,
       labelZh,
-      intact: false,
-      bonusPct: 0,
-      statusZh: `契约已破（已有 ${faints} 次倒下）`,
+      intact: true,
+      bonusPct: 0.35,
+      statusZh: `关都初代阵容出征中（+35%）`,
     };
   }
 

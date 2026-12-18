@@ -212,3 +212,40 @@ export function getSpeciesForwardLineageTypes(speciesId: string): string[] {
   forwardLineageTypesCache.set(key, out);
   return out;
 }
+
+const NON_KANTO_REGIONAL_RE = /(alola|galar|hisui|paldea)$/i;
+
+/**
+ * True iff species is an authentic Gen 1 Kanto non-legendary (#001-#151, excluding non-Kanto regional forms).
+ */
+export function isKantoOriginSpecies(speciesId: string): boolean {
+  const sp = Dex.species.get(speciesId);
+  if (!sp.exists) return false;
+  if (sp.num < 1 || sp.num > 151) return false;
+  if (NON_KANTO_REGIONAL_RE.test(sp.id)) return false;
+  if (isLegendaryOrMythicalSpecies(sp)) return false;
+  return true;
+}
+
+/**
+ * True iff species currently is a Gen 1 Kanto non-legendary OR can evolve forward into one
+ * (e.g., Pichu -> Pikachu, Munchlax -> Snorlax, Cleffa -> Clefairy).
+ */
+export function canReachKantoOriginSpecies(speciesId: string): boolean {
+  const visited = new Set<string>();
+  const queue: string[] = [speciesId];
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    const sp = Dex.species.get(id);
+    if (!sp.exists || visited.has(sp.id)) continue;
+    visited.add(sp.id);
+    if (isKantoOriginSpecies(sp.id)) return true;
+    for (const evoName of sp.evos ?? []) {
+      const evo = Dex.species.get(evoName);
+      if (evo.exists && !visited.has(evo.id)) {
+        queue.push(evo.id);
+      }
+    }
+  }
+  return false;
+}

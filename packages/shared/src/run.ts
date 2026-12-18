@@ -58,6 +58,7 @@ export interface RunStats {
   rainbowBrokenTypes?: string[];
   dragonFlightContractBroken?: boolean;
   mineralContractBroken?: boolean;
+  kantoOriginContractBroken?: boolean;
 }
 
 export interface RunScoreBaseItem {
@@ -77,7 +78,7 @@ export interface CardContractStatus {
     | 'rainbow_pure'
     | 'dragon_flight'
     | 'mineral_guard'
-    | 'no_legend_deathless'
+    | 'kanto_origin'
     | 'small_squad'
     | 'low_bst';
   labelZh: string;

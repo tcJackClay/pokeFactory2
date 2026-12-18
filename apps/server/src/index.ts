@@ -14,6 +14,7 @@ import {
   applyExpGain,
   calcMaxHp,
   calculateTutorMovePrice,
+  canReachKantoOriginSpecies,
   canSpeciesLearnMove,
   changeRogueMonForm,
   createEncounterRng,
@@ -2912,6 +2913,7 @@ function syncRunContractStats(run: RunState): void {
   if (run.stats.rainbowContractBroken === undefined) run.stats.rainbowContractBroken = false;
   if (run.stats.dragonFlightContractBroken === undefined) run.stats.dragonFlightContractBroken = false;
   if (run.stats.mineralContractBroken === undefined) run.stats.mineralContractBroken = false;
+  if (run.stats.kantoOriginContractBroken === undefined) run.stats.kantoOriginContractBroken = false;
 
   let maxBst = run.stats.maxMonBstUsed ?? 0;
   const seenTypes = new Set<string>();
@@ -2945,6 +2947,11 @@ function syncRunContractStats(run: RunState): void {
     // Steven: full-run Steel / Rock lineage (no Ground!)
     if (!lineageTypes.has('Steel') && !lineageTypes.has('Rock')) {
       run.stats.mineralContractBroken = true;
+    }
+
+    // Red: full-run Gen 1 Kanto non-legendary (#001-#151, allowing baby pre-evos like Pichu/Munchlax)
+    if (!canReachKantoOriginSpecies(m.speciesId)) {
+      run.stats.kantoOriginContractBroken = true;
     }
   }
 
@@ -6213,6 +6220,9 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       const gymCard = getCharacterCardById(run.equippedCardId || profile.equippedCardId || 'brendan');
       if (run.stage < 8 && gymCard.gymWinBonusRareCandy) {
         run.bag.heals['rare-candy'] = (run.bag.heals['rare-candy'] ?? 0) + gymCard.gymWinBonusRareCandy;
+      }
+      if (gymCard.bossWinBonusMoney) {
+        run.money += gymCard.bossWinBonusMoney;
       }
       run.badges += 1;
       profile.maxBadgesReached = Math.max(profile.maxBadgesReached ?? 0, run.badges);

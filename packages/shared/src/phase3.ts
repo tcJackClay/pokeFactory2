@@ -44,6 +44,7 @@ export interface CharacterCardDefinition {
   firstTmOrGimmickDiscountMult?: number;
   multiTypeRewardBonusPerType?: number;
   gymWinBonusRareCandy?: number;
+  bossWinBonusMoney?: number;
   rivalOrHideoutBountyMoney?: number;
   rivalOrHideoutHealRatio?: number;
   specialRoomBonusMoney?: number;
@@ -54,7 +55,7 @@ export interface CharacterCardDefinition {
     | 'rainbow_pure'
     | 'dragon_flight'
     | 'mineral_guard'
-    | 'no_legend_deathless'
+    | 'kanto_origin'
     | 'small_squad'
     | 'low_bst';
   leaderboardContractLabelZh?: string;
