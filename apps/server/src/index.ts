@@ -3292,10 +3292,26 @@ function shouldRouteSpawnGatekeeper(run: RunState, node: AdventureNode): boolean
   const isScheduledRivalStage =
     rivalStages.includes(run.stage) && !encounteredStages.includes(run.stage);
   if (!isScheduledRivalStage) return false;
-  const hasDownstreamRoute = node.nextIds.some(
-    (nid) => run.nodes.find((n) => n.id === nid)?.roomType === 'ROUTE'
-  );
-  return node.depth >= 1 || !hasDownstreamRoute;
+  if (node.depth >= 1) return true;
+
+  // Full downstream BFS: prefer spawning Rival at depth >= 1 when ANY reachable downstream node is a ROUTE
+  const nodeById = new Map(run.nodes.map((n) => [n.id, n]));
+  const visitedIds = new Set<string>([node.id]);
+  const bfsQueue: string[] = [...node.nextIds];
+  while (bfsQueue.length > 0) {
+    const nid = bfsQueue.shift()!;
+    if (visitedIds.has(nid)) continue;
+    visitedIds.add(nid);
+    const nextNode = nodeById.get(nid);
+    if (!nextNode) continue;
+    if (nextNode.roomType === 'ROUTE') {
+      return false;
+    }
+    for (const childId of nextNode.nextIds) {
+      if (!visitedIds.has(childId)) bfsQueue.push(childId);
+    }
+  }
+  return true;
 }
 
 function buildReststopCatalogForNode(
@@ -5111,33 +5127,10 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
 
       // Authentic GBA Rival Encounter Schedule (rogue_trainers.c:1155-1193, rogue_controller.c:6417-6431):
       // Strictly 3-4 route encounters per run on pre-scheduled rivalEncounterStages (+ Stage 13 Final Boss).
-      // Prefer spawning at depth >= 1 so the player isn't ambushed on the very first step of a stage,
-      // falling back to depth === 0 only if no downstream ROUTE node is reachable from this node.
+      // Single source of truth shared with /complete-node & /sync-route-step (prevents depth-0 softlock!).
       let gatekeeperRival: RouteTrainerSpot | undefined;
       const encounteredStages = run.rivalEncounteredStages ?? [];
-      const isScheduledRivalStage =
-        Boolean(run.rivalEncounterStages?.includes(run.stage)) && !encounteredStages.includes(run.stage);
-      let hasDownstreamRoute = false;
-      if (isScheduledRivalStage && node.depth === 0) {
-        const nodeById = new Map(run.nodes.map((n) => [n.id, n]));
-        const visitedIds = new Set<string>([node.id]);
-        const bfsQueue: string[] = [...node.nextIds];
-        while (bfsQueue.length > 0) {
-          const nid = bfsQueue.shift()!;
-          if (visitedIds.has(nid)) continue;
-          visitedIds.add(nid);
-          const nextNode = nodeById.get(nid);
-          if (!nextNode) continue;
-          if (nextNode.roomType === 'ROUTE') {
-            hasDownstreamRoute = true;
-            break;
-          }
-          for (const childId of nextNode.nextIds) {
-            if (!visitedIds.has(childId)) bfsQueue.push(childId);
-          }
-        }
-      }
-      const shouldSpawnGatekeeper = isScheduledRivalStage && (node.depth >= 1 || !hasDownstreamRoute);
+      const shouldSpawnGatekeeper = shouldRouteSpawnGatekeeper(run, node);
       if (shouldSpawnGatekeeper) {
         const rivalEnc = generateTrainerEncounter({
           seed: `${nodeSeed}-rival-gatekeeper`,
