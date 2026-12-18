@@ -221,6 +221,19 @@ export interface BattleLogEntry {
   kind: 'info' | 'attack' | 'damage' | 'status' | 'capture' | 'exp' | 'system';
 }
 
+export interface BattleTurnMoveEvent {
+  attackerSide: 'player' | 'enemy';
+  attackerSlot: number;
+  targetSide?: 'player' | 'enemy';
+  targetSlot?: number;
+  moveId: string;
+  type: string;
+  category: 'Physical' | 'Special' | 'Status';
+  basePower: number;
+  target?: string;
+  isZOrMax?: boolean;
+}
+
 export interface BattleSnapshot {
   turn: number;
   kind: BattleKind;
@@ -231,6 +244,7 @@ export interface BattleSnapshot {
   trapped?: boolean;
   pendingSwitchUids?: string[];
   pendingDoublesChoices?: Array<{ slot: number; label: string }>;
+  lastTurnMoves?: BattleTurnMoveEvent[];
   canCatch: boolean;
   canRun: boolean;
   weather: string;

@@ -54,8 +54,8 @@ import {
 import {
   resolveBattleBiome,
   triggerHaptic,
-  TYPE_HIT_GLOW,
 } from './battleStageThemes';
+import { resolveMoveVfx } from './moveVfxCatalog';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
@@ -270,7 +270,7 @@ export function BattleArena({
   const [hitBurst, setHitBurst] = useState<{
     key: number;
     side: 'enemy' | 'player';
-    slot: number;
+    slots: number[];
     color: string;
     category: 'Physical' | 'Special' | 'Status';
   } | null>(null);
@@ -284,8 +284,12 @@ export function BattleArena({
   const longPressTimerRef = useRef<number | null>(null);
   const longPressFiredRef = useRef(false);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
+  const lastMoveIdRef = useRef<string>('');
   const lastMoveTypeRef = useRef<string>('Normal');
   const lastMoveCatRef = useRef<'Physical' | 'Special' | 'Status'>('Physical');
+  const lastMovePowerRef = useRef<number>(0);
+  const lastMoveTargetRef = useRef<string | undefined>(undefined);
+  const lastMoveZOrMaxRef = useRef<boolean>(false);
   const fxSeqRef = useRef(1);
   const seenShinyUidsRef = useRef<Set<string>>(new Set());
 
@@ -524,15 +528,58 @@ export function BattleArena({
 
     setBusyAnimating(true);
     const moveCat = lastMoveCatRef.current;
+    const playerMoves = next.lastTurnMoves?.filter((m) => m.attackerSide === 'player') ?? [];
+    const primaryPlayerMove = playerMoves[0];
+    const enemyMoves = next.lastTurnMoves?.filter((m) => m.attackerSide === 'enemy') ?? [];
+    const primaryEnemyMove = enemyMoves[0];
+
+    const playerVfx = resolveMoveVfx(
+      primaryPlayerMove
+        ? {
+            moveId: primaryPlayerMove.moveId,
+            type: primaryPlayerMove.type,
+            category: primaryPlayerMove.category,
+            basePower: primaryPlayerMove.basePower,
+            target: primaryPlayerMove.target,
+            isZOrMax: primaryPlayerMove.isZOrMax,
+          }
+        : {
+            moveId: lastMoveIdRef.current,
+            type: lastMoveTypeRef.current,
+            category: lastMoveCatRef.current,
+            basePower: lastMovePowerRef.current,
+            target: lastMoveTargetRef.current,
+            isZOrMax: lastMoveZOrMaxRef.current,
+          }
+    );
+
+    const effectivePlayerCat = primaryPlayerMove?.category ?? moveCat;
     if (actionType === 'move') {
-      if (moveCat === 'Status') {
-        const c = TYPE_HIT_GLOW[lastMoveTypeRef.current] ?? '#34d399';
-        setCanvasVfx({ id: nextFxId(), kind: 'status', side: 'player', color: c });
+      if (effectivePlayerCat === 'Status') {
+        const statusSide: 'enemy' | 'player' = playerVfx.kind === 'debuff' ? 'enemy' : 'player';
+        const statusSlots =
+          statusSide === 'enemy'
+            ? playerVfx.isSpread && next.doubles
+              ? next.enemyActives.map((m, i) => (!m.fainted ? i : -1)).filter((i) => i >= 0)
+              : [primaryPlayerMove?.targetSlot ?? 0]
+            : [primaryPlayerMove?.attackerSlot ?? prev.activeControlSlot];
+        setCanvasVfx({
+          id: nextFxId(),
+          kind: playerVfx.kind,
+          side: statusSide,
+          attackerSlot: primaryPlayerMove?.attackerSlot ?? prev.activeControlSlot,
+          targetSlots: statusSlots.length > 0 ? statusSlots : [0],
+          doubles: next.doubles,
+          color: playerVfx.color,
+          secondaryColor: playerVfx.secondaryColor,
+          intensity: playerVfx.intensity,
+        });
+        battleAudio.playMoveSfx(playerVfx.kind, false);
         setHitBurst({
           key: nextFxId(),
-          side: 'player',
-          slot: prev.activeControlSlot,
-          color: c,
+          side: statusSide,
+          slots: statusSlots.length > 0 ? statusSlots : [0],
+          color: playerVfx.color,
           category: 'Status',
         });
       } else {
@@ -545,12 +592,16 @@ export function BattleArena({
       if (enemyDamaged.length > 0) {
         const hitSlots = enemyDamaged.map((c) => c.idx);
         const callout = enemyCrit ? '击中要害!' : enemySuper ? '效果绝佳!' : undefined;
-        const c = TYPE_HIT_GLOW[lastMoveTypeRef.current] ?? TYPE_HIT_GLOW.Normal;
         setCanvasVfx({
           id: nextFxId(),
-          kind: moveCat === 'Special' ? 'beam' : 'slash',
+          kind: playerVfx.kind,
           side: 'enemy',
-          color: c,
+          attackerSlot: primaryPlayerMove?.attackerSlot ?? prev.activeControlSlot,
+          targetSlots: hitSlots,
+          doubles: next.doubles,
+          color: playerVfx.color,
+          secondaryColor: playerVfx.secondaryColor,
+          intensity: playerVfx.intensity,
         });
         setEnemyHitSlots(hitSlots);
         setEnemyDeltas((prevD) => {
@@ -563,19 +614,23 @@ export function BattleArena({
         setHitBurst({
           key: nextFxId(),
           side: 'enemy',
-          slot: hitSlots[0],
-          color: TYPE_HIT_GLOW[lastMoveTypeRef.current] ?? TYPE_HIT_GLOW.Normal,
-          category: moveCat,
+          slots: hitSlots,
+          color: playerVfx.color,
+          category: effectivePlayerCat,
         });
-        if (enemyCrit || enemySuper) {
+        if (enemyCrit || enemySuper || playerVfx.intensity === 'signature' || playerVfx.intensity === 'heavy') {
           setImpactFlash({
             key: nextFxId(),
-            color: enemyCrit ? 'rgba(254,240,138,0.5)' : 'rgba(52,211,153,0.42)',
+            color: enemyCrit
+              ? 'rgba(254,240,138,0.5)'
+              : playerVfx.intensity === 'signature'
+                ? `${playerVfx.color}66`
+                : 'rgba(52,211,153,0.38)',
           });
         }
-        setStageShake(enemySuper || enemyCrit ? 'heavy' : 'sm');
-        battleAudio.playHit(enemySuper || enemyCrit);
-        triggerHaptic(enemySuper || enemyCrit ? [30, 35, 65] : 18);
+        setStageShake(enemySuper || enemyCrit || playerVfx.intensity === 'signature' ? 'heavy' : 'sm');
+        battleAudio.playMoveSfx(playerVfx.kind, enemySuper || enemyCrit);
+        triggerHaptic(enemySuper || enemyCrit || playerVfx.intensity === 'signature' ? [30, 35, 65] : 18);
       }
       setSnapshot(next);
 
@@ -587,10 +642,34 @@ export function BattleArena({
         if (playerDamaged.length > 0) {
           const hitSlots = playerDamaged.map((c) => c.idx);
           const pCallout = playerCrit ? '击中要害!' : playerSuper ? '效果绝佳!' : undefined;
-          setEnemyLunge(true);
+          const enemyMoveMeta =
+            primaryEnemyMove ?? (primaryPlayerMove?.targetSide === 'player' ? primaryPlayerMove : undefined);
+          const enemyVfx = resolveMoveVfx(
+            enemyMoveMeta
+              ? {
+                  moveId: enemyMoveMeta.moveId,
+                  type: enemyMoveMeta.type,
+                  category: enemyMoveMeta.category,
+                  basePower: enemyMoveMeta.basePower,
+                  target: enemyMoveMeta.target,
+                  isZOrMax: enemyMoveMeta.isZOrMax,
+                }
+              : { type: 'Normal', category: 'Physical' }
+          );
+          if (primaryEnemyMove) setEnemyLunge(true);
           setPlayerAnim('hit');
           setPlayerHitSlots(hitSlots);
-          setCanvasVfx({ id: nextFxId(), kind: 'slash', side: 'player', color: '#f43f5e' });
+          setCanvasVfx({
+            id: nextFxId(),
+            kind: enemyVfx.kind,
+            side: 'player',
+            attackerSlot: primaryEnemyMove?.attackerSlot ?? 0,
+            targetSlots: hitSlots,
+            doubles: next.doubles,
+            color: enemyVfx.color,
+            secondaryColor: enemyVfx.secondaryColor,
+            intensity: enemyVfx.intensity,
+          });
           setPlayerDeltas((prevD) => {
             const nextD = { ...prevD };
             playerDamaged.forEach((c) => {
@@ -601,19 +680,19 @@ export function BattleArena({
           setHitBurst({
             key: nextFxId(),
             side: 'player',
-            slot: hitSlots[0],
-            color: playerCrit ? 'rgba(254,240,138,0.85)' : 'rgba(244,63,94,0.75)',
-            category: 'Physical',
+            slots: hitSlots,
+            color: enemyVfx.color,
+            category: enemyMoveMeta?.category ?? 'Physical',
           });
-          if (playerCrit || playerSuper) {
+          if (playerCrit || playerSuper || enemyVfx.intensity === 'signature' || enemyVfx.intensity === 'heavy') {
             setImpactFlash({
               key: nextFxId(),
-              color: playerCrit ? 'rgba(254,240,138,0.45)' : 'rgba(244,63,94,0.38)',
+              color: playerCrit ? 'rgba(254,240,138,0.45)' : `${enemyVfx.color}55`,
             });
           }
-          setStageShake(playerCrit || playerSuper ? 'heavy' : 'sm');
-          battleAudio.playHit(playerCrit || playerSuper);
-          triggerHaptic(playerCrit || playerSuper ? [30, 35, 65] : 22);
+          setStageShake(playerCrit || playerSuper || enemyVfx.intensity === 'signature' ? 'heavy' : 'sm');
+          battleAudio.playMoveSfx(enemyVfx.kind, playerCrit || playerSuper);
+          triggerHaptic(playerCrit || playerSuper || enemyVfx.intensity === 'signature' ? [30, 35, 65] : 22);
           setTimeout(() => {
             setEnemyLunge(false);
             setPlayerAnim('none');
@@ -623,6 +702,41 @@ export function BattleArena({
             setHitBurst(null);
             setBusyAnimating(false);
           }, stepMs(280));
+        } else if (primaryEnemyMove?.category === 'Status') {
+          const enemyStatusVfx = resolveMoveVfx({
+            moveId: primaryEnemyMove.moveId,
+            type: primaryEnemyMove.type,
+            category: primaryEnemyMove.category,
+            basePower: primaryEnemyMove.basePower,
+            target: primaryEnemyMove.target,
+            isZOrMax: primaryEnemyMove.isZOrMax,
+          });
+          const enemyStatusSide: 'enemy' | 'player' = enemyStatusVfx.kind === 'debuff' ? 'player' : 'enemy';
+          const enemyStatusSlots =
+            enemyStatusSide === 'enemy' ? [primaryEnemyMove.attackerSlot] : [primaryEnemyMove.targetSlot ?? 0];
+          setCanvasVfx({
+            id: nextFxId(),
+            kind: enemyStatusVfx.kind,
+            side: enemyStatusSide,
+            attackerSlot: primaryEnemyMove.attackerSlot,
+            targetSlots: enemyStatusSlots,
+            doubles: next.doubles,
+            color: enemyStatusVfx.color,
+            secondaryColor: enemyStatusVfx.secondaryColor,
+            intensity: enemyStatusVfx.intensity,
+          });
+          battleAudio.playMoveSfx(enemyStatusVfx.kind, false);
+          setHitBurst({
+            key: nextFxId(),
+            side: enemyStatusSide,
+            slots: enemyStatusSlots,
+            color: enemyStatusVfx.color,
+            category: 'Status',
+          });
+          setTimeout(() => {
+            setHitBurst(null);
+            setBusyAnimating(false);
+          }, stepMs(240));
         } else {
           setBusyAnimating(false);
         }
@@ -950,7 +1064,7 @@ export function BattleArena({
               if (!enemy) return null;
               const delta = enemyDeltas[0];
               const isHit = enemyHitSlots.includes(0);
-              const showBurst = hitBurst?.side === 'enemy' && hitBurst.slot === 0;
+              const showBurst = hitBurst?.side === 'enemy' && hitBurst.slots.includes(0);
               return (
                 <>
                   <div className="absolute left-2.5 top-2.5 z-20 w-[44%] max-w-[154px]">
@@ -1075,7 +1189,7 @@ export function BattleArena({
                     const targeted = isEnemyTargeted(idx);
                     const delta = enemyDeltas[idx];
                     const isHit = enemyHitSlots.includes(idx);
-                    const showBurst = hitBurst?.side === 'enemy' && hitBurst.slot === idx;
+                    const showBurst = hitBurst?.side === 'enemy' && hitBurst.slots.includes(idx);
                     const posCls =
                       idx === 0
                         ? 'right-[31%] top-[68px] z-10 h-[74px] w-[104px]'
@@ -1189,7 +1303,7 @@ export function BattleArena({
               const isControlling = snapshot.activeControlSlot === 0 && snapshot.outcome === 'ONGOING';
               const delta = playerDeltas[0];
               const isHit = playerHitSlots.includes(0);
-              const showBurst = hitBurst?.side === 'player' && hitBurst.slot === 0;
+              const showBurst = hitBurst?.side === 'player' && hitBurst.slots.includes(0);
               return (
                 <>
                   <div className="absolute bottom-1 left-5 z-10 flex h-24 w-36 shrink-0 items-end justify-center">
@@ -1289,7 +1403,7 @@ export function BattleArena({
                     const targeted = isPlayerTargeted(idx);
                     const delta = playerDeltas[idx];
                     const isHit = playerHitSlots.includes(idx);
-                    const showBurst = hitBurst?.side === 'player' && hitBurst.slot === idx;
+                    const showBurst = hitBurst?.side === 'player' && hitBurst.slots.includes(idx);
                     const posCls =
                       idx === 0
                         ? 'left-2 bottom-[46px] z-[15] h-[84px] w-[112px]'
@@ -2314,8 +2428,15 @@ export function BattleArena({
                   : null;
               const triggerMove = (move: BattleMoveChoice) => {
                 if (move.disabled || busyAnimating) return;
+                lastMoveIdRef.current = move.id;
                 lastMoveTypeRef.current = move.type;
                 lastMoveCatRef.current = move.category;
+                lastMovePowerRef.current = move.basePower;
+                lastMoveTargetRef.current = move.target;
+                lastMoveZOrMaxRef.current =
+                  armedGimmick === 'zmove' ||
+                  armedGimmick === 'dynamax' ||
+                  Boolean(snapshot.gimmickState?.isDynamaxed);
                 const chosenGimmick = armedGimmick ?? undefined;
                 const resolvedTarget = snapshot.doubles
                   ? resolveTargetForMove(move, selectedTargetSlot, snapshot)

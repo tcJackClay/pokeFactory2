@@ -82,6 +82,86 @@ class BattleAudioManager {
     }
   }
 
+  public playMoveSfx(kind: string, superEffective = false) {
+    switch (kind) {
+      case 'bolt':
+      case 'sig_thunder':
+        this.tone(920, 0.06, 'square', 0.08, 0);
+        this.tone(640, 0.07, 'sawtooth', 0.07, 0.05);
+        this.tone(1180, 0.12, 'square', 0.07, 0.11);
+        break;
+      case 'flame':
+      case 'sig_inferno':
+        this.tone(210, 0.12, 'sawtooth', 0.08, 0);
+        this.tone(340, 0.14, 'triangle', 0.08, 0.06);
+        this.tone(150, 0.16, 'sawtooth', 0.06, 0.12);
+        break;
+      case 'wave':
+      case 'sig_rift':
+        this.tone(360, 0.1, 'sine', 0.07, 0);
+        this.tone(520, 0.12, 'sine', 0.08, 0.06);
+        this.tone(420, 0.14, 'triangle', 0.07, 0.13);
+        break;
+      case 'frost':
+        this.tone(1046, 0.08, 'sine', 0.07, 0);
+        this.tone(1396, 0.1, 'triangle', 0.07, 0.06);
+        this.tone(1760, 0.12, 'sine', 0.06, 0.11);
+        break;
+      case 'quake':
+      case 'sig_blades':
+        this.tone(110, 0.14, 'sawtooth', 0.1, 0);
+        this.tone(85, 0.18, 'triangle', 0.1, 0.07);
+        this.tone(140, 0.12, 'square', 0.06, 0.14);
+        break;
+      case 'beam':
+      case 'sig_hyper':
+        this.tone(620, 0.09, 'sawtooth', 0.07, 0);
+        this.tone(880, 0.14, 'sine', 0.08, 0.06);
+        this.tone(1140, 0.18, 'triangle', 0.07, 0.12);
+        break;
+      case 'orb':
+      case 'sig_astral':
+        this.tone(540, 0.1, 'sine', 0.08, 0);
+        this.tone(760, 0.12, 'sine', 0.08, 0.07);
+        break;
+      case 'sig_meteor':
+        this.tone(480, 0.08, 'triangle', 0.08, 0);
+        this.tone(160, 0.16, 'sawtooth', 0.09, 0.09);
+        this.tone(320, 0.14, 'square', 0.07, 0.15);
+        break;
+      case 'slash':
+      case 'sig_combo':
+        this.tone(680, 0.06, 'sawtooth', 0.08, 0);
+        this.tone(420, 0.08, 'triangle', 0.08, 0.05);
+        if (kind === 'sig_combo') {
+          this.tone(820, 0.07, 'square', 0.07, 0.1);
+        }
+        break;
+      case 'shield':
+        this.tone(740, 0.08, 'sine', 0.07, 0);
+        this.tone(988, 0.14, 'triangle', 0.07, 0.06);
+        break;
+      case 'buff':
+        this.tone(440, 0.08, 'triangle', 0.07, 0);
+        this.tone(587, 0.09, 'triangle', 0.07, 0.06);
+        this.tone(784, 0.14, 'sine', 0.07, 0.12);
+        break;
+      case 'heal':
+        this.playHeal();
+        return;
+      case 'debuff':
+        this.tone(392, 0.09, 'triangle', 0.07, 0);
+        this.tone(294, 0.13, 'sine', 0.07, 0.07);
+        break;
+      default:
+        this.playHit(superEffective);
+        return;
+    }
+    if (superEffective) {
+      this.tone(780, 0.12, 'square', 0.06, 0.14);
+    }
+  }
+
   public playCry(speciesId: string) {
     if (this.muted || typeof window === 'undefined') return;
     try {

@@ -23,6 +23,7 @@ import type {
   BattlePlayerAction,
   BattleSnapshot,
   BattleTimedEffect,
+  BattleTurnMoveEvent,
   PokeballId,
   PostBattleItemNotice,
   RogueMonInstance,
@@ -365,6 +366,7 @@ export class RogueBattleSession {
   private battleRng: () => number;
   private transformedShinyMap = new Map<SimPokemon, boolean>();
   private activeIllusionSpecies = new Map<SimPokemon, string>();
+  private lastTurnMoves: BattleTurnMoveEvent[] = [];
 
   constructor(playerParty: RogueMonInstance[], enemyParty: RogueMonInstance[], config: BattleConfig) {
     this.originalOrderUids = playerParty.map((m) => m.uid);
@@ -889,6 +891,7 @@ export class RogueBattleSession {
   }
 
   private parseNewShowdownLogs() {
+    this.lastTurnMoves = [];
     const rawLines = this.battle.log.slice(this.lastParsedLogIndex);
     this.lastParsedLogIndex = this.battle.log.length;
     this.parseShowdownLogLines(rawLines, false);
@@ -964,6 +967,42 @@ export class RogueBattleSession {
         const actor = this.formatActor(parts[2]);
         const moveName = getMoveZh(parts[3] ?? '', parts[3] ?? '');
         this.appendLog(`${actor} 使出了 ${moveName}！`, 'attack');
+        if (!isInitialEntry && parts[2]) {
+          const attackerSide: 'player' | 'enemy' | null = parts[2].startsWith('p1')
+            ? 'player'
+            : parts[2].startsWith('p2')
+              ? 'enemy'
+              : null;
+          if (attackerSide) {
+            const attackerSlot = parts[2][2] === 'b' ? 1 : 0;
+            const targetIdent = parts[4];
+            let targetSide: 'player' | 'enemy' | undefined;
+            let targetSlot: number | undefined;
+            if (targetIdent && (targetIdent.startsWith('p1') || targetIdent.startsWith('p2'))) {
+              targetSide = targetIdent.startsWith('p1') ? 'player' : 'enemy';
+              targetSlot = targetIdent[2] === 'b' ? 1 : 0;
+            }
+            const rawMove = parts[3] ?? '';
+            const dexMove = Dex.moves.get(rawMove);
+            const isZOrMax =
+              parts.slice(5).some((p) => p.includes('[zeffect]')) ||
+              Boolean(dexMove.isZ || dexMove.isMax) ||
+              rawMove.startsWith('Max ') ||
+              rawMove.startsWith('G-Max ');
+            this.lastTurnMoves.push({
+              attackerSide,
+              attackerSlot,
+              targetSide,
+              targetSlot,
+              moveId: dexMove.exists ? dexMove.id : rawMove.toLowerCase().replace(/[^a-z0-9]/g, ''),
+              type: dexMove.exists ? dexMove.type : 'Normal',
+              category: dexMove.exists ? dexMove.category : 'Physical',
+              basePower: dexMove.exists ? dexMove.basePower : 0,
+              target: dexMove.exists ? dexMove.target : undefined,
+              isZOrMax: isZOrMax || undefined,
+            });
+          }
+        }
       } else if (cmd === '-supereffective') {
         const actor = parts[2] ? this.formatActor(parts[2]) : '';
         this.appendLog(actor ? `对 ${actor} 效果绝佳！` : '效果绝佳！', 'damage');
@@ -2519,6 +2558,7 @@ export class RogueBattleSession {
       trapped,
       pendingSwitchUids: pendingSwitchUids.length > 0 ? pendingSwitchUids : undefined,
       pendingDoublesChoices: pendingDoublesChoicesList.length > 0 ? pendingDoublesChoicesList : undefined,
+      lastTurnMoves: this.lastTurnMoves.length > 0 ? [...this.lastTurnMoves] : undefined,
       canCatch:
         this.config.kind === 'WILD' &&
         this.battle.p2.active.filter((p) => p && !p.fainted).length === 1 &&

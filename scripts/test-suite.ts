@@ -3469,4 +3469,26 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     assert.equal(getSpeciesZh('wooperpaldea'), '帕底亚·乌波');
     assert.equal(getSpeciesZh('dragonitemega'), '超级快龙');
   });
+
+  test('Move VFX metadata: lastTurnMoves captures player & enemy move types, signature IDs & slots', () => {
+    const p1 = createRogueMon({ speciesId: 'rayquaza', level: 50, customMoves: ['dragonascent', 'dracometeor'] });
+    const e1 = createRogueMon({ speciesId: 'kyogre', level: 50, customMoves: ['originpulse'] });
+    const session = new RogueBattleSession([p1], [e1], {
+      kind: 'TRAINER',
+      enemyName: '气象对决',
+      levelCap: 60,
+      battleSeed: 'MOVE-VFX-META',
+    });
+
+    const snap = session.submitAction({ type: 'move', moveSlot: 1 });
+    assert.ok(Array.isArray(snap.lastTurnMoves) && snap.lastTurnMoves.length >= 2, 'Both player and enemy moves must be captured in lastTurnMoves');
+    const pMove = snap.lastTurnMoves?.find((m) => m.attackerSide === 'player');
+    const eMove = snap.lastTurnMoves?.find((m) => m.attackerSide === 'enemy');
+    assert.equal(pMove?.moveId, 'dragonascent');
+    assert.equal(pMove?.type, 'Flying');
+    assert.equal(pMove?.attackerSlot, 0);
+    assert.equal(eMove?.moveId, 'originpulse');
+    assert.equal(eMove?.type, 'Water');
+    assert.equal(eMove?.target, 'allAdjacentFoes');
+  });
 });
