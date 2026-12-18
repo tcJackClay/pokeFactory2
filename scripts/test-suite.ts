@@ -6105,4 +6105,91 @@ describe('Module C Audit Remediation Suite (9 Special Event Rooms & 4 Shrine Var
     const healLogs = splitAfter.logs.filter((l) => l.text.includes('回复了体力'));
     assert.equal(healLogs.length, 1, `D22: |split| must emit exactly 1 Leftovers heal log, got ${healLogs.length}`);
   });
+
+  test('Plan 2 NPC-Battle-Only Restriction & Trial Naming: wild off-type catch preserves monotype/trials & zero 契约 in cards', () => {
+    for (const card of CHARACTER_CARDS) {
+      assert.equal(card.passiveDescZh.includes('契约'), false, `Card ${card.id} passiveDescZh must not use 契约`);
+      assert.equal(
+        (card.leaderboardContractLabelZh ?? '').includes('契约'),
+        false,
+        `Card ${card.id} leaderboardContractLabelZh must not use 契约`
+      );
+      assert.equal(
+        (card.leaderboardContractDescZh ?? '').includes('契约'),
+        false,
+        `Card ${card.id} leaderboardContractDescZh must not use 契约`
+      );
+    }
+
+    const wildCatchFireRun: RunState = {
+      id: 'run_wild_fire',
+      profileId: 'p_fire',
+      seed: 'WILD-FIRE',
+      status: 'ACTIVE',
+      stage: 3,
+      badges: 3,
+      levelCap: 45,
+      difficulty: 'AVERAGE',
+      battleFormat: 'SINGLES',
+      campaignId: 'standard',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      activeCharms: [],
+      activeCurses: [],
+      money: 2000,
+      party: [
+        createRogueMon({ speciesId: 'charizard', level: 40 }),
+        createRogueMon({ speciesId: 'swampert', level: 40 }),
+      ],
+      bag: createInitialRunBag(),
+      nodes: [],
+      currentNodeId: null,
+      completedNodeIds: [],
+      failedQuestIds: [],
+      stats: { battlesWon: 10, monsCaught: 2, trainersDefeated: 4, roomsCleared: 10 },
+      startedAt: '2026-12-18T00:00:00.000Z',
+      updatedAt: '2026-12-18T00:00:00.000Z',
+    };
+    evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(), 'ANY_BATTLE_END', wildCatchFireRun, {});
+    assert.equal(
+      wildCatchFireRun.failedQuestIds?.includes('fire_master'),
+      false,
+      'Catching an off-type wild mon (ANY_BATTLE_END) must NOT fail fire_master'
+    );
+    wildCatchFireRun.party = [wildCatchFireRun.party[0]];
+    const cleanHof = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(), 'ENTER_HALL_OF_FAME', wildCatchFireRun, {});
+    assert.ok(cleanHof.some((n) => n.questId === 'fire_master'), 'Releasing off-type wild mon before NPC battle must keep fire_master intact');
+
+    const cynRun: RunState = {
+      ...wildCatchFireRun,
+      equippedCardId: 'cynthia',
+      party: [
+        createRogueMon({ speciesId: 'charizard', level: 40 }),
+        createRogueMon({ speciesId: 'blaziken', level: 40 }),
+      ],
+      stats: { ...wildCatchFireRun.stats, rainbowContractBroken: false },
+    };
+    const cynTemp = evaluateCardLeaderboardContract(cynRun);
+    assert.equal(cynTemp.intact, false);
+    assert.equal(cynTemp.statusZh.includes('契约'), false);
+    assert.ok(cynTemp.statusZh.includes('放生可保留'), `Expected recoverable warning, got: ${cynTemp.statusZh}`);
+    cynRun.party = [cynRun.party[0]];
+    assert.equal(evaluateCardLeaderboardContract(cynRun).intact, true, 'Releasing overlapping wild mon must restore Cynthia trial');
+
+    const leonRun: RunState = {
+      ...wildCatchFireRun,
+      equippedCardId: 'leon',
+      party: [
+        createRogueMon({ speciesId: 'charizard', level: 40 }),
+        createRogueMon({ speciesId: 'pikachu', level: 40 }),
+        createRogueMon({ speciesId: 'garchomp', level: 40 }),
+        createRogueMon({ speciesId: 'lucario', level: 40 }),
+      ],
+      stats: { ...wildCatchFireRun.stats, maxPartySizeReached: 3 },
+    };
+    const leonTemp = evaluateCardLeaderboardContract(leonRun);
+    assert.equal(leonTemp.intact, false);
+    assert.ok(leonTemp.statusZh.includes('放生'), `Expected recoverable warning for Leon, got: ${leonTemp.statusZh}`);
+    leonRun.party = leonRun.party.slice(0, 3);
+    assert.equal(evaluateCardLeaderboardContract(leonRun).intact, true, 'Releasing 4th wild mon before NPC battle must restore Leon trial');
+  });
 });

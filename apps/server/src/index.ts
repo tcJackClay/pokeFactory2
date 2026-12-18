@@ -3767,19 +3767,31 @@ function applyReleaseOnFaint(
  * registers random embark partners to Hub Safari, records leaderboard & best party.
  */
 /**
- * Server-authoritative full-run tracker for all 6 Prestige Leaderboard Contracts:
- * latches maxPartySizeReached (Leon), usedLegendInRun (Red), maxMonBstUsed (Wally),
- * rainbowContractBroken (Cynthia), dragonFlight/pureDragon (Lance), and mineral/pureSteel/pureRock (Steven)
- * across every party mutation so players can never swap/release right before the Champion to cheese contracts.
+ * Initializes challenge tracking flags to intact (false) at run start without eagerly
+ * latching violations — actual enforcement runs strictly on NPC Trainer/Boss battles
+ * and Hall of Fame Victory settlement (Plan 2), so players can catch wild shinies/exotics
+ * for their Pokédex & Safari Pool and release them before entering any NPC battle.
  */
-function syncRunContractStats(run: RunState): void {
+function initRunContractStats(run: RunState): void {
   if (!run.stats) return;
-  const party = run.party ?? [];
-  run.stats.maxPartySizeReached = Math.max(run.stats.maxPartySizeReached ?? 0, party.length);
   if (run.stats.rainbowContractBroken === undefined) run.stats.rainbowContractBroken = false;
   if (run.stats.dragonFlightContractBroken === undefined) run.stats.dragonFlightContractBroken = false;
   if (run.stats.mineralContractBroken === undefined) run.stats.mineralContractBroken = false;
   if (run.stats.kantoOriginContractBroken === undefined) run.stats.kantoOriginContractBroken = false;
+}
+
+/**
+ * Server-authoritative NPC-battle & Victory tracker for all 6 Champion Leaderboard Trials:
+ * latches maxPartySizeReached (Leon), usedLegendInRun (Red), maxMonBstUsed (Wally),
+ * rainbowContractBroken (Cynthia), dragonFlight (Lance), and mineralGuard (Steven)
+ * strictly whenever the player engages an NPC Trainer / Rival / Hideout / Boss battle
+ * or enters Hall of Fame Victory — never penalizing wild captures released before NPC fights.
+ */
+function syncRunContractStats(run: RunState, partyOverride?: RogueMonInstance[]): void {
+  if (!run.stats) return;
+  const party = partyOverride ?? run.party ?? [];
+  run.stats.maxPartySizeReached = Math.max(run.stats.maxPartySizeReached ?? 0, party.length);
+  initRunContractStats(run);
 
   let maxBst = run.stats.maxMonBstUsed ?? 0;
   const seenTypes = new Set<string>();
@@ -3836,7 +3848,9 @@ function settleRunOutcome(
   isVictory: boolean
 ): { score: number; hubMoneyAwarded: number; buildingSuppliesAwarded: number } {
   run.status = isVictory ? 'VICTORY' : 'DEFEAT';
-  syncRunContractStats(run);
+  if (isVictory) {
+    syncRunContractStats(run);
+  }
 
   if (run.usedRandomStarter && !run.randomStarterArchivedToSafari) {
     const randStarterMon = run.party.find((m) => m.speciesId === run.initialStarterSpeciesId);
@@ -4488,7 +4502,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     getSpeciesLineageIds,
   });
 
-  syncRunContractStats(run);
+  initRunContractStats(run);
   store.saveRun(run);
   return { run, profile, selectableNodeIds: getSelectableNodeIds(run) };
 });
@@ -5903,7 +5917,6 @@ app.post<{
         nextParty.push(fresh);
       }
       if (nextParty.length > 0) run.party = nextParty;
-      syncRunContractStats(run);
       run.randomanUsedNodes = [...(run.randomanUsedNodes ?? []), nodeId];
       store.saveRun(run);
       return { ok: true, run, fullPartySwapped: true };
@@ -5949,7 +5962,6 @@ app.post<{
       item: preservedItem ?? verifiedOffer.item,
     };
     run.party[idx] = received;
-    syncRunContractStats(run);
     run.money -= tradeFee;
     run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + tradeFee;
     run.stats.reststopMoneySpent = (run.stats.reststopMoneySpent ?? 0) + tradeFee;
@@ -6673,6 +6685,7 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
     };
 
     if (battleKind === 'TRAINER') {
+      syncRunContractStats(run, nextParty);
       pushUnlocks(
         evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'TRAINER_BATTLE_START', run, questCtx)
       );
@@ -6856,7 +6869,6 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
         moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
       }));
       run.bag = nextBag;
-      syncRunContractStats(run);
       store.saveRunAndProfile(run, profile);
       return { run, profile, newlyUnlocked: unlockedNotices, releasedMons: [], extraLifeTriggered: true };
     }
@@ -6919,7 +6931,6 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'RUN_END', run, questCtx));
     }
 
-    syncRunContractStats(run);
     store.saveRunAndProfile(run, profile);
     return { run, profile, newlyUnlocked: unlockedNotices, releasedMons };
   }
@@ -7616,6 +7627,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       !isBattleSim &&
       (node.roomType === 'BOSS' || node.roomType === 'MINIBOSS' || node.roomType === 'TEAM_HIDEOUT')
     ) {
+      syncRunContractStats(run, preReleasePartyForExtraLife);
       pushUnlocks(
         evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'TRAINER_BATTLE_START', run, questCtx)
       );
@@ -7914,7 +7926,6 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'RUN_END', run, questCtx));
     }
 
-    syncRunContractStats(run);
     store.saveRunAndProfile(run, profile);
 
     return {
@@ -8108,7 +8119,6 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       if (!nextSpeciesId || !changeRogueMonForm(targetMon, nextSpeciesId)) {
         return reply.code(400).send({ error: '形态切换失败' });
       }
-      syncRunContractStats(run);
       if (profile && !profile.safariSpeciesIds.includes(targetMon.speciesId)) {
         profile.safariSpeciesIds.unshift(targetMon.speciesId);
         store.saveProfile(profile);
@@ -8611,7 +8621,6 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
     }
 
     // Register evolved species & cloned Shedinja into Pokédex (and push Shedinja to Safari Wild Pool!)
-    syncRunContractStats(run);
     const profile = store.get(req.params.profileId);
     if (profile) {
       if (!profile.safariSpeciesIds.includes(targetMon.speciesId)) {
@@ -8876,7 +8885,6 @@ app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
     run.stats.totalMoneySpent = (run.stats.totalMoneySpent ?? 0) + callCost;
     run.stats.reststopMoneySpent = (run.stats.reststopMoneySpent ?? 0) + callCost;
     run.daycarePhoneUsedNodes = [...usedNodes, nodeId];
-    syncRunContractStats(run);
     store.saveRun(run);
     return { ok: true, run };
   }

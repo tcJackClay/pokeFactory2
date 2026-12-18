@@ -1111,7 +1111,7 @@ export function ProfilePage({
                               </span>
                               {card.leaderboardContract && (
                                 <span className="inline-block rounded bg-[#f59e0b]/15 px-1 text-[8.5px] font-black text-[#b45309] dark:text-[#fbbf24]">
-                                  冲榜契约
+                                  冲榜试炼
                                 </span>
                               )}
                             </div>

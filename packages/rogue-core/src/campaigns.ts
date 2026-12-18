@@ -144,8 +144,8 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
         bonusPct: 0,
         statusZh:
           brokenTypes.length > 0
-            ? `契约已破（撞上了${brokenTypes.join('/')}系）`
-            : '契约已破（曾出现属性重样）',
+            ? `试炼已失效（训练家战撞上了${brokenTypes.join('/')}系）`
+            : '试炼已失效（训练家战出现属性重样）',
       };
     }
     const seenAll = new Set<string>();
@@ -158,13 +158,17 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
       }
     }
     if (dupTypes.size > 0) {
+      const dupText = Array.from(dupTypes).map(typeNameZh).join('/');
       return {
         hasContract: true,
         contractId,
         labelZh,
         intact: false,
         bonusPct: 0,
-        statusZh: `契约已破（撞上了${Array.from(dupTypes).map(typeNameZh).join('/')}系）`,
+        statusZh:
+          run.status === 'ACTIVE'
+            ? `队内重样${dupText}系（训练家战前放生可保留）`
+            : `试炼已失效（撞上了${dupText}系）`,
       };
     }
     const livingTypes = new Set<string>();
@@ -193,7 +197,7 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
         labelZh,
         intact: false,
         bonusPct: 0,
-        statusZh: '契约已破（混入了非龙/飞同伴）',
+        statusZh: '试炼已失效（训练家战混入了非龙/飞同伴）',
       };
     }
     if (living.length === 0) {
@@ -211,7 +215,7 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
           labelZh,
           intact: false,
           bonusPct: 0,
-          statusZh: '契约已破（尚有未觉醒龙/飞属性的同伴）',
+          statusZh: '试炼已失效（尚有未具备龙/飞属性的同伴）',
         };
       }
       return {
@@ -220,7 +224,7 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
         labelZh,
         intact: true,
         bonusPct: 0,
-        statusZh: '血脉待觉醒（通关前须进化出龙/飞属性）',
+        statusZh: '队内有非龙/飞同伴（进化或训练家战前放生可保留）',
       };
     }
     const bonusPct = Number(Math.min(0.3, living.length * 0.05).toFixed(4));
@@ -242,7 +246,7 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
         labelZh,
         intact: false,
         bonusPct: 0,
-        statusZh: '契约已破（混入了非钢/岩同伴）',
+        statusZh: '试炼已失效（训练家战混入了非钢/岩同伴）',
       };
     }
     if (living.length === 0) {
@@ -260,7 +264,7 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
           labelZh,
           intact: false,
           bonusPct: 0,
-          statusZh: '契约已破（尚有未具备钢/岩属性的同伴）',
+          statusZh: '试炼已失效（尚有未具备钢/岩属性的同伴）',
         };
       }
       return {
@@ -269,7 +273,7 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
         labelZh,
         intact: true,
         bonusPct: 0,
-        statusZh: '矿脉待成型（通关前须进化出钢/岩属性）',
+        statusZh: '队内有非钢/岩同伴（进化或训练家战前放生可保留）',
       };
     }
     const equippedCount = living.filter((m) => Boolean(m.item)).length;
@@ -295,7 +299,7 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
         labelZh,
         intact: false,
         bonusPct: 0,
-        statusZh: '契约未激活（须在非 Gen 1 世代模式中挑战）',
+        statusZh: '试炼未激活（须在非 Gen 1 世代模式中挑战）',
       };
     }
     const usedLegend = Boolean(run.stats?.usedLegendInRun);
@@ -306,7 +310,7 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
         labelZh,
         intact: false,
         bonusPct: 0,
-        statusZh: '契约已破（曾借用传说之力）',
+        statusZh: '试炼已失效（训练家战借用了传说之力）',
       };
     }
     if (run.stats?.kantoOriginContractBroken) {
@@ -316,7 +320,7 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
         labelZh,
         intact: false,
         bonusPct: 0,
-        statusZh: '契约已破（混入了非关都初代同伴）',
+        statusZh: '试炼已失效（训练家战混入了非关都初代同伴）',
       };
     }
     if (living.length === 0) {
@@ -335,7 +339,7 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
           labelZh,
           intact: false,
           bonusPct: 0,
-          statusZh: '契约已破（尚有非关都初代同伴）',
+          statusZh: '试炼已失效（尚有非关都初代同伴）',
         };
       }
       return {
@@ -344,7 +348,7 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
         labelZh,
         intact: true,
         bonusPct: 0,
-        statusZh: '幼年待进化（通关前须进化为关都初代）',
+        statusZh: '队内有待进化/非关都同伴（训练家战前调整可保留）',
       };
     }
     return {
@@ -358,24 +362,38 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
   }
 
   if (contractId === 'small_squad') {
-    const maxReached = Math.max(run.stats?.maxPartySizeReached ?? 0, party.length);
-    if (maxReached <= 3) {
+    const npcMaxReached = run.stats?.maxPartySizeReached ?? 0;
+    if (npcMaxReached > 3) {
       return {
         hasContract: true,
         contractId,
         labelZh,
-        intact: true,
-        bonusPct: 0.4,
-        statusZh: `${maxReached} 人精兵出征（+40%）`,
+        intact: false,
+        bonusPct: 0,
+        statusZh: `试炼已失效（训练家战队伍曾达 ${npcMaxReached} 只）`,
       };
     }
+    if (party.length > 3) {
+      return {
+        hasContract: true,
+        contractId,
+        labelZh,
+        intact: false,
+        bonusPct: 0,
+        statusZh:
+          run.status === 'ACTIVE'
+            ? `队内已达 ${party.length} 只（训练家战前放生至 ≤3 只可保留）`
+            : `试炼已失效（队伍达 ${party.length} 只）`,
+      };
+    }
+    const displayCount = Math.max(npcMaxReached, party.length);
     return {
       hasContract: true,
       contractId,
       labelZh,
-      intact: false,
-      bonusPct: 0,
-      statusZh: `契约已破（队伍曾达 ${maxReached} 只）`,
+      intact: true,
+      bonusPct: 0.4,
+      statusZh: `${displayCount} 人精兵出征（+40%）`,
     };
   }
 
@@ -388,7 +406,7 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
       labelZh,
       intact: false,
       bonusPct: 0,
-      statusZh: `契约已破（曾携种族 ${maxBst} 强宠）`,
+      statusZh: `试炼已失效（训练家战曾携种族 ${maxBst} 强宠）`,
     };
   }
   return {
@@ -542,7 +560,7 @@ export function calculateRunScoreBreakdown(run: RunState): RunScoreBreakdown {
   const contractStatus = evaluateCardLeaderboardContract(run);
   if (isVictory && contractStatus.hasContract && contractStatus.intact && contractStatus.bonusPct > 0) {
     additiveModifiers.push({
-      labelZh: `契约·${contractStatus.labelZh}`,
+      labelZh: `试炼·${contractStatus.labelZh}`,
       deltaPct: contractStatus.bonusPct,
     });
   }

@@ -4030,17 +4030,17 @@ export function AdventureMapPage({
       if (!c) return null;
       if (c === 'kanto_origin') {
         if (effectiveGen.id === 'gen1') {
-          return { ok: false, text: '契约冲突：赤红须在非 Gen 1 世代模式中挑战' };
+          return { ok: false, text: '阵容冲突：赤红须在非 Gen 1 世代模式中挑战' };
         }
         const legendMon = embarkSquad.find((m) => isLegendaryOrMythicalSpecies(m.id));
         if (legendMon) {
-          return { ok: false, text: `契约冲突：${legendMon.zhName} 为传说宝可梦，违背初代契约` };
+          return { ok: false, text: `阵容冲突：${legendMon.zhName} 为传说宝可梦，不符合初代传奇规则` };
         }
         const nonKanto = embarkSquad.find((m) => !canReachKantoOriginSpecies(m.id));
         if (nonKanto) {
-          return { ok: false, text: `契约冲突：${nonKanto.zhName} 不属于关都初代血脉（#001~#151）` };
+          return { ok: false, text: `阵容冲突：${nonKanto.zhName} 不属于关都初代血脉（#001~#151）` };
         }
-        return { ok: true, text: '契约就绪 · 全程关都初代非传说（通关 +35% 评分）' };
+        return { ok: true, text: '试炼就绪 · 训练家战关都初代非传说（通关 +35% 评分）' };
       }
       if (c === 'dragon_flight') {
         const bad = embarkSquad.find((m) => {
@@ -4048,9 +4048,9 @@ export function AdventureMapPage({
           return !lt.has('Dragon') && !lt.has('Flying');
         });
         if (bad) {
-          return { ok: false, text: `契约冲突：${bad.zhName} 不具备龙/飞行进化血脉` };
+          return { ok: false, text: `阵容冲突：${bad.zhName} 不具备龙/飞行进化血脉` };
         }
-        return { ok: true, text: '契约就绪 · 全队龙/飞血脉（存活每只 +5% 评分）' };
+        return { ok: true, text: '试炼就绪 · 训练家战龙/飞血脉（存活每只 +5% 评分）' };
       }
       if (c === 'mineral_guard') {
         const bad = embarkSquad.find((m) => {
@@ -4058,9 +4058,9 @@ export function AdventureMapPage({
           return !lt.has('Steel') && !lt.has('Rock');
         });
         if (bad) {
-          return { ok: false, text: `契约冲突：${bad.zhName} 不具备钢/岩石进化血脉` };
+          return { ok: false, text: `阵容冲突：${bad.zhName} 不具备钢/岩石进化血脉` };
         }
-        return { ok: true, text: '契约就绪 · 全队钢/岩血脉（携宝每只 +5% 评分）' };
+        return { ok: true, text: '试炼就绪 · 训练家战钢/岩血脉（携宝每只 +5% 评分）' };
       }
       if (c === 'rainbow_pure') {
         const seen = new Set<string>();
@@ -4072,19 +4072,19 @@ export function AdventureMapPage({
           }
         }
         if (dups.length > 0) {
-          return { ok: false, text: `契约冲突：双首发重样了 ${Array.from(new Set(dups)).join('/')} 系` };
+          return { ok: false, text: `阵容冲突：双首发重样了 ${Array.from(new Set(dups)).join('/')} 系` };
         }
-        return { ok: true, text: '契约就绪 · 全队主副属性零重样（每种 +3% 评分）' };
+        return { ok: true, text: '试炼就绪 · 训练家战主副属性零重样（每种 +3% 评分）' };
       }
       if (c === 'low_bst') {
         const over = embarkSquad.find((m) => m.bst > 450);
         if (over) {
-          return { ok: false, text: `契约冲突：${over.zhName}（BST ${over.bst}）超过满充 ≤450 上限` };
+          return { ok: false, text: `阵容冲突：${over.zhName}（BST ${over.bst}）超过满充 ≤450 上限` };
         }
-        return { ok: true, text: '契约就绪 · 全程种族值 ≤450（通关 +45% 评分）' };
+        return { ok: true, text: '试炼就绪 · 训练家战种族值 ≤450（通关 +45% 评分）' };
       }
       if (c === 'small_squad') {
-        return { ok: true, text: '契约就绪 · 全程同行不超 3 只（通关 +40% 评分）' };
+        return { ok: true, text: '试炼就绪 · 训练家战同行不超 3 只（通关 +40% 评分）' };
       }
       return null;
     })();
@@ -4616,7 +4616,7 @@ export function AdventureMapPage({
                   </span>
                   {allowSecondPartner && !selectedPartnerMeta && contractPreflight && (
                     <span className="shrink-0 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-black text-[#d97706]">
-                      双打自动补位契约搭档
+                      双打自动补位适配搭档
                     </span>
                   )}
                 </div>

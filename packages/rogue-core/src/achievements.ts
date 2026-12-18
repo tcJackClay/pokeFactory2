@@ -1403,7 +1403,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
         '世代'
       ),
   },
-  // 18 Monotype Masters (STRICTLY guarded during every Trainer/Boss battle + Hall of Fame!)
+  // 18 Monotype Masters (STRICTLY guarded during every NPC Trainer/Boss battle + Hall of Fame; wild catches never falsely fail!)
   ...MONOTYPE_META.map<AchievementRule>((mt) => ({
     def: defBase({
       id: mt.id,
@@ -1417,7 +1417,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
     }),
     money: 5000,
     supplies: 8,
-    events: ['RUN_START', 'TRAINER_BATTLE_START', 'ANY_BATTLE_END', 'ENTER_HALL_OF_FAME'],
+    events: ['TRAINER_BATTLE_START', 'ENTER_HALL_OF_FAME'],
     guard: (ev, run) => {
       if (ev === 'ENTER_HALL_OF_FAME') return false;
       if (run.party.length === 0) return false;
