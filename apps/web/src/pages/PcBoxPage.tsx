@@ -205,7 +205,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                   )}
                   {!isStarter && isPartner && (
                     <span className="wf-keep-white rounded bg-[#ff9421] px-1 text-[8px] font-black text-white">
-                      同伴
+                      双打
                     </span>
                   )}
                 </div>

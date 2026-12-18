@@ -104,7 +104,6 @@ import {
   getMaxPartySize,
   getMaxPreRunSupplies,
   getMaxStartCharms,
-  getMaxStartPartners,
   getMegaStoneForSpecies,
   getProgressSyncTargetLevel,
   getReststopShelfUnlocks,
@@ -3283,10 +3282,8 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
 
   const [candA, candB] = pickLabAdoptionPair(runSeed, variant.key);
   const fallbackPartnerId = candA.id !== resolvedStarterId ? candA.id : candB.id !== resolvedStarterId ? candB.id : 'torchic';
-  const hasDaycarePartnerUpgrade = getMaxStartPartners(profile.townDistricts, profile.hubUpgrades) >= 2;
-  // Authentic Emerald Rogue: choosing a random partner on embark replaces the brought-in team
-  const allowExplicitPartner =
-    !isTemporaryRandomStarter && (sanitizedBattleFormat === 'DOUBLES' || hasDaycarePartnerUpgrade);
+  // Authentic GBA Emerald Rogue: Singles ALWAYS embarks with 1 starter; only Doubles (2v2) allows a 2nd embark partner
+  const allowExplicitPartner = !isTemporaryRandomStarter && sanitizedBattleFormat === 'DOUBLES';
   const explicitPartnerId =
     allowExplicitPartner &&
     daycarePartnerSpeciesId &&

@@ -13,7 +13,6 @@ import {
   getHeldItemZh,
   getMaxFlaskCharges,
   getMaxPartySize,
-  getMaxStartPartners,
   getProgressSyncTargetLevel,
   getUnlockedGimmicks,
   hasHubUpgrade,
@@ -562,10 +561,7 @@ export function AdventureMapPage({
       const activeProfile = profile ?? (await ensureProfile());
       if (!activeProfile) return;
 
-      const allowSecond =
-        !randomOpt &&
-        (launchConfig.battleFormat === 'DOUBLES' ||
-          getMaxStartPartners(activeProfile.townDistricts, activeProfile.hubUpgrades) >= 2);
+      const allowSecond = !randomOpt && launchConfig.battleFormat === 'DOUBLES';
       const resolvedPartnerId =
         allowSecond &&
         daycarePartnerId &&
@@ -3478,9 +3474,7 @@ export function AdventureMapPage({
       DIFFICULTIES.find((d) => d.id === effectiveDifficulty)?.label ?? effectiveDifficulty;
     const maxFlask = getMaxFlaskCharges(profile?.hubUpgrades);
     const needsFirstAdopt = profileHydrated && starterPool.length === 0;
-    const hasDaycareUpgrade =
-      getMaxStartPartners(profile?.townDistricts, profile?.hubUpgrades) >= 2;
-    const allowSecondPartner = effectiveBattleFormat === 'DOUBLES' || hasDaycareUpgrade;
+    const allowSecondPartner = effectiveBattleFormat === 'DOUBLES';
     const selectedPartnerMeta =
       allowSecondPartner && daycarePartnerId
         ? starterPool.find((s) => s.id === daycarePartnerId && s.id !== selectedStarterMeta?.id)
@@ -3673,7 +3667,7 @@ export function AdventureMapPage({
                               )}
                             </div>
                             <div className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                              同行搭档 · Lv.{entryStartLevel}
+                              双打副搭档 · Lv.{entryStartLevel}
                             </div>
                           </div>
                         </div>
@@ -3711,9 +3705,9 @@ export function AdventureMapPage({
                     ) : (
                       <>
                         <div className="flex min-w-0 items-center gap-2">
-                          <span className="font-black text-[#e0760c]">同行搭档</span>
+                          <span className="font-black text-[#e0760c]">双打副搭档</span>
                           <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                            {effectiveBattleFormat === 'DOUBLES' && starterPool.length <= 1 ? '自动补位' : '空位'}
+                            {starterPool.length <= 1 ? '自动补位' : '空位'}
                           </span>
                         </div>
                         {starterPool.length > 1 && (
@@ -4584,7 +4578,7 @@ export function AdventureMapPage({
             panelClassName="max-h-[82dvh]"
             title={
               <>
-                <span>{pickerTargetSlot === 'partner' ? '选择同行搭档' : '选择搭档'}</span>
+                <span>{pickerTargetSlot === 'partner' ? '选择双打副搭档' : '选择搭档'}</span>
                 <span className="font-pixel-num rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
                   Lv.{entryStartLevel}
                 </span>

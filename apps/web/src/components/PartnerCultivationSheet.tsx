@@ -11,8 +11,8 @@ import {
   FORM_CHANGE_ITEMS_CATALOG,
   getHeldItemMeta,
   getHeldItemZh,
-  getMaxStartPartners,
   hasHubUpgrade,
+  isDoublesUnlocked,
   isTownDistrictUnlocked,
   TOWN_ABILITY_CAPSULE_PRICE,
   TOWN_ABILITY_PATCH_PRICE,
@@ -119,7 +119,7 @@ export function PartnerCultivationSheet({
   const hasTreats = hasHubUpgrade(profile.hubUpgrades, 'town_market_treats');
   const hasGrowth = hasHubUpgrade(profile.hubUpgrades, 'town_daycare_exp');
   const hasDojo = hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner');
-  const hasDaycarePartner = getMaxStartPartners(profile.townDistricts, profile.hubUpgrades) >= 2;
+  const hasDoublesPartnerSlot = isDoublesUnlocked(profile.hubUpgrades);
 
   const preferredStarter = profile.preferredStarterSpeciesId ?? pcMons[0]?.speciesId;
   const preferredPartner = profile.preferredDaycarePartnerId;
@@ -496,7 +496,7 @@ export function PartnerCultivationSheet({
       }
       battleAudio.playHeal();
       onProfileUpdated(data.profile);
-      showMsg('ok', role === 'starter' ? '已设为冒险搭档' : speciesId ? '已设为同行搭档' : '已取消同行搭档');
+      showMsg('ok', role === 'starter' ? '已设为冒险搭档' : speciesId ? '已设为双打副搭档' : '已取消双打副搭档');
     } finally {
       setBusy(false);
     }
@@ -1270,7 +1270,7 @@ export function PartnerCultivationSheet({
                   {isStarter ? <Check className="h-3.5 w-3.5" /> : <Star className="h-3.5 w-3.5" />}
                   <span>{isStarter ? '当前搭档' : '设为搭档'}</span>
                 </button>
-                {hasDaycarePartner && (
+                {hasDoublesPartnerSlot && (
                   <button
                     type="button"
                     disabled={busy || isStarter}
@@ -1281,7 +1281,7 @@ export function PartnerCultivationSheet({
                       isPartner ? 'wf-btn-slate' : 'wf-btn-cyan'
                     }`}
                   >
-                    {isPartner ? '取消同行' : '设为同行'}
+                    {isPartner ? '取消双打副手' : '设为双打副手'}
                   </button>
                 )}
                 {canRelease && (

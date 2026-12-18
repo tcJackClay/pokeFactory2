@@ -1,5 +1,6 @@
 import type {
   BakeryTreatId,
+  BattleFormat,
   BattleGimmickId,
   HubBagState,
   HubUpgradeDefinition,
@@ -179,7 +180,7 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
   {
     id: 'daycare',
     nameZh: '培育屋',
-    descZh: '建成即解锁双搭档开局！含成长同步、无线电话与图鉴寻蛋师。',
+    descZh: '开放寄放特训、局内无线电话召唤与图鉴寻蛋师。',
     requiresDistrictId: 'berry_field',
     unlockConditionZh: '需先建造「树果田」',
     costSupplies: 18,
@@ -666,11 +667,13 @@ export function getMaxStartCharms(_upgrades: HubUpgradeId[] | undefined): number
   return 0;
 }
 
+/** Authentic GBA rule: Singles always departs with 1 starter; only Doubles (2v2) allows a 2nd co-lead. */
 export function getMaxStartPartners(
-  districts: TownDistrictId[] | undefined,
-  upgrades: HubUpgradeId[] | undefined
+  _districts: TownDistrictId[] | undefined,
+  _upgrades: HubUpgradeId[] | undefined,
+  battleFormat?: BattleFormat
 ): number {
-  return isTownDistrictUnlocked(districts, upgrades, 'daycare') ? 2 : 1;
+  return battleFormat === 'DOUBLES' ? 2 : 1;
 }
 
 export function getMaxPreRunSupplies(expanded?: boolean): number {

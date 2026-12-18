@@ -11,7 +11,6 @@ import {
   getHubUpgradeById,
   getMaxFlaskCharges,
   getMaxStartCharms,
-  getMaxStartPartners,
   getTownDistrictById,
   getTownDistrictStatus,
   getUnlockedGimmicks,
@@ -279,9 +278,6 @@ export function TownPage({
                   ? `台座 ${unlockedGimmicks.length}/4 · 护符上限 ${maxStartCharms}`
                   : dist.id === 'daycare'
                     ? [
-                        getMaxStartPartners(profile?.townDistricts, profile?.hubUpgrades) >= 2
-                          ? '单打2搭档'
-                          : '单搭档',
                         builtSet.has('town_daycare_exp')
                           ? `特训 ${profile?.daycareGrowthCharges ?? 0}`
                           : '',
@@ -293,7 +289,7 @@ export function TownPage({
                           : '',
                       ]
                         .filter(Boolean)
-                        .join(' · ')
+                        .join(' · ') || '已建成'
                     : dist.id === 'berry_field'
                       ? `${flaskUnlocked ? `水壶 ${maxFlaskCharges}/3次` : '待研水壶'} · ${berrySummary}`
                       : dist.id === 'market'
