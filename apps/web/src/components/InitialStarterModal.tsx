@@ -7,6 +7,7 @@ import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
+import { preloadPokemonSprites } from '../utils/spriteCache';
 
 interface InitialStarterModalProps {
   pokedexVariant: string;
@@ -51,7 +52,18 @@ export function InitialStarterModal({
     apiFetch(`/api/starters/roll?${qs.toString()}`)
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
       .then((data) => {
-        if (alive && data) setRoll(data as StarterTriangleResult);
+        if (alive && data) {
+          const parsed = data as StarterTriangleResult;
+          setRoll(parsed);
+          preloadPokemonSprites(
+            parsed.starters.map((mon) => ({
+              speciesId: mon.speciesId,
+              dexNum: mon.dexNum,
+              shiny: mon.shiny,
+              variant: 'sky-gen9' as const,
+            }))
+          );
+        }
       })
       .catch(() => {
         if (alive) setLoadError('精灵球加载失败，请检查网络后重试');
@@ -151,6 +163,7 @@ export function InitialStarterModal({
                           dexNum={mon.dexNum}
                           shiny={mon.shiny}
                           variant="sky-gen9"
+                          priority="eager"
                           className="h-20 w-20 object-contain"
                         />
                         <span className="mt-0.5 max-w-full truncate text-xs font-black text-[var(--wf-ink)]">

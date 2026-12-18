@@ -1,11 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
-import { getPokemonSpriteUrls, type SpriteVariant } from '@rogue/assets';
+import { useMemo, useState } from 'react';
+import type { SpriteVariant } from '@rogue/assets';
+import {
+  getCachedSpriteUrls,
+  markSpriteResolved,
+  markSpriteUrlFailed,
+} from '../utils/spriteCache';
 
 interface PokemonSpriteProps {
   speciesId: string;
   dexNum?: number;
   shiny?: boolean;
   variant?: SpriteVariant;
+  priority?: 'eager' | 'lazy';
   alt?: string;
   className?: string;
 }
@@ -15,19 +21,21 @@ export function PokemonSprite({
   dexNum,
   shiny = false,
   variant = 'sky-gen9',
+  priority = 'lazy',
   alt,
   className = 'h-20 w-20 object-contain',
 }: PokemonSpriteProps) {
-  const urls = useMemo(
-    () => getPokemonSpriteUrls({ speciesId, dexNum, shiny, variant }),
+  const { cacheKey, urls } = useMemo(
+    () => getCachedSpriteUrls({ speciesId, dexNum, shiny, variant }),
     [speciesId, dexNum, shiny, variant]
   );
-  const [urlIndex, setUrlIndex] = useState(0);
 
-  useEffect(() => {
-    setUrlIndex(0);
-  }, [urls]);
-
+  // Pair attempt index with cacheKey synchronously to eliminate 1-frame stale-index flicker
+  const [attempt, setAttempt] = useState<{ key: string; idx: number }>(() => ({
+    key: cacheKey,
+    idx: 0,
+  }));
+  const urlIndex = attempt.key === cacheKey ? attempt.idx : 0;
   const currentUrl = urls[urlIndex];
 
   if (!currentUrl) {
@@ -46,9 +54,13 @@ export function PokemonSprite({
     <img
       src={currentUrl}
       alt={alt ?? speciesId}
-      loading="lazy"
+      loading={priority}
       decoding="async"
-      onError={() => setUrlIndex((prev) => prev + 1)}
+      onLoad={() => markSpriteResolved(cacheKey, currentUrl)}
+      onError={() => {
+        markSpriteUrlFailed(currentUrl);
+        setAttempt({ key: cacheKey, idx: urlIndex + 1 });
+      }}
       className={`${className} ${isPixel ? 'pixelated' : ''}`}
     />
   );

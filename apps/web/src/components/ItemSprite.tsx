@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { getItemSpriteUrl } from '@rogue/assets';
 import { withBase } from '../utils/basePath';
+import { isSpriteUrlFailed, markSpriteUrlFailed, toCdnProxyUrl } from '../utils/spriteCache';
 
 /**
  * Local transparent GBA pixel icon overrides for Rogue-specific / gimmick / regional items
@@ -38,7 +39,7 @@ function resolveLocalItemUrl(itemKey: string): string | null {
     return withBase('/items/z-crystal.png');
   }
   if (compact === 'small' || compact === 'large' || compact === 'coincase') {
-    return getItemSpriteUrl('amuletcoin');
+    return toCdnProxyUrl(getItemSpriteUrl('amuletcoin'));
   }
   if (
     compact === 'rotomcatalog' ||
@@ -60,15 +61,11 @@ interface ItemSpriteProps {
 }
 
 export function ItemSprite({ itemKey, alt, className = 'h-6 w-6 object-contain' }: ItemSpriteProps) {
-  const [failed, setFailed] = useState(false);
+  const src = itemKey ? (resolveLocalItemUrl(itemKey) ?? toCdnProxyUrl(getItemSpriteUrl(itemKey))) : '';
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const isFailed = !src || failedSrc === src || isSpriteUrlFailed(src);
 
-  useEffect(() => {
-    setFailed(false);
-  }, [itemKey]);
-
-  const localSrc = itemKey ? resolveLocalItemUrl(itemKey) : null;
-
-  if (!itemKey || failed) {
+  if (isFailed) {
     return (
       <span
         className={`inline-flex shrink-0 items-center justify-center rounded-md bg-slate-800/90 text-[10px] text-amber-300 ${className}`}
@@ -81,11 +78,14 @@ export function ItemSprite({ itemKey, alt, className = 'h-6 w-6 object-contain' 
 
   return (
     <img
-      src={localSrc ?? getItemSpriteUrl(itemKey)}
+      src={src}
       alt={alt ?? itemKey}
       loading="lazy"
       decoding="async"
-      onError={() => setFailed(true)}
+      onError={() => {
+        markSpriteUrlFailed(src);
+        setFailedSrc(src);
+      }}
       className={`pixelated shrink-0 ${className}`}
     />
   );
