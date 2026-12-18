@@ -879,8 +879,8 @@ export const GMAX_CAPABLE_SPECIES = new Set<string>([
   'venusaur', 'charizard', 'blastoise', 'butterfree', 'pikachu', 'meowth', 'machamp',
   'gengar', 'kingler', 'lapras', 'eevee', 'snorlax', 'garbodor', 'melmetal',
   'rillaboom', 'cinderace', 'inteleon', 'corviknight', 'orbeetle', 'drednaw',
-  'coalossal', 'flapple', 'appletun', 'sandaconda', 'toxtricity', 'centiskorch',
-  'hatterene', 'grimmsnarl', 'alcremie', 'copperajah', 'duraludon', 'urshifu',
+  'coalossal', 'flapple', 'appletun', 'sandaconda', 'toxtricity', 'toxtricitylowkey', 'centiskorch',
+  'hatterene', 'grimmsnarl', 'alcremie', 'copperajah', 'duraludon', 'urshifu', 'urshifurapidstrike',
 ]);
 
 export interface FrontierPedestalMeta {
@@ -936,12 +936,18 @@ export function getMasteryUnlockItemsForSpecies(speciesId: string): string[] {
       unlocked.add(zc.id);
     }
   }
+  const baseGroup = key.startsWith('arceus')
+    ? 'arceus'
+    : key.startsWith('silvally')
+      ? 'silvally'
+      : key.startsWith('genesect')
+        ? 'genesect'
+        : key;
   for (const rf of RARE_FORM_HELD_ITEMS_CATALOG) {
-    if (rf.speciesIds.includes(key)) {
+    if (rf.speciesIds.includes(key) || rf.speciesIds.includes(baseGroup)) {
       unlocked.add(rf.id);
     }
   }
-  if (key === 'terapagos') unlocked.add('terashard_stellar');
   return Array.from(unlocked);
 }
 

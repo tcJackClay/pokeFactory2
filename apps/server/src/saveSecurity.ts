@@ -2,23 +2,40 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  canSpeciesLearnMove,
+  getDexMoveSummary,
+  getDexSpeciesById,
+  isLegendaryOrMythicalSpecies,
+  isSimBattleSpecies,
+  sanitizeUniqueMeta,
+} from '@rogue/battle-adapter';
+import {
   ACHIEVEMENTS_CATALOG,
   CARD_FRAMES_CATALOG,
   CHARACTER_CARDS,
   GENERATIONS_CATALOG,
+  getHeldItemMeta,
   HONOR_BADGES_CATALOG,
   HUB_UPGRADES_CATALOG,
+  isValidNatureName,
   TITLES_CATALOG,
+  TM_CATALOG,
   TOWN_DISTRICTS_CATALOG,
   TOWN_STYLES_CATALOG,
 } from '@rogue/core';
 import type {
+  BreederEggState,
   GenerationId,
   HubUpgradeId,
   PlayerProfile,
+  PokeballId,
   RunState,
+  SafariMonRecord,
+  SafariWildPoolEntry,
+  StatBlock,
   TownDistrictId,
   TownStyleId,
+  UniqueMonMeta,
 } from '@rogue/shared';
 
 export const SAVE_SCHEMA_VERSION = 2;
@@ -65,6 +82,165 @@ const VALID_DISTRICT_IDS = new Set<string>(TOWN_DISTRICTS_CATALOG.map((d) => d.i
 const VALID_UPGRADE_IDS = new Set<string>(HUB_UPGRADES_CATALOG.map((u) => u.id));
 const VALID_TOWN_STYLE_IDS = new Set<string>(TOWN_STYLES_CATALOG.map((s) => s.id));
 const VALID_GENERATION_IDS = new Set<string>(GENERATIONS_CATALOG.map((g) => g.id));
+const VALID_TM_IDS = new Set<string>(TM_CATALOG.map((t) => t.moveId));
+const VALID_POKEBALL_IDS = new Set<string>([
+  'poke-ball', 'great-ball', 'ultra-ball', 'master-ball', 'net-ball', 'dive-ball',
+  'nest-ball', 'repeat-ball', 'luxury-ball', 'heal-ball', 'quick-ball', 'dusk-ball',
+  'timer-ball', 'beast-ball',
+]);
+
+function sanitizeIvs(raw: unknown): StatBlock {
+  const o = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  return {
+    hp: clampInt(o.hp, 0, 31, 15),
+    atk: clampInt(o.atk, 0, 31, 15),
+    def: clampInt(o.def, 0, 31, 15),
+    spa: clampInt(o.spa, 0, 31, 15),
+    spd: clampInt(o.spd, 0, 31, 15),
+    spe: clampInt(o.spe, 0, 31, 15),
+  };
+}
+
+function sanitizeCustomMoveIds(
+  speciesId: string,
+  raw: unknown,
+  uniqueMeta?: UniqueMonMeta
+): string[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const exoticSet = new Set(
+    (uniqueMeta?.exoticMoveIds ?? []).map((id) => id.toLowerCase().replace(/[^a-z0-9]/g, ''))
+  );
+  const out: string[] = [];
+  for (const item of raw) {
+    if (out.length >= 4) break;
+    if (typeof item !== 'string') continue;
+    const mvId = item.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!mvId || out.includes(mvId)) continue;
+    const dexMv = getDexMoveSummary(mvId);
+    if (!dexMv) continue;
+    if (exoticSet.has(mvId) || canSpeciesLearnMove(speciesId, mvId)) {
+      out.push(dexMv.id);
+    }
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+function sanitizeAbilityForSpecies(
+  sp: NonNullable<ReturnType<typeof getDexSpeciesById>>,
+  rawAbility: unknown,
+  uniqueMeta?: UniqueMonMeta
+): string {
+  if (uniqueMeta?.exoticAbility) return uniqueMeta.exoticAbility;
+  const candidate = typeof rawAbility === 'string' ? rawAbility.trim() : '';
+  const legal = Object.values(sp.abilities).filter((a): a is string => Boolean(a));
+  if (sp.id === 'zygarde' || sp.id === 'zygarde10') {
+    legal.push('Power Construct');
+  }
+  if (candidate && legal.includes(candidate)) return candidate;
+  return sp.abilities['0'] || legal[0] || '';
+}
+
+function sanitizeSafariMonList(rawList: unknown, now: string): SafariMonRecord[] {
+  if (!Array.isArray(rawList)) return [];
+  const out: SafariMonRecord[] = [];
+  const seenUids = new Set<string>();
+  for (const entry of rawList) {
+    if (out.length >= 1200) break;
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const o = entry as Record<string, unknown>;
+    const rawSp = typeof o.speciesId === 'string' ? o.speciesId.trim() : '';
+    const sp = getDexSpeciesById(rawSp);
+    if (!sp || !isSimBattleSpecies(sp.id)) continue;
+    const rawUid = typeof o.uid === 'string' ? o.uid.trim().slice(0, 64) : '';
+    const uid = rawUid && !seenUids.has(rawUid) ? rawUid : `imp_${sp.id}_${out.length}`;
+    seenUids.add(uid);
+    const uniqueMeta = sanitizeUniqueMeta(o.uniqueMeta);
+    const nature = typeof o.nature === 'string' && isValidNatureName(o.nature) ? o.nature : 'Hardy';
+    const ability = sanitizeAbilityForSpecies(sp, o.ability, uniqueMeta);
+    const rawItem = typeof o.item === 'string' ? o.item.trim() : '';
+    const itemMeta = rawItem ? getHeldItemMeta(rawItem) : undefined;
+    const item = itemMeta ? itemMeta.showdownName : undefined;
+    const customMoveIds = sanitizeCustomMoveIds(sp.id, o.customMoveIds, uniqueMeta);
+    const movePpUps =
+      o.movePpUps && typeof o.movePpUps === 'object' && !Array.isArray(o.movePpUps)
+        ? sanitizeQtyRecord(o.movePpUps, 3, 20)
+        : undefined;
+    const pokeball =
+      typeof o.pokeball === 'string' && VALID_POKEBALL_IDS.has(o.pokeball)
+        ? (o.pokeball as PokeballId)
+        : 'poke-ball';
+    out.push({
+      uid,
+      speciesId: sp.id,
+      dexNum: sp.num,
+      name: sp.name,
+      nature,
+      ability,
+      ...(item ? { item } : {}),
+      ivs: sanitizeIvs(o.ivs),
+      shiny: Boolean(o.shiny),
+      pokeball,
+      isLegendary: isLegendaryOrMythicalSpecies(sp.id),
+      ...(uniqueMeta ? { isUniqueVariant: true, uniqueMeta } : {}),
+      ...(customMoveIds ? { customMoveIds } : {}),
+      ...(movePpUps && Object.keys(movePpUps).length > 0 ? { movePpUps } : {}),
+      caughtAt: typeof o.caughtAt === 'string' ? o.caughtAt.slice(0, 40) : now,
+    });
+  }
+  return out;
+}
+
+function sanitizeSafariWildPoolList(rawList: unknown, now: string): SafariWildPoolEntry[] {
+  if (!Array.isArray(rawList)) return [];
+  const out: SafariWildPoolEntry[] = [];
+  const seenUids = new Set<string>();
+  for (const entry of rawList) {
+    if (out.length >= 80) break;
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const o = entry as Record<string, unknown>;
+    const rawSp = typeof o.speciesId === 'string' ? o.speciesId.trim() : '';
+    const sp = getDexSpeciesById(rawSp);
+    if (!sp || !isSimBattleSpecies(sp.id)) continue;
+    const rawUid = typeof o.uid === 'string' ? o.uid.trim().slice(0, 64) : '';
+    const uid = rawUid && !seenUids.has(rawUid) ? rawUid : `imp_wild_${sp.id}_${out.length}`;
+    seenUids.add(uid);
+    const uniqueMeta = sanitizeUniqueMeta(o.uniqueMeta);
+    const nature = typeof o.nature === 'string' && isValidNatureName(o.nature) ? o.nature : 'Hardy';
+    const ability = sanitizeAbilityForSpecies(sp, o.ability, uniqueMeta);
+    const customMoveIds = sanitizeCustomMoveIds(sp.id, o.customMoveIds, uniqueMeta);
+    out.push({
+      uid,
+      speciesId: sp.id,
+      dexNum: sp.num,
+      name: sp.name,
+      nature,
+      ability,
+      ivs: sanitizeIvs(o.ivs),
+      shiny: Boolean(o.shiny),
+      isLegendary: isLegendaryOrMythicalSpecies(sp.id),
+      ...(uniqueMeta ? { isUniqueVariant: true, uniqueMeta } : {}),
+      ...(customMoveIds ? { customMoveIds } : {}),
+      priority: clampInt(o.priority, 0, 1000, 1),
+      caughtAt: typeof o.caughtAt === 'string' ? o.caughtAt.slice(0, 40) : now,
+    });
+  }
+  return out;
+}
+
+function sanitizeBreederEgg(raw: unknown, now: string): BreederEggState | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  const rawSp = typeof o.speciesId === 'string' ? o.speciesId.trim() : '';
+  const sp = getDexSpeciesById(rawSp);
+  if (!sp || !isSimBattleSpecies(sp.id) || isLegendaryOrMythicalSpecies(sp.id)) return null;
+  return {
+    speciesId: sp.id,
+    nameZh: typeof o.nameZh === 'string' && o.nameZh.trim() ? o.nameZh.trim().slice(0, 24) : sp.name,
+    gymsRemaining: clampInt(o.gymsRemaining, 0, 5, 2),
+    isRare: Boolean(o.isRare),
+    orderedAt: typeof o.orderedAt === 'string' ? o.orderedAt.slice(0, 40) : now,
+  };
+}
 
 function clampInt(val: unknown, min: number, max: number, fallback = 0): number {
   const n = typeof val === 'number' && Number.isFinite(val) ? Math.floor(val) : fallback;
@@ -99,7 +275,8 @@ function sanitizeHubBag(
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const obj = raw as Record<string, unknown>;
   const cap = signed ? 99 : 20;
-  const coinCap = signed ? 20 : 3;
+  const smallCoinCap = signed ? 20 : 3;
+  const largeCoinCap = signed ? 10 : 3;
   const rawCases = (obj.coinCases && typeof obj.coinCases === 'object' ? obj.coinCases : {}) as Record<
     string,
     unknown
@@ -108,11 +285,11 @@ function sanitizeHubBag(
     balls: sanitizeQtyRecord(obj.balls, cap, 30) as NonNullable<PlayerProfile['hubBag']>['balls'],
     heals: sanitizeQtyRecord(obj.heals, cap, 40) as NonNullable<PlayerProfile['hubBag']>['heals'],
     heldItems: sanitizeQtyRecord(obj.heldItems, cap, 100),
-    tms: filterStringArray(obj.tms, undefined, 200),
+    tms: filterStringArray(obj.tms, VALID_TM_IDS, 200),
     evoItems: sanitizeQtyRecord(obj.evoItems, cap, 60),
     coinCases: {
-      small: clampInt(rawCases.small, 0, coinCap, 0),
-      large: clampInt(rawCases.large, 0, coinCap, 0),
+      small: clampInt(rawCases.small, 0, smallCoinCap, 0),
+      large: clampInt(rawCases.large, 0, largeCoinCap, 0),
     },
   };
 }
@@ -267,8 +444,8 @@ export function sanitizeImportedProfile(
   >;
   const clearedGenerations = filterStringArray(incoming.clearedGenerations, VALID_GENERATION_IDS, 12) as GenerationId[];
 
-  const safariMons = Array.isArray(incoming.safariMons) ? incoming.safariMons.slice(0, 1200) : [];
-  const safariWildPool = Array.isArray(incoming.safariWildPool) ? incoming.safariWildPool.slice(0, 80) : [];
+  const safariMons = sanitizeSafariMonList(incoming.safariMons, now);
+  const safariWildPool = sanitizeSafariWildPoolList(incoming.safariWildPool, now);
 
   return {
     id: opts.safeProfileId,
@@ -330,7 +507,7 @@ export function sanitizeImportedProfile(
     unlockedTownStyles,
     preRunSupplySlotExpanded: Boolean(incoming.preRunSupplySlotExpanded),
     daycareGrowthCharges: clampInt(incoming.daycareGrowthCharges, 0, 5, 0),
-    pendingBreederEgg: incoming.pendingBreederEgg ?? null,
+    pendingBreederEgg: sanitizeBreederEgg(incoming.pendingBreederEgg, now),
     activeUniqueSignalIds: filterStringArray(incoming.activeUniqueSignalIds, undefined, 2),
     uniqueLabOffers: opts.signed && Array.isArray(incoming.uniqueLabOffers) ? incoming.uniqueLabOffers.slice(0, 6) : [],
     uniqueLabRefreshCount: clampInt(incoming.uniqueLabRefreshCount, 0, 100_000, 0),

@@ -307,7 +307,7 @@ export function AdventurePathMap({
   const mapFlaskCharges = run.flaskCharges ?? 3;
   const mapFlaskMax = run.flaskMaxCharges ?? 3;
   const mapNeedsHeal = run.party.some(
-    (m) => m.currentHp < m.maxHp || Boolean(m.status) || m.moves.some((mv) => mv.pp < mv.maxPp)
+    (m) => m.currentHp > 0 && (m.currentHp < m.maxHp || Boolean(m.status) || m.moves.some((mv) => mv.pp < mv.maxPp))
   );
 
   // Organize nodes by depth (0 = bottom entrance, top = Boss)

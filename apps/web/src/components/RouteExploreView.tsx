@@ -617,7 +617,7 @@ export function RouteExploreView({
     setBusyAction(true);
     try {
       const res = await apiFetch(`/api/runs/${profileId}/use-flask`, { method: 'POST' });
-      const data = (await res.json()) as { ok?: boolean; run?: RunState; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; run?: RunState; error?: string };
       if (!res.ok || !data.run) {
         appendLog('system', data.error || '当前无法使用疗伤水壶');
         return;
@@ -628,6 +628,8 @@ export function RouteExploreView({
         'ok',
         `水壶满恢复（${data.run.flaskCharges ?? 0}/${data.run.flaskMaxCharges ?? 3}）`
       );
+    } catch {
+      appendLog('warn', '网络异常，使用疗伤水壶失败');
     } finally {
       setBusyAction(false);
     }
@@ -858,7 +860,7 @@ export function RouteExploreView({
               {laggingProgressCount > 0 && progressSyncTarget && onSyncProgressLevel && (
                 <button
                   type="button"
-                  disabled={busySync}
+                  disabled={busyAction || busySync || Boolean(spottingId)}
                   onClick={onSyncProgressLevel}
                   className="rounded-md border border-sky-400/50 bg-slate-950/80 px-2 py-0.5 text-[10px] font-bold text-sky-300 shadow active:scale-95 disabled:opacity-50"
                 >
@@ -868,16 +870,18 @@ export function RouteExploreView({
               {readyEvoCount > 0 && onOpenEvoModal && (
                 <button
                   type="button"
+                  disabled={busyAction || busySync || Boolean(spottingId)}
                   onClick={onOpenEvoModal}
-                  className="rounded-md border border-amber-400/60 bg-slate-950/85 px-2 py-0.5 text-[10px] font-bold text-amber-300 shadow active:scale-95"
+                  className="rounded-md border border-amber-400/60 bg-slate-950/85 px-2 py-0.5 text-[10px] font-bold text-amber-300 shadow active:scale-95 disabled:opacity-50"
                 >
                   进化({readyEvoCount})
                 </button>
               )}
               <button
                 type="button"
+                disabled={busyAction || busySync || Boolean(spottingId)}
                 onClick={onOpenPrep}
-                className="rounded-md border border-emerald-400/45 bg-slate-950/80 px-2 py-0.5 text-[10.5px] font-bold text-emerald-300 shadow active:scale-95"
+                className="rounded-md border border-emerald-400/45 bg-slate-950/80 px-2 py-0.5 text-[10.5px] font-bold text-emerald-300 shadow active:scale-95 disabled:opacity-50"
               >
                 整备
               </button>
@@ -1205,8 +1209,9 @@ export function RouteExploreView({
               })()}
               <button
                 type="button"
+                disabled={busyAction || busySync || Boolean(spottingId)}
                 onClick={onOpenPrep}
-                className="wf-btn wf-btn-slate h-9 w-full justify-between px-3 text-xs"
+                className="wf-btn wf-btn-slate h-9 w-full justify-between px-3 text-xs disabled:opacity-50"
               >
                 <span className="font-pixel-num text-[11px] font-bold text-[var(--wf-ink-muted)]">
                   球 {totalBalls} · 药 {totalHeals}

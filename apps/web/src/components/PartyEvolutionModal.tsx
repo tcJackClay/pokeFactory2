@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { getSpeciesZh } from '@rogue/assets/client';
 import { getItemEvolutionsForMon, getMonPendingEvoIds } from '@rogue/battle-adapter/battle';
-import { DUAL_EVO_TO_HELD_ITEM_ID, getEvoItemMeta } from '@rogue/core';
+import { DUAL_EVO_TO_HELD_ITEM_ID, getEvoItemMeta, getMaxPartySize } from '@rogue/core';
 import type { RogueMonInstance, RunState } from '@rogue/shared';
 import { Bell, BellOff, BookOpen, Sparkles } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
@@ -52,7 +52,7 @@ export function getPartyReadyEvoEntries(
       itemOptions.push({
         targetSpeciesId: pair.targetSpeciesId,
         itemId: totalStock > 0 ? pair.itemId : 'evo-stone',
-        itemNameZh: totalStock > 0 ? (meta?.nameZh ?? pair.itemId) : '进化奇石(通用)',
+        itemNameZh: totalStock > 0 ? (meta?.nameZh ?? pair.itemId) : '通用进化石',
         stockQty: totalStock > 0 ? totalStock : evoStoneStock,
         usable: true,
       });
@@ -102,7 +102,11 @@ export function PartyEvolutionModal({
           ...(evoItemId ? { useEvoStone: true, evoItemId } : {}),
         }),
       });
-      const data = (await res.json()) as { run?: RunState; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        run?: RunState;
+        clonedShedinja?: boolean;
+        error?: string;
+      };
       if (!res.ok || !data.run) {
         setFeedback({ tone: 'err', text: data.error || '进化失败' });
         return;
@@ -111,13 +115,16 @@ export function PartyEvolutionModal({
       onRunUpdated(data.run);
       const updatedMon = data.run.party.find((m) => m.uid === mon.uid);
       const nextEvos = updatedMon ? getMonPendingEvoIds(updatedMon) : [];
+      const shedinjaNote = data.clonedShedinja ? ' 附赠脱壳忍者入队！' : '';
       setFeedback({
         tone: 'ok',
         text:
           nextEvos.length > 0
-            ? `${oldNameZh} 进化为 ${newNameZh}！（可继续二段进化）`
-            : `${oldNameZh} 进化为 ${newNameZh}！`,
+            ? `${oldNameZh} 进化为 ${newNameZh}！${shedinjaNote}（可继续二段进化）`
+            : `${oldNameZh} 进化为 ${newNameZh}！${shedinjaNote}`,
       });
+    } catch {
+      setFeedback({ tone: 'err', text: '网络异常，请稍后重试' });
     } finally {
       setBusyKey(null);
     }
@@ -133,16 +140,20 @@ export function PartyEvolutionModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: mon.uid, suppressed: nextSuppressed }),
       });
-      const data = (await res.json()) as { run?: RunState; error?: string };
-      if (res.ok && data.run) {
-        onRunUpdated(data.run);
-        setFeedback({
-          tone: 'ok',
-          text: nextSuppressed
-            ? `已隐藏 ${getSpeciesZh(mon.speciesId, mon.name)} 的进化红点（仍可随时手动进化）`
-            : `已恢复 ${getSpeciesZh(mon.speciesId, mon.name)} 的进化提醒`,
-        });
+      const data = (await res.json().catch(() => ({}))) as { run?: RunState; error?: string };
+      if (!res.ok || !data.run) {
+        setFeedback({ tone: 'err', text: data.error || '切换提醒状态失败' });
+        return;
       }
+      onRunUpdated(data.run);
+      setFeedback({
+        tone: 'ok',
+        text: nextSuppressed
+          ? `已隐藏 ${getSpeciesZh(mon.speciesId, mon.name)} 的进化红点（仍可随时手动进化）`
+          : `已恢复 ${getSpeciesZh(mon.speciesId, mon.name)} 的进化提醒`,
+      });
+    } catch {
+      setFeedback({ tone: 'err', text: '网络异常，请稍后重试' });
     } finally {
       setBusyKey(null);
     }
@@ -248,6 +259,12 @@ export function PartyEvolutionModal({
                       </button>
                     </div>
                   </div>
+
+                  {mon.speciesId === 'nincada' && run.party.length >= getMaxPartySize(run.activeCurses) && (
+                    <div className="rounded-lg bg-amber-500/12 px-2 py-1 text-[10px] font-bold text-[#b45309] dark:text-[#fbbf24]">
+                      当前队伍已满，土居忍士进化后不会附赠脱壳忍者（需空出 1 个队位）。
+                    </div>
+                  )}
 
                   <div className="flex flex-wrap gap-1.5">
                     {levelTargets.map((targetId) => (

@@ -8,6 +8,7 @@ import {
   COMPETITIVE_SETS,
   getAbilityDescZh,
   getAbilityZh,
+  getItemSpriteUrl,
   getItemZh,
   getMoveDescZh,
   getMoveZh,
@@ -66,6 +67,7 @@ import {
   pickEvilTeamForSeed,
   pickLabAdoptionPair,
   refreshPendingEvolutions,
+  resolveHeldItemFormSpecies,
   RogueBattleSession,
   shouldUseCompetitiveSet,
   syncHeldItemFormOnMon,
@@ -85,6 +87,7 @@ import {
   EVO_ITEMS_CATALOG,
   FORM_CHANGE_ITEMS_CATALOG,
   GENERATIONS_CATALOG,
+  GMAX_CAPABLE_SPECIES,
   getAchievementProgress,
   getCatchRateCharmMultiplier,
   getCharacterCardById,
@@ -6191,5 +6194,339 @@ describe('Module C Audit Remediation Suite (9 Special Event Rooms & 4 Shrine Var
     assert.ok(leonTemp.statusZh.includes('放生'), `Expected recoverable warning for Leon, got: ${leonTemp.statusZh}`);
     leonRun.party = leonRun.party.slice(0, 3);
     assert.equal(evaluateCardLeaderboardContract(leonRun).intact, true, 'Releasing 4th wild mon before NPC battle must restore Leon trial');
+  });
+
+  test('Battle Log Audit: status texts, volatile/cant/cure/residual damage, no duplicate level-up/cap/evo spam & no weather upkeep spam', () => {
+    // 1. Status infliction, cant, burn/poison/confusion/sandstorm damage, curestatus, volatile start/end, Trick Room zh, fail, hitcount, heal, full stat names
+    const logTestP1 = createRogueMon({
+      speciesId: 'blissey',
+      level: 50,
+      customMoves: ['willowisp', 'confuseray', 'trickroom', 'softboiled'],
+    });
+    const logTestP2 = createRogueMon({
+      speciesId: 'snorlax',
+      level: 50,
+      item: 'Lum Berry',
+      customMoves: ['sandstorm', 'spore', 'protect', 'tackle'],
+    });
+    const statusSess = new RogueBattleSession([logTestP1], [logTestP2], {
+      kind: 'TRAINER',
+      enemyName: '日志测试员',
+      levelCap: 60,
+      softLevelCap: 60,
+      battleSeed: 'BATTLE-LOG-AUDIT-1',
+    });
+
+    // Inject synthetic Showdown lines covering every audited protocol command directly into parseShowdownLogLines
+    const syntheticLines = [
+      '|turn|1',
+      '|move|p1a: Blissey|Will-O-Wisp|p2a: Snorlax',
+      '|-status|p2a: Snorlax|brn',
+      '|-enditem|p2a: Snorlax|Lum Berry|[eat]',
+      '|-curestatus|p2a: Snorlax|brn|[from] item: Lum Berry',
+      '|move|p2a: Snorlax|Spore|p1a: Blissey',
+      '|-status|p1a: Blissey|slp',
+      '|turn|2',
+      '|cant|p1a: Blissey|slp',
+      '|move|p2a: Snorlax|Sandstorm|p2a: Snorlax',
+      '|-weather|Sandstorm',
+      '|-damage|p1a: Blissey|290/320|[from] Sandstorm',
+      '|turn|3',
+      '|-curestatus|p1a: Blissey|slp|[msg]',
+      '|move|p1a: Blissey|Trick Room|p1a: Blissey',
+      '|-fieldstart|move: Trick Room|[of] p1a: Blissey',
+      '|-start|p2a: Snorlax|confusion',
+      '|-damage|p2a: Snorlax|190/230|[from] confusion',
+      '|-end|p2a: Snorlax|confusion',
+      '|-damage|p2a: Snorlax|170/230 brn|[from] brn',
+      '|-weather|Sandstorm|[upkeep]',
+      '|-weather|Sandstorm|[upkeep]',
+      '|-weather|none',
+      '|-fieldend|move: Trick Room',
+      '|-unboost|p1a: Blissey|spe|2',
+      '|-fail|p2a: Snorlax',
+      '|-hitcount|p2a: Snorlax|3',
+      '|-heal|p1a: Blissey|320/320',
+      '|cant|p2a: Snorlax|par',
+      '|cant|p2a: Snorlax|frz',
+      '|cant|p2a: Snorlax|flinch',
+      '|drag|p2a: Snorlax|Snorlax, L50, M|170/230',
+    ];
+    (statusSess as unknown as { parseShowdownLogLines: (lines: string[], isInit: boolean) => void }).parseShowdownLogLines(
+      syntheticLines,
+      false
+    );
+    const texts = statusSess.getSnapshot().logs.map((l) => l.text);
+
+    assert.ok(texts.some((t) => t.includes('陷入了灼伤状态')), 'Must log burn status');
+    assert.ok(texts.some((t) => t.includes('吃下了「木子果」')), 'Must log berry eaten');
+    assert.ok(texts.some((t) => t.includes('灼伤状态解除了')), 'Must log status cure');
+    assert.ok(texts.some((t) => t.includes('正在呼呼大睡')), 'Must log cant sleep');
+    assert.ok(texts.some((t) => t.includes('醒过来了')), 'Must log wake up');
+    assert.ok(texts.some((t) => t.includes('因麻痹而无法动弹')), 'Must log cant paralyzed');
+    assert.ok(texts.some((t) => t.includes('被冻住了')), 'Must log cant frozen');
+    assert.ok(texts.some((t) => t.includes('畏缩了')), 'Must log cant flinch');
+    assert.ok(texts.some((t) => t.includes('陷入了混乱')), 'Must log confusion start');
+    assert.ok(texts.some((t) => t.includes('不小心攻击了自己')), 'Must log confusion self-hit damage');
+    assert.ok(texts.some((t) => t.includes('混乱解除了')), 'Must log confusion end');
+    assert.ok(texts.some((t) => t.includes('受到了灼伤的伤害')), 'Must log burn residual damage');
+    assert.ok(texts.some((t) => t.includes('受到了沙暴的袭击')), 'Must log sandstorm damage');
+    assert.equal(
+      texts.filter((t) => t.includes('天气变成了 沙暴')).length,
+      1,
+      'Sandstorm [upkeep] must NEVER repeat 天气变成了 沙暴'
+    );
+    assert.ok(texts.some((t) => t.includes('沙暴停了')), 'Must log weather end');
+    assert.ok(texts.some((t) => t.includes('场地展开：戏法空间')), 'Trick Room must render in Chinese, not English');
+    assert.ok(texts.some((t) => t.includes('戏法空间 结束了')), 'Must log fieldend');
+    assert.ok(texts.some((t) => t.includes('速度降低了 2 级')), 'Stat boost/unboost must use full Chinese stat name 速度');
+    assert.ok(texts.some((t) => t.includes('但是招式失败了')), 'Must log -fail');
+    assert.ok(texts.some((t) => t.includes('连续命中了 3 次')), 'Must log -hitcount');
+    assert.ok(texts.some((t) => t.includes('回复了体力')), 'Must log direct -heal');
+    assert.ok(texts.some((t) => t.includes('被强行拖上场了')), 'Must log drag forced switch');
+
+    // 2. Multi-KO EXP / Level-Up / Soft-Cap / Evo logs must never spam duplicates
+    const expP1 = createRogueMon({ speciesId: 'charmander', level: 15, customMoves: ['flamethrower'] });
+    const expP2 = createRogueMon({ speciesId: 'bulbasaur', level: 15, customMoves: ['razorleaf'] });
+    const expSess = new RogueBattleSession(
+      [expP1, expP2],
+      [
+        createRogueMon({ speciesId: 'caterpie', level: 5, customMoves: ['splash'] }),
+        createRogueMon({ speciesId: 'weedle', level: 5, customMoves: ['splash'] }),
+        createRogueMon({ speciesId: 'pidgey', level: 5, customMoves: ['splash'] }),
+      ],
+      {
+        kind: 'TRAINER',
+        enemyName: '升级去重测试员',
+        levelCap: 18,
+        softLevelCap: 16,
+        expAll: true,
+        battleSeed: 'BATTLE-LOG-EXP-DEDUPE',
+      }
+    );
+    let expSnap = expSess.getSnapshot();
+    for (let k = 0; k < 4 && expSnap.outcome === 'ONGOING'; k++) {
+      expSnap = expSess.submitAction({ type: 'move', moveSlot: 1 });
+    }
+    const expLogs = expSnap.logs.map((l) => l.text);
+    // Charmander & Bulbasaur level 15 -> 16 on KO #1 (merged into 1 line each), and cap/evo notices must appear at most once!
+    assert.equal(
+      expLogs.filter((t) => t.includes('小火龙') && t.includes('升至 Lv.16')).length,
+      1,
+      'Charmander level-up must appear exactly once and be merged with EXP gain'
+    );
+    assert.equal(
+      expLogs.filter((t) => t.includes('小火龙') && t.includes('看起来可以进化了')).length,
+      1,
+      'Evolution notice must NOT repeat on KO #2 and KO #3 when capped'
+    );
+    assert.equal(
+      expLogs.filter((t) => t.includes('已达当前软上限')).length,
+      0,
+      'Mons that just leveled up to softCap already showed level-up and must not spam softCap notice on KO #2 and KO #3'
+    );
+  });
+});
+
+describe('Module E Audit Remediation Suite (In-Run Prep & Hub Cultivation)', () => {
+  test('E3: sanitizeImportedProfile sanitizes forged safariMons/wildPool/breederEgg/hubBag.tms/coinCases', () => {
+    const rawForged = {
+      id: 'guest_0123456789ab',
+      nickname: 'ForgeTest',
+      money: 500000,
+      safariSpeciesIds: ['pikachu'],
+      safariMons: [
+        {
+          uid: 'forged_pika',
+          speciesId: 'pikachu',
+          dexNum: 25,
+          name: 'Pikachu',
+          nature: 'InvalidNature',
+          ability: 'Wonder Guard',
+          ivs: { hp: 999, atk: -5, def: 31, spa: 31, spd: 31, spe: 31 },
+          customMoveIds: ['thunderbolt', 'judgement', 'spacialrend'],
+          pokeball: 'fake-ball',
+          shiny: true,
+        },
+        {
+          uid: 'forged_species',
+          speciesId: 'notarealspecies999',
+          ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
+        },
+      ],
+      safariWildPool: [
+        {
+          uid: 'wild_forged',
+          speciesId: 'eevee',
+          ability: 'Huge Power',
+          ivs: { hp: 255, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
+          customMoveIds: ['tackle', 'vcreate'],
+        },
+      ],
+      pendingBreederEgg: {
+        speciesId: 'mewtwo',
+        nameZh: '超梦',
+        gymsRemaining: 0,
+        isRare: true,
+      },
+      hubBag: {
+        tms: ['earthquake', 'judgement', 'fake_tm'],
+        coinCases: { small: 99, large: 99 },
+      },
+    };
+
+    const unsigned = sanitizeImportedProfile(rawForged, { signed: false });
+    assert.equal(unsigned.safariMons?.length, 1, 'Invalid species must be dropped');
+    const pika = unsigned.safariMons![0];
+    assert.equal(pika.nature, 'Hardy', 'Invalid nature must fall back to Hardy');
+    assert.notEqual(pika.ability, 'Wonder Guard', 'Illegal ability must be replaced with legal species ability');
+    assert.equal(pika.ivs.hp, 31, 'Forged IV > 31 must clamp to 31');
+    assert.equal(pika.ivs.atk, 0, 'Forged IV < 0 must clamp to 0');
+    assert.deepEqual(pika.customMoveIds, ['thunderbolt'], 'Illegal custom moves must be stripped');
+    assert.equal(pika.pokeball, 'poke-ball', 'Unknown pokeball must fall back to poke-ball');
+
+    const wildEevee = unsigned.safariWildPool?.[0];
+    assert.ok(wildEevee);
+    assert.notEqual(wildEevee!.ability, 'Huge Power', 'Wild pool illegal ability must be stripped');
+    assert.equal(wildEevee!.ivs.hp, 31, 'Wild pool IV must clamp to 31');
+    assert.deepEqual(wildEevee!.customMoveIds, ['tackle'], 'Wild pool illegal moves must be stripped');
+
+    assert.equal(unsigned.pendingBreederEgg, null, 'Legendary pendingBreederEgg must be rejected');
+    assert.deepEqual(unsigned.hubBag?.tms, ['earthquake'], 'hubBag.tms must whitelist against TM_CATALOG');
+    assert.equal(unsigned.hubBag?.coinCases?.large, 3, 'Unsigned import must cap large coinCases at 3');
+
+    const signed = sanitizeImportedProfile(rawForged, { signed: true });
+    assert.equal(signed.hubBag?.coinCases?.large, 10, 'Signed import must cap large coinCases at 10');
+  });
+
+  test('E4: Arceus Plates, Silvally Memories & Genesect Drives sync forms in factory, battle sim & Rare Shop', () => {
+    assert.equal(resolveHeldItemFormSpecies('arceus', 'Flame Plate'), 'arceusfire');
+    assert.equal(resolveHeldItemFormSpecies('arceusfire', 'Splash Plate'), 'arceuswater');
+    assert.equal(resolveHeldItemFormSpecies('arceusfire', ''), 'arceus');
+    assert.equal(resolveHeldItemFormSpecies('silvally', 'Fire Memory'), 'silvallyfire');
+    assert.equal(resolveHeldItemFormSpecies('silvallyfire', ''), 'silvally');
+    assert.equal(resolveHeldItemFormSpecies('genesect', 'Burn Drive'), 'genesectburn');
+    assert.equal(resolveHeldItemFormSpecies('genesectburn', ''), 'genesect');
+
+    const arceus = createRogueMon({ speciesId: 'arceus', level: 50, item: 'Flame Plate', customMoves: ['judgment'] });
+    assert.equal(syncHeldItemFormOnMon(arceus), true);
+    assert.equal(arceus.speciesId, 'arceusfire');
+    assert.deepEqual(arceus.types, ['Fire']);
+
+    const silvally = createRogueMon({ speciesId: 'silvally', level: 50, item: 'Fire Memory', customMoves: ['multiattack'] });
+    assert.equal(syncHeldItemFormOnMon(silvally), true);
+    assert.equal(silvally.speciesId, 'silvallyfire');
+    assert.deepEqual(silvally.types, ['Fire']);
+
+    // Verify battle engine actually instantiates Arceus-Fire and Silvally-Fire as Fire type!
+    const arceusBattle = new RogueBattleSession(
+      [arceus],
+      [createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['splash'] })],
+      { kind: 'WILD', enemyName: '野生的 卡比兽', levelCap: 50, battleSeed: 'E4-ARCEUS' }
+    );
+    assert.deepEqual(arceusBattle.getSnapshot().playerActives[0]?.types, ['Fire']);
+
+    const silvallyBattle = new RogueBattleSession(
+      [silvally],
+      [createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['splash'] })],
+      { kind: 'WILD', enemyName: '野生的 卡比兽', levelCap: 50, battleSeed: 'E4-SILVALLY' }
+    );
+    assert.deepEqual(silvallyBattle.getSnapshot().playerActives[0]?.types, ['Fire']);
+
+    // Reststop Rare Shop must still offer other Arceus Plates when party holds arceusfire
+    const shopItems = buildReststopShopItems('BATTLE', 'E4-RARE-SHOP', 1.0, 5, true, true, {
+      partySpeciesIds: ['arceusfire'],
+      enabledGimmicks: [],
+    });
+    assert.ok(
+      shopItems.some((it) => it.itemKey.endsWith('plate')),
+      'Rare Shop must continue offering Arceus Plates when party contains arceusfire'
+    );
+  });
+
+  test('E7 & E20: Exotic ability preserved on form change, Ability Patch survives Reveal Glass, Shedinja strips uniqueMeta & Raichu clears G-Max', () => {
+    // 1. Unique Rotom with exotic ability preserves exotic ability across form change
+    const uniqueRotom = createRogueMon({ speciesId: 'rotom', level: 30, customMoves: ['thunderbolt'] });
+    uniqueRotom.ability = 'Drizzle';
+    uniqueRotom.uniqueMeta = {
+      uniqueId: 'test_rotom_exotic',
+      rarity: 'EXOTIC',
+      titleZh: '暴雨洛托姆',
+      exoticAbility: 'Drizzle',
+      exoticMoveIds: ['hydropump'],
+    };
+    assert.equal(changeRogueMonForm(uniqueRotom, 'rotomwash'), true);
+    assert.equal(uniqueRotom.speciesId, 'rotomwash');
+    assert.equal(uniqueRotom.ability, 'Drizzle', 'Form change must preserve uniqueMeta.exoticAbility');
+
+    // 2. Tornadus patched to HA (Defiant) keeps Defiant after Therian -> Incarnate toggle
+    const tornadus = createRogueMon({ speciesId: 'tornadus', level: 50, customMoves: ['hurricane'] });
+    tornadus.ability = 'Defiant'; // HA without mutating legacy abilitySlot='0'
+    assert.equal(changeRogueMonForm(tornadus, 'tornadustherian'), true);
+    assert.equal(tornadus.ability, 'Regenerator');
+    assert.equal(tornadus.abilitySlot, 'H', 'changeRogueMonForm must re-derive slot H from live ability');
+    assert.equal(changeRogueMonForm(tornadus, 'tornadus'), true);
+    assert.equal(tornadus.ability, 'Defiant', 'Reverting to Incarnate must restore HA Defiant');
+
+    // 3. Unique Nincada -> Shedinja clone strips uniqueMeta
+    const uniqueNincada = createRogueMon({ speciesId: 'nincada', level: 20 });
+    uniqueNincada.uniqueMeta = {
+      uniqueId: 'test_nincada_exotic',
+      rarity: 'RARE',
+      titleZh: '奇遇土居忍士',
+      exoticAbility: 'Speed Boost',
+      exoticMoveIds: ['swordsdance'],
+    };
+    const shedinja = createShedinjaClone(uniqueNincada);
+    assert.ok(shedinja);
+    assert.equal(shedinja!.uniqueMeta, undefined, 'Cloned Shedinja must NOT duplicate uniqueMeta');
+
+    // 4. G-Max Pikachu evolving into Raichu clears gigantamax flag
+    const gmaxPika = createRogueMon({ speciesId: 'pikachu', level: 25 });
+    gmaxPika.gigantamax = true;
+    assert.equal(evolveRogueMon(gmaxPika, 'raichu', true, 'thunder-stone'), true);
+    assert.equal(gmaxPika.speciesId, 'raichu');
+    assert.equal(gmaxPika.gigantamax, undefined, 'Raichu cannot Gigantamax so gigantamax flag must clear');
+  });
+
+  test('E11 Option A & E13: Hub Mart berries/Master Ball unlocks, GMAX_CAPABLE_SPECIES forms & Terapagos cleanup', () => {
+    const baseProfile: any = {
+      id: 'guest_test_e11',
+      hallOfFameCount: 0,
+      hubUpgrades: ['town_marts_held'],
+      unlockedShopItems: [],
+      masteredSpeciesIds: [],
+      hubBag: createEmptyHubBag(),
+    };
+    const heldCatalog = buildHubMartCatalog(baseProfile);
+    assert.ok(heldCatalog.some((e) => e.itemKey === 'sitrusberry'), 'town_marts_held must unlock core berries (Sitrus)');
+    assert.ok(heldCatalog.some((e) => e.itemKey === 'lumberry'), 'town_marts_held must unlock Lum Berry');
+    assert.ok(!heldCatalog.some((e) => e.itemKey === 'occaberry'), 'Type-resist berries require hub_marts_stock or HoF');
+
+    const stockCatalog = buildHubMartCatalog({
+      ...baseProfile,
+      hubUpgrades: ['town_marts_held', 'hub_marts_stock', 'town_marts_pokeballs_plus'],
+      hallOfFameCount: 1,
+    });
+    assert.ok(stockCatalog.some((e) => e.itemKey === 'occaberry'), 'hub_marts_stock must unlock Type-Resist berries');
+    assert.ok(stockCatalog.some((e) => e.itemKey === 'master-ball'), 'balls Lv2 + HoF must unlock Master Ball');
+
+    assert.ok(GMAX_CAPABLE_SPECIES.has('toxtricitylowkey'), 'Low-Key Toxtricity must be G-Max capable');
+    assert.ok(GMAX_CAPABLE_SPECIES.has('urshifurapidstrike'), 'Rapid-Strike Urshifu must be G-Max capable');
+
+    const terapagosUnlocks = getMasteryUnlockItemsForSpecies('terapagos');
+    assert.ok(!terapagosUnlocks.includes('terashard_stellar'), 'Orphaned terashard_stellar must not be emitted');
+    const arceusFireUnlocks = getMasteryUnlockItemsForSpecies('arceusfire');
+    assert.ok(arceusFireUnlocks.includes('flameplate'), 'arceusfire mastery must match Arceus Plate unlocks');
+  });
+
+  test('E22: getItemSpriteUrl resolves unhyphenated held items, berries, plates, memories & apostrophes', () => {
+    assert.ok(getItemSpriteUrl('flameorb').endsWith('/flame-orb.png'));
+    assert.ok(getItemSpriteUrl('occaberry').endsWith('/occa-berry.png'));
+    assert.ok(getItemSpriteUrl("King's Rock").endsWith('/kings-rock.png'));
+    assert.ok(getItemSpriteUrl('flameplate').endsWith('/flame-plate.png'));
+    assert.ok(getItemSpriteUrl('firememory').endsWith('/fire-memory.png'));
+    assert.ok(getItemSpriteUrl('rustedsword').endsWith('/rusted-sword.png'));
+    assert.ok(getItemSpriteUrl('black-augurite').endsWith('/black-augurite.png'));
   });
 });

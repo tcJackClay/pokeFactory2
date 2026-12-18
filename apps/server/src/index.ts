@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import {
+  getAbilityZh,
   getMoveZh,
   getPokedexVariantByKey,
   getSpeciesLevelUpLearnset,
@@ -34,6 +35,7 @@ import {
   getBaseEggSpeciesId,
   getDexMoveSummary,
   getDexSpeciesById,
+  getEffectiveLevelUpLearnset,
   getEligibleEvolutionIds,
   getItemEvolutionsForMon,
   getMonPendingEvoIds,
@@ -59,6 +61,7 @@ import {
   ACHIEVEMENTS_CATALOG,
   advanceLevelOffsetAfterBattle,
   BAKERY_TREATS_CATALOG,
+  BATTLE_ENHANCER_KEYS,
   BERRY_HELD_ITEMS,
   BERRY_MAX_PENDING_ROUNDS,
   BREEDER_EGG_GYMS_REQUIRED,
@@ -1342,14 +1345,20 @@ app.post<{
   const profile = store.get(req.params.id);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
   const { role, speciesId, uid } = req.body ?? {};
+  const ownedSpeciesSet = getPcOwnedSpeciesSet(profile);
   const matchedRec = uid
     ? (profile.safariMons ?? []).find((m) => m.uid === uid)
     : speciesId
       ? resolvePcMonByUidOrSpecies(profile, { speciesId })
       : undefined;
+  if (uid && !matchedRec) {
+    return reply.code(400).send({ error: '未在电脑中找到该宝可梦个体' });
+  }
   if (role === 'starter') {
     const targetSpecies = matchedRec?.speciesId ?? speciesId;
-    if (!targetSpecies) return reply.code(400).send({ error: '请选择搭档物种' });
+    if (!targetSpecies || !ownedSpeciesSet.has(targetSpecies)) {
+      return reply.code(400).send({ error: '仅可选择电脑已收编的宝可梦作为首发搭档' });
+    }
     profile.preferredStarterSpeciesId = targetSpecies;
     profile.preferredStarterUid = matchedRec?.uid;
     if (
@@ -1364,7 +1373,20 @@ app.post<{
       profile.preferredDaycarePartnerId = undefined;
       profile.preferredDaycarePartnerUid = undefined;
     } else {
-      profile.preferredDaycarePartnerId = matchedRec?.speciesId ?? (speciesId || undefined);
+      if (!isDoublesUnlocked(profile.hubUpgrades)) {
+        return reply.code(400).send({ error: '需先在城镇「培育屋」解锁双打模式才能配置双打副手' });
+      }
+      const targetSpecies = matchedRec?.speciesId ?? speciesId;
+      if (!targetSpecies || !ownedSpeciesSet.has(targetSpecies)) {
+        return reply.code(400).send({ error: '仅可选择电脑已收编的宝可梦作为双打副手' });
+      }
+      const collidesWithStarter =
+        (matchedRec?.uid && profile.preferredStarterUid === matchedRec.uid) ||
+        (!profile.preferredStarterUid && profile.preferredStarterSpeciesId === targetSpecies);
+      if (collidesWithStarter) {
+        return reply.code(400).send({ error: '双打副手不能与首发搭档为同一只个体' });
+      }
+      profile.preferredDaycarePartnerId = targetSpecies;
       profile.preferredDaycarePartnerUid = matchedRec?.uid;
     }
   } else {
@@ -1659,14 +1681,19 @@ app.post<{
   } else if (action === 'capsule') {
     if (target.uniqueMeta?.exoticAbility) {
       return reply.code(400).send({
-        error: `该独特宝可梦拥有跨物种特异特性「${target.uniqueMeta.exoticAbility}」，已锁定保护以防误洗`,
+        error: `该独特宝可梦拥有跨物种特异特性「${getAbilityZh(target.uniqueMeta.exoticAbility)}」，已锁定保护以防误洗`,
       });
     }
-    const regulars = [dex.abilities?.['0'], dex.abilities?.['1']].filter(Boolean) as string[];
-    const alt = regulars.find((ab) => ab !== target.ability);
-    if (!alt) {
+    const hidden = dex.abilities?.['H'];
+    if (hidden && target.ability === hidden) {
+      return reply.code(400).send({ error: '隐藏特性无法用特性胶囊切换，请使用特性膏药切回普通特性' });
+    }
+    const a0 = dex.abilities?.['0'];
+    const a1 = dex.abilities?.['1'];
+    if (!a0 || !a1 || a0 === a1) {
       return reply.code(400).send({ error: '该宝可梦没有其他可切换的普通特性' });
     }
+    const alt = target.ability === a0 ? a1 : a0;
     if (profile.money < TOWN_ABILITY_CAPSULE_PRICE) {
       return reply.code(400).send({ error: `金币不足（特性胶囊需 ₽${TOWN_ABILITY_CAPSULE_PRICE}）` });
     }
@@ -1675,21 +1702,23 @@ app.post<{
   } else if (action === 'patch') {
     if (target.uniqueMeta?.exoticAbility) {
       return reply.code(400).send({
-        error: `该独特宝可梦拥有跨物种特异特性「${target.uniqueMeta.exoticAbility}」，已锁定保护以防误洗`,
+        error: `该独特宝可梦拥有跨物种特异特性「${getAbilityZh(target.uniqueMeta.exoticAbility)}」，已锁定保护以防误洗`,
       });
     }
     const hidden = dex.abilities?.['H'];
+    const a0 = dex.abilities?.['0'];
     if (!hidden) {
       return reply.code(400).send({ error: '该宝可梦没有隐藏特性（梦特）' });
     }
-    if (target.ability === hidden) {
-      return reply.code(400).send({ error: '该宝可梦已拥有隐藏特性' });
+    const nextAbility = target.ability === hidden ? (a0 || hidden) : hidden;
+    if (nextAbility === target.ability) {
+      return reply.code(400).send({ error: '该宝可梦没有可切换的目标特性' });
     }
     if (profile.money < TOWN_ABILITY_PATCH_PRICE) {
       return reply.code(400).send({ error: `金币不足（特性膏药需 ₽${TOWN_ABILITY_PATCH_PRICE}）` });
     }
     profile.money -= TOWN_ABILITY_PATCH_PRICE;
-    target.ability = hidden;
+    target.ability = nextAbility;
   } else {
     return reply.code(400).send({ error: '未知的培养项目' });
   }
@@ -1774,7 +1803,7 @@ function buildLegalDojoMoves(
   const lineageList = lineage.length > 0 ? lineage : [speciesId];
   const paidLevelBuffer: typeof out = [];
   for (const spId of lineageList) {
-    for (const [reqLvl, rawMoveId] of getSpeciesLevelUpLearnset(spId)) {
+    for (const [reqLvl, rawMoveId] of getEffectiveLevelUpLearnset(spId)) {
       if (reqLvl > 35) continue;
       const m = getDexMoveSummary(rawMoveId);
       if (!m || seen.has(m.id)) continue;
@@ -1846,6 +1875,25 @@ function buildLegalDojoMoves(
         price: calculateTutorMovePrice(m.id),
         source: 'tm',
         requiresDojo: true,
+      });
+    }
+  }
+
+  // Fallback for gimmick/single-move species (Ditto, Unown, Smeargle) so legalMoves is never empty
+  if (out.length === 0) {
+    const fallbackBase = createRogueMon({ speciesId, level: startLevel });
+    for (const mv of fallbackBase.moves) {
+      if (seen.has(mv.id)) continue;
+      seen.add(mv.id);
+      out.push({
+        id: mv.id,
+        nameZh: getMoveZh(mv.id, mv.name),
+        type: mv.type,
+        category: mv.category,
+        power: mv.basePower,
+        price: 0,
+        source: 'level',
+        requiresDojo: false,
       });
     }
   }
@@ -1966,14 +2014,14 @@ app.post<{
     target.uniqueMeta?.exoticMoveIds ?? []
   );
   const matchedMove = legalMoves.find((m) => m.id === slot.id);
-  if (legalMoves.length > 0 && !matchedMove) {
+  if (!matchedMove) {
     return reply.code(400).send({ error: '该宝可梦无法习得此招式' });
   }
-  const requiresDojo = matchedMove ? matchedMove.requiresDojo : true;
+  const requiresDojo = matchedMove.requiresDojo;
   if (requiresDojo && !hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner')) {
     return reply.code(400).send({ error: '请先在「城镇广场」建造「招式回忆师」' });
   }
-  const moveCost = matchedMove ? matchedMove.price : TOWN_DOJO_MOVE_PRICE;
+  const moveCost = matchedMove.price;
 
   const baseMon = createRogueMon({ speciesId: target.speciesId, level: startLevel });
   const currentMoves =
@@ -2241,6 +2289,7 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | ''; 
       sourceMon.item = undefined;
       target.item = transferredName;
       for (const m of [sourceMon, target]) {
+        const prevSpeciesId = m.speciesId;
         const nextId = resolveHeldItemFormSpecies(m.speciesId, m.item);
         if (nextId !== m.speciesId) {
           const nextSp = getDexSpeciesById(nextId);
@@ -2248,7 +2297,8 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | ''; 
             m.speciesId = nextSp.id;
             m.dexNum = nextSp.num;
             m.name = nextSp.name;
-            m.ability = nextSp.abilities['0'] || m.ability;
+            m.ability = m.uniqueMeta?.exoticAbility || nextSp.abilities['0'] || m.ability;
+            syncProfilePreferredPointerAfterFormChange(profile, m, prevSpeciesId);
           }
         }
       }
@@ -2285,6 +2335,7 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | ''; 
       target.item = nextMeta.showdownName;
     }
 
+    const prevSpeciesId = target.speciesId;
     const syncedSpeciesId = resolveHeldItemFormSpecies(target.speciesId, target.item);
     if (syncedSpeciesId !== target.speciesId) {
       const syncedSp = getDexSpeciesById(syncedSpeciesId);
@@ -2292,7 +2343,8 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | ''; 
         target.speciesId = syncedSp.id;
         target.dexNum = syncedSp.num;
         target.name = syncedSp.name;
-        target.ability = syncedSp.abilities['0'] || target.ability;
+        target.ability = target.uniqueMeta?.exoticAbility || syncedSp.abilities['0'] || target.ability;
+        syncProfilePreferredPointerAfterFormChange(profile, target, prevSpeciesId);
       }
     }
 
@@ -2300,6 +2352,29 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | ''; 
     return { ok: true, profile, updatedMon: target };
   }
 );
+
+function syncProfilePreferredPointerAfterFormChange(
+  profile: PlayerProfile,
+  mon: NonNullable<PlayerProfile['safariMons']>[number],
+  prevSpeciesId: string
+): void {
+  if (mon.speciesId === prevSpeciesId) return;
+  if (
+    profile.preferredStarterUid === mon.uid ||
+    (!profile.preferredStarterUid && profile.preferredStarterSpeciesId === prevSpeciesId)
+  ) {
+    profile.preferredStarterSpeciesId = mon.speciesId;
+  }
+  if (
+    profile.preferredDaycarePartnerUid === mon.uid ||
+    (!profile.preferredDaycarePartnerUid && profile.preferredDaycarePartnerId === prevSpeciesId)
+  ) {
+    profile.preferredDaycarePartnerId = mon.speciesId;
+  }
+  if (!profile.safariSpeciesIds.includes(mon.speciesId)) {
+    profile.safariSpeciesIds.unshift(mon.speciesId);
+  }
+}
 
 // Out-of-run Hub Form Changer for PC Partners (Rotom, Deoxys, Shaymin, Genies, Hoopa, Oricorio, Kyurem, Necrozma, Zygarde, Calyrex)
 app.post<{ Params: { id: string }; Body: { monUid: string; formItemId: string; targetFormSpeciesId?: string } }>(
@@ -2318,6 +2393,11 @@ app.post<{ Params: { id: string }; Body: { monUid: string; formItemId: string; t
       return reply.code(400).send({ error: '该搭档不支持此形态切换道具' });
     }
 
+    const curFormToken =
+      formDef.id === 'zygarde-cube'
+        ? `${target.speciesId}${target.ability === 'Power Construct' ? ':pc' : ''}`
+        : target.speciesId;
+
     let nextFormId = '';
     const requested = req.body?.targetFormSpeciesId;
     if (formDef.id === 'reveal-glass') {
@@ -2327,18 +2407,26 @@ app.post<{ Params: { id: string }; Body: { monUid: string; formItemId: string; t
     } else if (requested && formDef.targetForms.some((f) => f.speciesId === requested)) {
       nextFormId = requested;
     } else {
-      const curIdx = formDef.targetForms.findIndex((f) => f.speciesId === target.speciesId);
+      const curIdx = formDef.targetForms.findIndex((f) => f.speciesId === curFormToken);
       nextFormId = formDef.targetForms[(curIdx + 1) % formDef.targetForms.length]?.speciesId ?? '';
     }
 
+    if (!nextFormId || nextFormId === curFormToken) {
+      return reply.code(400).send({ error: `${getSpeciesZh(target.speciesId, target.name)} 当前已处于目标形态` });
+    }
+
+    const startLevel = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
     const tempMon = createRogueMon({
       speciesId: target.speciesId,
-      level: 50,
+      level: startLevel,
       nature: target.nature,
       customMoves: target.customMoveIds,
     });
     tempMon.ability = target.ability;
-    if (!nextFormId || !changeRogueMonForm(tempMon, nextFormId)) {
+    if (target.uniqueMeta) {
+      tempMon.uniqueMeta = sanitizeUniqueMeta(target.uniqueMeta);
+    }
+    if (!changeRogueMonForm(tempMon, nextFormId)) {
       return reply.code(400).send({ error: '形态切换失败' });
     }
 
@@ -2346,6 +2434,7 @@ app.post<{ Params: { id: string }; Body: { monUid: string; formItemId: string; t
     if (profile.money < cost) {
       return reply.code(400).send({ error: `城镇金币不足（切换形态需 ₽${cost}）` });
     }
+    const prevSpeciesId = target.speciesId;
     profile.money -= cost;
     target.speciesId = tempMon.speciesId;
     target.dexNum = tempMon.dexNum;
@@ -2354,6 +2443,7 @@ app.post<{ Params: { id: string }; Body: { monUid: string; formItemId: string; t
     if (tempMon.moves.length > 0 && (target.speciesId.startsWith('rotom') || target.speciesId.startsWith('kyurem') || target.speciesId.startsWith('necrozma') || target.speciesId.startsWith('calyrex'))) {
       target.customMoveIds = tempMon.moves.map((m) => m.id).slice(0, 4);
     }
+    syncProfilePreferredPointerAfterFormChange(profile, target, prevSpeciesId);
     if (!profile.safariSpeciesIds.includes(target.speciesId)) {
       profile.safariSpeciesIds.unshift(target.speciesId);
     }
@@ -3276,8 +3366,16 @@ function reconcilePostBattlePartyEvos(
           types: [...prev.types],
           ability: prev.ability,
         };
-      } else if (profile && !profile.safariSpeciesIds.includes(sub.speciesId)) {
-        profile.safariSpeciesIds.unshift(sub.speciesId);
+      } else if (profile) {
+        if (!profile.safariSpeciesIds.includes(sub.speciesId)) {
+          profile.safariSpeciesIds.unshift(sub.speciesId);
+        }
+        if (
+          profile.unlockedGmaxSpeciesIds?.includes(sub.speciesId) &&
+          GMAX_CAPABLE_SPECIES.has(sub.speciesId)
+        ) {
+          sub.gigantamax = true;
+        }
       }
     }
     syncKeldeoResoluteForm(nextParty[i]);
@@ -4178,10 +4276,16 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     }
     applySavedMovePpUps(starter.moves, savedSafariStarter.movePpUps);
   }
-  if (profile.unlockedGmaxSpeciesIds?.includes(starter.speciesId)) {
+  syncHeldItemFormOnMon(starter);
+  if (
+    profile.unlockedGmaxSpeciesIds?.includes(starter.speciesId) &&
+    GMAX_CAPABLE_SPECIES.has(starter.speciesId)
+  ) {
     starter.gigantamax = true;
   }
-  applyLabIvGuarantee(starter, profile.hubUpgrades);
+  if (!savedSafariStarter) {
+    applyLabIvGuarantee(starter, profile.hubUpgrades);
+  }
   const starterDex = getDexSpeciesById(starter.speciesId);
   if (starterDex) {
     starter.maxHp = calcMaxHp(starterDex.baseStats.hp, starter.ivs.hp, starter.evs.hp, starter.level);
@@ -4300,10 +4404,16 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
       }
       applySavedMovePpUps(partnerMon.moves, savedPartner.movePpUps);
     }
-    if (profile.unlockedGmaxSpeciesIds?.includes(partnerMon.speciesId)) {
+    syncHeldItemFormOnMon(partnerMon);
+    if (
+      profile.unlockedGmaxSpeciesIds?.includes(partnerMon.speciesId) &&
+      GMAX_CAPABLE_SPECIES.has(partnerMon.speciesId)
+    ) {
       partnerMon.gigantamax = true;
     }
-    applyLabIvGuarantee(partnerMon, profile.hubUpgrades);
+    if (!savedPartner) {
+      applyLabIvGuarantee(partnerMon, profile.hubUpgrades);
+    }
     const pDex = getDexSpeciesById(partnerMon.speciesId);
     if (pDex) {
       partnerMon.maxHp = calcMaxHp(pDex.baseStats.hp, partnerMon.ivs.hp, partnerMon.evs.hp, partnerMon.level);
@@ -5853,12 +5963,11 @@ app.post<{
       return reply.code(400).send({ error: '参数不完整' });
     }
     const node = run.nodes.find((n) => n.id === nodeId);
-    const selectableNow = getSelectableNodeIds(run);
     if (
       !node ||
       node.roomType !== 'RESTSTOP' ||
       run.completedNodeIds.includes(node.id) ||
-      (!selectableNow.includes(node.id) && run.activeNodeId !== node.id)
+      run.activeNodeId !== node.id
     ) {
       return reply.code(400).send({ error: '当前不在有效的未完成休息站节点' });
     }
@@ -7952,19 +8061,16 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
     }
 
     const profile = store.get(req.params.profileId);
-    const selectableNow = getSelectableNodeIds(run);
     const activeRestNode = req.body.nodeId
       ? run.nodes.find((n) => n.id === req.body.nodeId)
       : run.activeNodeId
         ? run.nodes.find((n) => n.id === run.activeNodeId)
-        : run.currentNodeId
-          ? run.nodes.find((n) => n.id === run.currentNodeId)
-          : undefined;
+        : undefined;
     if (
       !activeRestNode ||
       activeRestNode.roomType !== 'RESTSTOP' ||
       run.completedNodeIds.includes(activeRestNode.id) ||
-      (!selectableNow.includes(activeRestNode.id) && run.activeNodeId !== activeRestNode.id)
+      run.activeNodeId !== activeRestNode.id
     ) {
       return reply.code(400).send({ error: '仅可在当前未完成的休息站内使用商店与治疗服务' });
     }
@@ -8040,10 +8146,12 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       if (!targetMon) return reply.code(404).send({ error: '未找到指定目标宝可梦' });
 
       if (item.meta?.daycareAction === 'mint' && item.meta.natureName) {
+        const monZh = getSpeciesZh(targetMon.speciesId, targetMon.name);
         if (targetMon.nature === item.meta.natureName) {
-          return reply.code(400).send({ error: `${targetMon.name} 当前已经是该性格，无需重复使用薄荷` });
+          return reply.code(400).send({ error: `${monZh} 当前已经是该性格，无需重复使用薄荷` });
         }
         targetMon.nature = item.meta.natureName;
+        refreshPendingEvolutions(targetMon);
       } else {
         return reply.code(400).send({ error: '不支持的培育服务' });
       }
@@ -8060,17 +8168,21 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       }
       const targetMon = run.party.find((m) => m.uid === req.body.targetMonUid);
       if (!targetMon) return reply.code(404).send({ error: '未找到指定目标宝可梦' });
+      const monZh = getSpeciesZh(targetMon.speciesId, targetMon.name);
       if (item.meta?.gimmickKind === 'tera_shard' && item.meta.teraType) {
+        if (targetMon.speciesId === 'terapagos' || targetMon.speciesId.startsWith('ogerpon')) {
+          return reply.code(400).send({ error: `${monZh} 的太晶属性由形态锁定，无法使用太晶碎块更改` });
+        }
         if (targetMon.teraType === item.meta.teraType) {
-          return reply.code(400).send({ error: `${targetMon.name} 的太晶属性已经是 ${item.meta.teraType}` });
+          return reply.code(400).send({ error: `${monZh} 的太晶属性已经是${getTypeZh(item.meta.teraType)}` });
         }
         targetMon.teraType = item.meta.teraType;
       } else if (item.meta?.gimmickKind === 'max_mushrooms' || item.meta?.gimmickKind === 'max_soup') {
         if (!GMAX_CAPABLE_SPECIES.has(targetMon.speciesId)) {
-          return reply.code(400).send({ error: `${targetMon.name} 没有超极巨化形态，无法使用极巨菇` });
+          return reply.code(400).send({ error: `${monZh} 没有超极巨化形态，无法使用极巨菇` });
         }
         if (targetMon.gigantamax) {
-          return reply.code(400).send({ error: `${targetMon.name} 已拥有超极巨化因子` });
+          return reply.code(400).send({ error: `${monZh} 已拥有超极巨化因子` });
         }
         targetMon.gigantamax = true;
       }
@@ -8098,6 +8210,10 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       if (!formDef || !targetMon || !formDef.baseSpeciesIds.includes(targetMon.speciesId)) {
         return reply.code(400).send({ error: '请先选择可切换形态的目标宝可梦' });
       }
+      const curFormToken =
+        formDef.id === 'zygarde-cube'
+          ? `${targetMon.speciesId}${targetMon.ability === 'Power Construct' ? ':pc' : ''}`
+          : targetMon.speciesId;
       let nextSpeciesId = '';
       const requestedForm = req.body.targetFormSpeciesId;
       if (formDef.id === 'reveal-glass') {
@@ -8110,15 +8226,16 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       ) {
         nextSpeciesId = requestedForm;
       } else {
-        const curIdx = formDef.targetForms.findIndex((f) => f.speciesId === targetMon.speciesId);
+        const curIdx = formDef.targetForms.findIndex((f) => f.speciesId === curFormToken);
         nextSpeciesId = formDef.targetForms[(curIdx + 1) % formDef.targetForms.length]?.speciesId ?? '';
       }
-      if (nextSpeciesId === targetMon.speciesId) {
-        return reply.code(400).send({ error: `${targetMon.name} 当前已处于目标形态` });
+      if (nextSpeciesId === curFormToken) {
+        return reply.code(400).send({ error: `${getSpeciesZh(targetMon.speciesId, targetMon.name)} 当前已处于目标形态` });
       }
       if (!nextSpeciesId || !changeRogueMonForm(targetMon, nextSpeciesId)) {
         return reply.code(400).send({ error: '形态切换失败' });
       }
+      syncRunContractStats(run);
       if (profile && !profile.safariSpeciesIds.includes(targetMon.speciesId)) {
         profile.safariSpeciesIds.unshift(targetMon.speciesId);
         store.saveProfile(profile);
@@ -8199,8 +8316,8 @@ app.post<{ Params: { profileId: string }; Body: EquipItemRequest }>(
       const prevTargetItem = targetMon.item || '';
       targetMon.item = sourceMon.item;
       sourceMon.item = prevTargetItem;
-      syncHeldItemFormOnMon(targetMon);
-      syncHeldItemFormOnMon(sourceMon);
+      const formChanged = syncHeldItemFormOnMon(targetMon) || syncHeldItemFormOnMon(sourceMon);
+      if (formChanged) syncRunContractStats(run);
       store.saveRun(run);
       return { ok: true, run };
     }
@@ -8217,19 +8334,9 @@ app.post<{ Params: { profileId: string }; Body: EquipItemRequest }>(
       }
     }
 
-    // Return previous held item to bag (wild evo catalysts like Razor Claw/Fang/Dragon Scale return to bag.evoItems!)
+    // Return previous held item to bag (handles all heldItems, rare form items, and wild evo catalysts)
     if (targetMon.item) {
-      const prevMeta = getHeldItemMeta(targetMon.item);
-      if (prevMeta) {
-        run.bag.heldItems[prevMeta.id] = (run.bag.heldItems[prevMeta.id] ?? 0) + 1;
-      } else {
-        const normPrev = targetMon.item.toLowerCase().replace(/[^a-z0-9]/g, '');
-        const dualEntry = Object.entries(DUAL_EVO_TO_HELD_ITEM_ID).find(([, heldId]) => heldId === normPrev);
-        if (dualEntry) {
-          run.bag.evoItems = run.bag.evoItems ?? {};
-          run.bag.evoItems[dualEntry[0]] = (run.bag.evoItems[dualEntry[0]] ?? 0) + 1;
-        }
-      }
+      returnItemNameToBag(run.bag, targetMon.item);
       targetMon.item = '';
     }
 
@@ -8239,7 +8346,9 @@ app.post<{ Params: { profileId: string }; Body: EquipItemRequest }>(
       targetMon.item = nextMeta.showdownName;
     }
 
-    syncHeldItemFormOnMon(targetMon);
+    if (syncHeldItemFormOnMon(targetMon)) {
+      syncRunContractStats(run);
+    }
     store.saveRun(run);
     return { ok: true, run };
   }
@@ -8371,7 +8480,15 @@ app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
       const pcProfile = store.get(run.profileId);
       if (pcProfile?.safariMons && pcProfile.safariMons.length > 0) {
         const baseEggId = getBaseEggSpeciesId(targetMon.speciesId);
+        const targetUniqueId = targetMon.uniqueMeta?.uniqueId ?? null;
+        const matchesSpeciesOrEgg = (s: NonNullable<PlayerProfile['safariMons']>[number]) =>
+          s.speciesId === targetMon.speciesId || s.speciesId === baseEggId;
+        const matchesIdentity = (s: NonNullable<PlayerProfile['safariMons']>[number]) =>
+          Boolean(s.shiny) === Boolean(targetMon.shiny) &&
+          (s.uniqueMeta?.uniqueId ?? null) === targetUniqueId;
         const pcRec =
+          pcProfile.safariMons.find((s) => s.speciesId === targetMon.speciesId && matchesIdentity(s)) ??
+          pcProfile.safariMons.find((s) => matchesSpeciesOrEgg(s) && matchesIdentity(s)) ??
           pcProfile.safariMons.find((s) => s.speciesId === targetMon.speciesId) ??
           pcProfile.safariMons.find((s) => s.speciesId === baseEggId);
         if (pcRec) {
@@ -8398,21 +8515,33 @@ app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
     } else if (itemId === 'ability-capsule' || itemId === 'ability-patch') {
       if (targetMon.uniqueMeta?.exoticAbility) {
         return reply.code(400).send({
-          error: `该独特宝可梦拥有跨物种特异特性「${targetMon.uniqueMeta.exoticAbility}」，已锁定保护以防误洗`,
+          error: `该独特宝可梦拥有跨物种特异特性「${getAbilityZh(targetMon.uniqueMeta.exoticAbility)}」，已锁定保护以防误洗`,
         });
       }
       const sp = getDexSpeciesById(targetMon.speciesId);
       if (!sp) return reply.code(400).send({ error: '物种数据缺失' });
       if (itemId === 'ability-capsule') {
+        if (sp.abilities['H'] && targetMon.ability === sp.abilities['H']) {
+          return reply.code(400).send({ error: '隐藏特性无法使用特性胶囊切换，请使用特性膏药切回普通特性' });
+        }
         const a0 = sp.abilities['0'];
         const a1 = sp.abilities['1'];
-        if (!a1 || a0 === a1) return reply.code(400).send({ error: '该宝可梦没有第 2 普通特性可切换' });
-        targetMon.ability = targetMon.ability === a0 ? a1 : a0;
+        if (!a0 || !a1 || a0 === a1) return reply.code(400).send({ error: '该宝可梦没有第 2 普通特性可切换' });
+        const nextSlot: '0' | '1' = targetMon.ability === a0 ? '1' : '0';
+        targetMon.ability = nextSlot === '1' ? a1 : a0;
+        targetMon.abilitySlot = nextSlot;
       } else {
         const aH = sp.abilities['H'];
+        const a0 = sp.abilities['0'];
         if (!aH) return reply.code(400).send({ error: '该宝可梦没有隐藏特性（梦特）' });
-        if (targetMon.ability === aH) return reply.code(400).send({ error: '该宝可梦已拥有隐藏特性' });
-        targetMon.ability = aH;
+        if (targetMon.ability === aH) {
+          if (!a0 || a0 === aH) return reply.code(400).send({ error: '该宝可梦没有可切换的普通特性' });
+          targetMon.ability = a0;
+          targetMon.abilitySlot = '0';
+        } else {
+          targetMon.ability = aH;
+          targetMon.abilitySlot = 'H';
+        }
       }
     } else {
       if (targetMon.currentHp <= 0) return reply.code(400).send({ error: '濒死宝可梦请先使用活力碎片' });
@@ -8442,6 +8571,8 @@ app.post<{ Params: { profileId: string }; Body: ReorderPartyRequest }>(
 
     const { fromIndex, toIndex } = req.body ?? {};
     if (
+      !Number.isInteger(fromIndex) ||
+      !Number.isInteger(toIndex) ||
       fromIndex < 0 ||
       toIndex < 0 ||
       fromIndex >= run.party.length ||
@@ -8582,7 +8713,8 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
     }
 
     const wasNincada = targetMon.speciesId === 'nincada';
-    const preEvoSnapshot = wasNincada ? structuredClone(targetMon) : null;
+    const speciesClauseActive = Boolean(run.activeCurses?.includes('curse_species_clause'));
+    const preEvoSnapshot = wasNincada || speciesClauseActive ? structuredClone(targetMon) : null;
     const evolved = evolveRogueMon(
       targetMon,
       targetSpeciesId,
@@ -8596,12 +8728,23 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
           : '当前宝可梦尚未满足进化条件或目标形态无效',
       });
     }
+    if (
+      speciesClauseActive &&
+      preEvoSnapshot &&
+      run.party.some((m) => m.uid !== targetMon.uid && m.currentHp > 0 && m.speciesId === targetMon.speciesId)
+    ) {
+      const dupZh = getSpeciesZh(targetMon.speciesId, targetMon.name);
+      Object.assign(targetMon, preEvoSnapshot);
+      return reply.code(400).send({ error: `【同种限制】队伍中已存在 ${dupZh}，无法重复进化为同类` });
+    }
 
     // Authentic GBA Nincada -> Ninjask auto-clones 1-HP Shedinja into an empty party slot
     let clonedShedinja: RogueMonInstance | null = null;
     if (wasNincada && targetMon.speciesId === 'ninjask' && preEvoSnapshot) {
       const maxParty = getMaxPartySize(run.activeCurses);
-      if (run.party.length < maxParty) {
+      const shedinjaBlockedByClause =
+        speciesClauseActive && run.party.some((m) => m.currentHp > 0 && m.speciesId === 'shedinja');
+      if (run.party.length < maxParty && !shedinjaBlockedByClause) {
         const shedinja = createShedinjaClone(preEvoSnapshot);
         if (shedinja) {
           run.party.push(shedinja);
@@ -8622,6 +8765,13 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
 
     // Register evolved species & cloned Shedinja into Pokédex (and push Shedinja to Safari Wild Pool!)
     const profile = store.get(req.params.profileId);
+    if (
+      profile?.unlockedGmaxSpeciesIds?.includes(targetMon.speciesId) &&
+      GMAX_CAPABLE_SPECIES.has(targetMon.speciesId)
+    ) {
+      targetMon.gigantamax = true;
+    }
+    syncRunContractStats(run);
     if (profile) {
       if (!profile.safariSpeciesIds.includes(targetMon.speciesId)) {
         profile.safariSpeciesIds.unshift(targetMon.speciesId);
@@ -8636,7 +8786,7 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
     } else {
       store.saveRun(run);
     }
-    return { ok: true, run };
+    return { ok: true, run, ...(clonedShedinja ? { clonedShedinja: true } : {}) };
   }
 );
 
@@ -8792,15 +8942,14 @@ app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
     if (isVictoryLapLocked(run)) {
       return reply.code(400).send({ error: '冠军连战期间锁定阵容，无法使用培育屋电话' });
     }
-    const { nodeId, speciesId, replaceMonUid } = req.body ?? {};
+    const { nodeId, speciesId, monUid, replaceMonUid } = req.body ?? {};
     const restNode = run.nodes.find((n) => n.id === nodeId);
-    const selectableNow = getSelectableNodeIds(run);
     if (
       !restNode ||
       restNode.roomType !== 'RESTSTOP' ||
       (restNode.subType !== 'DAYCARE' && restNode.subType !== 'FULL') ||
       run.completedNodeIds.includes(restNode.id) ||
-      (!selectableNow.includes(restNode.id) && run.activeNodeId !== restNode.id)
+      run.activeNodeId !== restNode.id
     ) {
       return reply.code(400).send({ error: '培育屋无线电话仅可在当前培育/综合休息站内使用' });
     }
@@ -8830,7 +8979,7 @@ app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
     }
 
     const maxParty = getMaxPartySize(run.activeCurses);
-    const savedSafari = profile.safariMons?.find((s) => s.speciesId === speciesId);
+    const savedSafari = resolvePcMonByUidOrSpecies(profile, { uid: monUid, speciesId });
     const summoned = createRogueMon({
       speciesId,
       level: Math.max(5, run.levelCap - 5),
@@ -8843,7 +8992,7 @@ app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
       summoned.ability = savedSafari.uniqueMeta?.exoticAbility || savedSafari.ability;
       summoned.pokeball = savedSafari.pokeball;
       if (savedSafari.uniqueMeta) {
-        summoned.uniqueMeta = structuredClone(savedSafari.uniqueMeta);
+        summoned.uniqueMeta = sanitizeUniqueMeta(savedSafari.uniqueMeta);
       }
       if (savedSafari.customMoveIds && savedSafari.customMoveIds.length > 0) {
         const customSlots = savedSafari.customMoveIds
@@ -8853,10 +9002,13 @@ app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
       }
       applySavedMovePpUps(summoned.moves, savedSafari.movePpUps);
     }
+    syncHeldItemFormOnMon(summoned);
     if (profile.unlockedGmaxSpeciesIds?.includes(summoned.speciesId) && GMAX_CAPABLE_SPECIES.has(summoned.speciesId)) {
       summoned.gigantamax = true;
     }
-    applyLabIvGuarantee(summoned, profile.hubUpgrades);
+    if (!savedSafari) {
+      applyLabIvGuarantee(summoned, profile.hubUpgrades);
+    }
     const spDex = getDexSpeciesById(summoned.speciesId);
     if (spDex) {
       summoned.maxHp = calcMaxHp(spDex.baseStats.hp, summoned.ivs.hp, summoned.evs.hp, summoned.level);
@@ -8939,16 +9091,14 @@ app.post<{ Params: { profileId: string }; Body: { nodeId?: string; monUid: strin
     if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
     if (isVictoryLapLocked(run)) return reply.code(400).send({ error: '冠军连战期间锁定阵容，禁止使用招式教学' });
     const { nodeId, monUid, moveId, replaceSlotIndex } = req.body ?? {};
-    const selectableNow = getSelectableNodeIds(run);
     const restNode = nodeId
       ? run.nodes.find((n) => n.id === nodeId)
-      : run.nodes.find((n) => n.id === run.activeNodeId && n.roomType === 'RESTSTOP') ??
-        run.nodes.find((n) => selectableNow.includes(n.id) && n.roomType === 'RESTSTOP');
+      : run.nodes.find((n) => n.id === run.activeNodeId && n.roomType === 'RESTSTOP');
     if (
       !restNode ||
       restNode.roomType !== 'RESTSTOP' ||
       run.completedNodeIds.includes(restNode.id) ||
-      (!selectableNow.includes(restNode.id) && run.activeNodeId !== restNode.id) ||
+      run.activeNodeId !== restNode.id ||
       (restNode.subType !== 'BATTLE' && restNode.subType !== 'FULL')
     ) {
       return reply.code(400).send({ error: '蛋招/特殊教学师仅出现在备战/综合休息站' });
@@ -9018,13 +9168,12 @@ app.post<{
   if (isVictoryLapLocked(run)) return reply.code(400).send({ error: '冠军连战期间禁止使用道具快递' });
   const { nodeId, category, itemKey } = req.body ?? {};
   const node = run.nodes.find((n) => n.id === nodeId);
-  const selectableNow = getSelectableNodeIds(run);
   if (
     !node ||
     node.roomType !== 'RESTSTOP' ||
     (node.subType !== 'DAYCARE' && node.subType !== 'FULL') ||
     run.completedNodeIds.includes(node.id) ||
-    (!selectableNow.includes(node.id) && run.activeNodeId !== node.id)
+    run.activeNodeId !== node.id
   ) {
     return reply.code(400).send({ error: '道具快递员仅可在当前未完成的培育/综合休息站使用' });
   }
@@ -9055,6 +9204,17 @@ app.post<{
     }
     const def = RESTSTOP_SHOP_ITEMS.find((i) => i.category === 'heal' && i.itemKey === itemKey);
     if (!def) return reply.code(400).send({ error: '未知的药品' });
+    if (BATTLE_ENHANCER_KEYS.has(itemKey)) {
+      if (def.price > 2000 && run.stage < 3) {
+        return reply.code(400).send({ error: '高阶特性/增强道具需在第 4 关后才可通过快递订购' });
+      }
+    } else {
+      const maxHealPrice = 300 + run.stage * 400;
+      const isForceRevive = itemKey === 'revive' && !releaseOnFaint;
+      if (!isForceRevive && def.id !== 'heal_potion' && def.price > maxHealPrice) {
+        return reply.code(400).send({ error: '当前阶段暂不支持订购该高阶药品' });
+      }
+    }
     nameZh = def.nameZh;
     basePrice = def.price;
     quantity = 2;
@@ -9079,8 +9239,8 @@ app.post<{
     nameZh = `${meta.nameZh} [TM]`;
     basePrice = meta.price;
   } else if (category === 'evo_item') {
-    const meta = getEvoItemMeta(itemKey);
-    if (!meta) return reply.code(400).send({ error: '未知的进化道具' });
+    const meta = EVO_ITEMS_CATALOG.find((e) => e.id === itemKey);
+    if (!meta) return reply.code(400).send({ error: '该进化道具不支持通过快递订购' });
     nameZh = meta.nameZh;
     basePrice = meta.price;
   } else {

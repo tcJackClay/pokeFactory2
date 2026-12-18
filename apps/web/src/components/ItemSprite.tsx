@@ -31,7 +31,7 @@ function resolveLocalItemUrl(itemKey: string): string | null {
     compact === 'megaring' ||
     compact === 'redorb' ||
     compact === 'blueorb' ||
-    (/ite[xy]?$/.test(compact) && compact !== 'eviolite' && compact !== 'meteorite')
+    (/ite[xy]?$/.test(compact) && compact !== 'eviolite' && compact !== 'meteorite' && compact !== 'blackaugurite')
   ) {
     return withBase('/items/mega-stone.png');
   }
@@ -47,7 +47,11 @@ function resolveLocalItemUrl(itemKey: string): string | null {
     compact === 'revealglass' ||
     compact === 'prisonbottle' ||
     compact === 'meteorite' ||
-    compact === 'oricorionectar'
+    compact === 'oricorionectar' ||
+    compact === 'necrozmafuser' ||
+    compact === 'dnasplicers' ||
+    compact === 'zygardecube' ||
+    compact === 'reinsofunity'
   ) {
     return withBase('/items/tera-orb.png');
   }

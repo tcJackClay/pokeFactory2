@@ -44,8 +44,9 @@ export function TownBakeryPanel({
 
   const pcMons = profile.safariMons ?? [];
   const defaultMonUid =
-    pcMons.find((m) => m.speciesId === profile.preferredStarterSpeciesId)?.uid ??
-    pcMons[0]?.uid ??
+    (profile.preferredStarterUid && pcMons.find((m) => m.uid === profile.preferredStarterUid)?.uid) ||
+    pcMons.find((m) => m.speciesId === profile.preferredStarterSpeciesId)?.uid ||
+    pcMons[0]?.uid ||
     '';
   const [selectedUid, setSelectedUid] = useState<string>(defaultMonUid);
   const [showAllMints, setShowAllMints] = useState(false);
@@ -70,7 +71,7 @@ export function TownBakeryPanel({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, stat, treatId }),
       });
-      const data = (await res.json()) as { ok?: boolean; profile?: PlayerProfile; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
         setNotice({ text: data.error || '烘焙失败', tone: 'error' });
         return;
@@ -85,6 +86,8 @@ export function TownBakeryPanel({
         } IV！`,
         tone: 'success',
       });
+    } catch {
+      setNotice({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -100,7 +103,7 @@ export function TownBakeryPanel({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ quantity: 3 }),
       });
-      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
         setNotice({ text: data.error || '购买失败', tone: 'error' });
         return;
@@ -108,6 +111,8 @@ export function TownBakeryPanel({
       battleAudio.playHeal();
       onProfileUpdated(data.profile);
       setNotice({ text: '已购入 3 颗培育树果入仓！', tone: 'success' });
+    } catch {
+      setNotice({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -117,13 +122,14 @@ export function TownBakeryPanel({
     if (busy || !activeMon) return;
     setBusy(true);
     setNotice(null);
+    const wasHidden = Boolean(hiddenAbility && activeMon.ability === hiddenAbility);
     try {
       const res = await apiFetch(`/api/profile/${profile.id}/town/cultivate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, action, nature }),
       });
-      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
         setNotice({ text: data.error || '培养失败', tone: 'error' });
         return;
@@ -135,10 +141,14 @@ export function TownBakeryPanel({
           action === 'mint' && nature
             ? `已修改性格为「${getNatureZh(nature)}」`
             : action === 'patch'
-              ? '已觉醒隐藏特性（梦特）！'
+              ? wasHidden
+                ? '已切回普通特性！'
+                : '已觉醒隐藏特性（梦特）！'
               : '已切换普通特性！',
         tone: 'success',
       });
+    } catch {
+      setNotice({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -154,7 +164,7 @@ export function TownBakeryPanel({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ amount }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         profile?: PlayerProfile;
         exchanged?: number;
         goldGain?: number;
@@ -167,6 +177,8 @@ export function TownBakeryPanel({
       battleAudio.playCaptureSuccess();
       onProfileUpdated(data.profile);
       setNotice({ text: `已兑换 ◈${data.exchanged} → +₽${data.goldGain?.toLocaleString()}`, tone: 'success' });
+    } catch {
+      setNotice({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -185,7 +197,7 @@ export function TownBakeryPanel({
           quantity: 1,
         }),
       });
-      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
         setNotice({ text: data.error || '购入失败', tone: 'error' });
         return;
@@ -199,6 +211,8 @@ export function TownBakeryPanel({
             : '已购入小硬币盒（每局出发自动 +₽1,000）',
         tone: 'success',
       });
+    } catch {
+      setNotice({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -207,12 +221,25 @@ export function TownBakeryPanel({
   const smallCases = profile.hubBag?.coinCases?.small ?? 0;
   const largeCases = profile.hubBag?.coinCases?.large ?? 0;
 
-  const regulars = activeDex
-    ? ([activeDex.abilities?.['0'], activeDex.abilities?.['1']].filter(Boolean) as string[])
-    : [];
-  const hasAltRegular = activeMon ? regulars.some((ab) => ab !== activeMon.ability) : false;
+  const hasLockedUniqueAbility = Boolean(activeMon?.uniqueMeta?.exoticAbility);
+  const ability0 = activeDex?.abilities?.['0'];
+  const ability1 = activeDex?.abilities?.['1'];
   const hiddenAbility = activeDex?.abilities?.['H'];
-  const canPatch = Boolean(activeMon && hiddenAbility && activeMon.ability !== hiddenAbility);
+  const hasAltRegular = Boolean(
+    activeMon &&
+      !hasLockedUniqueAbility &&
+      (!hiddenAbility || activeMon.ability !== hiddenAbility) &&
+      ability0 &&
+      ability1 &&
+      ability0 !== ability1
+  );
+  const canPatch = Boolean(
+    activeMon &&
+      !hasLockedUniqueAbility &&
+      hiddenAbility &&
+      (activeMon.ability !== hiddenAbility || (ability0 && ability0 !== hiddenAbility))
+  );
+  const isCurrentlyHidden = Boolean(activeMon && hiddenAbility && activeMon.ability === hiddenAbility);
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -385,8 +412,13 @@ export function TownBakeryPanel({
           </div>
 
           <div className="flex items-center justify-between gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
-            <span className="truncate text-[11px] font-black text-[var(--wf-ink-muted)]">
-              特性：{getAbilityZh(activeMon.ability)}
+            <span className="inline-flex min-w-0 items-center gap-1 truncate text-[11px] font-black text-[var(--wf-ink-muted)]">
+              <span className="truncate">特性：{getAbilityZh(activeMon.ability)}</span>
+              {hasLockedUniqueAbility && (
+                <span className="shrink-0 rounded bg-amber-500/15 px-1 text-[9px] font-black text-[#b45309] dark:text-[#fbbf24]">
+                  ✦已锁
+                </span>
+              )}
             </span>
             <div className="flex shrink-0 items-center gap-1">
               <button
@@ -411,7 +443,7 @@ export function TownBakeryPanel({
                     : 'wf-btn-slate'
                 }`}
               >
-                梦特 ₽{TOWN_ABILITY_PATCH_PRICE}
+                {isCurrentlyHidden ? '切普特' : '梦特'} ₽{TOWN_ABILITY_PATCH_PRICE}
               </button>
             </div>
           </div>

@@ -132,9 +132,57 @@ export function isSimBattleSpecies(speciesIdOrName: string): boolean {
   return true;
 }
 
+const ARCEUS_PLATE_FORM_MAP: Record<string, string> = {
+  flameplate: 'arceusfire',
+  splashplate: 'arceuswater',
+  zapplate: 'arceuselectric',
+  meadowplate: 'arceusgrass',
+  icicleplate: 'arceusice',
+  fistplate: 'arceusfighting',
+  toxicplate: 'arceuspoison',
+  earthplate: 'arceusground',
+  skyplate: 'arceusflying',
+  mindplate: 'arceuspsychic',
+  insectplate: 'arceusbug',
+  stoneplate: 'arceusrock',
+  spookyplate: 'arceusghost',
+  dracoplate: 'arceusdragon',
+  dreadplate: 'arceusdark',
+  ironplate: 'arceussteel',
+  pixieplate: 'arceusfairy',
+};
+
+const SILVALLY_MEMORY_FORM_MAP: Record<string, string> = {
+  firememory: 'silvallyfire',
+  watermemory: 'silvallywater',
+  electricmemory: 'silvallyelectric',
+  grassmemory: 'silvallygrass',
+  icememory: 'silvallyice',
+  fightingmemory: 'silvallyfighting',
+  poisonmemory: 'silvallypoison',
+  groundmemory: 'silvallyground',
+  flyingmemory: 'silvallyflying',
+  psychicmemory: 'silvallypsychic',
+  bugmemory: 'silvallybug',
+  rockmemory: 'silvallyrock',
+  ghostmemory: 'silvallyghost',
+  dragonmemory: 'silvallydragon',
+  darkmemory: 'silvallydark',
+  steelmemory: 'silvallysteel',
+  fairymemory: 'silvallyfairy',
+};
+
+const GENESECT_DRIVE_FORM_MAP: Record<string, string> = {
+  burndrive: 'genesectburn',
+  chilldrive: 'genesectchill',
+  dousedrive: 'genesectdouse',
+  shockdrive: 'genesectshock',
+};
+
 /**
  * Maps held-item form-change species to their authentic out-of-battle Showdown species ID
- * (Giratina-Origin, Dialga-Origin, Palkia-Origin, Ogerpon Masks; note Zacian/Zamazenta Crowned
+ * (Giratina-Origin, Dialga-Origin, Palkia-Origin, Ogerpon Masks, Arceus 17 Plates,
+ * Silvally 17 Memories, Genesect 4 Drives; note Zacian/Zamazenta Crowned
  * are native Gen 9 battleOnly switch-in transforms when holding Rusted Sword/Shield).
  */
 export function resolveHeldItemFormSpecies(speciesId: string, item?: string): string {
@@ -160,12 +208,21 @@ export function resolveHeldItemFormSpecies(speciesId: string, item?: string): st
     if (it === 'cornerstonemask') return 'ogerponcornerstone';
     return 'ogerpon';
   }
+  if (sp === 'arceus' || sp.startsWith('arceus')) {
+    return ARCEUS_PLATE_FORM_MAP[it] ?? 'arceus';
+  }
+  if (sp === 'silvally' || sp.startsWith('silvally')) {
+    return SILVALLY_MEMORY_FORM_MAP[it] ?? 'silvally';
+  }
+  if (sp === 'genesect' || sp.startsWith('genesect')) {
+    return GENESECT_DRIVE_FORM_MAP[it] ?? 'genesect';
+  }
   return sp;
 }
 
 /**
  * Synchronizes a RogueMonInstance's species/types/ability/teraType when equipping or unequipping
- * a form-changing held item (Rusted Sword/Shield, Creation Orbs/Crystals, Ogerpon Masks).
+ * a form-changing held item (Creation Orbs/Crystals, Ogerpon Masks, Arceus Plates, Silvally Memories, Genesect Drives).
  */
 export function syncHeldItemFormOnMon(mon: RogueMonInstance): boolean {
   const nextId = resolveHeldItemFormSpecies(mon.speciesId, mon.item);
@@ -179,7 +236,7 @@ export function syncHeldItemFormOnMon(mon: RogueMonInstance): boolean {
   mon.dexNum = target.num;
   mon.name = target.name;
   mon.types = [...target.types];
-  mon.ability = target.abilities[0] || mon.ability;
+  mon.ability = mon.uniqueMeta?.exoticAbility || target.abilities[0] || mon.ability;
   mon.abilitySlot = '0';
   mon.maxHp = newMaxHp;
   if (mon.currentHp > 0) {

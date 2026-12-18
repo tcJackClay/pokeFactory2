@@ -6,6 +6,7 @@ import {
   BREEDER_EGG_RARE_PRICE,
   buildHubMartCatalog,
   EVO_ITEMS_CATALOG,
+  getEvoItemMeta,
   getHeldItemZh,
   getUniqueLabMaxLocked,
   getUniqueLabSlotCount,
@@ -45,7 +46,7 @@ interface LegalDojoMove {
   category: 'Physical' | 'Special' | 'Status';
   power: number;
   price?: number;
-  source: 'owned_tm' | 'level' | 'tm' | 'egg' | 'tutor';
+  source: 'unique' | 'owned_tm' | 'level' | 'tm' | 'egg' | 'tutor';
   requiresDojo?: boolean;
 }
 
@@ -65,29 +66,35 @@ export function TownMoveDojoPanel({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
   const [legalMoves, setLegalMoves] = useState<LegalDojoMove[]>([]);
+  const [serverCurrentMoveIds, setServerCurrentMoveIds] = useState<string[] | null>(null);
   const [loadingMoves, setLoadingMoves] = useState(false);
 
   const activeMon = pcMons.find((m) => m.uid === selectedUid) ?? pcMons[0];
 
   const currentMoveIds = useMemo(() => {
+    if (serverCurrentMoveIds && serverCurrentMoveIds.length > 0) return serverCurrentMoveIds;
     if (!activeMon) return [] as string[];
     return activeMon.customMoveIds && activeMon.customMoveIds.length > 0
       ? activeMon.customMoveIds
       : createRogueMon({ speciesId: activeMon.speciesId, level: 10 }).moves.map((m) => m.id);
-  }, [activeMon]);
+  }, [activeMon, serverCurrentMoveIds]);
 
   useEffect(() => {
     if (!activeMon) {
       setLegalMoves([]);
+      setServerCurrentMoveIds(null);
       return;
     }
     let alive = true;
     setLoadingMoves(true);
+    setServerCurrentMoveIds(null);
     apiFetch(`/api/profile/${profile.id}/town/dojo-moves/${activeMon.uid}`)
       .then((r) => r.json())
-      .then((data: { moves?: LegalDojoMove[] }) => {
-        if (alive && Array.isArray(data.moves)) {
-          setLegalMoves(data.moves);
+      .then((data: { moves?: LegalDojoMove[]; currentMoves?: Array<{ id: string }> }) => {
+        if (!alive) return;
+        if (Array.isArray(data.moves)) setLegalMoves(data.moves);
+        if (Array.isArray(data.currentMoves)) {
+          setServerCurrentMoveIds(data.currentMoves.map((m) => m.id));
         }
       })
       .catch(() => {
@@ -99,7 +106,13 @@ export function TownMoveDojoPanel({
     return () => {
       alive = false;
     };
-  }, [profile.id, activeMon?.uid, profile.hubUpgrades?.length]);
+  }, [
+    profile.id,
+    activeMon?.uid,
+    activeMon?.speciesId,
+    profile.hubUpgrades?.length,
+    profile.hubBag?.tms?.length,
+  ]);
 
   const learnableList = useMemo(() => {
     const curSet = new Set(currentMoveIds);
@@ -116,14 +129,23 @@ export function TownMoveDojoPanel({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, moveId, slotIndex: slotIdx }),
       });
-      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        profile?: PlayerProfile;
+        currentMoves?: Array<{ id: string }>;
+        error?: string;
+      };
       if (!res.ok || !data.profile) {
         setNotice({ text: data.error || '教学失败', tone: 'error' });
         return;
       }
       battleAudio.playHeal();
       onProfileUpdated(data.profile);
+      if (Array.isArray(data.currentMoves)) {
+        setServerCurrentMoveIds(data.currentMoves.map((m) => m.id));
+      }
       setNotice({ text: `已定制起手招式「${getMoveZh(moveId, moveId)}」（下次出发直接生效）`, tone: 'success' });
+    } catch {
+      setNotice({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -139,7 +161,7 @@ export function TownMoveDojoPanel({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         profile?: PlayerProfile;
         awardedBall?: { nameZh: string };
         error?: string;
@@ -154,6 +176,8 @@ export function TownMoveDojoPanel({
         text: `球哥赠予「${data.awardedBall?.nameZh ?? '精灵球'} ×1」（已入局外背包，每局自动携带！）`,
         tone: 'success',
       });
+    } catch {
+      setNotice({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -245,7 +269,9 @@ export function TownMoveDojoPanel({
             const mvPrice = mv.price ?? TOWN_DOJO_MOVE_PRICE;
             const isFree = mvPrice === 0;
             const badgeText =
-              mv.source === 'owned_tm'
+              mv.source === 'unique'
+                ? '✦独特'
+                : mv.source === 'owned_tm'
                 ? '永久TM'
                 : mv.source === 'egg'
                   ? '蛋招'
@@ -365,7 +391,7 @@ export function TownPreRunSuppliesPanel({
     (smallCases > 0 ? 1 : 0) +
     (largeCases > 0 ? 1 : 0);
 
-  const handleBuy = async (entryId: string, qty: number) => {
+  const handleBuy = async (entryId: string, qty: number, itemKey?: string) => {
     if (busy) return;
     setBusy(true);
     setNotice(null);
@@ -375,7 +401,7 @@ export function TownPreRunSuppliesPanel({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ entryId, quantity: qty }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         profile?: PlayerProfile;
         boughtQty?: number;
         error?: string;
@@ -386,7 +412,16 @@ export function TownPreRunSuppliesPanel({
       }
       battleAudio.playCaptureSuccess();
       onProfileUpdated(data.profile);
-      setNotice({ text: `已存入局外背包 ×${data.boughtQty ?? qty}（局后无损恢复）`, tone: 'success' });
+      const count = data.boughtQty ?? qty;
+      setNotice({
+        text:
+          itemKey === 'pp-up'
+            ? `已购入 PP 提升剂 ×${count}（可在搭档培养「配招」中消耗，永久提升招式最大 PP）`
+            : `已存入局外背包 ×${count}（局后无损恢复）`,
+        tone: 'success',
+      });
+    } catch {
+      setNotice({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -506,6 +541,7 @@ export function TownPreRunSuppliesPanel({
                 item.category === 'evo_item' ||
                 item.itemKey === 'ability-capsule' ||
                 item.itemKey === 'ability-patch';
+              const isHubConsumable = item.itemKey === 'pp-up';
               return (
                 <div key={item.id} className="flex items-center justify-between gap-2 py-1.5">
                   <div className="flex min-w-0 items-center gap-2">
@@ -519,6 +555,11 @@ export function TownPreRunSuppliesPanel({
                         {inRunOnly && (
                           <span className="shrink-0 rounded bg-[#0284c7]/12 px-1 text-[9px] font-black text-[#0284c7]">
                             局内用
+                          </span>
+                        )}
+                        {isHubConsumable && (
+                          <span className="shrink-0 rounded bg-[#ff9421]/15 px-1 text-[9px] font-black text-[#e0760c]">
+                            局外消耗
                           </span>
                         )}
                         {item.ownedQty > 0 && (
@@ -545,7 +586,7 @@ export function TownPreRunSuppliesPanel({
                     <button
                       type="button"
                       disabled={!canBuy || busy}
-                      onClick={() => handleBuy(item.id, effectiveQty)}
+                      onClick={() => handleBuy(item.id, effectiveQty, item.itemKey)}
                       className={`wf-btn h-7 shrink-0 !rounded-lg px-2 text-[10.5px] ${
                         canBuy ? 'wf-btn-gold' : 'wf-btn-slate'
                       }`}
@@ -682,7 +723,7 @@ export function TownPreRunSuppliesPanel({
                     {bagEvos.map(([k, qty]) => (
                       <span key={k} className="inline-flex items-center gap-1">
                         <ItemSprite itemKey={k} className="h-4 w-4" />
-                        <span>{HUB_BAG_EVO_NAMES[k] ?? k}</span>
+                        <span>{getEvoItemMeta(k)?.nameZh ?? HUB_BAG_EVO_NAMES[k] ?? k}</span>
                         <span className="font-pixel-num text-[#14998c]">×{qty}</span>
                       </span>
                     ))}
@@ -781,7 +822,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, stat }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         profile?: PlayerProfile;
         boostedStat?: keyof StatBlock;
         error?: string;
@@ -794,6 +835,8 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
       onProfileUpdated(data.profile);
       const sLabel = data.boostedStat ? getStatLabelZh(data.boostedStat) : '';
       setNotice({ text: `${getSpeciesZh(activeMon.speciesId, activeMon.name)} ${sLabel} +2 IV！`, tone: 'success' });
+    } catch {
+      setNotice({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -809,7 +852,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ speciesId }),
       });
-      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
         setNotice({ text: data.error || '委托失败', tone: 'error' });
         return;
@@ -817,6 +860,8 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
       battleAudio.playCaptureSuccess();
       onProfileUpdated(data.profile);
       setNotice({ text: '已委托寻蛋，在冒险中击败 3 位道馆主后即可孵化 3V！', tone: 'success' });
+    } catch {
+      setNotice({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -832,7 +877,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         profile?: PlayerProfile;
         hatchedMon?: { speciesId: string; name: string; shiny?: boolean };
         error?: string;
@@ -850,6 +895,8 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
           : '孵化成功，已入电脑！',
         tone: 'success',
       });
+    } catch {
+      setNotice({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -1070,7 +1117,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ offerId: offer.id }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         profile?: PlayerProfile;
         offers?: DynamicUniqueOffer[];
         action?: 'locked' | 'unlocked';
@@ -1091,6 +1138,8 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
             : '已解除锁定',
         tone: 'success',
       });
+    } catch {
+      setNotice({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -1106,7 +1155,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         profile?: PlayerProfile;
         offers?: DynamicUniqueOffer[];
         collectedExoticIds?: string[];
@@ -1123,6 +1172,8 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
       if (data.collectedShinyExoticIds) setCollectedShinyExoticIds(data.collectedShinyExoticIds);
       onProfileUpdated(data.profile);
       setNotice({ text: '已刷新未锁定槽位', tone: 'success' });
+    } catch {
+      setNotice({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
       setBusy(false);
     }

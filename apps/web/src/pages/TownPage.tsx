@@ -180,9 +180,11 @@ export function TownPage({
     cardStartBonus +
     getHubStartMoneyBonus(profile?.townDistricts, profile?.hubUpgrades, profile?.hubBag?.coinCases);
   const [cultivateSheetTab, setCultivateSheetTab] = useState<CultivationTab | null>(null);
+  const pcMons = profile?.safariMons ?? [];
   const defaultCultivateUid =
-    profile?.safariMons?.find((m) => m.speciesId === profile.preferredStarterSpeciesId)?.uid ??
-    profile?.safariMons?.[0]?.uid ??
+    (profile?.preferredStarterUid && pcMons.find((m) => m.uid === profile.preferredStarterUid)?.uid) ||
+    pcMons.find((m) => m.speciesId === profile?.preferredStarterSpeciesId)?.uid ||
+    pcMons[0]?.uid ||
     '';
 
   const ownedChoices = useMemo(() => {
@@ -202,14 +204,37 @@ export function TownPage({
   const preferredStarter = profile?.preferredStarterSpeciesId ?? ownedChoices[0]?.id ?? '';
   const preferredPartner = profile?.preferredDaycarePartnerId ?? '';
 
-  const starterMonInfo = useMemo(
-    () => ownedChoices.find((c) => c.id === preferredStarter) ?? null,
-    [ownedChoices, preferredStarter]
-  );
-  const partnerMonInfo = useMemo(
-    () => ownedChoices.find((c) => c.id === preferredPartner) ?? null,
-    [ownedChoices, preferredPartner]
-  );
+  const starterMonInfo = useMemo(() => {
+    const rec =
+      (profile?.preferredStarterUid && pcMons.find((m) => m.uid === profile.preferredStarterUid)) ||
+      pcMons.find((m) => m.speciesId === preferredStarter);
+    if (rec) {
+      const dex = getDexSpeciesById(rec.speciesId);
+      return {
+        id: rec.speciesId,
+        dexNum: dex?.num ?? rec.dexNum ?? 0,
+        zhName: rec.uniqueMeta?.titleZh || getSpeciesZh(rec.speciesId, dex?.name ?? rec.name ?? rec.speciesId),
+        shiny: Boolean(rec.shiny),
+      };
+    }
+    return ownedChoices.find((c) => c.id === preferredStarter) ?? null;
+  }, [pcMons, ownedChoices, preferredStarter, profile?.preferredStarterUid]);
+  const partnerMonInfo = useMemo(() => {
+    const rec =
+      (profile?.preferredDaycarePartnerUid &&
+        pcMons.find((m) => m.uid === profile.preferredDaycarePartnerUid)) ||
+      (preferredPartner ? pcMons.find((m) => m.speciesId === preferredPartner) : undefined);
+    if (rec) {
+      const dex = getDexSpeciesById(rec.speciesId);
+      return {
+        id: rec.speciesId,
+        dexNum: dex?.num ?? rec.dexNum ?? 0,
+        zhName: rec.uniqueMeta?.titleZh || getSpeciesZh(rec.speciesId, dex?.name ?? rec.name ?? rec.speciesId),
+        shiny: Boolean(rec.shiny),
+      };
+    }
+    return ownedChoices.find((c) => c.id === preferredPartner) ?? null;
+  }, [pcMons, ownedChoices, preferredPartner, profile?.preferredDaycarePartnerUid]);
   const shinyOwnedCount = useMemo(
     () => ownedChoices.filter((c) => c.shiny).length,
     [ownedChoices]
@@ -395,6 +420,7 @@ export function TownPage({
     profile ?? (await ensureProfile());
 
   const handleConstructDistrict = async (districtId: TownDistrictId) => {
+    if (busyKey) return;
     const p = await withProfile();
     if (!p) return;
     setBusyKey(`district:${districtId}`);
@@ -405,7 +431,7 @@ export function TownPage({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ districtId }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         profile?: PlayerProfile;
         error?: string;
@@ -417,12 +443,15 @@ export function TownPage({
       battleAudio.playCaptureSuccess();
       onProfileUpdated(data.profile);
       setExpandedDistrictId(districtId);
+    } catch {
+      setErrorMsg('网络异常，建造失败');
     } finally {
       setBusyKey(null);
     }
   };
 
   const handleBuildUpgrade = async (upgradeId: HubUpgradeId) => {
+    if (busyKey) return;
     const p = await withProfile();
     if (!p) return;
     setBusyKey(`upgrade:${upgradeId}`);
@@ -433,7 +462,7 @@ export function TownPage({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ upgradeId }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         profile?: PlayerProfile;
         error?: string;
@@ -444,12 +473,15 @@ export function TownPage({
       }
       battleAudio.playCaptureSuccess();
       onProfileUpdated(data.profile);
+    } catch {
+      setErrorMsg('网络异常，升级失败');
     } finally {
       setBusyKey(null);
     }
   };
 
   const handleHarvestBerries = async () => {
+    if (busyKey) return;
     const p = await withProfile();
     if (!p) return;
     setBusyKey('berry:harvest');
@@ -460,7 +492,7 @@ export function TownPage({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         harvested?: number;
         profile?: PlayerProfile;
@@ -472,6 +504,8 @@ export function TownPage({
       }
       battleAudio.playCaptureSuccess();
       onProfileUpdated(data.profile);
+    } catch {
+      setErrorMsg('网络异常，采摘失败');
     } finally {
       setBusyKey(null);
     }

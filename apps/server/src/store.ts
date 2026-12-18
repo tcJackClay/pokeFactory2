@@ -213,13 +213,34 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
       berryCalmedUids: [],
     },
     pendingPreRunSupplies: Array.isArray(p.pendingPreRunSupplies) ? p.pendingPreRunSupplies : [],
-    hubBag: p.hubBag ?? {
-      balls: {},
-      heals: {},
-      heldItems: {},
-      tms: [],
-      evoItems: {},
-      coinCases: { small: 0, large: 0 },
+    hubBag: {
+      balls:
+        p.hubBag?.balls && typeof p.hubBag.balls === 'object' && !Array.isArray(p.hubBag.balls)
+          ? p.hubBag.balls
+          : {},
+      heals:
+        p.hubBag?.heals && typeof p.hubBag.heals === 'object' && !Array.isArray(p.hubBag.heals)
+          ? p.hubBag.heals
+          : {},
+      heldItems:
+        p.hubBag?.heldItems && typeof p.hubBag.heldItems === 'object' && !Array.isArray(p.hubBag.heldItems)
+          ? p.hubBag.heldItems
+          : {},
+      tms: Array.isArray(p.hubBag?.tms) ? p.hubBag.tms : [],
+      evoItems:
+        p.hubBag?.evoItems && typeof p.hubBag.evoItems === 'object' && !Array.isArray(p.hubBag.evoItems)
+          ? p.hubBag.evoItems
+          : {},
+      coinCases: {
+        small:
+          typeof p.hubBag?.coinCases?.small === 'number' && Number.isFinite(p.hubBag.coinCases.small)
+            ? Math.max(0, Math.floor(p.hubBag.coinCases.small))
+            : 0,
+        large:
+          typeof p.hubBag?.coinCases?.large === 'number' && Number.isFinite(p.hubBag.coinCases.large)
+            ? Math.max(0, Math.floor(p.hubBag.coinCases.large))
+            : 0,
+      },
     },
     unlockedShopItems: Array.isArray(p.unlockedShopItems) ? p.unlockedShopItems : [],
     unlockedKeyItems: Array.isArray(p.unlockedKeyItems) ? p.unlockedKeyItems : [],

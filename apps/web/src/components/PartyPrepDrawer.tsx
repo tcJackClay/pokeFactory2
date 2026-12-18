@@ -20,6 +20,7 @@ import {
   getEvoItemMeta,
   getHeldItemMeta,
   getHeldItemZh,
+  getMaxPartySize,
   getProgressSyncTargetLevel,
   getRareCandyAllowance,
   getTmOrTrMeta,
@@ -137,7 +138,7 @@ interface PartyPrepDrawerProps {
   syncMode?: 'boss' | 'progress';
   bossNodeId?: string;
   onRunUpdated: (run: RunState) => void;
-  onUseFlask?: () => void;
+  onUseFlask?: () => Promise<{ ok: boolean; error?: string } | void> | void;
   flaskBusy?: boolean;
   onClose: () => void;
 }
@@ -165,6 +166,7 @@ export function PartyPrepDrawer({
   const [moveFilter, setMoveFilter] = useState<'all' | 'relearn' | 'tm' | 'tr'>('all');
   const [itemQuery, setItemQuery] = useState('');
   const [confirmRelease, setConfirmRelease] = useState(false);
+  const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
 
@@ -204,7 +206,7 @@ export function PartyPrepDrawer({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: selectedMon.uid }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         run?: RunState;
         returnedItem?: string | null;
         error?: string;
@@ -223,6 +225,8 @@ export function PartyPrepDrawer({
           ? `已放生 ${releasedName}，携带物已自动退回背包`
           : `已放生 ${releasedName}`
       );
+    } catch {
+      flash('err', '网络异常，请稍后重试');
     } finally {
       setBusy(false);
     }
@@ -241,7 +245,7 @@ export function PartyPrepDrawer({
           ...(monUid ? { monUid } : {}),
         }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         run?: RunState;
         targetLevel?: number;
         syncedCount?: number;
@@ -262,6 +266,8 @@ export function PartyPrepDrawer({
         'ok',
         `已免费同步至 Lv.${data.targetLevel ?? syncTargetLevel}${extras.length > 0 ? `（${extras.join(' · ')}）` : ''}`
       );
+    } catch {
+      flash('err', '网络异常，请稍后重试');
     } finally {
       setBusy(false);
     }
@@ -277,11 +283,15 @@ export function PartyPrepDrawer({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: selectedMon.uid, suppressed: nextSuppressed }),
       });
-      const data = (await res.json()) as { run?: RunState; error?: string };
-      if (res.ok && data.run) {
-        onRunUpdated(data.run);
-        flash('ok', nextSuppressed ? '已隐藏该宝可梦进化红点提示' : '已恢复进化红点提示');
+      const data = (await res.json().catch(() => ({}))) as { run?: RunState; error?: string };
+      if (!res.ok || !data.run) {
+        flash('err', data.error || '切换提醒状态失败');
+        return;
       }
+      onRunUpdated(data.run);
+      flash('ok', nextSuppressed ? '已隐藏该宝可梦进化红点提示' : '已恢复进化红点提示');
+    } catch {
+      flash('err', '网络异常，请稍后重试');
     } finally {
       setBusy(false);
     }
@@ -463,10 +473,11 @@ export function PartyPrepDrawer({
         (dualHeld && equippedNorm === dualHeld ? 1 : 0);
       const count = bagCount > 0 ? bagCount : hasWildcard ? bagEvos['evo-stone'] ?? 0 : 0;
       const meta = getEvoItemMeta(p.itemId);
+      const useWildcardFallback = bagCount <= 0 && hasWildcard;
       return {
         targetSpeciesId: p.targetSpeciesId,
-        itemId: p.itemId,
-        itemNameZh: meta?.nameZh ?? p.itemId,
+        itemId: useWildcardFallback ? 'evo-stone' : p.itemId,
+        itemNameZh: useWildcardFallback ? '通用进化石' : (meta?.nameZh ?? p.itemId),
         count,
         usable: count > 0,
       };
@@ -496,7 +507,11 @@ export function PartyPrepDrawer({
   const pendingMoveCount = selectedMon.pendingLearnMoves?.length ?? 0;
   const hasReadyEvo = levelEvoTargets.length > 0 || evoItemOptions.some((o) => o.usable);
 
-  const postRunAction = async (path: string, body: Record<string, unknown>, okText: string) => {
+  const postRunAction = async (
+    path: string,
+    body: Record<string, unknown>,
+    okText: string | ((data: { run?: RunState; clonedShedinja?: boolean; syncedToHub?: boolean }) => string)
+  ) => {
     if (busy) return false;
     setBusy(true);
     try {
@@ -505,14 +520,23 @@ export function PartyPrepDrawer({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      const data = (await res.json()) as { run?: RunState; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        run?: RunState;
+        clonedShedinja?: boolean;
+        syncedToHub?: boolean;
+        error?: string;
+      };
       if (!res.ok || !data.run) {
         flash('err', data.error || '操作失败');
         return false;
       }
       onRunUpdated(data.run);
-      if (okText) flash('ok', okText);
+      const finalOk = typeof okText === 'function' ? okText(data) : okText;
+      if (finalOk) flash('ok', finalOk);
       return true;
+    } catch {
+      flash('err', '网络异常，请稍后重试');
+      return false;
     } finally {
       setBusy(false);
     }
@@ -567,6 +591,7 @@ export function PartyPrepDrawer({
   };
 
   const handleMoveDelete = async (slotIndex: number) => {
+    setConfirmDeleteIdx(null);
     const ok = await postRunAction(
       'delete-move',
       { monUid: selectedMon.uid, slotIndex },
@@ -608,7 +633,8 @@ export function PartyPrepDrawer({
         targetSpeciesId,
         ...(evoItemId ? { useEvoStone: true, evoItemId } : {}),
       },
-      `✨ 进化为 ${getSpeciesZh(targetSpeciesId, targetSpeciesId)}！`
+      (data) =>
+        `✨ 进化为 ${getSpeciesZh(targetSpeciesId, targetSpeciesId)}！${data.clonedShedinja ? ' 附赠脱壳忍者入队！' : ''}`
     );
     if (ok) battleAudio.playCaptureSuccess();
   };
@@ -616,7 +642,7 @@ export function PartyPrepDrawer({
   const flaskCharges = run.flaskCharges ?? 3;
   const flaskMax = run.flaskMaxCharges ?? 3;
   const partyNeedsHeal = run.party.some(
-    (m) => m.currentHp < m.maxHp || Boolean(m.status) || m.moves.some((mv) => mv.pp < mv.maxPp)
+    (m) => m.currentHp > 0 && (m.currentHp < m.maxHp || Boolean(m.status) || m.moves.some((mv) => mv.pp < mv.maxPp))
   );
   const ownedFieldHeals = FIELD_HEAL_META.filter((h) => (run.bag.heals[h.id] ?? 0) > 0);
   const hasSlotTargetHeal = ownedFieldHeals.some(
@@ -624,12 +650,16 @@ export function PartyPrepDrawer({
   );
   const stMeta = selectedMon.currentHp > 0 && selectedMon.status ? STATUS_PILL[selectedMon.status] : undefined;
   const hasLockedUniqueAbility = Boolean(selectedMon.uniqueMeta?.exoticAbility);
-  const regulars = dex
-    ? ([dex.abilities?.['0'], dex.abilities?.['1']].filter(Boolean) as string[])
-    : [];
-  const hasAltRegular = !hasLockedUniqueAbility && regulars.some((ab) => ab !== selectedMon.ability);
+  const ability0 = dex?.abilities?.['0'];
+  const ability1 = dex?.abilities?.['1'];
   const hiddenAbility = dex?.abilities?.['H'];
-  const canPatch = !hasLockedUniqueAbility && Boolean(hiddenAbility && selectedMon.ability !== hiddenAbility);
+  const hasAltRegular =
+    !hasLockedUniqueAbility &&
+    (!hiddenAbility || selectedMon.ability !== hiddenAbility) &&
+    Boolean(ability0 && ability1 && ability0 !== ability1);
+  const canPatch =
+    !hasLockedUniqueAbility &&
+    Boolean(hiddenAbility && (selectedMon.ability !== hiddenAbility || (ability0 && ability0 !== hiddenAbility)));
 
   return (
     <WfModal
@@ -650,6 +680,7 @@ export function PartyPrepDrawer({
                 onClick={() => {
                   setSelectedUid(m.uid);
                   setConfirmRelease(false);
+                  setConfirmDeleteIdx(null);
                   setMsg(null);
                 }}
                 className={`relative flex shrink-0 items-center gap-1.5 rounded-xl border-2 px-2 py-1 transition ${
@@ -846,7 +877,7 @@ export function PartyPrepDrawer({
               { id: 'moves', label: '配招', badge: pendingMoveCount || undefined, activeTone: 'cyan' },
               { id: 'items', label: '携带', badge: heldBagTotal || undefined, activeTone: 'gold' },
               { id: 'heals', label: '药品', badge: ownedFieldHeals.length || undefined, activeTone: 'emerald' },
-              { id: 'stats', label: hasReadyEvo ? '培养!' : '培养', activeTone: 'gold' },
+              { id: 'stats', label: hasReadyEvo && !selectedMon.suppressEvoPrompt ? '培养!' : '培养', activeTone: 'gold' },
             ]}
           />
         </div>
@@ -883,12 +914,12 @@ export function PartyPrepDrawer({
                         <div className="truncate text-[11px] font-black">
                           {getMoveZh(mv.id, mv.name)}
                         </div>
-                        <div className="font-pixel-num whitespace-nowrap text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                        <div className="font-pixel-num truncate whitespace-nowrap text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
                           {getTypeZh(mv.type)}·{catShort}{mv.basePower > 0 ? mv.basePower : ''}·{mv.pp}/{mv.maxPp}
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-0.5">
-                        {idx > 0 && (
+                        {idx > 0 && confirmDeleteIdx !== idx && (
                           <button
                             type="button"
                             disabled={busy}
@@ -902,20 +933,33 @@ export function PartyPrepDrawer({
                             <ArrowUp className="h-3 w-3" />
                           </button>
                         )}
-                        {selectedMon.moves.length > 1 && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void handleMoveDelete(idx);
-                            }}
-                            className="flex h-5 w-5 items-center justify-center rounded text-[#be123c] hover:bg-rose-500/15"
-                            aria-label="遗忘"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        )}
+                        {selectedMon.moves.length > 1 &&
+                          (confirmDeleteIdx === idx ? (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleMoveDelete(idx);
+                              }}
+                              className="wf-keep-white rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-black text-white"
+                            >
+                              确认删
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setConfirmDeleteIdx(idx);
+                              }}
+                              className="flex h-5 w-5 items-center justify-center rounded text-[#be123c] hover:bg-rose-500/15"
+                              aria-label="遗忘"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          ))}
                       </div>
                     </div>
                   );
@@ -1173,12 +1217,21 @@ export function PartyPrepDrawer({
                 <button
                   type="button"
                   disabled={busy || flaskBusy || flaskCharges <= 0 || !partyNeedsHeal}
-                  onClick={onUseFlask}
+                  onClick={async () => {
+                    try {
+                      const res = await onUseFlask();
+                      if (res && !res.ok && res.error) {
+                        flash('err', res.error);
+                      }
+                    } catch {
+                      flash('err', '疗伤水壶使用失败');
+                    }
+                  }}
                   className="wf-btn wf-btn-cyan h-9 w-full justify-between px-3 text-xs"
                 >
                   <span className="flex items-center gap-1.5">
                     <Droplets className="h-4 w-4 shrink-0" />
-                    <span>疗伤水壶（全队满恢复）</span>
+                    <span>疗伤水壶（存活全队满恢复）</span>
                   </span>
                   <span className="font-pixel-num rounded-full bg-black/20 px-2 py-0.5 text-[11px] font-black">
                     {flaskCharges}/{flaskMax}
@@ -1225,6 +1278,10 @@ export function PartyPrepDrawer({
                     const fainted = selectedMon.currentHp <= 0;
                     const fullHp = selectedMon.currentHp >= selectedMon.maxHp;
                     const selMove = selectedMon.moves[selectedSlotIdx];
+                    const selMoveBaseMax = selMove
+                      ? (getMoveLearnPreview(selMove.id)?.maxPp ?? selMove.maxPp)
+                      : 0;
+                    const ppUpMaxed = !selMove || selMove.maxPp >= Math.floor(selMoveBaseMax * 1.6);
                     const candyAllowance =
                       h.id === 'rare-candy' ? getRareCandyAllowance(run, selectedMon.uid) : null;
                     const itemDisabled =
@@ -1237,6 +1294,7 @@ export function PartyPrepDrawer({
                       (h.id === 'full-heal' && !selectedMon.status) ||
                       ((h.id === 'ether' || h.id === 'max-ether') &&
                         (!selMove || selMove.pp >= selMove.maxPp)) ||
+                      (h.id === 'pp-up' && ppUpMaxed) ||
                       (h.id === 'max-elixir' && selectedMon.moves.every((m) => m.pp >= m.maxPp)) ||
                       (h.id === 'rare-candy' && !candyAllowance?.allowed) ||
                       (h.id === 'ability-capsule' && !hasAltRegular) ||
@@ -1245,11 +1303,15 @@ export function PartyPrepDrawer({
                     const hint =
                       h.id === 'rare-candy' && candyAllowance?.allowed && candyAllowance.wouldExceedHardCap
                         ? `可突破当前上限 Lv.${candyAllowance.hardCap}（同步等级仍封顶 Lv.${candyAllowance.hardCap}）`
-                        : h.id === 'ability-patch' && hiddenAbility
-                          ? `梦特：${getAbilityZh(hiddenAbility, hiddenAbility)}`
-                          : h.id === 'ability-capsule' && hasAltRegular
-                            ? `切普通特性`
-                            : undefined;
+                        : h.id === 'pp-up' && ppUpMaxed && selMove
+                          ? `「${getMoveZh(selMove.id, selMove.name)}」PP 已达上限`
+                          : h.id === 'ability-patch' && hiddenAbility
+                            ? selectedMon.ability === hiddenAbility && ability0
+                              ? `切回普特：${getAbilityZh(ability0, ability0)}`
+                              : `梦特：${getAbilityZh(hiddenAbility, hiddenAbility)}`
+                            : h.id === 'ability-capsule' && hasAltRegular
+                              ? `切普通特性`
+                              : undefined;
 
                     return (
                       <div key={h.id} className="flex items-center justify-between gap-2 py-1.5">
@@ -1349,6 +1411,11 @@ export function PartyPrepDrawer({
                       )}
                     </button>
                   </div>
+                  {selectedMon.speciesId === 'nincada' && run.party.length >= getMaxPartySize(run.activeCurses) && (
+                    <div className="rounded-lg bg-amber-500/12 px-2 py-1 text-[10px] font-bold text-[#b45309] dark:text-[#fbbf24]">
+                      当前队伍已满，土居忍士进化后不会附赠脱壳忍者（需空出 1 个队位）。
+                    </div>
+                  )}
                   <div className="flex flex-wrap gap-1.5">
                     {levelEvoTargets.map((targetId) => (
                       <button

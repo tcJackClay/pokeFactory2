@@ -208,7 +208,9 @@ export function AdventureMapPage({
 
   // Departure Gate local picker state
   const [starterId, setStarterId] = useState('');
+  const [starterUid, setStarterUid] = useState<string>('');
   const [daycarePartnerId, setDaycarePartnerId] = useState<string>('');
+  const [daycarePartnerUid, setDaycarePartnerUid] = useState<string>('');
   const [pickerTargetSlot, setPickerTargetSlot] = useState<'starter' | 'partner'>('starter');
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [starterQuery, setStarterQuery] = useState('');
@@ -218,9 +220,6 @@ export function AdventureMapPage({
   const [firstAdoptOpen, setFirstAdoptOpen] = useState(false);
   const [embarkStep, setEmbarkStep] = useState<'pick_random' | null>(null);
   const [reststopServicesOpen, setReststopServicesOpen] = useState(false);
-  const [evolvingKey, setEvolvingKey] = useState<string | null>(null);
-  const [learningKey, setLearningKey] = useState<string | null>(null);
-  const [reststopTodoModal, setReststopTodoModal] = useState<'evo' | 'moves' | null>(null);
   const [reststopRandomanOpen, setReststopRandomanOpen] = useState(false);
   const [reststopRandomanBusy, setReststopRandomanBusy] = useState(false);
   const [encounterConfirmed, setEncounterConfirmed] = useState(false);
@@ -327,6 +326,9 @@ export function AdventureMapPage({
     }
   };
   const [daycareTargetUid, setDaycareTargetUid] = useState<string>('');
+  useEffect(() => {
+    setDaycareTargetUid('');
+  }, [run?.id, activeNodeData?.node.id]);
   const [evoModalOpen, setEvoModalOpen] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [quizFeedback, setQuizFeedback] = useState<string | null>(null);
@@ -497,53 +499,55 @@ export function AdventureMapPage({
   const starterPool = useMemo(() => {
     const shinySet = new Set(profile?.shinySafariSpeciesIds ?? []);
     const pcMons = profile?.safariMons ?? [];
-    const preferredUids = new Set(
-      [profile?.preferredStarterUid, profile?.preferredDaycarePartnerUid].filter(Boolean) as string[]
-    );
-    // When multiple individuals exist for the same species (e.g. Normal + Shiny + Exotic), prefer the user's selected UID first
-    const monBySpecies = new Map<string, (typeof pcMons)[number]>();
-    for (const m of pcMons) {
-      const existingRec = monBySpecies.get(m.speciesId);
-      if (!existingRec || preferredUids.has(m.uid)) {
-        monBySpecies.set(m.speciesId, m);
-      }
-    }
-    const orderedIds: string[] = [];
-    const existing = new Set<string>();
 
-    // Authentic Emerald Rogue PC Box: ONLY starter + individuals caught in Safari Zone (legacy fallback if safariMons empty)
-    const sourceIds =
-      pcMons.length > 0 ? pcMons.map((m) => m.speciesId) : (profile?.safariSpeciesIds ?? []);
-    for (const sp of sourceIds) {
-      if (!existing.has(sp)) {
-        existing.add(sp);
-        orderedIds.push(sp);
-      }
+    // Authentic Emerald Rogue PC Box: preserve EVERY distinct individual (Normal / Shiny / Unique) by UID!
+    if (pcMons.length > 0) {
+      return pcMons.map((rec) => {
+        const dex = getDexSpeciesById(rec.speciesId);
+        const ivTotal =
+          rec.ivs.hp + rec.ivs.atk + rec.ivs.def + rec.ivs.spa + rec.ivs.spd + rec.ivs.spe;
+        return {
+          id: rec.speciesId,
+          uid: rec.uid as string | undefined,
+          dexNum: dex?.num ?? rec.dexNum ?? 0,
+          zhName: getSpeciesZh(rec.speciesId, dex?.name ?? rec.name ?? rec.speciesId),
+          types: dex?.types ? [...dex.types] : [],
+          bst: dex?.bst ?? 0,
+          shiny: Boolean(rec.shiny),
+          nature: rec.nature,
+          ability: rec.ability,
+          item: rec.item,
+          customMoveIds: rec.customMoveIds,
+          ivTotal: ivTotal as number | null,
+          pokeball: rec.pokeball ?? 'poke-ball',
+          isLegendary: Boolean(rec.isLegendary),
+          isUniqueVariant: Boolean(rec.isUniqueVariant || rec.uniqueMeta),
+          uniqueMeta: rec.uniqueMeta,
+          fromSafari: true,
+        };
+      });
     }
 
+    const orderedIds = Array.from(new Set(profile?.safariSpeciesIds ?? []));
     return orderedIds.map((id) => {
       const dex = getDexSpeciesById(id);
-      const rec = monBySpecies.get(id);
-      const ivTotal = rec
-        ? rec.ivs.hp + rec.ivs.atk + rec.ivs.def + rec.ivs.spa + rec.ivs.spd + rec.ivs.spe
-        : null;
       return {
         id,
-        uid: rec?.uid,
-        dexNum: dex?.num ?? rec?.dexNum ?? 0,
+        uid: undefined as string | undefined,
+        dexNum: dex?.num ?? 0,
         zhName: getSpeciesZh(id, dex?.name ?? id),
         types: dex?.types ? [...dex.types] : [],
         bst: dex?.bst ?? 0,
-        shiny: rec ? Boolean(rec.shiny) : shinySet.has(id),
-        nature: rec?.nature,
-        ability: rec?.ability,
-        item: rec?.item,
-        customMoveIds: rec?.customMoveIds,
-        ivTotal,
-        pokeball: rec?.pokeball ?? 'poke-ball',
-        isLegendary: Boolean(rec?.isLegendary),
-        isUniqueVariant: Boolean(rec?.isUniqueVariant || rec?.uniqueMeta),
-        uniqueMeta: rec?.uniqueMeta,
+        shiny: shinySet.has(id),
+        nature: undefined as string | undefined,
+        ability: undefined as string | undefined,
+        item: undefined as string | undefined,
+        customMoveIds: undefined as string[] | undefined,
+        ivTotal: null as number | null,
+        pokeball: 'poke-ball' as const,
+        isLegendary: isLegendaryOrMythicalSpecies(id),
+        isUniqueVariant: false,
+        uniqueMeta: undefined,
         fromSafari: true,
       };
     });
@@ -551,77 +555,108 @@ export function AdventureMapPage({
     profile?.safariSpeciesIds,
     profile?.safariMons,
     profile?.shinySafariSpeciesIds,
-    profile?.preferredStarterUid,
-    profile?.preferredDaycarePartnerUid,
   ]);
 
   useEffect(() => {
-    if (
-      profile?.preferredStarterSpeciesId &&
-      starterPool.some((s) => s.id === profile.preferredStarterSpeciesId)
-    ) {
-      setStarterId(profile.preferredStarterSpeciesId);
-    } else if (starterPool.length > 0) {
-      setStarterId((prev) => (starterPool.some((s) => s.id === prev) ? prev : starterPool[0].id));
+    const byUid = profile?.preferredStarterUid
+      ? starterPool.find((s) => s.uid === profile.preferredStarterUid)
+      : undefined;
+    const bySp = profile?.preferredStarterSpeciesId
+      ? starterPool.find((s) => s.id === profile.preferredStarterSpeciesId)
+      : undefined;
+    const chosen = byUid ?? bySp ?? starterPool[0];
+    if (chosen) {
+      setStarterId(chosen.id);
+      setStarterUid(chosen.uid ?? '');
     } else {
       setStarterId('');
+      setStarterUid('');
     }
-  }, [starterPool, profile?.preferredStarterSpeciesId]);
+  }, [starterPool, profile?.preferredStarterSpeciesId, profile?.preferredStarterUid]);
 
   useEffect(() => {
-    if (profile?.preferredDaycarePartnerId !== undefined) {
-      setDaycarePartnerId(profile.preferredDaycarePartnerId ?? '');
+    if (profile?.preferredDaycarePartnerUid || profile?.preferredDaycarePartnerId) {
+      const byUid = profile.preferredDaycarePartnerUid
+        ? starterPool.find((s) => s.uid === profile.preferredDaycarePartnerUid)
+        : undefined;
+      const bySp = profile.preferredDaycarePartnerId
+        ? starterPool.find((s) => s.id === profile.preferredDaycarePartnerId)
+        : undefined;
+      const chosen = byUid ?? bySp;
+      setDaycarePartnerId(chosen?.id ?? profile.preferredDaycarePartnerId ?? '');
+      setDaycarePartnerUid(chosen?.uid ?? profile.preferredDaycarePartnerUid ?? '');
+    } else {
+      setDaycarePartnerId('');
+      setDaycarePartnerUid('');
     }
-  }, [profile?.preferredDaycarePartnerId]);
+  }, [starterPool, profile?.preferredDaycarePartnerId, profile?.preferredDaycarePartnerUid]);
 
-  const handleSelectOwnedSlot = async (role: 'starter' | 'partner', speciesId: string) => {
+  const handleSelectOwnedSlot = async (
+    role: 'starter' | 'partner',
+    speciesId: string,
+    uid?: string
+  ) => {
     setLaunchError(null);
     if (role === 'starter') {
       setStarterId(speciesId);
-      if (daycarePartnerId === speciesId) {
+      setStarterUid(uid ?? '');
+      const collidesPartner =
+        (uid && daycarePartnerUid === uid) ||
+        (!uid && !daycarePartnerUid && daycarePartnerId === speciesId);
+      if (collidesPartner) {
         setDaycarePartnerId('');
+        setDaycarePartnerUid('');
       }
     } else {
       setDaycarePartnerId(speciesId);
+      setDaycarePartnerUid(uid ?? '');
     }
     if (!profile) return;
     try {
       const res = await apiFetch(`/api/profile/${profile.id}/pc-select`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role, speciesId }),
+        body: JSON.stringify({ role, speciesId, ...(uid ? { uid } : {}) }),
       });
-      if (res.ok) {
-        const data = (await res.json()) as { profile?: PlayerProfile };
-        if (data.profile) onProfileUpdated(data.profile);
+      const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
+      if (res.ok && data.profile) {
+        onProfileUpdated(data.profile);
+      } else if (!res.ok && data.error) {
+        setLaunchError(data.error);
       }
     } catch {
       // keep optimistic local state
     }
   };
 
-  const handleSwapDoublesLeads = async (leadId: string, partnerId: string) => {
-    if (!leadId || !partnerId || leadId === partnerId) return;
+  const handleSwapDoublesLeads = async (
+    lead: { id: string; uid?: string },
+    partner: { id: string; uid?: string }
+  ) => {
+    if (!lead.id || !partner.id) return;
+    if (lead.uid && partner.uid ? lead.uid === partner.uid : lead.id === partner.id) return;
     setLaunchError(null);
-    setStarterId(partnerId);
-    setDaycarePartnerId(leadId);
+    setStarterId(partner.id);
+    setStarterUid(partner.uid ?? '');
+    setDaycarePartnerId(lead.id);
+    setDaycarePartnerUid(lead.uid ?? '');
     if (!profile) return;
     try {
       const res1 = await apiFetch(`/api/profile/${profile.id}/pc-select`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role: 'starter', speciesId: partnerId }),
+        body: JSON.stringify({ role: 'starter', speciesId: partner.id, ...(partner.uid ? { uid: partner.uid } : {}) }),
       });
       const res2 = await apiFetch(`/api/profile/${profile.id}/pc-select`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role: 'partner', speciesId: leadId }),
+        body: JSON.stringify({ role: 'partner', speciesId: lead.id, ...(lead.uid ? { uid: lead.uid } : {}) }),
       });
       if (res2.ok) {
-        const data = (await res2.json()) as { profile?: PlayerProfile };
+        const data = (await res2.json().catch(() => ({}))) as { profile?: PlayerProfile };
         if (data.profile) onProfileUpdated(data.profile);
       } else if (res1.ok) {
-        const data = (await res1.json()) as { profile?: PlayerProfile };
+        const data = (await res1.json().catch(() => ({}))) as { profile?: PlayerProfile };
         if (data.profile) onProfileUpdated(data.profile);
       }
     } catch {
@@ -655,10 +690,11 @@ export function AdventureMapPage({
     choice: StarterBlindBoxOption;
     unchosenIds: string[];
   }) => {
-    const ownedStarterId = starterPool.some((s) => s.id === starterId)
-      ? starterId
-      : starterPool[0]?.id ?? '';
-    const resolvedStarterId = randomOpt ? randomOpt.choice.speciesId : ownedStarterId;
+    const ownedStarterEntry =
+      (starterUid ? starterPool.find((s) => s.uid === starterUid) : undefined) ??
+      starterPool.find((s) => s.id === starterId) ??
+      starterPool[0];
+    const resolvedStarterId = randomOpt ? randomOpt.choice.speciesId : (ownedStarterEntry?.id ?? '');
 
     if (!resolvedStarterId) {
       setEmbarkStep(null);
@@ -673,13 +709,18 @@ export function AdventureMapPage({
       if (!activeProfile) return;
 
       const allowSecond = !randomOpt && launchConfig.battleFormat === 'DOUBLES';
-      const resolvedPartnerId =
-        allowSecond &&
-        daycarePartnerId &&
-        daycarePartnerId !== resolvedStarterId &&
-        starterPool.some((s) => s.id === daycarePartnerId)
-          ? daycarePartnerId
-          : undefined;
+      const ownedPartnerEntry = allowSecond
+        ? (daycarePartnerUid
+            ? starterPool.find((s) => s.uid === daycarePartnerUid && s.uid !== ownedStarterEntry?.uid)
+            : undefined) ??
+          (daycarePartnerId
+            ? starterPool.find(
+                (s) =>
+                  s.id === daycarePartnerId &&
+                  (s.uid ? s.uid !== ownedStarterEntry?.uid : s.id !== ownedStarterEntry?.id)
+              )
+            : undefined)
+        : undefined;
 
       const res = await apiFetch('/api/runs/start', {
         method: 'POST',
@@ -687,9 +728,9 @@ export function AdventureMapPage({
         body: JSON.stringify({
           profileId: activeProfile.id,
           starterSpeciesId: resolvedStarterId,
-          starterUid: !randomOpt ? activeProfile.preferredStarterUid : undefined,
-          daycarePartnerSpeciesId: resolvedPartnerId,
-          daycarePartnerUid: resolvedPartnerId ? activeProfile.preferredDaycarePartnerUid : undefined,
+          starterUid: !randomOpt ? (ownedStarterEntry?.uid ?? activeProfile.preferredStarterUid) : undefined,
+          daycarePartnerSpeciesId: ownedPartnerEntry?.id,
+          daycarePartnerUid: ownedPartnerEntry?.uid,
           isTemporaryRandomStarter: Boolean(randomOpt),
           randomStarterShiny: randomOpt?.choice.shiny,
           unchosenRandomStarterIds: randomOpt?.unchosenIds,
@@ -742,17 +783,22 @@ export function AdventureMapPage({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         harvested?: number;
         profile?: PlayerProfile;
+        error?: string;
       };
       if (res.ok && data.profile) {
         battleAudio.playCaptureSuccess();
         onProfileUpdated(data.profile);
         setBerryHarvestNotice(`已收获 +${data.harvested ?? 0} 颗树果入仓`);
         window.setTimeout(() => setBerryHarvestNotice(null), 2600);
+      } else if (!res.ok) {
+        setLaunchError(data.error || '树果收获失败，请稍后重试');
       }
+    } catch {
+      setLaunchError('网络异常，树果收获失败');
     } finally {
       setBerryHarvesting(false);
     }
@@ -1021,8 +1067,8 @@ export function AdventureMapPage({
     });
   };
 
-  const handleUseFlaskGlobal = async () => {
-    if (!profile || !run || busyNodeAction) return;
+  const handleUseFlaskGlobal = async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!profile || !run || busyNodeAction) return { ok: false };
     setBusyNodeAction(true);
     try {
       const res = await apiFetch(`/api/runs/${profile.id}/use-flask`, { method: 'POST' });
@@ -1031,9 +1077,15 @@ export function AdventureMapPage({
         battleAudio.playHeal();
         setRun(data.run);
         setLaunchError(null);
-      } else {
-        setLaunchError(data?.error ?? '当前无法使用疗伤水壶');
+        return { ok: true };
       }
+      const errMsg = data?.error ?? '当前无法使用疗伤水壶';
+      setLaunchError(errMsg);
+      return { ok: false, error: errMsg };
+    } catch {
+      const errMsg = '网络异常，使用疗伤水壶失败';
+      setLaunchError(errMsg);
+      return { ok: false, error: errMsg };
     } finally {
       setBusyNodeAction(false);
     }
@@ -1201,6 +1253,8 @@ export function AdventureMapPage({
     if (!profile || !activeNodeData || busyNodeAction) return;
     setBusyNodeAction(true);
     setLaunchError(null);
+    const resolvedTargetUid =
+      run?.party.some((m) => m.uid === daycareTargetUid) ? daycareTargetUid : run?.party[0]?.uid;
     try {
       const res = await apiFetch(`/api/runs/${profile.id}/shop-buy`, {
         method: 'POST',
@@ -1209,12 +1263,13 @@ export function AdventureMapPage({
           itemId,
           quantity: 1,
           nodeId: activeNodeData.node.id,
-          targetMonUid: daycareTargetUid || run?.party[0]?.uid,
+          targetMonUid: resolvedTargetUid,
           ...(targetFormSpeciesId ? { targetFormSpeciesId } : {}),
         }),
       });
       if (res.ok) {
-        const data = (await res.json()) as { run: RunState; shopItems?: ShopItemDefinition[] };
+        const data = (await res.json().catch(() => ({}))) as { run?: RunState; shopItems?: ShopItemDefinition[] };
+        if (!data.run) return;
         battleAudio.playHeal();
         setRun(data.run);
         if (Array.isArray(data.shopItems)) {
@@ -1228,65 +1283,10 @@ export function AdventureMapPage({
         const err = (await res.json().catch(() => null)) as { error?: string } | null;
         if (err?.error) setLaunchError(err.error);
       }
+    } catch {
+      setLaunchError('网络异常，购买失败，请重试');
     } finally {
       setBusyNodeAction(false);
-    }
-  };
-
-  const handleEvolveInReststop = async (uid: string, targetSpeciesId: string) => {
-    if (!run) return;
-    const key = `${uid}-${targetSpeciesId}`;
-    setEvolvingKey(key);
-    try {
-      if (profile) {
-        const res = await apiFetch(`/api/runs/${profile.id}/evolve`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ monUid: uid, targetSpeciesId }),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as { run: RunState };
-          battleAudio.playCaptureSuccess();
-          setRun(data.run);
-          return;
-        }
-        const err = (await res.json().catch(() => null)) as { error?: string } | null;
-        setLaunchError(err?.error ?? '当前不满足进化条件');
-        return;
-      }
-    } finally {
-      setEvolvingKey(null);
-    }
-  };
-
-  const handleLearnMoveInReststop = async (
-    uid: string,
-    moveId: string,
-    replaceSlotIndex: number | 'skip'
-  ) => {
-    if (!run) return;
-    const key = `${uid}-${moveId}`;
-    setLearningKey(key);
-    try {
-      if (profile) {
-        const res = await apiFetch(`/api/runs/${profile.id}/learn-move`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ monUid: uid, moveId, replaceSlotIndex }),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as { run: RunState };
-          if (replaceSlotIndex !== 'skip') battleAudio.playHeal();
-          setRun(data.run);
-          setLaunchError(null);
-          return;
-        }
-        const err = (await res.json().catch(() => null)) as { error?: string } | null;
-        setLaunchError(err?.error ?? '学习招式失败，请重试');
-        return;
-      }
-    } finally {
-      setLearningKey(null);
     }
   };
 
@@ -1376,6 +1376,13 @@ export function AdventureMapPage({
             </NoticeBar>
           </div>
         )}
+        {syncNotice && (
+          <div className="absolute inset-x-3 top-2 z-40">
+            <NoticeBar tone="success" variant="floating" onDismiss={() => setSyncNotice(null)}>
+              {syncNotice}
+            </NoticeBar>
+          </div>
+        )}
         <RouteExploreView
           profileId={profile?.id ?? ''}
           run={run}
@@ -1435,6 +1442,13 @@ export function AdventureMapPage({
           <div className="px-3 pt-2">
             <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
               {launchError}
+            </NoticeBar>
+          </div>
+        )}
+        {syncNotice && (
+          <div className="px-3 pt-2">
+            <NoticeBar tone="success" variant="inline" onDismiss={() => setSyncNotice(null)}>
+              {syncNotice}
             </NoticeBar>
           </div>
         )}
@@ -1582,7 +1596,7 @@ export function AdventureMapPage({
     const flaskCharges = run.flaskCharges ?? 3;
     const flaskMax = run.flaskMaxCharges ?? 3;
     const needsHeal = run.party.some(
-      (m) => m.currentHp < m.maxHp || Boolean(m.status) || m.moves.some((mv) => mv.pp < mv.maxPp)
+      (m) => m.currentHp > 0 && (m.currentHp < m.maxHp || Boolean(m.status) || m.moves.some((mv) => mv.pp < mv.maxPp))
     );
 
     // 1a. BOSS Foyer Prep Hall (Game-first: single opponent panel, 3D .wf-btn prep strip, no stacked boxes)
@@ -1666,12 +1680,12 @@ export function AdventureMapPage({
                 type="button"
                 disabled={busyNodeAction || laggingBossCount === 0}
                 onClick={() => void handleSyncPartyLevel('boss', { nodeId: activeNodeData.node.id })}
-                className={`wf-btn h-12 flex-col gap-0.5 text-[10.5px] ${
+                className={`wf-btn min-h-12 h-auto py-1.5 flex-col gap-0.5 text-[10px] leading-tight ${
                   laggingBossCount > 0 ? 'wf-btn-gold' : 'wf-btn-slate opacity-65'
                 }`}
               >
-                <TrendingUp className="h-4 w-4" />
-                <span>
+                <TrendingUp className="h-4 w-4 shrink-0" />
+                <span className="text-center">
                   {laggingBossCount > 0
                     ? `同步Lv.${run.levelCap}(${laggingBossCount})`
                     : `已满Lv.${run.levelCap}`}
@@ -1681,10 +1695,10 @@ export function AdventureMapPage({
                 <button
                   type="button"
                   disabled={busyNodeAction || flaskCharges <= 0 || !needsHeal}
-                  onClick={handleUseFlaskGlobal}
-                  className="wf-btn wf-btn-cyan h-12 flex-col gap-0.5 text-[10.5px]"
+                  onClick={() => void handleUseFlaskGlobal()}
+                  className="wf-btn wf-btn-cyan min-h-12 h-auto py-1.5 flex-col gap-0.5 text-[10px] leading-tight"
                 >
-                  <Droplets className="h-4 w-4" />
+                  <Droplets className="h-4 w-4 shrink-0" />
                   <span>水壶 {flaskCharges}/{flaskMax}</span>
                 </button>
               )}
@@ -1692,17 +1706,17 @@ export function AdventureMapPage({
                 type="button"
                 disabled={busyNodeAction || !needsHeal || run.money < bossHealCost}
                 onClick={handleBossPaidHeal}
-                className="wf-btn wf-btn-emerald h-12 flex-col gap-0.5 text-[10.5px]"
+                className="wf-btn wf-btn-emerald min-h-12 h-auto py-1.5 flex-col gap-0.5 text-[10px] leading-tight"
               >
-                <Coins className="h-4 w-4" />
+                <Coins className="h-4 w-4 shrink-0" />
                 <span>满血 ₽{bossHealCost}</span>
               </button>
               <button
                 type="button"
                 onClick={() => openPrep()}
-                className="wf-btn wf-btn-slate h-12 flex-col gap-0.5 text-[10.5px]"
+                className="wf-btn wf-btn-slate min-h-12 h-auto py-1.5 flex-col gap-0.5 text-[10px] leading-tight"
               >
-                <Shield className="h-4 w-4 text-[#e0760c]" />
+                <Shield className="h-4 w-4 shrink-0 text-[#e0760c]" />
                 <span>整备</span>
               </button>
             </div>
@@ -2263,21 +2277,7 @@ export function AdventureMapPage({
 
   // 2. Active Reststop Shop View
   if (run && activeNodeData?.shopItems) {
-    const everstoneBlocked = Boolean(run.activeCurses?.includes('curse_everstone'));
-    const pendingEvos =
-      everstoneBlocked || !evoHelpers
-        ? []
-        : run.party
-            .filter((m) => m.currentHp > 0)
-            .map((m) => ({ mon: m, targets: evoHelpers.getMonPendingEvoIds(m) }))
-            .filter((x) => x.targets.length > 0);
-    const pendingMoves = run.party
-      .map((m) => {
-        const nextMoveId = m.pendingLearnMoves?.[0];
-        const preview = nextMoveId ? getDexMoveLearnPreview(nextMoveId) : null;
-        return preview ? { mon: m, preview } : null;
-      })
-      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+    const firstWithPendingMove = run.party.find((m) => (m.pendingLearnMoves?.length ?? 0) > 0);
     const hasDaycareItems = activeNodeData.shopItems.some(
       (i) => i.category === 'daycare' || i.category === 'gimmick_item' || i.category === 'form_item'
     );
@@ -2357,23 +2357,23 @@ export function AdventureMapPage({
                   神秘人
                 </button>
               )}
-              {pendingEvos.length > 0 && (
+              {readyEvoCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => setReststopTodoModal('evo')}
+                  onClick={() => setEvoModalOpen(true)}
                   className="wf-btn wf-btn-gold !rounded-lg gap-1 px-2.5 py-1 text-[11px]"
                 >
                   <Sparkles className="h-3 w-3" />
-                  进化 ({pendingEvos.length})
+                  进化 ({readyEvoCount})
                 </button>
               )}
-              {pendingMoves.length > 0 && (
+              {pendingMoveCount > 0 && firstWithPendingMove && (
                 <button
                   type="button"
-                  onClick={() => setReststopTodoModal('moves')}
+                  onClick={() => openPrep(firstWithPendingMove.uid, 'moves')}
                   className="wf-btn wf-btn-cyan !rounded-lg px-2.5 py-1 text-[11px]"
                 >
-                  学招 ({pendingMoves.length})
+                  学招 ({pendingMoveCount})
                 </button>
               )}
             </div>
@@ -2451,7 +2451,7 @@ export function AdventureMapPage({
                           ? (run.bag.evoItems?.[item.itemKey] ?? 0)
                           : 0;
               const spriteSlug =
-                item.category === 'tm'
+                item.category === 'tm' || item.category === 'tr'
                   ? `tm-${(item.meta?.moveType ?? 'normal').toLowerCase()}`
                   : item.meta?.daycareAction === 'mint'
                     ? 'adamant-mint'
@@ -2560,121 +2560,6 @@ export function AdventureMapPage({
           </button>
         </div>
 
-        {/* On-Demand Evolution / Pending Move Modal */}
-        {reststopTodoModal && (
-          <WfModal
-            variant="sheet"
-            title={reststopTodoModal === 'evo' ? '可进化' : '待学招式'}
-            onClose={() => setReststopTodoModal(null)}
-            panelClassName="max-w-[410px] md:!rounded-2xl"
-          >
-              {reststopTodoModal === 'evo' && (
-                <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5">
-                  {pendingEvos.length === 0 ? (
-                    <p className="py-3 text-center text-xs font-bold text-[var(--wf-ink-muted)]">已全部进化</p>
-                  ) : (
-                    pendingEvos.map(({ mon, targets }) => (
-                      <div key={mon.uid} className="flex flex-wrap gap-1.5">
-                        {targets.map((targetId) => {
-                          const busy = evolvingKey === `${mon.uid}-${targetId}`;
-                          return (
-                            <button
-                              key={`${mon.uid}-${targetId}`}
-                              type="button"
-                              disabled={Boolean(evolvingKey)}
-                              onClick={() => handleEvolveInReststop(mon.uid, targetId)}
-                              className="wf-btn wf-btn-gold h-10 flex-1 gap-1.5 px-3 text-xs"
-                            >
-                              <Sparkles className="h-4 w-4 shrink-0" />
-                              <span>
-                                {busy
-                                  ? '进化中…'
-                                  : `${getSpeciesZh(mon.speciesId, mon.name)} → ${getSpeciesZh(targetId, targetId)}`}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
-
-              {reststopTodoModal === 'moves' && (
-                <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-0.5">
-                  {pendingMoves.length === 0 ? (
-                    <p className="py-3 text-center text-xs font-bold text-[var(--wf-ink-muted)]">暂无待学招式</p>
-                  ) : (
-                    pendingMoves.map(({ mon, preview }) => {
-                      const busy = learningKey === `${mon.uid}-${preview.id}`;
-                      return (
-                        <div key={`${mon.uid}-${preview.id}`} className="flex flex-col gap-2">
-                          <div className="flex items-center justify-between gap-1.5">
-                            <span className="flex min-w-0 items-center gap-1 text-xs font-black text-[#0284c7]">
-                              <span className="truncate">
-                                {getSpeciesZh(mon.speciesId, mon.name)} · {getMoveZh(preview.id, preview.name)}
-                              </span>
-                              {(mon.pendingLearnMoves?.length ?? 0) > 1 && (
-                                <span className="shrink-0 rounded bg-[#0284c7]/15 px-1 text-[9px] font-black text-[#0284c7]">
-                                  队列 {mon.pendingLearnMoves?.length}
-                                </span>
-                              )}
-                            </span>
-                            <span className="shrink-0 rounded bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[10px] font-black text-[#128a7e]">
-                              {getTypeZh(preview.type)} · {getCategoryZh(preview.category)}{' '}
-                              {preview.basePower > 0 ? preview.basePower : ''}
-                            </span>
-                          </div>
-                          {preview.shortDesc && (
-                            <div className="truncate text-[10.5px] font-semibold text-[var(--wf-ink-muted)]">
-                              {preview.shortDesc}
-                            </div>
-                          )}
-                          {mon.moves.length < 4 && (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => handleLearnMoveInReststop(mon.uid, preview.id, mon.moves.length)}
-                              className="wf-btn wf-btn-emerald h-9 text-xs"
-                            >
-                              直接学会（空槽位）
-                            </button>
-                          )}
-                          <div className="grid grid-cols-2 gap-1.5">
-                            {mon.moves.map((oldMv, slotIdx) => (
-                              <button
-                                key={oldMv.id + slotIdx}
-                                type="button"
-                                disabled={busy}
-                                onClick={() => handleLearnMoveInReststop(mon.uid, preview.id, slotIdx)}
-                                className="flex items-center justify-between rounded-lg bg-[var(--wf-bg-card)] px-2.5 py-2 text-left text-[11px] text-[var(--wf-ink)] disabled:opacity-50"
-                              >
-                                <span className="truncate font-bold">
-                                  替 {getMoveZh(oldMv.id, oldMv.name)}
-                                </span>
-                                <span className="shrink-0 text-[9px] font-bold text-[var(--wf-ink-muted)]">
-                                  {getTypeZh(oldMv.type)}
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleLearnMoveInReststop(mon.uid, preview.id, 'skip')}
-                            className="wf-btn wf-btn-slate h-8 text-[11px]"
-                          >
-                            放弃
-                          </button>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              )}
-          </WfModal>
-        )}
-
         {prepDrawerOpen && profile && (
           <PartyPrepDrawer
             profileId={profile.id}
@@ -2685,6 +2570,15 @@ export function AdventureMapPage({
             onUseFlask={handleUseFlaskGlobal}
             flaskBusy={busyNodeAction}
             onClose={closePrep}
+          />
+        )}
+        {evoModalOpen && profile && (
+          <PartyEvolutionModal
+            profileId={profile.id}
+            run={run}
+            onRunUpdated={setRun}
+            onJumpToMoves={(uid) => openPrep(uid, 'moves')}
+            onClose={() => setEvoModalOpen(false)}
           />
         )}
         {reststopServicesOpen && profile && (
@@ -3967,7 +3861,10 @@ export function AdventureMapPage({
 
   // 5. No Active Run -> Clean Game-First Adventure Departure Gate (Zero stacked boxes, icon + short labels)
   if (!run) {
-    const selectedStarterMeta = starterPool.find((s) => s.id === starterId) ?? starterPool[0];
+    const selectedStarterMeta =
+      (starterUid ? starterPool.find((s) => s.uid === starterUid) : undefined) ??
+      starterPool.find((s) => s.id === starterId) ??
+      starterPool[0];
     const hardDiffUnlocked = isHardDifficultyUnlocked(profile?.hubUpgrades);
     const doublesUnlocked = isDoublesUnlocked(profile?.hubUpgrades);
     const campaignsUnlocked = isCampaignsUnlocked(profile?.hubUpgrades);
@@ -4014,8 +3911,17 @@ export function AdventureMapPage({
     const needsFirstAdopt = profileHydrated && starterPool.length === 0;
     const allowSecondPartner = effectiveBattleFormat === 'DOUBLES';
     const selectedPartnerMeta =
-      allowSecondPartner && daycarePartnerId
-        ? starterPool.find((s) => s.id === daycarePartnerId && s.id !== selectedStarterMeta?.id)
+      allowSecondPartner && (daycarePartnerUid || daycarePartnerId)
+        ? (daycarePartnerUid
+            ? starterPool.find((s) => s.uid === daycarePartnerUid && s.uid !== selectedStarterMeta?.uid)
+            : undefined) ??
+          (daycarePartnerId
+            ? starterPool.find(
+                (s) =>
+                  s.id === daycarePartnerId &&
+                  (s.uid ? s.uid !== selectedStarterMeta?.uid : s.id !== selectedStarterMeta?.id)
+              )
+            : undefined)
         : undefined;
     const entryStartLevel =
       (effectiveCampaign.starterLevelOverride ?? 10) +
@@ -4170,7 +4076,12 @@ export function AdventureMapPage({
                   {selectedStarterMeta && selectedPartnerMeta ? (
                     <button
                       type="button"
-                      onClick={() => void handleSwapDoublesLeads(selectedStarterMeta.id, selectedPartnerMeta.id)}
+                      onClick={() =>
+                        void handleSwapDoublesLeads(
+                          { id: selectedStarterMeta.id, uid: selectedStarterMeta.uid },
+                          { id: selectedPartnerMeta.id, uid: selectedPartnerMeta.uid }
+                        )
+                      }
                       className="wf-btn wf-btn-slate h-6 gap-1 !rounded-lg px-2 text-[10px]"
                       title="互换首发 1 与首发 2 位置"
                     >
@@ -4834,14 +4745,19 @@ export function AdventureMapPage({
                     {!effectiveBagWipe && (() => {
                       const hb = profile?.hubBag;
                       const ballCnt = Object.values(hb?.balls ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0);
-                      const healCnt = Object.values(hb?.heals ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0);
+                      const healCnt = Object.entries(hb?.heals ?? {}).reduce(
+                        (s, [k, n]) => (k === 'pp-up' ? s : s + (n > 0 ? n : 0)),
+                        0
+                      );
                       const tmCnt = hb?.tms?.length ?? 0;
                       const heldCnt = Object.values(hb?.heldItems ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0);
-                      const totalHub = ballCnt + healCnt + tmCnt + heldCnt;
+                      const evoCnt = Object.values(hb?.evoItems ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0);
+                      const totalHub = ballCnt + healCnt + tmCnt + heldCnt + evoCnt;
                       if (totalHub <= 0) return null;
                       return (
                         <span className="font-pixel-num rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
                           随身包 球{ballCnt}·药{healCnt}·TM{tmCnt}·携{heldCnt}
+                          {evoCnt > 0 ? `·进${evoCnt}` : ''}
                         </span>
                       );
                     })()}
@@ -5489,19 +5405,21 @@ export function AdventureMapPage({
                     );
                   }
                   return zoneList.map((sp) => {
-                    const active =
-                      pickerTargetSlot === 'partner'
-                        ? daycarePartnerId === sp.id
-                        : selectedStarterMeta?.id === sp.id;
-                    const occupiedByOther =
-                      pickerTargetSlot === 'partner' && sp.id === selectedStarterMeta?.id;
+                    const sameAsStarter = sp.uid && selectedStarterMeta?.uid
+                      ? sp.uid === selectedStarterMeta.uid
+                      : sp.id === selectedStarterMeta?.id;
+                    const sameAsPartner = sp.uid && selectedPartnerMeta?.uid
+                      ? sp.uid === selectedPartnerMeta.uid
+                      : sp.id === daycarePartnerId;
+                    const active = pickerTargetSlot === 'partner' ? sameAsPartner : sameAsStarter;
+                    const occupiedByOther = pickerTargetSlot === 'partner' && sameAsStarter;
                     return (
                       <button
-                        key={sp.id}
+                        key={sp.uid ?? sp.id}
                         type="button"
                         disabled={occupiedByOther}
                         onClick={() => {
-                          void handleSelectOwnedSlot(pickerTargetSlot, sp.id);
+                          void handleSelectOwnedSlot(pickerTargetSlot, sp.id, sp.uid);
                           setStarterPickerOpen(false);
                         }}
                         className={`relative flex flex-col items-center rounded-xl bg-[var(--wf-bg-card)] p-2 transition active:scale-95 disabled:opacity-45 ${

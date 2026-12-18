@@ -503,6 +503,7 @@ export interface LearnMoveRequest {
 export interface DaycarePhoneRequest {
   nodeId: string;
   speciesId: string;
+  monUid?: string;
   replaceMonUid?: string;
 }
 

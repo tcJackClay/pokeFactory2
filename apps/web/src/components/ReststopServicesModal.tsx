@@ -68,25 +68,30 @@ export function ReststopServicesModal({
 
   const safariChoices = useMemo(() => {
     const pcMons = profile.safariMons ?? [];
-    const ids = Array.from(
-      new Set(pcMons.length > 0 ? pcMons.map((m) => m.speciesId) : (profile.safariSpeciesIds ?? []))
-    );
-    const monBySp = new Map<string, (typeof pcMons)[number]>();
-    for (const m of pcMons) {
-      const existing = monBySp.get(m.speciesId);
-      if (!existing || (!existing.uniqueMeta && m.uniqueMeta) || (!existing.shiny && m.shiny)) {
-        monBySp.set(m.speciesId, m);
-      }
+    if (pcMons.length > 0) {
+      return pcMons.map((rec) => {
+        const dex = getDexSpeciesById(rec.speciesId);
+        return {
+          uid: rec.uid,
+          id: rec.speciesId,
+          dexNum: dex?.num ?? rec.dexNum ?? 0,
+          zhName: getSpeciesZh(rec.speciesId, dex?.name ?? rec.name ?? rec.speciesId),
+          shiny: Boolean(rec.shiny),
+          uniqueMeta: rec.uniqueMeta,
+          isLegend: isLegendaryOrMythicalSpecies(rec.speciesId),
+        };
+      });
     }
+    const ids = Array.from(new Set(profile.safariSpeciesIds ?? []));
     return ids.map((id) => {
       const dex = getDexSpeciesById(id);
-      const rec = monBySp.get(id);
       return {
+        uid: undefined as string | undefined,
         id,
         dexNum: dex?.num ?? 0,
         zhName: getSpeciesZh(id, dex?.name ?? id),
-        shiny: Boolean(rec?.shiny),
-        uniqueMeta: rec?.uniqueMeta,
+        shiny: false,
+        uniqueMeta: undefined,
         isLegend: isLegendaryOrMythicalSpecies(id),
       };
     });
@@ -180,7 +185,7 @@ export function ReststopServicesModal({
     );
   }, [courierCat, priceMult, courierQuery, run.bag.tms]);
 
-  const handleCallDaycare = async (speciesId: string) => {
+  const handleCallDaycare = async (speciesId: string, monUid?: string) => {
     if (busy || phoneUsed) return;
     setBusy(true);
     setFeedback(null);
@@ -191,10 +196,11 @@ export function ReststopServicesModal({
         body: JSON.stringify({
           nodeId,
           speciesId,
+          ...(monUid ? { monUid } : {}),
           replaceMonUid: partyFull ? replaceUid : undefined,
         }),
       });
-      const data = (await res.json()) as { run?: RunState; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { run?: RunState; error?: string };
       if (!res.ok || !data.run) {
         setFeedback({ text: data.error || '呼叫培育屋失败', tone: 'error' });
         return;
@@ -202,6 +208,8 @@ export function ReststopServicesModal({
       battleAudio.playCaptureSuccess();
       onRunUpdated(data.run);
       setFeedback({ text: `已召唤 ${getSpeciesZh(speciesId, speciesId)}`, tone: 'success' });
+    } catch {
+      setFeedback({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -222,7 +230,7 @@ export function ReststopServicesModal({
           replaceSlotIndex: selectedSlotIdx,
         }),
       });
-      const data = (await res.json()) as { run?: RunState; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { run?: RunState; error?: string };
       if (!res.ok || !data.run) {
         setFeedback({ text: data.error || '教学失败', tone: 'error' });
         return;
@@ -230,6 +238,8 @@ export function ReststopServicesModal({
       battleAudio.playHeal();
       onRunUpdated(data.run);
       setFeedback({ text: `已学会「${getMoveZh(moveId, moveId)}」`, tone: 'success' });
+    } catch {
+      setFeedback({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -245,13 +255,15 @@ export function ReststopServicesModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, slotIndex }),
       });
-      const data = (await res.json()) as { run?: RunState; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { run?: RunState; error?: string };
       if (!res.ok || !data.run) {
         setFeedback({ text: data.error || '忘招失败', tone: 'error' });
         return;
       }
       onRunUpdated(data.run);
       setFeedback({ text: '已遗忘该招式', tone: 'success' });
+    } catch {
+      setFeedback({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -267,7 +279,7 @@ export function ReststopServicesModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ nodeId, category: courierCat, itemKey }),
       });
-      const data = (await res.json()) as { run?: RunState; order?: { nameZh: string }; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { run?: RunState; order?: { nameZh: string }; error?: string };
       if (!res.ok || !data.run) {
         setFeedback({ text: data.error || '下单失败', tone: 'error' });
         return;
@@ -275,6 +287,8 @@ export function ReststopServicesModal({
       battleAudio.playCaptureSuccess();
       onRunUpdated(data.run);
       setFeedback({ text: `已订购「${data.order?.nameZh ?? itemKey}」，下个休息站自动签收！`, tone: 'success' });
+    } catch {
+      setFeedback({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -370,10 +384,10 @@ export function ReststopServicesModal({
                     speciesBlocked;
                   return (
                     <button
-                      key={sp.id}
+                      key={sp.uid ?? sp.id}
                       type="button"
                       disabled={disabled}
-                      onClick={() => handleCallDaycare(sp.id)}
+                      onClick={() => handleCallDaycare(sp.id, sp.uid)}
                       className="relative flex w-full min-w-0 flex-col items-center rounded-xl bg-[var(--wf-bg-card)] p-2 text-center active:scale-95 disabled:opacity-45"
                     >
                       {sp.uniqueMeta && (

@@ -107,7 +107,9 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
           starterRecord ? (
             <span className="inline-flex items-center gap-1">
               {starterRecord.shiny && <ShinyIcon className="h-4 w-4" pulse />}
-              <span>{getSpeciesZh(starterRecord.speciesId, starterRecord.name)}</span>
+              <span>
+                {starterRecord.uniqueMeta?.titleZh || getSpeciesZh(starterRecord.speciesId, starterRecord.name)}
+              </span>
             </span>
           ) : (
             '宝可梦电脑'
@@ -186,15 +188,16 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
             const ivTotal = getIvTotal(mon.ivs);
             const isStarter = starterRecord ? starterRecord.uid === mon.uid : preferredStarter === mon.speciesId;
             const isPartner = partnerRecord ? partnerRecord.uid === mon.uid : preferredPartner === mon.speciesId;
+            const isLegacyCard = mon.uid.startsWith('legacy-');
             return (
               <button
                 key={mon.uid}
                 type="button"
                 onClick={() => {
-                  setSelectedUid(mon.uid);
                   battleAudio.playCry(mon.speciesId);
+                  if (!isLegacyCard) setSelectedUid(mon.uid);
                 }}
-                className={`wf-card wf-card-interactive relative flex flex-col items-center p-2 text-center active:scale-[0.98] ${
+                className={`wf-card wf-card-interactive relative flex flex-col items-center p-2 pt-3 text-center active:scale-[0.98] ${
                   isStarter
                     ? '!border-[#1fc3b3] ring-1 ring-[#1fc3b3]/35'
                     : isPartner
@@ -203,14 +206,27 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                 }`}
               >
                 <div className="absolute left-1.5 top-1.5 flex items-center gap-0.5">
-                  <ItemSprite itemKey={mon.pokeball || 'poke-ball'} className="h-4 w-4" />
-                  {mon.item && <ItemSprite itemKey={mon.item} className="h-4 w-4" />}
+                  <ItemSprite itemKey={mon.pokeball || 'poke-ball'} className="h-3.5 w-3.5" />
+                  {mon.item && <ItemSprite itemKey={mon.item} className="h-3.5 w-3.5" />}
                 </div>
                 <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
                   {mon.shiny && <ShinyIcon className="h-3.5 w-3.5" pulse />}
                   {(mon.uniqueMeta || mon.isUniqueVariant) && (
                     <UniqueBadge rarity={mon.uniqueMeta?.rarity ?? 'EXOTIC'} compact />
                   )}
+                </div>
+
+                <PokemonSprite
+                  speciesId={mon.speciesId}
+                  dexNum={mon.dexNum || undefined}
+                  shiny={mon.shiny}
+                  variant="sky-gen9"
+                  className="mt-2 h-14 w-14 object-contain"
+                />
+                <span className="mt-0.5 max-w-full truncate text-[11px] font-black text-[var(--wf-ink)]">
+                  {mon.uniqueMeta?.titleZh || getSpeciesZh(mon.speciesId, mon.name)}
+                </span>
+                <div className="mt-0.5 flex max-w-full items-center justify-center gap-1 whitespace-nowrap text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
                   {isStarter && (
                     <span className="wf-keep-white rounded bg-[#1fc3b3] px-1 text-[8px] font-black text-white">
                       搭档
@@ -221,22 +237,11 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                       双打
                     </span>
                   )}
+                  <span className="truncate">
+                    {getNatureZh(mon.nature)}·
+                    <strong className="font-pixel-num text-[#e0760c]">{ivTotal}</strong>
+                  </span>
                 </div>
-
-                <PokemonSprite
-                  speciesId={mon.speciesId}
-                  dexNum={mon.dexNum || undefined}
-                  shiny={mon.shiny}
-                  variant="sky-gen9"
-                  className="mt-1 h-15 w-15 object-contain"
-                />
-                <span className="mt-0.5 max-w-full truncate text-[11px] font-black text-[var(--wf-ink)]">
-                  {getSpeciesZh(mon.speciesId, mon.name)}
-                </span>
-                <span className="mt-0.5 whitespace-nowrap text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
-                  {getNatureZh(mon.nature)} ·{' '}
-                  <strong className="font-pixel-num text-[#e0760c]">{ivTotal}</strong>
-                </span>
               </button>
             );
           })}

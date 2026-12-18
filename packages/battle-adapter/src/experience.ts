@@ -390,6 +390,7 @@ export function createShedinjaClone(sourceNincada: RogueMonInstance): RogueMonIn
     currentHp: 1,
     status: '',
     item: '',
+    uniqueMeta: undefined,
     pendingEvoSpeciesId: undefined,
     pendingEvoSpeciesIds: undefined,
     pendingLearnMoves: undefined,
@@ -523,7 +524,7 @@ export function applyExpGain(
       newLevel: mon.level,
       capped: true,
       softCapped: true,
-      canEvolveTo: existing[0],
+      canEvolveTo: undefined,
       canEvolveToIds: existing,
     };
   } else if (allowOverLevel) {
@@ -541,7 +542,7 @@ export function applyExpGain(
       leveledUp: false,
       newLevel: mon.level,
       capped: true,
-      canEvolveTo: existing[0],
+      canEvolveTo: undefined,
       canEvolveToIds: existing,
     };
   }
@@ -778,6 +779,9 @@ export function evolveRogueMon(
   mon.types = [...target.types];
   mon.ability = nextAbility;
   mon.abilitySlot = resolvedSlot;
+  if (mon.gigantamax && !target.canGigantamax) {
+    mon.gigantamax = undefined;
+  }
   mon.maxHp = newMaxHp;
   if (mon.currentHp > 0) {
     mon.currentHp = Math.min(newMaxHp, mon.currentHp + Math.max(0, newMaxHp - oldMaxHp));
@@ -868,8 +872,15 @@ export function changeRogueMonForm(mon: RogueMonInstance, targetSpeciesId: strin
   if (!target.exists || !isSimBattleSpecies(target.id)) return false;
 
   const prevSpecies = Dex.species.get(mon.speciesId);
+  const prevAbilityCount = prevSpecies.exists
+    ? new Set(
+        (['0', '1', 'H'] as const)
+          .map((k) => prevSpecies.abilities[k])
+          .filter(Boolean)
+      ).size
+    : 0;
   let savedSlot: '0' | '1' | 'H' | undefined = mon.abilitySlot;
-  if (!savedSlot && prevSpecies.exists) {
+  if (prevSpecies.exists && (prevAbilityCount > 1 || !savedSlot)) {
     const matched = (['0', '1', 'H'] as const).find(
       (k) => prevSpecies.abilities[k] && prevSpecies.abilities[k] === mon.ability
     );
@@ -882,7 +893,9 @@ export function changeRogueMonForm(mon: RogueMonInstance, targetSpeciesId: strin
   mon.dexNum = target.num;
   mon.name = target.name;
   mon.types = [...target.types];
-  if (target.id === 'zygarde' || target.id === 'zygarde10') {
+  if (mon.uniqueMeta?.exoticAbility) {
+    mon.ability = mon.uniqueMeta.exoticAbility;
+  } else if (target.id === 'zygarde' || target.id === 'zygarde10') {
     mon.ability = wantPowerConstruct ? 'Power Construct' : (target.abilities[0] || 'Aura Break');
     mon.abilitySlot = wantPowerConstruct ? undefined : '0';
   } else {

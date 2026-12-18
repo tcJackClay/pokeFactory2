@@ -170,7 +170,7 @@ export const RESTSTOP_SHOP_ITEMS: ShopItemDefinition[] = [
   { id: 'enh_ability_patch', category: 'heal', itemKey: 'ability-patch', nameZh: '特性膏药', descZh: '将宝可梦的特性切换为隐藏特性（梦特）', price: 7000 },
 ];
 
-const BATTLE_ENHANCER_KEYS = new Set([
+export const BATTLE_ENHANCER_KEYS = new Set([
   'x-attack', 'x-defense', 'x-sp-atk', 'x-speed', 'dire-hit', 'ability-capsule', 'ability-patch',
 ]);
 
@@ -398,8 +398,14 @@ export function buildReststopShopItems(
   if (mode === 'BATTLE' || mode === 'FULL') {
     // Non-gimmick Legend/Form Held Items (always appear for matching party species without requiring Frontier!)
     // Deterministically shuffled so all 17 Arceus Plates, 17 Silvally Memories & 4 Genesect Drives rotate cleanly!
+    const expandedPartyGroups = new Set<string>(partySpeciesSet);
+    for (const sp of partySpeciesSet) {
+      if (sp.startsWith('arceus')) expandedPartyGroups.add('arceus');
+      if (sp.startsWith('silvally')) expandedPartyGroups.add('silvally');
+      if (sp.startsWith('genesect')) expandedPartyGroups.add('genesect');
+    }
     const matchingLegendItems = deterministicShuffle(
-      RARE_FORM_HELD_ITEMS_CATALOG.filter((rf) => rf.speciesIds.some((sp) => partySpeciesSet.has(sp))),
+      RARE_FORM_HELD_ITEMS_CATALOG.filter((rf) => rf.speciesIds.some((sp) => expandedPartyGroups.has(sp))),
       `${seed}-legend-rare`
     ).slice(0, 4);
     for (const rf of matchingLegendItems) {
@@ -647,13 +653,14 @@ export function buildHubMartCatalog(profile: PlayerProfile): HubMartEntry[] {
       });
     }
 
-    // 2. Poké Balls Mart (town_marts_pokeballs -> Great/Ultra/Classic; _plus -> Quick/Dusk/Timer/Beast + quest Master Ball)
+    // 2. Poké Balls Mart (town_marts_pokeballs -> Great/Ultra/Classic; _plus -> Quick/Dusk/Timer/Beast + Hall-of-Fame Master Ball)
     const ballsLv1 = hasHubUpgrade(upgrades, 'town_marts_pokeballs') || hasHubUpgrade(upgrades, 'town_marts_pokeballs_plus');
     const ballsLv2 = hasHubUpgrade(upgrades, 'town_marts_pokeballs_plus');
+    const hofCleared = (profile.hallOfFameCount ?? 0) >= 1;
     for (const item of RESTSTOP_SHOP_ITEMS) {
       if (item.category !== 'ball') continue;
       if (item.itemKey === 'master-ball') {
-        if (!ballsLv2 || !unlockedShop.has('master-ball')) continue;
+        if (!ballsLv2 || (!unlockedShop.has('master-ball') && !hofCleared)) continue;
       } else if (item.price >= 2500) {
         if (!ballsLv2) continue;
       } else if (item.price > 200) {
@@ -724,9 +731,20 @@ export function buildHubMartCatalog(profile: PlayerProfile): HubMartEntry[] {
 
     // 5. Held Items & Berries Mart (town_marts_held — 2× Hub price, equippable on Hub Partners!)
     if (hasHubUpgrade(upgrades, 'town_marts_held')) {
+      const CORE_HUB_BERRIES = new Set([
+        'chestoberry',
+        'leppaberry',
+        'sitrusberry',
+        'lumberry',
+        'liechiberry',
+        'petayaberry',
+        'salacberry',
+        'starfberry',
+      ]);
+      const resistBerriesUnlocked = fullGeneral || hofCleared;
       for (const it of HELD_ITEMS_CATALOG) {
-        // Starf/Sitrus/Lum/Resist berries show immediately if quest-unlocked or standard non-berry held item
-        if (it.role === 'berry' && it.id !== 'chestoberry' && it.id !== 'leppaberry' && !unlockedShop.has(it.id)) {
+        // Core 8 berries unlock with town_marts_held; 18 Type-Resist berries unlock with hub_marts_stock or first Hall of Fame clear
+        if (it.role === 'berry' && !CORE_HUB_BERRIES.has(it.id) && !resistBerriesUnlocked && !unlockedShop.has(it.id)) {
           continue;
         }
         entries.push({

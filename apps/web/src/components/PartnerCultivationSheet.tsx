@@ -172,6 +172,7 @@ export function PartnerCultivationSheet({
   }, [
     profile.id,
     activeMon?.uid,
+    activeMon?.speciesId,
     tab,
     profile.hubUpgrades?.length,
     profile.hubBag?.tms?.length,
@@ -244,12 +245,18 @@ export function PartnerCultivationSheet({
   if (!activeMon) return null;
 
   const ivTotal = getIvTotal(activeMon.ivs);
-  const regulars = dex
-    ? ([dex.abilities?.['0'], dex.abilities?.['1']].filter(Boolean) as string[])
-    : [];
-  const hasAltRegular = regulars.some((ab) => ab !== activeMon.ability);
+  const hasLockedUniqueAbility = Boolean(activeMon.uniqueMeta?.exoticAbility);
+  const ability0 = dex?.abilities?.['0'];
+  const ability1 = dex?.abilities?.['1'];
   const hiddenAbility = dex?.abilities?.['H'];
-  const canPatch = Boolean(hiddenAbility && activeMon.ability !== hiddenAbility);
+  const hasAltRegular =
+    !hasLockedUniqueAbility &&
+    (!hiddenAbility || activeMon.ability !== hiddenAbility) &&
+    Boolean(ability0 && ability1 && ability0 !== ability1);
+  const canPatch =
+    !hasLockedUniqueAbility &&
+    Boolean(hiddenAbility && (activeMon.ability !== hiddenAbility || (ability0 && ability0 !== hiddenAbility)));
+  const isCurrentlyHidden = Boolean(hiddenAbility && activeMon.ability === hiddenAbility);
 
   const showMsg = (tone: 'ok' | 'err', text: string) => setNotice({ tone, text });
 
@@ -263,7 +270,7 @@ export function PartnerCultivationSheet({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, stat, treatId }),
       });
-      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
         showMsg('err', data.error || '烘焙失败');
         return;
@@ -274,6 +281,8 @@ export function PartnerCultivationSheet({
       const tMeta = BAKERY_TREATS_CATALOG.find((t) => t.id === treatId);
       const delta = tMeta?.deltaIv ?? 0;
       showMsg('ok', `${statLabel} ${delta > 0 ? `+${delta}` : delta} IV`);
+    } catch {
+      showMsg('err', '网络异常，请稍后重试');
     } finally {
       setBusy(false);
     }
@@ -289,7 +298,7 @@ export function PartnerCultivationSheet({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, stat }),
       });
-      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
         showMsg('err', data.error || '特训失败');
         return;
@@ -298,6 +307,8 @@ export function PartnerCultivationSheet({
       onProfileUpdated(data.profile);
       const statLabel = getStatLabelZh(stat);
       showMsg('ok', `${statLabel} +2 IV`);
+    } catch {
+      showMsg('err', '网络异常，请稍后重试');
     } finally {
       setBusy(false);
     }
@@ -313,7 +324,7 @@ export function PartnerCultivationSheet({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ quantity: 3 }),
       });
-      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
         showMsg('err', data.error || '购买失败');
         return;
@@ -321,6 +332,8 @@ export function PartnerCultivationSheet({
       battleAudio.playHeal();
       onProfileUpdated(data.profile);
       showMsg('ok', '树果 +3');
+    } catch {
+      showMsg('err', '网络异常，请稍后重试');
     } finally {
       setBusy(false);
     }
@@ -330,13 +343,14 @@ export function PartnerCultivationSheet({
     if (busy) return;
     setBusy(true);
     setNotice(null);
+    const wasHidden = isCurrentlyHidden;
     try {
       const res = await apiFetch(`/api/profile/${profile.id}/town/cultivate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, action, nature }),
       });
-      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
         showMsg('err', data.error || '修改失败');
         return;
@@ -348,9 +362,13 @@ export function PartnerCultivationSheet({
         action === 'mint' && nature
           ? `性格已改为「${getNatureZh(nature)}」`
           : action === 'patch'
-            ? '已觉醒隐藏特性！'
+            ? wasHidden
+              ? '已切回普通特性！'
+              : '已觉醒隐藏特性！'
             : '已切换普通特性！'
       );
+    } catch {
+      showMsg('err', '网络异常，请稍后重试');
     } finally {
       setBusy(false);
     }
@@ -366,7 +384,7 @@ export function PartnerCultivationSheet({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, moveId: mv.id, slotIndex: slotIdx }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         profile?: PlayerProfile;
         currentMoves?: CurrentMoveSlot[];
         isCustomMoves?: boolean;
@@ -381,6 +399,8 @@ export function PartnerCultivationSheet({
       if (Array.isArray(data.currentMoves)) setCurrentMoves(data.currentMoves);
       setIsCustomMoves(Boolean(data.isCustomMoves ?? true));
       showMsg('ok', `已配招「${mv.nameZh}」`);
+    } catch {
+      showMsg('err', '网络异常，请稍后重试');
     } finally {
       setBusy(false);
     }
@@ -396,7 +416,7 @@ export function PartnerCultivationSheet({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, moveId: mv.id }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         profile?: PlayerProfile;
         currentMoves?: CurrentMoveSlot[];
         newMaxPp?: number;
@@ -410,6 +430,8 @@ export function PartnerCultivationSheet({
       onProfileUpdated(data.profile);
       if (Array.isArray(data.currentMoves)) setCurrentMoves(data.currentMoves);
       showMsg('ok', `「${mv.nameZh}」最大 PP 永久提升至 ${data.newMaxPp ?? mv.pp}！`);
+    } catch {
+      showMsg('err', '网络异常，请稍后重试');
     } finally {
       setBusy(false);
     }
@@ -434,7 +456,7 @@ export function PartnerCultivationSheet({
           targetIndex,
         }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         profile?: PlayerProfile;
         currentMoves?: CurrentMoveSlot[];
         isCustomMoves?: boolean;
@@ -453,6 +475,8 @@ export function PartnerCultivationSheet({
       setIsCustomMoves(Boolean(data.isCustomMoves));
       if (action === 'reset') showMsg('ok', '已恢复默认配招');
       else if (action === 'delete') showMsg('ok', '已遗忘招式');
+    } catch {
+      showMsg('err', '网络异常，请稍后重试');
     } finally {
       setBusy(false);
     }
@@ -468,7 +492,7 @@ export function PartnerCultivationSheet({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: activeMon.uid, itemId, fromMonUid }),
       });
-      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
         showMsg('err', data.error || '装配失败');
         return;
@@ -481,6 +505,8 @@ export function PartnerCultivationSheet({
           ? `${fromMonUid ? '已转装' : '已装备'}「${getHeldItemZh(itemId)}」`
           : '已卸下携带物回局外背包'
       );
+    } catch {
+      showMsg('err', '网络异常，请稍后重试');
     } finally {
       setBusy(false);
     }
@@ -500,7 +526,7 @@ export function PartnerCultivationSheet({
           ...(targetFormSpeciesId ? { targetFormSpeciesId } : {}),
         }),
       });
-      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
         showMsg('err', data.error || '形态切换失败');
         return;
@@ -508,6 +534,8 @@ export function PartnerCultivationSheet({
       battleAudio.playHeal();
       onProfileUpdated(data.profile);
       showMsg('ok', '已完成形态切换！');
+    } catch {
+      showMsg('err', '网络异常，请稍后重试');
     } finally {
       setBusy(false);
     }
@@ -523,7 +551,7 @@ export function PartnerCultivationSheet({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role, speciesId, uid: speciesId ? activeMon.uid : undefined }),
       });
-      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
         showMsg('err', data.error || '设置失败');
         return;
@@ -531,6 +559,8 @@ export function PartnerCultivationSheet({
       battleAudio.playHeal();
       onProfileUpdated(data.profile);
       showMsg('ok', role === 'starter' ? '已设为冒险搭档' : speciesId ? '已设为双打副搭档' : '已取消双打副搭档');
+    } catch {
+      showMsg('err', '网络异常，请稍后重试');
     } finally {
       setBusy(false);
     }
@@ -546,13 +576,15 @@ export function PartnerCultivationSheet({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ uid: activeMon.uid }),
       });
-      const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.profile) {
         showMsg('err', data.error || '放生失败');
         return;
       }
       onProfileUpdated(data.profile);
       onClose();
+    } catch {
+      showMsg('err', '网络异常，请稍后重试');
     } finally {
       setBusy(false);
     }
@@ -949,11 +981,15 @@ export function PartnerCultivationSheet({
                       <span className="font-black text-[var(--wf-ink)]">
                         当前特性：{getAbilityZh(activeMon.ability, activeMon.ability || '未知')}
                       </span>
-                      {hiddenAbility && (
+                      {hasLockedUniqueAbility ? (
+                        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#b45309] dark:text-[#fbbf24]">
+                          ✦ 特异特性已锁定
+                        </span>
+                      ) : hiddenAbility ? (
                         <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
                           梦特：{getAbilityZh(hiddenAbility, hiddenAbility)}
                         </span>
-                      )}
+                      ) : null}
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <button
@@ -978,7 +1014,7 @@ export function PartnerCultivationSheet({
                             : 'wf-btn-slate'
                         }`}
                       >
-                        梦特膏药 ₽{TOWN_ABILITY_PATCH_PRICE.toLocaleString()}
+                        {isCurrentlyHidden ? '切普特膏药' : '梦特膏药'} ₽{TOWN_ABILITY_PATCH_PRICE.toLocaleString()}
                       </button>
                     </div>
                   </div>
@@ -1107,15 +1143,16 @@ export function PartnerCultivationSheet({
                 })}
               </div>
 
-              {/* Search & Source Filter */}
-              <div className="flex items-center gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
+              {/* Search & Source Filter (wraps cleanly on 360px portrait) */}
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
                 <WfSearchInput
                   value={moveQuery}
                   onChange={setMoveQuery}
                   placeholder="搜招式名称…"
-                  className="min-w-0 flex-1"
+                  className="min-w-[120px] flex-1"
                   inputClassName="h-7 text-[11px]"
                 />
+                <div className="flex shrink-0 items-center gap-1">
                 {(
                   [
                     { id: 'all', label: '全部' },
@@ -1137,6 +1174,7 @@ export function PartnerCultivationSheet({
                     {f.label}
                   </button>
                 ))}
+                </div>
               </div>
 
               {!hasDojo && (
