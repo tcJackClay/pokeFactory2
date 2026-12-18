@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { getDexSpeciesList, type DexSpeciesSummary } from '@rogue/battle-adapter';
 import { getAbilityDescZh, getAbilityZh, getSpeciesZh, getTypeZh } from '@rogue/assets';
 import type { PlayerProfile } from '@rogue/shared';
-import { Crown, Sparkles, Volume2, X } from 'lucide-react';
+import { BarChart3, CheckCircle2, CircleDashed, Crown, Gem, Sparkles, Volume2, X } from 'lucide-react';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { TypeBadge } from '../components/TypeBadge';
 import { WfSegment } from '../components/WfUi';
@@ -136,8 +136,11 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                 {caughtCount}/{allSpecies.length}
                 <span className="ml-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">({dexPct}%)</span>
               </span>
-              <span className="text-[#d97706]">★{shinySet.size}</span>
-              <span className="inline-flex items-center gap-0.5 text-[#0284c7]">
+              <span className="inline-flex items-center gap-0.5 text-[#d97706]" title="已收录闪光">
+                <Sparkles className="h-3 w-3" />
+                {shinySet.size}
+              </span>
+              <span className="inline-flex items-center gap-0.5 text-[#0284c7]" title="名人堂精通">
                 <Crown className="h-3 w-3" />
                 {masteredSet.size}
               </span>
@@ -145,11 +148,13 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
             <button
               type="button"
               onClick={() => setShiny((v) => !v)}
-              className={`wf-btn h-6 shrink-0 !rounded-full px-2 text-[10px] ${
+              aria-label={shiny ? '关闭闪光预览' : '开启闪光预览'}
+              title={shiny ? '闪光预览：开' : '闪光预览：关'}
+              className={`wf-btn h-7 w-7 shrink-0 !rounded-full p-0 ${
                 shiny ? 'wf-btn-gold' : 'wf-btn-slate'
               }`}
             >
-              {shiny ? '★ 闪光' : '☆ 普通'}
+              <Sparkles className="h-3.5 w-3.5" />
             </button>
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
@@ -236,7 +241,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                   </span>
                   <span className="flex items-center gap-0.5">
                     {isMastered && <Crown className="h-2.5 w-2.5 text-[#0ea5e9]" />}
-                    {isShinyCaught && <span className="text-[8px] font-black leading-none text-[#f59e0b]">★</span>}
+                    {isShinyCaught && <Sparkles className="h-2.5 w-2.5 text-[#f59e0b]" />}
                   </span>
                 </div>
                 <PokemonSprite
@@ -280,17 +285,28 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                   #{String(selected.num).padStart(3, '0')}
                 </span>
                 <h3 className="truncate text-base font-black text-[var(--wf-ink)]">{selected.zhName}</h3>
-                <span
-                  className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-black ${
-                    caughtSet.has(selected.id)
-                      ? 'bg-[#e6faf7] text-[#128a7e]'
-                      : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
-                  }`}
-                >
-                  {caughtSet.has(selected.id) ? '已登录' : '未登录'}
-                </span>
+                {caughtSet.has(selected.id) ? (
+                  <span className="inline-flex shrink-0 text-[#128a7e]" title="已登录图鉴" aria-label="已登录图鉴">
+                    <CheckCircle2 className="h-4 w-4" />
+                  </span>
+                ) : (
+                  <span
+                    className="inline-flex shrink-0 text-[var(--wf-ink-muted)] opacity-60"
+                    title="未登录图鉴"
+                    aria-label="未登录图鉴"
+                  >
+                    <CircleDashed className="h-4 w-4" />
+                  </span>
+                )}
+                {shinySet.has(selected.id) && (
+                  <span className="inline-flex shrink-0 text-[#f59e0b]" title="已收录闪光" aria-label="已收录闪光">
+                    <Sparkles className="h-3.5 w-3.5" />
+                  </span>
+                )}
                 {masteredSet.has(selected.id) && (
-                  <Crown className="h-3.5 w-3.5 shrink-0 text-[#0ea5e9]" aria-label="名人堂精通" />
+                  <span className="inline-flex shrink-0 text-[#0ea5e9]" title="名人堂精通" aria-label="名人堂精通">
+                    <Crown className="h-3.5 w-3.5" />
+                  </span>
                 )}
               </div>
               <div className="flex shrink-0 items-center gap-1">
@@ -351,12 +367,16 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                       <TypeBadge key={t} type={t} size="xs" />
                     ))}
                   </div>
-                  <span className="font-pixel-num shrink-0 text-xs font-black text-[#e0760c]">
-                    种族值 {selected.bst}
+                  <span
+                    className="font-pixel-num inline-flex shrink-0 items-center gap-1 text-xs font-black text-[#e0760c]"
+                    title="种族值总和"
+                  >
+                    <BarChart3 className="h-3.5 w-3.5" />
+                    {selected.bst}
                   </span>
                 </div>
 
-                {/* Clickable Ability Pills (Normal + Hidden Ability) */}
+                {/* Clickable Ability Pills (Hidden Ability marked with Gem icon, zero text label) */}
                 <div className="flex flex-wrap gap-1">
                   {selectedAbilityEntries.map((ab) => {
                     const isActive = activeAbility?.slot === ab.slot;
@@ -365,20 +385,18 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                         key={ab.slot}
                         type="button"
                         onClick={() => setActiveAbilityKey(ab.slot)}
-                        className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-black transition ${
+                        title={ab.isHidden ? `${ab.zhName}（隐藏特性）` : ab.zhName}
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black transition ${
                           isActive
                             ? 'wf-keep-white bg-[#1fc3b3] text-white'
                             : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                         }`}
                       >
                         {ab.isHidden && (
-                          <span
-                            className={`rounded px-0.5 text-[8.5px] ${
-                              isActive ? 'bg-white/25 text-white' : 'bg-[#7c3aed]/15 text-[#6d28d9]'
-                            }`}
-                          >
-                            梦
-                          </span>
+                          <Gem
+                            className={`h-3 w-3 shrink-0 ${isActive ? 'text-[#fef08a]' : 'text-[#7c3aed]'}`}
+                            aria-label="隐藏特性"
+                          />
                         )}
                         {ab.zhName}
                       </button>
