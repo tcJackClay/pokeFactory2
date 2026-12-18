@@ -33,6 +33,7 @@ import {
   Droplets,
   Infinity as InfinityIcon,
   Sparkles,
+  Trash2,
   TrendingUp,
   Volume2,
   X,
@@ -162,6 +163,7 @@ export function PartyPrepDrawer({
   const [moveQuery, setMoveQuery] = useState('');
   const [moveFilter, setMoveFilter] = useState<'all' | 'relearn' | 'tm' | 'tr'>('all');
   const [itemQuery, setItemQuery] = useState('');
+  const [confirmRelease, setConfirmRelease] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
 
@@ -186,6 +188,44 @@ export function PartyPrepDrawer({
   const syncTargetLevel = syncMode === 'boss' ? run.levelCap : getProgressSyncTargetLevel(run);
   const laggingPartyCount = run.party.filter((m) => m.currentHp > 0 && m.level < syncTargetLevel).length;
   const selectedCanSync = Boolean(selectedMon && selectedMon.currentHp > 0 && selectedMon.level < syncTargetLevel);
+  const canRelease = Boolean(
+    selectedMon &&
+      run.party.length > 1 &&
+      run.party.some((m) => m.uid !== selectedMon.uid && m.currentHp > 0)
+  );
+
+  const handleReleaseMon = async () => {
+    if (busy || !selectedMon || !canRelease) return;
+    setBusy(true);
+    try {
+      const res = await apiFetch(`/api/runs/${profileId}/release-mon`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ monUid: selectedMon.uid }),
+      });
+      const data = (await res.json()) as {
+        run?: RunState;
+        returnedItem?: string | null;
+        error?: string;
+      };
+      if (!res.ok || !data.run) {
+        flash('err', data.error || '放生失败');
+        return;
+      }
+      const releasedName = getSpeciesZh(selectedMon.speciesId, selectedMon.name);
+      setConfirmRelease(false);
+      onRunUpdated(data.run);
+      setSelectedUid(data.run.party[0]?.uid ?? '');
+      flash(
+        'ok',
+        data.returnedItem
+          ? `已放生 ${releasedName}，携带物已自动退回背包`
+          : `已放生 ${releasedName}`
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleSyncLevel = async (monUid?: string) => {
     if (busy) return;
@@ -602,6 +642,7 @@ export function PartyPrepDrawer({
                 type="button"
                 onClick={() => {
                   setSelectedUid(m.uid);
+                  setConfirmRelease(false);
                   setMsg(null);
                 }}
                 className={`relative flex shrink-0 items-center gap-1.5 rounded-xl px-2 py-1 transition ${
@@ -1407,6 +1448,52 @@ export function PartyPrepDrawer({
             </div>
           )}
         </div>
+
+        {/* Footer Release Action (Aligned with PartnerCultivationSheet) */}
+        {canRelease && (
+          <div className="mt-2 shrink-0 border-t border-[var(--wf-border-card)] pt-2">
+            {!confirmRelease ? (
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="truncate font-bold text-[var(--wf-ink-muted)]">
+                  放生当前同伴，腾出队伍空位
+                </span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setConfirmRelease(true)}
+                  className="wf-btn wf-btn-danger h-8 shrink-0 gap-1 !rounded-lg px-2.5 text-[11px]"
+                  aria-label="放生"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>放生</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-[#be123c]">
+                  确认放生？{selectedMon.item ? '携带物自动回包' : '本局不可找回'}
+                </span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmRelease(false)}
+                    className="wf-btn wf-btn-slate h-7 !rounded-lg px-2.5 text-[11px]"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleReleaseMon}
+                    className="wf-btn wf-btn-danger h-7 !rounded-lg px-2.5 text-[11px]"
+                  >
+                    确认
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
     </WfModal>
   );
 }

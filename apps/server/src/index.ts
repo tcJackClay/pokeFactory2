@@ -6807,6 +6807,71 @@ app.post<{ Params: { profileId: string }; Body: ReorderPartyRequest }>(
   }
 );
 
+app.post<{ Params: { profileId: string }; Body: { monUid: string } }>(
+  '/api/runs/:profileId/release-mon',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
+
+    if (run.party.length <= 1) {
+      return reply.code(400).send({ error: '队伍中至少需保留 1 只宝可梦' });
+    }
+    const target = run.party.find((m) => m.uid === req.body?.monUid);
+    if (!target) {
+      return reply.code(404).send({ error: '未找到指定宝可梦' });
+    }
+    const remaining = run.party.filter((m) => m.uid !== target.uid);
+    if (!remaining.some((m) => m.currentHp > 0)) {
+      return reply.code(400).send({ error: '不能放生队伍中最后 1 只存活的宝可梦' });
+    }
+
+    // Return equipped held item back to run bag so items are never destroyed
+    let returnedItem: string | null = null;
+    if (target.item) {
+      run.bag.heldItems = run.bag.heldItems ?? {};
+      const prevMeta = getHeldItemMeta(target.item);
+      if (prevMeta) {
+        run.bag.heldItems[prevMeta.id] = (run.bag.heldItems[prevMeta.id] ?? 0) + 1;
+        returnedItem = prevMeta.id;
+      } else {
+        const normPrev = target.item.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const dualEntry = Object.entries(DUAL_EVO_TO_HELD_ITEM_ID).find(
+          ([, heldId]) => heldId === normPrev
+        );
+        if (dualEntry) {
+          run.bag.evoItems = run.bag.evoItems ?? {};
+          run.bag.evoItems[dualEntry[0]] = (run.bag.evoItems[dualEntry[0]] ?? 0) + 1;
+          returnedItem = dualEntry[0];
+        } else if (normPrev) {
+          run.bag.heldItems[normPrev] = (run.bag.heldItems[normPrev] ?? 0) + 1;
+          returnedItem = normPrev;
+        }
+      }
+      target.item = '';
+    }
+
+    // Archive random embark starter to Hub Safari if released mid-run
+    const profile = store.get(req.params.profileId);
+    if (profile && run.usedRandomStarter && target.speciesId === run.initialStarterSpeciesId) {
+      pushToSafariWildPool(profile, target, 16);
+      store.saveProfile(profile);
+    }
+
+    // Keep lead healthy if releasing shifted a fainted mon to index 0
+    if (remaining[0] && remaining[0].currentHp <= 0) {
+      const firstLivingIdx = remaining.findIndex((m) => m.currentHp > 0);
+      if (firstLivingIdx > 0) {
+        const [livingLead] = remaining.splice(firstLivingIdx, 1);
+        remaining.unshift(livingLead);
+      }
+    }
+
+    run.party = remaining;
+    store.saveRun(run);
+    return { ok: true, run, returnedItem };
+  }
+);
+
 app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
   '/api/runs/:profileId/evolve',
   async (req, reply) => {
