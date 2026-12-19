@@ -6951,4 +6951,80 @@ describe('Module E Audit Remediation Suite (In-Run Prep & Hub Cultivation)', () 
       assert.ok(val >= 20, `EXOTIC wild encounter ${stat} IV (${val}) must be >= 20`);
     }
   });
+
+  test('Plan 1 Hybrid AI: prevents Future Sight / Synchronoise / Teleport / Belch / Harden / Guts-WillOWisp spam & finishes low-HP foes', () => {
+    const getBattle = (sess: RogueBattleSession) =>
+      (sess as unknown as { battle: Parameters<typeof chooseEnemyAction>[0] }).battle;
+
+    // 1. Future Sight queued on Turn 1 -> MUST NOT repeat Future Sight on Turn 2; Synchronoise vs non-Psychic -> NEVER picked!
+    const s1 = new RogueBattleSession(
+      [createRogueMon({ speciesId: 'garchomp', level: 50, customMoves: ['protect', 'earthquake', 'dragonclaw', 'swordsdance'] })],
+      [createRogueMon({ speciesId: 'alakazam', level: 50, customMoves: ['futuresight', 'synchronoise', 'teleport', 'confusion'] })],
+      { kind: 'TRAINER', enemyName: '预知同步测试', levelCap: 50, difficulty: 'BRUTAL', battleSeed: 'AI-PLAN1-T1' }
+    );
+    const b1 = getBattle(s1);
+    const c1 = chooseEnemyAction(b1, 'TRAINER', { difficulty: 'BRUTAL', rng: () => 0.1 });
+    assert.notEqual(c1, 'move 2', 'Synchronoise MUST NEVER be picked when no type is shared with target');
+    assert.notEqual(c1, 'move 3', 'Teleport MUST NEVER be picked when no bench exists');
+
+    // Force Turn 1 Future Sight cast, then verify Turn 2 NEVER repeats Future Sight!
+    b1.makeChoices('move 1', 'move 1');
+    const c2 = chooseEnemyAction(b1, 'TRAINER', { difficulty: 'BRUTAL', rng: () => 0.1 });
+    assert.equal(c2, 'move 4', `Once Future Sight is pending, AI must pick Confusion (move 4), got ${c2}`);
+
+    // 2. Teleport with healthy bench on neutral full-HP matchup -> attacks instead of spamming Teleport
+    const s2 = new RogueBattleSession(
+      [createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['splash', 'tackle'] })],
+      [
+        createRogueMon({ speciesId: 'slowbro', level: 50, customMoves: ['teleport', 'surf', 'splash', 'harden'] }),
+        createRogueMon({ speciesId: 'blissey', level: 50, customMoves: ['softboiled', 'seismictoss'] }),
+      ],
+      { kind: 'TRAINER', enemyName: '瞬移测试', levelCap: 50, difficulty: 'BRUTAL', battleSeed: 'AI-PLAN1-T2' }
+    );
+    const c2Neutral = chooseEnemyAction(getBattle(s2), 'TRAINER', { difficulty: 'BRUTAL', rng: () => 0.1 });
+    assert.equal(c2Neutral, 'move 2', `Healthy neutral Slowbro must Surf (move 2) instead of spamming Teleport or Harden, got ${c2Neutral}`);
+
+    // 3. Conditional-fail Belch (no berry eaten) & Snore (awake) blocked automatically by 1-ply sim probe + CheckBadMove!
+    const s3 = new RogueBattleSession(
+      [createRogueMon({ speciesId: 'clefable', level: 50, customMoves: ['splash'] })],
+      [createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['belch', 'snore', 'splash', 'tackle'] })],
+      { kind: 'TRAINER', enemyName: '打嗝测试', levelCap: 50, difficulty: 'BRUTAL', battleSeed: 'AI-PLAN1-T3' }
+    );
+    const c3 = chooseEnemyAction(getBattle(s3), 'TRAINER', { difficulty: 'BRUTAL', rng: () => 0.1 });
+    assert.equal(c3, 'move 4', `AI must skip Belch (no berry), Snore (awake), Splash and pick Tackle (move 4), got ${c3}`);
+
+    // 4. Anti-backfire Guts (no Will-O-Wisp) + Low-HP target finish (no Toxic/Reflect trolling on 25% HP foe!)
+    const gutsHeracross = createRogueMon({ speciesId: 'heracross', level: 50, customMoves: ['splash'] });
+    gutsHeracross.ability = 'Guts';
+    gutsHeracross.currentHp = Math.max(1, Math.floor(gutsHeracross.maxHp * 0.25));
+    const s4 = new RogueBattleSession(
+      [gutsHeracross],
+      [createRogueMon({ speciesId: 'dusknoir', level: 50, customMoves: ['willowisp', 'toxic', 'reflect', 'shadowpunch'] })],
+      { kind: 'TRAINER', enemyName: '毅力残血测试', levelCap: 50, difficulty: 'BRUTAL', battleSeed: 'AI-PLAN1-T4' }
+    );
+    const c4 = chooseEnemyAction(getBattle(s4), 'TRAINER', { difficulty: 'BRUTAL', rng: () => 0.1 });
+    assert.equal(c4, 'move 4', `Against low-HP Guts Heracross, AI must finish with Shadow Punch (move 4), not burn/toxic/screen, got ${c4}`);
+
+    // 5. Irrelevant setup (Special attacker with Swords Dance, already-faster mon with Agility, weak Harden)
+    const s5 = new RogueBattleSession(
+      [createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['splash'] })],
+      [createRogueMon({ speciesId: 'alakazam', level: 50, customMoves: ['swordsdance', 'agility', 'harden', 'confusion'] })],
+      { kind: 'TRAINER', enemyName: '强化匹配测试', levelCap: 50, difficulty: 'BRUTAL', battleSeed: 'AI-PLAN1-T5' }
+    );
+    const c5 = chooseEnemyAction(getBattle(s5), 'TRAINER', { difficulty: 'BRUTAL', rng: () => 0.1 });
+    assert.equal(c5, 'move 4', `Faster special Alakazam must ignore Swords Dance / Agility / Harden and use Confusion (move 4), got ${c5}`);
+
+    // 6. Live Failure Memory (Layer 0): any move marked failed in failedMoveIdsBySlot is skipped immediately!
+    const s6 = new RogueBattleSession(
+      [createRogueMon({ speciesId: 'blissey', level: 50, customMoves: ['splash'] })],
+      [createRogueMon({ speciesId: 'garchomp', level: 50, customMoves: ['earthquake', 'dragonclaw'] })],
+      { kind: 'TRAINER', enemyName: '失败记忆测试', levelCap: 50, difficulty: 'BRUTAL', battleSeed: 'AI-PLAN1-T6' }
+    );
+    const c6 = chooseEnemyAction(getBattle(s6), 'TRAINER', {
+      difficulty: 'BRUTAL',
+      failedMoveIdsBySlot: [new Set(['earthquake'])],
+      rng: () => 0.1,
+    });
+    assert.equal(c6, 'move 2', `Live failure memory must suppress previously failed Earthquake and pick Dragon Claw (move 2), got ${c6}`);
+  });
 });

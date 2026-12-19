@@ -425,6 +425,7 @@ export class RogueBattleSession {
   private transformedShinyMap = new Map<SimPokemon, boolean>();
   private activeIllusionSpecies = new Map<SimPokemon, string>();
   private lastTurnMoves: BattleTurnMoveEvent[] = [];
+  private enemyFailedMoves = new WeakMap<SimPokemon, Map<string, { sig: string; turn: number }>>();
 
   constructor(playerParty: RogueMonInstance[], enemyParty: RogueMonInstance[], config: BattleConfig) {
     this.originalOrderUids = playerParty.map((m) => m.uid);
@@ -1162,6 +1163,28 @@ export class RogueBattleSession {
       return hit;
     };
 
+    let activeEnemyMoveSim: SimPokemon | null = null;
+    let activeEnemyMoveId = '';
+    let activeEnemyBlockedByTemp = false;
+    let activeEnemyHadPositiveEffect = false;
+    const recordEnemyMoveFail = () => {
+      if (!activeEnemyMoveSim || !activeEnemyMoveId || activeEnemyBlockedByTemp || activeEnemyHadPositiveEffect) return;
+      let map = this.enemyFailedMoves.get(activeEnemyMoveSim);
+      if (!map) {
+        map = new Map();
+        this.enemyFailedMoves.set(activeEnemyMoveSim, map);
+      }
+      map.set(activeEnemyMoveId, {
+        sig: this.getEnemyFailureTargetSig(),
+        turn: this.battle.turn,
+      });
+    };
+    const clearEnemyMoveFail = () => {
+      if (!activeEnemyMoveSim || !activeEnemyMoveId) return;
+      activeEnemyHadPositiveEffect = true;
+      this.enemyFailedMoves.get(activeEnemyMoveSim)?.delete(activeEnemyMoveId);
+    };
+
     for (let i = 0; i < rawLines.length; i++) {
       // Skip public duplicate line of Showdown |split| blocks so logs & hit tracking never double-fire (D22)
       if (i === skipMoveHitLineIdx) continue;
@@ -1189,11 +1212,15 @@ export class RogueBattleSession {
           this.currentLogTurn = parsedTurn;
         }
         activeMoveEvent = null;
+        activeEnemyMoveSim = null;
+        activeEnemyMoveId = '';
         continue;
       }
 
       if (cmd === 'upkeep') {
         activeMoveEvent = null;
+        activeEnemyMoveSim = null;
+        activeEnemyMoveId = '';
         continue;
       }
 
@@ -1202,6 +1229,10 @@ export class RogueBattleSession {
         const moveName = getMoveZh(parts[3] ?? '', parts[3] ?? '');
         pushLog(`${actor} 使出了 ${moveName}！`, 'attack');
         activeMoveEvent = null;
+        activeEnemyMoveSim = null;
+        activeEnemyMoveId = '';
+        activeEnemyBlockedByTemp = false;
+        activeEnemyHadPositiveEffect = false;
         if (!isInitialEntry && parts[2]) {
           const attackerSide: 'player' | 'enemy' | null = parts[2].startsWith('p1')
             ? 'player'
@@ -1219,6 +1250,11 @@ export class RogueBattleSession {
             }
             const rawMove = parts[3] ?? '';
             const dexMove = Dex.moves.get(rawMove);
+            const normalizedMoveId = dexMove.exists ? dexMove.id : rawMove.toLowerCase().replace(/[^a-z0-9]/g, '');
+            if (attackerSide === 'enemy') {
+              activeEnemyMoveSim = this.resolveSimPokemonByIdent(parts[2]) ?? this.battle.p2.active[attackerSlot] ?? null;
+              activeEnemyMoveId = normalizedMoveId;
+            }
             const isZOrMax =
               parts.slice(5).some((p) => p.includes('[zeffect]')) ||
               Boolean(dexMove.isZ || dexMove.isMax) ||
@@ -1229,7 +1265,7 @@ export class RogueBattleSession {
               attackerSlot,
               targetSide,
               targetSlot,
-              moveId: dexMove.exists ? dexMove.id : rawMove.toLowerCase().replace(/[^a-z0-9]/g, ''),
+              moveId: normalizedMoveId,
               moveNameZh: moveName,
               type: dexMove.exists ? dexMove.type : 'Normal',
               category: dexMove.exists ? dexMove.category : 'Physical',
@@ -1314,6 +1350,7 @@ export class RogueBattleSession {
           const t = parseIdentTarget(parts[2]);
           if (t) getOrCreateHit(activeMoveEvent, t.side, t.slot).immune = true;
         }
+        if (parts[2]?.startsWith('p1')) recordEnemyMoveFail();
       } else if (cmd === '-crit') {
         const actor = parts[2] ? this.formatActor(parts[2]) : '';
         pushLog(actor ? `对 ${actor} 击中了要害！` : '击中了要害！', 'damage');
@@ -1330,7 +1367,11 @@ export class RogueBattleSession {
         }
       } else if (cmd === '-notarget') {
         pushLog('但是没有攻击目标！', 'info');
+        recordEnemyMoveFail();
+      } else if (cmd === '-nothing') {
+        recordEnemyMoveFail();
       } else if (cmd === '-fail') {
+        recordEnemyMoveFail();
         if (!isSilent) {
           const failReason = (parts[3] ?? '').trim();
           const failKey = normalizeLogKey(failReason);
@@ -1425,6 +1466,7 @@ export class RogueBattleSession {
           i !== skipMoveHitLineIdx &&
           !parts.slice(4).some((p) => p.includes('[from]'))
         ) {
+          if (parts[2]?.startsWith('p1')) clearEnemyMoveFail();
           const t = parseIdentTarget(parts[2]);
           if (t && parts[3]) {
             const hit = getOrCreateHit(activeMoveEvent, t.side, t.slot);
@@ -1479,6 +1521,7 @@ export class RogueBattleSession {
         const sideLabel = parts[2].startsWith('p1') ? '我方' : '敌方';
         pushLog(`${sideLabel}全队的异常状态解除了！`, 'status');
       } else if (cmd === '-boost' || cmd === '-unboost') {
+        clearEnemyMoveFail();
         if (!isSilent) {
           const actor = this.formatActor(parts[2]);
           const stat = LOG_STAT_ZH[parts[3]] ?? BOOST_STAT_ZH[parts[3]] ?? parts[3];
@@ -1656,8 +1699,10 @@ export class RogueBattleSession {
           actKey === 'burningbulwark' ||
           actKey === 'maxguard'
         ) {
+          activeEnemyBlockedByTemp = true;
           pushLog(`${actor} 守住了这次攻击！`, 'status');
         } else if (actKey === 'substitute' && parts.slice(4).some((p) => p.includes('[damage]'))) {
+          activeEnemyBlockedByTemp = true;
           pushLog(`${actor} 的替身挡下了攻击！`, 'status');
         } else if (actKey === 'endure') {
           pushLog(`${actor} 咬牙挺住了致命一击！`, 'status');
@@ -1764,6 +1809,7 @@ export class RogueBattleSession {
           pushLog(`🔄 ${actor} 切换为了 ${formZh}！`, 'status');
         }
       } else if (cmd === '-start' && parts[2] && parts[3]) {
+        clearEnemyMoveFail();
         const effRaw = parts[3].trim();
         const effKey = normalizeLogKey(effRaw);
         const actor = this.formatActor(parts[2]);
@@ -2343,6 +2389,39 @@ export class RogueBattleSession {
     return false;
   }
 
+  private getEnemyFailureTargetSig(): string {
+    const p1Sig = this.battle.p1.active
+      .map((p, idx) => {
+        if (!p || p.fainted) return 'fnt';
+        const hasFm = Boolean(
+          (this.battle.p1 as unknown as { slotConditions?: Array<Record<string, unknown>> }).slotConditions?.[idx]?.futuremove
+        );
+        return `${p.species.id}:${p.status || ''}:${p.item || ''}:${hasFm ? 1 : 0}`;
+      })
+      .join('|');
+    const w = String(this.battle.field?.weather || '');
+    const t = String(this.battle.field?.terrain || '');
+    return `${p1Sig}@${w}/${t}`;
+  }
+
+  private getFailedMoveIdsByEnemySlot(): Array<Set<string>> {
+    const curSig = this.getEnemyFailureTargetSig();
+    return this.battle.p2.active.map((sim) => {
+      const out = new Set<string>();
+      if (!sim || sim.fainted) return out;
+      const map = this.enemyFailedMoves.get(sim);
+      if (!map) return out;
+      for (const [mvId, info] of map.entries()) {
+        if (info.sig === curSig && this.battle.turn - info.turn <= 4) {
+          out.add(mvId);
+        } else {
+          map.delete(mvId);
+        }
+      }
+      return out;
+    });
+  }
+
   private executeEnemyFreeTurn() {
     if (this.outcome !== 'ONGOING' || this.battle.ended) return;
     const livingEnemies = this.battle.p2.active.filter((p) => p && !p.fainted);
@@ -2355,6 +2434,7 @@ export class RogueBattleSession {
       isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
       enabledGimmicks: enemyAllowedGimmicks,
       aceSim: this.enemyAceSim,
+      failedMoveIdsBySlot: this.getFailedMoveIdsByEnemySlot(),
       rng: this.battleRng,
     });
     const enemyTokens = enemyChoiceStr.split(',').map((s) => s.trim());
@@ -2606,6 +2686,7 @@ export class RogueBattleSession {
         isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
         enabledGimmicks: enemyAllowedGimmicks,
         aceSim: this.enemyAceSim,
+        failedMoveIdsBySlot: this.getFailedMoveIdsByEnemySlot(),
         rng: this.battleRng,
       });
       // Gen 9 Dynamax adapter: activate enemy Dynamax volatile cleanly before makeChoices
