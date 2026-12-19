@@ -221,6 +221,7 @@ export interface BattleFinishPayload {
   expGainedTotal: number;
   caughtMon: RogueMonInstance | null;
   faintedInBattle: number;
+  gimmickEnergyRemaining?: number;
   enemyLeadRemainingHp?: number;
   enemyLeadStatus?: string;
 }
@@ -1024,7 +1025,12 @@ export function BattleArena({
         action.itemId === 'x-sp-atk' ||
         action.itemId === 'x-speed';
       const isDireHit = action.itemId === 'dire-hit';
+      const isGimmickCharge = action.itemId === 'gimmick-charge';
 
+      if (isGimmickCharge) {
+        const gm = snapshot.gimmickState;
+        if (gm?.energyMax == null || (gm.energyRemaining ?? 0) >= gm.energyMax) return;
+      } else {
       const targetMon =
         action.partySlot != null
           ? snapshot.playerParty[action.partySlot - 1]
@@ -1064,6 +1070,7 @@ export function BattleArena({
       } else {
         if (targetMon.fainted || targetMon.hp <= 0) return;
         if (targetMon.hp >= targetMon.maxHp) return;
+      }
       }
     }
 
@@ -1145,6 +1152,7 @@ export function BattleArena({
         expGainedTotal: 0,
         caughtMon: null,
         faintedInBattle: snapshot.faintedInBattle ?? 0,
+        gimmickEnergyRemaining: isRentalSim ? undefined : snapshot.gimmickEnergyRemaining,
       })
     )
       .then((res) => {
@@ -1210,6 +1218,7 @@ export function BattleArena({
         expGainedTotal: isRentalSim ? 0 : snapshot.expGainedTotal,
         caughtMon: snapshot.caughtMon,
         faintedInBattle: isRentalSim ? 0 : (snapshot.faintedInBattle ?? 0),
+        gimmickEnergyRemaining: isRentalSim ? undefined : snapshot.gimmickEnergyRemaining,
         enemyLeadRemainingHp: leadEnemy ? leadEnemy.hp : undefined,
         enemyLeadStatus: leadEnemy ? leadEnemy.status : undefined,
       })
@@ -2882,8 +2891,9 @@ export function BattleArena({
             })()}
             {effectiveTab === 'moves' && (() => {
               const gm = snapshot.gimmickState;
+              const hasEnergyBar = Boolean(gm && gm.enabledInBattle.length > 0 && gm.energyMax != null);
               const hasAnyGimmickBtn = Boolean(
-                gm && (gm.canMega || gm.canZMove || gm.canDynamax || gm.canTera || gm.isDynamaxed)
+                gm && (gm.canMega || gm.canZMove || gm.canDynamax || gm.canTera || gm.isDynamaxed || hasEnergyBar)
               );
               const resolveEffectiveMove = (baseMove: BattleMoveChoice): BattleMoveChoice => {
                 const idx = baseMove.slotIndex - 1;
@@ -2954,9 +2964,27 @@ export function BattleArena({
 
               return (
                 <div className="flex flex-1 flex-col justify-start gap-1.5">
-                  {/* Single-Row Battle Gimmick Activation Bar (Mega / Z-Move / Dynamax / Terastallize) */}
+                  {/* Single-Row Battle Gimmick Activation Bar (Shared Adventure Energy + Mega / Z-Move / Dynamax / Terastallize) */}
                   {hasAnyGimmickBtn && gm && (
                     <div className="flex flex-wrap items-center gap-1.5">
+                      {gm.energyMax != null && (
+                        <span
+                          className={`font-pixel-num inline-flex h-6 items-center gap-1 rounded-full px-2 text-[10px] font-black ${
+                            (gm.energyRemaining ?? 0) > 0
+                              ? 'bg-amber-500/15 text-[#d97706] ring-1 ring-amber-400/45'
+                              : 'bg-rose-500/15 text-rose-500 ring-1 ring-rose-400/45'
+                          }`}
+                          title="冒险机制能量：每次发动 Mega / Z / 极巨 / 太晶消耗 1 点，可在道具栏用「星愿充能核」回复"
+                        >
+                          <span>⚡</span>
+                          <span>
+                            {gm.energyRemaining ?? 0}/{gm.energyMax}
+                          </span>
+                          {(gm.energyRemaining ?? 0) <= 0 && (
+                            <span className="font-sans text-[9.5px]">需充能</span>
+                          )}
+                        </span>
+                      )}
                       {gm.canMega && (
                         <button
                           type="button"
@@ -3447,6 +3475,7 @@ export function BattleArena({
                           ['x-sp-atk', '特攻强化 +2特攻', false],
                           ['x-speed', '速度强化 +2速', false],
                           ['dire-hit', '要害攻击', false],
+                          ['gimmick-charge', '星愿充能核 +2能量', false],
                         ] as Array<[BagHealItemId, string, boolean]>
                       )
                         .filter(([itemId, , alwaysShow]) => alwaysShow || (bag.heals[itemId] ?? 0) > 0)
@@ -3461,6 +3490,10 @@ export function BattleArena({
                           const hasFaintedMon = snapshot.playerParty.some((p) => p.fainted || p.hp <= 0);
                           const isRevive = itemId === 'revive' || itemId === 'max-revive';
                           const isDire = itemId === 'dire-hit';
+                          const isGimmickCharge = itemId === 'gimmick-charge';
+                          const gimmickEnergyFull =
+                            snapshot.gimmickState?.energyMax == null ||
+                            (snapshot.gimmickState.energyRemaining ?? 0) >= snapshot.gimmickState.energyMax;
                           const isXStat =
                             itemId === 'x-attack' ||
                             itemId === 'x-defense' ||
@@ -3478,6 +3511,7 @@ export function BattleArena({
                           const activeFullHp = Boolean(activeMon && activeMon.hp >= activeMon.maxHp);
                           const itemBlocked =
                             doublesQueuedBlocked ||
+                            (isGimmickCharge && gimmickEnergyFull) ||
                             (isRevive && !hasFaintedMon) ||
                             (isDire && Boolean(activeMon?.volatiles?.some((v) => v.id === 'focusenergy'))) ||
                             (itemId === 'full-heal' && !activeMon?.status) ||

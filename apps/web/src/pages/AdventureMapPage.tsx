@@ -912,6 +912,7 @@ export function AdventureMapPage({
     caughtMon?: RunState['party'][number] | null;
     wildSpeciesId?: string;
     faintedInBattle?: number;
+    gimmickEnergyRemaining?: number;
     grantCharmId?: string;
     grantCurseId?: string;
     battleSimWager?: 'money' | 'held_item' | 'iv_boost';
@@ -982,6 +983,7 @@ export function AdventureMapPage({
     roamerRemainingStatus?: string;
     isRivalGatekeeper?: boolean;
     faintedInBattle?: number;
+    gimmickEnergyRemaining?: number;
     claimedItemId?: string;
     clearedTrainerId?: string;
     claimedEventId?: string;
@@ -1241,6 +1243,7 @@ export function AdventureMapPage({
           ? activeNodeData.encounter.enemyTeam[0]?.speciesId
           : undefined),
       faintedInBattle: result.faintedInBattle,
+      gimmickEnergyRemaining: result.gimmickEnergyRemaining,
       battleSimWager: activeNodeData.node.roomType === 'BATTLE_SIM' ? battleSimWager : undefined,
       battleSimTargetMonUid:
         activeNodeData.node.roomType === 'BATTLE_SIM' && battleSimWager === 'iv_boost'
@@ -2263,6 +2266,8 @@ export function AdventureMapPage({
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
           enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
+          gimmickEnergy: run.gimmickEnergy,
+          gimmickEnergyMax: run.gimmickEnergyMax,
           isKeyBattle: enc.kind === 'BOSS' || activeNodeData.node.roomType === 'MINIBOSS',
           wildCaptureBonusMult: run.wildCaptureBonusMult,
           cardExpMult: run.cardExpMult,
@@ -3740,7 +3745,9 @@ export function AdventureMapPage({
                   </div>
                 </details>
               )}
-              {((settlement.berriesMatured ?? 0) > 0 || (settlement.safariBallsAwarded ?? 0) > 0) && (
+              {((settlement.berriesMatured ?? 0) > 0 ||
+                (settlement.safariBallsAwarded ?? 0) > 0 ||
+                Boolean(settlement.daycareGrowthAwarded)) && (
                 <div className="flex flex-wrap items-center justify-center gap-2 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px] font-black text-[var(--wf-ink-muted)]">
                   {(settlement.berriesMatured ?? 0) > 0 && (
                     <span className="text-[#128a7e]">
@@ -3750,6 +3757,11 @@ export function AdventureMapPage({
                   {(settlement.safariBallsAwarded ?? 0) > 0 && (
                     <span className="text-[#0284c7]">
                       原野球 +{settlement.safariBallsAwarded}
+                    </span>
+                  )}
+                  {settlement.daycareGrowthAwarded && (
+                    <span className="text-[#d97706]">
+                      培育屋免费特训 +1 次
                     </span>
                   )}
                 </div>
@@ -4873,7 +4885,7 @@ export function AdventureMapPage({
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1">
                               <span
-                                className="wf-keep-white rounded px-1.5 py-0.2 text-[9px] font-black text-white"
+                                className="wf-keep-white rounded px-1.5 py-[1px] text-[9px] font-black text-white"
                                 style={{ backgroundColor: gen.accentHex }}
                               >
                                 {gen.badgeZh}
@@ -4914,7 +4926,6 @@ export function AdventureMapPage({
         {/* Quick In-Adventure Rules Drawer */}
         {rulesDrawerOpen && onLaunchConfigChange && (() => {
           const activeGimmicks = launchConfig.enabledGimmicks ?? [];
-          const hasBothDmaxTera = activeGimmicks.includes('dynamax') && activeGimmicks.includes('tera');
 
           const toggleGimmick = (id: BattleGimmickId) => {
             const meta = FRONTIER_PEDESTALS_CATALOG.find((p) => p.id === id);
@@ -5272,9 +5283,9 @@ export function AdventureMapPage({
                             <span className="font-pixel-num text-[10px]">赏金/建材 +30%</span>
                           </button>
                         )}
-                        {hasBothDmaxTera && (
-                          <p className="text-[10px] font-bold text-[#e0760c]">
-                            极巨与太晶同开时，每战随机生效其一
+                        {activeGimmicks.length > 0 && (
+                          <p className="text-[10px] font-bold text-[#d97706]">
+                            ⚡ 4 大机制同场共存（单只不叠加）；出发自带 3/6 点机制能量，每次发动消耗 1 点，全程需通过「星愿充能核」补给
                           </p>
                         )}
                       </div>
@@ -5572,7 +5583,7 @@ export function AdventureMapPage({
           panelClassName="max-w-xs"
         >
             <p className="text-xs font-medium text-[var(--wf-ink-muted)]">
-              清空 {stageLabel} 进度（图鉴与成就保留）
+              清空 {stageLabel} 进度并放弃本局战败结算（金币 / 建材 / 树果成熟；已解锁图鉴与成就保留）
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button

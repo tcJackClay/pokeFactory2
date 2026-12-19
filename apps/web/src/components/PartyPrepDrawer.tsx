@@ -78,6 +78,7 @@ const FIELD_HEAL_META: Array<{ id: BagHealItemId; label: string }> = [
   { id: 'rare-candy', label: '神奇糖果 +1级' },
   { id: 'ability-capsule', label: '特性胶囊' },
   { id: 'ability-patch', label: '特性膏药' },
+  { id: 'gimmick-charge', label: '星愿充能核 +2能量' },
 ];
 
 const BATTLE_X_META: Array<{ id: BagHealItemId; label: string }> = [
@@ -1239,6 +1240,35 @@ export function PartyPrepDrawer({
                 </button>
               )}
 
+              {(run.enabledGimmicks?.length ?? 0) > 0 && (() => {
+                const maxE = run.gimmickEnergyMax ?? 6;
+                const curE = Math.max(0, Math.min(maxE, run.gimmickEnergy ?? 3));
+                const chargeQty = run.bag.heals['gimmick-charge'] ?? 0;
+                return (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-1.5 text-xs">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="text-sm leading-none">⚡</span>
+                      <div className="min-w-0">
+                        <div className="font-black text-[#d97706]">
+                          机制能量 {curE}/{maxE}
+                        </div>
+                        <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                          4 机制共用 · 仅靠星愿充能核补给（库存 ×{chargeQty}）
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy || chargeQty <= 0 || curE >= maxE}
+                      onClick={() => handleUseHeal('gimmick-charge', '星愿充能核')}
+                      className="wf-btn wf-btn-gold h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
+                    >
+                      充能 +2
+                    </button>
+                  </div>
+                );
+              })()}
+
               {/* Move-Slot Selector for Ether / Max-Ether / PP Up */}
               {hasSlotTargetHeal && selectedMon.moves.length > 0 && (
                 <div className="border-b border-[var(--wf-border-card)] pb-2">
@@ -1284,10 +1314,14 @@ export function PartyPrepDrawer({
                     const ppUpMaxed = !selMove || selMove.maxPp >= Math.floor(selMoveBaseMax * 1.6);
                     const candyAllowance =
                       h.id === 'rare-candy' ? getRareCandyAllowance(run, selectedMon.uid) : null;
+                    const gimmickEnergyMax = run.gimmickEnergyMax ?? 6;
+                    const gimmickEnergyCur = Math.max(0, Math.min(gimmickEnergyMax, run.gimmickEnergy ?? 3));
                     const itemDisabled =
                       busy ||
+                      (h.id === 'gimmick-charge' &&
+                        ((run.enabledGimmicks?.length ?? 0) === 0 || gimmickEnergyCur >= gimmickEnergyMax)) ||
                       ((h.id === 'revive' || h.id === 'max-revive') && !fainted) ||
-                      (h.id !== 'revive' && h.id !== 'max-revive' && fainted) ||
+                      (h.id !== 'revive' && h.id !== 'max-revive' && h.id !== 'gimmick-charge' && fainted) ||
                       ((h.id === 'potion' || h.id === 'super-potion' || h.id === 'hyper-potion' || h.id === 'max-potion') &&
                         fullHp) ||
                       (h.id === 'full-restore' && fullHp && !selectedMon.status) ||

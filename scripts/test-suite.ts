@@ -102,6 +102,9 @@ import {
   HONOR_BADGES_CATALOG,
   HUB_UPGRADES_CATALOG,
   isGenerationsUnlocked,
+  LARGE_COIN_CASE_PRICE,
+  MAX_LARGE_COIN_CASES,
+  MAX_SMALL_COIN_CASES,
   MEGA_STONES_CATALOG,
   ORTHODOX_GENERATION_IDS,
   RARE_FORM_HELD_ITEMS_CATALOG,
@@ -111,9 +114,12 @@ import {
   rollRunTrPool,
   SAFARI_REFRESH_COST,
   SAFARI_SHOP_CATALOG,
+  SMALL_COIN_CASE_PRICE,
   TERA_SHARDS_CATALOG,
   TITLES_CATALOG,
   TM_CATALOG,
+  TOWN_ABILITY_CAPSULE_PRICE,
+  TOWN_ABILITY_PATCH_PRICE,
   TR_CANDIDATE_CATALOG,
   TOWN_DISTRICTS_CATALOG,
   TOWN_STYLES_CATALOG,
@@ -631,19 +637,56 @@ describe('Phase 10 Battle Gimmicks (Mega / Z-Move / Dynamax / Tera), Healing Fla
     assert.equal(afterTera.gimmickState?.canTera, false);
     assert.ok(afterTera.logs.some((l) => l.text.includes('太晶化为【水】属性')));
 
-    // 5. Dynamax & Tera mutual exclusion when both held (GBA Challenge Frontier rule)
-    const both = new RogueBattleSession(
-      [createRogueMon({ speciesId: 'charizard', level: 50, customMoves: ['Flamethrower'] })],
-      [createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['Splash'] })],
-      { kind: 'BOSS', enemyName: '馆主', levelCap: 60, enabledGimmicks: ['dynamax', 'tera'], battleSeed: 'MUTUAL-EX-1' }
-    );
-    const enabled = both.getSnapshot().gimmickState?.enabledInBattle ?? [];
-    assert.notEqual(
-      enabled.includes('dynamax'),
-      enabled.includes('tera'),
-      'Dynamax and Tera must be mutually exclusive in a single battle'
-    );
-    assert.ok(both.getSnapshot().gimmickState?.dynamaxTeraNotice);
+    // 5. Plan B: All 4 gimmicks coexist simultaneously with shared adventure gimmick energy (3 start / 6 max),
+    // per-mon non-stacking, zero-energy lockout & 'gimmick-charge' (+2) refill!
+    const teamAll4 = [
+      createRogueMon({ speciesId: 'charizard', level: 50, item: 'Charizardite X', customMoves: ['Flamethrower'] }),
+      createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['Splash'] }),
+      createRogueMon({ speciesId: 'garchomp', level: 50, teraType: 'Dragon', customMoves: ['Splash'] }),
+    ];
+    const tankFoe = [createRogueMon({ speciesId: 'blissey', level: 100, customMoves: ['Soft-Boiled'] })];
+    const coex = new RogueBattleSession(teamAll4, tankFoe, {
+      kind: 'BOSS',
+      enemyName: '馆主',
+      levelCap: 60,
+      enabledGimmicks: ['mega', 'zmove', 'dynamax', 'tera'],
+      gimmickEnergy: 2,
+      gimmickEnergyMax: 6,
+      battleSeed: 'PLAN-B-COEX-1',
+    });
+    const initCoex = coex.getSnapshot();
+    const enabled = initCoex.gimmickState?.enabledInBattle ?? [];
+    assert.equal(enabled.includes('dynamax'), true, 'Plan B: Dynamax must be enabled alongside Tera');
+    assert.equal(enabled.includes('tera'), true, 'Plan B: Tera must be enabled alongside Dynamax');
+    assert.equal(initCoex.gimmickState?.energyRemaining, 2);
+    assert.equal(initCoex.gimmickState?.energyMax, 6);
+
+    // Turn 1: Charizard Mega Evolves -> energy 2 -> 1, and Charizard cannot stack Dynamax on itself
+    const t1 = coex.submitAction({ type: 'move', moveSlot: 1, gimmick: 'mega' });
+    assert.equal(t1.gimmickEnergyRemaining, 1, 'Mega Evolution must consume 1 shared gimmick energy');
+    assert.equal(t1.gimmickState?.canDynamax, false, 'Already-Mega mon must NOT be allowed to stack Dynamax');
+
+    // Turn 2: Switch to Snorlax -> Dynamax consumes last energy (1 -> 0)
+    coex.submitAction({ type: 'switch', partySlot: 2 });
+    const t3 = coex.submitAction({ type: 'move', moveSlot: 1, gimmick: 'dynamax' });
+    assert.equal(t3.gimmickEnergyRemaining, 0, 'Dynamax must consume 1 shared gimmick energy');
+    assert.equal(t3.gimmickState?.canTera, false, 'Dynamaxed mon cannot stack Tera');
+
+    // Turn 4: Switch to Garchomp with 0 energy -> Tera is locked until refilled!
+    const t4 = coex.submitAction({ type: 'switch', partySlot: 3 });
+    assert.equal(t4.gimmickEnergyRemaining, 0);
+    assert.equal(t4.gimmickState?.canTera, false, '0 energy must lock Terastallization');
+
+    // Turn 5: Use 'gimmick-charge' (星愿充能核) -> restores +2 energy (0 -> 2), unlocking Tera!
+    const t5 = coex.submitAction({ type: 'heal', itemId: 'gimmick-charge' });
+    assert.equal(t5.gimmickEnergyRemaining, 2, 'gimmick-charge must restore +2 gimmick energy');
+    assert.equal(t5.gimmickState?.canTera, true, 'Refilling energy must unlock Terastallization in the same battle');
+    assert.ok(t5.logs.some((l) => l.text.includes('星愿充能核')));
+
+    // Turn 6: Garchomp Terastallizes in the SAME battle after Mega + Dynamax -> energy 2 -> 1!
+    const t6 = coex.submitAction({ type: 'move', moveSlot: 1, gimmick: 'tera' });
+    assert.equal(t6.playerActive?.terastallizedType, 'Dragon');
+    assert.equal(t6.gimmickEnergyRemaining, 1, 'Terastallization must consume 1 shared gimmick energy');
   });
 
   test('Reststop shop stocks gimmick items ONLY when corresponding pedestals are active & gimmick quests enforce BagContainsItemsAND/OR', () => {
@@ -4289,28 +4332,32 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       assert.equal(store.peekTransferCode(expired.code), null);
       assert.equal(store.consumeTransferCode(expired.code), null);
 
-      // Unsigned legacy import must clamp hubBag quantities
+      // Unsigned legacy import must clamp & whitelist hubBag quantities (F3 + F13 Option A)
       const cleanLegacy = sanitizeImportedProfile(
         {
           id: p.id,
           nickname: '旧存档测试',
           hubBag: {
-            balls: { 'master-ball': 9999 } as unknown as NonNullable<PlayerProfile['hubBag']>['balls'],
-            heals: { 'full-restore': 500 } as unknown as NonNullable<PlayerProfile['hubBag']>['heals'],
+            balls: { 'ultra-ball': 9999, 'master-ball': 9999 } as unknown as NonNullable<PlayerProfile['hubBag']>['balls'],
+            heals: { 'full-restore': 500, 'rare-candy': 99 } as unknown as NonNullable<PlayerProfile['hubBag']>['heals'],
             heldItems: { leftovers: 999, 'bad$key': 5 },
             tms: ['earthquake', 'earthquake', 'icebeam'],
-            evoItems: { 'evo-stone': 999 },
+            evoItems: { 'fire-stone': 999, 'evo-stone': 999 },
             coinCases: { small: 99, large: 99 },
           },
         },
         { signed: false, safeProfileId: p.id }
       );
-      assert.equal((cleanLegacy.hubBag?.balls as Record<string, number>)?.['master-ball'], 20);
+      assert.equal((cleanLegacy.hubBag?.balls as Record<string, number>)?.['ultra-ball'], 20);
+      assert.equal((cleanLegacy.hubBag?.balls as Record<string, number>)?.['master-ball'], undefined);
+      assert.equal((cleanLegacy.hubBag?.heals as Record<string, number>)?.['rare-candy'], undefined);
       assert.equal((cleanLegacy.hubBag?.heldItems as Record<string, number>)?.leftovers, 20);
       assert.equal((cleanLegacy.hubBag?.heldItems as Record<string, number>)?.['bad$key'], undefined);
+      assert.equal((cleanLegacy.hubBag?.evoItems as Record<string, number>)?.['fire-stone'], 20);
+      assert.equal((cleanLegacy.hubBag?.evoItems as Record<string, number>)?.['evo-stone'], undefined);
       assert.deepEqual(cleanLegacy.hubBag?.tms, ['earthquake', 'icebeam']);
       assert.equal(cleanLegacy.hubBag?.coinCases.small, 3);
-      assert.equal(cleanLegacy.hubBag?.coinCases.large, 3);
+      assert.equal(cleanLegacy.hubBag?.coinCases.large, 1);
     } finally {
       store.close();
     }
@@ -5172,7 +5219,11 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
         store2.close();
       }
     } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      try {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      } catch {
+        // Windows SQLite WAL handle may release asynchronously
+      }
     }
   });
 
@@ -6493,10 +6544,11 @@ describe('Module E Audit Remediation Suite (In-Run Prep & Hub Cultivation)', () 
 
     assert.equal(unsigned.pendingBreederEgg, null, 'Legendary pendingBreederEgg must be rejected');
     assert.deepEqual(unsigned.hubBag?.tms, ['earthquake'], 'hubBag.tms must whitelist against TM_CATALOG');
-    assert.equal(unsigned.hubBag?.coinCases?.large, 3, 'Unsigned import must cap large coinCases at 3');
+    assert.equal(unsigned.hubBag?.coinCases?.large, 1, 'Unsigned import must cap large coinCases at 1');
 
     const signed = sanitizeImportedProfile(rawForged, { signed: true });
-    assert.equal(signed.hubBag?.coinCases?.large, 10, 'Signed import must cap large coinCases at 10');
+    assert.equal(signed.hubBag?.coinCases?.large, MAX_LARGE_COIN_CASES, 'Signed import must cap large coinCases at MAX_LARGE_COIN_CASES');
+    assert.equal(signed.hubBag?.coinCases?.small, MAX_SMALL_COIN_CASES, 'Signed import must cap small coinCases at MAX_SMALL_COIN_CASES');
   });
 
   test('E4: Arceus Plates, Silvally Memories & Genesect Drives sync forms in factory, battle sim & Rare Shop', () => {
@@ -6675,5 +6727,222 @@ describe('Module E Audit Remediation Suite (In-Run Prep & Hub Cultivation)', () 
     assert.ok(seenEndgameGroundRock.has('golem'), 'Endgame Gen 1 Ground+Rock Honey Tree must roll Golem');
     assert.ok(seenEndgameGroundRock.has('rhydon'), 'Endgame Gen 1 Ground+Rock Honey Tree must roll Rhydon');
     assert.ok(seenEndgameGroundRock.has('onix'), 'Endgame Gen 1 Ground+Rock Honey Tree must roll Onix');
+  });
+
+  // ── Module F (Town Hub & Dual-Currency Economy, F1-F28 + Options 1.A/2.A/3.A) ──
+  test('F3: sanitizeImportedProfile topologically prunes districts/upgrades, enforces hubBag whitelists, and locks cardSuppliesRefunded', () => {
+    const validExoticId = UNIQUE_LAB_SIGNALS_CATALOG[0].id;
+    const forged = {
+      id: 'forged-mod-f',
+      hallOfFameCount: 0,
+      townDistricts: ['town_square', 'challenge_frontier', 'market'],
+      hubUpgrades: [
+        'frontier_gimmick_mega', // district challenge_frontier invalid (no HoF)
+        'town_marts_held', // orphan: missing marts district & prereq town_marts_enhancers
+        'town_market_bakery', // orphan: market requires marts district!
+        'town_lab_unique_exotic', // orphan: missing prereq chain unique_mon -> unique_epic
+      ],
+      cardSuppliesRefunded: false,
+      daycareGrowthCharges: 5,
+      pendingBerryHarvest: 999,
+      pendingBerryRounds: 99,
+      pendingBreederEgg: {
+        speciesId: 'garchomp',
+        nameZh: '烈咬陆鲨',
+        gymsRemaining: 0,
+        isRare: true,
+      },
+      activeUniqueSignalIds: [validExoticId],
+      preRunSupplySlotExpanded: true,
+      collectedExoticIds: [validExoticId, 'fake_exotic_id'],
+      hubBag: {
+        balls: { 'poke-ball': 50, 'master-ball': 10, 'hack-ball': 99 },
+        heals: { potion: 50, 'rare-candy': 25 },
+        heldItems: { leftovers: 50, charizarditex: 5, 'fake-item': 5 },
+        evoItems: { 'fire-stone': 50, 'fake-evo': 10 },
+        tms: ['earthquake', 'fissure'],
+        coinCases: { small: 10, large: 10 },
+      },
+    };
+
+    const clean = sanitizeImportedProfile(forged, { signed: false, safeProfileId: 'forged-mod-f' });
+    assert.ok(!clean.townDistricts?.includes('challenge_frontier'), 'challenge_frontier requires HoF >= 1');
+    assert.ok(!clean.townDistricts?.includes('market'), 'market requires marts district');
+    assert.deepEqual(clean.hubUpgrades, [], 'Orphan upgrades without valid districts/prereqs must be pruned');
+    assert.equal(clean.cardSuppliesRefunded, true, 'Unsigned import must force cardSuppliesRefunded=true');
+    assert.equal(clean.daycareGrowthCharges, 0, 'daycareGrowthCharges must zero without town_daycare_exp');
+    assert.equal(clean.pendingBerryHarvest, 0, 'pendingBerryHarvest must zero without berry_field');
+    assert.equal(clean.pendingBreederEgg, null, 'pendingBreederEgg must null without hub_daycare_breeder');
+    assert.deepEqual(clean.activeUniqueSignalIds, [], 'Legacy activeUniqueSignalIds must clear');
+    assert.equal(clean.preRunSupplySlotExpanded, false, 'Retired preRunSupplySlotExpanded must clear');
+    assert.deepEqual(clean.collectedExoticIds, [validExoticId], 'Unknown exotic ids must be stripped');
+    assert.equal((clean.hubBag?.balls as Record<string, number>)['master-ball'], undefined, 'Unsigned import without HoF blocks master-ball');
+    assert.equal((clean.hubBag?.heals as Record<string, number>)['rare-candy'], undefined, 'rare-candy must be stripped from hubBag.heals');
+    assert.equal(clean.hubBag?.heldItems?.charizarditex, undefined, 'Unowned Mega Stone must be stripped from hubBag.heldItems');
+    assert.equal(clean.hubBag?.heldItems?.leftovers, 20, 'Standard held item kept and clamped');
+    assert.equal(clean.hubBag?.coinCases.small, 3, 'Unsigned small coin cases clamped at 3');
+    assert.equal(clean.hubBag?.coinCases.large, 1, 'Unsigned large coin cases clamped at 1');
+
+    // With berry_field -> daycare & hub_daycare_breeder legitimately unlocked, evolved egg devolves to 1st-stage base species
+    const withBreeder = sanitizeImportedProfile(
+      {
+        id: 'breeder-ok',
+        townDistricts: ['town_square', 'prof_lab', 'safari_zone', 'marts', 'berry_field', 'daycare'],
+        hubUpgrades: ['hub_daycare_breeder'],
+        pendingBreederEgg: { speciesId: 'garchomp', nameZh: '烈咬陆鲨', gymsRemaining: 1, isRare: true },
+      },
+      { signed: true, safeProfileId: 'breeder-ok' }
+    );
+    assert.equal(withBreeder.pendingBreederEgg?.speciesId, 'gible', 'Evolved breeder egg must devolve to 1st-stage base');
+  });
+
+  test('F2, F7, F13 (Option 2.A): ProfileStore normalizeProfile repairs NaN money, refunds retired supply slot & excess Coin Cases', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rogue-mod-f-store-'));
+    const store = new ProfileStore(path.join(tmpDir, 'state.sqlite'));
+    try {
+      const p = store.createGuest('经济迁移测试');
+      const corrupted = {
+        ...p,
+        money: Number.NaN,
+        preRunSupplySlotExpanded: true,
+        activeUniqueSignalIds: ['exotic_gengar'],
+        hubBag: {
+          ...createEmptyHubBag(),
+          coinCases: { small: 8, large: 4 }, // excess: 3 small (3*1300=3900) + 2 large (2*12500=25000) = 28900
+        },
+      };
+      // Write raw row directly into sqlite to simulate legacy persisted JSON
+      const db = new DatabaseSync(path.join(tmpDir, 'state.sqlite'));
+      db.prepare('UPDATE profiles SET payload = ? WHERE id = ?').run(JSON.stringify(corrupted), p.id);
+      db.close();
+
+      // Reopen store to hydrate & normalize legacy profile
+      store.close();
+      const reloaded = new ProfileStore(path.join(tmpDir, 'state.sqlite'));
+      try {
+        const migrated = reloaded.get(p.id)!;
+        assert.equal(migrated.preRunSupplySlotExpanded, false, 'Retired preRunSupplySlotExpanded must reset');
+        assert.deepEqual(migrated.activeUniqueSignalIds, [], 'Legacy activeUniqueSignalIds must clear');
+        assert.equal(migrated.hubBag?.coinCases.small, MAX_SMALL_COIN_CASES, 'Small Coin Cases clamped to 5');
+        assert.equal(migrated.hubBag?.coinCases.large, MAX_LARGE_COIN_CASES, 'Large Coin Cases clamped to 2');
+        const expectedRefund =
+          15000 +
+          (8 - MAX_SMALL_COIN_CASES) * SMALL_COIN_CASE_PRICE +
+          (4 - MAX_LARGE_COIN_CASES) * LARGE_COIN_CASE_PRICE;
+        assert.equal(migrated.money, expectedRefund, 'NaN money repaired to 0 + full refunds for supply slot & excess Coin Cases');
+      } finally {
+        reloaded.close();
+      }
+    } finally {
+      try {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      } catch {
+        // Windows SQLite WAL handle may release asynchronously
+      }
+    }
+  });
+
+  test('F9 & F18 (Option 3.A): createRunBagFromHubSnapshot clamps at 99 & skips rare-candy; Hub Mart gates rare_mastery & prices Ability Capsule/Patch at 2x', () => {
+    const snapBag = createRunBagFromHubSnapshot({
+      balls: { 'poke-ball': 150, 'ultra-ball': 120 },
+      heals: { 'full-restore': 200, 'rare-candy': 50 } as unknown as NonNullable<PlayerProfile['hubBag']>['heals'],
+      heldItems: { leftovers: 120 },
+      evoItems: { 'fire-stone': 110 },
+      tms: ['earthquake'],
+      coinCases: { small: 5, large: 2 },
+    });
+    assert.equal(snapBag.balls['poke-ball'], 99, 'Snapshot poke-ball clamped at 99');
+    assert.equal(snapBag.balls['ultra-ball'], 99, 'Snapshot ultra-ball clamped at 99');
+    assert.equal(snapBag.heals['full-restore'], 99, 'Snapshot heals clamped at 99');
+    assert.equal((snapBag.heals as Record<string, number>)['rare-candy'] ?? 0, 0, 'Snapshot defensively skips rare-candy');
+    assert.equal(snapBag.heldItems.leftovers, 99, 'Snapshot heldItems clamped at 99');
+    assert.equal(snapBag.evoItems['fire-stone'], 99, 'Snapshot evoItems clamped at 99');
+
+    const baseProfile = {
+      townDistricts: ['town_square', 'prof_lab', 'safari_zone', 'marts'],
+      hubUpgrades: ['town_marts_enhancers'],
+      unlockedShopItems: ['charizarditex', 'ability-capsule', 'ability-patch'],
+      hubBag: createEmptyHubBag(),
+    } as unknown as PlayerProfile;
+
+    const withoutHeldUpgrade = buildHubMartCatalog(baseProfile);
+    assert.equal(
+      withoutHeldUpgrade.filter((e) => e.section === 'rare_mastery').length,
+      0,
+      'rare_mastery must stay hidden until town_marts_held is unlocked'
+    );
+
+    const withHeldUpgrade = buildHubMartCatalog({
+      ...baseProfile,
+      hubUpgrades: ['town_marts_enhancers', 'town_marts_held', 'hub_marts_stock'],
+    });
+    const capsuleEntry = withHeldUpgrade.find((e) => e.itemKey === 'ability-capsule');
+    const patchEntry = withHeldUpgrade.find((e) => e.itemKey === 'ability-patch');
+    assert.ok(capsuleEntry, 'ability-capsule appears in rare_mastery once unlocked & town_marts_held built');
+    assert.ok(patchEntry, 'ability-patch appears in rare_mastery once unlocked & town_marts_held built');
+    assert.ok(
+      capsuleEntry!.price > TOWN_ABILITY_CAPSULE_PRICE,
+      `Hub Mart permanent Ability Capsule (${capsuleEntry!.price}) must cost more than single-use Town Treats (${TOWN_ABILITY_CAPSULE_PRICE})`
+    );
+    assert.ok(
+      patchEntry!.price > TOWN_ABILITY_PATCH_PRICE,
+      `Hub Mart permanent Ability Patch (${patchEntry!.price}) must cost more than single-use Town Treats (${TOWN_ABILITY_PATCH_PRICE})`
+    );
+  });
+
+  test('F10: rollUniqueLabOffers keeps locked offers first within slotCount & EXOTIC wild encounters preserve minIv >= 20', () => {
+    const lockedA = rollUniqueLabOffers({
+      slotCount: 3,
+      unlockedRarities: ['COMMON', 'RARE', 'EPIC', 'EXOTIC'],
+      existingOffers: [],
+      seed: 'mod-f-lock-seed-1',
+    });
+    const pinned = lockedA.slice(0, 2).map((o) => ({ ...o, locked: true, paid: true, runsRemaining: 0 }));
+    const rerolled = rollUniqueLabOffers({
+      slotCount: 3,
+      unlockedRarities: ['COMMON', 'RARE', 'EPIC', 'EXOTIC'],
+      existingOffers: [
+        { ...lockedA[2], locked: false, runsRemaining: 2 },
+        ...pinned,
+      ],
+      seed: 'mod-f-lock-seed-2',
+    });
+    assert.equal(rerolled.length, 3, 'rollUniqueLabOffers must never exceed slotCount');
+    assert.ok(rerolled.some((o) => o.id === pinned[0].id && o.locked), 'Locked offer 1 preserved');
+    assert.ok(rerolled.some((o) => o.id === pinned[1].id && o.locked), 'Locked offer 2 preserved');
+
+    // EXOTIC forced encounter on Route 1 must keep every IV >= 20 (never downgraded to 16)
+    const exoticOffer = {
+      id: 'exotic_test_1',
+      speciesId: 'gengar',
+      dexNum: 94,
+      name: 'Gengar',
+      titleZh: '浮游·耿鬼',
+      rarity: 'EXOTIC' as const,
+      exoticTemplateId: 'exotic_gengar',
+      exoticAbility: 'Levitate',
+      exoticMoveIds: ['shadowball', 'sludgebomb', 'focusblast', 'nastyplot'],
+      nature: 'Timid',
+      isShiny: false,
+      lockCost: 15000,
+      locked: true,
+      paid: true,
+      runsRemaining: 2,
+    };
+    const wildExotic = generateWildEncounter({
+      seed: 'exotic-iv-floor-check',
+      stage: 1,
+      roomType: 'ROUTE',
+      levelCap: 18,
+      diffBonus: 0,
+      doubles: false,
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      uniqueOffers: [exoticOffer],
+      uniqueRollChance: 1,
+    });
+    assert.equal(wildExotic.triggeredUniqueSignalId, exoticOffer.id, 'Exotic offer must trigger on Route');
+    for (const [stat, val] of Object.entries(wildExotic.enemyTeam[0].ivs)) {
+      assert.ok(val >= 20, `EXOTIC wild encounter ${stat} IV (${val}) must be >= 20`);
+    }
   });
 });

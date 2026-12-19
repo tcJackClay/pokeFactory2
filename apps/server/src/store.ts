@@ -4,6 +4,11 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import {
   computeLegacyCardSuppliesRefund,
+  EXPAND_PRERUN_SLOTS_PRICE,
+  LARGE_COIN_CASE_PRICE,
+  MAX_LARGE_COIN_CASES,
+  MAX_SMALL_COIN_CASES,
+  SMALL_COIN_CASE_PRICE,
   syncClaimedAchievementCosmetics,
 } from '@rogue/core';
 import {
@@ -144,11 +149,37 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
     normalizedStreaks.AVERAGE = Math.max(0, rawStreakMap.AVERAGE ?? 0, rawStreakMap.HARD ?? 0);
   }
 
+  const sanitizeIntRecord = (raw: unknown): Record<string, number> => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        out[k] = Math.min(99, Math.floor(v));
+      }
+    }
+    return out;
+  };
+  const rawSmallCases =
+    typeof p.hubBag?.coinCases?.small === 'number' && Number.isFinite(p.hubBag.coinCases.small)
+      ? Math.max(0, Math.floor(p.hubBag.coinCases.small))
+      : 0;
+  const rawLargeCases =
+    typeof p.hubBag?.coinCases?.large === 'number' && Number.isFinite(p.hubBag.coinCases.large)
+      ? Math.max(0, Math.floor(p.hubBag.coinCases.large))
+      : 0;
+  const excessSmall = Math.max(0, rawSmallCases - MAX_SMALL_COIN_CASES);
+  const excessLarge = Math.max(0, rawLargeCases - MAX_LARGE_COIN_CASES);
+  const coinCaseRefund = excessSmall * SMALL_COIN_CASE_PRICE + excessLarge * LARGE_COIN_CASE_PRICE;
+  const legacyPreRunSlotRefund = p.preRunSupplySlotExpanded ? EXPAND_PRERUN_SLOTS_PRICE : 0;
+  const safeBaseMoney =
+    typeof p.money === 'number' && Number.isFinite(p.money) ? Math.max(0, Math.floor(p.money)) : 0;
+
   const normalized: PlayerProfile = {
     ...p,
+    money: safeBaseMoney + coinCaseRefund + legacyPreRunSlotRefund,
     buildingSupplies:
       (typeof p.buildingSupplies === 'number' && Number.isFinite(p.buildingSupplies)
-        ? Math.max(0, p.buildingSupplies)
+        ? Math.max(0, Math.floor(p.buildingSupplies))
         : 0) +
       refundedSupplies +
       cardSuppliesRefund,
@@ -162,17 +193,17 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
     unlockedBadgeIds: Array.isArray(p.unlockedBadgeIds) ? [...p.unlockedBadgeIds] : [],
     totalBattlesWon:
       typeof p.totalBattlesWon === 'number' && Number.isFinite(p.totalBattlesWon)
-        ? Math.max(0, p.totalBattlesWon)
+        ? Math.max(0, Math.floor(p.totalBattlesWon))
         : 0,
     maxBadgesReached:
       typeof p.maxBadgesReached === 'number' && Number.isFinite(p.maxBadgesReached)
-        ? Math.max(0, p.maxBadgesReached)
+        ? Math.max(0, Math.floor(p.maxBadgesReached))
         : (p.hallOfFameCount ?? 0) > 0
           ? 14
           : 0,
     totalShinyCaught:
       typeof p.totalShinyCaught === 'number' && Number.isFinite(p.totalShinyCaught)
-        ? Math.max(0, p.totalShinyCaught)
+        ? Math.max(0, Math.floor(p.totalShinyCaught))
         : Array.isArray(p.shinySafariSpeciesIds)
           ? p.shinySafariSpeciesIds.length
           : 0,
@@ -183,26 +214,27 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
     clearedGenerations: Array.isArray(p.clearedGenerations) ? [...p.clearedGenerations] : [],
     victoryLapMilestoneClaimed: normalizedMilestones,
     victoryLapBestStreakByDifficulty: normalizedStreaks,
-    hubBerries: typeof p.hubBerries === 'number' && Number.isFinite(p.hubBerries) ? Math.max(0, p.hubBerries) : 0,
+    hubBerries:
+      typeof p.hubBerries === 'number' && Number.isFinite(p.hubBerries) ? Math.max(0, Math.floor(p.hubBerries)) : 0,
     pendingBerryHarvest:
       typeof p.pendingBerryHarvest === 'number' && Number.isFinite(p.pendingBerryHarvest)
-        ? Math.max(0, p.pendingBerryHarvest)
+        ? Math.max(0, Math.floor(p.pendingBerryHarvest))
         : 0,
     pendingBerryRounds:
       typeof p.pendingBerryRounds === 'number' && Number.isFinite(p.pendingBerryRounds)
-        ? Math.max(0, Math.min(5, p.pendingBerryRounds))
+        ? Math.max(0, Math.min(5, Math.floor(p.pendingBerryRounds)))
         : 0,
     pokeblocks: {
-      highIv: typeof p.pokeblocks?.highIv === 'number' ? Math.max(0, p.pokeblocks.highIv) : 0,
-      shiny: typeof p.pokeblocks?.shiny === 'number' ? Math.max(0, p.pokeblocks.shiny) : 0,
+      highIv: typeof p.pokeblocks?.highIv === 'number' ? Math.max(0, Math.floor(p.pokeblocks.highIv)) : 0,
+      shiny: typeof p.pokeblocks?.shiny === 'number' ? Math.max(0, Math.floor(p.pokeblocks.shiny)) : 0,
     },
     safariBalls: legacySafariBalls,
     safariBag: {
-      safari: typeof p.safariBag?.safari === 'number' ? Math.max(0, p.safariBag.safari) : legacySafariBalls,
-      great: typeof p.safariBag?.great === 'number' ? Math.max(0, p.safariBag.great) : 0,
-      ultra: typeof p.safariBag?.ultra === 'number' ? Math.max(0, p.safariBag.ultra) : 0,
-      master: typeof p.safariBag?.master === 'number' ? Math.max(0, p.safariBag.master) : 0,
-      razz: typeof p.safariBag?.razz === 'number' ? Math.max(0, p.safariBag.razz) : 1,
+      safari: typeof p.safariBag?.safari === 'number' ? Math.max(0, Math.floor(p.safariBag.safari)) : legacySafariBalls,
+      great: typeof p.safariBag?.great === 'number' ? Math.max(0, Math.floor(p.safariBag.great)) : 0,
+      ultra: typeof p.safariBag?.ultra === 'number' ? Math.max(0, Math.floor(p.safariBag.ultra)) : 0,
+      master: typeof p.safariBag?.master === 'number' ? Math.max(0, Math.floor(p.safariBag.master)) : 0,
+      razz: typeof p.safariBag?.razz === 'number' ? Math.max(0, Math.floor(p.safariBag.razz)) : 1,
     },
     safariWildPool: Array.isArray(p.safariWildPool) ? p.safariWildPool : [],
     safariOverworld: p.safariOverworld ?? {
@@ -212,34 +244,16 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
       fledUids: [],
       berryCalmedUids: [],
     },
-    pendingPreRunSupplies: Array.isArray(p.pendingPreRunSupplies) ? p.pendingPreRunSupplies : [],
+    pendingPreRunSupplies: [],
     hubBag: {
-      balls:
-        p.hubBag?.balls && typeof p.hubBag.balls === 'object' && !Array.isArray(p.hubBag.balls)
-          ? p.hubBag.balls
-          : {},
-      heals:
-        p.hubBag?.heals && typeof p.hubBag.heals === 'object' && !Array.isArray(p.hubBag.heals)
-          ? p.hubBag.heals
-          : {},
-      heldItems:
-        p.hubBag?.heldItems && typeof p.hubBag.heldItems === 'object' && !Array.isArray(p.hubBag.heldItems)
-          ? p.hubBag.heldItems
-          : {},
+      balls: sanitizeIntRecord(p.hubBag?.balls) as NonNullable<PlayerProfile['hubBag']>['balls'],
+      heals: sanitizeIntRecord(p.hubBag?.heals) as NonNullable<PlayerProfile['hubBag']>['heals'],
+      heldItems: sanitizeIntRecord(p.hubBag?.heldItems),
       tms: Array.isArray(p.hubBag?.tms) ? p.hubBag.tms : [],
-      evoItems:
-        p.hubBag?.evoItems && typeof p.hubBag.evoItems === 'object' && !Array.isArray(p.hubBag.evoItems)
-          ? p.hubBag.evoItems
-          : {},
+      evoItems: sanitizeIntRecord(p.hubBag?.evoItems),
       coinCases: {
-        small:
-          typeof p.hubBag?.coinCases?.small === 'number' && Number.isFinite(p.hubBag.coinCases.small)
-            ? Math.max(0, Math.floor(p.hubBag.coinCases.small))
-            : 0,
-        large:
-          typeof p.hubBag?.coinCases?.large === 'number' && Number.isFinite(p.hubBag.coinCases.large)
-            ? Math.max(0, Math.floor(p.hubBag.coinCases.large))
-            : 0,
+        small: Math.min(MAX_SMALL_COIN_CASES, rawSmallCases),
+        large: Math.min(MAX_LARGE_COIN_CASES, rawLargeCases),
       },
     },
     unlockedShopItems: Array.isArray(p.unlockedShopItems) ? p.unlockedShopItems : [],
@@ -251,13 +265,20 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
     hubUpgrades: cleanedUpgrades,
     townStyle: equippedStyle,
     unlockedTownStyles: rawUnlockedStyles,
-    preRunSupplySlotExpanded: Boolean(p.preRunSupplySlotExpanded),
+    preRunSupplySlotExpanded: false,
     daycareGrowthCharges:
       typeof p.daycareGrowthCharges === 'number' && Number.isFinite(p.daycareGrowthCharges)
-        ? Math.max(0, Math.min(5, p.daycareGrowthCharges))
+        ? Math.max(0, Math.min(5, Math.floor(p.daycareGrowthCharges)))
         : 0,
     pendingBreederEgg: p.pendingBreederEgg ?? null,
-    activeUniqueSignalIds: Array.isArray(p.activeUniqueSignalIds) ? p.activeUniqueSignalIds.slice(0, 2) : [],
+    activeUniqueSignalIds: [],
+    uniqueLabOffers: Array.isArray(p.uniqueLabOffers) ? p.uniqueLabOffers.slice(0, 6) : [],
+    uniqueLabRefreshCount:
+      typeof p.uniqueLabRefreshCount === 'number' && Number.isFinite(p.uniqueLabRefreshCount)
+        ? Math.max(0, Math.floor(p.uniqueLabRefreshCount))
+        : 0,
+    collectedExoticIds: Array.isArray(p.collectedExoticIds) ? [...p.collectedExoticIds] : [],
+    collectedShinyExoticIds: Array.isArray(p.collectedShinyExoticIds) ? [...p.collectedShinyExoticIds] : [],
     hasClaimedInitialStarter: Boolean(p.hasClaimedInitialStarter),
     completedQuests: Array.isArray(p.completedQuests) ? p.completedQuests : [],
     claimedQuests: Array.isArray(p.claimedQuests) ? p.claimedQuests : [],

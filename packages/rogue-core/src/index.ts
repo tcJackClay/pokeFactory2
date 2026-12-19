@@ -231,7 +231,7 @@ export function calculatePostRunHubRewards(
     run.stage * 4 + (run.completedNodeIds?.length ?? 0)
   );
   const battlesWon = run.stats.battlesWon ?? 0;
-  const effectiveSteps = Math.max(roomsCleared, battlesWon) + (run.victoryLapCount ?? 0) * 2;
+  const effectiveSteps = Math.max(roomsCleared, battlesWon);
   const difficultyRate = getHubRewardRateForDifficulty(run.difficulty);
 
   let hubMoneyAwarded = 0;
@@ -239,16 +239,14 @@ export function calculatePostRunHubRewards(
 
   if (isVictory) {
     hubMoneyAwarded = Math.min(50000, 6000 + effectiveSteps * difficultyRate);
-    buildingSuppliesAwarded = 15 + Math.min(6, (run.victoryLapCount ?? 0) * 2);
+    buildingSuppliesAwarded = 15;
   } else if (effectiveSteps >= 1 || run.badges >= 1) {
     // Smooth linear post-run Building Supplies (breaks the old 5-badge 14-cap freeze!)
     hubMoneyAwarded = Math.min(25000, effectiveSteps * difficultyRate + run.badges * 300);
     if (run.badges === 0) {
       buildingSuppliesAwarded = effectiveSteps >= 2 ? 1 : 0;
-    } else if (run.badges <= 8) {
-      buildingSuppliesAwarded = run.badges;
     } else {
-      buildingSuppliesAwarded = Math.min(13, 9 + (run.badges - 9));
+      buildingSuppliesAwarded = Math.min(13, run.badges);
     }
   }
 

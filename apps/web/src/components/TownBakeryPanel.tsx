@@ -6,6 +6,8 @@ import {
   hasHubUpgrade,
   isAllTownMaxed,
   LARGE_COIN_CASE_PRICE,
+  MAX_LARGE_COIN_CASES,
+  MAX_SMALL_COIN_CASES,
   NATURE_MINTS_CATALOG,
   SMALL_COIN_CASE_PRICE,
   SUPPLY_EXCHANGE_GOLD_RATE,
@@ -27,7 +29,7 @@ import { getStatLabelZh, STAT_IV_ROWS } from '../utils/pokemonStats';
 interface TownBakeryPanelProps {
   profile: PlayerProfile;
   onProfileUpdated: (profile: PlayerProfile) => void;
-  onOpenCultivate?: (tab?: CultivationTab) => void;
+  onOpenCultivate?: (tab?: CultivationTab, monUid?: string) => void;
 }
 
 const POPULAR_NATURE_MINTS = NATURE_MINTS_CATALOG.filter((m) => m.popular);
@@ -253,7 +255,7 @@ export function TownBakeryPanel({
           {onOpenCultivate && (hasBakery || hasTreats) && (
             <button
               type="button"
-              onClick={() => onOpenCultivate(hasBakery ? 'iv' : 'nature')}
+              onClick={() => onOpenCultivate(hasBakery ? 'iv' : 'nature', activeMon?.uid)}
               className="text-[10.5px] font-black text-[#128a7e]"
             >
               综合培养 →
@@ -457,10 +459,10 @@ export function TownBakeryPanel({
             hasBakery || hasTreats ? 'border-t border-[var(--wf-border-card)] pt-2' : ''
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
             <span className="flex items-center gap-1 font-black text-[#e0760c]">
-              <Coins className="h-3.5 w-3.5" />
-              银行派息 10% · 硬币盒 +₽{(smallCases * 1000 + largeCases * 10000).toLocaleString()}
+              <Coins className="h-3.5 w-3.5 shrink-0" />
+              银行派息 10%(上限₽800) · 硬币盒 +₽{(smallCases * 1000 + largeCases * 10000).toLocaleString()}
             </span>
             {allMaxed && profile.buildingSupplies > 0 && (
               <div className="flex shrink-0 items-center gap-1">
@@ -479,7 +481,7 @@ export function TownBakeryPanel({
                     onClick={() => handleExchangeSupplies(profile.buildingSupplies)}
                     className="wf-btn wf-btn-emerald h-6 !rounded-md px-2 text-[10px]"
                   >
-                    全兑
+                    全兑(◈{profile.buildingSupplies})
                   </button>
                 )}
               </div>
@@ -489,31 +491,45 @@ export function TownBakeryPanel({
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
-              disabled={busy || smallCases >= 20 || profile.money < SMALL_COIN_CASE_PRICE}
+              disabled={busy || smallCases >= MAX_SMALL_COIN_CASES || profile.money < SMALL_COIN_CASE_PRICE}
               onClick={() => handleBuyCoinCase('small')}
-              className={`wf-btn h-8 !rounded-lg px-2 text-[10px] ${
-                smallCases < 20 && profile.money >= SMALL_COIN_CASE_PRICE
+              className={`wf-btn min-h-10 flex-col gap-0.5 !rounded-lg px-2 py-1 text-[10px] leading-tight ${
+                smallCases < MAX_SMALL_COIN_CASES && profile.money >= SMALL_COIN_CASE_PRICE
                   ? 'wf-btn-gold'
                   : 'wf-btn-slate'
               }`}
             >
-              {smallCases >= 20
-                ? '小硬币盒 已满'
-                : `小盒(${smallCases}/20) ₽${SMALL_COIN_CASE_PRICE.toLocaleString()}`}
+              {smallCases >= MAX_SMALL_COIN_CASES ? (
+                <span>小硬币盒 已满 ({MAX_SMALL_COIN_CASES}/{MAX_SMALL_COIN_CASES})</span>
+              ) : (
+                <>
+                  <span>小硬币盒 ({smallCases}/{MAX_SMALL_COIN_CASES})</span>
+                  <span className="font-pixel-num text-[9.5px] opacity-95">
+                    ₽{SMALL_COIN_CASE_PRICE.toLocaleString()} · +₽1k/局
+                  </span>
+                </>
+              )}
             </button>
             <button
               type="button"
-              disabled={busy || largeCases >= 10 || profile.money < LARGE_COIN_CASE_PRICE}
+              disabled={busy || largeCases >= MAX_LARGE_COIN_CASES || profile.money < LARGE_COIN_CASE_PRICE}
               onClick={() => handleBuyCoinCase('large')}
-              className={`wf-btn h-8 !rounded-lg px-2 text-[10px] ${
-                largeCases < 10 && profile.money >= LARGE_COIN_CASE_PRICE
+              className={`wf-btn min-h-10 flex-col gap-0.5 !rounded-lg px-2 py-1 text-[10px] leading-tight ${
+                largeCases < MAX_LARGE_COIN_CASES && profile.money >= LARGE_COIN_CASE_PRICE
                   ? 'wf-btn-gold'
                   : 'wf-btn-slate'
               }`}
             >
-              {largeCases >= 10
-                ? '大硬币盒 已满'
-                : `大盒(${largeCases}/10) ₽${LARGE_COIN_CASE_PRICE.toLocaleString()}`}
+              {largeCases >= MAX_LARGE_COIN_CASES ? (
+                <span>大硬币盒 已满 ({MAX_LARGE_COIN_CASES}/{MAX_LARGE_COIN_CASES})</span>
+              ) : (
+                <>
+                  <span>大硬币盒 ({largeCases}/{MAX_LARGE_COIN_CASES})</span>
+                  <span className="font-pixel-num text-[9.5px] opacity-95">
+                    ₽{LARGE_COIN_CASE_PRICE.toLocaleString()} · +₽10k/局
+                  </span>
+                </>
+              )}
             </button>
           </div>
         </div>

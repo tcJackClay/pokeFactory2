@@ -25,7 +25,7 @@ function resolveLocalItemUrl(itemKey: string): string | null {
   if (compact === 'maxsoup' || compact === 'maxmushrooms' || compact === 'dynamaxband') {
     return withBase('/items/dynamax-ball.png');
   }
-  if (compact === 'teraorb') return withBase('/items/tera-orb.png');
+  if (compact === 'teraorb' || compact === 'gimmickcharge') return withBase('/items/tera-orb.png');
   if (compact.startsWith('terashard')) return withBase('/items/tera-shard.png');
   if (
     compact === 'megaring' ||

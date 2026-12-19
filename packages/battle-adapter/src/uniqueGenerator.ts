@@ -449,18 +449,25 @@ export function rollUniqueLabOffers(opts: {
   const collectedExoticSet = opts.collectedExoticIds ? new Set(opts.collectedExoticIds) : undefined;
   const collectedShinyExoticSet = opts.collectedShinyExoticIds ? new Set(opts.collectedShinyExoticIds) : undefined;
 
-  for (const offer of opts.existingOffers ?? []) {
-    if (!offer || !offer.speciesId) continue;
+  const validExisting = (opts.existingOffers ?? []).filter((o): o is DynamicUniqueOffer =>
+    Boolean(o && o.speciesId)
+  );
+  // Preserve locked offers FIRST (so locked offers never overflow slotCount or get squeezed out),
+  // then keep non-expired unlocked offers until slotCount is filled.
+  const orderedExisting = [
+    ...validExisting.filter((o) => o.locked),
+    ...validExisting.filter((o) => !o.locked),
+  ];
+  for (const offer of orderedExisting) {
+    if (kept.length >= slotCount) break;
     if (offer.locked || (!opts.forceRefreshUnlocked && offer.runsRemaining > 0)) {
-      if (kept.length < slotCount || offer.locked) {
-        kept.push({ ...offer });
-        usedSpeciesIds.add(offer.speciesId);
-        if (offer.rarity === 'EXOTIC') {
-          const baseExotic =
-            (offer.exoticTemplateId ? exoticCatalog.find((s) => s.id === offer.exoticTemplateId) : undefined) ??
-            exoticCatalog.find((s) => offer.id.startsWith(s.id));
-          if (baseExotic) usedExoticIds.add(baseExotic.id);
-        }
+      kept.push({ ...offer });
+      usedSpeciesIds.add(offer.speciesId);
+      if (offer.rarity === 'EXOTIC') {
+        const baseExotic =
+          (offer.exoticTemplateId ? exoticCatalog.find((s) => s.id === offer.exoticTemplateId) : undefined) ??
+          exoticCatalog.find((s) => offer.id.startsWith(s.id));
+        if (baseExotic) usedExoticIds.add(baseExotic.id);
       }
     }
   }

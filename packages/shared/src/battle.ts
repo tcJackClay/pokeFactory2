@@ -41,7 +41,8 @@ export type BagHealItemId =
   | 'x-defense'
   | 'x-sp-atk'
   | 'x-speed'
-  | 'dire-hit';
+  | 'dire-hit'
+  | 'gimmick-charge';
 
 export interface RogueMoveSlot {
   id: string;
@@ -122,6 +123,8 @@ export interface BattleGimmickState {
   activeTeraType?: string;
   playerTeraMonUid?: string;
   dynamaxTeraNotice?: string;
+  energyRemaining?: number;
+  energyMax?: number;
 }
 
 export interface BattleConfig {
@@ -148,6 +151,8 @@ export interface BattleConfig {
   enabledGimmicks?: BattleGimmickId[];
   enemyEnabledGimmicks?: BattleGimmickId[]; // Independent enemy gimmick allowlist (e.g. Victory Lap 5+ milestone)
   enemyGimmicksEnabled?: boolean; // Plan A: only true when player opts into high-bounty enemy gimmicks toggle
+  gimmickEnergy?: number; // Adventure-scoped shared gimmick energy remaining (Plan B: 3 start / 6 max, 1 per activation)
+  gimmickEnergyMax?: number;
   isKeyBattle?: boolean; // Rival / Boss / Hideout / Legend (GBA Dynamax activation scope)
   wildCaptureBonusMult?: number; // Marts Catch Master + Character Card wild capture boost
   cardExpMult?: number; // Character Card EXP multiplier (e.g. Wally 1.15x)
@@ -304,6 +309,7 @@ export interface BattleSnapshot {
   enemyPartyTotal: number;
   availableMoves: BattleMoveChoice[];
   gimmickState?: BattleGimmickState;
+  gimmickEnergyRemaining?: number;
   logs: BattleLogEntry[];
   caughtMon: RogueMonInstance | null;
   expGainedTotal: number;

@@ -45,6 +45,7 @@ import {
   getSpeciesTutorMoves,
   isLegendaryOrMythicalSpecies,
   isReachableLevelEvolution,
+  isSimBattleSpecies,
   learnOrReplaceMove,
   makeMoveSlot,
   pickEvilTeamForSeed,
@@ -88,11 +89,13 @@ import {
   DEFAULT_LEVEL_OFFSET_STEP,
   evaluateQuestUnlocks,
   EVO_ITEMS_CATALOG,
-  EXPAND_PRERUN_SLOTS_PRICE,
   FORM_CHANGE_ITEMS_CATALOG,
   GENERATIONS_CATALOG,
   generateStagePath,
   getAchievementById,
+  GIMMICK_CHARGE_RESTORE,
+  RUN_GIMMICK_ENERGY_MAX,
+  RUN_GIMMICK_ENERGY_START,
   getBerryYieldPerRound,
   getCampaignById,
   getCardFrameById,
@@ -109,12 +112,9 @@ import {
   getMasteryUnlockItemsForSpecies,
   getMaxFlaskCharges,
   getMaxPartySize,
-  getMaxPreRunSupplies,
-  getMaxStartCharms,
   getMegaStoneForSpecies,
   getProgressSyncTargetLevel,
   getRareCandyAllowance,
-  getReststopShelfUnlocks,
   getRouteBerryTreeYield,
   getSafariMaxRoamers,
   getSafariNormalPoolLimit,
@@ -159,9 +159,9 @@ import {
   isRankedDifficulty,
   isTownDistrictUnlocked,
   isValidNatureName,
-  MAX_ACTIVE_UNIQUE_SIGNALS,
+  MAX_LARGE_COIN_CASES,
+  MAX_SMALL_COIN_CASES,
   RESTSTOP_DAYCARE_PHONE_PRICE,
-  RESTSTOP_MOVE_RELEARNER_PRICE,
   SAFARI_LEGEND_POOL_LIMIT,
   SAFARI_REFRESH_COST,
   SAFARI_SHOP_CATALOG,
@@ -172,10 +172,8 @@ import {
   TOWN_ABILITY_CAPSULE_PRICE,
   TOWN_ABILITY_PATCH_PRICE,
   TOWN_DISTRICTS_CATALOG,
-  TOWN_DOJO_MOVE_PRICE,
   TOWN_EMERGENCY_BERRY_PRICE,
   TOWN_MINT_PRICE,
-  TOWN_PRERUN_SUPPLIES_CATALOG,
   TOWN_STYLES_CATALOG,
   UNIQUE_LAB_REFRESH_COST,
   UNIQUE_LAB_SIGNALS_CATALOG,
@@ -590,6 +588,11 @@ function recordSafariIndividual(
           mergedPpUps[mId] = Math.max(mergedPpUps[mId] ?? 0, tier);
         }
         nextRec.movePpUps = mergedPpUps;
+      }
+      // Preserve player's previously cultivated nature & ability when upgrading an existing non-unique individual
+      if (!nextRec.uniqueMeta && !prev.uniqueMeta) {
+        if (prev.nature) nextRec.nature = prev.nature;
+        if (prev.ability) nextRec.ability = prev.ability;
       }
       // Preserve uid when upgrading in-place so preferredStarterUid never breaks!
       nextRec.uid = prev.uid;
@@ -1328,6 +1331,7 @@ app.post<{ Params: { id: string }; Body: { speciesId: string; shiny?: boolean } 
       minIv: 12,
       perfectIvCount: 1,
     });
+    applyLabIvGuarantee(starterMon, profile.hubUpgrades);
     const claimedRec = recordSafariIndividual(profile, starterMon).savedRecord;
     profile.pendingStarterOffer = null;
     profile.hasClaimedInitialStarter = true;
@@ -1374,7 +1378,7 @@ app.post<{
       profile.preferredDaycarePartnerUid = undefined;
     } else {
       if (!isDoublesUnlocked(profile.hubUpgrades)) {
-        return reply.code(400).send({ error: '需先在城镇「培育屋」解锁双打模式才能配置双打副手' });
+        return reply.code(400).send({ error: '需先在「城镇广场」建造「对战学院」解锁双打模式' });
       }
       const targetSpecies = matchedRec?.speciesId ?? speciesId;
       if (!targetSpecies || !ownedSpeciesSet.has(targetSpecies)) {
@@ -1524,7 +1528,7 @@ app.post<{ Params: { id: string }; Body: { upgradeId: HubUpgradeId } }>(
     const profile = store.get(req.params.id);
     if (!profile) return reply.code(404).send({ error: 'Profile not found' });
 
-    const def = getHubUpgradeById(req.body.upgradeId);
+    const def = getHubUpgradeById(req.body?.upgradeId);
     if (!def) return reply.code(400).send({ error: '未知的城镇设施' });
 
     if (!isTownDistrictUnlocked(profile.townDistricts, profile.hubUpgrades, def.districtId)) {
@@ -1549,13 +1553,6 @@ app.post<{ Params: { id: string }; Body: { upgradeId: HubUpgradeId } }>(
     profile.buildingSupplies -= def.costSupplies;
     profile.money -= def.costMoney;
     profile.hubUpgrades = [...currentUpgrades, def.id];
-
-    if (def.unlockSpeciesIds?.length) {
-      for (const spId of def.unlockSpeciesIds) {
-        const mon = createRogueMon({ speciesId: spId, level: STARTER_MON_LEVEL, minIv: 16, perfectIvCount: 2 });
-        recordSafariIndividual(profile, mon);
-      }
-    }
 
     if (
       def.id === 'town_lab_unique_mon' ||
@@ -1632,6 +1629,19 @@ app.post<{
   return { ok: true, profile, updatedMon: target };
 });
 
+function parseStrictPositiveInt(
+  raw: unknown,
+  min: number,
+  max: number,
+  defaultVal: number
+): number | null {
+  if (raw === undefined || raw === null) return defaultVal;
+  if (typeof raw === 'boolean') return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < min) return null;
+  return Math.min(max, n);
+}
+
 app.post<{ Params: { id: string }; Body: { quantity?: number } }>(
   '/api/profile/:id/town/buy-berry',
   async (req, reply) => {
@@ -1640,7 +1650,10 @@ app.post<{ Params: { id: string }; Body: { quantity?: number } }>(
     if (!isTownDistrictUnlocked(profile.townDistricts, profile.hubUpgrades, 'market')) {
       return reply.code(400).send({ error: '请先建造「城镇集市」开放树果摊' });
     }
-    const qty = Math.max(1, Math.min(20, Number(req.body?.quantity || 3)));
+    const qty = parseStrictPositiveInt(req.body?.quantity, 1, 20, 3);
+    if (qty === null) {
+      return reply.code(400).send({ error: '无效的购买数量' });
+    }
     const cost = qty * TOWN_EMERGENCY_BERRY_PRICE;
     if (profile.money < cost) {
       return reply.code(400).send({ error: `金币不足（需要 ₽${cost}）` });
@@ -1858,9 +1871,12 @@ function buildLegalDojoMoves(
     out.push(lvMove);
   }
 
-  // 4. Unowned compatible TMs via authentic @pkmn/sim learnset (paid Dojo preview)
-  if (hasHubUpgrade(hubUpgrades, 'town_marts_tms') || hasHubUpgrade(hubUpgrades, 'town_marts_tms_plus')) {
+  // 4. Unowned compatible TMs via authentic @pkmn/sim learnset (paid Dojo preview, tier-gated matching Hub Mart!)
+  const hasTmsLv1 = hasHubUpgrade(hubUpgrades, 'town_marts_tms') || hasHubUpgrade(hubUpgrades, 'town_marts_tms_plus');
+  const hasTmsLv2 = hasHubUpgrade(hubUpgrades, 'town_marts_tms_plus');
+  if (hasTmsLv1) {
     for (const tm of TM_CATALOG) {
+      if (!hasTmsLv2 && tm.tier >= 3) continue;
       if (seen.has(tm.moveId)) continue;
       if (!canSpeciesLearnMove(speciesId, tm.moveId)) continue;
       const m = getDexMoveSummary(tm.moveId);
@@ -2019,7 +2035,7 @@ app.post<{
   }
   const requiresDojo = matchedMove.requiresDojo;
   if (requiresDojo && !hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner')) {
-    return reply.code(400).send({ error: '请先在「城镇广场」建造「招式回忆师」' });
+    return reply.code(400).send({ error: '请先在「城镇广场」建造「招式教学道场」' });
   }
   const moveCost = matchedMove.price;
 
@@ -2039,8 +2055,11 @@ app.post<{
   if (currentMoves.length < 4) {
     currentMoves.push(slot.id);
   } else {
-    const idx = Math.max(0, Math.min(3, Number(slotIndex) || 0));
-    currentMoves[idx] = slot.id;
+    const rawSlot = slotIndex === undefined ? 0 : Number(slotIndex);
+    if (!Number.isInteger(rawSlot) || rawSlot < 0 || rawSlot > 3) {
+      return reply.code(400).send({ error: '无效的招式替换槽位' });
+    }
+    currentMoves[rawSlot] = slot.id;
   }
 
   if (moveCost > 0) profile.money -= moveCost;
@@ -2195,8 +2214,8 @@ app.post<{ Params: { id: string }; Body: { entryId: string; quantity?: number } 
         ? 1
         : entry.category === 'coin_case'
           ? entry.itemKey === 'large'
-            ? 10
-            : 20
+            ? MAX_LARGE_COIN_CASES
+            : MAX_SMALL_COIN_CASES
           : 99;
     const currentOwned =
       entry.category === 'ball'
@@ -2220,7 +2239,10 @@ app.post<{ Params: { id: string }; Body: { entryId: string; quantity?: number } 
     }
 
     const requestedQty =
-      entry.category === 'tm' ? 1 : Math.max(1, Math.min(20, Math.floor(Number(req.body?.quantity || 1))));
+      entry.category === 'tm' ? 1 : parseStrictPositiveInt(req.body?.quantity, 1, 20, 1);
+    if (requestedQty === null) {
+      return reply.code(400).send({ error: '无效的购买数量' });
+    }
     const qty = Math.min(requestedQty, remainingRoom);
     const totalCost = entry.price * qty;
     if (profile.money < totalCost) {
@@ -2241,8 +2263,11 @@ app.post<{ Params: { id: string }; Body: { entryId: string; quantity?: number } 
     } else if (entry.category === 'evo_item') {
       hubBag.evoItems[entry.itemKey] = Math.min(99, (hubBag.evoItems[entry.itemKey] ?? 0) + qty);
     } else if (entry.category === 'coin_case') {
-      if (entry.itemKey === 'large') hubBag.coinCases.large = Math.min(10, (hubBag.coinCases.large ?? 0) + qty);
-      else hubBag.coinCases.small = Math.min(20, (hubBag.coinCases.small ?? 0) + qty);
+      if (entry.itemKey === 'large') {
+        hubBag.coinCases.large = Math.min(MAX_LARGE_COIN_CASES, (hubBag.coinCases.large ?? 0) + qty);
+      } else {
+        hubBag.coinCases.small = Math.min(MAX_SMALL_COIN_CASES, (hubBag.coinCases.small ?? 0) + qty);
+      }
     }
 
     store.saveProfile(profile);
@@ -2474,9 +2499,11 @@ app.post<{ Params: { id: string } }>('/api/profile/:id/town/ball-guy', async (re
     { key: 'timer-ball', nameZh: '计时球' },
     { key: 'beast-ball', nameZh: '究极球' },
   ];
-  const pick = ballPool[crypto.randomInt(ballPool.length)];
   const hubBag = profile.hubBag ?? createEmptyHubBag();
   profile.hubBag = hubBag;
+  const nonFullPool = ballPool.filter((b) => (hubBag.balls[b.key] ?? 0) < 99);
+  const effectivePool = nonFullPool.length > 0 ? nonFullPool : ballPool;
+  const pick = effectivePool[crypto.randomInt(effectivePool.length)];
   hubBag.balls[pick.key] = Math.min(99, (hubBag.balls[pick.key] ?? 0) + 1);
   profile.ballGuyAvailable = false;
   store.saveProfile(profile);
@@ -2486,28 +2513,14 @@ app.post<{ Params: { id: string } }>('/api/profile/:id/town/ball-guy', async (re
 app.post<{ Params: { id: string }; Body: { supplyId: TownPreRunSupplyId } }>(
   '/api/profile/:id/town/buy-prerun-supply',
   async (_req, reply) => {
-    return reply.code(400).send({ error: '已升级为「永久局外背包」模式，请直接在城镇商店区购买并无损带入每局冒险！' });
+    return reply.code(410).send({ error: '已升级为「永久局外背包」模式，请直接在城镇商店区购买并无损带入每局冒险！' });
   }
 );
 
 app.post<{ Params: { id: string } }>(
   '/api/profile/:id/town/expand-supply-slots',
-  async (req, reply) => {
-    const profile = store.get(req.params.id);
-    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
-    if (!isTownDistrictUnlocked(profile.townDistricts, profile.hubUpgrades, 'marts')) {
-      return reply.code(400).send({ error: '请先建造「商店区」' });
-    }
-    if (profile.preRunSupplySlotExpanded) {
-      return reply.code(400).send({ error: '携行补给箱已扩容至上限 3 槽' });
-    }
-    if (profile.money < EXPAND_PRERUN_SLOTS_PRICE) {
-      return reply.code(400).send({ error: `金币不足（扩容需 ₽${EXPAND_PRERUN_SLOTS_PRICE.toLocaleString()}）` });
-    }
-    profile.money -= EXPAND_PRERUN_SLOTS_PRICE;
-    profile.preRunSupplySlotExpanded = true;
-    store.saveProfile(profile);
-    return { ok: true, profile };
+  async (_req, reply) => {
+    return reply.code(410).send({ error: '携行补给箱已升级为「永久局外背包」，无需再付费扩容槽位！' });
   }
 );
 
@@ -2522,9 +2535,12 @@ app.post<{ Params: { id: string }; Body: { amount?: number } }>(
     if (!isAllTownMaxed(profile.townDistricts, profile.hubUpgrades)) {
       return reply.code(400).send({ error: '城镇全部区域与升级满建后开放溢出建材兑金币' });
     }
-    const amt = Math.max(1, Math.min(profile.buildingSupplies, Math.floor(Number(req.body?.amount || 1))));
-    if (profile.buildingSupplies < amt || amt <= 0) {
+    if (profile.buildingSupplies <= 0) {
       return reply.code(400).send({ error: '暂无可兑换的多余建材' });
+    }
+    const amt = parseStrictPositiveInt(req.body?.amount, 1, profile.buildingSupplies, 1);
+    if (amt === null) {
+      return reply.code(400).send({ error: '无效的兑换数量' });
     }
     const goldGain = amt * SUPPLY_EXCHANGE_GOLD_RATE;
     profile.buildingSupplies -= amt;
@@ -2550,8 +2566,10 @@ app.post<{ Params: { id: string }; Body: { monUid: string; stat?: keyof StatBloc
     if (!target) return reply.code(404).send({ error: '未在电脑中找到该宝可梦' });
 
     const VALID_STATS: Array<keyof StatBlock> = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
-    let chosenStat: keyof StatBlock | undefined =
-      req.body?.stat && VALID_STATS.includes(req.body.stat) ? req.body.stat : undefined;
+    if (req.body?.stat !== undefined && !VALID_STATS.includes(req.body.stat)) {
+      return reply.code(400).send({ error: '无效的特训能力项' });
+    }
+    let chosenStat: keyof StatBlock | undefined = req.body?.stat;
     if (!chosenStat) {
       // Auto-pick lowest non-31 stat
       const nonMax = VALID_STATS.filter((k) => target.ivs[k] < 31).sort((a, b) => target.ivs[a] - target.ivs[b]);
@@ -2581,12 +2599,13 @@ app.post<{ Params: { id: string }; Body: { speciesId: string } }>(
     const rawSp = req.body?.speciesId?.trim();
     if (!rawSp) return reply.code(400).send({ error: '请选择目标图鉴物种' });
     const dex = getDexSpeciesById(rawSp);
-    if (!dex) return reply.code(400).send({ error: '无效的物种' });
+    if (!dex || !isSimBattleSpecies(dex.id)) return reply.code(400).send({ error: '无效的物种' });
     if (isLegendaryOrMythicalSpecies(dex.id)) {
       return reply.code(400).send({ error: '传说/幻之宝可梦无法委托寻蛋' });
     }
 
-    // Walk back to 1st-stage base species & verify player has seen/registered any member of its lineage
+    // Walk back to 1st-stage base species & normalize non-regional alternate forms (e.g. rotomwash -> rotom)
+    const REGIONAL_EGG_FORMES = new Set(['Alola', 'Galar', 'Hisui', 'Paldea']);
     let baseDex = dex;
     let guard = 0;
     while (baseDex.prevo && guard++ < 4) {
@@ -2594,9 +2613,19 @@ app.post<{ Params: { id: string }; Body: { speciesId: string } }>(
       if (!pre) break;
       baseDex = pre;
     }
+    if (baseDex.forme && !REGIONAL_EGG_FORMES.has(baseDex.forme)) {
+      const canonical = baseDex.baseSpecies ? getDexSpeciesById(baseDex.baseSpecies) : null;
+      if (!canonical || !isSimBattleSpecies(canonical.id)) {
+        return reply.code(400).send({ error: '该特殊形态无法直接委托寻蛋' });
+      }
+      baseDex = canonical;
+    }
+    if (isLegendaryOrMythicalSpecies(baseDex.id)) {
+      return reply.code(400).send({ error: '传说/幻之宝可梦无法委托寻蛋' });
+    }
     const lineage = getSpeciesLineageIds(baseDex.id);
     const registeredSet = new Set(profile.safariSpeciesIds ?? []);
-    if (!lineage.some((id) => registeredSet.has(id))) {
+    if (!lineage.some((id) => registeredSet.has(id)) && !registeredSet.has(dex.id)) {
       return reply.code(400).send({ error: '仅可委托图鉴中已收录过的宝可梦家族' });
     }
 
@@ -2626,6 +2655,9 @@ app.post<{ Params: { id: string } }>(
   async (req, reply) => {
     const profile = store.get(req.params.id);
     if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+    if (!hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_breeder')) {
+      return reply.code(400).send({ error: '请先在「培育屋」建造「图鉴寻蛋师」' });
+    }
     const egg = profile.pendingBreederEgg;
     if (!egg) return reply.code(400).send({ error: '当前没有可孵化的寻蛋委托' });
     if (egg.gymsRemaining > 0) {
@@ -2639,10 +2671,19 @@ app.post<{ Params: { id: string } }>(
       perfectIvCount: 3,
       shiny: Math.random() < (hasHubUpgrade(profile.hubUpgrades, 'town_lab_shiny_research') ? 0.03 : 0.015),
     });
-    recordSafariIndividual(profile, hatchedMon);
+    applyLabIvGuarantee(hatchedMon, profile.hubUpgrades);
+    if (hatchedMon.shiny) {
+      profile.totalShinyCaught = (profile.totalShinyCaught ?? 0) + 1;
+    }
+    const intake = recordSafariIndividual(profile, hatchedMon);
     profile.pendingBreederEgg = null;
     store.saveProfile(profile);
-    return { ok: true, hatchedMon, profile };
+    return {
+      ok: true,
+      hatchedMon,
+      intakeStatus: intake.isNewSlot ? 'new' : intake.replaced ? 'upgraded' : 'kept_existing',
+      profile,
+    };
   }
 );
 
@@ -2671,14 +2712,21 @@ app.get<{ Params: { id: string } }>('/api/profile/:id/town/unique-lab', async (r
   if (slotCount <= 0) {
     return reply.code(400).send({ error: '请先在「博士实验室」建造「独特宝可梦实验室」' });
   }
-  const prevLen = profile.uniqueLabOffers?.length ?? 0;
+  const prevOfferSig = (profile.uniqueLabOffers ?? []).map((o) => o.id).join(',');
+  const prevExoticSig = `${(profile.collectedExoticIds ?? []).join(',')}|${(profile.collectedShinyExoticIds ?? []).join(',')}`;
   const offers = ensureProfileUniqueLabOffers(profile);
   const { collectedExoticIds, collectedShinyExoticIds } = getEffectiveExoticCollection(profile);
-  if (offers.length !== prevLen) {
+  const nextOfferSig = offers.map((o) => o.id).join(',');
+  const nextExoticSig = `${collectedExoticIds.join(',')}|${collectedShinyExoticIds.join(',')}`;
+  const mutated = prevOfferSig !== nextOfferSig || prevExoticSig !== nextExoticSig;
+  if (mutated) {
+    profile.collectedExoticIds = collectedExoticIds;
+    profile.collectedShinyExoticIds = collectedShinyExoticIds;
     store.saveProfile(profile);
   }
   return {
     ok: true,
+    mutated,
     profile,
     offers,
     slotCount,
@@ -2714,13 +2762,15 @@ app.post<{ Params: { id: string }; Body: { offerId?: string } }>(
     if (lockedCount >= maxLocked) {
       return reply.code(400).send({ error: `最多同时锁定追踪 ${maxLocked} 只独特宝可梦` });
     }
-    if (profile.money < target.lockCost) {
-      return reply.code(400).send({ error: `金币不足（锁定追踪需 ₽${target.lockCost.toLocaleString()}）` });
+    const charge = target.paid ? 0 : target.lockCost;
+    if (charge > 0 && profile.money < charge) {
+      return reply.code(400).send({ error: `金币不足（锁定追踪需 ₽${charge.toLocaleString()}）` });
     }
-    profile.money -= target.lockCost;
+    if (charge > 0) profile.money -= charge;
     target.locked = true;
+    target.paid = true;
     store.saveProfile(profile);
-    return { ok: true, action: 'locked', paid: target.lockCost, profile, offers };
+    return { ok: true, action: 'locked', paid: charge, profile, offers };
   }
 );
 
@@ -2764,30 +2814,10 @@ app.post<{ Params: { id: string } }>('/api/profile/:id/town/unique-lab/refresh',
   };
 });
 
-app.post<{ Params: { id: string }; Body: { signalId: string } }>(
+app.post<{ Params: { id: string }; Body: { signalId?: string } }>(
   '/api/profile/:id/town/toggle-unique-signal',
-  async (req, reply) => {
-    const profile = store.get(req.params.id);
-    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
-    if (!hasHubUpgrade(profile.hubUpgrades, 'town_lab_unique_mon')) {
-      return reply.code(400).send({ error: '请先在「博士实验室」建造「异域信号仪」' });
-    }
-    const sig = UNIQUE_LAB_SIGNALS_CATALOG.find((s) => s.id === req.body?.signalId);
-    if (!sig) return reply.code(400).send({ error: '未知的异域信号' });
-
-    const active = [...(profile.activeUniqueSignalIds ?? [])];
-    const idx = active.indexOf(sig.id);
-    if (idx >= 0) {
-      active.splice(idx, 1);
-    } else {
-      if (active.length >= MAX_ACTIVE_UNIQUE_SIGNALS) {
-        return reply.code(400).send({ error: `最多同时激活 ${MAX_ACTIVE_UNIQUE_SIGNALS} 个异域信号` });
-      }
-      active.push(sig.id);
-    }
-    profile.activeUniqueSignalIds = active;
-    store.saveProfile(profile);
-    return { ok: true, profile };
+  async (_req, reply) => {
+    return reply.code(410).send({ error: '旧版异域信号接口已下线，请前往「博士实验室 · 独特实验室」使用动态追踪锁定！' });
   }
 );
 
@@ -3331,8 +3361,24 @@ const VALID_POKE_TYPES = new Set<string>([
 const VALID_BAG_HEAL_IDS = new Set<string>([
   'potion', 'super-potion', 'hyper-potion', 'max-potion', 'full-restore', 'full-heal',
   'revive', 'max-revive', 'ether', 'max-ether', 'max-elixir', 'pp-up', 'rare-candy',
-  'ability-capsule', 'ability-patch', 'x-attack', 'x-defense', 'x-sp-atk', 'x-speed', 'dire-hit',
+  'ability-capsule', 'ability-patch', 'x-attack', 'x-defense', 'x-sp-atk', 'x-speed', 'dire-hit', 'gimmick-charge',
 ]);
+
+function syncRunGimmickEnergyAfterBattle(
+  run: RunState,
+  incomingRemaining: number | undefined,
+  prevChargeQty: number,
+  nextChargeQty: number
+) {
+  if ((run.enabledGimmicks?.length ?? 0) === 0) return;
+  if (typeof incomingRemaining !== 'number' || !Number.isFinite(incomingRemaining)) return;
+  const maxE = Math.max(1, run.gimmickEnergyMax ?? RUN_GIMMICK_ENERGY_MAX);
+  const prevE = Math.max(0, Math.min(maxE, run.gimmickEnergy ?? RUN_GIMMICK_ENERGY_START));
+  const usedInBattleCharges = Math.max(0, prevChargeQty - nextChargeQty);
+  const maxAllowed = Math.min(maxE, prevE + usedInBattleCharges * GIMMICK_CHARGE_RESTORE);
+  run.gimmickEnergyMax = maxE;
+  run.gimmickEnergy = Math.max(0, Math.min(maxAllowed, Math.floor(incomingRemaining)));
+}
 
 function isVictoryLapLocked(run: RunState): boolean {
   return Boolean(run.victoryLap?.active);
@@ -3727,17 +3773,9 @@ function getRunAvailableUniqueOffers(run: RunState, nodeId?: string): DynamicUni
   return tracked.filter((o) => !resolved.has(o.id));
 }
 
-function getRunAvailableUniqueSignals(run: RunState, nodeId?: string) {
-  // Legacy fallback only if run has no dynamic trackedUniqueOffers
-  if ((run.trackedUniqueOffers?.length ?? 0) > 0) return [];
-  const activeIds = run.activeUniqueSignalIds ?? [];
-  if (activeIds.length === 0) return [];
-  const lockedId = nodeId ? run.assignedUniqueSignalByNode?.[nodeId] : undefined;
-  if (lockedId) {
-    return UNIQUE_LAB_SIGNALS_CATALOG.filter((s) => s.id === lockedId);
-  }
-  const seen = new Set(run.seenUniqueSignalIds ?? []);
-  return UNIQUE_LAB_SIGNALS_CATALOG.filter((s) => activeIds.includes(s.id) && !seen.has(s.id));
+function getRunAvailableUniqueSignals(_run: RunState, _nodeId?: string) {
+  // Legacy static signal bypass retired (F1): all Unique Lab encounters strictly use paid dynamic trackedUniqueOffers
+  return [];
 }
 
 function markUniqueNodeAssigned(run: RunState, signalId?: string, nodeId?: string): void {
@@ -4058,8 +4096,10 @@ function settleRunOutcome(
     profile.money += settlement.hubMoneyAwarded;
     profile.buildingSupplies += settlement.buildingSuppliesAwarded;
 
-    // Authentic GBA Town Square Ball Guy refreshes after every settled run
-    profile.ballGuyAvailable = true;
+    // Authentic GBA Town Square Ball Guy refreshes after legitimate settled runs (>=1 badge or Victory, prevents 0-progress suicide-farming)
+    if (isVictory || run.badges >= 1) {
+      profile.ballGuyAvailable = true;
+    }
 
     if (isVictory) {
       profile.hallOfFameCount += 1;
@@ -4502,10 +4542,6 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     bag.balls['poke-ball'] = campaign.maxPokeballsOverride;
   }
 
-  // Embarking on a new run automatically refreshes the Top-Down Safari Overworld roamers!
-  refreshSafariOverworldRoamers(profile, profile.safariOverworld?.area ?? 'grass', false);
-  store.saveProfile(profile);
-
   // Reusable Hub Bank Coin Cases convert into starting run cash every run (without consuming Hub Coin Cases!)
   const bankBonus = bagWipe
     ? 0
@@ -4583,9 +4619,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     cardShinyMult: card.wildShinyRateMult ?? 1.0,
     leonDiscountUsed: false,
     bankInterestEarned: 0,
-    activeUniqueSignalIds: hasHubUpgrade(profile.hubUpgrades, 'town_lab_unique_mon')
-      ? [...(profile.activeUniqueSignalIds ?? [])].slice(0, MAX_ACTIVE_UNIQUE_SIGNALS)
-      : [],
+    activeUniqueSignalIds: [],
     seenUniqueSignalIds: [],
     trackedUniqueOffers: hasHubUpgrade(profile.hubUpgrades, 'town_lab_unique_mon')
       ? (profile.uniqueLabOffers ?? [])
@@ -4610,6 +4644,12 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     randomanUsedNodes: [],
     flaskCharges: resolvedHealingFlask ? maxFlask : 0,
     flaskMaxCharges: resolvedHealingFlask ? maxFlask : 0,
+    ...(sanitizedGimmicks.length > 0
+      ? {
+          gimmickEnergy: RUN_GIMMICK_ENERGY_START,
+          gimmickEnergyMax: RUN_GIMMICK_ENERGY_MAX,
+        }
+      : {}),
     honeyTreeBaitType: initialHoneyBait,
     honeyTreeBaitTypes: initialHoneyBait ? [initialHoneyBait] : [],
     signIntelBought: {},
@@ -4652,10 +4692,6 @@ app.get<{ Params: { profileId: string } }>('/api/runs/current/:profileId', async
 app.post<{ Params: { profileId: string } }>('/api/runs/:profileId/abandon', async (req) => {
   store.clearRun(req.params.profileId);
   const profile = store.get(req.params.profileId);
-  if (profile) {
-    refreshSafariOverworldRoamers(profile, profile.safariOverworld?.area ?? 'grass', false);
-    store.saveProfile(profile);
-  }
   return { ok: true, profile: profile ?? undefined };
 });
 
@@ -6692,6 +6728,7 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       roamerRemainingStatus,
       isRivalGatekeeper,
       faintedInBattle,
+      gimmickEnergyRemaining,
       claimedItemId,
       clearedTrainerId,
       claimedEventId,
@@ -6787,7 +6824,10 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
     const maxParty = getMaxPartySize(run.activeCurses);
     // Keep full array before applyReleaseOnFaint so full-party faint + catch returns fainted held items and keeps the newly caught mon!
     let nextParty = Array.isArray(party) ? [...party] : [...run.party];
+    const prevGimmickCharges = run.bag.heals['gimmick-charge'] ?? 0;
     const nextBag = bag ?? run.bag;
+    const nextGimmickCharges = nextBag.heals?.['gimmick-charge'] ?? prevGimmickCharges;
+    syncRunGimmickEnergyAfterBattle(run, gimmickEnergyRemaining, prevGimmickCharges, nextGimmickCharges);
     reconcilePostBattlePartyEvos(run, nextParty, profile);
 
     // Reject duplicate roamer catch if roamer was already caught/defeated earlier
@@ -7092,6 +7132,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       caughtMon: rawCaughtMon,
       wildSpeciesId,
       faintedInBattle,
+      gimmickEnergyRemaining,
       grantCharmId,
       grantCurseId,
       battleSimWager,
@@ -7531,8 +7572,11 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         if (dm.item) returnHeldItemToBag(dm.item);
       }
 
+      const prevGimmickCharges = run.bag.heals['gimmick-charge'] ?? 0;
+      const nextGimmickCharges = nextBag.heals?.['gimmick-charge'] ?? prevGimmickCharges;
       run.party = finalSurviving;
       run.bag = nextBag;
+      syncRunGimmickEnergyAfterBattle(run, gimmickEnergyRemaining, prevGimmickCharges, nextGimmickCharges);
     }
 
     // Never double-stack moneyDelta on BATTLE_SIM / EVENT_ONLY / CATCHING_CONTEST!
@@ -7714,6 +7758,13 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       } else {
         // Authentic GBA Early Hideout Admin Reward: Guaranteed Rare Candy x2!
         run.bag.heals['rare-candy'] = (run.bag.heals['rare-candy'] ?? 0) + 2;
+      }
+      if ((run.enabledGimmicks?.length ?? 0) > 0 && hashSeed(`${nodeSeed}-gimmick-charge-drop`) % 100 < 35) {
+        run.bag.heals['gimmick-charge'] = (run.bag.heals['gimmick-charge'] ?? 0) + 1;
+      }
+    } else if (node.roomType === 'BOSS' && effectiveOutcome === 'WIN') {
+      if ((run.enabledGimmicks?.length ?? 0) > 0 && hashSeed(`${nodeSeed}-gimmick-charge-drop`) % 100 < 35) {
+        run.bag.heals['gimmick-charge'] = (run.bag.heals['gimmick-charge'] ?? 0) + 1;
       }
     } else if (node.roomType === 'MINIBOSS' && effectiveOutcome === 'WIN') {
       const rewardItem = pickStageHeldItem(run.stage, `${nodeSeed}-bonus-reward`);
@@ -8464,14 +8515,31 @@ app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
     if (typeof itemId !== 'string' || !VALID_BAG_HEAL_IDS.has(itemId)) {
       return reply.code(400).send({ error: '无效的回复道具 ID' });
     }
-    const targetMon = run.party.find((m) => m.uid === monUid);
-    if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });
-
     const rawCount = Object.prototype.hasOwnProperty.call(run.bag.heals, itemId)
       ? run.bag.heals[itemId]
       : 0;
     const count = typeof rawCount === 'number' && Number.isFinite(rawCount) ? rawCount : 0;
     if (count <= 0) return reply.code(400).send({ error: '背包中该道具数量不足' });
+
+    if (itemId === 'gimmick-charge') {
+      if ((run.enabledGimmicks?.length ?? 0) === 0) {
+        return reply.code(400).send({ error: '当前冒险未启用特殊战斗机制' });
+      }
+      const maxE = Math.max(1, run.gimmickEnergyMax ?? RUN_GIMMICK_ENERGY_MAX);
+      const curE = Math.max(0, Math.min(maxE, run.gimmickEnergy ?? RUN_GIMMICK_ENERGY_START));
+      if (curE >= maxE) {
+        return reply.code(400).send({ error: `机制能量已满（${curE}/${maxE}），无需充能` });
+      }
+      run.gimmickEnergyMax = maxE;
+      run.gimmickEnergy = Math.min(maxE, curE + GIMMICK_CHARGE_RESTORE);
+      run.bag.heals['gimmick-charge'] = Math.max(0, count - 1);
+      run.updatedAt = new Date().toISOString();
+      store.saveRun(run);
+      return { ok: true, run };
+    }
+
+    const targetMon = run.party.find((m) => m.uid === monUid);
+    if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });
 
     if (itemId === 'x-attack' || itemId === 'x-defense' || itemId === 'x-sp-atk' || itemId === 'x-speed' || itemId === 'dire-hit') {
       return reply.code(400).send({ error: '战斗强化道具仅可在对战中使用' });

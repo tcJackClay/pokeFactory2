@@ -276,6 +276,8 @@ export interface RunState {
   randomanUsedNodes?: string[];
   flaskCharges?: number;
   flaskMaxCharges?: number;
+  gimmickEnergy?: number; // Shared adventure gimmick energy pool (Plan B: start 3, max 6, item-only refill)
+  gimmickEnergyMax?: number;
   honeyTreeBaitType?: string;
   honeyTreeBaitTypes?: string[]; // Authentic multi-Pokéblock type flags (rogue.h:266)
   honeyBaitRollCount?: number; // Deterministic counter replacing Date.now() for Honey Tree lures
@@ -417,6 +419,7 @@ export interface CompleteNodeRequest {
   caughtMon?: RogueMonInstance | null;
   wildSpeciesId?: string;
   faintedInBattle?: number;
+  gimmickEnergyRemaining?: number;
   grantCharmId?: string;
   grantCurseId?: string;
   battleSimWager?: 'money' | 'held_item' | 'iv_boost';
@@ -748,6 +751,7 @@ export interface RouteStepSyncRequest {
   roamerRemainingStatus?: string;
   isRivalGatekeeper?: boolean;
   faintedInBattle?: number;
+  gimmickEnergyRemaining?: number;
   claimedItemId?: string;
   clearedTrainerId?: string;
   claimedEventId?: string;

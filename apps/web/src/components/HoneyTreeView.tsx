@@ -192,6 +192,8 @@ export function HoneyTreeView({
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
+          gimmickEnergy: run.gimmickEnergy,
+          gimmickEnergyMax: run.gimmickEnergyMax,
           wildCaptureBonusMult: run.wildCaptureBonusMult,
           battleSeed: `${run.seed}-${nodeId}-honey-${currentMon.speciesId}`,
           expAll: run.configLab?.expAll ?? true,

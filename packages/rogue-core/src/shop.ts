@@ -33,6 +33,10 @@ import {
  * Basic starting bag (GBA CONFIG_TOGGLE_BAG_WIPE == TRUE / fresh profile fallback):
  * 5× Poké Ball + 1× Potion (plus baseline keys initialized to 0 for safe UI rendering).
  */
+export const RUN_GIMMICK_ENERGY_START = 3;
+export const RUN_GIMMICK_ENERGY_MAX = 6;
+export const GIMMICK_CHARGE_RESTORE = 2;
+
 export function createInitialRunBag(bagWipe = false): RunBag {
   return {
     balls: {
@@ -72,6 +76,7 @@ export function createInitialRunBag(bagWipe = false): RunBag {
       'x-sp-atk': 0,
       'x-speed': 0,
       'dire-hit': 0,
+      'gimmick-charge': 0,
     },
     heldItems: {},
     tms: {},
@@ -91,21 +96,21 @@ export function createRunBagFromHubSnapshot(hubBag?: HubBagState, bagWipe = fals
   for (const [k, v] of Object.entries(hubBag.balls ?? {})) {
     const qty = Math.max(0, Math.floor(Number(v) || 0));
     if (qty > 0) {
-      bag.balls[k as PokeballId] = (bag.balls[k as PokeballId] ?? 0) + qty;
+      bag.balls[k as PokeballId] = Math.min(99, (bag.balls[k as PokeballId] ?? 0) + qty);
     }
   }
   for (const [k, v] of Object.entries(hubBag.heals ?? {})) {
-    // pp-up is a permanent Hub cultivation consumable used in Town, not a free snapshot carry-in item
-    if (k === 'pp-up') continue;
+    // pp-up is a Hub cultivation consumable; rare-candy is strictly forbidden from Hub Bag snapshots
+    if (k === 'pp-up' || k === 'rare-candy') continue;
     const qty = Math.max(0, Math.floor(Number(v) || 0));
     if (qty > 0) {
-      bag.heals[k as keyof RunBag['heals']] = (bag.heals[k as keyof RunBag['heals']] ?? 0) + qty;
+      bag.heals[k as keyof RunBag['heals']] = Math.min(99, (bag.heals[k as keyof RunBag['heals']] ?? 0) + qty);
     }
   }
   for (const [k, v] of Object.entries(hubBag.heldItems ?? {})) {
     const qty = Math.max(0, Math.floor(Number(v) || 0));
     if (qty > 0) {
-      bag.heldItems![k] = (bag.heldItems![k] ?? 0) + qty;
+      bag.heldItems![k] = Math.min(99, (bag.heldItems![k] ?? 0) + qty);
     }
   }
   for (const mvId of hubBag.tms ?? []) {
@@ -114,7 +119,7 @@ export function createRunBagFromHubSnapshot(hubBag?: HubBagState, bagWipe = fals
   for (const [k, v] of Object.entries(hubBag.evoItems ?? {})) {
     const qty = Math.max(0, Math.floor(Number(v) || 0));
     if (qty > 0) {
-      bag.evoItems![k] = (bag.evoItems![k] ?? 0) + qty;
+      bag.evoItems![k] = Math.min(99, (bag.evoItems![k] ?? 0) + qty);
     }
   }
   return bag;
@@ -168,10 +173,11 @@ export const RESTSTOP_SHOP_ITEMS: ShopItemDefinition[] = [
   { id: 'enh_dire_hit', category: 'heal', itemKey: 'dire-hit', nameZh: '要害攻击', descZh: '战斗中令出场宝可梦要害等级 +2', price: 1500 },
   { id: 'enh_ability_capsule', category: 'heal', itemKey: 'ability-capsule', nameZh: '特性胶囊', descZh: '切换宝可梦的第 1 / 第 2 普通特性', price: 6000 },
   { id: 'enh_ability_patch', category: 'heal', itemKey: 'ability-patch', nameZh: '特性膏药', descZh: '将宝可梦的特性切换为隐藏特性（梦特）', price: 7000 },
+  { id: 'enh_gimmick_charge', category: 'heal', itemKey: 'gimmick-charge', nameZh: '星愿充能核', descZh: '回复 2 点机制能量（上限 6 点，用于 Mega/Z/极巨/太晶）', price: 2500 },
 ];
 
 export const BATTLE_ENHANCER_KEYS = new Set([
-  'x-attack', 'x-defense', 'x-sp-atk', 'x-speed', 'dire-hit', 'ability-capsule', 'ability-patch',
+  'x-attack', 'x-defense', 'x-sp-atk', 'x-speed', 'dire-hit', 'ability-capsule', 'ability-patch', 'gimmick-charge',
 ]);
 
 function deterministicShuffle<T>(arr: readonly T[], seed: string): T[] {
@@ -258,10 +264,22 @@ export function buildReststopShopItems(
     return i.price <= maxHealPrice || i.id === 'heal_potion';
   });
 
-  // 3. Battle Enhancers (X-Items + Ability Capsule/Patch + Specific Evo Items + Form Changers)
-  const battleEnhancers: ShopItemDefinition[] = RESTSTOP_SHOP_ITEMS.filter((i) =>
-    BATTLE_ENHANCER_KEYS.has(i.itemKey) && (i.price <= 2000 || stage >= 3)
-  ).map((i) => ({ ...i, price: scalePrice(i.price) }));
+  // 3. Battle Enhancers (X-Items + Ability Capsule/Patch + Gimmick Energy Refill + Specific Evo Items + Form Changers)
+  const hasAnyEnabledGimmick = (gimmickCtx?.enabledGimmicks?.length ?? 0) > 0;
+  const gimmickChargeDef = RESTSTOP_SHOP_ITEMS.find((i) => i.itemKey === 'gimmick-charge');
+  const gimmickChargeShelf: ShopItemDefinition[] =
+    hasAnyEnabledGimmick && gimmickChargeDef
+      ? [{ ...gimmickChargeDef, price: scalePrice(gimmickChargeDef.price) }]
+      : [];
+  const battleEnhancers: ShopItemDefinition[] = [
+    ...gimmickChargeShelf,
+    ...RESTSTOP_SHOP_ITEMS.filter(
+      (i) =>
+        BATTLE_ENHANCER_KEYS.has(i.itemKey) &&
+        i.itemKey !== 'gimmick-charge' &&
+        (i.price <= 2000 || stage >= 3)
+    ).map((i) => ({ ...i, price: scalePrice(i.price) })),
+  ];
 
   // Party-aware + stage-shuffled individual GBA Evolution Items (¥2,100 uniform, no Stage 2 lock!)
   // Shuffle invariant catalog FIRST so party changes never scramble unrelated fallback slots
@@ -601,8 +619,9 @@ export function buildReststopShopItems(
     ]);
   }
 
-  // 4. Default SHOP (Rogue_Encounter_Shops): Poké Balls + General Medicine + Reusable TMs + Dynamic TRs (NO Nurse, NO Held Items)
+  // 4. Default SHOP (Rogue_Encounter_Shops): Poké Balls + General Medicine + Gimmick Energy Refill (if gimmicks active) + Reusable TMs + Dynamic TRs
   return applyCardDiscounts([
+    ...gimmickChargeShelf,
     ...baseMapped(coreBalls),
     ...baseMapped(coreHeals),
     ...tmPicks,
@@ -714,8 +733,19 @@ export function buildHubMartCatalog(profile: PlayerProfile): HubMartEntry[] {
           ownedQty: hubBag?.evoItems?.[ev.id] ?? 0,
         });
       }
+      const anyFrontierGimmickBuilt =
+        hasHubUpgrade(upgrades, 'frontier_gimmick_mega') ||
+        hasHubUpgrade(upgrades, 'frontier_gimmick_zmove') ||
+        hasHubUpgrade(upgrades, 'frontier_gimmick_dynamax') ||
+        hasHubUpgrade(upgrades, 'frontier_gimmick_tera');
       for (const item of RESTSTOP_SHOP_ITEMS) {
         if (!BATTLE_ENHANCER_KEYS.has(item.itemKey)) continue;
+        if (item.itemKey === 'gimmick-charge' && !anyFrontierGimmickBuilt) continue;
+        // F18 Option A: Permanent Hub Bag Ability Capsule / Patch priced at 2× base (matching permanent TMs/Held Items)
+        const baseHubPrice =
+          item.itemKey === 'ability-capsule' || item.itemKey === 'ability-patch'
+            ? item.price * 2
+            : item.price;
         entries.push({
           id: `hub_${item.id}`,
           section: 'enhancers',
@@ -723,7 +753,7 @@ export function buildHubMartCatalog(profile: PlayerProfile): HubMartEntry[] {
           itemKey: item.itemKey,
           nameZh: item.nameZh,
           descZh: item.descZh,
-          price: priceOf(item.price),
+          price: priceOf(baseHubPrice),
           ownedQty: hubBag?.heals?.[item.itemKey as keyof HubBagState['heals']] ?? 0,
         });
       }
@@ -762,8 +792,8 @@ export function buildHubMartCatalog(profile: PlayerProfile): HubMartEntry[] {
     }
 
     // 6. Quest & Mastery Unlocked Rare Items (Mega Stones, Primal Orbs, Z-Crystals, Legend/Form Held Items!)
-    // Authentic GBA Masteries NPC (Rogue_Interior_ChallengeFrontier/scripts.pory:578-582) — 2× price, equippable on starters!
-    if (unlockedShop.size > 0) {
+    // Gated by town_marts_held (matching upgrade description) — 2× price, equippable on starters!
+    if (hasHubUpgrade(upgrades, 'town_marts_held') && unlockedShop.size > 0) {
       for (const ms of MEGA_STONES_CATALOG) {
         if (!unlockedShop.has(ms.id)) continue;
         entries.push({
@@ -809,7 +839,7 @@ export function buildHubMartCatalog(profile: PlayerProfile): HubMartEntry[] {
     }
   }
 
-  // 7. Market Bank Reusable Coin Cases (hub_market_bank — authentic GBA Small/Large Coin Case!)
+  // 7. Market Bank Reusable Coin Cases (hub_market_bank — F13 Option A: small cap 5, large cap 2 -> max +₽25,000/run)
   if (hasHubUpgrade(upgrades, 'hub_market_bank')) {
     entries.push({
       id: 'hub_coin_case_small',
@@ -817,7 +847,7 @@ export function buildHubMartCatalog(profile: PlayerProfile): HubMartEntry[] {
       category: 'coin_case',
       itemKey: 'small',
       nameZh: '小硬币盒',
-      descZh: '永久资产：每局出发自动折现 +₽1,000（局后无损保留，可叠加）',
+      descZh: '永久资产：每局出发自动折现 +₽1,000（局后无损保留，上限 5 个）',
       price: SMALL_COIN_CASE_PRICE,
       ownedQty: hubBag?.coinCases?.small ?? 0,
       reusable: true,
@@ -828,7 +858,7 @@ export function buildHubMartCatalog(profile: PlayerProfile): HubMartEntry[] {
       category: 'coin_case',
       itemKey: 'large',
       nameZh: '大硬币盒',
-      descZh: '永久资产：每局出发自动折现 +₽10,000（局后无损保留，可叠加）',
+      descZh: '永久资产：每局出发自动折现 +₽10,000（局后无损保留，上限 2 个）',
       price: LARGE_COIN_CASE_PRICE,
       ownedQty: hubBag?.coinCases?.large ?? 0,
       reusable: true,

@@ -17,8 +17,6 @@ import type {
 } from '@rogue/shared';
 
 export const BERRY_MAX_PENDING_ROUNDS = 5;
-export const SAFARI_MAX_BALLS = 20;
-export const SAFARI_BALL_BUY_PRICE = 150;
 export const SAFARI_REFRESH_COST = 300;
 export const SAFARI_NORMAL_POOL_LIMIT = 30;
 export const SAFARI_EXPANDED_POOL_LIMIT = 50;
@@ -36,6 +34,8 @@ export const SMALL_COIN_CASE_PRICE = 1300; // Authentic GBA Bank: ¥1,300 -> +�
 export const SMALL_COIN_CASE_VALUE = 1000;
 export const LARGE_COIN_CASE_PRICE = 12500; // Authentic GBA Bank: ¥12,500 -> +₽10,000 per run (reusable!)
 export const LARGE_COIN_CASE_VALUE = 10000;
+export const MAX_SMALL_COIN_CASES = 5; // Max +₽5,000/run from Small Coin Cases
+export const MAX_LARGE_COIN_CASES = 2; // Max +₽20,000/run from Large Coin Cases (combined cap +₽25,000/run)
 export const MAX_PRERUN_SUPPLIES = 2;
 export const EXPAND_PRERUN_SLOTS_PRICE = 15000;
 export const BREEDER_EGG_NORMAL_PRICE = 3000;
@@ -44,13 +44,6 @@ export const BREEDER_EGG_GYMS_REQUIRED = 3;
 export const SUPPLY_EXCHANGE_GOLD_RATE = 400;
 export const MAX_ACTIVE_UNIQUE_SIGNALS = 1;
 export const UNIQUE_LAB_REFRESH_COST = 800;
-
-export const UNIQUE_LOCK_COST_BY_RARITY: Record<UniqueMonRarity, number> = {
-  COMMON: 1200,
-  RARE: 2500,
-  EPIC: 4500,
-  EXOTIC: 6500,
-};
 
 export const UNIQUE_RARITY_STYLE_MAP: Record<
   UniqueMonRarity,
@@ -228,7 +221,7 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
   {
     id: 'prof_lab',
     nameZh: '博士实验室',
-    descZh: '解锁 37 种生态图鉴、进阶规则、个体保底与异色/异域研究。',
+    descZh: '解锁进阶冒险规则、个体保底、异色研究与独特宝可梦实验室。',
     defaultUnlocked: true,
     costSupplies: 0,
     costMoney: 0,
@@ -260,7 +253,7 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
   {
     id: 'marts',
     nameZh: '商店区',
-    descZh: '开放局外商店与永久局外背包（出发快照带入，局后无损恢复！）。',
+    descZh: '全商店（局外+休息站）永久 95 折，开放永久局外背包（出发快照带入，局后无损恢复！）。',
     costSupplies: 18,
     costMoney: 0,
   },
@@ -276,7 +269,7 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
   {
     id: 'market',
     nameZh: '城镇集市',
-    descZh: '开放树果摊、烘焙坊、薄荷特性铺与冒险银行（可购永久复用的硬币盒）。',
+    descZh: '每局起步额外 +₽400；开放树果摊、烘焙坊、薄荷特性铺与冒险银行（可购永久复用的硬币盒）。',
     requiresDistrictId: 'marts',
     unlockConditionZh: '需先建造「商店区」',
     costSupplies: 18,
@@ -345,7 +338,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '博士实验室',
     nameZh: '智能个体培育仪',
-    descZh: '搭档按种族值自动保底主力双维 31V，且冒险野生/巢穴个体下限永久 +4。',
+    descZh: '随机搭档、首次领养、寻蛋孵化与局内实验室自动保底主力双维 31V，且冒险野生/巢穴个体下限永久 +4。',
     costSupplies: 10,
     costMoney: 0,
   },
@@ -497,7 +490,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '商店区',
     nameZh: '局外药品扩容',
-    descZh: '局外商店上架全满药、全复药、活力碎片/块、PP补剂与全商店 9 折。',
+    descZh: '局外商店上架全满药、全复药、万灵药、活力碎片/块、PP补剂与 18 种抗性果，且全商店享 9 折。',
     costSupplies: 6,
     costMoney: 0,
   },
@@ -521,7 +514,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 2,
     areaZh: '商店区',
     nameZh: '全品类球柜',
-    descZh: '局外商店上架先机/黑暗/计时/究极球（及成就解锁的大师球），野生捕获率 +15%。',
+    descZh: '局外商店上架先机/黑暗/计时/究极球（首次通关名人堂后上架大师球），野生捕获率 +15%。',
     costSupplies: 10,
     costMoney: 0,
     requiresUpgradeId: 'town_marts_pokeballs',
@@ -546,7 +539,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 2,
     areaZh: '商店区',
     nameZh: '全套永久 TM',
-    descZh: '局外招式机专柜解锁全部 50 张永久可复用 TM。',
+    descZh: '局外招式机专柜与城镇道场解锁全部 56 张永久可复用 TM。',
     costSupplies: 10,
     costMoney: 0,
     requiresUpgradeId: 'town_marts_tms',
@@ -651,7 +644,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '培育屋',
     nameZh: '培育屋成长同步',
-    descZh: '每局打通 ≥3 道馆获 1 次免费特训次数，为电脑搭档指定单项 IV +2。',
+    descZh: '每局打通 ≥3 道馆获 1 次免费特训次数（最多叠存 5 次），为电脑搭档指定单项 IV +2。',
     costSupplies: 10,
     costMoney: 0,
   },
@@ -713,7 +706,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '城镇集市',
     nameZh: '冒险基金银行',
-    descZh: '出售永久复用的小/大硬币盒（每局自动兑换启动资金）；Boss 派息 10%；满建后 ◈1 兑 ₽400。',
+    descZh: '出售永久复用硬币盒（小盒上限5/大盒上限2，最高+₽25,000/局）；Boss 派息 10%（每次上限₽800）；满建后 ◈1 兑 ₽400。',
     costSupplies: 8,
     costMoney: 0,
   },
@@ -893,10 +886,6 @@ export function getUnlockedGimmicks(upgrades: HubUpgradeId[] | undefined): Battl
   if (hasHubUpgrade(upgrades, 'frontier_gimmick_dynamax')) out.push('dynamax');
   if (hasHubUpgrade(upgrades, 'frontier_gimmick_tera')) out.push('tera');
   return out;
-}
-
-export function hasAnyGimmickPedestalUnlocked(upgrades: HubUpgradeId[] | undefined): boolean {
-  return getUnlockedGimmicks(upgrades).length > 0;
 }
 
 export function getBerryYieldPerRound(

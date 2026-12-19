@@ -36,6 +36,7 @@ interface CatchingContestViewProps {
     contestCapturedMon?: RunState['party'][number] | null;
     wildSpeciesId?: string;
     faintedInBattle?: number;
+    gimmickEnergyRemaining?: number;
     contestWonPrize?: boolean;
   }) => void;
 }
@@ -72,6 +73,7 @@ export function CatchingContestView({
       contestCapturedMon?: RunState['party'][number] | null;
       wildSpeciesId?: string;
       faintedInBattle?: number;
+      gimmickEnergyRemaining?: number;
       contestWonPrize?: boolean;
     };
   } | null>(() => {
@@ -125,6 +127,7 @@ export function CatchingContestView({
           moneyDelta: 0,
           wildSpeciesId: selectedCandidate.mon.speciesId,
           faintedInBattle: result.faintedInBattle,
+          gimmickEnergyRemaining: result.gimmickEnergyRemaining,
           contestWonPrize: false,
         });
         return;
@@ -179,6 +182,7 @@ export function CatchingContestView({
             contestCapturedMon: settled.caughtMon ?? null,
             wildSpeciesId: settled.speciesId,
             faintedInBattle: result.faintedInBattle,
+            gimmickEnergyRemaining: result.gimmickEnergyRemaining,
             contestWonPrize: settled.wonPrize,
           },
         });
@@ -218,6 +222,8 @@ export function CatchingContestView({
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
+          gimmickEnergy: run.gimmickEnergy,
+          gimmickEnergyMax: run.gimmickEnergyMax,
           wildCaptureBonusMult: run.wildCaptureBonusMult,
           battleSeed: `${run.seed}-contest-${selectedCandidate.mon.speciesId}`,
           expAll: run.configLab?.expAll ?? true,

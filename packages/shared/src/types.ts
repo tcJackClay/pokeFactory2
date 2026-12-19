@@ -148,8 +148,6 @@ export type TownDistrictStatus = 'LOCKED' | 'BUILDABLE' | 'BUILT';
 
 export type BattleGimmickId = 'mega' | 'zmove' | 'dynamax' | 'tera';
 
-export type FrontierPedestalId = BattleGimmickId | 'healing_flask';
-
 export type HubUpgradeId =
   | 'hub_marts_stock'
   | 'town_marts_pokeballs'
@@ -240,6 +238,7 @@ export interface DynamicUniqueOffer {
   runsRemaining: number;
   lockCost: number;
   locked: boolean;
+  paid?: boolean;
 }
 
 export interface UniqueLabSignalDefinition {
@@ -296,41 +295,6 @@ export interface SafariOverworldSession {
   roamingByArea?: Partial<Record<SafariZoneArea, SafariOverworldAreaState>>;
 }
 
-export interface SafariRoamMon {
-  id: string;
-  speciesId: string;
-  dexNum: number;
-  name: string;
-  shiny: boolean;
-  isLegendary: boolean;
-  rarity: 'common' | 'rare' | 'pseudo' | 'legendary';
-  baseCatchRate: number;
-}
-
-export interface SafariActiveEncounter {
-  roamId: string;
-  speciesId: string;
-  dexNum: number;
-  name: string;
-  shiny: boolean;
-  isLegendary: boolean;
-  rarity: 'common' | 'rare' | 'pseudo' | 'legendary';
-  catchRate: number;
-  alertness: number;
-  baitUsed?: 'basic' | 'high_iv' | 'shiny';
-  guaranteedBestIvs: number;
-  turns: number;
-  status: 'ACTIVE' | 'CAUGHT' | 'FLED';
-  lastLogZh: string;
-  caughtRecord?: SafariMonRecord;
-}
-
-export interface SafariSessionState {
-  area: SafariZoneArea;
-  roamers: SafariRoamMon[];
-  activeEncounter?: SafariActiveEncounter | null;
-}
-
 export interface TownDistrictDefinition {
   id: TownDistrictId;
   nameZh: string;
@@ -355,7 +319,6 @@ export interface HubUpgradeDefinition {
   costSupplies: number;
   costMoney: number;
   requiresUpgradeId?: HubUpgradeId;
-  unlockSpeciesIds?: string[];
 }
 
 export interface HubBagState {
@@ -436,7 +399,6 @@ export interface PlayerProfile {
   safariBag?: SafariBagState;
   safariWildPool?: SafariWildPoolEntry[];
   safariOverworld?: SafariOverworldSession;
-  safariSession?: SafariSessionState;
   pendingPreRunSupplies?: TownPreRunSupplyId[];
   hubBag?: HubBagState;
   unlockedShopItems?: string[];

@@ -47,6 +47,8 @@ export interface DexSpeciesSummary {
   abilities: Record<string, string>;
   gen: number;
   prevo?: string;
+  forme?: string;
+  baseSpecies?: string;
 }
 
 export interface DexMoveLearnPreview {
@@ -115,6 +117,8 @@ export function getDexSpeciesById(id: string): DexSpeciesSummary | null {
     abilities: s.abilities as unknown as Record<string, string>,
     gen: s.gen,
     prevo: s.prevo || undefined,
+    forme: s.forme || undefined,
+    baseSpecies: s.baseSpecies || undefined,
   };
   cachedSpeciesById.set(id, summary);
   return summary;

@@ -1,5 +1,12 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useState, type ComponentProps } from 'react';
-import { TOWN_DISTRICTS_CATALOG, getAchievementById, isTownDistrictUnlocked } from '@rogue/core';
+import {
+  HUB_UPGRADES_CATALOG,
+  TOWN_DISTRICTS_CATALOG,
+  getAchievementById,
+  getTownDistrictStatus,
+  hasHubUpgrade,
+  isTownDistrictUnlocked,
+} from '@rogue/core';
 import type {
   AchievementUnlockNotice,
   ApiHealthResponse,
@@ -287,7 +294,44 @@ export default function App() {
     ? TOWN_DISTRICTS_CATALOG.filter((d) =>
         isTownDistrictUnlocked(profile.townDistricts, profile.hubUpgrades, d.id)
       ).length
-    : 4;
+    : 3;
+  const townBadgeCount = (() => {
+    if (!profile) return 0;
+    let count = 0;
+    if (profile.ballGuyAvailable) count += 1;
+    if ((profile.pendingBerryHarvest ?? 0) > 0) count += 1;
+    if (profile.pendingBreederEgg && profile.pendingBreederEgg.gymsRemaining <= 0) count += 1;
+    if (
+      hasHubUpgrade(profile.hubUpgrades, 'town_daycare_exp') &&
+      (profile.daycareGrowthCharges ?? 0) > 0
+    ) {
+      count += 1;
+    }
+    const builtUpgrades = new Set(profile.hubUpgrades ?? []);
+    for (const dist of TOWN_DISTRICTS_CATALOG) {
+      const status = getTownDistrictStatus(profile.townDistricts, profile.hubUpgrades, dist.id, {
+        hallOfFameCount: profile.hallOfFameCount ?? 0,
+      });
+      if (
+        status === 'BUILDABLE' &&
+        profile.buildingSupplies >= dist.costSupplies &&
+        profile.money >= dist.costMoney
+      ) {
+        count += 1;
+      } else if (status === 'BUILT') {
+        const hasAffordableUpgrade = HUB_UPGRADES_CATALOG.some(
+          (u) =>
+            u.districtId === dist.id &&
+            !builtUpgrades.has(u.id) &&
+            (!u.requiresUpgradeId || builtUpgrades.has(u.requiresUpgradeId)) &&
+            profile.buildingSupplies >= u.costSupplies &&
+            profile.money >= u.costMoney
+        );
+        if (hasAffordableUpgrade) count += 1;
+      }
+    }
+    return count;
+  })();
   const trainerSubLabel = profile
     ? `${profile.hallOfFameCount > 0 ? `殿堂×${profile.hallOfFameCount}` : `已建${builtDistrictCount}/${TOWN_DISTRICTS_CATALOG.length}`}`
     : '新手训练家';
@@ -305,6 +349,7 @@ export default function App() {
       inRunActive={topBarMeta?.inRunMoney !== undefined}
       online={Boolean(health)}
       claimableBadgeCount={claimableCount}
+      townBadgeCount={townBadgeCount}
       hasUnreadChangelog={unreadChangelog}
       settingsActive={Boolean(settingsTab)}
       onToggleSettings={handleToggleSettings}
@@ -360,7 +405,6 @@ export default function App() {
             ensureProfile={handleGuestLogin}
             onProfileUpdated={setProfile}
             launchConfig={launchConfig}
-            onLaunchConfigChange={handleLaunchConfigChange}
             onGoPcBox={() => handleSelectTab('pc')}
             onGoAdventure={() => handleSelectTab('adventure')}
             onGoSafari={() => handleSelectTab('safari')}

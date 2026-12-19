@@ -84,6 +84,7 @@ interface RouteExploreViewProps {
     roamerRemainingStatus?: string;
     isRivalGatekeeper?: boolean;
     faintedInBattle?: number;
+    gimmickEnergyRemaining?: number;
     claimedItemId?: string;
     clearedTrainerId?: string;
     claimedEventId?: string;
@@ -724,6 +725,7 @@ export function RouteExploreView({
       roamerRemainingStatus: result.enemyLeadStatus,
       isRivalGatekeeper: activeBattle.isGatekeeper,
       faintedInBattle: result.faintedInBattle,
+      gimmickEnergyRemaining: result.gimmickEnergyRemaining,
       clearedTrainerId: activeBattle.kind === 'TRAINER' && result.outcome === 'WIN' ? spotId : undefined,
       progress: {
         deckCursor,
@@ -799,6 +801,8 @@ export function RouteExploreView({
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
           enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
+          gimmickEnergy: run.gimmickEnergy,
+          gimmickEnergyMax: run.gimmickEnergyMax,
           isKeyBattle: Boolean(activeBattle.isGatekeeper),
           wildCaptureBonusMult: run.wildCaptureBonusMult,
           cardExpMult: run.cardExpMult,

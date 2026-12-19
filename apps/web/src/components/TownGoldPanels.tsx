@@ -12,6 +12,8 @@ import {
   getUniqueLabSlotCount,
   getUniqueLabUnlockedRarities,
   hasHubUpgrade,
+  MAX_LARGE_COIN_CASES,
+  MAX_SMALL_COIN_CASES,
   RESTSTOP_SHOP_ITEMS,
   TM_CATALOG,
   TOWN_DOJO_MOVE_PRICE,
@@ -36,7 +38,8 @@ import { getStatLabelZh, STAT_IV_ROWS } from '../utils/pokemonStats';
 interface TownMoveDojoPanelProps {
   profile: PlayerProfile;
   onProfileUpdated: (profile: PlayerProfile) => void;
-  onOpenCultivate?: (tab?: CultivationTab) => void;
+  onBallGuyAwarded?: (msg: string) => void;
+  onOpenCultivate?: (tab?: CultivationTab, monUid?: string) => void;
 }
 
 interface LegalDojoMove {
@@ -53,8 +56,12 @@ interface LegalDojoMove {
 export function TownMoveDojoPanel({
   profile,
   onProfileUpdated,
+  onBallGuyAwarded,
   onOpenCultivate,
 }: TownMoveDojoPanelProps) {
+  const hasDojo = hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner');
+  const hasAllTms = hasHubUpgrade(profile.hubUpgrades, 'town_marts_tms_plus');
+  const starterBaseLevel = 10 + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
   const pcMons = profile.safariMons ?? [];
   const defaultUid =
     (profile.preferredStarterUid && pcMons.find((m) => m.uid === profile.preferredStarterUid)?.uid) ||
@@ -76,11 +83,11 @@ export function TownMoveDojoPanel({
     if (!activeMon) return [] as string[];
     return activeMon.customMoveIds && activeMon.customMoveIds.length > 0
       ? activeMon.customMoveIds
-      : createRogueMon({ speciesId: activeMon.speciesId, level: 10 }).moves.map((m) => m.id);
-  }, [activeMon, serverCurrentMoveIds]);
+      : createRogueMon({ speciesId: activeMon.speciesId, level: starterBaseLevel }).moves.map((m) => m.id);
+  }, [activeMon, serverCurrentMoveIds, starterBaseLevel]);
 
   useEffect(() => {
-    if (!activeMon) {
+    if (!hasDojo || !activeMon) {
       setLegalMoves([]);
       setServerCurrentMoveIds(null);
       return;
@@ -89,7 +96,10 @@ export function TownMoveDojoPanel({
     setLoadingMoves(true);
     setServerCurrentMoveIds(null);
     apiFetch(`/api/profile/${profile.id}/town/dojo-moves/${activeMon.uid}`)
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
       .then((data: { moves?: LegalDojoMove[]; currentMoves?: Array<{ id: string }> }) => {
         if (!alive) return;
         if (Array.isArray(data.moves)) setLegalMoves(data.moves);
@@ -107,6 +117,7 @@ export function TownMoveDojoPanel({
       alive = false;
     };
   }, [
+    hasDojo,
     profile.id,
     activeMon?.uid,
     activeMon?.speciesId,
@@ -171,19 +182,19 @@ export function TownMoveDojoPanel({
         return;
       }
       battleAudio.playCaptureSuccess();
-      onProfileUpdated(data.profile);
+      const awardMsg = `球哥赠予「${data.awardedBall?.nameZh ?? '精灵球'} ×1」（已入局外背包，每局自动携带！）`;
       setNotice({
-        text: `球哥赠予「${data.awardedBall?.nameZh ?? '精灵球'} ×1」（已入局外背包，每局自动携带！）`,
+        text: awardMsg,
         tone: 'success',
       });
+      onBallGuyAwarded?.(awardMsg);
+      onProfileUpdated(data.profile);
     } catch {
       setNotice({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
       setBusy(false);
     }
   };
-
-  const hasDojo = hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner');
 
   return (
     <div className="flex flex-col gap-2">
@@ -204,6 +215,12 @@ export function TownMoveDojoPanel({
         </div>
       )}
 
+      {notice && (
+        <NoticeBar tone={notice.tone} variant="inline">
+          {notice.text}
+        </NoticeBar>
+      )}
+
       {!hasDojo ? null : pcMons.length === 0 ? (
         <WfEmptyState size="sm">电脑暂无搭档，先去冒险或原野区收编搭档吧</WfEmptyState>
       ) : (
@@ -216,7 +233,7 @@ export function TownMoveDojoPanel({
             {onOpenCultivate ? (
               <button
                 type="button"
-                onClick={() => onOpenCultivate('moves')}
+                onClick={() => onOpenCultivate('moves', activeMon?.uid)}
                 className="font-black text-[#128a7e]"
               >
                 全功能培养 →
@@ -226,29 +243,29 @@ export function TownMoveDojoPanel({
             )}
           </div>
 
-      {notice && (
-        <NoticeBar tone={notice.tone} variant="inline">
-          {notice.text}
-        </NoticeBar>
-      )}
-
       <MonPickerStrip
         items={pcMons}
         selectedUid={activeMon?.uid}
         onSelect={setSelectedUid}
       />
 
-      {/* Current 4 move slots (pick slot to replace) */}
+      {/* Current 4 move slots (pick slot to replace when all 4 slots are filled) */}
+      {currentMoveIds.length < 4 && (
+        <div className="text-[10px] font-bold text-[#128a7e]">
+          当前有空招式槽，学习新招将自动填入空槽（无需替换）
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-1">
         {[0, 1, 2, 3].map((idx) => {
           const mvId = currentMoveIds[idx];
+          const highlightReplace = currentMoveIds.length >= 4 && slotIdx === idx;
           return (
             <button
               key={idx}
               type="button"
               onClick={() => setSlotIdx(idx)}
               className={`rounded-lg px-2 py-1 text-left text-[10.5px] font-black transition ${
-                slotIdx === idx
+                highlightReplace
                   ? 'bg-[#0284c7]/15 text-[#0284c7] ring-1 ring-[#0284c7]'
                   : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
               }`}
@@ -263,7 +280,11 @@ export function TownMoveDojoPanel({
         {loadingMoves ? (
           <WfEmptyState size="sm">加载可学招式中…</WfEmptyState>
         ) : learnableList.length === 0 ? (
-          <WfEmptyState size="sm">暂无更多可学招式（升级商店区 TM 专柜可扩充）</WfEmptyState>
+          <WfEmptyState size="sm">
+            {hasAllTms
+              ? '该宝可梦已掌握当前全部可学招式'
+              : '暂无更多可学招式（升级商店区全套永久 TM 可扩充）'}
+          </WfEmptyState>
         ) : (
           learnableList.map((mv) => {
             const mvPrice = mv.price ?? TOWN_DOJO_MOVE_PRICE;
@@ -332,7 +353,7 @@ export function TownMoveDojoPanel({
 interface TownPreRunSuppliesPanelProps {
   profile: PlayerProfile;
   onProfileUpdated: (profile: PlayerProfile) => void;
-  onOpenCultivate?: (tab?: CultivationTab) => void;
+  onOpenCultivate?: (tab?: CultivationTab, monUid?: string) => void;
 }
 
 const HUB_BAG_BALL_NAMES: Record<string, string> = Object.fromEntries(
@@ -528,8 +549,8 @@ export function TownPreRunSuppliesPanel({
                   ? 1
                   : item.category === 'coin_case'
                     ? item.itemKey === 'large'
-                      ? 10
-                      : 20
+                      ? MAX_LARGE_COIN_CASES
+                      : MAX_SMALL_COIN_CASES
                     : 99;
               const ownedTm = item.category === 'tm' && item.ownedQty > 0;
               const atCap = item.ownedQty >= cap;
@@ -754,6 +775,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
     '';
   const [selectedUid, setSelectedUid] = useState(defaultUid);
   const [eggQuery, setEggQuery] = useState('');
+  const [showAllBreedable, setShowAllBreedable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
 
@@ -762,9 +784,17 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
   const pendingEgg = profile.pendingBreederEgg ?? null;
 
   const { breedableChoices, totalBreedableMatches } = useMemo(() => {
+    const REGIONAL_EGG_FORMES = new Set(['Alola', 'Galar', 'Hisui', 'Paldea']);
     const registered = profile.safariSpeciesIds ?? [];
     const seenBase = new Set<string>();
-    const list: Array<{ id: string; dexNum: number; nameZh: string; price: number; isRare: boolean }> = [];
+    const list: Array<{
+      id: string;
+      dexNum: number;
+      nameZh: string;
+      searchText: string;
+      price: number;
+      isRare: boolean;
+    }> = [];
     for (const spId of registered) {
       let cur = getDexSpeciesById(spId);
       if (!cur) continue;
@@ -775,10 +805,19 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
         if (!pre) break;
         cur = pre;
       }
+      if (cur.forme && !REGIONAL_EGG_FORMES.has(cur.forme) && cur.baseSpecies) {
+        const canonical = getDexSpeciesById(cur.baseSpecies);
+        if (canonical) cur = canonical;
+      }
       if (seenBase.has(cur.id) || isLegendaryOrMythicalSpecies(cur.id)) continue;
       seenBase.add(cur.id);
-      // Compute full evolution lineage max BST (matches backend Breeder pricing: e.g. Gible -> Garchomp 600 -> Rare ₽8,000)
+      // Compute full evolution lineage max BST & searchable lineage names (e.g. searching 烈咬陆鲨 matches 圆陆鲨)
       let maxLineageBst = cur.bst;
+      const searchTerms = new Set<string>([
+        cur.id.toLowerCase(),
+        cur.name.toLowerCase(),
+        getSpeciesZh(cur.id, cur.name).toLowerCase(),
+      ]);
       const queue = [cur.id];
       const visited = new Set<string>([cur.id]);
       while (queue.length > 0) {
@@ -789,6 +828,9 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
           const evoDex = getDexSpeciesById(evoId);
           if (evoDex) {
             if (evoDex.bst > maxLineageBst) maxLineageBst = evoDex.bst;
+            searchTerms.add(evoDex.id.toLowerCase());
+            searchTerms.add(evoDex.name.toLowerCase());
+            searchTerms.add(getSpeciesZh(evoDex.id, evoDex.name).toLowerCase());
             queue.push(evoDex.id);
           }
         }
@@ -798,19 +840,19 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
         id: cur.id,
         dexNum: cur.num,
         nameZh: getSpeciesZh(cur.id, cur.name),
+        searchText: Array.from(searchTerms).join(' '),
         price: isRare ? BREEDER_EGG_RARE_PRICE : BREEDER_EGG_NORMAL_PRICE,
         isRare,
       });
     }
+    list.sort((a, b) => a.dexNum - b.dexNum || a.id.localeCompare(b.id));
     const q = eggQuery.trim().toLowerCase();
-    const matched = q
-      ? list.filter((x) => x.nameZh.toLowerCase().includes(q) || x.id.includes(q))
-      : list;
+    const matched = q ? list.filter((x) => x.searchText.includes(q)) : list;
     return {
-      breedableChoices: matched.slice(0, 12),
+      breedableChoices: showAllBreedable ? matched : matched.slice(0, 12),
       totalBreedableMatches: matched.length,
     };
-  }, [profile.safariSpeciesIds, eggQuery]);
+  }, [profile.safariSpeciesIds, eggQuery, showAllBreedable]);
 
   const handleGrowthTrain = async (stat?: keyof StatBlock) => {
     if (busy || !activeMon || charges <= 0) return;
@@ -880,6 +922,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
       const data = (await res.json().catch(() => ({}))) as {
         profile?: PlayerProfile;
         hatchedMon?: { speciesId: string; name: string; shiny?: boolean };
+        intakeStatus?: 'new' | 'upgraded' | 'kept_existing';
         error?: string;
       };
       if (!res.ok || !data.profile) {
@@ -889,10 +932,16 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
       battleAudio.playCaptureSuccess();
       onProfileUpdated(data.profile);
       const hm = data.hatchedMon;
+      const intakeSuffix =
+        data.intakeStatus === 'upgraded'
+          ? '已刷新电脑更高个体（保留已培养性格/特性）！'
+          : data.intakeStatus === 'kept_existing'
+            ? '电脑已有更高个体，已保留原个体！'
+            : '已收录入电脑！';
       setNotice({
         text: hm
-          ? `孵化出 ${hm.shiny ? '★' : ''}${getSpeciesZh(hm.speciesId, hm.name)}（保底 3V），已入电脑！`
-          : '孵化成功，已入电脑！',
+          ? `孵化出 ${hm.shiny ? '★' : ''}${getSpeciesZh(hm.speciesId, hm.name)}（保底 3V），${intakeSuffix}`
+          : `孵化成功，${intakeSuffix}`,
         tone: 'success',
       });
     } catch {
@@ -1038,8 +1087,19 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
                 )}
               </div>
               {totalBreedableMatches > 12 && (
-                <div className="text-center text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                  显示前 12 / {totalBreedableMatches} 种，输入名称筛选更多
+                <div className="flex items-center justify-center gap-2 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                  <span>
+                    {showAllBreedable
+                      ? `已展示全部 ${totalBreedableMatches} 种`
+                      : `显示前 12 / ${totalBreedableMatches} 种`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllBreedable((v) => !v)}
+                    className="font-black text-[#0284c7]"
+                  >
+                    {showAllBreedable ? '收起' : '展开全部'}
+                  </button>
                 </div>
               )}
             </>
@@ -1064,6 +1124,8 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
   const [showExoticDex, setShowExoticDex] = useState(false);
   const [dexShowShinySprite, setDexShowShinySprite] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
 
@@ -1080,8 +1142,12 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
   useEffect(() => {
     let alive = true;
     setLoading(true);
+    setLoadError(null);
     apiFetch(`/api/profile/${profile.id}/town/unique-lab`)
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
       .then(
         (
           data: {
@@ -1089,23 +1155,26 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
             offers?: DynamicUniqueOffer[];
             collectedExoticIds?: string[];
             collectedShinyExoticIds?: string[];
+            mutated?: boolean;
           } | null
         ) => {
           if (!alive || !data) return;
           if (data.offers) setOffers(data.offers);
           if (data.collectedExoticIds) setCollectedExoticIds(data.collectedExoticIds);
           if (data.collectedShinyExoticIds) setCollectedShinyExoticIds(data.collectedShinyExoticIds);
-          if (data.profile) onProfileUpdated(data.profile);
+          if (data.mutated && data.profile) onProfileUpdated(data.profile);
         }
       )
-      .catch(() => {})
+      .catch(() => {
+        if (alive) setLoadError('独特实验室信号加载失败，请重试');
+      })
       .finally(() => {
         if (alive) setLoading(false);
       });
     return () => {
       alive = false;
     };
-  }, [profile.id, slotCount, unlockedRarities.length]);
+  }, [profile.id, slotCount, unlockedRarities.length, reloadNonce]);
 
   const handleToggleLock = async (offer: DynamicUniqueOffer) => {
     if (busy) return;
@@ -1134,8 +1203,10 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
       setNotice({
         text:
           data.action === 'locked'
-            ? `已锁定追踪（-₽${(data.paid ?? offer.lockCost).toLocaleString()}），下局必遇`
-            : '已解除锁定',
+            ? (data.paid ?? 0) > 0
+              ? `已锁定追踪（-₽${(data.paid ?? offer.lockCost).toLocaleString()}），下局必遇`
+              : '已重新锁定追踪（已付费免扣费），下局必遇'
+            : '已解除锁定（再次锁定免费）',
         tone: 'success',
       });
     } catch {
@@ -1253,7 +1324,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
               {dexShowShinySprite ? '闪光色' : '普通色'}
             </button>
           </div>
-          <div className="grid max-h-60 grid-cols-1 gap-1.5 overflow-y-auto pr-0.5 sm:grid-cols-2">
+          <div className="grid max-h-60 grid-cols-1 gap-1.5 overflow-y-auto pr-0.5">
             {UNIQUE_LAB_SIGNALS_CATALOG.map((sig) => {
               const hasNorm = collectedNormalSet.has(sig.id);
               const hasShiny = collectedShinySet.has(sig.id);
@@ -1265,8 +1336,8 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                     hasNorm && hasShiny
                       ? 'border-amber-400/75 bg-amber-500/10'
                       : hasNorm || hasShiny
-                        ? 'border-teal-400/50 bg-[var(--wf-panel-bg)]'
-                        : 'border-[var(--wf-border-card)] bg-[var(--wf-panel-bg)] opacity-85'
+                        ? 'border-teal-400/50 bg-[var(--wf-bg-panel)]'
+                        : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] opacity-85'
                   }`}
                 >
                   <div className="flex items-center gap-1.5">
@@ -1281,7 +1352,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                         <span className="truncate font-black text-[var(--wf-ink)]">{sig.nameZh}</span>
                         <div className="flex shrink-0 items-center gap-0.5">
                           <span
-                            className={`rounded px-1 py-0.2 text-[8.5px] font-black ${
+                            className={`rounded px-1 py-[1px] text-[8.5px] font-black ${
                               hasNorm
                                 ? 'bg-teal-500/20 text-teal-700 dark:text-teal-300'
                                 : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
@@ -1290,7 +1361,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                             普{hasNorm ? '✓' : '·'}
                           </span>
                           <span
-                            className={`rounded px-1 py-0.2 text-[8.5px] font-black ${
+                            className={`rounded px-1 py-[1px] text-[8.5px] font-black ${
                               hasShiny
                                 ? 'bg-amber-500/25 text-amber-800 dark:text-amber-300'
                                 : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
@@ -1307,7 +1378,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                   </div>
                   <div className="flex flex-wrap gap-0.5 text-[8.5px] font-bold text-[#6d28d9] dark:text-[#c4b5fd]">
                     {allMoves.map((mvId) => (
-                      <span key={mvId} className="rounded bg-[#8b5cf6]/12 px-1 py-0.2">
+                      <span key={mvId} className="rounded bg-[#8b5cf6]/12 px-1 py-[1px]">
                         {getMoveZh(mvId, mvId)}
                       </span>
                     ))}
@@ -1317,6 +1388,21 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
             })}
           </div>
         </div>
+      )}
+
+      {loadError && (
+        <NoticeBar tone="error" variant="inline">
+          <div className="flex items-center justify-between gap-2">
+            <span>{loadError}</span>
+            <button
+              type="button"
+              onClick={() => setReloadNonce((n) => n + 1)}
+              className="shrink-0 font-black underline"
+            >
+              重试
+            </button>
+          </div>
+        </NoticeBar>
       )}
 
       {notice && (
@@ -1335,7 +1421,8 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
           {offers.map((offer) => {
             const styleMeta = UNIQUE_RARITY_STYLE_MAP[offer.rarity];
             const displayName = offer.titleZh || getSpeciesZh(offer.speciesId, offer.name);
-            const canAfford = profile.money >= offer.lockCost;
+            const alreadyPaid = Boolean(offer.paid);
+            const canAfford = alreadyPaid || profile.money >= offer.lockCost;
             const atLimit = !offer.locked && lockedCount >= maxLocked;
             const tplId =
               offer.rarity === 'EXOTIC'
@@ -1397,13 +1484,15 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                   </div>
                   <button
                     type="button"
-                    disabled={busy || (!offer.locked && (atLimit || !canAfford))}
+                    disabled={busy || loading || (!offer.locked && (atLimit || !canAfford))}
                     onClick={() => void handleToggleLock(offer)}
                     className={`wf-btn h-7 shrink-0 gap-1 !rounded-lg px-2 text-[10px] ${
                       offer.locked
                         ? 'wf-btn-cyan'
                         : !atLimit && canAfford
-                          ? 'wf-btn-gold'
+                          ? alreadyPaid
+                            ? 'wf-btn-emerald'
+                            : 'wf-btn-gold'
                           : 'wf-btn-slate'
                     }`}
                   >
@@ -1411,6 +1500,11 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                       <>
                         <Unlock className="h-3 w-3" />
                         追踪中
+                      </>
+                    ) : alreadyPaid ? (
+                      <>
+                        <Lock className="h-3 w-3" />
+                        免费重锁
                       </>
                     ) : (
                       <>

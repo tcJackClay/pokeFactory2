@@ -24,6 +24,7 @@ interface MobileViewportShellProps {
   inRunActive?: boolean;
   online: boolean;
   claimableBadgeCount?: number;
+  townBadgeCount?: number;
   hasUnreadChangelog?: boolean;
   settingsActive?: boolean;
   onToggleSettings?: () => void;
@@ -53,6 +54,7 @@ export function MobileViewportShell({
   inRunActive = false,
   online,
   claimableBadgeCount = 0,
+  townBadgeCount = 0,
   hasUnreadChangelog = false,
   settingsActive = false,
   onToggleSettings,
@@ -185,6 +187,7 @@ export function MobileViewportShell({
           {TABS.map((tab) => {
             const active = !settingsActive && activeTab === tab.id;
             const showDot = tab.id === 'achievements' && claimableBadgeCount > 0;
+            const showTownBadge = tab.id === 'town' && townBadgeCount > 0;
             const showRunDot = tab.id === 'adventure' && inRunActive && !active;
             return (
               <button
@@ -207,6 +210,14 @@ export function MobileViewportShell({
                   {showDot && (
                     <span className="wf-keep-white font-pixel-num absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#ff9421] px-1 text-[9px] font-black text-white shadow">
                       {claimableBadgeCount}
+                    </span>
+                  )}
+                  {showTownBadge && (
+                    <span
+                      title="城镇有待领奖励或可建/可升级设施"
+                      className="wf-keep-white font-pixel-num absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#10b981] px-1 text-[9px] font-black text-white shadow"
+                    >
+                      {townBadgeCount > 9 ? '9+' : townBadgeCount}
                     </span>
                   )}
                   {showRunDot && (

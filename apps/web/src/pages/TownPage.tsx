@@ -10,13 +10,13 @@ import {
   getHubStartMoneyBonus,
   getHubUpgradeById,
   getMaxFlaskCharges,
-  getMaxStartCharms,
   getTownDistrictById,
   getTownDistrictStatus,
   getUniqueLabMaxLocked,
   getUnlockedGimmicks,
   HUB_UPGRADES_CATALOG,
   isCampaignsUnlocked,
+  isDoublesUnlocked,
   isHardDifficultyUnlocked,
   isHealingFlaskUnlocked,
   isLabDexRulesUnlocked,
@@ -40,14 +40,13 @@ import {
   Hammer,
   Lock,
   Palette,
-  Sparkles,
 } from 'lucide-react';
 import { GimmickIcon } from '../components/BattleIcons';
 import type { CultivationTab } from '../components/PartnerCultivationSheet';
 import { ItemSprite } from '../components/ItemSprite';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
-import { NoticeBar, WfSegment } from '../components/WfUi';
+import { NoticeBar, WfEmptyState, WfSegment } from '../components/WfUi';
 import { battleAudio } from '../utils/battleAudio';
 
 const PartnerCultivationSheet = lazy(() =>
@@ -99,7 +98,6 @@ interface TownPageProps {
   ensureProfile: () => Promise<PlayerProfile | null>;
   onProfileUpdated: (profile: PlayerProfile) => void;
   launchConfig: RunLaunchConfig;
-  onLaunchConfigChange: (next: RunLaunchConfig) => void;
   onGoPcBox: () => void;
   onGoAdventure?: () => void;
   onGoSafari?: () => void;
@@ -132,6 +130,7 @@ export function TownPage({
   profile,
   ensureProfile,
   onProfileUpdated,
+  launchConfig,
   onGoPcBox,
   onGoAdventure,
   onGoSafari,
@@ -140,6 +139,8 @@ export function TownPage({
 
   const [isNight, setIsNight] = useState(false);
   const [stylePickerOpen, setStylePickerOpen] = useState(false);
+  const [styleError, setStyleError] = useState<string | null>(null);
+  const [townNotice, setTownNotice] = useState<string | null>(null);
   const [quoteIdx, setQuoteIdx] = useState(0);
   const [stateFilter, setStateFilter] = useState<StateFilter>('ALL');
   const [expandedDistrictId, setExpandedDistrictId] = useState<TownDistrictId | null>(null);
@@ -164,22 +165,22 @@ export function TownPage({
     TOWN_STYLES_CATALOG.find((s) => s.id === activeStyleId) ?? TOWN_STYLES_CATALOG[0];
 
   const hardDiffUnlocked = isHardDifficultyUnlocked(profile?.hubUpgrades);
+  const doublesUnlocked = isDoublesUnlocked(profile?.hubUpgrades);
   const campaignsUnlocked = isCampaignsUnlocked(profile?.hubUpgrades);
   const labDexRulesUnlocked = isLabDexRulesUnlocked(profile?.hubUpgrades);
   const flaskUnlocked = isHealingFlaskUnlocked(profile?.hubUpgrades);
   const maxFlaskCharges = getMaxFlaskCharges(profile?.hubUpgrades);
-  const maxStartCharms = getMaxStartCharms(profile?.hubUpgrades);
   const unlockedGimmicks = getUnlockedGimmicks(profile?.hubUpgrades);
   const berryYieldPerRound = getBerryYieldPerRound(profile?.townDistricts, profile?.hubUpgrades);
   const hubShopDiscount = getHubShopDiscount(profile?.townDistricts, profile?.hubUpgrades);
-  const cardStartBonus = profile?.equippedCardId
-    ? (getCharacterCardById(profile.equippedCardId)?.startBonusMoney ?? 0)
-    : 0;
-  const startMoneyPreview =
-    600 +
-    cardStartBonus +
-    getHubStartMoneyBonus(profile?.townDistricts, profile?.hubUpgrades, profile?.hubBag?.coinCases);
-  const [cultivateSheetTab, setCultivateSheetTab] = useState<CultivationTab | null>(null);
+  const activeCard = getCharacterCardById(profile?.equippedCardId || 'brendan');
+  const cardStartBonus = activeCard?.startBonusMoney ?? 0;
+  const effectiveBagWipe = labDexRulesUnlocked && Boolean(launchConfig.bagWipe);
+  const bankStartBonus = effectiveBagWipe
+    ? 0
+    : getHubStartMoneyBonus(profile?.townDistricts, profile?.hubUpgrades, profile?.hubBag?.coinCases);
+  const startMoneyPreview = 600 + cardStartBonus + bankStartBonus;
+  const [cultivateSheet, setCultivateSheet] = useState<{ tab: CultivationTab; uid?: string } | null>(null);
   const pcMons = profile?.safariMons ?? [];
   const defaultCultivateUid =
     (profile?.preferredStarterUid && pcMons.find((m) => m.uid === profile.preferredStarterUid)?.uid) ||
@@ -235,10 +236,6 @@ export function TownPage({
     }
     return ownedChoices.find((c) => c.id === preferredPartner) ?? null;
   }, [pcMons, ownedChoices, preferredPartner, profile?.preferredDaycarePartnerUid]);
-  const shinyOwnedCount = useMemo(
-    () => ownedChoices.filter((c) => c.shiny).length,
-    [ownedChoices]
-  );
 
   const enrichedDistricts = useMemo(
     () =>
@@ -263,6 +260,13 @@ export function TownPage({
               supplies >= u.costSupplies &&
               money >= u.costMoney
           );
+        const hasPendingAction =
+          status === 'BUILT' &&
+          ((dist.id === 'town_square' && Boolean(profile?.ballGuyAvailable)) ||
+            (dist.id === 'berry_field' && pendingBerryHarvest > 0) ||
+            (dist.id === 'daycare' &&
+              (profile?.pendingBreederEgg?.gymsRemaining === 0 ||
+                (builtSet.has('town_daycare_exp') && (profile?.daycareGrowthCharges ?? 0) > 0))));
 
         const berrySummary =
           pendingBerryHarvest > 0
@@ -275,14 +279,14 @@ export function TownPage({
             ? [
                 hardDiffUnlocked ? '双打·残酷·种子' : '基础难度',
                 campaignsUnlocked ? '特殊挑战' : '',
-                builtSet.has('hub_move_relearner') ? '招式回忆' : '',
+                builtSet.has('hub_move_relearner') ? '招式道场' : '',
               ]
                 .filter(Boolean)
                 .join(' · ')
             : dist.id === 'prof_lab'
               ? [
-                  labDexRulesUnlocked ? '37图鉴·进阶规则' : '默认图鉴',
-                  builtSet.has('town_lab_starter_iv') ? '智能2V·野怪+4' : '',
+                  labDexRulesUnlocked ? '进阶规则' : '基础规则',
+                  builtSet.has('town_lab_starter_iv') ? '随机/新领2V·野怪+4' : '',
                   builtSet.has('town_lab_shiny_research') ? '闪光×2' : '',
                   builtSet.has('town_lab_unique_mon')
                     ? `独特 ${(profile?.uniqueLabOffers ?? []).filter((o) => o.locked).length}/${getUniqueLabMaxLocked(profile?.hubUpgrades)}`
@@ -301,7 +305,7 @@ export function TownPage({
                     .filter(Boolean)
                     .join(' · ')
                 : dist.id === 'challenge_frontier'
-                  ? `台座 ${unlockedGimmicks.length}/4 · 护符上限 ${maxStartCharms}`
+                  ? `台座 ${unlockedGimmicks.length}/4`
                   : dist.id === 'daycare'
                     ? [
                         builtSet.has('town_daycare_exp')
@@ -320,17 +324,18 @@ export function TownPage({
                       ? `${flaskUnlocked ? `水壶 ${maxFlaskCharges}/3次` : '待研水壶'} · ${berrySummary}`
                       : dist.id === 'market'
                         ? [
-                            `启动 ₽${startMoneyPreview}`,
+                            effectiveBagWipe ? `启动 ₽${startMoneyPreview}(裸包)` : `启动 ₽${startMoneyPreview}`,
                             builtSet.has('town_market_bakery') ? '烘焙坊' : '',
                             builtSet.has('town_market_treats') ? '薄荷铺' : '',
-                            builtSet.has('hub_market_bank') ? '派息10%' : '',
+                            builtSet.has('hub_market_bank') ? '派息10%(上限800)' : '',
                           ]
                             .filter(Boolean)
                             .join(' · ')
                         : [
-                            `休息站${martDiscount}`,
+                            `全商店${martDiscount}`,
                             builtSet.has('town_marts_pokeballs') ? '特殊球' : '',
                             builtSet.has('town_marts_tms') ? 'TM' : '',
+                            builtSet.has('town_marts_enhancers') ? '进化铺' : '',
                             builtSet.has('town_marts_held') ? '携带物' : '',
                           ]
                             .filter(Boolean)
@@ -345,6 +350,7 @@ export function TownPage({
           totalCount: upgrades.length,
           canConstruct,
           canUpgrade,
+          hasPendingAction,
           summaryLine,
           imageSrc: withBase(`/town-buildings/${dist.id}.png`),
         };
@@ -353,6 +359,7 @@ export function TownPage({
       profile?.townDistricts,
       profile?.hubUpgrades,
       profile?.hallOfFameCount,
+      profile?.ballGuyAvailable,
       builtSet,
       supplies,
       money,
@@ -361,7 +368,6 @@ export function TownPage({
       labDexRulesUnlocked,
       flaskUnlocked,
       maxFlaskCharges,
-      maxStartCharms,
       unlockedGimmicks.length,
       berryYieldPerRound,
       hubBerries,
@@ -371,8 +377,7 @@ export function TownPage({
       safariBalls,
       hubShopDiscount,
       startMoneyPreview,
-      ownedChoices.length,
-      shinyOwnedCount,
+      effectiveBagWipe,
       profile?.uniqueLabOffers,
       profile?.daycareGrowthCharges,
       profile?.pendingBreederEgg?.gymsRemaining,
@@ -412,7 +417,9 @@ export function TownPage({
     setErrorMsg(null);
     setExpandedDistrictId(id);
     window.requestAnimationFrame(() => {
-      cardContainerRefs.current[id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      window.requestAnimationFrame(() => {
+        cardContainerRefs.current[id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
     });
   };
 
@@ -519,7 +526,7 @@ export function TownPage({
     if (!p) return;
     const isUnlocked = styleMeta.price === 0 || unlockedStyleSet.has(styleId);
     setBusyKey(`style:${styleId}`);
-    setErrorMsg(null);
+    setStyleError(null);
     try {
       const endpoint = isUnlocked
         ? `/api/profile/${p.id}/town-style`
@@ -529,17 +536,22 @@ export function TownPage({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ styleId }),
       });
-      const data = (await res.json()) as { ok?: boolean; profile?: PlayerProfile; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        profile?: PlayerProfile;
+        error?: string;
+      };
       if (res.ok && data.profile) {
         if (isUnlocked) battleAudio.playHeal();
         else battleAudio.playCaptureSuccess();
         onProfileUpdated(data.profile);
         setStylePickerOpen(false);
+        setStyleError(null);
       } else {
-        setErrorMsg(data.error || '切换城镇风貌失败');
+        setStyleError(data.error || '切换城镇风貌失败');
       }
     } catch {
-      setErrorMsg('网络异常，切换城镇风貌失败');
+      setStyleError('网络异常，切换城镇风貌失败');
     } finally {
       setBusyKey(null);
     }
@@ -593,6 +605,11 @@ export function TownPage({
               <p className="mt-0.5 text-[10.5px] leading-snug text-[var(--wf-ink-muted)]">
                 {item.descZh}
               </p>
+              {missingPrereq && (
+                <p className="mt-0.5 text-[10px] font-bold text-[#e0760c]">
+                  需先升级「{missingPrereq.nameZh}」
+                </p>
+              )}
             </div>
 
             {!interactive ? (
@@ -720,7 +737,7 @@ export function TownPage({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--wf-border-card)] pb-2 text-[11px] font-bold">
           <span className="inline-flex items-center gap-1 text-[#14998c]">
             <ItemSprite itemKey="greatball" className="h-4 w-4" />
-            永久局外背包 · 商店 {hubShopDiscount <= 0.9 ? '9 折' : '95 折'}
+            永久局外背包 · 全商店 {hubShopDiscount <= 0.9 ? '9 折' : '95 折'}
           </span>
           {builtSet.has('town_marts_pokeballs') && (
             <span className="inline-flex items-center gap-1 text-[#e0760c]">
@@ -728,10 +745,22 @@ export function TownPage({
               {builtSet.has('town_marts_pokeballs_plus') ? '全系特种球柜' : '基础球柜'}
             </span>
           )}
+          {builtSet.has('town_marts_tms') && (
+            <span className="inline-flex items-center gap-1 text-[#6366f1]">
+              <ItemSprite itemKey="tm-normal" className="h-4 w-4" />
+              {builtSet.has('town_marts_tms_plus') ? '全套永久TM' : '基础TM柜'}
+            </span>
+          )}
+          {builtSet.has('town_marts_enhancers') && (
+            <span className="inline-flex items-center gap-1 text-[#0f766e]">
+              <ItemSprite itemKey="firestone" className="h-4 w-4" />
+              进化强化铺
+            </span>
+          )}
           {builtSet.has('town_marts_held') && (
             <span className="inline-flex items-center gap-1 text-[#0284c7]">
               <ItemSprite itemKey="leftovers" className="h-4 w-4" />
-              携带道具行商已开放
+              携带道具行商
             </span>
           )}
         </div>
@@ -743,6 +772,11 @@ export function TownPage({
         <span className="inline-flex items-center gap-1 text-[#e0760c]">
           <ItemSprite itemKey="amuletcoin" className="h-4 w-4" />
           出发资金 ₽{startMoneyPreview}
+          {effectiveBagWipe && (
+            <span className="rounded bg-rose-500/15 px-1 text-[9.5px] font-black text-rose-600">
+              裸包
+            </span>
+          )}
         </span>
         <span
           className={
@@ -752,7 +786,7 @@ export function TownPage({
           }
         >
           <Coins className="h-3.5 w-3.5" />
-          {builtSet.has('hub_market_bank') ? 'Boss 10% 现金派息已开' : '树果摊已开放'}
+          {builtSet.has('hub_market_bank') ? 'Boss 10% 派息(上限₽800)' : '树果摊已开放'}
         </span>
       </div>
     );
@@ -879,9 +913,11 @@ export function TownPage({
                     className={`wf-btn !rounded-lg px-3 py-1 text-[10.5px] ${
                       isExpanded
                         ? 'wf-btn-cyan'
-                        : (dist.id === 'town_square' && profile?.ballGuyAvailable) || dist.canUpgrade
-                          ? 'wf-btn-gold'
-                          : 'wf-btn-slate'
+                        : dist.hasPendingAction
+                          ? 'wf-btn-emerald'
+                          : dist.canUpgrade
+                            ? 'wf-btn-gold'
+                            : 'wf-btn-slate'
                     }`}
                   >
                     {isExpanded
@@ -900,7 +936,10 @@ export function TownPage({
                                     (builtSet.has('town_daycare_exp') || builtSet.has('hub_daycare_breeder'))
                                   ? profile?.pendingBreederEgg?.gymsRemaining === 0
                                     ? '可孵化!'
-                                    : '培育/升级'
+                                    : builtSet.has('town_daycare_exp') &&
+                                        (profile?.daycareGrowthCharges ?? 0) > 0
+                                      ? `特训(${profile?.daycareGrowthCharges})`
+                                      : '培育/升级'
                                   : dist.id === 'prof_lab' && builtSet.has('town_lab_unique_mon')
                                     ? '独特/升级'
                                     : dist.canUpgrade
@@ -957,6 +996,10 @@ export function TownPage({
             )}
 
             {dist.status === 'BUILT' && (() => {
+              const hasAnyMarketUpgrade =
+                builtSet.has('town_market_bakery') ||
+                builtSet.has('town_market_treats') ||
+                builtSet.has('hub_market_bank');
               const hasInteractiveUse =
                 (dist.id === 'town_square' &&
                   (builtSet.has('hub_move_relearner') || Boolean(profile?.ballGuyAvailable))) ||
@@ -965,8 +1008,10 @@ export function TownPage({
                 (dist.id === 'daycare' &&
                   (builtSet.has('town_daycare_exp') || builtSet.has('hub_daycare_breeder'))) ||
                 (dist.id === 'prof_lab' && builtSet.has('town_lab_unique_mon'));
+              const defaultSubTab: 'use' | 'upgrade' =
+                dist.id === 'market' && !hasAnyMarketUpgrade ? 'upgrade' : 'use';
               const activeSubTab = hasInteractiveUse
-                ? (districtSubTab[dist.id] ?? 'use')
+                ? (districtSubTab[dist.id] ?? defaultSubTab)
                 : 'upgrade';
               const useTabLabel =
                 dist.id === 'town_square'
@@ -978,7 +1023,7 @@ export function TownPage({
                     : dist.id === 'daycare'
                       ? '成长/寻蛋'
                       : dist.id === 'prof_lab'
-                        ? '异域信号'
+                        ? '独特实验室'
                         : '培养/银行 (₽)';
 
               return (
@@ -999,6 +1044,7 @@ export function TownPage({
                         {
                           id: 'upgrade',
                           label: `建筑升级 (${dist.builtCount}/${dist.totalCount})`,
+                          badge: dist.canUpgrade ? '可升' : undefined,
                           activeTone: 'gold',
                         },
                       ]}
@@ -1016,8 +1062,11 @@ export function TownPage({
                       <TownMoveDojoPanel
                         profile={profile}
                         onProfileUpdated={onProfileUpdated}
+                        onBallGuyAwarded={(msg) => setTownNotice(msg)}
                         onOpenCultivate={
-                          defaultCultivateUid ? (tab) => setCultivateSheetTab(tab ?? 'moves') : undefined
+                          defaultCultivateUid
+                            ? (tab, uid) => setCultivateSheet({ tab: tab ?? 'moves', uid })
+                            : undefined
                         }
                       />
                     ) : activeSubTab === 'use' && dist.id === 'marts' && profile ? (
@@ -1025,7 +1074,9 @@ export function TownPage({
                         profile={profile}
                         onProfileUpdated={onProfileUpdated}
                         onOpenCultivate={
-                          defaultCultivateUid ? (tab) => setCultivateSheetTab(tab ?? 'item') : undefined
+                          defaultCultivateUid
+                            ? (tab, uid) => setCultivateSheet({ tab: tab ?? 'item', uid })
+                            : undefined
                         }
                       />
                     ) : activeSubTab === 'use' && dist.id === 'market' && profile ? (
@@ -1033,7 +1084,9 @@ export function TownPage({
                         profile={profile}
                         onProfileUpdated={onProfileUpdated}
                         onOpenCultivate={
-                          defaultCultivateUid ? (tab) => setCultivateSheetTab(tab ?? 'iv') : undefined
+                          defaultCultivateUid
+                            ? (tab, uid) => setCultivateSheet({ tab: tab ?? 'iv', uid })
+                            : undefined
                         }
                       />
                     ) : activeSubTab === 'use' && dist.id === 'daycare' && profile ? (
@@ -1174,7 +1227,10 @@ export function TownPage({
                 <button
                   type="button"
                   disabled={Boolean(busyKey)}
-                  onClick={() => setStylePickerOpen((v) => !v)}
+                  onClick={() => {
+                    setStyleError(null);
+                    setStylePickerOpen((v) => !v);
+                  }}
                   className="wf-btn wf-btn-slate gap-1 !rounded-lg px-2 py-1 text-[10px]"
                   title="切换或用金币解锁城镇风貌"
                 >
@@ -1235,8 +1291,8 @@ export function TownPage({
                 ) : (
                   '城镇'
                 )}
-                {partnerMonInfo && (
-                  <span className="ml-1 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                {doublesUnlocked && partnerMonInfo && (
+                  <span className="ml-1 hidden text-[9.5px] font-bold text-[var(--wf-ink-muted)] sm:inline">
                     +{partnerMonInfo.zhName}
                   </span>
                 )}
@@ -1253,12 +1309,25 @@ export function TownPage({
               <span className="text-[var(--wf-ink)]">城镇风貌（金币解锁永久收藏）</span>
               <button
                 type="button"
-                onClick={() => setStylePickerOpen(false)}
+                onClick={() => {
+                  setStyleError(null);
+                  setStylePickerOpen(false);
+                }}
                 className="text-[var(--wf-ink-muted)]"
               >
                 收起
               </button>
             </div>
+            {styleError && (
+              <NoticeBar
+                tone="error"
+                variant="inline"
+                onDismiss={() => setStyleError(null)}
+                className="mb-1.5"
+              >
+                {styleError}
+              </NoticeBar>
+            )}
             <div className="flex flex-wrap gap-1.5">
               {TOWN_STYLES_CATALOG.map((st) => {
                 const owned = st.price === 0 || unlockedStyleSet.has(st.id);
@@ -1268,7 +1337,7 @@ export function TownPage({
                   <button
                     key={st.id}
                     type="button"
-                    disabled={Boolean(busyKey) || (!owned && !canBuy)}
+                    disabled={Boolean(busyKey) || equipped || (!owned && !canBuy)}
                     onClick={() => handleSelectOrUnlockStyle(st.id)}
                     className={`wf-btn h-7 !rounded-lg px-2 text-[10px] ${
                       equipped
@@ -1290,6 +1359,16 @@ export function TownPage({
           </div>
         )}
       </section>
+
+      {townNotice && (
+        <NoticeBar
+          tone="success"
+          variant="inline"
+          onDismiss={() => setTownNotice(null)}
+        >
+          {townNotice}
+        </NoticeBar>
+      )}
 
       {/* 2. 3-State Building Filter */}
       <WfSegment
@@ -1329,6 +1408,9 @@ export function TownPage({
           {buildableList.map(renderDistrictCard)}
         </section>
       )}
+      {stateFilter === 'BUILDABLE' && buildableList.length === 0 && (
+        <WfEmptyState size="sm">当前没有待建造的区域，去升级已建建筑或推进冒险解锁新区域吧</WfEmptyState>
+      )}
 
       {/* 5. State Group 3: LOCKED */}
       {(stateFilter === 'ALL' || stateFilter === 'LOCKED') && lockedList.length > 0 && (
@@ -1342,17 +1424,20 @@ export function TownPage({
           {lockedList.map(renderDistrictCard)}
         </section>
       )}
+      {stateFilter === 'LOCKED' && lockedList.length === 0 && (
+        <WfEmptyState size="sm">所有城镇区域均已解锁！</WfEmptyState>
+      )}
 
       {/* Unified Partner Cultivation Sheet (Opened from Town Dojo / Mart / Bakery) */}
-      {cultivateSheetTab && profile && defaultCultivateUid && (
+      {cultivateSheet && profile && (cultivateSheet.uid || defaultCultivateUid) && (
         <Suspense fallback={null}>
           <PartnerCultivationSheet
             profile={profile}
-            monUid={defaultCultivateUid}
-            initialTab={cultivateSheetTab}
+            monUid={cultivateSheet.uid || defaultCultivateUid}
+            initialTab={cultivateSheet.tab}
             allowPartnerSwitch
             onProfileUpdated={onProfileUpdated}
-            onClose={() => setCultivateSheetTab(null)}
+            onClose={() => setCultivateSheet(null)}
           />
         </Suspense>
       )}
