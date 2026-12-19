@@ -39,7 +39,7 @@ import {
   TrendingUp,
   X,
 } from 'lucide-react';
-import { ItemUsageIcon } from './BattleIcons';
+import { GimmickIcon, ItemUsageIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { MoveOptionRow } from './MoveOptionRow';
 import { PokemonSprite } from './PokemonSprite';
@@ -78,7 +78,7 @@ const FIELD_HEAL_META: Array<{ id: BagHealItemId; label: string }> = [
   { id: 'rare-candy', label: '神奇糖果 +1级' },
   { id: 'ability-capsule', label: '特性胶囊' },
   { id: 'ability-patch', label: '特性膏药' },
-  { id: 'gimmick-charge', label: '星愿充能核 +2能量' },
+  { id: 'gimmick-charge', label: '星愿充能核' },
 ];
 
 const BATTLE_X_META: Array<{ id: BagHealItemId; label: string }> = [
@@ -1241,30 +1241,64 @@ export function PartyPrepDrawer({
               )}
 
               {(run.enabledGimmicks?.length ?? 0) > 0 && (() => {
-                const maxE = run.gimmickEnergyMax ?? 6;
-                const curE = Math.max(0, Math.min(maxE, run.gimmickEnergy ?? 3));
+                const enabledList = run.enabledGimmicks ?? [];
+                const hasDepleted = enabledList.some((g) => run.gimmickCharges?.[g] === false);
                 const chargeQty = run.bag.heals['gimmick-charge'] ?? 0;
                 return (
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-1.5 text-xs">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="text-sm leading-none">⚡</span>
-                      <div className="min-w-0">
-                        <div className="font-black text-[#d97706]">
-                          机制能量 {curE}/{maxE}
-                        </div>
-                        <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                          4 机制共用 · 仅靠星愿充能核补给（库存 ×{chargeQty}）
-                        </div>
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-3 py-1.5 text-xs">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="shrink-0 text-[11px] font-black text-[var(--wf-ink-muted)]">
+                        机制能量
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {enabledList.map((gId) => {
+                          const isCharged = run.gimmickCharges?.[gId] !== false;
+                          const nameZh =
+                            gId === 'mega'
+                              ? '超级进化'
+                              : gId === 'zmove'
+                                ? 'Z 招式'
+                                : gId === 'dynamax'
+                                  ? '极巨化'
+                                  : '太晶化';
+                          const glowCls =
+                            gId === 'mega'
+                              ? 'bg-pink-500/15 ring-1 ring-pink-400/75 shadow-[0_0_9px_rgba(236,72,153,0.55)]'
+                              : gId === 'zmove'
+                                ? 'bg-amber-500/15 ring-1 ring-amber-400/75 shadow-[0_0_9px_rgba(245,158,11,0.55)]'
+                                : gId === 'dynamax'
+                                  ? 'bg-rose-500/15 ring-1 ring-rose-400/75 shadow-[0_0_9px_rgba(244,63,94,0.55)]'
+                                  : 'bg-cyan-500/15 ring-1 ring-cyan-400/75 shadow-[0_0_9px_rgba(6,182,212,0.55)]';
+                          return (
+                            <span
+                              key={gId}
+                              title={isCharged ? `${nameZh} · 可用` : `${nameZh} · 无能量`}
+                              className={`inline-flex h-6 w-6 items-center justify-center rounded-full transition ${
+                                isCharged
+                                  ? glowCls
+                                  : 'bg-[var(--wf-seg-bg)] opacity-35 grayscale ring-1 ring-slate-400/30'
+                              }`}
+                            >
+                              <GimmickIcon kind={gId} className="h-3.5 w-3.5" />
+                            </span>
+                          );
+                        })}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      disabled={busy || chargeQty <= 0 || curE >= maxE}
-                      onClick={() => handleUseHeal('gimmick-charge', '星愿充能核')}
-                      className="wf-btn wf-btn-gold h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
-                    >
-                      充能 +2
-                    </button>
+                    {hasDepleted && chargeQty > 0 ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleUseHeal('gimmick-charge', '星愿充能核')}
+                        className="wf-btn wf-btn-gold h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
+                      >
+                        点亮充能
+                      </button>
+                    ) : (
+                      <span className="shrink-0 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                        {hasDepleted ? '劲敌掉落充能核' : '全部可用'}
+                      </span>
+                    )}
                   </div>
                 );
               })()}
@@ -1314,12 +1348,12 @@ export function PartyPrepDrawer({
                     const ppUpMaxed = !selMove || selMove.maxPp >= Math.floor(selMoveBaseMax * 1.6);
                     const candyAllowance =
                       h.id === 'rare-candy' ? getRareCandyAllowance(run, selectedMon.uid) : null;
-                    const gimmickEnergyMax = run.gimmickEnergyMax ?? 6;
-                    const gimmickEnergyCur = Math.max(0, Math.min(gimmickEnergyMax, run.gimmickEnergy ?? 3));
+                    const hasDepletedGimmick = (run.enabledGimmicks ?? []).some(
+                      (g) => run.gimmickCharges?.[g] === false
+                    );
                     const itemDisabled =
                       busy ||
-                      (h.id === 'gimmick-charge' &&
-                        ((run.enabledGimmicks?.length ?? 0) === 0 || gimmickEnergyCur >= gimmickEnergyMax)) ||
+                      (h.id === 'gimmick-charge' && !hasDepletedGimmick) ||
                       ((h.id === 'revive' || h.id === 'max-revive') && !fainted) ||
                       (h.id !== 'revive' && h.id !== 'max-revive' && h.id !== 'gimmick-charge' && fainted) ||
                       ((h.id === 'potion' || h.id === 'super-potion' || h.id === 'hyper-potion' || h.id === 'max-potion') &&
@@ -1345,7 +1379,11 @@ export function PartyPrepDrawer({
                               : `梦特：${getAbilityZh(hiddenAbility, hiddenAbility)}`
                             : h.id === 'ability-capsule' && hasAltRegular
                               ? `切普通特性`
-                              : undefined;
+                              : h.id === 'gimmick-charge'
+                                ? hasDepletedGimmick
+                                  ? '一键点亮全部置灰机制'
+                                  : '全部机制已点亮'
+                                : undefined;
 
                     return (
                       <div key={h.id} className="flex items-center justify-between gap-2 py-1.5">

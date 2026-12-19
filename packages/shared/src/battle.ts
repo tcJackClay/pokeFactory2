@@ -108,6 +108,8 @@ export interface BattleTransformedMoveMeta {
   shortDesc?: string;
 }
 
+export type GimmickChargeMap = Partial<Record<BattleGimmickId, boolean>>;
+
 export interface BattleGimmickState {
   enabledInBattle: BattleGimmickId[];
   canMega: boolean;
@@ -123,8 +125,8 @@ export interface BattleGimmickState {
   activeTeraType?: string;
   playerTeraMonUid?: string;
   dynamaxTeraNotice?: string;
-  energyRemaining?: number;
-  energyMax?: number;
+  /** Per-gimmick independent charge (true = glowing/ready, false = grayed/depleted) */
+  charges?: GimmickChargeMap;
 }
 
 export interface BattleConfig {
@@ -151,8 +153,7 @@ export interface BattleConfig {
   enabledGimmicks?: BattleGimmickId[];
   enemyEnabledGimmicks?: BattleGimmickId[]; // Independent enemy gimmick allowlist (e.g. Victory Lap 5+ milestone)
   enemyGimmicksEnabled?: boolean; // Plan A: only true when player opts into high-bounty enemy gimmicks toggle
-  gimmickEnergy?: number; // Adventure-scoped shared gimmick energy remaining (Plan B: 3 start / 6 max, 1 per activation)
-  gimmickEnergyMax?: number;
+  gimmickCharges?: GimmickChargeMap; // Adventure-scoped independent 1-charge per enabled gimmick (true = ready, false = spent)
   isKeyBattle?: boolean; // Rival / Boss / Hideout / Legend (GBA Dynamax activation scope)
   wildCaptureBonusMult?: number; // Marts Catch Master + Character Card wild capture boost
   cardExpMult?: number; // Character Card EXP multiplier (e.g. Wally 1.15x)
@@ -309,7 +310,7 @@ export interface BattleSnapshot {
   enemyPartyTotal: number;
   availableMoves: BattleMoveChoice[];
   gimmickState?: BattleGimmickState;
-  gimmickEnergyRemaining?: number;
+  gimmickCharges?: GimmickChargeMap;
   logs: BattleLogEntry[];
   caughtMon: RogueMonInstance | null;
   expGainedTotal: number;

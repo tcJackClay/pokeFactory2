@@ -912,7 +912,7 @@ export function AdventureMapPage({
     caughtMon?: RunState['party'][number] | null;
     wildSpeciesId?: string;
     faintedInBattle?: number;
-    gimmickEnergyRemaining?: number;
+    gimmickCharges?: import('@rogue/shared').GimmickChargeMap;
     grantCharmId?: string;
     grantCurseId?: string;
     battleSimWager?: 'money' | 'held_item' | 'iv_boost';
@@ -983,7 +983,7 @@ export function AdventureMapPage({
     roamerRemainingStatus?: string;
     isRivalGatekeeper?: boolean;
     faintedInBattle?: number;
-    gimmickEnergyRemaining?: number;
+    gimmickCharges?: import('@rogue/shared').GimmickChargeMap;
     claimedItemId?: string;
     clearedTrainerId?: string;
     claimedEventId?: string;
@@ -1243,7 +1243,7 @@ export function AdventureMapPage({
           ? activeNodeData.encounter.enemyTeam[0]?.speciesId
           : undefined),
       faintedInBattle: result.faintedInBattle,
-      gimmickEnergyRemaining: result.gimmickEnergyRemaining,
+      gimmickCharges: result.gimmickCharges,
       battleSimWager: activeNodeData.node.roomType === 'BATTLE_SIM' ? battleSimWager : undefined,
       battleSimTargetMonUid:
         activeNodeData.node.roomType === 'BATTLE_SIM' && battleSimWager === 'iv_boost'
@@ -2266,8 +2266,7 @@ export function AdventureMapPage({
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
           enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
-          gimmickEnergy: run.gimmickEnergy,
-          gimmickEnergyMax: run.gimmickEnergyMax,
+          gimmickCharges: run.gimmickCharges,
           isKeyBattle: enc.kind === 'BOSS' || activeNodeData.node.roomType === 'MINIBOSS',
           wildCaptureBonusMult: run.wildCaptureBonusMult,
           cardExpMult: run.cardExpMult,
@@ -5285,7 +5284,7 @@ export function AdventureMapPage({
                         )}
                         {activeGimmicks.length > 0 && (
                           <p className="text-[10px] font-bold text-[#d97706]">
-                            ⚡ 4 大机制同场共存（单只不叠加）；出发自带 3/6 点机制能量，每次发动消耗 1 点，全程需通过「星愿充能核」补给
+                            ✨ 4 大机制同场共存（单只不叠加），各自独立拥有 1 点充能（图标发光=可用 / 置灰=无能量），仅击败劲敌掉落「星愿充能核」可一键重新点亮
                           </p>
                         )}
                       </div>

@@ -26,6 +26,7 @@ import type {
   BattleTimedEffect,
   BattleTransformedMoveMeta,
   BattleTurnMoveEvent,
+  GimmickChargeMap,
   PokeballId,
   PostBattleItemNotice,
   RogueMonInstance,
@@ -109,7 +110,7 @@ const HEAL_ITEMS: Record<
     restorePp?: 'single10' | 'singleFull' | 'allFull';
     statBoost?: 'atk' | 'def' | 'spa' | 'spe';
     critBoost?: boolean;
-    gimmickEnergyRestore?: number;
+    gimmickRechargeAll?: boolean;
     fieldOnly?: boolean;
   }
 > = {
@@ -133,7 +134,7 @@ const HEAL_ITEMS: Record<
   'x-sp-atk': { nameZh: '特攻强化', amount: 0, statBoost: 'spa' },
   'x-speed': { nameZh: '速度强化', amount: 0, statBoost: 'spe' },
   'dire-hit': { nameZh: '要害攻击', amount: 0, critBoost: true },
-  'gimmick-charge': { nameZh: '星愿充能核', amount: 0, gimmickEnergyRestore: 2 },
+  'gimmick-charge': { nameZh: '星愿充能核', amount: 0, gimmickRechargeAll: true },
 };
 
 const HELD_ITEM_ZH: Record<string, string> = {
@@ -411,8 +412,7 @@ export class RogueBattleSession {
   private enemyEnabledBattleGimmicks: BattleGimmickId[] = [];
   private enemyAceSim: SimPokemon | null = null;
   private dynamaxTeraNotice?: string;
-  private gimmickEnergy: number | null = null;
-  private gimmickEnergyMax = 6;
+  private gimmickCharges: GimmickChargeMap | null = null;
   private playerUsedGimmickSims = new Set<SimPokemon>();
   private enemyUsedGimmickSims = new Set<SimPokemon>();
   private teraMap = new Map<SimPokemon, { teraType: string; originalTypes: string[] }>();
@@ -545,7 +545,7 @@ export class RogueBattleSession {
     this.applyActiveCharmCurseVolatiles(false);
 
     // Plan B: All 4 enabled battle gimmicks (Mega / Z-Move / Dynamax / Terastallization) coexist in the same battle!
-    // Per-mon non-stacking + shared adventure gimmick energy pool (1 energy per activation) balance multi-system power.
+    // Each gimmick maintains its own independent 1-charge (glowing = ready, grayed = spent); per-mon non-stacking still applies.
     const resolveGimmickPool = (rawList: BattleGimmickId[]): BattleGimmickId[] => {
       const requested = Array.from(new Set(rawList));
       const active: BattleGimmickId[] = [];
@@ -559,9 +559,12 @@ export class RogueBattleSession {
     this.enemyEnabledBattleGimmicks = config.enemyEnabledGimmicks
       ? resolveGimmickPool(config.enemyEnabledGimmicks)
       : [...this.enabledBattleGimmicks];
-    if (this.enabledBattleGimmicks.length > 0 && typeof config.gimmickEnergy === 'number') {
-      this.gimmickEnergyMax = Math.max(1, Math.floor(config.gimmickEnergyMax ?? 6));
-      this.gimmickEnergy = Math.max(0, Math.min(this.gimmickEnergyMax, Math.floor(config.gimmickEnergy)));
+    if (this.enabledBattleGimmicks.length > 0 && config.gimmickCharges) {
+      const initCharges: GimmickChargeMap = {};
+      for (const g of this.enabledBattleGimmicks) {
+        initCharges[g] = config.gimmickCharges[g] !== false;
+      }
+      this.gimmickCharges = initCharges;
     }
 
     // Install unified Showdown `runEvent` + `fieldEvent` interceptors for:
@@ -893,15 +896,20 @@ export class RogueBattleSession {
     this.lastParsedLogIndex = this.battle.log.length;
   }
 
-  private getAvailablePlayerGimmickEnergy(pendingQueuedCount = 0): number {
-    if (this.gimmickEnergy === null) return Number.POSITIVE_INFINITY;
-    return Math.max(0, this.gimmickEnergy - pendingQueuedCount);
+  private isPlayerGimmickCharged(gimmick: BattleGimmickId): boolean {
+    if (this.gimmickCharges === null) return true;
+    return this.gimmickCharges[gimmick] !== false;
   }
 
-  private consumePlayerGimmickEnergy() {
-    if (this.gimmickEnergy !== null) {
-      this.gimmickEnergy = Math.max(0, this.gimmickEnergy - 1);
+  private consumePlayerGimmickCharge(gimmick: BattleGimmickId) {
+    if (this.gimmickCharges !== null && this.enabledBattleGimmicks.includes(gimmick)) {
+      this.gimmickCharges[gimmick] = false;
     }
+  }
+
+  private hasAnyDepletedGimmickCharge(): boolean {
+    if (this.gimmickCharges === null) return false;
+    return this.enabledBattleGimmicks.some((g) => this.gimmickCharges![g] === false);
   }
 
   private canSimDynamax(side: 'p1' | 'p2', simMon?: SimPokemon): boolean {
@@ -921,12 +929,12 @@ export class RogueBattleSession {
 
   private activateSimDynamax(side: 'p1' | 'p2', simMon: SimPokemon): boolean {
     if (!this.canSimDynamax(side, simMon)) return false;
-    if (side === 'p1' && this.getAvailablePlayerGimmickEnergy() <= 0) return false;
+    if (side === 'p1' && !this.isPlayerGimmickCharged('dynamax')) return false;
     simMon.addVolatile('dynamax' as never);
     if (side === 'p1') {
       this.playerDynamaxUsed = true;
       this.playerUsedGimmickSims.add(simMon);
-      this.consumePlayerGimmickEnergy();
+      this.consumePlayerGimmickCharge('dynamax');
     } else {
       this.enemyDynamaxUsed = true;
       this.enemyUsedGimmickSims.add(simMon);
@@ -936,7 +944,7 @@ export class RogueBattleSession {
 
   private applyTerastallize(side: 'p1' | 'p2', simMon: SimPokemon, teraType: string, monUid?: string) {
     if (this.teraMap.has(simMon)) return;
-    if (side === 'p1' && (this.getAvailablePlayerGimmickEnergy() <= 0 || this.playerUsedGimmickSims.has(simMon))) return;
+    if (side === 'p1' && (!this.isPlayerGimmickCharged('tera') || this.playerUsedGimmickSims.has(simMon))) return;
     if (side === 'p2' && this.enemyUsedGimmickSims.has(simMon)) return;
     const originalTypes = [...simMon.getTypes()];
     this.teraMap.set(simMon, { teraType, originalTypes });
@@ -946,7 +954,7 @@ export class RogueBattleSession {
     if (side === 'p1') {
       this.playerTeraMonUid = monUid ?? simMon.name;
       this.playerUsedGimmickSims.add(simMon);
-      this.consumePlayerGimmickEnergy();
+      this.consumePlayerGimmickCharge('tera');
     } else {
       this.enemyUsedTera = true;
       this.enemyUsedGimmickSims.add(simMon);
@@ -1914,7 +1922,7 @@ export class RogueBattleSession {
         const simMon = this.resolveSimPokemonByIdent(parts[2]);
         if (parts[2].startsWith('p1')) {
           if (simMon) this.playerUsedGimmickSims.add(simMon);
-          this.consumePlayerGimmickEnergy();
+          this.consumePlayerGimmickCharge('mega');
         } else if (simMon) {
           this.enemyUsedGimmickSims.add(simMon);
         }
@@ -1927,7 +1935,11 @@ export class RogueBattleSession {
         const simMon = this.resolveSimPokemonByIdent(parts[2]);
         if (parts[2].startsWith('p1')) {
           if (simMon) this.playerUsedGimmickSims.add(simMon);
-          this.consumePlayerGimmickEnergy();
+          if (this.enabledBattleGimmicks.includes('mega') && this.isPlayerGimmickCharged('mega')) {
+            this.consumePlayerGimmickCharge('mega');
+          } else if (this.enabledBattleGimmicks.includes('zmove') && this.isPlayerGimmickCharged('zmove')) {
+            this.consumePlayerGimmickCharge('zmove');
+          }
         } else if (simMon) {
           this.enemyUsedGimmickSims.add(simMon);
         }
@@ -1944,7 +1956,7 @@ export class RogueBattleSession {
             const src = this.p1SimToMon.get(simMon);
             this.playerTeraMonUid = src?.uid ?? simMon.name;
             this.playerUsedGimmickSims.add(simMon);
-            this.consumePlayerGimmickEnergy();
+            this.consumePlayerGimmickCharge('tera');
           } else {
             this.enemyUsedTera = true;
             this.enemyUsedGimmickSims.add(simMon);
@@ -1956,7 +1968,7 @@ export class RogueBattleSession {
         const simMon = this.resolveSimPokemonByIdent(parts[2]);
         if (parts[2].startsWith('p1')) {
           if (simMon) this.playerUsedGimmickSims.add(simMon);
-          this.consumePlayerGimmickEnergy();
+          this.consumePlayerGimmickCharge('zmove');
         } else if (simMon) {
           this.enemyUsedGimmickSims.add(simMon);
         }
@@ -2824,20 +2836,19 @@ export class RogueBattleSession {
         this.appendLog(`${item.nameZh} 只能在战斗外的队伍整备界面使用！`, 'system');
         return this.getSnapshot();
       }
-      if (item.gimmickEnergyRestore) {
-        if (this.gimmickEnergy === null || this.enabledBattleGimmicks.length === 0) {
-          this.appendLog('当前对战未启用机制能量限制。', 'system');
+      if (item.gimmickRechargeAll) {
+        if (this.gimmickCharges === null || this.enabledBattleGimmicks.length === 0) {
+          this.appendLog('当前对战无需机制充能。', 'system');
           return this.getSnapshot();
         }
-        if (this.gimmickEnergy >= this.gimmickEnergyMax) {
-          this.appendLog(`机制能量已满（${this.gimmickEnergy}/${this.gimmickEnergyMax}），无需充能！`, 'system');
+        if (!this.hasAnyDepletedGimmickCharge()) {
+          this.appendLog('所有战斗机制均已充能就绪，无需充能！', 'system');
           return this.getSnapshot();
         }
-        this.gimmickEnergy = Math.min(this.gimmickEnergyMax, this.gimmickEnergy + item.gimmickEnergyRestore);
-        this.appendLog(
-          `⚡ 使用了 ${item.nameZh}，机制能量恢复至 ${this.gimmickEnergy}/${this.gimmickEnergyMax}！`,
-          'status'
-        );
+        for (const g of this.enabledBattleGimmicks) {
+          this.gimmickCharges[g] = true;
+        }
+        this.appendLog(`✨ 使用了 ${item.nameZh}，所有战斗机制已重新点亮充能！`, 'status');
       } else if (item.statBoost || item.critBoost) {
         if (!activeSim || activeSim.fainted) return this.getSnapshot();
         const activeZh = getSpeciesZh(activeSim.species.id, activeSim.name);
@@ -2925,16 +2936,10 @@ export class RogueBattleSession {
     const pendingZQueued = pendingHasToken(/\bzmove\b/i);
     const pendingDmaxQueued = pendingHasToken(/\bdynamax\b/i) || this.pendingDoublesDynamaxSlots.size > 0;
     const pendingTeraQueued = pendingHasToken(/\bterastallize\b/i);
-    const pendingGimmickQueuedCount =
-      (pendingMegaQueued ? 1 : 0) +
-      (pendingZQueued ? 1 : 0) +
-      (pendingDmaxQueued ? 1 : 0) +
-      (pendingTeraQueued ? 1 : 0);
 
     // Standard Showdown move / switch (+ Mega / Ultra Burst / Z-Move / Dynamax / Native Gen 9 Terastallize)
     const resolvePlayerGimmickSuffix = (slotIdx: number, moveSlot: number, gimmick?: BattleGimmickId): string => {
       if (!gimmick) return '';
-      if (this.getAvailablePlayerGimmickEnergy(pendingGimmickQueuedCount) <= 0) return '';
       const activeReq = (this.battle.p1.activeRequest as {
         active?: Array<{
           canMegaEvo?: boolean;
@@ -2948,16 +2953,20 @@ export class RogueBattleSession {
       if (!activeReq || !activeSim || activeSim.fainted) return '';
       if (this.playerUsedGimmickSims.has(activeSim)) return '';
 
-      // Allow Ultra Burst when EITHER 'mega' OR 'zmove' is enabled! (D19)
+      // Allow Ultra Burst when EITHER 'mega' OR 'zmove' is enabled and charged! (D19)
+      const ultraCharged =
+        (this.enabledBattleGimmicks.includes('mega') && this.isPlayerGimmickCharged('mega')) ||
+        (this.enabledBattleGimmicks.includes('zmove') && this.isPlayerGimmickCharged('zmove'));
       if (
         (gimmick === 'mega' || gimmick === 'zmove') &&
-        (this.enabledBattleGimmicks.includes('mega') || this.enabledBattleGimmicks.includes('zmove')) &&
+        ultraCharged &&
         activeReq.canUltraBurst &&
         !pendingMegaQueued
       ) {
         return ' ultra';
       }
       if (!this.enabledBattleGimmicks.includes(gimmick)) return '';
+      if (!this.isPlayerGimmickCharged(gimmick)) return '';
       if (gimmick === 'mega' && activeReq.canMegaEvo && !pendingMegaQueued) {
         return ' mega';
       }
@@ -3452,18 +3461,15 @@ export class RogueBattleSession {
     const pendingZQueued = pendingHasToken(/\bzmove\b/i);
     const pendingDmaxQueued = pendingHasToken(/\bdynamax\b/i) || this.pendingDoublesDynamaxSlots.size > 0;
     const pendingTeraQueued = pendingHasToken(/\bterastallize\b/i);
-    const pendingGimmickCount =
-      (pendingMegaQueued ? 1 : 0) +
-      (pendingZQueued ? 1 : 0) +
-      (pendingDmaxQueued ? 1 : 0) +
-      (pendingTeraQueued ? 1 : 0);
-    const hasEnergyForGimmick = this.getAvailablePlayerGimmickEnergy(pendingGimmickCount) > 0;
+    const megaCharged = this.isPlayerGimmickCharged('mega') && !pendingMegaQueued;
+    const zCharged = this.isPlayerGimmickCharged('zmove') && !pendingZQueued;
+    const dmaxCharged = this.isPlayerGimmickCharged('dynamax') && !pendingDmaxQueued;
+    const teraCharged = this.isPlayerGimmickCharged('tera') && !pendingTeraQueued;
     const activeMonUsedGimmick = Boolean(playerActiveSim && this.playerUsedGimmickSims.has(playerActiveSim));
     const canDynamaxNow =
       !forceSwitch &&
       this.outcome === 'ONGOING' &&
-      !pendingDmaxQueued &&
-      hasEnergyForGimmick &&
+      dmaxCharged &&
       !activeMonUsedGimmick &&
       this.canSimDynamax('p1', playerActiveSim);
     const maxMovesArr =
@@ -3679,26 +3685,40 @@ export class RogueBattleSession {
         : undefined;
     const activeTeraType = activeSlotReq?.canTerastallize || playerActiveSrc?.teraType || playerTypes[0] || 'Normal';
     const isUltraBurst = Boolean(activeSlotReq?.canUltraBurst && !activeSlotReq?.canMegaEvo);
-    const canUltraEnabled =
-      this.enabledBattleGimmicks.includes('mega') || this.enabledBattleGimmicks.includes('zmove');
+    const ultraCharged =
+      (this.enabledBattleGimmicks.includes('mega') && megaCharged) ||
+      (this.enabledBattleGimmicks.includes('zmove') && zCharged);
+    const effectiveCharges: GimmickChargeMap | undefined =
+      this.gimmickCharges !== null
+        ? Object.fromEntries(
+            this.enabledBattleGimmicks.map((g) => {
+              const ready =
+                g === 'mega'
+                  ? megaCharged
+                  : g === 'zmove'
+                    ? zCharged
+                    : g === 'dynamax'
+                      ? dmaxCharged
+                      : teraCharged;
+              return [g, ready];
+            })
+          )
+        : undefined;
     const gimmickState: BattleGimmickState = {
       enabledInBattle: [...this.enabledBattleGimmicks],
       canMega:
         !forceSwitch &&
         this.outcome === 'ONGOING' &&
-        !pendingMegaQueued &&
-        hasEnergyForGimmick &&
         !activeMonUsedGimmick &&
         Boolean(
-          (this.enabledBattleGimmicks.includes('mega') && activeSlotReq?.canMegaEvo) ||
-            (canUltraEnabled && activeSlotReq?.canUltraBurst)
+          (this.enabledBattleGimmicks.includes('mega') && megaCharged && activeSlotReq?.canMegaEvo) ||
+            (ultraCharged && activeSlotReq?.canUltraBurst)
         ),
       ...(isUltraBurst ? { isUltraBurst: true } : {}),
       canZMove:
         !forceSwitch &&
         this.outcome === 'ONGOING' &&
-        !pendingZQueued &&
-        hasEnergyForGimmick &&
+        zCharged &&
         !activeMonUsedGimmick &&
         this.enabledBattleGimmicks.includes('zmove') &&
         Boolean(activeSlotReq?.canZMove?.some(Boolean)),
@@ -3711,8 +3731,7 @@ export class RogueBattleSession {
       canTera:
         !forceSwitch &&
         this.outcome === 'ONGOING' &&
-        !pendingTeraQueued &&
-        hasEnergyForGimmick &&
+        teraCharged &&
         !activeMonUsedGimmick &&
         this.enabledBattleGimmicks.includes('tera') &&
         !this.playerTeraMonUid &&
@@ -3728,12 +3747,7 @@ export class RogueBattleSession {
       activeTeraType,
       playerTeraMonUid: this.playerTeraMonUid ?? undefined,
       dynamaxTeraNotice: this.dynamaxTeraNotice,
-      ...(this.gimmickEnergy !== null
-        ? {
-            energyRemaining: Math.max(0, this.gimmickEnergy - pendingGimmickCount),
-            energyMax: this.gimmickEnergyMax,
-          }
-        : {}),
+      ...(effectiveCharges ? { charges: effectiveCharges } : {}),
     };
 
     const activeSet = new Set(this.battle.p1.active.filter(Boolean));
@@ -3852,7 +3866,7 @@ export class RogueBattleSession {
       enemyPartyTotal: this.battle.p2.pokemon.length,
       availableMoves,
       gimmickState,
-      ...(this.gimmickEnergy !== null ? { gimmickEnergyRemaining: this.gimmickEnergy } : {}),
+      ...(this.gimmickCharges !== null ? { gimmickCharges: { ...this.gimmickCharges } } : {}),
       logs: [...this.logs],
       caughtMon: this.caughtMon,
       expGainedTotal: this.expGainedTotal,

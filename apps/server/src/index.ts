@@ -93,9 +93,6 @@ import {
   GENERATIONS_CATALOG,
   generateStagePath,
   getAchievementById,
-  GIMMICK_CHARGE_RESTORE,
-  RUN_GIMMICK_ENERGY_MAX,
-  RUN_GIMMICK_ENERGY_START,
   getBerryYieldPerRound,
   getCampaignById,
   getCardFrameById,
@@ -188,6 +185,7 @@ import {
   MAX_BOSS_STAGES,
   STARTER_MON_LEVEL,
   type AchievementUnlockNotice,
+  type GimmickChargeMap,
   type AdventureNode,
   type ApiHealthResponse,
   type BakeryTreatId,
@@ -3364,20 +3362,24 @@ const VALID_BAG_HEAL_IDS = new Set<string>([
   'ability-capsule', 'ability-patch', 'x-attack', 'x-defense', 'x-sp-atk', 'x-speed', 'dire-hit', 'gimmick-charge',
 ]);
 
-function syncRunGimmickEnergyAfterBattle(
+function syncRunGimmickChargesAfterBattle(
   run: RunState,
-  incomingRemaining: number | undefined,
+  incomingCharges: GimmickChargeMap | undefined,
   prevChargeQty: number,
   nextChargeQty: number
 ) {
-  if ((run.enabledGimmicks?.length ?? 0) === 0) return;
-  if (typeof incomingRemaining !== 'number' || !Number.isFinite(incomingRemaining)) return;
-  const maxE = Math.max(1, run.gimmickEnergyMax ?? RUN_GIMMICK_ENERGY_MAX);
-  const prevE = Math.max(0, Math.min(maxE, run.gimmickEnergy ?? RUN_GIMMICK_ENERGY_START));
+  const enabled = run.enabledGimmicks ?? [];
+  if (enabled.length === 0) return;
+  if (!incomingCharges || typeof incomingCharges !== 'object') return;
   const usedInBattleCharges = Math.max(0, prevChargeQty - nextChargeQty);
-  const maxAllowed = Math.min(maxE, prevE + usedInBattleCharges * GIMMICK_CHARGE_RESTORE);
-  run.gimmickEnergyMax = maxE;
-  run.gimmickEnergy = Math.max(0, Math.min(maxAllowed, Math.floor(incomingRemaining)));
+  const nextMap: GimmickChargeMap = {};
+  for (const g of enabled) {
+    const prevReady = run.gimmickCharges?.[g] !== false;
+    const incomingReady = incomingCharges[g] !== false;
+    // A depleted gimmick (false) can ONLY become charged (true) if the player actually spent a gimmick-charge item in battle!
+    nextMap[g] = incomingReady ? (prevReady || usedInBattleCharges > 0) : false;
+  }
+  run.gimmickCharges = nextMap;
 }
 
 function isVictoryLapLocked(run: RunState): boolean {
@@ -4646,8 +4648,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     flaskMaxCharges: resolvedHealingFlask ? maxFlask : 0,
     ...(sanitizedGimmicks.length > 0
       ? {
-          gimmickEnergy: RUN_GIMMICK_ENERGY_START,
-          gimmickEnergyMax: RUN_GIMMICK_ENERGY_MAX,
+          gimmickCharges: Object.fromEntries(sanitizedGimmicks.map((g) => [g, true])) as GimmickChargeMap,
         }
       : {}),
     honeyTreeBaitType: initialHoneyBait,
@@ -6728,7 +6729,7 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       roamerRemainingStatus,
       isRivalGatekeeper,
       faintedInBattle,
-      gimmickEnergyRemaining,
+      gimmickCharges,
       claimedItemId,
       clearedTrainerId,
       claimedEventId,
@@ -6827,7 +6828,7 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
     const prevGimmickCharges = run.bag.heals['gimmick-charge'] ?? 0;
     const nextBag = bag ?? run.bag;
     const nextGimmickCharges = nextBag.heals?.['gimmick-charge'] ?? prevGimmickCharges;
-    syncRunGimmickEnergyAfterBattle(run, gimmickEnergyRemaining, prevGimmickCharges, nextGimmickCharges);
+    syncRunGimmickChargesAfterBattle(run, gimmickCharges, prevGimmickCharges, nextGimmickCharges);
     reconcilePostBattlePartyEvos(run, nextParty, profile);
 
     // Reject duplicate roamer catch if roamer was already caught/defeated earlier
@@ -6954,6 +6955,11 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       const runCard = getCharacterCardById(run.equippedCardId || profile.equippedCardId || 'brendan');
       if (runCard.rivalOrHideoutBountyMoney) {
         run.money += runCard.rivalOrHideoutBountyMoney;
+      }
+      // Rival-only gimmick recharge drop: defeating the Rival guarantees 1x 星愿充能核 when any battle gimmick is enabled!
+      if ((run.enabledGimmicks?.length ?? 0) > 0) {
+        nextBag.heals = nextBag.heals ?? {};
+        nextBag.heals['gimmick-charge'] = (nextBag.heals['gimmick-charge'] ?? 0) + 1;
       }
       if (run.healingFlaskEnabled) {
         nextParty = nextParty.map((m) =>
@@ -7132,7 +7138,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       caughtMon: rawCaughtMon,
       wildSpeciesId,
       faintedInBattle,
-      gimmickEnergyRemaining,
+      gimmickCharges,
       grantCharmId,
       grantCurseId,
       battleSimWager,
@@ -7576,7 +7582,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       const nextGimmickCharges = nextBag.heals?.['gimmick-charge'] ?? prevGimmickCharges;
       run.party = finalSurviving;
       run.bag = nextBag;
-      syncRunGimmickEnergyAfterBattle(run, gimmickEnergyRemaining, prevGimmickCharges, nextGimmickCharges);
+      syncRunGimmickChargesAfterBattle(run, gimmickCharges, prevGimmickCharges, nextGimmickCharges);
     }
 
     // Never double-stack moneyDelta on BATTLE_SIM / EVENT_ONLY / CATCHING_CONTEST!
@@ -7758,13 +7764,6 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       } else {
         // Authentic GBA Early Hideout Admin Reward: Guaranteed Rare Candy x2!
         run.bag.heals['rare-candy'] = (run.bag.heals['rare-candy'] ?? 0) + 2;
-      }
-      if ((run.enabledGimmicks?.length ?? 0) > 0 && hashSeed(`${nodeSeed}-gimmick-charge-drop`) % 100 < 35) {
-        run.bag.heals['gimmick-charge'] = (run.bag.heals['gimmick-charge'] ?? 0) + 1;
-      }
-    } else if (node.roomType === 'BOSS' && effectiveOutcome === 'WIN') {
-      if ((run.enabledGimmicks?.length ?? 0) > 0 && hashSeed(`${nodeSeed}-gimmick-charge-drop`) % 100 < 35) {
-        run.bag.heals['gimmick-charge'] = (run.bag.heals['gimmick-charge'] ?? 0) + 1;
       }
     } else if (node.roomType === 'MINIBOSS' && effectiveOutcome === 'WIN') {
       const rewardItem = pickStageHeldItem(run.stage, `${nodeSeed}-bonus-reward`);
@@ -8522,16 +8521,15 @@ app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
     if (count <= 0) return reply.code(400).send({ error: '背包中该道具数量不足' });
 
     if (itemId === 'gimmick-charge') {
-      if ((run.enabledGimmicks?.length ?? 0) === 0) {
+      const enabled = run.enabledGimmicks ?? [];
+      if (enabled.length === 0) {
         return reply.code(400).send({ error: '当前冒险未启用特殊战斗机制' });
       }
-      const maxE = Math.max(1, run.gimmickEnergyMax ?? RUN_GIMMICK_ENERGY_MAX);
-      const curE = Math.max(0, Math.min(maxE, run.gimmickEnergy ?? RUN_GIMMICK_ENERGY_START));
-      if (curE >= maxE) {
-        return reply.code(400).send({ error: `机制能量已满（${curE}/${maxE}），无需充能` });
+      const hasDepleted = enabled.some((g) => run.gimmickCharges?.[g] === false);
+      if (!hasDepleted) {
+        return reply.code(400).send({ error: '所有战斗机制均已充能就绪，无需充能' });
       }
-      run.gimmickEnergyMax = maxE;
-      run.gimmickEnergy = Math.min(maxE, curE + GIMMICK_CHARGE_RESTORE);
+      run.gimmickCharges = Object.fromEntries(enabled.map((g) => [g, true])) as GimmickChargeMap;
       run.bag.heals['gimmick-charge'] = Math.max(0, count - 1);
       run.updatedAt = new Date().toISOString();
       store.saveRun(run);

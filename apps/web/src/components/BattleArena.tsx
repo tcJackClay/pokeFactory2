@@ -26,6 +26,7 @@ import type {
   BattleMoveChoice,
   BattleOutcome,
   BattleSnapshot,
+  GimmickChargeMap,
   PokeballId,
   PostBattleItemNotice,
   RogueMonInstance,
@@ -221,7 +222,7 @@ export interface BattleFinishPayload {
   expGainedTotal: number;
   caughtMon: RogueMonInstance | null;
   faintedInBattle: number;
-  gimmickEnergyRemaining?: number;
+  gimmickCharges?: GimmickChargeMap;
   enemyLeadRemainingHp?: number;
   enemyLeadStatus?: string;
 }
@@ -1029,7 +1030,10 @@ export function BattleArena({
 
       if (isGimmickCharge) {
         const gm = snapshot.gimmickState;
-        if (gm?.energyMax == null || (gm.energyRemaining ?? 0) >= gm.energyMax) return;
+        const hasDepleted = Boolean(
+          gm && gm.enabledInBattle.some((g) => gm.charges?.[g] === false)
+        );
+        if (!hasDepleted) return;
       } else {
       const targetMon =
         action.partySlot != null
@@ -1152,7 +1156,7 @@ export function BattleArena({
         expGainedTotal: 0,
         caughtMon: null,
         faintedInBattle: snapshot.faintedInBattle ?? 0,
-        gimmickEnergyRemaining: isRentalSim ? undefined : snapshot.gimmickEnergyRemaining,
+        gimmickCharges: isRentalSim ? undefined : snapshot.gimmickCharges,
       })
     )
       .then((res) => {
@@ -1218,7 +1222,7 @@ export function BattleArena({
         expGainedTotal: isRentalSim ? 0 : snapshot.expGainedTotal,
         caughtMon: snapshot.caughtMon,
         faintedInBattle: isRentalSim ? 0 : (snapshot.faintedInBattle ?? 0),
-        gimmickEnergyRemaining: isRentalSim ? undefined : snapshot.gimmickEnergyRemaining,
+        gimmickCharges: isRentalSim ? undefined : snapshot.gimmickCharges,
         enemyLeadRemainingHp: leadEnemy ? leadEnemy.hp : undefined,
         enemyLeadStatus: leadEnemy ? leadEnemy.status : undefined,
       })
@@ -2891,9 +2895,8 @@ export function BattleArena({
             })()}
             {effectiveTab === 'moves' && (() => {
               const gm = snapshot.gimmickState;
-              const hasEnergyBar = Boolean(gm && gm.enabledInBattle.length > 0 && gm.energyMax != null);
               const hasAnyGimmickBtn = Boolean(
-                gm && (gm.canMega || gm.canZMove || gm.canDynamax || gm.canTera || gm.isDynamaxed || hasEnergyBar)
+                gm && (gm.enabledInBattle.length > 0 || gm.canMega || gm.canZMove || gm.canDynamax || gm.canTera || gm.isDynamaxed)
               );
               const resolveEffectiveMove = (baseMove: BattleMoveChoice): BattleMoveChoice => {
                 const idx = baseMove.slotIndex - 1;
@@ -2964,108 +2967,136 @@ export function BattleArena({
 
               return (
                 <div className="flex flex-1 flex-col justify-start gap-1.5">
-                  {/* Single-Row Battle Gimmick Activation Bar (Shared Adventure Energy + Mega / Z-Move / Dynamax / Terastallize) */}
+                  {/* Single-Row Battle Gimmick Bar: Per-Gimmick Independent Charge (Glowing = Ready, Grayed = Depleted, Zero Numbers) */}
                   {hasAnyGimmickBtn && gm && (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {gm.energyMax != null && (
-                        <span
-                          className={`font-pixel-num inline-flex h-6 items-center gap-1 rounded-full px-2 text-[10px] font-black ${
-                            (gm.energyRemaining ?? 0) > 0
-                              ? 'bg-amber-500/15 text-[#d97706] ring-1 ring-amber-400/45'
-                              : 'bg-rose-500/15 text-rose-500 ring-1 ring-rose-400/45'
-                          }`}
-                          title="冒险机制能量：每次发动 Mega / Z / 极巨 / 太晶消耗 1 点，可在道具栏用「星愿充能核」回复"
-                        >
-                          <span>⚡</span>
-                          <span>
-                            {gm.energyRemaining ?? 0}/{gm.energyMax}
+                      {gm.enabledInBattle.map((gId) => {
+                        const isCharged = gm.charges?.[gId] !== false;
+                        const isArmed = armedGimmick === gId;
+
+                        if (gId === 'dynamax' && gm.isDynamaxed) {
+                          return (
+                            <span
+                              key="dynamax-active"
+                              className="wf-keep-white inline-flex h-6 items-center gap-1 rounded-full bg-rose-600 px-2.5 text-[10.5px] font-black text-white shadow-[0_0_10px_rgba(244,63,94,0.6)]"
+                            >
+                              <GimmickIcon kind="dynamax" className="h-3.5 w-3.5" />
+                              <span>极巨化生效中</span>
+                            </span>
+                          );
+                        }
+
+                        const canActivate =
+                          gId === 'mega'
+                            ? gm.canMega
+                            : gId === 'zmove'
+                              ? gm.canZMove
+                              : gId === 'dynamax'
+                                ? gm.canDynamax
+                                : gm.canTera;
+
+                        if (canActivate) {
+                          const btnMeta =
+                            gId === 'mega'
+                              ? {
+                                  armedCls: gm.isUltraBurst
+                                    ? 'wf-keep-white bg-gradient-to-r from-amber-500 to-yellow-500 text-white shadow-[0_0_12px_rgba(245,158,11,0.7)] ring-2 ring-amber-300'
+                                    : 'wf-keep-white bg-gradient-to-r from-pink-500 to-fuchsia-600 text-white shadow-[0_0_12px_rgba(236,72,153,0.7)] ring-2 ring-pink-300',
+                                  readyCls: gm.isUltraBurst
+                                    ? 'bg-[var(--wf-bg-card)] text-amber-600 shadow-[0_0_8px_rgba(245,158,11,0.45)] ring-1 ring-amber-400/75'
+                                    : 'bg-[var(--wf-bg-card)] text-pink-600 shadow-[0_0_8px_rgba(236,72,153,0.45)] ring-1 ring-pink-400/75',
+                                  label: gm.isUltraBurst
+                                    ? isArmed
+                                      ? '究极爆发·就绪'
+                                      : '究极爆发'
+                                    : isArmed
+                                      ? '超级进化·就绪'
+                                      : '超级进化',
+                                }
+                              : gId === 'zmove'
+                                ? {
+                                    armedCls:
+                                      'wf-keep-white bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-[0_0_12px_rgba(245,158,11,0.7)] ring-2 ring-amber-300',
+                                    readyCls:
+                                      'bg-[var(--wf-bg-card)] text-amber-600 shadow-[0_0_8px_rgba(245,158,11,0.45)] ring-1 ring-amber-400/75',
+                                    label: isArmed ? 'Z招式·就绪' : 'Z 招式',
+                                  }
+                                : gId === 'dynamax'
+                                  ? {
+                                      armedCls:
+                                        'wf-keep-white bg-gradient-to-r from-rose-500 to-red-600 text-white shadow-[0_0_12px_rgba(244,63,94,0.7)] ring-2 ring-rose-300',
+                                      readyCls:
+                                        'bg-[var(--wf-bg-card)] text-rose-600 shadow-[0_0_8px_rgba(244,63,94,0.45)] ring-1 ring-rose-400/75',
+                                      label: isArmed ? '极巨化·就绪' : '极巨化',
+                                    }
+                                  : {
+                                      armedCls:
+                                        'wf-keep-white bg-gradient-to-r from-cyan-500 to-sky-500 text-white shadow-[0_0_12px_rgba(6,182,212,0.7)] ring-2 ring-cyan-300',
+                                      readyCls:
+                                        'bg-[var(--wf-bg-card)] text-cyan-600 shadow-[0_0_8px_rgba(6,182,212,0.45)] ring-1 ring-cyan-400/75',
+                                      label: `太晶·${getTypeZh(gm.activeTeraType || 'Normal')}${isArmed ? '·就绪' : ''}`,
+                                    };
+
+                          return (
+                            <button
+                              key={gId}
+                              type="button"
+                              disabled={busyAnimating}
+                              onClick={() => setArmedGimmick((g) => (g === gId ? null : gId))}
+                              className={`flex h-6 items-center gap-1 rounded-full px-2.5 text-[10.5px] font-black transition ${
+                                isArmed ? btnMeta.armedCls : btnMeta.readyCls
+                              }`}
+                            >
+                              <GimmickIcon
+                                kind={gId}
+                                teraType={gId === 'tera' ? gm.activeTeraType : undefined}
+                                className="h-3.5 w-3.5"
+                              />
+                              <span>{btnMeta.label}</span>
+                            </button>
+                          );
+                        }
+
+                        // Pure icon status indicator: glowing = has charge (ready for eligible mon/battle), grayed = no energy
+                        const nameZh =
+                          gId === 'mega'
+                            ? '超级进化'
+                            : gId === 'zmove'
+                              ? 'Z 招式'
+                              : gId === 'dynamax'
+                                ? '极巨化'
+                                : '太晶化';
+                        const glowCls =
+                          gId === 'mega'
+                            ? 'bg-pink-500/15 ring-1 ring-pink-400/70 shadow-[0_0_8px_rgba(236,72,153,0.5)]'
+                            : gId === 'zmove'
+                              ? 'bg-amber-500/15 ring-1 ring-amber-400/70 shadow-[0_0_8px_rgba(245,158,11,0.5)]'
+                              : gId === 'dynamax'
+                                ? 'bg-rose-500/15 ring-1 ring-rose-400/70 shadow-[0_0_8px_rgba(244,63,94,0.5)]'
+                                : 'bg-cyan-500/15 ring-1 ring-cyan-400/70 shadow-[0_0_8px_rgba(6,182,212,0.5)]';
+
+                        return (
+                          <span
+                            key={gId}
+                            title={
+                              isCharged
+                                ? `${nameZh} · 有能量（当前宝可梦未满足发动条件）`
+                                : `${nameZh} · 无能量（击败劲敌掉落星愿充能核可重新点亮）`
+                            }
+                            className={`inline-flex h-6 w-6 items-center justify-center rounded-full transition ${
+                              isCharged
+                                ? glowCls
+                                : 'bg-[var(--wf-seg-bg)] opacity-35 grayscale ring-1 ring-slate-400/30'
+                            }`}
+                          >
+                            <GimmickIcon
+                              kind={gId}
+                              teraType={gId === 'tera' ? gm.activeTeraType : undefined}
+                              className="h-3.5 w-3.5"
+                            />
                           </span>
-                          {(gm.energyRemaining ?? 0) <= 0 && (
-                            <span className="font-sans text-[9.5px]">需充能</span>
-                          )}
-                        </span>
-                      )}
-                      {gm.canMega && (
-                        <button
-                          type="button"
-                          disabled={busyAnimating}
-                          onClick={() => setArmedGimmick((g) => (g === 'mega' ? null : 'mega'))}
-                          className={`flex h-6 items-center gap-1 rounded-full px-2.5 text-[10.5px] font-black transition ${
-                            armedGimmick === 'mega'
-                              ? gm.isUltraBurst
-                                ? 'wf-keep-white bg-gradient-to-r from-amber-500 to-yellow-500 text-white shadow-sm ring-2 ring-amber-300'
-                                : 'wf-keep-white bg-gradient-to-r from-pink-500 to-fuchsia-600 text-white shadow-sm ring-2 ring-pink-300'
-                              : gm.isUltraBurst
-                                ? 'bg-[var(--wf-bg-card)] text-amber-600 ring-1 ring-amber-400/50'
-                                : 'bg-[var(--wf-bg-card)] text-pink-600 ring-1 ring-pink-400/50'
-                          }`}
-                        >
-                          <GimmickIcon kind="mega" className="h-3.5 w-3.5" />
-                          <span>
-                            {gm.isUltraBurst
-                              ? armedGimmick === 'mega'
-                                ? '究极爆发·就绪'
-                                : '究极爆发'
-                              : armedGimmick === 'mega'
-                                ? '超级进化·就绪'
-                                : '超级进化'}
-                          </span>
-                        </button>
-                      )}
-                      {gm.canZMove && (
-                        <button
-                          type="button"
-                          disabled={busyAnimating}
-                          onClick={() => setArmedGimmick((g) => (g === 'zmove' ? null : 'zmove'))}
-                          className={`flex h-6 items-center gap-1 rounded-full px-2.5 text-[10.5px] font-black transition ${
-                            armedGimmick === 'zmove'
-                              ? 'wf-keep-white bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm ring-2 ring-amber-300'
-                              : 'bg-[var(--wf-bg-card)] text-amber-600 ring-1 ring-amber-400/50'
-                          }`}
-                        >
-                          <GimmickIcon kind="zmove" className="h-3.5 w-3.5" />
-                          <span>{armedGimmick === 'zmove' ? 'Z招式·就绪' : 'Z 招式'}</span>
-                        </button>
-                      )}
-                      {gm.canDynamax && (
-                        <button
-                          type="button"
-                          disabled={busyAnimating}
-                          onClick={() => setArmedGimmick((g) => (g === 'dynamax' ? null : 'dynamax'))}
-                          className={`flex h-6 items-center gap-1 rounded-full px-2.5 text-[10.5px] font-black transition ${
-                            armedGimmick === 'dynamax'
-                              ? 'wf-keep-white bg-gradient-to-r from-rose-500 to-red-600 text-white shadow-sm ring-2 ring-rose-300'
-                              : 'bg-[var(--wf-bg-card)] text-rose-600 ring-1 ring-rose-400/50'
-                          }`}
-                        >
-                          <GimmickIcon kind="dynamax" className="h-3.5 w-3.5" />
-                          <span>{armedGimmick === 'dynamax' ? '极巨化·就绪' : '极巨化'}</span>
-                        </button>
-                      )}
-                      {gm.isDynamaxed && (
-                        <span className="wf-keep-white inline-flex h-6 items-center gap-1 rounded-full bg-rose-600 px-2.5 text-[10.5px] font-black text-white">
-                          <GimmickIcon kind="dynamax" className="h-3.5 w-3.5" />
-                          <span>极巨化生效中</span>
-                        </span>
-                      )}
-                      {gm.canTera && (
-                        <button
-                          type="button"
-                          disabled={busyAnimating}
-                          onClick={() => setArmedGimmick((g) => (g === 'tera' ? null : 'tera'))}
-                          className={`flex h-6 items-center gap-1 rounded-full px-2.5 text-[10.5px] font-black transition ${
-                            armedGimmick === 'tera'
-                              ? 'wf-keep-white bg-gradient-to-r from-cyan-500 to-sky-500 text-white shadow-sm ring-2 ring-cyan-300'
-                              : 'bg-[var(--wf-bg-card)] text-cyan-600 ring-1 ring-cyan-400/50'
-                          }`}
-                        >
-                          <GimmickIcon kind="tera" teraType={gm.activeTeraType} className="h-3.5 w-3.5" />
-                          <span>
-                            太晶·{getTypeZh(gm.activeTeraType || 'Normal')}
-                            {armedGimmick === 'tera' ? '·就绪' : ''}
-                          </span>
-                        </button>
-                      )}
+                        );
+                      })}
                     </div>
                   )}
 
@@ -3475,7 +3506,7 @@ export function BattleArena({
                           ['x-sp-atk', '特攻强化 +2特攻', false],
                           ['x-speed', '速度强化 +2速', false],
                           ['dire-hit', '要害攻击', false],
-                          ['gimmick-charge', '星愿充能核 +2能量', false],
+                          ['gimmick-charge', '星愿充能核（全亮）', false],
                         ] as Array<[BagHealItemId, string, boolean]>
                       )
                         .filter(([itemId, , alwaysShow]) => alwaysShow || (bag.heals[itemId] ?? 0) > 0)
@@ -3491,9 +3522,12 @@ export function BattleArena({
                           const isRevive = itemId === 'revive' || itemId === 'max-revive';
                           const isDire = itemId === 'dire-hit';
                           const isGimmickCharge = itemId === 'gimmick-charge';
-                          const gimmickEnergyFull =
-                            snapshot.gimmickState?.energyMax == null ||
-                            (snapshot.gimmickState.energyRemaining ?? 0) >= snapshot.gimmickState.energyMax;
+                          const gimmickAllCharged = !(
+                            snapshot.gimmickState &&
+                            snapshot.gimmickState.enabledInBattle.some(
+                              (g) => snapshot.gimmickState?.charges?.[g] === false
+                            )
+                          );
                           const isXStat =
                             itemId === 'x-attack' ||
                             itemId === 'x-defense' ||
@@ -3511,7 +3545,7 @@ export function BattleArena({
                           const activeFullHp = Boolean(activeMon && activeMon.hp >= activeMon.maxHp);
                           const itemBlocked =
                             doublesQueuedBlocked ||
-                            (isGimmickCharge && gimmickEnergyFull) ||
+                            (isGimmickCharge && gimmickAllCharged) ||
                             (isRevive && !hasFaintedMon) ||
                             (isDire && Boolean(activeMon?.volatiles?.some((v) => v.id === 'focusenergy'))) ||
                             (itemId === 'full-heal' && !activeMon?.status) ||

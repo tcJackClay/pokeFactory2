@@ -637,8 +637,8 @@ describe('Phase 10 Battle Gimmicks (Mega / Z-Move / Dynamax / Tera), Healing Fla
     assert.equal(afterTera.gimmickState?.canTera, false);
     assert.ok(afterTera.logs.some((l) => l.text.includes('太晶化为【水】属性')));
 
-    // 5. Plan B: All 4 gimmicks coexist simultaneously with shared adventure gimmick energy (3 start / 6 max),
-    // per-mon non-stacking, zero-energy lockout & 'gimmick-charge' (+2) refill!
+    // 5. Independent per-gimmick charge (1 charge each, glowing=true / grayed=false),
+    // per-mon non-stacking & one-click full recharge via 'gimmick-charge' (星愿充能核, Rival-only drop)!
     const teamAll4 = [
       createRogueMon({ speciesId: 'charizard', level: 50, item: 'Charizardite X', customMoves: ['Flamethrower'] }),
       createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['Splash'] }),
@@ -650,43 +650,49 @@ describe('Phase 10 Battle Gimmicks (Mega / Z-Move / Dynamax / Tera), Healing Fla
       enemyName: '馆主',
       levelCap: 60,
       enabledGimmicks: ['mega', 'zmove', 'dynamax', 'tera'],
-      gimmickEnergy: 2,
-      gimmickEnergyMax: 6,
+      gimmickCharges: { mega: true, zmove: true, dynamax: true, tera: false },
       battleSeed: 'PLAN-B-COEX-1',
     });
     const initCoex = coex.getSnapshot();
     const enabled = initCoex.gimmickState?.enabledInBattle ?? [];
-    assert.equal(enabled.includes('dynamax'), true, 'Plan B: Dynamax must be enabled alongside Tera');
-    assert.equal(enabled.includes('tera'), true, 'Plan B: Tera must be enabled alongside Dynamax');
-    assert.equal(initCoex.gimmickState?.energyRemaining, 2);
-    assert.equal(initCoex.gimmickState?.energyMax, 6);
+    assert.equal(enabled.includes('dynamax'), true, 'Dynamax must be enabled alongside Tera');
+    assert.equal(enabled.includes('tera'), true, 'Tera must be enabled alongside Dynamax');
+    assert.deepEqual(initCoex.gimmickState?.charges, { mega: true, zmove: true, dynamax: true, tera: false });
 
-    // Turn 1: Charizard Mega Evolves -> energy 2 -> 1, and Charizard cannot stack Dynamax on itself
+    // Turn 1: Charizard Mega Evolves -> ONLY mega charge flips false; zmove & dynamax stay glowing!
     const t1 = coex.submitAction({ type: 'move', moveSlot: 1, gimmick: 'mega' });
-    assert.equal(t1.gimmickEnergyRemaining, 1, 'Mega Evolution must consume 1 shared gimmick energy');
+    assert.deepEqual(t1.gimmickCharges, { mega: false, zmove: true, dynamax: true, tera: false });
     assert.equal(t1.gimmickState?.canDynamax, false, 'Already-Mega mon must NOT be allowed to stack Dynamax');
 
-    // Turn 2: Switch to Snorlax -> Dynamax consumes last energy (1 -> 0)
+    // Turn 2-3: Switch to Snorlax -> Dynamax flips ONLY dynamax charge false; zmove remains true!
     coex.submitAction({ type: 'switch', partySlot: 2 });
     const t3 = coex.submitAction({ type: 'move', moveSlot: 1, gimmick: 'dynamax' });
-    assert.equal(t3.gimmickEnergyRemaining, 0, 'Dynamax must consume 1 shared gimmick energy');
+    assert.deepEqual(t3.gimmickCharges, { mega: false, zmove: true, dynamax: false, tera: false });
     assert.equal(t3.gimmickState?.canTera, false, 'Dynamaxed mon cannot stack Tera');
 
-    // Turn 4: Switch to Garchomp with 0 energy -> Tera is locked until refilled!
+    // Turn 4: Switch to Garchomp -> tera started depleted (false), so Tera is locked until recharged!
     const t4 = coex.submitAction({ type: 'switch', partySlot: 3 });
-    assert.equal(t4.gimmickEnergyRemaining, 0);
-    assert.equal(t4.gimmickState?.canTera, false, '0 energy must lock Terastallization');
+    assert.equal(t4.gimmickState?.charges?.tera, false);
+    assert.equal(t4.gimmickState?.canTera, false, 'Depleted tera charge must lock Terastallization');
 
-    // Turn 5: Use 'gimmick-charge' (星愿充能核) -> restores +2 energy (0 -> 2), unlocking Tera!
+    // Turn 5: Use 'gimmick-charge' (星愿充能核) -> recharges ALL depleted gimmicks back to true, unlocking Tera!
     const t5 = coex.submitAction({ type: 'heal', itemId: 'gimmick-charge' });
-    assert.equal(t5.gimmickEnergyRemaining, 2, 'gimmick-charge must restore +2 gimmick energy');
-    assert.equal(t5.gimmickState?.canTera, true, 'Refilling energy must unlock Terastallization in the same battle');
+    assert.deepEqual(t5.gimmickCharges, { mega: true, zmove: true, dynamax: true, tera: true });
+    assert.equal(t5.gimmickState?.canTera, true, 'One-click recharge must unlock Terastallization in the same battle');
     assert.ok(t5.logs.some((l) => l.text.includes('星愿充能核')));
 
-    // Turn 6: Garchomp Terastallizes in the SAME battle after Mega + Dynamax -> energy 2 -> 1!
+    // Turn 6: Garchomp Terastallizes in the SAME battle after Mega + Dynamax -> ONLY tera charge flips false!
     const t6 = coex.submitAction({ type: 'move', moveSlot: 1, gimmick: 'tera' });
     assert.equal(t6.playerActive?.terastallizedType, 'Dragon');
-    assert.equal(t6.gimmickEnergyRemaining, 1, 'Terastallization must consume 1 shared gimmick energy');
+    assert.deepEqual(t6.gimmickCharges, { mega: true, zmove: true, dynamax: true, tera: false });
+
+    // Confirm 星愿充能核 is strictly Rival-only (never sold in Reststop Shop)
+    const noChargeShop = buildReststopShopItems('FULL', 'NO-CHARGE-SHOP', 1, 8, true, true, {
+      enabledGimmicks: ['mega', 'zmove', 'dynamax', 'tera'],
+      partySpeciesIds: ['charizard'],
+      partyMoveTypes: ['Fire'],
+    });
+    assert.equal(noChargeShop.some((i) => i.itemKey === 'gimmick-charge'), false, 'gimmick-charge must NOT be sold in shops');
   });
 
   test('Reststop shop stocks gimmick items ONLY when corresponding pedestals are active & gimmick quests enforce BagContainsItemsAND/OR', () => {

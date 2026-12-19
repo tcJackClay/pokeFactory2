@@ -35,7 +35,7 @@ interface HideoutRaidViewProps {
     moneyDelta: number;
     battleKind?: 'WILD' | 'TRAINER';
     faintedInBattle?: number;
-    gimmickEnergyRemaining?: number;
+    gimmickCharges?: import('@rogue/shared').GimmickChargeMap;
     claimedItemId?: string;
     clearedTrainerId?: string;
   }) => Promise<{ ok: boolean; releasedMons: FallenMonRecord[]; error?: string }>;
@@ -125,8 +125,7 @@ export function HideoutRaidView({
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
           enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
-          gimmickEnergy: run.gimmickEnergy,
-          gimmickEnergyMax: run.gimmickEnergyMax,
+          gimmickCharges: run.gimmickCharges,
           cardExpMult: run.cardExpMult,
           trainerBountyMult: run.cardBountyMult,
           battleSeed: `${run.seed}-${nodeId}-hideout-grunt`,
@@ -141,7 +140,7 @@ export function HideoutRaidView({
             moneyDelta: result.moneyReward,
             battleKind: 'TRAINER',
             faintedInBattle: result.faintedInBattle,
-            gimmickEnergyRemaining: result.gimmickEnergyRemaining,
+            gimmickCharges: result.gimmickCharges,
             clearedTrainerId: 'hideout_grunt',
           });
           if (!res.ok) {
@@ -188,8 +187,7 @@ export function HideoutRaidView({
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
           enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
-          gimmickEnergy: run.gimmickEnergy,
-          gimmickEnergyMax: run.gimmickEnergyMax,
+          gimmickCharges: run.gimmickCharges,
           isKeyBattle: true,
           cardExpMult: run.cardExpMult,
           trainerBountyMult: run.cardBountyMult,

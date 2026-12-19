@@ -84,7 +84,7 @@ interface RouteExploreViewProps {
     roamerRemainingStatus?: string;
     isRivalGatekeeper?: boolean;
     faintedInBattle?: number;
-    gimmickEnergyRemaining?: number;
+    gimmickCharges?: import('@rogue/shared').GimmickChargeMap;
     claimedItemId?: string;
     clearedTrainerId?: string;
     claimedEventId?: string;
@@ -725,7 +725,7 @@ export function RouteExploreView({
       roamerRemainingStatus: result.enemyLeadStatus,
       isRivalGatekeeper: activeBattle.isGatekeeper,
       faintedInBattle: result.faintedInBattle,
-      gimmickEnergyRemaining: result.gimmickEnergyRemaining,
+      gimmickCharges: result.gimmickCharges,
       clearedTrainerId: activeBattle.kind === 'TRAINER' && result.outcome === 'WIN' ? spotId : undefined,
       progress: {
         deckCursor,
@@ -750,9 +750,10 @@ export function RouteExploreView({
 
     if (isGatekeeperWin) {
       battleAudio.playHeal();
+      const chargeDropNote = (run.enabledGimmicks?.length ?? 0) > 0 ? ' · 获得星愿充能核 ×1' : '';
       appendLog(
         'ok',
-        `击败 ${activeBattle.enemyName} · 出口解封 · ${run.healingFlaskEnabled ? '存活队友 +50% HP' : '全队满恢复'}`
+        `击败 ${activeBattle.enemyName} · 出口解封 · ${run.healingFlaskEnabled ? '存活队友 +50% HP' : '全队满恢复'}${chargeDropNote}`
       );
     } else if (result.outcome === 'CAUGHT' && result.caughtMon) {
       appendLog(
@@ -801,8 +802,7 @@ export function RouteExploreView({
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
           enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
-          gimmickEnergy: run.gimmickEnergy,
-          gimmickEnergyMax: run.gimmickEnergyMax,
+          gimmickCharges: run.gimmickCharges,
           isKeyBattle: Boolean(activeBattle.isGatekeeper),
           wildCaptureBonusMult: run.wildCaptureBonusMult,
           cardExpMult: run.cardExpMult,

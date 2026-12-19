@@ -36,7 +36,7 @@ interface CatchingContestViewProps {
     contestCapturedMon?: RunState['party'][number] | null;
     wildSpeciesId?: string;
     faintedInBattle?: number;
-    gimmickEnergyRemaining?: number;
+    gimmickCharges?: import('@rogue/shared').GimmickChargeMap;
     contestWonPrize?: boolean;
   }) => void;
 }
@@ -73,7 +73,7 @@ export function CatchingContestView({
       contestCapturedMon?: RunState['party'][number] | null;
       wildSpeciesId?: string;
       faintedInBattle?: number;
-      gimmickEnergyRemaining?: number;
+      gimmickCharges?: import('@rogue/shared').GimmickChargeMap;
       contestWonPrize?: boolean;
     };
   } | null>(() => {
@@ -127,7 +127,7 @@ export function CatchingContestView({
           moneyDelta: 0,
           wildSpeciesId: selectedCandidate.mon.speciesId,
           faintedInBattle: result.faintedInBattle,
-          gimmickEnergyRemaining: result.gimmickEnergyRemaining,
+          gimmickCharges: result.gimmickCharges,
           contestWonPrize: false,
         });
         return;
@@ -182,7 +182,7 @@ export function CatchingContestView({
             contestCapturedMon: settled.caughtMon ?? null,
             wildSpeciesId: settled.speciesId,
             faintedInBattle: result.faintedInBattle,
-            gimmickEnergyRemaining: result.gimmickEnergyRemaining,
+            gimmickCharges: result.gimmickCharges,
             contestWonPrize: settled.wonPrize,
           },
         });
@@ -222,8 +222,7 @@ export function CatchingContestView({
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
-          gimmickEnergy: run.gimmickEnergy,
-          gimmickEnergyMax: run.gimmickEnergyMax,
+          gimmickCharges: run.gimmickCharges,
           wildCaptureBonusMult: run.wildCaptureBonusMult,
           battleSeed: `${run.seed}-contest-${selectedCandidate.mon.speciesId}`,
           expAll: run.configLab?.expAll ?? true,
