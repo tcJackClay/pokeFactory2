@@ -1,5 +1,19 @@
 import crypto from 'node:crypto';
 import Fastify from 'fastify';
+import { pathToFileURL } from 'node:url';
+import { ACTION_PROTOCOL } from '@rogue/shared';
+import { registerActions } from './actions.js';
+import { insertSafariEntry } from './safariPool.js';
+import {
+  checkAndMarkPartnerFainted, distinctMembers, isInitialStarter,
+  matchesPcSelection, memberChanged, validPartnerTransition,
+} from './partnerIdentity.js';
+import { acceptsBattleFaints, countBattleFaints } from './battleFaints.js';
+import {
+  applyContestReservation, contestChanged, contestClaimError, contestConflict, legacyBasis,
+  hasReservedBattle, reserveContestBattle,
+} from './contestCheckpoint.js';
+import { matchesPartyOrder, validContest, type ContestBattle } from '@rogue/shared';
 import cors from '@fastify/cors';
 import {
   getAbilityZh,
@@ -115,7 +129,7 @@ import {
   getRareCandyAllowance,
   getRouteBerryTreeYield,
   getSafariMaxRoamers,
-  getSafariNormalPoolLimit,
+  getSafariRoamingEntries,
   getSelectableNodeIds,
   getShopPriceMultiplier,
   getSoftLevelCap,
@@ -160,7 +174,6 @@ import {
   MAX_LARGE_COIN_CASES,
   MAX_SMALL_COIN_CASES,
   RESTSTOP_DAYCARE_PHONE_PRICE,
-  SAFARI_LEGEND_POOL_LIMIT,
   SAFARI_REFRESH_COST,
   SAFARI_SHOP_CATALOG,
   STEVEN_STARTER_HELD_POOL,
@@ -272,18 +285,13 @@ import {
 const PORT = Number(process.env.PORT || 3001);
 const HOST = process.env.HOST || '0.0.0.0';
 
+// Injection uses the same registration and auth as the listening server.
+// Importing this module never opens the default save directory.
+export async function createGameServer(store: ProfileStore, SAVE_SIGNING_SECRET: string, quiet = false) {
 const app = Fastify({
-  logger: { level: process.env.NODE_ENV === 'production' ? 'warn' : 'info' },
+  logger: quiet ? false : { level: process.env.NODE_ENV === 'production' ? 'warn' : 'info' },
   bodyLimit: 2 * 1024 * 1024,
 });
-const store = new ProfileStore();
-const SAVE_SIGNING_SECRET = loadOrCreateSaveSigningSecret();
-
-// Periodic passive WAL checkpoint every 30 minutes to keep rogue.sqlite-wal bounded
-const walCheckpointTimer = setInterval(() => {
-  store.checkpointWal('PASSIVE');
-}, 30 * 60 * 1000);
-walCheckpointTimer.unref();
 
 const PROTECTED_FORM_OR_SIGNATURE_ITEMS = new Set([
   'redorb',
@@ -646,47 +654,7 @@ function pushToSafariWildPool(profile: PlayerProfile, mon: RogueMonInstance, bas
     caughtAt: new Date().toISOString(),
   };
 
-  const pool: SafariWildPoolEntry[] = Array.isArray(profile.safariWildPool)
-    ? [...profile.safariWildPool]
-    : [];
-  const samePartition = pool.filter((e) => e.isLegendary === isLegend);
-  const limit = isLegend ? SAFARI_LEGEND_POOL_LIMIT : getSafariNormalPoolLimit(profile.hubUpgrades);
-
-  if (samePartition.length >= limit) {
-    // Decrement priorities & evict lowest priority entry in this partition (GBA rogue_safari.c:300-320)
-    let lowest = Infinity;
-    let evictUid = samePartition[samePartition.length - 1]?.uid;
-    for (const item of samePartition) {
-      if (item.priority > 0) item.priority -= 1;
-      if (item.priority <= lowest) {
-        lowest = item.priority;
-        evictUid = item.uid;
-      }
-    }
-    const evictIdx = pool.findIndex((e) => e.uid === evictUid);
-    if (evictIdx >= 0) pool.splice(evictIdx, 1);
-  }
-
-  pool.unshift(entry);
-  profile.safariWildPool = pool;
-
-  // If the current Safari lawn matches this partition and has open slots (<maxRoamers), immediately spawn it on the field
-  const maxRoamers = getSafariMaxRoamers(profile.hubUpgrades);
-  const currentArea: SafariZoneArea = profile.safariOverworld?.area ?? 'grass';
-  const areaMatches = currentArea === 'legends_cave' ? isLegend : !isLegend;
-  if (areaMatches) {
-    const ow = profile.safariOverworld ?? {
-      area: currentArea,
-      roamingUids: [],
-      alertByUid: {},
-      fledUids: [],
-      berryCalmedUids: [],
-    };
-    if (ow.roamingUids.length < maxRoamers && !ow.roamingUids.includes(entry.uid)) {
-      ow.roamingUids = [entry.uid, ...ow.roamingUids];
-    }
-    profile.safariOverworld = ow;
-  }
+  insertSafariEntry(profile, entry);
 }
 
 /**
@@ -755,6 +723,7 @@ const ALLOWED_CORS_ORIGINS = new Set([
 ]);
 
 await app.register(cors, {
+  exposedHeaders: ['X-Action-Id', 'X-Action-Revision'],
   origin: (origin, cb) => {
     if (!origin || process.env.NODE_ENV !== 'production' || ALLOWED_CORS_ORIGINS.has(origin)) {
       cb(null, true);
@@ -795,7 +764,7 @@ app.addHook('preHandler', async (req, reply) => {
 
   if (!targetProfileId) return;
   // Allow 404 handlers to respond normally if profile does not exist
-  if (!store.get(targetProfileId)) return;
+  if (!store.hasProfile(targetProfileId)) return;
   // Legacy pre-token profile bootstrapping is handled once inside GET /api/profile/:id
   if (!store.hasToken(targetProfileId)) return;
 
@@ -806,10 +775,13 @@ app.addHook('preHandler', async (req, reply) => {
   }
 });
 
+const protectedPost = registerActions(app, store);
+
 app.get('/api/health', async (): Promise<ApiHealthResponse> => {
   return {
     status: 'ok',
     version: '2.0.0',
+    actionProtocol: ACTION_PROTOCOL,
     timestamp: new Date().toISOString(),
     stats: {
       quests: ACHIEVEMENTS_CATALOG.length,
@@ -950,24 +922,29 @@ app.post<{
     signed = true;
   }
 
-  const rawId = typeof incoming.id === 'string' ? incoming.id.trim() : '';
-  const idValid = PROFILE_ID_REGEX.test(rawId);
-  const existing = idValid ? store.get(rawId) : null;
-  const headerToken = typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
-  // Security: never allow arbitrary non-guest IDs or overwriting another user's existing profile without matching token
-  const safeProfileId =
-    !idValid || (existing && !store.verifyToken(existing.id, headerToken))
-      ? `guest_${crypto.randomBytes(6).toString('hex')}`
-      : rawId;
+  const imported = store.runInTransaction(() => {
+    const rawId = typeof incoming.id === 'string' ? incoming.id.trim() : '';
+    const idValid = PROFILE_ID_REGEX.test(rawId);
+    const existing = idValid ? store.get(rawId) : null;
+    const headerToken = typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
+    // Security: never allow arbitrary non-guest IDs or overwriting another user's existing profile without matching token
+    const safeProfileId =
+      !idValid || (existing && !store.verifyToken(existing.id, headerToken))
+        ? `guest_${crypto.randomBytes(6).toString('hex')}`
+        : rawId;
 
-  const sanitized = sanitizeImportedProfile(incoming, { signed, safeProfileId });
-  const saved = store.saveProfile(sanitized);
-  const authToken = store.getOrCreateToken(saved.id);
-  // Only restore activeRun for HMAC-signed server exports (blocks forged Stage-13 activeRun injection)
-  if (signed && req.body.activeRun && typeof req.body.activeRun === 'object') {
-    store.saveRun({ ...req.body.activeRun, profileId: saved.id });
-  }
-  return { ok: true, profile: saved, authToken, verifiedSignature: signed };
+    const sanitized = sanitizeImportedProfile(incoming, { signed, safeProfileId });
+    const saved = store.saveProfile(sanitized);
+    const authToken = store.getOrCreateToken(saved.id);
+    // Only restore activeRun for HMAC-signed server exports (blocks forged Stage-13 activeRun injection)
+    if (signed && req.body.activeRun && typeof req.body.activeRun === 'object') {
+      store.saveRun({ ...req.body.activeRun, profileId: saved.id });
+    }
+    const revision = store.actions.replaceArchive(saved.id);
+    return { saved, authToken, revision };
+  });
+  reply.header('X-Action-Revision', imported.revision);
+  return { ok: true, profile: imported.saved, authToken: imported.authToken, verifiedSignature: signed };
 });
 
 app.post<{ Params: { id: string } }>('/api/profile/:id/transfer-code', async (req, reply) => {
@@ -1016,6 +993,7 @@ app.post<{ Body: { code?: string } }>('/api/profile/transfer-redeem', async (req
   }
   const authToken = store.getOrCreateToken(profile.id);
   const activeRun = store.getActiveRun(profile.id);
+  reply.header('X-Action-Revision', store.actions.revision(profile.id));
   return {
     ok: true,
     profile,
@@ -1206,27 +1184,27 @@ app.post<{ Params: { id: string }; Body: { nickname?: string } }>(
   }
 );
 
-app.post<{ Body?: { nickname?: string } }>('/api/auth/guest', async (req) => {
+app.post<{ Body?: { nickname?: string } }>('/api/auth/guest', async (req, reply) => {
   const profile = store.createGuest(req.body?.nickname);
   const authToken = store.getOrCreateToken(profile.id);
+  reply.header('X-Action-Revision', store.actions.revision(profile.id));
   return { profile, authToken };
 });
 
 app.get<{ Params: { id: string } }>('/api/profile/:id', async (req, reply) => {
-  const profile = store.get(req.params.id);
-  if (!profile) {
-    return reply.code(404).send({ error: 'Profile not found' });
-  }
-  const retroNotices = evaluateHubMiscQuests(profile);
-  if (retroNotices.length > 0) {
-    store.saveProfile(profile);
-  }
-  // One-time token issuance ONLY for legacy pre-token profiles (never re-issued once bound)
-  if (!store.hasToken(profile.id)) {
-    const authToken = store.getOrCreateToken(profile.id);
-    return { profile, authToken };
-  }
-  return { profile };
+  const loaded = store.runInTransaction(() => {
+    const profile = store.get(req.params.id);
+    if (!profile) return null;
+    const retroNotices = evaluateHubMiscQuests(profile);
+    if (retroNotices.length > 0) store.saveProfile(profile);
+    const revision = store.actions.revision(profile.id);
+    // Only an unbound legacy profile can be issued a first token by this GET.
+    const authToken = store.hasToken(profile.id) ? undefined : store.getOrCreateToken(profile.id);
+    return { revision, profile, authToken };
+  });
+  if (!loaded) return reply.code(404).send({ error: 'Profile not found' });
+  reply.header('X-Action-Revision', loaded.revision);
+  return { profile: loaded.profile, authToken: loaded.authToken };
 });
 
 app.get('/api/hub/upgrades', async () => {
@@ -1375,15 +1353,16 @@ app.post<{
   return { ok: true, profile };
 });
 
-app.post<{ Params: { id: string }; Body: { uid: string } }>(
+protectedPost<{ Params: { id: string }; Body: { uid: string } }>(
   '/api/profile/:id/pc-release',
-  async (req, reply) => {
+  (req, reply) => {
     const profile = store.get(req.params.id);
     if (!profile) return reply.code(404).send({ error: 'Profile not found' });
     const mons = profile.safariMons ?? [];
     if (mons.length <= 1) {
       return reply.code(400).send({ error: '电脑中至少需保留 1 只宝可梦' });
     }
+    if (!distinctMembers(mons)) return reply.code(409).send({ error: memberChanged });
     const target = mons.find((m) => m.uid === req.body?.uid);
     if (!target) return reply.code(404).send({ error: '未找到该个体' });
 
@@ -1424,15 +1403,15 @@ app.post<{ Params: { id: string }; Body: { uid: string } }>(
   }
 );
 
-app.post<{ Params: { id: string } }>(
+protectedPost<{ Params: { id: string } }>(
   '/api/profile/:id/pc-cleanup-duplicates',
-  async (req, reply) => {
+  (req, reply) => {
     const profile = store.get(req.params.id);
     if (!profile) return reply.code(404).send({ error: 'Profile not found' });
 
     const plan = planPcDuplicateCleanup(profile);
     if (plan.removeCount === 0) {
-      return reply.code(400).send({ error: '当前没有可清理的低 IV 重复常规宝可梦' });
+      return reply.code(400).send({ error: '全仓暂无可清理的重复个体' });
     }
     const removeSet = new Set(plan.removeUids);
     profile.safariMons = (profile.safariMons ?? []).filter((m) => !removeSet.has(m.uid));
@@ -1586,10 +1565,10 @@ app.post<{ Params: { id: string } }>('/api/profile/:id/berry-harvest', async (re
   return { ok: true, harvested: pending, profile };
 });
 
-app.post<{
+protectedPost<{
   Params: { id: string };
   Body: { monUid: string; stat: keyof StatBlock; treatId: BakeryTreatId };
-}>('/api/profile/:id/bakery/bake', async (req, reply) => {
+}>('/api/profile/:id/bakery/bake', (req, reply) => {
   const profile = store.get(req.params.id);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
   if (!hasHubUpgrade(profile.hubUpgrades, 'town_market_bakery')) {
@@ -1641,9 +1620,9 @@ function parseStrictPositiveInt(
   return Math.min(max, n);
 }
 
-app.post<{ Params: { id: string }; Body: { quantity?: number } }>(
+protectedPost<{ Params: { id: string }; Body: { quantity?: number } }>(
   '/api/profile/:id/town/buy-berry',
-  async (req, reply) => {
+  (req, reply) => {
     const profile = store.get(req.params.id);
     if (!profile) return reply.code(404).send({ error: 'Profile not found' });
     if (!isTownDistrictUnlocked(profile.townDistricts, profile.hubUpgrades, 'market')) {
@@ -1664,10 +1643,10 @@ app.post<{ Params: { id: string }; Body: { quantity?: number } }>(
   }
 );
 
-app.post<{
+protectedPost<{
   Params: { id: string };
   Body: { monUid: string; action: 'mint' | 'capsule' | 'patch'; nature?: string };
-}>('/api/profile/:id/town/cultivate', async (req, reply) => {
+}>('/api/profile/:id/town/cultivate', (req, reply) => {
   const profile = store.get(req.params.id);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
   if (!hasHubUpgrade(profile.hubUpgrades, 'town_market_treats')) {
@@ -2006,10 +1985,10 @@ app.get<{ Params: { id: string; monUid: string } }>(
   }
 );
 
-app.post<{
+protectedPost<{
   Params: { id: string };
   Body: { monUid: string; moveId: string; slotIndex?: number };
-}>('/api/profile/:id/town/dojo-learn', async (req, reply) => {
+}>('/api/profile/:id/town/dojo-learn', (req, reply) => {
   const profile = store.get(req.params.id);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
   const { monUid, moveId, slotIndex } = req.body ?? {};
@@ -2192,9 +2171,9 @@ app.get<{ Params: { id: string } }>('/api/profile/:id/hub-mart', async (req, rep
   };
 });
 
-app.post<{ Params: { id: string }; Body: { entryId: string; quantity?: number } }>(
+protectedPost<{ Params: { id: string }; Body: { entryId: string; quantity?: number } }>(
   '/api/profile/:id/hub-mart/buy',
-  async (req, reply) => {
+  (req, reply) => {
     const profile = store.get(req.params.id);
     if (!profile) return reply.code(404).send({ error: 'Profile not found' });
     const catalog = buildHubMartCatalog(profile);
@@ -2401,9 +2380,9 @@ function syncProfilePreferredPointerAfterFormChange(
 }
 
 // Out-of-run Hub Form Changer for PC Partners (Rotom, Deoxys, Shaymin, Genies, Hoopa, Oricorio, Kyurem, Necrozma, Zygarde, Calyrex)
-app.post<{ Params: { id: string }; Body: { monUid: string; formItemId: string; targetFormSpeciesId?: string } }>(
+protectedPost<{ Params: { id: string }; Body: { monUid: string; formItemId: string; targetFormSpeciesId?: string } }>(
   '/api/profile/:id/partner/change-form',
-  async (req, reply) => {
+  (req, reply) => {
     const profile = store.get(req.params.id);
     if (!profile) return reply.code(404).send({ error: 'Profile not found' });
     const mons = profile.safariMons ?? [];
@@ -2523,9 +2502,9 @@ app.post<{ Params: { id: string } }>(
   }
 );
 
-app.post<{ Params: { id: string }; Body: { amount?: number } }>(
+protectedPost<{ Params: { id: string }; Body: { amount?: number } }>(
   '/api/profile/:id/town/exchange-supplies',
-  async (req, reply) => {
+  (req, reply) => {
     const profile = store.get(req.params.id);
     if (!profile) return reply.code(404).send({ error: 'Profile not found' });
     if (!hasHubUpgrade(profile.hubUpgrades, 'hub_market_bank')) {
@@ -2584,9 +2563,9 @@ app.post<{ Params: { id: string }; Body: { monUid: string; stat?: keyof StatBloc
   }
 );
 
-app.post<{ Params: { id: string }; Body: { speciesId: string } }>(
+protectedPost<{ Params: { id: string }; Body: { speciesId: string } }>(
   '/api/profile/:id/town/breeder-order',
-  async (req, reply) => {
+  (req, reply) => {
     const profile = store.get(req.params.id);
     if (!profile) return reply.code(404).send({ error: 'Profile not found' });
     if (!hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_breeder')) {
@@ -2743,9 +2722,9 @@ app.get<{ Params: { id: string } }>('/api/profile/:id/town/unique-lab', async (r
   };
 });
 
-app.post<{ Params: { id: string }; Body: { offerId?: string } }>(
+protectedPost<{ Params: { id: string }; Body: { offerId?: string } }>(
   '/api/profile/:id/town/unique-lab/lock',
-  async (req, reply) => {
+  (req, reply) => {
     const profile = store.get(req.params.id);
     if (!profile) return reply.code(404).send({ error: 'Profile not found' });
     const slotCount = getUniqueLabSlotCount(profile.hubUpgrades);
@@ -2779,7 +2758,7 @@ app.post<{ Params: { id: string }; Body: { offerId?: string } }>(
   }
 );
 
-app.post<{ Params: { id: string } }>('/api/profile/:id/town/unique-lab/refresh', async (req, reply) => {
+protectedPost<{ Params: { id: string } }>('/api/profile/:id/town/unique-lab/refresh', (req, reply) => {
   const profile = store.get(req.params.id);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
   const slotCount = getUniqueLabSlotCount(profile.hubUpgrades);
@@ -2828,9 +2807,9 @@ app.post<{ Params: { id: string }; Body: { signalId?: string } }>(
 
 // ==================== Standalone Top-Down Overworld Safari Zone Mini-Game APIs ====================
 
-app.post<{ Params: { id: string }; Body: { item: SafariShopItemKind; bundle?: boolean } }>(
+protectedPost<{ Params: { id: string }; Body: { item: SafariShopItemKind; bundle?: boolean } }>(
   '/api/profile/:id/safari/buy-item',
-  async (req, reply) => {
+  (req, reply) => {
     const profile = store.get(req.params.id);
     if (!profile) return reply.code(404).send({ error: 'Profile not found' });
     const def = SAFARI_SHOP_CATALOG.find((i) => i.id === req.body?.item);
@@ -2870,9 +2849,9 @@ app.post<{ Params: { id: string }; Body: { item: SafariShopItemKind; bundle?: bo
   }
 );
 
-app.post<{ Params: { id: string }; Body: { area?: SafariZoneArea; paid?: boolean } }>(
+protectedPost<{ Params: { id: string }; Body: { area?: SafariZoneArea; paid?: boolean } }>(
   '/api/profile/:id/safari/refresh-field',
-  async (req, reply) => {
+  (req, reply) => {
     const profile = store.get(req.params.id);
     if (!profile) return reply.code(404).send({ error: 'Profile not found' });
     const area: SafariZoneArea = req.body?.area === 'legends_cave' ? 'legends_cave' : 'grass';
@@ -2917,7 +2896,7 @@ app.post<{ Params: { id: string }; Body: { area?: SafariZoneArea; paid?: boolean
       }
       const targetSaved = nextByArea[area];
       if (targetSaved) {
-        const validExisting = targetSaved.roamingUids.filter(
+        const validExisting = (targetSaved.roamingUids ?? []).filter(
           (uid) => areaPool.some((e) => e.uid === uid) && !(targetSaved.fledUids ?? []).includes(uid)
         );
         const restoredState = {
@@ -2954,14 +2933,14 @@ app.post<{ Params: { id: string }; Body: { area?: SafariZoneArea; paid?: boolean
   }
 );
 
-app.post<{
+protectedPost<{
   Params: { id: string };
   Body: {
     targetUid?: string;
     item: SafariShopItemKind;
     accuracy: 'miss' | 'nice' | 'great' | 'excellent';
   };
-}>('/api/profile/:id/safari/throw', async (req, reply) => {
+}>('/api/profile/:id/safari/throw', (req, reply) => {
   const profile = store.get(req.params.id);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
 
@@ -2980,9 +2959,18 @@ app.post<{
     return reply.code(400).send({ error: `${itemDef.nameZh}已用完，请先用金币购买` });
   }
 
-  const target = targetUid
-    ? (profile.safariWildPool ?? []).find((e) => e.uid === targetUid)
+  // An omitted UID is a real miss (for example a jump). An explicit,
+  // stale target must never fall through to a paid miss or an empty berry.
+  const targeted = Object.hasOwn(req.body ?? {}, 'targetUid');
+  const target = typeof targetUid === 'string' && targetUid
+    ? getSafariRoamingEntries(profile).find(entry => entry.uid === targetUid)
     : undefined;
+  if (targeted && (!target || profile.safariWildPool?.filter(entry => entry.uid === targetUid).length !== 1)) {
+    return reply.code(409).send({
+      reason: 'SAFARI_TARGET_CHANGED',
+      error: '目标状态有变，本次未消耗道具。',
+    });
+  }
 
   if (item !== 'razz' && target) {
     const targetBucket = classifyPcBoxBucket(target);
@@ -3013,6 +3001,7 @@ app.post<{
     fledUids: [],
     berryCalmedUids: [],
   };
+  overworld.roamingUids = overworld.roamingUids ?? [];
   overworld.alertByUid = overworld.alertByUid ?? {};
   overworld.fledUids = overworld.fledUids ?? [];
   overworld.berryCalmedUids = overworld.berryCalmedUids ?? [];
@@ -3229,7 +3218,7 @@ app.get<{ Querystring: { category?: string; q?: string } }>('/api/achievements',
   return { total: items.length, items };
 });
 
-app.post<{ Body: { profileId: string; questId: string } }>('/api/achievements/claim', async (req, reply) => {
+protectedPost<{ Body: { profileId: string; questId: string } }>('/api/achievements/claim', (req, reply) => {
   const { profileId, questId } = req.body;
   const profile = store.get(profileId);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
@@ -3264,7 +3253,7 @@ app.post<{ Body: { profileId: string; questId: string } }>('/api/achievements/cl
   };
 });
 
-app.post<{ Body: { profileId: string } }>('/api/achievements/claim-all', async (req, reply) => {
+protectedPost<{ Body: { profileId: string } }>('/api/achievements/claim-all', (req, reply) => {
   const { profileId } = req.body;
   const profile = store.get(profileId);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
@@ -3885,20 +3874,15 @@ function evaluateHubMiscQuests(
   return notices;
 }
 
-function checkAndMarkPartnerFainted(run: RunState, party: RunState['party']): void {
-  if (run.stats.partnerFainted || !run.initialStarterSpeciesId) return;
-  const starterLineage = new Set(
-    getSpeciesLineageIds(run.initialStarterSpeciesId).map((s) => s.toLowerCase().replace(/[^a-z0-9]/g, ''))
-  );
-  starterLineage.add(run.initialStarterSpeciesId.toLowerCase().replace(/[^a-z0-9]/g, ''));
-  for (const mon of party) {
-    if (mon.currentHp > 0) continue;
-    const norm = mon.speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (starterLineage.has(norm)) {
-      run.stats.partnerFainted = true;
-      return;
-    }
-  }
+function archiveRandomStarter(
+  run: RunState, profile: PlayerProfile, member: RogueMonInstance, priority: 16 | 18,
+): boolean {
+  if (!run.usedRandomStarter || run.randomStarterArchivedToSafari || !isInitialStarter(run, member)) return false;
+  pushToSafariWildPool(profile, member, priority);
+  // Only settlement marked species-based legacy runs. Do not infer that a
+  // same-species departure in such a run was the actual initial partner.
+  if (run.initialStarterUid !== undefined || priority === 18) run.randomStarterArchivedToSafari = true;
+  return true;
 }
 
 function applyReleaseOnFaint(
@@ -3925,9 +3909,7 @@ function applyReleaseOnFaint(
       }
       // Authentic Emerald Rogue: a random partner chosen on embark is NOT safari-illegal,
       // so releasing it on faint releases it into the Hub Safari roaming pool with exact IVs.
-      if (profile && run.usedRandomStarter && mon.speciesId === run.initialStarterSpeciesId) {
-        pushToSafariWildPool(profile, mon, 16);
-      }
+      if (profile) archiveRandomStarter(run, profile, mon, 16);
       releasedMons.push({
         speciesId: mon.speciesId,
         name: mon.name,
@@ -4048,11 +4030,8 @@ function settleRunOutcome(
   }
 
   if (run.usedRandomStarter && !run.randomStarterArchivedToSafari) {
-    const randStarterMon = run.party.find((m) => m.speciesId === run.initialStarterSpeciesId);
-    if (randStarterMon) {
-      pushToSafariWildPool(profile, randStarterMon, 18);
-      run.randomStarterArchivedToSafari = true;
-    }
+    const starter = run.party.find(m => isInitialStarter(run, m));
+    if (starter) archiveRandomStarter(run, profile, starter, 18);
   }
 
   const scoreBreakdown = calculateRunScoreBreakdown(run);
@@ -4228,7 +4207,7 @@ function settleRunOutcome(
   };
 }
 
-app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
+protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
   const {
     profileId,
     starterSpeciesId,
@@ -4345,6 +4324,9 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
         uid: starterUid ?? (resolvedStarterId === profile.preferredStarterSpeciesId ? profile.preferredStarterUid : undefined),
         speciesId: resolvedStarterId,
       });
+  if (!isTemporaryRandomStarter && !matchesPcSelection(profile, starterUid, savedSafariStarter, starterSpeciesId)) {
+    return reply.code(409).send({ error: memberChanged });
+  }
   const starterShiny = isTemporaryRandomStarter
     ? verifiedRandomStarterShiny
     : Boolean(savedSafariStarter?.shiny);
@@ -4468,6 +4450,10 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
       ? explicitPartnerRecord?.speciesId ?? daycarePartnerSpeciesId
       : undefined;
 
+  if (allowExplicitPartner && daycarePartnerSpeciesId &&
+      !matchesPcSelection(profile, daycarePartnerUid, explicitPartnerRecord, daycarePartnerSpeciesId)) {
+    return reply.code(409).send({ error: memberChanged });
+  }
   const partyList = [starter];
   if (explicitPartnerId) {
     const savedPartner =
@@ -4533,6 +4519,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     partyList.push(fallbackMon);
   }
   const party = partyList.slice(0, maxParty);
+  if (!distinctMembers(party) || !party.includes(starter)) return reply.code(409).send({ error: memberChanged });
 
   // Decision #2: Authentic GBA Hub Bag Snapshot Carry-In (profile.hubBag is NEVER consumed or mutated!)
   const bag = createRunBagFromHubSnapshot(profile.hubBag, bagWipe);
@@ -4626,6 +4613,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     courierUsedNodes: [],
     victoryLapMilestones: [],
     initialStarterSpeciesId: resolvedStarterId,
+    initialStarterUid: starter.uid,
     usedRandomStarter: Boolean(isTemporaryRandomStarter),
     labInitialSpeciesIds: Array.isArray(unchosenRandomStarterIds)
       ? unchosenRandomStarterIds.filter(Boolean).slice(0, 2)
@@ -4716,22 +4704,34 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
   return { run, profile, selectableNodeIds: getSelectableNodeIds(run) };
 });
 
-app.get<{ Params: { profileId: string } }>('/api/runs/current/:profileId', async (req) => {
-  const run = store.getActiveRun(req.params.profileId);
+app.get<{ Params: { profileId: string } }>('/api/runs/current/:profileId', async (req, reply) => {
+  const { profileId } = req.params;
+  const { run, revision, routeRerollResults } = store.runInTransaction(() => {
+    const run = store.getActiveRun(profileId);
+    const revision = store.hasProfile(profileId) ? store.actions.revision(profileId) : null;
+    const token = req.headers['x-profile-token'];
+    // Legacy reads can precede token binding. Only disclose paid results to a verified owner.
+    const routeRerollResults = revision && run?.routeRerollCount && run.profileId === profileId &&
+      typeof token === 'string' && store.verifyToken(profileId, token)
+      ? store.actions.routeRerolls(run, VALID_POKE_TYPES) : [];
+    return { run, revision, routeRerollResults };
+  });
+  if (revision) reply.header('X-Action-Revision', revision);
   if (run) stampPartyBst(run.party);
   return {
     run,
     selectableNodeIds: run ? getSelectableNodeIds(run) : [],
+    ...(routeRerollResults.length && { routeRerollResults }),
   };
 });
 
-app.post<{ Params: { profileId: string } }>('/api/runs/:profileId/abandon', async (req) => {
+protectedPost<{ Params: { profileId: string } }>('/api/runs/:profileId/abandon', (req) => {
   store.clearRun(req.params.profileId);
   const profile = store.get(req.params.profileId);
   return { ok: true, profile: profile ?? undefined };
 });
 
-app.post<{ Params: { profileId: string } }>('/api/runs/:profileId/victory-lap', async (req, reply) => {
+protectedPost<{ Params: { profileId: string } }>('/api/runs/:profileId/victory-lap', (req, reply) => {
   const run = store.getActiveRun(req.params.profileId);
   const profile = store.get(req.params.profileId);
   if (!run || !profile || run.status !== 'VICTORY') {
@@ -4813,10 +4813,10 @@ app.post<{ Params: { profileId: string } }>('/api/runs/:profileId/victory-lap', 
   return { ok: true, run, selectableNodeIds: [] };
 });
 
-app.post<{
+protectedPost<{
   Params: { profileId: string };
   Body: { outcome: 'WIN' | 'LOSE' | 'FLED'; party?: RogueMonInstance[]; bag?: RunBag };
-}>('/api/runs/:profileId/victory-lap/report', async (req, reply) => {
+}>('/api/runs/:profileId/victory-lap/report', (req, reply) => {
   const run = store.getActiveRun(req.params.profileId);
   const profile = store.get(req.params.profileId);
   if (!run || !profile || !run.victoryLap?.active || !run.victoryLap.currentOpponent) {
@@ -4826,6 +4826,7 @@ app.post<{
   const { outcome, party, bag } = req.body;
   // Sync post-battle party & bag WITHOUT releasing fainted Pokémon (authentic GBA Victory Lap rule)
   if (Array.isArray(party) && party.length > 0) {
+    if (!validPartnerTransition(run, party)) return reply.code(409).send({ error: memberChanged });
     run.party = party;
   }
   if (bag) {
@@ -4928,9 +4929,9 @@ app.post<{
   return { ok: true, ended: true, run, profile, settlement };
 });
 
-app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
+protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
   '/api/runs/:profileId/enter-node',
-  async (req, reply) => {
+  (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run found' });
@@ -5761,7 +5762,9 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       const resp: EnterNodeResponse = {
         node,
         roomType: node.roomType,
+        updatedRun: run,
         catchingContest: savedContest.data,
+        contestCheckpointVersion: 1,
         ...(savedContest.settledResult ? { catchingContestSettled: savedContest.settledResult } : {}),
       };
       return resp;
@@ -6006,6 +6009,7 @@ app.post<{ Params: { profileId: string } }>(
     if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run' });
     }
+    if (hasReservedBattle(run)) return reply.code(409).send({ error: contestConflict });
     if (isVictoryLapLocked(run)) {
       return reply.code(400).send({ error: '冠军连战期间锁定阵容，无法使用疗伤水壶' });
     }
@@ -6041,12 +6045,12 @@ app.post<{ Params: { profileId: string } }>(
 );
 
 // Authentic Emerald Rogue: Reststop Randoman mystery trade (¥1,000 single swap OR FREE full-party swap!)
-app.post<{
+protectedPost<{
   Params: { profileId: string };
   Body: { nodeId: string; giveMonUid?: string; fullPartySwap?: boolean; offerMon?: RogueMonInstance };
 }>(
   '/api/runs/:profileId/reststop-randoman-trade',
-  async (req, reply) => {
+  (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run' });
@@ -6177,9 +6181,9 @@ app.post<{
 );
 
 // Single-tree Paid Precision Honey Tree Bait (₽600 for 1 type, ₽1200 for 2-type intersection; locked per node!)
-app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetTypes?: string[]; targetType?: string } }>(
+protectedPost<{ Params: { profileId: string }; Body: { nodeId: string; targetTypes?: string[]; targetType?: string } }>(
   '/api/runs/:profileId/honey-tree-bait',
-  async (req, reply) => {
+  (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run' });
@@ -6278,9 +6282,9 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetTypes?: 
 );
 
 // Server-authoritative Gameshow Answer verification (prevents DevTools peeking & F5 infinite retry)
-app.post<{ Params: { profileId: string }; Body: { nodeId: string; optionId: string } }>(
+protectedPost<{ Params: { profileId: string }; Body: { nodeId: string; optionId: string } }>(
   '/api/runs/:profileId/gameshow-answer',
-  async (req, reply) => {
+  (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run' });
@@ -6386,9 +6390,9 @@ app.post<{ Params: { profileId: string }; Body: { nodeId: string; optionId: stri
 );
 
 // Authentic Emerald Rogue: Sign progressive paid Boss intel (Lead ₽300 / Ace ₽500) + persistent Boss Foyer display
-app.post<{ Params: { profileId: string }; Body: { target: 'lead' | 'ace' } }>(
+protectedPost<{ Params: { profileId: string }; Body: { target: 'lead' | 'ace' } }>(
   '/api/runs/:profileId/sign-buy-intel',
-  async (req, reply) => {
+  (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run' });
@@ -6477,9 +6481,9 @@ app.post<{ Params: { profileId: string }; Body: { target: 'lead' | 'ace' } }>(
 );
 
 // Authentic Emerald Rogue: Boss Foyer optional paid living-party heal (₽500, Lillie 75% discount -> ₽375)
-app.post<{ Params: { profileId: string } }>(
+protectedPost<{ Params: { profileId: string } }>(
   '/api/runs/:profileId/boss-prep-heal',
-  async (req, reply) => {
+  (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run' });
@@ -6527,9 +6531,9 @@ app.post<{ Params: { profileId: string } }>(
   }
 );
 
-app.post<{ Params: { profileId: string }; Body: { nodeId: string; targetType: string } }>(
+protectedPost<{ Params: { profileId: string }; Body: { nodeId: string; targetType: string } }>(
   '/api/runs/:profileId/route-reroll-wild',
-  async (req, reply) => {
+  (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run' });
@@ -6645,15 +6649,17 @@ app.post<{
 });
 
 // Server-authoritative Catching Contest result lock (prevents F5 retry & client score/mon forgery!)
-app.post<{
+protectedPost<{
   Params: { profileId: string };
   Body: {
     nodeId: string;
     candidateId: string;
+    battle?: ContestBattle;
+    expected?: unknown;
     outcome: 'CAUGHT' | 'WIN' | 'FLED';
     caughtMon?: RogueMonInstance | null;
   };
-}>('/api/runs/:profileId/catching-contest-submit', async (req, reply) => {
+}>('/api/runs/:profileId/catching-contest-submit', (req, reply) => {
   const run = store.getActiveRun(req.params.profileId);
   if (!run || run.status !== 'ACTIVE') {
     return reply.code(404).send({ error: 'No active run' });
@@ -6671,7 +6677,7 @@ app.post<{
     return reply.code(400).send({ error: '大赛候选名单尚未初始化，请重新进入节点' });
   }
   if (saved.settledResult) {
-    return { ok: true, run, settledResult: saved.settledResult };
+    return reply.code(409).send({ error: '本届成绩已经保存，请重新读取进度。' });
   }
   const candidate = saved.data.candidates.find((c) => c.id === candidateId);
   if (!candidate) {
@@ -6679,6 +6685,12 @@ app.post<{
   }
   if (outcome !== 'CAUGHT' && outcome !== 'WIN' && outcome !== 'FLED') {
     return reply.code(400).send({ error: '无效的大赛对战结局' });
+  }
+  const hasBattle = req.body.battle !== undefined || req.body.expected !== undefined;
+  if (hasBattle && (outcome === 'CAUGHT'
+      ? caughtMon?.uid !== candidate.mon.uid || caughtMon.speciesId !== candidate.mon.speciesId
+      : caughtMon != null)) {
+    return reply.code(400).send({ error: '捕获个体与本届候选不一致，请重新读取进度。' });
   }
 
   let totalScore = 0;
@@ -6715,7 +6727,7 @@ app.post<{
     const safeBall = sanitizePokeballId(caughtMon?.pokeball, candidate.mon.pokeball);
     authoritativeCaught = {
       ...structuredClone(candidate.mon),
-      uid: typeof caughtMon?.uid === 'string' && caughtMon.uid ? caughtMon.uid : candidate.mon.uid,
+      uid: !hasBattle && typeof caughtMon?.uid === 'string' && caughtMon.uid ? caughtMon.uid : candidate.mon.uid,
       currentHp: safeHp,
       status: typeof caughtMon?.status === 'string' ? caughtMon.status : '',
       pokeball: safeBall,
@@ -6724,6 +6736,9 @@ app.post<{
     rewardMoney = 100 + run.stage * 20;
   }
 
+  if (!validPartnerTransition(run, req.body.battle?.party ?? run.party, authoritativeCaught)) {
+    return reply.code(409).send({ error: contestChanged });
+  }
   saved.settledResult = {
     outcome,
     monName: getSpeciesZh(candidate.mon.speciesId, candidate.mon.name),
@@ -6735,13 +6750,23 @@ app.post<{
     ...(prizeItemNameZh ? { prizeItemNameZh } : {}),
     ...(authoritativeCaught ? { caughtMon: authoritativeCaught } : {}),
   };
+  if (hasBattle) {
+    const pending = req.body.battle && reserveContestBattle(
+      run, nodeId, candidateId, saved.settledResult, req.body.battle, req.body.expected,
+    );
+    if (!pending) return reply.code(409).send({ error: contestChanged });
+    saved.settledResult.pendingBattle = pending;
+  } else {
+    // A legacy page can still send its own post-battle state with the claim.
+    saved.legacyBasis = legacyBasis(run);
+  }
   store.saveRun(run);
   return { ok: true, run, settledResult: saved.settledResult };
 });
 
-app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
+protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
   '/api/runs/:profileId/sync-route-step',
-  async (req, reply) => {
+  (req, reply) => {
     const profile = store.get(req.params.profileId);
     const run = store.getActiveRun(req.params.profileId);
     if (!profile || !run || run.status !== 'ACTIVE') {
@@ -6764,6 +6789,7 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       roamerRemainingStatus,
       isRivalGatekeeper,
       faintedInBattle,
+      faintedPlayerUids,
       gimmickCharges,
       claimedItemId,
       clearedTrainerId,
@@ -6771,6 +6797,9 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       progress,
     } = req.body;
 
+    if (outcome === 'LOOT' && faintedPlayerUids !== undefined) {
+      return reply.code(400).send({ error: '非战斗步骤不能提交濒死记录。' });
+    }
     const routeNode = run.nodes.find((n) => n.id === nodeId);
     if (
       !routeNode ||
@@ -6860,6 +6889,15 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
     const maxParty = getMaxPartySize(run.activeCurses);
     // Keep full array before applyReleaseOnFaint so full-party faint + catch returns fainted held items and keeps the newly caught mon!
     let nextParty = Array.isArray(party) ? [...party] : [...run.party];
+    const joinedUid = outcome === 'CAUGHT' ? caughtMon?.uid : undefined;
+    if ((faintedPlayerUids !== undefined && !Array.isArray(party)) ||
+        !validPartnerTransition(run, nextParty, caughtMon) ||
+        !acceptsBattleFaints(run.party, nextParty, faintedInBattle, faintedPlayerUids, joinedUid, maxParty)) {
+      return reply.code(409).send({ error: memberChanged });
+    }
+    const routeFaints = outcome === 'LOOT' ? 0 : countBattleFaints(
+      run.party, nextParty, faintedInBattle, joinedUid, maxParty,
+    );
     const prevGimmickCharges = run.bag.heals['gimmick-charge'] ?? 0;
     const nextBag = bag ?? run.bag;
     const nextGimmickCharges = nextBag.heals?.['gimmick-charge'] ?? prevGimmickCharges;
@@ -7034,14 +7072,14 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
     const clampedRouteMoneyDelta = clampBattleMoneyDelta(run, effectiveMoneyDelta, 'ROUTE');
     run.money = Math.max(0, run.money + clampedRouteMoneyDelta);
 
+    const recordRouteFaints = () => {
+      if (routeFaints === 0) return;
+      run.stats.faintedCount += routeFaints;
+      pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MON_FAINTED', run, questCtx));
+    };
+    checkAndMarkPartnerFainted(run, nextParty, faintedPlayerUids);
     if (outcome === 'LOSE') {
-      checkAndMarkPartnerFainted(run, nextParty);
-      const safeFainted = Math.max(0, Math.min(6, Math.floor(Number(faintedInBattle) || 0)));
-      const loseFainted = Math.max(safeFainted, nextParty.filter((m) => m.currentHp <= 0).length);
-      if (loseFainted > 0) {
-        run.stats.faintedCount += loseFainted;
-        pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MON_FAINTED', run, questCtx));
-      }
+      recordRouteFaints();
       if (run.activeCharms?.includes('charm_extra_life')) {
         const ashIdx = run.activeCharms.indexOf('charm_extra_life');
         if (ashIdx >= 0) run.activeCharms.splice(ashIdx, 1);
@@ -7064,7 +7102,6 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       return { run, profile, newlyUnlocked: unlockedNotices, releasedMons: [], finalScore: score };
     }
 
-    checkAndMarkPartnerFainted(run, nextParty);
     const prevFallenLen = run.fallenMons?.length ?? 0;
     // Check mutual-KO + charm_extra_life BEFORE applyReleaseOnFaint so held items are NEVER duplicated!
     if (
@@ -7075,9 +7112,7 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
     ) {
       const ashIdx = run.activeCharms.indexOf('charm_extra_life');
       if (ashIdx >= 0) run.activeCharms.splice(ashIdx, 1);
-      const mutualFainted = Math.max(Number(faintedInBattle) || 0, nextParty.length);
-      run.stats.faintedCount += mutualFainted;
-      pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MON_FAINTED', run, questCtx));
+      recordRouteFaints();
       run.party = nextParty.slice(0, maxParty).map((m) => ({
         ...m,
         currentHp: m.maxHp,
@@ -7096,12 +7131,7 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       outcome === 'LOOT',
       profile
     );
-    const actualRouteFainted =
-      outcome === 'LOOT' ? 0 : Math.max(Number(faintedInBattle) || 0, releasedMons.length);
-    if (actualRouteFainted > 0) {
-      run.stats.faintedCount += actualRouteFainted;
-      pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MON_FAINTED', run, questCtx));
-    }
+    recordRouteFaints();
 
     // Apply curse_species_clause AFTER applyReleaseOnFaint so a fainted Pikachu doesn't block a newly caught Pikachu!
     let finalSurviving = survivingParty;
@@ -7152,9 +7182,9 @@ app.post<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
   }
 );
 
-app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
+protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
   '/api/runs/:profileId/complete-node',
-  async (req, reply) => {
+  (req, reply) => {
     const profile = store.get(req.params.profileId);
     const run = store.getActiveRun(req.params.profileId);
     if (!profile || !run || run.status !== 'ACTIVE') {
@@ -7167,13 +7197,13 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     const {
       nodeId,
       outcome,
-      party,
-      bag,
+      party: submittedParty,
+      bag: submittedBag,
       moneyDelta,
       caughtMon: rawCaughtMon,
-      wildSpeciesId,
-      faintedInBattle,
-      gimmickCharges,
+      wildSpeciesId: submittedSpecies,
+      faintedInBattle: submittedFaints,
+      gimmickCharges: submittedCharges,
       grantCharmId,
       grantCurseId,
       battleSimWager,
@@ -7360,6 +7390,28 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
 
     const savedContest =
       node.roomType === 'CATCHING_CONTEST' ? run.catchingContestByNode?.[node.id] : undefined;
+    const contestScore = savedContest?.settledResult;
+    if (node.roomType === 'CATCHING_CONTEST') {
+      const error = contestClaimError(run, req.body, contestScore);
+      if (error) return reply.code(409).send({ error });
+      if (contestScore && (!savedContest || !validContest(savedContest.data, contestScore, run, node.id))) {
+        return reply.code(409).send({ error: contestChanged });
+      }
+      if (!req.body.contestAction && savedContest?.legacyBasis && savedContest.legacyBasis !== legacyBasis(run)) {
+        return reply.code(409).send({ error: contestChanged });
+      }
+    } else if (req.body.contestAction || req.body.contestRunId) {
+      return reply.code(409).send({ error: contestChanged });
+    }
+    const advanceOnly = contestScore?.awardApplied === true;
+    const reserved = contestScore?.pendingBattle;
+    const legacyRead = !!contestScore && !reserved && req.body.contestAction === 'legacy';
+    const party = legacyRead ? run.party : submittedParty;
+    const bag = legacyRead ? run.bag : submittedBag;
+    const wildSpeciesId = contestScore?.speciesId ?? submittedSpecies;
+    const faintedInBattle = reserved ? reserved.faintedInBattle : legacyRead ? 0 : submittedFaints;
+    const gimmickCharges = reserved ? reserved.gimmickCharges : legacyRead ? undefined : submittedCharges;
+
     let authoritativeContestMon: RogueMonInstance | null = null;
     let contestCandidateSpeciesId: string | undefined;
     let contestPreComputedWin = false;
@@ -7449,6 +7501,21 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     const isBattleSim = node.roomType === 'BATTLE_SIM';
     const isGameshow = node.roomType === 'GAMESHOW';
     const isFinalChampionWin = node.roomType === 'BOSS' && run.stage + 1 >= MAX_BOSS_STAGES && effectiveOutcome === 'WIN';
+    // A contest reservation still contains every original teammate, before a
+    // chosen replacement is applied. Never count its stale claim body instead.
+    const reportedParty = reserved?.party ?? (Array.isArray(party) ? party : run.party);
+    const joinedUid = !reserved && effectiveOutcome === 'CAUGHT' ? caughtMon?.uid : undefined;
+    const hasBattle = !advanceOnly && !legacyRead && !isBattleSim && effectiveOutcome !== 'EVENT_DONE';
+    const faintedPlayerUids = reserved ? reserved.faintedPlayerUids
+      : legacyRead || advanceOnly ? undefined : req.body.faintedPlayerUids;
+    if ((!isEventOnly && !isBattleSim && !advanceOnly && !validPartnerTransition(run, reportedParty, caughtMon)) ||
+        (faintedPlayerUids !== undefined && (!hasBattle || (!reserved && !Array.isArray(party)))) ||
+        (hasBattle && !acceptsBattleFaints(run.party, reportedParty, faintedInBattle, faintedPlayerUids, joinedUid, maxParty))) {
+      return reply.code(409).send({ error: memberChanged });
+    }
+    const actualNodeFainted = hasBattle
+      ? countBattleFaints(run.party, reportedParty, faintedInBattle, joinedUid, maxParty)
+      : 0;
     let releasedMons: FallenMonRecord[] = [];
     let preReleasePartyForExtraLife: RogueMonInstance[] = run.party;
     const prevFallenLen = run.fallenMons?.length ?? 0;
@@ -7545,10 +7612,11 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         run.party = nextParty;
       }
       preReleasePartyForExtraLife = run.party;
-    } else if (!isBattleSim) {
-      // Battle / Wild rooms: reconcile post-battle party & bag while stamping authoritative catches
-      let nextParty = Array.isArray(party) ? [...party] : [...run.party];
-      const nextBag: RunBag = bag ?? run.bag;
+    } else if (!isBattleSim && !advanceOnly) {
+      // The persisted judge result, never a stale claim body, owns this battle.
+      const staged = reserved && applyContestReservation(run, reserved, authoritativeContestMon, returnItemNameToBag);
+      let nextParty = staged?.party ?? (Array.isArray(party) ? [...party] : [...run.party]);
+      const nextBag: RunBag = staged?.bag ?? bag ?? run.bag;
 
       // Catching Contest uses 3 free Park Balls: never let client overwrite real Pokéball inventory!
       if (node.roomType === 'CATCHING_CONTEST') {
@@ -7561,7 +7629,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         const stampedIdx = nextParty.findIndex((m) => m.uid === authoritativeStampedMon.uid);
         if (stampedIdx >= 0) {
           nextParty[stampedIdx] = structuredClone(authoritativeStampedMon);
-        } else if (nextParty.length < maxParty) {
+        } else if (nextParty.length < maxParty && reserved?.choice.kind !== 'safari') {
           nextParty.push(structuredClone(authoritativeStampedMon));
         }
       }
@@ -7572,7 +7640,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
 
       reconcilePostBattlePartyEvos(run, nextParty, profile);
 
-      preReleasePartyForExtraLife = nextParty;
+      preReleasePartyForExtraLife = staged ? staged.reorder(nextParty) : nextParty;
       const willTriggerExtraLifeMutualKo =
         effectiveOutcome !== 'LOSE' &&
         !isFinalChampionWin &&
@@ -7615,7 +7683,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
 
       const prevGimmickCharges = run.bag.heals['gimmick-charge'] ?? 0;
       const nextGimmickCharges = nextBag.heals?.['gimmick-charge'] ?? prevGimmickCharges;
-      run.party = finalSurviving;
+      run.party = staged ? staged.reorder(finalSurviving) : finalSurviving;
       run.bag = nextBag;
       syncRunGimmickChargesAfterBattle(run, gimmickCharges, prevGimmickCharges, nextGimmickCharges);
     }
@@ -7625,14 +7693,6 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       run.money = Math.max(0, run.money + clampedMoneyDelta);
     }
 
-    const actualNodeFainted =
-      isBattleSim || effectiveOutcome === 'EVENT_DONE'
-        ? 0
-        : Math.max(
-            Number(faintedInBattle) || 0,
-            releasedMons.length,
-            effectiveOutcome === 'LOSE' ? preReleasePartyForExtraLife.filter((m) => m.currentHp <= 0).length : 0
-          );
     if (actualNodeFainted > 0) {
       run.stats.faintedCount += actualNodeFainted;
     }
@@ -7806,7 +7866,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         run.bag.heldItems = run.bag.heldItems ?? {};
         run.bag.heldItems[rewardItem.id] = (run.bag.heldItems[rewardItem.id] ?? 0) + 1;
       }
-    } else if (node.roomType === 'CATCHING_CONTEST') {
+    } else if (node.roomType === 'CATCHING_CONTEST' && !advanceOnly) {
       if (effectiveOutcome === 'CAUGHT' && authoritativeContestMon && !caughtDroppedBySpeciesClause) {
         contestActuallyWon = contestPreComputedWin;
         if (contestActuallyWon) {
@@ -7857,11 +7917,13 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       );
     }
 
-    if (!isBattleSim) {
-      checkAndMarkPartnerFainted(run, preReleasePartyForExtraLife);
+    if (!isBattleSim && !advanceOnly) {
+      // A reserved capture can remove a fainted teammate before the final roster is assembled.
+      checkAndMarkPartnerFainted(run, run.initialStarterUid && reserved ? reserved.party : preReleasePartyForExtraLife,
+        faintedPlayerUids);
     }
 
-    const effectiveRecordedCaught = caughtDroppedBySpeciesClause ? null : caughtMon;
+    const effectiveRecordedCaught = advanceOnly || caughtDroppedBySpeciesClause ? null : caughtMon;
     const newlyRecordedMon = effectiveRecordedCaught ?? (node.roomType === 'LAB' ? resolvedLabOffer : null);
     if (newlyRecordedMon) {
       if (effectiveRecordedCaught) {
@@ -7911,7 +7973,7 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         run.wildChain = updateWildChainState(run.wildChain, 'CAUGHT', effectiveRecordedCaught.speciesId);
       }
     } else if (
-      (node.roomType === 'WILD_DEN' || node.roomType === 'HONEY_TREE' || node.roomType === 'CATCHING_CONTEST') &&
+      !advanceOnly && (node.roomType === 'WILD_DEN' || node.roomType === 'HONEY_TREE' || node.roomType === 'CATCHING_CONTEST') &&
       (effectiveOutcome === 'WIN' || effectiveOutcome === 'FLED')
     ) {
       const resolvedWildSpId =
@@ -7937,6 +7999,13 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
           status: '',
           moves: m.moves.map((mv) => ({ ...mv, pp: mv.maxPp })),
         }));
+        if (savedContest && contestScore) {
+          // The prize, inventory, faint and charm have all been applied.
+          // The active node still has its original, uncompleted exit step.
+          delete contestScore.pendingBattle;
+          delete savedContest.legacyBasis;
+          contestScore.awardApplied = true;
+        }
         store.saveRunAndProfile(run, profile);
         return {
           run,
@@ -8164,9 +8233,9 @@ app.post<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
   }
 );
 
-app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
+protectedPost<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
   '/api/runs/:profileId/shop-buy',
-  async (req, reply) => {
+  (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run' });
@@ -8414,6 +8483,7 @@ app.post<{ Params: { profileId: string }; Body: EquipItemRequest }>(
   async (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
+    if (hasReservedBattle(run)) return reply.code(409).send({ error: contestConflict });
     if (isVictoryLapLocked(run)) return reply.code(400).send({ error: '冠军连战期间锁定阵容，禁止更换道具' });
 
     const { monUid, itemId, fromMonUid } = req.body ?? {};
@@ -8475,6 +8545,7 @@ app.post<{
 }>('/api/runs/:profileId/reorder-moves', async (req, reply) => {
   const run = store.getActiveRun(req.params.profileId);
   if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
+  if (hasReservedBattle(run)) return reply.code(409).send({ error: contestConflict });
   if (isVictoryLapLocked(run)) return reply.code(400).send({ error: '冠军连战期间锁定阵容，禁止调整招式顺序' });
   const { monUid, fromIndex, toIndex } = req.body ?? {};
   const targetMon = run.party.find((m) => m.uid === monUid);
@@ -8494,6 +8565,7 @@ app.post<{ Params: { profileId: string }; Body: UseTmRequest }>(
   async (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
+    if (hasReservedBattle(run)) return reply.code(409).send({ error: contestConflict });
     if (isVictoryLapLocked(run)) return reply.code(400).send({ error: '冠军连战期间锁定阵容，禁止学习招式机' });
 
     const { monUid, moveId, replaceSlotIndex, isTr } = req.body ?? {};
@@ -8543,6 +8615,7 @@ app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
   async (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
+    if (hasReservedBattle(run)) return reply.code(409).send({ error: contestConflict });
     if (isVictoryLapLocked(run)) return reply.code(400).send({ error: '冠军连战期间锁定阵容，禁止使用背包药品' });
 
     const { monUid, itemId, moveSlotIndex } = req.body ?? {};
@@ -8700,7 +8773,10 @@ app.post<{ Params: { profileId: string }; Body: ReorderPartyRequest }>(
     if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
     if (isVictoryLapLocked(run)) return reply.code(400).send({ error: '冠军连战期间锁定阵容，禁止调整出场顺序' });
 
-    const { fromIndex, toIndex } = req.body ?? {};
+    const { fromIndex, toIndex, expected } = req.body ?? {};
+    if (expected !== undefined && (run.profileId !== req.params.profileId || !matchesPartyOrder(run, expected))) {
+      return reply.code(409).send({ error: '冒险进度或队伍已变化，请重新读取后再换首发。' });
+    }
     if (
       !Number.isInteger(fromIndex) ||
       !Number.isInteger(toIndex) ||
@@ -8720,15 +8796,19 @@ app.post<{ Params: { profileId: string }; Body: ReorderPartyRequest }>(
   }
 );
 
-app.post<{ Params: { profileId: string }; Body: { monUid: string } }>(
+protectedPost<{ Params: { profileId: string }; Body: { monUid: string } }>(
   '/api/runs/:profileId/release-mon',
-  async (req, reply) => {
+  (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
+    if (hasReservedBattle(run)) return reply.code(409).send({ error: contestConflict });
     if (isVictoryLapLocked(run)) return reply.code(400).send({ error: '冠军连战期间锁定阵容，禁止放生队友' });
 
     if (run.party.length <= 1) {
       return reply.code(400).send({ error: '队伍中至少需保留 1 只宝可梦' });
+    }
+    if (!distinctMembers(run.party) || !validPartnerTransition(run, run.party)) {
+      return reply.code(409).send({ error: memberChanged });
     }
     const target = run.party.find((m) => m.uid === req.body?.monUid);
     if (!target) {
@@ -8766,10 +8846,8 @@ app.post<{ Params: { profileId: string }; Body: { monUid: string } }>(
 
     // Archive random embark starter to Hub Safari if released mid-run
     const profile = store.get(req.params.profileId);
-    if (profile && run.usedRandomStarter && target.speciesId === run.initialStarterSpeciesId) {
-      pushToSafariWildPool(profile, target, 16);
-      store.saveProfile(profile);
-    }
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+    if (archiveRandomStarter(run, profile, target, 16)) store.saveProfile(profile);
 
     // Keep lead healthy if releasing shifted a fainted mon to index 0
     if (remaining[0] && remaining[0].currentHp <= 0) {
@@ -8782,7 +8860,7 @@ app.post<{ Params: { profileId: string }; Body: { monUid: string } }>(
 
     run.party = remaining;
     store.saveRun(run);
-    return { ok: true, run, returnedItem };
+    return { ok: true, run, profile, returnedItem };
   }
 );
 
@@ -8793,6 +8871,7 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
     if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run' });
     }
+    if (hasReservedBattle(run)) return reply.code(409).send({ error: contestConflict });
     if (isVictoryLapLocked(run)) {
       return reply.code(400).send({ error: '冠军连战期间锁定阵容，禁止进化' });
     }
@@ -8917,7 +8996,8 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
     } else {
       store.saveRun(run);
     }
-    return { ok: true, run, ...(clonedShedinja ? { clonedShedinja: true } : {}) };
+    return { ok: true, run, profile: profile ? store.get(profile.id) : undefined,
+      ...(clonedShedinja ? { clonedShedinja: true } : {}) };
   }
 );
 
@@ -8928,6 +9008,7 @@ app.post<{ Params: { profileId: string }; Body: LearnMoveRequest }>(
     if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run' });
     }
+    if (hasReservedBattle(run)) return reply.code(409).send({ error: contestConflict });
     if (isVictoryLapLocked(run)) {
       return reply.code(400).send({ error: '冠军连战期间锁定阵容，禁止学招' });
     }
@@ -8972,6 +9053,7 @@ app.post<{ Params: { profileId: string }; Body: SyncPartyLevelRequest }>(
     if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run' });
     }
+    if (hasReservedBattle(run)) return reply.code(409).send({ error: contestConflict });
     if (isVictoryLapLocked(run)) {
       return reply.code(400).send({ error: '冠军连战期间锁定阵容，禁止等级同步' });
     }
@@ -9068,9 +9150,9 @@ app.post<{ Params: { profileId: string }; Body: ToggleEvoPromptRequest }>(
   }
 );
 
-app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
+protectedPost<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
   '/api/runs/:profileId/daycare-phone',
-  async (req, reply) => {
+  (req, reply) => {
     const profile = store.get(req.params.profileId);
     const run = store.getActiveRun(req.params.profileId);
     if (!profile || !run || run.status !== 'ACTIVE') {
@@ -9117,6 +9199,9 @@ app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
 
     const maxParty = getMaxPartySize(run.activeCurses);
     const savedSafari = resolvePcMonByUidOrSpecies(profile, { uid: monUid, speciesId });
+    if (!matchesPcSelection(profile, monUid, savedSafari, speciesId) || !validPartnerTransition(run, run.party)) {
+      return reply.code(409).send({ error: memberChanged });
+    }
     const summoned = createRogueMon({
       speciesId,
       level: Math.max(5, run.levelCap - 5),
@@ -9152,6 +9237,7 @@ app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
       summoned.currentHp = summoned.maxHp;
     }
 
+    if (!validPartnerTransition(run, run.party, summoned)) return reply.code(409).send({ error: memberChanged });
     if (run.party.length < maxParty) {
       run.party.push(summoned);
     } else if (replaceMonUid) {
@@ -9161,10 +9247,7 @@ app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
       if (replacedMon?.item) {
         returnItemNameToBag(run.bag, replacedMon.item);
       }
-      if (replacedMon && run.usedRandomStarter && replacedMon.speciesId === run.initialStarterSpeciesId) {
-        pushToSafariWildPool(profile, replacedMon, 16);
-        store.saveProfile(profile);
-      }
+      if (replacedMon && archiveRandomStarter(run, profile, replacedMon, 16)) store.saveProfile(profile);
       run.party[idx] = summoned;
     } else {
       return reply.code(400).send({ error: '队伍已满，请先选择要替换的队友' });
@@ -9175,7 +9258,7 @@ app.post<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
     run.stats.reststopMoneySpent = (run.stats.reststopMoneySpent ?? 0) + callCost;
     run.daycarePhoneUsedNodes = [...usedNodes, nodeId];
     store.saveRun(run);
-    return { ok: true, run };
+    return { ok: true, run, profile };
   }
 );
 
@@ -9188,6 +9271,7 @@ app.post<{ Params: { profileId: string }; Body: RelearnMoveRequest }>(
     if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run' });
     }
+    if (hasReservedBattle(run)) return reply.code(409).send({ error: contestConflict });
     if (isVictoryLapLocked(run)) {
       return reply.code(400).send({ error: '冠军连战期间锁定阵容，禁止回忆招式' });
     }
@@ -9225,9 +9309,9 @@ app.post<{ Params: { profileId: string }; Body: RelearnMoveRequest }>(
 );
 
 // Authentic GBA Special + Egg Move Tutor (BATTLE / FULL Reststops, dynamic Rogue_CalculateMovePrice)
-app.post<{ Params: { profileId: string }; Body: { nodeId?: string; monUid: string; moveId: string; replaceSlotIndex: number } }>(
+protectedPost<{ Params: { profileId: string }; Body: { nodeId?: string; monUid: string; moveId: string; replaceSlotIndex: number } }>(
   '/api/runs/:profileId/tutor-move',
-  async (req, reply) => {
+  (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
     if (isVictoryLapLocked(run)) return reply.code(400).send({ error: '冠军连战期间锁定阵容，禁止使用招式教学' });
@@ -9285,6 +9369,7 @@ app.post<{ Params: { profileId: string }; Body: { monUid: string; slotIndex: num
   async (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
+    if (hasReservedBattle(run)) return reply.code(409).send({ error: contestConflict });
     if (isVictoryLapLocked(run)) return reply.code(400).send({ error: '冠军连战期间锁定阵容，禁止遗忘招式' });
     const { monUid, slotIndex } = req.body ?? {};
     const targetMon = run.party.find((m) => m.uid === monUid);
@@ -9304,10 +9389,10 @@ app.post<{ Params: { profileId: string }; Body: { monUid: string; slotIndex: num
 
 // Authentic GBA Item Courier (Rogue_Encounter_DayCare/scripts.pory:22-72):
 // Order stage-legal standard items at DAYCARE/FULL Reststop; delivered automatically at next Reststop!
-app.post<{
+protectedPost<{
   Params: { profileId: string };
   Body: { nodeId: string; category: 'ball' | 'heal' | 'held_item' | 'tm' | 'evo_item'; itemKey: string };
-}>('/api/runs/:profileId/courier-order', async (req, reply) => {
+}>('/api/runs/:profileId/courier-order', (req, reply) => {
   const run = store.getActiveRun(req.params.profileId);
   if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
   if (isVictoryLapLocked(run)) return reply.code(400).send({ error: '冠军连战期间禁止使用道具快递' });
@@ -9424,22 +9509,34 @@ app.post<{ Body: BattleReportRequest }>('/api/battles/report', async (req, reply
   return { ok: true, profile, awardedMoney: 0, sandboxOnly: true };
 });
 
-const shutdown = async () => {
-  clearInterval(walCheckpointTimer);
-  try {
-    await app.close();
-  } finally {
-    store.close();
-    process.exit(0);
-  }
-};
-process.once('SIGTERM', shutdown);
-process.once('SIGINT', shutdown);
-
-try {
-  await app.listen({ port: PORT, host: HOST });
-} catch (err) {
-  app.log.error(err);
-  store.close();
-  process.exit(1);
+return app;
 }
+
+async function start() {
+  const store = new ProfileStore();
+  const app = await createGameServer(store, loadOrCreateSaveSigningSecret());
+  const walCheckpointTimer = setInterval(() => store.checkpointWal('PASSIVE'), 30 * 60 * 1000);
+  walCheckpointTimer.unref();
+
+  const shutdown = async () => {
+    clearInterval(walCheckpointTimer);
+    try {
+      await app.close();
+    } finally {
+      store.close();
+      process.exit(0);
+    }
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
+
+  try {
+    await app.listen({ port: PORT, host: HOST });
+  } catch (err) {
+    app.log.error(err);
+    store.close();
+    process.exit(1);
+  }
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) await start();

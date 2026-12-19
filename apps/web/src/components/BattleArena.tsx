@@ -34,6 +34,8 @@ import type {
 } from '@rogue/shared';
 import { SkipForward, Sparkles, Undo2, Volume2, VolumeX } from 'lucide-react';
 import { BagItemButton } from './BagItemButton';
+import { battleEntryUi, progressUi } from '../data/uiStrings';
+import { allFainted } from '../utils/battleEntry';
 import { BattleCanvasVfx, type CanvasVfxEvent } from './BattleCanvasVfx';
 import { BattleFieldHazards } from './BattleFieldHazards';
 import { BattleHudPlate } from './BattleHudPlate';
@@ -221,9 +223,11 @@ export interface BattleFinishPayload {
   expGainedTotal: number;
   caughtMon: RogueMonInstance | null;
   faintedInBattle: number;
+  faintedPlayerUids?: string[];
   gimmickCharges?: GimmickChargeMap;
   enemyLeadRemainingHp?: number;
   enemyLeadStatus?: string;
+  contestBattle?: import('@rogue/shared').ContestBattle;
 }
 
 interface BattleArenaProps {
@@ -236,6 +240,7 @@ interface BattleArenaProps {
   initialBag: RunBag;
   config: BattleConfig;
   onBallCountChange?: (count: number) => void;
+  onReviewProgress?: () => void;
   onFinish: (result: BattleFinishPayload) => void | boolean | Promise<void | boolean>;
 }
 
@@ -249,6 +254,7 @@ export function BattleArena({
   initialBag,
   config,
   onBallCountChange,
+  onReviewProgress,
   onFinish,
 }: BattleArenaProps) {
   const isRentalSim = Boolean(isRentalSimProp ?? roomType === 'BATTLE_SIM');
@@ -290,7 +296,7 @@ export function BattleArena({
   const [playerDeltas, setPlayerDeltas] = useState<Record<number, FloatingDelta>>({});
   const [enemyDeltas, setEnemyDeltas] = useState<Record<number, FloatingDelta>>({});
   const [showVsBanner, setShowVsBanner] = useState(
-    () => battleAudio.speedMode !== 'skip' && (config.kind === 'BOSS' || roomType === 'LEGENDARY')
+    () => !allFainted(initialParty) && battleAudio.speedMode !== 'skip' && (config.kind === 'BOSS' || roomType === 'LEGENDARY')
   );
   const [postPartyOverride, setPostPartyOverride] = useState<RogueMonInstance[] | null>(null);
   const [replaceUid, setReplaceUid] = useState<string | null>(null);
@@ -1146,6 +1152,7 @@ export function BattleArena({
         expGainedTotal: 0,
         caughtMon: null,
         faintedInBattle: snapshot.faintedInBattle ?? 0,
+        faintedPlayerUids: isRentalSim ? undefined : snapshot.faintedPlayerUids,
         gimmickCharges: isRentalSim ? undefined : snapshot.gimmickCharges,
       })
     )
@@ -1177,7 +1184,24 @@ export function BattleArena({
       ? syncedParty.filter((m) => m.currentHp > 0).length
       : syncedParty.length;
 
-    if (snapshot.caughtMon && mode !== 'safari_only') {
+    // The judge reserves the pre-replacement team. Item return and the
+    // actual roster change happen only on the server when claiming.
+    const contestBattle: BattleFinishPayload['contestBattle'] =
+      roomType === 'CATCHING_CONTEST' && snapshot.outcome !== 'LOSE' ? {
+        party: structuredClone(syncedParty), heals: finalBag.heals,
+        heldItems: syncedResult?.bag.heldItems ?? bagRef.current.heldItems,
+        faintedInBattle: snapshot.faintedInBattle ?? 0,
+        faintedPlayerUids: isRentalSim ? undefined : snapshot.faintedPlayerUids,
+        gimmickCharges: snapshot.gimmickCharges,
+        choice: !snapshot.caughtMon ? { kind: 'none' }
+          : mode === 'safari_only' ? { kind: 'safari' }
+          : config.activeCurses?.includes('curse_species_clause') &&
+            syncedParty.some(m => m.currentHp > 0 && m.speciesId === snapshot.caughtMon!.speciesId)
+            ? { kind: 'restricted' }
+          : effectiveOccupiedSlots >= maxPartySize && replaceUid
+            ? { kind: 'replace', uid: replaceUid } : { kind: 'join' },
+      } : undefined;
+    if (snapshot.caughtMon && mode !== 'safari_only' && !contestBattle) {
       const speciesClauseBlocked =
         Boolean(config.activeCurses?.includes('curse_species_clause')) &&
         syncedParty.some((m) => m.currentHp > 0 && m.speciesId === snapshot.caughtMon!.speciesId);
@@ -1212,15 +1236,17 @@ export function BattleArena({
         expGainedTotal: isRentalSim ? 0 : snapshot.expGainedTotal,
         caughtMon: snapshot.caughtMon,
         faintedInBattle: isRentalSim ? 0 : (snapshot.faintedInBattle ?? 0),
+        faintedPlayerUids: isRentalSim ? undefined : snapshot.faintedPlayerUids,
         gimmickCharges: isRentalSim ? undefined : snapshot.gimmickCharges,
         enemyLeadRemainingHp: leadEnemy ? leadEnemy.hp : undefined,
         enemyLeadStatus: leadEnemy ? leadEnemy.status : undefined,
+        contestBattle,
       })
     )
       .then((res) => {
         if (res === false && isMountedRef.current) {
           setFinishing(false);
-          setFinishError('战果同步失败，请检查网络后重试');
+          setFinishError(progressUi.rejected);
         }
       })
       .catch((err) => {
@@ -2323,7 +2349,8 @@ export function BattleArena({
                               : 'border-[var(--wf-border-card)] text-[var(--wf-ink)]'
                     }`}
                   >
-                    {log.text}
+                    {roomType === 'CATCHING_CONTEST' && log.kind === 'system' && log.text.includes('获得赏金')
+                      ? progressUi.contestWin : log.text}
                   </div>
                 ))}
                 <div ref={logEndRef} />
@@ -2597,7 +2624,14 @@ export function BattleArena({
             ) : undefined
           }
         >
-        {snapshot.outcome !== 'ONGOING' ? (
+        {finishError && onReviewProgress ? (
+          <div className="wf-panel flex flex-col gap-3 p-3">
+            <p role="alert" className="text-sm font-bold text-rose-700 dark:text-rose-300">{finishError}</p>
+            <button type="button" onClick={onReviewProgress} className="wf-btn wf-btn-cyan min-h-11 w-full">
+              {progressUi.reload}
+            </button>
+          </div>
+        ) : snapshot.outcome !== 'ONGOING' ? (
           (() => {
             const postSync = ensurePostBattleSync();
             const postParty = getEffectivePostParty();
@@ -2641,6 +2675,14 @@ export function BattleArena({
                     })
                 : [];
             const selectedReplaceMon = postParty.find((m) => m.uid === replaceUid);
+            let pending = progressUi.pending;
+            if (roomType === 'CATCHING_CONTEST' && snapshot.outcome !== 'LOSE') {
+              pending = progressUi.pendingScore;
+            } else if (snapshot.outcome === 'CAUGHT' && snapshot.caughtMon) {
+              pending = speciesClauseBlocked ? progressUi.restricted
+                : isPartyFullOnCatch ? progressUi.pendingSwap
+                : progressUi.pendingJoin(effectivePostCount + 1, maxPartySize);
+            }
 
             return (
               <div className="wf-panel flex flex-col gap-2.5 p-3.5 text-[var(--wf-ink)]">
@@ -2650,28 +2692,21 @@ export function BattleArena({
                     {snapshot.outcome === 'CAUGHT' &&
                       `收服 ${getSpeciesZh(snapshot.caughtMon?.speciesId ?? '', snapshot.caughtMon?.name ?? '')}！`}
                     {snapshot.outcome === 'FLED' && '已脱离战斗'}
-                    {snapshot.outcome === 'LOSE' && (isRentalSim ? '模拟战落败' : '全队阵亡')}
+                    {snapshot.outcome === 'LOSE' && (snapshot.turn === 0 ? battleEntryUi.lostAtEntry
+                      : isRentalSim ? '模拟战落败' : '全队阵亡')}
                   </h3>
                   <span className="font-pixel-num shrink-0 rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-xs font-black text-[#14998c]">
                     {isRentalSim
                       ? '租借 3v3 · 结算赌注'
-                      : roomType === 'CATCHING_CONTEST'
+                      : roomType === 'CATCHING_CONTEST' && snapshot.outcome !== 'LOSE'
                         ? '进入评委打分'
                         : `+${snapshot.expGainedTotal} EXP · +₽${snapshot.moneyReward}`}
                   </span>
                 </div>
 
-                {snapshot.outcome === 'CAUGHT' && snapshot.caughtMon && speciesClauseBlocked && (
-                  <div className="border-t border-[var(--wf-border-card)] pt-2 text-xs font-bold text-[#d97706]">
-                    【同种限制】队伍已有同类 · 已直接送往原野区
-                  </div>
-                )}
-
-                {snapshot.outcome === 'CAUGHT' && snapshot.caughtMon && !speciesClauseBlocked && !isPartyFullOnCatch && (
-                  <div className="border-t border-[var(--wf-border-card)] pt-2 text-xs font-bold text-[#0f9d8e]">
-                    已入队（{effectivePostCount + 1}/{maxPartySize}）· 录入原野区
-                  </div>
-                )}
+                <div role="status" className="text-xs font-bold leading-snug text-[var(--wf-ink-muted)]">
+                  {finishing ? progressUi.saving : pending}
+                </div>
 
                 {isPartyFullOnCatch && snapshot.caughtMon && (
                   <div className="flex flex-col gap-2 border-t border-[var(--wf-border-card)] pt-2.5">
@@ -2685,6 +2720,7 @@ export function BattleArena({
                           <button
                             key={m.uid}
                             type="button"
+                            disabled={finishing}
                             onClick={() => setReplaceUid(chosen ? null : m.uid)}
                             className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
                               chosen
@@ -2756,7 +2792,7 @@ export function BattleArena({
                 )}
 
                 {finishError && (
-                  <div className="rounded-lg bg-rose-500/15 px-2.5 py-1.5 text-center text-[11px] font-black text-rose-500">
+                  <div role="alert" className="rounded-lg bg-rose-500/15 px-2.5 py-1.5 text-center text-xs font-bold text-rose-700 dark:text-rose-300">
                     {finishError}
                   </div>
                 )}
@@ -2796,7 +2832,9 @@ export function BattleArena({
                         ? '结算赌注并返回'
                         : '领取赌注并返回 →'
                       : snapshot.outcome === 'LOSE'
-                        ? '结算冒险'
+                        ? allowSurrender ? battleEntryUi.finishLap
+                          : config.activeCharms?.includes('charm_extra_life') ? battleEntryUi.finish
+                          : '结算冒险'
                         : '继续前进 →'}
                   </button>
                 )}

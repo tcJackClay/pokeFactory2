@@ -30,7 +30,7 @@ interface ReststopServicesModalProps {
   nodeId: string;
   reststopSubType?: string;
   allowPhone?: boolean;
-  onRunUpdated: (run: RunState) => void;
+  onRunUpdated: (run: RunState, profile?: PlayerProfile) => void;
   onClose: () => void;
 }
 
@@ -200,13 +200,13 @@ export function ReststopServicesModal({
           replaceMonUid: partyFull ? replaceUid : undefined,
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as { run?: RunState; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { run?: RunState; profile?: PlayerProfile; error?: string };
       if (!res.ok || !data.run) {
         setFeedback({ text: data.error || '呼叫培育屋失败', tone: 'error' });
         return;
       }
       battleAudio.playCaptureSuccess();
-      onRunUpdated(data.run);
+      onRunUpdated(data.run, data.profile);
       setFeedback({ text: `已召唤 ${getSpeciesZh(speciesId, speciesId)}`, tone: 'success' });
     } catch {
       setFeedback({ text: '网络异常，请稍后重试', tone: 'error' });

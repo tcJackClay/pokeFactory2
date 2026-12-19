@@ -29,6 +29,7 @@ interface MobileViewportShellProps {
   settingsActive?: boolean;
   onToggleSettings?: () => void;
   topBarMeta?: TopBarMeta;
+  profileNotice?: ReactNode;
   children: ReactNode;
 }
 
@@ -58,6 +59,7 @@ export function MobileViewportShell({
   settingsActive = false,
   onToggleSettings,
   topBarMeta,
+  profileNotice,
   children,
 }: MobileViewportShellProps) {
   return (
@@ -179,6 +181,7 @@ export function MobileViewportShell({
             </div>
           </div>
         </header>
+        {profileNotice}
 
         {/* Scrollable Content Area */}
         <main className="relative flex-1 overflow-y-auto overscroll-contain">{children}</main>

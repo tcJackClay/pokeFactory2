@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useState, type ComponentProps } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useState, type ComponentProps } from 'react';
 import {
   HUB_UPGRADES_CATALOG,
   TOWN_DISTRICTS_CATALOG,
@@ -10,7 +10,6 @@ import {
 import type {
   AchievementUnlockNotice,
   ApiHealthResponse,
-  PlayerProfile,
   RunLaunchConfig,
 } from '@rogue/shared';
 import { Trophy } from 'lucide-react';
@@ -19,7 +18,13 @@ import { UpdateBanner } from './components/UpdateBanner';
 import { NoticeBar } from './components/WfUi';
 import { hasUnreadChangelog, type SettingsPageTab } from './data/releaseMeta';
 import { AdventureMapPage } from './pages/AdventureMapPage';
-import { apiFetch } from './utils/basePath';
+import { BattleEntryProvider } from './components/BattleEntry';
+import { baseRequest } from './utils/basePath';
+import { actions } from './utils/actionClient';
+import { ActionNotice } from './components/ActionNotice';
+import { useProfileSession } from './utils/useProfileSession';
+import { ProfileGate } from './components/ProfileGate';
+import { profileUi } from './data/uiStrings';
 import {
   applyThemePreference,
   getStoredThemePreference,
@@ -58,9 +63,11 @@ const AdventureKeepAlive = memo(
   function AdventureKeepAlive({ visible, ...props }: AdventureKeepAliveProps) {
     return (
       <div className={visible ? 'h-full' : 'hidden'}>
-        <Suspense fallback={TAB_FALLBACK}>
-          <AdventureMapPage {...props} />
-        </Suspense>
+        <BattleEntryProvider visible={visible}>
+          <Suspense fallback={TAB_FALLBACK}>
+            <AdventureMapPage {...props} />
+          </Suspense>
+        </BattleEntryProvider>
       </div>
     );
   },
@@ -106,9 +113,6 @@ export default function App() {
   const [themePref, setThemePref] = useState<ThemePreference>(() => getStoredThemePreference());
   const [launchConfig, setLaunchConfig] = useState<RunLaunchConfig>(() => loadLaunchConfig());
   const [health, setHealth] = useState<ApiHealthResponse | null>(null);
-  const [profile, setProfile] = useState<PlayerProfile | null>(null);
-  const [profileHydrated, setProfileHydrated] = useState<boolean>(false);
-  const [saveSyncNonce, setSaveSyncNonce] = useState<number>(0);
   const [topBarRegion, setTopBarRegion] = useState<string>('自由冒险');
   const [topBarBalls, setTopBarBalls] = useState<number>(0);
   const [topBarMeta, setTopBarMeta] = useState<TopBarMeta | undefined>(undefined);
@@ -141,76 +145,37 @@ export default function App() {
     applyThemePreference(next, true);
   }, []);
 
-  const handleGuestLogin = useCallback(async (): Promise<PlayerProfile | null> => {
-    const res = await apiFetch('/api/auth/guest', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { profile: PlayerProfile; authToken?: string };
-      setProfile(data.profile);
-      localStorage.setItem('rogue_profile_id', data.profile.id);
-      if (data.authToken) {
-        localStorage.setItem('rogue_profile_token', data.authToken);
-      }
-      return data.profile;
-    }
-    return null;
-  }, []);
-
-  const handleResetProfile = useCallback(async () => {
-    localStorage.removeItem('rogue_profile_id');
-    localStorage.removeItem('rogue_profile_token');
-    setProfile(null);
+  const handleBound = useCallback(() => {
     setTopBarMeta(undefined);
+    setTopBarBalls(0);
+    setToastQueue([]);
     setSettingsTab(null);
     setActiveTab('adventure');
-    await handleGuestLogin();
-  }, [handleGuestLogin]);
+  }, []);
+  const session = useProfileSession(handleBound);
+  const { profile, updateProfile, ensureProfile } = session;
+
+  const probe = useCallback(() => { void actions.probe(baseRequest).then(setHealth); }, []);
+  useLayoutEffect(() => {
+    actions.setPage(settingsTab ? 'settings' : activeTab);
+  }, [activeTab, settingsTab]);
 
   useEffect(() => {
-    apiFetch('/api/health')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data) setHealth(data as ApiHealthResponse);
-      })
-      .catch(() => {
-        setHealth(null);
-      });
-
-    let cancelled = false;
-    const bootProfile = async () => {
-      try {
-        const savedId = localStorage.getItem('rogue_profile_id');
-        if (savedId) {
-          const r = await apiFetch(`/api/profile/${savedId}`);
-          if (r.ok) {
-            const data = (await r.json()) as { profile?: PlayerProfile; authToken?: string };
-            if (data?.authToken) {
-              localStorage.setItem('rogue_profile_token', data.authToken);
-            }
-            if (!cancelled && data?.profile) {
-              setProfile(data.profile);
-              return;
-            }
-          }
-        }
-        // Auto-initialize guest profile on first visit to eliminate unlogged state mismatch & hydration flash
-        if (!cancelled) {
-          await handleGuestLogin();
-        }
-      } catch {
-        // Offline fallback
-      } finally {
-        if (!cancelled) setProfileHydrated(true);
-      }
-    };
-    void bootProfile();
+    probe();
+    const onShow = (event: PageTransitionEvent) => { if (event.persisted) probe(); };
+    window.addEventListener('pageshow', onShow);
+    window.addEventListener('online', probe);
+    document.addEventListener('pointerdown', actions.press, true);
+    document.addEventListener('keydown', actions.keyDown, true);
+    document.addEventListener('click', actions.capture, true);
     return () => {
-      cancelled = true;
+      window.removeEventListener('pageshow', onShow);
+      window.removeEventListener('online', probe);
+      document.removeEventListener('pointerdown', actions.press, true);
+      document.removeEventListener('keydown', actions.keyDown, true);
+      document.removeEventListener('click', actions.capture, true);
     };
-  }, [handleGuestLogin]);
+  }, [probe]);
 
   const handleAchievementsUnlocked = useCallback((notices: AchievementUnlockNotice[]) => {
     if (notices.length === 0) return;
@@ -258,10 +223,23 @@ export default function App() {
     setSettingsTab((prev) => (prev ? null : 'prefs'));
   }, []);
 
-  const handleSaveRestored = useCallback((nextProfile: PlayerProfile) => {
-    setProfile(nextProfile);
-    setSaveSyncNonce((n) => n + 1);
-  }, []);
+  if (!profile) {
+    return (
+      <ProfileGate
+        key={session.issue ?? 'loading'}
+        issue={session.issue}
+        creating={session.resetting}
+        loadAwaitingWrite={session.loadAwaitingWrite}
+        resetAwaitingWrite={session.resetAwaitingWrite}
+        onRetry={session.retry}
+        prepareReset={session.prepareReset}
+      >
+        <Suspense fallback={TAB_FALLBACK}>
+          <ProfilePage profile={null} onProfileUpdated={updateProfile} onRestore={session.restore} />
+        </Suspense>
+      </ProfileGate>
+    );
+  }
 
   const activeToast = toastQueue[0];
   const claimableCount = profile
@@ -337,7 +315,15 @@ export default function App() {
     : '新手训练家';
 
   return (
+    <>
+    {session.resetting && (
+      <div role="status" className="fixed inset-0 z-[200] grid place-items-center bg-black/40">
+        <div className="wf-panel p-5 text-sm font-bold text-[var(--wf-ink)]">{profileUi.creating}</div>
+      </div>
+    )}
+    <div className="contents" inert={session.resetting}>
     <MobileViewportShell
+      key={session.revision}
       activeTab={activeTab}
       onSelectTab={handleSelectTab}
       regionLabel={effectiveRegion}
@@ -354,6 +340,21 @@ export default function App() {
       settingsActive={Boolean(settingsTab)}
       onToggleSettings={handleToggleSettings}
       topBarMeta={!settingsTab && activeTab === 'adventure' ? topBarMeta : undefined}
+      profileNotice={(
+        <>
+          <ActionNotice probe={probe} />
+          {session.notice && (
+            <NoticeBar
+              tone={session.notice.tone}
+              variant="inline"
+              className="mx-3 mt-1.5 shrink-0 !text-xs"
+              onDismiss={session.notice.tone === 'error' ? session.dismissNotice : undefined}
+            >
+              {session.notice.text}
+            </NoticeBar>
+          )}
+        </>
+      )}
     >
       {/* Unified Floating Global Notification Stack (sticky so scroll never hides toasts) */}
       <div className="pointer-events-none sticky top-2 z-40 h-0 overflow-visible px-3">
@@ -375,11 +376,12 @@ export default function App() {
       {/* Keep AdventureMapPage mounted across tab switches so active battles are never lost */}
       <AdventureKeepAlive
         visible={!settingsTab && activeTab === 'adventure'}
-        saveSyncNonce={saveSyncNonce}
+        saveSyncNonce={session.revision}
+        restoredCheckpoint={session.restoredCheckpoint}
         profile={profile}
-        profileHydrated={profileHydrated}
-        ensureProfile={handleGuestLogin}
-        onProfileUpdated={setProfile}
+        profileHydrated
+        ensureProfile={ensureProfile}
+        onProfileUpdated={updateProfile}
         onAchievementsUnlocked={handleAchievementsUnlocked}
         onTopBarStatusChange={handleAdventureTopBarStatus}
         launchConfig={launchConfig}
@@ -396,7 +398,8 @@ export default function App() {
             onSelectTheme={handleSelectTheme}
             hasUnreadChangelog={unreadChangelog}
             onChangelogSeen={() => setUnreadChangelog(false)}
-            onResetProfile={handleResetProfile}
+            prepareReset={session.prepareReset}
+            resetAwaitingWrite={session.resetAwaitingWrite}
             onGoProfile={() => handleSelectTab('profile')}
             onBack={() => setSettingsTab(null)}
           />
@@ -404,8 +407,8 @@ export default function App() {
         {!settingsTab && activeTab === 'town' && (
           <TownPage
             profile={profile}
-            ensureProfile={handleGuestLogin}
-            onProfileUpdated={setProfile}
+            ensureProfile={ensureProfile}
+            onProfileUpdated={updateProfile}
             launchConfig={launchConfig}
             onGoPcBox={() => handleSelectTab('pc')}
             onGoAdventure={() => handleSelectTab('adventure')}
@@ -415,8 +418,8 @@ export default function App() {
         {!settingsTab && activeTab === 'safari' && (
           <SafariZonePage
             profile={profile}
-            ensureProfile={handleGuestLogin}
-            onProfileUpdated={setProfile}
+            ensureProfile={ensureProfile}
+            onProfileUpdated={updateProfile}
             onGoPcBox={() => handleSelectTab('pc')}
             onGoAdventure={() => handleSelectTab('adventure')}
             onGoTown={() => handleSelectTab('town')}
@@ -425,29 +428,27 @@ export default function App() {
         {!settingsTab && activeTab === 'pc' && (
           <PcBoxPage
             profile={profile}
-            onProfileUpdated={setProfile}
+            onProfileUpdated={updateProfile}
             onGoAdventure={() => handleSelectTab('adventure')}
             onGoTown={() => handleSelectTab('town')}
           />
         )}
         {!settingsTab && activeTab === 'pokedex' && <PokedexSpritePage profile={profile} />}
         {!settingsTab && activeTab === 'achievements' && (
-          <AchievementsPage profile={profile} onProfileUpdated={setProfile} />
+          <AchievementsPage profile={profile} onProfileUpdated={updateProfile} />
         )}
         {!settingsTab && activeTab === 'profile' && (
           <ProfilePage
-            health={health}
             profile={profile}
-            onGuestLogin={async () => {
-              await handleGuestLogin();
-            }}
-            onProfileUpdated={setProfile}
-            onSaveRestored={handleSaveRestored}
+            onProfileUpdated={updateProfile}
+            onRestore={session.restore}
             onOpenSettings={setSettingsTab}
             hasUnreadChangelog={unreadChangelog}
           />
         )}
       </Suspense>
     </MobileViewportShell>
+    </div>
+    </>
   );
 }

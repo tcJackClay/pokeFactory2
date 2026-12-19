@@ -26,7 +26,7 @@ import {
   getRareCandyAllowance,
   getTmOrTrMeta,
 } from '@rogue/core';
-import type { BagHealItemId, RunState, StatBlock } from '@rogue/shared';
+import type { BagHealItemId, PlayerProfile, RunState, StatBlock } from '@rogue/shared';
 import {
   ArrowUp,
   Bell,
@@ -40,6 +40,8 @@ import {
 } from 'lucide-react';
 import { GimmickIcon, ItemUsageIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
+import { ReleaseButton } from './ReleaseButton';
+import { ReleaseMember } from './ReleaseMembers';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { UniqueBadge } from './UniqueBadge';
@@ -47,6 +49,9 @@ import { TypeBadge } from './TypeBadge';
 import { NoticeBar, WfEmptyState, WfModal, WfSearchInput, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
+import { actionUi } from '../data/uiStrings';
+import { checkPartyRelease } from '../utils/releaseResult';
+import { progressUi } from '../data/uiStrings';
 import { STAT_IV_ROWS } from '../utils/pokemonStats';
 
 export type PrepTab = 'moves' | 'items' | 'heals' | 'stats';
@@ -136,9 +141,10 @@ interface PartyPrepDrawerProps {
   initialTab?: PrepTab;
   syncMode?: 'boss' | 'progress';
   bossNodeId?: string;
-  onRunUpdated: (run: RunState) => void;
+  onRunUpdated: (run: RunState, profile?: PlayerProfile) => void;
   onUseFlask?: () => Promise<{ ok: boolean; error?: string } | void> | void;
   flaskBusy?: boolean;
+  onResumeContest?: () => void;
   onClose: () => void;
 }
 
@@ -152,6 +158,7 @@ export function PartyPrepDrawer({
   onRunUpdated,
   onUseFlask,
   flaskBusy = false,
+  onResumeContest,
   onClose,
 }: PartyPrepDrawerProps) {
   const [selectedUid, setSelectedUid] = useState<string>(
@@ -165,7 +172,6 @@ export function PartyPrepDrawer({
   const [moveQuery, setMoveQuery] = useState('');
   const [moveFilter, setMoveFilter] = useState<'all' | 'relearn' | 'tm' | 'tr'>('all');
   const [itemQuery, setItemQuery] = useState('');
-  const [confirmRelease, setConfirmRelease] = useState(false);
   const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
@@ -192,7 +198,7 @@ export function PartyPrepDrawer({
   const laggingPartyCount = run.party.filter((m) => m.currentHp > 0 && m.level < syncTargetLevel).length;
   const selectedCanSync = Boolean(selectedMon && selectedMon.currentHp > 0 && selectedMon.level < syncTargetLevel);
   const canRelease = Boolean(
-    selectedMon &&
+    selectedMon && selectedMon.uid === selectedUid && !onResumeContest &&
       run.party.length > 1 &&
       run.party.some((m) => m.uid !== selectedMon.uid && m.currentHp > 0)
   );
@@ -205,35 +211,36 @@ export function PartyPrepDrawer({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monUid: selectedMon.uid }),
-      });
+      }, checkPartyRelease(run, selectedMon));
       const data = (await res.json().catch(() => ({}))) as {
         run?: RunState;
+        profile?: PlayerProfile;
         returnedItem?: string | null;
         error?: string;
       };
       if (!res.ok || !data.run) {
-        flash('err', data.error || '放生失败');
+        flash('err', data.error || '请重新读取进度，核对队伍。');
         return;
       }
       const releasedName = getSpeciesZh(selectedMon.speciesId, selectedMon.name);
-      setConfirmRelease(false);
-      onRunUpdated(data.run);
-      setSelectedUid(data.run.party[0]?.uid ?? '');
-      flash(
-        'ok',
-        data.returnedItem
-          ? `已放生 ${releasedName}，携带物已自动退回背包`
-          : `已放生 ${releasedName}`
-      );
+      const next = data.run.party[0];
+      onRunUpdated(data.run, data.profile);
+      setSelectedUid(next.uid);
+      const itemText = data.returnedItem ? '，' + getHeldItemZh(data.returnedItem) + '已退回背包' : '';
+      const sent = run.initialStarterUid === selectedMon.uid && !run.randomStarterArchivedToSafari &&
+        data.run.randomStarterArchivedToSafari;
+      setMsg({ tone: 'ok', text: '已放生原第 ' + (selectedIdx + 1) + ' 位 ' + releasedName + itemText +
+        '。现查看第 1 位 ' + getSpeciesZh(next.speciesId, next.name) + '。' +
+        (sent ? '临时搭档已送回，请在原野名录核对。' : '') });
     } catch {
-      flash('err', '网络异常，请稍后重试');
+      flash('err', '结果待核对，请重新读取进度，查看队伍和背包。');
     } finally {
       setBusy(false);
     }
   };
 
   const handleSyncLevel = async (monUid?: string) => {
-    if (busy) return;
+    if (busy || onResumeContest) return;
     setBusy(true);
     try {
       const res = await apiFetch(`/api/runs/${profileId}/sync-level`, {
@@ -555,7 +562,7 @@ export function PartyPrepDrawer({
     body: Record<string, unknown>,
     okText: string | ((data: { run?: RunState; clonedShedinja?: boolean; syncedToHub?: boolean }) => string)
   ) => {
-    if (busy) return false;
+    if (busy || (onResumeContest && path !== 'reorder-party')) return false;
     setBusy(true);
     try {
       const res = await apiFetch(`/api/runs/${profileId}/${path}`, {
@@ -565,6 +572,7 @@ export function PartyPrepDrawer({
       });
       const data = (await res.json().catch(() => ({}))) as {
         run?: RunState;
+        profile?: PlayerProfile;
         clonedShedinja?: boolean;
         syncedToHub?: boolean;
         error?: string;
@@ -573,12 +581,12 @@ export function PartyPrepDrawer({
         flash('err', data.error || '操作失败');
         return false;
       }
-      onRunUpdated(data.run);
+      onRunUpdated(data.run, path === 'evolve' ? data.profile : undefined);
       const finalOk = typeof okText === 'function' ? okText(data) : okText;
       if (finalOk) flash('ok', finalOk);
       return true;
     } catch {
-      flash('err', '网络异常，请稍后重试');
+      flash('err', path === 'evolve' ? actionUi.evolutionPending : '网络异常，请稍后重试');
       return false;
     } finally {
       setBusy(false);
@@ -734,7 +742,6 @@ export function PartyPrepDrawer({
                 type="button"
                 onClick={() => {
                   setSelectedUid(m.uid);
-                  setConfirmRelease(false);
                   setConfirmDeleteIdx(null);
                   setMsg(null);
                 }}
@@ -913,6 +920,15 @@ export function PartyPrepDrawer({
           />
         </div>
 
+        {onResumeContest && (
+          <div className="mt-2 flex items-center gap-2 text-xs" role="status">
+            <span>{progressUi.prizeGuard}</span>
+            <button type="button" className="wf-btn wf-btn-cyan shrink-0 px-2 py-2"
+              disabled={busy || flaskBusy} onClick={onResumeContest}>
+              {progressUi.continuePrize}
+            </button>
+          </div>
+        )}
         {msg && (
           <NoticeBar tone={msg.tone === 'ok' ? 'success' : 'error'} variant="inline" className="mt-2">
             {msg.text}
@@ -1314,7 +1330,7 @@ export function PartyPrepDrawer({
               {run.healingFlaskEnabled && onUseFlask && (
                 <button
                   type="button"
-                  disabled={busy || flaskBusy || flaskCharges <= 0 || !partyNeedsHeal}
+                  disabled={busy || flaskBusy || !!onResumeContest || flaskCharges <= 0 || !partyNeedsHeal}
                   onClick={async () => {
                     try {
                       const res = await onUseFlask();
@@ -1690,49 +1706,29 @@ export function PartyPrepDrawer({
                 </div>
               )}
 
-              {/* Low-frequency Release Action tucked inside Cultivate/Stats tab */}
               {canRelease && (
-                <div className="border-t border-[var(--wf-border-card)] pt-2">
-                  {!confirmRelease ? (
-                    <div className="flex items-center justify-between gap-2 text-[11px]">
-                      <span className="truncate font-bold text-[var(--wf-ink-muted)]">
-                        放生当前同伴（腾出队位）
-                      </span>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => setConfirmRelease(true)}
-                        className="wf-btn wf-btn-danger h-7 shrink-0 gap-1 !rounded-lg px-2.5 text-[10.5px]"
-                        aria-label="放生"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        <span>放生</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-bold text-[#be123c]">
-                        确认放生？{selectedMon.item ? '携带物自动回包' : '本局不可找回'}
-                      </span>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setConfirmRelease(false)}
-                          className="wf-btn wf-btn-slate h-7 !rounded-lg px-2.5 text-[11px]"
-                        >
-                          取消
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={handleReleaseMon}
-                          className="wf-btn wf-btn-danger h-7 !rounded-lg px-2.5 text-[11px]"
-                        >
-                          确认
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2 text-xs">
+                  <span className="font-bold text-[var(--wf-ink-muted)]">放生当前同伴，腾出队位</span>
+                  <ReleaseButton
+                    title="确认放生" count={1} label="放生" disabled={busy}
+                    className="wf-btn wf-btn-danger min-h-11 shrink-0 gap-1 !rounded-lg px-3"
+                    consequence="这只伙伴将离开本局队伍。放生后不可撤销。"
+                    snapshot={[profileId, run.id, run.money, run.party, run.bag.heldItems, run.bag.evoItems, run.updatedAt, run.randomStarterArchivedToSafari, selectedUid, subTab]}
+                    preview={() => (
+                      <>
+                        <ReleaseMember mon={selectedMon}
+                          place={'第 ' + (selectedIdx + 1) + ' 位' + (selectedIdx === 0 ? ' · 首发' : '')} />
+                        {selectedMon.item && <p>携带道具将退回本局背包。</p>}
+                        {run.usedRandomStarter && run.initialStarterUid === selectedMon.uid &&
+                          !run.randomStarterArchivedToSafari && (
+                          <p>这只临时搭档将送回原野，仍需收编才能存入电脑。</p>
+                        )}
+                      </>
+                    )}
+                    onConfirm={handleReleaseMon}
+                  >
+                    <Trash2 className="h-3 w-3" />放生
+                  </ReleaseButton>
                 </div>
               )}
             </div>

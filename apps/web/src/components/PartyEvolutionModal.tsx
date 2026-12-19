@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { getSpeciesZh } from '@rogue/assets/client';
 import { getItemEvolutionsForMon, getMonPendingEvoIds } from '@rogue/battle-adapter/battle';
 import { DUAL_EVO_TO_HELD_ITEM_ID, getEvoItemMeta, getMaxPartySize } from '@rogue/core';
-import type { RogueMonInstance, RunState } from '@rogue/shared';
+import type { PlayerProfile, RogueMonInstance, RunState } from '@rogue/shared';
 import { Bell, BellOff, BookOpen, Sparkles } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
@@ -10,6 +10,7 @@ import { ShinyIcon } from './ShinyIcon';
 import { NoticeBar, WfModal } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
+import { actionUi } from '../data/uiStrings';
 
 export interface ReadyEvoItemOption {
   targetSpeciesId: string;
@@ -67,7 +68,7 @@ export function getPartyReadyEvoEntries(
 interface PartyEvolutionModalProps {
   profileId: string;
   run: RunState;
-  onRunUpdated: (run: RunState) => void;
+  onRunUpdated: (run: RunState, profile?: PlayerProfile) => void;
   onJumpToMoves?: (monUid: string) => void;
   onClose: () => void;
 }
@@ -104,6 +105,7 @@ export function PartyEvolutionModal({
       });
       const data = (await res.json().catch(() => ({}))) as {
         run?: RunState;
+        profile?: PlayerProfile;
         clonedShedinja?: boolean;
         error?: string;
       };
@@ -112,7 +114,7 @@ export function PartyEvolutionModal({
         return;
       }
       battleAudio.playCaptureSuccess();
-      onRunUpdated(data.run);
+      onRunUpdated(data.run, data.profile);
       const updatedMon = data.run.party.find((m) => m.uid === mon.uid);
       const nextEvos = updatedMon ? getMonPendingEvoIds(updatedMon) : [];
       const shedinjaNote = data.clonedShedinja ? ' 附赠脱壳忍者入队！' : '';
@@ -124,7 +126,7 @@ export function PartyEvolutionModal({
             : `${oldNameZh} 进化为 ${newNameZh}！${shedinjaNote}`,
       });
     } catch {
-      setFeedback({ tone: 'err', text: '网络异常，请稍后重试' });
+      setFeedback({ tone: 'err', text: actionUi.evolutionPending });
     } finally {
       setBusyKey(null);
     }

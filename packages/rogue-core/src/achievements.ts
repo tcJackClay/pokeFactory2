@@ -113,6 +113,9 @@ function normalizeSpeciesKey(id: string): string {
 }
 
 function partyContainsInitialPartner(run: RunState, ctx?: QuestEvalContext): boolean {
+  if (run.initialStarterUid !== undefined) {
+    return !!run.initialStarterUid && run.party.filter(m => m.uid === run.initialStarterUid).length === 1;
+  }
   const starterId = run.initialStarterSpeciesId;
   if (!starterId) return run.party.length > 0;
   const targetNorm = normalizeSpeciesKey(starterId);

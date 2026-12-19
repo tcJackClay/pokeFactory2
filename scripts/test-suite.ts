@@ -4,6 +4,18 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
+import './profile-session.test.js';
+import './profile-interactions.test.js';
+import './action-commit.test.js';
+import './action-client.test.js';
+import './safari-interaction.test.js';
+import './field-release.test.js';
+import './individual-ownership.test.js';
+import './run-recovery.test.js';
+import './contest-checkpoint.test.js';
+import './battle-revive.test.js';
+import './battle-entry.test.js';
+import './battle-faints.test.js';
 import {
   COMPETITIVE_SETS,
   getAbilityDescZh,
@@ -3494,18 +3506,33 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
   });
 
   test('Doubles UX: undo restores slot 0, target metadata & ally-targeting (-1/-2) execute cleanly', () => {
+    // Seed the fixture too. The session seed only fixes the battle simulation.
+    const rng = createEncounterRng('DOUBLES-UX-MONS');
     const p1 = createRogueMon({
+      rng,
       speciesId: 'charizard',
       level: 50,
       customMoves: ['helpinghand', 'ember', 'earthquake'],
     });
     const p2 = createRogueMon({
+      rng,
       speciesId: 'snorlax',
       level: 50,
       customMoves: ['tackle', 'protect'],
     });
-    const e1 = createRogueMon({ speciesId: 'pikachu', level: 40, customMoves: ['splash'] });
-    const e2 = createRogueMon({ speciesId: 'eevee', level: 40, customMoves: ['splash'] });
+    // Keep the selected target alive through both attacks. A KO can end the battle
+    // or award catch-up levels that obscure the allied Ember damage below.
+    const e1 = createRogueMon({
+      rng,
+      speciesId: 'pikachu',
+      level: 60,
+      nature: 'Bold',
+      ability: 'Lightning Rod',
+      item: 'Eviolite',
+      fixedIv: 31,
+      customMoves: ['splash'],
+    });
+    const e2 = createRogueMon({ rng, speciesId: 'eevee', level: 40, customMoves: ['splash'] });
 
     const session = new RogueBattleSession([p1, p2], [e1, e2], {
       kind: 'TRAINER',
@@ -3548,9 +3575,11 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     );
 
     // 3. Normal offensive move targeting teammate (-2) damages ally Snorlax
+    assert.ok(afterTurn1.enemyActives[0]?.hp > 0, 'The selected target must be alive on Turn 2');
     const snorlaxHpBefore = afterTurn1.playerActives[1].hp;
     session.submitAction({ type: 'move', moveSlot: 2, targetSlot: -2 }); // Charizard Ember -> ally Snorlax
     const afterTurn2 = session.submitAction({ type: 'move', moveSlot: 1, targetSlot: 1 }); // Snorlax Tackle -> Pikachu
+    assert.ok(afterTurn2.enemyActives[0]?.hp > 0, 'A KO must not trigger catch-up healing in this fixture');
     assert.equal(afterTurn2.turn, afterTurn1.turn + 1);
     assert.ok(
       afterTurn2.playerActives[1].hp < snorlaxHpBefore,

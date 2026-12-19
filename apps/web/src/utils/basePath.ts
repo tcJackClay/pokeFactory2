@@ -1,3 +1,6 @@
+import { resolveAction } from '@rogue/shared';
+import { actions, type CheckApplied } from './actionClient';
+
 /**
  * Resolves the deployment base prefix ("" in root dev or "/rogue" in subpath deploy).
  * Self-heals via window.location.pathname if a subpath deploy is ever built with default BASE_URL="/".
@@ -52,7 +55,7 @@ function attachProfileAuthHeader(init?: RequestInit, fallbackHeaders?: HeadersIn
  * - Always resolves subpath prefix (e.g. "/api/..." -> "/rogue/api/...") before calling fetch
  * - Always attaches X-Profile-Token from localStorage for authenticated save endpoints
  */
-export function apiFetch(input: string | URL, init?: RequestInit): Promise<Response> {
+export function baseRequest(input: string | URL, init?: RequestInit): Promise<Response> {
   let target: string | URL = input;
   let needsAuth = false;
 
@@ -72,6 +75,30 @@ export function apiFetch(input: string | URL, init?: RequestInit): Promise<Respo
 
   const nextInit = needsAuth ? attachProfileAuthHeader(init) : init;
   return window.fetch(target, nextInit);
+}
+
+function routeRequest(input: string | URL, init: RequestInit | undefined, defer: boolean, checkApplied?: CheckApplied) {
+  if (init?.method?.toUpperCase() === 'POST') {
+    const path = typeof input === 'string' ? input :
+      input.origin === window.location.origin ? input.pathname : '';
+    const match = resolveAction(APP_BASE && path.startsWith(APP_BASE + '/') ? path.slice(APP_BASE.length) : path);
+    if (match) return actions.submit(baseRequest, match, init, defer, checkApplied);
+  }
+  if (typeof input === 'string' && (
+    /^\/api\/runs\//.test(input) || /^\/api\/profile\/[^/]+$/.test(input) ||
+    /^\/api\/profile\/[^/]+\/(?!export|transfer)/.test(input)
+  ) && !/^\/api\/profile\/(?:import|transfer)/.test(input)) {
+    return actions.observe(baseRequest, input, init ?? {});
+  }
+  return baseRequest(input, init);
+}
+
+export function apiFetch(input: string | URL, init?: RequestInit, checkApplied?: CheckApplied) {
+  return routeRequest(input, init, false, checkApplied);
+}
+
+export function checkpointFetch(input: string, init: RequestInit) {
+  return routeRequest(input, init, true);
 }
 
 let fetchShimInstalled = false;

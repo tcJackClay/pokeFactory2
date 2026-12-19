@@ -440,6 +440,7 @@ export interface PlayerProfile {
 
 export interface ApiHealthResponse {
   status: 'ok';
+  actionProtocol?: number;
   version: string;
   timestamp: string;
   stats: {

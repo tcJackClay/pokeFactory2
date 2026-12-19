@@ -3,7 +3,8 @@ import { getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import { countHoneyTreeMatchingSpecies } from '@rogue/battle-adapter/encounters';
 import { getHeldItemZh, getMaxPartySize } from '@rogue/core';
-import type { HoneyTreeData, RogueMonInstance, RunState } from '@rogue/shared';
+import { count, type HoneyTreeData, type RogueMonInstance, type RunState } from '@rogue/shared';
+import { validHoneyTree } from '../utils/roomValidation';
 import { Sparkles, Swords } from 'lucide-react';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
 import { ItemSprite } from './ItemSprite';
@@ -24,6 +25,9 @@ import { UniqueBadge } from './UniqueBadge';
 import { resolveBattleBiome, triggerHaptic } from './battleStageThemes';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
+import type { SaveRoomStep } from '../utils/runRecovery';
+import { progressUi } from '../data/uiStrings';
+import { useBattleEntry } from './BattleEntry';
 
 const ALL_18_TYPES = [
   'Normal',
@@ -48,6 +52,7 @@ const ALL_18_TYPES = [
 
 interface HoneyTreeViewProps {
   profileId: string;
+  saveRoomStep: SaveRoomStep;
   run: RunState;
   nodeId: string;
   honeyTree: HoneyTreeData;
@@ -55,12 +60,13 @@ interface HoneyTreeViewProps {
   busyNodeAction?: boolean;
   onRunUpdated: (run: RunState) => void;
   onOpenPrep: () => void;
-  onFinishEncounter: (result: BattleFinishPayload, wildSpeciesId?: string) => void;
+  onFinishEncounter: (result: BattleFinishPayload, wildSpeciesId?: string) => Promise<boolean>;
   onLeaveTree: () => void;
 }
 
 export function HoneyTreeView({
   profileId,
+  saveRoomStep,
   run,
   nodeId,
   honeyTree,
@@ -89,6 +95,7 @@ export function HoneyTreeView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [inBattle, setInBattle] = useState(false);
+  const battleEntry = useBattleEntry(run, `${nodeId}:${currentMon.uid}`, busyNodeAction || busy || inBattle);
   const singleCost = honeyTree.singleCost ?? 600;
   const dualCost = honeyTree.dualCost ?? 1200;
   const currentBaitCost = selectedBaitTypes.length >= 2 ? dualCost : selectedBaitTypes.length === 1 ? singleCost : 0;
@@ -128,26 +135,15 @@ export function HoneyTreeView({
     setBusy(true);
     setErrorMsg(null);
     try {
-      const res = await apiFetch(`/api/runs/${profileId}/honey-tree-bait`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          nodeId,
-          targetTypes: selectedBaitTypes,
-        }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        error?: string;
-        run?: RunState;
-        attractedMon?: RogueMonInstance;
+      const data = await saveRoomStep<{
+        run: RunState;
+        attractedMon: RogueMonInstance;
         activeBaitTypes?: string[];
         cost?: number;
-      };
-      if (!res.ok || !data.run || !data.attractedMon) {
-        setErrorMsg(data.error ?? '涂抹失败，请重试');
-        return;
-      }
+      }>('honey-tree-bait', { nodeId, targetTypes: selectedBaitTypes },
+        value => value.run.activeNodeId === nodeId && validHoneyTree(value) &&
+          (value.cost == null || count(value.cost)) &&
+          value.run.honeyTreeEncounterByNode?.[nodeId]?.mon.uid === value.attractedMon.uid);
       triggerHaptic(16);
       battleAudio.playHeal();
       onRunUpdated(data.run);
@@ -161,8 +157,8 @@ export function HoneyTreeView({
         `花费 ₽${data.cost ?? currentBaitCost} 涂抹${nextTypes.map((t) => getTypeZh(t)).join('+')}方块 → 吸引 ${data.attractedMon?.shiny ? '★' : ''}${name}`,
       ]);
       setTab('encounter');
-    } catch {
-      setErrorMsg('网络波动，精准涂抹未能提交，请重试');
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : progressUi.baitError);
     } finally {
       setBusy(false);
     }
@@ -222,7 +218,7 @@ export function HoneyTreeView({
           <div className="relative z-10 flex flex-1 flex-col items-center justify-center pb-2">
             <button
               type="button"
-              onClick={() => setInBattle(true)}
+              onClick={() => battleEntry.request(() => setInBattle(true))}
               className="group flex flex-col items-center transition-transform hover:scale-105 active:scale-95"
             >
               <PokemonSprite
@@ -362,7 +358,7 @@ export function HoneyTreeView({
                 <button
                   type="button"
                   disabled={busy || busyNodeAction}
-                  onClick={() => setInBattle(true)}
+                  onClick={() => battleEntry.request(() => setInBattle(true))}
                   className="wf-btn wf-btn-gold h-10 shrink-0 px-4 text-xs disabled:opacity-50"
                 >
                   遭遇

@@ -1,11 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ReleaseButton } from '../components/ReleaseButton';
+import { PcCleanupList, pcPosition } from '../components/ReleaseMembers';
 import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import { getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import {
   classifyPcBoxBucket,
   getPcBoxBucketCounts,
   hasHubUpgrade,
-  planPcDuplicateCleanup,
+  reviewPcCleanup,
 } from '@rogue/core';
 import {
   PC_BOX_EXOTIC_CAPACITY,
@@ -22,6 +24,7 @@ import { ShinyIcon } from '../components/ShinyIcon';
 import { UniqueBadge } from '../components/UniqueBadge';
 import { NoticeBar, WfBanner, WfSearchInput, WfSegment } from '../components/WfUi';
 import { apiFetch } from '../utils/basePath';
+import { checkPcRelease } from '../utils/releaseResult';
 import { battleAudio } from '../utils/battleAudio';
 import { getIvTotal } from '../utils/pokemonStats';
 
@@ -47,7 +50,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
-  const [confirmCleanup, setConfirmCleanup] = useState(false);
+  const noticeRef = useRef<HTMLDivElement>(null);
   const [busyCleanup, setBusyCleanup] = useState(false);
   const [cleanupNotice, setCleanupNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
 
@@ -93,53 +96,41 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
     () => storedMons.filter((m) => classifyPcBoxBucket(m) === 'legend'),
     [storedMons]
   );
-  const cleanupPlan = useMemo(
-    () =>
-      profile
-        ? planPcDuplicateCleanup({
-            safariMons: storedMons,
-            preferredStarterUid: profile.preferredStarterUid,
-            preferredStarterSpeciesId: profile.preferredStarterSpeciesId,
-            preferredDaycarePartnerUid: profile.preferredDaycarePartnerUid,
-            preferredDaycarePartnerId: profile.preferredDaycarePartnerId,
-          })
-        : { removeUids: [], removeCount: 0, refundMoney: 0 },
-    [profile, storedMons]
-  );
+  const review = useMemo(() => reviewPcCleanup(profile ?? {}), [profile]);
+  const places = useMemo(() => new Map(review.rows.map(row => [row.mon.uid, pcPosition(row)])), [review]);
+  const cleanupPlan = review.plan;
+
+  useEffect(() => {
+    if (cleanupNotice) noticeRef.current?.focus();
+  }, [cleanupNotice]);
 
   const handleBulkCleanup = async () => {
-    if (!profile || busyCleanup || cleanupPlan.removeCount === 0) return;
-    if (!confirmCleanup) {
-      setConfirmCleanup(true);
-      return;
-    }
+    if (!profile || busyCleanup || !cleanupPlan.removeCount) return;
+    const removeUids = [...cleanupPlan.removeUids].sort();
+    const actionExpected = { removeUids, refundMoney: cleanupPlan.refundMoney };
     setBusyCleanup(true);
     setCleanupNotice(null);
     try {
       const res = await apiFetch(`/api/profile/${profile.id}/pc-cleanup-duplicates`, {
         method: 'POST',
-      });
+        body: JSON.stringify({ actionExpected }),
+      }, checkPcRelease(profile, removeUids, actionExpected.refundMoney));
       const data = (await res.json()) as {
-        ok?: boolean;
-        removedCount?: number;
-        refundMoney?: number;
-        profile?: PlayerProfile;
-        error?: string;
+        removedCount: number; removedUids: string[]; refundMoney: number; profile?: PlayerProfile; error?: string;
       };
       if (!res.ok || !data.profile) {
-        setCleanupNotice({ tone: 'error', text: data.error ?? '清理失败，请重试' });
+        setCleanupNotice({ tone: 'error', text: data.error ?? '请重新读取进度，核对仓库和金币。' });
         return;
       }
       onProfileUpdated(data.profile);
       setCleanupNotice({
         tone: 'success',
-        text: `已清理 ${data.removedCount ?? 0} 只低 IV 重复非闪光个体，获得研究补贴 +₽${(data.refundMoney ?? 0).toLocaleString()}`,
+        text: '已清理 ' + data.removedCount + ' 只重复个体，研究补贴 +₽' + data.refundMoney.toLocaleString() + ' 已到账。',
       });
     } catch {
-      setCleanupNotice({ tone: 'error', text: '网络异常，清理失败，请稍后重试' });
+      setCleanupNotice({ tone: 'error', text: '结果待核对，请重新读取进度，查看仓库和金币。' });
     } finally {
       setBusyCleanup(false);
-      setConfirmCleanup(false);
     }
   };
 
@@ -231,7 +222,6 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
           onChange={(next) => {
             setBoxTab(next);
             setPage(1);
-            setConfirmCleanup(false);
           }}
           options={[
             { id: 'regular', label: '常规', badge: regularMons.length, activeTone: 'cyan' },
@@ -263,7 +253,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
           </button>
         </div>
 
-        {/* Box Capacity Counters + Safe One-Click Duplicate Cleanup */}
+        {/* Box capacity and full-inventory cleanup review */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px]">
           <div className="font-pixel-num flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-bold text-[var(--wf-ink-muted)]">
             <span className={bucketCounts.regular >= PC_BOX_REGULAR_CAPACITY ? 'text-rose-500' : ''}>
@@ -279,45 +269,31 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
               传说 {bucketCounts.legend}/{PC_BOX_LEGEND_CAPACITY}
             </span>
           </div>
-          {cleanupPlan.removeCount > 0 && (
-            <div className="flex items-center gap-1">
-              {confirmCleanup && (
-                <button
-                  type="button"
-                  disabled={busyCleanup}
-                  onClick={() => setConfirmCleanup(false)}
-                  className="wf-btn wf-btn-slate h-6 !rounded-md px-2 text-[10px]"
-                >
-                  取消
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={busyCleanup}
-                onClick={handleBulkCleanup}
-                title="仅清理非闪光低 IV 重复常规个体，自动保留闪光、搭档、双打伙伴、独特/异域、携带道具或已配招个体及每物种最高 IV"
-                className={`wf-btn h-6 !rounded-md px-2 text-[10px] ${
-                  confirmCleanup ? 'wf-btn-gold' : 'wf-btn-slate'
-                }`}
-              >
-                {busyCleanup
-                  ? '清理中...'
-                  : confirmCleanup
-                    ? `确认清理 ${cleanupPlan.removeCount} 只 (+₽${cleanupPlan.refundMoney})`
-                    : `清理重复 ×${cleanupPlan.removeCount}`}
-              </button>
-            </div>
-          )}
         </div>
-        {confirmCleanup && (
-          <NoticeBar tone="warning">
-            仅清理非闪光低 IV 重复常规/传说宠；自动保留闪光、搭档、双打伙伴、独特/异域、携带物/已配招个体及每物种最高 IV。
-          </NoticeBar>
+        {profile && cleanupPlan.removeCount > 0 && (
+          <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">
+            <p className="text-xs font-bold leading-relaxed">
+              含常规和传说仓<br />不受搜索与当前仓影响
+            </p>
+            <ReleaseButton
+              title="全仓清理重复" count={cleanupPlan.removeCount} disabled={busyCleanup}
+              className="wf-btn wf-btn-slate min-h-11 shrink-0 px-3 text-xs"
+              consequence={`全仓将放生 ${cleanupPlan.removeCount} 只，预计补贴 +₽${cleanupPlan.refundMoney.toLocaleString()}。放生后不可撤销。`}
+              snapshot={[profile.id, profile.money, profile.safariMons, profile.preferredStarterUid,
+                profile.preferredStarterSpeciesId, profile.preferredDaycarePartnerUid,
+                profile.preferredDaycarePartnerId, boxTab, sortMode, query, page, selectedUid, cleanupPlan]}
+              preview={() => <PcCleanupList rows={review.rows} />}
+              onConfirm={handleBulkCleanup}
+            >{busyCleanup ? '清理中…' : '全仓清理重复'}</ReleaseButton>
+          </div>
         )}
+        {review.ambiguous && <NoticeBar tone="warning">仓位信息有冲突，请重新读取进度后核对。</NoticeBar>}
         {cleanupNotice && (
-          <NoticeBar tone={cleanupNotice.tone} onDismiss={() => setCleanupNotice(null)}>
-            {cleanupNotice.text}
-          </NoticeBar>
+          <div ref={noticeRef} tabIndex={-1}>
+            <NoticeBar tone={cleanupNotice.tone} onDismiss={() => setCleanupNotice(null)}>
+              {cleanupNotice.text}
+            </NoticeBar>
+          </div>
         )}
       </div>
 
@@ -375,7 +351,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
             const ivTotal = getIvTotal(mon.ivs);
             const isStarter = starterRecord ? starterRecord.uid === mon.uid : preferredStarter === mon.speciesId;
             const isPartner = partnerRecord ? partnerRecord.uid === mon.uid : preferredPartner === mon.speciesId;
-            const isLegacyCard = mon.uid.startsWith('legacy-');
+            const isLegacyCard = !mon.uid || mon.uid.startsWith('legacy-') || review.ambiguous;
             return (
               <button
                 key={mon.uid}
@@ -413,6 +389,9 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                 <span className="mt-0.5 max-w-full truncate text-[11px] font-black text-[var(--wf-ink)]">
                   {mon.uniqueMeta?.titleZh || getSpeciesZh(mon.speciesId, mon.name)}
                 </span>
+                {!isLegacyCard && (
+                  <span className="mt-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">{places.get(mon.uid)}</span>
+                )}
                 <div className="mt-0.5 flex max-w-full items-center justify-center gap-1 whitespace-nowrap text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
                   {isStarter && (
                     <span className="wf-keep-white rounded bg-[#1fc3b3] px-1 text-[8px] font-black text-white">
@@ -484,6 +463,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
           profile={profile}
           monUid={selectedUid}
           showPcActions
+          onReleased={text => setCleanupNotice({ tone: 'success', text })}
           onProfileUpdated={onProfileUpdated}
           onClose={() => setSelectedUid(null)}
           onGoTown={onGoTown}

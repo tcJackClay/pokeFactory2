@@ -28,6 +28,9 @@ import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { NoticeBar } from './WfUi';
 import { withBase } from '../utils/basePath';
+import { battleEntryUi, progressUi } from '../data/uiStrings';
+import { allFainted, hasReachableNurse, hasRevive } from '../utils/battleEntry';
+import { resumeHint } from '../utils/runRecovery';
 
 export interface AdventureMapRoomMeta {
   label: string;
@@ -411,6 +414,7 @@ export function AdventurePathMap({
   };
 
   const selectedIsSelectable = selectedNode ? selectableNodeIds.includes(selectedNode.id) : false;
+  const resuming = selectedIsSelectable && selectedNode?.id === run.activeNodeId && selectedNode?.roomType !== 'PASS';
   const selectedIsVisited = selectedNode
     ? selectedNode.visited || run.completedNodeIds.includes(selectedNode.id)
     : false;
@@ -1132,11 +1136,11 @@ export function AdventurePathMap({
               {selectedIsSelectable ? (
                 <button
                   type="button"
-                  disabled={loading}
+                  disabled={loading || busyNodeAction}
                   onClick={() => onEnterNode(selectedNode)}
-                  className="wf-btn wf-btn-gold h-9 px-3.5 text-xs"
+                  className="wf-btn wf-btn-gold h-11 px-4 text-sm"
                 >
-                  {loading ? '进入中…' : selectedNode.roomType === 'PASS' ? '通过' : '进入'}
+                  {loading ? '进入中…' : resuming ? progressUi.resume : selectedNode.roomType === 'PASS' ? '通过' : '进入'}
                 </button>
               ) : (
                 <span className="rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] px-2.5 py-1.5 text-[10.5px] font-black text-[var(--wf-ink-muted)]">
@@ -1146,13 +1150,30 @@ export function AdventurePathMap({
               <button
                 type="button"
                 onClick={() => onSelectNode(null)}
-                className="wf-btn wf-btn-slate h-9 w-8 !rounded-lg p-0"
+                className="wf-btn wf-btn-slate h-11 w-11 !rounded-lg p-0"
                 aria-label="关闭预览"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
+          {selectedIsSelectable && allFainted(run.party) && (
+            <div role="status" className="mt-1.5 text-xs font-bold leading-snug text-[var(--wf-ink)]">
+              {selectedNode.roomType === 'BATTLE_SIM' ? battleEntryUi.rentalMap : (
+                <>
+                  {battleEntryUi.map}
+                  {hasRevive(run.bag.heals) && battleEntryUi.revive}
+                  {hasReachableNurse(run, selectableNodeIds) && battleEntryUi.nurse}
+                </>
+              )}
+            </div>
+          )}
+          {resuming && (
+            <div role="status" className="mt-1.5 text-xs font-bold leading-snug text-[var(--wf-ink)]">
+              <span className="mr-2 text-[var(--wf-ink-muted)]">{progressUi.at(run.stage, selectedNode.depth)}</span>
+              {resumeHint(run, selectedNode)}
+            </div>
+          )}
         </div>
       )}
     </div>

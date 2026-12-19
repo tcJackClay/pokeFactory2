@@ -902,6 +902,8 @@ export class RogueBattleSession {
     }
     this.parseShowdownLogLines(this.battle.log.slice(postInitialEnvLogIdx), true);
     this.lastParsedLogIndex = this.battle.log.length;
+    // A team carried over after a mutual KO can lose during team preview, before any turn.
+    if (this.battle.ended) this.syncAndCheckEnemyDefeats();
   }
 
   private isPlayerGimmickCharged(gimmick: BattleGimmickId): boolean {
@@ -2122,6 +2124,9 @@ export class RogueBattleSession {
           this.faintedPlayerSimsThisBattle.add(simMon);
         }
       } else {
+        // Once actually revived (item or Revival Blessing), a subsequent KO
+        // is new this battle. Keep the per-battle set intact across revivals.
+        if (simMon.hp > 0) this.preBattleFaintedSims.delete(simMon);
         // Restore true base-form HP ratio if Dynamaxed, Zygarde-Complete, or Terapagos-Terastal/Stellar! (D14)
         dst.currentHp =
           (isDynamaxed || simMon.maxhp !== trueBaseMaxHp) && simMon.maxhp > 0
@@ -2979,6 +2984,8 @@ export class RogueBattleSession {
         // Restore HP BEFORE clearing status AND explicitly wipe 'fnt' statusState so Showdown doesn't leave status='fnt'! (D2)
         const baseMaxHp = (simMon as unknown as { baseMaxhp?: number }).baseMaxhp ?? simMon.maxhp;
         simMon.fainted = false;
+        // Showdown keeps this flag after a KO. Clear it so the next faint can enter the queue.
+        simMon.faintQueued = false;
         simMon.hp = item.fullRevive ? baseMaxHp : Math.max(1, Math.floor(baseMaxHp / 2));
         simMon.status = '' as never;
         (simMon as unknown as { statusState: Record<string, unknown> }).statusState = { id: '' };
@@ -3990,6 +3997,10 @@ export class RogueBattleSession {
       expGainedTotal: this.expGainedTotal,
       moneyReward: this.moneyReward,
       faintedInBattle: this.faintedPlayerSimsThisBattle.size,
+      // sim positions change on switches. The original binding survives revival and evolution.
+      faintedPlayerUids: Array.from(this.p1SimToMon)
+        .filter(([sim]) => this.faintedPlayerSimsThisBattle.has(sim))
+        .map(([, member]) => member.uid),
     };
   }
 }

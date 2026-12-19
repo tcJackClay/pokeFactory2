@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { lazyAdventure as lazy } from './AdventureRecovery';
 import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import {
   getCampaignById,
@@ -11,11 +12,14 @@ import {
 import type { PlayerProfile, RunState, VictoryLapDifficulty } from '@rogue/shared';
 import { Crown, Flame, ShieldAlert, Sparkles } from 'lucide-react';
 import type { BattleFinishPayload } from './BattleArena';
+import { progressUi } from '../data/uiStrings';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { TrainerAvatar } from './TrainerAvatar';
 import { NoticeBar } from './WfUi';
-import { apiFetch } from '../utils/basePath';
+import { useBattleEntry } from './BattleEntry';
+import { battleEntryUi } from '../data/uiStrings';
+import type { SaveRoomStep } from '../utils/runRecovery';
 import { preloadPokemonSprites } from '../utils/spriteCache';
 
 const BattleArena = lazy(() => import('./BattleArena').then((m) => ({ default: m.BattleArena })));
@@ -28,6 +32,8 @@ const DIFF_LABEL_ZH: Record<VictoryLapDifficulty, string> = {
 
 interface VictoryLapArenaProps {
   profile: PlayerProfile;
+  saveRoomStep: SaveRoomStep;
+  onReviewProgress: () => void;
   run: RunState;
   onRunAndProfileUpdated: (run: RunState, profile?: PlayerProfile) => void;
 }
@@ -41,6 +47,8 @@ interface VictoryLapArenaProps {
 export function VictoryLapArena({
   profile,
   run,
+  saveRoomStep,
+  onReviewProgress,
   onRunAndProfileUpdated,
 }: VictoryLapArenaProps) {
   const vl = run.victoryLap;
@@ -48,19 +56,19 @@ export function VictoryLapArena({
   const [phase, setPhase] = useState<'VS_CARD' | 'BATTLE'>('VS_CARD');
   const [reporting, setReporting] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
-  const [pendingReport, setPendingReport] = useState<BattleFinishPayload | null>(null);
   const [countdownMs, setCountdownMs] = useState(2500);
 
   const matchKey = opponent ? `${opponent.matchNumber}-${opponent.championId}` : 'none';
+  const { request, needsConfirmation } = useBattleEntry(run, matchKey, reporting || phase !== 'VS_CARD', 'lap');
 
   useEffect(() => {
     if (!opponent) return;
     setPhase('VS_CARD');
     setReportError(null);
-    setPendingReport(null);
     setCountdownMs(2500);
     // Warm battle chunk & both teams during the 2.5s VS matchup card so battle starts with zero pop-in
-    void import('./BattleArena');
+    // This warm-up is optional. The lazy render handles a failed battle chunk.
+    void import('./BattleArena').catch(() => {});
     preloadPokemonSprites([
       ...run.party.map((m) => ({
         speciesId: m.speciesId,
@@ -78,7 +86,7 @@ export function VictoryLapArena({
   }, [matchKey]);
 
   useEffect(() => {
-    if (phase !== 'VS_CARD' || !opponent || reporting) return;
+    if (phase !== 'VS_CARD' || !opponent || reporting || needsConfirmation) return;
     const started = Date.now();
     const timer = window.setInterval(() => {
       const elapsed = Date.now() - started;
@@ -90,7 +98,7 @@ export function VictoryLapArena({
       }
     }, 50);
     return () => window.clearInterval(timer);
-  }, [phase, opponent, reporting, matchKey]);
+  }, [phase, opponent, reporting, matchKey, needsConfirmation]);
 
   if (!vl || !opponent) return null;
 
@@ -98,36 +106,23 @@ export function VictoryLapArena({
     if (reporting) return;
     setReporting(true);
     setReportError(null);
-    setPendingReport(payload);
     try {
       const outcome: 'WIN' | 'LOSE' | 'FLED' =
         payload.outcome === 'WIN' ? 'WIN' : payload.outcome === 'FLED' ? 'FLED' : 'LOSE';
-      const res = await apiFetch(`/api/runs/${profile.id}/victory-lap/report`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          outcome,
-          party: payload.syncedParty,
-          bag: payload.bag,
-        }),
-      });
-      if (!res.ok) {
-        const err = (await res.json().catch(() => null)) as { error?: string } | null;
-        const msg = err?.error ?? '同步战果失败，请重试';
-        setReportError(msg);
-        throw new Error(msg);
-      }
-      const data = (await res.json()) as {
-        run: RunState;
-        profile?: PlayerProfile;
-      };
-      setPendingReport(null);
+      const data = await saveRoomStep('victory-lap/report', {
+        outcome,
+        party: payload.syncedParty,
+        bag: payload.bag,
+      }, value => !!value.profile && (outcome === 'WIN'
+        ? value.run.status === 'ACTIVE' && value.run.victoryLap?.active === true &&
+          value.run.victoryLap.currentOpponent?.matchNumber === opponent.matchNumber + 1
+        : value.run.status === 'VICTORY' && !!value.run.victoryLap?.settlement));
       setReportError(null);
       onRunAndProfileUpdated(data.run, data.profile);
     } catch (err) {
       const msg = err instanceof Error && err.message ? err.message : '网络波动，同步战果失败，请重试';
       setReportError(msg);
-      throw new Error(msg);
+      return false;
     } finally {
       setReporting(false);
     }
@@ -148,11 +143,12 @@ export function VictoryLapArena({
       <div
         role="button"
         tabIndex={0}
-        onClick={() => {
-          if (!reporting) setPhase('BATTLE');
-        }}
+        onClick={() => request(() => setPhase('BATTLE'))}
         onKeyDown={(e) => {
-          if (!reporting && (e.key === 'Enter' || e.key === ' ')) setPhase('BATTLE');
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (!e.repeat) request(() => setPhase('BATTLE'));
+          }
         }}
         className="flex h-full cursor-pointer flex-col justify-between gap-3 p-3 text-[var(--wf-ink)] select-none"
       >
@@ -312,14 +308,14 @@ export function VictoryLapArena({
         {/* Auto-advance Countdown Bar (Zero extra staging buttons; tap card to skip) */}
         <div className="wf-panel overflow-hidden px-3.5 py-2.5 text-center">
           <div className="text-xs font-black text-[var(--wf-ink)]">
-            {reporting ? '正在同步战果与匹配下一位冠军…' : '即将开战 · 轻点任意处立即进入'}
+            {reporting ? '正在同步战果与匹配下一位冠军…' : needsConfirmation ? battleEntryUi.lapPrompt : '即将开战 · 轻点任意处立即进入'}
           </div>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
+          {!needsConfirmation && <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
             <div
               className="h-full rounded-full bg-gradient-to-r from-[#1fc3b3] to-[#f59e0b] transition-[width] duration-75"
               style={{ width: `${reporting ? 100 : progressPct}%` }}
             />
-          </div>
+          </div>}
         </div>
       </div>
     );
@@ -383,22 +379,22 @@ export function VictoryLapArena({
         />
       </Suspense>
 
-      {(reporting || (reportError && pendingReport)) && (
+      {(reporting || reportError) && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-[2px]">
           <div className="wf-panel flex w-full max-w-xs flex-col items-center gap-3 p-4 text-center">
             <div className="text-sm font-black text-[var(--wf-ink)]">
               {reporting ? '正在同步冠军连战战果…' : '战果同步失败'}
             </div>
             {reportError && (
-              <p className="text-xs font-bold text-rose-500">{reportError}</p>
+              <p role="alert" className="text-xs font-bold text-rose-500">{reportError}</p>
             )}
-            {!reporting && pendingReport && (
+            {!reporting && reportError && (
               <button
                 type="button"
-                onClick={() => void handleBattleFinish(pendingReport)}
-                className="wf-btn wf-btn-emerald h-10 w-full text-xs"
+                onClick={onReviewProgress}
+                className="wf-btn wf-btn-emerald min-h-11 w-full text-xs"
               >
-                重试同步战果
+                {progressUi.reload}
               </button>
             )}
           </div>

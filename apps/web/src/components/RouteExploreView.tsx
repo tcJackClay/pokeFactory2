@@ -21,6 +21,8 @@ import type {
 } from '@rogue/shared';
 import { Droplets, EyeOff, HelpCircle, Lock, ShieldAlert, Skull, Swords } from 'lucide-react';
 import { BagItemButton } from './BagItemButton';
+import { progressUi } from '../data/uiStrings';
+import { useBattleEntry } from './BattleEntry';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
 import { BattleActionIcon } from './BattleIcons';
 import { PartyMonCard } from './PartyMonCard';
@@ -84,12 +86,13 @@ interface RouteExploreViewProps {
     roamerRemainingStatus?: string;
     isRivalGatekeeper?: boolean;
     faintedInBattle?: number;
+    faintedPlayerUids?: string[];
     gimmickCharges?: import('@rogue/shared').GimmickChargeMap;
     claimedItemId?: string;
     clearedTrainerId?: string;
     claimedEventId?: string;
     progress?: RouteNodeProgress;
-  }) => Promise<{ ok: boolean; releasedMons: FallenMonRecord[]; error?: string }>;
+  }) => Promise<{ ok: boolean; releasedMons: FallenMonRecord[]; error?: string; capture?: string }>;
   onLeaveRoute: () => void;
   onOpenPrep: () => void;
   wildIvFloorBonus?: number;
@@ -275,6 +278,10 @@ export function RouteExploreView({
   const spottingTimerRef = useRef<number | null>(null);
   const [failedTrainerImgs, setFailedTrainerImgs] = useState<Record<string, boolean>>({});
   const repeatSeqRef = useRef(1);
+  const battleEntry = useBattleEntry(
+    run, JSON.stringify([nodeId, deckCursor, activeTrainerEncounter?.id, confirmGatekeeper, routeTab]),
+    busyAction || busySync || !!spottingId || !!activeBattle,
+  );
 
   useEffect(() => {
     return () => {
@@ -282,7 +289,7 @@ export function RouteExploreView({
         window.clearTimeout(spottingTimerRef.current);
       }
     };
-  }, []);
+  }, [run.id, nodeId]);
 
   useEffect(() => {
     if (!confirmGatekeeper) return;
@@ -418,7 +425,7 @@ export function RouteExploreView({
   };
 
   const handleTapBush = async () => {
-    if (busyAction || spottingId || activeTrainerEncounter) return;
+    if (busyAction || busySync || spottingId || activeTrainerEncounter) return;
 
     setBushRustle(true);
     triggerHaptic(14);
@@ -427,13 +434,15 @@ export function RouteExploreView({
     if (remainingBushCount <= 0) {
       const repeatablePool = visibleWildSpots.filter((s) => !s.isRoamer);
       if (repeatablePool.length > 0) {
-        const pickRng = createEncounterRng(`${run.seed}-${nodeId}-bush-extra-${repeatSeqRef.current}`);
-        const picked = repeatablePool[Math.floor(pickRng() * repeatablePool.length)];
-        const spawned = launchWildBattle(picked, true);
-        appendLog(
-          spawned?.shiny ? 'ok' : 'system',
-          `${spawned?.shiny ? '★ 闪光野生 ' : '野生 '}${getSpeciesZh(picked.mon.speciesId, picked.mon.name)} Lv.${picked.mon.level} 出现`
-        );
+        battleEntry.request(() => {
+          const pickRng = createEncounterRng(`${run.seed}-${nodeId}-bush-extra-${repeatSeqRef.current}`);
+          const picked = repeatablePool[Math.floor(pickRng() * repeatablePool.length)];
+          const spawned = launchWildBattle(picked, true);
+          appendLog(
+            spawned?.shiny ? 'ok' : 'system',
+            `${spawned?.shiny ? '★ 闪光野生 ' : '野生 '}${getSpeciesZh(picked.mon.speciesId, picked.mon.name)} Lv.${picked.mon.level} 出现`
+          );
+        });
       } else {
         appendLog('system', '草丛已无动静');
       }
@@ -471,11 +480,9 @@ export function RouteExploreView({
       return;
     }
 
-    setBusyAction(true);
-    try {
-      const nextCursor = cursor + 1;
-
-      if (nextEvent.kind === 'wild') {
+    const nextCursor = cursor + 1;
+    if (nextEvent.kind === 'wild') {
+      battleEntry.request(() => {
         setDeckCursor(nextCursor);
         const spot = nextEvent.spot;
         const alreadySeen = consumedSpotIds.includes(spot.id);
@@ -487,7 +494,13 @@ export function RouteExploreView({
           )} Lv.${spot.mon.level} 出现`
         );
         launchWildBattle(spot, alreadySeen);
-      } else if (nextEvent.kind === 'trainer') {
+      });
+      return;
+    }
+
+    setBusyAction(true);
+    try {
+      if (nextEvent.kind === 'trainer') {
         setDeckCursor(nextCursor);
         const spot = nextEvent.spot;
         setActiveTrainerEncounter(spot);
@@ -725,6 +738,7 @@ export function RouteExploreView({
       roamerRemainingStatus: result.enemyLeadStatus,
       isRivalGatekeeper: activeBattle.isGatekeeper,
       faintedInBattle: result.faintedInBattle,
+      faintedPlayerUids: result.faintedPlayerUids,
       gimmickCharges: result.gimmickCharges,
       clearedTrainerId: activeBattle.kind === 'TRAINER' && result.outcome === 'WIN' ? spotId : undefined,
       progress: {
@@ -758,7 +772,7 @@ export function RouteExploreView({
     } else if (result.outcome === 'CAUGHT' && result.caughtMon) {
       appendLog(
         'ok',
-        `收服 ${result.caughtMon.shiny ? '★ 闪光 ' : ''}${getSpeciesZh(result.caughtMon.speciesId, result.caughtMon.name)}`
+        `${result.caughtMon.shiny ? '★ 闪光 ' : ''}${getSpeciesZh(result.caughtMon.speciesId, result.caughtMon.name)} · ${syncRes.capture ?? progressUi.checkCapture}`
       );
     } else if (result.outcome === 'WIN') {
       appendLog(
@@ -922,7 +936,7 @@ export function RouteExploreView({
                     <button
                       type="button"
                       disabled={Boolean(spottingId)}
-                      onClick={handleEvadeActiveTrainer}
+                      onClick={() => battleEntry.request(handleEvadeActiveTrainer, true)}
                       className="flex h-8 items-center gap-1 rounded-lg border border-white/20 bg-slate-800 px-2.5 text-[11px] font-bold text-slate-200 active:bg-slate-700"
                     >
                       <EyeOff className="h-3.5 w-3.5" />
@@ -931,7 +945,7 @@ export function RouteExploreView({
                     <button
                       type="button"
                       disabled={Boolean(spottingId)}
-                      onClick={() => launchTrainerBattle(activeTrainerEncounter)}
+                      onClick={() => battleEntry.request(() => launchTrainerBattle(activeTrainerEncounter))}
                       className="h-8 rounded-lg bg-rose-500 px-3.5 text-[11px] font-black text-white active:bg-rose-400"
                     >
                       迎战
@@ -959,10 +973,10 @@ export function RouteExploreView({
                     <button
                       type="button"
                       disabled={busyAction || busySync || Boolean(spottingId)}
-                      onClick={() => {
+                      onClick={() => battleEntry.request(() => {
                         setConfirmGatekeeper(false);
                         launchTrainerBattle(gatekeeper);
-                      }}
+                      })}
                       className="h-8 rounded-lg bg-rose-500 px-3.5 text-[11px] font-black text-white active:bg-rose-400 disabled:opacity-50"
                     >
                       确认迎战
@@ -1112,7 +1126,7 @@ export function RouteExploreView({
                     key={spot.id}
                     type="button"
                     disabled={!discovered || busyAction || busySync || Boolean(spottingId) || Boolean(activeTrainerEncounter)}
-                    onClick={() => discovered && launchWildBattle(spot, true)}
+                  onClick={() => discovered && battleEntry.request(() => launchWildBattle(spot, true))}
                     title={
                       discovered
                         ? `${isUniqueSpot ? (spot.mon.uniqueMeta?.rarity === 'EXOTIC' ? '异域奇遇 · ' : '独特奇遇 · ') : ''}${getSpeciesZh(spot.mon.speciesId, spot.mon.name)} Lv.${spot.mon.level}`

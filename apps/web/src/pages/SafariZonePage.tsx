@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { getAbilityZh, getNatureZh, getSpeciesZh } from '@rogue/assets/client';
 import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import {
   getHubUpgradeById,
   getSafariMaxRoamers,
+  getSafariRoamingEntries,
   getSafariNormalPoolLimit,
   getTownDistrictById,
   hasHubUpgrade,
@@ -26,7 +27,9 @@ import { ShinyIcon } from '../components/ShinyIcon';
 import { UniqueBadge } from '../components/UniqueBadge';
 import { WfEmptyState, WfModal } from '../components/WfUi';
 import { withBase, apiFetch } from '../utils/basePath';
+import { actions } from '../utils/actionClient';
 import { battleAudio } from '../utils/battleAudio';
+import { SafariInteraction, safariFieldView, safariRatingPosition, type SafariNotice } from '../utils/safariInteraction';
 import { countBestIvs, getIvTotal } from '../utils/pokemonStats';
 
 interface SafariZonePageProps {
@@ -60,8 +63,46 @@ interface ActiveThrowAnim {
   launched?: boolean;
   phase: 'flying' | 'shaking' | 'caught' | 'missed' | 'berry';
   shakes: number;
+  shakePeriodMs?: number;
   ratingLabel?: string;
   ratingTone?: 'gold' | 'mint' | 'slate';
+}
+
+function ThrowRating({ anim }: { anim: ActiveThrowAnim }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const x = anim.launched ? anim.toX : 50;
+  const y = anim.launched ? anim.toY : 92;
+  useLayoutEffect(() => {
+    const chip = ref.current;
+    const field = chip?.parentElement;
+    if (!chip || !field) return;
+    const place = () => {
+      const { left, top } = safariRatingPosition(
+        field.clientWidth, field.clientHeight, chip.offsetWidth, chip.offsetHeight, x, y,
+      );
+      chip.style.left = left + 'px';
+      chip.style.top = top + 'px';
+    };
+    place();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', place);
+      return () => window.removeEventListener('resize', place);
+    }
+    const observer = new ResizeObserver(place);
+    observer.observe(field);
+    observer.observe(chip);
+    return () => observer.disconnect();
+  }, [x, y, anim.ratingLabel]);
+  const tone = anim.ratingTone === 'gold' ? 'bg-[#f59e0b]'
+    : anim.ratingTone === 'mint' ? 'bg-[#1fc3b3]' : 'bg-slate-800/85';
+  return (
+    <div ref={ref}
+      className={'wf-keep-white pointer-events-none absolute z-[29] w-max max-w-[calc(100%-16px)] ' +
+        'break-words rounded-full px-2 py-0.5 text-center text-[10px] font-black text-white shadow ' +
+        'transition-[left,top] duration-300 ease-out ' + tone}>
+      {anim.ratingLabel}
+    </div>
+  );
 }
 
 export function SafariZonePage({
@@ -79,33 +120,55 @@ export function SafariZonePage({
   const shadowElRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const ringElRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const spriteWrapRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  const throwIdRef = useRef(1);
+  const [interaction] = useState(() => new SafariInteraction());
+  const review = useSyncExternalStore(actions.subscribe, actions.hasReview);
   const timersRef = useRef<number[]>([]);
 
-  const scheduleTimer = (fn: () => void, ms: number) => {
-    const id = window.setTimeout(() => {
-      timersRef.current = timersRef.current.filter((t) => t !== id);
-      fn();
+  const isCurrent = (id: number) => interaction.owns(id) && !actions.hasReview();
+  const scheduleTimer = (id: number, fn: () => void, ms: number) => {
+    const timer = window.setTimeout(() => {
+      timersRef.current = timersRef.current.filter((t) => t !== timer);
+      if (isCurrent(id)) fn();
     }, ms);
-    timersRef.current.push(id);
+    timersRef.current.push(timer);
+  };
+
+  const [selectedItem, setSelectedItem] = useState<SafariShopItemKind>('safari');
+  const [busy, setBusy] = useState(false);
+  const [rosterOpen, setRosterOpen] = useState(false);
+  const [notice, setNotice] = useState<SafariNotice | null>(null);
+  const [throwAnim, setThrowAnim] = useState<ActiveThrowAnim | null>(null);
+  const [berrySpot, setBerrySpot] = useState<{ x: number; y: number; until: number } | null>(null);
+
+  // The shell remounts on a new archive revision, including same-ID imports.
+  useLayoutEffect(() => {
+    setBusy(false);
+    setThrowAnim(null);
+    setBerrySpot(null);
+    setNotice(null);
+    return () => {
+      interaction.invalidate();
+      for (const timer of timersRef.current) window.clearTimeout(timer);
+      timersRef.current = [];
+    };
+  }, [interaction, profile?.id, review]);
+
+  const beginAction = () => {
+    if (actions.hasReview()) return null;
+    const id = interaction.begin();
+    if (id !== null) {
+      setNotice(null);
+      setBusy(true);
+    }
     return id;
   };
 
-  useEffect(() => {
-    return () => {
-      for (const id of timersRef.current) window.clearTimeout(id);
-      timersRef.current = [];
-    };
-  }, []);
-
-  const [selectedItem, setSelectedItem] = useState<SafariShopItemKind>('safari');
-  const [confirmMasterUid, setConfirmMasterUid] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [rosterOpen, setRosterOpen] = useState(false);
-  const [statusLog, setStatusLog] = useState<string | null>(null);
-  const [statusTone, setStatusTone] = useState<'mint' | 'gold' | 'rose'>('mint');
-  const [throwAnim, setThrowAnim] = useState<ActiveThrowAnim | null>(null);
-  const [berrySpot, setBerrySpot] = useState<{ x: number; y: number; until: number } | null>(null);
+  const finishAction = (id: number, result: SafariNotice | null) => {
+    if (!interaction.finish(id)) return;
+    setThrowAnim(null);
+    setBusy(false);
+    setNotice(actions.hasReview() ? null : result);
+  };
 
   const hasLegendsCave = hasHubUpgrade(profile?.hubUpgrades, 'hub_safari_legends');
   const maxRoamers = getSafariMaxRoamers(profile?.hubUpgrades);
@@ -119,17 +182,7 @@ export function SafariZonePage({
   const legendPool = useMemo(() => wildPool.filter((e) => e.isLegendary), [wildPool]);
   const areaPool = activeArea === 'legends_cave' ? legendPool : grassPool;
 
-  const roamingEntries = useMemo(() => {
-    const map = new Map(areaPool.map((e) => [e.uid, e]));
-    const fledSet = new Set(overworld?.fledUids ?? []);
-    const fromSession = (overworld?.roamingUids ?? [])
-      .filter((uid) => !fledSet.has(uid))
-      .map((uid) => map.get(uid))
-      .filter((e): e is SafariWildPoolEntry => Boolean(e));
-    if (fromSession.length > 0) return fromSession;
-    // If session hasn't been initialized yet for this area, show up to maxRoamers directly
-    return areaPool.filter((e) => !fledSet.has(e.uid)).slice(0, maxRoamers);
-  }, [areaPool, overworld?.roamingUids, overworld?.fledUids, maxRoamers]);
+  const roamingEntries = useMemo(() => getSafariRoamingEntries(profile), [profile]);
 
   const bag = profile?.safariBag ?? { safari: 3, great: 0, ultra: 0, master: 0, razz: 1 };
   const calmedSet = useMemo(
@@ -138,9 +191,16 @@ export function SafariZonePage({
   );
   const alertByUid = overworld?.alertByUid ?? {};
 
+  // Do not apply a delayed free initialization over a newer field or archive.
+  const renderedProfile = useRef(profile);
+  useLayoutEffect(() => {
+    renderedProfile.current = profile;
+    return () => { renderedProfile.current = null; };
+  }, [profile]);
+
   // Ensure server session is populated when entering Safari with pool mons
   useEffect(() => {
-    if (!profile) return;
+    if (!profile || actions.hasReview()) return;
     if (areaPool.length > 0 && (overworld?.roamingUids?.length ?? 0) === 0 && (overworld?.fledUids?.length ?? 0) === 0) {
       apiFetch(`/api/profile/${profile.id}/safari/refresh-field`, {
         method: 'POST',
@@ -149,7 +209,7 @@ export function SafariZonePage({
       })
         .then((r) => (r.ok ? r.json() : null))
         .then((d: { profile?: PlayerProfile } | null) => {
-          if (d?.profile) onProfileUpdated(d.profile);
+          if (d?.profile && renderedProfile.current === profile && !actions.hasReview()) onProfileUpdated(d.profile);
         })
         .catch(() => undefined);
     }
@@ -213,15 +273,49 @@ export function SafariZonePage({
     return () => window.clearTimeout(tid);
   }, [berrySpot]);
 
-  useEffect(() => {
-    setConfirmMasterUid(null);
-  }, [selectedItem, activeArea]);
+  const view = safariFieldView({
+    area: activeArea,
+    poolSize: areaPool.length,
+    roaming: activeIdSet,
+    item: selectedItem,
+    notice,
+    busy,
+    animating: !!throwAnim,
+    review,
+  });
+
+  useLayoutEffect(() => {
+    if (view.invalidAim) setNotice(null);
+  }, [view.invalidAim]);
+
+  // Only the field and refresh control participate. Tabs and settings remain usable.
+  const fieldPress = {
+    onPointerDownCapture(e: React.PointerEvent<HTMLElement>) {
+      if (!e.isPrimary) return;
+      const target = e.target as Element;
+      const button = target.closest('button');
+      interaction.press(button ?? target, !view.blocked && !button?.disabled);
+    },
+    onPointerCancelCapture(e: React.PointerEvent<HTMLElement>) {
+      if (e.isPrimary) interaction.cancelPress();
+    },
+    onClickCapture(e: React.MouseEvent<HTMLElement>) {
+      const target = e.target as Element;
+      const fromPointer = e.detail > 0 && 'PointerEvent' in window;
+      if (view.blocked || actions.hasReview() ||
+          !interaction.acceptClick(target.closest('button') ?? target, fromPointer)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+  };
 
   // Trigger real start -> end parabolic transition on the next animation frame after mounting throwAnim
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!throwAnim || throwAnim.launched) return;
     const id = throwAnim.id;
     const raf = window.requestAnimationFrame(() => {
+      if (!isCurrent(id)) return;
       setThrowAnim((cur) => (cur?.id === id ? { ...cur, launched: true } : cur));
     });
     return () => window.cancelAnimationFrame(raf);
@@ -356,13 +450,14 @@ export function SafariZonePage({
 
   const handleRefreshArea = async (area: SafariZoneArea, paid: boolean) => {
     const p = profile ?? (await ensureProfile());
-    if (!p || busy) return;
+    if (!p || view.blocked || actions.hasReview()) return;
+    if (paid && (!canPaidRefresh || p.money < SAFARI_REFRESH_COST)) return;
     if (area === 'legends_cave' && !hasLegendsCave) {
-      setStatusTone('rose');
-      setStatusLog('请先在「城镇 → 原野区」建造「传说洞窟」升级');
+      setNotice({ kind: 'error', text: '请先在「城镇 → 原野区」建造「传说洞窟」升级' });
       return;
     }
-    setBusy(true);
+    const id = beginAction();
+    if (id === null) return;
     try {
       const res = await apiFetch(`/api/profile/${p.id}/safari/refresh-field`, {
         method: 'POST',
@@ -370,24 +465,26 @@ export function SafariZonePage({
         body: JSON.stringify({ area, paid }),
       });
       const data = (await res.json()) as { ok?: boolean; profile?: PlayerProfile; error?: string };
+      if (!isCurrent(id)) return;
       if (!res.ok || !data.profile) {
-        setStatusTone('rose');
-        setStatusLog(data.error || '刷新失败');
+        finishAction(id, { kind: 'error', text: data.error || '刷新失败' });
         return;
       }
-      battleAudio.playHeal();
       onProfileUpdated(data.profile);
-      setStatusTone('mint');
-      setStatusLog(paid ? `花费 ₽${SAFARI_REFRESH_COST} 刷新了一批原野漫游宝可梦！` : null);
-    } finally {
-      setBusy(false);
+      battleAudio.playHeal();
+      finishAction(id, paid
+        ? { kind: 'message', text: `花费 ₽${SAFARI_REFRESH_COST} 刷新了一批原野漫游宝可梦！` }
+        : null);
+    } catch {
+      finishAction(id, null);
     }
   };
 
   const handleBuyItem = async (item: SafariShopItemKind, bundle = false) => {
     const p = profile ?? (await ensureProfile());
-    if (!p || busy) return;
-    setBusy(true);
+    if (!p || view.blocked) return;
+    const id = beginAction();
+    if (id === null) return;
     try {
       const res = await apiFetch(`/api/profile/${p.id}/safari/buy-item`, {
         method: 'POST',
@@ -395,25 +492,27 @@ export function SafariZonePage({
         body: JSON.stringify({ item, bundle }),
       });
       const data = (await res.json()) as { ok?: boolean; profile?: PlayerProfile; error?: string };
+      if (!isCurrent(id)) return;
       if (!res.ok || !data.profile) {
-        setStatusTone('rose');
-        setStatusLog(data.error || '购买失败');
+        finishAction(id, { kind: 'error', text: data.error || '购买失败' });
         return;
       }
-      battleAudio.playHeal();
       onProfileUpdated(data.profile);
+      battleAudio.playHeal();
       setSelectedItem(item);
       const def = SAFARI_SHOP_CATALOG.find((s) => s.id === item);
-      setStatusTone('mint');
-      setStatusLog(`已购入 ${def?.nameZh ?? item} ×${bundle && def?.bundleQty ? def.bundleQty : 1}`);
-    } finally {
-      setBusy(false);
+      finishAction(id, {
+        kind: 'message',
+        text: `已购入 ${def?.nameZh ?? item} ×${bundle && def?.bundleQty ? def.bundleQty : 1}`,
+      });
+    } catch {
+      finishAction(id, null);
     }
   };
 
   const handleFieldClick = async (e: React.MouseEvent<HTMLDivElement>) => {
     const p = profile ?? (await ensureProfile());
-    if (!p || busy || throwAnim || roamingEntries.length === 0) return;
+    if (!p || view.blocked || actions.hasReview() || roamingEntries.length === 0) return;
 
     const rect = fieldRef.current?.getBoundingClientRect();
     if (!rect) return;
@@ -426,12 +525,12 @@ export function SafariZonePage({
         (!def?.requiresDistrictId ||
           isTownDistrictUnlocked(p.townDistricts, p.hubUpgrades, def.requiresDistrictId)) &&
         (!def?.requiresUpgradeId || hasHubUpgrade(p.hubUpgrades, def.requiresUpgradeId));
-      setStatusTone('rose');
-      setStatusLog(
-        isItemUnlocked
+      setNotice({
+        kind: 'error',
+        text: isItemUnlocked
           ? `${def?.nameZh ?? '道具'}已用完，请点下方快捷补购`
-          : `${def?.nameZh ?? '道具'}尚未解锁，请先前往城镇升级解锁`
-      );
+          : `${def?.nameZh ?? '道具'}尚未解锁，请先前往城镇升级解锁`,
+      });
       return;
     }
 
@@ -454,13 +553,12 @@ export function SafariZonePage({
 
     const now = performance.now();
     const itemDef = SAFARI_SHOP_CATALOG.find((s) => s.id === selectedItem)!;
-    const animId = throwIdRef.current++;
 
     // Razz Berry attracts nearest mon within generous pixel radius (125px)
     if (selectedItem === 'razz') {
       const attracted = closestEntry && closestDistPx <= 125 ? closestEntry : roamingEntries[0];
-      setConfirmMasterUid(null);
-      setBusy(true);
+      const animId = beginAction();
+      if (animId === null) return;
       setThrowAnim({
         id: animId,
         item: 'razz',
@@ -484,46 +582,41 @@ export function SafariZonePage({
           }),
         });
         const data = (await res.json()) as { profile?: PlayerProfile; logZh?: string; error?: string };
-        scheduleTimer(() => {
-          setThrowAnim(null);
-          setBusy(false);
-          if (data.profile) {
-            battleAudio.playHeal();
-            onProfileUpdated(data.profile);
-            setStatusTone('mint');
-            setStatusLog(data.logZh ?? '蔓莓果吸引成功！');
-          } else {
-            setBerrySpot(null);
-            setStatusTone('rose');
-            setStatusLog(data.error || '投喂失败');
-          }
+        if (!isCurrent(animId)) return;
+        if (!res.ok || !data.profile) {
+          setBerrySpot(null);
+          finishAction(animId, { kind: 'error', text: data.error || '投喂失败' });
+          return;
+        }
+        onProfileUpdated(data.profile);
+        scheduleTimer(animId, () => {
+          battleAudio.playHeal();
+          finishAction(animId, { kind: 'message', text: data.logZh ?? '蔓莓果吸引成功！' });
         }, 420);
       } catch {
+        if (!isCurrent(animId)) return;
         setBerrySpot(null);
-        setThrowAnim(null);
-        setBusy(false);
+        finishAction(animId, null);
       }
       return;
     }
 
     // Empty grass tap protection: do NOT deduct a Pokéball or Master Ball when tapping far from any Pokémon
     if (!closestEntry || !closestActor || closestDistPx > 46) {
-      setConfirmMasterUid(null);
-      setStatusTone('mint');
-      setStatusLog('请直接点选宝可梦投球（点空地不消耗精灵球）');
+      setNotice({ kind: 'message', text: '请直接点选宝可梦投球（点空地不消耗精灵球）' });
       return;
     }
 
     // Master Ball 2-tap confirmation to prevent accidental waste
-    if (selectedItem === 'master' && confirmMasterUid !== closestEntry.uid) {
-      setConfirmMasterUid(closestEntry.uid);
-      setStatusTone('gold');
-      setStatusLog(
-        `再点一次「${getSpeciesZh(closestEntry.speciesId, closestEntry.name)}」确认投掷大师球！`
-      );
+    if (selectedItem === 'master' && view.aimedUid !== closestEntry.uid) {
+      setNotice({
+        kind: 'aim',
+        area: activeArea,
+        uid: closestEntry.uid,
+        text: `再点一次「${getSpeciesZh(closestEntry.speciesId, closestEntry.name)}」确认投掷大师球！`,
+      });
       return;
     }
-    setConfirmMasterUid(null);
 
     // Ball Throw: determine accuracy from pixel hit distance + shrinking ring tightness + hop dodge
     let accuracy: 'miss' | 'nice' | 'great' | 'excellent' = 'miss';
@@ -557,7 +650,8 @@ export function SafariZonePage({
     const landX = targetUid && closestActor ? closestActor.x : tapX;
     const landY = targetUid && closestActor ? closestActor.y : tapY;
 
-    setBusy(true);
+    const animId = beginAction();
+    if (animId === null) return;
     setThrowAnim({
       id: animId,
       item: selectedItem,
@@ -581,64 +675,64 @@ export function SafariZonePage({
       const data = (await res.json()) as {
         ok?: boolean;
         result?: 'caught' | 'broke_free' | 'fled' | 'miss';
-        shakes?: number;
+        shakes: number;
+        upgradedPc?: boolean;
         logZh?: string;
         profile?: PlayerProfile;
         error?: string;
       };
 
+      if (!isCurrent(animId)) return;
       if (!res.ok || !data.profile) {
-        setThrowAnim(null);
-        setBusy(false);
-        setStatusTone('rose');
-        setStatusLog(data.error || '投球失败');
+        finishAction(animId, { kind: 'error', text: data.error || '投球失败' });
         return;
       }
 
+      // Apply the verified save once. Animation timers only own local effects.
+      onProfileUpdated(data.profile);
       if (data.result === 'miss') {
-        scheduleTimer(() => {
+        scheduleTimer(animId, () => {
           setThrowAnim((cur) => (cur?.id === animId ? { ...cur, phase: 'missed' } : cur));
         }, 280);
-        scheduleTimer(() => {
-          setThrowAnim(null);
-          setBusy(false);
-          onProfileUpdated(data.profile!);
-          setStatusTone('rose');
-          setStatusLog(data.logZh || '球滚偏了！');
+        scheduleTimer(animId, () => {
+          finishAction(animId, { kind: 'error', text: data.logZh || '球滚偏了！' });
         }, 720);
         return;
       }
 
-      // Transition flying -> shaking right on the grass
-      scheduleTimer(() => {
+      // Fit the returned shake count inside the existing result timing.
+      const shakeStart = 300;
+      const shakeEnd = data.result === 'caught' ? 1150 : 880;
+      scheduleTimer(animId, () => {
         setThrowAnim((cur) =>
-          cur?.id === animId ? { ...cur, phase: 'shaking', shakes: data.shakes ?? 1 } : cur
+          cur?.id === animId ? {
+            ...cur,
+            phase: 'shaking',
+            shakes: data.shakes,
+            shakePeriodMs: (shakeEnd - shakeStart) / Math.max(1, data.shakes),
+          } : cur
         );
-      }, 300);
+      }, shakeStart);
 
-      const shakeDuration = data.result === 'caught' ? 1150 : 880;
-      scheduleTimer(() => {
+      scheduleTimer(animId, () => {
         if (data.result === 'caught') {
           battleAudio.playCaptureSuccess();
           setThrowAnim((cur) => (cur?.id === animId ? { ...cur, phase: 'caught' } : cur));
-          scheduleTimer(() => {
-            setThrowAnim(null);
-            setBusy(false);
-            onProfileUpdated(data.profile!);
-            setStatusTone('gold');
-            setStatusLog(data.logZh || '收服成功！');
+          scheduleTimer(animId, () => {
+            finishAction(animId, {
+              kind: data.upgradedPc ? 'collected' : 'refund',
+              text: data.logZh || '收服成功！',
+            });
           }, 550);
         } else {
-          setThrowAnim(null);
-          setBusy(false);
-          onProfileUpdated(data.profile!);
-          setStatusTone(data.result === 'fled' ? 'rose' : 'mint');
-          setStatusLog(data.logZh || '挣脱了！');
+          finishAction(animId, {
+            kind: data.result === 'fled' ? 'error' : 'message',
+            text: data.logZh || '挣脱了！',
+          });
         }
-      }, shakeDuration);
+      }, shakeEnd);
     } catch {
-      setThrowAnim(null);
-      setBusy(false);
+      finishAction(animId, null);
     }
   };
 
@@ -666,7 +760,7 @@ export function SafariZonePage({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            disabled={busy}
+            disabled={view.blocked}
             onClick={() => handleRefreshArea('grass', false)}
             className={`rounded-lg px-2 py-1 text-[11px] font-black transition ${
               activeArea === 'grass'
@@ -678,7 +772,7 @@ export function SafariZonePage({
           </button>
           <button
             type="button"
-            disabled={busy}
+            disabled={view.blocked}
             onClick={() => handleRefreshArea('legends_cave', false)}
             className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-black transition ${
               !hasLegendsCave
@@ -704,7 +798,8 @@ export function SafariZonePage({
           </button>
           <button
             type="button"
-            disabled={busy || !canPaidRefresh || (profile?.money ?? 0) < SAFARI_REFRESH_COST}
+            {...fieldPress}
+            disabled={view.blocked || !canPaidRefresh || (profile?.money ?? 0) < SAFARI_REFRESH_COST}
             onClick={() => handleRefreshArea(activeArea, true)}
             title="花费 ₽300 从原野池重新刷新漫游宝可梦（进出冒险也会自动免费刷新）"
             className={`wf-btn h-7 gap-1 !rounded-lg px-2 text-[10.5px] ${
@@ -722,6 +817,7 @@ export function SafariZonePage({
       {/* 2. Top-Down Overworld Pixel Lawn / Cave Throwing Field */}
       <div
         ref={fieldRef}
+        {...fieldPress}
         onClick={handleFieldClick}
         className={`wf-panel theme-keep-dark relative flex-1 min-h-[290px] cursor-crosshair select-none overflow-hidden border-2 ${
           activeArea === 'legends_cave' ? '!border-amber-500/50' : '!border-[#1fc3b3]/60'
@@ -734,19 +830,19 @@ export function SafariZonePage({
         }}
       >
         {/* Overlay Status Toast (zero layout shift on the grass field!) */}
-        {statusLog && (
+        {view.notice && (
           <div
             onClick={(e) => e.stopPropagation()}
             className={`absolute inset-x-2.5 bottom-2.5 z-40 flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[11px] font-black shadow-lg backdrop-blur-sm ${
-              statusTone === 'gold'
+              view.notice.kind === 'aim' || view.notice.kind === 'collected' || view.notice.kind === 'refund'
                 ? 'bg-amber-950/88 text-amber-200 ring-1 ring-amber-400/50'
-                : statusTone === 'rose'
+                : view.notice.kind === 'error'
                   ? 'bg-rose-950/88 text-rose-200 ring-1 ring-rose-400/50'
                   : 'bg-slate-900/85 text-teal-200 ring-1 ring-teal-400/45'
             }`}
           >
-            <span className="min-w-0 flex-1 leading-snug">{statusLog}</span>
-            {statusTone === 'gold' && (
+            <span className="min-w-0 flex-1 leading-snug">{view.notice.text}</span>
+            {view.showPc && (
               <button
                 type="button"
                 onClick={onGoPcBox}
@@ -757,7 +853,7 @@ export function SafariZonePage({
             )}
             <button
               type="button"
-              onClick={() => setStatusLog(null)}
+              onClick={() => setNotice(null)}
               aria-label="关闭提示"
               className="shrink-0 rounded px-1 opacity-75 hover:opacity-100"
             >
@@ -929,29 +1025,21 @@ export function SafariZonePage({
         })}
 
         {/* Thrown Pokéball / Berry Parabolic & Shaking Animation */}
+        {throwAnim?.ratingLabel && <ThrowRating key={throwAnim.id} anim={throwAnim} />}
         {throwAnim && (
           <div
-            className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2 transition-[left,top,transform] duration-300 ease-out"
+            className="pointer-events-none absolute z-30 h-9 w-9 transition-[left,top,transform] duration-300 ease-out"
             style={{
               left: `${throwAnim.launched ? throwAnim.toX : 50}%`,
               top: `${throwAnim.launched ? throwAnim.toY : 92}%`,
               transform: `translate(-50%, -50%) scale(${throwAnim.launched ? 1 : 1.35})`,
             }}
           >
-            {throwAnim.ratingLabel && (
-              <div
-                className={`wf-keep-white mb-1 whitespace-nowrap rounded-full px-2 py-0.5 text-center text-[10px] font-black shadow ${
-                  throwAnim.ratingTone === 'gold'
-                    ? 'bg-[#f59e0b] text-white'
-                    : throwAnim.ratingTone === 'mint'
-                      ? 'bg-[#1fc3b3] text-white'
-                      : 'bg-slate-800/85 text-white'
-                }`}
-              >
-                {throwAnim.ratingLabel}
-              </div>
-            )}
             <div
+              style={throwAnim.phase === 'shaking' ? {
+                animationDuration: `${throwAnim.shakePeriodMs}ms`,
+                animationIterationCount: throwAnim.shakes,
+              } : undefined}
               className={`mx-auto flex h-9 w-9 items-center justify-center ${
                 throwAnim.phase === 'shaking'
                   ? 'animate-bounce'
@@ -968,7 +1056,7 @@ export function SafariZonePage({
               />
             </div>
             {throwAnim.phase === 'caught' && (
-              <div className="mt-0.5 flex items-center justify-center gap-0.5 text-[#fde047]">
+              <div className="absolute inset-x-0 top-full mt-0.5 flex items-center justify-center gap-0.5 text-[#fde047]">
                 <Sparkles className="h-4 w-4 animate-ping" />
               </div>
             )}
@@ -976,7 +1064,7 @@ export function SafariZonePage({
         )}
 
         {/* Empty Pool State */}
-        {roamingEntries.length === 0 && (
+        {view.emptyAction && (
           <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2.5 bg-black/35 px-6 text-center backdrop-blur-[1px]">
             <Compass className="h-8 w-8 text-emerald-200" />
             <div className="wf-keep-white text-sm font-black text-white drop-shadow">
@@ -991,7 +1079,7 @@ export function SafariZonePage({
                 ? '在冒险中捕捉到的宝可梦，会带着原始个体放归到这里等你收编入电脑'
                 : `原野池仍有 ${areaPool.length} 只宝可梦，可花 ₽${SAFARI_REFRESH_COST} 刷新或开始下一局冒险自动刷新`}
             </p>
-            {areaPool.length === 0 ? (
+            {view.emptyAction === 'adventure' ? (
               <button
                 type="button"
                 onClick={(e) => {
@@ -1005,7 +1093,7 @@ export function SafariZonePage({
             ) : (
               <button
                 type="button"
-                disabled={busy || (profile?.money ?? 0) < SAFARI_REFRESH_COST}
+                disabled={!canPaidRefresh || (profile?.money ?? 0) < SAFARI_REFRESH_COST}
                 onClick={(e) => {
                   e.stopPropagation();
                   void handleRefreshArea(activeArea, true);
@@ -1019,7 +1107,7 @@ export function SafariZonePage({
         )}
 
         {/* Bottom-Center Throw Origin Indicator (hidden while status toast occupies bottom strip) */}
-        {!statusLog && roamingEntries.length > 0 && (
+        {!view.notice && roamingEntries.length > 0 && (
           <div className="pointer-events-none absolute bottom-2 left-1/2 z-10 -translate-x-1/2">
             <div className="flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-black text-white">
               <ItemSprite itemKey={selectedShopDef.spriteKey} className="h-4 w-4" />
@@ -1083,7 +1171,7 @@ export function SafariZonePage({
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
-                disabled={busy || (profile?.money ?? 0) < selectedShopDef.price}
+                disabled={view.blocked || (profile?.money ?? 0) < selectedShopDef.price}
                 onClick={() => handleBuyItem(selectedShopDef.id, false)}
                 className="wf-btn wf-btn-gold h-7 !rounded-lg px-2 text-[10.5px]"
               >
@@ -1092,7 +1180,7 @@ export function SafariZonePage({
               {selectedShopDef.bundleQty && selectedShopDef.bundlePrice && (
                 <button
                   type="button"
-                  disabled={busy || (profile?.money ?? 0) < selectedShopDef.bundlePrice}
+                  disabled={view.blocked || (profile?.money ?? 0) < selectedShopDef.bundlePrice}
                   onClick={() => handleBuyItem(selectedShopDef.id, true)}
                   className="wf-btn wf-btn-emerald h-7 !rounded-lg px-2 text-[10.5px]"
                 >

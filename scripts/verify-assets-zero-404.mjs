@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const WEB_ROOT = 'D:/myw/emerald-rogue-web';
+const WEB_ROOT = fileURLToPath(new URL('../', import.meta.url));
 const PUBLIC_DIR = path.join(WEB_ROOT, 'apps/web/public');
 const trainers = JSON.parse(fs.readFileSync(path.join(WEB_ROOT, 'packages/assets/data/trainers.json'), 'utf8'));
 const spriteMap = JSON.parse(fs.readFileSync(path.join(WEB_ROOT, 'packages/assets/data/trainer_sprites.json'), 'utf8'));
@@ -82,13 +83,24 @@ for (const h of hazards) assertPublicFile(`sky-ui/hazards/${h}.png`, `hazard:${h
 
 console.log('PASS 6.3: All 8 town buildings, 18 type icons, 6 battle BGs, and 4 hazard sprites verified locally');
 
-// 4. Verify local Vite server serves /trainers/rival_nemona.png & /trainers/bug_catcher.png with HTTP 200
+// 4. Check actual bytes so a preview server's HTML fallback cannot masquerade as an image.
 async function verifyHttp() {
+  const base = new URL(process.env.ASSET_BASE_URL ?? 'http://127.0.0.1:15173/');
+  assert.ok(
+    ['http:', 'https:'].includes(base.protocol) &&
+      (['localhost', '[::1]'].includes(base.hostname) || /^127\.\d+\.\d+\.\d+$/.test(base.hostname)) &&
+      !base.username && !base.password && !base.search && !base.hash,
+    'ASSET_BASE_URL must be a loopback HTTP(S) URL without credentials, query, or fragment'
+  );
+  if (!base.pathname.endsWith('/')) base.pathname += '/';
+
   for (const rel of ['trainers/rival_nemona.png', 'trainers/bug_catcher.png', 'trainers/leader_roxanne.png']) {
-    const res = await fetch(`http://127.0.0.1:15173/${rel}`);
+    const res = await fetch(new URL(rel, base), { redirect: 'error', signal: AbortSignal.timeout(10_000) });
     assert.equal(res.status, 200, `Expected 200 for /${rel}, got ${res.status}`);
+    const expected = fs.readFileSync(path.join(PUBLIC_DIR, rel));
+    assert.ok(expected.equals(Buffer.from(await res.arrayBuffer())), `Unexpected content for /${rel}`);
   }
-  console.log('PASS 6.3-HTTP: Local Vite dev server serves local /trainers/*.png with HTTP 200');
+  console.log(`PASS 6.3-HTTP: 3 trainer images at ${base.href} returned 200 and matched local files`);
   console.log('ALL_PHASE_6_ASSET_CHECKS_PASSED');
 }
 

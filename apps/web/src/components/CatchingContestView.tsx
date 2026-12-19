@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { getSpeciesZh } from '@rogue/assets/client';
 import { getMaxPartySize } from '@rogue/core';
-import type { CatchingContestData, EnterNodeResponse, RunBag, RunState } from '@rogue/shared';
+import { contestBasis, validContest, type CatchingContestData, type ContestScore,
+  type EnterNodeResponse, type RunBag, type RunState } from '@rogue/shared';
 import { Award, Compass, Sparkles } from 'lucide-react';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
 import { PokemonSprite } from './PokemonSprite';
@@ -17,7 +18,9 @@ import { TypeBadge } from './TypeBadge';
 import { NoticeBar } from './WfUi';
 import { resolveBattleBiome } from './battleStageThemes';
 import { battleAudio } from '../utils/battleAudio';
-import { apiFetch } from '../utils/basePath';
+import { progressUi } from '../data/uiStrings';
+import { useBattleEntry } from './BattleEntry';
+import type { SaveRoomStep } from '../utils/runRecovery';
 
 const HINT_TIER_META: Record<'S' | 'A' | 'B' | 'C', { label: string; cls: string }> = {
   S: { label: 'S 夺冠热门', cls: 'bg-[#ff9421]/18 text-[#e0760c]' },
@@ -27,7 +30,7 @@ const HINT_TIER_META: Record<'S' | 'A' | 'B' | 'C', { label: string; cls: string
 };
 
 interface CatchingContestViewProps {
-  profileId: string;
+  saveRoomStep: SaveRoomStep;
   nodeId: string;
   run: RunState;
   contestData: CatchingContestData;
@@ -36,6 +39,10 @@ interface CatchingContestViewProps {
   busyNodeAction?: boolean;
   onRunUpdated?: (run: RunState) => void;
   onOpenPrep?: () => void;
+  onReviewProgress: () => void;
+  onReturnToMap: () => void;
+  checkpointVersion?: 1;
+  claimRejected?: boolean;
   onFinishContest: (payload: {
     outcome: 'CAUGHT' | 'WIN' | 'FLED' | 'EVENT_DONE' | 'LOSE';
     party: RunState['party'];
@@ -45,13 +52,16 @@ interface CatchingContestViewProps {
     contestCapturedMon?: RunState['party'][number] | null;
     wildSpeciesId?: string;
     faintedInBattle?: number;
+    faintedPlayerUids?: string[];
     gimmickCharges?: import('@rogue/shared').GimmickChargeMap;
     contestWonPrize?: boolean;
-  }) => void;
+    contestAction?: 'claim' | 'continue' | 'legacy';
+    contestRunId?: string;
+  }) => Promise<boolean>;
 }
 
 export function CatchingContestView({
-  profileId,
+  saveRoomStep,
   nodeId,
   run,
   contestData,
@@ -60,51 +70,19 @@ export function CatchingContestView({
   busyNodeAction = false,
   onRunUpdated,
   onOpenPrep,
+  onReviewProgress,
+  onReturnToMap,
+  checkpointVersion,
+  claimRejected,
   onFinishContest,
 }: CatchingContestViewProps) {
   const [selectedCandidate, setSelectedCandidate] = useState<
     CatchingContestData['candidates'][number] | null
   >(null);
   const [submitting, setSubmitting] = useState(false);
+  const battleEntry = useBattleEntry(run, nodeId, submitting || busyNodeAction || !!selectedCandidate);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [scoreSummary, setScoreSummary] = useState<{
-    monName: string;
-    score: number;
-    wonPrize: boolean;
-    rewardMoney: number;
-    prizeItemNameZh?: string;
-    payload: {
-      outcome: 'CAUGHT' | 'WIN' | 'FLED' | 'EVENT_DONE';
-      party: RunState['party'];
-      bag: RunBag;
-      moneyDelta: number;
-      caughtMon?: RunState['party'][number] | null;
-      contestCapturedMon?: RunState['party'][number] | null;
-      wildSpeciesId?: string;
-      faintedInBattle?: number;
-      gimmickCharges?: import('@rogue/shared').GimmickChargeMap;
-      contestWonPrize?: boolean;
-    };
-  } | null>(() => {
-    if (!initialSettled) return null;
-    return {
-      monName: initialSettled.outcome === 'CAUGHT' ? initialSettled.monName : '未成功收服',
-      score: initialSettled.totalScore,
-      wonPrize: initialSettled.wonPrize,
-      rewardMoney: initialSettled.rewardMoney,
-      prizeItemNameZh: initialSettled.prizeItemNameZh,
-      payload: {
-        outcome: initialSettled.outcome,
-        party: run.party,
-        bag: run.bag,
-        moneyDelta: 0,
-        caughtMon: initialSettled.caughtMon ?? null,
-        contestCapturedMon: initialSettled.caughtMon ?? null,
-        wildSpeciesId: initialSettled.speciesId,
-        contestWonPrize: initialSettled.wonPrize,
-      },
-    };
-  });
+  const [scoreSummary, setScoreSummary] = useState<ContestScore | undefined>(initialSettled);
 
   if (selectedCandidate && !scoreSummary) {
     // Contest-limited bag: strictly 3 Ultra Balls (Contest Balls) + current heals
@@ -129,17 +107,17 @@ export function CatchingContestView({
       };
 
       if (result.outcome === 'LOSE') {
-        onFinishContest({
+        return onFinishContest({
           outcome: 'LOSE',
           party: result.syncedParty,
           bag: mergedBag,
           moneyDelta: 0,
           wildSpeciesId: selectedCandidate.mon.speciesId,
           faintedInBattle: result.faintedInBattle,
+          faintedPlayerUids: result.faintedPlayerUids,
           gimmickCharges: result.gimmickCharges,
           contestWonPrize: false,
         });
-        return;
       }
 
       const normalizedOutcome: 'CAUGHT' | 'WIN' | 'FLED' =
@@ -152,49 +130,25 @@ export function CatchingContestView({
       setSubmitting(true);
       setSubmitError(null);
       try {
-        const res = await apiFetch(`/api/runs/${profileId}/catching-contest-submit`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            nodeId,
-            candidateId: selectedCandidate.id,
-            outcome: normalizedOutcome,
+        if (!result.contestBattle) throw new Error(progressUi.contestMissing);
+        const data = await saveRoomStep<{ run: RunState; settledResult: ContestScore }>(
+          'catching-contest-submit', {
+            nodeId, candidateId: selectedCandidate.id, outcome: normalizedOutcome,
             caughtMon: normalizedOutcome === 'CAUGHT' ? result.caughtMon : null,
-          }),
-        });
-        const data = (await res.json()) as {
-          ok?: boolean;
-          error?: string;
-          run?: RunState;
-          settledResult?: NonNullable<EnterNodeResponse['catchingContestSettled']>;
-        };
-        if (!res.ok || !data.settledResult) {
-          const msg = data.error ?? '评委计分同步失败，请稍后重试';
-          setSubmitError(msg);
-          throw new Error(msg);
-        }
-        if (data.run && onRunUpdated) onRunUpdated(data.run);
-        const settled = data.settledResult;
-        if (settled.wonPrize) battleAudio.playCaptureSuccess();
-        setScoreSummary({
-          monName: settled.outcome === 'CAUGHT' ? settled.monName : '未成功收服',
-          score: settled.totalScore,
-          wonPrize: settled.wonPrize,
-          rewardMoney: settled.rewardMoney,
-          prizeItemNameZh: settled.prizeItemNameZh,
-          payload: {
-            outcome: settled.outcome,
-            party: result.syncedParty,
-            bag: mergedBag,
-            moneyDelta: 0,
-            caughtMon: settled.caughtMon ?? null,
-            contestCapturedMon: settled.caughtMon ?? null,
-            wildSpeciesId: settled.speciesId,
-            faintedInBattle: result.faintedInBattle,
-            gimmickCharges: result.gimmickCharges,
-            contestWonPrize: settled.wonPrize,
-          },
-        });
+            battle: result.contestBattle,
+            expected: contestBasis(run),
+          }, value => {
+            const locked = value.run.catchingContestByNode?.[nodeId];
+            const score = value.settledResult;
+            return !!locked && !!score && value.run.activeNodeId === nodeId &&
+              validContest(locked.data, score, value.run, nodeId) && !score.awardApplied &&
+              (checkpointVersion !== 1 || score.pendingBattle?.candidateId === selectedCandidate.id) &&
+              score.outcome === normalizedOutcome && score.speciesId === selectedCandidate.mon.speciesId &&
+              JSON.stringify(score) === JSON.stringify(locked.settledResult);
+          });
+        onRunUpdated?.(data.run);
+        if (data.settledResult.wonPrize) battleAudio.playCaptureSuccess();
+        setScoreSummary(data.settledResult);
       } catch (err) {
         const msg = err instanceof Error && err.message ? err.message : '网络波动，评委计分同步失败';
         setSubmitError(msg);
@@ -237,6 +191,7 @@ export function CatchingContestView({
           expAll: run.configLab?.expAll ?? true,
         }}
         onFinish={handleContestBattleEnd}
+        onReviewProgress={onReviewProgress}
       />
     );
   }
@@ -244,6 +199,20 @@ export function CatchingContestView({
   const biome = resolveBattleBiome('CATCHING_CONTEST', 'WILD', contestData.themeType, run.stage, run.seed);
 
   if (scoreSummary) {
+    const { pendingBattle: pending, awardApplied } = scoreSummary;
+    const choice = pending?.choice;
+    const target = choice?.kind === 'replace' ? run.party.find(mon => mon.uid === choice.uid) : undefined;
+    const destination = target ? progressUi.contestReplace(getSpeciesZh(target.speciesId, target.name))
+      : choice?.kind === 'join' ? progressUi.contestJoin
+      : choice?.kind === 'safari' ? progressUi.contestSafari
+      : choice?.kind === 'restricted' ? progressUi.contestRestricted : '';
+    // Both freshly judged and restored scores use the same server-owned record.
+    const collect = () => onFinishContest({
+      outcome: scoreSummary.outcome, party: run.party, bag: run.bag, moneyDelta: 0,
+      caughtMon: scoreSummary.caughtMon ?? null, contestCapturedMon: scoreSummary.caughtMon ?? null,
+      wildSpeciesId: scoreSummary.speciesId, contestWonPrize: scoreSummary.wonPrize,
+      contestRunId: run.id, contestAction: awardApplied ? 'continue' : pending ? 'claim' : 'legacy',
+    });
     return (
       <TacticalSceneShell
         stage={
@@ -270,7 +239,7 @@ export function CatchingContestView({
                 }`}
               />
               <span className="rounded-full border border-white/25 bg-slate-950/85 px-3 py-0.5 text-xs font-black text-white shadow">
-                {scoreSummary.wonPrize ? '大赛冠军！' : '赛事结算'} · {scoreSummary.monName}
+                {scoreSummary.wonPrize ? '大赛冠军！' : '赛事结算'} · {scoreSummary.outcome === 'CAUGHT' ? scoreSummary.monName : '未成功收服'}
               </span>
             </div>
           </TacticalStageFrame>
@@ -281,13 +250,13 @@ export function CatchingContestView({
               <div className="flex items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-3 py-1.5 text-[11px] font-bold">
                 <span className="text-[var(--ui-text)]">评委终审</span>
                 <span className="font-pixel-num text-[11px] font-black text-[#14998c]">
-                  {scoreSummary.score} / {contestData.targetScore} 分
+                  {scoreSummary.totalScore} / {contestData.targetScore} 分
                 </span>
               </div>
             }
           >
             <div className={`${TACTICAL_INFO_BODY_CLASS} flex items-center px-3 text-xs font-black text-[#14998c]`}>
-              {scoreSummary.wonPrize
+              {awardApplied ? progressUi.prizeComplete : scoreSummary.wonPrize
                 ? `${scoreSummary.prizeItemNameZh ?? '精选携带物'} ×1 · +₽${scoreSummary.rewardMoney.toLocaleString()}`
                 : scoreSummary.rewardMoney > 0
                   ? `参与纪念奖 +₽${scoreSummary.rewardMoney.toLocaleString()}`
@@ -302,7 +271,7 @@ export function CatchingContestView({
                 <div>
                   <div className="text-[11px] font-bold text-[var(--wf-ink-muted)]">参赛得分</div>
                   <div className="font-pixel-num mt-0.5 text-xl font-black text-[#e0760c]">
-                    {scoreSummary.score}
+                    {scoreSummary.totalScore}
                   </div>
                 </div>
                 <div>
@@ -313,14 +282,22 @@ export function CatchingContestView({
                 </div>
               </div>
 
-              <button
-                type="button"
-                disabled={busyNodeAction || submitting}
-                onClick={() => onFinishContest(scoreSummary.payload)}
-                className="wf-btn wf-btn-emerald h-11 w-full text-sm disabled:opacity-50"
-              >
-                {busyNodeAction ? '结算中…' : '领取奖励 →'}
-              </button>
+              {!awardApplied && (
+                <p role="status" className="text-center text-xs font-bold leading-snug text-[var(--wf-ink-muted)]">
+                  {pending ? progressUi.prizePending : progressUi.prizeLegacy}
+                  {destination && <span className="block">{destination}</span>}
+                </p>
+              )}
+              {!claimRejected && <div className="flex gap-2">
+                <button type="button" disabled={busyNodeAction || submitting} onClick={onReturnToMap}
+                  className="wf-btn wf-btn-slate h-11 flex-1 text-sm">
+                  {progressUi.returnToMap}
+                </button>
+                <button type="button" disabled={busyNodeAction || submitting} onClick={collect}
+                  className="wf-btn wf-btn-emerald h-11 flex-[1.5] text-sm disabled:opacity-50">
+                  {busyNodeAction ? '结算中…' : awardApplied ? progressUi.continueRun : '领取奖励 →'}
+                </button>
+              </div>}
             </div>
           </TacticalActionConsole>
         }
@@ -363,7 +340,7 @@ export function CatchingContestView({
               <button
                 key={cand.id}
                 type="button"
-                onClick={() => setSelectedCandidate(cand)}
+                onClick={() => battleEntry.request(() => setSelectedCandidate(cand))}
                 className="flex flex-col items-center transition hover:scale-105 active:scale-95"
               >
                 <PokemonSprite
@@ -421,7 +398,7 @@ export function CatchingContestView({
                   <button
                     key={cand.id}
                     type="button"
-                    onClick={() => setSelectedCandidate(cand)}
+                    onClick={() => battleEntry.request(() => setSelectedCandidate(cand))}
                     className="flex w-full items-center justify-between gap-2.5 py-2 text-left transition active:opacity-85"
                   >
                     <div className="flex min-w-0 items-center gap-2">

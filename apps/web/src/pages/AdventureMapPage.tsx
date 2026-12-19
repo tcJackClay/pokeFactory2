@@ -1,4 +1,4 @@
-import { lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   canReachKantoOriginSpecies,
   getDexMoveLearnPreview,
@@ -85,6 +85,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { AdventurePathMap } from '../components/AdventurePathMap';
+import { AdventureRecovery, AdventureRecoveryPanel, lazyAdventure as lazy } from '../components/AdventureRecovery';
 import type { BattleFinishPayload } from '../components/BattleArena';
 import { GimmickIcon, ItemUsageIcon } from '../components/BattleIcons';
 import { resolveBattleBiome } from '../components/battleStageThemes';
@@ -101,7 +102,18 @@ import { UniqueBadge, UniqueIcon } from '../components/UniqueBadge';
 import { NoticeBar, WfBanner, WfModal, WfSearchInput, WfSegment } from '../components/WfUi';
 import type { TopBarMeta } from '../layouts/MobileViewportShell';
 import { battleAudio } from '../utils/battleAudio';
-import { apiFetch } from '../utils/basePath';
+import { apiFetch, checkpointFetch } from '../utils/basePath';
+import { actions, type RecoveredCheckpoint } from '../utils/actionClient';
+import { progressUi } from '../data/uiStrings';
+import { useBattleEntry } from '../components/BattleEntry';
+import { rentalRoster } from '../utils/battleEntry';
+import { validProfile } from '../utils/profileSession';
+import { validScout, validShop } from '../utils/roomValidation';
+import {
+  captureReceipt, CheckpointRejected, quickLeadChange, readRunCheckpoint, requestCheckpoint, validEntry, validRun,
+  validResultDetails, validQuizSession, validRentalOrder,
+  type RoomResult, type RoomStep,
+} from '../utils/runRecovery';
 
 const BattleArena = lazy(() =>
   import('../components/BattleArena').then((m) => ({ default: m.BattleArena }))
@@ -176,6 +188,7 @@ interface AdventureMapPageProps {
   profile: PlayerProfile | null;
   profileHydrated?: boolean;
   saveSyncNonce?: number;
+  restoredCheckpoint?: RecoveredCheckpoint;
   ensureProfile: () => Promise<PlayerProfile | null>;
   onProfileUpdated: (profile: PlayerProfile) => void;
   onAchievementsUnlocked: (notices: AchievementUnlockNotice[]) => void;
@@ -185,10 +198,24 @@ interface AdventureMapPageProps {
   onGoTown: () => void;
 }
 
-export function AdventureMapPage({
+export function AdventureMapPage(props: AdventureMapPageProps) {
+  return (
+    <AdventureRecovery
+      key={JSON.stringify([props.profile?.id, props.saveSyncNonce])}
+      onGoTown={props.onGoTown}
+      onTopBarStatusChange={props.onTopBarStatusChange}
+    >
+      {generation => <AdventureScreen {...props} recoveryGeneration={generation} />}
+    </AdventureRecovery>
+  );
+}
+
+function AdventureScreen({
+  recoveryGeneration,
   profile,
   profileHydrated = true,
   saveSyncNonce = 0,
+  restoredCheckpoint,
   ensureProfile,
   onProfileUpdated,
   onAchievementsUnlocked,
@@ -196,8 +223,17 @@ export function AdventureMapPage({
   launchConfig,
   onLaunchConfigChange,
   onGoTown,
-}: AdventureMapPageProps) {
+}: AdventureMapPageProps & { recoveryGeneration: number }) {
   const [run, setRun] = useState<RunState | null>(null);
+  // Party actions can change the field as well as the party. Publish the
+  // verified pair together even while the adventure tab stays mounted.
+  function updateParty(next: RunState, saved?: PlayerProfile) {
+    if (saved) {
+      if (saved.id !== profile?.id || saved.id !== next.profileId || next.id !== run?.id || actions.hasReview()) return;
+      onProfileUpdated(saved);
+    }
+    setRun(next);
+  }
   const [selectableNodeIds, setSelectableNodeIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
@@ -308,23 +344,26 @@ export function AdventureMapPage({
   const [confirmAbandon, setConfirmAbandon] = useState(false);
 
   const handleQuickSetLead = async (fromIndex: number) => {
-    if (!profile || !run || fromIndex <= 0 || busyNodeAction) return;
+    const signal = checkpointOwner.current?.signal;
+    if (!profile || !run || !signal || signal.aborted || loading || enteringNodeRef.current ||
+        busyNodeAction || savingRef.current || fromIndex <= 0) return;
     const mon = run.party[fromIndex];
     if (!mon || mon.currentHp <= 0) return;
+
+    const change = quickLeadChange(run, fromIndex, activeNodeData?.node.id);
     setBusyNodeAction(true);
+    setLaunchError(null);
     try {
-      const res = await apiFetch(`/api/runs/${profile.id}/reorder-party`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fromIndex, toIndex: 0 }),
-      });
-      const data = (await res.json()) as { run?: RunState };
-      if (res.ok && data.run) {
-        battleAudio.playHeal();
-        setRun(data.run);
-      }
+      const data = await saveRoomStep('reorder-party', change.request, change.accept);
+      if (signal.aborted) return;
+      setRun(data.run);
+      battleAudio.playHeal();
+    } catch (error) {
+      // Uncertain writes already require review in saveRoomStep. A stale
+      // position is a definite rejection, and also needs a fresh map.
+      if (!signal.aborted && error instanceof CheckpointRejected) setRunLoadError(error.message);
     } finally {
-      setBusyNodeAction(false);
+      if (!signal.aborted) setBusyNodeAction(false);
     }
   };
   const [daycareTargetUid, setDaycareTargetUid] = useState<string>('');
@@ -338,8 +377,21 @@ export function AdventureMapPage({
   const [confirmFullSwap, setConfirmFullSwap] = useState(false);
   const [runHydrating, setRunHydrating] = useState<boolean>(Boolean(profile));
   const [runLoadError, setRunLoadError] = useState<string | null>(null);
-  const [runReloadTick, setRunReloadTick] = useState(0);
+  const [runReloadTick, setRunReloadTick] = useState(recoveryGeneration);
   const enteringNodeRef = useRef(false);
+  const checkpointOwner = useRef<AbortController | null>(null);
+  const savingRef = useRef(false);
+  const [reviewNeeded, setReviewNeeded] = useState(false);
+  const [prizeGuard, setPrizeGuard] = useState(false);
+  const reviewProgress = () => setRunReloadTick(tick => tick + 1);
+  const isRentalBattleSim = activeNodeData?.node.roomType === 'BATTLE_SIM';
+  const rentalList = rentalRoster(battleSimRentalOrder, activeNodeData?.encounter?.rentalParty);
+  const battleEntry = useBattleEntry(
+    run,
+    JSON.stringify([activeNodeData?.node.id, selectedNode?.id, battleSimWager, battleSimTargetMonUid]),
+    loading || busyNodeAction || prepDrawerOpen || runHydrating || !!runLoadError || reviewNeeded || encounterConfirmed,
+    isRentalBattleSim ? 'rental' : 'battle', isRentalBattleSim ? rentalList : run?.party,
+  );
 
   const progressSyncTarget = run ? getProgressSyncTargetLevel(run) : 5;
   const laggingProgressCount = run
@@ -457,46 +509,115 @@ export function AdventureMapPage({
     }
   };
 
-  // Load existing cloud run on profile change (keep loading skeleton until resolved so F5 never flashes Departure Gate!)
+  // A tab switch keeps this owner alive. A new binding or a deliberate re-read
+  // cancels every response belonging to the previous adventure screen.
   useEffect(() => {
+    const owner = new AbortController();
+    const { signal } = owner;
+    checkpointOwner.current = owner;
     setRun(null);
     setSelectableNodeIds([]);
     setActiveNodeData(null);
+    setEncounterConfirmed(false);
+    setBattleSimRentalOrder([]);
+    setBattleSimTargetMonUid('');
+    setReststopRandomanBusy(false);
+    setGameshowSubmitting(false);
+    setGameshowSession(null);
     setSelectedNode(null);
     closePrep();
     setEmbarkStep(null);
     setRunLoadError(null);
-    if (!profile) {
-      setRunHydrating(false);
-      return;
-    }
-    let cancelled = false;
-    setRunHydrating(true);
-    apiFetch(`/api/runs/current/${profile.id}`)
-      .then(async (r) => {
-        if (!r.ok) {
-          throw new Error(`云端存档同步失败（HTTP ${r.status}）`);
+    setReviewNeeded(false);
+    setPrizeGuard(false);
+    setLaunchError(null);
+    setSyncNotice(null);
+    setBusyNodeAction(false);
+    setConfirmAbandon(false);
+    setEvoModalOpen(false);
+    setLoading(false);
+    enteringNodeRef.current = false;
+    savingRef.current = false;
+    setRunHydrating(!!profile);
+    const load = async (id: string) => {
+      try {
+        if (restoredCheckpoint && !runReloadTick) {
+          setRun(restoredCheckpoint.run);
+          setSelectableNodeIds(restoredCheckpoint.selectableNodeIds);
+          setSelectedNode(restoredCheckpoint.resume);
+          return;
         }
-        return r.json();
-      })
-      .then((data) => {
-        if (!cancelled && data?.run) {
-          setRun(data.run as RunState);
-          setSelectableNodeIds((data.selectableNodeIds as string[]) ?? []);
+        // On first mount App just verified the profile. After an interruption
+        // recheck both records, including rewards outside this adventure.
+        const encoded = encodeURIComponent(id);
+        let profileReply: { profile?: PlayerProfile } | undefined;
+        if (runReloadTick > 0) {
+          const bound = await ensureProfile();
+          if (signal.aborted) return;
+          if (bound?.id !== id) throw new Error(progressUi.invalid);
+          profileReply = await requestCheckpoint(apiFetch, `/api/profile/${encoded}`, signal);
+          if (signal.aborted) return;
+          if (!validProfile(profileReply?.profile) || profileReply.profile.id !== id) throw new Error(progressUi.invalid);
         }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setRunLoadError(err instanceof Error ? err.message : '网络异常，无法读取进行中的冒险存档');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setRunHydrating(false);
-      });
-    return () => {
-      cancelled = true;
+        const response = await requestCheckpoint(apiFetch, `/api/runs/current/${encoded}`, signal);
+        if (signal.aborted) return;
+        const checkpoint = readRunCheckpoint(response, id);
+        actions.current(id, checkpoint.run, response, profileReply);
+        if (profileReply?.profile) onProfileUpdated(profileReply.profile);
+        setRun(checkpoint.run);
+        setSelectableNodeIds(checkpoint.selectableNodeIds);
+        setSelectedNode(checkpoint.resume);
+      } catch (error) {
+        if (signal.aborted) return;
+        const message = error instanceof Error ? error.message : '';
+        setRunLoadError(message === progressUi.invalid || message === progressUi.timeout
+          ? message : progressUi.readFailed);
+      } finally {
+        if (!signal.aborted) setRunHydrating(false);
+      }
     };
+    if (profile) void load(profile.id);
+    return () => owner.abort();
   }, [profile?.id, saveSyncNonce, runReloadTick]);
+
+  const requireReview = () => {
+    actions.requireReview();
+    checkpointOwner.current?.abort();
+    setReviewNeeded(true);
+  };
+
+  const handleWriteFailure = (error: unknown) => {
+    if (error instanceof CheckpointRejected) {
+      setLaunchError(error.message);
+      return error.message;
+    }
+    requireReview();
+    return progressUi.uncertain;
+  };
+
+  const saveRoomStep = async <T extends RoomResult>(
+    action: RoomStep, body: unknown, accept?: (value: T) => boolean,
+  ): Promise<T> => {
+    const signal = checkpointOwner.current?.signal;
+    if (!profile || !run || !signal || signal.aborted || savingRef.current) {
+      throw new CheckpointRejected(progressUi.rejected);
+    }
+    savingRef.current = true;
+    try {
+      const data = await requestCheckpoint<T>(checkpointFetch, `/api/runs/${profile.id}/${action}`, signal, body);
+      signal.throwIfAborted();
+      if (!validRun(data.run, profile.id, run.id) ||
+          (data.profile && (!validProfile(data.profile) || data.profile.id !== profile.id || !validResultDetails({ ...data, profile: data.profile }))) ||
+          (accept && !accept(data))) throw new Error(progressUi.invalid);
+      actions.acceptCheckpoint(data);
+      return data;
+    } catch (error) {
+      if (!signal.aborted && !(error instanceof CheckpointRejected)) requireReview();
+      throw error;
+    } finally {
+      if (!signal.aborted) savingRef.current = false;
+    }
+  };
 
   const starterPool = useMemo(() => {
     const shinySet = new Set(profile?.shinySafariSpeciesIds ?? []);
@@ -704,11 +825,13 @@ export function AdventureMapPage({
       return;
     }
 
+    const signal = checkpointOwner.current?.signal;
+    if (!signal || signal.aborted || loading) return;
     setLoading(true);
     setLaunchError(null);
     try {
       const activeProfile = profile ?? (await ensureProfile());
-      if (!activeProfile) return;
+      if (!activeProfile || signal.aborted) return;
 
       const allowSecond = !randomOpt && launchConfig.battleFormat === 'DOUBLES';
       const ownedPartnerEntry = allowSecond
@@ -724,55 +847,51 @@ export function AdventureMapPage({
             : undefined)
         : undefined;
 
-      const res = await apiFetch('/api/runs/start', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          profileId: activeProfile.id,
-          starterSpeciesId: resolvedStarterId,
-          starterUid: !randomOpt ? (ownedStarterEntry?.uid ?? activeProfile.preferredStarterUid) : undefined,
-          daycarePartnerSpeciesId: ownedPartnerEntry?.id,
-          daycarePartnerUid: ownedPartnerEntry?.uid,
-          isTemporaryRandomStarter: Boolean(randomOpt),
-          randomStarterShiny: randomOpt?.choice.shiny,
-          unchosenRandomStarterIds: randomOpt?.unchosenIds,
-          difficulty: launchConfig.difficulty,
-          battleFormat: launchConfig.battleFormat,
-          pokedexVariant: launchConfig.pokedexVariant,
-          configLab: {
-            expAll: true,
-            overLevel: launchConfig.overLevel,
-            evGain: launchConfig.evGain ?? true,
-            releaseOnFaint: launchConfig.releaseOnFaint,
-            bagWipe: Boolean(launchConfig.bagWipe),
-          },
-          campaignId: launchConfig.campaignId,
-          activeCharms: [],
-          activeCurses: [],
-          enabledGimmicks: launchConfig.enabledGimmicks ?? [],
-          enemyGimmicksEnabled: Boolean(launchConfig.enemyGimmicksEnabled),
-          seed: launchConfig.seed.trim() || undefined,
-        }),
+      const data = await requestCheckpoint<RoomResult & { selectableNodeIds: string[] }>(checkpointFetch, '/api/runs/start', signal, {
+        profileId: activeProfile.id,
+        starterSpeciesId: resolvedStarterId,
+        starterUid: !randomOpt ? (ownedStarterEntry?.uid ?? activeProfile.preferredStarterUid) : undefined,
+        daycarePartnerSpeciesId: ownedPartnerEntry?.id,
+        daycarePartnerUid: ownedPartnerEntry?.uid,
+        isTemporaryRandomStarter: Boolean(randomOpt),
+        randomStarterShiny: randomOpt?.choice.shiny,
+        unchosenRandomStarterIds: randomOpt?.unchosenIds,
+        difficulty: launchConfig.difficulty,
+        battleFormat: launchConfig.battleFormat,
+        pokedexVariant: launchConfig.pokedexVariant,
+        configLab: {
+          expAll: true,
+          overLevel: launchConfig.overLevel,
+          evGain: launchConfig.evGain ?? true,
+          releaseOnFaint: launchConfig.releaseOnFaint,
+          bagWipe: Boolean(launchConfig.bagWipe),
+        },
+        campaignId: launchConfig.campaignId,
+        activeCharms: [],
+        activeCurses: [],
+        enabledGimmicks: launchConfig.enabledGimmicks ?? [],
+        enemyGimmicksEnabled: Boolean(launchConfig.enemyGimmicksEnabled),
+        seed: launchConfig.seed.trim() || undefined,
       });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          run: RunState;
-          profile?: PlayerProfile;
-          selectableNodeIds: string[];
-        };
-        setRun(data.run);
-        if (data.profile) onProfileUpdated(data.profile);
-        setSelectableNodeIds(data.selectableNodeIds);
-        setSelectedNode(null);
-        setActiveNodeData(null);
-        setEmbarkStep(null);
-      } else {
-        const err = (await res.json().catch(() => null)) as { error?: string } | null;
-        setLaunchError(err?.error ?? '出发失败，请检查搭档配置');
-        setEmbarkStep(null);
+      if (signal.aborted) return;
+      const checkpoint = readRunCheckpoint(data, activeProfile.id);
+      if (checkpoint.run?.status !== 'ACTIVE' || checkpoint.run.victoryLap?.active ||
+          (data.profile !== undefined && (!validProfile(data.profile) || data.profile.id !== activeProfile.id))) {
+        throw new Error(progressUi.invalid);
       }
+      actions.acceptCheckpoint(data);
+      setRun(checkpoint.run);
+      if (data.profile) onProfileUpdated(data.profile);
+      setSelectableNodeIds(checkpoint.selectableNodeIds);
+      setSelectedNode(checkpoint.resume);
+      setActiveNodeData(null);
+      setEmbarkStep(null);
+    } catch (error) {
+      if (signal.aborted) return;
+      setEmbarkStep(null);
+      handleWriteFailure(error);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   };
 
@@ -817,159 +936,154 @@ export function AdventureMapPage({
   };
 
   const handleAbandonRun = async () => {
-    if (!profile || busyNodeAction) return;
+    const signal = checkpointOwner.current?.signal;
+    if (!profile || !signal || signal.aborted || busyNodeAction || savingRef.current || loading) return false;
+    savingRef.current = true;
     setBusyNodeAction(true);
     try {
-      const res = await apiFetch(`/api/runs/${profile.id}/abandon`, { method: 'POST' });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        setLaunchError((data as { error?: string } | null)?.error ?? '放弃冒险失败，请重试');
-        return;
-      }
-      if (data?.profile) {
-        onProfileUpdated(data.profile);
-      }
+      const data = await requestCheckpoint<{ ok?: boolean; profile?: PlayerProfile }>(
+        checkpointFetch, `/api/runs/${profile.id}/abandon`, signal, {},
+      );
+      if (signal.aborted) return false;
+      if (!data.ok || !validProfile(data.profile) || data.profile.id !== profile.id) throw new Error(progressUi.invalid);
+      actions.acceptCheckpoint(data);
+      onProfileUpdated(data.profile);
       setRun(null);
       setSelectableNodeIds([]);
       setSelectedNode(null);
       setActiveNodeData(null);
       setLaunchError(null);
+      return true;
+    } catch (error) {
+      if (!signal.aborted) handleWriteFailure(error);
+      return false;
     } finally {
-      setBusyNodeAction(false);
+      if (!signal.aborted) {
+        savingRef.current = false;
+        setBusyNodeAction(false);
+      }
     }
   };
 
   const handleStartVictoryLap = async () => {
-    if (!profile) return;
+    if (!profile || loading || busyNodeAction) return;
     setLoading(true);
     try {
-      const res = await apiFetch(`/api/runs/${profile.id}/victory-lap`, { method: 'POST' });
-      if (res.ok) {
-        const data = (await res.json()) as { run: RunState; selectableNodeIds: string[] };
-        battleAudio.playCaptureSuccess();
-        setRun(data.run);
-        setSelectableNodeIds(data.selectableNodeIds);
-        setSelectedNode(null);
-        setActiveNodeData(null);
-      }
+      const data = await saveRoomStep('victory-lap', {}, value => !!value.run.victoryLap?.active);
+      battleAudio.playCaptureSuccess();
+      setRun(data.run);
+      setSelectableNodeIds([]);
+      setSelectedNode(null);
+      setActiveNodeData(null);
+      setLaunchError(null);
+    } catch (error) {
+      if (error instanceof CheckpointRejected) setLaunchError(error.message);
     } finally {
       setLoading(false);
     }
   };
 
   const handleEnterNode = async (node: AdventureNode) => {
-    if (!profile || !run || enteringNodeRef.current || loading) return;
+    const signal = checkpointOwner.current?.signal;
+    if (!profile || !run || !signal || signal.aborted || enteringNodeRef.current || loading ||
+        busyNodeAction || !selectableNodeIds.includes(node.id)) return;
     enteringNodeRef.current = true;
     setLoading(true);
     try {
-      const res = await apiFetch(`/api/runs/${profile.id}/enter-node`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nodeId: node.id }),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as EnterNodeResponse;
-        if (data.updatedRun) {
-          setRun(data.updatedRun);
-        }
-        // Safe PASS shortcut node completes immediately on the map without opening a sub-view
-        if (data.passCompleted) {
-          if (data.selectableNodeIds) {
-            setSelectableNodeIds(data.selectableNodeIds);
-          }
-          setSelectedNode(null);
-          return;
-        }
-        setActiveNodeData(data);
-        setSelectedNode(null);
-        setEncounterConfirmed(false);
-        setBattleSimWager('held_item');
-        setBattleSimTargetMonUid(
-          run.party.find((m) => m.currentHp > 0)?.uid ?? run.party[0]?.uid ?? ''
-        );
-        setBattleSimRentalOrder(data.encounter?.rentalParty ? [...data.encounter.rentalParty] : []);
-        setPendingLabAdopt(null);
-        setShrineDropOpen(false);
-        setReststopRandomanOpen(false);
-        setConfirmFullSwap(false);
-        setShopToast(null);
-        setGameshowSession(data.gameshowSession ?? null);
-        setLaunchError(null);
-      } else {
-        const err = (await res.json().catch(() => null)) as { error?: string } | null;
-        setLaunchError(err?.error ?? '进入节点失败，请重试');
+      const data = await requestCheckpoint<EnterNodeResponse>(
+        checkpointFetch, `/api/runs/${profile.id}/enter-node`, signal, { nodeId: node.id },
+      );
+      if (signal.aborted) return;
+      if (!validEntry(data, run, node)) {
+        throw new Error(progressUi.invalid);
       }
+      actions.acceptCheckpoint(data);
+      setLaunchError(null);
+      setSelectedNode(null);
+      if (data.updatedRun) setRun(data.updatedRun);
+      if (data.passCompleted) {
+        setSelectableNodeIds(data.selectableNodeIds!);
+        return;
+      }
+      setActiveNodeData(data);
+      setEncounterConfirmed(false);
+      setBattleSimWager('held_item');
+      setBattleSimTargetMonUid(run.party.find(m => m.currentHp > 0)?.uid ?? run.party[0]?.uid ?? '');
+      setBattleSimRentalOrder(data.encounter?.rentalParty ? [...data.encounter.rentalParty] : []);
+      setPendingLabAdopt(null);
+      setShrineDropOpen(false);
+      setReststopRandomanOpen(false);
+      setConfirmFullSwap(false);
+      setShopToast(null);
+      setGameshowSession(data.gameshowSession ?? null);
+    } catch (error) {
+      if (!signal.aborted) handleWriteFailure(error);
     } finally {
-      enteringNodeRef.current = false;
-      setLoading(false);
+      if (!signal.aborted) {
+        enteringNodeRef.current = false;
+        setLoading(false);
+      }
     }
   };
 
-  const submitNodeCompletion = async (payload: {
-    nodeId: string;
-    outcome: 'WIN' | 'LOSE' | 'CAUGHT' | 'FLED' | 'EVENT_DONE';
-    party: RunState['party'];
-    bag: RunState['bag'];
-    moneyDelta: number;
-    caughtMon?: RunState['party'][number] | null;
-    wildSpeciesId?: string;
-    faintedInBattle?: number;
-    gimmickCharges?: import('@rogue/shared').GimmickChargeMap;
-    grantCharmId?: string;
-    grantCurseId?: string;
-    battleSimWager?: 'money' | 'held_item' | 'iv_boost';
-    battleSimTargetMonUid?: string;
-    contestWonPrize?: boolean;
-    contestCapturedMon?: RunState['party'][number] | null;
-    shrineDropMonUid?: string;
-    labAdoptedMon?: RunState['party'][number] | null;
-    labOfferIndex?: number;
-    labTakeSupply?: boolean;
-    labReplaceMonUid?: string;
-    labFallenSpeciesId?: string;
-  }) => {
-    if (!profile || busyNodeAction) return;
+  const submitNodeCompletion = async (
+    payload: import('@rogue/shared').CompleteNodeRequest,
+    forwardRejection = false,
+  ) => {
+    const signal = checkpointOwner.current?.signal;
+    if (!profile || !run || !signal || signal.aborted || busyNodeAction || savingRef.current) return false;
+    savingRef.current = true;
     setBusyNodeAction(true);
+    setLaunchError(null);
     try {
-      const res = await apiFetch(`/api/runs/${profile.id}/complete-node`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          run: RunState;
-          profile: PlayerProfile;
-          selectableNodeIds: string[];
-          newlyUnlocked: AchievementUnlockNotice[];
-          releasedMons?: FallenMonRecord[];
-          battleSimSummaryZh?: string;
-        };
-        setRun(data.run);
-        setSelectableNodeIds(data.selectableNodeIds);
-        setActiveNodeData(null);
-        setPendingLabAdopt(null);
-        setShrineDropOpen(false);
-        setGameshowSession(null);
-        setEncounterConfirmed(false);
-        setLaunchError(null);
-        if (data.battleSimSummaryZh) {
-          setBattleSimToast(data.battleSimSummaryZh);
-        }
-        if (data.releasedMons && data.releasedMons.length > 0) {
-          setFallenNotice(data.releasedMons);
-        }
-        onProfileUpdated(data.profile);
-        if (data.newlyUnlocked?.length > 0) {
-          onAchievementsUnlocked(data.newlyUnlocked);
-        }
-      } else {
-        const err = (await res.json().catch(() => null)) as { error?: string } | null;
-        setLaunchError(err?.error ?? '结算节点失败，请重试');
-        throw new Error(err?.error ?? '结算节点失败');
+      const data = await requestCheckpoint<{
+        run: RunState;
+        extraLifeTriggered?: boolean;
+        profile: PlayerProfile;
+        selectableNodeIds: string[];
+        newlyUnlocked: AchievementUnlockNotice[];
+        releasedMons?: FallenMonRecord[];
+        battleSimSummaryZh?: string;
+      }>(checkpointFetch, `/api/runs/${profile.id}/complete-node`, signal, payload);
+      if (signal.aborted) return false;
+      const checkpoint = readRunCheckpoint(data, profile.id);
+      if (checkpoint.run?.id !== run.id || !validProfile(data.profile) || data.profile.id !== profile.id ||
+          !validResultDetails(data) || (data.run.status === 'ACTIVE' &&
+            (data.extraLifeTriggered ? data.run.activeNodeId !== payload.nodeId :
+              data.run.stage === run.stage && !data.run.completedNodeIds.includes(payload.nodeId)))) {
+        throw new Error(progressUi.invalid);
       }
+      actions.acceptCheckpoint(data);
+      setRun(data.run);
+      setSelectableNodeIds(checkpoint.selectableNodeIds);
+      setSelectedNode(checkpoint.resume);
+      setActiveNodeData(null);
+      setPendingLabAdopt(null);
+      setShrineDropOpen(false);
+      setGameshowSession(null);
+      setEncounterConfirmed(false);
+      setLaunchError(null);
+      if (data.battleSimSummaryZh) setBattleSimToast(data.battleSimSummaryZh);
+      if (data.releasedMons?.length) setFallenNotice(data.releasedMons);
+      if (payload.outcome === 'CAUGHT' && payload.caughtMon) {
+        const mon = payload.caughtMon;
+        const message = getSpeciesZh(mon.speciesId, mon.name) + ' · ' +
+          captureReceipt(mon, profile, data.profile, data.run);
+        setSyncNotice(message);
+        window.setTimeout(() => setSyncNotice(current => current === message ? null : current), 4200);
+      }
+      onProfileUpdated(data.profile);
+      if (data.newlyUnlocked?.length) onAchievementsUnlocked(data.newlyUnlocked);
+      return true;
+    } catch (error) {
+      if (forwardRejection && !signal.aborted && error instanceof CheckpointRejected) throw error;
+      if (!signal.aborted) handleWriteFailure(error);
+      return false;
     } finally {
-      setBusyNodeAction(false);
+      if (!signal.aborted) {
+        savingRef.current = false;
+        setBusyNodeAction(false);
+      }
     }
   };
 
@@ -985,50 +1099,45 @@ export function AdventureMapPage({
     roamerRemainingStatus?: string;
     isRivalGatekeeper?: boolean;
     faintedInBattle?: number;
+    faintedPlayerUids?: string[];
     gimmickCharges?: import('@rogue/shared').GimmickChargeMap;
     claimedItemId?: string;
     clearedTrainerId?: string;
     claimedEventId?: string;
     progress?: import('@rogue/shared').RouteNodeProgress;
-  }): Promise<{ ok: boolean; releasedMons: FallenMonRecord[]; error?: string }> => {
-    if (!profile || !activeNodeData) {
-      return { ok: false, releasedMons: [], error: '当前状态异常，请刷新页面' };
+  }): Promise<{ ok: boolean; releasedMons: FallenMonRecord[]; error?: string; capture?: string }> => {
+    const signal = checkpointOwner.current?.signal;
+    if (!profile || !run || !activeNodeData || !signal || signal.aborted || savingRef.current) {
+      return { ok: false, releasedMons: [], error: progressUi.rejected };
     }
+    savingRef.current = true;
     try {
-      const res = await apiFetch(`/api/runs/${profile.id}/sync-route-step`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          nodeId: activeNodeData.node.id,
-          ...payload,
-        }),
-      });
-      if (!res.ok) {
-        const err = (await res.json().catch(() => null)) as { error?: string } | null;
-        const msg = err?.error ?? `路线同步失败（HTTP ${res.status}）`;
-        setLaunchError(msg);
-        return { ok: false, releasedMons: [], error: msg };
-      }
-      const data = (await res.json()) as {
+      const data = await requestCheckpoint<{
         run: RunState;
         profile: PlayerProfile;
         newlyUnlocked?: AchievementUnlockNotice[];
         releasedMons?: FallenMonRecord[];
-      };
+      }>(checkpointFetch, `/api/runs/${profile.id}/sync-route-step`, signal,
+        { nodeId: activeNodeData.node.id, ...payload });
+      if (signal.aborted) return { ok: false, releasedMons: [] };
+      if (!validRun(data.run, profile.id, run.id) || !validProfile(data.profile) ||
+          data.profile.id !== profile.id || !validResultDetails(data) ||
+          (data.run.status === 'ACTIVE' && data.run.activeNodeId !== activeNodeData.node.id)) {
+        throw new Error(progressUi.invalid);
+      }
+      actions.acceptCheckpoint(data);
       setRun(data.run);
       setLaunchError(null);
       onProfileUpdated(data.profile);
-      if (data.newlyUnlocked && data.newlyUnlocked.length > 0) {
-        onAchievementsUnlocked(data.newlyUnlocked);
-      }
-      if (data.run.status !== 'ACTIVE') {
-        setActiveNodeData(null);
-      }
-      return { ok: true, releasedMons: data.releasedMons ?? [] };
-    } catch {
-      const msg = '网络波动，路线状态同步失败';
-      setLaunchError(msg);
-      return { ok: false, releasedMons: [], error: msg };
+      if (data.newlyUnlocked?.length) onAchievementsUnlocked(data.newlyUnlocked);
+      if (data.run.status !== 'ACTIVE') setActiveNodeData(null);
+      const capture = payload.outcome === 'CAUGHT' && payload.caughtMon
+        ? captureReceipt(payload.caughtMon, profile, data.profile, data.run) : undefined;
+      return { ok: true, releasedMons: data.releasedMons ?? [], capture };
+    } catch (error) {
+      return { ok: false, releasedMons: [], error: signal.aborted ? undefined : handleWriteFailure(error) };
+    } finally {
+      if (!signal.aborted) savingRef.current = false;
     }
   };
 
@@ -1100,98 +1209,70 @@ export function AdventureMapPage({
     return Math.max(50, Math.round(500 * (card.reststopHealDiscountMult ?? 1.0)));
   }, [run?.equippedCardId, profile?.equippedCardId]);
 
-  const handleBossPaidHeal = async () => {
-    if (!profile || !run || busyNodeAction || run.money < bossHealCost) return;
+  // These steps replace data consumed by the current room. Never adopt a
+  // successful-looking body for another room, profile, run or render owner.
+  const changeRoom = async <T extends RoomResult>(
+    action: 'boss-prep-heal' | 'sign-buy-intel' | 'reststop-randoman-trade' | 'shop-buy',
+    input: unknown, accept: (data: T) => boolean, apply: (data: T) => void,
+  ) => {
+    const signal = checkpointOwner.current?.signal;
+    if (!profile || !run || !activeNodeData || busyNodeAction || reststopRandomanBusy || !signal || signal.aborted) return;
     setBusyNodeAction(true);
+    setLaunchError(null);
+    if (action === 'reststop-randoman-trade') setReststopRandomanBusy(true);
     try {
-      const res = await apiFetch(`/api/runs/${profile.id}/boss-prep-heal`, { method: 'POST' });
-      const data = (await res.json().catch(() => null)) as { ok?: boolean; run?: RunState; error?: string } | null;
-      if (res.ok && data?.run) {
-        battleAudio.playHeal();
-        setRun(data.run);
-        setLaunchError(null);
-      } else {
-        setLaunchError(data?.error ?? '战前治疗失败');
-      }
+      const data = await saveRoomStep<T>(action, input, value => value.run.status === 'ACTIVE' &&
+        value.run.activeNodeId === activeNodeData.node.id && accept(value));
+      if (signal.aborted) return;
+      setRun(data.run);
+      apply(data);
+    } catch (error) {
+      if (!signal.aborted && error instanceof CheckpointRejected) setLaunchError(error.message);
     } finally {
-      setBusyNodeAction(false);
+      if (!signal.aborted) {
+        setBusyNodeAction(false);
+        setReststopRandomanBusy(false);
+      }
     }
+  };
+
+  const handleBossPaidHeal = async () => {
+    if (!run || run.money < bossHealCost) return;
+    await changeRoom('boss-prep-heal', {}, () => true, () => battleAudio.playHeal());
   };
 
   const handleBuySignIntel = async (target: 'lead' | 'ace') => {
-    if (!profile || !activeNodeData?.signScout || busyNodeAction) return;
-    setBusyNodeAction(true);
-    setLaunchError(null);
-    try {
-      const res = await apiFetch(`/api/runs/${profile.id}/sign-buy-intel`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ target }),
-      });
-      const data = (await res.json().catch(() => null)) as {
-        ok?: boolean;
-        error?: string;
-        run?: RunState;
-        trainerSprite?: string;
-        intel?: NonNullable<RunState['signIntelBought']>[string];
-      } | null;
-      if (res.ok && data?.run) {
-        battleAudio.playCaptureSuccess();
-        setRun(data.run);
-        setActiveNodeData((prev) =>
-          prev?.signScout
-            ? {
-                ...prev,
-                signScout: {
-                  ...prev.signScout,
-                  bossName: data.intel?.bossName ?? prev.signScout.bossName,
-                  trainerSprite: data.trainerSprite ?? prev.signScout.trainerSprite,
-                  leadMon: data.intel?.leadMon ?? prev.signScout.leadMon,
-                  aceMon: data.intel?.aceMon ?? prev.signScout.aceMon,
-                  revealedLead: target === 'lead' ? true : prev.signScout.revealedLead,
-                  revealedAce: target === 'ace' ? true : prev.signScout.revealedAce,
-                },
-              }
-            : prev
-        );
-      } else {
-        setLaunchError(data?.error ?? '购买路标情报失败，请重试');
-      }
-    } catch {
-      setLaunchError('网络波动，购买路标情报失败');
-    } finally {
-      setBusyNodeAction(false);
-    }
+    if (!activeNodeData?.signScout) return;
+    await changeRoom<RoomResult & {
+      trainerSprite?: string; intel: NonNullable<RunState['signIntelBought']>[string];
+    }>('sign-buy-intel', { target }, data => validScout(data.intel) && data.intel[target] === true &&
+      (data.trainerSprite == null || typeof data.trainerSprite === 'string'), data => {
+      battleAudio.playCaptureSuccess();
+      setActiveNodeData(prev => prev?.signScout ? {
+        ...prev,
+        signScout: {
+          ...prev.signScout,
+          bossName: data.intel.bossName ?? prev.signScout.bossName,
+          trainerSprite: data.trainerSprite ?? prev.signScout.trainerSprite,
+          leadMon: data.intel.leadMon ?? prev.signScout.leadMon,
+          aceMon: data.intel.aceMon ?? prev.signScout.aceMon,
+          revealedLead: target === 'lead' || prev.signScout.revealedLead,
+          revealedAce: target === 'ace' || prev.signScout.revealedAce,
+        },
+      } : prev);
+    });
   };
 
   const handleReststopRandomanTrade = async (giveMonUid?: string, fullPartySwap = false) => {
-    if (!profile || !activeNodeData?.reststopRandoman || reststopRandomanBusy) return;
-    setReststopRandomanBusy(true);
-    try {
-      const res = await apiFetch(`/api/runs/${profile.id}/reststop-randoman-trade`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          nodeId: activeNodeData.node.id,
-          giveMonUid,
-          fullPartySwap,
-          offerMon: activeNodeData.reststopRandoman.offerMon,
-        }),
-      });
-      const data = (await res.json().catch(() => null)) as { ok?: boolean; run?: RunState; error?: string } | null;
-      if (res.ok && data?.run) {
-        battleAudio.playCaptureSuccess();
-        setRun(data.run);
-        setActiveNodeData((prev) => (prev ? { ...prev, reststopRandoman: undefined } : prev));
-        setReststopRandomanOpen(false);
-        setConfirmFullSwap(false);
-        setLaunchError(null);
-      } else {
-        setLaunchError(data?.error ?? '神秘人交换失败');
-      }
-    } finally {
-      setReststopRandomanBusy(false);
-    }
+    if (!activeNodeData?.reststopRandoman) return;
+    await changeRoom('reststop-randoman-trade', {
+      nodeId: activeNodeData.node.id, giveMonUid, fullPartySwap, offerMon: activeNodeData.reststopRandoman.offerMon,
+    }, () => true, () => {
+      battleAudio.playCaptureSuccess();
+      setActiveNodeData(prev => prev && { ...prev, reststopRandoman: undefined });
+      setReststopRandomanOpen(false);
+      setConfirmFullSwap(false);
+    });
   };
 
   const handleStartBattleSim = async () => {
@@ -1199,40 +1280,35 @@ export function AdventureMapPage({
     setBusyNodeAction(true);
     setLaunchError(null);
     try {
-      const res = await apiFetch(`/api/runs/${profile.id}/battle-sim-start`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          nodeId: activeNodeData.node.id,
-          wager: battleSimWager,
-          targetMonUid: battleSimWager === 'iv_boost' ? battleSimTargetMonUid || undefined : undefined,
-        }),
-      });
-      const data = (await res.json().catch(() => null)) as {
-        ok?: boolean;
-        error?: string;
-        run?: RunState;
+      const data = await saveRoomStep<{
+        run: RunState;
         lockedWager?: 'money' | 'held_item' | 'iv_boost';
         lockedTargetMonUid?: string;
-      } | null;
-      if (!res.ok || !data?.run) {
-        setLaunchError(data?.error ?? '锁定模拟战赌注失败，请重试');
-        return;
-      }
+      }>('battle-sim-start', {
+        nodeId: activeNodeData.node.id,
+        wager: battleSimWager,
+        targetMonUid: battleSimWager === 'iv_boost' ? battleSimTargetMonUid || undefined : undefined,
+      }, value => {
+        const saved = value.run.battleSimStateByNode?.[activeNodeData.node.id];
+        return !!saved && value.run.activeNodeId === activeNodeData.node.id &&
+          !!value.lockedWager && value.lockedWager === saved.lockedWager &&
+          value.lockedTargetMonUid === saved.lockedTargetMonUid &&
+          validRentalOrder(rentalList, saved.rentalParty);
+      });
       setRun(data.run);
       if (data.lockedWager) setBattleSimWager(data.lockedWager);
       if (data.lockedTargetMonUid) setBattleSimTargetMonUid(data.lockedTargetMonUid);
       setEncounterConfirmed(true);
-    } catch {
-      setLaunchError('网络波动，锁定赌注失败，请重试');
+    } catch (error) {
+      if (error instanceof CheckpointRejected) setLaunchError(error.message);
     } finally {
       setBusyNodeAction(false);
     }
   };
 
   const handleBattleFinish = async (result: BattleFinishPayload, overrideWildSpeciesId?: string) => {
-    if (!activeNodeData) return;
-    await submitNodeCompletion({
+    if (!activeNodeData) return false;
+    return submitNodeCompletion({
       nodeId: activeNodeData.node.id,
       outcome: result.outcome,
       party: result.syncedParty,
@@ -1245,54 +1321,30 @@ export function AdventureMapPage({
           ? activeNodeData.encounter.enemyTeam[0]?.speciesId
           : undefined),
       faintedInBattle: result.faintedInBattle,
+      faintedPlayerUids: result.faintedPlayerUids,
       gimmickCharges: result.gimmickCharges,
       battleSimWager: activeNodeData.node.roomType === 'BATTLE_SIM' ? battleSimWager : undefined,
       battleSimTargetMonUid:
         activeNodeData.node.roomType === 'BATTLE_SIM' && battleSimWager === 'iv_boost'
           ? battleSimTargetMonUid || undefined
           : undefined,
-    });
+    }, !!activeNodeData.encounter);
   };
 
   const handleShopBuy = async (itemId: string, targetFormSpeciesId?: string, itemLabel?: string) => {
-    if (!profile || !activeNodeData || busyNodeAction) return;
-    setBusyNodeAction(true);
-    setLaunchError(null);
-    const resolvedTargetUid =
-      run?.party.some((m) => m.uid === daycareTargetUid) ? daycareTargetUid : run?.party[0]?.uid;
-    try {
-      const res = await apiFetch(`/api/runs/${profile.id}/shop-buy`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          itemId,
-          quantity: 1,
-          nodeId: activeNodeData.node.id,
-          targetMonUid: resolvedTargetUid,
-          ...(targetFormSpeciesId ? { targetFormSpeciesId } : {}),
-        }),
-      });
-      if (res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { run?: RunState; shopItems?: ShopItemDefinition[] };
-        if (!data.run) return;
-        battleAudio.playHeal();
-        setRun(data.run);
-        if (Array.isArray(data.shopItems)) {
-          setActiveNodeData((prev) => (prev ? { ...prev, shopItems: data.shopItems } : prev));
-        }
-        if (itemLabel) {
-          setShopToast(`已购买「${itemLabel}」`);
-          window.setTimeout(() => setShopToast((cur) => (cur === `已购买「${itemLabel}」` ? null : cur)), 2000);
-        }
-      } else {
-        const err = (await res.json().catch(() => null)) as { error?: string } | null;
-        if (err?.error) setLaunchError(err.error);
+    if (!activeNodeData) return;
+    const targetMonUid = run?.party.some(m => m.uid === daycareTargetUid) ? daycareTargetUid : run?.party[0]?.uid;
+    await changeRoom<RoomResult & { shopItems?: ShopItemDefinition[] }>('shop-buy', {
+      itemId, quantity: 1, nodeId: activeNodeData.node.id, targetMonUid, targetFormSpeciesId,
+    }, data => data.shopItems === undefined || (Array.isArray(data.shopItems) && data.shopItems.every(validShop)), data => {
+      battleAudio.playHeal();
+      if (data.shopItems) setActiveNodeData(prev => prev && { ...prev, shopItems: data.shopItems });
+      if (itemLabel) {
+        const text = `已购买「${itemLabel}」`;
+        setShopToast(text);
+        window.setTimeout(() => setShopToast(current => current === text ? null : current), 2000);
       }
-    } catch {
-      setLaunchError('网络异常，购买失败，请重试');
-    } finally {
-      setBusyNodeAction(false);
-    }
+    });
   };
 
   const handleEventOption = async (opt: NodeEventOption) => {
@@ -1352,13 +1404,34 @@ export function AdventureMapPage({
     });
   };
 
+  if (runHydrating) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 overflow-y-auto p-5 text-center text-[var(--wf-ink)]">
+        <div className="h-8 w-8 animate-spin rounded-full border-3 border-[#1fc3b3]/30 border-t-[#1fc3b3] motion-reduce:animate-none" />
+        <div role="status" className="text-sm font-bold text-[var(--wf-ink-muted)]">{progressUi.loading}</div>
+      </div>
+    );
+  }
+  if (reviewNeeded || runLoadError) {
+    return (
+      <AdventureRecoveryPanel
+        title={reviewNeeded ? progressUi.uncertain : runLoadError ?? progressUi.invalid}
+        hint={reviewNeeded ? progressUi.recheck : undefined}
+        retry={reviewProgress}
+        onGoTown={onGoTown}
+      />
+    );
+  }
+
   // 00. Active Victory Lap Continuous Real-Player Gauntlet (Zero between-battle editing / Zero staging buttons)
-  if (run && profile && run.victoryLap?.active && run.victoryLap.currentOpponent) {
+  if (run?.status === 'ACTIVE' && profile && run.victoryLap?.active && run.victoryLap.currentOpponent) {
     return (
       <VictoryLapArena
         key={`view-victory-lap-${run.id}`}
+        saveRoomStep={saveRoomStep}
         profile={profile}
         run={run}
+        onReviewProgress={reviewProgress}
         onRunAndProfileUpdated={(nextRun, nextProfile) => {
           setRun(nextRun);
           if (nextProfile) onProfileUpdated(nextProfile);
@@ -1420,7 +1493,7 @@ export function AdventureMapPage({
             run={run}
             initialMonUid={prepTarget?.monUid}
             initialTab={prepTarget?.tab}
-            onRunUpdated={setRun}
+            onRunUpdated={updateParty}
             onUseFlask={handleUseFlaskGlobal}
             flaskBusy={busyNodeAction}
             onClose={closePrep}
@@ -1430,7 +1503,7 @@ export function AdventureMapPage({
           <PartyEvolutionModal
             profileId={profile.id}
             run={run}
-            onRunUpdated={setRun}
+            onRunUpdated={updateParty}
             onJumpToMoves={(uid) => openPrep(uid, 'moves')}
             onClose={() => setEvoModalOpen(false)}
           />
@@ -1480,7 +1553,7 @@ export function AdventureMapPage({
             run={run}
             initialMonUid={prepTarget?.monUid}
             initialTab={prepTarget?.tab}
-            onRunUpdated={setRun}
+            onRunUpdated={updateParty}
             onUseFlask={handleUseFlaskGlobal}
             flaskBusy={busyNodeAction}
             onClose={closePrep}
@@ -1490,7 +1563,7 @@ export function AdventureMapPage({
           <PartyEvolutionModal
             profileId={profile.id}
             run={run}
-            onRunUpdated={setRun}
+            onRunUpdated={updateParty}
             onJumpToMoves={(uid) => openPrep(uid, 'moves')}
             onClose={() => setEvoModalOpen(false)}
           />
@@ -1505,27 +1578,38 @@ export function AdventureMapPage({
       <div key="view-contest" className="relative flex h-full flex-col">
         {launchError && (
           <div className="px-3 pt-2">
-            <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
+            <NoticeBar tone="error" variant="inline">
               {launchError}
+              <button type="button" className="wf-btn wf-btn-cyan ml-2 min-h-11" onClick={reviewProgress}>
+                {progressUi.reload}
+              </button>
             </NoticeBar>
           </div>
         )}
         <div className="min-h-0 flex-1">
           <CatchingContestView
-            profileId={profile?.id ?? ''}
+            saveRoomStep={saveRoomStep}
             nodeId={activeNodeData.node.id}
             run={run}
             contestData={activeNodeData.catchingContest}
             initialSettled={activeNodeData.catchingContestSettled}
+            checkpointVersion={activeNodeData.contestCheckpointVersion}
+            onReturnToMap={() => {
+              setActiveNodeData(null);
+              setSelectedNode(activeNodeData.node);
+              setSelectableNodeIds([activeNodeData.node.id]);
+            }}
             caughtSpeciesIds={profile?.safariSpeciesIds}
-            busyNodeAction={busyNodeAction}
+            busyNodeAction={busyNodeAction || !!launchError}
+            claimRejected={!!launchError}
             onRunUpdated={setRun}
             onOpenPrep={() => openPrep()}
+            onReviewProgress={reviewProgress}
             onFinishContest={(payload) =>
               submitNodeCompletion({
                 nodeId: activeNodeData.node.id,
                 ...payload,
-              })
+              }, payload.outcome === 'LOSE')
             }
           />
         </div>
@@ -1535,7 +1619,7 @@ export function AdventureMapPage({
             run={run}
             initialMonUid={prepTarget?.monUid}
             initialTab={prepTarget?.tab}
-            onRunUpdated={setRun}
+            onRunUpdated={updateParty}
             onUseFlask={handleUseFlaskGlobal}
             flaskBusy={busyNodeAction}
             onClose={closePrep}
@@ -1558,6 +1642,7 @@ export function AdventureMapPage({
         )}
         <div className="min-h-0 flex-1">
           <HoneyTreeView
+            saveRoomStep={saveRoomStep}
             profileId={profile?.id ?? ''}
             run={run}
             nodeId={activeNodeData.node.id}
@@ -1566,7 +1651,7 @@ export function AdventureMapPage({
             busyNodeAction={busyNodeAction}
             onRunUpdated={setRun}
             onOpenPrep={() => openPrep()}
-            onFinishEncounter={(result, wildSpId) => void handleBattleFinish(result, wildSpId)}
+            onFinishEncounter={handleBattleFinish}
             onLeaveTree={() =>
               submitNodeCompletion({
                 nodeId: activeNodeData.node.id,
@@ -1584,7 +1669,7 @@ export function AdventureMapPage({
             run={run}
             initialMonUid={prepTarget?.monUid}
             initialTab={prepTarget?.tab}
-            onRunUpdated={setRun}
+            onRunUpdated={updateParty}
             onUseFlask={handleUseFlaskGlobal}
             flaskBusy={busyNodeAction}
             onClose={closePrep}
@@ -1807,7 +1892,8 @@ export function AdventureMapPage({
 
           <button
             type="button"
-            onClick={() => setEncounterConfirmed(true)}
+            disabled={busyNodeAction}
+            onClick={() => battleEntry.request(() => setEncounterConfirmed(true))}
             className="wf-btn wf-btn-danger h-12 w-full shrink-0 gap-1.5 text-sm"
           >
             <Swords className="h-4 w-4" />
@@ -1822,7 +1908,7 @@ export function AdventureMapPage({
               initialTab={prepTarget?.tab}
               syncMode="boss"
               bossNodeId={activeNodeData.node.id}
-              onRunUpdated={setRun}
+              onRunUpdated={updateParty}
               onUseFlask={handleUseFlaskGlobal}
               flaskBusy={busyNodeAction}
               onClose={closePrep}
@@ -1832,7 +1918,7 @@ export function AdventureMapPage({
             <PartyEvolutionModal
               profileId={profile.id}
               run={run}
-              onRunUpdated={setRun}
+              onRunUpdated={updateParty}
               onJumpToMoves={(uid) => openPrep(uid, 'moves')}
               onClose={() => setEvoModalOpen(false)}
             />
@@ -1852,8 +1938,6 @@ export function AdventureMapPage({
       const itemPrizeId = wp?.itemPrizeId ?? 'leftovers';
       const itemWinBonus = wp?.itemWinBonusMoney ?? 400;
       const itemLoseCount = wp?.itemLoseCount ?? 2;
-      const rentalList =
-        battleSimRentalOrder.length > 0 ? battleSimRentalOrder : (enc.rentalParty ?? []);
 
       const wagers: Array<{
         id: 'money' | 'held_item' | 'iv_boost';
@@ -2050,7 +2134,7 @@ export function AdventureMapPage({
             <button
               type="button"
               disabled={busyNodeAction}
-              onClick={() => void handleStartBattleSim()}
+              onClick={() => battleEntry.request(handleStartBattleSim)}
               className="wf-btn wf-btn-gold h-11 text-xs disabled:opacity-50"
             >
               {busyNodeAction ? '锁定赌注…' : '下注开战'}
@@ -2178,7 +2262,7 @@ export function AdventureMapPage({
             <button
               type="button"
               disabled={busyNodeAction}
-              onClick={() => setEncounterConfirmed(true)}
+              onClick={() => battleEntry.request(() => setEncounterConfirmed(true))}
               className={`wf-btn h-11 text-xs disabled:opacity-50 ${isLegend ? 'wf-btn-gold' : 'wf-btn-cyan'}`}
             >
               发起遭遇
@@ -2191,7 +2275,7 @@ export function AdventureMapPage({
               run={run}
               initialMonUid={prepTarget?.monUid}
               initialTab={prepTarget?.tab}
-              onRunUpdated={setRun}
+              onRunUpdated={updateParty}
               onUseFlask={handleUseFlaskGlobal}
               flaskBusy={busyNodeAction}
               onClose={closePrep}
@@ -2201,7 +2285,7 @@ export function AdventureMapPage({
             <PartyEvolutionModal
               profileId={profile.id}
               run={run}
-              onRunUpdated={setRun}
+              onRunUpdated={updateParty}
               onJumpToMoves={(uid) => openPrep(uid, 'moves')}
               onClose={() => setEvoModalOpen(false)}
             />
@@ -2210,7 +2294,6 @@ export function AdventureMapPage({
       );
     }
 
-    const isRentalBattleSim = activeNodeData.node.roomType === 'BATTLE_SIM';
     const emptySimBag: RunState['bag'] = {
       balls: {
         'poke-ball': 0,
@@ -2232,18 +2315,13 @@ export function AdventureMapPage({
       heldItems: {},
       tms: {},
     };
-    const activePartyForBattle = isRentalBattleSim
-      ? battleSimRentalOrder.length > 0
-        ? battleSimRentalOrder
-        : (enc.rentalParty ?? run.party)
-      : run.party;
 
     return (
       <BattleArena
         key={`view-battle-${activeNodeData.node.id}`}
         roomType={activeNodeData.node.roomType}
         isRentalSim={isRentalBattleSim}
-        initialParty={activePartyForBattle}
+        initialParty={isRentalBattleSim ? rentalList : run.party}
         enemyTeam={enc.enemyTeam}
         initialBag={isRentalBattleSim ? emptySimBag : run.bag}
         config={{
@@ -2277,6 +2355,7 @@ export function AdventureMapPage({
           expAll: run.configLab?.expAll ?? true,
         }}
         onFinish={handleBattleFinish}
+        onReviewProgress={reviewProgress}
       />
     );
   }
@@ -2572,7 +2651,7 @@ export function AdventureMapPage({
             run={run}
             initialMonUid={prepTarget?.monUid}
             initialTab={prepTarget?.tab}
-            onRunUpdated={setRun}
+            onRunUpdated={updateParty}
             onUseFlask={handleUseFlaskGlobal}
             flaskBusy={busyNodeAction}
             onClose={closePrep}
@@ -2582,7 +2661,7 @@ export function AdventureMapPage({
           <PartyEvolutionModal
             profileId={profile.id}
             run={run}
-            onRunUpdated={setRun}
+            onRunUpdated={updateParty}
             onJumpToMoves={(uid) => openPrep(uid, 'moves')}
             onClose={() => setEvoModalOpen(false)}
           />
@@ -2594,7 +2673,7 @@ export function AdventureMapPage({
             nodeId={activeNodeData.node.id}
             reststopSubType={restSubType}
             allowPhone={allowDaycarePhone}
-            onRunUpdated={setRun}
+            onRunUpdated={updateParty}
             onClose={() => setReststopServicesOpen(false)}
           />
         )}
@@ -2718,35 +2797,27 @@ export function AdventureMapPage({
       const hasNextRound = gsState.status === 'won_round' && gsState.wins < gameshowRounds.length;
 
       const handleGameshowAnswer = async (optionId: string) => {
-        if (!profile || gameshowSubmitting || gsState.status !== 'playing') return;
+        const owner = checkpointOwner.current;
+        if (!profile || !owner || owner.signal.aborted || gameshowSubmitting || gsState.status !== 'playing') return;
         setGameshowSubmitting(true);
         setLaunchError(null);
         try {
-          const res = await apiFetch(`/api/runs/${profile.id}/gameshow-answer`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ nodeId: activeNodeData.node.id, optionId }),
-          });
-          const data = (await res.json()) as {
-            ok?: boolean;
-            error?: string;
-            run?: RunState;
-            session?: GameshowSessionView;
-          };
-          if (!res.ok || !data.session) {
-            setLaunchError(data.error ?? '提交答案失败，请重试');
-            return;
-          }
-          if (data.run) setRun(data.run);
+          const data = await requestCheckpoint<{ run: RunState; session: GameshowSessionView }>(
+            checkpointFetch, `/api/runs/${profile.id}/gameshow-answer`, owner.signal,
+            { nodeId: activeNodeData.node.id, optionId },
+          );
+          if (owner.signal.aborted) return;
+          if (!validRun(data.run, profile.id, run.id) || data.run.activeNodeId !== activeNodeData.node.id ||
+              !validQuizSession(data.session, gameshowRounds.length)) throw new Error(progressUi.invalid);
+          actions.acceptCheckpoint(data);
+          setRun(data.run);
           setGameshowSession(data.session);
           setCryPlayNotice(null);
-          if (data.session.lastResult?.correct) {
-            battleAudio.playCaptureSuccess();
-          }
-        } catch {
-          setLaunchError('网络波动，提交答案失败，请重试');
+          if (data.session.lastResult?.correct) battleAudio.playCaptureSuccess();
+        } catch (error) {
+          if (!owner.signal.aborted) handleWriteFailure(error);
         } finally {
-          setGameshowSubmitting(false);
+          if (!owner.signal.aborted) setGameshowSubmitting(false);
         }
       };
 
@@ -3444,7 +3515,7 @@ export function AdventureMapPage({
             run={run}
             initialMonUid={prepTarget?.monUid}
             initialTab={prepTarget?.tab}
-            onRunUpdated={setRun}
+            onRunUpdated={updateParty}
             onUseFlask={handleUseFlaskGlobal}
             flaskBusy={busyNodeAction}
             onClose={closePrep}
@@ -3467,6 +3538,7 @@ export function AdventureMapPage({
     };
     return (
       <div key="view-summary" className="flex h-full flex-col justify-between gap-3 overflow-y-auto p-3 text-[var(--wf-ink)]">
+        {launchError && <NoticeBar tone="error" variant="inline">{launchError}</NoticeBar>}
         <div className="wf-panel flex flex-col gap-3 p-4 text-center">
           <div className="flex flex-col items-center">
             {isWin ? (
@@ -3824,6 +3896,7 @@ export function AdventureMapPage({
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
+              disabled={busyNodeAction || loading}
               onClick={() => void handleAbandonRun()}
               className="wf-btn wf-btn-gold h-11 text-sm"
             >
@@ -3831,9 +3904,9 @@ export function AdventureMapPage({
             </button>
             <button
               type="button"
+              disabled={busyNodeAction || loading}
               onClick={async () => {
-                await handleAbandonRun();
-                onGoTown();
+                if (await handleAbandonRun()) onGoTown();
               }}
               className="wf-btn wf-btn-emerald h-11 text-sm"
             >
@@ -3841,33 +3914,6 @@ export function AdventureMapPage({
             </button>
           </div>
         </div>
-      </div>
-    );
-  }
-
-  // 4.5 Cloud Run Hydration Skeleton / Retry Guard (prevents F5 flash overwriting active cloud run!)
-  if (!run && (runHydrating || runLoadError)) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-[var(--wf-ink)]">
-        {runHydrating ? (
-          <>
-            <div className="h-8 w-8 animate-spin rounded-full border-3 border-[#1fc3b3]/30 border-t-[#1fc3b3]" />
-            <div className="text-xs font-black text-[var(--wf-ink-muted)]">正在同步云端冒险进度…</div>
-          </>
-        ) : (
-          <div className="wf-panel max-w-xs space-y-3 p-4">
-            <NoticeBar tone="error" variant="inline">
-              {runLoadError}
-            </NoticeBar>
-            <button
-              type="button"
-              onClick={() => setRunReloadTick((t) => t + 1)}
-              className="wf-btn wf-btn-cyan h-10 w-full text-xs"
-            >
-              重新读取云端存档
-            </button>
-          </div>
-        )}
       </div>
     );
   }
@@ -5562,6 +5608,15 @@ export function AdventureMapPage({
           : run.stage === 12
             ? '冠军战'
             : '最终冠军';
+  const pendingContest = run.nodes.find(node => node.roomType === 'CATCHING_CONTEST' &&
+    node.id === run.activeNodeId && !!run.catchingContestByNode?.[node.id]?.settledResult?.pendingBattle);
+  const resumeContest = () => {
+    if (!pendingContest) return;
+    setPrizeGuard(false);
+    closePrep();
+    setEvoModalOpen(false);
+    void handleEnterNode(pendingContest);
+  };
 
   return (
     <div key="view-map" className="relative h-full">
@@ -5591,22 +5646,38 @@ export function AdventureMapPage({
         selectableNodeIds={selectableNodeIds}
         selectedNode={selectedNode}
         onSelectNode={setSelectedNode}
-        onEnterNode={handleEnterNode}
+        onEnterNode={node => node.roomType === 'MINIBOSS'
+          ? battleEntry.request(() => handleEnterNode(node))
+          : handleEnterNode(node)}
         loading={loading}
         busyNodeAction={busyNodeAction}
-        onUseFlask={handleUseFlaskGlobal}
+        onUseFlask={pendingContest ? () => setPrizeGuard(true) : handleUseFlaskGlobal}
         onOpenPrep={() => profile && openPrep()}
         onOpenPrepForMon={(uid, tab) => profile && openPrep(uid, tab)}
         onQuickSetLead={(idx) => void handleQuickSetLead(idx)}
         readyEvoCount={readyEvoCount}
         progressSyncTarget={progressSyncTarget}
         laggingProgressCount={laggingProgressCount}
-        onSyncProgressLevel={() => void handleSyncPartyLevel('progress')}
-        onOpenEvoModal={() => setEvoModalOpen(true)}
+        onSyncProgressLevel={() => pendingContest ? setPrizeGuard(true) : void handleSyncPartyLevel('progress')}
+        onOpenEvoModal={() => pendingContest ? setPrizeGuard(true) : setEvoModalOpen(true)}
         onRequestAbandon={() => setConfirmAbandon(true)}
         fallenNotice={fallenNotice}
         onDismissFallenNotice={() => setFallenNotice([])}
       />
+
+      {pendingContest && prizeGuard && (
+        <WfModal variant="dialog" title={progressUi.continuePrize} onClose={() => setPrizeGuard(false)}>
+          <p className="p-3 text-sm">{progressUi.prizeGuard}</p>
+          <div className="flex gap-2 p-3">
+            <button type="button" className="wf-btn wf-btn-slate min-h-11" onClick={() => setPrizeGuard(false)}>
+              {progressUi.cancel}
+            </button>
+            <button type="button" className="wf-btn wf-btn-cyan min-h-11 flex-1" onClick={resumeContest}>
+              {progressUi.continuePrize}
+            </button>
+          </div>
+        </WfModal>
+      )}
 
       {confirmAbandon && (
         <WfModal
@@ -5646,17 +5717,18 @@ export function AdventureMapPage({
           run={run}
           initialMonUid={prepTarget?.monUid}
           initialTab={prepTarget?.tab}
-          onRunUpdated={setRun}
+          onRunUpdated={updateParty}
           onUseFlask={handleUseFlaskGlobal}
           flaskBusy={busyNodeAction}
           onClose={closePrep}
+          onResumeContest={pendingContest ? resumeContest : undefined}
         />
       )}
       {evoModalOpen && profile && (
         <PartyEvolutionModal
           profileId={profile.id}
           run={run}
-          onRunUpdated={setRun}
+          onRunUpdated={updateParty}
           onJumpToMoves={(uid) => openPrep(uid, 'moves')}
           onClose={() => setEvoModalOpen(false)}
         />

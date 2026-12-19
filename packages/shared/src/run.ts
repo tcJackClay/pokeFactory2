@@ -151,6 +151,46 @@ export interface PartySnapshotRecord {
   speciesIds: string[];
 }
 
+// Only the battle effects are reserved at judging. Real balls, winnings and
+// capture records are owned by the server, and change only on completion.
+export type ContestChoice =
+  | { kind: 'replace'; uid: string }
+  | { kind: 'join' | 'safari' | 'restricted' | 'none' };
+
+export interface ContestBattle {
+  party: RogueMonInstance[];
+  heals: RunBag['heals'];
+  heldItems?: RunBag['heldItems'];
+  faintedInBattle: number;
+  faintedPlayerUids?: string[];
+  gimmickCharges?: import('./battle.js').GimmickChargeMap;
+  choice: ContestChoice;
+}
+
+export interface ContestCheckpoint extends ContestBattle {
+  version: 1;
+  runId: string;
+  nodeId: string;
+  candidateId: string;
+  basis: string;
+}
+
+export interface ContestScore {
+  outcome: 'CAUGHT' | 'WIN' | 'FLED';
+  monName: string;
+  speciesId: string;
+  totalScore: number;
+  targetScore: number;
+  wonPrize: boolean;
+  rewardMoney: number;
+  prizeItemNameZh?: string;
+  caughtMon?: RogueMonInstance | null;
+  pendingBattle?: ContestCheckpoint;
+  // An extra life returned the player to the map AFTER applying the result.
+  // Only the remaining step to leave the node is valid.
+  awardApplied?: true;
+}
+
 export interface RunState {
   id: string;
   profileId: string;
@@ -179,6 +219,8 @@ export interface RunState {
   partySnapshots?: PartySnapshotRecord[];
   rareShopEnabled?: boolean;
   initialStarterSpeciesId?: string;
+  /** Server-assigned run member, never a PC record. Absent on earlier adventures. */
+  readonly initialStarterUid?: string;
   usedRandomStarter?: boolean;
   labInitialSpeciesIds?: string[];
   configLab?: RunConfigLab;
@@ -242,17 +284,8 @@ export interface RunState {
     string,
     {
       data: CatchingContestData;
-      settledResult?: {
-        outcome: 'CAUGHT' | 'WIN' | 'FLED';
-        monName: string;
-        speciesId: string;
-        totalScore: number;
-        targetScore: number;
-        wonPrize: boolean;
-        rewardMoney: number;
-        prizeItemNameZh?: string;
-        caughtMon?: RogueMonInstance | null;
-      };
+      settledResult?: ContestScore;
+      legacyBasis?: string;
     }
   >; // Server-authoritative Catching Contest candidates, targetScore & F5 settlement lock
   labOffersByNode?: Record<
@@ -267,7 +300,7 @@ export interface RunState {
   courierOrder?: CourierOrderState | null; // Pending Item Courier delivery
   courierUsedNodes?: string[]; // Prevent re-ordering multiple times at same Daycare node
   victoryLapMilestones?: number[]; // Claimed Victory Lap milestone thresholds (5 / 15)
-  randomStarterArchivedToSafari?: boolean; // Prevents Victory Lap re-archiving random starter twice
+  randomStarterArchivedToSafari?: boolean; // Remains set after capture, eviction and Victory Lap.
   money: number;
   party: RogueMonInstance[];
   bag: RunBag;
@@ -421,12 +454,15 @@ export interface CompleteNodeRequest {
   caughtMon?: RogueMonInstance | null;
   wildSpeciesId?: string;
   faintedInBattle?: number;
+  faintedPlayerUids?: string[];
   gimmickCharges?: import('./battle.js').GimmickChargeMap;
   grantCharmId?: string;
   grantCurseId?: string;
   battleSimWager?: 'money' | 'held_item' | 'iv_boost';
   battleSimTargetMonUid?: string;
   contestWonPrize?: boolean;
+  contestAction?: 'claim' | 'continue' | 'legacy';
+  contestRunId?: string;
   contestCapturedMon?: RogueMonInstance | null;
   shrineDropMonUid?: string;
   labOfferIndex?: number;
@@ -490,6 +526,13 @@ export interface UseTmRequest {
 export interface ReorderPartyRequest {
   fromIndex: number;
   toIndex: number;
+  // Optional for older callers. If present, the whole snapshot must match before swapping.
+  expected?: {
+    runId: string;
+    stage: number;
+    activeNodeId: string | null;
+    partyUids: string[];
+  };
 }
 
 export interface EvolveMonRequest {
@@ -753,6 +796,7 @@ export interface RouteStepSyncRequest {
   roamerRemainingStatus?: string;
   isRivalGatekeeper?: boolean;
   faintedInBattle?: number;
+  faintedPlayerUids?: string[];
   gimmickCharges?: import('./battle.js').GimmickChargeMap;
   claimedItemId?: string;
   clearedTrainerId?: string;
@@ -832,6 +876,7 @@ export interface EnterNodeResponse {
   routeExplore?: RouteExploreData;
   hideoutRaid?: HideoutRaidData;
   catchingContest?: CatchingContestData;
+  contestCheckpointVersion?: 1;
   catchingContestSettled?: NonNullable<RunState['catchingContestByNode']>[string]['settledResult'];
   honeyTree?: HoneyTreeData;
   darkDealOffers?: DarkDealOffer[];

@@ -178,7 +178,10 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
       const res = await apiFetch('/api/achievements/claim-all', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ profileId: profile.id }),
+        body: JSON.stringify({
+          profileId: profile.id,
+          actionExpected: { questIds: [...completedSet].filter(id => !claimedSet.has(id)).sort() },
+        }),
       });
       if (res.ok) {
         const data = (await res.json()) as {

@@ -12,6 +12,7 @@ import {
   getHeldItemMeta,
   getHeldItemZh,
   hasHubUpgrade,
+  reviewPcCleanup,
   isDoublesUnlocked,
   isTownDistrictUnlocked,
   NATURE_MINTS_CATALOG,
@@ -23,6 +24,8 @@ import {
 import type { BakeryTreatId, PlayerProfile, SafariMonRecord, StatBlock } from '@rogue/shared';
 import { ArrowUp, Check, RotateCcw, Sparkles, Star, Trash2, Volume2, X } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
+import { ReleaseButton } from './ReleaseButton';
+import { ReleaseMember, pcPosition } from './ReleaseMembers';
 import { MoveOptionRow } from './MoveOptionRow';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
@@ -31,6 +34,7 @@ import { UniqueBadge, UniqueIcon } from './UniqueBadge';
 import { NoticeBar, WfEmptyState, WfModal, WfSearchInput, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
+import { checkPcRelease } from '../utils/releaseResult';
 import { getIvTotal, getStatLabelZh, STAT_IV_ROWS } from '../utils/pokemonStats';
 
 export type CultivationTab = 'iv' | 'nature' | 'moves' | 'item';
@@ -65,6 +69,7 @@ export interface PartnerCultivationSheetProps {
   monUid: string;
   initialTab?: CultivationTab;
   showPcActions?: boolean;
+  onReleased?: (text: string) => void;
   allowPartnerSwitch?: boolean;
   onProfileUpdated: (profile: PlayerProfile) => void;
   onClose: () => void;
@@ -76,6 +81,7 @@ export function PartnerCultivationSheet({
   monUid,
   initialTab = 'iv',
   showPcActions = false,
+  onReleased,
   allowPartnerSwitch = false,
   onProfileUpdated,
   onClose,
@@ -87,7 +93,6 @@ export function PartnerCultivationSheet({
   const [showAllMints, setShowAllMints] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
-  const [confirmRelease, setConfirmRelease] = useState(false);
 
   // Move tab state
   const [slotIdx, setSlotIdx] = useState(0);
@@ -117,7 +122,6 @@ export function PartnerCultivationSheet({
     setActiveUid(monUid);
     setConfirmDropIvKey(null);
     setConfirmDeleteMoveIdx(null);
-    setConfirmRelease(false);
   }, [monUid]);
 
   const activeMon: SafariMonRecord | undefined = useMemo(
@@ -145,7 +149,14 @@ export function PartnerCultivationSheet({
       : undefined);
   const isStarter = Boolean(activeMon && (starterRec ? starterRec.uid === activeMon.uid : preferredStarter === activeMon.speciesId));
   const isPartner = Boolean(activeMon && (partnerRec ? partnerRec.uid === activeMon.uid : preferredPartner === activeMon.speciesId));
-  const canRelease = Boolean(activeMon && pcMons.length > 1 && !activeMon.uid.startsWith('legacy-'));
+  const releaseItem = activeMon?.item;
+  const releaseItemKey = getHeldItemMeta(releaseItem)?.id ?? releaseItem?.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const atItemLimit = !!releaseItemKey && (profile.hubBag?.heldItems?.[releaseItemKey] ?? 0) >= 99;
+  const releaseRow = useMemo(() => {
+    if (!showPcActions || !activeMon || activeMon.uid !== activeUid || pcMons.length <= 1 ||
+        activeMon.uid.startsWith('legacy-')) return;
+    return reviewPcCleanup(profile).rows.find(row => row.mon.uid === activeUid);
+  }, [showPcActions, activeMon, activeUid, pcMons.length, profile]);
 
   const berries = profile.hubBerries ?? 0;
   const charges = profile.daycareGrowthCharges ?? 0;
@@ -627,7 +638,7 @@ export function PartnerCultivationSheet({
   };
 
   const handleRelease = async () => {
-    if (busy) return;
+    if (busy || !releaseRow || releaseRow.mon.uid !== activeMon.uid) return;
     setBusy(true);
     setNotice(null);
     try {
@@ -635,16 +646,27 @@ export function PartnerCultivationSheet({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ uid: activeMon.uid }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
+      }, checkPcRelease(profile, [activeMon.uid], 0, activeMon));
+      const data = (await res.json()) as { profile?: PlayerProfile; returnedItem?: string | null; error?: string };
       if (!res.ok || !data.profile) {
-        showMsg('err', data.error || '放生失败');
+        showMsg('err', data.error || '请重新读取进度，核对原仓位。');
         return;
       }
+      const name = getSpeciesZh(activeMon.speciesId, activeMon.name);
+      let text = '已放生原' + pcPosition(releaseRow).replace('仓 ', '仓') + ' ' + name + '。图鉴保留。';
+      if (data.returnedItem) {
+        const item = data.returnedItem;
+        const key = getHeldItemMeta(item)?.id ?? item.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const before = profile.hubBag?.heldItems?.[key] ?? 0;
+        const after = data.profile.hubBag?.heldItems?.[key] ?? 0;
+        text += getHeldItemZh(item) + (after > before ? '已退回城镇背包。'
+          : atItemLimit ? '已达 99 件上限，库存未增加。' : '库存未增加，请核对城镇背包。');
+      }
       onProfileUpdated(data.profile);
+      onReleased?.(text);
       onClose();
     } catch {
-      showMsg('err', '网络异常，请稍后重试');
+      showMsg('err', '结果待核对，请重新读取进度，查看仓库和背包。');
     } finally {
       setBusy(false);
     }
@@ -742,7 +764,6 @@ export function PartnerCultivationSheet({
                 onClick={() => {
                   setActiveUid(m.uid);
                   setNotice(null);
-                  setConfirmRelease(false);
                 }}
                 className={`flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[10.5px] font-black ${
                   activeMon.uid === m.uid
@@ -1481,7 +1502,6 @@ export function PartnerCultivationSheet({
         {/* Optional PC Box Footer Actions (Set Starter / 2nd Partner / Release) */}
         {showPcActions && (
           <div className="mt-2.5 flex flex-col gap-1.5 border-t border-[var(--wf-border-card)] pt-2.5">
-            {!confirmRelease ? (
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -1508,55 +1528,29 @@ export function PartnerCultivationSheet({
                     {isPartner ? '取消双打副手' : '设为双打副手'}
                   </button>
                 )}
-                {canRelease && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setConfirmRelease(true)}
-                    className="wf-btn wf-btn-danger h-9 w-10 shrink-0 p-0"
-                    aria-label="放生"
+                {releaseRow && (
+                  <ReleaseButton
+                    title="确认放生" count={1} label="放生" disabled={busy}
+                    className="wf-btn wf-btn-danger min-h-11 min-w-11 shrink-0 p-0"
+                    consequence="将从电脑永久放生这只伙伴，保留图鉴记录。此操作不可撤销。"
+                    snapshot={[profile.id, profile.safariMons, profile.money, profile.hubBag?.heldItems, profile.hubBag?.evoItems, profile.preferredStarterUid, profile.preferredStarterSpeciesId,
+                      profile.preferredDaycarePartnerUid, profile.preferredDaycarePartnerId, activeUid, monUid, tab]}
+                    preview={() => (
+                      <>
+                        <ReleaseMember mon={activeMon} place={pcPosition(releaseRow)} />
+                        {isStarter && <p>当前搭档将更换为另一位成员。</p>}
+                        {isPartner && <p>这只伙伴将不再担任双打副手。</p>}
+                        {activeMon.item && <p>{atItemLimit
+                          ? '城镇背包中该道具已达 99 件上限，放生后库存不会增加。'
+                          : '携带道具退回城镇背包，同类最多存放 99 件。'}</p>}
+                      </>
+                    )}
+                    onConfirm={handleRelease}
                   >
                     <Trash2 className="h-4 w-4" />
-                  </button>
+                  </ReleaseButton>
                 )}
               </div>
-            ) : (
-              (() => {
-                const rareTags: string[] = [];
-                if (activeMon.shiny) rareTags.push('闪光');
-                if (activeMon.uniqueMeta?.rarity === 'EXOTIC') rareTags.push('异域');
-                else if (activeMon.uniqueMeta || activeMon.isUniqueVariant) rareTags.push('独特');
-                if (activeMon.isLegendary) rareTags.push('传说');
-                if (isStarter) rareTags.push('搭档');
-                else if (isPartner) rareTags.push('双打副手');
-                return (
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-[#be123c] dark:text-[#fda4af]">
-                      {rareTags.length > 0
-                        ? `⚠ 永久放生【${rareTags.join('·')}】？不可撤销`
-                        : `确认放生？${activeMon.item ? '携带物自动回包' : '图鉴保留'}`}
-                    </span>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setConfirmRelease(false)}
-                        className="wf-btn wf-btn-slate h-7 !rounded-lg px-2.5 text-[11px]"
-                      >
-                        取消
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={handleRelease}
-                        className="wf-btn wf-btn-danger h-7 !rounded-lg px-2.5 text-[11px]"
-                      >
-                        确认放生
-                      </button>
-                    </div>
-                  </div>
-                );
-              })()
-            )}
           </div>
         )}
     </WfModal>

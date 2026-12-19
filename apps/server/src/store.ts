@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { ActionLedger, runSync, type SyncWork } from './actionLedger.js';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -37,7 +38,7 @@ interface SqliteStatement {
   run(...params: unknown[]): unknown;
 }
 
-interface SqliteDatabase {
+export interface SqliteDatabase {
   exec(sql: string): void;
   prepare(sql: string): SqliteStatement;
   close(): void;
@@ -298,6 +299,7 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
 export class ProfileStore {
   private db: SqliteDatabase;
   private inTx = false;
+  readonly actions: ActionLedger;
 
   constructor(dbPath = DEFAULT_DB_FILE) {
     if (dbPath !== ':memory:') {
@@ -305,6 +307,7 @@ export class ProfileStore {
     }
     this.db = new DatabaseSync(dbPath);
     this.initSchema();
+    this.actions = new ActionLedger(this.db);
     if (dbPath !== ':memory:') {
       try {
         fs.chmodSync(path.dirname(dbPath), 0o700);
@@ -613,12 +616,12 @@ export class ProfileStore {
     return saved;
   }
 
-  private runInTransaction<T>(fn: () => T): T {
-    if (this.inTx) return fn();
+  runInTransaction<T>(fn: SyncWork<T>): T {
+    if (this.inTx) return runSync(fn);
     this.db.exec('BEGIN IMMEDIATE');
     this.inTx = true;
     try {
-      const result = fn();
+      const result = runSync(fn);
       this.db.exec('COMMIT');
       return result;
     } catch (err) {
@@ -631,6 +634,10 @@ export class ProfileStore {
     } finally {
       this.inTx = false;
     }
+  }
+
+  hasProfile(profileId: string): boolean {
+    return Boolean(this.db.prepare('SELECT 1 FROM profiles WHERE id=?').get(profileId));
   }
 
   hasToken(profileId: string): boolean {
@@ -678,6 +685,12 @@ export class ProfileStore {
       this.db
         .prepare('UPDATE profiles SET payload = ?, updated_at = ? WHERE id = ?')
         .run(JSON.stringify(normalized), normalized.updatedAt, normalized.id);
+    }
+    // Existing saves can have a field but no area. Resolve that legacy
+    // omission only on read, preserving its roster, caches and saved bytes.
+    const field = normalized.safariOverworld;
+    if (field && typeof field === 'object' && !Array.isArray(field) && !Object.hasOwn(field, 'area')) {
+      field.area = 'grass';
     }
     return normalized;
   }

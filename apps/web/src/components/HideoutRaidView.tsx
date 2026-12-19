@@ -30,6 +30,7 @@ import {
 } from './TacticalSceneShell';
 import { TrainerAvatar } from './TrainerAvatar';
 import { NoticeBar } from './WfUi';
+import { useBattleEntry } from './BattleEntry';
 import { resolveBattleBiome } from './battleStageThemes';
 import { battleAudio } from '../utils/battleAudio';
 
@@ -44,11 +45,12 @@ interface HideoutRaidViewProps {
     moneyDelta: number;
     battleKind?: 'WILD' | 'TRAINER';
     faintedInBattle?: number;
+    faintedPlayerUids?: string[];
     gimmickCharges?: import('@rogue/shared').GimmickChargeMap;
     claimedItemId?: string;
     clearedTrainerId?: string;
   }) => Promise<{ ok: boolean; releasedMons: FallenMonRecord[]; error?: string }>;
-  onFinishBoss: (result: BattleFinishPayload) => void;
+  onFinishBoss: (result: BattleFinishPayload) => Promise<boolean>;
   onFallenMons?: (fallen: FallenMonRecord[]) => void;
   onOpenPrep: () => void;
   readyEvoCount?: number;
@@ -83,6 +85,7 @@ export function HideoutRaidView({
   );
   const [activeStage, setActiveStage] = useState<'hub' | 'grunt' | 'boss'>('hub');
   const [busyLoot, setBusyLoot] = useState(false);
+  const battleEntry = useBattleEntry(run, `${nodeId}:${gruntDefeated}`, busySync || busyLoot || activeStage !== 'hub');
   const [stepError, setStepError] = useState<string | null>(null);
 
   const handleLootSupply = async () => {
@@ -149,6 +152,7 @@ export function HideoutRaidView({
             moneyDelta: result.moneyReward,
             battleKind: 'TRAINER',
             faintedInBattle: result.faintedInBattle,
+            faintedPlayerUids: result.faintedPlayerUids,
             gimmickCharges: result.gimmickCharges,
             clearedTrainerId: 'hideout_grunt',
           });
@@ -273,7 +277,7 @@ export function HideoutRaidView({
             <button
               type="button"
               disabled={gruntDefeated}
-              onClick={() => setActiveStage('grunt')}
+              onClick={() => battleEntry.request(() => setActiveStage('grunt'))}
               className={`flex flex-col items-center transition ${
                 gruntDefeated ? 'opacity-45 grayscale' : 'hover:scale-105 active:scale-95'
               }`}
@@ -292,7 +296,7 @@ export function HideoutRaidView({
             <button
               type="button"
               disabled={!gruntDefeated}
-              onClick={() => setActiveStage('boss')}
+              onClick={() => battleEntry.request(() => setActiveStage('boss'))}
               className={`flex flex-col items-center transition ${
                 !gruntDefeated ? 'opacity-55 grayscale-[40%]' : 'hover:scale-105 active:scale-95'
               }`}
@@ -341,7 +345,7 @@ export function HideoutRaidView({
             <button
               type="button"
               disabled={gruntDefeated}
-              onClick={() => setActiveStage('grunt')}
+              onClick={() => battleEntry.request(() => setActiveStage('grunt'))}
               className={`flex w-full items-center justify-between gap-3 py-2.5 text-left transition ${
                 gruntDefeated ? 'opacity-65' : 'active:opacity-85'
               }`}
@@ -399,7 +403,7 @@ export function HideoutRaidView({
             <button
               type="button"
               disabled={!gruntDefeated}
-              onClick={() => setActiveStage('boss')}
+              onClick={() => battleEntry.request(() => setActiveStage('boss'))}
               className={`flex w-full items-center justify-between gap-3 py-2.5 text-left transition ${
                 !gruntDefeated ? 'opacity-60' : 'active:opacity-85'
               }`}

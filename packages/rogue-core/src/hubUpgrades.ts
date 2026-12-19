@@ -5,8 +5,10 @@ import type {
   HubBagState,
   HubUpgradeDefinition,
   HubUpgradeId,
+  PlayerProfile,
   PokeblockKind,
   SafariShopItemKind,
+  SafariWildPoolEntry,
   TownDistrictDefinition,
   TownDistrictId,
   TownDistrictStatus,
@@ -788,6 +790,29 @@ export function getMaxPreRunSupplies(expanded?: boolean): number {
 
 export function getSafariMaxRoamers(upgrades: HubUpgradeId[] | undefined): number {
   return hasHubUpgrade(upgrades, 'hub_safari_expand') ? 8 : 5;
+}
+
+// The field and paid throws must agree, including a legacy or empty session.
+// Only use the reserve when none of the current locations still resolve.
+type SafariFieldProfile = Pick<PlayerProfile, 'safariWildPool' | 'safariOverworld' | 'hubUpgrades'>;
+
+export function resolveSafariField(profile?: SafariFieldProfile | null) {
+  const field = profile?.safariOverworld;
+  const legends = field?.area === 'legends_cave';
+  const pool = (profile?.safariWildPool ?? []).filter(entry => Boolean(entry.isLegendary) === legends);
+  const byUid = new Map(pool.map(entry => [entry.uid, entry]));
+  const fled = new Set(field?.fledUids ?? []);
+  const roaming = (field?.roamingUids ?? [])
+    .filter(uid => !fled.has(uid))
+    .map(uid => byUid.get(uid))
+    .filter((entry): entry is SafariWildPoolEntry => !!entry);
+  const entries = roaming.length ? roaming
+    : pool.filter(entry => !fled.has(entry.uid)).slice(0, getSafariMaxRoamers(profile?.hubUpgrades));
+  return { entries, usingReserve: !roaming.length };
+}
+
+export function getSafariRoamingEntries(profile?: SafariFieldProfile | null): SafariWildPoolEntry[] {
+  return resolveSafariField(profile).entries;
 }
 
 export function getSafariNormalPoolLimit(upgrades: HubUpgradeId[] | undefined): number {

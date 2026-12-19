@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import {
   ACHIEVEMENTS_CATALOG,
@@ -19,7 +19,6 @@ import {
 } from '@rogue/core';
 import { getSpeciesZh } from '@rogue/assets/client';
 import type {
-  ApiHealthResponse,
   BattleFormat,
   CampaignId,
   HallOfFameChampionSummary,
@@ -32,8 +31,6 @@ import type {
 import {
   AlertTriangle,
   BookOpen,
-  Check,
-  Copy,
   Crown,
   Download,
   Flame,
@@ -45,7 +42,6 @@ import {
   Medal,
   Palette,
   Pencil,
-  Share2,
   Smartphone,
   Sparkles,
   Trophy,
@@ -56,13 +52,15 @@ import { TrainerAvatar } from '../components/TrainerAvatar';
 import { NoticeBar, WfEmptyState, WfModal, WfSegment } from '../components/WfUi';
 import { APP_RELEASE_VERSION, type SettingsPageTab } from '../data/releaseMeta';
 import { apiFetch } from '../utils/basePath';
+import { SessionError, type RestoreAction } from '../utils/profileSession';
+import { copyUi, profileIssues, profileUi } from '../data/uiStrings';
+import { ProfileCopyButton, ProfileCopyNote, useProfileCopy } from '../components/ProfileCopy';
+import { remainingSeconds } from '../utils/profileCopy';
 
 interface ProfilePageProps {
-  health: ApiHealthResponse | null;
   profile: PlayerProfile | null;
-  onGuestLogin: () => Promise<void>;
   onProfileUpdated: (profile: PlayerProfile) => void;
-  onSaveRestored?: (profile: PlayerProfile) => void;
+  onRestore: (action: RestoreAction, signal: AbortSignal) => Promise<void>;
   onOpenSettings?: (tab: SettingsPageTab) => void;
   hasUnreadChangelog?: boolean;
 }
@@ -106,14 +104,6 @@ const DIFF_LABEL_ZH: Record<VictoryLapDifficulty, string> = {
 
 type BoardViewTab = 'MINE' | 'VICTORY_LAP' | 'HALL_OF_FAME' | 'ADVENTURE';
 type WardrobeTab = 'CARDS' | 'TITLES' | 'FRAMES' | 'BADGES' | 'TOWN';
-
-function safeCopyToClipboard(text: string) {
-  try {
-    navigator.clipboard?.writeText(text).catch(() => {});
-  } catch {
-    // Ignore clipboard unavailability in restricted contexts
-  }
-}
 
 function formatShortDate(iso?: string): string {
   if (!iso || iso.length < 10) return '';
@@ -169,21 +159,19 @@ function RankBadge({ rank }: { rank: number }) {
 }
 
 export function ProfilePage({
-  health,
   profile,
-  onGuestLogin,
   onProfileUpdated,
-  onSaveRestored,
+  onRestore,
   onOpenSettings,
   hasUnreadChangelog = false,
 }: ProfilePageProps) {
   const [busyCardId, setBusyCardId] = useState<string | null>(null);
   const [busyCosmeticId, setBusyCosmeticId] = useState<string | null>(null);
   const [savingName, setSavingName] = useState(false);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const copy = useProfileCopy();
   const [editingName, setEditingName] = useState(false);
   const [nicknameInput, setNicknameInput] = useState(profile?.nickname ?? '');
-  const [profileSection, setProfileSection] = useState<'boards' | 'wardrobe' | 'backup'>('boards');
+  const [profileSection, setProfileSection] = useState<'boards' | 'wardrobe' | 'backup'>(profile ? 'boards' : 'backup');
   const [wardrobeTab, setWardrobeTab] = useState<WardrobeTab>('CARDS');
   const [showCardDetail, setShowCardDetail] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
@@ -223,7 +211,7 @@ export function ProfilePage({
   const [transferError, setTransferError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const copyTimerRef = useRef<number | null>(null);
+  const [codeIssue, setCodeIssue] = useState<string | null>(null);
   const boardReqSeqRef = useRef(0);
 
   const showSaveFeedback = useCallback((text: string, tone: 'mint' | 'rose' = 'mint', ms = 3600) => {
@@ -233,33 +221,34 @@ export function ProfilePage({
     }, ms);
   }, []);
 
+  useLayoutEffect(() => {
+    copy.clear();
+  }, [copy.clear, profile, profileSection, boardDiff, boardTab, lbCampaign, wardrobeTab,
+    transferModalOpen, pendingJsonImport]);
+
   useEffect(() => {
-    if (!transferCodeData) {
-      setTransferRemainSec(0);
-      return;
-    }
+    if (!transferCodeData) return;
     const updateRemain = () => {
-      const rem = Math.max(0, Math.ceil((transferCodeData.expiresAtMs - Date.now()) / 1000));
+      const rem = remainingSeconds(transferCodeData.expiresAtMs, Date.now());
       setTransferRemainSec(rem);
-      if (rem <= 0) setTransferCodeData(null);
+      if (!rem) {
+        setTransferCodeData(null);
+        setImportMsg(message => message?.text === copyUi.generated ? null : message);
+        setCodeIssue(copyUi.expired);
+      }
     };
     updateRemain();
     const tid = window.setInterval(updateRemain, 1000);
-    return () => window.clearInterval(tid);
-  }, [transferCodeData]);
-
-  useEffect(() => {
+    const end = window.setTimeout(updateRemain, Math.max(0, transferCodeData.expiresAtMs - Date.now()));
+    window.addEventListener('pageshow', updateRemain);
+    document.addEventListener('visibilitychange', updateRemain);
     return () => {
-      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      window.clearInterval(tid);
+      window.clearTimeout(end);
+      window.removeEventListener('pageshow', updateRemain);
+      document.removeEventListener('visibilitychange', updateRemain);
     };
-  }, []);
-
-  const flashCopy = (key: string, text: string) => {
-    safeCopyToClipboard(text);
-    setCopiedKey(key);
-    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-    copyTimerRef.current = window.setTimeout(() => setCopiedKey(null), 1800);
-  };
+  }, [transferCodeData]);
 
   const showNotice = (msg: string) => {
     setActionNotice(msg);
@@ -337,20 +326,43 @@ export function ProfilePage({
     void fetchBoards();
   }, [fetchBoards, profileSection, profile?.hallOfFameCount, profile?.updatedAt]);
 
-  const notifyRestored = useCallback(
-    (nextProfile: PlayerProfile) => {
-      if (onSaveRestored) {
-        onSaveRestored(nextProfile);
-      } else {
-        onProfileUpdated(nextProfile);
+  const restoreOwner = useRef<AbortController | null>(null);
+  const [retryWrite, setRetryWrite] = useState(false);
+  useEffect(() => () => restoreOwner.current?.abort(), []);
+
+  function discardRestore() {
+    restoreOwner.current?.abort();
+    restoreOwner.current = null;
+    setRetryWrite(false);
+  }
+
+  async function confirmRestore(action: RestoreAction) {
+    const owner = restoreOwner.current ?? new AbortController();
+    restoreOwner.current = owner;
+    try {
+      await onRestore(action, owner.signal);
+    } catch (error) {
+      if (error instanceof SessionError && error.retryWrite) {
+        setRetryWrite(true);
+        return;
       }
-    },
-    [onProfileUpdated, onSaveRestored]
-  );
+      discardRestore();
+      throw error;
+    }
+  }
+
+  function restoreMessage(error: unknown) {
+    if (!(error instanceof SessionError)) return profileUi.restoreError;
+    return error.detail || profileIssues[error.issue][0];
+  }
 
   const handleGenerateTransferCode = async () => {
     if (!profile || transferGenerating) return;
+    // The server retires the previous code on issue, even if the response is lost.
     setTransferGenerating(true);
+    setTransferCodeData(null);
+    setCodeIssue(null);
+    setImportMsg(null);
     try {
       const res = await apiFetch(`/api/profile/${profile.id}/transfer-code`, {
         method: 'POST',
@@ -362,17 +374,17 @@ export function ProfilePage({
         expiresAt?: string;
         error?: string;
       } | null;
-      if (!res.ok || !data?.code || !data.expiresAt) {
-        showSaveFeedback(data?.error || '生成引继码失败，请稍后重试', 'rose');
+      const expiresAtMs = typeof data?.expiresAt === 'string' ? Date.parse(data.expiresAt) : NaN;
+      const remaining = remainingSeconds(expiresAtMs, Date.now());
+      if (!res.ok || typeof data?.code !== 'string' || !data.code.trim() || !remaining) {
+        setCodeIssue(copyUi.unavailable);
         return;
       }
-      setTransferCodeData({
-        code: data.code,
-        expiresAtMs: new Date(data.expiresAt).getTime(),
-      });
-      showSaveFeedback('已生成 10 分钟一次性引继码，请在新设备输入', 'mint');
+      setTransferRemainSec(remaining);
+      setTransferCodeData({ code: data.code, expiresAtMs });
+      showSaveFeedback(copyUi.generated, 'mint');
     } catch {
-      showSaveFeedback('网络异常，无法生成引继码', 'rose');
+      setCodeIssue(copyUi.unavailable);
     } finally {
       setTransferGenerating(false);
     }
@@ -380,12 +392,15 @@ export function ProfilePage({
 
   const handleLookupTransferCode = async () => {
     const cleaned = transferInput.trim();
-    if (!cleaned || transferLookupBusy) return;
+    if (!cleaned || transferLookupBusy || transferRedeeming || retryWrite) return;
+    const lookup = new AbortController();
+    const timer = window.setTimeout(() => lookup.abort(), 12_000);
     setTransferLookupBusy(true);
     setTransferError(null);
     setTransferPreview(null);
     try {
       const res = await apiFetch('/api/profile/transfer-preview', {
+        signal: lookup.signal,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: cleaned }),
@@ -394,7 +409,7 @@ export function ProfilePage({
         preview?: TransferPreviewSummary;
         error?: string;
       } | null;
-      if (!res.ok || !data?.preview) {
+      if (!res.ok || !data?.preview?.profileId || !Number.isFinite(data.preview.money)) {
         setTransferError(data?.error || (res.status === 429 ? '尝试过于频繁，请稍后再试' : '引继码无效或已过期'));
         return;
       }
@@ -402,47 +417,20 @@ export function ProfilePage({
     } catch {
       setTransferError('网络连接失败，请稍后重试');
     } finally {
+      window.clearTimeout(timer);
       setTransferLookupBusy(false);
     }
   };
 
   const handleConfirmTransferRedeem = async () => {
-    const cleaned = transferInput.trim();
-    if (!cleaned || !transferPreview || transferRedeeming) return;
+    const code = transferInput.trim();
+    if (!code || !transferPreview || transferRedeeming || (restoreOwner.current && !retryWrite)) return;
     setTransferRedeeming(true);
     setTransferError(null);
     try {
-      const res = await apiFetch('/api/profile/transfer-redeem', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: cleaned }),
-      });
-      const data = (await res.json().catch(() => null)) as {
-        profile?: PlayerProfile;
-        authToken?: string;
-        hasActiveRun?: boolean;
-        error?: string;
-      } | null;
-      if (!res.ok || !data?.profile) {
-        setTransferError(data?.error || '引继失败，引继码可能已过期');
-        return;
-      }
-      localStorage.setItem('rogue_profile_id', data.profile.id);
-      if (data.authToken) {
-        localStorage.setItem('rogue_profile_token', data.authToken);
-      }
-      setTransferCodeData(null);
-      setTransferModalOpen(false);
-      setTransferInput('');
-      setTransferPreview(null);
-      notifyRestored(data.profile);
-      showSaveFeedback(
-        `已继承「${data.profile.nickname}」的云端存档${data.hasActiveRun ? '（含进行中冒险）' : ''}`,
-        'mint',
-        4500
-      );
-    } catch {
-      setTransferError('网络连接失败，请稍后重试');
+      await confirmRestore({ kind: 'transfer', code, sourceId: transferPreview.profileId });
+    } catch (error) {
+      setTransferError(restoreMessage(error));
     } finally {
       setTransferRedeeming(false);
     }
@@ -512,44 +500,15 @@ export function ProfilePage({
   };
 
   const handleConfirmJsonImport = async () => {
-    if (!pendingJsonImport || jsonImporting) return;
+    if (!pendingJsonImport || jsonImporting || (restoreOwner.current && !retryWrite)) return;
     setJsonImporting(true);
     try {
-      const res = await apiFetch('/api/profile/import', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(pendingJsonImport.rawPayload),
+      await confirmRestore({
+        kind: 'file', payload: pendingJsonImport.rawPayload, sourceId: pendingJsonImport.profileId,
       });
-      const data = (await res.json().catch(() => null)) as {
-        profile?: PlayerProfile;
-        authToken?: string;
-        verifiedSignature?: boolean;
-        error?: string;
-      } | null;
-      if (!res.ok || !data?.profile) {
-        showSaveFeedback(
-          data?.error || (res.status === 429 ? '导入操作过于频繁，请稍后再试' : `导入失败（HTTP ${res.status}）`),
-          'rose',
-          4500
-        );
-        return;
-      }
-      const idChanged = data.profile.id !== pendingJsonImport.profileId;
-      localStorage.setItem('rogue_profile_id', data.profile.id);
-      if (data.authToken) {
-        localStorage.setItem('rogue_profile_token', data.authToken);
-      }
+    } catch (error) {
       setPendingJsonImport(null);
-      notifyRestored(data.profile);
-      showSaveFeedback(
-        idChanged
-          ? `已恢复「${data.profile.nickname}」（跨设备已分配独立 ID，如需保留原榜单推荐用引继码）`
-          : `已成功恢复「${data.profile.nickname}」的本地存档`,
-        'mint',
-        4800
-      );
-    } catch {
-      showSaveFeedback('网络异常，导入失败', 'rose');
+      showSaveFeedback(restoreMessage(error), 'rose', 4500);
     } finally {
       setJsonImporting(false);
     }
@@ -715,43 +674,35 @@ export function ProfilePage({
     }
   };
 
-  const handleShareCard = () => {
-    if (!profile) return;
-    const teamText = (profile.bestPartySpeciesIds ?? [])
+  const cardText = (() => {
+    if (!profile) return '';
+    const teamText = (Array.isArray(profile.bestPartySpeciesIds) ? profile.bestPartySpeciesIds : [])
       .map((s) => getSpeciesZh(s, s))
       .join(' / ');
     const titleStr = equippedTitle ? `【${equippedTitle.nameZh}】` : '';
     const shareText = `【绿宝石肉鸽】${titleStr}${profile.nickname} · ${equippedCard.nameZh}\n殿堂 ${profile.hallOfFameCount}次 | 成就 ${validCompletedCount}/${ACHIEVEMENTS_CATALOG.length} | 收录 ${profile.safariSpeciesIds.length}种\n阵容：${teamText || '冒险中'}`;
-    flashCopy('card-share', shareText);
-  };
+    return shareText;
+  })();
 
   const renderSeedBar = (rowId: string, seed: string, shareText: string) => {
-    const seedCopied = copiedKey === `seed-${rowId}`;
-    const reportCopied = copiedKey === `share-${rowId}`;
+    const seedKey = 'seed-' + rowId;
+    const reportKey = 'report-' + rowId;
     return (
-      <div className="mt-1.5 flex items-center justify-between gap-1.5 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1 ring-1 ring-[var(--wf-border-card)]">
-        <div className="flex min-w-0 items-center gap-1 text-[10px]">
-          <Hash className="h-3 w-3 shrink-0 text-[#14998c]" />
-          <code className="font-pixel-num truncate font-bold text-[var(--wf-ink)]">{seed}</code>
+      <div className="mt-1.5 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1 ring-1 ring-[var(--wf-border-card)]">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <div className="flex min-w-0 flex-1 basis-16 items-center gap-1 text-[11px]">
+            <Hash className="h-3 w-3 shrink-0 text-[#14998c]" />
+            <code className="font-pixel-num select-all truncate font-bold text-[var(--wf-ink)]">{seed}</code>
+          </div>
+          <div className="flex flex-wrap items-center gap-1">
+            <ProfileCopyButton copy={copy} target={seedKey} text={seed} label={copyUi.seed} short
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded bg-[#1fc3b3]/15 px-2 text-[11px] font-black text-[#0f766e] dark:text-[#5eead4]" />
+            <ProfileCopyButton copy={copy} target={reportKey} text={shareText} label={copyUi.report}
+              className="inline-flex min-h-11 items-center gap-1 rounded bg-[#f59e0b]/15 px-2 text-[11px] font-black text-[#b45309] dark:text-[#fbbf24]" />
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={() => flashCopy(`seed-${rowId}`, seed)}
-            className="inline-flex items-center gap-0.5 rounded bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#0f766e] transition active:scale-95"
-          >
-            {seedCopied ? <Check className="h-2.5 w-2.5" /> : <Copy className="h-2.5 w-2.5" />}
-            {seedCopied ? '已复制' : '复制'}
-          </button>
-          <button
-            type="button"
-            onClick={() => flashCopy(`share-${rowId}`, shareText)}
-            className="inline-flex items-center gap-0.5 rounded bg-[#f59e0b]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#b45309] transition active:scale-95"
-          >
-            {reportCopied ? <Check className="h-2.5 w-2.5" /> : <Share2 className="h-2.5 w-2.5" />}
-            {reportCopied ? '已分享' : '分享'}
-          </button>
-        </div>
+        <ProfileCopyNote copy={copy} target={seedKey} text={seed} />
+        <ProfileCopyNote copy={copy} target={reportKey} text={shareText} />
       </div>
     );
   };
@@ -822,6 +773,7 @@ export function ProfilePage({
       )}
 
       <div className="flex flex-col gap-3">
+      {profile && <>
         {/* Slim Trainer Card */}
       <section
         className={`wf-panel relative overflow-hidden p-3.5 ${equippedFrame.borderClass} ${equippedFrame.surfaceTintClass}`}
@@ -853,21 +805,12 @@ export function ProfilePage({
               </button>
             )}
             {profile && (
-              <button
-                type="button"
-                onClick={handleShareCard}
-                className="wf-btn wf-btn-slate h-7 gap-1 !rounded-full px-2.5 text-[10.5px]"
-              >
-                {copiedKey === 'card-share' ? (
-                  <Check className="h-3 w-3 text-[#14998c]" />
-                ) : (
-                  <Copy className="h-3 w-3" />
-                )}
-                {copiedKey === 'card-share' ? '已复制' : '分享'}
-              </button>
+              <ProfileCopyButton copy={copy} target="card" text={cardText} label={copyUi.card}
+                className="wf-btn wf-btn-slate min-h-11 shrink-0 gap-1 !rounded-full px-2.5 text-[11px]" />
             )}
           </div>
         </div>
+        <ProfileCopyNote copy={copy} target="card" text={cardText} />
 
         {showCardDetail && (
           <div className="mt-2 rounded-lg bg-[var(--wf-bg-card)] px-2.5 py-1.5 text-[10.5px] font-bold text-[#0f766e]">
@@ -1036,16 +979,6 @@ export function ProfilePage({
           </>
         )}
 
-        {!profile && (
-          <button
-            type="button"
-            onClick={onGuestLogin}
-            disabled={!health}
-            className="wf-btn wf-btn-gold mt-3 h-10 w-full text-sm"
-          >
-            {health ? '创建训练家档案' : '后端未连接'}
-          </button>
-        )}
       </section>
 
       {/* Top-Level 3-Tab Profile IA: Boards / Wardrobe / Backup & Help */}
@@ -1059,12 +992,9 @@ export function ProfilePage({
         ]}
       />
 
+      </>}
+
       {/* Consolidated 5-Tab Wardrobe (Single-Layer Scroll) */}
-      {profileSection === 'wardrobe' && !profile && (
-        <section className="wf-panel p-4">
-          <WfEmptyState>创建训练家档案后可解锁与装扮角色卡、称号、卡框和城镇风貌</WfEmptyState>
-        </section>
-      )}
       {profile && profileSection === 'wardrobe' && (
         <section className="wf-panel p-3.5">
           <div className="flex items-center justify-between">
@@ -1495,20 +1425,13 @@ export function ProfilePage({
               {myRankBanner.prefix ?? `★ 我的最佳 #${myRankBanner.rank}`} · {myRankBanner.metric}
             </span>
             {myRankBanner.seed && (
-              <button
-                type="button"
-                onClick={() => flashCopy(myRankBanner.key, myRankBanner.seed!)}
-                className="inline-flex shrink-0 items-center gap-1 rounded bg-[var(--wf-bg-panel)] px-1.5 py-0.5 text-[9.5px] font-black text-[#0f766e] shadow-xs"
-              >
-                {copiedKey === myRankBanner.key ? (
-                  <Check className="h-2.5 w-2.5" />
-                ) : (
-                  <Copy className="h-2.5 w-2.5" />
-                )}
-                {copiedKey === myRankBanner.key ? '已复制' : '复制种子'}
-              </button>
+              <ProfileCopyButton copy={copy} target={myRankBanner.key} text={myRankBanner.seed} label={copyUi.seed}
+                className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded bg-[var(--wf-bg-panel)] px-2 text-[11px] font-black text-[#0f766e] shadow-xs dark:text-[#5eead4]" />
             )}
           </div>
+        )}
+        {myRankBanner?.seed && (
+          <ProfileCopyNote copy={copy} target={myRankBanner.key} text={myRankBanner.seed} />
         )}
 
         {boardError && (
@@ -1899,16 +1822,16 @@ export function ProfilePage({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <button
+        <div className={profile ? "grid grid-cols-2 gap-2" : "grid"}>
+          {profile && <button
             type="button"
-            disabled={!profile || transferGenerating}
+            disabled={transferGenerating}
             onClick={() => void handleGenerateTransferCode()}
-            className="wf-btn wf-btn-gold h-9 gap-1.5 text-xs"
+            className="wf-btn wf-btn-gold h-11 gap-1.5 text-xs"
           >
             <KeyRound className="h-3.5 w-3.5" />
             {transferGenerating ? '生成中…' : transferCodeData ? '换新引继码' : '生成引继码'}
-          </button>
+          </button>}
           <button
             type="button"
             onClick={() => {
@@ -1916,47 +1839,42 @@ export function ProfilePage({
               setTransferPreview(null);
               setTransferModalOpen(true);
             }}
-            className="wf-btn wf-btn-cyan h-9 gap-1.5 text-xs"
+            className="wf-btn wf-btn-cyan h-11 gap-1.5 text-xs"
           >
             <Smartphone className="h-3.5 w-3.5" />
             输入引继码
           </button>
         </div>
 
+        {codeIssue && <p role="alert" className="text-sm font-bold text-[var(--wf-ink)]">{codeIssue}</p>}
         {/* Active Generated Transfer Code Strip */}
         {transferCodeData && transferRemainSec > 0 && (
           <div className="rounded-xl border border-[#f59e0b]/45 bg-[#f59e0b]/10 p-2.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-[10px] font-bold text-[#b45309] dark:text-[#fbbf24]">
+                <div className="text-xs font-bold text-[#b45309] dark:text-[#fbbf24]">
                   一次性引继码 · 剩余{' '}
                   <span className="font-pixel-num">
                     {Math.floor(transferRemainSec / 60)}:
                     {String(transferRemainSec % 60).padStart(2, '0')}
                   </span>
                 </div>
-                <div className="font-pixel-num mt-0.5 select-all text-lg font-black tracking-widest text-[var(--wf-ink)]">
+                <div className="font-pixel-num mt-0.5 select-all break-all text-lg font-black tracking-widest text-[var(--wf-ink)]"
+                  tabIndex={0} onFocus={event => {
+                    const range = document.createRange();
+                    range.selectNodeContents(event.currentTarget);
+                    const selection = window.getSelection();
+                    selection?.removeAllRanges();
+                    selection?.addRange(range);
+                  }}>
                   {transferCodeData.code}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => flashCopy('transfer-code', transferCodeData.code)}
-                className="wf-btn wf-btn-gold h-8 shrink-0 gap-1 px-3 text-[11px]"
-              >
-                {copiedKey === 'transfer-code' ? (
-                  <>
-                    <Check className="h-3.5 w-3.5" />
-                    已复制
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    复制
-                  </>
-                )}
-              </button>
+              <ProfileCopyButton copy={copy} target="transfer" text={transferCodeData.code}
+                label={copyUi.transfer} short expiresAt={transferCodeData.expiresAtMs}
+                className="wf-btn wf-btn-gold min-h-11 shrink-0 gap-1 px-3 text-xs" />
             </div>
+            <ProfileCopyNote copy={copy} target="transfer" />
             <p className="mt-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
               在新设备「档案 → 引继与备份 → 输入引继码」填入即可继承。单次使用或 10 分钟后自动失效。
             </p>
@@ -1967,19 +1885,19 @@ export function ProfilePage({
         <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">
           <span className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">本地离线备份</span>
           <div className="flex items-center gap-1.5">
-            <button
+            {profile && <button
               type="button"
-              disabled={!profile || exportingSave}
+              disabled={exportingSave}
               onClick={() => void handleExportSave()}
-              className="wf-btn wf-btn-slate h-7 gap-1 !rounded-lg px-2.5 text-[10.5px]"
+              className="wf-btn wf-btn-slate h-11 gap-1 !rounded-lg px-2.5 text-xs"
             >
               <Download className="h-3 w-3" />
               {exportingSave ? '导出中…' : '导出 .json'}
-            </button>
+            </button>}
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="wf-btn wf-btn-slate h-7 gap-1 !rounded-lg px-2.5 text-[10.5px]"
+              className="wf-btn wf-btn-slate h-11 gap-1 !rounded-lg px-2.5 text-xs"
             >
               <Upload className="h-3 w-3" />
               文件恢复
@@ -2063,7 +1981,9 @@ export function ProfilePage({
           }
           subtitle="输入旧设备生成的 8 位引继码，无损继承完整账号"
           onClose={() => {
-            if (!transferRedeeming) setTransferModalOpen(false);
+            if (transferRedeeming) return;
+            discardRestore();
+            setTransferModalOpen(false);
           }}
           closeDisabled={transferRedeeming}
         >
@@ -2072,6 +1992,7 @@ export function ProfilePage({
               <input
                 type="text"
                 value={transferInput}
+                disabled={transferLookupBusy || transferRedeeming || retryWrite}
                 onChange={(e) => {
                   setTransferInput(e.target.value.toUpperCase());
                   setTransferPreview(null);
@@ -2089,7 +2010,7 @@ export function ProfilePage({
               />
               <button
                 type="button"
-                disabled={!transferInput.trim() || transferLookupBusy || transferRedeeming}
+                disabled={!transferInput.trim() || transferLookupBusy || transferRedeeming || retryWrite}
                 onClick={() => void handleLookupTransferCode()}
                 className="wf-btn wf-btn-cyan h-9 shrink-0 px-3 text-xs"
               >
@@ -2097,6 +2018,7 @@ export function ProfilePage({
               </button>
             </div>
 
+            {retryWrite && <p role="alert" className="text-sm font-bold text-[var(--wf-ink)]">{profileUi.storageRetry}</p>}
             {transferError && (
               <div className="flex items-start gap-1.5 rounded-lg border border-[#e11d48]/35 bg-[#e11d48]/10 px-2.5 py-2 text-[11px] font-bold text-[#e11d48]">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -2134,7 +2056,7 @@ export function ProfilePage({
                   onClick={() => void handleConfirmTransferRedeem()}
                   className="wf-btn wf-btn-gold h-9 w-full text-xs"
                 >
-                  {transferRedeeming ? '正在继承存档…' : `确认继承「${transferPreview.nickname}」`}
+                  {transferRedeeming ? '正在继承存档…' : retryWrite ? profileUi.retryWrite : `确认继承「${transferPreview.nickname}」`}
                 </button>
               </div>
             )}
@@ -2154,7 +2076,9 @@ export function ProfilePage({
           }
           subtitle={pendingJsonImport.fileName}
           onClose={() => {
-            if (!jsonImporting) setPendingJsonImport(null);
+            if (jsonImporting) return;
+            discardRestore();
+            setPendingJsonImport(null);
           }}
           closeDisabled={jsonImporting}
         >
@@ -2201,11 +2125,12 @@ export function ProfilePage({
               </span>
             </div>
 
+            {retryWrite && <p role="alert" className="text-sm font-bold text-[var(--wf-ink)]">{profileUi.storageRetry}</p>}
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 disabled={jsonImporting}
-                onClick={() => setPendingJsonImport(null)}
+                onClick={() => { discardRestore(); setPendingJsonImport(null); }}
                 className="wf-btn wf-btn-slate h-9 text-xs"
               >
                 取消
@@ -2216,7 +2141,7 @@ export function ProfilePage({
                 onClick={() => void handleConfirmJsonImport()}
                 className="wf-btn wf-btn-gold h-9 text-xs"
               >
-                {jsonImporting ? '正在恢复…' : '确认恢复'}
+                {jsonImporting ? '正在恢复…' : retryWrite ? profileUi.retryWrite : '确认恢复'}
               </button>
             </div>
           </div>

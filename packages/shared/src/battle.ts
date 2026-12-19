@@ -317,6 +317,7 @@ export interface BattleSnapshot {
   expGainedTotal: number;
   moneyReward: number;
   faintedInBattle?: number;
+  faintedPlayerUids?: string[];
   itemNotices?: PostBattleItemNotice[];
 }
 

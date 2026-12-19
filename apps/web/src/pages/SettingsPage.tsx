@@ -1,3 +1,4 @@
+import { profileUi } from '../data/uiStrings';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -12,6 +13,7 @@ import {
   SkipForward,
   Sliders,
 } from 'lucide-react';
+import { ProfileResetButton, type PrepareReset } from '../components/ProfileResetButton';
 import { PixelIcon } from '../components/PixelIcon';
 import { WfEmptyState, WfSearchInput, WfSegment } from '../components/WfUi';
 import { CHANGELOG_RELEASES, type ChangelogTag } from '../data/changelog';
@@ -36,7 +38,8 @@ interface SettingsPageProps {
   onSelectTheme: (next: ThemePreference) => void;
   hasUnreadChangelog: boolean;
   onChangelogSeen: () => void;
-  onResetProfile: () => void;
+  prepareReset: PrepareReset;
+  resetAwaitingWrite: boolean;
   onGoProfile: () => void;
   onBack: () => void;
 }
@@ -74,13 +77,13 @@ export function SettingsPage({
   onSelectTheme,
   hasUnreadChangelog,
   onChangelogSeen,
-  onResetProfile,
+  prepareReset,
+  resetAwaitingWrite,
   onGoProfile,
   onBack,
 }: SettingsPageProps) {
   const [muted, setMuted] = useState(battleAudio.muted);
   const [speedMode, setSpeedMode] = useState<BattleSpeedMode>(() => battleAudio.speedMode);
-  const [confirmReset, setConfirmReset] = useState(false);
   const [guideQuery, setGuideQuery] = useState('');
   const [openChapterId, setOpenChapterId] = useState<string | null>(
     GAME_GUIDE_CHAPTERS[0]?.id ?? null
@@ -98,9 +101,6 @@ export function SettingsPage({
     if (activeTab === 'changelog') {
       markChangelogSeen();
       onChangelogSeen();
-    }
-    if (activeTab !== 'prefs') {
-      setConfirmReset(false);
     }
   }, [activeTab, onChangelogSeen]);
 
@@ -353,48 +353,18 @@ export function SettingsPage({
             </div>
 
             <div className="border-t border-[var(--wf-border-card)] pt-3">
-              {!confirmReset ? (
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-xs font-black text-[var(--wf-ink)]">重新开档</div>
-                    <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                      清除本机登录状态并创建全新访客档案
-                    </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 flex-1 basis-36">
+                  <div className="text-xs font-black text-[var(--wf-ink)]">
+                    {resetAwaitingWrite ? profileUi.savePending : profileUi.restart}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmReset(true)}
-                    className="wf-btn wf-btn-slate h-8 shrink-0 !rounded-xl px-2.5 text-[11px]"
-                  >
-                    新建档案
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-[#f43f5e]/40 bg-[#f43f5e]/8 px-3 py-2">
-                  <span className="text-[11px] font-black text-[#be123c] dark:text-[#fda4af]">
-                    确认清空本机凭证并新建档案？建议先备份
-                  </span>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmReset(false)}
-                      className="wf-btn wf-btn-slate h-7 !rounded-lg px-2 text-[10.5px]"
-                    >
-                      取消
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConfirmReset(false);
-                        onResetProfile();
-                      }}
-                      className="wf-btn wf-btn-danger h-7 !rounded-lg px-2.5 text-[10.5px]"
-                    >
-                      确认新档
-                    </button>
+                  <div className="text-xs font-bold text-[var(--wf-ink-muted)]">
+                    {resetAwaitingWrite ? profileUi.resetRetryGate : profileUi.resetHint}
                   </div>
                 </div>
-              )}
+                <ProfileResetButton prepareReset={prepareReset} saveIssued={resetAwaitingWrite}
+                  className="wf-btn wf-btn-slate min-h-11 shrink-0 !rounded-xl px-3 text-xs" />
+              </div>
             </div>
           </section>
         </div>
