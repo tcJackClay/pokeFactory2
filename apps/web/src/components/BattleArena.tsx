@@ -3362,6 +3362,16 @@ export function BattleArena({
                               先制+{activeSelectedMove.priority}
                             </span>
                           )}
+                          {(activeSelectedMove.priority ?? 0) < 0 && (activeSelectedMove.priority ?? 0) > -1 && (
+                            <span className="rounded bg-slate-500/15 px-1.5 py-[1px] text-[9.5px] font-black text-slate-500">
+                              滞后出手
+                            </span>
+                          )}
+                          {(activeSelectedMove.priority ?? 0) <= -1 && (
+                            <span className="font-pixel-num rounded bg-slate-500/15 px-1.5 py-[1px] text-[9.5px] font-black text-slate-500">
+                              后制{activeSelectedMove.priority}
+                            </span>
+                          )}
                         </div>
                         {activeSelectedMove.shortDesc && (
                           <p className="line-clamp-1 text-[11px] font-medium leading-snug text-[var(--wf-ink-muted)]">

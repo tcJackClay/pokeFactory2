@@ -32,7 +32,14 @@ import type {
   RogueMonInstance,
   RunBag,
 } from '@rogue/shared';
-import { chooseEnemyAction, computeEffectiveTypeMultiplier, getMaxMoveBasePower, getZMoveBasePower } from './ai.js';
+import {
+  chooseEnemyAction,
+  computeEffectiveTypeMultiplier,
+  getEffectiveMovePriority,
+  getMaxMoveBasePower,
+  getZMoveBasePower,
+  isMoveAbilityDelayed,
+} from './ai.js';
 import { calculateCaptureAttempt } from './capture.js';
 import { applyExpGain, calculateDefeatExp } from './experience.js';
 import { applyPostTrainerNatureEvGain, calcMaxHp, expForLevel, getBaseEggSpeciesId, toShowdownSet } from './monFactory.js';
@@ -1304,10 +1311,21 @@ export class RogueBattleSession {
           pushLog(`${actor} 的招式已经没有 PP 了！`, 'info');
         } else if (reasonRaw.startsWith('ability:')) {
           const abRaw = reasonRaw.replace(/^ability:\s*/i, '').trim();
-          pushLog(
-            `${actor} 受特性【${getAbilityZh(abRaw, abRaw)}】阻挡，无法使出${blockedMoveZh ? `「${blockedMoveZh}」` : '招式'}！`,
-            'status'
-          );
+          const ofTag = parts.slice(4).find((p) => p.startsWith('[of] '));
+          if (ofTag) {
+            const blockedIdent = ofTag.slice(5).trim();
+            const blockedActor = this.formatActor(blockedIdent);
+            pushLog(
+              `${actor} 凭借特性【${getAbilityZh(abRaw, abRaw)}】挡下了 ${blockedActor} 的${blockedMoveZh ? `「${blockedMoveZh}」` : '招式'}！`,
+              'status'
+            );
+            if (blockedIdent.startsWith('p2')) recordEnemyMoveFail();
+          } else {
+            pushLog(
+              `${actor} 受特性【${getAbilityZh(abRaw, abRaw)}】影响，无法使出${blockedMoveZh ? `「${blockedMoveZh}」` : '招式'}！`,
+              'status'
+            );
+          }
         } else if (reasonRaw) {
           const reasonZh =
             VOLATILE_ZH[reasonKey] ??
@@ -1704,6 +1722,9 @@ export class RogueBattleSession {
         } else if (actKey === 'substitute' && parts.slice(4).some((p) => p.includes('[damage]'))) {
           activeEnemyBlockedByTemp = true;
           pushLog(`${actor} 的替身挡下了攻击！`, 'status');
+        } else if (actKey === 'psychicterrain') {
+          pushLog(`${actor} 受【精神场地】保护，挡下了先制招式！`, 'status');
+          if (parts[2].startsWith('p1')) recordEnemyMoveFail();
         } else if (actKey === 'endure') {
           pushLog(`${actor} 咬牙挺住了致命一击！`, 'status');
         } else if (actKey === 'destinybond') {
@@ -3702,6 +3723,22 @@ export class RogueBattleSession {
             )
           : undefined;
 
+      const basePriority = isDynamaxed
+        ? 0
+        : playerActiveSim && dexMove.exists
+          ? getEffectiveMovePriority(dexMove, playerActiveSim, this.battle)
+          : dexMove.exists
+            ? dexMove.priority
+            : 0;
+      const effectivePriority =
+        !isDynamaxed &&
+        basePriority === 0 &&
+        playerActiveSim &&
+        dexMove.exists &&
+        isMoveAbilityDelayed(dexMove, playerActiveSim, this.battle)
+          ? -0.1
+          : basePriority;
+
       return {
         slotIndex: idx + 1,
         id: effectiveMoveId,
@@ -3715,7 +3752,7 @@ export class RogueBattleSession {
         pp: ppVal,
         maxPp: maxPpVal,
         disabled: disabledVal,
-        priority: dexMove.exists ? dexMove.priority : 0,
+        priority: effectivePriority,
         isStab: category !== 'Status' && playerStabTypes.includes(moveType),
         effectiveness: primaryEff,
         effectivenessByTarget,

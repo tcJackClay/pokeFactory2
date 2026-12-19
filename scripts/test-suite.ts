@@ -7027,4 +7027,132 @@ describe('Module E Audit Remediation Suite (In-Run Prep & Hub Cultivation)', () 
     });
     assert.equal(c6, 'move 2', `Live failure memory must suppress previously failed Earthquake and pick Dragon Claw (move 2), got ${c6}`);
   });
+
+  test('Priority & Ability Interactions: dynamic UI priority, Prankster foeSide vs Dark/Queenly Majesty, Mycelium Might vs Magic Bounce, Neutralizing Gas & accurate block logs', () => {
+    const getBattle = (sess: RogueBattleSession) =>
+      (sess as unknown as { battle: Parameters<typeof chooseEnemyAction>[0] }).battle;
+
+    // 1. Dynamic availableMoves[].priority reflects Prankster (+1), Gale Wings (+1 full HP / 0 chipped), Triage (+3), Grassy Glide (+1), Mycelium Might (-0.1), Trick Room (-7)
+    const prankMon = createRogueMon({ speciesId: 'sableye', level: 50, customMoves: ['willowisp', 'tackle'] });
+    prankMon.ability = 'Prankster';
+    const prankSess = new RogueBattleSession(
+      [prankMon],
+      [createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['splash'] })],
+      { kind: 'TRAINER', enemyName: '恶作剧测试', levelCap: 50, battleSeed: 'PRIO-UI-1' }
+    );
+    assert.equal(prankSess.getSnapshot().availableMoves[0].priority, 1, 'Prankster Status move must expose dynamic priority +1');
+    assert.equal(prankSess.getSnapshot().availableMoves[1].priority, 0, 'Prankster Physical move stays priority 0');
+
+    const gwFull = createRogueMon({ speciesId: 'talonflame', level: 50, customMoves: ['bravebird'] });
+    gwFull.ability = 'Gale Wings';
+    const gwFullSess = new RogueBattleSession(
+      [gwFull],
+      [createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['splash'] })],
+      { kind: 'TRAINER', enemyName: '疾风满血', levelCap: 50, battleSeed: 'PRIO-UI-2' }
+    );
+    assert.equal(gwFullSess.getSnapshot().availableMoves[0].priority, 1, 'Gale Wings at full HP must expose priority +1');
+    const gwChipped = structuredClone(gwFull);
+    gwChipped.currentHp = gwChipped.maxHp - 5;
+    const gwLowSess = new RogueBattleSession(
+      [gwChipped],
+      [createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['splash'] })],
+      { kind: 'TRAINER', enemyName: '疾风残血', levelCap: 50, battleSeed: 'PRIO-UI-3' }
+    );
+    assert.equal(gwLowSess.getSnapshot().availableMoves[0].priority, 0, 'Gale Wings below full HP must expose priority 0');
+
+    const triageMon = createRogueMon({ speciesId: 'comfey', level: 50, customMoves: ['drainingkiss', 'trickroom'] });
+    triageMon.ability = 'Triage';
+    const triageSess = new RogueBattleSession(
+      [triageMon],
+      [createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['splash'] })],
+      { kind: 'TRAINER', enemyName: '先行治疗', levelCap: 50, battleSeed: 'PRIO-UI-4' }
+    );
+    assert.equal(triageSess.getSnapshot().availableMoves[0].priority, 3, 'Triage heal move must expose priority +3');
+    assert.equal(triageSess.getSnapshot().availableMoves[1].priority, -7, 'Trick Room must expose negative priority -7');
+
+    const mycoMon = createRogueMon({ speciesId: 'toedscruel', level: 50, customMoves: ['spore', 'earthpower'] });
+    mycoMon.ability = 'Mycelium Might';
+    const mycoSess = new RogueBattleSession(
+      [mycoMon],
+      [createRogueMon({ speciesId: 'snorlax', level: 50, customMoves: ['splash'] })],
+      { kind: 'TRAINER', enemyName: '菌丝之力', levelCap: 50, battleSeed: 'PRIO-UI-5' }
+    );
+    assert.equal(mycoSess.getSnapshot().availableMoves[0].priority, -0.1, 'Mycelium Might Status move must expose delayed priority -0.1');
+    assert.equal(mycoSess.getSnapshot().availableMoves[1].priority, 0, 'Mycelium Might Special move stays priority 0');
+
+    // Neutralizing Gas suppresses Prankster dynamic priority!
+    const gasFoe = createRogueMon({ speciesId: 'weezinggalar', level: 50, customMoves: ['splash'] });
+    gasFoe.ability = 'Neutralizing Gas';
+    const gasSess = new RogueBattleSession(
+      [prankMon],
+      [gasFoe],
+      { kind: 'TRAINER', enemyName: '化学气体', levelCap: 50, battleSeed: 'PRIO-UI-6' }
+    );
+    assert.equal(gasSess.getSnapshot().availableMoves[0].priority, 0, 'Neutralizing Gas must suppress Prankster dynamic priority');
+
+    // 2. AI allows Prankster foeSide Spikes vs Dark-type Umbreon (even with disableSimProbe!), while blocking Thunder Wave!
+    const eKlefki = createRogueMon({ speciesId: 'klefki', level: 50, customMoves: ['thunderwave', 'spikes', 'splash'] });
+    eKlefki.ability = 'Prankster';
+    const darkVsPrank = new RogueBattleSession(
+      [
+        createRogueMon({ speciesId: 'umbreon', level: 50, customMoves: ['splash'] }),
+        createRogueMon({ speciesId: 'blissey', level: 50, customMoves: ['splash'] }),
+      ],
+      [eKlefki],
+      { kind: 'TRAINER', enemyName: '恶系撒菱', levelCap: 50, difficulty: 'BRUTAL', battleSeed: 'PRIO-AI-1' }
+    );
+    const prankPick = chooseEnemyAction(getBattle(darkVsPrank), 'TRAINER', {
+      difficulty: 'BRUTAL',
+      disableSimProbe: true,
+      rng: () => 0.1,
+    });
+    assert.equal(prankPick, 'move 2', `Prankster AI vs Dark-type must pick foeSide Spikes (move 2), not blocked Thunder Wave, got ${prankPick}`);
+
+    // 3. AI recognizes Mycelium Might Spore piercing Magic Bounce Hatterene (even with disableSimProbe!)
+    const pHatt = createRogueMon({ speciesId: 'hatterene', level: 50, customMoves: ['splash'] });
+    pHatt.ability = 'Magic Bounce';
+    const eToed = createRogueMon({ speciesId: 'toedscruel', level: 50, customMoves: ['spore', 'tackle'] });
+    eToed.ability = 'Mycelium Might';
+    const mycoAiSess = new RogueBattleSession(
+      [pHatt],
+      [eToed],
+      { kind: 'TRAINER', enemyName: '菌丝破魔镜', levelCap: 50, difficulty: 'BRUTAL', battleSeed: 'PRIO-AI-2' }
+    );
+    const mycoPick = chooseEnemyAction(getBattle(mycoAiSess), 'TRAINER', {
+      difficulty: 'BRUTAL',
+      disableSimProbe: true,
+      rng: () => 0.1,
+    });
+    assert.equal(mycoPick, 'move 1', `Mycelium Might AI must know Spore pierces Magic Bounce and pick move 1, got ${mycoPick}`);
+
+    // 4. Queenly Majesty log has correct blocker/attacker subject & Psychic Terrain emits Chinese block log!
+    const pKlefki = createRogueMon({ speciesId: 'klefki', level: 50, customMoves: ['thunderwave'] });
+    pKlefki.ability = 'Prankster';
+    const eTsar = createRogueMon({ speciesId: 'tsareena', level: 50, customMoves: ['tackle'] });
+    eTsar.ability = 'Queenly Majesty';
+    const qmSess = new RogueBattleSession([pKlefki], [eTsar], {
+      kind: 'TRAINER',
+      enemyName: '女王威严日志',
+      levelCap: 50,
+      battleSeed: 'PRIO-LOG-1',
+    });
+    const qmSnap = qmSess.submitAction({ type: 'move', moveSlot: 1 });
+    assert.ok(
+      qmSnap.logs.some((l) => l.text.includes('凭借特性【女王的威严】挡下了') && l.text.includes('钥圈儿')),
+      `Queenly Majesty log must identify blocker & attacker accurately, got: ${qmSnap.logs.map((l) => l.text).join(' | ')}`
+    );
+
+    const eInd = createRogueMon({ speciesId: 'indeedee', level: 50, customMoves: ['tackle'] });
+    eInd.ability = 'Psychic Surge';
+    const ptSess = new RogueBattleSession(
+      [createRogueMon({ speciesId: 'pikachu', level: 50, customMoves: ['quickattack'] })],
+      [eInd],
+      { kind: 'TRAINER', enemyName: '精神场地日志', levelCap: 50, battleSeed: 'PRIO-LOG-2' }
+    );
+    const ptSnap = ptSess.submitAction({ type: 'move', moveSlot: 1 });
+    assert.ok(
+      ptSnap.logs.some((l) => l.text.includes('精神场地') && l.text.includes('挡下了先制招式')),
+      `Psychic Terrain priority block must emit Chinese log, got: ${ptSnap.logs.map((l) => l.text).join(' | ')}`
+    );
+  });
 });

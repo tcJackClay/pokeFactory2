@@ -362,13 +362,50 @@ export function getZMoveBasePower(dexMove: ReturnType<typeof Dex.moves.get>): nu
   return 200;
 }
 
-function getEffectiveMovePriority(
+const NON_SUPPRESSIBLE_ABILITIES = new Set([
+  'neutralizinggas', 'multitype', 'stancechange', 'schooling', 'comatose', 'shieldsdown',
+  'disguise', 'rkssystem', 'battlebond', 'powerconstruct', 'iceface', 'gulpmissile',
+  'asoneglastrier', 'asonespectrier', 'zerotohero', 'commander', 'protosynthesis',
+  'quarkdrive', 'orichalcumpulse', 'hadronengine', 'terashell', 'terashift', 'teraformzero',
+]);
+
+export function isAbilitySuppressed(mon: SimPokemon, battle?: Battle): boolean {
+  const ab = (mon.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!ab || NON_SUPPRESSIBLE_ABILITIES.has(ab)) return false;
+  if (Boolean((mon.volatiles as Record<string, unknown> | undefined)?.gastroacid)) return true;
+  if (battle) {
+    const activeAll = [...(battle.p1?.active ?? []), ...(battle.p2?.active ?? [])];
+    const hasGas = activeAll.some(
+      (p) =>
+        p &&
+        !p.fainted &&
+        (p.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '') === 'neutralizinggas'
+    );
+    if (hasGas) return true;
+  }
+  return false;
+}
+
+export function isMoveAbilityDelayed(
+  moveData: ReturnType<typeof Dex.moves.get>,
+  attacker: SimPokemon,
+  battle?: Battle
+): boolean {
+  if (isAbilitySuppressed(attacker, battle)) return false;
+  const atkAb = (attacker.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (atkAb === 'myceliummight' && moveData.category === 'Status') return true;
+  if (atkAb === 'stall') return true;
+  return false;
+}
+
+export function getEffectiveMovePriority(
   moveData: ReturnType<typeof Dex.moves.get>,
   attacker: SimPokemon,
   battle?: Battle
 ): number {
   let prio = moveData.priority ?? 0;
-  const atkAb = (attacker.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const suppressed = isAbilitySuppressed(attacker, battle);
+  const atkAb = suppressed ? '' : (attacker.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   if (atkAb === 'prankster' && moveData.category === 'Status') prio += 1;
   if (atkAb === 'galewings' && moveData.type === 'Flying' && attacker.hp >= attacker.maxhp) prio += 1;
   if (atkAb === 'triage' && moveData.flags?.heal) prio += 3;
@@ -378,24 +415,42 @@ function getEffectiveMovePriority(
   return prio;
 }
 
-function isPriorityBlockedAgainstTarget(
+function isSingleOrMultiFoeMonTarget(target?: string): boolean {
+  return (
+    target !== 'self' &&
+    target !== 'allySide' &&
+    target !== 'allies' &&
+    target !== 'allyTeam' &&
+    target !== 'adjacentAlly' &&
+    target !== 'adjacentAllyOrSelf' &&
+    target !== 'foeSide' &&
+    target !== 'all'
+  );
+}
+
+export function isPriorityBlockedAgainstTarget(
   moveData: ReturnType<typeof Dex.moves.get>,
   attacker: SimPokemon,
   defender: SimPokemon,
   battle?: Battle,
   respectIllusion = false
 ): boolean {
+  // Self, Ally, Entry Hazards (foeSide), and Field-wide moves (all: Weather/Trick Room/Haze) are NEVER blocked by Psychic Terrain / Queenly Majesty / Dazzling / Armor Tail!
+  if (!isSingleOrMultiFoeMonTarget(moveData.target)) return false;
   const prio = getEffectiveMovePriority(moveData, attacker, battle);
   if (prio <= 0) return false;
   const fieldTerrain = String(battle?.field?.terrain || '').toLowerCase();
   if (fieldTerrain === 'psychicterrain' && defender.isGrounded?.()) {
     return true;
   }
-  const atkAb = (attacker.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const atkAb = isAbilitySuppressed(attacker, battle)
+    ? ''
+    : (attacker.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const ignoresDefAbility =
     atkAb === 'moldbreaker' ||
     atkAb === 'teravolt' ||
     atkAb === 'turboblaze' ||
+    (atkAb === 'myceliummight' && moveData.category === 'Status') ||
     moveData.id === 'sunsteelstrike' ||
     moveData.id === 'moongeistbeam' ||
     moveData.id === 'photongeyser';
@@ -405,6 +460,7 @@ function isPriorityBlockedAgainstTarget(
     if (!mon || mon.fainted) continue;
     const illusion = respectIllusion ? (mon as unknown as { illusion?: SimPokemon | null }).illusion : null;
     if (illusion) continue;
+    if (isAbilitySuppressed(mon, battle)) continue;
     const ab = (mon.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     if (ab === 'dazzling' || ab === 'queenlymajesty' || ab === 'armortail') {
       return true;
@@ -896,9 +952,20 @@ function scoreStatusMove(
   const attackerTypes = attacker.getTypes();
   const defIllusion = defender ? (defender as unknown as { illusion?: SimPokemon | null }).illusion : null;
   const defenderTypes = defender ? (defIllusion ? defIllusion.getTypes() : defender.getTypes()) : ['Normal'];
-  const defAbility = defIllusion ? '' : (defender?.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const atkAbility = isAbilitySuppressed(attacker, battle)
+    ? ''
+    : (attacker.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const ignoresDefAbility =
+    atkAbility === 'myceliummight' ||
+    atkAbility === 'moldbreaker' ||
+    atkAbility === 'teravolt' ||
+    atkAbility === 'turboblaze';
+  const rawDefAbility =
+    defIllusion || !defender || isAbilitySuppressed(defender, battle)
+      ? ''
+      : (defender.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const defAbility = ignoresDefAbility ? '' : rawDefAbility;
   const defItem = defIllusion ? '' : (defender?.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const atkAbility = (attacker.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const atkItem = (attacker.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const terrain = String(battle.field.terrain || '').toLowerCase();
   const weather = String(battle.field.weather || '').toLowerCase();
@@ -933,18 +1000,15 @@ function scoreStatusMove(
     return isDoubles ? 56 : 10;
   }
 
-  // 0d. Opponent-targeted status move immunities: Prankster vs Dark, Psychic Terrain/Dazzling, Good as Gold, Magic Bounce (D17)
-  const targetsFoe =
-    moveData.target !== 'self' &&
-    moveData.target !== 'allySide' &&
-    moveData.target !== 'allies' &&
-    moveData.target !== 'allyTeam' &&
-    moveData.target !== 'adjacentAlly' &&
-    moveData.target !== 'adjacentAllyOrSelf';
-  if (targetsFoe && defender) {
+  // 0d. Opponent-targeted status move immunities: Prankster vs Dark (single/foe mon ONLY, NOT foeSide/all!), Psychic Terrain/Dazzling, Good as Gold, Magic Bounce (D17)
+  const targetsFoeMon = isSingleOrMultiFoeMonTarget(moveData.target);
+  const targetsFoe = targetsFoeMon || moveData.target === 'foeSide';
+  if (targetsFoeMon && defender) {
     if (atkAbility === 'prankster' && defenderTypes.includes('Dark')) return 0;
     if (isPriorityBlockedAgainstTarget(moveData, attacker, defender, battle, true)) return 0;
-    if (defAbility === 'goodasgold' && moveData.target !== 'foeSide') return 0;
+    if (defAbility === 'goodasgold') return 0;
+  }
+  if (targetsFoe && defender) {
     if (defAbility === 'magicbounce' && moveData.flags?.reflectable) return 0;
   }
 
@@ -1003,9 +1067,18 @@ function scoreStatusMove(
     return isDoubles ? 38 : 16;
   }
 
-  // 3. Entry Hazards: check existing player sideConditions, Magic Bounce, remaining mons & low-HP finish decay
+  // 3. Entry Hazards: check existing player sideConditions, Magic Bounce (unless ignored by Mycelium Might/Mold Breaker), remaining mons & low-HP finish decay
   if (HAZARD_MOVES.has(id)) {
-    if (battle.p1.active.some((p) => p && !p.fainted && (p.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '') === 'magicbounce')) {
+    if (
+      !ignoresDefAbility &&
+      battle.p1.active.some(
+        (p) =>
+          p &&
+          !p.fainted &&
+          !isAbilitySuppressed(p, battle) &&
+          (p.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '') === 'magicbounce'
+      )
+    ) {
       return 0;
     }
     const p1Living = battle.p1.pokemon.filter((p) => !p.fainted).length;
@@ -1105,12 +1178,12 @@ function scoreStatusMove(
     if (terrain === 'mistyterrain' && defender.isGrounded?.()) return 0;
     const isPowder = Boolean(moveData.flags?.powder);
     if (isPowder && (defenderTypes.includes('Grass') || defAbility === 'overcoat' || defItem === 'safetygoggles')) return 0;
-    if (defAbility === 'purifyingsalt' || defAbility === 'goodasgold' || defAbility === 'comatose') return 0;
+    if (defAbility === 'purifyingsalt' || defAbility === 'goodasgold' || rawDefAbility === 'comatose') return 0;
 
     const st = id === 'yawn' ? 'slp' : moveData.status;
     // Anti-backfire check: never gift Guts / Poison Heal / Quick Feet / Marvel Scale / Toxic Boost / Flare Boost!
     if (st === 'par') {
-      if (defenderTypes.includes('Electric') || defAbility === 'limber' || defAbility === 'quickfeet' || defAbility === 'guts' || defAbility === 'marvelscale') return 0;
+      if (defenderTypes.includes('Electric') || defAbility === 'limber' || rawDefAbility === 'quickfeet' || rawDefAbility === 'guts' || rawDefAbility === 'marvelscale') return 0;
       if (moveData.type === 'Electric') {
         if (defenderTypes.includes('Ground') || defAbility === 'voltabsorb' || defAbility === 'lightningrod' || defAbility === 'motordrive') {
           return 0;
@@ -1125,25 +1198,25 @@ function scoreStatusMove(
         defAbility === 'waterveil' ||
         defAbility === 'waterbubble' ||
         defAbility === 'thermalexchange' ||
-        defAbility === 'guts' ||
-        defAbility === 'flareboost' ||
-        defAbility === 'marvelscale' ||
+        rawDefAbility === 'guts' ||
+        rawDefAbility === 'flareboost' ||
+        rawDefAbility === 'marvelscale' ||
         (moveData.type === 'Fire' && (defAbility === 'flashfire' || defAbility === 'wellbakedbody'))
       ) {
         return 0;
       }
       const foePhys = getEffectiveStat(defender, 'atk', battle, true) >= getEffectiveStat(defender, 'spa', battle, true);
-      if (defAbility === 'magicguard' && !foePhys) return 0;
+      if (rawDefAbility === 'magicguard' && !foePhys) return 0;
       return Math.round((foePhys ? 82 : 34) * moveAcc * lowFoeDecay);
     }
     if (st === 'psn' || st === 'tox') {
       if (
-        defAbility === 'poisonheal' ||
-        defAbility === 'magicguard' ||
-        defAbility === 'guts' ||
-        defAbility === 'toxicboost' ||
-        defAbility === 'marvelscale' ||
-        defAbility === 'quickfeet'
+        rawDefAbility === 'poisonheal' ||
+        rawDefAbility === 'magicguard' ||
+        rawDefAbility === 'guts' ||
+        rawDefAbility === 'toxicboost' ||
+        rawDefAbility === 'marvelscale' ||
+        rawDefAbility === 'quickfeet'
       ) {
         return 0;
       }
@@ -1249,7 +1322,7 @@ function scoreStatusMove(
         baseSetupScore = alreadyAtOne ? Math.min(34, raw - 18) : hpRatio >= 0.65 && foeThreat <= 1 ? raw : 26;
       } else {
         // Weak +1 single-stat moves (Harden, Withdraw, Defense Curl, Meditate, Sharpen): NEVER outscore real attacks!
-        baseSetupScore = alreadyAtOne ? 4 : 18;
+        baseSetupScore = alreadyAtOne ? 4 : 10;
       }
       return Math.round(baseSetupScore * lowFoeDecay);
     }
