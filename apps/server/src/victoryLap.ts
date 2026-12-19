@@ -181,6 +181,20 @@ export function normalizePartyToLevel100(party: RogueMonInstance[]): RogueMonIns
   return sanitized;
 }
 
+export function getRunAppearanceSnapshot(run: RunState, profile: PlayerProfile) {
+  return {
+    nickname: profile.nickname,
+    equippedCardId: run.equippedCardId || profile.equippedCardId || 'brendan',
+    equippedTitleId: run.equippedTitleId !== undefined ? run.equippedTitleId : (profile.equippedTitleId ?? null),
+    equippedFrameId: run.equippedFrameId ?? profile.equippedFrameId ?? 'classic_mint',
+    equippedBadgeIds: Array.isArray(run.equippedBadgeIds)
+      ? run.equippedBadgeIds.slice(0, 3)
+      : Array.isArray(profile.equippedBadgeIds)
+        ? profile.equippedBadgeIds.slice(0, 3)
+        : [],
+  };
+}
+
 export function buildHallOfFameChampionInput(
   run: RunState,
   profile: PlayerProfile,
@@ -189,13 +203,10 @@ export function buildHallOfFameChampionInput(
 ): Omit<HallOfFameChampion, 'id' | 'isActivePool'> {
   const difficulty = normalizeVictoryLapDifficulty(run.difficulty);
   const normalizedParty = normalizePartyToLevel100(run.party);
+  const appearance = getRunAppearanceSnapshot(run, profile);
   return {
     profileId: profile.id,
-    nickname: profile.nickname,
-    equippedCardId: profile.equippedCardId || 'brendan',
-    equippedTitleId: profile.equippedTitleId ?? null,
-    equippedFrameId: profile.equippedFrameId ?? 'classic_mint',
-    equippedBadgeIds: Array.isArray(profile.equippedBadgeIds) ? profile.equippedBadgeIds.slice(0, 3) : [],
+    ...appearance,
     difficulty,
     battleFormat: run.battleFormat,
     campaignId: run.campaignId || 'standard',
@@ -562,14 +573,11 @@ export function settleVictoryLapOutcome(
   let previousBestStreak = profile.victoryLapBestStreakByDifficulty?.[difficulty] ?? 0;
 
   if (totalWins > 0 && championId) {
+    const appearance = getRunAppearanceSnapshot(run, profile);
     const rankRes = store.recordVictoryLapResult({
       profileId: profile.id,
       championId,
-      nickname: profile.nickname,
-      equippedCardId: profile.equippedCardId || 'brendan',
-      equippedTitleId: profile.equippedTitleId ?? null,
-      equippedFrameId: profile.equippedFrameId ?? 'classic_mint',
-      equippedBadgeIds: Array.isArray(profile.equippedBadgeIds) ? profile.equippedBadgeIds.slice(0, 3) : [],
+      ...appearance,
       difficulty,
       battleFormat: run.battleFormat,
       campaignId: run.campaignId || 'standard',
@@ -577,6 +585,7 @@ export function settleVictoryLapOutcome(
       bestStreak: totalWins,
       score,
       partySpeciesIds: run.party.map((m) => m.speciesId).slice(0, 6),
+      partyShinyFlags: run.party.map((m) => Boolean(m.shiny)).slice(0, 6),
       achievedAt: settledAt,
     });
     isNewPersonalBest = rankRes.isNewBest || totalWins > previousBestStreak;

@@ -248,6 +248,7 @@ import { ProfileStore } from './store.js';
 import {
   applyVictoryLapPostWinHeal,
   buildHallOfFameChampionInput,
+  getRunAppearanceSnapshot,
   pickNextVictoryLapOpponent,
   settleVictoryLapOutcome,
 } from './victoryLap.js';
@@ -1131,7 +1132,6 @@ app.post<{ Body: { profileId: string; frameId: string } }>(
     profile.unlockedFrameIds = Array.from(unlocked);
     profile.equippedFrameId = frame.id;
     store.saveProfile(profile);
-    store.syncProfileIdentityToHallOfFame(profile);
     return { ok: true, profile };
   }
 );
@@ -1189,7 +1189,6 @@ app.post<{
   }
 
   store.saveProfile(profile);
-  store.syncProfileIdentityToHallOfFame(profile);
   return { ok: true, profile };
 });
 
@@ -1204,11 +1203,14 @@ app.post<{ Body: { profileId: string; cardId: string; nickname?: string } }>(
     }
 
     const card = getCharacterCardById(cardId);
+    const prevNickname = profile.nickname;
     profile.equippedCardId = card.id;
     if (nickname?.trim()) profile.nickname = nickname.trim().slice(0, 16);
     profile.customTitle = '';
     store.saveProfile(profile);
-    store.syncProfileIdentityToHallOfFame(profile);
+    if (profile.nickname !== prevNickname) {
+      store.syncProfileIdentityToHallOfFame(profile);
+    }
     return { ok: true, profile };
   }
 );
@@ -4168,13 +4170,10 @@ function settleRunOutcome(
 
     // Only submit ranked difficulties (AVERAGE / BRUTAL) once per run; EASY is casual-only (no global board)
     if (isRanked && (run.victoryLapCount ?? 0) === 0) {
+      const appearance = getRunAppearanceSnapshot(run, profile);
       store.addLeaderboardEntry({
         profileId: profile.id,
-        nickname: profile.nickname,
-        equippedCardId: profile.equippedCardId,
-        equippedTitleId: profile.equippedTitleId ?? null,
-        equippedFrameId: profile.equippedFrameId ?? 'classic_mint',
-        equippedBadgeIds: Array.isArray(profile.equippedBadgeIds) ? profile.equippedBadgeIds.slice(0, 3) : [],
+        ...appearance,
         campaignId: run.campaignId || 'standard',
         difficulty: normalizeRankedDifficulty(run.difficulty),
         battleFormat: run.battleFormat,
@@ -4185,6 +4184,7 @@ function settleRunOutcome(
         monsCaught: run.stats.monsCaught,
         score,
         partySpeciesIds: run.party.map((m) => m.speciesId).slice(0, 6),
+        partyShinyFlags: run.party.map((m) => Boolean(m.shiny)).slice(0, 6),
         finishedAt: settlement.settledAt,
       });
     }
@@ -4616,6 +4616,9 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     wildCaptureBonusMult:
       Math.round(getWildCaptureBonusMult(profile.hubUpgrades) * (card.wildCatchRateMult ?? 1.0) * 1000) / 1000,
     equippedCardId: card.id,
+    equippedTitleId: profile.equippedTitleId ?? null,
+    equippedFrameId: profile.equippedFrameId ?? 'classic_mint',
+    equippedBadgeIds: Array.isArray(profile.equippedBadgeIds) ? profile.equippedBadgeIds.slice(0, 3) : [],
     cardExpMult: card.expGainMult ?? 1.0,
     cardBountyMult: card.trainerBountyMult ?? 1.0,
     cardShinyMult: card.wildShinyRateMult ?? 1.0,

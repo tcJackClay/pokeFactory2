@@ -45,6 +45,7 @@ export interface LeaderboardEntry {
   monsCaught: number;
   score: number;
   partySpeciesIds: string[];
+  partyShinyFlags?: boolean[];
   finishedAt: string;
 }
 
@@ -106,5 +107,6 @@ export interface VictoryLapRankEntry {
   bestStreak: number;
   score: number;
   partySpeciesIds: string[];
+  partyShinyFlags?: boolean[];
   achievedAt: string;
 }

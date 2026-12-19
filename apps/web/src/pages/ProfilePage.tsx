@@ -1539,7 +1539,7 @@ export function ProfilePage({
                         </div>
                       </div>
                       <div className="mt-1.5 flex items-center justify-between gap-2">
-                        {renderSpriteStrip(entry.partySpeciesIds, `mine-${entry.id}`)}
+                        {renderSpriteStrip(entry.partySpeciesIds, `mine-${entry.id}`, entry.partyShinyFlags)}
                       </div>
                       {entry.seed && renderSeedBar(`mine-${entry.id}`, entry.seed, shareText)}
                     </div>
@@ -1617,7 +1617,7 @@ export function ProfilePage({
                               )}
                             </div>
                             <div className="mt-0.5">
-                              {renderSpriteStrip(entry.partySpeciesIds, `vl-${entry.id}`)}
+                              {renderSpriteStrip(entry.partySpeciesIds, `vl-${entry.id}`, entry.partyShinyFlags)}
                             </div>
                           </div>
                         </div>
@@ -1812,7 +1812,7 @@ export function ProfilePage({
                               )}
                             </div>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                              {renderSpriteStrip(entry.partySpeciesIds, `adv-${entry.id}`)}
+                              {renderSpriteStrip(entry.partySpeciesIds, `adv-${entry.id}`, entry.partyShinyFlags)}
                               <span className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
                                 {entry.badges}徽章·{entry.battlesWon}胜
                               </span>

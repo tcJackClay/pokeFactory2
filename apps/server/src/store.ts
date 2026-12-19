@@ -1091,8 +1091,8 @@ export class ProfileStore {
   }
 
   /**
-   * Synchronizes updated nickname / trainer card / achievement title across Hall of Fame champions,
-   * Victory Lap rankings, and adventure leaderboard rows so leaderboards never show stale guest names.
+   * Synchronizes updated player nickname across Hall of Fame champions, Victory Lap rankings,
+   * and adventure leaderboard rows while keeping each record's clear-time appearance snapshot frozen.
    */
   syncProfileIdentityToHallOfFame(profile: PlayerProfile): void {
     this.runInTransaction(() => {
@@ -1105,12 +1105,6 @@ export class ProfileStore {
         try {
           const parsed = JSON.parse(row.payload) as HallOfFameChampion;
           parsed.nickname = profile.nickname;
-          parsed.equippedCardId = profile.equippedCardId;
-          parsed.equippedTitleId = profile.equippedTitleId ?? null;
-          parsed.equippedFrameId = profile.equippedFrameId ?? 'classic_mint';
-          parsed.equippedBadgeIds = Array.isArray(profile.equippedBadgeIds)
-            ? profile.equippedBadgeIds.slice(0, 3)
-            : [];
           updHof.run(JSON.stringify(parsed), row.id);
         } catch {
           // ignore corrupt row
@@ -1126,19 +1120,15 @@ export class ProfileStore {
         try {
           const parsed = JSON.parse(row.payload) as VictoryLapRankEntry;
           parsed.nickname = profile.nickname;
-          parsed.equippedCardId = profile.equippedCardId;
-          parsed.equippedTitleId = profile.equippedTitleId ?? null;
-          parsed.equippedFrameId = profile.equippedFrameId ?? 'classic_mint';
-          parsed.equippedBadgeIds = Array.isArray(profile.equippedBadgeIds)
-            ? profile.equippedBadgeIds.slice(0, 3)
-            : [];
           updVlr.run(JSON.stringify(parsed), row.id);
         } catch {
           // ignore corrupt row
         }
       }
 
-      const lbRows = this.db.prepare('SELECT id, payload FROM leaderboard').all();
+      const lbRows = this.db
+        .prepare('SELECT id, payload FROM leaderboard WHERE profile_id = ?')
+        .all(profile.id);
       const updLb = this.db.prepare('UPDATE leaderboard SET payload = ? WHERE id = ?');
       for (const row of lbRows) {
         if (typeof row.id !== 'string' || typeof row.payload !== 'string') continue;
@@ -1146,12 +1136,6 @@ export class ProfileStore {
           const parsed = JSON.parse(row.payload) as LeaderboardEntry;
           if (parsed.profileId !== profile.id) continue;
           parsed.nickname = profile.nickname;
-          parsed.equippedCardId = profile.equippedCardId;
-          parsed.equippedTitleId = profile.equippedTitleId ?? null;
-          parsed.equippedFrameId = profile.equippedFrameId ?? 'classic_mint';
-          parsed.equippedBadgeIds = Array.isArray(profile.equippedBadgeIds)
-            ? profile.equippedBadgeIds.slice(0, 3)
-            : [];
           updLb.run(JSON.stringify(parsed), row.id);
         } catch {
           // ignore corrupt row

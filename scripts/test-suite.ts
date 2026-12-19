@@ -177,6 +177,7 @@ import {
 } from '../apps/server/src/saveSecurity.js';
 import {
   applyVictoryLapPostWinHeal,
+  buildHallOfFameChampionInput,
   normalizePartyToLevel100,
   pickNextVictoryLapOpponent,
   settleVictoryLapOutcome,
@@ -3195,6 +3196,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       partySpeciesIds: ['garchomp'],
       achievedAt: new Date().toISOString(),
     });
+    profile.nickname = '改名冠军';
     profile.equippedCardId = 'cynthia';
     profile.equippedTitleId = 'title_brutal_overlord';
     profile.equippedFrameId = 'brutal_obsidian';
@@ -3202,16 +3204,20 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     store.saveProfile(profile);
     store.syncProfileIdentityToHallOfFame(profile);
 
+    // Clear-time appearance snapshot stays frozen on historical Hall of Fame & Victory Lap records; only nickname syncs
     const hofSynced = store.getHallOfFameChampionById(hof.id)!;
-    assert.equal(hofSynced.equippedCardId, 'cynthia');
-    assert.equal(hofSynced.equippedTitleId, 'title_brutal_overlord');
-    assert.equal(hofSynced.equippedFrameId, 'brutal_obsidian');
-    assert.deepEqual(hofSynced.equippedBadgeIds, ['badge_brutal']);
+    assert.equal(hofSynced.nickname, '改名冠军');
+    assert.equal(hofSynced.equippedCardId, 'brendan');
+    assert.equal(hofSynced.equippedTitleId, null);
+    assert.equal(hofSynced.equippedFrameId, 'classic_mint');
+    assert.deepEqual(hofSynced.equippedBadgeIds, []);
 
     const vlSynced = store.getVictoryLapLeaderboard('BRUTAL')[0]!;
-    assert.equal(vlSynced.equippedTitleId, 'title_brutal_overlord');
-    assert.equal(vlSynced.equippedFrameId, 'brutal_obsidian');
-    assert.deepEqual(vlSynced.equippedBadgeIds, ['badge_brutal']);
+    assert.equal(vlSynced.nickname, '改名冠军');
+    assert.equal(vlSynced.equippedCardId, 'brendan');
+    assert.equal(vlSynced.equippedTitleId, null);
+    assert.equal(vlSynced.equippedFrameId, 'classic_mint');
+    assert.deepEqual(vlSynced.equippedBadgeIds, []);
     store.close();
   });
 
@@ -7154,5 +7160,112 @@ describe('Module E Audit Remediation Suite (In-Run Prep & Hub Cultivation)', () 
       ptSnap.logs.some((l) => l.text.includes('精神场地') && l.text.includes('挡下了先制招式')),
       `Psychic Terrain priority block must emit Chinese log, got: ${ptSnap.logs.map((l) => l.text).join(' | ')}`
     );
+  });
+
+  test('Leaderboard & Hall of Fame snapshot integrity: freezes embark/clear appearance across card/cosmetic changes and preserves partyShinyFlags', () => {
+    const store = new ProfileStore(':memory:');
+    try {
+      const profile = store.createGuest('竹兰试炼手');
+      profile.equippedCardId = 'cynthia';
+      profile.equippedTitleId = 'title_brutal_overlord';
+      profile.equippedFrameId = 'brutal_obsidian';
+      profile.equippedBadgeIds = ['badge_brutal'];
+      store.saveProfile(profile);
+
+      const shinyGarchomp = createRogueMon({ speciesId: 'garchomp', level: 100 });
+      shinyGarchomp.shiny = true;
+      const runSnapshot = {
+        id: 'run_snap_1',
+        profileId: profile.id,
+        seed: 'SNAP-SEED-1',
+        status: 'VICTORY',
+        stage: 13,
+        badges: 14,
+        levelCap: 100,
+        difficulty: 'BRUTAL',
+        battleFormat: 'SINGLES',
+        campaignId: 'standard',
+        activeCharms: [],
+        activeCurses: [],
+        equippedCardId: 'cynthia',
+        equippedTitleId: 'title_brutal_overlord',
+        equippedFrameId: 'brutal_obsidian',
+        equippedBadgeIds: ['badge_brutal'],
+        money: 0,
+        party: [shinyGarchomp],
+        bag: createInitialRunBag(),
+        nodes: [],
+        currentNodeId: null,
+        completedNodeIds: [],
+        stats: {
+          battlesWon: 25,
+          monsCaught: 6,
+          shinyCaught: 1,
+          legendsCaught: 0,
+          faintedCount: 0,
+          partnerFainted: false,
+          roomsCleared: 14,
+          reststopMoneySpent: 0,
+        },
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      } as RunState;
+
+      // Player swaps card & cosmetics on profile BEFORE settlement / mid-run
+      profile.equippedCardId = 'red';
+      profile.equippedTitleId = null;
+      profile.equippedFrameId = 'classic_mint';
+      profile.equippedBadgeIds = [];
+      store.saveProfile(profile);
+
+      const hofInput = buildHallOfFameChampionInput(runSnapshot, profile, 18000, new Date().toISOString());
+      assert.equal(hofInput.equippedCardId, 'cynthia', 'HoF snapshot must use run.equippedCardId, not mutated profile.equippedCardId');
+      assert.equal(hofInput.equippedTitleId, 'title_brutal_overlord');
+      assert.equal(hofInput.equippedFrameId, 'brutal_obsidian');
+      assert.deepEqual(hofInput.equippedBadgeIds, ['badge_brutal']);
+
+      const hof = store.recordHallOfFameChampion(hofInput);
+      store.addLeaderboardEntry({
+        profileId: profile.id,
+        nickname: profile.nickname,
+        equippedCardId: hofInput.equippedCardId,
+        equippedTitleId: hofInput.equippedTitleId,
+        equippedFrameId: hofInput.equippedFrameId,
+        equippedBadgeIds: hofInput.equippedBadgeIds,
+        campaignId: 'standard',
+        difficulty: 'BRUTAL',
+        battleFormat: 'SINGLES',
+        seed: runSnapshot.seed,
+        victory: true,
+        badges: 14,
+        battlesWon: 25,
+        monsCaught: 6,
+        score: 18000,
+        partySpeciesIds: ['garchomp'],
+        partyShinyFlags: [true],
+        finishedAt: hofInput.clearedAt,
+      });
+
+      // Later player renames AND changes card/cosmetics again
+      profile.nickname = '竹兰本尊';
+      profile.equippedCardId = 'may';
+      profile.equippedFrameId = 'classic_mint';
+      store.saveProfile(profile);
+      store.syncProfileIdentityToHallOfFame(profile);
+
+      const lbEntry = store.getLeaderboard(undefined, 'BRUTAL')[0]!;
+      assert.equal(lbEntry.nickname, '竹兰本尊', 'Nickname rename updates displayed player name');
+      assert.equal(lbEntry.equippedCardId, 'cynthia', 'Leaderboard card snapshot must remain frozen');
+      assert.equal(lbEntry.equippedTitleId, 'title_brutal_overlord', 'Leaderboard title snapshot must remain frozen');
+      assert.equal(lbEntry.equippedFrameId, 'brutal_obsidian', 'Leaderboard frame snapshot must remain frozen');
+      assert.deepEqual(lbEntry.equippedBadgeIds, ['badge_brutal'], 'Leaderboard badges snapshot must remain frozen');
+      assert.deepEqual(lbEntry.partyShinyFlags, [true], 'Leaderboard must persist partyShinyFlags');
+
+      const hofRow = store.getHallOfFameChampionById(hof.id)!;
+      assert.equal(hofRow.nickname, '竹兰本尊');
+      assert.equal(hofRow.equippedCardId, 'cynthia', 'HoF card snapshot must remain frozen');
+    } finally {
+      store.close();
+    }
   });
 });
