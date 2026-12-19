@@ -50,6 +50,7 @@ import {
   generateWildEncounter,
   getBaseEggSpeciesId,
   getEffectiveLevelUpLearnset,
+  getEffectiveSpeciesBst,
   getEligibleEvolutionIds,
   getItemEvolutionIds,
   getItemEvolutionsForMon,
@@ -190,9 +191,13 @@ import {
 } from '../packages/battle-adapter/src/index.js';
 import {
   getCharmCurseMeta,
+  classifyPcBoxBucket,
+  getPcBoxBucketCapacity,
+  getPcBoxBucketCounts,
   getUniqueLabMaxLocked,
   getUniqueLabSlotCount,
   getUniqueLabUnlockedRarities,
+  planPcDuplicateCleanup,
   UNIQUE_LAB_SIGNALS_CATALOG,
 } from '../packages/rogue-core/src/index.js';
 import type { RunState, VictoryLapDifficulty } from '../packages/shared/src/index.js';
@@ -3290,10 +3295,15 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     };
     const stdSnap = makeDuel(1.0, 1.0);
     const cardSnap = makeDuel(
-      getCharacterCardById('wally').expGainMult!,
+      1.15,
       getCharacterCardById('nemona').trainerBountyMult!
     );
-    assert.ok(cardSnap.expGainedTotal > stdSnap.expGainedTotal, 'Wally +15% EXP must increase battle EXP');
+    assert.ok(cardSnap.expGainedTotal > stdSnap.expGainedTotal, 'cardExpMult 1.15x must increase battle EXP');
+    assert.equal(
+      getCharacterCardById('wally').startHeldItems?.eviolite,
+      1,
+      'Wally Plan B passive must start with 1 Eviolite'
+    );
     assert.equal(
       advanceLevelOffsetAfterBattle(10, DEFAULT_LEVEL_OFFSET_STEP + (getCharacterCardById('wally').softCapStepBonus ?? 0)),
       5,
@@ -4279,10 +4289,15 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     );
     assert.equal(leon4Broken.intact, false, 'Leon single-rule contract must break at maxPartySizeReached=4');
 
-    // 9. Wally (low_bst): maxMonBstUsed <= 450 -> +45% (>450 breaks)
+    // 9. Wally (low_bst): maxMonBstUsed <= 450 & party <= 450 -> +45% (>450 breaks)
+    const wallyParty = [
+      createRogueMon({ speciesId: 'quagsire', level: 100 }),
+      createRogueMon({ speciesId: 'pachirisu', level: 100 }),
+    ];
     const wally450 = evaluateCardLeaderboardContract(
       mkRun({
         equippedCardId: 'wally',
+        party: wallyParty,
         stats: { battlesWon: 36, monsCaught: 6, faintedCount: 0, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0, maxMonBstUsed: 445 },
       })
     );
@@ -4291,6 +4306,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     const wally460Broken = evaluateCardLeaderboardContract(
       mkRun({
         equippedCardId: 'wally',
+        party: wallyParty,
         stats: { battlesWon: 36, monsCaught: 6, faintedCount: 0, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0, maxMonBstUsed: 460 },
       })
     );
@@ -7267,5 +7283,142 @@ describe('Module E Audit Remediation Suite (In-Run Prep & Hub Cultivation)', () 
     } finally {
       store.close();
     }
+  });
+
+  test('4-Bucket Free PC Box model: 810 regular / 210 unique / 120 exotic / 210 legend & safe duplicate cleanup protections', () => {
+    assert.equal(getPcBoxBucketCapacity('regular'), 810);
+    assert.equal(getPcBoxBucketCapacity('unique'), 210);
+    assert.equal(getPcBoxBucketCapacity('exotic'), 120);
+    assert.equal(getPcBoxBucketCapacity('legend'), 210);
+
+    const mkPcMon = (
+      uid: string,
+      speciesId: string,
+      ivVal: number,
+      extra: Partial<NonNullable<import('../packages/shared/src/index.js').PlayerProfile['safariMons']>[number]> = {}
+    ) => ({
+      uid,
+      speciesId,
+      dexNum: 280,
+      name: speciesId,
+      nature: 'Timid',
+      ability: 'Trace',
+      ivs: { hp: ivVal, atk: ivVal, def: ivVal, spa: ivVal, spd: ivVal, spe: ivVal },
+      shiny: false,
+      pokeball: 'poke-ball' as const,
+      isLegendary: false,
+      caughtAt: new Date().toISOString(),
+      ...extra,
+    });
+
+    const mons = [
+      mkPcMon('ralts_starter', 'ralts', 12), // Protected: active starter
+      mkPcMon('ralts_best', 'ralts', 30), // Protected: highest IV non-shiny ralts
+      mkPcMon('ralts_item', 'ralts', 15, { item: 'Leftovers' }), // Protected: holds item
+      mkPcMon('ralts_moves', 'ralts', 14, { customMoveIds: ['moonblast'] }), // Protected: cultivated moves
+      mkPcMon('ralts_shiny', 'ralts', 10, { shiny: true }), // Protected: shiny
+      mkPcMon('ralts_dup_low', 'ralts', 18), // Removable duplicate regular (+150)
+      mkPcMon('ralts_dup_lowest', 'ralts', 8), // Removable duplicate regular (+150)
+      mkPcMon('ralts_unique_1', 'ralts', 10, {
+        isUniqueVariant: true,
+        uniqueMeta: { rarity: 'RARE', exoticAbility: 'Huge Power', exoticMoveIds: ['extremespeed'] },
+      }), // Protected: dynamic unique
+      mkPcMon('ralts_unique_2', 'ralts', 11, {
+        isUniqueVariant: true,
+        uniqueMeta: { rarity: 'RARE', exoticAbility: 'Adaptability', exoticMoveIds: ['dragondance'] },
+      }), // Protected: dynamic unique
+      mkPcMon('gengar_exotic_1', 'gengar', 25, {
+        isUniqueVariant: true,
+        uniqueMeta: { rarity: 'EXOTIC', exoticTemplateId: 'exotic_gengar', exoticAbility: 'Levitate', exoticMoveIds: ['shadowball'] },
+      }), // Protected: exotic (multi-copy)
+      mkPcMon('gengar_exotic_2', 'gengar', 22, {
+        isUniqueVariant: true,
+        uniqueMeta: { rarity: 'EXOTIC', exoticTemplateId: 'exotic_gengar', exoticAbility: 'Levitate', exoticMoveIds: ['shadowball'] },
+      }), // Protected: second copy of same exotic template
+      mkPcMon('mewtwo_hi', 'mewtwo', 28, { isLegendary: true }), // Protected: highest IV mewtwo (legend bucket)
+      mkPcMon('mewtwo_dup', 'mewtwo', 20, { isLegendary: true }), // Removable duplicate legendary (+300)
+    ];
+
+    assert.equal(classifyPcBoxBucket(mons[0]), 'regular');
+    assert.equal(classifyPcBoxBucket(mons[7]), 'unique');
+    assert.equal(classifyPcBoxBucket(mons[9]), 'exotic');
+    assert.equal(classifyPcBoxBucket(mons[11]), 'legend');
+
+    const counts = getPcBoxBucketCounts(mons);
+    assert.deepEqual(counts, { regular: 7, unique: 2, exotic: 2, legend: 2 });
+
+    const plan = planPcDuplicateCleanup({
+      safariMons: mons,
+      preferredStarterUid: 'ralts_starter',
+      preferredStarterSpeciesId: 'ralts',
+    });
+    assert.equal(plan.removeCount, 3, 'Must remove only the 3 unprotected lower-IV regular/legendary duplicates');
+    assert.deepEqual(new Set(plan.removeUids), new Set(['ralts_dup_low', 'ralts_dup_lowest', 'mewtwo_dup']));
+    assert.equal(plan.refundMoney, 150 + 150 + 300, 'Stipend must award 150 per regular + 300 per legendary duplicate');
+  });
+
+  test('Wally Plan B: live party BST warning (Azelf 580), Mega/battle-form effective BST checks & Eviolite passive', () => {
+    // 1. Effective combat BST must catch Mega Stones & battle-only forms > 450 while keeping bare low-BST legal
+    assert.equal(getEffectiveSpeciesBst('quagsire'), 430);
+    assert.equal(getEffectiveSpeciesBst('pachirisu'), 405);
+    assert.equal(getEffectiveSpeciesBst('azelf'), 580);
+    assert.equal(getEffectiveSpeciesBst('mawile'), 380);
+    assert.equal(getEffectiveSpeciesBst('mawile', 'Mawilite'), 480);
+    assert.equal(getEffectiveSpeciesBst('medicham', 'Medichamite'), 510);
+    assert.equal(getEffectiveSpeciesBst('sableye', 'Sablenite'), 480);
+    assert.equal(getEffectiveSpeciesBst('beedrill', 'Beedrillite'), 495);
+    assert.equal(getEffectiveSpeciesBst('audino', 'Audinite'), 545);
+    assert.equal(getEffectiveSpeciesBst('wishiwashi', '', 'Schooling'), 620);
+    assert.equal(getEffectiveSpeciesBst('wishiwashi', '', 'Adaptability'), 175);
+    assert.equal(getEffectiveSpeciesBst('terapagos'), 700);
+    assert.equal(getEffectiveSpeciesBst('chansey', 'Eviolite'), 450);
+
+    // 2. Live party check: catching Azelf (580) before an NPC battle must warn immediately instead of falsely showing intact
+    const quag = createRogueMon({ speciesId: 'quagsire', level: 37 });
+    const pachi = createRogueMon({ speciesId: 'pachirisu', level: 37 });
+    const azelf = createRogueMon({ speciesId: 'azelf', level: 37, shiny: true });
+    const wallyRun: any = {
+      id: 'wally-live-test',
+      profileId: 'p1',
+      status: 'ACTIVE',
+      difficulty: 'BRUTAL',
+      campaignId: 'standard',
+      battleFormat: 'SINGLES',
+      equippedCardId: 'wally',
+      pokedexVariant: 'gen4',
+      stage: 3,
+      badges: 2,
+      levelCap: 37,
+      softLevelCap: 37,
+      levelOffset: 0,
+      money: 5000,
+      party: [quag, pachi, azelf],
+      bag: { balls: {}, heals: {} },
+      nodes: [],
+      currentNodeId: null,
+      completedNodeIds: [],
+      stats: { battlesWon: 6, monsCaught: 3, shinyCaught: 1, legendsCaught: 1, faintedCount: 0, maxMonBstUsed: 430 },
+      startedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    const warnStatus = evaluateCardLeaderboardContract(wallyRun);
+    assert.equal(warnStatus.intact, false, 'Party carrying Azelf (580) must immediately warn before NPC battle');
+    assert.ok(warnStatus.statusZh.includes('580'), `Warning must show Azelf BST 580, got: ${warnStatus.statusZh}`);
+
+    // Releasing Azelf before NPC battle restores trial intact with max 430
+    wallyRun.party = [quag, pachi];
+    const restored = evaluateCardLeaderboardContract(wallyRun);
+    assert.equal(restored.intact, true);
+    assert.equal(restored.bonusPct, 0.45);
+    assert.ok(restored.statusZh.includes('430'));
+
+    // 3. Equipping Mawilite on Mawile must trigger live warning via getEffectiveBst resolver
+    const megaMawile = createRogueMon({ speciesId: 'mawile', level: 37, item: 'Mawilite' });
+    wallyRun.party = [quag, megaMawile];
+    const megaWarn = evaluateCardLeaderboardContract(wallyRun, {
+      getEffectiveBst: (m) => getEffectiveSpeciesBst(m.speciesId, m.item, m.ability),
+    });
+    assert.equal(megaWarn.intact, false, 'Mawile holding Mawilite (480) must trigger Wally BST warning');
+    assert.ok(megaWarn.statusZh.includes('480'));
   });
 });

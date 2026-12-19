@@ -393,8 +393,9 @@ export function ReststopServicesModal({
                       {sp.uniqueMeta && (
                         <UniqueBadge
                           rarity={sp.uniqueMeta.rarity}
+                          iconOnly
                           compact
-                          className="absolute right-1 top-1"
+                          className="absolute right-1.5 top-1.5"
                         />
                       )}
                       <PokemonSprite

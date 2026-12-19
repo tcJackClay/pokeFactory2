@@ -20,6 +20,7 @@ export * from './charms.js';
 export * from './characterCards.js';
 export * from './campaigns.js';
 export * from './hubUpgrades.js';
+export * from './pcBox.js';
 
 export function getSelectableNodeIds(run: RunState): string[] {
   if (run.status !== 'ACTIVE') return [];

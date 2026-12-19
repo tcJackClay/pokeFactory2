@@ -4,7 +4,6 @@ import {
   evolveRogueMon,
   getMonPendingEvoIds,
   getMoveLearnPreview,
-  learnOrReplaceMove,
   refreshPendingEvolutions,
   RogueBattleSession,
   syncKeldeoResoluteForm,
@@ -1125,18 +1124,6 @@ export function BattleArena({
       }
       battleAudio.playCaptureSuccess();
       triggerHaptic([30, 40, 30, 40, 80]);
-      setPostPartyOverride(cloned);
-    }
-  };
-
-  const handlePostBattleLearnMove = (uid: string, moveId: string, replaceSlotIndex: number | 'skip') => {
-    if (finishing) return;
-    const cloned = structuredClone(getEffectivePostParty());
-    const mon = cloned.find((m) => m.uid === uid);
-    if (mon && learnOrReplaceMove(mon, moveId, replaceSlotIndex)) {
-      syncKeldeoResoluteForm(mon);
-      refreshPendingEvolutions(mon);
-      if (replaceSlotIndex !== 'skip') battleAudio.playHeal();
       setPostPartyOverride(cloned);
     }
   };
@@ -2600,13 +2587,14 @@ export function BattleArena({
             const pendingMoveMons =
               snapshot.outcome !== 'LOSE'
                 ? postParty
-                    .filter((m) => m.currentHp > 0)
+                    .filter((m) => m.currentHp > 0 && (m.pendingLearnMoves?.length ?? 0) > 0)
                     .map((m) => {
-                      const nextMoveId = m.pendingLearnMoves?.[0];
-                      const preview = nextMoveId ? getMoveLearnPreview(nextMoveId) : null;
-                      return preview ? { mon: m, preview } : null;
+                      const moveNames = (m.pendingLearnMoves ?? []).map((mvId) => {
+                        const prev = getMoveLearnPreview(mvId);
+                        return getMoveZh(mvId, prev?.name ?? mvId);
+                      });
+                      return { mon: m, moveNames };
                     })
-                    .filter((x): x is NonNullable<typeof x> => Boolean(x))
                 : [];
             const selectedReplaceMon = postParty.find((m) => m.uid === replaceUid);
 
@@ -2710,60 +2698,14 @@ export function BattleArena({
                 )}
 
                 {!isRentalSim && pendingMoveMons.length > 0 && (
-                  <div className="flex flex-col gap-2 border-t border-[var(--wf-border-card)] pt-2">
-                    {pendingMoveMons.map(({ mon, preview }) => (
-                      <div key={`${mon.uid}-${preview.id}`} className="flex flex-col gap-1.5">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="flex min-w-0 items-center gap-1 text-xs font-black text-[#0284c7]">
-                            <span className="truncate">
-                              {getSpeciesZh(mon.speciesId, mon.name)} 学习「{getMoveZh(preview.id, preview.name)}」
-                            </span>
-                            {(mon.pendingLearnMoves?.length ?? 0) > 1 && (
-                              <span className="shrink-0 rounded bg-[#0284c7]/15 px-1 text-[9px] font-black text-[#0284c7]">
-                                队列 {(mon.pendingLearnMoves?.length ?? 1)}
-                              </span>
-                            )}
-                          </span>
-                          <span
-                            className={`wf-keep-white shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${
-                              TYPE_COLORS[preview.type] ?? 'bg-slate-600'
-                            }`}
-                          >
-                            {getTypeZh(preview.type)} · {getCategoryZh(preview.category)}{' '}
-                            {preview.basePower > 0 ? preview.basePower : ''}
-                          </span>
-                        </div>
-                        {preview.shortDesc && (
-                          <div className="truncate text-[10.5px] font-semibold text-[var(--wf-ink-muted)]">
-                            {preview.shortDesc}
-                          </div>
-                        )}
-                        <div className="grid grid-cols-2 gap-1.5">
-                          {mon.moves.map((oldMv, slotIdx) => (
-                            <button
-                              key={oldMv.id + slotIdx}
-                              type="button"
-                              disabled={finishing}
-                              onClick={() => handlePostBattleLearnMove(mon.uid, preview.id, slotIdx)}
-                              className="flex items-center justify-between rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5 text-left text-[11px] text-[var(--wf-ink)] active:opacity-80 disabled:opacity-45"
-                            >
-                              <span className="truncate font-bold">
-                                替 {getMoveZh(oldMv.id, oldMv.name)}
-                              </span>
-                              <span className="shrink-0 text-[9px] font-bold text-[var(--wf-ink-muted)]">
-                                {getTypeZh(oldMv.type)}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                        <button
-                          type="button"
-                          disabled={finishing}
-                          onClick={() => handlePostBattleLearnMove(mon.uid, preview.id, 'skip')}
-                          className="wf-btn wf-btn-slate h-8 text-[11px] disabled:opacity-45"
-                        >
-                          放弃学习
-                        </button>
+                  <div className="flex flex-col gap-1 border-t border-[var(--wf-border-card)] pt-2 text-[11px]">
+                    <span className="font-black text-[#0284c7]">
+                      领悟新招（整备可随时免费学习）
+                    </span>
+                    {pendingMoveMons.map(({ mon, moveNames }) => (
+                      <div key={mon.uid} className="truncate font-semibold text-[var(--wf-ink)]">
+                        <span className="font-black">{getSpeciesZh(mon.speciesId, mon.name)}：</span>
+                        <span className="text-[var(--wf-ink-muted)]">{moveNames.join('、')}</span>
                       </div>
                     ))}
                   </div>
@@ -3709,6 +3651,21 @@ export function BattleArena({
                 {inspectMove.isStab && (
                   <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#0f9d8e]">
                     本系 1.5×
+                  </span>
+                )}
+                {(inspectMove.priority ?? 0) > 0 && (
+                  <span className="font-pixel-num rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#d97706]">
+                    先制+{inspectMove.priority}
+                  </span>
+                )}
+                {(inspectMove.priority ?? 0) < 0 && (inspectMove.priority ?? 0) > -1 && (
+                  <span className="rounded-md bg-slate-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-slate-500">
+                    滞后出手
+                  </span>
+                )}
+                {(inspectMove.priority ?? 0) <= -1 && (
+                  <span className="font-pixel-num rounded-md bg-slate-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-slate-500">
+                    后制{inspectMove.priority}
                   </span>
                 )}
               </div>

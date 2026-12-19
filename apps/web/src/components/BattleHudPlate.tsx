@@ -145,7 +145,7 @@ export function BattleHudPlate({
             </span>
           )}
           {mon.shiny && <ShinyIcon className="h-3 w-3 shrink-0" />}
-          {mon.uniqueRarity && <UniqueBadge rarity={mon.uniqueRarity} iconOnly />}
+          {mon.uniqueRarity && <UniqueBadge rarity={mon.uniqueRarity} iconOnly compact />}
           <span
             className={`truncate font-bold tracking-tight text-slate-50 ${
               doublesSlim ? 'text-[10px]' : compact ? 'text-[10.5px]' : 'text-[11px]'

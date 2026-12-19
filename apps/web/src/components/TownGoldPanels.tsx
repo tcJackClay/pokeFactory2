@@ -29,7 +29,7 @@ import { MoveOptionRow } from './MoveOptionRow';
 import type { CultivationTab } from './PartnerCultivationSheet';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
-import { UniqueBadge } from './UniqueBadge';
+import { UniqueBadge, UniqueIcon } from './UniqueBadge';
 import { NoticeBar, WfEmptyState, WfSearchInput, WfSegment, type NoticeTone } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
@@ -291,7 +291,7 @@ export function TownMoveDojoPanel({
             const isFree = mvPrice === 0;
             const badgeText =
               mv.source === 'unique'
-                ? '✦独特'
+                ? ''
                 : mv.source === 'owned_tm'
                 ? '永久TM'
                 : mv.source === 'egg'
@@ -308,7 +308,13 @@ export function TownMoveDojoPanel({
                 key={mv.id}
                 nameZh={mv.nameZh}
                 badge={
-                  badgeText ? (
+                  mv.source === 'unique' ? (
+                    <UniqueBadge
+                      rarity={activeMon?.uniqueMeta?.rarity ?? 'EXOTIC'}
+                      iconOnly
+                      compact
+                    />
+                  ) : badgeText ? (
                     <span
                       className={`shrink-0 rounded px-1 text-[9px] font-black ${
                         isFree
@@ -1266,12 +1272,15 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
             onClick={() => setShowExoticDex((v) => !v)}
             className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9.5px] font-black transition ${
               showExoticDex
-                ? 'border-amber-500/60 bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                ? 'border-rose-500/60 bg-rose-500/18 text-rose-700 dark:text-rose-300'
                 : 'border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
             }`}
           >
             <BookOpen className="h-2.5 w-2.5" />
-            图鉴 {collectedNormalSet.size}/{totalExotics} · ★{collectedShinySet.size}/{totalExotics}
+            <span>图鉴 {collectedNormalSet.size}/{totalExotics}</span>
+            <span>·</span>
+            <ShinyIcon className="h-2.5 w-2.5" />
+            <span>{collectedShinySet.size}/{totalExotics}</span>
           </button>
         </div>
         <button
@@ -1300,7 +1309,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                   isUnlocked ? meta.pillClass : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-55'
                 }`}
               >
-                {!isUnlocked && <Lock className="h-2.5 w-2.5" />}
+                {!isUnlocked ? <Lock className="h-2.5 w-2.5" /> : <UniqueIcon rarity={tier} className="h-3 w-3" />}
                 {meta.labelZh}
               </span>
             );
@@ -1310,17 +1319,18 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
 
       {/* Expandable 24-Species Exotic Dual-Color Pokédex */}
       {showExoticDex && (
-        <div className="wf-card flex flex-col gap-1.5 !border-amber-400/60 bg-amber-500/5 p-2">
+        <div className="wf-card flex flex-col gap-1.5 !border-rose-400/60 bg-rose-500/5 p-2">
           <div className="flex items-center justify-between gap-2 text-[10px]">
-            <span className="font-black text-amber-800 dark:text-amber-300">
-              ✦ 异域图鉴（24 种 · 4V满配）
+            <span className="inline-flex items-center gap-1 font-black text-rose-700 dark:text-rose-300">
+              <UniqueIcon rarity="EXOTIC" className="h-3.5 w-3.5" />
+              异域图鉴（24 种 · 4V满配）
             </span>
             <button
               type="button"
               onClick={() => setDexShowShinySprite((v) => !v)}
-              className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[9.5px] font-black text-amber-800 dark:text-amber-200"
+              className="inline-flex items-center gap-0.5 rounded bg-rose-500/18 px-1.5 py-0.5 text-[9.5px] font-black text-rose-700 dark:text-rose-200"
             >
-              <Sparkles className="h-2.5 w-2.5" />
+              <ShinyIcon className="h-3 w-3" />
               {dexShowShinySprite ? '闪光色' : '普通色'}
             </button>
           </div>
@@ -1361,13 +1371,14 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                             普{hasNorm ? '✓' : '·'}
                           </span>
                           <span
-                            className={`rounded px-1 py-[1px] text-[8.5px] font-black ${
+                            className={`inline-flex items-center gap-0.5 rounded px-1 py-[1px] text-[8.5px] font-black ${
                               hasShiny
                                 ? 'bg-amber-500/25 text-amber-800 dark:text-amber-300'
                                 : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                             }`}
                           >
-                            ★{hasShiny ? '✓' : '·'}
+                            <ShinyIcon className="h-2.5 w-2.5" />
+                            <span>{hasShiny ? '✓' : '·'}</span>
                           </span>
                         </div>
                       </div>
@@ -1460,7 +1471,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                         <span className="truncate text-xs font-black text-[var(--wf-ink)]">
                           {displayName}
                         </span>
-                        <UniqueBadge rarity={offer.rarity} compact />
+                        <UniqueBadge rarity={offer.rarity} iconOnly />
                         {tplId && (
                           <span
                             className={`rounded px-1 py-0.5 text-[8.5px] font-black ${
@@ -1538,7 +1549,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
       )}
 
       <p className="text-[10px] font-bold leading-snug text-[var(--wf-ink-muted)]">
-        锁定后下局必遇，未捕获不消耗；电脑箱支持普/闪双存。
+        锁定后下局必遇，未捕获不消耗；独特仓 210 格与异域仓 120 格均自由独立收录，永不覆盖。
       </p>
     </div>
   );

@@ -834,7 +834,7 @@ export function SafariZonePage({
                   </span>
                 )}
                 {(entry.uniqueMeta || entry.isUniqueVariant) && (
-                  <UniqueBadge rarity={entry.uniqueMeta?.rarity ?? 'EXOTIC'} compact />
+                  <UniqueBadge rarity={entry.uniqueMeta?.rarity ?? 'EXOTIC'} iconOnly compact />
                 )}
                 {isHiddenAbility && (
                   <span className="rounded bg-sky-600/90 px-1 text-[8.5px] font-black text-white">

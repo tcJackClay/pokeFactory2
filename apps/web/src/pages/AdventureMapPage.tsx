@@ -3,6 +3,7 @@ import {
   canReachKantoOriginSpecies,
   getDexMoveLearnPreview,
   getDexSpeciesById,
+  getEffectiveSpeciesBst,
   getSpeciesForwardLineageTypes,
   isLegendaryOrMythicalSpecies,
 } from '@rogue/battle-adapter/dex';
@@ -93,10 +94,10 @@ import type { PartyReadyEvoEntry } from '../components/PartyEvolutionModal';
 import { PartyMonCard } from '../components/PartyMonCard';
 import type { PrepTab } from '../components/PartyPrepDrawer';
 import { PokemonSprite } from '../components/PokemonSprite';
-import { ShinyBadge, ShinyIcon } from '../components/ShinyIcon';
+import { ShinyIcon } from '../components/ShinyIcon';
 import { TrainerAvatar } from '../components/TrainerAvatar';
 import { TypeBadge } from '../components/TypeBadge';
-import { UniqueBadge } from '../components/UniqueBadge';
+import { UniqueBadge, UniqueIcon } from '../components/UniqueBadge';
 import { NoticeBar, WfBanner, WfModal, WfSearchInput, WfSegment } from '../components/WfUi';
 import type { TopBarMeta } from '../layouts/MobileViewportShell';
 import { battleAudio } from '../utils/battleAudio';
@@ -2089,7 +2090,7 @@ export function AdventureMapPage({
                   />
                   <h2 className="mt-1 inline-flex flex-wrap items-center justify-center gap-1 text-lg font-black text-[var(--wf-ink)]">
                     {leadEnemy.shiny && <ShinyIcon className="h-4 w-4 shrink-0" pulse />}
-                    {leadEnemy.uniqueMeta && <UniqueBadge rarity={leadEnemy.uniqueMeta.rarity} compact />}
+                    {leadEnemy.uniqueMeta && <UniqueBadge rarity={leadEnemy.uniqueMeta.rarity} iconOnly />}
                     <span>{getSpeciesZh(leadEnemy.speciesId, leadEnemy.name)}</span>
                     <span className="font-pixel-num ml-1 text-sm text-[#e0760c]">Lv.{leadEnemy.level}</span>
                   </h2>
@@ -3994,11 +3995,14 @@ export function AdventureMapPage({
         return { ok: true, text: '试炼就绪 · 训练家战主副属性零重样（每种 +3% 评分）' };
       }
       if (c === 'low_bst') {
-        const over = embarkSquad.find((m) => m.bst > 450);
+        const over = embarkSquad.find(
+          (m) => getEffectiveSpeciesBst(m.id, m.item ?? undefined, m.ability ?? undefined) > 450
+        );
         if (over) {
-          return { ok: false, text: `阵容冲突：${over.zhName}（BST ${over.bst}）超过满充 ≤450 上限` };
+          const effBst = getEffectiveSpeciesBst(over.id, over.item ?? undefined, over.ability ?? undefined);
+          return { ok: false, text: `阵容冲突：${over.zhName}（BST ${effBst}）超过满充 ≤450 上限` };
         }
-        return { ok: true, text: '试炼就绪 · 训练家战种族值 ≤450（通关 +45% 评分）' };
+        return { ok: true, text: '试炼就绪 · 训练家战种族值 ≤450（含 Mega/变身，通关 +45% 评分）' };
       }
       if (c === 'small_squad') {
         return { ok: true, text: '试炼就绪 · 训练家战同行不超 3 只（通关 +40% 评分）' };
@@ -4137,15 +4141,13 @@ export function AdventureMapPage({
 
                             <div className="relative mt-1 flex h-18 w-18 items-end justify-center">
                               <div className={`pointer-events-none absolute bottom-0.5 h-4.5 w-15 rounded-[100%] ring-2 ${ringCls}`} />
-                              {meta.shiny && (
-                                <ShinyBadge className="absolute -right-1 top-0 z-20 scale-90" />
-                              )}
-                              {meta.isUniqueVariant && (
-                                <UniqueBadge
-                                  rarity={meta.uniqueMeta?.rarity}
-                                  compact
-                                  className="absolute -left-1 top-0 z-20"
-                                />
+                              {(meta.shiny || meta.isUniqueVariant) && (
+                                <div className="absolute right-0 top-0 z-20 flex items-center gap-0.5">
+                                  {meta.shiny && <ShinyIcon className="h-3.5 w-3.5" pulse />}
+                                  {meta.isUniqueVariant && (
+                                    <UniqueBadge rarity={meta.uniqueMeta?.rarity} iconOnly compact />
+                                  )}
+                                </div>
                               )}
                               <PokemonSprite
                                 speciesId={meta.id}
@@ -4306,9 +4308,6 @@ export function AdventureMapPage({
                   >
                     <div className="relative flex h-24 w-24 shrink-0 items-end justify-center">
                       <div className="pointer-events-none absolute bottom-1 h-6 w-20 rounded-[100%] bg-[#1fc3b3]/20 ring-2 ring-[#1fc3b3]/35" />
-                      {selectedStarterMeta.shiny && (
-                        <ShinyBadge className="absolute right-0 top-0.5 z-20" />
-                      )}
                       <PokemonSprite
                         speciesId={selectedStarterMeta.id}
                         dexNum={selectedStarterMeta.dexNum || undefined}
@@ -4319,12 +4318,13 @@ export function AdventureMapPage({
                     </div>
 
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                      <div className="flex flex-wrap items-baseline gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {selectedStarterMeta.shiny && <ShinyIcon className="h-4 w-4 shrink-0" pulse />}
                         <h2 className="truncate text-lg font-black tracking-tight text-[var(--wf-ink)]">
                           {selectedStarterMeta.zhName}
                         </h2>
                         {selectedStarterMeta.isUniqueVariant && (
-                          <UniqueBadge rarity={selectedStarterMeta.uniqueMeta?.rarity} />
+                          <UniqueBadge rarity={selectedStarterMeta.uniqueMeta?.rarity} iconOnly />
                         )}
                         {selectedStarterMeta.dexNum > 0 && (
                           <span className="font-pixel-num text-xs font-bold text-[var(--wf-ink-muted)]">
@@ -4698,16 +4698,22 @@ export function AdventureMapPage({
                           .join('、');
                         return (
                           <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black ${
                               lockedOffers.length > 0
                                 ? hasExoticLocked
-                                  ? 'bg-amber-500/18 text-amber-800 dark:text-amber-300'
+                                  ? 'bg-rose-500/18 text-rose-700 dark:text-rose-300'
                                   : 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
                                 : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                             }`}
                           >
-                            ✦ 独特追踪 {lockedOffers.length}/{maxLocks}
-                            {names ? `：${names}` : '（实验室未锁定）'}
+                            <UniqueIcon
+                              rarity={hasExoticLocked ? 'EXOTIC' : 'EPIC'}
+                              className="h-3 w-3"
+                            />
+                            <span>
+                              独特追踪 {lockedOffers.length}/{maxLocks}
+                              {names ? `：${names}` : '（实验室未锁定）'}
+                            </span>
                           </span>
                         );
                       })()}
@@ -5444,9 +5450,9 @@ export function AdventureMapPage({
                             搭档
                           </span>
                         ) : (
-                          <div className="absolute right-1 top-1 flex items-center gap-0.5">
-                            {sp.isUniqueVariant && <UniqueBadge rarity={sp.uniqueMeta?.rarity} compact />}
+                          <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
                             {sp.shiny && <ShinyIcon className="h-3.5 w-3.5" pulse />}
+                            {sp.isUniqueVariant && <UniqueBadge rarity={sp.uniqueMeta?.rarity} iconOnly compact />}
                           </div>
                         )}
                         <PokemonSprite

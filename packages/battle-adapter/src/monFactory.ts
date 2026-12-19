@@ -2,6 +2,7 @@ import { Dex, type Species } from '@pkmn/dex';
 import { Dex as SimDex } from '@pkmn/sim';
 import { getSpeciesLevelUpLearnset } from '@rogue/assets/learnsets';
 import type { PokeballId, RogueMonInstance, RogueMoveSlot, StatBlock } from '@rogue/shared';
+import { getEffectiveSpeciesBst } from './dexLookup.js';
 import { getEligibleEvolutionIds } from './experience.js';
 
 const NATURES = [
@@ -476,6 +477,11 @@ export function createRogueMon(opts: CreateMonOptions): RogueMonInstance {
     currentHp: maxHp,
     status: '',
     ability,
+    bst: getEffectiveSpeciesBst(
+      species.id,
+      opts.item && SimDex.items.get(opts.item).exists ? SimDex.items.get(opts.item).name : '',
+      ability
+    ),
     nature,
     item: opts.item && SimDex.items.get(opts.item).exists ? SimDex.items.get(opts.item).name : '',
     shiny: Boolean(opts.shiny),

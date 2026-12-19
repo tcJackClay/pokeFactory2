@@ -502,7 +502,7 @@ export interface EvolveMonRequest {
 export interface LearnMoveRequest {
   monUid: string;
   moveId: string;
-  replaceSlotIndex: number | 'skip';
+  replaceSlotIndex: number | 'skip' | 'skip_all';
 }
 
 export interface DaycarePhoneRequest {

@@ -1115,7 +1115,7 @@ export function RouteExploreView({
                     onClick={() => discovered && launchWildBattle(spot, true)}
                     title={
                       discovered
-                        ? `${isUniqueSpot ? '✦ 独特奇遇 · ' : ''}${getSpeciesZh(spot.mon.speciesId, spot.mon.name)} Lv.${spot.mon.level}`
+                        ? `${isUniqueSpot ? (spot.mon.uniqueMeta?.rarity === 'EXOTIC' ? '异域奇遇 · ' : '独特奇遇 · ') : ''}${getSpeciesZh(spot.mon.speciesId, spot.mon.name)} Lv.${spot.mon.level}`
                         : '未发现'
                     }
                     className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl border transition ${
@@ -1123,7 +1123,9 @@ export function RouteExploreView({
                     } ${
                       discovered
                         ? isUniqueSpot
-                          ? 'cursor-pointer border-[#f59e0b] bg-[#f59e0b]/10 shadow-xs ring-1 ring-[#f59e0b]/35 active:scale-95'
+                          ? spot.mon.uniqueMeta?.rarity === 'EXOTIC'
+                            ? 'cursor-pointer border-[#e11d48] bg-[#e11d48]/10 shadow-xs ring-1 ring-[#e11d48]/35 active:scale-95'
+                            : 'cursor-pointer border-[#8b5cf6] bg-[#8b5cf6]/10 shadow-xs ring-1 ring-[#8b5cf6]/35 active:scale-95'
                           : 'cursor-pointer border-[#1fc3b3] bg-[var(--wf-bg-panel)] shadow-xs active:scale-95'
                         : 'cursor-default border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
                     }`}
@@ -1136,8 +1138,9 @@ export function RouteExploreView({
                         {isUniqueSpot && spot.mon.uniqueMeta && (
                           <UniqueBadge
                             rarity={spot.mon.uniqueMeta.rarity}
+                            iconOnly
                             compact
-                            className="absolute right-1 top-1"
+                            className="absolute right-1.5 top-1.5"
                           />
                         )}
                         <PokemonSprite

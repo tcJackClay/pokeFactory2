@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getSpeciesZh, getTypeZh } from '@rogue/assets/client';
+import { getEffectiveSpeciesBst } from '@rogue/battle-adapter/dex';
 import { evaluateCardLeaderboardContract, getMaxPartySize } from '@rogue/core';
 import type { AdventureNode, FallenMonRecord, RoomType, RunState } from '@rogue/shared';
 import {
@@ -588,7 +589,9 @@ export function AdventurePathMap({
           </div>
         </div>
         {(() => {
-          const contract = evaluateCardLeaderboardContract(run);
+          const contract = evaluateCardLeaderboardContract(run, {
+            getEffectiveBst: (m) => getEffectiveSpeciesBst(m.speciesId, m.item, m.ability),
+          });
           if (!contract.hasContract) return null;
           return (
             <div

@@ -36,6 +36,7 @@ import {
   getDexMoveSummary,
   getDexSpeciesById,
   getEffectiveLevelUpLearnset,
+  getEffectiveSpeciesBst,
   getEligibleEvolutionIds,
   getItemEvolutionsForMon,
   getMonPendingEvoIds,
@@ -176,13 +177,19 @@ import {
   UNIQUE_LAB_SIGNALS_CATALOG,
   normalizeRankedDifficulty,
   normalizeVictoryLapDifficulty,
+  classifyPcBoxBucket,
+  getPcBoxBucketCapacity,
+  getPcBoxBucketCounts,
+  planPcDuplicateCleanup,
   resolveGenerationByVariantKey,
   updateWildChainState,
+  type PcBoxBucket,
   type QuestEvalContext,
   type QuestTriggerEvent,
 } from '@rogue/core';
 import {
   MAX_BOSS_STAGES,
+  PC_BOX_REGULAR_CAPACITY,
   STARTER_MON_LEVEL,
   type AchievementUnlockNotice,
   type GimmickChargeMap,
@@ -267,7 +274,7 @@ const HOST = process.env.HOST || '0.0.0.0';
 
 const app = Fastify({
   logger: { level: process.env.NODE_ENV === 'production' ? 'warn' : 'info' },
-  bodyLimit: 512 * 1024,
+  bodyLimit: 2 * 1024 * 1024,
 });
 const store = new ProfileStore();
 const SAVE_SIGNING_SECRET = loadOrCreateSaveSigningSecret();
@@ -432,27 +439,10 @@ function getEffectiveExoticCollection(profile: PlayerProfile): {
 }
 
 /**
- * Dual-color PC Box slot identity:
- * - Regular species: up to 2 records (1 Non-Shiny + 1 Shiny)
- * - EXOTIC Legends: independent from regular species, up to 2 records per Exotic template (1 Non-Shiny + 1 Shiny)
- * - Dynamic Unique (COMMON/RARE/EPIC): independent from regular & Exotic, up to 2 records per species+rarity (1 Non-Shiny + 1 Shiny)
+ * 4-Bucket Free Multi-Copy PC Box Storage Model:
+ * - Regular (810 / 27 pages), Dynamic Unique (210 / 7 pages), Exotic (120 / 4 pages), Legendary (210 / 7 pages):
+ *   every bucket stores captured/hatched individuals freely without silent IV/template overwrites.
  */
-function getPcBoxRecordSlotKey(rec: {
-  speciesId: string;
-  shiny?: boolean;
-  isUniqueVariant?: boolean;
-  uniqueMeta?: UniqueMonMeta;
-}): string {
-  const color = rec.shiny ? 'shiny' : 'std';
-  if (rec.uniqueMeta?.rarity === 'EXOTIC') {
-    const tplId = resolveExoticTemplateId(rec.uniqueMeta) ?? rec.speciesId;
-    return `exotic:${tplId}:${color}`;
-  }
-  if (rec.uniqueMeta || rec.isUniqueVariant) {
-    return `unique:${rec.speciesId}:${rec.uniqueMeta?.rarity ?? 'UNIQUE'}:${color}`;
-  }
-  return `normal:${rec.speciesId}:${color}`;
-}
 
 function resolvePcMonByUidOrSpecies(
   profile: PlayerProfile,
@@ -480,7 +470,15 @@ function recordSafariIndividual(
   profile: PlayerProfile,
   mon: RogueMonInstance,
   opts?: { isUniqueVariant?: boolean; uniqueMeta?: UniqueMonMeta; customMoveIds?: string[]; skipDevolve?: boolean }
-): { replaced: boolean; isNewSlot: boolean; savedRecord: SafariMonRecord; devolvedFrom?: string } {
+): {
+  replaced: boolean;
+  isNewSlot: boolean;
+  full: boolean;
+  bucket: PcBoxBucket;
+  capacity: number;
+  savedRecord: SafariMonRecord;
+  devolvedFrom?: string;
+} {
   const rawUniqueMeta = opts?.uniqueMeta ?? mon.uniqueMeta;
   const resolvedTplId = resolveExoticTemplateId(rawUniqueMeta);
   const effectiveUniqueMeta = rawUniqueMeta
@@ -563,44 +561,21 @@ function recordSafariIndividual(
 
   syncExoticCollectionOnProfile(profile, nextRec);
 
-  const nextSlotKey = getPcBoxRecordSlotKey(nextRec);
-  const existingIdx = list.findIndex((r) => getPcBoxRecordSlotKey(r) === nextSlotKey);
-  let replaced = false;
-  let isNewSlot = false;
-  if (existingIdx < 0) {
-    list.unshift(nextRec);
-    replaced = true;
-    isNewSlot = true;
-  } else {
-    const prev = list[existingIdx];
-    const shouldReplace = sumIvs(nextRec.ivs) >= sumIvs(prev.ivs);
-    if (shouldReplace) {
-      if (!nextRec.item && prev.item) {
-        nextRec.item = prev.item;
-      }
-      if ((!nextRec.customMoveIds || nextRec.customMoveIds.length === 0) && prev.customMoveIds && prev.customMoveIds.length > 0) {
-        nextRec.customMoveIds = [...prev.customMoveIds];
-      }
-      if (prev.movePpUps) {
-        const mergedPpUps: Record<string, number> = { ...prev.movePpUps };
-        for (const [mId, tier] of Object.entries(nextRec.movePpUps ?? {})) {
-          mergedPpUps[mId] = Math.max(mergedPpUps[mId] ?? 0, tier);
-        }
-        nextRec.movePpUps = mergedPpUps;
-      }
-      // Preserve player's previously cultivated nature & ability when upgrading an existing non-unique individual
-      if (!nextRec.uniqueMeta && !prev.uniqueMeta) {
-        if (prev.nature) nextRec.nature = prev.nature;
-        if (prev.ability) nextRec.ability = prev.ability;
-      }
-      // Preserve uid when upgrading in-place so preferredStarterUid never breaks!
-      nextRec.uid = prev.uid;
-      list[existingIdx] = nextRec;
-      replaced = true;
-    }
+  const bucket = classifyPcBoxBucket(nextRec);
+  const capacity = getPcBoxBucketCapacity(bucket);
+
+  // Free independent multi-copy storage across all 4 buckets (810 / 210 / 120 / 210)
+  const counts = getPcBoxBucketCounts(list);
+  if (counts[bucket] >= capacity) {
+    return { replaced: false, isNewSlot: false, full: true, bucket, capacity, savedRecord: nextRec, devolvedFrom };
   }
+
+  while (list.some((r) => r.uid === nextRec.uid)) {
+    nextRec.uid = `pc_${crypto.randomBytes(5).toString('hex')}`;
+  }
+  list.unshift(nextRec);
   profile.safariMons = list;
-  return { replaced, isNewSlot, savedRecord: replaced ? nextRec : list[existingIdx], devolvedFrom };
+  return { replaced: true, isNewSlot: true, full: false, bucket, capacity, savedRecord: nextRec, devolvedFrom };
 }
 
 /**
@@ -1446,6 +1421,30 @@ app.post<{ Params: { id: string }; Body: { uid: string } }>(
     }
     store.saveProfile(profile);
     return { ok: true, profile, returnedItem };
+  }
+);
+
+app.post<{ Params: { id: string } }>(
+  '/api/profile/:id/pc-cleanup-duplicates',
+  async (req, reply) => {
+    const profile = store.get(req.params.id);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+
+    const plan = planPcDuplicateCleanup(profile);
+    if (plan.removeCount === 0) {
+      return reply.code(400).send({ error: '当前没有可清理的低 IV 重复常规宝可梦' });
+    }
+    const removeSet = new Set(plan.removeUids);
+    profile.safariMons = (profile.safariMons ?? []).filter((m) => !removeSet.has(m.uid));
+    profile.money += plan.refundMoney;
+    store.saveProfile(profile);
+    return {
+      ok: true,
+      removedCount: plan.removeCount,
+      removedUids: plan.removeUids,
+      refundMoney: plan.refundMoney,
+      profile,
+    };
   }
 );
 
@@ -2663,6 +2662,12 @@ app.post<{ Params: { id: string } }>(
     if (egg.gymsRemaining > 0) {
       return reply.code(400).send({ error: `还需在冒险中击败 ${egg.gymsRemaining} 位道馆馆主方可孵化` });
     }
+    const boxCounts = getPcBoxBucketCounts(profile.safariMons ?? []);
+    if (boxCounts.regular >= PC_BOX_REGULAR_CAPACITY) {
+      return reply.code(400).send({
+        error: `电脑常规仓已满（${boxCounts.regular}/${PC_BOX_REGULAR_CAPACITY}），请先在电脑中放生或一键清理重复个体后再孵化`,
+      });
+    }
 
     const hatchedMon = createRogueMon({
       speciesId: egg.speciesId,
@@ -2975,6 +2980,29 @@ app.post<{
     return reply.code(400).send({ error: `${itemDef.nameZh}已用完，请先用金币购买` });
   }
 
+  const target = targetUid
+    ? (profile.safariWildPool ?? []).find((e) => e.uid === targetUid)
+    : undefined;
+
+  if (item !== 'razz' && target) {
+    const targetBucket = classifyPcBoxBucket(target);
+    const boxCounts = getPcBoxBucketCounts(profile.safariMons ?? []);
+    const cap = getPcBoxBucketCapacity(targetBucket);
+    if (boxCounts[targetBucket] >= cap) {
+      const label =
+        targetBucket === 'exotic'
+          ? '异域仓'
+          : targetBucket === 'unique'
+            ? '独特仓'
+            : targetBucket === 'legend'
+              ? '传说仓'
+              : '常规仓';
+      return reply.code(400).send({
+        error: `电脑${label}已满（${boxCounts[targetBucket]}/${cap}），请先在电脑页放生或一键清理后再捕捉`,
+      });
+    }
+  }
+
   profile.safariBag[item] -= 1;
   profile.safariBalls = profile.safariBag.safari;
 
@@ -2988,10 +3016,6 @@ app.post<{
   overworld.alertByUid = overworld.alertByUid ?? {};
   overworld.fledUids = overworld.fledUids ?? [];
   overworld.berryCalmedUids = overworld.berryCalmedUids ?? [];
-
-  const target = targetUid
-    ? (profile.safariWildPool ?? []).find((e) => e.uid === targetUid)
-    : undefined;
 
   // Razz Berry: attracts & calms nearby mon (+20% catch rate, lowers alertness)
   if (item === 'razz') {
@@ -3093,7 +3117,7 @@ app.post<{
       target.uniqueMeta?.rarity === 'EXOTIC'
         ? target.shiny
           ? '闪光异域'
-          : '异域传奇'
+          : '异域'
         : target.uniqueMeta || target.isUniqueVariant
           ? target.shiny
             ? '闪光独特'
@@ -3101,11 +3125,9 @@ app.post<{
           : target.shiny
             ? '闪光个体'
             : '';
-    const logZh = intakeRes.isNewSlot
-      ? `成功收服 ${target.shiny ? '★' : ''}${origZh}${devolveNote}${slotTag ? `（${slotTag}新槽位` : '（'}总IV ${newSum}），已收录入电脑！`
-      : isUpgrade
-        ? `成功收服 ${target.shiny ? '★' : ''}${origZh}${devolveNote}（总IV ${newSum}），已升级同槽位电脑个体！`
-        : `收服 ${origZh}${devolveNote}（总IV ${newSum}），同槽位已有更优个体，获得研究补贴 +₽${refundMoney}！`;
+    const logZh = intakeRes.full
+      ? `收服 ${origZh}${devolveNote}，但电脑对应仓位已满，已折算为研究补贴 +₽${refundMoney}！`
+      : `成功收服 ${target.shiny ? '★' : ''}${origZh}${devolveNote}${slotTag ? `（${slotTag}·` : '（'}总IV ${newSum}），已收录入电脑！`;
 
     if (target.shiny) {
       profile.totalShinyCaught = (profile.totalShinyCaught ?? 0) + 1;
@@ -3936,12 +3958,20 @@ function applyReleaseOnFaint(
  * and Hall of Fame Victory settlement (Plan 2), so players can catch wild shinies/exotics
  * for their Pokédex & Safari Pool and release them before entering any NPC battle.
  */
+function stampPartyBst(party?: RogueMonInstance[]): void {
+  if (!party) return;
+  for (const m of party) {
+    m.bst = getEffectiveSpeciesBst(m.speciesId, m.item, m.ability);
+  }
+}
+
 function initRunContractStats(run: RunState): void {
   if (!run.stats) return;
   if (run.stats.rainbowContractBroken === undefined) run.stats.rainbowContractBroken = false;
   if (run.stats.dragonFlightContractBroken === undefined) run.stats.dragonFlightContractBroken = false;
   if (run.stats.mineralContractBroken === undefined) run.stats.mineralContractBroken = false;
   if (run.stats.kantoOriginContractBroken === undefined) run.stats.kantoOriginContractBroken = false;
+  stampPartyBst(run.party);
 }
 
 /**
@@ -3965,7 +3995,8 @@ function syncRunContractStats(run: RunState, partyOverride?: RogueMonInstance[])
     if (isLegendaryOrMythicalSpecies(m.speciesId)) {
       run.stats.usedLegendInRun = true;
     }
-    const bst = getDexSpeciesById(m.speciesId)?.bst ?? 0;
+    const bst = getEffectiveSpeciesBst(m.speciesId, m.item, m.ability);
+    m.bst = bst;
     if (bst > maxBst) maxBst = bst;
 
     // Cynthia full-run zero-overlap check across BOTH primary & secondary types
@@ -4367,7 +4398,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
     if (!contract || contract === 'small_squad') return true;
     const sp = getDexSpeciesById(spId);
     if (!sp || isLegendaryOrMythicalSpecies(sp.id)) return false;
-    if (contract === 'low_bst') return sp.bst <= 450;
+    if (contract === 'low_bst') return getEffectiveSpeciesBst(sp.id) <= 450;
     if (contract === 'rainbow_pure') {
       return sp.types.every((t) => !starterTypeSet.has(t));
     }
@@ -4687,6 +4718,7 @@ app.post<{ Body: StartRunRequest }>('/api/runs/start', async (req, reply) => {
 
 app.get<{ Params: { profileId: string } }>('/api/runs/current/:profileId', async (req) => {
   const run = store.getActiveRun(req.params.profileId);
+  if (run) stampPartyBst(run.party);
   return {
     run,
     selectableNodeIds: run ? getSelectableNodeIds(run) : [],
@@ -8318,7 +8350,7 @@ app.post<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
       if (!nextSpeciesId || !changeRogueMonForm(targetMon, nextSpeciesId)) {
         return reply.code(400).send({ error: '形态切换失败' });
       }
-      syncRunContractStats(run);
+      stampPartyBst(run.party);
       if (profile && !profile.safariSpeciesIds.includes(targetMon.speciesId)) {
         profile.safariSpeciesIds.unshift(targetMon.speciesId);
         store.saveProfile(profile);
@@ -8399,8 +8431,9 @@ app.post<{ Params: { profileId: string }; Body: EquipItemRequest }>(
       const prevTargetItem = targetMon.item || '';
       targetMon.item = sourceMon.item;
       sourceMon.item = prevTargetItem;
-      const formChanged = syncHeldItemFormOnMon(targetMon) || syncHeldItemFormOnMon(sourceMon);
-      if (formChanged) syncRunContractStats(run);
+      syncHeldItemFormOnMon(targetMon);
+      syncHeldItemFormOnMon(sourceMon);
+      stampPartyBst(run.party);
       store.saveRun(run);
       return { ok: true, run };
     }
@@ -8429,9 +8462,8 @@ app.post<{ Params: { profileId: string }; Body: EquipItemRequest }>(
       targetMon.item = nextMeta.showdownName;
     }
 
-    if (syncHeldItemFormOnMon(targetMon)) {
-      syncRunContractStats(run);
-    }
+    syncHeldItemFormOnMon(targetMon);
+    stampPartyBst(run.party);
     store.saveRun(run);
     return { ok: true, run };
   }
@@ -8870,7 +8902,7 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
     ) {
       targetMon.gigantamax = true;
     }
-    syncRunContractStats(run);
+    stampPartyBst(run.party);
     if (profile) {
       if (!profile.safariSpeciesIds.includes(targetMon.speciesId)) {
         profile.safariSpeciesIds.unshift(targetMon.speciesId);
@@ -8903,6 +8935,12 @@ app.post<{ Params: { profileId: string }; Body: LearnMoveRequest }>(
     const targetMon = run.party.find((m) => m.uid === monUid);
     if (!targetMon) {
       return reply.code(404).send({ error: 'Party member not found' });
+    }
+
+    if (replaceSlotIndex === 'skip_all') {
+      targetMon.pendingLearnMoves = undefined;
+      store.saveRun(run);
+      return { ok: true, run };
     }
 
     const cleanMoveId = String(moveId ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -9174,6 +9212,10 @@ app.post<{ Params: { profileId: string }; Body: RelearnMoveRequest }>(
       const idx = Number.isFinite(rawIdx) ? Math.max(0, Math.min(3, Math.floor(rawIdx))) : 0;
       targetMon.moves[idx] = slot;
     }
+    if (Array.isArray(targetMon.pendingLearnMoves) && targetMon.pendingLearnMoves.includes(slot.id)) {
+      const rest = targetMon.pendingLearnMoves.filter((id) => id !== slot.id);
+      targetMon.pendingLearnMoves = rest.length > 0 ? rest : undefined;
+    }
     syncKeldeoResoluteForm(targetMon);
     refreshPendingEvolutions(targetMon);
 
@@ -9222,6 +9264,10 @@ app.post<{ Params: { profileId: string }; Body: { nodeId?: string; monUid: strin
       const rawIdx = Number(replaceSlotIndex);
       const idx = Number.isFinite(rawIdx) ? Math.max(0, Math.min(3, Math.floor(rawIdx))) : 0;
       targetMon.moves[idx] = slot;
+    }
+    if (Array.isArray(targetMon.pendingLearnMoves) && targetMon.pendingLearnMoves.includes(slot.id)) {
+      const rest = targetMon.pendingLearnMoves.filter((id) => id !== slot.id);
+      targetMon.pendingLearnMoves = rest.length > 0 ? rest : undefined;
     }
     syncKeldeoResoluteForm(targetMon);
     refreshPendingEvolutions(targetMon);

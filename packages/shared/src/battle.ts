@@ -79,6 +79,7 @@ export interface RogueMonInstance {
   status: string; // '', 'par', 'brn', 'psn', 'tox', 'slp', 'frz'
   ability: string;
   abilitySlot?: '0' | '1' | 'H';
+  bst?: number; // Effective combat BST (max of base form & reachable battle-only/Mega forms)
   nature: string;
   item: string;
   shiny: boolean;

@@ -77,11 +77,11 @@ export const UNIQUE_RARITY_STYLE_MAP: Record<
     accentHex: '#8b5cf6',
   },
   EXOTIC: {
-    labelZh: '异域传奇',
-    shortZh: '异域传奇',
-    pillClass: 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/50',
-    borderClass: '!border-amber-400/85',
-    accentHex: '#f59e0b',
+    labelZh: '异域',
+    shortZh: '异域',
+    pillClass: 'bg-rose-500/18 text-rose-700 dark:text-rose-300 border border-rose-500/45',
+    borderClass: '!border-rose-400/80',
+    accentHex: '#e11d48',
   },
 };
 
@@ -387,7 +387,7 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 3,
     areaZh: '博士实验室',
     nameZh: '异域奇点解析',
-    descZh: '展示槽升满至 5 格，解锁 24 只 4 招满配「异域传奇」（4V 保底 + 实验室直出异域闪光）。',
+    descZh: '展示槽升满至 5 格，解锁 24 只 4 招满配「异域」（4V 保底 + 实验室直出异域闪光）。',
     costSupplies: 16,
     costMoney: 0,
     requiresUpgradeId: 'town_lab_unique_epic',

@@ -1,19 +1,33 @@
 import { useMemo, useState } from 'react';
 import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import { getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
-import { hasHubUpgrade } from '@rogue/core';
-import type { PlayerProfile, SafariMonRecord } from '@rogue/shared';
+import {
+  classifyPcBoxBucket,
+  getPcBoxBucketCounts,
+  hasHubUpgrade,
+  planPcDuplicateCleanup,
+} from '@rogue/core';
+import {
+  PC_BOX_EXOTIC_CAPACITY,
+  PC_BOX_LEGEND_CAPACITY,
+  PC_BOX_REGULAR_CAPACITY,
+  PC_BOX_UNIQUE_CAPACITY,
+  type PlayerProfile,
+  type SafariMonRecord,
+} from '@rogue/shared';
 import { ItemSprite } from '../components/ItemSprite';
 import { PartnerCultivationSheet } from '../components/PartnerCultivationSheet';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
 import { UniqueBadge } from '../components/UniqueBadge';
-import { WfBanner, WfSearchInput, WfSegment } from '../components/WfUi';
+import { NoticeBar, WfBanner, WfSearchInput, WfSegment } from '../components/WfUi';
+import { apiFetch } from '../utils/basePath';
 import { battleAudio } from '../utils/battleAudio';
 import { getIvTotal } from '../utils/pokemonStats';
 
-type BoxTab = 'regular' | 'legends';
+type BoxTab = 'regular' | 'unique' | 'exotic' | 'legends';
 type SortMode = 'recent' | 'iv' | 'shiny';
+const PC_BOX_PAGE_SIZE = 30;
 
 interface PcBoxPageProps {
   profile: PlayerProfile | null;
@@ -31,7 +45,11 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
   const [boxTab, setBoxTab] = useState<BoxTab>('regular');
   const [sortMode, setSortMode] = useState<SortMode>('recent');
   const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
+  const [confirmCleanup, setConfirmCleanup] = useState(false);
+  const [busyCleanup, setBusyCleanup] = useState(false);
+  const [cleanupNotice, setCleanupNotice] = useState<string | null>(null);
 
   const hasLegendsCave = hasHubUpgrade(profile?.hubUpgrades, 'hub_safari_legends');
 
@@ -58,15 +76,84 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
     });
   }, [profile?.safariMons, profile?.safariSpeciesIds, profile?.shinySafariSpeciesIds]);
 
-  const regularMons = useMemo(() => storedMons.filter((m) => !m.isLegendary), [storedMons]);
-  const legendMons = useMemo(() => storedMons.filter((m) => m.isLegendary), [storedMons]);
+  const bucketCounts = useMemo(() => getPcBoxBucketCounts(storedMons), [storedMons]);
+  const regularMons = useMemo(
+    () => storedMons.filter((m) => classifyPcBoxBucket(m) === 'regular'),
+    [storedMons]
+  );
+  const uniqueMons = useMemo(
+    () => storedMons.filter((m) => classifyPcBoxBucket(m) === 'unique'),
+    [storedMons]
+  );
+  const exoticMons = useMemo(
+    () => storedMons.filter((m) => classifyPcBoxBucket(m) === 'exotic'),
+    [storedMons]
+  );
+  const legendMons = useMemo(
+    () => storedMons.filter((m) => classifyPcBoxBucket(m) === 'legend'),
+    [storedMons]
+  );
+  const cleanupPlan = useMemo(
+    () =>
+      profile
+        ? planPcDuplicateCleanup({
+            safariMons: storedMons,
+            preferredStarterUid: profile.preferredStarterUid,
+            preferredStarterSpeciesId: profile.preferredStarterSpeciesId,
+            preferredDaycarePartnerUid: profile.preferredDaycarePartnerUid,
+            preferredDaycarePartnerId: profile.preferredDaycarePartnerId,
+          })
+        : { removeUids: [], removeCount: 0, refundMoney: 0 },
+    [profile, storedMons]
+  );
+
+  const handleBulkCleanup = async () => {
+    if (!profile || busyCleanup || cleanupPlan.removeCount === 0) return;
+    if (!confirmCleanup) {
+      setConfirmCleanup(true);
+      return;
+    }
+    setBusyCleanup(true);
+    setCleanupNotice(null);
+    try {
+      const res = await apiFetch(`/api/profile/${profile.id}/pc-cleanup-duplicates`, {
+        method: 'POST',
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        removedCount?: number;
+        refundMoney?: number;
+        profile?: PlayerProfile;
+        error?: string;
+      };
+      if (!res.ok || !data.profile) {
+        setCleanupNotice(data.error ?? '清理失败，请重试');
+        return;
+      }
+      onProfileUpdated(data.profile);
+      setCleanupNotice(
+        `已清理 ${data.removedCount ?? 0} 只低 IV 重复常规宠，获得研究补贴 +₽${(data.refundMoney ?? 0).toLocaleString()}`
+      );
+    } finally {
+      setBusyCleanup(false);
+      setConfirmCleanup(false);
+    }
+  };
+
   const preferredStarter = profile?.preferredStarterSpeciesId ?? storedMons[0]?.speciesId;
   const preferredStarterUid = profile?.preferredStarterUid;
   const preferredPartner = profile?.preferredDaycarePartnerId;
   const preferredPartnerUid = profile?.preferredDaycarePartnerUid;
 
   const filteredMons = useMemo(() => {
-    const base = boxTab === 'legends' ? legendMons : regularMons;
+    const base =
+      boxTab === 'legends'
+        ? legendMons
+        : boxTab === 'unique'
+          ? uniqueMons
+          : boxTab === 'exotic'
+            ? exoticMons
+            : regularMons;
     const kw = query.trim().toLowerCase();
     const list = base.filter((m) => {
       if (!kw) return true;
@@ -88,7 +175,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
       sorted.reverse();
     }
     return sorted;
-  }, [boxTab, legendMons, regularMons, query, sortMode]);
+  }, [boxTab, legendMons, regularMons, uniqueMons, exoticMons, query, sortMode]);
 
   const starterRecord =
     (preferredStarterUid && storedMons.find((m) => m.uid === preferredStarterUid)) ||
@@ -136,30 +223,88 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
         <WfSegment
           size="sm"
           value={boxTab}
-          onChange={setBoxTab}
+          onChange={(next) => {
+            setBoxTab(next);
+            setPage(1);
+            setConfirmCleanup(false);
+          }}
           options={[
-            { id: 'regular', label: '常规盒子', badge: regularMons.length, activeTone: 'cyan' },
-            { id: 'legends', label: '👑 传说盒子', badge: legendMons.length, activeTone: 'gold' },
+            { id: 'regular', label: '常规', badge: regularMons.length, activeTone: 'cyan' },
+            { id: 'unique', label: '独特', badge: uniqueMons.length, activeTone: 'emerald' },
+            { id: 'exotic', label: '异域', badge: exoticMons.length, activeTone: 'rose' },
+            { id: 'legends', label: '传说', badge: legendMons.length, activeTone: 'gold' },
           ]}
         />
 
         <div className="flex items-center gap-2">
           <WfSearchInput
             value={query}
-            onChange={setQuery}
+            onChange={(val) => {
+              setQuery(val);
+              setPage(1);
+            }}
             placeholder="搜索名称 / 性格 / 属性"
             className="flex-1"
           />
           <button
             type="button"
-            onClick={() =>
-              setSortMode((m) => (m === 'recent' ? 'iv' : m === 'iv' ? 'shiny' : 'recent'))
-            }
+            onClick={() => {
+              setSortMode((m) => (m === 'recent' ? 'iv' : m === 'iv' ? 'shiny' : 'recent'));
+              setPage(1);
+            }}
             className="wf-btn wf-btn-slate h-8 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
           >
             {sortMode === 'recent' ? '最新' : sortMode === 'iv' ? '高个体' : '闪光'}
           </button>
         </div>
+
+        {/* Box Capacity Counters + Safe One-Click Duplicate Cleanup */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px]">
+          <div className="font-pixel-num flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-bold text-[var(--wf-ink-muted)]">
+            <span className={bucketCounts.regular >= PC_BOX_REGULAR_CAPACITY ? 'text-rose-500' : ''}>
+              常规 {bucketCounts.regular}/{PC_BOX_REGULAR_CAPACITY}
+            </span>
+            <span className={bucketCounts.unique >= PC_BOX_UNIQUE_CAPACITY ? 'text-rose-500' : ''}>
+              独特 {bucketCounts.unique}/{PC_BOX_UNIQUE_CAPACITY}
+            </span>
+            <span className={bucketCounts.exotic >= PC_BOX_EXOTIC_CAPACITY ? 'text-rose-500' : ''}>
+              异域 {bucketCounts.exotic}/{PC_BOX_EXOTIC_CAPACITY}
+            </span>
+            <span className={bucketCounts.legend >= PC_BOX_LEGEND_CAPACITY ? 'text-rose-500' : ''}>
+              传说 {bucketCounts.legend}/{PC_BOX_LEGEND_CAPACITY}
+            </span>
+          </div>
+          {cleanupPlan.removeCount > 0 && (
+            <div className="flex items-center gap-1">
+              {confirmCleanup && (
+                <button
+                  type="button"
+                  disabled={busyCleanup}
+                  onClick={() => setConfirmCleanup(false)}
+                  className="wf-btn wf-btn-slate h-6 !rounded-md px-2 text-[10px]"
+                >
+                  取消
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={busyCleanup}
+                onClick={handleBulkCleanup}
+                title="仅清理非闪光低 IV 重复常规个体，自动保留闪光、搭档、双打伙伴、独特/异域、携带道具或已配招个体及每物种最高 IV"
+                className={`wf-btn h-6 !rounded-md px-2 text-[10px] ${
+                  confirmCleanup ? 'wf-btn-gold' : 'wf-btn-slate'
+                }`}
+              >
+                {busyCleanup
+                  ? '清理中...'
+                  : confirmCleanup
+                    ? `确认清理 ${cleanupPlan.removeCount} 只 (+₽${cleanupPlan.refundMoney})`
+                    : `清理重复 ×${cleanupPlan.removeCount}`}
+              </button>
+            </div>
+          )}
+        </div>
+        {cleanupNotice && <NoticeBar tone="success">{cleanupNotice}</NoticeBar>}
       </div>
 
       {/* Box Grid */}
@@ -170,7 +315,11 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
               ? hasLegendsCave
                 ? '暂无传说宝可梦'
                 : '升级传说洞窟或捕获传说后解锁'
-              : '电脑盒子为空，去冒险领养初始搭档吧'}
+              : boxTab === 'unique'
+                ? '暂无动态独特宝可梦'
+                : boxTab === 'exotic'
+                  ? '暂无异域宝可梦'
+                  : '电脑盒子为空，去冒险领养初始搭档吧'}
           </p>
           {boxTab === 'regular' && storedMons.length === 0 && (
             <button
@@ -183,8 +332,15 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-3 gap-2">
-          {filteredMons.map((mon) => {
+        (() => {
+          const totalPages = Math.max(1, Math.ceil(filteredMons.length / PC_BOX_PAGE_SIZE));
+          const safePage = Math.min(page, totalPages);
+          const startIdx = (safePage - 1) * PC_BOX_PAGE_SIZE;
+          const pageMons = filteredMons.slice(startIdx, startIdx + PC_BOX_PAGE_SIZE);
+          return (
+            <>
+              <div className="grid grid-cols-3 gap-2">
+                {pageMons.map((mon) => {
             const ivTotal = getIvTotal(mon.ivs);
             const isStarter = starterRecord ? starterRecord.uid === mon.uid : preferredStarter === mon.speciesId;
             const isPartner = partnerRecord ? partnerRecord.uid === mon.uid : preferredPartner === mon.speciesId;
@@ -212,7 +368,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                 <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
                   {mon.shiny && <ShinyIcon className="h-3.5 w-3.5" pulse />}
                   {(mon.uniqueMeta || mon.isUniqueVariant) && (
-                    <UniqueBadge rarity={mon.uniqueMeta?.rarity ?? 'EXOTIC'} compact />
+                    <UniqueBadge rarity={mon.uniqueMeta?.rarity ?? 'EXOTIC'} iconOnly compact />
                   )}
                 </div>
 
@@ -245,7 +401,50 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
               </button>
             );
           })}
-        </div>
+              </div>
+              {totalPages > 1 && (
+                <div className="wf-panel mt-1 flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => setPage(Math.max(1, safePage - 1))}
+                    className="wf-btn wf-btn-slate h-7 !rounded-lg px-2.5 text-[11px] disabled:opacity-40"
+                  >
+                    ‹ 上一页
+                  </button>
+                  <div className="flex items-center gap-1.5 text-[11px] font-black text-[var(--wf-ink)]">
+                    {totalPages > 2 ? (
+                      <select
+                        aria-label="选择页码"
+                        value={safePage}
+                        onChange={(e) => setPage(Number(e.target.value) || 1)}
+                        className="font-pixel-num rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2 py-1 text-[11px] font-black text-[var(--wf-ink)] outline-none"
+                      >
+                        {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                          <option key={p} value={p}>
+                            第 {p} / {totalPages} 页
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="font-pixel-num">
+                        第 {safePage} / {totalPages} 页
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setPage(Math.min(totalPages, safePage + 1))}
+                    className="wf-btn wf-btn-slate h-7 !rounded-lg px-2.5 text-[11px] disabled:opacity-40"
+                  >
+                    下一页 ›
+                  </button>
+                </div>
+              )}
+            </>
+          );
+        })()
       )}
 
       {/* Unified Partner Cultivation & PC Management Sheet */}

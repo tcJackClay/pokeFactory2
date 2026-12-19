@@ -21,6 +21,7 @@ import { Coins } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
 import { MonPickerStrip } from './MonPickerStrip';
 import type { CultivationTab } from './PartnerCultivationSheet';
+import { UniqueIcon } from './UniqueBadge';
 import { NoticeBar, WfEmptyState, type NoticeTone } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
@@ -417,8 +418,9 @@ export function TownBakeryPanel({
             <span className="inline-flex min-w-0 items-center gap-1 truncate text-[11px] font-black text-[var(--wf-ink-muted)]">
               <span className="truncate">特性：{getAbilityZh(activeMon.ability)}</span>
               {hasLockedUniqueAbility && (
-                <span className="shrink-0 rounded bg-amber-500/15 px-1 text-[9px] font-black text-[#b45309] dark:text-[#fbbf24]">
-                  ✦已锁
+                <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-rose-500/12 px-1 py-0.5 text-[9px] font-black text-rose-700 dark:text-rose-300">
+                  <UniqueIcon rarity={activeMon.uniqueMeta?.rarity ?? 'EXOTIC'} className="h-2.5 w-2.5" />
+                  已锁
                 </span>
               )}
             </span>

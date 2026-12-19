@@ -168,7 +168,7 @@ function sanitizeSafariMonList(rawList: unknown, now: string): SafariMonRecord[]
   const out: SafariMonRecord[] = [];
   const seenUids = new Set<string>();
   for (const entry of rawList) {
-    if (out.length >= 1200) break;
+    if (out.length >= 1500) break;
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
     const o = entry as Record<string, unknown>;
     const rawSp = typeof o.speciesId === 'string' ? o.speciesId.trim() : '';

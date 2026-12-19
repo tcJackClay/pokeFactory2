@@ -1,6 +1,7 @@
 import { Dex, type Species } from '@pkmn/dex';
 import { getMoveDescZh } from '@rogue/assets/client';
 import type { RogueMonInstance, RogueMoveSlot } from '@rogue/shared';
+import { getEffectiveSpeciesBst } from './dexLookup.js';
 import { calcMaxHp, expForLevel, getEffectiveLevelUpLearnset, isSimBattleSpecies, makeMoveSlot } from './monFactory.js';
 
 export interface ExpGainResult {
@@ -779,6 +780,7 @@ export function evolveRogueMon(
   mon.types = [...target.types];
   mon.ability = nextAbility;
   mon.abilitySlot = resolvedSlot;
+  mon.bst = getEffectiveSpeciesBst(mon.speciesId, mon.item, mon.ability);
   if (mon.gigantamax && !target.canGigantamax) {
     mon.gigantamax = undefined;
   }
@@ -904,6 +906,7 @@ export function changeRogueMonForm(mon: RogueMonInstance, targetSpeciesId: strin
       (savedSlot && target.abilities[savedSlot]) || target.abilities[0] || mon.ability;
   }
   mon.maxHp = newMaxHp;
+  mon.bst = getEffectiveSpeciesBst(mon.speciesId, mon.item, mon.ability);
   if (mon.currentHp > 0) {
     const ratio = oldMaxHp > 0 ? mon.currentHp / oldMaxHp : 1;
     mon.currentHp = Math.max(1, Math.min(newMaxHp, Math.round(newMaxHp * ratio)));

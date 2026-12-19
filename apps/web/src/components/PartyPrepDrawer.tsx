@@ -9,6 +9,7 @@ import {
 import {
   canSpeciesLearnMove,
   getDexSpeciesById,
+  getEffectiveSpeciesBst,
   getItemEvolutionsForMon,
   getMonPendingEvoIds,
   getMonRelearnableMoves,
@@ -27,8 +28,6 @@ import {
 } from '@rogue/core';
 import type { BagHealItemId, RunState, StatBlock } from '@rogue/shared';
 import {
-  ArrowLeft,
-  ArrowRight,
   ArrowUp,
   Bell,
   BellOff,
@@ -41,7 +40,6 @@ import {
 } from 'lucide-react';
 import { GimmickIcon, ItemUsageIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
-import { MoveOptionRow } from './MoveOptionRow';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { UniqueBadge } from './UniqueBadge';
@@ -163,6 +161,7 @@ export function PartyPrepDrawer({
   );
   const [subTab, setSubTab] = useState<PrepTab>(initialTab);
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number>(0);
+  const [selectedLearnKey, setSelectedLearnKey] = useState<string | null>(null);
   const [moveQuery, setMoveQuery] = useState('');
   const [moveFilter, setMoveFilter] = useState<'all' | 'relearn' | 'tm' | 'tr'>('all');
   const [itemQuery, setItemQuery] = useState('');
@@ -304,6 +303,10 @@ export function PartyPrepDrawer({
     }
   }, [selectedMon?.uid, selectedMon?.moves.length, selectedSlotIdx]);
 
+  useEffect(() => {
+    setSelectedLearnKey(null);
+  }, [selectedMon?.uid, moveFilter]);
+
   const flash = (tone: 'ok' | 'err', text: string) => {
     setMsg({ tone, text });
     window.setTimeout(() => {
@@ -311,43 +314,76 @@ export function PartyPrepDrawer({
     }, 2400);
   };
 
-  // Unified learnable move list (Free Relearn + Permanent TMs + Consumable TRs)
+  // Unified learnable move list (New Level-Up + Free Relearn + Permanent TMs + Consumable TRs)
   const unifiedMoves = useMemo(() => {
     if (!selectedMon) return [];
     const curIds = new Set(selectedMon.moves.map((m) => m.id));
     const list: Array<{
+      key: string;
       moveId: string;
       nameZh: string;
       type: string;
       category: 'Physical' | 'Special' | 'Status';
       power: number;
+      accuracy: number | true;
       pp: number;
       kind: 'relearn' | 'tm' | 'tr';
       qty: number;
       compatible: boolean;
       level?: number;
       shortDesc?: string;
+      isUniqueMove?: boolean;
+      isPending?: boolean;
     }> = [];
 
-    const pendingIds = new Set(selectedMon.pendingLearnMoves ?? []);
+    const pendingList = selectedMon.pendingLearnMoves ?? [];
+    const pendingIds = new Set(pendingList);
     const uniqueExoticSet = new Set(selectedMon.uniqueMeta?.exoticMoveIds ?? []);
+    const emittedRelearnIds = new Set<string>();
+
     for (const rm of getMonRelearnableMoves(selectedMon)) {
-      if (curIds.has(rm.id) || pendingIds.has(rm.id)) continue;
+      if (curIds.has(rm.id)) continue;
+      emittedRelearnIds.add(rm.id);
       const preview = getMoveLearnPreview(rm.id);
       const isUniqueMove = uniqueExoticSet.has(rm.id);
       list.push({
+        key: `relearn-${rm.id}`,
         moveId: rm.id,
-        nameZh: isUniqueMove ? `✦ ${getMoveZh(rm.id, rm.name)}` : getMoveZh(rm.id, rm.name),
+        nameZh: getMoveZh(rm.id, rm.name),
         type: rm.type,
         category: rm.category,
         power: rm.basePower,
+        accuracy: preview?.accuracy ?? rm.accuracy,
         pp: rm.maxPp,
         kind: 'relearn',
         qty: 1,
         compatible: true,
+        isUniqueMove,
+        isPending: pendingIds.has(rm.id),
         shortDesc: isUniqueMove
           ? `独特绝招 · ${preview?.shortDesc || ''}`
           : preview?.shortDesc,
+      });
+    }
+
+    // Any newly unlocked pending move not yet in relearn list (e.g. evo-exclusive move)
+    for (const mvId of pendingList) {
+      if (curIds.has(mvId) || emittedRelearnIds.has(mvId)) continue;
+      const preview = getMoveLearnPreview(mvId);
+      list.push({
+        key: `relearn-${mvId}`,
+        moveId: mvId,
+        nameZh: getMoveZh(mvId, preview?.name ?? mvId),
+        type: preview?.type ?? 'Normal',
+        category: preview?.category ?? 'Status',
+        power: preview?.basePower ?? 0,
+        accuracy: preview?.accuracy ?? 100,
+        pp: preview?.maxPp ?? 15,
+        kind: 'relearn',
+        qty: 1,
+        compatible: true,
+        isPending: true,
+        shortDesc: preview?.shortDesc,
       });
     }
 
@@ -357,11 +393,13 @@ export function PartyPrepDrawer({
       if (!meta) continue;
       const preview = getMoveLearnPreview(moveId);
       list.push({
+        key: `tm-${moveId}`,
         moveId,
         nameZh: meta.nameZh,
         type: preview?.type ?? meta.type,
         category: preview?.category ?? (meta.power > 0 ? 'Physical' : 'Status'),
         power: preview?.basePower ?? meta.power,
+        accuracy: preview?.accuracy ?? 100,
         pp: preview?.maxPp ?? 15,
         kind: 'tm',
         qty: count,
@@ -376,11 +414,13 @@ export function PartyPrepDrawer({
       if (!meta) continue;
       const preview = getMoveLearnPreview(moveId);
       list.push({
+        key: `tr-${moveId}`,
         moveId,
         nameZh: meta.nameZh,
         type: preview?.type ?? meta.type,
         category: preview?.category ?? (meta.power > 0 ? 'Physical' : 'Status'),
         power: preview?.basePower ?? meta.power,
+        accuracy: preview?.accuracy ?? 100,
         pp: preview?.maxPp ?? 15,
         kind: 'tr',
         qty: count,
@@ -403,6 +443,8 @@ export function PartyPrepDrawer({
       .sort(
         (a, b) =>
           Number(b.compatible) - Number(a.compatible) ||
+          Number(Boolean(b.isPending)) - Number(Boolean(a.isPending)) ||
+          Number(Boolean(b.isUniqueMove)) - Number(Boolean(a.isUniqueMove)) ||
           (a.kind === 'relearn' ? 0 : a.kind === 'tm' ? 1 : 2) -
             (b.kind === 'relearn' ? 0 : b.kind === 'tm' ? 1 : 2) ||
           b.power - a.power
@@ -550,13 +592,28 @@ export function PartyPrepDrawer({
 
   const handleTeachMove = async (mv: (typeof unifiedMoves)[number]) => {
     const replaceIdx = selectedMon.moves.length < 4 ? selectedMon.moves.length : selectedSlotIdx;
+    if (mv.isPending) {
+      const ok = await postRunAction(
+        'learn-move',
+        { monUid: selectedMon.uid, moveId: mv.moveId, replaceSlotIndex: replaceIdx },
+        `已学会「${mv.nameZh}」`
+      );
+      if (ok) {
+        setSelectedLearnKey(null);
+        battleAudio.playHeal();
+      }
+      return;
+    }
     if (mv.kind === 'relearn') {
       const ok = await postRunAction(
         'relearn-move',
         { monUid: selectedMon.uid, moveId: mv.moveId, replaceSlotIndex: replaceIdx },
         `已回忆「${mv.nameZh}」`
       );
-      if (ok) battleAudio.playHeal();
+      if (ok) {
+        setSelectedLearnKey(null);
+        battleAudio.playHeal();
+      }
     } else {
       const ok = await postRunAction(
         'use-tm',
@@ -568,22 +625,19 @@ export function PartyPrepDrawer({
         },
         `已学会「${mv.nameZh}」${mv.kind === 'tm' ? '（TM永久保留）' : ''}`
       );
-      if (ok) battleAudio.playHeal();
+      if (ok) {
+        setSelectedLearnKey(null);
+        battleAudio.playHeal();
+      }
     }
   };
 
-  const handlePendingMove = async (moveId: string, skip: boolean) => {
-    const replaceSlotIndex = skip
-      ? 'skip'
-      : selectedMon.moves.length < 4
-        ? selectedMon.moves.length
-        : selectedSlotIdx;
-    const ok = await postRunAction(
+  const handleClearPendingMoves = async () => {
+    await postRunAction(
       'learn-move',
-      { monUid: selectedMon.uid, moveId, replaceSlotIndex },
-      skip ? '已跳过招式' : `已学会「${getMoveZh(moveId, moveId)}」`
+      { monUid: selectedMon.uid, moveId: '', replaceSlotIndex: 'skip_all' },
+      '已忽略全部新招提醒'
     );
-    if (ok && !skip) battleAudio.playHeal();
   };
 
   const handleMoveReorder = async (fromIndex: number, toIndex: number) => {
@@ -710,7 +764,7 @@ export function PartyPrepDrawer({
                       </span>
                     )}
                     <span className="max-w-[56px] truncate">{getSpeciesZh(m.speciesId, m.name)}</span>
-                    {m.uniqueMeta && <UniqueBadge rarity={m.uniqueMeta.rarity} compact />}
+                    {m.uniqueMeta && <UniqueBadge rarity={m.uniqueMeta.rarity} iconOnly compact />}
                   </div>
                   <div className="mt-0.5 flex items-center gap-1">
                     <div className="h-1 w-10 overflow-hidden rounded-full bg-black/15">
@@ -730,7 +784,9 @@ export function PartyPrepDrawer({
         </div>
 
         {(() => {
-          const contract = evaluateCardLeaderboardContract(run);
+          const contract = evaluateCardLeaderboardContract(run, {
+            getEffectiveBst: (m) => getEffectiveSpeciesBst(m.speciesId, m.item, m.ability),
+          });
           if (!contract.hasContract) return null;
           return (
             <div
@@ -746,7 +802,7 @@ export function PartyPrepDrawer({
           );
         })()}
 
-        {/* 2. Selected Pokémon Header (Tap sprite to play cry; compact action strip) */}
+        {/* 2. Selected Pokémon Header (Single-row right actions, zero second action strip) */}
         <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">
           <div className="flex min-w-0 items-center gap-2">
             <button
@@ -772,11 +828,23 @@ export function PartyPrepDrawer({
                   <span className="truncate">{getSpeciesZh(selectedMon.speciesId, selectedMon.name)}</span>
                 </h3>
                 {selectedMon.uniqueMeta && (
-                  <UniqueBadge rarity={selectedMon.uniqueMeta.rarity} compact />
+                  <UniqueBadge rarity={selectedMon.uniqueMeta.rarity} iconOnly />
                 )}
                 <span className="font-pixel-num shrink-0 text-[11px] font-black text-[#14998c]">
                   Lv.{selectedMon.level}
                 </span>
+                {selectedCanSync && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleSyncLevel(selectedMon.uid)}
+                    title={`免费同步至 Lv.${syncTargetLevel}`}
+                    className="font-pixel-num inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full bg-[#1fc3b3]/18 px-1.5 text-[9.5px] font-black text-[#0f766e] transition active:scale-95 disabled:opacity-45 dark:text-[#5eead4]"
+                  >
+                    <TrendingUp className="h-2.5 w-2.5" />
+                    <span>{syncTargetLevel}</span>
+                  </button>
+                )}
                 {stMeta && (
                   <span className={`wf-keep-white shrink-0 rounded px-1 text-[9px] font-black ${stMeta.cls}`}>
                     {stMeta.label}
@@ -795,75 +863,37 @@ export function PartyPrepDrawer({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="wf-btn wf-btn-slate h-7 w-7 shrink-0 !rounded-lg p-0"
-            aria-label="关闭"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-
-        {/* 3. Compact Quick Actions Strip (Horizontal ← → order + Free Level Sync) */}
-        {(run.party.length > 1 || laggingPartyCount > 0) && (
-          <div className="mt-1.5 flex min-h-[24px] shrink-0 flex-wrap items-center justify-end gap-1 text-[10px]">
-            {selectedCanSync && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleSyncLevel(selectedMon.uid)}
-                className="wf-btn wf-btn-cyan h-6 gap-0.5 !rounded-md px-2 text-[10px]"
-              >
-                <TrendingUp className="h-3 w-3" />
-                <span>同步 Lv.{syncTargetLevel}</span>
-              </button>
-            )}
-            {laggingPartyCount > 1 && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleSyncLevel()}
-                className="wf-btn wf-btn-emerald h-6 gap-0.5 !rounded-md px-2 text-[10px]"
-              >
-                <TrendingUp className="h-3 w-3" />
-                <span>全队同步({laggingPartyCount})</span>
-              </button>
-            )}
+          <div className="flex shrink-0 items-center gap-1">
             {selectedIdx > 0 && (
               <button
                 type="button"
                 disabled={busy || selectedMon.currentHp <= 0}
                 onClick={() => handleReorderParty(selectedIdx, 0, '已设为首发！')}
-                className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
+                className="wf-btn wf-btn-gold h-7 !rounded-lg px-2 text-[10.5px]"
               >
-                设为首发
+                {isDoubles ? '首发' : '设为首发'}
               </button>
             )}
-            {selectedIdx > 0 && (
+            {isDoubles && selectedIdx > 1 && (
               <button
                 type="button"
-                disabled={busy}
-                onClick={() => handleReorderParty(selectedIdx, selectedIdx - 1, '已左移顺位')}
-                className="wf-btn wf-btn-slate h-6 w-6 !rounded-md p-0"
-                aria-label="左移一位"
+                disabled={busy || selectedMon.currentHp <= 0}
+                onClick={() => handleReorderParty(selectedIdx, 1, '已设为副手！')}
+                className="wf-btn wf-btn-cyan h-7 !rounded-lg px-2 text-[10.5px]"
               >
-                <ArrowLeft className="h-3 w-3" />
+                副手
               </button>
             )}
-            {selectedIdx < run.party.length - 1 && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleReorderParty(selectedIdx, selectedIdx + 1, '已右移顺位')}
-                className="wf-btn wf-btn-slate h-6 w-6 !rounded-md p-0"
-                aria-label="右移一位"
-              >
-                <ArrowRight className="h-3 w-3" />
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="wf-btn wf-btn-slate h-7 w-7 shrink-0 !rounded-lg p-0"
+              aria-label="关闭"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
-        )}
+        </div>
 
         {/* 4. Unified 4-Tab Bar */}
         <div className="mt-2">
@@ -967,61 +997,79 @@ export function PartyPrepDrawer({
                 })}
               </div>
 
-              {activeSlotMove && (
-                <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                  <span className="font-black text-[#0284c7]">
-                    替换位「{getMoveZh(activeSlotMove.id, activeSlotMove.name)}」
-                  </span>
-                  {activeSlotPreview?.shortDesc ? `：${activeSlotPreview.shortDesc}` : ''}
-                </div>
-              )}
+              {(() => {
+                const selectedLearnMove = selectedLearnKey
+                  ? unifiedMoves.find((m) => m.key === selectedLearnKey) ?? null
+                  : null;
+                if (selectedLearnMove) {
+                  const catLabel =
+                    selectedLearnMove.category === 'Physical'
+                      ? '物理'
+                      : selectedLearnMove.category === 'Special'
+                        ? '特殊'
+                        : '变化';
+                  const accLabel =
+                    selectedLearnMove.accuracy === true
+                      ? '必中'
+                      : `命${selectedLearnMove.accuracy}%`;
+                  const replaceTargetLabel =
+                    selectedMon.moves.length < 4
+                      ? '填入空槽'
+                      : activeSlotMove
+                        ? `替「${getMoveZh(activeSlotMove.id, activeSlotMove.name)}」`
+                        : '学习';
+                  return (
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-[#1fc3b3]/50 bg-[#1fc3b3]/8 px-2.5 py-1.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 text-[11px] font-black text-[var(--wf-ink)]">
+                          <TypeBadge type={selectedLearnMove.type} size="xs" iconOnly />
+                          <span className="truncate">{selectedLearnMove.nameZh}</span>
+                          <span className="font-pixel-num shrink-0 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                            {catLabel}
+                            {selectedLearnMove.power > 0 ? `·威${selectedLearnMove.power}` : ''}·{accLabel}·PP {selectedLearnMove.pp}
+                          </span>
+                        </div>
+                        {selectedLearnMove.shortDesc && (
+                          <div className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-[var(--wf-ink-muted)]">
+                            {selectedLearnMove.shortDesc}
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy || !selectedLearnMove.compatible}
+                        onClick={() => void handleTeachMove(selectedLearnMove)}
+                        className={`wf-btn h-8 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+                          !selectedLearnMove.compatible
+                            ? 'wf-btn-slate'
+                            : selectedLearnMove.isPending
+                              ? 'wf-btn-gold'
+                              : selectedLearnMove.kind === 'relearn'
+                                ? 'wf-btn-emerald'
+                                : selectedLearnMove.kind === 'tm'
+                                  ? 'wf-btn-cyan'
+                                  : 'wf-btn-gold'
+                        }`}
+                      >
+                        {!selectedLearnMove.compatible ? '不可学' : replaceTargetLabel}
+                      </button>
+                    </div>
+                  );
+                }
+                if (activeSlotMove) {
+                  return (
+                    <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                      <span className="font-black text-[#0284c7]">
+                        替换位「{getMoveZh(activeSlotMove.id, activeSlotMove.name)}」
+                      </span>
+                      {activeSlotPreview?.shortDesc ? `：${activeSlotPreview.shortDesc}` : ''}
+                    </div>
+                  );
+                }
+                return null;
+              })()}
 
-              {/* Inline Pending Level-Up Moves (deduplicated from Relearn list + full Chinese description) */}
-              {selectedMon.pendingLearnMoves && selectedMon.pendingLearnMoves.length > 0 && (
-                <div className="border-t border-[var(--wf-border-card)] pt-2">
-                  <div className="mb-1 text-[10.5px] font-black text-[#e0760c]">
-                    ✨ 待学招式（替换选中槽位）
-                  </div>
-                  <div className="divide-y divide-[var(--wf-border-card)]">
-                    {selectedMon.pendingLearnMoves.map((mvId) => {
-                      const prev = getMoveLearnPreview(mvId);
-                      return (
-                        <MoveOptionRow
-                          key={mvId}
-                          nameZh={getMoveZh(mvId, prev?.name ?? mvId)}
-                          type={prev?.type ?? 'Normal'}
-                          category={prev?.category ?? 'Status'}
-                          power={prev?.basePower ?? 0}
-                          pp={prev?.maxPp ?? 15}
-                          desc={prev?.shortDesc}
-                          action={
-                            <div className="flex shrink-0 items-center gap-1">
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => handlePendingMove(mvId, false)}
-                                className="wf-btn wf-btn-gold h-7 !rounded-lg px-2 text-[10.5px]"
-                              >
-                                学习
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => handlePendingMove(mvId, true)}
-                                className="wf-btn wf-btn-slate h-7 !rounded-lg px-2 text-[10.5px]"
-                              >
-                                跳过
-                              </button>
-                            </div>
-                          }
-                        />
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Search & Filter across Free Relearn + TM + TR */}
+              {/* Search, Source Filter & 1-Tap Dismiss New Move Badges */}
               <div className="flex items-center gap-1 border-t border-[var(--wf-border-card)] pt-2">
                 <WfSearchInput
                   value={moveQuery}
@@ -1051,56 +1099,91 @@ export function PartyPrepDrawer({
                     {f.label}
                   </button>
                 ))}
-              </div>
-
-              <div className="divide-y divide-[var(--wf-border-card)]">
-                {unifiedMoves.length === 0 ? (
-                  <WfEmptyState size="sm">暂无符合条件的可学招式</WfEmptyState>
-                ) : (
-                  unifiedMoves.map((mv) => (
-                    <MoveOptionRow
-                      key={`${mv.kind}-${mv.moveId}`}
-                      nameZh={mv.nameZh}
-                      badge={
-                        mv.kind === 'tm' ? (
-                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[#0284c7]/12 px-1 text-[9px] font-black text-[#0284c7]">
-                            <InfinityIcon className="h-2.5 w-2.5" />
-                            TM
-                          </span>
-                        ) : mv.kind === 'tr' ? (
-                          <span className="font-pixel-num shrink-0 rounded bg-[#ff9421]/15 px-1 text-[9px] font-black text-[#e0760c]">
-                            TR×{mv.qty}
-                          </span>
-                        ) : undefined
-                      }
-                      type={mv.type}
-                      category={mv.category}
-                      power={mv.power}
-                      pp={mv.pp}
-                      level={mv.level}
-                      desc={mv.shortDesc}
-                      action={
-                        <button
-                          type="button"
-                          disabled={busy || !mv.compatible}
-                          onClick={() => handleTeachMove(mv)}
-                          className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
-                            !mv.compatible
-                              ? 'wf-btn-slate'
-                              : mv.kind === 'relearn'
-                                ? 'wf-btn-emerald'
-                                : mv.kind === 'tm'
-                                  ? 'wf-btn-cyan'
-                                  : 'wf-btn-gold'
-                          }`}
-                        >
-                          {!mv.compatible ? '不可学' : mv.kind === 'relearn' ? '回忆' : '学习'}
-                        </button>
-                      }
-                    />
-                  ))
+                {pendingMoveCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleClearPendingMoves()}
+                    title="清除全部新领悟红点（招式仍保留在回忆中随时可学）"
+                    className="h-7 shrink-0 rounded-lg bg-amber-500/15 px-2 text-[10px] font-black text-[#d97706] active:scale-95 disabled:opacity-45"
+                  >
+                    忽略新招
+                  </button>
                 )}
               </div>
+
+              {/* 2-Column Compact Learnable Move Cards (1st tap preview, 2nd tap or CTA learns) */}
+              {unifiedMoves.length === 0 ? (
+                <WfEmptyState size="sm">暂无符合条件的可学招式</WfEmptyState>
+              ) : (
+                <div className="grid grid-cols-2 gap-1.5">
+                  {unifiedMoves.map((mv) => {
+                    const isPicked = selectedLearnKey === mv.key;
+                    const catShort =
+                      mv.category === 'Physical' ? '物' : mv.category === 'Special' ? '特' : '变';
+                    return (
+                      <button
+                        key={mv.key}
+                        type="button"
+                        onClick={() => {
+                          if (isPicked && mv.compatible && !busy) {
+                            void handleTeachMove(mv);
+                          } else {
+                            setSelectedLearnKey(mv.key);
+                          }
+                        }}
+                        className={`flex min-w-0 flex-col justify-between rounded-xl border px-2 py-1.5 text-left transition active:scale-[0.98] ${
+                          !mv.compatible
+                            ? 'border-transparent bg-[var(--wf-bg-card)]/65 opacity-55'
+                            : isPicked
+                              ? 'border-[#1fc3b3] bg-[#1fc3b3]/12 ring-1 ring-[#1fc3b3]/45'
+                              : mv.isPending
+                                ? 'border-amber-400/60 bg-amber-500/8'
+                                : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]'
+                        }`}
+                      >
+                        <div className="flex w-full min-w-0 items-center justify-between gap-1">
+                          <span className="truncate text-[11px] font-black text-[var(--wf-ink)]">
+                            {mv.nameZh}
+                          </span>
+                          {mv.isPending ? (
+                            <span className="shrink-0 rounded bg-amber-500/20 px-1 py-[1px] text-[8.5px] font-black text-[#d97706]">
+                              NEW
+                            </span>
+                          ) : mv.isUniqueMove ? (
+                            <UniqueBadge
+                              rarity={selectedMon.uniqueMeta?.rarity ?? 'EXOTIC'}
+                              iconOnly
+                              compact
+                            />
+                          ) : mv.kind === 'tm' ? (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[#0284c7]/12 px-1 py-[1px] text-[8.5px] font-black text-[#0284c7]">
+                              <InfinityIcon className="h-2.5 w-2.5" />
+                              TM
+                            </span>
+                          ) : mv.kind === 'tr' ? (
+                            <span className="font-pixel-num shrink-0 rounded bg-[#ff9421]/15 px-1 py-[1px] text-[8.5px] font-black text-[#e0760c]">
+                              TR×{mv.qty}
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="mt-0.5 flex w-full items-center justify-between gap-1 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                          <span className="inline-flex min-w-0 items-center gap-1 truncate">
+                            <TypeBadge type={mv.type} size="xs" iconOnly />
+                            <span className="font-pixel-num truncate">
+                              {catShort}
+                              {mv.power > 0 ? mv.power : ''} · PP {mv.pp}
+                            </span>
+                          </span>
+                          {!mv.compatible && (
+                            <span className="shrink-0 text-[8.5px] font-black text-rose-500">不可学</span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
             );
           })()}
@@ -1211,9 +1294,23 @@ export function PartyPrepDrawer({
             </div>
           )}
 
-          {/* ── TAB 3: HEALS (Flask + Move-Slot Target for PP Up/Ether + Smart Disabled + Stock) ── */}
+          {/* ── TAB 3: HEALS (Flask + Free Party Sync + Move-Slot Target for PP Up/Ether) ── */}
           {subTab === 'heals' && (
             <div className="flex flex-col gap-2">
+              {laggingPartyCount > 0 && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleSyncLevel()}
+                  className="wf-btn wf-btn-emerald h-9 w-full justify-between px-3 text-xs"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <TrendingUp className="h-4 w-4 shrink-0" />
+                    <span>免费全队同步（{laggingPartyCount} 只）</span>
+                  </span>
+                  <span className="font-pixel-num text-[11px] font-black">Lv.{syncTargetLevel}</span>
+                </button>
+              )}
               {run.healingFlaskEnabled && onUseFlask && (
                 <button
                   type="button"

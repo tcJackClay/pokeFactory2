@@ -234,7 +234,7 @@ export function HoneyTreeView({
               />
               <span className="font-pixel-num -mt-1 flex items-center gap-1 rounded-full border border-amber-300/60 bg-[#0d121d]/85 px-3 py-1 text-[11px] font-extrabold text-amber-200 shadow-lg">
                 {currentMon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
-                {currentMon.uniqueMeta && <UniqueBadge rarity={currentMon.uniqueMeta.rarity} compact />}
+                {currentMon.uniqueMeta && <UniqueBadge rarity={currentMon.uniqueMeta.rarity} iconOnly compact />}
                 <span>
                   {getSpeciesZh(currentMon.speciesId, currentMon.name)} Lv.{currentMon.level}
                 </span>
@@ -346,7 +346,7 @@ export function HoneyTreeView({
                       </span>
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-1">
-                      {currentMon.uniqueMeta && <UniqueBadge rarity={currentMon.uniqueMeta.rarity} compact />}
+                      {currentMon.uniqueMeta && <UniqueBadge rarity={currentMon.uniqueMeta.rarity} iconOnly compact />}
                       {(dex?.types ?? []).map((t) => (
                         <TypeBadge key={t} type={t} size="xs" />
                       ))}

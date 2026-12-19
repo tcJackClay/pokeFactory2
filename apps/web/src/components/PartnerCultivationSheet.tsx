@@ -27,7 +27,7 @@ import { MoveOptionRow } from './MoveOptionRow';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { TypeBadge } from './TypeBadge';
-import { UniqueBadge } from './UniqueBadge';
+import { UniqueBadge, UniqueIcon } from './UniqueBadge';
 import { NoticeBar, WfEmptyState, WfModal, WfSearchInput, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
@@ -616,7 +616,7 @@ export function PartnerCultivationSheet({
                   </span>
                 </h3>
                 {(activeMon.uniqueMeta || activeMon.isUniqueVariant) && (
-                  <UniqueBadge rarity={activeMon.uniqueMeta?.rarity ?? 'EXOTIC'} compact />
+                  <UniqueBadge rarity={activeMon.uniqueMeta?.rarity ?? 'EXOTIC'} iconOnly />
                 )}
                 {activeMon.dexNum > 0 && (
                   <span className="font-pixel-num shrink-0 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
@@ -982,8 +982,9 @@ export function PartnerCultivationSheet({
                         当前特性：{getAbilityZh(activeMon.ability, activeMon.ability || '未知')}
                       </span>
                       {hasLockedUniqueAbility ? (
-                        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#b45309] dark:text-[#fbbf24]">
-                          ✦ 特异特性已锁定
+                        <span className="inline-flex items-center gap-1 rounded bg-rose-500/12 px-1.5 py-0.5 text-[9.5px] font-black text-rose-700 dark:text-rose-300">
+                          <UniqueIcon rarity={activeMon.uniqueMeta?.rarity ?? 'EXOTIC'} className="h-3 w-3" />
+                          特异特性已锁定
                         </span>
                       ) : hiddenAbility ? (
                         <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
@@ -1206,7 +1207,7 @@ export function PartnerCultivationSheet({
                     const canAfford = mv.price === 0 || profile.money >= mv.price;
                     const badgeLabel =
                       mv.source === 'unique'
-                        ? '✦独特'
+                        ? ''
                         : mv.source === 'owned_tm'
                         ? '永久TM'
                         : mv.source === 'egg'
@@ -1223,15 +1224,23 @@ export function PartnerCultivationSheet({
                         key={mv.id}
                         nameZh={mv.nameZh}
                         badge={
-                          <span
-                            className={`shrink-0 rounded px-1 text-[9px] font-black ${
-                              mv.price === 0
-                                ? 'bg-[#1fc3b3]/15 text-[#128a7e]'
-                                : 'bg-[#0284c7]/12 text-[#0284c7]'
-                            }`}
-                          >
-                            {badgeLabel}
-                          </span>
+                          mv.source === 'unique' ? (
+                            <UniqueBadge
+                              rarity={activeMon.uniqueMeta?.rarity ?? 'EXOTIC'}
+                              iconOnly
+                              compact
+                            />
+                          ) : (
+                            <span
+                              className={`shrink-0 rounded px-1 text-[9px] font-black ${
+                                mv.price === 0
+                                  ? 'bg-[#1fc3b3]/15 text-[#128a7e]'
+                                  : 'bg-[#0284c7]/12 text-[#0284c7]'
+                              }`}
+                            >
+                              {badgeLabel}
+                            </span>
+                          )
                         }
                         type={mv.type}
                         category={mv.category}

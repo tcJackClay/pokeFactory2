@@ -124,6 +124,49 @@ export function getDexSpeciesById(id: string): DexSpeciesSummary | null {
   return summary;
 }
 
+/**
+ * Computes the effective combat BST of a Pokémon for strict challenge validation (e.g. Wally ≤450):
+ * takes the maximum of its base species BST and any battle-only form reachable in combat
+ * (Mega Evolution via held Mega Stone, ability-gated transformations like Wishiwashi Schooling,
+ * or unconditional battle forms like Terapagos-Terastal).
+ */
+export function getEffectiveSpeciesBst(
+  speciesId: string,
+  heldItem?: string,
+  ability?: string
+): number {
+  const sp = Dex.species.get(speciesId);
+  if (!sp.exists) return 0;
+  let maxBst = sp.bst;
+
+  const normItem = heldItem ? Dex.items.get(heldItem).name : '';
+  const normAbility = ability ? Dex.abilities.get(ability).name : '';
+
+  if (Array.isArray(sp.otherFormes)) {
+    for (const formeName of sp.otherFormes) {
+      const f = Dex.species.get(formeName);
+      if (!f.exists || !f.battleOnly) continue;
+      const allowedOrigins = Array.isArray(f.battleOnly) ? f.battleOnly : [f.battleOnly];
+      if (!allowedOrigins.includes(sp.name)) continue;
+
+      if (f.requiredItem) {
+        if (normItem && normItem === f.requiredItem) {
+          maxBst = Math.max(maxBst, f.bst);
+        }
+      } else if (f.requiredAbility) {
+        const effectiveAbil = normAbility || sp.abilities[0] || '';
+        if (effectiveAbil === f.requiredAbility) {
+          maxBst = Math.max(maxBst, f.bst);
+        }
+      } else {
+        maxBst = Math.max(maxBst, f.bst);
+      }
+    }
+  }
+
+  return maxBst;
+}
+
 export function getDexMoveSummary(moveId: string): {
   id: string;
   name: string;

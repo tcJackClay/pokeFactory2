@@ -2,6 +2,7 @@ import type {
   CampaignDefinition,
   CampaignId,
   CardContractStatus,
+  RogueMonInstance,
   RunScoreBaseItem,
   RunScoreBreakdown,
   RunScoreModifierItem,
@@ -122,7 +123,15 @@ function typeNameZh(t: string): string {
   return TYPE_ZH_LOCAL[t] ?? t;
 }
 
-export function evaluateCardLeaderboardContract(run: RunState): CardContractStatus {
+export interface EvaluateCardContractOptions {
+  /** Optional resolver returning effective combat BST (including held Mega Stone / battle forms). */
+  getEffectiveBst?: (mon: RogueMonInstance) => number;
+}
+
+export function evaluateCardLeaderboardContract(
+  run: RunState,
+  opts?: EvaluateCardContractOptions
+): CardContractStatus {
   const card = run.equippedCardId ? getCharacterCardById(run.equippedCardId) : null;
   if (!card?.leaderboardContract) {
     return { hasContract: false, labelZh: '', intact: false, bonusPct: 0, statusZh: '' };
@@ -398,24 +407,43 @@ export function evaluateCardLeaderboardContract(run: RunState): CardContractStat
   }
 
   // low_bst (Wally)
-  const maxBst = run.stats?.maxMonBstUsed ?? 0;
-  if (maxBst > 450) {
+  const npcMaxBst = run.stats?.maxMonBstUsed ?? 0;
+  if (npcMaxBst > 450) {
     return {
       hasContract: true,
       contractId,
       labelZh,
       intact: false,
       bonusPct: 0,
-      statusZh: `试炼已失效（训练家战曾携种族 ${maxBst} 强宠）`,
+      statusZh: `试炼已失效（训练家战曾携种族 ${npcMaxBst} 强宠）`,
     };
   }
+  let curPartyMaxBst = 0;
+  for (const m of party) {
+    const monBst = opts?.getEffectiveBst ? opts.getEffectiveBst(m) : (m.bst ?? 0);
+    if (monBst > curPartyMaxBst) curPartyMaxBst = monBst;
+  }
+  if (curPartyMaxBst > 450) {
+    return {
+      hasContract: true,
+      contractId,
+      labelZh,
+      intact: false,
+      bonusPct: 0,
+      statusZh:
+        run.status === 'ACTIVE'
+          ? `队内含种族 ${curPartyMaxBst} 强宠（训练家战前放生或卸 Mega 石可保留）`
+          : `试炼已失效（队伍含种族 ${curPartyMaxBst} 强宠）`,
+    };
+  }
+  const displayMaxBst = Math.max(npcMaxBst, curPartyMaxBst);
   return {
     hasContract: true,
     contractId,
     labelZh,
     intact: true,
     bonusPct: 0.45,
-    statusZh: `全员 ≤450 逆袭中（最高 ${maxBst || '—'}，+45%）`,
+    statusZh: `全员 ≤450 逆袭中（最高 ${displayMaxBst || '—'}，+45%）`,
   };
 }
 

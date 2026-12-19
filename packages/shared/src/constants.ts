@@ -40,3 +40,8 @@ export const MAX_BOSS_STAGES = 14; // 8 Gyms + 4 Elite Four + 2 Champion fights
 export const STARTER_MON_LEVEL = 10;
 export const GYM_FIRST_LEVEL_CAP = 15;
 export const GYM_LEVEL_CAP_JUMP = 10;
+
+export const PC_BOX_REGULAR_CAPACITY = 810; // 27 pages x 30
+export const PC_BOX_UNIQUE_CAPACITY = 210; // 7 pages x 30
+export const PC_BOX_EXOTIC_CAPACITY = 120; // 4 pages x 30
+export const PC_BOX_LEGEND_CAPACITY = 210; // 7 pages x 30

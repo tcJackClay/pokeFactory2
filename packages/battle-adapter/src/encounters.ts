@@ -574,7 +574,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
         if (params.wildIvCharmDelta) applyWildIvCharmDelta(uniqueMon, params.wildIvCharmDelta);
         const label = offer.titleZh || getSpeciesZh(sp.id, sp.name);
         return {
-          enemyName: `✦ 独特奇遇 · ${label}`,
+          enemyName: `独特奇遇 · ${label}`,
           enemyTeam: [uniqueMon],
           triggeredUniqueSignalId: offer.id,
         };
@@ -633,7 +633,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
         }
         if (params.wildIvCharmDelta) applyWildIvCharmDelta(uniqueMon, params.wildIvCharmDelta);
         return {
-          enemyName: `✦ 异域奇遇 · ${sig.nameZh}`,
+          enemyName: `异域奇遇 · ${sig.nameZh}`,
           enemyTeam: [uniqueMon],
           triggeredUniqueSignalId: sig.id,
         };
