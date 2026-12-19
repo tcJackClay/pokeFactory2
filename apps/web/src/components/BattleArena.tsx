@@ -257,6 +257,7 @@ export function BattleArena({
   const [selectedTargetSlot, setSelectedTargetSlot] = useState(1);
   const [actionTab, setActionTab] = useState<ActionTab>('moves');
   const [infoTab, setInfoTab] = useState<InfoPanelTab>('log');
+  const [infoExpanded, setInfoExpanded] = useState(false);
   const [selectedMoveSlot, setSelectedMoveSlot] = useState<number | null>(null);
   const [armedGimmick, setArmedGimmick] = useState<BattleGimmickId | null>(null);
   const [bagSubTab, setBagSubTab] = useState<'balls' | 'heals'>(() =>
@@ -293,6 +294,8 @@ export function BattleArena({
   );
   const [postPartyOverride, setPostPartyOverride] = useState<RogueMonInstance[] | null>(null);
   const [replaceUid, setReplaceUid] = useState<string | null>(null);
+  const [confirmMasterBall, setConfirmMasterBall] = useState(false);
+  const [confirmRareFlee, setConfirmRareFlee] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
   const [confirmSurrenderOpen, setConfirmSurrenderOpen] = useState(false);
@@ -1321,7 +1324,7 @@ export function BattleArena({
           weather={snapshot.weather}
           terrain={snapshot.terrain}
           pseudoWeathers={snapshot.pseudoWeathers}
-          stageClassName={`${snapshot.doubles ? '!h-[clamp(254px,37dvh,292px)] ' : ''}${
+          stageClassName={`${snapshot.doubles ? '!h-[clamp(216px,30dvh,248px)] ' : ''}${
             speedMode === 2 ? 'battle-speed-2x ' : speedMode === 'skip' ? 'battle-speed-skip ' : ''
           }${
             stageShake === 'heavy'
@@ -1365,9 +1368,7 @@ export function BattleArena({
         {moveBanner && (
           <div
             key={`move-banner-${moveBanner.key}`}
-            className={`animate-move-callout pointer-events-none absolute z-30 ${
-              snapshot.doubles ? 'left-1/2 top-1.5 -translate-x-1/2' : 'left-2 top-[76px]'
-            }`}
+            className="animate-move-callout pointer-events-none absolute left-1/2 top-1.5 z-30 -translate-x-1/2"
           >
             <div className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/25 bg-slate-950/88 px-2.5 py-0.5 text-[10.5px] font-black text-white shadow-lg backdrop-blur-[2px]">
               <span
@@ -1437,7 +1438,7 @@ export function BattleArena({
           </div>
         </div>
 
-        {/* Weather / Terrain / Trick Room Micro-Rail (Left top in Doubles so it never overlaps Enemy Slot 2 HUD!) */}
+        {/* Weather / Terrain / Trick Room Micro-Rail (positioned away from enemy sprite & HUD) */}
         {(() => {
           const trickRoom = snapshot.pseudoWeathers?.find((p) => p.id === 'trickroom');
           if (!snapshot.weather && !snapshot.terrain && !trickRoom) return null;
@@ -1445,8 +1446,8 @@ export function BattleArena({
             <div
               className={`pointer-events-none absolute z-20 flex gap-1 text-[8.5px] ${
                 snapshot.doubles
-                  ? 'left-2 top-1.5 flex-row flex-wrap items-center max-w-[48%]'
-                  : 'right-2 top-8 flex-col items-end'
+                  ? 'no-scrollbar left-2 top-1.5 max-w-[46%] flex-row flex-nowrap items-center overflow-x-auto'
+                  : 'bottom-[68px] right-2 flex-row flex-wrap items-center justify-end'
               }`}
             >
               {snapshot.weather && (
@@ -1648,8 +1649,8 @@ export function BattleArena({
                       activeActor?.side === 'enemy' && activeActor.slot === idx && activeActor.style === 'dash';
                     const posCls =
                       idx === 0
-                        ? `right-[30%] top-[28%] ${isActingDash ? 'z-[24]' : 'z-10'} h-[72px] w-[104px]`
-                        : `right-[4%] top-[35%] ${isActingDash ? 'z-[24]' : 'z-[12]'} h-[76px] w-[108px]`;
+                        ? `right-[30%] top-[32%] ${isActingDash ? 'z-[24]' : 'z-10'} h-[68px] w-[100px]`
+                        : `right-[4%] top-[38%] ${isActingDash ? 'z-[24]' : 'z-[12]'} h-[72px] w-[104px]`;
                     const spriteSizeCls = idx === 0 ? 'h-[62px] w-[62px]' : 'h-[68px] w-[68px]';
                     return (
                       <button
@@ -1700,7 +1701,7 @@ export function BattleArena({
                             className="animate-float-pop pointer-events-none absolute -top-2 z-30 flex flex-col items-center gap-0.5"
                           >
                             {delta.callout && (
-                              <span className="whitespace-nowrap rounded bg-amber-400 px-1 py-0.2 text-[8.5px] font-black text-slate-950 shadow">
+                              <span className="whitespace-nowrap rounded bg-amber-400 px-1 py-0.5 text-[8.5px] font-black text-slate-950 shadow">
                                 {delta.callout}
                               </span>
                             )}
@@ -1896,7 +1897,7 @@ export function BattleArena({
                             className="animate-float-pop pointer-events-none absolute -top-2 z-30 flex flex-col items-center gap-0.5"
                           >
                             {delta.callout && (
-                              <span className="whitespace-nowrap rounded bg-amber-400 px-1 py-0.2 text-[8.5px] font-black text-slate-950 shadow">
+                              <span className="whitespace-nowrap rounded bg-amber-400 px-1 py-0.5 text-[8.5px] font-black text-slate-950 shadow">
                                 {delta.callout}
                               </span>
                             )}
@@ -2231,16 +2232,17 @@ export function BattleArena({
           <TacticalInfoCard
             header={
               <div>
-                {titleBadge && (
-                  <div className="flex items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-2.5 py-1 text-[10.5px] font-black text-[#0f9d8e]">
+                {titleBadge && !snapshot.doubles && (
+                  <div className="flex items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-2.5 py-0.5 text-[10px] font-black text-[#0f9d8e]">
                     <span className="truncate">{titleBadge}</span>
                   </div>
                 )}
                 <div
                   role="tablist"
                   aria-label="战斗信息面板"
-                  className="grid grid-cols-3 border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-1 pt-1 text-[11px] font-bold"
+                  className="flex items-center border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-1 pt-1 text-[11px] font-bold"
                 >
+                  <div className="grid flex-1 grid-cols-3">
                 <button
                   type="button"
                   role="tab"
@@ -2286,16 +2288,25 @@ export function BattleArena({
                     <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle" />
                   )}
                 </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setInfoExpanded((v) => !v)}
+                    aria-label={infoExpanded ? '收起情报区' : '展开情报区'}
+                    className="mb-1 ml-1 shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]"
+                  >
+                    {infoExpanded ? '收起▴' : '展开▾'}
+                  </button>
               </div>
               </div>
             }
           >
-            {/* Tab 1: Scrollable Combat Broadcast (Exact 3-line height, zero half-clipped text) */}
+            {/* Tab 1: Scrollable Combat Broadcast */}
             {infoTab === 'log' && (
               <div
                 role="tabpanel"
                 aria-label="战报"
-                className={`${TACTICAL_INFO_BODY_CLASS} px-2.5 py-1 text-[11px] font-medium leading-[18px]`}
+                className={`${TACTICAL_INFO_BODY_CLASS} ${infoExpanded ? '!h-[120px]' : ''} px-2.5 py-1 text-[11px] font-medium leading-[18px]`}
               >
                 {snapshot.logs.map((log) => (
                   <div
@@ -2319,12 +2330,12 @@ export function BattleArena({
               </div>
             )}
 
-            {/* Tab 2: Weather & Field Terrain Remaining-Turn Stats */}
+            {/* Tab 2: Weather & Field Terrain Remaining-Turn Stats + Combat Rule Notes */}
             {infoTab === 'field' && (
               <div
                 role="tabpanel"
                 aria-label="天气场地"
-                className={`${TACTICAL_INFO_BODY_CLASS} grid grid-cols-2 content-start gap-1.5 p-2 text-[10.5px]`}
+                className={`${TACTICAL_INFO_BODY_CLASS} ${infoExpanded ? '!h-[120px]' : ''} grid grid-cols-2 content-start gap-1.5 p-2 text-[10.5px]`}
               >
                 <div className="flex items-center justify-between gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5">
                   <span className="font-bold text-[var(--wf-ink-muted)]">天气</span>
@@ -2342,6 +2353,25 @@ export function BattleArena({
                       : '常规'}
                   </span>
                 </div>
+                {(() => {
+                  const notes: string[] = [];
+                  const w = (snapshot.weather ?? '').toLowerCase();
+                  const t = (snapshot.terrain ?? '').toLowerCase();
+                  if (w.includes('sun') || w === 'desolateland') notes.push('晴天：火系×1.5 · 水系×0.5');
+                  else if (w.includes('rain') || w === 'primordialsea') notes.push('下雨：水系×1.5 · 火系×0.5');
+                  else if (w.includes('sand')) notes.push('沙暴：岩系特防×1.5 · 非岩钢地每回合损血');
+                  else if (w.includes('snow') || w.includes('hail')) notes.push('雪天：冰系物防×1.5');
+                  if (t.includes('grassy')) notes.push('青草场地：草系×1.3 · 地震/重踏威力减半 · 接地回合回 1/16 血');
+                  else if (t.includes('electric')) notes.push('电气场地：电系×1.3 · 接地防睡眠');
+                  else if (t.includes('psychic')) notes.push('精神场地：超能×1.3 · 接地免疫先制招式');
+                  else if (t.includes('misty')) notes.push('薄雾场地：龙系×0.5 · 接地防异常状态');
+                  if (notes.length === 0) return null;
+                  return (
+                    <div className="col-span-2 rounded-lg bg-sky-500/10 px-2 py-1 text-[10px] font-bold leading-snug text-[#0369a1] dark:text-[#7dd3fc]">
+                      {notes.join(' ｜ ')}
+                    </div>
+                  );
+                })()}
                 {(snapshot.pseudoWeathers?.length ?? 0) > 0 && (
                   <div className="col-span-2 flex flex-wrap items-center gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5">
                     <span className="font-bold text-[var(--wf-ink-muted)]">全场</span>
@@ -2397,7 +2427,7 @@ export function BattleArena({
               <div
                 role="tabpanel"
                 aria-label="强化状态"
-                className={`${TACTICAL_INFO_BODY_CLASS} flex flex-col gap-1.5 p-2 text-[10.5px]`}
+                className={`${TACTICAL_INFO_BODY_CLASS} ${infoExpanded ? '!h-[120px]' : ''} flex flex-col gap-1.5 p-2 text-[10.5px]`}
               >
                 {snapshot.playerActives.map((mon) => {
                   const list = formatBoosts(mon.boosts);
@@ -2542,12 +2572,26 @@ export function BattleArena({
                       setConfirmSurrenderOpen(true);
                       return;
                     }
+                    const hasRareEnemy =
+                      roomType === 'LEGENDARY' ||
+                      snapshot.enemyActives.some(
+                        (e) => !e.fainted && (e.shiny || Boolean(e.uniqueRarity))
+                      );
+                    if (hasRareEnemy && !confirmRareFlee) {
+                      setConfirmRareFlee(true);
+                      return;
+                    }
+                    setConfirmRareFlee(false);
                     dispatchAction({ type: 'run' });
                   }}
-                  className="flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black text-[var(--wf-ink-muted)] transition hover:text-[var(--wf-ink)] disabled:opacity-35"
+                  className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition disabled:opacity-35 ${
+                    confirmRareFlee
+                      ? 'bg-rose-500/18 text-rose-600 dark:text-rose-300'
+                      : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
+                  }`}
                 >
                   <BattleActionIcon kind="run" className="h-[18px] w-[18px]" />
-                  {allowSurrender && !snapshot.canRun ? '退出' : '逃跑'}
+                  {allowSurrender && !snapshot.canRun ? '退出' : confirmRareFlee ? '确认逃?' : '逃跑'}
                 </button>
               </TacticalTabBar>
             ) : undefined
@@ -3409,15 +3453,22 @@ export function BattleArena({
                       );
                       return visibleBalls.map(([ballId, label]) => {
                         const count = bag.balls[ballId] ?? 0;
+                        const isMasterConfirm = ballId === 'master-ball' && confirmMasterBall;
                         return (
                           <BagItemButton
                             key={ballId}
                             itemKey={ballId}
-                            label={label}
+                            label={isMasterConfirm ? '再点确认投大师球!' : label}
                             count={count}
-                            accent="amber"
+                            accent={isMasterConfirm ? 'emerald' : 'amber'}
                             disabled={!snapshot.canCatch || Boolean(snapshot.speciesClauseBlocked) || count <= 0 || busyAnimating}
                             onClick={() => {
+                              if (ballId === 'master-ball' && !confirmMasterBall) {
+                                setConfirmMasterBall(true);
+                                return;
+                              }
+                              setConfirmMasterBall(false);
+                              setConfirmRareFlee(false);
                               setActionTab('moves');
                               dispatchAction({ type: 'ball', ballId });
                             }}

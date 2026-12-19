@@ -39,7 +39,6 @@ const TABS: Array<{ id: NavTab; label: string }> = [
   { id: 'pc', label: '电脑' },
   { id: 'pokedex', label: '图鉴' },
   { id: 'achievements', label: '成就' },
-  { id: 'profile', label: '我的' },
 ];
 
 export function MobileViewportShell({
@@ -76,9 +75,14 @@ export function MobileViewportShell({
               <button
                 type="button"
                 onClick={() => onSelectTab('profile')}
-                className="wf-keep-white relative flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-xl border-2 border-[#1fc3b3] bg-gradient-to-b from-[#2fd8c7] to-[#139c8f] shadow-sm transition active:scale-95"
-                title="训练家档案"
+                className={`wf-keep-white relative flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-xl border-2 border-[#1fc3b3] bg-gradient-to-b from-[#2fd8c7] to-[#139c8f] shadow-sm transition active:scale-95 ${
+                  !settingsActive && activeTab === 'profile'
+                    ? 'ring-2 ring-[#fef08a] ring-offset-1 ring-offset-[var(--wf-bar-from)]'
+                    : ''
+                }`}
+                title="训练家档案（装扮 / 榜单 / 引继）"
                 aria-label="训练家档案"
+                aria-current={!settingsActive && activeTab === 'profile' ? 'page' : undefined}
               >
                 <span className="text-[7px] font-black leading-none tracking-wider text-white/90">
                   RANK
@@ -99,18 +103,18 @@ export function MobileViewportShell({
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-1">
                   {topBarMeta?.levelCap !== undefined ? (
-                    <span className="wf-keep-white font-pixel-num rounded bg-[#1fc3b3] px-1.5 py-0.5 text-[8.5px] font-black leading-none text-white">
+                    <span className="wf-keep-white font-pixel-num rounded bg-[#1fc3b3] px-1.5 py-0.5 text-[10px] font-black leading-none text-white">
                       {topBarMeta.softLevelCap !== undefined && topBarMeta.softLevelCap < topBarMeta.levelCap
                         ? `软上限 Lv.${topBarMeta.softLevelCap}/${topBarMeta.levelCap}`
                         : `上限 Lv.${topBarMeta.levelCap}`}
                     </span>
                   ) : (
-                    <span className="wf-keep-white rounded bg-[#1fc3b3] px-1.5 py-0.5 text-[8.5px] font-black leading-none text-white">
+                    <span className="wf-keep-white rounded bg-[#1fc3b3] px-1.5 py-0.5 text-[10px] font-black leading-none text-white">
                       {trainerSubLabel ?? '绿宝石肉鸽'}
                     </span>
                   )}
                   {topBarMeta?.weatherLabel && (
-                    <span className="rounded bg-[#0284c7]/15 px-1.5 py-0.5 text-[8.5px] font-black leading-none text-[#0284c7]">
+                    <span className="rounded bg-[#0284c7]/15 px-1.5 py-0.5 text-[10px] font-black leading-none text-[#0284c7] dark:text-[#7dd3fc]">
                       ☁ {topBarMeta.weatherLabel}
                     </span>
                   )}
@@ -120,17 +124,17 @@ export function MobileViewportShell({
 
             {/* Right: Stacked Currencies (.wf-pill) + Settings Button (shows in-run money & balls during active adventure!) */}
             <div className="flex shrink-0 items-center gap-1.5">
-              <div className="flex flex-col items-end gap-1 text-[10.5px]">
+              <div className="flex flex-col items-end gap-1 text-[11px]">
                 {topBarMeta?.inRunMoney !== undefined ? (
                   <>
                     <div className="wf-pill border-[#f59e0b]/60 px-2 py-0.5 leading-none" title="本局冒险资金">
-                      <span className="text-[9px] font-black text-[#e0760c]">局内₽</span>
+                      <span className="text-[10px] font-black text-[#e0760c]">局内₽</span>
                       <span className="font-pixel-num font-black text-[var(--wf-ink)]">
                         {topBarMeta.inRunMoney.toLocaleString()}
                       </span>
                     </div>
                     <div className="wf-pill border-[var(--wf-mint)]/55 px-2 py-0.5 leading-none" title="本局精灵球总数">
-                      <span className="text-[9px] font-black text-[var(--wf-mint-dark)]">球</span>
+                      <span className="text-[10px] font-black text-[var(--wf-mint-dark)]">球</span>
                       <span className="font-pixel-num font-black text-[var(--wf-mint-dark)]">
                         ×{ballCount}
                       </span>
@@ -179,9 +183,9 @@ export function MobileViewportShell({
         {/* Scrollable Content Area */}
         <main className="relative flex-1 overflow-y-auto overscroll-contain">{children}</main>
 
-        {/* Crisp White 3D-Beveled 7-Tab Bottom Navigation Dock (web-starpoint style) */}
+        {/* Crisp White 3D-Beveled 6-Tab Bottom Navigation Dock (profile moved exclusively to top-left RANK tile) */}
         <nav
-          className="relative z-10 grid shrink-0 grid-cols-7 gap-1 border-t-2 border-[var(--wf-dock-border)] bg-gradient-to-b from-[var(--wf-dock-from)] to-[var(--wf-dock-to)] px-1.5 py-1.5 shadow-[0_-4px_12px_rgba(36,52,71,0.12)]"
+          className="relative z-10 grid shrink-0 grid-cols-6 gap-1 border-t-2 border-[var(--wf-dock-border)] bg-gradient-to-b from-[var(--wf-dock-from)] to-[var(--wf-dock-to)] px-1.5 py-1.5 shadow-[0_-4px_12px_rgba(36,52,71,0.12)]"
           style={{ paddingBottom: 'max(0.4rem, var(--sab))' }}
         >
           {TABS.map((tab) => {

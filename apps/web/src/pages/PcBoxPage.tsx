@@ -49,7 +49,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [confirmCleanup, setConfirmCleanup] = useState(false);
   const [busyCleanup, setBusyCleanup] = useState(false);
-  const [cleanupNotice, setCleanupNotice] = useState<string | null>(null);
+  const [cleanupNotice, setCleanupNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
 
   const hasLegendsCave = hasHubUpgrade(profile?.hubUpgrades, 'hub_safari_legends');
 
@@ -127,13 +127,16 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
         error?: string;
       };
       if (!res.ok || !data.profile) {
-        setCleanupNotice(data.error ?? '清理失败，请重试');
+        setCleanupNotice({ tone: 'error', text: data.error ?? '清理失败，请重试' });
         return;
       }
       onProfileUpdated(data.profile);
-      setCleanupNotice(
-        `已清理 ${data.removedCount ?? 0} 只低 IV 重复常规宠，获得研究补贴 +₽${(data.refundMoney ?? 0).toLocaleString()}`
-      );
+      setCleanupNotice({
+        tone: 'success',
+        text: `已清理 ${data.removedCount ?? 0} 只低 IV 重复非闪光个体，获得研究补贴 +₽${(data.refundMoney ?? 0).toLocaleString()}`,
+      });
+    } catch {
+      setCleanupNotice({ tone: 'error', text: '网络异常，清理失败，请稍后重试' });
     } finally {
       setBusyCleanup(false);
       setConfirmCleanup(false);
@@ -158,9 +161,11 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
     const list = base.filter((m) => {
       if (!kw) return true;
       const zh = getSpeciesZh(m.speciesId, m.name).toLowerCase();
+      const titleZh = (m.uniqueMeta?.titleZh ?? '').toLowerCase();
       const dex = getDexSpeciesById(m.speciesId);
       return (
         zh.includes(kw) ||
+        titleZh.includes(kw) ||
         m.speciesId.includes(kw) ||
         getNatureZh(m.nature).includes(kw) ||
         (dex?.types ?? []).some((t) => getTypeZh(t).includes(kw) || t.toLowerCase().includes(kw))
@@ -304,24 +309,50 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
             </div>
           )}
         </div>
-        {cleanupNotice && <NoticeBar tone="success">{cleanupNotice}</NoticeBar>}
+        {confirmCleanup && (
+          <NoticeBar tone="warning">
+            仅清理非闪光低 IV 重复常规/传说宠；自动保留闪光、搭档、双打伙伴、独特/异域、携带物/已配招个体及每物种最高 IV。
+          </NoticeBar>
+        )}
+        {cleanupNotice && (
+          <NoticeBar tone={cleanupNotice.tone} onDismiss={() => setCleanupNotice(null)}>
+            {cleanupNotice.text}
+          </NoticeBar>
+        )}
       </div>
 
       {/* Box Grid */}
-      {filteredMons.length === 0 ? (
+      {!profile ? (
+        <div className="wf-panel flex flex-col items-center gap-2 border-dashed px-4 py-8 text-center">
+          <p className="text-xs font-bold text-[var(--wf-ink-muted)]">正在读取电脑存档…</p>
+        </div>
+      ) : filteredMons.length === 0 ? (
         <div className="wf-panel flex flex-col items-center gap-3 border-dashed px-4 py-8 text-center">
           <p className="text-xs font-bold text-[var(--wf-ink-muted)]">
-            {boxTab === 'legends'
-              ? hasLegendsCave
-                ? '暂无传说宝可梦'
-                : '升级传说洞窟或捕获传说后解锁'
-              : boxTab === 'unique'
-                ? '暂无动态独特宝可梦'
-                : boxTab === 'exotic'
-                  ? '暂无异域宝可梦'
-                  : '电脑盒子为空，去冒险领养初始搭档吧'}
+            {query.trim()
+              ? `未找到匹配「${query.trim()}」的宝可梦`
+              : boxTab === 'legends'
+                ? hasLegendsCave
+                  ? '暂无传说宝可梦'
+                  : '升级传说洞窟或捕获传说后解锁'
+                : boxTab === 'unique'
+                  ? '暂无动态独特宝可梦'
+                  : boxTab === 'exotic'
+                    ? '暂无异域宝可梦'
+                    : '电脑盒子为空，去冒险领养初始搭档吧'}
           </p>
-          {boxTab === 'regular' && storedMons.length === 0 && (
+          {query.trim() ? (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setPage(1);
+              }}
+              className="wf-btn wf-btn-slate h-8 px-4 text-xs"
+            >
+              清空搜索
+            </button>
+          ) : boxTab === 'regular' && storedMons.length === 0 ? (
             <button
               type="button"
               onClick={onGoAdventure}
@@ -329,7 +360,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
             >
               前往冒险领养搭档 →
             </button>
-          )}
+          ) : null}
         </div>
       ) : (
         (() => {

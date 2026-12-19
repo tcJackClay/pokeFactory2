@@ -5,6 +5,7 @@ import type { BattleSpeedMode } from '../utils/battleAudio';
 import { GimmickIcon, WeatherStatusIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { ShinyIcon } from './ShinyIcon';
+import { TypeBadge } from './TypeBadge';
 import { UniqueBadge } from './UniqueBadge';
 
 const STATUS_ZH: Record<string, { label: string; cls: string }> = {
@@ -260,26 +261,30 @@ export function BattleHudPlate({
         </div>
       )}
 
-      {/* Enemy Only: Secondary Badges (status / target / non-redundant held item) */}
+      {/* Enemy Only: Secondary Badges (types / status / target / non-redundant held item) */}
       {side === 'enemy' && (() => {
         const showEnemyItem = Boolean(
           !doublesSlim &&
             mon.item &&
             !(mon.isMega && (mon.item.includes('进化石') || /ite[xy]?$/i.test(mon.itemId || '')))
         );
-        const hasSubRow = Boolean(statusMeta || isTarget || showEnemyItem || (!doublesSlim && remainingText));
+        const enemyTypes = (mon.types ?? []).slice(0, 2);
+        const hasSubRow = Boolean(enemyTypes.length > 0 || statusMeta || isTarget || showEnemyItem || (!doublesSlim && remainingText));
         if (!hasSubRow) return null;
         return (
-          <div className="mt-0.5 flex flex-wrap items-center justify-between gap-0.5 text-[7.5px] font-semibold leading-none text-slate-300">
+          <div className="mt-0.5 flex flex-wrap items-center justify-between gap-0.5 text-[8px] font-semibold leading-none text-slate-300">
             <div className="flex items-center gap-0.5">
+              {enemyTypes.map((t) => (
+                <TypeBadge key={t} type={t} size="xs" iconOnly />
+              ))}
               {statusMeta && (
-                <span className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-[1px] text-[7px] font-bold ${statusMeta.cls}`}>
+                <span className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-[1px] text-[7.5px] font-bold ${statusMeta.cls}`}>
                   <WeatherStatusIcon kind={mon.status!} className="h-2.5 w-2.5" />
                   {statusMeta.label}
                 </span>
               )}
               {isTarget && (
-                <span className="rounded bg-amber-400 px-1 py-[1px] text-[7px] font-black text-slate-950">目标</span>
+                <span className="rounded bg-amber-400 px-1 py-[1px] text-[7.5px] font-black text-slate-950">目标</span>
               )}
             </div>
             <div className="flex min-w-0 items-center justify-end gap-0.5">

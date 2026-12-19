@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   getAbilityZh,
   getCategoryZh,
@@ -97,12 +97,27 @@ export function PartnerCultivationSheet({
   const [currentMoves, setCurrentMoves] = useState<CurrentMoveSlot[]>([]);
   const [isCustomMoves, setIsCustomMoves] = useState(false);
   const [loadingMoves, setLoadingMoves] = useState(false);
+  const dojoMovesCacheRef = useRef<
+    Record<
+      string,
+      {
+        moves: LegalDojoMove[];
+        currentMoves: CurrentMoveSlot[];
+        isCustomMoves: boolean;
+      }
+    >
+  >({});
 
   // Item tab state
   const [itemQuery, setItemQuery] = useState('');
+  const [confirmDropIvKey, setConfirmDropIvKey] = useState<keyof StatBlock | null>(null);
+  const [confirmDeleteMoveIdx, setConfirmDeleteMoveIdx] = useState<number | null>(null);
 
   useEffect(() => {
     setActiveUid(monUid);
+    setConfirmDropIvKey(null);
+    setConfirmDeleteMoveIdx(null);
+    setConfirmRelease(false);
   }, [monUid]);
 
   const activeMon: SafariMonRecord | undefined = useMemo(
@@ -138,9 +153,22 @@ export function PartnerCultivationSheet({
   const pie = BAKERY_TREATS_CATALOG[1];
   const weakenTea = BAKERY_TREATS_CATALOG[2];
 
-  // Fetch legal moves & current move details when opening Moves tab or switching Pokémon
+  const dojoCacheKey = activeMon
+    ? `${activeMon.uid}|${activeMon.speciesId}|${profile.hubUpgrades?.length ?? 0}|${profile.hubBag?.tms?.length ?? 0}`
+    : '';
+
+  // Fetch legal moves & current move details when opening Moves tab or switching Pokémon (cached per monUid)
   useEffect(() => {
     if (!activeMon || tab !== 'moves') return;
+    const cached = dojoMovesCacheRef.current[dojoCacheKey];
+    if (cached) {
+      setLegalMoves(cached.moves);
+      setCurrentMoves(cached.currentMoves);
+      setSlotIdx((prev) => Math.min(prev, Math.max(0, cached.currentMoves.length - 1)));
+      setIsCustomMoves(cached.isCustomMoves);
+      setLoadingMoves(false);
+      return;
+    }
     let alive = true;
     setLoadingMoves(true);
     apiFetch(`/api/profile/${profile.id}/town/dojo-moves/${activeMon.uid}`)
@@ -152,12 +180,22 @@ export function PartnerCultivationSheet({
           isCustomMoves?: boolean;
         }) => {
           if (!alive) return;
-          if (Array.isArray(data.moves)) setLegalMoves(data.moves);
+          const nextMoves = Array.isArray(data.moves) ? data.moves : [];
+          const nextCurrent = Array.isArray(data.currentMoves) ? data.currentMoves : [];
+          const nextCustom = Boolean(data.isCustomMoves);
+          if (Array.isArray(data.moves)) setLegalMoves(nextMoves);
           if (Array.isArray(data.currentMoves)) {
-            setCurrentMoves(data.currentMoves);
-            setSlotIdx((prev) => Math.min(prev, Math.max(0, data.currentMoves!.length - 1)));
+            setCurrentMoves(nextCurrent);
+            setSlotIdx((prev) => Math.min(prev, Math.max(0, nextCurrent.length - 1)));
           }
-          setIsCustomMoves(Boolean(data.isCustomMoves));
+          setIsCustomMoves(nextCustom);
+          if (Array.isArray(data.moves) && Array.isArray(data.currentMoves)) {
+            dojoMovesCacheRef.current[dojoCacheKey] = {
+              moves: nextMoves,
+              currentMoves: nextCurrent,
+              isCustomMoves: nextCustom,
+            };
+          }
         }
       )
       .catch(() => {
@@ -172,10 +210,8 @@ export function PartnerCultivationSheet({
   }, [
     profile.id,
     activeMon?.uid,
-    activeMon?.speciesId,
+    dojoCacheKey,
     tab,
-    profile.hubUpgrades?.length,
-    profile.hubBag?.tms?.length,
   ]);
 
   const filteredMoves = useMemo(() => {
@@ -397,7 +433,15 @@ export function PartnerCultivationSheet({
       battleAudio.playHeal();
       onProfileUpdated(data.profile);
       if (Array.isArray(data.currentMoves)) setCurrentMoves(data.currentMoves);
-      setIsCustomMoves(Boolean(data.isCustomMoves ?? true));
+      const nextCustom = Boolean(data.isCustomMoves ?? true);
+      setIsCustomMoves(nextCustom);
+      if (dojoCacheKey && dojoMovesCacheRef.current[dojoCacheKey] && Array.isArray(data.currentMoves)) {
+        dojoMovesCacheRef.current[dojoCacheKey] = {
+          ...dojoMovesCacheRef.current[dojoCacheKey],
+          currentMoves: data.currentMoves,
+          isCustomMoves: nextCustom,
+        };
+      }
       showMsg('ok', `已配招「${mv.nameZh}」`);
     } catch {
       showMsg('err', '网络异常，请稍后重试');
@@ -428,7 +472,15 @@ export function PartnerCultivationSheet({
       }
       battleAudio.playHeal();
       onProfileUpdated(data.profile);
-      if (Array.isArray(data.currentMoves)) setCurrentMoves(data.currentMoves);
+      if (Array.isArray(data.currentMoves)) {
+        setCurrentMoves(data.currentMoves);
+        if (dojoCacheKey && dojoMovesCacheRef.current[dojoCacheKey]) {
+          dojoMovesCacheRef.current[dojoCacheKey] = {
+            ...dojoMovesCacheRef.current[dojoCacheKey],
+            currentMoves: data.currentMoves,
+          };
+        }
+      }
       showMsg('ok', `「${mv.nameZh}」最大 PP 永久提升至 ${data.newMaxPp ?? mv.pp}！`);
     } catch {
       showMsg('err', '网络异常，请稍后重试');
@@ -472,7 +524,15 @@ export function PartnerCultivationSheet({
         setCurrentMoves(data.currentMoves);
         setSlotIdx((prev) => Math.min(prev, Math.max(0, data.currentMoves!.length - 1)));
       }
-      setIsCustomMoves(Boolean(data.isCustomMoves));
+      const nextCustom = Boolean(data.isCustomMoves);
+      setIsCustomMoves(nextCustom);
+      if (dojoCacheKey && dojoMovesCacheRef.current[dojoCacheKey] && Array.isArray(data.currentMoves)) {
+        dojoMovesCacheRef.current[dojoCacheKey] = {
+          ...dojoMovesCacheRef.current[dojoCacheKey],
+          currentMoves: data.currentMoves,
+          isCustomMoves: nextCustom,
+        };
+      }
       if (action === 'reset') showMsg('ok', '已恢复默认配招');
       else if (action === 'delete') showMsg('ok', '已遗忘招式');
     } catch {
@@ -594,7 +654,7 @@ export function PartnerCultivationSheet({
     <WfModal
       variant="sheet"
       onClose={onClose}
-      panelClassName="max-h-[86dvh] p-3.5"
+      panelClassName="h-[min(84dvh,640px)] max-h-[86dvh] p-3.5"
     >
       {/* Header: Bare Sprite + Name + Meta + Cry/Close */}
         <div className="flex items-center justify-between gap-2">
@@ -647,23 +707,28 @@ export function PartnerCultivationSheet({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={() => battleAudio.playCry(activeMon.speciesId)}
-              className="wf-btn wf-btn-cyan h-8 w-8 !rounded-lg p-0"
-              aria-label="播放叫声"
-            >
-              <Volume2 className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="wf-btn wf-btn-slate h-8 w-8 !rounded-lg p-0"
-              aria-label="关闭"
-            >
-              <X className="h-4 w-4" />
-            </button>
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => battleAudio.playCry(activeMon.speciesId)}
+                className="wf-btn wf-btn-cyan h-9 w-9 !rounded-lg p-0"
+                aria-label="播放叫声"
+              >
+                <Volume2 className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="wf-btn wf-btn-slate h-9 w-9 !rounded-lg p-0"
+                aria-label="关闭"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <span className="font-pixel-num rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-black text-[#c45f05] dark:text-[#fde047]">
+              ₽{profile.money.toLocaleString()}
+            </span>
           </div>
         </div>
 
@@ -772,7 +837,7 @@ export function PartnerCultivationSheet({
         )}
 
         {/* Scrollable Tab Body */}
-        <div className="mt-2.5 flex-1 overflow-y-auto pr-0.5">
+        <div className="mt-2.5 min-h-0 flex-1 overflow-y-auto pr-0.5">
           {/* ── TAB 1: IV (Bakery + Daycare Growth Sync) ── */}
           {tab === 'iv' && (
             <div className="flex flex-col gap-2">
@@ -882,10 +947,19 @@ export function PartnerCultivationSheet({
                               <button
                                 type="button"
                                 disabled={!canM5}
-                                onClick={() => handleBake(key, 'weaken_tea')}
-                                className="wf-btn wf-btn-slate h-6 !rounded-md px-1.5 text-[10px]"
+                                onClick={() => {
+                                  if (confirmDropIvKey !== key) {
+                                    setConfirmDropIvKey(key);
+                                    return;
+                                  }
+                                  setConfirmDropIvKey(null);
+                                  void handleBake(key, 'weaken_tea');
+                                }}
+                                className={`wf-btn h-6 !rounded-md px-1.5 text-[10px] ${
+                                  confirmDropIvKey === key ? 'wf-btn-danger' : 'wf-btn-slate'
+                                }`}
                               >
-                                -5
+                                {confirmDropIvKey === key ? '-5?' : '-5'}
                               </button>
                             </>
                           )}
@@ -1123,20 +1197,34 @@ export function PartnerCultivationSheet({
                               <ArrowUp className="h-3 w-3" />
                             </button>
                           )}
-                          {currentMoves.length > 1 && (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void handleManageMove('delete', idx);
-                              }}
-                              className="flex h-5 w-5 items-center justify-center rounded text-[#be123c] hover:bg-rose-500/15"
-                              aria-label="遗忘"
-                            >
-                              <X className="h-3 w-3" />
-                            </button>
-                          )}
+                          {currentMoves.length > 1 &&
+                            (confirmDeleteMoveIdx === idx ? (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConfirmDeleteMoveIdx(null);
+                                  void handleManageMove('delete', idx);
+                                }}
+                                className="wf-keep-white rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-black text-white"
+                              >
+                                确认删
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConfirmDeleteMoveIdx(idx);
+                                }}
+                                className="flex h-6 w-6 items-center justify-center rounded text-[#be123c] hover:bg-rose-500/15"
+                                aria-label="遗忘"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            ))}
                         </div>
                       )}
                     </div>
@@ -1196,7 +1284,7 @@ export function PartnerCultivationSheet({
                 </div>
               )}
 
-              <div className="max-h-48 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
+              <div className="divide-y divide-[var(--wf-border-card)]">
                 {loadingMoves ? (
                   <WfEmptyState size="sm">加载可学招式中…</WfEmptyState>
                 ) : filteredMoves.length === 0 ? (
@@ -1306,7 +1394,7 @@ export function PartnerCultivationSheet({
                 />
               )}
 
-              <div className="max-h-52 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
+              <div className="divide-y divide-[var(--wf-border-card)]">
                 {hubHeldEntries.map((it) => (
                   <div key={it.key} className="flex items-center justify-between gap-2 py-1.5">
                     <div className="flex min-w-0 items-center gap-2">
@@ -1433,28 +1521,41 @@ export function PartnerCultivationSheet({
                 )}
               </div>
             ) : (
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-bold text-[#be123c]">
-                  确认放生？{activeMon.item ? '携带物自动回包' : '图鉴保留'}
-                </span>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setConfirmRelease(false)}
-                    className="wf-btn wf-btn-slate h-7 !rounded-lg px-2.5 text-[11px]"
-                  >
-                    取消
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleRelease}
-                    className="wf-btn wf-btn-danger h-7 !rounded-lg px-2.5 text-[11px]"
-                  >
-                    确认
-                  </button>
-                </div>
-              </div>
+              (() => {
+                const rareTags: string[] = [];
+                if (activeMon.shiny) rareTags.push('闪光');
+                if (activeMon.uniqueMeta?.rarity === 'EXOTIC') rareTags.push('异域');
+                else if (activeMon.uniqueMeta || activeMon.isUniqueVariant) rareTags.push('独特');
+                if (activeMon.isLegendary) rareTags.push('传说');
+                if (isStarter) rareTags.push('搭档');
+                else if (isPartner) rareTags.push('双打副手');
+                return (
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-[#be123c] dark:text-[#fda4af]">
+                      {rareTags.length > 0
+                        ? `⚠ 永久放生【${rareTags.join('·')}】？不可撤销`
+                        : `确认放生？${activeMon.item ? '携带物自动回包' : '图鉴保留'}`}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRelease(false)}
+                        className="wf-btn wf-btn-slate h-7 !rounded-lg px-2.5 text-[11px]"
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handleRelease}
+                        className="wf-btn wf-btn-danger h-7 !rounded-lg px-2.5 text-[11px]"
+                      >
+                        确认放生
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()
             )}
           </div>
         )}

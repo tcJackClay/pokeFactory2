@@ -298,7 +298,7 @@ export function SettingsPage({
                   <div className="flex items-center gap-1.5 text-xs font-black text-[var(--wf-ink)]">
                     <span>版本更新日志</span>
                     {hasUnreadChangelog && (
-                      <span className="rounded-full bg-[#f43f5e] px-1.5 py-0.2 text-[8.5px] font-black text-white">
+                      <span className="rounded-full bg-[#f43f5e] px-1.5 py-0.5 text-[8.5px] font-black text-white">
                         NEW
                       </span>
                     )}
@@ -531,7 +531,7 @@ export function SettingsPage({
                             className="flex items-start gap-1.5 text-[11px] leading-relaxed"
                           >
                             <span
-                              className={`mt-0.5 shrink-0 rounded px-1.5 py-0.2 text-[9.5px] font-black ${meta.cls}`}
+                              className={`mt-0.5 shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-black ${meta.cls}`}
                             >
                               {meta.label}
                             </span>

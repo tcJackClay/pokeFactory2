@@ -355,19 +355,21 @@ export default function App() {
       onToggleSettings={handleToggleSettings}
       topBarMeta={!settingsTab && activeTab === 'adventure' ? topBarMeta : undefined}
     >
-      {/* Unified Floating Global Notification Stack */}
-      <div className="pointer-events-none absolute inset-x-3 top-2 z-40 flex flex-col gap-1.5">
-        {activeToast && (
-          <NoticeBar
-            tone="warning"
-            variant="floating"
-            icon={<Trophy className="h-3.5 w-3.5 shrink-0 text-[#d97706]" />}
-            onDismiss={() => setToastQueue((prev) => prev.slice(1))}
-          >
-            解锁「{activeToast.nameZh}」· +₽{activeToast.rewardMoney} ◈{activeToast.rewardSupplies}
-          </NoticeBar>
-        )}
-        <UpdateBanner onOpenChangelog={() => setSettingsTab('changelog')} />
+      {/* Unified Floating Global Notification Stack (sticky so scroll never hides toasts) */}
+      <div className="pointer-events-none sticky top-2 z-40 h-0 overflow-visible px-3">
+        <div className="flex flex-col gap-1.5">
+          {activeToast && (
+            <NoticeBar
+              tone="warning"
+              variant="floating"
+              icon={<Trophy className="h-3.5 w-3.5 shrink-0 text-[#d97706] dark:text-[#fde047]" />}
+              onDismiss={() => setToastQueue((prev) => prev.slice(1))}
+            >
+              解锁「{activeToast.nameZh}」· +₽{activeToast.rewardMoney} ◈{activeToast.rewardSupplies}
+            </NoticeBar>
+          )}
+          <UpdateBanner onOpenChangelog={() => setSettingsTab('changelog')} />
+        </div>
       </div>
 
       {/* Keep AdventureMapPage mounted across tab switches so active battles are never lost */}

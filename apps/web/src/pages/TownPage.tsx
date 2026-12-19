@@ -1009,7 +1009,9 @@ export function TownPage({
                   (builtSet.has('town_daycare_exp') || builtSet.has('hub_daycare_breeder'))) ||
                 (dist.id === 'prof_lab' && builtSet.has('town_lab_unique_mon'));
               const defaultSubTab: 'use' | 'upgrade' =
-                dist.id === 'market' && !hasAnyMarketUpgrade ? 'upgrade' : 'use';
+                (dist.id === 'market' && !hasAnyMarketUpgrade) || (dist.canUpgrade && !dist.hasPendingAction)
+                  ? 'upgrade'
+                  : 'use';
               const activeSubTab = hasInteractiveUse
                 ? (districtSubTab[dist.id] ?? defaultSubTab)
                 : 'upgrade';
@@ -1202,7 +1204,7 @@ export function TownPage({
             }`}
           />
 
-          <div className="relative z-10 flex h-44 items-end justify-center px-2 pt-2">
+          <div className="relative z-10 flex h-32 items-end justify-center px-2 pt-2">
             <div className="absolute left-2 top-2 z-20 flex flex-col gap-1.5">
               <button
                 type="button"

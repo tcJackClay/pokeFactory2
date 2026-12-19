@@ -1,12 +1,12 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { getDexSpeciesList, type DexSpeciesSummary } from '@rogue/battle-adapter/dex';
 import { getAbilityDescZh, getAbilityZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import type { PlayerProfile } from '@rogue/shared';
-import { BarChart3, CheckCircle2, CircleDashed, Crown, Gem, Volume2 } from 'lucide-react';
+import { BarChart3, CheckCircle2, CircleDashed, Crown, Gem, LayoutGrid, Volume2 } from 'lucide-react';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
 import { TypeBadge } from '../components/TypeBadge';
-import { WfModal, WfSearchInput, WfSegment } from '../components/WfUi';
+import { WfEmptyState, WfModal, WfSearchInput, WfSegment } from '../components/WfUi';
 import { battleAudio } from '../utils/battleAudio';
 
 const STAT_META: Array<{ key: keyof DexSpeciesSummary['baseStats']; label: string; color: string }> = [
@@ -31,7 +31,7 @@ const GENERATIONS = [
   { id: 9, label: 'G9 帕底亚' },
 ];
 
-const PAGE_SIZE = 60; // 10 exact rows in 6-column grid
+const PAGE_SIZE = 60; // Exact multiple of both 4-column (15 rows) and 5-column (12 rows) grids
 
 type EnrichedSpecies = DexSpeciesSummary & { zhName: string };
 
@@ -63,10 +63,12 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
   const [selectedGen, setSelectedGen] = useState(0);
   const [collectionFilter, setCollectionFilter] = useState<CollectionFilter>('all');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [colsMode, setColsMode] = useState<4 | 5>(4);
   const [shiny, setShiny] = useState(false);
   const [selected, setSelected] = useState<EnrichedSpecies | null>(null);
   const [detailShiny, setDetailShiny] = useState(false);
   const [activeAbilityKey, setActiveAbilityKey] = useState<string>('0');
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   const caughtSet = useMemo(() => new Set(profile?.safariSpeciesIds ?? []), [profile?.safariSpeciesIds]);
   const shinySet = useMemo(() => new Set(profile?.shinySafariSpeciesIds ?? []), [profile?.shinySafariSpeciesIds]);
@@ -101,6 +103,22 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
   const filtered = useMemo(() => matched.slice(0, visibleCount), [matched, visibleCount]);
   const hasMore = visibleCount < matched.length;
   const dexPct = allSpecies.length > 0 ? Math.round((caughtCount / allSpecies.length) * 100) : 0;
+
+  useEffect(() => {
+    if (!hasMore) return;
+    const target = loadMoreRef.current;
+    if (!target || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisibleCount((c) => Math.min(matched.length, c + PAGE_SIZE));
+        }
+      },
+      { rootMargin: '240px 0px' }
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [hasMore, matched.length]);
 
   useEffect(() => {
     if (!selected) return;
@@ -151,17 +169,29 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                 {masteredSet.size}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => setShiny((v) => !v)}
-              aria-label={shiny ? '关闭闪光预览' : '开启闪光预览'}
-              title={shiny ? '闪光预览：开' : '闪光预览：关'}
-              className={`wf-btn h-7 w-7 shrink-0 !rounded-full p-0 ${
-                shiny ? 'wf-btn-gold' : 'wf-btn-slate'
-              }`}
-            >
-              <ShinyIcon className="h-3.5 w-3.5" pulse={shiny} />
-            </button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setColsMode((c) => (c === 4 ? 5 : 4))}
+                aria-label={colsMode === 4 ? '切换为 5 列紧凑视图' : '切换为 4 列名称视图'}
+                title={colsMode === 4 ? '当前 4 列（点击切 5 列）' : '当前 5 列（点击切 4 列）'}
+                className="wf-btn wf-btn-slate h-9 shrink-0 gap-1 !rounded-full px-2.5 text-[10px]"
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                <span className="font-pixel-num">{colsMode}列</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShiny((v) => !v)}
+                aria-label={shiny ? '关闭闪光预览' : '开启闪光预览'}
+                title={shiny ? '闪光预览：开' : '闪光预览：关'}
+                className={`wf-btn h-9 w-9 shrink-0 !rounded-full p-0 ${
+                  shiny ? 'wf-btn-gold' : 'wf-btn-slate'
+                }`}
+              >
+                <ShinyIcon className="h-4 w-4" pulse={shiny} />
+              </button>
+            </div>
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
             <div
@@ -189,7 +219,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
               setSelectedGen(Number(e.target.value));
               setVisibleCount(PAGE_SIZE);
             }}
-            className="h-8 shrink-0 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2 text-[11px] font-black text-[var(--wf-ink)] focus:border-[#1fc3b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/40"
+            className="h-9 shrink-0 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2 text-xs font-black text-[var(--wf-ink)] focus:border-[#1fc3b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/40"
           >
             {GENERATIONS.map((g) => (
               <option key={g.id} value={g.id}>
@@ -215,13 +245,27 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
         />
       </div>
 
-      {/* Plan C: 6-Column Ultra-Dense Icon-Only Pokédex Wall (32x32px Sprites) */}
+      {/* 4/5-Column Ergonomic Pokédex Wall with Auto-Load Scroll */}
       {filtered.length === 0 ? (
-        <div className="wf-panel py-8 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-          当前筛选条件下暂无宝可梦
+        <div className="wf-panel flex flex-col items-center gap-2 py-6">
+          <WfEmptyState size="sm">当前筛选条件下暂无宝可梦</WfEmptyState>
+          {(query || selectedGen > 0 || collectionFilter !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setSelectedGen(0);
+                setCollectionFilter('all');
+                setVisibleCount(PAGE_SIZE);
+              }}
+              className="wf-btn wf-btn-slate h-9 !rounded-lg px-3.5 text-xs"
+            >
+              重置筛选
+            </button>
+          )}
         </div>
       ) : (
-        <div className="grid grid-cols-6 gap-1">
+        <div className={colsMode === 4 ? 'grid grid-cols-4 gap-1.5' : 'grid grid-cols-5 gap-1'}>
           {filtered.map((mon) => {
             const isCaught = caughtSet.has(mon.id);
             const isShinyCaught = shinySet.has(mon.id);
@@ -236,17 +280,17 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                   setSelected(mon);
                   battleAudio.playCry(mon.id);
                 }}
-                className={`pokedex-cell wf-card wf-card-interactive relative flex flex-col items-center justify-center !rounded-lg px-0.5 py-1 active:scale-95 ${
+                className={`pokedex-cell wf-card wf-card-interactive relative flex flex-col items-center justify-center !rounded-lg px-1 py-1.5 active:scale-95 ${
                   isCaught ? '!border-[#1fc3b3]/65' : 'opacity-55'
                 }`}
               >
-                <div className="flex w-full items-center justify-between px-0.5 leading-none">
-                  <span className="font-pixel-num text-[7.5px] font-bold text-[var(--wf-ink-muted)]">
+                <div className="flex w-full items-center justify-between leading-none">
+                  <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
                     {String(mon.num).padStart(3, '0')}
                   </span>
                   <span className="flex items-center gap-0.5">
-                    {isMastered && <Crown className="h-2.5 w-2.5 text-[#0ea5e9]" />}
-                    {isShinyCaught && <ShinyIcon className="h-2.5 w-2.5" />}
+                    {isMastered && <Crown className="h-3 w-3 text-[#0ea5e9]" />}
+                    {isShinyCaught && <ShinyIcon className="h-3 w-3" />}
                   </span>
                 </div>
                 <PokemonSprite
@@ -255,8 +299,15 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                   shiny={shiny || isShinyCaught}
                   variant="sky-gen9"
                   alt={mon.zhName}
-                  className={`h-8 w-8 object-contain ${isCaught ? '' : 'grayscale-[65%]'}`}
+                  className={`${colsMode === 4 ? 'h-11 w-11' : 'h-9 w-9'} object-contain ${
+                    isCaught ? '' : 'grayscale-[65%]'
+                  }`}
                 />
+                {colsMode === 4 && (
+                  <span className="mt-0.5 w-full truncate text-center text-[10px] font-black leading-tight text-[var(--wf-ink)]">
+                    {mon.zhName}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -264,13 +315,15 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
       )}
 
       {hasMore && (
-        <button
-          type="button"
-          onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
-          className="wf-btn wf-btn-slate h-9 w-full text-xs"
-        >
-          加载更多（剩余 {matched.length - filtered.length} 只）
-        </button>
+        <div ref={loadMoreRef} className="py-1">
+          <button
+            type="button"
+            onClick={() => setVisibleCount((c) => Math.min(matched.length, c + PAGE_SIZE))}
+            className="wf-btn wf-btn-slate h-9 w-full text-xs"
+          >
+            下滑自动加载中（剩余 {matched.length - filtered.length} 只）
+          </button>
+        </div>
       )}
 
       {/* Slim Pixel Detail Modal */}
@@ -311,25 +364,25 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
             </div>
           }
           headerRight={
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setDetailShiny((v) => !v)}
-                className={`wf-btn h-7 w-7 !rounded-lg p-0 ${
+                className={`wf-btn h-9 w-9 !rounded-lg p-0 ${
                   detailShiny ? 'wf-btn-gold' : 'wf-btn-slate'
                 }`}
                 aria-label="切换闪光预览"
                 title="切换闪光预览"
               >
-                <ShinyIcon className="h-3.5 w-3.5" pulse={detailShiny} />
+                <ShinyIcon className="h-4 w-4" pulse={detailShiny} />
               </button>
               <button
                 type="button"
                 onClick={() => battleAudio.playCry(selected.id)}
-                className="wf-btn wf-btn-cyan h-7 w-7 !rounded-lg p-0"
+                className="wf-btn wf-btn-cyan h-9 w-9 !rounded-lg p-0"
                 aria-label="播放叫声"
               >
-                <Volume2 className="h-3.5 w-3.5" />
+                <Volume2 className="h-4 w-4" />
               </button>
             </div>
           }

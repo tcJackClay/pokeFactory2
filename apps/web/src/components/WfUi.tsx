@@ -35,13 +35,13 @@ export function WfBanner({
       <div className="relative z-10 flex items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
           {eyebrow && (
-            <div className="text-[9px] font-black tracking-widest text-white/85">{eyebrow}</div>
+            <div className="wf-text-micro font-black tracking-widest text-white/85">{eyebrow}</div>
           )}
-          <div className="truncate text-base font-black leading-tight text-white drop-shadow-xs">
+          <div className="wf-text-hero truncate font-black text-white drop-shadow-xs">
             {title}
           </div>
           {subtitle && (
-            <div className="mt-0.5 truncate text-[10.5px] font-bold text-white/90">{subtitle}</div>
+            <div className="wf-text-caption mt-0.5 truncate font-bold text-white/90">{subtitle}</div>
           )}
         </div>
         {rightSlot && <div className="shrink-0">{rightSlot}</div>}
@@ -83,7 +83,7 @@ export function WfSegment<T extends string>({
   className = '',
   size = 'md',
 }: WfSegmentProps<T>) {
-  const padClass = size === 'sm' ? 'py-1 text-[10.5px]' : 'py-1.5 text-[11px]';
+  const padClass = size === 'sm' ? 'min-h-8 py-1 wf-text-caption' : 'min-h-9 py-1.5 wf-text-body';
   return (
     <div className={`wf-segment ${className}`} role="tablist">
       {options.map((opt) => {
@@ -104,11 +104,11 @@ export function WfSegment<T extends string>({
                 : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
             } ${opt.locked ? 'opacity-55' : ''}`}
           >
-            {opt.locked && <Lock className="h-2.5 w-2.5 shrink-0" />}
+            {opt.locked && <Lock className="h-3 w-3 shrink-0" />}
             <span className="inline-flex items-center justify-center truncate">{opt.label}</span>
             {opt.badge !== undefined && (
               <span
-                className={`font-pixel-num rounded-full px-1.5 text-[9px] font-black leading-tight ${
+                className={`font-pixel-num wf-text-micro rounded-full px-1.5 font-black ${
                   active
                     ? 'bg-black/20 text-white'
                     : 'bg-[var(--wf-bg-panel)] text-[var(--wf-ink-muted)]'
@@ -263,17 +263,17 @@ export interface NoticeBarProps {
 }
 
 const NOTICE_FLOATING_TONE: Record<NoticeTone, string> = {
-  success: '!border-[#1fc3b3] text-[#0f766e]',
-  warning: '!border-[#f59e0b] text-[#b45309]',
-  error: '!border-[#fb7185] text-[#be123c]',
-  info: '!border-[#38bdf8] text-[#0369a1]',
+  success: '!border-[#1fc3b3] text-[#0f766e] dark:text-[#5eead4]',
+  warning: '!border-[#f59e0b] text-[#b45309] dark:text-[#fde047]',
+  error: '!border-[#fb7185] text-[#be123c] dark:text-[#fda4af]',
+  info: '!border-[#38bdf8] text-[#0369a1] dark:text-[#7dd3fc]',
 };
 
 const NOTICE_INLINE_TONE: Record<NoticeTone, string> = {
-  success: 'bg-[#1fc3b3]/15 text-[#0f766e]',
-  warning: 'bg-[#f59e0b]/15 text-[#b45309]',
-  error: 'bg-rose-500/15 text-[#be123c]',
-  info: 'bg-sky-500/15 text-[#0369a1]',
+  success: 'bg-[#1fc3b3]/15 text-[#0f766e] dark:text-[#5eead4]',
+  warning: 'bg-[#f59e0b]/15 text-[#b45309] dark:text-[#fde047]',
+  error: 'bg-rose-500/15 text-[#be123c] dark:text-[#fda4af]',
+  info: 'bg-sky-500/15 text-[#0369a1] dark:text-[#7dd3fc]',
 };
 
 function DefaultNoticeIcon({ tone }: { tone: NoticeTone }) {
@@ -320,9 +320,9 @@ export function NoticeBar({
               type="button"
               onClick={onDismiss}
               aria-label="关闭提示"
-              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md opacity-70 transition hover:opacity-100"
+              className="-mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md opacity-75 transition hover:opacity-100"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
           )}
         </div>
@@ -376,7 +376,7 @@ export function WfModal({
     variant === 'sheet' ? 'items-end justify-center' : 'items-center justify-center p-3.5';
   const defaultPanel =
     variant === 'sheet'
-      ? 'wf-panel flex max-h-[85dvh] w-full max-w-[430px] flex-col overflow-hidden !rounded-b-none !rounded-t-3xl p-4 text-[var(--wf-ink)]'
+      ? 'wf-panel flex max-h-[85dvh] w-full max-w-[430px] flex-col overflow-hidden !rounded-b-none !rounded-t-3xl p-4 pb-[max(1rem,var(--sab))] text-[var(--wf-ink)]'
       : 'wf-panel flex max-h-[90dvh] w-full max-w-[360px] flex-col overflow-hidden p-4 text-[var(--wf-ink)]';
 
   return (
@@ -399,7 +399,7 @@ export function WfModal({
                 {title}
               </div>
               {subtitle && (
-                <div className="mt-0.5 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                <div className="wf-text-caption mt-0.5 font-bold text-[var(--wf-ink-muted)]">
                   {subtitle}
                 </div>
               )}
@@ -413,9 +413,9 @@ export function WfModal({
                     disabled={closeDisabled}
                     onClick={onClose}
                     aria-label="关闭"
-                    className="wf-btn wf-btn-slate h-7 w-7 shrink-0 !rounded-lg p-0"
+                    className="wf-btn wf-btn-slate h-9 w-9 shrink-0 !rounded-lg p-0"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-4 w-4" />
                   </button>
                 )}
               </div>
@@ -457,16 +457,16 @@ export function WfSearchInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={ariaLabel ?? placeholder}
-        className={`h-8 w-full rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] pl-7 pr-7 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/40 ${inputClassName}`}
+        className={`h-9 w-full rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] pl-8 pr-9 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/40 ${inputClassName}`}
       />
       {value.length > 0 && (
         <button
           type="button"
           onClick={() => onChange('')}
           aria-label="清空搜索"
-          className="absolute right-1.5 flex h-5 w-5 items-center justify-center rounded-md text-[var(--wf-ink-muted)] transition hover:text-[var(--wf-ink)]"
+          className="absolute right-0.5 flex h-8 w-8 items-center justify-center rounded-md text-[var(--wf-ink-muted)] transition hover:text-[var(--wf-ink)]"
         >
-          <X className="h-3 w-3" />
+          <X className="h-3.5 w-3.5" />
         </button>
       )}
     </div>

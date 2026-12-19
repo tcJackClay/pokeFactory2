@@ -216,6 +216,7 @@ export function AdventureMapPage({
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [starterQuery, setStarterQuery] = useState('');
   const [starterType, setStarterType] = useState('ALL');
+  const [confirmContractEmbark, setConfirmContractEmbark] = useState(false);
   const [starterPickerOpen, setStarterPickerOpen] = useState(false);
   const [safariZoneTab, setSafariZoneTab] = useState<'regular' | 'legends'>('regular');
   const [firstAdoptOpen, setFirstAdoptOpen] = useState(false);
@@ -4544,12 +4545,12 @@ export function AdventureMapPage({
                 </div>
                 {contractPreflight ? (
                   <div
-                    className={`mt-0.5 flex items-center gap-1 text-[10px] font-bold ${
-                      contractPreflight.ok ? 'text-[#0f766e] dark:text-[#2dd4bf]' : 'text-[#e11d48]'
+                    className={`mt-0.5 flex items-start gap-1 text-[10px] font-bold leading-snug ${
+                      contractPreflight.ok ? 'text-[#0f766e] dark:text-[#2dd4bf]' : 'text-[#e11d48] dark:text-[#fda4af]'
                     }`}
                   >
-                    {!contractPreflight.ok && <AlertTriangle className="h-3 w-3 shrink-0" />}
-                    <span className="truncate">{contractPreflight.text}</span>
+                    {!contractPreflight.ok && <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />}
+                    <span>{contractPreflight.text}</span>
                   </div>
                 ) : (
                   <p className="mt-0.5 truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
@@ -4798,15 +4799,42 @@ export function AdventureMapPage({
         {/* Sticky Bottom Launch Bar (Only shown once starter is adopted — zero duplicate adopt button!) */}
         {!needsFirstAdopt && (
           <div className="shrink-0 border-t-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-3.5 py-2.5">
+            {confirmContractEmbark && contractPreflight && !contractPreflight.ok && (
+              <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-rose-500/12 px-2.5 py-1.5 text-[10.5px] font-black text-[#be123c] dark:text-[#fda4af]">
+                <span>当前阵容将直接导致角色冲榜试炼失效，确认仍要出发？</span>
+                <button
+                  type="button"
+                  onClick={() => setConfirmContractEmbark(false)}
+                  className="shrink-0 underline"
+                >
+                  取消
+                </button>
+              </div>
+            )}
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 disabled={loading || !profileHydrated}
-                onClick={handleClickEmbark}
-                className="wf-btn wf-btn-gold h-12 flex-1 gap-2 text-sm"
+                onClick={() => {
+                  if (contractPreflight && !contractPreflight.ok && !confirmContractEmbark) {
+                    setConfirmContractEmbark(true);
+                    return;
+                  }
+                  setConfirmContractEmbark(false);
+                  handleClickEmbark();
+                }}
+                className={`wf-btn h-12 flex-1 gap-2 text-sm ${
+                  confirmContractEmbark && contractPreflight && !contractPreflight.ok
+                    ? 'wf-btn-danger'
+                    : 'wf-btn-gold'
+                }`}
               >
                 <Play className="h-4 w-4 fill-current" />
-                {loading ? '生成路径中…' : '出发冒险！'}
+                {loading
+                  ? '生成路径中…'
+                  : confirmContractEmbark && contractPreflight && !contractPreflight.ok
+                    ? '确认破约出发'
+                    : '出发冒险！'}
               </button>
               <button
                 type="button"

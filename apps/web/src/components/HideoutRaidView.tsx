@@ -21,7 +21,16 @@ import type { FallenMonRecord, HideoutRaidData, RunBag, RunState } from '@rogue/
 import { CheckCircle2, Gift, Lock, Skull } from 'lucide-react';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
 import { ItemSprite } from './ItemSprite';
+import {
+  TACTICAL_INFO_BODY_CLASS,
+  TacticalActionConsole,
+  TacticalInfoCard,
+  TacticalSceneShell,
+  TacticalStageFrame,
+} from './TacticalSceneShell';
 import { TrainerAvatar } from './TrainerAvatar';
+import { NoticeBar } from './WfUi';
+import { resolveBattleBiome } from './battleStageThemes';
 import { battleAudio } from '../utils/battleAudio';
 
 interface HideoutRaidViewProps {
@@ -199,154 +208,223 @@ export function HideoutRaidView({
     );
   }
 
+  const biome = resolveBattleBiome('TEAM_HIDEOUT', 'BOSS', raidData.boss.specialtyType, run.stage, run.seed);
+  const activeIntro = !gruntDefeated
+    ? raidData.grunt.introZh
+      ? `${raidData.grunt.enemyName}：「${raidData.grunt.introZh}」`
+      : `前哨守卫 ${raidData.grunt.enemyName} 挡住了去路（${raidData.grunt.enemyTeam.length} 只）。`
+    : !supplyLooted
+      ? `前哨已突破！可先拾取「${raidData.supplyBox.nameZh}」，再迎战首领 ${raidData.boss.enemyName}。`
+      : raidData.boss.introZh
+        ? `${raidData.boss.enemyName}：「${raidData.boss.introZh}」`
+        : `首领 ${raidData.boss.enemyName} 正在深处等待决战（${raidData.boss.enemyTeam.length} 只）。`;
+
   return (
-    <div className="flex h-full flex-col gap-2.5 overflow-y-auto p-3 text-[var(--wf-ink)]">
-      <div className="wf-panel flex flex-wrap items-center justify-between gap-2 p-3">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <Skull className="h-5 w-5 shrink-0 text-[#e11d48]" />
-          <div className="min-w-0">
-            <h2 className="truncate text-sm font-black text-[var(--wf-ink)]">
-              {raidData.teamNameZh}{raidData.isLeaderHideout ? '总坛' : '前哨据点'}
-            </h2>
-            <div className="text-[10.5px] font-bold leading-snug text-[#0f9d8e]">
-              {raidData.clearRewardZh ?? '精选携带物'} · {raidData.healNoteZh ?? '通关回复'}
+    <TacticalSceneShell
+      stage={
+        <TacticalStageFrame
+          bgImage={biome.bgImage}
+          bgAlt={biome.labelZh}
+          biomeId={biome.id}
+          bgFilter={biome.bgFilter}
+          atmosphereGradient={biome.atmosphereGradient}
+          horizonGlow={biome.horizonGlow}
+          weather={raidData.boss.initialWeather}
+          terrain={raidData.boss.initialTerrain}
+        >
+          <div className="relative z-20 flex items-center justify-between gap-1.5 px-2.5 pt-2">
+            <span className="inline-flex min-w-0 items-center gap-1 truncate rounded-md border border-rose-400/45 bg-slate-950/75 px-2 py-0.5 text-[10.5px] font-black text-rose-200 shadow">
+              <Skull className="h-3 w-3 shrink-0 text-rose-400" />
+              <span className="truncate">
+                {raidData.teamNameZh}{raidData.isLeaderHideout ? '总坛' : '前哨据点'}
+              </span>
+            </span>
+            <div className="flex shrink-0 items-center gap-1">
+              {laggingProgressCount > 0 && progressSyncTarget && onSyncProgressLevel && (
+                <button
+                  type="button"
+                  disabled={busySync}
+                  onClick={onSyncProgressLevel}
+                  className="rounded-md border border-cyan-400/50 bg-slate-950/80 px-2 py-0.5 text-[10.5px] font-bold text-cyan-200 shadow active:scale-95 disabled:opacity-50"
+                >
+                  同步Lv.{progressSyncTarget}
+                </button>
+              )}
+              {readyEvoCount > 0 && onOpenEvoModal && (
+                <button
+                  type="button"
+                  onClick={onOpenEvoModal}
+                  className="rounded-md border border-amber-400/50 bg-slate-950/80 px-2 py-0.5 text-[10.5px] font-bold text-amber-200 shadow active:scale-95"
+                >
+                  进化({readyEvoCount})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onOpenPrep}
+                className="rounded-md border border-emerald-400/50 bg-slate-950/80 px-2 py-0.5 text-[10.5px] font-bold text-emerald-300 shadow active:scale-95"
+              >
+                整备
+              </button>
             </div>
           </div>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-1">
-          {laggingProgressCount > 0 && progressSyncTarget && onSyncProgressLevel && (
+
+          <div className="relative z-10 flex flex-1 items-center justify-center gap-5 px-3 pb-1">
             <button
               type="button"
-              disabled={busySync}
-              onClick={onSyncProgressLevel}
-              className="wf-btn wf-btn-cyan h-8 shrink-0 !rounded-lg px-2 text-[10.5px]"
+              disabled={gruntDefeated}
+              onClick={() => setActiveStage('grunt')}
+              className={`flex flex-col items-center transition ${
+                gruntDefeated ? 'opacity-45 grayscale' : 'hover:scale-105 active:scale-95'
+              }`}
             >
-              同步Lv.{progressSyncTarget}
+              <TrainerAvatar
+                sprite={raidData.grunt.trainerSprite}
+                alt={raidData.grunt.enemyName}
+                variant="trainer"
+                className="h-16 w-16 drop-shadow-[0_8px_12px_rgba(0,0,0,0.65)]"
+              />
+              <span className="mt-1 rounded-full border border-white/25 bg-slate-950/80 px-2 py-0.5 text-[10px] font-black text-slate-100">
+                {gruntDefeated ? '✓ 前哨已破' : '1. 前哨守卫'}
+              </span>
             </button>
-          )}
-          {readyEvoCount > 0 && onOpenEvoModal && (
+
             <button
               type="button"
-              onClick={onOpenEvoModal}
-              className="wf-btn wf-btn-gold h-8 shrink-0 !rounded-lg px-2 text-[10.5px]"
+              disabled={!gruntDefeated}
+              onClick={() => setActiveStage('boss')}
+              className={`flex flex-col items-center transition ${
+                !gruntDefeated ? 'opacity-55 grayscale-[40%]' : 'hover:scale-105 active:scale-95'
+              }`}
             >
-              进化({readyEvoCount})
+              <TrainerAvatar
+                sprite={raidData.boss.trainerSprite}
+                alt={raidData.boss.enemyName}
+                variant="evil"
+                className="h-20 w-20 drop-shadow-[0_10px_16px_rgba(0,0,0,0.75)]"
+              />
+              <span className="mt-1 rounded-full border border-rose-400/60 bg-slate-950/85 px-2.5 py-0.5 text-[10px] font-black text-rose-200">
+                {gruntDefeated ? `决战 · ${raidData.boss.enemyName}` : `首领 · ${raidData.boss.enemyName}`}
+              </span>
             </button>
-          )}
-          <button
-            type="button"
-            onClick={onOpenPrep}
-            className="wf-btn wf-btn-emerald h-8 shrink-0 !rounded-lg px-3 text-xs"
-          >
-            整备
-          </button>
-        </div>
-      </div>
-
-      {stepError && (
-        <div className="rounded-xl border border-rose-400/40 bg-rose-500/12 px-3 py-2 text-xs font-black text-[#be123c]">
-          {stepError}
-        </div>
-      )}
-
-      {/* Single Flat 3-Stage Raid Panel (Hairline dividers, zero stacked cards) */}
-      <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
-        {/* Step 1: Grunt Outpost */}
-        <button
-          type="button"
-          disabled={gruntDefeated}
-          onClick={() => setActiveStage('grunt')}
-          className={`flex w-full items-center justify-between gap-3 py-3 text-left transition ${
-            gruntDefeated ? 'opacity-65' : 'active:opacity-85'
-          }`}
+          </div>
+        </TacticalStageFrame>
+      }
+      infoPanel={
+        <TacticalInfoCard
+          header={
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-3 py-1.5 text-[11px] font-bold">
+              <span className="shrink-0 text-[var(--ui-text)]">据点情报</span>
+              <span className="truncate text-[10.5px] font-black text-[#0f9d8e]">
+                {raidData.clearRewardZh ?? '精选携带物'} · {raidData.healNoteZh ?? '通关回复'}
+              </span>
+            </div>
+          }
         >
-          <div className="flex min-w-0 items-center gap-3">
-            <TrainerAvatar sprite={raidData.grunt.trainerSprite} alt={raidData.grunt.enemyName} variant="trainer" className="h-11 w-11" />
-            <div className="min-w-0">
-              <div className="truncate text-sm font-black text-[var(--wf-ink)]">{raidData.grunt.enemyName}</div>
-              <div className="font-pixel-num text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                {raidData.grunt.enemyTeam.length} 只
-                {raidData.grunt.rewardMoney > 0 ? ` · +₽${raidData.grunt.rewardMoney}` : ''}
+          <div className={`${TACTICAL_INFO_BODY_CLASS} px-3 py-1.5 text-[11px] font-medium leading-relaxed`}>
+            {stepError ? (
+              <NoticeBar tone="error" variant="inline" onDismiss={() => setStepError(null)}>
+                {stepError}
+              </NoticeBar>
+            ) : (
+              <div className="border-l-2 border-rose-400/75 pl-2 text-[var(--ui-text-secondary)]">
+                {activeIntro}
               </div>
-              {raidData.grunt.introZh && (
-                <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                  “{raidData.grunt.introZh}”
+            )}
+          </div>
+        </TacticalInfoCard>
+      }
+      console={
+        <TacticalActionConsole>
+          <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
+            {/* Step 1: Grunt Outpost */}
+            <button
+              type="button"
+              disabled={gruntDefeated}
+              onClick={() => setActiveStage('grunt')}
+              className={`flex w-full items-center justify-between gap-3 py-2.5 text-left transition ${
+                gruntDefeated ? 'opacity-65' : 'active:opacity-85'
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <TrainerAvatar sprite={raidData.grunt.trainerSprite} alt={raidData.grunt.enemyName} variant="trainer" className="h-10 w-10" />
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-black text-[var(--wf-ink)]">{raidData.grunt.enemyName}</div>
+                  <div className="font-pixel-num text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                    {raidData.grunt.enemyTeam.length} 只
+                    {raidData.grunt.rewardMoney > 0 ? ` · +₽${raidData.grunt.rewardMoney}` : ''}
+                  </div>
                 </div>
+              </div>
+              {gruntDefeated ? (
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-[#14998c]" />
+              ) : (
+                <span className="wf-btn wf-btn-danger h-9 shrink-0 !rounded-lg px-3.5 text-xs">迎战</span>
               )}
-            </div>
-          </div>
-          {gruntDefeated ? (
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-[#14998c]" />
-          ) : (
-            <span className="wf-btn wf-btn-danger h-8 shrink-0 !rounded-lg px-3 text-xs">迎战</span>
-          )}
-        </button>
+            </button>
 
-        {/* Step 2: Supply Box */}
-        <button
-          type="button"
-          disabled={!gruntDefeated || supplyLooted || busyLoot}
-          onClick={handleLootSupply}
-          className={`flex w-full items-center justify-between gap-3 py-3 text-left transition ${
-            !gruntDefeated || supplyLooted ? 'opacity-60' : 'active:opacity-85'
-          }`}
-        >
-          <div className="flex min-w-0 items-center gap-3">
-            <ItemSprite itemKey={raidData.supplyBox.grantBall.id} className="h-9 w-9 shrink-0" />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1 text-sm font-black text-[var(--wf-ink)]">
-                <Gift className="h-3.5 w-3.5 text-[#e0760c]" />
-                <span>{raidData.supplyBox.nameZh}</span>
-              </div>
-              <div className="text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                {SUPPLY_ITEM_ZH[raidData.supplyBox.grantBall.id] ?? raidData.supplyBox.grantBall.id} ×{raidData.supplyBox.grantBall.count}
-                {' · '}
-                {SUPPLY_ITEM_ZH[raidData.supplyBox.grantHeal.id] ?? raidData.supplyBox.grantHeal.id} ×{raidData.supplyBox.grantHeal.count}
-              </div>
-            </div>
-          </div>
-          {!gruntDefeated ? (
-            <Lock className="h-4 w-4 shrink-0 text-[var(--wf-ink-muted)]" />
-          ) : supplyLooted ? (
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-[#14998c]" />
-          ) : (
-            <span className="wf-btn wf-btn-gold h-8 shrink-0 !rounded-lg px-3 text-xs">拾取</span>
-          )}
-        </button>
-
-        {/* Step 3: Team Boss */}
-        <button
-          type="button"
-          disabled={!gruntDefeated}
-          onClick={() => setActiveStage('boss')}
-          className={`flex w-full items-center justify-between gap-3 py-3 text-left transition ${
-            !gruntDefeated ? 'opacity-60' : 'active:opacity-85'
-          }`}
-        >
-          <div className="flex min-w-0 items-center gap-3">
-            <TrainerAvatar sprite={raidData.boss.trainerSprite} alt={raidData.boss.enemyName} variant="evil" className="h-12 w-12" />
-            <div className="min-w-0">
-              <div className="truncate text-sm font-black text-[var(--wf-ink)]">{raidData.boss.enemyName}</div>
-              <div className="font-pixel-num text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                {raidData.boss.enemyTeam.length} 只
-                {raidData.boss.specialtyType ? ` · ${getTypeZh(raidData.boss.specialtyType)}` : ''}
-                {raidData.boss.weatherLabelZh ? ` · ${raidData.boss.weatherLabelZh}` : ''}
-                {raidData.boss.rewardMoney > 0 ? ` · +₽${raidData.boss.rewardMoney}` : ''}
-              </div>
-              {raidData.boss.introZh && (
-                <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                  “{raidData.boss.introZh}”
+            {/* Step 2: Supply Box */}
+            <button
+              type="button"
+              disabled={!gruntDefeated || supplyLooted || busyLoot}
+              onClick={handleLootSupply}
+              className={`flex w-full items-center justify-between gap-3 py-2.5 text-left transition ${
+                !gruntDefeated || supplyLooted ? 'opacity-60' : 'active:opacity-85'
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <ItemSprite itemKey={raidData.supplyBox.grantBall.id} className="h-9 w-9 shrink-0" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
+                    <Gift className="h-3.5 w-3.5 text-[#e0760c]" />
+                    <span className="truncate">{raidData.supplyBox.nameZh}</span>
+                  </div>
+                  <div className="text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                    {SUPPLY_ITEM_ZH[raidData.supplyBox.grantBall.id] ?? raidData.supplyBox.grantBall.id} ×{raidData.supplyBox.grantBall.count}
+                    {' · '}
+                    {SUPPLY_ITEM_ZH[raidData.supplyBox.grantHeal.id] ?? raidData.supplyBox.grantHeal.id} ×{raidData.supplyBox.grantHeal.count}
+                  </div>
                 </div>
+              </div>
+              {!gruntDefeated ? (
+                <Lock className="h-4 w-4 shrink-0 text-[var(--wf-ink-muted)]" />
+              ) : supplyLooted ? (
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-[#14998c]" />
+              ) : (
+                <span className="wf-btn wf-btn-gold h-9 shrink-0 !rounded-lg px-3.5 text-xs">拾取</span>
               )}
-            </div>
+            </button>
+
+            {/* Step 3: Team Boss */}
+            <button
+              type="button"
+              disabled={!gruntDefeated}
+              onClick={() => setActiveStage('boss')}
+              className={`flex w-full items-center justify-between gap-3 py-2.5 text-left transition ${
+                !gruntDefeated ? 'opacity-60' : 'active:opacity-85'
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <TrainerAvatar sprite={raidData.boss.trainerSprite} alt={raidData.boss.enemyName} variant="evil" className="h-11 w-11" />
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-black text-[var(--wf-ink)]">{raidData.boss.enemyName}</div>
+                  <div className="font-pixel-num text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                    {raidData.boss.enemyTeam.length} 只
+                    {raidData.boss.specialtyType ? ` · ${getTypeZh(raidData.boss.specialtyType)}` : ''}
+                    {raidData.boss.weatherLabelZh ? ` · ${raidData.boss.weatherLabelZh}` : ''}
+                    {raidData.boss.rewardMoney > 0 ? ` · +₽${raidData.boss.rewardMoney}` : ''}
+                  </div>
+                </div>
+              </div>
+              {!gruntDefeated ? (
+                <Lock className="h-4 w-4 shrink-0 text-[var(--wf-ink-muted)]" />
+              ) : (
+                <span className="wf-btn wf-btn-danger h-9 shrink-0 !rounded-lg px-3.5 text-xs">决战</span>
+              )}
+            </button>
           </div>
-          {!gruntDefeated ? (
-            <Lock className="h-4 w-4 shrink-0 text-[var(--wf-ink-muted)]" />
-          ) : (
-            <span className="wf-btn wf-btn-danger h-8 shrink-0 !rounded-lg px-3 text-xs">决战</span>
-          )}
-        </button>
-      </div>
-    </div>
+        </TacticalActionConsole>
+      }
+    />
   );
 }

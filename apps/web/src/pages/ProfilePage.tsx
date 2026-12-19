@@ -183,10 +183,11 @@ export function ProfilePage({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [editingName, setEditingName] = useState(false);
   const [nicknameInput, setNicknameInput] = useState(profile?.nickname ?? '');
-  const [wardrobeOpen, setWardrobeOpen] = useState(false);
+  const [profileSection, setProfileSection] = useState<'boards' | 'wardrobe' | 'backup'>('boards');
   const [wardrobeTab, setWardrobeTab] = useState<WardrobeTab>('CARDS');
   const [showCardDetail, setShowCardDetail] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [boardError, setBoardError] = useState<string | null>(null);
 
   const [boardDiff, setBoardDiff] = useState<VictoryLapDifficulty>('AVERAGE');
   const [boardTab, setBoardTab] = useState<BoardViewTab>(() => (profile ? 'MINE' : 'VICTORY_LAP'));
@@ -268,58 +269,73 @@ export function ProfilePage({
   const fetchBoards = useCallback(async () => {
     const seq = ++boardReqSeqRef.current;
     setRefreshingBoards(true);
+    setBoardError(null);
     try {
       const qsAdv =
         lbCampaign === 'ALL'
           ? `?difficulty=${boardDiff}`
           : `?difficulty=${boardDiff}&campaignId=${lbCampaign}`;
-      const requests: Array<Promise<Response>> = [
-        apiFetch(`/api/victory-lap/leaderboard?difficulty=${boardDiff}`),
-        apiFetch(`/api/hall-of-fame?difficulty=${boardDiff}`),
-        apiFetch(`/api/leaderboard${qsAdv}`),
-      ];
-      if (profile?.id) {
-        requests.push(apiFetch(`/api/profile/${profile.id}/leaderboard${qsAdv}`));
-      }
-      const [vlRes, hofRes, advRes, myRes] = await Promise.all(requests);
-      if (seq !== boardReqSeqRef.current) return;
 
-      if (vlRes.ok) {
-        const d = (await vlRes.json()) as { items?: VictoryLapRankEntry[] };
-        setVlRanks(d.items ?? []);
-      } else {
-        setVlRanks([]);
-      }
-      if (hofRes.ok) {
-        const d = (await hofRes.json()) as { items?: HallOfFameChampionSummary[] };
-        setHofChampions(d.items ?? []);
-      } else {
-        setHofChampions([]);
-      }
-      if (advRes.ok) {
-        const d = (await advRes.json()) as { items?: LeaderboardEntry[] };
-        setLeaderboard(d.items ?? []);
-      } else {
-        setLeaderboard([]);
-      }
-      if (myRes?.ok) {
-        const d = (await myRes.json()) as { items?: LeaderboardEntry[] };
-        setMyRecords(d.items ?? []);
-      } else {
-        setMyRecords([]);
+      if (boardTab === 'VICTORY_LAP') {
+        const res = await apiFetch(`/api/victory-lap/leaderboard?difficulty=${boardDiff}`);
+        if (seq !== boardReqSeqRef.current) return;
+        if (res.ok) {
+          const d = (await res.json()) as { items?: VictoryLapRankEntry[] };
+          setVlRanks(d.items ?? []);
+        } else {
+          setVlRanks([]);
+          setBoardError('连战榜加载失败，请稍后重试');
+        }
+      } else if (boardTab === 'HALL_OF_FAME') {
+        const res = await apiFetch(`/api/hall-of-fame?difficulty=${boardDiff}`);
+        if (seq !== boardReqSeqRef.current) return;
+        if (res.ok) {
+          const d = (await res.json()) as { items?: HallOfFameChampionSummary[] };
+          setHofChampions(d.items ?? []);
+        } else {
+          setHofChampions([]);
+          setBoardError('殿堂墙加载失败，请稍后重试');
+        }
+      } else if (boardTab === 'ADVENTURE') {
+        const res = await apiFetch(`/api/leaderboard${qsAdv}`);
+        if (seq !== boardReqSeqRef.current) return;
+        if (res.ok) {
+          const d = (await res.json()) as { items?: LeaderboardEntry[] };
+          setLeaderboard(d.items ?? []);
+        } else {
+          setLeaderboard([]);
+          setBoardError('总分榜加载失败，请稍后重试');
+        }
+      } else if (boardTab === 'MINE') {
+        if (!profile?.id) {
+          setMyRecords([]);
+        } else {
+          const res = await apiFetch(`/api/profile/${profile.id}/leaderboard${qsAdv}`);
+          if (seq !== boardReqSeqRef.current) return;
+          if (res.ok) {
+            const d = (await res.json()) as { items?: LeaderboardEntry[] };
+            setMyRecords(d.items ?? []);
+          } else {
+            setMyRecords([]);
+            setBoardError('个人战绩加载失败，请稍后重试');
+          }
+        }
       }
     } catch {
-      // ignore transient network errors
+      if (seq === boardReqSeqRef.current) {
+        setBoardError('网络异常，榜单加载失败');
+      }
     } finally {
       if (seq === boardReqSeqRef.current) {
         setRefreshingBoards(false);
       }
     }
-  }, [boardDiff, lbCampaign, profile?.id]);
+  }, [boardDiff, boardTab, lbCampaign, profile?.id]);
 
   useEffect(() => {
+    if (profileSection !== 'boards') return;
     void fetchBoards();
-  }, [fetchBoards, boardTab, profile?.hallOfFameCount, profile?.updatedAt]);
+  }, [fetchBoards, profileSection, profile?.hallOfFameCount, profile?.updatedAt]);
 
   const notifyRestored = useCallback(
     (nextProfile: PlayerProfile) => {
@@ -827,13 +843,13 @@ export function ProfilePage({
             {profile && (
               <button
                 type="button"
-                onClick={() => setWardrobeOpen((v) => !v)}
+                onClick={() => setProfileSection((s) => (s === 'wardrobe' ? 'boards' : 'wardrobe'))}
                 className={`wf-btn h-7 gap-1 !rounded-full px-2.5 text-[10.5px] ${
-                  wardrobeOpen ? 'wf-btn-gold' : 'wf-btn-cyan'
+                  profileSection === 'wardrobe' ? 'wf-btn-gold' : 'wf-btn-cyan'
                 }`}
               >
                 <Palette className="h-3 w-3" />
-                {wardrobeOpen ? '收起' : '装扮'}
+                {profileSection === 'wardrobe' ? '看榜单' : '装扮'}
               </button>
             )}
             {profile && (
@@ -899,9 +915,9 @@ export function ProfilePage({
                     setNicknameInput(profile.nickname);
                     setEditingName((v) => !v);
                   }}
-                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#1fc3b3]/15 text-[#0f766e] transition active:scale-95"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1fc3b3]/15 text-[#0f766e] transition active:scale-95"
                 >
-                  <Pencil className="h-3 w-3" />
+                  <Pencil className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
@@ -1032,8 +1048,24 @@ export function ProfilePage({
         )}
       </section>
 
-      {/* Consolidated 5-Tab Wardrobe (2.A: Cards + Cosmetics in One Drawer) */}
-      {profile && wardrobeOpen && (
+      {/* Top-Level 3-Tab Profile IA: Boards / Wardrobe / Backup & Help */}
+      <WfSegment
+        value={profileSection}
+        onChange={setProfileSection}
+        options={[
+          { id: 'boards', label: '排行榜' },
+          { id: 'wardrobe', label: '装扮与角色' },
+          { id: 'backup', label: '引继与备份', badge: hasUnreadChangelog ? 1 : undefined },
+        ]}
+      />
+
+      {/* Consolidated 5-Tab Wardrobe (Single-Layer Scroll) */}
+      {profileSection === 'wardrobe' && !profile && (
+        <section className="wf-panel p-4">
+          <WfEmptyState>创建训练家档案后可解锁与装扮角色卡、称号、卡框和城镇风貌</WfEmptyState>
+        </section>
+      )}
+      {profile && profileSection === 'wardrobe' && (
         <section className="wf-panel p-3.5">
           <div className="flex items-center justify-between">
             <h3 className="flex items-center gap-1.5 text-xs font-black text-[#0f766e]">
@@ -1070,7 +1102,7 @@ export function ProfilePage({
                   世代 {countClearedOrthodoxGenerations(profile.clearedGenerations)}/9
                 </span>
               </div>
-              <div className="grid max-h-80 grid-cols-2 gap-2 overflow-y-auto pr-0.5">
+              <div className="grid grid-cols-2 gap-2">
                 {CHARACTER_CARDS.map((card) => {
                   const isUnlocked = unlockedCardSet.has(card.id);
                   const isEquipped = profile.equippedCardId === card.id;
@@ -1195,7 +1227,7 @@ export function ProfilePage({
                   </button>
                 )}
               </div>
-              <div className="max-h-60 divide-y divide-[var(--wf-border-card)] overflow-y-auto pr-0.5">
+              <div className="divide-y divide-[var(--wf-border-card)]">
                 {TITLES_CATALOG.map((t) => {
                   const unlocked = unlockedTitleSet.has(t.id);
                   const equipped = profile.equippedTitleId === t.id;
@@ -1395,6 +1427,7 @@ export function ProfilePage({
       )}
 
       {/* Overhauled Leaderboards Section */}
+      {profileSection === 'boards' && (
       <section className="wf-panel p-3.5">
         <h3 className="flex items-center gap-1.5 text-xs font-black text-[#e0760c]">
           <Medal className="h-4 w-4" />
@@ -1475,6 +1508,23 @@ export function ProfilePage({
                 {copiedKey === myRankBanner.key ? '已复制' : '复制种子'}
               </button>
             )}
+          </div>
+        )}
+
+        {boardError && (
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <NoticeBar tone="error" onDismiss={() => setBoardError(null)}>
+                {boardError}
+              </NoticeBar>
+            </div>
+            <button
+              type="button"
+              onClick={() => void fetchBoards()}
+              className="wf-btn wf-btn-slate h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
+            >
+              重试
+            </button>
           </div>
         )}
 
@@ -1833,8 +1883,11 @@ export function ProfilePage({
         )}
         </div>
       </section>
+      )}
 
       {/* Cloud Transfer Code (Plan B) & Offline JSON Backup Bar */}
+      {profileSection === 'backup' && (
+      <>
       <section className="wf-panel space-y-2.5 p-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-black text-[var(--wf-ink)]">
@@ -1905,7 +1958,7 @@ export function ProfilePage({
               </button>
             </div>
             <p className="mt-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-              在新设备「我的 → 输入引继码」填入即可继承。单次使用或 10 分钟后自动失效。
+              在新设备「档案 → 引继与备份 → 输入引继码」填入即可继承。单次使用或 10 分钟后自动失效。
             </p>
           </div>
         )}
@@ -1994,6 +2047,8 @@ export function ProfilePage({
             </button>
           </div>
         </section>
+      )}
+      </>
       )}
 
       {/* Modal 1: Redeem Cloud Transfer Code */}

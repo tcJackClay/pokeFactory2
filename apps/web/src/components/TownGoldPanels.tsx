@@ -12,8 +12,6 @@ import {
   getUniqueLabSlotCount,
   getUniqueLabUnlockedRarities,
   hasHubUpgrade,
-  MAX_LARGE_COIN_CASES,
-  MAX_SMALL_COIN_CASES,
   RESTSTOP_SHOP_ITEMS,
   TM_CATALOG,
   TOWN_DOJO_MOVE_PRICE,
@@ -30,7 +28,7 @@ import type { CultivationTab } from './PartnerCultivationSheet';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { UniqueBadge, UniqueIcon } from './UniqueBadge';
-import { NoticeBar, WfEmptyState, WfSearchInput, WfSegment, type NoticeTone } from './WfUi';
+import { NoticeBar, WfEmptyState, WfModal, WfSearchInput, WfSegment, type NoticeTone } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
 import { getStatLabelZh, STAT_IV_ROWS } from '../utils/pokemonStats';
@@ -386,16 +384,20 @@ export function TownPreRunSuppliesPanel({
   const [notice, setNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
   const [tab, setTab] = useState<'shop' | 'bag'>('shop');
   const [buyQty, setBuyQty] = useState<1 | 5>(1);
-  const [section, setSection] = useState<'general' | 'balls' | 'tms' | 'enhancers' | 'held' | 'rare_mastery' | 'bank'>('general');
+  const [section, setSection] = useState<'general' | 'balls' | 'tms' | 'enhancers' | 'held' | 'rare_mastery'>('general');
 
-  const catalog = useMemo(() => buildHubMartCatalog(profile), [profile]);
+  // Exclude Coin Cases ('bank') here since Market Bank already provides dedicated Coin Case purchasing
+  const catalog = useMemo(
+    () => buildHubMartCatalog(profile).filter((c) => c.section !== 'bank'),
+    [profile]
+  );
   const sectionCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const c of catalog) counts[c.section] = (counts[c.section] ?? 0) + 1;
     return counts;
   }, [catalog]);
 
-  const activeSection = (sectionCounts[section] ?? 0) > 0 ? section : (catalog[0]?.section ?? 'general');
+  const activeSection = (sectionCounts[section] ?? 0) > 0 ? section : ((catalog[0]?.section as typeof section | undefined) ?? 'general');
   const visibleEntries = useMemo(
     () => catalog.filter((c) => c.section === activeSection),
     [catalog, activeSection]
@@ -461,7 +463,6 @@ export function TownPreRunSuppliesPanel({
     { id: 'enhancers', label: '进化' },
     { id: 'held', label: '携带' },
     { id: 'rare_mastery', label: '大师稀有' },
-    { id: 'bank', label: '硬币盒' },
   ];
   const sectionTabs = allSectionTabs.filter((t) => (sectionCounts[t.id] ?? 0) > 0);
 
@@ -550,14 +551,7 @@ export function TownPreRunSuppliesPanel({
 
           <div className="max-h-60 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
             {visibleEntries.map((item) => {
-              const cap =
-                item.category === 'tm'
-                  ? 1
-                  : item.category === 'coin_case'
-                    ? item.itemKey === 'large'
-                      ? MAX_LARGE_COIN_CASES
-                      : MAX_SMALL_COIN_CASES
-                    : 99;
+              const cap = item.category === 'tm' ? 1 : 99;
               const ownedTm = item.category === 'tm' && item.ownedQty > 0;
               const atCap = item.ownedQty >= cap;
               const effectiveQty =
@@ -1129,10 +1123,12 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
   );
   const [showExoticDex, setShowExoticDex] = useState(false);
   const [dexShowShinySprite, setDexShowShinySprite] = useState(false);
+  const [dexFilter, setDexFilter] = useState<'all' | 'missing_normal' | 'missing_shiny'>('all');
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [confirmKey, setConfirmKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
 
   const slotCount = getUniqueLabSlotCount(profile.hubUpgrades);
@@ -1286,13 +1282,24 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
         <button
           type="button"
           disabled={busy || loading || !hasUnlockedSlots || profile.money < UNIQUE_LAB_REFRESH_COST}
-          onClick={() => void handleRefresh()}
+          onClick={() => {
+            if (confirmKey !== 'refresh') {
+              setConfirmKey('refresh');
+              return;
+            }
+            setConfirmKey(null);
+            void handleRefresh();
+          }}
           className={`wf-btn h-7 shrink-0 gap-1 !rounded-lg px-2 text-[10px] ${
-            hasUnlockedSlots && profile.money >= UNIQUE_LAB_REFRESH_COST ? 'wf-btn-slate' : 'wf-btn-slate opacity-55'
+            confirmKey === 'refresh'
+              ? 'wf-btn-gold'
+              : hasUnlockedSlots && profile.money >= UNIQUE_LAB_REFRESH_COST
+                ? 'wf-btn-slate'
+                : 'wf-btn-slate opacity-55'
           }`}
         >
           <RefreshCw className={`h-3 w-3 ${busy ? 'animate-spin' : ''}`} />
-          刷新 ₽{UNIQUE_LAB_REFRESH_COST}
+          {confirmKey === 'refresh' ? `确认 ₽${UNIQUE_LAB_REFRESH_COST}` : `刷新 ₽${UNIQUE_LAB_REFRESH_COST}`}
         </button>
       </div>
 
@@ -1317,89 +1324,131 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
         </div>
       )}
 
-      {/* Expandable 24-Species Exotic Dual-Color Pokédex */}
-      {showExoticDex && (
-        <div className="wf-card flex flex-col gap-1.5 !border-rose-400/60 bg-rose-500/5 p-2">
-          <div className="flex items-center justify-between gap-2 text-[10px]">
-            <span className="inline-flex items-center gap-1 font-black text-rose-700 dark:text-rose-300">
-              <UniqueIcon rarity="EXOTIC" className="h-3.5 w-3.5" />
-              异域图鉴（24 种 · 4V满配）
-            </span>
-            <button
-              type="button"
-              onClick={() => setDexShowShinySprite((v) => !v)}
-              className="inline-flex items-center gap-0.5 rounded bg-rose-500/18 px-1.5 py-0.5 text-[9.5px] font-black text-rose-700 dark:text-rose-200"
-            >
-              <ShinyIcon className="h-3 w-3" />
-              {dexShowShinySprite ? '闪光色' : '普通色'}
-            </button>
-          </div>
-          <div className="grid max-h-60 grid-cols-1 gap-1.5 overflow-y-auto pr-0.5">
-            {UNIQUE_LAB_SIGNALS_CATALOG.map((sig) => {
-              const hasNorm = collectedNormalSet.has(sig.id);
-              const hasShiny = collectedShinySet.has(sig.id);
-              const allMoves = [sig.signatureMoveId, ...(sig.extraMoveIds ?? [])].slice(0, 4);
-              return (
-                <div
-                  key={sig.id}
-                  className={`flex flex-col gap-1 rounded-lg border p-1.5 text-[9.5px] ${
-                    hasNorm && hasShiny
-                      ? 'border-amber-400/75 bg-amber-500/10'
-                      : hasNorm || hasShiny
-                        ? 'border-teal-400/50 bg-[var(--wf-bg-panel)]'
-                        : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] opacity-85'
-                  }`}
+      {/* 24-Species Exotic Dual-Color Pokédex Sheet Modal (Zero Nested Scroll + Missing-Color Filters) */}
+      {showExoticDex && (() => {
+        const filteredExotics = UNIQUE_LAB_SIGNALS_CATALOG.filter((sig) => {
+          if (dexFilter === 'missing_normal') return !collectedNormalSet.has(sig.id);
+          if (dexFilter === 'missing_shiny') return !collectedShinySet.has(sig.id);
+          return true;
+        });
+        return (
+          <WfModal
+            variant="sheet"
+            title={
+              <>
+                <UniqueIcon rarity="EXOTIC" className="h-4 w-4 text-rose-500" />
+                <span>异域双色图鉴（24 种 · 4V满配）</span>
+              </>
+            }
+            subtitle={`普色 ${collectedNormalSet.size}/${totalExotics} · 闪光 ${collectedShinySet.size}/${totalExotics}`}
+            onClose={() => setShowExoticDex(false)}
+          >
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1">
+                  {(
+                    [
+                      { id: 'all', label: `全部 (${totalExotics})` },
+                      { id: 'missing_normal', label: `缺普色 (${totalExotics - collectedNormalSet.size})` },
+                      { id: 'missing_shiny', label: `缺闪光 (${totalExotics - collectedShinySet.size})` },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setDexFilter(f.id)}
+                      className={`rounded-lg px-2 py-1 text-[10px] font-black transition ${
+                        dexFilter === f.id
+                          ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                          : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDexShowShinySprite((v) => !v)}
+                  className="inline-flex items-center gap-0.5 rounded-lg bg-rose-500/18 px-2 py-1 text-[10px] font-black text-rose-700 dark:text-rose-200"
                 >
-                  <div className="flex items-center gap-1.5">
-                    <PokemonSprite
-                      speciesId={sig.speciesId}
-                      shiny={dexShowShinySprite || (!hasNorm && hasShiny)}
-                      variant="gen5"
-                      className="h-8 w-8 shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="truncate font-black text-[var(--wf-ink)]">{sig.nameZh}</span>
-                        <div className="flex shrink-0 items-center gap-0.5">
-                          <span
-                            className={`rounded px-1 py-[1px] text-[8.5px] font-black ${
-                              hasNorm
-                                ? 'bg-teal-500/20 text-teal-700 dark:text-teal-300'
-                                : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
-                            }`}
-                          >
-                            普{hasNorm ? '✓' : '·'}
-                          </span>
-                          <span
-                            className={`inline-flex items-center gap-0.5 rounded px-1 py-[1px] text-[8.5px] font-black ${
-                              hasShiny
-                                ? 'bg-amber-500/25 text-amber-800 dark:text-amber-300'
-                                : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
-                            }`}
-                          >
-                            <ShinyIcon className="h-2.5 w-2.5" />
-                            <span>{hasShiny ? '✓' : '·'}</span>
-                          </span>
+                  <ShinyIcon className="h-3 w-3" />
+                  {dexShowShinySprite ? '预览闪光' : '预览普色'}
+                </button>
+              </div>
+
+              {filteredExotics.length === 0 ? (
+                <WfEmptyState size="sm">当前筛选下已全部集齐！</WfEmptyState>
+              ) : (
+                <div className="grid grid-cols-1 gap-1.5">
+                  {filteredExotics.map((sig) => {
+                    const hasNorm = collectedNormalSet.has(sig.id);
+                    const hasShiny = collectedShinySet.has(sig.id);
+                    const allMoves = [sig.signatureMoveId, ...(sig.extraMoveIds ?? [])].slice(0, 4);
+                    return (
+                      <div
+                        key={sig.id}
+                        className={`flex flex-col gap-1 rounded-lg border p-2 text-[10px] ${
+                          hasNorm && hasShiny
+                            ? 'border-amber-400/75 bg-amber-500/10'
+                            : hasNorm || hasShiny
+                              ? 'border-teal-400/50 bg-[var(--wf-bg-card)]'
+                              : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] opacity-85'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <PokemonSprite
+                            speciesId={sig.speciesId}
+                            shiny={dexShowShinySprite || (!hasNorm && hasShiny)}
+                            variant="gen5"
+                            className="h-9 w-9 shrink-0"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="truncate font-black text-[var(--wf-ink)]">{sig.nameZh}</span>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <span
+                                  className={`rounded px-1.5 py-0.5 text-[9px] font-black ${
+                                    hasNorm
+                                      ? 'bg-teal-500/20 text-teal-700 dark:text-teal-300'
+                                      : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                                  }`}
+                                >
+                                  普{hasNorm ? '✓' : '·'}
+                                </span>
+                                <span
+                                  className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[9px] font-black ${
+                                    hasShiny
+                                      ? 'bg-amber-500/25 text-amber-800 dark:text-amber-300'
+                                      : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                                  }`}
+                                >
+                                  <ShinyIcon className="h-2.5 w-2.5" />
+                                  <span>{hasShiny ? '✓' : '·'}</span>
+                                </span>
+                              </div>
+                            </div>
+                            <div className="truncate text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                              特性「{sig.abilityZh}」· {sig.taglineZh}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-1 text-[9px] font-bold text-[#6d28d9] dark:text-[#c4b5fd]">
+                          {allMoves.map((mvId) => (
+                            <span key={mvId} className="rounded bg-[#8b5cf6]/12 px-1.5 py-0.5">
+                              {getMoveZh(mvId, mvId)}
+                            </span>
+                          ))}
                         </div>
                       </div>
-                      <div className="truncate text-[9px] font-bold text-[var(--wf-ink-muted)]">
-                        特性「{sig.abilityZh}」· {sig.taglineZh}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-0.5 text-[8.5px] font-bold text-[#6d28d9] dark:text-[#c4b5fd]">
-                    {allMoves.map((mvId) => (
-                      <span key={mvId} className="rounded bg-[#8b5cf6]/12 px-1 py-[1px]">
-                        {getMoveZh(mvId, mvId)}
-                      </span>
-                    ))}
-                  </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+              )}
+            </div>
+          </WfModal>
+        );
+      })()}
 
       {loadError && (
         <NoticeBar tone="error" variant="inline">
@@ -1428,7 +1477,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
       ) : offers.length === 0 ? (
         <WfEmptyState size="sm">暂无活跃独特信号</WfEmptyState>
       ) : (
-        <div className="flex max-h-72 flex-col gap-1.5 overflow-y-auto pr-0.5">
+        <div className="flex flex-col gap-1.5">
           {offers.map((offer) => {
             const styleMeta = UNIQUE_RARITY_STYLE_MAP[offer.rarity];
             const displayName = offer.titleZh || getSpeciesZh(offer.speciesId, offer.name);
@@ -1496,15 +1545,26 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                   <button
                     type="button"
                     disabled={busy || loading || (!offer.locked && (atLimit || !canAfford))}
-                    onClick={() => void handleToggleLock(offer)}
+                    onClick={() => {
+                      const needConfirm = !offer.locked && !alreadyPaid && offer.lockCost >= 2000;
+                      const key = `lock:${offer.id}`;
+                      if (needConfirm && confirmKey !== key) {
+                        setConfirmKey(key);
+                        return;
+                      }
+                      setConfirmKey(null);
+                      void handleToggleLock(offer);
+                    }}
                     className={`wf-btn h-7 shrink-0 gap-1 !rounded-lg px-2 text-[10px] ${
                       offer.locked
                         ? 'wf-btn-cyan'
-                        : !atLimit && canAfford
-                          ? alreadyPaid
-                            ? 'wf-btn-emerald'
-                            : 'wf-btn-gold'
-                          : 'wf-btn-slate'
+                        : confirmKey === `lock:${offer.id}`
+                          ? 'wf-btn-danger'
+                          : !atLimit && canAfford
+                            ? alreadyPaid
+                              ? 'wf-btn-emerald'
+                              : 'wf-btn-gold'
+                            : 'wf-btn-slate'
                     }`}
                   >
                     {offer.locked ? (
@@ -1512,10 +1572,20 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                         <Unlock className="h-3 w-3" />
                         追踪中
                       </>
+                    ) : atLimit ? (
+                      <>
+                        <Lock className="h-3 w-3" />
+                        槽位已满
+                      </>
                     ) : alreadyPaid ? (
                       <>
                         <Lock className="h-3 w-3" />
                         免费重锁
+                      </>
+                    ) : confirmKey === `lock:${offer.id}` ? (
+                      <>
+                        <Lock className="h-3 w-3" />
+                        确认 ₽{offer.lockCost.toLocaleString()}
                       </>
                     ) : (
                       <>

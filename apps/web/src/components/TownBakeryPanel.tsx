@@ -53,6 +53,7 @@ export function TownBakeryPanel({
     '';
   const [selectedUid, setSelectedUid] = useState<string>(defaultMonUid);
   const [showAllMints, setShowAllMints] = useState(false);
+  const [confirmKey, setConfirmKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
 
@@ -396,19 +397,30 @@ export function TownBakeryPanel({
           <div className="flex flex-wrap gap-1">
             {(showAllMints ? NATURE_MINTS_CATALOG : POPULAR_NATURE_MINTS).map((n) => {
               const isCurrent = activeMon.nature === n.nature;
+              const mintKey = `mint:${n.nature}`;
+              const isConfirming = confirmKey === mintKey;
               return (
                 <button
                   key={n.nature}
                   type="button"
                   disabled={busy || isCurrent || profile.money < TOWN_MINT_PRICE}
-                  onClick={() => handleCultivate('mint', n.nature)}
+                  onClick={() => {
+                    if (!isConfirming) {
+                      setConfirmKey(mintKey);
+                      return;
+                    }
+                    setConfirmKey(null);
+                    void handleCultivate('mint', n.nature);
+                  }}
                   className={`rounded-lg px-2 py-1 text-[10px] font-black transition ${
                     isCurrent
                       ? 'wf-keep-white bg-[#1fc3b3] text-white'
-                      : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)] disabled:opacity-45'
+                      : isConfirming
+                        ? 'wf-keep-white bg-[#ff9421] text-white'
+                        : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)] disabled:opacity-45'
                   }`}
                 >
-                  {n.shortLabelZh}
+                  {isConfirming ? `确认 ${n.shortLabelZh}` : n.shortLabelZh}
                 </button>
               );
             })}
@@ -440,14 +452,25 @@ export function TownBakeryPanel({
               <button
                 type="button"
                 disabled={busy || !canPatch || profile.money < TOWN_ABILITY_PATCH_PRICE}
-                onClick={() => handleCultivate('patch')}
+                onClick={() => {
+                  if (confirmKey !== 'patch') {
+                    setConfirmKey('patch');
+                    return;
+                  }
+                  setConfirmKey(null);
+                  void handleCultivate('patch');
+                }}
                 className={`wf-btn h-7 !rounded-lg px-2 text-[10px] ${
-                  canPatch && profile.money >= TOWN_ABILITY_PATCH_PRICE
-                    ? 'wf-btn-gold'
-                    : 'wf-btn-slate'
+                  confirmKey === 'patch'
+                    ? 'wf-btn-danger'
+                    : canPatch && profile.money >= TOWN_ABILITY_PATCH_PRICE
+                      ? 'wf-btn-gold'
+                      : 'wf-btn-slate'
                 }`}
               >
-                {isCurrentlyHidden ? '切普特' : '梦特'} ₽{TOWN_ABILITY_PATCH_PRICE}
+                {confirmKey === 'patch'
+                  ? `确认 ₽${TOWN_ABILITY_PATCH_PRICE}`
+                  : `${isCurrentlyHidden ? '切普特' : '梦特'} ₽${TOWN_ABILITY_PATCH_PRICE}`}
               </button>
             </div>
           </div>
@@ -494,15 +517,26 @@ export function TownBakeryPanel({
             <button
               type="button"
               disabled={busy || smallCases >= MAX_SMALL_COIN_CASES || profile.money < SMALL_COIN_CASE_PRICE}
-              onClick={() => handleBuyCoinCase('small')}
+              onClick={() => {
+                if (confirmKey !== 'coin:small') {
+                  setConfirmKey('coin:small');
+                  return;
+                }
+                setConfirmKey(null);
+                void handleBuyCoinCase('small');
+              }}
               className={`wf-btn min-h-10 flex-col gap-0.5 !rounded-lg px-2 py-1 text-[10px] leading-tight ${
-                smallCases < MAX_SMALL_COIN_CASES && profile.money >= SMALL_COIN_CASE_PRICE
-                  ? 'wf-btn-gold'
-                  : 'wf-btn-slate'
+                confirmKey === 'coin:small'
+                  ? 'wf-btn-danger'
+                  : smallCases < MAX_SMALL_COIN_CASES && profile.money >= SMALL_COIN_CASE_PRICE
+                    ? 'wf-btn-gold'
+                    : 'wf-btn-slate'
               }`}
             >
               {smallCases >= MAX_SMALL_COIN_CASES ? (
                 <span>小硬币盒 已满 ({MAX_SMALL_COIN_CASES}/{MAX_SMALL_COIN_CASES})</span>
+              ) : confirmKey === 'coin:small' ? (
+                <span>再点确认购买 ₽{SMALL_COIN_CASE_PRICE.toLocaleString()}</span>
               ) : (
                 <>
                   <span>小硬币盒 ({smallCases}/{MAX_SMALL_COIN_CASES})</span>
@@ -515,15 +549,26 @@ export function TownBakeryPanel({
             <button
               type="button"
               disabled={busy || largeCases >= MAX_LARGE_COIN_CASES || profile.money < LARGE_COIN_CASE_PRICE}
-              onClick={() => handleBuyCoinCase('large')}
+              onClick={() => {
+                if (confirmKey !== 'coin:large') {
+                  setConfirmKey('coin:large');
+                  return;
+                }
+                setConfirmKey(null);
+                void handleBuyCoinCase('large');
+              }}
               className={`wf-btn min-h-10 flex-col gap-0.5 !rounded-lg px-2 py-1 text-[10px] leading-tight ${
-                largeCases < MAX_LARGE_COIN_CASES && profile.money >= LARGE_COIN_CASE_PRICE
-                  ? 'wf-btn-gold'
-                  : 'wf-btn-slate'
+                confirmKey === 'coin:large'
+                  ? 'wf-btn-danger'
+                  : largeCases < MAX_LARGE_COIN_CASES && profile.money >= LARGE_COIN_CASE_PRICE
+                    ? 'wf-btn-gold'
+                    : 'wf-btn-slate'
               }`}
             >
               {largeCases >= MAX_LARGE_COIN_CASES ? (
                 <span>大硬币盒 已满 ({MAX_LARGE_COIN_CASES}/{MAX_LARGE_COIN_CASES})</span>
+              ) : confirmKey === 'coin:large' ? (
+                <span>再点确认购买 ₽{LARGE_COIN_CASE_PRICE.toLocaleString()}</span>
               ) : (
                 <>
                   <span>大硬币盒 ({largeCases}/{MAX_LARGE_COIN_CASES})</span>

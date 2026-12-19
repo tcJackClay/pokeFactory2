@@ -298,6 +298,7 @@ export function ReststopServicesModal({
     <WfModal
       variant="sheet"
       onClose={onClose}
+      panelClassName="h-[min(82dvh,620px)] max-h-[85dvh]"
       title={
         <>
           <span>休息站服务</span>

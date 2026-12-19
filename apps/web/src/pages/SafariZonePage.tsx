@@ -57,6 +57,7 @@ interface ActiveThrowAnim {
   targetUid?: string;
   toX: number;
   toY: number;
+  launched?: boolean;
   phase: 'flying' | 'shaking' | 'caught' | 'missed' | 'berry';
   shakes: number;
   ratingLabel?: string;
@@ -79,8 +80,26 @@ export function SafariZonePage({
   const ringElRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const spriteWrapRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const throwIdRef = useRef(1);
+  const timersRef = useRef<number[]>([]);
+
+  const scheduleTimer = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      timersRef.current = timersRef.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    timersRef.current.push(id);
+    return id;
+  };
+
+  useEffect(() => {
+    return () => {
+      for (const id of timersRef.current) window.clearTimeout(id);
+      timersRef.current = [];
+    };
+  }, []);
 
   const [selectedItem, setSelectedItem] = useState<SafariShopItemKind>('safari');
+  const [confirmMasterUid, setConfirmMasterUid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [rosterOpen, setRosterOpen] = useState(false);
   const [statusLog, setStatusLog] = useState<string | null>(null);
@@ -194,8 +213,23 @@ export function SafariZonePage({
     return () => window.clearTimeout(tid);
   }, [berrySpot]);
 
-  // Pure GPU compositor RAF loop: updates transform/borderColor directly on DOM refs (0 React renders/sec)
   useEffect(() => {
+    setConfirmMasterUid(null);
+  }, [selectedItem, activeArea]);
+
+  // Trigger real start -> end parabolic transition on the next animation frame after mounting throwAnim
+  useEffect(() => {
+    if (!throwAnim || throwAnim.launched) return;
+    const id = throwAnim.id;
+    const raf = window.requestAnimationFrame(() => {
+      setThrowAnim((cur) => (cur?.id === id ? { ...cur, launched: true } : cur));
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [throwAnim]);
+
+  // Pure GPU compositor RAF loop: pauses automatically when field is empty or roster modal is open
+  useEffect(() => {
+    if (roamingEntries.length === 0 || rosterOpen) return;
     let rafId = 0;
     let lastTs = performance.now();
     const step = (ts: number) => {
@@ -270,22 +304,23 @@ export function SafariZonePage({
                 a.vx = -Math.abs(a.vx);
                 a.facingLeft = true;
               }
-              if (a.y < 18) {
-                a.y = 18;
+              if (a.y < 25) {
+                a.y = 25;
                 a.vy = Math.abs(a.vy);
-              } else if (a.y > 76) {
-                a.y = 76;
+              } else if (a.y > 72) {
+                a.y = 72;
                 a.vy = -Math.abs(a.vy);
               }
             }
           }
 
-          // Apply GPU-composited transforms directly to DOM nodes
+          // Apply GPU-composited transforms directly to DOM nodes + depth zIndex by Y
           const rootEl = actorElRefs.current[uid];
           if (rootEl) {
             const px = (a.x / 100) * fw;
             const py = (a.y / 100) * fh;
             rootEl.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%)`;
+            rootEl.style.zIndex = String(15 + Math.round(a.y * 0.2));
           }
 
           const isHopping = a.hopUntil > ts;
@@ -317,7 +352,7 @@ export function SafariZonePage({
     };
     rafId = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(rafId);
-  }, []);
+  }, [roamingEntries.length, rosterOpen]);
 
   const handleRefreshArea = async (area: SafariZoneArea, paid: boolean) => {
     const p = profile ?? (await ensureProfile());
@@ -400,16 +435,18 @@ export function SafariZonePage({
       return;
     }
 
-    // Find closest roaming Pokémon to the tapped point
+    // Find closest roaming Pokémon to the tapped point using true pixel distance (aspect-ratio independent)
     let closestEntry: SafariWildPoolEntry | null = null;
     let closestActor: RoamActor | null = null;
-    let closestDist = Infinity;
+    let closestDistPx = Infinity;
     for (const entry of roamingEntries) {
       const a = actorsRef.current[entry.uid];
       if (!a) continue;
-      const d = Math.hypot(a.x - tapX, (a.y - tapY) * 0.9);
-      if (d < closestDist) {
-        closestDist = d;
+      const dxPx = ((a.x - tapX) / 100) * rect.width;
+      const dyPx = ((a.y - tapY) / 100) * rect.height;
+      const dPx = Math.hypot(dxPx, dyPx);
+      if (dPx < closestDistPx) {
+        closestDistPx = dPx;
         closestEntry = entry;
         closestActor = a;
       }
@@ -419,9 +456,10 @@ export function SafariZonePage({
     const itemDef = SAFARI_SHOP_CATALOG.find((s) => s.id === selectedItem)!;
     const animId = throwIdRef.current++;
 
-    // Razz Berry attracts nearest mon within generous radius
+    // Razz Berry attracts nearest mon within generous pixel radius (125px)
     if (selectedItem === 'razz') {
-      const attracted = closestEntry && closestDist <= 38 ? closestEntry : roamingEntries[0];
+      const attracted = closestEntry && closestDistPx <= 125 ? closestEntry : roamingEntries[0];
+      setConfirmMasterUid(null);
       setBusy(true);
       setThrowAnim({
         id: animId,
@@ -430,6 +468,7 @@ export function SafariZonePage({
         targetUid: attracted?.uid,
         toX: tapX,
         toY: tapY,
+        launched: false,
         phase: 'berry',
         shakes: 0,
       });
@@ -445,7 +484,7 @@ export function SafariZonePage({
           }),
         });
         const data = (await res.json()) as { profile?: PlayerProfile; logZh?: string; error?: string };
-        window.setTimeout(() => {
+        scheduleTimer(() => {
           setThrowAnim(null);
           setBusy(false);
           if (data.profile) {
@@ -454,50 +493,65 @@ export function SafariZonePage({
             setStatusTone('mint');
             setStatusLog(data.logZh ?? '蔓莓果吸引成功！');
           } else {
+            setBerrySpot(null);
             setStatusTone('rose');
             setStatusLog(data.error || '投喂失败');
           }
         }, 420);
       } catch {
+        setBerrySpot(null);
         setThrowAnim(null);
         setBusy(false);
       }
       return;
     }
 
-    // Ball Throw: determine accuracy from spatial hit + shrinking ring tightness + hop dodge
+    // Empty grass tap protection: do NOT deduct a Pokéball or Master Ball when tapping far from any Pokémon
+    if (!closestEntry || !closestActor || closestDistPx > 46) {
+      setConfirmMasterUid(null);
+      setStatusTone('mint');
+      setStatusLog('请直接点选宝可梦投球（点空地不消耗精灵球）');
+      return;
+    }
+
+    // Master Ball 2-tap confirmation to prevent accidental waste
+    if (selectedItem === 'master' && confirmMasterUid !== closestEntry.uid) {
+      setConfirmMasterUid(closestEntry.uid);
+      setStatusTone('gold');
+      setStatusLog(
+        `再点一次「${getSpeciesZh(closestEntry.speciesId, closestEntry.name)}」确认投掷大师球！`
+      );
+      return;
+    }
+    setConfirmMasterUid(null);
+
+    // Ball Throw: determine accuracy from pixel hit distance + shrinking ring tightness + hop dodge
     let accuracy: 'miss' | 'nice' | 'great' | 'excellent' = 'miss';
     let targetUid: string | undefined;
     let ratingLabel: string | undefined;
     let ratingTone: 'gold' | 'mint' | 'slate' = 'slate';
 
-    if (closestEntry && closestActor && closestDist <= 16) {
-      const isHopping = closestActor.hopUntil > now;
-      if (isHopping && selectedItem !== 'master') {
-        accuracy = 'miss';
-        ratingLabel = '被跳开躲掉了!';
-        ratingTone = 'slate';
-      } else {
-        targetUid = closestEntry.uid;
-        // Ring shrinks from 0 -> 1; tighter ring (0.62..0.95) + close tap = Excellent!
-        const ringTightness = closestActor.ringPhase;
-        if (selectedItem === 'master' || (closestDist <= 9 && ringTightness >= 0.58)) {
-          accuracy = 'excellent';
-          ratingLabel = 'Excellent! 1.8×';
-          ratingTone = 'gold';
-        } else if (closestDist <= 12.5 && ringTightness >= 0.3) {
-          accuracy = 'great';
-          ratingLabel = 'Great! 1.35×';
-          ratingTone = 'mint';
-        } else {
-          accuracy = 'nice';
-          ratingLabel = 'Nice!';
-          ratingTone = 'slate';
-        }
-      }
-    } else {
-      ratingLabel = '偏了一点!';
+    const isHopping = closestActor.hopUntil > now;
+    if (isHopping && selectedItem !== 'master') {
+      accuracy = 'miss';
+      ratingLabel = '被跳开躲掉了!';
       ratingTone = 'slate';
+    } else {
+      targetUid = closestEntry.uid;
+      const ringTightness = closestActor.ringPhase;
+      if (selectedItem === 'master' || (closestDistPx <= 22 && ringTightness >= 0.58)) {
+        accuracy = 'excellent';
+        ratingLabel = 'Excellent! 1.8×';
+        ratingTone = 'gold';
+      } else if (closestDistPx <= 34 && ringTightness >= 0.3) {
+        accuracy = 'great';
+        ratingLabel = 'Great! 1.35×';
+        ratingTone = 'mint';
+      } else {
+        accuracy = 'nice';
+        ratingLabel = 'Nice!';
+        ratingTone = 'slate';
+      }
     }
 
     const landX = targetUid && closestActor ? closestActor.x : tapX;
@@ -511,6 +565,7 @@ export function SafariZonePage({
       targetUid,
       toX: landX,
       toY: landY,
+      launched: false,
       phase: 'flying',
       shakes: 0,
       ratingLabel,
@@ -541,10 +596,10 @@ export function SafariZonePage({
       }
 
       if (data.result === 'miss') {
-        window.setTimeout(() => {
+        scheduleTimer(() => {
           setThrowAnim((cur) => (cur?.id === animId ? { ...cur, phase: 'missed' } : cur));
         }, 280);
-        window.setTimeout(() => {
+        scheduleTimer(() => {
           setThrowAnim(null);
           setBusy(false);
           onProfileUpdated(data.profile!);
@@ -555,18 +610,18 @@ export function SafariZonePage({
       }
 
       // Transition flying -> shaking right on the grass
-      window.setTimeout(() => {
+      scheduleTimer(() => {
         setThrowAnim((cur) =>
           cur?.id === animId ? { ...cur, phase: 'shaking', shakes: data.shakes ?? 1 } : cur
         );
       }, 300);
 
       const shakeDuration = data.result === 'caught' ? 1150 : 880;
-      window.setTimeout(() => {
+      scheduleTimer(() => {
         if (data.result === 'caught') {
           battleAudio.playCaptureSuccess();
           setThrowAnim((cur) => (cur?.id === animId ? { ...cur, phase: 'caught' } : cur));
-          window.setTimeout(() => {
+          scheduleTimer(() => {
             setThrowAnim(null);
             setBusy(false);
             onProfileUpdated(data.profile!);
@@ -664,30 +719,6 @@ export function SafariZonePage({
         </div>
       </div>
 
-      {/* Live Status Strip */}
-      {statusLog && (
-        <div
-          className={`flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-[11px] font-black ${
-            statusTone === 'gold'
-              ? 'bg-[#f59e0b]/15 text-[#d97706]'
-              : statusTone === 'rose'
-                ? 'bg-rose-500/12 text-rose-600'
-                : 'bg-[#1fc3b3]/15 text-[#0f766e]'
-          }`}
-        >
-          <span className="min-w-0 flex-1">{statusLog}</span>
-          {statusTone === 'gold' && (
-            <button
-              type="button"
-              onClick={onGoPcBox}
-              className="shrink-0 font-black text-[#0284c7]"
-            >
-              电脑 ›
-            </button>
-          )}
-        </div>
-      )}
-
       {/* 2. Top-Down Overworld Pixel Lawn / Cave Throwing Field */}
       <div
         ref={fieldRef}
@@ -702,6 +733,38 @@ export function SafariZonePage({
               : 'radial-gradient(circle at 50% 30%, #7ad899 0%, #52b878 65%, #3b915f 100%)',
         }}
       >
+        {/* Overlay Status Toast (zero layout shift on the grass field!) */}
+        {statusLog && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`absolute inset-x-2.5 bottom-2.5 z-40 flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[11px] font-black shadow-lg backdrop-blur-sm ${
+              statusTone === 'gold'
+                ? 'bg-amber-950/88 text-amber-200 ring-1 ring-amber-400/50'
+                : statusTone === 'rose'
+                  ? 'bg-rose-950/88 text-rose-200 ring-1 ring-rose-400/50'
+                  : 'bg-slate-900/85 text-teal-200 ring-1 ring-teal-400/45'
+            }`}
+          >
+            <span className="min-w-0 flex-1 leading-snug">{statusLog}</span>
+            {statusTone === 'gold' && (
+              <button
+                type="button"
+                onClick={onGoPcBox}
+                className="shrink-0 rounded-md bg-amber-400/20 px-1.5 py-0.5 font-black text-amber-200"
+              >
+                电脑 ›
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setStatusLog(null)}
+              aria-label="关闭提示"
+              className="shrink-0 rounded px-1 opacity-75 hover:opacity-100"
+            >
+              ×
+            </button>
+          </div>
+        )}
         {/* Pixel Terrain Texture Backdrop */}
         <img
           src={withBase(
@@ -724,18 +787,13 @@ export function SafariZonePage({
         />
 
         {/* Top-left subtle field indicator */}
-        <div className="pointer-events-none absolute left-2.5 top-2 z-10 flex items-center gap-1.5">
+        <div className="pointer-events-none absolute left-2.5 top-2 z-10 flex flex-wrap items-center gap-1.5">
           <span className="wf-keep-white rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-black text-white">
             {activeArea === 'legends_cave' ? '传说洞窟' : '原野草坪'} · 在场 {roamingEntries.length}/{maxRoamers}
           </span>
           {radarUnlocked && (
             <span className="wf-keep-white rounded-full bg-amber-500/80 px-2 py-0.5 text-[9.5px] font-black text-white">
               雷达 +15%
-            </span>
-          )}
-          {roamingEntries.length > 0 && (
-            <span className="wf-keep-white rounded-full bg-black/35 px-2 py-0.5 text-[9.5px] font-bold text-emerald-100">
-              点精灵直接丢球
             </span>
           )}
         </div>
@@ -746,7 +804,7 @@ export function SafariZonePage({
             className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-1/2 animate-bounce"
             style={{ left: `${berrySpot.x}%`, top: `${berrySpot.y}%` }}
           >
-            <ItemSprite itemKey="sitrusberry" className="h-6 w-6 drop-shadow" />
+            <ItemSprite itemKey="razzberry" className="h-6 w-6 drop-shadow" />
           </div>
         )}
 
@@ -873,10 +931,11 @@ export function SafariZonePage({
         {/* Thrown Pokéball / Berry Parabolic & Shaking Animation */}
         {throwAnim && (
           <div
-            className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2 transition-[left,top] duration-300 ease-out"
+            className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2 transition-[left,top,transform] duration-300 ease-out"
             style={{
-              left: `${throwAnim.toX}%`,
-              top: `${throwAnim.toY}%`,
+              left: `${throwAnim.launched ? throwAnim.toX : 50}%`,
+              top: `${throwAnim.launched ? throwAnim.toY : 92}%`,
+              transform: `translate(-50%, -50%) scale(${throwAnim.launched ? 1 : 1.35})`,
             }}
           >
             {throwAnim.ratingLabel && (
@@ -959,8 +1018,8 @@ export function SafariZonePage({
           </div>
         )}
 
-        {/* Bottom-Center Throw Origin Indicator */}
-        {roamingEntries.length > 0 && (
+        {/* Bottom-Center Throw Origin Indicator (hidden while status toast occupies bottom strip) */}
+        {!statusLog && roamingEntries.length > 0 && (
           <div className="pointer-events-none absolute bottom-2 left-1/2 z-10 -translate-x-1/2">
             <div className="flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-black text-white">
               <ItemSprite itemKey={selectedShopDef.spriteKey} className="h-4 w-4" />

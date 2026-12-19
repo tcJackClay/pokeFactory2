@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getSpeciesZh } from '@rogue/assets/client';
 import {
   ACHIEVEMENTS_CATALOG,
@@ -13,7 +13,7 @@ import {
 import type { PlayerProfile, QuestCategory, QuestDefinition } from '@rogue/shared';
 import { CheckCircle2, Crown, Gift, Sparkles } from 'lucide-react';
 import { PokemonSprite } from '../components/PokemonSprite';
-import { NoticeBar, WfSearchInput, WfSegment } from '../components/WfUi';
+import { NoticeBar, WfEmptyState, WfSearchInput, WfSegment } from '../components/WfUi';
 import { apiFetch } from '../utils/basePath';
 
 const CATEGORY_TABS: Array<{ id: 'ALL' | QuestCategory; label: string }> = [
@@ -43,39 +43,60 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
   const [items, setItems] = useState<QuestDefinition[]>(ACHIEVEMENTS_CATALOG);
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const [claimingAll, setClaimingAll] = useState(false);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = (tone: 'success' | 'error', text: string, ms = 3600) => {
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    setToast({ tone, text });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, ms);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
-    const params = new URLSearchParams();
-    if (category !== 'ALL') params.set('category', category);
-    if (query.trim()) params.set('q', query.trim());
-
-    apiFetch(`/api/achievements?${params.toString()}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (active && data?.items) {
-          setItems(data.items as QuestDefinition[]);
-        }
-      })
-      .catch(() => {
-        if (!active) return;
-        const kw = query.trim().toLowerCase();
-        setItems(
-          ACHIEVEMENTS_CATALOG.filter((q) => {
-            if (category !== 'ALL' && q.category !== category) return false;
-            if (!kw) return true;
-            return (
-              q.name.toLowerCase().includes(kw) ||
-              q.nameZh.toLowerCase().includes(kw) ||
-              q.descriptionZh.toLowerCase().includes(kw)
-            );
-          })
-        );
-      });
+    const kw = query.trim().toLowerCase();
+    const applyLocal = () => {
+      setItems(
+        ACHIEVEMENTS_CATALOG.filter((q) => {
+          if (category !== 'ALL' && q.category !== category) return false;
+          if (!kw) return true;
+          return (
+            q.name.toLowerCase().includes(kw) ||
+            q.nameZh.toLowerCase().includes(kw) ||
+            q.descriptionZh.toLowerCase().includes(kw)
+          );
+        })
+      );
+    };
+    applyLocal();
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams();
+      if (category !== 'ALL') params.set('category', category);
+      if (query.trim()) params.set('q', query.trim());
+      apiFetch(`/api/achievements?${params.toString()}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (active && data?.items) {
+            setItems(data.items as QuestDefinition[]);
+          }
+        })
+        .catch(() => {
+          // Local catalog fallback already applied synchronously
+        });
+    }, 260);
 
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
   }, [category, query]);
 
@@ -138,9 +159,13 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
         const msg = `领取成功：+₽${data.rewardMoney.toLocaleString()}${
           data.rewardSupplies > 0 ? ` · ◈+${data.rewardSupplies}` : ''
         }${extras.length > 0 ? ` · 解锁 ${extras.join('、')}` : ''}`;
-        setToastMsg(msg);
-        setTimeout(() => setToastMsg(null), 3500);
+        showToast('success', msg, 3600);
+      } else {
+        const errData = (await res.json().catch(() => ({}))) as { error?: string };
+        showToast('error', errData.error ?? '领取失败，请稍后重试');
       }
+    } catch {
+      showToast('error', '网络异常，领取失败，请重试');
     } finally {
       setClaimingId(null);
     }
@@ -172,28 +197,44 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
           data.unlockedFrames.length +
           data.unlockedBadges.length +
           data.unlockedCards.length;
-        setToastMsg(
+        showToast(
+          'success',
           `已一键领取 ${data.claimedIds.length} 项：+₽${data.totalMoney.toLocaleString()} · ◈+${data.totalSupplies}${
             unlockedTotal > 0 ? ` · 解锁 ${unlockedTotal} 项装扮/角色卡` : ''
-          }`
+          }`,
+          4000
         );
-        setTimeout(() => setToastMsg(null), 4000);
+      } else {
+        const errData = (await res.json().catch(() => ({}))) as { error?: string };
+        showToast('error', errData.error ?? '一键领取失败，请稍后重试');
       }
+    } catch {
+      showToast('error', '网络异常，一键领取失败，请重试');
     } finally {
       setClaimingAll(false);
     }
   };
 
-  const claimableCount = Array.from(completedSet).filter((id) => !claimedSet.has(id)).length;
+  const claimableByCategory = useMemo(() => {
+    const counts: Record<string, number> = { ALL: 0 };
+    for (const q of ACHIEVEMENTS_CATALOG) {
+      if (completedSet.has(q.id) && !claimedSet.has(q.id)) {
+        counts.ALL += 1;
+        counts[q.category] = (counts[q.category] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }, [completedSet, claimedSet]);
+  const claimableCount = claimableByCategory.ALL;
   const totalCount = ACHIEVEMENTS_CATALOG.length;
   const progressPct = totalCount > 0 ? Math.round((completedSet.size / totalCount) * 100) : 0;
 
   return (
     <div className="px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
-      {toastMsg && (
+      {toast && (
         <div className="pointer-events-none sticky top-2 z-30 h-0 overflow-visible">
-          <NoticeBar tone="success" variant="floating" onDismiss={() => setToastMsg(null)}>
-            {toastMsg}
+          <NoticeBar tone={toast.tone} variant="floating" onDismiss={() => setToast(null)}>
+            {toast.text}
           </NoticeBar>
         </div>
       )}
@@ -236,6 +277,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
           options={CATEGORY_TABS.map((t) => ({
             id: t.id,
             label: t.label,
+            badge: t.id !== 'ALL' && claimableByCategory[t.id] ? claimableByCategory[t.id] : undefined,
             activeTone: t.id === 'CHALLENGE' || t.id === 'HALL_OF_FAME' ? 'gold' : 'cyan',
           }))}
         />
@@ -283,7 +325,30 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
           </div>
         )}
 
-        {sortedItems.map((quest) => {
+        {sortedItems.length === 0 ? (
+          <div className="wf-panel flex flex-col items-center gap-2.5 py-6 text-center">
+            <WfEmptyState size="sm">
+              {query.trim()
+                ? `未找到匹配「${query.trim()}」的成就`
+                : onlyCompleted
+                  ? '该分类下暂无已达成的成就'
+                  : '该分类下暂无成就'}
+            </WfEmptyState>
+            {(query.trim() || onlyCompleted || category !== 'ALL') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  setOnlyCompleted(false);
+                  setCategory('ALL');
+                }}
+                className="wf-btn wf-btn-slate h-8 px-4 text-xs"
+              >
+                重置筛选
+              </button>
+            )}
+          </div>
+        ) : sortedItems.map((quest) => {
           const isCompleted = completedSet.has(quest.id);
           const isClaimed = claimedSet.has(quest.id);
           const rewards = computeQuestRewards(quest);

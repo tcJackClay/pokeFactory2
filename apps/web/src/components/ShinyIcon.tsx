@@ -72,7 +72,7 @@ interface ShinyBadgeProps {
 export function ShinyBadge({ className = '' }: ShinyBadgeProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full bg-[#f59e0b]/15 px-2 py-0.5 text-[10px] font-black text-[#d97706] ${className}`}
+      className={`inline-flex items-center gap-1 rounded-full bg-[#f59e0b]/15 px-2 py-0.5 text-[10px] font-black text-[#d97706] dark:text-[#fde047] ${className}`}
     >
       <ShinyIcon className="h-3 w-3" pulse />
       <span>闪光</span>

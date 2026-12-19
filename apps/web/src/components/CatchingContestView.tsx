@@ -6,7 +6,16 @@ import { Award, Compass, Sparkles } from 'lucide-react';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
+import {
+  TACTICAL_INFO_BODY_CLASS,
+  TacticalActionConsole,
+  TacticalInfoCard,
+  TacticalSceneShell,
+  TacticalStageFrame,
+} from './TacticalSceneShell';
 import { TypeBadge } from './TypeBadge';
+import { NoticeBar } from './WfUi';
+import { resolveBattleBiome } from './battleStageThemes';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
 
@@ -232,155 +241,246 @@ export function CatchingContestView({
     );
   }
 
+  const biome = resolveBattleBiome('CATCHING_CONTEST', 'WILD', contestData.themeType, run.stage, run.seed);
+
   if (scoreSummary) {
     return (
-      <div className="flex h-full flex-col justify-between gap-3 p-3 text-[var(--wf-ink)]">
-        <div className="wf-panel flex flex-col items-center gap-3 p-5 text-center">
-          <Award
-            className={`h-11 w-11 ${
-              scoreSummary.wonPrize ? 'text-[#f59e0b]' : 'text-[var(--wf-ink-muted)]'
-            }`}
-          />
-          <div>
-            <h2 className="text-lg font-black text-[var(--wf-ink)]">
-              {scoreSummary.wonPrize ? '大赛冠军！' : '捕捉大赛结算'}
-            </h2>
-            <p className="mt-0.5 text-xs font-bold text-[var(--wf-ink-muted)]">{scoreSummary.monName}</p>
-          </div>
-          <div className="grid w-full grid-cols-2 divide-x divide-[var(--wf-border-card)] border-y border-[var(--wf-border-card)] py-2.5">
-            <div>
-              <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">得分</div>
-              <div className="font-pixel-num text-lg font-black text-[#e0760c]">{scoreSummary.score}</div>
+      <TacticalSceneShell
+        stage={
+          <TacticalStageFrame
+            bgImage={biome.bgImage}
+            bgAlt={biome.labelZh}
+            biomeId={biome.id}
+            bgFilter={biome.bgFilter}
+            atmosphereGradient={biome.atmosphereGradient}
+            horizonGlow={biome.horizonGlow}
+          >
+            <div className="relative z-20 flex items-center justify-between gap-2 px-2.5 pt-2">
+              <span className="inline-flex items-center gap-1 rounded-md border border-emerald-400/45 bg-slate-950/75 px-2 py-0.5 text-[10.5px] font-black text-emerald-200 shadow">
+                <Compass className="h-3 w-3" />
+                捕捉大赛 · 评委结算
+              </span>
+              <TypeBadge type={contestData.themeType} size="xs" />
             </div>
-            <div>
-              <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">夺冠线</div>
-              <div className="font-pixel-num text-lg font-black text-[#14998c]">{contestData.targetScore}</div>
-            </div>
-          </div>
-          <p className="text-xs font-black text-[#14998c]">
-            {scoreSummary.wonPrize
-              ? `${scoreSummary.prizeItemNameZh ?? '精选携带物'} ×1 · +₽${scoreSummary.rewardMoney.toLocaleString()}`
-              : scoreSummary.rewardMoney > 0
-                ? `参与纪念奖 +₽${scoreSummary.rewardMoney.toLocaleString()}`
-                : '本次未获名次奖励'}
-          </p>
-        </div>
 
-        <button
-          type="button"
-          disabled={busyNodeAction || submitting}
-          onClick={() => onFinishContest(scoreSummary.payload)}
-          className="wf-btn wf-btn-emerald h-12 w-full text-sm disabled:opacity-50"
-        >
-          {busyNodeAction ? '结算中…' : '领取奖励 →'}
-        </button>
-      </div>
+            <div className="relative z-10 flex flex-1 flex-col items-center justify-center gap-1 pb-2 text-center">
+              <Award
+                className={`h-14 w-14 drop-shadow-[0_6px_12px_rgba(0,0,0,0.65)] ${
+                  scoreSummary.wonPrize ? 'text-[#fbbf24]' : 'text-slate-300'
+                }`}
+              />
+              <span className="rounded-full border border-white/25 bg-slate-950/85 px-3 py-0.5 text-xs font-black text-white shadow">
+                {scoreSummary.wonPrize ? '大赛冠军！' : '赛事结算'} · {scoreSummary.monName}
+              </span>
+            </div>
+          </TacticalStageFrame>
+        }
+        infoPanel={
+          <TacticalInfoCard
+            header={
+              <div className="flex items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-3 py-1.5 text-[11px] font-bold">
+                <span className="text-[var(--ui-text)]">评委终审</span>
+                <span className="font-pixel-num text-[11px] font-black text-[#14998c]">
+                  {scoreSummary.score} / {contestData.targetScore} 分
+                </span>
+              </div>
+            }
+          >
+            <div className={`${TACTICAL_INFO_BODY_CLASS} flex items-center px-3 text-xs font-black text-[#14998c]`}>
+              {scoreSummary.wonPrize
+                ? `${scoreSummary.prizeItemNameZh ?? '精选携带物'} ×1 · +₽${scoreSummary.rewardMoney.toLocaleString()}`
+                : scoreSummary.rewardMoney > 0
+                  ? `参与纪念奖 +₽${scoreSummary.rewardMoney.toLocaleString()}`
+                  : '本次未获名次奖励'}
+            </div>
+          </TacticalInfoCard>
+        }
+        console={
+          <TacticalActionConsole>
+            <div className="flex h-full flex-col justify-between gap-2.5">
+              <div className="wf-panel grid grid-cols-2 divide-x divide-[var(--wf-border-card)] py-3 text-center">
+                <div>
+                  <div className="text-[11px] font-bold text-[var(--wf-ink-muted)]">参赛得分</div>
+                  <div className="font-pixel-num mt-0.5 text-xl font-black text-[#e0760c]">
+                    {scoreSummary.score}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] font-bold text-[var(--wf-ink-muted)]">夺冠线</div>
+                  <div className="font-pixel-num mt-0.5 text-xl font-black text-[#14998c]">
+                    {contestData.targetScore}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={busyNodeAction || submitting}
+                onClick={() => onFinishContest(scoreSummary.payload)}
+                className="wf-btn wf-btn-emerald h-11 w-full text-sm disabled:opacity-50"
+              >
+                {busyNodeAction ? '结算中…' : '领取奖励 →'}
+              </button>
+            </div>
+          </TacticalActionConsole>
+        }
+      />
     );
   }
 
   return (
-    <div className="flex h-full flex-col justify-between gap-3 overflow-y-auto p-3 text-[var(--wf-ink)]">
-      <div className="flex flex-col gap-2.5">
-        <div className="wf-panel flex items-center justify-between gap-2 p-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <Compass className="h-5 w-5 shrink-0 text-[#16a34a]" />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <h2 className="text-sm font-black text-[var(--wf-ink)]">捕捉大赛</h2>
-                <TypeBadge type={contestData.themeType} size="xs" />
-                {contestData.scoringStatZh && (
-                  <span className="rounded-full bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[10px] font-black text-[#128a7e]">
-                    {contestData.scoringStatZh}权重
-                  </span>
-                )}
-              </div>
-              <div className="font-pixel-num text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                限 {contestData.contestBalls} 球 · 夺冠线 {contestData.targetScore} 分
-              </div>
+    <TacticalSceneShell
+      stage={
+        <TacticalStageFrame
+          bgImage={biome.bgImage}
+          bgAlt={biome.labelZh}
+          biomeId={biome.id}
+          bgFilter={biome.bgFilter}
+          atmosphereGradient={biome.atmosphereGradient}
+          horizonGlow={biome.horizonGlow}
+        >
+          <div className="relative z-20 flex items-center justify-between gap-2 px-2.5 pt-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-400/45 bg-slate-950/75 px-2 py-0.5 text-[10.5px] font-black text-emerald-200 shadow">
+                <Compass className="h-3 w-3" />
+                捕捉大赛
+              </span>
+              <TypeBadge type={contestData.themeType} size="xs" />
             </div>
+            {onOpenPrep && (
+              <button
+                type="button"
+                onClick={onOpenPrep}
+                className="rounded-md border border-emerald-400/50 bg-slate-950/80 px-2 py-0.5 text-[10.5px] font-bold text-emerald-300 shadow active:scale-95"
+              >
+                整备
+              </button>
+            )}
           </div>
-          {onOpenPrep && (
-            <button
-              type="button"
-              onClick={onOpenPrep}
-              className="wf-btn wf-btn-emerald h-8 shrink-0 !rounded-lg px-2.5 text-xs"
-            >
-              整备
-            </button>
-          )}
-        </div>
 
-        <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
-          {contestData.candidates.map((cand) => {
-            const tierMeta = cand.hintTier ? HINT_TIER_META[cand.hintTier] : undefined;
-            return (
+          <div className="relative z-10 flex flex-1 items-end justify-around gap-1 px-2 pb-2">
+            {contestData.candidates.map((cand) => (
               <button
                 key={cand.id}
                 type="button"
                 onClick={() => setSelectedCandidate(cand)}
-                className="flex w-full items-center justify-between gap-3 py-2.5 text-left transition active:opacity-85"
+                className="flex flex-col items-center transition hover:scale-105 active:scale-95"
               >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <PokemonSprite
-                    speciesId={cand.mon.speciesId}
-                    dexNum={cand.mon.dexNum}
-                    shiny={cand.mon.shiny}
-                    variant="sky-gen9"
-                    className="h-14 w-14 shrink-0 object-contain"
-                  />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="inline-flex min-w-0 items-center gap-1 truncate text-sm font-black text-[var(--wf-ink)]">
-                        {cand.mon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
-                        <span className="truncate">{getSpeciesZh(cand.mon.speciesId, cand.mon.name)}</span>
-                      </span>
-                      <span className="font-pixel-num text-xs font-black text-[#14998c]">
-                        Lv.{cand.mon.level}
-                      </span>
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-1">
-                      {cand.types.map((t) => (
-                        <TypeBadge key={t} type={t} size="xs" />
-                      ))}
-                      {tierMeta && (
-                        <span className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-black ${tierMeta.cls}`}>
-                          {tierMeta.label}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <span className="wf-btn wf-btn-emerald h-8 shrink-0 gap-1 !rounded-lg px-3 text-xs">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  挑战
+                <PokemonSprite
+                  speciesId={cand.mon.speciesId}
+                  dexNum={cand.mon.dexNum}
+                  shiny={cand.mon.shiny}
+                  variant="sky-gen9"
+                  className="animate-sprite-idle h-16 w-16 object-contain drop-shadow-[0_8px_12px_rgba(0,0,0,0.65)]"
+                />
+                <span className="mt-0.5 inline-flex items-center gap-0.5 rounded-full border border-white/25 bg-slate-950/80 px-2 py-0.5 text-[10px] font-black text-white">
+                  {cand.mon.shiny && <ShinyIcon className="h-2.5 w-2.5 shrink-0" pulse />}
+                  {cand.hintTier ? `${cand.hintTier} · ` : ''}
+                  {getSpeciesZh(cand.mon.speciesId, cand.mon.name)}
                 </span>
               </button>
-            );
-          })}
-        </div>
-      </div>
+            ))}
+          </div>
+        </TacticalStageFrame>
+      }
+      infoPanel={
+        <TacticalInfoCard
+          header={
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-3 py-1.5 text-[11px] font-bold">
+              <span className="font-pixel-num text-[var(--ui-text)]">
+                限 {contestData.contestBalls} 球 · 夺冠线 {contestData.targetScore} 分
+              </span>
+              {contestData.scoringStatZh && (
+                <span className="rounded-full bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[10px] font-black text-[#128a7e]">
+                  {contestData.scoringStatZh}权重
+                </span>
+              )}
+            </div>
+          }
+        >
+          <div className={`${TACTICAL_INFO_BODY_CLASS} px-3 py-1.5 text-[11px] font-medium leading-relaxed`}>
+            {submitError ? (
+              <NoticeBar tone="error" variant="inline" onDismiss={() => setSubmitError(null)}>
+                {submitError}
+              </NoticeBar>
+            ) : (
+              <div className="border-l-2 border-emerald-400/75 pl-2 text-[var(--ui-text-secondary)]">
+                选择 1 只目标出战并使用限定大赛球捕捉，评委按主题属性、个体与{contestData.scoringStatZh ?? '综合能力'}打分。
+              </div>
+            )}
+          </div>
+        </TacticalInfoCard>
+      }
+      console={
+        <TacticalActionConsole>
+          <div className="flex flex-col gap-2">
+            <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
+              {contestData.candidates.map((cand) => {
+                const tierMeta = cand.hintTier ? HINT_TIER_META[cand.hintTier] : undefined;
+                return (
+                  <button
+                    key={cand.id}
+                    type="button"
+                    onClick={() => setSelectedCandidate(cand)}
+                    className="flex w-full items-center justify-between gap-2.5 py-2 text-left transition active:opacity-85"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <PokemonSprite
+                        speciesId={cand.mon.speciesId}
+                        dexNum={cand.mon.dexNum}
+                        shiny={cand.mon.shiny}
+                        variant="sky-gen9"
+                        className="h-11 w-11 shrink-0 object-contain"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="inline-flex min-w-0 items-center gap-1 truncate text-xs font-black text-[var(--wf-ink)]">
+                            {cand.mon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
+                            <span className="truncate">{getSpeciesZh(cand.mon.speciesId, cand.mon.name)}</span>
+                          </span>
+                          <span className="font-pixel-num text-[11px] font-black text-[#14998c]">
+                            Lv.{cand.mon.level}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                          {cand.types.map((t) => (
+                            <TypeBadge key={t} type={t} size="xs" />
+                          ))}
+                          {tierMeta && (
+                            <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${tierMeta.cls}`}>
+                              {tierMeta.label}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="wf-btn wf-btn-emerald h-9 shrink-0 gap-1 !rounded-lg px-3 text-xs">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      挑战
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
 
-      {submitError && (
-        <div className="rounded-xl border border-rose-400/40 bg-rose-500/12 px-3 py-2 text-xs font-black text-[#be123c]">
-          {submitError}
-        </div>
-      )}
-
-      <button
-        type="button"
-        disabled={busyNodeAction || submitting}
-        onClick={() =>
-          onFinishContest({
-            outcome: 'EVENT_DONE',
-            party: run.party,
-            bag: run.bag,
-            moneyDelta: 0,
-          })
-        }
-        className="wf-btn wf-btn-slate h-11 w-full text-xs disabled:opacity-50"
-      >
-        离开
-      </button>
-    </div>
+            <button
+              type="button"
+              disabled={busyNodeAction || submitting}
+              onClick={() =>
+                onFinishContest({
+                  outcome: 'EVENT_DONE',
+                  party: run.party,
+                  bag: run.bag,
+                  moneyDelta: 0,
+                })
+              }
+              className="wf-btn wf-btn-slate h-10 w-full text-xs disabled:opacity-50"
+            >
+              离开
+            </button>
+          </div>
+        </TacticalActionConsole>
+      }
+    />
   );
 }
