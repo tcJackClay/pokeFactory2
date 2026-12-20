@@ -239,6 +239,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
+    white-space: nowrap;
     border-radius: 9999px;
     background: var(--wf-pill-bg);
     border: 1.5px solid var(--wf-pill-border);

@@ -350,7 +350,6 @@ function AdventureScreen({
             ? `第${run.stage + 1}关·${(activeNodeData.node.depth ?? 0) + 1}层`
             : `第${run.stage + 1}关`,
           levelCap: run.levelCap,
-          softLevelCap: run.softLevelCap,
           weatherLabel: shortWeather,
           inRunMoney: run.status === 'ACTIVE' ? run.money : undefined,
         }

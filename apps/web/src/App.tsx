@@ -233,7 +233,6 @@ export default function App() {
         if (
           prev?.stageDepthLabel === meta?.stageDepthLabel &&
           prev?.levelCap === meta?.levelCap &&
-          prev?.softLevelCap === meta?.softLevelCap &&
           prev?.weatherLabel === meta?.weatherLabel &&
           prev?.inRunMoney === meta?.inRunMoney
         ) {
