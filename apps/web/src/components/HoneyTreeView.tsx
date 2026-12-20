@@ -284,7 +284,7 @@ export function HoneyTreeView({
                 onClick={() => setTab('bait')}
                 className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                   tab === 'bait'
-                    ? 'border-b-2 border-[#1fc3b3] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
+                    ? 'border-b-2 border-[color:var(--skin-accent)] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
                     : 'text-[var(--wf-ink-muted)]'
                 }`}
               >
@@ -401,13 +401,13 @@ export function HoneyTreeView({
               <div className="flex items-center justify-between gap-2 pt-0.5">
                 <div className="min-w-0 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
                   {baitAppliedHere ? (
-                    <span className="text-[#14998c]">本树已完成精准涂抹（已锁定）</span>
+                    <span className="text-[color:var(--skin-accent-strong)]">本树已完成精准涂抹（已锁定）</span>
                   ) : selectedBaitTypes.length === 0 ? (
                     <span>点选 1~2 种属性（保底 3V · 必携道具）</span>
                   ) : selectedBaitTypes.length === 2 ? (
                     <span>
                       {selectedBaitTypes.map((t) => getTypeZh(t)).join('+')} ·{' '}
-                      <strong className={matchPreview.exactDualCount > 0 ? 'text-[#14998c]' : 'text-[#e0760c]'}>
+                      <strong className={matchPreview.exactDualCount > 0 ? 'text-[color:var(--skin-accent-strong)]' : 'text-[#e0760c]'}>
                         {matchPreview.exactDualCount > 0
                           ? `双属性交集 ${matchPreview.exactDualCount} 种`
                           : `无双属性交集，按并集 ${matchPreview.unionCount} 种`}
@@ -416,7 +416,7 @@ export function HoneyTreeView({
                   ) : (
                     <span>
                       {getTypeZh(selectedBaitTypes[0])}系 ·{' '}
-                      <strong className="text-[#14998c]">匹配 {matchPreview.unionCount} 种</strong>
+                      <strong className="text-[color:var(--skin-accent-strong)]">匹配 {matchPreview.unionCount} 种</strong>
                     </span>
                   )}
                 </div>

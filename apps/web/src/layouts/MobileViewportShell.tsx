@@ -93,7 +93,8 @@ export function MobileViewportShell({
             >
               <span
                 className={`wf-keep-white relative flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-xl border-2 shadow-sm ${
-                  rankBadgeClass ?? 'border-[#1fc3b3] bg-gradient-to-b from-[#2fd8c7] to-[#139c8f]'
+                  rankBadgeClass ??
+                  'border-[color:var(--skin-btn-edge)] bg-[linear-gradient(180deg,var(--skin-btn-from)_0%,var(--skin-btn-to)_100%)]'
                 } ${
                   !settingsActive && activeTab === 'profile'
                     ? 'ring-2 ring-[#fef08a] ring-offset-1 ring-offset-[var(--wf-bar-from)]'
@@ -135,7 +136,7 @@ export function MobileViewportShell({
                 </span>
                 <span className="mt-0.5 flex items-center gap-1">
                   {topBarMeta?.levelCap !== undefined ? (
-                    <span className="wf-keep-white font-pixel-num rounded bg-[#1fc3b3] px-1.5 py-0.5 text-[10px] font-black leading-none text-white">
+                    <span className="wf-keep-white font-pixel-num rounded bg-[color:var(--skin-accent)] px-1.5 py-0.5 text-[10px] font-black leading-none text-white">
                       {topBarMeta.softLevelCap !== undefined && topBarMeta.softLevelCap < topBarMeta.levelCap
                         ? `软上限 Lv.${topBarMeta.softLevelCap}/${topBarMeta.levelCap}`
                         : `上限 Lv.${topBarMeta.levelCap}`}
@@ -143,7 +144,7 @@ export function MobileViewportShell({
                   ) : (
                     <span
                       className={`inline-flex max-w-full items-center truncate rounded px-1.5 py-0.5 text-[10px] font-black leading-none ${
-                        trainerSubClassName ?? 'wf-keep-white bg-[#1fc3b3] text-white'
+                        trainerSubClassName ?? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
                       }`}
                     >
                       {trainerSubLabel ?? '新星 · 档案 ›'}

@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@source "../../../packages/rogue-core/src/trainerRank.ts";
+@import "./styles/skins.css";
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 :root {
@@ -21,8 +23,8 @@
   --wf-bg-card: #f8fafc;
   --wf-border-panel: #cfdbe6;
   --wf-border-card: #d9e2ec;
-  --wf-mint: #1fc3b3;
-  --wf-mint-dark: #14998c;
+  --wf-mint: var(--skin-accent);
+  --wf-mint-dark: var(--skin-accent-strong);
   --wf-orange: #ff9421;
   --wf-orange-dark: #d96b08;
   --wf-ink: #243447;
@@ -78,8 +80,8 @@
   --wf-bg-card: #1f2b42;
   --wf-border-panel: #2d3e5c;
   --wf-border-card: #283754;
-  --wf-mint: #1fc3b3;
-  --wf-mint-dark: #2dd4bf;
+  --wf-mint: var(--skin-accent);
+  --wf-mint-dark: var(--skin-accent-bright);
   --wf-orange: #ff9421;
   --wf-orange-dark: #fb923c;
   --wf-ink: #f1f5f9;
@@ -110,7 +112,7 @@
   --ui-text: #f1f5f9;
   --ui-text-secondary: #cbd5e1;
   --ui-text-muted: #94a3b8;
-  --ui-accent: #1fc3b3;
+  --ui-accent: var(--skin-accent);
   --ui-tab-indicator: #34d399;
   --ui-move-card: #192338;
   --ui-move-card-hover: #212e47;
@@ -122,11 +124,11 @@
   .wf-shell {
     background-color: var(--wf-bg-shell);
     background-image:
-      linear-gradient(180deg, #f3f7fb 0%, #e5eef7 100%),
+      linear-gradient(180deg, var(--skin-shell-from) 0%, var(--skin-shell-to) 100%),
       repeating-linear-gradient(
         -35deg,
-        rgba(31, 195, 179, 0.045) 0px,
-        rgba(31, 195, 179, 0.045) 14px,
+        var(--skin-stripe) 0px,
+        var(--skin-stripe) 14px,
         transparent 14px,
         transparent 28px
       );
@@ -137,34 +139,17 @@
   }
 
   :root[data-theme="dark"] .wf-shell {
-    background-image:
-      linear-gradient(180deg, #131c2e 0%, #0d1422 100%),
-      repeating-linear-gradient(
-        -35deg,
-        rgba(31, 195, 179, 0.05) 0px,
-        rgba(31, 195, 179, 0.05) 14px,
-        transparent 14px,
-        transparent 28px
-      );
     border-left-color: rgba(255, 255, 255, 0.08);
     border-right-color: rgba(255, 255, 255, 0.08);
   }
 
-  /* Map meadow canvas (light sunlit meadow / dark moonlit forest) */
+  /* Map canvas tinted by the active town skin (light meadow / dark night) */
   .wf-map-canvas {
     background:
-      radial-gradient(circle at 50% 8%, rgba(254, 243, 199, 0.72), transparent 36%),
-      radial-gradient(circle at 18% 72%, rgba(167, 243, 208, 0.45), transparent 45%),
-      radial-gradient(circle at 86% 42%, rgba(186, 230, 253, 0.42), transparent 44%),
-      linear-gradient(180deg, #e7f6ee 0%, #f1faf4 52%, #e9f5ec 100%);
-  }
-
-  :root[data-theme="dark"] .wf-map-canvas {
-    background:
-      radial-gradient(circle at 50% 8%, rgba(245, 158, 11, 0.14), transparent 38%),
-      radial-gradient(circle at 18% 72%, rgba(31, 195, 179, 0.14), transparent 46%),
-      radial-gradient(circle at 86% 42%, rgba(56, 189, 248, 0.12), transparent 45%),
-      linear-gradient(180deg, #0f1f24 0%, #111c2c 55%, #0d1724 100%);
+      radial-gradient(circle at 50% 8%, var(--skin-map-a), transparent 36%),
+      radial-gradient(circle at 18% 72%, var(--skin-map-b), transparent 45%),
+      radial-gradient(circle at 86% 42%, var(--skin-map-c), transparent 44%),
+      linear-gradient(180deg, var(--skin-map-0) 0%, var(--skin-map-1) 52%, var(--skin-map-2) 100%);
   }
 
   /* Crisp White Panel */
@@ -322,11 +307,11 @@
 
   /* Signature Mint/Turquoise Action Button */
   .wf-btn-cyan {
-    background: linear-gradient(180deg, #3adcc9 0%, #17b2a3 100%);
-    border: 1.5px solid #139689;
-    border-bottom: 3.5px solid #0d776c;
+    background: linear-gradient(180deg, var(--skin-btn-from) 0%, var(--skin-btn-to) 100%);
+    border: 1.5px solid var(--skin-btn-edge);
+    border-bottom: 3.5px solid var(--skin-btn-lip);
     color: #ffffff;
-    text-shadow: 0 1px 1px rgba(9, 86, 78, 0.55);
+    text-shadow: 0 1px 1px var(--skin-btn-shadow);
   }
 
   /* Bright Emerald Button */

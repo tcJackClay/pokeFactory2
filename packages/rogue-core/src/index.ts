@@ -23,6 +23,7 @@ export * from './hubUpgrades.js';
 export * from './pcBox.js';
 export * from './trainerRank.js';
 export * from './gameshowPrizes.js';
+export * from './safariThrowGuard.js';
 
 export function getSelectableNodeIds(run: RunState): string[] {
   if (run.status !== 'ACTIVE') return [];

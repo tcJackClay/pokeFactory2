@@ -635,6 +635,31 @@ export function sanitizeImportedProfile(
     uniqueLabRefreshCount: clampInt(incoming.uniqueLabRefreshCount, 0, 100_000, 0),
     collectedExoticIds: filterStringArray(incoming.collectedExoticIds, VALID_EXOTIC_SIGNAL_IDS, 64),
     collectedShinyExoticIds: filterStringArray(incoming.collectedShinyExoticIds, VALID_EXOTIC_SIGNAL_IDS, 64),
+    aiPlayerModel:
+      incoming.aiPlayerModel &&
+      typeof incoming.aiPlayerModel === 'object' &&
+      incoming.aiPlayerModel.v === 1 &&
+      Array.isArray(incoming.aiPlayerModel.switchUnderThreat) &&
+      Array.isArray(incoming.aiPlayerModel.protectRepeat) &&
+      Array.isArray(incoming.aiPlayerModel.healLowHp)
+        ? {
+            v: 1,
+            switchUnderThreat: [
+              clampInt(incoming.aiPlayerModel.switchUnderThreat[0], 0, 200, 0),
+              clampInt(incoming.aiPlayerModel.switchUnderThreat[1], 0, 200, 0),
+            ],
+            protectRepeat: [
+              clampInt(incoming.aiPlayerModel.protectRepeat[0], 0, 200, 0),
+              clampInt(incoming.aiPlayerModel.protectRepeat[1], 0, 200, 0),
+            ],
+            healLowHp: [
+              clampInt(incoming.aiPlayerModel.healLowHp[0], 0, 200, 0),
+              clampInt(incoming.aiPlayerModel.healLowHp[1], 0, 200, 0),
+            ],
+            battles: clampInt(incoming.aiPlayerModel.battles, 0, 100_000, 0),
+            updatedAt: clampInt(incoming.aiPlayerModel.updatedAt, 0, Date.now() + 86_400_000, Date.now()),
+          }
+        : undefined,
     pendingStarterOffer: null,
     hasClaimedInitialStarter: Boolean(incoming.hasClaimedInitialStarter),
     completedQuests,

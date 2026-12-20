@@ -258,7 +258,7 @@ export function TownBakeryPanel({
             <button
               type="button"
               onClick={() => onOpenCultivate(hasBakery ? 'iv' : 'nature', activeMon?.uid)}
-              className="text-[10.5px] font-black text-[#128a7e]"
+              className="text-[10.5px] font-black text-[color:var(--skin-accent-ink)]"
             >
               综合培养 →
             </button>
@@ -322,14 +322,14 @@ export function TownBakeryPanel({
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
                       <div
                         className={`h-full rounded-full transition-[width] ${
-                          val >= 31 ? 'bg-[#1fc3b3]' : val >= 25 ? 'bg-[#0284c7]' : 'bg-[#ff9421]'
+                          val >= 31 ? 'bg-[color:var(--skin-accent)]' : val >= 25 ? 'bg-[#0284c7]' : 'bg-[#ff9421]'
                         }`}
                         style={{ width: `${Math.round((val / 31) * 100)}%` }}
                       />
                     </div>
                     <span
                       className={`font-pixel-num w-6 shrink-0 text-right text-[11px] font-black ${
-                        val >= 31 ? 'text-[#128a7e]' : 'text-[var(--wf-ink)]'
+                        val >= 31 ? 'text-[color:var(--skin-accent-ink)]' : 'text-[var(--wf-ink)]'
                       }`}
                     >
                       {val}
@@ -414,7 +414,7 @@ export function TownBakeryPanel({
                   }}
                   className={`rounded-lg px-2 py-1 text-[10px] font-black transition ${
                     isCurrent
-                      ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                      ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
                       : isConfirming
                         ? 'wf-keep-white bg-[#ff9421] text-white'
                         : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)] disabled:opacity-45'

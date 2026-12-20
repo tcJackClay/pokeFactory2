@@ -251,7 +251,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-sm font-black text-[var(--wf-ink)]">冒险成就</span>
-            <span className="font-pixel-num text-[11px] font-black text-[#14998c]">
+            <span className="font-pixel-num text-[11px] font-black text-[color:var(--skin-accent-strong)]">
               {completedSet.size}/{totalCount} ({progressPct}%)
             </span>
           </div>
@@ -266,14 +266,14 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
               {claimingAll ? '领取中…' : `一键全领 (${claimableCount})`}
             </button>
           ) : (
-            <span className="wf-pill font-pixel-num px-2 py-0.5 text-[10px] font-black text-[#14998c]">
+            <span className="wf-pill font-pixel-num px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-strong)]">
               {progressPct}%
             </span>
           )}
         </div>
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-[#1fc3b3] to-[#f59e0b] transition-[width] duration-500"
+            className="h-full rounded-full bg-gradient-to-r from-[color:var(--skin-accent)] to-[#f59e0b] transition-[width] duration-500"
             style={{ width: `${progressPct}%` }}
           />
         </div>
@@ -383,7 +383,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                     className="flex min-w-0 flex-1 flex-col text-left"
                   >
                     <div className="flex min-w-0 items-center gap-1.5">
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#14998c]" />
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[color:var(--skin-accent-strong)]" />
                       <span className="truncate text-[12.5px] font-black text-[var(--wf-ink)]">
                         {quest.nameZh}
                       </span>
@@ -398,7 +398,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                         </span>
                       )}
                       {rewards.supplies > 0 && (
-                        <span className="font-pixel-num font-black text-[#14998c]">
+                        <span className="font-pixel-num font-black text-[color:var(--skin-accent-strong)]">
                           ◈+{rewards.supplies}
                         </span>
                       )}
@@ -431,7 +431,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
             return (
               <div
                 key={quest.id}
-                className="wf-panel !border-[#1fc3b3]/45 px-3 py-2 opacity-75"
+                className="wf-panel !border-[color:var(--skin-accent)]/45 px-3 py-2 opacity-75"
               >
                 <button
                   type="button"
@@ -440,14 +440,14 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                   className="flex w-full items-center justify-between gap-2 text-left"
                 >
                   <span className="flex min-w-0 items-center gap-1.5 text-[12px] font-black text-[var(--wf-ink)]">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#14998c]" />
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[color:var(--skin-accent-strong)]" />
                     <span className="truncate">{quest.nameZh}</span>
                   </span>
                   <div className="flex shrink-0 items-center gap-1.5">
                     <span className="rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[9px] font-black text-[var(--wf-ink-muted)]">
                       {CATEGORY_LABEL_ZH[quest.category] ?? quest.category}
                     </span>
-                    <span className="rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[10px] font-black text-[var(--wf-mint-dark)]">
+                    <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[var(--wf-mint-dark)]">
                       已领取
                     </span>
                   </div>
@@ -544,7 +544,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                     </span>
                   )}
                   {rewards.supplies > 0 && (
-                    <span className="font-pixel-num text-[11px] font-black text-[#14998c]">
+                    <span className="font-pixel-num text-[11px] font-black text-[color:var(--skin-accent-strong)]">
                       ◈+{rewards.supplies}
                     </span>
                   )}

@@ -70,7 +70,7 @@ interface WfSegmentProps<T extends string> {
 }
 
 const SEG_ACTIVE_CLASS: Record<NonNullable<WfSegmentOption<string>['activeTone']>, string> = {
-  cyan: 'wf-keep-white bg-gradient-to-b from-[#2fd8c7] to-[#15a69a] text-white shadow-xs',
+  cyan: 'wf-keep-white bg-gradient-to-b from-[color:var(--skin-btn-from)] to-[color:var(--skin-btn-to)] text-white shadow-xs',
   gold: 'wf-keep-white bg-gradient-to-b from-[#ffba38] to-[#ff8d1a] text-white shadow-xs',
   emerald: 'wf-keep-white bg-gradient-to-b from-[#4ade80] to-[#16a34a] text-white shadow-xs',
   rose: 'wf-keep-white bg-gradient-to-b from-[#fb7185] to-[#e11d48] text-white shadow-xs',
@@ -263,14 +263,14 @@ export interface NoticeBarProps {
 }
 
 const NOTICE_FLOATING_TONE: Record<NoticeTone, string> = {
-  success: '!border-[#1fc3b3] text-[#0f766e] dark:text-[#5eead4]',
+  success: '!border-[color:var(--skin-accent)] text-[#0f766e] dark:text-[color:var(--skin-accent-light)]',
   warning: '!border-[#f59e0b] text-[#b45309] dark:text-[#fde047]',
   error: '!border-[#fb7185] text-[#be123c] dark:text-[#fda4af]',
   info: '!border-[#38bdf8] text-[#0369a1] dark:text-[#7dd3fc]',
 };
 
 const NOTICE_INLINE_TONE: Record<NoticeTone, string> = {
-  success: 'bg-[#1fc3b3]/15 text-[#0f766e] dark:text-[#5eead4]',
+  success: 'bg-[color:var(--skin-accent)]/15 text-[#0f766e] dark:text-[color:var(--skin-accent-light)]',
   warning: 'bg-[#f59e0b]/15 text-[#b45309] dark:text-[#fde047]',
   error: 'bg-rose-500/15 text-[#be123c] dark:text-[#fda4af]',
   info: 'bg-sky-500/15 text-[#0369a1] dark:text-[#7dd3fc]',
@@ -457,7 +457,7 @@ export function WfSearchInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={ariaLabel ?? placeholder}
-        className={`h-9 w-full rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] pl-8 pr-9 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/40 ${inputClassName}`}
+        className={`h-9 w-full rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] pl-8 pr-9 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[color:var(--skin-accent)] focus-visible:ring-2 focus-visible:ring-[color:var(--skin-accent)]/40 ${inputClassName}`}
       />
       {value.length > 0 && (
         <button

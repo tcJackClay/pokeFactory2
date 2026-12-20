@@ -12,6 +12,8 @@ import {
   getWeatherZh,
 } from '@rogue/assets/client';
 import type {
+  AiBattleReport,
+  AiBattleTelemetry,
   BagHealItemId,
   BattleActiveMonView,
   BattleConfig,
@@ -40,6 +42,17 @@ import {
   getZMoveBasePower,
   isMoveAbilityDelayed,
 } from './ai.js';
+import { resolveEffectiveAiTier, type ResolvedAiTier } from './ai/config.js';
+import {
+  SyncSearchDecider,
+  type EnemyDecider,
+  type EnemyDecisionRequest,
+} from './ai/decider.js';
+import { BattleHabitObserver } from './ai/opponentModel.js';
+import { RevealedIntelTracker } from './ai/revealedIntel.js';
+import { buildScrubbedHypotheses } from './ai/scrub.js';
+import { pickBestForceSwitch } from './ai/turnSearch.js';
+import { attachRogueBattleHooks, serializeTeraMap } from './battleHooks.js';
 import { calculateCaptureAttempt } from './capture.js';
 import { applyExpGain, calculateDefeatExp } from './experience.js';
 import { applyPostTrainerNatureEvGain, calcMaxHp, expForLevel, getBaseEggSpeciesId, toShowdownSet } from './monFactory.js';
@@ -141,7 +154,7 @@ const HEAL_ITEMS: Record<
   'x-sp-atk': { nameZh: '特攻强化', amount: 0, statBoost: 'spa' },
   'x-speed': { nameZh: '速度强化', amount: 0, statBoost: 'spe' },
   'dire-hit': { nameZh: '要害攻击', amount: 0, critBoost: true },
-  'gimmick-charge': { nameZh: '星愿充能核', amount: 0, gimmickRechargeAll: true },
+  'gimmick-charge': { nameZh: '星愿充能核', amount: 0, fieldOnly: true },
 };
 
 const HELD_ITEM_ZH: Record<string, string> = {
@@ -433,6 +446,16 @@ export class RogueBattleSession {
   private activeIllusionSpecies = new Map<SimPokemon, string>();
   private lastTurnMoves: BattleTurnMoveEvent[] = [];
   private enemyFailedMoves = new WeakMap<SimPokemon, Map<string, { sig: string; turn: number }>>();
+  private resolvedAiTier: ResolvedAiTier;
+  private enemyDecider: EnemyDecider = new SyncSearchDecider();
+  private precomputedChoice: { turn: number; choice: string } | null = null;
+  private aiDecisionMsSamples: number[] = [];
+  private aiTimeoutCount = 0;
+  private aiFallbackCount = 0;
+  private playerUsedHealInBattle = false;
+  private enemyLastVoluntarySwitchTurn = -99;
+  private habitObserver = new BattleHabitObserver();
+  private playerIntelTracker: RevealedIntelTracker;
 
   constructor(playerParty: RogueMonInstance[], enemyParty: RogueMonInstance[], config: BattleConfig) {
     this.originalOrderUids = playerParty.map((m) => m.uid);
@@ -441,6 +464,19 @@ export class RogueBattleSession {
     this.config = config;
     const effectiveSeed = config.battleSeed || `${config.enemyName}:${this.enemyParty[0]?.uid ?? ''}`;
     this.battleRng = config.battleSeed ? createDeterministicRng(`battle:${effectiveSeed}`) : Math.random;
+    this.resolvedAiTier = resolveEffectiveAiTier({
+      battleRole: config.battleRole,
+      isTeamAdmin: config.isTeamAdmin,
+      difficulty: config.difficulty,
+      stage: config.stage,
+      profileId: config.aiProfileId,
+      config: config.aiConfig,
+    });
+    const seedRivalMemory =
+      this.resolvedAiTier.role === 'RIVAL' && this.resolvedAiTier.config.rivalCrossBattleMemory
+        ? config.initialPlayerIntel
+        : undefined;
+    this.playerIntelTracker = new RevealedIntelTracker('p1', seedRivalMemory);
 
     // Ensure living mons are placed at front so Showdown leads with healthy mons
     const alive = this.playerParty.filter((m) => m.currentHp > 0);
@@ -494,6 +530,18 @@ export class RogueBattleSession {
       const src = this.enemyParty[i];
       if (simMon && src) {
         this.p2SimToMon.set(simMon, src);
+      }
+    }
+    // Enable Mega Rayquaza (Dragon Ascent without Mega Stone) in gen9customgame where +tag:past is absent
+    for (const simMon of [...this.battle.p1.pokemon, ...this.battle.p2.pokemon]) {
+      if (
+        simMon &&
+        !simMon.canMegaEvo &&
+        simMon.baseSpecies.id === 'rayquaza' &&
+        simMon.baseMoves.includes('dragonascent' as never) &&
+        !simMon.getItem().zMove
+      ) {
+        simMon.canMegaEvo = 'Rayquaza-Mega';
       }
     }
     this.enemyAceSim = this.battle.p2.pokemon[this.battle.p2.pokemon.length - 1] ?? null;
@@ -578,268 +626,15 @@ export class RogueBattleSession {
       this.gimmickCharges = initCharges;
     }
 
-    // Install unified Showdown `runEvent` + `fieldEvent` interceptors for:
-    // 1. Authentic Gen 9 Terastallization STAB & SwitchIn persistence
-    // 2. Authentic GBA in-run Battle Charms & Curses (Crit +1/stack, Torment on SwitchIn,
-    //    Adaptability via ModifySTAB, Serene Grace, Flinch via ModifyMove secondaries,
-    //    Priority, Move-only Endure, Pressure via DeductPP source, Unaware via ModifyBoost)
-    {
-      const origRunEvent = this.battle.runEvent.bind(this.battle);
-      const teraMapRef = this.teraMap;
-      const teraEnabled = this.enabledBattleGimmicks.includes('tera');
-      const charms = this.config.activeCharms ?? [];
-      const curses = this.config.activeCurses ?? [];
-      const countOf = (arr: string[], id: string) => arr.filter((x) => x === id).length;
-
-      const p1Crit = countOf(charms, 'charm_crit');
-      const p2Crit = countOf(curses, 'curse_crit');
-      const p1Torment = charms.includes('charm_torment');
-      const p2Torment = curses.includes('curse_torment');
-      const p1Adapt = countOf(charms, 'charm_adaptability');
-      const p2Adapt = countOf(curses, 'curse_adaptability');
-      const p1Grace = countOf(charms, 'charm_grace');
-      const p2Grace = countOf(curses, 'curse_grace');
-      const p1Flinch = countOf(charms, 'charm_flinch');
-      const p2Flinch = countOf(curses, 'curse_flinch');
-      const p1Priority = countOf(charms, 'charm_priority');
-      const p2Priority = countOf(curses, 'curse_priority');
-      const p1Endure = countOf(charms, 'charm_endure');
-      const p2Endure = countOf(curses, 'curse_endure');
-      const p1Pressure = countOf(charms, 'charm_pressure');
-      const p2Pressure = countOf(curses, 'curse_pressure');
-      const p1Unaware = charms.includes('charm_unaware');
-      const p2Unaware = curses.includes('curse_unaware');
-      const pressureChargedMoves = new WeakSet<object>();
-      const sideOf = (mon: unknown): 'p1' | 'p2' | null => {
-        const id = (mon as SimPokemon | undefined)?.side?.id;
-        return id === 'p1' || id === 'p2' ? id : null;
-      };
-
-      // Hook fieldEvent('SwitchIn') so Torment Charm/Curse & fallback Tera fire immediately on every mid-battle switch-in (D22)
-      const battleAny = this.battle as unknown as {
-        fieldEvent?: (eventid: string, targets?: SimPokemon[]) => void;
-      };
-      if (typeof battleAny.fieldEvent === 'function') {
-        const origFieldEvent = battleAny.fieldEvent.bind(this.battle);
-        battleAny.fieldEvent = (eventid: string, targets?: SimPokemon[]) => {
-          origFieldEvent(eventid, targets);
-          if (eventid === 'SwitchIn') {
-            const list = Array.isArray(targets) && targets.length > 0
-              ? targets
-              : [...this.battle.p1.active, ...this.battle.p2.active].filter((p): p is SimPokemon => Boolean(p && !p.fainted));
-            for (const simTarget of list) {
-              if (!simTarget || simTarget.fainted) continue;
-              if (teraEnabled && !(simTarget as unknown as { terastallized?: string }).terastallized) {
-                const info = teraMapRef.get(simTarget);
-                if (info) simTarget.setType(info.teraType, true);
-              }
-              const tSide = sideOf(simTarget);
-              if (tSide === 'p2' && p1Torment && !simTarget.volatiles?.torment) {
-                simTarget.addVolatile('torment' as never);
-              } else if (tSide === 'p1' && p2Torment && !simTarget.volatiles?.torment) {
-                simTarget.addVolatile('torment' as never);
-              }
-            }
-          }
-        };
-      }
-
-      this.battle.runEvent = ((
-        eventid: string,
-        target?: unknown,
-        source?: unknown,
-        sourceEffect?: { type?: string; category?: string; id?: string; effectType?: string } | null,
-        relayVar?: unknown,
-        onEffect?: unknown,
-        fastExit?: unknown
-      ) => {
-        const res = origRunEvent(
-          eventid,
-          target as never,
-          source as never,
-          sourceEffect as never,
-          relayVar as never,
-          onEffect as never,
-          fastExit as never
-        );
-
-        // 1. Authentic GBA Crit Chance Charm/Curse (+1 stage per stack, NEVER +2 focusenergy!)
-        if (eventid === 'ModifyCritRatio' && typeof res === 'number' && target) {
-          const atkSide = sideOf(target);
-          if (atkSide === 'p1' && p1Crit > 0) return res + p1Crit;
-          if (atkSide === 'p2' && p2Crit > 0) return res + p2Crit;
-        }
-
-        // 2. Serene Grace + Flinch Charm/Curse (ModifyMove injects flinch secondary even on moves without native secondaries!) (D3)
-        if (eventid === 'ModifyMove' && target && relayVar && typeof relayVar === 'object') {
-          const simAtk = target as SimPokemon;
-          const mv = relayVar as {
-            type?: string;
-            category?: string;
-            forceSTAB?: boolean;
-            secondary?: { chance?: number; volatileStatus?: string } | null;
-            secondaries?: Array<{ chance?: number; volatileStatus?: string }> | null;
-          };
-          if (teraEnabled && !(simAtk as unknown as { terastallized?: string }).terastallized) {
-            const info = teraMapRef.get(simAtk);
-            if (info && mv.type && mv.category !== 'Status') {
-              if (mv.type === info.teraType || info.originalTypes.includes(mv.type)) {
-                mv.forceSTAB = true;
-              }
-            }
-          }
-          const atkSide = sideOf(simAtk);
-          const graceStacks = atkSide === 'p1' ? p1Grace : atkSide === 'p2' ? p2Grace : 0;
-          if (graceStacks > 0) {
-            const mult = 1 + graceStacks * (atkSide === 'p1' ? 0.75 : 0.5);
-            if (mv.secondary && typeof mv.secondary.chance === 'number') {
-              mv.secondary.chance = Math.min(100, Math.round(mv.secondary.chance * mult));
-            }
-            if (Array.isArray(mv.secondaries)) {
-              for (const sec of mv.secondaries) {
-                if (sec && typeof sec.chance === 'number') {
-                  sec.chance = Math.min(100, Math.round(sec.chance * mult));
-                }
-              }
-            }
-          }
-          const flinchStacks = atkSide === 'p1' ? p1Flinch : atkSide === 'p2' ? p2Flinch : 0;
-          if (flinchStacks > 0 && mv.category !== 'Status') {
-            const chance = Math.min(90, flinchStacks * (atkSide === 'p1' ? 15 : 10));
-            const alreadyHasFlinch =
-              mv.secondary?.volatileStatus === 'flinch' ||
-              (Array.isArray(mv.secondaries) && mv.secondaries.some((s) => s?.volatileStatus === 'flinch'));
-            if (!alreadyHasFlinch) {
-              if (!Array.isArray(mv.secondaries)) {
-                mv.secondaries = mv.secondary ? [mv.secondary] : [];
-              }
-              mv.secondaries.push({ chance, volatileStatus: 'flinch' });
-            }
-          }
-        }
-
-        // 3. Adaptability Charm/Curse & Fallback Tera STAB via authentic @pkmn/sim ModifySTAB hook! (D3)
-        if (eventid === 'ModifySTAB' && typeof res === 'number' && target) {
-          const simAtk = target as SimPokemon;
-          let stab = res;
-          const mvType = (sourceEffect as { type?: string } | null)?.type;
-          if (teraEnabled && !(simAtk as unknown as { terastallized?: string }).terastallized) {
-            const info = teraMapRef.get(simAtk);
-            if (info && mvType) {
-              if (mvType === info.teraType && info.originalTypes.includes(info.teraType)) {
-                stab = Math.max(stab, 2.0);
-              } else if (mvType === info.teraType || info.originalTypes.includes(mvType)) {
-                stab = Math.max(stab, 1.5);
-              }
-            }
-          }
-          const atkSide = sideOf(simAtk);
-          const adaptStacks = atkSide === 'p1' ? p1Adapt : atkSide === 'p2' ? p2Adapt : 0;
-          if (adaptStacks > 0 && stab > 1) {
-            stab = Math.min(3.0, stab + adaptStacks * 0.5);
-          }
-          return stab;
-        }
-
-        // 4. Priority Charm (15%/stack) / Priority Curse (10%/stack) — Quick Claw fractional priority
-        if (eventid === 'FractionalPriority' && typeof res === 'number' && target) {
-          const atkSide = sideOf(target);
-          const prioStacks = atkSide === 'p1' ? p1Priority : atkSide === 'p2' ? p2Priority : 0;
-          if (prioStacks > 0) {
-            const prob = Math.min(0.9, prioStacks * (atkSide === 'p1' ? 0.15 : 0.1));
-            if (this.battleRng() < prob) {
-              return res + 0.1;
-            }
-          }
-        }
-
-        // 5. Endure Charm (40%/stack, cap 90%) / Endure Curse (20% flat) — direct damaging Moves ONLY (never Burn/Hazard/Weather/Recoil!) (D15)
-        if (
-          eventid === 'Damage' &&
-          typeof res === 'number' &&
-          target &&
-          sourceEffect?.effectType === 'Move' &&
-          sourceEffect?.category !== 'Status'
-        ) {
-          const simDef = target as SimPokemon;
-          if (simDef.hp > 1 && res >= simDef.hp) {
-            const defSide = sideOf(simDef);
-            const endStacks = defSide === 'p1' ? p1Endure : defSide === 'p2' ? p2Endure : 0;
-            if (endStacks > 0) {
-              const prob = defSide === 'p1' ? Math.min(0.9, endStacks * 0.4) : 0.2;
-              if (this.battleRng() < prob) {
-                const defZh = getSpeciesZh(simDef.species.id, simDef.name);
-                this.appendLog(
-                  defSide === 'p1'
-                    ? `【挺住护符】我方 ${defZh} 咬牙挺住了致命一击！`
-                    : `【挺住诅咒】敌方 ${defZh} 挺住了致命一击！`,
-                  'status'
-                );
-                return simDef.hp - 1;
-              }
-            }
-          }
-        }
-
-        // 6. Pressure Charm (+1 PP cost on enemy) / Pressure Curse (+1 PP cost on player) — source is attacker! (D3)
-        if (eventid === 'DeductPP' && source) {
-          const atkSide = sideOf(source);
-          const extra = atkSide === 'p2' ? p1Pressure : atkSide === 'p1' ? p2Pressure : 0;
-          if (extra > 0) {
-            const baseExtra = typeof res === 'number' ? res : 0;
-            if (sourceEffect && typeof sourceEffect === 'object') {
-              if (!pressureChargedMoves.has(sourceEffect)) {
-                pressureChargedMoves.add(sourceEffect);
-                return baseExtra + extra;
-              }
-            } else {
-              return baseExtra + extra;
-            }
-          }
-        }
-
-        // 7. Unaware Charm / Unaware Curse via authentic ModifyBoost hook (mirrors @pkmn/sim unaware ability!) (D3)
-        if (eventid === 'ModifyBoost' && res && typeof res === 'object' && target) {
-          const boostMon = target as SimPokemon;
-          const boostSide = sideOf(boostMon);
-          const activeAtk = this.battle.activePokemon;
-          const activeDef = this.battle.activeTarget;
-          const boosts = { ...(res as Record<string, number>) };
-          if (p1Unaware && boostSide === 'p2') {
-            if (activeAtk && sideOf(activeAtk) === 'p1' && activeDef === boostMon) {
-              boosts.def = 0;
-              boosts.spd = 0;
-              boosts.evasion = 0;
-              return boosts;
-            }
-            if (activeAtk === boostMon && activeDef && sideOf(activeDef) === 'p1') {
-              boosts.atk = 0;
-              boosts.def = 0;
-              boosts.spa = 0;
-              boosts.accuracy = 0;
-              return boosts;
-            }
-          }
-          if (p2Unaware && boostSide === 'p1') {
-            if (activeAtk && sideOf(activeAtk) === 'p2' && activeDef === boostMon) {
-              boosts.def = 0;
-              boosts.spd = 0;
-              boosts.evasion = 0;
-              return boosts;
-            }
-            if (activeAtk === boostMon && activeDef && sideOf(activeDef) === 'p2') {
-              boosts.atk = 0;
-              boosts.def = 0;
-              boosts.spa = 0;
-              boosts.accuracy = 0;
-              return boosts;
-            }
-          }
-        }
-
-        return res;
-      }) as typeof this.battle.runEvent;
-    }
+    // Install unified Showdown `runEvent` + `fieldEvent` interceptors (shared with sandbox/search clones)
+    attachRogueBattleHooks(this.battle, {
+      activeCharms: this.config.activeCharms,
+      activeCurses: this.config.activeCurses,
+      teraEnabled: this.enabledBattleGimmicks.includes('tera'),
+      teraMap: this.teraMap,
+      rng: () => this.battleRng(),
+      onLog: (text, kind) => this.appendLog(text, kind),
+    });
 
     // Refresh Showdown's initial move request after injecting persisted PP/HP/fainted state
     // so a Pokémon entering battle with 0 PP immediately receives Struggle instead of deadlocking!
@@ -906,7 +701,138 @@ export class RogueBattleSession {
     this.parseShowdownLogLines(this.battle.log.slice(postInitialEnvLogIdx), true);
     this.lastParsedLogIndex = this.battle.log.length;
     // A team carried over after a mutual KO can lose during team preview, before any turn.
-    if (this.battle.ended) this.syncAndCheckEnemyDefeats();
+    if (this.battle.ended) {
+      this.syncAndCheckEnemyDefeats();
+    } else {
+      this.prepareTurnDecision();
+    }
+  }
+
+  public needsAsyncAi(): boolean {
+    return this.resolvedAiTier.params.engine === 'search';
+  }
+
+  public setEnemyDecider(decider: EnemyDecider): void {
+    this.enemyDecider.dispose();
+    this.enemyDecider = decider;
+    this.precomputedChoice = null;
+    this.prepareTurnDecision();
+  }
+
+  public dispose(): void {
+    this.enemyDecider.dispose();
+  }
+
+  protected buildEnemyDecisionRequest(): EnemyDecisionRequest | null {
+    if (this.outcome !== 'ONGOING' || this.battle.ended) return null;
+    const req2 = this.battle.p2.activeRequest as
+      | { wait?: boolean; forceSwitch?: boolean[]; active?: unknown[] }
+      | undefined;
+    if (!req2 || req2.wait || req2.forceSwitch || !req2.active) return null;
+    let battleSnapStr = '';
+    try {
+      battleSnapStr = JSON.stringify(this.battle.toJSON());
+    } catch {
+      return null;
+    }
+    const aceIndex = this.enemyAceSim
+      ? Math.max(0, this.battle.p2.pokemon.indexOf(this.enemyAceSim))
+      : this.battle.p2.pokemon.length - 1;
+    const revealedByFoeIdx = this.playerIntelTracker.buildByPokemonIndex(
+      this.battle,
+      this.config.stage ?? 0,
+      (mon, idx) => this.p1SimToMon.get(mon)?.uid ?? `p1:${idx}`
+    );
+    const hypCount = this.resolvedAiTier.tierId === 'T3' ? 2 : this.resolvedAiTier.tierId === 'T2' ? 2 : 1;
+    let hypotheses: EnemyDecisionRequest['hypotheses'];
+    try {
+      const built = buildScrubbedHypotheses({
+        battle: this.battle,
+        aiSideId: 'p2',
+        revealedByFoeIdx,
+        difficulty: this.config.difficulty ?? 'AVERAGE',
+        setInference: this.resolvedAiTier.config.setInference,
+        hypothesisCount: hypCount,
+      });
+      hypotheses = built.hypotheses;
+      if (hypotheses.length > 0) {
+        battleSnapStr = hypotheses[0].battleSnapStr;
+      }
+    } catch {
+      hypotheses = undefined;
+    }
+    return {
+      turn: this.battle.turn,
+      battleSnapStr,
+      hypotheses,
+      kind: this.config.kind,
+      battleRole: this.resolvedAiTier.role,
+      tierId: this.resolvedAiTier.tierId,
+      tierParams: this.resolvedAiTier.params,
+      config: this.resolvedAiTier.config,
+      sideId: 'p2',
+      stage: this.config.stage ?? 0,
+      difficulty: this.config.difficulty ?? 'AVERAGE',
+      isKeyTrainer: this.config.kind === 'BOSS' || Boolean(this.config.isKeyBattle),
+      enabledGimmicks: this.getEnemyAllowedGimmicks(),
+      dynamaxAvailable:
+        !this.enemyDynamaxUsed && this.getEnemyAllowedGimmicks().includes('dynamax'),
+      turnsSinceLastSwitch: this.battle.turn - this.enemyLastVoluntarySwitchTurn,
+      aceIndex,
+      failedMoveIdsBySlot: this.getFailedMoveIdsByEnemySlot().map((s) => Array.from(s)),
+      hookConfig: this.getSerializableHookConfig(),
+      seedStr: `${this.config.battleSeed || this.config.enemyName}:ai`,
+      habitModel: this.config.playerHabitPrior,
+      playerUsedHeal: this.playerUsedHealInBattle,
+    };
+  }
+
+  public prepareTurnDecision(): void {
+    if (!this.needsAsyncAi()) return;
+    const req = this.buildEnemyDecisionRequest();
+    if (!req) return;
+    this.enemyDecider.prepareTurn(req);
+  }
+
+  public getAiTelemetry(): AiBattleTelemetry | undefined {
+    if (this.resolvedAiTier.role === 'OTHER') return undefined;
+    const samples = this.aiDecisionMsSamples;
+    const avg = samples.length > 0 ? samples.reduce((s, v) => s + v, 0) / samples.length : 0;
+    const sorted = [...samples].sort((a, b) => a - b);
+    const p95 = sorted.length > 0 ? sorted[Math.min(sorted.length - 1, Math.floor(0.95 * sorted.length))] : 0;
+    const playerRemaining = this.battle.p1.pokemon.filter((p) => !p.fainted).length;
+    const outcome = this.outcome === 'ONGOING' ? 'LOSE' : this.outcome;
+    return {
+      aiConfigVersion: this.resolvedAiTier.config.version,
+      battleRole: this.resolvedAiTier.role,
+      difficulty: this.config.difficulty ?? 'AVERAGE',
+      tier: this.resolvedAiTier.tierId,
+      outcome,
+      turns: this.battle.turn,
+      playerRemaining,
+      avgDecisionMs: Math.round(avg * 10) / 10,
+      p95DecisionMs: Math.round(p95 * 10) / 10,
+      timeoutCount: this.aiTimeoutCount,
+      fallbackCount: this.aiFallbackCount,
+    };
+  }
+
+  public getAiBattleReport(): AiBattleReport | undefined {
+    const telemetry = this.getAiTelemetry();
+    const habitDelta =
+      this.resolvedAiTier.role !== 'OTHER' && this.habitObserver.hasObservations()
+        ? this.habitObserver.getDelta()
+        : undefined;
+    const rivalIntelDelta =
+      this.resolvedAiTier.role === 'RIVAL' && this.resolvedAiTier.config.rivalCrossBattleMemory
+        ? this.playerIntelTracker.exportDelta(this.config.stage ?? 0)
+        : undefined;
+    if (!telemetry && !habitDelta && !rivalIntelDelta) return undefined;
+    return {
+      ...(telemetry ? { telemetry } : {}),
+      ...(habitDelta ? { habitDelta } : {}),
+      ...(rivalIntelDelta ? { rivalIntelDelta } : {}),
+    };
   }
 
   private isPlayerGimmickCharged(gimmick: BattleGimmickId): boolean {
@@ -927,6 +853,15 @@ export class RogueBattleSession {
 
   private canSimDynamax(side: 'p1' | 'p2', simMon?: SimPokemon): boolean {
     if (!simMon || simMon.fainted) return false;
+    const spAny = simMon.species as unknown as { cannotDynamax?: boolean };
+    if (
+      spAny.cannotDynamax ||
+      simMon.baseSpecies.id === 'zacian' ||
+      simMon.baseSpecies.id === 'zamazenta' ||
+      simMon.baseSpecies.id === 'eternatus'
+    ) {
+      return false;
+    }
     const pool = side === 'p1' ? this.enabledBattleGimmicks : this.enemyEnabledBattleGimmicks;
     if (!pool.includes('dynamax')) return false;
     if (side === 'p1' && (this.playerDynamaxUsed || this.playerUsedGimmickSims.has(simMon))) return false;
@@ -1202,6 +1137,14 @@ export class RogueBattleSession {
       if (i === skipMoveHitLineIdx) continue;
       const line = rawLines[i];
       if (!line.startsWith('|')) continue;
+      this.playerIntelTracker.observeRawLogLine(line, (ident) => {
+        const sim = this.resolveSimPokemonByIdent(ident);
+        if (!sim || sim.side.id !== 'p1') return null;
+        const idx = this.battle.p1.pokemon.indexOf(sim);
+        const uid = this.p1SimToMon.get(sim)?.uid ?? `p1:${idx >= 0 ? idx : 0}`;
+        const ill = (sim as unknown as { illusion?: SimPokemon | null }).illusion;
+        return { uid, speciesId: ill ? ill.species.id : sim.species.id };
+      });
       const parts = line.split('|');
       const cmd = parts[1];
       const extraTags = parts.slice(2);
@@ -2425,12 +2368,23 @@ export class RogueBattleSession {
         const hasFm = Boolean(
           (this.battle.p1 as unknown as { slotConditions?: Array<Record<string, unknown>> }).slotConditions?.[idx]?.futuremove
         );
-        return `${p.species.id}:${p.status || ''}:${p.item || ''}:${hasFm ? 1 : 0}`;
+        const tera = String((p as unknown as { terastallized?: string }).terastallized || '');
+        const ab = String(p.ability || '');
+        return `${p.species.id}:${p.status || ''}:${p.item || ''}:${tera}:${ab}:${hasFm ? 1 : 0}`;
       })
       .join('|');
     const w = String(this.battle.field?.weather || '');
     const t = String(this.battle.field?.terrain || '');
     return `${p1Sig}@${w}/${t}`;
+  }
+
+  public getSerializableHookConfig() {
+    return {
+      activeCharms: this.config.activeCharms,
+      activeCurses: this.config.activeCurses,
+      teraEnabled: this.enabledBattleGimmicks.includes('tera'),
+      teraBySideIndex: serializeTeraMap(this.battle, this.teraMap),
+    };
   }
 
   private getFailedMoveIdsByEnemySlot(): Array<Set<string>> {
@@ -2465,6 +2419,7 @@ export class RogueBattleSession {
       aceSim: this.enemyAceSim,
       failedMoveIdsBySlot: this.getFailedMoveIdsByEnemySlot(),
       rng: this.battleRng,
+      hookConfig: this.getSerializableHookConfig(),
     });
     const enemyTokens = enemyChoiceStr.split(',').map((s) => s.trim());
     const p2ActiveReq = (
@@ -2664,6 +2619,9 @@ export class RogueBattleSession {
 
     this.parseNewShowdownLogs();
     this.syncAndCheckEnemyDefeats();
+    if (this.outcome === 'ONGOING' && !this.battle.ended) {
+      this.prepareTurnDecision();
+    }
   }
 
   private getCurrentControlSlot(): number {
@@ -2717,15 +2675,40 @@ export class RogueBattleSession {
     } else {
       // Plan A: enemies only use Battle Gimmicks when enabled (or Victory Lap 5+ milestone via enemyEnabledGimmicks)
       const enemyAllowedGimmicks = this.getEnemyAllowedGimmicks();
-      let p2Choice = chooseEnemyAction(this.battle, this.config.kind, {
-        difficulty: this.config.difficulty,
-        stage: this.config.stage,
-        isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
-        enabledGimmicks: enemyAllowedGimmicks,
-        aceSim: this.enemyAceSim,
-        failedMoveIdsBySlot: this.getFailedMoveIdsByEnemySlot(),
-        rng: this.battleRng,
-      });
+      const computeLegacyP2 = () =>
+        chooseEnemyAction(this.battle, this.config.kind, {
+          difficulty: this.config.difficulty,
+          stage: this.config.stage,
+          isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
+          enabledGimmicks: enemyAllowedGimmicks,
+          aceSim: this.enemyAceSim,
+          failedMoveIdsBySlot: this.getFailedMoveIdsByEnemySlot(),
+          rng: this.battleRng,
+          hookConfig: this.getSerializableHookConfig(),
+        });
+
+      let p2Choice: string;
+      if (this.precomputedChoice && this.precomputedChoice.turn === this.battle.turn) {
+        p2Choice = this.precomputedChoice.choice;
+        this.precomputedChoice = null;
+      } else if (this.needsAsyncAi()) {
+        const decReq = this.buildEnemyDecisionRequest();
+        if (decReq) {
+          const decRes = this.enemyDecider.resolveDecisionSync(decReq, computeLegacyP2);
+          this.aiDecisionMsSamples.push(decRes.ms);
+          if (decRes.timedOut) this.aiTimeoutCount += 1;
+          if (decRes.fallback) this.aiFallbackCount += 1;
+          p2Choice = decRes.choice;
+        } else {
+          p2Choice = computeLegacyP2();
+        }
+      } else {
+        p2Choice = computeLegacyP2();
+      }
+      // Track voluntary enemy switch turns for search anti-oscillation tempo
+      if (/\bswitch\s+\d+/i.test(p2Choice)) {
+        this.enemyLastVoluntarySwitchTurn = this.battle.turn;
+      }
       // Gen 9 Dynamax adapter: activate enemy Dynamax volatile cleanly before makeChoices
       if (/\bdynamax\b/i.test(p2Choice)) {
         const tokens = p2Choice.split(',').map((t) => t.trim());
@@ -2764,13 +2747,15 @@ export class RogueBattleSession {
       const r1 = this.battle.p1.activeRequest as { wait?: boolean } | undefined;
       const r2 = this.battle.p2.activeRequest as { forceSwitch?: boolean[] } | undefined;
       if (r1?.wait && r2?.forceSwitch) {
-        const p2Switch = chooseEnemyAction(this.battle, this.config.kind, {
-          difficulty: this.config.difficulty,
-          stage: this.config.stage,
-          isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
-          aceSim: this.enemyAceSim,
-          rng: this.battleRng,
-        });
+        const p2Switch = this.needsAsyncAi()
+          ? pickBestForceSwitch(this.battle, 'p2')
+          : chooseEnemyAction(this.battle, this.config.kind, {
+              difficulty: this.config.difficulty,
+              stage: this.config.stage,
+              isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
+              aceSim: this.enemyAceSim,
+              rng: this.battleRng,
+            });
         try {
           this.battle.makeChoices('', p2Switch);
         } catch {
@@ -2788,12 +2773,84 @@ export class RogueBattleSession {
 
     this.parseNewShowdownLogs();
     this.syncAndCheckEnemyDefeats();
+    if (this.outcome === 'ONGOING' && !this.battle.ended) {
+      this.prepareTurnDecision();
+    }
+  }
+
+  public async submitActionAsync(action: BattlePlayerAction): Promise<BattleSnapshot> {
+    if (this.outcome !== 'ONGOING') {
+      return this.getSnapshot();
+    }
+    if (action.type === 'heal') {
+      this.playerUsedHealInBattle = true;
+    }
+
+    const isSimultaneousMoveOrSwitch = action.type === 'move' || action.type === 'switch';
+    const req1 = this.battle.p1.activeRequest as { forceSwitch?: boolean[] } | undefined;
+    const isForceSwitch = Boolean(req1?.forceSwitch);
+
+    let willFinalizeTurn = false;
+    if (isSimultaneousMoveOrSwitch && !isForceSwitch) {
+      if (!this.doubles) {
+        willFinalizeTurn = true;
+      } else {
+        const livingActives = this.battle.p1.active.filter((p) => p && !p.fainted).length;
+        const alreadyQueued = this.pendingDoublesChoices.filter((c) => c !== undefined).length;
+        willFinalizeTurn = alreadyQueued + 1 >= Math.max(1, livingActives);
+      }
+    }
+
+    if (willFinalizeTurn && this.needsAsyncAi()) {
+      const decReq = this.buildEnemyDecisionRequest();
+      if (decReq) {
+        const enemyAllowedGimmicks = this.getEnemyAllowedGimmicks();
+        const fallbackFn = () =>
+          chooseEnemyAction(this.battle, this.config.kind, {
+            difficulty: this.config.difficulty,
+            stage: this.config.stage,
+            isKeyTrainer: this.config.kind === 'BOSS' || this.config.isKeyBattle,
+            enabledGimmicks: enemyAllowedGimmicks,
+            aceSim: this.enemyAceSim,
+            failedMoveIdsBySlot: this.getFailedMoveIdsByEnemySlot(),
+            rng: this.battleRng,
+            hookConfig: this.getSerializableHookConfig(),
+          });
+        const decRes = await this.enemyDecider.resolveDecision(decReq, fallbackFn);
+        this.aiDecisionMsSamples.push(decRes.ms);
+        if (decRes.timedOut) this.aiTimeoutCount += 1;
+        if (decRes.fallback) this.aiFallbackCount += 1;
+        this.precomputedChoice = { turn: this.battle.turn, choice: decRes.choice };
+      }
+    }
+
+    return this.submitAction(action);
   }
 
   public submitAction(action: BattlePlayerAction): BattleSnapshot {
     this.lastBallRejected = false;
     if (this.outcome !== 'ONGOING') {
       return this.getSnapshot();
+    }
+    if (this.resolvedAiTier.role !== 'OTHER' && action.type !== 'undo' && action.type !== 'run') {
+      const slot = this.getCurrentControlSlot();
+      const activePlayer = this.battle.p1.active[slot];
+      const enemyActives = this.battle.p2.active.filter((p): p is SimPokemon => Boolean(p && !p.fainted));
+      const req1 = this.battle.p1.activeRequest as { forceSwitch?: boolean[]; active?: Array<{ moves?: Array<{ id: string }> } | null> } | undefined;
+      if (!req1?.forceSwitch) {
+        const moveId =
+          action.type === 'move' ? req1?.active?.[slot]?.moves?.[action.moveSlot - 1]?.id : undefined;
+        this.habitObserver.observePlayerAction({
+          actionType: action.type,
+          moveId,
+          playerActive: activePlayer,
+          enemyActives,
+          battle: this.battle,
+        });
+      }
+    }
+    if (action.type === 'heal') {
+      this.playerUsedHealInBattle = true;
     }
 
     if (action.type === 'undo') {
@@ -3100,7 +3157,11 @@ export class RogueBattleSession {
       } | undefined)?.active?.[slotIdx];
       const activeSim = this.battle.p1.active[slotIdx];
       if (!activeReq || !activeSim || activeSim.fainted) return '';
-      if (this.playerUsedGimmickSims.has(activeSim)) return '';
+      const allowUltraNecrozmaZ =
+        gimmick === 'zmove' &&
+        activeSim.species.id === 'necrozmaultra' &&
+        activeSim.item === 'ultranecroziumz';
+      if (this.playerUsedGimmickSims.has(activeSim) && !allowUltraNecrozmaZ) return '';
 
       // Allow Ultra Burst when EITHER 'mega' OR 'zmove' is enabled and charged! (D19)
       const ultraCharged =
@@ -3648,7 +3709,12 @@ export class RogueBattleSession {
           (rawMoves.length === (playerActiveSim?.moveSlots.length ?? 0)
             ? playerActiveSim?.moveSlots[idx]
             : undefined);
-      const category = dexMove.exists ? dexMove.category : 'Physical';
+      let category =
+        isDynamaxed && effectiveMoveId !== 'maxguard' && baseDexMove.exists
+          ? baseDexMove.category
+          : dexMove.exists
+            ? dexMove.category
+            : 'Physical';
       let moveType: string = dexMove.exists ? dexMove.type : 'Normal';
       // Compute REAL Gen 8 Max Move base power (90-150 BP, never @pkmn/dex's placeholder 10!) (D20)
       let displayBasePower =
@@ -3717,6 +3783,20 @@ export class RogueBattleSession {
             displayBasePower = 100;
           } else {
             moveType = playerActiveSim.terastallized;
+          }
+          const getStatFn = (
+            playerActiveSim as unknown as { getStat?: (s: string, u?: boolean, m?: boolean) => number }
+          ).getStat;
+          const atkStat =
+            typeof getStatFn === 'function'
+              ? getStatFn.call(playerActiveSim, 'atk', false, true)
+              : (playerActiveSim.storedStats?.atk ?? 0);
+          const spaStat =
+            typeof getStatFn === 'function'
+              ? getStatFn.call(playerActiveSim, 'spa', false, true)
+              : (playerActiveSim.storedStats?.spa ?? 0);
+          if (atkStat > spaStat) {
+            category = 'Physical';
           }
         }
       }
@@ -3815,24 +3895,82 @@ export class RogueBattleSession {
       };
     });
 
-    const zMoveNames = activeSlotReq?.canZMove?.map((z) =>
-      z ? getMoveZh(z.move.toLowerCase().replace(/[^a-z0-9]/g, ''), z.move) : null
-    );
+    const STAT_LABEL_ZH: Record<string, string> = {
+      atk: '攻击',
+      def: '防御',
+      spa: '特攻',
+      spd: '特防',
+      spe: '速度',
+      accuracy: '命中率',
+      evasion: '闪避率',
+    };
+    const Z_STATUS_EFFECT_ZH: Record<string, string> = {
+      clearnegativeboost: '消除自身所有能力下降',
+      crit2: '击中要害率提升 2 级',
+      heal: '回复全部体力',
+      healreplacement: '下只上场同伴回复全部体力',
+      curse: '幽灵系回满体力，其他属性攻击+1',
+      redirect: '吸引对手攻击',
+    };
+    const formatZMoveName = (zId: string, rawName: string, baseMv: ReturnType<typeof Dex.moves.get> | null): string => {
+      if (zId.startsWith('z') && baseMv?.exists && baseMv.category === 'Status') {
+        return `Z-${getMoveZh(baseMv.id, baseMv.name)}`;
+      }
+      return getMoveZh(zId, rawName);
+    };
+    const formatZMoveDesc = (
+      zId: string,
+      zDex: ReturnType<typeof Dex.moves.get>,
+      baseMv: ReturnType<typeof Dex.moves.get> | null,
+      zType: string
+    ): string => {
+      if (baseMv?.exists && baseMv.category === 'Status') {
+        const zInfo = (baseMv as unknown as { zMove?: { boost?: Record<string, number>; effect?: string } }).zMove;
+        const parts: string[] = [];
+        if (zInfo?.boost) {
+          const boostStr = Object.entries(zInfo.boost)
+            .map(([k, v]) => `${STAT_LABEL_ZH[k] ?? k}+${v}`)
+            .join('、');
+          if (boostStr) parts.push(`自身${boostStr}`);
+        }
+        if (zInfo?.effect) {
+          parts.push(Z_STATUS_EFFECT_ZH[zInfo.effect] ?? zInfo.effect);
+        }
+        const baseDesc = getMoveDescZh(baseMv.id, baseMv.shortDesc || '');
+        const zPrefix = parts.length > 0 ? `Z 强化：${parts.join('，')}。` : 'Z 变化强化效果。';
+        return baseDesc ? `${zPrefix}${baseDesc}` : zPrefix;
+      }
+      const dictDesc = getMoveDescZh(zId, '');
+      if (dictDesc) return dictDesc;
+      if (zDex.exists && zDex.shortDesc && !/Power is equal to the base move's Z-Power/i.test(zDex.shortDesc)) {
+        return zDex.shortDesc;
+      }
+      return `全力释放的${getTypeZh(zType)}属性 Z 招式，必中且可穿透守住造成 25% 伤害。`;
+    };
+    const zMoveNames = activeSlotReq?.canZMove?.map((z, idx) => {
+      if (!z) return null;
+      const zId = z.move.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const baseMv = rawMoves[idx] ? Dex.moves.get(rawMoves[idx].id) : null;
+      return formatZMoveName(zId, z.move, baseMv);
+    });
     const zMovesMeta: Array<BattleTransformedMoveMeta | null> | undefined = activeSlotReq?.canZMove?.map((z, idx) => {
       if (!z) return null;
       const zId = z.move.toLowerCase().replace(/[^a-z0-9]/g, '');
       const zDex = Dex.moves.get(zId);
       const baseMv = rawMoves[idx] ? Dex.moves.get(rawMoves[idx].id) : null;
-      const bp = baseMv ? getZMoveBasePower(baseMv) : (zDex.exists ? zDex.basePower : 0);
+      const zType = zDex.exists ? zDex.type : (baseMv?.type ?? 'Normal');
+      const bp = baseMv
+        ? getZMoveBasePower(baseMv, z.move)
+        : (zDex.exists && zDex.category !== 'Status' && zDex.basePower > 1 ? zDex.basePower : 0);
       return {
         id: zId,
-        name: getMoveZh(zId, z.move),
-        type: zDex.exists ? zDex.type : (baseMv?.type ?? 'Normal'),
+        name: formatZMoveName(zId, z.move, baseMv),
+        type: zType,
         category: baseMv?.category ?? (zDex.exists ? zDex.category : 'Physical'),
         target: z.target ?? (zDex.exists ? zDex.target : 'normal'),
         basePower: bp,
         accuracy: true,
-        shortDesc: getMoveDescZh(zId, zDex.exists ? zDex.shortDesc : ''),
+        shortDesc: formatZMoveDesc(zId, zDex, baseMv, zType),
       };
     });
     const maxMoveNames = maxMovesArr.map((mm) =>
@@ -3845,11 +3983,17 @@ export class RogueBattleSession {
             const mDex = Dex.moves.get(mm.move);
             const baseMv = rawMoves[idx] ? Dex.moves.get(rawMoves[idx].id) : null;
             const bp = baseMv ? getMaxMoveBasePower(baseMv) : 100;
+            const maxCategory =
+              mm.move === 'maxguard'
+                ? 'Status'
+                : baseMv?.exists
+                  ? baseMv.category
+                  : (mDex.exists ? mDex.category : 'Physical');
             return {
               id: mm.move,
               name: getMoveZh(mm.move, mDex.exists ? mDex.name : mm.move),
               type: mDex.exists ? mDex.type : (baseMv?.type ?? 'Normal'),
-              category: mDex.exists ? mDex.category : (baseMv?.category ?? 'Physical'),
+              category: maxCategory,
               target: mm.target ?? (mDex.exists ? mDex.target : 'adjacentFoe'),
               basePower: bp,
               accuracy: true,
@@ -3893,7 +4037,12 @@ export class RogueBattleSession {
         !forceSwitch &&
         this.outcome === 'ONGOING' &&
         zCharged &&
-        !activeMonUsedGimmick &&
+        (!activeMonUsedGimmick ||
+          Boolean(
+            playerActiveSim &&
+              playerActiveSim.species.id === 'necrozmaultra' &&
+              playerActiveSim.item === 'ultranecroziumz'
+          )) &&
         this.enabledBattleGimmicks.includes('zmove') &&
         Boolean(activeSlotReq?.canZMove?.some(Boolean)),
       zMoveNames,

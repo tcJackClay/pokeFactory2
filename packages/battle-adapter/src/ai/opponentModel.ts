@@ -1,0 +1,372 @@
+import { Dex } from '@pkmn/dex';
+import type { Battle, Pokemon as SimPokemon } from '@pkmn/sim';
+import type {
+  AiHabitDelta,
+  AiPlayerModelSnapshot,
+  AiRemoteConfig,
+} from '@rogue/shared';
+import {
+  estimateSwitchHazardCost,
+  scoreStatusMove,
+  type BattleSideId,
+} from '../ai.js';
+import { evaluateSpeedKoRace } from './speedRace.js';
+import { evaluatePairwiseThreat } from './threatMatrix.js';
+
+export interface OpponentCandidate {
+  choice: string;
+  prob: number;
+  kind: 'move' | 'switch';
+  /** Move accuracy factor for the candidate (1 for switches / guaranteed moves). */
+  accuracy: number;
+}
+
+export interface HabitProbabilities {
+  switchUnderThreat: number;
+  protectRepeat: number;
+  healLowHp: number;
+}
+
+export function computeHabitProbabilities(
+  prior: AiRemoteConfig['playerModelPrior'],
+  saved?: AiPlayerModelSnapshot,
+  sessionDelta?: AiHabitDelta
+): HabitProbabilities {
+  const betaMean = (
+    p: [number, number],
+    s?: [number, number],
+    d?: [number, number]
+  ): number => {
+    const a = p[0] + (s?.[0] ?? 0) + (d?.[0] ?? 0);
+    const b = p[1] + (s?.[1] ?? 0) + (d?.[1] ?? 0);
+    return a / Math.max(1e-6, a + b);
+  };
+  return {
+    switchUnderThreat: betaMean(prior.switchUnderThreat, saved?.switchUnderThreat, sessionDelta?.switchUnderThreat),
+    protectRepeat: betaMean(prior.protectRepeat, saved?.protectRepeat, sessionDelta?.protectRepeat),
+    healLowHp: betaMean(prior.healLowHp, saved?.healLowHp, sessionDelta?.healLowHp),
+  };
+}
+
+function needsDoublesExplicitTarget(target: string | undefined): boolean {
+  return Boolean(
+    target &&
+      target !== 'self' &&
+      target !== 'allAdjacentFoes' &&
+      target !== 'allAdjacent' &&
+      target !== 'all' &&
+      target !== 'allySide' &&
+      target !== 'foeSide' &&
+      target !== 'randomNormal' &&
+      target !== 'scripted'
+  );
+}
+
+interface SlotActionScore {
+  token: string;
+  weight: number;
+  kind: 'move' | 'switch';
+  accuracy: number;
+}
+
+function generateFoeSlotActions(
+  battle: Battle,
+  foeSide: Battle['p1'],
+  aiSide: Battle['p1'],
+  slotIdx: number,
+  isDoubles: boolean,
+  habits: HabitProbabilities,
+  maxPerSlot: number
+): SlotActionScore[] {
+  const foeMon = foeSide.active[slotIdx];
+  if (!foeMon || foeMon.fainted) return [{ token: 'pass', weight: 1, kind: 'move', accuracy: 1 }];
+
+  const req = foeSide.activeRequest as
+    | {
+        active?: Array<{
+          moves: Array<{ id: string; disabled?: boolean; target?: string }>;
+          trapped?: boolean;
+          maybeTrapped?: boolean;
+        } | null>;
+        side?: { pokemon: Array<{ active: boolean; condition: string }> };
+      }
+    | undefined;
+
+  const slotReq = req?.active?.[slotIdx];
+  const aiActives = aiSide.active
+    .map((p, idx) => ({ p, slot: idx + 1 }))
+    .filter(({ p }) => p && !p.fainted);
+
+  if (aiActives.length === 0) return [{ token: 'move 1', weight: 1, kind: 'move', accuracy: 1 }];
+
+  const legalMoves = (slotReq?.moves ?? foeMon.moveSlots.map((ms) => ({ id: ms.id, disabled: ms.disabled, target: ms.target })))
+    .map((m, idx) => ({ m, slot: idx + 1 }))
+    .filter(({ m }) => !m.disabled);
+
+  const actions: SlotActionScore[] = [];
+  let bestFoeOffense = 0;
+  let worstIncomingThreat = 0;
+
+  for (const t of aiActives) {
+    const incoming = evaluatePairwiseThreat(battle, t.p, foeMon, false);
+    if (incoming.expectedHpFrac > worstIncomingThreat) {
+      worstIncomingThreat = incoming.expectedHpFrac;
+    }
+  }
+
+  for (const { m, slot } of legalMoves) {
+    const dexMv = Dex.moves.get(m.id);
+    if (!dexMv.exists) continue;
+    const acc = dexMv.accuracy === true ? 1 : (dexMv.accuracy ?? 100) / 100;
+
+    if (dexMv.category === 'Status') {
+      const stalled = Boolean((foeMon.volatiles as Record<string, unknown> | undefined)?.stall);
+      const isProtect =
+        dexMv.id === 'protect' ||
+        dexMv.id === 'detect' ||
+        dexMv.id === 'kingsshield' ||
+        dexMv.id === 'spikyshield' ||
+        dexMv.id === 'banefulbunker' ||
+        dexMv.id === 'silktrap' ||
+        dexMv.id === 'burningbulwark';
+      let s = scoreStatusMove(battle, dexMv, foeMon, aiActives[0].p, { isDoubles });
+      if (isProtect && stalled) {
+        s = Math.round(s * habits.protectRepeat * 2);
+      } else if (isProtect && !stalled) {
+        s = Math.max(s, isDoubles ? 55 : 22);
+      }
+      if (s > 12) {
+        const tgtStr = isDoubles && needsDoublesExplicitTarget(m.target ?? dexMv.target) ? ` +${aiActives[0].slot}` : '';
+        actions.push({
+          token: `move ${slot}${tgtStr}`,
+          weight: s / 80,
+          kind: 'move',
+          accuracy: acc,
+        });
+      }
+      continue;
+    }
+
+    const targets = isDoubles && needsDoublesExplicitTarget(m.target ?? dexMv.target)
+      ? aiActives
+      : [aiActives[0]];
+
+    for (const t of targets) {
+      const threat = evaluatePairwiseThreat(battle, foeMon, t.p, false);
+      const mvDetail = threat.moves.find((d) => d.moveId === dexMv.id);
+      const dmg = mvDetail?.expectedHpFrac ?? 0;
+      if (dmg > bestFoeOffense) bestFoeOffense = dmg;
+
+      const koBonus =
+        dmg >= 0.96
+          ? 3.4 + (dexMv.priority > 0 ? 0.9 : 0)
+          : dmg >= 0.5
+            ? 1.0
+            : 0;
+      const w = Math.max(0.05, dmg * 2.4 + koBonus);
+      const tgtStr = isDoubles && needsDoublesExplicitTarget(m.target ?? dexMv.target) ? ` +${t.slot}` : '';
+      actions.push({
+        token: `move ${slot}${tgtStr}`,
+        weight: w,
+        kind: 'move',
+        accuracy: acc,
+      });
+    }
+  }
+
+  // Evaluate top defensive bench switch-in when foe is threatened or walled
+  const isTrapped = Boolean(slotReq?.trapped || slotReq?.maybeTrapped);
+  if (!isTrapped) {
+    const primaryAi = aiActives[0].p;
+    const curOff = evaluatePairwiseThreat(battle, foeMon, primaryAi, false);
+    const curDef = evaluatePairwiseThreat(battle, primaryAi, foeMon, false);
+    const curRace = evaluateSpeedKoRace(battle, foeMon, primaryAi, curOff, curDef);
+
+    const benchScored: Array<{ slot: number; score: number }> = [];
+    for (let bIdx = 0; bIdx < foeSide.pokemon.length; bIdx++) {
+      const bMon = foeSide.pokemon[bIdx];
+      if (!bMon || bMon.fainted || bMon.isActive) continue;
+      const { hpLossFrac } = estimateSwitchHazardCost(bMon, battle);
+      const postHp = bMon.hp / Math.max(1, bMon.maxhp) - hpLossFrac;
+      if (postHp <= 0.25) continue;
+
+      const bOff = evaluatePairwiseThreat(battle, bMon, primaryAi, false);
+      const bDef = evaluatePairwiseThreat(battle, primaryAi, bMon, false);
+      const bRace = evaluateSpeedKoRace(battle, bMon, primaryAi, bOff, bDef);
+      const improve = bRace.advantageScore - curRace.advantageScore;
+      // Only consider switching into a genuinely safer resist/check
+      if (improve >= 0.35 && bDef.expectedHpFrac < 0.65) {
+        benchScored.push({ slot: bIdx + 1, score: improve * postHp });
+      }
+    }
+
+    benchScored.sort((a, b) => b.score - a.score);
+    const walledOrLethal = worstIncomingThreat >= 0.9 || bestFoeOffense < 0.12;
+    const maxSwitches = walledOrLethal ? 2 : 1;
+    for (const sw of benchScored.slice(0, maxSwitches)) {
+      const swWeight = walledOrLethal
+        ? (3.2 + sw.score * 1.4) * Math.max(0.45, habits.switchUnderThreat)
+        : (1.2 + sw.score * 0.9) * Math.max(0.2, habits.switchUnderThreat);
+      actions.push({
+        token: `switch ${sw.slot}`,
+        weight: swWeight,
+        kind: 'switch',
+        accuracy: 1,
+      });
+    }
+  }
+
+  if (actions.length === 0) {
+    return [{ token: 'move 1', weight: 1, kind: 'move', accuracy: 1 }];
+  }
+
+  // Deduplicate tokens keeping highest weight
+  const dedup = new Map<string, SlotActionScore>();
+  for (const a of actions) {
+    const prev = dedup.get(a.token);
+    if (!prev || a.weight > prev.weight) dedup.set(a.token, a);
+  }
+
+  return Array.from(dedup.values())
+    .sort((a, b) => b.weight - a.weight)
+    .slice(0, maxPerSlot);
+}
+
+/**
+ * M3 Opponent Action Predictor:
+ * Produces top `oppK` realistic opponent joint actions with normalized prior+habit probabilities.
+ */
+export function predictOpponentActions(opts: {
+  battle: Battle;
+  aiSideId: BattleSideId;
+  oppK: number;
+  habits: HabitProbabilities;
+}): OpponentCandidate[] {
+  const { battle, aiSideId, oppK, habits } = opts;
+  const aiSide = aiSideId === 'p1' ? battle.p1 : battle.p2;
+  const foeSide = aiSideId === 'p1' ? battle.p2 : battle.p1;
+  const isDoubles = foeSide.active.length > 1;
+
+  if (!isDoubles) {
+    const slot0 = generateFoeSlotActions(battle, foeSide, aiSide, 0, false, habits, Math.max(1, oppK));
+    const total = slot0.reduce((s, a) => s + a.weight, 0) || 1;
+    return slot0.map((a) => ({
+      choice: a.token,
+      prob: a.weight / total,
+      kind: a.kind,
+      accuracy: a.accuracy,
+    }));
+  }
+
+  // Doubles: take top 2-3 per slot and combine into top oppK valid joint actions
+  const perSlotCap = Math.min(3, Math.max(2, Math.ceil(Math.sqrt(oppK * 2))));
+  const s0 = generateFoeSlotActions(battle, foeSide, aiSide, 0, true, habits, perSlotCap);
+  const s1 = generateFoeSlotActions(battle, foeSide, aiSide, 1, true, habits, perSlotCap);
+
+  const joint: OpponentCandidate[] = [];
+  for (const a0 of s0) {
+    for (const a1 of s1) {
+      // Never switch both slots to the exact same bench slot
+      if (a0.kind === 'switch' && a1.kind === 'switch' && a0.token === a1.token) continue;
+      joint.push({
+        choice: `${a0.token}, ${a1.token}`,
+        prob: a0.weight * a1.weight,
+        kind: a0.kind === 'switch' || a1.kind === 'switch' ? 'switch' : 'move',
+        accuracy: Math.min(a0.accuracy, a1.accuracy),
+      });
+    }
+  }
+
+  joint.sort((a, b) => b.prob - a.prob);
+  const sliced = joint.slice(0, Math.max(1, oppK));
+  const total = sliced.reduce((s, x) => s + x.prob, 0) || 1;
+  for (const x of sliced) x.prob /= total;
+  return sliced;
+}
+
+/**
+ * Lightweight in-battle player habit observer for C3/P8 (`aiPlayerModel` delta collection).
+ */
+export class BattleHabitObserver {
+  private switchHits = 0;
+  private switchOpps = 0;
+  private protectRepeatHits = 0;
+  private protectRepeatOpps = 0;
+  private healHits = 0;
+  private healOpps = 0;
+
+  public observePlayerAction(opts: {
+    actionType: 'move' | 'switch' | 'heal' | 'ball' | 'run' | 'undo';
+    moveId?: string;
+    playerActive?: SimPokemon;
+    enemyActives: SimPokemon[];
+    battle: Battle;
+    hasHealInBag?: boolean;
+  }): void {
+    const { actionType, moveId, playerActive, enemyActives, battle } = opts;
+    if (!playerActive || playerActive.fainted) return;
+    if (actionType === 'undo' || actionType === 'run') return;
+
+    // 1. Switch under >= 2x or heavy damage threat
+    let threatened = false;
+    for (const foe of enemyActives) {
+      if (!foe || foe.fainted) continue;
+      const th = evaluatePairwiseThreat(battle, foe, playerActive, false);
+      if (th.expectedHpFrac >= 0.65 || th.bestEff >= 2) {
+        threatened = true;
+        break;
+      }
+    }
+    if (threatened && (actionType === 'move' || actionType === 'switch')) {
+      this.switchOpps += 1;
+      if (actionType === 'switch') this.switchHits += 1;
+    }
+
+    // 2. Consecutive Protect (when `volatiles.stall` is present)
+    const stalled = Boolean((playerActive.volatiles as Record<string, unknown> | undefined)?.stall);
+    if (stalled && actionType === 'move') {
+      const hasProtect = playerActive.moveSlots.some(
+        (m) =>
+          m.id === 'protect' ||
+          m.id === 'detect' ||
+          m.id === 'kingsshield' ||
+          m.id === 'spikyshield' ||
+          m.id === 'banefulbunker'
+      );
+      if (hasProtect) {
+        this.protectRepeatOpps += 1;
+        if (
+          moveId === 'protect' ||
+          moveId === 'detect' ||
+          moveId === 'kingsshield' ||
+          moveId === 'spikyshield' ||
+          moveId === 'banefulbunker'
+        ) {
+          this.protectRepeatHits += 1;
+        }
+      }
+    }
+
+    // 3. Heal when low HP (< 35%)
+    const hpFrac = playerActive.hp / Math.max(1, playerActive.maxhp);
+    if (hpFrac < 0.35 && (actionType === 'heal' || actionType === 'move' || actionType === 'switch')) {
+      if (opts.hasHealInBag !== false || actionType === 'heal') {
+        this.healOpps += 1;
+        if (actionType === 'heal') this.healHits += 1;
+      }
+    }
+  }
+
+  public getDelta(): AiHabitDelta {
+    // Store Beta [success, failure] increments
+    return {
+      switchUnderThreat: [this.switchHits, Math.max(0, this.switchOpps - this.switchHits)],
+      protectRepeat: [this.protectRepeatHits, Math.max(0, this.protectRepeatOpps - this.protectRepeatHits)],
+      healLowHp: [this.healHits, Math.max(0, this.healOpps - this.healHits)],
+    };
+  }
+
+  public hasObservations(): boolean {
+    return this.switchOpps > 0 || this.protectRepeatOpps > 0 || this.healOpps > 0;
+  }
+}

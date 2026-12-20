@@ -1,3 +1,4 @@
+import type { AiPlayerModelSnapshot, AiRemoteConfig, BattleRole, RevealedMonIntelSnapshot } from './ai.js';
 import type { DifficultyPreset } from './constants.js';
 import type { BattleGimmickId, UniqueMonMeta, UniqueMonRarity } from './types.js';
 
@@ -156,6 +157,12 @@ export interface BattleConfig {
   enemyGimmicksEnabled?: boolean; // Plan A: only true when player opts into high-bounty enemy gimmicks toggle
   gimmickCharges?: GimmickChargeMap; // Adventure-scoped independent 1-charge per enabled gimmick (true = ready, false = spent)
   isKeyBattle?: boolean; // Rival / Boss / Hideout / Legend (GBA Dynamax activation scope)
+  battleRole?: BattleRole;
+  isTeamAdmin?: boolean;
+  aiConfig?: AiRemoteConfig;
+  aiProfileId?: string;
+  initialPlayerIntel?: Record<string, RevealedMonIntelSnapshot>;
+  playerHabitPrior?: AiPlayerModelSnapshot;
   wildCaptureBonusMult?: number; // Marts Catch Master + Character Card wild capture boost
   cardExpMult?: number; // Character Card EXP multiplier (e.g. Wally 1.15x)
   trainerBountyMult?: number; // Character Card trainer/boss bounty multiplier (e.g. Nemona 1.20x)

@@ -27,6 +27,9 @@ export default defineConfig(({ command }) => {
       global: 'globalThis',
       __APP_VERSION__: JSON.stringify(appBuildVersion),
     },
+    worker: {
+      format: 'es',
+    },
     build: {
       chunkSizeWarningLimit: 1200,
       rollupOptions: {

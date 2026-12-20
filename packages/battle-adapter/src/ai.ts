@@ -1,6 +1,9 @@
 import { Dex } from '@pkmn/dex';
 import { Battle, type Pokemon as SimPokemon } from '@pkmn/sim';
 import type { BattleGimmickId, BattleKind, DifficultyPreset } from '@rogue/shared';
+import { cloneBattleWithHooks, type RogueBattleHookConfig } from './battleHooks.js';
+
+export type BattleSideId = 'p1' | 'p2';
 
 export interface EnemyAiContext {
   difficulty?: DifficultyPreset;
@@ -11,6 +14,10 @@ export interface EnemyAiContext {
   failedMoveIdsBySlot?: Array<Set<string> | string[]>;
   disableSimProbe?: boolean;
   rng?: () => number;
+  /** Side that this AI controls (defaults to 'p2'; 'p1' is supported for mirrored Arena benchmarks & opponent modeling). */
+  sideId?: BattleSideId;
+  /** Optional Rogue custom hooks to re-attach on cloned battles during sandbox probes. */
+  hookConfig?: Omit<RogueBattleHookConfig, 'teraMap' | 'onLog'>;
 }
 
 /**
@@ -262,7 +269,7 @@ function boostStageMult(stage: number): number {
   return s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
 }
 
-function getEffectiveStat(
+export function getEffectiveStat(
   mon: SimPokemon,
   stat: 'atk' | 'def' | 'spa' | 'spd' | 'spe',
   battle?: Battle,
@@ -345,7 +352,17 @@ export function getMaxMoveBasePower(dexMove: ReturnType<typeof Dex.moves.get>): 
   return 150;
 }
 
-export function getZMoveBasePower(dexMove: ReturnType<typeof Dex.moves.get>): number {
+export function getZMoveBasePower(
+  dexMove: ReturnType<typeof Dex.moves.get>,
+  zMoveIdOrName?: string
+): number {
+  if (zMoveIdOrName) {
+    const zDex = Dex.moves.get(zMoveIdOrName);
+    // Generic type Z-Moves have placeholder basePower=1 in @pkmn/dex; signature Z-Moves carry their real >=100 BP
+    if (zDex.exists && zDex.category !== 'Status' && zDex.basePower > 1) {
+      return zDex.basePower;
+    }
+  }
   const explicit = (dexMove as unknown as { zMove?: { basePower?: number } }).zMove?.basePower;
   if (typeof explicit === 'number' && explicit > 0) return explicit;
   const bp = dexMove.basePower || 0;
@@ -472,7 +489,7 @@ export function isPriorityBlockedAgainstTarget(
 const OHKO_MOVES = new Set(['sheercold', 'horndrill', 'guillotine', 'fissure']);
 const SELF_DESTRUCT_MOVES = new Set(['explosion', 'selfdestruct', 'mistyexplosion']);
 
-function estimateExpectedDamage(
+export function estimateExpectedDamage(
   moveData: ReturnType<typeof Dex.moves.get>,
   attacker: SimPokemon,
   defender: SimPokemon,
@@ -887,12 +904,17 @@ function probeMoveWithSim(
   battleSnapStr: string,
   activeIdx: number,
   moveId: string,
-  targetSlotIdx: number
+  targetSlotIdx: number,
+  sideId: BattleSideId = 'p2',
+  hookConfig?: Omit<RogueBattleHookConfig, 'teraMap' | 'onLog'>
 ): SimMoveProbeResult | null {
   try {
-    const clone = Battle.fromJSON(JSON.parse(battleSnapStr));
-    const atk = clone.p2.active[activeIdx];
-    const def = clone.p1.active[targetSlotIdx] ?? clone.p1.active.find((p) => p && !p.fainted);
+    const clone = cloneBattleWithHooks(battleSnapStr, hookConfig);
+    const mySide = sideId === 'p1' ? clone.p1 : clone.p2;
+    const foeSide = sideId === 'p1' ? clone.p2 : clone.p1;
+    const foeId = sideId === 'p1' ? 'p2' : 'p1';
+    const atk = mySide.active[activeIdx];
+    const def = foeSide.active[targetSlotIdx] ?? foeSide.active.find((p) => p && !p.fainted);
     if (!atk || atk.fainted || !def || def.fainted) return null;
 
     const activeMv = clone.dex.getActiveMove(moveId);
@@ -916,7 +938,7 @@ function probeMoveWithSim(
       newLogs.some(
         (l) =>
           l.startsWith('|-fail|') ||
-          l.startsWith('|-immune|p1') ||
+          l.startsWith(`|-immune|${foeId}`) ||
           l.startsWith('|-notarget|') ||
           l.startsWith('|-nothing|')
       );
@@ -936,7 +958,7 @@ interface StatusScoreContext {
   bestBenchImprove?: number;
 }
 
-function scoreStatusMove(
+export function scoreStatusMove(
   battle: Battle,
   moveData: ReturnType<typeof Dex.moves.get>,
   attacker: SimPokemon,
@@ -1021,8 +1043,8 @@ function scoreStatusMove(
     }
     if (id === 'wish') {
       const atkPos = (attacker as unknown as { position?: number }).position ?? 0;
-      const p2Slots = (battle.p2 as unknown as { slotConditions?: Array<Record<string, unknown>> })?.slotConditions;
-      if (p2Slots?.[atkPos]?.wish) return 0;
+      const mySlots = (attacker.side as unknown as { slotConditions?: Array<Record<string, unknown>> })?.slotConditions;
+      if (mySlots?.[atkPos]?.wish) return 0;
     }
     if (id === 'rest') {
       if (atkAbility === 'insomnia' || atkAbility === 'vitalspirit' || atkAbility === 'purifyingsalt' || atkAbility === 'comatose') {
@@ -1067,11 +1089,13 @@ function scoreStatusMove(
     return isDoubles ? 38 : 16;
   }
 
-  // 3. Entry Hazards: check existing player sideConditions, Magic Bounce (unless ignored by Mycelium Might/Mold Breaker), remaining mons & low-HP finish decay
+  // 3. Entry Hazards: check existing foe sideConditions, Magic Bounce (unless ignored by Mycelium Might/Mold Breaker), remaining mons & low-HP finish decay
+  const mySide = attacker.side;
+  const foeSide = mySide.id === 'p1' ? battle.p2 : battle.p1;
   if (HAZARD_MOVES.has(id)) {
     if (
       !ignoresDefAbility &&
-      battle.p1.active.some(
+      foeSide.active.some(
         (p) =>
           p &&
           !p.fainted &&
@@ -1081,20 +1105,20 @@ function scoreStatusMove(
     ) {
       return 0;
     }
-    const p1Living = battle.p1.pokemon.filter((p) => !p.fainted).length;
-    if (p1Living <= 1) return 0;
-    const sc = battle.p1.sideConditions as Record<string, { layers?: number } | undefined>;
+    const foeLiving = foeSide.pokemon.filter((p) => !p.fainted).length;
+    if (foeLiving <= 1) return 0;
+    const sc = foeSide.sideConditions as Record<string, { layers?: number } | undefined>;
     if (id === 'stealthrock' && sc.stealthrock) return 0;
     if (id === 'stickyweb' && sc.stickyweb) return 0;
     if (id === 'spikes' && (sc.spikes?.layers ?? 0) >= 3) return 0;
     if (id === 'toxicspikes' && (sc.toxicspikes?.layers ?? 0) >= 2) return 0;
-    const baseHazard = battle.turn <= 2 ? 74 : p1Living >= 3 ? 52 : 28;
+    const baseHazard = battle.turn <= 2 ? 74 : foeLiving >= 3 ? 52 : 28;
     return Math.round(baseHazard * lowFoeDecay);
   }
 
   // 4. Side screens / Tailwind / Trick Room: match opponent Atk/SpA & check active conditions
   if (SIDE_SUPPORT_MOVES.has(id)) {
-    const sc = battle.p2.sideConditions as Record<string, unknown>;
+    const sc = mySide.sideConditions as Record<string, unknown>;
     if (sc[id]) return 0;
     if (id === 'auroraveil') {
       if (weather !== 'hail' && weather !== 'snow' && weather !== 'snowscape') return 0;
@@ -1150,21 +1174,21 @@ function scoreStatusMove(
     return 0;
   }
   if (id === 'roar' || id === 'whirlwind') {
-    const p1Living = battle.p1.pokemon.filter((p) => !p.fainted).length;
-    if (p1Living <= 1 || defAbility === 'suctioncups' || Boolean(defVolatiles.ingrain)) return 0;
+    const foeLiving = foeSide.pokemon.filter((p) => !p.fainted).length;
+    if (foeLiving <= 1 || defAbility === 'suctioncups' || Boolean(defVolatiles.ingrain)) return 0;
     const foeBoosts = Object.values(defender?.boosts ?? {}).reduce((s, v) => s + (v > 0 ? v : 0), 0);
     if (foeBoosts >= 2) return 82;
-    const p1Hazards = battle.p1.sideConditions as Record<string, unknown>;
-    if (p1Hazards.stealthrock || p1Hazards.spikes) return 34;
+    const foeHazards = foeSide.sideConditions as Record<string, unknown>;
+    if (foeHazards.stealthrock || foeHazards.spikes) return 34;
     return 8;
   }
   if (id === 'defog') {
-    const p2Sc = battle.p2.sideConditions as Record<string, unknown>;
-    const p1Sc = battle.p1.sideConditions as Record<string, unknown>;
-    const hasMyHazards = Boolean(p2Sc.stealthrock || p2Sc.spikes || p2Sc.toxicspikes || p2Sc.stickyweb);
-    const hasFoeScreens = Boolean(p1Sc.reflect || p1Sc.lightscreen || p1Sc.auroraveil);
-    const p2Bench = battle.p2.pokemon.filter((p) => !p.fainted && !p.isActive).length;
-    if ((hasMyHazards && p2Bench > 0) || hasFoeScreens) return Math.round(70 * lowFoeDecay);
+    const mySc = mySide.sideConditions as Record<string, unknown>;
+    const foeSc = foeSide.sideConditions as Record<string, unknown>;
+    const hasMyHazards = Boolean(mySc.stealthrock || mySc.spikes || mySc.toxicspikes || mySc.stickyweb);
+    const hasFoeScreens = Boolean(foeSc.reflect || foeSc.lightscreen || foeSc.auroraveil);
+    const myBench = mySide.pokemon.filter((p) => !p.fainted && !p.isActive).length;
+    if ((hasMyHazards && myBench > 0) || hasFoeScreens) return Math.round(70 * lowFoeDecay);
     return 0;
   }
 
@@ -1400,12 +1424,12 @@ function scoreStatusMove(
     return hpRatio <= 0.35 && faster ? 66 : 10;
   }
   if (id === 'perishsong') {
-    const livingEnemies = battle.p2.pokemon.filter((p) => !p.fainted).length;
-    if (Boolean(defVolatiles.perishsong) || livingEnemies <= 1) return 0;
+    const livingAllies = mySide.pokemon.filter((p) => !p.fainted).length;
+    if (Boolean(defVolatiles.perishsong) || livingAllies <= 1) return 0;
     return 24;
   }
   if (id === 'memento' || id === 'healingwish' || id === 'lunardance') {
-    const validBench = battle.p2.pokemon.some((p) => {
+    const validBench = mySide.pokemon.some((p) => {
       if (p === attacker || p.isActive || p.fainted) return false;
       if (id === 'memento') return p.hp > p.maxhp * 0.35;
       return p.hp < p.maxhp * 0.7 || Boolean(p.status);
@@ -1430,7 +1454,7 @@ function scoreStatusMove(
   }
   if (id === 'partingshot' || id === 'chillyreception' || id === 'shedtail' || id === 'teleport') {
     if (trapped) return 0;
-    const hasHealthyBench = battle.p2.pokemon.some(
+    const hasHealthyBench = mySide.pokemon.some(
       (p) => p !== attacker && !p.isActive && !p.fainted && p.hp > p.maxhp * 0.35
     );
     if (!hasHealthyBench) return 0;
@@ -1452,7 +1476,7 @@ function scoreStatusMove(
   }
   if (id === 'batonpass') {
     const curBoosts = Object.values(attacker.boosts ?? {}).reduce((s, v) => s + (v > 0 ? v : 0), 0);
-    const hasHealthyBench = battle.p2.pokemon.some(
+    const hasHealthyBench = mySide.pokemon.some(
       (p) => p !== attacker && !p.isActive && !p.fainted && p.hp > p.maxhp * 0.35
     );
     if (curBoosts < 2 || !hasHealthyBench || justSwitchedIn) return 0;
@@ -1463,15 +1487,15 @@ function scoreStatusMove(
 }
 
 const OFFENSIVE_PIVOT_MOVES = new Set(['uturn', 'voltswitch', 'flipturn']);
-const lastVoluntarySwitchTurnByBattle = new WeakMap<Battle, number>();
+const lastVoluntarySwitchTurnBySide = new WeakMap<Battle['p1'], number>();
 
 /**
- * Estimates entry hazard HP loss fraction (and Toxic Spikes pressure) for switching a bench mon into p2's side.
+ * Estimates entry hazard HP loss fraction (and Toxic Spikes pressure) for switching a bench mon into its own side.
  * Respects Heavy-Duty Boots, Magic Guard, Flying/Levitate/Air Balloon grounding, and Poison absorption.
  */
-function estimateSwitchHazardCost(
-  mon: Battle['p2']['pokemon'][number],
-  battle: Battle
+export function estimateSwitchHazardCost(
+  mon: SimPokemon,
+  _battle?: Battle
 ): { hpLossFrac: number; statusPenalty: number } {
   const item = (mon.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const ab = (mon.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -1479,7 +1503,7 @@ function estimateSwitchHazardCost(
     return { hpLossFrac: 0, statusPenalty: 0 };
   }
 
-  const sc = (battle.p2.sideConditions ?? {}) as Record<string, { layers?: number } | undefined>;
+  const sc = (mon.side?.sideConditions ?? {}) as Record<string, { layers?: number } | undefined>;
   const myTypes = mon.getTypes();
   const isGrounded = !myTypes.includes('Flying') && ab !== 'levitate' && item !== 'airballoon';
 
@@ -1506,7 +1530,7 @@ function estimateSwitchHazardCost(
   return { hpLossFrac, statusPenalty };
 }
 
-function scoreBenchMatchupMulti(
+export function scoreBenchMatchupMulti(
   mon: Battle['p2']['pokemon'][number],
   foes: SimPokemon[],
   battle: Battle,
@@ -1567,7 +1591,10 @@ function scoreBenchMatchupMulti(
  * Doubles Focus-Fire + Friendly-Fire Avoidance, and Smart Z-Move/Dynamax/Mega Timing.
  */
 export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: EnemyAiContext): string {
-  const req = battle.p2.activeRequest as
+  const sideId: BattleSideId = aiCtx?.sideId ?? 'p2';
+  const mySide = sideId === 'p1' ? battle.p1 : battle.p2;
+  const foeSide = sideId === 'p1' ? battle.p2 : battle.p1;
+  const req = mySide.activeRequest as
     | {
         forceSwitch?: boolean[];
         active?: Array<{
@@ -1590,7 +1617,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
   const difficulty = aiCtx?.difficulty ?? 'AVERAGE';
   const isBossOrKey = kind === 'BOSS' || Boolean(aiCtx?.isKeyTrainer);
 
-  const isDoubles = battle.p2.active.length > 1;
+  const isDoubles = mySide.active.length > 1;
   const smartSwitch =
     kind !== 'WILD' &&
     shouldTrainerSmartSwitch({
@@ -1599,7 +1626,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       isKeyTrainer: isBossOrKey,
     });
 
-  const livingPlayerSlots = battle.p1.active
+  const livingPlayerSlots = foeSide.active
     .map((p, idx) => ({ p, slot: idx + 1 }))
     .filter(({ p }) => p && !p.fainted);
   const livingPlayerMons = livingPlayerSlots.map((x) => x.p);
@@ -1617,7 +1644,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       }
       const isReviving = Boolean(req.side.pokemon[i]?.reviving);
       const candidates = req.side.pokemon
-        .map((p, idx) => ({ p, slot: idx + 1, simMon: battle.p2.pokemon[idx] }))
+        .map((p, idx) => ({ p, slot: idx + 1, simMon: mySide.pokemon[idx] }))
         .filter(({ p, slot }) => {
           if (p.active || usedSlots.has(slot)) return false;
           const isFainted = p.condition.endsWith('fnt');
@@ -1661,9 +1688,9 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
   let usedMegaThisTurn = false;
   let usedZThisTurn = false;
   let usedDmaxThisTurn = false;
-  const aceSim = aiCtx?.aceSim ?? battle.p2.pokemon[battle.p2.pokemon.length - 1];
-  const livingEnemiesCount = battle.p2.pokemon.filter((p) => !p.fainted).length;
-  const lastSwitchTurn = lastVoluntarySwitchTurnByBattle.get(battle) ?? -99;
+  const aceSim = aiCtx?.aceSim ?? mySide.pokemon[mySide.pokemon.length - 1];
+  const livingEnemiesCount = mySide.pokemon.filter((p) => !p.fainted).length;
+  const lastSwitchTurn = lastVoluntarySwitchTurnBySide.get(mySide) ?? -99;
 
   let battleSnapStr: string | null = null;
   let totalSimProbesUsed = 0;
@@ -1690,14 +1717,14 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       }
     }
     totalSimProbesUsed += 1;
-    const res = probeMoveWithSim(battleSnapStr, slotIdx, moveId, Math.max(0, targetSlotNum - 1));
+    const res = probeMoveWithSim(battleSnapStr, slotIdx, moveId, Math.max(0, targetSlotNum - 1), sideId, aiCtx?.hookConfig);
     simProbeCache.set(key, res);
     return res;
   };
 
   for (let activeIdx = 0; activeIdx < activeReqs.length; activeIdx++) {
     const slotReq = activeReqs[activeIdx];
-    const enemyActive = battle.p2.active[activeIdx];
+    const enemyActive = mySide.active[activeIdx];
     if (!slotReq || !enemyActive || enemyActive.fainted) {
       choices.push('pass');
       continue;
@@ -1713,7 +1740,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
     }
 
     const allyIdx = activeIdx === 0 ? 1 : 0;
-    const allyMon = isDoubles ? battle.p2.active[allyIdx] : undefined;
+    const allyMon = isDoubles ? mySide.active[allyIdx] : undefined;
 
     // Human-like Voluntary Smart Switch (Singles & Doubles, max 1 switch/turn, hazard-aware, anti-ping-pong)
     const positiveBoostTotal = Object.values(enemyActive.boosts ?? {}).reduce(
@@ -1752,7 +1779,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       const currScoreForPivot = scoreBenchMatchupMulti(enemyActive, livingPlayerMons, battle, false);
       for (let bIdx = 0; bIdx < req.side.pokemon.length; bIdx++) {
         const bp = req.side.pokemon[bIdx];
-        const bSim = battle.p2.pokemon[bIdx];
+        const bSim = mySide.pokemon[bIdx];
         if (!bp || bp.active || bp.condition.endsWith('fnt') || !bSim || bSim.hp <= bSim.maxhp * 0.35) continue;
         const bScore = scoreBenchMatchupMulti(bSim, livingPlayerMons, battle, true);
         bestBenchImprove = Math.max(bestBenchImprove, bScore - currScoreForPivot);
@@ -1826,7 +1853,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
 
       if (shouldEvaluateBench) {
         const bench = (req.side?.pokemon ?? [])
-          .map((p, idx) => ({ p, slot: idx + 1, simMon: battle.p2.pokemon[idx] }))
+          .map((p, idx) => ({ p, slot: idx + 1, simMon: mySide.pokemon[idx] }))
           .filter(({ p, slot, simMon }) => {
             if (p.active || p.condition.endsWith('fnt') || usedVoluntarySwitchSlots.has(slot) || !simMon) {
               return false;
@@ -1872,7 +1899,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
           ) {
             usedVoluntarySwitchSlots.add(bestBench.slot);
             switchedThisTurn = true;
-            lastVoluntarySwitchTurnByBattle.set(battle, battle.turn);
+            lastVoluntarySwitchTurnBySide.set(mySide, battle.turn);
             choices.push(`switch ${bestBench.slot}`);
             continue;
           }
@@ -1883,7 +1910,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
     const hasHealthyBenchForPivot = Boolean(
       req.side?.pokemon?.some((p, idx) => {
         if (p.active || p.condition.endsWith('fnt')) return false;
-        const sm = battle.p2.pokemon[idx];
+        const sm = mySide.pokemon[idx];
         return Boolean(sm && sm.hp > sm.maxhp * 0.35);
       })
     );
@@ -1914,7 +1941,8 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
         targetEntry: { p: SimPokemon; slot: number } | undefined,
         useZPower: boolean,
         useMaxMoveSlot?: { move: string; target?: string } | null,
-        teraPreviewType?: string
+        teraPreviewType?: string,
+        zMoveName?: string
       ): number => {
         const noise = rand() * noiseScale;
 
@@ -1948,7 +1976,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
         }
 
         const overrideBp = useZPower
-          ? getZMoveBasePower(baseMoveData)
+          ? getZMoveBasePower(baseMoveData, zMoveName)
           : useMaxMoveSlot
             ? getMaxMoveBasePower(baseMoveData)
             : undefined;
@@ -2048,7 +2076,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
             }
           }
           // Prefer non-Z slightly when ordinary move ALREADY guarantees a 100% accurate OHKO (save Z-Move for tougher foe!)
-          if (useZPower && livingPlayerSlots.length > 0 && battle.p1.pokemon.filter((p) => !p.fainted).length > 1) {
+          if (useZPower && livingPlayerSlots.length > 0 && foeSide.pokemon.filter((p) => !p.fainted).length > 1) {
             const plain = estimateExpectedDamage(baseMoveData, enemyActive, foe, undefined, battle, true);
             if (plain.hpFrac >= 1.05 && plain.accuracyFactor >= 0.95) {
               s -= 35;
@@ -2123,8 +2151,16 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
             isDoubles && needsExplicitTarget(zTargetKind)
               ? targetList
               : [targetList[0]];
+          const zMoveName = slotReq.canZMove?.[candidate.slot - 1]?.move;
           for (const tEntry of zTargets) {
-            const zScore = scoreMoveAgainstTarget(moveData, tEntry.p ? tEntry : undefined, true, null);
+            const zScore = scoreMoveAgainstTarget(
+              moveData,
+              tEntry.p ? tEntry : undefined,
+              true,
+              null,
+              undefined,
+              zMoveName
+            );
             if (zScore > bestScore) {
               bestScore = zScore;
               picked = candidate;
@@ -2143,7 +2179,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       kind !== 'WILD' &&
       (STATUS_PIVOT_MOVES.has(pickedMoveData.id) || OFFENSIVE_PIVOT_MOVES.has(pickedMoveData.id))
     ) {
-      lastVoluntarySwitchTurnByBattle.set(battle, battle.turn);
+      lastVoluntarySwitchTurnBySide.set(mySide, battle.turn);
     }
     const canEnemyDmaxNow =
       allowedGimmicks.includes('dynamax') &&

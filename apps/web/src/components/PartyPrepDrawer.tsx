@@ -755,7 +755,7 @@ export function PartyPrepDrawer({
                 }}
                 className={`relative flex shrink-0 items-center gap-1.5 rounded-xl border-2 px-2 py-1 transition ${
                   active
-                    ? 'border-[#1fc3b3] bg-[#1fc3b3]/15 text-[#14998c]'
+                    ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-strong)]'
                     : 'border-transparent bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                 }`}
               >
@@ -769,7 +769,7 @@ export function PartyPrepDrawer({
                 <div className="min-w-0 text-left">
                   <div className="flex items-center gap-0.5 text-[10.5px] font-black leading-tight">
                     {idx === 0 && (
-                      <span className="wf-keep-white rounded bg-[#1fc3b3] px-1 text-[8px] text-white">
+                      <span className="wf-keep-white rounded bg-[color:var(--skin-accent)] px-1 text-[8px] text-white">
                         首
                       </span>
                     )}
@@ -845,7 +845,7 @@ export function PartyPrepDrawer({
                 {selectedMon.uniqueMeta && (
                   <UniqueBadge rarity={selectedMon.uniqueMeta.rarity} iconOnly />
                 )}
-                <span className="font-pixel-num shrink-0 text-[11px] font-black text-[#14998c]">
+                <span className="font-pixel-num shrink-0 text-[11px] font-black text-[color:var(--skin-accent-strong)]">
                   Lv.{selectedMon.level}
                 </span>
                 {selectedCanSync && (
@@ -854,7 +854,7 @@ export function PartyPrepDrawer({
                     disabled={busy}
                     onClick={() => handleSyncLevel(selectedMon.uid)}
                     title={`免费同步至 Lv.${syncTargetLevel}`}
-                    className="font-pixel-num inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full bg-[#1fc3b3]/18 px-1.5 text-[9.5px] font-black text-[#0f766e] transition active:scale-95 disabled:opacity-45 dark:text-[#5eead4]"
+                    className="font-pixel-num inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full bg-[color:var(--skin-accent)]/18 px-1.5 text-[9.5px] font-black text-[#0f766e] transition active:scale-95 disabled:opacity-45 dark:text-[color:var(--skin-accent-light)]"
                   >
                     <TrendingUp className="h-2.5 w-2.5" />
                     <span>{syncTargetLevel}</span>
@@ -996,6 +996,20 @@ export function PartyPrepDrawer({
                       </div>
                       {organizingMoves && (
                         <div className="flex shrink-0 items-center gap-2">
+                          {idx > 1 && confirmDeleteIdx !== idx && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleMoveReorder(idx, 0);
+                              }}
+                              className="wf-btn wf-btn-slate h-9 min-w-[48px] !rounded-lg px-2 text-[11px]"
+                              aria-label="置顶"
+                            >
+                              置顶
+                            </button>
+                          )}
                           {idx > 0 && confirmDeleteIdx !== idx && (
                             <button
                               type="button"
@@ -1067,7 +1081,7 @@ export function PartyPrepDrawer({
                         ? `替「${getMoveZh(activeSlotMove.id, activeSlotMove.name)}」`
                         : '学习';
                   return (
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-[#1fc3b3]/50 bg-[#1fc3b3]/8 px-2.5 py-1.5">
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-[color:var(--skin-accent)]/50 bg-[color:var(--skin-accent)]/8 px-2.5 py-1.5">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 text-[11px] font-black text-[var(--wf-ink)]">
                           <TypeBadge type={selectedLearnMove.type} size="xs" iconOnly />
@@ -1140,7 +1154,7 @@ export function PartyPrepDrawer({
                     onClick={() => setMoveFilter(f.id)}
                     className={`h-7 shrink-0 rounded-lg px-2 text-[10px] font-black ${
                       moveFilter === f.id
-                        ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                        ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
                         : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                     }`}
                   >
@@ -1184,7 +1198,7 @@ export function PartyPrepDrawer({
                           !mv.compatible
                             ? 'border-transparent bg-[var(--wf-bg-card)]/65 opacity-55'
                             : isPicked
-                              ? 'border-[#1fc3b3] bg-[#1fc3b3]/12 ring-1 ring-[#1fc3b3]/45'
+                              ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/12 ring-1 ring-[color:var(--skin-accent)]/45'
                               : mv.isPending
                                 ? 'border-amber-400/60 bg-amber-500/8'
                                 : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]'
@@ -1279,7 +1293,7 @@ export function PartyPrepDrawer({
                         <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
                           <span className="truncate">{it.nameZh}</span>
                           {it.usageMode && <ItemUsageIcon mode={it.usageMode} />}
-                          <span className="font-pixel-num shrink-0 text-[10px] text-[#14998c]">
+                          <span className="font-pixel-num shrink-0 text-[10px] text-[color:var(--skin-accent-strong)]">
                             ×{it.qty}
                           </span>
                         </div>
@@ -1537,7 +1551,7 @@ export function PartyPrepDrawer({
                           <div className="min-w-0">
                             <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
                               <span className="truncate">{h.label}</span>
-                              <span className="font-pixel-num shrink-0 text-[10px] text-[#14998c]">
+                              <span className="font-pixel-num shrink-0 text-[10px] text-[color:var(--skin-accent-strong)]">
                                 ×{qty}
                               </span>
                             </div>
@@ -1703,7 +1717,7 @@ export function PartyPrepDrawer({
                         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
                           <div
                             className={`h-full rounded-full ${
-                              iv >= 31 ? 'bg-[#ff9421]' : iv >= 25 ? 'bg-[#1fc3b3]' : 'bg-[#0284c7]'
+                              iv >= 31 ? 'bg-[#ff9421]' : iv >= 25 ? 'bg-[color:var(--skin-accent)]' : 'bg-[#0284c7]'
                             }`}
                             style={{ width: `${Math.round((iv / 31) * 100)}%` }}
                           />
@@ -1715,7 +1729,7 @@ export function PartyPrepDrawer({
                         >
                           IV {iv}
                         </span>
-                        <span className="font-pixel-num w-11 shrink-0 text-right text-[10px] font-bold text-[#14998c]">
+                        <span className="font-pixel-num w-11 shrink-0 text-right text-[10px] font-bold text-[color:var(--skin-accent-strong)]">
                           EV {ev}
                         </span>
                       </div>

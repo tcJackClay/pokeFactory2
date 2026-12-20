@@ -24,7 +24,7 @@ import type { SaveRoomStep } from '../utils/runRecovery';
 
 const HINT_TIER_META: Record<'S' | 'A' | 'B' | 'C', { label: string; cls: string }> = {
   S: { label: 'S 夺冠热门', cls: 'bg-[#ff9421]/18 text-[#e0760c]' },
-  A: { label: 'A 潜力黑马', cls: 'bg-[#1fc3b3]/15 text-[#128a7e]' },
+  A: { label: 'A 潜力黑马', cls: 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-ink)]' },
   B: { label: 'B 中规中矩', cls: 'bg-sky-500/15 text-[#0284c7]' },
   C: { label: 'C 爆冷挑战', cls: 'bg-slate-500/15 text-[var(--wf-ink-muted)]' },
 };
@@ -249,13 +249,13 @@ export function CatchingContestView({
             header={
               <div className="flex items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-3 py-1.5 text-[11px] font-bold">
                 <span className="text-[var(--ui-text)]">评委终审</span>
-                <span className="font-pixel-num text-[11px] font-black text-[#14998c]">
+                <span className="font-pixel-num text-[11px] font-black text-[color:var(--skin-accent-strong)]">
                   {scoreSummary.totalScore} / {contestData.targetScore} 分
                 </span>
               </div>
             }
           >
-            <div className={`${TACTICAL_INFO_BODY_CLASS} flex items-center px-3 text-xs font-black text-[#14998c]`}>
+            <div className={`${TACTICAL_INFO_BODY_CLASS} flex items-center px-3 text-xs font-black text-[color:var(--skin-accent-strong)]`}>
               {awardApplied ? progressUi.prizeComplete : scoreSummary.wonPrize
                 ? `${scoreSummary.prizeItemNameZh ?? '精选携带物'} ×1 · +₽${scoreSummary.rewardMoney.toLocaleString()}`
                 : scoreSummary.rewardMoney > 0
@@ -276,7 +276,7 @@ export function CatchingContestView({
                 </div>
                 <div>
                   <div className="text-[11px] font-bold text-[var(--wf-ink-muted)]">夺冠线</div>
-                  <div className="font-pixel-num mt-0.5 text-xl font-black text-[#14998c]">
+                  <div className="font-pixel-num mt-0.5 text-xl font-black text-[color:var(--skin-accent-strong)]">
                     {contestData.targetScore}
                   </div>
                 </div>
@@ -368,7 +368,7 @@ export function CatchingContestView({
                 限 {contestData.contestBalls} 球 · 夺冠线 {contestData.targetScore} 分
               </span>
               {contestData.scoringStatZh && (
-                <span className="rounded-full bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[10px] font-black text-[#128a7e]">
+                <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
                   {contestData.scoringStatZh}权重
                 </span>
               )}
@@ -415,7 +415,7 @@ export function CatchingContestView({
                             {cand.mon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
                             <span className="truncate">{getSpeciesZh(cand.mon.speciesId, cand.mon.name)}</span>
                           </span>
-                          <span className="font-pixel-num text-[11px] font-black text-[#14998c]">
+                          <span className="font-pixel-num text-[11px] font-black text-[color:var(--skin-accent-strong)]">
                             Lv.{cand.mon.level}
                           </span>
                         </div>

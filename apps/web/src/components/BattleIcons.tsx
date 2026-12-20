@@ -248,17 +248,6 @@ export function GimmickIcon({
  * Semantic label + chip styling for the bottom Move Preview Bar.
  * Returns null for neutral 1x effectiveness.
  */
-export function getEffectivenessMultText(
-  eff?: number
-): { text: string; cls: string } | null {
-  if (eff === undefined || eff === 1) return null;
-  if (eff === 0) return { text: '×0', cls: 'text-rose-500 dark:text-rose-400' };
-  if (eff >= 4) return { text: '×4', cls: 'text-emerald-600 dark:text-emerald-400' };
-  if (eff >= 2) return { text: '×2', cls: 'text-emerald-600 dark:text-emerald-400' };
-  if (eff <= 0.25) return { text: '×¼', cls: 'text-amber-600 dark:text-amber-400' };
-  return { text: '×½', cls: 'text-amber-600 dark:text-amber-400' };
-}
-
 export function getEffectivenessMeta(
   eff?: number
 ): { label: string; cls: string } | null {

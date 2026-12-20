@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getAbilityZh, getTypeZh } from '@rogue/assets/client';
 import type { StarterBlindBoxOption, StarterTriangleResult } from '@rogue/battle-adapter';
 import { ItemSprite } from './ItemSprite';
@@ -46,6 +46,14 @@ export function InitialStarterModal({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
   const [claiming, setClaiming] = useState(false);
+  const [openingPhase, setOpeningPhase] = useState<Record<number, 'shake' | 'burst' | 'silhouette'>>({});
+  const revealTimersRef = useRef<number[]>([]);
+
+  const clearRevealTimers = () => {
+    for (const t of revealTimersRef.current) window.clearTimeout(t);
+    revealTimersRef.current = [];
+  };
+  useEffect(() => clearRevealTimers, []);
 
   useEffect(() => {
     let alive = true;
@@ -53,6 +61,8 @@ export function InitialStarterModal({
     setLoadError(null);
     setRevealedIndices([]);
     setSelectedIdx(null);
+    setOpeningPhase({});
+    clearRevealTimers();
     const qs = new URLSearchParams({ pokedexVariant });
     if (profileId) qs.set('profileId', profileId);
     apiFetch(`/api/starters/roll?${qs.toString()}`)
@@ -61,10 +71,6 @@ export function InitialStarterModal({
         if (alive && data) {
           const parsed = data as StarterTriangleResult;
           setRoll(parsed);
-          if (inline && isInitialAdopt) {
-            setRevealedIndices(parsed.starters.map((_, i) => i));
-            setSelectedIdx(0);
-          }
           preloadPokemonSprites(
             parsed.starters.map((mon) => ({
               speciesId: mon.speciesId,
@@ -86,19 +92,61 @@ export function InitialStarterModal({
     };
   }, [pokedexVariant, profileId, retryKey]);
 
+  const reducedMotion =
+    typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+  /** Shake 300ms, burst 200ms, silhouette 250ms (cry), then reveal. Pure presentation of the already-rolled result. */
+  const openBall = (idx: number, delay = 0, select = true) => {
+    if (!roll || revealedIndices.includes(idx) || openingPhase[idx]) return;
+    const mon = roll.starters[idx];
+    const schedule = (ms: number, fn: () => void) => {
+      revealTimersRef.current.push(window.setTimeout(fn, ms));
+    };
+    const finish = () => {
+      setOpeningPhase((prev) => {
+        const next = { ...prev };
+        delete next[idx];
+        return next;
+      });
+      setRevealedIndices((prev) => (prev.includes(idx) ? prev : [...prev, idx]));
+      if (select) setSelectedIdx(idx);
+    };
+    if (reducedMotion) {
+      schedule(delay, () => {
+        if (mon) battleAudio.playCry(mon.speciesId);
+        finish();
+      });
+      return;
+    }
+    schedule(delay, () => setOpeningPhase((p) => ({ ...p, [idx]: 'shake' })));
+    schedule(delay + 300, () => setOpeningPhase((p) => ({ ...p, [idx]: 'burst' })));
+    schedule(delay + 500, () => {
+      setOpeningPhase((p) => ({ ...p, [idx]: 'silhouette' }));
+      if (mon) battleAudio.playCry(mon.speciesId);
+    });
+    schedule(delay + 750, finish);
+  };
+
   const handleTapBall = (idx: number) => {
     if (!roll) return;
     if (!revealedIndices.includes(idx)) {
-      setRevealedIndices((prev) => [...prev, idx]);
-      const mon = roll.starters[idx];
-      if (mon) {
-        battleAudio.playCry(mon.speciesId);
-      }
+      openBall(idx);
+      return;
     }
     setSelectedIdx(idx);
   };
 
+  const unopened = roll
+    ? roll.starters.map((_, i) => i).filter((i) => !revealedIndices.includes(i) && !openingPhase[i])
+    : [];
+  const openAll = () => {
+    unopened.forEach((idx, n) => openBall(idx, n * 180, n === unopened.length - 1 && selectedIdx === null));
+  };
+  const allRevealed = Boolean(roll) && revealedIndices.length === (roll?.starters.length ?? 0);
+  const topBst = roll ? Math.max(...roll.starters.map((s) => s.bst)) : 0;
+
   const selectedMon = roll && selectedIdx !== null ? roll.starters[selectedIdx] : null;
+  const canClaim = Boolean(selectedMon) && (!isInitialAdopt || allRevealed);
 
   const content = (
     <>
@@ -124,30 +172,55 @@ export function InitialStarterModal({
               {roll.starters.map((mon, idx) => {
                 const revealed = revealedIndices.includes(idx);
                 const selected = selectedIdx === idx;
+                const phase = openingPhase[idx];
+                const tier = mon.shiny ? 'shiny' : mon.bst === topBst && roll.starters.some((s) => s.bst !== topBst) ? 'top' : 'base';
                 return (
                   <button
                     key={`${mon.speciesId}-${idx}`}
                     type="button"
                     onClick={() => handleTapBall(idx)}
-                    className={`wf-card wf-card-interactive relative flex min-h-[136px] flex-col items-center justify-center px-1.5 py-2 text-center active:scale-95 ${
+                    disabled={Boolean(phase)}
+                    aria-label={revealed ? `${mon.zhName}${mon.shiny ? '，闪光' : ''}` : `精灵球 ${idx + 1}，点击拆开`}
+                    className={`wf-card wf-card-interactive relative flex min-h-[136px] flex-col items-center justify-center overflow-hidden px-1.5 py-2 text-center active:scale-95 ${
                       selected
-                        ? '!border-[#1fc3b3] ring-2 ring-[#1fc3b3]/35'
-                        : revealed
-                          ? ''
-                          : '!border-[#ff9421]/75'
+                        ? '!border-[color:var(--skin-accent)] ring-2 ring-[color:var(--skin-accent)]/35'
+                        : revealed && tier === 'shiny'
+                          ? '!border-[#f59e0b] ring-2 ring-[#fbbf24]/40'
+                          : revealed && tier === 'top'
+                            ? '!border-[#fb923c]/80'
+                            : revealed
+                              ? ''
+                              : '!border-[#ff9421]/75'
                     }`}
                   >
-                    {!revealed ? (
+                    {revealed && tier === 'shiny' && (
+                      <span aria-hidden="true" className="anim-shiny-burst pointer-events-none absolute inset-0 bg-[radial-gradient(circle,rgba(253,224,71,0.45),transparent_65%)]" />
+                    )}
+                    {!revealed && phase !== 'silhouette' ? (
                       <>
-                        <ItemSprite itemKey="poke-ball" className="h-14 w-14" />
+                        <span
+                          className={`relative inline-flex ${
+                            phase === 'shake' ? 'anim-ball-shake' : phase === 'burst' ? 'anim-ball-burst' : 'anim-ball-float'
+                          }`}
+                        >
+                          <ItemSprite itemKey="poke-ball" className="h-14 w-14" />
+                        </span>
+                        {phase === 'burst' && (
+                          <span aria-hidden="true" className="anim-flash pointer-events-none absolute inset-0 bg-white" />
+                        )}
                         <span className="mt-1.5 text-[10.5px] font-black text-[#e0760c]">
-                          精灵球 {idx + 1}
+                          {phase ? '…' : `精灵球 ${idx + 1}`}
                         </span>
                       </>
                     ) : (
                       <>
-                        {mon.shiny && (
+                        {revealed && mon.shiny && (
                           <ShinyIcon className="absolute right-1.5 top-1.5 h-4 w-4" pulse />
+                        )}
+                        {revealed && tier === 'top' && (
+                          <span className="absolute left-1.5 top-1.5 rounded-full bg-[#fb923c]/18 px-1.5 py-0.5 text-[10px] font-black text-[#c2410c] dark:text-[#fdba74]">
+                            高种族
+                          </span>
                         )}
                         <PokemonSprite
                           speciesId={mon.speciesId}
@@ -155,13 +228,15 @@ export function InitialStarterModal({
                           shiny={mon.shiny}
                           variant="sky-gen9"
                           priority="eager"
-                          className="h-20 w-20 object-contain"
+                          className={`h-20 w-20 object-contain ${
+                            phase === 'silhouette' ? 'brightness-0 opacity-80' : revealed ? 'anim-reveal-pop' : ''
+                          }`}
                         />
                         <span className="mt-0.5 max-w-full truncate text-xs font-black text-[var(--wf-ink)]">
-                          {mon.zhName}
+                          {phase === 'silhouette' ? '？？？' : mon.zhName}
                         </span>
-                        <span className="text-[10px] font-black text-[#14998c]">
-                          {mon.types.map((t) => getTypeZh(t)).join('/')}
+                        <span className="text-[10px] font-black text-[color:var(--skin-accent-strong)]">
+                          {phase === 'silhouette' ? '' : mon.types.map((t) => getTypeZh(t)).join('/')}
                         </span>
                       </>
                     )}
@@ -169,6 +244,16 @@ export function InitialStarterModal({
                 );
               })}
             </div>
+
+            {unopened.length > 1 && (
+              <button
+                type="button"
+                onClick={openAll}
+                className="mx-auto mt-2 block text-[11px] font-black text-[color:var(--skin-accent-strong)] underline-offset-2 hover:underline"
+              >
+                全部拆开
+              </button>
+            )}
 
             {/* Compact Selected Info (hairline strip, zero nested card) */}
             {selectedMon && (
@@ -183,7 +268,7 @@ export function InitialStarterModal({
                   </span>
                 </div>
                 <div className="shrink-0 whitespace-nowrap text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                  <strong className="text-[#14998c]">{getAbilityZh(selectedMon.ability, selectedMon.ability)}</strong>
+                  <strong className="text-[color:var(--skin-accent-strong)]">{getAbilityZh(selectedMon.ability, selectedMon.ability)}</strong>
                   {' · '}BST <strong className="font-pixel-num text-[#e0760c]">{selectedMon.bst}</strong>
                 </div>
               </div>
@@ -193,7 +278,7 @@ export function InitialStarterModal({
             <div className="mt-2.5 flex flex-col gap-1.5">
               <button
                 type="button"
-                disabled={!selectedMon || claiming}
+                disabled={!canClaim || claiming}
                 onClick={async () => {
                   if (!selectedMon || !roll) return;
                   setClaiming(true);
@@ -208,16 +293,18 @@ export function InitialStarterModal({
                   }
                 }}
                 className={`wf-btn h-11 w-full text-xs ${
-                  selectedMon && !claiming ? 'wf-btn-gold' : 'wf-btn-slate'
+                  canClaim && !claiming ? 'wf-btn-gold' : 'wf-btn-slate'
                 }`}
               >
                 {claiming
                   ? '正在领养…'
-                  : selectedMon
-                    ? isInitialAdopt
-                      ? `领养「${selectedMon.zhName}」`
-                      : `选定「${selectedMon.zhName}」出发`
-                    : '点击精灵球查看'}
+                  : isInitialAdopt && !allRevealed
+                    ? `拆开全部精灵球后选择（${revealedIndices.length}/${roll.starters.length}）`
+                    : selectedMon
+                      ? isInitialAdopt
+                        ? `领养「${selectedMon.zhName}」`
+                        : `选定「${selectedMon.zhName}」出发`
+                      : '点击精灵球拆开'}
               </button>
 
               {!isInitialAdopt && (onFallbackEmbark || onClose) && (

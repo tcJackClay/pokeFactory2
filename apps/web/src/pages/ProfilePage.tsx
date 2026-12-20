@@ -738,12 +738,12 @@ export function ProfilePage({
       <div className="mt-1.5 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1 ring-1 ring-[var(--wf-border-card)]">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <div className="flex min-w-0 flex-1 basis-16 items-center gap-1 text-[11px]">
-            <Hash className="h-3 w-3 shrink-0 text-[#14998c]" />
+            <Hash className="h-3 w-3 shrink-0 text-[color:var(--skin-accent-strong)]" />
             <code className="font-pixel-num select-all truncate font-bold text-[var(--wf-ink)]">{seed}</code>
           </div>
           <div className="flex flex-wrap items-center gap-1">
             <ProfileCopyButton copy={copy} target={seedKey} text={seed} label={copyUi.seed} short
-              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded bg-[#1fc3b3]/15 px-2 text-[11px] font-black text-[#0f766e] dark:text-[#5eead4]" />
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded bg-[color:var(--skin-accent)]/15 px-2 text-[11px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]" />
             <ProfileCopyButton copy={copy} target={reportKey} text={shareText} label={copyUi.report}
               className="inline-flex min-h-11 items-center gap-1 rounded bg-[#f59e0b]/15 px-2 text-[11px] font-black text-[#b45309] dark:text-[#fbbf24]" />
           </div>
@@ -861,7 +861,7 @@ export function ProfilePage({
         <ProfileCopyNote copy={copy} target="card" text={cardText} />
 
         {showCardDetail && (
-          <div className="mt-2 rounded-lg bg-[var(--wf-bg-card)] px-2.5 py-1.5 text-[10.5px] font-bold text-[#0f766e]">
+          <div className="mt-2 rounded-lg bg-[var(--wf-bg-card)] px-2.5 py-1.5 text-[10.5px] font-bold text-[color:var(--skin-accent-ink)]">
             {equippedCard.passiveDescZh}
           </div>
         )}
@@ -906,7 +906,7 @@ export function ProfilePage({
                     setNicknameInput(profile.nickname);
                     setEditingName((v) => !v);
                   }}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1fc3b3]/15 text-[#0f766e] transition active:scale-95"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-ink)] transition active:scale-95"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                 </button>
@@ -949,11 +949,11 @@ export function ProfilePage({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <span
-                  className={`wf-keep-white font-pixel-num inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-black leading-none text-white shadow-xs ${rankInfo.tier.badgeClass}`}
+                  className="wf-keep-white font-pixel-num inline-flex items-center rounded-md border border-[color:var(--skin-btn-edge)] bg-[linear-gradient(180deg,var(--skin-btn-from)_0%,var(--skin-btn-to)_100%)] px-1.5 py-0.5 text-[10px] font-black leading-none text-white shadow-xs"
                 >
                   RANK {rankInfo.rank}
                 </span>
-                <span className={`text-[11px] font-black ${rankInfo.tier.textClass}`}>
+                <span className="text-[11px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                   {rankInfo.tier.nameZh}训练家
                 </span>
               </div>
@@ -965,15 +965,15 @@ export function ProfilePage({
             </div>
             <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-border-card)]">
               <div
-                className={`h-full rounded-full bg-gradient-to-r transition-all ${rankInfo.tier.barClass}`}
+                className="h-full rounded-full bg-[linear-gradient(90deg,var(--skin-btn-from)_0%,var(--skin-btn-to)_100%)] transition-all"
                 style={{ width: `${Math.max(rankInfo.progressPct, rankInfo.totalExp > 0 ? 3 : 0)}%` }}
               />
             </div>
             <details className="group mt-1.5">
               <summary className="flex cursor-pointer list-none items-center justify-between text-[10px] font-bold text-[var(--wf-ink-muted)] select-none">
                 <span>综合练度构成（累计 {rankInfo.totalExp.toLocaleString()} EXP）</span>
-                <span className="text-[#0f766e] dark:text-[#5eead4] group-open:hidden">展开明细 ▾</span>
-                <span className="hidden text-[#0f766e] dark:text-[#5eead4] group-open:inline">收起明细 ▴</span>
+                <span className="text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)] group-open:hidden">展开明细 ▾</span>
+                <span className="hidden text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)] group-open:inline">收起明细 ▴</span>
               </summary>
               <ul className="mt-1.5 space-y-1 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px]">
                 {rankInfo.pillars.map((pillar) => (
@@ -984,7 +984,7 @@ export function ProfilePage({
                         {pillar.summaryZh}
                       </span>
                     </span>
-                    <span className="font-pixel-num shrink-0 font-black text-[#0f766e] dark:text-[#5eead4]">
+                    <span className="font-pixel-num shrink-0 font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                       +{pillar.exp.toLocaleString()}
                     </span>
                   </li>
@@ -1009,10 +1009,10 @@ export function ProfilePage({
               </div>
               <div className="px-1">
                 <dt className="flex items-center justify-center gap-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                  <Trophy className="h-3 w-3 text-[#14998c]" />
+                  <Trophy className="h-3 w-3 text-[color:var(--skin-accent-strong)]" />
                   成就
                 </dt>
-                <dd className="font-pixel-num mt-0.5 text-sm font-black text-[#14998c]">
+                <dd className="font-pixel-num mt-0.5 text-sm font-black text-[color:var(--skin-accent-strong)]">
                   {validCompletedCount}/{ACHIEVEMENTS_CATALOG.length}
                 </dd>
               </div>
@@ -1097,7 +1097,7 @@ export function ProfilePage({
       {profile && profileSection === 'wardrobe' && (
         <section className="wf-panel p-3.5">
           <div className="flex items-center justify-between">
-            <h3 className="flex items-center gap-1.5 text-xs font-black text-[#0f766e]">
+            <h3 className="flex items-center gap-1.5 text-xs font-black text-[color:var(--skin-accent-ink)]">
               <Palette className="h-4 w-4" />
               装扮
             </h3>
@@ -1127,7 +1127,7 @@ export function ProfilePage({
                 <span>
                   已解锁 {unlockedCardSet.size}/{CHARACTER_CARDS.length}
                 </span>
-                <span className="text-[#14998c]">
+                <span className="text-[color:var(--skin-accent-strong)]">
                   世代 {countClearedOrthodoxGenerations(profile.clearedGenerations)}/9
                 </span>
               </div>
@@ -1145,7 +1145,7 @@ export function ProfilePage({
                       key={card.id}
                       className={`flex flex-col justify-between rounded-xl border p-2 ${
                         isEquipped
-                          ? 'border-[#1fc3b3] bg-[#1fc3b3]/10'
+                          ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/10'
                           : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]'
                       }`}
                     >
@@ -1167,7 +1167,7 @@ export function ProfilePage({
                               </span>
                             </div>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                              <span className="inline-block rounded bg-[#1fc3b3]/15 px-1 text-[8.5px] font-black text-[#0f766e]">
+                              <span className="inline-block rounded bg-[color:var(--skin-accent)]/15 px-1 text-[8.5px] font-black text-[color:var(--skin-accent-ink)]">
                                 {card.passiveTagZh}
                               </span>
                               {card.leaderboardContract && (
@@ -1190,7 +1190,7 @@ export function ProfilePage({
 
                       <div className="mt-2">
                         {isEquipped ? (
-                          <div className="rounded-lg bg-[#1fc3b3]/15 py-1 text-center text-[10px] font-black text-[#0f766e]">
+                          <div className="rounded-lg bg-[color:var(--skin-accent)]/15 py-1 text-center text-[10px] font-black text-[color:var(--skin-accent-ink)]">
                             ✓ 使用中
                           </div>
                         ) : isUnlocked ? (
@@ -1275,7 +1275,7 @@ export function ProfilePage({
                         </p>
                       </div>
                       {equipped ? (
-                        <span className="shrink-0 text-[10.5px] font-black text-[#14998c]">✓ 已佩戴</span>
+                        <span className="shrink-0 text-[10.5px] font-black text-[color:var(--skin-accent-strong)]">✓ 已佩戴</span>
                       ) : unlocked ? (
                         <button
                           type="button"
@@ -1324,7 +1324,7 @@ export function ProfilePage({
                     </div>
                     <div className="mt-2">
                       {equipped ? (
-                        <div className="rounded-lg bg-[#1fc3b3]/15 py-1 text-center text-[10.5px] font-black text-[#0f766e]">
+                        <div className="rounded-lg bg-[color:var(--skin-accent)]/15 py-1 text-center text-[10.5px] font-black text-[color:var(--skin-accent-ink)]">
                           ✓ 使用中
                         </div>
                       ) : unlocked ? (
@@ -1378,7 +1378,7 @@ export function ProfilePage({
                       onClick={() => handleToggleBadge(b.id)}
                       className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
                         equipped
-                          ? 'border-[#1fc3b3] bg-[#1fc3b3]/10'
+                          ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/10'
                           : unlocked
                             ? 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]'
                             : 'border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] opacity-55'
@@ -1411,7 +1411,7 @@ export function ProfilePage({
                   <div
                     key={st.id}
                     className={`flex flex-col justify-between rounded-xl border p-2.5 ${
-                      active ? 'border-[#1fc3b3] bg-[#1fc3b3]/10' : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]'
+                      active ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/10' : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]'
                     }`}
                   >
                     <div>
@@ -1422,7 +1422,7 @@ export function ProfilePage({
                     </div>
                     <div className="mt-2">
                       {active ? (
-                        <div className="rounded-lg bg-[#1fc3b3]/15 py-1 text-center text-[10.5px] font-black text-[#0f766e]">
+                        <div className="rounded-lg bg-[color:var(--skin-accent)]/15 py-1 text-center text-[10.5px] font-black text-[color:var(--skin-accent-ink)]">
                           ✓ 使用中
                         </div>
                       ) : owned ? (
@@ -1491,7 +1491,7 @@ export function ProfilePage({
                   onClick={() => setBoardDiff(t.id)}
                   className={`rounded-md px-2 py-0.5 text-[10.5px] font-black transition ${
                     active
-                      ? 'bg-[var(--wf-bg-panel)] text-[#0f766e] ring-1 ring-[#1fc3b3]/50 shadow-2xs'
+                      ? 'bg-[var(--wf-bg-panel)] text-[color:var(--skin-accent-ink)] ring-1 ring-[color:var(--skin-accent)]/50 shadow-2xs'
                       : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                   }`}
                 >
@@ -1519,13 +1519,13 @@ export function ProfilePage({
 
         {/* Sticky My Best Anchor when viewing Server-Wide Tabs */}
         {myRankBanner && (
-          <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-[#1fc3b3]/45 bg-[#1fc3b3]/10 px-2.5 py-1.5 text-[10.5px]">
-            <span className="font-black text-[#0f766e]">
+          <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-[color:var(--skin-accent)]/45 bg-[color:var(--skin-accent)]/10 px-2.5 py-1.5 text-[10.5px]">
+            <span className="font-black text-[color:var(--skin-accent-ink)]">
               {myRankBanner.prefix ?? `★ 我的最佳 #${myRankBanner.rank}`} · {myRankBanner.metric}
             </span>
             {myRankBanner.seed && (
               <ProfileCopyButton copy={copy} target={myRankBanner.key} text={myRankBanner.seed} label={copyUi.seed}
-                className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded bg-[var(--wf-bg-panel)] px-2 text-[11px] font-black text-[#0f766e] shadow-xs dark:text-[#5eead4]" />
+                className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded bg-[var(--wf-bg-panel)] px-2 text-[11px] font-black text-[color:var(--skin-accent-ink)] shadow-xs dark:text-[color:var(--skin-accent-light)]" />
             )}
           </div>
         )}
@@ -1607,7 +1607,7 @@ export function ProfilePage({
                           </div>
                         </div>
                         <div className="shrink-0 text-right">
-                          <div className="font-pixel-num text-sm font-black text-[#14998c]">
+                          <div className="font-pixel-num text-sm font-black text-[color:var(--skin-accent-strong)]">
                             {Number(entry.score ?? 0).toLocaleString()}
                           </div>
                           {dateTag && (
@@ -1657,7 +1657,7 @@ export function ProfilePage({
                       key={entry.id}
                       className={`rounded-xl border p-2 text-xs ${
                         isSelf
-                          ? 'border-[#1fc3b3] bg-[#1fc3b3]/5'
+                          ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/5'
                           : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)]'
                       }`}
                     >
@@ -1690,7 +1690,7 @@ export function ProfilePage({
                                 </span>
                               ))}
                               {isSelf && (
-                                <span className="rounded bg-[#1fc3b3]/20 px-1 text-[9px] font-black text-[#0f766e]">
+                                <span className="rounded bg-[color:var(--skin-accent)]/20 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)]">
                                   我
                                 </span>
                               )}
@@ -1748,7 +1748,7 @@ export function ProfilePage({
                       key={champ.id}
                       className={`rounded-xl border p-2 text-xs ${
                         isSelf
-                          ? 'border-[#1fc3b3] bg-[#1fc3b3]/5'
+                          ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/5'
                           : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)]'
                       }`}
                     >
@@ -1780,7 +1780,7 @@ export function ProfilePage({
                                 </span>
                               ))}
                               {isSelf && (
-                                <span className="rounded bg-[#1fc3b3]/20 px-1 text-[9px] font-black text-[#0f766e]">
+                                <span className="rounded bg-[color:var(--skin-accent)]/20 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)]">
                                   我
                                 </span>
                               )}
@@ -1857,7 +1857,7 @@ export function ProfilePage({
                       key={entry.id}
                       className={`rounded-xl border p-2 text-xs ${
                         isSelf
-                          ? 'border-[#1fc3b3] bg-[#1fc3b3]/5'
+                          ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/5'
                           : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)]'
                       }`}
                     >
@@ -1888,7 +1888,7 @@ export function ProfilePage({
                                 </span>
                               )}
                               {isSelf && (
-                                <span className="rounded bg-[#1fc3b3]/20 px-1 text-[9px] font-black text-[#0f766e]">
+                                <span className="rounded bg-[color:var(--skin-accent)]/20 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)]">
                                   我
                                 </span>
                               )}
@@ -1901,7 +1901,7 @@ export function ProfilePage({
                             </div>
                           </div>
                         </div>
-                        <span className="font-pixel-num shrink-0 text-sm font-black text-[#14998c]">
+                        <span className="font-pixel-num shrink-0 text-sm font-black text-[color:var(--skin-accent-strong)]">
                           {Number(entry.score ?? 0).toLocaleString()}
                         </span>
                       </div>
@@ -1925,7 +1925,7 @@ export function ProfilePage({
       <section className="wf-panel space-y-2.5 p-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-black text-[var(--wf-ink)]">
-            <Smartphone className="h-3.5 w-3.5 text-[#14998c]" />
+            <Smartphone className="h-3.5 w-3.5 text-[color:var(--skin-accent-strong)]" />
             <span>跨设备云端引继</span>
           </div>
           <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
@@ -2030,7 +2030,7 @@ export function ProfilePage({
         {importMsg && (
           <p
             className={`text-center text-[11px] font-black ${
-              importMsg.tone === 'rose' ? 'text-[#e11d48]' : 'text-[#14998c]'
+              importMsg.tone === 'rose' ? 'text-[#e11d48]' : 'text-[color:var(--skin-accent-strong)]'
             }`}
           >
             {importMsg.text}
@@ -2052,7 +2052,7 @@ export function ProfilePage({
               onClick={() => onOpenSettings('guide')}
               className="wf-btn wf-btn-slate h-8 gap-1 !rounded-lg text-[10.5px]"
             >
-              <BookOpen className="h-3.5 w-3.5 text-[#14998c]" />
+              <BookOpen className="h-3.5 w-3.5 text-[color:var(--skin-accent-strong)]" />
               <span>玩法说明</span>
             </button>
             <button
@@ -2086,7 +2086,7 @@ export function ProfilePage({
           variant="dialog"
           title={
             <>
-              <KeyRound className="h-4 w-4 text-[#14998c]" />
+              <KeyRound className="h-4 w-4 text-[color:var(--skin-accent-strong)]" />
               <span>输入云端引继码</span>
             </>
           }
@@ -2117,7 +2117,7 @@ export function ProfilePage({
                 placeholder="例如 ER-8K4P-9M2X"
                 maxLength={16}
                 autoFocus
-                className="font-pixel-num h-9 min-w-0 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-sm font-black tracking-wider text-[var(--wf-ink)] uppercase placeholder:font-sans placeholder:text-xs placeholder:tracking-normal placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/40"
+                className="font-pixel-num h-9 min-w-0 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-sm font-black tracking-wider text-[var(--wf-ink)] uppercase placeholder:font-sans placeholder:text-xs placeholder:tracking-normal placeholder:text-[var(--wf-ink-muted)] focus:border-[color:var(--skin-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--skin-accent)]/40"
               />
               <button
                 type="button"
@@ -2138,7 +2138,7 @@ export function ProfilePage({
             )}
 
             {transferPreview && (
-              <div className="space-y-2.5 rounded-xl border border-[#1fc3b3]/50 bg-[#1fc3b3]/8 p-3">
+              <div className="space-y-2.5 rounded-xl border border-[color:var(--skin-accent)]/50 bg-[color:var(--skin-accent)]/8 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-black text-[var(--wf-ink)]">
                     {transferPreview.nickname}
@@ -2181,7 +2181,7 @@ export function ProfilePage({
           variant="dialog"
           title={
             <>
-              <Upload className="h-4 w-4 text-[#14998c]" />
+              <Upload className="h-4 w-4 text-[color:var(--skin-accent-strong)]" />
               <span>确认恢复本地存档</span>
             </>
           }
@@ -2221,7 +2221,7 @@ export function ProfilePage({
                 </div>
               )}
               {pendingJsonImport.hasActiveRun && (
-                <div className="text-[10.5px] font-bold text-[#14998c]">
+                <div className="text-[10.5px] font-bold text-[color:var(--skin-accent-strong)]">
                   {pendingJsonImport.hasSignature
                     ? '包含局内冒险进度，恢复后将立即同步'
                     : '旧版无签名存档仅恢复城镇与盒子，不恢复局内进度'}

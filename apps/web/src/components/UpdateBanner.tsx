@@ -73,7 +73,7 @@ export function UpdateBanner({ onOpenChangelog }: UpdateBannerProps = {}) {
     <NoticeBar
       tone="info"
       variant="floating"
-      icon={<RefreshCw className="h-3.5 w-3.5 shrink-0 text-[#14998c]" />}
+      icon={<RefreshCw className="h-3.5 w-3.5 shrink-0 text-[color:var(--skin-accent-strong)]" />}
       action={
         <div className="flex items-center gap-1">
           {onOpenChangelog && (

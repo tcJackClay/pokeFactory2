@@ -156,7 +156,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <div className="font-pixel-num flex items-center gap-2 text-[11px] font-black text-[var(--wf-ink)]">
-              <span className="text-[#14998c]">
+              <span className="text-[color:var(--skin-accent-strong)]">
                 {caughtCount}/{allSpecies.length}
                 <span className="ml-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">({dexPct}%)</span>
               </span>
@@ -195,7 +195,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#1fc3b3] to-[#f59e0b] transition-[width] duration-300"
+              className="h-full rounded-full bg-gradient-to-r from-[color:var(--skin-accent)] to-[#f59e0b] transition-[width] duration-300"
               style={{ width: `${dexPct}%` }}
             />
           </div>
@@ -219,7 +219,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
               setSelectedGen(Number(e.target.value));
               setVisibleCount(PAGE_SIZE);
             }}
-            className="h-9 shrink-0 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2 text-xs font-black text-[var(--wf-ink)] focus:border-[#1fc3b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/40"
+            className="h-9 shrink-0 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2 text-xs font-black text-[var(--wf-ink)] focus:border-[color:var(--skin-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--skin-accent)]/40"
           >
             {GENERATIONS.map((g) => (
               <option key={g.id} value={g.id}>
@@ -281,7 +281,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                   battleAudio.playCry(mon.id);
                 }}
                 className={`pokedex-cell wf-card wf-card-interactive relative flex flex-col items-center justify-center !rounded-lg px-1 py-1.5 active:scale-95 ${
-                  isCaught ? '!border-[#1fc3b3]/65' : 'opacity-55'
+                  isCaught ? '!border-[color:var(--skin-accent)]/65' : 'opacity-55'
                 }`}
               >
                 <div className="flex w-full items-center justify-between leading-none">
@@ -339,7 +339,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
               </span>
               <span className="truncate text-base font-black text-[var(--wf-ink)]">{selected.zhName}</span>
               {caughtSet.has(selected.id) ? (
-                <span className="inline-flex shrink-0 text-[#128a7e]" title="已登录图鉴" aria-label="已登录图鉴">
+                <span className="inline-flex shrink-0 text-[color:var(--skin-accent-ink)]" title="已登录图鉴" aria-label="已登录图鉴">
                   <CheckCircle2 className="h-4 w-4" />
                 </span>
               ) : (
@@ -435,7 +435,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                         title={ab.isHidden ? `${ab.zhName}（隐藏特性）` : ab.zhName}
                         className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black transition ${
                           isActive
-                            ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                            ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
                             : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                         }`}
                       >

@@ -197,11 +197,17 @@ import {
   getPcBoxBucketCounts,
   planPcDuplicateCleanup,
   resolveGenerationByVariantKey,
+  resolveSafariThrowGrade,
   updateWildChainState,
   type PcBoxBucket,
   type QuestEvalContext,
   type QuestTriggerEvent,
+  type SafariSwipeSummary,
+  type SafariThrowGuardState,
 } from '@rogue/core';
+
+/** In-memory anti-abuse state for Safari throws (per profile). Not persisted on purpose. */
+const safariThrowGuards = new Map<string, SafariThrowGuardState>();
 import {
   MAX_BOSS_STAGES,
   PC_BOX_REGULAR_CAPACITY,
@@ -268,6 +274,13 @@ import {
   type UseTmRequest,
   type VictoryLapDifficulty,
 } from '@rogue/shared';
+import {
+  getActiveAiRemoteConfig,
+  getAiTelemetrySummary,
+  mergeAiHabitDelta,
+  mergeRivalIntelDelta,
+  recordAiBattleTelemetry,
+} from './aiConfigStore.js';
 import { ProfileStore } from './store.js';
 import {
   applyVictoryLapPostWinHeal,
@@ -797,6 +810,20 @@ app.get('/api/health', async (): Promise<ApiHealthResponse> => {
       pokedexVariants: POKEDEX_VARIANTS.length,
     },
   };
+});
+
+app.get('/api/ai-config', async (req, reply) => {
+  const { config, etag } = getActiveAiRemoteConfig();
+  reply.header('ETag', etag);
+  reply.header('Cache-Control', 'public, max-age=300, must-revalidate');
+  if (req.headers['if-none-match'] === etag) {
+    return reply.code(304).send();
+  }
+  return config;
+});
+
+app.get<{ Querystring: { version?: string } }>('/api/ai-telemetry', async (req) => {
+  return { items: getAiTelemetrySummary(req.query.version) };
 });
 
 // ==================== Phase 4: Campaigns, Leaderboard & Save Backup ====================
@@ -2947,14 +2974,27 @@ protectedPost<{
     targetUid?: string;
     item: SafariShopItemKind;
     accuracy: 'miss' | 'nice' | 'great' | 'excellent';
+    curve?: boolean;
+    swipe?: SafariSwipeSummary;
   };
 }>('/api/profile/:id/safari/throw', (req, reply) => {
   const profile = store.get(req.params.id);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
 
-  const { targetUid, item, accuracy } = req.body ?? {};
+  const { targetUid, item, accuracy: claimedAccuracy, curve, swipe } = req.body ?? {};
   const itemDef = SAFARI_SHOP_CATALOG.find((i) => i.id === item);
   if (!itemDef) return reply.code(400).send({ error: '未知的投掷道具' });
+
+  const graded = resolveSafariThrowGrade({
+    claimed: claimedAccuracy,
+    item,
+    swipe,
+    curve,
+    now: Date.now(),
+    state: safariThrowGuards.get(profile.id),
+  });
+  const accuracy = graded.grade;
+  const curveMult = graded.curveMult;
 
   profile.safariBag = {
     safari: profile.safariBag?.safari ?? 0,
@@ -3001,6 +3041,7 @@ protectedPost<{
 
   profile.safariBag[item] -= 1;
   profile.safariBalls = profile.safariBag.safari;
+  safariThrowGuards.set(profile.id, graded.state);
 
   const overworld = profile.safariOverworld ?? {
     area: 'grass' as SafariZoneArea,
@@ -3050,7 +3091,7 @@ protectedPost<{
   // Balanced Safari catch probability: species base × ball mult × throw accuracy × Safari Radar (+15%) + Razz Berry (+12%)
   const dex = getDexSpeciesById(target.speciesId);
   const baseRate = target.isLegendary ? 10 : (dex?.bst ?? 400) >= 520 ? 20 : 34;
-  const accMult = accuracy === 'excellent' ? 1.55 : accuracy === 'great' ? 1.25 : 1.0;
+  const accMult = (accuracy === 'excellent' ? 1.55 : accuracy === 'great' ? 1.25 : 1.0) * curveMult;
   const radarMult = hasSafariRadar(profile.hubUpgrades) ? 1.15 : 1.0;
   const calmed = overworld.berryCalmedUids.includes(target.uid);
   const catchChance =
@@ -5533,6 +5574,18 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           '离联盟越来越近，全力以赴！',
           '决战前的最后考验，来吧！',
         ];
+        let rivalDialogueZh = rivalQuotes[Math.min(rivalQuotes.length - 1, encIdx - 1)];
+        const aiCfgNow = getActiveAiRemoteConfig().config;
+        if (aiCfgNow.rivalCrossBattleMemory && run.rivalIntel) {
+          const rememberedMon = run.party.find((m) => {
+            const intel = run.rivalIntel?.[m.uid];
+            return Boolean(intel && intel.moves.length > 0);
+          });
+          if (rememberedMon) {
+            const monZh = getSpeciesZh(rememberedMon.speciesId, rememberedMon.name);
+            rivalDialogueZh = `你那只「${monZh}」上次的招数我记下来了，这次不会再吃亏了！`;
+          }
+        }
         gatekeeperRival = {
           id: `rival_${node.id}`,
           enemyName: rivalEnc.enemyName,
@@ -5544,7 +5597,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           rewardMoney: 0, // Battle bounty is computed centrally in RogueBattleSession
           isGatekeeper: true,
           rivalEncounterIndex: encIdx,
-          rivalDialogueZh: rivalQuotes[Math.min(rivalQuotes.length - 1, encIdx - 1)],
+          rivalDialogueZh,
         };
       }
 
@@ -6891,6 +6944,7 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       clearedTrainerId,
       claimedEventId,
       progress,
+      aiBattleReport,
     } = req.body;
 
     if (outcome === 'LOOT' && faintedPlayerUids !== undefined) {
@@ -6949,6 +7003,14 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
     }
     if (claimedEventId && nodeProg.claimedEventIds?.includes(claimedEventId)) {
       return { run, profile, newlyUnlocked: [], releasedMons: [] };
+    }
+    // Persist Rival cross-battle memory, habit delta & telemetry on both WIN and LOSE (incl. extra-life)
+    if (aiBattleReport && isRivalGatekeeper && (outcome === 'WIN' || outcome === 'LOSE')) {
+      profile.aiPlayerModel = mergeAiHabitDelta(profile.aiPlayerModel, aiBattleReport.habitDelta);
+      if (getActiveAiRemoteConfig().config.rivalCrossBattleMemory) {
+        run.rivalIntel = mergeRivalIntelDelta(run.rivalIntel, aiBattleReport.rivalIntelDelta);
+      }
+      recordAiBattleTelemetry(aiBattleReport.telemetry);
     }
     if (clearedTrainerId && nodeProg.clearedTrainerIds?.includes(clearedTrainerId) && outcome === 'WIN') {
       return { run, profile, newlyUnlocked: [], releasedMons: [] };
@@ -7311,6 +7373,7 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       labTakeSupply,
       labReplaceMonUid,
       labFallenSpeciesId,
+      aiBattleReport,
     } = req.body;
     const node = run.nodes.find((n) => n.id === nodeId);
     if (!node) return reply.code(404).send({ error: 'Node not found' });
@@ -7328,6 +7391,19 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     }
     if (node.roomType === 'TEAM_HIDEOUT' && outcome !== 'WIN' && outcome !== 'LOSE') {
       return reply.code(400).send({ error: '反派据点首领战仅允许胜负结算' });
+    }
+    // Persist AI habit delta, Rival cross-battle memory & telemetry across WIN/LOSE (incl. extra-life)
+    if (
+      aiBattleReport &&
+      (outcome === 'WIN' || outcome === 'LOSE') &&
+      (node.roomType === 'BOSS' || node.roomType === 'MINIBOSS' || node.roomType === 'TEAM_HIDEOUT')
+    ) {
+      profile.aiPlayerModel = mergeAiHabitDelta(profile.aiPlayerModel, aiBattleReport.habitDelta);
+      const isRivalNode = node.roomType === 'MINIBOSS' || (node.roomType === 'BOSS' && run.stage === 13);
+      if (isRivalNode && getActiveAiRemoteConfig().config.rivalCrossBattleMemory) {
+        run.rivalIntel = mergeRivalIntelDelta(run.rivalIntel, aiBattleReport.rivalIntelDelta);
+      }
+      recordAiBattleTelemetry(aiBattleReport.telemetry);
     }
     if (node.roomType === 'TEAM_HIDEOUT' && outcome === 'WIN') {
       const gruntCleared = Boolean(

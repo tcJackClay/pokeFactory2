@@ -10,8 +10,10 @@ import {
 import type {
   AchievementUnlockNotice,
   ApiHealthResponse,
+  PlayerProfile,
   RunLaunchConfig,
   TownDistrictId,
+  TownStyleId,
 } from '@rogue/shared';
 import { Trophy } from 'lucide-react';
 import { MobileViewportShell, type NavTab, type TopBarMeta } from './layouts/MobileViewportShell';
@@ -20,13 +22,14 @@ import { NoticeBar } from './components/WfUi';
 import { hasUnreadChangelog, type SettingsPageTab } from './data/releaseMeta';
 import { AdventureMapPage } from './pages/AdventureMapPage';
 import { BattleEntryProvider } from './components/BattleEntry';
-import { baseRequest } from './utils/basePath';
+import { apiFetch, baseRequest } from './utils/basePath';
 import { actions } from './utils/actionClient';
 import { ActionNotice } from './components/ActionNotice';
 import { useProfileSession } from './utils/useProfileSession';
 import { ProfileGate } from './components/ProfileGate';
 import { profileUi } from './data/uiStrings';
 import {
+  applySkin,
   applyThemePreference,
   getStoredThemePreference,
   type ThemePreference,
@@ -120,6 +123,7 @@ export default function App() {
   const [toastQueue, setToastQueue] = useState<AchievementUnlockNotice[]>([]);
   const [unreadChangelog, setUnreadChangelog] = useState<boolean>(() => hasUnreadChangelog());
   const [townFocusDistrict, setTownFocusDistrict] = useState<{ id: TownDistrictId; nonce: number } | null>(null);
+  const [townFocusStyle, setTownFocusStyle] = useState<{ id: TownStyleId; nonce: number } | null>(null);
   const [lockedNavNotice, setLockedNavNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -157,6 +161,31 @@ export default function App() {
   }, []);
   const session = useProfileSession(handleBound);
   const { profile, updateProfile, ensureProfile } = session;
+
+  useEffect(() => {
+    if (profile) applySkin(profile.townStyle ?? 'wooden');
+  }, [profile?.townStyle, profile?.id]);
+
+  const handleSelectSkin = useCallback(
+    async (styleId: TownStyleId): Promise<string | null> => {
+      const p = profile ?? (await ensureProfile());
+      if (!p) return '档案尚未就绪';
+      try {
+        const res = await apiFetch(`/api/profile/${p.id}/town-style`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ styleId }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
+        if (!res.ok || !data.profile) return data.error || '切换主题皮肤失败';
+        updateProfile(data.profile);
+        return null;
+      } catch {
+        return '网络异常，切换主题皮肤失败';
+      }
+    },
+    [profile, ensureProfile, updateProfile]
+  );
 
   const probe = useCallback(() => { void actions.probe(baseRequest).then(setHealth); }, []);
   useLayoutEffect(() => {
@@ -231,6 +260,13 @@ export default function App() {
     }
   }, []);
 
+  const handleGoTownStyle = useCallback((styleId: TownStyleId) => {
+    setProfileInitialSection(undefined);
+    setSettingsTab(null);
+    setActiveTab('town');
+    setTownFocusStyle({ id: styleId, nonce: Date.now() });
+  }, []);
+
   const handleLockedTabClick = useCallback(() => {
     setLockedNavNotice('先领养首位搭档，即可解锁原野区与宝可梦电脑');
     window.setTimeout(() => {
@@ -302,7 +338,7 @@ export default function App() {
   );
   const lockedTabs: NavTab[] | undefined = needsStarterLock ? ['safari', 'pc'] : undefined;
   const titleDarkTextByRarity = {
-    common: 'dark:text-[#5eead4]',
+    common: 'dark:text-[color:var(--skin-accent-light)]',
     rare: 'dark:text-[#7dd3fc]',
     epic: 'dark:text-[#c4b5fd]',
     legendary: 'dark:text-[#fde047]',
@@ -314,7 +350,7 @@ export default function App() {
       : `${rankInfo.tier.nameZh} · 档案 ›`;
   const trainerSubClassName = equippedTitle
     ? `${RARITY_STYLE_MAP[equippedTitle.rarity].pillClass} ${titleDarkTextByRarity[equippedTitle.rarity]}`
-    : 'bg-[#1fc3b3]/15 text-[#0f766e] border border-[#1fc3b3]/30 dark:text-[#5eead4]';
+    : 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-ink)] border border-[color:var(--skin-accent)]/30 dark:text-[color:var(--skin-accent-light)]';
 
   return (
     <>
@@ -333,7 +369,6 @@ export default function App() {
       trainerSubClassName={trainerSubClassName}
       trainerBadges={equippedBadges}
       rankNumber={rankInfo.rank}
-      rankBadgeClass={rankInfo.tier.badgeClass}
       money={profile?.money ?? 0}
       supplies={profile?.buildingSupplies ?? 0}
       ballCount={topBarBalls}
@@ -409,6 +444,9 @@ export default function App() {
             online={Boolean(health)}
             themePref={themePref}
             onSelectTheme={handleSelectTheme}
+            profile={profile}
+            onSelectSkin={handleSelectSkin}
+            onGoTownStyle={handleGoTownStyle}
             hasUnreadChangelog={unreadChangelog}
             onChangelogSeen={() => setUnreadChangelog(false)}
             prepareReset={session.prepareReset}
@@ -424,6 +462,7 @@ export default function App() {
             onProfileUpdated={updateProfile}
             launchConfig={launchConfig}
             focusDistrict={townFocusDistrict}
+            focusStyle={townFocusStyle}
             onGoPcBox={() => handleSelectTab('pc')}
             onGoAdventure={() => handleSelectTab('adventure')}
             onGoSafari={() => handleSelectTab('safari')}

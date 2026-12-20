@@ -698,16 +698,13 @@ describe('Phase 10 Battle Gimmicks (Mega / Z-Move / Dynamax / Tera), Healing Fla
     assert.equal(t4.gimmickState?.charges?.tera, false);
     assert.equal(t4.gimmickState?.canTera, false, 'Depleted tera charge must lock Terastallization');
 
-    // Turn 5: Use 'gimmick-charge' (星愿充能核) -> recharges ALL depleted gimmicks back to true, unlocking Tera!
+    // Turn 5: 'gimmick-charge' (星愿充能核) is strictly out-of-battle only (fieldOnly) -> rejected cleanly in battle!
+    const turnBeforeCharge = t4.turn;
     const t5 = coex.submitAction({ type: 'heal', itemId: 'gimmick-charge' });
-    assert.deepEqual(t5.gimmickCharges, { mega: true, zmove: true, dynamax: true, tera: true });
-    assert.equal(t5.gimmickState?.canTera, true, 'One-click recharge must unlock Terastallization in the same battle');
-    assert.ok(t5.logs.some((l) => l.text.includes('星愿充能核')));
-
-    // Turn 6: Garchomp Terastallizes in the SAME battle after Mega + Dynamax -> ONLY tera charge flips false!
-    const t6 = coex.submitAction({ type: 'move', moveSlot: 1, gimmick: 'tera' });
-    assert.equal(t6.playerActive?.terastallizedType, 'Dragon');
-    assert.deepEqual(t6.gimmickCharges, { mega: true, zmove: true, dynamax: true, tera: false });
+    assert.deepEqual(t5.gimmickCharges, { mega: false, zmove: true, dynamax: false, tera: false });
+    assert.equal(t5.gimmickState?.canTera, false, 'Field-only gimmick-charge must NOT recharge in battle');
+    assert.equal(t5.turn, turnBeforeCharge, 'Rejected field-only gimmick-charge must NOT consume a battle turn');
+    assert.ok(t5.logs.some((l) => l.text.includes('星愿充能核') && l.text.includes('战斗外')));
 
     // Confirm 星愿充能核 is strictly Rival-only (never sold in Reststop Shop)
     const noChargeShop = buildReststopShopItems('FULL', 'NO-CHARGE-SHOP', 1, 8, true, true, {

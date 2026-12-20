@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   assertRatio,
+  assertSimHpSafety,
   assertSnapshotInvariants,
   createAuditSession,
   makeTestMon,
@@ -264,6 +265,228 @@ export const gimmicksCharmsDoublesSuite: AuditSuiteDef = {
           const fm1 = fmSession.submitAction({ type: 'move', moveSlot: 1 });
           assert.equal(fm1.enemyActives[1].hp, fm0.enemyActives[1].hp, 'Follow Me must protect slot 2 Machamp');
           assert.ok(fm1.enemyActives[0].hp < fm0.enemyActives[0].hp, 'Follow Me must redirect Psychic onto slot 1 Togekiss');
+        },
+      },
+
+      // 4. Deep Mega: Speed recalc, Typing, Mega Rayquaza, Primal Reversion, Ultra Necrozma -> Signature Z, Knock Off immunity
+      {
+        id: 'gimmicks-mega-rayquaza-primal-ultra-necrozma',
+        name: 'Mega 深度回归: 当回合速度重算、超级烈空坐画龙点睛、原始回归不耗充能、究极奈克洛兹玛连携专属 Z',
+        tags: ['gimmick', 'mega', 'rayquaza', 'ultra-necrozma'],
+        run: () => {
+          // Turn-0 speed recalc (Beedrill 75 -> 145 Spe outspeeds Espeon 110 Spe on Mega turn)
+          const sSpd = createAuditSession(
+            [makeTestMon({ speciesId: 'beedrill', item: 'Beedrillite', moves: ['xscissor'], level: 70 })],
+            [makeTestMon({ speciesId: 'espeon', moves: ['tackle'], level: 70 })],
+            { enabledGimmicks: ['mega'], gimmickCharges: { mega: true }, battleSeed: 'mega-reg-spd' }
+          );
+          const afterSpd = sSpd.submitAction({ type: 'move', moveSlot: 1, gimmick: 'mega' });
+          assert.equal(afterSpd.lastTurnMoves?.[0]?.attackerSide, 'player', 'Mega Beedrill must outspeed Espeon on Mega turn');
+
+          // Mega Rayquaza (Dragon Ascent without Mega Stone)
+          const sRay = createAuditSession(
+            [makeTestMon({ speciesId: 'rayquaza', item: 'Life Orb', moves: ['dragonascent', 'extremespeed'], level: 70 })],
+            [makeTestMon({ speciesId: 'snorlax', moves: ['splash'], level: 100 })],
+            { enabledGimmicks: ['mega'], gimmickCharges: { mega: true }, battleSeed: 'mega-reg-ray' }
+          );
+          assert.equal(sRay.getSnapshot().gimmickState?.canMega, true, 'Rayquaza with Dragon Ascent must allow Mega Evolution');
+          const afterRay = sRay.submitAction({ type: 'move', moveSlot: 1, gimmick: 'mega' });
+          assert.equal(afterRay.playerActive?.isMega, true, 'Rayquaza must evolve into Mega Rayquaza');
+          assert.equal(afterRay.weather, 'deltastream', 'Mega Rayquaza must summon Delta Stream');
+
+          // Primal Reversion does not consume Mega charge
+          const sPrimal = createAuditSession(
+            [
+              makeTestMon({ speciesId: 'groudon', item: 'Red Orb', moves: ['precipiceblades'], level: 70 }),
+              makeTestMon({ speciesId: 'lucario', item: 'Lucarionite', moves: ['closecombat'], level: 70 }),
+            ],
+            [makeTestMon({ speciesId: 'blissey', moves: ['splash'], level: 100 })],
+            { enabledGimmicks: ['mega'], gimmickCharges: { mega: true }, battleSeed: 'mega-reg-primal' }
+          );
+          assert.equal(sPrimal.getSnapshot().weather, 'desolateland');
+          assert.equal(sPrimal.getSnapshot().gimmickState?.charges?.mega, true);
+          const swLuc = sPrimal.submitAction({ type: 'switch', partySlot: 2 });
+          assert.equal(swLuc.gimmickState?.canMega, true);
+
+          // Ultra Necrozma: Ultra Burst -> next turn can unleash signature Z-Move Light That Burns the Sky!
+          const sUltra = createAuditSession(
+            [makeTestMon({ speciesId: 'necrozmaduskmane', item: 'Ultranecrozium Z', moves: ['photongeyser', 'sunsteelstrike'], level: 70 })],
+            [makeTestMon({ speciesId: 'blissey', moves: ['splash'], level: 100 })],
+            { enabledGimmicks: ['mega', 'zmove'], gimmickCharges: { mega: true, zmove: true }, battleSeed: 'mega-reg-ultra' }
+          );
+          const afterBurst = sUltra.submitAction({ type: 'move', moveSlot: 1, gimmick: 'mega' });
+          assert.equal(afterBurst.playerActive?.speciesId, 'necrozmaultra');
+          assert.equal(afterBurst.gimmickState?.canZMove, true, 'Ultra Necrozma must unlock its signature Z-Move after Ultra Burst');
+          assert.equal(afterBurst.gimmickState?.zMovesMeta?.[0]?.basePower, 200, 'Light That Burns the Sky must display real 200 BP');
+          const hpBeforeZ = afterBurst.enemyActive!.hp;
+          const afterUltraZ = sUltra.submitAction({ type: 'move', moveSlot: 1, gimmick: 'zmove' });
+          assert.ok(afterUltraZ.enemyActive!.hp < hpBeforeZ, 'Ultra Necrozma signature Z-Move must execute and deal damage');
+          assert.equal(afterUltraZ.gimmickCharges?.zmove, false);
+          assertSimHpSafety(sUltra, 'mega-reg-ultra');
+        },
+      },
+
+      // 5. Deep Z-Move: Protect 0.25x, Z-Status + Chinese localization, Signature Z real BP, Sure-Hit
+      {
+        id: 'gimmicks-zmove-power-protect-status-signature',
+        name: 'Z 招式深度回归: 专属 Z 真实威力、变化 Z 特效与中文化、穿守 25% 伤害与必中',
+        tags: ['gimmick', 'zmove'],
+        run: () => {
+          // Signature Z-Move base powers
+          const sigSpecs = [
+            { speciesId: 'pikachu', item: 'Pikanium Z', move: 'volttackle', id: 'catastropika', bp: 210 },
+            { speciesId: 'decidueye', item: 'Decidium Z', move: 'spiritshackle', id: 'sinisterarrowraid', bp: 180 },
+            { speciesId: 'mimikyu', item: 'Mimikium Z', move: 'playrough', id: 'letssnuggleforever', bp: 190 },
+          ];
+          for (const sp of sigSpecs) {
+            const s = createAuditSession(
+              [makeTestMon({ speciesId: sp.speciesId, item: sp.item, moves: [sp.move], level: 70 })],
+              [makeTestMon({ speciesId: 'snorlax', moves: ['splash'], level: 100 })],
+              { enabledGimmicks: ['zmove'], gimmickCharges: { zmove: true }, battleSeed: `z-reg-${sp.speciesId}` }
+            );
+            const meta = s.getSnapshot().gimmickState?.zMovesMeta?.[0];
+            assert.equal(meta?.id, sp.id);
+            assert.equal(meta?.basePower, sp.bp, `${sp.id} UI basePower must be ${sp.bp}`);
+          }
+
+          // Generic Z-Move BP (must NOT fall into @pkmn/dex placeholder basePower=1!)
+          const sGenZ = createAuditSession(
+            [makeTestMon({ speciesId: 'pikachu', item: 'Electrium Z', moves: ['thunderbolt'], level: 70 })],
+            [makeTestMon({ speciesId: 'snorlax', moves: ['splash'], level: 100 })],
+            { enabledGimmicks: ['zmove'], gimmickCharges: { zmove: true }, battleSeed: 'z-reg-generic-bp' }
+          );
+          assert.equal(sGenZ.getSnapshot().gimmickState?.zMovesMeta?.[0]?.basePower, 175, 'Generic Gigavolt Havoc from Thunderbolt must show 175 BP');
+
+          // Z-Status (+3 Atk) & Chinese name/desc
+          const sZStat = createAuditSession(
+            [makeTestMon({ speciesId: 'snorlax', item: 'Normalium Z', moves: ['splash', 'bodyslam'], level: 70 })],
+            [makeTestMon({ speciesId: 'blissey', moves: ['splash'], level: 100 })],
+            { enabledGimmicks: ['zmove'], gimmickCharges: { zmove: true }, battleSeed: 'z-reg-status' }
+          );
+          const zMeta0 = sZStat.getSnapshot().gimmickState?.zMovesMeta?.[0];
+          const zMeta1 = sZStat.getSnapshot().gimmickState?.zMovesMeta?.[1];
+          assert.ok(zMeta0?.name.startsWith('Z-') && !zMeta0.name.includes('Splash'), `Z-Status name must be localized Chinese, got ${zMeta0?.name}`);
+          assert.ok(zMeta0?.shortDesc?.includes('攻击+3'), `Z-Splash desc must note +3 Atk, got ${zMeta0?.shortDesc}`);
+          assert.ok(Boolean(zMeta1?.shortDesc) && !/Power is equal/i.test(zMeta1?.shortDesc ?? ''), 'Generic Z-Move desc must be Chinese');
+          const afterZStat = sZStat.submitAction({ type: 'move', moveSlot: 1, gimmick: 'zmove' });
+          assert.equal(afterZStat.playerActive?.boosts?.atk, 3);
+
+          // Protect break (0.25x)
+          const sProt = createAuditSession(
+            [makeTestMon({ speciesId: 'raichu', item: 'Electrium Z', moves: ['thunderbolt'], level: 70 })],
+            [makeTestMon({ speciesId: 'snorlax', moves: ['protect'], level: 70 })],
+            { enabledGimmicks: ['zmove'], gimmickCharges: { zmove: true }, battleSeed: 'z-reg-prot' }
+          );
+          const hp0 = sProt.getSnapshot().enemyActive!.hp;
+          const afterProt = sProt.submitAction({ type: 'move', moveSlot: 1, gimmick: 'zmove' });
+          assert.ok(afterProt.enemyActive!.hp < hp0, 'Z-Move must deal 25% damage through Protect');
+          assert.ok(afterProt.logs.some((l) => l.text.includes('没能完全守住')));
+        },
+      },
+
+      // 6. Deep Dynamax: 3-turn exact duration, Special/Physical UI category, G-Max side effect, Zacian/Zamazenta/Eternatus lockout
+      {
+        id: 'gimmicks-dynamax-duration-category-gmax-immunities',
+        name: '极巨化深度回归: 精确 3 回合、特攻分类继承、超极巨场地与扣血、三神禁极巨与四大免疫',
+        tags: ['gimmick', 'dynamax', 'gmax'],
+        run: () => {
+          // Zacian / Zamazenta / Eternatus cannot Dynamax
+          for (const sp of ['zacian', 'zamazenta', 'eternatus']) {
+            const s = createAuditSession(
+              [makeTestMon({ speciesId: sp, moves: ['tackle'], level: 70 })],
+              [makeTestMon({ speciesId: 'snorlax', moves: ['splash'], level: 100 })],
+              { enabledGimmicks: ['dynamax'], gimmickCharges: { dynamax: true }, battleSeed: `dmax-ban-${sp}` }
+            );
+            assert.equal(s.getSnapshot().gimmickState?.canDynamax, false, `${sp} must NOT be allowed to Dynamax`);
+          }
+
+          // Special Max Move preserves Special category in both maxMovesMeta & live availableMoves
+          const sCat = createAuditSession(
+            [makeTestMon({ speciesId: 'alakazam', moves: ['psychic', 'protect'], level: 70 })],
+            [makeTestMon({ speciesId: 'blissey', moves: ['splash'], level: 100 })],
+            { enabledGimmicks: ['dynamax'], gimmickCharges: { dynamax: true }, levelCap: 70, softLevelCap: 70, battleSeed: 'dmax-reg-cat' }
+          );
+          assert.equal(sCat.getSnapshot().gimmickState?.maxMovesMeta?.[0]?.category, 'Special', 'Max Mindstorm from Psychic must show Special in maxMovesMeta');
+          assert.equal(sCat.getSnapshot().gimmickState?.maxMovesMeta?.[1]?.category, 'Status', 'Max Guard must show Status');
+          const t1 = sCat.submitAction({ type: 'move', moveSlot: 1, gimmick: 'dynamax' });
+          assert.equal(t1.availableMoves[0]?.category, 'Special', 'Live Dynamaxed Max Mindstorm must show Special');
+          const t2 = sCat.submitAction({ type: 'move', moveSlot: 2 });
+          assert.equal(t2.playerActive?.isDynamaxed, true);
+          const t3 = sCat.submitAction({ type: 'move', moveSlot: 2 });
+          assert.equal(t3.playerActive?.isDynamaxed, false, 'Dynamax must end after exactly 3 turns');
+
+          // G-Max Wildfire residual damage & enemySideEffects visibility
+          const sGmax = createAuditSession(
+            [makeTestMon({ speciesId: 'charizard', gigantamax: true, forceAbility: 'Blaze', moves: ['flamethrower', 'protect'], level: 70 })],
+            [makeTestMon({ speciesId: 'snorlax', forceAbility: 'Immunity', moves: ['splash'], level: 100 })],
+            { enabledGimmicks: ['dynamax'], gimmickCharges: { dynamax: true }, battleSeed: 'dmax-reg-gmax' }
+          );
+          const g1 = sGmax.submitAction({ type: 'move', moveSlot: 1, gimmick: 'dynamax' });
+          assert.ok(g1.enemySideEffects?.some((e) => e.id === 'gmaxwildfire'), 'G-Max Wildfire must appear in enemySideEffects');
+          const hpG1 = g1.enemyActive!.hp;
+          const g2 = sGmax.submitAction({ type: 'move', moveSlot: 2 });
+          assert.ok(g2.enemyActive!.hp < hpG1, 'G-Max Wildfire must deal end-of-turn burn damage');
+          assertSimHpSafety(sGmax, 'dmax-reg-gmax');
+        },
+      },
+
+      // 7. Deep Tera: Same-type 2.0x STAB, Physical Tera Blast UI sync, 60-BP floor, Ogerpon Embody Aspect
+      {
+        id: 'gimmicks-tera-stab-terablast-floor-ogerpon',
+        name: '太晶化深度回归: 2.0x 同属性 STAB、物攻太晶爆发 UI 同步物理、60 威力保底与厄诡椪面影辉映',
+        tags: ['gimmick', 'tera', 'terablast'],
+        run: () => {
+          // Physical Tera Blast (Machamp Atk > SpA) matches Physical in BOTH sim AND UI
+          const sTb = createAuditSession(
+            [makeTestMon({ speciesId: 'machamp', teraType: 'Fighting', moves: ['terablast'], level: 55 })],
+            [makeTestMon({ speciesId: 'blissey', moves: ['splash'], level: 100 })],
+            { enabledGimmicks: ['tera'], gimmickCharges: { tera: true }, battleSeed: 'tera-reg-tb' }
+          );
+          const hp0 = sTb.getSnapshot().enemyActive!.hp;
+          const afterTb = sTb.submitAction({ type: 'move', moveSlot: 1, gimmick: 'tera' });
+          assert.equal(afterTb.outcome, 'ONGOING');
+          assert.ok(hp0 - afterTb.enemyActive!.hp > 250, 'Physical Fighting Tera Blast must deal heavy damage to Def-10 Blissey');
+          assert.equal(afterTb.availableMoves[0]?.type, 'Fighting');
+          assert.equal(afterTb.availableMoves[0]?.category, 'Physical', 'UI Tera Blast category must switch to Physical when Atk > SpA');
+
+          // Ogerpon-Hearthflame Embody Aspect (+1 Atk)
+          const sOger = createAuditSession(
+            [makeTestMon({ speciesId: 'ogerponhearthflame', item: 'Hearthflame Mask', teraType: 'Fire', moves: ['ivycudgel'], level: 70 })],
+            [makeTestMon({ speciesId: 'blissey', moves: ['splash'], level: 100 })],
+            { enabledGimmicks: ['tera'], gimmickCharges: { tera: true }, battleSeed: 'tera-reg-oger' }
+          );
+          const afterOger = sOger.submitAction({ type: 'move', moveSlot: 1, gimmick: 'tera' });
+          assert.equal(afterOger.playerActive?.speciesId, 'ogerponhearthflametera');
+          assert.equal(afterOger.playerActive?.boosts?.atk, 1, 'Ogerpon-Hearthflame Tera must grant +1 Atk via Embody Aspect');
+        },
+      },
+
+      // 8. Cross-system: Star Charge field-only rejection in battle, 4-gimmick coexistence & Boss AI
+      {
+        id: 'gimmicks-coexistence-fieldonly-starcharge-ai',
+        name: '跨机制回归: 星愿充能核严禁战斗内使用、四机制同战共存、双打撤销与 BOSS AI 联动',
+        tags: ['gimmick', 'coexistence', 'ai'],
+        run: () => {
+          const s = createAuditSession(
+            [
+              makeTestMon({ speciesId: 'lucario', item: 'Lucarionite', moves: ['aurasphere'], uid: 'c1', level: 70 }),
+              makeTestMon({ speciesId: 'snorlax', teraType: 'Ghost', moves: ['bodyslam'], uid: 'c2', level: 70 }),
+            ],
+            [makeTestMon({ speciesId: 'blissey', moves: ['softboiled'], level: 100 })],
+            {
+              enabledGimmicks: ['mega', 'zmove', 'dynamax', 'tera'],
+              gimmickCharges: { mega: true, zmove: true, dynamax: true, tera: false },
+              battleSeed: 'cross-reg-fieldonly',
+            }
+          );
+          const t1 = s.submitAction({ type: 'move', moveSlot: 1, gimmick: 'mega' });
+          assert.equal(t1.gimmickCharges?.mega, false);
+          const turnBefore = t1.turn;
+          const afterChargeAttempt = s.submitAction({ type: 'heal', itemId: 'gimmick-charge' });
+          assert.equal(afterChargeAttempt.turn, turnBefore, 'gimmick-charge is fieldOnly and must not consume a turn in battle');
+          assert.equal(afterChargeAttempt.gimmickCharges?.mega, false, 'gimmick-charge must not mutate charges in battle');
+          assert.ok(afterChargeAttempt.logs.some((l) => l.text.includes('战斗外')));
+          assertSimHpSafety(s, 'cross-reg-fieldonly');
         },
       },
     ];

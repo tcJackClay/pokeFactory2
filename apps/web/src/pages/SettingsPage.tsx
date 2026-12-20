@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronUp,
   Heart,
+  Lock,
   Scale,
   ShieldCheck,
   SkipForward,
@@ -27,6 +28,9 @@ import {
 } from '../data/releaseMeta';
 import { battleAudio, type BattleSpeedMode } from '../utils/battleAudio';
 import type { ThemePreference } from '../utils/theme';
+import { uiPrefs } from '../utils/uiPrefs';
+import { TOWN_STYLES_CATALOG } from '@rogue/core';
+import type { PlayerProfile, TownStyleId } from '@rogue/shared';
 
 interface SettingsPageProps {
   activeTab: SettingsPageTab;
@@ -34,6 +38,9 @@ interface SettingsPageProps {
   online: boolean;
   themePref: ThemePreference;
   onSelectTheme: (next: ThemePreference) => void;
+  profile?: PlayerProfile | null;
+  onSelectSkin?: (styleId: TownStyleId) => Promise<string | null>;
+  onGoTownStyle?: (styleId: TownStyleId) => void;
   hasUnreadChangelog: boolean;
   onChangelogSeen: () => void;
   prepareReset: PrepareReset;
@@ -48,10 +55,18 @@ const THEME_OPTIONS: Array<{ id: ThemePreference; label: string }> = [
   { id: 'system', label: '跟随系统' },
 ];
 
+const SKIN_SWATCH: Record<TownStyleId, { accent: string; shell: string }> = {
+  wooden: { accent: '#1fc3b3', shell: '#e5eef7' },
+  red_brick: { accent: '#e8683f', shell: '#f3e6dc' },
+  flowers: { accent: '#ec4899', shell: '#f6e8f0' },
+  gym_fort: { accent: '#3b82f6', shell: '#e2eaf7' },
+  champion_hall: { accent: '#8b5cf6', shell: '#ece6f8' },
+};
+
 const TAG_STYLE: Record<ChangelogTag, { label: string; cls: string }> = {
   feat: {
     label: '新玩法',
-    cls: 'bg-[#1fc3b3]/15 text-[#128a7e] dark:text-[#5eead4]',
+    cls: 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]',
   },
   balance: {
     label: '平衡',
@@ -73,6 +88,9 @@ export function SettingsPage({
   online,
   themePref,
   onSelectTheme,
+  profile,
+  onSelectSkin,
+  onGoTownStyle,
   hasUnreadChangelog,
   onChangelogSeen,
   prepareReset,
@@ -81,6 +99,25 @@ export function SettingsPage({
   onBack,
 }: SettingsPageProps) {
   const [muted, setMuted] = useState(battleAudio.muted);
+  const [skipEmbarkReveal, setSkipEmbarkReveal] = useState(() => uiPrefs.skipEmbarkReveal);
+  const [safariTapThrow, setSafariTapThrow] = useState(() => uiPrefs.safariTapThrow);
+  const [skinBusy, setSkinBusy] = useState<TownStyleId | null>(null);
+  const [skinError, setSkinError] = useState<string | null>(null);
+  const activeSkin: TownStyleId = profile?.townStyle ?? 'wooden';
+  const unlockedSkins = new Set<TownStyleId>(['wooden', ...(profile?.unlockedTownStyles ?? [])]);
+  const handlePickSkin = async (id: TownStyleId, price: number) => {
+    setSkinError(null);
+    if (id === activeSkin || skinBusy) return;
+    if (price > 0 && !unlockedSkins.has(id)) {
+      onGoTownStyle?.(id);
+      return;
+    }
+    if (!onSelectSkin) return;
+    setSkinBusy(id);
+    const err = await onSelectSkin(id);
+    setSkinBusy(null);
+    if (err) setSkinError(err);
+  };
   const [speedMode, setSpeedMode] = useState<BattleSpeedMode>(() => battleAudio.speedMode);
   const [guideQuery, setGuideQuery] = useState('');
   const [openChapterId, setOpenChapterId] = useState<string | null>(
@@ -152,7 +189,7 @@ export function SettingsPage({
           <span
             className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-black ${
               online
-                ? 'bg-[#1fc3b3]/15 text-[#128a7e] dark:text-[#5eead4]'
+                ? 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]'
                 : 'bg-[#f59e0b]/18 text-[#b45309] dark:text-[#fcd34d]'
             }`}
           >
@@ -192,13 +229,13 @@ export function SettingsPage({
           {/* Display & Battle Preferences */}
           <section className="wf-panel space-y-3 p-3.5">
             <div className="flex items-center gap-1.5 text-xs font-black text-[var(--wf-ink)]">
-              <Sliders className="h-3.5 w-3.5 text-[#14998c]" />
+              <Sliders className="h-3.5 w-3.5 text-[color:var(--skin-accent-strong)]" />
               <span>画面与战斗偏好</span>
             </div>
 
             {/* Theme */}
             <div className="flex items-center justify-between gap-2">
-              <span className="shrink-0 text-xs font-black text-[var(--wf-ink)]">界面主题</span>
+              <span className="shrink-0 text-xs font-black text-[var(--wf-ink)]">明暗模式</span>
               <WfSegment
                 size="sm"
                 value={themePref}
@@ -210,6 +247,113 @@ export function SettingsPage({
                 }))}
                 className="w-48"
               />
+            </div>
+
+            {/* Town Skin (unlocked in Town → 城镇风貌) */}
+            <div className="border-t border-[var(--wf-border-card)] pt-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-xs font-black text-[var(--wf-ink)]">主题皮肤</span>
+                <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">在城镇风貌中解锁</span>
+              </div>
+              <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="主题皮肤">
+                {TOWN_STYLES_CATALOG.map((st) => {
+                  const owned = st.price === 0 || unlockedSkins.has(st.id);
+                  const active = activeSkin === st.id;
+                  const sw = SKIN_SWATCH[st.id];
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      disabled={skinBusy !== null}
+                      onClick={() => void handlePickSkin(st.id, st.price)}
+                      title={owned ? st.nameZh : `${st.nameZh} · 去城镇解锁 ₽${st.price.toLocaleString()}`}
+                      className={`relative flex flex-col items-center gap-1 rounded-xl border-2 px-1 py-1.5 transition active:scale-95 ${
+                        active
+                          ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/10'
+                          : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]'
+                      } ${owned ? '' : 'opacity-70'}`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="relative h-7 w-7 overflow-hidden rounded-full ring-1 ring-black/10"
+                        style={{ background: `linear-gradient(135deg, ${sw.shell} 0 50%, ${sw.accent} 50% 100%)` }}
+                      >
+                        {!owned && (
+                          <span className="absolute inset-0 flex items-center justify-center bg-black/35">
+                            <Lock className="h-3 w-3 text-white" />
+                          </span>
+                        )}
+                      </span>
+                      <span className="w-full truncate text-center text-[10px] font-black text-[var(--wf-ink)]">
+                        {skinBusy === st.id ? '切换中' : st.nameZh}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {skinError && (
+                <p role="alert" className="mt-1.5 text-[11px] font-bold text-[#e11d48]">
+                  {skinError}
+                </p>
+              )}
+            </div>
+
+            {/* Embark reveal */}
+            <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-3">
+              <div>
+                <div className="text-xs font-black text-[var(--wf-ink)]">跳过启程演出</div>
+                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">出发时不播放启程签翻牌</div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={skipEmbarkReveal}
+                aria-label="跳过启程演出"
+                onClick={() => {
+                  const next = !skipEmbarkReveal;
+                  uiPrefs.skipEmbarkReveal = next;
+                  setSkipEmbarkReveal(next);
+                }}
+                className={`relative h-7 w-12 shrink-0 rounded-full transition ${
+                  skipEmbarkReveal ? 'bg-[color:var(--skin-accent)]' : 'bg-[var(--wf-seg-bg)]'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-[left] ${
+                    skipEmbarkReveal ? 'left-[22px]' : 'left-0.5'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* Safari tap throw (accessibility) */}
+            <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-3">
+              <div>
+                <div className="text-xs font-black text-[var(--wf-ink)]">原野轻点投球</div>
+                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">轻点目标即投掷，固定普通判定</div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={safariTapThrow}
+                aria-label="原野轻点投球"
+                onClick={() => {
+                  const next = !safariTapThrow;
+                  uiPrefs.safariTapThrow = next;
+                  setSafariTapThrow(next);
+                }}
+                className={`relative h-7 w-12 shrink-0 rounded-full transition ${
+                  safariTapThrow ? 'bg-[color:var(--skin-accent)]' : 'bg-[var(--wf-seg-bg)]'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-[left] ${
+                    safariTapThrow ? 'left-[22px]' : 'left-0.5'
+                  }`}
+                />
+              </button>
             </div>
 
             {/* Battle Audio */}
@@ -336,7 +480,7 @@ export function SettingsPage({
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <span className="shrink-0 rounded bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#128a7e] dark:text-[#5eead4]">
+                          <span className="shrink-0 rounded bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                             {ch.badge}
                           </span>
                           <span className="truncate text-xs font-black text-[var(--wf-ink)]">
@@ -379,8 +523,8 @@ export function SettingsPage({
       {/* ── TAB 3: CHANGELOG ── */}
       {activeTab === 'changelog' && (
         <div className="flex flex-col gap-2.5">
-          <div className="flex items-center justify-between rounded-xl border border-[#1fc3b3]/35 bg-[#1fc3b3]/10 px-3 py-2 text-[11px]">
-            <span className="font-black text-[#128a7e] dark:text-[#5eead4]">
+          <div className="flex items-center justify-between rounded-xl border border-[color:var(--skin-accent)]/35 bg-[color:var(--skin-accent)]/10 px-3 py-2 text-[11px]">
+            <span className="font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
               当前版本：{APP_RELEASE_VERSION}
             </span>
             <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
@@ -394,7 +538,7 @@ export function SettingsPage({
             return (
               <div
                 key={rel.version}
-                className={`wf-panel overflow-hidden ${isLatest ? '!border-[#1fc3b3]/70' : ''}`}
+                className={`wf-panel overflow-hidden ${isLatest ? '!border-[color:var(--skin-accent)]/70' : ''}`}
               >
                 <button
                   type="button"
@@ -409,7 +553,7 @@ export function SettingsPage({
                         {rel.version}
                       </span>
                       {isLatest && (
-                        <span className="wf-keep-white rounded bg-[#1fc3b3] px-1.5 py-0.5 text-[9px] font-black text-white">
+                        <span className="wf-keep-white rounded bg-[color:var(--skin-accent)] px-1.5 py-0.5 text-[9px] font-black text-white">
                           最新
                         </span>
                       )}

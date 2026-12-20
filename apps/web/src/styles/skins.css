@@ -1,0 +1,332 @@
+/*
+ * Town skins (unlocked in Town → 城镇风貌) drive the app-wide accent, shell and map palette.
+ * Dimensions: data-theme (light/dark) x data-skin (5 skins). "wooden" equals the original look.
+ * Semantic colors (types, HP, danger, shiny gold, primary gold buttons) never change.
+ * .skin-neutral (battle/tactical scenes) restores the wooden accent so battles stay unaffected.
+ */
+
+:root,
+.skin-neutral {
+  --skin-accent: #1fc3b3;
+  --skin-accent-strong: #14998c;
+  --skin-accent-ink: #128a7e;
+  --skin-accent-light: #5eead4;
+  --skin-accent-bright: #2dd4bf;
+  --skin-btn-from: #3adcc9;
+  --skin-btn-to: #17b2a3;
+  --skin-btn-edge: #139689;
+  --skin-btn-lip: #0d776c;
+  --skin-btn-shadow: rgba(9, 86, 78, 0.55);
+}
+
+.skin-neutral {
+  --wf-mint: #1fc3b3;
+  --wf-mint-dark: #14998c;
+  --ui-accent: #1fc3b3;
+}
+
+:root[data-theme="dark"] .skin-neutral {
+  --wf-mint-dark: #2dd4bf;
+}
+
+:root {
+  --skin-shell-from: #f3f7fb;
+  --skin-shell-to: #e5eef7;
+  --skin-stripe: rgba(31, 195, 179, 0.045);
+  --skin-map-a: rgba(254, 243, 199, 0.72);
+  --skin-map-b: rgba(167, 243, 208, 0.45);
+  --skin-map-c: rgba(186, 230, 253, 0.42);
+  --skin-map-0: #e7f6ee;
+  --skin-map-1: #f1faf4;
+  --skin-map-2: #e9f5ec;
+}
+
+:root[data-theme="dark"] {
+  --skin-shell-from: #131c2e;
+  --skin-shell-to: #0d1422;
+  --skin-stripe: rgba(31, 195, 179, 0.05);
+  --skin-map-a: rgba(245, 158, 11, 0.14);
+  --skin-map-b: rgba(31, 195, 179, 0.14);
+  --skin-map-c: rgba(56, 189, 248, 0.12);
+  --skin-map-0: #0f1f24;
+  --skin-map-1: #111c2c;
+  --skin-map-2: #0d1724;
+}
+
+/* ── 红砖小镇 ── */
+:root[data-skin="red_brick"] {
+  --skin-accent: #e8683f;
+  --skin-accent-strong: #c4502a;
+  --skin-accent-ink: #a8431f;
+  --skin-accent-light: #fdba9a;
+  --skin-accent-bright: #fb8f62;
+  --skin-btn-from: #f58a5e;
+  --skin-btn-to: #d9572c;
+  --skin-btn-edge: #bf4a22;
+  --skin-btn-lip: #9a3a1a;
+  --skin-btn-shadow: rgba(110, 40, 15, 0.55);
+  --skin-shell-from: #fbf5f1;
+  --skin-shell-to: #f3e6dc;
+  --skin-stripe: rgba(232, 104, 63, 0.05);
+  --skin-map-a: rgba(254, 215, 170, 0.7);
+  --skin-map-b: rgba(253, 186, 154, 0.4);
+  --skin-map-c: rgba(254, 243, 199, 0.45);
+  --skin-map-0: #f7efe6;
+  --skin-map-1: #fbf6f0;
+  --skin-map-2: #f3e9de;
+}
+:root[data-theme="dark"][data-skin="red_brick"] {
+  --skin-shell-from: #24181a;
+  --skin-shell-to: #170f12;
+  --skin-stripe: rgba(232, 104, 63, 0.06);
+  --skin-map-a: rgba(251, 143, 98, 0.14);
+  --skin-map-b: rgba(232, 104, 63, 0.12);
+  --skin-map-c: rgba(245, 158, 11, 0.1);
+  --skin-map-0: #22171a;
+  --skin-map-1: #1c1518;
+  --skin-map-2: #161013;
+}
+
+/* ── 花海广场 ── */
+:root[data-skin="flowers"] {
+  --skin-accent: #ec4899;
+  --skin-accent-strong: #db2777;
+  --skin-accent-ink: #be185d;
+  --skin-accent-light: #f9a8d4;
+  --skin-accent-bright: #f472b6;
+  --skin-btn-from: #f472b6;
+  --skin-btn-to: #db2777;
+  --skin-btn-edge: #c21f6b;
+  --skin-btn-lip: #9d174d;
+  --skin-btn-shadow: rgba(131, 24, 67, 0.5);
+  --skin-shell-from: #fdf5f9;
+  --skin-shell-to: #f6e8f0;
+  --skin-stripe: rgba(236, 72, 153, 0.045);
+  --skin-map-a: rgba(251, 207, 232, 0.6);
+  --skin-map-b: rgba(187, 247, 208, 0.45);
+  --skin-map-c: rgba(254, 240, 138, 0.35);
+  --skin-map-0: #f9eef4;
+  --skin-map-1: #fcf6f9;
+  --skin-map-2: #eef7ef;
+}
+:root[data-theme="dark"][data-skin="flowers"] {
+  --skin-shell-from: #23182a;
+  --skin-shell-to: #160f1c;
+  --skin-stripe: rgba(236, 72, 153, 0.06);
+  --skin-map-a: rgba(244, 114, 182, 0.14);
+  --skin-map-b: rgba(52, 211, 153, 0.1);
+  --skin-map-c: rgba(250, 204, 21, 0.08);
+  --skin-map-0: #21152a;
+  --skin-map-1: #1a1424;
+  --skin-map-2: #13101b;
+}
+
+/* ── 道馆要塞 ── */
+:root[data-skin="gym_fort"] {
+  --skin-accent: #3b82f6;
+  --skin-accent-strong: #2563eb;
+  --skin-accent-ink: #1d4ed8;
+  --skin-accent-light: #93c5fd;
+  --skin-accent-bright: #60a5fa;
+  --skin-btn-from: #60a5fa;
+  --skin-btn-to: #2563eb;
+  --skin-btn-edge: #1d4ed8;
+  --skin-btn-lip: #1e3a8a;
+  --skin-btn-shadow: rgba(30, 58, 138, 0.5);
+  --skin-shell-from: #f2f6fc;
+  --skin-shell-to: #e2eaf7;
+  --skin-stripe: rgba(59, 130, 246, 0.045);
+  --skin-map-a: rgba(191, 219, 254, 0.6);
+  --skin-map-b: rgba(199, 210, 254, 0.45);
+  --skin-map-c: rgba(226, 232, 240, 0.5);
+  --skin-map-0: #e8eef8;
+  --skin-map-1: #f1f5fb;
+  --skin-map-2: #e5ebf5;
+}
+:root[data-theme="dark"][data-skin="gym_fort"] {
+  --skin-shell-from: #141c30;
+  --skin-shell-to: #0c1222;
+  --skin-stripe: rgba(59, 130, 246, 0.06);
+  --skin-map-a: rgba(96, 165, 250, 0.14);
+  --skin-map-b: rgba(129, 140, 248, 0.12);
+  --skin-map-c: rgba(148, 163, 184, 0.08);
+  --skin-map-0: #111a2e;
+  --skin-map-1: #0f1729;
+  --skin-map-2: #0b1220;
+}
+
+/* ── 冠军殿堂 ── */
+:root[data-skin="champion_hall"] {
+  --skin-accent: #8b5cf6;
+  --skin-accent-strong: #7c3aed;
+  --skin-accent-ink: #6d28d9;
+  --skin-accent-light: #c4b5fd;
+  --skin-accent-bright: #a78bfa;
+  --skin-btn-from: #a78bfa;
+  --skin-btn-to: #7c3aed;
+  --skin-btn-edge: #6d28d9;
+  --skin-btn-lip: #4c1d95;
+  --skin-btn-shadow: rgba(76, 29, 149, 0.5);
+  --skin-shell-from: #f7f4fd;
+  --skin-shell-to: #ece6f8;
+  --skin-stripe: rgba(139, 92, 246, 0.045);
+  --skin-map-a: rgba(253, 230, 138, 0.55);
+  --skin-map-b: rgba(221, 214, 254, 0.5);
+  --skin-map-c: rgba(254, 243, 199, 0.4);
+  --skin-map-0: #f3effb;
+  --skin-map-1: #f8f6fd;
+  --skin-map-2: #efeaf8;
+}
+:root[data-theme="dark"][data-skin="champion_hall"] {
+  --skin-shell-from: #1b1630;
+  --skin-shell-to: #110d22;
+  --skin-stripe: rgba(139, 92, 246, 0.06);
+  --skin-map-a: rgba(250, 204, 21, 0.12);
+  --skin-map-b: rgba(167, 139, 250, 0.14);
+  --skin-map-c: rgba(245, 158, 11, 0.08);
+  --skin-map-0: #1a1530;
+  --skin-map-1: #151128;
+  --skin-map-2: #100d1f;
+}
+
+/*
+ * Adventure map biomes (per stage). Ink colors feed the SVG terrain glyphs;
+ * --biome-ground is a low-alpha wash layered over the skin-tinted map canvas.
+ */
+.map-biome-meadow {
+  --biome-ink-1: rgba(74, 163, 96, 0.42);
+  --biome-ink-2: rgba(110, 196, 120, 0.38);
+  --biome-ink-3: rgba(156, 112, 72, 0.32);
+  --biome-ground: linear-gradient(180deg, rgba(187, 247, 208, 0.18), rgba(134, 239, 172, 0.12));
+}
+.map-biome-coast {
+  --biome-ink-1: rgba(14, 165, 233, 0.38);
+  --biome-ink-2: rgba(148, 163, 184, 0.42);
+  --biome-ink-3: rgba(214, 190, 140, 0.45);
+  --biome-ground: linear-gradient(180deg, rgba(186, 230, 253, 0.32), rgba(253, 230, 138, 0.2));
+}
+.map-biome-canyon {
+  --biome-ink-1: rgba(180, 104, 52, 0.36);
+  --biome-ink-2: rgba(161, 98, 7, 0.34);
+  --biome-ink-3: rgba(120, 85, 60, 0.3);
+  --biome-ground: linear-gradient(180deg, rgba(254, 215, 170, 0.3), rgba(217, 119, 6, 0.1));
+}
+.map-biome-snow {
+  --biome-ink-1: rgba(22, 101, 52, 0.34);
+  --biome-ink-2: rgba(125, 211, 252, 0.55);
+  --biome-ink-3: rgba(203, 213, 225, 0.7);
+  --biome-ground: linear-gradient(180deg, rgba(241, 245, 249, 0.6), rgba(224, 242, 254, 0.4));
+}
+.map-biome-victory {
+  --biome-ink-1: rgba(245, 158, 11, 0.45);
+  --biome-ink-2: rgba(148, 163, 184, 0.38);
+  --biome-ink-3: rgba(100, 116, 139, 0.4);
+  --biome-ground: linear-gradient(180deg, rgba(226, 232, 240, 0.4), rgba(203, 213, 225, 0.25));
+}
+.map-biome-hall {
+  --biome-ink-1: rgba(234, 179, 8, 0.5);
+  --biome-ink-2: rgba(226, 232, 240, 0.8);
+  --biome-ink-3: rgba(250, 204, 21, 0.32);
+  --biome-ground: linear-gradient(180deg, rgba(254, 249, 195, 0.35), rgba(241, 245, 249, 0.4));
+}
+
+:root[data-theme="dark"] .map-biome-meadow {
+  --biome-ink-1: rgba(52, 211, 153, 0.22);
+  --biome-ink-2: rgba(74, 222, 128, 0.18);
+  --biome-ink-3: rgba(180, 140, 100, 0.2);
+  --biome-ground: linear-gradient(180deg, rgba(20, 83, 45, 0.22), rgba(6, 78, 59, 0.16));
+}
+:root[data-theme="dark"] .map-biome-coast {
+  --biome-ink-1: rgba(56, 189, 248, 0.26);
+  --biome-ink-2: rgba(148, 163, 184, 0.22);
+  --biome-ink-3: rgba(202, 180, 130, 0.2);
+  --biome-ground: linear-gradient(180deg, rgba(12, 74, 110, 0.26), rgba(66, 56, 30, 0.14));
+}
+:root[data-theme="dark"] .map-biome-canyon {
+  --biome-ink-1: rgba(251, 146, 60, 0.22);
+  --biome-ink-2: rgba(217, 119, 6, 0.2);
+  --biome-ink-3: rgba(168, 122, 90, 0.2);
+  --biome-ground: linear-gradient(180deg, rgba(120, 53, 15, 0.22), rgba(68, 32, 10, 0.16));
+}
+:root[data-theme="dark"] .map-biome-snow {
+  --biome-ink-1: rgba(74, 222, 128, 0.18);
+  --biome-ink-2: rgba(186, 230, 253, 0.3);
+  --biome-ink-3: rgba(226, 232, 240, 0.16);
+  --biome-ground: linear-gradient(180deg, rgba(148, 163, 184, 0.14), rgba(30, 64, 90, 0.2));
+}
+:root[data-theme="dark"] .map-biome-victory {
+  --biome-ink-1: rgba(251, 191, 36, 0.3);
+  --biome-ink-2: rgba(148, 163, 184, 0.2);
+  --biome-ink-3: rgba(100, 116, 139, 0.25);
+  --biome-ground: linear-gradient(180deg, rgba(51, 65, 85, 0.25), rgba(30, 41, 59, 0.2));
+}
+:root[data-theme="dark"] .map-biome-hall {
+  --biome-ink-1: rgba(250, 204, 21, 0.32);
+  --biome-ink-2: rgba(226, 232, 240, 0.2);
+  --biome-ink-3: rgba(234, 179, 8, 0.2);
+  --biome-ground: linear-gradient(180deg, rgba(113, 63, 18, 0.22), rgba(30, 27, 75, 0.22));
+}
+
+@keyframes major-node-glow {
+  0%, 100% { opacity: 0.35; transform: scale(1); }
+  50% { opacity: 0.75; transform: scale(1.06); }
+}
+.map-major-glow {
+  animation: major-node-glow 2.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-major-glow { animation: none; }
+}
+
+/* Blind-box reveal (starter balls + embark omen cards). Presentation only. */
+@keyframes ball-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes ball-shake {
+  0%, 100% { transform: rotate(0deg); }
+  20% { transform: rotate(-16deg); }
+  45% { transform: rotate(14deg); }
+  70% { transform: rotate(-10deg); }
+  85% { transform: rotate(6deg); }
+}
+@keyframes ball-burst {
+  0% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+@keyframes flash-fade {
+  0% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+@keyframes reveal-pop {
+  0% { transform: scale(0.6); opacity: 0.2; }
+  70% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); }
+}
+@keyframes shiny-burst {
+  0% { opacity: 0; transform: scale(0.6); }
+  40% { opacity: 1; transform: scale(1.1); }
+  100% { opacity: 0.55; transform: scale(1); }
+}
+@keyframes omen-flip {
+  0% { transform: perspective(600px) rotateY(90deg); opacity: 0; }
+  100% { transform: perspective(600px) rotateY(0deg); opacity: 1; }
+}
+.anim-ball-float { animation: ball-float 1.8s ease-in-out infinite; }
+.anim-ball-shake { animation: ball-shake 300ms ease-in-out; }
+.anim-ball-burst { animation: ball-burst 200ms ease-out forwards; }
+.anim-flash { animation: flash-fade 260ms ease-out forwards; }
+.anim-reveal-pop { animation: reveal-pop 260ms ease-out; }
+.anim-shiny-burst { animation: shiny-burst 700ms ease-out forwards; }
+.anim-omen-flip { animation: omen-flip 340ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .anim-ball-float,
+  .anim-ball-shake,
+  .anim-ball-burst,
+  .anim-flash,
+  .anim-reveal-pop,
+  .anim-shiny-burst,
+  .anim-omen-flip {
+    animation: none;
+  }
+}

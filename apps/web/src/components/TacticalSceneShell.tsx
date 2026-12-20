@@ -25,7 +25,7 @@ interface TacticalSceneShellProps {
  */
 export function TacticalSceneShell({ stage, infoPanel, console: consoleNode, overlay }: TacticalSceneShellProps) {
   return (
-    <div className="relative flex h-full flex-col pt-1.5 text-[var(--wf-ink)]">
+    <div className="skin-neutral relative flex h-full flex-col pt-1.5 text-[var(--wf-ink)]">
       {stage}
       {infoPanel}
       {consoleNode}
@@ -115,7 +115,7 @@ export function TacticalActionConsole({ tabBar, children }: TacticalActionConsol
   return (
     <section className="flex min-h-0 flex-1 flex-col overflow-hidden px-2.5 pb-1.5 pt-1.5">
       {tabBar}
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
     </section>
   );
 }

@@ -38,7 +38,7 @@ export function MonPickerStrip({
   const activeCls =
     activeTone === 'gold'
       ? 'wf-keep-white bg-[#ff9421] text-white'
-      : 'wf-keep-white bg-[#1fc3b3] text-white';
+      : 'wf-keep-white bg-[color:var(--skin-accent)] text-white';
 
   return (
     <div className={`no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto pb-0.5 ${className}`}>

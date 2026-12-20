@@ -1,6 +1,10 @@
+import type { TownStyleId } from '@rogue/shared';
+
 export type ThemePreference = 'dark' | 'light' | 'system';
 
 const STORAGE_KEY = 'color-scheme';
+const SKIN_STORAGE_KEY = 'town-skin';
+const SKIN_IDS: readonly TownStyleId[] = ['wooden', 'red_brick', 'flowers', 'gym_fort', 'champion_hall'];
 
 export function getStoredThemePreference(): ThemePreference {
   try {
@@ -55,4 +59,29 @@ export function applyThemePreference(pref: ThemePreference, persist = true): 'da
   }
 
   return effective;
+}
+
+export function normalizeSkin(raw: unknown): TownStyleId {
+  return SKIN_IDS.includes(raw as TownStyleId) ? (raw as TownStyleId) : 'wooden';
+}
+
+export function getStoredSkin(): TownStyleId {
+  try {
+    return normalizeSkin(localStorage.getItem(SKIN_STORAGE_KEY));
+  } catch {
+    return 'wooden';
+  }
+}
+
+/** Applies the town skin app-wide. The profile's townStyle is the source of truth; storage only avoids first-paint flashes. */
+export function applySkin(skin: TownStyleId): void {
+  const next = normalizeSkin(skin);
+  if (typeof document !== 'undefined' && document.documentElement.dataset.skin !== next) {
+    document.documentElement.dataset.skin = next;
+  }
+  try {
+    localStorage.setItem(SKIN_STORAGE_KEY, next);
+  } catch {
+    // ignore storage errors
+  }
 }

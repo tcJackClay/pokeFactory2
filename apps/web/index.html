@@ -20,6 +20,10 @@
               window.matchMedia &&
               window.matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+          var skin = localStorage.getItem('town-skin');
+          if (/^(wooden|red_brick|flowers|gym_fort|champion_hall)$/.test(skin || '')) {
+            document.documentElement.dataset.skin = skin;
+          }
         } catch (e) {}
       })();
     </script>

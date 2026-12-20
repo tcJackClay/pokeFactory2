@@ -211,6 +211,8 @@ export interface RunState {
   rivalBaseSpeciesIds?: string[];
   rivalEncounterStages?: number[];
   rivalEncounteredStages?: number[];
+  /** Cross-battle Rival memory within a single run (C7, cleared automatically when run ends). */
+  rivalIntel?: Record<string, import('./ai.js').RevealedMonIntelSnapshot>;
   rivalHasShiny?: boolean;
   bossTrainerIds?: string[];
   legendarySpeciesIds?: string[];
@@ -471,7 +473,9 @@ export interface CompleteNodeRequest {
   labTakeSupply?: boolean;
   labAdoptedMon?: RogueMonInstance | null;
   labReplaceMonUid?: string;
-  labFallenSpeciesId?: string;}
+  labFallenSpeciesId?: string;
+  aiBattleReport?: import('./ai.js').AiBattleReport;
+}
 
 export interface ShopItemDefinition {
   id: string;
@@ -828,7 +832,9 @@ export interface RouteStepSyncRequest {
   claimedItemId?: string;
   clearedTrainerId?: string;
   claimedEventId?: string;
-  progress?: RouteNodeProgress;}
+  progress?: RouteNodeProgress;
+  aiBattleReport?: import('./ai.js').AiBattleReport;
+}
 
 export interface HideoutRaidData {
   teamNameZh: string;

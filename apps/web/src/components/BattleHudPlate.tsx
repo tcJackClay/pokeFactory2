@@ -87,7 +87,7 @@ export function BattleHudPlate({
   const borderCls = isTarget
     ? 'border-amber-400 ring-1 ring-amber-400/70'
     : isControlling
-      ? 'border-[#1fc3b3] ring-1 ring-[#1fc3b3]/60'
+      ? 'border-[color:var(--skin-accent)] ring-1 ring-[color:var(--skin-accent)]/60'
       : isReady
         ? 'border-emerald-400/55'
         : 'border-white/12';
@@ -247,7 +247,7 @@ export function BattleHudPlate({
               </span>
             )}
             {isControlling && (
-              <span className="rounded bg-[#1fc3b3] px-1 py-[1px] text-[7px] font-black text-slate-950">
+              <span className="rounded bg-[color:var(--skin-accent)] px-1 py-[1px] text-[7px] font-black text-slate-950">
                 操作
               </span>
             )}

@@ -33,6 +33,7 @@ import { NoticeBar } from './WfUi';
 import { useBattleEntry } from './BattleEntry';
 import { resolveBattleBiome } from './battleStageThemes';
 import { battleAudio } from '../utils/battleAudio';
+import { getCachedAiConfig } from '../utils/aiConfigClient';
 
 interface HideoutRaidViewProps {
   run: RunState;
@@ -59,6 +60,7 @@ interface HideoutRaidViewProps {
   busySync?: boolean;
   onSyncProgressLevel?: () => void;
   onOpenEvoModal?: () => void;
+  playerHabitPrior?: import('@rogue/shared').AiPlayerModelSnapshot;
 }
 
 export function HideoutRaidView({
@@ -75,6 +77,7 @@ export function HideoutRaidView({
   busySync = false,
   onSyncProgressLevel,
   onOpenEvoModal,
+  playerHabitPrior,
 }: HideoutRaidViewProps) {
   const savedProg = run.routeProgressByNode?.[nodeId];
   const [gruntDefeated, setGruntDefeated] = useState(() =>
@@ -141,6 +144,7 @@ export function HideoutRaidView({
           cardExpMult: run.cardExpMult,
           trainerBountyMult: run.cardBountyMult,
           battleSeed: `${run.seed}-${nodeId}-hideout-grunt`,
+          battleRole: 'OTHER',
           expAll: run.configLab?.expAll ?? true,
         }}
         onFinish={async (result) => {
@@ -202,6 +206,11 @@ export function HideoutRaidView({
           enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
           gimmickCharges: run.gimmickCharges,
           isKeyBattle: true,
+          battleRole: raidData.isLeaderHideout ? 'TEAM_BOSS' : 'OTHER',
+          isTeamAdmin: !raidData.isLeaderHideout,
+          aiConfig: getCachedAiConfig(),
+          aiProfileId: run.profileId,
+          playerHabitPrior,
           cardExpMult: run.cardExpMult,
           trainerBountyMult: run.cardBountyMult,
           battleSeed: `${run.seed}-${nodeId}-hideout-boss`,
@@ -361,7 +370,7 @@ export function HideoutRaidView({
                 </div>
               </div>
               {gruntDefeated ? (
-                <CheckCircle2 className="h-5 w-5 shrink-0 text-[#14998c]" />
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-[color:var(--skin-accent-strong)]" />
               ) : (
                 <span className="wf-btn wf-btn-danger h-9 shrink-0 !rounded-lg px-3.5 text-xs">迎战</span>
               )}
@@ -393,7 +402,7 @@ export function HideoutRaidView({
               {!gruntDefeated ? (
                 <Lock className="h-4 w-4 shrink-0 text-[var(--wf-ink-muted)]" />
               ) : supplyLooted ? (
-                <CheckCircle2 className="h-5 w-5 shrink-0 text-[#14998c]" />
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-[color:var(--skin-accent-strong)]" />
               ) : (
                 <span className="wf-btn wf-btn-gold h-9 shrink-0 !rounded-lg px-3.5 text-xs">拾取</span>
               )}

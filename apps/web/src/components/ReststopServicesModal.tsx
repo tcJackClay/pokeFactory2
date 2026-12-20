@@ -330,7 +330,7 @@ export function ReststopServicesModal({
           <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">
             <div className="flex shrink-0 items-center justify-between text-[11px] font-bold text-[var(--wf-ink-muted)]">
               <span className="flex items-center gap-1">
-                <PhoneCall className="h-3.5 w-3.5 text-[#14998c]" />
+                <PhoneCall className="h-3.5 w-3.5 text-[color:var(--skin-accent-strong)]" />
                 {phoneUsed ? '本站已使用' : `召唤 Lv.${Math.max(5, run.levelCap - 5)}`}
               </span>
               {!phoneUsed && <span className="font-pixel-num font-black text-[#e0760c]">₽{phoneCost}</span>}
@@ -534,7 +534,7 @@ export function ReststopServicesModal({
                       key={mv.id + idx}
                       className={`flex items-center justify-between rounded-lg px-2 py-1 text-[11px] font-black transition ${
                         activeMon.moves.length >= 4 && selectedSlotIdx === idx
-                          ? 'bg-[#1fc3b3]/15 text-[#128a7e] ring-2 ring-[#1fc3b3]'
+                          ? 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-ink)] ring-2 ring-[color:var(--skin-accent)]'
                           : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
                       }`}
                     >

@@ -232,7 +232,7 @@ export function TownMoveDojoPanel({
               <button
                 type="button"
                 onClick={() => onOpenCultivate('moves', activeMon?.uid)}
-                className="font-black text-[#128a7e]"
+                className="font-black text-[color:var(--skin-accent-ink)]"
               >
                 全功能培养 →
               </button>
@@ -249,7 +249,7 @@ export function TownMoveDojoPanel({
 
       {/* Current 4 move slots (pick slot to replace when all 4 slots are filled) */}
       {currentMoveIds.length < 4 && (
-        <div className="text-[10px] font-bold text-[#128a7e]">
+        <div className="text-[10px] font-bold text-[color:var(--skin-accent-ink)]">
           当前有空招式槽，学习新招将自动填入空槽（无需替换）
         </div>
       )}
@@ -316,7 +316,7 @@ export function TownMoveDojoPanel({
                     <span
                       className={`shrink-0 rounded px-1 text-[9px] font-black ${
                         isFree
-                          ? 'bg-[#1fc3b3]/15 text-[#128a7e]'
+                          ? 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-ink)]'
                           : 'bg-[#0284c7]/12 text-[#0284c7]'
                       }`}
                     >
@@ -470,7 +470,7 @@ export function TownPreRunSuppliesPanel({
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2 text-[11px]">
         <span className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
-          <ShoppingBag className="h-3.5 w-3.5 text-[#14998c]" />
+          <ShoppingBag className="h-3.5 w-3.5 text-[color:var(--skin-accent-strong)]" />
           局外商店（局后无损恢复）
         </span>
         {onOpenCultivate && (
@@ -511,7 +511,7 @@ export function TownPreRunSuppliesPanel({
                   onClick={() => setSection(t.id)}
                   className={`shrink-0 rounded-lg px-2 py-1 text-[10.5px] font-black transition ${
                     activeSection === t.id
-                      ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                      ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
                       : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                   }`}
                 >
@@ -544,7 +544,7 @@ export function TownPreRunSuppliesPanel({
           </div>
 
           {activeSection === 'balls' && (
-            <div className="text-[10px] font-bold text-[#128a7e]">
+            <div className="text-[10px] font-bold text-[color:var(--skin-accent-ink)]">
               冒险专用精灵球 · 每局自动带入且局后无损恢复（与原野区球分开）
             </div>
           )}
@@ -584,7 +584,7 @@ export function TownPreRunSuppliesPanel({
                           </span>
                         )}
                         {item.ownedQty > 0 && (
-                          <span className="font-pixel-num shrink-0 text-[10px] text-[#14998c]">
+                          <span className="font-pixel-num shrink-0 text-[10px] text-[color:var(--skin-accent-strong)]">
                             {item.category === 'tm' ? '已拥' : `×${item.ownedQty}`}
                           </span>
                         )}
@@ -595,7 +595,7 @@ export function TownPreRunSuppliesPanel({
                     </div>
                   </div>
                   {ownedTm ? (
-                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
+                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
                       <CheckCircle2 className="h-3 w-3" />
                       永久
                     </span>
@@ -653,13 +653,13 @@ export function TownPreRunSuppliesPanel({
 
               {bagBalls.length > 0 && (
                 <div className="py-1.5">
-                  <div className="mb-1 text-[10px] font-black text-[#128a7e]">冒险精灵球</div>
+                  <div className="mb-1 text-[10px] font-black text-[color:var(--skin-accent-ink)]">冒险精灵球</div>
                   <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-black">
                     {bagBalls.map(([k, qty]) => (
                       <span key={k} className="inline-flex items-center gap-1">
                         <ItemSprite itemKey={k} className="h-4 w-4" />
                         <span>{HUB_BAG_BALL_NAMES[k] ?? k}</span>
-                        <span className="font-pixel-num text-[#14998c]">×{qty}</span>
+                        <span className="font-pixel-num text-[color:var(--skin-accent-strong)]">×{qty}</span>
                       </span>
                     ))}
                   </div>
@@ -689,7 +689,7 @@ export function TownPreRunSuppliesPanel({
                       <button
                         type="button"
                         onClick={() => onOpenCultivate('item')}
-                        className="text-[#128a7e]"
+                        className="text-[color:var(--skin-accent-ink)]"
                       >
                         去装配 →
                       </button>
@@ -715,7 +715,7 @@ export function TownPreRunSuppliesPanel({
                       <button
                         type="button"
                         onClick={() => onOpenCultivate('moves')}
-                        className="text-[#128a7e]"
+                        className="text-[color:var(--skin-accent-ink)]"
                       >
                         去配招 →
                       </button>
@@ -745,7 +745,7 @@ export function TownPreRunSuppliesPanel({
                       <span key={k} className="inline-flex items-center gap-1">
                         <ItemSprite itemKey={k} className="h-4 w-4" />
                         <span>{getEvoItemMeta(k)?.nameZh ?? HUB_BAG_EVO_NAMES[k] ?? k}</span>
-                        <span className="font-pixel-num text-[#14998c]">×{qty}</span>
+                        <span className="font-pixel-num text-[color:var(--skin-accent-strong)]">×{qty}</span>
                       </span>
                     ))}
                   </div>
@@ -964,10 +964,10 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between text-[11px]">
             <span className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
-              <Sparkles className="h-3.5 w-3.5 text-[#14998c]" />
+              <Sparkles className="h-3.5 w-3.5 text-[color:var(--skin-accent-strong)]" />
               成长同步（免费 +2 IV）
             </span>
-            <span className="font-pixel-num font-black text-[#128a7e]">余 {charges}/5 次</span>
+            <span className="font-pixel-num font-black text-[color:var(--skin-accent-ink)]">余 {charges}/5 次</span>
           </div>
           {pcMons.length > 0 && activeMon ? (
             <>
@@ -1359,7 +1359,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                       onClick={() => setDexFilter(f.id)}
                       className={`rounded-lg px-2 py-1 text-[10px] font-black transition ${
                         dexFilter === f.id
-                          ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                          ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
                           : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                       }`}
                     >
@@ -1499,7 +1499,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                 key={offer.id}
                 className={`wf-card flex flex-col gap-1.5 p-2 ${
                   offer.locked
-                    ? '!border-[#1fc3b3] ring-1 ring-[#1fc3b3]/35'
+                    ? '!border-[color:var(--skin-accent)] ring-1 ring-[color:var(--skin-accent)]/35'
                     : offer.isShiny
                       ? '!border-amber-400 ring-1 ring-amber-400/45'
                       : styleMeta.borderClass

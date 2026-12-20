@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./client": "./src/client.ts",
     "./learnsets": "./src/learnsets.ts",
+    "./competitive-sets": "./src/competitiveSets.ts",
     "./variants": "./src/variants.ts"
   },
   "dependencies": {

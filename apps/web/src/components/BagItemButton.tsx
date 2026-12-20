@@ -10,9 +10,9 @@ interface BagItemButtonProps {
 }
 
 const ACCENT_STYLES: Record<NonNullable<BagItemButtonProps['accent']>, { border: string; count: string }> = {
-  emerald: { border: '!border-[#1fc3b3]/60', count: 'text-[#14998c]' },
+  emerald: { border: '!border-[color:var(--skin-accent)]/60', count: 'text-[color:var(--skin-accent-strong)]' },
   amber: { border: '!border-[#ff9421]/65', count: 'text-[#e0760c]' },
-  neutral: { border: '', count: 'text-[#14998c]' },
+  neutral: { border: '', count: 'text-[color:var(--skin-accent-strong)]' },
 };
 
 /**

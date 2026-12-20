@@ -418,6 +418,8 @@ export interface PlayerProfile {
   uniqueLabRefreshCount?: number;
   collectedExoticIds?: string[];
   collectedShinyExoticIds?: string[];
+  /** Cross-run player habit summary for high-tier BOSS/Rival/Champion/TeamBoss AI (C3). */
+  aiPlayerModel?: import('./ai.js').AiPlayerModelSnapshot;
   pendingStarterOffer?: PendingStarterOffer | null;
   hasClaimedInitialStarter?: boolean;
   completedQuests: string[];

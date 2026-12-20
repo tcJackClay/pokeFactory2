@@ -362,7 +362,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                 }}
                 className={`wf-card wf-card-interactive relative flex flex-col items-center p-2 pt-3 text-center active:scale-[0.98] ${
                   isStarter
-                    ? '!border-[#1fc3b3] ring-1 ring-[#1fc3b3]/35'
+                    ? '!border-[color:var(--skin-accent)] ring-1 ring-[color:var(--skin-accent)]/35'
                     : isPartner
                       ? '!border-[#ff9421] ring-1 ring-[#ff9421]/35'
                       : ''
@@ -394,7 +394,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                 )}
                 <div className="mt-0.5 flex max-w-full items-center justify-center gap-1 whitespace-nowrap text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
                   {isStarter && (
-                    <span className="wf-keep-white rounded bg-[#1fc3b3] px-1 text-[8px] font-black text-white">
+                    <span className="wf-keep-white rounded bg-[color:var(--skin-accent)] px-1 text-[8px] font-black text-white">
                       搭档
                     </span>
                   )}

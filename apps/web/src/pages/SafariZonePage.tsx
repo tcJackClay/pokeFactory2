@@ -31,6 +31,21 @@ import { actions } from '../utils/actionClient';
 import { battleAudio } from '../utils/battleAudio';
 import { SafariInteraction, safariFieldView, safariRatingPosition, type SafariNotice } from '../utils/safariInteraction';
 import { countBestIvs, getIvTotal } from '../utils/pokemonStats';
+import { uiPrefs } from '../utils/uiPrefs';
+import {
+  isInLaunchZone,
+  projectLanding,
+  summarizeSwipe,
+  type SwipeResult,
+  type SwipeSample,
+} from '../utils/safariSwipe';
+
+const toSwipeSummary = (s: SwipeResult) => ({
+  speed: Number(s.speed.toFixed(3)),
+  angleDeg: Number(s.angleDeg.toFixed(1)),
+  curvature: Number(s.curvature.toFixed(1)),
+  durationMs: Math.round(s.durationMs),
+});
 
 interface SafariZonePageProps {
   profile: PlayerProfile | null;
@@ -94,7 +109,7 @@ function ThrowRating({ anim }: { anim: ActiveThrowAnim }) {
     return () => observer.disconnect();
   }, [x, y, anim.ratingLabel]);
   const tone = anim.ratingTone === 'gold' ? 'bg-[#f59e0b]'
-    : anim.ratingTone === 'mint' ? 'bg-[#1fc3b3]' : 'bg-slate-800/85';
+    : anim.ratingTone === 'mint' ? 'bg-[color:var(--skin-accent)]' : 'bg-slate-800/85';
   return (
     <div ref={ref}
       className={'wf-keep-white pointer-events-none absolute z-[29] w-max max-w-[calc(100%-16px)] ' +
@@ -137,6 +152,10 @@ export function SafariZonePage({
   const [busy, setBusy] = useState(false);
   const [rosterOpen, setRosterOpen] = useState(false);
   const [focusedUid, setFocusedUid] = useState<string | null>(null);
+  const suppressClickRef = useRef(false);
+  const swipeSamplesRef = useRef<SwipeSample[] | null>(null);
+  const swipeRafRef = useRef(0);
+  const [swipeGuide, setSwipeGuide] = useState<{ sx: number; sy: number; lx: number; ly: number; curve: boolean } | null>(null);
   const [notice, setNotice] = useState<SafariNotice | null>(null);
   const [throwAnim, setThrowAnim] = useState<ActiveThrowAnim | null>(null);
   const [berrySpot, setBerrySpot] = useState<{ x: number; y: number; until: number } | null>(null);
@@ -594,14 +613,43 @@ export function SafariZonePage({
     }
   };
 
-  const handleFieldClick = async (e: React.MouseEvent<HTMLDivElement>) => {
+  const handleFieldClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    const rect = fieldRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const tapX = ((e.clientX - rect.left) / rect.width) * 100;
+    const tapY = ((e.clientY - rect.top) / rect.height) * 100;
+    if (uiPrefs.safariTapThrow) {
+      void performThrow(tapX, tapY);
+      return;
+    }
+    // Swipe mode: a tap only locks a target so its IV / hidden-ability badges show
+    let nearest: string | null = null;
+    let best = 52;
+    for (const entry of roamingEntries) {
+      const a = actorsRef.current[entry.uid];
+      if (!a) continue;
+      const d = Math.hypot(((a.x - tapX) / 100) * rect.width, ((a.y - tapY) / 100) * rect.height);
+      if (d < best) {
+        best = d;
+        nearest = entry.uid;
+      }
+    }
+    setFocusedUid(nearest);
+    if (roamingEntries.length > 0 && !view.blocked) {
+      setNotice({ kind: 'message', text: `从底部球位向上划，把${selectedShopDef.nameZh}抛向目标` });
+    }
+  };
+
+  const performThrow = async (tapX: number, tapY: number, swipe?: SwipeResult) => {
     const p = profile ?? (await ensureProfile());
     if (!p || view.blocked || actions.hasReview() || roamingEntries.length === 0) return;
 
     const rect = fieldRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const tapX = ((e.clientX - rect.left) / rect.width) * 100;
-    const tapY = ((e.clientY - rect.top) / rect.height) * 100;
 
     if ((bag[selectedItem] ?? 0) <= 0) {
       const def = SAFARI_SHOP_CATALOG.find((s) => s.id === selectedItem);
@@ -663,6 +711,7 @@ export function SafariZonePage({
             targetUid: attracted?.uid,
             item: 'razz',
             accuracy: 'nice',
+            ...(swipe ? { swipe: toSwipeSummary(swipe) } : {}),
           }),
         });
         const data = (await res.json()) as { profile?: PlayerProfile; logZh?: string; error?: string };
@@ -685,14 +734,17 @@ export function SafariZonePage({
       return;
     }
 
-    // Empty grass tap protection: do NOT deduct a Pokéball or Master Ball when tapping far from any Pokémon
+    // Empty grass protection: never spend a ball when the throw lands far from every Pokémon
     if (!closestEntry || !closestActor || closestDistPx > 46) {
-      setNotice({ kind: 'message', text: '请直接点选宝可梦投球（点空地不消耗精灵球）' });
+      setNotice({
+        kind: 'message',
+        text: swipe ? '没有扔中任何宝可梦，球已收回（未消耗）' : '请直接点选宝可梦投球（点空地不消耗精灵球）',
+      });
       return;
     }
 
-    // Master Ball 2-tap confirmation to prevent accidental waste
-    if (selectedItem === 'master' && view.aimedUid !== closestEntry.uid) {
+    // Master Ball 2-tap confirmation (tap mode only; a deliberate swipe is its own confirmation)
+    if (!swipe && selectedItem === 'master' && view.aimedUid !== closestEntry.uid) {
       setNotice({
         kind: 'aim',
         area: activeArea,
@@ -729,6 +781,15 @@ export function SafariZonePage({
         ratingLabel = 'Nice!';
         ratingTone = 'slate';
       }
+      // Tap-throw accessibility mode settles as a fixed "nice" (no timing bonus)
+      if (!swipe && selectedItem !== 'master' && (accuracy === 'great' || accuracy === 'excellent')) {
+        accuracy = 'nice';
+        ratingLabel = 'Nice!';
+        ratingTone = 'slate';
+      }
+      if (swipe?.curve && (accuracy === 'great' || accuracy === 'excellent')) {
+        ratingLabel = `曲线球 ${ratingLabel}`;
+      }
     }
 
     const landX = targetUid && closestActor ? closestActor.x : tapX;
@@ -754,7 +815,12 @@ export function SafariZonePage({
       const res = await apiFetch(`/api/profile/${p.id}/safari/throw`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ targetUid, item: selectedItem, accuracy }),
+        body: JSON.stringify({
+          targetUid,
+          item: selectedItem,
+          accuracy,
+          ...(swipe ? { swipe: toSwipeSummary(swipe), curve: swipe.curve } : {}),
+        }),
       });
       const data = (await res.json()) as {
         ok?: boolean;
@@ -848,7 +914,7 @@ export function SafariZonePage({
             onClick={() => handleRefreshArea('grass', false)}
             className={`rounded-lg px-2 py-1 text-[11px] font-black transition ${
               activeArea === 'grass'
-                ? 'wf-keep-white bg-[#1fc3b3] text-white shadow-xs'
+                ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white shadow-xs'
                 : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
             }`}
           >
@@ -903,30 +969,92 @@ export function SafariZonePage({
         ref={fieldRef}
         {...fieldPress}
         onClick={handleFieldClick}
+        onPointerDown={(e) => {
+          if (uiPrefs.safariTapThrow || view.blocked || roamingEntries.length === 0) return;
+          const el = fieldRef.current;
+          if (!el) return;
+          const rect = el.getBoundingClientRect();
+          const py = e.clientY - rect.top;
+          if (!isInLaunchZone(py, rect.height)) return;
+          swipeSamplesRef.current = [{ x: e.clientX - rect.left, y: py, t: e.timeStamp }];
+          try {
+            el.setPointerCapture?.(e.pointerId);
+          } catch {
+            // pointer already released or synthetic; samples still collect via bubbling moves
+          }
+        }}
         onPointerMove={(e) => {
           const el = fieldRef.current;
           if (!el) return;
           const rect = el.getBoundingClientRect();
           const px = e.clientX - rect.left;
           const py = e.clientY - rect.top;
+          const samples = swipeSamplesRef.current;
+          // While swiping, aim at the Pokémon nearest to the projected landing point (lock-on shows its badges)
+          let aimX = px;
+          let aimY = py;
+          if (samples) {
+            samples.push({ x: px, y: py, t: e.timeStamp });
+            if (samples.length > 60) samples.splice(1, samples.length - 60);
+            const summary = summarizeSwipe(samples);
+            const land = projectLanding(samples, { ...summary, speed: Math.max(summary.speed, 1) }, rect.width, rect.height);
+            aimX = land.x;
+            aimY = land.y;
+            const guide = { sx: samples[0].x, sy: samples[0].y, lx: land.x, ly: land.y, curve: summary.curve };
+            cancelAnimationFrame(swipeRafRef.current);
+            swipeRafRef.current = requestAnimationFrame(() => setSwipeGuide(guide));
+          }
           let nearest: string | null = null;
-          let bestDist = 52;
+          let bestDist = samples ? 70 : 52;
           for (const entry of roamingEntries) {
             const a = actorsRef.current[entry.uid];
             if (!a) continue;
             const ax = (a.x / 100) * rect.width;
             const ay = (a.y / 100) * rect.height;
-            const d = Math.hypot(px - ax, py - ay);
+            const d = Math.hypot(aimX - ax, aimY - ay);
             if (d < bestDist) {
               bestDist = d;
               nearest = entry.uid;
             }
           }
-          setFocusedUid((prev) => (prev === nearest ? prev : nearest));
+          if (samples || e.pointerType === 'mouse') {
+            setFocusedUid((prev) => (prev === nearest ? prev : nearest));
+          }
         }}
-        onPointerLeave={() => setFocusedUid(null)}
-        className={`wf-panel theme-keep-dark relative flex-1 min-h-[290px] cursor-crosshair select-none overflow-hidden border-2 ${
-          activeArea === 'legends_cave' ? '!border-amber-500/50' : '!border-[#1fc3b3]/60'
+        onPointerUp={(e) => {
+          const samples = swipeSamplesRef.current;
+          swipeSamplesRef.current = null;
+          cancelAnimationFrame(swipeRafRef.current);
+          setSwipeGuide(null);
+          if (!samples) return;
+          const el = fieldRef.current;
+          if (!el) return;
+          const rect = el.getBoundingClientRect();
+          samples.push({ x: e.clientX - rect.left, y: e.clientY - rect.top, t: e.timeStamp });
+          const summary = summarizeSwipe(samples);
+          if (samples.length >= 2 && Math.hypot(samples.at(-1)!.x - samples[0].x, samples.at(-1)!.y - samples[0].y) > 8) {
+            suppressClickRef.current = true;
+          }
+          if (summary.cancelled) {
+            const moved = Math.hypot(samples.at(-1)!.x - samples[0].x, samples.at(-1)!.y - samples[0].y);
+            if (moved >= 28) {
+              setNotice({ kind: 'message', text: '划得太轻或方向不对，球已收回（未消耗）' });
+            }
+            return;
+          }
+          const land = projectLanding(samples, summary, rect.width, rect.height);
+          void performThrow((land.x / rect.width) * 100, (land.y / rect.height) * 100, summary);
+        }}
+        onPointerCancel={() => {
+          swipeSamplesRef.current = null;
+          cancelAnimationFrame(swipeRafRef.current);
+          setSwipeGuide(null);
+        }}
+        onPointerLeave={(e) => {
+          if (e.pointerType === 'mouse' && !swipeSamplesRef.current) setFocusedUid(null);
+        }}
+        className={`wf-panel theme-keep-dark relative flex-1 min-h-[290px] touch-none cursor-crosshair select-none overflow-hidden border-2 ${
+          activeArea === 'legends_cave' ? '!border-amber-500/50' : '!border-[color:var(--skin-accent)]/60'
         }`}
         style={{
           background:
@@ -1217,11 +1345,31 @@ export function SafariZonePage({
           </div>
         )}
 
-        {/* Bottom-Center Throw Origin Indicator (hidden while status toast occupies bottom strip) */}
+        {/* Live swipe trajectory guide */}
+        {swipeGuide && (
+          <svg aria-hidden="true" className="pointer-events-none absolute inset-0 z-30 h-full w-full overflow-visible">
+            <path
+              d={`M ${swipeGuide.sx} ${swipeGuide.sy} Q ${(swipeGuide.sx + swipeGuide.lx) / 2 + (swipeGuide.curve ? 26 : 0)} ${
+                Math.min(swipeGuide.sy, swipeGuide.ly) - 40
+              } ${swipeGuide.lx} ${swipeGuide.ly}`}
+              fill="none"
+              stroke="rgba(255,255,255,0.85)"
+              strokeWidth={2.5}
+              strokeDasharray="6 6"
+              strokeLinecap="round"
+            />
+            <circle cx={swipeGuide.lx} cy={swipeGuide.ly} r={14} fill="rgba(255,255,255,0.18)" stroke="#fde047" strokeWidth={2} />
+          </svg>
+        )}
+
+        {/* Bottom-Center Ball Tray: swipe launch zone (hidden while status toast occupies bottom strip) */}
         {!view.notice && roamingEntries.length > 0 && (
-          <div className="pointer-events-none absolute bottom-2 left-1/2 z-10 -translate-x-1/2">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex h-[26%] flex-col items-center justify-end gap-1 bg-gradient-to-t from-black/35 to-transparent pb-2">
+            {!uiPrefs.safariTapThrow && !swipeGuide && (
+              <span className="anim-ball-float wf-keep-white text-[11px] font-black text-white/90 drop-shadow">↑ 按住球位向上划出</span>
+            )}
             <div className="flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-black text-white">
-              <ItemSprite itemKey={selectedShopDef.spriteKey} className="h-4 w-4" />
+              <ItemSprite itemKey={selectedShopDef.spriteKey} className="h-5 w-5" />
               <span>
                 {selectedShopDef.nameZh} ×{bag[selectedItem] ?? 0}
               </span>
@@ -1247,7 +1395,7 @@ export function SafariZonePage({
                 onClick={() => setSelectedItem(item.id)}
                 className={`relative flex flex-col items-center rounded-xl py-1.5 transition ${
                   active
-                    ? 'bg-[#1fc3b3]/18 ring-2 ring-[#1fc3b3]'
+                    ? 'bg-[color:var(--skin-accent)]/18 ring-2 ring-[color:var(--skin-accent)]'
                     : unlocked
                       ? 'bg-[var(--wf-seg-bg)]'
                       : 'bg-[var(--wf-seg-bg)] opacity-55'
@@ -1257,7 +1405,7 @@ export function SafariZonePage({
                 <span className="mt-0.5 text-[9.5px] font-black text-[var(--wf-ink)]">
                   {item.nameZh}
                 </span>
-                <span className="font-pixel-num inline-flex items-center justify-center text-[9px] font-black text-[#128a7e]">
+                <span className="font-pixel-num inline-flex items-center justify-center text-[9px] font-black text-[color:var(--skin-accent-ink)]">
                   {unlocked ? `×${count}` : <Lock className="h-3 w-3 text-[var(--wf-ink-muted)]" aria-hidden="true" />}
                 </span>
               </button>
@@ -1269,7 +1417,7 @@ export function SafariZonePage({
         <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">
           <div className="min-w-0">
             <div className="flex items-center gap-1 truncate text-[11px] font-black text-[var(--wf-ink)]">
-              <span className="shrink-0 rounded bg-[#1fc3b3]/15 px-1 text-[9px] font-black text-[#128a7e]">
+              <span className="shrink-0 rounded bg-[color:var(--skin-accent)]/15 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)]">
                 仅原野用
               </span>
               <span className="truncate">
@@ -1317,7 +1465,7 @@ export function SafariZonePage({
           variant="sheet"
           title={
             <>
-              <ClipboardList className="h-4 w-4 text-[#14998c]" />
+              <ClipboardList className="h-4 w-4 text-[color:var(--skin-accent-strong)]" />
               <span>
                 原野放归名录（
                 {activeArea === 'legends_cave'
@@ -1365,7 +1513,7 @@ export function SafariZonePage({
                               <span className="truncate">{m.uniqueMeta?.titleZh || getSpeciesZh(m.speciesId, m.name)}</span>
                             </span>
                             {onField && (
-                              <span className="rounded-full bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[10px] font-black text-[#128a7e] dark:text-[#5eead4]">
+                              <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                                 在草坪
                               </span>
                             )}
@@ -1379,7 +1527,7 @@ export function SafariZonePage({
                         <div className="font-pixel-num text-xs font-black text-[#e0760c] dark:text-[#fbbf24]">
                           IV {totalIv} {bestV > 0 ? `(${bestV}V)` : ''}
                         </div>
-                        <div className="mt-1 grid w-[132px] grid-cols-6 gap-0.5 text-center">
+                        <div className="mt-1 grid w-[168px] grid-cols-6 gap-0.5 text-center">
                           {(
                             [
                               ['HP', m.ivs.hp],
@@ -1393,19 +1541,19 @@ export function SafariZonePage({
                             const isMax = val >= 31;
                             return (
                               <div key={label} className="flex flex-col items-center">
-                                <span className="text-[8px] font-bold leading-none text-[var(--wf-ink-muted)]">
+                                <span className="text-[10px] font-bold leading-none text-[var(--wf-ink-muted)]">
                                   {label}
                                 </span>
                                 <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
                                   <div
                                     className={`h-full rounded-full ${
-                                      isMax ? 'bg-[#ff9421]' : val >= 25 ? 'bg-[#1fc3b3]' : 'bg-[#64748b]'
+                                      isMax ? 'bg-[#ff9421]' : val >= 25 ? 'bg-[color:var(--skin-accent)]' : 'bg-[#64748b]'
                                     }`}
                                     style={{ width: `${Math.round((val / 31) * 100)}%` }}
                                   />
                                 </div>
                                 <span
-                                  className={`font-pixel-num mt-0.5 text-[8.5px] leading-none ${
+                                  className={`font-pixel-num mt-0.5 text-[10px] leading-none ${
                                     isMax
                                       ? 'font-black text-[#e0760c] dark:text-[#fbbf24]'
                                       : 'font-bold text-[var(--wf-ink-muted)]'

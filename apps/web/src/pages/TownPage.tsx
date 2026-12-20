@@ -101,6 +101,7 @@ interface TownPageProps {
   onProfileUpdated: (profile: PlayerProfile) => void;
   launchConfig: RunLaunchConfig;
   focusDistrict?: { id: TownDistrictId; nonce: number } | null;
+  focusStyle?: { id: TownStyleId; nonce: number } | null;
   onGoPcBox: () => void;
   onGoAdventure?: () => void;
   onGoSafari?: () => void;
@@ -135,11 +136,14 @@ export function TownPage({
   onProfileUpdated,
   launchConfig,
   focusDistrict,
+  focusStyle,
   onGoPcBox,
   onGoAdventure,
   onGoSafari,
 }: TownPageProps) {
   const cardContainerRefs = useRef<Partial<Record<TownDistrictId, HTMLDivElement | null>>>({});
+  const stageRef = useRef<HTMLElement | null>(null);
+  const [highlightStyleId, setHighlightStyleId] = useState<TownStyleId | null>(null);
 
   const [isNight, setIsNight] = useState(false);
   const [stylePickerOpen, setStylePickerOpen] = useState(false);
@@ -162,6 +166,22 @@ export function TownPage({
     }, 80);
     return () => window.clearTimeout(timer);
   }, [focusDistrict]);
+
+  // Deep link from Settings → 主题皮肤: open the style picker and spotlight the requested skin
+  useEffect(() => {
+    if (!focusStyle) return;
+    setStyleError(null);
+    setStylePickerOpen(true);
+    setHighlightStyleId(focusStyle.id);
+    const timer = window.setTimeout(() => {
+      stageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+    const clear = window.setTimeout(() => setHighlightStyleId(null), 2600);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(clear);
+    };
+  }, [focusStyle]);
 
   const supplies = profile?.buildingSupplies ?? 0;
   const money = profile?.money ?? 0;
@@ -632,7 +652,7 @@ export function TownPage({
                 ◈{item.costSupplies}
               </span>
             ) : isMaxed ? (
-              <span className="flex shrink-0 items-center gap-1 rounded-full bg-[#1fc3b3]/15 px-2.5 py-1 text-[10px] font-black text-[#128a7e]">
+              <span className="flex shrink-0 items-center gap-1 rounded-full bg-[color:var(--skin-accent)]/15 px-2.5 py-1 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
                 <CheckCircle2 className="h-3 w-3" />
                 满级
               </span>
@@ -661,7 +681,7 @@ export function TownPage({
     if (dist.id === 'town_square' || dist.id === 'prof_lab' || dist.id === 'challenge_frontier') {
       return (
         <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-[11px]">
-          <span className="flex items-center gap-1.5 font-bold text-[#14998c]">
+          <span className="flex items-center gap-1.5 font-bold text-[color:var(--skin-accent-strong)]">
             {dist.id === 'challenge_frontier' && <GimmickIcon kind="mega" className="h-3.5 w-3.5" />}
             <span>已生效：{dist.summaryLine}</span>
           </span>
@@ -681,7 +701,7 @@ export function TownPage({
     if (dist.id === 'safari_zone') {
       return (
         <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-[11px]">
-          <span className="font-bold text-[#14998c]">原野放归池 {safariWildCount} 只</span>
+          <span className="font-bold text-[color:var(--skin-accent-strong)]">原野放归池 {safariWildCount} 只</span>
           {onGoSafari && (
             <button
               type="button"
@@ -698,11 +718,11 @@ export function TownPage({
     if (dist.id === 'daycare') {
       return (
         <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-[11px]">
-          <span className="font-bold text-[#14998c]">已生效：{dist.summaryLine}</span>
+          <span className="font-bold text-[color:var(--skin-accent-strong)]">已生效：{dist.summaryLine}</span>
           <button
             type="button"
             onClick={onGoPcBox}
-            className="shrink-0 font-black text-[#14998c]"
+            className="shrink-0 font-black text-[color:var(--skin-accent-strong)]"
           >
             电脑 →
           </button>
@@ -735,7 +755,7 @@ export function TownPage({
             </button>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-bold">
-            <span className="inline-flex items-center gap-1 text-[#14998c]">
+            <span className="inline-flex items-center gap-1 text-[color:var(--skin-accent-strong)]">
               <GimmickIcon kind="healing_flask" className="h-3.5 w-3.5" />
               {flaskUnlocked ? `随身水壶 ${maxFlaskCharges}/3 次（自动携带）` : '水壶未解锁'}
             </span>
@@ -750,7 +770,7 @@ export function TownPage({
     if (dist.id === 'marts') {
       return (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--wf-border-card)] pb-2 text-[11px] font-bold">
-          <span className="inline-flex items-center gap-1 text-[#14998c]">
+          <span className="inline-flex items-center gap-1 text-[color:var(--skin-accent-strong)]">
             <ItemSprite itemKey="greatball" className="h-4 w-4" />
             永久局外背包 · 全商店 {hubShopDiscount <= 0.9 ? '9 折' : '95 折'}
           </span>
@@ -796,7 +816,7 @@ export function TownPage({
         <span
           className={
             builtSet.has('hub_market_bank')
-              ? 'inline-flex items-center gap-1 text-[#14998c]'
+              ? 'inline-flex items-center gap-1 text-[color:var(--skin-accent-strong)]'
               : 'text-[var(--wf-ink-muted)]'
           }
         >
@@ -818,7 +838,7 @@ export function TownPage({
     const cardFrameCls =
       dist.status === 'BUILT'
         ? isExpanded
-          ? 'wf-panel !border-[#1fc3b3] ring-2 ring-[#1fc3b3]/25'
+          ? 'wf-panel !border-[color:var(--skin-accent)] ring-2 ring-[color:var(--skin-accent)]/25'
           : 'wf-panel wf-card-interactive'
         : dist.status === 'BUILDABLE'
           ? isExpanded
@@ -897,7 +917,7 @@ export function TownPage({
                 </div>
                 <ChevronDown
                   className={`h-4 w-4 shrink-0 text-[var(--wf-ink-muted)] transition-transform duration-150 ${
-                    isExpanded ? 'rotate-180 text-[#14998c]' : ''
+                    isExpanded ? 'rotate-180 text-[color:var(--skin-accent-strong)]' : ''
                   }`}
                 />
               </div>
@@ -913,77 +933,72 @@ export function TownPage({
             <div className="mt-1.5 flex items-center justify-between gap-1.5">
               {dist.status === 'BUILT' ? (
                 <div className="flex items-center gap-1.5">
-                  {dist.id === 'safari_zone' && onGoSafari ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={onGoSafari}
-                        className="wf-btn wf-btn-emerald !rounded-lg px-2.5 py-1 text-[10.5px]"
-                      >
-                        去原野 ›
-                      </button>
-                      {(!isMaxed || isExpanded) && (
+                  {(() => {
+                    const ENTRY_CLS =
+                      'wf-btn-slate !border-[color:var(--skin-accent)]/60 !text-[color:var(--skin-accent-ink)] dark:!text-[color:var(--skin-accent-light)]';
+                    const pending: { label: string } | null =
+                      dist.id === 'town_square' && profile?.ballGuyAvailable
+                        ? { label: '球哥赠球!' }
+                        : dist.id === 'berry_field' && pendingBerryHarvest > 0
+                          ? { label: `收果 +${pendingBerryHarvest}` }
+                          : dist.id === 'daycare' && profile?.pendingBreederEgg?.gymsRemaining === 0
+                            ? { label: '可孵化!' }
+                            : dist.id === 'daycare' &&
+                                builtSet.has('town_daycare_exp') &&
+                                (profile?.daycareGrowthCharges ?? 0) > 0
+                              ? { label: `特训(${profile?.daycareGrowthCharges})` }
+                              : null;
+                    const entryLabel =
+                      dist.id === 'market'
+                        ? '培养/银行'
+                        : dist.id === 'town_square' && builtSet.has('hub_move_relearner')
+                          ? '进入道场'
+                          : dist.id === 'marts'
+                            ? '商店/背包'
+                            : dist.id === 'daycare' &&
+                                (builtSet.has('town_daycare_exp') || builtSet.has('hub_daycare_breeder'))
+                              ? '培育屋'
+                              : dist.id === 'prof_lab' && builtSet.has('town_lab_unique_mon')
+                                ? '独特实验'
+                                : null;
+                    const actions: Array<{ key: string; label: string; tab: 'use' | 'upgrade'; cls: string; onClick?: () => void }> = [];
+                    if (dist.id === 'safari_zone' && onGoSafari) {
+                      actions.push({ key: 'go', label: '去原野 ›', tab: 'use', cls: 'wf-btn-emerald', onClick: onGoSafari });
+                    }
+                    if (pending) {
+                      actions.push({ key: 'pending', label: pending.label, tab: 'use', cls: 'wf-btn-emerald' });
+                    } else if (entryLabel) {
+                      actions.push({ key: 'entry', label: entryLabel, tab: 'use', cls: ENTRY_CLS });
+                    }
+                    if (dist.canUpgrade) {
+                      actions.push({ key: 'upgrade', label: '可升级', tab: 'upgrade', cls: 'wf-btn-gold' });
+                    } else if (actions.length === 0) {
+                      actions.push({ key: 'detail', label: isMaxed ? '查看详情' : '升级线', tab: 'upgrade', cls: 'wf-btn-slate' });
+                    }
+                    const activeTab = districtSubTab[dist.id];
+                    return actions.slice(0, 2).map((a) => {
+                      const isCurrent = isExpanded && !a.onClick && (activeTab ? activeTab === a.tab : true);
+                      return (
                         <button
+                          key={a.key}
                           type="button"
-                          onClick={() => toggleExpandCard(dist.id)}
-                          className={`wf-btn !rounded-lg px-3 py-1 text-[10.5px] ${
-                            isExpanded
-                              ? 'wf-btn-cyan'
-                              : dist.canUpgrade
-                                ? 'wf-btn-gold'
-                                : 'wf-btn-slate'
+                          aria-pressed={isCurrent}
+                          onClick={
+                            a.onClick ??
+                            (() => {
+                              setDistrictSubTab((prev) => ({ ...prev, [dist.id]: a.tab }));
+                              if (!isExpanded) toggleExpandCard(dist.id);
+                            })
+                          }
+                          className={`wf-btn !rounded-lg px-2.5 py-1 text-[10.5px] ${a.cls} ${
+                            isCurrent ? 'ring-2 ring-[color:var(--skin-accent)]/45' : ''
                           }`}
                         >
-                          {isExpanded ? '收起' : dist.canUpgrade ? '可升级' : '升级线'}
+                          {a.label}
                         </button>
-                      )}
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => toggleExpandCard(dist.id)}
-                      className={`wf-btn !rounded-lg px-3 py-1 text-[10.5px] ${
-                        isExpanded
-                          ? 'wf-btn-cyan'
-                          : dist.hasPendingAction
-                            ? 'wf-btn-emerald'
-                            : dist.canUpgrade
-                              ? 'wf-btn-gold'
-                              : 'wf-btn-slate'
-                      }`}
-                    >
-                      {isExpanded
-                        ? '收起'
-                        : dist.id === 'town_square' && profile?.ballGuyAvailable
-                          ? '球哥赠球!'
-                          : dist.id === 'berry_field' && pendingBerryHarvest > 0
-                            ? `收果 +${pendingBerryHarvest}`
-                            : dist.id === 'daycare' && profile?.pendingBreederEgg?.gymsRemaining === 0
-                              ? '可孵化!'
-                              : dist.id === 'daycare' &&
-                                  builtSet.has('town_daycare_exp') &&
-                                  (profile?.daycareGrowthCharges ?? 0) > 0
-                                ? `特训(${profile?.daycareGrowthCharges})`
-                                : dist.canUpgrade
-                                  ? '可升级'
-                                  : dist.id === 'market'
-                                    ? '培养/银行'
-                                    : dist.id === 'town_square' && builtSet.has('hub_move_relearner')
-                                      ? '进入道场'
-                                      : dist.id === 'marts'
-                                        ? '商店/背包'
-                                        : dist.id === 'berry_field'
-                                          ? '树果园'
-                                          : dist.id === 'daycare' &&
-                                              (builtSet.has('town_daycare_exp') || builtSet.has('hub_daycare_breeder'))
-                                            ? '培育屋'
-                                            : dist.id === 'prof_lab' && builtSet.has('town_lab_unique_mon')
-                                              ? '独特实验'
-                                              : isMaxed
-                                                ? '查看详情'
-                                                : '升级线'}
-                    </button>
-                  )}
+                      );
+                    });
+                  })()}
                 </div>
               ) : dist.status === 'BUILDABLE' ? (
                 <>
@@ -1154,7 +1169,7 @@ export function TownPage({
                   <div className="font-pixel-num flex items-center gap-3 text-xs font-black">
                     <span
                       className={`flex items-center gap-1 ${
-                        supplies >= dist.costSupplies ? 'text-[#14998c]' : 'text-[#e11d48]'
+                        supplies >= dist.costSupplies ? 'text-[color:var(--skin-accent-strong)]' : 'text-[#e11d48]'
                       }`}
                     >
                       <Hammer className="h-3.5 w-3.5" />
@@ -1217,7 +1232,7 @@ export function TownPage({
   return (
     <div className="flex flex-col gap-2.5 px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
       {/* 1. Living Town Stage */}
-      <section className="wf-panel relative overflow-hidden border-2 border-white">
+      <section ref={stageRef} className="wf-panel relative scroll-mt-2 overflow-hidden border-2 border-white">
         <div
           className="relative overflow-hidden transition-[background] duration-500"
           style={{
@@ -1272,7 +1287,7 @@ export function TownPage({
                   className="wf-btn wf-btn-slate gap-1 !rounded-lg px-2 py-1 text-[10px]"
                   title="切换或用金币解锁城镇风貌"
                 >
-                  <Palette className="h-3 w-3 text-[#14998c]" />
+                  <Palette className="h-3 w-3 text-[color:var(--skin-accent-strong)]" />
                   {activeStyleMeta.nameZh}
                 </button>
                 <button
@@ -1389,7 +1404,7 @@ export function TownPage({
                           : canBuy
                             ? 'wf-btn-gold'
                             : 'wf-btn-slate opacity-60'
-                    }`}
+                    } ${highlightStyleId === st.id ? 'animate-pulse ring-2 ring-[#f59e0b]' : ''}`}
                   >
                     {!owned && <Lock className="mr-0.5 h-2.5 w-2.5" />}
                     {st.nameZh}
@@ -1434,7 +1449,7 @@ export function TownPage({
         builtList.length > 0 && (
         <section aria-label="已建成建筑" className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-black text-[#14998c]">
+            <span className="text-[11px] font-black text-[color:var(--skin-accent-strong)]">
               已建成 ({builtList.length})
             </span>
             <span className="h-px flex-1 bg-[var(--wf-border-panel)]" />

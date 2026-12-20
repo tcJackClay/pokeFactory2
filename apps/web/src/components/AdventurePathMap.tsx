@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { GimmickIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
+import { getMapBiome, MapBiomeDecor } from './mapBiomes';
 import { MapRoomIcon } from './MapRoomIcons';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
@@ -335,6 +336,28 @@ export function AdventurePathMap({
 
   const posMapRef = useRef(posMap);
   posMapRef.current = posMap;
+  const biome = getMapBiome(run.stage, run.victoryLapCount ?? 0);
+  const decorObstacles = useMemo(
+    () =>
+      run.nodes.flatMap((n) => {
+        const p = posMap.get(n.id);
+        if (!p) return [];
+        if (n.roomType === 'BOSS') return [{ x: p.x, y: p.y, halfW: 112, halfH: 40 }];
+        if (n.roomType === 'PASS') return [{ x: p.x, y: p.y, halfW: 24, halfH: 24 }];
+        return [{ x: p.x, y: p.y, halfW: 32, halfH: 32 }];
+      }),
+    [run.nodes, posMap]
+  );
+  const leadMon = run.party.find((m) => m.currentHp > 0) ?? run.party[0];
+  const tokenPos = (() => {
+    const cur = run.currentNodeId ? posMap.get(run.currentNodeId) : null;
+    const curNode = run.currentNodeId ? nodeMap.get(run.currentNodeId) : null;
+    if (cur) {
+      const dx = curNode?.roomType === 'BOSS' ? 112 : curNode?.roomType === 'PASS' ? 30 : 38;
+      return { x: cur.x - dx, y: cur.y - 18 };
+    }
+    return { x: MAP_W / 2, y: MAP_H - 18 };
+  })();
   const previewTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const selectableScrollKey = selectableNodeIds.join(',');
 
@@ -352,15 +375,23 @@ export function AdventurePathMap({
     el.scrollTo({ top: desiredTop, behavior: 'smooth' });
   }, [run.stage, run.currentNodeId, selectableScrollKey]);
 
-  // Keep selected node and its same-depth siblings clearly above the bottom preview bar
+  // Only scroll when the selected node is actually hidden behind the preview bar or above the viewport
   useEffect(() => {
     if (!selectedNode) return;
     const el = scrollRef.current;
     if (!el) return;
     const pos = posMapRef.current.get(selectedNode.id);
     if (!pos) return;
-    const desiredTop = Math.max(0, pos.y - el.clientHeight * 0.45);
-    el.scrollTo({ top: desiredTop, behavior: 'smooth' });
+    const raf = window.requestAnimationFrame(() => {
+      const nodeTop = pos.y - 52;
+      const nodeBottom = pos.y + 52;
+      const viewTop = el.scrollTop;
+      const viewBottom = el.scrollTop + el.clientHeight;
+      if (nodeBottom > viewBottom || nodeTop < viewTop) {
+        el.scrollTo({ top: Math.max(0, pos.y - el.clientHeight * 0.45), behavior: 'smooth' });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
   }, [selectedNode?.id]);
 
   const handleNodeTap = (node: AdventureNode) => {
@@ -420,7 +451,7 @@ export function AdventurePathMap({
                   ? 'bg-gradient-to-r from-[#f59e0b] to-[#ea580c]'
                   : run.stage >= 8
                     ? 'bg-gradient-to-r from-[#8b5cf6] to-[#6366f1]'
-                    : 'bg-gradient-to-r from-[#1fc3b3] to-[#10b981]'
+                    : 'bg-gradient-to-r from-[color:var(--skin-accent)] to-[#10b981]'
               }`}
             >
               <Shield className="h-3 w-3" />
@@ -519,7 +550,7 @@ export function AdventurePathMap({
                       done
                         ? 'bg-[#10b981]'
                         : curr
-                          ? 'bg-[#1fc3b3] ring-2 ring-[#1fc3b3]/35'
+                          ? 'bg-[color:var(--skin-accent)] ring-2 ring-[color:var(--skin-accent)]/35'
                           : 'bg-[var(--wf-seg-bg)]'
                     }`}
                   />
@@ -634,14 +665,14 @@ export function AdventurePathMap({
                 onClick={() => setQuickSlotUid((prev) => (prev === m.uid ? null : m.uid))}
                 className={`wf-card relative flex h-[54px] flex-col items-center justify-between overflow-hidden px-1 py-0.5 transition active:scale-[0.97] ${
                   isSelected
-                    ? '!border-[#1fc3b3] ring-2 ring-[#1fc3b3]/40'
+                    ? '!border-[color:var(--skin-accent)] ring-2 ring-[color:var(--skin-accent)]/40'
                     : i === 0
-                      ? '!border-[#1fc3b3]/70'
+                      ? '!border-[color:var(--skin-accent)]/70'
                       : ''
                 }`}
               >
                 {i === 0 ? (
-                  <span className="wf-keep-white absolute left-0 top-0 rounded-br bg-[#1fc3b3] px-1 text-[7.5px] font-black leading-tight text-white">
+                  <span className="wf-keep-white absolute left-0 top-0 rounded-br bg-[color:var(--skin-accent)] px-1 text-[7.5px] font-black leading-tight text-white">
                     首
                   </span>
                 ) : isDoubles && i === 1 ? (
@@ -776,13 +807,28 @@ export function AdventurePathMap({
           selectedNode ? 'pb-32' : 'pb-2'
         }`}
       >
-        <div className="relative mx-auto" style={{ width: MAP_W, minWidth: MAP_W, height: MAP_H }}>
-          {/* SVG Sand-Trail & Path Connections */}
+        <div
+          className={`map-biome-${biome.id} relative mx-auto`}
+          style={{ width: MAP_W, minWidth: MAP_W, height: MAP_H }}
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-x-2 inset-y-0 rounded-xl"
+            style={{ background: 'var(--biome-ground)' }}
+          />
+          {/* SVG Terrain Decor + Sand-Trail & Path Connections */}
           <svg
             width={MAP_W}
             height={MAP_H}
             className="pointer-events-none absolute inset-0 overflow-visible"
           >
+            <MapBiomeDecor
+              biome={biome.id}
+              seedKey={`${run.id}:${run.stage}`}
+              width={MAP_W}
+              height={MAP_H}
+              obstacles={decorObstacles}
+            />
             {run.nodes.flatMap((from) => {
               const p1 = posMap.get(from.id);
               if (!p1) return [];
@@ -817,18 +863,29 @@ export function AdventurePathMap({
                     />
                     {/* Semantic Center Track */}
                     {isCompletedEdge ? (
-                      <path
-                        d={d}
-                        fill="none"
-                        stroke="#14b8a6"
-                        strokeWidth={4}
-                        strokeLinecap="round"
-                      />
+                      <>
+                        <path
+                          d={d}
+                          fill="none"
+                          stroke="#14b8a6"
+                          strokeWidth={4}
+                          strokeLinecap="round"
+                          opacity={0.55}
+                        />
+                        <path
+                          d={d}
+                          fill="none"
+                          stroke="#0f766e"
+                          strokeWidth={3.2}
+                          strokeDasharray="0.1 9"
+                          strokeLinecap="round"
+                        />
+                      </>
                     ) : isActiveEdge ? (
                       <path
                         d={d}
                         fill="none"
-                        stroke="#1fc3b3"
+                        style={{ stroke: 'var(--skin-accent)' }}
                         strokeWidth={3.5}
                         strokeDasharray="7 5"
                         strokeLinecap="round"
@@ -913,7 +970,7 @@ export function AdventurePathMap({
                     {isVisited && <CheckCircle2 className="h-4 w-4 shrink-0 text-[#10b981]" />}
                   </span>
                   <span className="text-[10px] font-bold text-[#d97706]">
-                    {isSelectable ? '备战 →' : scouted ? '已侦察' : `守关`}
+                    {isSelectable ? '备战 →' : scouted ? '已侦察' : `${biome.labelZh} · 守关`}
                   </span>
                 </button>
               );
@@ -934,11 +991,11 @@ export function AdventurePathMap({
                   style={{ left: pos.x, top: pos.y }}
                   className={`absolute flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 transition active:scale-95 ${
                     isSelectable
-                      ? 'z-20 border-[color:#1fc3b3] bg-[var(--wf-bg-panel)] shadow-[0_4px_12px_rgba(31,195,179,0.28)] ring-4 ring-[color:#1fc3b3]/25'
+                      ? 'z-20 border-[color:var(--skin-accent)] bg-[var(--wf-bg-panel)] shadow-[0_4px_12px_rgba(31,195,179,0.28)] ring-4 ring-[color:var(--skin-accent)]/25'
                       : isCurrent
                         ? 'z-[15] border-[#10b981] bg-[var(--wf-bg-panel)] shadow-sm ring-2 ring-[#10b981]/40'
                         : isVisited
-                          ? 'z-10 border-[#6ee7b7] bg-[color:#1fc3b3]/15 opacity-85'
+                          ? 'z-10 border-[#6ee7b7] bg-[color:var(--skin-accent)]/15 opacity-85'
                           : isBlocked
                             ? 'z-0 border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] opacity-45'
                             : 'z-10 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] shadow-xs'
@@ -999,7 +1056,7 @@ export function AdventurePathMap({
                   left: pos.x,
                   top: pos.y,
                   borderColor: isSelectable
-                    ? '#1fc3b3'
+                    ? 'var(--skin-accent)'
                     : isSelected
                       ? accentHex
                       : isCurrent
@@ -1018,9 +1075,9 @@ export function AdventurePathMap({
                       : 'h-[56px] w-[56px] rounded-full'
                 } ${
                   isSelectable
-                    ? 'z-20 shadow-[0_6px_16px_rgba(31,195,179,0.28)] ring-4 ring-[color:#1fc3b3]/25'
+                    ? 'z-20 shadow-[0_6px_16px_rgba(31,195,179,0.28)] ring-4 ring-[color:var(--skin-accent)]/25'
                     : isSelected
-                      ? 'z-20 scale-105 shadow-md ring-2 ring-[color:#1fc3b3]/35'
+                      ? 'z-20 scale-105 shadow-md ring-2 ring-[color:var(--skin-accent)]/35'
                       : isCurrent
                         ? 'z-[15] shadow-sm ring-2 ring-[#10b981]/40'
                         : isVisited
@@ -1067,6 +1124,24 @@ export function AdventurePathMap({
               </button>
             );
           })}
+
+          {/* Lead partner token: walks along the trail to the current node */}
+          {leadMon && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2 transition-[left,top] duration-500 ease-out motion-reduce:transition-none"
+              style={{ left: tokenPos.x, top: tokenPos.y }}
+            >
+              <span className="absolute bottom-0 left-1/2 h-1.5 w-7 -translate-x-1/2 rounded-full bg-black/25 blur-[1px]" />
+              <PokemonSprite
+                speciesId={leadMon.speciesId}
+                dexNum={leadMon.dexNum}
+                shiny={leadMon.shiny}
+                variant="gen5"
+                className="relative h-10 w-10 object-contain drop-shadow-[0_2px_2px_rgba(0,0,0,0.35)]"
+              />
+            </div>
+          )}
         </div>
       </div>
 
@@ -1092,7 +1167,7 @@ export function AdventurePathMap({
         >
           {sameDepthSiblings.length > 1 && selectedSiblingIndex >= 0 && (
             <div className="mb-2 flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-1.5">
-              <span className="font-pixel-num text-[10.5px] font-black text-[#14998c]">
+              <span className="font-pixel-num text-[10.5px] font-black text-[color:var(--skin-accent-strong)]">
                 {selectedIsSelectable ? '同层可选' : '同层节点'} {selectedSiblingIndex + 1}/{sameDepthSiblings.length}
               </span>
               <div className="flex items-center gap-1">

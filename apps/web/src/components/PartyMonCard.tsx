@@ -60,7 +60,7 @@ export function PartyMonCard({
       disabled={disabled}
       onClick={onClick}
       className={`wf-card wf-card-interactive flex w-full min-w-0 items-center gap-2 p-2 text-left active:translate-y-[1px] disabled:opacity-65 ${
-        highlighted ? '!border-[#1fc3b3] ring-1 ring-[#1fc3b3]/35' : ''
+        highlighted ? '!border-[color:var(--skin-accent)] ring-1 ring-[color:var(--skin-accent)]/35' : ''
       }`}
     >
       <PokemonSprite
@@ -82,7 +82,7 @@ export function PartyMonCard({
               </span>
             )}
           </span>
-          <span className="font-pixel-num shrink-0 text-[10px] font-black text-[#14998c]">Lv.{level}</span>
+          <span className="font-pixel-num shrink-0 text-[10px] font-black text-[color:var(--skin-accent-strong)]">Lv.{level}</span>
         </div>
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
           <div className={`h-full ${hpClr}`} style={{ width: `${pct}%` }} />

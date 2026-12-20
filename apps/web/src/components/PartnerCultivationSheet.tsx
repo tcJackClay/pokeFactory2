@@ -728,7 +728,7 @@ export function PartnerCultivationSheet({
                     .join(' · ')}
                 </span>
                 {activeMon.item && (
-                  <span className="inline-flex shrink-0 items-center gap-0.5 font-black text-[#128a7e]">
+                  <span className="inline-flex shrink-0 items-center gap-0.5 font-black text-[color:var(--skin-accent-ink)]">
                     <ItemSprite itemKey={activeMon.item} className="h-3.5 w-3.5 shrink-0" />
                     <span className="max-w-[84px] truncate">{getHeldItemZh(activeMon.item)}</span>
                   </span>
@@ -775,7 +775,7 @@ export function PartnerCultivationSheet({
                 }}
                 className={`flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[10.5px] font-black ${
                   activeMon.uid === m.uid
-                    ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                    ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
                     : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                 }`}
               >
@@ -797,7 +797,7 @@ export function PartnerCultivationSheet({
             <div className="mt-2 border-t border-[var(--wf-border-card)] pt-2">
               <div className="mb-1 flex items-center justify-between text-[10.5px] font-black text-[var(--wf-ink-muted)]">
                 <span>形态切换 · {matchingForm.nameZh}</span>
-                <span className="font-pixel-num text-[#128a7e]">₽1,500</span>
+                <span className="font-pixel-num text-[color:var(--skin-accent-ink)]">₽1,500</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {matchingForm.targetForms.length > 0 ? (
@@ -877,7 +877,7 @@ export function PartnerCultivationSheet({
                     果仓 {berries}
                   </span>
                   {hasGrowth && (
-                    <span className="font-pixel-num inline-flex items-center gap-0.5 text-[#128a7e]">
+                    <span className="font-pixel-num inline-flex items-center gap-0.5 text-[color:var(--skin-accent-ink)]">
                       <Sparkles className="h-3.5 w-3.5" />
                       同步 {charges}/5
                     </span>
@@ -898,7 +898,7 @@ export function PartnerCultivationSheet({
               {(hasGrowth || hasBakery) && (
                 <div className="font-pixel-num flex flex-wrap items-center gap-1.5 text-[10px] font-black">
                   {hasGrowth && (
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[#0f766e] dark:text-[#5eead4]">
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[#0f766e] dark:text-[color:var(--skin-accent-light)]">
                       <Sparkles className="h-2.5 w-2.5" />
                       同步 +2：1次（剩 {charges}/5）
                     </span>
@@ -939,7 +939,7 @@ export function PartnerCultivationSheet({
                         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
                           <div
                             className={`h-full rounded-full transition-[width] ${
-                              isMax ? 'bg-[#ff9421]' : val >= 25 ? 'bg-[#1fc3b3]' : 'bg-[#0284c7]'
+                              isMax ? 'bg-[#ff9421]' : val >= 25 ? 'bg-[color:var(--skin-accent)]' : 'bg-[#0284c7]'
                             }`}
                             style={{ width: `${Math.round((val / 31) * 100)}%` }}
                           />
@@ -1123,7 +1123,7 @@ export function PartnerCultivationSheet({
                           onClick={() => handleCultivate('mint', n.nature)}
                           className={`h-8 rounded-lg px-2 text-[10.5px] font-black transition ${
                             isCur
-                              ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                              ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
                               : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)] disabled:opacity-45'
                           }`}
                         >
@@ -1282,6 +1282,20 @@ export function PartnerCultivationSheet({
                       )}
                       {mv && organizingMoves && (
                         <div className="flex shrink-0 items-center gap-2">
+                          {idx > 1 && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleManageMove('reorder', idx, 0);
+                              }}
+                              className="wf-btn wf-btn-slate h-9 min-w-[48px] !rounded-lg px-2 text-[11px]"
+                              aria-label="置顶"
+                            >
+                              置顶
+                            </button>
+                          )}
                           {idx > 0 && (
                             <button
                               type="button"
@@ -1356,7 +1370,7 @@ export function PartnerCultivationSheet({
                     onClick={() => setMoveFilter(f.id)}
                     className={`h-7 shrink-0 rounded-lg px-2 text-[10px] font-black ${
                       moveFilter === f.id
-                        ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                        ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
                         : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                     }`}
                   >
@@ -1422,7 +1436,7 @@ export function PartnerCultivationSheet({
                             <span
                               className={`shrink-0 rounded px-1 text-[9px] font-black ${
                                 mv.price === 0
-                                  ? 'bg-[#1fc3b3]/15 text-[#128a7e]'
+                                  ? 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-ink)]'
                                   : 'bg-[#0284c7]/12 text-[#0284c7]'
                               }`}
                             >
@@ -1502,7 +1516,7 @@ export function PartnerCultivationSheet({
                       <div className="min-w-0">
                         <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
                           <span className="truncate">{it.nameZh}</span>
-                          <span className="font-pixel-num shrink-0 text-[10px] text-[#14998c]">
+                          <span className="font-pixel-num shrink-0 text-[10px] text-[color:var(--skin-accent-strong)]">
                             ×{it.qty}
                           </span>
                         </div>

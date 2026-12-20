@@ -214,7 +214,7 @@ export function VictoryLapArena({
               </span>
             )}
             {!opponent.isSelfMirror && !opponent.isCrossDifficulty && (
-              <span className="rounded-full bg-[#1fc3b3]/15 px-2.5 py-0.5 text-[10.5px] font-black text-[#0f766e]">
+              <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-2.5 py-0.5 text-[10.5px] font-black text-[#0f766e]">
                 全服真实冠军 · {getCampaignById(opponent.campaignId).nameZh}
               </span>
             )}
@@ -312,7 +312,7 @@ export function VictoryLapArena({
           </div>
           {!needsConfirmation && <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#1fc3b3] to-[#f59e0b] transition-[width] duration-75"
+              className="h-full rounded-full bg-gradient-to-r from-[color:var(--skin-accent)] to-[#f59e0b] transition-[width] duration-75"
               style={{ width: `${reporting ? 100 : progressPct}%` }}
             />
           </div>}
@@ -372,6 +372,7 @@ export function VictoryLapArena({
             enemyEnabledGimmicks: resolvedEnemyGimmicks,
             enemyGimmicksEnabled: enemyGimmicksActive,
             isKeyBattle: true,
+            battleRole: 'OTHER',
             battleSeed: `${run.seed}-vl-${opponent.matchNumber}-${opponent.championId}`,
             expAll: true,
           }}

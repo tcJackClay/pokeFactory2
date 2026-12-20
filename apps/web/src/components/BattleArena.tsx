@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  BrowserWorkerDecider,
   createShedinjaClone,
   evolveRogueMon,
   getMonPendingEvoIds,
@@ -36,6 +37,7 @@ import { AlertTriangle, SkipForward, Sparkles, Undo2, Volume2, VolumeX } from 'l
 import { BagItemButton } from './BagItemButton';
 import { battleEntryUi, progressUi } from '../data/uiStrings';
 import { allFainted } from '../utils/battleEntry';
+import { reportBattleField } from '../utils/battleField';
 import { BattleCanvasVfx, type CanvasVfxEvent } from './BattleCanvasVfx';
 import { BattleFieldHazards } from './BattleFieldHazards';
 import { BattleHudPlate } from './BattleHudPlate';
@@ -43,7 +45,6 @@ import {
   BattleActionIcon,
   EffectivenessIcon,
   getEffectivenessMeta,
-  getEffectivenessMultText,
   GimmickIcon,
   PokeballStatusIcon,
   WeatherStatusIcon,
@@ -154,9 +155,9 @@ function getDoublesMoveScopeTag(scope: MoveTargetScope): { label: string; cls: s
     case 'spread_all':
       return { label: '含队友', cls: 'bg-[#f59e0b]/15 text-[#d97706]' };
     case 'ally_only':
-      return { label: '队友', cls: 'bg-[#1fc3b3]/15 text-[#14998c]' };
+      return { label: '队友', cls: 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-strong)]' };
     case 'ally_or_self':
-      return { label: '我方', cls: 'bg-[#1fc3b3]/15 text-[#14998c]' };
+      return { label: '我方', cls: 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-strong)]' };
     default:
       return null;
   }
@@ -230,6 +231,7 @@ export interface BattleFinishPayload {
   enemyLeadRemainingHp?: number;
   enemyLeadStatus?: string;
   contestBattle?: import('@rogue/shared').ContestBattle;
+  aiBattleReport?: import('@rogue/shared').AiBattleReport;
 }
 
 interface BattleArenaProps {
@@ -471,6 +473,21 @@ export function BattleArena({
   if (!sessionRef.current) {
     sessionRef.current = new RogueBattleSession(initialParty, enemyTeam, config);
   }
+  const [aiThinking, setAiThinking] = useState(false);
+  const dispatchingActionRef = useRef(false);
+
+  // Attach off-main-thread Web Worker decider only for search-tier BOSS/Rival/Champion/TeamBoss battles
+  useEffect(() => {
+    const sess = sessionRef.current;
+    if (!sess || !sess.needsAsyncAi() || typeof Worker === 'undefined') return;
+    const decider = new BrowserWorkerDecider(
+      () => new Worker(new URL('../workers/aiWorker.ts', import.meta.url), { type: 'module' })
+    );
+    sess.setEnemyDecider(decider);
+    return () => {
+      sess.dispose();
+    };
+  }, []);
 
   useEffect(() => {
     if (isLegendaryIntro) return;
@@ -483,25 +500,13 @@ export function BattleArena({
   const bagRef = useRef(bag);
   bagRef.current = bag;
 
-  // Broadcast live battle weather/terrain so the top bar always matches the active battlefield
+  // Report live battle weather/terrain so the top bar always matches the active battlefield
   useEffect(() => {
     onFieldChange?.({ weather: snapshot.weather, terrain: snapshot.terrain });
-    window.dispatchEvent(
-      new CustomEvent('rogue:battle-field', {
-        detail: { active: true, weather: snapshot.weather, terrain: snapshot.terrain },
-      })
-    );
+    reportBattleField({ active: true, weather: snapshot.weather, terrain: snapshot.terrain });
   }, [snapshot.weather, snapshot.terrain, onFieldChange]);
 
-  useEffect(() => {
-    return () => {
-      window.dispatchEvent(
-        new CustomEvent('rogue:battle-field', {
-          detail: { active: false, weather: undefined, terrain: undefined },
-        })
-      );
-    };
-  }, []);
+  useEffect(() => () => reportBattleField({ active: false }), []);
 
   // Preload full player party (back + front bench icons) and enemy team sprites ahead of switch-ins
   useEffect(() => {
@@ -1048,8 +1053,8 @@ export function BattleArena({
     playMoveStep(0);
   };
 
-  const dispatchAction = (action: Parameters<RogueBattleSession['submitAction']>[0]) => {
-    if (!sessionRef.current || busyAnimating) return;
+  const dispatchAction = async (action: Parameters<RogueBattleSession['submitAction']>[0]) => {
+    if (!sessionRef.current || busyAnimating || dispatchingActionRef.current) return;
 
     if (action.type === 'ball') {
       if (!snapshot.canCatch || snapshot.speciesClauseBlocked || (bag.balls[action.ballId] ?? 0) <= 0) return;
@@ -1068,15 +1073,8 @@ export function BattleArena({
         action.itemId === 'x-sp-atk' ||
         action.itemId === 'x-speed';
       const isDireHit = action.itemId === 'dire-hit';
-      const isGimmickCharge = action.itemId === 'gimmick-charge';
-
-      if (isGimmickCharge) {
-        const gm = snapshot.gimmickState;
-        const hasDepleted = Boolean(
-          gm && gm.enabledInBattle.some((g) => gm.charges?.[g] === false)
-        );
-        if (!hasDepleted) return;
-      } else {
+      if (action.itemId === 'gimmick-charge') return;
+      {
       const targetMon =
         action.partySlot != null
           ? snapshot.playerParty[action.partySlot - 1]
@@ -1121,7 +1119,20 @@ export function BattleArena({
     }
 
     const prevSnap = snapshot;
-    const nextSnap = sessionRef.current.submitAction(action);
+    dispatchingActionRef.current = true;
+    let nextSnap: BattleSnapshot;
+    const needsWait = sessionRef.current.needsAsyncAi() && (action.type === 'move' || action.type === 'switch');
+    let thinkTimer: ReturnType<typeof setTimeout> | null = null;
+    try {
+      if (needsWait) {
+        thinkTimer = setTimeout(() => setAiThinking(true), 80);
+      }
+      nextSnap = await sessionRef.current.submitActionAsync(action);
+    } finally {
+      if (thinkTimer) clearTimeout(thinkTimer);
+      setAiThinking(false);
+      dispatchingActionRef.current = false;
+    }
 
     if (action.type === 'ball') {
       if (!nextSnap.lastBallRejected) {
@@ -1188,6 +1199,7 @@ export function BattleArena({
         faintedInBattle: snapshot.faintedInBattle ?? 0,
         faintedPlayerUids: isRentalSim ? undefined : snapshot.faintedPlayerUids,
         gimmickCharges: isRentalSim ? undefined : snapshot.gimmickCharges,
+        aiBattleReport: isRentalSim ? undefined : sessionRef.current?.getAiBattleReport(),
       })
     )
       .then((res) => {
@@ -1275,6 +1287,7 @@ export function BattleArena({
         enemyLeadRemainingHp: leadEnemy ? leadEnemy.hp : undefined,
         enemyLeadStatus: leadEnemy ? leadEnemy.status : undefined,
         contestBattle,
+        aiBattleReport: isRentalSim ? undefined : sessionRef.current?.getAiBattleReport(),
       })
     )
       .then((res) => {
@@ -1928,7 +1941,7 @@ export function BattleArena({
                         {isControlling && (
                           <span
                             aria-hidden="true"
-                            className="pointer-events-none absolute bottom-0 h-4 w-20 rounded-[100%] border-2 border-[#1fc3b3]/85 shadow-[0_0_10px_rgba(31,195,179,0.6)]"
+                            className="pointer-events-none absolute bottom-0 h-4 w-20 rounded-[100%] border-2 border-[color:var(--skin-accent)]/85 shadow-[0_0_10px_rgba(31,195,179,0.6)]"
                           />
                         )}
                         {targeted && (
@@ -2043,7 +2056,7 @@ export function BattleArena({
                 onClick={() => setShowVsBanner(false)}
                 aria-label="跳过传说宝可梦出场动画"
                 style={durStyle}
-                className="animate-vs-banner absolute inset-0 z-40 flex w-full cursor-pointer flex-col items-center justify-center overflow-hidden bg-slate-950/92 p-0 backdrop-blur-[2px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/60"
+                className="animate-vs-banner absolute inset-0 z-40 flex w-full cursor-pointer flex-col items-center justify-center overflow-hidden bg-slate-950/92 p-0 backdrop-blur-[2px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--skin-accent)]/60"
               >
                 {/* 11% Cinema Letterbox Bars with Type-Colored Edge Lines */}
                 <div
@@ -2139,7 +2152,7 @@ export function BattleArena({
               onClick={() => setShowVsBanner(false)}
               aria-label="跳过首领出场动画"
               style={durStyle}
-              className="animate-vs-banner absolute inset-0 z-40 flex w-full cursor-pointer items-center justify-center overflow-hidden bg-slate-950/92 p-0 backdrop-blur-[2px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/60"
+              className="animate-vs-banner absolute inset-0 z-40 flex w-full cursor-pointer items-center justify-center overflow-hidden bg-slate-950/92 p-0 backdrop-blur-[2px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--skin-accent)]/60"
             >
               {/* 11% Cinema Letterbox Bars with Type-Colored Edge Lines */}
               <div
@@ -2564,18 +2577,26 @@ export function BattleArena({
         );
       })()}
       console={
-        <TacticalActionConsole
+        <div className="relative">
+          {aiThinking && (
+            <div className="pointer-events-none absolute inset-x-0 -top-7 z-30 flex justify-center">
+              <span className="rounded-full bg-slate-900/85 px-2.5 py-0.5 text-[11px] font-bold text-amber-200 shadow">
+                对手思考中…
+              </span>
+            </div>
+          )}
+          <TacticalActionConsole
           tabBar={
             snapshot.outcome === 'ONGOING' ? (
               <TacticalTabBar>
                 <button
                   type="button"
                   aria-pressed={effectiveTab === 'moves'}
-                  disabled={snapshot.forceSwitch || busyAnimating}
+                  disabled={snapshot.forceSwitch || busyAnimating || aiThinking}
                   onClick={() => setActionTab('moves')}
                   className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                     effectiveTab === 'moves'
-                      ? 'border-b-2 border-[#1fc3b3] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
+                      ? 'border-b-2 border-[color:var(--skin-accent)] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
                       : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                   } disabled:opacity-40`}
                 >
@@ -2585,7 +2606,7 @@ export function BattleArena({
                 <button
                   type="button"
                   aria-pressed={effectiveTab === 'bag'}
-                  disabled={snapshot.forceSwitch || busyAnimating || isRentalSim}
+                  disabled={snapshot.forceSwitch || busyAnimating || aiThinking || isRentalSim}
                   onClick={() => setActionTab('bag')}
                   title={isRentalSim ? '模拟竞技战禁止使用背包道具' : undefined}
                   className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
@@ -2600,7 +2621,7 @@ export function BattleArena({
                 <button
                   type="button"
                   aria-pressed={effectiveTab === 'party'}
-                  disabled={busyAnimating}
+                  disabled={busyAnimating || aiThinking}
                   onClick={() => setActionTab('party')}
                   className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                     effectiveTab === 'party'
@@ -2613,7 +2634,7 @@ export function BattleArena({
                 </button>
                 <button
                   type="button"
-                  disabled={(!snapshot.canRun && !allowSurrender) || busyAnimating || finishing}
+                  disabled={(!snapshot.canRun && !allowSurrender) || busyAnimating || aiThinking || finishing}
                   onClick={() => {
                     if (allowSurrender && !snapshot.canRun) {
                       setConfirmSurrenderOpen(true);
@@ -2715,7 +2736,7 @@ export function BattleArena({
                     {snapshot.outcome === 'LOSE' && (snapshot.turn === 0 ? battleEntryUi.lostAtEntry
                       : isRentalSim ? '模拟战落败' : '全队阵亡')}
                   </h3>
-                  <span className="font-pixel-num shrink-0 rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-xs font-black text-[#14998c]">
+                  <span className="font-pixel-num shrink-0 rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-xs font-black text-[color:var(--skin-accent-strong)]">
                     {isRentalSim
                       ? '租借 3v3 · 结算赌注'
                       : roomType === 'CATCHING_CONTEST' && snapshot.outcome !== 'LOSE'
@@ -2876,7 +2897,7 @@ export function BattleArena({
                       <span
                         className={`inline-flex min-w-0 items-center gap-1 truncate rounded-md px-1.5 py-0.5 font-black ${
                           snapshot.activeControlSlot === 0
-                            ? 'bg-[#1fc3b3]/15 text-[#14998c] ring-1 ring-[#1fc3b3]/50'
+                            ? 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-strong)] ring-1 ring-[color:var(--skin-accent)]/50'
                             : q0
                               ? 'bg-emerald-500/15 text-emerald-600'
                               : 'text-[var(--wf-ink-muted)]'
@@ -2899,7 +2920,7 @@ export function BattleArena({
                       <span
                         className={`inline-flex min-w-0 items-center gap-1 truncate rounded-md px-1.5 py-0.5 font-black ${
                           snapshot.activeControlSlot === 1
-                            ? 'bg-[#1fc3b3]/15 text-[#14998c] ring-1 ring-[#1fc3b3]/50'
+                            ? 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-strong)] ring-1 ring-[color:var(--skin-accent)]/50'
                             : q1
                               ? 'bg-emerald-500/15 text-emerald-600'
                               : 'text-[var(--wf-ink-muted)]'
@@ -3010,7 +3031,7 @@ export function BattleArena({
               };
 
               return (
-                <div className="flex flex-1 flex-col justify-start gap-1.5">
+                <div className="flex min-h-full flex-1 flex-col gap-1.5">
                   {/* Single-Row Battle Gimmick Bar: Per-Gimmick Independent Charge (Glowing = Ready, Grayed = Depleted, Zero Numbers) */}
                   {hasAnyGimmickBtn && gm && (
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -3145,7 +3166,7 @@ export function BattleArena({
                   )}
 
                   {/* Responsive 2x2 Move Buttons (adapts from 54px on short screens up to 68px on tall phones) */}
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid max-h-[clamp(180px,24dvh,232px)] min-h-[108px] flex-1 grid-cols-2 grid-rows-2 gap-2">
                     {snapshot.availableMoves.map((rawMove) => {
                       const move = resolveEffectiveMove(rawMove);
                       const isSelected = activeSelectedMove?.slotIndex === rawMove.slotIndex;
@@ -3208,7 +3229,7 @@ export function BattleArena({
                             }
                             triggerMove(rawMove);
                           }}
-                          className={`relative flex h-[clamp(54px,8.2dvh,68px)] w-full select-none items-center justify-between gap-1.5 overflow-hidden rounded-xl border pl-3 pr-2 text-left transition-[transform,box-shadow,opacity,border-color,background-color] active:translate-y-[1px] ${
+                          className={`relative flex h-full min-h-[50px] w-full select-none items-center justify-between gap-1.5 overflow-hidden rounded-xl border pl-3 pr-2 text-left transition-[transform,box-shadow,opacity,border-color,background-color] active:translate-y-[1px] ${
                             move.disabled || busyAnimating || zBlocked ? 'opacity-45' : ''
                           } ${isSelected ? 'shadow-md' : 'shadow-xs'}`}
                           style={{
@@ -3248,16 +3269,7 @@ export function BattleArena({
                           </div>
 
                           <div className="flex shrink-0 items-center gap-1">
-                            {(() => {
-                              const mult = getEffectivenessMultText(moveEff);
-                              if (!mult) return null;
-                              return (
-                                <span className={`inline-flex items-center gap-0.5 font-pixel-num text-[10px] font-black leading-none ${mult.cls}`}>
-                                  <EffectivenessIcon eff={moveEff} className="h-3.5 w-3.5" />
-                                  {mult.text}
-                                </span>
-                              );
-                            })()}
+                            <EffectivenessIcon eff={moveEff} className="h-4 w-4" />
                             <span
                               className={`font-pixel-num whitespace-nowrap text-[14.5px] font-black leading-none ${
                                 move.basePower > 0 ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'
@@ -3290,7 +3302,7 @@ export function BattleArena({
 
                     return (
                     <div
-                      className="wf-panel relative flex min-h-[58px] items-center justify-between gap-2.5 overflow-hidden !rounded-xl py-2 pl-3.5 pr-2.5"
+                      className="wf-panel relative flex min-h-[58px] shrink-0 items-center justify-between gap-2.5 overflow-hidden !rounded-xl py-2 pl-3.5 pr-2.5"
                     >
                       <span
                         aria-hidden="true"
@@ -3307,8 +3319,6 @@ export function BattleArena({
                                 const fSlot = idx + 1;
                                 const active = resolvedActiveTarget === fSlot;
                                 const foeEff = activeSelectedMove.effectivenessByTarget?.[fSlot];
-                                const foeEffHint =
-                                  foeEff === 0 ? ' 无效' : foeEff && foeEff >= 2 ? ` ×${foeEff}` : foeEff && foeEff < 1 ? ` ×${foeEff}` : '';
                                 return (
                                   <button
                                     key={`tgt-foe-${fSlot}`}
@@ -3323,9 +3333,7 @@ export function BattleArena({
                                     <span className="truncate">
                                       敌{fSlot} {getSpeciesZh(foe.speciesId, foe.name)}
                                     </span>
-                                    {foeEffHint && (
-                                      <span className="font-pixel-num shrink-0 opacity-90">{foeEffHint}</span>
-                                    )}
+                                    <EffectivenessIcon eff={foeEff} className="h-3 w-3 shrink-0" />
                                   </button>
                                 );
                               })}
@@ -3337,18 +3345,17 @@ export function BattleArena({
                                   onClick={() => setSelectedTargetSlot(-(allyIdx + 1))}
                                   className={`inline-flex h-6 max-w-[120px] items-center gap-0.5 truncate rounded-md px-1.5 text-[10px] font-black transition ${
                                     resolvedActiveTarget === -(allyIdx + 1)
-                                      ? 'wf-keep-white bg-[#1fc3b3] text-white shadow-2xs'
+                                      ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white shadow-2xs'
                                       : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)] hover:opacity-90'
                                   }`}
                                 >
                                   <span className="truncate">
                                     队友 {getSpeciesZh(allyMon.speciesId, allyMon.name)}
                                   </span>
-                                  {activeSelectedMove.effectivenessByTarget?.[-(allyIdx + 1)] !== undefined && (
-                                    <span className="font-pixel-num shrink-0 opacity-90">
-                                      ×{activeSelectedMove.effectivenessByTarget[-(allyIdx + 1)]}
-                                    </span>
-                                  )}
+                                  <EffectivenessIcon
+                                    eff={activeSelectedMove.effectivenessByTarget?.[-(allyIdx + 1)]}
+                                    className="h-3 w-3 shrink-0"
+                                  />
                                 </button>
                               )}
                             {activeScope === 'ally_or_self' && selfMon && (
@@ -3357,7 +3364,7 @@ export function BattleArena({
                                 onClick={() => setSelectedTargetSlot(-(snapshot.activeControlSlot + 1))}
                                 className={`inline-flex h-6 items-center truncate rounded-md px-1.5 text-[10px] font-black transition ${
                                   resolvedActiveTarget === -(snapshot.activeControlSlot + 1)
-                                    ? 'wf-keep-white bg-[#1fc3b3] text-white shadow-2xs'
+                                    ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white shadow-2xs'
                                     : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)] hover:opacity-90'
                                 }`}
                               >
@@ -3376,7 +3383,7 @@ export function BattleArena({
                               </span>
                             )}
                             {activeScope === 'self_or_auto' && (
-                              <span className="rounded-md bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[10px] font-black text-[#14998c]">
+                              <span className="rounded-md bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-strong)]">
                                 自身 / 我方
                               </span>
                             )}
@@ -3398,7 +3405,6 @@ export function BattleArena({
                           )}
                           {(() => {
                             const effMeta = getEffectivenessMeta(activeEff);
-                            const effMult = getEffectivenessMultText(activeEff);
                             if (!effMeta) return null;
                             return (
                               <span
@@ -3409,7 +3415,6 @@ export function BattleArena({
                                   className="h-3 w-3"
                                 />
                                 {effMeta.label}
-                                {effMult ? ` · ${effMult.text}` : ''}
                               </span>
                             );
                           })()}
@@ -3430,7 +3435,7 @@ export function BattleArena({
                           )}
                         </div>
                         {activeSelectedMove.shortDesc && (
-                          <p className="line-clamp-1 text-[11px] font-medium leading-snug text-[var(--wf-ink-muted)]">
+                          <p className="line-clamp-1 text-[11px] font-medium leading-snug text-[var(--wf-ink-muted)] [@media(max-height:700px)]:hidden">
                             {activeSelectedMove.shortDesc}
                           </p>
                         )}
@@ -3445,11 +3450,19 @@ export function BattleArena({
                       </button>
                     </div>
                     );
-                  })() : snapshot.turn <= 3 ? (
-                    <div className="flex min-h-[52px] items-center justify-center rounded-xl border border-dashed border-[var(--wf-border-card)] px-3 text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                      {snapshot.doubles ? '点选招式预览 · 可点下方目标或敌方立绘切换后出招' : '点选招式预览 · 再次点击出招'}
+                  })() : (
+                    <div
+                      className={`flex min-h-[58px] shrink-0 items-center justify-center rounded-xl px-3 text-[11px] font-bold text-[var(--wf-ink-muted)] ${
+                        snapshot.turn <= 3 ? 'border border-dashed border-[var(--wf-border-card)]' : 'opacity-70'
+                      }`}
+                    >
+                      {snapshot.turn <= 3
+                        ? snapshot.doubles
+                          ? '点选招式预览 · 可点下方目标或敌方立绘切换后出招'
+                          : '点选招式预览 · 再次点击出招'
+                        : '长按招式查看详情'}
                     </div>
-                  ) : null}
+                  )}
                 </div>
               );
             })()}
@@ -3579,7 +3592,6 @@ export function BattleArena({
                           ['x-sp-atk', '特攻强化 +2特攻', false],
                           ['x-speed', '速度强化 +2速', false],
                           ['dire-hit', '要害攻击', false],
-                          ['gimmick-charge', '星愿充能核（全亮）', false],
                         ] as Array<[BagHealItemId, string, boolean]>
                       )
                         .filter(([itemId, , alwaysShow]) => alwaysShow || (bag.heals[itemId] ?? 0) > 0)
@@ -3594,13 +3606,6 @@ export function BattleArena({
                           const hasFaintedMon = snapshot.playerParty.some((p) => p.fainted || p.hp <= 0);
                           const isRevive = itemId === 'revive' || itemId === 'max-revive';
                           const isDire = itemId === 'dire-hit';
-                          const isGimmickCharge = itemId === 'gimmick-charge';
-                          const gimmickAllCharged = !(
-                            snapshot.gimmickState &&
-                            snapshot.gimmickState.enabledInBattle.some(
-                              (g) => snapshot.gimmickState?.charges?.[g] === false
-                            )
-                          );
                           const isXStat =
                             itemId === 'x-attack' ||
                             itemId === 'x-defense' ||
@@ -3618,7 +3623,6 @@ export function BattleArena({
                           const activeFullHp = Boolean(activeMon && activeMon.hp >= activeMon.maxHp);
                           const itemBlocked =
                             doublesQueuedBlocked ||
-                            (isGimmickCharge && gimmickAllCharged) ||
                             (isRevive && !hasFaintedMon) ||
                             (isDire && Boolean(activeMon?.volatiles?.some((v) => v.id === 'focusenergy'))) ||
                             (itemId === 'full-heal' && !activeMon?.status) ||
@@ -3718,6 +3722,7 @@ export function BattleArena({
           </>
         )}
         </TacticalActionConsole>
+        </div>
       }
       overlay={
         <>
@@ -3771,7 +3776,7 @@ export function BattleArena({
                 <TypeBadge type={inspectMove.type} size="sm" />
                 {inspectMove.isStab && (
                   <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#0f9d8e]">
-                    本系 1.5×
+                    本系
                   </span>
                 )}
                 {(inspectMove.priority ?? 0) > 0 && (

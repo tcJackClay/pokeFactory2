@@ -39,6 +39,7 @@ import {
 } from './TacticalSceneShell';
 import { resolveBattleBiome, triggerHaptic } from './battleStageThemes';
 import { battleAudio } from '../utils/battleAudio';
+import { getCachedAiConfig } from '../utils/aiConfigClient';
 import { withBase, apiFetch } from '../utils/basePath';
 
 interface ActiveSubBattle {
@@ -92,6 +93,7 @@ interface RouteExploreViewProps {
     clearedTrainerId?: string;
     claimedEventId?: string;
     progress?: RouteNodeProgress;
+    aiBattleReport?: import('@rogue/shared').AiBattleReport;
   }) => Promise<{ ok: boolean; releasedMons: FallenMonRecord[]; error?: string; capture?: string }>;
   onLeaveRoute: () => void;
   onOpenPrep: () => void;
@@ -104,6 +106,7 @@ interface RouteExploreViewProps {
   onOpenEvoModal?: () => void;
   onBallCountChange?: (count: number) => void;
   caughtSpeciesIds?: string[];
+  playerHabitPrior?: import('@rogue/shared').AiPlayerModelSnapshot;
 }
 
 const ROUTE_HEAL_ITEMS: Array<{
@@ -247,6 +250,7 @@ export function RouteExploreView({
   onOpenEvoModal,
   onBallCountChange,
   caughtSpeciesIds,
+  playerHabitPrior,
 }: RouteExploreViewProps) {
   const savedProgress = run.routeProgressByNode?.[nodeId];
   const bushDeck = useMemo(
@@ -741,6 +745,7 @@ export function RouteExploreView({
       faintedPlayerUids: result.faintedPlayerUids,
       gimmickCharges: result.gimmickCharges,
       clearedTrainerId: activeBattle.kind === 'TRAINER' && result.outcome === 'WIN' ? spotId : undefined,
+      aiBattleReport: result.aiBattleReport,
       progress: {
         deckCursor,
         discoveredWildIds,
@@ -818,6 +823,11 @@ export function RouteExploreView({
           enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
           gimmickCharges: run.gimmickCharges,
           isKeyBattle: Boolean(activeBattle.isGatekeeper),
+          battleRole: activeBattle.isGatekeeper ? 'RIVAL' : 'OTHER',
+          aiConfig: getCachedAiConfig(),
+          aiProfileId: profileId,
+          initialPlayerIntel: activeBattle.isGatekeeper ? run.rivalIntel : undefined,
+          playerHabitPrior: activeBattle.isGatekeeper ? playerHabitPrior : undefined,
           wildCaptureBonusMult: run.wildCaptureBonusMult,
           cardExpMult: run.cardExpMult,
           trainerBountyMult: run.cardBountyMult,
@@ -990,7 +1000,7 @@ export function RouteExploreView({
                 disabled={busyAction || Boolean(spottingId)}
                 onClick={handleTapBush}
                 aria-label="探索草丛"
-                className={`group relative flex cursor-pointer flex-col items-center justify-center rounded-2xl bg-transparent p-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/50 transition-transform hover:scale-105 active:scale-95 ${
+                className={`group relative flex cursor-pointer flex-col items-center justify-center rounded-2xl bg-transparent p-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--skin-accent)]/50 transition-transform hover:scale-105 active:scale-95 ${
                   bushRustle ? 'animate-hit-shake' : 'animate-sprite-idle'
                 }`}
               >
@@ -1060,7 +1070,7 @@ export function RouteExploreView({
                 onClick={() => setRouteTab('wild')}
                 className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                   routeTab === 'wild'
-                    ? 'border-b-2 border-[#1fc3b3] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
+                    ? 'border-b-2 border-[color:var(--skin-accent)] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
                     : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                 }`}
               >
@@ -1140,7 +1150,7 @@ export function RouteExploreView({
                           ? spot.mon.uniqueMeta?.rarity === 'EXOTIC'
                             ? 'cursor-pointer border-[#e11d48] bg-[#e11d48]/10 shadow-xs ring-1 ring-[#e11d48]/35 active:scale-95'
                             : 'cursor-pointer border-[#8b5cf6] bg-[#8b5cf6]/10 shadow-xs ring-1 ring-[#8b5cf6]/35 active:scale-95'
-                          : 'cursor-pointer border-[#1fc3b3] bg-[var(--wf-bg-panel)] shadow-xs active:scale-95'
+                          : 'cursor-pointer border-[color:var(--skin-accent)] bg-[var(--wf-bg-panel)] shadow-xs active:scale-95'
                         : 'cursor-default border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
                     }`}
                   >
@@ -1237,7 +1247,7 @@ export function RouteExploreView({
                 <span className="font-pixel-num text-[11px] font-bold text-[var(--wf-ink-muted)]">
                   球 {totalBalls} · 药 {totalHeals}
                 </span>
-                <span className="font-black text-[#14998c]">整备 →</span>
+                <span className="font-black text-[color:var(--skin-accent-strong)]">整备 →</span>
               </button>
             </div>
           )}

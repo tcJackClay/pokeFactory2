@@ -11,7 +11,10 @@
     "dev:server": "pnpm --filter @rogue/server dev",
     "dev:web": "pnpm --filter @rogue/web dev",
     "test": "tsx --test scripts/test-suite.ts",
+    "test:all": "node scripts/run-all-tests.mjs",
     "audit:battle": "tsx scripts/battle-audit/cli.ts",
+    "arena": "tsx scripts/battle-arena/cli.ts",
+    "arena:tune": "tsx scripts/battle-arena/tune.ts",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck"
   },

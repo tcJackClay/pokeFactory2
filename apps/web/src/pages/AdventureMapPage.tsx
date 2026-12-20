@@ -84,6 +84,9 @@ import {
   Volume2,
 } from 'lucide-react';
 import { AdventurePathMap } from '../components/AdventurePathMap';
+import { getShortWeatherZh, useLiveBattleField } from '../utils/battleField';
+import { uiPrefs } from '../utils/uiPrefs';
+import { EmbarkRevealOverlay } from '../components/EmbarkRevealOverlay';
 import { AdventureRecovery, AdventureRecoveryPanel, lazyAdventure as lazy } from '../components/AdventureRecovery';
 import type { BattleFinishPayload } from '../components/BattleArena';
 import { GimmickIcon, ItemUsageIcon } from '../components/BattleIcons';
@@ -101,6 +104,8 @@ import { UniqueBadge, UniqueIcon } from '../components/UniqueBadge';
 import { NoticeBar, WfBanner, WfModal, WfSearchInput, WfSegment } from '../components/WfUi';
 import type { TopBarMeta } from '../layouts/MobileViewportShell';
 import { battleAudio } from '../utils/battleAudio';
+import { getCachedAiConfig, refreshAiConfig } from '../utils/aiConfigClient';
+import { resolveMapNodeBattleRole } from '@rogue/battle-adapter/battle';
 import { apiFetch, checkpointFetch } from '../utils/basePath';
 import { actions, type RecoveredCheckpoint } from '../utils/actionClient';
 import { progressUi } from '../data/uiStrings';
@@ -276,23 +281,12 @@ function AdventureScreen({
   // Map & Active Node state
   const [selectedNode, setSelectedNode] = useState<AdventureNode | null>(null);
   const [activeNodeData, setActiveNodeData] = useState<EnterNodeResponse | null>(null);
-  const [liveBattleField, setLiveBattleField] = useState<{
-    active: boolean;
-    weather?: string;
-    terrain?: string;
-  }>({ active: false });
+  const liveBattleField = useLiveBattleField();
+  const [embarkRevealRunId, setEmbarkRevealRunId] = useState<string | null>(null);
+  const [aiRemoteConfig, setAiRemoteConfig] = useState(() => getCachedAiConfig());
 
   useEffect(() => {
-    const onBattleField = (e: Event) => {
-      const detail = (e as CustomEvent<{ active?: boolean; weather?: string; terrain?: string }>).detail;
-      if (!detail || !detail.active) {
-        setLiveBattleField({ active: false });
-      } else {
-        setLiveBattleField({ active: true, weather: detail.weather, terrain: detail.terrain });
-      }
-    };
-    window.addEventListener('rogue:battle-field', onBattleField);
-    return () => window.removeEventListener('rogue:battle-field', onBattleField);
+    void refreshAiConfig().then((cfg) => setAiRemoteConfig(cfg));
   }, []);
 
   // Auto-dismiss Battle Sim wager toast after 5s
@@ -341,40 +335,9 @@ function AdventureScreen({
           ? activeNodeData.routeExplore.routeTitle.split(' · ')[0] || `第${run.stage + 1}关`
           : `第${run.stage + 1}关`;
 
-    const formatShortWeather = (raw?: string): string | undefined => {
-      if (!raw) return undefined;
-      const key = raw.trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]/g, '');
-      const map: Record<string, string> = {
-        raindance: '下雨',
-        rain: '下雨',
-        primordialsea: '大雨',
-        heavyrain: '大雨',
-        sunnyday: '晴朗',
-        sun: '晴朗',
-        desolateland: '大日照',
-        harshsunshine: '大日照',
-        sandstorm: '沙暴',
-        sand: '沙暴',
-        snow: '下雪',
-        snowscape: '下雪',
-        hail: '冰雹',
-        deltastream: '乱流',
-      };
-      if (map[key]) return map[key];
-      if (raw.includes('大日照')) return '大日照';
-      if (raw.includes('大雨') || raw.includes('始源')) return '大雨';
-      if (raw.includes('下雨') || raw.includes('雨天')) return '下雨';
-      if (raw.includes('晴朗') || raw.includes('大晴天')) return '晴朗';
-      if (raw.includes('沙暴')) return '沙暴';
-      if (raw.includes('冰雹')) return '冰雹';
-      if (raw.includes('下雪') || raw.includes('雪天')) return '下雪';
-      if (raw.includes('乱流')) return '乱流';
-      return raw.split(/[·\s（(]/)[0] || undefined;
-    };
-
     const shortWeather = liveBattleField.active
-      ? formatShortWeather(liveBattleField.weather)
-      : formatShortWeather(activeNodeData?.routeExplore?.weatherHint);
+      ? getShortWeatherZh(liveBattleField.weather)
+      : getShortWeatherZh(activeNodeData?.routeExplore?.weatherHint);
     const meta: TopBarMeta | undefined = run
       ? {
           stageDepthLabel: activeNodeData
@@ -937,6 +900,7 @@ function AdventureScreen({
       setSelectedNode(checkpoint.resume);
       setActiveNodeData(null);
       setEmbarkStep(null);
+      if (!uiPrefs.skipEmbarkReveal) setEmbarkRevealRunId(checkpoint.run.id);
     } catch (error) {
       if (signal.aborted) return;
       setEmbarkStep(null);
@@ -1128,6 +1092,7 @@ function AdventureScreen({
     clearedTrainerId?: string;
     claimedEventId?: string;
     progress?: import('@rogue/shared').RouteNodeProgress;
+    aiBattleReport?: import('@rogue/shared').AiBattleReport;
   }): Promise<{ ok: boolean; releasedMons: FallenMonRecord[]; error?: string; capture?: string }> => {
     const signal = checkpointOwner.current?.signal;
     if (!profile || !run || !activeNodeData || !signal || signal.aborted || savingRef.current) {
@@ -1346,6 +1311,7 @@ function AdventureScreen({
       faintedInBattle: result.faintedInBattle,
       faintedPlayerUids: result.faintedPlayerUids,
       gimmickCharges: result.gimmickCharges,
+      aiBattleReport: result.aiBattleReport,
       battleSimWager: activeNodeData.node.roomType === 'BATTLE_SIM' ? battleSimWager : undefined,
       battleSimTargetMonUid:
         activeNodeData.node.roomType === 'BATTLE_SIM' && battleSimWager === 'iv_boost'
@@ -1420,7 +1386,7 @@ function AdventureScreen({
   if (runHydrating) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 overflow-y-auto p-5 text-center text-[var(--wf-ink)]">
-        <div className="h-8 w-8 animate-spin rounded-full border-3 border-[#1fc3b3]/30 border-t-[#1fc3b3] motion-reduce:animate-none" />
+        <div className="h-8 w-8 animate-spin rounded-full border-3 border-[color:var(--skin-accent)]/30 border-t-[color:var(--skin-accent)] motion-reduce:animate-none" />
         <div role="status" className="text-sm font-bold text-[var(--wf-ink-muted)]">{progressUi.loading}</div>
       </div>
     );
@@ -1481,6 +1447,7 @@ function AdventureScreen({
           routeData={activeNodeData.routeExplore}
           caughtSpeciesIds={profile?.safariSpeciesIds}
           wildIvFloorBonus={routeWildIvBonus}
+          playerHabitPrior={profile?.aiPlayerModel}
           onRunUpdated={setRun}
           onSyncSubStep={handleSyncRouteStep}
           onOpenPrep={() => openPrep()}
@@ -1557,6 +1524,7 @@ function AdventureScreen({
             busySync={busyNodeAction}
             onSyncProgressLevel={() => void handleSyncPartyLevel('progress')}
             onOpenEvoModal={() => setEvoModalOpen(true)}
+            playerHabitPrior={profile?.aiPlayerModel}
             onFinishBoss={handleBattleFinish}
           />
         </div>
@@ -1749,7 +1717,7 @@ function AdventureScreen({
                         variant="gen5"
                         className="h-5 w-5"
                       />
-                      <span className="text-[10px] text-[#14998c]">首发</span>
+                      <span className="text-[10px] text-[color:var(--skin-accent-strong)]">首发</span>
                       <span>{getSpeciesZh(scouted.leadMon.speciesId, scouted.leadMon.name)}</span>
                       <span className="font-pixel-num text-[10px] text-[#e0760c]">Lv.{scouted.leadMon.level}</span>
                       {(scouted.leadMon.types ?? []).map((t) => (
@@ -2008,7 +1976,7 @@ function AdventureScreen({
               <div className="wf-panel p-2.5">
                 <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-black text-[var(--wf-ink-muted)]">
                   <span>{enc.doubles ? '我方租借队（双打前两位首发 · 点击交换首位）' : '我方租借队（点击切换首发）'}</span>
-                  <span className="font-pixel-num text-[#14998c]">Lv.{rentalList[0]?.level} · 6V</span>
+                  <span className="font-pixel-num text-[color:var(--skin-accent-strong)]">Lv.{rentalList[0]?.level} · 6V</span>
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
                   {rentalList.map((rm, idx) => (
@@ -2024,7 +1992,7 @@ function AdventureScreen({
                       }}
                       className={`flex flex-col items-center rounded-xl px-1.5 py-1.5 transition ${
                         idx === 0 || (enc.doubles && idx === 1)
-                          ? 'bg-[#1fc3b3]/15 ring-1 ring-[#1fc3b3]'
+                          ? 'bg-[color:var(--skin-accent)]/15 ring-1 ring-[color:var(--skin-accent)]'
                           : 'bg-[var(--wf-seg-bg)] active:opacity-80'
                       }`}
                     >
@@ -2064,7 +2032,7 @@ function AdventureScreen({
                     <ItemSprite itemKey={w.itemKey} alt={w.title} className="h-8 w-8 shrink-0" />
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-black text-[var(--wf-ink)]">{w.title}</div>
-                      <div className="font-pixel-num text-[11px] font-black text-[#128a7e]">{w.winText}</div>
+                      <div className="font-pixel-num text-[11px] font-black text-[color:var(--skin-accent-ink)]">{w.winText}</div>
                       <div className="font-pixel-num text-[10px] font-bold text-[#e11d48]">{w.loseText}</div>
                     </div>
                   </button>
@@ -2167,12 +2135,12 @@ function AdventureScreen({
           <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto">
             <div
               className={`wf-panel p-4 text-center ${
-                isLegend ? '!border-[#f59e0b]' : '!border-[#1fc3b3]'
+                isLegend ? '!border-[#f59e0b]' : '!border-[color:var(--skin-accent)]'
               }`}
             >
               <span
                 className={`wf-keep-white rounded-full px-2.5 py-0.5 text-[10px] font-black text-white ${
-                  isLegend ? 'bg-[#f59e0b]' : 'bg-[#1fc3b3]'
+                  isLegend ? 'bg-[#f59e0b]' : 'bg-[color:var(--skin-accent)]'
                 }`}
               >
                 {isLegend ? '传说遭遇' : '野生巢穴'}
@@ -2239,7 +2207,7 @@ function AdventureScreen({
                 onClick={() => openPrep()}
                 className="wf-btn wf-btn-slate h-10 flex-1 gap-1.5 text-xs"
               >
-                <Shield className="h-4 w-4 text-[#14998c]" />
+                <Shield className="h-4 w-4 text-[color:var(--skin-accent-strong)]" />
                 <span>整备</span>
               </button>
             </div>
@@ -2361,6 +2329,14 @@ function AdventureScreen({
           enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
           gimmickCharges: run.gimmickCharges,
           isKeyBattle: enc.kind === 'BOSS' || activeNodeData.node.roomType === 'MINIBOSS',
+          battleRole: resolveMapNodeBattleRole(activeNodeData.node.roomType, run.stage),
+          aiConfig: aiRemoteConfig,
+          aiProfileId: profile?.id,
+          initialPlayerIntel:
+            resolveMapNodeBattleRole(activeNodeData.node.roomType, run.stage) === 'RIVAL'
+              ? run.rivalIntel
+              : undefined,
+          playerHabitPrior: profile?.aiPlayerModel,
           wildCaptureBonusMult: run.wildCaptureBonusMult,
           cardExpMult: run.cardExpMult,
           trainerBountyMult: run.cardBountyMult,
@@ -2405,12 +2381,12 @@ function AdventureScreen({
           <div className="wf-panel p-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
-                <ShoppingBag className="h-4.5 w-4.5 shrink-0 text-[#14998c]" />
+                <ShoppingBag className="h-4.5 w-4.5 shrink-0 text-[color:var(--skin-accent-strong)]" />
                 <h2 className="truncate text-sm font-black text-[var(--wf-ink)]">{restLabel}</h2>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 {activeNodeData.reststopFlaskRefilled && (
-                  <span className="rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
+                  <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
                     水壶满
                   </span>
                 )}
@@ -2513,7 +2489,7 @@ function AdventureScreen({
                   onClick={() => setDaycareTargetUid(m.uid)}
                   className={`flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[10.5px] font-black transition ${
                     selectedDaycareUid === m.uid
-                      ? 'wf-keep-white bg-[#1fc3b3] text-white shadow-xs'
+                      ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white shadow-xs'
                       : 'bg-[var(--wf-bg-panel)] text-[var(--wf-ink-muted)]'
                   }`}
                 >
@@ -2610,7 +2586,7 @@ function AdventureScreen({
                       </button>
                     )}
                     {formDef && formDef.targetForms.length > 0 && (
-                      <span className="font-pixel-num shrink-0 text-xs font-black text-[#128a7e]">
+                      <span className="font-pixel-num shrink-0 text-xs font-black text-[color:var(--skin-accent-ink)]">
                         ₽{item.price}
                       </span>
                     )}
@@ -2715,7 +2691,7 @@ function AdventureScreen({
                         activeNodeData.reststopRandoman.offerMon.name
                       )}
                     </span>
-                    <span className="font-pixel-num ml-1 shrink-0 text-xs text-[#14998c]">
+                    <span className="font-pixel-num ml-1 shrink-0 text-xs text-[color:var(--skin-accent-strong)]">
                       Lv.{Math.max(8, run.levelCap - 2)}
                     </span>
                   </div>
@@ -3047,7 +3023,7 @@ function AdventureScreen({
                       <span
                         className={`flex min-w-0 items-center gap-1.5 font-black ${
                           d.isCorrect
-                            ? 'text-[#14998c]'
+                            ? 'text-[color:var(--skin-accent-strong)]'
                             : d.id === gsState.lastResult?.pickedId
                               ? 'text-[#e11d48]'
                               : 'text-[var(--wf-ink-muted)]'
@@ -3199,7 +3175,7 @@ function AdventureScreen({
                   className="flex w-full flex-col gap-1.5 py-3 text-left transition active:opacity-80 disabled:opacity-50"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1 text-xs font-black text-[#14998c]">
+                    <span className="flex items-center gap-1 text-xs font-black text-[color:var(--skin-accent-strong)]">
                       <Sparkles className="h-3.5 w-3.5 shrink-0" />
                       {offer.charmNameZh}
                     </span>
@@ -3225,7 +3201,7 @@ function AdventureScreen({
           {shrineContract && (
             <div className="wf-panel flex flex-col gap-2.5 p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-sm font-black text-[#14998c]">
+                <span className="flex items-center gap-1.5 text-sm font-black text-[color:var(--skin-accent-strong)]">
                   <Sparkles className="h-4 w-4 shrink-0" />
                   {shrineContract.grantCharmNameZh}
                 </span>
@@ -3241,7 +3217,7 @@ function AdventureScreen({
                     </span>
                   )}
                   {shrineContract.healsParty && (
-                    <span className="rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
+                    <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
                       存活全队满血满PP{run.healingFlaskEnabled ? ' + 补满水壶' : ''}
                     </span>
                   )}
@@ -3334,7 +3310,7 @@ function AdventureScreen({
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="rounded bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#128a7e]">首发</span>
+                        <span className="rounded bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[color:var(--skin-accent-ink)]">首发</span>
                         <span className="truncate text-xs font-black text-[var(--wf-ink)]">
                           {getSpeciesZh(scout.leadMon.speciesId, scout.leadMon.name)}
                         </span>
@@ -3430,7 +3406,7 @@ function AdventureScreen({
                             {offer.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
                             <span className="truncate">{getSpeciesZh(offer.speciesId, offer.name)}</span>
                           </span>
-                          <span className="font-pixel-num text-[11px] font-black text-[#14998c]">
+                          <span className="font-pixel-num text-[11px] font-black text-[color:var(--skin-accent-strong)]">
                             Lv.{offer.level}
                           </span>
                           {isFallenReunion && (
@@ -3565,7 +3541,7 @@ function AdventureScreen({
                         blockedBySpeciesClause ? (
                           <span className="font-sans text-[10px] font-bold text-[var(--wf-ink-muted)]">同种禁令</span>
                         ) : (
-                          <span className="font-sans text-[10px] font-bold text-[#14998c]">替换</span>
+                          <span className="font-sans text-[10px] font-bold text-[color:var(--skin-accent-strong)]">替换</span>
                         )
                       }
                     />
@@ -3803,7 +3779,7 @@ function AdventureScreen({
             <div className="flex flex-col gap-2 border-t border-[var(--wf-border-card)] pt-3 text-left">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-black text-[#0f766e] dark:text-[#5eead4]">城镇奖励</span>
+                  <span className="text-xs font-black text-[#0f766e] dark:text-[color:var(--skin-accent-light)]">城镇奖励</span>
                   {settlement.enemyGimmickBonus && (
                     <span className="rounded-full bg-[#e11d48]/15 px-1.5 py-0.5 text-[10px] font-black text-[#e11d48] dark:text-[#fda4af]">
                       敌方机制 +30%
@@ -3824,7 +3800,7 @@ function AdventureScreen({
                 </div>
                 <div className="px-1">
                   <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">建材</div>
-                  <div className="font-pixel-num text-sm font-black text-[#0f9d8e] dark:text-[#5eead4]">
+                  <div className="font-pixel-num text-sm font-black text-[#0f9d8e] dark:text-[color:var(--skin-accent-light)]">
                     +{settlement.buildingSuppliesAwarded}
                   </div>
                 </div>
@@ -3838,7 +3814,7 @@ function AdventureScreen({
               <details className="border-t border-[var(--wf-border-card)] pt-2">
                 <summary className="flex cursor-pointer list-none items-center justify-between text-[10.5px] font-black text-[var(--wf-ink-muted)]">
                   <span>奖励明细拆解</span>
-                  <span className="font-pixel-num text-[10px] text-[#0f9d8e] dark:text-[#5eead4]">
+                  <span className="font-pixel-num text-[10px] text-[#0f9d8e] dark:text-[color:var(--skin-accent-light)]">
                     取 max({settlement.roomsCleared}房, {settlement.battlesWon}胜) ▾
                   </span>
                 </summary>
@@ -3866,7 +3842,7 @@ function AdventureScreen({
                   {rewardBreakdown.suppliesSteps.map((st) => (
                     <div key={`s-${st.labelZh}`} className="flex items-center justify-between gap-2">
                       <span className="text-[var(--wf-ink-muted)]">{st.labelZh}（四舍五入）</span>
-                      <span className="font-pixel-num font-black text-[#0f9d8e] dark:text-[#5eead4]">
+                      <span className="font-pixel-num font-black text-[#0f9d8e] dark:text-[color:var(--skin-accent-light)]">
                         ×{st.mult.toFixed(2)} → +{st.result} ◈
                       </span>
                     </div>
@@ -3933,7 +3909,7 @@ function AdventureScreen({
                 Boolean(settlement.daycareGrowthAwarded)) && (
                 <div className="flex flex-wrap items-center justify-center gap-2 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px] font-black text-[var(--wf-ink-muted)]">
                   {(settlement.berriesMatured ?? 0) > 0 && (
-                    <span className="text-[#128a7e]">
+                    <span className="text-[color:var(--skin-accent-ink)]">
                       树果田待收 +{settlement.berriesMatured} 颗（{settlement.berryRoundsMatured} 轮）
                     </span>
                   )}
@@ -3974,7 +3950,7 @@ function AdventureScreen({
                     key={`${snapIdx}-${snap.stage}-${snap.labelZh}`}
                     className="flex shrink-0 flex-col gap-1 overflow-hidden rounded-xl bg-[var(--wf-bg-card)] px-2.5 py-1.5"
                   >
-                    <span className="text-[10px] font-black text-[#14998c]">{snap.labelZh}</span>
+                    <span className="text-[10px] font-black text-[color:var(--skin-accent-strong)]">{snap.labelZh}</span>
                     <div className="flex items-center gap-1">
                       {snap.speciesIds.map((spId, idx) => (
                         <PokemonSprite
@@ -4270,7 +4246,7 @@ function AdventureScreen({
 
                 {/* 3-Step Onboarding Progress Strip */}
                 <div className="grid grid-cols-3 gap-1.5 border-t border-[var(--wf-border-card)] pt-2.5 text-center text-[10.5px] font-black">
-                  <div className="rounded-lg bg-[#1fc3b3]/15 px-1.5 py-1.5 text-[#0f766e] ring-1 ring-[#1fc3b3]/45 dark:text-[#5eead4]">
+                  <div className="rounded-lg bg-[color:var(--skin-accent)]/15 px-1.5 py-1.5 text-[#0f766e] ring-1 ring-[color:var(--skin-accent)]/45 dark:text-[color:var(--skin-accent-light)]">
                     1. 领养搭档
                   </div>
                   <div className="rounded-lg bg-[var(--wf-seg-bg)] px-1.5 py-1.5 text-[var(--wf-ink-muted)]">
@@ -4289,7 +4265,7 @@ function AdventureScreen({
                     <span className="wf-keep-white rounded-full bg-[#0284c7] px-2.5 py-0.5 text-[10px] font-black text-white">
                       双打搭档 ×2
                     </span>
-                    <span className="font-pixel-num text-[11px] font-black text-[#14998c]">
+                    <span className="font-pixel-num text-[11px] font-black text-[color:var(--skin-accent-strong)]">
                       Lv.{entryStartLevel}
                     </span>
                   </div>
@@ -4317,7 +4293,7 @@ function AdventureScreen({
 
                 <div className="relative z-10 grid grid-cols-2 divide-x divide-[var(--wf-border-card)] border-t border-[var(--wf-border-card)] pt-2.5">
                   {([
-                    { slot: 'starter' as const, badge: '首发 1', badgeCls: 'bg-[#1fc3b3]', ringCls: 'bg-[#1fc3b3]/20 ring-[#1fc3b3]/35', meta: selectedStarterMeta },
+                    { slot: 'starter' as const, badge: '首发 1', badgeCls: 'bg-[color:var(--skin-accent)]', ringCls: 'bg-[color:var(--skin-accent)]/20 ring-[color:var(--skin-accent)]/35', meta: selectedStarterMeta },
                     { slot: 'partner' as const, badge: '首发 2', badgeCls: 'bg-[#ff9421]', ringCls: 'bg-[#ff9421]/20 ring-[#ff9421]/35', meta: selectedPartnerMeta },
                   ]).map(({ slot, badge, badgeCls, ringCls, meta }, idx) => (
                     <div
@@ -4368,7 +4344,7 @@ function AdventureScreen({
                                 {meta.zhName}
                               </h3>
                               {meta.nature && (
-                                <span className="shrink-0 text-[9.5px] font-bold text-[#128a7e]">
+                                <span className="shrink-0 text-[9.5px] font-bold text-[color:var(--skin-accent-ink)]">
                                   {getNatureZh(meta.nature)}
                                 </span>
                               )}
@@ -4458,10 +4434,10 @@ function AdventureScreen({
               <>
                 <div className="relative z-10 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    <span className="wf-keep-white rounded-full bg-[#1fc3b3] px-2.5 py-0.5 text-[10px] font-black text-white">
+                    <span className="wf-keep-white rounded-full bg-[color:var(--skin-accent)] px-2.5 py-0.5 text-[10px] font-black text-white">
                       搭档
                     </span>
-                    <span className="font-pixel-num text-[11px] font-black text-[#14998c]">
+                    <span className="font-pixel-num text-[11px] font-black text-[color:var(--skin-accent-strong)]">
                       Lv.{entryStartLevel}
                     </span>
                   </div>
@@ -4501,7 +4477,7 @@ function AdventureScreen({
                     className="relative z-10 mt-2 flex cursor-pointer items-center gap-3.5 py-1"
                   >
                     <div className="relative flex h-24 w-24 shrink-0 items-end justify-center">
-                      <div className="pointer-events-none absolute bottom-1 h-6 w-20 rounded-[100%] bg-[#1fc3b3]/20 ring-2 ring-[#1fc3b3]/35" />
+                      <div className="pointer-events-none absolute bottom-1 h-6 w-20 rounded-[100%] bg-[color:var(--skin-accent)]/20 ring-2 ring-[color:var(--skin-accent)]/35" />
                       <PokemonSprite
                         speciesId={selectedStarterMeta.id}
                         dexNum={selectedStarterMeta.dexNum || undefined}
@@ -4531,7 +4507,7 @@ function AdventureScreen({
                           <TypeBadge key={t} type={t} size="xs" iconOnly />
                         ))}
                         {selectedStarterMeta.nature && (
-                          <span className="rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
+                          <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
                             {getNatureZh(selectedStarterMeta.nature)}
                           </span>
                         )}
@@ -4670,7 +4646,7 @@ function AdventureScreen({
                         <span className="truncate text-xs font-black text-[var(--wf-ink)]">
                           {equippedCard.nameZh}
                         </span>
-                        <span className="shrink-0 rounded-md bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[10px] font-black text-[#128a7e] dark:text-[#5eead4]">
+                        <span className="shrink-0 rounded-md bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                           {equippedCard.passiveTagZh}
                         </span>
                         {allowSecondPartner && !selectedPartnerMeta && contractPreflight && (
@@ -4683,7 +4659,7 @@ function AdventureScreen({
                         <div
                           className={`mt-0.5 flex items-start gap-1 text-[10.5px] font-bold leading-snug ${
                             contractPreflight.ok
-                              ? 'text-[#0f766e] dark:text-[#2dd4bf]'
+                              ? 'text-[#0f766e] dark:text-[color:var(--skin-accent-bright)]'
                               : 'text-[#e11d48] dark:text-[#fda4af]'
                           }`}
                         >
@@ -4730,7 +4706,7 @@ function AdventureScreen({
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <div className="flex min-w-0 items-center gap-2">
-                    <SlidersHorizontal className="h-4 w-4 shrink-0 text-[#14998c]" />
+                    <SlidersHorizontal className="h-4 w-4 shrink-0 text-[color:var(--skin-accent-strong)]" />
                     <div className="min-w-0">
                       <div className="truncate font-black text-[var(--wf-ink)]">
                         {diffLabelZh} · {effectiveBattleFormat === 'DOUBLES' ? '双打' : '单打'} ·{' '}
@@ -4781,7 +4757,7 @@ function AdventureScreen({
                       </span>
                     )}
                     {hardDiffUnlocked && launchConfig.seed.trim() && (
-                      <span className="font-pixel-num rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[10px] font-black text-[#0f766e] dark:text-[#5eead4]">
+                      <span className="font-pixel-num rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[#0f766e] dark:text-[color:var(--skin-accent-light)]">
                         种子 {launchConfig.seed.trim()}
                       </span>
                     )}
@@ -4912,7 +4888,7 @@ function AdventureScreen({
                       }}
                       className={`flex flex-col justify-between rounded-xl border p-2.5 text-left transition ${
                         active
-                          ? 'border-[#1fc3b3] bg-[#1fc3b3]/10 ring-1 ring-[#1fc3b3]/40'
+                          ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/10 ring-1 ring-[color:var(--skin-accent)]/40'
                           : locked
                             ? 'border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] opacity-60'
                             : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] active:scale-[0.98]'
@@ -4962,7 +4938,7 @@ function AdventureScreen({
                             <span className="truncate">解锁·{rewardCard.nameZh}</span>
                           </span>
                         ) : (
-                          <span className="text-[#14998c]">全世代平衡池</span>
+                          <span className="text-[color:var(--skin-accent-strong)]">全世代平衡池</span>
                         )}
                         {active && <span className="shrink-0 text-[#0f766e]">✓ 当前</span>}
                       </div>
@@ -4993,7 +4969,7 @@ function AdventureScreen({
               panelClassName="max-h-[84dvh] pb-3.5 pt-2.5"
               title={
                 <>
-                  <SlidersHorizontal className="h-4 w-4 text-[#14998c]" />
+                  <SlidersHorizontal className="h-4 w-4 text-[color:var(--skin-accent-strong)]" />
                   <span>冒险规则</span>
                   {bountyMult > 1 && (
                     <span className="font-pixel-num rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
@@ -5004,7 +4980,7 @@ function AdventureScreen({
               }
             >
                 {rulesFocusTip && (
-                  <div className="mb-2 rounded-xl bg-[#1fc3b3]/12 px-2.5 py-1.5 text-[10.5px] font-bold text-[#0f766e]">
+                  <div className="mb-2 rounded-xl bg-[color:var(--skin-accent)]/12 px-2.5 py-1.5 text-[10.5px] font-bold text-[#0f766e]">
                     {rulesFocusTip}
                   </div>
                 )}
@@ -5166,7 +5142,7 @@ function AdventureScreen({
                               aria-label={rule.label}
                               onClick={rule.onToggle}
                               className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition ${
-                                rule.on ? 'bg-[#1fc3b3]' : 'bg-slate-400/50 dark:bg-slate-600'
+                                rule.on ? 'bg-[color:var(--skin-accent)]' : 'bg-slate-400/50 dark:bg-slate-600'
                               }`}
                             >
                               <span
@@ -5191,7 +5167,7 @@ function AdventureScreen({
                           value={launchConfig.seed}
                           onChange={(e) => onLaunchConfigChange({ ...launchConfig, seed: e.target.value })}
                           placeholder="留空随机生成"
-                          className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[#1fc3b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1fc3b3]/40"
+                          className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)] placeholder:text-[var(--wf-ink-muted)] focus:border-[color:var(--skin-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--skin-accent)]/40"
                         />
                       </div>
                     ) : (
@@ -5280,7 +5256,7 @@ function AdventureScreen({
                                 setRulesDrawerOpen(false);
                                 onGoTown('challenge_frontier');
                               }}
-                              className="text-[10px] font-black text-[#0f766e] dark:text-[#5eead4]"
+                              className="text-[10px] font-black text-[#0f766e] dark:text-[color:var(--skin-accent-light)]"
                             >
                               挑战前沿建造台座 →
                             </button>
@@ -5407,7 +5383,7 @@ function AdventureScreen({
             title={
               <>
                 <span>{pickerTargetSlot === 'partner' ? '选择双打副搭档' : '选择搭档'}</span>
-                <span className="font-pixel-num rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[10px] font-black text-[#128a7e]">
+                <span className="font-pixel-num rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
                   Lv.{entryStartLevel}
                 </span>
               </>
@@ -5454,7 +5430,7 @@ function AdventureScreen({
                       onClick={() => setStarterType('ALL')}
                       className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-black ${
                         starterType === 'ALL'
-                          ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                          ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
                           : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                       }`}
                     >
@@ -5467,7 +5443,7 @@ function AdventureScreen({
                         onClick={() => setStarterType(t)}
                         className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-black ${
                           starterType === t
-                            ? 'wf-keep-white bg-[#1fc3b3] text-white'
+                            ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
                             : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                         }`}
                       >
@@ -5517,7 +5493,7 @@ function AdventureScreen({
                           setStarterPickerOpen(false);
                         }}
                         className={`relative flex flex-col items-center rounded-xl bg-[var(--wf-bg-card)] p-2 transition active:scale-95 disabled:opacity-45 ${
-                          active ? 'ring-2 ring-[#1fc3b3]' : ''
+                          active ? 'ring-2 ring-[color:var(--skin-accent)]' : ''
                         }`}
                       >
                         <div className="absolute left-1.5 top-1.5 flex items-center gap-0.5">
@@ -5525,7 +5501,7 @@ function AdventureScreen({
                           {sp.item && <ItemSprite itemKey={sp.item} className="h-3.5 w-3.5" />}
                         </div>
                         {occupiedByOther ? (
-                          <span className="wf-keep-white absolute right-1 top-1 rounded bg-[#1fc3b3] px-1 text-[10px] font-black text-white">
+                          <span className="wf-keep-white absolute right-1 top-1 rounded bg-[color:var(--skin-accent)] px-1 text-[10px] font-black text-white">
                             搭档
                           </span>
                         ) : (
@@ -5550,7 +5526,7 @@ function AdventureScreen({
                           {sp.ivTotal !== null ? ` · ${sp.ivTotal}` : ''}
                         </span>
                         {dupTotal > 1 && sp.ability && (
-                          <span className="max-w-full truncate text-[10px] font-bold text-[#14998c] dark:text-[#5eead4]">
+                          <span className="max-w-full truncate text-[10px] font-bold text-[color:var(--skin-accent-strong)] dark:text-[color:var(--skin-accent-light)]">
                             {getAbilityZh(sp.ability, sp.ability)}
                           </span>
                         )}
@@ -5636,6 +5612,13 @@ function AdventureScreen({
 
   return (
     <div key="view-map" className="relative h-full">
+      {embarkRevealRunId === run.id && (
+        <EmbarkRevealOverlay
+          run={run}
+          cardNameZh={getCharacterCardById(profile?.equippedCardId || 'brendan')?.nameZh}
+          onDone={() => setEmbarkRevealRunId(null)}
+        />
+      )}
       {launchError && (
         <div className="absolute inset-x-3 top-2 z-40">
           <NoticeBar tone="error" variant="floating" onDismiss={() => setLaunchError(null)}>
