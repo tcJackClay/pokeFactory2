@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Lock } from 'lucide-react';
 import { PixelIcon } from '../components/PixelIcon';
 import { WfNavIcon } from '../components/WfUi';
 
@@ -17,7 +18,10 @@ interface MobileViewportShellProps {
   onSelectTab: (tab: NavTab) => void;
   regionLabel: string;
   trainerSubLabel?: string;
+  trainerSubClassName?: string;
+  trainerBadges?: Array<{ id: string; icon: string; nameZh: string }>;
   rankNumber?: number;
+  rankBadgeClass?: string;
   money: number;
   supplies: number;
   ballCount: number;
@@ -25,6 +29,8 @@ interface MobileViewportShellProps {
   online: boolean;
   claimableBadgeCount?: number;
   townBadgeCount?: number;
+  lockedTabs?: NavTab[];
+  onLockedTabClick?: (tab: NavTab) => void;
   hasUnreadChangelog?: boolean;
   settingsActive?: boolean;
   onToggleSettings?: () => void;
@@ -47,7 +53,10 @@ export function MobileViewportShell({
   onSelectTab,
   regionLabel,
   trainerSubLabel,
+  trainerSubClassName,
+  trainerBadges,
   rankNumber = 1,
+  rankBadgeClass,
   money,
   supplies,
   ballCount,
@@ -55,6 +64,8 @@ export function MobileViewportShell({
   online,
   claimableBadgeCount = 0,
   townBadgeCount = 0,
+  lockedTabs,
+  onLockedTabClick,
   hasUnreadChangelog = false,
   settingsActive = false,
   onToggleSettings,
@@ -72,38 +83,62 @@ export function MobileViewportShell({
           style={{ paddingTop: 'max(0.375rem, var(--sat))' }}
         >
           <div className="flex items-center justify-between gap-2">
-            {/* Left: Mint-Teal RANK/HOF Tile + Region & Compact Meta */}
-            <div className="flex min-w-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => onSelectTab('profile')}
-                className={`wf-keep-white relative flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-xl border-2 border-[#1fc3b3] bg-gradient-to-b from-[#2fd8c7] to-[#139c8f] shadow-sm transition active:scale-95 ${
+            {/* Left: Tiered RANK Badge + Player Nickname / In-Run Stage Meta (whole block opens Profile) */}
+            <button
+              type="button"
+              onClick={() => onSelectTab('profile')}
+              className="group flex min-w-0 items-center gap-2 rounded-xl text-left transition active:scale-[0.98]"
+              title="训练家档案（装扮 / 榜单 / 引继）"
+              aria-label="训练家档案"
+              aria-current={!settingsActive && activeTab === 'profile' ? 'page' : undefined}
+            >
+              <span
+                className={`wf-keep-white relative flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-xl border-2 shadow-sm ${
+                  rankBadgeClass ?? 'border-[#1fc3b3] bg-gradient-to-b from-[#2fd8c7] to-[#139c8f]'
+                } ${
                   !settingsActive && activeTab === 'profile'
                     ? 'ring-2 ring-[#fef08a] ring-offset-1 ring-offset-[var(--wf-bar-from)]'
                     : ''
                 }`}
-                title="训练家档案（装扮 / 榜单 / 引继）"
-                aria-label="训练家档案"
-                aria-current={!settingsActive && activeTab === 'profile' ? 'page' : undefined}
               >
-                <span className="text-[7px] font-black leading-none tracking-wider text-white/90">
+                <span className="text-[8px] font-black leading-none tracking-wider text-white/90">
                   RANK
                 </span>
-                <span className="font-pixel-num text-sm font-black leading-tight text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.3)]">
+                <span
+                  className={`font-pixel-num font-black leading-tight text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.3)] ${
+                    rankNumber >= 100 ? 'text-xs' : 'text-sm'
+                  }`}
+                >
                   {rankNumber}
                 </span>
-                <span
-                  className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--wf-bar-from)] ${
-                    online ? 'bg-[#22c55e]' : 'bg-[#f59e0b]'
-                  }`}
-                />
-              </button>
+                {!online && (
+                  <span
+                    className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[#f59e0b] ring-2 ring-[var(--wf-bar-from)]"
+                    title="离线模式"
+                  />
+                )}
+              </span>
 
-              <div className="min-w-0">
-                <div className="truncate text-xs font-black tracking-wide text-[var(--wf-ink)]">
-                  {topBarMeta?.stageDepthLabel ?? regionLabel}
-                </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-1">
+              <span className="min-w-0">
+                <span className="flex min-w-0 items-center gap-1">
+                  <span className="truncate text-xs font-black tracking-wide text-[var(--wf-ink)]">
+                    {topBarMeta?.stageDepthLabel ?? regionLabel}
+                  </span>
+                  {!topBarMeta?.stageDepthLabel &&
+                    !settingsActive &&
+                    trainerBadges &&
+                    trainerBadges.length > 0 && (
+                      <span
+                        className="inline-flex shrink-0 items-center gap-0.5 text-[11px] leading-none"
+                        title={trainerBadges.map((b) => b.nameZh).join(' · ')}
+                      >
+                        {trainerBadges.slice(0, 3).map((b) => (
+                          <span key={b.id}>{b.icon}</span>
+                        ))}
+                      </span>
+                    )}
+                </span>
+                <span className="mt-0.5 flex items-center gap-1">
                   {topBarMeta?.levelCap !== undefined ? (
                     <span className="wf-keep-white font-pixel-num rounded bg-[#1fc3b3] px-1.5 py-0.5 text-[10px] font-black leading-none text-white">
                       {topBarMeta.softLevelCap !== undefined && topBarMeta.softLevelCap < topBarMeta.levelCap
@@ -111,18 +146,17 @@ export function MobileViewportShell({
                         : `上限 Lv.${topBarMeta.levelCap}`}
                     </span>
                   ) : (
-                    <span className="wf-keep-white rounded bg-[#1fc3b3] px-1.5 py-0.5 text-[10px] font-black leading-none text-white">
-                      {trainerSubLabel ?? '绿宝石肉鸽'}
+                    <span
+                      className={`inline-flex max-w-full items-center truncate rounded px-1.5 py-0.5 text-[10px] font-black leading-none ${
+                        trainerSubClassName ?? 'wf-keep-white bg-[#1fc3b3] text-white'
+                      }`}
+                    >
+                      {trainerSubLabel ?? '新星 · 档案 ›'}
                     </span>
                   )}
-                  {topBarMeta?.weatherLabel && (
-                    <span className="rounded bg-[#0284c7]/15 px-1.5 py-0.5 text-[10px] font-black leading-none text-[#0284c7] dark:text-[#7dd3fc]">
-                      ☁ {topBarMeta.weatherLabel}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
+                </span>
+              </span>
+            </button>
 
             {/* Right: Stacked Currencies (.wf-pill) + Settings Button (shows in-run money & balls during active adventure!) */}
             <div className="flex shrink-0 items-center gap-1.5">
@@ -193,20 +227,23 @@ export function MobileViewportShell({
         >
           {TABS.map((tab) => {
             const active = !settingsActive && activeTab === tab.id;
-            const showDot = tab.id === 'achievements' && claimableBadgeCount > 0;
-            const showTownBadge = tab.id === 'town' && townBadgeCount > 0;
-            const showRunDot = tab.id === 'adventure' && inRunActive && !active;
+            const locked = Boolean(lockedTabs?.includes(tab.id));
+            const showDot = !locked && tab.id === 'achievements' && claimableBadgeCount > 0;
+            const showTownBadge = !locked && tab.id === 'town' && townBadgeCount > 0;
+            const showRunDot = !locked && tab.id === 'adventure' && inRunActive && !active;
             return (
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => onSelectTab(tab.id)}
+                onClick={() => (locked ? onLockedTabClick?.(tab.id) : onSelectTab(tab.id))}
                 className={`relative flex flex-col items-center justify-center rounded-xl py-1.5 transition active:translate-y-[1px] ${
                   active
                     ? 'wf-btn wf-btn-cyan !rounded-xl'
-                    : 'border border-[var(--wf-border-panel)] border-b-2 border-b-[var(--wf-slate-lip)] bg-gradient-to-b from-[var(--wf-slate-from)] to-[var(--wf-slate-to)] text-[var(--wf-ink-muted)] shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] hover:brightness-[0.98]'
+                    : locked
+                      ? 'border border-[var(--wf-border-panel)] bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] opacity-60'
+                      : 'border border-[var(--wf-border-panel)] border-b-2 border-b-[var(--wf-slate-lip)] bg-gradient-to-b from-[var(--wf-slate-from)] to-[var(--wf-slate-to)] text-[var(--wf-ink-muted)] shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] hover:brightness-[0.98]'
                 }`}
-                aria-label={tab.label}
+                aria-label={locked ? `${tab.label}（需先领养首位搭档）` : tab.label}
                 aria-current={active ? 'page' : undefined}
               >
                 {active && (
@@ -214,14 +251,19 @@ export function MobileViewportShell({
                 )}
                 <div className="relative">
                   <WfNavIcon id={tab.id} active={active} />
+                  {locked && (
+                    <span className="absolute -right-1.5 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[var(--wf-bg-panel)] text-[var(--wf-ink-muted)] shadow-2xs">
+                      <Lock className="h-2.5 w-2.5" />
+                    </span>
+                  )}
                   {showDot && (
                     <span className="wf-keep-white font-pixel-num absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#ff9421] px-1 text-[9px] font-black text-white shadow">
-                      {claimableBadgeCount}
+                      {claimableBadgeCount > 9 ? '9+' : claimableBadgeCount}
                     </span>
                   )}
                   {showTownBadge && (
                     <span
-                      title="城镇有待领奖励或可建/可升级设施"
+                      title="城镇有待领取奖励"
                       className="wf-keep-white font-pixel-num absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#10b981] px-1 text-[9px] font-black text-white shadow"
                     >
                       {townBadgeCount > 9 ? '9+' : townBadgeCount}

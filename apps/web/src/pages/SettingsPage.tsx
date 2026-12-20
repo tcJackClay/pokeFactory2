@@ -2,12 +2,9 @@ import { profileUi } from '../data/uiStrings';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  BookOpen,
   ChevronDown,
-  ChevronRight,
   ChevronUp,
   Heart,
-  History,
   Scale,
   ShieldCheck,
   SkipForward,
@@ -266,67 +263,6 @@ export function SettingsPage({
                 className="w-36 shrink-0"
               />
             </div>
-          </section>
-
-          {/* Help & Info Quick Links */}
-          <section className="wf-panel divide-y divide-[var(--wf-border-card)] overflow-hidden p-1">
-            <button
-              type="button"
-              onClick={() => onChangeTab('guide')}
-              className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition hover:bg-[var(--wf-seg-bg)]/60"
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <BookOpen className="h-4 w-4 shrink-0 text-[#14998c]" />
-                <div className="min-w-0">
-                  <div className="text-xs font-black text-[var(--wf-ink)]">玩法说明</div>
-                  <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                    路线规则、城镇建设、独特异域与胜利圈指南
-                  </div>
-                </div>
-              </div>
-              <ChevronRight className="h-4 w-4 shrink-0 text-[var(--wf-ink-muted)]" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onChangeTab('changelog')}
-              className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition hover:bg-[var(--wf-seg-bg)]/60"
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <History className="h-4 w-4 shrink-0 text-[#0284c7]" />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-xs font-black text-[var(--wf-ink)]">
-                    <span>版本更新日志</span>
-                    {hasUnreadChangelog && (
-                      <span className="rounded-full bg-[#f43f5e] px-1.5 py-0.5 text-[8.5px] font-black text-white">
-                        NEW
-                      </span>
-                    )}
-                  </div>
-                  <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                    查看 {APP_RELEASE_VERSION} 新玩法、平衡调整与修复记录
-                  </div>
-                </div>
-              </div>
-              <ChevronRight className="h-4 w-4 shrink-0 text-[var(--wf-ink-muted)]" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onChangeTab('about')}
-              className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition hover:bg-[var(--wf-seg-bg)]/60"
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <Heart className="h-4 w-4 shrink-0 text-[#f43f5e]" />
-                <div className="min-w-0">
-                  <div className="text-xs font-black text-[var(--wf-ink)]">致谢名单与免责说明</div>
-                  <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                    原作致谢、开源引擎声明与存档隐私说明
-                  </div>
-                </div>
-              </div>
-              <ChevronRight className="h-4 w-4 shrink-0 text-[var(--wf-ink-muted)]" />
-            </button>
           </section>
 
           {/* Save & Account Maintenance */}

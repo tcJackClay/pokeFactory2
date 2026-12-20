@@ -399,8 +399,12 @@ function sumIvs(ivs: RogueMonInstance['ivs']): number {
 
 function resolveExoticTemplateId(uniqueMeta?: UniqueMonMeta): string | undefined {
   if (!uniqueMeta || uniqueMeta.rarity !== 'EXOTIC') return undefined;
-  if (uniqueMeta.exoticTemplateId) return uniqueMeta.exoticTemplateId;
-  const matched = UNIQUE_LAB_SIGNALS_CATALOG.find((s) => uniqueMeta.uniqueId.startsWith(s.id));
+  if (typeof uniqueMeta.exoticTemplateId === 'string' && uniqueMeta.exoticTemplateId) {
+    return uniqueMeta.exoticTemplateId;
+  }
+  const uid = typeof uniqueMeta.uniqueId === 'string' ? uniqueMeta.uniqueId : '';
+  if (!uid) return undefined;
+  const matched = UNIQUE_LAB_SIGNALS_CATALOG.find((s) => uid.startsWith(s.id));
   return matched?.id;
 }
 

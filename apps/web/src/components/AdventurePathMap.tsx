@@ -5,6 +5,8 @@ import { evaluateCardLeaderboardContract, getMaxPartySize } from '@rogue/core';
 import type { AdventureNode, FallenMonRecord, RoomType, RunState } from '@rogue/shared';
 import {
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   Crown,
   Droplets,
@@ -382,6 +384,7 @@ export function AdventurePathMap({
 
   const posMapRef = useRef(posMap);
   posMapRef.current = posMap;
+  const previewTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const selectableScrollKey = selectableNodeIds.join(',');
 
   // Auto-scroll smoothly ONLY when stage, active position, or selectable nodes change (never hijacks scroll on Flask/Prep!)
@@ -397,6 +400,17 @@ export function AdventurePathMap({
     const desiredTop = Math.max(0, pos.y - el.clientHeight * 0.62);
     el.scrollTo({ top: desiredTop, behavior: 'smooth' });
   }, [run.stage, run.currentNodeId, selectableScrollKey]);
+
+  // Keep selected node and its same-depth siblings clearly above the bottom preview bar
+  useEffect(() => {
+    if (!selectedNode) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    const pos = posMapRef.current.get(selectedNode.id);
+    if (!pos) return;
+    const desiredTop = Math.max(0, pos.y - el.clientHeight * 0.45);
+    el.scrollTo({ top: desiredTop, behavior: 'smooth' });
+  }, [selectedNode?.id]);
 
   const handleNodeTap = (node: AdventureNode) => {
     const isSelectable = selectableNodeIds.includes(node.id);
@@ -414,6 +428,21 @@ export function AdventurePathMap({
   };
 
   const selectedIsSelectable = selectedNode ? selectableNodeIds.includes(selectedNode.id) : false;
+  const sameDepthSiblings = useMemo(() => {
+    if (!selectedNode) return [];
+    const pool = selectedIsSelectable
+      ? run.nodes.filter((n) => n.depth === selectedNode.depth && selectableNodeIds.includes(n.id))
+      : run.nodes.filter((n) => n.depth === selectedNode.depth);
+    return [...pool].sort((a, b) => (posMap.get(a.id)?.x ?? 0) - (posMap.get(b.id)?.x ?? 0));
+  }, [selectedNode, selectedIsSelectable, run.nodes, selectableNodeIds, posMap]);
+  const selectedSiblingIndex = selectedNode
+    ? sameDepthSiblings.findIndex((n) => n.id === selectedNode.id)
+    : -1;
+  const cycleSiblingNode = (delta: -1 | 1) => {
+    if (sameDepthSiblings.length <= 1 || selectedSiblingIndex < 0) return;
+    const nextIdx = (selectedSiblingIndex + delta + sameDepthSiblings.length) % sameDepthSiblings.length;
+    onSelectNode(sameDepthSiblings[nextIdx]);
+  };
   const resuming = selectedIsSelectable && selectedNode?.id === run.activeNodeId && selectedNode?.roomType !== 'PASS';
   const selectedIsVisited = selectedNode
     ? selectedNode.visited || run.completedNodeIds.includes(selectedNode.id)
@@ -792,7 +821,9 @@ export function AdventurePathMap({
       <div
         ref={scrollRef}
         onClick={() => onSelectNode(null)}
-        className="wf-map-canvas relative flex-1 overflow-y-auto overflow-x-auto px-2 py-2"
+        className={`wf-map-canvas relative flex-1 overflow-y-auto overflow-x-auto px-2 pt-2 ${
+          selectedNode ? 'pb-32' : 'pb-2'
+        }`}
       >
         <div className="relative mx-auto" style={{ width: MAP_W, minWidth: MAP_W, height: MAP_H }}>
           {/* SVG Sand-Trail & Path Connections */}
@@ -1067,7 +1098,49 @@ export function AdventurePathMap({
 
       {/* 4. Compact Floating Bottom Action Strip (Only when a node is selected) */}
       {selectedNode && (
-        <div className="shrink-0 border-t-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-3 py-2.5 shadow-[0_-4px_14px_rgba(36,52,71,0.12)]">
+        <div
+          onTouchStart={(e) => {
+            const touch = e.touches[0];
+            if (touch) previewTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
+          }}
+          onTouchEnd={(e) => {
+            const start = previewTouchStartRef.current;
+            previewTouchStartRef.current = null;
+            const touch = e.changedTouches[0];
+            if (!start || !touch || sameDepthSiblings.length <= 1) return;
+            const dx = touch.clientX - start.x;
+            const dy = touch.clientY - start.y;
+            if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+              cycleSiblingNode(dx < 0 ? 1 : -1);
+            }
+          }}
+          className="shrink-0 border-t-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-3 py-2.5 shadow-[0_-4px_14px_rgba(36,52,71,0.12)]"
+        >
+          {sameDepthSiblings.length > 1 && selectedSiblingIndex >= 0 && (
+            <div className="mb-2 flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-1.5">
+              <span className="font-pixel-num text-[10.5px] font-black text-[#14998c]">
+                {selectedIsSelectable ? '同层可选' : '同层节点'} {selectedSiblingIndex + 1}/{sameDepthSiblings.length}
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => cycleSiblingNode(-1)}
+                  aria-label="上一个同层节点"
+                  className="wf-btn wf-btn-slate h-7 w-7 !rounded-md p-0"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => cycleSiblingNode(1)}
+                  aria-label="下一个同层节点"
+                  className="wf-btn wf-btn-slate h-7 w-7 !rounded-md p-0"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center">
               {renderRoomIcon(selectedNode, 'h-7 w-7')}

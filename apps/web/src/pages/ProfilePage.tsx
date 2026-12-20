@@ -3,6 +3,7 @@ import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import {
   ACHIEVEMENTS_CATALOG,
   CAMPAIGNS_CATALOG,
+  calculateTrainerRank,
   canUnlockCardByAchievement,
   CARD_FRAMES_CATALOG,
   CHARACTER_CARDS,
@@ -59,6 +60,7 @@ import { remainingSeconds } from '../utils/profileCopy';
 
 interface ProfilePageProps {
   profile: PlayerProfile | null;
+  initialSection?: 'boards' | 'wardrobe' | 'backup';
   onProfileUpdated: (profile: PlayerProfile) => void;
   onRestore: (action: RestoreAction, signal: AbortSignal) => Promise<void>;
   onOpenSettings?: (tab: SettingsPageTab) => void;
@@ -160,6 +162,7 @@ function RankBadge({ rank }: { rank: number }) {
 
 export function ProfilePage({
   profile,
+  initialSection,
   onProfileUpdated,
   onRestore,
   onOpenSettings,
@@ -171,8 +174,16 @@ export function ProfilePage({
   const copy = useProfileCopy();
   const [editingName, setEditingName] = useState(false);
   const [nicknameInput, setNicknameInput] = useState(profile?.nickname ?? '');
-  const [profileSection, setProfileSection] = useState<'boards' | 'wardrobe' | 'backup'>(profile ? 'boards' : 'backup');
+  const [profileSection, setProfileSection] = useState<'boards' | 'wardrobe' | 'backup'>(
+    initialSection ?? (profile ? 'boards' : 'backup')
+  );
   const [wardrobeTab, setWardrobeTab] = useState<WardrobeTab>('CARDS');
+
+  useEffect(() => {
+    if (!initialSection) return;
+    setProfileSection(initialSection);
+    if (initialSection === 'wardrobe') setWardrobeTab('CARDS');
+  }, [initialSection]);
   const [showCardDetail, setShowCardDetail] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [boardError, setBoardError] = useState<string | null>(null);
@@ -708,13 +719,15 @@ export function ProfilePage({
     }
   };
 
+  const rankInfo = calculateTrainerRank(profile);
+
   const cardText = (() => {
     if (!profile) return '';
     const teamText = (Array.isArray(profile.bestPartySpeciesIds) ? profile.bestPartySpeciesIds : [])
       .map((s) => getSpeciesZh(s, s))
       .join(' / ');
     const titleStr = equippedTitle ? `【${equippedTitle.nameZh}】` : '';
-    const shareText = `【绿宝石肉鸽】${titleStr}${profile.nickname} · ${equippedCard.nameZh}\n殿堂 ${profile.hallOfFameCount}次 | 成就 ${validCompletedCount}/${ACHIEVEMENTS_CATALOG.length} | 收录 ${profile.safariSpeciesIds.length}种\n阵容：${teamText || '冒险中'}`;
+    const shareText = `【绿宝石肉鸽】${titleStr}${profile.nickname} · RANK ${rankInfo.rank}（${rankInfo.tier.nameZh}） · ${equippedCard.nameZh}\n殿堂 ${profile.hallOfFameCount}次 | 成就 ${validCompletedCount}/${ACHIEVEMENTS_CATALOG.length} | 收录 ${profile.safariSpeciesIds.length}种\n阵容：${teamText || '冒险中'}`;
     return shareText;
   })();
 
@@ -831,11 +844,11 @@ export function ProfilePage({
               <button
                 type="button"
                 onClick={() => setProfileSection((s) => (s === 'wardrobe' ? 'boards' : 'wardrobe'))}
-                className={`wf-btn h-7 gap-1 !rounded-full px-2.5 text-[10.5px] ${
+                className={`wf-btn min-h-11 shrink-0 gap-1 !rounded-full px-3 text-[11px] ${
                   profileSection === 'wardrobe' ? 'wf-btn-gold' : 'wf-btn-cyan'
                 }`}
               >
-                <Palette className="h-3 w-3" />
+                <Palette className="h-3.5 w-3.5" />
                 {profileSection === 'wardrobe' ? '看榜单' : '装扮'}
               </button>
             )}
@@ -927,6 +940,57 @@ export function ProfilePage({
             >
               {savingName ? '保存…' : '保存'}
             </button>
+          </div>
+        )}
+
+        {/* Account Comprehensive Mastery RANK Progress & 5-Pillar EXP Breakdown */}
+        {profile && (
+          <div className="mt-3 rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]/75 px-2.5 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`wf-keep-white font-pixel-num inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-black leading-none text-white shadow-xs ${rankInfo.tier.badgeClass}`}
+                >
+                  RANK {rankInfo.rank}
+                </span>
+                <span className={`text-[11px] font-black ${rankInfo.tier.textClass}`}>
+                  {rankInfo.tier.nameZh}训练家
+                </span>
+              </div>
+              <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                {rankInfo.isMaxRank
+                  ? `已满级 · 累计 ${rankInfo.totalExp.toLocaleString()} EXP`
+                  : `${rankInfo.currentLevelExp.toLocaleString()} / ${rankInfo.nextLevelExp.toLocaleString()} EXP`}
+              </span>
+            </div>
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-border-card)]">
+              <div
+                className={`h-full rounded-full bg-gradient-to-r transition-all ${rankInfo.tier.barClass}`}
+                style={{ width: `${Math.max(rankInfo.progressPct, rankInfo.totalExp > 0 ? 3 : 0)}%` }}
+              />
+            </div>
+            <details className="group mt-1.5">
+              <summary className="flex cursor-pointer list-none items-center justify-between text-[10px] font-bold text-[var(--wf-ink-muted)] select-none">
+                <span>综合练度构成（累计 {rankInfo.totalExp.toLocaleString()} EXP）</span>
+                <span className="text-[#0f766e] dark:text-[#5eead4] group-open:hidden">展开明细 ▾</span>
+                <span className="hidden text-[#0f766e] dark:text-[#5eead4] group-open:inline">收起明细 ▴</span>
+              </summary>
+              <ul className="mt-1.5 space-y-1 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px]">
+                {rankInfo.pillars.map((pillar) => (
+                  <li key={pillar.id} className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate font-bold text-[var(--wf-ink)]">
+                      {pillar.labelZh}
+                      <span className="ml-1.5 font-normal text-[var(--wf-ink-muted)]">
+                        {pillar.summaryZh}
+                      </span>
+                    </span>
+                    <span className="font-pixel-num shrink-0 font-black text-[#0f766e] dark:text-[#5eead4]">
+                      +{pillar.exp.toLocaleString()}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
           </div>
         )}
 

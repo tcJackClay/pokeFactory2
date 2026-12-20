@@ -136,6 +136,7 @@ export function SafariZonePage({
   const [selectedItem, setSelectedItem] = useState<SafariShopItemKind>('safari');
   const [busy, setBusy] = useState(false);
   const [rosterOpen, setRosterOpen] = useState(false);
+  const [focusedUid, setFocusedUid] = useState<string | null>(null);
   const [notice, setNotice] = useState<SafariNotice | null>(null);
   const [throwAnim, setThrowAnim] = useState<ActiveThrowAnim | null>(null);
   const [berrySpot, setBerrySpot] = useState<{ x: number; y: number; until: number } | null>(null);
@@ -233,12 +234,12 @@ export function SafariZonePage({
   }
   roamingEntries.forEach((entry, idx) => {
     if (!actorsRef.current[entry.uid]) {
-      const cols = [20, 44, 68, 82, 28, 56, 78, 38];
-      const rows = [28, 24, 30, 46, 56, 62, 68, 42];
+      const cols = [18, 42, 66, 84, 24, 52, 78, 36];
+      const rows = [28, 26, 30, 50, 62, 66, 68, 46];
       actorsRef.current[entry.uid] = {
         uid: entry.uid,
-        x: cols[idx % cols.length] + (Math.random() * 8 - 4),
-        y: rows[idx % rows.length] + (Math.random() * 6 - 3),
+        x: cols[idx % cols.length] + (Math.random() * 4 - 2),
+        y: rows[idx % rows.length] + (Math.random() * 4 - 2),
         vx: (Math.random() - 0.5) * 0.14,
         vy: (Math.random() - 0.5) * 0.1,
         facingLeft: Math.random() > 0.5,
@@ -248,6 +249,40 @@ export function SafariZonePage({
       };
     }
   });
+  // Enforce initial pairwise separation so roaming sprites never spawn overlapping
+  {
+    const initKeys = Object.keys(actorsRef.current);
+    const { w: initFw, h: initFh } = fieldSizeRef.current;
+    const minInitDistPx = 72;
+    for (let iter = 0; iter < 3; iter++) {
+      for (let i = 0; i < initKeys.length; i++) {
+        for (let j = i + 1; j < initKeys.length; j++) {
+          const a = actorsRef.current[initKeys[i]];
+          const b = actorsRef.current[initKeys[j]];
+          let dxPx = ((b.x - a.x) / 100) * initFw;
+          let dyPx = ((b.y - a.y) / 100) * initFh;
+          let distPx = Math.hypot(dxPx, dyPx);
+          if (distPx < minInitDistPx) {
+            if (distPx < 0.1) {
+              const angle = (i * 1.7 + j * 0.9) % (Math.PI * 2);
+              dxPx = Math.cos(angle);
+              dyPx = Math.sin(angle);
+              distPx = 1;
+            }
+            const pushPx = (minInitDistPx - distPx) * 0.52;
+            const ux = dxPx / distPx;
+            const uy = dyPx / distPx;
+            const pushX = (ux * pushPx / initFw) * 100;
+            const pushY = (uy * pushPx / initFh) * 100;
+            a.x = Math.max(12, Math.min(88, a.x - pushX));
+            a.y = Math.max(25, Math.min(72, a.y - pushY));
+            b.x = Math.max(12, Math.min(88, b.x + pushX));
+            b.y = Math.max(25, Math.min(72, b.y + pushY));
+          }
+        }
+      }
+    }
+  }
 
   // Track field dimensions via ResizeObserver so RAF never triggers layout reflow
   useEffect(() => {
@@ -407,7 +442,55 @@ export function SafariZonePage({
               }
             }
           }
+        }
 
+        // Pairwise separation repulsion so roaming Pokémon never overlap or stack hitboxes
+        const minDistPx = 72;
+        for (let i = 0; i < keys.length; i++) {
+          for (let j = i + 1; j < keys.length; j++) {
+            const a = actors[keys[i]];
+            const b = actors[keys[j]];
+            let dxPx = ((b.x - a.x) / 100) * fw;
+            let dyPx = ((b.y - a.y) / 100) * fh;
+            let distPx = Math.hypot(dxPx, dyPx);
+            if (distPx < minDistPx) {
+              if (distPx < 0.1) {
+                const angle = (i * 1.7 + j * 0.9) % (Math.PI * 2);
+                dxPx = Math.cos(angle);
+                dyPx = Math.sin(angle);
+                distPx = 1;
+              }
+              const ux = dxPx / distPx;
+              const uy = dyPx / distPx;
+              const overlapPx = (minDistPx - distPx) * 0.52;
+              const pushX = (overlapPx * ux / fw) * 100;
+              const pushY = (overlapPx * uy / fh) * 100;
+              const aFrozen =
+                curThrow?.targetUid === a.uid && (curThrow.phase === 'shaking' || curThrow.phase === 'caught');
+              const bFrozen =
+                curThrow?.targetUid === b.uid && (curThrow.phase === 'shaking' || curThrow.phase === 'caught');
+              if (!aFrozen) {
+                a.x = Math.max(12, Math.min(88, a.x - pushX));
+                a.y = Math.max(25, Math.min(72, a.y - pushY));
+                if (a.vx * ux + a.vy * uy > 0) {
+                  a.vx -= ux * 0.004;
+                  a.vy -= uy * 0.003;
+                }
+              }
+              if (!bFrozen) {
+                b.x = Math.max(12, Math.min(88, b.x + pushX));
+                b.y = Math.max(25, Math.min(72, b.y + pushY));
+                if (b.vx * ux + b.vy * uy < 0) {
+                  b.vx += ux * 0.004;
+                  b.vy += uy * 0.003;
+                }
+              }
+            }
+          }
+        }
+
+        for (const uid of keys) {
+          const a = actors[uid];
           // Apply GPU-composited transforms directly to DOM nodes + depth zIndex by Y
           const rootEl = actorElRefs.current[uid];
           if (rootEl) {
@@ -420,7 +503,8 @@ export function SafariZonePage({
           const isHopping = a.hopUntil > ts;
           const wrapEl = spriteWrapRefs.current[uid];
           if (wrapEl) {
-            wrapEl.style.transform = `translate3d(0, ${isHopping ? -14 : 0}px, 0) scaleX(${a.facingLeft ? 1 : -1})`;
+            wrapEl.style.transform = `translate3d(0, ${isHopping ? -14 : 0}px, 0)`;
+            wrapEl.dataset.flip = a.facingLeft ? '0' : '1';
           }
 
           const shadowEl = shadowElRefs.current[uid];
@@ -819,6 +903,28 @@ export function SafariZonePage({
         ref={fieldRef}
         {...fieldPress}
         onClick={handleFieldClick}
+        onPointerMove={(e) => {
+          const el = fieldRef.current;
+          if (!el) return;
+          const rect = el.getBoundingClientRect();
+          const px = e.clientX - rect.left;
+          const py = e.clientY - rect.top;
+          let nearest: string | null = null;
+          let bestDist = 52;
+          for (const entry of roamingEntries) {
+            const a = actorsRef.current[entry.uid];
+            if (!a) continue;
+            const ax = (a.x / 100) * rect.width;
+            const ay = (a.y / 100) * rect.height;
+            const d = Math.hypot(px - ax, py - ay);
+            if (d < bestDist) {
+              bestDist = d;
+              nearest = entry.uid;
+            }
+          }
+          setFocusedUid((prev) => (prev === nearest ? prev : nearest));
+        }}
+        onPointerLeave={() => setFocusedUid(null)}
         className={`wf-panel theme-keep-dark relative flex-1 min-h-[290px] cursor-crosshair select-none overflow-hidden border-2 ${
           activeArea === 'legends_cave' ? '!border-amber-500/50' : '!border-[#1fc3b3]/60'
         }`}
@@ -976,7 +1082,7 @@ export function SafariZonePage({
                 </div>
               )}
 
-              {/* Status Floating Badges (Shiny / Calmed ♥ / Alert !) */}
+              {/* Status Floating Badges (Shiny / Calmed ♥ / Alert ! / Focus-only IV & Hidden Ability) */}
               <div className="absolute -top-3.5 left-1/2 flex -translate-x-1/2 items-center gap-0.5 whitespace-nowrap">
                 {entry.shiny && <ShinyIcon className="h-3.5 w-3.5" pulse />}
                 {isCalmed && (
@@ -990,26 +1096,31 @@ export function SafariZonePage({
                 {(entry.uniqueMeta || entry.isUniqueVariant) && (
                   <UniqueBadge rarity={entry.uniqueMeta?.rarity ?? 'EXOTIC'} iconOnly compact />
                 )}
-                {isHiddenAbility && (
-                  <span className="rounded bg-sky-600/90 px-1 text-[8.5px] font-black text-white">
-                    梦特
-                  </span>
-                )}
-                {(radarUnlocked ? bestVs >= 1 : bestVs >= 2) && (
-                  <span className="font-pixel-num rounded bg-black/55 px-1 text-[8.5px] font-black text-amber-200">
-                    {bestVs}V
-                  </span>
+                {(focusedUid === entry.uid || throwAnim?.targetUid === entry.uid) && (
+                  <>
+                    {isHiddenAbility && (
+                      <span className="rounded bg-sky-600/90 px-1 text-[8.5px] font-black text-white">
+                        梦特
+                      </span>
+                    )}
+                    {(radarUnlocked ? bestVs >= 1 : bestVs >= 2) && (
+                      <span className="font-pixel-num rounded bg-black/65 px-1 text-[8.5px] font-black text-amber-200">
+                        {bestVs}V
+                      </span>
+                    )}
+                  </>
                 )}
               </div>
 
-              {/* Bare Pixel Sprite */}
+              {/* Bare Pixel Sprite (horizontal flip targets ONLY <img>, never fallback #dex text) */}
               <div
                 ref={(node) => {
                   spriteWrapRefs.current[entry.uid] = node;
                 }}
-                className="will-change-transform"
+                data-flip={actor.facingLeft ? '0' : '1'}
+                className="will-change-transform [&[data-flip='1']>img]:-scale-x-100"
                 style={{
-                  transform: `translate3d(0, ${isHopping ? -14 : 0}px, 0) scaleX(${actor.facingLeft ? 1 : -1})`,
+                  transform: `translate3d(0, ${isHopping ? -14 : 0}px, 0)`,
                 }}
               >
                 <PokemonSprite
@@ -1268,8 +1379,43 @@ export function SafariZonePage({
                         <div className="font-pixel-num text-xs font-black text-[#e0760c] dark:text-[#fbbf24]">
                           IV {totalIv} {bestV > 0 ? `(${bestV}V)` : ''}
                         </div>
-                        <div className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                          {m.ivs.hp}/{m.ivs.atk}/{m.ivs.def}/{m.ivs.spa}/{m.ivs.spd}/{m.ivs.spe}
+                        <div className="mt-1 grid w-[132px] grid-cols-6 gap-0.5 text-center">
+                          {(
+                            [
+                              ['HP', m.ivs.hp],
+                              ['攻', m.ivs.atk],
+                              ['防', m.ivs.def],
+                              ['特攻', m.ivs.spa],
+                              ['特防', m.ivs.spd],
+                              ['速', m.ivs.spe],
+                            ] as const
+                          ).map(([label, val]) => {
+                            const isMax = val >= 31;
+                            return (
+                              <div key={label} className="flex flex-col items-center">
+                                <span className="text-[8px] font-bold leading-none text-[var(--wf-ink-muted)]">
+                                  {label}
+                                </span>
+                                <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
+                                  <div
+                                    className={`h-full rounded-full ${
+                                      isMax ? 'bg-[#ff9421]' : val >= 25 ? 'bg-[#1fc3b3]' : 'bg-[#64748b]'
+                                    }`}
+                                    style={{ width: `${Math.round((val / 31) * 100)}%` }}
+                                  />
+                                </div>
+                                <span
+                                  className={`font-pixel-num mt-0.5 text-[8.5px] leading-none ${
+                                    isMax
+                                      ? 'font-black text-[#e0760c] dark:text-[#fbbf24]'
+                                      : 'font-bold text-[var(--wf-ink-muted)]'
+                                  }`}
+                                >
+                                  {isMax ? 'V' : val}
+                                </span>
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     </div>

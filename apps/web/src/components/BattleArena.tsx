@@ -43,6 +43,7 @@ import {
   BattleActionIcon,
   EffectivenessIcon,
   getEffectivenessMeta,
+  getEffectivenessMultText,
   GimmickIcon,
   WeatherStatusIcon,
 } from './BattleIcons';
@@ -240,6 +241,7 @@ interface BattleArenaProps {
   initialBag: RunBag;
   config: BattleConfig;
   onBallCountChange?: (count: number) => void;
+  onFieldChange?: (field: { weather?: string; terrain?: string }) => void;
   onReviewProgress?: () => void;
   onFinish: (result: BattleFinishPayload) => void | boolean | Promise<void | boolean>;
 }
@@ -254,6 +256,7 @@ export function BattleArena({
   initialBag,
   config,
   onBallCountChange,
+  onFieldChange,
   onReviewProgress,
   onFinish,
 }: BattleArenaProps) {
@@ -263,7 +266,17 @@ export function BattleArena({
   const [selectedTargetSlot, setSelectedTargetSlot] = useState(1);
   const [actionTab, setActionTab] = useState<ActionTab>('moves');
   const [infoTab, setInfoTab] = useState<InfoPanelTab>('log');
-  const [infoExpanded, setInfoExpanded] = useState(false);
+  const [infoExpanded, setInfoExpanded] = useState(
+    () => typeof window !== 'undefined' && window.innerHeight >= 800
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => {
+      if (window.innerHeight < 740) setInfoExpanded(false);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const [selectedMoveSlot, setSelectedMoveSlot] = useState<number | null>(null);
   const [armedGimmick, setArmedGimmick] = useState<BattleGimmickId | null>(null);
   const [bagSubTab, setBagSubTab] = useState<'balls' | 'heals'>(() =>
@@ -468,6 +481,26 @@ export function BattleArena({
   const [snapshot, setSnapshot] = useState<BattleSnapshot>(() => sessionRef.current!.getSnapshot());
   const bagRef = useRef(bag);
   bagRef.current = bag;
+
+  // Broadcast live battle weather/terrain so the top bar always matches the active battlefield
+  useEffect(() => {
+    onFieldChange?.({ weather: snapshot.weather, terrain: snapshot.terrain });
+    window.dispatchEvent(
+      new CustomEvent('rogue:battle-field', {
+        detail: { active: true, weather: snapshot.weather, terrain: snapshot.terrain },
+      })
+    );
+  }, [snapshot.weather, snapshot.terrain, onFieldChange]);
+
+  useEffect(() => {
+    return () => {
+      window.dispatchEvent(
+        new CustomEvent('rogue:battle-field', {
+          detail: { active: false, weather: undefined, terrain: undefined },
+        })
+      );
+    };
+  }, []);
 
   // Preload full player party (back + front bench icons) and enemy team sprites ahead of switch-ins
   useEffect(() => {
@@ -3124,8 +3157,8 @@ export function BattleArena({
                     </div>
                   )}
 
-                  {/* Cohesive Fixed-Height 2x2 Move Buttons (Compact 52px so all 4 moves + Gimmick Bar stay visible above mobile bottom nav!) */}
-                  <div className="grid grid-cols-2 gap-1.5">
+                  {/* Responsive 2x2 Move Buttons (adapts from 54px on short screens up to 68px on tall phones) */}
+                  <div className="grid grid-cols-2 gap-2">
                     {snapshot.availableMoves.map((rawMove) => {
                       const move = resolveEffectiveMove(rawMove);
                       const isSelected = activeSelectedMove?.slotIndex === rawMove.slotIndex;
@@ -3188,7 +3221,7 @@ export function BattleArena({
                             }
                             triggerMove(rawMove);
                           }}
-                          className={`relative flex h-[52px] w-full select-none items-center justify-between gap-1.5 overflow-hidden rounded-xl border pl-3 pr-2 text-left transition-[transform,box-shadow,opacity,border-color,background-color] active:translate-y-[1px] ${
+                          className={`relative flex h-[clamp(54px,8.2dvh,68px)] w-full select-none items-center justify-between gap-1.5 overflow-hidden rounded-xl border pl-3 pr-2 text-left transition-[transform,box-shadow,opacity,border-color,background-color] active:translate-y-[1px] ${
                             move.disabled || busyAnimating || zBlocked ? 'opacity-45' : ''
                           } ${isSelected ? 'shadow-md' : 'shadow-xs'}`}
                           style={{
@@ -3228,7 +3261,16 @@ export function BattleArena({
                           </div>
 
                           <div className="flex shrink-0 items-center gap-1">
-                            <EffectivenessIcon eff={moveEff} className="h-4 w-4" />
+                            {(() => {
+                              const mult = getEffectivenessMultText(moveEff);
+                              if (!mult) return null;
+                              return (
+                                <span className={`inline-flex items-center gap-0.5 font-pixel-num text-[10px] font-black leading-none ${mult.cls}`}>
+                                  <EffectivenessIcon eff={moveEff} className="h-3.5 w-3.5" />
+                                  {mult.text}
+                                </span>
+                              );
+                            })()}
                             <span
                               className={`font-pixel-num whitespace-nowrap text-[14.5px] font-black leading-none ${
                                 move.basePower > 0 ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'
@@ -3368,16 +3410,18 @@ export function BattleArena({
                           )}
                           {(() => {
                             const effMeta = getEffectivenessMeta(activeEff);
+                            const effMult = getEffectivenessMultText(activeEff);
                             if (!effMeta) return null;
                             return (
                               <span
-                                className={`inline-flex items-center gap-0.5 rounded px-1.5 py-[1px] text-[9.5px] font-black ${effMeta.cls}`}
+                                className={`inline-flex items-center gap-0.5 rounded px-1.5 py-[1px] text-[10px] font-black ${effMeta.cls}`}
                               >
                                 <EffectivenessIcon
                                   eff={activeEff}
                                   className="h-3 w-3"
                                 />
                                 {effMeta.label}
+                                {effMult ? ` · ${effMult.text}` : ''}
                               </span>
                             );
                           })()}
@@ -3413,11 +3457,11 @@ export function BattleArena({
                       </button>
                     </div>
                     );
-                  })() : (
-                    <div className="flex min-h-[58px] items-center justify-center rounded-xl border border-dashed border-[var(--wf-border-card)] px-3 text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                  })() : snapshot.turn <= 3 ? (
+                    <div className="flex min-h-[52px] items-center justify-center rounded-xl border border-dashed border-[var(--wf-border-card)] px-3 text-[11px] font-bold text-[var(--wf-ink-muted)]">
                       {snapshot.doubles ? '点选招式预览 · 可点下方目标或敌方立绘切换后出招' : '点选招式预览 · 再次点击出招'}
                     </div>
-                  )}
+                  ) : null}
                 </div>
               );
             })()}

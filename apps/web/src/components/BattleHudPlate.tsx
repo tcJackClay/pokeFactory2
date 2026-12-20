@@ -192,6 +192,11 @@ export function BattleHudPlate({
             style={{ width: `${pct}%` }}
           />
         </div>
+        {side === 'enemy' && (
+          <span className="font-pixel-num shrink-0 text-[9px] font-black leading-none text-slate-200">
+            {mon.hp <= 0 ? '0%' : `${Math.max(1, Math.min(100, Math.round(pct)))}%`}
+          </span>
+        )}
       </div>
 
       {/* Player Only: Compact HP Numbers + Status + Held Item + EXP Track */}

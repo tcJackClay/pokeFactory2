@@ -13,6 +13,7 @@ interface InitialStarterModalProps {
   pokedexVariant: string;
   profileId?: string;
   mode: 'initial_adopt' | 'embark_random';
+  inline?: boolean;
   onClaim: (choice: StarterBlindBoxOption, unchosenSpeciesIds: string[]) => Promise<void>;
   onClose?: () => void;
   cancelLabel?: string;
@@ -30,6 +31,7 @@ export function InitialStarterModal({
   pokedexVariant,
   profileId,
   mode,
+  inline = false,
   onClaim,
   onClose,
   cancelLabel,
@@ -59,6 +61,10 @@ export function InitialStarterModal({
         if (alive && data) {
           const parsed = data as StarterTriangleResult;
           setRoll(parsed);
+          if (inline && isInitialAdopt) {
+            setRevealedIndices(parsed.starters.map((_, i) => i));
+            setSelectedIdx(0);
+          }
           preloadPokemonSprites(
             parsed.starters.map((mon) => ({
               speciesId: mon.speciesId,
@@ -94,16 +100,9 @@ export function InitialStarterModal({
 
   const selectedMon = roll && selectedIdx !== null ? roll.starters[selectedIdx] : null;
 
-  return (
-    <WfModal
-      variant="dialog"
-      title={isInitialAdopt ? '选择首位搭档' : '随机搭档'}
-      onClose={onClose}
-      closeOnBackdrop={false}
-      closeDisabled={claiming}
-      panelClassName="max-w-[390px] p-3.5"
-    >
-      {/* 3 Mystery Pokeballs */}
+  const content = (
+    <>
+      {/* 3 Mystery Pokeballs / Inline First-Adopt Candidates */}
         {loading ? (
           <div className="my-6 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
             正在准备精灵球…
@@ -114,7 +113,7 @@ export function InitialStarterModal({
             <button
               type="button"
               onClick={() => setRetryKey((k) => k + 1)}
-              className="wf-btn wf-btn-cyan h-8 px-4 text-xs"
+              className="wf-btn wf-btn-cyan h-9 px-4 text-xs"
             >
               重新加载
             </button>
@@ -161,7 +160,7 @@ export function InitialStarterModal({
                         <span className="mt-0.5 max-w-full truncate text-xs font-black text-[var(--wf-ink)]">
                           {mon.zhName}
                         </span>
-                        <span className="text-[9.5px] font-black text-[#14998c]">
+                        <span className="text-[10px] font-black text-[#14998c]">
                           {mon.types.map((t) => getTypeZh(t)).join('/')}
                         </span>
                       </>
@@ -213,7 +212,7 @@ export function InitialStarterModal({
                 }`}
               >
                 {claiming
-                  ? '正在进入冒险…'
+                  ? '正在领养…'
                   : selectedMon
                     ? isInitialAdopt
                       ? `领养「${selectedMon.zhName}」`
@@ -261,6 +260,36 @@ export function InitialStarterModal({
             </div>
           </>
         )}
+    </>
+  );
+
+  if (inline) {
+    return (
+      <div className="flex flex-col">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-sm font-black text-[var(--wf-ink)]">
+            <ItemSprite itemKey="poke-ball" alt="精灵球" className="h-5 w-5" />
+            <span>选择首位搭档</span>
+          </div>
+          <span className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+            三选一永久收录
+          </span>
+        </div>
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <WfModal
+      variant="dialog"
+      title={isInitialAdopt ? '选择首位搭档' : '随机搭档'}
+      onClose={onClose}
+      closeOnBackdrop={false}
+      closeDisabled={claiming}
+      panelClassName="max-w-[390px] p-3.5"
+    >
+      {content}
     </WfModal>
   );
 }

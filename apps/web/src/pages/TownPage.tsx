@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { withBase, apiFetch } from '../utils/basePath';
 import { getSpeciesZh } from '@rogue/assets/client';
 import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
@@ -98,6 +98,7 @@ interface TownPageProps {
   ensureProfile: () => Promise<PlayerProfile | null>;
   onProfileUpdated: (profile: PlayerProfile) => void;
   launchConfig: RunLaunchConfig;
+  focusDistrict?: { id: TownDistrictId; nonce: number } | null;
   onGoPcBox: () => void;
   onGoAdventure?: () => void;
   onGoSafari?: () => void;
@@ -131,6 +132,7 @@ export function TownPage({
   ensureProfile,
   onProfileUpdated,
   launchConfig,
+  focusDistrict,
   onGoPcBox,
   onGoAdventure,
   onGoSafari,
@@ -147,6 +149,17 @@ export function TownPage({
   const [districtSubTab, setDistrictSubTab] = useState<Partial<Record<TownDistrictId, 'use' | 'upgrade'>>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!focusDistrict) return;
+    setStateFilter('ALL');
+    setExpandedDistrictId(focusDistrict.id);
+    setDistrictSubTab((prev) => ({ ...prev, [focusDistrict.id]: 'upgrade' }));
+    const timer = window.setTimeout(() => {
+      cardContainerRefs.current[focusDistrict.id]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [focusDistrict]);
 
   const supplies = profile?.buildingSupplies ?? 0;
   const money = profile?.money ?? 0;
@@ -874,9 +887,9 @@ export function TownPage({
                   <h3 className="truncate text-[13px] font-black text-[var(--wf-ink)]">
                     {dist.nameZh}
                   </h3>
-                  {dist.branches.length > 1 && (
+                  {dist.branches.length > 1 && !isMaxed && (
                     <span className="shrink-0 rounded-full bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9px] font-black text-[var(--wf-ink-muted)]">
-                      {dist.branches.length}方向
+                      {dist.branches.length}条升级线
                     </span>
                   )}
                 </div>
@@ -898,56 +911,77 @@ export function TownPage({
             <div className="mt-1.5 flex items-center justify-between gap-1.5">
               {dist.status === 'BUILT' ? (
                 <div className="flex items-center gap-1.5">
-                  {dist.id === 'safari_zone' && onGoSafari && (
+                  {dist.id === 'safari_zone' && onGoSafari ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={onGoSafari}
+                        className="wf-btn wf-btn-emerald !rounded-lg px-2.5 py-1 text-[10.5px]"
+                      >
+                        去原野 ›
+                      </button>
+                      {(!isMaxed || isExpanded) && (
+                        <button
+                          type="button"
+                          onClick={() => toggleExpandCard(dist.id)}
+                          className={`wf-btn !rounded-lg px-3 py-1 text-[10.5px] ${
+                            isExpanded
+                              ? 'wf-btn-cyan'
+                              : dist.canUpgrade
+                                ? 'wf-btn-gold'
+                                : 'wf-btn-slate'
+                          }`}
+                        >
+                          {isExpanded ? '收起' : dist.canUpgrade ? '可升级' : '升级线'}
+                        </button>
+                      )}
+                    </>
+                  ) : (
                     <button
                       type="button"
-                      onClick={onGoSafari}
-                      className="wf-btn wf-btn-emerald !rounded-lg px-2.5 py-1 text-[10.5px]"
+                      onClick={() => toggleExpandCard(dist.id)}
+                      className={`wf-btn !rounded-lg px-3 py-1 text-[10.5px] ${
+                        isExpanded
+                          ? 'wf-btn-cyan'
+                          : dist.hasPendingAction
+                            ? 'wf-btn-emerald'
+                            : dist.canUpgrade
+                              ? 'wf-btn-gold'
+                              : 'wf-btn-slate'
+                      }`}
                     >
-                      去原野 ›
+                      {isExpanded
+                        ? '收起'
+                        : dist.id === 'town_square' && profile?.ballGuyAvailable
+                          ? '球哥赠球!'
+                          : dist.id === 'berry_field' && pendingBerryHarvest > 0
+                            ? `收果 +${pendingBerryHarvest}`
+                            : dist.id === 'daycare' && profile?.pendingBreederEgg?.gymsRemaining === 0
+                              ? '可孵化!'
+                              : dist.id === 'daycare' &&
+                                  builtSet.has('town_daycare_exp') &&
+                                  (profile?.daycareGrowthCharges ?? 0) > 0
+                                ? `特训(${profile?.daycareGrowthCharges})`
+                                : dist.canUpgrade
+                                  ? '可升级'
+                                  : dist.id === 'market'
+                                    ? '培养/银行'
+                                    : dist.id === 'town_square' && builtSet.has('hub_move_relearner')
+                                      ? '进入道场'
+                                      : dist.id === 'marts'
+                                        ? '商店/背包'
+                                        : dist.id === 'berry_field'
+                                          ? '树果园'
+                                          : dist.id === 'daycare' &&
+                                              (builtSet.has('town_daycare_exp') || builtSet.has('hub_daycare_breeder'))
+                                            ? '培育屋'
+                                            : dist.id === 'prof_lab' && builtSet.has('town_lab_unique_mon')
+                                              ? '独特实验'
+                                              : isMaxed
+                                                ? '查看详情'
+                                                : '升级线'}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => toggleExpandCard(dist.id)}
-                    className={`wf-btn !rounded-lg px-3 py-1 text-[10.5px] ${
-                      isExpanded
-                        ? 'wf-btn-cyan'
-                        : dist.hasPendingAction
-                          ? 'wf-btn-emerald'
-                          : dist.canUpgrade
-                            ? 'wf-btn-gold'
-                            : 'wf-btn-slate'
-                    }`}
-                  >
-                    {isExpanded
-                      ? '收起'
-                      : dist.id === 'town_square' && profile?.ballGuyAvailable
-                        ? '球哥赠球!'
-                        : dist.id === 'berry_field' && pendingBerryHarvest > 0
-                          ? `收果 +${pendingBerryHarvest}`
-                          : dist.id === 'market'
-                            ? '培养/银行'
-                            : dist.id === 'town_square' && builtSet.has('hub_move_relearner')
-                              ? '道场/升级'
-                              : dist.id === 'marts'
-                                ? '商店/背包'
-                                : dist.id === 'daycare' &&
-                                    (builtSet.has('town_daycare_exp') || builtSet.has('hub_daycare_breeder'))
-                                  ? profile?.pendingBreederEgg?.gymsRemaining === 0
-                                    ? '可孵化!'
-                                    : builtSet.has('town_daycare_exp') &&
-                                        (profile?.daycareGrowthCharges ?? 0) > 0
-                                      ? `特训(${profile?.daycareGrowthCharges})`
-                                      : '培育/升级'
-                                  : dist.id === 'prof_lab' && builtSet.has('town_lab_unique_mon')
-                                    ? '独特/升级'
-                                    : dist.canUpgrade
-                                      ? '可升级'
-                                      : isMaxed
-                                        ? '已满级'
-                                        : '升级方向'}
-                  </button>
                 </div>
               ) : dist.status === 'BUILDABLE' ? (
                 <>
@@ -1372,21 +1406,26 @@ export function TownPage({
         </NoticeBar>
       )}
 
-      {/* 2. 3-State Building Filter */}
-      <WfSegment
-        size="sm"
-        value={stateFilter}
-        onChange={setStateFilter}
-        options={[
-          { id: 'ALL', label: '全部', badge: enrichedDistricts.length, activeTone: 'cyan' },
-          { id: 'BUILT', label: '已建成', badge: builtList.length, activeTone: 'emerald' },
-          { id: 'BUILDABLE', label: '待建造', badge: buildableList.length, activeTone: 'gold' },
-          { id: 'LOCKED', label: '待解锁', badge: lockedList.length, activeTone: 'cyan' },
-        ]}
-      />
+      {/* 2. 3-State Building Filter (Auto-hidden when all districts are already built) */}
+      {(buildableList.length > 0 || lockedList.length > 0) && (
+        <WfSegment
+          size="sm"
+          value={stateFilter}
+          onChange={setStateFilter}
+          options={[
+            { id: 'ALL', label: '全部', badge: enrichedDistricts.length, activeTone: 'cyan' },
+            { id: 'BUILT', label: '已建成', badge: builtList.length, activeTone: 'emerald' },
+            { id: 'BUILDABLE', label: '待建造', badge: buildableList.length, activeTone: 'gold' },
+            { id: 'LOCKED', label: '待解锁', badge: lockedList.length, activeTone: 'cyan' },
+          ]}
+        />
+      )}
 
       {/* 3. State Group 1: BUILT */}
-      {(stateFilter === 'ALL' || stateFilter === 'BUILT') && builtList.length > 0 && (
+      {(buildableList.length === 0 && lockedList.length === 0
+        ? true
+        : stateFilter === 'ALL' || stateFilter === 'BUILT') &&
+        builtList.length > 0 && (
         <section aria-label="已建成建筑" className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
             <span className="text-[11px] font-black text-[#14998c]">

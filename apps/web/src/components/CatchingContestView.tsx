@@ -421,7 +421,7 @@ export function CatchingContestView({
                         </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-1">
                           {cand.types.map((t) => (
-                            <TypeBadge key={t} type={t} size="xs" />
+                            <TypeBadge key={t} type={t} size="xs" iconOnly />
                           ))}
                           {tierMeta && (
                             <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${tierMeta.cls}`}>

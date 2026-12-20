@@ -173,6 +173,7 @@ export function PartyPrepDrawer({
   const [moveFilter, setMoveFilter] = useState<'all' | 'relearn' | 'tm' | 'tr'>('all');
   const [itemQuery, setItemQuery] = useState('');
   const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<number | null>(null);
+  const [organizingMoves, setOrganizingMoves] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
 
@@ -184,7 +185,14 @@ export function PartyPrepDrawer({
 
   useEffect(() => {
     setSubTab(initialTab);
+    setOrganizingMoves(false);
+    setConfirmDeleteIdx(null);
   }, [initialTab]);
+
+  useEffect(() => {
+    setOrganizingMoves(false);
+    setConfirmDeleteIdx(null);
+  }, [selectedUid]);
 
   const selectedIdx = Math.max(
     0,
@@ -860,7 +868,7 @@ export function PartyPrepDrawer({
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
                 {selectedMon.types.map((t) => (
-                  <TypeBadge key={t} type={t} size="xs" />
+                  <TypeBadge key={t} type={t} size="xs" iconOnly />
                 ))}
                 <span>{getNatureZh(selectedMon.nature)}·{getAbilityZh(selectedMon.ability, selectedMon.ability)}</span>
                 <span className="font-pixel-num font-black text-[var(--wf-ink)]">
@@ -943,71 +951,95 @@ export function PartyPrepDrawer({
             const activeSlotPreview = activeSlotMove ? getMoveLearnPreview(activeSlotMove.id) : null;
             return (
             <div className="flex flex-col gap-2">
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-black text-[var(--wf-ink)]">
+                  {organizingMoves ? '整理配招（调整顺序或遗忘）' : '当前配招（点选替换位）'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOrganizingMoves((v) => !v);
+                    setConfirmDeleteIdx(null);
+                  }}
+                  className={`wf-btn h-7 !rounded-lg px-2.5 text-[10.5px] ${
+                    organizingMoves ? 'wf-btn-cyan' : 'wf-btn-slate'
+                  }`}
+                >
+                  {organizingMoves ? '完成' : '整理'}
+                </button>
+              </div>
+              <div className={organizingMoves ? 'flex flex-col gap-1.5' : 'grid grid-cols-2 gap-1.5'}>
                 {selectedMon.moves.map((mv, idx) => {
-                  const isSel = selectedSlotIdx === idx;
+                  const isSel = !organizingMoves && selectedSlotIdx === idx;
                   const catShort = mv.category === 'Physical' ? '物' : mv.category === 'Special' ? '特' : '变';
                   return (
                     <div
                       key={mv.id + idx}
-                      onClick={() => setSelectedSlotIdx(idx)}
-                      className={`flex cursor-pointer items-center justify-between gap-1 rounded-lg px-2 py-1.5 transition ${
+                      onClick={() => {
+                        if (!organizingMoves) setSelectedSlotIdx(idx);
+                      }}
+                      className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 transition ${
+                        organizingMoves ? '' : 'cursor-pointer'
+                      } ${
                         isSel
                           ? 'bg-[#0284c7]/15 text-[#0284c7] ring-1 ring-[#0284c7]'
                           : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)]'
                       }`}
                     >
-                      <div className="min-w-0">
-                        <div className="truncate text-[11px] font-black">
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[11.5px] font-black">
                           {getMoveZh(mv.id, mv.name)}
                         </div>
-                        <div className="font-pixel-num truncate whitespace-nowrap text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                        <div className="font-pixel-num truncate whitespace-nowrap text-[10px] font-bold text-[var(--wf-ink-muted)]">
                           {getTypeZh(mv.type)}·{catShort}{mv.basePower > 0 ? mv.basePower : ''}·{mv.pp}/{mv.maxPp}
                         </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-0.5">
-                        {idx > 0 && confirmDeleteIdx !== idx && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void handleMoveReorder(idx, idx - 1);
-                            }}
-                            className="flex h-5 w-5 items-center justify-center rounded text-[var(--wf-ink-muted)] hover:bg-black/10"
-                            aria-label="上移"
-                          >
-                            <ArrowUp className="h-3 w-3" />
-                          </button>
-                        )}
-                        {selectedMon.moves.length > 1 &&
-                          (confirmDeleteIdx === idx ? (
+                      {organizingMoves && (
+                        <div className="flex shrink-0 items-center gap-2">
+                          {idx > 0 && confirmDeleteIdx !== idx && (
                             <button
                               type="button"
                               disabled={busy}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                void handleMoveDelete(idx);
+                                void handleMoveReorder(idx, idx - 1);
                               }}
-                              className="wf-keep-white rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-black text-white"
+                              className="wf-btn wf-btn-slate h-9 min-w-[48px] gap-0.5 !rounded-lg px-2 text-[11px]"
+                              aria-label="上移"
                             >
-                              确认删
+                              <ArrowUp className="h-3.5 w-3.5" />
+                              上移
                             </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setConfirmDeleteIdx(idx);
-                              }}
-                              className="flex h-5 w-5 items-center justify-center rounded text-[#be123c] hover:bg-rose-500/15"
-                              aria-label="遗忘"
-                            >
-                              <X className="h-3 w-3" />
-                            </button>
-                          ))}
-                      </div>
+                          )}
+                          {selectedMon.moves.length > 1 &&
+                            (confirmDeleteIdx === idx ? (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleMoveDelete(idx);
+                                }}
+                                className="wf-btn wf-btn-danger h-9 min-w-[56px] !rounded-lg px-2.5 text-[11px]"
+                              >
+                                确认删
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConfirmDeleteIdx(idx);
+                                }}
+                                className="wf-btn wf-btn-slate h-9 min-w-[48px] !rounded-lg px-2 text-[11px] !text-[#be123c] dark:!text-rose-300"
+                                aria-label="遗忘"
+                              >
+                                遗忘
+                              </button>
+                            ))}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -1691,6 +1723,33 @@ export function PartyPrepDrawer({
                   })}
                 </div>
               </div>
+
+              {/* Nature Modifier Explanation Strip */}
+              {(() => {
+                const mod = NATURE_MODS[selectedMon.nature];
+                const statLabelMap: Partial<Record<keyof StatBlock, string>> = {
+                  atk: '攻击',
+                  def: '防御',
+                  spa: '特攻',
+                  spd: '特防',
+                  spe: '速度',
+                };
+                const natureName = getNatureZh(selectedMon.nature);
+                return (
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--wf-bg-card)] px-2.5 py-2 text-[11px] font-bold">
+                    <span className="text-[var(--wf-ink-muted)]">性格修正 · {natureName}</span>
+                    {mod?.plus && mod?.minus ? (
+                      <span className="font-pixel-num flex items-center gap-1.5 font-black">
+                        <span className="text-rose-500">{statLabelMap[mod.plus]} +10%</span>
+                        <span className="text-[var(--wf-ink-muted)]">/</span>
+                        <span className="text-sky-600">{statLabelMap[mod.minus]} -10%</span>
+                      </span>
+                    ) : (
+                      <span className="font-black text-[var(--wf-ink)]">平衡性格 · 无能力修正</span>
+                    )}
+                  </div>
+                );
+              })()}
 
               {selectedMon.teraType && (
                 <div className="flex items-center justify-between border-t border-[var(--wf-border-card)] pt-2 text-[11px]">

@@ -1,16 +1,17 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useState, type ComponentProps } from 'react';
 import {
-  HUB_UPGRADES_CATALOG,
-  TOWN_DISTRICTS_CATALOG,
+  RARITY_STYLE_MAP,
+  calculateTrainerRank,
   getAchievementById,
-  getTownDistrictStatus,
+  getHonorBadgeById,
+  getTitleById,
   hasHubUpgrade,
-  isTownDistrictUnlocked,
 } from '@rogue/core';
 import type {
   AchievementUnlockNotice,
   ApiHealthResponse,
   RunLaunchConfig,
+  TownDistrictId,
 } from '@rogue/shared';
 import { Trophy } from 'lucide-react';
 import { MobileViewportShell, type NavTab, type TopBarMeta } from './layouts/MobileViewportShell';
@@ -109,15 +110,17 @@ function loadLaunchConfig(): RunLaunchConfig {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('adventure');
+  const [profileInitialSection, setProfileInitialSection] = useState<'boards' | 'wardrobe' | 'backup' | undefined>(undefined);
   const [settingsTab, setSettingsTab] = useState<SettingsPageTab | null>(null);
   const [themePref, setThemePref] = useState<ThemePreference>(() => getStoredThemePreference());
   const [launchConfig, setLaunchConfig] = useState<RunLaunchConfig>(() => loadLaunchConfig());
   const [health, setHealth] = useState<ApiHealthResponse | null>(null);
-  const [topBarRegion, setTopBarRegion] = useState<string>('自由冒险');
   const [topBarBalls, setTopBarBalls] = useState<number>(0);
   const [topBarMeta, setTopBarMeta] = useState<TopBarMeta | undefined>(undefined);
   const [toastQueue, setToastQueue] = useState<AchievementUnlockNotice[]>([]);
   const [unreadChangelog, setUnreadChangelog] = useState<boolean>(() => hasUnreadChangelog());
+  const [townFocusDistrict, setTownFocusDistrict] = useState<{ id: TownDistrictId; nonce: number } | null>(null);
+  const [lockedNavNotice, setLockedNavNotice] = useState<string | null>(null);
 
   useEffect(() => {
     applyThemePreference(themePref, false);
@@ -186,8 +189,7 @@ export default function App() {
   }, []);
 
   const handleAdventureTopBarStatus = useCallback(
-    (region: string, balls: number, meta?: TopBarMeta) => {
-      setTopBarRegion((prev) => (prev === region ? prev : region));
+    (_region: string, balls: number, meta?: TopBarMeta) => {
       setTopBarBalls((prev) => (prev === balls ? prev : balls));
       setTopBarMeta((prev) => {
         if (
@@ -215,8 +217,31 @@ export default function App() {
   }, []);
 
   const handleSelectTab = useCallback((tab: NavTab) => {
+    setProfileInitialSection(undefined);
     setSettingsTab(null);
     setActiveTab(tab);
+  }, []);
+
+  const handleGoTown = useCallback((focusDistrict?: TownDistrictId) => {
+    setProfileInitialSection(undefined);
+    setSettingsTab(null);
+    setActiveTab('town');
+    if (focusDistrict) {
+      setTownFocusDistrict({ id: focusDistrict, nonce: Date.now() });
+    }
+  }, []);
+
+  const handleLockedTabClick = useCallback(() => {
+    setLockedNavNotice('先领养首位搭档，即可解锁原野区与宝可梦电脑');
+    window.setTimeout(() => {
+      setLockedNavNotice((cur) => (cur ? null : cur));
+    }, 2600);
+  }, []);
+
+  const handleGoCharacterCards = useCallback(() => {
+    setProfileInitialSection('wardrobe');
+    setSettingsTab(null);
+    setActiveTab('profile');
   }, []);
 
   const handleToggleSettings = useCallback(() => {
@@ -248,31 +273,16 @@ export default function App() {
       ).length
     : 0;
 
+  const rankInfo = calculateTrainerRank(profile);
+  const equippedTitle = getTitleById(profile.equippedTitleId);
+  const equippedBadges = (profile.equippedBadgeIds ?? [])
+    .map((id) => getHonorBadgeById(id))
+    .filter((b): b is NonNullable<typeof b> => Boolean(b));
+
   const effectiveRegion = settingsTab
     ? '系统设置'
-    : activeTab === 'town'
-      ? '冒险城镇'
-      : activeTab === 'safari'
-        ? '原野区'
-        : activeTab === 'adventure'
-          ? topBarRegion
-          : activeTab === 'pc'
-            ? '宝可梦电脑'
-            : activeTab === 'pokedex'
-              ? '精灵图鉴'
-              : activeTab === 'achievements'
-                ? '冒险成就'
-                : '训练家';
+    : profile.nickname?.trim() || '游客训练家';
 
-  const trainerRank = Math.max(
-    1,
-    1 + (profile?.hallOfFameCount ?? 0) * 5 + Math.floor((profile?.completedQuests.length ?? 0) / 2)
-  );
-  const builtDistrictCount = profile
-    ? TOWN_DISTRICTS_CATALOG.filter((d) =>
-        isTownDistrictUnlocked(profile.townDistricts, profile.hubUpgrades, d.id)
-      ).length
-    : 3;
   const townBadgeCount = (() => {
     if (!profile) return 0;
     let count = 0;
@@ -285,34 +295,26 @@ export default function App() {
     ) {
       count += 1;
     }
-    const builtUpgrades = new Set(profile.hubUpgrades ?? []);
-    for (const dist of TOWN_DISTRICTS_CATALOG) {
-      const status = getTownDistrictStatus(profile.townDistricts, profile.hubUpgrades, dist.id, {
-        hallOfFameCount: profile.hallOfFameCount ?? 0,
-      });
-      if (
-        status === 'BUILDABLE' &&
-        profile.buildingSupplies >= dist.costSupplies &&
-        profile.money >= dist.costMoney
-      ) {
-        count += 1;
-      } else if (status === 'BUILT') {
-        const hasAffordableUpgrade = HUB_UPGRADES_CATALOG.some(
-          (u) =>
-            u.districtId === dist.id &&
-            !builtUpgrades.has(u.id) &&
-            (!u.requiresUpgradeId || builtUpgrades.has(u.requiresUpgradeId)) &&
-            profile.buildingSupplies >= u.costSupplies &&
-            profile.money >= u.costMoney
-        );
-        if (hasAffordableUpgrade) count += 1;
-      }
-    }
     return count;
   })();
-  const trainerSubLabel = profile
-    ? `${profile.hallOfFameCount > 0 ? `殿堂×${profile.hallOfFameCount}` : `已建${builtDistrictCount}/${TOWN_DISTRICTS_CATALOG.length}`}`
-    : '新手训练家';
+  const needsStarterLock = Boolean(
+    profile && !profile.hasClaimedInitialStarter && (profile.safariMons?.length ?? 0) === 0
+  );
+  const lockedTabs: NavTab[] | undefined = needsStarterLock ? ['safari', 'pc'] : undefined;
+  const titleDarkTextByRarity = {
+    common: 'dark:text-[#5eead4]',
+    rare: 'dark:text-[#7dd3fc]',
+    epic: 'dark:text-[#c4b5fd]',
+    legendary: 'dark:text-[#fde047]',
+  } as const;
+  const trainerSubLabel = equippedTitle
+    ? equippedTitle.nameZh
+    : profile.hallOfFameCount > 0
+      ? `${rankInfo.tier.nameZh} · 殿堂×${profile.hallOfFameCount}`
+      : `${rankInfo.tier.nameZh} · 档案 ›`;
+  const trainerSubClassName = equippedTitle
+    ? `${RARITY_STYLE_MAP[equippedTitle.rarity].pillClass} ${titleDarkTextByRarity[equippedTitle.rarity]}`
+    : 'bg-[#1fc3b3]/15 text-[#0f766e] border border-[#1fc3b3]/30 dark:text-[#5eead4]';
 
   return (
     <>
@@ -328,7 +330,10 @@ export default function App() {
       onSelectTab={handleSelectTab}
       regionLabel={effectiveRegion}
       trainerSubLabel={trainerSubLabel}
-      rankNumber={trainerRank}
+      trainerSubClassName={trainerSubClassName}
+      trainerBadges={equippedBadges}
+      rankNumber={rankInfo.rank}
+      rankBadgeClass={rankInfo.tier.badgeClass}
       money={profile?.money ?? 0}
       supplies={profile?.buildingSupplies ?? 0}
       ballCount={topBarBalls}
@@ -336,6 +341,8 @@ export default function App() {
       online={Boolean(health)}
       claimableBadgeCount={claimableCount}
       townBadgeCount={townBadgeCount}
+      lockedTabs={lockedTabs}
+      onLockedTabClick={handleLockedTabClick}
       hasUnreadChangelog={unreadChangelog}
       settingsActive={Boolean(settingsTab)}
       onToggleSettings={handleToggleSettings}
@@ -359,6 +366,11 @@ export default function App() {
       {/* Unified Floating Global Notification Stack (sticky so scroll never hides toasts) */}
       <div className="pointer-events-none sticky top-2 z-40 h-0 overflow-visible px-3">
         <div className="flex flex-col gap-1.5">
+          {lockedNavNotice && (
+            <NoticeBar tone="info" variant="floating" onDismiss={() => setLockedNavNotice(null)}>
+              {lockedNavNotice}
+            </NoticeBar>
+          )}
           {activeToast && (
             <NoticeBar
               tone="warning"
@@ -386,7 +398,8 @@ export default function App() {
         onTopBarStatusChange={handleAdventureTopBarStatus}
         launchConfig={launchConfig}
         onLaunchConfigChange={handleLaunchConfigChange}
-        onGoTown={() => handleSelectTab('town')}
+        onGoTown={handleGoTown}
+        onGoCharacterCards={handleGoCharacterCards}
       />
       <Suspense fallback={TAB_FALLBACK}>
         {settingsTab && (
@@ -410,6 +423,7 @@ export default function App() {
             ensureProfile={ensureProfile}
             onProfileUpdated={updateProfile}
             launchConfig={launchConfig}
+            focusDistrict={townFocusDistrict}
             onGoPcBox={() => handleSelectTab('pc')}
             onGoAdventure={() => handleSelectTab('adventure')}
             onGoSafari={() => handleSelectTab('safari')}
@@ -440,6 +454,7 @@ export default function App() {
         {!settingsTab && activeTab === 'profile' && (
           <ProfilePage
             profile={profile}
+            initialSection={profileInitialSection}
             onProfileUpdated={updateProfile}
             onRestore={session.restore}
             onOpenSettings={setSettingsTab}

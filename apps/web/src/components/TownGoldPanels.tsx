@@ -1471,10 +1471,10 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
         </NoticeBar>
       )}
 
-      {/* Dynamic Rolling Unique Offer Cards */}
+      {/* Dynamic Rolling Unique Offer Cards (mutually exclusive: loading -> error-without-data -> empty -> list) */}
       {loading && offers.length === 0 ? (
         <WfEmptyState size="sm">正在扫描异域波形…</WfEmptyState>
-      ) : offers.length === 0 ? (
+      ) : loadError && offers.length === 0 ? null : offers.length === 0 ? (
         <WfEmptyState size="sm">暂无活跃独特信号</WfEmptyState>
       ) : (
         <div className="flex flex-col gap-1.5">

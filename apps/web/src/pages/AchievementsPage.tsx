@@ -42,6 +42,10 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
   const [onlyCompleted, setOnlyCompleted] = useState(false);
   const [items, setItems] = useState<QuestDefinition[]>(ACHIEVEMENTS_CATALOG);
   const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [expandedQuestIds, setExpandedQuestIds] = useState<Record<string, boolean>>({});
+  const toggleQuestExpand = (id: string) => {
+    setExpandedQuestIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
   const [claimingAll, setClaimingAll] = useState(false);
   const [toast, setToast] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -354,6 +358,8 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
         ) : sortedItems.map((quest) => {
           const isCompleted = completedSet.has(quest.id);
           const isClaimed = claimedSet.has(quest.id);
+          const isClaimable = isCompleted && !isClaimed;
+          const isExpanded = Boolean(expandedQuestIds[quest.id]);
           const rewards = computeQuestRewards(quest);
           const prog = getAchievementProgress(quest.id, profile);
           const showProgressBar = prog.target > 1;
@@ -363,20 +369,105 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
           const cardDef = rewards.cardId ? getCharacterCardById(rewards.cardId) : null;
           const rarityStyle = RARITY_STYLE_MAP[quest.rarity ?? 'common'];
 
+          if (isClaimable) {
+            return (
+              <div
+                key={quest.id}
+                className="wf-panel !border-[#ff9421] px-3 py-2 ring-1 ring-[#ff9421]/30"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleQuestExpand(quest.id)}
+                    aria-expanded={isExpanded}
+                    className="flex min-w-0 flex-1 flex-col text-left"
+                  >
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#14998c]" />
+                      <span className="truncate text-[12.5px] font-black text-[var(--wf-ink)]">
+                        {quest.nameZh}
+                      </span>
+                      <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[8.5px] font-black ${rarityStyle.pillClass}`}>
+                        {rarityStyle.labelZh}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 pl-5 text-[10.5px]">
+                      {rewards.money > 0 && (
+                        <span className="font-pixel-num font-black text-[#e0760c]">
+                          ₽{rewards.money.toLocaleString()}
+                        </span>
+                      )}
+                      {rewards.supplies > 0 && (
+                        <span className="font-pixel-num font-black text-[#14998c]">
+                          ◈+{rewards.supplies}
+                        </span>
+                      )}
+                      {titleDef && <span className="font-black text-[#d97706]">称号·{titleDef.nameZh}</span>}
+                      {frameDef && <span className="font-black text-[#d97706]">卡框·{frameDef.nameZh}</span>}
+                      {badgeDef && <span className="font-black text-[#7c3aed]">{badgeDef.icon}{badgeDef.nameZh}</span>}
+                      {cardDef && <span className="font-black text-[#0284c7]">角色卡·{cardDef.nameZh}</span>}
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={claimingId === quest.id}
+                    onClick={() => handleClaim(quest.id)}
+                    className="wf-btn wf-btn-gold h-8 shrink-0 gap-1 px-3 text-xs"
+                  >
+                    <Gift className="h-3.5 w-3.5" />
+                    {claimingId === quest.id ? '领取中…' : '领取'}
+                  </button>
+                </div>
+                {isExpanded && (
+                  <p className="mt-1.5 border-t border-[var(--wf-border-card)] pt-1.5 text-[11px] font-medium leading-relaxed text-[var(--wf-ink-muted)]">
+                    {quest.descriptionZh}
+                  </p>
+                )}
+              </div>
+            );
+          }
+
+          if (isClaimed) {
+            return (
+              <div
+                key={quest.id}
+                className="wf-panel !border-[#1fc3b3]/45 px-3 py-2 opacity-75"
+              >
+                <button
+                  type="button"
+                  onClick={() => toggleQuestExpand(quest.id)}
+                  aria-expanded={isExpanded}
+                  className="flex w-full items-center justify-between gap-2 text-left"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5 text-[12px] font-black text-[var(--wf-ink)]">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#14998c]" />
+                    <span className="truncate">{quest.nameZh}</span>
+                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[9px] font-black text-[var(--wf-ink-muted)]">
+                      {CATEGORY_LABEL_ZH[quest.category] ?? quest.category}
+                    </span>
+                    <span className="rounded-full bg-[#1fc3b3]/15 px-2 py-0.5 text-[10px] font-black text-[var(--wf-mint-dark)]">
+                      已领取
+                    </span>
+                  </div>
+                </button>
+                {isExpanded && (
+                  <p className="mt-1.5 border-t border-[var(--wf-border-card)] pt-1.5 text-[11px] font-medium leading-relaxed text-[var(--wf-ink-muted)]">
+                    {quest.descriptionZh}
+                  </p>
+                )}
+              </div>
+            );
+          }
+
           return (
             <div
               key={quest.id}
-              className={`wf-panel p-3 ${
-                isCompleted && !isClaimed
-                  ? '!border-[#ff9421] ring-1 ring-[#ff9421]/30'
-                  : isCompleted
-                    ? '!border-[#1fc3b3]/60'
-                    : ''
-              }`}
+              className="wf-panel p-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="flex min-w-0 items-center gap-1.5 text-[13px] font-black text-[var(--wf-ink)]">
-                  {isCompleted && <CheckCircle2 className="h-4 w-4 shrink-0 text-[#14998c]" />}
                   <span className="truncate">{quest.nameZh}</span>
                 </h3>
                 <div className="flex shrink-0 items-center gap-1">
@@ -405,9 +496,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
                     <div
-                      className={`h-full rounded-full transition-[width] duration-300 ${
-                        isCompleted ? 'bg-[#1fc3b3]' : 'bg-[#f59e0b]'
-                      }`}
+                      className="h-full rounded-full bg-[#f59e0b] transition-[width] duration-300"
                       style={{ width: `${Math.round(prog.ratio * 100)}%` }}
                     />
                   </div>
@@ -459,24 +548,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                     </span>
                   )}
                 </div>
-
-                {isCompleted && !isClaimed ? (
-                  <button
-                    type="button"
-                    disabled={claimingId === quest.id}
-                    onClick={() => handleClaim(quest.id)}
-                    className="wf-btn wf-btn-gold h-8 shrink-0 gap-1 px-3 text-xs"
-                  >
-                    <Gift className="h-3.5 w-3.5" />
-                    {claimingId === quest.id ? '领取中…' : '领取'}
-                  </button>
-                ) : isClaimed ? (
-                  <span className="rounded-full bg-[#1fc3b3]/15 px-2.5 py-0.5 text-[10.5px] font-black text-[var(--wf-mint-dark)]">
-                    已领取
-                  </span>
-                ) : (
-                  <span className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">未达成</span>
-                )}
+                <span className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">未达成</span>
               </div>
             </div>
           );

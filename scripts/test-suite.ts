@@ -143,7 +143,9 @@ import {
   calculatePostRunHubRewards,
   calculateRunScore,
   calculateRunScoreBreakdown,
+  calculateTrainerRank,
   computeQuestRewards,
+  TRAINER_RANK_MAX,
   createInitialRunBag,
   createRunSchedule,
   evaluateCardLeaderboardContract,
@@ -7515,5 +7517,83 @@ describe('Module E Audit Remediation Suite (In-Run Prep & Hub Cultivation)', () 
     assert.equal(bonusBreakdown.moneySteps[bonusBreakdown.moneySteps.length - 1].result, bonusSettled.hubMoneyAwarded);
     assert.equal(bonusBreakdown.suppliesSteps.length, 1);
     assert.equal(bonusBreakdown.suppliesSteps[0].result, bonusSettled.buildingSuppliesAwarded);
+  });
+});
+
+describe('Trainer RANK comprehensive mastery calculation', () => {
+  test('returns RANK 1 rookie for null or fresh guest profile', () => {
+    const emptyRank = calculateTrainerRank(null);
+    assert.equal(emptyRank.rank, 1);
+    assert.equal(emptyRank.isMaxRank, false);
+    assert.equal(emptyRank.totalExp, 0);
+    assert.equal(emptyRank.tier.id, 'rookie');
+    assert.equal(emptyRank.pillars.length, 5);
+  });
+
+  test('aggregates all 5 pillars transparently and enforces Hall of Fame anti-farming cap', () => {
+    const baseProfile: any = {
+      id: 'p-rank-1',
+      nickname: '小智',
+      completedQuests: ['first_adventure', 'champion', 'invalid_legacy_id'],
+      safariSpeciesIds: ['pikachu', 'bulbasaur', 'charmander', 'squirtle'],
+      shinySafariSpeciesIds: ['pikachu'],
+      masteredSpeciesIds: ['pikachu'],
+      collectedExoticIds: ['exotic_1'],
+      collectedShinyExoticIds: [],
+      townDistricts: ['lab', 'hub_mart', 'safari_gate', 'berry_field', 'bakery'],
+      hubUpgrades: ['town_move_tutor', 'town_daycare_exp'],
+      hallOfFameCount: 20,
+      clearedGenerations: ['gen1', 'gen3'],
+      clearedCampaignIds: ['standard', 'monotype_fire'],
+      clearedDifficulties: ['AVERAGE', 'BRUTAL'],
+      clearedFormats: ['SINGLES', 'DOUBLES'],
+      unlockedCardIds: ['brendan', 'may', 'red', 'cynthia'],
+      victoryLapBestStreakByDifficulty: { AVERAGE: 8, BRUTAL: 5 },
+      totalBattlesWon: 250,
+    };
+
+    const info20 = calculateTrainerRank(baseProfile);
+    const pillarSum = info20.pillars.reduce((s, p) => s + p.exp, 0);
+    assert.equal(info20.totalExp, pillarSum);
+    assert.ok(info20.rank > 10 && info20.rank < TRAINER_RANK_MAX, `expected mid-high rank, got ${info20.rank}`);
+    assert.ok(info20.progressPct >= 0 && info20.progressPct < 100);
+
+    // Anti-farming cap: HoF 100 must yield identical conquest EXP to HoF 20
+    const info100 = calculateTrainerRank({ ...baseProfile, hallOfFameCount: 100 });
+    const conquest20 = info20.pillars.find((p) => p.id === 'conquest');
+    const conquest100 = info100.pillars.find((p) => p.id === 'conquest');
+    assert.equal(conquest100?.exp, conquest20?.exp);
+    assert.equal(info100.totalExp, info20.totalExp);
+    assert.equal(info100.rank, info20.rank);
+    assert.ok(conquest100?.summaryZh.includes('(计20)'));
+  });
+
+  test('caps completionist profile cleanly at TRAINER_RANK_MAX legend tier', () => {
+    const maxedProfile: any = {
+      id: 'p-rank-max',
+      nickname: '传奇训练家',
+      completedQuests: ACHIEVEMENTS_CATALOG.map((a) => a.id),
+      safariSpeciesIds: Array.from({ length: 1000 }, (_, i) => `sp_${i}`),
+      shinySafariSpeciesIds: Array.from({ length: 400 }, (_, i) => `sp_${i}`),
+      masteredSpeciesIds: Array.from({ length: 500 }, (_, i) => `sp_${i}`),
+      collectedExoticIds: Array.from({ length: 100 }, (_, i) => `ex_${i}`),
+      collectedShinyExoticIds: Array.from({ length: 100 }, (_, i) => `ex_${i}`),
+      townDistricts: TOWN_DISTRICTS_CATALOG.map((d) => d.id),
+      hubUpgrades: HUB_UPGRADES_CATALOG.map((u) => u.id),
+      hallOfFameCount: 50,
+      clearedGenerations: ORTHODOX_GENERATION_IDS,
+      clearedCampaignIds: ['standard', 'c1', 'c2', 'c3', 'c4', 'c5'],
+      clearedDifficulties: ['EASY', 'AVERAGE', 'BRUTAL'],
+      clearedFormats: ['SINGLES', 'DOUBLES'],
+      unlockedCardIds: CHARACTER_CARDS.map((c) => c.id),
+      victoryLapBestStreakByDifficulty: { AVERAGE: 30, BRUTAL: 30 },
+      totalBattlesWon: 5000,
+    };
+
+    const maxed = calculateTrainerRank(maxedProfile);
+    assert.equal(maxed.rank, TRAINER_RANK_MAX);
+    assert.equal(maxed.isMaxRank, true);
+    assert.equal(maxed.progressPct, 100);
+    assert.equal(maxed.tier.id, 'legend');
   });
 });
