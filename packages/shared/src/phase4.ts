@@ -32,6 +32,8 @@ export interface LeaderboardEntry {
   profileId: string;
   nickname: string;
   equippedCardId: string;
+  equippedLookId?: string | null;
+  trainerSprite?: string;
   equippedTitleId?: string | null;
   equippedFrameId?: string;
   equippedBadgeIds?: string[];
@@ -54,6 +56,8 @@ export interface HallOfFameChampion {
   profileId: string;
   nickname: string;
   equippedCardId: string;
+  equippedLookId?: string | null;
+  trainerSprite?: string;
   equippedTitleId?: string | null;
   equippedFrameId?: string;
   equippedBadgeIds?: string[];
@@ -76,6 +80,8 @@ export interface HallOfFameChampionSummary {
   profileId: string;
   nickname: string;
   equippedCardId: string;
+  equippedLookId?: string | null;
+  trainerSprite?: string;
   equippedTitleId?: string | null;
   equippedFrameId?: string;
   equippedBadgeIds?: string[];
@@ -97,6 +103,8 @@ export interface VictoryLapRankEntry {
   championId: string;
   nickname: string;
   equippedCardId: string;
+  equippedLookId?: string | null;
+  trainerSprite?: string;
   equippedTitleId?: string | null;
   equippedFrameId?: string;
   equippedBadgeIds?: string[];

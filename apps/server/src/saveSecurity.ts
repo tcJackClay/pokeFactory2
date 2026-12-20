@@ -33,6 +33,8 @@ import {
   TOWN_DISTRICTS_CATALOG,
   TOWN_STYLES_CATALOG,
   UNIQUE_LAB_SIGNALS_CATALOG,
+  VALID_TRAINER_LOOK_IDS,
+  VALID_UI_THEME_IDS,
   Z_CRYSTALS_CATALOG,
 } from '@rogue/core';
 import type {
@@ -47,6 +49,7 @@ import type {
   StatBlock,
   TownDistrictId,
   TownStyleId,
+  UiThemeId,
   UniqueMonMeta,
 } from '@rogue/shared';
 
@@ -543,6 +546,26 @@ export function sanitizeImportedProfile(
       ? (incoming.townStyle as TownStyleId)
       : 'wooden';
 
+  const unlockedLookIds = filterStringArray(incoming.unlockedLookIds, new Set(VALID_TRAINER_LOOK_IDS), 240);
+  const equippedLookId =
+    typeof incoming.equippedLookId === 'string' &&
+    VALID_TRAINER_LOOK_IDS.has(incoming.equippedLookId) &&
+    unlockedLookIds.includes(incoming.equippedLookId)
+      ? incoming.equippedLookId
+      : null;
+  const defeatedTrainerSprites = filterStringArray(incoming.defeatedTrainerSprites, undefined, 240);
+
+  const unlockedThemeIds = filterStringArray(incoming.unlockedThemeIds, new Set(VALID_UI_THEME_IDS), 30) as UiThemeId[];
+  for (const ts of unlockedTownStyles) {
+    if (!unlockedThemeIds.includes(ts)) unlockedThemeIds.push(ts);
+  }
+  const equippedThemeId: UiThemeId =
+    typeof incoming.equippedThemeId === 'string' &&
+    VALID_UI_THEME_IDS.has(incoming.equippedThemeId) &&
+    unlockedThemeIds.includes(incoming.equippedThemeId as UiThemeId)
+      ? (incoming.equippedThemeId as UiThemeId)
+      : townStyle;
+
   const completedQuests = filterStringArray(incoming.completedQuests, VALID_ACH_IDS, 200);
   const claimedQuests = filterStringArray(incoming.claimedQuests, new Set(completedQuests), 200);
   const hallOfFameCount = clampInt(incoming.hallOfFameCount, 0, maxHof, 0);
@@ -585,6 +608,11 @@ export function sanitizeImportedProfile(
     unlockedFrameIds,
     equippedBadgeIds,
     unlockedBadgeIds,
+    equippedLookId,
+    unlockedLookIds,
+    defeatedTrainerSprites,
+    equippedThemeId,
+    unlockedThemeIds,
     cardSuppliesRefunded: opts.signed ? Boolean(incoming.cardSuppliesRefunded) : true,
     totalBattlesWon: clampInt(incoming.totalBattlesWon, 0, 100_000, 0),
     maxBadgesReached: clampInt(incoming.maxBadgesReached, 0, 14, 0),

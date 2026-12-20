@@ -71,7 +71,7 @@
   --ui-move-card-mix: #ffffff;
 }
 
-:root:has(> head > meta[name="color-scheme"][content="dark"]),
+:root:where(:has(> head > meta[name="color-scheme"][content="dark"])),
 :root[data-theme="dark"] {
   color-scheme: dark;
   --wf-bg-outer: #0a0f1a;
@@ -96,10 +96,10 @@
   --wf-dock-from: #182235;
   --wf-dock-to: #101726;
   --wf-dock-border: #2a3a57;
-  --wf-slate-from: #25334d;
-  --wf-slate-to: #1a253b;
-  --wf-slate-border: #364869;
-  --wf-slate-lip: #0f172a;
+  --wf-slate-from: color-mix(in srgb, var(--wf-bg-card) 94%, white 6%);
+  --wf-slate-to: var(--wf-bg-panel);
+  --wf-slate-border: var(--wf-border-panel);
+  --wf-slate-lip: color-mix(in srgb, var(--wf-bg-panel) 65%, black 35%);
   --wf-slate-text: #e2e8f0;
 
   --ui-outer-bg: var(--wf-bg-outer);
@@ -120,18 +120,16 @@
 }
 
 @layer components {
-  /* 9:16 World Flipper Bright App Shell */
+  /* 9:16 World Flipper App Shell (pattern on top of dual halos + base gradient) */
   .wf-shell {
     background-color: var(--wf-bg-shell);
     background-image:
-      linear-gradient(180deg, var(--skin-shell-from) 0%, var(--skin-shell-to) 100%),
-      repeating-linear-gradient(
-        -35deg,
-        var(--skin-stripe) 0px,
-        var(--skin-stripe) 14px,
-        transparent 14px,
-        transparent 28px
-      );
+      var(--skin-pattern),
+      radial-gradient(circle at 12% 10%, var(--skin-halo-a), transparent 42%),
+      radial-gradient(circle at 88% 82%, var(--skin-halo-b), transparent 46%),
+      linear-gradient(180deg, var(--skin-shell-from) 0%, var(--skin-shell-to) 100%);
+    background-size: var(--skin-pattern-size, 44px 44px), 100% 100%, 100% 100%, 100% 100%;
+    background-repeat: repeat, no-repeat, no-repeat, no-repeat;
     background-blend-mode: normal;
     border-left: 1px solid rgba(255, 255, 255, 0.75);
     border-right: 1px solid rgba(255, 255, 255, 0.75);
@@ -152,38 +150,38 @@
       linear-gradient(180deg, var(--skin-map-0) 0%, var(--skin-map-1) 52%, var(--skin-map-2) 100%);
   }
 
-  /* Crisp White Panel */
+  /* Crisp Panel (surface, radius & lip shadow adapt to active theme) */
   .wf-panel {
     background: var(--wf-bg-panel);
     border: 1.5px solid var(--wf-border-panel);
-    border-radius: 0.9rem;
+    border-radius: var(--skin-panel-radius, 0.9rem);
     box-shadow:
-      0 2px 0 rgba(160, 178, 198, 0.45),
+      0 2px 0 var(--skin-panel-lip, rgba(160, 178, 198, 0.45)),
       0 6px 14px rgba(36, 52, 71, 0.08);
   }
 
   :root[data-theme="dark"] .wf-panel {
     box-shadow:
-      0 2px 0 rgba(5, 10, 20, 0.55),
+      0 2px 0 var(--skin-panel-lip, rgba(5, 10, 20, 0.55)),
       0 6px 16px rgba(0, 0, 0, 0.25);
   }
 
-  /* Nested Light Card */
+  /* Nested Card */
   .wf-card {
     background: var(--wf-bg-card);
     border: 1.5px solid var(--wf-border-card);
-    border-radius: 0.75rem;
-    box-shadow: 0 2px 0 rgba(182, 196, 212, 0.4);
+    border-radius: var(--skin-card-radius, 0.75rem);
+    box-shadow: 0 2px 0 var(--skin-card-lip, rgba(182, 196, 212, 0.4));
     transition: border-color 140ms ease, transform 120ms ease, box-shadow 140ms ease;
   }
 
   :root[data-theme="dark"] .wf-card {
-    box-shadow: 0 2px 0 rgba(5, 10, 20, 0.45);
+    box-shadow: 0 2px 0 var(--skin-card-lip, rgba(5, 10, 20, 0.45));
   }
 
   .wf-card-interactive:hover {
     border-color: var(--wf-mint);
-    box-shadow: 0 2px 0 rgba(31, 195, 179, 0.45);
+    box-shadow: 0 2px 0 color-mix(in srgb, var(--skin-accent) 45%, transparent);
   }
 
   /* Mint-Teal Header Ribbon */

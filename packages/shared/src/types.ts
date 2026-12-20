@@ -144,6 +144,62 @@ export type TownDistrictId =
 
 export type TownStyleId = 'wooden' | 'red_brick' | 'flowers' | 'gym_fort' | 'champion_hall';
 
+export type UiThemeId =
+  | TownStyleId
+  | 'cynthia_gold'
+  | 'kyogre_abyss'
+  | 'rayquaza_jade'
+  | 'gengar_night'
+  | 'eevee_cafe'
+  | 'rainbow_prism';
+
+export type UiThemeUnlockType = 'town' | 'achievement';
+
+export interface UiThemeDefinition {
+  id: UiThemeId;
+  nameZh: string;
+  taglineZh: string;
+  unlockType: UiThemeUnlockType;
+  townStyleId?: TownStyleId;
+  sourceAchievementId?: string;
+  sourceAchievementIds?: string[];
+  unlockConditionZh: string;
+  priceMoney?: number;
+  preview: {
+    primary: string;
+    secondary: string;
+    surfaceLight: string;
+    surfaceDark: string;
+    patternKind: 'meadow' | 'brick' | 'petal' | 'hex' | 'diamond' | 'wave' | 'cloud' | 'moon' | 'plaid' | 'prism' | 'ruins';
+  };
+}
+
+export type TrainerLookUnlockSource = 'card' | 'defeat' | 'dex' | 'gold' | 'achievement';
+
+export interface TrainerLookDefinition {
+  id: string;
+  nameZh: string;
+  regionZh: string;
+  trainerSprite: string;
+  rarity: 'common' | 'rare' | 'epic' | 'legendary';
+  source: TrainerLookUnlockSource;
+  /** Optional linked Character Card ID (unlocked automatically with that card). */
+  sourceCardId?: string;
+  /** Canonical local trainer sprite keys that unlock this look when defeated in a run. */
+  defeatSpriteKeys?: string[];
+  /** Species IDs required in safariSpeciesIds (any lineage match) to unlock via Pokédex bond. */
+  dexRequiredSpeciesIds?: string[];
+  /** Human-readable Pokédex species hint. */
+  dexHintZh?: string;
+  /** Gold cost for 'gold' looks. */
+  priceMoney?: number;
+  /** Achievement ID(s) that unlock this look (any match satisfies). */
+  sourceAchievementIds?: string[];
+  /** Whether to obscure title/condition as ??? before unlock. */
+  secret?: boolean;
+  unlockConditionZh: string;
+}
+
 export type TownDistrictStatus = 'LOCKED' | 'BUILDABLE' | 'BUILT';
 
 export type BattleGimmickId = 'mega' | 'zmove' | 'dynamax' | 'tera';
@@ -377,6 +433,14 @@ export interface PlayerProfile {
   unlockedFrameIds?: string[];
   equippedBadgeIds?: string[];
   unlockedBadgeIds?: string[];
+  /** Decoupled trainer appearance override; null/undefined follows equippedCardId. */
+  equippedLookId?: string | null;
+  unlockedLookIds?: string[];
+  /** Canonical trainerSprite keys defeated in runs (drives defeat-drop Trainer Look unlocks). */
+  defeatedTrainerSprites?: string[];
+  /** Active curated full UI theme (falls back to townStyle when absent). */
+  equippedThemeId?: UiThemeId;
+  unlockedThemeIds?: UiThemeId[];
   cardSuppliesRefunded?: boolean;
   totalBattlesWon?: number;
   maxBadgesReached?: number;

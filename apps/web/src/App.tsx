@@ -6,6 +6,7 @@ import {
   getHonorBadgeById,
   getTitleById,
   hasHubUpgrade,
+  resolveActiveThemeId,
 } from '@rogue/core';
 import type {
   AchievementUnlockNotice,
@@ -14,6 +15,7 @@ import type {
   RunLaunchConfig,
   TownDistrictId,
   TownStyleId,
+  UiThemeId,
 } from '@rogue/shared';
 import { Trophy } from 'lucide-react';
 import { MobileViewportShell, type NavTab, type TopBarMeta } from './layouts/MobileViewportShell';
@@ -34,6 +36,7 @@ import {
   getStoredThemePreference,
   type ThemePreference,
 } from './utils/theme';
+import { applyVisualPrefs } from './utils/uiPrefs';
 
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
@@ -163,18 +166,22 @@ export default function App() {
   const { profile, updateProfile, ensureProfile } = session;
 
   useEffect(() => {
-    if (profile) applySkin(profile.townStyle ?? 'wooden');
-  }, [profile?.townStyle, profile?.id]);
+    applyVisualPrefs();
+  }, []);
+
+  useEffect(() => {
+    if (profile) applySkin(resolveActiveThemeId(profile));
+  }, [profile?.equippedThemeId, profile?.townStyle, profile?.unlockedThemeIds, profile?.unlockedTownStyles, profile?.id]);
 
   const handleSelectSkin = useCallback(
-    async (styleId: TownStyleId): Promise<string | null> => {
+    async (themeId: UiThemeId): Promise<string | null> => {
       const p = profile ?? (await ensureProfile());
       if (!p) return '档案尚未就绪';
       try {
-        const res = await apiFetch(`/api/profile/${p.id}/town-style`, {
+        const res = await apiFetch('/api/cosmetics/theme', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ styleId }),
+          body: JSON.stringify({ profileId: p.id, themeId }),
         });
         const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
         if (!res.ok || !data.profile) return data.error || '切换主题皮肤失败';
@@ -497,6 +504,8 @@ export default function App() {
             onProfileUpdated={updateProfile}
             onRestore={session.restore}
             onOpenSettings={setSettingsTab}
+            onSelectTheme={handleSelectSkin}
+            onGoTownStyle={handleGoTownStyle}
             hasUnreadChangelog={unreadChangelog}
           />
         )}

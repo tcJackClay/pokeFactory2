@@ -11,6 +11,7 @@ import {
   calculateVictoryLapRewards,
   getCharacterCardById,
   normalizeVictoryLapDifficulty,
+  resolveEquippedTrainerSprite,
 } from '@rogue/core';
 import type {
   BattleFormat,
@@ -182,9 +183,15 @@ export function normalizePartyToLevel100(party: RogueMonInstance[]): RogueMonIns
 }
 
 export function getRunAppearanceSnapshot(run: RunState, profile: PlayerProfile) {
+  const equippedCardId = run.equippedCardId || profile.equippedCardId || 'brendan';
+  const equippedLookId = run.equippedLookId !== undefined ? run.equippedLookId : (profile.equippedLookId ?? null);
+  const trainerSprite =
+    run.trainerSprite || resolveEquippedTrainerSprite(profile, equippedCardId);
   return {
     nickname: profile.nickname,
-    equippedCardId: run.equippedCardId || profile.equippedCardId || 'brendan',
+    equippedCardId,
+    equippedLookId,
+    trainerSprite,
     equippedTitleId: run.equippedTitleId !== undefined ? run.equippedTitleId : (profile.equippedTitleId ?? null),
     equippedFrameId: run.equippedFrameId ?? profile.equippedFrameId ?? 'classic_mint',
     equippedBadgeIds: Array.isArray(run.equippedBadgeIds)
@@ -254,7 +261,7 @@ function buildOpponentMatch(
     equippedTitleId: champ.equippedTitleId ?? null,
     equippedFrameId: champ.equippedFrameId ?? 'classic_mint',
     equippedBadgeIds: Array.isArray(champ.equippedBadgeIds) ? champ.equippedBadgeIds.slice(0, 3) : [],
-    trainerSprite: card.trainerSprite,
+    trainerSprite: champ.trainerSprite || card.trainerSprite,
     sourceDifficulty: champ.difficulty,
     battleFormat: champ.battleFormat,
     campaignId: champ.campaignId,

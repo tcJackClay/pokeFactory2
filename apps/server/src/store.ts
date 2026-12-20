@@ -3,6 +3,7 @@ import { ActionLedger, runSync, type SyncWork } from './actionLedger.js';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { getSpeciesLineageIds } from '@rogue/battle-adapter';
 import {
   computeLegacyCardSuppliesRefund,
   EXPAND_PRERUN_SLOTS_PRICE,
@@ -11,6 +12,9 @@ import {
   MAX_SMALL_COIN_CASES,
   SMALL_COIN_CASE_PRICE,
   syncClaimedAchievementCosmetics,
+  syncProfileLooksAndThemes,
+  VALID_TRAINER_LOOK_IDS,
+  VALID_UI_THEME_IDS,
 } from '@rogue/core';
 import {
   generateTransferCode,
@@ -28,6 +32,7 @@ import type {
   RunState,
   TownDistrictId,
   TownStyleId,
+  UiThemeId,
   VictoryLapDifficulty,
   VictoryLapRankEntry,
 } from '@rogue/shared';
@@ -192,6 +197,23 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
     unlockedFrameIds: rawUnlockedFrames,
     equippedBadgeIds: Array.isArray(p.equippedBadgeIds) ? p.equippedBadgeIds.slice(0, 3) : [],
     unlockedBadgeIds: Array.isArray(p.unlockedBadgeIds) ? [...p.unlockedBadgeIds] : [],
+    equippedLookId:
+      typeof p.equippedLookId === 'string' && VALID_TRAINER_LOOK_IDS.has(p.equippedLookId)
+        ? p.equippedLookId
+        : null,
+    unlockedLookIds: Array.isArray(p.unlockedLookIds)
+      ? Array.from(new Set(p.unlockedLookIds.filter((id) => VALID_TRAINER_LOOK_IDS.has(id))))
+      : [],
+    defeatedTrainerSprites: Array.isArray(p.defeatedTrainerSprites)
+      ? Array.from(new Set(p.defeatedTrainerSprites.filter((s) => typeof s === 'string' && s.trim().length > 0))).slice(0, 240)
+      : [],
+    equippedThemeId:
+      typeof p.equippedThemeId === 'string' && VALID_UI_THEME_IDS.has(p.equippedThemeId)
+        ? (p.equippedThemeId as UiThemeId)
+        : equippedStyle,
+    unlockedThemeIds: Array.isArray(p.unlockedThemeIds)
+      ? (Array.from(new Set(p.unlockedThemeIds.filter((id) => VALID_UI_THEME_IDS.has(id)))) as UiThemeId[])
+      : [...rawUnlockedStyles],
     totalBattlesWon:
       typeof p.totalBattlesWon === 'number' && Number.isFinite(p.totalBattlesWon)
         ? Math.max(0, Math.floor(p.totalBattlesWon))
@@ -293,6 +315,7 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
     bestPartySpeciesIds: Array.isArray(p.bestPartySpeciesIds) ? p.bestPartySpeciesIds : [],
   };
   syncClaimedAchievementCosmetics(normalized);
+  syncProfileLooksAndThemes(normalized, { lineageResolver: getSpeciesLineageIds });
   return normalized;
 }
 
@@ -570,6 +593,11 @@ export class ProfileStore {
       unlockedFrameIds: ['classic_mint'],
       equippedBadgeIds: [],
       unlockedBadgeIds: [],
+      equippedLookId: null,
+      unlockedLookIds: ['card_brendan', 'card_may'],
+      defeatedTrainerSprites: [],
+      equippedThemeId: 'wooden',
+      unlockedThemeIds: ['wooden'],
       cardSuppliesRefunded: true,
       totalBattlesWon: 0,
       maxBadgesReached: 0,
@@ -1051,6 +1079,8 @@ export class ProfileStore {
         profileId: c.profileId,
         nickname: c.nickname,
         equippedCardId: c.equippedCardId,
+        equippedLookId: c.equippedLookId ?? null,
+        trainerSprite: c.trainerSprite,
         equippedTitleId: c.equippedTitleId ?? null,
         equippedFrameId: c.equippedFrameId ?? 'classic_mint',
         equippedBadgeIds: Array.isArray(c.equippedBadgeIds) ? c.equippedBadgeIds.slice(0, 3) : [],

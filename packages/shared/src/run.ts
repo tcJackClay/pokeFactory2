@@ -235,6 +235,8 @@ export interface RunState {
   healingFlaskEnabled?: boolean; // GBA ITEM_HEALING_FLASK challenge toggle (off = key-battle auto-heal, on = progressive flask)
   wildCaptureBonusMult?: number; // Marts Catch Master + Character Card wild capture boost
   equippedCardId?: string; // Snapshot of equipped character card at run start
+  equippedLookId?: string | null; // Snapshot of decoupled trainer look at run start
+  trainerSprite?: string; // Snapshot of resolved trainer sprite at run start
   equippedTitleId?: string | null; // Snapshot of equipped title at run start
   equippedFrameId?: string; // Snapshot of equipped card frame at run start
   equippedBadgeIds?: string[]; // Snapshot of equipped honor badges at run start

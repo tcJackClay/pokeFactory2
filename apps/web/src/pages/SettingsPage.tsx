@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronUp,
   Heart,
-  Lock,
   Scale,
   ShieldCheck,
   SkipForward,
@@ -14,6 +13,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { ProfileResetButton, type PrepareReset } from '../components/ProfileResetButton';
+import { ThemeSwatchGrid } from '../components/ThemeSwatchGrid';
 import { WfEmptyState, WfSearchInput, WfSegment } from '../components/WfUi';
 import { CHANGELOG_RELEASES, type ChangelogTag } from '../data/changelog';
 import {
@@ -27,10 +27,9 @@ import {
   type SettingsPageTab,
 } from '../data/releaseMeta';
 import { battleAudio, type BattleSpeedMode } from '../utils/battleAudio';
-import type { ThemePreference } from '../utils/theme';
-import { uiPrefs } from '../utils/uiPrefs';
-import { TOWN_STYLES_CATALOG } from '@rogue/core';
-import type { PlayerProfile, TownStyleId } from '@rogue/shared';
+import { resolveEffectiveTheme, type ThemePreference } from '../utils/theme';
+import { uiPrefs, type VisualQualityPreset } from '../utils/uiPrefs';
+import type { PlayerProfile, TownStyleId, UiThemeId } from '@rogue/shared';
 
 interface SettingsPageProps {
   activeTab: SettingsPageTab;
@@ -39,7 +38,7 @@ interface SettingsPageProps {
   themePref: ThemePreference;
   onSelectTheme: (next: ThemePreference) => void;
   profile?: PlayerProfile | null;
-  onSelectSkin?: (styleId: TownStyleId) => Promise<string | null>;
+  onSelectSkin?: (themeId: UiThemeId) => Promise<string | null>;
   onGoTownStyle?: (styleId: TownStyleId) => void;
   hasUnreadChangelog: boolean;
   onChangelogSeen: () => void;
@@ -55,13 +54,11 @@ const THEME_OPTIONS: Array<{ id: ThemePreference; label: string }> = [
   { id: 'system', label: '跟随系统' },
 ];
 
-const SKIN_SWATCH: Record<TownStyleId, { accent: string; shell: string }> = {
-  wooden: { accent: '#1fc3b3', shell: '#e5eef7' },
-  red_brick: { accent: '#e8683f', shell: '#f3e6dc' },
-  flowers: { accent: '#ec4899', shell: '#f6e8f0' },
-  gym_fort: { accent: '#3b82f6', shell: '#e2eaf7' },
-  champion_hall: { accent: '#8b5cf6', shell: '#ece6f8' },
-};
+const VISUAL_PRESET_OPTIONS: Array<{ id: VisualQualityPreset; label: string }> = [
+  { id: 'eco', label: '省电' },
+  { id: 'balanced', label: '均衡' },
+  { id: 'rich', label: '华丽' },
+];
 
 const TAG_STYLE: Record<ChangelogTag, { label: string; cls: string }> = {
   feat: {
@@ -101,22 +98,16 @@ export function SettingsPage({
   const [muted, setMuted] = useState(battleAudio.muted);
   const [skipEmbarkReveal, setSkipEmbarkReveal] = useState(() => uiPrefs.skipEmbarkReveal);
   const [safariTapThrow, setSafariTapThrow] = useState(() => uiPrefs.safariTapThrow);
-  const [skinBusy, setSkinBusy] = useState<TownStyleId | null>(null);
-  const [skinError, setSkinError] = useState<string | null>(null);
-  const activeSkin: TownStyleId = profile?.townStyle ?? 'wooden';
-  const unlockedSkins = new Set<TownStyleId>(['wooden', ...(profile?.unlockedTownStyles ?? [])]);
-  const handlePickSkin = async (id: TownStyleId, price: number) => {
-    setSkinError(null);
-    if (id === activeSkin || skinBusy) return;
-    if (price > 0 && !unlockedSkins.has(id)) {
-      onGoTownStyle?.(id);
-      return;
-    }
-    if (!onSelectSkin) return;
-    setSkinBusy(id);
-    const err = await onSelectSkin(id);
-    setSkinBusy(null);
-    if (err) setSkinError(err);
+  const [frostedGlass, setFrostedGlass] = useState(() => uiPrefs.frostedGlass);
+  const [ambientBackdrop, setAmbientBackdrop] = useState(() => uiPrefs.ambientBackdrop);
+  const [visualPreset, setVisualPreset] = useState<VisualQualityPreset>(() => uiPrefs.visualPreset);
+  const isDarkEffective = resolveEffectiveTheme(themePref) === 'dark';
+
+  const handleVisualPreset = (next: VisualQualityPreset) => {
+    uiPrefs.applyVisualPreset(next);
+    setVisualPreset(next);
+    setFrostedGlass(uiPrefs.frostedGlass);
+    setAmbientBackdrop(uiPrefs.ambientBackdrop);
   };
   const [speedMode, setSpeedMode] = useState<BattleSpeedMode>(() => battleAudio.speedMode);
   const [guideQuery, setGuideQuery] = useState('');
@@ -249,55 +240,91 @@ export function SettingsPage({
               />
             </div>
 
-            {/* Town Skin (unlocked in Town → 城镇风貌) */}
+            {/* Curated Full UI Themes (Town Styles + Achievement Themes, non-mix-and-match) */}
             <div className="border-t border-[var(--wf-border-card)] pt-3">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-xs font-black text-[var(--wf-ink)]">主题皮肤</span>
-                <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">在城镇风貌中解锁</span>
+                <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">城镇风貌与成就解锁</span>
               </div>
-              <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="主题皮肤">
-                {TOWN_STYLES_CATALOG.map((st) => {
-                  const owned = st.price === 0 || unlockedSkins.has(st.id);
-                  const active = activeSkin === st.id;
-                  const sw = SKIN_SWATCH[st.id];
-                  return (
-                    <button
-                      key={st.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      disabled={skinBusy !== null}
-                      onClick={() => void handlePickSkin(st.id, st.price)}
-                      title={owned ? st.nameZh : `${st.nameZh} · 去城镇解锁 ₽${st.price.toLocaleString()}`}
-                      className={`relative flex flex-col items-center gap-1 rounded-xl border-2 px-1 py-1.5 transition active:scale-95 ${
-                        active
-                          ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/10'
-                          : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]'
-                      } ${owned ? '' : 'opacity-70'}`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="relative h-7 w-7 overflow-hidden rounded-full ring-1 ring-black/10"
-                        style={{ background: `linear-gradient(135deg, ${sw.shell} 0 50%, ${sw.accent} 50% 100%)` }}
-                      >
-                        {!owned && (
-                          <span className="absolute inset-0 flex items-center justify-center bg-black/35">
-                            <Lock className="h-3 w-3 text-white" />
-                          </span>
-                        )}
-                      </span>
-                      <span className="w-full truncate text-center text-[10px] font-black text-[var(--wf-ink)]">
-                        {skinBusy === st.id ? '切换中' : st.nameZh}
-                      </span>
-                    </button>
-                  );
-                })}
+              <ThemeSwatchGrid
+                profile={profile}
+                isDark={isDarkEffective}
+                onSelectTheme={async (id) => (onSelectSkin ? onSelectSkin(id) : null)}
+                onGoTownStyle={onGoTownStyle}
+                columns={3}
+              />
+            </div>
+
+            {/* Visual Atmosphere & Performance Preset */}
+            <div className="space-y-2.5 border-t border-[var(--wf-border-card)] pt-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="shrink-0 text-xs font-black text-[var(--wf-ink)]">质感档位</span>
+                <WfSegment
+                  size="sm"
+                  value={visualPreset}
+                  onChange={handleVisualPreset}
+                  options={VISUAL_PRESET_OPTIONS.map((o) => ({
+                    id: o.id,
+                    label: o.label,
+                    activeTone: 'cyan',
+                  }))}
+                  className="w-48"
+                />
               </div>
-              {skinError && (
-                <p role="alert" className="mt-1.5 text-[11px] font-bold text-[#e11d48]">
-                  {skinError}
-                </p>
-              )}
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-black text-[var(--wf-ink)]">轻毛玻璃卡片</div>
+                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">卡片与栏位微透出主题底纹（战斗区不受影响）</div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={frostedGlass}
+                  aria-label="轻毛玻璃卡片"
+                  onClick={() => {
+                    const next = !frostedGlass;
+                    uiPrefs.frostedGlass = next;
+                    setFrostedGlass(next);
+                    setVisualPreset(uiPrefs.visualPreset);
+                  }}
+                  className={`relative h-7 w-12 shrink-0 rounded-full transition ${
+                    frostedGlass ? 'bg-[color:var(--skin-accent)]' : 'bg-[var(--wf-seg-bg)]'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-[left] ${
+                      frostedGlass ? 'left-[22px]' : 'left-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-black text-[var(--wf-ink)]">动态氛围底纹</div>
+                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">主题背景底纹轻缓流动</div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={ambientBackdrop}
+                  aria-label="动态氛围底纹"
+                  onClick={() => {
+                    const next = !ambientBackdrop;
+                    uiPrefs.ambientBackdrop = next;
+                    setAmbientBackdrop(next);
+                    setVisualPreset(uiPrefs.visualPreset);
+                  }}
+                  className={`relative h-7 w-12 shrink-0 rounded-full transition ${
+                    ambientBackdrop ? 'bg-[color:var(--skin-accent)]' : 'bg-[var(--wf-seg-bg)]'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-[left] ${
+                      ambientBackdrop ? 'left-[22px]' : 'left-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
             </div>
 
             {/* Embark reveal */}

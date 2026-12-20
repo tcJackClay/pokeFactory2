@@ -78,9 +78,14 @@ export function MobileViewportShell({
       <div className="wf-shell relative flex h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden">
         {/* Crisp White Top Status Bar (web-starpoint style) */}
         <header
-          className="relative z-20 shrink-0 border-b-2 border-[var(--wf-border-panel)] bg-gradient-to-b from-[var(--wf-bar-from)] via-[var(--wf-bar-via)] to-[var(--wf-bar-to)] px-3 py-1.5 shadow-[0_2px_8px_rgba(36,52,71,0.1)]"
+          className="wf-glass-bar relative z-20 shrink-0 border-b border-[var(--wf-border-panel)] bg-gradient-to-b from-[var(--wf-bar-from)] via-[var(--wf-bar-via)] to-[var(--wf-bar-to)] px-3 py-1.5 shadow-[0_2px_8px_rgba(36,52,71,0.1)]"
           style={{ paddingTop: 'max(0.375rem, var(--sat))' }}
         >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] opacity-85"
+            style={{ backgroundImage: 'var(--skin-trim)' }}
+          />
           <div className="flex items-center justify-between gap-2">
             {/* Left: Tiered RANK Badge + Player Nickname / In-Run Stage Meta (whole block opens Profile) */}
             <button
@@ -218,9 +223,14 @@ export function MobileViewportShell({
 
         {/* Crisp White 3D-Beveled 6-Tab Bottom Navigation Dock (profile moved exclusively to top-left RANK tile) */}
         <nav
-          className="relative z-10 grid shrink-0 grid-cols-6 gap-1 border-t-2 border-[var(--wf-dock-border)] bg-gradient-to-b from-[var(--wf-dock-from)] to-[var(--wf-dock-to)] px-1.5 py-1.5 shadow-[0_-4px_12px_rgba(36,52,71,0.12)]"
+          className="wf-glass-dock relative z-10 grid shrink-0 grid-cols-6 gap-1 border-t border-[var(--wf-dock-border)] bg-gradient-to-b from-[var(--wf-dock-from)] to-[var(--wf-dock-to)] px-1.5 py-1.5 shadow-[0_-4px_12px_rgba(36,52,71,0.12)]"
           style={{ paddingBottom: 'max(0.4rem, var(--sab))' }}
         >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-[2px] opacity-80"
+            style={{ backgroundImage: 'var(--skin-trim)' }}
+          />
           {TABS.map((tab) => {
             const active = !settingsActive && activeTab === tab.id;
             const locked = Boolean(lockedTabs?.includes(tab.id));

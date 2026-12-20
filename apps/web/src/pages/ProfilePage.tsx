@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
+import { getDexSpeciesById, getSpeciesLineageIds } from '@rogue/battle-adapter/dex';
 import {
   ACHIEVEMENTS_CATALOG,
   CAMPAIGNS_CATALOG,
@@ -13,10 +13,11 @@ import {
   getCharacterCardById,
   getHonorBadgeById,
   getTitleById,
+  getTrainerLookById,
   HONOR_BADGES_CATALOG,
   RARITY_STYLE_MAP,
+  resolveEquippedTrainerSprite,
   TITLES_CATALOG,
-  TOWN_STYLES_CATALOG,
 } from '@rogue/core';
 import { getSpeciesZh } from '@rogue/assets/client';
 import type {
@@ -26,6 +27,7 @@ import type {
   LeaderboardEntry,
   PlayerProfile,
   TownStyleId,
+  UiThemeId,
   VictoryLapDifficulty,
   VictoryLapRankEntry,
 } from '@rogue/shared';
@@ -49,7 +51,9 @@ import {
   Upload,
 } from 'lucide-react';
 import { PokemonSprite } from '../components/PokemonSprite';
+import { ThemeSwatchGrid } from '../components/ThemeSwatchGrid';
 import { TrainerAvatar } from '../components/TrainerAvatar';
+import { TrainerLookWardrobe } from '../components/TrainerLookWardrobe';
 import { NoticeBar, WfEmptyState, WfModal, WfSegment } from '../components/WfUi';
 import { APP_RELEASE_VERSION, type SettingsPageTab } from '../data/releaseMeta';
 import { apiFetch } from '../utils/basePath';
@@ -64,6 +68,8 @@ interface ProfilePageProps {
   onProfileUpdated: (profile: PlayerProfile) => void;
   onRestore: (action: RestoreAction, signal: AbortSignal) => Promise<void>;
   onOpenSettings?: (tab: SettingsPageTab) => void;
+  onSelectTheme?: (themeId: UiThemeId) => Promise<string | null>;
+  onGoTownStyle?: (styleId: TownStyleId) => void;
   hasUnreadChangelog?: boolean;
 }
 
@@ -105,7 +111,7 @@ const DIFF_LABEL_ZH: Record<VictoryLapDifficulty, string> = {
 };
 
 type BoardViewTab = 'MINE' | 'VICTORY_LAP' | 'HALL_OF_FAME' | 'ADVENTURE';
-type WardrobeTab = 'CARDS' | 'TITLES' | 'FRAMES' | 'BADGES' | 'TOWN';
+type WardrobeTab = 'CARDS' | 'LOOKS' | 'TITLES' | 'FRAMES' | 'BADGES' | 'THEME';
 
 function formatShortDate(iso?: string): string {
   if (!iso || iso.length < 10) return '';
@@ -166,6 +172,8 @@ export function ProfilePage({
   onProfileUpdated,
   onRestore,
   onOpenSettings,
+  onSelectTheme,
+  onGoTownStyle,
   hasUnreadChangelog = false,
 }: ProfilePageProps) {
   const [busyCardId, setBusyCardId] = useState<string | null>(null);
@@ -571,7 +579,6 @@ export function ProfilePage({
   const unlockedFrameSet = new Set(profile?.unlockedFrameIds ?? ['classic_mint']);
   const unlockedBadgeSet = new Set(profile?.unlockedBadgeIds ?? []);
   const equippedBadgeSet = new Set(profile?.equippedBadgeIds ?? []);
-  const unlockedTownStyles = new Set<TownStyleId>(profile?.unlockedTownStyles ?? ['wooden']);
 
   const validAchIds = new Set(ACHIEVEMENTS_CATALOG.map((q) => q.id));
   const validCompletedCount = (profile?.completedQuests ?? []).filter((id) => validAchIds.has(id)).length;
@@ -695,28 +702,51 @@ export function ProfilePage({
     }
   };
 
-  const handleTownStyle = async (styleId: TownStyleId, alreadyOwned: boolean) => {
+  const handleEquipLook = async (lookId: string | null, action: 'equip' | 'buy' = 'equip') => {
     if (!profile) return;
-    setBusyCosmeticId(styleId);
+    setBusyCosmeticId(lookId ?? 'look_reset');
     try {
-      const endpoint = alreadyOwned
-        ? `/api/profile/${profile.id}/town-style`
-        : `/api/profile/${profile.id}/town/unlock-style`;
-      const res = await apiFetch(endpoint, {
+      const res = await apiFetch('/api/cosmetics/look', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ styleId }),
+        body: JSON.stringify({ profileId: profile.id, lookId, action }),
       });
       const data = (await res.json()) as { profile?: PlayerProfile; error?: string };
       if (res.ok && data.profile) {
         onProfileUpdated(data.profile);
-        showNotice(alreadyOwned ? '已切换风貌' : '已解锁风貌');
+        if (lookId === null) {
+          showNotice('已恢复跟随角色卡外观');
+        } else {
+          const look = getTrainerLookById(lookId);
+          showNotice(action === 'buy' ? `已解锁并佩戴「${look?.nameZh ?? '新外观'}」` : `已幻化外观「${look?.nameZh ?? ''}」`);
+        }
       } else if (data.error) {
         showNotice(data.error);
       }
     } finally {
       setBusyCosmeticId(null);
     }
+  };
+
+  const handleSelectThemeInWardrobe = async (themeId: UiThemeId): Promise<string | null> => {
+    if (onSelectTheme) {
+      const err = await onSelectTheme(themeId);
+      if (!err) showNotice('已切换主题皮肤');
+      return err;
+    }
+    if (!profile) return '档案未就绪';
+    const res = await apiFetch('/api/cosmetics/theme', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profileId: profile.id, themeId }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
+    if (res.ok && data.profile) {
+      onProfileUpdated(data.profile);
+      showNotice('已切换主题皮肤');
+      return null;
+    }
+    return data.error || '切换主题皮肤失败';
   };
 
   const rankInfo = calculateTrainerRank(profile);
@@ -868,8 +898,8 @@ export function ProfilePage({
 
         <div className="mt-3 flex items-center gap-3">
           <TrainerAvatar
-            sprite={equippedCard.trainerSprite}
-            alt={equippedCard.nameZh}
+            sprite={resolveEquippedTrainerSprite(profile, equippedCard.id, getSpeciesLineageIds)}
+            alt={getTrainerLookById(profile?.equippedLookId)?.nameZh ?? equippedCard.nameZh}
             variant="boss"
             className="h-16 w-16 shrink-0"
           />
@@ -914,6 +944,11 @@ export function ProfilePage({
             </div>
             <div className="mt-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
               {equippedCard.regionZh} · 角色卡 {unlockedCardSet.size}/{CHARACTER_CARDS.length}
+              {profile?.equippedLookId && (
+                <span className="ml-1.5 rounded bg-[color:var(--skin-accent)]/15 px-1 py-0.5 text-[9px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
+                  外观 {getTrainerLookById(profile.equippedLookId)?.nameZh}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -1113,12 +1148,22 @@ export function ProfilePage({
             className="mt-2.5"
             options={[
               { id: 'CARDS', label: '角色卡' },
+              { id: 'LOOKS', label: '外观' },
               { id: 'TITLES', label: '称号' },
               { id: 'FRAMES', label: '卡框' },
               { id: 'BADGES', label: '挂件' },
-              { id: 'TOWN', label: '城镇' },
+              { id: 'THEME', label: '主题' },
             ]}
           />
+
+          {/* Slot 0.5: Decoupled Trainer Looks (63 verified looks, hybrid unlocks) */}
+          {wardrobeTab === 'LOOKS' && (
+            <TrainerLookWardrobe
+              profile={profile}
+              busyId={busyCosmeticId}
+              onEquipLook={handleEquipLook}
+            />
+          )}
 
           {/* Slot 0: Character Cards */}
           {wardrobeTab === 'CARDS' && (
@@ -1400,56 +1445,20 @@ export function ProfilePage({
             </div>
           )}
 
-          {/* Slot 4: Town Styles */}
-          {wardrobeTab === 'TOWN' && (
-            <div className="mt-2.5 grid grid-cols-2 gap-2">
-              {TOWN_STYLES_CATALOG.map((st) => {
-                const owned = st.price === 0 || unlockedTownStyles.has(st.id);
-                const active = (profile.townStyle ?? 'wooden') === st.id;
-                const canAfford = profile.money >= st.price;
-                return (
-                  <div
-                    key={st.id}
-                    className={`flex flex-col justify-between rounded-xl border p-2.5 ${
-                      active ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/10' : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]'
-                    }`}
-                  >
-                    <div>
-                      <div className="text-xs font-black text-[var(--wf-ink)]">{st.nameZh}</div>
-                      <p className="mt-0.5 text-[10px] text-[var(--wf-ink-muted)]">
-                        {st.price === 0 ? '默认风貌' : `₽${st.price.toLocaleString()}`}
-                      </p>
-                    </div>
-                    <div className="mt-2">
-                      {active ? (
-                        <div className="rounded-lg bg-[color:var(--skin-accent)]/15 py-1 text-center text-[10.5px] font-black text-[color:var(--skin-accent-ink)]">
-                          ✓ 使用中
-                        </div>
-                      ) : owned ? (
-                        <button
-                          type="button"
-                          disabled={busyCosmeticId === st.id}
-                          onClick={() => void handleTownStyle(st.id, true)}
-                          className="wf-btn wf-btn-cyan h-7 w-full !rounded-lg text-[10.5px]"
-                        >
-                          切换
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={!canAfford || busyCosmeticId === st.id}
-                          onClick={() => void handleTownStyle(st.id, false)}
-                          className={`wf-btn h-7 w-full !rounded-lg text-[10.5px] ${
-                            canAfford ? 'wf-btn-gold' : 'wf-btn-slate'
-                          }`}
-                        >
-                          ₽{st.price.toLocaleString()}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+          {/* Slot 5: Curated Complete Themes */}
+          {wardrobeTab === 'THEME' && (
+            <div className="mt-2.5 space-y-2">
+              <div className="flex items-center justify-between text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                <span>城镇风貌与成就解锁的完整主题</span>
+                <span>共 11 套</span>
+              </div>
+              <ThemeSwatchGrid
+                profile={profile}
+                isDark={typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'}
+                onSelectTheme={handleSelectThemeInWardrobe}
+                onGoTownStyle={onGoTownStyle}
+                columns={2}
+              />
             </div>
           )}
         </section>
@@ -1665,7 +1674,7 @@ export function ProfilePage({
                         <div className="flex min-w-0 items-center gap-2">
                           <RankBadge rank={idx + 1} />
                           <TrainerAvatar
-                            sprite={card.trainerSprite}
+                            sprite={entry.trainerSprite || card.trainerSprite}
                             alt={entry.nickname}
                             variant="trainer"
                             className="h-8 w-8 shrink-0"
@@ -1755,7 +1764,7 @@ export function ProfilePage({
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-2">
                           <TrainerAvatar
-                            sprite={card.trainerSprite}
+                            sprite={champ.trainerSprite || card.trainerSprite}
                             alt={champ.nickname}
                             variant="trainer"
                             className="h-8 w-8 shrink-0"
@@ -1865,7 +1874,7 @@ export function ProfilePage({
                         <div className="flex min-w-0 items-center gap-2">
                           <RankBadge rank={idx + 1} />
                           <TrainerAvatar
-                            sprite={card.trainerSprite}
+                            sprite={entry.trainerSprite || card.trainerSprite}
                             alt={entry.nickname}
                             variant="trainer"
                             className="h-7 w-7 shrink-0"

@@ -5,6 +5,7 @@ import {
   getDexSpeciesById,
   getEffectiveSpeciesBst,
   getSpeciesForwardLineageTypes,
+  getSpeciesLineageIds,
   isLegendaryOrMythicalSpecies,
 } from '@rogue/battle-adapter/dex';
 import type { StarterBlindBoxOption } from '@rogue/battle-adapter';
@@ -17,6 +18,7 @@ import {
   GENERATIONS_CATALOG,
   getCampaignById,
   getCharacterCardById,
+  getTrainerLookById,
   getCharmCurseMeta,
   getHeldItemZh,
   getMaxPartySize,
@@ -32,6 +34,7 @@ import {
   isHealingFlaskUnlocked,
   isLabDexRulesUnlocked,
   isTownDistrictUnlocked,
+  resolveEquippedTrainerSprite,
   resolveGenerationByVariantKey,
 } from '@rogue/core';
 import {
@@ -4477,7 +4480,7 @@ function AdventureScreen({
                     className="relative z-10 mt-2 flex cursor-pointer items-center gap-3.5 py-1"
                   >
                     <div className="relative flex h-24 w-24 shrink-0 items-end justify-center">
-                      <div className="pointer-events-none absolute bottom-1 h-6 w-20 rounded-[100%] bg-[color:var(--skin-accent)]/20 ring-2 ring-[color:var(--skin-accent)]/35" />
+                      <div className="skin-partner-stage pointer-events-none absolute bottom-1 h-6 w-20 rounded-[100%]" />
                       <PokemonSprite
                         speciesId={selectedStarterMeta.id}
                         dexNum={selectedStarterMeta.dexNum || undefined}
@@ -4636,8 +4639,8 @@ function AdventureScreen({
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-2.5">
                     <TrainerAvatar
-                      sprite={equippedCard.trainerSprite}
-                      alt={equippedCard.nameZh}
+                      sprite={resolveEquippedTrainerSprite(profile, equippedCard.id, getSpeciesLineageIds)}
+                      alt={getTrainerLookById(profile.equippedLookId)?.nameZh ?? equippedCard.nameZh}
                       variant="trainer"
                       className="h-9 w-9 shrink-0"
                     />
@@ -4649,6 +4652,11 @@ function AdventureScreen({
                         <span className="shrink-0 rounded-md bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                           {equippedCard.passiveTagZh}
                         </span>
+                        {profile.equippedLookId && getTrainerLookById(profile.equippedLookId) && (
+                          <span className="shrink-0 rounded-md bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9.5px] font-black text-[var(--wf-ink-muted)]">
+                            外观 · {getTrainerLookById(profile.equippedLookId)!.nameZh}
+                          </span>
+                        )}
                         {allowSecondPartner && !selectedPartnerMeta && contractPreflight && (
                           <span className="shrink-0 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-black text-[#d97706] dark:text-[#fbbf24]">
                             双打自动补位

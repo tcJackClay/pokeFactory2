@@ -21,9 +21,13 @@
               window.matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
           var skin = localStorage.getItem('town-skin');
-          if (/^(wooden|red_brick|flowers|gym_fort|champion_hall)$/.test(skin || '')) {
+          if (/^(wooden|red_brick|flowers|gym_fort|champion_hall|eevee_cafe|gengar_night|rayquaza_jade|kyogre_abyss|rainbow_prism|cynthia_gold)$/.test(skin || '')) {
             document.documentElement.dataset.skin = skin;
           }
+          var glass = localStorage.getItem('pref-frosted-glass');
+          document.documentElement.dataset.glass = glass === '0' ? 'off' : 'on';
+          var ambient = localStorage.getItem('pref-ambient-backdrop');
+          document.documentElement.dataset.ambient = ambient === '1' ? 'on' : 'off';
         } catch (e) {}
       })();
     </script>

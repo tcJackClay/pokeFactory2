@@ -1,10 +1,22 @@
-import type { TownStyleId } from '@rogue/shared';
+import type { UiThemeId } from '@rogue/shared';
 
 export type ThemePreference = 'dark' | 'light' | 'system';
 
 const STORAGE_KEY = 'color-scheme';
 const SKIN_STORAGE_KEY = 'town-skin';
-const SKIN_IDS: readonly TownStyleId[] = ['wooden', 'red_brick', 'flowers', 'gym_fort', 'champion_hall'];
+const SKIN_IDS: readonly UiThemeId[] = [
+  'wooden',
+  'red_brick',
+  'flowers',
+  'gym_fort',
+  'champion_hall',
+  'eevee_cafe',
+  'gengar_night',
+  'rayquaza_jade',
+  'kyogre_abyss',
+  'rainbow_prism',
+  'cynthia_gold',
+];
 
 export function getStoredThemePreference(): ThemePreference {
   try {
@@ -61,11 +73,11 @@ export function applyThemePreference(pref: ThemePreference, persist = true): 'da
   return effective;
 }
 
-export function normalizeSkin(raw: unknown): TownStyleId {
-  return SKIN_IDS.includes(raw as TownStyleId) ? (raw as TownStyleId) : 'wooden';
+export function normalizeSkin(raw: unknown): UiThemeId {
+  return SKIN_IDS.includes(raw as UiThemeId) ? (raw as UiThemeId) : 'wooden';
 }
 
-export function getStoredSkin(): TownStyleId {
+export function getStoredSkin(): UiThemeId {
   try {
     return normalizeSkin(localStorage.getItem(SKIN_STORAGE_KEY));
   } catch {
@@ -73,8 +85,8 @@ export function getStoredSkin(): TownStyleId {
   }
 }
 
-/** Applies the town skin app-wide. The profile's townStyle is the source of truth; storage only avoids first-paint flashes. */
-export function applySkin(skin: TownStyleId): void {
+/** Applies the curated UI theme app-wide. The profile's active theme is the source of truth; storage avoids first-paint flashes. */
+export function applySkin(skin: UiThemeId): void {
   const next = normalizeSkin(skin);
   if (typeof document !== 'undefined' && document.documentElement.dataset.skin !== next) {
     document.documentElement.dataset.skin = next;

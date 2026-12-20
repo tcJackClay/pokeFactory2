@@ -23,6 +23,7 @@ import {
   getSpeciesZh,
   getTypeZh,
   POKEDEX_VARIANTS,
+  resolveLocalTrainerSpriteKey,
   TRAINERS,
 } from '@rogue/assets';
 import {
@@ -199,6 +200,14 @@ import {
   resolveGenerationByVariantKey,
   resolveSafariThrowGrade,
   updateWildChainState,
+  TRAINER_LOOKS_CATALOG,
+  UI_THEMES_CATALOG,
+  getTrainerLookById,
+  getUiThemeById,
+  isThemeUnlocked,
+  isTownThemeId,
+  resolveEquippedTrainerSprite,
+  syncProfileLooksAndThemes,
   type PcBoxBucket,
   type QuestEvalContext,
   type QuestTriggerEvent,
@@ -270,6 +279,7 @@ import {
   type TownDistrictId,
   type TownPreRunSupplyId,
   type TownStyleId,
+  type UiThemeId,
   type UseBagHealRequest,
   type UseTmRequest,
   type VictoryLapDifficulty,
@@ -1091,8 +1101,80 @@ app.get('/api/cosmetics', async () => {
     frames: CARD_FRAMES_CATALOG,
     badges: HONOR_BADGES_CATALOG,
     townStyles: TOWN_STYLES_CATALOG,
+    trainerLooks: TRAINER_LOOKS_CATALOG,
+    uiThemes: UI_THEMES_CATALOG,
   };
 });
+
+app.post<{ Body: { profileId: string; lookId: string | null; action?: 'equip' | 'buy' } }>(
+  '/api/cosmetics/look',
+  async (req, reply) => {
+    const { profileId, lookId, action } = req.body;
+    const profile = store.get(profileId);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+
+    syncProfileLooksAndThemes(profile, { lineageResolver: getSpeciesLineageIds });
+
+    if (lookId === null || lookId === '') {
+      profile.equippedLookId = null;
+      store.saveProfile(profile);
+      return { ok: true, profile };
+    }
+
+    const look = getTrainerLookById(lookId);
+    if (!look) return reply.code(404).send({ error: '训练家外观不存在' });
+
+    const unlocked = new Set(profile.unlockedLookIds ?? []);
+    if (!unlocked.has(look.id)) {
+      if (look.source === 'gold' && action === 'buy') {
+        const price = look.priceMoney ?? 0;
+        if (profile.money < price) {
+          return reply.code(400).send({ error: `金币不足（需要 ₽${price.toLocaleString()}）` });
+        }
+        profile.money -= price;
+        unlocked.add(look.id);
+        profile.unlockedLookIds = Array.from(unlocked);
+      } else {
+        return reply.code(400).send({ error: look.secret ? '尚未达成隐藏解锁条件' : look.unlockConditionZh });
+      }
+    }
+
+    profile.equippedLookId = look.id;
+    store.saveProfile(profile);
+    return { ok: true, profile };
+  }
+);
+
+app.post<{ Body: { profileId: string; themeId: UiThemeId } }>(
+  '/api/cosmetics/theme',
+  async (req, reply) => {
+    const { profileId, themeId } = req.body;
+    const profile = store.get(profileId);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+
+    syncProfileLooksAndThemes(profile, { lineageResolver: getSpeciesLineageIds });
+    const theme = getUiThemeById(themeId);
+    if (theme.id !== themeId) return reply.code(400).send({ error: '无效的主题皮肤' });
+
+    if (!isThemeUnlocked(profile, theme.id)) {
+      if (theme.unlockType === 'town' && theme.townStyleId) {
+        return reply.code(400).send({
+          error: theme.unlockConditionZh,
+          requiresTownUnlock: true,
+          townStyleId: theme.townStyleId,
+        });
+      }
+      return reply.code(400).send({ error: theme.unlockConditionZh });
+    }
+
+    profile.equippedThemeId = theme.id;
+    if (isTownThemeId(theme.id)) {
+      profile.townStyle = theme.id;
+    }
+    store.saveProfile(profile);
+    return { ok: true, profile };
+  }
+);
 
 app.post<{ Body: { profileId: string; frameId: string } }>(
   '/api/cosmetics/buy-frame',
@@ -1508,6 +1590,7 @@ app.post<{ Params: { id: string }; Body: { styleId: TownStyleId } }>(
       return reply.code(400).send({ error: `需先花费 ₽${styleDef.price.toLocaleString()} 解锁「${styleDef.nameZh}」` });
     }
     profile.townStyle = styleDef.id;
+    profile.equippedThemeId = styleDef.id;
     store.saveProfile(profile);
     return { ok: true, profile };
   }
@@ -1530,6 +1613,8 @@ app.post<{ Params: { id: string }; Body: { styleId: TownStyleId } }>(
     }
     profile.unlockedTownStyles = Array.from(unlocked);
     profile.townStyle = styleDef.id;
+    profile.equippedThemeId = styleDef.id;
+    syncProfileLooksAndThemes(profile, { lineageResolver: getSpeciesLineageIds });
     store.saveProfile(profile);
     return { ok: true, profile };
   }
@@ -4684,6 +4769,8 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     wildCaptureBonusMult:
       Math.round(getWildCaptureBonusMult(profile.hubUpgrades) * (card.wildCatchRateMult ?? 1.0) * 1000) / 1000,
     equippedCardId: card.id,
+    equippedLookId: profile.equippedLookId ?? null,
+    trainerSprite: resolveEquippedTrainerSprite(profile, card.id, getSpeciesLineageIds),
     equippedTitleId: profile.equippedTitleId ?? null,
     equippedFrameId: profile.equippedFrameId ?? 'classic_mint',
     equippedBadgeIds: Array.isArray(profile.equippedBadgeIds) ? profile.equippedBadgeIds.slice(0, 3) : [],
@@ -7224,6 +7311,7 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
         run.softLevelCap = getSoftLevelCap(run.levelCap, run.levelOffset);
       }
       pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'ANY_BATTLE_END', run, questCtx));
+      syncProfileLooksAndThemes(profile, { lineageResolver: getSpeciesLineageIds });
     }
 
     const effectiveMoneyDelta = outcome === 'LOOT' && !claimedItemId ? 0 : moneyDelta;
@@ -8208,6 +8296,19 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
         run.softLevelCap = getSoftLevelCap(run.levelCap, run.levelOffset);
       }
       pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'ANY_BATTLE_END', run, questCtx));
+      if (effectiveOutcome === 'WIN') {
+        let defeatedSpriteKey: string | null = null;
+        if (node.roomType === 'BOSS') {
+          const bossTid = run.bossTrainerIds?.[run.stage];
+          if (bossTid) defeatedSpriteKey = resolveLocalTrainerSpriteKey(bossTid);
+        } else if (node.roomType === 'TEAM_HIDEOUT' && run.teamBossTrainerId) {
+          defeatedSpriteKey = resolveLocalTrainerSpriteKey(run.teamBossTrainerId);
+        }
+        syncProfileLooksAndThemes(profile, {
+          newlyDefeatedSprite: defeatedSpriteKey,
+          lineageResolver: getSpeciesLineageIds,
+        });
+      }
     }
 
     // Strict MAP_SPECIFIC_EVENT gating: only fire when the player ACTUALLY completed the special room's objective!

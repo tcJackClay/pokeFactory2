@@ -52,7 +52,7 @@ export function EmbarkRevealOverlay({ run, cardNameZh, onDone }: EmbarkRevealOve
       value: `${DIFFICULTY_ZH[run.difficulty] ?? run.difficulty} · ${format}`,
       detail: cardNameZh ? `角色卡 · ${cardNameZh}` : '标准规则',
       accent: '#f59e0b',
-      avatar: undefined,
+      avatar: run.trainerSprite,
     },
   ];
 
