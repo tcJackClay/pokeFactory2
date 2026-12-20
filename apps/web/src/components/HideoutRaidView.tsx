@@ -21,6 +21,8 @@ import type { FallenMonRecord, HideoutRaidData, RunBag, RunState } from '@rogue/
 import { CheckCircle2, Gift, Lock, Skull } from 'lucide-react';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
 import { ItemSprite } from './ItemSprite';
+import { PrepTriggerButton } from './PrepTriggerButton';
+import { RunCharmsCursesTrigger } from './RunCharmsCursesTrigger';
 import {
   TACTICAL_INFO_BODY_CLASS,
   TacticalActionConsole,
@@ -54,10 +56,8 @@ interface HideoutRaidViewProps {
   onFinishBoss: (result: BattleFinishPayload) => Promise<boolean>;
   onFallenMons?: (fallen: FallenMonRecord[]) => void;
   onOpenPrep: () => void;
-  readyEvoCount?: number;
   prepBadgeCount?: number;
   busySync?: boolean;
-  onOpenEvoModal?: () => void;
   playerHabitPrior?: import('@rogue/shared').AiPlayerModelSnapshot;
 }
 
@@ -69,10 +69,8 @@ export function HideoutRaidView({
   onFinishBoss,
   onFallenMons,
   onOpenPrep,
-  readyEvoCount = 0,
   prepBadgeCount = 0,
   busySync = false,
-  onOpenEvoModal,
   playerHabitPrior,
 }: HideoutRaidViewProps) {
   const savedProg = run.routeProgressByNode?.[nodeId];
@@ -135,7 +133,7 @@ export function HideoutRaidView({
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
-          enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
+          enemyGimmicksEnabled: false,
           gimmickCharges: run.gimmickCharges,
           cardExpMult: run.cardExpMult,
           trainerBountyMult: run.cardBountyMult,
@@ -249,27 +247,16 @@ export function HideoutRaidView({
               </span>
             </span>
             <div className="flex shrink-0 items-center gap-1">
-              {readyEvoCount > 0 && onOpenEvoModal && (
-                <button
-                  type="button"
-                  onClick={onOpenEvoModal}
-                  className="rounded-md border border-amber-400/50 bg-slate-950/80 px-2 py-0.5 text-[10.5px] font-bold text-amber-200 shadow active:scale-95"
-                >
-                  进化 {readyEvoCount}
-                </button>
-              )}
-              <button
-                type="button"
+              <RunCharmsCursesTrigger
+                activeCharms={run.activeCharms}
+                activeCurses={run.activeCurses}
+                variant="overlay"
+              />
+              <PrepTriggerButton
+                variant="overlay"
+                badgeCount={prepBadgeCount}
                 onClick={onOpenPrep}
-                className="inline-flex items-center gap-1 rounded-md border border-emerald-400/50 bg-slate-950/80 px-2 py-0.5 text-[10.5px] font-bold text-emerald-300 shadow active:scale-95"
-              >
-                <span>整备</span>
-                {prepBadgeCount > 0 && (
-                  <span className="font-pixel-num inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-amber-400 px-1 text-[9px] font-black leading-none text-slate-950">
-                    {prepBadgeCount}
-                  </span>
-                )}
-              </button>
+              />
             </div>
           </div>
 

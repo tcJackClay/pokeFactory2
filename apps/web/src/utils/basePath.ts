@@ -12,6 +12,10 @@ function isLocalEngineEnabled(): boolean {
   return true;
 }
 
+if (isLocalEngineEnabled()) {
+  actions.setLocalMode(true);
+}
+
 function stripAppBase(pathname: string): string {
   if (APP_BASE && pathname.startsWith(`${APP_BASE}/`)) {
     return pathname.slice(APP_BASE.length);
@@ -108,6 +112,9 @@ export function baseRequest(input: string | URL, init?: RequestInit): Promise<Re
 }
 
 function routeRequest(input: string | URL, init: RequestInit | undefined, defer: boolean, checkApplied?: CheckApplied) {
+  if (isLocalEngineEnabled()) {
+    return baseRequest(input, init);
+  }
   if (init?.method?.toUpperCase() === 'POST') {
     const path = typeof input === 'string' ? input :
       input.origin === window.location.origin ? input.pathname : '';

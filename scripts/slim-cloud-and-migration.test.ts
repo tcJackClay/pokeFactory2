@@ -33,21 +33,35 @@ describe('Ultra-Slim Cloud Server & Local-First Migration', () => {
     }
   });
 
-  test('Slim server exposes health(mode=slim-cloud), legacy-cloud/pull, leaderboard, HoF, transfer relay, and bounded AI telemetry', async () => {
+  test('Slim server exposes health(mode=slim-cloud), disables legacy-cloud/pull, and serves leaderboard, HoF, transfer relay, and bounded AI telemetry', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rogue-slim-cloud-'));
     const dbFile = path.join(tmpDir, 'rogue.sqlite');
     const store = new SlimCloudStore(dbFile);
     const app = await createSlimCloudServer(store, true);
 
     try {
+      // 0. Fresh slim SQLite schema only creates the 4 cross-user tables (no legacy cloud save tables)
+      const inspectDb = new DatabaseSync(dbFile, { readOnly: true });
+      const tableNames = inspectDb
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+        .all()
+        .map((r) => String(r.name));
+      inspectDb.close();
+      assert.deepEqual(tableNames, [
+        'hall_of_fame_champions',
+        'leaderboard',
+        'transfer_codes',
+        'victory_lap_rankings',
+      ]);
+
       // 1. Health
       const health = await app.inject({ method: 'GET', url: '/api/health' });
       assert.equal(health.statusCode, 200);
       assert.equal(health.json().mode, 'slim-cloud');
 
-      // 2. Seed a legacy cloud save + active run + token directly in SQLite (simulating existing 364 cloud saves)
+      // 2. Legacy cloud pull endpoint is permanently removed (404) so stale cloud snapshots can never roll back local saves
       const seedLocal = new LocalProfileStore();
-      const legacyProfile = seedLocal.createGuest('云端老玩家');
+      const legacyProfile = seedLocal.createGuest('纯本地老玩家');
       legacyProfile.money = 8888;
       legacyProfile.buildingSupplies = 42;
       const legacyToken = 'a'.repeat(48);
@@ -57,63 +71,28 @@ describe('Ultra-Slim Cloud Server & Local-First Migration', () => {
         seed: 'ROGUE-LEGACY',
         stage: 3,
         badges: 3,
-        status: 'ACTIVE',
-        difficulty: 'AVERAGE',
-        battleFormat: 'SINGLES',
+        status: 'ACTIVE' as const,
+        difficulty: 'AVERAGE' as const,
+        battleFormat: 'SINGLES' as const,
         nodes: [],
         completedNodeIds: [],
         party: [createRogueMon({ speciesId: 'mudkip', level: 28 })],
       };
 
-      const rawDb = new DatabaseSync(dbFile);
-      rawDb
-        .prepare('INSERT INTO profiles (id, payload, updated_at) VALUES (?, ?, ?)')
-        .run(legacyProfile.id, JSON.stringify(legacyProfile), legacyProfile.updatedAt);
-      rawDb
-        .prepare('INSERT INTO profile_tokens (profile_id, token) VALUES (?, ?)')
-        .run(legacyProfile.id, legacyToken);
-      rawDb
-        .prepare('INSERT INTO runs (profile_id, payload, updated_at) VALUES (?, ?, ?)')
-        .run(legacyProfile.id, JSON.stringify(legacyRun), legacyProfile.updatedAt);
-      rawDb.close();
-
-      // Wrong token -> 401
-      const badPull = await app.inject({
-        method: 'GET',
-        url: `/api/legacy-cloud/pull/${legacyProfile.id}`,
-        headers: { 'x-profile-token': 'b'.repeat(48) },
-      });
-      assert.equal(badPull.statusCode, 401);
-
-      // Missing profile -> 404
-      const missingPull = await app.inject({
-        method: 'GET',
-        url: '/api/legacy-cloud/pull/guest_000000000000',
-        headers: { 'x-profile-token': legacyToken },
-      });
-      assert.equal(missingPull.statusCode, 404);
-
-      // Valid token -> pulls full profile + activeRun cleanly!
-      const okPull = await app.inject({
+      const legacyPullRes = await app.inject({
         method: 'GET',
         url: `/api/legacy-cloud/pull/${legacyProfile.id}`,
         headers: { 'x-profile-token': legacyToken },
       });
-      assert.equal(okPull.statusCode, 200);
-      const pulled = okPull.json();
-      assert.equal(pulled.ok, true);
-      assert.equal(pulled.profile.nickname, '云端老玩家');
-      assert.equal(pulled.profile.money, 8888);
-      assert.equal(pulled.activeRun.id, 'run_aabbccddeeff');
-      assert.equal(pulled.activeRun.stage, 3);
+      assert.equal(legacyPullRes.statusCode, 404, 'Legacy cloud pull route must be removed');
 
-      // Import pulled cloud save into fresh local browser engine -> works 100% locally offline!
+      // Local browser engine imports profile + run directly and serves plain local POSTs without ActionClient headers
       const browserStore = new LocalProfileStore();
-      const sanitized = sanitizeImportedProfile(pulled.profile, {
+      const sanitized = sanitizeImportedProfile(legacyProfile, {
         signed: true,
-        safeProfileId: pulled.profile.id,
+        safeProfileId: legacyProfile.id,
       });
-      browserStore.importCloudSave(sanitized, pulled.activeRun, legacyToken);
+      browserStore.importCloudSave(sanitized, legacyRun as never, legacyToken);
       const browserEngine = await createLocalGameEngine(browserStore, { localMode: true });
       const localProfileRes = await browserEngine.inject({
         method: 'GET',
@@ -130,6 +109,17 @@ describe('Ultra-Slim Cloud Server & Local-First Migration', () => {
       assert.equal(localRunRes.statusCode, 200);
       assert.equal(localRunRes.json().run.id, 'run_aabbccddeeff');
 
+      // Pure-local mode accepts plain POST protected actions directly (no X-Action-Id / no ACTION_UPDATE_REQUIRED)
+      const plainAbandon = await browserEngine.inject({
+        method: 'POST',
+        url: `/api/runs/${legacyProfile.id}/abandon`,
+        headers: { 'x-profile-token': legacyToken },
+        payload: {},
+      });
+      assert.equal(plainAbandon.statusCode, 200);
+      assert.equal(plainAbandon.json().ok, true);
+      assert.equal(browserStore.getActiveRun(legacyProfile.id), null);
+
       // 3. Leaderboard submit + query + nickname sync + EASY rejection
       const easyReject = await app.inject({
         method: 'POST',
@@ -137,7 +127,7 @@ describe('Ultra-Slim Cloud Server & Local-First Migration', () => {
         payload: {
           entry: {
             profileId: legacyProfile.id,
-            nickname: '云端老玩家',
+            nickname: '纯本地老玩家',
             difficulty: 'EASY',
             campaignId: 'standard',
             score: 10000,
@@ -153,7 +143,7 @@ describe('Ultra-Slim Cloud Server & Local-First Migration', () => {
         payload: {
           entry: {
             profileId: legacyProfile.id,
-            nickname: '云端老玩家',
+            nickname: '纯本地老玩家',
             difficulty: 'BRUTAL',
             campaignId: 'standard',
             battleFormat: 'SINGLES',

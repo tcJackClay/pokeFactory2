@@ -183,16 +183,44 @@ export class ActionClient {
   private probeSerial = 0;
   private checking = false;
   private review = false;
+  private localMode = false;
   private noticeTimer?: ReturnType<typeof setTimeout>;
 
   constructor(private readonly storage = () => window.localStorage, private readonly timeout = REQUEST_TIMEOUT) {}
+
+  private clearAllMarkers(owner?: string) {
+    try {
+      const storage = this.storage();
+      const prefix = owner ? this.prefix(owner) : MARKER_PREFIX;
+      const keys: string[] = [];
+      for (let i = 0; i < storage.length; i++) {
+        const key = storage.key(i);
+        if (key?.startsWith(prefix)) keys.push(key);
+      }
+      for (const key of keys) storage.removeItem(key);
+    } catch {
+      // ignore unavailable storage
+    }
+  }
+
+  setLocalMode(enabled: boolean) {
+    this.localMode = enabled;
+    if (enabled) {
+      this.capability = 'new';
+      this.review = false;
+      this.checking = false;
+      this.reviewMessage = undefined;
+      this.clearAllMarkers();
+      this.update();
+    }
+  }
 
   subscribe = (notify: () => void) => {
     this.listeners.add(notify);
     return () => { this.listeners.delete(notify); };
   };
   snapshot = () => this.status;
-  hasReview = () => this.review;
+  hasReview = () => !this.localMode && this.review;
 
   private show(state: State, message = '') {
     clearTimeout(this.noticeTimer);
@@ -264,6 +292,13 @@ export class ActionClient {
     this.clear();
     this.binding = binding;
     this.revision = validRevision(revision) ? revision : undefined;
+    if (this.localMode) {
+      this.capability = 'new';
+      this.review = false;
+      this.clearAllMarkers(binding.id);
+      this.update();
+      return;
+    }
     try {
       const entries = this.markers(binding.id);
       if (replaced) {
@@ -285,6 +320,10 @@ export class ActionClient {
   // A pending destructive review must not follow a page, archive or revision change.
   reviewGuard() {
     const { binding, revision, generation, pageGeneration, evolutionSerial } = this;
+    if (this.localMode) {
+      return () => !!binding && binding === this.binding && binding.valid() &&
+        generation === this.generation && pageGeneration === this.pageGeneration;
+    }
     return () => !!binding && binding === this.binding && binding.valid() &&
       generation === this.generation && pageGeneration === this.pageGeneration &&
       revision === this.revision && validRevision(revision) &&
@@ -293,6 +332,7 @@ export class ActionClient {
   }
 
   storageChanged(key: string | null) {
+    if (this.localMode) return;
     if (!this.binding || !key?.startsWith(this.prefix(this.binding.id))) return;
     // Another tab may have checked an old write or replaced this archive.
     // Never cancel its request, and never accept its state without reading it.
@@ -313,8 +353,13 @@ export class ActionClient {
       }
     } catch { /* A transient failure must not be cached as an old service. */ }
     if (serial === this.probeSerial) {
-      this.capability = !health ? 'offline' : health.actionProtocol === ACTION_PROTOCOL ? 'new' : 'upgrade';
-      if (this.binding && this.capability === 'new' && !this.revision) this.review = true;
+      if (this.localMode) {
+        this.capability = 'new';
+        this.review = false;
+      } else {
+        this.capability = !health ? 'offline' : health.actionProtocol === ACTION_PROTOCOL ? 'new' : 'upgrade';
+        if (this.binding && this.capability === 'new' && !this.revision) this.review = true;
+      }
       this.update();
     }
     return health;
@@ -394,6 +439,11 @@ export class ActionClient {
   current(owner: string, run: RunState | null, response: unknown, profileReply?: unknown) {
     if (owner !== this.binding?.id || !this.binding.valid()) throw new Error(progressUi.invalid);
     const version = checkpointStamp(response)?.revision;
+    if (this.localMode) {
+      if (validRevision(version)) this.revision = version;
+      this.runId = run?.id ?? null;
+      return;
+    }
     const base = profileReply ? checkpointStamp(profileReply)?.revision : this.revision;
     if ((base || version) && (!validRevision(version) || base !== version)) {
       this.review = true;
@@ -421,6 +471,7 @@ export class ActionClient {
   // After header validation B02 still validates room-specific details. Only
   // release the exact matching ticket when that synchronous validation passes.
   acceptCheckpoint(value: unknown) {
+    if (this.localMode) return;
     const key = checkpointStamp(value)?.key;
     if (!key) return;
     const ticket = this.active;
@@ -428,6 +479,7 @@ export class ActionClient {
   }
 
   requireReview() {
+    if (this.localMode) return false;
     if (this.active?.next) this.unknown(this.active);
     return this.review;
   }
@@ -567,6 +619,7 @@ export class ActionClient {
   }
 
   async recover(request: Transport) {
+    if (this.localMode) return;
     const binding = this.binding;
     if (!this.review || !binding?.valid() || this.active || this.checking || this.evolving || this.capability !== 'new') return;
     if (binding.canRecover?.() === false) return;

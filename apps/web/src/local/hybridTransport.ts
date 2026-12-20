@@ -3,15 +3,18 @@ import type { PlayerProfile, RunState } from '@rogue/shared';
 import {
   createCloudSyncBridge,
   fetchCloudVictoryLapPool,
-  pullLegacyCloudSave,
   type RawFetchFn,
 } from './cloudSync';
-import { createBrowserIndexedDbPersistence, type BrowserPersistenceHandle } from './indexedDbStorage';
+import {
+  createBrowserLocalStoragePersistence,
+  type BrowserPersistenceHandle,
+} from './localStoragePersistence';
 
 interface EngineRuntime {
   app: LocalApp;
   store: LocalProfileStore;
   persistence: BrowserPersistenceHandle;
+  syncFromStorageIfNewer: () => void;
   setAiConfig: (raw: unknown) => void;
   sanitizeImportedProfile: (
     incoming: Partial<PlayerProfile>,
@@ -40,18 +43,25 @@ async function ensureRuntime(rawFetch: RawFetchFn): Promise<EngineRuntime> {
     runtimePromise = (async () => {
       const [engineMod, persistenceHandle] = await Promise.all([
         import('@rogue/game-engine'),
-        createBrowserIndexedDbPersistence(),
+        createBrowserLocalStoragePersistence(),
       ]);
       const cloudBridge = createCloudSyncBridge(rawFetch);
       const store = new engineMod.LocalProfileStore(persistenceHandle.persistence, cloudBridge);
       persistenceHandle.onExternalUpdate((freshSnapshot) => {
         store.replaceFromSnapshot(freshSnapshot);
       });
+      const syncFromStorageIfNewer = () => {
+        const freshSnapshot = persistenceHandle.syncIfNewer();
+        if (freshSnapshot) {
+          store.replaceFromSnapshot(freshSnapshot);
+        }
+      };
       const app = await engineMod.createLocalGameEngine(store, { localMode: true });
       return {
         app,
         store,
         persistence: persistenceHandle,
+        syncFromStorageIfNewer,
         setAiConfig: (raw: unknown) => {
           engineMod.setLocalAiRemoteConfig(raw);
         },
@@ -77,19 +87,6 @@ function getHeader(init: RequestInit | undefined, name: string): string | undefi
     if (k.toLowerCase() === target) return v;
   }
   return undefined;
-}
-
-function parseBodyJson(init?: RequestInit): Record<string, unknown> {
-  if (!init?.body) return {};
-  if (typeof init.body === 'string') {
-    try {
-      const parsed = JSON.parse(init.body) as unknown;
-      return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
-    } catch {
-      return {};
-    }
-  }
-  return {};
 }
 
 async function tryCloudWithLocalFallback(
@@ -131,11 +128,11 @@ async function tryCloudWithLocalFallback(
 }
 
 /**
- * Single hybrid transport entry point wired into basePath.ts:
- * - Routes ~94 single-player gameplay/hub/save endpoints to the local browser engine (IndexedDB)
- * - Routes ~14 cross-user endpoints (leaderboard, Hall of Fame, 10-min transfer relay, AI hot config)
+ * Pure-local single-player engine with optional cloud cross-user features:
+ * - Routes all single-player gameplay/hub/save endpoints to the local browser engine (synchronous localStorage)
+ * - Syncs monotonic localStorage sequence before every request so stale background tabs can never overwrite newer tabs
+ * - Routes cross-user endpoints (leaderboard, Hall of Fame, 10-min transfer relay, AI hot config)
  *   to the ultra-slim server with graceful offline fallback
- * - Transparently auto-migrates existing cloud saves from /api/legacy-cloud/pull/:id on first boot
  */
 export async function dispatchHybridApiRequest(
   apiPath: string,
@@ -147,6 +144,7 @@ export async function dispatchHybridApiRequest(
   const pathname = qIdx >= 0 ? apiPath.slice(0, qIdx) : apiPath;
 
   const runtime = await ensureRuntime(rawFetch);
+  runtime.syncFromStorageIfNewer();
 
   // Trigger a single background AI hot-config sync after boot
   if (!aiConfigFetchedOnce && pathname !== '/api/ai-config') {
@@ -179,7 +177,7 @@ export async function dispatchHybridApiRequest(
     return tryCloudWithLocalFallback(rawFetch, runtime, apiPath, init);
   }
 
-  // 3. Cross-device transfer code: upload local IndexedDB save snapshot to slim 10-min relay
+  // 3. Cross-device transfer code: upload local save snapshot to slim 10-min relay
   const transferCreateMatch =
     method === 'POST' ? pathname.match(/^\/api\/profile\/([^/]+)\/transfer-code$/) : null;
   if (transferCreateMatch) {
@@ -214,7 +212,7 @@ export async function dispatchHybridApiRequest(
     }
   }
 
-  // 5. Cross-device transfer redeem: fetch from slim relay -> import into local IndexedDB!
+  // 5. Cross-device transfer redeem: fetch from slim relay -> import into local storage!
   if (method === 'POST' && pathname === '/api/profile/transfer-redeem') {
     let cloudRes: Response;
     try {
@@ -234,6 +232,7 @@ export async function dispatchHybridApiRequest(
     if (!payload?.profile || typeof payload.profile.id !== 'string') {
       return Response.json({ error: '引继数据格式无效' }, { status: 502 });
     }
+    runtime.syncFromStorageIfNewer();
     const sanitized = runtime.sanitizeImportedProfile(payload.profile, {
       signed: true,
       safeProfileId: payload.profile.id,
@@ -241,7 +240,6 @@ export async function dispatchHybridApiRequest(
     const activeRun =
       payload.activeRun && typeof payload.activeRun === 'object' ? payload.activeRun : null;
     const imported = runtime.store.importCloudSave(sanitized, activeRun, payload.authToken);
-    await runtime.persistence.flush();
     return Response.json(
       {
         ok: true,
@@ -256,43 +254,7 @@ export async function dispatchHybridApiRequest(
     );
   }
 
-  // 6. Returning player seamless cloud-to-IndexedDB auto-migration on GET /api/profile/:id
-  const profileGetMatch = method === 'GET' ? pathname.match(/^\/api\/profile\/([^/]+)$/) : null;
-  if (profileGetMatch) {
-    const profileId = decodeURIComponent(profileGetMatch[1]);
-    if (!runtime.store.hasProfile(profileId)) {
-      const token = getHeader(init, 'X-Profile-Token');
-      const pulled = await pullLegacyCloudSave(rawFetch, profileId, token);
-      if (pulled.status === 'ok') {
-        const effectiveToken = pulled.authToken || token;
-        const imported = runtime.store.importCloudSave(pulled.profile, pulled.activeRun, effectiveToken);
-        if (pulled.activeRun?.status === 'ACTIVE' && pulled.activeRun.victoryLap?.active) {
-          await syncVictoryLapPoolFromCloud(rawFetch, runtime);
-          if (!pulled.activeRun.victoryLap.currentOpponent) {
-            runtime.healStuckVictoryLapOpponent(runtime.store, imported.profile.id);
-          }
-        }
-        await runtime.persistence.flush();
-        return Response.json(
-          {
-            profile: imported.profile,
-            ...(pulled.authToken ? { authToken: imported.token } : {}),
-          },
-          {
-            status: 200,
-            headers: { 'X-Action-Revision': imported.revision },
-          }
-        );
-      } else if (pulled.status === 'unauthorized') {
-        return Response.json({ error: '身份凭证无效，请刷新页面或重新导入存档' }, { status: 401 });
-      } else if (pulled.status === 'offline') {
-        return Response.json({ error: '正在从云端迁移旧存档，请检查网络后重试' }, { status: 503 });
-      }
-      // 'missing' falls through cleanly to local engine 404 (opens ProfileSession recovery dialog safely)
-    }
-  }
-
-  // 7. Refresh online Hall of Fame pool before Victory Lap start/report & auto-heal any stuck Victory Lap on load
+  // 6. Refresh online Hall of Fame pool before Victory Lap start/report & auto-heal any stuck Victory Lap on load
   const currentRunMatch = method === 'GET' ? pathname.match(/^\/api\/runs\/current\/([^/]+)$/) : null;
   if (currentRunMatch) {
     const profileId = decodeURIComponent(currentRunMatch[1]);
@@ -302,10 +264,10 @@ export async function dispatchHybridApiRequest(
       const emptyPool = runtime.store.getActiveHallOfFameChampions().length === 0;
       if (needsHeal || emptyPool) {
         await syncVictoryLapPoolFromCloud(rawFetch, runtime);
+        runtime.syncFromStorageIfNewer();
         if (needsHeal) {
           runtime.healStuckVictoryLapOpponent(runtime.store, profileId);
         }
-        await runtime.persistence.flush();
       }
     }
   }
@@ -315,14 +277,11 @@ export async function dispatchHybridApiRequest(
     /^\/api\/runs\/[^/]+\/(?:once\/)?victory-lap(?:\/report)?$/.test(pathname)
   ) {
     await syncVictoryLapPoolFromCloud(rawFetch, runtime);
+    runtime.syncFromStorageIfNewer();
   }
 
-  // 8. Default: all ~94 single-player gameplay/hub/run/action endpoints execute locally in <2ms!
-  const res = await runtime.app.handleFetch(apiPath, init);
-  if (method === 'POST') {
-    await runtime.persistence.flush();
-  }
-  return res;
+  // 7. Default: all single-player gameplay/hub/run endpoints execute locally synchronously in <2ms!
+  return runtime.app.handleFetch(apiPath, init);
 }
 
 export async function flushLocalGameEngine(): Promise<void> {

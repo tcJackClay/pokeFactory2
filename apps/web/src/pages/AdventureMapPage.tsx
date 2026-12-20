@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   canReachKantoOriginSpecies,
   getDexMoveLearnPreview,
@@ -13,10 +13,8 @@ import {
   CAMPAIGNS_CATALOG,
   countClearedOrthodoxGenerations,
   explainPostRunHubRewards,
-  FORM_CHANGE_ITEMS_CATALOG,
   FRONTIER_PEDESTALS_CATALOG,
   GENERATIONS_CATALOG,
-  GMAX_CAPABLE_SPECIES,
   getCampaignById,
   getCharacterCardById,
   getTrainerLookById,
@@ -65,7 +63,6 @@ import type {
 import {
   AlertTriangle,
   ArrowLeftRight,
-  BookOpen,
   Check,
   ChevronRight,
   Coins,
@@ -76,11 +73,8 @@ import {
   IdCard,
   Lock,
   Pencil,
-  PhoneCall,
   Play,
-  Repeat2,
   Shield,
-  ShoppingBag,
   SlidersHorizontal,
   Sparkles,
   Swords,
@@ -94,14 +88,18 @@ import { uiPrefs } from '../utils/uiPrefs';
 import { EmbarkRevealOverlay } from '../components/EmbarkRevealOverlay';
 import { AdventureRecovery, AdventureRecoveryPanel, lazyAdventure as lazy } from '../components/AdventureRecovery';
 import type { BattleFinishPayload } from '../components/BattleArena';
-import { GimmickIcon, ItemUsageIcon } from '../components/BattleIcons';
+import { GimmickIcon } from '../components/BattleIcons';
 import { resolveBattleBiome } from '../components/battleStageThemes';
 import { ItemSprite } from '../components/ItemSprite';
+import { RunCharmsCursesTrigger } from '../components/RunCharmsCursesTrigger';
+import { RunHudHeader } from '../components/RunHudHeader';
+import { ReststopShopView, type ShopBuyOptions } from '../components/ReststopShopView';
 import type { CultivationTab } from '../components/PartnerCultivationSheet';
-import type { PartyReadyEvoEntry } from '../components/PartyEvolutionModal';
 import { PartyMonCard } from '../components/PartyMonCard';
 import type { PrepTab } from '../components/PartyPrepDrawer';
 import { PokemonSprite } from '../components/PokemonSprite';
+import { PrepTriggerButton } from '../components/PrepTriggerButton';
+import type { PartyReadyEvoEntry } from '../utils/partyEvolution';
 import { FramedTrainerAvatar } from '../components/FramedTrainerAvatar';
 import { ShinyIcon } from '../components/ShinyIcon';
 import { TrainerAvatar } from '../components/TrainerAvatar';
@@ -143,14 +141,8 @@ const InitialStarterModal = lazy(() =>
 const PartnerCultivationSheet = lazy(() =>
   import('../components/PartnerCultivationSheet').then((m) => ({ default: m.PartnerCultivationSheet }))
 );
-const PartyEvolutionModal = lazy(() =>
-  import('../components/PartyEvolutionModal').then((m) => ({ default: m.PartyEvolutionModal }))
-);
 const PartyPrepDrawer = lazy(() =>
   import('../components/PartyPrepDrawer').then((m) => ({ default: m.PartyPrepDrawer }))
-);
-const ReststopServicesModal = lazy(() =>
-  import('../components/ReststopServicesModal').then((m) => ({ default: m.ReststopServicesModal }))
 );
 const RouteExploreView = lazy(() =>
   import('../components/RouteExploreView').then((m) => ({ default: m.RouteExploreView }))
@@ -159,21 +151,14 @@ const VictoryLapArena = lazy(() =>
   import('../components/VictoryLapArena').then((m) => ({ default: m.VictoryLapArena }))
 );
 
-const RESTSTOP_LABELS: Record<string, string> = {
-  SHOP: '补给商店',
-  BATTLE: '招式武装站',
-  DAYCARE: '培育屋特训',
-  FULL: '综合大休整',
-};
-
 const SUBTYPE_LABELS_ZH: Record<string, string> = {
   CALM: '轻松',
   AVERAGE: '标准',
   TOUGH: '险峻',
-  SHOP: '补给店',
-  BATTLE: '招式站',
+  SHOP: '商店',
+  BATTLE: '训练屋',
   DAYCARE: '培育屋',
-  FULL: '大休整',
+  FULL: '综合休整站',
   RIVAL: '劲敌',
   CHAMPION: '冠军战',
 };
@@ -267,9 +252,9 @@ function AdventureScreen({
   const [safariZoneTab, setSafariZoneTab] = useState<'regular' | 'legends'>('regular');
   const [firstAdoptOpen, setFirstAdoptOpen] = useState(false);
   const [embarkStep, setEmbarkStep] = useState<'pick_random' | null>(null);
-  const [reststopServicesOpen, setReststopServicesOpen] = useState(false);
   const [reststopRandomanOpen, setReststopRandomanOpen] = useState(false);
   const [reststopRandomanBusy, setReststopRandomanBusy] = useState(false);
+  const [reststopRivalBattle, setReststopRivalBattle] = useState(false);
   const [encounterConfirmed, setEncounterConfirmed] = useState(false);
   const [battleSimWager, setBattleSimWager] = useState<'money' | 'held_item' | 'iv_boost'>('held_item');
   const [battleSimTargetMonUid, setBattleSimTargetMonUid] = useState<string>('');
@@ -281,6 +266,7 @@ function AdventureScreen({
   const [shrineDropOpen, setShrineDropOpen] = useState(false);
   const [gameshowSession, setGameshowSession] = useState<GameshowSessionView | null>(null);
   const [gameshowSubmitting, setGameshowSubmitting] = useState(false);
+  const [gameshowSelectedOptId, setGameshowSelectedOptId] = useState<string | null>(null);
   const [busyNodeAction, setBusyNodeAction] = useState(false);
   const [fallenNotice, setFallenNotice] = useState<FallenMonRecord[]>([]);
 
@@ -307,6 +293,7 @@ function AdventureScreen({
     battleAudio.stopCry();
     setCryPlayNotice(null);
     setCryPlaying(false);
+    setReststopRivalBattle(false);
     if (run && activeNodeData?.node.roomType === 'BATTLE_SIM') {
       const locked = run.battleSimStateByNode?.[activeNodeData.node.id];
       if (locked?.lockedWager) {
@@ -390,7 +377,6 @@ function AdventureScreen({
   useEffect(() => {
     setDaycareTargetUid('');
   }, [run?.id, activeNodeData?.node.id]);
-  const [evoModalOpen, setEvoModalOpen] = useState(false);
   const [syncNotice, setSyncNotice] = useState<{
     text: string;
     evoCta?: boolean;
@@ -423,40 +409,47 @@ function AdventureScreen({
   const laggingBossCount = run
     ? run.party.filter((m) => m.currentHp > 0 && m.level < run.levelCap).length
     : 0;
-  const [evoHelpers, setEvoHelpers] = useState<{
-    getPartyReadyEvoEntries: (r: RunState, includeSuppressed?: boolean) => PartyReadyEvoEntry[];
-    getMonPendingEvoIds: (mon: RogueMonInstance) => string[];
-  } | null>(null);
-
+  const isBossPrepActive = Boolean(
+    activeNodeData?.encounter && activeNodeData.node.roomType === 'BOSS' && !encounterConfirmed
+  );
+  const [readyEvoFn, setReadyEvoFn] = useState<
+    ((r: RunState, includeSuppressed?: boolean) => PartyReadyEvoEntry[]) | null
+  >(null);
   useEffect(() => {
-    if (!run || evoHelpers) return;
+    if (!run || readyEvoFn) return;
     let cancelled = false;
-    Promise.all([
-      import('../components/PartyEvolutionModal'),
-      import('@rogue/battle-adapter/battle'),
-    ])
-      .then(([evoMod, battleMod]) => {
-        if (!cancelled) {
-          setEvoHelpers({
-            getPartyReadyEvoEntries: evoMod.getPartyReadyEvoEntries,
-            getMonPendingEvoIds: battleMod.getMonPendingEvoIds,
-          });
-        }
+    import('../utils/partyEvolution')
+      .then((mod) => {
+        if (!cancelled) setReadyEvoFn(() => mod.getPartyReadyEvoEntries);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [run, evoHelpers]);
-
-  const readyEvoCount = useMemo(
-    () => (run && evoHelpers ? evoHelpers.getPartyReadyEvoEntries(run, false).length : 0),
-    [run, evoHelpers]
+  }, [run, readyEvoFn]);
+  const readyEvoEntries = useMemo(
+    () => (run && readyEvoFn ? readyEvoFn(run, false) : []),
+    [run, readyEvoFn]
   );
+  const readyEvoUids = useMemo(() => readyEvoEntries.map((e) => e.mon.uid), [readyEvoEntries]);
+  const todoMonUids = useMemo(() => {
+    if (!run) return [];
+    const syncTarget = isBossPrepActive ? run.levelCap : progressSyncTarget;
+    return run.party
+      .filter(
+        (m) =>
+          readyEvoUids.includes(m.uid) ||
+          (m.pendingLearnMoves?.length ?? 0) > 0 ||
+          (m.currentHp > 0 && m.level < syncTarget)
+      )
+      .map((m) => m.uid);
+  }, [run, isBossPrepActive, progressSyncTarget, readyEvoUids]);
+  const readyEvoCount = readyEvoEntries.length;
   const pendingMoveCount = run
     ? run.party.reduce((sum, m) => sum + (m.pendingLearnMoves?.length ?? 0), 0)
     : 0;
-  const prepBadgeCount = laggingProgressCount + pendingMoveCount;
+  const prepBadgeCount =
+    (isBossPrepActive ? laggingBossCount : laggingProgressCount) + readyEvoCount + pendingMoveCount;
 
   const renderSyncNoticeAction = () => {
     if (!syncNotice || (!syncNotice.evoCta && !syncNotice.movesMonUid)) return undefined;
@@ -467,7 +460,7 @@ function AdventureScreen({
             type="button"
             onClick={() => {
               setSyncNotice(null);
-              setEvoModalOpen(true);
+              openPrep(readyEvoUids[0], 'stats');
             }}
             className="wf-btn wf-btn-gold h-7 !rounded-lg px-2 text-[10px]"
           >
@@ -607,7 +600,6 @@ function AdventureScreen({
     setSyncNotice(null);
     setBusyNodeAction(false);
     setConfirmAbandon(false);
-    setEvoModalOpen(false);
     setLoading(false);
     enteringNodeRef.current = false;
     savingRef.current = false;
@@ -1058,8 +1050,18 @@ function AdventureScreen({
       setShrineDropOpen(false);
       setReststopRandomanOpen(false);
       setConfirmFullSwap(false);
-      setShopToast(null);
+      if (data.reststopCourierDelivered) {
+        const d = data.reststopCourierDelivered;
+        const deliveredLabel = d.quantity > 1 ? `${d.nameZh} ×${d.quantity}` : d.nameZh;
+        const msg = `快递已签收：${deliveredLabel} 已放入背包`;
+        battleAudio.playCaptureSuccess();
+        setShopToast(msg);
+        window.setTimeout(() => setShopToast((current) => (current === msg ? null : current)), 4200);
+      } else {
+        setShopToast(null);
+      }
       setGameshowSession(data.gameshowSession ?? null);
+      setGameshowSelectedOptId(null);
     } catch (error) {
       if (!signal.aborted) handleWriteFailure(error);
     } finally {
@@ -1106,6 +1108,7 @@ function AdventureScreen({
       setPendingLabAdopt(null);
       setShrineDropOpen(false);
       setGameshowSession(null);
+      setGameshowSelectedOptId(null);
       setEncounterConfirmed(false);
       setLaunchError(null);
       if (data.battleSimSummaryZh) setBattleSimToast(data.battleSimSummaryZh);
@@ -1316,13 +1319,21 @@ function AdventureScreen({
 
   const handleReststopRandomanTrade = async (giveMonUid?: string, fullPartySwap = false) => {
     if (!activeNodeData?.reststopRandoman) return;
-    await changeRoom('reststop-randoman-trade', {
-      nodeId: activeNodeData.node.id, giveMonUid, fullPartySwap, offerMon: activeNodeData.reststopRandoman.offerMon,
-    }, () => true, () => {
+    await changeRoom<RoomResult & { received?: RogueMonInstance; fullPartySwapped?: boolean }>('reststop-randoman-trade', {
+      nodeId: activeNodeData.node.id, giveMonUid, fullPartySwap,
+    }, () => true, (data) => {
       battleAudio.playCaptureSuccess();
       setActiveNodeData(prev => prev && { ...prev, reststopRandoman: undefined });
       setReststopRandomanOpen(false);
       setConfirmFullSwap(false);
+      const recv = data.received;
+      const text = fullPartySwap
+        ? '全队随机重抽完成'
+        : recv
+          ? `神秘交换获得：${recv.shiny ? '★ ' : ''}${getSpeciesZh(recv.speciesId, recv.name)} Lv.${recv.level}`
+          : '换宠成功';
+      setShopToast(text);
+      window.setTimeout(() => setShopToast(current => current === text ? null : current), 4200);
     });
   };
 
@@ -1383,16 +1394,27 @@ function AdventureScreen({
     }, !!activeNodeData.encounter);
   };
 
-  const handleShopBuy = async (itemId: string, targetFormSpeciesId?: string, itemLabel?: string) => {
+  const handleShopBuy = async (itemId: string, options?: ShopBuyOptions) => {
     if (!activeNodeData) return;
     const targetMonUid = run?.party.some(m => m.uid === daycareTargetUid) ? daycareTargetUid : run?.party[0]?.uid;
+    const qty = options?.quantity ?? 1;
     await changeRoom<RoomResult & { shopItems?: ShopItemDefinition[] }>('shop-buy', {
-      itemId, quantity: 1, nodeId: activeNodeData.node.id, targetMonUid, targetFormSpeciesId,
+      itemId,
+      quantity: qty,
+      nodeId: activeNodeData.node.id,
+      targetMonUid,
+      targetFormSpeciesId: options?.targetFormSpeciesId,
     }, data => data.shopItems === undefined || (Array.isArray(data.shopItems) && data.shopItems.every(validShop)), data => {
       battleAudio.playHeal();
       if (data.shopItems) setActiveNodeData(prev => prev && { ...prev, shopItems: data.shopItems });
-      if (itemLabel) {
-        const text = `已购买「${itemLabel}」`;
+      const text = options?.isHealService
+        ? '已全队恢复并补满水壶'
+        : options?.itemLabel
+          ? qty > 1
+            ? `已购买「${options.itemLabel}」×${qty}`
+            : `已购买「${options.itemLabel}」`
+          : null;
+      if (text) {
         setShopToast(text);
         window.setTimeout(() => setShopToast(current => current === text ? null : current), 2000);
       }
@@ -1482,12 +1504,48 @@ function AdventureScreen({
     );
   }
 
+  const pendingContest = run?.nodes.find(
+    (node) =>
+      node.roomType === 'CATCHING_CONTEST' &&
+      node.id === run.activeNodeId &&
+      Boolean(run.catchingContestByNode?.[node.id]?.settledResult?.pendingBattle)
+  );
+  const resumeContest = () => {
+    if (!pendingContest) return;
+    setPrizeGuard(false);
+    closePrep();
+    void handleEnterNode(pendingContest);
+  };
+
+  const renderWithPrepHost = (content: ReactNode) => (
+    <>
+      {content}
+      {prepDrawerOpen && profile && run && run.status === 'ACTIVE' && (
+        <PartyPrepDrawer
+          profileId={profile.id}
+          run={run}
+          initialMonUid={prepTarget?.monUid}
+          initialTab={prepTarget?.tab}
+          syncMode={isBossPrepActive ? 'boss' : 'progress'}
+          bossNodeId={isBossPrepActive ? activeNodeData?.node.id : undefined}
+          onRunUpdated={updateParty}
+          onUseFlask={handleUseFlaskGlobal}
+          flaskBusy={busyNodeAction}
+          onClose={closePrep}
+          onResumeContest={
+            pendingContest && !activeNodeData?.catchingContest ? resumeContest : undefined
+          }
+        />
+      )}
+    </>
+  );
+
   // 0. Active Route Exploration Hub (Multi-Wild + Route Trainers + Ground Loot + Berry + Randoman)
   if (run && activeNodeData?.routeExplore) {
     const routeWildIvBonus =
       getWildIvFloorBonus(profile?.hubUpgrades) +
       (getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan').wildIvFloorBonus ?? 0);
-    return (
+    return renderWithPrepHost(
       <div key="view-route" className="relative h-full">
         {launchError && (
           <div className="absolute inset-x-3 top-2 z-40">
@@ -1519,10 +1577,9 @@ function AdventureScreen({
           onRunUpdated={setRun}
           onSyncSubStep={handleSyncRouteStep}
           onOpenPrep={() => openPrep()}
-          readyEvoCount={readyEvoCount}
+          onOpenPrepForMon={(uid, tab) => openPrep(uid, tab)}
           prepBadgeCount={prepBadgeCount}
           busySync={busyNodeAction}
-          onOpenEvoModal={() => setEvoModalOpen(true)}
           onLeaveRoute={() =>
             submitNodeCompletion({
               nodeId: activeNodeData.node.id,
@@ -1533,38 +1590,13 @@ function AdventureScreen({
             })
           }
         />
-        {prepDrawerOpen && profile && (
-          <PartyPrepDrawer
-            profileId={profile.id}
-            run={run}
-            initialMonUid={prepTarget?.monUid}
-            initialTab={prepTarget?.tab}
-            onRunUpdated={updateParty}
-            onUseFlask={handleUseFlaskGlobal}
-            flaskBusy={busyNodeAction}
-            onOpenEvoModal={() => {
-              closePrep();
-              setEvoModalOpen(true);
-            }}
-            onClose={closePrep}
-          />
-        )}
-        {evoModalOpen && profile && (
-          <PartyEvolutionModal
-            profileId={profile.id}
-            run={run}
-            onRunUpdated={updateParty}
-            onJumpToMoves={(uid) => openPrep(uid, 'moves')}
-            onClose={() => setEvoModalOpen(false)}
-          />
-        )}
       </div>
     );
   }
 
   // 0b. Active Hideout Raid (Grunt -> Supply Box -> Team Boss)
   if (run && activeNodeData?.hideoutRaid) {
-    return (
+    return renderWithPrepHost(
       <div key="view-hideout" className="relative flex h-full flex-col">
         {launchError && (
           <div className="px-3 pt-2">
@@ -1593,46 +1625,19 @@ function AdventureScreen({
             onSyncSubStep={handleSyncRouteStep}
             onFallenMons={(fallen) => setFallenNotice(fallen)}
             onOpenPrep={() => openPrep()}
-            readyEvoCount={readyEvoCount}
             prepBadgeCount={prepBadgeCount}
             busySync={busyNodeAction}
-            onOpenEvoModal={() => setEvoModalOpen(true)}
             playerHabitPrior={profile?.aiPlayerModel}
             onFinishBoss={handleBattleFinish}
           />
         </div>
-        {prepDrawerOpen && profile && (
-          <PartyPrepDrawer
-            profileId={profile.id}
-            run={run}
-            initialMonUid={prepTarget?.monUid}
-            initialTab={prepTarget?.tab}
-            onRunUpdated={updateParty}
-            onUseFlask={handleUseFlaskGlobal}
-            flaskBusy={busyNodeAction}
-            onOpenEvoModal={() => {
-              closePrep();
-              setEvoModalOpen(true);
-            }}
-            onClose={closePrep}
-          />
-        )}
-        {evoModalOpen && profile && (
-          <PartyEvolutionModal
-            profileId={profile.id}
-            run={run}
-            onRunUpdated={updateParty}
-            onJumpToMoves={(uid) => openPrep(uid, 'moves')}
-            onClose={() => setEvoModalOpen(false)}
-          />
-        )}
       </div>
     );
   }
 
   // 0c. Active Catching Contest (3 Contest Balls + Scoring Judge + Party Prep)
   if (run && activeNodeData?.catchingContest) {
-    return (
+    return renderWithPrepHost(
       <div key="view-contest" className="relative flex h-full flex-col">
         {launchError && (
           <div className="px-3 pt-2">
@@ -1662,6 +1667,7 @@ function AdventureScreen({
             claimRejected={!!launchError}
             onRunUpdated={setRun}
             onOpenPrep={() => openPrep()}
+            prepBadgeCount={prepBadgeCount}
             onReviewProgress={reviewProgress}
             onFinishContest={(payload) =>
               submitNodeCompletion({
@@ -1671,25 +1677,13 @@ function AdventureScreen({
             }
           />
         </div>
-        {prepDrawerOpen && profile && (
-          <PartyPrepDrawer
-            profileId={profile.id}
-            run={run}
-            initialMonUid={prepTarget?.monUid}
-            initialTab={prepTarget?.tab}
-            onRunUpdated={updateParty}
-            onUseFlask={handleUseFlaskGlobal}
-            flaskBusy={busyNodeAction}
-            onClose={closePrep}
-          />
-        )}
       </div>
     );
   }
 
   // 0d. Active Honey Tree View (Attracted Wild Mon + Pokéblock Bait)
   if (run && activeNodeData?.honeyTree) {
-    return (
+    return renderWithPrepHost(
       <div key="view-honey" className="relative flex h-full flex-col">
         {launchError && (
           <div className="px-3 pt-2">
@@ -1709,6 +1703,8 @@ function AdventureScreen({
             busyNodeAction={busyNodeAction}
             onRunUpdated={setRun}
             onOpenPrep={() => openPrep()}
+            onOpenPrepForMon={(uid, tab) => openPrep(uid, tab)}
+            prepBadgeCount={prepBadgeCount}
             onFinishEncounter={handleBattleFinish}
             onLeaveTree={() =>
               submitNodeCompletion({
@@ -1721,18 +1717,6 @@ function AdventureScreen({
             }
           />
         </div>
-        {prepDrawerOpen && profile && (
-          <PartyPrepDrawer
-            profileId={profile.id}
-            run={run}
-            initialMonUid={prepTarget?.monUid}
-            initialTab={prepTarget?.tab}
-            onRunUpdated={updateParty}
-            onUseFlask={handleUseFlaskGlobal}
-            flaskBusy={busyNodeAction}
-            onClose={closePrep}
-          />
-        )}
       </div>
     );
   }
@@ -1750,28 +1734,57 @@ function AdventureScreen({
     // 1a. BOSS Foyer Prep Hall (Game-first: single opponent panel, 3D .wf-btn prep strip, no stacked boxes)
     if (rType === 'BOSS' && !encounterConfirmed) {
       const stageBadge = formatSubTypeZh(activeNodeData.node.subType) || `第${run.stage + 1}关`;
-      return (
+      const bossScoutedIntel = run.signIntelBought?.[`s${run.stage}`];
+      const hasBossIdentityIntel = Boolean(bossScoutedIntel?.lead || bossScoutedIntel?.ace);
+      const maskedBossTitle =
+        run.stage < 8
+          ? `第${run.stage + 1}道馆馆主`
+          : run.stage < 12
+            ? `四天王 ${run.stage - 7}`
+            : run.stage >= 13
+              ? '终极冠军'
+              : '联盟冠军';
+      const foyerBossTitle = hasBossIdentityIntel
+        ? enc.enemyName.replace(/[（(][^）)]*系[）)]/g, '').trim()
+        : maskedBossTitle;
+      return renderWithPrepHost(
         <div key="view-boss-foyer" className="relative flex h-full flex-col justify-between gap-2.5 p-3 text-[var(--wf-ink)]">
           <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto">
             <div className="wf-panel flex items-center gap-3 p-3.5">
-              <TrainerAvatar sprite={enc.trainerSprite} alt={enc.enemyName} variant="boss" className="h-16 w-16 shrink-0 rounded-2xl" />
+              {hasBossIdentityIntel ? (
+                <TrainerAvatar sprite={enc.trainerSprite} alt={foyerBossTitle} variant="boss" className="h-16 w-16 shrink-0 rounded-2xl" />
+              ) : (
+                <div
+                  aria-label="未侦察馆主"
+                  className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] text-2xl font-black text-[var(--wf-ink-muted)]"
+                >
+                  ?
+                </div>
+              )}
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="wf-keep-white rounded-full bg-[#e11d48] px-2 py-0.5 text-[10px] font-black text-white">
-                    {stageBadge}
-                  </span>
-                  {enc.specialtyType && <TypeBadge type={enc.specialtyType} size="xs" />}
-                  {enc.trainerPokeballSlug && (
-                    <ItemSprite itemKey={enc.trainerPokeballSlug} alt="球" className="h-5 w-5 shrink-0" />
-                  )}
-                  {enc.weatherLabelZh && (
-                    <span className="rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
-                      {enc.weatherLabelZh}
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="wf-keep-white rounded-full bg-[#e11d48] px-2 py-0.5 text-[10px] font-black text-white">
+                      {stageBadge}
                     </span>
-                  )}
+                    {enc.specialtyType && <TypeBadge type={enc.specialtyType} size="xs" />}
+                    {enc.trainerPokeballSlug && (
+                      <ItemSprite itemKey={enc.trainerPokeballSlug} alt="球" className="h-5 w-5 shrink-0" />
+                    )}
+                    {enc.weatherLabelZh && (
+                      <span className="rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
+                        {enc.weatherLabelZh}
+                      </span>
+                    )}
+                  </div>
+                  <RunCharmsCursesTrigger
+                    activeCharms={run.activeCharms}
+                    activeCurses={run.activeCurses}
+                    variant="bar"
+                  />
                 </div>
                 <div className="mt-1 flex items-baseline justify-between gap-2">
-                  <h2 className="truncate text-lg font-black text-[var(--wf-ink)]">{enc.enemyName}</h2>
+                  <h2 className="truncate text-lg font-black text-[var(--wf-ink)]">{foyerBossTitle}</h2>
                   <span className="font-pixel-num shrink-0 text-xs font-black text-[#e0760c]">
                     {enc.enemyTeam.length} 只
                   </span>
@@ -1859,14 +1872,11 @@ function AdventureScreen({
                 <Coins className="h-4 w-4 shrink-0" />
                 <span>满血 ₽{bossHealCost}</span>
               </button>
-              <button
-                type="button"
+              <PrepTriggerButton
+                variant="tile"
+                badgeCount={prepBadgeCount}
                 onClick={() => openPrep()}
-                className="wf-btn wf-btn-slate min-h-12 h-auto py-1.5 flex-col gap-0.5 text-[10px] leading-tight"
-              >
-                <Shield className="h-4 w-4 shrink-0 text-[#e0760c]" />
-                <span>整备</span>
-              </button>
+              />
             </div>
 
             {launchError && (
@@ -1883,35 +1893,6 @@ function AdventureScreen({
               >
                 {syncNotice.text}
               </NoticeBar>
-            )}
-
-            {/* Quick Manual Evolution & Pending Move Strip after Level Sync */}
-            {(readyEvoCount > 0 || pendingMoveCount > 0) && (
-              <div className="flex flex-wrap gap-2">
-                {readyEvoCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setEvoModalOpen(true)}
-                    className="wf-btn wf-btn-gold h-9 flex-1 gap-1.5 text-xs"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span>进化 {readyEvoCount}</span>
-                  </button>
-                )}
-                {pendingMoveCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const firstWithMove = run.party.find((m) => (m.pendingLearnMoves?.length ?? 0) > 0);
-                      openPrep(firstWithMove?.uid, 'moves');
-                    }}
-                    className="wf-btn wf-btn-cyan h-9 flex-1 gap-1.5 text-xs"
-                  >
-                    <BookOpen className="h-3.5 w-3.5" />
-                    <span>待学新招 {pendingMoveCount}</span>
-                  </button>
-                )}
-              </div>
             )}
 
             {/* Interactive Party Overview (1-Tap Lead Swap or Open Mon Prep!) */}
@@ -1933,16 +1914,17 @@ function AdventureScreen({
                     status={m.status}
                     highlighted={isLead}
                     fainted={fainted}
-                    disabled={busyNodeAction || (!isLead && fainted)}
+                    disabled={busyNodeAction}
                     onClick={() => {
                       if (isLead) openPrep(m.uid, 'moves');
+                      else if (fainted) openPrep(m.uid, 'heals');
                       else void handleQuickSetLead(idx);
                     }}
                     badge={
                       isLead ? (
                         <span className="font-sans font-bold text-emerald-600">首发·整备</span>
                       ) : fainted ? (
-                        <span className="font-sans font-bold text-rose-500">濒死</span>
+                        <span className="font-sans font-bold text-rose-500">濒死·复活</span>
                       ) : (
                         <span className="font-sans text-[9px] text-[#0284c7]">点换首发</span>
                       )
@@ -1962,34 +1944,6 @@ function AdventureScreen({
             <Swords className="h-4 w-4" />
             <span>开始 Boss 战</span>
           </button>
-
-          {prepDrawerOpen && profile && (
-            <PartyPrepDrawer
-              profileId={profile.id}
-              run={run}
-              initialMonUid={prepTarget?.monUid}
-              initialTab={prepTarget?.tab}
-              syncMode="boss"
-              bossNodeId={activeNodeData.node.id}
-              onRunUpdated={updateParty}
-              onUseFlask={handleUseFlaskGlobal}
-              flaskBusy={busyNodeAction}
-              onOpenEvoModal={() => {
-                closePrep();
-                setEvoModalOpen(true);
-              }}
-              onClose={closePrep}
-            />
-          )}
-          {evoModalOpen && profile && (
-            <PartyEvolutionModal
-              profileId={profile.id}
-              run={run}
-              onRunUpdated={updateParty}
-              onJumpToMoves={(uid) => openPrep(uid, 'moves')}
-              onClose={() => setEvoModalOpen(false)}
-            />
-          )}
         </div>
       );
     }
@@ -2048,7 +2002,14 @@ function AdventureScreen({
                 </div>
                 <h2 className="mt-1 truncate text-base font-black text-[var(--wf-ink)]">{enc.enemyName}</h2>
               </div>
-              <Swords className="h-6 w-6 shrink-0 text-[#ff9421]" />
+              <div className="flex shrink-0 items-center gap-1.5">
+                <RunCharmsCursesTrigger
+                  activeCharms={run.activeCharms}
+                  activeCurses={run.activeCurses}
+                  variant="bar"
+                />
+                <Swords className="h-6 w-6 shrink-0 text-[#ff9421]" />
+              </div>
             </div>
 
             {launchError && (
@@ -2224,14 +2185,21 @@ function AdventureScreen({
       const leadEnemy = enc.enemyTeam[0];
       const leadDex = leadEnemy ? getDexSpeciesById(leadEnemy.speciesId) : undefined;
       const isLegend = rType === 'LEGENDARY';
-      return (
+      return renderWithPrepHost(
         <div key="view-legend-foyer" className="relative flex h-full flex-col justify-between gap-3 p-3 text-[var(--wf-ink)]">
           <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto">
             <div
-              className={`wf-panel p-4 text-center ${
+              className={`wf-panel relative p-4 text-center ${
                 isLegend ? '!border-[#f59e0b]' : '!border-[color:var(--skin-accent)]'
               }`}
             >
+              <div className="absolute right-3 top-3">
+                <RunCharmsCursesTrigger
+                  activeCharms={run.activeCharms}
+                  activeCurses={run.activeCurses}
+                  variant="bar"
+                />
+              </div>
               <span
                 className={`wf-keep-white rounded-full px-2.5 py-0.5 text-[10px] font-black text-white ${
                   isLegend ? 'bg-[#f59e0b]' : 'bg-[color:var(--skin-accent)]'
@@ -2264,16 +2232,6 @@ function AdventureScreen({
             </div>
 
             <div className="flex flex-wrap gap-2">
-              {readyEvoCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setEvoModalOpen(true)}
-                  className="wf-btn wf-btn-emerald h-10 flex-1 gap-1 text-xs"
-                >
-                  <Sparkles className="h-4 w-4" />
-                  <span>进化 {readyEvoCount}</span>
-                </button>
-              )}
               {run.healingFlaskEnabled && (
                 <button
                   type="button"
@@ -2285,14 +2243,12 @@ function AdventureScreen({
                   <span>水壶 {flaskCharges}/{flaskMax}</span>
                 </button>
               )}
-              <button
-                type="button"
+              <PrepTriggerButton
+                variant="bar"
+                badgeCount={prepBadgeCount}
                 onClick={() => openPrep()}
-                className="wf-btn wf-btn-slate h-10 flex-1 gap-1.5 text-xs"
-              >
-                <Shield className="h-4 w-4 text-[color:var(--skin-accent-strong)]" />
-                <span>整备</span>
-              </button>
+                className="h-10 flex-1 text-xs"
+              />
             </div>
             {launchError && (
               <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
@@ -2337,28 +2293,6 @@ function AdventureScreen({
               发起遭遇
             </button>
           </div>
-
-          {prepDrawerOpen && profile && (
-            <PartyPrepDrawer
-              profileId={profile.id}
-              run={run}
-              initialMonUid={prepTarget?.monUid}
-              initialTab={prepTarget?.tab}
-              onRunUpdated={updateParty}
-              onUseFlask={handleUseFlaskGlobal}
-              flaskBusy={busyNodeAction}
-              onClose={closePrep}
-            />
-          )}
-          {evoModalOpen && profile && (
-            <PartyEvolutionModal
-              profileId={profile.id}
-              run={run}
-              onRunUpdated={updateParty}
-              onJumpToMoves={(uid) => openPrep(uid, 'moves')}
-              onClose={() => setEvoModalOpen(false)}
-            />
-          )}
         </div>
       );
     }
@@ -2423,7 +2357,7 @@ function AdventureScreen({
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
-          enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
+          enemyGimmicksEnabled: !isRentalBattleSim && Boolean(run.enemyGimmicksEnabled),
           gimmickCharges: run.gimmickCharges,
           isKeyBattle: enc.kind === 'BOSS' || activeNodeData.node.roomType === 'MINIBOSS',
           battleRole: resolveMapNodeBattleRole(activeNodeData.node.roomType, run.stage),
@@ -2446,287 +2380,142 @@ function AdventureScreen({
     );
   }
 
-  // 2. Active Reststop Shop View
+  // 2. Active Reststop Shop View (with optional Gatekeeper Rival battle on exit)
   if (run && activeNodeData?.shopItems) {
-    const firstWithPendingMove = run.party.find((m) => (m.pendingLearnMoves?.length ?? 0) > 0);
-    const hasDaycareItems = activeNodeData.shopItems.some(
-      (i) => i.category === 'daycare' || i.category === 'gimmick_item' || i.category === 'form_item'
-    );
-    const selectedDaycareUid =
-      run.party.some((m) => m.uid === daycareTargetUid) ? daycareTargetUid : (run.party[0]?.uid ?? '');
-    const restSubType = activeNodeData.reststopSubType ?? 'SHOP';
-    const restLabel = RESTSTOP_LABELS[restSubType] ?? '冒险休息站';
-    const freeHealItem = activeNodeData.shopItems.find((i) => i.price === 0);
-    const paidShopItems = activeNodeData.shopItems.filter((i) => i.price > 0);
-    const allowDaycarePhone = Boolean(
-      profile && (restSubType === 'DAYCARE' || restSubType === 'FULL') && hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_phone')
-    );
-    const showReststopServices = restSubType === 'BATTLE' || restSubType === 'DAYCARE' || restSubType === 'FULL';
-    const servicesLabel =
-      restSubType === 'BATTLE'
-        ? '教学/忘招'
-        : restSubType === 'DAYCARE'
-          ? allowDaycarePhone
-            ? '快递/电话'
-            : '道具快递'
-          : '教学/快递';
-
-    return (
-      <div key="view-reststop" className="flex h-full flex-col text-[var(--wf-ink)]">
-        <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
-          {/* Compact Reststop Header & Quick Action Strip (Single .wf-panel, zero nested boxes) */}
-          <div className="wf-panel p-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2">
-                <ShoppingBag className="h-4.5 w-4.5 shrink-0 text-[color:var(--skin-accent-strong)]" />
-                <h2 className="truncate text-sm font-black text-[var(--wf-ink)]">{restLabel}</h2>
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                {activeNodeData.reststopFlaskRefilled && (
-                  <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
-                    水壶满
-                  </span>
-                )}
-                {activeNodeData.reststopAutoHealed && (
-                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black text-emerald-600">
-                    全队满血
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-              {profile && (
-                <button
-                  type="button"
-                  onClick={() => openPrep()}
-                  className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1 text-[11px]"
-                >
-                  整备
-                </button>
-              )}
-              {showReststopServices && (
-                <button
-                  type="button"
-                  onClick={() => setReststopServicesOpen(true)}
-                  className="wf-btn wf-btn-cyan !rounded-lg gap-1 px-2.5 py-1 text-[11px]"
-                >
-                  <PhoneCall className="h-3 w-3" />
-                  {servicesLabel}
-                </button>
-              )}
-              {activeNodeData.reststopRandoman && (
-                <button
-                  type="button"
-                  onClick={() => setReststopRandomanOpen(true)}
-                  className="wf-btn wf-btn-gold !rounded-lg gap-1 px-2.5 py-1 text-[11px]"
-                >
-                  <Repeat2 className="h-3 w-3" />
-                  神秘人
-                </button>
-              )}
-              {readyEvoCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setEvoModalOpen(true)}
-                  className="wf-btn wf-btn-gold !rounded-lg gap-1 px-2.5 py-1 text-[11px]"
-                >
-                  <Sparkles className="h-3 w-3" />
-                  进化 {readyEvoCount}
-                </button>
-              )}
-              {pendingMoveCount > 0 && firstWithPendingMove && (
-                <button
-                  type="button"
-                  onClick={() => openPrep(firstWithPendingMove.uid, 'moves')}
-                  className="wf-btn wf-btn-cyan !rounded-lg px-2.5 py-1 text-[11px]"
-                >
-                  学招 {pendingMoveCount}
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* 1-Tap Free Heal CTA (if this Reststop includes Nurse) */}
-          {launchError && (
-            <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
-              {launchError}
-            </NoticeBar>
-          )}
-          {shopToast && (
-            <NoticeBar tone="success" variant="inline" onDismiss={() => setShopToast(null)}>
-              {shopToast}
-            </NoticeBar>
-          )}
-          {freeHealItem && (
-            <button
-              type="button"
-              disabled={busyNodeAction}
-              onClick={() => handleShopBuy(freeHealItem.id, undefined, freeHealItem.nameZh)}
-              className="wf-btn wf-btn-emerald h-11 w-full justify-between px-3.5 text-xs"
-            >
-              <span className="flex items-center gap-2">
-                <ItemSprite itemKey={freeHealItem.itemKey} alt={freeHealItem.nameZh} className="h-5 w-5" />
-                <span>{freeHealItem.nameZh}</span>
-              </span>
-              <span className="rounded-full bg-black/20 px-2 py-0.5 text-[10.5px] font-black">免费</span>
-            </button>
-          )}
-
-          {/* Slim Target Mon Picker with Nature & Tera Context (Prevents Accidental Mint Overwrite) */}
-          {hasDaycareItems && (
-            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto py-0.5">
-              {run.party.map((m) => (
-                <button
-                  key={m.uid}
-                  type="button"
-                  onClick={() => setDaycareTargetUid(m.uid)}
-                  className={`flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[10.5px] font-black transition ${
-                    selectedDaycareUid === m.uid
-                      ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white shadow-xs'
-                      : 'bg-[var(--wf-bg-panel)] text-[var(--wf-ink-muted)]'
-                  }`}
-                >
-                  <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} variant="gen5" className="h-5 w-5" />
-                  <span>{getSpeciesZh(m.speciesId, m.name)}</span>
-                  <span className="opacity-80">·{getNatureZh(m.nature)}</span>
-                  {(() => {
-                    const effTera = m.teraType || m.types?.[0] || 'Normal';
-                    return (
-                      <span className="inline-flex items-center gap-0.5 opacity-90" title={`太晶·${getTypeZh(effTera)}`}>
-                        <GimmickIcon kind="tera" teraType={effTera} className="h-3 w-3" />
-                        <span>{getTypeZh(effTera)}</span>
-                      </span>
-                    );
-                  })()}
-                  {m.gigantamax ? (
-                    <span className="opacity-90">·超极巨</span>
-                  ) : GMAX_CAPABLE_SPECIES.has(m.speciesId) ? (
-                    <span className="opacity-80">·可喂极巨菇</span>
-                  ) : null}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Flat Single-Panel Shop Shelf (Icon + Name + Concise Tag + Price, zero nested borders) */}
-          <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
-            {paidShopItems.map((item) => {
-              const isBoughtRare = Boolean(
-                (item.isRare || item.category === 'tm') &&
-                  run.shopBoughtRareByNode?.[activeNodeData.node.id]?.includes(item.id)
+    const reststopRival = activeNodeData.reststopRival;
+    if (reststopRivalBattle && reststopRival) {
+      const restLabel = formatSubTypeZh(activeNodeData.reststopSubType) || '休息站';
+      const battlePlayerAvatar = profile
+        ? {
+            sprite: resolveEquippedTrainerSprite(profile, profile.equippedCardId ?? 'brendan', getSpeciesLineageIds),
+            frameId: profile.equippedFrameId,
+            nickname: profile.nickname,
+          }
+        : undefined;
+      return (
+        <BattleArena
+          key={`view-reststop-rival-${activeNodeData.node.id}`}
+          titleBadge={`${restLabel} · ${reststopRival.enemyName}`}
+          roomType="RESTSTOP"
+          playerAvatar={battlePlayerAvatar}
+          initialParty={run.party}
+          enemyTeam={reststopRival.enemyTeam}
+          initialBag={run.bag}
+          config={{
+            kind: 'TRAINER',
+            enemyName: reststopRival.enemyName,
+            levelCap: run.levelCap,
+            softLevelCap: run.softLevelCap ?? run.levelCap,
+            stage: run.stage,
+            difficulty: run.difficulty,
+            speciesCatchCounts: run.speciesCatchCounts,
+            caughtSpeciesIds: profile?.safariSpeciesIds,
+            overLevel: Boolean(run.configLab?.overLevel),
+            evGain: run.configLab?.evGain ?? true,
+            doubles: reststopRival.doubles,
+            releaseFainted: Boolean(run.configLab?.releaseOnFaint),
+            maxPartySize: getMaxPartySize(run.activeCurses),
+            trainerSprite: reststopRival.trainerSprite,
+            specialtyType: reststopRival.specialtyType,
+            activeCharms: run.activeCharms,
+            activeCurses: run.activeCurses,
+            enabledGimmicks: run.enabledGimmicks,
+            enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
+            gimmickCharges: run.gimmickCharges,
+            isKeyBattle: true,
+            battleRole: 'RIVAL',
+            aiConfig: aiRemoteConfig,
+            aiProfileId: profile?.id,
+            initialPlayerIntel: run.rivalIntel,
+            playerHabitPrior: profile?.aiPlayerModel,
+            wildCaptureBonusMult: run.wildCaptureBonusMult,
+            cardExpMult: run.cardExpMult,
+            trainerBountyMult: run.cardBountyMult,
+            battleSeed: `${run.seed}-${activeNodeData.node.id}-${reststopRival.id}`,
+            expAll: run.configLab?.expAll ?? true,
+          }}
+          onFinish={async (result) => {
+            const syncRes = await handleSyncRouteStep({
+              outcome: result.outcome,
+              party: result.syncedParty,
+              bag: result.bag,
+              moneyDelta: result.moneyReward,
+              battleKind: 'TRAINER',
+              isRivalGatekeeper: true,
+              faintedInBattle: result.faintedInBattle,
+              faintedPlayerUids: result.faintedPlayerUids,
+              gimmickCharges: result.gimmickCharges,
+              clearedTrainerId: result.outcome === 'WIN' ? reststopRival.id : undefined,
+              aiBattleReport: result.aiBattleReport,
+            });
+            if (!syncRes.ok) {
+              const msg = syncRes.error || '战果同步失败，请检查网络后重试';
+              setLaunchError(msg);
+              throw new Error(msg);
+            }
+            if (syncRes.releasedMons.length > 0) {
+              setFallenNotice(syncRes.releasedMons);
+            }
+            setReststopRivalBattle(false);
+            if (result.outcome === 'WIN') {
+              setActiveNodeData((prev) => (prev ? { ...prev, reststopRival: undefined } : prev));
+              battleAudio.playHeal();
+              const chargeDrop = (run.enabledGimmicks?.length ?? 0) > 0 ? ' · 获得星愿充能核 ×1' : '';
+              setShopToast(
+                `击败 ${reststopRival.enemyName} · 出口解封 · ${
+                  run.healingFlaskEnabled ? '存活队友 +50% HP' : '全队满恢复'
+                }${chargeDrop}`
               );
-              const isOwnedTm = item.category === 'tm' && (run.bag.tms?.[item.itemKey] ?? 0) > 0;
-              const isSoldOut = Boolean(item.soldOut || isBoughtRare || isOwnedTm);
-              const canAfford = run.money >= item.price && !isSoldOut;
-              const ownedQty =
-                item.category === 'ball'
-                  ? (run.bag.balls?.[item.itemKey as keyof typeof run.bag.balls] ?? 0)
-                  : item.category === 'heal'
-                    ? (run.bag.heals?.[item.itemKey as keyof typeof run.bag.heals] ?? 0)
-                    : item.category === 'held_item'
-                      ? (run.bag.heldItems?.[item.itemKey] ?? 0)
-                      : item.category === 'tr'
-                        ? (run.bag.trs?.[item.itemKey] ?? 0)
-                        : item.category === 'evo_item'
-                          ? (run.bag.evoItems?.[item.itemKey] ?? 0)
-                          : 0;
-              const spriteSlug =
-                item.category === 'tm' || item.category === 'tr'
-                  ? `tm-${(item.meta?.moveType ?? 'normal').toLowerCase()}`
-                  : item.meta?.daycareAction === 'mint'
-                    ? 'adamant-mint'
-                    : item.itemKey;
-              const formDef =
-                item.category === 'form_item'
-                  ? FORM_CHANGE_ITEMS_CATALOG.find((f) => f.id === item.itemKey)
-                  : undefined;
-              return (
-                <div key={item.id} className="py-2.5">
-                  <div className="flex items-center justify-between gap-2.5">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <ItemSprite itemKey={spriteSlug} alt={item.nameZh} className="h-7 w-7 shrink-0 object-contain" />
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1">
-                          <span className="truncate text-xs font-black text-[var(--wf-ink)]">{item.nameZh}</span>
-                          {item.meta?.usageMode && (
-                            <ItemUsageIcon mode={item.meta.usageMode} className="h-3.5 w-3.5" />
-                          )}
-                          {item.isRare && (
-                            <span className="shrink-0 rounded bg-[#ff9421]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#e0760c]">
-                              稀有
-                            </span>
-                          )}
-                          {item.discountBadgeZh && !isSoldOut && (
-                            <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-black text-emerald-600">
-                              {item.discountBadgeZh}
-                            </span>
-                          )}
-                          {ownedQty > 0 && (
-                            <span className="font-pixel-num shrink-0 rounded bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--wf-ink-muted)]">
-                              持有×{ownedQty}
-                            </span>
-                          )}
-                        </div>
-                        <div className="line-clamp-2 text-[10px] font-medium leading-snug text-[var(--wf-ink-muted)]">{item.descZh}</div>
-                      </div>
-                    </div>
-                    {(!formDef || formDef.targetForms.length === 0) && (
-                      <button
-                        type="button"
-                        disabled={!canAfford || busyNodeAction}
-                        onClick={() => handleShopBuy(item.id, undefined, item.nameZh)}
-                        className={`wf-btn font-pixel-num h-8 shrink-0 !rounded-lg px-2.5 text-xs ${
-                          canAfford ? 'wf-btn-emerald' : 'wf-btn-slate'
-                        }`}
-                      >
-                        {isSoldOut ? (
-                          <span>{isOwnedTm ? '已拥有' : '已售罄'}</span>
-                        ) : (
-                          <span className="flex items-center gap-1">
-                            {item.basePrice && item.basePrice > item.price && (
-                              <span className="text-[9.5px] line-through opacity-65">₽{item.basePrice}</span>
-                            )}
-                            <span>₽{item.price}</span>
-                          </span>
-                        )}
-                      </button>
-                    )}
-                    {formDef && formDef.targetForms.length > 0 && (
-                      <span className="font-pixel-num shrink-0 text-xs font-black text-[color:var(--skin-accent-ink)]">
-                        ₽{item.price}
-                      </span>
-                    )}
-                  </div>
-                  {formDef && formDef.targetForms.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1.5 pl-9">
-                      {formDef.targetForms.map((tf) => (
-                        <button
-                          key={tf.speciesId}
-                          type="button"
-                          disabled={!canAfford || busyNodeAction}
-                          onClick={() => handleShopBuy(item.id, tf.speciesId, `${item.nameZh}·${tf.labelZh}`)}
-                          className={`wf-btn h-7 !rounded-lg px-2 text-[10.5px] font-black ${
-                            canAfford ? 'wf-btn-cyan' : 'wf-btn-slate'
-                          }`}
-                        >
-                          {tf.labelZh}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+            }
+          }}
+          onReviewProgress={reviewProgress}
+        />
+      );
+    }
 
-        {/* Sticky Bottom Leave Reststop CTA */}
-        <div className="shrink-0 border-t-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-3.5 py-2.5">
-          <button
-            type="button"
-            disabled={busyNodeAction}
-            onClick={() =>
+    const selectedRestMonUid = run.party.some((m) => m.uid === daycareTargetUid)
+      ? daycareTargetUid
+      : (run.party[0]?.uid ?? '');
+    return renderWithPrepHost(
+      <div key="view-reststop" className="relative flex h-full flex-col overflow-hidden bg-[var(--wf-bg-canvas)]">
+        <RunHudHeader
+          run={run}
+          busyNodeAction={busyNodeAction}
+          onUseFlask={handleUseFlaskGlobal}
+          onOpenPrep={() => profile && openPrep()}
+          prepBadgeCount={prepBadgeCount}
+          readyEvoUids={readyEvoUids}
+          todoMonUids={todoMonUids}
+          partyMode="select"
+          selectedMonUid={selectedRestMonUid}
+          onSelectMonUid={setDaycareTargetUid}
+        />
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <ReststopShopView
+            profile={profile}
+            run={run}
+            activeNodeData={activeNodeData}
+            daycareTargetUid={selectedRestMonUid}
+            onSelectDaycareTarget={setDaycareTargetUid}
+            busyNodeAction={busyNodeAction}
+            launchError={launchError}
+            onDismissLaunchError={() => setLaunchError(null)}
+            shopToast={shopToast}
+            onDismissShopToast={() => setShopToast(null)}
+            readyEvoCount={readyEvoCount}
+            pendingMoveCount={pendingMoveCount}
+            onOpenPrep={openPrep}
+            onOpenEvoModal={() => openPrep(readyEvoUids[0], 'stats')}
+            onRunUpdated={updateParty}
+            reststopRandomanOpen={reststopRandomanOpen}
+            onSetReststopRandomanOpen={setReststopRandomanOpen}
+            reststopRandomanBusy={reststopRandomanBusy}
+            confirmFullSwap={confirmFullSwap}
+            onSetConfirmFullSwap={setConfirmFullSwap}
+            onBuyItem={handleShopBuy}
+            onRandomanTrade={handleReststopRandomanTrade}
+            onChallengeRival={() => battleEntry.request(() => setReststopRivalBattle(true))}
+            onLeaveReststop={() =>
               submitNodeCompletion({
                 nodeId: activeNodeData.node.id,
                 outcome: 'EVENT_DONE',
@@ -2735,133 +2524,8 @@ function AdventureScreen({
                 moneyDelta: 0,
               })
             }
-            className="wf-btn wf-btn-gold h-11 w-full text-sm"
-          >
-            继续冒险 →
-          </button>
+          />
         </div>
-
-        {prepDrawerOpen && profile && (
-          <PartyPrepDrawer
-            profileId={profile.id}
-            run={run}
-            initialMonUid={prepTarget?.monUid}
-            initialTab={prepTarget?.tab}
-            onRunUpdated={updateParty}
-            onUseFlask={handleUseFlaskGlobal}
-            flaskBusy={busyNodeAction}
-            onClose={closePrep}
-          />
-        )}
-        {evoModalOpen && profile && (
-          <PartyEvolutionModal
-            profileId={profile.id}
-            run={run}
-            onRunUpdated={updateParty}
-            onJumpToMoves={(uid) => openPrep(uid, 'moves')}
-            onClose={() => setEvoModalOpen(false)}
-          />
-        )}
-        {reststopServicesOpen && profile && (
-          <ReststopServicesModal
-            profile={profile}
-            run={run}
-            nodeId={activeNodeData.node.id}
-            reststopSubType={restSubType}
-            allowPhone={allowDaycarePhone}
-            onRunUpdated={updateParty}
-            onClose={() => setReststopServicesOpen(false)}
-          />
-        )}
-        {reststopRandomanOpen && activeNodeData.reststopRandoman && (
-          <WfModal
-            variant="sheet"
-            title="神秘人 · 换宠"
-            onClose={() => setReststopRandomanOpen(false)}
-            panelClassName="max-w-[410px] md:!rounded-2xl"
-          >
-              <div className="flex items-center gap-3 border-b border-[var(--wf-border-card)] pb-3">
-                <PokemonSprite
-                  speciesId={activeNodeData.reststopRandoman.offerMon.speciesId}
-                  dexNum={activeNodeData.reststopRandoman.offerMon.dexNum}
-                  shiny={activeNodeData.reststopRandoman.offerMon.shiny}
-                  variant="sky-gen9"
-                  className="h-14 w-14 shrink-0 object-contain"
-                />
-                <div className="min-w-0">
-                  <div className="text-[10px] font-black text-[#7c3aed]">可换得</div>
-                  <div className="flex items-center gap-1 truncate text-sm font-black text-[var(--wf-ink)]">
-                    {activeNodeData.reststopRandoman.offerMon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
-                    <span className="truncate">
-                      {getSpeciesZh(
-                        activeNodeData.reststopRandoman.offerMon.speciesId,
-                        activeNodeData.reststopRandoman.offerMon.name
-                      )}
-                    </span>
-                    <span className="font-pixel-num ml-1 shrink-0 text-xs text-[color:var(--skin-accent-strong)]">
-                      Lv.{Math.max(8, run.levelCap - 2)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-              <div className="mt-2.5 flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                  送出队友 · ₽1,000 · 保留携带物{run.money < 1000 ? ' · 资金不足' : ''}
-                </span>
-                {confirmFullSwap ? (
-                  <div className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      disabled={reststopRandomanBusy}
-                      onClick={() => setConfirmFullSwap(false)}
-                      className="wf-btn wf-btn-slate h-7 !rounded-lg px-2 text-[10px]"
-                    >
-                      取消
-                    </button>
-                    <button
-                      type="button"
-                      disabled={reststopRandomanBusy}
-                      onClick={() => void handleReststopRandomanTrade(undefined, true)}
-                      className="wf-btn wf-btn-danger h-7 !rounded-lg px-2 text-[10px]"
-                    >
-                      确认全换
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={reststopRandomanBusy}
-                    onClick={() => setConfirmFullSwap(true)}
-                    className="wf-btn wf-btn-gold h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
-                  >
-                    免费全队重抽
-                  </button>
-                )}
-              </div>
-              {launchError && (
-                <NoticeBar tone="error" variant="inline" className="mt-2" onDismiss={() => setLaunchError(null)}>
-                  {launchError}
-                </NoticeBar>
-              )}
-              <div className="mt-2 grid max-h-[240px] grid-cols-2 gap-2 overflow-y-auto">
-                {run.party.map((m) => (
-                  <PartyMonCard
-                    key={m.uid}
-                    speciesId={m.speciesId}
-                    name={m.name}
-                    dexNum={m.dexNum}
-                    shiny={m.shiny}
-                    level={m.level}
-                    hp={m.currentHp}
-                    maxHp={m.maxHp}
-                    disabled={reststopRandomanBusy || run.money < 1000}
-                    onClick={() => handleReststopRandomanTrade(m.uid)}
-                    badge={<span className="font-sans text-[10px] font-bold text-[#7c3aed]">交换</span>}
-                  />
-                ))}
-              </div>
-          </WfModal>
-        )}
       </div>
     );
   }
@@ -2922,6 +2586,7 @@ function AdventureScreen({
           actions.acceptCheckpoint(data);
           setRun(data.run);
           setGameshowSession(data.session);
+          setGameshowSelectedOptId(null);
           setCryPlayNotice(null);
           if (body.action === 'answer' && data.session.lastResult?.correct) {
             battleAudio.playCaptureSuccess();
@@ -2956,6 +2621,10 @@ function AdventureScreen({
         currentRound?.roundIndex === 0 &&
         gsState.wins === 0 &&
         !gsState.swappedAudioOnce;
+      const selectedGameshowOpt =
+        isPlaying && currentRound && gameshowSelectedOptId
+          ? currentRound.options.find((o) => o.id === gameshowSelectedOptId) ?? null
+          : null;
 
       return (
         <div key="view-gameshow" className="flex h-full flex-col justify-between gap-3 p-3 text-[var(--wf-ink)]">
@@ -2967,11 +2636,18 @@ function AdventureScreen({
                     <span className="wf-keep-white rounded-full bg-[#c026d3] px-2.5 py-0.5 text-[11px] font-black text-white">
                       {currentRound.title} {currentRound.roundIndex + 1}/3
                     </span>
-                    {gsState.wins > 0 && (
-                      <span className="text-[11px] font-black text-[#0f766e] dark:text-[#5eead4]">
-                        {gsState.wins}连胜
-                      </span>
-                    )}
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {gsState.wins > 0 && (
+                        <span className="text-[11px] font-black text-[#0f766e] dark:text-[#5eead4]">
+                          {gsState.wins}连胜
+                        </span>
+                      )}
+                      <RunCharmsCursesTrigger
+                        activeCharms={run.activeCharms}
+                        activeCurses={run.activeCurses}
+                        variant="bar"
+                      />
+                    </div>
                   </div>
 
                   {/* Silhouette Prompt (zero text filler, anti-spoiler alt & drag lock) */}
@@ -3063,32 +2739,52 @@ function AdventureScreen({
                   )}
                 </div>
 
-                <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
-                  {currentRound.options.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      disabled={gameshowSubmitting}
-                      onClick={() => void sendGameshowAction({ action: 'answer', optionId: opt.id })}
-                      className="flex min-h-12 w-full items-center justify-between gap-2 py-2.5 text-left transition active:opacity-80 disabled:opacity-50"
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        {isStat && opt.speciesId && (
-                          <PokemonSprite
-                            speciesId={opt.speciesId}
-                            dexNum={opt.dexNum}
-                            alt={opt.label}
-                            variant="gen5"
-                            className="h-9 w-9 shrink-0"
-                          />
-                        )}
-                        <span className="truncate text-sm font-black text-[var(--wf-ink)]">
-                          {opt.label}
+                <div className="wf-panel divide-y divide-[var(--wf-border-card)] overflow-hidden">
+                  {currentRound.options.map((opt) => {
+                    const isSelected = selectedGameshowOpt?.id === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        disabled={gameshowSubmitting}
+                        onClick={() => setGameshowSelectedOptId(opt.id)}
+                        className={`flex min-h-12 w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition active:opacity-80 disabled:opacity-50 ${
+                          isSelected
+                            ? 'bg-[color:var(--skin-accent)]/12 ring-2 ring-inset ring-[color:var(--skin-accent)]'
+                            : ''
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          {isStat && opt.speciesId && (
+                            <PokemonSprite
+                              speciesId={opt.speciesId}
+                              dexNum={opt.dexNum}
+                              alt={opt.label}
+                              variant="gen5"
+                              className="h-9 w-9 shrink-0"
+                            />
+                          )}
+                          <span
+                            className={`truncate text-sm font-black ${
+                              isSelected ? 'text-[color:var(--skin-accent-ink)]' : 'text-[var(--wf-ink)]'
+                            }`}
+                          >
+                            {opt.label}
+                          </span>
+                        </div>
+                        <span
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition ${
+                            isSelected
+                              ? 'wf-keep-white border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)] text-white'
+                              : 'border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)]'
+                          }`}
+                        >
+                          {isSelected && <Check className="h-3 w-3 stroke-[3]" />}
                         </span>
-                      </div>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-[var(--wf-ink-muted)]" />
-                    </button>
-                  ))}
+                      </button>
+                    );
+                  })}
                 </div>
               </>
             )}
@@ -3173,13 +2869,33 @@ function AdventureScreen({
             )}
           </div>
 
+          {isPlaying && (
+            <button
+              type="button"
+              disabled={gameshowSubmitting || !selectedGameshowOpt}
+              onClick={() =>
+                selectedGameshowOpt &&
+                void sendGameshowAction({ action: 'answer', optionId: selectedGameshowOpt.id })
+              }
+              className={`wf-btn h-11 w-full shrink-0 text-sm ${
+                selectedGameshowOpt ? 'wf-btn-cyan' : 'wf-btn-slate'
+              }`}
+            >
+              {gameshowSubmitting
+                ? '提交中…'
+                : selectedGameshowOpt
+                  ? `确认提交 · ${selectedGameshowOpt.label}`
+                  : '请先选择一项'}
+            </button>
+          )}
+
           {(gsState.status === 'won_round' || gsState.status === 'won_all') && (
             <div className={`grid shrink-0 gap-2 ${hasNextRound ? 'grid-cols-2' : 'grid-cols-1'}`}>
               <button
                 type="button"
                 disabled={busyNodeAction || gameshowSubmitting}
                 onClick={finishGameshow}
-                className="wf-btn wf-btn-emerald h-11 text-xs"
+                className="wf-btn wf-btn-cyan h-11 text-xs"
               >
                 {busyNodeAction ? '领取中…' : hasNextRound ? '收奖' : '领奖'}
               </button>
@@ -3226,25 +2942,28 @@ function AdventureScreen({
     const hasSpeciesClauseCurse = Boolean(run.activeCurses?.includes('curse_species_clause'));
     const livingPartyCount = run.party.filter((m) => m.currentHp > 0).length;
 
-    return (
+    return renderWithPrepHost(
       <div key="view-event" className="relative flex h-full flex-col justify-between gap-3 overflow-y-auto p-3 text-[var(--wf-ink)]">
         <div className="flex flex-col gap-2.5">
           {/* Compact Single-Line Event Header (Zero duplicate eyebrow+title, zero prose) */}
           <div className="wf-panel flex items-center justify-between gap-2 px-3.5 py-2.5">
             <h2 className="truncate text-sm font-black text-[var(--wf-ink)]">{headerTitle}</h2>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5">
               {(labOffers || darkDealOffers) && (
                 <span className="font-pixel-num text-xs font-black text-[#e0760c]">
                   {labOffers ? '3 选 1' : '护符 ↔ 诅咒'}
                 </span>
               )}
-              <button
-                type="button"
+              <RunCharmsCursesTrigger
+                activeCharms={run.activeCharms}
+                activeCurses={run.activeCurses}
+                variant="bar"
+              />
+              <PrepTriggerButton
+                variant="bar"
+                badgeCount={prepBadgeCount}
                 onClick={() => openPrep()}
-                className="wf-btn wf-btn-slate h-7 !rounded-lg px-2 text-[10.5px]"
-              >
-                整备
-              </button>
+              />
             </div>
           </div>
 
@@ -3395,7 +3114,9 @@ function AdventureScreen({
                     )}
                   </div>
                   <div className="mt-1 flex items-baseline justify-between gap-2">
-                    <span className="truncate text-sm font-black text-[var(--wf-ink)]">{scout.bossName}</span>
+                    <span className="truncate text-sm font-black text-[var(--wf-ink)]">
+                      {scout.bossName.replace(/[（(][^）)]*系[）)]/g, '').trim()}
+                    </span>
                     <span className="font-pixel-num shrink-0 text-xs font-black text-[#e0760c]">
                       {scout.teamSize} 只
                     </span>
@@ -3657,19 +3378,6 @@ function AdventureScreen({
               </div>
           </WfModal>
         )}
-
-        {prepDrawerOpen && profile && (
-          <PartyPrepDrawer
-            profileId={profile.id}
-            run={run}
-            initialMonUid={prepTarget?.monUid}
-            initialTab={prepTarget?.tab}
-            onRunUpdated={updateParty}
-            onUseFlask={handleUseFlaskGlobal}
-            flaskBusy={busyNodeAction}
-            onClose={closePrep}
-          />
-        )}
       </div>
     );
   }
@@ -3713,6 +3421,15 @@ function AdventureScreen({
                   {diffZhMap[run.difficulty] ?? '普通'}难度 · 已入榜
                 </span>
               )
+            )}
+            {((run.activeCharms?.length ?? 0) > 0 || (run.activeCurses?.length ?? 0) > 0) && (
+              <div className="mt-1.5 flex justify-center">
+                <RunCharmsCursesTrigger
+                  activeCharms={run.activeCharms}
+                  activeCurses={run.activeCurses}
+                  variant="bar"
+                />
+              </div>
             )}
           </div>
 
@@ -5475,7 +5192,7 @@ function AdventureScreen({
                             <div>
                               <div className="text-[11px] font-black text-[var(--wf-ink)]">敌方机制解放</div>
                               <div className="font-pixel-num text-[10px] font-bold text-[#d97706]">
-                                馆主启用机制 · 赏金/建材 +30%
+                                强敌与馆主启用 · 赏金/建材 +30%
                               </div>
                             </div>
                             <button
@@ -5768,17 +5485,8 @@ function AdventureScreen({
           : run.stage === 12
             ? '冠军战'
             : '最终冠军';
-  const pendingContest = run.nodes.find(node => node.roomType === 'CATCHING_CONTEST' &&
-    node.id === run.activeNodeId && !!run.catchingContestByNode?.[node.id]?.settledResult?.pendingBattle);
-  const resumeContest = () => {
-    if (!pendingContest) return;
-    setPrizeGuard(false);
-    closePrep();
-    setEvoModalOpen(false);
-    void handleEnterNode(pendingContest);
-  };
 
-  return (
+  return renderWithPrepHost(
     <div key="view-map" className="relative h-full">
       {embarkRevealRunId === run.id && (
         <EmbarkRevealOverlay
@@ -5830,6 +5538,12 @@ function AdventureScreen({
       )}
       <AdventurePathMap
         run={run}
+        trainerSprite={resolveEquippedTrainerSprite(
+          profile,
+          run.equippedCardId ?? profile?.equippedCardId ?? 'brendan',
+          getSpeciesLineageIds
+        )}
+        trainerAlt={profile?.nickname || '训练家'}
         selectableNodeIds={selectableNodeIds}
         selectedNode={selectedNode}
         onSelectNode={setSelectedNode}
@@ -5841,10 +5555,9 @@ function AdventureScreen({
         onUseFlask={pendingContest ? () => setPrizeGuard(true) : handleUseFlaskGlobal}
         onOpenPrep={() => profile && openPrep()}
         onOpenPrepForMon={(uid, tab) => profile && openPrep(uid, tab)}
-        onQuickSetLead={(idx) => void handleQuickSetLead(idx)}
-        readyEvoCount={readyEvoCount}
         prepBadgeCount={prepBadgeCount}
-        onOpenEvoModal={() => pendingContest ? setPrizeGuard(true) : setEvoModalOpen(true)}
+        readyEvoUids={readyEvoUids}
+        todoMonUids={todoMonUids}
         onRequestAbandon={() => setConfirmAbandon(true)}
         fallenNotice={fallenNotice}
         onDismissFallenNotice={() => setFallenNotice([])}
@@ -5894,33 +5607,6 @@ function AdventureScreen({
               </button>
             </div>
         </WfModal>
-      )}
-
-      {prepDrawerOpen && profile && (
-        <PartyPrepDrawer
-          profileId={profile.id}
-          run={run}
-          initialMonUid={prepTarget?.monUid}
-          initialTab={prepTarget?.tab}
-          onRunUpdated={updateParty}
-          onUseFlask={handleUseFlaskGlobal}
-          flaskBusy={busyNodeAction}
-          onOpenEvoModal={() => {
-            closePrep();
-            setEvoModalOpen(true);
-          }}
-          onClose={closePrep}
-          onResumeContest={pendingContest ? resumeContest : undefined}
-        />
-      )}
-      {evoModalOpen && profile && (
-        <PartyEvolutionModal
-          profileId={profile.id}
-          run={run}
-          onRunUpdated={updateParty}
-          onJumpToMoves={(uid) => openPrep(uid, 'moves')}
-          onClose={() => setEvoModalOpen(false)}
-        />
       )}
     </div>
   );

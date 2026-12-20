@@ -120,6 +120,7 @@ import {
   getDaycareExpShareRatio,
   getDaycareExpSlotCount,
   getEvoItemMeta,
+  getGimmickRequirementForHeldItem,
   getHeldItemMeta,
   getHonorBadgeById,
   getHubShopDiscount,
@@ -324,21 +325,6 @@ export interface LocalGameEngineOptions {
   localMode?: boolean;
 }
 
-export async function createLocalGameEngine(
-  store: LocalProfileStore,
-  options: string | LocalGameEngineOptions = {},
-  _quiet = false
-): Promise<LocalApp> {
-  const opts: LocalGameEngineOptions =
-    typeof options === 'string' ? { signingSecret: options, localMode: false } : options;
-  const SAVE_SIGNING_SECRET = opts.signingSecret || createEphemeralSaveSigningSecret();
-  const LOCAL_MODE = Boolean(opts.localMode);
-  const app = new LocalApp();
-  const recordAiBattleTelemetry = (t: Parameters<typeof recordLocalAiTelemetry>[0]) => {
-    recordLocalAiTelemetry(t);
-    store.emitAiTelemetry(t);
-  };
-
 const PROTECTED_FORM_OR_SIGNATURE_ITEMS = new Set([
   'redorb',
   'blueorb',
@@ -358,30 +344,47 @@ const PROTECTED_FORM_OR_SIGNATURE_ITEMS = new Set([
   'ultranecroziumz',
 ]);
 
-function equipEnemyGimmickGear(
+export function equipEnemyGimmickGear(
   team: RogueMonInstance[],
   run: RunState,
   specialtyType?: string
 ): void {
-  // Plan A: enemies only equip Mega Stones / Z-Crystals / G-Max when player enabled Enemy Gimmicks toggle
+  // Plan A: enemies only equip Mega Stones / Z-Crystals / G-Max / Tera when player enabled Enemy Gimmicks toggle
   if (!run.enemyGimmicksEnabled) return;
   const gm = run.enabledGimmicks ?? [];
   if (gm.length === 0 || team.length === 0) return;
-  let megaGiven = false;
+
+  // Enforce 1-gimmick-per-Pokémon allocation so no enemy mon receives conflicting gimmick roles
+  // (e.g., Ace holding Mega Stone AND assigned specialty Tera Type, or G-Max stacked on a Mega/Z carrier).
+  const assignedIndices = new Set<number>();
+
   if (gm.includes('mega')) {
+    let megaGiven = false;
     // Primal Orbs for Groudon / Kyogre (mirrors rogue_trainers.c:3297-3304)
-    for (const m of team) {
+    for (let i = 0; i < team.length; i++) {
+      const m = team[i];
       if (m.speciesId === 'groudon') {
         m.item = 'Red Orb';
+        assignedIndices.add(i);
         megaGiven = true;
       } else if (m.speciesId === 'kyogre') {
         m.item = 'Blue Orb';
+        assignedIndices.add(i);
         megaGiven = true;
       }
     }
     if (!megaGiven) {
       for (let i = team.length - 1; i >= 0; i--) {
         const curItemKey = (team[i].item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (
+          team[i].speciesId === 'rayquaza' &&
+          (team[i].moves ?? []).some((mv) => mv.id === 'dragonascent') &&
+          !getGimmickRequirementForHeldItem(curItemKey)
+        ) {
+          assignedIndices.add(i);
+          megaGiven = true;
+          break;
+        }
         if (PROTECTED_FORM_OR_SIGNATURE_ITEMS.has(curItemKey)) continue;
         if (
           (team[i].speciesId === 'zygarde' || team[i].speciesId === 'zygarde10') &&
@@ -402,26 +405,36 @@ function equipEnemyGimmickGear(
             : stones[0] ?? getMegaStoneForSpecies(team[i].speciesId);
         if (stone) {
           team[i].item = stone.showdownName;
+          assignedIndices.add(i);
           megaGiven = true;
           break;
         }
       }
     }
   }
+
   if (gm.includes('zmove')) {
-    const ultraTarget = team.find(
-      (m) => m.speciesId === 'necrozmaduskmane' || m.speciesId === 'necrozmadawnwings'
+    const ultraIdx = team.findIndex(
+      (m, i) =>
+        !assignedIndices.has(i) &&
+        (m.speciesId === 'necrozmaduskmane' || m.speciesId === 'necrozmadawnwings')
     );
-    if (ultraTarget) {
-      ultraTarget.item = 'Ultranecrozium Z';
-    } else if (!megaGiven) {
-      // Pick the last mon that does NOT hold a protected form/signature item (never overwrite Ogerpon Masks / Rusted Sword / Orbs!)
-      const zRecipient =
-        [...team]
-          .reverse()
-          .find((m) => !PROTECTED_FORM_OR_SIGNATURE_ITEMS.has((m.item || '').toLowerCase().replace(/[^a-z0-9]/g, ''))) ??
-        null;
-      if (zRecipient) {
+    if (ultraIdx >= 0) {
+      team[ultraIdx].item = 'Ultranecrozium Z';
+      assignedIndices.add(ultraIdx);
+    } else {
+      // Pick the last unassigned mon that does NOT hold a protected form/signature item or gimmick item
+      let zIdx = -1;
+      for (let i = team.length - 1; i >= 0; i--) {
+        if (assignedIndices.has(i)) continue;
+        const curItemKey = (team[i].item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (PROTECTED_FORM_OR_SIGNATURE_ITEMS.has(curItemKey)) continue;
+        if (getGimmickRequirementForHeldItem(curItemKey)) continue;
+        zIdx = i;
+        break;
+      }
+      if (zIdx >= 0) {
+        const zRecipient = team[zIdx];
         const damagingMoves = (zRecipient.moves ?? []).filter((m) => m.category !== 'Status' && m.basePower > 0);
         const sorted = [...damagingMoves].sort((a, b) => {
           const aScore = a.basePower * (zRecipient.types.includes(a.type) ? 1.5 : 1);
@@ -430,30 +443,67 @@ function equipEnemyGimmickGear(
         });
         const bestType = sorted[0]?.type || zRecipient.types[0] || 'Normal';
         const zc = getZCrystalForType(bestType);
-        if (zc) zRecipient.item = zc.showdownName;
+        if (zc) {
+          zRecipient.item = zc.showdownName;
+          assignedIndices.add(zIdx);
+        }
       }
     }
   }
+
   if (gm.includes('dynamax')) {
-    for (const m of team) {
+    // Assign Gigantamax factor to at most 1 dedicated unassigned G-Max-capable teammate (prefers Ace-side)
+    for (let i = team.length - 1; i >= 0; i--) {
+      if (assignedIndices.has(i)) continue;
+      const m = team[i];
+      if (m.speciesId === 'zacian' || m.speciesId === 'zamazenta' || m.speciesId === 'eternatus') {
+        continue;
+      }
       if (GMAX_CAPABLE_SPECIES.has(m.speciesId)) {
         m.gigantamax = true;
+        assignedIndices.add(i);
+        break;
       }
     }
   }
+
   if (gm.includes('tera')) {
-    const ace = team[team.length - 1];
-    if (ace) {
-      if (!ace.teraType) {
-        ace.teraType = specialtyType || ace.types[0] || 'Normal';
+    // Pick the last unassigned mon that is Gen-9 Tera legal (not holding a Mega Stone / Primal Orb / Z-Crystal)
+    let teraIdx = -1;
+    for (let i = team.length - 1; i >= 0; i--) {
+      if (assignedIndices.has(i)) continue;
+      if (getGimmickRequirementForHeldItem(team[i].item)) continue;
+      teraIdx = i;
+      break;
+    }
+    if (teraIdx >= 0) {
+      const teraCarrier = team[teraIdx];
+      if (!teraCarrier.teraType) {
+        teraCarrier.teraType = specialtyType || teraCarrier.types[0] || 'Normal';
       }
       // Authentic GBA rogue_trainers.c:3348-3352: avoid Black Sludge on non-Poison Tera mon
-      if (ace.item === 'Black Sludge' && ace.teraType !== 'Poison') {
-        ace.item = 'Leftovers';
+      if (teraCarrier.item === 'Black Sludge' && teraCarrier.teraType !== 'Poison') {
+        teraCarrier.item = 'Leftovers';
       }
+      assignedIndices.add(teraIdx);
     }
   }
 }
+
+export async function createLocalGameEngine(
+  store: LocalProfileStore,
+  options: string | LocalGameEngineOptions = {},
+  _quiet = false
+): Promise<LocalApp> {
+  const opts: LocalGameEngineOptions =
+    typeof options === 'string' ? { signingSecret: options, localMode: false } : options;
+  const SAVE_SIGNING_SECRET = opts.signingSecret || createEphemeralSaveSigningSecret();
+  const LOCAL_MODE = Boolean(opts.localMode);
+  const app = new LocalApp();
+  const recordAiBattleTelemetry = (t: Parameters<typeof recordLocalAiTelemetry>[0]) => {
+    recordLocalAiTelemetry(t);
+    store.emitAiTelemetry(t);
+  };
 
 function sumIvs(ivs: RogueMonInstance['ivs']): number {
   return ivs.hp + ivs.atk + ivs.def + ivs.spa + ivs.spd + ivs.spe;
@@ -822,7 +872,7 @@ app.addHook('preHandler', async (req, reply) => {
   }
 });
 
-const protectedPost = registerActions(app, store);
+const protectedPost = registerActions(app, store, LOCAL_MODE);
 
 app.get('/api/health', async (): Promise<ApiHealthResponse> => {
   return {
@@ -3704,6 +3754,13 @@ function buildStageLabelZh(stage: number): string {
   return '联盟冠军战';
 }
 
+function buildMaskedStageBossName(stage: number): string {
+  if (stage < 8) return `第${stage + 1}道馆馆主`;
+  if (stage < 12) return `四天王 ${stage - 7}`;
+  if (stage >= 13) return '终极冠军';
+  return '联盟冠军';
+}
+
 const VALID_POKEBALL_IDS = new Set<PokeballId>([
   'poke-ball',
   'great-ball',
@@ -4012,9 +4069,87 @@ function buildStageBossEncounter(run: RunState, diffBonus: number, isDoubles: bo
   });
 }
 
-function isReststopRandomanPresent(node: AdventureNode, nodeSeed: string): boolean {
-  const subType = node.subType ?? 'SHOP';
-  return hashSeed(`${nodeSeed}-reststop-randoman-roll`) % 3 === 0 || subType === 'FULL';
+function isReststopRandomanPresent(_node: AdventureNode, nodeSeed: string): boolean {
+  return hashSeed(`${nodeSeed}-reststop-randoman-roll`) % 3 === 0;
+}
+
+function shouldReststopSpawnRival(run: RunState, node: AdventureNode): boolean {
+  if (node.roomType !== 'RESTSTOP') return false;
+  const rivalStages = run.rivalEncounterStages ?? [];
+  const encounteredStages = run.rivalEncounteredStages ?? [];
+  const isScheduledRivalStage =
+    rivalStages.includes(run.stage) && !encounteredStages.includes(run.stage);
+  if (!isScheduledRivalStage) return false;
+  const nodeSeed = getStaticNodeSeed(run, node);
+  // Deterministic 50% roll per RESTSTOP node during a scheduled Rival stage (shares 3-4 run budget with ROUTE)
+  return hashSeed(`${nodeSeed}-reststop-rival-roll`) % 2 === 0;
+}
+
+function buildGatekeeperRivalSpot(
+  run: RunState,
+  node: AdventureNode,
+  nodeSeed: string,
+  diffBonus: number,
+  doubles: boolean,
+  location: 'ROUTE' | 'RESTSTOP'
+): RouteTrainerSpot {
+  const encounteredStages = run.rivalEncounteredStages ?? [];
+  const rivalEnc = generateTrainerEncounter({
+    seed: `${nodeSeed}-rival-gatekeeper`,
+    pokedexVariant: run.pokedexVariant,
+    evilTeamId: run.evilTeamId,
+    rivalTrainerId: run.rivalTrainerId,
+    rivalBaseSpeciesIds: run.rivalBaseSpeciesIds,
+    rivalHasShiny: run.rivalHasShiny,
+    stage: run.stage,
+    levelCap: run.levelCap,
+    softLevelCap: run.softLevelCap ?? run.levelCap,
+    diffBonus,
+    difficulty: run.difficulty,
+    roomType: 'RIVAL',
+    doubles,
+  });
+  equipEnemyGimmickGear(rivalEnc.enemyTeam, run, rivalEnc.specialtyType);
+  const encIdx = encounteredStages.length + 1;
+  const rivalQuotes =
+    location === 'RESTSTOP'
+      ? [
+          '在这里遇上了？整备完先来比试一场！',
+          '正好在这休整，离站前先过我这关！',
+          '离联盟越来越近，出站前全力一战！',
+          '决战前的最后考验，准备好了就来吧！',
+        ]
+      : [
+          '初次交手，试试搭档的成色！',
+          '我也变强了，再战一场！',
+          '离联盟越来越近，全力以赴！',
+          '决战前的最后考验，来吧！',
+        ];
+  let rivalDialogueZh = rivalQuotes[Math.min(rivalQuotes.length - 1, encIdx - 1)];
+  const aiCfgNow = getActiveAiRemoteConfig().config;
+  if (aiCfgNow.rivalCrossBattleMemory && run.rivalIntel) {
+    const rememberedMon = run.party.find((m) => {
+      const intel = run.rivalIntel?.[m.uid];
+      return Boolean(intel && intel.moves.length > 0);
+    });
+    if (rememberedMon) {
+      const monZh = getSpeciesZh(rememberedMon.speciesId, rememberedMon.name);
+      rivalDialogueZh = `你那只「${monZh}」上次的招数我记下来了，这次不会再吃亏了！`;
+    }
+  }
+  return {
+    id: `rival_${node.id}`,
+    enemyName: rivalEnc.enemyName,
+    trainerSprite: rivalEnc.trainerSprite,
+    specialtyType: rivalEnc.specialtyType,
+    trainerPokeballSlug: rivalEnc.trainerPokeballSlug,
+    doubles,
+    enemyTeam: rivalEnc.enemyTeam,
+    rewardMoney: 0, // Battle bounty is computed centrally in RogueBattleSession
+    isGatekeeper: true,
+    rivalEncounterIndex: encIdx,
+    rivalDialogueZh,
+  };
 }
 
 function shouldRouteSpawnGatekeeper(run: RunState, node: AdventureNode): boolean {
@@ -5485,24 +5620,41 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       }
 
       // Authentic GBA Item Courier delivery on arriving at a subsequent Reststop
+      let reststopCourierDelivered: { itemKey: string; nameZh: string; quantity: number } | undefined;
       if (run.courierOrder && run.courierOrder.orderedAtNodeId !== node.id) {
         const ord = run.courierOrder;
+        let fallbackNameZh = ord.itemKey;
         if (ord.category === 'ball') {
           const k = ord.itemKey as PokeballId;
           run.bag.balls[k] = (run.bag.balls[k] ?? 0) + ord.quantity;
+          fallbackNameZh =
+            RESTSTOP_SHOP_ITEMS.find((i) => i.category === 'ball' && i.itemKey === ord.itemKey)?.nameZh ??
+            ord.itemKey;
         } else if (ord.category === 'heal') {
           const k = ord.itemKey as keyof typeof run.bag.heals;
           run.bag.heals[k] = (run.bag.heals[k] ?? 0) + ord.quantity;
+          fallbackNameZh =
+            RESTSTOP_SHOP_ITEMS.find((i) => i.category === 'heal' && i.itemKey === ord.itemKey)?.nameZh ??
+            ord.itemKey;
         } else if (ord.category === 'held_item') {
           run.bag.heldItems = run.bag.heldItems ?? {};
           run.bag.heldItems[ord.itemKey] = (run.bag.heldItems[ord.itemKey] ?? 0) + ord.quantity;
+          fallbackNameZh = NON_BERRY_HELD_ITEMS.find((h) => h.id === ord.itemKey)?.nameZh ?? ord.itemKey;
         } else if (ord.category === 'tm') {
           run.bag.tms = run.bag.tms ?? {};
           run.bag.tms[ord.itemKey] = 1;
+          const tmMeta = TM_CATALOG.find((t) => t.moveId === ord.itemKey);
+          fallbackNameZh = tmMeta ? `${tmMeta.nameZh} [TM]` : ord.itemKey;
         } else if (ord.category === 'evo_item') {
           run.bag.evoItems = run.bag.evoItems ?? {};
           run.bag.evoItems[ord.itemKey] = (run.bag.evoItems[ord.itemKey] ?? 0) + ord.quantity;
+          fallbackNameZh = EVO_ITEMS_CATALOG.find((e) => e.id === ord.itemKey)?.nameZh ?? ord.itemKey;
         }
+        reststopCourierDelivered = {
+          itemKey: ord.itemKey,
+          nameZh: typeof ord.nameZh === 'string' && ord.nameZh.trim() ? ord.nameZh : fallbackNameZh,
+          quantity: Math.max(1, Number(ord.quantity) || 1),
+        };
         run.courierOrder = null;
       }
 
@@ -5525,32 +5677,25 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         }
       }
 
-      // Authentic Emerald Rogue: Randoman spawns in Reststop (~33% chance), once per Reststop
+      // Authentic Emerald Rogue: Randoman spawns in Reststop (~33% chance), once per Reststop (true blind trade — never leak offerMon!)
       let reststopRandoman: RouteRandomanOffer | undefined;
       const alreadyTraded = Boolean(run.randomanUsedNodes?.includes(node.id));
       if (!alreadyTraded && isReststopRandomanPresent(node, nodeSeed)) {
-        const randEnc = generateWildEncounter({
-          seed: `${nodeSeed}-reststop-randoman`,
-          pokedexVariant: run.pokedexVariant,
-          stage: run.stage,
-          levelCap: run.levelCap,
-          diffBonus: 0,
-          roomType: 'ROUTE',
-          doubles: false,
-          shinyCharm: false,
-          shinyResearch: hasShinyResearch,
-          cardShinyMult: run.cardShinyMult,
-          wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades) + (getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan').wildIvFloorBonus ?? 0),
-        });
-        const offerMon = randEnc.enemyTeam[0];
-        if (offerMon) {
-          reststopRandoman = {
-            id: `randoman_${node.id}`,
-            greetingZh: '₽1,000 单只神秘交换，或免费全队随机重抽',
-            offerMon,
-          };
-        }
+        reststopRandoman = {
+          id: `randoman_${node.id}`,
+          greetingZh: '₽1,000 单只神秘交换，或免费全队随机重抽',
+        };
       }
+
+      const alreadyClearedRival = Boolean(
+        run.routeProgressByNode?.[node.id]?.clearedTrainerIds?.includes(`rival_${node.id}`)
+      );
+      const reststopDoubles =
+        run.battleFormat === 'DOUBLES' && run.party.filter((m) => m.currentHp > 0).length >= 2;
+      const reststopRival =
+        !alreadyClearedRival && shouldReststopSpawnRival(run, node)
+          ? buildGatekeeperRivalSpot(run, node, nodeSeed, diffBonus, reststopDoubles, 'RESTSTOP')
+          : undefined;
 
       store.saveRun(run);
       const resp: EnterNodeResponse = {
@@ -5558,6 +5703,8 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         roomType: node.roomType,
         reststopSubType: subType,
         reststopRandoman,
+        reststopRival,
+        reststopCourierDelivered,
         reststopAutoHealed: autoHealed,
         reststopFlaskRefilled: flaskRefilled,
         updatedRun: run,
@@ -5686,7 +5833,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       const hasAnyIntel = Boolean(bought?.lead || bought?.ace);
       const signScout: SignScoutReport = {
         stageLabel: buildStageLabelZh(run.stage),
-        bossName: hasAnyIntel ? bossPreview.enemyName : `${buildStageLabelZh(run.stage)} · 未知守关者`,
+        bossName: hasAnyIntel ? bossPreview.enemyName : buildMaskedStageBossName(run.stage),
         trainerSprite: hasAnyIntel ? bossPreview.trainerSprite : undefined,
         specialtyType: bossPreview.specialtyType,
         weatherLabelZh: bossPreview.weatherLabelZh,
@@ -5975,61 +6122,12 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       }
 
       // Authentic GBA Rival Encounter Schedule (rogue_trainers.c:1155-1193, rogue_controller.c:6417-6431):
-      // Strictly 3-4 route encounters per run on pre-scheduled rivalEncounterStages (+ Stage 13 Final Boss).
+      // Strictly 3-4 encounters per run on pre-scheduled rivalEncounterStages (+ Stage 13 Final Boss).
       // Single source of truth shared with /complete-node & /sync-route-step (prevents depth-0 softlock!).
-      let gatekeeperRival: RouteTrainerSpot | undefined;
-      const encounteredStages = run.rivalEncounteredStages ?? [];
       const shouldSpawnGatekeeper = shouldRouteSpawnGatekeeper(run, node);
-      if (shouldSpawnGatekeeper) {
-        const rivalEnc = generateTrainerEncounter({
-          seed: `${nodeSeed}-rival-gatekeeper`,
-          pokedexVariant: run.pokedexVariant,
-          evilTeamId: run.evilTeamId,
-          rivalTrainerId: run.rivalTrainerId,
-          rivalBaseSpeciesIds: run.rivalBaseSpeciesIds,
-          rivalHasShiny: run.rivalHasShiny,
-          stage: run.stage,
-          levelCap: run.levelCap,
-          softLevelCap: run.softLevelCap ?? run.levelCap,
-          diffBonus,
-          difficulty: run.difficulty,
-          roomType: 'RIVAL',
-          doubles: isDoubles,
-        });
-        equipEnemyGimmickGear(rivalEnc.enemyTeam, run, rivalEnc.specialtyType);
-        const encIdx = encounteredStages.length + 1;
-        const rivalQuotes = [
-          '初次交手，试试搭档的成色！',
-          '我也变强了，再战一场！',
-          '离联盟越来越近，全力以赴！',
-          '决战前的最后考验，来吧！',
-        ];
-        let rivalDialogueZh = rivalQuotes[Math.min(rivalQuotes.length - 1, encIdx - 1)];
-        const aiCfgNow = getActiveAiRemoteConfig().config;
-        if (aiCfgNow.rivalCrossBattleMemory && run.rivalIntel) {
-          const rememberedMon = run.party.find((m) => {
-            const intel = run.rivalIntel?.[m.uid];
-            return Boolean(intel && intel.moves.length > 0);
-          });
-          if (rememberedMon) {
-            const monZh = getSpeciesZh(rememberedMon.speciesId, rememberedMon.name);
-            rivalDialogueZh = `你那只「${monZh}」上次的招数我记下来了，这次不会再吃亏了！`;
-          }
-        }
-        gatekeeperRival = {
-          id: `rival_${node.id}`,
-          enemyName: rivalEnc.enemyName,
-          trainerSprite: rivalEnc.trainerSprite,
-          specialtyType: rivalEnc.specialtyType,
-          trainerPokeballSlug: rivalEnc.trainerPokeballSlug,
-          doubles: isDoubles,
-          enemyTeam: rivalEnc.enemyTeam,
-          rewardMoney: 0, // Battle bounty is computed centrally in RogueBattleSession
-          isGatekeeper: true,
-          rivalEncounterIndex: encIdx,
-          rivalDialogueZh,
-        };
-      }
+      const gatekeeperRival: RouteTrainerSpot | undefined = shouldSpawnGatekeeper
+        ? buildGatekeeperRivalSpot(run, node, nodeSeed, diffBonus, isDoubles, 'ROUTE')
+        : undefined;
 
       const weathers = ['晴朗微风', '烈日当空', '骤雨阵阵', '沙尘漫天', '飘雪微寒'];
       const weatherIdx = hashSeed(`${nodeSeed}-weather`) % weathers.length;
@@ -6333,13 +6431,20 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         equipEnemyGimmickGear(trEnc.enemyTeam, run, trEnc.specialtyType);
       }
 
+      const bossIntel = node.roomType === 'BOSS' ? run.signIntelBought?.[`s${run.stage}`] : undefined;
+      const bossScouted = Boolean(bossIntel?.lead || bossIntel?.ace);
       const resp: EnterNodeResponse = {
         node,
         roomType: node.roomType,
         ...(node.roomType === 'BOSS' ? { updatedRun: run } : {}),
         encounter: {
           kind: node.roomType === 'MINIBOSS' ? 'BOSS' : trEnc.kind,
-          enemyName: node.roomType === 'MINIBOSS' ? `劲敌强敌 · ${trEnc.enemyName.replace(/^劲敌 · /, '')}` : trEnc.enemyName,
+          enemyName:
+            node.roomType === 'MINIBOSS'
+              ? `劲敌强敌 · ${trEnc.enemyName.replace(/^劲敌 · /, '')}`
+              : node.roomType === 'BOSS' && !bossScouted
+                ? buildMaskedStageBossName(run.stage)
+                : trEnc.enemyName,
           enemyTeam: trEnc.enemyTeam,
           doubles: effectiveDoubles,
           trainerSprite: trEnc.trainerSprite,
@@ -7391,7 +7496,7 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
     const routeNode = run.nodes.find((n) => n.id === nodeId);
     if (
       !routeNode ||
-      (routeNode.roomType !== 'ROUTE' && routeNode.roomType !== 'TEAM_HIDEOUT') ||
+      (routeNode.roomType !== 'ROUTE' && routeNode.roomType !== 'TEAM_HIDEOUT' && routeNode.roomType !== 'RESTSTOP') ||
       run.completedNodeIds.includes(routeNode.id) ||
       run.activeNodeId !== routeNode.id
     ) {
@@ -7401,6 +7506,23 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
     // Persist per-node route progress (F5 anti-exploit idempotency for ground items, berries, trainers & bush deck)
     run.routeProgressByNode = run.routeProgressByNode ?? {};
     const nodeProg = run.routeProgressByNode[nodeId] ?? {};
+
+    // Strict allowlist for RESTSTOP Gatekeeper Rival battle sync (closes arbitrary party/bag injection!)
+    if (routeNode.roomType === 'RESTSTOP') {
+      const expectedRivalId = `rival_${routeNode.id}`;
+      const isValidReststopRivalSync =
+        Boolean(isRivalGatekeeper) &&
+        battleKind === 'TRAINER' &&
+        !claimedItemId &&
+        !claimedEventId &&
+        !caughtMon &&
+        (outcome === 'WIN' || outcome === 'LOSE') &&
+        (outcome === 'LOSE' || clearedTrainerId === expectedRivalId) &&
+        shouldReststopSpawnRival(run, routeNode);
+      if (!isValidReststopRivalSync) {
+        return reply.code(400).send({ error: '当前站点仅允许同步守门劲敌战果' });
+      }
+    }
 
     // Strict allowlist for TEAM_HIDEOUT sub-steps (closes arbitrary party/bag injection via sync-route-step!)
     const isHideoutRoom = routeNode.roomType === 'TEAM_HIDEOUT';
@@ -7527,7 +7649,7 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
     };
 
     const questCtx = {
-      roomType: 'ROUTE' as const,
+      roomType: (routeNode.roomType === 'RESTSTOP' ? 'RESTSTOP' : 'ROUTE') as 'RESTSTOP' | 'ROUTE',
       profile,
       isLegendarySpecies: isLegendaryOrMythicalSpecies,
       getSpeciesBst: getStrictEffectiveQuestBst,
@@ -7631,11 +7753,12 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
     }
 
     // Authentic GBA Rival schedule encounter completion tracking (Option A heal: 50% HP when Flask ON, 100% full when Flask OFF)
+    const isValidRouteRival = routeNode.roomType === 'ROUTE' && shouldRouteSpawnGatekeeper(run, routeNode);
+    const isValidReststopRival = routeNode.roomType === 'RESTSTOP' && shouldReststopSpawnRival(run, routeNode);
     const validRivalGatekeeper =
       Boolean(isRivalGatekeeper) &&
       outcome === 'WIN' &&
-      routeNode.roomType === 'ROUTE' &&
-      shouldRouteSpawnGatekeeper(run, routeNode);
+      (isValidRouteRival || isValidReststopRival);
     if (validRivalGatekeeper) {
       const seenStages = new Set(run.rivalEncounteredStages ?? []);
       seenStages.add(run.stage);
@@ -7893,13 +8016,21 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       return reply.code(400).send({ error: '当前房间不支持野生捕获结算' });
     }
 
-    // Enforce Rival Gatekeeper completion before leaving a scheduled ROUTE node
+    // Enforce Rival Gatekeeper completion before leaving a scheduled ROUTE or RESTSTOP node
     if (node.roomType === 'ROUTE' && outcome !== 'LOSE' && shouldRouteSpawnGatekeeper(run, node)) {
       const rivalClearedInNode = Boolean(
         run.routeProgressByNode?.[node.id]?.clearedTrainerIds?.includes(`rival_${node.id}`)
       );
       if (!rivalClearedInNode) {
         return reply.code(400).send({ error: '请先击败本路线守门劲敌再离开' });
+      }
+    }
+    if (node.roomType === 'RESTSTOP' && outcome !== 'LOSE' && shouldReststopSpawnRival(run, node)) {
+      const rivalClearedInNode = Boolean(
+        run.routeProgressByNode?.[node.id]?.clearedTrainerIds?.includes(`rival_${node.id}`)
+      );
+      if (!rivalClearedInNode) {
+        return reply.code(400).send({ error: '请先击败本站守门劲敌再离开' });
       }
     }
 
@@ -9883,11 +10014,11 @@ protectedPost<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
     if (
       !restNode ||
       restNode.roomType !== 'RESTSTOP' ||
-      (restNode.subType !== 'DAYCARE' && restNode.subType !== 'FULL') ||
+      restNode.subType !== 'DAYCARE' ||
       run.completedNodeIds.includes(restNode.id) ||
       run.activeNodeId !== restNode.id
     ) {
-      return reply.code(400).send({ error: '培育屋无线电话仅可在当前培育/综合休息站内使用' });
+      return reply.code(400).send({ error: '培育屋无线电话仅可在当前培育屋内使用' });
     }
     if (!speciesId || !getPcOwnedSpeciesSet(profile).has(speciesId)) {
       return reply.code(400).send({ error: '仅可召唤电脑已收编的永久搭档' });
@@ -10050,7 +10181,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId?: string; monUid: 
       run.activeNodeId !== restNode.id ||
       (restNode.subType !== 'BATTLE' && restNode.subType !== 'FULL')
     ) {
-      return reply.code(400).send({ error: '蛋招/特殊教学师仅出现在备战/综合休息站' });
+      return reply.code(400).send({ error: '蛋招/特殊教学师仅出现在训练屋或综合休整站' });
     }
     const targetMon = run.party.find((m) => m.uid === monUid);
     if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });

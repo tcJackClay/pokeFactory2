@@ -54,7 +54,7 @@ async function nurse(s) {
       'one pending courier order for 2 potions', 'first team member -5 HP -1 PP poisoned'];
   });
   const first = await enter(s, data, 'nurse-first');
-  const station = s.page.getByRole('heading', { name: '综合大休整' });
+  const station = s.page.getByRole('heading', { name: '综合休整站' });
   await station.waitFor();
   const healed = snapshot(s, 'nurse-healed', first);
   assert(first.reststopAutoHealed && first.reststopFlaskRefilled);

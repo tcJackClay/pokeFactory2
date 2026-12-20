@@ -685,7 +685,17 @@ export class LocalProfileStore {
   }
 
   replaceFromSnapshot(snapshot: EngineSnapshot): void {
-    this._state = this.hydrateSnapshot(snapshot);
+    const hydrated = this.hydrateSnapshot(snapshot);
+    // Preserve in-memory cloud Hall of Fame matchmaking pool (foreign champions)
+    // across compact localStorage cross-tab syncs so Victory Lap opponents stay hydrated.
+    const nextIds = new Set(hydrated.hofChampions.map((c) => c.id));
+    for (const existing of this._state.hofChampions) {
+      if (!hydrated.profiles[existing.profileId] && !nextIds.has(existing.id)) {
+        hydrated.hofChampions.push(existing);
+        nextIds.add(existing.id);
+      }
+    }
+    this._state = hydrated;
     this.dirty = false;
   }
 
@@ -711,7 +721,7 @@ export class LocalProfileStore {
     });
   }
 
-  /** Updates the local cache of cloud Hall of Fame champions (used by Victory Lap matchmaking). */
+  /** Updates the in-memory cache of cloud Hall of Fame champions (used by Victory Lap matchmaking). */
   setCachedHallOfFamePool(champions: HallOfFameChampion[]): void {
     if (!Array.isArray(champions)) return;
     const byId = new Map<string, HallOfFameChampion>();
@@ -729,7 +739,7 @@ export class LocalProfileStore {
       }
     }
     this._state.hofChampions = Array.from(byId.values());
-    this._markDirty();
+    // Intentionally keep the cloud matchmaking pool in RAM only (do not dirty localStorage)
   }
 
   createGuest(nickname?: string): PlayerProfile {

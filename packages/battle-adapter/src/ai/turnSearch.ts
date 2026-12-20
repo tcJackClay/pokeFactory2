@@ -9,7 +9,7 @@ import {
   type BattleSideId,
 } from '../ai.js';
 import { cloneBattleWithHooks, type RogueBattleHookConfig } from '../battleHooks.js';
-import { isMegaSpecies } from '../dexLookup.js';
+import { isMegaSpecies, isPrimalSpecies } from '../dexLookup.js';
 import {
   createSeededRng,
   registerAiSearchEngine,
@@ -67,10 +67,15 @@ function needsDoublesExplicitTarget(target: string | undefined): boolean {
   );
 }
 
-function canMonDynamaxInSim(mon: SimPokemon, dynamaxAvailable: boolean): boolean {
+function canMonDynamaxInSim(
+  mon: SimPokemon,
+  dynamaxAvailable: boolean,
+  usedGimmickMons?: Set<SimPokemon>
+): boolean {
   if (!dynamaxAvailable) return false;
-  const spAny = mon.species as unknown as { cannotDynamax?: boolean; isMega?: boolean; forme?: string; id?: string };
-  if (spAny.cannotDynamax || isMegaSpecies(spAny)) return false;
+  if (usedGimmickMons?.has(mon)) return false;
+  const spAny = mon.species as unknown as { cannotDynamax?: boolean; isMega?: boolean; isPrimal?: boolean; forme?: string; id?: string };
+  if (spAny.cannotDynamax || isMegaSpecies(spAny) || isPrimalSpecies(spAny)) return false;
   if (mon.baseSpecies.id === 'zacian' || mon.baseSpecies.id === 'zamazenta' || mon.baseSpecies.id === 'eternatus') {
     return false;
   }
@@ -169,11 +174,27 @@ function generateSlotCandidates(opts: {
   maxMoves: number;
   enabledGimmicks: BattleGimmickId[];
   dynamaxAvailable: boolean;
+  zMoveChargeAvailable: boolean;
+  usedGimmickMons?: Set<SimPokemon>;
+  ultraBurstBonusZMon?: SimPokemon | null;
   failedMoveIds?: Set<string>;
   allowSwitches: boolean;
   isBossOrKey: boolean;
 }): SlotMoveCand[] {
-  const { battle, aiSideId, slotIdx, maxMoves, enabledGimmicks, dynamaxAvailable, failedMoveIds, allowSwitches, isBossOrKey } = opts;
+  const {
+    battle,
+    aiSideId,
+    slotIdx,
+    maxMoves,
+    enabledGimmicks,
+    dynamaxAvailable,
+    zMoveChargeAvailable,
+    usedGimmickMons,
+    ultraBurstBonusZMon,
+    failedMoveIds,
+    allowSwitches,
+    isBossOrKey,
+  } = opts;
   const mySide = aiSideId === 'p1' ? battle.p1 : battle.p2;
   const foeSide = aiSideId === 'p1' ? battle.p2 : battle.p1;
   const me = mySide.active[slotIdx];
@@ -333,9 +354,16 @@ function generateSlotCandidates(opts: {
   const picked: SlotMoveCand[] = moveCands.slice(0, Math.max(1, maxMoves));
 
   // First-class Gimmick Candidates (P7): gimmicks compete directly inside the payoff matrix!
-  if (enabledGimmicks.length > 0 && picked.length > 0) {
+  // Strictly gated by key-battle eligibility AND 1-gimmick-per-Pokémon parity with player side.
+  if (isBossOrKey && enabledGimmicks.length > 0 && picked.length > 0) {
     const topMove = picked[0];
     const gimmickCands: SlotMoveCand[] = [];
+    const monUsedGimmick = Boolean(usedGimmickMons?.has(me));
+    const isUltraNecroZ = me.species.id === 'necrozmaultra' && me.item === 'ultranecroziumz';
+    const canMonUseNonZ = !monUsedGimmick;
+    const canMonUseZ =
+      (!monUsedGimmick && zMoveChargeAvailable) ||
+      (isUltraNecroZ && (zMoveChargeAvailable || ultraBurstBonusZMon === me));
     const myAliveCountNow = mySide.pokemon.filter((p) => !p.fainted).length;
     const baseStats = me.species?.baseStats;
     const maxOffBase = Math.max(baseStats?.atk ?? 95, baseStats?.spa ?? 95);
@@ -347,7 +375,11 @@ function generateSlotCandidates(opts: {
       (bestAttackCand?.acc ?? 0) >= 0.95;
 
     // 1. Ultra Burst / Mega Evo (almost always strictly superior stats/ability -> add alongside or promote)
-    if ((enabledGimmicks.includes('mega') || enabledGimmicks.includes('zmove')) && slotReq?.canUltraBurst) {
+    if (
+      canMonUseNonZ &&
+      (enabledGimmicks.includes('mega') || (enabledGimmicks.includes('zmove') && zMoveChargeAvailable)) &&
+      slotReq?.canUltraBurst
+    ) {
       gimmickCands.push({
         token: `${topMove.token} ultra`,
         score: topMove.score + 40,
@@ -355,7 +387,7 @@ function generateSlotCandidates(opts: {
         isSwitch: false,
         isGimmick: true,
       });
-    } else if (enabledGimmicks.includes('mega') && slotReq?.canMegaEvo) {
+    } else if (canMonUseNonZ && enabledGimmicks.includes('mega') && slotReq?.canMegaEvo) {
       gimmickCands.push({
         token: `${topMove.token} mega`,
         score: topMove.score + 35,
@@ -366,7 +398,7 @@ function generateSlotCandidates(opts: {
     }
 
     // 2. Z-Move candidate (use bestAttackCand's target in Doubles, not hardcoded foes[0]!)
-    if (enabledGimmicks.includes('zmove') && slotReq?.canZMove) {
+    if (canMonUseZ && enabledGimmicks.includes('zmove') && !isAlreadyDmax && slotReq?.canZMove) {
       for (const { m, slot } of legal) {
         const zInfo = slotReq.canZMove[slot - 1];
         if (!zInfo) continue;
@@ -390,13 +422,13 @@ function generateSlotCandidates(opts: {
 
     // 3. Dynamax candidate (BOSS/Key; avoid burning Turn-1 Dynamax on low-offense support leads when >= 4 alive!)
     if (
-      isBossOrKey &&
+      canMonUseNonZ &&
       enabledGimmicks.includes('dynamax') &&
       !isAlreadyDmax &&
       bestAttackCand &&
       !isDefensiveLead &&
       (me.hp > me.maxhp * 0.4 || myAliveCountNow <= 2) &&
-      canMonDynamaxInSim(me, dynamaxAvailable)
+      canMonDynamaxInSim(me, dynamaxAvailable, usedGimmickMons)
     ) {
       if (!alreadyCleanFastOHKO || myAliveCountNow <= 2) {
         gimmickCands.push({
@@ -411,10 +443,11 @@ function generateSlotCandidates(opts: {
 
     // 4. Terastallization candidate (use bestAttackCand's target in Doubles!)
     if (
-      isBossOrKey &&
+      canMonUseNonZ &&
       enabledGimmicks.includes('tera') &&
       slotReq?.canTerastallize &&
       !isMegaSpecies(me.species) &&
+      !isPrimalSpecies(me.species) &&
       !isAlreadyDmax &&
       (me.hp > me.maxhp * 0.35 || myAliveCountNow <= 2) &&
       bestAttackCand
@@ -502,11 +535,26 @@ function generateAiCandidates(opts: {
   aiK: number;
   enabledGimmicks: BattleGimmickId[];
   dynamaxAvailable: boolean;
+  zMoveChargeAvailable: boolean;
+  usedGimmickMons?: Set<SimPokemon>;
+  ultraBurstBonusZMon?: SimPokemon | null;
   failedMoveIdsBySlot: string[][];
   isBossOrKey: boolean;
   seedDoublesHeuristic?: boolean;
 }): AiCandidateAction[] {
-  const { battle, aiSideId, aiK, enabledGimmicks, dynamaxAvailable, failedMoveIdsBySlot, isBossOrKey, seedDoublesHeuristic = false } = opts;
+  const {
+    battle,
+    aiSideId,
+    aiK,
+    enabledGimmicks,
+    dynamaxAvailable,
+    zMoveChargeAvailable,
+    usedGimmickMons,
+    ultraBurstBonusZMon,
+    failedMoveIdsBySlot,
+    isBossOrKey,
+    seedDoublesHeuristic = false,
+  } = opts;
   const mySide = aiSideId === 'p1' ? battle.p1 : battle.p2;
   const isDoubles = mySide.active.length > 1;
 
@@ -518,6 +566,9 @@ function generateAiCandidates(opts: {
       maxMoves: 4, // Never prematurely prune any of the 4 legal moves in Singles!
       enabledGimmicks,
       dynamaxAvailable,
+      zMoveChargeAvailable,
+      usedGimmickMons,
+      ultraBurstBonusZMon,
       failedMoveIds: failedMoveIdsBySlot[0] ? new Set(failedMoveIdsBySlot[0]) : undefined,
       allowSwitches: true,
       isBossOrKey,
@@ -540,6 +591,9 @@ function generateAiCandidates(opts: {
     maxMoves: slotCap + 1,
     enabledGimmicks,
     dynamaxAvailable,
+    zMoveChargeAvailable,
+    usedGimmickMons,
+    ultraBurstBonusZMon,
     failedMoveIds: failedMoveIdsBySlot[0] ? new Set(failedMoveIdsBySlot[0]) : undefined,
     allowSwitches: true,
     isBossOrKey,
@@ -551,6 +605,9 @@ function generateAiCandidates(opts: {
     maxMoves: slotCap + 1,
     enabledGimmicks,
     dynamaxAvailable,
+    zMoveChargeAvailable,
+    usedGimmickMons,
+    ultraBurstBonusZMon,
     failedMoveIds: failedMoveIdsBySlot[1] ? new Set(failedMoveIdsBySlot[1]) : undefined,
     allowSwitches: true,
     isBossOrKey,
@@ -567,14 +624,19 @@ function generateAiCandidates(opts: {
 
   const jointNormal: AiCandidateAction[] = [];
   const jointGimmick: AiCandidateAction[] = [];
+  const hasMegaOrUltra = (tok: string) => /\b(mega|ultra)\b/i.test(tok);
+  const ultraNeedsZ = !enabledGimmicks.includes('mega');
   for (const a0 of s0) {
     for (const a1 of s1) {
       if (a0.isSwitch && a1.isSwitch && a0.token === a1.token) continue;
       const sameGimmick =
-        (a0.token.includes(' mega') && a1.token.includes(' mega')) ||
-        (a0.token.includes(' zmove') && a1.token.includes(' zmove')) ||
-        (a0.token.includes(' dynamax') && a1.token.includes(' dynamax')) ||
-        (a0.token.includes(' terastallize') && a1.token.includes(' terastallize'));
+        (hasMegaOrUltra(a0.token) && hasMegaOrUltra(a1.token)) ||
+        (/\bzmove\b/i.test(a0.token) && /\bzmove\b/i.test(a1.token)) ||
+        (ultraNeedsZ &&
+          ((/\bultra\b/i.test(a0.token) && /\bzmove\b/i.test(a1.token)) ||
+            (/\bzmove\b/i.test(a0.token) && /\bultra\b/i.test(a1.token)))) ||
+        (/\bdynamax\b/i.test(a0.token) && /\bdynamax\b/i.test(a1.token)) ||
+        (/\bterastallize\b/i.test(a0.token) && /\bterastallize\b/i.test(a1.token));
       if (sameGimmick) continue;
       // Bonus for coordinated Focus-Fire on the same target when both slots attack!
       const t0 = a0.token.match(/\+(\d)/)?.[1];
@@ -599,7 +661,15 @@ function generateAiCandidates(opts: {
         difficulty: 'BRUTAL',
         stage: 12,
         isKeyTrainer: isBossOrKey,
-        enabledGimmicks: dynamaxAvailable ? enabledGimmicks : enabledGimmicks.filter((g) => g !== 'dynamax'),
+        enabledGimmicks: isBossOrKey
+          ? dynamaxAvailable
+            ? enabledGimmicks
+            : enabledGimmicks.filter((g) => g !== 'dynamax')
+          : [],
+        dynamaxAvailable,
+        zMoveChargeAvailable,
+        usedGimmickMons,
+        ultraBurstBonusZSim: ultraBurstBonusZMon,
         aceSim: mySide.pokemon[mySide.pokemon.length - 1],
         failedMoveIdsBySlot,
         rng: () => 0.5,
@@ -693,9 +763,17 @@ function simulateJointTurn(opts: {
   aceIndex: number;
   playerUsedHeal?: boolean;
   aiDynamaxAvailable?: boolean;
+  aiEnabledGimmicks?: BattleGimmickId[];
+  aiUsedGimmickMonIndices?: number[];
+  aiUltraBurstBonusZMonIndex?: number;
   seedTuple: [number, number, number, number];
   deterministicRoll: boolean;
-}): { clone: Battle; value: number } | null {
+}): {
+  clone: Battle;
+  value: number;
+  postUsedGimmickMonIndices: number[];
+  postUltraBurstBonusZMonIndex?: number;
+} | null {
   try {
     const hookRng = createSeededRng(`h:${opts.seedTuple.join(',')}`);
     const clone = cloneBattleWithHooks(opts.snapStr, {
@@ -707,6 +785,31 @@ function simulateJointTurn(opts: {
     if (opts.deterministicRoll) {
       installDeterministicRollFilter(clone);
     }
+
+    const aiSide = opts.aiSideId === 'p1' ? clone.p1 : clone.p2;
+    const trackedUsed = new Set<SimPokemon>(
+      (opts.aiUsedGimmickMonIndices ?? [])
+        .map((idx) => aiSide.pokemon[idx])
+        .filter((p): p is SimPokemon => Boolean(p))
+    );
+    let trackedBonusZ: SimPokemon | null =
+      typeof opts.aiUltraBurstBonusZMonIndex === 'number' && opts.aiUltraBurstBonusZMonIndex >= 0
+        ? aiSide.pokemon[opts.aiUltraBurstBonusZMonIndex] ?? null
+        : null;
+    const aiSlots = opts.aiChoice.split(',').map((t) => t.trim());
+    aiSlots.forEach((tok, slotIdx) => {
+      const gm = /\b(mega|ultra|zmove|dynamax|terastallize)\b/i.exec(tok);
+      if (!gm) return;
+      const actor = aiSide.active[slotIdx];
+      if (!actor) return;
+      trackedUsed.add(actor);
+      const kind = gm[1].toLowerCase();
+      if (kind === 'ultra' && !(opts.aiEnabledGimmicks ?? []).includes('mega')) {
+        trackedBonusZ = actor;
+      } else if (kind === 'zmove' && trackedBonusZ === actor) {
+        trackedBonusZ = null;
+      }
+    });
 
     const aiNorm = applyDynamaxTokensIfPresent(clone, opts.aiSideId, opts.aiChoice);
     const foeSideId: BattleSideId = opts.aiSideId === 'p1' ? 'p2' : 'p1';
@@ -733,6 +836,12 @@ function simulateJointTurn(opts: {
       guard += 1;
     }
 
+    const postUsedGimmickMonIndices: number[] = [];
+    aiSide.pokemon.forEach((p, idx) => {
+      if (trackedUsed.has(p)) postUsedGimmickMonIndices.push(idx);
+    });
+    const postBonusZIdx = trackedBonusZ ? aiSide.pokemon.indexOf(trackedBonusZ) : -1;
+
     let val = evaluateBattleState(clone, {
       aiSideId: opts.aiSideId,
       weights: opts.evalWeights,
@@ -748,7 +857,12 @@ function simulateJointTurn(opts: {
       val = opts.aiAcc * val + (1 - opts.aiAcc) * Math.min(val, missFloor);
     }
 
-    return { clone, value: val };
+    return {
+      clone,
+      value: val,
+      postUsedGimmickMonIndices,
+      ...(postBonusZIdx >= 0 ? { postUltraBurstBonusZMonIndex: postBonusZIdx } : {}),
+    };
   } catch {
     return null;
   }
@@ -801,12 +915,27 @@ export function runMatrixSearchDecision(req: EnemyDecisionRequest): EnemyDecisio
   const dynamaxAvailable = Boolean(
     req.dynamaxAvailable ?? req.enabledGimmicks.includes('dynamax')
   );
+  const zMoveChargeAvailable = Boolean(
+    req.zMoveChargeAvailable ?? req.enabledGimmicks.includes('zmove')
+  );
+  const rootUsedGimmickMons = new Set<SimPokemon>(
+    (req.usedGimmickMonIndices ?? [])
+      .map((idx) => mySide.pokemon[idx])
+      .filter((p): p is SimPokemon => Boolean(p))
+  );
+  const rootUltraBurstBonusZMon =
+    typeof req.ultraBurstBonusZMonIndex === 'number' && req.ultraBurstBonusZMonIndex >= 0
+      ? mySide.pokemon[req.ultraBurstBonusZMonIndex] ?? null
+      : null;
   const aiCands = generateAiCandidates({
     battle: primaryClone,
     aiSideId: req.sideId,
     aiK,
     enabledGimmicks: req.enabledGimmicks,
     dynamaxAvailable,
+    zMoveChargeAvailable,
+    usedGimmickMons: rootUsedGimmickMons,
+    ultraBurstBonusZMon: rootUltraBurstBonusZMon,
     failedMoveIdsBySlot: req.failedMoveIdsBySlot,
     isBossOrKey: req.isKeyTrainer,
     seedDoublesHeuristic: true,
@@ -819,6 +948,10 @@ export function runMatrixSearchDecision(req: EnemyDecisionRequest): EnemyDecisio
       stage: req.stage,
       isKeyTrainer: req.isKeyTrainer,
       enabledGimmicks: req.enabledGimmicks,
+      dynamaxAvailable,
+      zMoveChargeAvailable,
+      usedGimmickMons: rootUsedGimmickMons,
+      ultraBurstBonusZSim: rootUltraBurstBonusZMon,
       rng,
       hookConfig: req.hookConfig,
     });
@@ -872,7 +1005,13 @@ export function runMatrixSearchDecision(req: EnemyDecisionRequest): EnemyDecisio
   const N = Math.max(1, oppCands.length);
   const payoffSum: number[][] = Array.from({ length: M }, () => new Array(N).fill(0));
   const payoffWeight: number[][] = Array.from({ length: M }, () => new Array(N).fill(0));
-  const primaryClones: Array<Array<Battle | null>> = Array.from({ length: M }, () => new Array(N).fill(null));
+  const primaryClones: Array<
+    Array<{
+      clone: Battle;
+      postUsedGimmickMonIndices: number[];
+      postUltraBurstBonusZMonIndex?: number;
+    } | null>
+  > = Array.from({ length: M }, () => new Array(N).fill(null));
 
   const budgetRef = { remaining: nodeBudget };
   let nodesUsed = 0;
@@ -897,6 +1036,9 @@ export function runMatrixSearchDecision(req: EnemyDecisionRequest): EnemyDecisio
         aceIndex: req.aceIndex,
         playerUsedHeal: req.playerUsedHeal,
         aiDynamaxAvailable: dynamaxAvailable,
+        aiEnabledGimmicks: req.enabledGimmicks,
+        aiUsedGimmickMonIndices: req.usedGimmickMonIndices,
+        aiUltraBurstBonusZMonIndex: req.ultraBurstBonusZMonIndex,
         seedTuple: [100 + req.turn * 17 + i, 200 + j * 13, 307, 409],
         deterministicRoll: true,
       });
@@ -904,7 +1046,11 @@ export function runMatrixSearchDecision(req: EnemyDecisionRequest): EnemyDecisio
         const adj = sim.value - (aiCands[i].isSwitch ? switchTempoPenalty : 0);
         payoffSum[i][j] += adj * h0.weight;
         payoffWeight[i][j] += h0.weight;
-        primaryClones[i][j] = sim.clone;
+        primaryClones[i][j] = {
+          clone: sim.clone,
+          postUsedGimmickMonIndices: sim.postUsedGimmickMonIndices,
+          postUltraBurstBonusZMonIndex: sim.postUltraBurstBonusZMonIndex,
+        };
       } else {
         payoffSum[i][j] += (baseVal - 5) * h0.weight;
         payoffWeight[i][j] += h0.weight;
@@ -1029,11 +1175,12 @@ export function runMatrixSearchDecision(req: EnemyDecisionRequest): EnemyDecisio
     for (let ri = 0; ri < kDeep; ri++) {
       const origI = topRows[ri];
       for (let j = 0; j < nDeep; j++) {
-        const postClone = primaryClones[origI][j];
-        if (!postClone) {
+        const postEntry = primaryClones[origI][j];
+        if (!postEntry) {
           deepSubPayoff[ri][j] = payoff[origI][j];
           continue;
         }
+        const postClone = postEntry.clone;
         if (postClone.ended) {
           deepSubPayoff[ri][j] = payoff[origI][j];
           continue;
@@ -1043,7 +1190,23 @@ export function runMatrixSearchDecision(req: EnemyDecisionRequest): EnemyDecisio
           deepSubPayoff[ri][j] = payoff[origI][j];
           continue;
         }
-        const postDmaxAvail = dynamaxAvailable && !/\bdynamax\b/i.test(aiCands[origI].choice);
+        const usedDmaxStep1 = /\bdynamax\b/i.test(aiCands[origI].choice);
+        const usedMegaStep1 = /\bmega\b/i.test(aiCands[origI].choice);
+        const usedUltraStep1 = /\bultra\b/i.test(aiCands[origI].choice);
+        const usedZStep1 = /\bzmove\b/i.test(aiCands[origI].choice);
+        const usedTeraStep1 = /\bterastallize\b/i.test(aiCands[origI].choice);
+        const postDmaxAvail = dynamaxAvailable && !usedDmaxStep1;
+        const postMegaAvail = req.enabledGimmicks.includes('mega') && !usedMegaStep1 && !usedUltraStep1;
+        const ultraSpentZ = usedUltraStep1 && !req.enabledGimmicks.includes('mega');
+        const postZChargeAvail = zMoveChargeAvailable && !usedZStep1 && !ultraSpentZ;
+        const postHasBonusZ = typeof postEntry.postUltraBurstBonusZMonIndex === 'number';
+        const postEnabledGimmicks = req.enabledGimmicks.filter((g) => {
+          if (g === 'mega') return postMegaAvail;
+          if (g === 'zmove') return postZChargeAvail || postHasBonusZ;
+          if (g === 'dynamax') return postDmaxAvail;
+          if (g === 'tera') return !usedTeraStep1;
+          return true;
+        });
         const deepVal = evaluateEndgameDepth({
           battle: postClone,
           depth: targetLookaheadDepth,
@@ -1052,23 +1215,37 @@ export function runMatrixSearchDecision(req: EnemyDecisionRequest): EnemyDecisio
           aceIndex: req.aceIndex,
           playerUsedHeal: req.playerUsedHeal,
           habits,
-          enabledGimmicks: req.enabledGimmicks,
+          enabledGimmicks: postEnabledGimmicks,
           hookConfig: req.hookConfig,
           budgetRef,
           rng,
           callbacks: {
-            generateTopAiChoices: (b, maxCount) =>
-              generateAiCandidates({
+            generateTopAiChoices: (b, maxCount) => {
+              const bSide = req.sideId === 'p1' ? b.p1 : b.p2;
+              const bUsed = new Set<SimPokemon>(
+                postEntry.postUsedGimmickMonIndices
+                  .map((idx) => bSide.pokemon[idx])
+                  .filter((p): p is SimPokemon => Boolean(p))
+              );
+              const bBonusZ =
+                typeof postEntry.postUltraBurstBonusZMonIndex === 'number'
+                  ? bSide.pokemon[postEntry.postUltraBurstBonusZMonIndex] ?? null
+                  : null;
+              return generateAiCandidates({
                 battle: b,
                 aiSideId: req.sideId,
                 aiK: maxCount,
-                enabledGimmicks: req.enabledGimmicks,
+                enabledGimmicks: postEnabledGimmicks,
                 dynamaxAvailable: postDmaxAvail,
+                zMoveChargeAvailable: postZChargeAvail,
+                usedGimmickMons: bUsed,
+                ultraBurstBonusZMon: bBonusZ,
                 failedMoveIdsBySlot: [],
                 isBossOrKey: req.isKeyTrainer,
               })
                 .slice(0, maxCount)
-                .map((c) => ({ choice: c.choice, accuracy: c.accuracy })),
+                .map((c) => ({ choice: c.choice, accuracy: c.accuracy }));
+            },
             simulateOneTurn: (snapStr, aiChoice, oppChoice, aiAcc, bVal, seedTuple, det) => {
               nodesUsed += 1;
               return simulateJointTurn({
@@ -1083,6 +1260,9 @@ export function runMatrixSearchDecision(req: EnemyDecisionRequest): EnemyDecisio
                 aceIndex: req.aceIndex,
                 playerUsedHeal: req.playerUsedHeal,
                 aiDynamaxAvailable: postDmaxAvail,
+                aiEnabledGimmicks: postEnabledGimmicks,
+                aiUsedGimmickMonIndices: postEntry.postUsedGimmickMonIndices,
+                aiUltraBurstBonusZMonIndex: postEntry.postUltraBurstBonusZMonIndex,
                 seedTuple,
                 deterministicRoll: det,
               });

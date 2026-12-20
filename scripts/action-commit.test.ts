@@ -12,7 +12,7 @@ import { ActionClient } from '../apps/web/src/utils/actionClient.js';
 import { checkPartyRelease, checkPcRelease } from '../apps/web/src/utils/releaseResult.js';
 import { readRunCheckpoint, requestCheckpoint } from '../apps/web/src/utils/runRecovery.js';
 import { ACTION_ROUTES, ACTION_REVISION, resolveAction } from '../packages/shared/src/actions.js';
-import { ACHIEVEMENTS_CATALOG, getPcBoxBucketCapacity, getSafariRoamingEntries, planPcDuplicateCleanup, reviewPcCleanup } from '../packages/rogue-core/src/index.js';
+import { ACHIEVEMENTS_CATALOG, getPcBoxBucketCapacity, getSafariRoamingEntries, hashSeed, planPcDuplicateCleanup, reviewPcCleanup } from '../packages/rogue-core/src/index.js';
 import type { SafariMonRecord, SafariWildPoolEntry } from '../packages/shared/src/types.js';
 
 const secret = randomBytes(32).toString('hex');
@@ -1214,6 +1214,13 @@ test('C03 server mystery swaps cannot acquire or restore an absent starter ident
   run.nodes[0].roomType = 'RESTSTOP';
   run.nodes[0].subType = 'FULL';
   run.money = 2000;
+  const node0 = run.nodes[0];
+  let attempt = 0;
+  const getNodeSeed = () =>
+    node0.rngSeed !== undefined ? `${run.seed}-s${run.stage}-r${node0.rngSeed}` : `${run.seed}-s${run.stage}-${node0.id}`;
+  while (hashSeed(`${getNodeSeed()}-reststop-randoman-roll`) % 3 !== 0 && attempt < 50) {
+    run.seed = `${run.seed}-${attempt++}`;
+  }
   f.store.saveRun(run);
   const swap = await f.post('runs/reststop-randoman-trade', f.key(), {
     nodeId: run.activeNodeId, giveMonUid: a.uid,

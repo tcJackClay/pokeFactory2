@@ -15,6 +15,7 @@ import type { BattleFinishPayload } from './BattleArena';
 import { progressUi } from '../data/uiStrings';
 import { FramedTrainerAvatar } from './FramedTrainerAvatar';
 import { PokemonSprite } from './PokemonSprite';
+import { RunCharmsCursesTrigger } from './RunCharmsCursesTrigger';
 import { ShinyIcon } from './ShinyIcon';
 import { NoticeBar } from './WfUi';
 import { useBattleEntry } from './BattleEntry';
@@ -161,9 +162,16 @@ export function VictoryLapArena({
               {DIFF_LABEL_ZH[vl.difficulty]}榜
             </span>
           </div>
-          <div className="font-pixel-num flex items-center gap-1 text-xs font-black text-[#d97706]">
-            <Flame className="h-3.5 w-3.5" />
-            <span>{vl.streak} 连胜</span>
+          <div className="flex items-center gap-1.5">
+            <RunCharmsCursesTrigger
+              activeCharms={run.activeCharms}
+              activeCurses={run.activeCurses}
+              variant="bar"
+            />
+            <div className="font-pixel-num flex items-center gap-1 text-xs font-black text-[#d97706]">
+              <Flame className="h-3.5 w-3.5" />
+              <span>{vl.streak} 连胜</span>
+            </div>
           </div>
         </div>
 

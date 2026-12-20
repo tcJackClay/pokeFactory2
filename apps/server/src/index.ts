@@ -144,30 +144,7 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
     return { ok: true };
   });
 
-  // 3. Read-Only Legacy Cloud Save Pull (auto-migrates the 364 existing cloud saves to IndexedDB)
-  app.get<{ Params: { id: string } }>('/api/legacy-cloud/pull/:id', async (req, reply) => {
-    const profileId = req.params.id;
-    if (!PROFILE_ID_RE.test(profileId)) {
-      return reply.code(404).send({ error: '云端存档不存在' });
-    }
-    const headerToken =
-      typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
-    const outcome = store.pullLegacyCloudSave(profileId, headerToken);
-    if (outcome.status === 'missing') {
-      return reply.code(404).send({ error: '云端存档不存在' });
-    }
-    if (outcome.status === 'unauthorized') {
-      return reply.code(401).send({ error: '身份凭证无效，请刷新页面或重新导入存档' });
-    }
-    return {
-      ok: true,
-      profile: outcome.profile,
-      activeRun: outcome.activeRun,
-      ...(outcome.authToken ? { authToken: outcome.authToken } : {}),
-    };
-  });
-
-  // 4. Global Leaderboard
+  // 3. Global Leaderboard
   app.get<{ Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficulty } }>(
     '/api/leaderboard',
     async (req) => {

@@ -8,7 +8,6 @@ import {
 } from '@rogue/battle-adapter/encounters';
 import { getMaxPartySize, getWildChainShinyOdds, getWildIvCharmDelta } from '@rogue/core';
 import type {
-  BagHealItemId,
   FallenMonRecord,
   RouteBerryTree,
   RouteExploreData,
@@ -20,13 +19,15 @@ import type {
   RunState,
 } from '@rogue/shared';
 import { Droplets, EyeOff, HelpCircle, Lock, Skull, Swords } from 'lucide-react';
-import { BagItemButton } from './BagItemButton';
 import { progressUi } from '../data/uiStrings';
 import { useBattleEntry } from './BattleEntry';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
-import { BattleActionIcon, MedicineFlatIcon, PokeballStatusIcon } from './BattleIcons';
+import { BattleActionIcon } from './BattleIcons';
 import { PartyMonCard } from './PartyMonCard';
+import type { PrepTab } from './PartyPrepDrawer';
 import { PokemonSprite } from './PokemonSprite';
+import { PrepTriggerButton } from './PrepTriggerButton';
+import { RunCharmsCursesTrigger } from './RunCharmsCursesTrigger';
 import { ShinyIcon } from './ShinyIcon';
 import { UniqueBadge } from './UniqueBadge';
 import {
@@ -67,7 +68,7 @@ type BushEvent =
   | { id: string; kind: 'berry'; berry: RouteBerryTree }
   | { id: string; kind: 'trainer'; spot: RouteTrainerSpot };
 
-type RouteActionTab = 'wild' | 'items' | 'pokemon';
+type RouteActionTab = 'wild' | 'pokemon';
 
 interface RouteExploreViewProps {
   profileId: string;
@@ -97,36 +98,14 @@ interface RouteExploreViewProps {
   }) => Promise<{ ok: boolean; releasedMons: FallenMonRecord[]; error?: string; capture?: string }>;
   onLeaveRoute: () => void;
   onOpenPrep: () => void;
+  onOpenPrepForMon?: (monUid?: string, tab?: PrepTab) => void;
   wildIvFloorBonus?: number;
-  readyEvoCount?: number;
   prepBadgeCount?: number;
   busySync?: boolean;
-  onOpenEvoModal?: () => void;
   onBallCountChange?: (count: number) => void;
   caughtSpeciesIds?: string[];
   playerHabitPrior?: import('@rogue/shared').AiPlayerModelSnapshot;
 }
-
-const ROUTE_HEAL_ITEMS: Array<{
-  id: BagHealItemId;
-  label: string;
-  amount: number;
-  cureStatus?: boolean;
-  revive?: boolean;
-  restorePp?: boolean;
-}> = [
-  { id: 'potion', label: '伤药 +20', amount: 20 },
-  { id: 'super-potion', label: '好伤药 +50', amount: 50 },
-  { id: 'hyper-potion', label: '厉害伤药 +120', amount: 120 },
-  { id: 'max-potion', label: '全满药', amount: 9999 },
-  { id: 'full-restore', label: '全复药', amount: 9999, cureStatus: true },
-  { id: 'full-heal', label: '万灵药', amount: 0, cureStatus: true },
-  { id: 'revive', label: '活力碎片', amount: 0, revive: true },
-  { id: 'max-revive', label: '活力块', amount: 9999, revive: true },
-  { id: 'ether', label: 'PP 单项 +10', amount: 10, restorePp: true },
-  { id: 'max-ether', label: 'PP 单项全补', amount: 0, restorePp: true },
-  { id: 'max-elixir', label: 'PP 全招全补', amount: 0, restorePp: true },
-];
 
 function PixelTallGrassArt({ className = '' }: { className?: string }) {
   return (
@@ -239,11 +218,10 @@ export function RouteExploreView({
   onSyncSubStep,
   onLeaveRoute,
   onOpenPrep,
+  onOpenPrepForMon,
   wildIvFloorBonus = 0,
-  readyEvoCount = 0,
   prepBadgeCount = 0,
   busySync = false,
-  onOpenEvoModal,
   onBallCountChange,
   caughtSpeciesIds,
   playerHabitPrior,
@@ -649,73 +627,6 @@ export function RouteExploreView({
     }
   };
 
-  const handleUseRouteHeal = async (itemDef: (typeof ROUTE_HEAL_ITEMS)[number]) => {
-    const count = run.bag.heals[itemDef.id] ?? 0;
-    if (count <= 0 || busyAction) return;
-
-    const nextParty = structuredClone(run.party);
-    let target: (typeof nextParty)[number] | undefined;
-
-    if (itemDef.revive) {
-      target = nextParty.find((m) => m.currentHp <= 0);
-    } else if (itemDef.restorePp) {
-      target = nextParty.find((m) => m.moves.some((mv) => mv.pp < mv.maxPp));
-    } else {
-      target = nextParty.find(
-        (m) =>
-          m.currentHp > 0 &&
-          ((itemDef.amount > 0 && m.currentHp < m.maxHp) || (itemDef.cureStatus && Boolean(m.status)))
-      );
-    }
-
-    if (!target) {
-      appendLog('system', `无需使用 ${itemDef.label}`);
-      return;
-    }
-
-    setBusyAction(true);
-    try {
-      const nextBag = structuredClone(run.bag);
-      nextBag.heals[itemDef.id] = Math.max(0, count - 1);
-
-      if (itemDef.revive) {
-        target.currentHp =
-          itemDef.id === 'max-revive' ? target.maxHp : Math.max(1, Math.floor(target.maxHp / 2));
-        target.status = '';
-      } else if (itemDef.restorePp) {
-        if (itemDef.id === 'ether') {
-          const mv = target.moves.find((m) => m.pp < m.maxPp) ?? target.moves[0];
-          if (mv) mv.pp = Math.min(mv.maxPp, mv.pp + 10);
-        } else if (itemDef.id === 'max-ether') {
-          const mv = target.moves.find((m) => m.pp < m.maxPp) ?? target.moves[0];
-          if (mv) mv.pp = mv.maxPp;
-        } else {
-          target.moves.forEach((mv) => (mv.pp = mv.maxPp));
-        }
-      } else {
-        if (itemDef.amount > 0) {
-          target.currentHp = Math.min(target.maxHp, target.currentHp + itemDef.amount);
-        }
-        if (itemDef.cureStatus) target.status = '';
-      }
-
-      const syncRes = await onSyncSubStep({
-        outcome: 'LOOT',
-        party: nextParty,
-        bag: nextBag,
-        moneyDelta: 0,
-      });
-      if (!syncRes.ok) {
-        appendLog('warn', syncRes.error || '使用药品同步失败');
-        return;
-      }
-      battleAudio.playHeal();
-      appendLog('ok', `${getSpeciesZh(target.speciesId, target.name)} 使用 ${itemDef.label}`);
-    } finally {
-      setBusyAction(false);
-    }
-  };
-
   const handleSubBattleFinish = async (result: BattleFinishPayload) => {
     if (!activeBattle) return;
     const spotId = activeBattle.spotId;
@@ -820,7 +731,7 @@ export function RouteExploreView({
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
-          enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
+          enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled) && Boolean(activeBattle.isGatekeeper),
           gimmickCharges: run.gimmickCharges,
           isKeyBattle: Boolean(activeBattle.isGatekeeper),
           battleRole: activeBattle.isGatekeeper ? 'RIVAL' : 'OTHER',
@@ -839,8 +750,6 @@ export function RouteExploreView({
     );
   }
 
-  const totalBalls = Object.values(run.bag.balls).reduce((s, n) => s + (n ?? 0), 0);
-  const totalHeals = ROUTE_HEAL_ITEMS.reduce((s, it) => s + (run.bag.heals[it.id] ?? 0), 0);
   const isTwoRowWildGrid = visibleWildSpots.length > 3;
 
   return (
@@ -868,6 +777,11 @@ export function RouteExploreView({
               )}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-1">
+              <RunCharmsCursesTrigger
+                activeCharms={run.activeCharms}
+                activeCurses={run.activeCurses}
+                variant="overlay"
+              />
               {run.wildChain && run.wildChain.count > 0 && (
                 <span className="font-pixel-num flex items-center gap-1 rounded-md border border-amber-400/55 bg-slate-950/85 px-1.5 py-0.5 text-[10px] font-black text-amber-300 shadow">
                   <PokemonSprite
@@ -879,29 +793,12 @@ export function RouteExploreView({
                   <span>×{run.wildChain.count}</span>
                 </span>
               )}
-              {readyEvoCount > 0 && onOpenEvoModal && (
-                <button
-                  type="button"
-                  disabled={busyAction || Boolean(spottingId)}
-                  onClick={onOpenEvoModal}
-                  className="rounded-md border border-amber-400/60 bg-slate-950/85 px-2 py-0.5 text-[10px] font-bold text-amber-300 shadow active:scale-95 disabled:opacity-50"
-                >
-                  进化 {readyEvoCount}
-                </button>
-              )}
-              <button
-                type="button"
+              <PrepTriggerButton
+                variant="overlay"
+                badgeCount={prepBadgeCount}
                 disabled={busyAction || Boolean(spottingId)}
                 onClick={onOpenPrep}
-                className="inline-flex items-center gap-1 rounded-md border border-emerald-400/45 bg-slate-950/80 px-2 py-0.5 text-[10.5px] font-bold text-emerald-300 shadow active:scale-95 disabled:opacity-50"
-              >
-                <span>整备</span>
-                {prepBadgeCount > 0 && (
-                  <span className="font-pixel-num inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-amber-400 px-1 text-[9px] font-black leading-none text-slate-950">
-                    {prepBadgeCount}
-                  </span>
-                )}
-              </button>
+              />
             </div>
           </div>
 
@@ -1068,19 +965,6 @@ export function RouteExploreView({
               </button>
               <button
                 type="button"
-                aria-pressed={routeTab === 'items'}
-                onClick={() => setRouteTab('items')}
-                className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
-                  routeTab === 'items'
-                    ? 'border-b-2 border-[#ff9421] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
-                    : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
-                }`}
-              >
-                <BattleActionIcon kind="bag" className="h-[18px] w-[18px]" />
-                道具
-              </button>
-              <button
-                type="button"
                 aria-pressed={routeTab === 'pokemon'}
                 onClick={() => setRouteTab('pokemon')}
                 className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
@@ -1090,8 +974,31 @@ export function RouteExploreView({
                 }`}
               >
                 <BattleActionIcon kind="party" className="h-[18px] w-[18px]" />
-                宝可梦
+                队伍
               </button>
+              {run.healingFlaskEnabled ? (
+                <button
+                  type="button"
+                  disabled={busyAction || busySync || Boolean(spottingId) || flaskCharges <= 0 || !partyNeedsHeal}
+                  onClick={handleUseFlask}
+                  className={`wf-btn h-9 !rounded-lg gap-1 text-xs ${
+                    flaskCharges > 0 && partyNeedsHeal ? 'wf-btn-cyan' : 'wf-btn-slate opacity-65'
+                  }`}
+                >
+                  <Droplets className="h-3.5 w-3.5 shrink-0" />
+                  <span className="font-pixel-num">{flaskCharges}/{flaskMaxCharges}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busyAction || Boolean(spottingId)}
+                  onClick={() => (onOpenPrepForMon ? onOpenPrepForMon(undefined, 'heals') : onOpenPrep())}
+                  className="flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black text-[var(--wf-ink-muted)] transition hover:text-[var(--wf-ink)] disabled:opacity-50"
+                >
+                  <BattleActionIcon kind="bag" className="h-[18px] w-[18px]" />
+                  回复
+                </button>
+              )}
               {gatekeeperBlocking && gatekeeper ? (
                 <button
                   type="button"
@@ -1176,65 +1083,6 @@ export function RouteExploreView({
             </div>
           )}
 
-          {routeTab === 'items' && (
-            <div className="flex flex-col gap-2">
-              {run.healingFlaskEnabled && (
-                <button
-                  type="button"
-                  disabled={busyAction || flaskCharges <= 0 || !partyNeedsHeal}
-                  onClick={handleUseFlask}
-                  className="wf-btn wf-btn-cyan h-10 w-full justify-between px-3 text-xs"
-                >
-                  <span className="flex items-center gap-1.5">
-                    <Droplets className="h-4 w-4 shrink-0" />
-                    <span>疗伤水壶</span>
-                  </span>
-                  <span className="font-pixel-num rounded-full bg-black/20 px-2 py-0.5 text-[11px] font-black">
-                    {flaskCharges}/{flaskMaxCharges}
-                  </span>
-                </button>
-              )}
-              {(() => {
-                const ownedHeals = ROUTE_HEAL_ITEMS.filter((item) => (run.bag.heals[item.id] ?? 0) > 0);
-                if (ownedHeals.length === 0) {
-                  return (
-                    <div className="py-2 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                      暂无回复药
-                    </div>
-                  );
-                }
-                return (
-                  <div className="grid grid-cols-2 gap-2">
-                    {ownedHeals.map((item) => {
-                      const count = run.bag.heals[item.id] ?? 0;
-                      return (
-                        <BagItemButton
-                          key={item.id}
-                          itemKey={item.id}
-                          label={item.label}
-                          count={count}
-                          accent="neutral"
-                          disabled={count <= 0 || busyAction}
-                          onClick={() => handleUseRouteHeal(item)}
-                        />
-                      );
-                    })}
-                  </div>
-                );
-              })()}
-              <div className="flex h-8 items-center justify-center gap-3 rounded-lg bg-[var(--wf-seg-bg)] px-3 text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                <span className="font-pixel-num inline-flex items-center gap-1" title={`精灵球 ${totalBalls}`}>
-                  <PokeballStatusIcon alive className="h-3 w-3" />
-                  <span>{totalBalls}</span>
-                </span>
-                <span className="font-pixel-num inline-flex items-center gap-1" title={`回复药 ${totalHeals}`}>
-                  <MedicineFlatIcon className="h-3 w-3" />
-                  <span>{totalHeals}</span>
-                </span>
-              </div>
-            </div>
-          )}
-
           {routeTab === 'pokemon' && (
             <div className="grid grid-cols-2 gap-2">
               {run.party.map((m, idx) => {
@@ -1254,14 +1102,26 @@ export function RouteExploreView({
                     status={m.status}
                     highlighted={isLead}
                     fainted={fainted}
-                    disabled={isLead || fainted || busyAction}
-                    onClick={() => handleSetLeadMon(idx)}
+                    disabled={busyAction || Boolean(spottingId)}
+                    onClick={() => {
+                      if (isLead) {
+                        if (onOpenPrepForMon) onOpenPrepForMon(m.uid, 'moves');
+                        else onOpenPrep();
+                      } else if (fainted) {
+                        if (onOpenPrepForMon) onOpenPrepForMon(m.uid, 'heals');
+                        else onOpenPrep();
+                      } else {
+                        void handleSetLeadMon(idx);
+                      }
+                    }}
                     badge={
                       isLead ? (
-                        <span className="font-sans font-bold text-emerald-500">首发</span>
+                        <span className="font-sans font-bold text-emerald-500">首发·整备</span>
                       ) : fainted ? (
-                        <span className="font-sans font-bold text-rose-500">濒死</span>
-                      ) : null
+                        <span className="font-sans font-bold text-rose-500">濒死·复活</span>
+                      ) : (
+                        <span className="font-sans text-[9px] text-[#0284c7]">点换首发</span>
+                      )
                     }
                   />
                 );

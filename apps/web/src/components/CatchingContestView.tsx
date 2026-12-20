@@ -6,6 +6,8 @@ import { contestBasis, validContest, type CatchingContestData, type ContestScore
 import { Award, Compass, Sparkles } from 'lucide-react';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
 import { PokemonSprite } from './PokemonSprite';
+import { PrepTriggerButton } from './PrepTriggerButton';
+import { RunCharmsCursesTrigger } from './RunCharmsCursesTrigger';
 import { ShinyIcon } from './ShinyIcon';
 import {
   TACTICAL_INFO_BODY_CLASS,
@@ -39,6 +41,7 @@ interface CatchingContestViewProps {
   busyNodeAction?: boolean;
   onRunUpdated?: (run: RunState) => void;
   onOpenPrep?: () => void;
+  prepBadgeCount?: number;
   onReviewProgress: () => void;
   onReturnToMap: () => void;
   checkpointVersion?: 1;
@@ -70,6 +73,7 @@ export function CatchingContestView({
   busyNodeAction = false,
   onRunUpdated,
   onOpenPrep,
+  prepBadgeCount = 0,
   onReviewProgress,
   onReturnToMap,
   checkpointVersion,
@@ -318,15 +322,20 @@ export function CatchingContestView({
               </span>
               <TypeBadge type={contestData.themeType} size="xs" />
             </div>
-            {onOpenPrep && (
-              <button
-                type="button"
-                onClick={onOpenPrep}
-                className="rounded-md border border-emerald-400/50 bg-slate-950/80 px-2 py-0.5 text-[10.5px] font-bold text-emerald-300 shadow active:scale-95"
-              >
-                整备
-              </button>
-            )}
+            <div className="flex shrink-0 items-center gap-1">
+              <RunCharmsCursesTrigger
+                activeCharms={run.activeCharms}
+                activeCurses={run.activeCurses}
+                variant="overlay"
+              />
+              {onOpenPrep && (
+                <PrepTriggerButton
+                  variant="overlay"
+                  badgeCount={prepBadgeCount}
+                  onClick={onOpenPrep}
+                />
+              )}
+            </div>
           </div>
 
           <div className="relative z-10 flex flex-1 items-end justify-around gap-1 px-2 pb-2">

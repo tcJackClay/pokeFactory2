@@ -1,28 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { getSpeciesZh, getTypeZh } from '@rogue/assets/client';
-import { getEffectiveSpeciesBst } from '@rogue/battle-adapter/dex';
-import { evaluateCardLeaderboardContract, getMaxPartySize } from '@rogue/core';
 import type { AdventureNode, FallenMonRecord, RoomType, RunState } from '@rogue/shared';
 import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Droplets,
   Lock,
-  Plus,
-  Shield,
   Skull,
-  Sparkles,
-  Star,
-  Trophy,
   X,
 } from 'lucide-react';
-import { CharmFlatIcon, CurseFlatIcon, FlatCrownIcon, GimmickIcon } from './BattleIcons';
-import { ItemSprite } from './ItemSprite';
 import { getMapBiome, MapBiomeDecor } from './mapBiomes';
 import { MapRoomIcon } from './MapRoomIcons';
-import { PokemonSprite } from './PokemonSprite';
-import { ShinyIcon } from './ShinyIcon';
+import { RunHudHeader } from './RunHudHeader';
+import { TrainerAvatar } from './TrainerAvatar';
 import { NoticeBar } from './WfUi';
 import { battleEntryUi, progressUi } from '../data/uiStrings';
 import { allFainted, hasReachableNurse, hasRevive } from '../utils/battleEntry';
@@ -54,7 +44,7 @@ const ROOM_VISUAL_META: Record<RoomType, AdventureMapRoomMeta> = {
   },
   RESTSTOP: {
     label: '休息站',
-    desc: '选购补给或服务；仅培育/大休整提供护士满血与水壶补满。',
+    desc: '选购补给或服务；仅培育屋/休整站提供护士满血与水壶补满。',
     accentHex: '#0284c7',
     tintBg: '#e0f2fe',
     borderHex: '#7dd3fc',
@@ -185,10 +175,10 @@ const SUBTYPE_SHORT_ZH: Record<string, string> = {
   CALM: '轻松',
   AVERAGE: '标准',
   TOUGH: '险峻',
-  SHOP: '补给',
-  BATTLE: '招式',
-  DAYCARE: '培育',
-  FULL: '大休整',
+  SHOP: '商店',
+  BATTLE: '训练屋',
+  DAYCARE: '培育屋',
+  FULL: '综合休整站',
   RIVAL: '劲敌',
   CHAMPION: '冠军战',
 };
@@ -209,6 +199,8 @@ function renderRoomIcon(node: AdventureNode, sizeCls = 'h-8 w-8', evilTeamId?: s
 
 interface AdventurePathMapProps {
   run: RunState;
+  trainerSprite?: string;
+  trainerAlt?: string;
   selectableNodeIds: string[];
   selectedNode: AdventureNode | null;
   onSelectNode: (node: AdventureNode | null) => void;
@@ -218,10 +210,9 @@ interface AdventurePathMapProps {
   onUseFlask: () => void;
   onOpenPrep: () => void;
   onOpenPrepForMon?: (monUid: string, tab?: 'moves' | 'items' | 'heals' | 'stats') => void;
-  onQuickSetLead?: (index: number) => void;
-  readyEvoCount?: number;
   prepBadgeCount?: number;
-  onOpenEvoModal?: () => void;
+  readyEvoUids?: string[];
+  todoMonUids?: string[];
   onRequestAbandon: () => void;
   fallenNotice: FallenMonRecord[];
   onDismissFallenNotice: () => void;
@@ -229,6 +220,8 @@ interface AdventurePathMapProps {
 
 export function AdventurePathMap({
   run,
+  trainerSprite = 'brendan',
+  trainerAlt = '训练家',
   selectableNodeIds,
   selectedNode,
   onSelectNode,
@@ -238,33 +231,14 @@ export function AdventurePathMap({
   onUseFlask,
   onOpenPrep,
   onOpenPrepForMon,
-  onQuickSetLead,
-  readyEvoCount = 0,
   prepBadgeCount = 0,
-  onOpenEvoModal,
+  readyEvoUids = [],
+  todoMonUids = [],
   onRequestAbandon,
   fallenNotice,
   onDismissFallenNotice,
 }: AdventurePathMapProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const [quickSlotUid, setQuickSlotUid] = useState<string | null>(null);
-
-  const stageLabel =
-    (run.victoryLapCount ?? 0) > 0
-      ? `冠军连战 #${run.victoryLapCount}`
-      : run.stage < 8
-        ? `道馆 ${run.stage + 1}/8`
-        : run.stage < 12
-          ? `四天王 ${run.stage - 7}/4`
-          : run.stage === 12
-            ? '冠军战'
-            : '最终冠军';
-
-  const mapFlaskCharges = run.flaskCharges ?? 3;
-  const mapFlaskMax = run.flaskMaxCharges ?? 3;
-  const mapNeedsHeal = run.party.some(
-    (m) => m.currentHp > 0 && (m.currentHp < m.maxHp || Boolean(m.status) || m.moves.some((mv) => mv.pp < mv.maxPp))
-  );
 
   // Organize nodes by depth (0 = bottom entrance, top = Boss)
   const { layers, nodeMap } = useMemo(() => {
@@ -308,7 +282,7 @@ export function AdventurePathMap({
   const TRACK_X = [50, 166, 282] as const;
   const ROW_H = 90;
   const PAD_TOP = 52;
-  const PAD_BOTTOM = 72;
+  const PAD_BOTTOM = 84;
   const totalLayers = Math.max(1, layers.length);
   const MAP_H = PAD_TOP + PAD_BOTTOM + (totalLayers - 1) * ROW_H;
 
@@ -346,15 +320,15 @@ export function AdventurePathMap({
       }),
     [run.nodes, posMap]
   );
-  const leadMon = run.party.find((m) => m.currentHp > 0) ?? run.party[0];
   const tokenPos = (() => {
     const cur = run.currentNodeId ? posMap.get(run.currentNodeId) : null;
     const curNode = run.currentNodeId ? nodeMap.get(run.currentNodeId) : null;
     if (cur) {
       const dx = curNode?.roomType === 'BOSS' ? 112 : curNode?.roomType === 'PASS' ? 30 : 38;
-      return { x: cur.x - dx, y: cur.y - 18 };
+      const x = curNode?.roomType !== 'BOSS' && cur.x < 70 ? cur.x + dx : cur.x - dx;
+      return { x, y: cur.y - 14 };
     }
-    return { x: MAP_W / 2, y: MAP_H - 18 };
+    return { x: MAP_W / 2, y: MAP_H - 26 };
   })();
   const previewTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const selectableScrollKey = selectableNodeIds.join(',');
@@ -431,7 +405,6 @@ export function AdventurePathMap({
     ? !selectedIsVisited && !reachableFutureIds.has(selectedNode.id)
     : false;
 
-  const maxParty = getMaxPartySize(run.activeCurses);
   const currentDepth =
     run.currentNodeId && nodeMap.get(run.currentNodeId)
       ? nodeMap.get(run.currentNodeId)!.depth
@@ -439,363 +412,18 @@ export function AdventurePathMap({
 
   return (
     <div className="relative flex h-full flex-col bg-[var(--wf-bg-canvas)] text-[var(--wf-ink)]">
-      {/* 1. Compact Bright Status & Action Bar (.wf-panel style, zero zoom clutter) */}
-      <div className="shrink-0 border-b-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-2.5 py-2 shadow-[0_2px_6px_rgba(36,52,71,0.06)]">
-        <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-1">
-            <span
-              className={`wf-keep-white inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-black text-white shadow-xs ${
-                run.stage >= 12
-                  ? 'bg-gradient-to-r from-[#f59e0b] to-[#ea580c]'
-                  : run.stage >= 8
-                    ? 'bg-gradient-to-r from-[#8b5cf6] to-[#6366f1]'
-                    : 'bg-gradient-to-r from-[color:var(--skin-accent)] to-[#10b981]'
-              }`}
-            >
-              <Shield className="h-3 w-3" />
-              {stageLabel}
-            </span>
-            {run.evilTeamNameZh && (
-              <span className="truncate rounded-full border border-[#f43f5e]/45 bg-[#f43f5e]/12 px-2 py-0.5 text-[10px] font-black text-[#e11d48]">
-                {run.evilTeamNameZh}
-              </span>
-            )}
-            {(run.activeCharms?.length > 0 || run.activeCurses?.length > 0) && (
-              <span
-                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9.5px] font-black text-[var(--wf-ink-muted)]"
-                title={`护符 ${run.activeCharms?.length ?? 0} · 诅咒 ${run.activeCurses?.length ?? 0}`}
-                aria-label={`护符 ${run.activeCharms?.length ?? 0} · 诅咒 ${run.activeCurses?.length ?? 0}`}
-              >
-                <span className="inline-flex items-center gap-0.5 text-[#10b981]">
-                  <CharmFlatIcon className="h-3 w-3" />
-                  <span className="font-pixel-num">{run.activeCharms?.length ?? 0}</span>
-                </span>
-                <span className="inline-flex items-center gap-0.5 text-[#e11d48]">
-                  <CurseFlatIcon className="h-3 w-3" />
-                  <span className="font-pixel-num">{run.activeCurses?.length ?? 0}</span>
-                </span>
-              </span>
-            )}
-            {(run.enabledGimmicks?.length ?? 0) > 0 && (
-              <span
-                className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-pink-500/12 px-1.5 py-0.5"
-                title="已启用对战特殊机制"
-              >
-                {(run.enabledGimmicks ?? []).map((g) => (
-                  <GimmickIcon key={g} kind={g} className="h-3.5 w-3.5" />
-                ))}
-              </span>
-            )}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1">
-            {run.healingFlaskEnabled && (
-              <button
-                type="button"
-                disabled={busyNodeAction || mapFlaskCharges <= 0 || !mapNeedsHeal}
-                onClick={onUseFlask}
-                className={`wf-btn h-7 !rounded-lg px-2 text-[10px] ${
-                  mapFlaskCharges > 0 && mapNeedsHeal ? 'wf-btn-cyan' : 'wf-btn-slate opacity-60'
-                }`}
-                title="使用疗伤水壶全队恢复"
-              >
-                <Droplets className="mr-0.5 h-3 w-3" />
-                <span className="font-pixel-num">
-                  {mapFlaskCharges}/{mapFlaskMax}
-                </span>
-              </button>
-            )}
-            {readyEvoCount > 0 && onOpenEvoModal && (
-              <button
-                type="button"
-                onClick={onOpenEvoModal}
-                className="wf-btn wf-btn-gold h-7 gap-0.5 !rounded-lg px-2 text-[10px]"
-                title="打开队伍手动进化清单"
-              >
-                <Sparkles className="h-3 w-3" />
-                <span>进化 {readyEvoCount}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onOpenPrep}
-              className="wf-btn wf-btn-emerald relative h-7 gap-1 !rounded-lg px-2.5 text-[10px]"
-            >
-              <span>整备</span>
-              {prepBadgeCount > 0 && (
-                <span className="wf-keep-white font-pixel-num inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-400 px-1 text-[9px] font-black leading-none text-slate-950">
-                  {prepBadgeCount}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={onRequestAbandon}
-              className="wf-btn wf-btn-slate h-7 !rounded-lg px-2 text-[10px] !text-[#e11d48]"
-            >
-              放弃
-            </button>
-          </div>
-        </div>
-
-        {/* Grouped 14-Stage Journey Progress (8 Gyms · 4 E4 · 2 Champ) */}
-        <div className="mt-2 flex items-center gap-2">
-          <div className="flex flex-1 items-center gap-1">
-            <span className="shrink-0 text-[9px] font-black text-[#0f9d8e]">道馆</span>
-            <div className="flex flex-1 items-center gap-0.5">
-              {Array.from({ length: 8 }, (_, idx) => {
-                const done = idx < run.stage;
-                const curr = idx === run.stage;
-                return (
-                  <span
-                    key={idx}
-                    className={`h-1.5 flex-1 rounded-full transition-colors ${
-                      done
-                        ? 'bg-[#10b981]'
-                        : curr
-                          ? 'bg-[color:var(--skin-accent)] ring-2 ring-[color:var(--skin-accent)]/35'
-                          : 'bg-[var(--wf-seg-bg)]'
-                    }`}
-                  />
-                );
-              })}
-            </div>
-          </div>
-          <div className="flex w-[26%] items-center gap-1">
-            <span className="shrink-0 text-[9px] font-black text-[#7c3aed]">天王</span>
-            <div className="flex flex-1 items-center gap-0.5">
-              {Array.from({ length: 4 }, (_, i) => {
-                const idx = 8 + i;
-                const done = idx < run.stage;
-                const curr = idx === run.stage;
-                return (
-                  <span
-                    key={idx}
-                    className={`h-1.5 flex-1 rounded-full transition-colors ${
-                      done
-                        ? 'bg-[#8b5cf6]'
-                        : curr
-                          ? 'bg-[#a855f7] ring-2 ring-[#a855f7]/35'
-                          : 'bg-[#a855f7]/20'
-                    }`}
-                  />
-                );
-              })}
-            </div>
-          </div>
-          <div className="flex w-[16%] items-center gap-1" title="冠军战">
-            <FlatCrownIcon className="h-3 w-3 text-[#d97706]" />
-            <div className="flex flex-1 items-center gap-0.5">
-              {Array.from({ length: 2 }, (_, i) => {
-                const idx = 12 + i;
-                const done = idx < run.stage;
-                const curr = idx === run.stage;
-                return (
-                  <span
-                    key={idx}
-                    className={`h-1.5 flex-1 rounded-full transition-colors ${
-                      done
-                        ? 'bg-[#f59e0b]'
-                        : curr
-                          ? 'bg-[#fbbf24] ring-2 ring-[#fbbf24]/45'
-                          : 'bg-[#f59e0b]/25'
-                    }`}
-                  />
-                );
-              })}
-            </div>
-          </div>
-        </div>
-        {(() => {
-          const contract = evaluateCardLeaderboardContract(run, {
-            getEffectiveBst: (m) => getEffectiveSpeciesBst(m.speciesId, m.item, m.ability),
-          });
-          if (!contract.hasContract) return null;
-          return (
-            <div
-              className={`mt-1.5 flex items-center justify-between gap-2 rounded-lg px-2 py-0.5 text-[10px] font-bold ${
-                contract.intact
-                  ? 'bg-[#f59e0b]/12 text-[#b45309] dark:text-[#fbbf24]'
-                  : 'bg-[#e11d48]/10 text-[#e11d48]'
-              }`}
-            >
-              <span className="inline-flex shrink-0 items-center gap-1 font-black">
-                <Trophy className="h-3 w-3 shrink-0" />
-                {contract.labelZh}
-              </span>
-              <span className="truncate text-right">{contract.statusZh}</span>
-            </div>
-          );
-        })()}
-      </div>
-
-      {/* 2. Interactive 6-Slot Party Strip (Direct 1-Tap Slot Select -> Instant Lead Swap or Jump to Mon Tab) */}
-      <div className="shrink-0 border-b border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2 py-1.5">
-        <div className="grid grid-cols-6 gap-1">
-          {Array.from({ length: 6 }, (_, i) => {
-            if (i >= maxParty) {
-              return (
-                <div
-                  key={i}
-                  className="flex h-[54px] flex-col items-center justify-center rounded-xl border border-dashed border-[#f43f5e]/45 bg-[#f43f5e]/12 text-[9px] font-black text-[#e11d48]"
-                >
-                  <Lock className="h-3 w-3" />
-                  <span>锁定</span>
-                </div>
-              );
-            }
-            const m = run.party[i];
-            if (!m) {
-              return (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={onOpenPrep}
-                  aria-label="空队位，打开整备"
-                  className="flex h-[54px] items-center justify-center rounded-xl border border-dashed border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)]/50 text-[var(--wf-ink-muted)]"
-                >
-                  <Plus className="h-4 w-4 opacity-55" aria-hidden="true" />
-                </button>
-              );
-            }
-            const pct = Math.max(0, Math.min(100, (m.currentHp / Math.max(1, m.maxHp)) * 100));
-            const hpColor = pct > 50 ? 'bg-[#22c55e]' : pct > 22 ? 'bg-[#f59e0b]' : 'bg-[#ef4444]';
-            const isSelected = quickSlotUid === m.uid;
-            const isDoubles = run.battleFormat === 'DOUBLES';
-            return (
-              <button
-                key={m.uid}
-                type="button"
-                onClick={() => setQuickSlotUid((prev) => (prev === m.uid ? null : m.uid))}
-                className={`wf-card relative flex h-[54px] flex-col items-center justify-between overflow-hidden px-1 py-0.5 transition active:scale-[0.97] ${
-                  isSelected
-                    ? '!border-[color:var(--skin-accent)] ring-2 ring-[color:var(--skin-accent)]/40'
-                    : i === 0
-                      ? '!border-[color:var(--skin-accent)]/70'
-                      : ''
-                }`}
-              >
-                {i === 0 ? (
-                  <span
-                    title="首发"
-                    aria-label="首发"
-                    className="wf-keep-white absolute left-0 top-0 inline-flex items-center justify-center rounded-br bg-[color:var(--skin-accent)] p-0.5 text-white"
-                  >
-                    <FlatCrownIcon className="h-2.5 w-2.5" />
-                  </span>
-                ) : isDoubles && i === 1 ? (
-                  <span
-                    title="副手"
-                    aria-label="副手"
-                    className="wf-keep-white absolute left-0 top-0 inline-flex items-center justify-center rounded-br bg-[#0284c7] p-0.5 text-white"
-                  >
-                    <Star className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
-                  </span>
-                ) : null}
-                {m.shiny && (
-                  <ShinyIcon
-                    className={`absolute h-3 w-3 ${
-                      i === 0 || (isDoubles && i === 1) ? 'left-0.5 top-3.5' : 'left-0.5 top-0.5'
-                    }`}
-                  />
-                )}
-
-                <div className="absolute right-0.5 top-0.5 flex items-center gap-0.5">
-                  {m.status && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#ef4444]" />
-                  )}
-                  {m.item && <ItemSprite itemKey={m.item} className="h-3.5 w-3.5" />}
-                </div>
-
-                <PokemonSprite
-                  speciesId={m.speciesId}
-                  dexNum={m.dexNum}
-                  shiny={m.shiny}
-                  variant="sky-gen9"
-                  className={`h-9 w-9 object-contain ${m.currentHp <= 0 ? 'grayscale opacity-60' : ''}`}
-                />
-                <div className="flex w-full items-center gap-0.5">
-                  <span className="font-pixel-num shrink-0 text-[8px] font-black leading-none text-[var(--wf-ink-muted)]">
-                    {m.level}
-                  </span>
-                  <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
-                    <div className={`h-full transition-[width] ${hpColor}`} style={{ width: `${pct}%` }} />
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Inline 1-Row Quick Action Bar for Selected Party Slot (No Modal Needed to Swap Lead!) */}
-        {quickSlotUid && (() => {
-          const slotIdx = run.party.findIndex((m) => m.uid === quickSlotUid);
-          const mon = slotIdx >= 0 ? run.party[slotIdx] : null;
-          if (!mon) return null;
-          return (
-            <div className="mt-1.5 flex items-center justify-between gap-1.5 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px]">
-              <span className="inline-flex min-w-0 items-center gap-1 truncate font-black text-[var(--wf-ink)]">
-                {mon.shiny && <ShinyIcon className="h-3 w-3 shrink-0" />}
-                <span className="truncate">{getSpeciesZh(mon.speciesId, mon.name)}</span>
-                <span className="font-pixel-num ml-1 shrink-0 font-bold text-[var(--wf-ink-muted)]">
-                  {mon.currentHp}/{mon.maxHp}
-                </span>
-              </span>
-              <div className="flex shrink-0 items-center gap-1">
-                {slotIdx > 0 && mon.currentHp > 0 && onQuickSetLead && (
-                  <button
-                    type="button"
-                    disabled={busyNodeAction}
-                    onClick={() => {
-                      onQuickSetLead(slotIdx);
-                      setQuickSlotUid(null);
-                    }}
-                    className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
-                  >
-                    设为首发
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    const uid = mon.uid;
-                    setQuickSlotUid(null);
-                    if (onOpenPrepForMon) onOpenPrepForMon(uid, 'moves');
-                    else onOpenPrep();
-                  }}
-                  className="wf-btn wf-btn-cyan h-6 !rounded-md px-2 text-[10px]"
-                >
-                  配招
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const uid = mon.uid;
-                    setQuickSlotUid(null);
-                    if (onOpenPrepForMon) onOpenPrepForMon(uid, 'items');
-                    else onOpenPrep();
-                  }}
-                  className="wf-btn wf-btn-slate h-6 !rounded-md px-2 text-[10px]"
-                >
-                  携带
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const uid = mon.uid;
-                    setQuickSlotUid(null);
-                    if (onOpenPrepForMon) onOpenPrepForMon(uid, 'stats');
-                    else onOpenPrep();
-                  }}
-                  className="wf-btn wf-btn-emerald h-6 !rounded-md px-2 text-[10px]"
-                >
-                  培养
-                </button>
-              </div>
-            </div>
-          );
-        })()}
-      </div>
+      <RunHudHeader
+        run={run}
+        busyNodeAction={busyNodeAction}
+        onUseFlask={onUseFlask}
+        onOpenPrep={onOpenPrep}
+        onOpenPrepForMon={onOpenPrepForMon}
+        prepBadgeCount={prepBadgeCount}
+        readyEvoUids={readyEvoUids}
+        todoMonUids={todoMonUids}
+        onRequestAbandon={onRequestAbandon}
+        partyMode="map"
+      />
 
       {/* Fallen Mons Notice (Compact Unified NoticeBar) */}
       {fallenNotice.length > 0 && (
@@ -1137,20 +765,19 @@ export function AdventurePathMap({
             );
           })}
 
-          {/* Lead partner token: walks along the trail to the current node */}
-          {leadMon && (
+          {/* Configured trainer portrait token: walks along the trail to the current node */}
+          {trainerSprite && (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2 transition-[left,top] duration-500 ease-out motion-reduce:transition-none"
               style={{ left: tokenPos.x, top: tokenPos.y }}
             >
-              <span className="absolute bottom-0 left-1/2 h-1.5 w-7 -translate-x-1/2 rounded-full bg-black/25 blur-[1px]" />
-              <PokemonSprite
-                speciesId={leadMon.speciesId}
-                dexNum={leadMon.dexNum}
-                shiny={leadMon.shiny}
-                variant="gen5"
-                className="relative h-10 w-10 object-contain drop-shadow-[0_2px_2px_rgba(0,0,0,0.35)]"
+              <span className="absolute bottom-0.5 left-1/2 h-1.5 w-7 -translate-x-1/2 rounded-full bg-black/25 blur-[1px]" />
+              <TrainerAvatar
+                sprite={trainerSprite}
+                alt={trainerAlt}
+                variant="trainer"
+                className="relative h-12 w-12 drop-shadow-[0_2px_2px_rgba(0,0,0,0.4)]"
               />
             </div>
           )}
@@ -1209,8 +836,8 @@ export function AdventurePathMap({
 
             <div className="min-w-0 flex-1">
               <span className="block truncate text-xs font-black text-[var(--wf-ink)]">
-                {selectedNode.roomType === 'BOSS'
-                  ? formatSubTypeShort(selectedNode.subType) || ROOM_VISUAL_META.BOSS.label
+                {selectedNode.roomType === 'BOSS' || selectedNode.roomType === 'RESTSTOP'
+                  ? formatSubTypeShort(selectedNode.subType) || ROOM_VISUAL_META[selectedNode.roomType].label
                   : (
                     <>
                       {selectedNode.roomType === 'ROUTE' && selectedNode.routeTypeHint
@@ -1225,10 +852,10 @@ export function AdventurePathMap({
               </span>
               {(() => {
                 const restSubDesc: Record<string, string> = {
-                  SHOP: '精灵球 / 药品 / TM·TR · 无护士',
-                  BATTLE: '携带物 / 进化石 / 稀有店 / 教学 · 无护士',
-                  DAYCARE: '护士满血+补满水壶 · 树果 / 薄荷 / 快递与电话',
-                  FULL: '全摊位开放 · 护士满血+补满水壶 + 神秘人',
+                  SHOP: '精灵球 / 回复药 / TM·TR',
+                  BATTLE: '携带物 / 进化石 / 稀有专属 / 招式教学',
+                  DAYCARE: '护士满血+补壶 · 树果 / 薄荷 / 快递与电话',
+                  FULL: '护士满血+补壶 · 全货架 / 招式教学 / 快递',
                 };
                 const routeSubDesc: Record<string, string> = {
                   CALM: '4 处野生点 + 1 名训练家',

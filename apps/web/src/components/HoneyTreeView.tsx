@@ -10,7 +10,10 @@ import { BattleArena, type BattleFinishPayload } from './BattleArena';
 import { BattleActionIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { PartyMonCard } from './PartyMonCard';
+import type { PrepTab } from './PartyPrepDrawer';
 import { PokemonSprite } from './PokemonSprite';
+import { PrepTriggerButton } from './PrepTriggerButton';
+import { RunCharmsCursesTrigger } from './RunCharmsCursesTrigger';
 import { ShinyIcon } from './ShinyIcon';
 import {
   TACTICAL_INFO_BODY_CLASS,
@@ -60,6 +63,8 @@ interface HoneyTreeViewProps {
   busyNodeAction?: boolean;
   onRunUpdated: (run: RunState) => void;
   onOpenPrep: () => void;
+  onOpenPrepForMon?: (monUid: string, tab?: PrepTab) => void;
+  prepBadgeCount?: number;
   onFinishEncounter: (result: BattleFinishPayload, wildSpeciesId?: string) => Promise<boolean>;
   onLeaveTree: () => void;
 }
@@ -74,6 +79,8 @@ export function HoneyTreeView({
   busyNodeAction = false,
   onRunUpdated,
   onOpenPrep,
+  onOpenPrepForMon,
+  prepBadgeCount = 0,
   onFinishEncounter,
   onLeaveTree,
 }: HoneyTreeViewProps) {
@@ -206,13 +213,18 @@ export function HoneyTreeView({
             <span className="truncate rounded-md border border-amber-300/40 bg-slate-950/75 px-2 py-0.5 text-[10.5px] font-bold text-amber-200 shadow">
               甜蜜树
             </span>
-            <button
-              type="button"
-              onClick={onOpenPrep}
-              className="rounded-md border border-emerald-400/45 bg-slate-950/80 px-2 py-0.5 text-[10.5px] font-bold text-emerald-300 shadow active:scale-95"
-            >
-              整备
-            </button>
+            <div className="flex shrink-0 items-center gap-1">
+              <RunCharmsCursesTrigger
+                activeCharms={run.activeCharms}
+                activeCurses={run.activeCurses}
+                variant="overlay"
+              />
+              <PrepTriggerButton
+                variant="overlay"
+                badgeCount={prepBadgeCount}
+                onClick={onOpenPrep}
+              />
+            </div>
           </div>
 
           <div className="relative z-10 flex flex-1 flex-col items-center justify-center pb-2">
@@ -437,9 +449,19 @@ export function HoneyTreeView({
                     status={m.status}
                     highlighted={isLead}
                     fainted={fainted}
-                    disabled={isLead || fainted || busy}
+                    disabled={busy}
                     onClick={async () => {
-                      if (isLead || fainted || busy) return;
+                      if (busy) return;
+                      if (isLead) {
+                        if (onOpenPrepForMon) onOpenPrepForMon(m.uid, 'moves');
+                        else onOpenPrep();
+                        return;
+                      }
+                      if (fainted) {
+                        if (onOpenPrepForMon) onOpenPrepForMon(m.uid, 'heals');
+                        else onOpenPrep();
+                        return;
+                      }
                       setBusy(true);
                       try {
                         setErrorMsg(null);
@@ -463,10 +485,12 @@ export function HoneyTreeView({
                     }}
                     badge={
                       isLead ? (
-                        <span className="font-sans font-bold text-emerald-500">首发</span>
+                        <span className="font-sans font-bold text-emerald-500">首发·整备</span>
                       ) : fainted ? (
-                        <span className="font-sans font-bold text-rose-500">濒死</span>
-                      ) : null
+                        <span className="font-sans font-bold text-rose-500">濒死·复活</span>
+                      ) : (
+                        <span className="font-sans text-[9px] text-[#0284c7]">点换首发</span>
+                      )
                     }
                   />
                 );

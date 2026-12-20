@@ -51,6 +51,7 @@ import {
   WeatherStatusIcon,
 } from './BattleIcons';
 import { PartyMonCard } from './PartyMonCard';
+import { RunCharmsCursesTrigger } from './RunCharmsCursesTrigger';
 import {
   TACTICAL_INFO_BODY_CLASS,
   TacticalActionConsole,
@@ -2199,11 +2200,18 @@ export function BattleArena({
               />
 
               {(() => {
-                const cleanEnemyName = config.enemyName.replace(/（[^）]*系）/g, '').trim();
+                const cleanEnemyName = config.enemyName.replace(/[（(][^）)]*系[）)]/g, '').trim();
                 const [namePrefix, nameBody] = cleanEnemyName.includes(' · ')
                   ? cleanEnemyName.split(/\s*·\s*/, 2)
                   : ['', cleanEnemyName];
-                const displayTier = namePrefix || bossTierLabel;
+                const fallbackTier = /^第\d+道馆馆主$/.test(cleanEnemyName)
+                  ? '道馆战'
+                  : cleanEnemyName.startsWith('四天王')
+                    ? '四天王战'
+                    : cleanEnemyName.includes('冠军')
+                      ? '冠军战'
+                      : bossTierLabel;
+                const displayTier = namePrefix || fallbackTier;
                 const displayName = nameBody || cleanEnemyName;
                 return (
                   <div className="relative z-10 flex w-full items-center justify-between gap-2 px-4">
@@ -2389,13 +2397,23 @@ export function BattleArena({
           if (e.layers) return `${e.label} ×${e.layers}`;
           return e.label;
         };
+        const hasCharmsOrCurses =
+          (config.activeCharms?.length ?? 0) > 0 || (config.activeCurses?.length ?? 0) > 0;
+        const showBattleHeaderStrip = hasCharmsOrCurses || (Boolean(titleBadge) && !snapshot.doubles);
         return (
           <TacticalInfoCard
             header={
               <div>
-                {titleBadge && !snapshot.doubles && (
-                  <div className="flex items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-2.5 py-0.5 text-[10px] font-black text-[#0f9d8e]">
-                    <span className="truncate">{titleBadge}</span>
+                {showBattleHeaderStrip && (
+                  <div className="flex items-center justify-between gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-2.5 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-strong)]">
+                    <span className="truncate">
+                      {titleBadge || config.enemyName.replace(/[（(][^）)]*系[）)]/g, '').trim()}
+                    </span>
+                    <RunCharmsCursesTrigger
+                      activeCharms={config.activeCharms}
+                      activeCurses={config.activeCurses}
+                      variant="bar"
+                    />
                   </div>
                 )}
                 <div
