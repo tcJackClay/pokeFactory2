@@ -1,4 +1,3 @@
-import { useId } from 'react';
 import type { BattleGimmickId } from '@rogue/shared';
 
 export type GimmickIconKind = BattleGimmickId | 'healing_flask';
@@ -25,25 +24,27 @@ const TERA_TYPE_HEX: Record<string, [string, string]> = {
 };
 
 /**
- * Pokémon Champions-inspired crisp vector icons for Battle Gimmicks:
- * - Mega Evolution: Prismatic rainbow DNA double-helix emblem
- * - Z-Move: Golden diamond Z-Power crest
- * - Dynamax: Crimson Galar swirling triple-cloud energy emblem
- * - Terastallization: Multifaceted Paldea crystal jewel tinted by Tera Type
- * - Healing Flask: Emerald restorative vial for Challenge Frontier pedestal
+ * Official Pokémon battle gimmick emblems in strict pure flat-vector style
+ * (zero gradients, zero strokes/outlines, zero specular/translucent gloss):
+ * - Mega Evolution: Authentic slanted S-curve DNA silhouette with 4 evenodd cutouts
+ * - Z-Move: Authentic Alola Z-Power totem chevron & 3-tier lightning pedestal
+ * - Dynamax: Authentic Galar Sword/Shield & GO Dynamax X-Star emblem with 3-bar leg
+ * - Terastallization: Authentic Scarlet & Violet 6-point crystal star with hex core cutout
+ * - Healing Flask: Pure flat restorative vial with evenodd cross cutout
  */
 export function GimmickIcon({
   kind,
   teraType,
+  inverted = false,
   className = 'h-4 w-4',
 }: {
   kind: GimmickIconKind;
   teraType?: string;
+  inverted?: boolean;
   className?: string;
 }) {
-  const uid = useId().replace(/:/g, '');
-
   if (kind === 'mega') {
+    const fill = inverted ? '#ffffff' : '#ec4899';
     return (
       <svg
         viewBox="0 0 24 24"
@@ -51,45 +52,18 @@ export function GimmickIcon({
         aria-hidden="true"
         className={`shrink-0 ${className}`}
       >
-        <defs>
-          <linearGradient id={`mega-a-${uid}`} x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#ff3b8d" />
-            <stop offset="35%" stopColor="#ffb800" />
-            <stop offset="70%" stopColor="#14d990" />
-            <stop offset="100%" stopColor="#38bdf8" />
-          </linearGradient>
-          <linearGradient id={`mega-b-${uid}`} x1="21" y1="3" x2="3" y2="21" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#38bdf8" />
-            <stop offset="50%" stopColor="#a855f7" />
-            <stop offset="100%" stopColor="#ff3b8d" />
-          </linearGradient>
-        </defs>
-        {/* DNA Rungs */}
         <path
-          d="M8.4 6.5h7.2M9.3 9.5h5.4M9.3 14.5h5.4M8.4 17.5h7.2"
-          stroke={`url(#mega-a-${uid})`}
-          strokeWidth="1.9"
-          strokeLinecap="round"
-        />
-        {/* Strand 1 */}
-        <path
-          d="M7 3.2C7 8.4 17 9.6 17 14.8c0 2.5-1.4 4.5-3.4 6"
-          stroke={`url(#mega-a-${uid})`}
-          strokeWidth="2.6"
-          strokeLinecap="round"
-        />
-        {/* Strand 2 */}
-        <path
-          d="M17 3.2C17 8.4 7 9.6 7 14.8c0 2.5 1.4 4.5 3.4 6"
-          stroke={`url(#mega-b-${uid})`}
-          strokeWidth="2.6"
-          strokeLinecap="round"
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M14.7 1.4C9.2 2.1 4.2 5.4 3.4 9.5C2.7 13.0 5.3 15.8 8.3 17.8C9.8 18.8 10.6 20.6 11.3 22.6C16.2 21.7 20.3 18.6 20.7 14.5C21.1 10.9 17.9 8.6 15.2 6.8C13.9 5.9 13.7 3.8 14.7 1.4ZM12.3 4.3L12.6 7.1L8.9 5.6C10.0 4.9 11.2 4.5 12.3 4.3ZM6.7 7.8L16.3 11.7L15.3 13.7L5.8 9.8L6.7 7.8ZM6.2 12.1L17.4 16.1L16.3 18.0L6.6 14.2C6.3 13.5 6.2 12.8 6.2 12.1ZM11.6 18.6L15.1 19.7C14.1 20.4 13.1 20.8 12.1 21.0L11.6 18.6Z"
+          fill={fill}
         />
       </svg>
     );
   }
 
   if (kind === 'zmove') {
+    const fill = inverted ? '#ffffff' : '#f59e0b';
     return (
       <svg
         viewBox="0 0 24 24"
@@ -97,47 +71,17 @@ export function GimmickIcon({
         aria-hidden="true"
         className={`shrink-0 ${className}`}
       >
-        <defs>
-          <linearGradient id={`z-bg-${uid}`} x1="4" y1="2" x2="20" y2="22" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#fef08a" />
-            <stop offset="50%" stopColor="#f59e0b" />
-            <stop offset="100%" stopColor="#ea580c" />
-          </linearGradient>
-        </defs>
-        {/* Outer Diamond Z-Crystal Crest */}
+        <path d="M12 2.2L22.4 9.5L12 7.2L1.6 9.5L12 2.2Z" fill={fill} />
         <path
-          d="M12 1.8L21.5 12 12 22.2 2.5 12 12 1.8z"
-          fill={`url(#z-bg-${uid})`}
-          stroke="#78350f"
-          strokeWidth="1.4"
-          strokeLinejoin="round"
-        />
-        {/* Inner Specular Facet */}
-        <path
-          d="M12 4.3L19 12 12 19.7 5 12 12 4.3z"
-          fill="#fffbeb"
-          fillOpacity="0.22"
-        />
-        {/* Crisp Stylized Z Bolt */}
-        <path
-          d="M8.4 8.2h7.6l-6.4 7.6h6.8"
-          stroke="#451a03"
-          strokeWidth="2.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M8.4 8.2h7.6l-6.4 7.6h6.8"
-          stroke="#ffffff"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+          d="M6.4 10.6H17.6L15.1 13.0L19.8 15.6L15.2 18.2L17.8 21.6H6.2L8.8 18.2L4.2 15.6L8.9 13.0L6.4 10.6Z"
+          fill={fill}
         />
       </svg>
     );
   }
 
   if (kind === 'dynamax') {
+    const fill = inverted ? '#ffffff' : '#e11d48';
     return (
       <svg
         viewBox="0 0 24 24"
@@ -145,37 +89,18 @@ export function GimmickIcon({
         aria-hidden="true"
         className={`shrink-0 ${className}`}
       >
-        <defs>
-          <linearGradient id={`dmax-${uid}`} x1="3" y1="4" x2="21" y2="20" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#fb7185" />
-            <stop offset="52%" stopColor="#e11d48" />
-            <stop offset="100%" stopColor="#9f1239" />
-          </linearGradient>
-        </defs>
-        {/* Radiant Galar Energy Halo */}
-        <circle cx="12" cy="12" r="9.6" fill={`url(#dmax-${uid})`} fillOpacity="0.16" />
-        {/* Triple Swirling Dynamax Clouds (Galar Crown) */}
-        <path
-          d="M5.2 14.8c-1.3 0-2.4-1-2.4-2.3 0-1.1.8-2.1 1.9-2.3.5-2.1 2.4-3.6 4.7-3.6 1.5 0 2.9.7 3.8 1.8.6-.3 1.2-.5 1.9-.5 2.2 0 4 1.7 4.2 3.9 1.1.3 1.9 1.3 1.9 2.5 0 1.4-1.2 2.6-2.7 2.6H5.2z"
-          fill={`url(#dmax-${uid})`}
-          stroke="#881337"
-          strokeWidth="1.2"
-          strokeLinejoin="round"
-        />
-        {/* Signature Dynamax Energy Core Swirls */}
-        <path
-          d="M7.5 13.4c1.2-1 2.6-1 3.8 0s2.6 1 3.8 0"
-          stroke="#ffe4e6"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-        <circle cx="9.2" cy="9.7" r="1.2" fill="#fda4af" />
-        <circle cx="14.9" cy="10.4" r="1" fill="#fecdd3" />
+        <path d="M12 2.0L13.7 6.8L22.2 2.2L14.5 10.8L12 13.4L9.5 10.8L1.8 2.2L10.3 6.8L12 2.0Z" fill={fill} />
+        <path d="M9.0 11.4L11.2 13.8L8.8 19.6L1.4 21.8L6.2 14.3L9.0 11.4Z" fill={fill} />
+        <path d="M15.0 11.4L16.4 13.1L13.6 16.0L12.6 14.0L15.0 11.4Z" fill={fill} />
+        <path d="M17.3 14.2L18.8 16.0L14.8 19.1L14.1 17.3L17.3 14.2Z" fill={fill} />
+        <path d="M19.7 17.2L22.6 21.8L15.3 19.8L19.7 17.2Z" fill={fill} />
       </svg>
     );
   }
 
   if (kind === 'healing_flask') {
+    const bodyFill = inverted ? '#ffffff' : '#0d9488';
+    const capFill = inverted ? '#ffffff' : '#f59e0b';
     return (
       <svg
         viewBox="0 0 24 24"
@@ -183,27 +108,20 @@ export function GimmickIcon({
         aria-hidden="true"
         className={`shrink-0 ${className}`}
       >
-        <defs>
-          <linearGradient id={`flask-${uid}`} x1="6" y1="6" x2="18" y2="21" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#5eead4" />
-            <stop offset="100%" stopColor="#0d9488" />
-          </linearGradient>
-        </defs>
-        <rect x="9.5" y="2.5" width="5" height="2.6" rx="1" fill="#fbbf24" stroke="#78350f" strokeWidth="1.1" />
+        <rect x="9.2" y="2.2" width="5.6" height="2.6" rx="1.1" fill={capFill} />
         <path
-          d="M10 5.1h4v3.1l4.4 6.7a4.2 4.2 0 01-3.5 6.5H9.1a4.2 4.2 0 01-3.5-6.5L10 8.2V5.1z"
-          fill={`url(#flask-${uid})`}
-          stroke="#134e4a"
-          strokeWidth="1.4"
-          strokeLinejoin="round"
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M9.6 5.6H14.4V8.5L19.0 15.5C20.5 17.8 18.8 21.2 15.8 21.2H8.2C5.2 21.2 3.5 17.8 5.0 15.5L9.6 8.5V5.6ZM11.0 12.2V14.2H9.0V16.2H11.0V18.2H13.0V16.2H15.0V14.2H13.0V12.2H11.0Z"
+          fill={bodyFill}
         />
-        <path d="M12 12.2v5.2M9.4 14.8h5.2" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
       </svg>
     );
   }
 
   // Terastallization: Authentic Scarlet & Violet 6-Point Crystal Star Emblem with Vertical Hex Core (strict pure flat-vector)
   const [, cMain] = (teraType && TERA_TYPE_HEX[teraType]) || ['#2dd4bf', '#0ea5e9'];
+  const fill = inverted ? '#ffffff' : cMain;
   return (
     <svg
       viewBox="0 0 24 24"
@@ -215,7 +133,7 @@ export function GimmickIcon({
         fillRule="evenodd"
         clipRule="evenodd"
         d="M12 0.8L14.8 7.5L21.5 6.8L16.7 12L21.5 17.2L14.8 16.5L12 23.2L9.2 16.5L2.5 17.2L7.3 12L2.5 6.8L9.2 7.5L12 0.8ZM12 7.8L14.1 9.4V14.6L12 16.2L9.9 14.6V9.4L12 7.8Z"
-        fill={cMain}
+        fill={fill}
       />
     </svg>
   );

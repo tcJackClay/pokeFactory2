@@ -5285,7 +5285,7 @@ function AdventureScreen({
                                 }`}
                                 style={active ? { backgroundColor: p.accentHex } : undefined}
                               >
-                                {!unlocked ? <Lock className="h-2.5 w-2.5" /> : <GimmickIcon kind={p.id} className="h-3.5 w-3.5" />}
+                                {!unlocked ? <Lock className="h-2.5 w-2.5" /> : <GimmickIcon kind={p.id} inverted={active} className="h-3.5 w-3.5" />}
                                 {p.nameZh}
                               </button>
                             );

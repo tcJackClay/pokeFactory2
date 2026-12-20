@@ -3077,7 +3077,7 @@ export function BattleArena({
                               key="dynamax-active"
                               className="wf-keep-white inline-flex h-6 items-center gap-1 rounded-full bg-rose-600 px-2.5 text-[10.5px] font-black text-white shadow-[0_0_10px_rgba(244,63,94,0.6)]"
                             >
-                              <GimmickIcon kind="dynamax" className="h-3.5 w-3.5" />
+                              <GimmickIcon kind="dynamax" inverted className="h-3.5 w-3.5" />
                               <span>极巨化生效中</span>
                             </span>
                           );
@@ -3147,6 +3147,7 @@ export function BattleArena({
                               <GimmickIcon
                                 kind={gId}
                                 teraType={gId === 'tera' ? gm.activeTeraType : undefined}
+                                inverted={isArmed}
                                 className="h-3.5 w-3.5"
                               />
                               <span>{btnMeta.label}</span>
