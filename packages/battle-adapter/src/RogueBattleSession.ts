@@ -2161,20 +2161,23 @@ export class RogueBattleSession {
             overLevel: allowOverLevel,
             expMult,
           });
-          // Sync mid-battle level-up HP, level & live combat stats cleanly (preserving Zygarde-Complete / Terapagos form HP!) (D14, D23)
+          // Sync mid-battle level-up HP, level & live combat stats cleanly
+          // (preserving Zygarde-Complete / Terapagos form HP, while keeping transformed Ditto's true base HP & copied combat stats!) (D14, D23)
           if (res.leveledUp) {
             const simP = this.p1MonToSim.get(rec);
             if (simP && !simP.fainted) {
               const hpGain = Math.max(0, rec.maxHp - prevMaxHp);
               const simIsDmax = Boolean((simP.volatiles as Record<string, unknown>)?.dynamax);
+              const simIsTransformed = this.isSimTransformed(simP);
               const simMutable = simP as unknown as {
                 level: number;
                 baseMaxhp?: number;
                 storedStats?: Record<string, number>;
                 baseStoredStats?: Record<string, number>;
               };
-              const liveFormSp = simP.species;
-              const liveFormMaxHp = calcMaxHp(liveFormSp.baseStats.hp, rec.ivs.hp, rec.evs.hp, rec.level);
+              const baseSp = Dex.species.get(rec.speciesId);
+              const statSourceSp = simIsTransformed && baseSp.exists ? baseSp : simP.species;
+              const liveFormMaxHp = calcMaxHp(statSourceSp.baseStats.hp, rec.ivs.hp, rec.evs.hp, rec.level);
               simMutable.level = rec.level;
               simMutable.baseMaxhp = liveFormMaxHp;
               simP.maxhp = simIsDmax ? liveFormMaxHp * 2 : liveFormMaxHp;
@@ -2182,11 +2185,12 @@ export class RogueBattleSession {
               const nat = Dex.natures.get(rec.nature);
               const statKeys: Array<'atk' | 'def' | 'spa' | 'spd' | 'spe'> = ['atk', 'def', 'spa', 'spd', 'spe'];
               for (const sk of statKeys) {
-                const rawStat = Math.floor(((2 * liveFormSp.baseStats[sk] + rec.ivs[sk] + Math.floor(rec.evs[sk] / 4)) * rec.level) / 100) + 5;
+                const rawStat = Math.floor(((2 * statSourceSp.baseStats[sk] + rec.ivs[sk] + Math.floor(rec.evs[sk] / 4)) * rec.level) / 100) + 5;
                 const mult = nat.plus === sk ? 1.1 : nat.minus === sk ? 0.9 : 1;
                 const computed = Math.max(1, Math.floor(rawStat * mult));
                 if (simMutable.baseStoredStats) simMutable.baseStoredStats[sk] = computed;
-                if (simMutable.storedStats) simMutable.storedStats[sk] = computed;
+                // Transformed mons retain their copied target's combat stats until switching out
+                if (!simIsTransformed && simMutable.storedStats) simMutable.storedStats[sk] = computed;
               }
             }
           }

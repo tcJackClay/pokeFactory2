@@ -8482,5 +8482,73 @@ describe('Four Gimmick Systems End-to-End Closed-Loop Regression', () => {
     });
     assert.equal(prog.current, 2);
     assert.equal(prog.target, 3);
+
+    // 8. underdog_bst guards TRAINER_BATTLE_START (cannot bring Rotom-Wash 520 mid-run and switch back to base Rotom 440 before HoF)
+    const rotomWash = createRogueMon({ speciesId: 'rotomwash', level: 80 });
+    const rotomBase = createRogueMon({ speciesId: 'rotom', level: 80 });
+    const runUnderdog = makeRun([rotomWash]);
+    evaluateQuestUnlocks([underdogQuest], new Set(), 'TRAINER_BATTLE_START', runUnderdog, ctx);
+    assert.ok((runUnderdog.failedQuestIds ?? []).includes('underdog_bst'), 'High-BST Rotom-Wash in trainer battle must fail underdog_bst guard');
+    runUnderdog.party = [rotomBase];
+    assert.equal(
+      evaluateQuestUnlocks([underdogQuest], new Set(), 'ENTER_HALL_OF_FAME', runUnderdog, ctx).length,
+      0,
+      'Swapping back to base Rotom (440) before HoF must NOT bypass failed underdog_bst guard'
+    );
+  });
+
+  test('Transformed Ditto leveling up mid-battle retains Ditto base HP and copied target combat stats', () => {
+    const ditto = createRogueMon({
+      uid: 'ditto_lvl_mid',
+      speciesId: 'ditto',
+      level: 50,
+      customMoves: ['Transform'],
+      fixedIv: 31,
+    });
+    ditto.ability = 'Imposter';
+    const blissey = createRogueMon({
+      uid: 'foe_blissey',
+      speciesId: 'blissey',
+      level: 80,
+      customMoves: ['Tackle'],
+      fixedIv: 31,
+    });
+    blissey.currentHp = 1;
+    const snorlax = createRogueMon({
+      uid: 'foe_snorlax',
+      speciesId: 'snorlax',
+      level: 80,
+      customMoves: ['Splash'],
+      fixedIv: 31,
+    });
+
+    const sess = new RogueBattleSession([ditto], [blissey, snorlax], {
+      kind: 'TRAINER',
+      enemyName: 'Ditto Level Tester',
+      levelCap: 100,
+      difficulty: 'AVERAGE',
+      battleSeed: 'ditto-mid-levelup-hp',
+    });
+
+    const snap0 = sess.getSnapshot();
+    const preMaxHp = snap0.playerActive!.maxHp;
+    const preLvl = snap0.playerActive!.level;
+    const preCopiedSpd = (sess as any).battle.p1.active[0].storedStats.spd;
+    (sess as any).battle.p2.active[0].hp = 1;
+    const snap1 = sess.submitAction({ type: 'move', moveSlot: 1 });
+    assert.equal(snap1.outcome, 'ONGOING');
+    assert.ok(snap1.playerActive!.level > preLvl, 'Ditto should level up mid-battle after KOing Lv.80 Blissey');
+    const syncedDitto = sess.exportSyncedParty()[0]!;
+    assert.equal(
+      snap1.playerActive!.maxHp,
+      syncedDitto.maxHp,
+      `Transformed Ditto live maxHp (${snap1.playerActive!.maxHp}) must equal Ditto base maxHp (${syncedDitto.maxHp})`
+    );
+    assert.ok(
+      snap1.playerActive!.maxHp >= preMaxHp && snap1.playerActive!.maxHp <= 250,
+      `Transformed Ditto maxHp must stay within Ditto base-48 range, got ${snap1.playerActive!.maxHp}`
+    );
+    const postCopiedSpd = (sess as any).battle.p1.active[0].storedStats.spd;
+    assert.equal(postCopiedSpd, preCopiedSpd, 'Transformed Ditto must keep copied target storedStats until switching out');
   });
 });

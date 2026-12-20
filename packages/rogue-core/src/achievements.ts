@@ -1173,7 +1173,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
     def: defBase({
       id: 'underdog_bst',
       nameZh: '以弱胜强',
-      descriptionZh: '通关进入名人堂时，全队宝可梦种族值总和均不超过 480。',
+      descriptionZh: '全程训练家对战与进入名人堂时，全队宝可梦有效种族值总和均不超过 480。',
       category: 'CHALLENGE',
       displayGroup: '战术极限',
       rarity: 'epic',
@@ -1183,7 +1183,12 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
     }),
     money: 9000,
     supplies: 15,
-    events: ['ENTER_HALL_OF_FAME'],
+    events: ['TRAINER_BATTLE_START', 'ENTER_HALL_OF_FAME'],
+    guard: (ev, run, ctx) => {
+      if (ev === 'ENTER_HALL_OF_FAME') return false;
+      if (run.party.length === 0 || !ctx?.getSpeciesBst) return false;
+      return !run.party.every((m) => (ctx.getSpeciesBst!(m.speciesId, m.item, m.ability) ?? 999) <= 480);
+    },
     check: (ev, run, ctx) =>
       ev === 'ENTER_HALL_OF_FAME' &&
       run.party.length > 0 &&
