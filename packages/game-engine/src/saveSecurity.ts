@@ -162,10 +162,12 @@ function sanitizeCustomMoveIds(
 function sanitizeAbilityForSpecies(
   sp: NonNullable<ReturnType<typeof getDexSpeciesById>>,
   rawAbility: unknown,
-  uniqueMeta?: UniqueMonMeta
+  uniqueMeta?: UniqueMonMeta,
+  legacyUniqueVariant = false
 ): string {
   if (uniqueMeta?.exoticAbility) return uniqueMeta.exoticAbility;
   const candidate = typeof rawAbility === 'string' ? rawAbility.trim() : '';
+  if (legacyUniqueVariant && candidate) return candidate.slice(0, 40);
   const legal = Object.values(sp.abilities).filter((a): a is string => Boolean(a));
   if (sp.id === 'zygarde' || sp.id === 'zygarde10') {
     legal.push('Power Construct');
@@ -189,8 +191,9 @@ function sanitizeSafariMonList(rawList: unknown, now: string): SafariMonRecord[]
     const uid = rawUid && !seenUids.has(rawUid) ? rawUid : `imp_${sp.id}_${out.length}`;
     seenUids.add(uid);
     const uniqueMeta = sanitizeUniqueMeta(o.uniqueMeta);
+    const legacyUniqueVariant = !uniqueMeta && Boolean(o.isUniqueVariant);
     const nature = typeof o.nature === 'string' && isValidNatureName(o.nature) ? o.nature : 'Hardy';
-    const ability = sanitizeAbilityForSpecies(sp, o.ability, uniqueMeta);
+    const ability = sanitizeAbilityForSpecies(sp, o.ability, uniqueMeta, legacyUniqueVariant);
     const rawItem = typeof o.item === 'string' ? o.item.trim() : '';
     const itemMeta = rawItem ? getHeldItemMeta(rawItem) : undefined;
     const item = itemMeta ? itemMeta.showdownName : undefined;
@@ -228,7 +231,7 @@ function sanitizeSafariMonList(rawList: unknown, now: string): SafariMonRecord[]
       shiny: Boolean(o.shiny),
       pokeball,
       isLegendary: isLegendaryOrMythicalSpecies(sp.id),
-      ...(uniqueMeta ? { isUniqueVariant: true, uniqueMeta } : {}),
+      ...(uniqueMeta ? { isUniqueVariant: true, uniqueMeta } : legacyUniqueVariant ? { isUniqueVariant: true } : {}),
       ...(customMoveIds ? { customMoveIds } : {}),
       ...(movePpUps && Object.keys(movePpUps).length > 0 ? { movePpUps } : {}),
       ...(rawHubLevel > STARTER_MON_LEVEL ? { hubLevel: rawHubLevel } : {}),

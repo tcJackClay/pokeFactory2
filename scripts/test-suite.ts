@@ -221,13 +221,16 @@ import {
   estimateExpectedDamage,
   estimateSwitchHazardCost,
   isMegaSpecies,
+  isPrimalSpecies,
   resolveEffectiveMoveType,
   rollUniqueLabOffers,
   sanitizeUniqueMeta,
   scoreBenchMatchupMulti,
   scoreStatusMove,
+  SimDex,
   tickUniqueLabOffersAfterRun,
 } from '../packages/battle-adapter/src/index.js';
+import { equipEnemyGimmickGear } from '../packages/game-engine/src/engine.js';
 import {
   getCharmCurseMeta,
   classifyPcBoxBucket,
@@ -8129,6 +8132,7 @@ describe('Four Gimmick Systems End-to-End Closed-Loop Regression', () => {
       });
       const sess = new RogueBattleSession([groudon, charizard], [enemy], {
         kind: 'TRAINER',
+        isKeyBattle: true,
         enemyName: 'Primal Keep Charge',
         levelCap: 80,
         difficulty: 'AVERAGE',
@@ -9371,5 +9375,509 @@ describe('Reststop Gatekeeper Rival (SHOP / BATTLE / DAYCARE / FULL · Shared Sc
       undefined,
       'Same-stage ROUTE must NOT spawn duplicate Rival after Reststop Rival was defeated'
     );
+  });
+});
+
+describe('Enemy Gimmick AI, Trigger & Per-Mon Parity Suite', () => {
+  test('1. Non-key trainers and switch-off key battles strictly block all 4 enemy gimmicks including Primal & Mega Rayquaza', () => {
+    const tank = () =>
+      createRogueMon({
+        speciesId: 'blissey',
+        level: 100,
+        customMoves: ['Soft-Boiled', 'Splash'],
+        fixedIv: 31,
+      });
+
+    // Regular route trainer (kind=TRAINER, isKeyBattle=false) even with enemyGimmicksEnabled=true:
+    // MUST NOT Mega, Z-Move, Primal Revert, Dynamax, or Terastallize!
+    {
+      const enemyMega = createRogueMon({
+        speciesId: 'charizard',
+        level: 60,
+        item: 'Charizardite X',
+        customMoves: ['Flamethrower'],
+        fixedIv: 31,
+      });
+      const sess = new RogueBattleSession([tank()], [enemyMega], {
+        kind: 'TRAINER',
+        isKeyBattle: false,
+        enemyName: '路人训练家',
+        levelCap: 60,
+        difficulty: 'BRUTAL',
+        enabledGimmicks: ['mega', 'zmove', 'dynamax', 'tera'],
+        enemyGimmicksEnabled: true,
+        battleSeed: 'NONKEY-MEGA-BLOCK',
+      });
+      const snap = sess.submitAction({ type: 'move', moveSlot: 1 });
+      assert.equal(snap.enemyActive?.speciesId, 'charizard');
+      assert.equal(snap.enemyActive?.isMega, false);
+    }
+
+    {
+      const enemyZ = createRogueMon({
+        speciesId: 'blastoise',
+        level: 60,
+        item: 'Waterium Z',
+        customMoves: ['Water Gun', 'Blizzard'],
+        fixedIv: 31,
+      });
+      const sess = new RogueBattleSession([tank()], [enemyZ], {
+        kind: 'TRAINER',
+        isKeyBattle: false,
+        enemyName: '反派杂兵',
+        levelCap: 60,
+        difficulty: 'BRUTAL',
+        enabledGimmicks: ['zmove'],
+        enemyGimmicksEnabled: true,
+        battleSeed: 'NONKEY-Z-BLOCK',
+      });
+      const snap = sess.submitAction({ type: 'move', moveSlot: 1 });
+      assert.equal(
+        snap.logs.some((l) => l.text.includes('Z 力量')),
+        false,
+        'Regular trainer must NOT fire Z-Move'
+      );
+    }
+
+    {
+      const enemyPrimal = createRogueMon({
+        speciesId: 'kyogre',
+        level: 80,
+        item: 'Blue Orb',
+        customMoves: ['Water Pulse'],
+        fixedIv: 31,
+      });
+      const nonKeySess = new RogueBattleSession([tank()], [enemyPrimal], {
+        kind: 'TRAINER',
+        isKeyBattle: false,
+        enemyName: '模拟战对手',
+        levelCap: 80,
+        difficulty: 'BRUTAL',
+        enabledGimmicks: ['mega'],
+        enemyGimmicksEnabled: true,
+        battleSeed: 'NONKEY-PRIMAL-BLOCK',
+      });
+      assert.equal(
+        nonKeySess.getSnapshot().enemyActive?.speciesId,
+        'kyogre',
+        'Regular/BattleSim trainer must NOT trigger Primal Reversion'
+      );
+
+      // Key Boss with enemyGimmicksEnabled=false MUST ALSO block Primal Reversion & Mega Rayquaza!
+      const offBossSess = new RogueBattleSession([tank()], [enemyPrimal], {
+        kind: 'BOSS',
+        isKeyBattle: true,
+        enemyName: '关闭机制馆主',
+        levelCap: 80,
+        difficulty: 'BRUTAL',
+        enabledGimmicks: ['mega'],
+        enemyGimmicksEnabled: false,
+        battleSeed: 'OFF-BOSS-PRIMAL-BLOCK',
+      });
+      assert.equal(
+        offBossSess.getSnapshot().enemyActive?.speciesId,
+        'kyogre',
+        'Key Boss with enemyGimmicksEnabled=false must NOT trigger Primal Reversion'
+      );
+
+      const enemyRay = createRogueMon({
+        speciesId: 'rayquaza',
+        level: 80,
+        customMoves: ['Dragon Ascent'],
+        fixedIv: 31,
+      });
+      const offRaySess = new RogueBattleSession([tank()], [enemyRay], {
+        kind: 'BOSS',
+        isKeyBattle: true,
+        enemyName: '关闭机制烈空坐',
+        levelCap: 80,
+        difficulty: 'BRUTAL',
+        enabledGimmicks: ['mega'],
+        enemyGimmicksEnabled: false,
+        battleSeed: 'OFF-BOSS-RAY-BLOCK',
+      });
+      const rayAfter = offRaySess.submitAction({ type: 'move', moveSlot: 1 });
+      assert.equal(rayAfter.enemyActive?.speciesId, 'rayquaza');
+      assert.equal(rayAfter.enemyActive?.isMega, false);
+    }
+  });
+
+  test('2. Same enemy Pokémon cannot stack Dynamax -> Tera or Z-Move -> Dynamax/Tera (matches player 1-gimmick-per-mon rule)', () => {
+    const tank = () =>
+      createRogueMon({
+        speciesId: 'blissey',
+        level: 100,
+        customMoves: ['Soft-Boiled', 'Protect'],
+        fixedIv: 31,
+      });
+
+    // A) Enemy Ace Dynamaxes on Turn 1; after 3-turn Dynamax ends, same mon MUST NOT Terastallize!
+    {
+      const enemyAce = createRogueMon({
+        speciesId: 'garchomp',
+        level: 50,
+        teraType: 'Fire',
+        customMoves: ['Dragon Claw', 'Flamethrower'],
+        fixedIv: 31,
+      });
+      const sess = new RogueBattleSession([tank()], [enemyAce], {
+        kind: 'BOSS',
+        isKeyBattle: true,
+        battleRole: 'GYM_BOSS',
+        enemyName: '单只互斥馆主A',
+        levelCap: 50,
+        stage: 7,
+        difficulty: 'BRUTAL',
+        enabledGimmicks: ['dynamax', 'tera'],
+        enemyGimmicksEnabled: true,
+        battleSeed: 'ENEMY-NO-STACK-DMAX-TERA',
+      });
+
+      let sawEnemyDmax = false;
+      let sawEnemyTera = false;
+      for (let t = 0; t < 6; t++) {
+        const snap = sess.submitAction({ type: 'move', moveSlot: 1 });
+        if (snap.enemyActive?.isDynamaxed) sawEnemyDmax = true;
+        if (snap.enemyActive?.terastallizedType) sawEnemyTera = true;
+        if (snap.outcome !== 'ONGOING') break;
+      }
+      assert.ok(sawEnemyDmax || sawEnemyTera, 'Key Boss should trigger one gimmick on its Ace');
+      assert.equal(
+        sawEnemyDmax && sawEnemyTera,
+        false,
+        'Same enemy Pokémon must NEVER stack Dynamax and Terastallization across turns'
+      );
+    }
+
+    // B) Enemy Blastoise fires Z-Move on Turn 1; subsequent turns MUST NOT Dynamax or Terastallize!
+    {
+      const enemyZ = createRogueMon({
+        speciesId: 'blastoise',
+        level: 50,
+        item: 'Waterium Z',
+        teraType: 'Water',
+        customMoves: ['Water Gun', 'Ice Beam'],
+        fixedIv: 31,
+      });
+      const sess = new RogueBattleSession([tank()], [enemyZ], {
+        kind: 'BOSS',
+        isKeyBattle: true,
+        battleRole: 'GYM_BOSS',
+        enemyName: '单只互斥馆主B',
+        levelCap: 50,
+        stage: 7,
+        difficulty: 'BRUTAL',
+        enabledGimmicks: ['zmove', 'dynamax', 'tera'],
+        enemyGimmicksEnabled: true,
+        battleSeed: 'ENEMY-NO-STACK-Z-DMAX-TERA',
+      });
+
+      let sawEnemyZ = false;
+      let sawEnemyDmax = false;
+      let sawEnemyTera = false;
+      for (let t = 0; t < 4; t++) {
+        const snap = sess.submitAction({ type: 'move', moveSlot: 1 });
+        if (snap.logs.some((l) => l.text.includes('Z 力量'))) sawEnemyZ = true;
+        if (snap.enemyActive?.isDynamaxed) sawEnemyDmax = true;
+        if (snap.enemyActive?.terastallizedType) sawEnemyTera = true;
+        if (snap.outcome !== 'ONGOING') break;
+      }
+      assert.equal(sawEnemyZ, true, 'Blastoise with Waterium Z should trigger Z-Move');
+      assert.equal(sawEnemyDmax, false, 'Same enemy mon must NOT Dynamax after using Z-Move');
+      assert.equal(sawEnemyTera, false, 'Same enemy mon must NOT Terastallize after using Z-Move');
+    }
+
+    // C) Primal Reversion blocks stacking Dynamax/Tera on BOTH player and enemy sides!
+    {
+      const pGroudon = createRogueMon({
+        speciesId: 'groudon',
+        level: 80,
+        item: 'Red Orb',
+        teraType: 'Fire',
+        customMoves: ['Protect', 'Earthquake'],
+        fixedIv: 31,
+      });
+      const eKyogre = createRogueMon({
+        speciesId: 'kyogre',
+        level: 80,
+        item: 'Blue Orb',
+        teraType: 'Water',
+        customMoves: ['Water Pulse'],
+        fixedIv: 31,
+      });
+      const sess = new RogueBattleSession([pGroudon], [eKyogre], {
+        kind: 'BOSS',
+        isKeyBattle: true,
+        battleRole: 'GYM_BOSS',
+        enemyName: '原始互斥馆主',
+        levelCap: 80,
+        stage: 10,
+        difficulty: 'BRUTAL',
+        enabledGimmicks: ['mega', 'dynamax', 'tera'],
+        enemyGimmicksEnabled: true,
+        battleSeed: 'PRIMAL-NO-DMAX-STACK',
+      });
+      const snap0 = sess.getSnapshot();
+      assert.equal(isPrimalSpecies(SimDex.species.get('groudonprimal')), true);
+      assert.equal(snap0.playerActive?.speciesId, 'groudonprimal');
+      assert.equal(snap0.enemyActive?.speciesId, 'kyogreprimal');
+      assert.equal(snap0.gimmickState?.canDynamax, false, 'Player Primal Groudon must NOT stack Dynamax');
+      assert.equal(snap0.gimmickState?.canTera, false, 'Player Primal Groudon must NOT stack Tera');
+
+      const snap1 = sess.submitAction({ type: 'move', moveSlot: 1 });
+      assert.equal(snap1.enemyActive?.isDynamaxed, false, 'Enemy Primal Kyogre must NOT stack Dynamax');
+      assert.equal(snap1.enemyActive?.terastallizedType, undefined, 'Enemy Primal Kyogre must NOT stack Tera');
+    }
+  });
+
+  test('3. Session-boundary sanitizer blocks illegal forced AI choices (same-mon stack, duplicate Mega/Ultra in Doubles, Zacian Dynamax)', () => {
+    const p1 = createRogueMon({ speciesId: 'blissey', level: 100, customMoves: ['Soft-Boiled'], fixedIv: 31 });
+    const p2 = createRogueMon({ speciesId: 'chansey', level: 100, customMoves: ['Soft-Boiled'], fixedIv: 31 });
+
+    // A) Forced illegal post-Dynamax Tera on same mon is stripped cleanly
+    {
+      const eMon = createRogueMon({
+        speciesId: 'snorlax',
+        level: 50,
+        teraType: 'Ghost',
+        customMoves: ['Body Slam'],
+        fixedIv: 31,
+      });
+      const sess = new RogueBattleSession([p1], [eMon], {
+        kind: 'BOSS',
+        isKeyBattle: true,
+        battleRole: 'GYM_BOSS',
+        enemyName: '拦截测试馆主',
+        levelCap: 50,
+        stage: 8,
+        difficulty: 'BRUTAL',
+        enabledGimmicks: ['dynamax', 'tera'],
+        enemyGimmicksEnabled: true,
+        battleSeed: 'SANITIZER-DMAX-TERA',
+      });
+      let turnCall = 0;
+      sess.setEnemyDecider({
+        prepareTurn() {},
+        resolveDecisionSync() {
+          turnCall += 1;
+          const choice = turnCall === 1 ? 'move 1 dynamax' : 'move 1 terastallize';
+          return { choice, ms: 0, fallback: false, timedOut: false, nodesEvaluated: 1 };
+        },
+        async resolveDecision() {
+          return this.resolveDecisionSync({} as never, () => 'default');
+        },
+        dispose() {},
+      });
+      const s1 = sess.submitAction({ type: 'move', moveSlot: 1 });
+      assert.equal(s1.enemyActive?.isDynamaxed, true, 'Turn 1 Dynamax should activate');
+      // Exhaust remaining 2 Dynamax turns, then Turn 4 tries illegal terastallize on same mon
+      sess.submitAction({ type: 'move', moveSlot: 1 });
+      sess.submitAction({ type: 'move', moveSlot: 1 });
+      const s4 = sess.submitAction({ type: 'move', moveSlot: 1 });
+      assert.equal(s4.enemyActive?.isDynamaxed, false);
+      assert.equal(
+        s4.enemyActive?.terastallizedType,
+        undefined,
+        'Session sanitizer must block forced Terastallize on a mon that already Dynamaxed'
+      );
+    }
+
+    // B) Doubles: forced simultaneous Mega + Ultra on same turn allows at most 1 Mega/Ultra slot
+    {
+      const eZard = createRogueMon({
+        speciesId: 'charizard',
+        level: 60,
+        item: 'Charizardite X',
+        customMoves: ['Flamethrower'],
+        fixedIv: 31,
+      });
+      const eNecro = createRogueMon({
+        speciesId: 'necrozmaduskmane',
+        level: 60,
+        item: 'Ultranecrozium Z',
+        customMoves: ['Photon Geyser'],
+        fixedIv: 31,
+      });
+      const sess = new RogueBattleSession([p1, p2], [eZard, eNecro], {
+        kind: 'BOSS',
+        isKeyBattle: true,
+        battleRole: 'GYM_BOSS',
+        enemyName: '双打拦截馆主',
+        levelCap: 60,
+        stage: 10,
+        difficulty: 'BRUTAL',
+        doubles: true,
+        enabledGimmicks: ['mega'],
+        enemyGimmicksEnabled: true,
+        battleSeed: 'SANITIZER-DOUBLES-MEGA-ULTRA',
+      });
+      sess.setEnemyDecider({
+        prepareTurn() {},
+        resolveDecisionSync() {
+          return {
+            choice: 'move 1 +1 mega, move 1 +2 ultra',
+            ms: 0,
+            fallback: false,
+            timedOut: false,
+            nodesEvaluated: 1,
+          };
+        },
+        async resolveDecision() {
+          return this.resolveDecisionSync({} as never, () => 'default');
+        },
+        dispose() {},
+      });
+      sess.submitAction({ type: 'move', moveSlot: 1 });
+      const after = sess.submitAction({ type: 'move', moveSlot: 1 });
+      assert.equal(after.enemyActives[0]?.speciesId, 'charizardmegax', 'Slot 0 Mega should succeed');
+      assert.equal(
+        after.enemyActives[1]?.speciesId,
+        'necrozmaduskmane',
+        'Slot 1 Ultra Burst must be blocked when mega-only pool was already spent by Slot 0'
+      );
+    }
+
+    // C) Forced Zacian Dynamax is rejected cleanly
+    {
+      const eZacian = createRogueMon({
+        speciesId: 'zacian',
+        level: 60,
+        customMoves: ['Iron Head'],
+        fixedIv: 31,
+      });
+      const sess = new RogueBattleSession([p1], [eZacian], {
+        kind: 'BOSS',
+        isKeyBattle: true,
+        battleRole: 'GYM_BOSS',
+        enemyName: '苍响测试馆主',
+        levelCap: 60,
+        stage: 10,
+        difficulty: 'BRUTAL',
+        enabledGimmicks: ['dynamax'],
+        enemyGimmicksEnabled: true,
+        battleSeed: 'SANITIZER-ZACIAN-DMAX',
+      });
+      sess.setEnemyDecider({
+        prepareTurn() {},
+        resolveDecisionSync() {
+          return { choice: 'move 1 dynamax', ms: 0, fallback: false, timedOut: false, nodesEvaluated: 1 };
+        },
+        async resolveDecision() {
+          return this.resolveDecisionSync({} as never, () => 'default');
+        },
+        dispose() {},
+      });
+      const snap = sess.submitAction({ type: 'move', moveSlot: 1 });
+      assert.equal(snap.enemyActive?.isDynamaxed, false, 'Zacian must never Dynamax');
+    }
+  });
+
+  test('4. equipEnemyGimmickGear assigns distinct non-overlapping gimmick roles per enemy Pokémon', () => {
+    const fakeRun = {
+      seed: 'GEAR-PARITY-SEED',
+      stage: 8,
+      enemyGimmicksEnabled: true,
+      enabledGimmicks: ['mega', 'zmove', 'dynamax', 'tera'],
+    } as unknown as RunState;
+
+    // 4-mon team: Ace Metagross (Mega), Charizard (G-Max or Z), Snorlax (G-Max or Z), Garchomp (Tera)
+    const team = [
+      createRogueMon({ speciesId: 'garchomp', level: 70, customMoves: ['Earthquake'], fixedIv: 31 }),
+      createRogueMon({ speciesId: 'snorlax', level: 70, customMoves: ['Body Slam'], fixedIv: 31 }),
+      createRogueMon({ speciesId: 'charizard', level: 70, customMoves: ['Flamethrower'], fixedIv: 31 }),
+      createRogueMon({ speciesId: 'metagross', level: 70, customMoves: ['Meteor Mash'], fixedIv: 31 }),
+    ];
+    // Strip any pre-assigned teraType so we assert clean equipEnemyGimmickGear allocation
+    team.forEach((m) => {
+      m.teraType = undefined;
+      m.gigantamax = false;
+      m.item = '';
+    });
+
+    equipEnemyGimmickGear(team, fakeRun, 'Steel');
+
+    // Metagross (Ace) gets Mega Stone and MUST NOT also get Tera Type or Gigantamax
+    assert.equal(team[3].item, 'Metagrossite');
+    assert.equal(team[3].teraType, undefined, 'Mega Ace must NOT be wasted as Tera carrier');
+    assert.equal(team[3].gigantamax, false);
+
+    // Every team member receives at most ONE gimmick assignment
+    for (const mon of team) {
+      const roles = [
+        getGimmickRequirementForHeldItem(mon.item) === 'mega' ? 'mega' : null,
+        getGimmickRequirementForHeldItem(mon.item) === 'zmove' ? 'zmove' : null,
+        mon.gigantamax ? 'gmax' : null,
+        mon.teraType ? 'tera' : null,
+      ].filter(Boolean);
+      assert.ok(roles.length <= 1, `${mon.speciesId} received conflicting gimmick roles: ${roles.join(', ')}`);
+    }
+
+    // All 4 roles should be distributed across the 4 distinct teammates!
+    assert.equal(team.filter((m) => getGimmickRequirementForHeldItem(m.item) === 'mega').length, 1);
+    assert.equal(team.filter((m) => getGimmickRequirementForHeldItem(m.item) === 'zmove').length, 1);
+    assert.equal(team.filter((m) => Boolean(m.gigantamax)).length, 1);
+    assert.equal(team.filter((m) => Boolean(m.teraType)).length, 1);
+
+    // 1-mon team: Mega Stone carrier must NOT be overwritten by Z-Crystal, G-Max, or Tera
+    const solo = [createRogueMon({ speciesId: 'charizard', level: 70, customMoves: ['Flamethrower'], fixedIv: 31 })];
+    solo[0].teraType = undefined;
+    solo[0].gigantamax = false;
+    solo[0].item = '';
+    equipEnemyGimmickGear(solo, fakeRun, 'Fire');
+    assert.equal(getGimmickRequirementForHeldItem(solo[0].item), 'mega');
+    assert.equal(solo[0].gigantamax, false);
+    assert.equal(solo[0].teraType, undefined);
+  });
+
+  test('5. Different enemy Pokémon in a key battle can still trigger distinct enabled gimmicks (coexistence parity)', () => {
+    const p1 = createRogueMon({ speciesId: 'blissey', level: 100, customMoves: ['Soft-Boiled'], fixedIv: 31 });
+    const p2 = createRogueMon({ speciesId: 'chansey', level: 100, customMoves: ['Soft-Boiled'], fixedIv: 31 });
+    const eZard = createRogueMon({
+      speciesId: 'charizard',
+      level: 60,
+      item: 'Charizardite X',
+      customMoves: ['Flamethrower'],
+      fixedIv: 31,
+    });
+    const eChomp = createRogueMon({
+      speciesId: 'garchomp',
+      level: 60,
+      teraType: 'Fire',
+      customMoves: ['Dragon Claw'],
+      fixedIv: 31,
+    });
+    const sess = new RogueBattleSession([p1, p2], [eZard, eChomp], {
+      kind: 'BOSS',
+      isKeyBattle: true,
+      battleRole: 'GYM_BOSS',
+      enemyName: '不同个体共存馆主',
+      levelCap: 60,
+      stage: 10,
+      difficulty: 'BRUTAL',
+      doubles: true,
+      enabledGimmicks: ['mega', 'tera'],
+      enemyGimmicksEnabled: true,
+      battleSeed: 'ENEMY-DISTINCT-MON-COEXIST',
+    });
+    sess.setEnemyDecider({
+      prepareTurn() {},
+      resolveDecisionSync() {
+        return {
+          choice: 'move 1 +1 mega, move 1 +2 terastallize',
+          ms: 0,
+          fallback: false,
+          timedOut: false,
+          nodesEvaluated: 1,
+        };
+      },
+      async resolveDecision() {
+        return this.resolveDecisionSync({} as never, () => 'default');
+      },
+      dispose() {},
+    });
+    sess.submitAction({ type: 'move', moveSlot: 1 });
+    const after = sess.submitAction({ type: 'move', moveSlot: 1 });
+    assert.equal(after.enemyActives[0]?.speciesId, 'charizardmegax', 'Slot 0 Charizard should Mega Evolve');
+    assert.equal(after.enemyActives[1]?.terastallizedType, 'Fire', 'Slot 1 Garchomp (distinct mon) may Terastallize');
   });
 });

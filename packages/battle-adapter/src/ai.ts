@@ -2,7 +2,7 @@ import { Dex } from '@pkmn/dex';
 import { Battle, type Pokemon as SimPokemon } from '@pkmn/sim';
 import type { BattleGimmickId, BattleKind, DifficultyPreset } from '@rogue/shared';
 import { cloneBattleWithHooks, type RogueBattleHookConfig } from './battleHooks.js';
-import { isMegaSpecies } from './dexLookup.js';
+import { isMegaSpecies, isPrimalSpecies } from './dexLookup.js';
 
 export type BattleSideId = 'p1' | 'p2';
 
@@ -11,6 +11,14 @@ export interface EnemyAiContext {
   stage?: number;
   isKeyTrainer?: boolean;
   enabledGimmicks?: BattleGimmickId[];
+  /** Explicit Dynamax availability flag (matches RogueBattleSession.enemyDynamaxUsed). */
+  dynamaxAvailable?: boolean;
+  /** Explicit regular Z-Move charge flag (distinct from Ultra Burst bonus Z). */
+  zMoveChargeAvailable?: boolean;
+  /** Pokémon on this AI side that have already triggered a battle gimmick in this battle (1-gimmick-per-mon). */
+  usedGimmickMons?: Set<SimPokemon>;
+  /** Ultra Necrozma retaining its 1 signature Z-Move after Z-funded Ultra Burst. */
+  ultraBurstBonusZSim?: SimPokemon | null;
   aceSim?: SimPokemon | null;
   failedMoveIdsBySlot?: Array<Set<string> | string[]>;
   disableSimProbe?: boolean;
@@ -1732,6 +1740,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
   let usedMegaThisTurn = false;
   let usedZThisTurn = false;
   let usedDmaxThisTurn = false;
+  let usedTeraThisTurn = false;
   const aceSim = aiCtx?.aceSim ?? mySide.pokemon[mySide.pokemon.length - 1];
   const livingEnemiesCount = mySide.pokemon.filter((p) => !p.fainted).length;
   const lastSwitchTurn = lastVoluntarySwitchTurnBySide.get(mySide) ?? -99;
@@ -1959,13 +1968,33 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       })
     );
 
-    const allowedGimmicks = aiCtx?.enabledGimmicks ?? [];
+    const allowedGimmicks = isBossOrKey ? (aiCtx?.enabledGimmicks ?? []) : [];
+    const monUsedGimmick = Boolean(aiCtx?.usedGimmickMons?.has(enemyActive));
+    const isUltraNecrozmaZ =
+      enemyActive.species.id === 'necrozmaultra' && enemyActive.item === 'ultranecroziumz';
+    const regularZAvailable =
+      allowedGimmicks.includes('zmove') && (aiCtx?.zMoveChargeAvailable ?? true);
+    const hasUltraBonusZHere =
+      isUltraNecrozmaZ &&
+      allowedGimmicks.includes('zmove') &&
+      aiCtx?.ultraBurstBonusZSim === enemyActive;
+    const canMonUseNonZ = !monUsedGimmick;
+    const canMonUseZ =
+      (!monUsedGimmick && regularZAvailable) ||
+      (isUltraNecrozmaZ && (regularZAvailable || hasUltraBonusZHere));
     const isAlreadyDmax = Boolean((enemyActive.volatiles as Record<string, unknown>)?.dynamax);
     const liveMaxMoves =
       slotReq.maxMoves?.maxMoves ??
       ((enemyActive as unknown as { getDynamaxRequest?: (skip?: boolean) => { maxMoves?: Array<{ move: string; target?: string; disabled?: boolean }> } | null }).getDynamaxRequest?.(true)?.maxMoves);
     const plannedTeraType =
-      allowedGimmicks.includes('tera') && slotReq.canTerastallize && !usedDmaxThisTurn && isBossOrKey
+      allowedGimmicks.includes('tera') &&
+      slotReq.canTerastallize &&
+      !usedTeraThisTurn &&
+      isBossOrKey &&
+      canMonUseNonZ &&
+      !isMegaSpecies(enemyActive.species) &&
+      !isPrimalSpecies(enemyActive.species) &&
+      !isAlreadyDmax
         ? slotReq.canTerastallize
         : undefined;
 
@@ -2184,6 +2213,8 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
         if (isAlreadyDmax && maxMoveSlot?.disabled) continue;
 
         const canUseZHere =
+          isBossOrKey &&
+          canMonUseZ &&
           !isAlreadyDmax &&
           allowedGimmicks.includes('zmove') &&
           !usedZThisTurn &&
@@ -2247,30 +2278,43 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
     ) {
       lastVoluntarySwitchTurnBySide.set(mySide, battle.turn);
     }
+    const spDmaxCheck = enemyActive.species as unknown as { cannotDynamax?: boolean };
+    const cannotDmaxSpecies =
+      Boolean(spDmaxCheck.cannotDynamax) ||
+      enemyActive.baseSpecies.id === 'zacian' ||
+      enemyActive.baseSpecies.id === 'zamazenta' ||
+      enemyActive.baseSpecies.id === 'eternatus';
     const canEnemyDmaxNow =
+      isBossOrKey &&
+      canMonUseNonZ &&
+      aiCtx?.dynamaxAvailable !== false &&
       allowedGimmicks.includes('dynamax') &&
       !isAlreadyDmax &&
+      !cannotDmaxSpecies &&
+      !isMegaSpecies(enemyActive.species) &&
+      !isPrimalSpecies(enemyActive.species) &&
+      !(enemyActive as unknown as { terastallized?: string }).terastallized &&
       pickedMoveData.category !== 'Status' &&
       Boolean(
         slotReq.canDynamax ||
-          (!isMegaSpecies(enemyActive.species) &&
-            !(enemyActive as unknown as { terastallized?: string }).terastallized &&
-            (enemyActive as unknown as { getDynamaxRequest?: (skip?: boolean) => { maxMoves?: unknown[] } | null }).getDynamaxRequest?.(true)?.maxMoves?.length)
+          (enemyActive as unknown as { getDynamaxRequest?: (skip?: boolean) => { maxMoves?: unknown[] } | null }).getDynamaxRequest?.(true)?.maxMoves?.length
       );
-    if (kind !== 'WILD' && allowedGimmicks.length > 0) {
-      if ((allowedGimmicks.includes('mega') || allowedGimmicks.includes('zmove')) && slotReq.canUltraBurst && !usedMegaThisTurn) {
+    if (kind !== 'WILD' && isBossOrKey && allowedGimmicks.length > 0) {
+      const ultraFundedByMega = allowedGimmicks.includes('mega') && !usedMegaThisTurn;
+      const ultraFundedByZ = regularZAvailable && !usedZThisTurn;
+      if (canMonUseNonZ && slotReq.canUltraBurst && (ultraFundedByMega || ultraFundedByZ)) {
         gimmickSuffix = ' ultra';
-        usedMegaThisTurn = true;
-      } else if (allowedGimmicks.includes('mega') && slotReq.canMegaEvo && !usedMegaThisTurn) {
+        if (ultraFundedByMega) usedMegaThisTurn = true;
+        else usedZThisTurn = true;
+      } else if (canMonUseNonZ && allowedGimmicks.includes('mega') && slotReq.canMegaEvo && !usedMegaThisTurn) {
         gimmickSuffix = ' mega';
         usedMegaThisTurn = true;
-      } else if (pickedUseZ && allowedGimmicks.includes('zmove') && slotReq.canZMove?.[picked.slot - 1] && !usedZThisTurn) {
+      } else if (canMonUseZ && pickedUseZ && allowedGimmicks.includes('zmove') && slotReq.canZMove?.[picked.slot - 1] && !usedZThisTurn) {
         gimmickSuffix = ' zmove';
         usedZThisTurn = true;
       } else if (
         canEnemyDmaxNow &&
-        !usedDmaxThisTurn &&
-        isBossOrKey
+        !usedDmaxThisTurn
       ) {
         // Reserve Dynamax for the Boss's Ace or G-Max specialist on a damaging turn! (D9, D10)
         const isAceOrGmax =
@@ -2281,11 +2325,12 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
           usedDmaxThisTurn = true;
         }
       } else if (
+        canMonUseNonZ &&
         allowedGimmicks.includes('tera') &&
         slotReq.canTerastallize &&
-        !usedDmaxThisTurn &&
-        isBossOrKey &&
+        !usedTeraThisTurn &&
         !isMegaSpecies(enemyActive.species) &&
+        !isPrimalSpecies(enemyActive.species) &&
         !isAlreadyDmax &&
         enemyActive.hp > enemyActive.maxhp * 0.2
       ) {
@@ -2301,7 +2346,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
           (!teraWeakToFoe || teraHelpsAttack)
         ) {
           gimmickSuffix = ' terastallize';
-          usedDmaxThisTurn = true;
+          usedTeraThisTurn = true;
         }
       }
     }

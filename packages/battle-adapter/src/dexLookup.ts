@@ -77,6 +77,17 @@ export function isMegaSpecies(species?: { isMega?: boolean; forme?: string } | n
   return /^(?:.*-)?mega(?:-[xyz])?$/i.test(forme);
 }
 
+/**
+ * Reliable Primal Reversion form detector (Primal Groudon / Primal Kyogre).
+ * Kept distinct from `isMegaSpecies` so Mega-only queries remain exact while gimmick
+ * non-stacking guards block Dynamax / Terastallization on Primal forms.
+ */
+export function isPrimalSpecies(species?: { isPrimal?: boolean; forme?: string } | null): boolean {
+  if (!species) return false;
+  if (species.isPrimal) return true;
+  return typeof species.forme === 'string' && /^primal$/i.test(species.forme);
+}
+
 export function getDexSpeciesList(limit?: number): DexSpeciesSummary[] {
   if (!cachedDexList) {
     cachedDexList = Dex.species

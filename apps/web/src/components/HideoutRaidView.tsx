@@ -133,7 +133,7 @@ export function HideoutRaidView({
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
-          enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
+          enemyGimmicksEnabled: false,
           gimmickCharges: run.gimmickCharges,
           cardExpMult: run.cardExpMult,
           trainerBountyMult: run.cardBountyMult,

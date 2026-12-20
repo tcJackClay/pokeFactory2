@@ -629,3 +629,42 @@ export function settleVictoryLapOutcome(
 
   return settlement;
 }
+
+/**
+ * Self-heals an active Victory Lap run whose currentOpponent became null (e.g. after
+ * migrating mid-Victory-Lap with an empty local Hall of Fame pool). Preserves the
+ * player's exact streak, party, and bag without touching action revisions.
+ */
+export function healStuckVictoryLapOpponent(
+  store: LocalProfileStore,
+  profileId: string
+): RunState | null {
+  const run = store.getActiveRun(profileId);
+  if (!run || run.status !== 'ACTIVE' || !run.victoryLap?.active || run.victoryLap.currentOpponent) {
+    return null;
+  }
+  const vl = run.victoryLap;
+  const nextPick = pickNextVictoryLapOpponent(store, {
+    seed: run.seed,
+    difficulty: vl.difficulty,
+    battleFormat: run.battleFormat,
+    profileId,
+    currentRunChampionId: run.hallOfFameChampionId,
+    matchNumber: vl.streak + 1,
+    streak: vl.streak,
+    cycle: vl.cycle,
+    defeatedChampionIds: vl.defeatedChampionIds,
+    selfMirrorUsed: vl.selfMirrorUsed,
+  });
+  if (!nextPick.opponent) {
+    return null;
+  }
+  return store.runInTransaction(() => {
+    vl.cycle = nextPick.nextCycle;
+    vl.defeatedChampionIds = nextPick.nextDefeatedChampionIds;
+    if (nextPick.selfMirrorTriggered) vl.selfMirrorUsed = true;
+    vl.cycleResetNotice = nextPick.cycleResetNotice;
+    vl.currentOpponent = nextPick.opponent;
+    return store.saveRun(run);
+  });
+}
