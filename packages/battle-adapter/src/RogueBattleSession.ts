@@ -3674,9 +3674,14 @@ export class RogueBattleSession {
       forceSwitch && Boolean(req?.side?.pokemon?.[activeControlSlot]?.reviving);
     const activeSlotReq = req?.active?.[activeControlSlot];
     const trapped = Boolean(activeSlotReq?.trapped || activeSlotReq?.maybeTrapped);
-    const isDynamaxed = Boolean(
-      playerActiveSim && (playerActiveSim.volatiles as Record<string, unknown>)?.dynamax
-    );
+    const dynamaxVolatile = playerActiveSim
+      ? ((playerActiveSim.volatiles as Record<string, { turns?: number }> | undefined)?.dynamax ?? null)
+      : null;
+    const isDynamaxed = Boolean(dynamaxVolatile);
+    const dynamaxTurnsLeft =
+      isDynamaxed && typeof dynamaxVolatile?.turns === 'number' && dynamaxVolatile.turns > 0
+        ? dynamaxVolatile.turns
+        : undefined;
     const rawMoves = activeSlotReq?.moves ?? [];
     const pendingHasToken = (tok: RegExp) => this.pendingDoublesChoices.some((c) => Boolean(c && tok.test(c)));
     const pendingMegaQueued = pendingHasToken(/\b(mega|ultra)\b/i);
@@ -4052,6 +4057,7 @@ export class RogueBattleSession {
       zMovesMeta,
       canDynamax: canDynamaxNow,
       isDynamaxed,
+      ...(dynamaxTurnsLeft !== undefined ? { dynamaxTurnsLeft } : {}),
       maxMoveNames: maxMoveNames.length > 0 ? maxMoveNames : undefined,
       maxMovesMeta,
       canTera:

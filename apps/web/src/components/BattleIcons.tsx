@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { BattleGimmickId } from '@rogue/shared';
 
 export type GimmickIconKind = BattleGimmickId | 'healing_flask';
@@ -24,27 +25,26 @@ const TERA_TYPE_HEX: Record<string, [string, string]> = {
 };
 
 /**
- * Official Pokémon battle gimmick emblems in strict pure flat-vector style
- * (zero gradients, zero strokes/outlines, zero specular/translucent gloss):
- * - Mega Evolution: Authentic slanted S-curve DNA silhouette with 4 evenodd cutouts
- * - Z-Move: Authentic Alola Z-Power totem chevron & 3-tier lightning pedestal
- * - Dynamax: Authentic Galar Sword/Shield & GO Dynamax X-Star emblem with 3-bar leg
- * - Terastallization: Authentic Scarlet & Violet 6-point crystal star with hex core cutout
- * - Healing Flask: Pure flat restorative vial with evenodd cross cutout
+ * Official Pokémon FRDA-faithful battle gimmick emblems (vivid official fill + crisp #160b0a contour)
+ * for tactile clickable battle buttons & status medallions:
+ * - Mega Evolution: Slanted S-curve DNA emblem with rainbow spectrum gradient & 4 dark cutouts
+ * - Z-Move: Alola Z-Power broad chevron & 3-tier lightning pedestal with warm gold gradient
+ * - Dynamax: Galar X-Star emblem with white core, neon magenta inner rim & 3-bar right leg
+ * - Terastallization: Paldea 6-point crystal star with white core, type/emerald rim & dark hex center
+ * - Healing Flask: Pure flat restorative vial for Town UI
  */
 export function GimmickIcon({
   kind,
   teraType,
-  inverted = false,
   className = 'h-4 w-4',
 }: {
   kind: GimmickIconKind;
   teraType?: string;
-  inverted?: boolean;
   className?: string;
 }) {
+  const uid = useId().replace(/:/g, '');
+
   if (kind === 'mega') {
-    const fill = inverted ? '#ffffff' : '#ec4899';
     return (
       <svg
         viewBox="0 0 24 24"
@@ -52,18 +52,32 @@ export function GimmickIcon({
         aria-hidden="true"
         className={`shrink-0 ${className}`}
       >
+        <defs>
+          <linearGradient id={`mega-spec-${uid}`} x1="4" y1="3" x2="20" y2="21" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#ff8a1f" />
+            <stop offset="28%" stopColor="#fde047" />
+            <stop offset="52%" stopColor="#4ade80" />
+            <stop offset="76%" stopColor="#38bdf8" />
+            <stop offset="100%" stopColor="#f472b6" />
+          </linearGradient>
+        </defs>
         <path
-          fillRule="evenodd"
-          clipRule="evenodd"
-          d="M14.7 1.4C9.2 2.1 4.2 5.4 3.4 9.5C2.7 13.0 5.3 15.8 8.3 17.8C9.8 18.8 10.6 20.6 11.3 22.6C16.2 21.7 20.3 18.6 20.7 14.5C21.1 10.9 17.9 8.6 15.2 6.8C13.9 5.9 13.7 3.8 14.7 1.4ZM12.3 4.3L12.6 7.1L8.9 5.6C10.0 4.9 11.2 4.5 12.3 4.3ZM6.7 7.8L16.3 11.7L15.3 13.7L5.8 9.8L6.7 7.8ZM6.2 12.1L17.4 16.1L16.3 18.0L6.6 14.2C6.3 13.5 6.2 12.8 6.2 12.1ZM11.6 18.6L15.1 19.7C14.1 20.4 13.1 20.8 12.1 21.0L11.6 18.6Z"
-          fill={fill}
+          d="M14.7 2.2C9.5 2.8 4.8 5.9 4.0 9.7C3.4 13.0 5.8 15.6 8.6 17.5C10.0 18.4 10.7 20.1 11.4 21.9C16.0 21.0 19.8 18.2 20.2 14.3C20.6 11.0 17.6 8.8 15.1 7.1C13.9 6.3 13.8 4.4 14.7 2.2Z"
+          fill={`url(#mega-spec-${uid})`}
+          stroke="#160b0a"
+          strokeWidth="2.3"
+          strokeLinejoin="round"
         />
+        {/* 4 iconic dark cutouts matching official Mega Evolution FRDA emblem */}
+        <path d="M12.3 4.8L12.6 7.4L9.2 6.0C10.2 5.4 11.3 5.0 12.3 4.8Z" fill="#160b0a" />
+        <path d="M7.0 8.1L16.0 11.8L15.1 13.6L6.1 9.9L7.0 8.1Z" fill="#160b0a" />
+        <path d="M6.5 12.2L17.0 16.0L16.0 17.7L6.9 14.1C6.6 13.5 6.5 12.8 6.5 12.2Z" fill="#160b0a" />
+        <path d="M11.6 18.3L14.8 19.3C13.9 19.9 13.0 20.3 12.1 20.5L11.6 18.3Z" fill="#160b0a" />
       </svg>
     );
   }
 
   if (kind === 'zmove') {
-    const fill = inverted ? '#ffffff' : '#f59e0b';
     return (
       <svg
         viewBox="0 0 24 24"
@@ -71,17 +85,34 @@ export function GimmickIcon({
         aria-hidden="true"
         className={`shrink-0 ${className}`}
       >
-        <path d="M12 2.2L22.4 9.5L12 7.2L1.6 9.5L12 2.2Z" fill={fill} />
+        <defs>
+          <linearGradient id={`z-gold-${uid}`} x1="4" y1="3" x2="20" y2="21" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#fef08a" />
+            <stop offset="48%" stopColor="#facc15" />
+            <stop offset="100%" stopColor="#f59e0b" />
+          </linearGradient>
+        </defs>
+        {/* Top Alola Z-Power Chevron */}
         <path
-          d="M6.4 10.6H17.6L15.1 13.0L19.8 15.6L15.2 18.2L17.8 21.6H6.2L8.8 18.2L4.2 15.6L8.9 13.0L6.4 10.6Z"
-          fill={fill}
+          d="M12 2.5L21.5 9.2L12 7.1L2.5 9.2L12 2.5Z"
+          fill={`url(#z-gold-${uid})`}
+          stroke="#160b0a"
+          strokeWidth="2.1"
+          strokeLinejoin="round"
+        />
+        {/* 3-Tier Spiky Z-Power Lightning Pedestal */}
+        <path
+          d="M6.7 10.6H17.3L14.9 13.0L19.4 15.5L15.0 18.0L17.5 21.2H6.5L9.0 18.0L4.6 15.5L9.1 13.0L6.7 10.6Z"
+          fill={`url(#z-gold-${uid})`}
+          stroke="#160b0a"
+          strokeWidth="2.1"
+          strokeLinejoin="round"
         />
       </svg>
     );
   }
 
   if (kind === 'dynamax') {
-    const fill = inverted ? '#ffffff' : '#e11d48';
     return (
       <svg
         viewBox="0 0 24 24"
@@ -89,39 +120,62 @@ export function GimmickIcon({
         aria-hidden="true"
         className={`shrink-0 ${className}`}
       >
-        <path d="M12 2.0L13.7 6.8L22.2 2.2L14.5 10.8L12 13.4L9.5 10.8L1.8 2.2L10.3 6.8L12 2.0Z" fill={fill} />
-        <path d="M9.0 11.4L11.2 13.8L8.8 19.6L1.4 21.8L6.2 14.3L9.0 11.4Z" fill={fill} />
-        <path d="M15.0 11.4L16.4 13.1L13.6 16.0L12.6 14.0L15.0 11.4Z" fill={fill} />
-        <path d="M17.3 14.2L18.8 16.0L14.8 19.1L14.1 17.3L17.3 14.2Z" fill={fill} />
-        <path d="M19.7 17.2L22.6 21.8L15.3 19.8L19.7 17.2Z" fill={fill} />
-      </svg>
-    );
-  }
-
-  if (kind === 'healing_flask') {
-    const bodyFill = inverted ? '#ffffff' : '#0d9488';
-    const capFill = inverted ? '#ffffff' : '#f59e0b';
-    return (
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        aria-hidden="true"
-        className={`shrink-0 ${className}`}
-      >
-        <rect x="9.2" y="2.2" width="5.6" height="2.6" rx="1.1" fill={capFill} />
+        {/* Outer bold dark contour wrapping the Galar Dynamax X-Star */}
         <path
-          fillRule="evenodd"
-          clipRule="evenodd"
-          d="M9.6 5.6H14.4V8.5L19.0 15.5C20.5 17.8 18.8 21.2 15.8 21.2H8.2C5.2 21.2 3.5 17.8 5.0 15.5L9.6 8.5V5.6ZM11.0 12.2V14.2H9.0V16.2H11.0V18.2H13.0V16.2H15.0V14.2H13.0V12.2H11.0Z"
-          fill={bodyFill}
+          d="M12 2.4L13.7 6.8L21.4 2.8L14.6 10.6L21.8 20.9L14.5 19.0L12 14.3L9.5 19.0L2.2 20.9L9.4 10.6L2.6 2.8L10.3 6.8L12 2.4Z"
+          fill="#160b0a"
+          stroke="#160b0a"
+          strokeWidth="2.4"
+          strokeLinejoin="round"
+        />
+        {/* Crisp white core with official neon pink-magenta inner trim */}
+        <path
+          d="M12 3.1L13.5 7.2L20.4 3.6L14.1 10.7L20.7 20.1L14.7 18.5L12 13.4L9.3 18.5L3.3 20.1L9.9 10.7L3.6 3.6L10.5 7.2L12 3.1Z"
+          fill="#ffffff"
+          stroke="#f43f8e"
+          strokeWidth="1.45"
+          strokeLinejoin="round"
+        />
+        {/* Signature Dynamax inner X seam + 3 magenta stripes on lower-right leg */}
+        <path
+          d="M9.9 10.7L12 13.4L14.1 10.7"
+          stroke="#f43f8e"
+          strokeWidth="1.35"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M12.6 15.2L15.6 12.6M13.8 17.2L17.4 14.5"
+          stroke="#f43f8e"
+          strokeWidth="1.45"
+          strokeLinecap="round"
         />
       </svg>
     );
   }
 
-  // Terastallization: Authentic Scarlet & Violet 6-Point Crystal Star Emblem with Vertical Hex Core (strict pure flat-vector)
-  const [, cMain] = (teraType && TERA_TYPE_HEX[teraType]) || ['#2dd4bf', '#0ea5e9'];
-  const fill = inverted ? '#ffffff' : cMain;
+  if (kind === 'healing_flask') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+        className={`shrink-0 ${className}`}
+      >
+        <rect x="9.2" y="2.2" width="5.6" height="2.6" rx="1.1" fill="#f59e0b" />
+        <path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M9.6 5.6H14.4V8.5L19.0 15.5C20.5 17.8 18.8 21.2 15.8 21.2H8.2C5.2 21.2 3.5 17.8 5.0 15.5L9.6 8.5V5.6ZM11.0 12.2V14.2H9.0V16.2H11.0V18.2H13.0V16.2H15.0V14.2H13.0V12.2H11.0Z"
+          fill="#0d9488"
+        />
+      </svg>
+    );
+  }
+
+  // Terastallization: Official FRDA 6-Point Crystal Star (dark contour + emerald/type rim + crisp white core + dark vertical hex core)
+  const [cLight, cMain] = (teraType && TERA_TYPE_HEX[teraType]) || ['#34d399', '#10b981'];
+  const rimColor = teraType ? cMain : cLight;
   return (
     <svg
       viewBox="0 0 24 24"
@@ -129,11 +183,29 @@ export function GimmickIcon({
       aria-hidden="true"
       className={`shrink-0 ${className}`}
     >
+      {/* Outer dark contour */}
       <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M12 0.8L14.8 7.5L21.5 6.8L16.7 12L21.5 17.2L14.8 16.5L12 23.2L9.2 16.5L2.5 17.2L7.3 12L2.5 6.8L9.2 7.5L12 0.8ZM12 7.8L14.1 9.4V14.6L12 16.2L9.9 14.6V9.4L12 7.8Z"
-        fill={fill}
+        d="M12 1.8L14.5 7.9L20.6 7.3L16.2 12L20.6 16.7L14.5 16.1L12 22.2L9.5 16.1L3.4 16.7L7.8 12L3.4 7.3L9.5 7.9L12 1.8Z"
+        fill="#160b0a"
+        stroke="#160b0a"
+        strokeWidth="2.4"
+        strokeLinejoin="round"
+      />
+      {/* White crystal core with colored inner rim */}
+      <path
+        d="M12 2.4L14.3 8.1L19.9 7.6L15.8 12L19.9 16.4L14.3 15.9L12 21.6L9.7 15.9L4.1 16.4L8.2 12L4.1 7.6L9.7 8.1L12 2.4Z"
+        fill="#ffffff"
+        stroke={rimColor}
+        strokeWidth="1.55"
+        strokeLinejoin="round"
+      />
+      {/* Vertical hexagonal core with colored rim + dark center */}
+      <path
+        d="M12 8.2L13.8 9.6V14.4L12 15.8L10.2 14.4V9.6L12 8.2Z"
+        fill="#160b0a"
+        stroke={rimColor}
+        strokeWidth="1.25"
+        strokeLinejoin="round"
       />
     </svg>
   );

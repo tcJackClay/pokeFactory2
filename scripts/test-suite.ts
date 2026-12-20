@@ -653,6 +653,7 @@ describe('Phase 10 Battle Gimmicks (Mega / Z-Move / Dynamax / Tera), Healing Fla
     assert.equal(zardGmax.getSnapshot().gimmickState?.canDynamax, true);
     const afterDmax = zardGmax.submitAction({ type: 'move', moveSlot: 1, gimmick: 'dynamax' });
     assert.equal(afterDmax.playerActive?.isDynamaxed, true);
+    assert.equal(afterDmax.gimmickState?.dynamaxTurnsLeft, 2, 'Dynamax should expose 2 remaining turns after turn 1');
     assert.ok(afterDmax.playerActive!.maxHp > preMaxHp, 'Dynamax should boost max HP');
     assert.ok(afterDmax.logs.some((l) => l.text.includes('极巨化')));
 
