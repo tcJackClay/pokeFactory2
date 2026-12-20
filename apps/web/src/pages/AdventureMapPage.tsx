@@ -91,6 +91,7 @@ import type { BattleFinishPayload } from '../components/BattleArena';
 import { GimmickIcon } from '../components/BattleIcons';
 import { resolveBattleBiome } from '../components/battleStageThemes';
 import { ItemSprite } from '../components/ItemSprite';
+import { RunCharmsCursesTrigger } from '../components/RunCharmsCursesTrigger';
 import { RunHudHeader } from '../components/RunHudHeader';
 import { ReststopShopView, type ShopBuyOptions } from '../components/ReststopShopView';
 import type { CultivationTab } from '../components/PartnerCultivationSheet';
@@ -1739,19 +1740,26 @@ function AdventureScreen({
             <div className="wf-panel flex items-center gap-3 p-3.5">
               <TrainerAvatar sprite={enc.trainerSprite} alt={enc.enemyName} variant="boss" className="h-16 w-16 shrink-0 rounded-2xl" />
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="wf-keep-white rounded-full bg-[#e11d48] px-2 py-0.5 text-[10px] font-black text-white">
-                    {stageBadge}
-                  </span>
-                  {enc.specialtyType && <TypeBadge type={enc.specialtyType} size="xs" />}
-                  {enc.trainerPokeballSlug && (
-                    <ItemSprite itemKey={enc.trainerPokeballSlug} alt="球" className="h-5 w-5 shrink-0" />
-                  )}
-                  {enc.weatherLabelZh && (
-                    <span className="rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
-                      {enc.weatherLabelZh}
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="wf-keep-white rounded-full bg-[#e11d48] px-2 py-0.5 text-[10px] font-black text-white">
+                      {stageBadge}
                     </span>
-                  )}
+                    {enc.specialtyType && <TypeBadge type={enc.specialtyType} size="xs" />}
+                    {enc.trainerPokeballSlug && (
+                      <ItemSprite itemKey={enc.trainerPokeballSlug} alt="球" className="h-5 w-5 shrink-0" />
+                    )}
+                    {enc.weatherLabelZh && (
+                      <span className="rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#e0760c]">
+                        {enc.weatherLabelZh}
+                      </span>
+                    )}
+                  </div>
+                  <RunCharmsCursesTrigger
+                    activeCharms={run.activeCharms}
+                    activeCurses={run.activeCurses}
+                    variant="bar"
+                  />
                 </div>
                 <div className="mt-1 flex items-baseline justify-between gap-2">
                   <h2 className="truncate text-lg font-black text-[var(--wf-ink)]">{enc.enemyName}</h2>
@@ -1972,7 +1980,14 @@ function AdventureScreen({
                 </div>
                 <h2 className="mt-1 truncate text-base font-black text-[var(--wf-ink)]">{enc.enemyName}</h2>
               </div>
-              <Swords className="h-6 w-6 shrink-0 text-[#ff9421]" />
+              <div className="flex shrink-0 items-center gap-1.5">
+                <RunCharmsCursesTrigger
+                  activeCharms={run.activeCharms}
+                  activeCurses={run.activeCurses}
+                  variant="bar"
+                />
+                <Swords className="h-6 w-6 shrink-0 text-[#ff9421]" />
+              </div>
             </div>
 
             {launchError && (
@@ -2152,10 +2167,17 @@ function AdventureScreen({
         <div key="view-legend-foyer" className="relative flex h-full flex-col justify-between gap-3 p-3 text-[var(--wf-ink)]">
           <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto">
             <div
-              className={`wf-panel p-4 text-center ${
+              className={`wf-panel relative p-4 text-center ${
                 isLegend ? '!border-[#f59e0b]' : '!border-[color:var(--skin-accent)]'
               }`}
             >
+              <div className="absolute right-3 top-3">
+                <RunCharmsCursesTrigger
+                  activeCharms={run.activeCharms}
+                  activeCurses={run.activeCurses}
+                  variant="bar"
+                />
+              </div>
               <span
                 className={`wf-keep-white rounded-full px-2.5 py-0.5 text-[10px] font-black text-white ${
                   isLegend ? 'bg-[#f59e0b]' : 'bg-[color:var(--skin-accent)]'
@@ -2592,11 +2614,18 @@ function AdventureScreen({
                     <span className="wf-keep-white rounded-full bg-[#c026d3] px-2.5 py-0.5 text-[11px] font-black text-white">
                       {currentRound.title} {currentRound.roundIndex + 1}/3
                     </span>
-                    {gsState.wins > 0 && (
-                      <span className="text-[11px] font-black text-[#0f766e] dark:text-[#5eead4]">
-                        {gsState.wins}连胜
-                      </span>
-                    )}
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {gsState.wins > 0 && (
+                        <span className="text-[11px] font-black text-[#0f766e] dark:text-[#5eead4]">
+                          {gsState.wins}连胜
+                        </span>
+                      )}
+                      <RunCharmsCursesTrigger
+                        activeCharms={run.activeCharms}
+                        activeCurses={run.activeCurses}
+                        variant="bar"
+                      />
+                    </div>
                   </div>
 
                   {/* Silhouette Prompt (zero text filler, anti-spoiler alt & drag lock) */}
@@ -2897,12 +2926,17 @@ function AdventureScreen({
           {/* Compact Single-Line Event Header (Zero duplicate eyebrow+title, zero prose) */}
           <div className="wf-panel flex items-center justify-between gap-2 px-3.5 py-2.5">
             <h2 className="truncate text-sm font-black text-[var(--wf-ink)]">{headerTitle}</h2>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5">
               {(labOffers || darkDealOffers) && (
                 <span className="font-pixel-num text-xs font-black text-[#e0760c]">
                   {labOffers ? '3 选 1' : '护符 ↔ 诅咒'}
                 </span>
               )}
+              <RunCharmsCursesTrigger
+                activeCharms={run.activeCharms}
+                activeCurses={run.activeCurses}
+                variant="bar"
+              />
               <PrepTriggerButton
                 variant="bar"
                 badgeCount={prepBadgeCount}
@@ -3363,6 +3397,15 @@ function AdventureScreen({
                   {diffZhMap[run.difficulty] ?? '普通'}难度 · 已入榜
                 </span>
               )
+            )}
+            {((run.activeCharms?.length ?? 0) > 0 || (run.activeCurses?.length ?? 0) > 0) && (
+              <div className="mt-1.5 flex justify-center">
+                <RunCharmsCursesTrigger
+                  activeCharms={run.activeCharms}
+                  activeCurses={run.activeCurses}
+                  variant="bar"
+                />
+              </div>
             )}
           </div>
 

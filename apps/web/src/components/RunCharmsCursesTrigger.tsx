@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  countEffectStacks,
   getCatchRateCharmMultiplier,
   getCharmCurseMeta,
   getMaxPartySize,
@@ -16,6 +17,64 @@ export interface AggregatedRunEffect {
   nameZh: string;
   descZh: string;
   stackable: boolean;
+  effectiveLabel: string | null;
+}
+
+export function formatStackedEffectSummary(id: string, count: number): string | null {
+  if (count <= 0) return null;
+  if (id === 'charm_extra_life') return `剩余 ${count} 次`;
+  if (id === 'curse_party_limit') return `上限 ${Math.max(1, 6 - Math.min(5, count))} 只`;
+  if (count <= 1) return null;
+  switch (id) {
+    case 'charm_shop_discount':
+      return `累计 -${count * 50}%`;
+    case 'charm_catching':
+      return `累计 +${count * 200}%`;
+    case 'charm_flinch':
+      return `当前 ${Math.min(90, count * 15)}%`;
+    case 'charm_crit':
+      return `当前 +${count} 级`;
+    case 'charm_shed_skin':
+      return `当前 ${Math.min(90, count * 25)}%`;
+    case 'charm_wild_iv':
+      return `累计 +${count * 20}`;
+    case 'charm_grace': {
+      const mult = (1 + count * 0.75).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+      return `触发 ×${mult}`;
+    }
+    case 'charm_wild_count':
+      return `累计 +${count * 2} 点`;
+    case 'charm_priority':
+      return `当前 ${Math.min(90, count * 15)}%`;
+    case 'charm_endure':
+      return `当前 ${Math.min(90, count * 40)}%`;
+    case 'charm_adaptability':
+      return `本系 +${Math.min(150, count * 50)}%`;
+    case 'curse_shop_tax':
+      return `累计 +${count * 40}%`;
+    case 'curse_catching':
+      return `累计 -${count * 40}%`;
+    case 'curse_flinch':
+      return `当前 ${Math.min(90, count * 10)}%`;
+    case 'curse_crit':
+      return `当前 +${count} 级`;
+    case 'curse_shed_skin':
+      return `当前 ${Math.min(90, count * 15)}%`;
+    case 'curse_wild_iv':
+      return `累计 -${count * 20}`;
+    case 'curse_grace': {
+      const mult = (1 + count * 0.5).toFixed(1).replace(/\.0$/, '');
+      return `敌触发 ×${mult}`;
+    }
+    case 'curse_wild_count':
+      return `累计 -${count} 点`;
+    case 'curse_priority':
+      return `当前 ${Math.min(90, count * 10)}%`;
+    case 'curse_adaptability':
+      return `敌本系 +${Math.min(150, count * 50)}%`;
+    default:
+      return null;
+  }
 }
 
 export function aggregateRunEffects(ids: string[] | undefined): AggregatedRunEffect[] {
@@ -30,12 +89,14 @@ export function aggregateRunEffects(ids: string[] | undefined): AggregatedRunEff
   }
   return order.map((id) => {
     const meta = getCharmCurseMeta(id);
+    const count = counts.get(id) ?? 1;
     return {
       id,
-      count: counts.get(id) ?? 1,
+      count,
       nameZh: meta?.nameZh ?? id,
       descZh: meta?.descZh ?? id,
       stackable: Boolean(meta?.stackable),
+      effectiveLabel: formatStackedEffectSummary(id, count),
     };
   });
 }
@@ -66,33 +127,60 @@ export function RunCharmsCursesTrigger({
 
   const netStats = useMemo(() => {
     if (charmTotal === 0 && curseTotal === 0) return [];
-    const items: Array<{ label: string; tone: 'good' | 'bad' }> = [];
+    const items: Array<{ label: string; tone: 'good' | 'bad' | 'neutral' }> = [];
     const shopMult = getShopPriceMultiplier(activeCharms, activeCurses);
+    const hasShopPair =
+      countEffectStacks(activeCharms, 'charm_shop_discount') > 0 &&
+      countEffectStacks(activeCurses, 'curse_shop_tax') > 0;
     if (Math.abs(shopMult - 1) > 0.001) {
       items.push({
         label: `商店价 ${Math.round(shopMult * 100)}%`,
         tone: shopMult < 1 ? 'good' : 'bad',
       });
+    } else if (hasShopPair) {
+      items.push({ label: '商店价 100%（抵消）', tone: 'neutral' });
     }
     const catchMult = getCatchRateCharmMultiplier(activeCharms, activeCurses);
+    const hasCatchPair =
+      countEffectStacks(activeCharms, 'charm_catching') > 0 &&
+      countEffectStacks(activeCurses, 'curse_catching') > 0;
     if (Math.abs(catchMult - 1) > 0.001) {
       items.push({
         label: `捕获率 ${Math.round(catchMult * 100)}%`,
         tone: catchMult > 1 ? 'good' : 'bad',
       });
+    } else if (hasCatchPair) {
+      items.push({ label: '捕获率 100%（抵消）', tone: 'neutral' });
     }
     const ivDelta = getWildIvCharmDelta(activeCharms, activeCurses);
+    const hasIvPair =
+      countEffectStacks(activeCharms, 'charm_wild_iv') > 0 &&
+      countEffectStacks(activeCurses, 'curse_wild_iv') > 0;
     if (ivDelta !== 0) {
       items.push({
         label: `野生个体 ${ivDelta > 0 ? `+${ivDelta}` : ivDelta}`,
         tone: ivDelta > 0 ? 'good' : 'bad',
       });
+    } else if (hasIvPair) {
+      items.push({ label: '野生个体 ±0（抵消）', tone: 'neutral' });
     }
     const wildDelta = getWildCountCharmDelta(activeCharms, activeCurses);
+    const hasWildPair =
+      countEffectStacks(activeCharms, 'charm_wild_count') > 0 &&
+      countEffectStacks(activeCurses, 'curse_wild_count') > 0;
     if (wildDelta !== 0) {
       items.push({
         label: `野生点位 ${wildDelta > 0 ? `+${wildDelta}` : wildDelta}`,
         tone: wildDelta > 0 ? 'good' : 'bad',
+      });
+    } else if (hasWildPair) {
+      items.push({ label: '野生点位 ±0（抵消）', tone: 'neutral' });
+    }
+    const extraLives = countEffectStacks(activeCharms, 'charm_extra_life');
+    if (extraLives > 0) {
+      items.push({
+        label: `圣灰复活 ×${extraLives}`,
+        tone: 'good',
       });
     }
     const maxParty = getMaxPartySize(activeCurses);
@@ -157,8 +245,8 @@ export function RunCharmsCursesTrigger({
 
   const triggerClass =
     variant === 'overlay'
-      ? `inline-flex h-[22px] shrink-0 items-center gap-1 rounded-lg border border-white/15 bg-slate-950/80 px-1.5 text-[10px] font-black shadow backdrop-blur-[2px] transition hover:border-white/35 active:scale-95 ${className}`
-      : `inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[9.5px] font-black text-[var(--wf-ink-muted)] transition hover:border-[color:var(--skin-accent)] active:scale-95 ${className}`;
+      ? `inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-white/25 bg-slate-950/82 px-1.5 text-[10px] font-black shadow backdrop-blur-[2px] transition hover:border-white/45 active:scale-95 ${className}`
+      : `inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--wf-border-panel)] bg-[var(--wf-pill-bg)] px-2 py-0.5 text-[9.5px] font-black text-[var(--wf-ink)] shadow-[0_1px_0_var(--wf-border-panel)] transition hover:border-[color:var(--skin-accent)] active:translate-y-[1px] active:shadow-none ${className}`;
 
   const charmTone = variant === 'overlay' ? 'text-emerald-400' : 'text-[#10b981]';
   const curseTone = variant === 'overlay' ? 'text-rose-400' : 'text-[#e11d48]';
@@ -201,9 +289,9 @@ export function RunCharmsCursesTrigger({
       >
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-3.5 py-2.5">
           <div className="flex min-w-0 items-center gap-2">
-            <h1 id={titleId} className="text-sm font-black text-[var(--wf-ink)]">
+            <h2 id={titleId} className="text-sm font-black text-[var(--wf-ink)]">
               护符与诅咒
-            </h1>
+            </h2>
             <span className="font-pixel-num inline-flex items-center gap-1.5 rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[10px] font-black">
               <span className="inline-flex items-center gap-0.5 text-[#10b981]">
                 <CharmFlatIcon className="h-2.5 w-2.5" />
@@ -218,7 +306,6 @@ export function RunCharmsCursesTrigger({
           <form method="dialog">
             <button
               type="submit"
-              autoFocus
               aria-label="关闭护符与诅咒弹窗"
               className="wf-btn wf-btn-slate grid h-8 w-8 place-items-center !rounded-lg p-0"
             >
@@ -236,7 +323,9 @@ export function RunCharmsCursesTrigger({
                   className={`font-pixel-num rounded-lg border px-2 py-0.5 text-[10.5px] font-black ${
                     stat.tone === 'good'
                       ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                      : 'border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-300'
+                      : stat.tone === 'bad'
+                        ? 'border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-300'
+                        : 'border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                   }`}
                 >
                   {stat.label}
@@ -262,11 +351,18 @@ export function RunCharmsCursesTrigger({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-black text-[var(--wf-ink)]">{item.nameZh}</span>
-                      {item.count > 1 && (
-                        <span className="font-pixel-num shrink-0 rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-black text-emerald-700 dark:text-emerald-300">
-                          ×{item.count}
-                        </span>
-                      )}
+                      <div className="flex shrink-0 items-center gap-1">
+                        {item.effectiveLabel && (
+                          <span className="font-pixel-num rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-emerald-700 dark:text-emerald-300">
+                            {item.effectiveLabel}
+                          </span>
+                        )}
+                        {item.count > 1 && item.id !== 'charm_extra_life' && (
+                          <span className="font-pixel-num rounded-md bg-emerald-500/25 px-1.5 py-0.5 text-[10px] font-black text-emerald-800 dark:text-emerald-200">
+                            ×{item.count}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <p className="mt-1 text-[11px] font-semibold leading-snug text-[var(--wf-ink-muted)]">
                       {item.descZh}
@@ -294,11 +390,18 @@ export function RunCharmsCursesTrigger({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-black text-[var(--wf-ink)]">{item.nameZh}</span>
-                      {item.count > 1 && (
-                        <span className="font-pixel-num shrink-0 rounded-md bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-black text-rose-700 dark:text-rose-300">
-                          ×{item.count}
-                        </span>
-                      )}
+                      <div className="flex shrink-0 items-center gap-1">
+                        {item.effectiveLabel && (
+                          <span className="font-pixel-num rounded-md bg-rose-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-rose-700 dark:text-rose-300">
+                            {item.effectiveLabel}
+                          </span>
+                        )}
+                        {item.count > 1 && (
+                          <span className="font-pixel-num rounded-md bg-rose-500/25 px-1.5 py-0.5 text-[10px] font-black text-rose-800 dark:text-rose-200">
+                            ×{item.count}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <p className="mt-1 text-[11px] font-semibold leading-snug text-[var(--wf-ink-muted)]">
                       {item.descZh}
