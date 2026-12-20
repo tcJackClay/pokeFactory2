@@ -1223,10 +1223,17 @@ export function SafariZonePage({
               {areaPool.length === 0 ? (
                 <WfEmptyState className="py-8">暂无放归个体，快去冒险捕捉吧！</WfEmptyState>
               ) : (
-                areaPool.map((m) => {
+                areaPool.map((m, poolIdx) => {
                   const totalIv = getIvTotal(m.ivs);
                   const bestV = countBestIvs(m.ivs);
                   const onField = roamingEntries.some((r) => r.uid === m.uid);
+                  const destBucketLabel = m.uniqueMeta?.rarity === 'EXOTIC'
+                    ? '入异域仓'
+                    : m.uniqueMeta || m.isUniqueVariant
+                      ? '入独特仓'
+                      : m.isLegendary
+                        ? '入传说仓'
+                        : '入常规仓';
                   return (
                     <div key={m.uid} className="flex items-center justify-between gap-2 py-2">
                       <div className="flex min-w-0 items-center gap-2">
@@ -1238,27 +1245,30 @@ export function SafariZonePage({
                           className="h-10 w-10 shrink-0"
                         />
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1">
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                              #{poolIdx + 1}
+                            </span>
                             <span className="inline-flex min-w-0 items-center gap-1 truncate text-xs font-black text-[var(--wf-ink)]">
                               {m.shiny && <ShinyIcon className="h-3 w-3 shrink-0" pulse />}
-                              <span className="truncate">{getSpeciesZh(m.speciesId, m.name)}</span>
+                              <span className="truncate">{m.uniqueMeta?.titleZh || getSpeciesZh(m.speciesId, m.name)}</span>
                             </span>
                             {onField && (
-                              <span className="rounded-full bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[9px] font-black text-[#128a7e]">
+                              <span className="rounded-full bg-[#1fc3b3]/15 px-1.5 py-0.5 text-[10px] font-black text-[#128a7e] dark:text-[#5eead4]">
                                 在草坪
                               </span>
                             )}
                           </div>
                           <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                            {getNatureZh(m.nature)} · {getAbilityZh(m.ability)}
+                            {getNatureZh(m.nature)} · {getAbilityZh(m.ability)} · {destBucketLabel}
                           </div>
                         </div>
                       </div>
                       <div className="shrink-0 text-right">
-                        <div className="font-pixel-num text-xs font-black text-[#e0760c]">
+                        <div className="font-pixel-num text-xs font-black text-[#e0760c] dark:text-[#fbbf24]">
                           IV {totalIv} {bestV > 0 ? `(${bestV}V)` : ''}
                         </div>
-                        <div className="font-pixel-num text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                        <div className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
                           {m.ivs.hp}/{m.ivs.atk}/{m.ivs.def}/{m.ivs.spa}/{m.ivs.spd}/{m.ivs.spe}
                         </div>
                       </div>

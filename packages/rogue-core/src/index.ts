@@ -286,6 +286,142 @@ export function calculatePostRunHubRewards(
   };
 }
 
+export interface PostRunRewardStep {
+  labelZh: string;
+  mult: number;
+  result: number;
+}
+
+export interface PostRunRewardBreakdown {
+  effectiveSteps: number;
+  usedBattlesWon: boolean;
+  baseMoneyBeforeCap: number;
+  moneyCap: number;
+  moneyCapped: boolean;
+  baseMoney: number;
+  moneyFormulaZh: string;
+  baseSupplies: number;
+  suppliesFormulaZh: string;
+  moneySteps: PostRunRewardStep[];
+  suppliesSteps: PostRunRewardStep[];
+  finalMoney: number;
+  finalSupplies: number;
+}
+
+/**
+ * Deterministic breakdown mirror of `calculatePostRunHubRewards` so the settlement UI
+ * can show exact effective steps (max of roomsCleared vs battlesWon), badge bonuses,
+ * caps, and per-multiplier rounding without requiring extra persisted fields.
+ */
+export function explainPostRunHubRewards(
+  settlement: Pick<
+    RunSettlementSummary,
+    | 'isVictory'
+    | 'roomsCleared'
+    | 'badges'
+    | 'battlesWon'
+    | 'difficultyRate'
+    | 'hubMoneyAwarded'
+    | 'buildingSuppliesAwarded'
+    | 'enemyGimmickBonus'
+  >,
+  equippedCardId?: string,
+  party?: RunState['party']
+): PostRunRewardBreakdown {
+  const effectiveSteps = Math.max(settlement.roomsCleared, settlement.battlesWon);
+  const usedBattlesWon = settlement.battlesWon > settlement.roomsCleared;
+  const stepLabel = usedBattlesWon ? `${effectiveSteps} 胜` : `${effectiveSteps} 房`;
+  const moneyCap = settlement.isVictory ? 50000 : 25000;
+
+  let baseMoneyBeforeCap = 0;
+  let baseMoney = 0;
+  let moneyFormulaZh = '推进不足，无基础资金奖励';
+  let baseSupplies = 0;
+  let suppliesFormulaZh = '推进不足，无基础建材奖励';
+
+  if (settlement.isVictory) {
+    baseMoneyBeforeCap = 6000 + effectiveSteps * settlement.difficultyRate;
+    baseMoney = Math.min(moneyCap, baseMoneyBeforeCap);
+    moneyFormulaZh = `通关基数 ₽6,000 + ${stepLabel} × ₽${settlement.difficultyRate} = ₽${baseMoneyBeforeCap.toLocaleString()}${
+      baseMoneyBeforeCap > moneyCap ? `（上限 ₽${moneyCap.toLocaleString()}）` : ''
+    }`;
+    baseSupplies = 15;
+    suppliesFormulaZh = '通关基础 +15 ◈';
+  } else if (effectiveSteps >= 1 || settlement.badges >= 1) {
+    baseMoneyBeforeCap = effectiveSteps * settlement.difficultyRate + settlement.badges * 300;
+    baseMoney = Math.min(moneyCap, baseMoneyBeforeCap);
+    moneyFormulaZh = `${stepLabel} × ₽${settlement.difficultyRate}${
+      settlement.badges > 0 ? ` + ${settlement.badges} 徽章 × ₽300` : ''
+    } = ₽${baseMoneyBeforeCap.toLocaleString()}${
+      baseMoneyBeforeCap > moneyCap ? `（上限 ₽${moneyCap.toLocaleString()}）` : ''
+    }`;
+    if (settlement.badges === 0) {
+      baseSupplies = effectiveSteps >= 2 ? 1 : 0;
+      suppliesFormulaZh = effectiveSteps >= 2 ? '推进 ≥2 步保底 +1 ◈' : '推进不足 2 步（+0 ◈）';
+    } else {
+      baseSupplies = Math.min(13, settlement.badges);
+      suppliesFormulaZh = `${settlement.badges} 徽章 +${baseSupplies} ◈${
+        settlement.badges > 13 ? '（上限 13）' : ''
+      }`;
+    }
+  }
+
+  let runningMoney = baseMoney;
+  let runningSupplies = baseSupplies;
+  const moneySteps: PostRunRewardStep[] = [];
+  const suppliesSteps: PostRunRewardStep[] = [];
+
+  if (settlement.enemyGimmickBonus) {
+    runningMoney = Math.round(runningMoney * 1.3);
+    runningSupplies = Math.round(runningSupplies * 1.3);
+    if (baseMoney > 0) {
+      moneySteps.push({ labelZh: '敌方机制 +30%', mult: 1.3, result: runningMoney });
+    }
+    if (baseSupplies > 0) {
+      suppliesSteps.push({ labelZh: '敌方机制 +30%', mult: 1.3, result: runningSupplies });
+    }
+  }
+
+  const equippedCard = equippedCardId ? getCharacterCardById(equippedCardId) : null;
+  if (equippedCard?.multiTypeRewardBonusPerType && runningMoney > 0) {
+    const uniqueTypes = Math.min(6, getUniquePrimaryTypeCount(party));
+    if (uniqueTypes > 0) {
+      const mult = 1 + uniqueTypes * equippedCard.multiTypeRewardBonusPerType;
+      runningMoney = Math.round(runningMoney * mult);
+      moneySteps.push({
+        labelZh: `${equippedCard.nameZh} ${uniqueTypes}主属性 +${Math.round((mult - 1) * 100)}%`,
+        mult,
+        result: runningMoney,
+      });
+    }
+  }
+
+  if (equippedCard?.postRunSuppliesMult && runningSupplies > 0) {
+    runningSupplies = Math.round(runningSupplies * equippedCard.postRunSuppliesMult);
+    suppliesSteps.push({
+      labelZh: `${equippedCard.nameZh}建材 ×${equippedCard.postRunSuppliesMult.toFixed(2)}`,
+      mult: equippedCard.postRunSuppliesMult,
+      result: runningSupplies,
+    });
+  }
+
+  return {
+    effectiveSteps,
+    usedBattlesWon,
+    baseMoneyBeforeCap,
+    moneyCap,
+    moneyCapped: baseMoneyBeforeCap > moneyCap,
+    baseMoney,
+    moneyFormulaZh,
+    baseSupplies,
+    suppliesFormulaZh,
+    moneySteps,
+    suppliesSteps,
+    finalMoney: settlement.hubMoneyAwarded,
+    finalSupplies: settlement.buildingSuppliesAwarded,
+  };
+}
+
 export const VICTORY_LAP_MILESTONE_SUPPLIES: Readonly<Record<number, number>> = {
   5: 10,
   10: 20,

@@ -99,6 +99,7 @@ import {
   createRunBagFromHubSnapshot,
   DEFAULT_LEVEL_OFFSET_STEP,
   EVO_ITEMS_CATALOG,
+  explainPostRunHubRewards,
   FORM_CHANGE_ITEMS_CATALOG,
   GENERATIONS_CATALOG,
   GMAX_CAPABLE_SPECIES,
@@ -7449,5 +7450,70 @@ describe('Module E Audit Remediation Suite (In-Run Prep & Hub Cultivation)', () 
     });
     assert.equal(megaWarn.intact, false, 'Mawile holding Mawilite (480) must trigger Wally BST warning');
     assert.ok(megaWarn.statusZh.includes('480'));
+  });
+
+  test('Settlement reward breakdown matches calculatePostRunHubRewards for 24 rooms / 25 wins / 4 badges & multipliers', () => {
+    const sampleRun: any = {
+      id: 'settle-sample',
+      profileId: 'p1',
+      status: 'DEFEAT',
+      difficulty: 'EASY',
+      campaignId: 'standard',
+      battleFormat: 'SINGLES',
+      equippedCardId: 'brendan',
+      pokedexVariant: 'modern',
+      stage: 5,
+      badges: 4,
+      levelCap: 55,
+      softLevelCap: 55,
+      levelOffset: 0,
+      money: 1000,
+      party: [createRogueMon({ speciesId: 'pikachu', level: 50 })],
+      bag: { balls: {}, heals: {} },
+      nodes: [],
+      currentNodeId: null,
+      completedNodeIds: ['n1', 'n2', 'n3', 'n4'],
+      stats: { roomsCleared: 24, battlesWon: 25, monsCaught: 4, shinyCaught: 0, legendsCaught: 0, faintedCount: 2 },
+      startedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    const settled = calculatePostRunHubRewards(sampleRun, false, 12345);
+    assert.equal(settled.roomsCleared, 24);
+    assert.equal(settled.battlesWon, 25);
+    assert.equal(settled.difficultyRate, 200);
+    assert.equal(settled.hubMoneyAwarded, 6200, '25 * 200 + 4 * 300 must equal 6200');
+    assert.equal(settled.buildingSuppliesAwarded, 4);
+
+    const breakdown = explainPostRunHubRewards(settled, sampleRun.equippedCardId, sampleRun.party);
+    assert.equal(breakdown.effectiveSteps, 25);
+    assert.equal(breakdown.usedBattlesWon, true);
+    assert.equal(breakdown.baseMoney, 6200);
+    assert.equal(breakdown.finalMoney, 6200);
+    assert.ok(breakdown.moneyFormulaZh.includes('25 胜 × ₽200 + 4 徽章 × ₽300 = ₽6,200'), breakdown.moneyFormulaZh);
+    assert.equal(breakdown.moneySteps.length, 0);
+    assert.equal(breakdown.baseSupplies, 4);
+
+    // AVERAGE (+250/step) + Enemy Gimmicks (+30%) + Cynthia multi-type bonus + rounding must match exact awarded values
+    const bonusRun: any = {
+      ...sampleRun,
+      difficulty: 'AVERAGE',
+      equippedCardId: 'cynthia',
+      enemyGimmicksEnabled: true,
+      enabledGimmicks: ['mega'],
+      party: [
+        createRogueMon({ speciesId: 'garchomp', level: 50 }),
+        createRogueMon({ speciesId: 'milotic', level: 50 }),
+        createRogueMon({ speciesId: 'lucario', level: 50 }),
+      ],
+    };
+    const bonusSettled = calculatePostRunHubRewards(bonusRun, false, 15000);
+    const bonusBreakdown = explainPostRunHubRewards(bonusSettled, bonusRun.equippedCardId, bonusRun.party);
+    assert.equal(bonusSettled.difficultyRate, 250);
+    assert.equal(bonusBreakdown.baseMoney, 25 * 250 + 4 * 300);
+    assert.equal(bonusBreakdown.moneySteps.length, 2);
+    assert.equal(bonusBreakdown.moneySteps[bonusBreakdown.moneySteps.length - 1].result, bonusSettled.hubMoneyAwarded);
+    assert.equal(bonusBreakdown.suppliesSteps.length, 1);
+    assert.equal(bonusBreakdown.suppliesSteps[0].result, bonusSettled.buildingSuppliesAwarded);
   });
 });

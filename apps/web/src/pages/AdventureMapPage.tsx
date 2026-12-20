@@ -12,6 +12,7 @@ import {
   BERRY_MAX_PENDING_ROUNDS,
   CAMPAIGNS_CATALOG,
   countClearedOrthodoxGenerations,
+  explainPostRunHubRewards,
   FORM_CHANGE_ITEMS_CATALOG,
   FRONTIER_PEDESTALS_CATALOG,
   GENERATIONS_CATALOG,
@@ -3728,41 +3729,82 @@ function AdventureScreen({
             </div>
           </dl>
 
-          {settlement && (
+          {settlement && (() => {
+            const rewardBreakdown = explainPostRunHubRewards(settlement, run.equippedCardId, run.party);
+            return (
             <div className="flex flex-col gap-2 border-t border-[var(--wf-border-card)] pt-3 text-left">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-black text-[#0f766e]">城镇奖励</span>
+                  <span className="text-xs font-black text-[#0f766e] dark:text-[#5eead4]">城镇奖励</span>
                   {settlement.enemyGimmickBonus && (
-                    <span className="rounded-full bg-[#e11d48]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#e11d48]">
+                    <span className="rounded-full bg-[#e11d48]/15 px-1.5 py-0.5 text-[10px] font-black text-[#e11d48] dark:text-[#fda4af]">
                       敌方机制 +30%
                     </span>
                   )}
                 </div>
                 <span className="font-pixel-num text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                  {settlement.roomsCleared} 房 · ×₽{settlement.difficultyRate}
+                  {rewardBreakdown.effectiveSteps} {rewardBreakdown.usedBattlesWon ? '胜' : '房'}
+                  {settlement.badges > 0 ? ` · ${settlement.badges} 徽章` : ''} · ×₽{settlement.difficultyRate}
                 </span>
               </div>
               <div className="grid grid-cols-3 divide-x divide-[var(--wf-border-card)] text-center">
                 <div className="px-1">
-                  <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">资金</div>
-                  <div className="font-pixel-num text-sm font-black text-[#d97706]">
+                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">资金</div>
+                  <div className="font-pixel-num text-sm font-black text-[#d97706] dark:text-[#fbbf24]">
                     +₽{settlement.hubMoneyAwarded.toLocaleString()}
                   </div>
                 </div>
                 <div className="px-1">
-                  <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">建材</div>
-                  <div className="font-pixel-num text-sm font-black text-[#0f9d8e]">
+                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">建材</div>
+                  <div className="font-pixel-num text-sm font-black text-[#0f9d8e] dark:text-[#5eead4]">
                     +{settlement.buildingSuppliesAwarded}
                   </div>
                 </div>
                 <div className="px-1">
-                  <div className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">评分</div>
-                  <div className="font-pixel-num text-sm font-black text-[#0284c7]">
+                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">评分</div>
+                  <div className="font-pixel-num text-sm font-black text-[#0284c7] dark:text-[#7dd3fc]">
                     {settlement.score.toLocaleString()}
                   </div>
                 </div>
               </div>
+              <details className="border-t border-[var(--wf-border-card)] pt-2">
+                <summary className="flex cursor-pointer list-none items-center justify-between text-[10.5px] font-black text-[var(--wf-ink-muted)]">
+                  <span>奖励明细拆解</span>
+                  <span className="font-pixel-num text-[10px] text-[#0f9d8e] dark:text-[#5eead4]">
+                    取 max({settlement.roomsCleared}房, {settlement.battlesWon}胜) ▾
+                  </span>
+                </summary>
+                <div className="mt-1.5 space-y-1 text-[10.5px]">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-[var(--wf-ink-muted)]">基础资金</span>
+                    <span className="font-pixel-num text-right font-bold text-[var(--wf-ink)]">
+                      {rewardBreakdown.moneyFormulaZh}
+                    </span>
+                  </div>
+                  {rewardBreakdown.moneySteps.map((st) => (
+                    <div key={`m-${st.labelZh}`} className="flex items-center justify-between gap-2">
+                      <span className="text-[var(--wf-ink-muted)]">{st.labelZh}（四舍五入）</span>
+                      <span className="font-pixel-num font-black text-[#d97706] dark:text-[#fbbf24]">
+                        ×{st.mult.toFixed(2)} → ₽{st.result.toLocaleString()}
+                      </span>
+                    </div>
+                  ))}
+                  <div className="flex items-start justify-between gap-2 border-t border-[var(--wf-border-card)] pt-1">
+                    <span className="text-[var(--wf-ink-muted)]">基础建材</span>
+                    <span className="font-pixel-num text-right font-bold text-[var(--wf-ink)]">
+                      {rewardBreakdown.suppliesFormulaZh}
+                    </span>
+                  </div>
+                  {rewardBreakdown.suppliesSteps.map((st) => (
+                    <div key={`s-${st.labelZh}`} className="flex items-center justify-between gap-2">
+                      <span className="text-[var(--wf-ink-muted)]">{st.labelZh}（四舍五入）</span>
+                      <span className="font-pixel-num font-black text-[#0f9d8e] dark:text-[#5eead4]">
+                        ×{st.mult.toFixed(2)} → +{st.result} ◈
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </details>
               {settlement.scoreBreakdown && (
                 <details className="border-t border-[var(--wf-border-card)] pt-2">
                   <summary className="flex cursor-pointer list-none items-center justify-between text-[10.5px] font-black text-[var(--wf-ink-muted)]">
@@ -3840,7 +3882,8 @@ function AdventureScreen({
                 </div>
               )}
             </div>
-          )}
+            );
+          })()}
 
           {run.party.length > 0 && (
             <div className="flex flex-wrap justify-center gap-3 border-t border-[var(--wf-border-card)] pt-3">
@@ -5494,7 +5537,15 @@ function AdventureScreen({
                       </div>
                     );
                   }
+                  const speciesTotals = new Map<string, number>();
+                  for (const item of zoneList) {
+                    speciesTotals.set(item.id, (speciesTotals.get(item.id) ?? 0) + 1);
+                  }
+                  const speciesSeen = new Map<string, number>();
                   return zoneList.map((sp) => {
+                    const dupTotal = speciesTotals.get(sp.id) ?? 1;
+                    const dupIndex = (speciesSeen.get(sp.id) ?? 0) + 1;
+                    speciesSeen.set(sp.id, dupIndex);
                     const sameAsStarter = sp.uid && selectedStarterMeta?.uid
                       ? sp.uid === selectedStarterMeta.uid
                       : sp.id === selectedStarterMeta?.id;
@@ -5518,9 +5569,10 @@ function AdventureScreen({
                       >
                         <div className="absolute left-1.5 top-1.5 flex items-center gap-0.5">
                           <ItemSprite itemKey={sp.pokeball} className="h-3.5 w-3.5" />
+                          {sp.item && <ItemSprite itemKey={sp.item} className="h-3.5 w-3.5" />}
                         </div>
                         {occupiedByOther ? (
-                          <span className="wf-keep-white absolute right-1 top-1 rounded bg-[#1fc3b3] px-1 text-[8px] font-black text-white">
+                          <span className="wf-keep-white absolute right-1 top-1 rounded bg-[#1fc3b3] px-1 text-[10px] font-black text-white">
                             搭档
                           </span>
                         ) : (
@@ -5536,11 +5588,19 @@ function AdventureScreen({
                           variant="sky-gen9"
                           className="h-14 w-14"
                         />
-                        <span className="mt-1 truncate text-xs font-black text-[var(--wf-ink)]">{sp.zhName}</span>
-                        <span className="mt-0.5 text-[9px] font-bold text-[var(--wf-ink-muted)]">
+                        <span className="mt-1 max-w-full truncate text-xs font-black text-[var(--wf-ink)]">
+                          {sp.uniqueMeta?.titleZh || sp.zhName}
+                          {dupTotal > 1 ? ` #${dupIndex}` : ''}
+                        </span>
+                        <span className="mt-0.5 max-w-full truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
                           {sp.nature ? getNatureZh(sp.nature) : sp.types.map((t) => getTypeZh(t)).join('/')}
                           {sp.ivTotal !== null ? ` · ${sp.ivTotal}` : ''}
                         </span>
+                        {dupTotal > 1 && sp.ability && (
+                          <span className="max-w-full truncate text-[10px] font-bold text-[#14998c] dark:text-[#5eead4]">
+                            {getAbilityZh(sp.ability, sp.ability)}
+                          </span>
+                        )}
                       </button>
                     );
                   });
@@ -5577,16 +5637,19 @@ function AdventureScreen({
           />
         )}
 
-        {/* Authentic Post-Embark One-Shot 3-Ball Choice (mirrors GBA ChooseStarter) */}
+        {/* One-Shot 3-Ball Random Starter Preview: closing/Esc cancels cleanly without starting a run */}
         {embarkStep === 'pick_random' && selectedStarterMeta && (
           <InitialStarterModal
             pokedexVariant={effectiveGen.pokedexVariantKey}
             profileId={profile?.id}
             mode="embark_random"
-            cancelLabel={`带「${selectedStarterMeta.zhName}」出发`}
+            cancelLabel="取消返回"
+            fallbackEmbarkLabel={`带「${selectedStarterMeta.zhName}」出发`}
             onClose={() => {
-              // Matches GBA pressing B in ChooseStarter: keep own partner and proceed into run
-              void executeStartRun();
+              setEmbarkStep(null);
+            }}
+            onFallbackEmbark={async () => {
+              await executeStartRun();
             }}
             onClaim={async (choice: StarterBlindBoxOption, unchosenIds: string[]) => {
               await executeStartRun({ choice, unchosenIds });
@@ -5638,6 +5701,25 @@ function AdventureScreen({
             }}
           >
             {battleSimToast || syncNotice}
+          </NoticeBar>
+        </div>
+      )}
+      {pendingContest && (
+        <div className="pointer-events-none absolute inset-x-3 top-2 z-30">
+          <NoticeBar
+            tone="warning"
+            variant="floating"
+            action={
+              <button
+                type="button"
+                onClick={resumeContest}
+                className="wf-btn wf-btn-gold pointer-events-auto h-8 shrink-0 !rounded-lg px-2.5 text-[11px]"
+              >
+                去领奖 →
+              </button>
+            }
+          >
+            捕捉大赛评委已计分，请先回大赛领奖再推进其他操作
           </NoticeBar>
         </div>
       )}

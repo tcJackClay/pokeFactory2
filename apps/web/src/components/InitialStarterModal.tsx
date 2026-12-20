@@ -16,13 +16,15 @@ interface InitialStarterModalProps {
   onClaim: (choice: StarterBlindBoxOption, unchosenSpeciesIds: string[]) => Promise<void>;
   onClose?: () => void;
   cancelLabel?: string;
+  onFallbackEmbark?: () => Promise<void>;
+  fallbackEmbarkLabel?: string;
 }
 
 /**
  * Authentic Emerald Rogue 3-Pokéball Starter Selection (mirrors src/starter_choose.c):
  * - mode='initial_adopt': First-time Prof Lab adoption when PC Box is empty (permanent registration).
- * - mode='embark_random': Triggered ONLY AFTER confirming "出发冒险" at the Adventure Entrance
- *   (one single 3-ball roll, ZERO reroll button; cancelling proceeds with the player's own partner).
+ * - mode='embark_random': One-shot 3-ball preview before launch. Closing (× / Esc / cancel) returns
+ *   safely to departure prep WITHOUT starting a run; only explicit claim or fallback-embark starts a run.
  */
 export function InitialStarterModal({
   pokedexVariant,
@@ -31,6 +33,8 @@ export function InitialStarterModal({
   onClaim,
   onClose,
   cancelLabel,
+  onFallbackEmbark,
+  fallbackEmbarkLabel,
 }: InitialStarterModalProps) {
   const isInitialAdopt = mode === 'initial_adopt';
   const [roll, setRoll] = useState<StarterTriangleResult | null>(null);
@@ -186,7 +190,7 @@ export function InitialStarterModal({
               </div>
             )}
 
-            {/* Actions (Strictly ZERO reroll button — matches GBA ChooseStarter) */}
+            {/* Actions: Closing / Cancel NEVER launches a run; only explicit embark CTAs do */}
             <div className="mt-2.5 flex flex-col gap-1.5">
               <button
                 type="button"
@@ -204,7 +208,7 @@ export function InitialStarterModal({
                     setClaiming(false);
                   }
                 }}
-                className={`wf-btn h-10 w-full text-xs ${
+                className={`wf-btn h-11 w-full text-xs ${
                   selectedMon && !claiming ? 'wf-btn-gold' : 'wf-btn-slate'
                 }`}
               >
@@ -217,19 +221,40 @@ export function InitialStarterModal({
                     : '点击精灵球查看'}
               </button>
 
-              {!isInitialAdopt && onClose && (
-                <button
-                  type="button"
-                  disabled={claiming}
-                  onClick={onClose}
-                  className="wf-btn wf-btn-slate h-9 w-full text-[11px]"
-                >
-                  {cancelLabel ?? '带原搭档出发'}
-                </button>
+              {!isInitialAdopt && (onFallbackEmbark || onClose) && (
+                <div className="flex items-center gap-1.5">
+                  {onClose && (
+                    <button
+                      type="button"
+                      disabled={claiming}
+                      onClick={onClose}
+                      className="wf-btn wf-btn-slate h-10 shrink-0 px-3 text-xs"
+                    >
+                      {cancelLabel ?? '取消返回'}
+                    </button>
+                  )}
+                  {onFallbackEmbark && (
+                    <button
+                      type="button"
+                      disabled={claiming}
+                      onClick={async () => {
+                        setClaiming(true);
+                        try {
+                          await onFallbackEmbark();
+                        } finally {
+                          setClaiming(false);
+                        }
+                      }}
+                      className="wf-btn wf-btn-cyan h-10 flex-1 text-xs"
+                    >
+                      {fallbackEmbarkLabel ?? '带原搭档出发'}
+                    </button>
+                  )}
+                </div>
               )}
 
               {isInitialAdopt && (
-                <p className="pt-1 text-center text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                <p className="pt-1 text-center text-[10px] font-bold text-[var(--wf-ink-muted)]">
                   免费非商业粉丝同人项目 · 宝可梦版权归 Nintendo / GAME FREAK / The Pokémon Company 所有
                 </p>
               )}

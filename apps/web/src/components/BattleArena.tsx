@@ -2908,9 +2908,9 @@ export function BattleArena({
                         setArmedGimmick(null);
                         dispatchAction({ type: 'undo' });
                       }}
-                      className="wf-btn wf-btn-slate h-6 shrink-0 gap-1 !rounded-md px-2 text-[10px] font-black"
+                      className="wf-btn wf-btn-slate h-8 shrink-0 gap-1 !rounded-md px-2.5 text-[11px] font-black"
                     >
-                      <Undo2 className="h-3 w-3" />
+                      <Undo2 className="h-3.5 w-3.5" />
                       重选①
                     </button>
                   )}

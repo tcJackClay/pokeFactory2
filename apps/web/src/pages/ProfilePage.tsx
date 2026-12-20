@@ -193,6 +193,8 @@ export function ProfilePage({
   const [hofChampions, setHofChampions] = useState<HallOfFameChampionSummary[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [refreshingBoards, setRefreshingBoards] = useState(false);
+  const [loadedBoardKey, setLoadedBoardKey] = useState('');
+  const activeBoardKey = `${boardTab}:${boardDiff}:${lbCampaign}:${profile?.id ?? ''}`;
 
   const [importMsg, setImportMsg] = useState<{ text: string; tone: 'mint' | 'rose' } | null>(null);
   const [exportingSave, setExportingSave] = useState(false);
@@ -213,6 +215,9 @@ export function ProfilePage({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [codeIssue, setCodeIssue] = useState<string | null>(null);
   const boardReqSeqRef = useRef(0);
+  const boardAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => boardAbortRef.current?.abort(), []);
 
   const showSaveFeedback = useCallback((text: string, tone: 'mint' | 'rose' = 'mint', ms = 3600) => {
     setImportMsg({ text, tone });
@@ -257,8 +262,19 @@ export function ProfilePage({
 
   const fetchBoards = useCallback(async () => {
     const seq = ++boardReqSeqRef.current;
+    boardAbortRef.current?.abort();
+    const controller = new AbortController();
+    boardAbortRef.current = controller;
+    const reqKey = activeBoardKey;
     setRefreshingBoards(true);
     setBoardError(null);
+    const clearActiveBoard = () => {
+      if (boardTab === 'VICTORY_LAP') setVlRanks([]);
+      else if (boardTab === 'HALL_OF_FAME') setHofChampions([]);
+      else if (boardTab === 'ADVENTURE') setLeaderboard([]);
+      else if (boardTab === 'MINE') setMyRecords([]);
+      setLoadedBoardKey('');
+    };
     try {
       const qsAdv =
         lbCampaign === 'ALL'
@@ -266,52 +282,70 @@ export function ProfilePage({
           : `?difficulty=${boardDiff}&campaignId=${lbCampaign}`;
 
       if (boardTab === 'VICTORY_LAP') {
-        const res = await apiFetch(`/api/victory-lap/leaderboard?difficulty=${boardDiff}`);
+        const res = await apiFetch(`/api/victory-lap/leaderboard?difficulty=${boardDiff}`, {
+          signal: controller.signal,
+        });
         if (seq !== boardReqSeqRef.current) return;
         if (res.ok) {
           const d = (await res.json()) as { items?: VictoryLapRankEntry[] };
+          if (seq !== boardReqSeqRef.current) return;
           setVlRanks(d.items ?? []);
+          setLoadedBoardKey(reqKey);
         } else {
-          setVlRanks([]);
+          clearActiveBoard();
           setBoardError('连战榜加载失败，请稍后重试');
         }
       } else if (boardTab === 'HALL_OF_FAME') {
-        const res = await apiFetch(`/api/hall-of-fame?difficulty=${boardDiff}`);
+        const res = await apiFetch(`/api/hall-of-fame?difficulty=${boardDiff}`, {
+          signal: controller.signal,
+        });
         if (seq !== boardReqSeqRef.current) return;
         if (res.ok) {
           const d = (await res.json()) as { items?: HallOfFameChampionSummary[] };
+          if (seq !== boardReqSeqRef.current) return;
           setHofChampions(d.items ?? []);
+          setLoadedBoardKey(reqKey);
         } else {
-          setHofChampions([]);
+          clearActiveBoard();
           setBoardError('殿堂墙加载失败，请稍后重试');
         }
       } else if (boardTab === 'ADVENTURE') {
-        const res = await apiFetch(`/api/leaderboard${qsAdv}`);
+        const res = await apiFetch(`/api/leaderboard${qsAdv}`, {
+          signal: controller.signal,
+        });
         if (seq !== boardReqSeqRef.current) return;
         if (res.ok) {
           const d = (await res.json()) as { items?: LeaderboardEntry[] };
+          if (seq !== boardReqSeqRef.current) return;
           setLeaderboard(d.items ?? []);
+          setLoadedBoardKey(reqKey);
         } else {
-          setLeaderboard([]);
+          clearActiveBoard();
           setBoardError('总分榜加载失败，请稍后重试');
         }
       } else if (boardTab === 'MINE') {
         if (!profile?.id) {
           setMyRecords([]);
+          setLoadedBoardKey(reqKey);
         } else {
-          const res = await apiFetch(`/api/profile/${profile.id}/leaderboard${qsAdv}`);
+          const res = await apiFetch(`/api/profile/${profile.id}/leaderboard${qsAdv}`, {
+            signal: controller.signal,
+          });
           if (seq !== boardReqSeqRef.current) return;
           if (res.ok) {
             const d = (await res.json()) as { items?: LeaderboardEntry[] };
+            if (seq !== boardReqSeqRef.current) return;
             setMyRecords(d.items ?? []);
+            setLoadedBoardKey(reqKey);
           } else {
-            setMyRecords([]);
+            clearActiveBoard();
             setBoardError('个人战绩加载失败，请稍后重试');
           }
         }
       }
     } catch {
-      if (seq === boardReqSeqRef.current) {
+      if (seq === boardReqSeqRef.current && !controller.signal.aborted) {
+        clearActiveBoard();
         setBoardError('网络异常，榜单加载失败');
       }
     } finally {
@@ -319,7 +353,7 @@ export function ProfilePage({
         setRefreshingBoards(false);
       }
     }
-  }, [boardDiff, boardTab, lbCampaign, profile?.id]);
+  }, [activeBoardKey, boardDiff, boardTab, lbCampaign, profile?.id]);
 
   useEffect(() => {
     if (profileSection !== 'boards') return;
@@ -724,9 +758,10 @@ export function ProfilePage({
 
   const bestStreaks = profile?.victoryLapBestStreakByDifficulty ?? {};
 
-  // Compute personal anchor banner when viewing server-wide leaderboards
+  // Compute personal anchor banner only when current difficulty/filter data is freshly loaded
+  const boardReady = loadedBoardKey === activeBoardKey;
   const myRankBanner = (() => {
-    if (!profile || boardTab === 'MINE') return null;
+    if (!profile || boardTab === 'MINE' || !boardReady) return null;
     if (boardTab === 'VICTORY_LAP') {
       const idx = vlRanks.findIndex((r) => r.profileId === profile.id);
       if (idx < 0) return null;
@@ -1444,7 +1479,7 @@ export function ProfilePage({
             <button
               type="button"
               onClick={() => void fetchBoards()}
-              className="wf-btn wf-btn-slate h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
+              className="wf-btn wf-btn-slate h-9 shrink-0 !rounded-lg px-3 text-xs"
             >
               重试
             </button>
@@ -1452,6 +1487,12 @@ export function ProfilePage({
         )}
 
         <div className={`mt-2.5 transition-opacity ${refreshingBoards ? 'opacity-55' : 'opacity-100'}`}>
+        {!boardReady ? (
+          refreshingBoards ? (
+            <WfEmptyState size="sm">读取榜单中…</WfEmptyState>
+          ) : null
+        ) : (
+        <>
         {/* Tab 1: MINE (Personal History + Map Seed + Copy / Share) */}
         {boardTab === 'MINE' && (
           <div>
@@ -1803,6 +1844,8 @@ export function ProfilePage({
               </div>
             )}
           </div>
+        )}
+        </>
         )}
         </div>
       </section>
