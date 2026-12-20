@@ -11,6 +11,7 @@
     "dev:server": "pnpm --filter @rogue/server dev",
     "dev:web": "pnpm --filter @rogue/web dev",
     "test": "tsx --test scripts/test-suite.ts",
+    "audit:battle": "tsx scripts/battle-audit/cli.ts",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck"
   },

@@ -150,9 +150,9 @@ export function computeEffectiveTypeMultiplier(
       Boolean((defender.volatiles as Record<string, unknown>)?.telekinesis));
 
   let mult = 1;
-  if (cleanMoveId === 'thousandarrows' && moveType === 'Ground') {
+  if ((cleanMoveId === 'thousandarrows' || forcedGrounded) && moveType === 'Ground') {
     for (const dt of defenderTypes) {
-      if (dt === 'Flying') continue; // Hits Flying neutrally
+      if (dt === 'Flying') continue; // Grounded Flying targets & Thousand Arrows take neutral Ground damage
       mult *= getTypeMultiplier('Ground', [dt]);
     }
   } else {

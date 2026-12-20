@@ -511,10 +511,13 @@ export class RogueBattleSession {
     const envSource = this.battle.p2.pokemon[0] ?? this.battle.p1.pokemon[0];
     if (config.initialWeather && envSource) {
       try {
-        this.battle.field.setWeather(config.initialWeather as never, envSource);
+        const normalizedWeather = normalizeLogKey(config.initialWeather) === 'snow'
+          ? 'snowscape'
+          : config.initialWeather;
+        this.battle.field.setWeather(normalizedWeather as never, envSource);
         const ws = (this.battle.field as unknown as { weatherState?: { duration?: number } }).weatherState;
         if (ws) ws.duration = 0;
-        this.activeWeatherLogId = normalizeLogKey(config.initialWeather);
+        this.activeWeatherLogId = normalizeLogKey(normalizedWeather);
       } catch {
         // ignore unsupported weather id
       }
@@ -2485,6 +2488,14 @@ export class RogueBattleSession {
         if (benchMon && !benchMon.fainted && !benchMon.isActive) {
           try {
             this.battle.actions.switchIn(benchMon, idx);
+            while (this.battle.queue.peek()?.choice === 'runSwitch') {
+              const nextSwitch = this.battle.queue.shift() as { pokemon?: SimPokemon } | undefined;
+              if (nextSwitch?.pokemon) {
+                this.battle.actions.runSwitch(nextSwitch.pokemon);
+              }
+            }
+            this.battle.resolveFaints();
+            this.battle.checkFainted();
           } catch {
             // fallback to move if switchIn fails
           }
@@ -2546,8 +2557,8 @@ export class RogueBattleSession {
         slot.pp -= 1;
       }
       this.battle.actions.useMove(move, enemyActive, { target: resolvedTarget });
-      this.battle.checkFainted();
       this.battle.resolveFaints();
+      this.battle.checkFainted();
       if (this.battle.ended) break;
     }
 
@@ -2560,8 +2571,8 @@ export class RogueBattleSession {
         };
         if (typeof b.fieldEvent === 'function') b.fieldEvent('Residual');
         else if (typeof b.eachEvent === 'function') b.eachEvent('Residual');
-        this.battle.checkFainted();
         this.battle.resolveFaints();
+        this.battle.checkFainted();
       } catch {
         // ignore if residual cannot run
       }
@@ -2811,6 +2822,13 @@ export class RogueBattleSession {
       return this.getSnapshot();
     }
 
+    // Strictly reject non-switch actions while awaiting a forced replacement or Revival Blessing pick
+    const activeForceReq = this.battle.p1.activeRequest as { forceSwitch?: boolean[] } | undefined;
+    if (activeForceReq?.forceSwitch?.some(Boolean) && action.type !== 'switch') {
+      if (action.type === 'ball') this.lastBallRejected = true;
+      return this.getSnapshot();
+    }
+
     if (action.type === 'ball') {
       const livingWildEnemies = this.battle.p2.active.filter((p) => p && !p.fainted);
       if (this.config.kind !== 'WILD' || livingWildEnemies.length !== 1) {
@@ -2933,7 +2951,13 @@ export class RogueBattleSession {
       const activeSim = this.battle.p1.active[controlSlot] ?? this.battle.p1.active[0];
       let targetIdx = action.partySlot ? action.partySlot - 1 : this.battle.p1.pokemon.indexOf(activeSim);
       if (item.revive && !action.partySlot) {
-        const faintedIdx = this.battle.p1.pokemon.findIndex((p) => p.fainted);
+        // Prefer fainted bench members first so Doubles revivals fill empty slots via clean forceSwitch
+        const activeSimSet = new Set(this.battle.p1.active.filter(Boolean));
+        const faintedBenchIdx = this.battle.p1.pokemon.findIndex((p) => p.fainted && !activeSimSet.has(p));
+        const faintedIdx =
+          faintedBenchIdx >= 0
+            ? faintedBenchIdx
+            : this.battle.p1.pokemon.findIndex((p) => p.fainted);
         if (faintedIdx >= 0) targetIdx = faintedIdx;
       }
       const simMon = this.battle.p1.pokemon[targetIdx];
@@ -2994,6 +3018,22 @@ export class RogueBattleSession {
           `使用了 ${item.nameZh}，${getSpeciesZh(simMon.species.id, simMon.name)} 重新恢复了战斗能力！`,
           'status'
         );
+        // If reviving a fainted mon still sitting in a Doubles active slot (no bench swap),
+        // re-enter it cleanly via switchIn + runSwitch so isActive/isStarted are restored
+        // and it can neither dodge enemy attacks nor soft-lock the battle.
+        const revivedActiveSlot = this.battle.p1.active.indexOf(simMon);
+        if (revivedActiveSlot >= 0 && !simMon.isActive) {
+          this.battle.p1.active[revivedActiveSlot] = null as never;
+          this.battle.actions.switchIn(simMon, revivedActiveSlot);
+          while (this.battle.queue.peek()?.choice === 'runSwitch') {
+            const nextSwitch = this.battle.queue.shift() as { pokemon?: SimPokemon } | undefined;
+            if (nextSwitch?.pokemon) {
+              this.battle.actions.runSwitch(nextSwitch.pokemon);
+            }
+          }
+          this.battle.resolveFaints();
+          this.battle.checkFainted();
+        }
       } else if (item.restorePp) {
         if (simMon.fainted) {
           this.appendLog('无法对失去战斗能力的宝可梦使用 PP 恢复道具。', 'system');
@@ -3109,6 +3149,15 @@ export class RogueBattleSession {
       }
       return '';
     };
+
+    // Never allow a fainted, 0-HP, or inactive mon to submit a move
+    if (action.type === 'move') {
+      const moveSlotIdx = this.doubles ? this.getCurrentControlSlot() : 0;
+      const moveActor = this.battle.p1.active[moveSlotIdx];
+      if (!moveActor || moveActor.fainted || moveActor.hp <= 0 || !moveActor.isActive) {
+        return this.getSnapshot();
+      }
+    }
 
     if (!this.doubles) {
       let p1Choice: string;
