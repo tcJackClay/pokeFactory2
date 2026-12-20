@@ -9067,6 +9067,29 @@ describe('Hub Leveling, Daycare EXP Share, Hub Evolution & Free Level-Up Recall'
     assert.equal(phoneRes2.statusCode, 200);
     const summonedPika = (phoneRes2.json().run as RunState).party.find((m) => m.speciesId === 'pikachu')!;
     assert.equal(summonedPika.gigantamax, true, 'Daycare phone must preserve individual gigantamax flag');
+
+    // Daycare phone is strictly restricted to DAYCARE reststops (rejected on FULL)
+    const fullRun = store.getActiveRun(profile.id)!;
+    fullRun.daycarePhoneUsedNodes = [];
+    fullRun.nodes.push({
+      id: 'n_full_no_phone',
+      stage: 3,
+      depth: 2,
+      lane: 0,
+      roomType: 'RESTSTOP',
+      subType: 'FULL',
+      labelZh: '综合休整站',
+      nextIds: [],
+    });
+    fullRun.activeNodeId = 'n_full_no_phone';
+    store.saveRun(fullRun);
+    const fullPhoneRes = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/daycare-phone`,
+      headers: actionHeaders(fullRun.id),
+      payload: { nodeId: 'n_full_no_phone', speciesId: 'charmander', monUid: 'pc_phone_char' },
+    });
+    assert.equal(fullPhoneRes.statusCode, 400, 'Daycare phone must be rejected on FULL reststop');
   });
 
   test('3. saveSecurity clamps hubLevel & daycareSlotUids, and reviewPcCleanup protects daycare-slotted duplicates', () => {

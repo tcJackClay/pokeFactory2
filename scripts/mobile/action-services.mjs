@@ -139,17 +139,16 @@ async function rest(s, kind) {
       },
       done: () => dlg.waitFor({ state: 'hidden' }), next };
   }
-  await s.tap(button(s.page, '教学/快递'), 'open-services');
   if (kind === 'phone') {
-    await s.tap(dlg.getByRole('tab', { name: /培育屋电话/ }), 'open-phone');
+    await s.tap(s.page.getByRole('tab', { name: '培育屋电话' }), 'open-phone');
     // A missing local sprite falls back to its dex number. The candidate
     // remains a real button in the phone grid in either visual state.
-    const control = dlg.locator('div.grid.grid-cols-3 > button');
+    const control = s.page.locator('main div.grid.grid-cols-3 > button');
     await control.waitFor();
     assert.equal(await control.count(), 1);
     assert.equal(ledger(s).profile.pc.length, 1);
     assert(await control.isEnabled());
-    await dlg.getByText('₽1200', { exact: true }).waitFor();
+    await s.page.getByText('₽1200', { exact: true }).waitFor();
     s.result.phoneCandidate = { count: 1, sprite: await control.locator('img').count() > 0 };
     return { action: 'runs/daycare-phone', price: 1200, control,
       expect: (body, b) => assert(body.nodeId === s.nodeId && tag(body.monUid) === b.profile.pc[0].uid),
@@ -162,8 +161,8 @@ async function rest(s, kind) {
       done: () => notice(s, /已召唤/), next };
   }
   const courier = kind === 'courier';
-  if (courier) await s.tap(dlg.getByRole('tab', { name: /道具快递/ }), 'open-courier');
-  const control = button(dlg, /^₽[\d,]+$/).and(s.page.locator(':enabled')).first();
+  await s.tap(s.page.getByRole('tab', { name: courier ? '道具快递' : '招式教学' }), courier ? 'open-courier' : 'open-tutor');
+  const control = button(s.page.locator('main'), /^₽[\d,]+$/).and(s.page.locator(':enabled')).first();
   const price = Number((await control.innerText()).replace(/\D/g, ''));
   assert(price > 0);
   let target;
@@ -200,16 +199,29 @@ export async function service(s, kind) {
   if (town.includes(kind)) return local(s, kind);
   const type = station.includes(kind) ? 'RESTSTOP' : room[kind];
   assert(type);
+  const { hashSeed } =
+    kind === 'trade' || kind === 'redraw'
+      ? await import('../../packages/rogue-core/src/index.ts')
+      : { hashSeed: null };
   const opening = await start(s, (r, p, node) => {
-    Object.assign(node, { roomType: type, subType: type === 'RESTSTOP' ? 'FULL' : undefined });
+    const subType = type === 'RESTSTOP' ? (kind === 'phone' ? 'DAYCARE' : 'FULL') : undefined;
+    Object.assign(node, { roomType: type, subType });
     r.money = 15000;
     r.rivalEncounterStages = [];
     r.activeCharms = [];
     r.activeCurses = [];
     if (kind === 'phone') p.hubUpgrades = [...new Set([...p.hubUpgrades, 'hub_daycare_phone'])];
+    if ((kind === 'trade' || kind === 'redraw') && hashSeed) {
+      let attempt = 0;
+      const getNodeSeed = () =>
+        node.rngSeed !== undefined ? `${r.seed}-s${r.stage}-r${node.rngSeed}` : `${r.seed}-s${r.stage}-${node.id}`;
+      while (hashSeed(`${getNodeSeed()}-reststop-randoman-roll`) % 3 !== 0 && attempt < 50) {
+        r.seed = `${r.seed}-${attempt++}`;
+      }
+    }
     if (kind === 'heal') r.party[0].currentHp = 1;
     return ['controlled first reachable ' + type, '15000 adventure gold, no rivals, charms or curses',
-      ...(kind === 'phone' ? ['daycare phone unlocked'] : kind === 'heal' ? ['lead at 1 HP'] : [])];
+      ...(kind === 'phone' ? ['daycare phone unlocked in DAYCARE reststop'] : kind === 'heal' ? ['lead at 1 HP'] : [])];
   });
   const next = () => safariBuy(s);
   if (kind === 'passage') return { action: 'runs/enter-node',
