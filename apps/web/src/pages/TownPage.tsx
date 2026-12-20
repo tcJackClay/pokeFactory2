@@ -39,7 +39,9 @@ import {
   Coins,
   Hammer,
   Lock,
+  Moon,
   Palette,
+  Sun,
 } from 'lucide-react';
 import { GimmickIcon } from '../components/BattleIcons';
 import type { CultivationTab } from '../components/PartnerCultivationSheet';
@@ -1279,7 +1281,11 @@ export function TownPage({
                   className="wf-btn wf-btn-slate !rounded-lg px-2 py-1 text-[10px]"
                   aria-label="切换昼夜"
                 >
-                  {isNight ? '🌙' : '☀'}
+                  {isNight ? (
+                    <Moon className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-300" aria-hidden="true" />
+                  ) : (
+                    <Sun className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                  )}
                 </button>
               </div>
             </div>

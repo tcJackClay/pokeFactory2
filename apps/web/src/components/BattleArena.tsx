@@ -32,7 +32,7 @@ import type {
   RoomType,
   RunBag,
 } from '@rogue/shared';
-import { SkipForward, Sparkles, Undo2, Volume2, VolumeX } from 'lucide-react';
+import { AlertTriangle, SkipForward, Sparkles, Undo2, Volume2, VolumeX } from 'lucide-react';
 import { BagItemButton } from './BagItemButton';
 import { battleEntryUi, progressUi } from '../data/uiStrings';
 import { allFainted } from '../utils/battleEntry';
@@ -45,6 +45,7 @@ import {
   getEffectivenessMeta,
   getEffectivenessMultText,
   GimmickIcon,
+  PokeballStatusIcon,
   WeatherStatusIcon,
 } from './BattleIcons';
 import { PartyMonCard } from './PartyMonCard';
@@ -1448,14 +1449,7 @@ export function BattleArena({
             <div className="flex items-center gap-0.5 rounded-lg border border-white/15 bg-slate-950/75 px-1.5 py-0.5 shadow backdrop-blur-[2px]">
               {Array.from({ length: Math.min(6, snapshot.enemyPartyTotal) }, (_, idx) => {
                 const alive = idx < snapshot.enemyPartyRemaining;
-                return (
-                  <img
-                    key={idx}
-                    src={withBase(alive ? '/sky-ui/battle/icon_ball.png' : '/sky-ui/battle/icon_ball_faint.png')}
-                    alt=""
-                    className="pixelated h-2.5 w-2.5 object-contain"
-                  />
-                );
+                return <PokeballStatusIcon key={idx} alive={alive} className="h-3 w-3" />;
               })}
             </div>
           )}
@@ -1570,14 +1564,7 @@ export function BattleArena({
                       >
                         {Array.from({ length: Math.min(6, snapshot.enemyPartyTotal) }, (_, idx) => {
                           const alive = idx < snapshot.enemyPartyRemaining;
-                          return (
-                            <img
-                              key={idx}
-                              src={withBase(alive ? '/sky-ui/battle/icon_ball.png' : '/sky-ui/battle/icon_ball_faint.png')}
-                              alt=""
-                              className="pixelated h-2.5 w-2.5 object-contain"
-                            />
-                          );
+                          return <PokeballStatusIcon key={idx} alive={alive} className="h-3 w-3" />;
                         })}
                       </div>
                     )}
@@ -3383,8 +3370,9 @@ export function BattleArena({
                               </span>
                             )}
                             {activeScope === 'spread_all' && (
-                              <span className="rounded-md bg-[#f59e0b]/15 px-1.5 py-0.5 text-[10px] font-black text-[#d97706]">
-                                ⚠ 全场含队友
+                              <span className="inline-flex items-center gap-0.5 rounded-md bg-[#f59e0b]/15 px-1.5 py-0.5 text-[10px] font-black text-[#d97706]">
+                                <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                <span>全场含队友</span>
                               </span>
                             )}
                             {activeScope === 'self_or_auto' && (

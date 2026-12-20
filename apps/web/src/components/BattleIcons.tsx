@@ -738,3 +738,34 @@ export function ItemUsageIcon({
     </span>
   );
 }
+
+/**
+ * Crisp flat-vector Poké Ball party-slot indicator for Battle HUD (replaces low-res pixel icon_ball.png).
+ */
+export function PokeballStatusIcon({
+  alive,
+  className = 'h-3 w-3',
+}: {
+  alive: boolean;
+  className?: string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={`shrink-0 ${alive ? '' : 'opacity-65'} ${className}`}
+    >
+      <circle cx="12" cy="12" r="11" fill={alive ? '#1e293b' : '#334155'} />
+      <path
+        d="M2.5 11A9.5 9.5 0 0 1 21.5 11H15.6A3.8 3.8 0 0 0 8.4 11Z"
+        fill={alive ? '#ef4444' : '#64748b'}
+      />
+      <path
+        d="M21.5 13A9.5 9.5 0 0 1 2.5 13H8.4A3.8 3.8 0 0 0 15.6 13Z"
+        fill={alive ? '#ffffff' : '#475569'}
+      />
+      <circle cx="12" cy="12" r="2.7" fill={alive ? '#ffffff' : '#94a3b8'} />
+    </svg>
+  );
+}

@@ -9,9 +9,10 @@ import {
   ShieldCheck,
   SkipForward,
   Sliders,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { ProfileResetButton, type PrepareReset } from '../components/ProfileResetButton';
-import { PixelIcon } from '../components/PixelIcon';
 import { WfEmptyState, WfSearchInput, WfSegment } from '../components/WfUi';
 import { CHANGELOG_RELEASES, type ChangelogTag } from '../data/changelog';
 import {
@@ -226,7 +227,11 @@ export function SettingsPage({
                   muted ? 'wf-btn-slate' : 'wf-btn-emerald'
                 }`}
               >
-                <PixelIcon name={muted ? 'sound-off' : 'sound-on'} className="h-3.5 w-3.5" />
+                {muted ? (
+                  <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
                 <span>{muted ? '已静音' : '已开启'}</span>
               </button>
             </div>

@@ -1257,8 +1257,8 @@ export function SafariZonePage({
                 <span className="mt-0.5 text-[9.5px] font-black text-[var(--wf-ink)]">
                   {item.nameZh}
                 </span>
-                <span className="font-pixel-num text-[9px] font-black text-[#128a7e]">
-                  {unlocked ? `×${count}` : '🔒'}
+                <span className="font-pixel-num inline-flex items-center justify-center text-[9px] font-black text-[#128a7e]">
+                  {unlocked ? `×${count}` : <Lock className="h-3 w-3 text-[var(--wf-ink-muted)]" aria-hidden="true" />}
                 </span>
               </button>
             );

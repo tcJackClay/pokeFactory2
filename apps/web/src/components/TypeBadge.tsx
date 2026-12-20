@@ -1,29 +1,26 @@
 import { getTypeZh } from '@rogue/assets/client';
 import { withBase } from '../utils/basePath';
 
-/**
- * Exact row index inside SkyFangames/La-Base-de-Sky `types_ico.png` & `cursor_fight.png` (19 rows).
- */
-export const SKY_TYPE_ROW: Record<string, number> = {
-  Normal: 0,
-  Fighting: 1,
-  Flying: 2,
-  Poison: 3,
-  Ground: 4,
-  Rock: 5,
-  Bug: 6,
-  Ghost: 7,
-  Steel: 8,
-  Fire: 10,
-  Water: 11,
-  Grass: 12,
-  Electric: 13,
-  Psychic: 14,
-  Ice: 15,
-  Dragon: 16,
-  Dark: 17,
-  Fairy: 18,
-};
+const VALID_TYPE_SLUGS = new Set([
+  'normal',
+  'fighting',
+  'flying',
+  'poison',
+  'ground',
+  'rock',
+  'bug',
+  'ghost',
+  'steel',
+  'fire',
+  'water',
+  'grass',
+  'electric',
+  'psychic',
+  'ice',
+  'dragon',
+  'dark',
+  'fairy',
+]);
 
 interface TypeBadgeProps {
   type: string;
@@ -32,39 +29,39 @@ interface TypeBadgeProps {
 }
 
 /**
- * Authentic La-Base-de-Sky Gen 9 pixel type badge (`types_ico.png` spritesheet).
+ * Unified Pokémon flat-vector circular type disc (`/type-icons/*.svg`),
+ * matching the adventure map route icons at any DPI with zero pixelation.
  */
 export function TypeBadge({ type, size = 'xs', iconOnly = false }: TypeBadgeProps) {
-  const row = SKY_TYPE_ROW[type] ?? 0;
+  const raw = (type || 'normal').toLowerCase();
+  const slug = VALID_TYPE_SLUGS.has(raw) ? raw : 'normal';
   const zh = getTypeZh(type);
-  const scale = size === 'sm' ? 1.25 : 1;
-  const w = Math.round(32 * scale);
-  const h = Math.round(13 * scale);
-  const sheetH = Math.round(247 * scale);
-  const offsetY = Math.round(row * 13 * scale);
+  const dimCls = size === 'sm' ? 'h-[18px] w-[18px]' : 'h-4 w-4';
 
-  const sprite = (
-    <span
+  const icon = (
+    <img
+      src={withBase(`/type-icons/${slug}.svg`)}
+      alt={iconOnly ? zh : ''}
       title={zh}
-      aria-label={zh}
-      className="pixelated inline-block shrink-0"
-      style={{
-        width: `${w}px`,
-        height: `${h}px`,
-        backgroundImage: `url('${withBase('/sky-ui/battle/types_ico.png')}')`,
-        backgroundRepeat: 'no-repeat',
-        backgroundSize: `${w}px ${sheetH}px`,
-        backgroundPosition: `0 -${offsetY}px`,
-      }}
+      aria-label={iconOnly ? zh : undefined}
+      draggable={false}
+      loading="lazy"
+      className={`${dimCls} pointer-events-none inline-block shrink-0 select-none object-contain`}
     />
   );
 
-  if (iconOnly) return sprite;
+  if (iconOnly) return icon;
 
   return (
     <span title={zh} className="inline-flex shrink-0 items-center gap-1">
-      {sprite}
-      <span className={size === 'sm' ? 'text-[10px] font-bold text-[var(--wf-ink)]' : 'text-[9.5px] font-bold text-[var(--wf-ink)]'}>
+      {icon}
+      <span
+        className={
+          size === 'sm'
+            ? 'text-[10.5px] font-bold text-[var(--wf-ink)]'
+            : 'text-[9.5px] font-bold text-[var(--wf-ink)]'
+        }
+      >
         {zh}
       </span>
     </span>
@@ -72,7 +69,8 @@ export function TypeBadge({ type, size = 'xs', iconOnly = false }: TypeBadgeProp
 }
 
 /**
- * Authentic La-Base-de-Sky move category badge (`category.png`: 64x84 -> 3 rows x 28px).
+ * Unified flat-vector move category pill badges (Physical / Special / Status),
+ * replacing legacy low-res pixel PNG slices.
  */
 export function SkyCategoryBadge({
   category,
@@ -81,22 +79,58 @@ export function SkyCategoryBadge({
   category: 'Physical' | 'Special' | 'Status';
   className?: string;
 }) {
-  const row = category === 'Physical' ? 0 : category === 'Special' ? 1 : 2;
   const label = category === 'Physical' ? '物理' : category === 'Special' ? '特殊' : '变化';
-  // Display at crisp 0.5x (32x14)
+
+  if (category === 'Physical') {
+    return (
+      <span
+        title={label}
+        aria-label={label}
+        className={`inline-flex h-4 w-[30px] shrink-0 items-center justify-center ${className}`}
+      >
+        <svg viewBox="0 0 40 22" className="h-full w-full" aria-hidden="true">
+          <rect x="0" y="0" width="40" height="22" rx="11" fill="#ea580c" />
+          <path
+            d="M20 3.2L22.1 7.6L27.4 5.2L25.4 9.7L30.8 11L25.4 12.3L27.4 16.8L22.1 14.4L20 18.8L17.9 14.4L12.6 16.8L14.6 12.3L9.2 11L14.6 9.7L12.6 5.2L17.9 7.6Z"
+            fill="#ffffff"
+          />
+          <circle cx="20" cy="11" r="2.6" fill="#fde047" />
+        </svg>
+      </span>
+    );
+  }
+
+  if (category === 'Special') {
+    return (
+      <span
+        title={label}
+        aria-label={label}
+        className={`inline-flex h-4 w-[30px] shrink-0 items-center justify-center ${className}`}
+      >
+        <svg viewBox="0 0 40 22" className="h-full w-full" aria-hidden="true">
+          <rect x="0" y="0" width="40" height="22" rx="11" fill="#4f46e5" />
+          <ellipse cx="20" cy="11" rx="10.2" ry="6.2" fill="none" stroke="#ffffff" strokeWidth="2.1" />
+          <ellipse cx="20" cy="11" rx="5.4" ry="3.2" fill="none" stroke="#ffffff" strokeWidth="1.9" />
+          <circle cx="20" cy="11" r="1.7" fill="#ffffff" />
+        </svg>
+      </span>
+    );
+  }
+
   return (
     <span
       title={label}
       aria-label={label}
-      className={`pixelated inline-block shrink-0 ${className}`}
-      style={{
-        width: '32px',
-        height: '14px',
-        backgroundImage: `url('${withBase('/sky-ui/category.png')}')`,
-        backgroundRepeat: 'no-repeat',
-        backgroundSize: '32px 42px',
-        backgroundPosition: `0 -${row * 14}px`,
-      }}
-    />
+      className={`inline-flex h-4 w-[30px] shrink-0 items-center justify-center ${className}`}
+    >
+      <svg viewBox="0 0 40 22" className="h-full w-full" aria-hidden="true">
+        <rect x="0" y="0" width="40" height="22" rx="11" fill="#64748b" />
+        <circle cx="20" cy="11" r="6.8" fill="none" stroke="#ffffff" strokeWidth="1.9" />
+        <path
+          d="M20 4.2A6.8 6.8 0 0 1 20 17.8A3.4 3.4 0 0 1 20 11A3.4 3.4 0 0 0 20 4.2Z"
+          fill="#ffffff"
+        />
+      </svg>
+    </span>
   );
 }

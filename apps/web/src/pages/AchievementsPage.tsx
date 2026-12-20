@@ -11,7 +11,7 @@ import {
   RARITY_STYLE_MAP,
 } from '@rogue/core';
 import type { PlayerProfile, QuestCategory, QuestDefinition } from '@rogue/shared';
-import { CheckCircle2, Crown, Gift, Sparkles } from 'lucide-react';
+import { CheckCircle2, Crown, Gift, IdCard, Sparkles } from 'lucide-react';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { NoticeBar, WfEmptyState, WfSearchInput, WfSegment } from '../components/WfUi';
 import { apiFetch } from '../utils/basePath';
@@ -529,7 +529,8 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                   )}
                   {cardDef && (
                     <span className="inline-flex items-center gap-0.5 rounded-full bg-[#0284c7]/15 px-2 py-0.5 text-[9.5px] font-black text-[#0284c7]">
-                      🎴 角色卡·{cardDef.nameZh}
+                      <IdCard className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                      <span>角色卡·{cardDef.nameZh}</span>
                     </span>
                   )}
                 </div>

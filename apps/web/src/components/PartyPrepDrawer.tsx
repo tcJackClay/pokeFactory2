@@ -705,7 +705,7 @@ export function PartyPrepDrawer({
         ...(evoItemId ? { useEvoStone: true, evoItemId } : {}),
       },
       (data) =>
-        `✨ 进化为 ${getSpeciesZh(targetSpeciesId, targetSpeciesId)}！${data.clonedShedinja ? ' 附赠脱壳忍者入队！' : ''}`
+        `进化为 ${getSpeciesZh(targetSpeciesId, targetSpeciesId)}！${data.clonedShedinja ? ' 附赠脱壳忍者入队！' : ''}`
     );
     if (ok) battleAudio.playCaptureSuccess();
   };

@@ -68,6 +68,7 @@ import {
   Dices,
   Droplets,
   Flame,
+  IdCard,
   Lock,
   Pencil,
   PhoneCall,
@@ -79,6 +80,7 @@ import {
   Sparkles,
   Swords,
   TrendingUp,
+  Trophy,
   Volume2,
 } from 'lucide-react';
 import { AdventurePathMap } from '../components/AdventurePathMap';
@@ -3715,9 +3717,12 @@ function AdventureScreen({
                 </div>
               </div>
               {vlSettlement.newlyClaimedMilestones.length > 0 && (
-                <div className="rounded-lg bg-[#f59e0b]/15 px-2.5 py-1.5 text-center text-[10.5px] font-black text-[#d97706]">
-                  🎉 首次达成 {vlSettlement.newlyClaimedMilestones.join(' / ')} 连胜里程碑！额外获得 +
-                  {vlSettlement.milestoneSuppliesAwarded} ◈ 建材
+                <div className="flex items-center justify-center gap-1 rounded-lg bg-[#f59e0b]/15 px-2.5 py-1.5 text-center text-[10.5px] font-black text-[#d97706]">
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    首次达成 {vlSettlement.newlyClaimedMilestones.join(' / ')} 连胜里程碑！额外获得 +
+                    {vlSettlement.milestoneSuppliesAwarded} ◈ 建材
+                  </span>
                 </div>
               )}
               {vlSettlement.defeatedOpponents.length > 0 && (
@@ -3994,9 +3999,10 @@ function AdventureScreen({
               type="button"
               disabled={loading}
               onClick={handleStartVictoryLap}
-              className="wf-btn wf-btn-gold h-11 w-full text-sm disabled:opacity-50"
+              className="wf-btn wf-btn-gold h-11 w-full gap-1.5 text-sm disabled:opacity-50"
             >
-              🏆 开启冠军连战（连战全服真实冠军）
+              <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>开启冠军连战（连战全服真实冠军）</span>
             </button>
           )}
           <div className="grid grid-cols-2 gap-2">
@@ -4946,9 +4952,15 @@ function AdventureScreen({
 
                       <div className="mt-2 flex items-center justify-between gap-1 text-[9.5px] font-black">
                         {cleared ? (
-                          <span className="text-[#d97706]">👑 已制霸</span>
+                          <span className="inline-flex items-center gap-0.5 text-[#d97706]">
+                            <Crown className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span>已制霸</span>
+                          </span>
                         ) : rewardCard ? (
-                          <span className="truncate text-[#0369a1]">🎴 解锁·{rewardCard.nameZh}</span>
+                          <span className="inline-flex min-w-0 items-center gap-0.5 text-[#0369a1]">
+                            <IdCard className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span className="truncate">解锁·{rewardCard.nameZh}</span>
+                          </span>
                         ) : (
                           <span className="text-[#14998c]">全世代平衡池</span>
                         )}

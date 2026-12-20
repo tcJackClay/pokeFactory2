@@ -1596,8 +1596,9 @@ export function ProfilePage({
                               </span>
                             )}
                             {entry.victory && (
-                              <span className="rounded bg-[#f59e0b]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#d97706]">
-                                👑 通关
+                              <span className="inline-flex items-center gap-0.5 rounded bg-[#f59e0b]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#d97706]">
+                                <Crown className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                                <span>通关</span>
                               </span>
                             )}
                             <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
@@ -1871,8 +1872,11 @@ export function ProfilePage({
                           />
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1">
-                              <span className="truncate font-black text-[var(--wf-ink)]">
-                                {entry.nickname} {entry.victory ? '👑' : ''}
+                              <span className="inline-flex min-w-0 items-center gap-1 font-black text-[var(--wf-ink)]">
+                                <span className="truncate">{entry.nickname}</span>
+                                {entry.victory && (
+                                  <Crown className="h-3 w-3 shrink-0 text-[#f59e0b]" aria-label="通关" />
+                                )}
                               </span>
                               {titleDef && (
                                 <span

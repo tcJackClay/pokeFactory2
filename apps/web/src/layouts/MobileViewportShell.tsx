@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import { Lock } from 'lucide-react';
-import { PixelIcon } from '../components/PixelIcon';
+import { Lock, Settings } from 'lucide-react';
 import { WfNavIcon } from '../components/WfUi';
 
 export type NavTab = 'town' | 'adventure' | 'safari' | 'pc' | 'pokedex' | 'achievements' | 'profile';
@@ -200,7 +199,7 @@ export function MobileViewportShell({
                 aria-label="系统设置"
                 aria-pressed={settingsActive}
               >
-                <PixelIcon name="settings" className="h-4 w-4" />
+                <Settings className="h-4 w-4" aria-hidden="true" />
                 {hasUnreadChangelog && !settingsActive && (
                   <span
                     aria-label="有未读更新日志"

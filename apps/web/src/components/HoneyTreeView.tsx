@@ -7,9 +7,9 @@ import { count, type HoneyTreeData, type RogueMonInstance, type RunState } from 
 import { validHoneyTree } from '../utils/roomValidation';
 import { Sparkles, Swords } from 'lucide-react';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
+import { BattleActionIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { PartyMonCard } from './PartyMonCard';
-import { PixelIcon } from './PixelIcon';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import {
@@ -301,7 +301,7 @@ export function HoneyTreeView({
                     : 'text-[var(--wf-ink-muted)]'
                 }`}
               >
-                <PixelIcon name="swap" className="h-4 w-4" />
+                <BattleActionIcon kind="party" className="h-4 w-4" />
                 宝可梦
               </button>
               <button

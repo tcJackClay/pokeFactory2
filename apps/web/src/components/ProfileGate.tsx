@@ -1,9 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Compass, Monitor, RefreshCw } from 'lucide-react';
 import { profileIssues, profileUi } from '../data/uiStrings';
 import type { SessionIssue } from '../utils/profileSession';
 import { ProfileResetButton, type PrepareReset } from './ProfileResetButton';
-import { PixelIcon } from './PixelIcon';
 
 interface ProfileGateProps {
   issue: SessionIssue | null;
@@ -34,8 +33,13 @@ export function ProfileGate({
       style={{ paddingTop: 'max(1rem, var(--sat))', paddingBottom: 'max(1rem, var(--sab))' }}
     >
       {!issue ? (
-        <div role="status" className="m-auto flex items-center gap-2 text-sm font-bold">
-          <PixelIcon name="compass" className="h-7 w-7" />
+        <div role="status" className="m-auto flex items-center gap-2.5 text-sm font-bold">
+          <span
+            aria-hidden="true"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1fc3b3] text-white shadow-xs"
+          >
+            <Compass className="h-4.5 w-4.5" />
+          </span>
           {creating ? profileUi.creating : profileUi.pending}
         </div>
       ) : section === 'recover' ? (
@@ -52,7 +56,12 @@ export function ProfileGate({
       ) : (
         <section className="wf-panel my-auto flex flex-col gap-4 p-5">
           <div className="flex items-center gap-3">
-            <PixelIcon name="pc" className="h-9 w-9" />
+            <span
+              aria-hidden="true"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0284c7] text-white shadow-xs"
+            >
+              <Monitor className="h-5 w-5" />
+            </span>
             <h1 ref={heading} tabIndex={-1} className="text-lg font-black">{profileIssues[issue][0]}</h1>
           </div>
           <p role="alert" className="text-sm leading-relaxed text-[var(--wf-ink-muted)]">
