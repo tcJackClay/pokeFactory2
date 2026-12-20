@@ -293,7 +293,7 @@ export function PartyEvolutionModal({
                       >
                         <ItemSprite itemKey={opt.itemId} className="h-4 w-4 shrink-0" />
                         <span className="truncate">
-                          {opt.itemNameZh}(余{opt.stockQty}) → {getSpeciesZh(opt.targetSpeciesId, opt.targetSpeciesId)}
+                          {opt.itemNameZh} ×{opt.stockQty} → {getSpeciesZh(opt.targetSpeciesId, opt.targetSpeciesId)}
                         </span>
                       </button>
                     ))}

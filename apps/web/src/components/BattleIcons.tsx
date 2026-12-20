@@ -202,8 +202,8 @@ export function GimmickIcon({
     );
   }
 
-  // Terastallization: Multifaceted Crystal Jewel
-  const [cTop, cBot] = (teraType && TERA_TYPE_HEX[teraType]) || ['#67e8f9', '#0284c7'];
+  // Terastallization: Authentic Scarlet & Violet 6-Point Crystal Star Emblem with Vertical Hex Core (strict pure flat-vector)
+  const [, cMain] = (teraType && TERA_TYPE_HEX[teraType]) || ['#2dd4bf', '#0ea5e9'];
   return (
     <svg
       viewBox="0 0 24 24"
@@ -211,34 +211,11 @@ export function GimmickIcon({
       aria-hidden="true"
       className={`shrink-0 ${className}`}
     >
-      <defs>
-        <linearGradient id={`tera-${uid}`} x1="4" y1="2" x2="20" y2="22" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#ffffff" />
-          <stop offset="32%" stopColor={cTop} />
-          <stop offset="100%" stopColor={cBot} />
-        </linearGradient>
-      </defs>
-      {/* Outer Crystal Polygon */}
       <path
-        d="M12 1.8L20.4 8.5 17.5 20.6 12 22.5 6.5 20.6 3.6 8.5 12 1.8z"
-        fill={`url(#tera-${uid})`}
-        stroke="#0f172a"
-        strokeOpacity="0.65"
-        strokeWidth="1.2"
-        strokeLinejoin="round"
-      />
-      {/* Internal Crystal Facets */}
-      <path
-        d="M12 1.8L15.2 9.4 12 22.5 8.8 9.4 12 1.8z"
-        fill="#ffffff"
-        fillOpacity="0.34"
-      />
-      <path
-        d="M3.6 8.5h16.8M8.8 9.4L6.5 20.6M15.2 9.4l2.3 11.2"
-        stroke="#ffffff"
-        strokeOpacity="0.72"
-        strokeWidth="1"
-        strokeLinejoin="round"
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M12 0.8L14.8 7.5L21.5 6.8L16.7 12L21.5 17.2L14.8 16.5L12 23.2L9.2 16.5L2.5 17.2L7.3 12L2.5 6.8L9.2 7.5L12 0.8ZM12 7.8L14.1 9.4V14.6L12 16.2L9.9 14.6V9.4L12 7.8Z"
+        fill={cMain}
       />
     </svg>
   );
@@ -755,6 +732,243 @@ export function PokeballStatusIcon({
         fill={alive ? '#ffffff' : '#475569'}
       />
       <circle cx="12" cy="12" r="2.7" fill={alive ? '#ffffff' : '#94a3b8'} />
+    </svg>
+  );
+}
+
+/**
+ * Strict flat-vector Sky-Blue Pokémon Oran Berry (天蓝橙橙果 · 纯平无高光无阴影).
+ */
+export function BerryFlatIcon({ className = 'h-3 w-3' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={`inline-block shrink-0 ${className}`}
+    >
+      {/* Flat emerald leaf crown + short stem */}
+      <path
+        d="M11 2.2H13V5.6C15.4 3.4 18.8 3.6 19.6 6.2C17.2 7.4 14.4 7.4 12 6.8C9.6 7.4 6.8 7.4 4.4 6.2C5.2 3.6 8.6 3.4 11 5.6V2.2Z"
+        fill="#10b981"
+      />
+      {/* Flat sky-blue Oran Berry silhouette with clean gap below leaf */}
+      <path
+        d="M12 8.2C17.2 8.2 20.8 11.2 20.8 15.2C20.8 19.4 17 22.2 12 22.2C7 22.2 3.2 19.4 3.2 15.2C3.2 11.2 6.8 8.2 12 8.2Z"
+        fill="#0ea5e9"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Strict single-tone flat-vector Storage Box (纯平单色储物箱).
+ */
+export function StorageCrateIcon({ className = 'h-3 w-3' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={`inline-block shrink-0 ${className}`}
+    >
+      <rect x="2.2" y="4" width="19.6" height="4.4" rx="1.6" fill="#475569" />
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M3.8 10.2H20.2V18.8C20.2 20.3 19 21.4 17.5 21.4H6.5C5 21.4 3.8 20.3 3.8 18.8V10.2ZM8.8 13.4C8.1 13.4 7.6 13.9 7.6 14.6C7.6 15.3 8.1 15.8 8.8 15.8H15.2C15.9 15.8 16.4 15.3 16.4 14.6C16.4 13.9 15.9 13.4 15.2 13.4H8.8Z"
+        fill="#475569"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Strict single-tone flat-vector Pokémon 3-Blade Grass Tuft (纯平单色草丛).
+ */
+export function SafariGrassIcon({ className = 'h-3 w-3' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={`inline-block shrink-0 ${className}`}
+    >
+      <path
+        d="M12 3.2C13.6 7.5 14.4 11.4 14.2 15.2C15.7 11.8 17.9 9.2 20.8 7.8C19.6 12.6 18.2 16.8 16.8 20.4H7.2C5.8 16.8 4.4 12.6 3.2 7.8C6.1 9.2 8.3 11.8 9.8 15.2C9.6 11.4 10.4 7.5 12 3.2Z"
+        fill="#10b981"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Bare flat single-color status icon (NO circular disc / NO capsule) so status never confuses with circular type icons.
+ */
+export function BareStatusIcon({
+  status,
+  className = 'h-3.5 w-3.5',
+}: {
+  status: string;
+  className?: string;
+}) {
+  const k = status.toLowerCase();
+  if (k === 'brn') {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={`inline-block shrink-0 ${className}`}>
+        <path
+          d="M8.6 1.4C9.1 4.1 7.1 5.6 7.1 7.3C7.1 8.4 7.9 9.1 8.8 9.1C9.8 9.1 10.4 8.1 10.6 6.9C12.4 8.2 13.4 9.9 13.4 11.7C13.4 14.4 11.1 15.2 8 15.2C4.9 15.2 2.6 14 2.6 11C2.6 8.2 4.6 5.8 6.3 3.8C7.1 2.9 7.9 2.2 8.6 1.4Z"
+          fill="#f97316"
+        />
+      </svg>
+    );
+  }
+  if (k === 'par') {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={`inline-block shrink-0 ${className}`}>
+        <path d="M9.8 1.2L3.2 9H7.6L6.2 14.8L12.8 7H8.4L9.8 1.2Z" fill="#eab308" />
+      </svg>
+    );
+  }
+  if (k === 'psn') {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={`inline-block shrink-0 ${className}`}>
+        <circle cx="5.8" cy="10.2" r="3.6" fill="#9333ea" />
+        <circle cx="11.2" cy="5.6" r="2.6" fill="#9333ea" />
+        <circle cx="11.6" cy="11.8" r="1.7" fill="#9333ea" />
+      </svg>
+    );
+  }
+  if (k === 'tox') {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={`inline-block shrink-0 ${className}`}>
+        {/* Flat bio-skull silhouette to clearly distinguish Badly Poisoned from Poison */}
+        <path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M8 1.6C4.6 1.6 2.2 4.1 2.2 7.3C2.2 9.2 3.1 10.8 4.6 11.7V13.8C4.6 14.3 5 14.7 5.5 14.7H10.5C11 14.7 11.4 14.3 11.4 13.8V11.7C12.9 10.8 13.8 9.2 13.8 7.3C13.8 4.1 11.4 1.6 8 1.6ZM5.8 6.4C6.5 6.4 7.1 7 7.1 7.7C7.1 8.4 6.5 9 5.8 9C5.1 9 4.5 8.4 4.5 7.7C4.5 7 5.1 6.4 5.8 6.4ZM10.2 6.4C10.9 6.4 11.5 7 11.5 7.7C11.5 8.4 10.9 9 10.2 9C9.5 9 8.9 8.4 8.9 7.7C8.9 7 9.5 6.4 10.2 6.4Z"
+          fill="#a21caf"
+        />
+      </svg>
+    );
+  }
+  if (k === 'slp') {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={`inline-block shrink-0 ${className}`}>
+        {/* Flat bold 'Zz' sleep glyph (distinct from Night Moon & circular types) */}
+        <path d="M2 3.2H8.4V4.8L4.5 9.2H8.4V11H2V9.4L5.9 5H2V3.2Z" fill="#64748b" />
+        <path d="M9.6 7.8H14V9.1L11.4 12.1H14V13.5H9.6V12.2L12.2 9.2H9.6V7.8Z" fill="#64748b" />
+      </svg>
+    );
+  }
+  if (k === 'frz') {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className={`inline-block shrink-0 ${className}`}>
+        <path
+          d="M8 1.5V14.5M2.4 4.8L13.6 11.2M13.6 4.8L2.4 11.2"
+          stroke="#0284c7"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+  return null;
+}
+
+/**
+ * Strict pure flat-vector Solid Crown (地图冠军进度 · 实心扁平皇冠).
+ */
+export function FlatCrownIcon({ className = 'h-3 w-3' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={`inline-block shrink-0 ${className}`}
+    >
+      <path d="M2.6 18L4.5 6.8L9.2 11.6L12 4.8L14.8 11.6L19.5 6.8L21.4 18H2.6Z" fill="currentColor" />
+      <rect x="3.4" y="19.6" width="17.2" height="2.4" rx="1.2" fill="currentColor" />
+    </svg>
+  );
+}
+
+/**
+ * Strict pure flat-vector Omamori Charm Talisman (护符 · 实心扁平御守，不与闪光星混淆).
+ */
+export function CharmFlatIcon({ className = 'h-3 w-3' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={`inline-block shrink-0 ${className}`}
+    >
+      {/* Solid octagonal talisman pouch with clean tie band & diamond cutout */}
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M7.6 2.6H16.4L19.4 6.2V19C19.4 20.4 18.3 21.5 17 21.5H7C5.7 21.5 4.6 20.4 4.6 19V6.2L7.6 2.6ZM7.2 6.6H16.8V8.5H7.2V6.6ZM12 10.6L15.4 14.4L12 18.2L8.6 14.4L12 10.6Z"
+        fill="#10b981"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Strict pure flat-vector Solid Skull (诅咒 · 实心扁平骷髅).
+ */
+export function CurseFlatIcon({ className = 'h-3 w-3' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={`inline-block shrink-0 ${className}`}
+    >
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M12 2C6.8 2 3 5.8 3 10.8C3 13.7 4.4 16.2 6.8 17.6V20.6C6.8 21.4 7.4 22 8.2 22H15.8C16.6 22 17.2 21.4 17.2 20.6V17.6C19.6 16.2 21 13.7 21 10.8C21 5.8 17.2 2 12 2ZM8.5 9.6C9.7 9.6 10.6 10.5 10.6 11.7C10.6 12.9 9.7 13.8 8.5 13.8C7.3 13.8 6.4 12.9 6.4 11.7C6.4 10.5 7.3 9.6 8.5 9.6ZM15.5 9.6C16.7 9.6 17.6 10.5 17.6 11.7C17.6 12.9 16.7 13.8 15.5 13.8C14.3 13.8 13.4 12.9 13.4 11.7C13.4 10.5 14.3 9.6 15.5 9.6ZM10.8 18.2H13.2V20.4H10.8V18.2Z"
+        fill="#e11d48"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Crisp flat-vector Solid Player Silhouette (本人身份标, no checkmark).
+ */
+export function SelfPlayerIcon({ className = 'h-3 w-3' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={`inline-block shrink-0 ${className}`}
+    >
+      <circle cx="12" cy="8.2" r="4.4" fill="currentColor" />
+      <path
+        d="M4.2 20.6C4.2 16.2 7.6 13.8 12 13.8C16.4 13.8 19.8 16.2 19.8 20.6C19.8 21.4 19.1 22 18.3 22H5.7C4.9 22 4.2 21.4 4.2 20.6Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Crisp flat-vector Medicine cross disc (replaces single-char '药' in Route & Bag summaries).
+ */
+export function MedicineFlatIcon({ className = 'h-3 w-3' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={`inline-block shrink-0 ${className}`}
+    >
+      <circle cx="12" cy="12" r="11" fill="#10b981" />
+      <path d="M10 6.5H14V10H17.5V14H14V17.5H10V14H6.5V10H10Z" fill="#ffffff" />
     </svg>
   );
 }

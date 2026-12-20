@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   getAbilityZh,
-  getCategoryZh,
   getNatureZh,
   getSpeciesZh,
 } from '@rogue/assets/client';
@@ -22,14 +21,15 @@ import {
   TOWN_MINT_PRICE,
 } from '@rogue/core';
 import type { BakeryTreatId, PlayerProfile, SafariMonRecord, StatBlock } from '@rogue/shared';
-import { ArrowUp, Check, RotateCcw, Sparkles, Star, Trash2, Volume2, X } from 'lucide-react';
+import { ArrowUp, Check, RotateCcw, Sparkles, Star, Trash2, Volume2, X, Zap } from 'lucide-react';
+import { BerryFlatIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { ReleaseButton } from './ReleaseButton';
 import { ReleaseMember, pcPosition } from './ReleaseMembers';
 import { MoveOptionRow } from './MoveOptionRow';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
-import { TypeBadge } from './TypeBadge';
+import { SkyCategoryBadge, TypeBadge } from './TypeBadge';
 import { UniqueBadge, UniqueIcon } from './UniqueBadge';
 import { NoticeBar, WfEmptyState, WfModal, WfSearchInput, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
@@ -888,9 +888,11 @@ export function PartnerCultivationSheet({
                     type="button"
                     disabled={busy || profile.money < TOWN_EMERGENCY_BERRY_PRICE * 3}
                     onClick={handleBuyBerries}
-                    className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
+                    className="wf-btn wf-btn-gold h-6 gap-0.5 !rounded-md px-2 text-[10px]"
                   >
-                    +3果 ₽{TOWN_EMERGENCY_BERRY_PRICE * 3}
+                    <span>+3</span>
+                    <BerryFlatIcon className="h-3 w-3" />
+                    <span>₽{TOWN_EMERGENCY_BERRY_PRICE * 3}</span>
                   </button>
                 )}
               </div>
@@ -905,14 +907,20 @@ export function PartnerCultivationSheet({
                   )}
                   {hasBakery && (
                     <>
-                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-700 dark:text-emerald-300">
-                        +1：{cupcake.berryCost}果/₽{cupcake.moneyCost}
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-700 dark:text-emerald-300">
+                        <span>+1：{cupcake.berryCost}</span>
+                        <BerryFlatIcon className="h-2.5 w-2.5" />
+                        <span>/₽{cupcake.moneyCost}</span>
                       </span>
-                      <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[#c45f05] dark:text-amber-300">
-                        +5：{pie.berryCost}果/₽{pie.moneyCost}
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 px-2 py-0.5 text-[#c45f05] dark:text-amber-300">
+                        <span>+5：{pie.berryCost}</span>
+                        <BerryFlatIcon className="h-2.5 w-2.5" />
+                        <span>/₽{pie.moneyCost}</span>
                       </span>
-                      <span className="rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[var(--wf-ink-muted)]">
-                        -5：{weakenTea.berryCost}果/₽{weakenTea.moneyCost}
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[var(--wf-ink-muted)]">
+                        <span>-5：{weakenTea.berryCost}</span>
+                        <BerryFlatIcon className="h-2.5 w-2.5" />
+                        <span>/₽{weakenTea.moneyCost}</span>
                       </span>
                     </>
                   )}
@@ -1251,13 +1259,18 @@ export function PartnerCultivationSheet({
                     >
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-[11.5px] font-black">
-                          {mv ? mv.nameZh : `槽${idx + 1} 空`}
+                          {mv ? mv.nameZh : `#${idx + 1} 空位`}
                         </div>
                         {mv && (
-                          <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                            {getCategoryZh(mv.category)}
-                            {mv.power > 0 ? ` · 威${mv.power}` : ''}
-                            {` · PP${mv.pp}`}
+                          <div className="mt-0.5 flex items-center gap-1 truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                            <SkyCategoryBadge category={mv.category} size="xs" />
+                            {mv.power > 0 && (
+                              <span className="font-pixel-num inline-flex items-center gap-0.5 text-[var(--wf-ink)]" title={`威力 ${mv.power}`}>
+                                <Zap className="h-2.5 w-2.5 text-[#f59e0b]" aria-label="威力" />
+                                {mv.power}
+                              </span>
+                            )}
+                            <span className="font-pixel-num">PP{mv.pp}</span>
                             {ppUps > 0 && (
                               <span className="ml-1 text-[#d97706]">
                                 {ppUps >= 3 ? 'MAX' : `+${ppUps}`}

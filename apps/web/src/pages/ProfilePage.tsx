@@ -48,6 +48,7 @@ import {
   Trophy,
   Upload,
 } from 'lucide-react';
+import { SelfPlayerIcon } from '../components/BattleIcons';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { TrainerAvatar } from '../components/TrainerAvatar';
 import { NoticeBar, WfEmptyState, WfModal, WfSegment } from '../components/WfUi';
@@ -1690,8 +1691,12 @@ export function ProfilePage({
                                 </span>
                               ))}
                               {isSelf && (
-                                <span className="rounded bg-[color:var(--skin-accent)]/20 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)]">
-                                  我
+                                <span
+                                  title="本人"
+                                  aria-label="本人"
+                                  className="wf-keep-white inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[color:var(--skin-accent)] text-white"
+                                >
+                                  <SelfPlayerIcon className="h-2.5 w-2.5" />
                                 </span>
                               )}
                             </div>
@@ -1780,8 +1785,12 @@ export function ProfilePage({
                                 </span>
                               ))}
                               {isSelf && (
-                                <span className="rounded bg-[color:var(--skin-accent)]/20 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)]">
-                                  我
+                                <span
+                                  title="本人"
+                                  aria-label="本人"
+                                  className="wf-keep-white inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[color:var(--skin-accent)] text-white"
+                                >
+                                  <SelfPlayerIcon className="h-2.5 w-2.5" />
                                 </span>
                               )}
                             </div>
@@ -1888,8 +1897,12 @@ export function ProfilePage({
                                 </span>
                               )}
                               {isSelf && (
-                                <span className="rounded bg-[color:var(--skin-accent)]/20 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)]">
-                                  我
+                                <span
+                                  title="本人"
+                                  aria-label="本人"
+                                  className="wf-keep-white inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[color:var(--skin-accent)] text-white"
+                                >
+                                  <SelfPlayerIcon className="h-2.5 w-2.5" />
                                 </span>
                               )}
                             </div>

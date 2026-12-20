@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Lock, Settings } from 'lucide-react';
+import { PokeballStatusIcon } from '../components/BattleIcons';
 import { WfNavIcon } from '../components/WfUi';
 
 export type NavTab = 'town' | 'adventure' | 'safari' | 'pc' | 'pokedex' | 'achievements' | 'profile';
@@ -166,7 +167,7 @@ export function MobileViewportShell({
                       </span>
                     </div>
                     <div className="wf-pill border-[var(--wf-mint)]/55 px-2 py-0.5 leading-none" title="本局精灵球总数">
-                      <span className="text-[10px] font-black text-[var(--wf-mint-dark)]">球</span>
+                      <PokeballStatusIcon alive className="h-3 w-3" />
                       <span className="font-pixel-num font-black text-[var(--wf-mint-dark)]">
                         ×{ballCount}
                       </span>

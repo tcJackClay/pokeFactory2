@@ -18,6 +18,7 @@ import {
 } from '@rogue/core';
 import type { BakeryTreatId, PlayerProfile, StatBlock } from '@rogue/shared';
 import { Coins } from 'lucide-react';
+import { BerryFlatIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { MonPickerStrip } from './MonPickerStrip';
 import type { CultivationTab } from './PartnerCultivationSheet';
@@ -267,9 +268,11 @@ export function TownBakeryPanel({
             type="button"
             disabled={busy || profile.money < TOWN_EMERGENCY_BERRY_PRICE * 3}
             onClick={handleBuyEmergencyBerries}
-            className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
+            className="wf-btn wf-btn-gold h-6 gap-0.5 !rounded-md px-2 text-[10px]"
           >
-            +3果 ₽{TOWN_EMERGENCY_BERRY_PRICE * 3}
+            <span>+3</span>
+            <BerryFlatIcon className="h-3 w-3" />
+            <span>₽{TOWN_EMERGENCY_BERRY_PRICE * 3}</span>
           </button>
         </div>
       </div>
@@ -300,8 +303,24 @@ export function TownBakeryPanel({
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
             <span className="font-black text-[var(--wf-ink)]">树果烘焙坊（改个体 IV）</span>
-            <span className="font-pixel-num text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
-              +1:{cupcake.berryCost}果/₽{cupcake.moneyCost} · +5:{pie.berryCost}果/₽{pie.moneyCost} · -5:{weakenTea.berryCost}果/₽{weakenTea.moneyCost}
+            <span className="font-pixel-num inline-flex flex-wrap items-center gap-1 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+              <span className="inline-flex items-center gap-0.5">
+                +1:{cupcake.berryCost}
+                <BerryFlatIcon className="h-2.5 w-2.5" />
+                /₽{cupcake.moneyCost}
+              </span>
+              <span>·</span>
+              <span className="inline-flex items-center gap-0.5">
+                +5:{pie.berryCost}
+                <BerryFlatIcon className="h-2.5 w-2.5" />
+                /₽{pie.moneyCost}
+              </span>
+              <span>·</span>
+              <span className="inline-flex items-center gap-0.5">
+                -5:{weakenTea.berryCost}
+                <BerryFlatIcon className="h-2.5 w-2.5" />
+                /₽{weakenTea.moneyCost}
+              </span>
             </span>
           </div>
           <div className="divide-y divide-[var(--wf-border-card)]">

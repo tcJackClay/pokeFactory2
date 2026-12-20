@@ -1930,22 +1930,22 @@ function AdventureScreen({
         {
           id: 'held_item',
           title: `携带物 · ${itemPrizeNameZh}`,
-          winText: `胜：${itemPrizeNameZh} ×1 + ₽${itemWinBonus}`,
-          loseText: `负：没收 ${itemLoseCount} 件常规补给（不足扣 25% 现金）`,
+          winText: `${itemPrizeNameZh} ×1 + ₽${itemWinBonus}`,
+          loseText: `没收 ${itemLoseCount} 件常规补给（不足扣 25% 现金）`,
           itemKey: itemPrizeId,
         },
         {
           id: 'money',
           title: '高额赏金',
-          winText: `胜：+₽${moneyWin.toLocaleString()}`,
-          loseText: `负：扣除 ${moneyLosePct}% 局内现金`,
+          winText: `+₽${moneyWin.toLocaleString()}`,
+          loseText: `扣除 ${moneyLosePct}% 局内现金`,
           itemKey: 'amulet-coin',
         },
         {
           id: 'iv_boost',
           title: '个体特训',
-          winText: `胜：自选队友全 6 项个体 +${ivWinDelta} + ₽400`,
-          loseText: `负：所选队友全 6 项个体 -${ivLoseDelta}`,
+          winText: `自选队友全 6 项个体 +${ivWinDelta} + ₽400`,
+          loseText: `所选队友全 6 项个体 -${ivLoseDelta}`,
           itemKey: 'bottle-cap',
         },
       ];
@@ -2032,8 +2032,14 @@ function AdventureScreen({
                     <ItemSprite itemKey={w.itemKey} alt={w.title} className="h-8 w-8 shrink-0" />
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-black text-[var(--wf-ink)]">{w.title}</div>
-                      <div className="font-pixel-num text-[11px] font-black text-[color:var(--skin-accent-ink)]">{w.winText}</div>
-                      <div className="font-pixel-num text-[10px] font-bold text-[#e11d48]">{w.loseText}</div>
+                      <div className="font-pixel-num flex items-center gap-1 text-[11px] font-black text-[color:var(--skin-accent-ink)]">
+                        <Trophy className="h-3 w-3 shrink-0" aria-label="胜利奖励" />
+                        <span>{w.winText}</span>
+                      </div>
+                      <div className="font-pixel-num flex items-center gap-1 text-[10px] font-bold text-[#e11d48]">
+                        <AlertTriangle className="h-3 w-3 shrink-0" aria-label="失败代价" />
+                        <span>{w.loseText}</span>
+                      </div>
                     </div>
                   </button>
                 );
@@ -2496,7 +2502,12 @@ function AdventureScreen({
                   <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} variant="gen5" className="h-5 w-5" />
                   <span>{getSpeciesZh(m.speciesId, m.name)}</span>
                   <span className="opacity-80">·{getNatureZh(m.nature)}</span>
-                  {m.teraType && <span className="opacity-80">·太{getTypeZh(m.teraType)}</span>}
+                  {m.teraType && (
+                    <span className="inline-flex items-center gap-0.5 opacity-90" title={`太晶·${getTypeZh(m.teraType)}`}>
+                      <GimmickIcon kind="tera" teraType={m.teraType} className="h-3 w-3" />
+                      <span>{getTypeZh(m.teraType)}</span>
+                    </span>
+                  )}
                 </button>
               ))}
             </div>

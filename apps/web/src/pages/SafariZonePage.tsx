@@ -1531,11 +1531,11 @@ export function SafariZonePage({
                           {(
                             [
                               ['HP', m.ivs.hp],
-                              ['攻', m.ivs.atk],
-                              ['防', m.ivs.def],
+                              ['攻击', m.ivs.atk],
+                              ['防御', m.ivs.def],
                               ['特攻', m.ivs.spa],
                               ['特防', m.ivs.spd],
-                              ['速', m.ivs.spe],
+                              ['速度', m.ivs.spe],
                             ] as const
                           ).map(([label, val]) => {
                             const isMax = val >= 31;

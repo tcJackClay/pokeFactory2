@@ -20,7 +20,8 @@ import {
   UNIQUE_RARITY_STYLE_MAP,
 } from '@rogue/core';
 import type { DynamicUniqueOffer, PlayerProfile, StatBlock, UniqueMonRarity } from '@rogue/shared';
-import { BookOpen, CheckCircle2, Egg, Gift, Lock, Radio, RefreshCw, ShoppingBag, Sparkles, Unlock } from 'lucide-react';
+import { BookOpen, CheckCircle2, Clock, Egg, Gift, Lock, Radio, RefreshCw, ShoppingBag, Sparkles, Unlock } from 'lucide-react';
+import { PokeballStatusIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { MonPickerStrip } from './MonPickerStrip';
 import { MoveOptionRow } from './MoveOptionRow';
@@ -268,7 +269,7 @@ export function TownMoveDojoPanel({
                   : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
               }`}
             >
-              槽{idx + 1}：{mvId ? getMoveZh(mvId, mvId) : '空位'}
+              #{idx + 1} {mvId ? getMoveZh(mvId, mvId) : '空位'}
             </button>
           );
         })}
@@ -967,7 +968,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
               <Sparkles className="h-3.5 w-3.5 text-[color:var(--skin-accent-strong)]" />
               成长同步（免费 +2 IV）
             </span>
-            <span className="font-pixel-num font-black text-[color:var(--skin-accent-ink)]">余 {charges}/5 次</span>
+            <span className="font-pixel-num font-black text-[color:var(--skin-accent-ink)]">{charges}/5 次</span>
           </div>
           {pcMons.length > 0 && activeMon ? (
             <>
@@ -1044,7 +1045,14 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
                   pendingEgg.gymsRemaining <= 0 ? 'wf-btn-emerald' : 'wf-btn-slate'
                 }`}
               >
-                {pendingEgg.gymsRemaining <= 0 ? '孵化领取' : `剩 ${pendingEgg.gymsRemaining} 馆`}
+                {pendingEgg.gymsRemaining <= 0 ? (
+                  '孵化领取'
+                ) : (
+                  <span className="inline-flex items-center gap-0.5">
+                    <Clock className="h-3 w-3 shrink-0" aria-label="剩余" />
+                    <span>{pendingEgg.gymsRemaining} 馆</span>
+                  </span>
+                )}
               </button>
             </div>
           ) : (
@@ -1408,13 +1416,15 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                               <span className="truncate font-black text-[var(--wf-ink)]">{sig.nameZh}</span>
                               <div className="flex shrink-0 items-center gap-1">
                                 <span
-                                  className={`rounded px-1.5 py-0.5 text-[9px] font-black ${
+                                  className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[9px] font-black ${
                                     hasNorm
                                       ? 'bg-teal-500/20 text-teal-700 dark:text-teal-300'
                                       : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                                   }`}
+                                  title={hasNorm ? '普色已收录' : '普色未收录'}
                                 >
-                                  普{hasNorm ? '✓' : '·'}
+                                  <PokeballStatusIcon alive={hasNorm} className="h-2.5 w-2.5" />
+                                  <span>{hasNorm ? '✓' : '·'}</span>
                                 </span>
                                 <span
                                   className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[9px] font-black ${
@@ -1538,7 +1548,16 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                         <span>·</span>
                         <span>{offer.rarity === 'EXOTIC' ? '4V' : '3V'}</span>
                         <span>·</span>
-                        <span>{offer.locked ? '已锁定' : `剩${offer.runsRemaining}局`}</span>
+                        <span className="inline-flex items-center gap-0.5">
+                          {offer.locked ? (
+                            '已锁定'
+                          ) : (
+                            <>
+                              <Clock className="h-2.5 w-2.5 shrink-0" aria-label="剩余" />
+                              <span>{offer.runsRemaining}局</span>
+                            </>
+                          )}
+                        </span>
                       </div>
                     </div>
                   </div>

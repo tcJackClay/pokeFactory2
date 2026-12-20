@@ -43,7 +43,7 @@ import {
   Palette,
   Sun,
 } from 'lucide-react';
-import { GimmickIcon } from '../components/BattleIcons';
+import { BerryFlatIcon, GimmickIcon, PokeballStatusIcon, SafariGrassIcon, StorageCrateIcon } from '../components/BattleIcons';
 import type { CultivationTab } from '../components/PartnerCultivationSheet';
 import { ItemSprite } from '../components/ItemSprite';
 import { PokemonSprite } from '../components/PokemonSprite';
@@ -304,12 +304,37 @@ export function TownPage({
                 (builtSet.has('town_daycare_exp') && (profile?.daycareGrowthCharges ?? 0) > 0))));
 
         const berrySummary =
-          pendingBerryHarvest > 0
-            ? `可收 ${pendingBerryHarvest} 果 (${pendingBerryRounds}/${BERRY_MAX_PENDING_ROUNDS}轮)`
-            : `${berryYieldPerRound}果/轮 · 仓 ${hubBerries}`;
+          pendingBerryHarvest > 0 ? (
+            <span className="inline-flex items-center gap-0.5">
+              <span>可收 {pendingBerryHarvest}</span>
+              <BerryFlatIcon className="h-3 w-3" />
+              <span>· {pendingBerryRounds}/{BERRY_MAX_PENDING_ROUNDS}轮</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-0.5">
+                <span>{berryYieldPerRound}</span>
+                <BerryFlatIcon className="h-3 w-3" />
+                <span>/轮</span>
+              </span>
+              <span>·</span>
+              <span className="inline-flex items-center gap-0.5" title={`树果仓 ${hubBerries}`}>
+                <StorageCrateIcon className="h-3 w-3" />
+                <span>{hubBerries}</span>
+              </span>
+            </span>
+          );
         const martDiscount = hubShopDiscount <= 0.9 ? '9折' : '95折';
 
-        const summaryLine =
+        const safariTags = [
+          builtSet.has('hub_safari_expand') ? '8槽' : '',
+          builtSet.has('hub_safari_radar') ? '雷达' : '',
+          builtSet.has('hub_safari_legends') ? '传说' : '',
+        ]
+          .filter(Boolean)
+          .join(' · ');
+
+        const summaryLine: import('react').ReactNode =
           dist.id === 'town_square'
             ? [
                 hardDiffUnlocked ? '双打·残酷·种子' : '基础难度',
@@ -330,15 +355,19 @@ export function TownPage({
                   .filter(Boolean)
                   .join(' · ')
               : dist.id === 'safari_zone'
-                ? [
-                    `池 ${safariWildCount}`,
-                    `球 ${safariBalls}`,
-                    builtSet.has('hub_safari_expand') ? '8槽' : '',
-                    builtSet.has('hub_safari_radar') ? '雷达' : '',
-                    builtSet.has('hub_safari_legends') ? '传说' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')
+                ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-flex items-center gap-0.5" title={`原野池 ${safariWildCount}`}>
+                      <SafariGrassIcon className="h-3 w-3" />
+                      <span>{safariWildCount}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-0.5" title={`原野球 ${safariBalls}`}>
+                      <PokeballStatusIcon alive className="h-3 w-3" />
+                      <span>{safariBalls}</span>
+                    </span>
+                    {safariTags && <span>· {safariTags}</span>}
+                  </span>
+                )
                 : dist.id === 'challenge_frontier'
                   ? `台座 ${unlockedGimmicks.length}/4`
                   : dist.id === 'daycare'
@@ -349,14 +378,19 @@ export function TownPage({
                         builtSet.has('hub_daycare_phone') ? '无线电话' : '',
                         builtSet.has('hub_daycare_breeder')
                           ? profile?.pendingBreederEgg
-                            ? `孵蛋剩${profile.pendingBreederEgg.gymsRemaining}馆`
+                            ? `孵蛋 ${profile.pendingBreederEgg.gymsRemaining}馆`
                             : '寻蛋师'
                           : '',
                       ]
                         .filter(Boolean)
                         .join(' · ') || '已建成'
                     : dist.id === 'berry_field'
-                      ? `${flaskUnlocked ? `水壶 ${maxFlaskCharges}/3次` : '待研水壶'} · ${berrySummary}`
+                      ? (
+                        <span className="inline-flex items-center gap-1">
+                          <span>{flaskUnlocked ? `水壶 ${maxFlaskCharges}/3次` : '待研水壶'} ·</span>
+                          {berrySummary}
+                        </span>
+                      )
                       : dist.id === 'market'
                         ? [
                             effectiveBagWipe ? `启动 ₽${startMoneyPreview}(裸包)` : `启动 ₽${startMoneyPreview}`,

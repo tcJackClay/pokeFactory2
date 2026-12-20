@@ -24,7 +24,7 @@ import { BagItemButton } from './BagItemButton';
 import { progressUi } from '../data/uiStrings';
 import { useBattleEntry } from './BattleEntry';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
-import { BattleActionIcon } from './BattleIcons';
+import { BattleActionIcon, MedicineFlatIcon, PokeballStatusIcon } from './BattleIcons';
 import { PartyMonCard } from './PartyMonCard';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
@@ -1244,8 +1244,15 @@ export function RouteExploreView({
                 onClick={onOpenPrep}
                 className="wf-btn wf-btn-slate h-9 w-full justify-between px-3 text-xs disabled:opacity-50"
               >
-                <span className="font-pixel-num text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                  球 {totalBalls} · 药 {totalHeals}
+                <span className="font-pixel-num inline-flex items-center gap-2 text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                  <span className="inline-flex items-center gap-1" title={`精灵球 ${totalBalls}`}>
+                    <PokeballStatusIcon alive className="h-3 w-3" />
+                    <span>{totalBalls}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1" title={`回复药 ${totalHeals}`}>
+                    <MedicineFlatIcon className="h-3 w-3" />
+                    <span>{totalHeals}</span>
+                  </span>
                 </span>
                 <span className="font-black text-[color:var(--skin-accent-strong)]">整备 →</span>
               </button>

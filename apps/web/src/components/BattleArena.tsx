@@ -33,7 +33,7 @@ import type {
   RoomType,
   RunBag,
 } from '@rogue/shared';
-import { AlertTriangle, SkipForward, Sparkles, Undo2, Volume2, VolumeX } from 'lucide-react';
+import { AlertTriangle, Clock, Crosshair, Minus, SkipForward, Sparkles, Undo2, Volume2, VolumeX, Zap } from 'lucide-react';
 import { BagItemButton } from './BagItemButton';
 import { battleEntryUi, progressUi } from '../data/uiStrings';
 import { allFainted } from '../utils/battleEntry';
@@ -2283,7 +2283,15 @@ export function BattleArena({
             (m.volatiles?.length ?? 0) > 0
         );
         const formatTimed = (e: { label: string; remainingTurns?: number; layers?: number }) => {
-          if (e.remainingTurns) return `${e.label} 剩${e.remainingTurns}`;
+          if (e.remainingTurns) {
+            return (
+              <span className="inline-flex items-center gap-0.5">
+                <span>{e.label}</span>
+                <Clock className="h-2.5 w-2.5 shrink-0 opacity-80" aria-label="剩余回合" />
+                <span className="font-pixel-num">{e.remainingTurns}</span>
+              </span>
+            );
+          }
           if (e.layers) return `${e.label} ×${e.layers}`;
           return e.label;
         };
@@ -2399,18 +2407,42 @@ export function BattleArena({
               >
                 <div className="flex items-center justify-between gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5">
                   <span className="font-bold text-[var(--wf-ink-muted)]">天气</span>
-                  <span className={snapshot.weather ? 'font-black text-[#d97706]' : 'text-[var(--wf-ink-muted)]'}>
-                    {snapshot.weather
-                      ? `${getWeatherZh(snapshot.weather)} · ${snapshot.weatherTurns ? `剩${snapshot.weatherTurns}` : '永久'}`
-                      : '无'}
+                  <span className={snapshot.weather ? 'inline-flex items-center gap-1 font-black text-[#d97706]' : 'inline-flex items-center text-[var(--wf-ink-muted)]'}>
+                    {snapshot.weather ? (
+                      <>
+                        <span>{getWeatherZh(snapshot.weather)}</span>
+                        {snapshot.weatherTurns ? (
+                          <span className="font-pixel-num inline-flex items-center gap-0.5">
+                            <Clock className="h-2.5 w-2.5 shrink-0" aria-label="剩余回合" />
+                            {snapshot.weatherTurns}
+                          </span>
+                        ) : (
+                          <span>· 永久</span>
+                        )}
+                      </>
+                    ) : (
+                      <Minus className="h-3.5 w-3.5" aria-label="无" />
+                    )}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5">
                   <span className="font-bold text-[var(--wf-ink-muted)]">场地</span>
-                  <span className={snapshot.terrain ? 'font-black text-[#0f9d8e]' : 'text-[var(--wf-ink-muted)]'}>
-                    {snapshot.terrain
-                      ? `${getTerrainZh(snapshot.terrain)} · ${snapshot.terrainTurns ? `剩${snapshot.terrainTurns}` : '永久'}`
-                      : '常规'}
+                  <span className={snapshot.terrain ? 'inline-flex items-center gap-1 font-black text-[#0f9d8e]' : 'text-[var(--wf-ink-muted)]'}>
+                    {snapshot.terrain ? (
+                      <>
+                        <span>{getTerrainZh(snapshot.terrain)}</span>
+                        {snapshot.terrainTurns ? (
+                          <span className="font-pixel-num inline-flex items-center gap-0.5">
+                            <Clock className="h-2.5 w-2.5 shrink-0" aria-label="剩余回合" />
+                            {snapshot.terrainTurns}
+                          </span>
+                        ) : (
+                          <span>· 永久</span>
+                        )}
+                      </>
+                    ) : (
+                      '常规'
+                    )}
                   </span>
                 </div>
                 {(() => {
@@ -2459,7 +2491,7 @@ export function BattleArena({
                       ))}
                     </div>
                   ) : (
-                    <span className="text-[var(--wf-ink-muted)]">无</span>
+                    <Minus className="h-3.5 w-3.5 text-[var(--wf-ink-muted)]" aria-label="无" />
                   )}
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5">
@@ -2476,7 +2508,7 @@ export function BattleArena({
                       ))}
                     </div>
                   ) : (
-                    <span className="text-[var(--wf-ink-muted)]">无</span>
+                    <Minus className="h-3.5 w-3.5 text-[var(--wf-ink-muted)]" aria-label="无" />
                   )}
                 </div>
               </div>
@@ -3330,8 +3362,10 @@ export function BattleArena({
                                         : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)] hover:opacity-90'
                                     }`}
                                   >
-                                    <span className="truncate">
-                                      敌{fSlot} {getSpeciesZh(foe.speciesId, foe.name)}
+                                    <span className="inline-flex min-w-0 items-center gap-0.5 truncate">
+                                      <Crosshair className="h-2.5 w-2.5 shrink-0 opacity-85" aria-label="敌方" />
+                                      <span className="font-pixel-num">{fSlot}</span>
+                                      <span className="truncate">{getSpeciesZh(foe.speciesId, foe.name)}</span>
                                     </span>
                                     <EffectivenessIcon eff={foeEff} className="h-3 w-3 shrink-0" />
                                   </button>
@@ -3392,11 +3426,19 @@ export function BattleArena({
                         <div className="flex flex-wrap items-center gap-1.5">
                           <TypeBadge type={activeSelectedMove.type} size="xs" />
                           <SkyCategoryBadge category={activeSelectedMove.category} />
-                          <span className="font-pixel-num text-[11px] font-black text-[var(--wf-ink)]">
-                            威 {activeSelectedMove.basePower > 0 ? activeSelectedMove.basePower : '—'}
+                          <span
+                            className="font-pixel-num inline-flex items-center gap-0.5 text-[11px] font-black text-[var(--wf-ink)]"
+                            title={activeSelectedMove.basePower > 0 ? `威力 ${activeSelectedMove.basePower}` : '无威力'}
+                          >
+                            <Zap className="h-3 w-3 shrink-0 text-[#f59e0b]" aria-label="威力" />
+                            <span>{activeSelectedMove.basePower > 0 ? activeSelectedMove.basePower : '—'}</span>
                           </span>
-                          <span className="font-pixel-num text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                            命 {activeSelectedMove.accuracy === true ? '必中' : `${activeSelectedMove.accuracy}%`}
+                          <span
+                            className="font-pixel-num inline-flex items-center gap-0.5 text-[11px] font-bold text-[var(--wf-ink-muted)]"
+                            title={activeSelectedMove.accuracy === true ? '必中' : `命中 ${activeSelectedMove.accuracy}%`}
+                          >
+                            <Crosshair className="h-3 w-3 shrink-0 text-[#0ea5e9]" aria-label="命中" />
+                            <span>{activeSelectedMove.accuracy === true ? '必中' : `${activeSelectedMove.accuracy}%`}</span>
                           </span>
                           {activeSelectedMove.isStab && (
                             <span className="rounded bg-emerald-500/15 px-1.5 py-[1px] text-[9.5px] font-black text-[#0f9d8e]">

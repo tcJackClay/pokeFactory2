@@ -28,24 +28,28 @@ import {
 } from '@rogue/core';
 import type { BagHealItemId, PlayerProfile, RunState, StatBlock } from '@rogue/shared';
 import {
+  ArrowLeftRight,
   ArrowUp,
   Bell,
   BellOff,
+  Crosshair,
   Droplets,
   Infinity as InfinityIcon,
   Sparkles,
+  Star,
   Trash2,
   TrendingUp,
   X,
+  Zap,
 } from 'lucide-react';
-import { GimmickIcon, ItemUsageIcon } from './BattleIcons';
+import { FlatCrownIcon, GimmickIcon, ItemUsageIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { ReleaseButton } from './ReleaseButton';
 import { ReleaseMember } from './ReleaseMembers';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { UniqueBadge } from './UniqueBadge';
-import { TypeBadge } from './TypeBadge';
+import { SkyCategoryBadge, TypeBadge } from './TypeBadge';
 import { NoticeBar, WfEmptyState, WfModal, WfSearchInput, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
@@ -769,13 +773,21 @@ export function PartyPrepDrawer({
                 <div className="min-w-0 text-left">
                   <div className="flex items-center gap-0.5 text-[10.5px] font-black leading-tight">
                     {idx === 0 && (
-                      <span className="wf-keep-white rounded bg-[color:var(--skin-accent)] px-1 text-[8px] text-white">
-                        首
+                      <span
+                        title="首发"
+                        aria-label="首发"
+                        className="wf-keep-white inline-flex items-center justify-center rounded bg-[color:var(--skin-accent)] p-0.5 text-white"
+                      >
+                        <FlatCrownIcon className="h-2.5 w-2.5" />
                       </span>
                     )}
                     {isDoubles && idx === 1 && (
-                      <span className="wf-keep-white rounded bg-[#0284c7] px-1 text-[8px] text-white">
-                        副
+                      <span
+                        title="副手"
+                        aria-label="副手"
+                        className="wf-keep-white inline-flex items-center justify-center rounded bg-[#0284c7] p-0.5 text-white"
+                      >
+                        <Star className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
                       </span>
                     )}
                     <span className="max-w-[56px] truncate">{getSpeciesZh(m.speciesId, m.name)}</span>
@@ -971,7 +983,6 @@ export function PartyPrepDrawer({
               <div className={organizingMoves ? 'flex flex-col gap-1.5' : 'grid grid-cols-2 gap-1.5'}>
                 {selectedMon.moves.map((mv, idx) => {
                   const isSel = !organizingMoves && selectedSlotIdx === idx;
-                  const catShort = mv.category === 'Physical' ? '物' : mv.category === 'Special' ? '特' : '变';
                   return (
                     <div
                       key={mv.id + idx}
@@ -990,8 +1001,16 @@ export function PartyPrepDrawer({
                         <div className="truncate text-[11.5px] font-black">
                           {getMoveZh(mv.id, mv.name)}
                         </div>
-                        <div className="font-pixel-num truncate whitespace-nowrap text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                          {getTypeZh(mv.type)}·{catShort}{mv.basePower > 0 ? mv.basePower : ''}·{mv.pp}/{mv.maxPp}
+                        <div className="font-pixel-num mt-0.5 flex items-center gap-1 whitespace-nowrap text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                          <TypeBadge type={mv.type} size="xs" iconOnly />
+                          <SkyCategoryBadge category={mv.category} size="xs" />
+                          {mv.basePower > 0 && (
+                            <span className="inline-flex items-center gap-0.5 text-[var(--wf-ink)]" title={`威力 ${mv.basePower}`}>
+                              <Zap className="h-2.5 w-2.5 text-[#f59e0b]" aria-label="威力" />
+                              {mv.basePower}
+                            </span>
+                          )}
+                          <span>{mv.pp}/{mv.maxPp}</span>
                         </div>
                       </div>
                       {organizingMoves && (
@@ -1064,31 +1083,42 @@ export function PartyPrepDrawer({
                   ? unifiedMoves.find((m) => m.key === selectedLearnKey) ?? null
                   : null;
                 if (selectedLearnMove) {
-                  const catLabel =
-                    selectedLearnMove.category === 'Physical'
-                      ? '物理'
-                      : selectedLearnMove.category === 'Special'
-                        ? '特殊'
-                        : '变化';
-                  const accLabel =
-                    selectedLearnMove.accuracy === true
-                      ? '必中'
-                      : `命${selectedLearnMove.accuracy}%`;
-                  const replaceTargetLabel =
-                    selectedMon.moves.length < 4
-                      ? '填入空槽'
-                      : activeSlotMove
-                        ? `替「${getMoveZh(activeSlotMove.id, activeSlotMove.name)}」`
-                        : '学习';
+                  const replaceTargetNode =
+                    selectedMon.moves.length < 4 ? (
+                      '填入空槽'
+                    ) : activeSlotMove ? (
+                      <span className="inline-flex items-center gap-1">
+                        <ArrowLeftRight className="h-3 w-3 shrink-0" aria-label="替换" />
+                        <span>{getMoveZh(activeSlotMove.id, activeSlotMove.name)}</span>
+                      </span>
+                    ) : (
+                      '学习'
+                    );
                   return (
                     <div className="flex items-center justify-between gap-2 rounded-xl border border-[color:var(--skin-accent)]/50 bg-[color:var(--skin-accent)]/8 px-2.5 py-1.5">
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 text-[11px] font-black text-[var(--wf-ink)]">
+                        <div className="flex flex-wrap items-center gap-1 text-[11px] font-black text-[var(--wf-ink)]">
                           <TypeBadge type={selectedLearnMove.type} size="xs" iconOnly />
                           <span className="truncate">{selectedLearnMove.nameZh}</span>
+                          <SkyCategoryBadge category={selectedLearnMove.category} size="xs" />
+                          {selectedLearnMove.power > 0 && (
+                            <span
+                              className="font-pixel-num inline-flex shrink-0 items-center gap-0.5 text-[10px] font-bold text-[var(--wf-ink)]"
+                              title={`威力 ${selectedLearnMove.power}`}
+                            >
+                              <Zap className="h-2.5 w-2.5 text-[#f59e0b]" aria-label="威力" />
+                              {selectedLearnMove.power}
+                            </span>
+                          )}
+                          <span
+                            className="font-pixel-num inline-flex shrink-0 items-center gap-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]"
+                            title={selectedLearnMove.accuracy === true ? '必中' : `命中 ${selectedLearnMove.accuracy}%`}
+                          >
+                            <Crosshair className="h-2.5 w-2.5 text-[#0ea5e9]" aria-label="命中" />
+                            {selectedLearnMove.accuracy === true ? '必中' : `${selectedLearnMove.accuracy}%`}
+                          </span>
                           <span className="font-pixel-num shrink-0 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                            {catLabel}
-                            {selectedLearnMove.power > 0 ? `·威${selectedLearnMove.power}` : ''}·{accLabel}·PP {selectedLearnMove.pp}
+                            PP {selectedLearnMove.pp}
                           </span>
                         </div>
                         {selectedLearnMove.shortDesc && (
@@ -1113,7 +1143,7 @@ export function PartyPrepDrawer({
                                   : 'wf-btn-gold'
                         }`}
                       >
-                        {!selectedLearnMove.compatible ? '不可学' : replaceTargetLabel}
+                        {!selectedLearnMove.compatible ? '不可学' : replaceTargetNode}
                       </button>
                     </div>
                   );
@@ -1181,8 +1211,6 @@ export function PartyPrepDrawer({
                 <div className="grid grid-cols-2 gap-1.5">
                   {unifiedMoves.map((mv) => {
                     const isPicked = selectedLearnKey === mv.key;
-                    const catShort =
-                      mv.category === 'Physical' ? '物' : mv.category === 'Special' ? '特' : '变';
                     return (
                       <button
                         key={mv.key}
@@ -1232,10 +1260,14 @@ export function PartyPrepDrawer({
                         <div className="mt-0.5 flex w-full items-center justify-between gap-1 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
                           <span className="inline-flex min-w-0 items-center gap-1 truncate">
                             <TypeBadge type={mv.type} size="xs" iconOnly />
-                            <span className="font-pixel-num truncate">
-                              {catShort}
-                              {mv.power > 0 ? mv.power : ''} · PP {mv.pp}
-                            </span>
+                            <SkyCategoryBadge category={mv.category} size="xs" />
+                            {mv.power > 0 && (
+                              <span className="font-pixel-num inline-flex items-center gap-0.5 text-[var(--wf-ink)]">
+                                <Zap className="h-2.5 w-2.5 text-[#f59e0b]" aria-label="威力" />
+                                {mv.power}
+                              </span>
+                            )}
+                            <span className="font-pixel-num truncate">PP {mv.pp}</span>
                           </span>
                           {!mv.compatible && (
                             <span className="shrink-0 text-[8.5px] font-black text-rose-500">不可学</span>

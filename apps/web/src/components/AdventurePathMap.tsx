@@ -9,13 +9,15 @@ import {
   ChevronRight,
   Droplets,
   Lock,
+  Plus,
   Shield,
   Skull,
   Sparkles,
+  Star,
   Trophy,
   X,
 } from 'lucide-react';
-import { GimmickIcon } from './BattleIcons';
+import { CharmFlatIcon, CurseFlatIcon, FlatCrownIcon, GimmickIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { getMapBiome, MapBiomeDecor } from './mapBiomes';
 import { MapRoomIcon } from './MapRoomIcons';
@@ -463,8 +465,19 @@ export function AdventurePathMap({
               </span>
             )}
             {(run.activeCharms?.length > 0 || run.activeCurses?.length > 0) && (
-              <span className="shrink-0 rounded-full border border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9.5px] font-black text-[var(--wf-ink-muted)]">
-                护{run.activeCharms?.length ?? 0}·诅{run.activeCurses?.length ?? 0}
+              <span
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9.5px] font-black text-[var(--wf-ink-muted)]"
+                title={`护符 ${run.activeCharms?.length ?? 0} · 诅咒 ${run.activeCurses?.length ?? 0}`}
+                aria-label={`护符 ${run.activeCharms?.length ?? 0} · 诅咒 ${run.activeCurses?.length ?? 0}`}
+              >
+                <span className="inline-flex items-center gap-0.5 text-[#10b981]">
+                  <CharmFlatIcon className="h-3 w-3" />
+                  <span className="font-pixel-num">{run.activeCharms?.length ?? 0}</span>
+                </span>
+                <span className="inline-flex items-center gap-0.5 text-[#e11d48]">
+                  <CurseFlatIcon className="h-3 w-3" />
+                  <span className="font-pixel-num">{run.activeCurses?.length ?? 0}</span>
+                </span>
               </span>
             )}
             {(run.enabledGimmicks?.length ?? 0) > 0 && (
@@ -580,8 +593,8 @@ export function AdventurePathMap({
               })}
             </div>
           </div>
-          <div className="flex w-[16%] items-center gap-1">
-            <span className="shrink-0 text-[9px] font-black text-[#d97706]">冠</span>
+          <div className="flex w-[16%] items-center gap-1" title="冠军战">
+            <FlatCrownIcon className="h-3 w-3 text-[#d97706]" />
             <div className="flex flex-1 items-center gap-0.5">
               {Array.from({ length: 2 }, (_, i) => {
                 const idx = 12 + i;
@@ -648,9 +661,10 @@ export function AdventurePathMap({
                   key={i}
                   type="button"
                   onClick={onOpenPrep}
-                  className="flex h-[54px] items-center justify-center rounded-xl border border-dashed border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)]/50 text-[10px] font-bold text-[var(--wf-ink-muted)]"
+                  aria-label="空队位，打开整备"
+                  className="flex h-[54px] items-center justify-center rounded-xl border border-dashed border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)]/50 text-[var(--wf-ink-muted)]"
                 >
-                  空
+                  <Plus className="h-4 w-4 opacity-55" aria-hidden="true" />
                 </button>
               );
             }
@@ -672,12 +686,20 @@ export function AdventurePathMap({
                 }`}
               >
                 {i === 0 ? (
-                  <span className="wf-keep-white absolute left-0 top-0 rounded-br bg-[color:var(--skin-accent)] px-1 text-[7.5px] font-black leading-tight text-white">
-                    首
+                  <span
+                    title="首发"
+                    aria-label="首发"
+                    className="wf-keep-white absolute left-0 top-0 inline-flex items-center justify-center rounded-br bg-[color:var(--skin-accent)] p-0.5 text-white"
+                  >
+                    <FlatCrownIcon className="h-2.5 w-2.5" />
                   </span>
                 ) : isDoubles && i === 1 ? (
-                  <span className="wf-keep-white absolute left-0 top-0 rounded-br bg-[#0284c7] px-1 text-[7.5px] font-black leading-tight text-white">
-                    副
+                  <span
+                    title="副手"
+                    aria-label="副手"
+                    className="wf-keep-white absolute left-0 top-0 inline-flex items-center justify-center rounded-br bg-[#0284c7] p-0.5 text-white"
+                  >
+                    <Star className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
                   </span>
                 ) : null}
                 {m.shiny && (
