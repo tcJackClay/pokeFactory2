@@ -192,6 +192,51 @@ const PIXEL_LAUREL_R = [
   'kkk....',
 ];
 
+const PIXEL_IMPERIAL_CROWN = [
+  'k..k...kk...k..k',
+  'kGkGk.kWWk.kGkGk',
+  'kGGGGkGGGGkGGGGk',
+  'kGRGGEGWWGEGGRGk',
+  'kGGGGGGGGGGGGGGk',
+  '.kkkkkkkkkkkkkk.',
+];
+
+const PIXEL_MIRROR_SHARD = [
+  '....k....',
+  '...kWk...',
+  '..kWCCk..',
+  '.kWCCkIk.',
+  'kWCCkkIIk',
+  '.kCkIIPk.',
+  '..kIIPk..',
+  '...kPk...',
+  '....k....',
+];
+
+const PIXEL_TOWN_CREST = [
+  '....kk....',
+  '...kGGk...',
+  '..kRRRRk..',
+  '.kRRRRRRk.',
+  'kRkkkkkkRk',
+  '.kWWGGWWk.',
+  '.kWWYYWWk.',
+  '.kWWkkWWk.',
+  '.kkkkkkkk.',
+];
+
+const PIXEL_ELEMENT_STAR = [
+  '....kkk....',
+  '...kRRRk...',
+  '.kk.kRk.kk.',
+  'kGGkWWWkBBk',
+  'kGGWWWWWBBk',
+  '.kkkWWWkkk.',
+  '..kYYkPPk..',
+  '..kYYkPPk..',
+  '...kk.kk...',
+];
+
 /**
  * 40x40 crispEdges 3-tone beveled pixel border + bespoke corner/edge pixel ornaments.
  * ViewBox expands slightly (-2 -4 44 46) so crowns and corner badges overhang cleanly.
@@ -209,7 +254,8 @@ function PixelAvatarFrameSvg({
   const isObsidian = motif === 'obsidian';
   const isPokeball = motif === 'pokeball';
   const isPrismBand = motif === 'rainbow' || motif === 'aurora';
-  const isDuo = motif === 'duo';
+  const isDuo = motif === 'duo' || motif === 'mirror';
+  const isElement = motif === 'element';
 
   const ink = '#141720';
   const main = isMinimal ? '#64748b' : isObsidian ? '#262932' : primary;
@@ -275,6 +321,19 @@ function PixelAvatarFrameSvg({
           <rect x="14" y="36" width="12" height="3" fill="#06b6d4" />
           <rect x="26" y="36" width="11" height="3" fill="#ec4899" />
           <rect x="2" y="38" width="35" height="1" fill="#000000" fillOpacity="0.28" />
+        </>
+      ) : isElement ? (
+        <>
+          {/* Five-element segmented pixel bevel (Fire / Water / Grass / Electric / Psychic) */}
+          <rect x="3" y="1" width="17" height="3" fill="#ef4444" />
+          <rect x="20" y="1" width="18" height="3" fill="#0284c7" />
+          <rect x="3" y="1" width="35" height="1" fill="#ffffff" fillOpacity="0.38" />
+          <rect x="1" y="3" width="3" height="35" fill="#10b981" />
+          <rect x="1" y="3" width="1" height="35" fill="#6ee7b7" />
+          <rect x="36" y="2" width="3" height="35" fill="#f59e0b" />
+          <rect x="38" y="2" width="1" height="35" fill="#b45309" />
+          <rect x="2" y="36" width="36" height="3" fill="#8b5cf6" />
+          <rect x="2" y="38" width="35" height="1" fill="#4c1d95" />
         </>
       ) : isDuo ? (
         <>
@@ -504,6 +563,81 @@ function PixelAvatarFrameSvg({
           <rect x="18" y="36" width="4" height="4" fill={ink} />
           <rect x="19" y="37" width="1" height="2" fill={main} />
           <rect x="20" y="37" width="1" height="2" fill={secondary} />
+        </>
+      )}
+
+      {motif === 'ten_crowns' && (
+        <>
+          <PixelMatrix
+            rows={PIXEL_IMPERIAL_CROWN}
+            ox={12}
+            oy={-3}
+            palette={{ k: ink, G: '#facc15', W: '#fef9c3', R: '#ef4444', E: '#10b981' }}
+          />
+          <PixelMatrix rows={PIXEL_LAUREL_L} ox={-1} oy={34} palette={{ k: ink, G: '#facc15' }} />
+          <PixelMatrix rows={PIXEL_LAUREL_R} ox={34} oy={34} palette={{ k: ink, G: '#facc15' }} />
+          <rect x="0" y="18" width="3" height="4" fill={ink} />
+          <rect x="1" y="19" width="1" height="2" fill="#ef4444" />
+          <rect x="37" y="18" width="3" height="4" fill={ink} />
+          <rect x="38" y="19" width="1" height="2" fill="#10b981" />
+        </>
+      )}
+
+      {motif === 'mirror' && (
+        <>
+          <PixelMatrix
+            rows={PIXEL_MIRROR_SHARD}
+            ox={31}
+            oy={-1}
+            palette={{ k: ink, W: '#ffffff', C: '#38bdf8', I: '#6366f1', P: '#a855f7' }}
+          />
+          <PixelMatrix
+            rows={PIXEL_MIRROR_SHARD}
+            ox={-1}
+            oy={31}
+            palette={{ k: ink, W: '#ffffff', C: '#38bdf8', I: '#6366f1', P: '#a855f7' }}
+          />
+          <rect x="18" y="0" width="4" height="2" fill="#e0f2fe" />
+          <rect x="18" y="38" width="4" height="2" fill="#c7d2fe" />
+        </>
+      )}
+
+      {motif === 'town' && (
+        <>
+          <rect x="2" y="2" width="2" height="2" fill="#fbbf24" />
+          <rect x="36" y="2" width="2" height="2" fill="#fbbf24" />
+          <rect x="2" y="36" width="2" height="2" fill="#fbbf24" />
+          <PixelMatrix
+            rows={PIXEL_TOWN_CREST}
+            ox={30}
+            oy={31}
+            palette={{ k: ink, G: '#10b981', R: '#d97706', W: '#f8fafc', Y: '#facc15' }}
+          />
+        </>
+      )}
+
+      {motif === 'element' && (
+        <>
+          <PixelMatrix
+            rows={PIXEL_ELEMENT_STAR}
+            ox={29}
+            oy={31}
+            palette={{
+              k: ink,
+              R: '#ef4444',
+              B: '#0ea5e9',
+              G: '#10b981',
+              Y: '#facc15',
+              P: '#a855f7',
+              W: '#ffffff',
+            }}
+          />
+          <PixelMatrix
+            rows={PIXEL_SPARKLE}
+            ox={-1}
+            oy={-1}
+            palette={{ k: ink, G: '#facc15', W: '#ffffff' }}
+          />
         </>
       )}
     </svg>

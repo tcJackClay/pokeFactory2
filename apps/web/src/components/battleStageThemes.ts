@@ -1,5 +1,6 @@
 import type { BattleKind, RoomType } from '@rogue/shared';
 import { withBase } from '../utils/basePath';
+import { uiPrefs } from '../utils/uiPrefs';
 
 export type BattleBiomeId =
   | 'meadow'
@@ -423,6 +424,7 @@ export const TYPE_HIT_GLOW: Record<string, string> = {
 };
 
 export function triggerHaptic(pattern: number | number[]): void {
+  if (!uiPrefs.hapticsEnabled) return;
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       navigator.vibrate(pattern);

@@ -1592,7 +1592,7 @@ for (const mode of ['release-mon', 'daycare-phone', 'evolve'] as const) {
     assert(!saved.safariWildPool!.some(m => m.uid === 'm4'));
     assert.equal(entries.size, mode === 'evolve' ? 0 : 1);
     if (mode === 'evolve') {
-      assert.match(client.snapshot().message, /进化结果待核对/);
+      assert.match(client.snapshot().message, /进化状态待同步/);
       const retry = await execute(async () => { writes++; throw new Error('must not send'); });
       assert.equal(retry.status, 503);
     } else {

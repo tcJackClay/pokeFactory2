@@ -8,6 +8,7 @@ import {
 } from '@rogue/battle-adapter';
 import {
   calculateRunScore,
+  calculateTrainerRank,
   calculateVictoryLapRewards,
   getCharacterCardById,
   normalizeVictoryLapDifficulty,
@@ -199,6 +200,7 @@ export function getRunAppearanceSnapshot(run: RunState, profile: PlayerProfile) 
       : Array.isArray(profile.equippedBadgeIds)
         ? profile.equippedBadgeIds.slice(0, 3)
         : [],
+    trainerRank: typeof run.trainerRank === 'number' ? run.trainerRank : calculateTrainerRank(profile).rank,
   };
 }
 
@@ -261,6 +263,7 @@ function buildOpponentMatch(
     equippedTitleId: champ.equippedTitleId ?? null,
     equippedFrameId: champ.equippedFrameId ?? 'classic_mint',
     equippedBadgeIds: Array.isArray(champ.equippedBadgeIds) ? champ.equippedBadgeIds.slice(0, 3) : [],
+    trainerRank: champ.trainerRank,
     trainerSprite: champ.trainerSprite || card.trainerSprite,
     sourceDifficulty: champ.difficulty,
     battleFormat: champ.battleFormat,

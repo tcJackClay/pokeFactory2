@@ -12,9 +12,9 @@ const notices = {
   APPLIED: '已保存，已恢复最新进度。', CANCELLED: '该操作未生效，可重新操作。',
   REJECTED: '该操作未生效，可重新操作。', STALE: '无法确认上次结果，请核对已保存进度。',
 };
-const pendingTitle = s => s.page.getByText('结果待核对', { exact: true }).first();
+const pendingTitle = s => s.page.getByText('存档待同步', { exact: true }).first();
 export const expectsCheck = s => pending.has(s.page);
-export const recheckButton = s => button(s.page, '重新读取进度');
+export const recheckButton = s => button(s.page, '同步存档');
 
 export function expectCheck(s, req, outcome, { storedAction, recordedOutcome } = {}) {
   assert(!pending.has(s.page), 'Existing unresolved operation');
@@ -50,7 +50,7 @@ export async function recoveryNotice(s) {
   assert(await recheck.isEnabled());
   const title = pendingTitle(s);
   await title.waitFor();
-  await s.page.getByText(/未结算.*战斗.*重打|战斗.*未结算.*重打/).first().waitFor();
+  await s.page.getByText(/未结束.*战斗.*重新开始|未结算.*战斗.*重打/).first().waitFor();
   await assertBlocked(button(s.page, /^(?:出发冒险|领取搭档|重试同步战果)/));
   return title;
 }

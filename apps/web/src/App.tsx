@@ -3,7 +3,6 @@ import {
   RARITY_STYLE_MAP,
   calculateTrainerRank,
   getAchievementById,
-  getHonorBadgeById,
   getTitleById,
   hasHubUpgrade,
   resolveActiveThemeId,
@@ -333,9 +332,6 @@ export default function App() {
 
   const rankInfo = calculateTrainerRank(profile);
   const equippedTitle = getTitleById(profile.equippedTitleId);
-  const equippedBadges = (profile.equippedBadgeIds ?? [])
-    .map((id) => getHonorBadgeById(id))
-    .filter((b): b is NonNullable<typeof b> => Boolean(b));
 
   const effectiveRegion = settingsTab
     ? '系统设置'
@@ -391,7 +387,6 @@ export default function App() {
       regionLabel={effectiveRegion}
       trainerSubLabel={trainerSubLabel}
       trainerSubClassName={trainerSubClassName}
-      trainerBadges={equippedBadges}
       rankNumber={rankInfo.rank}
       money={profile?.money ?? 0}
       supplies={profile?.buildingSupplies ?? 0}

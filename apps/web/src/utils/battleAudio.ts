@@ -5,6 +5,8 @@ export type BattleSpeedMode = 1 | 2 | 'skip';
 
 const BATTLE_SPEED_STORAGE_KEY = 'erw_battle_speed';
 const BATTLE_MUTED_STORAGE_KEY = 'erw_battle_muted';
+const MAX_CRY_BUFFER_CACHE = 48;
+const IDLE_SUSPEND_DELAY_MS = 5000;
 
 function readStoredBattleSpeed(): BattleSpeedMode {
   if (typeof window === 'undefined') return 1;
@@ -27,9 +29,29 @@ function readStoredBattleMuted(): boolean {
   }
 }
 
+/**
+ * Declares non-exclusive "ambient" audio session where supported (iOS Safari 16.4+,
+ * modern browsers with Audio Session API) so short game SFX mix with background video/music
+ * instead of stealing system audio focus.
+ */
+function configureAmbientAudioSession(): void {
+  try {
+    if (typeof navigator === 'undefined') return;
+    const nav = navigator as Navigator & { audioSession?: { type: string } };
+    if (nav.audioSession && nav.audioSession.type !== 'ambient') {
+      nav.audioSession.type = 'ambient';
+    }
+  } catch {
+    // Ignore unsupported or read-only audioSession implementations
+  }
+}
+
 class BattleAudioManager {
   private ctx: AudioContext | null = null;
-  private activeCryAudio: HTMLAudioElement | null = null;
+  private activeCrySource: AudioBufferSourceNode | null = null;
+  private crySeq = 0;
+  private cryBufferCache = new Map<string, AudioBuffer>();
+  private idleSuspendTimer: ReturnType<typeof setTimeout> | null = null;
   private _muted = readStoredBattleMuted();
   private _speedMode: BattleSpeedMode = readStoredBattleSpeed();
   private speedListeners = new Set<(mode: BattleSpeedMode) => void>();
@@ -47,6 +69,13 @@ class BattleAudioManager {
     const val = Boolean(next);
     if (this._muted === val) return;
     this._muted = val;
+    if (val) {
+      this.stopCry();
+      this.clearIdleSuspend();
+      if (this.ctx && this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      }
+    }
     if (typeof window !== 'undefined') {
       try {
         window.localStorage.setItem(BATTLE_MUTED_STORAGE_KEY, val ? '1' : '0');
@@ -100,10 +129,30 @@ class BattleAudioManager {
     };
   }
 
+  private clearIdleSuspend() {
+    if (this.idleSuspendTimer !== null) {
+      clearTimeout(this.idleSuspendTimer);
+      this.idleSuspendTimer = null;
+    }
+  }
+
+  private scheduleIdleSuspend(extraMs = 0) {
+    this.clearIdleSuspend();
+    this.idleSuspendTimer = setTimeout(() => {
+      this.idleSuspendTimer = null;
+      if (!this.activeCrySource && this.ctx && this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      }
+    }, IDLE_SUSPEND_DELAY_MS + extraMs);
+  }
+
   private ensureContext(): AudioContext | null {
     if (this.muted || typeof window === 'undefined') return null;
+    configureAmbientAudioSession();
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) this.ctx = new AudioCtx();
     }
     if (this.ctx && this.ctx.state === 'suspended') {
@@ -126,6 +175,7 @@ class BattleAudioManager {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + duration);
+    this.scheduleIdleSuspend(Math.ceil((delay + duration) * 1000));
   }
 
   public playHit(superEffective = false) {
@@ -258,40 +308,97 @@ class BattleAudioManager {
   }
 
   public stopCry() {
-    if (!this.activeCryAudio) return;
+    this.crySeq += 1;
+    if (!this.activeCrySource) return;
+    const src = this.activeCrySource;
+    this.activeCrySource = null;
     try {
-      this.activeCryAudio.pause();
-      this.activeCryAudio.currentTime = 0;
+      src.onended = null;
+      src.stop();
+      src.disconnect();
     } catch {
       // Ignore audio teardown errors
     }
-    this.activeCryAudio = null;
   }
 
+  private async loadCryBuffer(ctx: AudioContext, rawUrl: string): Promise<AudioBuffer | null> {
+    const proxyUrl = toCdnProxyUrl(rawUrl);
+    const cached = this.cryBufferCache.get(proxyUrl);
+    if (cached) {
+      // Refresh LRU order
+      this.cryBufferCache.delete(proxyUrl);
+      this.cryBufferCache.set(proxyUrl, cached);
+      return cached;
+    }
+    try {
+      const res = await fetch(proxyUrl);
+      if (!res.ok) return null;
+      const arrayBuf = await res.arrayBuffer();
+      const decoded = await ctx.decodeAudioData(arrayBuf);
+      if (this.cryBufferCache.size >= MAX_CRY_BUFFER_CACHE) {
+        const oldestKey = this.cryBufferCache.keys().next().value;
+        if (oldestKey !== undefined) this.cryBufferCache.delete(oldestKey);
+      }
+      this.cryBufferCache.set(proxyUrl, decoded);
+      return decoded;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Plays a Pokémon cry exclusively through Web Audio API (AudioBufferSourceNode) rather than
+   * HTMLAudioElement so mobile browsers do not acquire exclusive OS media focus and pause
+   * the user's background video or music playback.
+   */
   public async playCry(speciesId: string, onEnded?: () => void): Promise<'ok' | 'muted' | 'error'> {
     if (this.muted) return 'muted';
     if (typeof window === 'undefined') return 'error';
     this.stopCry();
-    const tryPlayUrl = async (url: string): Promise<boolean> => {
+    const seq = this.crySeq;
+
+    const ctx = this.ensureContext();
+    if (!ctx) return 'error';
+    if (ctx.state === 'suspended') {
       try {
-        const audio = new Audio(toCdnProxyUrl(url));
-        audio.volume = 0.55;
-        this.activeCryAudio = audio;
-        audio.addEventListener(
-          'ended',
-          () => {
-            if (this.activeCryAudio === audio) this.activeCryAudio = null;
-            onEnded?.();
-          },
-          { once: true }
-        );
-        await audio.play();
+        await ctx.resume();
+      } catch {
+        return 'error';
+      }
+    }
+    if (ctx.state !== 'running' || this.muted || seq !== this.crySeq) return 'error';
+
+    const tryPlayUrl = async (url: string): Promise<boolean> => {
+      const buffer = await this.loadCryBuffer(ctx, url);
+      if (!buffer || this.muted || seq !== this.crySeq) return false;
+      try {
+        const source = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        source.buffer = buffer;
+        gain.gain.value = 0.55;
+        source.connect(gain);
+        gain.connect(ctx.destination);
+        this.activeCrySource = source;
+        source.onended = () => {
+          if (this.activeCrySource === source) this.activeCrySource = null;
+          try {
+            source.disconnect();
+            gain.disconnect();
+          } catch {
+            // Ignore teardown errors
+          }
+          this.scheduleIdleSuspend();
+          onEnded?.();
+        };
+        source.start(0);
+        this.scheduleIdleSuspend(Math.ceil(buffer.duration * 1000));
         return true;
       } catch {
-        this.activeCryAudio = null;
+        this.activeCrySource = null;
         return false;
       }
     };
+
     const primaryUrl = getPokemonCryUrl(speciesId);
     if (await tryPlayUrl(primaryUrl)) return 'ok';
     const baseFallback = speciesId.toLowerCase().replace(/[^a-z0-9-]/g, '').replace(/-.*$/, '');

@@ -6,7 +6,6 @@ import {
   RARITY_STYLE_MAP,
   getCampaignById,
   getCharacterCardById,
-  getHonorBadgeById,
   getTitleById,
 } from '@rogue/core';
 import type {
@@ -18,7 +17,7 @@ import type {
   VictoryLapDifficulty,
   VictoryLapRankEntry,
 } from '@rogue/shared';
-import { ArrowLeft, Crown, Hash, Medal, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Crown, Hash, Medal, RefreshCw, Shield } from 'lucide-react';
 import { FramedTrainerAvatar } from '../components/FramedTrainerAvatar';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ProfileCopyButton, ProfileCopyNote, useProfileCopy } from '../components/ProfileCopy';
@@ -448,6 +447,8 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                     <div className="space-y-2">
                       {myRecords.slice(0, 20).map((entry, idx) => {
                         const camp = getCampaignById(entry.campaignId);
+                        const card = getCharacterCardById(entry.equippedCardId);
+                        const titleDef = getTitleById(entry.equippedTitleId);
                         const dateTag = formatShortDate(entry.finishedAt);
                         const shareText = buildRunShareText({
                           difficulty: entry.difficulty ?? boardDiff,
@@ -461,29 +462,57 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                         return (
                           <div
                             key={entry.id}
-                            className="rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] p-2.5 text-xs"
+                            className="rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] p-2 text-xs"
                           >
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex min-w-0 items-center gap-2">
                                 <RankBadge rank={idx + 1} />
-                                <div className="flex min-w-0 flex-wrap items-center gap-1">
-                                  <span className="rounded bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9.5px] font-black text-[var(--wf-ink)]">
-                                    {entry.battleFormat === 'DOUBLES' ? '双打' : '单打'}
-                                  </span>
-                                  {entry.campaignId !== 'standard' && (
-                                    <span className="rounded bg-[#0284c7]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#0284c7]">
-                                      {camp.nameZh}
+                                <FramedTrainerAvatar
+                                  sprite={entry.trainerSprite || card.trainerSprite}
+                                  alt={entry.nickname}
+                                  frameId={entry.equippedFrameId}
+                                  size="sm"
+                                />
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    {typeof entry.trainerRank === 'number' && (
+                                      <span className="font-pixel-num inline-flex shrink-0 items-center rounded bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[8.5px] font-black leading-none text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
+                                        RANK {entry.trainerRank}
+                                      </span>
+                                    )}
+                                    {titleDef && (
+                                      <span
+                                        className={`inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[8.5px] font-black leading-none ${
+                                          RARITY_STYLE_MAP[titleDef.rarity].pillClass
+                                        }`}
+                                      >
+                                        {titleDef.nameZh}
+                                      </span>
+                                    )}
+                                    {entry.victory && (
+                                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[#f59e0b]/15 px-1.5 py-0.5 text-[8.5px] font-black leading-none text-[#d97706]">
+                                        <Crown className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                                        <span>通关</span>
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="mt-1 flex flex-wrap items-center gap-1 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[8.5px] font-black leading-none text-[var(--wf-ink)]">
+                                      <Shield className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                                      {card.nameZh}
                                     </span>
-                                  )}
-                                  {entry.victory && (
-                                    <span className="inline-flex items-center gap-0.5 rounded bg-[#f59e0b]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#d97706]">
-                                      <Crown className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-                                      <span>通关</span>
+                                    <span className="rounded bg-[var(--wf-seg-bg)] px-1 py-0.5 text-[8.5px] font-black leading-none text-[var(--wf-ink-muted)]">
+                                      {entry.battleFormat === 'DOUBLES' ? '双打' : '单打'}
                                     </span>
-                                  )}
-                                  <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                                    {entry.badges}徽章 · {entry.battlesWon}胜
-                                  </span>
+                                    {entry.campaignId !== 'standard' && (
+                                      <span className="rounded bg-[#0284c7]/15 px-1 py-0.5 text-[8.5px] font-black leading-none text-[#0284c7]">
+                                        {camp.nameZh}
+                                      </span>
+                                    )}
+                                    <span>
+                                      {entry.badges}徽章·{entry.battlesWon}胜
+                                    </span>
+                                  </div>
                                 </div>
                               </div>
                               <div className="shrink-0 text-right">
@@ -520,9 +549,6 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                         const isSelf = Boolean(profile?.id && entry.profileId === profile.id);
                         const card = getCharacterCardById(entry.equippedCardId);
                         const titleDef = getTitleById(entry.equippedTitleId);
-                        const badges = (entry.equippedBadgeIds ?? [])
-                          .map((id) => getHonorBadgeById(id))
-                          .filter((b): b is NonNullable<typeof b> => Boolean(b));
                         const shareText = buildRunShareText({
                           difficulty: entry.difficulty,
                           battleFormat: entry.battleFormat,
@@ -555,28 +581,39 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                                     <span className="truncate font-black text-[var(--wf-ink)]">
                                       {entry.nickname}
                                     </span>
+                                    {typeof entry.trainerRank === 'number' && (
+                                      <span className="font-pixel-num inline-flex shrink-0 items-center rounded bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[8.5px] font-black leading-none text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
+                                        RANK {entry.trainerRank}
+                                      </span>
+                                    )}
                                     {titleDef && (
                                       <span
-                                        className={`rounded-full px-1.5 text-[8.5px] font-black ${
+                                        className={`inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[8.5px] font-black leading-none ${
                                           RARITY_STYLE_MAP[titleDef.rarity].pillClass
                                         }`}
                                       >
                                         {titleDef.nameZh}
                                       </span>
                                     )}
-                                    {badges.map((b) => (
-                                      <span key={b.id} className="text-[11px]" title={b.nameZh}>
-                                        {b.icon}
-                                      </span>
-                                    ))}
                                     {isSelf && (
                                       <span className="rounded bg-[color:var(--skin-accent)]/20 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)]">
                                         我
                                       </span>
                                     )}
                                   </div>
-                                  <div className="mt-0.5">
-                                    {renderSpriteStrip(entry.partySpeciesIds, `vl-${entry.id}`, entry.partyShinyFlags)}
+                                  <div className="mt-1 flex flex-wrap items-center gap-1 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[8.5px] font-black leading-none text-[var(--wf-ink)]">
+                                      <Shield className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                                      {card.nameZh}
+                                    </span>
+                                    <span className="rounded bg-[var(--wf-seg-bg)] px-1 py-0.5 text-[8.5px] font-black leading-none text-[var(--wf-ink-muted)]">
+                                      {entry.battleFormat === 'DOUBLES' ? '双打' : '单打'}
+                                    </span>
+                                    {entry.campaignId !== 'standard' && (
+                                      <span className="rounded bg-[#0284c7]/15 px-1 py-0.5 text-[8.5px] font-black leading-none text-[#0284c7]">
+                                        {getCampaignById(entry.campaignId).nameZh}
+                                      </span>
+                                    )}
                                   </div>
                                 </div>
                               </div>
@@ -588,6 +625,9 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                                   {Number(entry.score ?? 0).toLocaleString()}
                                 </div>
                               </div>
+                            </div>
+                            <div className="mt-1.5">
+                              {renderSpriteStrip(entry.partySpeciesIds, `vl-${entry.id}`, entry.partyShinyFlags)}
                             </div>
                             {isSelf && entry.seed && renderSeedBar(`vl-${entry.id}`, entry.seed, shareText)}
                           </div>
@@ -610,9 +650,6 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                         const card = getCharacterCardById(champ.equippedCardId);
                         const titleDef = getTitleById(champ.equippedTitleId);
                         const dateTag = formatShortDate(champ.clearedAt);
-                        const badges = (champ.equippedBadgeIds ?? [])
-                          .map((id) => getHonorBadgeById(id))
-                          .filter((b): b is NonNullable<typeof b> => Boolean(b));
                         const shareText = buildRunShareText({
                           difficulty: champ.difficulty,
                           battleFormat: champ.battleFormat,
@@ -645,32 +682,38 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                                     <span className="truncate font-black text-[var(--wf-ink)]">
                                       {champ.nickname}
                                     </span>
+                                    {typeof champ.trainerRank === 'number' && (
+                                      <span className="font-pixel-num inline-flex shrink-0 items-center rounded bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[8.5px] font-black leading-none text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
+                                        RANK {champ.trainerRank}
+                                      </span>
+                                    )}
                                     {titleDef && (
                                       <span
-                                        className={`rounded-full px-1.5 text-[8.5px] font-black ${
+                                        className={`inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[8.5px] font-black leading-none ${
                                           RARITY_STYLE_MAP[titleDef.rarity].pillClass
                                         }`}
                                       >
                                         {titleDef.nameZh}
                                       </span>
                                     )}
-                                    {badges.map((b) => (
-                                      <span key={b.id} className="text-[11px]" title={b.nameZh}>
-                                        {b.icon}
-                                      </span>
-                                    ))}
                                     {isSelf && (
                                       <span className="rounded bg-[color:var(--skin-accent)]/20 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)]">
                                         我
                                       </span>
                                     )}
                                   </div>
-                                  <div className="mt-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                                    {champ.battleFormat === 'DOUBLES' ? '双打' : '单打'}
-                                    {champ.campaignId !== 'standard'
-                                      ? ` · ${getCampaignById(champ.campaignId).nameZh}`
-                                      : ''}
-                                    {` · ${Number(champ.score ?? 0).toLocaleString()}分`}
+                                  <div className="mt-1 flex flex-wrap items-center gap-1 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[8.5px] font-black leading-none text-[var(--wf-ink)]">
+                                      <Shield className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                                      {card.nameZh}
+                                    </span>
+                                    <span>
+                                      {champ.battleFormat === 'DOUBLES' ? '双打' : '单打'}
+                                      {champ.campaignId !== 'standard'
+                                        ? ` · ${getCampaignById(champ.campaignId).nameZh}`
+                                        : ''}
+                                      {` · ${Number(champ.score ?? 0).toLocaleString()}分`}
+                                    </span>
                                   </div>
                                 </div>
                               </div>
@@ -748,7 +791,7 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                                   sprite={entry.trainerSprite || card.trainerSprite}
                                   alt={entry.nickname}
                                   frameId={entry.equippedFrameId}
-                                  size="xs"
+                                  size="sm"
                                 />
                                 <div className="min-w-0">
                                   <div className="flex flex-wrap items-center gap-1">
@@ -758,9 +801,14 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                                         <Crown className="h-3 w-3 shrink-0 text-[#f59e0b]" aria-label="通关" />
                                       )}
                                     </span>
+                                    {typeof entry.trainerRank === 'number' && (
+                                      <span className="font-pixel-num inline-flex shrink-0 items-center rounded bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[8.5px] font-black leading-none text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
+                                        RANK {entry.trainerRank}
+                                      </span>
+                                    )}
                                     {titleDef && (
                                       <span
-                                        className={`rounded-full px-1.5 text-[8.5px] font-black ${
+                                        className={`inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[8.5px] font-black leading-none ${
                                           RARITY_STYLE_MAP[titleDef.rarity].pillClass
                                         }`}
                                       >
@@ -773,9 +821,12 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                                       </span>
                                     )}
                                   </div>
-                                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                                    {renderSpriteStrip(entry.partySpeciesIds, `adv-${entry.id}`, entry.partyShinyFlags)}
-                                    <span className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                                  <div className="mt-1 flex flex-wrap items-center gap-1 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[8.5px] font-black leading-none text-[var(--wf-ink)]">
+                                      <Shield className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                                      {card.nameZh}
+                                    </span>
+                                    <span>
                                       {entry.badges}徽章·{entry.battlesWon}胜
                                     </span>
                                   </div>
@@ -784,6 +835,9 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
                               <span className="font-pixel-num shrink-0 text-sm font-black text-[color:var(--skin-accent-strong)]">
                                 {Number(entry.score ?? 0).toLocaleString()}
                               </span>
+                            </div>
+                            <div className="mt-1.5">
+                              {renderSpriteStrip(entry.partySpeciesIds, `adv-${entry.id}`, entry.partyShinyFlags)}
                             </div>
                             {isSelf && entry.seed && renderSeedBar(`adv-${entry.id}`, entry.seed, shareText)}
                           </div>

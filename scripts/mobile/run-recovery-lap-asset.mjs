@@ -43,7 +43,7 @@ async function test(s) {
     await button(s.page, '返回城镇').waitFor();
     const visible = await s.page.locator('body').innerText();
     assert.match(visible, /未保存|需要重打/);
-    assert.doesNotMatch(visible, /档案损坏|重新读取进度|还不能确定进度是否已保存|TypeError|BattleArena-|https?:\/\//);
+    assert.doesNotMatch(visible, /档案损坏|同步存档|重新读取进度|还不能确定进度是否已保存|TypeError|BattleArena-|https?:\/\//);
     await s.shot('lap-resource-fallback');
     await nextFrame(s);
     check(s, 'lap-prefetch', { atVsCard, atFallback: s.at(), failures, pageErrors,

@@ -4,7 +4,6 @@ import {
   ACHIEVEMENTS_CATALOG,
   CARD_FRAMES_CATALOG,
   CHARACTER_CARDS,
-  HONOR_BADGES_CATALOG,
   RARITY_STYLE_MAP,
   TITLES_CATALOG,
   UI_THEMES_CATALOG,
@@ -35,7 +34,6 @@ import {
   History,
   KeyRound,
   Lock,
-  Palette,
   Smartphone,
   Sparkles,
   Upload,
@@ -91,7 +89,7 @@ interface PendingJsonImport {
   exportedAt?: string;
 }
 
-type WardrobeTab = 'CARDS' | 'LOOKS' | 'FRAMES' | 'TITLES' | 'BADGES' | 'THEME';
+type WardrobeTab = 'CARDS' | 'LOOKS' | 'FRAMES' | 'TITLES' | 'THEME';
 type FrameFilter = 'ALL' | 'UNLOCKED' | 'gold' | 'achievement';
 
 const FRAME_FILTERS: Array<{ id: FrameFilter; label: string }> = [
@@ -107,7 +105,6 @@ export function ProfilePage({
   onProfileUpdated,
   onRestore,
   onOpenSettings,
-  onOpenLeaderboard,
   onSelectTheme,
   onGoTownStyle,
   hasUnreadChangelog = false,
@@ -383,7 +380,6 @@ export function ProfilePage({
   };
 
   const equippedCard = getCharacterCardById(profile?.equippedCardId ?? 'brendan');
-  const equippedLook = getTrainerLookById(profile?.equippedLookId);
   const equippedTitle = getTitleById(profile?.equippedTitleId);
   const activeSprite = profile
     ? resolveEquippedTrainerSprite(profile, equippedCard.id, getSpeciesLineageIds)
@@ -396,8 +392,6 @@ export function ProfilePage({
     'pokeball_ring',
     ...(profile?.unlockedFrameIds ?? []),
   ]);
-  const unlockedBadgeSet = new Set(profile?.unlockedBadgeIds ?? []);
-  const equippedBadgeSet = new Set(profile?.equippedBadgeIds ?? []);
 
   const validAchIds = new Set(ACHIEVEMENTS_CATALOG.map((q) => q.id));
   const validCompletedCount = (profile?.completedQuests ?? []).filter((id) => validAchIds.has(id)).length;
@@ -482,7 +476,7 @@ export function ProfilePage({
   };
 
   const handleEquipCosmetic = async (
-    payload: { titleId?: string | null; frameId?: string; badgeIds?: string[] },
+    payload: { titleId?: string | null; frameId?: string },
     key: string
   ) => {
     if (!profile) return;
@@ -525,17 +519,6 @@ export function ProfilePage({
       }
     } finally {
       setBusyCosmeticId(null);
-    }
-  };
-
-  const handleToggleBadge = (badgeId: string) => {
-    const current = [...(profile?.equippedBadgeIds ?? [])];
-    if (current.includes(badgeId)) {
-      void handleEquipCosmetic({ badgeIds: current.filter((b) => b !== badgeId) }, badgeId);
-    } else if (current.length < 3) {
-      void handleEquipCosmetic({ badgeIds: [...current, badgeId] }, badgeId);
-    } else {
-      showNotice('最多佩戴 3 枚挂件');
     }
   };
 
@@ -655,7 +638,6 @@ export function ProfilePage({
               onJumpWardrobe={handleJumpWardrobe}
               onResetLook={() => handleEquipLook(null, 'equip')}
               onPickCardPartner={handlePickCardPartner}
-              onOpenLeaderboard={onOpenLeaderboard}
               busyPartner={busyPartner}
               busyLook={busyCosmeticId === 'look_reset'}
             />
@@ -672,19 +654,9 @@ export function ProfilePage({
           </>
         )}
 
-        {/* Consolidated 6-Tab Wardrobe */}
+        {/* Consolidated 5-Tab Wardrobe (no redundant heading or duplicate money badge) */}
         {profile && profileSection === 'wardrobe' && (
           <section ref={wardrobeRef} className="wf-panel p-3.5">
-            <div className="flex items-center justify-between">
-              <h3 className="flex items-center gap-1.5 text-xs font-black text-[color:var(--skin-accent-ink)]">
-                <Palette className="h-4 w-4" />
-                装扮
-              </h3>
-              <span className="font-pixel-num text-[10.5px] font-black text-[#e0760c]">
-                ₽{profile.money.toLocaleString()}
-              </span>
-            </div>
-
             <WfSegment
               size="sm"
               value={wardrobeTab}
@@ -692,13 +664,11 @@ export function ProfilePage({
                 setFrameHint(null);
                 setWardrobeTab(next);
               }}
-              className="mt-2.5"
               options={[
                 { id: 'CARDS', label: '能力卡' },
                 { id: 'LOOKS', label: '外观' },
                 { id: 'FRAMES', label: '头像框' },
                 { id: 'TITLES', label: '称号' },
-                { id: 'BADGES', label: '挂件' },
                 { id: 'THEME', label: '主题' },
               ]}
             />
@@ -711,15 +681,6 @@ export function ProfilePage({
                     已解锁 {unlockedCardSet.size}/{CHARACTER_CARDS.length} · 世代{' '}
                     {countClearedOrthodoxGenerations(profile.clearedGenerations)}/9
                   </span>
-                  {equippedLook && (
-                    <button
-                      type="button"
-                      onClick={() => setWardrobeTab('LOOKS')}
-                      className="shrink-0 rounded bg-[color:var(--skin-accent)]/12 px-1.5 py-0.5 text-[9.5px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]"
-                    >
-                      形象：{equippedLook.nameZh} ›
-                    </button>
-                  )}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   {CHARACTER_CARDS.map((card) => {
@@ -1030,47 +991,7 @@ export function ProfilePage({
               </div>
             )}
 
-            {/* Tab 5: Honor Badges */}
-            {wardrobeTab === 'BADGES' && (
-              <div className="mt-2.5 space-y-2">
-                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                  已佩戴 {equippedBadgeSet.size}/3
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {HONOR_BADGES_CATALOG.map((b) => {
-                    const unlocked = unlockedBadgeSet.has(b.id);
-                    const equipped = equippedBadgeSet.has(b.id);
-                    return (
-                      <button
-                        key={b.id}
-                        type="button"
-                        disabled={!unlocked || busyCosmeticId === b.id}
-                        onClick={() => handleToggleBadge(b.id)}
-                        className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
-                          equipped
-                            ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/10'
-                            : unlocked
-                              ? 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]'
-                              : 'border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] opacity-55'
-                        }`}
-                      >
-                        <span className="text-lg leading-none">{b.icon}</span>
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-[11px] font-black text-[var(--wf-ink)]">
-                            {b.nameZh} {equipped ? '✓' : ''}
-                          </div>
-                          <div className="truncate text-[9.5px] font-medium text-[var(--wf-ink-muted)]">
-                            {b.descZh}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Tab 6: Curated Complete Themes */}
+            {/* Tab 5: Curated Complete Themes */}
             {wardrobeTab === 'THEME' && (
               <div className="mt-2.5 space-y-2">
                 <div className="flex items-center justify-between text-[10px] font-bold text-[var(--wf-ink-muted)]">
@@ -1082,7 +1003,6 @@ export function ProfilePage({
                   isDark={typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'}
                   onSelectTheme={handleSelectThemeInWardrobe}
                   onGoTownStyle={onGoTownStyle}
-                  columns={2}
                 />
               </div>
             )}

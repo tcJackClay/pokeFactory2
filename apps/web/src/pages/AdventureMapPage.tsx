@@ -4217,7 +4217,7 @@ function AdventureScreen({
           )}
 
           {/* Hero Partner Stage (Single .wf-panel, internal dividers only — zero nested bordered boxes) */}
-          <div className="wf-panel relative overflow-hidden p-3.5">
+          <div className="wf-panel skin-stage-surface relative overflow-hidden p-3.5">
             {!profileHydrated ? (
               <div className="py-8 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
                 读取档案中…

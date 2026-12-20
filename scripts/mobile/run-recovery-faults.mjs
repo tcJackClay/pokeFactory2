@@ -8,8 +8,8 @@ import { assertCaught, fixedRoute } from './run-recovery-battle.mjs';
 import { button, grass, finish, resume, stored, snapshot, check, start, reload, reloadBoth,
   enter, prepareEntry, masterThrow, nextFrame, roundTrip } from './run-recovery-state.mjs';
 
-const readRetry = s => button(s.page, /^重新读取(?:云端存档|进度)$/);
-const recheck = s => button(s.page, '重新读取进度');
+const readRetry = s => button(s.page, /^(?:重新读取云端存档|同步存档)$/);
+const recheck = s => button(s.page, '同步存档');
 const startControl = s => button(s.page, /出发冒险|领取搭档/);
 
 function watchWrites(s) {

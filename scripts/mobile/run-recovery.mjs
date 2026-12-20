@@ -139,7 +139,7 @@ async function honey(s) {
   assert.equal(fails, 1);
   await nextFrame(s);
   assert.deepEqual(stored(s), locked);
-  const recheck = button(s.page, /重新读取进度|重新读取云端存档|核对进度/);
+  const recheck = button(s.page, /同步存档|重新读取云端存档/);
   if (!s.before) await recoveryNotice(s);
   await s.shot('honey-sync-error');
   check(s, 'honey-failure', { recheckAvailable: await recheck.isVisible(), errors: [...s.result.errors], samePaidEncounter: true });

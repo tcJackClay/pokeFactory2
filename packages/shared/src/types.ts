@@ -60,7 +60,11 @@ export type AvatarFrameMotif =
   | 'star'
   | 'shield'
   | 'duo'
-  | 'spark';
+  | 'spark'
+  | 'ten_crowns'
+  | 'mirror'
+  | 'town'
+  | 'element';
 
 export interface CardFrameDefinition {
   id: string;

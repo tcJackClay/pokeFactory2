@@ -240,6 +240,7 @@ export interface RunState {
   equippedTitleId?: string | null; // Snapshot of equipped title at run start
   equippedFrameId?: string; // Snapshot of equipped card frame at run start
   equippedBadgeIds?: string[]; // Snapshot of equipped honor badges at run start
+  trainerRank?: number; // Frozen Trainer Rank at run start
   cardExpMult?: number; // Wally +15% EXP passive
   cardBountyMult?: number; // Nemona +20% Trainer/Boss bounty passive
   cardShinyMult?: number; // N +15% wild shiny passive
@@ -359,6 +360,7 @@ export interface VictoryLapOpponentMatch {
   equippedTitleId?: string | null;
   equippedFrameId?: string;
   equippedBadgeIds?: string[];
+  trainerRank?: number;
   trainerSprite: string;
   sourceDifficulty: VictoryLapDifficulty;
   battleFormat: BattleFormat;

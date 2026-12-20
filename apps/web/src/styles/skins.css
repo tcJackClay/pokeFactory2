@@ -26,7 +26,7 @@
   --skin-card-lip: rgba(182, 196, 212, 0.32);
   --skin-panel-radius: 0.9rem;
   --skin-card-radius: 0.75rem;
-  --skin-trim: linear-gradient(90deg, transparent, rgba(31, 195, 179, 0.42), transparent);
+  --skin-trim: linear-gradient(90deg, transparent 4%, rgba(31, 195, 179, 0.56) 28%, rgba(14, 165, 233, 0.58) 50%, rgba(31, 195, 179, 0.56) 72%, transparent 96%);
   --skin-halo-a: rgba(31, 195, 179, 0.055);
   --skin-halo-b: rgba(14, 165, 233, 0.035);
   --skin-pattern-size: 36px 36px;
@@ -129,11 +129,11 @@
   --wf-dock-border: #e2cbb9;
   --skin-panel-lip: rgba(182, 142, 116, 0.34);
   --skin-card-lip: rgba(192, 154, 128, 0.28);
-  --skin-trim: linear-gradient(90deg, transparent, rgba(217, 72, 38, 0.4), transparent);
+  --skin-trim: linear-gradient(90deg, transparent 4%, rgba(217, 72, 38, 0.54) 28%, rgba(201, 122, 58, 0.62) 50%, rgba(217, 72, 38, 0.54) 72%, transparent 96%);
   --skin-halo-a: rgba(217, 72, 38, 0.05);
   --skin-halo-b: rgba(201, 122, 58, 0.04);
   --skin-pattern-size: 48px 48px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M0 12H12L18 6H30L36 12H48M0 36H12L18 42H30L36 36H48M12 12V36M36 12V36' stroke='%23942c14' stroke-opacity='0.048' stroke-width='0.8' fill='none'/%3E%3Cpath d='M18.5 27.5H21.2V25.5A3.2 3.2 0 1 1 26.8 25.5V27.5H29.5' stroke='%23c97a3a' stroke-opacity='0.068' stroke-width='0.9' stroke-linecap='round' fill='none'/%3E%3Cpath d='M24 0V6M24 42V48M0 24H6M42 24H48' stroke='%23942c14' stroke-opacity='0.04' stroke-width='0.75'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M0 12H12L18 6H30L36 12H48M0 36H12L18 42H30L36 36H48M12 12V36M36 12V36' stroke='%23942c14' stroke-opacity='0.06' stroke-width='0.8' fill='none'/%3E%3Cpath d='M18.5 27.5H21.2V25.5A3.2 3.2 0 1 1 26.8 25.5V27.5H29.5' stroke='%23c97a3a' stroke-opacity='0.08' stroke-width='0.9' stroke-linecap='round' fill='none'/%3E%3Cpath d='M24 0V6M24 42V48M0 24H6M42 24H48' stroke='%23942c14' stroke-opacity='0.052' stroke-width='0.75'/%3E%3C/svg%3E");
   --skin-shell-from: #fbf5ef;
   --skin-shell-to: #f2e5d9;
   --skin-map-a: rgba(254, 215, 170, 0.7);
@@ -204,7 +204,7 @@
   --skin-card-radius: 0.8rem;
   --skin-panel-lip: rgba(196, 152, 176, 0.32);
   --skin-card-lip: rgba(206, 166, 188, 0.28);
-  --skin-trim: linear-gradient(90deg, transparent, rgba(224, 82, 151, 0.35), transparent);
+  --skin-trim: linear-gradient(90deg, transparent 4%, rgba(224, 82, 151, 0.52) 28%, rgba(16, 185, 129, 0.5) 50%, rgba(224, 82, 151, 0.52) 72%, transparent 96%);
   --skin-halo-a: rgba(224, 82, 151, 0.05);
   --skin-halo-b: rgba(16, 185, 129, 0.035);
   --skin-pattern-size: 44px 44px;
@@ -279,7 +279,7 @@
   --skin-card-radius: 0.58rem;
   --skin-panel-lip: rgba(124, 150, 186, 0.36);
   --skin-card-lip: rgba(142, 166, 198, 0.3);
-  --skin-trim: linear-gradient(90deg, transparent, rgba(45, 102, 214, 0.38), transparent);
+  --skin-trim: linear-gradient(90deg, transparent 4%, rgba(45, 102, 214, 0.54) 28%, rgba(100, 116, 139, 0.58) 50%, rgba(45, 102, 214, 0.54) 72%, transparent 96%);
   --skin-halo-a: rgba(45, 102, 214, 0.05);
   --skin-halo-b: rgba(100, 116, 139, 0.04);
   --skin-pattern-size: 42px 36px;
@@ -350,7 +350,7 @@
   --wf-dock-border: #d9cde8;
   --skin-panel-lip: rgba(168, 152, 194, 0.34);
   --skin-card-lip: rgba(178, 164, 202, 0.28);
-  --skin-trim: linear-gradient(90deg, transparent, rgba(196, 160, 89, 0.52), transparent);
+  --skin-trim: linear-gradient(90deg, transparent 4%, rgba(115, 68, 204, 0.54) 28%, rgba(196, 160, 89, 0.66) 50%, rgba(115, 68, 204, 0.54) 72%, transparent 96%);
   --skin-halo-a: rgba(115, 68, 204, 0.05);
   --skin-halo-b: rgba(196, 160, 89, 0.055);
   --skin-pattern-size: 48px 48px;
@@ -423,7 +423,7 @@
   --wf-dock-border: #bddccf;
   --skin-panel-lip: rgba(108, 166, 140, 0.34);
   --skin-card-lip: rgba(124, 178, 154, 0.28);
-  --skin-trim: linear-gradient(90deg, transparent, rgba(196, 160, 66, 0.46), transparent);
+  --skin-trim: linear-gradient(90deg, transparent 4%, rgba(19, 138, 99, 0.58) 28%, rgba(234, 179, 8, 0.68) 50%, rgba(19, 138, 99, 0.58) 72%, transparent 96%);
   --skin-halo-a: rgba(19, 138, 99, 0.045);
   --skin-halo-b: rgba(196, 160, 66, 0.05);
   --skin-pattern-size: 48px 48px;
@@ -490,7 +490,7 @@
   --wf-dock-border: #bcd7ea;
   --skin-panel-lip: rgba(108, 160, 194, 0.34);
   --skin-card-lip: rgba(124, 172, 204, 0.28);
-  --skin-trim: linear-gradient(90deg, transparent, rgba(20, 126, 184, 0.42), transparent);
+  --skin-trim: linear-gradient(90deg, transparent 4%, rgba(20, 126, 184, 0.58) 28%, rgba(217, 70, 98, 0.52) 50%, rgba(20, 126, 184, 0.58) 72%, transparent 96%);
   --skin-halo-a: rgba(20, 126, 184, 0.05);
   --skin-halo-b: rgba(217, 70, 98, 0.032);
   --skin-pattern-size: 48px 24px;
@@ -555,7 +555,7 @@
   --wf-dock-border: #c8d6ee;
   --skin-panel-lip: rgba(132, 156, 200, 0.34);
   --skin-card-lip: rgba(148, 170, 210, 0.28);
-  --skin-trim: linear-gradient(90deg, transparent, rgba(14, 165, 233, 0.42), rgba(219, 39, 119, 0.34), transparent);
+  --skin-trim: linear-gradient(90deg, transparent 4%, rgba(14, 165, 233, 0.58) 28%, rgba(219, 39, 119, 0.54) 50%, rgba(14, 165, 233, 0.58) 72%, transparent 96%);
   --skin-halo-a: rgba(14, 165, 233, 0.05);
   --skin-halo-b: rgba(219, 39, 119, 0.038);
   --skin-pattern-size: 48px 42px;
@@ -621,7 +621,7 @@
   --skin-panel-radius: 0.78rem;
   --skin-panel-lip: rgba(168, 148, 106, 0.36);
   --skin-card-lip: rgba(180, 162, 122, 0.3);
-  --skin-trim: linear-gradient(90deg, transparent, rgba(184, 131, 24, 0.45), transparent);
+  --skin-trim: linear-gradient(90deg, transparent 4%, rgba(184, 131, 24, 0.62) 28%, rgba(71, 85, 105, 0.55) 50%, rgba(184, 131, 24, 0.62) 72%, transparent 96%);
   --skin-halo-a: rgba(184, 131, 24, 0.05);
   --skin-halo-b: rgba(71, 85, 105, 0.035);
   --skin-pattern-size: 44px 44px;
@@ -688,11 +688,11 @@
   --wf-dock-border: #dcd0d4;
   --skin-panel-lip: rgba(164, 148, 154, 0.34);
   --skin-card-lip: rgba(178, 162, 168, 0.28);
-  --skin-trim: linear-gradient(90deg, transparent, rgba(220, 38, 38, 0.38), transparent);
+  --skin-trim: linear-gradient(90deg, transparent 4%, rgba(220, 38, 38, 0.56) 28%, rgba(30, 64, 175, 0.54) 50%, rgba(220, 38, 38, 0.56) 72%, transparent 96%);
   --skin-halo-a: rgba(220, 38, 38, 0.04);
   --skin-halo-b: rgba(30, 64, 175, 0.032);
   --skin-pattern-size: 40px 40px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M0 10L20 0L40 10M0 16L20 6L40 16M0 30L20 20L40 30M0 36L20 26L40 36' stroke='%23b91c1c' stroke-opacity='0.045' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='20' cy='20' r='2.6' stroke='%231e40af' stroke-opacity='0.065' stroke-width='0.75' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M0 10L20 0L40 10M0 16L20 6L40 16M0 30L20 20L40 30M0 36L20 26L40 36' stroke='%23b91c1c' stroke-opacity='0.057' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='20' cy='20' r='2.6' stroke='%231e40af' stroke-opacity='0.077' stroke-width='0.75' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #f9f6f7;
   --skin-shell-to: #efe8eb;
   --skin-map-0: #f5eff1;
@@ -757,7 +757,7 @@
   --skin-card-radius: 0.58rem;
   --skin-panel-lip: rgba(144, 158, 160, 0.34);
   --skin-card-lip: rgba(158, 170, 172, 0.28);
-  --skin-trim: linear-gradient(90deg, transparent, rgba(13, 148, 136, 0.38), transparent);
+  --skin-trim: linear-gradient(90deg, transparent 4%, rgba(13, 148, 136, 0.56) 28%, rgba(71, 85, 105, 0.54) 50%, rgba(13, 148, 136, 0.56) 72%, transparent 96%);
   --skin-halo-a: rgba(13, 148, 136, 0.042);
   --skin-halo-b: rgba(71, 85, 105, 0.036);
   --skin-pattern-size: 36px 42px;
@@ -824,7 +824,7 @@
   --wf-dock-border: #dec9d8;
   --skin-panel-lip: rgba(176, 140, 166, 0.34);
   --skin-card-lip: rgba(188, 154, 178, 0.28);
-  --skin-trim: linear-gradient(90deg, transparent, rgba(190, 24, 93, 0.38), transparent);
+  --skin-trim: linear-gradient(90deg, transparent 4%, rgba(190, 24, 93, 0.56) 28%, rgba(91, 33, 182, 0.56) 50%, rgba(190, 24, 93, 0.56) 72%, transparent 96%);
   --skin-halo-a: rgba(190, 24, 93, 0.048);
   --skin-halo-b: rgba(91, 33, 182, 0.036);
   --skin-pattern-size: 36px 36px;
@@ -893,6 +893,15 @@
   :root[data-ambient="on"] .wf-shell {
     animation: none;
   }
+}
+
+/* Theme-aware subtle showcase surface (Trainer Card Co-Stage & Prep Partner Card) */
+.skin-stage-surface {
+  background-image:
+    radial-gradient(circle at 82% 20%, var(--skin-halo-a), transparent 58%),
+    radial-gradient(circle at 18% 85%, var(--skin-halo-b), transparent 54%),
+    var(--skin-pattern);
+  background-size: auto, auto, var(--skin-pattern-size);
 }
 
 /* Home Prep Partner Ground Shadow (grounded soft contact shadow, no neon oval ring) */

@@ -141,7 +141,7 @@ export async function leaveField(s, mode) {
   } else {
     if (!restore) await waitCurrentTab(s, '城镇');
     await assertVisitor(s);
-    const recheck = button(s.page, '重新读取进度');
+    const recheck = button(s.page, '同步存档');
     if (!during) {
       await recheck.and(s.page.locator(':enabled')).waitFor();
       await readPair(s, 'recheck-before-return', () => s.tap(recheck, 'manual-check-after-leaving'), expected);

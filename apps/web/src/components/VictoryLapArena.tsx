@@ -4,18 +4,18 @@ import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import {
   getCampaignById,
   getCardFrameById,
-  getHonorBadgeById,
+  getCharacterCardById,
   getMaxPartySize,
   getTitleById,
   RARITY_STYLE_MAP,
 } from '@rogue/core';
 import type { PlayerProfile, RunState, VictoryLapDifficulty } from '@rogue/shared';
-import { Crown, Flame, ShieldAlert, Sparkles } from 'lucide-react';
+import { Crown, Flame, Shield, ShieldAlert, Sparkles } from 'lucide-react';
 import type { BattleFinishPayload } from './BattleArena';
 import { progressUi } from '../data/uiStrings';
+import { FramedTrainerAvatar } from './FramedTrainerAvatar';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
-import { TrainerAvatar } from './TrainerAvatar';
 import { NoticeBar } from './WfUi';
 import { useBattleEntry } from './BattleEntry';
 import { battleEntryUi } from '../data/uiStrings';
@@ -135,9 +135,7 @@ export function VictoryLapArena({
     const isEnduranceMode = vl.streak >= 15;
     const oppTitle = getTitleById(opponent.equippedTitleId);
     const oppFrame = getCardFrameById(opponent.equippedFrameId);
-    const oppBadges = (opponent.equippedBadgeIds ?? [])
-      .map((id) => getHonorBadgeById(id))
-      .filter((b): b is NonNullable<typeof b> => Boolean(b));
+    const oppCard = getCharacterCardById(opponent.equippedCardId);
 
     return (
       <div
@@ -220,16 +218,21 @@ export function VictoryLapArena({
             )}
           </div>
 
-          <TrainerAvatar
+          <FramedTrainerAvatar
             sprite={opponent.trainerSprite}
             alt={opponent.nickname}
-            variant="boss"
-            className="h-24 w-24"
+            frameId={opponent.equippedFrameId}
+            size="lg"
           />
 
           <div>
-            {oppTitle && (
-              <div className="mb-1 flex justify-center">
+            <div className="mb-1 flex flex-wrap items-center justify-center gap-1.5">
+              {typeof opponent.trainerRank === 'number' && (
+                <span className="wf-keep-white font-pixel-num inline-flex items-center rounded-md bg-[linear-gradient(180deg,var(--skin-btn-from)_0%,var(--skin-btn-to)_100%)] px-1.5 py-0.5 text-[10px] font-black leading-none text-white">
+                  RANK {opponent.trainerRank}
+                </span>
+              )}
+              {oppTitle && (
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-black ${
                     RARITY_STYLE_MAP[oppTitle.rarity].pillClass
@@ -238,19 +241,16 @@ export function VictoryLapArena({
                   <Crown className="h-3 w-3" />
                   {oppTitle.nameZh}
                 </span>
-              </div>
-            )}
+              )}
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[10px] font-black text-[var(--wf-ink-muted)]">
+                <Shield className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                {oppCard.nameZh}
+              </span>
+            </div>
             <div className="flex items-center justify-center gap-1.5">
               <h2 className="text-xl font-black tracking-tight text-[var(--wf-ink)]">
                 {opponent.nickname}
               </h2>
-              {oppBadges.length > 0 && (
-                <span className="inline-flex items-center gap-0.5 text-sm" title={oppBadges.map((b) => b.nameZh).join(' · ')}>
-                  {oppBadges.map((b) => (
-                    <span key={b.id}>{b.icon}</span>
-                  ))}
-                </span>
-              )}
             </div>
             <p className="font-pixel-num mt-0.5 text-[11px] font-bold text-[var(--wf-ink-muted)]">
               {DIFF_LABEL_ZH[opponent.sourceDifficulty]}难度通关 · 历史最高 {opponent.bestStreak} 连胜 · 评分{' '}

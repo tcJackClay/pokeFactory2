@@ -43,8 +43,8 @@ export async function startFieldTrace(s) {
       const inField = field ? Array.from(field.querySelectorAll('button')) : [];
       const control = kind => button(inField.find(b => classify(b, field) === kind));
       const main = document.querySelector('main');
-      const marker = (main?.textContent ?? '') + (document.body.textContent.includes('结果待核对') ? '待核对' : '');
-      if (!field) return { field: false, review: /待核对|重新读取进度/.test(marker) };
+      const marker = (main?.textContent ?? '') + (document.body.textContent.includes('存档待同步') ? '待同步' : '');
+      if (!field) return { field: false, review: /待同步|同步存档/.test(marker) };
       const text = field.textContent;
       const count = Object.fromEntries(Object.entries(titles).map(([key, label]) => {
         const btn = buttons.find(b => b.textContent.includes(label) && /×\s*\d+/.test(b.textContent));
@@ -87,7 +87,7 @@ export async function startFieldTrace(s) {
         overlay: /暂无漫游宝可梦|暂无宝可梦|精灵已全部收服或遁走/.test(text),
         adventure: control('adventure'), refresh: control('refresh'), pc: control('pc'),
         top: button(buttons.find(e => classify(e, field) === 'top-refresh')),
-        review: /待核对|重新读取进度/.test(marker),
+        review: /待同步|同步存档/.test(marker),
       };
     }
     function snapshot() {

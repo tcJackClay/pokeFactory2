@@ -18,7 +18,6 @@ interface MobileViewportShellProps {
   regionLabel: string;
   trainerSubLabel?: string;
   trainerSubClassName?: string;
-  trainerBadges?: Array<{ id: string; icon: string; nameZh: string }>;
   rankNumber?: number;
   rankBadgeClass?: string;
   money: number;
@@ -55,7 +54,6 @@ export function MobileViewportShell({
   regionLabel,
   trainerSubLabel,
   trainerSubClassName,
-  trainerBadges,
   rankNumber = 1,
   rankBadgeClass,
   money,
@@ -87,7 +85,7 @@ export function MobileViewportShell({
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-px opacity-80"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] opacity-90"
             style={{ backgroundImage: 'var(--skin-trim)' }}
           />
           <div className="flex items-center justify-between gap-2">
@@ -128,20 +126,6 @@ export function MobileViewportShell({
                   <span className="truncate text-xs font-black tracking-wide text-[var(--wf-ink)]">
                     {topBarMeta?.stageDepthLabel ?? regionLabel}
                   </span>
-                  {!topBarMeta?.stageDepthLabel &&
-                    !settingsActive &&
-                    !leaderboardActive &&
-                    trainerBadges &&
-                    trainerBadges.length > 0 && (
-                      <span
-                        className="inline-flex shrink-0 items-center gap-0.5 text-[11px] leading-none"
-                        title={trainerBadges.map((b) => b.nameZh).join(' · ')}
-                      >
-                        {trainerBadges.slice(0, 3).map((b) => (
-                          <span key={b.id}>{b.icon}</span>
-                        ))}
-                      </span>
-                    )}
                 </span>
                 <span className="mt-0.5 flex items-center gap-1">
                   {topBarMeta?.levelCap !== undefined ? (
@@ -247,7 +231,7 @@ export function MobileViewportShell({
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-px opacity-75"
+            className="pointer-events-none absolute inset-x-0 top-0 h-[2px] opacity-85"
             style={{ backgroundImage: 'var(--skin-trim)' }}
           />
           {TABS.map((tab) => {

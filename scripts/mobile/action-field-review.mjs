@@ -41,8 +41,8 @@ async function captureReview(s, trace) {
   assert.deepEqual(writes.map(x => x.action), [throwName]);
   const info = s.result.manualReview = { firstPaint, frameCount: frames.length, reviewFrames: pending.length,
     beforeDecision: s.at(), noAutomaticCheck: true, noMisleadingFeedback: true };
-  await button(s.page, '重新读取进度').and(s.page.locator(':enabled')).waitFor();
-  await s.page.getByText(/结果待核对/).first().waitFor();
+  await button(s.page, '同步存档').and(s.page.locator(':enabled')).waitFor();
+  await s.page.getByText(/存档待同步/).first().waitFor();
   info.decisionVisible = true;
   s.save();
 }

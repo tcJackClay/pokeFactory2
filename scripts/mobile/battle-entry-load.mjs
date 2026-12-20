@@ -149,7 +149,7 @@ async function exerciseColdPage(s, checkpoint, prior) {
     const message = await page.getByRole('alert').filter({ hasText: '冒险页面资源加载失败' }).innerText();
     assert.match(message, /未保存|需要重打/);
     assert.doesNotMatch(message, /档案损坏|无法确认冒险记录|保存失败|TypeError|BattleArena-|https?:\/\//);
-    assert(!await button(page, '重新读取进度').isVisible());
+    assert(!await button(page, '同步存档').isVisible());
     assert(!await pending(s).isVisible());
     assert(!await submit(s).isVisible());
     assert(!await dialog(s).isVisible());

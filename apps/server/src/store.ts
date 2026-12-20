@@ -1098,6 +1098,7 @@ export class ProfileStore {
         equippedTitleId: c.equippedTitleId ?? null,
         equippedFrameId: c.equippedFrameId ?? 'classic_mint',
         equippedBadgeIds: Array.isArray(c.equippedBadgeIds) ? c.equippedBadgeIds.slice(0, 3) : [],
+        trainerRank: c.trainerRank,
         difficulty: c.difficulty,
         battleFormat: c.battleFormat,
         campaignId: c.campaignId,

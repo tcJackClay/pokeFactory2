@@ -5,6 +5,7 @@ import { getDexSpeciesById, getSpeciesLineageIds } from '../packages/battle-adap
 import {
   ACHIEVEMENTS_CATALOG,
   CARD_FRAMES_CATALOG,
+  calculateTrainerRank,
   evaluateTrainerLookProgress,
   getAlmostThereLooks,
   getCardFrameById,
@@ -18,7 +19,8 @@ import {
   TRAINER_LOOKS_CATALOG,
   UI_THEMES_CATALOG,
 } from '../packages/rogue-core/src/index.ts';
-import type { PlayerProfile } from '../packages/shared/src/index.ts';
+import { getRunAppearanceSnapshot } from '../apps/server/src/victoryLap.ts';
+import type { PlayerProfile, RunState } from '../packages/shared/src/index.ts';
 
 function makeTestProfile(overrides: Partial<PlayerProfile> = {}): PlayerProfile {
   const now = new Date().toISOString();
@@ -174,8 +176,8 @@ test('12 Legendary & Character Themes respect unlocks, verified icons, 4-char ti
   assert.equal(resolveActiveThemeId(profile), 'flowers');
 });
 
-test('24 Pixel/Geometric Avatar Frames have valid metadata, achievement links, and auto-sync unlock', () => {
-  assert.equal(CARD_FRAMES_CATALOG.length, 24);
+test('28 Pixel/Geometric Avatar Frames have valid metadata, achievement links, and auto-sync unlock', () => {
+  assert.equal(CARD_FRAMES_CATALOG.length, 28);
   const ids = new Set<string>();
   const validAchIds = new Set(ACHIEVEMENTS_CATALOG.map((a) => a.id));
   let freeCount = 0;
@@ -203,11 +205,23 @@ test('24 Pixel/Geometric Avatar Frames have valid metadata, achievement links, a
 
   assert.equal(freeCount, 2);
   assert.equal(goldCount, 8);
-  assert.equal(achCount, 14);
+  assert.equal(achCount, 18);
   assert.equal(getCardFrameById('pokeball_ring').motif, 'pokeball');
+  assert.equal(getCardFrameById('ten_crowns_imperial').motif, 'ten_crowns');
+  assert.equal(getCardFrameById('mirror_prism').motif, 'mirror');
+  assert.equal(getCardFrameById('emerald_mayor').motif, 'town');
+  assert.equal(getCardFrameById('element_master').motif, 'element');
 
   const profile = makeTestProfile({
-    completedQuests: ['champion', 'shiny_a_day', 'gen_master_all'],
+    completedQuests: [
+      'champion',
+      'shiny_a_day',
+      'gen_master_all',
+      'hall_of_fame_10',
+      'vl_self_mirror',
+      'town_districts_all',
+      'monotype_5',
+    ],
     claimedQuests: [],
     unlockedFrameIds: ['classic_mint'],
   });
@@ -218,7 +232,46 @@ test('24 Pixel/Geometric Avatar Frames have valid metadata, achievement links, a
   assert.ok(unlocked.has('league_crown'), 'champion unlocks league_crown');
   assert.ok(unlocked.has('shiny_spark'), 'shiny_a_day unlocks shiny_spark');
   assert.ok(unlocked.has('rainbow_nine_gens'), 'gen_master_all unlocks rainbow_nine_gens');
+  assert.ok(unlocked.has('ten_crowns_imperial'), 'hall_of_fame_10 unlocks ten_crowns_imperial');
+  assert.ok(unlocked.has('mirror_prism'), 'vl_self_mirror unlocks mirror_prism');
+  assert.ok(unlocked.has('emerald_mayor'), 'town_districts_all unlocks emerald_mayor');
+  assert.ok(unlocked.has('element_master'), 'monotype_5 unlocks element_master');
   assert.ok(!unlocked.has('brutal_obsidian'), 'unearned achievement frame stays locked');
+});
+
+test('getRunAppearanceSnapshot freezes historical trainerRank while keeping live nickname', () => {
+  const profile = makeTestProfile({
+    nickname: '冠军小智',
+    hallOfFameCount: 12,
+    totalBattlesWon: 240,
+    equippedCardId: 'cynthia',
+    equippedFrameId: 'ten_crowns_imperial',
+    equippedTitleId: 'title_hof_10',
+  });
+  const liveRank = calculateTrainerRank(profile).rank;
+  assert.ok(liveRank > 10, `expected high live rank, got ${liveRank}`);
+
+  const frozenRun = {
+    equippedCardId: 'red',
+    equippedLookId: 'look_red',
+    trainerSprite: 'red',
+    equippedTitleId: 'title_hof_rookie',
+    equippedFrameId: 'mirror_prism',
+    trainerRank: 7,
+  } as unknown as RunState;
+
+  const snapFrozen = getRunAppearanceSnapshot(frozenRun, profile);
+  assert.equal(snapFrozen.nickname, '冠军小智');
+  assert.equal(snapFrozen.trainerRank, 7);
+  assert.equal(snapFrozen.equippedCardId, 'red');
+  assert.equal(snapFrozen.equippedFrameId, 'mirror_prism');
+  assert.equal(snapFrozen.equippedTitleId, 'title_hof_rookie');
+
+  const legacyRun = {
+    equippedCardId: 'brendan',
+  } as unknown as RunState;
+  const snapLegacy = getRunAppearanceSnapshot(legacyRun, profile);
+  assert.equal(snapLegacy.trainerRank, liveRank);
 });
 
 test('All Trainer Look unlock hints stay concise (no bloated descriptions)', () => {

@@ -23,6 +23,7 @@ const SKIP_EMBARK_REVEAL = 'pref-skip-embark-reveal';
 const SAFARI_TAP_THROW = 'pref-safari-tap-throw';
 const FROSTED_GLASS = 'pref-frosted-glass';
 const AMBIENT_BACKDROP = 'pref-ambient-backdrop';
+const HAPTICS_ENABLED = 'pref-haptics-enabled';
 
 export function applyVisualPrefs(): void {
   if (typeof document === 'undefined') return;
@@ -61,6 +62,22 @@ export const uiPrefs = {
   set ambientBackdrop(v: boolean) {
     writeBool(AMBIENT_BACKDROP, v);
     applyVisualPrefs();
+  },
+  /** Tactile vibration feedback on battle hits and exploration. Default ON. */
+  get hapticsEnabled(): boolean {
+    return readBool(HAPTICS_ENABLED, true);
+  },
+  set hapticsEnabled(v: boolean) {
+    writeBool(HAPTICS_ENABLED, v);
+    if (!v) {
+      try {
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate(0);
+        }
+      } catch {
+        // Ignore unsupported platforms
+      }
+    }
   },
   get visualPreset(): VisualQualityPreset {
     const g = readBool(FROSTED_GLASS, true);

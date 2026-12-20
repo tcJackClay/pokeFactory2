@@ -9,8 +9,6 @@ import {
   ShieldCheck,
   SkipForward,
   Sliders,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import { ProfileResetButton, type PrepareReset } from '../components/ProfileResetButton';
 import { ThemeSwatchGrid } from '../components/ThemeSwatchGrid';
@@ -55,10 +53,39 @@ const THEME_OPTIONS: Array<{ id: ThemePreference; label: string }> = [
 ];
 
 const VISUAL_PRESET_OPTIONS: Array<{ id: VisualQualityPreset; label: string }> = [
-  { id: 'eco', label: '省电' },
-  { id: 'balanced', label: '均衡' },
+  { id: 'eco', label: '流畅' },
+  { id: 'balanced', label: '标准' },
   { id: 'rich', label: '华丽' },
 ];
+
+function SettingSwitch({
+  checked,
+  label,
+  onToggle,
+}: {
+  checked: boolean;
+  label: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onToggle}
+      className={`relative h-7 w-12 shrink-0 rounded-full transition ${
+        checked ? 'bg-[color:var(--skin-accent)]' : 'bg-[var(--wf-seg-bg)]'
+      }`}
+    >
+      <span
+        className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-[left] ${
+          checked ? 'left-[22px]' : 'left-0.5'
+        }`}
+      />
+    </button>
+  );
+}
 
 const TAG_STYLE: Record<ChangelogTag, { label: string; cls: string }> = {
   feat: {
@@ -96,18 +123,15 @@ export function SettingsPage({
   onBack,
 }: SettingsPageProps) {
   const [muted, setMuted] = useState(battleAudio.muted);
+  const [hapticsEnabled, setHapticsEnabled] = useState(() => uiPrefs.hapticsEnabled);
   const [skipEmbarkReveal, setSkipEmbarkReveal] = useState(() => uiPrefs.skipEmbarkReveal);
   const [safariTapThrow, setSafariTapThrow] = useState(() => uiPrefs.safariTapThrow);
-  const [frostedGlass, setFrostedGlass] = useState(() => uiPrefs.frostedGlass);
-  const [ambientBackdrop, setAmbientBackdrop] = useState(() => uiPrefs.ambientBackdrop);
   const [visualPreset, setVisualPreset] = useState<VisualQualityPreset>(() => uiPrefs.visualPreset);
   const isDarkEffective = resolveEffectiveTheme(themePref) === 'dark';
 
   const handleVisualPreset = (next: VisualQualityPreset) => {
     uiPrefs.applyVisualPreset(next);
     setVisualPreset(next);
-    setFrostedGlass(uiPrefs.frostedGlass);
-    setAmbientBackdrop(uiPrefs.ambientBackdrop);
   };
   const [speedMode, setSpeedMode] = useState<BattleSpeedMode>(() => battleAudio.speedMode);
   const [guideQuery, setGuideQuery] = useState('');
@@ -244,181 +268,91 @@ export function SettingsPage({
             <div className="border-t border-[var(--wf-border-card)] pt-3">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-xs font-black text-[var(--wf-ink)]">主题皮肤</span>
-                <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">城镇风貌与成就解锁</span>
               </div>
               <ThemeSwatchGrid
                 profile={profile}
                 isDark={isDarkEffective}
                 onSelectTheme={async (id) => (onSelectSkin ? onSelectSkin(id) : null)}
                 onGoTownStyle={onGoTownStyle}
-                columns={3}
               />
             </div>
 
-            {/* Visual Atmosphere & Performance Preset */}
-            <div className="space-y-2.5 border-t border-[var(--wf-border-card)] pt-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="shrink-0 text-xs font-black text-[var(--wf-ink)]">质感档位</span>
-                <WfSegment
-                  size="sm"
-                  value={visualPreset}
-                  onChange={handleVisualPreset}
-                  options={VISUAL_PRESET_OPTIONS.map((o) => ({
-                    id: o.id,
-                    label: o.label,
-                    activeTone: 'cyan',
-                  }))}
-                  className="w-48"
-                />
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-xs font-black text-[var(--wf-ink)]">轻毛玻璃卡片</div>
-                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">卡片与栏位微透出主题底纹（战斗区不受影响）</div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={frostedGlass}
-                  aria-label="轻毛玻璃卡片"
-                  onClick={() => {
-                    const next = !frostedGlass;
-                    uiPrefs.frostedGlass = next;
-                    setFrostedGlass(next);
-                    setVisualPreset(uiPrefs.visualPreset);
-                  }}
-                  className={`relative h-7 w-12 shrink-0 rounded-full transition ${
-                    frostedGlass ? 'bg-[color:var(--skin-accent)]' : 'bg-[var(--wf-seg-bg)]'
-                  }`}
-                >
-                  <span
-                    className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-[left] ${
-                      frostedGlass ? 'left-[22px]' : 'left-0.5'
-                    }`}
-                  />
-                </button>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-xs font-black text-[var(--wf-ink)]">动态氛围底纹</div>
-                  <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">主题背景底纹轻缓流动</div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={ambientBackdrop}
-                  aria-label="动态氛围底纹"
-                  onClick={() => {
-                    const next = !ambientBackdrop;
-                    uiPrefs.ambientBackdrop = next;
-                    setAmbientBackdrop(next);
-                    setVisualPreset(uiPrefs.visualPreset);
-                  }}
-                  className={`relative h-7 w-12 shrink-0 rounded-full transition ${
-                    ambientBackdrop ? 'bg-[color:var(--skin-accent)]' : 'bg-[var(--wf-seg-bg)]'
-                  }`}
-                >
-                  <span
-                    className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-[left] ${
-                      ambientBackdrop ? 'left-[22px]' : 'left-0.5'
-                    }`}
-                  />
-                </button>
-              </div>
+            {/* Visual Effect Preset */}
+            <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-3">
+              <span className="shrink-0 text-xs font-black text-[var(--wf-ink)]">画面效果</span>
+              <WfSegment
+                size="sm"
+                value={visualPreset}
+                onChange={handleVisualPreset}
+                options={VISUAL_PRESET_OPTIONS.map((o) => ({
+                  id: o.id,
+                  label: o.label,
+                  activeTone: 'cyan',
+                }))}
+                className="w-48"
+              />
             </div>
 
-            {/* Embark reveal */}
+            {/* Embark opening animation (positive toggle: ON shows animation, OFF skips) */}
             <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-3">
-              <div>
-                <div className="text-xs font-black text-[var(--wf-ink)]">跳过启程演出</div>
-                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">出发时不播放启程签翻牌</div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={skipEmbarkReveal}
-                aria-label="跳过启程演出"
-                onClick={() => {
-                  const next = !skipEmbarkReveal;
-                  uiPrefs.skipEmbarkReveal = next;
-                  setSkipEmbarkReveal(next);
+              <span className="text-xs font-black text-[var(--wf-ink)]">冒险开场动画</span>
+              <SettingSwitch
+                checked={!skipEmbarkReveal}
+                label="冒险开场动画"
+                onToggle={() => {
+                  const nextSkip = !skipEmbarkReveal;
+                  uiPrefs.skipEmbarkReveal = nextSkip;
+                  setSkipEmbarkReveal(nextSkip);
                 }}
-                className={`relative h-7 w-12 shrink-0 rounded-full transition ${
-                  skipEmbarkReveal ? 'bg-[color:var(--skin-accent)]' : 'bg-[var(--wf-seg-bg)]'
-                }`}
-              >
-                <span
-                  className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-[left] ${
-                    skipEmbarkReveal ? 'left-[22px]' : 'left-0.5'
-                  }`}
-                />
-              </button>
+              />
             </div>
 
-            {/* Safari tap throw (accessibility) */}
+            {/* Safari throw mode: swipe vs tap */}
             <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-3">
-              <div>
-                <div className="text-xs font-black text-[var(--wf-ink)]">原野轻点投球</div>
-                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">轻点目标即投掷，固定普通判定</div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={safariTapThrow}
-                aria-label="原野轻点投球"
-                onClick={() => {
-                  const next = !safariTapThrow;
-                  uiPrefs.safariTapThrow = next;
-                  setSafariTapThrow(next);
+              <span className="shrink-0 text-xs font-black text-[var(--wf-ink)]">原野丢球</span>
+              <WfSegment
+                size="sm"
+                value={safariTapThrow ? 'tap' : 'swipe'}
+                onChange={(v) => {
+                  const nextTap = v === 'tap';
+                  uiPrefs.safariTapThrow = nextTap;
+                  setSafariTapThrow(nextTap);
                 }}
-                className={`relative h-7 w-12 shrink-0 rounded-full transition ${
-                  safariTapThrow ? 'bg-[color:var(--skin-accent)]' : 'bg-[var(--wf-seg-bg)]'
-                }`}
-              >
-                <span
-                  className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-[left] ${
-                    safariTapThrow ? 'left-[22px]' : 'left-0.5'
-                  }`}
-                />
-              </button>
+                options={[
+                  { id: 'swipe', label: '滑动', activeTone: 'cyan' },
+                  { id: 'tap', label: '点击', activeTone: 'cyan' },
+                ]}
+                className="w-32 shrink-0"
+              />
             </div>
 
             {/* Battle Audio */}
-            <div className="flex items-center justify-between border-t border-[var(--wf-border-card)] pt-3">
-              <div>
-                <div className="text-xs font-black text-[var(--wf-ink)]">战斗音效</div>
-                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                  技能命中、叫声与捕获提示音
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={toggleMute}
-                className={`wf-btn h-8 gap-1.5 !rounded-xl px-3 text-[11px] ${
-                  muted ? 'wf-btn-slate' : 'wf-btn-emerald'
-                }`}
-              >
-                {muted ? (
-                  <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : (
-                  <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                <span>{muted ? '已静音' : '已开启'}</span>
-              </button>
+            <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-3">
+              <span className="text-xs font-black text-[var(--wf-ink)]">战斗音效</span>
+              <SettingSwitch
+                checked={!muted}
+                label="战斗音效"
+                onToggle={toggleMute}
+              />
+            </div>
+
+            {/* Haptic Vibration Toggle */}
+            <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-3">
+              <span className="text-xs font-black text-[var(--wf-ink)]">震动反馈</span>
+              <SettingSwitch
+                checked={hapticsEnabled}
+                label="震动反馈"
+                onToggle={() => {
+                  const next = !hapticsEnabled;
+                  uiPrefs.hapticsEnabled = next;
+                  setHapticsEnabled(next);
+                }}
+              />
             </div>
 
             {/* Battle Speed */}
             <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-3">
-              <div>
-                <div className="text-xs font-black text-[var(--wf-ink)]">战斗倍速</div>
-                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                  {speedMode === 'skip'
-                    ? '跳过招式动画，快速结算回合'
-                    : speedMode === 2
-                      ? '2 倍速播放战斗演出'
-                      : '标准节奏播放战斗演出'}
-                </div>
-              </div>
+              <span className="text-xs font-black text-[var(--wf-ink)]">战斗倍速</span>
               <WfSegment
                 size="sm"
                 value={String(speedMode) as '1' | '2' | 'skip'}
@@ -449,12 +383,7 @@ export function SettingsPage({
             </div>
 
             <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-xs font-black text-[var(--wf-ink)]">换机引继与备份</div>
-                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                  生成一次性引继码或导出签名 JSON 备份
-                </div>
-              </div>
+              <span className="text-xs font-black text-[var(--wf-ink)]">换机引继与备份</span>
               <button
                 type="button"
                 onClick={onGoProfile}
@@ -470,9 +399,11 @@ export function SettingsPage({
                   <div className="text-xs font-black text-[var(--wf-ink)]">
                     {resetAwaitingWrite ? profileUi.savePending : profileUi.restart}
                   </div>
-                  <div className="text-xs font-bold text-[var(--wf-ink-muted)]">
-                    {resetAwaitingWrite ? profileUi.resetRetryGate : profileUi.resetHint}
-                  </div>
+                  {resetAwaitingWrite && (
+                    <div className="text-xs font-bold text-[var(--wf-ink-muted)]">
+                      {profileUi.resetRetryGate}
+                    </div>
+                  )}
                 </div>
                 <ProfileResetButton prepareReset={prepareReset} saveIssued={resetAwaitingWrite}
                   className="wf-btn wf-btn-slate min-h-11 shrink-0 !rounded-xl px-3 text-xs" />

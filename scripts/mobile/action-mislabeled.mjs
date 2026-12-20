@@ -22,7 +22,7 @@ const message = '无法确认上次结果，请核对已保存进度。';
 const screens = [{ width: 360, height: 640 }, { width: 390, height: 844 }];
 const review = [checkAction, 'profile', 'runs/current'];
 const unknownNotice = page => page.getByRole('status').getByText(message, { exact: true });
-const recheck = page => button(page, '重新读取进度');
+const recheck = page => button(page, '同步存档');
 
 function summary(state) {
   assert.equal(state.run, null);
@@ -102,7 +102,7 @@ async function droppedPurchase(s, spec) {
     assert.equal(post.receipt.outcome, 'APPLIED');
     assert(post.dropped && post.dispatchedAt >= post.receivedAt);
     assert.equal(await req.response(), null);
-    await page.getByRole('alert').filter({ hasText: '结果待核对' }).getByText(/重打/).waitFor();
+    await page.getByRole('alert').filter({ hasText: '存档待同步' }).getByText(/重新开始|重打/).waitFor();
     await recheck(page).and(page.locator(':enabled')).waitFor();
     await watch.pending(true);
     assert.deepEqual(summary(t.committed), { money: 850, units: 4 });

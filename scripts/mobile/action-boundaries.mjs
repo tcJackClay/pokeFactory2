@@ -12,7 +12,7 @@ import { assertVisitor, perform, readPair, refresh, series } from './action-cont
 import { fresh, safariBuy } from './action-economy.mjs';
 
 const writes = s => s.result.api.filter(row => row.method === 'POST');
-const ready = s => button(s.page, '重新读取进度');
+const ready = s => button(s.page, '同步存档');
 const delivered = s => s.page.getByText(/已购入 原野球/).first();
 
 async function noStorage(s) {

@@ -7,7 +7,7 @@ import { blockedRead, expectedLedger, ordinary, readProjection, timeoutModes, un
 import { requestLimit, revisionTag } from './action-protocol.mjs';
 import { button, nextFrame } from './run-recovery-state.mjs';
 
-const recheck = s => button(s.page, '重新读取进度');
+const recheck = s => button(s.page, '同步存档');
 const expired = s => s.page.getByText('身份凭证已失效', { exact: true });
 const getAction = (s, name) => reply => reply.request().method() === 'GET' &&
   reply.url() === (s.base ?? s.origin) + '/api/' + name + '/' + encodeURIComponent(s.visitor);
@@ -87,7 +87,7 @@ async function contact(s, spec, t, point, repeat = false) {
 async function feedback(s, t, label) {
   await nextFrame(s);
   const visible = await s.page.locator('body').innerText();
-  const notices = [...new Set(visible.match(/请稍候|处理中|保存中|正在保存|正在核对|结果待核对|尚未提交|重打|尚未确认|未确认|无法确认|已生效|未生效|已保存|重新读取进度|已失效|已领取|已清理|已购入|购买成功|投掷失败|请重试|已满/g) ?? [])];
+  const notices = [...new Set(visible.match(/请稍候|处理中|保存中|正在保存|正在同步|存档待同步|尚未提交|重新开始|重打|尚未确认|未确认|无法确认|已生效|未生效|已保存|同步存档|已失效|已领取|已清理|已购入|购买成功|投掷失败|请重试|已满/g) ?? [])];
   (t.feedback ??= []).push({ at: s.at(), label, notices });
   await s.shot(label);
 }
@@ -113,8 +113,8 @@ export function measureTimeout(t, mode, step, observed) {
 }
 
 async function waitingForDecision(s, watch) {
-  await s.page.getByText(/结果待核对/).first().waitFor();
-  await s.page.getByText(/重打/).first().waitFor();
+  await s.page.getByText(/存档待同步/).first().waitFor();
+  await s.page.getByText(/重新开始|重打/).first().waitFor();
   await visiblePoint(s, { control: recheck(s) });
   await watch.pending(true);
 }
@@ -124,7 +124,7 @@ async function stalledCheck(s, watch, mode, tap) {
     const [step] = await Promise.all([watch.waitStalled(), tap()]);
     const isRead = Object.hasOwn(blockedRead, mode);
     assert.equal(step.action, isRead ? ['profile', 'runs/current'][blockedRead[mode]] : 'profile/action-check');
-    await s.page.getByText(/正在核对/).first().waitFor();
+    await s.page.getByText(/正在同步/).first().waitFor();
     await feedback(s, watch.t, 'check-in-progress');
     await recheck(s).and(s.page.locator(':enabled')).waitFor({ timeout: 20000 });
     measureTimeout(watch.t, mode, step, s.at());

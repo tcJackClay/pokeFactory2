@@ -5,7 +5,7 @@ import { expectedProtocol, isObservedAction, matchesApi, receiptProof, urlFor, w
 import { expectCheck, expectsCheck, recoveryNotice, verifyProgress } from './run-recovery-check.mjs';
 import { assertReceipt, button, check, reload, nextFrame, snapshot, stored } from './run-recovery-state.mjs';
 
-export const reread = s => button(s.page, '重新读取进度');
+export const reread = s => button(s.page, '同步存档');
 export const complete = 'complete-node';
 export const submitScore = 'catching-contest-submit';
 const settings = { maxRedirects: 0, maxRetries: 0 };
