@@ -288,7 +288,7 @@ export function TownBakeryPanel({
       {(hasBakery || hasTreats) && (
         <>
           {pcMons.length === 0 ? (
-            <WfEmptyState size="sm">电脑暂无宝可梦，先去原野区收编搭档吧</WfEmptyState>
+            <WfEmptyState size="sm">电脑暂无宝可梦</WfEmptyState>
           ) : (
             <MonPickerStrip
               items={pcMons}
@@ -303,7 +303,7 @@ export function TownBakeryPanel({
       {hasBakery && activeMon && (
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
-            <span className="font-black text-[var(--wf-ink)]">树果烘焙坊（改个体 IV）</span>
+            <span className="font-black text-[var(--wf-ink)]">树果烘焙 · 个体 IV</span>
             <span className="font-pixel-num inline-flex flex-wrap items-center gap-1 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
               <span className="inline-flex items-center gap-0.5">
                 +1:{cupcake.berryCost}
@@ -400,9 +400,7 @@ export function TownBakeryPanel({
           }`}
         >
           <div className="flex items-center justify-between gap-2 text-[11px]">
-            <span className="font-black text-[var(--wf-ink)]">
-              薄荷改性格 · 当前「{getNatureZh(activeMon.nature)}」
-            </span>
+            <span className="font-black text-[var(--wf-ink)]">薄荷改性格</span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -507,7 +505,7 @@ export function TownBakeryPanel({
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <span className="flex items-center gap-1 font-black text-[#e0760c]">
               <Coins className="h-3.5 w-3.5 shrink-0" />
-              银行派息 10%(上限₽800) · 硬币盒 +₽{(smallCases * 1000 + largeCases * 10000).toLocaleString()}
+              硬币盒开局 +₽{(smallCases * 1000 + largeCases * 10000).toLocaleString()}
             </span>
             {allMaxed && profile.buildingSupplies > 0 && (
               <div className="flex shrink-0 items-center gap-1">
@@ -526,7 +524,7 @@ export function TownBakeryPanel({
                     onClick={() => handleExchangeSupplies(profile.buildingSupplies)}
                     className="wf-btn wf-btn-emerald h-6 !rounded-md px-2 text-[10px]"
                   >
-                    全兑(◈{profile.buildingSupplies})
+                    全兑 ◈{profile.buildingSupplies}
                   </button>
                 )}
               </div>
@@ -554,12 +552,12 @@ export function TownBakeryPanel({
               }`}
             >
               {smallCases >= MAX_SMALL_COIN_CASES ? (
-                <span>小硬币盒 已满 ({MAX_SMALL_COIN_CASES}/{MAX_SMALL_COIN_CASES})</span>
+                <span>小硬币盒 已满</span>
               ) : confirmKey === 'coin:small' ? (
-                <span>再点确认购买 ₽{SMALL_COIN_CASE_PRICE.toLocaleString()}</span>
+                <span>确认购买 ₽{SMALL_COIN_CASE_PRICE.toLocaleString()}</span>
               ) : (
                 <>
-                  <span>小硬币盒 ({smallCases}/{MAX_SMALL_COIN_CASES})</span>
+                  <span>小硬币盒 {smallCases}/{MAX_SMALL_COIN_CASES}</span>
                   <span className="font-pixel-num text-[9.5px] opacity-95">
                     ₽{SMALL_COIN_CASE_PRICE.toLocaleString()} · +₽1k/局
                   </span>
@@ -586,12 +584,12 @@ export function TownBakeryPanel({
               }`}
             >
               {largeCases >= MAX_LARGE_COIN_CASES ? (
-                <span>大硬币盒 已满 ({MAX_LARGE_COIN_CASES}/{MAX_LARGE_COIN_CASES})</span>
+                <span>大硬币盒 已满</span>
               ) : confirmKey === 'coin:large' ? (
-                <span>再点确认购买 ₽{LARGE_COIN_CASE_PRICE.toLocaleString()}</span>
+                <span>确认购买 ₽{LARGE_COIN_CASE_PRICE.toLocaleString()}</span>
               ) : (
                 <>
-                  <span>大硬币盒 ({largeCases}/{MAX_LARGE_COIN_CASES})</span>
+                  <span>大硬币盒 {largeCases}/{MAX_LARGE_COIN_CASES}</span>
                   <span className="font-pixel-num text-[9.5px] opacity-95">
                     ₽{LARGE_COIN_CASE_PRICE.toLocaleString()} · +₽10k/局
                   </span>

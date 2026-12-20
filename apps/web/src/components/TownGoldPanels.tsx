@@ -182,7 +182,7 @@ export function TownMoveDojoPanel({
         return;
       }
       battleAudio.playCaptureSuccess();
-      const awardMsg = `球哥赠予「${data.awardedBall?.nameZh ?? '精灵球'} ×1」（已入局外背包，每局自动携带！）`;
+      const awardMsg = `球哥赠予「${data.awardedBall?.nameZh ?? '精灵球'} ×1」，已存入局外背包`;
       setNotice({
         text: awardMsg,
         tone: 'success',
@@ -202,7 +202,7 @@ export function TownMoveDojoPanel({
         <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f59e0b]/15 px-2.5 py-2">
           <span className="flex items-center gap-1.5 text-xs font-black text-[#e0760c]">
             <Gift className="h-4 w-4 shrink-0" />
-            球哥赠礼（每局后领 1 颗永久随机球）
+            球哥赠礼 · 永久随机球 ×1
           </span>
           <button
             type="button"
@@ -222,13 +222,13 @@ export function TownMoveDojoPanel({
       )}
 
       {!hasDojo ? null : pcMons.length === 0 ? (
-        <WfEmptyState size="sm">电脑暂无搭档，先去冒险或原野区收编搭档吧</WfEmptyState>
+        <WfEmptyState size="sm">电脑暂无搭档</WfEmptyState>
       ) : (
         <>
           <div className="flex items-center justify-between text-[11px]">
             <span className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
               <BookOpen className="h-3.5 w-3.5 text-[#0284c7]" />
-              招式道场（已购TM/回忆免费）
+              招式道场 · 已购 TM 与回忆免费
             </span>
             {onOpenCultivate ? (
               <button
@@ -252,7 +252,7 @@ export function TownMoveDojoPanel({
       {/* Current 4 move slots (pick slot to replace when all 4 slots are filled) */}
       {currentMoveIds.length < 4 && (
         <div className="text-[10px] font-bold text-[color:var(--skin-accent-ink)]">
-          当前有空招式槽，学习新招将自动填入空槽（无需替换）
+          存在空位，学新招直接填入
         </div>
       )}
       <div className="grid grid-cols-2 gap-1">
@@ -282,8 +282,8 @@ export function TownMoveDojoPanel({
         ) : learnableList.length === 0 ? (
           <WfEmptyState size="sm">
             {hasAllTms
-              ? '该宝可梦已掌握当前全部可学招式'
-              : '暂无更多可学招式（升级商店区全套永久 TM 可扩充）'}
+              ? '已掌握全部可学招式'
+              : '暂无可学招式，升商店区全套 TM 可扩充'}
           </WfEmptyState>
         ) : (
           learnableList.map((mv) => {
@@ -447,8 +447,8 @@ export function TownPreRunSuppliesPanel({
       setNotice({
         text:
           itemKey === 'pp-up'
-            ? `已购入 PP 提升剂 ×${count}（可在搭档培养「配招」中消耗，永久提升招式最大 PP）`
-            : `已存入局外背包 ×${count}（局后无损恢复）`,
+            ? `已购入 PP 提升剂 ×${count}，可在搭档配招中永久提升 PP`
+            : `已存入局外背包 ×${count}，局后无损恢复`,
         tone: 'success',
       });
     } catch {
@@ -473,9 +473,9 @@ export function TownPreRunSuppliesPanel({
       <div className="flex items-center justify-between gap-2 text-[11px]">
         <span className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
           <ShoppingBag className="h-3.5 w-3.5 text-[color:var(--skin-accent-strong)]" />
-          局外商店（局后无损恢复）
+          局外商店 · 局后无损恢复
         </span>
-        {onOpenCultivate && (
+        {onOpenCultivate && tab === 'shop' && (
           <button
             type="button"
             onClick={() => onOpenCultivate('item')}
@@ -547,7 +547,7 @@ export function TownPreRunSuppliesPanel({
 
           {activeSection === 'balls' && (
             <div className="text-[10px] font-bold text-[color:var(--skin-accent-ink)]">
-              冒险专用精灵球 · 每局自动带入且局后无损恢复（与原野区球分开）
+              冒险专用球 · 独立于原野区
             </div>
           )}
 
@@ -585,9 +585,9 @@ export function TownPreRunSuppliesPanel({
                             局外消耗
                           </span>
                         )}
-                        {item.ownedQty > 0 && (
+                        {item.ownedQty > 0 && item.category !== 'tm' && (
                           <span className="font-pixel-num shrink-0 text-[10px] text-[color:var(--skin-accent-strong)]">
-                            {item.category === 'tm' ? '已拥' : `×${item.ownedQty}`}
+                            ×{item.ownedQty}
                           </span>
                         )}
                       </div>
@@ -625,13 +625,13 @@ export function TownPreRunSuppliesPanel({
       ) : (
         <div className="max-h-64 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
           {totalBagKinds === 0 ? (
-            <WfEmptyState>局外背包为空（采购道具或向球哥领球后将永久保存在此）</WfEmptyState>
+            <WfEmptyState>局外背包为空</WfEmptyState>
           ) : (
             <>
               {(smallCases > 0 || largeCases > 0) && (
                 <div className="py-1.5">
                   <div className="mb-1 flex items-center justify-between text-[10px] font-black text-[#e0760c]">
-                    <span>硬币盒（出发自动折现）</span>
+                    <span>硬币盒 · 开局折现</span>
                     <span className="font-pixel-num">
                       +₽{(smallCases * 1000 + largeCases * 10000).toLocaleString()}
                     </span>
@@ -686,7 +686,7 @@ export function TownPreRunSuppliesPanel({
               {bagHeld.length > 0 && (
                 <div className="py-1.5">
                   <div className="mb-1 flex items-center justify-between text-[10px] font-black text-[#e0760c]">
-                    <span>携带道具（可装配给搭档）</span>
+                    <span>携带道具</span>
                     {onOpenCultivate && (
                       <button
                         type="button"
@@ -712,7 +712,7 @@ export function TownPreRunSuppliesPanel({
               {bagTms.length > 0 && (
                 <div className="py-1.5">
                   <div className="mb-1 flex items-center justify-between text-[10px] font-black text-[#0284c7]">
-                    <span>永久招式机 TM（局内外免费无限教）</span>
+                    <span>永久招式机 TM</span>
                     {onOpenCultivate && (
                       <button
                         type="button"
@@ -740,7 +740,7 @@ export function TownPreRunSuppliesPanel({
               {bagEvos.length > 0 && (
                 <div className="py-1.5">
                   <div className="mb-1 text-[10px] font-black text-[var(--wf-ink-muted)]">
-                    进化与机制道具（城镇搭档培养 / 局内整备使用）
+                    进化与机制道具
                   </div>
                   <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-black">
                     {bagEvos.map(([k, qty]) => (
@@ -936,13 +936,13 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
       const hm = data.hatchedMon;
       const intakeSuffix =
         data.intakeStatus === 'upgraded'
-          ? '已刷新电脑更高个体（保留已培养性格/特性）！'
+          ? '已刷新电脑更高个体'
           : data.intakeStatus === 'kept_existing'
-            ? '电脑已有更高个体，已保留原个体！'
-            : '已收录入电脑！';
+            ? '电脑已有更高个体，保留原个体'
+            : '已收录入电脑';
       setNotice({
         text: hm
-          ? `孵化出 ${hm.shiny ? '★' : ''}${getSpeciesZh(hm.speciesId, hm.name)}（保底 3V），${intakeSuffix}`
+          ? `孵化出 ${hm.shiny ? '★' : ''}${getSpeciesZh(hm.speciesId, hm.name)} · 保底 3V，${intakeSuffix}`
           : `孵化成功，${intakeSuffix}`,
         tone: 'success',
       });
@@ -967,7 +967,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
           <div className="flex items-center justify-between text-[11px]">
             <span className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
               <Sparkles className="h-3.5 w-3.5 text-[color:var(--skin-accent-strong)]" />
-              成长同步（免费 +2 IV）
+              成长同步 · 免费 +2 IV
             </span>
             <span className="font-pixel-num font-black text-[color:var(--skin-accent-ink)]">{charges}/5 次</span>
           </div>
@@ -1016,7 +1016,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
           <div className="flex items-center justify-between text-[11px]">
             <span className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
               <Egg className="h-3.5 w-3.5 text-[#e0760c]" />
-              图鉴寻蛋师（保底 3×31V）
+              图鉴寻蛋师 · 保底 3×31V
             </span>
             <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
               过3道馆孵化
@@ -1033,8 +1033,8 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
                   </div>
                   <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
                     {pendingEgg.gymsRemaining > 0
-                      ? `还需击败 ${pendingEgg.gymsRemaining} 位道馆主`
-                      : '已就绪！点击孵化领取 3V 个体'}
+                      ? '孵化中'
+                      : '已就绪 · 保底 3V'}
                   </div>
                 </div>
               </div>
@@ -1215,9 +1215,9 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
         text:
           data.action === 'locked'
             ? (data.paid ?? 0) > 0
-              ? `已锁定追踪（-₽${(data.paid ?? offer.lockCost).toLocaleString()}），下局必遇`
-              : '已重新锁定追踪（已付费免扣费），下局必遇'
-            : '已解除锁定（再次锁定免费）',
+              ? `已锁定追踪 -₽${(data.paid ?? offer.lockCost).toLocaleString()}，下局必遇`
+              : '已免费重锁，下局必遇'
+            : '已解除锁定，重锁免费',
         tone: 'success',
       });
     } catch {
@@ -1346,7 +1346,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
             title={
               <>
                 <UniqueIcon rarity="EXOTIC" className="h-4 w-4 text-rose-500" />
-                <span>异域双色图鉴（24 种 · 4V满配）</span>
+                <span>异域双色图鉴</span>
               </>
             }
             subtitle={`普色 ${collectedNormalSet.size}/${totalExotics} · 闪光 ${collectedShinySet.size}/${totalExotics}`}
@@ -1357,9 +1357,9 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                 <div className="flex items-center gap-1">
                   {(
                     [
-                      { id: 'all', label: `全部 (${totalExotics})` },
-                      { id: 'missing_normal', label: `缺普色 (${totalExotics - collectedNormalSet.size})` },
-                      { id: 'missing_shiny', label: `缺闪光 (${totalExotics - collectedShinySet.size})` },
+                      { id: 'all', label: `全部 ${totalExotics}` },
+                      { id: 'missing_normal', label: `缺普色 ${totalExotics - collectedNormalSet.size}` },
+                      { id: 'missing_shiny', label: `缺闪光 ${totalExotics - collectedShinySet.size}` },
                     ] as const
                   ).map((f) => (
                     <button
@@ -1548,17 +1548,15 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                         <span>{getNatureZh(offer.nature)}</span>
                         <span>·</span>
                         <span>{offer.rarity === 'EXOTIC' ? '4V' : '3V'}</span>
-                        <span>·</span>
-                        <span className="inline-flex items-center gap-0.5">
-                          {offer.locked ? (
-                            '已锁定'
-                          ) : (
-                            <>
+                        {!offer.locked && (
+                          <>
+                            <span>·</span>
+                            <span className="inline-flex items-center gap-0.5">
                               <Clock className="h-2.5 w-2.5 shrink-0" aria-label="剩余" />
                               <span>{offer.runsRemaining}局</span>
-                            </>
-                          )}
-                        </span>
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1639,7 +1637,7 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
       )}
 
       <p className="text-[10px] font-bold leading-snug text-[var(--wf-ink-muted)]">
-        锁定后下局必遇，未捕获不消耗；独特仓 210 格与异域仓 120 格均自由独立收录，永不覆盖。
+        锁定后下局必遇，未捕获不消耗
       </p>
     </div>
   );
