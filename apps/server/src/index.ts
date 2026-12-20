@@ -53,11 +53,13 @@ import {
   getEffectiveLevelUpLearnset,
   getEffectiveSpeciesBst,
   getEligibleEvolutionIds,
+  getHubEvolutionOptions,
   getItemEvolutionsForMon,
   getMonPendingEvoIds,
   getMonRelearnableMoves,
   getSpeciesForwardLineageTypes,
   getSpeciesLineageIds,
+  getSpeciesSelfAndPrevoIds,
   getSpeciesTutorMoves,
   isLegendaryOrMythicalSpecies,
   isReachableLevelEvolution,
@@ -87,6 +89,7 @@ import {
   BREEDER_EGG_RARE_PRICE,
   buildHubMartCatalog,
   buildReststopShopItems,
+  calculatePostRunHubLevelGain,
   calculatePostRunHubRewards,
   calculateRunScore,
   calculateRunScoreBreakdown,
@@ -116,6 +119,8 @@ import {
   getCardFrameById,
   getCharacterCardById,
   getCharmCurseMeta,
+  getDaycareExpShareRatio,
+  getDaycareExpSlotCount,
   getEvoItemMeta,
   getHeldItemMeta,
   getHonorBadgeById,
@@ -252,6 +257,7 @@ import {
   type GameshowTheme,
   type HideoutRaidData,
   type HoneyTreeData,
+  type HubLevelGainEntry,
   type HubUpgradeId,
   type LearnMoveRequest,
   type PlayerProfile,
@@ -1550,6 +1556,9 @@ protectedPost<{ Params: { id: string }; Body: { uid: string } }>(
 
     // Releasing removes the individual from PC Box while permanently keeping Pokédex registration
     profile.safariMons = mons.filter((m) => m.uid !== target.uid);
+    if (profile.daycareSlotUids?.length) {
+      profile.daycareSlotUids = profile.daycareSlotUids.filter((u) => u !== target.uid);
+    }
     if (
       profile.preferredStarterUid === target.uid ||
       (profile.preferredStarterSpeciesId === target.speciesId &&
@@ -1585,6 +1594,9 @@ protectedPost<{ Params: { id: string } }>(
     }
     const removeSet = new Set(plan.removeUids);
     profile.safariMons = (profile.safariMons ?? []).filter((m) => !removeSet.has(m.uid));
+    if (profile.daycareSlotUids?.length) {
+      profile.daycareSlotUids = profile.daycareSlotUids.filter((u) => !removeSet.has(u));
+    }
     profile.money += plan.refundMoney;
     store.saveProfile(profile);
     return {
@@ -1896,7 +1908,8 @@ function buildLegalDojoMoves(
   hubUpgrades: HubUpgradeId[] | undefined,
   ownedTmIds: string[] = [],
   startLevel = STARTER_MON_LEVEL,
-  uniqueExoticMoveIds: string[] = []
+  uniqueExoticMoveIds: string[] = [],
+  hubLevel = STARTER_MON_LEVEL
 ): Array<{
   id: string;
   nameZh: string;
@@ -1961,40 +1974,27 @@ function buildLegalDojoMoves(
     }
   }
 
-  // 2. Authentic species level-up moves (<= max(20, startLevel) FREE relearning; Lv.21-35 paid Dojo)
-  const freeRelearnCap = Math.max(20, startLevel);
-  const lineage = getSpeciesLineageIds(speciesId);
-  const lineageList = lineage.length > 0 ? lineage : [speciesId];
-  const paidLevelBuffer: typeof out = [];
-  for (const spId of lineageList) {
+  // 2. Authentic GBA level-up moves: ALL level-up moves up to max(20, startLevel, hubLevel)
+  // from speciesId + pre-evolutions ONLY (never future evolutions) are FREE & do not require Dojo!
+  const freeRelearnCap = Math.max(20, startLevel, hubLevel);
+  const selfAndPrevo = getSpeciesSelfAndPrevoIds(speciesId);
+  const learnsetSpeciesList = selfAndPrevo.length > 0 ? selfAndPrevo : [speciesId];
+  for (const spId of learnsetSpeciesList) {
     for (const [reqLvl, rawMoveId] of getEffectiveLevelUpLearnset(spId)) {
-      if (reqLvl > 35) continue;
+      if (reqLvl > freeRelearnCap) continue;
       const m = getDexMoveSummary(rawMoveId);
       if (!m || seen.has(m.id)) continue;
-      if (reqLvl <= freeRelearnCap) {
-        seen.add(m.id);
-        out.push({
-          id: m.id,
-          nameZh: getMoveZh(m.id, m.name),
-          type: m.type,
-          category: m.category,
-          power: m.basePower,
-          price: 0,
-          source: 'level',
-          requiresDojo: false,
-        });
-      } else {
-        paidLevelBuffer.push({
-          id: m.id,
-          nameZh: getMoveZh(m.id, m.name),
-          type: m.type,
-          category: m.category,
-          power: m.basePower,
-          price: calculateTutorMovePrice(m.id),
-          source: 'level',
-          requiresDojo: true,
-        });
-      }
+      seen.add(m.id);
+      out.push({
+        id: m.id,
+        nameZh: getMoveZh(m.id, m.name),
+        type: m.type,
+        category: m.category,
+        power: m.basePower,
+        price: 0,
+        source: 'level',
+        requiresDojo: false,
+      });
     }
   }
 
@@ -2014,12 +2014,6 @@ function buildLegalDojoMoves(
       source: tm.source,
       requiresDojo: true,
     });
-  }
-
-  for (const lvMove of paidLevelBuffer) {
-    if (seen.has(lvMove.id)) continue;
-    seen.add(lvMove.id);
-    out.push(lvMove);
   }
 
   // 4. Unowned compatible TMs via authentic @pkmn/sim learnset (paid Dojo preview, tier-gated matching Hub Mart!)
@@ -2142,9 +2136,11 @@ app.get<{ Params: { id: string; monUid: string } }>(
     const target = (profile.safariMons ?? []).find((m) => m.uid === req.params.monUid);
     if (!target) return reply.code(404).send({ error: '未在电脑中找到该宝可梦' });
     const startLevel = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
+    const hubLevel = Math.max(STARTER_MON_LEVEL, Math.min(100, Math.floor(target.hubLevel ?? STARTER_MON_LEVEL)));
     return {
       ok: true,
       hasDojo: hasHubUpgrade(profile.hubUpgrades, 'hub_move_relearner'),
+      hubLevel,
       isCustomMoves: Boolean(target.customMoveIds && target.customMoveIds.length > 0),
       currentMoves: resolvePartnerCurrentMoves(target, startLevel),
       moves: buildLegalDojoMoves(
@@ -2152,7 +2148,8 @@ app.get<{ Params: { id: string; monUid: string } }>(
         profile.hubUpgrades,
         profile.hubBag?.tms,
         startLevel,
-        target.uniqueMeta?.exoticMoveIds ?? []
+        target.uniqueMeta?.exoticMoveIds ?? [],
+        hubLevel
       ),
     };
   }
@@ -2173,12 +2170,14 @@ protectedPost<{
   if (!slot) return reply.code(400).send({ error: '无效的招式' });
 
   const startLevel = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
+  const hubLevel = Math.max(STARTER_MON_LEVEL, Math.min(100, Math.floor(target.hubLevel ?? STARTER_MON_LEVEL)));
   const legalMoves = buildLegalDojoMoves(
     target.speciesId,
     profile.hubUpgrades,
     profile.hubBag?.tms,
     startLevel,
-    target.uniqueMeta?.exoticMoveIds ?? []
+    target.uniqueMeta?.exoticMoveIds ?? [],
+    hubLevel
   );
   const matchedMove = legalMoves.find((m) => m.id === slot.id);
   if (!matchedMove) {
@@ -2598,8 +2597,17 @@ function syncProfilePreferredPointerAfterFormChange(
   ) {
     profile.preferredDaycarePartnerId = mon.speciesId;
   }
+  if (profile.cardPartnerUid === mon.uid) {
+    profile.cardPartnerSpeciesId = mon.speciesId;
+  }
   if (!profile.safariSpeciesIds.includes(mon.speciesId)) {
     profile.safariSpeciesIds.unshift(mon.speciesId);
+  }
+  if (mon.shiny) {
+    const shinyList = profile.shinySafariSpeciesIds ?? [];
+    if (!shinyList.includes(mon.speciesId)) {
+      profile.shinySafariSpeciesIds = [mon.speciesId, ...shinyList];
+    }
   }
 }
 
@@ -2786,6 +2794,129 @@ app.post<{ Params: { id: string }; Body: { monUid: string; stat?: keyof StatBloc
     return { ok: true, boostedStat: chosenStat, profile, updatedMon: target };
   }
 );
+
+app.post<{ Params: { id: string }; Body: { monUids: string[] } }>(
+  '/api/profile/:id/town/daycare-slots',
+  async (req, reply) => {
+    const profile = store.get(req.params.id);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+    const slotCap = getDaycareExpSlotCount(profile.hubUpgrades);
+    if (slotCap <= 0) {
+      return reply.code(400).send({ error: '请先在「培育屋」建造「培育屋成长同步」' });
+    }
+    const rawUids = req.body?.monUids;
+    if (!Array.isArray(rawUids)) {
+      return reply.code(400).send({ error: '无效的寄放列表' });
+    }
+    const ownedUids = new Set((profile.safariMons ?? []).map((m) => m.uid));
+    const cleaned: string[] = [];
+    for (const uid of rawUids) {
+      if (typeof uid !== 'string' || !uid.trim()) continue;
+      if (!ownedUids.has(uid)) {
+        return reply.code(404).send({ error: '未在电脑中找到指定寄放搭档' });
+      }
+      if (!cleaned.includes(uid)) cleaned.push(uid);
+    }
+    if (cleaned.length > slotCap) {
+      return reply.code(400).send({ error: `当前培育屋最多可寄放 ${slotCap} 只搭档` });
+    }
+    profile.daycareSlotUids = cleaned;
+    store.saveProfile(profile);
+    return { ok: true, profile, daycareSlotUids: cleaned };
+  }
+);
+
+app.post<{
+  Params: { id: string };
+  Body: { monUid: string; targetSpeciesId: string; evoItemKey?: string };
+}>('/api/profile/:id/partner/evolve', async (req, reply) => {
+  const profile = store.get(req.params.id);
+  if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+  const { monUid, targetSpeciesId, evoItemKey } = req.body ?? {};
+  const mons = profile.safariMons ?? [];
+  const target = mons.find((m) => m.uid === monUid);
+  if (!target) return reply.code(404).send({ error: '未在电脑中找到该搭档' });
+  if (typeof targetSpeciesId !== 'string' || !targetSpeciesId.trim()) {
+    return reply.code(400).send({ error: '请选择进化目标形态' });
+  }
+
+  const startLevel = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
+  const hubLevel = Math.max(STARTER_MON_LEVEL, Math.min(100, Math.floor(target.hubLevel ?? STARTER_MON_LEVEL)));
+  const currentMoveIds =
+    target.customMoveIds && target.customMoveIds.length > 0
+      ? target.customMoveIds
+      : createRogueMon({ speciesId: target.speciesId, level: startLevel }).moves.map((m) => m.id);
+
+  const tempMon = createRogueMon({
+    speciesId: target.speciesId,
+    level: hubLevel,
+    nature: target.nature,
+    customMoves: currentMoveIds,
+  });
+  tempMon.ivs = { ...target.ivs };
+  tempMon.ability = target.uniqueMeta?.exoticAbility || target.ability;
+  tempMon.item = target.item ?? '';
+  if (target.uniqueMeta) {
+    tempMon.uniqueMeta = sanitizeUniqueMeta(target.uniqueMeta);
+  }
+  if (target.gigantamax) {
+    tempMon.gigantamax = true;
+  }
+
+  const hubBag = profile.hubBag ?? createEmptyHubBag();
+  profile.hubBag = hubBag;
+  const options = getHubEvolutionOptions(target.speciesId, hubLevel, {
+    mon: tempMon,
+    evoItemBag: hubBag.evoItems,
+  });
+  const normTarget = targetSpeciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const matched = evoItemKey
+    ? options.find((o) => o.targetSpeciesId === normTarget && o.kind === 'item' && o.itemId === evoItemKey)
+    : options.find((o) => o.targetSpeciesId === normTarget);
+
+  if (!matched) {
+    return reply.code(400).send({ error: '该搭档无法进化为指定形态' });
+  }
+
+  if (matched.kind === 'item') {
+    const reqKey = matched.itemId!;
+    const owned = hubBag.evoItems[reqKey] ?? 0;
+    if (owned <= 0) {
+      const meta = getEvoItemMeta(reqKey);
+      return reply.code(400).send({ error: `局外背包缺少「${meta?.nameZh ?? reqKey}」` });
+    }
+    if (!evolveRogueMon(tempMon, matched.targetSpeciesId, true, reqKey)) {
+      return reply.code(400).send({ error: '进化道具条件不满足' });
+    }
+    hubBag.evoItems[reqKey] = Math.max(0, owned - 1);
+    if (hubBag.evoItems[reqKey] <= 0) delete hubBag.evoItems[reqKey];
+  } else {
+    if (matched.blockedByEverstone) {
+      return reply.code(400).send({ error: '该搭档携带不变之石，卸下后即可进化' });
+    }
+    if (!matched.eligible) {
+      if (matched.requiresFairyMove) {
+        return reply.code(400).send({ error: '进化仙子伊布需局外 Lv.15 且起手配招包含妖精系招式' });
+      }
+      return reply.code(400).send({ error: `需局外等级达到 Lv.${matched.reqLevel ?? 20} 后才可进化` });
+    }
+    if (!evolveRogueMon(tempMon, matched.targetSpeciesId, false)) {
+      return reply.code(400).send({ error: '当前未满足进化条件' });
+    }
+  }
+
+  const prevSpeciesId = target.speciesId;
+  target.speciesId = tempMon.speciesId;
+  target.dexNum = tempMon.dexNum;
+  target.name = tempMon.name;
+  target.ability = tempMon.ability;
+  if (target.gigantamax && !tempMon.gigantamax) {
+    target.gigantamax = undefined;
+  }
+  syncProfilePreferredPointerAfterFormChange(profile, target, prevSpeciesId);
+  store.saveProfile(profile);
+  return { ok: true, profile, updatedMon: target, prevSpeciesId };
+});
 
 protectedPost<{ Params: { id: string }; Body: { speciesId: string } }>(
   '/api/profile/:id/town/breeder-order',
@@ -4339,6 +4470,78 @@ function settleRunOutcome(
       settlement.daycareGrowthAwarded = true;
     }
 
+    // Authentic GBA Hub Partner Leveling + Daycare EXP Share (1..3 slots, 25%/50%/100%)
+    if (isVictory || run.badges >= 1) {
+      const pcMons = profile.safariMons ?? [];
+      const monByUid = new Map(pcMons.map((m) => [m.uid, m]));
+      const embarkUids = Array.from(
+        new Set([run.embarkStarterUid, run.embarkPartnerUid].filter((u): u is string => Boolean(u)))
+      ).filter((u) => monByUid.has(u));
+      const baseGain = calculatePostRunHubLevelGain({
+        badges: run.badges,
+        victoryLapStreak: run.victoryLap?.streak ?? 0,
+        isVictory,
+        difficulty: run.difficulty,
+        embarkedPcMonCount: Math.max(1, embarkUids.length),
+      });
+      if (baseGain > 0) {
+        const startLvlForCheck =
+          STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
+        const gains: HubLevelGainEntry[] = [];
+        const awardedUids = new Set<string>();
+        const applyLevelGain = (monUid: string, delta: number, source: 'embark' | 'daycare') => {
+          if (awardedUids.has(monUid) || delta <= 0) return;
+          const mon = monByUid.get(monUid);
+          if (!mon) return;
+          awardedUids.add(monUid);
+          const fromLevel = Math.max(STARTER_MON_LEVEL, Math.min(100, Math.floor(mon.hubLevel ?? STARTER_MON_LEVEL)));
+          const toLevel = Math.min(100, fromLevel + delta);
+          if (toLevel <= fromLevel) return;
+          mon.hubLevel = toLevel;
+          const moveIds =
+            mon.customMoveIds && mon.customMoveIds.length > 0
+              ? mon.customMoveIds
+              : createRogueMon({ speciesId: mon.speciesId, level: startLvlForCheck }).moves.map((m) => m.id);
+          const checkMon = createRogueMon({
+            speciesId: mon.speciesId,
+            level: toLevel,
+            nature: mon.nature,
+            customMoves: moveIds,
+          });
+          checkMon.ivs = { ...mon.ivs };
+          checkMon.item = mon.item ?? '';
+          const canEvolveNow = getHubEvolutionOptions(mon.speciesId, toLevel, {
+            mon: checkMon,
+            evoItemBag: profile.hubBag?.evoItems,
+          }).some((o) => o.eligible);
+          gains.push({
+            monUid: mon.uid,
+            speciesId: mon.speciesId,
+            nameZh: getSpeciesZh(mon.speciesId, mon.name),
+            fromLevel,
+            toLevel,
+            source,
+            ...(canEvolveNow ? { canEvolveNow: true } : {}),
+          });
+        };
+
+        for (const uid of embarkUids) {
+          applyLevelGain(uid, baseGain, 'embark');
+        }
+        const daycareSlotCap = getDaycareExpSlotCount(profile.hubUpgrades);
+        const shareRatio = getDaycareExpShareRatio(profile.hubUpgrades);
+        if (daycareSlotCap > 0 && shareRatio > 0 && profile.daycareSlotUids?.length) {
+          const daycareGain = Math.max(1, Math.round(baseGain * shareRatio));
+          for (const uid of profile.daycareSlotUids.slice(0, daycareSlotCap)) {
+            applyLevelGain(uid, daycareGain, 'daycare');
+          }
+        }
+        if (gains.length > 0) {
+          settlement.hubLevelsGained = gains;
+        }
+      }
+    }
+
     // Refresh Top-Down Safari Overworld roamers with newly caught pool entries on run settlement
     refreshSafariOverworldRoamers(profile, profile.safariOverworld?.area ?? 'grass', false);
 
@@ -4712,6 +4915,7 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     return reply.code(409).send({ error: memberChanged });
   }
   const partyList = [starter];
+  let savedPartnerRecord: NonNullable<PlayerProfile['safariMons']>[number] | undefined;
   if (explicitPartnerId) {
     const savedPartner =
       explicitPartnerRecord ??
@@ -4719,6 +4923,7 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
         speciesId: explicitPartnerId,
         excludeUid: savedSafariStarter?.uid,
       });
+    savedPartnerRecord = savedPartner;
     const partnerMon = createRogueMon({
       speciesId: explicitPartnerId,
       level: startLevel,
@@ -4877,6 +5082,8 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     victoryLapMilestones: [],
     initialStarterSpeciesId: resolvedStarterId,
     initialStarterUid: starter.uid,
+    ...(savedSafariStarter ? { embarkStarterUid: savedSafariStarter.uid } : {}),
+    ...(savedPartnerRecord ? { embarkPartnerUid: savedPartnerRecord.uid } : {}),
     usedRandomStarter: Boolean(isTemporaryRandomStarter),
     labInitialSpeciesIds: Array.isArray(unchosenRandomStarterIds)
       ? unchosenRandomStarterIds.filter(Boolean).slice(0, 2)
@@ -9710,6 +9917,12 @@ protectedPost<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
           .filter((s): s is NonNullable<typeof s> => Boolean(s));
         if (customSlots.length > 0) summoned.moves = customSlots.slice(0, 4);
       }
+      if (savedSafari.teraType && summoned.speciesId !== 'terapagos' && !summoned.speciesId.startsWith('ogerpon')) {
+        summoned.teraType = savedSafari.teraType;
+      }
+      if (savedSafari.gigantamax && GMAX_CAPABLE_SPECIES.has(summoned.speciesId)) {
+        summoned.gigantamax = true;
+      }
       applySavedMovePpUps(summoned.moves, savedSafari.movePpUps);
     }
     syncHeldItemFormOnMon(summoned);
@@ -9724,6 +9937,7 @@ protectedPost<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
       summoned.maxHp = calcMaxHp(spDex.baseStats.hp, summoned.ivs.hp, summoned.evs.hp, summoned.level);
       summoned.currentHp = summoned.maxHp;
     }
+    refreshPendingEvolutions(summoned);
 
     if (!validPartnerTransition(run, run.party, summoned)) return reply.code(409).send({ error: memberChanged });
     if (run.party.length < maxParty) {

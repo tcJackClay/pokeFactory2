@@ -6,6 +6,7 @@ import {
   BERRY_MAX_PENDING_ROUNDS,
   getBerryYieldPerRound,
   getCharacterCardById,
+  getDaycareExpSlotCount,
   getHubShopDiscount,
   getHubStartMoneyBonus,
   getHubUpgradeById,
@@ -372,7 +373,7 @@ export function TownPage({
                   : dist.id === 'daycare'
                     ? [
                         builtSet.has('town_daycare_exp')
-                          ? `特训 ${profile?.daycareGrowthCharges ?? 0}`
+                          ? `寄放 ${Math.min(getDaycareExpSlotCount(profile?.hubUpgrades), profile?.daycareSlotUids?.length ?? 0)}/${getDaycareExpSlotCount(profile?.hubUpgrades)} · 特训 ${profile?.daycareGrowthCharges ?? 0}`
                           : '',
                         builtSet.has('hub_daycare_phone') ? '无线电话' : '',
                         builtSet.has('hub_daycare_breeder')
@@ -447,6 +448,7 @@ export function TownPage({
       startMoneyPreview,
       effectiveBagWipe,
       profile?.daycareGrowthCharges,
+      profile?.daycareSlotUids?.length,
       profile?.pendingBreederEgg?.gymsRemaining,
     ]
   );
@@ -1081,6 +1083,7 @@ export function TownPage({
                       <TownDaycarePanel
                         profile={profile}
                         onProfileUpdated={onProfileUpdated}
+                        onOpenCultivate={(tab, uid) => setCultivateSheet({ tab: tab ?? 'iv', uid })}
                       />
                     ) : activeSubTab === 'use' && dist.id === 'prof_lab' && profile ? (
                       <TownUniqueLabPanel

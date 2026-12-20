@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ReleaseButton } from '../components/ReleaseButton';
 import { PcCleanupList } from '../components/ReleaseMembers';
-import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
+import { getDexSpeciesById, getHubEvolutionOptions } from '@rogue/battle-adapter/battle';
 import { getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import {
   classifyPcBoxBucket,
@@ -14,6 +14,7 @@ import {
   PC_BOX_LEGEND_CAPACITY,
   PC_BOX_REGULAR_CAPACITY,
   PC_BOX_UNIQUE_CAPACITY,
+  STARTER_MON_LEVEL,
   type PlayerProfile,
   type SafariMonRecord,
 } from '@rogue/shared';
@@ -55,6 +56,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
   const [cleanupNotice, setCleanupNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
 
   const hasLegendsCave = hasHubUpgrade(profile?.hubUpgrades, 'hub_safari_legends');
+  const daycareSlotSet = useMemo(() => new Set(profile?.daycareSlotUids ?? []), [profile?.daycareSlotUids]);
 
   const storedMons = useMemo<SafariMonRecord[]>(() => {
     const raw = profile?.safariMons ?? [];
@@ -286,7 +288,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
               consequence={`全仓将放生 ${cleanupPlan.removeCount} 只，预计补贴 +₽${cleanupPlan.refundMoney.toLocaleString()}。放生后不可撤销。`}
               snapshot={[profile.id, profile.money, profile.safariMons, profile.preferredStarterUid,
                 profile.preferredStarterSpeciesId, profile.preferredDaycarePartnerUid,
-                profile.preferredDaycarePartnerId, boxTab, sortMode, query, page, selectedUid, cleanupPlan]}
+                profile.preferredDaycarePartnerId, profile.daycareSlotUids, boxTab, sortMode, query, page, selectedUid, cleanupPlan]}
               preview={() => <PcCleanupList rows={review.rows} />}
               onConfirm={handleBulkCleanup}
             >{busyCleanup ? '清理中…' : '全仓清理重复'}</ReleaseButton>
@@ -354,6 +356,12 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
               <div className="grid grid-cols-3 gap-2">
                 {pageMons.map((mon) => {
             const ivTotal = getIvTotal(mon.ivs);
+            const hubLevel = Math.max(STARTER_MON_LEVEL, Math.min(100, Math.floor(mon.hubLevel ?? STARTER_MON_LEVEL)));
+            const inDaycare = daycareSlotSet.has(mon.uid);
+            const canEvolveNow = getHubEvolutionOptions(mon.speciesId, hubLevel, {
+              item: mon.item,
+              evoItemBag: profile?.hubBag?.evoItems,
+            }).some((o) => o.eligible);
             const isStarter = starterRecord ? starterRecord.uid === mon.uid : preferredStarter === mon.speciesId;
             const isPartner = partnerRecord ? partnerRecord.uid === mon.uid : preferredPartner === mon.speciesId;
             const isLegacyCard = !mon.uid || mon.uid.startsWith('legacy-') || review.ambiguous;
@@ -394,12 +402,13 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                 <span className="mt-0.5 max-w-full truncate text-[11px] font-black text-[var(--wf-ink)]">
                   {mon.uniqueMeta?.titleZh || getSpeciesZh(mon.speciesId, mon.name)}
                 </span>
-                {!isLegacyCard && positions.has(mon.uid) && (
-                  <span className="font-pixel-num mt-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                    #{positions.get(mon.uid)}
-                  </span>
-                )}
-                <div className="mt-0.5 flex max-w-full items-center justify-center gap-1 whitespace-nowrap text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                <div className="font-pixel-num mt-0.5 flex items-center justify-center gap-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                  <span className="font-black text-[color:var(--skin-accent-strong)]">Lv.{hubLevel}</span>
+                  {!isLegacyCard && positions.has(mon.uid) && (
+                    <span>#{positions.get(mon.uid)}</span>
+                  )}
+                </div>
+                <div className="mt-0.5 flex max-w-full flex-wrap items-center justify-center gap-1 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
                   {isStarter && (
                     <span className="wf-keep-white rounded bg-[color:var(--skin-accent)] px-1 text-[8px] font-black text-white">
                       搭档
@@ -408,6 +417,16 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                   {!isStarter && isPartner && (
                     <span className="wf-keep-white rounded bg-[#ff9421] px-1 text-[8px] font-black text-white">
                       双打
+                    </span>
+                  )}
+                  {inDaycare && (
+                    <span className="wf-keep-white rounded bg-[#0284c7] px-1 text-[8px] font-black text-white">
+                      寄放
+                    </span>
+                  )}
+                  {canEvolveNow && (
+                    <span className="wf-keep-white rounded bg-emerald-600 px-1 text-[8px] font-black text-white">
+                      可进化
                     </span>
                   )}
                   <span className="truncate">

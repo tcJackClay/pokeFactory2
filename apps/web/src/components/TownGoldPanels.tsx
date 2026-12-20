@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getAbilityZh, getMoveZh, getNatureZh, getSpeciesZh } from '@rogue/assets/client';
-import { createRogueMon, getDexSpeciesById, getDirectEvolutionIds, isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter/battle';
+import { createRogueMon, getDexSpeciesById, getDirectEvolutionIds, getHubEvolutionOptions, isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter/battle';
 import {
   BREEDER_EGG_NORMAL_PRICE,
   BREEDER_EGG_RARE_PRICE,
   buildHubMartCatalog,
   EVO_ITEMS_CATALOG,
+  getDaycareExpShareRatio,
+  getDaycareExpSlotCount,
   getEvoItemMeta,
   getGimmickConsumableMeta,
   getHeldItemZh,
@@ -20,7 +22,7 @@ import {
   UNIQUE_LAB_SIGNALS_CATALOG,
   UNIQUE_RARITY_STYLE_MAP,
 } from '@rogue/core';
-import type { DynamicUniqueOffer, PlayerProfile, StatBlock, UniqueMonRarity } from '@rogue/shared';
+import { STARTER_MON_LEVEL, type DynamicUniqueOffer, type PlayerProfile, type StatBlock, type UniqueMonRarity } from '@rogue/shared';
 import { BookOpen, CheckCircle2, Clock, Egg, Gift, Lock, Radio, RefreshCw, Sparkles, Unlock } from 'lucide-react';
 import { PokeballStatusIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
@@ -121,6 +123,7 @@ export function TownMoveDojoPanel({
     profile.id,
     activeMon?.uid,
     activeMon?.speciesId,
+    activeMon?.hubLevel,
     profile.hubUpgrades?.length,
     profile.hubBag?.tms?.length,
   ]);
@@ -763,11 +766,14 @@ export function TownPreRunSuppliesPanel({
 interface TownDaycarePanelProps {
   profile: PlayerProfile;
   onProfileUpdated: (profile: PlayerProfile) => void;
+  onOpenCultivate?: (tab?: CultivationTab, monUid?: string) => void;
 }
 
-export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanelProps) {
+export function TownDaycarePanel({ profile, onProfileUpdated, onOpenCultivate }: TownDaycarePanelProps) {
   const hasGrowth = hasHubUpgrade(profile.hubUpgrades, 'town_daycare_exp');
   const hasBreeder = hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_breeder');
+  const slotCap = getDaycareExpSlotCount(profile.hubUpgrades);
+  const shareRatio = getDaycareExpShareRatio(profile.hubUpgrades);
   const pcMons = profile.safariMons ?? [];
   const defaultUid =
     (profile.preferredStarterUid && pcMons.find((m) => m.uid === profile.preferredStarterUid)?.uid) ||
@@ -783,6 +789,14 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
   const activeMon = pcMons.find((m) => m.uid === selectedUid) ?? pcMons[0];
   const charges = profile.daycareGrowthCharges ?? 0;
   const pendingEgg = profile.pendingBreederEgg ?? null;
+  const slottedUids = useMemo(() => {
+    const owned = new Set(pcMons.map((m) => m.uid));
+    return (profile.daycareSlotUids ?? []).filter((u) => owned.has(u)).slice(0, slotCap);
+  }, [pcMons, profile.daycareSlotUids, slotCap]);
+  const slottedMons = useMemo(
+    () => slottedUids.map((u) => pcMons.find((m) => m.uid === u)).filter((m): m is NonNullable<typeof m> => Boolean(m)),
+    [slottedUids, pcMons]
+  );
 
   const { breedableChoices, totalBreedableMatches } = useMemo(() => {
     const REGIONAL_EGG_FORMES = new Set(['Alola', 'Galar', 'Hisui', 'Paldea']);
@@ -854,6 +868,31 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
       totalBreedableMatches: matched.length,
     };
   }, [profile.safariSpeciesIds, eggQuery, showAllBreedable]);
+
+  const handleSaveDaycareSlots = async (nextUids: string[], okText: string) => {
+    if (busy || slotCap <= 0) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await apiFetch(`/api/profile/${profile.id}/town/daycare-slots`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ monUids: nextUids }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
+      if (!res.ok || !data.profile) {
+        setNotice({ text: data.error || '寄放更新失败', tone: 'error' });
+        return;
+      }
+      battleAudio.playHeal();
+      onProfileUpdated(data.profile);
+      setNotice({ text: okText, tone: 'success' });
+    } catch {
+      setNotice({ text: '网络异常，请稍后重试', tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleGrowthTrain = async (stat?: keyof StatBlock) => {
     if (busy || !activeMon || charges <= 0) return;
@@ -960,48 +999,153 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
         </NoticeBar>
       )}
 
-      {/* 1. Daycare Free Growth Sync */}
+      {/* 1. Daycare EXP Share Slots + Free Growth Sync */}
       {hasGrowth && (
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
-              <Sparkles className="h-3.5 w-3.5 text-[color:var(--skin-accent-strong)]" />
-              成长同步 · 免费 +2 IV
-            </span>
-            <span className="font-pixel-num font-black text-[color:var(--skin-accent-ink)]">{charges}/5 次</span>
-          </div>
-          {pcMons.length > 0 && activeMon ? (
-            <>
-              <MonPickerStrip
-                items={pcMons}
-                selectedUid={activeMon.uid}
-                onSelect={setSelectedUid}
-              />
-              <div className="grid grid-cols-3 gap-1">
-                {STAT_IV_ROWS.map(({ key, label }) => {
-                  const val = activeMon.ivs[key];
-                  const canBoost = !busy && charges > 0 && val < 31;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      disabled={!canBoost}
-                      onClick={() => handleGrowthTrain(key)}
-                      className={`wf-btn h-7 !rounded-lg px-2 text-[10px] ${
-                        canBoost ? 'wf-btn-emerald' : 'wf-btn-slate'
-                      }`}
-                    >
-                      {label} {val}{val < 31 ? '+2' : ''}
-                    </button>
-                  );
-                })}
+        <div className="flex flex-col gap-2">
+          {slotCap > 0 && (
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-black text-[var(--wf-ink)]">
+                  寄放经验槽 · 共享 {Math.round(shareRatio * 100)}%
+                </span>
+                <span className="font-pixel-num font-black text-[color:var(--skin-accent-ink)]">
+                  {slottedMons.length}/{slotCap}
+                </span>
               </div>
-            </>
-          ) : (
-            <div className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-              打通 ≥3 道馆自动获 1 次免费特训
+              {slottedMons.length > 0 ? (
+                <div className="divide-y divide-[var(--wf-border-card)]">
+                  {slottedMons.map((m) => {
+                    const lvl = Math.max(STARTER_MON_LEVEL, Math.min(100, Math.floor(m.hubLevel ?? STARTER_MON_LEVEL)));
+                    const canEvo = getHubEvolutionOptions(m.speciesId, lvl, {
+                      item: m.item,
+                      evoItemBag: profile.hubBag?.evoItems,
+                    }).some((o) => o.eligible);
+                    return (
+                      <div key={m.uid} className="flex items-center justify-between gap-2 py-1">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} shiny={m.shiny} variant="gen5" className="h-6 w-6 shrink-0" />
+                          <span className="truncate text-xs font-black text-[var(--wf-ink)]">
+                            {m.uniqueMeta?.titleZh || getSpeciesZh(m.speciesId, m.name)}
+                          </span>
+                          <span className="font-pixel-num shrink-0 text-[10px] font-black text-[color:var(--skin-accent-strong)]">
+                            Lv.{lvl}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          {canEvo && onOpenCultivate && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenCultivate('iv', m.uid)}
+                              className="wf-btn wf-btn-emerald h-6 !rounded-md px-2 text-[10px]"
+                            >
+                              可进化
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              handleSaveDaycareSlots(
+                                slottedUids.filter((u) => u !== m.uid),
+                                `已将 ${getSpeciesZh(m.speciesId, m.name)} 移出寄放槽`
+                              )
+                            }
+                            className="wf-btn wf-btn-slate h-6 !rounded-md px-2 text-[10px]"
+                          >
+                            移出
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                  暂无寄放搭档
+                </div>
+              )}
             </div>
           )}
+
+          <div className={`flex flex-col gap-1.5 ${slotCap > 0 ? 'border-t border-[var(--wf-border-card)] pt-2' : ''}`}>
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
+                <Sparkles className="h-3.5 w-3.5 text-[color:var(--skin-accent-strong)]" />
+                成长同步 · 免费 +2 IV
+              </span>
+              <span className="font-pixel-num font-black text-[color:var(--skin-accent-ink)]">{charges}/5 次</span>
+            </div>
+            {pcMons.length > 0 && activeMon ? (
+              <>
+                <MonPickerStrip
+                  items={pcMons}
+                  selectedUid={activeMon.uid}
+                  onSelect={setSelectedUid}
+                />
+                {slotCap > 0 && (
+                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                    <span className="font-pixel-num font-bold text-[var(--wf-ink-muted)]">
+                      {getSpeciesZh(activeMon.speciesId, activeMon.name)} · Lv.{Math.max(STARTER_MON_LEVEL, Math.min(100, Math.floor(activeMon.hubLevel ?? STARTER_MON_LEVEL)))}
+                    </span>
+                    {slottedUids.includes(activeMon.uid) ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          handleSaveDaycareSlots(
+                            slottedUids.filter((u) => u !== activeMon.uid),
+                            `已将 ${getSpeciesZh(activeMon.speciesId, activeMon.name)} 移出寄放槽`
+                          )
+                        }
+                        className="wf-btn wf-btn-slate h-6 !rounded-md px-2 text-[10px]"
+                      >
+                        移出寄放
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busy || slottedUids.length >= slotCap}
+                        onClick={() =>
+                          handleSaveDaycareSlots(
+                            [...slottedUids, activeMon.uid],
+                            `已寄放 ${getSpeciesZh(activeMon.speciesId, activeMon.name)}`
+                          )
+                        }
+                        className={`wf-btn h-6 !rounded-md px-2 text-[10px] ${
+                          slottedUids.length < slotCap ? 'wf-btn-cyan' : 'wf-btn-slate'
+                        }`}
+                      >
+                        {slottedUids.length < slotCap ? '放入寄放槽' : '寄放槽已满'}
+                      </button>
+                    )}
+                  </div>
+                )}
+                <div className="grid grid-cols-3 gap-1">
+                  {STAT_IV_ROWS.map(({ key, label }) => {
+                    const val = activeMon.ivs[key];
+                    const canBoost = !busy && charges > 0 && val < 31;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        disabled={!canBoost}
+                        onClick={() => handleGrowthTrain(key)}
+                        className={`wf-btn h-7 !rounded-lg px-2 text-[10px] ${
+                          canBoost ? 'wf-btn-emerald' : 'wf-btn-slate'
+                        }`}
+                      >
+                        {label} {val}{val < 31 ? '+2' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              <div className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                打通 ≥3 道馆自动获 1 次免费特训
+              </div>
+            )}
+          </div>
         </div>
       )}
 

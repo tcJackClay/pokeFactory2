@@ -257,6 +257,22 @@ export function getDexMoveLearnPreview(moveId: string): DexMoveLearnPreview | nu
   };
 }
 
+/**
+ * Returns `speciesId` followed by its pre-evolution (`prevo`) ancestors ONLY.
+ * Never walks forward `evos` or sibling branches, so an unevolved Pokémon
+ * cannot recall moves exclusive to its future evolution.
+ */
+export function getSpeciesSelfAndPrevoIds(speciesId: string): string[] {
+  const result = new Set<string>();
+  let cur = Dex.species.get(speciesId);
+  while (cur.exists && !result.has(cur.id)) {
+    result.add(cur.id);
+    if (!cur.prevo) break;
+    cur = Dex.species.get(cur.prevo);
+  }
+  return Array.from(result);
+}
+
 export function getSpeciesLineageIds(speciesId: string): string[] {
   const result = new Set<string>();
   let cur = Dex.species.get(speciesId);

@@ -701,6 +701,89 @@ export function getItemEvolutionIds(speciesId: string, evoItemId?: string): stri
   return pairs.filter((p) => p.itemId === evoItemId).map((p) => p.targetSpeciesId);
 }
 
+export interface HubEvolutionOption {
+  targetSpeciesId: string;
+  kind: 'level' | 'item';
+  reqLevel?: number;
+  itemId?: string;
+  requiresFairyMove?: boolean;
+  eligible: boolean;
+  blockedByEverstone?: boolean;
+}
+
+/**
+ * Returns all valid direct evolution paths (level/friendship/move + evolution stone/item)
+ * for a Hub PC partner at `hubLevel`, sharing one canonical truth between server and Web UI.
+ */
+export function getHubEvolutionOptions(
+  speciesId: string,
+  hubLevel: number,
+  opts?: {
+    mon?: RogueMonInstance;
+    item?: string;
+    evoItemBag?: Record<string, number>;
+  }
+): HubEvolutionOption[] {
+  const current = Dex.species.get(speciesId);
+  const rawEvos = current.exists ? getRawEvolutionNames(current) : [];
+  if (!current.exists || rawEvos.length === 0) return [];
+
+  const heldKey = (opts?.mon?.item || opts?.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const holdingEverstone = heldKey === 'everstone';
+  const eligibleLevelIds = new Set(getEligibleEvolutionIds(speciesId, hubLevel, opts?.mon));
+  const itemByTarget = new Map(getItemEvolutionsForMon(speciesId).map((p) => [p.targetSpeciesId, p.itemId]));
+
+  const out: HubEvolutionOption[] = [];
+  for (const evoName of rawEvos) {
+    const target = Dex.species.get(evoName);
+    if (!target.exists || (target.isNonstandard && target.isNonstandard !== 'Past')) continue;
+    if (!isSimBattleSpecies(target.id) || target.id === 'shedinja') continue;
+
+    const reqItem = itemByTarget.get(target.id);
+    if (reqItem) {
+      const stock = opts?.evoItemBag?.[reqItem] ?? 0;
+      out.push({
+        targetSpeciesId: target.id,
+        kind: 'item',
+        itemId: reqItem,
+        eligible: stock > 0,
+      });
+      continue;
+    }
+
+    if (current.id === 'toxel' && opts?.mon) {
+      const isAmped = AMPED_TOXTRICITY_NATURES.has(opts.mon.nature);
+      if (target.id === 'toxtricity' && !isAmped) continue;
+      if (target.id === 'toxtricitylowkey' && isAmped) continue;
+    }
+
+    if (target.id === 'sylveon') {
+      const knowsFairy = Boolean(opts?.mon?.moves.some((m) => m.type === 'Fairy'));
+      out.push({
+        targetSpeciesId: target.id,
+        kind: 'level',
+        reqLevel: 15,
+        requiresFairyMove: true,
+        eligible: !holdingEverstone && knowsFairy && hubLevel >= 15 && eligibleLevelIds.has(target.id),
+        ...(holdingEverstone ? { blockedByEverstone: true } : {}),
+      });
+      continue;
+    }
+
+    const reqLevel = getEffectiveEvoLevel(current, target, opts?.mon);
+    if (reqLevel >= 999) continue;
+
+    out.push({
+      targetSpeciesId: target.id,
+      kind: 'level',
+      reqLevel,
+      eligible: !holdingEverstone && eligibleLevelIds.has(target.id),
+      ...(holdingEverstone ? { blockedByEverstone: true } : {}),
+    });
+  }
+  return out;
+}
+
 /**
  * Returns ALL direct battle-compatible evolution targets for a species.
  */

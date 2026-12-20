@@ -4,11 +4,12 @@ import {
   getNatureZh,
   getSpeciesZh,
 } from '@rogue/assets/client';
-import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
+import { createRogueMon, getDexSpeciesById, getHubEvolutionOptions } from '@rogue/battle-adapter/battle';
 import {
   BAKERY_TREATS_CATALOG,
   FORM_CHANGE_ITEMS_CATALOG,
   GMAX_CAPABLE_SPECIES,
+  getEvoItemMeta,
   getGimmickConsumableMeta,
   getHeldItemMeta,
   getHeldItemZh,
@@ -22,7 +23,13 @@ import {
   TOWN_EMERGENCY_BERRY_PRICE,
   TOWN_MINT_PRICE,
 } from '@rogue/core';
-import type { BakeryTreatId, PlayerProfile, SafariMonRecord, StatBlock } from '@rogue/shared';
+import {
+  STARTER_MON_LEVEL,
+  type BakeryTreatId,
+  type PlayerProfile,
+  type SafariMonRecord,
+  type StatBlock,
+} from '@rogue/shared';
 import { ArrowUp, Check, RotateCcw, Sparkles, Star, Trash2, Volume2, X, Zap } from 'lucide-react';
 import { BerryFlatIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
@@ -168,8 +175,12 @@ export function PartnerCultivationSheet({
   const pie = BAKERY_TREATS_CATALOG[1];
   const weakenTea = BAKERY_TREATS_CATALOG[2];
 
+  const activeHubLevel = activeMon
+    ? Math.max(STARTER_MON_LEVEL, Math.min(100, Math.floor(activeMon.hubLevel ?? STARTER_MON_LEVEL)))
+    : STARTER_MON_LEVEL;
+
   const dojoCacheKey = activeMon
-    ? `${activeMon.uid}|${activeMon.speciesId}|${profile.hubUpgrades?.length ?? 0}|${profile.hubBag?.tms?.length ?? 0}`
+    ? `${activeMon.uid}|${activeMon.speciesId}|${activeHubLevel}|${profile.hubUpgrades?.length ?? 0}|${profile.hubBag?.tms?.length ?? 0}`
     : '';
 
   // Fetch legal moves & current move details when opening Moves tab or switching Pokémon (cached per monUid)
@@ -302,6 +313,27 @@ export function PartnerCultivationSheet({
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
   }, [profile.hubBag?.evoItems]);
+
+  const hubEvoOptions = useMemo(() => {
+    if (!activeMon) return [];
+    const startLvl = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
+    const moveIds =
+      activeMon.customMoveIds && activeMon.customMoveIds.length > 0
+        ? activeMon.customMoveIds
+        : createRogueMon({ speciesId: activeMon.speciesId, level: startLvl }).moves.map((m) => m.id);
+    const tempMon = createRogueMon({
+      speciesId: activeMon.speciesId,
+      level: activeHubLevel,
+      nature: activeMon.nature,
+      customMoves: moveIds,
+    });
+    tempMon.ivs = { ...activeMon.ivs };
+    tempMon.item = activeMon.item ?? '';
+    return getHubEvolutionOptions(activeMon.speciesId, activeHubLevel, {
+      mon: tempMon,
+      evoItemBag: profile.hubBag?.evoItems,
+    });
+  }, [activeMon, activeHubLevel, profile.hubUpgrades, profile.hubBag?.evoItems]);
 
   if (!activeMon) return null;
 
@@ -651,6 +683,36 @@ export function PartnerCultivationSheet({
     }
   };
 
+  const handleHubEvolve = async (targetSpeciesId: string, evoItemKey?: string) => {
+    if (busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await apiFetch(`/api/profile/${profile.id}/partner/evolve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          monUid: activeMon.uid,
+          targetSpeciesId,
+          ...(evoItemKey ? { evoItemKey } : {}),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
+      if (!res.ok || !data.profile) {
+        showMsg('err', data.error || '进化失败');
+        return;
+      }
+      dojoMovesCacheRef.current = {};
+      battleAudio.playCaptureSuccess();
+      onProfileUpdated(data.profile);
+      showMsg('ok', `已进化为 ${getSpeciesZh(targetSpeciesId, targetSpeciesId)}`);
+    } catch {
+      showMsg('err', '网络异常，请稍后重试');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleSelectRole = async (role: 'starter' | 'partner', speciesId: string) => {
     if (busy) return;
     setBusy(true);
@@ -751,6 +813,9 @@ export function PartnerCultivationSheet({
                     <TypeBadge key={t} type={t} size="xs" iconOnly />
                   ))}
                 </div>
+                <span className="font-pixel-num shrink-0 font-black text-[color:var(--skin-accent-strong)]">
+                  Lv.{activeHubLevel}
+                </span>
                 <span className="font-pixel-num shrink-0 font-black text-[#e0760c]">
                   IV {ivTotal}
                 </span>
@@ -876,6 +941,49 @@ export function PartnerCultivationSheet({
             </div>
           );
         })()}
+
+        {/* Optional Out-of-Run Hub Evolution Bar */}
+        {hubEvoOptions.length > 0 && (
+          <div className="mt-2 border-t border-[var(--wf-border-card)] pt-2">
+            <div className="mb-1 flex items-center justify-between text-[10.5px] font-black text-[var(--wf-ink-muted)]">
+              <span>局外进化</span>
+              <span className="font-pixel-num text-[color:var(--skin-accent-strong)]">Lv.{activeHubLevel}</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {hubEvoOptions.map((opt) => {
+                const targetZh = getSpeciesZh(opt.targetSpeciesId, opt.targetSpeciesId);
+                let label: string;
+                if (opt.kind === 'item' && opt.itemId) {
+                  const meta = getEvoItemMeta(opt.itemId);
+                  const stock = profile.hubBag?.evoItems?.[opt.itemId] ?? 0;
+                  const itemZh = meta?.nameZh ?? opt.itemId;
+                  label = opt.eligible ? `进化为 ${targetZh} · ${itemZh}×${stock}` : `${targetZh} · 缺${itemZh}`;
+                } else if (opt.blockedByEverstone) {
+                  label = `${targetZh} · 不变之石`;
+                } else if (opt.eligible) {
+                  label = `进化为 ${targetZh}`;
+                } else if (opt.requiresFairyMove) {
+                  label = `${targetZh} · 需 Lv.15+妖精招`;
+                } else {
+                  label = `${targetZh} · 需 Lv.${opt.reqLevel ?? 20}`;
+                }
+                return (
+                  <button
+                    key={`${opt.kind}-${opt.targetSpeciesId}-${opt.itemId ?? ''}`}
+                    type="button"
+                    disabled={busy || !opt.eligible}
+                    onClick={() => handleHubEvolve(opt.targetSpeciesId, opt.kind === 'item' ? opt.itemId : undefined)}
+                    className={`wf-btn h-7 !rounded-lg px-2.5 text-[10.5px] font-black ${
+                      opt.eligible ? 'wf-btn-emerald' : 'wf-btn-slate'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* 4-Tab Unified Cultivation Bar */}
         <div className="mt-2.5">
@@ -1427,7 +1535,7 @@ export function PartnerCultivationSheet({
 
               {!hasDojo && (
                 <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                  <span>建「招式道场」解锁蛋招/教学</span>
+                  <span>升级招式免费 · 建「招式道场」解锁蛋招/教学/未购TM</span>
                   {onGoTown && (
                     <button
                       type="button"
@@ -1463,9 +1571,7 @@ export function PartnerCultivationSheet({
                             ? '教学'
                             : mv.source === 'tm'
                               ? 'TM'
-                              : mv.price === 0
-                                ? '回忆'
-                                : '升级';
+                              : '升级';
                     return (
                       <MoveOptionRow
                         key={mv.id}
