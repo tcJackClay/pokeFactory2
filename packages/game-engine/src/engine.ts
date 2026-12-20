@@ -4014,6 +4014,85 @@ function isReststopRandomanPresent(_node: AdventureNode, nodeSeed: string): bool
   return hashSeed(`${nodeSeed}-reststop-randoman-roll`) % 3 === 0;
 }
 
+function shouldReststopSpawnRival(run: RunState, node: AdventureNode): boolean {
+  if (node.roomType !== 'RESTSTOP') return false;
+  const rivalStages = run.rivalEncounterStages ?? [];
+  const encounteredStages = run.rivalEncounteredStages ?? [];
+  const isScheduledRivalStage =
+    rivalStages.includes(run.stage) && !encounteredStages.includes(run.stage);
+  if (!isScheduledRivalStage) return false;
+  const nodeSeed = getStaticNodeSeed(run, node);
+  // Deterministic 50% roll per RESTSTOP node during a scheduled Rival stage (shares 3-4 run budget with ROUTE)
+  return hashSeed(`${nodeSeed}-reststop-rival-roll`) % 2 === 0;
+}
+
+function buildGatekeeperRivalSpot(
+  run: RunState,
+  node: AdventureNode,
+  nodeSeed: string,
+  diffBonus: number,
+  doubles: boolean,
+  location: 'ROUTE' | 'RESTSTOP'
+): RouteTrainerSpot {
+  const encounteredStages = run.rivalEncounteredStages ?? [];
+  const rivalEnc = generateTrainerEncounter({
+    seed: `${nodeSeed}-rival-gatekeeper`,
+    pokedexVariant: run.pokedexVariant,
+    evilTeamId: run.evilTeamId,
+    rivalTrainerId: run.rivalTrainerId,
+    rivalBaseSpeciesIds: run.rivalBaseSpeciesIds,
+    rivalHasShiny: run.rivalHasShiny,
+    stage: run.stage,
+    levelCap: run.levelCap,
+    softLevelCap: run.softLevelCap ?? run.levelCap,
+    diffBonus,
+    difficulty: run.difficulty,
+    roomType: 'RIVAL',
+    doubles,
+  });
+  equipEnemyGimmickGear(rivalEnc.enemyTeam, run, rivalEnc.specialtyType);
+  const encIdx = encounteredStages.length + 1;
+  const rivalQuotes =
+    location === 'RESTSTOP'
+      ? [
+          '在这里遇上了？整备完先来比试一场！',
+          '正好在这休整，离站前先过我这关！',
+          '离联盟越来越近，出站前全力一战！',
+          '决战前的最后考验，准备好了就来吧！',
+        ]
+      : [
+          '初次交手，试试搭档的成色！',
+          '我也变强了，再战一场！',
+          '离联盟越来越近，全力以赴！',
+          '决战前的最后考验，来吧！',
+        ];
+  let rivalDialogueZh = rivalQuotes[Math.min(rivalQuotes.length - 1, encIdx - 1)];
+  const aiCfgNow = getActiveAiRemoteConfig().config;
+  if (aiCfgNow.rivalCrossBattleMemory && run.rivalIntel) {
+    const rememberedMon = run.party.find((m) => {
+      const intel = run.rivalIntel?.[m.uid];
+      return Boolean(intel && intel.moves.length > 0);
+    });
+    if (rememberedMon) {
+      const monZh = getSpeciesZh(rememberedMon.speciesId, rememberedMon.name);
+      rivalDialogueZh = `你那只「${monZh}」上次的招数我记下来了，这次不会再吃亏了！`;
+    }
+  }
+  return {
+    id: `rival_${node.id}`,
+    enemyName: rivalEnc.enemyName,
+    trainerSprite: rivalEnc.trainerSprite,
+    specialtyType: rivalEnc.specialtyType,
+    trainerPokeballSlug: rivalEnc.trainerPokeballSlug,
+    doubles,
+    enemyTeam: rivalEnc.enemyTeam,
+    rewardMoney: 0, // Battle bounty is computed centrally in RogueBattleSession
+    isGatekeeper: true,
+    rivalEncounterIndex: encIdx,
+    rivalDialogueZh,
+  };
+}
+
 function shouldRouteSpawnGatekeeper(run: RunState, node: AdventureNode): boolean {
   if (node.roomType !== 'ROUTE') return false;
   const rivalStages = run.rivalEncounterStages ?? [];
@@ -5477,24 +5556,41 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       }
 
       // Authentic GBA Item Courier delivery on arriving at a subsequent Reststop
+      let reststopCourierDelivered: { itemKey: string; nameZh: string; quantity: number } | undefined;
       if (run.courierOrder && run.courierOrder.orderedAtNodeId !== node.id) {
         const ord = run.courierOrder;
+        let fallbackNameZh = ord.itemKey;
         if (ord.category === 'ball') {
           const k = ord.itemKey as PokeballId;
           run.bag.balls[k] = (run.bag.balls[k] ?? 0) + ord.quantity;
+          fallbackNameZh =
+            RESTSTOP_SHOP_ITEMS.find((i) => i.category === 'ball' && i.itemKey === ord.itemKey)?.nameZh ??
+            ord.itemKey;
         } else if (ord.category === 'heal') {
           const k = ord.itemKey as keyof typeof run.bag.heals;
           run.bag.heals[k] = (run.bag.heals[k] ?? 0) + ord.quantity;
+          fallbackNameZh =
+            RESTSTOP_SHOP_ITEMS.find((i) => i.category === 'heal' && i.itemKey === ord.itemKey)?.nameZh ??
+            ord.itemKey;
         } else if (ord.category === 'held_item') {
           run.bag.heldItems = run.bag.heldItems ?? {};
           run.bag.heldItems[ord.itemKey] = (run.bag.heldItems[ord.itemKey] ?? 0) + ord.quantity;
+          fallbackNameZh = NON_BERRY_HELD_ITEMS.find((h) => h.id === ord.itemKey)?.nameZh ?? ord.itemKey;
         } else if (ord.category === 'tm') {
           run.bag.tms = run.bag.tms ?? {};
           run.bag.tms[ord.itemKey] = 1;
+          const tmMeta = TM_CATALOG.find((t) => t.moveId === ord.itemKey);
+          fallbackNameZh = tmMeta ? `${tmMeta.nameZh} [TM]` : ord.itemKey;
         } else if (ord.category === 'evo_item') {
           run.bag.evoItems = run.bag.evoItems ?? {};
           run.bag.evoItems[ord.itemKey] = (run.bag.evoItems[ord.itemKey] ?? 0) + ord.quantity;
+          fallbackNameZh = EVO_ITEMS_CATALOG.find((e) => e.id === ord.itemKey)?.nameZh ?? ord.itemKey;
         }
+        reststopCourierDelivered = {
+          itemKey: ord.itemKey,
+          nameZh: typeof ord.nameZh === 'string' && ord.nameZh.trim() ? ord.nameZh : fallbackNameZh,
+          quantity: Math.max(1, Number(ord.quantity) || 1),
+        };
         run.courierOrder = null;
       }
 
@@ -5517,32 +5613,25 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         }
       }
 
-      // Authentic Emerald Rogue: Randoman spawns in Reststop (~33% chance), once per Reststop
+      // Authentic Emerald Rogue: Randoman spawns in Reststop (~33% chance), once per Reststop (true blind trade — never leak offerMon!)
       let reststopRandoman: RouteRandomanOffer | undefined;
       const alreadyTraded = Boolean(run.randomanUsedNodes?.includes(node.id));
       if (!alreadyTraded && isReststopRandomanPresent(node, nodeSeed)) {
-        const randEnc = generateWildEncounter({
-          seed: `${nodeSeed}-reststop-randoman`,
-          pokedexVariant: run.pokedexVariant,
-          stage: run.stage,
-          levelCap: run.levelCap,
-          diffBonus: 0,
-          roomType: 'ROUTE',
-          doubles: false,
-          shinyCharm: false,
-          shinyResearch: hasShinyResearch,
-          cardShinyMult: run.cardShinyMult,
-          wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades) + (getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan').wildIvFloorBonus ?? 0),
-        });
-        const offerMon = randEnc.enemyTeam[0];
-        if (offerMon) {
-          reststopRandoman = {
-            id: `randoman_${node.id}`,
-            greetingZh: '₽1,000 单只神秘交换，或免费全队随机重抽',
-            offerMon,
-          };
-        }
+        reststopRandoman = {
+          id: `randoman_${node.id}`,
+          greetingZh: '₽1,000 单只神秘交换，或免费全队随机重抽',
+        };
       }
+
+      const alreadyClearedRival = Boolean(
+        run.routeProgressByNode?.[node.id]?.clearedTrainerIds?.includes(`rival_${node.id}`)
+      );
+      const reststopDoubles =
+        run.battleFormat === 'DOUBLES' && run.party.filter((m) => m.currentHp > 0).length >= 2;
+      const reststopRival =
+        !alreadyClearedRival && shouldReststopSpawnRival(run, node)
+          ? buildGatekeeperRivalSpot(run, node, nodeSeed, diffBonus, reststopDoubles, 'RESTSTOP')
+          : undefined;
 
       store.saveRun(run);
       const resp: EnterNodeResponse = {
@@ -5550,6 +5639,8 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         roomType: node.roomType,
         reststopSubType: subType,
         reststopRandoman,
+        reststopRival,
+        reststopCourierDelivered,
         reststopAutoHealed: autoHealed,
         reststopFlaskRefilled: flaskRefilled,
         updatedRun: run,
@@ -5967,61 +6058,12 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       }
 
       // Authentic GBA Rival Encounter Schedule (rogue_trainers.c:1155-1193, rogue_controller.c:6417-6431):
-      // Strictly 3-4 route encounters per run on pre-scheduled rivalEncounterStages (+ Stage 13 Final Boss).
+      // Strictly 3-4 encounters per run on pre-scheduled rivalEncounterStages (+ Stage 13 Final Boss).
       // Single source of truth shared with /complete-node & /sync-route-step (prevents depth-0 softlock!).
-      let gatekeeperRival: RouteTrainerSpot | undefined;
-      const encounteredStages = run.rivalEncounteredStages ?? [];
       const shouldSpawnGatekeeper = shouldRouteSpawnGatekeeper(run, node);
-      if (shouldSpawnGatekeeper) {
-        const rivalEnc = generateTrainerEncounter({
-          seed: `${nodeSeed}-rival-gatekeeper`,
-          pokedexVariant: run.pokedexVariant,
-          evilTeamId: run.evilTeamId,
-          rivalTrainerId: run.rivalTrainerId,
-          rivalBaseSpeciesIds: run.rivalBaseSpeciesIds,
-          rivalHasShiny: run.rivalHasShiny,
-          stage: run.stage,
-          levelCap: run.levelCap,
-          softLevelCap: run.softLevelCap ?? run.levelCap,
-          diffBonus,
-          difficulty: run.difficulty,
-          roomType: 'RIVAL',
-          doubles: isDoubles,
-        });
-        equipEnemyGimmickGear(rivalEnc.enemyTeam, run, rivalEnc.specialtyType);
-        const encIdx = encounteredStages.length + 1;
-        const rivalQuotes = [
-          '初次交手，试试搭档的成色！',
-          '我也变强了，再战一场！',
-          '离联盟越来越近，全力以赴！',
-          '决战前的最后考验，来吧！',
-        ];
-        let rivalDialogueZh = rivalQuotes[Math.min(rivalQuotes.length - 1, encIdx - 1)];
-        const aiCfgNow = getActiveAiRemoteConfig().config;
-        if (aiCfgNow.rivalCrossBattleMemory && run.rivalIntel) {
-          const rememberedMon = run.party.find((m) => {
-            const intel = run.rivalIntel?.[m.uid];
-            return Boolean(intel && intel.moves.length > 0);
-          });
-          if (rememberedMon) {
-            const monZh = getSpeciesZh(rememberedMon.speciesId, rememberedMon.name);
-            rivalDialogueZh = `你那只「${monZh}」上次的招数我记下来了，这次不会再吃亏了！`;
-          }
-        }
-        gatekeeperRival = {
-          id: `rival_${node.id}`,
-          enemyName: rivalEnc.enemyName,
-          trainerSprite: rivalEnc.trainerSprite,
-          specialtyType: rivalEnc.specialtyType,
-          trainerPokeballSlug: rivalEnc.trainerPokeballSlug,
-          doubles: isDoubles,
-          enemyTeam: rivalEnc.enemyTeam,
-          rewardMoney: 0, // Battle bounty is computed centrally in RogueBattleSession
-          isGatekeeper: true,
-          rivalEncounterIndex: encIdx,
-          rivalDialogueZh,
-        };
-      }
+      const gatekeeperRival: RouteTrainerSpot | undefined = shouldSpawnGatekeeper
+        ? buildGatekeeperRivalSpot(run, node, nodeSeed, diffBonus, isDoubles, 'ROUTE')
+        : undefined;
 
       const weathers = ['晴朗微风', '烈日当空', '骤雨阵阵', '沙尘漫天', '飘雪微寒'];
       const weatherIdx = hashSeed(`${nodeSeed}-weather`) % weathers.length;
@@ -7383,7 +7425,7 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
     const routeNode = run.nodes.find((n) => n.id === nodeId);
     if (
       !routeNode ||
-      (routeNode.roomType !== 'ROUTE' && routeNode.roomType !== 'TEAM_HIDEOUT') ||
+      (routeNode.roomType !== 'ROUTE' && routeNode.roomType !== 'TEAM_HIDEOUT' && routeNode.roomType !== 'RESTSTOP') ||
       run.completedNodeIds.includes(routeNode.id) ||
       run.activeNodeId !== routeNode.id
     ) {
@@ -7393,6 +7435,23 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
     // Persist per-node route progress (F5 anti-exploit idempotency for ground items, berries, trainers & bush deck)
     run.routeProgressByNode = run.routeProgressByNode ?? {};
     const nodeProg = run.routeProgressByNode[nodeId] ?? {};
+
+    // Strict allowlist for RESTSTOP Gatekeeper Rival battle sync (closes arbitrary party/bag injection!)
+    if (routeNode.roomType === 'RESTSTOP') {
+      const expectedRivalId = `rival_${routeNode.id}`;
+      const isValidReststopRivalSync =
+        Boolean(isRivalGatekeeper) &&
+        battleKind === 'TRAINER' &&
+        !claimedItemId &&
+        !claimedEventId &&
+        !caughtMon &&
+        (outcome === 'WIN' || outcome === 'LOSE') &&
+        (outcome === 'LOSE' || clearedTrainerId === expectedRivalId) &&
+        shouldReststopSpawnRival(run, routeNode);
+      if (!isValidReststopRivalSync) {
+        return reply.code(400).send({ error: '当前站点仅允许同步守门劲敌战果' });
+      }
+    }
 
     // Strict allowlist for TEAM_HIDEOUT sub-steps (closes arbitrary party/bag injection via sync-route-step!)
     const isHideoutRoom = routeNode.roomType === 'TEAM_HIDEOUT';
@@ -7519,7 +7578,7 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
     };
 
     const questCtx = {
-      roomType: 'ROUTE' as const,
+      roomType: (routeNode.roomType === 'RESTSTOP' ? 'RESTSTOP' : 'ROUTE') as 'RESTSTOP' | 'ROUTE',
       profile,
       isLegendarySpecies: isLegendaryOrMythicalSpecies,
       getSpeciesBst: getStrictEffectiveQuestBst,
@@ -7623,11 +7682,12 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
     }
 
     // Authentic GBA Rival schedule encounter completion tracking (Option A heal: 50% HP when Flask ON, 100% full when Flask OFF)
+    const isValidRouteRival = routeNode.roomType === 'ROUTE' && shouldRouteSpawnGatekeeper(run, routeNode);
+    const isValidReststopRival = routeNode.roomType === 'RESTSTOP' && shouldReststopSpawnRival(run, routeNode);
     const validRivalGatekeeper =
       Boolean(isRivalGatekeeper) &&
       outcome === 'WIN' &&
-      routeNode.roomType === 'ROUTE' &&
-      shouldRouteSpawnGatekeeper(run, routeNode);
+      (isValidRouteRival || isValidReststopRival);
     if (validRivalGatekeeper) {
       const seenStages = new Set(run.rivalEncounteredStages ?? []);
       seenStages.add(run.stage);
@@ -7885,13 +7945,21 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       return reply.code(400).send({ error: '当前房间不支持野生捕获结算' });
     }
 
-    // Enforce Rival Gatekeeper completion before leaving a scheduled ROUTE node
+    // Enforce Rival Gatekeeper completion before leaving a scheduled ROUTE or RESTSTOP node
     if (node.roomType === 'ROUTE' && outcome !== 'LOSE' && shouldRouteSpawnGatekeeper(run, node)) {
       const rivalClearedInNode = Boolean(
         run.routeProgressByNode?.[node.id]?.clearedTrainerIds?.includes(`rival_${node.id}`)
       );
       if (!rivalClearedInNode) {
         return reply.code(400).send({ error: '请先击败本路线守门劲敌再离开' });
+      }
+    }
+    if (node.roomType === 'RESTSTOP' && outcome !== 'LOSE' && shouldReststopSpawnRival(run, node)) {
+      const rivalClearedInNode = Boolean(
+        run.routeProgressByNode?.[node.id]?.clearedTrainerIds?.includes(`rival_${node.id}`)
+      );
+      if (!rivalClearedInNode) {
+        return reply.code(400).send({ error: '请先击败本站守门劲敌再离开' });
       }
     }
 
@@ -9879,7 +9947,7 @@ protectedPost<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
       run.completedNodeIds.includes(restNode.id) ||
       run.activeNodeId !== restNode.id
     ) {
-      return reply.code(400).send({ error: '培育屋无线电话仅可在当前培育屋特训站内使用' });
+      return reply.code(400).send({ error: '培育屋无线电话仅可在当前培育屋内使用' });
     }
     if (!speciesId || !getPcOwnedSpeciesSet(profile).has(speciesId)) {
       return reply.code(400).send({ error: '仅可召唤电脑已收编的永久搭档' });
@@ -10042,7 +10110,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId?: string; monUid: 
       run.activeNodeId !== restNode.id ||
       (restNode.subType !== 'BATTLE' && restNode.subType !== 'FULL')
     ) {
-      return reply.code(400).send({ error: '蛋招/特殊教学师仅出现在备战/综合休息站' });
+      return reply.code(400).send({ error: '蛋招/特殊教学师仅出现在训练屋或综合休整站' });
     }
     const targetMon = run.party.find((m) => m.uid === monUid);
     if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });

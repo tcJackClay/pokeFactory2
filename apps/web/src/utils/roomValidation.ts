@@ -10,7 +10,7 @@ const optionalText = (...values: unknown[]) => values.every(v => v == null || ty
 const optionalNumber = (...values: unknown[]) => values.every(v => v == null || Number.isFinite(v));
 const optionalBool = (...values: unknown[]) => values.every(v => v == null || typeof v === 'boolean');
 const amount = (v?: { id: string; count: number }) => !!v && textId(v.id) && count(v.count);
-const exchange = (v?: RouteRandomanOffer) => !v || (textId(v.id) && typeof v.greetingZh === 'string' && validMon(v.offerMon));
+const exchange = (v?: RouteRandomanOffer) => !v || (textId(v.id) && typeof v.greetingZh === 'string' && (v.offerMon == null || validMon(v.offerMon)));
 const trainer = (v: Pick<RouteTrainerSpot, 'enemyTeam' | 'enemyName' | 'doubles' | 'trainerSprite'>) =>
   !!v && validParty(v.enemyTeam) && textId(v.enemyName) && typeof v.doubles === 'boolean' && optionalText(v.trainerSprite);
 const routeTrainer = (v: RouteTrainerSpot) => trainer(v) && textId(v.id) && count(v.rewardMoney) &&
@@ -102,7 +102,7 @@ function validOption(option: NodeEventOption) {
 const roomFields = [
   'routeExplore', 'hideoutRaid', 'catchingContest', 'catchingContestSettled', 'honeyTree', 'encounter',
   'shopItems', 'gameshowRounds', 'gameshowSession', 'eventOptions', 'darkDealOffers', 'signScout',
-  'labOffers', 'shrineContract', 'reststopRandoman',
+  'labOffers', 'shrineContract', 'reststopRandoman', 'reststopRival',
 ] as const;
 
 export function validRoom(data: EnterNodeResponse, run: RunState) {
@@ -152,10 +152,15 @@ export function validRoom(data: EnterNodeResponse, run: RunState) {
           JSON.stringify(locked.settledResult) === JSON.stringify(result)));
     }
     case 'RESTSTOP':
-      return fields('shopItems', 'reststopRandoman') && validShopHistory(run, key) &&
+      return fields('shopItems', 'reststopRandoman', 'reststopRival') && validShopHistory(run, key) &&
         optionalText(data.reststopSubType) &&
         optionalBool(data.reststopAutoHealed, data.reststopFlaskRefilled) &&
-        exchange(data.reststopRandoman) && Array.isArray(data.shopItems) && data.shopItems.every(validShop);
+        exchange(data.reststopRandoman) &&
+        (data.reststopRival == null || routeTrainer(data.reststopRival)) &&
+        (data.reststopCourierDelivered == null || (record(data.reststopCourierDelivered) &&
+          textId(data.reststopCourierDelivered.itemKey) && textId(data.reststopCourierDelivered.nameZh) &&
+          count(data.reststopCourierDelivered.quantity) && data.reststopCourierDelivered.quantity > 0)) &&
+        Array.isArray(data.shopItems) && data.shopItems.every(validShop);
     case 'GAMESHOW': {
       const rounds = data.gameshowRounds;
       return fields('gameshowRounds', 'gameshowSession') && Array.isArray(rounds) &&

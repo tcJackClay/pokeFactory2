@@ -22,6 +22,7 @@ import { CheckCircle2, Gift, Lock, Skull } from 'lucide-react';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
 import { ItemSprite } from './ItemSprite';
 import { PrepTriggerButton } from './PrepTriggerButton';
+import { RunCharmsCursesTrigger } from './RunCharmsCursesTrigger';
 import {
   TACTICAL_INFO_BODY_CLASS,
   TacticalActionConsole,
@@ -246,6 +247,11 @@ export function HideoutRaidView({
               </span>
             </span>
             <div className="flex shrink-0 items-center gap-1">
+              <RunCharmsCursesTrigger
+                activeCharms={run.activeCharms}
+                activeCurses={run.activeCurses}
+                variant="overlay"
+              />
               <PrepTriggerButton
                 variant="overlay"
                 badgeCount={prepBadgeCount}

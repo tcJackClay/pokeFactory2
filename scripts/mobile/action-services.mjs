@@ -140,7 +140,7 @@ async function rest(s, kind) {
       done: () => dlg.waitFor({ state: 'hidden' }), next };
   }
   if (kind === 'phone') {
-    await s.tap(s.page.getByRole('tab', { name: '培育屋电话' }), 'open-phone');
+    await s.tap(s.page.getByRole('tab', { name: '培育电话' }), 'open-phone');
     // A missing local sprite falls back to its dex number. The candidate
     // remains a real button in the phone grid in either visual state.
     const control = s.page.locator('main div.grid.grid-cols-3 > button');
@@ -238,7 +238,9 @@ export async function service(s, kind) {
   const data = await enter(s, opening, 'service');
   if (station.includes(kind)) return rest(s, kind);
   if (kind === 'quiz') {
-    const control = s.page.locator('main .wf-panel.divide-y button').first();
+    await s.tap(s.page.locator('main .wf-panel.divide-y button').first(), 'select-quiz-option');
+    const control = button(s.page, /^确认提交/);
+    await control.waitFor();
     return { action: 'runs/gameshow-answer',
       control,
       expect: body => assert(body.nodeId === s.nodeId && /^opt_\d+$/.test(body.optionId)),

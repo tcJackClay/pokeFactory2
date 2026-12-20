@@ -7,6 +7,7 @@ import { Award, Compass, Sparkles } from 'lucide-react';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
 import { PokemonSprite } from './PokemonSprite';
 import { PrepTriggerButton } from './PrepTriggerButton';
+import { RunCharmsCursesTrigger } from './RunCharmsCursesTrigger';
 import { ShinyIcon } from './ShinyIcon';
 import {
   TACTICAL_INFO_BODY_CLASS,
@@ -321,13 +322,20 @@ export function CatchingContestView({
               </span>
               <TypeBadge type={contestData.themeType} size="xs" />
             </div>
-            {onOpenPrep && (
-              <PrepTriggerButton
+            <div className="flex shrink-0 items-center gap-1">
+              <RunCharmsCursesTrigger
+                activeCharms={run.activeCharms}
+                activeCurses={run.activeCurses}
                 variant="overlay"
-                badgeCount={prepBadgeCount}
-                onClick={onOpenPrep}
               />
-            )}
+              {onOpenPrep && (
+                <PrepTriggerButton
+                  variant="overlay"
+                  badgeCount={prepBadgeCount}
+                  onClick={onOpenPrep}
+                />
+              )}
+            </div>
           </div>
 
           <div className="relative z-10 flex flex-1 items-end justify-around gap-1 px-2 pb-2">

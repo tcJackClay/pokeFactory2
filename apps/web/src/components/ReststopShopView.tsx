@@ -1,12 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { canSpeciesLearnMove, getItemEvolutionsForMon } from '@rogue/battle-adapter/battle';
-import {
-  getAbilityZh,
-  getMoveZh,
-  getNatureZh,
-  getSpeciesZh,
-  getTypeZh,
-} from '@rogue/assets/client';
+import { getSpeciesZh } from '@rogue/assets/client';
 import {
   BATTLE_ENHANCER_KEYS,
   BERRY_HELD_ITEMS,
@@ -16,9 +10,7 @@ import {
   NON_BERRY_HELD_ITEMS,
   RARE_FORM_HELD_ITEMS_CATALOG,
   Z_CRYSTALS_CATALOG,
-  getCharacterCardById,
   hasHubUpgrade,
-  isLeonDiscountEligibleItem,
 } from '@rogue/core';
 import type {
   EnterNodeResponse,
@@ -28,32 +20,44 @@ import type {
   ShopItemDefinition,
 } from '@rogue/shared';
 import {
-  BookOpen,
+  HeartPulse,
+  HelpCircle,
+  Lock,
   Repeat2,
   ShoppingBag,
-  Sparkles,
   Sprout,
+  Swords,
   Tent,
   Zap,
 } from 'lucide-react';
-import { GimmickIcon, ItemUsageIcon } from './BattleIcons';
+import { ItemUsageIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { PartyMonCard } from './PartyMonCard';
 import type { PrepTab } from './PartyPrepDrawer';
-import { PokemonSprite } from './PokemonSprite';
 import { ReststopStallPanel, type ReststopStallKind } from './ReststopStallPanel';
-import { ShinyIcon } from './ShinyIcon';
+import { TrainerAvatar } from './TrainerAvatar';
 import { TypeBadge } from './TypeBadge';
 import { NoticeBar, WfModal, WfSegment, type NoticeTone, type WfSegmentOption } from './WfUi';
 
 export const RESTSTOP_LABELS: Record<string, string> = {
-  SHOP: '补给商店',
-  BATTLE: '备战道场',
-  DAYCARE: '培育屋特训',
+  SHOP: '商店',
+  BATTLE: '训练屋',
+  DAYCARE: '培育屋',
   FULL: '综合休整站',
 };
 
-export type ShopCategoryId = 'all' | 'rare' | 'ball' | 'heal' | 'move' | 'held' | 'enhance' | 'daycare';
+export type ShopCategoryId =
+  | 'all'
+  | 'rare'
+  | 'ball'
+  | 'heal'
+  | 'move'
+  | 'held'
+  | 'enhance'
+  | 'daycare'
+  | 'supply'
+  | 'gear'
+  | 'special';
 export type ReststopViewTab = 'shop' | ReststopStallKind;
 
 export interface ShopBuyOptions {
@@ -68,16 +72,16 @@ export interface ReststopShopViewProps {
   run: RunState;
   activeNodeData: EnterNodeResponse;
   daycareTargetUid: string;
-  onSelectDaycareTarget: (uid: string) => void;
+  onSelectDaycareTarget?: (uid: string) => void;
   busyNodeAction: boolean;
   launchError: string | null;
   onDismissLaunchError: () => void;
   shopToast: string | null;
   onDismissShopToast: () => void;
-  readyEvoCount: number;
-  pendingMoveCount: number;
-  onOpenPrep: (monUid?: string, tab?: PrepTab) => void;
-  onOpenEvoModal: () => void;
+  readyEvoCount?: number;
+  pendingMoveCount?: number;
+  onOpenPrep?: (monUid?: string, tab?: PrepTab) => void;
+  onOpenEvoModal?: () => void;
   onRunUpdated: (run: RunState, profile?: PlayerProfile) => void;
   reststopRandomanOpen: boolean;
   onSetReststopRandomanOpen: (open: boolean) => void;
@@ -86,33 +90,44 @@ export interface ReststopShopViewProps {
   onSetConfirmFullSwap: (confirm: boolean) => void;
   onBuyItem: (itemId: string, options?: ShopBuyOptions) => void | Promise<void>;
   onRandomanTrade: (giveMonUid?: string, fullPartySwap?: boolean) => void | Promise<void>;
+  onChallengeRival?: () => void;
   onLeaveReststop: () => void | Promise<unknown>;
   initialCategory?: ShopCategoryId;
-  initialBuyQty?: 1 | 5;
   initialConfirmKey?: string | null;
 }
 
 const BERRY_ID_SET = new Set(BERRY_HELD_ITEMS.map((b) => b.id));
 
 const SHOP_GROUPS: ReadonlyArray<{
-  id: Exclude<ShopCategoryId, 'all'>;
+  id: 'rare' | 'ball' | 'heal' | 'move' | 'held' | 'enhance' | 'daycare';
   tabLabel: string;
   sectionTitle: string;
 }> = [
-  { id: 'rare', tabLabel: '稀有', sectionTitle: '稀有与专属' },
-  { id: 'ball', tabLabel: '球类', sectionTitle: '精灵球柜' },
-  { id: 'heal', tabLabel: '药品', sectionTitle: '回复药品' },
-  { id: 'move', tabLabel: '招式', sectionTitle: '招式机' },
+  { id: 'rare', tabLabel: '稀有专属', sectionTitle: '稀有与专属' },
+  { id: 'ball', tabLabel: '精灵球', sectionTitle: '精灵球柜' },
+  { id: 'heal', tabLabel: '回复药', sectionTitle: '回复药品' },
+  { id: 'move', tabLabel: '招式机', sectionTitle: '招式机' },
   { id: 'held', tabLabel: '携带', sectionTitle: '携带道具' },
-  { id: 'enhance', tabLabel: '强化', sectionTitle: '进化与强化' },
+  { id: 'enhance', tabLabel: '进化强化', sectionTitle: '进化与强化' },
   { id: 'daycare', tabLabel: '培育', sectionTitle: '树果与薄荷' },
+];
+
+const FULL_SHOP_GROUPS: ReadonlyArray<{
+  id: 'supply' | 'move' | 'gear' | 'special';
+  tabLabel: string;
+  sectionTitle: string;
+}> = [
+  { id: 'supply', tabLabel: '补给', sectionTitle: '球类与回复' },
+  { id: 'move', tabLabel: '招式', sectionTitle: '招式机' },
+  { id: 'gear', tabLabel: '武装', sectionTitle: '携带与强化' },
+  { id: 'special', tabLabel: '特供', sectionTitle: '稀有与培育' },
 ];
 
 function normSpeciesId(speciesId: string): string {
   return speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function getShopGroup(item: ShopItemDefinition): Exclude<ShopCategoryId, 'all'> {
+function getShopGroup(item: ShopItemDefinition): 'rare' | 'ball' | 'heal' | 'move' | 'held' | 'enhance' | 'daycare' {
   if (
     item.category === 'gimmick_item' ||
     item.category === 'form_item' ||
@@ -131,15 +146,12 @@ function getShopGroup(item: ShopItemDefinition): Exclude<ShopCategoryId, 'all'> 
   return 'held';
 }
 
-function isSingleUnitShopItem(item: ShopItemDefinition): boolean {
-  return Boolean(
-    item.isRare ||
-      item.category === 'tm' ||
-      item.category === 'service' ||
-      item.category === 'daycare' ||
-      item.category === 'gimmick_item' ||
-      item.category === 'form_item'
-  );
+function getFullShopGroup(item: ShopItemDefinition): 'supply' | 'move' | 'gear' | 'special' {
+  const base = getShopGroup(item);
+  if (base === 'ball' || base === 'heal') return 'supply';
+  if (base === 'move') return 'move';
+  if (base === 'held' || base === 'enhance') return 'gear';
+  return 'special';
 }
 
 interface PartyFitBadge {
@@ -269,16 +281,11 @@ export function ReststopShopView({
   run,
   activeNodeData,
   daycareTargetUid,
-  onSelectDaycareTarget,
   busyNodeAction,
   launchError,
   onDismissLaunchError,
   shopToast,
   onDismissShopToast,
-  readyEvoCount,
-  pendingMoveCount,
-  onOpenPrep,
-  onOpenEvoModal,
   onRunUpdated,
   reststopRandomanOpen,
   onSetReststopRandomanOpen,
@@ -287,24 +294,30 @@ export function ReststopShopView({
   onSetConfirmFullSwap,
   onBuyItem,
   onRandomanTrade,
+  onChallengeRival,
   onLeaveReststop,
   initialCategory = 'all',
-  initialBuyQty = 1,
   initialConfirmKey = null,
 }: ReststopShopViewProps) {
   const [activeStall, setActiveStall] = useState<ReststopViewTab>('shop');
   const [stallNotice, setStallNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<ShopCategoryId>(initialCategory);
-  const [buyQty, setBuyQty] = useState<1 | 5>(initialBuyQty);
   const [confirmShopKey, setConfirmShopKey] = useState<string | null>(initialConfirmKey);
+  const [rivalModalOpen, setRivalModalOpen] = useState(false);
 
   useEffect(() => {
     setActiveStall('shop');
     setStallNotice(null);
     setCategoryFilter(initialCategory);
-    setBuyQty(initialBuyQty);
     setConfirmShopKey(initialConfirmKey);
-  }, [activeNodeData.node.id, initialCategory, initialBuyQty, initialConfirmKey]);
+    setRivalModalOpen(false);
+  }, [activeNodeData.node.id, initialCategory, initialConfirmKey]);
+
+  useEffect(() => {
+    if (!activeNodeData.reststopRival) {
+      setRivalModalOpen(false);
+    }
+  }, [activeNodeData.reststopRival]);
 
   const pushStallNotice = (text: string, tone: NoticeTone) => {
     setStallNotice({ text, tone });
@@ -316,14 +329,16 @@ export function ReststopShopView({
   };
 
   const shopItems = activeNodeData.shopItems ?? [];
-  const firstWithPendingMove = run.party.find((m) => (m.pendingLearnMoves?.length ?? 0) > 0);
   const selectedDaycareUid = run.party.some((m) => m.uid === daycareTargetUid)
     ? daycareTargetUid
     : (run.party[0]?.uid ?? '');
   const selectedTargetMon = run.party.find((m) => m.uid === selectedDaycareUid) ?? run.party[0];
+  const selectedTargetNameZh = selectedTargetMon
+    ? getSpeciesZh(selectedTargetMon.speciesId, selectedTargetMon.name)
+    : '';
 
   const restSubType = activeNodeData.reststopSubType ?? 'SHOP';
-  const restLabel = RESTSTOP_LABELS[restSubType] ?? '冒险休息站';
+  const restLabel = RESTSTOP_LABELS[restSubType] ?? '商店';
   const freeHealItem = shopItems.find((i) => i.price === 0);
   const paidShopItems = useMemo(() => shopItems.filter((i) => i.price > 0), [shopItems]);
 
@@ -341,18 +356,39 @@ export function ReststopShopView({
     profile && restSubType === 'DAYCARE' && hasHubUpgrade(profile.hubUpgrades, 'hub_daycare_phone')
   );
 
-  const stallTabs: Array<WfSegmentOption<ReststopViewTab>> = [{ id: 'shop', label: '货架', activeTone: 'cyan' }];
+  const primaryShopLabel =
+    restSubType === 'BATTLE'
+      ? '武装货架'
+      : restSubType === 'DAYCARE'
+        ? '树果薄荷'
+        : restSubType === 'FULL'
+          ? '综合货架'
+          : '货架';
+  const stallTabs: Array<WfSegmentOption<ReststopViewTab>> = [
+    { id: 'shop', label: primaryShopLabel, activeTone: 'cyan' },
+  ];
   if (tutorAvailable) stallTabs.push({ id: 'tutor', label: '招式教学', activeTone: 'cyan' });
-  if (courierAvailable) stallTabs.push({ id: 'courier', label: '道具快递', activeTone: 'gold' });
-  if (phoneAvailable) stallTabs.push({ id: 'phone', label: '培育屋电话', activeTone: 'emerald' });
+  if (courierAvailable) stallTabs.push({ id: 'courier', label: '道具快递', activeTone: 'cyan' });
+  if (phoneAvailable) stallTabs.push({ id: 'phone', label: '培育电话', activeTone: 'cyan' });
 
   const resolvedStall: ReststopViewTab = stallTabs.some((t) => t.id === activeStall) ? activeStall : 'shop';
 
-  const equippedCard = getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan');
-  const leonDiscountActive = Boolean(!run.leonDiscountUsed && equippedCard.firstTmOrGimmickDiscountMult);
-
   const groupedSections = useMemo(() => {
-    const bucket = new Map<Exclude<ShopCategoryId, 'all'>, ShopItemDefinition[]>();
+    if (restSubType === 'FULL') {
+      const bucket = new Map<'supply' | 'move' | 'gear' | 'special', ShopItemDefinition[]>();
+      for (const item of paidShopItems) {
+        const grp = getFullShopGroup(item);
+        const list = bucket.get(grp);
+        if (list) list.push(item);
+        else bucket.set(grp, [item]);
+      }
+      return FULL_SHOP_GROUPS.map((g) => ({
+        ...g,
+        items: bucket.get(g.id) ?? [],
+      })).filter((g) => g.items.length > 0);
+    }
+
+    const bucket = new Map<'rare' | 'ball' | 'heal' | 'move' | 'held' | 'enhance' | 'daycare', ShopItemDefinition[]>();
     for (const item of paidShopItems) {
       const grp = getShopGroup(item);
       const list = bucket.get(grp);
@@ -363,7 +399,7 @@ export function ReststopShopView({
       ...g,
       items: bucket.get(g.id) ?? [],
     })).filter((g) => g.items.length > 0);
-  }, [paidShopItems]);
+  }, [paidShopItems, restSubType]);
 
   const activeFilter: ShopCategoryId =
     categoryFilter !== 'all' && !groupedSections.some((g) => g.id === categoryFilter)
@@ -389,31 +425,7 @@ export function ReststopShopView({
     return groupedSections;
   }, [activeFilter, groupedSections]);
 
-  const visibleItems = useMemo(
-    () => visibleSections.flatMap((sec) => sec.items),
-    [visibleSections]
-  );
-
-  const hasStackableVisible = useMemo(
-    () => visibleItems.some((item) => !isSingleUnitShopItem(item)),
-    [visibleItems]
-  );
-
-  const visibleHasMint = visibleItems.some(
-    (i) => i.category === 'daycare' && i.meta?.daycareAction === 'mint'
-  );
-  const visibleHasTera = visibleItems.some(
-    (i) => i.category === 'gimmick_item' && i.meta?.gimmickKind === 'tera_shard'
-  );
-  const visibleHasGmax = visibleItems.some(
-    (i) =>
-      i.category === 'gimmick_item' &&
-      (i.meta?.gimmickKind === 'max_mushrooms' || i.meta?.gimmickKind === 'max_soup')
-  );
-  const visibleHasForm = visibleItems.some((i) => i.category === 'form_item');
-  const showTargetPicker = visibleHasMint || visibleHasTera || visibleHasGmax || visibleHasForm;
   const showCategoryTabs = groupedSections.length > 1;
-  const showStickyControls = showCategoryTabs || hasStackableVisible || showTargetPicker;
 
   const partyEvoMap = useMemo(() => {
     const map = new Map<string, string[]>();
@@ -444,15 +456,15 @@ export function ReststopShopView({
 
   const renderStationIcon = () => {
     if (restSubType === 'BATTLE') {
-      return <BookOpen className="h-4.5 w-4.5 shrink-0 text-[#0284c7] dark:text-[#38bdf8]" />;
+      return <Swords className="h-4 w-4 shrink-0 text-[#6366f1] dark:text-[#818cf8]" />;
     }
     if (restSubType === 'DAYCARE') {
-      return <Sprout className="h-4.5 w-4.5 shrink-0 text-emerald-600 dark:text-emerald-400" />;
+      return <Sprout className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />;
     }
     if (restSubType === 'FULL') {
-      return <Tent className="h-4.5 w-4.5 shrink-0 text-[#d97706] dark:text-[#fbbf24]" />;
+      return <Tent className="h-4 w-4 shrink-0 text-[#d97706] dark:text-[#fbbf24]" />;
     }
-    return <ShoppingBag className="h-4.5 w-4.5 shrink-0 text-[color:var(--skin-accent-strong)]" />;
+    return <ShoppingBag className="h-4 w-4 shrink-0 text-[#0284c7] dark:text-[#38bdf8]" />;
   };
 
   const renderShopRow = (item: ShopItemDefinition) => {
@@ -462,22 +474,16 @@ export function ReststopShopView({
     );
     const isOwnedTm = item.category === 'tm' && (run.bag.tms?.[item.itemKey] ?? 0) > 0;
     const isSoldOut = Boolean(item.soldOut || isBoughtRare || isOwnedTm);
-    const isSingleUnit = isSingleUnitShopItem(item);
-    const effectiveQty = isSingleUnit ? 1 : buyQty;
-    const totalCost =
-      leonDiscountActive && isLeonDiscountEligibleItem(item) && effectiveQty > 1 && item.basePrice
-        ? item.price + item.basePrice * (effectiveQty - 1)
-        : item.price * effectiveQty;
-    const totalBasePrice =
-      item.basePrice && item.basePrice > item.price ? item.basePrice * effectiveQty : undefined;
+    const totalCost = item.price;
+    const totalBasePrice = item.basePrice && item.basePrice > item.price ? item.basePrice : undefined;
 
     const blockReason = !isSoldOut ? resolveTargetBlockReason(item, selectedTargetMon) : null;
     const canAfford = run.money >= totalCost && !isSoldOut && !blockReason;
-    const needsConfirm =
+    const isTargetedConsumable =
       item.category === 'daycare' ||
       item.category === 'gimmick_item' ||
-      item.category === 'form_item' ||
-      Boolean(item.isRare);
+      item.category === 'form_item';
+    const needsConfirm = isTargetedConsumable || Boolean(item.isRare);
     const isConfirming = confirmShopKey === item.id;
 
     const ownedQty =
@@ -526,7 +532,7 @@ export function ReststopShopView({
         return;
       }
       setConfirmShopKey(null);
-      void onBuyItem(item.id, { itemLabel: item.nameZh, quantity: effectiveQty });
+      void onBuyItem(item.id, { itemLabel: item.nameZh, quantity: 1 });
     };
 
     return (
@@ -611,7 +617,7 @@ export function ReststopShopView({
                 isConfirming && canAfford
                   ? 'wf-btn-gold'
                   : canAfford
-                    ? 'wf-btn-emerald'
+                    ? 'wf-btn-cyan'
                     : 'wf-btn-slate'
               }`}
             >
@@ -621,14 +627,13 @@ export function ReststopShopView({
                 <span className="font-sans text-[10.5px] font-black">{blockReason}</span>
               ) : isConfirming ? (
                 <span className="flex items-center gap-1">
-                  <span className="font-sans text-[10.5px] font-black">确认</span>
+                  <span className="font-sans text-[10.5px] font-black">
+                    {isTargetedConsumable && selectedTargetNameZh ? `给${selectedTargetNameZh}` : '确认'}
+                  </span>
                   <span>₽{totalCost}</span>
                 </span>
               ) : (
                 <span className="flex items-center gap-1">
-                  {effectiveQty > 1 && (
-                    <span className="rounded bg-black/15 px-1 text-[9.5px] font-black">×{effectiveQty}</span>
-                  )}
                   {totalBasePrice && totalBasePrice > totalCost && (
                     <span className="text-[9.5px] line-through opacity-65">₽{totalBasePrice}</span>
                   )}
@@ -724,284 +729,240 @@ export function ReststopShopView({
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 pt-2.5">
-        {/* Compact Reststop Header & Inline Stall Switcher */}
-        <div className="wf-panel p-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              {renderStationIcon()}
-              <h2 className="truncate text-sm font-black text-[var(--wf-ink)]">{restLabel}</h2>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              {activeNodeData.reststopFlaskRefilled && (
-                <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
-                  水壶满
-                </span>
-              )}
-              {(activeNodeData.reststopAutoHealed || (freeHealItem && !needsNurseHeal)) && (
-                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black text-emerald-600 dark:text-emerald-400">
-                  全队满血
-                </span>
-              )}
-            </div>
+      {/* Compact Fixed Station Controls (Middle Area Header — Zero Duplicate Party/Prep Chrome) */}
+      <div className="shrink-0 space-y-2 border-b border-[var(--wf-border-card)] bg-[var(--wf-bg-panel)] px-3 py-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            {renderStationIcon()}
+            <h2 className="truncate text-[13px] font-black text-[var(--wf-ink)]">{restLabel}</h2>
+            {(activeNodeData.reststopAutoHealed || activeNodeData.reststopFlaskRefilled) && !needsNurseHeal && (
+              <span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-emerald-600 dark:text-emerald-400">
+                已恢复
+              </span>
+            )}
           </div>
 
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            {profile && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            {activeNodeData.reststopRival && (
               <button
                 type="button"
-                onClick={() => onOpenPrep()}
-                className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1 text-[11px]"
+                onClick={() => setRivalModalOpen(true)}
+                className="wf-btn wf-btn-danger h-7 gap-1 !rounded-lg px-2 text-[10.5px]"
               >
-                整备
+                <Swords className="h-3 w-3 shrink-0" />
+                <span>劲敌</span>
               </button>
             )}
             {activeNodeData.reststopRandoman && (
               <button
                 type="button"
                 onClick={() => onSetReststopRandomanOpen(true)}
-                className="wf-btn wf-btn-gold !rounded-lg gap-1 px-2.5 py-1 text-[11px]"
+                className="wf-btn wf-btn-gold h-7 gap-1 !rounded-lg px-2 text-[10.5px]"
               >
-                <Repeat2 className="h-3 w-3" />
-                神秘人
+                <Repeat2 className="h-3 w-3 shrink-0" />
+                <span>神秘人</span>
               </button>
             )}
-            {readyEvoCount > 0 && (
+            {freeHealItem && needsNurseHeal && (
               <button
                 type="button"
-                onClick={onOpenEvoModal}
-                className="wf-btn wf-btn-gold !rounded-lg gap-1 px-2.5 py-1 text-[11px]"
+                disabled={busyNodeAction}
+                onClick={() =>
+                  void onBuyItem(freeHealItem.id, {
+                    itemLabel: freeHealItem.nameZh,
+                    quantity: 1,
+                    isHealService: true,
+                  })
+                }
+                className="wf-btn wf-btn-cyan h-7 gap-1 !rounded-lg px-2 text-[10.5px]"
               >
-                <Sparkles className="h-3 w-3" />
-                进化 {readyEvoCount}
-              </button>
-            )}
-            {pendingMoveCount > 0 && firstWithPendingMove && (
-              <button
-                type="button"
-                onClick={() => onOpenPrep(firstWithPendingMove.uid, 'moves')}
-                className="wf-btn wf-btn-cyan !rounded-lg px-2.5 py-1 text-[11px]"
-              >
-                学招 {pendingMoveCount}
+                <HeartPulse className="h-3.5 w-3.5 shrink-0" />
+                <span>免费回血</span>
               </button>
             )}
           </div>
-
-          {stallTabs.length > 1 && (
-            <WfSegment
-              size="sm"
-              value={resolvedStall}
-              onChange={(next) => {
-                setActiveStall(next);
-                setConfirmShopKey(null);
-                setStallNotice(null);
-              }}
-              options={stallTabs}
-              className="mt-2.5"
-            />
-          )}
         </div>
 
-        {/* 1-Tap Free Nurse Heal CTA (shown only when party or healing flask actually needs recovery) */}
-        {freeHealItem && needsNurseHeal && (
-          <button
-            type="button"
-            disabled={busyNodeAction}
-            onClick={() =>
-              void onBuyItem(freeHealItem.id, {
-                itemLabel: freeHealItem.nameZh,
-                quantity: 1,
-                isHealService: true,
-              })
-            }
-            className="wf-btn wf-btn-emerald mt-2.5 h-11 w-full justify-between px-3.5 text-xs"
-          >
-            <span className="flex items-center gap-2">
-              <ItemSprite itemKey={freeHealItem.itemKey} alt={freeHealItem.nameZh} className="h-5 w-5" />
-              <span>{freeHealItem.nameZh}</span>
-            </span>
-            <span className="rounded-full bg-black/20 px-2 py-0.5 text-[10.5px] font-black">免费</span>
-          </button>
+        {stallTabs.length > 1 && (
+          <WfSegment
+            size="sm"
+            value={resolvedStall}
+            onChange={(next) => {
+              setActiveStall(next);
+              setConfirmShopKey(null);
+              setStallNotice(null);
+            }}
+            options={stallTabs}
+          />
         )}
 
+        {resolvedStall === 'shop' && showCategoryTabs && (
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                setCategoryFilter('all');
+                setConfirmShopKey(null);
+              }}
+              className={`flex-1 rounded-lg px-1.5 py-1 text-center text-[11px] font-black transition ${
+                activeFilter === 'all'
+                  ? 'wf-keep-white bg-gradient-to-b from-[color:var(--skin-btn-from)] to-[color:var(--skin-btn-to)] text-white shadow-xs'
+                  : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+              }`}
+            >
+              全部
+            </button>
+            {groupedSections.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => {
+                  setCategoryFilter(g.id);
+                  setConfirmShopKey(null);
+                }}
+                className={`flex-1 truncate rounded-lg px-1.5 py-1 text-center text-[11px] font-black transition ${
+                  activeFilter === g.id
+                    ? 'wf-keep-white bg-gradient-to-b from-[color:var(--skin-btn-from)] to-[color:var(--skin-btn-to)] text-white shadow-xs'
+                    : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                }`}
+              >
+                {g.tabLabel}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Scrollable Middle Functional Workspace */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5">
         {resolvedStall !== 'shop' && profile ? (
           <ReststopStallPanel
             profile={profile}
             run={run}
             nodeId={activeNodeData.node.id}
             stallKind={resolvedStall}
+            selectedMonUid={selectedDaycareUid}
             onRunUpdated={onRunUpdated}
             onFeedback={pushStallNotice}
           />
         ) : (
-          <>
-            {/* Sticky Shop Controls: Category Pills + ×1/×5 Toggle + Contextual Target Mon Strip */}
-            {showStickyControls && (
-          <div
-            className="sticky top-0 z-20 -mx-3 mt-2.5 space-y-2 border-b border-[var(--wf-border-card)] px-3 py-2 backdrop-blur-md"
-            style={{ backgroundColor: 'color-mix(in srgb, var(--wf-bg-shell) 92%, transparent)' }}
-          >
-            {(showCategoryTabs || hasStackableVisible) && (
-              <div className="flex items-center gap-2">
-                {showCategoryTabs ? (
-                  <div
-                    className={`no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto ${
-                      groupedSections.length > 4
-                        ? 'pr-4 [mask-image:linear-gradient(to_right,black_calc(100%-18px),transparent)]'
-                        : ''
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCategoryFilter('all');
-                        setConfirmShopKey(null);
-                      }}
-                      className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-black transition ${
-                        activeFilter === 'all'
-                          ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white shadow-xs'
-                          : 'bg-[var(--wf-bg-panel)] text-[var(--wf-ink-muted)]'
-                      }`}
-                    >
-                      全部
-                    </button>
-                    {groupedSections.map((g) => (
-                      <button
-                        key={g.id}
-                        type="button"
-                        onClick={() => {
-                          setCategoryFilter(g.id);
-                          setConfirmShopKey(null);
-                        }}
-                        className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-black transition ${
-                          activeFilter === g.id
-                            ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white shadow-xs'
-                            : 'bg-[var(--wf-bg-panel)] text-[var(--wf-ink-muted)]'
-                        }`}
-                      >
-                        {g.tabLabel}
-                      </button>
-                    ))}
+          <div data-testid="reststop-shelf" className="wf-panel overflow-hidden">
+            {visibleSections.map((section, secIdx) => {
+              const showSectionHeader = visibleSections.length > 1;
+              return (
+                <div
+                  key={`${section.id}-${section.sectionTitle}`}
+                  className={secIdx > 0 ? 'border-t border-[var(--wf-border-panel)]' : ''}
+                >
+                  {showSectionHeader && (
+                    <div className="flex items-center justify-between bg-[var(--wf-bg-card)] px-3 py-1.5">
+                      <span className="text-[10.5px] font-black text-[var(--wf-ink-muted)]">
+                        {section.sectionTitle}
+                      </span>
+                      <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)] opacity-75">
+                        {section.items.length}
+                      </span>
+                    </div>
+                  )}
+                  <div className="divide-y divide-[var(--wf-border-card)]">
+                    {section.items.map(renderShopRow)}
                   </div>
-                ) : (
-                  <span className="min-w-0 flex-1 text-[11px] font-black text-[var(--wf-ink-muted)]">
-                    批量购买
-                  </span>
-                )}
-
-                {hasStackableVisible && (
-                  <div
-                    role="group"
-                    aria-label="购买数量"
-                    className="flex shrink-0 items-center rounded-lg border border-[var(--wf-seg-border)] bg-[var(--wf-seg-bg)] p-0.5"
-                  >
-                    {([1, 5] as const).map((q) => (
-                      <button
-                        key={q}
-                        type="button"
-                        onClick={() => {
-                          setBuyQty(q);
-                          setConfirmShopKey(null);
-                        }}
-                        className={`font-pixel-num rounded-md px-2 py-0.5 text-[10.5px] font-black transition ${
-                          buyQty === q
-                            ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white shadow-xs'
-                            : 'text-[var(--wf-ink-muted)]'
-                        }`}
-                      >
-                        ×{q}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {showTargetPicker && (
-              <div className="flex items-center gap-1.5">
-                <span className="shrink-0 text-[10px] font-black text-[var(--wf-ink-muted)]">作用</span>
-                <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
-                  {run.party.map((m) => {
-                    const effTera = m.teraType || m.types?.[0] || 'Normal';
-                    const active = selectedDaycareUid === m.uid;
-                    return (
-                      <button
-                        key={m.uid}
-                        type="button"
-                        onClick={() => {
-                          onSelectDaycareTarget(m.uid);
-                          setConfirmShopKey(null);
-                        }}
-                        className={`flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[10.5px] font-black transition ${
-                          active
-                            ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white shadow-xs'
-                            : 'bg-[var(--wf-bg-panel)] text-[var(--wf-ink-muted)]'
-                        }`}
-                      >
-                        <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} variant="gen5" className="h-5 w-5" />
-                        <span>{getSpeciesZh(m.speciesId, m.name)}</span>
-                        {visibleHasMint && <span className="opacity-85">·{getNatureZh(m.nature)}</span>}
-                        {visibleHasTera && (
-                          <span className="inline-flex items-center" title={`太晶·${getTypeZh(effTera)}`}>
-                            <GimmickIcon kind="tera" teraType={effTera} className="h-3.5 w-3.5" />
-                          </span>
-                        )}
-                        {visibleHasGmax &&
-                          (m.gigantamax ? (
-                            <span className="opacity-90">·已超极巨</span>
-                          ) : GMAX_CAPABLE_SPECIES.has(m.speciesId) ? (
-                            <span className="opacity-85">·可超极巨</span>
-                          ) : null)}
-                      </button>
-                    );
-                  })}
                 </div>
-              </div>
-            )}
+              );
+            })}
           </div>
         )}
+      </div>
 
-            {/* Grouped Single-Panel Shop Shelf */}
-            <div data-testid="reststop-shelf" className="wf-panel mt-2.5 overflow-hidden">
-              {visibleSections.map((section, secIdx) => {
-                const showSectionHeader = visibleSections.length > 1;
-                return (
-                  <div
-                    key={`${section.id}-${section.sectionTitle}`}
-                    className={secIdx > 0 ? 'border-t border-[var(--wf-border-panel)]' : ''}
-                  >
-                    {showSectionHeader && (
-                      <div className="flex items-center justify-between bg-[var(--wf-bg-card)] px-3 py-1.5">
-                        <span className="text-[10.5px] font-black text-[var(--wf-ink-muted)]">
-                          {section.sectionTitle}
-                        </span>
-                        <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)] opacity-75">
-                          {section.items.length}
-                        </span>
-                      </div>
-                    )}
-                    <div className="divide-y divide-[var(--wf-border-card)]">
-                      {section.items.map(renderShopRow)}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </>
+      {/* Sticky Bottom Leave Reststop / Rival Gatekeeper CTA */}
+      <div className="shrink-0 border-t-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-3.5 py-2.5">
+        {activeNodeData.reststopRival ? (
+          <button
+            type="button"
+            disabled={busyNodeAction}
+            onClick={() => setRivalModalOpen(true)}
+            className="wf-btn wf-btn-danger h-11 w-full gap-1.5 text-sm"
+          >
+            <Lock className="h-4 w-4 shrink-0" />
+            <span>迎战劲敌 · 离站 →</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={busyNodeAction}
+            onClick={() => void onLeaveReststop()}
+            className="wf-btn wf-btn-gold h-11 w-full text-sm"
+          >
+            继续冒险 →
+          </button>
         )}
       </div>
 
-      {/* Sticky Bottom Leave Reststop CTA */}
-      <div className="shrink-0 border-t-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-3.5 py-2.5">
-        <button
-          type="button"
-          disabled={busyNodeAction}
-          onClick={() => void onLeaveReststop()}
-          className="wf-btn wf-btn-gold h-11 w-full text-sm"
+      {/* Reststop Gatekeeper Rival Preview & Challenge Modal */}
+      {rivalModalOpen && activeNodeData.reststopRival && (
+        <WfModal
+          variant="sheet"
+          title="守门劲敌"
+          headerRight={
+            <span className="font-pixel-num rounded-lg bg-rose-500/15 px-2 py-0.5 text-[10.5px] font-black text-[#e11d48]">
+              第 {activeNodeData.reststopRival.rivalEncounterIndex ?? 1} 战
+            </span>
+          }
+          onClose={() => setRivalModalOpen(false)}
+          panelClassName="max-w-[410px] md:!rounded-2xl"
         >
-          继续冒险 →
-        </button>
-      </div>
+          {(() => {
+            const rival = activeNodeData.reststopRival;
+            return (
+              <div className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <TrainerAvatar
+                    sprite={rival.trainerSprite}
+                    alt={rival.enemyName}
+                    variant="boss"
+                    className="h-14 w-14"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-black text-[var(--wf-ink)]">
+                      {rival.enemyName}
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                      <span>{rival.enemyTeam.length} 只</span>
+                      {rival.doubles && <span>· 双打</span>}
+                      <span>· 无法逃跑</span>
+                    </div>
+                  </div>
+                </div>
+                {rival.rivalDialogueZh && (
+                  <div className="rounded-xl bg-[var(--wf-bg-card)] px-3 py-2 text-xs font-bold leading-relaxed text-[var(--wf-ink)]">
+                    「{rival.rivalDialogueZh}」
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRivalModalOpen(false)}
+                    className="wf-btn wf-btn-slate h-10 text-xs"
+                  >
+                    先去整备
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyNodeAction}
+                    onClick={() => {
+                      setRivalModalOpen(false);
+                      onChallengeRival?.();
+                    }}
+                    className="wf-btn wf-btn-danger h-10 text-xs"
+                  >
+                    确认迎战
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+        </WfModal>
+      )}
 
       {/* Mystery Man Trade Modal */}
       {reststopRandomanOpen && activeNodeData.reststopRandoman && (
@@ -1016,55 +977,17 @@ export function ReststopShopView({
           onClose={() => onSetReststopRandomanOpen(false)}
           panelClassName="max-w-[410px] md:!rounded-2xl"
         >
-          {(() => {
-            const offer = activeNodeData.reststopRandoman.offerMon;
-            return (
-              <div className="border-b border-[var(--wf-border-card)] pb-3">
-                <div className="flex items-center gap-3">
-                  <PokemonSprite
-                    speciesId={offer.speciesId}
-                    dexNum={offer.dexNum}
-                    shiny={offer.shiny}
-                    variant="sky-gen9"
-                    className="h-14 w-14 shrink-0 object-contain"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-black text-[#7c3aed] dark:text-[#c4b5fd]">可换得</span>
-                      <div className="flex items-center gap-0.5">
-                        {(offer.types ?? []).map((t) => (
-                          <TypeBadge key={t} type={t} size="xs" iconOnly />
-                        ))}
-                      </div>
-                    </div>
-                    <div className="mt-0.5 flex items-center gap-1 truncate text-sm font-black text-[var(--wf-ink)]">
-                      {offer.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
-                      <span className="truncate">{getSpeciesZh(offer.speciesId, offer.name)}</span>
-                      <span className="font-pixel-num ml-1 shrink-0 text-xs text-[color:var(--skin-accent-strong)]">
-                        Lv.{Math.max(8, run.levelCap - 2)}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 truncate text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                      {getNatureZh(offer.nature)} · {getAbilityZh(offer.ability, offer.ability)}
-                    </div>
-                  </div>
-                </div>
-                {offer.moves.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {offer.moves.slice(0, 4).map((mv, idx) => (
-                      <span
-                        key={`${mv.id}-${idx}`}
-                        className="inline-flex items-center gap-1 rounded-md bg-[var(--wf-bg-card)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--wf-ink)]"
-                      >
-                        <TypeBadge type={mv.type} size="xs" iconOnly />
-                        <span>{getMoveZh(mv.id, mv.name)}</span>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
+          <div className="flex items-center gap-3 border-b border-[var(--wf-border-card)] pb-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#7c3aed]/12 text-[#7c3aed] ring-1 ring-[#7c3aed]/25 dark:bg-[#8b5cf6]/20 dark:text-[#c4b5fd]">
+              <HelpCircle className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-black text-[var(--wf-ink)]">
+              <span className="truncate">神秘盲换 · ？？？</span>
+              <span className="font-pixel-num shrink-0 text-xs text-[color:var(--skin-accent-strong)]">
+                Lv.{Math.max(8, run.levelCap - 2)}
+              </span>
+            </div>
+          </div>
 
           <div className="mt-2.5 flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold text-[var(--wf-ink-muted)]">

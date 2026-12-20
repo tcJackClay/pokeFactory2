@@ -575,7 +575,7 @@ async function revive(t) {
 }
 export async function shop(t) {
   const {page}=t.s;
-  const leave = button(page,/^继续冒险/);
+  const leave = button(page,/^(继续冒险|迎战劲敌)/);
   await leave.waitFor();
   const shopItem = async (label, action) => {
     const purchase = enabled(itemButton(page,label));
@@ -597,7 +597,17 @@ export async function shop(t) {
     if (!await shopItem('活力碎片','buy-revive')) break;
   }
   await revive(t);
-  await submit(t,leave,'leave-shop','runs/complete-node');
+  const rivalGate = button(page, /^迎战劲敌/);
+  if (await rivalGate.isVisible()) {
+    await t.s.tap(rivalGate, 'open-reststop-rival');
+    const confirm = button(page, '确认迎战');
+    await confirm.waitFor();
+    await t.s.tap(confirm, 'start-reststop-rival');
+    await fight(t, 'rival');
+    if (t.r.status !== 'ACTIVE') return;
+    await revive(t);
+  }
+  await submit(t, button(page, /^继续冒险/), 'leave-shop', 'runs/complete-node');
 }
 export async function room(t) {
   const type = t.entry.room;
@@ -633,7 +643,8 @@ export async function room(t) {
   }
   if (type === 'GAMESHOW') {
     const choice = t.s.page.locator('main .wf-panel.divide-y button').first();
-    await submit(t, choice, 'quiz-first', 'runs/gameshow-answer');
+    await t.s.tap(choice, 'quiz-select');
+    await submit(t, button(t.s.page, /^确认提交/), 'quiz-first', 'runs/gameshow-answer');
     await submit(t, /^(收奖|领奖|领 ₽150 离开)/, 'quiz-prize', 'runs/complete-node');
     return;
   }

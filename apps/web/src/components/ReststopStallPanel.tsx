@@ -16,7 +16,7 @@ import {
   TM_CATALOG,
 } from '@rogue/core';
 import type { PlayerProfile, RunState } from '@rogue/shared';
-import { Package, PhoneCall, Trash2, Zap } from 'lucide-react';
+import { Package, PhoneCall, Zap } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
 import { MonPickerStrip } from './MonPickerStrip';
 import { MoveOptionRow } from './MoveOptionRow';
@@ -35,6 +35,7 @@ interface ReststopStallPanelProps {
   run: RunState;
   nodeId: string;
   stallKind: ReststopStallKind;
+  selectedMonUid?: string;
   onRunUpdated: (run: RunState, profile?: PlayerProfile) => void;
   onFeedback: (text: string, tone: NoticeTone) => void;
 }
@@ -44,6 +45,7 @@ export function ReststopStallPanel({
   run,
   nodeId,
   stallKind,
+  selectedMonUid: externalSelectedMonUid,
   onRunUpdated,
   onFeedback,
 }: ReststopStallPanelProps) {
@@ -104,15 +106,19 @@ export function ReststopStallPanel({
       : safariChoices;
   }, [safariChoices, safariQuery]);
 
-  // Special + Egg Move Tutor & Move Deleter state
-  const [selectedMonUid, setSelectedMonUid] = useState<string>(run.party[0]?.uid ?? '');
+  // Special + Egg Move Tutor state (target Pokémon driven directly by shared top RunHudHeader Party Strip)
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number>(0);
-  const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<number | null>(null);
   const [tutorQuery, setTutorQuery] = useState('');
-  const activeMon = run.party.find((m) => m.uid === selectedMonUid) ?? run.party[0];
+  const activeMon =
+    (externalSelectedMonUid ? run.party.find((m) => m.uid === externalSelectedMonUid) : undefined) ??
+    run.party[0];
   const hubDiscount = getHubShopDiscount(profile.townDistricts, profile.hubUpgrades);
   const priceMult = getShopPriceMultiplier(run.activeCharms, run.activeCurses) * hubDiscount;
   const maxStageTier: 1 | 2 | 3 = run.stage <= 2 ? 1 : run.stage <= 4 ? 2 : 3;
+
+  useEffect(() => {
+    setSelectedSlotIdx(0);
+  }, [activeMon?.uid]);
 
   useEffect(() => {
     const moveCount = activeMon?.moves.length ?? 0;
@@ -276,29 +282,6 @@ export function ReststopStallPanel({
     }
   };
 
-  const handleDeleteMove = async (slotIndex: number) => {
-    if (busy || !activeMon || activeMon.moves.length <= 1) return;
-    setBusy(true);
-    try {
-      const res = await apiFetch(`/api/runs/${profile.id}/delete-move`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ monUid: activeMon.uid, slotIndex }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { run?: RunState; error?: string };
-      if (!res.ok || !data.run) {
-        onFeedback(data.error || '忘招失败', 'error');
-        return;
-      }
-      onRunUpdated(data.run);
-      onFeedback('已遗忘该招式', 'success');
-    } catch {
-      onFeedback('网络异常，请稍后重试', 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleCourierOrder = async (itemKey: string) => {
     if (busy || courierUsed) return;
     setBusy(true);
@@ -327,7 +310,7 @@ export function ReststopStallPanel({
 
   if (stallKind === 'phone') {
     return (
-      <div className="wf-panel mt-2.5 flex flex-col gap-2.5 p-3">
+      <div className="wf-panel flex flex-col gap-2.5 p-3">
         <div className="flex items-center justify-between text-[11px] font-bold text-[var(--wf-ink-muted)]">
           <span className="flex items-center gap-1">
             <PhoneCall className="h-3.5 w-3.5 text-[color:var(--skin-accent-strong)]" />
@@ -437,10 +420,10 @@ export function ReststopStallPanel({
 
   if (stallKind === 'courier') {
     return (
-      <div className="wf-panel mt-2.5 flex flex-col gap-2.5 p-3">
+      <div className="wf-panel flex flex-col gap-2.5 p-3">
         <div className="flex items-center justify-between text-[11px] font-bold text-[var(--wf-ink-muted)]">
           <span className="flex items-center gap-1">
-            <Package className="h-3.5 w-3.5 text-[#e0760c]" />
+            <Package className="h-3.5 w-3.5 text-[color:var(--skin-accent-strong)]" />
             {run.courierOrder
               ? `待派送：${run.courierOrder.nameZh} · 下站签收`
               : courierUsed
@@ -457,8 +440,8 @@ export function ReststopStallPanel({
             setCourierQuery('');
           }}
           options={[
-            { id: 'held_item', label: '携带物', badge: NON_BERRY_HELD_ITEMS.length, activeTone: 'gold' },
-            { id: 'evo_item', label: '进化石', activeTone: 'emerald' },
+            { id: 'held_item', label: '携带物', badge: NON_BERRY_HELD_ITEMS.length, activeTone: 'cyan' },
+            { id: 'evo_item', label: '进化石', activeTone: 'cyan' },
             { id: 'tm', label: '永久TM', activeTone: 'cyan' },
           ]}
         />
@@ -502,7 +485,7 @@ export function ReststopStallPanel({
                     disabled={disabled}
                     onClick={() => void handleCourierOrder(it.key)}
                     className={`wf-btn h-8 shrink-0 !rounded-lg px-2.5 text-[11px] ${
-                      it.ownedTm || stageLocked ? 'wf-btn-slate' : 'wf-btn-gold'
+                      it.ownedTm || stageLocked ? 'wf-btn-slate' : 'wf-btn-cyan'
                     }`}
                   >
                     {it.ownedTm
@@ -521,84 +504,47 @@ export function ReststopStallPanel({
   }
 
   return (
-    <div className="wf-panel mt-2.5 flex flex-col gap-2.5 p-3">
-      <MonPickerStrip
-        showSprite={false}
-        items={run.party.map((m) => ({
-          uid: m.uid,
-          speciesId: m.speciesId,
-          name: m.name,
-          suffix: ` Lv.${m.level}`,
-        }))}
-        selectedUid={activeMon?.uid}
-        onSelect={(uid) => {
-          setSelectedMonUid(uid);
-          setSelectedSlotIdx(0);
-          setConfirmDeleteIdx(null);
-        }}
-      />
-
+    <div className="wf-panel flex flex-col gap-2.5 p-3">
       {activeMon && (
         <div>
-          <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-            {activeMon.moves.length < 4 ? '当前配招' : '点选替换位'}
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="inline-flex min-w-0 items-center gap-1.5 font-black text-[var(--wf-ink)]">
+              <span className="truncate">{getSpeciesZh(activeMon.speciesId, activeMon.name)}</span>
+              <span className="font-pixel-num text-[10px] text-[color:var(--skin-accent-strong)]">
+                Lv.{activeMon.level}
+              </span>
+            </span>
+            <span className="shrink-0 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+              {activeMon.moves.length < 4 ? '空槽直学' : '点选替换位'}
+            </span>
           </div>
-          <div className="mt-1 grid grid-cols-2 gap-1.5">
+          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
             {activeMon.moves.map((mv, idx) => (
-              <div
+              <button
                 key={mv.id + idx}
-                className={`flex items-center justify-between gap-1 rounded-lg px-2 py-1.5 transition ${
+                type="button"
+                onClick={() => setSelectedSlotIdx(idx)}
+                className={`flex min-w-0 flex-col rounded-lg px-2 py-1.5 text-left transition ${
                   activeMon.moves.length >= 4 && selectedSlotIdx === idx
                     ? 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-ink)] ring-2 ring-[color:var(--skin-accent)]'
                     : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={() => setSelectedSlotIdx(idx)}
-                  className="min-w-0 flex-1 text-left"
-                >
-                  <div className="flex items-center gap-1 text-[11px] font-black text-[var(--wf-ink)]">
-                    <TypeBadge type={mv.type} size="xs" iconOnly />
-                    <span className="truncate">{getMoveZh(mv.id, mv.name)}</span>
-                  </div>
-                  <div className="mt-0.5 flex items-center gap-1 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
-                    <SkyCategoryBadge category={mv.category} size="xs" />
-                    {mv.basePower > 0 && (
-                      <span className="font-pixel-num inline-flex items-center gap-0.5 text-[var(--wf-ink)]">
-                        <Zap className="h-2.5 w-2.5 text-[#f59e0b]" aria-label="威力" />
-                        {mv.basePower}
-                      </span>
-                    )}
-                    <span className="font-pixel-num">PP {mv.maxPp}</span>
-                  </div>
-                </button>
-                {activeMon.moves.length > 1 && (
-                  confirmDeleteIdx === idx ? (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setConfirmDeleteIdx(null);
-                        void handleDeleteMove(idx);
-                      }}
-                      className="ml-0.5 shrink-0 rounded bg-rose-500 px-1.5 py-0.5 text-[9.5px] font-black text-white"
-                    >
-                      确认忘
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setConfirmDeleteIdx(idx)}
-                      className="ml-0.5 shrink-0 text-rose-500 hover:text-rose-600"
-                      title="遗忘招式"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )
-                )}
-              </div>
+                <div className="flex items-center gap-1 text-[11px] font-black text-[var(--wf-ink)]">
+                  <TypeBadge type={mv.type} size="xs" iconOnly />
+                  <span className="truncate">{getMoveZh(mv.id, mv.name)}</span>
+                </div>
+                <div className="mt-0.5 flex items-center gap-1 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                  <SkyCategoryBadge category={mv.category} size="xs" />
+                  {mv.basePower > 0 && (
+                    <span className="font-pixel-num inline-flex items-center gap-0.5 text-[var(--wf-ink)]">
+                      <Zap className="h-2.5 w-2.5 text-[#f59e0b]" aria-label="威力" />
+                      {mv.basePower}
+                    </span>
+                  )}
+                  <span className="font-pixel-num">PP {mv.maxPp}</span>
+                </div>
+              </button>
             ))}
           </div>
         </div>

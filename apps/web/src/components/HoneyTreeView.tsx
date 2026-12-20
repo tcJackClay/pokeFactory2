@@ -13,6 +13,7 @@ import { PartyMonCard } from './PartyMonCard';
 import type { PrepTab } from './PartyPrepDrawer';
 import { PokemonSprite } from './PokemonSprite';
 import { PrepTriggerButton } from './PrepTriggerButton';
+import { RunCharmsCursesTrigger } from './RunCharmsCursesTrigger';
 import { ShinyIcon } from './ShinyIcon';
 import {
   TACTICAL_INFO_BODY_CLASS,
@@ -212,11 +213,18 @@ export function HoneyTreeView({
             <span className="truncate rounded-md border border-amber-300/40 bg-slate-950/75 px-2 py-0.5 text-[10.5px] font-bold text-amber-200 shadow">
               甜蜜树
             </span>
-            <PrepTriggerButton
-              variant="overlay"
-              badgeCount={prepBadgeCount}
-              onClick={onOpenPrep}
-            />
+            <div className="flex shrink-0 items-center gap-1">
+              <RunCharmsCursesTrigger
+                activeCharms={run.activeCharms}
+                activeCurses={run.activeCurses}
+                variant="overlay"
+              />
+              <PrepTriggerButton
+                variant="overlay"
+                badgeCount={prepBadgeCount}
+                onClick={onOpenPrep}
+              />
+            </div>
           </div>
 
           <div className="relative z-10 flex flex-1 flex-col items-center justify-center pb-2">

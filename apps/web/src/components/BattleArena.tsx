@@ -51,6 +51,7 @@ import {
   WeatherStatusIcon,
 } from './BattleIcons';
 import { PartyMonCard } from './PartyMonCard';
+import { RunCharmsCursesTrigger } from './RunCharmsCursesTrigger';
 import {
   TACTICAL_INFO_BODY_CLASS,
   TacticalActionConsole,
@@ -1463,8 +1464,13 @@ export function BattleArena({
           </div>
         )}
 
-        {/* Top-Right Controls Inside Canvas: Compact Audio & Speed (Enemy Pokéballs moved below Enemy HUD in Singles to never overlap Name/Level!) */}
+        {/* Top-Right Controls Inside Canvas: Compact Charms/Curses, Audio & Speed (Enemy Pokéballs moved below Enemy HUD in Singles to never overlap Name/Level!) */}
         <div className="absolute right-2 top-1.5 z-20 flex items-center gap-1">
+          <RunCharmsCursesTrigger
+            activeCharms={config.activeCharms}
+            activeCurses={config.activeCurses}
+            variant="overlay"
+          />
           {snapshot.doubles && snapshot.enemyPartyTotal > 1 && (
             <div className="flex items-center gap-0.5 rounded-lg border border-white/15 bg-slate-950/75 px-1.5 py-0.5 shadow backdrop-blur-[2px]">
               {Array.from({ length: Math.min(6, snapshot.enemyPartyTotal) }, (_, idx) => {

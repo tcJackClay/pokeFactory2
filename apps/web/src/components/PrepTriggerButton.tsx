@@ -23,7 +23,7 @@ export function PrepTriggerButton({
         type="button"
         disabled={disabled}
         onClick={onClick}
-        className={`wf-btn wf-btn-emerald relative min-h-12 h-auto flex-col gap-0.5 py-1.5 text-[10px] leading-tight disabled:opacity-50 ${className}`}
+        className={`wf-btn wf-btn-cyan relative min-h-12 h-auto flex-col gap-0.5 py-1.5 text-[10px] leading-tight disabled:opacity-50 ${className}`}
       >
         <Shield className="h-4 w-4 shrink-0" />
         <span>整备</span>
@@ -42,7 +42,7 @@ export function PrepTriggerButton({
         type="button"
         disabled={disabled}
         onClick={onClick}
-        className={`inline-flex h-6 items-center gap-1 rounded-md border border-emerald-400/50 bg-slate-950/80 px-2 text-[10.5px] font-bold text-emerald-300 shadow transition active:scale-95 disabled:opacity-50 ${className}`}
+        className={`inline-flex h-6 items-center gap-1 rounded-md border border-[color:var(--skin-accent)]/55 bg-slate-950/80 px-2 text-[10.5px] font-bold text-[color:var(--skin-accent-light)] shadow transition active:scale-95 disabled:opacity-50 ${className}`}
       >
         <span>整备</span>
         {showBadge && (
@@ -59,7 +59,7 @@ export function PrepTriggerButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`wf-btn wf-btn-emerald relative h-7 gap-1 !rounded-lg px-2.5 text-[10.5px] disabled:opacity-50 ${className}`}
+      className={`wf-btn wf-btn-cyan relative h-7 gap-1 !rounded-lg px-2.5 text-[10.5px] disabled:opacity-50 ${className}`}
     >
       <span>整备</span>
       {showBadge && (

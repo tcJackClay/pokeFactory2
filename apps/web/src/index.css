@@ -1114,3 +1114,33 @@ body,
   content-visibility: auto;
   contain-intrinsic-size: 56px 56px;
 }
+
+dialog.wf-native-dialog {
+  margin: auto;
+  padding: 0;
+  width: min(22.5rem, calc(100vw - 1.5rem));
+  max-width: min(22.5rem, calc(100vw - 1.5rem));
+  max-height: min(76dvh, 34rem);
+  border: 2px solid var(--wf-border-panel);
+  border-radius: 1rem;
+  background: var(--wf-bg-panel);
+  color: var(--wf-ink);
+  box-shadow: 0 20px 45px rgb(15 23 42 / 0.35);
+}
+
+dialog.wf-native-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+dialog.wf-native-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.wf-native-dialog::backdrop {
+  background: rgb(15 23 42 / 0.56);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}

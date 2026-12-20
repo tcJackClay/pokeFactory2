@@ -90,15 +90,14 @@ export function MapRoomIcon({ node, evilTeamId, className = 'h-8 w-8' }: MapRoom
         );
       }
       if (node.subType === 'BATTLE') {
-        // Move Tutor / Battle Gear: indigo disc + flat Pokémon TM Optical Disc
+        // Training House (训练屋): indigo disc + crossed training swords (distinct from amber MINIBOSS blades)
         return (
           <svg viewBox="0 0 64 64" className={svgCls} aria-hidden="true">
             <circle cx="32" cy="32" r="32" fill="#6366f1" />
-            <circle cx="32" cy="32" r="19" fill="#ffffff" />
-            <path d="M20 20L27 27" stroke="#6366f1" strokeWidth="4" strokeLinecap="round" />
-            <path d="M37 37L44 44" stroke="#6366f1" strokeWidth="4" strokeLinecap="round" />
-            <circle cx="32" cy="32" r="7.5" fill="#6366f1" />
-            <circle cx="32" cy="32" r="3.2" fill="#ffffff" />
+            <path d="M17 17L25.5 19L45 38.5L39.8 43.7L20.3 24.2Z" fill="#ffffff" />
+            <path d="M47 17L38.5 19L19 38.5L24.2 43.7L43.7 24.2Z" fill="#e0e7ff" />
+            <path d="M17 47L23.5 40.5M47 47L40.5 40.5" stroke="#ffffff" strokeWidth="4.2" strokeLinecap="round" />
+            <path d="M18 36L26 44M46 36L38 44" stroke="#ffffff" strokeWidth="3.4" strokeLinecap="round" />
           </svg>
         );
       }

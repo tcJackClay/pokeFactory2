@@ -119,6 +119,7 @@ import {
   getRareCandyAllowance,
   getWildChainShinyOdds,
   grantAchievementRewardsToProfile,
+  hashSeed,
   syncClaimedAchievementCosmetics,
   HELD_ITEMS_CATALOG,
   HONOR_BADGES_CATALOG,
@@ -9127,5 +9128,248 @@ describe('Hub Leveling, Daycare EXP Share, Hub Evolution & Free Level-Up Recall'
     assert.equal(optsLv10[0].reqLevel, 16);
     const optsLv16 = getHubEvolutionOptions('charmander', 16);
     assert.equal(optsLv16[0].eligible, true);
+  });
+});
+
+describe('Reststop Gatekeeper Rival (SHOP / BATTLE / DAYCARE / FULL · Shared Schedule)', () => {
+  test('spawns deterministically across all 4 reststop types on scheduled stages, blocks exit until defeated, and shares stage budget with ROUTE', async (t) => {
+    const store = new ProfileStore(':memory:');
+    const app = await createGameServer(store, 'reststop-rival-test-secret-0123456789abcd', true);
+    t.after(async () => {
+      await app.close();
+      store.close();
+    });
+
+    const profile = store.createGuest('RivalStopTester');
+    const token = store.getOrCreateToken(profile.id);
+    const headers = { 'x-profile-token': token };
+    let seq = 1;
+    const actionHeaders = (runId?: string) => {
+      const rev = store.actions.revision(profile.id);
+      const nonce = (seq++).toString(16).padStart(32, '0');
+      return {
+        ...headers,
+        'x-action-id': `${rev}.${nonce}`,
+        ...(runId !== undefined ? { 'x-run-id': runId } : {}),
+      };
+    };
+
+    profile.safariSpeciesIds = ['charmander'];
+    store.saveProfile(profile);
+
+    const startRes = await app.inject({
+      method: 'POST',
+      url: '/api/runs/once/start',
+      headers: actionHeaders('none'),
+      payload: {
+        profileId: profile.id,
+        starterSpeciesId: 'charmander',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+      },
+    });
+    assert.equal(startRes.statusCode, 200);
+    const run = store.getActiveRun(profile.id)!;
+    run.money = 5000;
+    run.enabledGimmicks = ['mega'];
+    run.rivalEncounterStages = [0, 4, 7];
+    run.rivalEncounteredStages = [];
+
+    const restNode = run.nodes.find((n) => n.depth === 0)!;
+    restNode.roomType = 'RESTSTOP';
+    restNode.subType = 'SHOP';
+    restNode.rngSeed = undefined;
+
+    // Pick a seed that deterministically triggers reststop rival roll (% 2 === 0)
+    let attempt = 0;
+    while (hashSeed(`${run.seed}-s${run.stage}-${restNode.id}-reststop-rival-roll`) % 2 !== 0 && attempt < 40) {
+      run.seed = `rival-rest-seed-${attempt++}`;
+    }
+    assert.equal(hashSeed(`${run.seed}-s${run.stage}-${restNode.id}-reststop-rival-roll`) % 2, 0);
+    store.saveRun(run);
+
+    // 1. All 4 reststop subTypes can spawn reststopRival when scheduled; never when unscheduled
+    for (const subType of ['SHOP', 'BATTLE', 'DAYCARE', 'FULL'] as const) {
+      const cur = store.getActiveRun(profile.id)!;
+      cur.activeNodeId = undefined;
+      cur.rivalEncounterStages = [0, 4, 7];
+      cur.rivalEncounteredStages = [];
+      cur.nodes.find((n) => n.id === restNode.id)!.subType = subType;
+      store.saveRun(cur);
+
+      const enterScheduled = await app.inject({
+        method: 'POST',
+        url: `/api/runs/${profile.id}/once/enter-node`,
+        headers: actionHeaders(cur.id),
+        payload: { nodeId: restNode.id },
+      });
+      assert.equal(enterScheduled.statusCode, 200, `${subType} enter-node must succeed: ${enterScheduled.body}`);
+      const body = enterScheduled.json();
+      assert.ok(body.reststopRival, `${subType} must spawn reststopRival when scheduled and roll hits`);
+      assert.equal(body.reststopRival.id, `rival_${restNode.id}`);
+      assert.equal(body.reststopRival.isGatekeeper, true);
+
+      // Unscheduled stage MUST NOT spawn reststopRival
+      const unsched = store.getActiveRun(profile.id)!;
+      unsched.rivalEncounterStages = [4, 7];
+      store.saveRun(unsched);
+      const enterUnsched = await app.inject({
+        method: 'POST',
+        url: `/api/runs/${profile.id}/once/enter-node`,
+        headers: actionHeaders(unsched.id),
+        payload: { nodeId: restNode.id },
+      });
+      assert.equal(enterUnsched.statusCode, 200, enterUnsched.body);
+      assert.equal(enterUnsched.json().reststopRival, undefined, `${subType} must NOT spawn reststopRival off-schedule`);
+    }
+
+    // 2. Restore scheduled SHOP node with Rival active + pending courier order:
+    // entering delivers courier with receipt, shopping works, forged sync rejected, exit blocked!
+    const active = store.getActiveRun(profile.id)!;
+    active.rivalEncounterStages = [0, 4, 7];
+    active.rivalEncounteredStages = [];
+    active.courierOrder = {
+      category: 'held_item',
+      itemId: 'courier_held_item_silk-scarf',
+      itemKey: 'silk-scarf',
+      nameZh: '丝绸围巾',
+      quantity: 1,
+      orderedAtNodeId: 'earlier-daycare-node',
+    };
+    active.nodes.find((n) => n.id === restNode.id)!.subType = 'SHOP';
+    active.activeNodeId = restNode.id;
+    store.saveRun(active);
+
+    const enterShop = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/enter-node`,
+      headers: actionHeaders(active.id),
+      payload: { nodeId: restNode.id },
+    });
+    assert.equal(enterShop.statusCode, 200, enterShop.body);
+    const shopBody = enterShop.json();
+    assert.deepEqual(shopBody.reststopCourierDelivered, {
+      itemKey: 'silk-scarf',
+      nameZh: '丝绸围巾',
+      quantity: 1,
+    });
+    if (shopBody.reststopRandoman) {
+      assert.equal(shopBody.reststopRandoman.offerMon, undefined, 'Reststop Randoman must NOT leak offerMon before trade');
+    }
+    assert.equal(store.getActiveRun(profile.id)!.courierOrder, null);
+    assert.equal(store.getActiveRun(profile.id)!.bag.heldItems?.['silk-scarf'], 1);
+    assert.ok(shopBody.reststopRival);
+    const pokeBall = shopBody.shopItems.find((i: any) => i.id === 'ball_poke');
+    assert.ok(pokeBall);
+
+    // Shopping before fighting Rival must work normally
+    const buyRes = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/shop-buy`,
+      headers: actionHeaders(active.id),
+      payload: { nodeId: restNode.id, itemId: pokeBall.id, quantity: 1 },
+    });
+    assert.equal(buyRes.statusCode, 200, 'Must be able to shop before fighting reststop Rival');
+
+    // Forged non-rival sync-route-step on RESTSTOP must be rejected
+    const curBeforeBattle = store.getActiveRun(profile.id)!;
+    const forgedSync = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/sync-route-step`,
+      headers: actionHeaders(curBeforeBattle.id),
+      payload: {
+        nodeId: restNode.id,
+        outcome: 'LOOT',
+        party: curBeforeBattle.party,
+        bag: curBeforeBattle.bag,
+        moneyDelta: 500,
+      },
+    });
+    assert.equal(forgedSync.statusCode, 400, 'Non-rival sync-route-step must be rejected on RESTSTOP');
+
+    // Leaving RESTSTOP before defeating Rival must be rejected with 400
+    const blockedLeave = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/complete-node`,
+      headers: actionHeaders(curBeforeBattle.id),
+      payload: {
+        nodeId: restNode.id,
+        outcome: 'EVENT_DONE',
+        party: curBeforeBattle.party,
+        bag: curBeforeBattle.bag,
+        moneyDelta: 0,
+      },
+    });
+    assert.equal(blockedLeave.statusCode, 400, 'Exiting RESTSTOP while Rival undefeated must be blocked');
+    assert.ok(blockedLeave.json().error.includes('守门劲敌'));
+
+    // 3. Defeat Reststop Rival via sync-route-step -> marks stage encountered, drops gimmick-charge, heals party, unlocks exit!
+    const hurtParty = curBeforeBattle.party.map((m) => ({ ...m, currentHp: Math.max(1, Math.floor(m.maxHp / 2)) }));
+    const winRival = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/sync-route-step`,
+      headers: actionHeaders(curBeforeBattle.id),
+      payload: {
+        nodeId: restNode.id,
+        outcome: 'WIN',
+        party: hurtParty,
+        bag: curBeforeBattle.bag,
+        moneyDelta: 600,
+        battleKind: 'TRAINER',
+        isRivalGatekeeper: true,
+        clearedTrainerId: `rival_${restNode.id}`,
+      },
+    });
+    assert.equal(winRival.statusCode, 200, winRival.body);
+    const afterWin = store.getActiveRun(profile.id)!;
+    assert.deepEqual(afterWin.rivalEncounteredStages, [0], 'Defeating Reststop Rival must consume stage Rival schedule');
+    assert.equal(afterWin.bag.heals['gimmick-charge'], 1, 'Defeating Reststop Rival with gimmick must grant 1x gimmick-charge');
+    assert.equal(afterWin.party[0].currentHp, afterWin.party[0].maxHp, 'Classic mode post-Rival heal must restore full HP');
+
+    // Re-entering same RESTSTOP must NOT re-spawn Rival
+    const reEnter = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/enter-node`,
+      headers: actionHeaders(afterWin.id),
+      payload: { nodeId: restNode.id },
+    });
+    assert.equal(reEnter.statusCode, 200, reEnter.body);
+    assert.equal(reEnter.json().reststopRival, undefined);
+    assert.equal(reEnter.json().reststopCourierDelivered, undefined);
+
+    // Exiting RESTSTOP now succeeds cleanly!
+    const leaveOk = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/complete-node`,
+      headers: actionHeaders(afterWin.id),
+      payload: {
+        nodeId: restNode.id,
+        outcome: 'EVENT_DONE',
+        party: afterWin.party,
+        bag: afterWin.bag,
+        moneyDelta: 0,
+      },
+    });
+    assert.equal(leaveOk.statusCode, 200, leaveOk.body);
+
+    // 4. Subsequent depth>=1 ROUTE in the SAME stage MUST NOT spawn a duplicate gatekeeperRival!
+    const afterLeave = store.getActiveRun(profile.id)!;
+    const nextRoute = afterLeave.nodes.find((n) => restNode.nextIds.includes(n.id));
+    assert.ok(nextRoute);
+    nextRoute!.roomType = 'ROUTE';
+    store.saveRun(afterLeave);
+
+    const enterNextRoute = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/enter-node`,
+      headers: actionHeaders(afterLeave.id),
+      payload: { nodeId: nextRoute!.id },
+    });
+    assert.equal(enterNextRoute.statusCode, 200, enterNextRoute.body);
+    assert.equal(
+      enterNextRoute.json().routeExplore?.gatekeeperRival,
+      undefined,
+      'Same-stage ROUTE must NOT spawn duplicate Rival after Reststop Rival was defeated'
+    );
   });
 });

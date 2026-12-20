@@ -91,6 +91,7 @@ import type { BattleFinishPayload } from '../components/BattleArena';
 import { GimmickIcon } from '../components/BattleIcons';
 import { resolveBattleBiome } from '../components/battleStageThemes';
 import { ItemSprite } from '../components/ItemSprite';
+import { RunHudHeader } from '../components/RunHudHeader';
 import { ReststopShopView, type ShopBuyOptions } from '../components/ReststopShopView';
 import type { CultivationTab } from '../components/PartnerCultivationSheet';
 import { PartyMonCard } from '../components/PartyMonCard';
@@ -153,10 +154,10 @@ const SUBTYPE_LABELS_ZH: Record<string, string> = {
   CALM: '轻松',
   AVERAGE: '标准',
   TOUGH: '险峻',
-  SHOP: '补给店',
-  BATTLE: '备战道场',
+  SHOP: '商店',
+  BATTLE: '训练屋',
   DAYCARE: '培育屋',
-  FULL: '休整站',
+  FULL: '综合休整站',
   RIVAL: '劲敌',
   CHAMPION: '冠军战',
 };
@@ -252,6 +253,7 @@ function AdventureScreen({
   const [embarkStep, setEmbarkStep] = useState<'pick_random' | null>(null);
   const [reststopRandomanOpen, setReststopRandomanOpen] = useState(false);
   const [reststopRandomanBusy, setReststopRandomanBusy] = useState(false);
+  const [reststopRivalBattle, setReststopRivalBattle] = useState(false);
   const [encounterConfirmed, setEncounterConfirmed] = useState(false);
   const [battleSimWager, setBattleSimWager] = useState<'money' | 'held_item' | 'iv_boost'>('held_item');
   const [battleSimTargetMonUid, setBattleSimTargetMonUid] = useState<string>('');
@@ -263,6 +265,7 @@ function AdventureScreen({
   const [shrineDropOpen, setShrineDropOpen] = useState(false);
   const [gameshowSession, setGameshowSession] = useState<GameshowSessionView | null>(null);
   const [gameshowSubmitting, setGameshowSubmitting] = useState(false);
+  const [gameshowSelectedOptId, setGameshowSelectedOptId] = useState<string | null>(null);
   const [busyNodeAction, setBusyNodeAction] = useState(false);
   const [fallenNotice, setFallenNotice] = useState<FallenMonRecord[]>([]);
 
@@ -289,6 +292,7 @@ function AdventureScreen({
     battleAudio.stopCry();
     setCryPlayNotice(null);
     setCryPlaying(false);
+    setReststopRivalBattle(false);
     if (run && activeNodeData?.node.roomType === 'BATTLE_SIM') {
       const locked = run.battleSimStateByNode?.[activeNodeData.node.id];
       if (locked?.lockedWager) {
@@ -1045,8 +1049,18 @@ function AdventureScreen({
       setShrineDropOpen(false);
       setReststopRandomanOpen(false);
       setConfirmFullSwap(false);
-      setShopToast(null);
+      if (data.reststopCourierDelivered) {
+        const d = data.reststopCourierDelivered;
+        const deliveredLabel = d.quantity > 1 ? `${d.nameZh} ×${d.quantity}` : d.nameZh;
+        const msg = `快递已签收：${deliveredLabel} 已放入背包`;
+        battleAudio.playCaptureSuccess();
+        setShopToast(msg);
+        window.setTimeout(() => setShopToast((current) => (current === msg ? null : current)), 4200);
+      } else {
+        setShopToast(null);
+      }
       setGameshowSession(data.gameshowSession ?? null);
+      setGameshowSelectedOptId(null);
     } catch (error) {
       if (!signal.aborted) handleWriteFailure(error);
     } finally {
@@ -1093,6 +1107,7 @@ function AdventureScreen({
       setPendingLabAdopt(null);
       setShrineDropOpen(false);
       setGameshowSession(null);
+      setGameshowSelectedOptId(null);
       setEncounterConfirmed(false);
       setLaunchError(null);
       if (data.battleSimSummaryZh) setBattleSimToast(data.battleSimSummaryZh);
@@ -1303,16 +1318,21 @@ function AdventureScreen({
 
   const handleReststopRandomanTrade = async (giveMonUid?: string, fullPartySwap = false) => {
     if (!activeNodeData?.reststopRandoman) return;
-    await changeRoom('reststop-randoman-trade', {
-      nodeId: activeNodeData.node.id, giveMonUid, fullPartySwap, offerMon: activeNodeData.reststopRandoman.offerMon,
-    }, () => true, () => {
+    await changeRoom<RoomResult & { received?: RogueMonInstance; fullPartySwapped?: boolean }>('reststop-randoman-trade', {
+      nodeId: activeNodeData.node.id, giveMonUid, fullPartySwap,
+    }, () => true, (data) => {
       battleAudio.playCaptureSuccess();
       setActiveNodeData(prev => prev && { ...prev, reststopRandoman: undefined });
       setReststopRandomanOpen(false);
       setConfirmFullSwap(false);
-      const text = fullPartySwap ? '已全队随机重抽' : '换宠成功';
+      const recv = data.received;
+      const text = fullPartySwap
+        ? '全队随机重抽完成'
+        : recv
+          ? `神秘交换获得：${recv.shiny ? '★ ' : ''}${getSpeciesZh(recv.speciesId, recv.name)} Lv.${recv.level}`
+          : '换宠成功';
       setShopToast(text);
-      window.setTimeout(() => setShopToast(current => current === text ? null : current), 2200);
+      window.setTimeout(() => setShopToast(current => current === text ? null : current), 4200);
     });
   };
 
@@ -2316,43 +2336,152 @@ function AdventureScreen({
     );
   }
 
-  // 2. Active Reststop Shop View
+  // 2. Active Reststop Shop View (with optional Gatekeeper Rival battle on exit)
   if (run && activeNodeData?.shopItems) {
-    return renderWithPrepHost(
-      <div key="view-reststop" className="h-full">
-        <ReststopShopView
-          profile={profile}
-          run={run}
-          activeNodeData={activeNodeData}
-          daycareTargetUid={daycareTargetUid}
-          onSelectDaycareTarget={setDaycareTargetUid}
-          busyNodeAction={busyNodeAction}
-          launchError={launchError}
-          onDismissLaunchError={() => setLaunchError(null)}
-          shopToast={shopToast}
-          onDismissShopToast={() => setShopToast(null)}
-          readyEvoCount={readyEvoCount}
-          pendingMoveCount={pendingMoveCount}
-          onOpenPrep={openPrep}
-          onOpenEvoModal={() => openPrep(readyEvoUids[0], 'stats')}
-          onRunUpdated={updateParty}
-          reststopRandomanOpen={reststopRandomanOpen}
-          onSetReststopRandomanOpen={setReststopRandomanOpen}
-          reststopRandomanBusy={reststopRandomanBusy}
-          confirmFullSwap={confirmFullSwap}
-          onSetConfirmFullSwap={setConfirmFullSwap}
-          onBuyItem={handleShopBuy}
-          onRandomanTrade={handleReststopRandomanTrade}
-          onLeaveReststop={() =>
-            submitNodeCompletion({
-              nodeId: activeNodeData.node.id,
-              outcome: 'EVENT_DONE',
-              party: run.party,
-              bag: run.bag,
-              moneyDelta: 0,
-            })
+    const reststopRival = activeNodeData.reststopRival;
+    if (reststopRivalBattle && reststopRival) {
+      const restLabel = formatSubTypeZh(activeNodeData.reststopSubType) || '休息站';
+      const battlePlayerAvatar = profile
+        ? {
+            sprite: resolveEquippedTrainerSprite(profile, profile.equippedCardId ?? 'brendan', getSpeciesLineageIds),
+            frameId: profile.equippedFrameId,
+            nickname: profile.nickname,
           }
+        : undefined;
+      return (
+        <BattleArena
+          key={`view-reststop-rival-${activeNodeData.node.id}`}
+          titleBadge={`${restLabel} · ${reststopRival.enemyName}`}
+          roomType="RESTSTOP"
+          playerAvatar={battlePlayerAvatar}
+          initialParty={run.party}
+          enemyTeam={reststopRival.enemyTeam}
+          initialBag={run.bag}
+          config={{
+            kind: 'TRAINER',
+            enemyName: reststopRival.enemyName,
+            levelCap: run.levelCap,
+            softLevelCap: run.softLevelCap ?? run.levelCap,
+            stage: run.stage,
+            difficulty: run.difficulty,
+            speciesCatchCounts: run.speciesCatchCounts,
+            caughtSpeciesIds: profile?.safariSpeciesIds,
+            overLevel: Boolean(run.configLab?.overLevel),
+            evGain: run.configLab?.evGain ?? true,
+            doubles: reststopRival.doubles,
+            releaseFainted: Boolean(run.configLab?.releaseOnFaint),
+            maxPartySize: getMaxPartySize(run.activeCurses),
+            trainerSprite: reststopRival.trainerSprite,
+            specialtyType: reststopRival.specialtyType,
+            activeCharms: run.activeCharms,
+            activeCurses: run.activeCurses,
+            enabledGimmicks: run.enabledGimmicks,
+            enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
+            gimmickCharges: run.gimmickCharges,
+            isKeyBattle: true,
+            battleRole: 'RIVAL',
+            aiConfig: aiRemoteConfig,
+            aiProfileId: profile?.id,
+            initialPlayerIntel: run.rivalIntel,
+            playerHabitPrior: profile?.aiPlayerModel,
+            wildCaptureBonusMult: run.wildCaptureBonusMult,
+            cardExpMult: run.cardExpMult,
+            trainerBountyMult: run.cardBountyMult,
+            battleSeed: `${run.seed}-${activeNodeData.node.id}-${reststopRival.id}`,
+            expAll: run.configLab?.expAll ?? true,
+          }}
+          onFinish={async (result) => {
+            const syncRes = await handleSyncRouteStep({
+              outcome: result.outcome,
+              party: result.syncedParty,
+              bag: result.bag,
+              moneyDelta: result.moneyReward,
+              battleKind: 'TRAINER',
+              isRivalGatekeeper: true,
+              faintedInBattle: result.faintedInBattle,
+              faintedPlayerUids: result.faintedPlayerUids,
+              gimmickCharges: result.gimmickCharges,
+              clearedTrainerId: result.outcome === 'WIN' ? reststopRival.id : undefined,
+              aiBattleReport: result.aiBattleReport,
+            });
+            if (!syncRes.ok) {
+              const msg = syncRes.error || '战果同步失败，请检查网络后重试';
+              setLaunchError(msg);
+              throw new Error(msg);
+            }
+            if (syncRes.releasedMons.length > 0) {
+              setFallenNotice(syncRes.releasedMons);
+            }
+            setReststopRivalBattle(false);
+            if (result.outcome === 'WIN') {
+              setActiveNodeData((prev) => (prev ? { ...prev, reststopRival: undefined } : prev));
+              battleAudio.playHeal();
+              const chargeDrop = (run.enabledGimmicks?.length ?? 0) > 0 ? ' · 获得星愿充能核 ×1' : '';
+              setShopToast(
+                `击败 ${reststopRival.enemyName} · 出口解封 · ${
+                  run.healingFlaskEnabled ? '存活队友 +50% HP' : '全队满恢复'
+                }${chargeDrop}`
+              );
+            }
+          }}
+          onReviewProgress={reviewProgress}
         />
+      );
+    }
+
+    const selectedRestMonUid = run.party.some((m) => m.uid === daycareTargetUid)
+      ? daycareTargetUid
+      : (run.party[0]?.uid ?? '');
+    return renderWithPrepHost(
+      <div key="view-reststop" className="relative flex h-full flex-col overflow-hidden bg-[var(--wf-bg-canvas)]">
+        <RunHudHeader
+          run={run}
+          busyNodeAction={busyNodeAction}
+          onUseFlask={handleUseFlaskGlobal}
+          onOpenPrep={() => profile && openPrep()}
+          prepBadgeCount={prepBadgeCount}
+          readyEvoUids={readyEvoUids}
+          todoMonUids={todoMonUids}
+          partyMode="select"
+          selectedMonUid={selectedRestMonUid}
+          onSelectMonUid={setDaycareTargetUid}
+        />
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <ReststopShopView
+            profile={profile}
+            run={run}
+            activeNodeData={activeNodeData}
+            daycareTargetUid={selectedRestMonUid}
+            onSelectDaycareTarget={setDaycareTargetUid}
+            busyNodeAction={busyNodeAction}
+            launchError={launchError}
+            onDismissLaunchError={() => setLaunchError(null)}
+            shopToast={shopToast}
+            onDismissShopToast={() => setShopToast(null)}
+            readyEvoCount={readyEvoCount}
+            pendingMoveCount={pendingMoveCount}
+            onOpenPrep={openPrep}
+            onOpenEvoModal={() => openPrep(readyEvoUids[0], 'stats')}
+            onRunUpdated={updateParty}
+            reststopRandomanOpen={reststopRandomanOpen}
+            onSetReststopRandomanOpen={setReststopRandomanOpen}
+            reststopRandomanBusy={reststopRandomanBusy}
+            confirmFullSwap={confirmFullSwap}
+            onSetConfirmFullSwap={setConfirmFullSwap}
+            onBuyItem={handleShopBuy}
+            onRandomanTrade={handleReststopRandomanTrade}
+            onChallengeRival={() => battleEntry.request(() => setReststopRivalBattle(true))}
+            onLeaveReststop={() =>
+              submitNodeCompletion({
+                nodeId: activeNodeData.node.id,
+                outcome: 'EVENT_DONE',
+                party: run.party,
+                bag: run.bag,
+                moneyDelta: 0,
+              })
+            }
+          />
+        </div>
       </div>
     );
   }
@@ -2413,6 +2542,7 @@ function AdventureScreen({
           actions.acceptCheckpoint(data);
           setRun(data.run);
           setGameshowSession(data.session);
+          setGameshowSelectedOptId(null);
           setCryPlayNotice(null);
           if (body.action === 'answer' && data.session.lastResult?.correct) {
             battleAudio.playCaptureSuccess();
@@ -2447,6 +2577,10 @@ function AdventureScreen({
         currentRound?.roundIndex === 0 &&
         gsState.wins === 0 &&
         !gsState.swappedAudioOnce;
+      const selectedGameshowOpt =
+        isPlaying && currentRound && gameshowSelectedOptId
+          ? currentRound.options.find((o) => o.id === gameshowSelectedOptId) ?? null
+          : null;
 
       return (
         <div key="view-gameshow" className="flex h-full flex-col justify-between gap-3 p-3 text-[var(--wf-ink)]">
@@ -2554,32 +2688,52 @@ function AdventureScreen({
                   )}
                 </div>
 
-                <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
-                  {currentRound.options.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      disabled={gameshowSubmitting}
-                      onClick={() => void sendGameshowAction({ action: 'answer', optionId: opt.id })}
-                      className="flex min-h-12 w-full items-center justify-between gap-2 py-2.5 text-left transition active:opacity-80 disabled:opacity-50"
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        {isStat && opt.speciesId && (
-                          <PokemonSprite
-                            speciesId={opt.speciesId}
-                            dexNum={opt.dexNum}
-                            alt={opt.label}
-                            variant="gen5"
-                            className="h-9 w-9 shrink-0"
-                          />
-                        )}
-                        <span className="truncate text-sm font-black text-[var(--wf-ink)]">
-                          {opt.label}
+                <div className="wf-panel divide-y divide-[var(--wf-border-card)] overflow-hidden">
+                  {currentRound.options.map((opt) => {
+                    const isSelected = selectedGameshowOpt?.id === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        disabled={gameshowSubmitting}
+                        onClick={() => setGameshowSelectedOptId(opt.id)}
+                        className={`flex min-h-12 w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition active:opacity-80 disabled:opacity-50 ${
+                          isSelected
+                            ? 'bg-[color:var(--skin-accent)]/12 ring-2 ring-inset ring-[color:var(--skin-accent)]'
+                            : ''
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          {isStat && opt.speciesId && (
+                            <PokemonSprite
+                              speciesId={opt.speciesId}
+                              dexNum={opt.dexNum}
+                              alt={opt.label}
+                              variant="gen5"
+                              className="h-9 w-9 shrink-0"
+                            />
+                          )}
+                          <span
+                            className={`truncate text-sm font-black ${
+                              isSelected ? 'text-[color:var(--skin-accent-ink)]' : 'text-[var(--wf-ink)]'
+                            }`}
+                          >
+                            {opt.label}
+                          </span>
+                        </div>
+                        <span
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition ${
+                            isSelected
+                              ? 'wf-keep-white border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)] text-white'
+                              : 'border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)]'
+                          }`}
+                        >
+                          {isSelected && <Check className="h-3 w-3 stroke-[3]" />}
                         </span>
-                      </div>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-[var(--wf-ink-muted)]" />
-                    </button>
-                  ))}
+                      </button>
+                    );
+                  })}
                 </div>
               </>
             )}
@@ -2664,13 +2818,33 @@ function AdventureScreen({
             )}
           </div>
 
+          {isPlaying && (
+            <button
+              type="button"
+              disabled={gameshowSubmitting || !selectedGameshowOpt}
+              onClick={() =>
+                selectedGameshowOpt &&
+                void sendGameshowAction({ action: 'answer', optionId: selectedGameshowOpt.id })
+              }
+              className={`wf-btn h-11 w-full shrink-0 text-sm ${
+                selectedGameshowOpt ? 'wf-btn-cyan' : 'wf-btn-slate'
+              }`}
+            >
+              {gameshowSubmitting
+                ? '提交中…'
+                : selectedGameshowOpt
+                  ? `确认提交 · ${selectedGameshowOpt.label}`
+                  : '请先选择一项'}
+            </button>
+          )}
+
           {(gsState.status === 'won_round' || gsState.status === 'won_all') && (
             <div className={`grid shrink-0 gap-2 ${hasNextRound ? 'grid-cols-2' : 'grid-cols-1'}`}>
               <button
                 type="button"
                 disabled={busyNodeAction || gameshowSubmitting}
                 onClick={finishGameshow}
-                className="wf-btn wf-btn-emerald h-11 text-xs"
+                className="wf-btn wf-btn-cyan h-11 text-xs"
               >
                 {busyNodeAction ? '领取中…' : hasNextRound ? '收奖' : '领奖'}
               </button>
@@ -5308,7 +5482,6 @@ function AdventureScreen({
         onUseFlask={pendingContest ? () => setPrizeGuard(true) : handleUseFlaskGlobal}
         onOpenPrep={() => profile && openPrep()}
         onOpenPrepForMon={(uid, tab) => profile && openPrep(uid, tab)}
-        onQuickSetLead={(idx) => void handleQuickSetLead(idx)}
         prepBadgeCount={prepBadgeCount}
         readyEvoUids={readyEvoUids}
         todoMonUids={todoMonUids}

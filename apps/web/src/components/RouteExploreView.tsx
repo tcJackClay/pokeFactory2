@@ -27,6 +27,7 @@ import { PartyMonCard } from './PartyMonCard';
 import type { PrepTab } from './PartyPrepDrawer';
 import { PokemonSprite } from './PokemonSprite';
 import { PrepTriggerButton } from './PrepTriggerButton';
+import { RunCharmsCursesTrigger } from './RunCharmsCursesTrigger';
 import { ShinyIcon } from './ShinyIcon';
 import { UniqueBadge } from './UniqueBadge';
 import {
@@ -776,6 +777,11 @@ export function RouteExploreView({
               )}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-1">
+              <RunCharmsCursesTrigger
+                activeCharms={run.activeCharms}
+                activeCurses={run.activeCurses}
+                variant="overlay"
+              />
               {run.wildChain && run.wildChain.count > 0 && (
                 <span className="font-pixel-num flex items-center gap-1 rounded-md border border-amber-400/55 bg-slate-950/85 px-1.5 py-0.5 text-[10px] font-black text-amber-300 shadow">
                   <PokemonSprite

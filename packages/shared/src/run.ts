@@ -661,7 +661,7 @@ export interface RouteBerryTree {
 export interface RouteRandomanOffer {
   id: string;
   greetingZh: string;
-  offerMon: RogueMonInstance;
+  offerMon?: RogueMonInstance;
 }
 
 export interface RouteExploreData {
@@ -935,6 +935,8 @@ export interface EnterNodeResponse {
   gameshowRounds?: GameshowRoundData[];
   gameshowSession?: GameshowSessionView;
   reststopRandoman?: RouteRandomanOffer;
+  reststopRival?: RouteTrainerSpot;
+  reststopCourierDelivered?: { itemKey: string; nameZh: string; quantity: number };
   reststopAutoHealed?: boolean;
   reststopFlaskRefilled?: boolean;
   updatedRun?: RunState;
