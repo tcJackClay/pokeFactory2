@@ -1,4 +1,3 @@
-import { useId } from 'react';
 import { UNIQUE_RARITY_STYLE_MAP } from '@rogue/core';
 import type { UniqueMonRarity } from '@rogue/shared';
 
@@ -8,52 +7,22 @@ interface UniqueIconProps {
   label?: string;
 }
 
-const PRISM_PALETTE: Record<
-  Exclude<UniqueMonRarity, 'EXOTIC'>,
-  { top: string; mid: string; deep: string; stroke: string; core: string; glow: string }
-> = {
-  COMMON: {
-    top: '#99f6e4',
-    mid: '#14b8a6',
-    deep: '#0f766e',
-    stroke: '#115e59',
-    core: '#ecfeff',
-    glow: 'rgba(20,184,166,0.52)',
-  },
-  RARE: {
-    top: '#bae6fd',
-    mid: '#0ea5e9',
-    deep: '#0369a1',
-    stroke: '#0c4a6e',
-    core: '#f0f9ff',
-    glow: 'rgba(14,165,233,0.55)',
-  },
-  EPIC: {
-    top: '#e9d5ff',
-    mid: '#8b5cf6',
-    deep: '#6d28d9',
-    stroke: '#4c1d95',
-    core: '#faf5ff',
-    glow: 'rgba(139,92,246,0.58)',
-  },
-};
-
 /**
- * Dedicated vector emblems for Unique (Hexagonal Gene Prism) and Exotic (Dimensional Rift Vortex).
- * Both silhouettes and palettes are intentionally distinct from ShinyIcon's golden 4-point sparkles.
+ * Unified 4-tier geometric prism progression (`COMMON` -> `RARE` -> `EPIC` -> `EXOTIC`):
+ * All 4 tiers share a clean flat-vector white diamond gene core while escalating outer geometry
+ * (4-side single -> 4-side nested -> 6-side hexagon -> 8-point octagram).
+ * Strictly zero dark outlines, zero gradients, zero blurry glow, and polygonal silhouettes
+ * naturally distinguish rarity badges from circular Pokémon type icons and twin-star ShinyIcon.
  */
 export function UniqueIcon({
   rarity = 'EXOTIC',
   className = 'h-3.5 w-3.5',
   label,
 }: UniqueIconProps) {
-  const uid = useId().replace(/:/g, '');
   const meta = UNIQUE_RARITY_STYLE_MAP[rarity] ?? UNIQUE_RARITY_STYLE_MAP.EXOTIC;
   const ariaLabel = label ?? meta.labelZh;
 
   if (rarity === 'EXOTIC') {
-    const ringGradId = `exotic-ring-${uid}`;
-    const orbGradId = `exotic-orb-${uid}`;
     return (
       <svg
         viewBox="0 0 24 24"
@@ -61,62 +30,52 @@ export function UniqueIcon({
         role="img"
         aria-label={ariaLabel}
         className={`inline-block shrink-0 ${className}`}
-        style={{ filter: 'drop-shadow(0 0 3.5px rgba(225,29,72,0.55))' }}
       >
-        <defs>
-          <linearGradient id={ringGradId} x1="2" y1="18" x2="22" y2="6" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#a855f7" />
-            <stop offset="50%" stopColor="#f43f5e" />
-            <stop offset="100%" stopColor="#fda4af" />
-          </linearGradient>
-          <radialGradient id={orbGradId} cx="46%" cy="44%" r="58%">
-            <stop offset="0%" stopColor="#e0f2fe" />
-            <stop offset="32%" stopColor="#38bdf8" />
-            <stop offset="68%" stopColor="#e11d48" />
-            <stop offset="100%" stopColor="#581c87" />
-          </radialGradient>
-        </defs>
-        {/* Back arc of tilted dimensional rift ring */}
+        {/* Tier 4: Crimson 8-point faceted super-prism (octagram) */}
         <path
-          d="M3.1 16.6C1.7 14.2 4.6 10.1 9.6 7.4C14.6 4.7 19.7 4.4 21.0 6.8"
-          stroke={`url(#${ringGradId})`}
-          strokeWidth="2.1"
-          strokeLinecap="round"
+          d="M12 1L15.2 4.2H19.8V8.8L23 12L19.8 15.2V19.8H15.2L12 23L8.8 19.8H4.2V15.2L1 12L4.2 8.8V4.2H8.8Z"
+          fill="#e11d48"
         />
-        {/* Central dimensional portal aperture */}
-        <circle
-          cx="12"
-          cy="12"
-          r="5.6"
-          fill={`url(#${orbGradId})`}
-          stroke="#4c0519"
-          strokeWidth="1.05"
-        />
-        {/* Inner vortex swirl crescent */}
-        <path
-          d="M9.3 10.4C10.4 8.8 13.1 8.5 14.5 9.8C15.6 10.9 15.1 13.2 13.4 14.0"
-          stroke="#e0f2fe"
-          strokeWidth="1.25"
-          strokeLinecap="round"
-          opacity="0.9"
-        />
-        {/* Front overlapping arc of tilted rift ring */}
-        <path
-          d="M21.0 6.8C22.3 9.2 19.4 13.5 14.4 16.3C9.4 19.0 4.4 19.0 3.1 16.6"
-          stroke={`url(#${ringGradId})`}
-          strokeWidth="2.35"
-          strokeLinecap="round"
-        />
-        {/* Luminous dimensional singularity center */}
-        <circle cx="11.8" cy="11.9" r="1.5" fill="#ffffff" />
-        {/* Orbiting rift mote (circular, distinct from star shapes) */}
-        <circle cx="19.6" cy="5.6" r="1.45" fill="#fda4af" stroke="#881337" strokeWidth="0.7" />
+        <path d="M12 5.2L17.4 12L12 18.8L6.6 12Z" fill="#ffffff" />
+        <path d="M12 8.8L14.5 12L12 15.2L9.5 12Z" fill="#e11d48" />
       </svg>
     );
   }
 
-  const pal = PRISM_PALETTE[rarity] ?? PRISM_PALETTE.COMMON;
-  const hexGradId = `unique-hex-${uid}`;
+  if (rarity === 'EPIC') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        role="img"
+        aria-label={ariaLabel}
+        className={`inline-block shrink-0 ${className}`}
+      >
+        {/* Tier 3: Vivid purple hexagonal prism */}
+        <path d="M12 1.2L21.4 6.6V17.4L12 22.8L2.6 17.4V6.6Z" fill="#9333ea" />
+        <path d="M12 5.5L17 12L12 18.5L7 12Z" fill="#ffffff" />
+        <path d="M12 9L14.3 12L12 15L9.7 12Z" fill="#9333ea" />
+      </svg>
+    );
+  }
+
+  if (rarity === 'RARE') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        role="img"
+        aria-label={ariaLabel}
+        className={`inline-block shrink-0 ${className}`}
+      >
+        {/* Tier 2: Royal blue nested double rhombus */}
+        <path d="M12 1.6L22.4 12L12 22.4L1.6 12Z" fill="#2563eb" />
+        <path d="M12 5.4L18.6 12L12 18.6L5.4 12Z" fill="#ffffff" />
+        <path d="M12 8.4L15.6 12L12 15.6L8.4 12Z" fill="#2563eb" />
+      </svg>
+    );
+  }
+
   return (
     <svg
       viewBox="0 0 24 24"
@@ -124,39 +83,10 @@ export function UniqueIcon({
       role="img"
       aria-label={ariaLabel}
       className={`inline-block shrink-0 ${className}`}
-      style={{ filter: `drop-shadow(0 0 3px ${pal.glow})` }}
     >
-      <defs>
-        <linearGradient id={hexGradId} x1="4" y1="3" x2="20" y2="21" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor={pal.top} />
-          <stop offset="52%" stopColor={pal.mid} />
-          <stop offset="100%" stopColor={pal.deep} />
-        </linearGradient>
-      </defs>
-      {/* Outer beveled hexagonal prism */}
-      <path
-        d="M12 2.2L20.4 7.1V16.9L12 21.8L3.6 16.9V7.1L12 2.2Z"
-        fill={`url(#${hexGradId})`}
-        stroke={pal.stroke}
-        strokeWidth="1.25"
-        strokeLinejoin="round"
-      />
-      {/* Upper specular prism facet */}
-      <path
-        d="M12 2.8L19.8 7.3L12 11.4L4.2 7.3L12 2.8Z"
-        fill="#ffffff"
-        opacity="0.28"
-      />
-      {/* Inner faceted gene crystal core */}
-      <path
-        d="M12 6.8L16.3 12L12 17.2L7.7 12L12 6.8Z"
-        fill={pal.core}
-        stroke={pal.stroke}
-        strokeWidth="0.95"
-        strokeLinejoin="round"
-      />
-      {/* Central gene axis line */}
-      <path d="M12 8.7V15.3" stroke={pal.mid} strokeWidth="1.2" strokeLinecap="round" />
+      {/* Tier 1: Emerald single rhombus */}
+      <path d="M12 2L22 12L12 22L2 12Z" fill="#10b981" />
+      <path d="M12 7.2L16.8 12L12 16.8L7.2 12Z" fill="#ffffff" />
     </svg>
   );
 }
