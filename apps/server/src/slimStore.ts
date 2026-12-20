@@ -66,16 +66,10 @@ export interface TransferRelayPayload {
   activeRun: RunState | null;
 }
 
-export type LegacyCloudPullOutcome =
-  | { status: 'missing' }
-  | { status: 'unauthorized' }
-  | { status: 'ok'; profile: PlayerProfile; activeRun: RunState | null; authToken?: string };
-
 /**
  * Ultra-slim SQLite store for cross-user features (leaderboard, Hall of Fame pool,
- * Victory Lap rankings, 10-min cross-device transfer relay) plus read-only pull
- * of legacy cloud profiles/runs so existing 364 players auto-migrate to IndexedDB
- * with zero data loss and zero @pkmn/* dependencies in Node.
+ * Victory Lap rankings, 10-min cross-device transfer relay) with zero @pkmn/*
+ * dependencies in Node. Single-player saves live purely in the browser.
  */
 export class SlimCloudStore {
   private db: SqliteDatabase;
@@ -260,58 +254,6 @@ export class SlimCloudStore {
     } catch {
       // ignore on :memory:
     }
-  }
-
-  // ==================== Legacy Cloud Save Read-Only Migration Pull ====================
-
-  pullLegacyCloudSave(profileId: string, providedToken?: string): LegacyCloudPullOutcome {
-    const profileRow = this.db.prepare('SELECT payload FROM profiles WHERE id = ?').get(profileId);
-    if (!profileRow || typeof profileRow.payload !== 'string') {
-      return { status: 'missing' };
-    }
-
-    const tokenRow = this.db
-      .prepare('SELECT token FROM profile_tokens WHERE profile_id = ?')
-      .get(profileId);
-
-    let bootstrappedToken: string | undefined;
-    if (tokenRow && typeof tokenRow.token === 'string') {
-      if (!providedToken) return { status: 'unauthorized' };
-      const a = Buffer.from(tokenRow.token, 'utf8');
-      const b = Buffer.from(providedToken, 'utf8');
-      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-        return { status: 'unauthorized' };
-      }
-    } else {
-      bootstrappedToken = crypto.randomBytes(24).toString('hex');
-      this.db
-        .prepare('INSERT OR REPLACE INTO profile_tokens (profile_id, token) VALUES (?, ?)')
-        .run(profileId, bootstrappedToken);
-    }
-
-    let profile: PlayerProfile;
-    try {
-      profile = JSON.parse(profileRow.payload) as PlayerProfile;
-    } catch {
-      return { status: 'missing' };
-    }
-
-    const runRow = this.db.prepare('SELECT payload FROM runs WHERE profile_id = ?').get(profileId);
-    let activeRun: RunState | null = null;
-    if (runRow && typeof runRow.payload === 'string') {
-      try {
-        activeRun = JSON.parse(runRow.payload) as RunState;
-      } catch {
-        activeRun = null;
-      }
-    }
-
-    return {
-      status: 'ok',
-      profile,
-      activeRun,
-      ...(bootstrappedToken ? { authToken: bootstrappedToken } : {}),
-    };
   }
 
   // ==================== Cross-User Leaderboard ====================

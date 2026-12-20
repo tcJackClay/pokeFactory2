@@ -1,7 +1,7 @@
 const CACHE_NAME = 'emerald-rogue-sprites-v2';
 const LEGACY_CACHE_PREFIX = 'emerald-rogue-sprites-';
-const MAX_CACHE_ENTRIES = 1500;
-const EVICT_BATCH_SIZE = 200;
+const MAX_CACHE_ENTRIES = 600;
+const EVICT_BATCH_SIZE = 120;
 
 self.addEventListener('install', () => {
   self.skipWaiting();

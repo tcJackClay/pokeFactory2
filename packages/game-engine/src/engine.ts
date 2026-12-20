@@ -872,7 +872,7 @@ app.addHook('preHandler', async (req, reply) => {
   }
 });
 
-const protectedPost = registerActions(app, store);
+const protectedPost = registerActions(app, store, LOCAL_MODE);
 
 app.get('/api/health', async (): Promise<ApiHealthResponse> => {
   return {

@@ -292,6 +292,13 @@ export default function App() {
     setActiveTab('profile');
   }, []);
 
+  const handleGoBackup = useCallback(() => {
+    setProfileInitialSection('backup');
+    setSettingsTab(null);
+    setLeaderboardOpen(false);
+    setActiveTab('profile');
+  }, []);
+
   const handleToggleSettings = useCallback(() => {
     setLeaderboardOpen(false);
     setSettingsTab((prev) => (prev ? null : 'prefs'));
@@ -385,7 +392,7 @@ export default function App() {
       topBarMeta={!settingsTab && !leaderboardOpen && activeTab === 'adventure' ? topBarMeta : undefined}
       profileNotice={(
         <>
-          <ActionNotice probe={probe} />
+          <ActionNotice probe={probe} onOpenBackup={handleGoBackup} />
           {session.notice && (
             <NoticeBar
               tone={session.notice.tone}

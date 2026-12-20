@@ -1,10 +1,47 @@
 import { useSyncExternalStore } from 'react';
 import { actionUi, progressUi } from '../data/uiStrings';
+import {
+  clearLocalStorageSaveError,
+  getLocalStorageSaveError,
+  subscribeLocalStorageSaveError,
+} from '../local/localStoragePersistence';
 import { actions } from '../utils/actionClient';
 import { baseRequest } from '../utils/basePath';
 
-export function ActionNotice({ probe }: { probe: () => void }) {
+export function ActionNotice({ probe, onOpenBackup }: { probe: () => void; onOpenBackup?: () => void }) {
+  const storageError = useSyncExternalStore(subscribeLocalStorageSaveError, getLocalStorageSaveError);
   const { state, message } = useSyncExternalStore(actions.subscribe, actions.snapshot);
+
+  if (storageError) {
+    return (
+      <div className="relative z-[160] mx-2 my-1 shrink-0">
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="wf-panel mx-auto flex w-fit max-w-full flex-wrap items-center gap-2 border-red-400/70 bg-red-50/95 px-3 py-2 text-xs font-bold text-red-900 shadow-lg dark:border-red-500/60 dark:bg-red-950/95 dark:text-red-100"
+        >
+          <span className="min-w-0 flex-1">{storageError}</span>
+          {onOpenBackup && (
+            <button
+              type="button"
+              className="wf-btn wf-btn-danger pointer-events-auto min-h-9 shrink-0 px-2.5 text-xs"
+              onClick={onOpenBackup}
+            >
+              导出备份
+            </button>
+          )}
+          <button
+            type="button"
+            className="wf-btn wf-btn-slate pointer-events-auto min-h-9 shrink-0 px-2 text-xs"
+            onClick={clearLocalStorageSaveError}
+          >
+            知道了
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (state === 'idle') return null;
   const review = state === 'review';
   const retry = review || state === 'upgrade' || state === 'offline';

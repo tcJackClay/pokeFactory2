@@ -140,7 +140,8 @@ function execute(
   req: LocalRequest,
   route: ActionRoute,
   legacy: boolean,
-  apply: () => object & { then?: never }
+  apply: () => object & { then?: never },
+  localMode = false
 ): Reply {
   const params = req.params as Json;
   const body = req.body ?? {};
@@ -157,15 +158,48 @@ function execute(
   const runId = req.headers['x-run-id'];
   if (legacy) {
     if (
-      key !== undefined ||
-      runId !== undefined ||
-      route.legacy === 'update' ||
-      (route.legacy === 'free' && Boolean(body.paid))
+      !localMode && (
+        key !== undefined ||
+        runId !== undefined ||
+        route.legacy === 'update' ||
+        (route.legacy === 'free' && Boolean(body.paid))
+      )
     ) {
       return error(409, '页面版本已更新，请刷新后核对已保存进度', 'ACTION_UPDATE_REQUIRED');
     }
     try {
-      const result = ledger.business(apply);
+      const result = ledger.business(() => {
+        if (localMode && body.actionExpected !== undefined) {
+          verifySelection(store, subject, route.name, body);
+        }
+        return apply();
+      }) as Json;
+      if (localMode && route.name === ROUTE_REROLL) {
+        const activeRun = store.getActiveRun(subject);
+        const { run, newSpot } = result;
+        if (
+          activeRun &&
+          object(run) &&
+          run.profileId === subject &&
+          run.id === activeRun.id &&
+          activeRun.activeNodeId &&
+          textId(body.targetType) &&
+          count(run.routeRerollCount) &&
+          validRerollSpot(newSpot, run.routeRerollCount)
+        ) {
+          const syntheticKey = `${ledger.revision(subject)}.${sha256Hex(`${activeRun.id}:${activeRun.stage}:${activeRun.activeNodeId}:${run.routeRerollCount}`).slice(0, 32)}`;
+          const next = ledger.record(subject, syntheticKey, route.name, null, 'APPLIED');
+          ledger.saveRouteReroll(subject, syntheticKey, {
+            runId: activeRun.id,
+            stage: activeRun.stage,
+            nodeId: activeRun.activeNodeId,
+            rollCount: run.routeRerollCount,
+            targetType: body.targetType,
+            newSpot,
+          });
+          return { status: 200, json: { ...result }, revision: next };
+        }
+      }
       return { status: 200, json: { ...result }, revision: ledger.advance(subject) };
     } catch (e) {
       if (e instanceof Rejection) return { status: e.status, json: e.body };
@@ -251,7 +285,7 @@ function execute(
   return marked({ status: 200, json: result }, key, next, 'APPLIED');
 }
 
-export function registerActions(app: LocalApp, store: LocalProfileStore) {
+export function registerActions(app: LocalApp, store: LocalProfileStore, localMode = false) {
   app.post<{ Params: { id: string } }>(ACTION_CHECK, (req, reply) =>
     send(reply, store.runInTransaction(() => check(store, req, req.params.id)))
   );
@@ -264,7 +298,7 @@ export function registerActions(app: LocalApp, store: LocalProfileStore) {
     for (const target of [route.path, route.once]) {
       app.post<{ Params: T['Params']; Body: T['Body'] }>(target, (req, reply) => {
         const result = store.runInTransaction(() =>
-          execute(store, req, route, target === route.path, () => handler(req, domainReply))
+          execute(store, req, route, target === route.path, () => handler(req, domainReply), localMode)
         );
         send(reply, result);
       });
