@@ -24,19 +24,22 @@ const VALID_TYPE_SLUGS = new Set([
 
 interface TypeBadgeProps {
   type: string;
-  size?: 'xs' | 'sm';
+  size?: '2xs' | 'xs' | 'sm';
   iconOnly?: boolean;
+  className?: string;
 }
 
 /**
  * Unified Pokémon flat-vector circular type disc (`/type-icons/*.svg`),
  * matching the adventure map route icons at any DPI with zero pixelation.
  */
-export function TypeBadge({ type, size = 'xs', iconOnly = false }: TypeBadgeProps) {
+export function TypeBadge({ type, size = 'xs', iconOnly = false, className = '' }: TypeBadgeProps) {
   const raw = (type || 'normal').toLowerCase();
   const slug = VALID_TYPE_SLUGS.has(raw) ? raw : 'normal';
   const zh = getTypeZh(type);
-  const dimCls = size === 'sm' ? 'h-[18px] w-[18px]' : 'h-4 w-4';
+  const dimCls =
+    className ||
+    (size === 'sm' ? 'h-[18px] w-[18px]' : size === '2xs' ? 'h-3.5 w-3.5' : 'h-4 w-4');
 
   const icon = (
     <img

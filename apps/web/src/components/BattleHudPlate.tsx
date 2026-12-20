@@ -39,8 +39,8 @@ interface BattleHudPlateProps {
 
 /**
  * Lightweight Floating Dark Battle HUD Bar (inspired by Pokémon Showdown's unobtrusive statbar).
- * - Enemy side: Name, Types, Level, Status, HP bar ONLY (no exact HP numbers, no EXP bar).
- * - Player side: Name, Level, Status, HP bar, exact HP numbers, and slim EXP bar.
+ * - Both sides: Name + Types + Level on top row; HP bar below; abnormal status / held item / boosts in bottom info area.
+ * - Enemy side shows HP% only; Player side adds exact HP numbers and slim EXP bar.
  */
 export function BattleHudPlate({
   mon,
@@ -73,6 +73,7 @@ export function BattleHudPlate({
   }, [mon.uid, pct, trailPct, speedMode]);
 
   const statusMeta = mon.status ? STATUS_ZH[mon.status.toLowerCase()] : undefined;
+  const monTypes = (mon.types ?? []).slice(0, 2);
   const boosts = Object.entries(mon.boosts)
     .filter(([, val]) => typeof val === 'number' && val !== 0)
     .map(([stat, val]) => ({
@@ -157,6 +158,19 @@ export function BattleHudPlate({
               hideGmaxPrefix: mon.isDynamaxed,
             })}
           </span>
+          {monTypes.length > 0 && (
+            <span className="ml-0.5 inline-flex shrink-0 items-center gap-0.5">
+              {monTypes.map((t) => (
+                <TypeBadge
+                  key={t}
+                  type={t}
+                  size="2xs"
+                  iconOnly
+                  className={doublesSlim ? 'h-3 w-3' : 'h-3.5 w-3.5'}
+                />
+              ))}
+            </span>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <span className="font-pixel-num shrink-0 text-[9.5px] font-bold text-slate-300">
@@ -208,7 +222,7 @@ export function BattleHudPlate({
                 {mon.hp}/{mon.maxHp}
               </span>
               {statusMeta && (
-                <span className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-[1px] text-[7px] font-bold ${statusMeta.cls}`}>
+                <span className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-[1px] text-[7.5px] font-bold ${statusMeta.cls}`}>
                   <WeatherStatusIcon kind={mon.status!} className="h-2.5 w-2.5" />
                   {statusMeta.label}
                 </span>
@@ -243,6 +257,7 @@ export function BattleHudPlate({
           <div className="flex flex-wrap items-center justify-end gap-0.5">
             {statusMeta && (
               <span className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-[1px] text-[7px] font-bold ${statusMeta.cls}`}>
+                <WeatherStatusIcon kind={mon.status!} className="h-2.5 w-2.5" />
                 {statusMeta.label}
               </span>
             )}
@@ -266,22 +281,18 @@ export function BattleHudPlate({
         </div>
       )}
 
-      {/* Enemy Only: Secondary Badges (types / status / target / non-redundant held item) */}
+      {/* Enemy Only: Secondary Badges (status / target / non-redundant held item; types live beside name) */}
       {side === 'enemy' && (() => {
         const showEnemyItem = Boolean(
           !doublesSlim &&
             mon.item &&
             !(mon.isMega && (mon.item.includes('进化石') || /ite[xyz]?$/i.test(mon.itemId || '')))
         );
-        const enemyTypes = (mon.types ?? []).slice(0, 2);
-        const hasSubRow = Boolean(enemyTypes.length > 0 || statusMeta || isTarget || showEnemyItem || (!doublesSlim && remainingText));
+        const hasSubRow = Boolean(statusMeta || isTarget || showEnemyItem || (!doublesSlim && remainingText));
         if (!hasSubRow) return null;
         return (
           <div className="mt-0.5 flex flex-wrap items-center justify-between gap-0.5 text-[8px] font-semibold leading-none text-slate-300">
             <div className="flex items-center gap-0.5">
-              {enemyTypes.map((t) => (
-                <TypeBadge key={t} type={t} size="xs" iconOnly />
-              ))}
               {statusMeta && (
                 <span className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-[1px] text-[7.5px] font-bold ${statusMeta.cls}`}>
                   <WeatherStatusIcon kind={mon.status!} className="h-2.5 w-2.5" />
