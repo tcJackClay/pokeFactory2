@@ -18,8 +18,6 @@ interface MobileViewportShellProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   regionLabel: string;
-  trainerSubLabel?: string;
-  trainerSubClassName?: string;
   trainerBadges?: Array<{ id: string; icon?: string; nameZh: string }>;
   rankNumber?: number;
   rankBadgeClass?: string;
@@ -53,8 +51,6 @@ export function MobileViewportShell({
   activeTab,
   onSelectTab,
   regionLabel,
-  trainerSubLabel,
-  trainerSubClassName,
   trainerBadges,
   rankNumber = 1,
   rankBadgeClass,
@@ -83,12 +79,18 @@ export function MobileViewportShell({
           className="relative z-20 shrink-0 border-b-2 border-[var(--wf-border-panel)] bg-gradient-to-b from-[var(--wf-bar-from)] via-[var(--wf-bar-via)] to-[var(--wf-bar-to)] px-3 py-1.5 shadow-[0_2px_8px_rgba(36,52,71,0.1)]"
           style={{ paddingTop: 'max(0.375rem, var(--sat))' }}
         >
-          <div className="flex items-center justify-between gap-2">
-            {/* Left: Tiered RANK Badge + Player Nickname / In-Run Stage Meta (whole block opens Profile) */}
+          <div
+            className={
+              topBarMeta?.levelCap !== undefined
+                ? 'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5'
+                : 'flex items-center justify-between gap-2'
+            }
+          >
+            {/* Left: Tiered RANK Badge + Single-Line Player Nickname / In-Run Stage (whole block opens Profile) */}
             <button
               type="button"
               onClick={() => onSelectTab('profile')}
-              className="group flex min-w-0 items-center gap-2 rounded-xl text-left transition active:scale-[0.98]"
+              className="group flex min-w-0 max-w-full items-center gap-2 justify-self-start rounded-xl text-left transition active:scale-[0.98]"
               title="训练家档案"
               aria-label="训练家档案"
               aria-current={!settingsActive && activeTab === 'profile' ? 'page' : undefined}
@@ -117,47 +119,44 @@ export function MobileViewportShell({
                 )}
               </span>
 
-              <span className="min-w-0">
-                <span className="flex min-w-0 items-center gap-1">
-                  <span className="truncate text-xs font-black tracking-wide text-[var(--wf-ink)]">
-                    {topBarMeta?.stageDepthLabel ?? regionLabel}
-                  </span>
-                  {!topBarMeta?.stageDepthLabel &&
-                    !settingsActive &&
-                    trainerBadges &&
-                    trainerBadges.length > 0 && (
-                      <span
-                        className="inline-flex shrink-0 items-center gap-0.5 leading-none"
-                        title={trainerBadges.map((b) => b.nameZh).join(' · ')}
-                      >
-                        {trainerBadges.slice(0, 3).map((b) => (
-                          <HonorBadgeIcon key={b.id} badgeId={b.id} className="h-3.5 w-3.5" />
-                        ))}
-                      </span>
-                    )}
+              <span className="flex min-w-0 items-center gap-1">
+                <span className="truncate text-[13px] font-black tracking-wide text-[var(--wf-ink)]">
+                  {topBarMeta?.stageDepthLabel ?? regionLabel}
                 </span>
-                <span className="mt-0.5 flex items-center gap-1">
-                  {topBarMeta?.levelCap !== undefined ? (
-                    <span className="wf-keep-white font-pixel-num rounded bg-[color:var(--skin-accent)] px-1.5 py-0.5 text-[10px] font-black leading-none text-white">
-                      {topBarMeta.softLevelCap !== undefined && topBarMeta.softLevelCap < topBarMeta.levelCap
-                        ? `软上限 Lv.${topBarMeta.softLevelCap}/${topBarMeta.levelCap}`
-                        : `上限 Lv.${topBarMeta.levelCap}`}
-                    </span>
-                  ) : (
+                {!topBarMeta?.stageDepthLabel &&
+                  !settingsActive &&
+                  trainerBadges &&
+                  trainerBadges.length > 0 && (
                     <span
-                      className={`inline-flex max-w-full items-center truncate rounded px-1.5 py-0.5 text-[10px] font-black leading-none ${
-                        trainerSubClassName ?? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
-                      }`}
+                      className="inline-flex shrink-0 items-center gap-0.5 leading-none"
+                      title={trainerBadges.map((b) => b.nameZh).join(' · ')}
                     >
-                      {trainerSubLabel ?? '新星 · 档案 ›'}
+                      {trainerBadges.slice(0, 3).map((b) => (
+                        <HonorBadgeIcon key={b.id} badgeId={b.id} className="h-3.5 w-3.5" />
+                      ))}
                     </span>
                   )}
-                </span>
               </span>
             </button>
 
+            {/* Center (In-Run Only): Level Cap Pill pinned horizontally centered on the same row */}
+            {topBarMeta?.levelCap !== undefined && (
+              <span
+                className="wf-keep-white font-pixel-num inline-flex shrink-0 items-center justify-center justify-self-center rounded-md bg-[color:var(--skin-accent)] px-2 py-1 text-[10.5px] font-black leading-none text-white shadow-xs"
+                title={
+                  topBarMeta.softLevelCap !== undefined && topBarMeta.softLevelCap < topBarMeta.levelCap
+                    ? `当前阶段软上限 Lv.${topBarMeta.softLevelCap}，本关硬上限 Lv.${topBarMeta.levelCap}`
+                    : `本关等级上限 Lv.${topBarMeta.levelCap}`
+                }
+              >
+                {topBarMeta.softLevelCap !== undefined && topBarMeta.softLevelCap < topBarMeta.levelCap
+                  ? `软 Lv.${topBarMeta.softLevelCap}/${topBarMeta.levelCap}`
+                  : `上限 Lv.${topBarMeta.levelCap}`}
+              </span>
+            )}
+
             {/* Right: Stacked Currencies (.wf-pill) + Settings Button (shows in-run money & balls during active adventure!) */}
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5 justify-self-end">
               <div className="flex flex-col items-end gap-1 text-[11px]">
                 {topBarMeta?.inRunMoney !== undefined ? (
                   <>
