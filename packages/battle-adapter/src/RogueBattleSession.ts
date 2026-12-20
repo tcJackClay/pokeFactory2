@@ -416,8 +416,6 @@ export class RogueBattleSession {
   private lastParsedLogIndex = 0;
   private currentLogTurn = 1;
   private activeWeatherLogId = '';
-  private loggedCapNoticeUids = new Set<string>();
-  private loggedEvoNoticeUids = new Set<string>();
   private awardedEnemySims = new Set<SimPokemon>();
   private caughtMon: RogueMonInstance | null = null;
   private expGainedTotal = 0;
@@ -2150,12 +2148,9 @@ export class RogueBattleSession {
 
         const softCap = this.config.softLevelCap ?? this.config.levelCap;
         const allowOverLevel = Boolean(this.config.overLevel);
-        const newlySoftCappedNames: string[] = [];
-        const newlyHardCappedNames: string[] = [];
 
         for (const rec of recipients) {
           const prevMaxHp = rec.maxHp;
-          const zhName = getSpeciesZh(rec.speciesId, rec.name);
           const res = applyExpGain(rec, exp, this.config.levelCap, {
             softLevelCap: softCap,
             overLevel: allowOverLevel,
@@ -2197,68 +2192,6 @@ export class RogueBattleSession {
           if (res.expGained > maxExpAwardedForKo) {
             maxExpAwardedForKo = res.expGained;
           }
-          if (res.expGained > 0) {
-            const lvlSuffix = res.leveledUp ? `并升至 Lv.${res.newLevel}！` : '！';
-            if (res.catchupApplied) {
-              this.appendLog(`${zhName} 触发追赶经验，获得 ${res.expGained} 点经验${lvlSuffix}`, 'exp');
-            } else if (res.overLeveled) {
-              this.appendLog(`${zhName} 突破上限获得 ${res.expGained} 点经验${lvlSuffix}`, 'exp');
-            } else {
-              this.appendLog(`${zhName} 获得 ${res.expGained} 点经验${lvlSuffix}`, 'exp');
-            }
-            if (res.softCapped || res.capped) {
-              this.loggedCapNoticeUids.add(rec.uid);
-            }
-          } else if (res.softCapped) {
-            if (!this.loggedCapNoticeUids.has(rec.uid)) {
-              this.loggedCapNoticeUids.add(rec.uid);
-              newlySoftCappedNames.push(zhName);
-            }
-          } else if (res.capped) {
-            if (!this.loggedCapNoticeUids.has(rec.uid)) {
-              this.loggedCapNoticeUids.add(rec.uid);
-              newlyHardCappedNames.push(zhName);
-            }
-          }
-          if (res.autoLearnedMoves && res.autoLearnedMoves.length > 0) {
-            for (const mvId of res.autoLearnedMoves) {
-              this.appendLog(`📚 ${zhName} 学会了新招式 ${getMoveZh(mvId, mvId)}！`, 'exp');
-            }
-          }
-          if (res.queuedLearnMoves && res.queuedLearnMoves.length > 0) {
-            for (const mvId of res.queuedLearnMoves) {
-              this.appendLog(`💡 ${zhName} 想要学习 ${getMoveZh(mvId, mvId)}（战后可替换招式）！`, 'exp');
-            }
-          }
-          if (
-            res.canEvolveTo &&
-            !this.config.activeCurses?.includes('curse_everstone') &&
-            !this.loggedEvoNoticeUids.has(rec.uid)
-          ) {
-            this.loggedEvoNoticeUids.add(rec.uid);
-            this.appendLog(`✨ ${zhName} 看起来可以进化了（战后可进化）！`, 'exp');
-          }
-        }
-        if (newlySoftCappedNames.length > 0) {
-          const subject =
-            newlySoftCappedNames.length === 1
-              ? newlySoftCappedNames[0]
-              : newlySoftCappedNames.length === recipients.length && recipients.length >= 3
-                ? '全队'
-                : newlySoftCappedNames.join('、');
-          this.appendLog(
-            `${subject}已达当前软上限 Lv.${softCap}（战后将继续提升，阶段上限 Lv.${this.config.levelCap}）。`,
-            'exp'
-          );
-        }
-        if (newlyHardCappedNames.length > 0) {
-          const subject =
-            newlyHardCappedNames.length === 1
-              ? newlyHardCappedNames[0]
-              : newlyHardCappedNames.length === recipients.length && recipients.length >= 3
-                ? '全队'
-                : newlyHardCappedNames.join('、');
-          this.appendLog(`${subject}已达到当前阶段等级上限 Lv.${this.config.levelCap}。`, 'exp');
         }
         this.expGainedTotal += maxExpAwardedForKo;
       }

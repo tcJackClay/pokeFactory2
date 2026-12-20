@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   canReachKantoOriginSpecies,
   getDexMoveLearnPreview,
@@ -65,7 +65,6 @@ import type {
 import {
   AlertTriangle,
   ArrowLeftRight,
-  BookOpen,
   Check,
   ChevronRight,
   Coins,
@@ -98,10 +97,11 @@ import { GimmickIcon, ItemUsageIcon } from '../components/BattleIcons';
 import { resolveBattleBiome } from '../components/battleStageThemes';
 import { ItemSprite } from '../components/ItemSprite';
 import type { CultivationTab } from '../components/PartnerCultivationSheet';
-import type { PartyReadyEvoEntry } from '../components/PartyEvolutionModal';
 import { PartyMonCard } from '../components/PartyMonCard';
 import type { PrepTab } from '../components/PartyPrepDrawer';
 import { PokemonSprite } from '../components/PokemonSprite';
+import { PrepTriggerButton } from '../components/PrepTriggerButton';
+import type { PartyReadyEvoEntry } from '../utils/partyEvolution';
 import { FramedTrainerAvatar } from '../components/FramedTrainerAvatar';
 import { ShinyIcon } from '../components/ShinyIcon';
 import { TrainerAvatar } from '../components/TrainerAvatar';
@@ -142,9 +142,6 @@ const InitialStarterModal = lazy(() =>
 );
 const PartnerCultivationSheet = lazy(() =>
   import('../components/PartnerCultivationSheet').then((m) => ({ default: m.PartnerCultivationSheet }))
-);
-const PartyEvolutionModal = lazy(() =>
-  import('../components/PartyEvolutionModal').then((m) => ({ default: m.PartyEvolutionModal }))
 );
 const PartyPrepDrawer = lazy(() =>
   import('../components/PartyPrepDrawer').then((m) => ({ default: m.PartyPrepDrawer }))
@@ -390,7 +387,6 @@ function AdventureScreen({
   useEffect(() => {
     setDaycareTargetUid('');
   }, [run?.id, activeNodeData?.node.id]);
-  const [evoModalOpen, setEvoModalOpen] = useState(false);
   const [syncNotice, setSyncNotice] = useState<{
     text: string;
     evoCta?: boolean;
@@ -423,40 +419,47 @@ function AdventureScreen({
   const laggingBossCount = run
     ? run.party.filter((m) => m.currentHp > 0 && m.level < run.levelCap).length
     : 0;
-  const [evoHelpers, setEvoHelpers] = useState<{
-    getPartyReadyEvoEntries: (r: RunState, includeSuppressed?: boolean) => PartyReadyEvoEntry[];
-    getMonPendingEvoIds: (mon: RogueMonInstance) => string[];
-  } | null>(null);
-
+  const isBossPrepActive = Boolean(
+    activeNodeData?.encounter && activeNodeData.node.roomType === 'BOSS' && !encounterConfirmed
+  );
+  const [readyEvoFn, setReadyEvoFn] = useState<
+    ((r: RunState, includeSuppressed?: boolean) => PartyReadyEvoEntry[]) | null
+  >(null);
   useEffect(() => {
-    if (!run || evoHelpers) return;
+    if (!run || readyEvoFn) return;
     let cancelled = false;
-    Promise.all([
-      import('../components/PartyEvolutionModal'),
-      import('@rogue/battle-adapter/battle'),
-    ])
-      .then(([evoMod, battleMod]) => {
-        if (!cancelled) {
-          setEvoHelpers({
-            getPartyReadyEvoEntries: evoMod.getPartyReadyEvoEntries,
-            getMonPendingEvoIds: battleMod.getMonPendingEvoIds,
-          });
-        }
+    import('../utils/partyEvolution')
+      .then((mod) => {
+        if (!cancelled) setReadyEvoFn(() => mod.getPartyReadyEvoEntries);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [run, evoHelpers]);
-
-  const readyEvoCount = useMemo(
-    () => (run && evoHelpers ? evoHelpers.getPartyReadyEvoEntries(run, false).length : 0),
-    [run, evoHelpers]
+  }, [run, readyEvoFn]);
+  const readyEvoEntries = useMemo(
+    () => (run && readyEvoFn ? readyEvoFn(run, false) : []),
+    [run, readyEvoFn]
   );
+  const readyEvoUids = useMemo(() => readyEvoEntries.map((e) => e.mon.uid), [readyEvoEntries]);
+  const todoMonUids = useMemo(() => {
+    if (!run) return [];
+    const syncTarget = isBossPrepActive ? run.levelCap : progressSyncTarget;
+    return run.party
+      .filter(
+        (m) =>
+          readyEvoUids.includes(m.uid) ||
+          (m.pendingLearnMoves?.length ?? 0) > 0 ||
+          (m.currentHp > 0 && m.level < syncTarget)
+      )
+      .map((m) => m.uid);
+  }, [run, isBossPrepActive, progressSyncTarget, readyEvoUids]);
+  const readyEvoCount = readyEvoEntries.length;
   const pendingMoveCount = run
     ? run.party.reduce((sum, m) => sum + (m.pendingLearnMoves?.length ?? 0), 0)
     : 0;
-  const prepBadgeCount = laggingProgressCount + pendingMoveCount;
+  const prepBadgeCount =
+    (isBossPrepActive ? laggingBossCount : laggingProgressCount) + readyEvoCount + pendingMoveCount;
 
   const renderSyncNoticeAction = () => {
     if (!syncNotice || (!syncNotice.evoCta && !syncNotice.movesMonUid)) return undefined;
@@ -467,7 +470,7 @@ function AdventureScreen({
             type="button"
             onClick={() => {
               setSyncNotice(null);
-              setEvoModalOpen(true);
+              openPrep(readyEvoUids[0], 'stats');
             }}
             className="wf-btn wf-btn-gold h-7 !rounded-lg px-2 text-[10px]"
           >
@@ -607,7 +610,6 @@ function AdventureScreen({
     setSyncNotice(null);
     setBusyNodeAction(false);
     setConfirmAbandon(false);
-    setEvoModalOpen(false);
     setLoading(false);
     enteringNodeRef.current = false;
     savingRef.current = false;
@@ -1482,12 +1484,48 @@ function AdventureScreen({
     );
   }
 
+  const pendingContest = run?.nodes.find(
+    (node) =>
+      node.roomType === 'CATCHING_CONTEST' &&
+      node.id === run.activeNodeId &&
+      Boolean(run.catchingContestByNode?.[node.id]?.settledResult?.pendingBattle)
+  );
+  const resumeContest = () => {
+    if (!pendingContest) return;
+    setPrizeGuard(false);
+    closePrep();
+    void handleEnterNode(pendingContest);
+  };
+
+  const renderWithPrepHost = (content: ReactNode) => (
+    <>
+      {content}
+      {prepDrawerOpen && profile && run && run.status === 'ACTIVE' && (
+        <PartyPrepDrawer
+          profileId={profile.id}
+          run={run}
+          initialMonUid={prepTarget?.monUid}
+          initialTab={prepTarget?.tab}
+          syncMode={isBossPrepActive ? 'boss' : 'progress'}
+          bossNodeId={isBossPrepActive ? activeNodeData?.node.id : undefined}
+          onRunUpdated={updateParty}
+          onUseFlask={handleUseFlaskGlobal}
+          flaskBusy={busyNodeAction}
+          onClose={closePrep}
+          onResumeContest={
+            pendingContest && !activeNodeData?.catchingContest ? resumeContest : undefined
+          }
+        />
+      )}
+    </>
+  );
+
   // 0. Active Route Exploration Hub (Multi-Wild + Route Trainers + Ground Loot + Berry + Randoman)
   if (run && activeNodeData?.routeExplore) {
     const routeWildIvBonus =
       getWildIvFloorBonus(profile?.hubUpgrades) +
       (getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan').wildIvFloorBonus ?? 0);
-    return (
+    return renderWithPrepHost(
       <div key="view-route" className="relative h-full">
         {launchError && (
           <div className="absolute inset-x-3 top-2 z-40">
@@ -1519,10 +1557,9 @@ function AdventureScreen({
           onRunUpdated={setRun}
           onSyncSubStep={handleSyncRouteStep}
           onOpenPrep={() => openPrep()}
-          readyEvoCount={readyEvoCount}
+          onOpenPrepForMon={(uid, tab) => openPrep(uid, tab)}
           prepBadgeCount={prepBadgeCount}
           busySync={busyNodeAction}
-          onOpenEvoModal={() => setEvoModalOpen(true)}
           onLeaveRoute={() =>
             submitNodeCompletion({
               nodeId: activeNodeData.node.id,
@@ -1533,38 +1570,13 @@ function AdventureScreen({
             })
           }
         />
-        {prepDrawerOpen && profile && (
-          <PartyPrepDrawer
-            profileId={profile.id}
-            run={run}
-            initialMonUid={prepTarget?.monUid}
-            initialTab={prepTarget?.tab}
-            onRunUpdated={updateParty}
-            onUseFlask={handleUseFlaskGlobal}
-            flaskBusy={busyNodeAction}
-            onOpenEvoModal={() => {
-              closePrep();
-              setEvoModalOpen(true);
-            }}
-            onClose={closePrep}
-          />
-        )}
-        {evoModalOpen && profile && (
-          <PartyEvolutionModal
-            profileId={profile.id}
-            run={run}
-            onRunUpdated={updateParty}
-            onJumpToMoves={(uid) => openPrep(uid, 'moves')}
-            onClose={() => setEvoModalOpen(false)}
-          />
-        )}
       </div>
     );
   }
 
   // 0b. Active Hideout Raid (Grunt -> Supply Box -> Team Boss)
   if (run && activeNodeData?.hideoutRaid) {
-    return (
+    return renderWithPrepHost(
       <div key="view-hideout" className="relative flex h-full flex-col">
         {launchError && (
           <div className="px-3 pt-2">
@@ -1593,46 +1605,19 @@ function AdventureScreen({
             onSyncSubStep={handleSyncRouteStep}
             onFallenMons={(fallen) => setFallenNotice(fallen)}
             onOpenPrep={() => openPrep()}
-            readyEvoCount={readyEvoCount}
             prepBadgeCount={prepBadgeCount}
             busySync={busyNodeAction}
-            onOpenEvoModal={() => setEvoModalOpen(true)}
             playerHabitPrior={profile?.aiPlayerModel}
             onFinishBoss={handleBattleFinish}
           />
         </div>
-        {prepDrawerOpen && profile && (
-          <PartyPrepDrawer
-            profileId={profile.id}
-            run={run}
-            initialMonUid={prepTarget?.monUid}
-            initialTab={prepTarget?.tab}
-            onRunUpdated={updateParty}
-            onUseFlask={handleUseFlaskGlobal}
-            flaskBusy={busyNodeAction}
-            onOpenEvoModal={() => {
-              closePrep();
-              setEvoModalOpen(true);
-            }}
-            onClose={closePrep}
-          />
-        )}
-        {evoModalOpen && profile && (
-          <PartyEvolutionModal
-            profileId={profile.id}
-            run={run}
-            onRunUpdated={updateParty}
-            onJumpToMoves={(uid) => openPrep(uid, 'moves')}
-            onClose={() => setEvoModalOpen(false)}
-          />
-        )}
       </div>
     );
   }
 
   // 0c. Active Catching Contest (3 Contest Balls + Scoring Judge + Party Prep)
   if (run && activeNodeData?.catchingContest) {
-    return (
+    return renderWithPrepHost(
       <div key="view-contest" className="relative flex h-full flex-col">
         {launchError && (
           <div className="px-3 pt-2">
@@ -1662,6 +1647,7 @@ function AdventureScreen({
             claimRejected={!!launchError}
             onRunUpdated={setRun}
             onOpenPrep={() => openPrep()}
+            prepBadgeCount={prepBadgeCount}
             onReviewProgress={reviewProgress}
             onFinishContest={(payload) =>
               submitNodeCompletion({
@@ -1671,25 +1657,13 @@ function AdventureScreen({
             }
           />
         </div>
-        {prepDrawerOpen && profile && (
-          <PartyPrepDrawer
-            profileId={profile.id}
-            run={run}
-            initialMonUid={prepTarget?.monUid}
-            initialTab={prepTarget?.tab}
-            onRunUpdated={updateParty}
-            onUseFlask={handleUseFlaskGlobal}
-            flaskBusy={busyNodeAction}
-            onClose={closePrep}
-          />
-        )}
       </div>
     );
   }
 
   // 0d. Active Honey Tree View (Attracted Wild Mon + Pokéblock Bait)
   if (run && activeNodeData?.honeyTree) {
-    return (
+    return renderWithPrepHost(
       <div key="view-honey" className="relative flex h-full flex-col">
         {launchError && (
           <div className="px-3 pt-2">
@@ -1709,6 +1683,8 @@ function AdventureScreen({
             busyNodeAction={busyNodeAction}
             onRunUpdated={setRun}
             onOpenPrep={() => openPrep()}
+            onOpenPrepForMon={(uid, tab) => openPrep(uid, tab)}
+            prepBadgeCount={prepBadgeCount}
             onFinishEncounter={handleBattleFinish}
             onLeaveTree={() =>
               submitNodeCompletion({
@@ -1721,18 +1697,6 @@ function AdventureScreen({
             }
           />
         </div>
-        {prepDrawerOpen && profile && (
-          <PartyPrepDrawer
-            profileId={profile.id}
-            run={run}
-            initialMonUid={prepTarget?.monUid}
-            initialTab={prepTarget?.tab}
-            onRunUpdated={updateParty}
-            onUseFlask={handleUseFlaskGlobal}
-            flaskBusy={busyNodeAction}
-            onClose={closePrep}
-          />
-        )}
       </div>
     );
   }
@@ -1750,7 +1714,7 @@ function AdventureScreen({
     // 1a. BOSS Foyer Prep Hall (Game-first: single opponent panel, 3D .wf-btn prep strip, no stacked boxes)
     if (rType === 'BOSS' && !encounterConfirmed) {
       const stageBadge = formatSubTypeZh(activeNodeData.node.subType) || `第${run.stage + 1}关`;
-      return (
+      return renderWithPrepHost(
         <div key="view-boss-foyer" className="relative flex h-full flex-col justify-between gap-2.5 p-3 text-[var(--wf-ink)]">
           <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto">
             <div className="wf-panel flex items-center gap-3 p-3.5">
@@ -1859,14 +1823,11 @@ function AdventureScreen({
                 <Coins className="h-4 w-4 shrink-0" />
                 <span>满血 ₽{bossHealCost}</span>
               </button>
-              <button
-                type="button"
+              <PrepTriggerButton
+                variant="tile"
+                badgeCount={prepBadgeCount}
                 onClick={() => openPrep()}
-                className="wf-btn wf-btn-slate min-h-12 h-auto py-1.5 flex-col gap-0.5 text-[10px] leading-tight"
-              >
-                <Shield className="h-4 w-4 shrink-0 text-[#e0760c]" />
-                <span>整备</span>
-              </button>
+              />
             </div>
 
             {launchError && (
@@ -1883,35 +1844,6 @@ function AdventureScreen({
               >
                 {syncNotice.text}
               </NoticeBar>
-            )}
-
-            {/* Quick Manual Evolution & Pending Move Strip after Level Sync */}
-            {(readyEvoCount > 0 || pendingMoveCount > 0) && (
-              <div className="flex flex-wrap gap-2">
-                {readyEvoCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setEvoModalOpen(true)}
-                    className="wf-btn wf-btn-gold h-9 flex-1 gap-1.5 text-xs"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span>进化 {readyEvoCount}</span>
-                  </button>
-                )}
-                {pendingMoveCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const firstWithMove = run.party.find((m) => (m.pendingLearnMoves?.length ?? 0) > 0);
-                      openPrep(firstWithMove?.uid, 'moves');
-                    }}
-                    className="wf-btn wf-btn-cyan h-9 flex-1 gap-1.5 text-xs"
-                  >
-                    <BookOpen className="h-3.5 w-3.5" />
-                    <span>待学新招 {pendingMoveCount}</span>
-                  </button>
-                )}
-              </div>
             )}
 
             {/* Interactive Party Overview (1-Tap Lead Swap or Open Mon Prep!) */}
@@ -1933,16 +1865,17 @@ function AdventureScreen({
                     status={m.status}
                     highlighted={isLead}
                     fainted={fainted}
-                    disabled={busyNodeAction || (!isLead && fainted)}
+                    disabled={busyNodeAction}
                     onClick={() => {
                       if (isLead) openPrep(m.uid, 'moves');
+                      else if (fainted) openPrep(m.uid, 'heals');
                       else void handleQuickSetLead(idx);
                     }}
                     badge={
                       isLead ? (
                         <span className="font-sans font-bold text-emerald-600">首发·整备</span>
                       ) : fainted ? (
-                        <span className="font-sans font-bold text-rose-500">濒死</span>
+                        <span className="font-sans font-bold text-rose-500">濒死·复活</span>
                       ) : (
                         <span className="font-sans text-[9px] text-[#0284c7]">点换首发</span>
                       )
@@ -1962,34 +1895,6 @@ function AdventureScreen({
             <Swords className="h-4 w-4" />
             <span>开始 Boss 战</span>
           </button>
-
-          {prepDrawerOpen && profile && (
-            <PartyPrepDrawer
-              profileId={profile.id}
-              run={run}
-              initialMonUid={prepTarget?.monUid}
-              initialTab={prepTarget?.tab}
-              syncMode="boss"
-              bossNodeId={activeNodeData.node.id}
-              onRunUpdated={updateParty}
-              onUseFlask={handleUseFlaskGlobal}
-              flaskBusy={busyNodeAction}
-              onOpenEvoModal={() => {
-                closePrep();
-                setEvoModalOpen(true);
-              }}
-              onClose={closePrep}
-            />
-          )}
-          {evoModalOpen && profile && (
-            <PartyEvolutionModal
-              profileId={profile.id}
-              run={run}
-              onRunUpdated={updateParty}
-              onJumpToMoves={(uid) => openPrep(uid, 'moves')}
-              onClose={() => setEvoModalOpen(false)}
-            />
-          )}
         </div>
       );
     }
@@ -2224,7 +2129,7 @@ function AdventureScreen({
       const leadEnemy = enc.enemyTeam[0];
       const leadDex = leadEnemy ? getDexSpeciesById(leadEnemy.speciesId) : undefined;
       const isLegend = rType === 'LEGENDARY';
-      return (
+      return renderWithPrepHost(
         <div key="view-legend-foyer" className="relative flex h-full flex-col justify-between gap-3 p-3 text-[var(--wf-ink)]">
           <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto">
             <div
@@ -2264,16 +2169,6 @@ function AdventureScreen({
             </div>
 
             <div className="flex flex-wrap gap-2">
-              {readyEvoCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setEvoModalOpen(true)}
-                  className="wf-btn wf-btn-emerald h-10 flex-1 gap-1 text-xs"
-                >
-                  <Sparkles className="h-4 w-4" />
-                  <span>进化 {readyEvoCount}</span>
-                </button>
-              )}
               {run.healingFlaskEnabled && (
                 <button
                   type="button"
@@ -2285,14 +2180,12 @@ function AdventureScreen({
                   <span>水壶 {flaskCharges}/{flaskMax}</span>
                 </button>
               )}
-              <button
-                type="button"
+              <PrepTriggerButton
+                variant="bar"
+                badgeCount={prepBadgeCount}
                 onClick={() => openPrep()}
-                className="wf-btn wf-btn-slate h-10 flex-1 gap-1.5 text-xs"
-              >
-                <Shield className="h-4 w-4 text-[color:var(--skin-accent-strong)]" />
-                <span>整备</span>
-              </button>
+                className="h-10 flex-1 text-xs"
+              />
             </div>
             {launchError && (
               <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
@@ -2337,28 +2230,6 @@ function AdventureScreen({
               发起遭遇
             </button>
           </div>
-
-          {prepDrawerOpen && profile && (
-            <PartyPrepDrawer
-              profileId={profile.id}
-              run={run}
-              initialMonUid={prepTarget?.monUid}
-              initialTab={prepTarget?.tab}
-              onRunUpdated={updateParty}
-              onUseFlask={handleUseFlaskGlobal}
-              flaskBusy={busyNodeAction}
-              onClose={closePrep}
-            />
-          )}
-          {evoModalOpen && profile && (
-            <PartyEvolutionModal
-              profileId={profile.id}
-              run={run}
-              onRunUpdated={updateParty}
-              onJumpToMoves={(uid) => openPrep(uid, 'moves')}
-              onClose={() => setEvoModalOpen(false)}
-            />
-          )}
         </div>
       );
     }
@@ -2448,7 +2319,6 @@ function AdventureScreen({
 
   // 2. Active Reststop Shop View
   if (run && activeNodeData?.shopItems) {
-    const firstWithPendingMove = run.party.find((m) => (m.pendingLearnMoves?.length ?? 0) > 0);
     const hasDaycareItems = activeNodeData.shopItems.some(
       (i) => i.category === 'daycare' || i.category === 'gimmick_item' || i.category === 'form_item'
     );
@@ -2471,7 +2341,7 @@ function AdventureScreen({
             : '道具快递'
           : '教学/快递';
 
-    return (
+    return renderWithPrepHost(
       <div key="view-reststop" className="flex h-full flex-col text-[var(--wf-ink)]">
         <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
           {/* Compact Reststop Header & Quick Action Strip (Single .wf-panel, zero nested boxes) */}
@@ -2497,13 +2367,11 @@ function AdventureScreen({
 
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
               {profile && (
-                <button
-                  type="button"
+                <PrepTriggerButton
+                  variant="bar"
+                  badgeCount={prepBadgeCount}
                   onClick={() => openPrep()}
-                  className="wf-btn wf-btn-slate !rounded-lg px-2.5 py-1 text-[11px]"
-                >
-                  整备
-                </button>
+                />
               )}
               {showReststopServices && (
                 <button
@@ -2523,25 +2391,6 @@ function AdventureScreen({
                 >
                   <Repeat2 className="h-3 w-3" />
                   神秘人
-                </button>
-              )}
-              {readyEvoCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setEvoModalOpen(true)}
-                  className="wf-btn wf-btn-gold !rounded-lg gap-1 px-2.5 py-1 text-[11px]"
-                >
-                  <Sparkles className="h-3 w-3" />
-                  进化 {readyEvoCount}
-                </button>
-              )}
-              {pendingMoveCount > 0 && firstWithPendingMove && (
-                <button
-                  type="button"
-                  onClick={() => openPrep(firstWithPendingMove.uid, 'moves')}
-                  className="wf-btn wf-btn-cyan !rounded-lg px-2.5 py-1 text-[11px]"
-                >
-                  学招 {pendingMoveCount}
                 </button>
               )}
             </div>
@@ -2741,27 +2590,6 @@ function AdventureScreen({
           </button>
         </div>
 
-        {prepDrawerOpen && profile && (
-          <PartyPrepDrawer
-            profileId={profile.id}
-            run={run}
-            initialMonUid={prepTarget?.monUid}
-            initialTab={prepTarget?.tab}
-            onRunUpdated={updateParty}
-            onUseFlask={handleUseFlaskGlobal}
-            flaskBusy={busyNodeAction}
-            onClose={closePrep}
-          />
-        )}
-        {evoModalOpen && profile && (
-          <PartyEvolutionModal
-            profileId={profile.id}
-            run={run}
-            onRunUpdated={updateParty}
-            onJumpToMoves={(uid) => openPrep(uid, 'moves')}
-            onClose={() => setEvoModalOpen(false)}
-          />
-        )}
         {reststopServicesOpen && profile && (
           <ReststopServicesModal
             profile={profile}
@@ -3226,7 +3054,7 @@ function AdventureScreen({
     const hasSpeciesClauseCurse = Boolean(run.activeCurses?.includes('curse_species_clause'));
     const livingPartyCount = run.party.filter((m) => m.currentHp > 0).length;
 
-    return (
+    return renderWithPrepHost(
       <div key="view-event" className="relative flex h-full flex-col justify-between gap-3 overflow-y-auto p-3 text-[var(--wf-ink)]">
         <div className="flex flex-col gap-2.5">
           {/* Compact Single-Line Event Header (Zero duplicate eyebrow+title, zero prose) */}
@@ -3238,13 +3066,11 @@ function AdventureScreen({
                   {labOffers ? '3 选 1' : '护符 ↔ 诅咒'}
                 </span>
               )}
-              <button
-                type="button"
+              <PrepTriggerButton
+                variant="bar"
+                badgeCount={prepBadgeCount}
                 onClick={() => openPrep()}
-                className="wf-btn wf-btn-slate h-7 !rounded-lg px-2 text-[10.5px]"
-              >
-                整备
-              </button>
+              />
             </div>
           </div>
 
@@ -3656,19 +3482,6 @@ function AdventureScreen({
                 })}
               </div>
           </WfModal>
-        )}
-
-        {prepDrawerOpen && profile && (
-          <PartyPrepDrawer
-            profileId={profile.id}
-            run={run}
-            initialMonUid={prepTarget?.monUid}
-            initialTab={prepTarget?.tab}
-            onRunUpdated={updateParty}
-            onUseFlask={handleUseFlaskGlobal}
-            flaskBusy={busyNodeAction}
-            onClose={closePrep}
-          />
         )}
       </div>
     );
@@ -5768,17 +5581,8 @@ function AdventureScreen({
           : run.stage === 12
             ? '冠军战'
             : '最终冠军';
-  const pendingContest = run.nodes.find(node => node.roomType === 'CATCHING_CONTEST' &&
-    node.id === run.activeNodeId && !!run.catchingContestByNode?.[node.id]?.settledResult?.pendingBattle);
-  const resumeContest = () => {
-    if (!pendingContest) return;
-    setPrizeGuard(false);
-    closePrep();
-    setEvoModalOpen(false);
-    void handleEnterNode(pendingContest);
-  };
 
-  return (
+  return renderWithPrepHost(
     <div key="view-map" className="relative h-full">
       {embarkRevealRunId === run.id && (
         <EmbarkRevealOverlay
@@ -5842,9 +5646,9 @@ function AdventureScreen({
         onOpenPrep={() => profile && openPrep()}
         onOpenPrepForMon={(uid, tab) => profile && openPrep(uid, tab)}
         onQuickSetLead={(idx) => void handleQuickSetLead(idx)}
-        readyEvoCount={readyEvoCount}
         prepBadgeCount={prepBadgeCount}
-        onOpenEvoModal={() => pendingContest ? setPrizeGuard(true) : setEvoModalOpen(true)}
+        readyEvoUids={readyEvoUids}
+        todoMonUids={todoMonUids}
         onRequestAbandon={() => setConfirmAbandon(true)}
         fallenNotice={fallenNotice}
         onDismissFallenNotice={() => setFallenNotice([])}
@@ -5894,33 +5698,6 @@ function AdventureScreen({
               </button>
             </div>
         </WfModal>
-      )}
-
-      {prepDrawerOpen && profile && (
-        <PartyPrepDrawer
-          profileId={profile.id}
-          run={run}
-          initialMonUid={prepTarget?.monUid}
-          initialTab={prepTarget?.tab}
-          onRunUpdated={updateParty}
-          onUseFlask={handleUseFlaskGlobal}
-          flaskBusy={busyNodeAction}
-          onOpenEvoModal={() => {
-            closePrep();
-            setEvoModalOpen(true);
-          }}
-          onClose={closePrep}
-          onResumeContest={pendingContest ? resumeContest : undefined}
-        />
-      )}
-      {evoModalOpen && profile && (
-        <PartyEvolutionModal
-          profileId={profile.id}
-          run={run}
-          onRunUpdated={updateParty}
-          onJumpToMoves={(uid) => openPrep(uid, 'moves')}
-          onClose={() => setEvoModalOpen(false)}
-        />
       )}
     </div>
   );

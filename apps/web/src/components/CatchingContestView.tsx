@@ -6,6 +6,7 @@ import { contestBasis, validContest, type CatchingContestData, type ContestScore
 import { Award, Compass, Sparkles } from 'lucide-react';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
 import { PokemonSprite } from './PokemonSprite';
+import { PrepTriggerButton } from './PrepTriggerButton';
 import { ShinyIcon } from './ShinyIcon';
 import {
   TACTICAL_INFO_BODY_CLASS,
@@ -39,6 +40,7 @@ interface CatchingContestViewProps {
   busyNodeAction?: boolean;
   onRunUpdated?: (run: RunState) => void;
   onOpenPrep?: () => void;
+  prepBadgeCount?: number;
   onReviewProgress: () => void;
   onReturnToMap: () => void;
   checkpointVersion?: 1;
@@ -70,6 +72,7 @@ export function CatchingContestView({
   busyNodeAction = false,
   onRunUpdated,
   onOpenPrep,
+  prepBadgeCount = 0,
   onReviewProgress,
   onReturnToMap,
   checkpointVersion,
@@ -319,13 +322,11 @@ export function CatchingContestView({
               <TypeBadge type={contestData.themeType} size="xs" />
             </div>
             {onOpenPrep && (
-              <button
-                type="button"
+              <PrepTriggerButton
+                variant="overlay"
+                badgeCount={prepBadgeCount}
                 onClick={onOpenPrep}
-                className="rounded-md border border-emerald-400/50 bg-slate-950/80 px-2 py-0.5 text-[10.5px] font-bold text-emerald-300 shadow active:scale-95"
-              >
-                整备
-              </button>
+              />
             )}
           </div>
 

@@ -9,10 +9,8 @@ import {
   ChevronRight,
   Droplets,
   Lock,
-  Plus,
   Shield,
   Skull,
-  Sparkles,
   Star,
   Trophy,
   X,
@@ -22,6 +20,7 @@ import { ItemSprite } from './ItemSprite';
 import { getMapBiome, MapBiomeDecor } from './mapBiomes';
 import { MapRoomIcon } from './MapRoomIcons';
 import { PokemonSprite } from './PokemonSprite';
+import { PrepTriggerButton } from './PrepTriggerButton';
 import { ShinyIcon } from './ShinyIcon';
 import { NoticeBar } from './WfUi';
 import { battleEntryUi, progressUi } from '../data/uiStrings';
@@ -219,9 +218,9 @@ interface AdventurePathMapProps {
   onOpenPrep: () => void;
   onOpenPrepForMon?: (monUid: string, tab?: 'moves' | 'items' | 'heals' | 'stats') => void;
   onQuickSetLead?: (index: number) => void;
-  readyEvoCount?: number;
   prepBadgeCount?: number;
-  onOpenEvoModal?: () => void;
+  readyEvoUids?: string[];
+  todoMonUids?: string[];
   onRequestAbandon: () => void;
   fallenNotice: FallenMonRecord[];
   onDismissFallenNotice: () => void;
@@ -239,9 +238,9 @@ export function AdventurePathMap({
   onOpenPrep,
   onOpenPrepForMon,
   onQuickSetLead,
-  readyEvoCount = 0,
   prepBadgeCount = 0,
-  onOpenEvoModal,
+  readyEvoUids = [],
+  todoMonUids = [],
   onRequestAbandon,
   fallenNotice,
   onDismissFallenNotice,
@@ -505,29 +504,11 @@ export function AdventurePathMap({
                 </span>
               </button>
             )}
-            {readyEvoCount > 0 && onOpenEvoModal && (
-              <button
-                type="button"
-                onClick={onOpenEvoModal}
-                className="wf-btn wf-btn-gold h-7 gap-0.5 !rounded-lg px-2 text-[10px]"
-                title="打开队伍手动进化清单"
-              >
-                <Sparkles className="h-3 w-3" />
-                <span>进化 {readyEvoCount}</span>
-              </button>
-            )}
-            <button
-              type="button"
+            <PrepTriggerButton
+              variant="bar"
+              badgeCount={prepBadgeCount}
               onClick={onOpenPrep}
-              className="wf-btn wf-btn-emerald relative h-7 gap-1 !rounded-lg px-2.5 text-[10px]"
-            >
-              <span>整备</span>
-              {prepBadgeCount > 0 && (
-                <span className="wf-keep-white font-pixel-num inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-400 px-1 text-[9px] font-black leading-none text-slate-950">
-                  {prepBadgeCount}
-                </span>
-              )}
-            </button>
+            />
             <button
               type="button"
               onClick={onRequestAbandon}
@@ -647,21 +628,21 @@ export function AdventurePathMap({
             const m = run.party[i];
             if (!m) {
               return (
-                <button
+                <div
                   key={i}
-                  type="button"
-                  onClick={onOpenPrep}
-                  aria-label="空队位，打开整备"
-                  className="flex h-[54px] items-center justify-center rounded-xl border border-dashed border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)]/50 text-[var(--wf-ink-muted)]"
-                >
-                  <Plus className="h-4 w-4 opacity-55" aria-hidden="true" />
-                </button>
+                  aria-label="空队位"
+                  className="flex h-[54px] items-center justify-center rounded-xl border border-dashed border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)]/40"
+                />
               );
             }
             const pct = Math.max(0, Math.min(100, (m.currentHp / Math.max(1, m.maxHp)) * 100));
             const hpColor = pct > 50 ? 'bg-[#22c55e]' : pct > 22 ? 'bg-[#f59e0b]' : 'bg-[#ef4444]';
             const isSelected = quickSlotUid === m.uid;
             const isDoubles = run.battleFormat === 'DOUBLES';
+            const hasMonTodo =
+              todoMonUids.includes(m.uid) ||
+              (m.pendingLearnMoves?.length ?? 0) > 0 ||
+              readyEvoUids.includes(m.uid);
             return (
               <button
                 key={m.uid}
@@ -701,6 +682,12 @@ export function AdventurePathMap({
                 )}
 
                 <div className="absolute right-0.5 top-0.5 flex items-center gap-0.5">
+                  {hasMonTodo && (
+                    <span
+                      title="有待整备项"
+                      className="h-1.5 w-1.5 rounded-full bg-amber-400 ring-1 ring-slate-900/20"
+                    />
+                  )}
                   {m.status && (
                     <span className="h-1.5 w-1.5 rounded-full bg-[#ef4444]" />
                   )}
@@ -732,6 +719,9 @@ export function AdventurePathMap({
           const slotIdx = run.party.findIndex((m) => m.uid === quickSlotUid);
           const mon = slotIdx >= 0 ? run.party[slotIdx] : null;
           if (!mon) return null;
+          const isFainted = mon.currentHp <= 0;
+          const needsRecovery = isFainted || mon.currentHp < mon.maxHp || Boolean(mon.status);
+          const canEvoThisMon = readyEvoUids.includes(mon.uid);
           return (
             <div className="mt-1.5 flex items-center justify-between gap-1.5 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px]">
               <span className="inline-flex min-w-0 items-center gap-1 truncate font-black text-[var(--wf-ink)]">
@@ -742,55 +732,114 @@ export function AdventurePathMap({
                 </span>
               </span>
               <div className="flex shrink-0 items-center gap-1">
-                {slotIdx > 0 && mon.currentHp > 0 && onQuickSetLead && (
-                  <button
-                    type="button"
-                    disabled={busyNodeAction}
-                    onClick={() => {
-                      onQuickSetLead(slotIdx);
-                      setQuickSlotUid(null);
-                    }}
-                    className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
-                  >
-                    设为首发
-                  </button>
+                {isFainted ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const uid = mon.uid;
+                        setQuickSlotUid(null);
+                        if (onOpenPrepForMon) onOpenPrepForMon(uid, 'heals');
+                        else onOpenPrep();
+                      }}
+                      className="wf-btn wf-btn-emerald h-6 !rounded-md px-2 text-[10px]"
+                    >
+                      去复活
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const uid = mon.uid;
+                        setQuickSlotUid(null);
+                        if (onOpenPrepForMon) onOpenPrepForMon(uid, 'stats');
+                        else onOpenPrep();
+                      }}
+                      className="wf-btn wf-btn-slate h-6 !rounded-md px-2 text-[10px]"
+                    >
+                      培养
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {slotIdx > 0 && onQuickSetLead && (
+                      <button
+                        type="button"
+                        disabled={busyNodeAction}
+                        onClick={() => {
+                          onQuickSetLead(slotIdx);
+                          setQuickSlotUid(null);
+                        }}
+                        className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
+                      >
+                        设首发
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const uid = mon.uid;
+                        setQuickSlotUid(null);
+                        if (onOpenPrepForMon) onOpenPrepForMon(uid, 'moves');
+                        else onOpenPrep();
+                      }}
+                      className="wf-btn wf-btn-cyan h-6 !rounded-md px-2 text-[10px]"
+                    >
+                      配招
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const uid = mon.uid;
+                        setQuickSlotUid(null);
+                        if (onOpenPrepForMon) onOpenPrepForMon(uid, 'items');
+                        else onOpenPrep();
+                      }}
+                      className="wf-btn wf-btn-slate h-6 !rounded-md px-2 text-[10px]"
+                    >
+                      携带
+                    </button>
+                    {canEvoThisMon ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const uid = mon.uid;
+                          setQuickSlotUid(null);
+                          if (onOpenPrepForMon) onOpenPrepForMon(uid, 'stats');
+                          else onOpenPrep();
+                        }}
+                        className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
+                      >
+                        进化
+                      </button>
+                    ) : needsRecovery ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const uid = mon.uid;
+                          setQuickSlotUid(null);
+                          if (onOpenPrepForMon) onOpenPrepForMon(uid, 'heals');
+                          else onOpenPrep();
+                        }}
+                        className="wf-btn wf-btn-emerald h-6 !rounded-md px-2 text-[10px]"
+                      >
+                        回复
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const uid = mon.uid;
+                          setQuickSlotUid(null);
+                          if (onOpenPrepForMon) onOpenPrepForMon(uid, 'stats');
+                          else onOpenPrep();
+                        }}
+                        className="wf-btn wf-btn-emerald h-6 !rounded-md px-2 text-[10px]"
+                      >
+                        培养
+                      </button>
+                    )}
+                  </>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    const uid = mon.uid;
-                    setQuickSlotUid(null);
-                    if (onOpenPrepForMon) onOpenPrepForMon(uid, 'moves');
-                    else onOpenPrep();
-                  }}
-                  className="wf-btn wf-btn-cyan h-6 !rounded-md px-2 text-[10px]"
-                >
-                  配招
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const uid = mon.uid;
-                    setQuickSlotUid(null);
-                    if (onOpenPrepForMon) onOpenPrepForMon(uid, 'items');
-                    else onOpenPrep();
-                  }}
-                  className="wf-btn wf-btn-slate h-6 !rounded-md px-2 text-[10px]"
-                >
-                  携带
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const uid = mon.uid;
-                    setQuickSlotUid(null);
-                    if (onOpenPrepForMon) onOpenPrepForMon(uid, 'stats');
-                    else onOpenPrep();
-                  }}
-                  className="wf-btn wf-btn-emerald h-6 !rounded-md px-2 text-[10px]"
-                >
-                  培养
-                </button>
               </div>
             </div>
           );

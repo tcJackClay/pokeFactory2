@@ -34,6 +34,7 @@ import {
   ArrowUp,
   Bell,
   BellOff,
+  ChevronDown,
   Crosshair,
   Droplets,
   Infinity as InfinityIcon,
@@ -55,10 +56,10 @@ import { SkyCategoryBadge, TypeBadge } from './TypeBadge';
 import { NoticeBar, WfEmptyState, WfModal, WfSearchInput, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
-import { actionUi } from '../data/uiStrings';
+import { actionUi, progressUi } from '../data/uiStrings';
 import { checkPartyRelease } from '../utils/releaseResult';
-import { progressUi } from '../data/uiStrings';
 import { STAT_IV_ROWS } from '../utils/pokemonStats';
+import { getPartyReadyEvoEntries } from '../utils/partyEvolution';
 
 export type PrepTab = 'moves' | 'items' | 'heals' | 'stats';
 
@@ -71,7 +72,7 @@ const STATUS_PILL: Record<string, { label: string; cls: string }> = {
   frz: { label: '冰冻', cls: 'bg-sky-500 text-white' },
 };
 
-const FIELD_HEAL_META: Array<{ id: BagHealItemId; label: string }> = [
+const RECOVERY_HEAL_META: Array<{ id: BagHealItemId; label: string }> = [
   { id: 'potion', label: '伤药 +20' },
   { id: 'super-potion', label: '好伤药 +50' },
   { id: 'hyper-potion', label: '厉害伤药 +120' },
@@ -83,11 +84,12 @@ const FIELD_HEAL_META: Array<{ id: BagHealItemId; label: string }> = [
   { id: 'ether', label: 'PP小补 +10' },
   { id: 'max-ether', label: 'PP单项全补' },
   { id: 'max-elixir', label: 'PP全招全补' },
-  { id: 'pp-up', label: 'PP提升剂' },
+];
+
+const CULTIVATION_ITEM_META: Array<{ id: BagHealItemId; label: string }> = [
   { id: 'rare-candy', label: '神奇糖果 +1级' },
   { id: 'ability-capsule', label: '特性胶囊' },
   { id: 'ability-patch', label: '特性膏药' },
-  { id: 'gimmick-charge', label: '星愿充能核' },
 ];
 
 const BATTLE_X_META: Array<{ id: BagHealItemId; label: string }> = [
@@ -150,7 +152,6 @@ interface PartyPrepDrawerProps {
   onRunUpdated: (run: RunState, profile?: PlayerProfile) => void;
   onUseFlask?: () => Promise<{ ok: boolean; error?: string } | void> | void;
   flaskBusy?: boolean;
-  onOpenEvoModal?: () => void;
   onResumeContest?: () => void;
   onClose: () => void;
 }
@@ -165,7 +166,6 @@ export function PartyPrepDrawer({
   onRunUpdated,
   onUseFlask,
   flaskBusy = false,
-  onOpenEvoModal,
   onResumeContest,
   onClose,
 }: PartyPrepDrawerProps) {
@@ -759,13 +759,22 @@ export function PartyPrepDrawer({
   const partyNeedsHeal = run.party.some(
     (m) => m.currentHp > 0 && (m.currentHp < m.maxHp || Boolean(m.status) || m.moves.some((mv) => mv.pp < mv.maxPp))
   );
-  const hasEnabledGimmicks = (run.enabledGimmicks?.length ?? 0) > 0;
-  const ownedFieldHeals = FIELD_HEAL_META.filter(
-    (h) => (run.bag.heals[h.id] ?? 0) > 0 && !(hasEnabledGimmicks && h.id === 'gimmick-charge')
+  const enabledGimmicks = run.enabledGimmicks ?? [];
+  const hasEnabledGimmicks = enabledGimmicks.length > 0;
+  const hasDepletedGimmick = enabledGimmicks.some((g) => run.gimmickCharges?.[g] === false);
+  const gimmickChargeQty = run.bag.heals['gimmick-charge'] ?? 0;
+  const partyReadyEvoEntries = useMemo(() => getPartyReadyEvoEntries(run, false), [run]);
+  const partyReadyEvoUids = useMemo(
+    () => new Set(partyReadyEvoEntries.map((e) => e.mon.uid)),
+    [partyReadyEvoEntries]
   );
-  const hasSlotTargetHeal = ownedFieldHeals.some(
-    (h) => h.id === 'ether' || h.id === 'max-ether' || h.id === 'pp-up'
+  const ownedRecoveryHeals = RECOVERY_HEAL_META.filter((h) => (run.bag.heals[h.id] ?? 0) > 0);
+  const ownedCultivationItems = CULTIVATION_ITEM_META.filter((h) => (run.bag.heals[h.id] ?? 0) > 0);
+  const ppUpQty = run.bag.heals['pp-up'] ?? 0;
+  const hasSlotTargetRecovery = ownedRecoveryHeals.some(
+    (h) => h.id === 'ether' || h.id === 'max-ether'
   );
+  const ownedCultivationTotal = ownedCultivationItems.length + ownedGimmickConsumables.length;
   const stMeta = selectedMon.currentHp > 0 && selectedMon.status ? STATUS_PILL[selectedMon.status] : undefined;
   const hasLockedUniqueAbility = Boolean(selectedMon.uniqueMeta?.exoticAbility);
   const ability0 = dex?.abilities?.['0'];
@@ -778,6 +787,20 @@ export function PartyPrepDrawer({
   const canPatch =
     !hasLockedUniqueAbility &&
     Boolean(hiddenAbility && (selectedMon.ability !== hiddenAbility || (ability0 && ability0 !== hiddenAbility)));
+  const otherReadyEvoEntries = useMemo(
+    () => partyReadyEvoEntries.filter((e) => e.mon.uid !== selectedMon.uid),
+    [partyReadyEvoEntries, selectedMon.uid]
+  );
+  const showEvoJumpPill = !onResumeContest && otherReadyEvoEntries.length > 0;
+  const showTeamToolbar =
+    (laggingPartyCount > 0 && !onResumeContest) ||
+    Boolean(run.healingFlaskEnabled && onUseFlask) ||
+    hasEnabledGimmicks ||
+    showEvoJumpPill;
+  const totalXCount = ownedXEntries.reduce((sum, x) => sum + x.qty, 0);
+  const otherEvoBagEntries = ownedEvoBagEntries.filter(
+    (e) => !evoItemOptions.some((opt) => opt.itemId === e.id)
+  );
 
   return (
     <WfModal
@@ -791,6 +814,10 @@ export function PartyPrepDrawer({
             const active = m.uid === selectedMon.uid;
             const fainted = m.currentHp <= 0;
             const hpPct = Math.max(0, Math.min(100, (m.currentHp / Math.max(1, m.maxHp)) * 100));
+            const hasMonTodo =
+              partyReadyEvoUids.has(m.uid) ||
+              (m.pendingLearnMoves?.length ?? 0) > 0 ||
+              (!fainted && m.level < syncTargetLevel);
             return (
               <button
                 key={m.uid}
@@ -806,6 +833,12 @@ export function PartyPrepDrawer({
                     : 'border-transparent bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                 }`}
               >
+                {hasMonTodo && (
+                  <span
+                    aria-label="有待整备项"
+                    className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-400 ring-1 ring-slate-900/20"
+                  />
+                )}
                 <PokemonSprite
                   speciesId={m.speciesId}
                   dexNum={m.dexNum}
@@ -853,24 +886,117 @@ export function PartyPrepDrawer({
           })}
         </div>
 
-        {/* 1b. Dedicated Free Party Catch-Up Strip (Visible across all tabs; removed from Heals tab) */}
-        {laggingPartyCount > 0 && !onResumeContest && (
-          <div className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-[color:var(--skin-accent)]/35 bg-[color:var(--skin-accent)]/10 px-2.5 py-1.5">
-            <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-black text-[var(--wf-ink)]">
-              <TrendingUp className="h-3.5 w-3.5 shrink-0 text-[color:var(--skin-accent-strong)]" />
-              <span className="truncate">
-                同步至 Lv.{syncTargetLevel} · {laggingPartyCount}只
-                {faintedLaggingCount > 0 ? `（${faintedLaggingCount}只濒死）` : ''}
-              </span>
-            </div>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => handleSyncLevel()}
-              className="wf-btn wf-btn-cyan h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
-            >
-              一键同步
-            </button>
+        {/* 1b. Unified Single-Row Team-Wide Action Strip (Zero height jump across tabs) */}
+        {showTeamToolbar && (
+          <div className="no-scrollbar mb-2 flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto rounded-xl bg-[var(--wf-bg-card)] px-2 py-1.5">
+            {laggingPartyCount > 0 && !onResumeContest && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleSyncLevel()}
+                title={
+                  faintedLaggingCount > 0
+                    ? `同步全队存活队友至 Lv.${syncTargetLevel}（另有 ${faintedLaggingCount} 只濒死复活后可同步）`
+                    : `一键同步至 Lv.${syncTargetLevel}`
+                }
+                className="wf-btn wf-btn-cyan h-7 shrink-0 gap-1 !rounded-lg px-2 text-[10.5px]"
+              >
+                <TrendingUp className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  同步 Lv.{syncTargetLevel}
+                  {laggingPartyCount > 1 ? ` · ${laggingPartyCount}只` : ''}
+                </span>
+              </button>
+            )}
+
+            {run.healingFlaskEnabled && onUseFlask && (
+              <button
+                type="button"
+                disabled={busy || flaskBusy || !!onResumeContest || flaskCharges <= 0 || !partyNeedsHeal}
+                onClick={async () => {
+                  try {
+                    const res = await onUseFlask();
+                    if (res && !res.ok && res.error) {
+                      flash('err', res.error);
+                    }
+                  } catch {
+                    flash('err', '疗伤水壶使用失败');
+                  }
+                }}
+                className={`wf-btn h-7 shrink-0 gap-1 !rounded-lg px-2 text-[10.5px] ${
+                  flaskCharges > 0 && partyNeedsHeal && !onResumeContest
+                    ? 'wf-btn-emerald'
+                    : 'wf-btn-slate opacity-65'
+                }`}
+              >
+                <Droplets className="h-3.5 w-3.5 shrink-0" />
+                <span className="font-pixel-num">水壶 {flaskCharges}/{flaskMax}</span>
+              </button>
+            )}
+
+            {showEvoJumpPill && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  const nextEvoUid = otherReadyEvoEntries[0]?.mon.uid;
+                  if (nextEvoUid) setSelectedUid(nextEvoUid);
+                  setSubTab('stats');
+                  setMsg(null);
+                }}
+                className="wf-btn wf-btn-gold h-7 shrink-0 gap-1 !rounded-lg px-2 text-[10.5px]"
+              >
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                <span>进化 {otherReadyEvoEntries.length}</span>
+              </button>
+            )}
+
+            {hasEnabledGimmicks && (
+              <div className="ml-auto flex shrink-0 items-center gap-1">
+                {enabledGimmicks.map((gId) => {
+                  const isCharged = run.gimmickCharges?.[gId] !== false;
+                  const nameZh =
+                    gId === 'mega'
+                      ? '超级进化'
+                      : gId === 'zmove'
+                        ? 'Z 招式'
+                        : gId === 'dynamax'
+                          ? '极巨化'
+                          : '太晶化';
+                  const glowCls =
+                    gId === 'mega'
+                      ? 'bg-pink-500/15 ring-1.5 ring-pink-500/80'
+                      : gId === 'zmove'
+                        ? 'bg-amber-500/15 ring-1.5 ring-amber-500/80'
+                        : gId === 'dynamax'
+                          ? 'bg-rose-500/15 ring-1.5 ring-rose-500/80'
+                          : 'bg-sky-500/15 ring-1.5 ring-sky-500/80';
+                  return (
+                    <span
+                      key={gId}
+                      title={isCharged ? `${nameZh} · 可用` : `${nameZh} · 无能量`}
+                      className={`inline-flex h-6 w-6 items-center justify-center rounded-full transition ${
+                        isCharged
+                          ? glowCls
+                          : 'bg-[var(--wf-seg-bg)] opacity-35 grayscale ring-1 ring-slate-400/30'
+                      }`}
+                    >
+                      <GimmickIcon kind={gId} className="h-3.5 w-3.5" />
+                    </span>
+                  );
+                })}
+                {hasDepletedGimmick && gimmickChargeQty > 0 && !onResumeContest && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleUseHeal('gimmick-charge', '星愿充能核')}
+                    className="wf-btn wf-btn-gold h-7 shrink-0 !rounded-lg px-2 text-[10px]"
+                  >
+                    充能 ×{gimmickChargeQty}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -1003,8 +1129,16 @@ export function PartyPrepDrawer({
             options={[
               { id: 'moves', label: '配招', badge: pendingMoveCount || undefined, activeTone: 'cyan' },
               { id: 'items', label: '携带', badge: heldBagTotal || undefined, activeTone: 'gold' },
-              { id: 'heals', label: '药品', badge: ownedFieldHeals.length || undefined, activeTone: 'emerald' },
-              { id: 'stats', label: hasReadyEvo && !selectedMon.suppressEvoPrompt ? '培养!' : '培养', activeTone: 'gold' },
+              { id: 'heals', label: '回复', badge: ownedRecoveryHeals.length || undefined, activeTone: 'emerald' },
+              {
+                id: 'stats',
+                label: '培养',
+                badge:
+                  hasReadyEvo && !selectedMon.suppressEvoPrompt
+                    ? '进化'
+                    : ownedCultivationTotal || undefined,
+                activeTone: 'gold',
+              },
             ]}
           />
         </div>
@@ -1032,11 +1166,9 @@ export function PartyPrepDrawer({
                       type="button"
                       onClick={() => {
                         setMsg(null);
-                        if (onOpenEvoModal) {
-                          onOpenEvoModal();
-                        } else {
-                          setSubTab('stats');
-                        }
+                        const firstEvoUid = partyReadyEvoEntries[0]?.mon.uid;
+                        if (firstEvoUid) setSelectedUid(firstEvoUid);
+                        setSubTab('stats');
                       }}
                       className="wf-btn wf-btn-gold h-7 !rounded-lg px-2 text-[10px]"
                     >
@@ -1067,28 +1199,54 @@ export function PartyPrepDrawer({
 
         {/* 5. Scrollable Tab Content */}
         <div className="mt-2.5 flex-1 overflow-y-auto pr-0.5">
-          {/* ── TAB 1: MOVES (Current 4 Slots + Pending Moves + Unified Relearn/TM/TR) ── */}
+          {/* ── TAB 1: MOVES (Current 4 Slots + PP Up + Pending Moves + Unified Relearn/TM/TR) ── */}
           {subTab === 'moves' && (() => {
             const activeSlotMove = selectedMon.moves[selectedSlotIdx] ?? selectedMon.moves[0];
             const activeSlotPreview = activeSlotMove ? getMoveLearnPreview(activeSlotMove.id) : null;
+            const activeMoveBaseMax = activeSlotMove
+              ? (activeSlotPreview?.maxPp ?? activeSlotMove.maxPp)
+              : 0;
+            const ppUpMaxed = !activeSlotMove || activeSlotMove.maxPp >= Math.floor(activeMoveBaseMax * 1.6);
             return (
-            <div className="flex flex-col gap-2">
+            <div role="tabpanel" aria-label="配招" className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="font-black text-[var(--wf-ink)]">
                   {organizingMoves ? '整理配招' : '当前配招'}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOrganizingMoves((v) => !v);
-                    setConfirmDeleteIdx(null);
-                  }}
-                  className={`wf-btn h-7 !rounded-lg px-2.5 text-[10.5px] ${
-                    organizingMoves ? 'wf-btn-cyan' : 'wf-btn-slate'
-                  }`}
-                >
-                  {organizingMoves ? '完成' : '整理'}
-                </button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {ppUpQty > 0 && !organizingMoves && activeSlotMove && (
+                    <button
+                      type="button"
+                      disabled={busy || selectedMon.currentHp <= 0 || ppUpMaxed || Boolean(onResumeContest)}
+                      onClick={() => void handleUseHeal('pp-up', 'PP提升剂')}
+                      title={
+                        ppUpMaxed
+                          ? `「${getMoveZh(activeSlotMove.id, activeSlotMove.name)}」PP 已达上限`
+                          : `对「${getMoveZh(activeSlotMove.id, activeSlotMove.name)}」使用 PP 提升剂`
+                      }
+                      className={`wf-btn h-7 gap-1 !rounded-lg px-2 text-[10px] ${
+                        ppUpMaxed || selectedMon.currentHp <= 0 ? 'wf-btn-slate opacity-60' : 'wf-btn-gold'
+                      }`}
+                    >
+                      <ItemSprite itemKey="pp-up" className="h-3.5 w-3.5 shrink-0" />
+                      <span className="font-pixel-num">
+                        {ppUpMaxed ? 'PP已满' : `+PP ×${ppUpQty}`}
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrganizingMoves((v) => !v);
+                      setConfirmDeleteIdx(null);
+                    }}
+                    className={`wf-btn h-7 !rounded-lg px-2.5 text-[10.5px] ${
+                      organizingMoves ? 'wf-btn-cyan' : 'wf-btn-slate'
+                    }`}
+                  >
+                    {organizingMoves ? '完成' : '整理'}
+                  </button>
+                </div>
               </div>
               <div className={organizingMoves ? 'flex flex-col gap-1.5' : 'grid grid-cols-2 gap-1.5'}>
                 {selectedMon.moves.map((mv, idx) => {
@@ -1276,8 +1434,8 @@ export function PartyPrepDrawer({
                 <WfSearchInput
                   value={moveQuery}
                   onChange={setMoveQuery}
-                  placeholder="搜回忆 / TM / TR…"
-                  className="min-w-0 flex-1"
+                  placeholder="搜招式…"
+                  className="min-w-[82px] flex-1"
                   inputClassName="h-7 text-[11px]"
                 />
                 {(
@@ -1392,9 +1550,9 @@ export function PartyPrepDrawer({
             );
           })()}
 
-          {/* ── TAB 2: HELD ITEMS (Bag + 1-Tap Teammate Transfer/Swap) ── */}
+          {/* ── TAB 2: HELD ITEMS (Bag + 1-Tap Teammate Transfer/Swap + Collapsed X-Items) ── */}
           {subTab === 'items' && (
-            <div className="flex flex-col gap-2">
+            <div role="tabpanel" aria-label="携带" className="flex flex-col gap-2">
               {selectedMon.item && (
                 <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-xs">
                   <span className="flex min-w-0 items-center gap-1.5 font-black text-[#e0760c]">
@@ -1490,106 +1648,35 @@ export function PartyPrepDrawer({
                   </WfEmptyState>
                 )}
               </div>
+
+              {ownedXEntries.length > 0 && (
+                <details className="group border-t border-[var(--wf-border-card)] pt-2 text-[10.5px]">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-black text-[var(--wf-ink-muted)]">
+                    <span>对战强化 · {totalXCount}件</span>
+                    <ChevronDown className="h-3.5 w-3.5 shrink-0 transition-transform group-open:rotate-180" />
+                  </summary>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-bold text-[var(--wf-ink-muted)]">
+                    {ownedXEntries.map((x) => (
+                      <span key={x.id} className="inline-flex items-center gap-0.5">
+                        <ItemSprite itemKey={x.id} className="h-3.5 w-3.5" />
+                        <span>
+                          {x.label}×{x.qty}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </details>
+              )}
             </div>
           )}
 
-          {/* ── TAB 3: HEALS (Flask + Consumables + Move-Slot Target for PP Up/Ether) ── */}
+          {/* ── TAB 3: RECOVERY (HP · Status · Revive · PP Restore Only) ── */}
           {subTab === 'heals' && (
-            <div className="flex flex-col gap-2">
-              {run.healingFlaskEnabled && onUseFlask && (
-                <button
-                  type="button"
-                  disabled={busy || flaskBusy || !!onResumeContest || flaskCharges <= 0 || !partyNeedsHeal}
-                  onClick={async () => {
-                    try {
-                      const res = await onUseFlask();
-                      if (res && !res.ok && res.error) {
-                        flash('err', res.error);
-                      }
-                    } catch {
-                      flash('err', '疗伤水壶使用失败');
-                    }
-                  }}
-                  className="wf-btn wf-btn-cyan h-9 w-full justify-between px-3 text-xs"
-                >
-                  <span className="flex items-center gap-1.5">
-                    <Droplets className="h-4 w-4 shrink-0" />
-                    <span>疗伤水壶</span>
-                  </span>
-                  <span className="font-pixel-num rounded-full bg-black/20 px-2 py-0.5 text-[11px] font-black">
-                    {flaskCharges}/{flaskMax}
-                  </span>
-                </button>
-              )}
-
-              {(run.enabledGimmicks?.length ?? 0) > 0 && (() => {
-                const enabledList = run.enabledGimmicks ?? [];
-                const hasDepleted = enabledList.some((g) => run.gimmickCharges?.[g] === false);
-                const chargeQty = run.bag.heals['gimmick-charge'] ?? 0;
-                return (
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-3 py-1.5 text-xs">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="shrink-0 text-[11px] font-black text-[var(--wf-ink-muted)]">
-                        机制能量
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        {enabledList.map((gId) => {
-                          const isCharged = run.gimmickCharges?.[gId] !== false;
-                          const nameZh =
-                            gId === 'mega'
-                              ? '超级进化'
-                              : gId === 'zmove'
-                                ? 'Z 招式'
-                                : gId === 'dynamax'
-                                  ? '极巨化'
-                                  : '太晶化';
-                          const glowCls =
-                            gId === 'mega'
-                              ? 'bg-pink-500/15 ring-1.5 ring-pink-500/80'
-                              : gId === 'zmove'
-                                ? 'bg-amber-500/15 ring-1.5 ring-amber-500/80'
-                                : gId === 'dynamax'
-                                  ? 'bg-rose-500/15 ring-1.5 ring-rose-500/80'
-                                  : 'bg-sky-500/15 ring-1.5 ring-sky-500/80';
-                          return (
-                            <span
-                              key={gId}
-                              title={isCharged ? `${nameZh} · 可用` : `${nameZh} · 无能量`}
-                              className={`inline-flex h-6 w-6 items-center justify-center rounded-full transition ${
-                                isCharged
-                                  ? glowCls
-                                  : 'bg-[var(--wf-seg-bg)] opacity-35 grayscale ring-1 ring-slate-400/30'
-                              }`}
-                            >
-                              <GimmickIcon kind={gId} className="h-3.5 w-3.5" />
-                            </span>
-                          );
-                        })}
-                      </div>
-                    </div>
-                    {hasDepleted && chargeQty > 0 ? (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleUseHeal('gimmick-charge', '星愿充能核')}
-                        className="wf-btn wf-btn-gold h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
-                      >
-                        点亮充能 ×{chargeQty}
-                      </button>
-                    ) : (
-                      <span className="font-pixel-num shrink-0 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                        {hasDepleted ? '劲敌掉充能核' : chargeQty > 0 ? `充能核 ×${chargeQty}` : '全部可用'}
-                      </span>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {/* Move-Slot Selector for Ether / Max-Ether / PP Up */}
-              {hasSlotTargetHeal && selectedMon.moves.length > 0 && (
+            <div role="tabpanel" aria-label="回复" className="flex flex-col gap-2">
+              {hasSlotTargetRecovery && selectedMon.moves.length > 0 && (
                 <div className="border-b border-[var(--wf-border-card)] pb-2">
                   <div className="mb-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                    PP药 / PP提升剂 目标招式位：
+                    PP 回复目标招式
                   </div>
                   <div className="grid grid-cols-2 gap-1">
                     {selectedMon.moves.map((mv, idx) => (
@@ -1613,79 +1700,39 @@ export function PartyPrepDrawer({
                 </div>
               )}
 
-              {ownedFieldHeals.length === 0 ? (
-                <WfEmptyState size="sm" className="py-4">
-                  背包暂无可用的非战斗药品
+              {ownedRecoveryHeals.length === 0 ? (
+                <WfEmptyState size="sm" className="py-5">
+                  暂无回复道具
                 </WfEmptyState>
               ) : (
                 <div className="divide-y divide-[var(--wf-border-card)]">
-                  {ownedFieldHeals.map((h) => {
+                  {ownedRecoveryHeals.map((h) => {
                     const qty = run.bag.heals[h.id] ?? 0;
                     const fainted = selectedMon.currentHp <= 0;
                     const fullHp = selectedMon.currentHp >= selectedMon.maxHp;
                     const selMove = selectedMon.moves[selectedSlotIdx];
-                    const selMoveBaseMax = selMove
-                      ? (getMoveLearnPreview(selMove.id)?.maxPp ?? selMove.maxPp)
-                      : 0;
-                    const ppUpMaxed = !selMove || selMove.maxPp >= Math.floor(selMoveBaseMax * 1.6);
-                    const candyAllowance =
-                      h.id === 'rare-candy' ? getRareCandyAllowance(run, selectedMon.uid) : null;
-                    const hasDepletedGimmick = (run.enabledGimmicks ?? []).some(
-                      (g) => run.gimmickCharges?.[g] === false
-                    );
                     const itemDisabled =
                       busy ||
-                      (h.id === 'gimmick-charge' && !hasDepletedGimmick) ||
+                      Boolean(onResumeContest) ||
                       ((h.id === 'revive' || h.id === 'max-revive') && !fainted) ||
-                      (h.id !== 'revive' && h.id !== 'max-revive' && h.id !== 'gimmick-charge' && fainted) ||
+                      (h.id !== 'revive' && h.id !== 'max-revive' && fainted) ||
                       ((h.id === 'potion' || h.id === 'super-potion' || h.id === 'hyper-potion' || h.id === 'max-potion') &&
                         fullHp) ||
                       (h.id === 'full-restore' && fullHp && !selectedMon.status) ||
                       (h.id === 'full-heal' && !selectedMon.status) ||
                       ((h.id === 'ether' || h.id === 'max-ether') &&
                         (!selMove || selMove.pp >= selMove.maxPp)) ||
-                      (h.id === 'pp-up' && ppUpMaxed) ||
-                      (h.id === 'max-elixir' && selectedMon.moves.every((m) => m.pp >= m.maxPp)) ||
-                      (h.id === 'rare-candy' && !candyAllowance?.allowed) ||
-                      (h.id === 'ability-capsule' && !hasAltRegular) ||
-                      (h.id === 'ability-patch' && !canPatch);
-
-                    const hint =
-                      h.id === 'rare-candy' && candyAllowance?.allowed && candyAllowance.wouldExceedHardCap
-                        ? `可突破上限 Lv.${candyAllowance.hardCap}`
-                        : h.id === 'pp-up' && ppUpMaxed && selMove
-                          ? `「${getMoveZh(selMove.id, selMove.name)}」PP 已达上限`
-                          : h.id === 'ability-patch' && hiddenAbility
-                            ? selectedMon.ability === hiddenAbility && ability0
-                              ? `切回普特：${getAbilityZh(ability0, ability0)}`
-                              : `梦特：${getAbilityZh(hiddenAbility, hiddenAbility)}`
-                            : h.id === 'ability-capsule' && hasAltRegular
-                              ? `普特：${getAbilityZh(
-                                  selectedMon.ability === ability0 ? ability1! : ability0!,
-                                  selectedMon.ability === ability0 ? ability1! : ability0!
-                                )}`
-                              : h.id === 'gimmick-charge'
-                                ? hasDepletedGimmick
-                                  ? '一键点亮全部置灰机制'
-                                  : '全部机制已点亮'
-                                : undefined;
+                      (h.id === 'max-elixir' && selectedMon.moves.every((m) => m.pp >= m.maxPp));
 
                     return (
                       <div key={h.id} className="flex items-center justify-between gap-2 py-1.5">
                         <div className="flex min-w-0 items-center gap-2">
                           <ItemSprite itemKey={h.id} className="h-6 w-6 shrink-0" />
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
-                              <span className="truncate">{h.label}</span>
-                              <span className="font-pixel-num shrink-0 text-[10px] text-[color:var(--skin-accent-strong)]">
-                                ×{qty}
-                              </span>
-                            </div>
-                            {hint && (
-                              <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                                {hint}
-                              </div>
-                            )}
+                          <div className="flex min-w-0 items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
+                            <span className="truncate">{h.label}</span>
+                            <span className="font-pixel-num shrink-0 text-[10px] text-[color:var(--skin-accent-strong)]">
+                              ×{qty}
+                            </span>
                           </div>
                         </div>
                         <button
@@ -1703,51 +1750,19 @@ export function PartyPrepDrawer({
                   })}
                 </div>
               )}
-
-              {/* Read-Only Inventory Strip for Battle X-Items & Evo Stones */}
-              {(ownedXEntries.length > 0 || ownedEvoBagEntries.length > 0) && (
-                <div className="flex flex-col gap-1.5 border-t border-[var(--wf-border-card)] pt-2 text-[10.5px]">
-                  {ownedXEntries.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-bold text-[var(--wf-ink-muted)]">
-                      <span className="font-black text-[#0284c7]">对战强化：</span>
-                      {ownedXEntries.map((x) => (
-                        <span key={x.id} className="inline-flex items-center gap-0.5">
-                          <ItemSprite itemKey={x.id} className="h-3.5 w-3.5" />
-                          <span>
-                            {x.label}×{x.qty}
-                          </span>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {ownedEvoBagEntries.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-bold text-[var(--wf-ink-muted)]">
-                      <span className="font-black text-[#e0760c]">进化道具：</span>
-                      {ownedEvoBagEntries.map((e) => (
-                        <span key={e.id} className="inline-flex items-center gap-0.5">
-                          <ItemSprite itemKey={e.id} className="h-3.5 w-3.5" />
-                          <span>
-                            {e.nameZh}×{e.qty}
-                          </span>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
           )}
 
-          {/* ── TAB 4: CULTIVATION & STATS (Level Evo + Item Evo + IV / EV / Real Stats) ── */}
+          {/* ── TAB 4: CULTIVATION & STATS (Evo · Growth/Ability/Gimmick Items · Stats · Release) ── */}
           {subTab === 'stats' && (
-            <div className="flex flex-col gap-2.5">
+            <div role="tabpanel" aria-label="培养" className="flex flex-col gap-2.5">
               {/* Evolution Actions (Both Level-Up & Item/Dual-Held Evo!) */}
               {(levelEvoTargets.length > 0 || evoItemOptions.length > 0) && (
                 <div className="flex flex-col gap-1.5 border-b border-[var(--wf-border-card)] pb-2.5">
                   <div className="flex items-center justify-between gap-2 text-[11px] font-black text-[#e0760c]">
                     <span className="flex items-center gap-1">
                       <Sparkles className="h-3.5 w-3.5" />
-                      <span>手动进化路线</span>
+                      <span>进化</span>
                     </span>
                     <button
                       type="button"
@@ -1798,13 +1813,122 @@ export function PartyPrepDrawer({
                       >
                         <ItemSprite itemKey={opt.itemId} className="h-4 w-4" />
                         <span>
-                          {opt.itemNameZh} → {getSpeciesZh(opt.targetSpeciesId, opt.targetSpeciesId)}
+                          {opt.itemNameZh}
+                          {opt.count > 0 ? `×${opt.count}` : ''} → {getSpeciesZh(opt.targetSpeciesId, opt.targetSpeciesId)}
                         </span>
                       </button>
                     ))}
                   </div>
                 </div>
               )}
+
+              {/* Single-Mon Cultivation Consumables: Rare Candy · Ability Capsule/Patch · Tera Shards · Max Mushrooms */}
+              {(ownedCultivationItems.length > 0 || ownedGimmickConsumables.length > 0) && (() => {
+                const effTera = selectedMon.teraType || selectedMon.types?.[0] || 'Normal';
+                const teraLocked =
+                  selectedMon.speciesId === 'terapagos' || selectedMon.speciesId.startsWith('ogerpon');
+                const canGmax = GMAX_CAPABLE_SPECIES.has(selectedMon.speciesId);
+                return (
+                  <div className="flex flex-col gap-1 border-b border-[var(--wf-border-card)] pb-2.5">
+                    <div className="text-[11px] font-black text-[var(--wf-ink)]">成长道具</div>
+                    <div className="divide-y divide-[var(--wf-border-card)]">
+                      {ownedCultivationItems.map((h) => {
+                        const qty = run.bag.heals[h.id] ?? 0;
+                        const fainted = selectedMon.currentHp <= 0;
+                        const candyAllowance =
+                          h.id === 'rare-candy' ? getRareCandyAllowance(run, selectedMon.uid) : null;
+                        const itemDisabled =
+                          busy ||
+                          Boolean(onResumeContest) ||
+                          fainted ||
+                          (h.id === 'rare-candy' && !candyAllowance?.allowed) ||
+                          (h.id === 'ability-capsule' && !hasAltRegular) ||
+                          (h.id === 'ability-patch' && !canPatch);
+                        const metaTag =
+                          h.id === 'rare-candy' && candyAllowance?.allowed && candyAllowance.wouldExceedHardCap
+                            ? `可破 Lv.${candyAllowance.hardCap}`
+                            : h.id === 'ability-patch' && hiddenAbility
+                              ? selectedMon.ability === hiddenAbility && ability0
+                                ? getAbilityZh(ability0, ability0)
+                                : `梦特·${getAbilityZh(hiddenAbility, hiddenAbility)}`
+                              : h.id === 'ability-capsule' && hasAltRegular
+                                ? getAbilityZh(
+                                    selectedMon.ability === ability0 ? ability1! : ability0!,
+                                    selectedMon.ability === ability0 ? ability1! : ability0!
+                                  )
+                                : undefined;
+                        return (
+                          <div key={h.id} className="flex items-center justify-between gap-2 py-1.5">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <ItemSprite itemKey={h.id} className="h-5 w-5 shrink-0" />
+                              <div className="flex min-w-0 flex-wrap items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
+                                <span className="truncate">{h.label}</span>
+                                <span className="font-pixel-num shrink-0 text-[10px] text-[color:var(--skin-accent-strong)]">
+                                  ×{qty}
+                                </span>
+                                {metaTag && (
+                                  <span className="rounded bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                                    {metaTag}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={itemDisabled}
+                              onClick={() => handleUseHeal(h.id, h.label)}
+                              className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+                                itemDisabled ? 'wf-btn-slate' : 'wf-btn-gold'
+                              }`}
+                            >
+                              使用
+                            </button>
+                          </div>
+                        );
+                      })}
+
+                      {ownedGimmickConsumables.map((it) => {
+                        const disabled =
+                          busy ||
+                          Boolean(onResumeContest) ||
+                          (it.kind === 'tera_shard' && (teraLocked || effTera === it.teraType)) ||
+                          (it.kind === 'max_mushrooms' && (!canGmax || Boolean(selectedMon.gigantamax)));
+                        return (
+                          <div key={it.id} className="flex items-center justify-between gap-2 py-1.5">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <ItemSprite itemKey={it.id} className="h-5 w-5 shrink-0" />
+                              <span className="truncate text-xs font-black text-[var(--wf-ink)]">{it.nameZh}</span>
+                              <span className="font-pixel-num shrink-0 text-[10px] text-[color:var(--skin-accent-strong)]">
+                                ×{it.qty}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={disabled}
+                              onClick={() => handleUseGimmickItem(it.id, it.nameZh)}
+                              className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+                                disabled ? 'wf-btn-slate' : 'wf-btn-cyan'
+                              }`}
+                            >
+                              {it.kind === 'max_mushrooms'
+                                ? selectedMon.gigantamax
+                                  ? '已拥有'
+                                  : canGmax
+                                    ? '使用'
+                                    : '不可用'
+                                : teraLocked
+                                  ? '锁定'
+                                  : effTera === it.teraType
+                                    ? '同属性'
+                                    : '使用'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* 6-Stat Table: Computed Stat + IV + EV */}
               <div>
@@ -1892,70 +2016,43 @@ export function PartyPrepDrawer({
 
               {(() => {
                 const effTera = selectedMon.teraType || selectedMon.types?.[0] || 'Normal';
-                const teraLocked =
-                  selectedMon.speciesId === 'terapagos' || selectedMon.speciesId.startsWith('ogerpon');
-                const canGmax = GMAX_CAPABLE_SPECIES.has(selectedMon.speciesId);
                 return (
-                  <div className="flex flex-col gap-1.5 border-t border-[var(--wf-border-card)] pt-2 text-[11px]">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-[var(--wf-ink-muted)]">太晶 / 超极巨状态</span>
-                      <div className="flex items-center gap-1.5">
-                        <TypeBadge type={effTera} size="xs" />
-                        {selectedMon.gigantamax && (
-                          <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-black text-rose-600">
-                            超极巨因子
-                          </span>
-                        )}
-                      </div>
+                  <div className="flex items-center justify-between border-t border-[var(--wf-border-card)] pt-2 text-[11px]">
+                    <span className="font-bold text-[var(--wf-ink-muted)]">太晶 / 超极巨</span>
+                    <div className="flex items-center gap-1.5">
+                      <TypeBadge type={effTera} size="xs" />
+                      {selectedMon.gigantamax && (
+                        <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-black text-rose-600">
+                          超极巨因子
+                        </span>
+                      )}
                     </div>
-                    {ownedGimmickConsumables.length > 0 && (
-                      <div className="divide-y divide-[var(--wf-border-card)]">
-                        {ownedGimmickConsumables.map((it) => {
-                          const disabled =
-                            busy ||
-                            (it.kind === 'tera_shard' && (teraLocked || effTera === it.teraType)) ||
-                            (it.kind === 'max_mushrooms' && (!canGmax || Boolean(selectedMon.gigantamax)));
-                          return (
-                            <div key={it.id} className="flex items-center justify-between gap-2 py-1">
-                              <div className="flex min-w-0 items-center gap-1.5">
-                                <ItemSprite itemKey={it.id} className="h-5 w-5 shrink-0" />
-                                <span className="truncate font-black text-[var(--wf-ink)]">{it.nameZh}</span>
-                                <span className="font-pixel-num shrink-0 text-[10px] text-[color:var(--skin-accent-strong)]">
-                                  ×{it.qty}
-                                </span>
-                              </div>
-                              <button
-                                type="button"
-                                disabled={disabled}
-                                onClick={() => handleUseGimmickItem(it.id, it.nameZh)}
-                                className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
-                                  disabled ? 'wf-btn-slate' : 'wf-btn-cyan'
-                                }`}
-                              >
-                                {it.kind === 'max_mushrooms'
-                                  ? selectedMon.gigantamax
-                                    ? '已拥有'
-                                    : canGmax
-                                      ? '使用'
-                                      : '不可用'
-                                  : teraLocked
-                                    ? '锁定'
-                                    : effTera === it.teraType
-                                      ? '同属性'
-                                      : '使用'}
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
                   </div>
                 );
               })()}
 
+              {otherEvoBagEntries.length > 0 && (
+                <details className="group border-t border-[var(--wf-border-card)] pt-2 text-[10.5px]">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-black text-[var(--wf-ink-muted)]">
+                    <span>其他进化道具 · {otherEvoBagEntries.reduce((s, e) => s + e.qty, 0)}件</span>
+                    <ChevronDown className="h-3.5 w-3.5 shrink-0 transition-transform group-open:rotate-180" />
+                  </summary>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-bold text-[var(--wf-ink-muted)]">
+                    {otherEvoBagEntries.map((e) => (
+                      <span key={e.id} className="inline-flex items-center gap-0.5">
+                        <ItemSprite itemKey={e.id} className="h-3.5 w-3.5" />
+                        <span>
+                          {e.nameZh}×{e.qty}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </details>
+              )}
+
               {canRelease && (
                 <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2 text-xs">
-                  <span className="font-bold text-[var(--wf-ink-muted)]">放生当前同伴，腾出队位</span>
+                  <span className="font-bold text-[var(--wf-ink-muted)]">放生同伴</span>
                   <ReleaseButton
                     title="确认放生" count={1} label="放生" disabled={busy}
                     className="wf-btn wf-btn-danger min-h-11 shrink-0 gap-1 !rounded-lg px-3"
