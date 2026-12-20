@@ -41,6 +41,9 @@ export default defineConfig(({ command }) => {
           manualChunks(id) {
             if (id.includes('@pkmn/sim')) return 'vendor-pkmn-sim';
             if (id.includes('@pkmn/dex')) return 'vendor-pkmn-dex';
+            if (id.includes('packages/game-engine') || id.includes('packages\\game-engine')) {
+              return 'game-engine';
+            }
             if (id.includes('node_modules/react') || id.includes('lucide-react')) {
               return 'vendor-react';
             }

@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto';
-import { isDeepStrictEqual } from 'node:util';
+import { deepEqual as isDeepStrictEqual, sha256Hex } from './cryptoCompat.js';
 import { getMaxPartySize } from '@rogue/core';
 import { createShedinjaClone, isReachableLevelEvolution } from '@rogue/battle-adapter';
 import {
@@ -18,15 +17,15 @@ export function hasReservedBattle(run: RunState) {
 
 export function basisDigest(run: RunState): string {
   // Compare the participating resources, never the profile or unrelated rewards.
-  return createHash('sha256').update(JSON.stringify(contestBasis(run))).digest('hex');
+  return sha256Hex(JSON.stringify(contestBasis(run)));
 }
 
 // Old pages send an entire team and bag at collection time. A previously
 // accepted reorder or reminder change must not be undone by that stale copy.
 export function legacyBasis(run: RunState) {
-  return createHash('sha256').update(JSON.stringify({
+  return sha256Hex(JSON.stringify({
     base: contestBasis(run), bag: run.bag, order: run.party.map(m => [m.uid, m.suppressEvoPrompt]),
-  })).digest('hex');
+  }));
 }
 
 function eligibleMember(previous: RogueMonInstance, mon: RogueMonInstance, run: RunState) {

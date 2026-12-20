@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRogueMon, createShedinjaClone, evolveRogueMon, RogueBattleSession } from '../packages/battle-adapter/src/index.js';
-import { countBattleFaints } from '../apps/server/src/battleFaints.js';
+import { countBattleFaints } from '../packages/game-engine/src/battleFaints.js';
 
 function member(uid: string, speciesId = 'gastly', customMoves = ['Memento']) {
   return createRogueMon({ uid, speciesId, customMoves, level: 40, fixedIv: 19, nature: 'Hardy', rng: () => 0.2 });

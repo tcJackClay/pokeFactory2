@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import {
   applyContestReservation, alreadyCollected, basisDigest, contestChanged, contestClaimError,
   hasReservedBattle, legacyBasis, reserveContestBattle,
-} from '../apps/server/src/contestCheckpoint.js';
+} from '../packages/game-engine/src/contestCheckpoint.js';
 import {
   contestBasis, validContest, type CompleteNodeRequest, type ContestBattle,
   type ContestChoice, type ContestScore, type RogueMonInstance, type RunBag, type RunState,

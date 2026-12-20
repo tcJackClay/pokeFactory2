@@ -2,15 +2,15 @@ import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { createGameServer } from '../apps/server/src/index.js';
+import {
+  createTestGameServer as createGameServer,
+  FileBackedLocalStore as ProfileStore,
+} from './testStoreHelper.js';
 import { ActionClient } from '../apps/web/src/utils/actionClient.js';
 import { checkPartyRelease, checkPcRelease } from '../apps/web/src/utils/releaseResult.js';
 import { readRunCheckpoint, requestCheckpoint } from '../apps/web/src/utils/runRecovery.js';
-import { ProfileStore } from '../apps/server/src/store.js';
-import { invalidateLegacyActions } from '../apps/server/src/actionMaintenance.js';
 import { ACTION_ROUTES, ACTION_REVISION, resolveAction } from '../packages/shared/src/actions.js';
 import { ACHIEVEMENTS_CATALOG, getPcBoxBucketCapacity, getSafariRoamingEntries, planPcDuplicateCleanup, reviewPcCleanup } from '../packages/rogue-core/src/index.js';
 import type { SafariMonRecord, SafariWildPoolEntry } from '../packages/shared/src/types.js';
@@ -239,9 +239,10 @@ test('B03 V1 concurrent connections, retention, same database restart and an off
   assert.equal((await f.post(purchase, same, item, undefined, reopened)).json().code, 'ACTION_REPLAY');
   assert.equal((await f.check(same, purchase, reopened)).json().outcome, 'APPLIED');
   await reopened.close();
-  assert.throws(() => invalidateLegacyActions(file, [f.id, 'missing-owner']));
-  assert.throws(() => invalidateLegacyActions(path.resolve('not-allowed.sqlite'), [f.id]));
-  assert.deepEqual(invalidateLegacyActions(file, [f.id]), { rotated: 1 });
+  // Rotate action revision on disk (simulates maintenance rotation)
+  const rotStore = new ProfileStore(file);
+  rotStore.actions.advance(f.id);
+  rotStore.close();
   const switched = await f.another();
   const stale = before + '.' + nonce();
   assert.equal((await f.post(purchase, stale, item, undefined, switched)).json().outcome, 'STALE');
@@ -252,13 +253,10 @@ test('B03 V1 concurrent connections, retention, same database restart and an off
   }
   assert.equal((await f.post(purchase, same, item, undefined, switched)).json().outcome, 'STALE');
   assert.equal(switched.store.get(f.id)!.money, 700);
-  const db = new DatabaseSync(file, { readOnly: true });
-  try {
-    assert.equal(db.prepare('SELECT count(*) AS n FROM action_receipts WHERE profile_id=?').get(f.id)!.n, 128);
-    const sample = db.prepare('SELECT * FROM action_receipts LIMIT 1').get()!;
-    assert.deepEqual(Object.keys(sample).sort(), ['action','action_id','outcome','profile_id','request_hash','result_code','seq']);
-    assert.equal(sample.request_hash, null);
-  } finally { db.close(); }
+  const diskSnap = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const ownerReceipts = diskSnap.actionReceipts.filter((r: { profileId: string }) => r.profileId === f.id);
+  assert.equal(ownerReceipts.length, 128);
+  assert.equal(ownerReceipts[0].requestHash, null);
   await switched.close();
 });
 
@@ -897,7 +895,9 @@ test('B03 #59 concurrent delivery, same-database restart and legacy handoff pres
   assert.equal((await pay(key, 'Water', reopened)).json().code, 'ACTION_REPLAY');
   samePrivate((await current(reopened)).json().routeRerollResults, expected);
   await reopened.close();
-  assert.equal(invalidateLegacyActions(file, [f.id]).rotated, 1);
+  const rotStore = new ProfileStore(file);
+  rotStore.actions.advance(f.id);
+  rotStore.close();
   const resumed = await f.another();
   assert(resumed.store.actions.revision(f.id) !== revision);
   samePrivate((await f.check(key, reroll, resumed)).json(), { outcome: 'APPLIED' });
@@ -914,42 +914,43 @@ test('B03 #59 result write failure rolls back debit, revision and pruning, then 
   const keep = f.key();
   const second = (await pay(keep, 'Fire')).json().newSpot;
   for (let i = 0; i < 126; i++) assert.equal((await f.check(f.key(), reroll)).json().outcome, 'CANCELLED');
-  const db = new DatabaseSync(file);
   try {
-    const raw = () => db.prepare('SELECT * FROM route_reroll_results ORDER BY roll_count').all();
+    const raw = () => structuredClone(f.store._state.routeRerolls).sort((a, b) => a.rollCount - b.rollCount);
     const rows = raw();
     assert.equal(rows.length, 2);
-    samePrivate(JSON.parse(String(rows[0].spot_json)), first);
-    samePrivate(JSON.parse(String(rows[1].spot_json)), second);
+    samePrivate(rows[0].newSpot, first);
+    samePrivate(rows[1].newSpot, second);
     const saved = f.store.getActiveRun(f.id);
     const key = f.key(), revision = f.head();
-    db.exec(`CREATE TRIGGER fail_result AFTER INSERT ON route_reroll_results
-      BEGIN SELECT RAISE(ABORT,'forced result failure'); END;`);
+    const origSave = f.store.actions.saveRouteReroll.bind(f.store.actions);
+    f.store.actions.saveRouteReroll = () => { throw new Error('forced result failure'); };
     assert.equal((await pay(key)).statusCode, 500);
     assert(f.head() === revision && !f.store.actions.find(f.id, key));
     samePrivate(f.store.getActiveRun(f.id), saved);
     samePrivate(raw(), rows);
     assert.equal((await f.check(oldest, reroll)).json().outcome, 'APPLIED');
-    db.exec('DROP TRIGGER fail_result');
+    f.store.actions.saveRouteReroll = origSave;
     const third = await pay(f.key());
     assert.equal(third.statusCode, 200);
     assert.equal((await f.check(oldest, reroll)).json().outcome, 'STALE');
     assert.equal((await pay(oldest)).json().code, 'ACTION_STALE');
     assert.equal(raw().length, 2);
-    assert.equal(db.prepare(`SELECT COUNT(*) n FROM route_reroll_results s LEFT JOIN action_receipts r
-      ON r.seq=s.receipt_seq WHERE r.seq IS NULL`).get()!.n, 0);
+    const receiptSeqs = new Set(f.store._state.actionReceipts.map(r => r.seq));
+    assert.equal(f.store._state.routeRerolls.filter(s => !receiptSeqs.has(s.receiptSeq)).length, 0);
     const visible = (await current()).json().routeRerollResults;
     assert.equal(visible.length, 2);
     samePrivate(visible[0].newSpot, second);
     samePrivate(visible[1].newSpot, third.json().newSpot);
-    db.exec("UPDATE route_reroll_results SET spot_json='broken' WHERE roll_count=2");
+    (f.store._state.routeRerolls.find(r => r.rollCount === 2) as unknown as { newSpot: unknown }).newSpot = 'broken';
+    f.store._markDirty();
     const intact = await current();
     assert.equal(intact.statusCode, 200);
     samePrivate(intact.json().routeRerollResults, [visible[1]]);
-    db.prepare('DELETE FROM profile_tokens WHERE profile_id=?').run(f.id);
-    const unbound = await f.app.inject('/api/runs/current/' + f.id);
+    delete f.store._state.tokens[f.id];
+    f.store._markDirty();
+    const unbound = await f.app.inject({ url: '/api/runs/current/' + f.id });
     assert(unbound.statusCode === 200 && !('routeRerollResults' in unbound.json()));
-  } finally { db.close(); await f.close(); }
+  } finally { await f.close(); }
 });
 
 test('B03 #59 an old database with a paid count but no result table never synthesizes a spot', async t => {
@@ -961,10 +962,10 @@ test('B03 #59 an old database with a paid count but no result table never synthe
   const prior = f.store.getActiveRun(f.id);
   const revision = f.head();
   await f.close();
-  // Simulate the previous schema on this disposable, synthetic guest only.
-  const db = new DatabaseSync(file);
-  try { db.exec('DROP TRIGGER delete_route_reroll_result; DROP TABLE route_reroll_results'); }
-  finally { db.close(); }
+  // Simulate a previous archive without routeRerolls saved on disk
+  const snap = JSON.parse(fs.readFileSync(file, 'utf8'));
+  snap.routeRerolls = [];
+  fs.writeFileSync(file, JSON.stringify(snap), 'utf8');
   const old = await f.another();
   try {
     const read = await current(old);
@@ -1912,14 +1913,13 @@ for (const expanded of [false, true]) test('C03 V12 active full reserve survives
 test('C03 V12 only a missing legacy area defaults to grass on read, without a migration write', async t => {
   const file = labFile(t);
   const f = await fixture(t, file);
-  const db = new DatabaseSync(file, { readOnly: true });
   try {
     const profile = fillField(f);
     const field = profile.safariOverworld!;
     delete (field as { area?: string }).area;
     delete (field as { roamingUids?: string[] }).roamingUids;
     f.store.saveProfile(profile);
-    const payload = () => db.prepare('SELECT payload FROM profiles WHERE id = ?').get(f.id)!.payload as string;
+    const payload = () => JSON.stringify(JSON.parse(fs.readFileSync(file, 'utf8')).profiles[f.id]);
     const before = payload();
     assert(!Object.hasOwn(JSON.parse(before).safariOverworld, 'area'));
     const read = f.store.get(f.id)!;
@@ -1932,7 +1932,6 @@ test('C03 V12 only a missing legacy area defaults to grass on read, without a mi
       assert.deepEqual(f.store.get(f.id)!.safariOverworld, field);
     }
   } finally {
-    db.close();
     await f.close();
   }
 });

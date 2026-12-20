@@ -1,6 +1,7 @@
 export * from './constants.js';
 export * from './actions.js';
 export * from './ai.js';
+export * from './aiConfig.js';
 export * from './types.js';
 export * from './battle.js';
 export * from './run.js';

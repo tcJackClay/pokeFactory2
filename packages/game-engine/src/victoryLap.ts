@@ -26,7 +26,7 @@ import type {
   VictoryLapOpponentMatch,
   VictoryLapSettlement,
 } from '@rogue/shared';
-import type { ProfileStore } from './store.js';
+import type { LocalProfileStore } from './storage.js';
 
 function createDeterministicRng(seedStr: string): () => number {
   let h = 2166136261 >>> 0;
@@ -331,7 +331,7 @@ export interface PickVictoryLapOpponentResult {
  * - Priority 4: Full-pool sweep reset (clears defeatedChampionIds, increments cycle, re-runs from Priority 1)
  */
 export function pickNextVictoryLapOpponent(
-  store: ProfileStore,
+  store: LocalProfileStore,
   opts: PickVictoryLapOpponentOptions
 ): PickVictoryLapOpponentResult {
   const runPick = (
@@ -552,7 +552,7 @@ export function applyVictoryLapPostWinHeal(
  * - Records personal best streak into per-difficulty Victory Lap Leaderboard
  */
 export function settleVictoryLapOutcome(
-  store: ProfileStore,
+  store: LocalProfileStore,
   run: RunState,
   profile: PlayerProfile
 ): VictoryLapSettlement {

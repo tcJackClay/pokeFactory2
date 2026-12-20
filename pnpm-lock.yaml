@@ -23,12 +23,6 @@ importers:
       '@fastify/cors':
         specifier: ^11.0.1
         version: 11.4.3
-      '@rogue/assets':
-        specifier: workspace:*
-        version: link:../../packages/assets
-      '@rogue/battle-adapter':
-        specifier: workspace:*
-        version: link:../../packages/battle-adapter
       '@rogue/core':
         specifier: workspace:*
         version: link:../../packages/rogue-core
@@ -57,6 +51,9 @@ importers:
       '@rogue/core':
         specifier: workspace:*
         version: link:../../packages/rogue-core
+      '@rogue/game-engine':
+        specifier: workspace:*
+        version: link:../../packages/game-engine
       '@rogue/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -106,6 +103,21 @@ importers:
       '@rogue/assets':
         specifier: workspace:*
         version: link:../assets
+      '@rogue/shared':
+        specifier: workspace:*
+        version: link:../shared
+
+  packages/game-engine:
+    dependencies:
+      '@rogue/assets':
+        specifier: workspace:*
+        version: link:../assets
+      '@rogue/battle-adapter':
+        specifier: workspace:*
+        version: link:../battle-adapter
+      '@rogue/core':
+        specifier: workspace:*
+        version: link:../rogue-core
       '@rogue/shared':
         specifier: workspace:*
         version: link:../shared

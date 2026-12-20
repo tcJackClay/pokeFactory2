@@ -6,7 +6,7 @@ import {
   recordAiBattleTelemetry,
   getAiTelemetrySummary,
 } from '../apps/server/src/aiConfigStore.js';
-import { sanitizeImportedProfile } from '../apps/server/src/saveSecurity.js';
+import { sanitizeImportedProfile } from '../packages/game-engine/src/saveSecurity.js';
 import { RogueBattleSession, createRogueMon } from '../packages/battle-adapter/src/index.js';
 
 test('P8: mergeAiHabitDelta clamps single-battle deltas to 30, decays 0.9x, and caps at 200', () => {

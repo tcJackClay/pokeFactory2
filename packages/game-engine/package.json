@@ -1,0 +1,17 @@
+{
+  "name": "@rogue/game-engine",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "dependencies": {
+    "@rogue/assets": "workspace:*",
+    "@rogue/battle-adapter": "workspace:*",
+    "@rogue/core": "workspace:*",
+    "@rogue/shared": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit"
+  }
+}

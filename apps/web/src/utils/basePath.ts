@@ -1,5 +1,28 @@
 import { resolveAction } from '@rogue/shared';
 import { actions, type CheckApplied } from './actionClient';
+import { dispatchHybridApiRequest } from '../local/hybridTransport';
+
+const nativeFetch: typeof window.fetch | null =
+  typeof window !== 'undefined' && typeof window.fetch === 'function' ? window.fetch.bind(window) : null;
+
+function isLocalEngineEnabled(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (import.meta.env.VITE_FORCE_REMOTE_API === '1') return false;
+  if ((window as unknown as { __ROGUE_FORCE_REMOTE_API__?: boolean }).__ROGUE_FORCE_REMOTE_API__) return false;
+  return true;
+}
+
+function stripAppBase(pathname: string): string {
+  if (APP_BASE && pathname.startsWith(`${APP_BASE}/`)) {
+    return pathname.slice(APP_BASE.length);
+  }
+  return pathname;
+}
+
+function rawCloudFetch(apiPath: string, init?: RequestInit): Promise<Response> {
+  const fetcher = nativeFetch ?? window.fetch.bind(window);
+  return fetcher(withBase(apiPath), attachProfileAuthHeader(init));
+}
 
 /**
  * Resolves the deployment base prefix ("" in root dev or "/rogue" in subpath deploy).
@@ -58,15 +81,18 @@ function attachProfileAuthHeader(init?: RequestInit, fallbackHeaders?: HeadersIn
 export function baseRequest(input: string | URL, init?: RequestInit): Promise<Response> {
   let target: string | URL = input;
   let needsAuth = false;
+  let apiPathWithQuery: string | null = null;
 
   if (typeof input === 'string') {
     if (isApiPath(input)) {
       needsAuth = true;
+      apiPathWithQuery = stripAppBase(input);
       target = withBase(input);
     }
   } else if (input instanceof URL) {
     if (typeof window !== 'undefined' && input.origin === window.location.origin && isApiPath(input.pathname)) {
       needsAuth = true;
+      apiPathWithQuery = `${stripAppBase(input.pathname)}${input.search}`;
       const nextUrl = new URL(input.toString());
       nextUrl.pathname = withBase(nextUrl.pathname);
       target = nextUrl;
@@ -74,7 +100,11 @@ export function baseRequest(input: string | URL, init?: RequestInit): Promise<Re
   }
 
   const nextInit = needsAuth ? attachProfileAuthHeader(init) : init;
-  return window.fetch(target, nextInit);
+  if (apiPathWithQuery && isLocalEngineEnabled()) {
+    return dispatchHybridApiRequest(apiPathWithQuery, nextInit, rawCloudFetch);
+  }
+  const fetcher = nativeFetch ?? window.fetch.bind(window);
+  return fetcher(target, nextInit);
 }
 
 function routeRequest(input: string | URL, init: RequestInit | undefined, defer: boolean, checkApplied?: CheckApplied) {

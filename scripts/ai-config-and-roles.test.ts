@@ -7,8 +7,8 @@ import {
   resolveMapNodeBattleRole,
   sanitizeAiRemoteConfig,
 } from '../packages/battle-adapter/src/index.js';
-import { createGameServer } from '../apps/server/src/index.js';
-import { ProfileStore } from '../apps/server/src/store.js';
+import { createSlimCloudServer } from '../apps/server/src/index.js';
+import { SlimCloudStore } from '../apps/server/src/slimStore.js';
 
 test('P1: sanitizeAiRemoteConfig clamps out-of-range values and normalizes weights', () => {
   const cfg = sanitizeAiRemoteConfig({
@@ -91,8 +91,8 @@ test('P1: rollout bucketing is deterministic per profileId', () => {
 });
 
 test('P1: GET /api/ai-config returns ETag and supports 304 Not Modified', async () => {
-  const store = new ProfileStore(':memory:');
-  const app = await createGameServer(store, 'test-secret', true);
+  const store = new SlimCloudStore(':memory:');
+  const app = await createSlimCloudServer(store, true);
   try {
     const r1 = await app.inject({ method: 'GET', url: '/api/ai-config' });
     assert.equal(r1.statusCode, 200);

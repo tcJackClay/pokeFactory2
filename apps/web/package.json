@@ -13,6 +13,7 @@
     "@rogue/assets": "workspace:*",
     "@rogue/battle-adapter": "workspace:*",
     "@rogue/core": "workspace:*",
+    "@rogue/game-engine": "workspace:*",
     "@rogue/shared": "workspace:*",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",

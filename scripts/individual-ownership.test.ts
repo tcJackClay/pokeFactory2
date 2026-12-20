@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { acceptsBattleFaints, countBattleFaints } from '../apps/server/src/battleFaints.js';
-import { checkAndMarkPartnerFainted, validPartnerTransition } from '../apps/server/src/partnerIdentity.js';
-import { insertSafariEntry } from '../apps/server/src/safariPool.js';
+import { acceptsBattleFaints, countBattleFaints } from '../packages/game-engine/src/battleFaints.js';
+import { checkAndMarkPartnerFainted, validPartnerTransition } from '../packages/game-engine/src/partnerIdentity.js';
+import { insertSafariEntry } from '../packages/game-engine/src/safariPool.js';
 import { createRogueMon, evolveRogueMon, getSpeciesLineageIds } from '../packages/battle-adapter/src/index.js';
 import { ACHIEVEMENTS_CATALOG, evaluateQuestUnlocks, getSafariRoamingEntries } from '../packages/rogue-core/src/index.js';
 import type {

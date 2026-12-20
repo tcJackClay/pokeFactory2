@@ -19,7 +19,7 @@ import {
   TRAINER_LOOKS_CATALOG,
   UI_THEMES_CATALOG,
 } from '../packages/rogue-core/src/index.ts';
-import { getRunAppearanceSnapshot } from '../apps/server/src/victoryLap.ts';
+import { getRunAppearanceSnapshot } from '../packages/game-engine/src/victoryLap.js';
 import type { PlayerProfile, RunState } from '../packages/shared/src/index.ts';
 
 function makeTestProfile(overrides: Partial<PlayerProfile> = {}): PlayerProfile {

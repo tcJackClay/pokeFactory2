@@ -194,8 +194,11 @@ import {
   reviewPcCleanup,
   VALID_NATURE_NAMES,
 } from '../packages/rogue-core/src/index.js';
-import { createGameServer } from '../apps/server/src/index.js';
-import { ProfileStore } from '../apps/server/src/store.js';
+import {
+  createTestGameServer as createGameServer,
+  FileBackedLocalStore as ProfileStore,
+} from './testStoreHelper.js';
+import { SlimCloudStore } from '../apps/server/src/slimStore.js';
 import {
   clampBattleMoneyDelta,
   sanitizeImportedProfile,
@@ -204,14 +207,14 @@ import {
   SAVE_SCHEMA_VERSION,
   signSaveExportPayload,
   verifySaveExportSignature,
-} from '../apps/server/src/saveSecurity.js';
+} from '../packages/game-engine/src/saveSecurity.js';
 import {
   applyVictoryLapPostWinHeal,
   buildHallOfFameChampionInput,
   normalizePartyToLevel100,
   pickNextVictoryLapOpponent,
   settleVictoryLapOutcome,
-} from '../apps/server/src/victoryLap.js';
+} from '../packages/game-engine/src/victoryLap.js';
 import {
   buildUniqueMonFromOffer,
   estimateExpectedDamage,
@@ -3279,9 +3282,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       unlockedCardIds: ['brendan', 'may', 'wally', 'steven', 'cynthia'],
       cardSuppliesRefunded: undefined,
     };
-    (store as any).db
-      .prepare('UPDATE profiles SET payload = ? WHERE id = ?')
-      .run(JSON.stringify(legacyRow), p.id);
+    store._state.profiles[p.id] = legacyRow as unknown as typeof p;
 
     const firstLoad = store.get(p.id)!;
     assert.equal(firstLoad.buildingSupplies, 65, 'First load must refund 55 legacy card supplies (10 + 55 = 65)');
@@ -5152,14 +5153,18 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
       'Any Special Challenge clear (e.g. classic) MUST trigger campaign_any_clear / Leon'
     );
 
-    // 3. Legacy SQLite HARD rows & Profile fields migrate idempotently into AVERAGE (resolving UNIQUE conflicts!)
+    // 3. Legacy SQLite HARD rows (SlimCloudStore) & Profile/Run fields (LocalProfileStore) migrate idempotently into AVERAGE
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rogue-hard-mig-'));
     const dbFile = path.join(tmpDir, 'test.sqlite');
+    const localFile = path.join(tmpDir, 'local.json');
     try {
-      const store1 = new ProfileStore(dbFile);
-      const pBoth = store1.createGuest('双档老玩家');
-      const pHardOnly = store1.createGuest('仅困难玩家');
-      store1.recordVictoryLapResult({
+      const local1 = new ProfileStore(localFile);
+      const pBoth = local1.createGuest('双档老玩家');
+      const pHardOnly = local1.createGuest('仅困难玩家');
+      local1.close();
+
+      const cloud1 = new SlimCloudStore(dbFile);
+      cloud1.recordVictoryLapResult({
         profileId: pBoth.id,
         championId: 'c_avg_1',
         nickname: pBoth.nickname,
@@ -5172,9 +5177,9 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
         partySpeciesIds: ['garchomp'],
         achievedAt: '2026-12-01T00:00:00.000Z',
       });
-      store1.close();
+      cloud1.close();
 
-      // Inject legacy HARD rows directly into SQLite tables + legacy profile fields
+      // Inject legacy HARD rows directly into SQLite tables
       const rawDb = new DatabaseSync(dbFile);
       rawDb
         .prepare(
@@ -5250,8 +5255,11 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
             achievedAt: '2026-12-03T00:00:00.000Z',
           })
         );
-      // Legacy profile with HARD difficulty + title_hard_conqueror + leon already unlocked
-      const legacyProfilePayload = {
+      rawDb.close();
+
+      // Inject legacy HARD profile & run directly into persisted local snapshot
+      const rawSnap = JSON.parse(fs.readFileSync(localFile, 'utf8'));
+      rawSnap.profiles[pBoth.id] = {
         ...pBoth,
         clearedDifficulties: ['HARD', 'BRUTAL'],
         victoryLapBestStreakByDifficulty: { AVERAGE: 4, HARD: 9 },
@@ -5260,18 +5268,14 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
         equippedTitleId: 'title_hard_conqueror',
         unlockedCardIds: ['brendan', 'may', 'leon'],
       };
-      rawDb
-        .prepare(`UPDATE profiles SET payload = ? WHERE id = ?`)
-        .run(JSON.stringify(legacyProfilePayload), pBoth.id);
-      rawDb
-        .prepare(`INSERT INTO runs (profile_id, payload, updated_at) VALUES (?, ?, '2026-12-03T00:00:00.000Z')`)
-        .run(pHardOnly.id, JSON.stringify({ ...baseClearRun, profileId: pHardOnly.id, difficulty: 'HARD' }));
-      rawDb.close();
+      rawSnap.runs[pHardOnly.id] = { ...baseClearRun, profileId: pHardOnly.id, difficulty: 'HARD' };
+      fs.writeFileSync(localFile, JSON.stringify(rawSnap), 'utf8');
 
-      // Re-open ProfileStore -> triggers automatic idempotent HARD -> AVERAGE migration
-      const store2 = new ProfileStore(dbFile);
+      // Re-open SlimCloudStore + LocalProfileStore -> triggers automatic idempotent HARD -> AVERAGE migration
+      const cloud2 = new SlimCloudStore(dbFile);
+      const local2 = new ProfileStore(localFile);
       try {
-        const vlAvg = store2.getVictoryLapLeaderboard('AVERAGE', 20);
+        const vlAvg = cloud2.getVictoryLapLeaderboard('AVERAGE', 20);
         const bothRow = vlAvg.find((r) => r.profileId === pBoth.id);
         const hardOnlyRow = vlAvg.find((r) => r.profileId === pHardOnly.id);
         assert.equal(bothRow?.bestStreak, 9, 'Conflict resolution must preserve higher HARD streak (9 > 4)');
@@ -5279,24 +5283,25 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
         assert.equal(hardOnlyRow?.bestStreak, 6, 'HARD-only VL ranking must migrate to AVERAGE');
         assert.equal(hardOnlyRow?.difficulty, 'AVERAGE');
 
-        const hofAvg = store2.getActiveHallOfFameSummaries('AVERAGE', 20);
+        const hofAvg = cloud2.getActiveHallOfFameSummaries('AVERAGE', 20);
         assert.ok(hofAvg.some((c) => c.id === 'hof_hard_1'), 'Legacy HARD HoF champion must migrate to AVERAGE');
 
-        const lbAvg = store2.getProfileLeaderboard(pHardOnly.id, 'AVERAGE');
+        const lbAvg = cloud2.getProfileLeaderboard(pHardOnly.id, 'AVERAGE');
         assert.equal(lbAvg.length, 1);
         assert.equal(lbAvg[0].difficulty, 'AVERAGE');
 
-        const loadedProfile = store2.get(pBoth.id)!;
+        const loadedProfile = local2.get(pBoth.id)!;
         assert.deepEqual(loadedProfile.clearedDifficulties, ['AVERAGE', 'BRUTAL']);
         assert.equal(loadedProfile.victoryLapBestStreakByDifficulty?.AVERAGE, 9);
         assert.deepEqual(loadedProfile.victoryLapMilestoneClaimed?.AVERAGE, [5, 10]);
         assert.equal(loadedProfile.equippedTitleId, 'title_challenge_conqueror');
         assert.ok(loadedProfile.unlockedCardIds.includes('leon'), 'Existing unlocked Leon card must be preserved');
 
-        const loadedRun = store2.getActiveRun(pHardOnly.id)!;
+        const loadedRun = local2.getActiveRun(pHardOnly.id)!;
         assert.equal(loadedRun.difficulty, 'AVERAGE', 'Legacy active HARD run must normalize to AVERAGE on load');
       } finally {
-        store2.close();
+        cloud2.close();
+        local2.close();
       }
     } finally {
       try {
@@ -6426,7 +6431,7 @@ describe('Module C Audit Remediation Suite (9 Special Event Rooms & 4 Shrine Var
     assert.ok(texts.some((t) => t.includes('回复了体力')), 'Must log direct -heal');
     assert.ok(texts.some((t) => t.includes('被强行拖上场了')), 'Must log drag forced switch');
 
-    // 2. Multi-KO EXP / Level-Up / Soft-Cap / Evo logs must never spam duplicates
+    // 2. Multi-KO EXP / Level-Up / Soft-Cap / Evo must apply stats & flags silently without cluttering battle logs
     const expP1 = createRogueMon({ speciesId: 'charmander', level: 15, customMoves: ['flamethrower'] });
     const expP2 = createRogueMon({ speciesId: 'bulbasaur', level: 15, customMoves: ['razorleaf'] });
     const expSess = new RogueBattleSession(
@@ -6438,7 +6443,7 @@ describe('Module C Audit Remediation Suite (9 Special Event Rooms & 4 Shrine Var
       ],
       {
         kind: 'TRAINER',
-        enemyName: '升级去重测试员',
+        enemyName: '升级静默测试员',
         levelCap: 18,
         softLevelCap: 16,
         expAll: true,
@@ -6450,21 +6455,32 @@ describe('Module C Audit Remediation Suite (9 Special Event Rooms & 4 Shrine Var
       expSnap = expSess.submitAction({ type: 'move', moveSlot: 1 });
     }
     const expLogs = expSnap.logs.map((l) => l.text);
-    // Charmander & Bulbasaur level 15 -> 16 on KO #1 (merged into 1 line each), and cap/evo notices must appear at most once!
-    assert.equal(
-      expLogs.filter((t) => t.includes('小火龙') && t.includes('升至 Lv.16')).length,
-      1,
-      'Charmander level-up must appear exactly once and be merged with EXP gain'
+    const syncedExpParty = expSess.exportSyncedParty();
+    assert.equal(syncedExpParty[0]?.level, 16, 'Charmander must still level up from 15 to 16 mid-battle');
+    assert.equal(syncedExpParty[1]?.level, 16, 'Bulbasaur must still level up from 15 to 16 via expAll');
+    assert.equal(expSnap.playerActive?.level, 16, 'Active battle HUD snapshot level must update live to Lv.16');
+    assert.ok(expSnap.expGainedTotal > 0, 'Battle settlement expGainedTotal must remain populated');
+    assert.ok(
+      syncedExpParty[0]?.pendingEvoSpeciesIds?.includes('charmeleon'),
+      'Charmander pending evolution flag must still unlock at Lv.16'
     );
     assert.equal(
-      expLogs.filter((t) => t.includes('小火龙') && t.includes('看起来可以进化了')).length,
-      1,
-      'Evolution notice must NOT repeat on KO #2 and KO #3 when capped'
-    );
-    assert.equal(
-      expLogs.filter((t) => t.includes('已达当前软上限')).length,
+      expSnap.logs.filter((l) => l.kind === 'exp').length,
       0,
-      'Mons that just leveled up to softCap already showed level-up and must not spam softCap notice on KO #2 and KO #3'
+      'Level-up and EXP gain must NOT emit battle log entries'
+    );
+    assert.equal(
+      expLogs.filter((t) =>
+        t.includes('点经验') ||
+        t.includes('升至 Lv.') ||
+        t.includes('看起来可以进化了') ||
+        t.includes('已达当前软上限') ||
+        t.includes('已达到当前阶段等级上限') ||
+        t.includes('学会了新招式') ||
+        t.includes('想要学习')
+      ).length,
+      0,
+      'Battle logs must contain zero EXP, level-up, cap, move-learn, or evolution notices'
     );
   });
 
@@ -6891,14 +6907,15 @@ describe('Module E Audit Remediation Suite (In-Run Prep & Hub Cultivation)', () 
           coinCases: { small: 8, large: 4 }, // excess: 3 small (3*1300=3900) + 2 large (2*12500=25000) = 28900
         },
       };
-      // Write raw row directly into sqlite to simulate legacy persisted JSON
-      const db = new DatabaseSync(path.join(tmpDir, 'state.sqlite'));
-      db.prepare('UPDATE profiles SET payload = ? WHERE id = ?').run(JSON.stringify(corrupted), p.id);
-      db.close();
+      // Write corrupted profile directly into persisted local JSON snapshot
+      store.close();
+      const snapFile = path.join(tmpDir, 'state.sqlite');
+      const rawSnap = JSON.parse(fs.readFileSync(snapFile, 'utf8'));
+      rawSnap.profiles[p.id] = corrupted;
+      fs.writeFileSync(snapFile, JSON.stringify(rawSnap), 'utf8');
 
       // Reopen store to hydrate & normalize legacy profile
-      store.close();
-      const reloaded = new ProfileStore(path.join(tmpDir, 'state.sqlite'));
+      const reloaded = new ProfileStore(snapFile);
       try {
         const migrated = reloaded.get(p.id)!;
         assert.equal(migrated.preRunSupplySlotExpanded, false, 'Retired preRunSupplySlotExpanded must reset');

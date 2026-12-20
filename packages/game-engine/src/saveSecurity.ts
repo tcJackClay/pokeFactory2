@@ -1,6 +1,4 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
+import { hmacSha256Hex, randomBytes, randomBytesHex, sha256Hex, timingSafeEqualStr } from './cryptoCompat.js';
 import {
   canSpeciesLearnMove,
   getBaseEggSpeciesId,
@@ -67,7 +65,7 @@ const TRANSFER_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const TRANSFER_CODE_BODY_RE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$/;
 
 export function generateTransferCode(): string {
-  const bytes = crypto.randomBytes(8);
+  const bytes = randomBytes(8);
   let raw = '';
   for (let i = 0; i < 8; i++) {
     raw += TRANSFER_ALPHABET[bytes[i] % TRANSFER_ALPHABET.length];
@@ -90,7 +88,7 @@ export function normalizeTransferCode(input: unknown): string | null {
 }
 
 export function hashTransferCode(normalizedCode: string): string {
-  return crypto.createHash('sha256').update(normalizedCode, 'utf8').digest('hex');
+  return sha256Hex(normalizedCode);
 }
 
 const VALID_ACH_IDS = new Set(ACHIEVEMENTS_CATALOG.map((q) => q.id));
@@ -460,35 +458,8 @@ function filterStringArray(val: unknown, allowed?: Set<string>, maxLen = 2000): 
   return out;
 }
 
-export function loadOrCreateSaveSigningSecret(dataDir = path.resolve(process.cwd(), 'data')): string {
-  const fromEnv = process.env.SAVE_SIGNING_SECRET?.trim();
-  if (fromEnv && fromEnv.length >= 16) return fromEnv;
-
-  const keyFile = path.join(dataDir, '.save_hmac_key');
-  try {
-    fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-    if (fs.existsSync(keyFile)) {
-      const existing = fs.readFileSync(keyFile, 'utf8').trim();
-      if (existing.length >= 32) {
-        try {
-          fs.chmodSync(keyFile, 0o600);
-        } catch {
-          // ignore on Windows
-        }
-        return existing;
-      }
-    }
-    const generated = crypto.randomBytes(32).toString('hex');
-    fs.writeFileSync(keyFile, generated, { encoding: 'utf8', mode: 0o600 });
-    try {
-      fs.chmodSync(keyFile, 0o600);
-    } catch {
-      // ignore on Windows
-    }
-    return generated;
-  } catch {
-    return crypto.randomBytes(32).toString('hex');
-  }
+export function createEphemeralSaveSigningSecret(): string {
+  return randomBytesHex(32);
 }
 
 export interface SignableSavePayload {
@@ -503,7 +474,7 @@ export function signSaveExportPayload(payload: SignableSavePayload, secret: stri
     profile: payload.profile,
     activeRun: payload.activeRun ?? null,
   });
-  return crypto.createHmac('sha256', secret).update(canonical, 'utf8').digest('hex');
+  return hmacSha256Hex(secret, canonical);
 }
 
 export function verifySaveExportSignature(
@@ -515,9 +486,7 @@ export function verifySaveExportSignature(
     return false;
   }
   const expected = signSaveExportPayload(payload, secret);
-  const a = Buffer.from(expected, 'hex');
-  const b = Buffer.from(signature.toLowerCase(), 'hex');
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  return timingSafeEqualStr(expected.toLowerCase(), signature.toLowerCase());
 }
 
 /**

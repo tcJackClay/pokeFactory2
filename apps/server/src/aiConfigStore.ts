@@ -4,15 +4,13 @@ import path from 'node:path';
 import {
   DEFAULT_AI_REMOTE_CONFIG,
   sanitizeAiRemoteConfig,
-} from '@rogue/battle-adapter';
-import type {
-  AiBattleTelemetry,
-  AiHabitDelta,
-  AiPlayerModelSnapshot,
-  AiRemoteConfig,
-  BattleRole,
-  DifficultyPreset,
-  RevealedMonIntelSnapshot,
+  type AiBattleTelemetry,
+  type AiHabitDelta,
+  type AiPlayerModelSnapshot,
+  type AiRemoteConfig,
+  type BattleRole,
+  type DifficultyPreset,
+  type RevealedMonIntelSnapshot,
 } from '@rogue/shared';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -219,13 +217,27 @@ function scheduleTelemetryFlush(): void {
   }, 3000);
 }
 
-export function recordAiBattleTelemetry(t: AiBattleTelemetry | undefined): void {
+const MAX_TELEMETRY_BUCKETS = 32;
+const VALID_ROLES = new Set<BattleRole>(['GYM', 'ELITE', 'CHAMPION', 'RIVAL', 'TEAM_BOSS', 'OTHER']);
+const VALID_DIFFS = new Set<DifficultyPreset>(['EASY', 'AVERAGE', 'BRUTAL']);
+
+export function recordAiBattleTelemetry(
+  t: AiBattleTelemetry | undefined,
+  opts?: { enforceActiveVersion?: boolean }
+): void {
   if (!t || typeof t !== 'object') return;
   if (!t.aiConfigVersion || !t.battleRole || !t.difficulty) return;
+  if (!VALID_ROLES.has(t.battleRole) || !VALID_DIFFS.has(t.difficulty)) return;
+  const cleanVer = String(t.aiConfigVersion).trim().slice(0, 64);
+  if (opts?.enforceActiveVersion) {
+    const activeVersion = getActiveAiRemoteConfig().config.version;
+    if (cleanVer !== activeVersion && cleanVer !== DEFAULT_AI_REMOTE_CONFIG.version) return;
+  }
   loadTelemetryOnce();
-  const key = `${t.aiConfigVersion}|${t.battleRole}|${t.difficulty}`;
+  const key = `${cleanVer}|${t.battleRole}|${t.difficulty}`;
+  if (!telemetryBuckets.has(key) && telemetryBuckets.size >= MAX_TELEMETRY_BUCKETS) return;
   const cur: AiTelemetryBucket = telemetryBuckets.get(key) ?? {
-    aiConfigVersion: String(t.aiConfigVersion).slice(0, 64),
+    aiConfigVersion: cleanVer,
     battleRole: t.battleRole,
     difficulty: t.difficulty,
     samples: 0,
