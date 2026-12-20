@@ -10,13 +10,19 @@ const SKIN_IDS: readonly UiThemeId[] = [
   'flowers',
   'gym_fort',
   'champion_hall',
-  'eevee_cafe',
-  'gengar_night',
   'rayquaza_jade',
   'kyogre_abyss',
   'rainbow_prism',
   'cynthia_gold',
+  'red_silver',
+  'n_cube',
+  'marnie_punk',
 ];
+
+const LEGACY_SKIN_MAP: Readonly<Record<string, UiThemeId>> = {
+  eevee_cafe: 'n_cube',
+  gengar_night: 'red_silver',
+};
 
 export function getStoredThemePreference(): ThemePreference {
   try {
@@ -74,7 +80,9 @@ export function applyThemePreference(pref: ThemePreference, persist = true): 'da
 }
 
 export function normalizeSkin(raw: unknown): UiThemeId {
-  return SKIN_IDS.includes(raw as UiThemeId) ? (raw as UiThemeId) : 'wooden';
+  if (typeof raw !== 'string') return 'wooden';
+  if (SKIN_IDS.includes(raw as UiThemeId)) return raw as UiThemeId;
+  return LEGACY_SKIN_MAP[raw] ?? 'wooden';
 }
 
 export function getStoredSkin(): UiThemeId {

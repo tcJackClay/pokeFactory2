@@ -1,12 +1,15 @@
 /*
- * Curated Full UI Themes (11 complete non-mix-and-match themes x Light/Dark).
- * Editorial restraint: tonal surface harmony, whisper-quiet monochrome textures (3-5% opacity),
+ * Curated Full UI Themes (12 Legendary Pokémon & Iconic Character themes x Light/Dark).
+ * Editorial restraint: tonal surface harmony, Switch-OLED-style etched line-art patterns (4-6% opacity),
  * subtle 1px tonal hairlines, and grounded contact shadows.
  *
  * Semantic colors (types, HP, danger, shiny gold, primary gold CTA) never change.
  * .skin-neutral (battle/tactical scenes) restores the clean neutral palette so battles stay crisp.
  */
 
+/* ═══════════════════════════════════════════════════════════════════════
+   1. 丰缘青翠 (wooden · Default) — Hoenn Emerald Mint + PokéNav Crosshair Grid
+   ═══════════════════════════════════════════════════════════════════════ */
 :root {
   --skin-accent: #1fc3b3;
   --skin-accent-strong: #14998c;
@@ -26,8 +29,8 @@
   --skin-trim: linear-gradient(90deg, transparent, rgba(31, 195, 179, 0.42), transparent);
   --skin-halo-a: rgba(31, 195, 179, 0.055);
   --skin-halo-b: rgba(14, 165, 233, 0.035);
-  --skin-pattern-size: 40px 40px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M0 20H40M20 0V40' stroke='%2314998c' stroke-opacity='0.035' stroke-width='1'/%3E%3Ccircle cx='20' cy='20' r='1.2' fill='%2314998c' fill-opacity='0.06'/%3E%3C/svg%3E");
+  --skin-pattern-size: 48px 48px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M0 24H48M24 0V48' stroke='%2314998c' stroke-opacity='0.036' stroke-width='0.9'/%3E%3Ccircle cx='24' cy='24' r='4.2' stroke='%2314998c' stroke-opacity='0.055' stroke-width='0.9' fill='none'/%3E%3Cpath d='M24 17V20M24 28V31M17 24H20M28 24H31' stroke='%230ea5e9' stroke-opacity='0.065' stroke-width='1' stroke-linecap='round'/%3E%3C/svg%3E");
   --skin-shell-from: #f2f8f7;
   --skin-shell-to: #e7f1ef;
   --skin-stripe: rgba(31, 195, 179, 0.03);
@@ -44,7 +47,7 @@
   --skin-card-lip: rgba(5, 10, 20, 0.4);
   --skin-halo-a: rgba(45, 212, 191, 0.06);
   --skin-halo-b: rgba(56, 189, 248, 0.04);
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M0 20H40M20 0V40' stroke='%235eead4' stroke-opacity='0.038' stroke-width='1'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M0 24H48M24 0V48' stroke='%235eead4' stroke-opacity='0.038' stroke-width='0.9'/%3E%3Ccircle cx='24' cy='24' r='4.2' stroke='%235eead4' stroke-opacity='0.06' stroke-width='0.9' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #121e2b;
   --skin-shell-to: #0c141f;
   --skin-stripe: rgba(31, 195, 179, 0.04);
@@ -96,20 +99,20 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   1. 红砖小镇 (red_brick) — Warm Parchment / Espresso + Faint Brick Weave
+   2. 始源熔岩 (red_brick) — Primal Magma Crimson × Basalt + Ω Tectonic Rune
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-skin="red_brick"] {
-  --skin-accent: #d95d39;
-  --skin-accent-strong: #bc4928;
-  --skin-accent-ink: #99391d;
+  --skin-accent: #d94826;
+  --skin-accent-strong: #b83a1c;
+  --skin-accent-ink: #942c14;
   --skin-accent-light: #fdba9a;
-  --skin-accent-bright: #f48b64;
+  --skin-accent-bright: #f47c55;
   --skin-accent-2: #c97a3a;
-  --skin-btn-from: #ea7c54;
-  --skin-btn-to: #cc522c;
-  --skin-btn-edge: #ad4120;
-  --skin-btn-lip: #873116;
-  --skin-btn-shadow: rgba(110, 40, 15, 0.42);
+  --skin-btn-from: #eb6d44;
+  --skin-btn-to: #c93f1f;
+  --skin-btn-edge: #a63216;
+  --skin-btn-lip: #82250e;
+  --skin-btn-shadow: rgba(110, 35, 14, 0.42);
   --wf-bg-panel: #fffbf7;
   --wf-bg-card: #f9f1ea;
   --wf-border-panel: #e4cfc0;
@@ -126,11 +129,11 @@
   --wf-dock-border: #e2cbb9;
   --skin-panel-lip: rgba(182, 142, 116, 0.34);
   --skin-card-lip: rgba(192, 154, 128, 0.28);
-  --skin-trim: linear-gradient(90deg, transparent, rgba(217, 93, 57, 0.38), transparent);
-  --skin-halo-a: rgba(217, 93, 57, 0.05);
+  --skin-trim: linear-gradient(90deg, transparent, rgba(217, 72, 38, 0.4), transparent);
+  --skin-halo-a: rgba(217, 72, 38, 0.05);
   --skin-halo-b: rgba(201, 122, 58, 0.04);
-  --skin-pattern-size: 44px 28px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='28' viewBox='0 0 44 28'%3E%3Cpath d='M0 14H44M0 28H44M22 0V14M0 14V28M44 14V28' stroke='%2399391d' stroke-opacity='0.042' stroke-width='1' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern-size: 64px 64px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M16 40H23V35A10 10 0 1 1 41 35V40H48' stroke='%23942c14' stroke-opacity='0.055' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M4 12L14 18L10 28M52 50L60 44' stroke='%23c97a3a' stroke-opacity='0.05' stroke-width='1' stroke-linecap='round' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #fbf5ef;
   --skin-shell-to: #f2e5d9;
   --skin-map-a: rgba(254, 215, 170, 0.7);
@@ -141,25 +144,25 @@
   --skin-map-2: #f3e9de;
 }
 :root[data-theme="dark"][data-skin="red_brick"] {
-  --wf-bg-panel: #251a17;
-  --wf-bg-card: #30211d;
-  --wf-border-panel: #4f362e;
-  --wf-border-card: #432d26;
-  --wf-seg-bg: #1c1311;
-  --wf-seg-border: #4b332b;
-  --wf-pill-bg: #231815;
-  --wf-pill-border: #52372e;
-  --wf-bar-from: #2b1d19;
-  --wf-bar-via: #231714;
-  --wf-bar-to: #1b1210;
-  --wf-dock-from: #271b18;
-  --wf-dock-to: #1a110f;
-  --wf-dock-border: #4d342c;
+  --wf-bg-panel: #241815;
+  --wf-bg-card: #2f201c;
+  --wf-border-panel: #4f352d;
+  --wf-border-card: #432c25;
+  --wf-seg-bg: #1b1210;
+  --wf-seg-border: #4a3129;
+  --wf-pill-bg: #221614;
+  --wf-pill-border: #52362d;
+  --wf-bar-from: #2a1c18;
+  --wf-bar-via: #221613;
+  --wf-bar-to: #1a110f;
+  --wf-dock-from: #261a17;
+  --wf-dock-to: #19100e;
+  --wf-dock-border: #4d332b;
   --skin-panel-lip: rgba(14, 6, 4, 0.6);
   --skin-card-lip: rgba(14, 6, 4, 0.48);
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='28' viewBox='0 0 44 28'%3E%3Cpath d='M0 14H44M0 28H44M22 0V14M0 14V28M44 14V28' stroke='%23fdba9a' stroke-opacity='0.045' stroke-width='1' fill='none'/%3E%3C/svg%3E");
-  --skin-shell-from: #211614;
-  --skin-shell-to: #140d0c;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M16 40H23V35A10 10 0 1 1 41 35V40H48' stroke='%23fdba9a' stroke-opacity='0.06' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M4 12L14 18L10 28M52 50L60 44' stroke='%23f59e0b' stroke-opacity='0.05' stroke-width='1' stroke-linecap='round' fill='none'/%3E%3C/svg%3E");
+  --skin-shell-from: #201513;
+  --skin-shell-to: #130c0b;
   --skin-map-a: rgba(251, 143, 98, 0.14);
   --skin-map-b: rgba(232, 104, 63, 0.12);
   --skin-map-c: rgba(245, 158, 11, 0.1);
@@ -169,7 +172,7 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   2. 花海广场 (flowers) — Soft Blush Ivory / Plum Velvet + Faint Petal Motif
+   3. 葛拉花海 (flowers) — Gracidea Rose × Sprout Mint + 6-Petal Blossom Etching
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-skin="flowers"] {
   --skin-accent: #e05297;
@@ -177,7 +180,7 @@
   --skin-accent-ink: #a62664;
   --skin-accent-light: #f9a8d4;
   --skin-accent-bright: #f472b6;
-  --skin-accent-2: #b9839e;
+  --skin-accent-2: #10b981;
   --skin-btn-from: #ee74ae;
   --skin-btn-to: #cf3d82;
   --skin-btn-edge: #b32d6d;
@@ -201,11 +204,11 @@
   --skin-card-radius: 0.8rem;
   --skin-panel-lip: rgba(196, 152, 176, 0.32);
   --skin-card-lip: rgba(206, 166, 188, 0.28);
-  --skin-trim: linear-gradient(90deg, transparent, rgba(224, 82, 151, 0.34), transparent);
+  --skin-trim: linear-gradient(90deg, transparent, rgba(224, 82, 151, 0.35), transparent);
   --skin-halo-a: rgba(224, 82, 151, 0.05);
-  --skin-halo-b: rgba(185, 131, 158, 0.04);
-  --skin-pattern-size: 56px 56px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cellipse cx='14' cy='14' rx='3.8' ry='1.8' transform='rotate(-30 14 14)' fill='%23c8387d' fill-opacity='0.048'/%3E%3Cellipse cx='42' cy='40' rx='3.6' ry='1.7' transform='rotate(24 42 40)' fill='%23c8387d' fill-opacity='0.042'/%3E%3Ccircle cx='42' cy='14' r='1.1' fill='%23c8387d' fill-opacity='0.06'/%3E%3C/svg%3E");
+  --skin-halo-b: rgba(16, 185, 129, 0.035);
+  --skin-pattern-size: 64px 64px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg transform='translate(22 22)' stroke='%23c8387d' stroke-opacity='0.055' stroke-width='0.95' fill='none'%3E%3Cellipse rx='2.6' ry='6.2' transform='translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(60) translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(120) translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(180) translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(240) translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(300) translate(0 -6.5)'/%3E%3Ccircle r='2.1'/%3E%3C/g%3E%3Cpath d='M46 46Q52 40 56 46Q50 52 46 46Z' stroke='%2310b981' stroke-opacity='0.06' stroke-width='0.95' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #fcf4f8;
   --skin-shell-to: #f4e7ef;
   --skin-map-a: rgba(251, 207, 232, 0.6);
@@ -232,7 +235,7 @@
   --wf-dock-border: #4a3159;
   --skin-panel-lip: rgba(10, 4, 16, 0.6);
   --skin-card-lip: rgba(10, 4, 16, 0.48);
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cellipse cx='14' cy='14' rx='3.8' ry='1.8' transform='rotate(-30 14 14)' fill='%23f9a8d4' fill-opacity='0.05'/%3E%3Cellipse cx='42' cy='40' rx='3.6' ry='1.7' transform='rotate(24 42 40)' fill='%23f9a8d4' fill-opacity='0.042'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg transform='translate(22 22)' stroke='%23f9a8d4' stroke-opacity='0.06' stroke-width='0.95' fill='none'%3E%3Cellipse rx='2.6' ry='6.2' transform='translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(60) translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(120) translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(180) translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(240) translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(300) translate(0 -6.5)'/%3E%3Ccircle r='2.1'/%3E%3C/g%3E%3Cpath d='M46 46Q52 40 56 46Q50 52 46 46Z' stroke='%236ee7b7' stroke-opacity='0.055' stroke-width='0.95' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #201427;
   --skin-shell-to: #130b19;
   --skin-map-a: rgba(244, 114, 182, 0.14);
@@ -244,7 +247,7 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   3. 道馆要塞 (gym_fort) — Architectural Steel + Whisper Hex Grid
+   4. 苍钢巨金 (gym_fort) — Champion Steel Blue × Silver + Metagross X-Cross Facet
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-skin="gym_fort"] {
   --skin-accent: #2d66d6;
@@ -279,8 +282,8 @@
   --skin-trim: linear-gradient(90deg, transparent, rgba(45, 102, 214, 0.38), transparent);
   --skin-halo-a: rgba(45, 102, 214, 0.05);
   --skin-halo-b: rgba(100, 116, 139, 0.04);
-  --skin-pattern-size: 42px 36px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='42' height='36' viewBox='0 0 42 36'%3E%3Cpath d='M10.5 0L21 6V18L10.5 24L0 18V6Z M31.5 18L42 24V36L31.5 42L21 36V24Z' stroke='%231e50b8' stroke-opacity='0.04' stroke-width='0.9' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern-size: 56px 56px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M28 6L46 16.5V39.5L28 50L10 39.5V16.5Z' stroke='%231e50b8' stroke-opacity='0.042' stroke-width='0.9' fill='none'/%3E%3Cpath d='M19 19L37 37M37 19L19 37' stroke='%23475569' stroke-opacity='0.055' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
   --skin-shell-from: #f0f5fc;
   --skin-shell-to: #e2ebf7;
   --skin-map-a: rgba(191, 219, 254, 0.6);
@@ -305,7 +308,7 @@
   --wf-dock-from: #152138;
   --wf-dock-to: #0c1424;
   --wf-dock-border: #2b4066;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='42' height='36' viewBox='0 0 42 36'%3E%3Cpath d='M10.5 0L21 6V18L10.5 24L0 18V6Z M31.5 18L42 24V36L31.5 42L21 36V24Z' stroke='%2393c5fd' stroke-opacity='0.045' stroke-width='0.9' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M28 6L46 16.5V39.5L28 50L10 39.5V16.5Z' stroke='%2393c5fd' stroke-opacity='0.045' stroke-width='0.9' fill='none'/%3E%3Cpath d='M19 19L37 37M37 19L19 37' stroke='%23cbd5e1' stroke-opacity='0.055' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
   --skin-shell-from: #111a2d;
   --skin-shell-to: #0a101d;
   --skin-map-a: rgba(96, 165, 250, 0.14);
@@ -317,7 +320,7 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   4. 冠军殿堂 (champion_hall) — Royal Marble / Obsidian + Muted Champagne Trim
+   5. 朔月星穹 (champion_hall) — Lunar Royal Violet × Moon Gold + Crescent & Star Orbit
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-skin="champion_hall"] {
   --skin-accent: #7344cc;
@@ -347,11 +350,11 @@
   --wf-dock-border: #d9cde8;
   --skin-panel-lip: rgba(168, 152, 194, 0.34);
   --skin-card-lip: rgba(178, 164, 202, 0.28);
-  --skin-trim: linear-gradient(90deg, transparent, rgba(196, 160, 89, 0.55), transparent);
+  --skin-trim: linear-gradient(90deg, transparent, rgba(196, 160, 89, 0.52), transparent);
   --skin-halo-a: rgba(115, 68, 204, 0.05);
   --skin-halo-b: rgba(196, 160, 89, 0.055);
-  --skin-pattern-size: 48px 48px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M24 6L42 24L24 42L6 24Z' stroke='%236c3ec7' stroke-opacity='0.042' stroke-width='0.9' fill='none'/%3E%3Ccircle cx='24' cy='24' r='1.3' fill='%23b5904a' fill-opacity='0.085'/%3E%3C/svg%3E");
+  --skin-pattern-size: 64px 64px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M25 14A11 11 0 1 0 36 33A8.8 8.8 0 1 1 25 14Z' stroke='%236c3ec7' stroke-opacity='0.055' stroke-width='1.1' fill='none'/%3E%3Cpath d='M48 40L49.8 45.2L55 47L49.8 48.8L48 54L46.2 48.8L41 47L46.2 45.2Z' stroke='%23b5904a' stroke-opacity='0.07' stroke-width='0.9' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #f6f2fc;
   --skin-shell-to: #ebe4f6;
   --skin-map-a: rgba(253, 230, 138, 0.58);
@@ -378,7 +381,7 @@
   --wf-dock-border: #5a4834;
   --skin-panel-lip: rgba(8, 4, 18, 0.65);
   --skin-card-lip: rgba(8, 4, 18, 0.52);
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M24 6L42 24L24 42L6 24Z' stroke='%23d8b4fe' stroke-opacity='0.045' stroke-width='0.9' fill='none'/%3E%3Ccircle cx='24' cy='24' r='1.3' fill='%23e5c57a' fill-opacity='0.08'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M25 14A11 11 0 1 0 36 33A8.8 8.8 0 1 1 25 14Z' stroke='%23d8b4fe' stroke-opacity='0.06' stroke-width='1.1' fill='none'/%3E%3Cpath d='M48 40L49.8 45.2L55 47L49.8 48.8L48 54L46.2 48.8L41 47L46.2 45.2Z' stroke='%23f5d076' stroke-opacity='0.075' stroke-width='0.9' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #18112b;
   --skin-shell-to: #0e091c;
   --skin-map-a: rgba(250, 204, 21, 0.14);
@@ -390,141 +393,7 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   5. 暖绒奶茶 (eevee_cafe) — Cozy Latte Cream + Whisper Plaid
-   ═══════════════════════════════════════════════════════════════════════ */
-:root[data-skin="eevee_cafe"] {
-  --skin-accent: #ad6830;
-  --skin-accent-strong: #8f5222;
-  --skin-accent-ink: #754119;
-  --skin-accent-light: #f3cba0;
-  --skin-accent-bright: #d98d4e;
-  --skin-accent-2: #c99b66;
-  --skin-btn-from: #c88348;
-  --skin-btn-to: #a05b24;
-  --skin-btn-edge: #83491b;
-  --skin-btn-lip: #653611;
-  --skin-btn-shadow: rgba(92, 48, 16, 0.42);
-  --wf-bg-panel: #fffdf9;
-  --wf-bg-card: #f8f2e8;
-  --wf-border-panel: #e2d3c0;
-  --wf-border-card: #eadecd;
-  --wf-seg-bg: #efe6d8;
-  --wf-seg-border: #ddcdb8;
-  --wf-pill-bg: #fffdf9;
-  --wf-pill-border: #e1d0bc;
-  --wf-bar-from: #fffdf9;
-  --wf-bar-via: #faf5ec;
-  --wf-bar-to: #f1e8da;
-  --wf-dock-from: #faf5ec;
-  --wf-dock-to: #eee2d2;
-  --wf-dock-border: #ddc9b1;
-  --skin-panel-radius: 0.95rem;
-  --skin-panel-lip: rgba(176, 148, 116, 0.34);
-  --skin-card-lip: rgba(188, 162, 132, 0.28);
-  --skin-trim: linear-gradient(90deg, transparent, rgba(173, 104, 48, 0.36), transparent);
-  --skin-halo-a: rgba(173, 104, 48, 0.045);
-  --skin-halo-b: rgba(201, 155, 102, 0.05);
-  --skin-pattern-size: 40px 40px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Crect width='20' height='20' fill='%238f5222' fill-opacity='0.025'/%3E%3Crect x='20' y='20' width='20' height='20' fill='%238f5222' fill-opacity='0.025'/%3E%3Cpath d='M0 20H40M20 0V40' stroke='%238f5222' stroke-opacity='0.032' stroke-width='0.9'/%3E%3C/svg%3E");
-  --skin-shell-from: #faf5ec;
-  --skin-shell-to: #f0e6d7;
-  --skin-map-a: rgba(254, 243, 199, 0.72);
-  --skin-map-b: rgba(243, 203, 160, 0.44);
-  --skin-map-c: rgba(238, 224, 203, 0.5);
-  --skin-map-0: #f7efe2;
-  --skin-map-1: #fbf6ec;
-  --skin-map-2: #f1e6d6;
-}
-:root[data-theme="dark"][data-skin="eevee_cafe"] {
-  --wf-bg-panel: #241c16;
-  --wf-bg-card: #2e241c;
-  --wf-border-panel: #4c3b2e;
-  --wf-border-card: #413227;
-  --wf-seg-bg: #1b1510;
-  --wf-seg-border: #49382b;
-  --wf-pill-bg: #221a14;
-  --wf-pill-border: #503e30;
-  --wf-bar-from: #2a2119;
-  --wf-bar-via: #221a14;
-  --wf-bar-to: #19130f;
-  --wf-dock-from: #261e17;
-  --wf-dock-to: #18120e;
-  --wf-dock-border: #4a392c;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Crect width='20' height='20' fill='%23f3cba0' fill-opacity='0.028'/%3E%3Crect x='20' y='20' width='20' height='20' fill='%23f3cba0' fill-opacity='0.028'/%3E%3C/svg%3E");
-  --skin-shell-from: #1f1812;
-  --skin-shell-to: #130e0b;
-  --skin-map-0: #211a14;
-  --skin-map-1: #1c1611;
-  --skin-map-2: #15100c;
-}
-
-/* ═══════════════════════════════════════════════════════════════════════
-   6. 幽影暗夜 (gengar_night) — Muted Shadow Indigo + Whisper Crescent
-   ═══════════════════════════════════════════════════════════════════════ */
-:root[data-skin="gengar_night"] {
-  --skin-accent: #6838ba;
-  --skin-accent-strong: #5528a3;
-  --skin-accent-ink: #461e8c;
-  --skin-accent-light: #c4b5fd;
-  --skin-accent-bright: #a78bfa;
-  --skin-accent-2: #b85d79;
-  --skin-btn-from: #8356d6;
-  --skin-btn-to: #6334b3;
-  --skin-btn-edge: #4e2594;
-  --skin-btn-lip: #391873;
-  --skin-btn-shadow: rgba(59, 7, 100, 0.42);
-  --wf-bg-panel: #fcfaff;
-  --wf-bg-card: #f4f0fb;
-  --wf-border-panel: #d7caee;
-  --wf-border-card: #e3d8f4;
-  --wf-seg-bg: #ebe3f7;
-  --wf-seg-border: #d2c4ec;
-  --wf-pill-bg: #fdfbff;
-  --wf-pill-border: #d8cbee;
-  --wf-bar-from: #fdfbff;
-  --wf-bar-via: #f6f1fc;
-  --wf-bar-to: #ece4f8;
-  --wf-dock-from: #f6f1fc;
-  --wf-dock-to: #e9dff6;
-  --wf-dock-border: #d1c2e9;
-  --skin-panel-lip: rgba(142, 122, 184, 0.34);
-  --skin-card-lip: rgba(156, 138, 194, 0.28);
-  --skin-trim: linear-gradient(90deg, transparent, rgba(104, 56, 186, 0.36), transparent);
-  --skin-halo-a: rgba(104, 56, 186, 0.05);
-  --skin-halo-b: rgba(184, 93, 121, 0.035);
-  --skin-pattern-size: 60px 60px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60' viewBox='0 0 60 60'%3E%3Cpath d='M18 14A5.5 5.5 0 1 0 23.5 21.5A4.4 4.4 0 1 1 18 14Z' fill='%235528a3' fill-opacity='0.05'/%3E%3Ccircle cx='44' cy='40' r='1.3' fill='%235528a3' fill-opacity='0.055'/%3E%3C/svg%3E");
-  --skin-shell-from: #f4effb;
-  --skin-shell-to: #e9e0f6;
-  --skin-map-0: #efe9fa;
-  --skin-map-1: #f5f0fd;
-  --skin-map-2: #ebe2f8;
-}
-:root[data-theme="dark"][data-skin="gengar_night"] {
-  --wf-bg-panel: #191229;
-  --wf-bg-card: #221938;
-  --wf-border-panel: #45326b;
-  --wf-border-card: #382859;
-  --wf-seg-bg: #120c1f;
-  --wf-seg-border: #402e63;
-  --wf-pill-bg: #1b132d;
-  --wf-pill-border: #4d3675;
-  --wf-bar-from: #211738;
-  --wf-bar-via: #181129;
-  --wf-bar-to: #110b1f;
-  --wf-dock-from: #1d1531;
-  --wf-dock-to: #100b1d;
-  --wf-dock-border: #46326b;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60' viewBox='0 0 60 60'%3E%3Cpath d='M18 14A5.5 5.5 0 1 0 23.5 21.5A4.4 4.4 0 1 1 18 14Z' fill='%23c4b5fd' fill-opacity='0.05'/%3E%3Ccircle cx='44' cy='40' r='1.3' fill='%23c4b5fd' fill-opacity='0.055'/%3E%3C/svg%3E");
-  --skin-shell-from: #161026;
-  --skin-shell-to: #0d0818;
-  --skin-map-0: #171029;
-  --skin-map-1: #130d22;
-  --skin-map-2: #0e091a;
-}
-
-/* ═══════════════════════════════════════════════════════════════════════
-   7. 苍穹翡翠 (rayquaza_jade) — Refined Jade Emerald + Whisper Cloud Curve
+   6. 苍穹翡翠 (rayquaza_jade) — Sky Emerald × Gold Rings (Dark: Obsidian Shiny Tribute)
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-skin="rayquaza_jade"] {
   --skin-accent: #138a63;
@@ -532,7 +401,7 @@
   --skin-accent-ink: #0a5940;
   --skin-accent-light: #6ee7b7;
   --skin-accent-bright: #34d399;
-  --skin-accent-2: #bda04d;
+  --skin-accent-2: #c4a042;
   --skin-btn-from: #22a378;
   --skin-btn-to: #0f7a57;
   --skin-btn-edge: #0a5e42;
@@ -554,11 +423,11 @@
   --wf-dock-border: #bddccf;
   --skin-panel-lip: rgba(108, 166, 140, 0.34);
   --skin-card-lip: rgba(124, 178, 154, 0.28);
-  --skin-trim: linear-gradient(90deg, transparent, rgba(19, 138, 99, 0.38), transparent);
+  --skin-trim: linear-gradient(90deg, transparent, rgba(196, 160, 66, 0.46), transparent);
   --skin-halo-a: rgba(19, 138, 99, 0.045);
-  --skin-halo-b: rgba(189, 160, 77, 0.045);
-  --skin-pattern-size: 64px 36px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='36' viewBox='0 0 64 36'%3E%3Cpath d='M0 18Q16 10 32 18T64 18' stroke='%230d7050' stroke-opacity='0.045' stroke-width='1.1' fill='none'/%3E%3C/svg%3E");
+  --skin-halo-b: rgba(196, 160, 66, 0.05);
+  --skin-pattern-size: 72px 48px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='48' viewBox='0 0 72 48'%3E%3Cpath d='M0 24H14M32 24H42M60 24H72' stroke='%23c4a042' stroke-opacity='0.065' stroke-width='1.2'/%3E%3Ccircle cx='23' cy='24' r='7.5' stroke='%230d7050' stroke-opacity='0.055' stroke-width='1.1' fill='none'/%3E%3Ccircle cx='23' cy='24' r='3.5' stroke='%23c4a042' stroke-opacity='0.065' stroke-width='1' fill='none'/%3E%3Crect x='43' y='19' width='16' height='10' rx='5' stroke='%230d7050' stroke-opacity='0.05' stroke-width='1.1' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #eef9f3;
   --skin-shell-to: #e0f1e8;
   --skin-map-0: #e3f5ec;
@@ -566,30 +435,32 @@
   --skin-map-2: #dff2e8;
 }
 :root[data-theme="dark"][data-skin="rayquaza_jade"] {
-  --wf-bg-panel: #10231c;
-  --wf-bg-card: #163026;
-  --wf-border-panel: #275242;
-  --wf-border-card: #214538;
-  --wf-seg-bg: #0c1b15;
-  --wf-seg-border: #254d3e;
-  --wf-pill-bg: #10211a;
-  --wf-pill-border: #2e5946;
-  --wf-bar-from: #152d24;
-  --wf-bar-via: #0f221b;
-  --wf-bar-to: #0a1813;
-  --wf-dock-from: #132921;
-  --wf-dock-to: #0a1712;
-  --wf-dock-border: #2a5443;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='36' viewBox='0 0 64 36'%3E%3Cpath d='M0 18Q16 10 32 18T64 18' stroke='%236ee7b7' stroke-opacity='0.045' stroke-width='1.1' fill='none'/%3E%3C/svg%3E");
-  --skin-shell-from: #0d1f19;
-  --skin-shell-to: #08130f;
-  --skin-map-0: #0d211b;
-  --skin-map-1: #0b1b16;
-  --skin-map-2: #081410;
+  --wf-bg-panel: #131816;
+  --wf-bg-card: #1a211e;
+  --wf-border-panel: #2f473c;
+  --wf-border-card: #273c32;
+  --wf-seg-bg: #0e1211;
+  --wf-seg-border: #2c4238;
+  --wf-pill-bg: #141a18;
+  --wf-pill-border: #484228;
+  --wf-bar-from: #18201d;
+  --wf-bar-via: #121816;
+  --wf-bar-to: #0c100f;
+  --wf-dock-from: #161d1a;
+  --wf-dock-to: #0b0f0e;
+  --wf-dock-border: #3d3e2a;
+  --skin-panel-lip: rgba(0, 0, 0, 0.68);
+  --skin-card-lip: rgba(0, 0, 0, 0.52);
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='48' viewBox='0 0 72 48'%3E%3Cpath d='M0 24H14M32 24H42M60 24H72' stroke='%23eab308' stroke-opacity='0.07' stroke-width='1.2'/%3E%3Ccircle cx='23' cy='24' r='7.5' stroke='%2334d399' stroke-opacity='0.055' stroke-width='1.1' fill='none'/%3E%3Ccircle cx='23' cy='24' r='3.5' stroke='%23eab308' stroke-opacity='0.07' stroke-width='1' fill='none'/%3E%3Crect x='43' y='19' width='16' height='10' rx='5' stroke='%2334d399' stroke-opacity='0.05' stroke-width='1.1' fill='none'/%3E%3C/svg%3E");
+  --skin-shell-from: #111514;
+  --skin-shell-to: #090c0b;
+  --skin-map-0: #111b17;
+  --skin-map-1: #0e1613;
+  --skin-map-2: #0a100e;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   8. 深海漩涡 (kyogre_abyss) — Crisp Abyss Ocean Blue + Faint Tide Ripple
+   7. 始源海渊 (kyogre_abyss) — Abyss Ocean Blue × Coral + Primal α Rune Wave
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-skin="kyogre_abyss"] {
   --skin-accent: #147eb8;
@@ -597,7 +468,7 @@
   --skin-accent-ink: #0b517a;
   --skin-accent-light: #7dd3fc;
   --skin-accent-bright: #38bdf8;
-  --skin-accent-2: #5b8fb9;
+  --skin-accent-2: #d94662;
   --skin-btn-from: #38a3dc;
   --skin-btn-to: #1173aa;
   --skin-btn-edge: #0c5a87;
@@ -619,11 +490,11 @@
   --wf-dock-border: #bcd7ea;
   --skin-panel-lip: rgba(108, 160, 194, 0.34);
   --skin-card-lip: rgba(124, 172, 204, 0.28);
-  --skin-trim: linear-gradient(90deg, transparent, rgba(20, 126, 184, 0.38), transparent);
+  --skin-trim: linear-gradient(90deg, transparent, rgba(20, 126, 184, 0.42), transparent);
   --skin-halo-a: rgba(20, 126, 184, 0.05);
-  --skin-halo-b: rgba(91, 143, 185, 0.04);
-  --skin-pattern-size: 56px 28px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='28' viewBox='0 0 56 28'%3E%3Cpath d='M0 28A14 14 0 0 1 28 28M28 28A14 14 0 0 1 56 28M-14 14A14 14 0 0 1 14 14M14 14A14 14 0 0 1 42 14M42 14A14 14 0 0 1 70 14' stroke='%230e6596' stroke-opacity='0.04' stroke-width='0.9' fill='none'/%3E%3C/svg%3E");
+  --skin-halo-b: rgba(217, 70, 98, 0.032);
+  --skin-pattern-size: 64px 56px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='56' viewBox='0 0 64 56'%3E%3Cpath d='M36 16C26 16 18 21 18 28C18 35 26 40 36 40C42 40 46 33 50 22M50 34C46 23 42 16 36 16' stroke='%230e6596' stroke-opacity='0.055' stroke-width='1.2' stroke-linecap='round' fill='none'/%3E%3Cpath d='M0 48Q16 42 32 48T64 48' stroke='%23d94662' stroke-opacity='0.042' stroke-width='0.95' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #eef7fd;
   --skin-shell-to: #e0eff9;
   --skin-map-0: #e2f3fc;
@@ -645,7 +516,7 @@
   --wf-dock-from: #11243a;
   --wf-dock-to: #091422;
   --wf-dock-border: #24486c;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='28' viewBox='0 0 56 28'%3E%3Cpath d='M0 28A14 14 0 0 1 28 28M28 28A14 14 0 0 1 56 28M-14 14A14 14 0 0 1 14 14M14 14A14 14 0 0 1 42 14M42 14A14 14 0 0 1 70 14' stroke='%237dd3fc' stroke-opacity='0.045' stroke-width='0.9' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='56' viewBox='0 0 64 56'%3E%3Cpath d='M36 16C26 16 18 21 18 28C18 35 26 40 36 40C42 40 46 33 50 22M50 34C46 23 42 16 36 16' stroke='%237dd3fc' stroke-opacity='0.06' stroke-width='1.2' stroke-linecap='round' fill='none'/%3E%3Cpath d='M0 48Q16 42 32 48T64 48' stroke='%23fda4af' stroke-opacity='0.045' stroke-width='0.95' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #0c1b2c;
   --skin-shell-to: #07111d;
   --skin-map-0: #0c1f33;
@@ -654,72 +525,72 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   9. 九界棱镜 (rainbow_prism) — Soft Periwinkle Prism + Whisper Facets
+   8. 太晶星壳 (rainbow_prism) — Terastal Cyan × Prism Rose + Hex Shell Facet
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-skin="rainbow_prism"] {
-  --skin-accent: #4c6ef5;
-  --skin-accent-strong: #3b5bdb;
-  --skin-accent-ink: #364fc7;
-  --skin-accent-light: #91a7ff;
-  --skin-accent-bright: #748ffc;
-  --skin-accent-2: #9775fa;
-  --skin-btn-from: #6b88f7;
-  --skin-btn-to: #4663de;
-  --skin-btn-edge: #364fc7;
-  --skin-btn-lip: #2b3fa3;
-  --skin-btn-shadow: rgba(54, 79, 199, 0.38);
-  --wf-bg-panel: #fafbff;
-  --wf-bg-card: #f2f4fd;
-  --wf-border-panel: #ced4f0;
-  --wf-border-card: #dce1f6;
-  --wf-seg-bg: #e7ebfa;
-  --wf-seg-border: #ccd3ef;
+  --skin-accent: #0ea5e9;
+  --skin-accent-strong: #0284c7;
+  --skin-accent-ink: #0369a1;
+  --skin-accent-light: #7dd3fc;
+  --skin-accent-bright: #38bdf8;
+  --skin-accent-2: #db2777;
+  --skin-btn-from: #38bdf8;
+  --skin-btn-to: #0284c7;
+  --skin-btn-edge: #0369a1;
+  --skin-btn-lip: #075985;
+  --skin-btn-shadow: rgba(3, 105, 161, 0.38);
+  --wf-bg-panel: #fafcff;
+  --wf-bg-card: #f2f6fe;
+  --wf-border-panel: #cad8f0;
+  --wf-border-card: #d9e3f5;
+  --wf-seg-bg: #e6eefb;
+  --wf-seg-border: #c8d6ee;
   --wf-pill-bg: #fcfdff;
-  --wf-pill-border: #d2d8f0;
+  --wf-pill-border: #cedbf0;
   --wf-bar-from: #fcfdff;
-  --wf-bar-via: #f5f6fe;
-  --wf-bar-to: #ebeffb;
-  --wf-dock-from: #f5f6fe;
-  --wf-dock-to: #e8ecfa;
-  --wf-dock-border: #ccd3ee;
-  --skin-panel-lip: rgba(140, 150, 202, 0.34);
-  --skin-card-lip: rgba(156, 166, 214, 0.28);
-  --skin-trim: linear-gradient(90deg, transparent, rgba(76, 110, 245, 0.38), rgba(151, 117, 250, 0.38), transparent);
-  --skin-halo-a: rgba(76, 110, 245, 0.05);
-  --skin-halo-b: rgba(151, 117, 250, 0.045);
-  --skin-pattern-size: 48px 48px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M0 24L24 0L48 24L24 48Z' stroke='%233b5bdb' stroke-opacity='0.04' stroke-width='0.9' fill='none'/%3E%3C/svg%3E");
-  --skin-shell-from: #f3f5fe;
-  --skin-shell-to: #eae9f9;
+  --wf-bar-via: #f4f7fe;
+  --wf-bar-to: #eaf0fb;
+  --wf-dock-from: #f4f7fe;
+  --wf-dock-to: #e7eefb;
+  --wf-dock-border: #c8d6ee;
+  --skin-panel-lip: rgba(132, 156, 200, 0.34);
+  --skin-card-lip: rgba(148, 170, 210, 0.28);
+  --skin-trim: linear-gradient(90deg, transparent, rgba(14, 165, 233, 0.42), rgba(219, 39, 119, 0.34), transparent);
+  --skin-halo-a: rgba(14, 165, 233, 0.05);
+  --skin-halo-b: rgba(219, 39, 119, 0.038);
+  --skin-pattern-size: 60px 52px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='52' viewBox='0 0 60 52'%3E%3Cpath d='M15 0L30 8.6V26L15 34.6L0 26V8.6Z M45 17.3L60 26V43.3L45 52L30 43.3V26Z' stroke='%230284c7' stroke-opacity='0.048' stroke-width='0.95' fill='none'/%3E%3Cpath d='M15 8.6L21 17.3L15 26L9 17.3Z' stroke='%23db2777' stroke-opacity='0.05' stroke-width='0.85' fill='none'/%3E%3C/svg%3E");
+  --skin-shell-from: #f2f6fe;
+  --skin-shell-to: #e8eefb;
   --skin-map-0: #ecf2fc;
   --skin-map-1: #f5f3fe;
   --skin-map-2: #edf5fc;
 }
 :root[data-theme="dark"][data-skin="rainbow_prism"] {
-  --wf-bg-panel: #151b30;
-  --wf-bg-card: #1d2540;
-  --wf-border-panel: #36416e;
-  --wf-border-card: #2c365c;
-  --wf-seg-bg: #101426;
-  --wf-seg-border: #323d66;
-  --wf-pill-bg: #161c33;
-  --wf-pill-border: #3c4778;
-  --wf-bar-from: #1c2440;
-  --wf-bar-via: #151b30;
-  --wf-bar-to: #0f1426;
-  --wf-dock-from: #182038;
-  --wf-dock-to: #0e1324;
-  --wf-dock-border: #394473;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M0 24L24 0L48 24L24 48Z' stroke='%2391a7ff' stroke-opacity='0.045' stroke-width='0.9' fill='none'/%3E%3C/svg%3E");
-  --skin-shell-from: #13182c;
-  --skin-shell-to: #0b0e1c;
+  --wf-bg-panel: #141b30;
+  --wf-bg-card: #1c2540;
+  --wf-border-panel: #32436e;
+  --wf-border-card: #28375c;
+  --wf-seg-bg: #0f1426;
+  --wf-seg-border: #2f3f66;
+  --wf-pill-bg: #151c33;
+  --wf-pill-border: #3a4c7a;
+  --wf-bar-from: #1b2440;
+  --wf-bar-via: #141b30;
+  --wf-bar-to: #0e1426;
+  --wf-dock-from: #172038;
+  --wf-dock-to: #0d1324;
+  --wf-dock-border: #364773;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='52' viewBox='0 0 60 52'%3E%3Cpath d='M15 0L30 8.6V26L15 34.6L0 26V8.6Z M45 17.3L60 26V43.3L45 52L30 43.3V26Z' stroke='%237dd3fc' stroke-opacity='0.052' stroke-width='0.95' fill='none'/%3E%3Cpath d='M15 8.6L21 17.3L15 26L9 17.3Z' stroke='%23f472b6' stroke-opacity='0.055' stroke-width='0.85' fill='none'/%3E%3C/svg%3E");
+  --skin-shell-from: #12182c;
+  --skin-shell-to: #0a0e1c;
   --skin-map-0: #141b33;
   --skin-map-1: #16152d;
   --skin-map-2: #0f1526;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   10. 曜黑鎏金 (cynthia_gold) — Sinnoh Obsidian × Burnished Gold
+   9. 神奥黑金 (cynthia_gold) — Sinnoh Obsidian × Burnished Gold + Teardrop Ornament
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-skin="cynthia_gold"] {
   --skin-accent: #b88318;
@@ -753,8 +624,8 @@
   --skin-trim: linear-gradient(90deg, transparent, rgba(184, 131, 24, 0.45), transparent);
   --skin-halo-a: rgba(184, 131, 24, 0.05);
   --skin-halo-b: rgba(71, 85, 105, 0.035);
-  --skin-pattern-size: 48px 48px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Crect x='14' y='14' width='20' height='20' transform='rotate(45 24 24)' stroke='%2396680f' stroke-opacity='0.045' stroke-width='0.9' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern-size: 56px 56px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M28 11C33.5 19 34.5 26 28 31.5C21.5 26 22.5 19 28 11Z' stroke='%2396680f' stroke-opacity='0.06' stroke-width='1.1' fill='none'/%3E%3Ccircle cx='28' cy='24.5' r='2.3' stroke='%2396680f' stroke-opacity='0.055' stroke-width='0.9' fill='none'/%3E%3Cpath d='M6 46L10 42L14 46L10 50Z M42 46L46 42L50 46L46 50Z' stroke='%23475569' stroke-opacity='0.048' stroke-width='0.9' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #f7f3e8;
   --skin-shell-to: #eee6d4;
   --skin-map-0: #f4eee0;
@@ -778,12 +649,215 @@
   --wf-dock-border: #54462a;
   --skin-panel-lip: rgba(0, 0, 0, 0.68);
   --skin-card-lip: rgba(0, 0, 0, 0.52);
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Crect x='14' y='14' width='20' height='20' transform='rotate(45 24 24)' stroke='%23f2cf74' stroke-opacity='0.05' stroke-width='0.9' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M28 11C33.5 19 34.5 26 28 31.5C21.5 26 22.5 19 28 11Z' stroke='%23f2cf74' stroke-opacity='0.065' stroke-width='1.1' fill='none'/%3E%3Ccircle cx='28' cy='24.5' r='2.3' stroke='%23f2cf74' stroke-opacity='0.06' stroke-width='0.9' fill='none'/%3E%3Cpath d='M6 46L10 42L14 46L10 50Z M42 46L46 42L50 46L46 50Z' stroke='%23cbd5e1' stroke-opacity='0.048' stroke-width='0.9' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #151310;
   --skin-shell-to: #0b0a08;
   --skin-map-0: #181510;
   --skin-map-1: #13110d;
   --skin-map-2: #0d0c09;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   10. 白银雪峰 (red_silver) — Mt. Silver Snow × Cap Crimson + Cap Arch Motif
+   ═══════════════════════════════════════════════════════════════════════ */
+:root[data-skin="red_silver"] {
+  --skin-accent: #dc2626;
+  --skin-accent-strong: #b91c1c;
+  --skin-accent-ink: #991b1b;
+  --skin-accent-light: #fca5a5;
+  --skin-accent-bright: #f87171;
+  --skin-accent-2: #1e40af;
+  --skin-btn-from: #ef4444;
+  --skin-btn-to: #c81e1e;
+  --skin-btn-edge: #991b1b;
+  --skin-btn-lip: #7f1d1d;
+  --skin-btn-shadow: rgba(127, 29, 29, 0.4);
+  --wf-bg-panel: #ffffff;
+  --wf-bg-card: #f8f5f6;
+  --wf-border-panel: #dfd4d8;
+  --wf-border-card: #ebe2e5;
+  --wf-seg-bg: #efe8ea;
+  --wf-seg-border: #dcd0d4;
+  --wf-pill-bg: #ffffff;
+  --wf-pill-border: #dfd3d7;
+  --wf-bar-from: #ffffff;
+  --wf-bar-via: #fbf8f9;
+  --wf-bar-to: #f2ecee;
+  --wf-dock-from: #fbf8f9;
+  --wf-dock-to: #f0e8eb;
+  --wf-dock-border: #dcd0d4;
+  --skin-panel-lip: rgba(164, 148, 154, 0.34);
+  --skin-card-lip: rgba(178, 162, 168, 0.28);
+  --skin-trim: linear-gradient(90deg, transparent, rgba(220, 38, 38, 0.38), transparent);
+  --skin-halo-a: rgba(220, 38, 38, 0.04);
+  --skin-halo-b: rgba(30, 64, 175, 0.032);
+  --skin-pattern-size: 64px 56px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='56' viewBox='0 0 64 56'%3E%3Cpath d='M16 32A16 16 0 0 1 48 32Z' stroke='%23b91c1c' stroke-opacity='0.055' stroke-width='1.15' fill='none'/%3E%3Ccircle cx='32' cy='32' r='3.6' stroke='%231e40af' stroke-opacity='0.06' stroke-width='1.1' fill='none'/%3E%3Cpath d='M12 32H28.4M35.6 32H52' stroke='%23b91c1c' stroke-opacity='0.05' stroke-width='1.1' stroke-linecap='round'/%3E%3C/svg%3E");
+  --skin-shell-from: #f9f6f7;
+  --skin-shell-to: #efe8eb;
+  --skin-map-0: #f5eff1;
+  --skin-map-1: #faf7f8;
+  --skin-map-2: #ede5e8;
+}
+:root[data-theme="dark"][data-skin="red_silver"] {
+  --wf-bg-panel: #1f1619;
+  --wf-bg-card: #291d21;
+  --wf-border-panel: #4a333b;
+  --wf-border-card: #3d2a31;
+  --wf-seg-bg: #171013;
+  --wf-seg-border: #462f37;
+  --wf-pill-bg: #20171a;
+  --wf-pill-border: #523740;
+  --wf-bar-from: #261b1f;
+  --wf-bar-via: #1e1518;
+  --wf-bar-to: #150e11;
+  --wf-dock-from: #22181c;
+  --wf-dock-to: #140e10;
+  --wf-dock-border: #4a333b;
+  --skin-panel-lip: rgba(0, 0, 0, 0.64);
+  --skin-card-lip: rgba(0, 0, 0, 0.5);
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='56' viewBox='0 0 64 56'%3E%3Cpath d='M16 32A16 16 0 0 1 48 32Z' stroke='%23fca5a5' stroke-opacity='0.058' stroke-width='1.15' fill='none'/%3E%3Ccircle cx='32' cy='32' r='3.6' stroke='%2393c5fd' stroke-opacity='0.06' stroke-width='1.1' fill='none'/%3E%3Cpath d='M12 32H28.4M35.6 32H52' stroke='%23fca5a5' stroke-opacity='0.05' stroke-width='1.1' stroke-linecap='round'/%3E%3C/svg%3E");
+  --skin-shell-from: #1b1316;
+  --skin-shell-to: #100b0d;
+  --skin-map-0: #1e1519;
+  --skin-map-1: #181115;
+  --skin-map-2: #120c0f;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   11. 黑白魔方 (n_cube) — Truth & Ideals Monochrome × Teal + Isometric Cube Grid
+   ═══════════════════════════════════════════════════════════════════════ */
+:root[data-skin="n_cube"] {
+  --skin-accent: #0d9488;
+  --skin-accent-strong: #0f766e;
+  --skin-accent-ink: #115e59;
+  --skin-accent-light: #5eead4;
+  --skin-accent-bright: #2dd4bf;
+  --skin-accent-2: #475569;
+  --skin-btn-from: #14b8a6;
+  --skin-btn-to: #0f766e;
+  --skin-btn-edge: #115e59;
+  --skin-btn-lip: #134e4a;
+  --skin-btn-shadow: rgba(17, 94, 89, 0.38);
+  --wf-bg-panel: #fcfdfd;
+  --wf-bg-card: #f3f5f5;
+  --wf-border-panel: #d2dada;
+  --wf-border-card: #dfe6e6;
+  --wf-seg-bg: #e6ecec;
+  --wf-seg-border: #cdd6d6;
+  --wf-pill-bg: #ffffff;
+  --wf-pill-border: #d2dbdb;
+  --wf-bar-from: #ffffff;
+  --wf-bar-via: #f7f9f9;
+  --wf-bar-to: #ebf0f0;
+  --wf-dock-from: #f7f9f9;
+  --wf-dock-to: #e9efef;
+  --wf-dock-border: #ced8d8;
+  --skin-panel-radius: 0.72rem;
+  --skin-card-radius: 0.58rem;
+  --skin-panel-lip: rgba(144, 158, 160, 0.34);
+  --skin-card-lip: rgba(158, 170, 172, 0.28);
+  --skin-trim: linear-gradient(90deg, transparent, rgba(13, 148, 136, 0.38), transparent);
+  --skin-halo-a: rgba(13, 148, 136, 0.042);
+  --skin-halo-b: rgba(71, 85, 105, 0.036);
+  --skin-pattern-size: 56px 64px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='64' viewBox='0 0 56 64'%3E%3Cpath d='M28 8L48 19.5V42.5L28 54L8 42.5V19.5Z M28 31V54 M28 31L48 19.5 M28 31L8 19.5' stroke='%23334155' stroke-opacity='0.052' stroke-width='0.95' fill='none'/%3E%3Cpath d='M18 13.8L38 25.2M38 13.8L18 25.2' stroke='%230d9488' stroke-opacity='0.048' stroke-width='0.8' fill='none'/%3E%3C/svg%3E");
+  --skin-shell-from: #f5f7f7;
+  --skin-shell-to: #e9eeee;
+  --skin-map-0: #eef2f2;
+  --skin-map-1: #f6f9f9;
+  --skin-map-2: #e7eded;
+}
+:root[data-theme="dark"][data-skin="n_cube"] {
+  --wf-bg-panel: #15191a;
+  --wf-bg-card: #1d2224;
+  --wf-border-panel: #323d40;
+  --wf-border-card: #2a3436;
+  --wf-seg-bg: #101314;
+  --wf-seg-border: #303a3d;
+  --wf-pill-bg: #161b1c;
+  --wf-pill-border: #364346;
+  --wf-bar-from: #1b2022;
+  --wf-bar-via: #14181a;
+  --wf-bar-to: #0d1011;
+  --wf-dock-from: #181d1e;
+  --wf-dock-to: #0c0f10;
+  --wf-dock-border: #323d40;
+  --skin-panel-lip: rgba(0, 0, 0, 0.68);
+  --skin-card-lip: rgba(0, 0, 0, 0.52);
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='64' viewBox='0 0 56 64'%3E%3Cpath d='M28 8L48 19.5V42.5L28 54L8 42.5V19.5Z M28 31V54 M28 31L48 19.5 M28 31L8 19.5' stroke='%23cbd5e1' stroke-opacity='0.055' stroke-width='0.95' fill='none'/%3E%3Cpath d='M18 13.8L38 25.2M38 13.8L18 25.2' stroke='%235eead4' stroke-opacity='0.052' stroke-width='0.8' fill='none'/%3E%3C/svg%3E");
+  --skin-shell-from: #121617;
+  --skin-shell-to: #090b0c;
+  --skin-map-0: #14191a;
+  --skin-map-1: #101415;
+  --skin-map-2: #0b0e0f;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   12. 尖钉暗莓 (marnie_punk) — Spikemuth Berry Rose × Punk Plum + Stud & Bolt
+   ═══════════════════════════════════════════════════════════════════════ */
+:root[data-skin="marnie_punk"] {
+  --skin-accent: #be185d;
+  --skin-accent-strong: #9d174d;
+  --skin-accent-ink: #831843;
+  --skin-accent-light: #f9a8d4;
+  --skin-accent-bright: #ec4899;
+  --skin-accent-2: #5b21b6;
+  --skin-btn-from: #db2777;
+  --skin-btn-to: #9d174d;
+  --skin-btn-edge: #831843;
+  --skin-btn-lip: #641133;
+  --skin-btn-shadow: rgba(100, 17, 51, 0.4);
+  --wf-bg-panel: #fdfafc;
+  --wf-bg-card: #f6eff4;
+  --wf-border-panel: #e2cedc;
+  --wf-border-card: #ecdce7;
+  --wf-seg-bg: #efe4ec;
+  --wf-seg-border: #ddc8d7;
+  --wf-pill-bg: #fefbfd;
+  --wf-pill-border: #e1cddb;
+  --wf-bar-from: #fefbfd;
+  --wf-bar-via: #f9f2f7;
+  --wf-bar-to: #f0e4ec;
+  --wf-dock-from: #f9f2f7;
+  --wf-dock-to: #eee1ea;
+  --wf-dock-border: #dec9d8;
+  --skin-panel-lip: rgba(176, 140, 166, 0.34);
+  --skin-card-lip: rgba(188, 154, 178, 0.28);
+  --skin-trim: linear-gradient(90deg, transparent, rgba(190, 24, 93, 0.38), transparent);
+  --skin-halo-a: rgba(190, 24, 93, 0.048);
+  --skin-halo-b: rgba(91, 33, 182, 0.036);
+  --skin-pattern-size: 56px 56px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M16 10L22 16L16 22L10 16Z M40 34L46 40L40 46L34 40Z' stroke='%23831843' stroke-opacity='0.055' stroke-width='1' fill='none'/%3E%3Cpath d='M42 10L36 19H42L37 28' stroke='%235b21b6' stroke-opacity='0.058' stroke-width='1.15' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E");
+  --skin-shell-from: #f8f1f6;
+  --skin-shell-to: #eee3eb;
+  --skin-map-0: #f3eaf1;
+  --skin-map-1: #faf3f8;
+  --skin-map-2: #ede1ea;
+}
+:root[data-theme="dark"][data-skin="marnie_punk"] {
+  --wf-bg-panel: #1d1521;
+  --wf-bg-card: #271c2c;
+  --wf-border-panel: #493252;
+  --wf-border-card: #3d2a45;
+  --wf-seg-bg: #150f18;
+  --wf-seg-border: #442f4d;
+  --wf-pill-bg: #1e1623;
+  --wf-pill-border: #52375c;
+  --wf-bar-from: #241a29;
+  --wf-bar-via: #1c1420;
+  --wf-bar-to: #130e17;
+  --wf-dock-from: #211726;
+  --wf-dock-to: #130d16;
+  --wf-dock-border: #493252;
+  --skin-panel-lip: rgba(8, 3, 12, 0.66);
+  --skin-card-lip: rgba(8, 3, 12, 0.52);
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M16 10L22 16L16 22L10 16Z M40 34L46 40L40 46L34 40Z' stroke='%23f9a8d4' stroke-opacity='0.06' stroke-width='1' fill='none'/%3E%3Cpath d='M42 10L36 19H42L37 28' stroke='%23c4b5fd' stroke-opacity='0.06' stroke-width='1.15' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E");
+  --skin-shell-from: #19121d;
+  --skin-shell-to: #0f0a12;
+  --skin-map-0: #1b1320;
+  --skin-map-1: #16101b;
+  --skin-map-2: #100b14;
 }
 
 /* ── Frosted Glass Mode (data-glass="on") & Ambient Pattern Drift (data-ambient="on") ── */

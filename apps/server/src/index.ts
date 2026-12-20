@@ -206,6 +206,7 @@ import {
   getUiThemeById,
   isThemeUnlocked,
   isTownThemeId,
+  normalizeUiThemeId,
   resolveEquippedTrainerSprite,
   syncClaimedAchievementCosmetics,
   syncProfileLooksAndThemes,
@@ -1154,8 +1155,9 @@ app.post<{ Body: { profileId: string; themeId: UiThemeId } }>(
     if (!profile) return reply.code(404).send({ error: 'Profile not found' });
 
     syncProfileLooksAndThemes(profile, { lineageResolver: getSpeciesLineageIds });
-    const theme = getUiThemeById(themeId);
-    if (theme.id !== themeId) return reply.code(400).send({ error: '无效的主题皮肤' });
+    const normalizedId = normalizeUiThemeId(themeId);
+    if (!normalizedId) return reply.code(400).send({ error: '无效的主题皮肤' });
+    const theme = getUiThemeById(normalizedId);
 
     if (!isThemeUnlocked(profile, theme.id)) {
       if (theme.unlockType === 'town' && theme.townStyleId) {

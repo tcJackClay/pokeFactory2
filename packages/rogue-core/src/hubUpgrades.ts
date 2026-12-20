@@ -203,11 +203,11 @@ export const TOWN_STYLES_CATALOG: Array<{
   price: number;
   accentCls: string;
 }> = [
-  { id: 'wooden', nameZh: '绿野木屋', price: 0, accentCls: 'from-emerald-600/25 via-emerald-950/15 to-transparent' },
-  { id: 'red_brick', nameZh: '红砖小镇', price: 8000, accentCls: 'from-orange-500/25 via-amber-950/15 to-transparent' },
-  { id: 'flowers', nameZh: '花海广场', price: 12000, accentCls: 'from-pink-500/25 via-rose-950/15 to-transparent' },
-  { id: 'gym_fort', nameZh: '道馆要塞', price: 20000, accentCls: 'from-sky-500/25 via-indigo-950/15 to-transparent' },
-  { id: 'champion_hall', nameZh: '冠军殿堂', price: 30000, accentCls: 'from-amber-400/30 via-yellow-900/20 to-transparent' },
+  { id: 'wooden', nameZh: '丰缘青翠', price: 0, accentCls: 'from-emerald-600/25 via-emerald-950/15 to-transparent' },
+  { id: 'red_brick', nameZh: '始源熔岩', price: 8000, accentCls: 'from-orange-500/25 via-amber-950/15 to-transparent' },
+  { id: 'flowers', nameZh: '葛拉花海', price: 12000, accentCls: 'from-pink-500/25 via-rose-950/15 to-transparent' },
+  { id: 'gym_fort', nameZh: '苍钢巨金', price: 20000, accentCls: 'from-sky-500/25 via-indigo-950/15 to-transparent' },
+  { id: 'champion_hall', nameZh: '朔月星穹', price: 30000, accentCls: 'from-violet-500/30 via-amber-900/20 to-transparent' },
 ];
 
 // Rule 1: Building Supplies ONLY unlock districts & upgrades (costMoney is strictly 0 across all buildings!)

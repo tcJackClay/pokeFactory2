@@ -172,19 +172,24 @@ export type TownStyleId = 'wooden' | 'red_brick' | 'flowers' | 'gym_fort' | 'cha
 
 export type UiThemeId =
   | TownStyleId
-  | 'cynthia_gold'
-  | 'kyogre_abyss'
   | 'rayquaza_jade'
-  | 'gengar_night'
-  | 'eevee_cafe'
-  | 'rainbow_prism';
+  | 'kyogre_abyss'
+  | 'rainbow_prism'
+  | 'cynthia_gold'
+  | 'red_silver'
+  | 'n_cube'
+  | 'marnie_punk';
 
 export type UiThemeUnlockType = 'town' | 'achievement';
+export type UiThemeGroup = 'legendary' | 'character';
 
 export interface UiThemeDefinition {
   id: UiThemeId;
   nameZh: string;
   taglineZh: string;
+  group: UiThemeGroup;
+  iconKind: 'pokemon' | 'trainer';
+  iconId: string;
   unlockType: UiThemeUnlockType;
   townStyleId?: TownStyleId;
   sourceAchievementId?: string;
@@ -196,7 +201,19 @@ export interface UiThemeDefinition {
     secondary: string;
     surfaceLight: string;
     surfaceDark: string;
-    patternKind: 'meadow' | 'brick' | 'petal' | 'hex' | 'diamond' | 'wave' | 'cloud' | 'moon' | 'plaid' | 'prism' | 'ruins';
+    patternKind:
+      | 'pokenav'
+      | 'omega'
+      | 'gracidea'
+      | 'metagross'
+      | 'lunala'
+      | 'rayquaza'
+      | 'alpha'
+      | 'tera'
+      | 'cynthia'
+      | 'redcap'
+      | 'ncube'
+      | 'marnie';
   };
 }
 

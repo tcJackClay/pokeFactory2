@@ -35,6 +35,7 @@ import {
   UNIQUE_LAB_SIGNALS_CATALOG,
   VALID_TRAINER_LOOK_IDS,
   VALID_UI_THEME_IDS,
+  normalizeUiThemeId,
   Z_CRYSTALS_CATALOG,
 } from '@rogue/core';
 import type {
@@ -556,15 +557,19 @@ export function sanitizeImportedProfile(
       : null;
   const defeatedTrainerSprites = filterStringArray(incoming.defeatedTrainerSprites, undefined, 240);
 
-  const unlockedThemeIds = filterStringArray(incoming.unlockedThemeIds, new Set(VALID_UI_THEME_IDS), 30) as UiThemeId[];
+  const rawIncomingThemes = Array.isArray(incoming.unlockedThemeIds)
+    ? incoming.unlockedThemeIds
+        .map((id) => (typeof id === 'string' ? normalizeUiThemeId(id) : null))
+        .filter((id): id is UiThemeId => Boolean(id))
+    : [];
+  const unlockedThemeIds = filterStringArray(rawIncomingThemes, new Set(VALID_UI_THEME_IDS), 30) as UiThemeId[];
   for (const ts of unlockedTownStyles) {
     if (!unlockedThemeIds.includes(ts)) unlockedThemeIds.push(ts);
   }
+  const normalizedEquippedTheme = normalizeUiThemeId(incoming.equippedThemeId);
   const equippedThemeId: UiThemeId =
-    typeof incoming.equippedThemeId === 'string' &&
-    VALID_UI_THEME_IDS.has(incoming.equippedThemeId) &&
-    unlockedThemeIds.includes(incoming.equippedThemeId as UiThemeId)
-      ? (incoming.equippedThemeId as UiThemeId)
+    normalizedEquippedTheme && unlockedThemeIds.includes(normalizedEquippedTheme)
+      ? normalizedEquippedTheme
       : townStyle;
 
   const completedQuests = filterStringArray(incoming.completedQuests, VALID_ACH_IDS, 200);

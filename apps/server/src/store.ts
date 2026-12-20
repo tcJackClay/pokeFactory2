@@ -15,6 +15,7 @@ import {
   syncProfileLooksAndThemes,
   VALID_TRAINER_LOOK_IDS,
   VALID_UI_THEME_IDS,
+  normalizeUiThemeId,
 } from '@rogue/core';
 import {
   generateTransferCode,
@@ -214,12 +215,15 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
         ? p.cardPartnerSpeciesId
         : null,
     cardPartnerShiny: Boolean(p.cardPartnerShiny),
-    equippedThemeId:
-      typeof p.equippedThemeId === 'string' && VALID_UI_THEME_IDS.has(p.equippedThemeId)
-        ? (p.equippedThemeId as UiThemeId)
-        : equippedStyle,
+    equippedThemeId: normalizeUiThemeId(p.equippedThemeId) ?? equippedStyle,
     unlockedThemeIds: Array.isArray(p.unlockedThemeIds)
-      ? (Array.from(new Set(p.unlockedThemeIds.filter((id) => VALID_UI_THEME_IDS.has(id)))) as UiThemeId[])
+      ? Array.from(
+          new Set(
+            p.unlockedThemeIds
+              .map((id) => normalizeUiThemeId(id))
+              .filter((id): id is UiThemeId => Boolean(id))
+          )
+        )
       : [...rawUnlockedStyles],
     totalBattlesWon:
       typeof p.totalBattlesWon === 'number' && Number.isFinite(p.totalBattlesWon)

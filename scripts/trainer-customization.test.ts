@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveLocalTrainerSpriteKey } from '../packages/assets/src/index.ts';
-import { getSpeciesLineageIds } from '../packages/battle-adapter/src/dexLookup.ts';
+import { getDexSpeciesById, getSpeciesLineageIds } from '../packages/battle-adapter/src/dexLookup.ts';
 import {
   ACHIEVEMENTS_CATALOG,
   CARD_FRAMES_CATALOG,
@@ -10,6 +10,7 @@ import {
   getCardFrameById,
   getUnlockedLookIds,
   getUnlockedThemeIds,
+  normalizeUiThemeId,
   resolveActiveThemeId,
   resolveEquippedTrainerSprite,
   syncClaimedAchievementCosmetics,
@@ -114,12 +115,37 @@ test('Almost-There helper highlights partial Pokédex bonds and excludes secret 
   assert.equal(p.target, 2);
 });
 
-test('11 Curated Complete Themes respect town unlocks and achievement unlocks cleanly', () => {
-  assert.equal(UI_THEMES_CATALOG.length, 11);
+test('12 Legendary & Character Themes respect unlocks, verified icons, 4-char titles, and legacy migration', () => {
+  assert.equal(UI_THEMES_CATALOG.length, 12);
+  const legendary = UI_THEMES_CATALOG.filter((t) => t.group === 'legendary');
+  const character = UI_THEMES_CATALOG.filter((t) => t.group === 'character');
+  assert.equal(legendary.length, 6);
+  assert.equal(character.length, 6);
+
+  const names = new Set<string>();
+  for (const t of UI_THEMES_CATALOG) {
+    assert.ok(!names.has(t.nameZh), `duplicate theme name ${t.nameZh}`);
+    names.add(t.nameZh);
+    assert.equal(t.nameZh.length, 4, `theme ${t.id} title should stay a concise 4-char name: ${t.nameZh}`);
+    if (t.iconKind === 'pokemon') {
+      assert.ok(getDexSpeciesById(t.iconId)?.num, `invalid legendary speciesId ${t.iconId}`);
+    } else {
+      assert.notEqual(
+        resolveLocalTrainerSpriteKey(t.iconId, '__MISSING__'),
+        '__MISSING__',
+        `missing trainer sprite ${t.iconId}`
+      );
+    }
+  }
+
+  // Legacy theme IDs migrate seamlessly without breaking saves
+  assert.equal(normalizeUiThemeId('eevee_cafe'), 'n_cube');
+  assert.equal(normalizeUiThemeId('gengar_night'), 'red_silver');
+
   const profile = makeTestProfile({
     townStyle: 'flowers',
     unlockedTownStyles: ['wooden', 'flowers'],
-    completedQuests: ['champion', 'diff_brutal_clear'],
+    completedQuests: ['champion', 'diff_brutal_clear', 'safari_15', 'vl_streak_5'],
   });
 
   const themes = new Set(getUnlockedThemeIds(profile));
@@ -128,6 +154,8 @@ test('11 Curated Complete Themes respect town unlocks and achievement unlocks cl
   assert.ok(!themes.has('champion_hall'));
   assert.ok(themes.has('rayquaza_jade'), 'champion unlocks rayquaza_jade');
   assert.ok(themes.has('cynthia_gold'), 'diff_brutal_clear unlocks cynthia_gold');
+  assert.ok(themes.has('n_cube'), 'safari_15 unlocks n_cube');
+  assert.ok(themes.has('marnie_punk'), 'vl_streak_5 unlocks marnie_punk');
   assert.ok(!themes.has('rainbow_prism'), 'gen_explorer_3 still locked');
 
   // Default falls back to townStyle when equippedThemeId not set
@@ -136,6 +164,10 @@ test('11 Curated Complete Themes respect town unlocks and achievement unlocks cl
   // Switching equippedThemeId to an earned achievement theme resolves cleanly
   profile.equippedThemeId = 'cynthia_gold';
   assert.equal(resolveActiveThemeId(profile), 'cynthia_gold');
+
+  // Legacy equippedThemeId migrates cleanly if target is unlocked
+  profile.equippedThemeId = 'eevee_cafe' as any;
+  assert.equal(resolveActiveThemeId(profile), 'n_cube');
 
   // Attempting to equip a locked theme falls back safely to townStyle
   profile.equippedThemeId = 'rainbow_prism';

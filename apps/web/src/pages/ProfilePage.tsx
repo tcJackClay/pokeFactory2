@@ -1075,7 +1075,7 @@ export function ProfilePage({
               <div className="mt-2.5 space-y-2">
                 <div className="flex items-center justify-between text-[10px] font-bold text-[var(--wf-ink-muted)]">
                   <span>已解锁 {unlockedThemeCount}/{UI_THEMES_CATALOG.length}</span>
-                  <span>11 套主题</span>
+                  <span>共 {UI_THEMES_CATALOG.length} 套</span>
                 </div>
                 <ThemeSwatchGrid
                   profile={profile}

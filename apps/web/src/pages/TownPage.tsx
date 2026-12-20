@@ -88,8 +88,8 @@ const TOWN_STYLE_THEMES: Record<TownStyleId, { dayBg: string; nightBg: string }>
     nightBg: 'linear-gradient(180deg, #0f172a 0%, #1e1b4b 55%, #1e293b 100%)',
   },
   champion_hall: {
-    dayBg: 'linear-gradient(180deg, #f59e0b 0%, #fde68a 52%, #fb923c 100%)',
-    nightBg: 'linear-gradient(180deg, #1f1636 0%, #422006 55%, #312e81 100%)',
+    dayBg: 'linear-gradient(180deg, #6d28d9 0%, #a78bfa 50%, #fde68a 100%)',
+    nightBg: 'linear-gradient(180deg, #1a1036 0%, #312e81 55%, #1e1633 100%)',
   },
 };
 

@@ -21,7 +21,9 @@
               window.matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
           var skin = localStorage.getItem('town-skin');
-          if (/^(wooden|red_brick|flowers|gym_fort|champion_hall|eevee_cafe|gengar_night|rayquaza_jade|kyogre_abyss|rainbow_prism|cynthia_gold)$/.test(skin || '')) {
+          if (skin === 'eevee_cafe') skin = 'n_cube';
+          if (skin === 'gengar_night') skin = 'red_silver';
+          if (/^(wooden|red_brick|flowers|gym_fort|champion_hall|rayquaza_jade|kyogre_abyss|rainbow_prism|cynthia_gold|red_silver|n_cube|marnie_punk)$/.test(skin || '')) {
             document.documentElement.dataset.skin = skin;
           }
           var glass = localStorage.getItem('pref-frosted-glass');

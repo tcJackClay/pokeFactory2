@@ -1,6 +1,6 @@
 import type { PlayerProfile, TrainerLookDefinition, UiThemeDefinition } from '@rogue/shared';
 import { CHARACTER_CARDS, getCharacterCardById } from './characterCards.js';
-import { getUnlockedThemeIds, UI_THEMES_CATALOG, VALID_UI_THEME_IDS } from './uiThemes.js';
+import { getUnlockedThemeIds, normalizeUiThemeId, UI_THEMES_CATALOG } from './uiThemes.js';
 
 /**
  * Optional lineage expansion helper: given a speciesId in the player's collection,
@@ -771,11 +771,10 @@ export function syncProfileLooksAndThemes(
   }
   profile.unlockedThemeIds = nextThemes;
 
-  if (
-    !profile.equippedThemeId ||
-    !VALID_UI_THEME_IDS.has(profile.equippedThemeId) ||
-    !nextThemes.includes(profile.equippedThemeId)
-  ) {
+  const normalizedEquipped = normalizeUiThemeId(profile.equippedThemeId);
+  if (normalizedEquipped && nextThemes.includes(normalizedEquipped)) {
+    profile.equippedThemeId = normalizedEquipped;
+  } else {
     profile.equippedThemeId = profile.townStyle ?? 'wooden';
   }
 

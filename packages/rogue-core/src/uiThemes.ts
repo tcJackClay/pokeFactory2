@@ -8,12 +8,144 @@ export const TOWN_STYLE_IDS: readonly TownStyleId[] = [
   'champion_hall',
 ];
 
+/**
+ * Legacy theme ID aliases for seamless migration of pre-reorganization saves.
+ */
+export const LEGACY_UI_THEME_MIGRATION: Readonly<Record<string, UiThemeId>> = {
+  eevee_cafe: 'n_cube',
+  gengar_night: 'red_silver',
+};
+
+/**
+ * 12 Curated Complete UI Themes (6 Legendary Pokémon + 6 Iconic Characters).
+ * Titles stay evocative 4-character phrases without explicitly spelling out names,
+ * letting each canon palette, bespoke etched texture, and mini sprite speak for itself.
+ */
 export const UI_THEMES_CATALOG: readonly UiThemeDefinition[] = [
-  // ── 5 Town Style Themes (unlocked with Gold in Town → 城镇风貌) ──
+  // ── 6 Legendary Pokémon Themes ──
+  {
+    id: 'rayquaza_jade',
+    nameZh: '苍穹翡翠',
+    taglineZh: '翡翠耀金 · 双环轨道纹',
+    group: 'legendary',
+    iconKind: 'pokemon',
+    iconId: 'rayquaza',
+    unlockType: 'achievement',
+    sourceAchievementId: 'champion',
+    sourceAchievementIds: ['champion'],
+    unlockConditionZh: '初登名人堂',
+    preview: {
+      primary: '#059669',
+      secondary: '#eab308',
+      surfaceLight: '#f2fbf6',
+      surfaceDark: '#121816',
+      patternKind: 'rayquaza',
+    },
+  },
+  {
+    id: 'kyogre_abyss',
+    nameZh: '始源海渊',
+    taglineZh: '深海始源赤 · α 符文折浪',
+    group: 'legendary',
+    iconKind: 'pokemon',
+    iconId: 'kyogre',
+    unlockType: 'achievement',
+    sourceAchievementId: 'gen3_clear',
+    sourceAchievementIds: ['gen3_clear', 'monotype_any'],
+    unlockConditionZh: '丰缘或纯属性通关',
+    preview: {
+      primary: '#0284c7',
+      secondary: '#e11d48',
+      surfaceLight: '#f1f9fe',
+      surfaceDark: '#0d1d2e',
+      patternKind: 'alpha',
+    },
+  },
+  {
+    id: 'red_brick',
+    nameZh: '始源熔岩',
+    taglineZh: '赤岩熔金 · Ω 板块裂纹',
+    group: 'legendary',
+    iconKind: 'pokemon',
+    iconId: 'groudon',
+    unlockType: 'town',
+    townStyleId: 'red_brick',
+    priceMoney: 8000,
+    unlockConditionZh: '城镇风貌 ₽8,000',
+    preview: {
+      primary: '#d94826',
+      secondary: '#c97a3a',
+      surfaceLight: '#fff8f2',
+      surfaceDark: '#241714',
+      patternKind: 'omega',
+    },
+  },
+  {
+    id: 'flowers',
+    nameZh: '葛拉花海',
+    taglineZh: '葛拉樱粉 · 六瓣花叶纹',
+    group: 'legendary',
+    iconKind: 'pokemon',
+    iconId: 'shaymin',
+    unlockType: 'town',
+    townStyleId: 'flowers',
+    priceMoney: 12000,
+    unlockConditionZh: '城镇风貌 ₽12,000',
+    preview: {
+      primary: '#e05297',
+      secondary: '#10b981',
+      surfaceLight: '#fff7fb',
+      surfaceDark: '#231727',
+      patternKind: 'gracidea',
+    },
+  },
+  {
+    id: 'champion_hall',
+    nameZh: '朔月星穹',
+    taglineZh: '朔月皇紫 · 弯月星轨纹',
+    group: 'legendary',
+    iconKind: 'pokemon',
+    iconId: 'lunala',
+    unlockType: 'town',
+    townStyleId: 'champion_hall',
+    priceMoney: 30000,
+    unlockConditionZh: '城镇风貌 ₽30,000',
+    preview: {
+      primary: '#7c3aed',
+      secondary: '#eab308',
+      surfaceLight: '#faf6ff',
+      surfaceDark: '#19132b',
+      patternKind: 'lunala',
+    },
+  },
+  {
+    id: 'rainbow_prism',
+    nameZh: '太晶星壳',
+    taglineZh: '太晶青玫 · 六角星壳切面',
+    group: 'legendary',
+    iconKind: 'pokemon',
+    iconId: 'terapagos',
+    unlockType: 'achievement',
+    sourceAchievementId: 'gen_explorer_3',
+    sourceAchievementIds: ['gen_explorer_3', 'gen_master_all'],
+    unlockConditionZh: '制霸 3 个正统世代',
+    preview: {
+      primary: '#0ea5e9',
+      secondary: '#ec4899',
+      surfaceLight: '#f4f8ff',
+      surfaceDark: '#12182b',
+      patternKind: 'tera',
+    },
+  },
+
+  // ── 6 Iconic Character Themes ──
   {
     id: 'wooden',
-    nameZh: '绿野木屋',
-    taglineZh: '薄荷青翠 · 草地格纹',
+    nameZh: '丰缘青翠',
+    taglineZh: '薄荷晴空 · 领航员坐标格',
+    group: 'character',
+    iconKind: 'trainer',
+    iconId: 'brendan',
     unlockType: 'town',
     townStyleId: 'wooden',
     priceMoney: 0,
@@ -23,181 +155,121 @@ export const UI_THEMES_CATALOG: readonly UiThemeDefinition[] = [
       secondary: '#0ea5e9',
       surfaceLight: '#f2f9f6',
       surfaceDark: '#122128',
-      patternKind: 'meadow',
-    },
-  },
-  {
-    id: 'red_brick',
-    nameZh: '红砖小镇',
-    taglineZh: '陶红琥珀 · 交错砖纹',
-    unlockType: 'town',
-    townStyleId: 'red_brick',
-    priceMoney: 8000,
-    unlockConditionZh: '城镇风貌 ₽8,000 解锁',
-    preview: {
-      primary: '#e05d34',
-      secondary: '#d97706',
-      surfaceLight: '#fff8f2',
-      surfaceDark: '#261916',
-      patternKind: 'brick',
-    },
-  },
-  {
-    id: 'flowers',
-    nameZh: '花海广场',
-    taglineZh: '樱粉叶绿 · 花瓣底纹',
-    unlockType: 'town',
-    townStyleId: 'flowers',
-    priceMoney: 12000,
-    unlockConditionZh: '城镇风貌 ₽12,000 解锁',
-    preview: {
-      primary: '#ec4899',
-      secondary: '#10b981',
-      surfaceLight: '#fff7fb',
-      surfaceDark: '#241628',
-      patternKind: 'petal',
+      patternKind: 'pokenav',
     },
   },
   {
     id: 'gym_fort',
-    nameZh: '道馆要塞',
-    taglineZh: '机能钢蓝 · 战术网格',
+    nameZh: '苍钢巨金',
+    taglineZh: '精钢苍蓝 · 巨金 X 晶格',
+    group: 'character',
+    iconKind: 'trainer',
+    iconId: 'steven',
     unlockType: 'town',
     townStyleId: 'gym_fort',
     priceMoney: 20000,
-    unlockConditionZh: '城镇风貌 ₽20,000 解锁',
+    unlockConditionZh: '城镇风貌 ₽20,000',
     preview: {
-      primary: '#2563eb',
+      primary: '#2d66d6',
       secondary: '#64748b',
       surfaceLight: '#f3f7fe',
-      surfaceDark: '#101a2e',
-      patternKind: 'hex',
-    },
-  },
-  {
-    id: 'champion_hall',
-    nameZh: '冠军殿堂',
-    taglineZh: '皇紫鎏金 · 星辉菱纹',
-    unlockType: 'town',
-    townStyleId: 'champion_hall',
-    priceMoney: 30000,
-    unlockConditionZh: '城镇风貌 ₽30,000 解锁',
-    preview: {
-      primary: '#7c3aed',
-      secondary: '#eab308',
-      surfaceLight: '#faf6ff',
-      surfaceDark: '#1a132c',
-      patternKind: 'diamond',
-    },
-  },
-
-  // ── 6 Achievement-Unlocked Complete Curated Themes (no mix-and-match) ──
-  {
-    id: 'eevee_cafe',
-    nameZh: '暖绒奶茶',
-    taglineZh: '焦糖奶油 · 温馨格纹',
-    unlockType: 'achievement',
-    sourceAchievementId: 'safari_15',
-    sourceAchievementIds: ['safari_15'],
-    unlockConditionZh: '达成成就「原野起步」（收录 15 种）解锁',
-    preview: {
-      primary: '#b4692c',
-      secondary: '#e0a96d',
-      surfaceLight: '#fdf8f0',
-      surfaceDark: '#231b15',
-      patternKind: 'plaid',
-    },
-  },
-  {
-    id: 'gengar_night',
-    nameZh: '幽影暗夜',
-    taglineZh: '暗紫绯光 · 星月暗纹',
-    unlockType: 'achievement',
-    sourceAchievementId: 'blasting_off',
-    sourceAchievementIds: ['blasting_off', 'battle_veteran_50'],
-    unlockConditionZh: '击败反派首领 或 累计 50 胜解锁',
-    preview: {
-      primary: '#6d28d9',
-      secondary: '#f43f5e',
-      surfaceLight: '#f6f3fd',
-      surfaceDark: '#191229',
-      patternKind: 'moon',
-    },
-  },
-  {
-    id: 'rayquaza_jade',
-    nameZh: '苍穹翡翠',
-    taglineZh: '烈空翠金 · 云流暗纹',
-    unlockType: 'achievement',
-    sourceAchievementId: 'champion',
-    sourceAchievementIds: ['champion'],
-    unlockConditionZh: '达成成就「初登名人堂」解锁',
-    preview: {
-      primary: '#059669',
-      secondary: '#eab308',
-      surfaceLight: '#f2fbf6',
-      surfaceDark: '#0f211c',
-      patternKind: 'cloud',
-    },
-  },
-  {
-    id: 'kyogre_abyss',
-    nameZh: '深海漩涡',
-    taglineZh: '渊海蓝珊 · 海浪波纹',
-    unlockType: 'achievement',
-    sourceAchievementId: 'gen3_clear',
-    sourceAchievementIds: ['gen3_clear', 'monotype_any'],
-    unlockConditionZh: '通关「丰缘世代」或任意纯属性通关解锁',
-    preview: {
-      primary: '#0284c7',
-      secondary: '#f43f5e',
-      surfaceLight: '#f1f9fe',
-      surfaceDark: '#0d1d2e',
-      patternKind: 'wave',
-    },
-  },
-  {
-    id: 'rainbow_prism',
-    nameZh: '九界棱镜',
-    taglineZh: '虹彩青玫 · 棱镜折射',
-    unlockType: 'achievement',
-    sourceAchievementId: 'gen_explorer_3',
-    sourceAchievementIds: ['gen_explorer_3', 'gen_master_all'],
-    unlockConditionZh: '累计制霸任意 3 个正统世代解锁',
-    preview: {
-      primary: '#0ea5e9',
-      secondary: '#ec4899',
-      surfaceLight: '#f5f8ff',
-      surfaceDark: '#13182b',
-      patternKind: 'prism',
+      surfaceDark: '#111c30',
+      patternKind: 'metagross',
     },
   },
   {
     id: 'cynthia_gold',
-    nameZh: '曜黑鎏金',
-    taglineZh: '神奥黑金 · 遗迹菱纹',
+    nameZh: '神奥黑金',
+    taglineZh: '曜黑流沙金 · 泪滴遗迹纹',
+    group: 'character',
+    iconKind: 'trainer',
+    iconId: 'cynthia',
     unlockType: 'achievement',
     sourceAchievementId: 'diff_brutal_clear',
     sourceAchievementIds: ['diff_brutal_clear'],
-    unlockConditionZh: '以残酷难度通关冒险解锁',
+    unlockConditionZh: '残酷难度通关',
     preview: {
-      primary: '#ca8a04',
+      primary: '#b8860b',
       secondary: '#334155',
       surfaceLight: '#faf8f2',
-      surfaceDark: '#171512',
-      patternKind: 'ruins',
+      surfaceDark: '#161412',
+      patternKind: 'cynthia',
+    },
+  },
+  {
+    id: 'red_silver',
+    nameZh: '白银雪峰',
+    taglineZh: '帽徽赤红 · 雪峰精灵球弧',
+    group: 'character',
+    iconKind: 'trainer',
+    iconId: 'red',
+    unlockType: 'achievement',
+    sourceAchievementId: 'blasting_off',
+    sourceAchievementIds: ['blasting_off', 'battle_veteran_50'],
+    unlockConditionZh: '击败首领或累计 50 胜',
+    preview: {
+      primary: '#dc2626',
+      secondary: '#1e40af',
+      surfaceLight: '#fcf9f9',
+      surfaceDark: '#1d1417',
+      patternKind: 'redcap',
+    },
+  },
+  {
+    id: 'n_cube',
+    nameZh: '黑白魔方',
+    taglineZh: '苍翠素灰 · 立方体魔方格',
+    group: 'character',
+    iconKind: 'trainer',
+    iconId: 'n',
+    unlockType: 'achievement',
+    sourceAchievementId: 'safari_15',
+    sourceAchievementIds: ['safari_15'],
+    unlockConditionZh: '图鉴收录 15 种',
+    preview: {
+      primary: '#0d9488',
+      secondary: '#475569',
+      surfaceLight: '#f7f9f8',
+      surfaceDark: '#141718',
+      patternKind: 'ncube',
+    },
+  },
+  {
+    id: 'marnie_punk',
+    nameZh: '尖钉暗莓',
+    taglineZh: '暗莓炭紫 · 朋克铆钉电纹',
+    group: 'character',
+    iconKind: 'trainer',
+    iconId: 'galar_marnie',
+    unlockType: 'achievement',
+    sourceAchievementId: 'vl_streak_5',
+    sourceAchievementIds: ['vl_streak_5', 'safari_50'],
+    unlockConditionZh: '连战 5 胜或收录 50 种',
+    preview: {
+      primary: '#be185d',
+      secondary: '#5b21b6',
+      surfaceLight: '#fbf7fa',
+      surfaceDark: '#1c1522',
+      patternKind: 'marnie',
     },
   },
 ];
 
 export const VALID_UI_THEME_IDS: ReadonlySet<string> = new Set(UI_THEMES_CATALOG.map((t) => t.id));
 
+export function normalizeUiThemeId(id: string | null | undefined): UiThemeId | null {
+  if (!id || typeof id !== 'string') return null;
+  if (VALID_UI_THEME_IDS.has(id)) return id as UiThemeId;
+  return LEGACY_UI_THEME_MIGRATION[id] ?? null;
+}
+
 export function isTownThemeId(id: string | null | undefined): id is TownStyleId {
   return Boolean(id && (TOWN_STYLE_IDS as readonly string[]).includes(id));
 }
 
 export function getUiThemeById(id: string | null | undefined): UiThemeDefinition {
-  return UI_THEMES_CATALOG.find((t) => t.id === id) ?? UI_THEMES_CATALOG[0];
+  const normalized = normalizeUiThemeId(id);
+  return UI_THEMES_CATALOG.find((t) => t.id === normalized) ?? UI_THEMES_CATALOG.find((t) => t.id === 'wooden')!;
 }
 
 export function isAchievementThemeEarned(
@@ -224,8 +296,9 @@ export function getUnlockedThemeIds(
   for (const s of profile.unlockedTownStyles ?? []) {
     if (isTownThemeId(s)) out.add(s);
   }
-  for (const t of profile.unlockedThemeIds ?? []) {
-    if (VALID_UI_THEME_IDS.has(t)) out.add(t);
+  for (const raw of profile.unlockedThemeIds ?? []) {
+    const mapped = normalizeUiThemeId(raw);
+    if (mapped) out.add(mapped);
   }
   for (const def of UI_THEMES_CATALOG) {
     if (def.unlockType === 'achievement' && isAchievementThemeEarned(def, profile)) {
@@ -242,7 +315,8 @@ export function isThemeUnlocked(
   >,
   themeId: UiThemeId
 ): boolean {
-  return getUnlockedThemeIds(profile).includes(themeId);
+  const mapped = normalizeUiThemeId(themeId);
+  return Boolean(mapped && getUnlockedThemeIds(profile).includes(mapped));
 }
 
 export function resolveActiveThemeId(
@@ -253,8 +327,9 @@ export function resolveActiveThemeId(
 ): UiThemeId {
   if (!profile) return 'wooden';
   const unlocked = new Set(getUnlockedThemeIds(profile));
-  if (profile.equippedThemeId && unlocked.has(profile.equippedThemeId)) {
-    return profile.equippedThemeId;
+  const mappedEquipped = normalizeUiThemeId(profile.equippedThemeId);
+  if (mappedEquipped && unlocked.has(mappedEquipped)) {
+    return mappedEquipped;
   }
   if (profile.townStyle && unlocked.has(profile.townStyle)) {
     return profile.townStyle;
