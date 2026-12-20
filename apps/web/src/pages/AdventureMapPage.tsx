@@ -15,9 +15,11 @@ import {
   FORM_CHANGE_ITEMS_CATALOG,
   FRONTIER_PEDESTALS_CATALOG,
   GENERATIONS_CATALOG,
+  GMAX_CAPABLE_SPECIES,
   getCampaignById,
   getCharacterCardById,
   getCharmCurseMeta,
+  getGimmickRequirementForHeldItem,
   getHeldItemZh,
   getMaxPartySize,
   getProgressSyncTargetLevel,
@@ -2501,12 +2503,20 @@ function AdventureScreen({
                   <PokemonSprite speciesId={m.speciesId} dexNum={m.dexNum} variant="gen5" className="h-5 w-5" />
                   <span>{getSpeciesZh(m.speciesId, m.name)}</span>
                   <span className="opacity-80">·{getNatureZh(m.nature)}</span>
-                  {m.teraType && (
-                    <span className="inline-flex items-center gap-0.5 opacity-90" title={`太晶·${getTypeZh(m.teraType)}`}>
-                      <GimmickIcon kind="tera" teraType={m.teraType} className="h-3 w-3" />
-                      <span>{getTypeZh(m.teraType)}</span>
-                    </span>
-                  )}
+                  {(() => {
+                    const effTera = m.teraType || m.types?.[0] || 'Normal';
+                    return (
+                      <span className="inline-flex items-center gap-0.5 opacity-90" title={`太晶·${getTypeZh(effTera)}`}>
+                        <GimmickIcon kind="tera" teraType={effTera} className="h-3 w-3" />
+                        <span>{getTypeZh(effTera)}</span>
+                      </span>
+                    );
+                  })()}
+                  {m.gigantamax ? (
+                    <span className="opacity-90">·超极巨</span>
+                  ) : GMAX_CAPABLE_SPECIES.has(m.speciesId) ? (
+                    <span className="opacity-80">·可喂极巨菇</span>
+                  ) : null}
                 </button>
               ))}
             </div>
@@ -4549,6 +4559,33 @@ function AdventureScreen({
               {launchError}
             </NoticeBar>
           )}
+
+          {!needsFirstAdopt && !effectiveBagWipe && (() => {
+            const activeEnabledSet = new Set<BattleGimmickId>(
+              frontierBuilt
+                ? (launchConfig.enabledGimmicks ?? []).filter((g) => unlockedGimmicks.includes(g))
+                : []
+            );
+            const checkedMons = [
+              selectedStarterMeta,
+              effectiveBattleFormat === 'DOUBLES' ? selectedPartnerMeta : null,
+            ].filter((m): m is NonNullable<typeof m> => Boolean(m && m.item));
+            const warnings: string[] = [];
+            for (const m of checkedMons) {
+              const req = getGimmickRequirementForHeldItem(m.item);
+              if (req === 'mega' && !activeEnabledSet.has('mega')) {
+                warnings.push(`${m.zhName}携带「${getHeldItemZh(m.item)}」，但本局未启用「超级进化」台座`);
+              } else if (req === 'zmove' && !activeEnabledSet.has('zmove')) {
+                warnings.push(`${m.zhName}携带「${getHeldItemZh(m.item)}」，但本局未启用「Z 招式」台座`);
+              }
+            }
+            if (warnings.length === 0) return null;
+            return (
+              <NoticeBar tone="warning" variant="inline">
+                {warnings.join('；')}，进局后该道具将无法触发机制（可在下方「冒险规则」勾选）。
+              </NoticeBar>
+            );
+          })()}
 
           {/* Unified Pre-Run Configuration Card: Generation (when unlocked) + Character Card + Rules */}
           {!needsFirstAdopt && (

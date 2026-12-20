@@ -18,7 +18,9 @@ import {
 import {
   DUAL_EVO_TO_HELD_ITEM_ID,
   evaluateCardLeaderboardContract,
+  GMAX_CAPABLE_SPECIES,
   getEvoItemMeta,
+  getGimmickConsumableMeta,
   getHeldItemMeta,
   getHeldItemZh,
   getMaxPartySize,
@@ -549,8 +551,20 @@ export function PartyPrepDrawer({
   const ownedEvoBagEntries = useMemo(
     () =>
       Object.entries(run.bag.evoItems ?? {})
-        .filter(([, q]) => q > 0)
+        .filter(([id, q]) => q > 0 && !getGimmickConsumableMeta(id))
         .map(([id, qty]) => ({ id, qty, nameZh: getEvoItemMeta(id)?.nameZh ?? id })),
+    [run.bag.evoItems]
+  );
+
+  const ownedGimmickConsumables = useMemo(
+    () =>
+      Object.entries(run.bag.evoItems ?? {})
+        .filter(([, q]) => q > 0)
+        .map(([id, qty]) => {
+          const meta = getGimmickConsumableMeta(id);
+          return meta ? { ...meta, qty } : null;
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x)),
     [run.bag.evoItems]
   );
 
@@ -696,6 +710,15 @@ export function PartyPrepDrawer({
         ...(needsSlot ? { moveSlotIndex: selectedSlotIdx } : {}),
       },
       `已使用 ${label}`
+    );
+    if (ok) battleAudio.playHeal();
+  };
+
+  const handleUseGimmickItem = async (itemKey: string, label: string) => {
+    const ok = await postRunAction(
+      'use-gimmick-item',
+      { monUid: selectedMon.uid, itemKey },
+      `已使用「${label}」`
     );
     if (ok) battleAudio.playHeal();
   };
@@ -1799,19 +1822,68 @@ export function PartyPrepDrawer({
                 );
               })()}
 
-              {selectedMon.teraType && (
-                <div className="flex items-center justify-between border-t border-[var(--wf-border-card)] pt-2 text-[11px]">
-                  <span className="font-bold text-[var(--wf-ink-muted)]">太晶属性</span>
-                  <div className="flex items-center gap-1.5">
-                    <TypeBadge type={selectedMon.teraType} size="xs" />
-                    {selectedMon.gigantamax && (
-                      <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-black text-rose-600">
-                        超极巨因子
-                      </span>
+              {(() => {
+                const effTera = selectedMon.teraType || selectedMon.types?.[0] || 'Normal';
+                const teraLocked =
+                  selectedMon.speciesId === 'terapagos' || selectedMon.speciesId.startsWith('ogerpon');
+                const canGmax = GMAX_CAPABLE_SPECIES.has(selectedMon.speciesId);
+                return (
+                  <div className="flex flex-col gap-1.5 border-t border-[var(--wf-border-card)] pt-2 text-[11px]">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-[var(--wf-ink-muted)]">太晶 / 超极巨状态</span>
+                      <div className="flex items-center gap-1.5">
+                        <TypeBadge type={effTera} size="xs" />
+                        {selectedMon.gigantamax && (
+                          <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-black text-rose-600">
+                            超极巨因子
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {ownedGimmickConsumables.length > 0 && (
+                      <div className="divide-y divide-[var(--wf-border-card)]">
+                        {ownedGimmickConsumables.map((it) => {
+                          const disabled =
+                            busy ||
+                            (it.kind === 'tera_shard' && (teraLocked || effTera === it.teraType)) ||
+                            (it.kind === 'max_mushrooms' && (!canGmax || Boolean(selectedMon.gigantamax)));
+                          return (
+                            <div key={it.id} className="flex items-center justify-between gap-2 py-1">
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <ItemSprite itemKey={it.id} className="h-5 w-5 shrink-0" />
+                                <span className="truncate font-black text-[var(--wf-ink)]">{it.nameZh}</span>
+                                <span className="font-pixel-num shrink-0 text-[10px] text-[color:var(--skin-accent-strong)]">
+                                  ×{it.qty}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={disabled}
+                                onClick={() => handleUseGimmickItem(it.id, it.nameZh)}
+                                className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+                                  disabled ? 'wf-btn-slate' : 'wf-btn-cyan'
+                                }`}
+                              >
+                                {it.kind === 'max_mushrooms'
+                                  ? selectedMon.gigantamax
+                                    ? '已拥有'
+                                    : canGmax
+                                      ? '使用'
+                                      : '不可用'
+                                  : teraLocked
+                                    ? '锁定'
+                                    : effTera === it.teraType
+                                      ? '同属性'
+                                      : '使用'}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
                     )}
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {canRelease && (
                 <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2 text-xs">

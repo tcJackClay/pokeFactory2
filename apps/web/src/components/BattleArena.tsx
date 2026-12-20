@@ -1306,7 +1306,7 @@ export function BattleArena({
 
   const effectiveTab: ActionTab = snapshot.forceSwitch ? 'party' : actionTab;
   const totalBalls = Object.values(bag.balls).reduce((s, n) => s + (n ?? 0), 0);
-  const FIELD_ONLY_HEALS = new Set(['pp-up', 'rare-candy', 'ability-capsule', 'ability-patch']);
+  const FIELD_ONLY_HEALS = new Set(['pp-up', 'rare-candy', 'ability-capsule', 'ability-patch', 'gimmick-charge']);
   const totalHeals = Object.entries(bag.heals).reduce(
     (s, [k, n]) => (FIELD_ONLY_HEALS.has(k) ? s : s + (n ?? 0)),
     0
@@ -3070,7 +3070,10 @@ export function BattleArena({
                       snapshot.playerActives[snapshot.activeControlSlot] ?? snapshot.playerActives[0];
                     return (
                     <div className="flex flex-wrap items-center gap-2">
-                      {gm.enabledInBattle.map((gId) => {
+                      {(gm.isUltraBurst && gm.canMega && !gm.enabledInBattle.includes('mega')
+                        ? (['mega', ...gm.enabledInBattle] as BattleGimmickId[])
+                        : gm.enabledInBattle
+                      ).map((gId) => {
                         const isCharged = gm.charges?.[gId] !== false;
                         const isArmed = armedGimmick === gId;
                         const isActiveOnField =

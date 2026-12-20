@@ -8,6 +8,8 @@ import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import {
   BAKERY_TREATS_CATALOG,
   FORM_CHANGE_ITEMS_CATALOG,
+  GMAX_CAPABLE_SPECIES,
+  getGimmickConsumableMeta,
   getHeldItemMeta,
   getHeldItemZh,
   hasHubUpgrade,
@@ -290,6 +292,16 @@ export function PartnerCultivationSheet({
     () => Object.values(profile.hubBag?.heldItems ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0),
     [profile.hubBag?.heldItems]
   );
+
+  const hubGimmickConsumables = useMemo(() => {
+    return Object.entries(profile.hubBag?.evoItems ?? {})
+      .filter(([, qty]) => qty > 0)
+      .map(([key, qty]) => {
+        const meta = getGimmickConsumableMeta(key);
+        return meta ? { ...meta, qty } : null;
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+  }, [profile.hubBag?.evoItems]);
 
   if (!activeMon) return null;
 
@@ -578,6 +590,31 @@ export function PartnerCultivationSheet({
           ? `${fromMonUid ? '已转装' : '已装备'}「${getHeldItemZh(itemId)}」`
           : '已卸下携带物回局外背包'
       );
+    } catch {
+      showMsg('err', '网络异常，请稍后重试');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUseGimmickItem = async (itemKey: string, label: string) => {
+    if (busy || !activeMon) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await apiFetch(`/api/profile/${profile.id}/partner/use-gimmick-item`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ monUid: activeMon.uid, itemKey }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
+      if (!res.ok || !data.profile) {
+        showMsg('err', data.error || '使用失败');
+        return;
+      }
+      battleAudio.playHeal();
+      onProfileUpdated(data.profile);
+      showMsg('ok', `已对搭档使用「${label}」`);
     } catch {
       showMsg('err', '网络异常，请稍后重试');
     } finally {
@@ -1587,6 +1624,79 @@ export function PartnerCultivationSheet({
                   </div>
                 )}
               </div>
+
+              {(() => {
+                const effTera = activeMon.teraType || dex?.types?.[0] || 'Normal';
+                const hasGmax = Boolean(
+                  activeMon.gigantamax || profile.unlockedGmaxSpeciesIds?.includes(activeMon.speciesId)
+                );
+                const canGmax = GMAX_CAPABLE_SPECIES.has(activeMon.speciesId);
+                const teraLocked = activeMon.speciesId === 'terapagos' || activeMon.speciesId.startsWith('ogerpon');
+                if (hubGimmickConsumables.length === 0 && !activeMon.teraType && !hasGmax) return null;
+                return (
+                  <div className="mt-1 flex flex-col gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-black text-[var(--wf-ink-muted)]">机制培养（太晶 / 超极巨）</span>
+                      <div className="flex items-center gap-1.5">
+                        <TypeBadge type={effTera} size="xs" />
+                        {hasGmax && (
+                          <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-black text-rose-600">
+                            超极巨因子
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {hubGimmickConsumables.length > 0 && (
+                      <div className="divide-y divide-[var(--wf-border-card)]">
+                        {hubGimmickConsumables.map((it) => {
+                          const disabled =
+                            busy ||
+                            (it.kind === 'tera_shard' && (teraLocked || effTera === it.teraType)) ||
+                            (it.kind === 'max_mushrooms' && (!canGmax || hasGmax));
+                          return (
+                            <div key={it.id} className="flex items-center justify-between gap-2 py-1.5">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <ItemSprite itemKey={it.id} className="h-6 w-6 shrink-0" />
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
+                                    <span className="truncate">{it.nameZh}</span>
+                                    <span className="font-pixel-num shrink-0 text-[10px] text-[color:var(--skin-accent-strong)]">
+                                      ×{it.qty}
+                                    </span>
+                                  </div>
+                                  <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                                    {it.descZh}
+                                  </div>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={disabled}
+                                onClick={() => handleUseGimmickItem(it.id, it.nameZh)}
+                                className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+                                  disabled ? 'wf-btn-slate' : 'wf-btn-cyan'
+                                }`}
+                              >
+                                {it.kind === 'max_mushrooms'
+                                  ? hasGmax
+                                    ? '已拥有'
+                                    : canGmax
+                                      ? '使用'
+                                      : '不可用'
+                                  : teraLocked
+                                    ? '锁定'
+                                    : effTera === it.teraType
+                                      ? '同属性'
+                                      : '使用'}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>

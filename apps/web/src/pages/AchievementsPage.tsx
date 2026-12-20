@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getSpeciesZh } from '@rogue/assets/client';
+import { isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter/dex';
 import {
   ACHIEVEMENTS_CATALOG,
   computeQuestRewards,
   getAchievementProgress,
   getCardFrameById,
   getCharacterCardById,
+  getGimmickConsumableMeta,
+  getHeldItemZh,
   getHonorBadgeById,
   getTitleById,
   RARITY_STYLE_MAP,
 } from '@rogue/core';
 import type { PlayerProfile, QuestCategory, QuestDefinition } from '@rogue/shared';
-import { CheckCircle2, Crown, Gift, IdCard, Sparkles } from 'lucide-react';
+import { CheckCircle2, Crown, Gift, IdCard, ShoppingBag, Sparkles } from 'lucide-react';
 import { HonorBadgeIcon } from '../components/HonorBadgeIcon';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { NoticeBar, WfEmptyState, WfSearchInput, WfSegment } from '../components/WfUi';
@@ -31,6 +34,10 @@ const CATEGORY_LABEL_ZH: Record<QuestCategory, string> = {
   HALL_OF_FAME: '冠军连战',
   COLLECTION: '原野收藏',
 };
+
+function getShopUnlockLabelZh(itemId: string): string {
+  return getGimmickConsumableMeta(itemId)?.nameZh ?? getHeldItemZh(itemId);
+}
 
 interface AchievementsPageProps {
   profile: PlayerProfile | null;
@@ -142,6 +149,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
           unlockedFrameId?: string | null;
           unlockedBadgeId?: string | null;
           unlockedCardId?: string | null;
+          unlockedShopItems?: string[];
         };
         onProfileUpdated(data.profile);
         const extras: string[] = [];
@@ -160,6 +168,10 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
         if (data.unlockedCardId) {
           const c = getCharacterCardById(data.unlockedCardId);
           extras.push(`角色卡「${c.nameZh}」`);
+        }
+        if (data.unlockedShopItems && data.unlockedShopItems.length > 0) {
+          const names = data.unlockedShopItems.map((id) => `「${getShopUnlockLabelZh(id)}」`).join('、');
+          extras.push(`商店解锁 ${names}`);
         }
         const msg = `领取成功：+₽${data.rewardMoney.toLocaleString()}${
           data.rewardSupplies > 0 ? ` · ◈+${data.rewardSupplies}` : ''
@@ -198,6 +210,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
           unlockedFrames: string[];
           unlockedBadges: string[];
           unlockedCards: string[];
+          unlockedShopItems?: string[];
         };
         onProfileUpdated(data.profile);
         const unlockedTotal =
@@ -205,11 +218,12 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
           data.unlockedFrames.length +
           data.unlockedBadges.length +
           data.unlockedCards.length;
+        const shopCount = data.unlockedShopItems?.length ?? 0;
         showToast(
           'success',
           `已一键领取 ${data.claimedIds.length} 项：+₽${data.totalMoney.toLocaleString()} · ◈+${data.totalSupplies}${
             unlockedTotal > 0 ? ` · 解锁 ${unlockedTotal} 项装扮/角色卡` : ''
-          }`,
+          }${shopCount > 0 ? ` · 商店上架 ${shopCount} 项道具` : ''}`,
           4000
         );
       } else {
@@ -362,12 +376,15 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
           const isClaimable = isCompleted && !isClaimed;
           const isExpanded = Boolean(expandedQuestIds[quest.id]);
           const rewards = computeQuestRewards(quest);
-          const prog = getAchievementProgress(quest.id, profile);
+          const prog = getAchievementProgress(quest.id, profile, null, {
+            isLegendarySpecies: isLegendaryOrMythicalSpecies,
+          });
           const showProgressBar = prog.target > 1;
           const titleDef = rewards.titleId ? getTitleById(rewards.titleId) : null;
           const frameDef = rewards.frameId ? getCardFrameById(rewards.frameId) : null;
           const badgeDef = rewards.badgeId ? getHonorBadgeById(rewards.badgeId) : null;
           const cardDef = rewards.cardId ? getCharacterCardById(rewards.cardId) : null;
+          const shopItemLabels = rewards.shopItemIds.map(getShopUnlockLabelZh);
           const rarityStyle = RARITY_STYLE_MAP[quest.rarity ?? 'common'];
 
           if (isClaimable) {
@@ -412,6 +429,9 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                         </span>
                       )}
                       {cardDef && <span className="font-black text-[#0284c7]">角色卡·{cardDef.nameZh}</span>}
+                      {shopItemLabels.map((label) => (
+                        <span key={label} className="font-black text-[#059669]">商店·{label}</span>
+                      ))}
                     </div>
                   </button>
                   <button
@@ -513,8 +533,8 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                 </div>
               )}
 
-              {/* Prestige Cosmetic / Character Card Unlock Previews */}
-              {(titleDef || frameDef || badgeDef || cardDef) && (
+              {/* Prestige Cosmetic / Character Card / Hub Shop Unlock Previews */}
+              {(titleDef || frameDef || badgeDef || cardDef || shopItemLabels.length > 0) && (
                 <div className="mt-2 flex flex-wrap gap-1">
                   {titleDef && (
                     <span
@@ -544,6 +564,15 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                       <span>角色卡·{cardDef.nameZh}</span>
                     </span>
                   )}
+                  {shopItemLabels.map((label) => (
+                    <span
+                      key={label}
+                      className="inline-flex items-center gap-0.5 rounded-full bg-[#059669]/15 px-2 py-0.5 text-[9.5px] font-black text-[#059669]"
+                    >
+                      <ShoppingBag className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                      <span>商店·{label}</span>
+                    </span>
+                  ))}
                 </div>
               )}
 

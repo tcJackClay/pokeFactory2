@@ -434,6 +434,7 @@ export class RogueBattleSession {
   private enemyAceSim: SimPokemon | null = null;
   private dynamaxTeraNotice?: string;
   private gimmickCharges: GimmickChargeMap | null = null;
+  private ultraBurstBonusZSim: SimPokemon | null = null;
   private playerUsedGimmickSims = new Set<SimPokemon>();
   private enemyUsedGimmickSims = new Set<SimPokemon>();
   private teraMap = new Map<SimPokemon, { teraType: string; originalTypes: string[] }>();
@@ -504,16 +505,51 @@ export class RogueBattleSession {
     this.doubles = Boolean(config.doubles) && alive.length >= 2 && this.enemyParty.length >= 2;
     const formatId = config.formatId || (this.doubles ? 'gen9doublescustomgame' : 'gen9customgame');
 
+    // Plan B: All 4 enabled battle gimmicks (Mega / Z-Move / Dynamax / Terastallization) coexist in the same battle!
+    // Resolve enabled pools BEFORE constructing Battle so Primal Reversion (Red/Blue Orb) is gated by Mega Pedestal,
+    // while keeping authentic free entry-triggered Primal Reversion whenever Mega is enabled.
+    const resolveGimmickPool = (rawList: BattleGimmickId[]): BattleGimmickId[] => {
+      const requested = Array.from(new Set(rawList));
+      const active: BattleGimmickId[] = [];
+      if (requested.includes('mega')) active.push('mega');
+      if (requested.includes('zmove')) active.push('zmove');
+      if (requested.includes('dynamax')) active.push('dynamax');
+      if (requested.includes('tera')) active.push('tera');
+      return active;
+    };
+    this.enabledBattleGimmicks = resolveGimmickPool(config.enabledGimmicks ?? []);
+    this.enemyEnabledBattleGimmicks = config.enemyEnabledGimmicks
+      ? resolveGimmickPool(config.enemyEnabledGimmicks)
+      : [...this.enabledBattleGimmicks];
+    if (this.enabledBattleGimmicks.length > 0 && config.gimmickCharges) {
+      const initCharges: GimmickChargeMap = {};
+      for (const g of this.enabledBattleGimmicks) {
+        initCharges[g] = config.gimmickCharges[g] !== false;
+      }
+      this.gimmickCharges = initCharges;
+    }
+
+    const toBattleSet = (mon: RogueMonInstance, allowPrimal: boolean) => {
+      const set = toShowdownSet(mon);
+      if (!allowPrimal && set.item) {
+        const key = set.item.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (key === 'redorb' || key === 'blueorb') {
+          set.item = '';
+        }
+      }
+      return set;
+    };
+
     this.battle = new Battle({
       formatid: formatId as never,
       ...(config.battleSeed ? { seed: deriveShowdownSeed(config.battleSeed) as never } : {}),
       p1: {
         name: 'Player',
-        team: this.playerParty.map(toShowdownSet) as never,
+        team: this.playerParty.map((m) => toBattleSet(m, this.enabledBattleGimmicks.includes('mega'))) as never,
       },
       p2: {
         name: config.enemyName,
-        team: this.enemyParty.map(toShowdownSet) as never,
+        team: this.enemyParty.map((m) => toBattleSet(m, this.enemyEnabledBattleGimmicks.includes('mega'))) as never,
       },
     });
 
@@ -603,29 +639,6 @@ export class RogueBattleSession {
 
     // Apply authentic GBA in-run Battle Charms & Curses (Torment, Crit)
     this.applyActiveCharmCurseVolatiles(false);
-
-    // Plan B: All 4 enabled battle gimmicks (Mega / Z-Move / Dynamax / Terastallization) coexist in the same battle!
-    // Each gimmick maintains its own independent 1-charge (glowing = ready, grayed = spent); per-mon non-stacking still applies.
-    const resolveGimmickPool = (rawList: BattleGimmickId[]): BattleGimmickId[] => {
-      const requested = Array.from(new Set(rawList));
-      const active: BattleGimmickId[] = [];
-      if (requested.includes('mega')) active.push('mega');
-      if (requested.includes('zmove')) active.push('zmove');
-      if (requested.includes('dynamax')) active.push('dynamax');
-      if (requested.includes('tera')) active.push('tera');
-      return active;
-    };
-    this.enabledBattleGimmicks = resolveGimmickPool(config.enabledGimmicks ?? []);
-    this.enemyEnabledBattleGimmicks = config.enemyEnabledGimmicks
-      ? resolveGimmickPool(config.enemyEnabledGimmicks)
-      : [...this.enabledBattleGimmicks];
-    if (this.enabledBattleGimmicks.length > 0 && config.gimmickCharges) {
-      const initCharges: GimmickChargeMap = {};
-      for (const g of this.enabledBattleGimmicks) {
-        initCharges[g] = config.gimmickCharges[g] !== false;
-      }
-      this.gimmickCharges = initCharges;
-    }
 
     // Install unified Showdown `runEvent` + `fieldEvent` interceptors (shared with sandbox/search clones)
     attachRogueBattleHooks(this.battle, {
@@ -1957,6 +1970,9 @@ export class RogueBattleSession {
             this.consumePlayerGimmickCharge('mega');
           } else if (this.enabledBattleGimmicks.includes('zmove') && this.isPlayerGimmickCharged('zmove')) {
             this.consumePlayerGimmickCharge('zmove');
+            // When Ultra Burst consumed the Z-Move charge (Z-only or depleted Mega), allow Ultra Necrozma
+            // to still unleash its 1 signature Z-Move (Light That Burns the Sky) in this same battle.
+            if (simMon) this.ultraBurstBonusZSim = simMon;
           }
         } else if (simMon) {
           this.enemyUsedGimmickSims.add(simMon);
@@ -1986,7 +2002,11 @@ export class RogueBattleSession {
         const simMon = this.resolveSimPokemonByIdent(parts[2]);
         if (parts[2].startsWith('p1')) {
           if (simMon) this.playerUsedGimmickSims.add(simMon);
-          this.consumePlayerGimmickCharge('zmove');
+          if (simMon && this.ultraBurstBonusZSim === simMon) {
+            this.ultraBurstBonusZSim = null;
+          } else {
+            this.consumePlayerGimmickCharge('zmove');
+          }
         } else if (simMon) {
           this.enemyUsedGimmickSims.add(simMon);
         }
@@ -3179,7 +3199,11 @@ export class RogueBattleSession {
         return ' ultra';
       }
       if (!this.enabledBattleGimmicks.includes(gimmick)) return '';
-      if (!this.isPlayerGimmickCharged(gimmick)) return '';
+      const allowUltraBonusZ =
+        gimmick === 'zmove' &&
+        allowUltraNecrozmaZ &&
+        this.ultraBurstBonusZSim === activeSim;
+      if (!this.isPlayerGimmickCharged(gimmick) && !allowUltraBonusZ) return '';
       if (gimmick === 'mega' && activeReq.canMegaEvo && !pendingMegaQueued) {
         return ' mega';
       }
@@ -4044,7 +4068,14 @@ export class RogueBattleSession {
       canZMove:
         !forceSwitch &&
         this.outcome === 'ONGOING' &&
-        zCharged &&
+        (zCharged ||
+          Boolean(
+            playerActiveSim &&
+              this.ultraBurstBonusZSim === playerActiveSim &&
+              playerActiveSim.species.id === 'necrozmaultra' &&
+              playerActiveSim.item === 'ultranecroziumz' &&
+              !pendingZQueued
+          )) &&
         (!activeMonUsedGimmick ||
           Boolean(
             playerActiveSim &&

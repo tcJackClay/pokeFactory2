@@ -575,7 +575,7 @@ export const MEGA_STONES_CATALOG: MegaStoneMeta[] = [
   { id: 'delphoxite', showdownName: 'Delphoxite', speciesId: 'delphox', lineageIds: ['fennekin', 'braixen', 'delphox'], nameZh: '妖火红狐进化石', descZh: 'Z-A：妖火红狐携带后可超级进化', price: 8000 },
   { id: 'greninjite', showdownName: 'Greninjite', speciesId: 'greninja', lineageIds: ['froakie', 'frogadier', 'greninja'], nameZh: '甲贺忍蛙进化石', descZh: 'Z-A：甲贺忍蛙携带后可超级进化', price: 8000 },
   { id: 'pyroarite', showdownName: 'Pyroarite', speciesId: 'pyroar', lineageIds: ['litleo', 'pyroar'], nameZh: '火炎狮进化石', descZh: 'Z-A：火炎狮携带后可超级进化', price: 8000 },
-  { id: 'floettite', showdownName: 'Floettite', speciesId: 'floetteeternal', lineageIds: ['flabebe', 'floette', 'floetteeternal'], nameZh: '花叶蒂进化石', descZh: 'Z-A：永恒之花花叶蒂携带后可超级进化', price: 8000 },
+  { id: 'floettite', showdownName: 'Floettite', speciesId: 'floetteeternal', lineageIds: ['floetteeternal'], nameZh: '花叶蒂进化石', descZh: 'Z-A：永恒之花花叶蒂携带后可超级进化', price: 8000 },
   { id: 'malamarite', showdownName: 'Malamarite', speciesId: 'malamar', lineageIds: ['inkay', 'malamar'], nameZh: '乌贼王进化石', descZh: 'Z-A：乌贼王携带后可超级进化', price: 8000 },
   { id: 'barbaracite', showdownName: 'Barbaracite', speciesId: 'barbaracle', lineageIds: ['binacle', 'barbaracle'], nameZh: '龟足巨铠进化石', descZh: 'Z-A：龟足巨铠携带后超级进化（岩/格）', price: 8000 },
   { id: 'dragalgite', showdownName: 'Dragalgite', speciesId: 'dragalge', lineageIds: ['skrelp', 'dragalge'], nameZh: '毒藻龙进化石', descZh: 'Z-A：毒藻龙携带后可超级进化', price: 8000 },
@@ -924,7 +924,7 @@ export const FRONTIER_PEDESTALS_CATALOG: FrontierPedestalMeta[] = [
     id: 'tera',
     nameZh: '太晶化',
     itemNameZh: '太晶珠',
-    descZh: '每战自动充能太晶化，对战站上架 18 属性与星晶太晶碎块。',
+    descZh: '启用我方太晶化，对战站上架 18 属性与星晶太晶碎块。',
     accentHex: '#06b6d4',
   },
 ];
@@ -943,6 +943,10 @@ export function getMasteryUnlockItemsForSpecies(speciesId: string): string[] {
       unlocked.add(zc.id);
     }
   }
+  // Authentic GBA default_masteries.json: clearing Hall of Fame with Terapagos unlocks Stellar Tera Shard in Hub Mart
+  if (key === 'terapagos' || key === 'terapagosterastal' || key === 'terapagosstellar') {
+    unlocked.add('terashard_stellar');
+  }
   const baseGroup = key.startsWith('arceus')
     ? 'arceus'
     : key.startsWith('silvally')
@@ -956,6 +960,50 @@ export function getMasteryUnlockItemsForSpecies(speciesId: string): string[] {
     }
   }
   return Array.from(unlocked);
+}
+
+/**
+ * Returns the battle gimmick required for a held item to function (e.g. Mega Stone / Primal Orb -> 'mega',
+ * Z-Crystal -> 'zmove', Ultranecrozium Z -> 'zmove'). Returns null for non-gimmick items.
+ */
+export function getGimmickRequirementForHeldItem(idOrName?: string): 'mega' | 'zmove' | null {
+  if (!idOrName) return null;
+  const key = idOrName.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!key) return null;
+  if (MEGA_STONES_CATALOG.some((m) => m.id === key)) return 'mega';
+  if (Z_CRYSTALS_CATALOG.some((z) => z.id === key)) return 'zmove';
+  return null;
+}
+
+export interface GimmickConsumableMeta {
+  id: string;
+  kind: 'tera_shard' | 'max_mushrooms';
+  nameZh: string;
+  descZh: string;
+  teraType?: string;
+}
+
+export function getGimmickConsumableMeta(id?: string): GimmickConsumableMeta | undefined {
+  if (!id) return undefined;
+  const sh = TERA_SHARDS_CATALOG.find((t) => t.id === id);
+  if (sh) {
+    return {
+      id: sh.id,
+      kind: 'tera_shard',
+      nameZh: sh.nameZh,
+      descZh: sh.descZh,
+      teraType: sh.type,
+    };
+  }
+  if (id === 'max_mushrooms') {
+    return {
+      id: 'max_mushrooms',
+      kind: 'max_mushrooms',
+      nameZh: '极巨菇',
+      descZh: '赋予可超极巨化宝可梦超极巨化因子',
+    };
+  }
+  return undefined;
 }
 
 export function getMegaStonesForSpecies(speciesId: string): MegaStoneMeta[] {

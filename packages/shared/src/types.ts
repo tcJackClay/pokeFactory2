@@ -346,6 +346,8 @@ export interface SafariMonRecord {
   uniqueMeta?: UniqueMonMeta;
   customMoveIds?: string[];
   movePpUps?: Record<string, number>;
+  teraType?: string;
+  gigantamax?: boolean;
   caughtAt: string;
 }
 

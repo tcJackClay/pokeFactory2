@@ -7,6 +7,7 @@ import {
   buildHubMartCatalog,
   EVO_ITEMS_CATALOG,
   getEvoItemMeta,
+  getGimmickConsumableMeta,
   getHeldItemZh,
   getUniqueLabMaxLocked,
   getUniqueLabSlotCount,
@@ -739,13 +740,13 @@ export function TownPreRunSuppliesPanel({
               {bagEvos.length > 0 && (
                 <div className="py-1.5">
                   <div className="mb-1 text-[10px] font-black text-[var(--wf-ink-muted)]">
-                    进化道具（局内整备抽屉使用）
+                    进化与机制道具（城镇搭档培养 / 局内整备使用）
                   </div>
                   <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-black">
                     {bagEvos.map(([k, qty]) => (
                       <span key={k} className="inline-flex items-center gap-1">
                         <ItemSprite itemKey={k} className="h-4 w-4" />
-                        <span>{getEvoItemMeta(k)?.nameZh ?? HUB_BAG_EVO_NAMES[k] ?? k}</span>
+                        <span>{getGimmickConsumableMeta(k)?.nameZh ?? getEvoItemMeta(k)?.nameZh ?? HUB_BAG_EVO_NAMES[k] ?? k}</span>
                         <span className="font-pixel-num text-[color:var(--skin-accent-strong)]">×{qty}</span>
                       </span>
                     ))}
