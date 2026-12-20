@@ -336,7 +336,7 @@ export const deepMechanicsSuite: AuditSuiteDef = {
       run() {
         // Super Fang halves Snorlax HP
         const sFang = createAuditSession(
-          [makeTestMon('raticate', ['Super Fang'], { level: 80 })],
+          [makeTestMon('raticate', ['Super Fang'], { ability: 'Guts', level: 80 })],
           [makeTestMon('snorlax', ['Splash'], { level: 80 })],
           { battleSeed: 'mech-sfang' }
         );
@@ -346,7 +346,7 @@ export const deepMechanicsSuite: AuditSuiteDef = {
 
         // Endeavor reduces full-HP target to 10 HP when user has 10 HP
         const sEnd = createAuditSession(
-          [makeTestMon('raticate', ['Endeavor'], { level: 80 })],
+          [makeTestMon('raticate', ['Endeavor'], { ability: 'Guts', level: 80 })],
           [makeTestMon('snorlax', ['Splash'], { level: 80 })],
           { battleSeed: 'mech-endeavor' }
         );

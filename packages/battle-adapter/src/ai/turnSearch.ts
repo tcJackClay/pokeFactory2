@@ -280,12 +280,33 @@ function generateSlotCandidates(opts: {
     if (isFailedNormal && legal.length > 1) continue;
 
     const effTarget = m.target ?? dexMv.target;
+    const isSpreadFoes = isDoubles && effTarget === 'allAdjacentFoes';
+    const isSpreadAll = isDoubles && effTarget === 'allAdjacent';
     const targetList = isDoubles && needsDoublesExplicitTarget(effTarget) && foes.length > 0 ? foes : foes.slice(0, 1);
     const loopTargets = targetList.length > 0 ? targetList : [{ p: undefined, slot: 1 }];
 
     for (const t of loopTargets) {
       let s = 20;
-      if (t.p) {
+      if (isSpreadFoes || isSpreadAll) {
+        // Score Doubles spread moves across ALL living foes (0.75x spread scale) minus any ally friendly-fire!
+        let spreadTotal = 0;
+        let koCount = 0;
+        const spreadMult = foes.length > 1 ? 0.75 : 1.0;
+        for (const f of foes) {
+          const th = evaluatePairwiseThreat(battle, me, f.p, true, failedMoveIds);
+          const d = th.moves.find((x) => x.moveId === dexMv.id);
+          const dmg = (d?.expectedHpFrac ?? 0) * spreadMult;
+          spreadTotal += dmg;
+          if (dmg >= 0.96) koCount += 1;
+        }
+        let allyPenalty = 0;
+        if (isSpreadAll && allyMon && !allyMon.fainted) {
+          const allyTh = evaluatePairwiseThreat(battle, me, allyMon, true, failedMoveIds);
+          const ad = allyTh.moves.find((x) => x.moveId === dexMv.id);
+          allyPenalty = (ad?.expectedHpFrac ?? 0) * spreadMult * 135;
+        }
+        s = spreadTotal * 110 + koCount * 140 - allyPenalty;
+      } else if (t.p) {
         const th = evaluatePairwiseThreat(battle, me, t.p, true, failedMoveIds);
         const d = th.moves.find((x) => x.moveId === dexMv.id);
         const dmg = d?.expectedHpFrac ?? 0;
@@ -482,8 +503,9 @@ function generateAiCandidates(opts: {
   dynamaxAvailable: boolean;
   failedMoveIdsBySlot: string[][];
   isBossOrKey: boolean;
+  seedDoublesHeuristic?: boolean;
 }): AiCandidateAction[] {
-  const { battle, aiSideId, aiK, enabledGimmicks, dynamaxAvailable, failedMoveIdsBySlot, isBossOrKey } = opts;
+  const { battle, aiSideId, aiK, enabledGimmicks, dynamaxAvailable, failedMoveIdsBySlot, isBossOrKey, seedDoublesHeuristic = false } = opts;
   const mySide = aiSideId === 'p1' ? battle.p1 : battle.p2;
   const isDoubles = mySide.active.length > 1;
 
@@ -568,6 +590,37 @@ function generateAiCandidates(opts: {
       else jointNormal.push(entry);
     }
   }
+  // Seed once at root depth with scrubbed-clone heuristic Doubles line so Spread/Protect/Helping-Hand combos are never missed
+  if (seedDoublesHeuristic) {
+    try {
+      const heurChoice = chooseEnemyAction(battle, 'BOSS', {
+        sideId: aiSideId,
+        difficulty: 'BRUTAL',
+        stage: 12,
+        isKeyTrainer: isBossOrKey,
+        enabledGimmicks: dynamaxAvailable ? enabledGimmicks : enabledGimmicks.filter((g) => g !== 'dynamax'),
+        aceSim: mySide.pokemon[mySide.pokemon.length - 1],
+        failedMoveIdsBySlot,
+        rng: () => 0.5,
+      });
+      if (heurChoice && heurChoice !== 'default' && !jointNormal.some((x) => x.choice === heurChoice) && !jointGimmick.some((x) => x.choice === heurChoice)) {
+        const isGim = /\b(mega|ultra|zmove|dynamax|terastallize)\b/i.test(heurChoice);
+        const isSw = /\bswitch\s+\d+/i.test(heurChoice);
+        const seeded: AiCandidateAction = {
+          choice: heurChoice,
+          priorScore: 9999,
+          accuracy: 1,
+          isSwitch: isSw,
+          isGimmick: isGim,
+        };
+        if (isGim) jointGimmick.unshift(seeded);
+        else jointNormal.unshift(seeded);
+      }
+    } catch {
+      // Non-fatal; rely on generated tuples
+    }
+  }
+
   jointNormal.sort((a, b) => b.priorScore - a.priorScore);
   jointGimmick.sort((a, b) => b.priorScore - a.priorScore);
   const maxTotal = Math.min(6, Math.max(4, aiK));
@@ -755,6 +808,7 @@ export function runMatrixSearchDecision(req: EnemyDecisionRequest): EnemyDecisio
     dynamaxAvailable,
     failedMoveIdsBySlot: req.failedMoveIdsBySlot,
     isBossOrKey: req.isKeyTrainer,
+    seedDoublesHeuristic: true,
   });
 
   if (aiCands.length === 0) {
@@ -951,7 +1005,9 @@ export function runMatrixSearchDecision(req: EnemyDecisionRequest): EnemyDecisio
   const totalLiving =
     primaryClone.p1.pokemon.filter((p) => !p.fainted).length +
     primaryClone.p2.pokemon.filter((p) => !p.fainted).length;
-  const isTrueEndgame3Ply = needsDeepTiebreak && totalLiving <= 3 && endgameDepth >= 3 && budgetRef.remaining >= 85;
+  const isDoublesBattle = mySide.active.length > 1;
+  // Never burn 64 clones on 3-ply in Doubles (2x slower per clone); keep Doubles fast & crisp at 2-ply!
+  const isTrueEndgame3Ply = !isDoublesBattle && needsDeepTiebreak && totalLiving <= 3 && endgameDepth >= 3 && budgetRef.remaining >= 85;
   const targetLookaheadDepth = isTrueEndgame3Ply
     ? 2 // 2x2x(2x2) = 16 nodes/branch x 4 branches = 64 nodes
     : needsDeepTiebreak && endgameDepth >= 2 && maxSeeds >= 2 && budgetRef.remaining >= 20
