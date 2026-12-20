@@ -100,6 +100,7 @@ import type { PartyReadyEvoEntry } from '../components/PartyEvolutionModal';
 import { PartyMonCard } from '../components/PartyMonCard';
 import type { PrepTab } from '../components/PartyPrepDrawer';
 import { PokemonSprite } from '../components/PokemonSprite';
+import { FramedTrainerAvatar } from '../components/FramedTrainerAvatar';
 import { ShinyIcon } from '../components/ShinyIcon';
 import { TrainerAvatar } from '../components/TrainerAvatar';
 import { TypeBadge } from '../components/TypeBadge';
@@ -2300,11 +2301,20 @@ function AdventureScreen({
       tms: {},
     };
 
+    const battlePlayerAvatar = profile
+      ? {
+          sprite: resolveEquippedTrainerSprite(profile, profile.equippedCardId ?? 'brendan', getSpeciesLineageIds),
+          frameId: profile.equippedFrameId,
+          nickname: profile.nickname,
+        }
+      : undefined;
+
     return (
       <BattleArena
         key={`view-battle-${activeNodeData.node.id}`}
         roomType={activeNodeData.node.roomType}
         isRentalSim={isRentalBattleSim}
+        playerAvatar={battlePlayerAvatar}
         initialParty={isRentalBattleSim ? rentalList : run.party}
         enemyTeam={enc.enemyTeam}
         initialBag={isRentalBattleSim ? emptySimBag : run.bag}
@@ -4642,11 +4652,11 @@ function AdventureScreen({
                   }`}
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                    <TrainerAvatar
+                    <FramedTrainerAvatar
                       sprite={resolveEquippedTrainerSprite(profile, equippedCard.id, getSpeciesLineageIds)}
                       alt={getTrainerLookById(profile.equippedLookId)?.nameZh ?? equippedCard.nameZh}
-                      variant="trainer"
-                      className="h-9 w-9 shrink-0"
+                      frameId={profile.equippedFrameId}
+                      size="sm"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -4658,7 +4668,7 @@ function AdventureScreen({
                         </span>
                         {profile.equippedLookId && getTrainerLookById(profile.equippedLookId) && (
                           <span className="shrink-0 rounded-md bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9.5px] font-black text-[var(--wf-ink-muted)]">
-                            外观 · {getTrainerLookById(profile.equippedLookId)!.nameZh}
+                            形象 · {getTrainerLookById(profile.equippedLookId)!.nameZh}
                           </span>
                         )}
                         {allowSecondPartner && !selectedPartnerMeta && contractPreflight && (

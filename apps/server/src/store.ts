@@ -107,8 +107,9 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
   const cardSuppliesRefund = needsCardRefund ? computeLegacyCardSuppliesRefund(p.unlockedCardIds) : 0;
 
   const equippedFrameId = p.equippedFrameId || 'classic_mint';
-  const rawUnlockedFrames = Array.isArray(p.unlockedFrameIds) ? [...p.unlockedFrameIds] : ['classic_mint'];
+  const rawUnlockedFrames = Array.isArray(p.unlockedFrameIds) ? [...p.unlockedFrameIds] : ['classic_mint', 'pokeball_ring'];
   if (!rawUnlockedFrames.includes('classic_mint')) rawUnlockedFrames.unshift('classic_mint');
+  if (!rawUnlockedFrames.includes('pokeball_ring')) rawUnlockedFrames.push('pokeball_ring');
   if (!rawUnlockedFrames.includes(equippedFrameId)) rawUnlockedFrames.push(equippedFrameId);
 
   const rawUnlockedTitles = Array.isArray(p.unlockedTitleIds)
@@ -207,6 +208,12 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
     defeatedTrainerSprites: Array.isArray(p.defeatedTrainerSprites)
       ? Array.from(new Set(p.defeatedTrainerSprites.filter((s) => typeof s === 'string' && s.trim().length > 0))).slice(0, 240)
       : [],
+    cardPartnerUid: typeof p.cardPartnerUid === 'string' && p.cardPartnerUid.trim().length > 0 ? p.cardPartnerUid : null,
+    cardPartnerSpeciesId:
+      typeof p.cardPartnerSpeciesId === 'string' && p.cardPartnerSpeciesId.trim().length > 0
+        ? p.cardPartnerSpeciesId
+        : null,
+    cardPartnerShiny: Boolean(p.cardPartnerShiny),
     equippedThemeId:
       typeof p.equippedThemeId === 'string' && VALID_UI_THEME_IDS.has(p.equippedThemeId)
         ? (p.equippedThemeId as UiThemeId)
@@ -590,12 +597,15 @@ export class ProfileStore {
       equippedTitleId: null,
       unlockedTitleIds: [],
       equippedFrameId: 'classic_mint',
-      unlockedFrameIds: ['classic_mint'],
+      unlockedFrameIds: ['classic_mint', 'pokeball_ring'],
       equippedBadgeIds: [],
       unlockedBadgeIds: [],
       equippedLookId: null,
       unlockedLookIds: ['card_brendan', 'card_may'],
       defeatedTrainerSprites: [],
+      cardPartnerUid: null,
+      cardPartnerSpeciesId: null,
+      cardPartnerShiny: false,
       equippedThemeId: 'wooden',
       unlockedThemeIds: ['wooden'],
       cardSuppliesRefunded: true,

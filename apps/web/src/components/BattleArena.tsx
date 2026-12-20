@@ -41,6 +41,7 @@ import { reportBattleField } from '../utils/battleField';
 import { BattleCanvasVfx, type CanvasVfxEvent } from './BattleCanvasVfx';
 import { BattleFieldHazards } from './BattleFieldHazards';
 import { BattleHudPlate } from './BattleHudPlate';
+import { FramedTrainerAvatar } from './FramedTrainerAvatar';
 import {
   BattleActionIcon,
   EffectivenessIcon,
@@ -239,6 +240,11 @@ interface BattleArenaProps {
   roomType?: RoomType;
   isRentalSim?: boolean;
   allowSurrender?: boolean;
+  playerAvatar?: {
+    sprite: string;
+    frameId?: string;
+    nickname?: string;
+  };
   initialParty: RogueMonInstance[];
   enemyTeam: RogueMonInstance[];
   initialBag: RunBag;
@@ -254,6 +260,7 @@ export function BattleArena({
   roomType,
   isRentalSim: isRentalSimProp,
   allowSurrender = false,
+  playerAvatar,
   initialParty,
   enemyTeam,
   initialBag,
@@ -2191,57 +2198,134 @@ export function BattleArena({
                 className="animate-legend-flash pointer-events-none absolute inset-0 bg-white/55"
               />
 
-              <div className="relative z-10 flex w-full items-center justify-between px-5 text-left">
-                <div style={durStyle} className="animate-vs-slide-right flex flex-col items-start">
-                  <span
-                    className="rounded px-2 py-0.5 text-[10px] font-black tracking-wider text-slate-950 shadow"
-                    style={{ backgroundColor: accentHex }}
-                  >
-                    {bossTierLabel}
-                  </span>
-                  <div className="mt-1 text-lg font-black text-white drop-shadow">{config.enemyName}</div>
-                  {config.specialtyType && (
-                    <span
-                      className={`mt-1 rounded-full px-2 py-0.5 text-[10px] font-bold text-white ${
-                        TYPE_COLORS[config.specialtyType] ?? 'bg-slate-700'
-                      }`}
+              <div className="relative z-10 flex w-full items-center justify-between gap-2 px-4">
+                {playerAvatar ? (
+                  <>
+                    <div
+                      style={durStyle}
+                      className="animate-vs-slide-right flex w-[112px] shrink-0 flex-col items-center text-center"
                     >
-                      {getTypeZh(config.specialtyType)}系强敌
-                    </span>
-                  )}
-                </div>
-
-                <div
-                  style={{
-                    ...durStyle,
-                    textShadow: `0 0 18px ${accentHex}`,
-                  }}
-                  className="animate-vs-slam text-3xl font-black italic tracking-tighter text-white"
-                >
-                  VS
-                </div>
-
-                <div style={durStyle} className="animate-boss-reveal flex h-24 w-24 items-center justify-center">
-                  {config.trainerSprite && !trainerImgError ? (
-                    <img
-                      src={withBase(getTrainerSpriteUrl(config.trainerSprite))}
-                      alt={config.enemyName}
-                      style={{ filter: `drop-shadow(0 0 16px ${accentHex})` }}
-                      className="pixelated max-h-24 max-w-24 object-contain"
-                    />
-                  ) : (
-                    leadMon && (
-                      <PokemonSprite
-                        speciesId={leadMon.speciesId}
-                        dexNum={leadMon.dexNum}
-                        shiny={leadMon.shiny}
-                        variant="sky-gen9"
-                        priority="eager"
-                        className="max-h-24 max-w-24 object-contain drop-shadow-[0_0_18px_rgba(250,204,21,0.65)]"
+                      <FramedTrainerAvatar
+                        sprite={playerAvatar.sprite}
+                        alt={playerAvatar.nickname || '训练家'}
+                        frameId={playerAvatar.frameId}
+                        size="lg"
+                        className="shadow-lg"
                       />
-                    )
-                  )}
-                </div>
+                      <span className="mt-1.5 max-w-full truncate rounded bg-slate-950/70 px-1.5 py-0.5 text-[11px] font-black text-white">
+                        {playerAvatar.nickname || '训练家'}
+                      </span>
+                    </div>
+
+                    <div
+                      style={{
+                        ...durStyle,
+                        textShadow: `0 0 18px ${accentHex}`,
+                      }}
+                      className="animate-vs-slam shrink-0 text-3xl font-black italic tracking-tighter text-white"
+                    >
+                      VS
+                    </div>
+
+                    <div
+                      style={durStyle}
+                      className="animate-boss-reveal flex w-[124px] shrink-0 flex-col items-center text-center"
+                    >
+                      <div className="flex h-16 w-16 items-center justify-center">
+                        {config.trainerSprite && !trainerImgError ? (
+                          <img
+                            src={withBase(getTrainerSpriteUrl(config.trainerSprite))}
+                            alt={config.enemyName}
+                            style={{ filter: `drop-shadow(0 0 14px ${accentHex})` }}
+                            className="pixelated max-h-16 max-w-16 object-contain"
+                          />
+                        ) : (
+                          leadMon && (
+                            <PokemonSprite
+                              speciesId={leadMon.speciesId}
+                              dexNum={leadMon.dexNum}
+                              shiny={leadMon.shiny}
+                              variant="sky-gen9"
+                              priority="eager"
+                              className="max-h-16 max-w-16 object-contain drop-shadow-[0_0_16px_rgba(250,204,21,0.65)]"
+                            />
+                          )
+                        )}
+                      </div>
+                      <span
+                        className="mt-1 rounded px-1.5 py-0.5 text-[9.5px] font-black tracking-wider text-slate-950 shadow"
+                        style={{ backgroundColor: accentHex }}
+                      >
+                        {bossTierLabel}
+                      </span>
+                      <div className="mt-0.5 max-w-full truncate text-xs font-black text-white drop-shadow">
+                        {config.enemyName}
+                      </div>
+                      {config.specialtyType && (
+                        <span
+                          className={`mt-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold text-white ${
+                            TYPE_COLORS[config.specialtyType] ?? 'bg-slate-700'
+                          }`}
+                        >
+                          {getTypeZh(config.specialtyType)}系
+                        </span>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div style={durStyle} className="animate-vs-slide-right flex flex-col items-start text-left">
+                      <span
+                        className="rounded px-2 py-0.5 text-[10px] font-black tracking-wider text-slate-950 shadow"
+                        style={{ backgroundColor: accentHex }}
+                      >
+                        {bossTierLabel}
+                      </span>
+                      <div className="mt-1 text-lg font-black text-white drop-shadow">{config.enemyName}</div>
+                      {config.specialtyType && (
+                        <span
+                          className={`mt-1 rounded-full px-2 py-0.5 text-[10px] font-bold text-white ${
+                            TYPE_COLORS[config.specialtyType] ?? 'bg-slate-700'
+                          }`}
+                        >
+                          {getTypeZh(config.specialtyType)}系强敌
+                        </span>
+                      )}
+                    </div>
+
+                    <div
+                      style={{
+                        ...durStyle,
+                        textShadow: `0 0 18px ${accentHex}`,
+                      }}
+                      className="animate-vs-slam text-3xl font-black italic tracking-tighter text-white"
+                    >
+                      VS
+                    </div>
+
+                    <div style={durStyle} className="animate-boss-reveal flex h-24 w-24 items-center justify-center">
+                      {config.trainerSprite && !trainerImgError ? (
+                        <img
+                          src={withBase(getTrainerSpriteUrl(config.trainerSprite))}
+                          alt={config.enemyName}
+                          style={{ filter: `drop-shadow(0 0 16px ${accentHex})` }}
+                          className="pixelated max-h-24 max-w-24 object-contain"
+                        />
+                      ) : (
+                        leadMon && (
+                          <PokemonSprite
+                            speciesId={leadMon.speciesId}
+                            dexNum={leadMon.dexNum}
+                            shiny={leadMon.shiny}
+                            variant="sky-gen9"
+                            priority="eager"
+                            className="max-h-24 max-w-24 object-contain drop-shadow-[0_0_18px_rgba(250,204,21,0.65)]"
+                          />
+                        )
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
 
               <span className="pointer-events-none absolute bottom-[13%] right-2.5 z-20 text-[9.5px] font-bold text-slate-400/80">

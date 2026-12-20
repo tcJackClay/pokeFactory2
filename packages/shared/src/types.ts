@@ -38,6 +38,30 @@ export interface TitleDefinition {
   descZh: string;
 }
 
+export type AvatarFrameMotif =
+  | 'minimal'
+  | 'pokeball'
+  | 'wave'
+  | 'flame'
+  | 'crystal'
+  | 'jade'
+  | 'prism'
+  | 'wood'
+  | 'radar'
+  | 'laurel'
+  | 'aurora'
+  | 'obsidian'
+  | 'crown'
+  | 'ember'
+  | 'rainbow'
+  | 'villain'
+  | 'badge'
+  | 'scholar'
+  | 'star'
+  | 'shield'
+  | 'duo'
+  | 'spark';
+
 export interface CardFrameDefinition {
   id: string;
   nameZh: string;
@@ -48,6 +72,8 @@ export interface CardFrameDefinition {
   sourceAchievementId?: string;
   borderClass: string;
   accentHex: string;
+  secondaryHex?: string;
+  motif?: AvatarFrameMotif;
   surfaceTintClass: string;
 }
 
@@ -438,6 +464,10 @@ export interface PlayerProfile {
   unlockedLookIds?: string[];
   /** Canonical trainerSprite keys defeated in runs (drives defeat-drop Trainer Look unlocks). */
   defeatedTrainerSprites?: string[];
+  /** Optional Pokémon posed beside the trainer on the Double-Sided Trainer Card front. */
+  cardPartnerUid?: string | null;
+  cardPartnerSpeciesId?: string | null;
+  cardPartnerShiny?: boolean;
   /** Active curated full UI theme (falls back to townStyle when absent). */
   equippedThemeId?: UiThemeId;
   unlockedThemeIds?: UiThemeId[];

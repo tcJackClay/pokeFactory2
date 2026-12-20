@@ -529,8 +529,9 @@ export function sanitizeImportedProfile(
       ? incomingEquippedTitle
       : null;
 
-  const unlockedFrameIds = filterStringArray(incoming.unlockedFrameIds, VALID_FRAME_IDS, 30);
+  const unlockedFrameIds = filterStringArray(incoming.unlockedFrameIds, VALID_FRAME_IDS, 60);
   if (!unlockedFrameIds.includes('classic_mint')) unlockedFrameIds.unshift('classic_mint');
+  if (!unlockedFrameIds.includes('pokeball_ring')) unlockedFrameIds.push('pokeball_ring');
   const equippedFrameId =
     typeof incoming.equippedFrameId === 'string' && unlockedFrameIds.includes(incoming.equippedFrameId)
       ? incoming.equippedFrameId
@@ -597,6 +598,17 @@ export function sanitizeImportedProfile(
 
   const safariMons = sanitizeSafariMonList(incoming.safariMons, now);
   const safariWildPool = sanitizeSafariWildPoolList(incoming.safariWildPool, now);
+  const matchedCardPartner =
+    typeof incoming.cardPartnerUid === 'string'
+      ? safariMons.find((m) => m.uid === incoming.cardPartnerUid)
+      : undefined;
+  const cardPartnerUid = matchedCardPartner ? matchedCardPartner.uid : null;
+  const cardPartnerSpeciesId = matchedCardPartner
+    ? matchedCardPartner.speciesId
+    : typeof incoming.cardPartnerSpeciesId === 'string' && incoming.cardPartnerSpeciesId.trim().length > 0
+      ? incoming.cardPartnerSpeciesId.trim().slice(0, 48)
+      : null;
+  const cardPartnerShiny = matchedCardPartner ? Boolean(matchedCardPartner.shiny) : Boolean(incoming.cardPartnerShiny);
 
   return {
     id: opts.safeProfileId,
@@ -611,6 +623,9 @@ export function sanitizeImportedProfile(
     equippedLookId,
     unlockedLookIds,
     defeatedTrainerSprites,
+    cardPartnerUid,
+    cardPartnerSpeciesId,
+    cardPartnerShiny,
     equippedThemeId,
     unlockedThemeIds,
     cardSuppliesRefunded: opts.signed ? Boolean(incoming.cardSuppliesRefunded) : true,

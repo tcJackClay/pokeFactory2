@@ -3,12 +3,16 @@ import assert from 'node:assert/strict';
 import { resolveLocalTrainerSpriteKey } from '../packages/assets/src/index.ts';
 import { getSpeciesLineageIds } from '../packages/battle-adapter/src/dexLookup.ts';
 import {
+  ACHIEVEMENTS_CATALOG,
+  CARD_FRAMES_CATALOG,
   evaluateTrainerLookProgress,
   getAlmostThereLooks,
+  getCardFrameById,
   getUnlockedLookIds,
   getUnlockedThemeIds,
   resolveActiveThemeId,
   resolveEquippedTrainerSprite,
+  syncClaimedAchievementCosmetics,
   syncProfileLooksAndThemes,
   TRAINER_LOOKS_CATALOG,
   UI_THEMES_CATALOG,
@@ -136,4 +140,60 @@ test('11 Curated Complete Themes respect town unlocks and achievement unlocks cl
   // Attempting to equip a locked theme falls back safely to townStyle
   profile.equippedThemeId = 'rainbow_prism';
   assert.equal(resolveActiveThemeId(profile), 'flowers');
+});
+
+test('24 Pixel/Geometric Avatar Frames have valid metadata, achievement links, and auto-sync unlock', () => {
+  assert.equal(CARD_FRAMES_CATALOG.length, 24);
+  const ids = new Set<string>();
+  const validAchIds = new Set(ACHIEVEMENTS_CATALOG.map((a) => a.id));
+  let freeCount = 0;
+  let goldCount = 0;
+  let achCount = 0;
+
+  for (const frame of CARD_FRAMES_CATALOG) {
+    assert.ok(!ids.has(frame.id), `duplicate frame id ${frame.id}`);
+    ids.add(frame.id);
+    assert.ok(frame.motif && frame.motif.length > 0, `frame ${frame.id} missing motif`);
+    assert.ok(frame.accentHex.startsWith('#'), `frame ${frame.id} missing hex color`);
+    assert.ok(frame.descZh.length <= 16, `frame ${frame.id} desc too verbose: ${frame.descZh}`);
+    if (frame.unlockType === 'free') freeCount += 1;
+    else if (frame.unlockType === 'gold') {
+      goldCount += 1;
+      assert.ok((frame.priceMoney ?? 0) > 0, `gold frame ${frame.id} needs positive price`);
+    } else if (frame.unlockType === 'achievement') {
+      achCount += 1;
+      assert.ok(
+        frame.sourceAchievementId && validAchIds.has(frame.sourceAchievementId),
+        `achievement frame ${frame.id} references unknown achievement ${frame.sourceAchievementId}`
+      );
+    }
+  }
+
+  assert.equal(freeCount, 2);
+  assert.equal(goldCount, 8);
+  assert.equal(achCount, 14);
+  assert.equal(getCardFrameById('pokeball_ring').motif, 'pokeball');
+
+  const profile = makeTestProfile({
+    completedQuests: ['champion', 'shiny_a_day', 'gen_master_all'],
+    claimedQuests: [],
+    unlockedFrameIds: ['classic_mint'],
+  });
+  syncClaimedAchievementCosmetics(profile);
+  const unlocked = new Set(profile.unlockedFrameIds ?? []);
+  assert.ok(unlocked.has('classic_mint'));
+  assert.ok(unlocked.has('pokeball_ring'));
+  assert.ok(unlocked.has('league_crown'), 'champion unlocks league_crown');
+  assert.ok(unlocked.has('shiny_spark'), 'shiny_a_day unlocks shiny_spark');
+  assert.ok(unlocked.has('rainbow_nine_gens'), 'gen_master_all unlocks rainbow_nine_gens');
+  assert.ok(!unlocked.has('brutal_obsidian'), 'unearned achievement frame stays locked');
+});
+
+test('All Trainer Look unlock hints stay concise (no bloated descriptions)', () => {
+  for (const look of TRAINER_LOOKS_CATALOG) {
+    assert.ok(
+      look.unlockConditionZh.length <= 18,
+      `look ${look.id} unlockConditionZh too long (${look.unlockConditionZh.length}): ${look.unlockConditionZh}`
+    );
+  }
 });

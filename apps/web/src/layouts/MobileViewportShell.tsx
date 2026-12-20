@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Lock, Settings } from 'lucide-react';
+import { Lock, Settings, Trophy } from 'lucide-react';
 import { WfNavIcon } from '../components/WfUi';
 
 export type NavTab = 'town' | 'adventure' | 'safari' | 'pc' | 'pokedex' | 'achievements' | 'profile';
@@ -31,6 +31,8 @@ interface MobileViewportShellProps {
   lockedTabs?: NavTab[];
   onLockedTabClick?: (tab: NavTab) => void;
   hasUnreadChangelog?: boolean;
+  leaderboardActive?: boolean;
+  onToggleLeaderboard?: () => void;
   settingsActive?: boolean;
   onToggleSettings?: () => void;
   topBarMeta?: TopBarMeta;
@@ -66,6 +68,8 @@ export function MobileViewportShell({
   lockedTabs,
   onLockedTabClick,
   hasUnreadChangelog = false,
+  leaderboardActive = false,
+  onToggleLeaderboard,
   settingsActive = false,
   onToggleSettings,
   topBarMeta,
@@ -92,16 +96,16 @@ export function MobileViewportShell({
               type="button"
               onClick={() => onSelectTab('profile')}
               className="group flex min-w-0 items-center gap-2 rounded-xl text-left transition active:scale-[0.98]"
-              title="训练家档案（装扮 / 榜单 / 引继）"
+              title="训练家档案（装扮 / 角色 / 引继）"
               aria-label="训练家档案"
-              aria-current={!settingsActive && activeTab === 'profile' ? 'page' : undefined}
+              aria-current={!settingsActive && !leaderboardActive && activeTab === 'profile' ? 'page' : undefined}
             >
               <span
                 className={`wf-keep-white relative flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-xl border-2 shadow-sm ${
                   rankBadgeClass ??
                   'border-[color:var(--skin-btn-edge)] bg-[linear-gradient(180deg,var(--skin-btn-from)_0%,var(--skin-btn-to)_100%)]'
                 } ${
-                  !settingsActive && activeTab === 'profile'
+                  !settingsActive && !leaderboardActive && activeTab === 'profile'
                     ? 'ring-2 ring-[color:var(--skin-accent)]/40 ring-offset-1 ring-offset-[var(--wf-bar-from)]'
                     : ''
                 }`}
@@ -127,6 +131,7 @@ export function MobileViewportShell({
                   </span>
                   {!topBarMeta?.stageDepthLabel &&
                     !settingsActive &&
+                    !leaderboardActive &&
                     trainerBadges &&
                     trainerBadges.length > 0 && (
                       <span
@@ -159,8 +164,8 @@ export function MobileViewportShell({
               </span>
             </button>
 
-            {/* Right: Stacked Currencies (.wf-pill) + Settings Button (shows in-run money & balls during active adventure!) */}
-            <div className="flex shrink-0 items-center gap-1.5">
+            {/* Right: Stacked Currencies (.wf-pill) + Leaderboard & Settings Buttons */}
+            <div className="flex shrink-0 items-center gap-1">
               <div className="flex flex-col items-end gap-1 text-[11px]">
                 {topBarMeta?.inRunMoney !== undefined ? (
                   <>
@@ -194,6 +199,21 @@ export function MobileViewportShell({
                   </>
                 )}
               </div>
+
+              {onToggleLeaderboard && (
+                <button
+                  type="button"
+                  onClick={onToggleLeaderboard}
+                  className={`wf-btn relative h-9 w-9 shrink-0 !rounded-xl p-0 ${
+                    leaderboardActive ? 'wf-btn-cyan' : 'wf-btn-slate'
+                  }`}
+                  title="排行榜"
+                  aria-label="排行榜"
+                  aria-pressed={leaderboardActive}
+                >
+                  <Trophy className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
 
               <button
                 type="button"
@@ -232,7 +252,7 @@ export function MobileViewportShell({
             style={{ backgroundImage: 'var(--skin-trim)' }}
           />
           {TABS.map((tab) => {
-            const active = !settingsActive && activeTab === tab.id;
+            const active = !settingsActive && !leaderboardActive && activeTab === tab.id;
             const locked = Boolean(lockedTabs?.includes(tab.id));
             const showDot = !locked && tab.id === 'achievements' && claimableBadgeCount > 0;
             const showTownBadge = !locked && tab.id === 'town' && townBadgeCount > 0;

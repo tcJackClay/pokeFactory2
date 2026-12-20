@@ -3494,7 +3494,7 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     assert.equal(cleaned.buildingSupplies, 500, 'Unsigned import supplies must clamp at 500');
     assert.equal(cleaned.hallOfFameCount, 50, 'Unsigned import HoF must clamp at 50');
     assert.deepEqual(cleaned.completedQuests, ['champion']);
-    assert.deepEqual(cleaned.unlockedFrameIds, ['classic_mint']);
+    assert.deepEqual(cleaned.unlockedFrameIds, ['classic_mint', 'pokeball_ring']);
     assert.deepEqual(cleaned.clearedGenerations, ['gen1']);
     assert.ok(cleaned.unlockedCardIds.includes('brendan') && !cleaned.unlockedCardIds.includes('hacked_card'));
 

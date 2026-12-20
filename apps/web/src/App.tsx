@@ -41,6 +41,9 @@ import { applyVisualPrefs } from './utils/uiPrefs';
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
 );
+const LeaderboardPage = lazy(() =>
+  import('./pages/LeaderboardPage').then((m) => ({ default: m.LeaderboardPage }))
+);
 const TownPage = lazy(() => import('./pages/TownPage').then((m) => ({ default: m.TownPage })));
 const SafariZonePage = lazy(() =>
   import('./pages/SafariZonePage').then((m) => ({ default: m.SafariZonePage }))
@@ -116,8 +119,9 @@ function loadLaunchConfig(): RunLaunchConfig {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('adventure');
-  const [profileInitialSection, setProfileInitialSection] = useState<'boards' | 'wardrobe' | 'backup' | undefined>(undefined);
+  const [profileInitialSection, setProfileInitialSection] = useState<'wardrobe' | 'backup' | undefined>(undefined);
   const [settingsTab, setSettingsTab] = useState<SettingsPageTab | null>(null);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [themePref, setThemePref] = useState<ThemePreference>(() => getStoredThemePreference());
   const [launchConfig, setLaunchConfig] = useState<RunLaunchConfig>(() => loadLaunchConfig());
   const [health, setHealth] = useState<ApiHealthResponse | null>(null);
@@ -160,6 +164,7 @@ export default function App() {
     setTopBarBalls(0);
     setToastQueue([]);
     setSettingsTab(null);
+    setLeaderboardOpen(false);
     setActiveTab('adventure');
   }, []);
   const session = useProfileSession(handleBound);
@@ -196,8 +201,8 @@ export default function App() {
 
   const probe = useCallback(() => { void actions.probe(baseRequest).then(setHealth); }, []);
   useLayoutEffect(() => {
-    actions.setPage(settingsTab ? 'settings' : activeTab);
-  }, [activeTab, settingsTab]);
+    actions.setPage(settingsTab ? 'settings' : leaderboardOpen ? 'leaderboard' : activeTab);
+  }, [activeTab, settingsTab, leaderboardOpen]);
 
   useEffect(() => {
     probe();
@@ -255,12 +260,14 @@ export default function App() {
   const handleSelectTab = useCallback((tab: NavTab) => {
     setProfileInitialSection(undefined);
     setSettingsTab(null);
+    setLeaderboardOpen(false);
     setActiveTab(tab);
   }, []);
 
   const handleGoTown = useCallback((focusDistrict?: TownDistrictId) => {
     setProfileInitialSection(undefined);
     setSettingsTab(null);
+    setLeaderboardOpen(false);
     setActiveTab('town');
     if (focusDistrict) {
       setTownFocusDistrict({ id: focusDistrict, nonce: Date.now() });
@@ -270,6 +277,7 @@ export default function App() {
   const handleGoTownStyle = useCallback((styleId: TownStyleId) => {
     setProfileInitialSection(undefined);
     setSettingsTab(null);
+    setLeaderboardOpen(false);
     setActiveTab('town');
     setTownFocusStyle({ id: styleId, nonce: Date.now() });
   }, []);
@@ -284,11 +292,18 @@ export default function App() {
   const handleGoCharacterCards = useCallback(() => {
     setProfileInitialSection('wardrobe');
     setSettingsTab(null);
+    setLeaderboardOpen(false);
     setActiveTab('profile');
   }, []);
 
   const handleToggleSettings = useCallback(() => {
+    setLeaderboardOpen(false);
     setSettingsTab((prev) => (prev ? null : 'prefs'));
+  }, []);
+
+  const handleToggleLeaderboard = useCallback(() => {
+    setSettingsTab(null);
+    setLeaderboardOpen((prev) => !prev);
   }, []);
 
   if (!profile) {
@@ -324,7 +339,9 @@ export default function App() {
 
   const effectiveRegion = settingsTab
     ? '系统设置'
-    : profile.nickname?.trim() || '游客训练家';
+    : leaderboardOpen
+      ? '排行榜'
+      : profile.nickname?.trim() || '游客训练家';
 
   const townBadgeCount = (() => {
     if (!profile) return 0;
@@ -386,9 +403,11 @@ export default function App() {
       lockedTabs={lockedTabs}
       onLockedTabClick={handleLockedTabClick}
       hasUnreadChangelog={unreadChangelog}
+      leaderboardActive={leaderboardOpen}
+      onToggleLeaderboard={handleToggleLeaderboard}
       settingsActive={Boolean(settingsTab)}
       onToggleSettings={handleToggleSettings}
-      topBarMeta={!settingsTab && activeTab === 'adventure' ? topBarMeta : undefined}
+      topBarMeta={!settingsTab && !leaderboardOpen && activeTab === 'adventure' ? topBarMeta : undefined}
       profileNotice={(
         <>
           <ActionNotice probe={probe} />
@@ -429,7 +448,7 @@ export default function App() {
 
       {/* Keep AdventureMapPage mounted across tab switches so active battles are never lost */}
       <AdventureKeepAlive
-        visible={!settingsTab && activeTab === 'adventure'}
+        visible={!settingsTab && !leaderboardOpen && activeTab === 'adventure'}
         saveSyncNonce={session.revision}
         restoredCheckpoint={session.restoredCheckpoint}
         profile={profile}
@@ -462,7 +481,10 @@ export default function App() {
             onBack={() => setSettingsTab(null)}
           />
         )}
-        {!settingsTab && activeTab === 'town' && (
+        {!settingsTab && leaderboardOpen && (
+          <LeaderboardPage profile={profile} onBack={() => setLeaderboardOpen(false)} />
+        )}
+        {!settingsTab && !leaderboardOpen && activeTab === 'town' && (
           <TownPage
             profile={profile}
             ensureProfile={ensureProfile}
@@ -475,7 +497,7 @@ export default function App() {
             onGoSafari={() => handleSelectTab('safari')}
           />
         )}
-        {!settingsTab && activeTab === 'safari' && (
+        {!settingsTab && !leaderboardOpen && activeTab === 'safari' && (
           <SafariZonePage
             profile={profile}
             ensureProfile={ensureProfile}
@@ -485,7 +507,7 @@ export default function App() {
             onGoTown={() => handleSelectTab('town')}
           />
         )}
-        {!settingsTab && activeTab === 'pc' && (
+        {!settingsTab && !leaderboardOpen && activeTab === 'pc' && (
           <PcBoxPage
             profile={profile}
             onProfileUpdated={updateProfile}
@@ -493,17 +515,24 @@ export default function App() {
             onGoTown={() => handleSelectTab('town')}
           />
         )}
-        {!settingsTab && activeTab === 'pokedex' && <PokedexSpritePage profile={profile} />}
-        {!settingsTab && activeTab === 'achievements' && (
+        {!settingsTab && !leaderboardOpen && activeTab === 'pokedex' && <PokedexSpritePage profile={profile} />}
+        {!settingsTab && !leaderboardOpen && activeTab === 'achievements' && (
           <AchievementsPage profile={profile} onProfileUpdated={updateProfile} />
         )}
-        {!settingsTab && activeTab === 'profile' && (
+        {!settingsTab && !leaderboardOpen && activeTab === 'profile' && (
           <ProfilePage
             profile={profile}
             initialSection={profileInitialSection}
             onProfileUpdated={updateProfile}
             onRestore={session.restore}
-            onOpenSettings={setSettingsTab}
+            onOpenSettings={(tab) => {
+              setLeaderboardOpen(false);
+              setSettingsTab(tab);
+            }}
+            onOpenLeaderboard={() => {
+              setSettingsTab(null);
+              setLeaderboardOpen(true);
+            }}
             onSelectTheme={handleSelectSkin}
             onGoTownStyle={handleGoTownStyle}
             hasUnreadChangelog={unreadChangelog}

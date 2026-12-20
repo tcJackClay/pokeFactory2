@@ -21,7 +21,7 @@ const CARD_LINKED_LOOKS: TrainerLookDefinition[] = CHARACTER_CARDS.map((card) =>
         : 'epic',
   source: 'card',
   sourceCardId: card.id,
-  unlockConditionZh: `解锁角色卡「${card.nameZh}」自动获得`,
+  unlockConditionZh: `解锁角色卡「${card.nameZh}」`,
 }));
 
 const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
@@ -34,7 +34,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'common',
     source: 'defeat',
     defeatSpriteKeys: ['leader_roxanne'],
-    unlockConditionZh: '在冒险中击败馆主「杜娟」掉落',
+    unlockConditionZh: '击败杜娟',
   },
   {
     id: 'look_flannery',
@@ -44,7 +44,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'common',
     source: 'defeat',
     defeatSpriteKeys: ['leader_flannery'],
-    unlockConditionZh: '在冒险中击败馆主「亚莎」掉落',
+    unlockConditionZh: '击败亚莎',
   },
   {
     id: 'look_norman',
@@ -54,7 +54,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'rare',
     source: 'defeat',
     defeatSpriteKeys: ['leader_norman'],
-    unlockConditionZh: '在冒险中击败馆主「千里」掉落',
+    unlockConditionZh: '击败千里',
   },
   {
     id: 'look_winona',
@@ -64,7 +64,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'rare',
     source: 'defeat',
     defeatSpriteKeys: ['leader_winona'],
-    unlockConditionZh: '在冒险中击败馆主「娜琪」掉落',
+    unlockConditionZh: '击败娜琪',
   },
   {
     id: 'look_wallace',
@@ -74,7 +74,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'epic',
     source: 'defeat',
     defeatSpriteKeys: ['champion_wallace'],
-    unlockConditionZh: '在冒险中击败冠军「米可利」掉落',
+    unlockConditionZh: '击败米可利',
   },
   {
     id: 'look_archie',
@@ -84,7 +84,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'epic',
     source: 'defeat',
     defeatSpriteKeys: ['aqua_leader_archie'],
-    unlockConditionZh: '在据点击败水舰队首领「水梧桐」掉落',
+    unlockConditionZh: '击败水梧桐',
   },
   {
     id: 'look_maxie',
@@ -94,7 +94,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'epic',
     source: 'defeat',
     defeatSpriteKeys: ['magma_leader_maxie'],
-    unlockConditionZh: '在据点击败火岩队首领「赤焰松」掉落',
+    unlockConditionZh: '击败赤焰松',
   },
   {
     id: 'look_giovanni',
@@ -104,7 +104,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'epic',
     source: 'defeat',
     defeatSpriteKeys: ['kanto_leader_giovanni'],
-    unlockConditionZh: '在冒险中击败火箭队首领「坂木」掉落',
+    unlockConditionZh: '击败坂木',
   },
   {
     id: 'look_cyrus',
@@ -114,7 +114,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'epic',
     source: 'defeat',
     defeatSpriteKeys: ['team_galactic_cyrus'],
-    unlockConditionZh: '在据点击败银河队首领「赤日」掉落',
+    unlockConditionZh: '击败赤日',
   },
   {
     id: 'look_ghetsis',
@@ -124,7 +124,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'epic',
     source: 'defeat',
     defeatSpriteKeys: ['ghetsis'],
-    unlockConditionZh: '在据点击败等离子队首领「魁奇思」掉落',
+    unlockConditionZh: '击败魁奇思',
   },
   {
     id: 'look_lysandre',
@@ -134,7 +134,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'epic',
     source: 'defeat',
     defeatSpriteKeys: ['lysandre'],
-    unlockConditionZh: '在据点击败闪焰队首领「弗拉达利」掉落',
+    unlockConditionZh: '击败弗拉达利',
   },
   {
     id: 'look_volkner',
@@ -144,7 +144,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'rare',
     source: 'defeat',
     defeatSpriteKeys: ['sinnoh_volkner'],
-    unlockConditionZh: '在冒险中击败馆主「电次」掉落',
+    unlockConditionZh: '击败电次',
   },
   {
     id: 'look_elesa',
@@ -154,7 +154,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'rare',
     source: 'defeat',
     defeatSpriteKeys: ['unova_elesa'],
-    unlockConditionZh: '在冒险中击败馆主「小菊儿」掉落',
+    unlockConditionZh: '击败小菊儿',
   },
   {
     id: 'look_raihan',
@@ -164,7 +164,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'rare',
     source: 'defeat',
     defeatSpriteKeys: ['galar_raihan'],
-    unlockConditionZh: '在冒险中击败馆主「奇巴纳」掉落',
+    unlockConditionZh: '击败奇巴纳',
   },
   {
     id: 'look_larry',
@@ -174,7 +174,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'rare',
     source: 'defeat',
     defeatSpriteKeys: ['paldea_larry'],
-    unlockConditionZh: '在冒险中击败馆主「青木」掉落',
+    unlockConditionZh: '击败青木',
   },
   {
     id: 'look_rika',
@@ -184,7 +184,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'epic',
     source: 'defeat',
     defeatSpriteKeys: ['paldea_rika'],
-    unlockConditionZh: '在冒险中击败四天王「辛俐」掉落',
+    unlockConditionZh: '击败辛俐',
   },
 
   // ── 2. 图鉴进化链羁绊解锁（收齐对应宝可梦家族自动解锁） ──
@@ -196,8 +196,8 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'common',
     source: 'dex',
     dexRequiredSpeciesIds: ['geodude', 'onix'],
-    dexHintZh: '小拳石家族 + 大岩蛇家族',
-    unlockConditionZh: '图鉴收录「小拳石系 + 大岩蛇系」自动解锁',
+    dexHintZh: '小拳石 + 大岩蛇',
+    unlockConditionZh: '收录小拳石 + 大岩蛇',
   },
   {
     id: 'look_misty',
@@ -207,8 +207,8 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'common',
     source: 'dex',
     dexRequiredSpeciesIds: ['staryu', 'psyduck'],
-    dexHintZh: '海星星家族 + 可达鸭家族',
-    unlockConditionZh: '图鉴收录「海星星系 + 可达鸭系」自动解锁',
+    dexHintZh: '海星星 + 可达鸭',
+    unlockConditionZh: '收录海星星 + 可达鸭',
   },
   {
     id: 'look_surge',
@@ -218,8 +218,8 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'common',
     source: 'dex',
     dexRequiredSpeciesIds: ['pikachu', 'voltorb'],
-    dexHintZh: '皮卡丘家族 + 霹雳电球家族',
-    unlockConditionZh: '图鉴收录「皮卡丘系 + 霹雳电球系」自动解锁',
+    dexHintZh: '皮卡丘 + 霹雳电球',
+    unlockConditionZh: '收录皮卡丘 + 霹雳电球',
   },
   {
     id: 'look_erika',
@@ -229,8 +229,8 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'common',
     source: 'dex',
     dexRequiredSpeciesIds: ['oddish', 'bellsprout'],
-    dexHintZh: '走路草家族 + 喇叭芽家族',
-    unlockConditionZh: '图鉴收录「走路草系 + 喇叭芽系」自动解锁',
+    dexHintZh: '走路草 + 喇叭芽',
+    unlockConditionZh: '收录走路草 + 喇叭芽',
   },
   {
     id: 'look_sabrina',
@@ -240,8 +240,8 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'rare',
     source: 'dex',
     dexRequiredSpeciesIds: ['abra', 'mrmime'],
-    dexHintZh: '凯西家族 + 魔墙人偶家族',
-    unlockConditionZh: '图鉴收录「凯西系 + 魔墙人偶系」自动解锁',
+    dexHintZh: '凯西 + 魔墙人偶',
+    unlockConditionZh: '收录凯西 + 魔墙人偶',
   },
   {
     id: 'look_blaine',
@@ -251,8 +251,8 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'rare',
     source: 'dex',
     dexRequiredSpeciesIds: ['growlithe', 'ponyta'],
-    dexHintZh: '卡蒂狗家族 + 小火马家族',
-    unlockConditionZh: '图鉴收录「卡蒂狗系 + 小火马系」自动解锁',
+    dexHintZh: '卡蒂狗 + 小火马',
+    unlockConditionZh: '收录卡蒂狗 + 小火马',
   },
   {
     id: 'look_whitney',
@@ -262,8 +262,8 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'common',
     source: 'dex',
     dexRequiredSpeciesIds: ['miltank', 'clefairy'],
-    dexHintZh: '大奶罐 + 皮皮家族',
-    unlockConditionZh: '图鉴收录「大奶罐 + 皮皮系」自动解锁',
+    dexHintZh: '大奶罐 + 皮皮',
+    unlockConditionZh: '收录大奶罐 + 皮皮',
   },
   {
     id: 'look_morty',
@@ -273,8 +273,8 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'rare',
     source: 'dex',
     dexRequiredSpeciesIds: ['gastly', 'misdreavus'],
-    dexHintZh: '鬼斯家族 + 梦妖家族',
-    unlockConditionZh: '图鉴收录「鬼斯系 + 梦妖系」自动解锁',
+    dexHintZh: '鬼斯 + 梦妖',
+    unlockConditionZh: '收录鬼斯 + 梦妖',
   },
   {
     id: 'look_jasmine',
@@ -284,8 +284,8 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'rare',
     source: 'dex',
     dexRequiredSpeciesIds: ['magnemite', 'onix'],
-    dexHintZh: '小磁怪家族 + 大岩蛇家族',
-    unlockConditionZh: '图鉴收录「小磁怪系 + 大岩蛇系」自动解锁',
+    dexHintZh: '小磁怪 + 大岩蛇',
+    unlockConditionZh: '收录小磁怪 + 大岩蛇',
   },
   {
     id: 'look_clair',
@@ -295,8 +295,8 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'rare',
     source: 'dex',
     dexRequiredSpeciesIds: ['dratini', 'horsea'],
-    dexHintZh: '迷你龙家族 + 墨海马家族',
-    unlockConditionZh: '图鉴收录「迷你龙系 + 墨海马系」自动解锁',
+    dexHintZh: '迷你龙 + 墨海马',
+    unlockConditionZh: '收录迷你龙 + 墨海马',
   },
   {
     id: 'look_gardenia',
@@ -306,8 +306,8 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'common',
     source: 'dex',
     dexRequiredSpeciesIds: ['roselia', 'turtwig'],
-    dexHintZh: '毒蔷薇家族 + 草苗龟家族',
-    unlockConditionZh: '图鉴收录「毒蔷薇系 + 草苗龟系」自动解锁',
+    dexHintZh: '毒蔷薇 + 草苗龟',
+    unlockConditionZh: '收录毒蔷薇 + 草苗龟',
   },
   {
     id: 'look_skyla',
@@ -317,8 +317,8 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'rare',
     source: 'dex',
     dexRequiredSpeciesIds: ['ducklett', 'skarmory'],
-    dexHintZh: '鸭宝宝家族 + 盔甲鸟',
-    unlockConditionZh: '图鉴收录「鸭宝宝系 + 盔甲鸟」自动解锁',
+    dexHintZh: '鸭宝宝 + 盔甲鸟',
+    unlockConditionZh: '收录鸭宝宝 + 盔甲鸟',
   },
   {
     id: 'look_korrina',
@@ -328,8 +328,8 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'rare',
     source: 'dex',
     dexRequiredSpeciesIds: ['riolu', 'hawlucha'],
-    dexHintZh: '利欧路家族 + 摔角鹰人',
-    unlockConditionZh: '图鉴收录「利欧路系 + 摔角鹰人」自动解锁',
+    dexHintZh: '利欧路 + 摔角鹰人',
+    unlockConditionZh: '收录利欧路 + 摔角鹰人',
   },
   {
     id: 'look_nessa',
@@ -339,8 +339,8 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     rarity: 'rare',
     source: 'dex',
     dexRequiredSpeciesIds: ['chewtle', 'goldeen'],
-    dexHintZh: '咬咬龟家族 + 角金鱼家族',
-    unlockConditionZh: '图鉴收录「咬咬龟系 + 角金鱼系」自动解锁',
+    dexHintZh: '咬咬龟 + 角金鱼',
+    unlockConditionZh: '收录咬咬龟 + 角金鱼',
   },
 
   // ── 3. 金币精选日常 / 历代主角外观（消耗局外金币） ──
@@ -455,7 +455,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     source: 'achievement',
     sourceAchievementIds: ['gen3_clear'],
     secret: true,
-    unlockConditionZh: '以「Gen 3 丰缘世代」通关进入名人堂解锁',
+    unlockConditionZh: 'Gen 3 丰缘通关',
   },
   {
     id: 'look_rs_may',
@@ -466,7 +466,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     source: 'achievement',
     sourceAchievementIds: ['true_tactics'],
     secret: true,
-    unlockConditionZh: '全程零阵亡完美通关一次冒险解锁',
+    unlockConditionZh: '零阵亡通关',
   },
   {
     id: 'look_prof_oak',
@@ -477,7 +477,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     source: 'achievement',
     sourceAchievementIds: ['safari_120'],
     secret: true,
-    unlockConditionZh: '电脑与原野区收录满 120 种宝可梦解锁',
+    unlockConditionZh: '图鉴收录 120 种',
   },
   {
     id: 'look_colress',
@@ -488,7 +488,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     source: 'achievement',
     sourceAchievementIds: ['gimmick_all_clear'],
     secret: true,
-    unlockConditionZh: '开启敌方对战机制开关通关冒险解锁',
+    unlockConditionZh: '敌方机制开关通关',
   },
   {
     id: 'look_randoman',
@@ -499,7 +499,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     source: 'achievement',
     sourceAchievementIds: ['vl_self_mirror', 'solo_partner_clear'],
     secret: true,
-    unlockConditionZh: '冠军连战击败「曾经的自己」或单宠通关解锁',
+    unlockConditionZh: '镜像破镜或单宠夺冠',
   },
   {
     id: 'look_pokabbie',
@@ -510,7 +510,7 @@ const EXTRA_TRAINER_LOOKS: TrainerLookDefinition[] = [
     source: 'achievement',
     sourceAchievementIds: ['gen_master_all', 'diff_brutal_clear'],
     secret: true,
-    unlockConditionZh: '制霸全部 9 个世代 或 残酷难度通关解锁',
+    unlockConditionZh: '9 世代制霸或残酷通关',
   },
 ];
 

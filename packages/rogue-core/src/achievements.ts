@@ -17,6 +17,7 @@ import {
   resolveGenerationByVariantKey,
 } from './generations.js';
 import { getMaxPartySize } from './charms.js';
+import { CARD_FRAMES_CATALOG } from './cosmetics.js';
 import { TOWN_DISTRICTS_CATALOG } from './hubUpgrades.js';
 
 export type QuestTriggerEvent =
@@ -1938,9 +1939,11 @@ export function grantAchievementRewardsToProfile(
  */
 export function syncClaimedAchievementCosmetics(profile: PlayerProfile): void {
   const claimedSet = new Set(profile.claimedQuests ?? []);
+  const earnedSet = new Set([...(profile.completedQuests ?? []), ...claimedSet]);
   const titles = new Set(profile.unlockedTitleIds ?? []);
   const frames = new Set(profile.unlockedFrameIds ?? ['classic_mint']);
   frames.add('classic_mint');
+  frames.add('pokeball_ring');
   const badges = new Set(profile.unlockedBadgeIds ?? []);
   const cards = new Set(profile.unlockedCardIds ?? ['brendan', 'may']);
   cards.add('brendan');
@@ -1953,6 +1956,15 @@ export function syncClaimedAchievementCosmetics(profile: PlayerProfile): void {
     if (def.rewardFrameId) frames.add(def.rewardFrameId);
     if (def.rewardBadgeId) badges.add(def.rewardBadgeId);
     if (def.rewardCardId) cards.add(def.rewardCardId);
+  }
+
+  // Auto-sync achievement-linked Pixel Avatar Frames
+  for (const f of CARD_FRAMES_CATALOG) {
+    if (f.unlockType === 'free') {
+      frames.add(f.id);
+    } else if (f.unlockType === 'achievement' && f.sourceAchievementId && earnedSet.has(f.sourceAchievementId)) {
+      frames.add(f.id);
+    }
   }
 
   profile.unlockedTitleIds = Array.from(titles);

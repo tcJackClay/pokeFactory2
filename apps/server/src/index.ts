@@ -207,6 +207,7 @@ import {
   isThemeUnlocked,
   isTownThemeId,
   resolveEquippedTrainerSprite,
+  syncClaimedAchievementCosmetics,
   syncProfileLooksAndThemes,
   type PcBoxBucket,
   type QuestEvalContext,
@@ -1176,6 +1177,34 @@ app.post<{ Body: { profileId: string; themeId: UiThemeId } }>(
   }
 );
 
+app.post<{ Body: { profileId: string; monUid: string | null } }>(
+  '/api/cosmetics/card-partner',
+  async (req, reply) => {
+    const { profileId, monUid } = req.body;
+    const profile = store.get(profileId);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+
+    if (monUid === null || monUid === '') {
+      profile.cardPartnerUid = null;
+      profile.cardPartnerSpeciesId = null;
+      profile.cardPartnerShiny = false;
+      store.saveProfile(profile);
+      return { ok: true, profile };
+    }
+
+    const mon = (profile.safariMons ?? []).find((m) => m.uid === monUid);
+    if (!mon) {
+      return reply.code(404).send({ error: '未在仓库中找到该宝可梦' });
+    }
+
+    profile.cardPartnerUid = mon.uid;
+    profile.cardPartnerSpeciesId = mon.speciesId;
+    profile.cardPartnerShiny = Boolean(mon.shiny);
+    store.saveProfile(profile);
+    return { ok: true, profile };
+  }
+);
+
 app.post<{ Body: { profileId: string; frameId: string } }>(
   '/api/cosmetics/buy-frame',
   async (req, reply) => {
@@ -1183,10 +1212,11 @@ app.post<{ Body: { profileId: string; frameId: string } }>(
     const profile = store.get(profileId);
     if (!profile) return reply.code(404).send({ error: 'Profile not found' });
 
+    syncClaimedAchievementCosmetics(profile);
     const frame = CARD_FRAMES_CATALOG.find((f) => f.id === frameId);
-    if (!frame) return reply.code(404).send({ error: '名片卡框不存在' });
+    if (!frame) return reply.code(404).send({ error: '头像框不存在' });
 
-    const unlocked = new Set(profile.unlockedFrameIds ?? ['classic_mint']);
+    const unlocked = new Set(profile.unlockedFrameIds ?? ['classic_mint', 'pokeball_ring']);
     if (!unlocked.has(frame.id)) {
       if (frame.unlockType === 'achievement') {
         return reply.code(400).send({ error: frame.descZh });
@@ -1218,6 +1248,8 @@ app.post<{
   const profile = store.get(profileId);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
 
+  syncClaimedAchievementCosmetics(profile);
+
   if (titleId !== undefined) {
     if (titleId === null || titleId === '') {
       profile.equippedTitleId = null;
@@ -1233,10 +1265,10 @@ app.post<{
 
   if (frameId !== undefined) {
     const def = getCardFrameById(frameId);
-    if (def.id !== frameId) return reply.code(400).send({ error: '无效的名片卡框' });
-    const unlockedFrames = profile.unlockedFrameIds ?? ['classic_mint'];
+    if (def.id !== frameId) return reply.code(400).send({ error: '无效的头像框' });
+    const unlockedFrames = profile.unlockedFrameIds ?? ['classic_mint', 'pokeball_ring'];
     if (def.unlockType !== 'free' && !unlockedFrames.includes(def.id)) {
-      return reply.code(400).send({ error: '尚未解锁该名片卡框' });
+      return reply.code(400).send({ error: '尚未解锁该头像框' });
     }
     profile.equippedFrameId = def.id;
   }

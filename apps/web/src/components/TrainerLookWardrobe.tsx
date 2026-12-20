@@ -11,6 +11,7 @@ import {
 } from '@rogue/core';
 import type { PlayerProfile, TrainerLookDefinition, TrainerLookUnlockSource } from '@rogue/shared';
 import { Check, HelpCircle, Lock, RotateCcw, Sparkles, Swords, BookOpen, Coins } from 'lucide-react';
+import { FramedTrainerAvatar } from './FramedTrainerAvatar';
 import { TrainerAvatar } from './TrainerAvatar';
 
 interface TrainerLookWardrobeProps {
@@ -24,18 +25,18 @@ type LookFilter = 'ALL' | 'UNLOCKED' | 'defeat' | 'dex' | 'gold' | 'secret';
 const FILTER_TABS: Array<{ id: LookFilter; label: string }> = [
   { id: 'ALL', label: '全部' },
   { id: 'UNLOCKED', label: '已解锁' },
-  { id: 'defeat', label: '击败掉落' },
-  { id: 'dex', label: '图鉴羁绊' },
+  { id: 'defeat', label: '击败' },
+  { id: 'dex', label: '图鉴' },
   { id: 'gold', label: '金币' },
   { id: 'secret', label: '秘密' },
 ];
 
 const SOURCE_LABEL: Record<TrainerLookUnlockSource, string> = {
   card: '角色卡',
-  defeat: '击败掉落',
-  dex: '图鉴羁绊',
-  gold: '金币商店',
-  achievement: '秘密成就',
+  defeat: '击败',
+  dex: '图鉴',
+  gold: '金币',
+  achievement: '隐藏',
 };
 
 export function TrainerLookWardrobe({
@@ -85,15 +86,15 @@ export function TrainerLookWardrobe({
       if ((profile.money ?? 0) >= price) {
         await onEquipLook(look.id, 'buy');
       } else {
-        setSelectedHint(`解锁「${look.nameZh}」需 ₽${price.toLocaleString()}，当前金币不足`);
+        setSelectedHint(`${look.nameZh} · 需 ₽${price.toLocaleString()}`);
       }
       return;
     }
     if (look.secret) {
-      setSelectedHint('??? · 继续推进冒险与高难挑战即可发现秘密外观');
+      setSelectedHint('隐藏成就解锁');
       return;
     }
-    setSelectedHint(`${look.nameZh}：${look.unlockConditionZh}`);
+    setSelectedHint(`${look.nameZh} · ${look.unlockConditionZh}`);
   };
 
   return (
@@ -101,25 +102,29 @@ export function TrainerLookWardrobe({
       {/* Active Decoupled Look Header */}
       <div className="flex items-center justify-between gap-2.5 rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2.5 py-2">
         <div className="flex min-w-0 items-center gap-2.5">
-          <TrainerAvatar
+          <FramedTrainerAvatar
             sprite={activeSprite}
             alt={equippedLook?.nameZh ?? equippedCard.nameZh}
-            variant="trainer"
-            className="h-11 w-11 shrink-0"
+            frameId={profile.equippedFrameId}
+            size="sm"
           />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="truncate text-xs font-black text-[var(--wf-ink)]">
-                {equippedLook ? equippedLook.nameZh : `${equippedCard.nameZh}（跟随角色卡）`}
+                {equippedLook ? equippedLook.nameZh : equippedCard.nameZh}
               </span>
-              {equippedLook && (
-                <span className="shrink-0 rounded bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[9px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
-                  幻化中
-                </span>
-              )}
+              <span
+                className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-black ${
+                  equippedLook
+                    ? 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]'
+                    : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                }`}
+              >
+                {equippedLook ? '独立形象' : '跟随能力卡'}
+              </span>
             </div>
-            <div className="mt-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-              已收集 {unlockedSet.size}/{TRAINER_LOOKS_CATALOG.length} · 外观不影响角色卡被动与试炼
+            <div className="mt-0.5 truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+              出战能力：{equippedCard.nameZh} · 已收 {unlockedSet.size}/{TRAINER_LOOKS_CATALOG.length}
             </div>
           </div>
         </div>
@@ -129,10 +134,10 @@ export function TrainerLookWardrobe({
             disabled={busyId !== null}
             onClick={() => void onEquipLook(null, 'equip')}
             className="wf-btn wf-btn-slate h-8 shrink-0 gap-1 !rounded-lg px-2 text-[10px]"
-            title="恢复跟随当前战术角色卡立绘"
+            title="还原为当前能力卡形象"
           >
             <RotateCcw className="h-3 w-3" />
-            <span>跟随卡</span>
+            <span>还原</span>
           </button>
         )}
       </div>
