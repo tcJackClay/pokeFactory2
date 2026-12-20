@@ -720,7 +720,12 @@ export class LocalProfileStore {
     }
     for (const incoming of champions) {
       if (incoming && typeof incoming.id === 'string') {
-        byId.set(incoming.id, structuredClone(incoming));
+        const cloned = structuredClone(incoming);
+        if (typeof cloned.isActivePool !== 'boolean') cloned.isActivePool = true;
+        if (typeof cloned.clearedAt !== 'string' || !cloned.clearedAt) {
+          cloned.clearedAt = new Date().toISOString();
+        }
+        byId.set(incoming.id, cloned);
       }
     }
     this._state.hofChampions = Array.from(byId.values());

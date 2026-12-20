@@ -1002,6 +1002,8 @@ app.post<{
     // Only restore activeRun for HMAC-signed server exports (blocks forged Stage-13 activeRun injection)
     if (signed && req.body.activeRun && typeof req.body.activeRun === 'object') {
       store.saveRun({ ...req.body.activeRun, profileId: saved.id });
+    } else if (req.body.activeRun === null && existing && existing.id === saved.id) {
+      store.clearRun(saved.id);
     }
     const revision = store.actions.replaceArchive(saved.id);
     return { saved, authToken, revision };
@@ -5305,7 +5307,27 @@ protectedPost<{
   }
 
   if (outcome === 'WIN') {
-    vl.streak += 1;
+    const nextStreak = vl.streak + 1;
+    const nextDefeatedIds = vl.defeatedChampionIds.includes(opp.championId)
+      ? vl.defeatedChampionIds
+      : [...vl.defeatedChampionIds, opp.championId];
+    const nextPick = pickNextVictoryLapOpponent(store, {
+      seed: run.seed,
+      difficulty: vl.difficulty,
+      battleFormat: run.battleFormat,
+      profileId: profile.id,
+      currentRunChampionId: run.hallOfFameChampionId,
+      matchNumber: nextStreak + 1,
+      streak: nextStreak,
+      cycle: vl.cycle,
+      defeatedChampionIds: nextDefeatedIds,
+      selfMirrorUsed: vl.selfMirrorUsed,
+    });
+    if (!nextPick.opponent) {
+      return reply.code(400).send({ error: '未能获取下一场殿堂对手，请检查网络后重试同步战果' });
+    }
+
+    vl.streak = nextStreak;
     run.victoryLapCount = vl.streak;
     run.stats.battlesWon = (run.stats.battlesWon ?? 0) + 1;
     profile.totalBattlesWon = (profile.totalBattlesWon ?? 0) + 1;
@@ -5313,9 +5335,7 @@ protectedPost<{
       profile.defeatedSelfMirror = true;
     }
 
-    if (!vl.defeatedChampionIds.includes(opp.championId)) {
-      vl.defeatedChampionIds = [...vl.defeatedChampionIds, opp.championId];
-    }
+    vl.defeatedChampionIds = nextDefeatedIds;
     vl.defeatedHistory = [
       ...vl.defeatedHistory,
       {
@@ -5370,19 +5390,6 @@ protectedPost<{
 
     // Authentic GBA AttemptPostGymHeal: heal living mons for Wins 1..14; stop free heal from Win 15+
     run.party = applyVictoryLapPostWinHeal(run.party, vl.streak);
-
-    const nextPick = pickNextVictoryLapOpponent(store, {
-      seed: run.seed,
-      difficulty: vl.difficulty,
-      battleFormat: run.battleFormat,
-      profileId: profile.id,
-      currentRunChampionId: run.hallOfFameChampionId,
-      matchNumber: vl.streak + 1,
-      streak: vl.streak,
-      cycle: vl.cycle,
-      defeatedChampionIds: vl.defeatedChampionIds,
-      selfMirrorUsed: vl.selfMirrorUsed,
-    });
 
     vl.cycle = nextPick.nextCycle;
     vl.defeatedChampionIds = nextPick.nextDefeatedChampionIds;
