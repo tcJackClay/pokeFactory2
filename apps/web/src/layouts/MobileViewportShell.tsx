@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Lock, Settings } from 'lucide-react';
 import { PokeballStatusIcon } from '../components/BattleIcons';
+import { HonorBadgeIcon } from '../components/HonorBadgeIcon';
 import { WfNavIcon } from '../components/WfUi';
 
 export type NavTab = 'town' | 'adventure' | 'safari' | 'pc' | 'pokedex' | 'achievements' | 'profile';
@@ -19,7 +20,7 @@ interface MobileViewportShellProps {
   regionLabel: string;
   trainerSubLabel?: string;
   trainerSubClassName?: string;
-  trainerBadges?: Array<{ id: string; icon: string; nameZh: string }>;
+  trainerBadges?: Array<{ id: string; icon?: string; nameZh: string }>;
   rankNumber?: number;
   rankBadgeClass?: string;
   money: number;
@@ -126,11 +127,11 @@ export function MobileViewportShell({
                     trainerBadges &&
                     trainerBadges.length > 0 && (
                       <span
-                        className="inline-flex shrink-0 items-center gap-0.5 text-[11px] leading-none"
+                        className="inline-flex shrink-0 items-center gap-0.5 leading-none"
                         title={trainerBadges.map((b) => b.nameZh).join(' · ')}
                       >
                         {trainerBadges.slice(0, 3).map((b) => (
-                          <span key={b.id}>{b.icon}</span>
+                          <HonorBadgeIcon key={b.id} badgeId={b.id} className="h-3.5 w-3.5" />
                         ))}
                       </span>
                     )}

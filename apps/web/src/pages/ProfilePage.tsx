@@ -47,6 +47,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { SelfPlayerIcon } from '../components/BattleIcons';
+import { HonorBadgeIcon } from '../components/HonorBadgeIcon';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { TrainerAvatar } from '../components/TrainerAvatar';
 import { NoticeBar, WfEmptyState, WfModal, WfSegment } from '../components/WfUi';
@@ -877,11 +878,11 @@ export function ProfilePage({
               </h2>
               {equippedBadges.length > 0 && (
                 <span
-                  className="inline-flex shrink-0 items-center gap-0.5 text-sm"
+                  className="inline-flex shrink-0 items-center gap-1"
                   title={equippedBadges.map((b) => b.nameZh).join(' · ')}
                 >
                   {equippedBadges.map((b) => (
-                    <span key={b.id}>{b.icon}</span>
+                    <HonorBadgeIcon key={b.id} badgeId={b.id} className="h-4 w-4" />
                   ))}
                 </span>
               )}
@@ -1360,7 +1361,7 @@ export function ProfilePage({
                             : 'border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] opacity-55'
                       }`}
                     >
-                      <span className="text-lg leading-none">{b.icon}</span>
+                      <HonorBadgeIcon badgeId={b.id} className="h-5 w-5 shrink-0" />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-[11px] font-black text-[var(--wf-ink)]">
                           {b.nameZh} {equipped ? '✓' : ''}
@@ -1655,8 +1656,8 @@ export function ProfilePage({
                                 </span>
                               )}
                               {badges.map((b) => (
-                                <span key={b.id} className="text-[11px]" title={b.nameZh}>
-                                  {b.icon}
+                                <span key={b.id} className="inline-flex items-center" title={b.nameZh}>
+                                  <HonorBadgeIcon badgeId={b.id} className="h-3.5 w-3.5" />
                                 </span>
                               ))}
                               {isSelf && (
@@ -1749,8 +1750,8 @@ export function ProfilePage({
                                 </span>
                               )}
                               {badges.map((b) => (
-                                <span key={b.id} className="text-[11px]" title={b.nameZh}>
-                                  {b.icon}
+                                <span key={b.id} className="inline-flex items-center" title={b.nameZh}>
+                                  <HonorBadgeIcon badgeId={b.id} className="h-3.5 w-3.5" />
                                 </span>
                               ))}
                               {isSelf && (

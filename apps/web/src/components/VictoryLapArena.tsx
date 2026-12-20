@@ -13,6 +13,7 @@ import type { PlayerProfile, RunState, VictoryLapDifficulty } from '@rogue/share
 import { Crown, Flame, ShieldAlert, Sparkles } from 'lucide-react';
 import type { BattleFinishPayload } from './BattleArena';
 import { progressUi } from '../data/uiStrings';
+import { HonorBadgeIcon } from './HonorBadgeIcon';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { TrainerAvatar } from './TrainerAvatar';
@@ -245,9 +246,9 @@ export function VictoryLapArena({
                 {opponent.nickname}
               </h2>
               {oppBadges.length > 0 && (
-                <span className="inline-flex items-center gap-0.5 text-sm" title={oppBadges.map((b) => b.nameZh).join(' · ')}>
+                <span className="inline-flex items-center gap-1" title={oppBadges.map((b) => b.nameZh).join(' · ')}>
                   {oppBadges.map((b) => (
-                    <span key={b.id}>{b.icon}</span>
+                    <HonorBadgeIcon key={b.id} badgeId={b.id} className="h-4 w-4" />
                   ))}
                 </span>
               )}

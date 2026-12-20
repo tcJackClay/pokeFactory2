@@ -12,6 +12,7 @@ import {
 } from '@rogue/core';
 import type { PlayerProfile, QuestCategory, QuestDefinition } from '@rogue/shared';
 import { CheckCircle2, Crown, Gift, IdCard, Sparkles } from 'lucide-react';
+import { HonorBadgeIcon } from '../components/HonorBadgeIcon';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { NoticeBar, WfEmptyState, WfSearchInput, WfSegment } from '../components/WfUi';
 import { apiFetch } from '../utils/basePath';
@@ -154,7 +155,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
         }
         if (data.unlockedBadgeId) {
           const b = getHonorBadgeById(data.unlockedBadgeId);
-          if (b) extras.push(`挂件「${b.icon}${b.nameZh}」`);
+          if (b) extras.push(`挂件「${b.nameZh}」`);
         }
         if (data.unlockedCardId) {
           const c = getCharacterCardById(data.unlockedCardId);
@@ -404,7 +405,12 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                       )}
                       {titleDef && <span className="font-black text-[#d97706]">称号·{titleDef.nameZh}</span>}
                       {frameDef && <span className="font-black text-[#d97706]">卡框·{frameDef.nameZh}</span>}
-                      {badgeDef && <span className="font-black text-[#7c3aed]">{badgeDef.icon}{badgeDef.nameZh}</span>}
+                      {badgeDef && (
+                        <span className="inline-flex items-center gap-0.5 font-black text-[#7c3aed]">
+                          <HonorBadgeIcon badgeId={badgeDef.id} className="h-3 w-3" />
+                          <span>{badgeDef.nameZh}</span>
+                        </span>
+                      )}
                       {cardDef && <span className="font-black text-[#0284c7]">角色卡·{cardDef.nameZh}</span>}
                     </div>
                   </button>
@@ -528,7 +534,8 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                   )}
                   {badgeDef && (
                     <span className="inline-flex items-center gap-0.5 rounded-full bg-[#7c3aed]/15 px-2 py-0.5 text-[9.5px] font-black text-[#7c3aed]">
-                      {badgeDef.icon} 挂件·{badgeDef.nameZh}
+                      <HonorBadgeIcon badgeId={badgeDef.id} className="h-3 w-3" />
+                      <span>挂件·{badgeDef.nameZh}</span>
                     </span>
                   )}
                   {cardDef && (
