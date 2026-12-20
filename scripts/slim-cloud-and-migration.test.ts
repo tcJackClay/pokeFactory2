@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test, { describe } from 'node:test';
 import { createSlimCloudServer } from '../apps/server/src/index.js';
 import { SlimCloudStore } from '../apps/server/src/slimStore.js';
@@ -39,6 +40,20 @@ describe('Ultra-Slim Cloud Server & Local-First Migration', () => {
     const app = await createSlimCloudServer(store, true);
 
     try {
+      // 0. Fresh slim SQLite schema only creates the 4 cross-user tables (no legacy cloud save tables)
+      const inspectDb = new DatabaseSync(dbFile, { readOnly: true });
+      const tableNames = inspectDb
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+        .all()
+        .map((r) => String(r.name));
+      inspectDb.close();
+      assert.deepEqual(tableNames, [
+        'hall_of_fame_champions',
+        'leaderboard',
+        'transfer_codes',
+        'victory_lap_rankings',
+      ]);
+
       // 1. Health
       const health = await app.inject({ method: 'GET', url: '/api/health' });
       assert.equal(health.statusCode, 200);

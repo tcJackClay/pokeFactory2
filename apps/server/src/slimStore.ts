@@ -153,20 +153,6 @@ export class SlimCloudStore {
 
   private initSchema(): void {
     this.db.exec(`
-      CREATE TABLE IF NOT EXISTS profiles (
-        id TEXT PRIMARY KEY,
-        payload TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS runs (
-        profile_id TEXT PRIMARY KEY,
-        payload TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS profile_tokens (
-        profile_id TEXT PRIMARY KEY,
-        token TEXT NOT NULL
-      );
       CREATE TABLE IF NOT EXISTS leaderboard (
         id TEXT PRIMARY KEY,
         profile_id TEXT NOT NULL,
@@ -691,20 +677,6 @@ export class SlimCloudStore {
         if (parsed?.profile && typeof parsed.profile.id === 'string') {
           return { profile: parsed.profile, activeRun: parsed.activeRun ?? null };
         }
-      } catch {
-        return null;
-      }
-    }
-    // Backward compatibility for legacy transfer_codes rows referencing profiles/runs directly
-    if (typeof row.profile_id === 'string') {
-      const pRow = this.db.prepare('SELECT payload FROM profiles WHERE id = ?').get(row.profile_id);
-      if (!pRow || typeof pRow.payload !== 'string') return null;
-      try {
-        const profile = JSON.parse(pRow.payload) as PlayerProfile;
-        const rRow = this.db.prepare('SELECT payload FROM runs WHERE profile_id = ?').get(row.profile_id);
-        const activeRun =
-          rRow && typeof rRow.payload === 'string' ? (JSON.parse(rRow.payload) as RunState) : null;
-        return { profile, activeRun };
       } catch {
         return null;
       }
