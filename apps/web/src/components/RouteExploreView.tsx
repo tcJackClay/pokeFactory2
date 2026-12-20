@@ -820,7 +820,7 @@ export function RouteExploreView({
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
-          enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
+          enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled) && Boolean(activeBattle.isGatekeeper),
           gimmickCharges: run.gimmickCharges,
           isKeyBattle: Boolean(activeBattle.isGatekeeper),
           battleRole: activeBattle.isGatekeeper ? 'RIVAL' : 'OTHER',

@@ -33,6 +33,12 @@ export interface EnemyDecisionRequest {
   enabledGimmicks: BattleGimmickId[];
   /** Explicit Dynamax availability flag (required in gen9customgame where side.dynamaxUsed starts true). */
   dynamaxAvailable?: boolean;
+  /** True when the AI side still has its regular Z-Move charge available (distinct from Ultra Burst bonus Z). */
+  zMoveChargeAvailable?: boolean;
+  /** Indices into `mySide.pokemon` (at snapshot time) that have already used a gimmick in this battle. */
+  usedGimmickMonIndices?: number[];
+  /** Optional index into `mySide.pokemon` for an Ultra Necrozma retaining its 1 bonus signature Z-Move. */
+  ultraBurstBonusZMonIndex?: number;
   /** Number of turns since this AI side last voluntarily switched (anti-oscillation tempo tracking). */
   turnsSinceLastSwitch?: number;
   aceIndex: number;
@@ -101,12 +107,25 @@ export function runAiDecisionRequest(req: EnemyDecisionRequest): EnemyDecisionRe
     });
     const mySide = req.sideId === 'p1' ? clone.p1 : clone.p2;
     const aceSim = mySide.pokemon[req.aceIndex] ?? mySide.pokemon[mySide.pokemon.length - 1] ?? null;
+    const usedGimmickMons = new Set(
+      (req.usedGimmickMonIndices ?? [])
+        .map((idx) => mySide.pokemon[idx])
+        .filter((p): p is NonNullable<typeof p> => Boolean(p))
+    );
+    const ultraBurstBonusZSim =
+      typeof req.ultraBurstBonusZMonIndex === 'number' && req.ultraBurstBonusZMonIndex >= 0
+        ? mySide.pokemon[req.ultraBurstBonusZMonIndex] ?? null
+        : null;
     const choice = chooseEnemyAction(clone, req.kind, {
       sideId: req.sideId,
       difficulty: req.difficulty,
       stage: req.stage,
       isKeyTrainer: req.isKeyTrainer,
       enabledGimmicks: req.enabledGimmicks,
+      dynamaxAvailable: req.dynamaxAvailable,
+      zMoveChargeAvailable: req.zMoveChargeAvailable,
+      usedGimmickMons,
+      ultraBurstBonusZSim,
       aceSim,
       failedMoveIdsBySlot: req.failedMoveIdsBySlot,
       rng,

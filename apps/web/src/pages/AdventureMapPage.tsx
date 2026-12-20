@@ -2422,7 +2422,7 @@ function AdventureScreen({
           activeCharms: run.activeCharms,
           activeCurses: run.activeCurses,
           enabledGimmicks: run.enabledGimmicks,
-          enemyGimmicksEnabled: Boolean(run.enemyGimmicksEnabled),
+          enemyGimmicksEnabled: !isRentalBattleSim && Boolean(run.enemyGimmicksEnabled),
           gimmickCharges: run.gimmickCharges,
           isKeyBattle: enc.kind === 'BOSS' || activeNodeData.node.roomType === 'MINIBOSS',
           battleRole: resolveMapNodeBattleRole(activeNodeData.node.roomType, run.stage),
@@ -5117,7 +5117,7 @@ function AdventureScreen({
                             <div>
                               <div className="text-[11px] font-black text-[var(--wf-ink)]">敌方机制解放</div>
                               <div className="font-pixel-num text-[10px] font-bold text-[#d97706]">
-                                馆主启用机制 · 赏金/建材 +30%
+                                强敌与馆主启用 · 赏金/建材 +30%
                               </div>
                             </div>
                             <button

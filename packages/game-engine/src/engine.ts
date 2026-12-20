@@ -120,6 +120,7 @@ import {
   getDaycareExpShareRatio,
   getDaycareExpSlotCount,
   getEvoItemMeta,
+  getGimmickRequirementForHeldItem,
   getHeldItemMeta,
   getHonorBadgeById,
   getHubShopDiscount,
@@ -324,21 +325,6 @@ export interface LocalGameEngineOptions {
   localMode?: boolean;
 }
 
-export async function createLocalGameEngine(
-  store: LocalProfileStore,
-  options: string | LocalGameEngineOptions = {},
-  _quiet = false
-): Promise<LocalApp> {
-  const opts: LocalGameEngineOptions =
-    typeof options === 'string' ? { signingSecret: options, localMode: false } : options;
-  const SAVE_SIGNING_SECRET = opts.signingSecret || createEphemeralSaveSigningSecret();
-  const LOCAL_MODE = Boolean(opts.localMode);
-  const app = new LocalApp();
-  const recordAiBattleTelemetry = (t: Parameters<typeof recordLocalAiTelemetry>[0]) => {
-    recordLocalAiTelemetry(t);
-    store.emitAiTelemetry(t);
-  };
-
 const PROTECTED_FORM_OR_SIGNATURE_ITEMS = new Set([
   'redorb',
   'blueorb',
@@ -358,30 +344,47 @@ const PROTECTED_FORM_OR_SIGNATURE_ITEMS = new Set([
   'ultranecroziumz',
 ]);
 
-function equipEnemyGimmickGear(
+export function equipEnemyGimmickGear(
   team: RogueMonInstance[],
   run: RunState,
   specialtyType?: string
 ): void {
-  // Plan A: enemies only equip Mega Stones / Z-Crystals / G-Max when player enabled Enemy Gimmicks toggle
+  // Plan A: enemies only equip Mega Stones / Z-Crystals / G-Max / Tera when player enabled Enemy Gimmicks toggle
   if (!run.enemyGimmicksEnabled) return;
   const gm = run.enabledGimmicks ?? [];
   if (gm.length === 0 || team.length === 0) return;
-  let megaGiven = false;
+
+  // Enforce 1-gimmick-per-Pokémon allocation so no enemy mon receives conflicting gimmick roles
+  // (e.g., Ace holding Mega Stone AND assigned specialty Tera Type, or G-Max stacked on a Mega/Z carrier).
+  const assignedIndices = new Set<number>();
+
   if (gm.includes('mega')) {
+    let megaGiven = false;
     // Primal Orbs for Groudon / Kyogre (mirrors rogue_trainers.c:3297-3304)
-    for (const m of team) {
+    for (let i = 0; i < team.length; i++) {
+      const m = team[i];
       if (m.speciesId === 'groudon') {
         m.item = 'Red Orb';
+        assignedIndices.add(i);
         megaGiven = true;
       } else if (m.speciesId === 'kyogre') {
         m.item = 'Blue Orb';
+        assignedIndices.add(i);
         megaGiven = true;
       }
     }
     if (!megaGiven) {
       for (let i = team.length - 1; i >= 0; i--) {
         const curItemKey = (team[i].item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (
+          team[i].speciesId === 'rayquaza' &&
+          (team[i].moves ?? []).some((mv) => mv.id === 'dragonascent') &&
+          !getGimmickRequirementForHeldItem(curItemKey)
+        ) {
+          assignedIndices.add(i);
+          megaGiven = true;
+          break;
+        }
         if (PROTECTED_FORM_OR_SIGNATURE_ITEMS.has(curItemKey)) continue;
         if (
           (team[i].speciesId === 'zygarde' || team[i].speciesId === 'zygarde10') &&
@@ -402,26 +405,36 @@ function equipEnemyGimmickGear(
             : stones[0] ?? getMegaStoneForSpecies(team[i].speciesId);
         if (stone) {
           team[i].item = stone.showdownName;
+          assignedIndices.add(i);
           megaGiven = true;
           break;
         }
       }
     }
   }
+
   if (gm.includes('zmove')) {
-    const ultraTarget = team.find(
-      (m) => m.speciesId === 'necrozmaduskmane' || m.speciesId === 'necrozmadawnwings'
+    const ultraIdx = team.findIndex(
+      (m, i) =>
+        !assignedIndices.has(i) &&
+        (m.speciesId === 'necrozmaduskmane' || m.speciesId === 'necrozmadawnwings')
     );
-    if (ultraTarget) {
-      ultraTarget.item = 'Ultranecrozium Z';
-    } else if (!megaGiven) {
-      // Pick the last mon that does NOT hold a protected form/signature item (never overwrite Ogerpon Masks / Rusted Sword / Orbs!)
-      const zRecipient =
-        [...team]
-          .reverse()
-          .find((m) => !PROTECTED_FORM_OR_SIGNATURE_ITEMS.has((m.item || '').toLowerCase().replace(/[^a-z0-9]/g, ''))) ??
-        null;
-      if (zRecipient) {
+    if (ultraIdx >= 0) {
+      team[ultraIdx].item = 'Ultranecrozium Z';
+      assignedIndices.add(ultraIdx);
+    } else {
+      // Pick the last unassigned mon that does NOT hold a protected form/signature item or gimmick item
+      let zIdx = -1;
+      for (let i = team.length - 1; i >= 0; i--) {
+        if (assignedIndices.has(i)) continue;
+        const curItemKey = (team[i].item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (PROTECTED_FORM_OR_SIGNATURE_ITEMS.has(curItemKey)) continue;
+        if (getGimmickRequirementForHeldItem(curItemKey)) continue;
+        zIdx = i;
+        break;
+      }
+      if (zIdx >= 0) {
+        const zRecipient = team[zIdx];
         const damagingMoves = (zRecipient.moves ?? []).filter((m) => m.category !== 'Status' && m.basePower > 0);
         const sorted = [...damagingMoves].sort((a, b) => {
           const aScore = a.basePower * (zRecipient.types.includes(a.type) ? 1.5 : 1);
@@ -430,30 +443,67 @@ function equipEnemyGimmickGear(
         });
         const bestType = sorted[0]?.type || zRecipient.types[0] || 'Normal';
         const zc = getZCrystalForType(bestType);
-        if (zc) zRecipient.item = zc.showdownName;
+        if (zc) {
+          zRecipient.item = zc.showdownName;
+          assignedIndices.add(zIdx);
+        }
       }
     }
   }
+
   if (gm.includes('dynamax')) {
-    for (const m of team) {
+    // Assign Gigantamax factor to at most 1 dedicated unassigned G-Max-capable teammate (prefers Ace-side)
+    for (let i = team.length - 1; i >= 0; i--) {
+      if (assignedIndices.has(i)) continue;
+      const m = team[i];
+      if (m.speciesId === 'zacian' || m.speciesId === 'zamazenta' || m.speciesId === 'eternatus') {
+        continue;
+      }
       if (GMAX_CAPABLE_SPECIES.has(m.speciesId)) {
         m.gigantamax = true;
+        assignedIndices.add(i);
+        break;
       }
     }
   }
+
   if (gm.includes('tera')) {
-    const ace = team[team.length - 1];
-    if (ace) {
-      if (!ace.teraType) {
-        ace.teraType = specialtyType || ace.types[0] || 'Normal';
+    // Pick the last unassigned mon that is Gen-9 Tera legal (not holding a Mega Stone / Primal Orb / Z-Crystal)
+    let teraIdx = -1;
+    for (let i = team.length - 1; i >= 0; i--) {
+      if (assignedIndices.has(i)) continue;
+      if (getGimmickRequirementForHeldItem(team[i].item)) continue;
+      teraIdx = i;
+      break;
+    }
+    if (teraIdx >= 0) {
+      const teraCarrier = team[teraIdx];
+      if (!teraCarrier.teraType) {
+        teraCarrier.teraType = specialtyType || teraCarrier.types[0] || 'Normal';
       }
       // Authentic GBA rogue_trainers.c:3348-3352: avoid Black Sludge on non-Poison Tera mon
-      if (ace.item === 'Black Sludge' && ace.teraType !== 'Poison') {
-        ace.item = 'Leftovers';
+      if (teraCarrier.item === 'Black Sludge' && teraCarrier.teraType !== 'Poison') {
+        teraCarrier.item = 'Leftovers';
       }
+      assignedIndices.add(teraIdx);
     }
   }
 }
+
+export async function createLocalGameEngine(
+  store: LocalProfileStore,
+  options: string | LocalGameEngineOptions = {},
+  _quiet = false
+): Promise<LocalApp> {
+  const opts: LocalGameEngineOptions =
+    typeof options === 'string' ? { signingSecret: options, localMode: false } : options;
+  const SAVE_SIGNING_SECRET = opts.signingSecret || createEphemeralSaveSigningSecret();
+  const LOCAL_MODE = Boolean(opts.localMode);
+  const app = new LocalApp();
+  const recordAiBattleTelemetry = (t: Parameters<typeof recordLocalAiTelemetry>[0]) => {
+    recordLocalAiTelemetry(t);
+    store.emitAiTelemetry(t);
+  };
 
 function sumIvs(ivs: RogueMonInstance['ivs']): number {
   return ivs.hp + ivs.atk + ivs.def + ivs.spa + ivs.spd + ivs.spe;
