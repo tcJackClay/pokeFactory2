@@ -226,10 +226,10 @@ export async function service(s, kind) {
   const data = await enter(s, opening, 'service');
   if (station.includes(kind)) return rest(s, kind);
   if (kind === 'quiz') {
-    const option = data.gameshowRounds[0].options[0];
+    const control = s.page.locator('main .wf-panel.divide-y button').first();
     return { action: 'runs/gameshow-answer',
-      control: s.page.getByText(option.label, { exact: true }).locator('xpath=ancestor::button[1]'),
-      expect: body => assert(body.nodeId === s.nodeId && body.optionId === option.id),
+      control,
+      expect: body => assert(body.nodeId === s.nodeId && /^opt_\d+$/.test(body.optionId)),
       verify: (b, a, _r, d) => {
         assert(['won_round', 'lost'].includes(a.run.quiz.status));
         assert.equal(a.run.quiz.wins, Number(a.run.quiz.status === 'won_round'));
@@ -237,7 +237,7 @@ export async function service(s, kind) {
         assert.equal(d.run.money, 0);
         assert.deepEqual(a.run.bag, b.run.bag);
       },
-      done: () => notice(s, /回答正确|回答有误/), next };
+      done: () => notice(s, /^(答对|全胜|答错)$/), next };
   }
   if (kind === 'honey') {
     await s.tap(button(s.page, '方块'), 'bait');

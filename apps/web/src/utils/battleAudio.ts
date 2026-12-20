@@ -29,6 +29,7 @@ function readStoredBattleMuted(): boolean {
 
 class BattleAudioManager {
   private ctx: AudioContext | null = null;
+  private activeCryAudio: HTMLAudioElement | null = null;
   private _muted = readStoredBattleMuted();
   private _speedMode: BattleSpeedMode = readStoredBattleSpeed();
   private speedListeners = new Set<(mode: BattleSpeedMode) => void>();
@@ -256,16 +257,38 @@ class BattleAudioManager {
     }
   }
 
-  public async playCry(speciesId: string): Promise<'ok' | 'muted' | 'error'> {
+  public stopCry() {
+    if (!this.activeCryAudio) return;
+    try {
+      this.activeCryAudio.pause();
+      this.activeCryAudio.currentTime = 0;
+    } catch {
+      // Ignore audio teardown errors
+    }
+    this.activeCryAudio = null;
+  }
+
+  public async playCry(speciesId: string, onEnded?: () => void): Promise<'ok' | 'muted' | 'error'> {
     if (this.muted) return 'muted';
     if (typeof window === 'undefined') return 'error';
+    this.stopCry();
     const tryPlayUrl = async (url: string): Promise<boolean> => {
       try {
         const audio = new Audio(toCdnProxyUrl(url));
-        audio.volume = 0.25;
+        audio.volume = 0.55;
+        this.activeCryAudio = audio;
+        audio.addEventListener(
+          'ended',
+          () => {
+            if (this.activeCryAudio === audio) this.activeCryAudio = null;
+            onEnded?.();
+          },
+          { once: true }
+        );
         await audio.play();
         return true;
       } catch {
+        this.activeCryAudio = null;
         return false;
       }
     };

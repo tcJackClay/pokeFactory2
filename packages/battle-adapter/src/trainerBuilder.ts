@@ -1,6 +1,7 @@
 import { Dex, type Species } from '@pkmn/dex';
 import { Dex as SimDex } from '@pkmn/sim';
 import {
+  getAbilityZh,
   getPokedexVariantByKey,
   getSpeciesCompetitiveSets,
   getSpeciesZh,
@@ -13,6 +14,7 @@ import type {
   DifficultyPreset,
   GameshowAnswerDetail,
   GameshowQuestionMode,
+  GameshowTheme,
   NodeEventOption,
   PokeballId,
   RogueMonInstance,
@@ -1814,6 +1816,7 @@ export interface GameshowServerRound {
   mode: GameshowQuestionMode;
   promptSpeciesId?: string;
   promptDexNum?: number;
+  promptAbilityNameZh?: string;
   title: string;
   desc: string;
   options: Array<{
@@ -1830,114 +1833,234 @@ export interface GameshowServerRound {
   details: GameshowAnswerDetail[];
 }
 
+function getSpeciesAbilityList(sp: Species): string[] {
+  const raw = Object.values(sp.abilities ?? {}).filter(
+    (ab): ab is string => typeof ab === 'string' && ab.trim().length > 0
+  );
+  return Array.from(new Set(raw));
+}
+
+function shuffleInPlace<T>(arr: T[], rng: () => number): T[] {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
 /**
- * Generates a 3-round deduplicated multi-mode Gameshow quiz suite (silhouette, cry, stat comparison)
- * with server-authoritative answer keys stripped before sending to clients.
+ * Generates a 3-round deduplicated Gameshow quiz suite.
+ * - When `theme` is provided ('silhouette' | 'cry' | 'stat' | 'ability'), generates 3 escalating
+ *   rounds of that chosen theme (3 options on round 1, 4 options on rounds 2-3) with anonymous
+ *   option IDs (`opt_0`..`opt_3`) so option IDs never leak species identities.
+ * - When `theme` is omitted (legacy callers/tests), preserves the 3-mode suite.
  */
 export function generateGameshowQuizSuite(
   seed: string,
   pokedexVariant?: string,
-  roundCount = 3
+  roundCount = 3,
+  theme?: GameshowTheme
 ): GameshowServerRound[] {
-  const rng = createEncounterRng(`${seed}-gameshow-suite`);
+  const rng = createEncounterRng(theme ? `${seed}-gameshow-${theme}` : `${seed}-gameshow-suite`);
   const pools = getVariantSpeciesPools(pokedexVariant);
   const fullPool = pools.allRegular.length >= 15 ? pools.allRegular : getAllBattleCompatibleSpecies(8);
   const baseOnlyPool = fullPool.filter((sp) => !sp.forme);
   const usedAcrossRounds = new Set<string>();
+  const usedAbilities = new Set<string>();
 
-  // Deterministic shuffled mode lineup guaranteeing variety: silhouette + cry + 1 stat comparison
-  const statModes: GameshowQuestionMode[] = ['bst', 'spe', 'atk', 'spa'];
-  const pickedStatMode = pickFrom(statModes, rng);
-  const modeOrder: GameshowQuestionMode[] = ['silhouette', 'cry', pickedStatMode];
-  for (let i = modeOrder.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [modeOrder[i], modeOrder[j]] = [modeOrder[j], modeOrder[i]];
+  const allStatModes: GameshowQuestionMode[] = ['bst', 'spe', 'atk', 'spa', 'def', 'hp'];
+  let modeOrder: GameshowQuestionMode[];
+  if (theme === 'silhouette') {
+    modeOrder = Array.from({ length: roundCount }, () => 'silhouette');
+  } else if (theme === 'cry') {
+    modeOrder = Array.from({ length: roundCount }, () => 'cry');
+  } else if (theme === 'ability') {
+    modeOrder = Array.from({ length: roundCount }, () => 'ability');
+  } else if (theme === 'stat') {
+    const shuffledStats = shuffleInPlace([...allStatModes], rng);
+    modeOrder = Array.from({ length: roundCount }, (_, idx) => shuffledStats[idx % shuffledStats.length]);
+  } else {
+    const legacyStatModes: GameshowQuestionMode[] = ['bst', 'spe', 'atk', 'spa'];
+    const pickedStatMode = pickFrom(legacyStatModes, rng);
+    modeOrder = shuffleInPlace(['silhouette', 'cry', pickedStatMode], rng);
   }
+
+  const titleMap: Record<GameshowQuestionMode, string> = {
+    silhouette: '猜剪影',
+    cry: '听叫声',
+    bst: '比数值',
+    spe: '比数值',
+    atk: '比数值',
+    spa: '比数值',
+    def: '比数值',
+    hp: '比数值',
+    ability: '猜特性',
+  };
+  const descMap: Record<GameshowQuestionMode, string> = {
+    silhouette: '',
+    cry: '',
+    bst: '种族值最高',
+    spe: '速度最快',
+    atk: '物攻最高',
+    spa: '特攻最高',
+    def: '物防最高',
+    hp: 'HP 最高',
+    ability: '',
+  };
 
   const rounds: GameshowServerRound[] = [];
   for (let r = 0; r < roundCount; r++) {
     const mode = modeOrder[r % modeOrder.length];
     const isMediaMode = mode === 'silhouette' || mode === 'cry';
-    const pool = isMediaMode && baseOnlyPool.length >= 12 ? baseOnlyPool : fullPool;
-    const optionCount = isMediaMode ? Math.min(4, 3 + Math.floor(r / 2)) : 3;
-    const picked: Species[] = [];
-    const localUsed = new Set<string>();
-    const localBaseUsed = new Set<string>();
-    const localZhUsed = new Set<string>();
+    const isStatMode =
+      mode === 'bst' || mode === 'spe' || mode === 'atk' || mode === 'spa' || mode === 'def' || mode === 'hp';
+    const isAbilityMode = mode === 'ability';
+    const pool = (isMediaMode || isAbilityMode) && baseOnlyPool.length >= 12 ? baseOnlyPool : fullPool;
+    const optionCount = theme ? (r === 0 ? 3 : 4) : isMediaMode ? Math.min(4, 3 + Math.floor(r / 2)) : 3;
 
     const getMetric = (sp: Species): number => {
       if (mode === 'spe') return sp.baseStats.spe;
       if (mode === 'atk') return sp.baseStats.atk;
       if (mode === 'spa') return sp.baseStats.spa;
+      if (mode === 'def') return sp.baseStats.def;
+      if (mode === 'hp') return sp.baseStats.hp;
       return sp.bst;
     };
+
+    let picked: Species[] = [];
+    let correctSp: Species;
+    let promptAbilityNameZh: string | undefined;
+    let targetAbilityRaw: string | undefined;
+
+    if (isAbilityMode) {
+      // Pick 1 target species + 1 non-spoiler ability, then pick distractors that NEVER possess that ability
+      let chosenTarget: Species | undefined;
+      let chosenAbility: string | undefined;
+      let chosenAbilityZh: string | undefined;
+
+      const candidateTargets = shuffleInPlace([...pool], rng);
+      const tryPickTarget = (allowUsedBase: boolean) => {
+        for (const sp of candidateTargets) {
+          if (!allowUsedBase && usedAcrossRounds.has(sp.baseSpecies)) continue;
+          const spZh = getSpeciesZh(sp.id, sp.name);
+          const abs = shuffleInPlace(getSpeciesAbilityList(sp), rng);
+          for (const ab of abs) {
+            if (usedAbilities.has(ab)) continue;
+            const abZh = getAbilityZh(ab, ab);
+            if (!abZh || abZh.includes(spZh) || spZh.includes(abZh)) continue;
+            chosenTarget = sp;
+            chosenAbility = ab;
+            chosenAbilityZh = abZh;
+            return;
+          }
+        }
+      };
+      tryPickTarget(false);
+      if (!chosenTarget) tryPickTarget(true);
+      if (!chosenTarget) {
+        chosenTarget = candidateTargets[0] ?? pool[0];
+        const fallbackAb = getSpeciesAbilityList(chosenTarget)[0] ?? 'Intimidate';
+        chosenAbility = fallbackAb;
+        chosenAbilityZh = getAbilityZh(fallbackAb, fallbackAb);
+      }
+
+      targetAbilityRaw = chosenAbility!;
+      promptAbilityNameZh = chosenAbilityZh!;
+      usedAbilities.add(targetAbilityRaw);
+
+      const localUsed = new Set<string>([chosenTarget.id]);
+      const localBaseUsed = new Set<string>([chosenTarget.baseSpecies]);
+      const localZhUsed = new Set<string>([getSpeciesZh(chosenTarget.id, chosenTarget.name)]);
+      picked = [chosenTarget];
+
+      const tryAddDistractor = (sp: Species, avoidAcross: boolean): boolean => {
+        const zh = getSpeciesZh(sp.id, sp.name);
+        if (localUsed.has(sp.id) || localBaseUsed.has(sp.baseSpecies) || localZhUsed.has(zh)) return false;
+        if (avoidAcross && usedAcrossRounds.has(sp.baseSpecies)) return false;
+        if (getSpeciesAbilityList(sp).includes(targetAbilityRaw!)) return false;
+        localUsed.add(sp.id);
+        localBaseUsed.add(sp.baseSpecies);
+        localZhUsed.add(zh);
+        picked.push(sp);
+        return true;
+      };
+
+      let guard = 0;
+      while (picked.length < optionCount && guard++ < 200) {
+        tryAddDistractor(pickFrom(pool, rng), guard < 120);
+      }
+      for (const sp of pool) {
+        if (picked.length >= optionCount) break;
+        tryAddDistractor(sp, false);
+      }
+
+      shuffleInPlace(picked, rng);
+      for (const sp of picked) usedAcrossRounds.add(sp.baseSpecies);
+      correctSp = chosenTarget;
+    } else {
+      const localUsed = new Set<string>();
+      const localBaseUsed = new Set<string>();
+      const localZhUsed = new Set<string>();
+
+      const tryAdd = (sp: Species, enforceDistinctMetric: boolean): boolean => {
+        const zh = getSpeciesZh(sp.id, sp.name);
+        if (localUsed.has(sp.id) || localBaseUsed.has(sp.baseSpecies) || localZhUsed.has(zh)) return false;
+        if (enforceDistinctMetric && isStatMode && picked.some((x) => getMetric(x) === getMetric(sp))) {
+          return false;
+        }
+        localUsed.add(sp.id);
+        localBaseUsed.add(sp.baseSpecies);
+        localZhUsed.add(zh);
+        picked.push(sp);
+        return true;
+      };
+
+      let guard = 0;
+      while (picked.length < optionCount && guard++ < 150) {
+        const sp = pickFrom(pool, rng);
+        if (guard < 90 && usedAcrossRounds.has(sp.baseSpecies)) continue;
+        tryAdd(sp, true);
+      }
+      for (const sp of pool) {
+        if (picked.length >= optionCount) break;
+        tryAdd(sp, true);
+      }
+      for (const sp of pool) {
+        if (picked.length >= optionCount) break;
+        tryAdd(sp, false);
+      }
+      for (const sp of picked) usedAcrossRounds.add(sp.baseSpecies);
+
+      correctSp = isMediaMode
+        ? pickFrom(picked, rng)
+        : [...picked].sort((a, b) => getMetric(b) - getMetric(a))[0] ?? picked[0];
+    }
 
     const metricLabel = (sp: Species): string => {
       if (mode === 'spe') return `速度 ${sp.baseStats.spe}`;
       if (mode === 'atk') return `物攻 ${sp.baseStats.atk}`;
       if (mode === 'spa') return `特攻 ${sp.baseStats.spa}`;
+      if (mode === 'def') return `物防 ${sp.baseStats.def}`;
+      if (mode === 'hp') return `HP ${sp.baseStats.hp}`;
       if (mode === 'bst') return `种族值 ${sp.bst}`;
+      if (mode === 'ability') {
+        const abs = getSpeciesAbilityList(sp);
+        const ordered =
+          targetAbilityRaw && abs.includes(targetAbilityRaw)
+            ? [targetAbilityRaw, ...abs.filter((a) => a !== targetAbilityRaw)]
+            : abs;
+        return ordered
+          .slice(0, 2)
+          .map((a) => getAbilityZh(a, a))
+          .join(' / ');
+      }
       return sp.types.map((t) => getTypeZh(t)).join('/');
     };
 
-    const isStatMode = mode === 'bst' || mode === 'spe' || mode === 'atk' || mode === 'spa';
-    const tryAdd = (sp: Species, enforceDistinctMetric: boolean): boolean => {
-      const zh = getSpeciesZh(sp.id, sp.name);
-      if (localUsed.has(sp.id) || localBaseUsed.has(sp.baseSpecies) || localZhUsed.has(zh)) return false;
-      if (enforceDistinctMetric && isStatMode && picked.some((x) => getMetric(x) === getMetric(sp))) {
-        return false;
-      }
-      localUsed.add(sp.id);
-      localBaseUsed.add(sp.baseSpecies);
-      localZhUsed.add(zh);
-      picked.push(sp);
-      return true;
-    };
-
-    let guard = 0;
-    while (picked.length < optionCount && guard++ < 150) {
-      const sp = pickFrom(pool, rng);
-      if (guard < 90 && usedAcrossRounds.has(sp.baseSpecies)) continue;
-      tryAdd(sp, true);
-    }
-    // Fallback 1: preserve distinct metric & baseSpecies before relaxing
-    for (const sp of pool) {
-      if (picked.length >= optionCount) break;
-      tryAdd(sp, true);
-    }
-    // Fallback 2: relax metric tie only if tiny custom pool has no distinct values left
-    for (const sp of pool) {
-      if (picked.length >= optionCount) break;
-      tryAdd(sp, false);
-    }
-    for (const sp of picked) usedAcrossRounds.add(sp.baseSpecies);
-
-    const correctSp =
-      mode === 'silhouette' || mode === 'cry'
-        ? pickFrom(picked, rng)
-        : [...picked].sort((a, b) => getMetric(b) - getMetric(a))[0] ?? picked[0];
-
-    const titleMap: Record<GameshowQuestionMode, string> = {
-      silhouette: '剪影猜宝可梦',
-      cry: '听叫声猜宝可梦',
-      bst: '种族值竞猜',
-      spe: '速度竞猜',
-      atk: '物攻竞猜',
-      spa: '特攻竞猜',
-    };
-    const descMap: Record<GameshowQuestionMode, string> = {
-      silhouette: '观察下方剪影，选出正确的宝可梦！',
-      cry: '点击播放叫声，辨认是哪只宝可梦！',
-      bst: '选出种族值（BST）最高的宝可梦！',
-      spe: '选出基础速度（SPE）最快的宝可梦！',
-      atk: '选出基础物攻（ATK）最高的宝可梦！',
-      spa: '选出基础特攻（SPA）最高的宝可梦！',
-    };
-
-    const options = picked.map((sp) => {
+    const options = picked.map((sp, idx) => {
       const zh = getSpeciesZh(sp.id, sp.name);
       return {
-        id: `quiz_${r}_${sp.id}`,
+        id: `opt_${idx}`,
         label: zh,
         speciesId: sp.id,
         dexNum: sp.num,
@@ -1945,10 +2068,13 @@ export function generateGameshowQuizSuite(
       };
     });
 
-    const details: GameshowAnswerDetail[] = picked.map((sp) => {
+    const correctIdx = Math.max(0, picked.findIndex((sp) => sp.id === correctSp.id));
+    const correctOptionId = `opt_${correctIdx}`;
+
+    const details: GameshowAnswerDetail[] = picked.map((sp, idx) => {
       const zh = getSpeciesZh(sp.id, sp.name);
       return {
-        id: `quiz_${r}_${sp.id}`,
+        id: `opt_${idx}`,
         label: zh,
         speciesId: sp.id,
         dexNum: sp.num,
@@ -1960,13 +2086,12 @@ export function generateGameshowQuizSuite(
     rounds.push({
       roundIndex: r,
       mode,
-      ...(mode === 'silhouette' || mode === 'cry'
-        ? { promptSpeciesId: correctSp.id, promptDexNum: correctSp.num }
-        : {}),
+      ...(isMediaMode ? { promptSpeciesId: correctSp.id, promptDexNum: correctSp.num } : {}),
+      ...(isAbilityMode && promptAbilityNameZh ? { promptAbilityNameZh } : {}),
       title: titleMap[mode],
-      desc: descMap[mode],
+      desc: isAbilityMode && promptAbilityNameZh ? `特性 · ${promptAbilityNameZh}` : descMap[mode],
       options,
-      correctOptionId: `quiz_${r}_${correctSp.id}`,
+      correctOptionId,
       correctLabel: getSpeciesZh(correctSp.id, correctSp.name),
       correctSpeciesId: correctSp.id,
       correctDexNum: correctSp.num,

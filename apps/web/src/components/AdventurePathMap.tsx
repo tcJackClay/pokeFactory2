@@ -7,29 +7,20 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Compass,
-  Crown,
   Droplets,
-  Eye,
-  Flame,
-  FlaskConical,
-  Footprints,
   Lock,
   Shield,
   Skull,
   Sparkles,
-  Swords,
-  Tent,
-  Trees,
   Trophy,
   X,
 } from 'lucide-react';
 import { GimmickIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
+import { MapRoomIcon } from './MapRoomIcons';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { NoticeBar } from './WfUi';
-import { withBase } from '../utils/basePath';
 import { battleEntryUi, progressUi } from '../data/uiStrings';
 import { allFainted, hasReachableNurse, hasRevive } from '../utils/battleEntry';
 import { resumeHint } from '../utils/runRecovery';
@@ -164,6 +155,8 @@ const ROOM_VISUAL_META: Record<RoomType, AdventureMapRoomMeta> = {
   },
 };
 
+const MAJOR_ROOM_TYPES = new Set<RoomType>(['LEGENDARY', 'TEAM_HIDEOUT', 'MINIBOSS', 'SHRINE', 'DARK_DEAL']);
+
 const TYPE_ACCENT_HEX: Record<string, { accent: string; tint: string; border: string }> = {
   Normal: { accent: '#78716c', tint: '#f5f5f4', border: '#d6d3d1' },
   Fire: { accent: '#ea580c', tint: '#fff7ed', border: '#fdba74' },
@@ -207,50 +200,8 @@ function formatSubTypeShort(subType?: string): string {
   return subType;
 }
 
-function renderRoomIcon(node: AdventureNode, sizeCls = 'h-5 w-5') {
-  if (node.roomType === 'ROUTE' && node.routeTypeHint) {
-    const slug = node.routeTypeHint.toLowerCase();
-    return (
-      <img
-        src={withBase(`/type-icons/${slug}.svg`)}
-        alt={getTypeZh(node.routeTypeHint)}
-        className={`${sizeCls} object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.2)]`}
-        loading="lazy"
-      />
-    );
-  }
-  const meta = ROOM_VISUAL_META[node.roomType];
-  if (meta.itemIcon) {
-    return <ItemSprite itemKey={meta.itemIcon} className={`${sizeCls} object-contain`} />;
-  }
-  const colorStyle = { color: meta.accentHex };
-  switch (node.roomType) {
-    case 'BOSS':
-      return <Crown className={sizeCls} style={colorStyle} />;
-    case 'PASS':
-      return <Footprints className={sizeCls} style={colorStyle} />;
-    case 'TEAM_HIDEOUT':
-      return <Skull className={sizeCls} style={colorStyle} />;
-    case 'LEGENDARY':
-      return <Flame className={sizeCls} style={colorStyle} />;
-    case 'RESTSTOP':
-      return <Tent className={sizeCls} style={colorStyle} />;
-    case 'LAB':
-      return <FlaskConical className={sizeCls} style={colorStyle} />;
-    case 'DARK_DEAL':
-      return <Eye className={sizeCls} style={colorStyle} />;
-    case 'GAMESHOW':
-    case 'SHRINE':
-      return <Sparkles className={sizeCls} style={colorStyle} />;
-    case 'BATTLE_SIM':
-    case 'MINIBOSS':
-      return <Swords className={sizeCls} style={colorStyle} />;
-    case 'ROUTE':
-    case 'HONEY_TREE':
-      return <Trees className={sizeCls} style={colorStyle} />;
-    default:
-      return <Compass className={sizeCls} style={colorStyle} />;
-  }
+function renderRoomIcon(node: AdventureNode, sizeCls = 'h-8 w-8', evilTeamId?: string) {
+  return <MapRoomIcon node={node} evilTeamId={evilTeamId} className={sizeCls} />;
 }
 
 interface AdventurePathMapProps {
@@ -355,10 +306,10 @@ export function AdventurePathMap({
 
   // Layout geometry tuned for 360px–390px mobile portrait (zero horizontal overflow)
   const MAP_W = 332;
-  const TRACK_X = [48, 166, 284] as const;
-  const ROW_H = 108;
-  const PAD_TOP = 54;
-  const PAD_BOTTOM = 48;
+  const TRACK_X = [50, 166, 282] as const;
+  const ROW_H = 90;
+  const PAD_TOP = 52;
+  const PAD_BOTTOM = 72;
   const totalLayers = Math.max(1, layers.length);
   const MAP_H = PAD_TOP + PAD_BOTTOM + (totalLayers - 1) * ROW_H;
 
@@ -930,7 +881,7 @@ export function AdventurePathMap({
             const accentHex = routeColors?.accent ?? meta.accentHex;
             const borderHex = routeColors?.border ?? meta.borderHex;
 
-            // Boss Banner Entity Card (single-layer card, bare icon, single-row text)
+            // Landmark Gym / Boss Arch (tier 1)
             if (node.roomType === 'BOSS') {
               const bossTitle = formatSubTypeShort(node.subType) || meta.label;
               const scouted = run.signIntelBought?.[`s${run.stage}`];
@@ -938,61 +889,62 @@ export function AdventurePathMap({
                 <button
                   key={node.id}
                   type="button"
+                  aria-label={`${bossTitle}${isSelectable ? '，可进入备战' : isVisited ? '，已通过' : '，守关'}`}
                   onClick={(e) => {
                     e.stopPropagation();
                     handleNodeTap(node);
                   }}
                   style={{ left: pos.x, top: pos.y }}
-                  className={`absolute flex w-[208px] -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-2 rounded-2xl border-2 px-3.5 py-3 transition active:scale-[0.98] ${
+                  className={`absolute flex w-[220px] -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-b-2xl rounded-t-[56px] border-2 px-3.5 pb-2.5 pt-2 transition active:scale-[0.98] ${
                     isSelectable
-                      ? 'z-20 border-[#f59e0b] bg-[var(--wf-bg-panel)] shadow-[0_6px_18px_rgba(245,158,11,0.34)] ring-4 ring-[#fbbf24]/35'
+                      ? 'z-20 border-[#f59e0b] bg-gradient-to-b from-[#fffbeb] to-[var(--wf-bg-panel)] shadow-[0_6px_18px_rgba(245,158,11,0.34)] ring-4 ring-[#fbbf24]/35 dark:from-[#3a2a0c]'
                       : isSelected
                         ? 'z-20 border-[#f59e0b] bg-[var(--wf-bg-panel)] shadow-md ring-2 ring-[#f59e0b]/40'
                         : 'z-10 border-[#fcd34d] bg-[var(--wf-bg-panel)] shadow-sm'
                   }`}
                 >
-                  <Crown className="h-6 w-6 shrink-0 text-[#f59e0b]" />
-                  <span className="truncate whitespace-nowrap text-xs font-black text-[var(--wf-ink)]">
-                    {bossTitle}
+                  <span className="wf-keep-white -mt-5 flex h-10 w-10 items-center justify-center rounded-full border-2 border-white bg-gradient-to-b from-[#fbbf24] to-[#d97706] shadow-md">
+                    {renderRoomIcon(node, 'h-7 w-7', run.evilTeamId)}
                   </span>
-                  <span className="shrink-0 whitespace-nowrap text-[10px] font-bold text-[#d97706]">
-                    {isSelectable ? '· 备战 →' : scouted ? '· 已侦察' : '· 守关'}
+                  <span className="mt-1 flex max-w-full items-center gap-1.5">
+                    <span className="truncate whitespace-nowrap text-[13px] font-black text-[var(--wf-ink)]">
+                      {bossTitle}
+                    </span>
+                    {isVisited && <CheckCircle2 className="h-4 w-4 shrink-0 text-[#10b981]" />}
                   </span>
-                  {isVisited && <CheckCircle2 className="h-4 w-4 shrink-0 text-[#10b981]" />}
+                  <span className="text-[10px] font-bold text-[#d97706]">
+                    {isSelectable ? '备战 →' : scouted ? '已侦察' : `守关`}
+                  </span>
                 </button>
               );
             }
 
-            // Safe Passage Shortcut Tile (PASS / ADVPATH_ROOM_NONE)
+            // Safe Passage Shortcut Tile (PASS / icon-only circular badge)
             if (node.roomType === 'PASS') {
               return (
                 <button
                   key={node.id}
                   type="button"
+                  title="安全捷径"
+                  aria-label={`安全捷径${isSelectable ? '，可通过' : isVisited ? '，已通过' : isBlocked ? '，已封路' : ''}`}
                   onClick={(e) => {
                     e.stopPropagation();
                     handleNodeTap(node);
                   }}
                   style={{ left: pos.x, top: pos.y }}
-                  className={`absolute flex w-[78px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-2 px-2 py-1.5 transition active:scale-95 ${
+                  className={`absolute flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 transition active:scale-95 ${
                     isSelectable
-                      ? 'z-20 border-[#1fc3b3] bg-[var(--wf-bg-panel)] shadow-[0_4px_12px_rgba(31,195,179,0.28)] ring-4 ring-[#1fc3b3]/25'
-                      : isVisited
-                        ? 'z-10 border-[#6ee7b7] bg-[#1fc3b3]/15 opacity-85'
-                        : isBlocked
-                          ? 'z-0 border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] opacity-45'
-                          : 'z-10 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] shadow-xs'
+                      ? 'z-20 border-[color:#1fc3b3] bg-[var(--wf-bg-panel)] shadow-[0_4px_12px_rgba(31,195,179,0.28)] ring-4 ring-[color:#1fc3b3]/25'
+                      : isCurrent
+                        ? 'z-[15] border-[#10b981] bg-[var(--wf-bg-panel)] shadow-sm ring-2 ring-[#10b981]/40'
+                        : isVisited
+                          ? 'z-10 border-[#6ee7b7] bg-[color:#1fc3b3]/15 opacity-85'
+                          : isBlocked
+                            ? 'z-0 border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] opacity-45'
+                            : 'z-10 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] shadow-xs'
                   }`}
                 >
-                  <div className="flex items-center gap-1">
-                    <Footprints className="h-3.5 w-3.5 text-[var(--wf-ink-muted)]" />
-                    <span className="text-[10px] font-black text-[var(--wf-ink)]">捷径</span>
-                  </div>
-                  {isCurrent && (
-                    <span className="wf-keep-white absolute -top-2.5 rounded-full bg-[#1fc3b3] px-1.5 py-0.5 text-[8px] font-black text-white shadow-xs">
-                      当前
-                    </span>
-                  )}
+                  {renderRoomIcon(node, 'h-6 w-6', run.evilTeamId)}
                   {isVisited && !isCurrent && (
                     <CheckCircle2 className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full bg-[var(--wf-bg-panel)] text-[#10b981]" />
                   )}
@@ -1000,27 +952,45 @@ export function AdventurePathMap({
               );
             }
 
-            // Standard & Special Tactile White-Card Nodes (single-layer card, bare icon, single-row label)
+            // Icon-Only Tactile Map Badges (3 distinct silhouettes: rounded-square ROUTE, circular special, chamfered major)
             const primaryLabel =
               node.roomType === 'ROUTE' && node.routeTypeHint
                 ? `${getTypeZh(node.routeTypeHint)}系`
                 : node.roomType === 'RESTSTOP'
-                  ? '休息'
+                  ? '休息站'
                   : meta.label;
             const subLabel = formatSubTypeShort(node.subType);
-            const diffDotCls =
-              node.subType === 'TOUGH'
-                ? 'bg-[#ef4444]'
-                : node.subType === 'AVERAGE'
-                  ? 'bg-[#0ea5e9]'
-                  : node.subType === 'CALM'
-                    ? 'bg-[#22c55e]'
-                    : '';
+            const diffStars =
+              node.roomType === 'ROUTE'
+                ? node.subType === 'TOUGH'
+                  ? 3
+                  : node.subType === 'AVERAGE'
+                    ? 2
+                    : node.subType === 'CALM'
+                      ? 1
+                      : 0
+                : 0;
+            const isMajor = MAJOR_ROOM_TYPES.has(node.roomType);
+            const isRoute = node.roomType === 'ROUTE';
+            const restBorderHex =
+              node.roomType === 'RESTSTOP'
+                ? node.subType === 'DAYCARE' || node.subType === 'FULL'
+                  ? '#fb7185'
+                  : node.subType === 'BATTLE'
+                    ? '#818cf8'
+                    : '#38bdf8'
+                : undefined;
+            const effectiveBorderHex = restBorderHex ?? borderHex;
+            const nodeAriaLabel = `${primaryLabel}${subLabel ? `·${subLabel}` : ''}${
+              isSelectable ? '，可进入' : isVisited ? '，已完成' : isBlocked ? '，已封路' : ''
+            }`;
 
             return (
               <button
                 key={node.id}
                 type="button"
+                title={subLabel ? `${primaryLabel} · ${subLabel}` : primaryLabel}
+                aria-label={nodeAriaLabel}
                 onClick={(e) => {
                   e.stopPropagation();
                   handleNodeTap(node);
@@ -1032,19 +1002,27 @@ export function AdventurePathMap({
                     ? '#1fc3b3'
                     : isSelected
                       ? accentHex
-                      : isVisited
-                        ? '#6ee7b7'
-                        : isBlocked
-                          ? '#cbd5e1'
-                          : borderHex,
-                }}
-                className={`absolute flex w-[84px] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1.5 rounded-2xl border-2 bg-[var(--wf-bg-panel)] px-1.5 py-2.5 text-center transition active:scale-95 ${
-                  isSelectable
-                    ? 'z-20 shadow-[0_6px_16px_rgba(31,195,179,0.28)] ring-4 ring-[#1fc3b3]/25'
-                    : isSelected
-                      ? 'z-20 scale-105 shadow-md ring-2 ring-[#1fc3b3]/35'
                       : isCurrent
-                        ? 'z-[15] shadow-sm ring-2 ring-[#10b981]/35'
+                        ? '#10b981'
+                        : isVisited
+                          ? '#6ee7b7'
+                          : isBlocked
+                            ? '#cbd5e1'
+                            : effectiveBorderHex,
+                }}
+                className={`absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center border-2 bg-[var(--wf-bg-panel)] transition active:scale-95 ${
+                  isMajor
+                    ? 'h-[58px] w-[58px] rounded-[20px_7px_20px_7px]'
+                    : isRoute
+                      ? 'h-[58px] w-[58px] gap-0.5 rounded-2xl'
+                      : 'h-[56px] w-[56px] rounded-full'
+                } ${
+                  isSelectable
+                    ? 'z-20 shadow-[0_6px_16px_rgba(31,195,179,0.28)] ring-4 ring-[color:#1fc3b3]/25'
+                    : isSelected
+                      ? 'z-20 scale-105 shadow-md ring-2 ring-[color:#1fc3b3]/35'
+                      : isCurrent
+                        ? 'z-[15] shadow-sm ring-2 ring-[#10b981]/40'
                         : isVisited
                           ? 'z-10 opacity-85 shadow-2xs'
                           : isBlocked
@@ -1052,14 +1030,16 @@ export function AdventurePathMap({
                             : 'z-10 shadow-xs'
                 }`}
               >
-                {/* Top Status Pill / Marker */}
-                {isCurrent && (
-                  <span className="wf-keep-white absolute -top-2.5 rounded-full bg-[#1fc3b3] px-1.5 py-0.5 text-[8px] font-black leading-none text-white shadow-xs">
-                    当前
-                  </span>
+                {/* Major encounter halo (tier 2) */}
+                {isMajor && !isVisited && !isBlocked && (
+                  <span
+                    aria-hidden="true"
+                    className="map-major-glow pointer-events-none absolute -inset-1.5 -z-10 rounded-[24px_10px_24px_10px]"
+                    style={{ boxShadow: `0 0 0 2px ${accentHex}55, 0 0 14px ${accentHex}66` }}
+                  />
                 )}
                 {isVisited && !isCurrent && (
-                  <CheckCircle2 className="absolute -right-1.5 -top-1.5 h-4 w-4 rounded-full bg-[var(--wf-bg-panel)] text-[#10b981] shadow-2xs" />
+                  <CheckCircle2 className="absolute -right-1 -top-1 h-4 w-4 rounded-full bg-[var(--wf-bg-panel)] text-[#10b981] shadow-2xs" />
                 )}
                 {isBlocked && (
                   <span
@@ -1070,26 +1050,20 @@ export function AdventurePathMap({
                   </span>
                 )}
 
-                {/* Bare Room Icon (No Nested Box) */}
-                <div className="flex h-8 w-8 items-center justify-center">
-                  {renderRoomIcon(node, 'h-7 w-7')}
+                {/* Authentic Pokémon Sprite Emblem (zero node text) */}
+                <div className="flex items-center justify-center">
+                  {renderRoomIcon(node, isRoute ? 'h-7 w-7' : 'h-9 w-9', run.evilTeamId)}
                 </div>
 
-                {/* Single-Row Crisp Label */}
-                <div className="flex max-w-full items-center justify-center gap-0.5 whitespace-nowrap leading-none">
-                  {diffDotCls && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${diffDotCls}`} />}
-                  <span className="truncate text-[10px] font-black text-[var(--wf-ink)]">
-                    {primaryLabel}
+                {diffStars > 0 && (
+                  <span
+                    className="text-[9px] font-black leading-none tracking-[1px]"
+                    aria-hidden="true"
+                  >
+                    <span style={{ color: accentHex }}>{'★'.repeat(diffStars)}</span>
+                    <span className="text-[var(--wf-border-panel)]">{'★'.repeat(3 - diffStars)}</span>
                   </span>
-                  {subLabel && (
-                    <span
-                      className="shrink-0 text-[9.5px] font-extrabold"
-                      style={{ color: accentHex }}
-                    >
-                      ·{subLabel}
-                    </span>
-                  )}
-                </div>
+                )}
               </button>
             );
           })}
@@ -1142,8 +1116,8 @@ export function AdventurePathMap({
             </div>
           )}
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center">
-              {renderRoomIcon(selectedNode, 'h-7 w-7')}
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center">
+              {renderRoomIcon(selectedNode, 'h-8 w-8', run.evilTeamId)}
             </div>
 
             <div className="min-w-0 flex-1">

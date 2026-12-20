@@ -13,6 +13,8 @@ interface PokemonSpriteProps {
   variant?: SpriteVariant;
   priority?: 'eager' | 'lazy';
   alt?: string;
+  draggable?: boolean;
+  hideFallbackDex?: boolean;
   className?: string;
 }
 
@@ -23,6 +25,8 @@ export function PokemonSprite({
   variant = 'sky-gen9',
   priority = 'lazy',
   alt,
+  draggable,
+  hideFallbackDex = false,
   className = 'h-20 w-20 object-contain',
 }: PokemonSpriteProps) {
   const { cacheKey, urls } = useMemo(
@@ -41,9 +45,9 @@ export function PokemonSprite({
   if (!currentUrl) {
     return (
       <div
-        className={`flex items-center justify-center rounded-lg bg-slate-800/80 text-xs text-slate-400 ${className}`}
+        className={`flex items-center justify-center rounded-lg bg-slate-800/80 text-xs font-black text-slate-400 ${className}`}
       >
-        #{dexNum ?? '?'}
+        {hideFallbackDex ? '?' : `#${dexNum ?? '?'}`}
       </div>
     );
   }
@@ -54,6 +58,7 @@ export function PokemonSprite({
     <img
       src={currentUrl}
       alt={alt ?? speciesId}
+      draggable={draggable}
       loading={priority}
       decoding="async"
       onLoad={() => markSpriteResolved(cacheKey, currentUrl)}

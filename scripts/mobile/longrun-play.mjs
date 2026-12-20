@@ -633,8 +633,8 @@ export async function room(t) {
   }
   if (type === 'GAMESHOW') {
     const choice = t.s.page.locator('main .wf-panel.divide-y button').first();
-    await submit(t,choice,'quiz-first','runs/gameshow-answer');
-    await submit(t,/^(见好就收|领取)/,'quiz-prize','runs/complete-node');
+    await submit(t, choice, 'quiz-first', 'runs/gameshow-answer');
+    await submit(t, /^(收奖|领奖|领 ₽150 离开)/, 'quiz-prize', 'runs/complete-node');
     return;
   }
   const target = {

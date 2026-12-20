@@ -76,6 +76,7 @@ import {
 import {
   ACHIEVEMENTS_CATALOG,
   advanceLevelOffsetAfterBattle,
+  applyGameshowPrizeToRun,
   BAKERY_TREATS_CATALOG,
   BATTLE_ENHANCER_KEYS,
   BERRY_HELD_ITEMS,
@@ -159,6 +160,7 @@ import {
   pickStageHeldItem,
   RESTSTOP_SHOP_ITEMS,
   rollDarkDealOffering,
+  rollGameshowPrizeTier,
   rollRandomInRunCurse,
   rollRunTrPool,
   isAllTownMaxed,
@@ -225,7 +227,9 @@ import {
   type EvolveMonRequest,
   type FallenMonRecord,
   type GameshowRoundData,
+  type GameshowSessionStatus,
   type GameshowSessionView,
+  type GameshowTheme,
   type HideoutRaidData,
   type HoneyTreeData,
   type HubUpgradeId,
@@ -5092,57 +5096,33 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
     }
 
     if (node.roomType === 'GAMESHOW') {
-      const gsScale = 1 + run.stage * 0.15;
-      const tier1Money = Math.round(800 * gsScale);
-      const tier2Money = Math.round(1500 * gsScale);
-      const tier3Money = Math.round(2400 * gsScale);
-      const tier2Evo = EVO_ITEMS_CATALOG[hashSeed(`${nodeSeed}-gs-evo`) % EVO_ITEMS_CATALOG.length];
-      const tier3Held = pickStageHeldItem(Math.min(13, run.stage + 2), `${nodeSeed}-gs-held`);
-      const tierSummaries = [
-        `₽${tier1Money} + 超级球×3 + 好伤药×2`,
-        `₽${tier2Money} + 高级球×3 + 全复药×2 + ${tier2Evo?.nameZh ?? '进化石'}×1`,
-        `₽${tier3Money} + ${tier3Held?.nameZh ?? '战术携带物'}×1 + 神奇糖果×1`,
-      ];
-      const tierMoneys = [tier1Money, tier2Money, tier3Money];
-      const suite = generateGameshowQuizSuite(nodeSeed, run.pokedexVariant, 3);
-      const gameshowRounds: GameshowRoundData[] = suite.map((q, idx) => ({
-        roundIndex: idx,
-        mode: q.mode,
-        promptSpeciesId: q.promptSpeciesId,
-        promptDexNum: q.promptDexNum,
-        rewardMoney: tierMoneys[idx] ?? tier3Money,
-        prizeSummaryZh: tierSummaries[idx] ?? tierSummaries[2],
-        nextPrizeSummaryZh: tierSummaries[idx + 1],
-        bonusHeldItem: idx === 2,
-        title: q.title,
-        desc: q.desc,
-        // NEVER send isQuizCorrect to client! Server checks via /gameshow-answer.
-        options: q.options,
-      }));
-      const saved = run.gameshowSessionByNode?.[node.id] ?? {
-        currentRound: 0,
-        wins: 0,
-        status: 'playing' as const,
-      };
-      if (!run.gameshowSessionByNode?.[node.id]) {
+      const existing = run.gameshowSessionByNode?.[node.id];
+      const randomTheme = pickRandomGameshowTheme(nodeSeed);
+      const saved =
+        existing && existing.status !== 'choosing_mode'
+          ? {
+              ...existing,
+              selectedTheme: existing.selectedTheme ?? randomTheme,
+            }
+          : {
+              selectedTheme: existing?.selectedTheme ?? randomTheme,
+              currentRound: 0,
+              wins: 0,
+              status: 'playing' as GameshowSessionStatus,
+            };
+      if (!existing || existing.status === 'choosing_mode' || !existing.selectedTheme) {
         run.gameshowSessionByNode = { ...(run.gameshowSessionByNode ?? {}), [node.id]: saved };
         store.saveRun(run);
       }
-      const gameshowSession: GameshowSessionView = {
-        currentRound: saved.currentRound,
-        wins: saved.wins,
-        status: saved.status,
-        currentPrizeZh: saved.wins > 0 ? tierSummaries[Math.min(2, saved.wins - 1)] : '₽150 参与安慰奖',
-        nextPrizeZh: saved.wins < 3 ? tierSummaries[saved.wins] : undefined,
-        lastResult: saved.lastResult,
-      };
+      const gameshowSession = buildGameshowSessionView(run, nodeSeed, saved);
+      const gameshowRounds = gameshowSession.currentRoundData ? [gameshowSession.currentRoundData] : [];
       const resp: EnterNodeResponse = {
         node,
         roomType: node.roomType,
         gameshowRounds,
         gameshowSession,
-        eventTitle: gameshowRounds[Math.min(saved.currentRound, gameshowRounds.length - 1)]?.title ?? '趣味问答',
-        eventDesc: gameshowRounds[Math.min(saved.currentRound, gameshowRounds.length - 1)]?.desc ?? '',
+        eventTitle: gameshowSession.currentRoundData?.title ?? '猜谜挑战',
+        eventDesc: gameshowSession.currentRoundData?.desc ?? '',
       };
       return resp;
     }
@@ -6285,8 +6265,84 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string; targetTyp
   }
 );
 
-// Server-authoritative Gameshow Answer verification (prevents DevTools peeking & F5 infinite retry)
-protectedPost<{ Params: { profileId: string }; Body: { nodeId: string; optionId: string } }>(
+const GAMESHOW_THEMES_LIST: readonly GameshowTheme[] = ['silhouette', 'cry', 'stat', 'ability'];
+const NON_AUDIO_GAMESHOW_THEMES: readonly GameshowTheme[] = ['silhouette', 'stat', 'ability'];
+const STAT_GAMESHOW_MODES = new Set(['bst', 'spe', 'atk', 'spa', 'def', 'hp']);
+
+function pickRandomGameshowTheme(nodeSeed: string): GameshowTheme {
+  return GAMESHOW_THEMES_LIST[hashSeed(`${nodeSeed}-gs-theme`) % GAMESHOW_THEMES_LIST.length];
+}
+
+function buildGameshowSessionView(
+  run: RunState,
+  nodeSeed: string,
+  saved: NonNullable<RunState['gameshowSessionByNode']>[string]
+): GameshowSessionView {
+  const theme = saved.selectedTheme ?? pickRandomGameshowTheme(nodeSeed);
+  let currentRoundData: GameshowRoundData | undefined;
+  if (saved.status === 'playing') {
+    const suite = generateGameshowQuizSuite(nodeSeed, run.pokedexVariant, 3, theme);
+    const idx = Math.max(0, Math.min(2, saved.currentRound));
+    const q = suite[idx];
+    if (q) {
+      const isStat = STAT_GAMESHOW_MODES.has(q.mode);
+      currentRoundData = {
+        roundIndex: idx,
+        mode: q.mode,
+        promptSpeciesId: q.promptSpeciesId,
+        promptDexNum: q.promptDexNum,
+        promptAbilityNameZh: q.promptAbilityNameZh,
+        // Keep prizes hidden before answering!
+        rewardMoney: 0,
+        prizeSummaryZh: '',
+        bonusHeldItem: idx === 2,
+        title: q.title,
+        desc: q.desc,
+        // Never send answer keys, and strip speciesId/dexNum/types from hidden-answer modes
+        options: q.options.map((o) =>
+          isStat
+            ? { id: o.id, label: o.label, speciesId: o.speciesId, dexNum: o.dexNum }
+            : { id: o.id, label: o.label }
+        ),
+      };
+    }
+  }
+
+  // Reveal actual rolled prize ONLY after winning a round (never spoil un-won tiers!)
+  let currentPrizeZh = '';
+  let nextPrizeZh: string | undefined;
+  if (saved.status === 'won_round' || saved.status === 'won_all') {
+    const tier = Math.max(1, Math.min(3, saved.wins)) as 1 | 2 | 3;
+    currentPrizeZh = rollGameshowPrizeTier(run, nodeSeed, tier).summaryZh;
+    if (saved.status === 'won_round' && saved.wins < 3) {
+      nextPrizeZh = saved.wins === 1 ? '2胜随机奖励' : '3胜大满贯奖励';
+    }
+  } else if (saved.status === 'lost') {
+    currentPrizeZh = '₽150 安慰奖';
+  }
+
+  return {
+    selectedTheme: theme,
+    ...(saved.swappedAudioOnce ? { swappedAudioOnce: true } : {}),
+    currentRound: saved.currentRound,
+    wins: saved.wins,
+    status: saved.status,
+    currentPrizeZh,
+    ...(nextPrizeZh ? { nextPrizeZh } : {}),
+    ...(currentRoundData ? { currentRoundData } : {}),
+    lastResult: saved.lastResult,
+  };
+}
+
+// Server-authoritative Gameshow state machine: random theme -> answer -> advance (prevents peeking & F5 rollback)
+protectedPost<{
+  Params: { profileId: string };
+  Body: {
+    nodeId: string;
+    action?: 'answer' | 'advance' | 'swap_audio_theme';
+    optionId?: string;
+  };
+}>(
   '/api/runs/:profileId/gameshow-answer',
   (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
@@ -6294,38 +6350,82 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string; optionId:
       return reply.code(404).send({ error: 'No active run' });
     }
     if (isVictoryLapLocked(run)) {
-      return reply.code(400).send({ error: '冠军连战期间禁止操作趣味问答' });
+      return reply.code(400).send({ error: '冠军连战期间禁止操作问答' });
     }
-    const { nodeId, optionId } = req.body ?? {};
+    const { nodeId, action, optionId } = req.body ?? {};
     const node = run.nodes.find((n) => n.id === nodeId && n.roomType === 'GAMESHOW');
     if (
       !node ||
       run.completedNodeIds.includes(node.id) ||
       run.activeNodeId !== node.id
     ) {
-      return reply.code(400).send({ error: '请先进入当前趣味问答节点再作答' });
+      return reply.code(400).send({ error: '请先进入当前问答节点再操作' });
     }
 
     const nodeSeed = getStaticNodeSeed(run, node);
-    const gsScale = 1 + run.stage * 0.15;
-    const tier1Money = Math.round(800 * gsScale);
-    const tier2Money = Math.round(1500 * gsScale);
-    const tier3Money = Math.round(2400 * gsScale);
-    const tier2Evo = EVO_ITEMS_CATALOG[hashSeed(`${nodeSeed}-gs-evo`) % EVO_ITEMS_CATALOG.length];
-    const tier3Held = pickStageHeldItem(Math.min(13, run.stage + 2), `${nodeSeed}-gs-held`);
-    const tierSummaries = [
-      `₽${tier1Money} + 超级球×3 + 好伤药×2`,
-      `₽${tier2Money} + 高级球×3 + 全复药×2 + ${tier2Evo?.nameZh ?? '进化石'}×1`,
-      `₽${tier3Money} + ${tier3Held?.nameZh ?? '战术携带物'}×1 + 神奇糖果×1`,
-    ];
-
-    const session = run.gameshowSessionByNode?.[nodeId] ?? {
+    const existing = run.gameshowSessionByNode?.[nodeId];
+    const session = existing ?? {
+      selectedTheme: pickRandomGameshowTheme(nodeSeed),
       currentRound: 0,
       wins: 0,
-      status: 'playing' as const,
+      status: 'playing' as GameshowSessionStatus,
     };
+    const resolvedAction: 'answer' | 'advance' | 'swap_audio_theme' = action ?? 'answer';
+
+    if (resolvedAction === 'swap_audio_theme') {
+      if (session.swappedAudioOnce && session.status === 'playing' && session.currentRound === 0 && !session.lastResult) {
+        return { ok: true, run, session: buildGameshowSessionView(run, nodeSeed, session) };
+      }
+      if (
+        session.status !== 'playing' ||
+        session.selectedTheme !== 'cry' ||
+        session.currentRound !== 0 ||
+        session.wins !== 0 ||
+        session.lastResult ||
+        session.swappedAudioOnce
+      ) {
+        return reply.code(400).send({ error: '当前状态无法更换题型' });
+      }
+      const nextTheme =
+        NON_AUDIO_GAMESHOW_THEMES[hashSeed(`${nodeSeed}-gs-noaudio`) % NON_AUDIO_GAMESHOW_THEMES.length];
+      const nextSession = {
+        selectedTheme: nextTheme,
+        swappedAudioOnce: true,
+        currentRound: 0,
+        wins: 0,
+        status: 'playing' as const,
+      };
+      run.gameshowSessionByNode = { ...(run.gameshowSessionByNode ?? {}), [nodeId]: nextSession };
+      store.saveRun(run);
+      return { ok: true, run, session: buildGameshowSessionView(run, nodeSeed, nextSession) };
+    }
+
+    if (resolvedAction === 'advance') {
+      if (
+        session.status === 'playing' &&
+        session.wins > 0 &&
+        session.currentRound === Math.min(2, session.wins) &&
+        !session.lastResult
+      ) {
+        return { ok: true, run, session: buildGameshowSessionView(run, nodeSeed, session) };
+      }
+      if (session.status !== 'won_round' || session.wins >= 3) {
+        return reply.code(400).send({ error: '当前状态无法继续加码' });
+      }
+      const nextSession = {
+        selectedTheme: session.selectedTheme ?? pickRandomGameshowTheme(nodeSeed),
+        ...(session.swappedAudioOnce ? { swappedAudioOnce: true } : {}),
+        currentRound: Math.min(2, session.wins),
+        wins: session.wins,
+        status: 'playing' as const,
+      };
+      run.gameshowSessionByNode = { ...(run.gameshowSessionByNode ?? {}), [nodeId]: nextSession };
+      store.saveRun(run);
+      return { ok: true, run, session: buildGameshowSessionView(run, nodeSeed, nextSession) };
+    }
+
     if (session.status === 'lost' || session.status === 'won_all' || session.status === 'claimed') {
-      return reply.code(400).send({ error: '本场问答已结束，请领取奖励离开' });
+      return reply.code(400).send({ error: '本场问答已结束，请领奖离开' });
     }
 
     // Idempotent duplicate-click / retry protection: re-sending previous round's picked option returns cached result
@@ -6335,19 +6435,16 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string; optionId:
       typeof optionId === 'string' &&
       optionId === session.lastResult.pickedId
     ) {
-      const cachedView: GameshowSessionView = {
-        currentRound: session.currentRound,
-        wins: session.wins,
-        status: session.status,
-        currentPrizeZh: session.wins > 0 ? tierSummaries[Math.min(2, session.wins - 1)] : '₽150 参与安慰奖',
-        nextPrizeZh: session.wins < 3 ? tierSummaries[session.wins] : undefined,
-        lastResult: session.lastResult,
-      };
+      const cachedView = buildGameshowSessionView(run, nodeSeed, session);
       return { ok: true, run, session: cachedView, feedback: session.lastResult };
     }
+    if (session.status !== 'playing') {
+      return reply.code(400).send({ error: '请先选择收奖或继续加码' });
+    }
 
-    const suite = generateGameshowQuizSuite(nodeSeed, run.pokedexVariant, 3);
-    const activeRoundIdx = session.status === 'won_round' ? Math.min(2, session.wins) : session.currentRound;
+    const activeTheme = session.selectedTheme ?? pickRandomGameshowTheme(nodeSeed);
+    const suite = generateGameshowQuizSuite(nodeSeed, run.pokedexVariant, 3, activeTheme);
+    const activeRoundIdx = session.currentRound;
     const q = suite[activeRoundIdx];
     if (!q) return reply.code(400).send({ error: '无效的题目轮次' });
     if (typeof optionId !== 'string' || !q.options.some((o) => o.id === optionId)) {
@@ -6367,12 +6464,14 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string; optionId:
     };
 
     const nextWins = correct ? session.wins + 1 : 0;
-    const nextStatus: 'playing' | 'won_round' | 'won_all' | 'lost' = !correct
+    const nextStatus: 'won_round' | 'won_all' | 'lost' = !correct
       ? 'lost'
       : nextWins >= 3
         ? 'won_all'
         : 'won_round';
     const nextSession = {
+      selectedTheme: activeTheme,
+      ...(session.swappedAudioOnce ? { swappedAudioOnce: true } : {}),
       currentRound: correct ? Math.min(2, activeRoundIdx + 1) : activeRoundIdx,
       wins: nextWins,
       status: nextStatus,
@@ -6381,14 +6480,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string; optionId:
     run.gameshowSessionByNode = { ...(run.gameshowSessionByNode ?? {}), [nodeId]: nextSession };
     store.saveRun(run);
 
-    const sessionView: GameshowSessionView = {
-      currentRound: nextSession.currentRound,
-      wins: nextSession.wins,
-      status: nextSession.status,
-      currentPrizeZh: nextWins > 0 ? tierSummaries[Math.min(2, nextWins - 1)] : '₽150 参与安慰奖',
-      nextPrizeZh: nextStatus === 'won_round' && nextWins < 3 ? tierSummaries[nextWins] : undefined,
-      lastResult: feedback,
-    };
+    const sessionView = buildGameshowSessionView(run, nodeSeed, nextSession);
     return { ok: true, run, session: sessionView, feedback };
   }
 );
@@ -7703,41 +7795,26 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
 
     // Track authoritative room achievements & settlement summary text
     let battleSimSummaryZh: string | undefined;
+    let gameshowSummaryZh: string | undefined;
     let gameshowWonAll = false;
     let contestActuallyWon = false;
 
-    // 1. Server-authoritative GAMESHOW prize payout
+    // 1. Server-authoritative GAMESHOW dynamic tiered prize payout
     if (isGameshow) {
       const gsNodeSeed = getStaticNodeSeed(run, node);
       const gsSession = run.gameshowSessionByNode?.[node.id];
       const gsWins = gsSession && gsSession.status !== 'lost' && gsSession.status !== 'claimed' ? gsSession.wins : 0;
-      const gsScale = 1 + run.stage * 0.15;
       if (gsSession && gsSession.status !== 'claimed') {
-        if (gsWins >= 3) {
-          gameshowWonAll = true;
-          run.money += Math.round(2400 * gsScale);
-          const tier3Held = pickStageHeldItem(Math.min(13, run.stage + 2), `${gsNodeSeed}-gs-held`);
-          if (tier3Held) {
-            run.bag.heldItems = run.bag.heldItems ?? {};
-            run.bag.heldItems[tier3Held.id] = (run.bag.heldItems[tier3Held.id] ?? 0) + 1;
-          }
-          run.bag.heals['rare-candy'] = (run.bag.heals['rare-candy'] ?? 0) + 1;
-        } else if (gsWins === 2) {
-          run.money += Math.round(1500 * gsScale);
-          run.bag.balls['ultra-ball'] = (run.bag.balls['ultra-ball'] ?? 0) + 3;
-          run.bag.heals['full-restore'] = (run.bag.heals['full-restore'] ?? 0) + 2;
-          const tier2Evo = EVO_ITEMS_CATALOG[hashSeed(`${gsNodeSeed}-gs-evo`) % EVO_ITEMS_CATALOG.length];
-          if (tier2Evo) {
-            run.bag.evoItems = run.bag.evoItems ?? {};
-            run.bag.evoItems[tier2Evo.id] = (run.bag.evoItems[tier2Evo.id] ?? 0) + 1;
-          }
-        } else if (gsWins === 1) {
-          run.money += Math.round(800 * gsScale);
-          run.bag.balls['great-ball'] = (run.bag.balls['great-ball'] ?? 0) + 3;
-          run.bag.heals['super-potion'] = (run.bag.heals['super-potion'] ?? 0) + 2;
+        if (gsWins >= 1) {
+          const tier = Math.min(3, gsWins) as 1 | 2 | 3;
+          if (tier === 3) gameshowWonAll = true;
+          const bundle = rollGameshowPrizeTier(run, gsNodeSeed, tier);
+          applyGameshowPrizeToRun(run, bundle);
+          gameshowSummaryZh = `${tier === 3 ? '大满贯领奖' : '问答领奖'}：${bundle.summaryZh}`;
         } else if (gsSession.lastResult) {
           // Only pay participation consolation if player actually answered at least 1 round
           run.money += 150;
+          gameshowSummaryZh = '安慰奖：+₽150';
         }
         gsSession.status = 'claimed';
       }
@@ -8232,6 +8309,7 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       newlyUnlocked: unlockedNotices,
       releasedMons,
       ...(battleSimSummaryZh ? { battleSimSummaryZh } : {}),
+      ...(gameshowSummaryZh ? { gameshowSummaryZh } : {}),
       ...(node.roomType === 'CATCHING_CONTEST' ? { contestWon: contestActuallyWon } : {}),
     };
   }

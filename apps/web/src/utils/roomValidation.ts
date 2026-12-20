@@ -1,7 +1,7 @@
 import { getSelectableNodeIds } from '@rogue/core';
 import {
   count, ids, record, textId, validContest, validMon, validParty,
-  type EnterNodeResponse, type GameshowSessionView, type HoneyTreeData, type NodeEventOption,
+  type EnterNodeResponse, type GameshowRoundData, type GameshowSessionView, type HoneyTreeData, type NodeEventOption,
   type RogueMonInstance, type RouteRandomanOffer, type RouteTrainerSpot, type RunState,
   type ShopItemDefinition, type SignScoutReport,
 } from '@rogue/shared';
@@ -36,12 +36,28 @@ export function validHoneyTree(t: HoneyTreeData) {
     (match == null || (count(match.exactDualCount) && count(match.unionCount)));
 }
 
+const QUIZ_MODES = ['bst', 'spe', 'atk', 'spa', 'def', 'hp', 'silhouette', 'cry', 'ability'];
+const QUIZ_THEMES = ['silhouette', 'cry', 'stat', 'ability'];
+
+function validQuizRound(r: GameshowRoundData, maxRounds = 3) {
+  return !!r && count(r.roundIndex) && r.roundIndex < maxRounds && textId(r.title) && typeof r.desc === 'string' &&
+    QUIZ_MODES.includes(r.mode) && count(r.rewardMoney) && typeof r.prizeSummaryZh === 'string' &&
+    optionalText(r.promptSpeciesId, r.promptAbilityNameZh, r.nextPrizeSummaryZh) && optionalNumber(r.promptDexNum) &&
+    Array.isArray(r.options) && r.options.length > 0 && r.options.every(o => o &&
+      [o.id, o.label].every(textId) && optionalText(o.speciesId) && optionalNumber(o.dexNum) &&
+      (o.types == null || ids(o.types)));
+}
+
 export function validQuizSession(s: GameshowSessionView, length: number) {
   if (!s || !count(s.currentRound) || s.currentRound >= length || !count(s.wins) || s.wins > length ||
-      !['playing', 'won_round', 'won_all', 'lost', 'claimed'].includes(s.status) ||
+      !['choosing_mode', 'playing', 'won_round', 'won_all', 'lost', 'claimed'].includes(s.status) ||
+      (s.selectedTheme != null && !QUIZ_THEMES.includes(s.selectedTheme)) ||
+      !optionalBool(s.swappedAudioOnce) ||
+      (s.tierPrizes != null && (!Array.isArray(s.tierPrizes) || !s.tierPrizes.every(textId))) ||
+      (s.currentRoundData != null && !validQuizRound(s.currentRoundData, length)) ||
       typeof s.currentPrizeZh !== 'string' || !optionalText(s.nextPrizeZh)) return false;
   const feedback = s.lastResult;
-  if (feedback == null) return s.status === 'playing' || s.status === 'claimed';
+  if (feedback == null) return s.status === 'choosing_mode' || s.status === 'playing' || s.status === 'claimed';
   return count(feedback.roundIndex) && feedback.roundIndex < length && typeof feedback.correct === 'boolean' &&
     [feedback.pickedId, feedback.correctId, feedback.correctLabel, feedback.correctSpeciesId].every(textId) &&
     Number.isFinite(feedback.correctDexNum) && Array.isArray(feedback.details) &&
@@ -142,13 +158,9 @@ export function validRoom(data: EnterNodeResponse, run: RunState) {
         exchange(data.reststopRandoman) && Array.isArray(data.shopItems) && data.shopItems.every(validShop);
     case 'GAMESHOW': {
       const rounds = data.gameshowRounds;
-      return fields('gameshowRounds', 'gameshowSession') && Array.isArray(rounds) && rounds.length > 0 &&
-        rounds.every((r, i) => r && r.roundIndex === i && textId(r.title) && typeof r.desc === 'string' &&
-          ['bst', 'spe', 'atk', 'spa', 'silhouette', 'cry'].includes(r.mode) && count(r.rewardMoney) &&
-          textId(r.prizeSummaryZh) && optionalText(r.promptSpeciesId, r.nextPrizeSummaryZh) && optionalNumber(r.promptDexNum) &&
-          Array.isArray(r.options) && r.options.length > 0 && r.options.every(o => o &&
-            [o.id, o.label, o.speciesId].every(textId) && Number.isFinite(o.dexNum) && ids(o.types))) &&
-        (data.gameshowSession == null || validQuizSession(data.gameshowSession, rounds.length));
+      return fields('gameshowRounds', 'gameshowSession') && Array.isArray(rounds) &&
+        rounds.every(r => validQuizRound(r, 3)) &&
+        (data.gameshowSession != null ? validQuizSession(data.gameshowSession, 3) : rounds.length > 0);
     }
     case 'LAB':
       return event('labOffers') && optionalBool(data.labHasFallen) && Array.isArray(data.labOffers) && data.labOffers.every(validMon);

@@ -164,11 +164,11 @@ function validFallen(list?: FallenMonRecord[]) {
 
 export function validResultDetails(data: {
   newlyUnlocked?: AchievementUnlockNotice[]; releasedMons?: FallenMonRecord[];
-  battleSimSummaryZh?: string; extraLifeTriggered?: boolean; profile: PlayerProfile;
+  battleSimSummaryZh?: string; gameshowSummaryZh?: string; extraLifeTriggered?: boolean; profile: PlayerProfile;
 }) {
   const notices = data.newlyUnlocked;
   const pool = data.profile?.safariWildPool;
-  return texts(data.battleSimSummaryZh) && flags(data.extraLifeTriggered) && validFallen(data.releasedMons) &&
+  return texts(data.battleSimSummaryZh, data.gameshowSummaryZh) && flags(data.extraLifeTriggered) && validFallen(data.releasedMons) &&
     (notices == null || (Array.isArray(notices) && notices.every(n => n && textId(n.questId) && textId(n.nameZh) &&
       typeof n.descriptionZh === 'string' && count(n.rewardMoney) && count(n.rewardSupplies)))) &&
     (pool == null || (Array.isArray(pool) && pool.every(m => m && textId(m.uid) && textId(m.speciesId) &&

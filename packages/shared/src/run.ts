@@ -261,9 +261,11 @@ export interface RunState {
   gameshowSessionByNode?: Record<
     string,
     {
+      selectedTheme?: GameshowTheme;
+      swappedAudioOnce?: boolean;
       currentRound: number;
       wins: number;
-      status: 'playing' | 'won_round' | 'won_all' | 'lost' | 'claimed';
+      status: GameshowSessionStatus;
       lastResult?: GameshowAnswerFeedback;
     }
   >; // Server-authoritative Gameshow session state (prevents F5 cheat & client prize tampering)
@@ -469,8 +471,7 @@ export interface CompleteNodeRequest {
   labTakeSupply?: boolean;
   labAdoptedMon?: RogueMonInstance | null;
   labReplaceMonUid?: string;
-  labFallenSpeciesId?: string;
-}
+  labFallenSpeciesId?: string;}
 
 export interface ShopItemDefinition {
   id: string;
@@ -721,7 +722,26 @@ export interface ShrineContractData {
   alreadyOwned?: boolean;
 }
 
-export type GameshowQuestionMode = 'bst' | 'spe' | 'atk' | 'spa' | 'silhouette' | 'cry';
+export type GameshowTheme = 'silhouette' | 'cry' | 'stat' | 'ability';
+
+export type GameshowQuestionMode =
+  | 'bst'
+  | 'spe'
+  | 'atk'
+  | 'spa'
+  | 'def'
+  | 'hp'
+  | 'silhouette'
+  | 'cry'
+  | 'ability';
+
+export type GameshowSessionStatus =
+  | 'choosing_mode'
+  | 'playing'
+  | 'won_round'
+  | 'won_all'
+  | 'lost'
+  | 'claimed';
 
 export interface GameshowAnswerDetail {
   id: string;
@@ -743,32 +763,39 @@ export interface GameshowAnswerFeedback {
   details: GameshowAnswerDetail[];
 }
 
+export interface GameshowRoundOption {
+  id: string;
+  label: string;
+  speciesId?: string;
+  dexNum?: number;
+  types?: string[];
+}
+
 export interface GameshowRoundData {
   roundIndex: number;
   mode: GameshowQuestionMode;
   promptSpeciesId?: string;
   promptDexNum?: number;
+  promptAbilityNameZh?: string;
   rewardMoney: number;
   prizeSummaryZh: string;
   nextPrizeSummaryZh?: string;
   bonusHeldItem?: boolean;
   title: string;
   desc: string;
-  options: Array<{
-    id: string;
-    label: string;
-    speciesId: string;
-    dexNum: number;
-    types: string[];
-  }>;
+  options: GameshowRoundOption[];
 }
 
 export interface GameshowSessionView {
+  selectedTheme?: GameshowTheme;
+  swappedAudioOnce?: boolean;
   currentRound: number;
   wins: number;
-  status: 'playing' | 'won_round' | 'won_all' | 'lost' | 'claimed';
+  status: GameshowSessionStatus;
   currentPrizeZh: string;
   nextPrizeZh?: string;
+  tierPrizes?: string[];
+  currentRoundData?: GameshowRoundData;
   lastResult?: GameshowAnswerFeedback;
 }
 
@@ -801,8 +828,7 @@ export interface RouteStepSyncRequest {
   claimedItemId?: string;
   clearedTrainerId?: string;
   claimedEventId?: string;
-  progress?: RouteNodeProgress;
-}
+  progress?: RouteNodeProgress;}
 
 export interface HideoutRaidData {
   teamNameZh: string;

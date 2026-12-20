@@ -263,6 +263,7 @@ function AdventureScreen({
   const [battleSimRentalOrder, setBattleSimRentalOrder] = useState<RogueMonInstance[]>([]);
   const [battleSimToast, setBattleSimToast] = useState<string | null>(null);
   const [cryPlayNotice, setCryPlayNotice] = useState<'muted' | 'error' | null>(null);
+  const [cryPlaying, setCryPlaying] = useState(false);
   const [pendingLabAdopt, setPendingLabAdopt] = useState<RogueMonInstance | null>(null);
   const [shrineDropOpen, setShrineDropOpen] = useState(false);
   const [gameshowSession, setGameshowSession] = useState<GameshowSessionView | null>(null);
@@ -301,7 +302,9 @@ function AdventureScreen({
 
   // Reset cry notice on node switch & default Battle Sim IV target to first living non-6V teammate
   useEffect(() => {
+    battleAudio.stopCry();
     setCryPlayNotice(null);
+    setCryPlaying(false);
     if (run && activeNodeData?.node.roomType === 'BATTLE_SIM') {
       const locked = run.battleSimStateByNode?.[activeNodeData.node.id];
       if (locked?.lockedWager) {
@@ -419,7 +422,6 @@ function AdventureScreen({
   }, [run?.id, activeNodeData?.node.id]);
   const [evoModalOpen, setEvoModalOpen] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
-  const [quizFeedback, setQuizFeedback] = useState<string | null>(null);
   const [shopToast, setShopToast] = useState<string | null>(null);
   const [confirmFullSwap, setConfirmFullSwap] = useState(false);
   const [runHydrating, setRunHydrating] = useState<boolean>(Boolean(profile));
@@ -1061,6 +1063,7 @@ function AdventureScreen({
         newlyUnlocked: AchievementUnlockNotice[];
         releasedMons?: FallenMonRecord[];
         battleSimSummaryZh?: string;
+        gameshowSummaryZh?: string;
       }>(checkpointFetch, `/api/runs/${profile.id}/complete-node`, signal, payload);
       if (signal.aborted) return false;
       const checkpoint = readRunCheckpoint(data, profile.id);
@@ -1081,6 +1084,7 @@ function AdventureScreen({
       setEncounterConfirmed(false);
       setLaunchError(null);
       if (data.battleSimSummaryZh) setBattleSimToast(data.battleSimSummaryZh);
+      if (data.gameshowSummaryZh) setBattleSimToast(data.gameshowSummaryZh);
       if (data.releasedMons?.length) setFallenNotice(data.releasedMons);
       if (payload.outcome === 'CAUGHT' && payload.caughtMon) {
         const mon = payload.caughtMon;
@@ -1397,16 +1401,6 @@ function AdventureScreen({
     if (opt.grantHeldItem) {
       nextBag.heldItems = nextBag.heldItems ?? {};
       nextBag.heldItems[opt.grantHeldItem] = (nextBag.heldItems[opt.grantHeldItem] ?? 0) + 1;
-    }
-
-    if (opt.isQuizCorrect !== undefined) {
-      const text = opt.isQuizCorrect
-        ? `🎉 回答正确！赢得 ₽${opt.moneyDelta ?? 0}${opt.grantHeldItem ? ` 与「${getHeldItemZh(opt.grantHeldItem)}」` : ''}！`
-        : `😅 回答有误，获得参与奖 ₽${opt.moneyDelta ?? 0}！`;
-      setQuizFeedback(text);
-      if (opt.isQuizCorrect) battleAudio.playCaptureSuccess();
-      await new Promise((r) => setTimeout(r, 1100));
-      setQuizFeedback(null);
     }
 
     await submitNodeCompletion({
@@ -2788,7 +2782,7 @@ function AdventureScreen({
   }
 
   // 3. Active Special Event View (Dark Deal / Shrine / Sign / Lab / Gameshow — Unified Dual-Theme)
-  if (run && (activeNodeData?.eventOptions || activeNodeData?.gameshowRounds)) {
+  if (run && (activeNodeData?.eventOptions || activeNodeData?.gameshowRounds || activeNodeData?.gameshowSession)) {
     const maxParty = getMaxPartySize(run.activeCurses);
     const partyFull = run.party.length >= maxParty;
     const scout = activeNodeData.signScout;
@@ -2797,40 +2791,56 @@ function AdventureScreen({
     const shrineContract = activeNodeData.shrineContract;
     const gameshowRounds = activeNodeData.gameshowRounds;
 
-    // 3a. GAMESHOW: Server-Authoritative 3-Round Multi-Mode Quiz (Silhouette / Cry / Stat Comparison)
-    if (gameshowRounds && gameshowRounds.length > 0) {
+    // 3a. GAMESHOW: Random Single-Theme 3-Round Quiz (Blind Prizes Until Answer, Server-Locked Advance)
+    if (
+      activeNodeData.node.roomType === 'GAMESHOW' &&
+      (activeNodeData.gameshowSession || (gameshowRounds && gameshowRounds.length > 0))
+    ) {
       const gsState: GameshowSessionView = gameshowSession ?? activeNodeData.gameshowSession ?? {
         currentRound: 0,
         wins: 0,
         status: 'playing',
-        currentPrizeZh: '₽150 参与安慰奖',
-        nextPrizeZh: gameshowRounds[0]?.prizeSummaryZh,
+        currentPrizeZh: '',
       };
-      const displayIdx =
-        gsState.status === 'playing'
-          ? Math.min(gsState.currentRound, gameshowRounds.length - 1)
-          : Math.min(gsState.lastResult?.roundIndex ?? gsState.currentRound, gameshowRounds.length - 1);
-      const currentRound = gameshowRounds[displayIdx];
-      const hasNextRound = gsState.status === 'won_round' && gsState.wins < gameshowRounds.length;
+      const currentRound = gsState.currentRoundData ?? gameshowRounds?.[0];
+      const hasNextRound = gsState.status === 'won_round' && gsState.wins < 3;
 
-      const handleGameshowAnswer = async (optionId: string) => {
+      const sendGameshowAction = async (body: {
+        action: 'answer' | 'advance' | 'swap_audio_theme';
+        optionId?: string;
+      }) => {
         const owner = checkpointOwner.current;
-        if (!profile || !owner || owner.signal.aborted || gameshowSubmitting || gsState.status !== 'playing') return;
+        if (!profile || !owner || owner.signal.aborted || gameshowSubmitting) return;
         setGameshowSubmitting(true);
         setLaunchError(null);
+        battleAudio.stopCry();
+        setCryPlaying(false);
         try {
+          const payload =
+            body.action === 'answer'
+              ? { nodeId: activeNodeData.node.id, optionId: body.optionId }
+              : { nodeId: activeNodeData.node.id, action: body.action };
           const data = await requestCheckpoint<{ run: RunState; session: GameshowSessionView }>(
-            checkpointFetch, `/api/runs/${profile.id}/gameshow-answer`, owner.signal,
-            { nodeId: activeNodeData.node.id, optionId },
+            checkpointFetch,
+            `/api/runs/${profile.id}/gameshow-answer`,
+            owner.signal,
+            payload,
           );
           if (owner.signal.aborted) return;
-          if (!validRun(data.run, profile.id, run.id) || data.run.activeNodeId !== activeNodeData.node.id ||
-              !validQuizSession(data.session, gameshowRounds.length)) throw new Error(progressUi.invalid);
+          if (
+            !validRun(data.run, profile.id, run.id) ||
+            data.run.activeNodeId !== activeNodeData.node.id ||
+            !validQuizSession(data.session, 3)
+          ) {
+            throw new Error(progressUi.invalid);
+          }
           actions.acceptCheckpoint(data);
           setRun(data.run);
           setGameshowSession(data.session);
           setCryPlayNotice(null);
-          if (data.session.lastResult?.correct) battleAudio.playCaptureSuccess();
+          if (body.action === 'answer' && data.session.lastResult?.correct) {
+            battleAudio.playCaptureSuccess();
+          }
         } catch (error) {
           if (!owner.signal.aborted) handleWriteFailure(error);
         } finally {
@@ -2839,6 +2849,8 @@ function AdventureScreen({
       };
 
       const finishGameshow = () => {
+        battleAudio.stopCry();
+        setCryPlaying(false);
         submitNodeCompletion({
           nodeId: activeNodeData.node.id,
           outcome: 'EVENT_DONE',
@@ -2848,79 +2860,153 @@ function AdventureScreen({
         });
       };
 
-      const isSilhouette = currentRound.mode === 'silhouette';
-      const isCry = currentRound.mode === 'cry';
-      const isPlaying = gsState.status === 'playing';
+      const isPlaying = gsState.status === 'playing' && Boolean(currentRound);
+      const isSilhouette = currentRound?.mode === 'silhouette';
+      const isCry = currentRound?.mode === 'cry';
+      const isAbility = currentRound?.mode === 'ability';
+      const isStat = Boolean(currentRound && !isSilhouette && !isCry && !isAbility);
+      const canSwapAudio =
+        isPlaying &&
+        isCry &&
+        currentRound?.roundIndex === 0 &&
+        gsState.wins === 0 &&
+        !gsState.swappedAudioOnce;
 
       return (
         <div key="view-gameshow" className="flex h-full flex-col justify-between gap-3 p-3 text-[var(--wf-ink)]">
           <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto">
-            <div className="wf-panel p-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="wf-keep-white rounded-full bg-[#c026d3] px-2.5 py-0.5 text-[10px] font-black text-white">
-                  {currentRound.title} · {displayIdx + 1}/{gameshowRounds.length}
-                </span>
-                <span className="font-pixel-num truncate text-[11px] font-black text-[#e0760c]">
-                  {currentRound.prizeSummaryZh}
-                </span>
-              </div>
-              <h2 className="mt-2 text-sm font-black text-[var(--wf-ink)]">{currentRound.desc}</h2>
+            {isPlaying && currentRound && (
+              <>
+                <div className="wf-panel p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="wf-keep-white rounded-full bg-[#c026d3] px-2.5 py-0.5 text-[11px] font-black text-white">
+                      {currentRound.title} {currentRound.roundIndex + 1}/3
+                    </span>
+                    {gsState.wins > 0 && (
+                      <span className="text-[11px] font-black text-[#0f766e] dark:text-[#5eead4]">
+                        {gsState.wins}连胜
+                      </span>
+                    )}
+                  </div>
 
-              {/* Visual / Audio Prompt Stage for Silhouette & Cry Modes */}
-              {isPlaying && (isSilhouette || isCry) && currentRound.promptSpeciesId && (
-                <div className="mt-3 flex flex-col items-center gap-2 border-t border-[var(--wf-border-card)] pt-3">
-                  {isSilhouette ? (
-                    <div className="relative flex h-28 w-28 items-center justify-center rounded-2xl border border-sky-300/60 bg-gradient-to-b from-[#e0f2fe] to-[#bae6fd] shadow-inner">
-                      <PokemonSprite
-                        speciesId={currentRound.promptSpeciesId}
-                        dexNum={currentRound.promptDexNum}
-                        variant="sky-gen9"
-                        className="h-24 w-24 object-contain brightness-0 contrast-200"
-                      />
+                  {/* Silhouette Prompt (zero text filler, anti-spoiler alt & drag lock) */}
+                  {isSilhouette && currentRound.promptSpeciesId && (
+                    <div className="mt-3 flex justify-center">
+                      <div className="relative flex h-32 w-32 select-none items-center justify-center rounded-2xl border border-sky-300/60 bg-gradient-to-b from-[#e0f2fe] to-[#bae6fd] shadow-inner">
+                        <PokemonSprite
+                          speciesId={currentRound.promptSpeciesId}
+                          dexNum={currentRound.promptDexNum}
+                          alt=""
+                          draggable={false}
+                          hideFallbackDex
+                          variant="sky-gen9"
+                          className="pointer-events-none h-24 w-24 select-none object-contain brightness-0 contrast-200"
+                        />
+                      </div>
                     </div>
-                  ) : (
-                    <div className="flex flex-col items-center gap-1.5">
+                  )}
+
+                  {/* Cry Prompt (zero text filler, louder volume, one-time silent swap) */}
+                  {isCry && currentRound.promptSpeciesId && (
+                    <div className="mt-3 flex flex-col items-center gap-2">
                       <button
                         type="button"
                         onClick={async () => {
                           if (!currentRound.promptSpeciesId) return;
                           setCryPlayNotice(null);
-                          const status = await battleAudio.playCry(currentRound.promptSpeciesId);
-                          if (status !== 'ok') setCryPlayNotice(status);
+                          setCryPlaying(true);
+                          const status = await battleAudio.playCry(currentRound.promptSpeciesId, () => {
+                            setCryPlaying(false);
+                          });
+                          if (status !== 'ok') {
+                            setCryPlaying(false);
+                            setCryPlayNotice(status);
+                          }
                         }}
-                        className="wf-btn wf-btn-cyan h-12 gap-2 px-5 text-xs"
+                        className="wf-btn wf-btn-cyan h-12 gap-2 px-6 text-xs"
                       >
-                        <Volume2 className="h-5 w-5" />
-                        <span>播放宝可梦叫声</span>
+                        <Volume2 className={`h-5 w-5 ${cryPlaying ? 'animate-pulse' : ''}`} />
+                        <span>{cryPlaying ? '播放中…' : '播放叫声'}</span>
                       </button>
                       {cryPlayNotice === 'muted' && (
                         <div className="flex items-center gap-2 rounded-lg bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-[#d97706]">
-                          <span>当前处于静音状态</span>
+                          <span>已静音</span>
                           <button
                             type="button"
                             onClick={async () => {
                               battleAudio.muted = false;
                               if (currentRound.promptSpeciesId) {
-                                const status = await battleAudio.playCry(currentRound.promptSpeciesId);
+                                setCryPlaying(true);
+                                const status = await battleAudio.playCry(currentRound.promptSpeciesId, () => {
+                                  setCryPlaying(false);
+                                });
+                                if (status !== 'ok') setCryPlaying(false);
                                 setCryPlayNotice(status === 'ok' ? null : status);
                               }
                             }}
-                            className="underline font-black"
+                            className="font-black underline"
                           >
-                            取消静音并播放
+                            开启并播放
                           </button>
                         </div>
                       )}
                       {cryPlayNotice === 'error' && (
                         <div className="rounded-lg bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-[#be123c]">
-                          叫声音频加载失败，请检查音量或稍后重试
+                          音频加载失败，请重试
                         </div>
+                      )}
+                      {canSwapAudio && (
+                        <button
+                          type="button"
+                          disabled={gameshowSubmitting}
+                          onClick={() => void sendGameshowAction({ action: 'swap_audio_theme' })}
+                          className="text-[11px] font-bold text-[var(--wf-ink-muted)] underline underline-offset-2 transition active:opacity-70 disabled:opacity-50"
+                        >
+                          不便听声 · 换题
+                        </button>
                       )}
                     </div>
                   )}
+
+                  {/* Stat / Ability Compact Prompt */}
+                  {(isStat || isAbility) && currentRound.desc && (
+                    <div className="mt-3 flex justify-center">
+                      <span className="rounded-xl bg-[var(--wf-bg-card)] px-4 py-2 text-base font-black text-[var(--wf-ink)] ring-1 ring-[var(--wf-border-card)]">
+                        {currentRound.desc}
+                      </span>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+
+                <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
+                  {currentRound.options.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={gameshowSubmitting}
+                      onClick={() => void sendGameshowAction({ action: 'answer', optionId: opt.id })}
+                      className="flex min-h-12 w-full items-center justify-between gap-2 py-2.5 text-left transition active:opacity-80 disabled:opacity-50"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        {isStat && opt.speciesId && (
+                          <PokemonSprite
+                            speciesId={opt.speciesId}
+                            dexNum={opt.dexNum}
+                            alt={opt.label}
+                            variant="gen5"
+                            className="h-9 w-9 shrink-0"
+                          />
+                        )}
+                        <span className="truncate text-sm font-black text-[var(--wf-ink)]">
+                          {opt.label}
+                        </span>
+                      </div>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-[var(--wf-ink-muted)]" />
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
 
             {launchError && (
               <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
@@ -2928,79 +3014,36 @@ function AdventureScreen({
               </NoticeBar>
             )}
 
-            {isPlaying && (
-              <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
-                {currentRound.options.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    disabled={gameshowSubmitting}
-                    onClick={() => void handleGameshowAnswer(opt.id)}
-                    className="flex w-full items-center justify-between gap-2 py-2.5 text-left transition active:opacity-80 disabled:opacity-50"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      {!isSilhouette && !isCry && (
-                        <PokemonSprite
-                          speciesId={opt.speciesId}
-                          dexNum={opt.dexNum}
-                          alt={opt.label}
-                          variant="gen5"
-                          className="h-10 w-10 shrink-0"
-                        />
-                      )}
-                      <div className="min-w-0">
-                        <span className="block truncate text-sm font-black text-[var(--wf-ink)]">
-                          {opt.label}
-                        </span>
-                        <div className="mt-0.5 flex gap-1">
-                          {opt.types.map((t) => (
-                            <TypeBadge key={t} type={t} size="xs" />
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-[var(--wf-ink-muted)]" />
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {/* Answer Breakdown + Explicit Prize Upgrade Preview */}
+            {/* Answer Reveal + Won Prize (next tier stays blind!) */}
             {!isPlaying && gsState.lastResult && (
               <div className="wf-panel flex flex-col gap-2.5 p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <PokemonSprite
-                      speciesId={gsState.lastResult.correctSpeciesId}
-                      dexNum={gsState.lastResult.correctDexNum}
-                      variant="sky-gen9"
-                      className="h-12 w-12 shrink-0 object-contain"
-                    />
-                    <div>
-                      <div
-                        className={`text-sm font-black ${
-                          gsState.lastResult.correct ? 'text-[#14998c]' : 'text-[#e11d48]'
-                        }`}
-                      >
-                        {gsState.status === 'won_all'
-                          ? '全胜大满贯！'
-                          : gsState.lastResult.correct
-                            ? '回答正确！'
-                            : '回答有误'}
-                      </div>
-                      <div className="text-xs font-bold text-[var(--wf-ink)]">
-                        正确答案：{gsState.lastResult.correctLabel}
-                      </div>
+                <div className="flex items-center gap-2.5">
+                  <PokemonSprite
+                    speciesId={gsState.lastResult.correctSpeciesId}
+                    dexNum={gsState.lastResult.correctDexNum}
+                    alt={gsState.lastResult.correctLabel}
+                    variant="sky-gen9"
+                    className="h-12 w-12 shrink-0 object-contain"
+                  />
+                  <div className="min-w-0">
+                    <span
+                      className={`inline-flex rounded px-1.5 py-0.5 text-[10px] font-black text-white ${
+                        gsState.lastResult.correct ? 'bg-[#14998c]' : 'bg-[#e11d48]'
+                      }`}
+                    >
+                      {gsState.status === 'won_all' ? '全胜' : gsState.lastResult.correct ? '答对' : '答错'}
+                    </span>
+                    <div className="mt-0.5 truncate text-base font-black text-[var(--wf-ink)]">
+                      {gsState.lastResult.correctLabel}
                     </div>
                   </div>
                 </div>
 
-                {/* All Options Revealed */}
                 <div className="divide-y divide-[var(--wf-border-card)] border-y border-[var(--wf-border-card)] py-1 text-xs">
                   {gsState.lastResult.details.map((d) => (
-                    <div key={d.id} className="flex items-center justify-between gap-2 py-1">
+                    <div key={d.id} className="flex items-center justify-between gap-2 py-1.5">
                       <span
-                        className={`flex items-center gap-1.5 font-black ${
+                        className={`flex min-w-0 items-center gap-1.5 font-black ${
                           d.isCorrect
                             ? 'text-[#14998c]'
                             : d.id === gsState.lastResult?.pickedId
@@ -3008,22 +3051,36 @@ function AdventureScreen({
                               : 'text-[var(--wf-ink-muted)]'
                         }`}
                       >
-                        <PokemonSprite speciesId={d.speciesId} dexNum={d.dexNum} variant="gen5" className="h-6 w-6" />
-                        <span>{d.label}</span>
+                        <PokemonSprite
+                          speciesId={d.speciesId}
+                          dexNum={d.dexNum}
+                          alt={d.label}
+                          variant="gen5"
+                          className="h-6 w-6 shrink-0"
+                        />
+                        <span className="truncate">{d.label}</span>
                       </span>
-                      <span className="font-pixel-num font-bold text-[var(--wf-ink)]">{d.statText}</span>
+                      <span className="font-pixel-num shrink-0 font-bold text-[var(--wf-ink)]">
+                        {d.statText}
+                      </span>
                     </div>
                   ))}
                 </div>
 
-                {/* Current Prize vs Next Round Preview */}
-                <div className="flex flex-col gap-1 text-xs">
-                  <div className="font-black text-[#e0760c]">
-                    当前奖品：{gsState.currentPrizeZh}
-                  </div>
+                <div className="space-y-1 text-xs">
+                  {gsState.currentPrizeZh && (
+                    <div className="flex items-center gap-1.5 font-black text-[#e0760c]">
+                      <span className="shrink-0 rounded bg-[#f59e0b]/15 px-1.5 py-0.5 text-[10px]">已得</span>
+                      <span className="font-pixel-num">{gsState.currentPrizeZh}</span>
+                    </div>
+                  )}
                   {hasNextRound && gsState.nextPrizeZh && (
-                    <div className="font-bold text-[var(--wf-ink-muted)]">
-                      下轮升级：{gsState.nextPrizeZh}（答错回落 ₽150）
+                    <div className="flex flex-wrap items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
+                      <span className="shrink-0 rounded bg-[var(--wf-bg-card)] px-1.5 py-0.5 text-[10px]">
+                        下轮
+                      </span>
+                      <span>{gsState.nextPrizeZh}</span>
+                      <span className="text-[10px] text-[#e11d48]">答错 ₽150</span>
                     </div>
                   )}
                 </div>
@@ -3035,24 +3092,20 @@ function AdventureScreen({
             <div className={`grid shrink-0 gap-2 ${hasNextRound ? 'grid-cols-2' : 'grid-cols-1'}`}>
               <button
                 type="button"
-                disabled={busyNodeAction}
+                disabled={busyNodeAction || gameshowSubmitting}
                 onClick={finishGameshow}
                 className="wf-btn wf-btn-emerald h-11 text-xs"
               >
-                {busyNodeAction ? '领取中…' : hasNextRound ? '见好就收' : '领取大满贯 →'}
+                {busyNodeAction ? '领取中…' : hasNextRound ? '收奖' : '领奖'}
               </button>
               {hasNextRound && (
                 <button
                   type="button"
-                  disabled={busyNodeAction}
-                  onClick={() => {
-                    setGameshowSession((prev) =>
-                      prev ? { ...prev, status: 'playing', currentRound: Math.min(2, prev.wins) } : prev
-                    );
-                  }}
+                  disabled={busyNodeAction || gameshowSubmitting}
+                  onClick={() => void sendGameshowAction({ action: 'advance' })}
                   className="wf-btn wf-btn-gold h-11 text-xs"
                 >
-                  继续加码 →
+                  {gameshowSubmitting ? '出题中…' : '加码'}
                 </button>
               )}
             </div>
@@ -3065,7 +3118,7 @@ function AdventureScreen({
               onClick={finishGameshow}
               className="wf-btn wf-btn-slate h-11 w-full shrink-0 text-xs"
             >
-              {busyNodeAction ? '结算中…' : '领取 ₽150 安慰奖离开'}
+              {busyNodeAction ? '结算中…' : '领 ₽150 离开'}
             </button>
           )}
         </div>
@@ -3120,12 +3173,6 @@ function AdventureScreen({
             <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
               {launchError}
             </NoticeBar>
-          )}
-
-          {quizFeedback && (
-            <div className="wf-panel !border-[#ff9421] px-3 py-2 text-xs font-black text-[#e0760c]">
-              {quizFeedback}
-            </div>
           )}
 
           {/* DARK_DEAL: Icon-First Charm ↔ Curse Comparison Panel */}
@@ -3420,7 +3467,7 @@ function AdventureScreen({
             <button
               key={opt.id}
               type="button"
-              disabled={Boolean(quizFeedback) || busyNodeAction}
+              disabled={busyNodeAction}
               onClick={() => handleEventOption(opt)}
               className="wf-btn wf-btn-slate h-11 w-full justify-between px-3.5 text-xs"
             >

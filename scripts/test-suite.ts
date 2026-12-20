@@ -90,6 +90,7 @@ import {
 import {
   ACHIEVEMENTS_CATALOG,
   advanceLevelOffsetAfterBattle,
+  applyGameshowPrizeToRun,
   buildHubMartCatalog,
   CARD_FRAMES_CATALOG,
   CHARACTER_CARDS,
@@ -124,6 +125,7 @@ import {
   RARE_FORM_HELD_ITEMS_CATALOG,
   resolveGenerationByVariantKey,
   rollDarkDealOffering,
+  rollGameshowPrizeTier,
   rollRandomInRunCurse,
   rollRunTrPool,
   SAFARI_REFRESH_COST,
@@ -7596,5 +7598,88 @@ describe('Trainer RANK comprehensive mastery calculation', () => {
     assert.equal(maxed.isMaxRank, true);
     assert.equal(maxed.progressPct, 100);
     assert.equal(maxed.tier.id, 'legend');
+  });
+});
+
+describe('Gameshow Single-Theme Redesign (silhouette / cry / stat / ability)', () => {
+  test('generates 3 escalating deduplicated rounds with anonymous opt_N IDs and zero answer leaks', () => {
+    const themes = ['silhouette', 'cry', 'stat', 'ability'] as const;
+    for (const theme of themes) {
+      const suite = generateGameshowQuizSuite(`GS-THEME-${theme}-1`, 'POKEDEX_VARIANT_ROGUE_MODERN', 3, theme);
+      assert.equal(suite.length, 3);
+      assert.equal(suite[0].options.length, 3, `${theme} round 0 should have 3 options`);
+      assert.equal(suite[1].options.length, 4, `${theme} round 1 should have 4 options`);
+      assert.equal(suite[2].options.length, 4, `${theme} round 2 should have 4 options`);
+
+      const seenSpecies = new Set<string>();
+      for (const r of suite) {
+        assert.ok(/^opt_\d+$/.test(r.correctOptionId), `correctOptionId must be anonymous opt_N, got ${r.correctOptionId}`);
+        for (const opt of r.options) {
+          assert.ok(/^opt_\d+$/.test(opt.id), `option id must be anonymous opt_N, got ${opt.id}`);
+          assert.ok(!opt.id.includes(opt.speciesId), `option id must not leak speciesId ${opt.speciesId}`);
+          assert.equal(seenSpecies.has(opt.speciesId), false, `${theme} duplicate species ${opt.speciesId}`);
+          seenSpecies.add(opt.speciesId);
+        }
+        assert.equal(r.details.filter((d) => d.isCorrect).length, 1);
+        if (theme === 'silhouette' || theme === 'cry') {
+          assert.equal(r.desc, '', `${theme} round must have empty filler-free desc`);
+          assert.ok(r.promptSpeciesId, `${theme} round must have promptSpeciesId`);
+        }
+        if (theme === 'ability') {
+          assert.ok(r.promptAbilityNameZh && r.desc.startsWith('特性 · '), `ability round must have concise prompt`);
+          const matchingCount = r.details.filter((d) =>
+            d.statText.split(' / ').includes(r.promptAbilityNameZh!)
+          ).length;
+          assert.equal(matchingCount, 1, `ability round must have exactly 1 owner of ${r.promptAbilityNameZh}`);
+        }
+      }
+
+      if (theme === 'stat') {
+        const distinctModes = new Set(suite.map((r) => r.mode));
+        assert.equal(distinctModes.size, 3, 'stat theme must pick 3 distinct stat dimensions');
+      }
+    }
+  });
+
+  test('rolls varied tiered Gameshow prize bundles deterministically and applies grants cleanly (including healing items in flask mode)', () => {
+    const sampleRun: any = {
+      stage: 3,
+      money: 1000,
+      healingFlaskEnabled: true,
+      bag: { balls: {}, heals: {}, heldItems: {}, evoItems: {}, tms: {}, trs: {} },
+    };
+
+    const t1Pools = new Set<string>();
+    const t2Pools = new Set<string>();
+    const t3Pools = new Set<string>();
+    for (let i = 0; i < 40; i++) {
+      const b1 = rollGameshowPrizeTier(sampleRun, `GS-PRIZE-${i}`, 1);
+      const b2 = rollGameshowPrizeTier(sampleRun, `GS-PRIZE-${i}`, 2);
+      const b3 = rollGameshowPrizeTier(sampleRun, `GS-PRIZE-${i}`, 3);
+      assert.ok(b1.money < b2.money && b2.money < b3.money);
+      assert.ok(b1.grants.length > 0 && b2.grants.length > 0 && b3.grants.length > 0);
+      assert.ok(b1.summaryZh.startsWith(`₽${b1.money}`));
+      t1Pools.add(b1.poolKey);
+      t2Pools.add(b2.poolKey);
+      t3Pools.add(b3.poolKey);
+    }
+    assert.ok(t1Pools.size >= 4, `Expected all 4 tier-1 prize pools across 40 seeds, got ${t1Pools.size}`);
+    assert.ok(t1Pools.has('t1_heals'), 'Tier-1 healing bundle must remain available in flask mode');
+    assert.ok(t2Pools.size >= 5, `Expected all 5 tier-2 prize pools across 40 seeds, got ${t2Pools.size}`);
+    assert.ok(t3Pools.size >= 4, `Expected all 4 tier-3 prize pools across 40 seeds, got ${t3Pools.size}`);
+
+    // Applying a rolled tier-3 bundle mutates run.money and bag accurately
+    const targetBundle = rollGameshowPrizeTier(sampleRun, 'GS-PRIZE-APPLY-1', 3);
+    const moneyBefore = sampleRun.money;
+    applyGameshowPrizeToRun(sampleRun, targetBundle);
+    assert.equal(sampleRun.money, moneyBefore + targetBundle.money);
+    for (const g of targetBundle.grants) {
+      if (g.kind === 'ball') assert.ok((sampleRun.bag.balls[g.id] ?? 0) >= g.count);
+      if (g.kind === 'heal') assert.ok((sampleRun.bag.heals[g.id] ?? 0) >= g.count);
+      if (g.kind === 'held') assert.ok((sampleRun.bag.heldItems[g.id] ?? 0) >= g.count);
+      if (g.kind === 'evo') assert.ok((sampleRun.bag.evoItems[g.id] ?? 0) >= g.count);
+      if (g.kind === 'tm') assert.ok((sampleRun.bag.tms[g.moveId] ?? 0) >= 1);
+      if (g.kind === 'tr') assert.ok((sampleRun.bag.trs[g.moveId] ?? 0) >= g.count);
+    }
   });
 });
