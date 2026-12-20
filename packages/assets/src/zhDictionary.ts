@@ -155,6 +155,17 @@ const COMPACT_EXACT_SPECIES_ZH: Record<string, string> = {
   rotomfan: '旋转洛托姆',
   rotommow: '切割洛托姆',
   shayminsky: '天空谢米',
+  floetteeternal: '永恒花叶蒂',
+  magearnaoriginal: '玛机雅娜·500年前',
+  magearnaoriginalmega: '超级玛机雅娜·500年前',
+  absolmegaz: '超级阿勃梭鲁Z',
+  garchompmegaz: '超级烈咬陆鲨Z',
+  lucariomegaz: '超级路卡利欧Z',
+  meowsticmmega: '超级超能妙喵♂',
+  meowsticfmega: '超级超能妙喵♀',
+  tatsugiricurlymega: '超级米立龙·上弓',
+  tatsugiridroopymega: '超级米立龙·下垂',
+  tatsugiristretchymega: '超级米立龙·平挺',
 };
 
 export function getSpeciesZh(speciesIdOrName: string, fallback?: string): string {
@@ -167,6 +178,7 @@ export function getSpeciesZh(speciesIdOrName: string, fallback?: string): string
   const suffixLabels: Array<[string, string, 'prefix' | 'suffix']> = [
     ['megax', '超级', 'prefix'],
     ['megay', '超级', 'prefix'],
+    ['megaz', '超级', 'prefix'],
     ['mega', '超级', 'prefix'],
     ['primal', '原始', 'prefix'],
     ['gmax', '超极巨', 'prefix'],
@@ -230,6 +242,7 @@ export function getSpeciesZh(speciesIdOrName: string, fallback?: string): string
       if (baseZh && (!exactZh || exactZh === baseZh)) {
         if (suffix === 'megax') return `超级${baseZh}X`;
         if (suffix === 'megay') return `超级${baseZh}Y`;
+        if (suffix === 'megaz') return `超级${baseZh}Z`;
         return pos === 'prefix' ? `${label}${baseZh}` : `${baseZh}${label}`;
       }
     }
@@ -681,6 +694,13 @@ const CRY_BASE_FALLBACK_SUFFIXES = [
   'dusk',
   'megax',
   'megay',
+  'megaz',
+  'mmega',
+  'fmega',
+  'curlymega',
+  'droopymega',
+  'stretchymega',
+  'originalmega',
   'mega',
   'primal',
   'gmax',

@@ -258,7 +258,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-sm font-black text-[var(--wf-ink)]">冒险成就</span>
             <span className="font-pixel-num text-[11px] font-black text-[color:var(--skin-accent-strong)]">
-              {completedSet.size}/{totalCount} ({progressPct}%)
+              {completedSet.size}/{totalCount}
             </span>
           </div>
           {claimableCount > 0 ? (
@@ -269,7 +269,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
               className="wf-btn wf-btn-gold h-7 gap-1 !rounded-full px-2.5 text-[10.5px] font-black shadow-sm"
             >
               <Gift className="h-3 w-3" />
-              {claimingAll ? '领取中…' : `一键全领 (${claimableCount})`}
+              {claimingAll ? '领取中…' : `一键全领 ${claimableCount}`}
             </button>
           ) : (
             <span className="wf-pill font-pixel-num px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-strong)]">
@@ -299,7 +299,7 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
           <WfSearchInput
             value={query}
             onChange={setQuery}
-            placeholder="搜索成就名称、条件或称号..."
+            placeholder="搜索成就或称号..."
             className="flex-1"
           />
           <button
@@ -344,8 +344,8 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
               {query.trim()
                 ? `未找到匹配「${query.trim()}」的成就`
                 : onlyCompleted
-                  ? '该分类下暂无已达成的成就'
-                  : '该分类下暂无成就'}
+                  ? '暂无已达成成就'
+                  : '暂无成就'}
             </WfEmptyState>
             {(query.trim() || onlyCompleted || category !== 'ALL') && (
               <button
@@ -454,9 +454,11 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                     <span className="truncate">{quest.nameZh}</span>
                   </span>
                   <div className="flex shrink-0 items-center gap-1.5">
-                    <span className="rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[9px] font-black text-[var(--wf-ink-muted)]">
-                      {CATEGORY_LABEL_ZH[quest.category] ?? quest.category}
-                    </span>
+                    {category === 'ALL' && (
+                      <span className="rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[9px] font-black text-[var(--wf-ink-muted)]">
+                        {CATEGORY_LABEL_ZH[quest.category] ?? quest.category}
+                      </span>
+                    )}
                     <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[var(--wf-mint-dark)]">
                       已领取
                     </span>
@@ -484,9 +486,11 @@ export function AchievementsPage({ profile, onProfileUpdated }: AchievementsPage
                   <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-black ${rarityStyle.pillClass}`}>
                     {rarityStyle.labelZh}
                   </span>
-                  <span className="rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[9.5px] font-black text-[var(--wf-ink-muted)]">
-                    {CATEGORY_LABEL_ZH[quest.category] ?? quest.category}
-                  </span>
+                  {category === 'ALL' && (
+                    <span className="rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[9.5px] font-black text-[var(--wf-ink-muted)]">
+                      {CATEGORY_LABEL_ZH[quest.category] ?? quest.category}
+                    </span>
+                  )}
                 </div>
               </div>
 

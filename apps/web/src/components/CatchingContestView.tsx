@@ -160,10 +160,7 @@ export function CatchingContestView({
 
     return (
       <BattleArena
-        titleBadge={`捕捉大赛（限 ${contestData.contestBalls} 颗大赛球）· ${getSpeciesZh(
-          selectedCandidate.mon.speciesId,
-          selectedCandidate.mon.name
-        )}`}
+        titleBadge={`捕捉大赛 · 限 ${contestData.contestBalls} 球`}
         roomType="CATCHING_CONTEST"
         initialParty={run.party}
         enemyTeam={[selectedCandidate.mon]}
@@ -227,7 +224,7 @@ export function CatchingContestView({
             <div className="relative z-20 flex items-center justify-between gap-2 px-2.5 pt-2">
               <span className="inline-flex items-center gap-1 rounded-md border border-emerald-400/45 bg-slate-950/75 px-2 py-0.5 text-[10.5px] font-black text-emerald-200 shadow">
                 <Compass className="h-3 w-3" />
-                捕捉大赛 · 评委结算
+                捕捉大赛
               </span>
               <TypeBadge type={contestData.themeType} size="xs" />
             </div>
@@ -239,7 +236,7 @@ export function CatchingContestView({
                 }`}
               />
               <span className="rounded-full border border-white/25 bg-slate-950/85 px-3 py-0.5 text-xs font-black text-white shadow">
-                {scoreSummary.wonPrize ? '大赛冠军！' : '赛事结算'} · {scoreSummary.outcome === 'CAUGHT' ? scoreSummary.monName : '未成功收服'}
+                {scoreSummary.wonPrize ? '大赛冠军！' : '未达夺冠线'} · {scoreSummary.outcome === 'CAUGHT' ? scoreSummary.monName : '未收服'}
               </span>
             </div>
           </TacticalStageFrame>
@@ -249,9 +246,6 @@ export function CatchingContestView({
             header={
               <div className="flex items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-3 py-1.5 text-[11px] font-bold">
                 <span className="text-[var(--ui-text)]">评委终审</span>
-                <span className="font-pixel-num text-[11px] font-black text-[color:var(--skin-accent-strong)]">
-                  {scoreSummary.totalScore} / {contestData.targetScore} 分
-                </span>
               </div>
             }
           >
@@ -350,11 +344,12 @@ export function CatchingContestView({
                   variant="sky-gen9"
                   className="animate-sprite-idle h-16 w-16 object-contain drop-shadow-[0_8px_12px_rgba(0,0,0,0.65)]"
                 />
-                <span className="mt-0.5 inline-flex items-center gap-0.5 rounded-full border border-white/25 bg-slate-950/80 px-2 py-0.5 text-[10px] font-black text-white">
-                  {cand.mon.shiny && <ShinyIcon className="h-2.5 w-2.5 shrink-0" pulse />}
-                  {cand.hintTier ? `${cand.hintTier} · ` : ''}
-                  {getSpeciesZh(cand.mon.speciesId, cand.mon.name)}
-                </span>
+                {cand.hintTier && (
+                  <span className="mt-0.5 inline-flex items-center gap-0.5 rounded-full border border-white/25 bg-slate-950/80 px-2 py-0.5 text-[10px] font-black text-white">
+                    {cand.mon.shiny && <ShinyIcon className="h-2.5 w-2.5 shrink-0" pulse />}
+                    {cand.hintTier}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -382,7 +377,7 @@ export function CatchingContestView({
               </NoticeBar>
             ) : (
               <div className="border-l-2 border-emerald-400/75 pl-2 text-[var(--ui-text-secondary)]">
-                选择 1 只目标出战并使用限定大赛球捕捉，评委按主题属性、个体与{contestData.scoringStatZh ?? '综合能力'}打分。
+                选 1 只收服参赛，按主题属性、个体与{contestData.scoringStatZh ? '权重项' : '综合能力'}计分。
               </div>
             )}
           </div>

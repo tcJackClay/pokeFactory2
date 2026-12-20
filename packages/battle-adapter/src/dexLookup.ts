@@ -65,6 +65,18 @@ export interface DexMoveLearnPreview {
 let cachedDexList: DexSpeciesSummary[] | null = null;
 const cachedSpeciesById = new Map<string, DexSpeciesSummary | null>();
 
+/**
+ * Reliable Mega Evolution form detector covering both classic Megas and the 9 Pokémon Champions
+ * Megas (Absol/Garchomp/Lucario-Mega-Z, Meowstic-M/F-Mega, Magearna-Original-Mega,
+ * Tatsugiri-Curly/Droopy/Stretchy-Mega) whose `@pkmn/sim` `species.isMega` flag is `undefined`.
+ */
+export function isMegaSpecies(species?: { isMega?: boolean; forme?: string } | null): boolean {
+  if (!species) return false;
+  if (species.isMega) return true;
+  const forme = species.forme ?? '';
+  return /^(?:.*-)?mega(?:-[xyz])?$/i.test(forme);
+}
+
 export function getDexSpeciesList(limit?: number): DexSpeciesSummary[] {
   if (!cachedDexList) {
     cachedDexList = Dex.species
@@ -76,7 +88,7 @@ export function getDexSpeciesList(limit?: number): DexSpeciesSummary[] {
           (!s.isNonstandard || s.isNonstandard === 'Past') &&
           !s.forme &&
           !s.isCosmeticForme &&
-          !s.isMega &&
+          !isMegaSpecies(s) &&
           !s.isPrimal &&
           !s.battleOnly
       )
@@ -139,26 +151,70 @@ export function getEffectiveSpeciesBst(
   if (!sp.exists) return 0;
   let maxBst = sp.bst;
 
-  const normItem = heldItem ? Dex.items.get(heldItem).name : '';
+  const itemObj = heldItem ? Dex.items.get(heldItem) : null;
+  const normItem = itemObj?.exists ? itemObj.name : '';
   const normAbility = ability ? Dex.abilities.get(ability).name : '';
+  const effectiveAbil = normAbility || sp.abilities[0] || '';
 
+  // Collect battle-only candidate formes from both this species AND its baseSpecies
+  // (`@pkmn/dex` stores `otherFormes` on base `Meowstic` / `Tatsugiri` / `Magearna` / `Floette`, not on alt base forms).
+  const candidateFormeNames = new Set<string>();
   if (Array.isArray(sp.otherFormes)) {
-    for (const formeName of sp.otherFormes) {
-      const f = Dex.species.get(formeName);
-      if (!f.exists || !f.battleOnly) continue;
-      const allowedOrigins = Array.isArray(f.battleOnly) ? f.battleOnly : [f.battleOnly];
-      if (!allowedOrigins.includes(sp.name)) continue;
+    for (const name of sp.otherFormes) candidateFormeNames.add(name);
+  }
+  if (sp.baseSpecies && sp.baseSpecies !== sp.name) {
+    const baseSp = Dex.species.get(sp.baseSpecies);
+    if (baseSp.exists && Array.isArray(baseSp.otherFormes)) {
+      for (const name of baseSp.otherFormes) candidateFormeNames.add(name);
+    }
+  }
 
-      if (f.requiredItem) {
-        if (normItem && normItem === f.requiredItem) {
-          maxBst = Math.max(maxBst, f.bst);
+  // Track reachable battle species names so 2-stage transitions work accurately
+  // (e.g. Zygarde + Power Construct -> Zygarde-Complete -> + Zygardite -> Zygarde-Mega,
+  // while Zygarde + Aura Break + Zygardite stays at 600).
+  const reachable = new Set<string>([sp.name]);
+
+  // Pass 1: Ability-gated and unconditional battle-only forms (Schooling, Power Construct, Tera Shift, etc.)
+  for (const formeName of candidateFormeNames) {
+    const f = Dex.species.get(formeName);
+    if (!f.exists || !f.battleOnly || f.requiredItem) continue;
+    const allowedOrigins = Array.isArray(f.battleOnly) ? f.battleOnly : [f.battleOnly];
+    if (!allowedOrigins.includes(sp.name)) continue;
+
+    if (f.requiredAbility) {
+      if (effectiveAbil === f.requiredAbility) {
+        reachable.add(f.name);
+        maxBst = Math.max(maxBst, f.bst);
+      }
+    } else {
+      reachable.add(f.name);
+      maxBst = Math.max(maxBst, f.bst);
+    }
+  }
+
+  // Pass 2: Item-gated battle-only forms (Mega Stones, Primal Orbs, Ultra Burst, etc.)
+  if (normItem) {
+    // Authoritative Mega Stone mapping (`item.megaStone: Record<originName, megaName>`)
+    if (itemObj?.megaStone) {
+      for (const [originName, megaName] of Object.entries(itemObj.megaStone)) {
+        if (reachable.has(originName)) {
+          const megaSp = Dex.species.get(megaName);
+          if (megaSp.exists) {
+            maxBst = Math.max(maxBst, megaSp.bst);
+          }
         }
-      } else if (f.requiredAbility) {
-        const effectiveAbil = normAbility || sp.abilities[0] || '';
-        if (effectiveAbil === f.requiredAbility) {
-          maxBst = Math.max(maxBst, f.bst);
-        }
-      } else {
+      }
+    }
+
+    for (const formeName of candidateFormeNames) {
+      const f = Dex.species.get(formeName);
+      if (!f.exists || !f.battleOnly || !f.requiredItem) continue;
+      if (normItem !== f.requiredItem) continue;
+      // If this item is a Mega Stone, defer strictly to its authoritative `megaStone` origin table above
+      // so Zygarde (Aura Break) + Zygardite or regular Floette + Floettite cannot falsely count as Mega.
+      if (itemObj?.megaStone) continue;
+      const allowedOrigins = Array.isArray(f.battleOnly) ? f.battleOnly : [f.battleOnly];
+      if (allowedOrigins.some((origin) => reachable.has(origin))) {
         maxBst = Math.max(maxBst, f.bst);
       }
     }

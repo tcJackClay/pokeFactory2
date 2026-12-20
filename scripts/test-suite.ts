@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
@@ -102,17 +103,21 @@ import {
   EVO_ITEMS_CATALOG,
   explainPostRunHubRewards,
   FORM_CHANGE_ITEMS_CATALOG,
+  FRONTIER_PEDESTALS_CATALOG,
   GENERATIONS_CATALOG,
   GMAX_CAPABLE_SPECIES,
   getAchievementProgress,
   getCatchRateCharmMultiplier,
   getCharacterCardById,
+  getGimmickConsumableMeta,
+  getGimmickRequirementForHeldItem,
   getHeldItemZh,
   getMasteryUnlockItemsForSpecies,
   getProgressSyncTargetLevel,
   getRareCandyAllowance,
   getWildChainShinyOdds,
   grantAchievementRewardsToProfile,
+  syncClaimedAchievementCosmetics,
   HELD_ITEMS_CATALOG,
   HONOR_BADGES_CATALOG,
   HUB_UPGRADES_CATALOG,
@@ -202,13 +207,21 @@ import {
 } from '../apps/server/src/victoryLap.js';
 import {
   buildUniqueMonFromOffer,
+  estimateExpectedDamage,
+  estimateSwitchHazardCost,
+  isMegaSpecies,
+  resolveEffectiveMoveType,
   rollUniqueLabOffers,
   sanitizeUniqueMeta,
+  scoreBenchMatchupMulti,
+  scoreStatusMove,
   tickUniqueLabOffersAfterRun,
 } from '../packages/battle-adapter/src/index.js';
 import {
   getCharmCurseMeta,
   classifyPcBoxBucket,
+  getMegaStoneForSpecies,
+  getMegaStonesForSpecies,
   getPcBoxBucketCapacity,
   getPcBoxBucketCounts,
   getUniqueLabMaxLocked,
@@ -644,6 +657,7 @@ describe('Phase 10 Battle Gimmicks (Mega / Z-Move / Dynamax / Tera), Healing Fla
     assert.equal(zardGmax.getSnapshot().gimmickState?.canDynamax, true);
     const afterDmax = zardGmax.submitAction({ type: 'move', moveSlot: 1, gimmick: 'dynamax' });
     assert.equal(afterDmax.playerActive?.isDynamaxed, true);
+    assert.equal(afterDmax.gimmickState?.dynamaxTurnsLeft, 2, 'Dynamax should expose 2 remaining turns after turn 1');
     assert.ok(afterDmax.playerActive!.maxHp > preMaxHp, 'Dynamax should boost max HP');
     assert.ok(afterDmax.logs.some((l) => l.text.includes('极巨化')));
 
@@ -1132,7 +1146,7 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
     );
 
     // All curated achievements have positive gold rewards and valid 4-category taxonomy
-    assert.equal(ACHIEVEMENTS_CATALOG.length, 94);
+    assert.equal(ACHIEVEMENTS_CATALOG.length, 95);
     for (const q of ACHIEVEMENTS_CATALOG) {
       assert.ok(computeQuestRewards(q).money > 0, `Achievement ${q.id} must grant Gold`);
     }
@@ -6726,7 +6740,7 @@ describe('Module E Audit Remediation Suite (In-Run Prep & Hub Cultivation)', () 
     assert.ok(GMAX_CAPABLE_SPECIES.has('urshifurapidstrike'), 'Rapid-Strike Urshifu must be G-Max capable');
 
     const terapagosUnlocks = getMasteryUnlockItemsForSpecies('terapagos');
-    assert.ok(!terapagosUnlocks.includes('terashard_stellar'), 'Orphaned terashard_stellar must not be emitted');
+    assert.ok(terapagosUnlocks.includes('terashard_stellar'), 'Terapagos HoF mastery unlocks terashard_stellar in Hub Mart rare_mastery (GBA default_masteries.json)');
     const arceusFireUnlocks = getMasteryUnlockItemsForSpecies('arceusfire');
     assert.ok(arceusFireUnlocks.includes('flameplate'), 'arceusfire mastery must match Arceus Plate unlocks');
   });
@@ -7678,5 +7692,863 @@ describe('Gameshow Single-Theme Redesign (silhouette / cry / stat / ability)', (
       if (g.kind === 'tm') assert.ok((sampleRun.bag.tms[g.moveId] ?? 0) >= 1);
       if (g.kind === 'tr') assert.ok((sampleRun.bag.trs[g.moveId] ?? 0) >= g.count);
     }
+  });
+});
+
+describe('Pokémon Champions Mega & Ability Full Sync Regression', () => {
+  const adapterRequire = createRequire(new URL('../packages/battle-adapter/package.json', import.meta.url));
+  const { Dex } = adapterRequire('@pkmn/dex') as typeof import('@pkmn/dex');
+  const { Dex: SimDex } = adapterRequire('@pkmn/sim') as typeof import('@pkmn/sim');
+
+  test('MEGA_STONES_CATALOG covers all 92 non-CAP Mega Stones and supports multi-stone & alt-form lookups', () => {
+    const dexMegaStones = [...Dex.items.all()].filter(
+      (it) => it.megaStone && !it.isNonstandard?.includes('CAP') && it.name !== 'Crucibellite'
+    );
+    const catalogIds = new Set(MEGA_STONES_CATALOG.map((m) => m.id));
+    const missing = dexMegaStones.filter((it) => !catalogIds.has(it.id)).map((it) => it.id);
+    assert.deepEqual(missing, [], `Missing non-CAP Mega Stones in catalog: ${missing.join(', ')}`);
+
+    // 5 newly added Champions Mega Stones have Chinese labels & mastery unlocks
+    for (const id of ['absolitez', 'garchompitez', 'lucarionitez', 'meowsticite', 'tatsugirinite']) {
+      const zh = getHeldItemZh(id);
+      assert.ok(zh.includes('进化石'), `${id} should translate to Chinese Mega Stone name, got ${zh}`);
+    }
+
+    // Multi-stone species return all valid Mega Stones
+    assert.deepEqual(getMegaStonesForSpecies('lucario').map((s) => s.id).sort(), ['lucarionite', 'lucarionitez']);
+    assert.deepEqual(getMegaStonesForSpecies('absol').map((s) => s.id).sort(), ['absolite', 'absolitez']);
+    assert.deepEqual(getMegaStonesForSpecies('garchomp').map((s) => s.id).sort(), ['garchompite', 'garchompitez']);
+    assert.deepEqual(getMegaStonesForSpecies('raichu').map((s) => s.id).sort(), ['raichunitex', 'raichunitey']);
+    assert.equal(getMegaStoneForSpecies('lucario', () => 0.99)?.id, 'lucarionitez');
+
+    // Alt-base forms map to their shared Mega Stone; ordinary Floette does NOT get Floettite
+    assert.equal(getMegaStoneForSpecies('meowsticf')?.id, 'meowsticite');
+    assert.equal(getMegaStoneForSpecies('tatsugiridroopy')?.id, 'tatsugirinite');
+    assert.equal(getMegaStoneForSpecies('tatsugiristretchy')?.id, 'tatsugirinite');
+    assert.equal(getMegaStoneForSpecies('magearnaoriginal')?.id, 'magearnite');
+    assert.equal(getMegaStoneForSpecies('floetteeternal')?.id, 'floettite');
+    assert.equal(getMegaStoneForSpecies('floette'), undefined);
+
+    // Hall of Fame mastery unlocks cover all alt-base forms & Z stones
+    assert.ok(getMasteryUnlockItemsForSpecies('lucario').includes('lucarionitez'));
+    assert.ok(getMasteryUnlockItemsForSpecies('meowsticf').includes('meowsticite'));
+    assert.ok(getMasteryUnlockItemsForSpecies('tatsugiristretchy').includes('tatsugirinite'));
+    assert.ok(getMasteryUnlockItemsForSpecies('magearnaoriginal').includes('magearnite'));
+    assert.ok(getMasteryUnlockItemsForSpecies('floetteeternal').includes('floettite'));
+  });
+
+  test('Chinese localization, cries, and sprites resolve accurately for new Champions Megas & abilities', () => {
+    // 6 previously missing Champions Mega names + Eternal Floette / Original Magearna / Tatsugiri Mega
+    const expectedNames: Record<string, string> = {
+      absolmegaz: '超级阿勃梭鲁Z',
+      garchompmegaz: '超级烈咬陆鲨Z',
+      lucariomegaz: '超级路卡利欧Z',
+      meowsticmmega: '超级超能妙喵♂',
+      meowsticfmega: '超级超能妙喵♀',
+      magearnaoriginal: '玛机雅娜·500年前',
+      magearnaoriginalmega: '超级玛机雅娜·500年前',
+      tatsugiricurlymega: '超级米立龙·上弓',
+      tatsugiridroopymega: '超级米立龙·下垂',
+      tatsugiristretchymega: '超级米立龙·平挺',
+      floetteeternal: '永恒花叶蒂',
+    };
+    for (const [id, zh] of Object.entries(expectedNames)) {
+      assert.equal(getSpeciesZh(id), zh, `getSpeciesZh(${id}) mismatch`);
+    }
+    assert.equal(getBattleSpeciesZh('lucariomegaz', undefined, { hideMegaPrefix: true }), '路卡利欧Z');
+
+    // Cry slugs fall back cleanly to playable base cries
+    assert.equal(resolvePokemonCrySlug('lucariomegaz'), 'lucario');
+    assert.equal(resolvePokemonCrySlug('meowsticfmega'), 'meowstic');
+    assert.equal(resolvePokemonCrySlug('tatsugiridroopymega'), 'tatsugiri');
+    assert.equal(resolvePokemonCrySlug('magearnaoriginalmega'), 'magearna');
+
+    // Updated Chinese ability descriptions match live @pkmn/sim mechanics
+    assert.ok(getAbilityDescZh('auraguard').includes('接触类招式') && getAbilityDescZh('auraguard').includes('减半'));
+    assert.ok(getAbilityDescZh('specialorder').includes('特攻'));
+    assert.ok(getAbilityDescZh('piercingdrill').includes('接触类招式') && getAbilityDescZh('piercingdrill').includes('1/4'));
+
+    // Sprite slug normalization for Z-Megas and multi-base Megas
+    assert.equal(normalizeShowdownSpriteId('absolmegaz'), 'absol-megaz');
+    assert.equal(normalizeShowdownSpriteId('garchompmegaz'), 'garchomp-megaz');
+    assert.equal(normalizeShowdownSpriteId('lucariomegaz'), 'lucario-megaz');
+    assert.equal(normalizeShowdownSpriteId('meowsticmmega'), 'meowstic-mmega');
+    assert.equal(normalizeShowdownSpriteId('meowsticfmega'), 'meowstic-fmega');
+    assert.equal(normalizeShowdownSpriteId('tatsugiricurlymega'), 'tatsugiri-curlymega');
+    assert.equal(normalizeShowdownSpriteId('tatsugiridroopymega'), 'tatsugiri-droopymega');
+    assert.equal(normalizeShowdownSpriteId('tatsugiristretchymega'), 'tatsugiri-stretchymega');
+    assert.equal(normalizeShowdownSpriteId('magearnaoriginalmega'), 'magearna-originalmega');
+    assert.equal(normalizeShowdownSpriteId('floetteeternal'), 'floette-eternal');
+
+    // Animated Showdown fallback appears before non-Mega PokéAPI base sprite fallback
+    const raichuXUrls = getPokemonSpriteUrls({ speciesId: 'raichumegax', dexNum: 26 });
+    const aniIdx = raichuXUrls.findIndex((u) => u.includes('/sprites/ani/raichu-megax.gif'));
+    const pokeApiIdx = raichuXUrls.findIndex((u) => u.includes('/sprites/pokemon/26.png'));
+    assert.ok(aniIdx >= 0 && pokeApiIdx > aniIdx, `Expected ani fallback before PokéAPI base sprite: ${raichuXUrls.join(', ')}`);
+
+    // Multi-word Mega Stone item slugs resolve to hyphenated PokeAPI URLs
+    assert.ok(getItemSpriteUrl('absolitez').endsWith('/absolite-z.png'));
+    assert.ok(getItemSpriteUrl('garchompitez').endsWith('/garchompite-z.png'));
+    assert.ok(getItemSpriteUrl('lucarionitez').endsWith('/lucarionite-z.png'));
+    assert.ok(getItemSpriteUrl('raichunitex').endsWith('/raichunite-x.png'));
+    assert.ok(getItemSpriteUrl('charizarditex').endsWith('/charizardite-x.png'));
+  });
+
+  test('isMegaSpecies and live RogueBattleSession correctly flag all 9 Champions Megas whose sim.isMega is undefined', () => {
+    const nineMissingSimFlag = [
+      'absolmegaz',
+      'garchompmegaz',
+      'lucariomegaz',
+      'meowsticmmega',
+      'meowsticfmega',
+      'magearnaoriginalmega',
+      'tatsugiricurlymega',
+      'tatsugiridroopymega',
+      'tatsugiristretchymega',
+    ];
+    for (const id of nineMissingSimFlag) {
+      assert.equal(isMegaSpecies(Dex.species.get(id)), true, `Dex ${id} must be Mega`);
+      assert.equal(isMegaSpecies(SimDex.species.get(id)), true, `Sim ${id} must be Mega`);
+      assert.equal(isSimBattleSpecies(id), false, `Mega form ${id} must never enter wild/base species pool`);
+    }
+    assert.equal(isMegaSpecies(Dex.species.get('yanmega')), false);
+    assert.equal(isMegaSpecies(Dex.species.get('groudonprimal')), false);
+
+    // Live Mega Evolution tests verify HUD `isMega === true`, gimmick exclusion, and no duplicate forme-change log
+    const liveCases: Array<[string, string, string]> = [
+      ['lucario', 'Lucarionite Z', 'lucariomegaz'],
+      ['meowsticf', 'Meowsticite', 'meowsticfmega'],
+      ['tatsugiridroopy', 'Tatsugirinite', 'tatsugiridroopymega'],
+      ['magearnaoriginal', 'Magearnite', 'magearnaoriginalmega'],
+    ];
+    for (const [baseId, stone, expectedMegaId] of liveCases) {
+      const p1 = [createRogueMon({ uid: 'p1', speciesId: baseId, level: 80, item: stone, customMoves: ['Tackle', 'Protect'], fixedIv: 31 })];
+      const p2 = [createRogueMon({ uid: 'p2', speciesId: 'blissey', level: 80, customMoves: ['Splash'], fixedIv: 31 })];
+      const sess = new RogueBattleSession(p1, p2, {
+        kind: 'TRAINER',
+        enemyName: 'Tester',
+        levelCap: 80,
+        difficulty: 'AVERAGE',
+        enabledGimmicks: ['mega', 'dynamax', 'tera'],
+        battleSeed: `champ-mega-${baseId}`,
+      });
+      const snap0 = sess.getSnapshot();
+      assert.equal(snap0.gimmickState?.canMega, true, `${baseId} + ${stone} must allow Mega`);
+      const snap1 = sess.submitAction({ type: 'move', moveSlot: 1, gimmick: 'mega' });
+      assert.equal(snap1.playerActive?.speciesId, expectedMegaId);
+      assert.equal(snap1.playerActive?.isMega, true, `${expectedMegaId} must set snapshot.isMega=true`);
+      assert.equal(snap1.gimmickState?.canDynamax, false);
+      assert.equal(snap1.gimmickState?.canTera, false);
+      const dupFormLog = snap1.logs.find((l) => l.text.includes('切换为了'));
+      assert.equal(dupFormLog, undefined, `${expectedMegaId} must not emit duplicate detailschange log: ${dupFormLog?.text}`);
+    }
+  });
+
+  test('getEffectiveSpeciesBst handles alt-base Mega forms and Zygarde 2-stage Power Construct gating', () => {
+    assert.equal(getEffectiveSpeciesBst('meowstic', 'Meowsticite'), 566);
+    assert.equal(getEffectiveSpeciesBst('meowsticf', 'Meowsticite'), 566);
+    assert.equal(getEffectiveSpeciesBst('tatsugiri', 'Tatsugirinite'), 575);
+    assert.equal(getEffectiveSpeciesBst('tatsugiridroopy', 'Tatsugirinite'), 575);
+    assert.equal(getEffectiveSpeciesBst('tatsugiristretchy', 'Tatsugirinite'), 575);
+    assert.equal(getEffectiveSpeciesBst('magearna', 'Magearnite'), 700);
+    assert.equal(getEffectiveSpeciesBst('magearnaoriginal', 'Magearnite'), 700);
+    assert.equal(getEffectiveSpeciesBst('floette', 'Floettite'), 371);
+    assert.equal(getEffectiveSpeciesBst('floetteeternal', 'Floettite'), 651);
+    assert.equal(getEffectiveSpeciesBst('zygarde', 'Zygardite', 'Aura Break'), 600);
+    assert.equal(getEffectiveSpeciesBst('zygarde', '', 'Power Construct'), 708);
+    assert.equal(getEffectiveSpeciesBst('zygarde', 'Zygardite', 'Power Construct'), 778);
+    assert.equal(getEffectiveSpeciesBst('zygarde10', 'Zygardite', 'Aura Break'), 486);
+    assert.equal(getEffectiveSpeciesBst('zygarde10', 'Zygardite', 'Power Construct'), 778);
+  });
+
+  test('AI damage, immunity, hazard, and status evaluators model all 8 new Pokémon Champions abilities', () => {
+    const makeSess = (
+      p1Opts: { speciesId: string; ability?: string; item?: string; moves: string[] },
+      p2Opts: { speciesId: string; ability?: string; item?: string; moves: string[] }
+    ) => {
+      const m1 = createRogueMon({ uid: 'p1', speciesId: p1Opts.speciesId, level: 80, ability: p1Opts.ability, item: p1Opts.item, customMoves: p1Opts.moves, fixedIv: 31 });
+      const m2 = createRogueMon({ uid: 'p2', speciesId: p2Opts.speciesId, level: 80, ability: p2Opts.ability, item: p2Opts.item, customMoves: p2Opts.moves, fixedIv: 31 });
+      const sess = new RogueBattleSession([m1], [m2], {
+        kind: 'TRAINER',
+        enemyName: 'AI Tester',
+        levelCap: 80,
+        difficulty: 'BRUTAL',
+        enabledGimmicks: ['mega'],
+        battleSeed: `ai-champ-${p1Opts.speciesId}-${p2Opts.speciesId}`,
+      });
+      const battle = (sess as unknown as { battle: any }).battle;
+      return { sess, battle, p1: battle.p1.active[0], p2: battle.p2.active[0] };
+    };
+
+    // 1. Eelevate: Ground immunity & Spikes immunity (bypassed by Mold Breaker / Thousand Arrows)
+    {
+      const { battle, p1, p2 } = makeSess(
+        { speciesId: 'eelektross', item: 'Eelektrossite', moves: ['Thunderbolt'] },
+        { speciesId: 'garchomp', moves: ['Earthquake', 'Thousand Arrows'] }
+      );
+      p1.ability = 'eelevate';
+      assert.equal(computeEffectiveTypeMultiplier('earthquake', 'Ground', p2, p1, false, battle), 0);
+      assert.equal(computeEffectiveTypeMultiplier('thousandarrows', 'Ground', p2, p1, false, battle), 2);
+      p2.ability = 'moldbreaker';
+      assert.equal(computeEffectiveTypeMultiplier('earthquake', 'Ground', p2, p1, false, battle), 2);
+      battle.p1.sideConditions.spikes = { layers: 3 };
+      assert.equal(estimateSwitchHazardCost(p1, battle).hpLossFrac, 0);
+    }
+
+    // 2. Dragonize: Normal moves convert to Dragon 1.2x and hit Ghost types
+    {
+      const { battle, p1, p2 } = makeSess(
+        { speciesId: 'feraligatr', moves: ['Body Slam', 'Weather Ball'] },
+        { speciesId: 'gengar', moves: ['Shadow Ball'] }
+      );
+      p1.ability = 'dragonize';
+      const resolved = resolveEffectiveMoveType('bodyslam', 'Normal', p1, battle);
+      assert.equal(resolved.moveType, 'Dragon');
+      assert.equal(resolved.ateBoost, true);
+      assert.equal(computeEffectiveTypeMultiplier('bodyslam', 'Normal', p1, p2, false, battle), 1);
+      // Weather Ball is exempt from -ate conversion
+      assert.equal(resolveEffectiveMoveType('weatherball', 'Normal', p1, battle).ateBoost, false);
+    }
+
+    // 3. Fire Mane: 1.5x Fire offensive stat in damage estimation
+    {
+      const { battle, p1, p2 } = makeSess(
+        { speciesId: 'pyroar', moves: ['Flamethrower'] },
+        { speciesId: 'snorlax', moves: ['Body Slam'] }
+      );
+      p1.ability = 'unnerve';
+      const baseDmg = estimateExpectedDamage(Dex.moves.get('flamethrower'), p1, p2, undefined, battle).damage;
+      p1.ability = 'firemane';
+      const fireManeDmg = estimateExpectedDamage(Dex.moves.get('flamethrower'), p1, p2, undefined, battle).damage;
+      assert.ok(Math.abs(fireManeDmg / baseDmg - 1.5) < 0.05, `Expected ~1.5x Fire Mane boost, got ${fireManeDmg / baseDmg}`);
+    }
+
+    // 4. Aura Guard: 0.5x contact move damage, bypassed by Mold Breaker
+    {
+      const { battle, p1, p2 } = makeSess(
+        { speciesId: 'lucario', moves: ['Aura Sphere'] },
+        { speciesId: 'garchomp', moves: ['Dragon Claw', 'Earth Power'] }
+      );
+      p1.ability = 'steadfast';
+      const baseContact = estimateExpectedDamage(Dex.moves.get('dragonclaw'), p2, p1, undefined, battle).damage;
+      p1.ability = 'auraguard';
+      const guardedContact = estimateExpectedDamage(Dex.moves.get('dragonclaw'), p2, p1, undefined, battle).damage;
+      assert.ok(Math.abs(guardedContact / baseContact - 0.5) < 0.05, `Expected ~0.5x Aura Guard reduction, got ${guardedContact / baseContact}`);
+      p2.ability = 'moldbreaker';
+      const brokenContact = estimateExpectedDamage(Dex.moves.get('dragonclaw'), p2, p1, undefined, battle).damage;
+      assert.ok(Math.abs(brokenContact / baseContact - 1.0) < 0.05, 'Mold Breaker should bypass Aura Guard');
+    }
+
+    // 5. Mega Sol: virtual Sun on Weather Ball, Fire/Water damage, and Synthesis under Rain
+    {
+      const { battle, p1, p2 } = makeSess(
+        { speciesId: 'meganium', moves: ['Weather Ball', 'Flamethrower', 'Synthesis'] },
+        { speciesId: 'snorlax', moves: ['Splash'] }
+      );
+      const statusCtx = { isDoubles: false, trapped: false, justSwitchedIn: false };
+      battle.field.weather = 'raindance';
+      p1.ability = 'overgrow';
+      const rainFireDmg = estimateExpectedDamage(Dex.moves.get('flamethrower'), p1, p2, undefined, battle).damage;
+      p1.hp = Math.floor(p1.maxhp * 0.4);
+      const rainSynthScore = scoreStatusMove(battle, Dex.moves.get('synthesis'), p1, p2, statusCtx);
+
+      p1.ability = 'megasol';
+      assert.equal(resolveEffectiveMoveType('weatherball', 'Normal', p1, battle).moveType, 'Fire');
+      const megaSolFireDmg = estimateExpectedDamage(Dex.moves.get('flamethrower'), p1, p2, undefined, battle).damage;
+      const megaSolSynthScore = scoreStatusMove(battle, Dex.moves.get('synthesis'), p1, p2, statusCtx);
+      assert.ok(megaSolFireDmg > rainFireDmg * 2.5, `Mega Sol Fire should beat Rain penalty (${megaSolFireDmg} vs ${rainFireDmg})`);
+      assert.ok(megaSolSynthScore > rainSynthScore * 1.5, `Mega Sol Synthesis should beat Rain penalty (${megaSolSynthScore} vs ${rainSynthScore})`);
+    }
+
+    // 6. Piercing Drill: AI discounts Protect against Piercing Drill opponents
+    {
+      const { battle, p1, p2 } = makeSess(
+        { speciesId: 'excadrill', moves: ['Iron Head'] },
+        { speciesId: 'blissey', moves: ['Protect', 'Soft-Boiled'] }
+      );
+      const statusCtx = { isDoubles: false, trapped: false, justSwitchedIn: false };
+      p1.ability = 'sandrush';
+      const normalProtect = scoreStatusMove(battle, Dex.moves.get('protect'), p2, p1, statusCtx);
+      p1.ability = 'piercingdrill';
+      const piercedProtect = scoreStatusMove(battle, Dex.moves.get('protect'), p2, p1, statusCtx);
+      assert.ok(piercedProtect < normalProtect, `Protect should be discounted vs Piercing Drill (${piercedProtect} vs ${normalProtect})`);
+    }
+
+    // 7. Special Order: switch-in bench matchup rewards +1 SpA special attackers
+    {
+      const { battle, p1, p2 } = makeSess(
+        { speciesId: 'tatsugiri', moves: ['Surf', 'Dragon Pulse'] },
+        { speciesId: 'snorlax', moves: ['Body Slam'] }
+      );
+      p1.ability = 'commander';
+      const baseSwitch = scoreBenchMatchupMulti(p1, [p2], battle, true);
+      p1.ability = 'specialorder';
+      const specialOrderSwitch = scoreBenchMatchupMulti(p1, [p2], battle, true);
+      assert.ok(specialOrderSwitch > baseSwitch, `Special Order should boost switch-in score (${specialOrderSwitch} vs ${baseSwitch})`);
+    }
+
+    // 8. Spicy Spray: live Mega Scovillain burns attacking opponent on damaging hit
+    {
+      const m1 = createRogueMon({ uid: 'p1', speciesId: 'scovillain', level: 80, item: 'Scovillainite', customMoves: ['Flamethrower', 'Protect'], fixedIv: 31 });
+      const m2 = createRogueMon({ uid: 'p2', speciesId: 'snorlax', level: 80, customMoves: ['Tackle'], fixedIv: 31 });
+      const sess = new RogueBattleSession([m1], [m2], {
+        kind: 'TRAINER',
+        enemyName: 'Spicy Tester',
+        levelCap: 80,
+        difficulty: 'AVERAGE',
+        enabledGimmicks: ['mega'],
+        battleSeed: 'ai-champ-spicyspray-live',
+      });
+      const snap1 = sess.submitAction({ type: 'move', moveSlot: 1, gimmick: 'mega' });
+      assert.equal(snap1.playerActive?.speciesId, 'scovillainmega');
+      assert.equal(snap1.playerActive?.isMega, true);
+      assert.equal(snap1.enemyActive?.status, 'brn');
+    }
+  });
+});
+
+describe('Four Gimmick Systems End-to-End Closed-Loop Regression', () => {
+  test('Primal Reversion is gated by Mega pedestal, triggers automatically without spending Mega charge, and preserves held orbs', () => {
+    // 1. Disabled Mega pedestal -> Groudon + Red Orb MUST NOT Primal Revert, and Red Orb is preserved post-battle
+    {
+      const groudon = createRogueMon({
+        uid: 'primal_g_off',
+        speciesId: 'groudon',
+        level: 80,
+        item: 'Red Orb',
+        customMoves: ['Earthquake', 'Protect'],
+        fixedIv: 31,
+      });
+      const enemy = createRogueMon({
+        uid: 'primal_e_off',
+        speciesId: 'kyogre',
+        level: 80,
+        item: 'Blue Orb',
+        customMoves: ['Splash'],
+        fixedIv: 31,
+      });
+      const sess = new RogueBattleSession([groudon], [enemy], {
+        kind: 'TRAINER',
+        enemyName: 'Primal Gate Off',
+        levelCap: 80,
+        difficulty: 'AVERAGE',
+        enabledGimmicks: [],
+        enemyGimmicksEnabled: false,
+        battleSeed: 'primal-gate-off',
+      });
+      const snap = sess.getSnapshot();
+      assert.equal(snap.playerActive?.speciesId, 'groudon', 'Groudon must stay base form when mega pedestal is off');
+      assert.equal(snap.enemyActive?.speciesId, 'kyogre', 'Enemy Kyogre must stay base form when enemy gimmicks are off');
+      assert.notEqual(snap.weather, 'desolateland');
+      assert.notEqual(snap.weather, 'primordialsea');
+      const synced = sess.exportSyncedPartyWithItemRestore().party;
+      assert.equal(synced[0]?.item, 'Red Orb', 'Held Red Orb must remain intact after battle when stripped from battle set');
+    }
+
+    // 2. Enabled Mega pedestal + depleted Mega charge -> Primal Reversion STILL triggers automatically
+    {
+      const groudon = createRogueMon({
+        uid: 'primal_g_depleted',
+        speciesId: 'groudon',
+        level: 80,
+        item: 'Red Orb',
+        customMoves: ['Earthquake'],
+        fixedIv: 31,
+      });
+      const enemy = createRogueMon({
+        uid: 'primal_e_depleted',
+        speciesId: 'snorlax',
+        level: 80,
+        customMoves: ['Splash'],
+        fixedIv: 31,
+      });
+      const sess = new RogueBattleSession([groudon], [enemy], {
+        kind: 'TRAINER',
+        enemyName: 'Primal Depleted Charge',
+        levelCap: 80,
+        difficulty: 'AVERAGE',
+        enabledGimmicks: ['mega'],
+        gimmickCharges: { mega: false, zmove: false, dynamax: false, tera: false },
+        battleSeed: 'primal-depleted-charge',
+      });
+      const snap = sess.getSnapshot();
+      assert.equal(snap.playerActive?.speciesId, 'groudonprimal', 'Primal Reversion must trigger even when Mega charge is false');
+      assert.equal(snap.weather, 'desolateland');
+    }
+
+    // 3. Enabled Mega pedestal + full Mega charge -> Primal Reversion does NOT consume Mega charge
+    {
+      const groudon = createRogueMon({
+        uid: 'primal_g_keep',
+        speciesId: 'groudon',
+        level: 80,
+        item: 'Red Orb',
+        customMoves: ['Earthquake'],
+        fixedIv: 31,
+      });
+      const charizard = createRogueMon({
+        uid: 'primal_zard_keep',
+        speciesId: 'charizard',
+        level: 80,
+        item: 'Charizardite X',
+        customMoves: ['Flamethrower'],
+        fixedIv: 31,
+      });
+      const enemy = createRogueMon({
+        uid: 'primal_e_keep',
+        speciesId: 'kyogre',
+        level: 80,
+        item: 'Blue Orb',
+        customMoves: ['Splash'],
+        fixedIv: 31,
+      });
+      const sess = new RogueBattleSession([groudon, charizard], [enemy], {
+        kind: 'TRAINER',
+        enemyName: 'Primal Keep Charge',
+        levelCap: 80,
+        difficulty: 'AVERAGE',
+        enabledGimmicks: ['mega'],
+        enemyGimmicksEnabled: true,
+        gimmickCharges: { mega: true, zmove: false, dynamax: false, tera: false },
+        battleSeed: 'primal-keep-charge',
+      });
+      const snap = sess.getSnapshot();
+      assert.equal(snap.playerActive?.speciesId, 'groudonprimal');
+      assert.equal(snap.enemyActive?.speciesId, 'kyogreprimal', 'Enemy Kyogre must Primal Revert when enemyGimmicksEnabled + mega');
+      assert.equal(snap.gimmickState?.charges?.mega, true, 'Primal Reversion must NOT consume gimmickCharges.mega');
+    }
+  });
+
+  test('Ultra Necrozma in Z-only run can Ultra Burst on Turn 1 and still unleash 1 signature Z-Move on Turn 2', () => {
+    const necrozma = createRogueMon({
+      uid: 'ultra_necro_zonly',
+      speciesId: 'necrozmaduskmane',
+      level: 80,
+      item: 'Ultranecrozium Z',
+      customMoves: ['Photon Geyser', 'Protect'],
+      fixedIv: 31,
+    });
+    const tank = createRogueMon({
+      uid: 'ultra_tank',
+      speciesId: 'blissey',
+      level: 100,
+      customMoves: ['Soft-Boiled', 'Splash'],
+      fixedIv: 31,
+    });
+    const sess = new RogueBattleSession([necrozma], [tank], {
+      kind: 'TRAINER',
+      enemyName: 'Ultra Burst Tester',
+      levelCap: 80,
+      difficulty: 'AVERAGE',
+      enabledGimmicks: ['zmove'],
+      gimmickCharges: { mega: false, zmove: true, dynamax: false, tera: false },
+      battleSeed: 'ultra-burst-zonly-combo',
+    });
+
+    const snap0 = sess.getSnapshot();
+    assert.equal(snap0.gimmickState?.canMega, true, 'Ultra Burst must be offered when Z-Move charge is available');
+    assert.equal(snap0.gimmickState?.isUltraBurst, true, 'isUltraBurst must be true for Ultranecrozium Z');
+    assert.equal(snap0.gimmickState?.canZMove, false, 'Signature Z-Move requires Ultra Burst first');
+    assert.equal(snap0.gimmickState?.charges?.zmove, true);
+
+    // Turn 1: Trigger Ultra Burst (using Protect so Blissey stays alive for Turn 2)
+    const snap1 = sess.submitAction({ type: 'move', moveSlot: 2, gimmick: 'mega' });
+    assert.equal(snap1.playerActive?.speciesId, 'necrozmaultra', 'Must transform into Ultra Necrozma');
+    assert.equal(snap1.gimmickState?.charges?.zmove, false, 'Ultra Burst in Z-only run consumes zmove charge');
+    assert.equal(snap1.gimmickState?.canZMove, true, 'Ultra Necrozma must retain 1 signature Z-Move after Z-funded Ultra Burst');
+    assert.ok(snap1.gimmickState?.zMoveNames?.[0], 'Photon Geyser slot must expose signature Z-Move');
+
+    // Turn 2: Fire signature Z-Move (Light That Burns the Sky)
+    const snap2 = sess.submitAction({ type: 'move', moveSlot: 1, gimmick: 'zmove' });
+    assert.ok(
+      snap2.logs.some((l) => l.text.includes('焚天灭世炽光爆') || l.text.includes('Light That Burns the Sky')),
+      'Battle log should record Light That Burns the Sky'
+    );
+    assert.equal(snap2.gimmickState?.canZMove, false, 'Signature Z-Move bonus must be consumed after firing once');
+    assert.equal(snap2.gimmickState?.charges?.zmove, false);
+  });
+
+  test('GBA Achievement -> Hub Mart rare_mastery unlock loop (Type Z-Crystals, Tera Shards, Stellar Shard, Max Mushrooms)', () => {
+    const profile: any = {
+      id: 'guest_gimmick_loop',
+      nickname: 'GimmickTester',
+      money: 100000,
+      buildingSupplies: 50,
+      hallOfFameCount: 1,
+      hubUpgrades: ['town_marts_held', 'hub_marts_stock'],
+      completedQuests: [],
+      claimedQuests: [],
+      unlockedShopItems: [],
+      masteredSpeciesIds: [],
+      unlockedTitleIds: [],
+      unlockedFrameIds: ['classic_mint'],
+      unlockedBadgeIds: [],
+      unlockedCardIds: ['brendan', 'may'],
+      hubBag: createEmptyHubBag(),
+    };
+
+    // 1. Before unlocking achievements: none of Type Z, Tera Shards, Stellar Shard, or Max Mushrooms are for sale
+    const lockedMart = buildHubMartCatalog(profile);
+    assert.ok(!lockedMart.some((e) => e.itemKey === 'firiumz'), 'Firium Z must require fire_master unlock');
+    assert.ok(!lockedMart.some((e) => e.itemKey === 'terashard_fire'), 'Fire Tera Shard must require fire_master unlock');
+    assert.ok(!lockedMart.some((e) => e.itemKey === 'terashard_stellar'), 'Stellar Tera Shard must require Terapagos HoF mastery');
+    assert.ok(!lockedMart.some((e) => e.itemKey === 'max_mushrooms'), 'Max Mushrooms must require gimmick_dynamax_clear');
+
+    // 2. gimmick_dynamax_clear achievement evaluates properly
+    const dynamaxQuest = ACHIEVEMENTS_CATALOG.find((q) => q.id === 'gimmick_dynamax_clear');
+    assert.ok(dynamaxQuest, 'gimmick_dynamax_clear must exist in ACHIEVEMENTS_CATALOG');
+    const dummyRun: RunState = {
+      id: 'run_dmax',
+      profileId: profile.id,
+      seed: 'DMAX',
+      status: 'ACTIVE',
+      stage: 13,
+      badges: 14,
+      levelCap: 100,
+      difficulty: 'AVERAGE',
+      battleFormat: 'SINGLES',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      campaignId: 'standard',
+      activeCharms: [],
+      activeCurses: [],
+      enabledGimmicks: ['mega'],
+      enemyGimmicksEnabled: false,
+      healingFlaskEnabled: false,
+      money: 2000,
+      party: [createRogueMon({ speciesId: 'charizard', level: 100 })],
+      bag: createInitialRunBag(),
+      nodes: [],
+      currentNodeId: null,
+      completedNodeIds: [],
+      stats: { battlesWon: 30, monsCaught: 5, shinyCaught: 0, legendsCaught: 0, faintedCount: 0 },
+      startedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    assert.equal(evaluateQuestUnlocks([dynamaxQuest], new Set(), 'ENTER_HALL_OF_FAME', dummyRun).length, 0);
+    assert.equal(
+      evaluateQuestUnlocks([dynamaxQuest], new Set(), 'ENTER_HALL_OF_FAME', {
+        ...dummyRun,
+        enabledGimmicks: ['dynamax'],
+      }).length,
+      1
+    );
+
+    // 3. Granting fire_master + gimmick_dynamax_clear rewards populates unlockedShopItems
+    const fireReward = grantAchievementRewardsToProfile(profile, 'fire_master');
+    assert.deepEqual(fireReward.shopItemIds, ['firiumz', 'terashard_fire']);
+    const dmaxReward = grantAchievementRewardsToProfile(profile, 'gimmick_dynamax_clear');
+    assert.deepEqual(dmaxReward.shopItemIds, ['max_mushrooms']);
+
+    // 4. Terapagos Hall of Fame mastery unlocks terashard_stellar
+    const terapagosMastery = getMasteryUnlockItemsForSpecies('terapagos');
+    assert.ok(terapagosMastery.includes('terashard_stellar'), 'Terapagos HoF must unlock terashard_stellar');
+    profile.masteredSpeciesIds = ['terapagos'];
+    profile.completedQuests = ['fire_master', 'gimmick_dynamax_clear'];
+    profile.unlockedShopItems = []; // Wipe to verify retroactive syncClaimedAchievementCosmetics
+    syncClaimedAchievementCosmetics(profile);
+    assert.ok(profile.unlockedShopItems.includes('firiumz'));
+    assert.ok(profile.unlockedShopItems.includes('terashard_fire'));
+    assert.ok(profile.unlockedShopItems.includes('max_mushrooms'));
+    assert.ok(profile.unlockedShopItems.includes('terashard_stellar'));
+
+    // 5. Hub Mart rare_mastery now sells all 4 unlocked gimmick items
+    const unlockedMart = buildHubMartCatalog(profile);
+    assert.ok(unlockedMart.some((e) => e.id === 'hub_rare_firiumz' && e.category === 'held_item'));
+    assert.ok(unlockedMart.some((e) => e.id === 'hub_rare_terashard_fire' && e.category === 'evo_item'));
+    assert.ok(unlockedMart.some((e) => e.id === 'hub_rare_terashard_stellar' && e.category === 'evo_item'));
+    assert.ok(unlockedMart.some((e) => e.id === 'hub_rare_max_mushrooms' && e.category === 'evo_item'));
+
+    // 6. Hub Bag snapshot carries evoItems (Tera Shards & Max Mushrooms) into Run Bag while blocking gimmick-charge
+    profile.hubBag.evoItems = { terashard_fire: 2, max_mushrooms: 1 };
+    profile.hubBag.heals = { 'gimmick-charge': 3 } as any;
+    const runBag = createRunBagFromHubSnapshot(profile.hubBag, false);
+    assert.equal(runBag.evoItems?.terashard_fire, 2);
+    assert.equal(runBag.evoItems?.max_mushrooms, 1);
+    assert.equal(runBag.heals['gimmick-charge'], 0, 'gimmick-charge must never copy from Hub Bag');
+  });
+
+  test('Floettite lineage, gimmick item helpers, Tera pedestal copy, and Save Security sanitization', () => {
+    // 1. Floettite only matches Eternal Flower Floette (not ordinary Flabebe/Floette)
+    const floettite = MEGA_STONES_CATALOG.find((m) => m.id === 'floettite');
+    assert.ok(floettite);
+    assert.deepEqual(floettite.lineageIds, ['floetteeternal']);
+    assert.ok(!getMasteryUnlockItemsForSpecies('floette').includes('floettite'));
+    assert.ok(!getMasteryUnlockItemsForSpecies('flabebe').includes('floettite'));
+    assert.ok(getMasteryUnlockItemsForSpecies('floetteeternal').includes('floettite'));
+
+    // 2. Held-item gimmick requirement & consumable metadata helpers
+    assert.equal(getGimmickRequirementForHeldItem('Charizardite X'), 'mega');
+    assert.equal(getGimmickRequirementForHeldItem('Red Orb'), 'mega');
+    assert.equal(getGimmickRequirementForHeldItem('Blue Orb'), 'mega');
+    assert.equal(getGimmickRequirementForHeldItem('Firium Z'), 'zmove');
+    assert.equal(getGimmickRequirementForHeldItem('Ultranecrozium Z'), 'zmove');
+    assert.equal(getGimmickRequirementForHeldItem('Leftovers'), null);
+
+    const fireShardMeta = getGimmickConsumableMeta('terashard_fire');
+    assert.equal(fireShardMeta?.kind, 'tera_shard');
+    assert.equal(fireShardMeta?.teraType, 'Fire');
+    assert.equal(getGimmickConsumableMeta('terashard_stellar')?.teraType, 'Stellar');
+    assert.equal(getGimmickConsumableMeta('max_mushrooms')?.kind, 'max_mushrooms');
+    assert.equal(getGimmickConsumableMeta('fire-stone'), undefined);
+
+    // 3. Frontier Tera Pedestal description matches actual charge rule (no false "每战自动充能")
+    const teraPedestal = FRONTIER_PEDESTALS_CATALOG.find((p) => p.id === 'tera');
+    assert.ok(teraPedestal);
+    assert.ok(!teraPedestal.descZh.includes('每战自动充能'), 'Tera pedestal copy must not claim automatic per-battle recharge');
+
+    // 4. Save security: unsigned import gates rare evoItems behind unlockedShopItems and sanitizes SafariMon teraType/gigantamax
+    const unsignedLocked = sanitizeImportedProfile(
+      {
+        id: 'guest_sec_gimmick',
+        unlockedShopItems: [],
+        hubBag: {
+          ...createEmptyHubBag(),
+          evoItems: { terashard_fire: 5, max_mushrooms: 3, 'fire-stone': 2 },
+        },
+        safariMons: [
+          { uid: 's1', speciesId: 'charizard', teraType: 'Water', gigantamax: true },
+          { uid: 's2', speciesId: 'terapagos', teraType: 'Fire', gigantamax: true },
+          { uid: 's3', speciesId: 'ogerpon', teraType: 'Dragon' },
+          { uid: 's4', speciesId: 'treecko', teraType: 'NotAType', gigantamax: true },
+        ],
+      },
+      { signed: false, safeProfileId: 'guest_sec_gimmick' }
+    );
+    assert.equal(unsignedLocked.hubBag?.evoItems?.terashard_fire, undefined, 'Locked Tera Shard must be stripped on unsigned import');
+    assert.equal(unsignedLocked.hubBag?.evoItems?.max_mushrooms, undefined, 'Locked Max Mushrooms must be stripped on unsigned import');
+    assert.equal(unsignedLocked.hubBag?.evoItems?.['fire-stone'], 2, 'Normal evolution stone must remain');
+
+    const sChar = unsignedLocked.safariMons?.find((m) => m.speciesId === 'charizard');
+    assert.equal(sChar?.teraType, 'Water');
+    assert.equal(sChar?.gigantamax, true);
+
+    const sTera = unsignedLocked.safariMons?.find((m) => m.speciesId === 'terapagos');
+    assert.equal(sTera?.teraType, undefined, 'Terapagos custom teraType must be stripped');
+    assert.equal(sTera?.gigantamax, undefined, 'Terapagos cannot Gigantamax');
+
+    const sOger = unsignedLocked.safariMons?.find((m) => m.speciesId === 'ogerpon');
+    assert.equal(sOger?.teraType, undefined, 'Ogerpon custom teraType must be stripped');
+
+    const sTree = unsignedLocked.safariMons?.find((m) => m.speciesId === 'treecko');
+    assert.equal(sTree?.teraType, undefined, 'Invalid teraType must be stripped');
+    assert.equal(sTree?.gigantamax, undefined, 'Non-GMax species gigantamax flag must be stripped');
+
+    const unsignedUnlocked = sanitizeImportedProfile(
+      {
+        id: 'guest_sec_gimmick_ok',
+        unlockedShopItems: ['terashard_fire', 'max_mushrooms'],
+        hubBag: {
+          ...createEmptyHubBag(),
+          evoItems: { terashard_fire: 4, max_mushrooms: 2 },
+        },
+      },
+      { signed: false, safeProfileId: 'guest_sec_gimmick_ok' }
+    );
+    assert.equal(unsignedUnlocked.hubBag?.evoItems?.terashard_fire, 4, 'Unlocked Tera Shard must survive sanitization');
+    assert.equal(unsignedUnlocked.hubBag?.evoItems?.max_mushrooms, 2, 'Unlocked Max Mushrooms must survive sanitization');
+  });
+
+  test('Achievement triggers: Monotype forward-lineage guard + strict HoF check, underdog_bst effective BST, gimmick_all_clear & safari_legend_3 progress', () => {
+    const flyingMaster = ACHIEVEMENTS_CATALOG.find((q) => q.id === 'flying_master')!;
+    const underdogQuest = ACHIEVEMENTS_CATALOG.find((q) => q.id === 'underdog_bst')!;
+    const enemyGimmickQuest = ACHIEVEMENTS_CATALOG.find((q) => q.id === 'gimmick_all_clear')!;
+    assert.equal(enemyGimmickQuest.nameZh, '强敌机制通关');
+
+    const makeRun = (party: ReturnType<typeof createRogueMon>[], extra: Partial<RunState> = {}): RunState => ({
+      id: 'run_ach_audit',
+      profileId: 'p_ach_audit',
+      seed: 'ACH-AUDIT',
+      status: 'ACTIVE',
+      stage: 13,
+      badges: 14,
+      levelCap: 100,
+      difficulty: 'AVERAGE',
+      battleFormat: 'SINGLES',
+      pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      campaignId: 'standard',
+      activeCharms: [],
+      activeCurses: [],
+      enabledGimmicks: [],
+      enemyGimmicksEnabled: false,
+      healingFlaskEnabled: false,
+      money: 2000,
+      party,
+      bag: createInitialRunBag(),
+      nodes: [],
+      currentNodeId: null,
+      completedNodeIds: [],
+      stats: { battlesWon: 20, monsCaught: 3, shinyCaught: 0, legendsCaught: 0, faintedCount: 0 },
+      startedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      ...extra,
+    });
+
+    const ctx = {
+      isLegendarySpecies: isLegendaryOrMythicalSpecies,
+      getSpeciesBst: (id: string, item?: string, ability?: string) => getEffectiveSpeciesBst(id, item, ability),
+      getSpeciesLineageIds,
+      getSpeciesForwardLineageTypes,
+    };
+
+    // 1. Charmander (Fire -> Charizard Fire/Flying) passes TRAINER_BATTLE_START guard for flying_master
+    const charmander = createRogueMon({ speciesId: 'charmander', level: 15 });
+    const run1 = makeRun([charmander]);
+    evaluateQuestUnlocks([flyingMaster], new Set(), 'TRAINER_BATTLE_START', run1, ctx);
+    assert.ok(!(run1.failedQuestIds ?? []).includes('flying_master'), 'Forward-lineage pre-evo Charmander must NOT fail flying_master guard');
+
+    // 2. Unevolved Charmander at ENTER_HALL_OF_FAME must NOT unlock flying_master
+    const hofUnevolved = evaluateQuestUnlocks([flyingMaster], new Set(), 'ENTER_HALL_OF_FAME', run1, ctx);
+    assert.equal(hofUnevolved.length, 0, 'Unevolved Charmander must NOT pass strict HoF type requirement');
+
+    // 3. Evolved Charizard at ENTER_HALL_OF_FAME DOES unlock flying_master
+    const charizard = createRogueMon({ speciesId: 'charizard', level: 100 });
+    run1.party = [charizard];
+    const hofEvolved = evaluateQuestUnlocks([flyingMaster], new Set(), 'ENTER_HALL_OF_FAME', run1, ctx);
+    assert.deepEqual(hofEvolved.map((n) => n.questId), ['flying_master']);
+
+    // 4. Bulbasaur (never gains Flying) MUST fail flying_master at TRAINER_BATTLE_START, permanently blocking HoF unlock
+    const bulbasaur = createRogueMon({ speciesId: 'bulbasaur', level: 15 });
+    const run2 = makeRun([bulbasaur]);
+    evaluateQuestUnlocks([flyingMaster], new Set(), 'TRAINER_BATTLE_START', run2, ctx);
+    assert.ok((run2.failedQuestIds ?? []).includes('flying_master'), 'Non-Flying lineage Bulbasaur must fail flying_master guard');
+    run2.party = [charizard];
+    assert.equal(
+      evaluateQuestUnlocks([flyingMaster], new Set(), 'ENTER_HALL_OF_FAME', run2, ctx).length,
+      0,
+      'Failed flying_master guard must remain blocked even after swapping party before HoF'
+    );
+
+    // 5. underdog_bst uses effective BST (rejects Mega Beedrill 495, Schooling Wishiwashi 620, Hero Palafin 650)
+    const plainBeedrill = createRogueMon({ speciesId: 'beedrill', level: 100 });
+    assert.equal(
+      evaluateQuestUnlocks([underdogQuest], new Set(), 'ENTER_HALL_OF_FAME', makeRun([plainBeedrill]), ctx).length,
+      1,
+      'Plain Beedrill (BST 395) must pass underdog_bst'
+    );
+    const megaBeedrill = createRogueMon({ speciesId: 'beedrill', level: 100, item: 'Beedrillite' });
+    assert.equal(
+      evaluateQuestUnlocks([underdogQuest], new Set(), 'ENTER_HALL_OF_FAME', makeRun([megaBeedrill]), ctx).length,
+      0,
+      'Beedrill + Beedrillite (effective Mega BST 495) must fail underdog_bst'
+    );
+    const wishiwashi = createRogueMon({ speciesId: 'wishiwashi', level: 100 });
+    wishiwashi.ability = 'Schooling';
+    assert.equal(
+      evaluateQuestUnlocks([underdogQuest], new Set(), 'ENTER_HALL_OF_FAME', makeRun([wishiwashi]), ctx).length,
+      0,
+      'Schooling Wishiwashi (effective BST 620) must fail underdog_bst'
+    );
+    const palafin = createRogueMon({ speciesId: 'palafin', level: 100 });
+    palafin.ability = 'Zero to Hero';
+    assert.equal(
+      evaluateQuestUnlocks([underdogQuest], new Set(), 'ENTER_HALL_OF_FAME', makeRun([palafin]), ctx).length,
+      0,
+      'Zero to Hero Palafin (effective BST 650) must fail underdog_bst'
+    );
+
+    // 6. gimmick_all_clear unlocks with enemyGimmicksEnabled + >=1 player gimmick
+    assert.equal(
+      evaluateQuestUnlocks(
+        [enemyGimmickQuest],
+        new Set(),
+        'ENTER_HALL_OF_FAME',
+        makeRun([charizard], { enabledGimmicks: [], enemyGimmicksEnabled: true }),
+        ctx
+      ).length,
+      0
+    );
+    assert.equal(
+      evaluateQuestUnlocks(
+        [enemyGimmickQuest],
+        new Set(),
+        'ENTER_HALL_OF_FAME',
+        makeRun([charizard], { enabledGimmicks: ['mega'], enemyGimmicksEnabled: true }),
+        ctx
+      ).length,
+      1
+    );
+
+    // 7. safari_legend_3 progress counts legacy safariMons lacking explicit isLegendary flag when ctx.isLegendarySpecies is provided
+    const legacyProfile: any = {
+      completedQuests: [],
+      safariMons: [
+        { uid: 'l1', speciesId: 'mewtwo' },
+        { uid: 'l2', speciesId: 'rayquaza' },
+        { uid: 'l3', speciesId: 'pikachu' },
+      ],
+    };
+    const prog = getAchievementProgress('safari_legend_3', legacyProfile, null, {
+      isLegendarySpecies: isLegendaryOrMythicalSpecies,
+    });
+    assert.equal(prog.current, 2);
+    assert.equal(prog.target, 3);
+
+    // 8. underdog_bst guards TRAINER_BATTLE_START (cannot bring Rotom-Wash 520 mid-run and switch back to base Rotom 440 before HoF)
+    const rotomWash = createRogueMon({ speciesId: 'rotomwash', level: 80 });
+    const rotomBase = createRogueMon({ speciesId: 'rotom', level: 80 });
+    const runUnderdog = makeRun([rotomWash]);
+    evaluateQuestUnlocks([underdogQuest], new Set(), 'TRAINER_BATTLE_START', runUnderdog, ctx);
+    assert.ok((runUnderdog.failedQuestIds ?? []).includes('underdog_bst'), 'High-BST Rotom-Wash in trainer battle must fail underdog_bst guard');
+    runUnderdog.party = [rotomBase];
+    assert.equal(
+      evaluateQuestUnlocks([underdogQuest], new Set(), 'ENTER_HALL_OF_FAME', runUnderdog, ctx).length,
+      0,
+      'Swapping back to base Rotom (440) before HoF must NOT bypass failed underdog_bst guard'
+    );
+  });
+
+  test('Transformed Ditto leveling up mid-battle retains Ditto base HP and copied target combat stats', () => {
+    const ditto = createRogueMon({
+      uid: 'ditto_lvl_mid',
+      speciesId: 'ditto',
+      level: 50,
+      customMoves: ['Transform'],
+      fixedIv: 31,
+    });
+    ditto.ability = 'Imposter';
+    const blissey = createRogueMon({
+      uid: 'foe_blissey',
+      speciesId: 'blissey',
+      level: 80,
+      customMoves: ['Tackle'],
+      fixedIv: 31,
+    });
+    blissey.currentHp = 1;
+    const snorlax = createRogueMon({
+      uid: 'foe_snorlax',
+      speciesId: 'snorlax',
+      level: 80,
+      customMoves: ['Splash'],
+      fixedIv: 31,
+    });
+
+    const sess = new RogueBattleSession([ditto], [blissey, snorlax], {
+      kind: 'TRAINER',
+      enemyName: 'Ditto Level Tester',
+      levelCap: 100,
+      difficulty: 'AVERAGE',
+      battleSeed: 'ditto-mid-levelup-hp',
+    });
+
+    const snap0 = sess.getSnapshot();
+    const preMaxHp = snap0.playerActive!.maxHp;
+    const preLvl = snap0.playerActive!.level;
+    const preCopiedSpd = (sess as any).battle.p1.active[0].storedStats.spd;
+    (sess as any).battle.p2.active[0].hp = 1;
+    const snap1 = sess.submitAction({ type: 'move', moveSlot: 1 });
+    assert.equal(snap1.outcome, 'ONGOING');
+    assert.ok(snap1.playerActive!.level > preLvl, 'Ditto should level up mid-battle after KOing Lv.80 Blissey');
+    const syncedDitto = sess.exportSyncedParty()[0]!;
+    assert.equal(
+      snap1.playerActive!.maxHp,
+      syncedDitto.maxHp,
+      `Transformed Ditto live maxHp (${snap1.playerActive!.maxHp}) must equal Ditto base maxHp (${syncedDitto.maxHp})`
+    );
+    assert.ok(
+      snap1.playerActive!.maxHp >= preMaxHp && snap1.playerActive!.maxHp <= 250,
+      `Transformed Ditto maxHp must stay within Ditto base-48 range, got ${snap1.playerActive!.maxHp}`
+    );
+    const postCopiedSpd = (sess as any).battle.p1.active[0].storedStats.spd;
+    assert.equal(postCopiedSpd, preCopiedSpd, 'Transformed Ditto must keep copied target storedStats until switching out');
   });
 });

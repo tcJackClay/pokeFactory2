@@ -44,8 +44,9 @@ export interface QuestEvalContext {
   roomType?: RoomType | string;
   profile?: PlayerProfile;
   isLegendarySpecies?: (speciesId: string) => boolean;
-  getSpeciesBst?: (speciesId: string) => number;
+  getSpeciesBst?: (speciesId: string, item?: string, ability?: string) => number;
   getSpeciesLineageIds?: (speciesId: string) => string[];
+  getSpeciesForwardLineageTypes?: (speciesId: string) => string[];
   victoryLapStreak?: number;
   victoryLapDifficulty?: VictoryLapDifficulty;
   victoryLapIsSelfMirror?: boolean;
@@ -80,31 +81,32 @@ interface AchievementRule {
   def: QuestDefinition;
   money: number;
   supplies: number;
+  rewardShopItemIds?: string[];
   events: QuestTriggerEvent[];
   guard?: (event: QuestTriggerEvent, run: RunState, ctx?: QuestEvalContext) => boolean; // return true to mark FAILED for this run
   check: (event: QuestTriggerEvent, run: RunState, ctx: QuestEvalContext, completedSet: Set<string>) => boolean;
   progress: (profile: PlayerProfile | null, run?: RunState | null, ctx?: QuestEvalContext) => AchievementProgress;
 }
 
-const MONOTYPE_META: Array<{ id: string; type: string; nameZh: string }> = [
-  { id: 'normal_master', type: 'Normal', nameZh: '一般' },
-  { id: 'fire_master', type: 'Fire', nameZh: '火' },
-  { id: 'water_master', type: 'Water', nameZh: '水' },
-  { id: 'grass_master', type: 'Grass', nameZh: '草' },
-  { id: 'electric_master', type: 'Electric', nameZh: '电' },
-  { id: 'ice_master', type: 'Ice', nameZh: '冰' },
-  { id: 'fighting_master', type: 'Fighting', nameZh: '格斗' },
-  { id: 'poison_master', type: 'Poison', nameZh: '毒' },
-  { id: 'ground_master', type: 'Ground', nameZh: '地面' },
-  { id: 'flying_master', type: 'Flying', nameZh: '飞行' },
-  { id: 'psychic_master', type: 'Psychic', nameZh: '超能力' },
-  { id: 'bug_master', type: 'Bug', nameZh: '虫' },
-  { id: 'rock_master', type: 'Rock', nameZh: '岩石' },
-  { id: 'ghost_master', type: 'Ghost', nameZh: '幽灵' },
-  { id: 'dragon_master', type: 'Dragon', nameZh: '龙' },
-  { id: 'dark_master', type: 'Dark', nameZh: '恶' },
-  { id: 'steel_master', type: 'Steel', nameZh: '钢' },
-  { id: 'fairy_master', type: 'Fairy', nameZh: '妖精' },
+const MONOTYPE_META: Array<{ id: string; type: string; nameZh: string; zCrystalId: string; teraShardId: string }> = [
+  { id: 'normal_master', type: 'Normal', nameZh: '一般', zCrystalId: 'normaliumz', teraShardId: 'terashard_normal' },
+  { id: 'fire_master', type: 'Fire', nameZh: '火', zCrystalId: 'firiumz', teraShardId: 'terashard_fire' },
+  { id: 'water_master', type: 'Water', nameZh: '水', zCrystalId: 'wateriumz', teraShardId: 'terashard_water' },
+  { id: 'grass_master', type: 'Grass', nameZh: '草', zCrystalId: 'grassiumz', teraShardId: 'terashard_grass' },
+  { id: 'electric_master', type: 'Electric', nameZh: '电', zCrystalId: 'electriumz', teraShardId: 'terashard_electric' },
+  { id: 'ice_master', type: 'Ice', nameZh: '冰', zCrystalId: 'iciumz', teraShardId: 'terashard_ice' },
+  { id: 'fighting_master', type: 'Fighting', nameZh: '格斗', zCrystalId: 'fightiniumz', teraShardId: 'terashard_fighting' },
+  { id: 'poison_master', type: 'Poison', nameZh: '毒', zCrystalId: 'poisoniumz', teraShardId: 'terashard_poison' },
+  { id: 'ground_master', type: 'Ground', nameZh: '地面', zCrystalId: 'groundiumz', teraShardId: 'terashard_ground' },
+  { id: 'flying_master', type: 'Flying', nameZh: '飞行', zCrystalId: 'flyiniumz', teraShardId: 'terashard_flying' },
+  { id: 'psychic_master', type: 'Psychic', nameZh: '超能力', zCrystalId: 'psychiumz', teraShardId: 'terashard_psychic' },
+  { id: 'bug_master', type: 'Bug', nameZh: '虫', zCrystalId: 'buginiumz', teraShardId: 'terashard_bug' },
+  { id: 'rock_master', type: 'Rock', nameZh: '岩石', zCrystalId: 'rockiumz', teraShardId: 'terashard_rock' },
+  { id: 'ghost_master', type: 'Ghost', nameZh: '幽灵', zCrystalId: 'ghostiumz', teraShardId: 'terashard_ghost' },
+  { id: 'dragon_master', type: 'Dragon', nameZh: '龙', zCrystalId: 'dragoniumz', teraShardId: 'terashard_dragon' },
+  { id: 'dark_master', type: 'Dark', nameZh: '恶', zCrystalId: 'darkiniumz', teraShardId: 'terashard_dark' },
+  { id: 'steel_master', type: 'Steel', nameZh: '钢', zCrystalId: 'steeliumz', teraShardId: 'terashard_steel' },
+  { id: 'fairy_master', type: 'Fairy', nameZh: '妖精', zCrystalId: 'fairiumz', teraShardId: 'terashard_fairy' },
 ];
 
 export const MONOTYPE_ACHIEVEMENT_IDS = new Set(MONOTYPE_META.map((m) => m.id));
@@ -695,9 +697,27 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   },
   {
     def: defBase({
+      id: 'gimmick_dynamax_clear',
+      nameZh: '极巨共鸣',
+      descriptionZh: '启用极巨化机制并通关一次冒险，解锁局外商店「极巨菇」购买。',
+      category: 'ADVENTURE',
+      displayGroup: '经济与战斗',
+      rarity: 'rare',
+      money: 4000,
+      supplies: 6,
+    }),
+    money: 4000,
+    supplies: 6,
+    rewardShopItemIds: ['max_mushrooms'],
+    events: ['ENTER_HALL_OF_FAME'],
+    check: (_ev, run) => Boolean(run.enabledGimmicks?.includes('dynamax')),
+    progress: (profile) => makeProgress(profile?.completedQuests.includes('gimmick_dynamax_clear') ? 1 : 0, 1),
+  },
+  {
+    def: defBase({
       id: 'gimmick_all_clear',
-      nameZh: '全机制强敌通关',
-      descriptionZh: '开启「敌方机制高赏金开关」并成功通关一次冒险。',
+      nameZh: '强敌机制通关',
+      descriptionZh: '开启「敌方机制解放」开关与至少 1 项我方对战机制并成功通关一次冒险。',
       category: 'ADVENTURE',
       displayGroup: '经济与战斗',
       rarity: 'epic',
@@ -1155,7 +1175,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
     def: defBase({
       id: 'underdog_bst',
       nameZh: '以弱胜强',
-      descriptionZh: '通关进入名人堂时，全队宝可梦种族值总和均不超过 480。',
+      descriptionZh: '全程训练家对战与进入名人堂时，全队宝可梦有效种族值总和均不超过 480。',
       category: 'CHALLENGE',
       displayGroup: '战术极限',
       rarity: 'epic',
@@ -1165,12 +1185,17 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
     }),
     money: 9000,
     supplies: 15,
-    events: ['ENTER_HALL_OF_FAME'],
+    events: ['TRAINER_BATTLE_START', 'ENTER_HALL_OF_FAME'],
+    guard: (ev, run, ctx) => {
+      if (ev === 'ENTER_HALL_OF_FAME') return false;
+      if (run.party.length === 0 || !ctx?.getSpeciesBst) return false;
+      return !run.party.every((m) => (ctx.getSpeciesBst!(m.speciesId, m.item, m.ability) ?? 999) <= 480);
+    },
     check: (ev, run, ctx) =>
       ev === 'ENTER_HALL_OF_FAME' &&
       run.party.length > 0 &&
       Boolean(ctx.getSpeciesBst) &&
-      run.party.every((m) => (ctx.getSpeciesBst!(m.speciesId) ?? 999) <= 480),
+      run.party.every((m) => (ctx.getSpeciesBst!(m.speciesId, m.item, m.ability) ?? 999) <= 480),
     progress: (profile) => makeProgress(profile?.completedQuests.includes('underdog_bst') ? 1 : 0, 1),
   },
   {
@@ -1409,12 +1434,14 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
         '世代'
       ),
   },
-  // 18 Monotype Masters (STRICTLY guarded during every NPC Trainer/Boss battle + Hall of Fame; wild catches never falsely fail!)
+  // 18 Monotype Masters (authentic GBA type_master.json rewards: each unlocks matching Type Z-Crystal & Type Tera Shard in Hub Mart!)
+  // During trainer battles, pre-evos whose forward evolution lineage gains the target type are permitted;
+  // on entering the Hall of Fame, every party member must actively possess the target type.
   ...MONOTYPE_META.map<AchievementRule>((mt) => ({
     def: defBase({
       id: mt.id,
       nameZh: `${mt.nameZh}属性大师`,
-      descriptionZh: `仅使用包含「${mt.nameZh}」属性的宝可梦完成全部训练家对战并进入名人堂。`,
+      descriptionZh: `仅使用包含「${mt.nameZh}」属性的宝可梦完成全部训练家对战（进化链后续可获得该属性的初阶宝可梦也可参战，最终进殿堂时全队须均具备该属性），解锁局外商店对应属性 Z 纯晶与太晶碎块。`,
       category: 'HALL_OF_FAME',
       displayGroup: '纯色属性大师',
       rarity: 'rare',
@@ -1423,11 +1450,16 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
     }),
     money: 5000,
     supplies: 8,
+    rewardShopItemIds: [mt.zCrystalId, mt.teraShardId],
     events: ['TRAINER_BATTLE_START', 'ENTER_HALL_OF_FAME'],
-    guard: (ev, run) => {
+    guard: (ev, run, ctx) => {
       if (ev === 'ENTER_HALL_OF_FAME') return false;
       if (run.party.length === 0) return false;
-      return !run.party.every((m) => m.types.includes(mt.type));
+      return !run.party.every((m) => {
+        if (m.types.includes(mt.type)) return true;
+        const forwardTypes = ctx?.getSpeciesForwardLineageTypes?.(m.speciesId);
+        return Boolean(forwardTypes && forwardTypes.includes(mt.type));
+      });
     },
     check: (ev, run) =>
       ev === 'ENTER_HALL_OF_FAME' &&
@@ -1781,7 +1813,7 @@ export function computeQuestRewards(quest: QuestDefinition): ComputedQuestReward
       money: rule.money,
       supplies: rule.supplies,
       rewardSpecies: [],
-      shopItemIds: [],
+      shopItemIds: [...(rule.rewardShopItemIds ?? [])],
       directItems: [],
       hubUpgrades: [],
       flags: [],
@@ -1899,9 +1931,10 @@ export function grantAchievementRewardsToProfile(
   frameId?: string;
   badgeId?: string;
   cardId?: string;
+  shopItemIds: string[];
 } {
   const def = getAchievementById(questId);
-  if (!def) return { money: 0, supplies: 0 };
+  if (!def) return { money: 0, supplies: 0, shopItemIds: [] };
   const rewards = computeQuestRewards(def);
   profile.money += rewards.money;
   profile.buildingSupplies += rewards.supplies;
@@ -1926,6 +1959,13 @@ export function grantAchievementRewardsToProfile(
     set.add(rewards.cardId);
     profile.unlockedCardIds = Array.from(set);
   }
+  if (rewards.shopItemIds.length > 0) {
+    const shopSet = new Set(profile.unlockedShopItems ?? []);
+    for (const itemId of rewards.shopItemIds) {
+      shopSet.add(itemId);
+    }
+    profile.unlockedShopItems = Array.from(shopSet);
+  }
   return {
     money: rewards.money,
     supplies: rewards.supplies,
@@ -1933,13 +1973,14 @@ export function grantAchievementRewardsToProfile(
     frameId: rewards.frameId,
     badgeId: rewards.badgeId,
     cardId: rewards.cardId,
+    shopItemIds: rewards.shopItemIds,
   };
 }
 
 /**
- * Syncs unlocked cosmetic items and achievement-exclusive cards for already-claimed
- * legacy achievements (e.g., an existing player who already claimed `champion` before
- * this update immediately gets Steven card + Hall of Fame Rookie title + Crown badge!).
+ * Syncs unlocked cosmetic items, achievement-exclusive cards, and GBA achievement-unlocked
+ * Hub Mart rare items (Type Z-Crystals, Tera Shards, Max Mushrooms, Terapagos Stellar Shard)
+ * for already-completed/claimed achievements.
  */
 export function syncClaimedAchievementCosmetics(profile: PlayerProfile): void {
   const claimedSet = new Set(profile.claimedQuests ?? []);
@@ -1952,6 +1993,7 @@ export function syncClaimedAchievementCosmetics(profile: PlayerProfile): void {
   const cards = new Set(profile.unlockedCardIds ?? ['brendan', 'may']);
   cards.add('brendan');
   cards.add('may');
+  const unlockedShop = new Set(profile.unlockedShopItems ?? []);
 
   for (const id of claimedSet) {
     const def = getAchievementById(id);
@@ -1971,8 +2013,24 @@ export function syncClaimedAchievementCosmetics(profile: PlayerProfile): void {
     }
   }
 
+  for (const id of earnedSet) {
+    const rule = RULE_BY_ID.get(id);
+    if (!rule?.rewardShopItemIds) continue;
+    for (const itemId of rule.rewardShopItemIds) {
+      unlockedShop.add(itemId);
+    }
+  }
+  if (
+    profile.masteredSpeciesIds?.some(
+      (sp) => sp === 'terapagos' || sp === 'terapagosterastal' || sp === 'terapagosstellar'
+    )
+  ) {
+    unlockedShop.add('terashard_stellar');
+  }
+
   profile.unlockedTitleIds = Array.from(titles);
   profile.unlockedFrameIds = Array.from(frames);
   profile.unlockedBadgeIds = Array.from(badges);
   profile.unlockedCardIds = Array.from(cards);
+  profile.unlockedShopItems = Array.from(unlockedShop);
 }

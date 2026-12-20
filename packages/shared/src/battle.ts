@@ -121,6 +121,7 @@ export interface BattleGimmickState {
   zMovesMeta?: Array<BattleTransformedMoveMeta | null>;
   canDynamax: boolean;
   isDynamaxed: boolean;
+  dynamaxTurnsLeft?: number;
   maxMoveNames?: Array<string | null>;
   maxMovesMeta?: Array<BattleTransformedMoveMeta | null>;
   canTera: boolean;

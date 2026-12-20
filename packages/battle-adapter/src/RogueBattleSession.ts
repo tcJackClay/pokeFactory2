@@ -42,6 +42,7 @@ import {
   getZMoveBasePower,
   isMoveAbilityDelayed,
 } from './ai.js';
+import { isMegaSpecies } from './dexLookup.js';
 import { resolveEffectiveAiTier, type ResolvedAiTier } from './ai/config.js';
 import {
   SyncSearchDecider,
@@ -433,6 +434,7 @@ export class RogueBattleSession {
   private enemyAceSim: SimPokemon | null = null;
   private dynamaxTeraNotice?: string;
   private gimmickCharges: GimmickChargeMap | null = null;
+  private ultraBurstBonusZSim: SimPokemon | null = null;
   private playerUsedGimmickSims = new Set<SimPokemon>();
   private enemyUsedGimmickSims = new Set<SimPokemon>();
   private teraMap = new Map<SimPokemon, { teraType: string; originalTypes: string[] }>();
@@ -503,16 +505,51 @@ export class RogueBattleSession {
     this.doubles = Boolean(config.doubles) && alive.length >= 2 && this.enemyParty.length >= 2;
     const formatId = config.formatId || (this.doubles ? 'gen9doublescustomgame' : 'gen9customgame');
 
+    // Plan B: All 4 enabled battle gimmicks (Mega / Z-Move / Dynamax / Terastallization) coexist in the same battle!
+    // Resolve enabled pools BEFORE constructing Battle so Primal Reversion (Red/Blue Orb) is gated by Mega Pedestal,
+    // while keeping authentic free entry-triggered Primal Reversion whenever Mega is enabled.
+    const resolveGimmickPool = (rawList: BattleGimmickId[]): BattleGimmickId[] => {
+      const requested = Array.from(new Set(rawList));
+      const active: BattleGimmickId[] = [];
+      if (requested.includes('mega')) active.push('mega');
+      if (requested.includes('zmove')) active.push('zmove');
+      if (requested.includes('dynamax')) active.push('dynamax');
+      if (requested.includes('tera')) active.push('tera');
+      return active;
+    };
+    this.enabledBattleGimmicks = resolveGimmickPool(config.enabledGimmicks ?? []);
+    this.enemyEnabledBattleGimmicks = config.enemyEnabledGimmicks
+      ? resolveGimmickPool(config.enemyEnabledGimmicks)
+      : [...this.enabledBattleGimmicks];
+    if (this.enabledBattleGimmicks.length > 0 && config.gimmickCharges) {
+      const initCharges: GimmickChargeMap = {};
+      for (const g of this.enabledBattleGimmicks) {
+        initCharges[g] = config.gimmickCharges[g] !== false;
+      }
+      this.gimmickCharges = initCharges;
+    }
+
+    const toBattleSet = (mon: RogueMonInstance, allowPrimal: boolean) => {
+      const set = toShowdownSet(mon);
+      if (!allowPrimal && set.item) {
+        const key = set.item.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (key === 'redorb' || key === 'blueorb') {
+          set.item = '';
+        }
+      }
+      return set;
+    };
+
     this.battle = new Battle({
       formatid: formatId as never,
       ...(config.battleSeed ? { seed: deriveShowdownSeed(config.battleSeed) as never } : {}),
       p1: {
         name: 'Player',
-        team: this.playerParty.map(toShowdownSet) as never,
+        team: this.playerParty.map((m) => toBattleSet(m, this.enabledBattleGimmicks.includes('mega'))) as never,
       },
       p2: {
         name: config.enemyName,
-        team: this.enemyParty.map(toShowdownSet) as never,
+        team: this.enemyParty.map((m) => toBattleSet(m, this.enemyEnabledBattleGimmicks.includes('mega'))) as never,
       },
     });
 
@@ -602,29 +639,6 @@ export class RogueBattleSession {
 
     // Apply authentic GBA in-run Battle Charms & Curses (Torment, Crit)
     this.applyActiveCharmCurseVolatiles(false);
-
-    // Plan B: All 4 enabled battle gimmicks (Mega / Z-Move / Dynamax / Terastallization) coexist in the same battle!
-    // Each gimmick maintains its own independent 1-charge (glowing = ready, grayed = spent); per-mon non-stacking still applies.
-    const resolveGimmickPool = (rawList: BattleGimmickId[]): BattleGimmickId[] => {
-      const requested = Array.from(new Set(rawList));
-      const active: BattleGimmickId[] = [];
-      if (requested.includes('mega')) active.push('mega');
-      if (requested.includes('zmove')) active.push('zmove');
-      if (requested.includes('dynamax')) active.push('dynamax');
-      if (requested.includes('tera')) active.push('tera');
-      return active;
-    };
-    this.enabledBattleGimmicks = resolveGimmickPool(config.enabledGimmicks ?? []);
-    this.enemyEnabledBattleGimmicks = config.enemyEnabledGimmicks
-      ? resolveGimmickPool(config.enemyEnabledGimmicks)
-      : [...this.enabledBattleGimmicks];
-    if (this.enabledBattleGimmicks.length > 0 && config.gimmickCharges) {
-      const initCharges: GimmickChargeMap = {};
-      for (const g of this.enabledBattleGimmicks) {
-        initCharges[g] = config.gimmickCharges[g] !== false;
-      }
-      this.gimmickCharges = initCharges;
-    }
 
     // Install unified Showdown `runEvent` + `fieldEvent` interceptors (shared with sandbox/search clones)
     attachRogueBattleHooks(this.battle, {
@@ -866,7 +880,7 @@ export class RogueBattleSession {
     if (!pool.includes('dynamax')) return false;
     if (side === 'p1' && (this.playerDynamaxUsed || this.playerUsedGimmickSims.has(simMon))) return false;
     if (side === 'p2' && (this.enemyDynamaxUsed || this.enemyUsedGimmickSims.has(simMon))) return false;
-    if (simMon.species.isMega) return false;
+    if (isMegaSpecies(simMon.species)) return false;
     if ((simMon as unknown as { terastallized?: string }).terastallized) return false;
     if ((simMon.volatiles as Record<string, unknown>)?.dynamax) return false;
     const dmaxReq = (
@@ -1771,7 +1785,9 @@ export class RogueBattleSession {
         }
       } else if ((cmd === '-formechange' || cmd === 'detailschange') && parts[2] && parts[3]) {
         const rawDetails = parts[3].split(',')[0]?.trim() ?? '';
-        const isMegaDetail = cmd === 'detailschange' && /-mega(?:-?[xy])?$/i.test(rawDetails);
+        const isMegaDetail =
+          cmd === 'detailschange' &&
+          (/-mega(?:-?[xyz])?$/i.test(rawDetails) || isMegaSpecies(Dex.species.get(rawDetails)));
         if (rawDetails && !isMegaDetail) {
           const actor = this.formatActor(parts[2]);
           const formZh = this.formatFormeLabel(rawDetails);
@@ -1954,6 +1970,9 @@ export class RogueBattleSession {
             this.consumePlayerGimmickCharge('mega');
           } else if (this.enabledBattleGimmicks.includes('zmove') && this.isPlayerGimmickCharged('zmove')) {
             this.consumePlayerGimmickCharge('zmove');
+            // When Ultra Burst consumed the Z-Move charge (Z-only or depleted Mega), allow Ultra Necrozma
+            // to still unleash its 1 signature Z-Move (Light That Burns the Sky) in this same battle.
+            if (simMon) this.ultraBurstBonusZSim = simMon;
           }
         } else if (simMon) {
           this.enemyUsedGimmickSims.add(simMon);
@@ -1983,7 +2002,11 @@ export class RogueBattleSession {
         const simMon = this.resolveSimPokemonByIdent(parts[2]);
         if (parts[2].startsWith('p1')) {
           if (simMon) this.playerUsedGimmickSims.add(simMon);
-          this.consumePlayerGimmickCharge('zmove');
+          if (simMon && this.ultraBurstBonusZSim === simMon) {
+            this.ultraBurstBonusZSim = null;
+          } else {
+            this.consumePlayerGimmickCharge('zmove');
+          }
         } else if (simMon) {
           this.enemyUsedGimmickSims.add(simMon);
         }
@@ -2138,20 +2161,23 @@ export class RogueBattleSession {
             overLevel: allowOverLevel,
             expMult,
           });
-          // Sync mid-battle level-up HP, level & live combat stats cleanly (preserving Zygarde-Complete / Terapagos form HP!) (D14, D23)
+          // Sync mid-battle level-up HP, level & live combat stats cleanly
+          // (preserving Zygarde-Complete / Terapagos form HP, while keeping transformed Ditto's true base HP & copied combat stats!) (D14, D23)
           if (res.leveledUp) {
             const simP = this.p1MonToSim.get(rec);
             if (simP && !simP.fainted) {
               const hpGain = Math.max(0, rec.maxHp - prevMaxHp);
               const simIsDmax = Boolean((simP.volatiles as Record<string, unknown>)?.dynamax);
+              const simIsTransformed = this.isSimTransformed(simP);
               const simMutable = simP as unknown as {
                 level: number;
                 baseMaxhp?: number;
                 storedStats?: Record<string, number>;
                 baseStoredStats?: Record<string, number>;
               };
-              const liveFormSp = simP.species;
-              const liveFormMaxHp = calcMaxHp(liveFormSp.baseStats.hp, rec.ivs.hp, rec.evs.hp, rec.level);
+              const baseSp = Dex.species.get(rec.speciesId);
+              const statSourceSp = simIsTransformed && baseSp.exists ? baseSp : simP.species;
+              const liveFormMaxHp = calcMaxHp(statSourceSp.baseStats.hp, rec.ivs.hp, rec.evs.hp, rec.level);
               simMutable.level = rec.level;
               simMutable.baseMaxhp = liveFormMaxHp;
               simP.maxhp = simIsDmax ? liveFormMaxHp * 2 : liveFormMaxHp;
@@ -2159,11 +2185,12 @@ export class RogueBattleSession {
               const nat = Dex.natures.get(rec.nature);
               const statKeys: Array<'atk' | 'def' | 'spa' | 'spd' | 'spe'> = ['atk', 'def', 'spa', 'spd', 'spe'];
               for (const sk of statKeys) {
-                const rawStat = Math.floor(((2 * liveFormSp.baseStats[sk] + rec.ivs[sk] + Math.floor(rec.evs[sk] / 4)) * rec.level) / 100) + 5;
+                const rawStat = Math.floor(((2 * statSourceSp.baseStats[sk] + rec.ivs[sk] + Math.floor(rec.evs[sk] / 4)) * rec.level) / 100) + 5;
                 const mult = nat.plus === sk ? 1.1 : nat.minus === sk ? 0.9 : 1;
                 const computed = Math.max(1, Math.floor(rawStat * mult));
                 if (simMutable.baseStoredStats) simMutable.baseStoredStats[sk] = computed;
-                if (simMutable.storedStats) simMutable.storedStats[sk] = computed;
+                // Transformed mons retain their copied target's combat stats until switching out
+                if (!simIsTransformed && simMutable.storedStats) simMutable.storedStats[sk] = computed;
               }
             }
           }
@@ -3176,7 +3203,11 @@ export class RogueBattleSession {
         return ' ultra';
       }
       if (!this.enabledBattleGimmicks.includes(gimmick)) return '';
-      if (!this.isPlayerGimmickCharged(gimmick)) return '';
+      const allowUltraBonusZ =
+        gimmick === 'zmove' &&
+        allowUltraNecrozmaZ &&
+        this.ultraBurstBonusZSim === activeSim;
+      if (!this.isPlayerGimmickCharged(gimmick) && !allowUltraBonusZ) return '';
       if (gimmick === 'mega' && activeReq.canMegaEvo && !pendingMegaQueued) {
         return ' mega';
       }
@@ -3195,7 +3226,7 @@ export class RogueBattleSession {
         gimmick === 'tera' &&
         !pendingTeraQueued &&
         !this.playerTeraMonUid &&
-        !activeSim.species.isMega &&
+        !isMegaSpecies(activeSim.species) &&
         !(activeSim.volatiles as Record<string, unknown>)?.dynamax
       ) {
         if (activeReq.canTerastallize) {
@@ -3623,7 +3654,7 @@ export class RogueBattleSession {
         (simMon as unknown as { terastallized?: string }).terastallized ||
         this.teraMap.get(simMon)?.teraType,
       isDynamaxed: Boolean((simMon.volatiles as Record<string, unknown>)?.dynamax),
-      isMega: Boolean(simMon.species.isMega),
+      isMega: isMegaSpecies(simMon.species),
       uniqueRarity: src?.uniqueMeta?.rarity,
       hasMissingPp: simMon.moveSlots.some((s) => s.pp < s.maxpp),
     };
@@ -3671,9 +3702,14 @@ export class RogueBattleSession {
       forceSwitch && Boolean(req?.side?.pokemon?.[activeControlSlot]?.reviving);
     const activeSlotReq = req?.active?.[activeControlSlot];
     const trapped = Boolean(activeSlotReq?.trapped || activeSlotReq?.maybeTrapped);
-    const isDynamaxed = Boolean(
-      playerActiveSim && (playerActiveSim.volatiles as Record<string, unknown>)?.dynamax
-    );
+    const dynamaxVolatile = playerActiveSim
+      ? ((playerActiveSim.volatiles as Record<string, { turns?: number }> | undefined)?.dynamax ?? null)
+      : null;
+    const isDynamaxed = Boolean(dynamaxVolatile);
+    const dynamaxTurnsLeft =
+      isDynamaxed && typeof dynamaxVolatile?.turns === 'number' && dynamaxVolatile.turns > 0
+        ? dynamaxVolatile.turns
+        : undefined;
     const rawMoves = activeSlotReq?.moves ?? [];
     const pendingHasToken = (tok: RegExp) => this.pendingDoublesChoices.some((c) => Boolean(c && tok.test(c)));
     const pendingMegaQueued = pendingHasToken(/\b(mega|ultra)\b/i);
@@ -4036,7 +4072,14 @@ export class RogueBattleSession {
       canZMove:
         !forceSwitch &&
         this.outcome === 'ONGOING' &&
-        zCharged &&
+        (zCharged ||
+          Boolean(
+            playerActiveSim &&
+              this.ultraBurstBonusZSim === playerActiveSim &&
+              playerActiveSim.species.id === 'necrozmaultra' &&
+              playerActiveSim.item === 'ultranecroziumz' &&
+              !pendingZQueued
+          )) &&
         (!activeMonUsedGimmick ||
           Boolean(
             playerActiveSim &&
@@ -4049,6 +4092,7 @@ export class RogueBattleSession {
       zMovesMeta,
       canDynamax: canDynamaxNow,
       isDynamaxed,
+      ...(dynamaxTurnsLeft !== undefined ? { dynamaxTurnsLeft } : {}),
       maxMoveNames: maxMoveNames.length > 0 ? maxMoveNames : undefined,
       maxMovesMeta,
       canTera:
@@ -4061,7 +4105,7 @@ export class RogueBattleSession {
         Boolean(
           playerActiveSim &&
             !playerActiveSim.fainted &&
-            !playerActiveSim.species.isMega &&
+            !isMegaSpecies(playerActiveSim.species) &&
             !isDynamaxed &&
             (this.battle.gen >= 9
               ? Boolean(activeSlotReq?.canTerastallize)

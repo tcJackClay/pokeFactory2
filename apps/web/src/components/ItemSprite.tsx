@@ -31,7 +31,7 @@ function resolveLocalItemUrl(itemKey: string): string | null {
     compact === 'megaring' ||
     compact === 'redorb' ||
     compact === 'blueorb' ||
-    (/ite[xy]?$/.test(compact) && compact !== 'eviolite' && compact !== 'meteorite' && compact !== 'blackaugurite')
+    (/ite[xyz]?$/.test(compact) && compact !== 'eviolite' && compact !== 'meteorite' && compact !== 'blackaugurite')
   ) {
     return withBase('/items/mega-stone.png');
   }

@@ -419,7 +419,7 @@ export function SettingsPage({
           <WfSearchInput
             value={guideQuery}
             onChange={setGuideQuery}
-            placeholder="搜索玩法关键词（如：独特、异域、原野、引继码、机制）"
+            placeholder="搜索玩法关键词..."
           />
           {filteredChapters.length === 0 ? (
             <WfEmptyState size="sm">未找到匹配的玩法条目</WfEmptyState>
@@ -481,15 +481,6 @@ export function SettingsPage({
       {/* ── TAB 3: CHANGELOG ── */}
       {activeTab === 'changelog' && (
         <div className="flex flex-col gap-2.5">
-          <div className="flex items-center justify-between rounded-xl border border-[color:var(--skin-accent)]/35 bg-[color:var(--skin-accent)]/10 px-3 py-2 text-[11px]">
-            <span className="font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
-              当前版本：{APP_RELEASE_VERSION}
-            </span>
-            <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
-              {buildTag ? `Build ${buildTag}` : '本地开发版'}
-            </span>
-          </div>
-
           {CHANGELOG_RELEASES.map((rel, idx) => {
             const expanded = openVersion === rel.version;
             const isLatest = idx === 0;

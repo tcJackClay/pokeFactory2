@@ -1,9 +1,7 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useState, type ComponentProps } from 'react';
 import {
-  RARITY_STYLE_MAP,
   calculateTrainerRank,
   getAchievementById,
-  getTitleById,
   hasHubUpgrade,
   resolveActiveThemeId,
 } from '@rogue/core';
@@ -331,7 +329,6 @@ export default function App() {
     : 0;
 
   const rankInfo = calculateTrainerRank(profile);
-  const equippedTitle = getTitleById(profile.equippedTitleId);
 
   const effectiveRegion = settingsTab
     ? '系统设置'
@@ -357,20 +354,6 @@ export default function App() {
     profile && !profile.hasClaimedInitialStarter && (profile.safariMons?.length ?? 0) === 0
   );
   const lockedTabs: NavTab[] | undefined = needsStarterLock ? ['safari', 'pc'] : undefined;
-  const titleDarkTextByRarity = {
-    common: 'dark:text-[color:var(--skin-accent-light)]',
-    rare: 'dark:text-[#7dd3fc]',
-    epic: 'dark:text-[#c4b5fd]',
-    legendary: 'dark:text-[#fde047]',
-  } as const;
-  const trainerSubLabel = equippedTitle
-    ? equippedTitle.nameZh
-    : profile.hallOfFameCount > 0
-      ? `${rankInfo.tier.nameZh} · 殿堂×${profile.hallOfFameCount}`
-      : `${rankInfo.tier.nameZh} · 档案 ›`;
-  const trainerSubClassName = equippedTitle
-    ? `${RARITY_STYLE_MAP[equippedTitle.rarity].pillClass} ${titleDarkTextByRarity[equippedTitle.rarity]}`
-    : 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-ink)] border border-[color:var(--skin-accent)]/30 dark:text-[color:var(--skin-accent-light)]';
 
   return (
     <>
@@ -385,8 +368,6 @@ export default function App() {
       activeTab={activeTab}
       onSelectTab={handleSelectTab}
       regionLabel={effectiveRegion}
-      trainerSubLabel={trainerSubLabel}
-      trainerSubClassName={trainerSubClassName}
       rankNumber={rankInfo.rank}
       money={profile?.money ?? 0}
       supplies={profile?.buildingSupplies ?? 0}

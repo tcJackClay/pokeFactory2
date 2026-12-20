@@ -1,16 +1,17 @@
 import type { ReactNode } from 'react';
 import { getSpeciesZh } from '@rogue/assets/client';
+import { BareStatusIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 
-const STATUS_TAG: Record<string, { label: string; cls: string }> = {
-  brn: { label: '灼', cls: 'bg-rose-500 text-white' },
-  par: { label: '麻', cls: 'bg-amber-500 text-white' },
-  psn: { label: '毒', cls: 'bg-purple-600 text-white' },
-  tox: { label: '剧', cls: 'bg-purple-700 text-white' },
-  slp: { label: '眠', cls: 'bg-slate-500 text-white' },
-  frz: { label: '冻', cls: 'bg-sky-500 text-white' },
+const STATUS_LABEL_ZH: Record<string, string> = {
+  brn: '灼伤',
+  par: '麻痹',
+  psn: '中毒',
+  tox: '剧毒',
+  slp: '睡眠',
+  frz: '冰冻',
 };
 
 interface PartyMonCardProps {
@@ -52,7 +53,7 @@ export function PartyMonCard({
 }: PartyMonCardProps) {
   const pct = Math.max(0, Math.min(100, (hp / Math.max(1, maxHp)) * 100));
   const hpClr = pct > 50 ? 'bg-emerald-400' : pct > 20 ? 'bg-amber-400' : 'bg-rose-500';
-  const stMeta = !fainted && status ? STATUS_TAG[status] : undefined;
+  const statusZh = !fainted && status ? STATUS_LABEL_ZH[status] : undefined;
 
   return (
     <button
@@ -76,9 +77,13 @@ export function PartyMonCard({
             {shiny && <ShinyIcon className="h-3 w-3 shrink-0" />}
             <span className="truncate">{getSpeciesZh(speciesId, name)}</span>
             {item && <ItemSprite itemKey={item} className="h-3.5 w-3.5 shrink-0" />}
-            {stMeta && (
-              <span className={`wf-keep-white shrink-0 rounded px-1 text-[8.5px] font-black leading-tight ${stMeta.cls}`}>
-                {stMeta.label}
+            {statusZh && status && (
+              <span
+                title={statusZh}
+                aria-label={statusZh}
+                className="inline-flex shrink-0 items-center justify-center"
+              >
+                <BareStatusIcon status={status} className="h-3.5 w-3.5" />
               </span>
             )}
           </span>

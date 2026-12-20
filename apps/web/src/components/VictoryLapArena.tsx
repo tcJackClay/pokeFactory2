@@ -208,7 +208,7 @@ export function VictoryLapArena({
             )}
             {opponent.isCrossDifficulty && (
               <span className="rounded-full bg-[#e11d48]/15 px-2.5 py-0.5 text-[10.5px] font-black text-[#e11d48]">
-                跨阶强敌 · {DIFF_LABEL_ZH[opponent.sourceDifficulty]}冠军
+                跨阶强敌 · {DIFF_LABEL_ZH[opponent.sourceDifficulty]}
               </span>
             )}
             {!opponent.isSelfMirror && !opponent.isCrossDifficulty && (
@@ -253,15 +253,14 @@ export function VictoryLapArena({
               </h2>
             </div>
             <p className="font-pixel-num mt-0.5 text-[11px] font-bold text-[var(--wf-ink-muted)]">
-              {DIFF_LABEL_ZH[opponent.sourceDifficulty]}难度通关 · 历史最高 {opponent.bestStreak} 连胜 · 评分{' '}
-              {opponent.score.toLocaleString()}
+              最高 {opponent.bestStreak} 连胜 · {opponent.score.toLocaleString()} 分
             </p>
           </div>
 
           {/* 1.A: 6 Open Pokémon Sprites (Moves & Held Items intentionally hidden) */}
           <div className="w-full border-t border-[var(--wf-border-card)] pt-3">
             <div className="mb-1.5 text-[10px] font-black text-[var(--wf-ink-muted)]">
-              对手名人堂阵容（招式与携带道具隐藏）
+              对手阵容
             </div>
             <div className="grid grid-cols-6 gap-1">
               {opponent.partySpeciesIds.slice(0, 6).map((spId, idx) => {
@@ -300,7 +299,7 @@ export function VictoryLapArena({
               </span>
             )}
             {isEnduranceMode && (
-              <span className="text-[#d97706]">极限耐力期（战后不回血）</span>
+              <span className="text-[#d97706]">耐力期 · 战后不回血</span>
             )}
           </div>
         </div>
@@ -308,7 +307,7 @@ export function VictoryLapArena({
         {/* Auto-advance Countdown Bar (Zero extra staging buttons; tap card to skip) */}
         <div className="wf-panel overflow-hidden px-3.5 py-2.5 text-center">
           <div className="text-xs font-black text-[var(--wf-ink)]">
-            {reporting ? '正在同步战果与匹配下一位冠军…' : needsConfirmation ? battleEntryUi.lapPrompt : '即将开战 · 轻点任意处立即进入'}
+            {reporting ? '同步战果中…' : needsConfirmation ? battleEntryUi.lapPrompt : '即将开战 · 轻点跳过'}
           </div>
           {!needsConfirmation && <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
             <div
@@ -353,7 +352,7 @@ export function VictoryLapArena({
             kind: 'BOSS',
             enemyName: opponent.isSelfMirror
               ? `镜像 · ${opponent.nickname}`
-              : `冠军 · ${opponent.nickname}`,
+              : opponent.nickname,
             levelCap: 100,
             softLevelCap: 100,
             stage: 12,
@@ -384,7 +383,7 @@ export function VictoryLapArena({
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-[2px]">
           <div className="wf-panel flex w-full max-w-xs flex-col items-center gap-3 p-4 text-center">
             <div className="text-sm font-black text-[var(--wf-ink)]">
-              {reporting ? '正在同步冠军连战战果…' : '战果同步失败'}
+              {reporting ? '正在同步战果…' : '战果同步失败'}
             </div>
             {reportError && (
               <p role="alert" className="text-xs font-bold text-rose-500">{reportError}</p>

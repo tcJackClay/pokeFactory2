@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Lock, Settings, Trophy } from 'lucide-react';
+import { PokeballStatusIcon } from '../components/BattleIcons';
 import { WfNavIcon } from '../components/WfUi';
 
 export type NavTab = 'town' | 'adventure' | 'safari' | 'pc' | 'pokedex' | 'achievements' | 'profile';
@@ -16,8 +17,6 @@ interface MobileViewportShellProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   regionLabel: string;
-  trainerSubLabel?: string;
-  trainerSubClassName?: string;
   rankNumber?: number;
   rankBadgeClass?: string;
   money: number;
@@ -52,8 +51,6 @@ export function MobileViewportShell({
   activeTab,
   onSelectTab,
   regionLabel,
-  trainerSubLabel,
-  trainerSubClassName,
   rankNumber = 1,
   rankBadgeClass,
   money,
@@ -88,13 +85,19 @@ export function MobileViewportShell({
             className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] opacity-90"
             style={{ backgroundImage: 'var(--skin-trim)' }}
           />
-          <div className="flex items-center justify-between gap-2">
-            {/* Left: Tiered RANK Badge + Player Nickname / In-Run Stage Meta (whole block opens Profile) */}
+          <div
+            className={
+              topBarMeta?.levelCap !== undefined
+                ? 'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5'
+                : 'flex items-center justify-between gap-2'
+            }
+          >
+            {/* Left: Tiered RANK Badge + Single-Line Player Nickname / In-Run Stage (whole block opens Profile) */}
             <button
               type="button"
               onClick={() => onSelectTab('profile')}
-              className="group flex min-w-0 items-center gap-2 rounded-xl text-left transition active:scale-[0.98]"
-              title="训练家档案（装扮 / 角色 / 引继）"
+              className="group flex min-w-0 max-w-full items-center gap-2 justify-self-start rounded-xl text-left transition active:scale-[0.98]"
+              title="训练家档案"
               aria-label="训练家档案"
               aria-current={!settingsActive && !leaderboardActive && activeTab === 'profile' ? 'page' : undefined}
             >
@@ -121,34 +124,31 @@ export function MobileViewportShell({
                 )}
               </span>
 
-              <span className="min-w-0">
-                <span className="flex min-w-0 items-center gap-1">
-                  <span className="truncate text-xs font-black tracking-wide text-[var(--wf-ink)]">
-                    {topBarMeta?.stageDepthLabel ?? regionLabel}
-                  </span>
-                </span>
-                <span className="mt-0.5 flex items-center gap-1">
-                  {topBarMeta?.levelCap !== undefined ? (
-                    <span className="wf-keep-white font-pixel-num rounded bg-[color:var(--skin-accent)] px-1.5 py-0.5 text-[10px] font-black leading-none text-white">
-                      {topBarMeta.softLevelCap !== undefined && topBarMeta.softLevelCap < topBarMeta.levelCap
-                        ? `软上限 Lv.${topBarMeta.softLevelCap}/${topBarMeta.levelCap}`
-                        : `上限 Lv.${topBarMeta.levelCap}`}
-                    </span>
-                  ) : (
-                    <span
-                      className={`inline-flex max-w-full items-center truncate rounded px-1.5 py-0.5 text-[10px] font-black leading-none ${
-                        trainerSubClassName ?? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
-                      }`}
-                    >
-                      {trainerSubLabel ?? '新星 · 档案 ›'}
-                    </span>
-                  )}
+              <span className="flex min-w-0 items-center gap-1">
+                <span className="truncate text-[13px] font-black tracking-wide text-[var(--wf-ink)]">
+                  {topBarMeta?.stageDepthLabel ?? regionLabel}
                 </span>
               </span>
             </button>
 
+            {/* Center (In-Run Only): Level Cap Pill pinned horizontally centered on the same row */}
+            {topBarMeta?.levelCap !== undefined && (
+              <span
+                className="wf-keep-white font-pixel-num inline-flex shrink-0 items-center justify-center justify-self-center rounded-md bg-[color:var(--skin-accent)] px-2 py-1 text-[10.5px] font-black leading-none text-white shadow-xs"
+                title={
+                  topBarMeta.softLevelCap !== undefined && topBarMeta.softLevelCap < topBarMeta.levelCap
+                    ? `当前阶段软上限 Lv.${topBarMeta.softLevelCap}，本关硬上限 Lv.${topBarMeta.levelCap}`
+                    : `本关等级上限 Lv.${topBarMeta.levelCap}`
+                }
+              >
+                {topBarMeta.softLevelCap !== undefined && topBarMeta.softLevelCap < topBarMeta.levelCap
+                  ? `软 Lv.${topBarMeta.softLevelCap}/${topBarMeta.levelCap}`
+                  : `上限 Lv.${topBarMeta.levelCap}`}
+              </span>
+            )}
+
             {/* Right: Stacked Currencies (.wf-pill) + Leaderboard & Settings Buttons */}
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1 justify-self-end">
               <div className="flex flex-col items-end gap-1 text-[11px]">
                 {topBarMeta?.inRunMoney !== undefined ? (
                   <>
@@ -159,7 +159,7 @@ export function MobileViewportShell({
                       </span>
                     </div>
                     <div className="wf-pill border-[var(--wf-mint)]/55 px-2 py-0.5 leading-none" title="本局精灵球总数">
-                      <span className="text-[10px] font-black text-[var(--wf-mint-dark)]">球</span>
+                      <PokeballStatusIcon alive className="h-3 w-3" />
                       <span className="font-pixel-num font-black text-[var(--wf-mint-dark)]">
                         ×{ballCount}
                       </span>

@@ -225,12 +225,12 @@ export function HideoutRaidView({
   const activeIntro = !gruntDefeated
     ? raidData.grunt.introZh
       ? `${raidData.grunt.enemyName}：「${raidData.grunt.introZh}」`
-      : `前哨守卫 ${raidData.grunt.enemyName} 挡住了去路（${raidData.grunt.enemyTeam.length} 只）。`
+      : `前哨守卫 ${raidData.grunt.enemyName} 挡住了去路。`
     : !supplyLooted
-      ? `前哨已突破！可先拾取「${raidData.supplyBox.nameZh}」，再迎战首领 ${raidData.boss.enemyName}。`
+      ? `前哨已破，可拾取军需或迎战首领。`
       : raidData.boss.introZh
         ? `${raidData.boss.enemyName}：「${raidData.boss.introZh}」`
-        : `首领 ${raidData.boss.enemyName} 正在深处等待决战（${raidData.boss.enemyTeam.length} 只）。`;
+        : `首领 ${raidData.boss.enemyName} 正在深处等待决战。`;
 
   return (
     <TacticalSceneShell
@@ -269,7 +269,7 @@ export function HideoutRaidView({
                   onClick={onOpenEvoModal}
                   className="rounded-md border border-amber-400/50 bg-slate-950/80 px-2 py-0.5 text-[10.5px] font-bold text-amber-200 shadow active:scale-95"
                 >
-                  进化({readyEvoCount})
+                  进化 {readyEvoCount}
                 </button>
               )}
               <button
@@ -298,7 +298,7 @@ export function HideoutRaidView({
                 className="h-16 w-16 drop-shadow-[0_8px_12px_rgba(0,0,0,0.65)]"
               />
               <span className="mt-1 rounded-full border border-white/25 bg-slate-950/80 px-2 py-0.5 text-[10px] font-black text-slate-100">
-                {gruntDefeated ? '✓ 前哨已破' : '1. 前哨守卫'}
+                {gruntDefeated ? '✓ 前哨' : '1. 前哨'}
               </span>
             </button>
 
@@ -317,7 +317,7 @@ export function HideoutRaidView({
                 className="h-20 w-20 drop-shadow-[0_10px_16px_rgba(0,0,0,0.75)]"
               />
               <span className="mt-1 rounded-full border border-rose-400/60 bg-slate-950/85 px-2.5 py-0.5 text-[10px] font-black text-rose-200">
-                {gruntDefeated ? `决战 · ${raidData.boss.enemyName}` : `首领 · ${raidData.boss.enemyName}`}
+                {gruntDefeated ? '2. 决战' : '2. 首领'}
               </span>
             </button>
           </div>

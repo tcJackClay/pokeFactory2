@@ -19,12 +19,12 @@ import type {
   RunBag,
   RunState,
 } from '@rogue/shared';
-import { Droplets, EyeOff, HelpCircle, Lock, ShieldAlert, Skull, Swords } from 'lucide-react';
+import { Droplets, EyeOff, HelpCircle, Lock, Skull, Swords } from 'lucide-react';
 import { BagItemButton } from './BagItemButton';
 import { progressUi } from '../data/uiStrings';
 import { useBattleEntry } from './BattleEntry';
 import { BattleArena, type BattleFinishPayload } from './BattleArena';
-import { BattleActionIcon } from './BattleIcons';
+import { BattleActionIcon, MedicineFlatIcon, PokeballStatusIcon } from './BattleIcons';
 import { PartyMonCard } from './PartyMonCard';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
@@ -794,7 +794,11 @@ export function RouteExploreView({
   if (activeBattle) {
     return (
       <BattleArena
-        titleBadge={`${routeData.routeTitle} · ${activeBattle.enemyName}`}
+        titleBadge={
+          activeBattle.kind === 'WILD'
+            ? routeData.routeTitle
+            : `${routeData.routeTitle} · ${activeBattle.enemyName}`
+        }
         roomType="ROUTE"
         initialParty={run.party}
         enemyTeam={activeBattle.enemyTeam}
@@ -879,12 +883,6 @@ export function RouteExploreView({
                   <span>×{run.wildChain.count}</span>
                 </span>
               )}
-              {gatekeeperBlocking && (
-                <span className="flex items-center gap-1 rounded-md border border-rose-400/50 bg-rose-950/85 px-2 py-0.5 text-[10px] font-bold text-rose-200 shadow">
-                  <ShieldAlert className="h-3 w-3" />
-                  守门劲敌
-                </span>
-              )}
               {laggingProgressCount > 0 && progressSyncTarget && onSyncProgressLevel && (
                 <button
                   type="button"
@@ -902,7 +900,7 @@ export function RouteExploreView({
                   onClick={onOpenEvoModal}
                   className="rounded-md border border-amber-400/60 bg-slate-950/85 px-2 py-0.5 text-[10px] font-bold text-amber-300 shadow active:scale-95 disabled:opacity-50"
                 >
-                  进化({readyEvoCount})
+                  进化 {readyEvoCount}
                 </button>
               )}
               <button
@@ -967,10 +965,10 @@ export function RouteExploreView({
               <div className="flex items-center gap-3 rounded-2xl border border-rose-400/50 bg-[#1a0b12]/92 px-3.5 py-2.5 shadow-xl backdrop-blur-sm">
                 <div className="min-w-0">
                   <div className="truncate text-xs font-extrabold text-rose-200">
-                    守门劲敌 · {gatekeeper.enemyName}
+                    {gatekeeper.enemyName}
                   </div>
                   <div className="mt-0.5 text-[10.5px] text-slate-300">
-                    {gatekeeper.enemyTeam.length} 只宝可梦 · 无法逃跑 · 击败后可离开路线
+                    {gatekeeper.enemyTeam.length} 只 · 无法逃跑
                   </div>
                   <div className="mt-2 flex items-center gap-2">
                     <button
@@ -978,7 +976,7 @@ export function RouteExploreView({
                       onClick={() => setConfirmGatekeeper(false)}
                       className="flex h-8 items-center rounded-lg border border-white/20 bg-slate-800 px-3 text-[11px] font-bold text-slate-200 active:bg-slate-700"
                     >
-                      先整备
+                      取消
                     </button>
                     <button
                       type="button"
@@ -1179,12 +1177,7 @@ export function RouteExploreView({
                         </span>
                       </>
                     ) : (
-                      <>
-                        <HelpCircle className="h-8 w-8 text-[var(--wf-ink-muted)] opacity-60" />
-                        <span className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                          未发现
-                        </span>
-                      </>
+                      <HelpCircle className="h-8 w-8 text-[var(--wf-ink-muted)] opacity-60" aria-label="未发现" />
                     )}
                   </button>
                 );
@@ -1215,7 +1208,7 @@ export function RouteExploreView({
                 if (ownedHeals.length === 0) {
                   return (
                     <div className="py-2 text-center text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                      暂无可用回复药品
+                      暂无回复药
                     </div>
                   );
                 }
@@ -1238,17 +1231,16 @@ export function RouteExploreView({
                   </div>
                 );
               })()}
-              <button
-                type="button"
-                disabled={busyAction || busySync || Boolean(spottingId)}
-                onClick={onOpenPrep}
-                className="wf-btn wf-btn-slate h-9 w-full justify-between px-3 text-xs disabled:opacity-50"
-              >
-                <span className="font-pixel-num text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                  球 {totalBalls} · 药 {totalHeals}
+              <div className="flex h-8 items-center justify-center gap-3 rounded-lg bg-[var(--wf-seg-bg)] px-3 text-[11px] font-bold text-[var(--wf-ink-muted)]">
+                <span className="font-pixel-num inline-flex items-center gap-1" title={`精灵球 ${totalBalls}`}>
+                  <PokeballStatusIcon alive className="h-3 w-3" />
+                  <span>{totalBalls}</span>
                 </span>
-                <span className="font-black text-[color:var(--skin-accent-strong)]">整备 →</span>
-              </button>
+                <span className="font-pixel-num inline-flex items-center gap-1" title={`回复药 ${totalHeals}`}>
+                  <MedicineFlatIcon className="h-3 w-3" />
+                  <span>{totalHeals}</span>
+                </span>
+              </div>
             </div>
           )}
 
@@ -1278,9 +1270,7 @@ export function RouteExploreView({
                         <span className="font-sans font-bold text-emerald-500">首发</span>
                       ) : fainted ? (
                         <span className="font-sans font-bold text-rose-500">濒死</span>
-                      ) : (
-                        <span className="font-sans text-[9px]">设为首发</span>
-                      )
+                      ) : null
                     }
                   />
                 );

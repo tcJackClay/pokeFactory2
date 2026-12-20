@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   getAbilityZh,
-  getCategoryZh,
   getNatureZh,
   getSpeciesZh,
 } from '@rogue/assets/client';
@@ -9,6 +8,8 @@ import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import {
   BAKERY_TREATS_CATALOG,
   FORM_CHANGE_ITEMS_CATALOG,
+  GMAX_CAPABLE_SPECIES,
+  getGimmickConsumableMeta,
   getHeldItemMeta,
   getHeldItemZh,
   hasHubUpgrade,
@@ -22,14 +23,15 @@ import {
   TOWN_MINT_PRICE,
 } from '@rogue/core';
 import type { BakeryTreatId, PlayerProfile, SafariMonRecord, StatBlock } from '@rogue/shared';
-import { ArrowUp, Check, RotateCcw, Sparkles, Star, Trash2, Volume2, X } from 'lucide-react';
+import { ArrowUp, Check, RotateCcw, Sparkles, Star, Trash2, Volume2, X, Zap } from 'lucide-react';
+import { BerryFlatIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { ReleaseButton } from './ReleaseButton';
 import { ReleaseMember, pcPosition } from './ReleaseMembers';
 import { MoveOptionRow } from './MoveOptionRow';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
-import { TypeBadge } from './TypeBadge';
+import { SkyCategoryBadge, TypeBadge } from './TypeBadge';
 import { UniqueBadge, UniqueIcon } from './UniqueBadge';
 import { NoticeBar, WfEmptyState, WfModal, WfSearchInput, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
@@ -290,6 +292,16 @@ export function PartnerCultivationSheet({
     () => Object.values(profile.hubBag?.heldItems ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0),
     [profile.hubBag?.heldItems]
   );
+
+  const hubGimmickConsumables = useMemo(() => {
+    return Object.entries(profile.hubBag?.evoItems ?? {})
+      .filter(([, qty]) => qty > 0)
+      .map(([key, qty]) => {
+        const meta = getGimmickConsumableMeta(key);
+        return meta ? { ...meta, qty } : null;
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+  }, [profile.hubBag?.evoItems]);
 
   if (!activeMon) return null;
 
@@ -585,6 +597,31 @@ export function PartnerCultivationSheet({
     }
   };
 
+  const handleUseGimmickItem = async (itemKey: string, label: string) => {
+    if (busy || !activeMon) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await apiFetch(`/api/profile/${profile.id}/partner/use-gimmick-item`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ monUid: activeMon.uid, itemKey }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
+      if (!res.ok || !data.profile) {
+        showMsg('err', data.error || '使用失败');
+        return;
+      }
+      battleAudio.playHeal();
+      onProfileUpdated(data.profile);
+      showMsg('ok', `已对搭档使用「${label}」`);
+    } catch {
+      showMsg('err', '网络异常，请稍后重试');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleChangePartnerForm = async (formItemId: string, targetFormSpeciesId?: string) => {
     if (busy || !activeMon) return;
     setBusy(true);
@@ -727,7 +764,7 @@ export function PartnerCultivationSheet({
                     .filter(Boolean)
                     .join(' · ')}
                 </span>
-                {activeMon.item && (
+                {activeMon.item && tab !== 'item' && (
                   <span className="inline-flex shrink-0 items-center gap-0.5 font-black text-[color:var(--skin-accent-ink)]">
                     <ItemSprite itemKey={activeMon.item} className="h-3.5 w-3.5 shrink-0" />
                     <span className="max-w-[84px] truncate">{getHeldItemZh(activeMon.item)}</span>
@@ -876,21 +913,18 @@ export function PartnerCultivationSheet({
                     <ItemSprite itemKey="sitrusberry" className="h-4 w-4" />
                     果仓 {berries}
                   </span>
-                  {hasGrowth && (
-                    <span className="font-pixel-num inline-flex items-center gap-0.5 text-[color:var(--skin-accent-ink)]">
-                      <Sparkles className="h-3.5 w-3.5" />
-                      同步 {charges}/5
-                    </span>
-                  )}
                 </div>
                 {hasMarket && (
                   <button
                     type="button"
                     disabled={busy || profile.money < TOWN_EMERGENCY_BERRY_PRICE * 3}
                     onClick={handleBuyBerries}
-                    className="wf-btn wf-btn-gold h-6 !rounded-md px-2 text-[10px]"
+                    aria-label={`+3果 ₽${TOWN_EMERGENCY_BERRY_PRICE * 3}`}
+                    className="wf-btn wf-btn-gold h-6 gap-0.5 !rounded-md px-2 text-[10px]"
                   >
-                    +3果 ₽{TOWN_EMERGENCY_BERRY_PRICE * 3}
+                    <span>+3</span>
+                    <BerryFlatIcon className="h-3 w-3" />
+                    <span>₽{TOWN_EMERGENCY_BERRY_PRICE * 3}</span>
                   </button>
                 )}
               </div>
@@ -900,19 +934,25 @@ export function PartnerCultivationSheet({
                   {hasGrowth && (
                     <span className="inline-flex items-center gap-0.5 rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[#0f766e] dark:text-[color:var(--skin-accent-light)]">
                       <Sparkles className="h-2.5 w-2.5" />
-                      同步 +2：1次（剩 {charges}/5）
+                      同步 +2 · {charges}/5
                     </span>
                   )}
                   {hasBakery && (
                     <>
-                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-700 dark:text-emerald-300">
-                        +1：{cupcake.berryCost}果/₽{cupcake.moneyCost}
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-700 dark:text-emerald-300">
+                        <span>+1：{cupcake.berryCost}</span>
+                        <BerryFlatIcon className="h-2.5 w-2.5" />
+                        <span>/₽{cupcake.moneyCost}</span>
                       </span>
-                      <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[#c45f05] dark:text-amber-300">
-                        +5：{pie.berryCost}果/₽{pie.moneyCost}
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 px-2 py-0.5 text-[#c45f05] dark:text-amber-300">
+                        <span>+5：{pie.berryCost}</span>
+                        <BerryFlatIcon className="h-2.5 w-2.5" />
+                        <span>/₽{pie.moneyCost}</span>
                       </span>
-                      <span className="rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[var(--wf-ink-muted)]">
-                        -5：{weakenTea.berryCost}果/₽{weakenTea.moneyCost}
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--wf-seg-bg)] px-2 py-0.5 text-[var(--wf-ink-muted)]">
+                        <span>-5：{weakenTea.berryCost}</span>
+                        <BerryFlatIcon className="h-2.5 w-2.5" />
+                        <span>/₽{weakenTea.moneyCost}</span>
                       </span>
                     </>
                   )}
@@ -1045,7 +1085,7 @@ export function PartnerCultivationSheet({
                     永久移出电脑并保留图鉴
                   </span>
                   <ReleaseButton
-                    title={`确认放生 · ${activeMon.uniqueMeta?.titleZh || getSpeciesZh(activeMon.speciesId, activeMon.name)}${activeMon.shiny ? '（闪光）' : ''}${activeMon.uniqueMeta ? `（${activeMon.uniqueMeta.rarity === 'EXOTIC' ? '异域' : '独特'}）` : ''}`}
+                    title="确认放生"
                     count={1}
                     label="放生这只宝可梦"
                     disabled={busy}
@@ -1095,9 +1135,7 @@ export function PartnerCultivationSheet({
               ) : (
                 <>
                   <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-black text-[var(--wf-ink)]">
-                      薄荷改性格 · 当前「{getNatureZh(activeMon.nature)}」
-                    </span>
+                    <span className="font-black text-[var(--wf-ink)]">薄荷改性格</span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -1135,13 +1173,15 @@ export function PartnerCultivationSheet({
 
                   <div className="flex flex-col gap-2 border-t border-[var(--wf-border-card)] pt-2.5">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-black text-[var(--wf-ink)]">
-                        当前特性：{getAbilityZh(activeMon.ability, activeMon.ability || '未知')}
-                      </span>
+                      <span className="font-black text-[var(--wf-ink)]">切换特性</span>
                       {hasLockedUniqueAbility ? (
                         <span className="inline-flex items-center gap-1 rounded bg-rose-500/12 px-1.5 py-0.5 text-[9.5px] font-black text-rose-700 dark:text-rose-300">
                           <UniqueIcon rarity={activeMon.uniqueMeta?.rarity ?? 'EXOTIC'} className="h-3 w-3" />
                           特异特性已锁定
+                        </span>
+                      ) : isCurrentlyHidden && ability0 ? (
+                        <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                          普特：{getAbilityZh(ability0, ability0)}
                         </span>
                       ) : hiddenAbility ? (
                         <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
@@ -1188,7 +1228,7 @@ export function PartnerCultivationSheet({
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="font-black text-[var(--wf-ink)]">
-                  {organizingMoves ? '整理配招（调整顺序或遗忘）' : '起手配招（点选要替换的槽位）'}
+                  {organizingMoves ? '整理配招' : '起手配招'}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <span
@@ -1251,13 +1291,18 @@ export function PartnerCultivationSheet({
                     >
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-[11.5px] font-black">
-                          {mv ? mv.nameZh : `槽${idx + 1} 空`}
+                          {mv ? mv.nameZh : `#${idx + 1} 空位`}
                         </div>
                         {mv && (
-                          <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                            {getCategoryZh(mv.category)}
-                            {mv.power > 0 ? ` · 威${mv.power}` : ''}
-                            {` · PP${mv.pp}`}
+                          <div className="mt-0.5 flex items-center gap-1 truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                            <SkyCategoryBadge category={mv.category} size="xs" />
+                            {mv.power > 0 && (
+                              <span className="font-pixel-num inline-flex items-center gap-0.5 text-[var(--wf-ink)]" title={`威力 ${mv.power}`}>
+                                <Zap className="h-2.5 w-2.5 text-[#f59e0b]" aria-label="威力" />
+                                {mv.power}
+                              </span>
+                            )}
+                            <span className="font-pixel-num">PP{mv.pp}</span>
                             {ppUps > 0 && (
                               <span className="ml-1 text-[#d97706]">
                                 {ppUps >= 3 ? 'MAX' : `+${ppUps}`}
@@ -1359,7 +1404,7 @@ export function PartnerCultivationSheet({
                 {(
                   [
                     { id: 'all', label: '全部' },
-                    { id: 'free', label: `免费(${freeMoveCount})` },
+                    { id: 'free', label: `免费 ${freeMoveCount}` },
                     { id: 'egg', label: '蛋招' },
                     { id: 'tutor', label: '教学' },
                   ] as const
@@ -1382,7 +1427,7 @@ export function PartnerCultivationSheet({
 
               {!hasDojo && (
                 <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                  <span>已购永久 TM 与回忆招式免费学；建「招式道场」开放蛋招/教学</span>
+                  <span>建「招式道场」解锁蛋招/教学</span>
                   {onGoTown && (
                     <button
                       type="button"
@@ -1477,17 +1522,12 @@ export function PartnerCultivationSheet({
           {/* ── TAB 4: HELD ITEM (Equip / Unequip / 1-Tap Transfer from Other Partners) ── */}
           {tab === 'item' && (
             <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-xs">
-                <span className="flex min-w-0 items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
-                  {activeMon.item && <ItemSprite itemKey={activeMon.item} className="h-5 w-5 shrink-0" />}
-                  <span className="truncate">
-                    当前携带：
-                    <strong className="font-black text-[#e0760c]">
-                      {activeMon.item ? getHeldItemZh(activeMon.item) : '无'}
-                    </strong>
+              {activeMon.item && (
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-xs">
+                  <span className="flex min-w-0 items-center gap-1.5 font-black text-[#e0760c]">
+                    <ItemSprite itemKey={activeMon.item} className="h-5 w-5 shrink-0" />
+                    <span className="truncate">{getHeldItemZh(activeMon.item)}</span>
                   </span>
-                </span>
-                {activeMon.item && (
                   <button
                     type="button"
                     disabled={busy}
@@ -1496,8 +1536,8 @@ export function PartnerCultivationSheet({
                   >
                     卸下
                   </button>
-                )}
-              </div>
+                </div>
+              )}
 
               {(totalBagHeldCount + otherPartnerItems.length > 6 || itemQuery) && (
                 <WfSearchInput
@@ -1588,6 +1628,79 @@ export function PartnerCultivationSheet({
                   </div>
                 )}
               </div>
+
+              {(() => {
+                const effTera = activeMon.teraType || dex?.types?.[0] || 'Normal';
+                const hasGmax = Boolean(
+                  activeMon.gigantamax || profile.unlockedGmaxSpeciesIds?.includes(activeMon.speciesId)
+                );
+                const canGmax = GMAX_CAPABLE_SPECIES.has(activeMon.speciesId);
+                const teraLocked = activeMon.speciesId === 'terapagos' || activeMon.speciesId.startsWith('ogerpon');
+                if (hubGimmickConsumables.length === 0 && !activeMon.teraType && !hasGmax) return null;
+                return (
+                  <div className="mt-1 flex flex-col gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-black text-[var(--wf-ink-muted)]">机制培养（太晶 / 超极巨）</span>
+                      <div className="flex items-center gap-1.5">
+                        <TypeBadge type={effTera} size="xs" />
+                        {hasGmax && (
+                          <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-black text-rose-600">
+                            超极巨因子
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {hubGimmickConsumables.length > 0 && (
+                      <div className="divide-y divide-[var(--wf-border-card)]">
+                        {hubGimmickConsumables.map((it) => {
+                          const disabled =
+                            busy ||
+                            (it.kind === 'tera_shard' && (teraLocked || effTera === it.teraType)) ||
+                            (it.kind === 'max_mushrooms' && (!canGmax || hasGmax));
+                          return (
+                            <div key={it.id} className="flex items-center justify-between gap-2 py-1.5">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <ItemSprite itemKey={it.id} className="h-6 w-6 shrink-0" />
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
+                                    <span className="truncate">{it.nameZh}</span>
+                                    <span className="font-pixel-num shrink-0 text-[10px] text-[color:var(--skin-accent-strong)]">
+                                      ×{it.qty}
+                                    </span>
+                                  </div>
+                                  <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                                    {it.descZh}
+                                  </div>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={disabled}
+                                onClick={() => handleUseGimmickItem(it.id, it.nameZh)}
+                                className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+                                  disabled ? 'wf-btn-slate' : 'wf-btn-cyan'
+                                }`}
+                              >
+                                {it.kind === 'max_mushrooms'
+                                  ? hasGmax
+                                    ? '已拥有'
+                                    : canGmax
+                                      ? '使用'
+                                      : '不可用'
+                                  : teraLocked
+                                    ? '锁定'
+                                    : effTera === it.teraType
+                                      ? '同属性'
+                                      : '使用'}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>
@@ -1605,7 +1718,7 @@ export function PartnerCultivationSheet({
                   }`}
                 >
                   {isStarter ? <Check className="h-3.5 w-3.5" /> : <Star className="h-3.5 w-3.5" />}
-                  <span>{isStarter ? '✓ 当前搭档' : '设为搭档'}</span>
+                  <span>{isStarter ? '当前搭档' : '设为搭档'}</span>
                 </button>
                 {hasDoublesPartnerSlot && (
                   <button

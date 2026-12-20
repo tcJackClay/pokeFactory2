@@ -120,7 +120,7 @@ export function BattleHudPlate({
               title="超级进化"
               aria-label="超级进化"
             >
-              <GimmickIcon kind="mega" className="h-3.5 w-3.5 drop-shadow-[0_0_3px_rgba(236,72,153,0.75)]" />
+              <GimmickIcon kind="mega" className="h-3.5 w-3.5" />
             </span>
           )}
           {mon.isDynamaxed && (
@@ -129,7 +129,7 @@ export function BattleHudPlate({
               title="极巨化"
               aria-label="极巨化"
             >
-              <GimmickIcon kind="dynamax" className="h-3.5 w-3.5 drop-shadow-[0_0_3px_rgba(225,29,72,0.75)]" />
+              <GimmickIcon kind="dynamax" className="h-3.5 w-3.5" />
             </span>
           )}
           {mon.terastallizedType && (
@@ -141,7 +141,7 @@ export function BattleHudPlate({
               <GimmickIcon
                 kind="tera"
                 teraType={mon.terastallizedType}
-                className="h-3.5 w-3.5 drop-shadow-[0_0_3px_rgba(56,189,248,0.75)]"
+                className="h-3.5 w-3.5"
               />
             </span>
           )}
@@ -215,7 +215,7 @@ export function BattleHudPlate({
               )}
             </div>
             <div className="flex min-w-0 items-center gap-1">
-              {mon.item && !(mon.isMega && (mon.item.includes('进化石') || /ite[xy]?$/i.test(mon.itemId || ''))) && (
+              {mon.item && !(mon.isMega && (mon.item.includes('进化石') || /ite[xyz]?$/i.test(mon.itemId || ''))) && (
                 <span
                   className="flex min-w-0 items-center gap-0.5 truncate rounded bg-white/10 px-1 py-[1px] text-[7.5px] font-semibold text-slate-200"
                   title={mon.item}
@@ -271,7 +271,7 @@ export function BattleHudPlate({
         const showEnemyItem = Boolean(
           !doublesSlim &&
             mon.item &&
-            !(mon.isMega && (mon.item.includes('进化石') || /ite[xy]?$/i.test(mon.itemId || '')))
+            !(mon.isMega && (mon.item.includes('进化石') || /ite[xyz]?$/i.test(mon.itemId || '')))
         );
         const enemyTypes = (mon.types ?? []).slice(0, 2);
         const hasSubRow = Boolean(enemyTypes.length > 0 || statusMeta || isTarget || showEnemyItem || (!doublesSlim && remainingText));

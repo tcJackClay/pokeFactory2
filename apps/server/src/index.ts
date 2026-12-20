@@ -128,6 +128,7 @@ import {
   getMaxFlaskCharges,
   getMaxPartySize,
   getMegaStoneForSpecies,
+  getMegaStonesForSpecies,
   getProgressSyncTargetLevel,
   getRareCandyAllowance,
   getRouteBerryTreeYield,
@@ -182,6 +183,7 @@ import {
   SAFARI_SHOP_CATALOG,
   STEVEN_STARTER_HELD_POOL,
   SUPPLY_EXCHANGE_GOLD_RATE,
+  TERA_SHARDS_CATALOG,
   TITLES_CATALOG,
   TM_CATALOG,
   TOWN_ABILITY_CAPSULE_PRICE,
@@ -200,6 +202,7 @@ import {
   planPcDuplicateCleanup,
   resolveGenerationByVariantKey,
   resolveSafariThrowGrade,
+  syncClaimedAchievementCosmetics,
   updateWildChainState,
   TRAINER_LOOKS_CATALOG,
   UI_THEMES_CATALOG,
@@ -209,7 +212,6 @@ import {
   isTownThemeId,
   normalizeUiThemeId,
   resolveEquippedTrainerSprite,
-  syncClaimedAchievementCosmetics,
   syncProfileLooksAndThemes,
   type PcBoxBucket,
   type QuestEvalContext,
@@ -367,7 +369,23 @@ function equipEnemyGimmickGear(
       for (let i = team.length - 1; i >= 0; i--) {
         const curItemKey = (team[i].item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
         if (PROTECTED_FORM_OR_SIGNATURE_ITEMS.has(curItemKey)) continue;
-        const stone = getMegaStoneForSpecies(team[i].speciesId);
+        if (
+          (team[i].speciesId === 'zygarde' || team[i].speciesId === 'zygarde10') &&
+          team[i].ability !== 'Power Construct'
+        ) {
+          continue;
+        }
+        const stones = getMegaStonesForSpecies(team[i].speciesId);
+        const stone =
+          stones.length > 1
+            ? stones[
+                Math.abs(
+                  `${run.seed ?? ''}:${run.stage}:${team[i].speciesId}:${i}`
+                    .split('')
+                    .reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) | 0, 7)
+                ) % stones.length
+              ]
+            : stones[0] ?? getMegaStoneForSpecies(team[i].speciesId);
         if (stone) {
           team[i].item = stone.showdownName;
           megaGiven = true;
@@ -2511,6 +2529,57 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | ''; 
   }
 );
 
+app.post<{ Params: { id: string }; Body: { monUid: string; itemKey: string } }>(
+  '/api/profile/:id/partner/use-gimmick-item',
+  async (req, reply) => {
+    const profile = store.get(req.params.id);
+    if (!profile) return reply.code(404).send({ error: 'Profile not found' });
+    const mons = profile.safariMons ?? [];
+    const target = mons.find((m) => m.uid === req.body?.monUid);
+    if (!target) return reply.code(404).send({ error: '未找到指定电脑搭档' });
+
+    const itemKey = typeof req.body?.itemKey === 'string' ? req.body.itemKey.trim() : '';
+    const hubBag = profile.hubBag ?? createEmptyHubBag();
+    profile.hubBag = hubBag;
+    const owned = hubBag.evoItems?.[itemKey] ?? 0;
+    if (!itemKey || owned <= 0) {
+      return reply.code(400).send({ error: '局外背包中没有该机制道具' });
+    }
+
+    const monZh = getSpeciesZh(target.speciesId, target.name);
+    const sp = getDexSpeciesById(target.speciesId);
+    const teraShard = TERA_SHARDS_CATALOG.find((sh) => sh.id === itemKey);
+    if (teraShard) {
+      if (target.speciesId === 'terapagos' || target.speciesId.startsWith('ogerpon')) {
+        return reply.code(400).send({ error: `${monZh} 的太晶属性由形态锁定，无法使用太晶碎块更改` });
+      }
+      const effectiveTera = target.teraType || sp?.types?.[0] || 'Normal';
+      if (effectiveTera === teraShard.type) {
+        return reply.code(400).send({ error: `${monZh} 当前太晶属性已经是${getTypeZh(teraShard.type)}` });
+      }
+      target.teraType = teraShard.type;
+    } else if (itemKey === 'max_mushrooms') {
+      if (!GMAX_CAPABLE_SPECIES.has(target.speciesId)) {
+        return reply.code(400).send({ error: `${monZh} 没有超极巨化形态，无法使用极巨菇` });
+      }
+      const alreadyGmax = Boolean(
+        target.gigantamax || profile.unlockedGmaxSpeciesIds?.includes(target.speciesId)
+      );
+      if (alreadyGmax) {
+        return reply.code(400).send({ error: `${monZh} 已拥有超极巨化因子` });
+      }
+      target.gigantamax = true;
+    } else {
+      return reply.code(400).send({ error: '不支持的机制道具' });
+    }
+
+    hubBag.evoItems[itemKey] = Math.max(0, owned - 1);
+    if (hubBag.evoItems[itemKey] <= 0) delete hubBag.evoItems[itemKey];
+    store.saveProfile(profile);
+    return { ok: true, profile, updatedMon: target };
+  }
+);
+
 function syncProfilePreferredPointerAfterFormChange(
   profile: PlayerProfile,
   mon: NonNullable<PlayerProfile['safariMons']>[number],
@@ -3416,7 +3485,7 @@ protectedPost<{ Body: { profileId: string; questId: string } }>('/api/achievemen
     unlockedBadgeId: granted.badgeId ?? null,
     unlockedCardId: granted.cardId ?? null,
     unlockedSpecies: [],
-    unlockedShopItems: [],
+    unlockedShopItems: granted.shopItemIds,
     unlockedHubUpgrades: [],
     unlockedFlags: [],
   };
@@ -3451,6 +3520,7 @@ protectedPost<{ Body: { profileId: string } }>('/api/achievements/claim-all', (r
   const unlockedFrames: string[] = [];
   const unlockedBadges: string[] = [];
   const unlockedCards: string[] = [];
+  const unlockedShopItems: string[] = [];
 
   for (const id of claimableIds) {
     profile.claimedQuests.push(id);
@@ -3461,6 +3531,7 @@ protectedPost<{ Body: { profileId: string } }>('/api/achievements/claim-all', (r
     if (granted.frameId) unlockedFrames.push(granted.frameId);
     if (granted.badgeId) unlockedBadges.push(granted.badgeId);
     if (granted.cardId) unlockedCards.push(granted.cardId);
+    if (granted.shopItemIds.length > 0) unlockedShopItems.push(...granted.shopItemIds);
   }
 
   store.saveProfile(profile);
@@ -3474,6 +3545,7 @@ protectedPost<{ Body: { profileId: string } }>('/api/achievements/claim-all', (r
     unlockedFrames,
     unlockedBadges,
     unlockedCards,
+    unlockedShopItems: Array.from(new Set(unlockedShopItems)),
   };
 });
 
@@ -3998,6 +4070,10 @@ function markUniqueOfferCaptured(run: RunState, profile: PlayerProfile, uniqueId
   }
 }
 
+function getStrictEffectiveQuestBst(id: string, item?: string, ability?: string): number {
+  return getDexSpeciesById(id) ? getEffectiveSpeciesBst(id, item, ability) : 999;
+}
+
 function evaluateHubMiscQuests(
   profile: PlayerProfile,
   event: QuestTriggerEvent = 'MISC_UPDATE',
@@ -4030,15 +4106,21 @@ function evaluateHubMiscQuests(
   const notices = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, event, dummyRun, {
     profile,
     isLegendarySpecies: isLegendaryOrMythicalSpecies,
-    getSpeciesBst: (id: string) => getDexSpeciesById(id)?.bst ?? 400,
+    getSpeciesBst: getStrictEffectiveQuestBst,
     getSpeciesLineageIds,
+    getSpeciesForwardLineageTypes,
     ...extraCtx,
   });
+  let added = false;
   for (const n of notices) {
     if (!completedSet.has(n.questId)) {
       completedSet.add(n.questId);
       profile.completedQuests.push(n.questId);
+      added = true;
     }
+  }
+  if (added) {
+    syncClaimedAchievementCosmetics(profile);
   }
   return notices;
 }
@@ -4522,6 +4604,12 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
         .filter((s): s is NonNullable<typeof s> => Boolean(s));
       if (customSlots.length > 0) starter.moves = customSlots.slice(0, 4);
     }
+    if (savedSafariStarter.teraType && starter.speciesId !== 'terapagos' && !starter.speciesId.startsWith('ogerpon')) {
+      starter.teraType = savedSafariStarter.teraType;
+    }
+    if (savedSafariStarter.gigantamax && GMAX_CAPABLE_SPECIES.has(starter.speciesId)) {
+      starter.gigantamax = true;
+    }
     applySavedMovePpUps(starter.moves, savedSafariStarter.movePpUps);
   }
   syncHeldItemFormOnMon(starter);
@@ -4653,6 +4741,12 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
           .map((id) => makeMoveSlot(id))
           .filter((s): s is NonNullable<typeof s> => Boolean(s));
         if (customSlots.length > 0) partnerMon.moves = customSlots.slice(0, 4);
+      }
+      if (savedPartner.teraType && partnerMon.speciesId !== 'terapagos' && !partnerMon.speciesId.startsWith('ogerpon')) {
+        partnerMon.teraType = savedPartner.teraType;
+      }
+      if (savedPartner.gigantamax && GMAX_CAPABLE_SPECIES.has(partnerMon.speciesId)) {
+        partnerMon.gigantamax = true;
       }
       applySavedMovePpUps(partnerMon.moves, savedPartner.movePpUps);
     }
@@ -4867,8 +4961,9 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
   evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, new Set(profile.completedQuests), 'RUN_START', run, {
     profile,
     isLegendarySpecies: isLegendaryOrMythicalSpecies,
-    getSpeciesBst: (id: string) => getDexSpeciesById(id)?.bst ?? 400,
+    getSpeciesBst: getStrictEffectiveQuestBst,
     getSpeciesLineageIds,
+    getSpeciesForwardLineageTypes,
   });
 
   initRunContractStats(run);
@@ -5044,17 +5139,23 @@ protectedPost<{
     const vlNotices = evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, vlCompletedSet, 'VICTORY_LAP_WIN', run, {
       profile,
       isLegendarySpecies: isLegendaryOrMythicalSpecies,
-      getSpeciesBst: (id: string) => getDexSpeciesById(id)?.bst ?? 400,
+      getSpeciesBst: getStrictEffectiveQuestBst,
       getSpeciesLineageIds,
+      getSpeciesForwardLineageTypes,
       victoryLapStreak: vl.streak,
       victoryLapDifficulty: vl.difficulty,
       victoryLapIsSelfMirror: opp.isSelfMirror,
     });
+    let vlAdded = false;
     for (const n of vlNotices) {
       if (!vlCompletedSet.has(n.questId)) {
         vlCompletedSet.add(n.questId);
         profile.completedQuests.push(n.questId);
+        vlAdded = true;
       }
+    }
+    if (vlAdded) {
+      syncClaimedAchievementCosmetics(profile);
     }
 
     // Authentic GBA Victory Lap Milestones (rogue_controller.c:6468-6483)
@@ -7197,12 +7298,17 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
     const unlockedNotices: AchievementUnlockNotice[] = [];
     const completedSet = new Set(profile.completedQuests);
     const pushUnlocks = (notices: AchievementUnlockNotice[]) => {
+      let added = false;
       for (const n of notices) {
         if (!completedSet.has(n.questId)) {
           completedSet.add(n.questId);
           profile.completedQuests.push(n.questId);
           unlockedNotices.push(n);
+          added = true;
         }
+      }
+      if (added) {
+        syncClaimedAchievementCosmetics(profile);
       }
     };
 
@@ -7210,8 +7316,9 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       roomType: 'ROUTE' as const,
       profile,
       isLegendarySpecies: isLegendaryOrMythicalSpecies,
-      getSpeciesBst: (id: string) => getDexSpeciesById(id)?.bst ?? 400,
+      getSpeciesBst: getStrictEffectiveQuestBst,
       getSpeciesLineageIds,
+      getSpeciesForwardLineageTypes,
     };
 
     if (battleKind === 'TRAINER') {
@@ -7221,6 +7328,7 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
       );
     }
 
+    let routeLegendCaughtRecorded = false;
     if (effectiveCaughtMon) {
       run.stats.monsCaught += 1;
       run.speciesCatchCounts = run.speciesCatchCounts ?? {};
@@ -7230,7 +7338,12 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
         run.stats.shinyCaught += 1;
         profile.totalShinyCaught = (profile.totalShinyCaught ?? 0) + 1;
       }
-      pushToSafariWildPool(profile, effectiveCaughtMon);
+      const isLegend = isLegendaryOrMythicalSpecies(effectiveCaughtMon.speciesId);
+      if (isLegend) {
+        run.stats.legendsCaught += 1;
+        routeLegendCaughtRecorded = true;
+      }
+      pushToSafariWildPool(profile, effectiveCaughtMon, isLegend ? 30 : 12);
       if (effectiveCaughtMon.uniqueMeta?.uniqueId) {
         markUniqueOfferCaptured(run, profile, effectiveCaughtMon.uniqueMeta.uniqueId);
       }
@@ -7239,6 +7352,7 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
         evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'MON_CAUGHT', run, {
           ...questCtx,
           caughtShiny: Boolean(effectiveCaughtMon.shiny),
+          caughtLegendary: isLegend,
         })
       );
       if (effectiveCaughtMon.shiny) {
@@ -7246,10 +7360,19 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
           evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'SHINY_CAUGHT', run, {
             ...questCtx,
             caughtShiny: true,
+            caughtLegendary: isLegend,
           })
         );
       }
       pushUnlocks(evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'POKEDEX_UPDATE', run, questCtx));
+      if (isLegend) {
+        pushUnlocks(
+          evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'LEGEND_CAUGHT', run, {
+            ...questCtx,
+            caughtLegendary: true,
+          })
+        );
+      }
     }
 
     // Authentic Emerald Rogue 2.0 Wild Chain tracking (rogue_controller.c:6639-6645)
@@ -7268,7 +7391,7 @@ protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
         run.roamer.caughtOrDefeated = true;
         run.roamer.currentHp = 0;
         run.roamer.hpPercent = 0;
-        if (outcome === 'CAUGHT') {
+        if (outcome === 'CAUGHT' && !routeLegendCaughtRecorded) {
           run.stats.legendsCaught += 1;
           pushUnlocks(
             evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'LEGEND_CAUGHT', run, {
@@ -8171,12 +8294,17 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
     const completedSet = new Set(profile.completedQuests);
 
     const pushUnlocks = (notices: AchievementUnlockNotice[]) => {
+      let added = false;
       for (const n of notices) {
         if (!completedSet.has(n.questId)) {
           completedSet.add(n.questId);
           profile.completedQuests.push(n.questId);
           unlockedNotices.push(n);
+          added = true;
         }
+      }
+      if (added) {
+        syncClaimedAchievementCosmetics(profile);
       }
     };
 
@@ -8184,8 +8312,9 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       roomType: node.roomType,
       profile,
       isLegendarySpecies: isLegendaryOrMythicalSpecies,
-      getSpeciesBst: (id: string) => getDexSpeciesById(id)?.bst ?? 400,
+      getSpeciesBst: getStrictEffectiveQuestBst,
       getSpeciesLineageIds,
+      getSpeciesForwardLineageTypes,
     };
 
     if (
@@ -8193,9 +8322,18 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
       (node.roomType === 'BOSS' || node.roomType === 'MINIBOSS' || node.roomType === 'TEAM_HIDEOUT')
     ) {
       syncRunContractStats(run, preReleasePartyForExtraLife);
+      // Evaluate TRAINER_BATTLE_START guards against the pre-release party so fainted/extra-life
+      // teammates cannot bypass Monotype or no_legend_clear guards.
+      const trainerStartRun: RunState = {
+        ...run,
+        party: preReleasePartyForExtraLife,
+      };
       pushUnlocks(
-        evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'TRAINER_BATTLE_START', run, questCtx)
+        evaluateQuestUnlocks(ACHIEVEMENTS_CATALOG, completedSet, 'TRAINER_BATTLE_START', trainerStartRun, questCtx)
       );
+      if (trainerStartRun.failedQuestIds) {
+        run.failedQuestIds = trainerStartRun.failedQuestIds;
+      }
     }
 
     if (!isBattleSim && !advanceOnly) {
@@ -8571,15 +8709,21 @@ protectedPost<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
           roomType: 'RESTSTOP',
           profile,
           isLegendarySpecies: isLegendaryOrMythicalSpecies,
-          getSpeciesBst: (id: string) => getDexSpeciesById(id)?.bst ?? 400,
+          getSpeciesBst: getStrictEffectiveQuestBst,
           getSpeciesLineageIds,
+          getSpeciesForwardLineageTypes,
         });
         if (shopNotices.length > 0) {
+          let added = false;
           for (const n of shopNotices) {
             if (!completedSet.has(n.questId)) {
               completedSet.add(n.questId);
               profile.completedQuests.push(n.questId);
+              added = true;
             }
+          }
+          if (added) {
+            syncClaimedAchievementCosmetics(profile);
           }
           store.saveProfile(profile);
         }
@@ -8652,7 +8796,8 @@ protectedPost<{ Params: { profileId: string }; Body: ShopBuyRequest }>(
         if (targetMon.speciesId === 'terapagos' || targetMon.speciesId.startsWith('ogerpon')) {
           return reply.code(400).send({ error: `${monZh} 的太晶属性由形态锁定，无法使用太晶碎块更改` });
         }
-        if (targetMon.teraType === item.meta.teraType) {
+        const effectiveTera = targetMon.teraType || targetMon.types?.[0] || 'Normal';
+        if (effectiveTera === item.meta.teraType) {
           return reply.code(400).send({ error: `${monZh} 的太晶属性已经是${getTypeZh(item.meta.teraType)}` });
         }
         targetMon.teraType = item.meta.teraType;
@@ -8829,6 +8974,54 @@ app.post<{ Params: { profileId: string }; Body: EquipItemRequest }>(
 
     syncHeldItemFormOnMon(targetMon);
     stampPartyBst(run.party);
+    store.saveRun(run);
+    return { ok: true, run };
+  }
+);
+
+app.post<{ Params: { profileId: string }; Body: { monUid: string; itemKey: string } }>(
+  '/api/runs/:profileId/use-gimmick-item',
+  async (req, reply) => {
+    const run = store.getActiveRun(req.params.profileId);
+    if (!run || run.status !== 'ACTIVE') return reply.code(404).send({ error: 'No active run' });
+    if (hasReservedBattle(run)) return reply.code(409).send({ error: contestConflict });
+    if (isVictoryLapLocked(run)) return reply.code(400).send({ error: '冠军连战期间锁定阵容，禁止使用机制道具' });
+
+    const { monUid, itemKey } = req.body ?? {};
+    const targetMon = run.party.find((m) => m.uid === monUid);
+    if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });
+
+    run.bag.evoItems = run.bag.evoItems ?? {};
+    const owned = typeof itemKey === 'string' ? (run.bag.evoItems[itemKey] ?? 0) : 0;
+    if (!itemKey || owned <= 0) {
+      return reply.code(400).send({ error: '背包中没有该机制道具' });
+    }
+
+    const monZh = getSpeciesZh(targetMon.speciesId, targetMon.name);
+    const teraShard = TERA_SHARDS_CATALOG.find((sh) => sh.id === itemKey);
+    if (teraShard) {
+      if (targetMon.speciesId === 'terapagos' || targetMon.speciesId.startsWith('ogerpon')) {
+        return reply.code(400).send({ error: `${monZh} 的太晶属性由形态锁定，无法使用太晶碎块更改` });
+      }
+      const effectiveTera = targetMon.teraType || targetMon.types?.[0] || 'Normal';
+      if (effectiveTera === teraShard.type) {
+        return reply.code(400).send({ error: `${monZh} 的太晶属性已经是${getTypeZh(teraShard.type)}` });
+      }
+      targetMon.teraType = teraShard.type;
+    } else if (itemKey === 'max_mushrooms') {
+      if (!GMAX_CAPABLE_SPECIES.has(targetMon.speciesId)) {
+        return reply.code(400).send({ error: `${monZh} 没有超极巨化形态，无法使用极巨菇` });
+      }
+      if (targetMon.gigantamax) {
+        return reply.code(400).send({ error: `${monZh} 已拥有超极巨化因子` });
+      }
+      targetMon.gigantamax = true;
+    } else {
+      return reply.code(400).send({ error: '不支持的机制道具' });
+    }
+
+    run.bag.evoItems[itemKey] = Math.max(0, owned - 1);
+    if (run.bag.evoItems[itemKey] <= 0) delete run.bag.evoItems[itemKey];
     store.saveRun(run);
     return { ok: true, run };
   }

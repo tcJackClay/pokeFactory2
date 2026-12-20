@@ -6,7 +6,7 @@ import type {
   UniqueMonMeta,
   UniqueMonRarity,
 } from '@rogue/shared';
-import { isLegendaryOrMythicalSpecies } from './dexLookup.js';
+import { isLegendaryOrMythicalSpecies, isMegaSpecies } from './dexLookup.js';
 import { canSpeciesLearnMove, createRogueMon, isSimBattleSpecies, makeMoveSlot } from './monFactory.js';
 
 export const UNIQUE_LOCK_COSTS: Record<UniqueMonRarity, number> = {
@@ -258,7 +258,7 @@ function getUniqueCandidateEggSpecies() {
           !s.prevo &&
           !s.forme &&
           !s.isCosmeticForme &&
-          !s.isMega &&
+          !isMegaSpecies(s) &&
           !s.isPrimal &&
           !s.battleOnly &&
           (!s.isNonstandard || s.isNonstandard === 'Past') &&

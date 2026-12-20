@@ -299,7 +299,7 @@ export function InitialStarterModal({
                 {claiming
                   ? '正在领养…'
                   : isInitialAdopt && !allRevealed
-                    ? `拆开全部精灵球后选择（${revealedIndices.length}/${roll.starters.length}）`
+                    ? `请先拆开全部精灵球 ${revealedIndices.length}/${roll.starters.length}`
                     : selectedMon
                       ? isInitialAdopt
                         ? `领养「${selectedMon.zhName}」`
@@ -316,7 +316,7 @@ export function InitialStarterModal({
                       onClick={onClose}
                       className="wf-btn wf-btn-slate h-10 shrink-0 px-3 text-xs"
                     >
-                      {cancelLabel ?? '取消返回'}
+                      {cancelLabel ?? '返回'}
                     </button>
                   )}
                   {onFallbackEmbark && (

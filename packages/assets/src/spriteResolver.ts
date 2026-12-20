@@ -70,10 +70,14 @@ const SCOPED_FORM_RULES: Array<[RegExp, string]> = [
   [/^(dudunsparce)(threesegment)$/, '$1-$2'],
   [/^(maushold)(four)$/, '$1-$2'],
   [/^(ogerpon)(wellspringtera|hearthflametera|cornerstonetera|tealtera)$/, '$1-$2'],
+  [/^(meowstic)(mmega|fmega)$/, '$1-$2'],
+  [/^(tatsugiri)(curlymega|droopymega|stretchymega|droopy|stretchy)$/, '$1-$2'],
+  [/^(magearna)(originalmega|original)$/, '$1-$2'],
+  [/^(floette)(eternal)$/, '$1-$2'],
 ];
 
 const GENERIC_FORM_SUFFIX_REGEX =
-  /^(.*?)(alola|galar|hisui|paldea|megax|megay|mega|gmax)$/;
+  /^(.*?)(alola|galar|hisui|paldea|megax|megay|megaz|mega|gmax)$/;
 
 /** Base species whose names legitimately end with a generic form suffix (e.g. `yanmega`). */
 const BASE_SPECIES_FORM_EXCLUSIONS = new Set<string>(['yanmega']);
@@ -160,6 +164,15 @@ export function getPokemonSpriteUrls(req: SpriteRequest): string[] {
   }
 
   urls.push(`${SHOWDOWN_BASE}/${shiny ? 'dex-shiny' : 'dex'}/${id}.png`);
+
+  // For alt/Mega forms (e.g. new Champions/Z-A Megas whose gen5/dex PNGs are not yet published),
+  // fall back to Showdown animated sprites BEFORE downgrading to the non-Mega base PokéAPI sprite.
+  if (isAltForm) {
+    if (isBack) {
+      urls.push(`${SHOWDOWN_BASE}/${shiny ? 'ani-back-shiny' : 'ani-back'}/${id}.gif`);
+    }
+    urls.push(`${SHOWDOWN_BASE}/${shiny ? 'ani-shiny' : 'ani'}/${id}.gif`);
+  }
 
   if (req.dexNum) {
     const sub = isBack ? (shiny ? 'back/shiny' : 'back') : shiny ? 'shiny' : '';
@@ -285,6 +298,15 @@ const ITEM_SLUG_MAP: Record<string, string> = {
   griseousorb: 'griseous-orb',
   redorb: 'red-orb',
   blueorb: 'blue-orb',
+  charizarditex: 'charizardite-x',
+  charizarditey: 'charizardite-y',
+  mewtwonitex: 'mewtwonite-x',
+  mewtwonitey: 'mewtwonite-y',
+  raichunitex: 'raichunite-x',
+  raichunitey: 'raichunite-y',
+  absolitez: 'absolite-z',
+  garchompitez: 'garchompite-z',
+  lucarionitez: 'lucarionite-z',
   wellspringmask: 'wellspring-mask',
   hearthflamemask: 'hearthflame-mask',
   cornerstonemask: 'cornerstone-mask',

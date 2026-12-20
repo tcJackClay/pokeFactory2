@@ -27,6 +27,10 @@ export default defineConfig(({ command }) => {
       global: 'globalThis',
       __APP_VERSION__: JSON.stringify(appBuildVersion),
     },
+    // @pkmn/sim State.toRef() serializes constructor.name ('Battle','Field','Side','Pokemon',...) for Battle.fromJSON()
+    esbuild: {
+      keepNames: true,
+    },
     worker: {
       format: 'es',
     },

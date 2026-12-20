@@ -18,7 +18,9 @@ import {
 import {
   DUAL_EVO_TO_HELD_ITEM_ID,
   evaluateCardLeaderboardContract,
+  GMAX_CAPABLE_SPECIES,
   getEvoItemMeta,
+  getGimmickConsumableMeta,
   getHeldItemMeta,
   getHeldItemZh,
   getMaxPartySize,
@@ -28,24 +30,28 @@ import {
 } from '@rogue/core';
 import type { BagHealItemId, PlayerProfile, RunState, StatBlock } from '@rogue/shared';
 import {
+  ArrowLeftRight,
   ArrowUp,
   Bell,
   BellOff,
+  Crosshair,
   Droplets,
   Infinity as InfinityIcon,
   Sparkles,
+  Star,
   Trash2,
   TrendingUp,
   X,
+  Zap,
 } from 'lucide-react';
-import { GimmickIcon, ItemUsageIcon } from './BattleIcons';
+import { FlatCrownIcon, GimmickIcon, ItemUsageIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { ReleaseButton } from './ReleaseButton';
 import { ReleaseMember } from './ReleaseMembers';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { UniqueBadge } from './UniqueBadge';
-import { TypeBadge } from './TypeBadge';
+import { SkyCategoryBadge, TypeBadge } from './TypeBadge';
 import { NoticeBar, WfEmptyState, WfModal, WfSearchInput, WfSegment } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
@@ -545,8 +551,20 @@ export function PartyPrepDrawer({
   const ownedEvoBagEntries = useMemo(
     () =>
       Object.entries(run.bag.evoItems ?? {})
-        .filter(([, q]) => q > 0)
+        .filter(([id, q]) => q > 0 && !getGimmickConsumableMeta(id))
         .map(([id, qty]) => ({ id, qty, nameZh: getEvoItemMeta(id)?.nameZh ?? id })),
+    [run.bag.evoItems]
+  );
+
+  const ownedGimmickConsumables = useMemo(
+    () =>
+      Object.entries(run.bag.evoItems ?? {})
+        .filter(([, q]) => q > 0)
+        .map(([id, qty]) => {
+          const meta = getGimmickConsumableMeta(id);
+          return meta ? { ...meta, qty } : null;
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x)),
     [run.bag.evoItems]
   );
 
@@ -639,7 +657,7 @@ export function PartyPrepDrawer({
           replaceSlotIndex: replaceIdx,
           isTr: mv.kind === 'tr',
         },
-        `已学会「${mv.nameZh}」${mv.kind === 'tm' ? '（TM永久保留）' : ''}`
+        `已学会「${mv.nameZh}」`
       );
       if (ok) {
         setSelectedLearnKey(null);
@@ -696,6 +714,15 @@ export function PartyPrepDrawer({
     if (ok) battleAudio.playHeal();
   };
 
+  const handleUseGimmickItem = async (itemKey: string, label: string) => {
+    const ok = await postRunAction(
+      'use-gimmick-item',
+      { monUid: selectedMon.uid, itemKey },
+      `已使用「${label}」`
+    );
+    if (ok) battleAudio.playHeal();
+  };
+
   const handleEvolve = async (targetSpeciesId: string, evoItemId?: string) => {
     const ok = await postRunAction(
       'evolve',
@@ -715,7 +742,10 @@ export function PartyPrepDrawer({
   const partyNeedsHeal = run.party.some(
     (m) => m.currentHp > 0 && (m.currentHp < m.maxHp || Boolean(m.status) || m.moves.some((mv) => mv.pp < mv.maxPp))
   );
-  const ownedFieldHeals = FIELD_HEAL_META.filter((h) => (run.bag.heals[h.id] ?? 0) > 0);
+  const hasEnabledGimmicks = (run.enabledGimmicks?.length ?? 0) > 0;
+  const ownedFieldHeals = FIELD_HEAL_META.filter(
+    (h) => (run.bag.heals[h.id] ?? 0) > 0 && !(hasEnabledGimmicks && h.id === 'gimmick-charge')
+  );
   const hasSlotTargetHeal = ownedFieldHeals.some(
     (h) => h.id === 'ether' || h.id === 'max-ether' || h.id === 'pp-up'
   );
@@ -769,13 +799,21 @@ export function PartyPrepDrawer({
                 <div className="min-w-0 text-left">
                   <div className="flex items-center gap-0.5 text-[10.5px] font-black leading-tight">
                     {idx === 0 && (
-                      <span className="wf-keep-white rounded bg-[color:var(--skin-accent)] px-1 text-[8px] text-white">
-                        首
+                      <span
+                        title="首发"
+                        aria-label="首发"
+                        className="wf-keep-white inline-flex items-center justify-center rounded bg-[color:var(--skin-accent)] p-0.5 text-white"
+                      >
+                        <FlatCrownIcon className="h-2.5 w-2.5" />
                       </span>
                     )}
                     {isDoubles && idx === 1 && (
-                      <span className="wf-keep-white rounded bg-[#0284c7] px-1 text-[8px] text-white">
-                        副
+                      <span
+                        title="副手"
+                        aria-label="副手"
+                        className="wf-keep-white inline-flex items-center justify-center rounded bg-[#0284c7] p-0.5 text-white"
+                      >
+                        <Star className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
                       </span>
                     )}
                     <span className="max-w-[56px] truncate">{getSpeciesZh(m.speciesId, m.name)}</span>
@@ -848,7 +886,7 @@ export function PartyPrepDrawer({
                 <span className="font-pixel-num shrink-0 text-[11px] font-black text-[color:var(--skin-accent-strong)]">
                   Lv.{selectedMon.level}
                 </span>
-                {selectedCanSync && (
+                {selectedCanSync && !(subTab === 'heals' && laggingPartyCount === 1) && (
                   <button
                     type="button"
                     disabled={busy}
@@ -953,7 +991,7 @@ export function PartyPrepDrawer({
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="font-black text-[var(--wf-ink)]">
-                  {organizingMoves ? '整理配招（调整顺序或遗忘）' : '当前配招（点选替换位）'}
+                  {organizingMoves ? '整理配招' : '当前配招'}
                 </span>
                 <button
                   type="button"
@@ -971,7 +1009,6 @@ export function PartyPrepDrawer({
               <div className={organizingMoves ? 'flex flex-col gap-1.5' : 'grid grid-cols-2 gap-1.5'}>
                 {selectedMon.moves.map((mv, idx) => {
                   const isSel = !organizingMoves && selectedSlotIdx === idx;
-                  const catShort = mv.category === 'Physical' ? '物' : mv.category === 'Special' ? '特' : '变';
                   return (
                     <div
                       key={mv.id + idx}
@@ -990,8 +1027,16 @@ export function PartyPrepDrawer({
                         <div className="truncate text-[11.5px] font-black">
                           {getMoveZh(mv.id, mv.name)}
                         </div>
-                        <div className="font-pixel-num truncate whitespace-nowrap text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                          {getTypeZh(mv.type)}·{catShort}{mv.basePower > 0 ? mv.basePower : ''}·{mv.pp}/{mv.maxPp}
+                        <div className="font-pixel-num mt-0.5 flex items-center gap-1 whitespace-nowrap text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                          <TypeBadge type={mv.type} size="xs" iconOnly />
+                          <SkyCategoryBadge category={mv.category} size="xs" />
+                          {mv.basePower > 0 && (
+                            <span className="inline-flex items-center gap-0.5 text-[var(--wf-ink)]" title={`威力 ${mv.basePower}`}>
+                              <Zap className="h-2.5 w-2.5 text-[#f59e0b]" aria-label="威力" />
+                              {mv.basePower}
+                            </span>
+                          )}
+                          <span>{mv.pp}/{mv.maxPp}</span>
                         </div>
                       </div>
                       {organizingMoves && (
@@ -1064,31 +1109,42 @@ export function PartyPrepDrawer({
                   ? unifiedMoves.find((m) => m.key === selectedLearnKey) ?? null
                   : null;
                 if (selectedLearnMove) {
-                  const catLabel =
-                    selectedLearnMove.category === 'Physical'
-                      ? '物理'
-                      : selectedLearnMove.category === 'Special'
-                        ? '特殊'
-                        : '变化';
-                  const accLabel =
-                    selectedLearnMove.accuracy === true
-                      ? '必中'
-                      : `命${selectedLearnMove.accuracy}%`;
-                  const replaceTargetLabel =
-                    selectedMon.moves.length < 4
-                      ? '填入空槽'
-                      : activeSlotMove
-                        ? `替「${getMoveZh(activeSlotMove.id, activeSlotMove.name)}」`
-                        : '学习';
+                  const replaceTargetNode =
+                    selectedMon.moves.length < 4 ? (
+                      '填入空槽'
+                    ) : activeSlotMove ? (
+                      <span className="inline-flex items-center gap-1">
+                        <ArrowLeftRight className="h-3 w-3 shrink-0" aria-label="替换" />
+                        <span>{getMoveZh(activeSlotMove.id, activeSlotMove.name)}</span>
+                      </span>
+                    ) : (
+                      '学习'
+                    );
                   return (
                     <div className="flex items-center justify-between gap-2 rounded-xl border border-[color:var(--skin-accent)]/50 bg-[color:var(--skin-accent)]/8 px-2.5 py-1.5">
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 text-[11px] font-black text-[var(--wf-ink)]">
+                        <div className="flex flex-wrap items-center gap-1 text-[11px] font-black text-[var(--wf-ink)]">
                           <TypeBadge type={selectedLearnMove.type} size="xs" iconOnly />
                           <span className="truncate">{selectedLearnMove.nameZh}</span>
+                          <SkyCategoryBadge category={selectedLearnMove.category} size="xs" />
+                          {selectedLearnMove.power > 0 && (
+                            <span
+                              className="font-pixel-num inline-flex shrink-0 items-center gap-0.5 text-[10px] font-bold text-[var(--wf-ink)]"
+                              title={`威力 ${selectedLearnMove.power}`}
+                            >
+                              <Zap className="h-2.5 w-2.5 text-[#f59e0b]" aria-label="威力" />
+                              {selectedLearnMove.power}
+                            </span>
+                          )}
+                          <span
+                            className="font-pixel-num inline-flex shrink-0 items-center gap-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]"
+                            title={selectedLearnMove.accuracy === true ? '必中' : `命中 ${selectedLearnMove.accuracy}%`}
+                          >
+                            <Crosshair className="h-2.5 w-2.5 text-[#0ea5e9]" aria-label="命中" />
+                            {selectedLearnMove.accuracy === true ? '必中' : `${selectedLearnMove.accuracy}%`}
+                          </span>
                           <span className="font-pixel-num shrink-0 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                            {catLabel}
-                            {selectedLearnMove.power > 0 ? `·威${selectedLearnMove.power}` : ''}·{accLabel}·PP {selectedLearnMove.pp}
+                            PP {selectedLearnMove.pp}
                           </span>
                         </div>
                         {selectedLearnMove.shortDesc && (
@@ -1113,7 +1169,7 @@ export function PartyPrepDrawer({
                                   : 'wf-btn-gold'
                         }`}
                       >
-                        {!selectedLearnMove.compatible ? '不可学' : replaceTargetLabel}
+                        {!selectedLearnMove.compatible ? '不可学' : replaceTargetNode}
                       </button>
                     </div>
                   );
@@ -1166,7 +1222,7 @@ export function PartyPrepDrawer({
                     type="button"
                     disabled={busy}
                     onClick={() => void handleClearPendingMoves()}
-                    title="清除全部新领悟红点（招式仍保留在回忆中随时可学）"
+                    title="清除新招红点"
                     className="h-7 shrink-0 rounded-lg bg-amber-500/15 px-2 text-[10px] font-black text-[#d97706] active:scale-95 disabled:opacity-45"
                   >
                     忽略新招
@@ -1181,8 +1237,6 @@ export function PartyPrepDrawer({
                 <div className="grid grid-cols-2 gap-1.5">
                   {unifiedMoves.map((mv) => {
                     const isPicked = selectedLearnKey === mv.key;
-                    const catShort =
-                      mv.category === 'Physical' ? '物' : mv.category === 'Special' ? '特' : '变';
                     return (
                       <button
                         key={mv.key}
@@ -1232,10 +1286,14 @@ export function PartyPrepDrawer({
                         <div className="mt-0.5 flex w-full items-center justify-between gap-1 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
                           <span className="inline-flex min-w-0 items-center gap-1 truncate">
                             <TypeBadge type={mv.type} size="xs" iconOnly />
-                            <span className="font-pixel-num truncate">
-                              {catShort}
-                              {mv.power > 0 ? mv.power : ''} · PP {mv.pp}
-                            </span>
+                            <SkyCategoryBadge category={mv.category} size="xs" />
+                            {mv.power > 0 && (
+                              <span className="font-pixel-num inline-flex items-center gap-0.5 text-[var(--wf-ink)]">
+                                <Zap className="h-2.5 w-2.5 text-[#f59e0b]" aria-label="威力" />
+                                {mv.power}
+                              </span>
+                            )}
+                            <span className="font-pixel-num truncate">PP {mv.pp}</span>
                           </span>
                           {!mv.compatible && (
                             <span className="shrink-0 text-[8.5px] font-black text-rose-500">不可学</span>
@@ -1253,17 +1311,12 @@ export function PartyPrepDrawer({
           {/* ── TAB 2: HELD ITEMS (Bag + 1-Tap Teammate Transfer/Swap) ── */}
           {subTab === 'items' && (
             <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-xs">
-                <span className="flex min-w-0 items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
-                  {selectedMon.item && <ItemSprite itemKey={selectedMon.item} className="h-5 w-5 shrink-0" />}
-                  <span className="truncate">
-                    当前携带：
-                    <strong className="font-black text-[#e0760c]">
-                      {selectedMon.item ? getHeldItemZh(selectedMon.item) : '无'}
-                    </strong>
+              {selectedMon.item && (
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-xs">
+                  <span className="flex min-w-0 items-center gap-1.5 font-black text-[#e0760c]">
+                    <ItemSprite itemKey={selectedMon.item} className="h-5 w-5 shrink-0" />
+                    <span className="truncate">{getHeldItemZh(selectedMon.item)}</span>
                   </span>
-                </span>
-                {selectedMon.item && (
                   <button
                     type="button"
                     disabled={busy}
@@ -1272,8 +1325,8 @@ export function PartyPrepDrawer({
                   >
                     卸下
                   </button>
-                )}
-              </div>
+                </div>
+              )}
 
               {(heldBagTotal + teammateItems.length > 6 || itemQuery) && (
                 <WfSearchInput
@@ -1368,7 +1421,7 @@ export function PartyPrepDrawer({
                 >
                   <span className="flex items-center gap-1.5">
                     <TrendingUp className="h-4 w-4 shrink-0" />
-                    <span>免费全队同步（{laggingPartyCount} 只）</span>
+                    <span>全队免费同步 · {laggingPartyCount} 只</span>
                   </span>
                   <span className="font-pixel-num text-[11px] font-black">Lv.{syncTargetLevel}</span>
                 </button>
@@ -1391,7 +1444,7 @@ export function PartyPrepDrawer({
                 >
                   <span className="flex items-center gap-1.5">
                     <Droplets className="h-4 w-4 shrink-0" />
-                    <span>疗伤水壶（存活全队满恢复）</span>
+                    <span>疗伤水壶</span>
                   </span>
                   <span className="font-pixel-num rounded-full bg-black/20 px-2 py-0.5 text-[11px] font-black">
                     {flaskCharges}/{flaskMax}
@@ -1422,12 +1475,12 @@ export function PartyPrepDrawer({
                                   : '太晶化';
                           const glowCls =
                             gId === 'mega'
-                              ? 'bg-pink-500/15 ring-1 ring-pink-400/75 shadow-[0_0_9px_rgba(236,72,153,0.55)]'
+                              ? 'bg-pink-500/15 ring-1.5 ring-pink-500/80'
                               : gId === 'zmove'
-                                ? 'bg-amber-500/15 ring-1 ring-amber-400/75 shadow-[0_0_9px_rgba(245,158,11,0.55)]'
+                                ? 'bg-amber-500/15 ring-1.5 ring-amber-500/80'
                                 : gId === 'dynamax'
-                                  ? 'bg-rose-500/15 ring-1 ring-rose-400/75 shadow-[0_0_9px_rgba(244,63,94,0.55)]'
-                                  : 'bg-cyan-500/15 ring-1 ring-cyan-400/75 shadow-[0_0_9px_rgba(6,182,212,0.55)]';
+                                  ? 'bg-rose-500/15 ring-1.5 ring-rose-500/80'
+                                  : 'bg-sky-500/15 ring-1.5 ring-sky-500/80';
                           return (
                             <span
                               key={gId}
@@ -1451,11 +1504,11 @@ export function PartyPrepDrawer({
                         onClick={() => handleUseHeal('gimmick-charge', '星愿充能核')}
                         className="wf-btn wf-btn-gold h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
                       >
-                        点亮充能
+                        点亮充能 ×{chargeQty}
                       </button>
                     ) : (
-                      <span className="shrink-0 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                        {hasDepleted ? '劲敌掉落充能核' : '全部可用'}
+                      <span className="font-pixel-num shrink-0 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                        {hasDepleted ? '劲敌掉充能核' : chargeQty > 0 ? `充能核 ×${chargeQty}` : '全部可用'}
                       </span>
                     )}
                   </div>
@@ -1529,7 +1582,7 @@ export function PartyPrepDrawer({
 
                     const hint =
                       h.id === 'rare-candy' && candyAllowance?.allowed && candyAllowance.wouldExceedHardCap
-                        ? `可突破当前上限 Lv.${candyAllowance.hardCap}（同步等级仍封顶 Lv.${candyAllowance.hardCap}）`
+                        ? `可突破上限 Lv.${candyAllowance.hardCap}`
                         : h.id === 'pp-up' && ppUpMaxed && selMove
                           ? `「${getMoveZh(selMove.id, selMove.name)}」PP 已达上限`
                           : h.id === 'ability-patch' && hiddenAbility
@@ -1537,7 +1590,10 @@ export function PartyPrepDrawer({
                               ? `切回普特：${getAbilityZh(ability0, ability0)}`
                               : `梦特：${getAbilityZh(hiddenAbility, hiddenAbility)}`
                             : h.id === 'ability-capsule' && hasAltRegular
-                              ? `切普通特性`
+                              ? `普特：${getAbilityZh(
+                                  selectedMon.ability === ability0 ? ability1! : ability0!,
+                                  selectedMon.ability === ability0 ? ability1! : ability0!
+                                )}`
                               : h.id === 'gimmick-charge'
                                 ? hasDepletedGimmick
                                   ? '一键点亮全部置灰机制'
@@ -1644,7 +1700,7 @@ export function PartyPrepDrawer({
                   </div>
                   {selectedMon.speciesId === 'nincada' && run.party.length >= getMaxPartySize(run.activeCurses) && (
                     <div className="rounded-lg bg-amber-500/12 px-2 py-1 text-[10px] font-bold text-[#b45309] dark:text-[#fbbf24]">
-                      当前队伍已满，土居忍士进化后不会附赠脱壳忍者（需空出 1 个队位）。
+                      队伍已满，进化后不附赠脱壳忍者
                     </div>
                   )}
                   <div className="flex flex-wrap gap-1.5">
@@ -1683,7 +1739,7 @@ export function PartyPrepDrawer({
               {/* 6-Stat Table: Computed Stat + IV + EV */}
               <div>
                 <div className="mb-1 flex items-center justify-between text-[10.5px] font-black">
-                  <span className="text-[var(--wf-ink)]">能力实数 / 个体值 IV / 努力值 EV</span>
+                  <span className="text-[var(--wf-ink)]">实数 · IV · EV</span>
                   <span className="font-pixel-num text-[#e0760c]">
                     IV {Object.values(selectedMon.ivs).reduce((a, b) => a + b, 0)} · EV{' '}
                     {Object.values(selectedMon.evs).reduce((a, b) => a + b, 0)}
@@ -1748,10 +1804,9 @@ export function PartyPrepDrawer({
                   spd: '特防',
                   spe: '速度',
                 };
-                const natureName = getNatureZh(selectedMon.nature);
                 return (
                   <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--wf-bg-card)] px-2.5 py-2 text-[11px] font-bold">
-                    <span className="text-[var(--wf-ink-muted)]">性格修正 · {natureName}</span>
+                    <span className="text-[var(--wf-ink-muted)]">性格修正</span>
                     {mod?.plus && mod?.minus ? (
                       <span className="font-pixel-num flex items-center gap-1.5 font-black">
                         <span className="text-rose-500">{statLabelMap[mod.plus]} +10%</span>
@@ -1759,25 +1814,74 @@ export function PartyPrepDrawer({
                         <span className="text-sky-600">{statLabelMap[mod.minus]} -10%</span>
                       </span>
                     ) : (
-                      <span className="font-black text-[var(--wf-ink)]">平衡性格 · 无能力修正</span>
+                      <span className="font-black text-[var(--wf-ink)]">无修正</span>
                     )}
                   </div>
                 );
               })()}
 
-              {selectedMon.teraType && (
-                <div className="flex items-center justify-between border-t border-[var(--wf-border-card)] pt-2 text-[11px]">
-                  <span className="font-bold text-[var(--wf-ink-muted)]">太晶属性</span>
-                  <div className="flex items-center gap-1.5">
-                    <TypeBadge type={selectedMon.teraType} size="xs" />
-                    {selectedMon.gigantamax && (
-                      <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-black text-rose-600">
-                        超极巨因子
-                      </span>
+              {(() => {
+                const effTera = selectedMon.teraType || selectedMon.types?.[0] || 'Normal';
+                const teraLocked =
+                  selectedMon.speciesId === 'terapagos' || selectedMon.speciesId.startsWith('ogerpon');
+                const canGmax = GMAX_CAPABLE_SPECIES.has(selectedMon.speciesId);
+                return (
+                  <div className="flex flex-col gap-1.5 border-t border-[var(--wf-border-card)] pt-2 text-[11px]">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-[var(--wf-ink-muted)]">太晶 / 超极巨状态</span>
+                      <div className="flex items-center gap-1.5">
+                        <TypeBadge type={effTera} size="xs" />
+                        {selectedMon.gigantamax && (
+                          <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-black text-rose-600">
+                            超极巨因子
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {ownedGimmickConsumables.length > 0 && (
+                      <div className="divide-y divide-[var(--wf-border-card)]">
+                        {ownedGimmickConsumables.map((it) => {
+                          const disabled =
+                            busy ||
+                            (it.kind === 'tera_shard' && (teraLocked || effTera === it.teraType)) ||
+                            (it.kind === 'max_mushrooms' && (!canGmax || Boolean(selectedMon.gigantamax)));
+                          return (
+                            <div key={it.id} className="flex items-center justify-between gap-2 py-1">
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <ItemSprite itemKey={it.id} className="h-5 w-5 shrink-0" />
+                                <span className="truncate font-black text-[var(--wf-ink)]">{it.nameZh}</span>
+                                <span className="font-pixel-num shrink-0 text-[10px] text-[color:var(--skin-accent-strong)]">
+                                  ×{it.qty}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={disabled}
+                                onClick={() => handleUseGimmickItem(it.id, it.nameZh)}
+                                className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+                                  disabled ? 'wf-btn-slate' : 'wf-btn-cyan'
+                                }`}
+                              >
+                                {it.kind === 'max_mushrooms'
+                                  ? selectedMon.gigantamax
+                                    ? '已拥有'
+                                    : canGmax
+                                      ? '使用'
+                                      : '不可用'
+                                  : teraLocked
+                                    ? '锁定'
+                                    : effTera === it.teraType
+                                      ? '同属性'
+                                      : '使用'}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
                     )}
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {canRelease && (
                 <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2 text-xs">

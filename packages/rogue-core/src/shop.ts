@@ -812,6 +812,33 @@ export function buildHubMartCatalog(profile: PlayerProfile): HubMartEntry[] {
           questUnlocked: true,
         });
       }
+      for (const sh of TERA_SHARDS_CATALOG) {
+        if (!unlockedShop.has(sh.id)) continue;
+        entries.push({
+          id: `hub_rare_${sh.id}`,
+          section: 'rare_mastery',
+          category: 'evo_item',
+          itemKey: sh.id,
+          nameZh: sh.nameZh,
+          descZh: `${sh.descZh}（城镇培养或局内整备均可使用）`,
+          price: priceOf(sh.price * 2),
+          ownedQty: hubBag?.evoItems?.[sh.id] ?? 0,
+          questUnlocked: true,
+        });
+      }
+      if (unlockedShop.has('max_mushrooms')) {
+        entries.push({
+          id: 'hub_rare_max_mushrooms',
+          section: 'rare_mastery',
+          category: 'evo_item',
+          itemKey: 'max_mushrooms',
+          nameZh: '极巨菇',
+          descZh: '赋予可超极巨化宝可梦超极巨化因子（城镇培养或局内整备均可使用）',
+          price: priceOf(8000 * 2),
+          ownedQty: hubBag?.evoItems?.['max_mushrooms'] ?? 0,
+          questUnlocked: true,
+        });
+      }
     }
   }
 

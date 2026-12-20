@@ -174,7 +174,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                 type="button"
                 onClick={() => setColsMode((c) => (c === 4 ? 5 : 4))}
                 aria-label={colsMode === 4 ? '切换为 5 列紧凑视图' : '切换为 4 列名称视图'}
-                title={colsMode === 4 ? '当前 4 列（点击切 5 列）' : '当前 5 列（点击切 4 列）'}
+                title={colsMode === 4 ? '切换为 5 列' : '切换为 4 列'}
                 className="wf-btn wf-btn-slate h-9 shrink-0 gap-1 !rounded-full px-2.5 text-[10px]"
               >
                 <LayoutGrid className="h-3.5 w-3.5" />
@@ -248,7 +248,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
       {/* 4/5-Column Ergonomic Pokédex Wall with Auto-Load Scroll */}
       {filtered.length === 0 ? (
         <div className="wf-panel flex flex-col items-center gap-2 py-6">
-          <WfEmptyState size="sm">当前筛选条件下暂无宝可梦</WfEmptyState>
+          <WfEmptyState size="sm">暂无匹配宝可梦</WfEmptyState>
           {(query || selectedGen > 0 || collectionFilter !== 'all') && (
             <button
               type="button"
@@ -321,7 +321,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
             onClick={() => setVisibleCount((c) => Math.min(matched.length, c + PAGE_SIZE))}
             className="wf-btn wf-btn-slate h-9 w-full text-xs"
           >
-            下滑自动加载中（剩余 {matched.length - filtered.length} 只）
+            加载更多 · 余 {matched.length - filtered.length}
           </button>
         </div>
       )}
@@ -432,7 +432,7 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                         key={ab.slot}
                         type="button"
                         onClick={() => setActiveAbilityKey(ab.slot)}
-                        title={ab.isHidden ? `${ab.zhName}（隐藏特性）` : ab.zhName}
+                        title={ab.isHidden ? `${ab.zhName} · 隐藏特性` : ab.zhName}
                         className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black transition ${
                           isActive
                             ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'

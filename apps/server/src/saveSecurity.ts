@@ -17,6 +17,7 @@ import {
   CHARACTER_CARDS,
   EVO_ITEMS_CATALOG,
   GENERATIONS_CATALOG,
+  GMAX_CAPABLE_SPECIES,
   getBerryYieldPerRound,
   getHeldItemMeta,
   HELD_ITEMS_CATALOG,
@@ -28,6 +29,7 @@ import {
   MEGA_STONES_CATALOG,
   RARE_FORM_HELD_ITEMS_CATALOG,
   RESTSTOP_SHOP_ITEMS,
+  TERA_SHARDS_CATALOG,
   TITLES_CATALOG,
   TM_CATALOG,
   TOWN_DISTRICTS_CATALOG,
@@ -103,6 +105,11 @@ const VALID_HUB_HEAL_IDS = new Set<string>(
   RESTSTOP_SHOP_ITEMS.filter((i) => i.category === 'heal' && i.itemKey !== 'rare-candy').map((i) => i.itemKey)
 );
 const VALID_EVO_ITEM_IDS = new Set<string>(EVO_ITEMS_CATALOG.map((e) => e.id));
+const VALID_RARE_EVO_IDS = new Set<string>([
+  ...TERA_SHARDS_CATALOG.map((t) => t.id),
+  'max_mushrooms',
+]);
+const VALID_TERA_TYPES = new Set<string>(TERA_SHARDS_CATALOG.map((t) => t.type));
 const VALID_STANDARD_HELD_IDS = new Set<string>(HELD_ITEMS_CATALOG.map((h) => h.id));
 const VALID_RARE_HELD_IDS = new Set<string>([
   ...MEGA_STONES_CATALOG.map((m) => m.id),
@@ -196,6 +203,15 @@ function sanitizeSafariMonList(rawList: unknown, now: string): SafariMonRecord[]
       typeof o.pokeball === 'string' && VALID_POKEBALL_IDS.has(o.pokeball)
         ? (o.pokeball as PokeballId)
         : 'poke-ball';
+    const rawTera = typeof o.teraType === 'string' ? o.teraType.trim() : '';
+    const teraType =
+      rawTera &&
+      VALID_TERA_TYPES.has(rawTera) &&
+      sp.id !== 'terapagos' &&
+      !sp.id.startsWith('ogerpon')
+        ? rawTera
+        : undefined;
+    const gigantamax = Boolean(o.gigantamax) && GMAX_CAPABLE_SPECIES.has(sp.id);
     out.push({
       uid,
       speciesId: sp.id,
@@ -211,6 +227,8 @@ function sanitizeSafariMonList(rawList: unknown, now: string): SafariMonRecord[]
       ...(uniqueMeta ? { isUniqueVariant: true, uniqueMeta } : {}),
       ...(customMoveIds ? { customMoveIds } : {}),
       ...(movePpUps && Object.keys(movePpUps).length > 0 ? { movePpUps } : {}),
+      ...(teraType ? { teraType } : {}),
+      ...(gigantamax ? { gigantamax: true } : {}),
       caughtAt: typeof o.caughtAt === 'string' ? o.caughtAt.slice(0, 40) : now,
     });
   }
@@ -401,12 +419,18 @@ function sanitizeHubBag(
       allowedHeld.add(rareId);
     }
   }
+  const allowedEvo = new Set(VALID_EVO_ITEM_IDS);
+  for (const rareEvoId of VALID_RARE_EVO_IDS) {
+    if (signed || unlockedSet.has(rareEvoId)) {
+      allowedEvo.add(rareEvoId);
+    }
+  }
   return {
     balls: sanitizeQtyRecord(obj.balls, cap, 30, allowedBalls) as NonNullable<PlayerProfile['hubBag']>['balls'],
     heals: sanitizeQtyRecord(obj.heals, cap, 40, VALID_HUB_HEAL_IDS) as NonNullable<PlayerProfile['hubBag']>['heals'],
     heldItems: sanitizeQtyRecord(obj.heldItems, cap, 100, allowedHeld),
     tms: filterStringArray(obj.tms, VALID_TM_IDS, 200),
-    evoItems: sanitizeQtyRecord(obj.evoItems, cap, 60, VALID_EVO_ITEM_IDS),
+    evoItems: sanitizeQtyRecord(obj.evoItems, cap, 80, allowedEvo),
     coinCases: {
       small: clampInt(rawCases.small, 0, smallCoinCap, 0),
       large: clampInt(rawCases.large, 0, largeCoinCap, 0),

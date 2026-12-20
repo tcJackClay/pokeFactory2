@@ -74,19 +74,22 @@ export function TypeBadge({ type, size = 'xs', iconOnly = false }: TypeBadgeProp
  */
 export function SkyCategoryBadge({
   category,
+  size = 'sm',
   className = '',
 }: {
   category: 'Physical' | 'Special' | 'Status';
+  size?: 'xs' | 'sm';
   className?: string;
 }) {
   const label = category === 'Physical' ? '物理' : category === 'Special' ? '特殊' : '变化';
+  const dimCls = size === 'xs' ? 'h-3.5 w-6' : 'h-4 w-[30px]';
 
   if (category === 'Physical') {
     return (
       <span
         title={label}
         aria-label={label}
-        className={`inline-flex h-4 w-[30px] shrink-0 items-center justify-center ${className}`}
+        className={`inline-flex ${dimCls} shrink-0 items-center justify-center ${className}`}
       >
         <svg viewBox="0 0 40 22" className="h-full w-full" aria-hidden="true">
           <rect x="0" y="0" width="40" height="22" rx="11" fill="#ea580c" />
@@ -105,7 +108,7 @@ export function SkyCategoryBadge({
       <span
         title={label}
         aria-label={label}
-        className={`inline-flex h-4 w-[30px] shrink-0 items-center justify-center ${className}`}
+        className={`inline-flex ${dimCls} shrink-0 items-center justify-center ${className}`}
       >
         <svg viewBox="0 0 40 22" className="h-full w-full" aria-hidden="true">
           <rect x="0" y="0" width="40" height="22" rx="11" fill="#4f46e5" />
@@ -121,7 +124,7 @@ export function SkyCategoryBadge({
     <span
       title={label}
       aria-label={label}
-      className={`inline-flex h-4 w-[30px] shrink-0 items-center justify-center ${className}`}
+      className={`inline-flex ${dimCls} shrink-0 items-center justify-center ${className}`}
     >
       <svg viewBox="0 0 40 22" className="h-full w-full" aria-hidden="true">
         <rect x="0" y="0" width="40" height="22" rx="11" fill="#64748b" />

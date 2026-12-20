@@ -108,7 +108,7 @@ export function HoneyTreeView({
     const monName = getSpeciesZh(honeyTree.attractedMon.speciesId, honeyTree.attractedMon.name);
     const list = [`吸引野生 ${monName}`];
     if (honeyTree.usedPaidBait && honeyTree.activeBaitTypes && honeyTree.activeBaitTypes.length > 0) {
-      list.unshift(`精准方块生效：${honeyTree.activeBaitTypes.map((t) => getTypeZh(t)).join('+')}（保底 3V · 必携道具）`);
+      list.unshift(`精准方块生效：${honeyTree.activeBaitTypes.map((t) => getTypeZh(t)).join('+')} · 保底 3V 携物`);
     }
     return list;
   });
@@ -129,7 +129,7 @@ export function HoneyTreeView({
   const handleConfirmPaidBait = async () => {
     if (busy || baitAppliedHere || selectedBaitTypes.length === 0) return;
     if (run.money < currentBaitCost) {
-      setErrorMsg(`资金不足（需要 ₽${currentBaitCost}）`);
+      setErrorMsg(`资金不足，需 ₽${currentBaitCost}`);
       return;
     }
     setBusy(true);
@@ -204,7 +204,7 @@ export function HoneyTreeView({
         <TacticalStageFrame bgImage={biome.bgImage} bgAlt={biome.labelZh} biomeId={biome.id}>
           <div className="relative z-20 flex items-center justify-between gap-2 px-2.5 pt-2">
             <span className="truncate rounded-md border border-amber-300/40 bg-slate-950/75 px-2 py-0.5 text-[10.5px] font-bold text-amber-200 shadow">
-              甜蜜树{activeBaitTypes.length > 0 ? ` · ${activeBaitTypes.map((t) => getTypeZh(t)).join('/')}` : ''}
+              甜蜜树
             </span>
             <button
               type="button"
@@ -243,12 +243,12 @@ export function HoneyTreeView({
         <TacticalInfoCard
           header={
             <div className="flex items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-3 py-1.5 text-[11px] font-bold">
-              <span className="text-[var(--ui-text)]">甜蜜树情报</span>
-              <span className="flex items-center gap-1 text-[10.5px] font-semibold text-amber-500">
-                {activeBaitTypes.length > 0
-                  ? activeBaitTypes.map((t) => <TypeBadge key={t} type={t} size="xs" />)
-                  : `单属性 ₽${singleCost} · 双属性 ₽${dualCost}`}
-              </span>
+              <span className="text-[var(--ui-text)]">情报</span>
+              {activeBaitTypes.length > 0 && (
+                <span className="flex items-center gap-1 text-[10.5px] font-semibold text-amber-500">
+                  {activeBaitTypes.map((t) => <TypeBadge key={t} type={t} size="xs" iconOnly />)}
+                </span>
+              )}
             </div>
           }
         >
@@ -323,37 +323,21 @@ export function HoneyTreeView({
           {tab === 'encounter' && (
             <div className="flex flex-col gap-2">
               <div className="wf-panel flex items-center justify-between gap-3 p-3">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <PokemonSprite
-                    speciesId={currentMon.speciesId}
-                    dexNum={currentMon.dexNum}
-                    shiny={currentMon.shiny}
-                    variant="sky-gen9"
-                    className="h-12 w-12 shrink-0 object-contain"
-                  />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="inline-flex min-w-0 items-center gap-1 truncate text-sm font-black text-[var(--wf-ink)]">
-                        {currentMon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
-                        <span className="truncate">{getSpeciesZh(currentMon.speciesId, currentMon.name)}</span>
-                      </span>
-                      <span className="font-pixel-num text-xs font-black text-[#e0760c]">
-                        Lv.{currentMon.level}
-                      </span>
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-1">
-                      {currentMon.uniqueMeta && <UniqueBadge rarity={currentMon.uniqueMeta.rarity} iconOnly compact />}
-                      {(dex?.types ?? []).map((t) => (
-                        <TypeBadge key={t} type={t} size="xs" />
-                      ))}
-                      {currentMon.item && (
-                        <span className="inline-flex items-center gap-0.5 text-[10px] font-black text-[#e0760c]">
-                          <ItemSprite itemKey={currentMon.item} className="h-3.5 w-3.5" />
-                          {getHeldItemZh(currentMon.item)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  {(dex?.types ?? []).map((t) => (
+                    <TypeBadge key={t} type={t} size="xs" iconOnly />
+                  ))}
+                  {currentMon.item && (
+                    <span className="inline-flex items-center gap-0.5 text-[11px] font-black text-[#e0760c]">
+                      <ItemSprite itemKey={currentMon.item} className="h-4 w-4" />
+                      {getHeldItemZh(currentMon.item)}
+                    </span>
+                  )}
+                  {baitAppliedHere && (
+                    <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-black text-[#d97706]">
+                      保底 3V
+                    </span>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -361,7 +345,7 @@ export function HoneyTreeView({
                   onClick={() => battleEntry.request(() => setInBattle(true))}
                   className="wf-btn wf-btn-gold h-10 shrink-0 px-4 text-xs disabled:opacity-50"
                 >
-                  遭遇
+                  开战
                 </button>
               </div>
               {!baitAppliedHere && (
@@ -370,7 +354,7 @@ export function HoneyTreeView({
                   onClick={() => setTab('bait')}
                   className="wf-btn wf-btn-slate h-10 w-full justify-between px-3 text-xs"
                 >
-                  <span>精准涂抹（1~2 属性 · 保底3V+携物）</span>
+                  <span>精准涂抹 · 保底 3V 携物</span>
                   <span className="font-pixel-num text-[#e0760c]">₽{singleCost}/{dualCost} →</span>
                 </button>
               )}
@@ -401,9 +385,9 @@ export function HoneyTreeView({
               <div className="flex items-center justify-between gap-2 pt-0.5">
                 <div className="min-w-0 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
                   {baitAppliedHere ? (
-                    <span className="text-[color:var(--skin-accent-strong)]">本树已完成精准涂抹（已锁定）</span>
+                    <span className="text-[color:var(--skin-accent-strong)]">本树已完成精准涂抹</span>
                   ) : selectedBaitTypes.length === 0 ? (
-                    <span>点选 1~2 种属性（保底 3V · 必携道具）</span>
+                    <span>点选 1~2 种属性 · 保底 3V 携物</span>
                   ) : selectedBaitTypes.length === 2 ? (
                     <span>
                       {selectedBaitTypes.map((t) => getTypeZh(t)).join('+')} ·{' '}
@@ -482,9 +466,7 @@ export function HoneyTreeView({
                         <span className="font-sans font-bold text-emerald-500">首发</span>
                       ) : fainted ? (
                         <span className="font-sans font-bold text-rose-500">濒死</span>
-                      ) : (
-                        <span className="font-sans text-[9px]">设为首发</span>
-                      )
+                      ) : null
                     }
                   />
                 );

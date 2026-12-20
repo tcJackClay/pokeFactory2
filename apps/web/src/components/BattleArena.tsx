@@ -33,7 +33,7 @@ import type {
   RoomType,
   RunBag,
 } from '@rogue/shared';
-import { AlertTriangle, SkipForward, Sparkles, Undo2, Volume2, VolumeX } from 'lucide-react';
+import { AlertTriangle, Clock, Crosshair, Minus, SkipForward, Sparkles, Undo2, Volume2, VolumeX, Zap } from 'lucide-react';
 import { BagItemButton } from './BagItemButton';
 import { battleEntryUi, progressUi } from '../data/uiStrings';
 import { allFainted } from '../utils/battleEntry';
@@ -1313,7 +1313,7 @@ export function BattleArena({
 
   const effectiveTab: ActionTab = snapshot.forceSwitch ? 'party' : actionTab;
   const totalBalls = Object.values(bag.balls).reduce((s, n) => s + (n ?? 0), 0);
-  const FIELD_ONLY_HEALS = new Set(['pp-up', 'rare-candy', 'ability-capsule', 'ability-patch']);
+  const FIELD_ONLY_HEALS = new Set(['pp-up', 'rare-candy', 'ability-capsule', 'ability-patch', 'gimmick-charge']);
   const totalHeals = Object.entries(bag.heals).reduce(
     (s, [k, n]) => (FIELD_ONLY_HEALS.has(k) ? s : s + (n ?? 0)),
     0
@@ -2198,135 +2198,145 @@ export function BattleArena({
                 className="animate-legend-flash pointer-events-none absolute inset-0 bg-white/55"
               />
 
-              <div className="relative z-10 flex w-full items-center justify-between gap-2 px-4">
-                {playerAvatar ? (
-                  <>
-                    <div
-                      style={durStyle}
-                      className="animate-vs-slide-right flex w-[112px] shrink-0 flex-col items-center text-center"
-                    >
-                      <FramedTrainerAvatar
-                        sprite={playerAvatar.sprite}
-                        alt={playerAvatar.nickname || '训练家'}
-                        frameId={playerAvatar.frameId}
-                        size="lg"
-                        className="shadow-lg"
-                      />
-                      <span className="mt-1.5 max-w-full truncate rounded bg-slate-950/70 px-1.5 py-0.5 text-[11px] font-black text-white">
-                        {playerAvatar.nickname || '训练家'}
-                      </span>
-                    </div>
-
-                    <div
-                      style={{
-                        ...durStyle,
-                        textShadow: `0 0 18px ${accentHex}`,
-                      }}
-                      className="animate-vs-slam shrink-0 text-3xl font-black italic tracking-tighter text-white"
-                    >
-                      VS
-                    </div>
-
-                    <div
-                      style={durStyle}
-                      className="animate-boss-reveal flex w-[124px] shrink-0 flex-col items-center text-center"
-                    >
-                      <div className="flex h-16 w-16 items-center justify-center">
-                        {config.trainerSprite && !trainerImgError ? (
-                          <img
-                            src={withBase(getTrainerSpriteUrl(config.trainerSprite))}
-                            alt={config.enemyName}
-                            style={{ filter: `drop-shadow(0 0 14px ${accentHex})` }}
-                            className="pixelated max-h-16 max-w-16 object-contain"
+              {(() => {
+                const cleanEnemyName = config.enemyName.replace(/（[^）]*系）/g, '').trim();
+                const [namePrefix, nameBody] = cleanEnemyName.includes(' · ')
+                  ? cleanEnemyName.split(/\s*·\s*/, 2)
+                  : ['', cleanEnemyName];
+                const displayTier = namePrefix || bossTierLabel;
+                const displayName = nameBody || cleanEnemyName;
+                return (
+                  <div className="relative z-10 flex w-full items-center justify-between gap-2 px-4">
+                    {playerAvatar ? (
+                      <>
+                        <div
+                          style={durStyle}
+                          className="animate-vs-slide-right flex w-[112px] shrink-0 flex-col items-center text-center"
+                        >
+                          <FramedTrainerAvatar
+                            sprite={playerAvatar.sprite}
+                            alt={playerAvatar.nickname || '训练家'}
+                            frameId={playerAvatar.frameId}
+                            size="lg"
+                            className="shadow-lg"
                           />
-                        ) : (
-                          leadMon && (
-                            <PokemonSprite
-                              speciesId={leadMon.speciesId}
-                              dexNum={leadMon.dexNum}
-                              shiny={leadMon.shiny}
-                              variant="sky-gen9"
-                              priority="eager"
-                              className="max-h-16 max-w-16 object-contain drop-shadow-[0_0_16px_rgba(250,204,21,0.65)]"
+                          <span className="mt-1.5 max-w-full truncate rounded bg-slate-950/70 px-1.5 py-0.5 text-[11px] font-black text-white">
+                            {playerAvatar.nickname || '训练家'}
+                          </span>
+                        </div>
+
+                        <div
+                          style={{
+                            ...durStyle,
+                            textShadow: `0 0 18px ${accentHex}`,
+                          }}
+                          className="animate-vs-slam shrink-0 text-3xl font-black italic tracking-tighter text-white"
+                        >
+                          VS
+                        </div>
+
+                        <div
+                          style={durStyle}
+                          className="animate-boss-reveal flex w-[124px] shrink-0 flex-col items-center text-center"
+                        >
+                          <div className="flex h-16 w-16 items-center justify-center">
+                            {config.trainerSprite && !trainerImgError ? (
+                              <img
+                                src={withBase(getTrainerSpriteUrl(config.trainerSprite))}
+                                alt={displayName}
+                                style={{ filter: `drop-shadow(0 0 14px ${accentHex})` }}
+                                className="pixelated max-h-16 max-w-16 object-contain"
+                              />
+                            ) : (
+                              leadMon && (
+                                <PokemonSprite
+                                  speciesId={leadMon.speciesId}
+                                  dexNum={leadMon.dexNum}
+                                  shiny={leadMon.shiny}
+                                  variant="sky-gen9"
+                                  priority="eager"
+                                  className="max-h-16 max-w-16 object-contain drop-shadow-[0_0_16px_rgba(250,204,21,0.65)]"
+                                />
+                              )
+                            )}
+                          </div>
+                          <span
+                            className="mt-1 rounded px-1.5 py-0.5 text-[9.5px] font-black tracking-wider text-slate-950 shadow"
+                            style={{ backgroundColor: accentHex }}
+                          >
+                            {displayTier}
+                          </span>
+                          <div className="mt-0.5 max-w-full truncate text-xs font-black text-white drop-shadow">
+                            {displayName}
+                          </div>
+                          {config.specialtyType && (
+                            <span
+                              className={`mt-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold text-white ${
+                                TYPE_COLORS[config.specialtyType] ?? 'bg-slate-700'
+                              }`}
+                            >
+                              {getTypeZh(config.specialtyType)}系
+                            </span>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div style={durStyle} className="animate-vs-slide-right flex flex-col items-start text-left">
+                          <span
+                            className="rounded px-2 py-0.5 text-[10px] font-black tracking-wider text-slate-950 shadow"
+                            style={{ backgroundColor: accentHex }}
+                          >
+                            {displayTier}
+                          </span>
+                          <div className="mt-1 text-lg font-black text-white drop-shadow">{displayName}</div>
+                          {config.specialtyType && (
+                            <span
+                              className={`mt-1 rounded-full px-2 py-0.5 text-[10px] font-bold text-white ${
+                                TYPE_COLORS[config.specialtyType] ?? 'bg-slate-700'
+                              }`}
+                            >
+                              {getTypeZh(config.specialtyType)}系
+                            </span>
+                          )}
+                        </div>
+
+                        <div
+                          style={{
+                            ...durStyle,
+                            textShadow: `0 0 18px ${accentHex}`,
+                          }}
+                          className="animate-vs-slam text-3xl font-black italic tracking-tighter text-white"
+                        >
+                          VS
+                        </div>
+
+                        <div style={durStyle} className="animate-boss-reveal flex h-24 w-24 items-center justify-center">
+                          {config.trainerSprite && !trainerImgError ? (
+                            <img
+                              src={withBase(getTrainerSpriteUrl(config.trainerSprite))}
+                              alt={displayName}
+                              style={{ filter: `drop-shadow(0 0 16px ${accentHex})` }}
+                              className="pixelated max-h-24 max-w-24 object-contain"
                             />
-                          )
-                        )}
-                      </div>
-                      <span
-                        className="mt-1 rounded px-1.5 py-0.5 text-[9.5px] font-black tracking-wider text-slate-950 shadow"
-                        style={{ backgroundColor: accentHex }}
-                      >
-                        {bossTierLabel}
-                      </span>
-                      <div className="mt-0.5 max-w-full truncate text-xs font-black text-white drop-shadow">
-                        {config.enemyName}
-                      </div>
-                      {config.specialtyType && (
-                        <span
-                          className={`mt-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold text-white ${
-                            TYPE_COLORS[config.specialtyType] ?? 'bg-slate-700'
-                          }`}
-                        >
-                          {getTypeZh(config.specialtyType)}系
-                        </span>
-                      )}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div style={durStyle} className="animate-vs-slide-right flex flex-col items-start text-left">
-                      <span
-                        className="rounded px-2 py-0.5 text-[10px] font-black tracking-wider text-slate-950 shadow"
-                        style={{ backgroundColor: accentHex }}
-                      >
-                        {bossTierLabel}
-                      </span>
-                      <div className="mt-1 text-lg font-black text-white drop-shadow">{config.enemyName}</div>
-                      {config.specialtyType && (
-                        <span
-                          className={`mt-1 rounded-full px-2 py-0.5 text-[10px] font-bold text-white ${
-                            TYPE_COLORS[config.specialtyType] ?? 'bg-slate-700'
-                          }`}
-                        >
-                          {getTypeZh(config.specialtyType)}系强敌
-                        </span>
-                      )}
-                    </div>
-
-                    <div
-                      style={{
-                        ...durStyle,
-                        textShadow: `0 0 18px ${accentHex}`,
-                      }}
-                      className="animate-vs-slam text-3xl font-black italic tracking-tighter text-white"
-                    >
-                      VS
-                    </div>
-
-                    <div style={durStyle} className="animate-boss-reveal flex h-24 w-24 items-center justify-center">
-                      {config.trainerSprite && !trainerImgError ? (
-                        <img
-                          src={withBase(getTrainerSpriteUrl(config.trainerSprite))}
-                          alt={config.enemyName}
-                          style={{ filter: `drop-shadow(0 0 16px ${accentHex})` }}
-                          className="pixelated max-h-24 max-w-24 object-contain"
-                        />
-                      ) : (
-                        leadMon && (
-                          <PokemonSprite
-                            speciesId={leadMon.speciesId}
-                            dexNum={leadMon.dexNum}
-                            shiny={leadMon.shiny}
-                            variant="sky-gen9"
-                            priority="eager"
-                            className="max-h-24 max-w-24 object-contain drop-shadow-[0_0_18px_rgba(250,204,21,0.65)]"
-                          />
-                        )
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
+                          ) : (
+                            leadMon && (
+                              <PokemonSprite
+                                speciesId={leadMon.speciesId}
+                                dexNum={leadMon.dexNum}
+                                shiny={leadMon.shiny}
+                                variant="sky-gen9"
+                                priority="eager"
+                                className="max-h-24 max-w-24 object-contain drop-shadow-[0_0_18px_rgba(250,204,21,0.65)]"
+                              />
+                            )
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
 
               <span className="pointer-events-none absolute bottom-[13%] right-2.5 z-20 text-[9.5px] font-bold text-slate-400/80">
                 轻点跳过
@@ -2367,7 +2377,15 @@ export function BattleArena({
             (m.volatiles?.length ?? 0) > 0
         );
         const formatTimed = (e: { label: string; remainingTurns?: number; layers?: number }) => {
-          if (e.remainingTurns) return `${e.label} 剩${e.remainingTurns}`;
+          if (e.remainingTurns) {
+            return (
+              <span className="inline-flex items-center gap-0.5">
+                <span>{e.label}</span>
+                <Clock className="h-2.5 w-2.5 shrink-0 opacity-80" aria-label="剩余回合" />
+                <span className="font-pixel-num">{e.remainingTurns}</span>
+              </span>
+            );
+          }
           if (e.layers) return `${e.label} ×${e.layers}`;
           return e.label;
         };
@@ -2483,32 +2501,56 @@ export function BattleArena({
               >
                 <div className="flex items-center justify-between gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5">
                   <span className="font-bold text-[var(--wf-ink-muted)]">天气</span>
-                  <span className={snapshot.weather ? 'font-black text-[#d97706]' : 'text-[var(--wf-ink-muted)]'}>
-                    {snapshot.weather
-                      ? `${getWeatherZh(snapshot.weather)} · ${snapshot.weatherTurns ? `剩${snapshot.weatherTurns}` : '永久'}`
-                      : '无'}
+                  <span className={snapshot.weather ? 'inline-flex items-center gap-1 font-black text-[#d97706]' : 'inline-flex items-center text-[var(--wf-ink-muted)]'}>
+                    {snapshot.weather ? (
+                      <>
+                        <span>{getWeatherZh(snapshot.weather)}</span>
+                        {snapshot.weatherTurns ? (
+                          <span className="font-pixel-num inline-flex items-center gap-0.5">
+                            <Clock className="h-2.5 w-2.5 shrink-0" aria-label="剩余回合" />
+                            {snapshot.weatherTurns}
+                          </span>
+                        ) : (
+                          <span>· 永久</span>
+                        )}
+                      </>
+                    ) : (
+                      <Minus className="h-3.5 w-3.5" aria-label="无" />
+                    )}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5">
                   <span className="font-bold text-[var(--wf-ink-muted)]">场地</span>
-                  <span className={snapshot.terrain ? 'font-black text-[#0f9d8e]' : 'text-[var(--wf-ink-muted)]'}>
-                    {snapshot.terrain
-                      ? `${getTerrainZh(snapshot.terrain)} · ${snapshot.terrainTurns ? `剩${snapshot.terrainTurns}` : '永久'}`
-                      : '常规'}
+                  <span className={snapshot.terrain ? 'inline-flex items-center gap-1 font-black text-[#0f9d8e]' : 'text-[var(--wf-ink-muted)]'}>
+                    {snapshot.terrain ? (
+                      <>
+                        <span>{getTerrainZh(snapshot.terrain)}</span>
+                        {snapshot.terrainTurns ? (
+                          <span className="font-pixel-num inline-flex items-center gap-0.5">
+                            <Clock className="h-2.5 w-2.5 shrink-0" aria-label="剩余回合" />
+                            {snapshot.terrainTurns}
+                          </span>
+                        ) : (
+                          <span>· 永久</span>
+                        )}
+                      </>
+                    ) : (
+                      '常规'
+                    )}
                   </span>
                 </div>
                 {(() => {
                   const notes: string[] = [];
                   const w = (snapshot.weather ?? '').toLowerCase();
                   const t = (snapshot.terrain ?? '').toLowerCase();
-                  if (w.includes('sun') || w === 'desolateland') notes.push('晴天：火系×1.5 · 水系×0.5');
-                  else if (w.includes('rain') || w === 'primordialsea') notes.push('下雨：水系×1.5 · 火系×0.5');
-                  else if (w.includes('sand')) notes.push('沙暴：岩系特防×1.5 · 非岩钢地每回合损血');
-                  else if (w.includes('snow') || w.includes('hail')) notes.push('雪天：冰系物防×1.5');
-                  if (t.includes('grassy')) notes.push('青草场地：草系×1.3 · 地震/重踏威力减半 · 接地回合回 1/16 血');
-                  else if (t.includes('electric')) notes.push('电气场地：电系×1.3 · 接地防睡眠');
-                  else if (t.includes('psychic')) notes.push('精神场地：超能×1.3 · 接地免疫先制招式');
-                  else if (t.includes('misty')) notes.push('薄雾场地：龙系×0.5 · 接地防异常状态');
+                  if (w.includes('sun') || w === 'desolateland') notes.push('火×1.5 · 水×0.5');
+                  else if (w.includes('rain') || w === 'primordialsea') notes.push('水×1.5 · 火×0.5');
+                  else if (w.includes('sand')) notes.push('岩特防×1.5 · 非岩钢地损血');
+                  else if (w.includes('snow') || w.includes('hail')) notes.push('冰物防×1.5');
+                  if (t.includes('grassy')) notes.push('草×1.3 · 地震/重踏减半 · 接地回 1/16');
+                  else if (t.includes('electric')) notes.push('电×1.3 · 接地防眠');
+                  else if (t.includes('psychic')) notes.push('超×1.3 · 接地免先制');
+                  else if (t.includes('misty')) notes.push('龙×0.5 · 接地防异常');
                   if (notes.length === 0) return null;
                   return (
                     <div className="col-span-2 rounded-lg bg-sky-500/10 px-2 py-1 text-[10px] font-bold leading-snug text-[#0369a1] dark:text-[#7dd3fc]">
@@ -2543,7 +2585,7 @@ export function BattleArena({
                       ))}
                     </div>
                   ) : (
-                    <span className="text-[var(--wf-ink-muted)]">无</span>
+                    <Minus className="h-3.5 w-3.5 text-[var(--wf-ink-muted)]" aria-label="无" />
                   )}
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5">
@@ -2560,7 +2602,7 @@ export function BattleArena({
                       ))}
                     </div>
                   ) : (
-                    <span className="text-[var(--wf-ink-muted)]">无</span>
+                    <Minus className="h-3.5 w-3.5 text-[var(--wf-ink-muted)]" aria-label="无" />
                   )}
                 </div>
               </div>
@@ -2822,21 +2864,23 @@ export function BattleArena({
                   </h3>
                   <span className="font-pixel-num shrink-0 rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-xs font-black text-[color:var(--skin-accent-strong)]">
                     {isRentalSim
-                      ? '租借 3v3 · 结算赌注'
+                      ? '租借 3v3'
                       : roomType === 'CATCHING_CONTEST' && snapshot.outcome !== 'LOSE'
-                        ? '进入评委打分'
+                        ? '评委打分'
                         : `+${snapshot.expGainedTotal} EXP · +₽${snapshot.moneyReward}`}
                   </span>
                 </div>
 
-                <div role="status" className="text-xs font-bold leading-snug text-[var(--wf-ink-muted)]">
-                  {finishing ? progressUi.saving : pending}
-                </div>
+                {(finishing || !isPartyFullOnCatch) && (
+                  <div role="status" className="text-xs font-bold leading-snug text-[var(--wf-ink-muted)]">
+                    {finishing ? progressUi.saving : pending}
+                  </div>
+                )}
 
                 {isPartyFullOnCatch && snapshot.caughtMon && (
                   <div className="flex flex-col gap-2 border-t border-[var(--wf-border-card)] pt-2.5">
                     <div className="text-xs font-black text-[#d97706]">
-                      队伍已满（{effectivePostCount}/{maxPartySize}）· 选择替换
+                      队伍已满 {effectivePostCount}/{maxPartySize} · 选择替换
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {replaceableParty.map((m) => {
@@ -2869,7 +2913,7 @@ export function BattleArena({
                       <div key={`${n.monUid}-${n.itemId}-${idx}`} className="text-[11px] font-semibold text-[var(--wf-ink)]">
                         {n.action === 'restored' && `返还 ${n.monName}「${n.itemNameZh}」`}
                         {n.action === 'berry_requipped' &&
-                          `${n.monName} 补齐「${n.itemNameZh}」（余 ${n.remainingInBag ?? 0}）`}
+                          `${n.monName} 补齐「${n.itemNameZh}」· ×${n.remainingInBag ?? 0}`}
                         {n.action === 'berry_depleted' && `${n.monName} 耗尽「${n.itemNameZh}」`}
                         {n.action === 'stolen_kept' && `${n.monName} 保留「${n.itemNameZh}」`}
                         {n.action === 'stolen_reverted' && `归还「${n.itemNameZh}」`}
@@ -2905,7 +2949,7 @@ export function BattleArena({
                 {!isRentalSim && pendingMoveMons.length > 0 && (
                   <div className="flex flex-col gap-1 border-t border-[var(--wf-border-card)] pt-2 text-[11px]">
                     <span className="font-black text-[#0284c7]">
-                      领悟新招（整备可随时免费学习）
+                      领悟新招
                     </span>
                     {pendingMoveMons.map(({ mon, moveNames }) => (
                       <div key={mon.uid} className="truncate font-semibold text-[var(--wf-ink)]">
@@ -2932,7 +2976,7 @@ export function BattleArena({
                     >
                       {selectedReplaceMon
                         ? `替换 ${getSpeciesZh(selectedReplaceMon.speciesId, selectedReplaceMon.name)} →`
-                        : '先选择要替换的队友'}
+                        : '确认替换'}
                     </button>
                     <button
                       type="button"
@@ -2955,7 +2999,7 @@ export function BattleArena({
                     {isRentalSim
                       ? snapshot.outcome === 'LOSE'
                         ? '结算赌注并返回'
-                        : '领取赌注并返回 →'
+                        : '领取赌注 →'
                       : snapshot.outcome === 'LOSE'
                         ? allowSurrender ? battleEntryUi.finishLap
                           : config.activeCharms?.includes('charm_extra_life') ? battleEntryUi.finish
@@ -2992,10 +3036,8 @@ export function BattleArena({
                         <span className="shrink-0 opacity-85">
                           {q0
                             ? `· ${q0.label}`
-                            : snapshot.activeControlSlot === 0
-                              ? snapshot.forceSwitch && p0.fainted
-                                ? '· 待替补'
-                                : '· 操作中'
+                            : snapshot.activeControlSlot === 0 && snapshot.forceSwitch && p0.fainted
+                              ? '· 待替补'
                               : ''}
                         </span>
                       </span>
@@ -3018,7 +3060,7 @@ export function BattleArena({
                             : snapshot.activeControlSlot === 1
                               ? snapshot.forceSwitch && p1.fainted
                                 ? '· 待替补'
-                                : '· 操作中'
+                                : ''
                               : '· 待命'}
                         </span>
                       </span>
@@ -3116,24 +3158,22 @@ export function BattleArena({
 
               return (
                 <div className="flex min-h-full flex-1 flex-col gap-1.5">
-                  {/* Single-Row Battle Gimmick Bar: Per-Gimmick Independent Charge (Glowing = Ready, Grayed = Depleted, Zero Numbers) */}
-                  {hasAnyGimmickBtn && gm && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {gm.enabledInBattle.map((gId) => {
+                  {/* Tactile Battle Gimmick Bar: Official FRDA Emblem Buttons (Zero-Bloom Hard-Edge Tactile States + Numeric Turn Badge + Unified Grayscale Unavailable) */}
+                  {hasAnyGimmickBtn && gm && (() => {
+                    const controlledActive =
+                      snapshot.playerActives[snapshot.activeControlSlot] ?? snapshot.playerActives[0];
+                    return (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {(gm.isUltraBurst && gm.canMega && !gm.enabledInBattle.includes('mega')
+                        ? (['mega', ...gm.enabledInBattle] as BattleGimmickId[])
+                        : gm.enabledInBattle
+                      ).map((gId) => {
                         const isCharged = gm.charges?.[gId] !== false;
                         const isArmed = armedGimmick === gId;
-
-                        if (gId === 'dynamax' && gm.isDynamaxed) {
-                          return (
-                            <span
-                              key="dynamax-active"
-                              className="wf-keep-white inline-flex h-6 items-center gap-1 rounded-full bg-rose-600 px-2.5 text-[10.5px] font-black text-white shadow-[0_0_10px_rgba(244,63,94,0.6)]"
-                            >
-                              <GimmickIcon kind="dynamax" className="h-3.5 w-3.5" />
-                              <span>极巨化生效中</span>
-                            </span>
-                          );
-                        }
+                        const isActiveOnField =
+                          (gId === 'dynamax' && gm.isDynamaxed) ||
+                          (gId === 'mega' && Boolean(controlledActive?.isMega)) ||
+                          (gId === 'tera' && Boolean(controlledActive?.terastallizedType));
 
                         const canActivate =
                           gId === 'mega'
@@ -3144,110 +3184,137 @@ export function BattleArena({
                                 ? gm.canDynamax
                                 : gm.canTera;
 
-                        if (canActivate) {
-                          const btnMeta =
-                            gId === 'mega'
-                              ? {
-                                  armedCls: gm.isUltraBurst
-                                    ? 'wf-keep-white bg-gradient-to-r from-amber-500 to-yellow-500 text-white shadow-[0_0_12px_rgba(245,158,11,0.7)] ring-2 ring-amber-300'
-                                    : 'wf-keep-white bg-gradient-to-r from-pink-500 to-fuchsia-600 text-white shadow-[0_0_12px_rgba(236,72,153,0.7)] ring-2 ring-pink-300',
-                                  readyCls: gm.isUltraBurst
-                                    ? 'bg-[var(--wf-bg-card)] text-amber-600 shadow-[0_0_8px_rgba(245,158,11,0.45)] ring-1 ring-amber-400/75'
-                                    : 'bg-[var(--wf-bg-card)] text-pink-600 shadow-[0_0_8px_rgba(236,72,153,0.45)] ring-1 ring-pink-400/75',
-                                  label: gm.isUltraBurst
-                                    ? isArmed
-                                      ? '究极爆发·就绪'
-                                      : '究极爆发'
-                                    : isArmed
-                                      ? '超级进化·就绪'
-                                      : '超级进化',
-                                }
-                              : gId === 'zmove'
-                                ? {
-                                    armedCls:
-                                      'wf-keep-white bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-[0_0_12px_rgba(245,158,11,0.7)] ring-2 ring-amber-300',
-                                    readyCls:
-                                      'bg-[var(--wf-bg-card)] text-amber-600 shadow-[0_0_8px_rgba(245,158,11,0.45)] ring-1 ring-amber-400/75',
-                                    label: isArmed ? 'Z招式·就绪' : 'Z 招式',
-                                  }
-                                : gId === 'dynamax'
-                                  ? {
-                                      armedCls:
-                                        'wf-keep-white bg-gradient-to-r from-rose-500 to-red-600 text-white shadow-[0_0_12px_rgba(244,63,94,0.7)] ring-2 ring-rose-300',
-                                      readyCls:
-                                        'bg-[var(--wf-bg-card)] text-rose-600 shadow-[0_0_8px_rgba(244,63,94,0.45)] ring-1 ring-rose-400/75',
-                                      label: isArmed ? '极巨化·就绪' : '极巨化',
-                                    }
-                                  : {
-                                      armedCls:
-                                        'wf-keep-white bg-gradient-to-r from-cyan-500 to-sky-500 text-white shadow-[0_0_12px_rgba(6,182,212,0.7)] ring-2 ring-cyan-300',
-                                      readyCls:
-                                        'bg-[var(--wf-bg-card)] text-cyan-600 shadow-[0_0_8px_rgba(6,182,212,0.45)] ring-1 ring-cyan-400/75',
-                                      label: `太晶·${getTypeZh(gm.activeTeraType || 'Normal')}${isArmed ? '·就绪' : ''}`,
-                                    };
+                        const teraTypeToShow =
+                          gId === 'tera'
+                            ? controlledActive?.terastallizedType || gm.activeTeraType
+                            : undefined;
 
+                        const accessibleName =
+                          gId === 'mega'
+                            ? gm.isUltraBurst
+                              ? '究极爆发'
+                              : '超级进化'
+                            : gId === 'zmove'
+                              ? 'Z 招式'
+                              : gId === 'dynamax'
+                                ? '极巨化'
+                                : `太晶·${getTypeZh(teraTypeToShow || 'Normal')}`;
+
+                        const theme =
+                          gId === 'mega'
+                            ? gm.isUltraBurst
+                              ? {
+                                  ready: 'bg-white dark:bg-slate-800 border-2 border-[#f59e0b] shadow-[0_2.5px_0_#b45309] dark:shadow-[0_2.5px_0_#92400e]',
+                                  armed: 'bg-gradient-to-b from-[#facc15] to-[#ea580c] border-2 border-white shadow-[0_0_0_2px_#ea580c,0_2px_0_1px_#9a3412] -translate-y-px scale-[1.04]',
+                                  active: 'bg-[#fef3c7] dark:bg-amber-500/25 border-2 border-[#d97706] dark:border-[#fbbf24]',
+                                }
+                              : {
+                                  ready: 'bg-white dark:bg-slate-800 border-2 border-[#ec4899] shadow-[0_2.5px_0_#be185d] dark:shadow-[0_2.5px_0_#9d174d]',
+                                  armed: 'bg-gradient-to-b from-[#f472b6] to-[#db2777] border-2 border-white shadow-[0_0_0_2px_#db2777,0_2px_0_1px_#9d174d] -translate-y-px scale-[1.04]',
+                                  active: 'bg-[#fce7f3] dark:bg-pink-500/25 border-2 border-[#db2777] dark:border-[#f472b6]',
+                                }
+                            : gId === 'zmove'
+                              ? {
+                                  ready: 'bg-white dark:bg-slate-800 border-2 border-[#f59e0b] shadow-[0_2.5px_0_#b45309] dark:shadow-[0_2.5px_0_#92400e]',
+                                  armed: 'bg-gradient-to-b from-[#facc15] to-[#ea580c] border-2 border-white shadow-[0_0_0_2px_#ea580c,0_2px_0_1px_#9a3412] -translate-y-px scale-[1.04]',
+                                  active: 'bg-[#fef3c7] dark:bg-amber-500/25 border-2 border-[#d97706] dark:border-[#fbbf24]',
+                                }
+                              : gId === 'dynamax'
+                                ? {
+                                    ready: 'bg-white dark:bg-slate-800 border-2 border-[#f43f5e] shadow-[0_2.5px_0_#be123c] dark:shadow-[0_2.5px_0_#9f1239]',
+                                    armed: 'bg-gradient-to-b from-[#fb7185] to-[#e11d48] border-2 border-white shadow-[0_0_0_2px_#e11d48,0_2px_0_1px_#9f1239] -translate-y-px scale-[1.04]',
+                                    active: 'bg-[#e11d48] border-2 border-[#fda4af]',
+                                  }
+                                : {
+                                    ready: 'bg-white dark:bg-slate-800 border-2 border-[#0ea5e9] shadow-[0_2.5px_0_#0369a1] dark:shadow-[0_2.5px_0_#075985]',
+                                    armed: 'bg-gradient-to-b from-[#38bdf8] to-[#0284c7] border-2 border-white shadow-[0_0_0_2px_#0284c7,0_2px_0_1px_#075985] -translate-y-px scale-[1.04]',
+                                    active: 'bg-[#e0f2fe] dark:bg-sky-500/25 border-2 border-[#0284c7] dark:border-[#38bdf8]',
+                                  };
+
+                        // Active on field (Dynamax with numeric remaining turns badge, or active Mega/Tera hard-edge badge)
+                        if (isActiveOnField) {
+                          const turnsLeft = gId === 'dynamax' ? gm.dynamaxTurnsLeft : undefined;
+                          const hasExtraChip = Boolean(
+                            (gId === 'tera' && teraTypeToShow) || turnsLeft !== undefined
+                          );
+                          return (
+                            <span
+                              key={`${gId}-active`}
+                              role="status"
+                              aria-label={turnsLeft ? `${accessibleName} 剩余 ${turnsLeft} 回合` : accessibleName}
+                              title={turnsLeft ? `${accessibleName} · 剩余 ${turnsLeft} 回合` : accessibleName}
+                              className={`relative inline-flex h-8 items-center justify-center gap-1 rounded-full transition ${
+                                hasExtraChip ? 'px-2' : 'w-8'
+                              } ${theme.active}`}
+                            >
+                              <GimmickIcon
+                                kind={gId}
+                                teraType={teraTypeToShow}
+                                className="h-5 w-5"
+                              />
+                              {gId === 'tera' && teraTypeToShow && (
+                                <TypeBadge type={teraTypeToShow} size="xs" iconOnly />
+                              )}
+                              {turnsLeft !== undefined && (
+                                <span className="font-pixel-num wf-keep-white inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-[1.5px] border-white bg-slate-950 px-1 text-[10.5px] font-black leading-none text-white">
+                                  {turnsLeft}
+                                </span>
+                              )}
+                            </span>
+                          );
+                        }
+
+                        // Clickable battle activation button (Ready 3D key -> Armed solid double-ring)
+                        if (canActivate) {
+                          const showTeraChip = gId === 'tera' && Boolean(teraTypeToShow);
                           return (
                             <button
                               key={gId}
                               type="button"
                               disabled={busyAnimating}
+                              aria-pressed={isArmed}
+                              aria-label={accessibleName}
+                              title={isArmed ? `${accessibleName} · 点击招式发动` : accessibleName}
                               onClick={() => setArmedGimmick((g) => (g === gId ? null : gId))}
-                              className={`flex h-6 items-center gap-1 rounded-full px-2.5 text-[10.5px] font-black transition ${
-                                isArmed ? btnMeta.armedCls : btnMeta.readyCls
-                              }`}
+                              className={`relative inline-flex h-8 items-center justify-center gap-1 rounded-full transition active:translate-y-px active:scale-95 ${
+                                showTeraChip ? 'px-2' : 'w-8'
+                              } ${isArmed ? theme.armed : theme.ready}`}
                             >
                               <GimmickIcon
                                 kind={gId}
-                                teraType={gId === 'tera' ? gm.activeTeraType : undefined}
-                                className="h-3.5 w-3.5"
+                                teraType={teraTypeToShow}
+                                className="h-5 w-5"
                               />
-                              <span>{btnMeta.label}</span>
+                              {showTeraChip && teraTypeToShow && (
+                                <TypeBadge type={teraTypeToShow} size="xs" iconOnly />
+                              )}
                             </button>
                           );
                         }
 
-                        // Pure icon status indicator: glowing = has charge (ready for eligible mon/battle), grayed = no energy
-                        const nameZh =
-                          gId === 'mega'
-                            ? '超级进化'
-                            : gId === 'zmove'
-                              ? 'Z 招式'
-                              : gId === 'dynamax'
-                                ? '极巨化'
-                                : '太晶化';
-                        const glowCls =
-                          gId === 'mega'
-                            ? 'bg-pink-500/15 ring-1 ring-pink-400/70 shadow-[0_0_8px_rgba(236,72,153,0.5)]'
-                            : gId === 'zmove'
-                              ? 'bg-amber-500/15 ring-1 ring-amber-400/70 shadow-[0_0_8px_rgba(245,158,11,0.5)]'
-                              : gId === 'dynamax'
-                                ? 'bg-rose-500/15 ring-1 ring-rose-400/70 shadow-[0_0_8px_rgba(244,63,94,0.5)]'
-                                : 'bg-cyan-500/15 ring-1 ring-cyan-400/70 shadow-[0_0_8px_rgba(6,182,212,0.5)]';
-
+                        // Unavailable (unified grayscale for both depleted charge and ineligible active mon)
                         return (
                           <span
                             key={gId}
                             title={
                               isCharged
-                                ? `${nameZh} · 有能量（当前宝可梦未满足发动条件）`
-                                : `${nameZh} · 无能量（击败劲敌掉落星愿充能核可重新点亮）`
+                                ? `${accessibleName} · 当前宝可梦不可发动`
+                                : `${accessibleName} · 无能量`
                             }
-                            className={`inline-flex h-6 w-6 items-center justify-center rounded-full transition ${
-                              isCharged
-                                ? glowCls
-                                : 'bg-[var(--wf-seg-bg)] opacity-35 grayscale ring-1 ring-slate-400/30'
-                            }`}
+                            aria-label={accessibleName}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--wf-seg-bg)] opacity-30 grayscale transition"
                           >
                             <GimmickIcon
                               kind={gId}
-                              teraType={gId === 'tera' ? gm.activeTeraType : undefined}
-                              className="h-3.5 w-3.5"
+                              teraType={teraTypeToShow}
+                              className="h-5 w-5"
                             />
                           </span>
                         );
                       })}
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Responsive 2x2 Move Buttons (adapts from 54px on short screens up to 68px on tall phones) */}
                   <div className="grid max-h-[clamp(180px,24dvh,232px)] min-h-[108px] flex-1 grid-cols-2 grid-rows-2 gap-2">
@@ -3414,8 +3481,10 @@ export function BattleArena({
                                         : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)] hover:opacity-90'
                                     }`}
                                   >
-                                    <span className="truncate">
-                                      敌{fSlot} {getSpeciesZh(foe.speciesId, foe.name)}
+                                    <span className="inline-flex min-w-0 items-center gap-0.5 truncate">
+                                      <Crosshair className="h-2.5 w-2.5 shrink-0 opacity-85" aria-label="敌方" />
+                                      <span className="font-pixel-num">{fSlot}</span>
+                                      <span className="truncate">{getSpeciesZh(foe.speciesId, foe.name)}</span>
                                     </span>
                                     <EffectivenessIcon eff={foeEff} className="h-3 w-3 shrink-0" />
                                   </button>
@@ -3476,11 +3545,19 @@ export function BattleArena({
                         <div className="flex flex-wrap items-center gap-1.5">
                           <TypeBadge type={activeSelectedMove.type} size="xs" />
                           <SkyCategoryBadge category={activeSelectedMove.category} />
-                          <span className="font-pixel-num text-[11px] font-black text-[var(--wf-ink)]">
-                            威 {activeSelectedMove.basePower > 0 ? activeSelectedMove.basePower : '—'}
+                          <span
+                            className="font-pixel-num inline-flex items-center gap-0.5 text-[11px] font-black text-[var(--wf-ink)]"
+                            title={activeSelectedMove.basePower > 0 ? `威力 ${activeSelectedMove.basePower}` : '无威力'}
+                          >
+                            <Zap className="h-3 w-3 shrink-0 text-[#f59e0b]" aria-label="威力" />
+                            <span>{activeSelectedMove.basePower > 0 ? activeSelectedMove.basePower : '—'}</span>
                           </span>
-                          <span className="font-pixel-num text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                            命 {activeSelectedMove.accuracy === true ? '必中' : `${activeSelectedMove.accuracy}%`}
+                          <span
+                            className="font-pixel-num inline-flex items-center gap-0.5 text-[11px] font-bold text-[var(--wf-ink-muted)]"
+                            title={activeSelectedMove.accuracy === true ? '必中' : `命中 ${activeSelectedMove.accuracy}%`}
+                          >
+                            <Crosshair className="h-3 w-3 shrink-0 text-[#0ea5e9]" aria-label="命中" />
+                            <span>{activeSelectedMove.accuracy === true ? '必中' : `${activeSelectedMove.accuracy}%`}</span>
                           </span>
                           {activeSelectedMove.isStab && (
                             <span className="rounded bg-emerald-500/15 px-1.5 py-[1px] text-[9.5px] font-black text-[#0f9d8e]">
@@ -3542,8 +3619,8 @@ export function BattleArena({
                     >
                       {snapshot.turn <= 3
                         ? snapshot.doubles
-                          ? '点选招式预览 · 可点下方目标或敌方立绘切换后出招'
-                          : '点选招式预览 · 再次点击出招'
+                          ? '点选招式 · 可切换目标'
+                          : '点选招式出招'
                         : '长按招式查看详情'}
                     </div>
                   )}
@@ -3565,7 +3642,7 @@ export function BattleArena({
                     }`}
                   >
                     <ItemSprite itemKey="poke-ball" className="h-4 w-4" />
-                    <span>精灵球 ({totalBalls})</span>
+                    <span>精灵球 {totalBalls}</span>
                   </button>
                   <button
                     type="button"
@@ -3577,7 +3654,7 @@ export function BattleArena({
                     }`}
                   >
                     <ItemSprite itemKey="hyper-potion" className="h-4 w-4" />
-                    <span>恢复药 ({totalHeals})</span>
+                    <span>恢复药 {totalHeals}</span>
                   </button>
                 </div>
 
@@ -3585,7 +3662,7 @@ export function BattleArena({
                   <div className="flex flex-col gap-1.5">
                     {snapshot.speciesClauseBlocked && (
                       <div className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#d97706]">
-                        【同种限制】队伍已有该物种，无法投掷精灵球
+                        同种限制 · 不可捕捉
                       </div>
                     )}
                     <div className="grid grid-cols-2 gap-2">
@@ -3649,12 +3726,12 @@ export function BattleArena({
                   <div className="flex flex-col gap-1.5">
                     {config.activeCurses?.includes('curse_no_battle_heal') && (
                       <div className="rounded-lg bg-rose-500/12 px-2.5 py-1 text-center text-[11px] font-black text-rose-500">
-                        【禁药诅咒】生效中，战斗内无法使用非精灵球道具
+                        禁药生效 · 无法用药
                       </div>
                     )}
                     {snapshot.doubles && (snapshot.pendingDoublesChoices?.length ?? 0) > 0 && (
                       <div className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#d97706]">
-                        ①号位已选定行动，使用背包恢复药请先点上方「重选①」
+                        用药请先点上方「重选①」
                       </div>
                     )}
                     <div className="grid grid-cols-2 gap-2">
@@ -3748,12 +3825,12 @@ export function BattleArena({
               <div className="flex flex-col gap-1.5">
                 {snapshot.reviving && (
                   <div className="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#0f9d8e]">
-                    【复生祈祷】请选择一位濒死队友复活（恢复 50% HP）
+                    复生祈祷 · 选濒死队友复活 50% HP
                   </div>
                 )}
                 {snapshot.trapped && !snapshot.forceSwitch && (
                   <div className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#d97706]">
-                    当前被束缚，无法主动替换宝可梦
+                    已被束缚，无法换人
                   </div>
                 )}
                 <div className="grid grid-cols-2 gap-2">

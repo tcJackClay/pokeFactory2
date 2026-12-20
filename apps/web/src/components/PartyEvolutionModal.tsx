@@ -115,15 +115,10 @@ export function PartyEvolutionModal({
       }
       battleAudio.playCaptureSuccess();
       onRunUpdated(data.run, data.profile);
-      const updatedMon = data.run.party.find((m) => m.uid === mon.uid);
-      const nextEvos = updatedMon ? getMonPendingEvoIds(updatedMon) : [];
       const shedinjaNote = data.clonedShedinja ? ' 附赠脱壳忍者入队！' : '';
       setFeedback({
         tone: 'ok',
-        text:
-          nextEvos.length > 0
-            ? `${oldNameZh} 进化为 ${newNameZh}！${shedinjaNote}（可继续二段进化）`
-            : `${oldNameZh} 进化为 ${newNameZh}！${shedinjaNote}`,
+        text: `${oldNameZh} 进化为 ${newNameZh}！${shedinjaNote}`,
       });
     } catch {
       setFeedback({ tone: 'err', text: actionUi.evolutionPending });
@@ -151,7 +146,7 @@ export function PartyEvolutionModal({
       setFeedback({
         tone: 'ok',
         text: nextSuppressed
-          ? `已隐藏 ${getSpeciesZh(mon.speciesId, mon.name)} 的进化红点（仍可随时手动进化）`
+          ? `已隐藏 ${getSpeciesZh(mon.speciesId, mon.name)} 的进化红点`
           : `已恢复 ${getSpeciesZh(mon.speciesId, mon.name)} 的进化提醒`,
       });
     } catch {
@@ -169,17 +164,13 @@ export function PartyEvolutionModal({
       title={
         <>
           <Sparkles className="h-4 w-4 text-[#e0760c]" />
-          <span>队伍手动进化清单</span>
+          <span>队伍进化</span>
           <span className="font-pixel-num rounded-md bg-[#ff9421]/15 px-1.5 py-0.5 text-[10px] font-black text-[#e0760c]">
-            {entries.length} 只可进化
+            {entries.length} 只
           </span>
         </>
       }
     >
-        <p className="shrink-0 pb-2 text-[11px] font-bold text-[var(--wf-ink-muted)]">
-          所有进化均为纯手动触发，支持多段连续进化；携带进化奇石可点右侧铃铛静音红点。
-        </p>
-
         {feedback && (
           <NoticeBar
             tone={feedback.tone === 'ok' ? 'success' : 'error'}
@@ -193,11 +184,11 @@ export function PartyEvolutionModal({
         <div className="min-h-0 flex-1 divide-y divide-[var(--wf-border-card)] overflow-y-auto pr-0.5">
           {everstoneBlocked ? (
             <div className="py-8 text-center text-xs font-bold text-rose-500">
-              【不变之石诅咒】生效中，本局无法进化
+              不变之石诅咒生效，本局无法进化
             </div>
           ) : entries.length === 0 ? (
             <div className="py-8 text-center text-xs font-bold text-[var(--wf-ink-muted)]">
-              当前队伍均已完成进化或暂未达到进化条件
+              暂无可进化宝可梦
             </div>
           ) : (
             entries.map(({ mon, levelTargets, itemOptions }) => {
@@ -246,7 +237,7 @@ export function PartyEvolutionModal({
                         type="button"
                         disabled={Boolean(busyKey)}
                         onClick={() => handleToggleSuppress(mon)}
-                        title={mon.suppressEvoPrompt ? '恢复进化红点提示' : '忽略进化红点（适合进化奇石）'}
+                        title={mon.suppressEvoPrompt ? '恢复进化红点' : '忽略进化红点'}
                         className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
                           mon.suppressEvoPrompt
                             ? 'bg-slate-500/15 text-[var(--wf-ink-muted)]'
@@ -264,7 +255,7 @@ export function PartyEvolutionModal({
 
                   {mon.speciesId === 'nincada' && run.party.length >= getMaxPartySize(run.activeCurses) && (
                     <div className="rounded-lg bg-amber-500/12 px-2 py-1 text-[10px] font-bold text-[#b45309] dark:text-[#fbbf24]">
-                      当前队伍已满，土居忍士进化后不会附赠脱壳忍者（需空出 1 个队位）。
+                      队伍已满，进化后不附赠脱壳忍者
                     </div>
                   )}
 
@@ -293,7 +284,7 @@ export function PartyEvolutionModal({
                       >
                         <ItemSprite itemKey={opt.itemId} className="h-4 w-4 shrink-0" />
                         <span className="truncate">
-                          {opt.itemNameZh}(余{opt.stockQty}) → {getSpeciesZh(opt.targetSpeciesId, opt.targetSpeciesId)}
+                          {opt.itemNameZh} ×{opt.stockQty} → {getSpeciesZh(opt.targetSpeciesId, opt.targetSpeciesId)}
                         </span>
                       </button>
                     ))}

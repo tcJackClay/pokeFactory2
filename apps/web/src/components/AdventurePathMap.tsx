@@ -9,13 +9,15 @@ import {
   ChevronRight,
   Droplets,
   Lock,
+  Plus,
   Shield,
   Skull,
   Sparkles,
+  Star,
   Trophy,
   X,
 } from 'lucide-react';
-import { GimmickIcon } from './BattleIcons';
+import { CharmFlatIcon, CurseFlatIcon, FlatCrownIcon, GimmickIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { getMapBiome, MapBiomeDecor } from './mapBiomes';
 import { MapRoomIcon } from './MapRoomIcons';
@@ -45,7 +47,7 @@ const ROOM_VISUAL_META: Record<RoomType, AdventureMapRoomMeta> = {
   },
   PASS: {
     label: '安全捷径',
-    desc: '无遭遇的平坦林间通道，可直接前进至下一层。',
+    desc: '无遭遇通道，直达下层。',
     accentHex: '#78716c',
     tintBg: '#f5f5f4',
     borderHex: '#d6d3d1',
@@ -113,7 +115,7 @@ const ROOM_VISUAL_META: Record<RoomType, AdventureMapRoomMeta> = {
   },
   SHRINE: {
     label: '古老神殿',
-    desc: '随机神殿祭坛：以诅咒换取圣灰复活、全队回血、IV 强化或秘宝护符。',
+    desc: '以诅咒换复活、回血、个体强化或护符。',
     accentHex: '#0891b2',
     tintBg: '#cffafe',
     borderHex: '#67e8f9',
@@ -135,7 +137,7 @@ const ROOM_VISUAL_META: Record<RoomType, AdventureMapRoomMeta> = {
   },
   BATTLE_SIM: {
     label: '对战模拟',
-    desc: '公平 3v3 租借赌注战，胜出赢大奖，落败承担赌注代价。',
+    desc: '3v3 租借赌注战，胜赢大奖、负付代价。',
     accentHex: '#ea580c',
     tintBg: '#ffedd5',
     borderHex: '#fdba74',
@@ -463,8 +465,19 @@ export function AdventurePathMap({
               </span>
             )}
             {(run.activeCharms?.length > 0 || run.activeCurses?.length > 0) && (
-              <span className="shrink-0 rounded-full border border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9.5px] font-black text-[var(--wf-ink-muted)]">
-                护{run.activeCharms?.length ?? 0}·诅{run.activeCurses?.length ?? 0}
+              <span
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9.5px] font-black text-[var(--wf-ink-muted)]"
+                title={`护符 ${run.activeCharms?.length ?? 0} · 诅咒 ${run.activeCurses?.length ?? 0}`}
+                aria-label={`护符 ${run.activeCharms?.length ?? 0} · 诅咒 ${run.activeCurses?.length ?? 0}`}
+              >
+                <span className="inline-flex items-center gap-0.5 text-[#10b981]">
+                  <CharmFlatIcon className="h-3 w-3" />
+                  <span className="font-pixel-num">{run.activeCharms?.length ?? 0}</span>
+                </span>
+                <span className="inline-flex items-center gap-0.5 text-[#e11d48]">
+                  <CurseFlatIcon className="h-3 w-3" />
+                  <span className="font-pixel-num">{run.activeCurses?.length ?? 0}</span>
+                </span>
               </span>
             )}
             {(run.enabledGimmicks?.length ?? 0) > 0 && (
@@ -515,7 +528,7 @@ export function AdventurePathMap({
                 title="打开队伍手动进化清单"
               >
                 <Sparkles className="h-3 w-3" />
-                <span>进化({readyEvoCount})</span>
+                <span>进化 {readyEvoCount}</span>
               </button>
             )}
             <button
@@ -580,8 +593,8 @@ export function AdventurePathMap({
               })}
             </div>
           </div>
-          <div className="flex w-[16%] items-center gap-1">
-            <span className="shrink-0 text-[9px] font-black text-[#d97706]">冠</span>
+          <div className="flex w-[16%] items-center gap-1" title="冠军战">
+            <FlatCrownIcon className="h-3 w-3 text-[#d97706]" />
             <div className="flex flex-1 items-center gap-0.5">
               {Array.from({ length: 2 }, (_, i) => {
                 const idx = 12 + i;
@@ -648,9 +661,10 @@ export function AdventurePathMap({
                   key={i}
                   type="button"
                   onClick={onOpenPrep}
-                  className="flex h-[54px] items-center justify-center rounded-xl border border-dashed border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)]/50 text-[10px] font-bold text-[var(--wf-ink-muted)]"
+                  aria-label="空队位，打开整备"
+                  className="flex h-[54px] items-center justify-center rounded-xl border border-dashed border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)]/50 text-[var(--wf-ink-muted)]"
                 >
-                  空
+                  <Plus className="h-4 w-4 opacity-55" aria-hidden="true" />
                 </button>
               );
             }
@@ -672,12 +686,20 @@ export function AdventurePathMap({
                 }`}
               >
                 {i === 0 ? (
-                  <span className="wf-keep-white absolute left-0 top-0 rounded-br bg-[color:var(--skin-accent)] px-1 text-[7.5px] font-black leading-tight text-white">
-                    首
+                  <span
+                    title="首发"
+                    aria-label="首发"
+                    className="wf-keep-white absolute left-0 top-0 inline-flex items-center justify-center rounded-br bg-[color:var(--skin-accent)] p-0.5 text-white"
+                  >
+                    <FlatCrownIcon className="h-2.5 w-2.5" />
                   </span>
                 ) : isDoubles && i === 1 ? (
-                  <span className="wf-keep-white absolute left-0 top-0 rounded-br bg-[#0284c7] px-1 text-[7.5px] font-black leading-tight text-white">
-                    副
+                  <span
+                    title="副手"
+                    aria-label="副手"
+                    className="wf-keep-white absolute left-0 top-0 inline-flex items-center justify-center rounded-br bg-[#0284c7] p-0.5 text-white"
+                  >
+                    <Star className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
                   </span>
                 ) : null}
                 {m.shiny && (
@@ -1197,22 +1219,31 @@ export function AdventurePathMap({
 
             <div className="min-w-0 flex-1">
               <span className="block truncate text-xs font-black text-[var(--wf-ink)]">
-                {selectedNode.roomType === 'ROUTE' && selectedNode.routeTypeHint
-                  ? `${getTypeZh(selectedNode.routeTypeHint)}系`
-                  : ROOM_VISUAL_META[selectedNode.roomType].label}
-                {selectedNode.subType ? ` · ${formatSubTypeShort(selectedNode.subType)}` : ''}
+                {selectedNode.roomType === 'BOSS'
+                  ? formatSubTypeShort(selectedNode.subType) || ROOM_VISUAL_META.BOSS.label
+                  : (
+                    <>
+                      {selectedNode.roomType === 'ROUTE' && selectedNode.routeTypeHint
+                        ? `${getTypeZh(selectedNode.routeTypeHint)}系`
+                        : ROOM_VISUAL_META[selectedNode.roomType].label}
+                      {selectedNode.subType &&
+                      !(selectedNode.roomType === 'MINIBOSS' && selectedNode.subType === 'RIVAL')
+                        ? ` · ${formatSubTypeShort(selectedNode.subType)}`
+                        : ''}
+                    </>
+                  )}
               </span>
               {(() => {
                 const restSubDesc: Record<string, string> = {
-                  SHOP: '精灵球 / 回复药品 / TM·TR（无护士治疗）',
-                  BATTLE: '携带物 / 进化石 / 稀有商店 / 教学师（无护士治疗）',
+                  SHOP: '精灵球 / 药品 / TM·TR · 无护士',
+                  BATTLE: '携带物 / 进化石 / 稀有店 / 教学 · 无护士',
                   DAYCARE: '护士满血+补满水壶 · 树果 / 薄荷 / 快递与电话',
                   FULL: '全摊位开放 · 护士满血+补满水壶 + 神秘人',
                 };
                 const routeSubDesc: Record<string, string> = {
-                  CALM: '轻松难度 · 4 只野生点 + 1 名巡逻训练家',
-                  AVERAGE: '标准难度 · 5 只野生点 + 2 名巡逻训练家',
-                  TOUGH: '险峻难度 · 6 只高阶野生点 + 2 名强力训练家',
+                  CALM: '4 处野生点 + 1 名训练家',
+                  AVERAGE: '5 处野生点 + 2 名训练家',
+                  TOUGH: '6 处高阶野生点 + 2 名强力训练家',
                 };
                 let previewDesc = ROOM_VISUAL_META[selectedNode.roomType].desc;
                 if (selectedNode.roomType === 'RESTSTOP' && selectedNode.subType && restSubDesc[selectedNode.subType]) {
@@ -1237,15 +1268,10 @@ export function AdventurePathMap({
                     }
                   }
                 }
-                const lockHint = !selectedIsSelectable
-                  ? selectedIsVisited
-                    ? '已完成此节点'
-                    : selectedIsBlocked
-                      ? '已错过的分支路径'
-                      : run.activeNodeId && run.activeNodeId !== selectedNode.id
-                        ? '请先完成当前已进入的节点'
-                        : '需先通过前置相连节点'
-                  : null;
+                const lockHint =
+                  !selectedIsSelectable && !selectedIsVisited && !selectedIsBlocked && run.activeNodeId && run.activeNodeId !== selectedNode.id
+                    ? '先完成当前节点'
+                    : null;
                 return (
                   <span className="block truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
                     {lockHint ? `${lockHint} · ${previewDesc}` : previewDesc}

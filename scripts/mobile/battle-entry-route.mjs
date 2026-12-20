@@ -84,7 +84,7 @@ async function gate(s) {
   await s.tap(button(s.page, '守门战'), 'gate-challenge');
   const choice = button(s.page, '确认迎战');
   await cancel(s, choice, 'gate-warning');
-  await s.tap(button(s.page, '先整备'), 'prepare');
+  await s.tap(button(s.page, '取消'), 'prepare');
   await grass(s).waitFor();
   await s.tap(button(s.page, '守门战'), 'gate-again');
   await confirmEntry(s, choice, routeSync, { followup: () => assert(lastReceipt(s).gatekeeper) });

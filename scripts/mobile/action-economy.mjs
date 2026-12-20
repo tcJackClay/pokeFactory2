@@ -105,7 +105,7 @@ async function townBuy(s, kind) {
   await screen(s, '城镇', 'town');
   const district = s.page.locator('button[aria-expanded]').filter({ hasText: berry ? '城镇集市' : '商店区' });
   if (await district.getAttribute('aria-expanded') === 'false') await s.tap(district, 'open-district');
-  const tab = s.page.getByText(berry ? '培养/银行 (₽)' : '局外商店/背包', { exact: true });
+  const tab = s.page.getByText(berry ? '培养/银行' : '局外商店/背包', { exact: true });
   if (await tab.isVisible()) await s.tap(tab, 'town-use');
   if (!berry) await s.tap(button(s.page, '球柜'), 'town-balls');
   const price = berry ? 750 : 190;
