@@ -1734,11 +1734,33 @@ function AdventureScreen({
     // 1a. BOSS Foyer Prep Hall (Game-first: single opponent panel, 3D .wf-btn prep strip, no stacked boxes)
     if (rType === 'BOSS' && !encounterConfirmed) {
       const stageBadge = formatSubTypeZh(activeNodeData.node.subType) || `第${run.stage + 1}关`;
+      const bossScoutedIntel = run.signIntelBought?.[`s${run.stage}`];
+      const hasBossIdentityIntel = Boolean(bossScoutedIntel?.lead || bossScoutedIntel?.ace);
+      const maskedBossTitle =
+        run.stage < 8
+          ? `第${run.stage + 1}道馆馆主`
+          : run.stage < 12
+            ? `四天王 ${run.stage - 7}`
+            : run.stage >= 13
+              ? '终极冠军'
+              : '联盟冠军';
+      const foyerBossTitle = hasBossIdentityIntel
+        ? enc.enemyName.replace(/[（(][^）)]*系[）)]/g, '').trim()
+        : maskedBossTitle;
       return renderWithPrepHost(
         <div key="view-boss-foyer" className="relative flex h-full flex-col justify-between gap-2.5 p-3 text-[var(--wf-ink)]">
           <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto">
             <div className="wf-panel flex items-center gap-3 p-3.5">
-              <TrainerAvatar sprite={enc.trainerSprite} alt={enc.enemyName} variant="boss" className="h-16 w-16 shrink-0 rounded-2xl" />
+              {hasBossIdentityIntel ? (
+                <TrainerAvatar sprite={enc.trainerSprite} alt={foyerBossTitle} variant="boss" className="h-16 w-16 shrink-0 rounded-2xl" />
+              ) : (
+                <div
+                  aria-label="未侦察馆主"
+                  className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] text-2xl font-black text-[var(--wf-ink-muted)]"
+                >
+                  ?
+                </div>
+              )}
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-1.5">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -1762,7 +1784,7 @@ function AdventureScreen({
                   />
                 </div>
                 <div className="mt-1 flex items-baseline justify-between gap-2">
-                  <h2 className="truncate text-lg font-black text-[var(--wf-ink)]">{enc.enemyName}</h2>
+                  <h2 className="truncate text-lg font-black text-[var(--wf-ink)]">{foyerBossTitle}</h2>
                   <span className="font-pixel-num shrink-0 text-xs font-black text-[#e0760c]">
                     {enc.enemyTeam.length} 只
                   </span>
@@ -3092,7 +3114,9 @@ function AdventureScreen({
                     )}
                   </div>
                   <div className="mt-1 flex items-baseline justify-between gap-2">
-                    <span className="truncate text-sm font-black text-[var(--wf-ink)]">{scout.bossName}</span>
+                    <span className="truncate text-sm font-black text-[var(--wf-ink)]">
+                      {scout.bossName.replace(/[（(][^）)]*系[）)]/g, '').trim()}
+                    </span>
                     <span className="font-pixel-num shrink-0 text-xs font-black text-[#e0760c]">
                       {scout.teamSize} 只
                     </span>
@@ -5514,6 +5538,12 @@ function AdventureScreen({
       )}
       <AdventurePathMap
         run={run}
+        trainerSprite={resolveEquippedTrainerSprite(
+          profile,
+          run.equippedCardId ?? profile?.equippedCardId ?? 'brendan',
+          getSpeciesLineageIds
+        )}
+        trainerAlt={profile?.nickname || '训练家'}
         selectableNodeIds={selectableNodeIds}
         selectedNode={selectedNode}
         onSelectNode={setSelectedNode}

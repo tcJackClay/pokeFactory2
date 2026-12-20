@@ -3754,6 +3754,13 @@ function buildStageLabelZh(stage: number): string {
   return '联盟冠军战';
 }
 
+function buildMaskedStageBossName(stage: number): string {
+  if (stage < 8) return `第${stage + 1}道馆馆主`;
+  if (stage < 12) return `四天王 ${stage - 7}`;
+  if (stage >= 13) return '终极冠军';
+  return '联盟冠军';
+}
+
 const VALID_POKEBALL_IDS = new Set<PokeballId>([
   'poke-ball',
   'great-ball',
@@ -5826,7 +5833,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       const hasAnyIntel = Boolean(bought?.lead || bought?.ace);
       const signScout: SignScoutReport = {
         stageLabel: buildStageLabelZh(run.stage),
-        bossName: hasAnyIntel ? bossPreview.enemyName : `${buildStageLabelZh(run.stage)} · 未知守关者`,
+        bossName: hasAnyIntel ? bossPreview.enemyName : buildMaskedStageBossName(run.stage),
         trainerSprite: hasAnyIntel ? bossPreview.trainerSprite : undefined,
         specialtyType: bossPreview.specialtyType,
         weatherLabelZh: bossPreview.weatherLabelZh,
@@ -6424,13 +6431,20 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         equipEnemyGimmickGear(trEnc.enemyTeam, run, trEnc.specialtyType);
       }
 
+      const bossIntel = node.roomType === 'BOSS' ? run.signIntelBought?.[`s${run.stage}`] : undefined;
+      const bossScouted = Boolean(bossIntel?.lead || bossIntel?.ace);
       const resp: EnterNodeResponse = {
         node,
         roomType: node.roomType,
         ...(node.roomType === 'BOSS' ? { updatedRun: run } : {}),
         encounter: {
           kind: node.roomType === 'MINIBOSS' ? 'BOSS' : trEnc.kind,
-          enemyName: node.roomType === 'MINIBOSS' ? `劲敌强敌 · ${trEnc.enemyName.replace(/^劲敌 · /, '')}` : trEnc.enemyName,
+          enemyName:
+            node.roomType === 'MINIBOSS'
+              ? `劲敌强敌 · ${trEnc.enemyName.replace(/^劲敌 · /, '')}`
+              : node.roomType === 'BOSS' && !bossScouted
+                ? buildMaskedStageBossName(run.stage)
+                : trEnc.enemyName,
           enemyTeam: trEnc.enemyTeam,
           doubles: effectiveDoubles,
           trainerSprite: trEnc.trainerSprite,

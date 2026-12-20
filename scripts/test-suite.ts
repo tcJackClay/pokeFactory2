@@ -9881,3 +9881,120 @@ describe('Enemy Gimmick AI, Trigger & Per-Mon Parity Suite', () => {
     assert.equal(after.enemyActives[1]?.terastallizedType, 'Fire', 'Slot 1 Garchomp (distinct mon) may Terastallize');
   });
 });
+
+describe('Gym Leader Identity Masking & Sign Intel Reveal', () => {
+  test('masks gym leader name in SIGN and BOSS enter-node until paid SIGN intel is bought', async (t) => {
+    const store = new ProfileStore(':memory:');
+    const app = await createGameServer(store, 'boss-mask-test-secret-0123456789abcdef', true);
+    t.after(async () => {
+      await app.close();
+      store.close();
+    });
+
+    const profile = store.createGuest('BossMaskTester');
+    const token = store.getOrCreateToken(profile.id);
+    const headers = { 'x-profile-token': token };
+    let seq = 1;
+    const actionHeaders = (runId?: string) => {
+      const rev = store.actions.revision(profile.id);
+      const nonce = (seq++).toString(16).padStart(32, '0');
+      return {
+        ...headers,
+        'x-action-id': `${rev}.${nonce}`,
+        ...(runId !== undefined ? { 'x-run-id': runId } : {}),
+      };
+    };
+
+    profile.safariSpeciesIds = ['mudkip'];
+    store.saveProfile(profile);
+
+    const startRes = await app.inject({
+      method: 'POST',
+      url: '/api/runs/once/start',
+      headers: actionHeaders('none'),
+      payload: {
+        profileId: profile.id,
+        starterSpeciesId: 'mudkip',
+        seed: 'boss-mask-seed-1',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+      },
+    });
+    assert.equal(startRes.statusCode, 200, startRes.body);
+    const run = startRes.json().run as RunState;
+    const bossNode = run.nodes.find((n) => n.roomType === 'BOSS');
+    assert.ok(bossNode, 'Run must have a BOSS node');
+
+    // Make a depth-0 SIGN node and also make BOSS directly reachable for testing unscouted BOSS entry
+    const d0 = run.nodes.filter((n) => n.depth === 0);
+    d0[0].roomType = 'SIGN';
+    d0[0].subType = 'SIGN';
+    const parentOfBoss = run.nodes.find((n) => n.nextIds.includes(bossNode.id))!;
+    run.money = 2000;
+    run.currentNodeId = parentOfBoss.id;
+    run.completedNodeIds = [parentOfBoss.id];
+    store.saveRun(run);
+
+    // 1. Entering BOSS without buying SIGN intel must mask the leader's personal name
+    const enterBossUnscouted = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/enter-node`,
+      headers: actionHeaders(run.id),
+      payload: { nodeId: bossNode.id },
+    });
+    assert.equal(enterBossUnscouted.statusCode, 200, enterBossUnscouted.body);
+    assert.equal(
+      enterBossUnscouted.json().encounter.enemyName,
+      '第1道馆馆主',
+      'Unscouted BOSS must display generic 第1道馆馆主 without personal name'
+    );
+
+    // 2. Entering SIGN before paying must also mask bossName & hide trainerSprite
+    const savedRun1 = store.getActiveRun(profile.id)!;
+    savedRun1.activeNodeId = null;
+    savedRun1.currentNodeId = null;
+    savedRun1.completedNodeIds = [];
+    store.saveRun(savedRun1);
+
+    const enterSignUnpaid = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/enter-node`,
+      headers: actionHeaders(run.id),
+      payload: { nodeId: d0[0].id },
+    });
+    assert.equal(enterSignUnpaid.statusCode, 200, enterSignUnpaid.body);
+    assert.equal(enterSignUnpaid.json().signScout.bossName, '第1道馆馆主');
+    assert.equal(enterSignUnpaid.json().signScout.trainerSprite, undefined);
+
+    // 3. Paying for lead intel at SIGN reveals the real leader name & sprite in SIGN and BOSS
+    const buyIntel = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/sign-buy-intel`,
+      headers: actionHeaders(run.id),
+      payload: { target: 'lead' },
+    });
+    assert.equal(buyIntel.statusCode, 200, buyIntel.body);
+    const revealedName: string = buyIntel.json().intel.bossName;
+    assert.ok(revealedName.includes(' · '), `Expected paid SIGN intel to reveal leader name, got: ${revealedName}`);
+    assert.ok(buyIntel.json().trainerSprite, 'Paid SIGN intel should reveal trainerSprite');
+
+    const savedRun2 = store.getActiveRun(profile.id)!;
+    savedRun2.activeNodeId = null;
+    savedRun2.currentNodeId = parentOfBoss.id;
+    savedRun2.completedNodeIds = [parentOfBoss.id];
+    store.saveRun(savedRun2);
+
+    const enterBossScouted = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/enter-node`,
+      headers: actionHeaders(run.id),
+      payload: { nodeId: bossNode.id },
+    });
+    assert.equal(enterBossScouted.statusCode, 200, enterBossScouted.body);
+    assert.equal(
+      enterBossScouted.json().encounter.enemyName,
+      revealedName,
+      'Scouted BOSS should reveal the paid SIGN leader name'
+    );
+  });
+});

@@ -11,8 +11,8 @@ import {
 } from 'lucide-react';
 import { getMapBiome, MapBiomeDecor } from './mapBiomes';
 import { MapRoomIcon } from './MapRoomIcons';
-import { PokemonSprite } from './PokemonSprite';
 import { RunHudHeader } from './RunHudHeader';
+import { TrainerAvatar } from './TrainerAvatar';
 import { NoticeBar } from './WfUi';
 import { battleEntryUi, progressUi } from '../data/uiStrings';
 import { allFainted, hasReachableNurse, hasRevive } from '../utils/battleEntry';
@@ -199,6 +199,8 @@ function renderRoomIcon(node: AdventureNode, sizeCls = 'h-8 w-8', evilTeamId?: s
 
 interface AdventurePathMapProps {
   run: RunState;
+  trainerSprite?: string;
+  trainerAlt?: string;
   selectableNodeIds: string[];
   selectedNode: AdventureNode | null;
   onSelectNode: (node: AdventureNode | null) => void;
@@ -218,6 +220,8 @@ interface AdventurePathMapProps {
 
 export function AdventurePathMap({
   run,
+  trainerSprite = 'brendan',
+  trainerAlt = '训练家',
   selectableNodeIds,
   selectedNode,
   onSelectNode,
@@ -278,7 +282,7 @@ export function AdventurePathMap({
   const TRACK_X = [50, 166, 282] as const;
   const ROW_H = 90;
   const PAD_TOP = 52;
-  const PAD_BOTTOM = 72;
+  const PAD_BOTTOM = 84;
   const totalLayers = Math.max(1, layers.length);
   const MAP_H = PAD_TOP + PAD_BOTTOM + (totalLayers - 1) * ROW_H;
 
@@ -316,15 +320,15 @@ export function AdventurePathMap({
       }),
     [run.nodes, posMap]
   );
-  const leadMon = run.party.find((m) => m.currentHp > 0) ?? run.party[0];
   const tokenPos = (() => {
     const cur = run.currentNodeId ? posMap.get(run.currentNodeId) : null;
     const curNode = run.currentNodeId ? nodeMap.get(run.currentNodeId) : null;
     if (cur) {
       const dx = curNode?.roomType === 'BOSS' ? 112 : curNode?.roomType === 'PASS' ? 30 : 38;
-      return { x: cur.x - dx, y: cur.y - 18 };
+      const x = curNode?.roomType !== 'BOSS' && cur.x < 70 ? cur.x + dx : cur.x - dx;
+      return { x, y: cur.y - 14 };
     }
-    return { x: MAP_W / 2, y: MAP_H - 18 };
+    return { x: MAP_W / 2, y: MAP_H - 26 };
   })();
   const previewTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const selectableScrollKey = selectableNodeIds.join(',');
@@ -761,20 +765,19 @@ export function AdventurePathMap({
             );
           })}
 
-          {/* Lead partner token: walks along the trail to the current node */}
-          {leadMon && (
+          {/* Configured trainer portrait token: walks along the trail to the current node */}
+          {trainerSprite && (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2 transition-[left,top] duration-500 ease-out motion-reduce:transition-none"
               style={{ left: tokenPos.x, top: tokenPos.y }}
             >
-              <span className="absolute bottom-0 left-1/2 h-1.5 w-7 -translate-x-1/2 rounded-full bg-black/25 blur-[1px]" />
-              <PokemonSprite
-                speciesId={leadMon.speciesId}
-                dexNum={leadMon.dexNum}
-                shiny={leadMon.shiny}
-                variant="gen5"
-                className="relative h-10 w-10 object-contain drop-shadow-[0_2px_2px_rgba(0,0,0,0.35)]"
+              <span className="absolute bottom-0.5 left-1/2 h-1.5 w-7 -translate-x-1/2 rounded-full bg-black/25 blur-[1px]" />
+              <TrainerAvatar
+                sprite={trainerSprite}
+                alt={trainerAlt}
+                variant="trainer"
+                className="relative h-12 w-12 drop-shadow-[0_2px_2px_rgba(0,0,0,0.4)]"
               />
             </div>
           )}

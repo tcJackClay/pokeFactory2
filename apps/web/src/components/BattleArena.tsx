@@ -2200,11 +2200,18 @@ export function BattleArena({
               />
 
               {(() => {
-                const cleanEnemyName = config.enemyName.replace(/（[^）]*系）/g, '').trim();
+                const cleanEnemyName = config.enemyName.replace(/[（(][^）)]*系[）)]/g, '').trim();
                 const [namePrefix, nameBody] = cleanEnemyName.includes(' · ')
                   ? cleanEnemyName.split(/\s*·\s*/, 2)
                   : ['', cleanEnemyName];
-                const displayTier = namePrefix || bossTierLabel;
+                const fallbackTier = /^第\d+道馆馆主$/.test(cleanEnemyName)
+                  ? '道馆战'
+                  : cleanEnemyName.startsWith('四天王')
+                    ? '四天王战'
+                    : cleanEnemyName.includes('冠军')
+                      ? '冠军战'
+                      : bossTierLabel;
+                const displayTier = namePrefix || fallbackTier;
                 const displayName = nameBody || cleanEnemyName;
                 return (
                   <div className="relative z-10 flex w-full items-center justify-between gap-2 px-4">
@@ -2399,7 +2406,9 @@ export function BattleArena({
               <div>
                 {showBattleHeaderStrip && (
                   <div className="flex items-center justify-between gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-surface-inset)] px-2.5 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-strong)]">
-                    <span className="truncate">{titleBadge || config.enemyName}</span>
+                    <span className="truncate">
+                      {titleBadge || config.enemyName.replace(/[（(][^）)]*系[）)]/g, '').trim()}
+                    </span>
                     <RunCharmsCursesTrigger
                       activeCharms={config.activeCharms}
                       activeCurses={config.activeCurses}
