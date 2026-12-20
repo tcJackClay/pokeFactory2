@@ -7,7 +7,7 @@ const names: Record<PcBoxBucket, string> = {
   regular: '常规仓', legend: '传说仓', unique: '独特仓', exotic: '异域仓',
 };
 const reasons: Record<PcCleanupReason, string> = {
-  starter: '搭档', partner: '双打副手', shiny: '闪光', unique: '独特', exotic: '异域',
+  starter: '搭档', partner: '双打副手', daycare: '培育寄放', shiny: '闪光', unique: '独特', exotic: '异域',
   item: '携带道具', moves: '已配招', pp: '提升过 PP', best: '同种最高', only: '无同组重复', last: '最后一只',
 };
 
@@ -64,7 +64,7 @@ export function PcCleanupList({ rows }: { rows: PcMemberReview[] }) {
         仓位按清理前的原顺序编号。常规和传说仓内，同种非闪光个体按六项个体值总和排序。保留最高的一只，并列时留原顺序最先的一只。
       </p>
       <p className="text-xs font-bold leading-relaxed">
-        另保留搭档、双打副手、闪光、独特、异域，以及携带道具、已配招或有 PP 提升记录的个体。仅提升个体值、更改性格或特性不会自动保留。
+        另保留搭档、双打副手、培育寄放、闪光、独特、异域，以及携带道具、已配招或有 PP 提升记录的个体。仅提升个体值、更改性格或特性不会自动保留。
       </p>
       <section>
         <h3 className="font-black">将放生 {removed.length} 只</h3>

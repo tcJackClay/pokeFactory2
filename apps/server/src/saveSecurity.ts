@@ -19,6 +19,7 @@ import {
   GENERATIONS_CATALOG,
   GMAX_CAPABLE_SPECIES,
   getBerryYieldPerRound,
+  getDaycareExpSlotCount,
   getHeldItemMeta,
   HELD_ITEMS_CATALOG,
   HONOR_BADGES_CATALOG,
@@ -40,20 +41,21 @@ import {
   normalizeUiThemeId,
   Z_CRYSTALS_CATALOG,
 } from '@rogue/core';
-import type {
-  BreederEggState,
-  GenerationId,
-  HubUpgradeId,
-  PlayerProfile,
-  PokeballId,
-  RunState,
-  SafariMonRecord,
-  SafariWildPoolEntry,
-  StatBlock,
-  TownDistrictId,
-  TownStyleId,
-  UiThemeId,
-  UniqueMonMeta,
+import {
+  STARTER_MON_LEVEL,
+  type BreederEggState,
+  type GenerationId,
+  type HubUpgradeId,
+  type PlayerProfile,
+  type PokeballId,
+  type RunState,
+  type SafariMonRecord,
+  type SafariWildPoolEntry,
+  type StatBlock,
+  type TownDistrictId,
+  type TownStyleId,
+  type UiThemeId,
+  type UniqueMonMeta,
 } from '@rogue/shared';
 
 export const SAVE_SCHEMA_VERSION = 2;
@@ -211,6 +213,10 @@ function sanitizeSafariMonList(rawList: unknown, now: string): SafariMonRecord[]
       !sp.id.startsWith('ogerpon')
         ? rawTera
         : undefined;
+    const rawHubLevel =
+      typeof o.hubLevel === 'number' && Number.isFinite(o.hubLevel)
+        ? clampInt(o.hubLevel, STARTER_MON_LEVEL, 100, STARTER_MON_LEVEL)
+        : STARTER_MON_LEVEL;
     const gigantamax = Boolean(o.gigantamax) && GMAX_CAPABLE_SPECIES.has(sp.id);
     out.push({
       uid,
@@ -227,6 +233,7 @@ function sanitizeSafariMonList(rawList: unknown, now: string): SafariMonRecord[]
       ...(uniqueMeta ? { isUniqueVariant: true, uniqueMeta } : {}),
       ...(customMoveIds ? { customMoveIds } : {}),
       ...(movePpUps && Object.keys(movePpUps).length > 0 ? { movePpUps } : {}),
+      ...(rawHubLevel > STARTER_MON_LEVEL ? { hubLevel: rawHubLevel } : {}),
       ...(teraType ? { teraType } : {}),
       ...(gigantamax ? { gigantamax: true } : {}),
       caughtAt: typeof o.caughtAt === 'string' ? o.caughtAt.slice(0, 40) : now,
@@ -627,6 +634,12 @@ export function sanitizeImportedProfile(
 
   const safariMons = sanitizeSafariMonList(incoming.safariMons, now);
   const safariWildPool = sanitizeSafariWildPoolList(incoming.safariWildPool, now);
+  const daycareSlotCap = getDaycareExpSlotCount(hubUpgrades);
+  const validSafariUids = new Set(safariMons.map((m) => m.uid));
+  const daycareSlotUids =
+    daycareSlotCap > 0
+      ? filterStringArray(incoming.daycareSlotUids, validSafariUids, daycareSlotCap)
+      : [];
   const matchedCardPartner =
     typeof incoming.cardPartnerUid === 'string'
       ? safariMons.find((m) => m.uid === incoming.cardPartnerUid)
@@ -697,6 +710,7 @@ export function sanitizeImportedProfile(
     daycareGrowthCharges: hubUpgrades.includes('town_daycare_exp')
       ? clampInt(incoming.daycareGrowthCharges, 0, 5, 0)
       : 0,
+    daycareSlotUids,
     pendingBreederEgg: sanitizeBreederEgg(
       incoming.pendingBreederEgg,
       now,

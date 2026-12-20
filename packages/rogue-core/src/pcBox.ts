@@ -62,7 +62,7 @@ export function getPcBoxBucketCounts(mons: readonly SafariMonRecord[]): PcBoxBuc
   return counts;
 }
 
-export type PcCleanupReason = 'starter' | 'partner' | 'shiny' | 'unique' | 'exotic'
+export type PcCleanupReason = 'starter' | 'partner' | 'daycare' | 'shiny' | 'unique' | 'exotic'
   | 'item' | 'moves' | 'pp' | 'best' | 'only' | 'last';
 
 export interface PcMemberReview {
@@ -76,7 +76,7 @@ export interface PcMemberReview {
 }
 
 type CleanupSource = Pick<PlayerProfile, 'safariMons' | 'preferredStarterUid' | 'preferredStarterSpeciesId'
-  | 'preferredDaycarePartnerUid' | 'preferredDaycarePartnerId'>;
+  | 'preferredDaycarePartnerUid' | 'preferredDaycarePartnerId' | 'daycareSlotUids'>;
 
 /** Keep preview and server selection on exactly the same tie order and protection rules. */
 export function reviewPcCleanup(profile: CleanupSource) {
@@ -96,6 +96,7 @@ export function reviewPcCleanup(profile: CleanupSource) {
     (profile.preferredDaycarePartnerId
       ? mons.find(m => m.speciesId === profile.preferredDaycarePartnerId && m.uid !== starter?.uid)
       : undefined);
+  const daycareSlotSet = new Set(profile.daycareSlotUids ?? []);
 
   const counts: PcBoxBucketCounts = { regular: 0, unique: 0, exotic: 0, legend: 0 };
   const groups = new Map<string, PcMemberReview[]>();
@@ -107,6 +108,7 @@ export function reviewPcCleanup(profile: CleanupSource) {
     rows.push(row);
     if (mon === starter) row.reasons.push('starter');
     if (mon === partner) row.reasons.push('partner');
+    if (daycareSlotSet.has(mon.uid)) row.reasons.push('daycare');
     if (mon.shiny) row.reasons.push('shiny');
     if (bucket === 'unique' || bucket === 'exotic') row.reasons.push(bucket);
     if (mon.item) row.reasons.push('item');

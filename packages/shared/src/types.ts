@@ -261,6 +261,8 @@ export type HubUpgradeId =
   | 'town_marts_held'
   | 'hub_daycare_phone'
   | 'town_daycare_exp'
+  | 'town_daycare_exp_plus'
+  | 'town_daycare_exp_max'
   | 'hub_daycare_breeder'
   | 'hub_move_relearner'
   | 'town_square_school'
@@ -449,6 +451,8 @@ export interface SafariMonRecord {
   uniqueMeta?: UniqueMonMeta;
   customMoveIds?: string[];
   movePpUps?: Record<string, number>;
+  /** Persistent out-of-run Hub level (default STARTER_MON_LEVEL=10, max 100); drives Hub evolution & free level-up move recall. */
+  hubLevel?: number;
   teraType?: string;
   gigantamax?: boolean;
   caughtAt: string;
@@ -529,6 +533,8 @@ export interface PlayerProfile {
   unlockedTownStyles?: TownStyleId[];
   preRunSupplySlotExpanded?: boolean;
   daycareGrowthCharges?: number;
+  /** PC partner UIDs currently slotted in Daycare EXP Share (1..3 slots via town_daycare_exp tiers). */
+  daycareSlotUids?: string[];
   pendingBreederEgg?: BreederEggState | null;
   activeUniqueSignalIds?: string[];
   uniqueLabOffers?: DynamicUniqueOffer[];

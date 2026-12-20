@@ -2,6 +2,7 @@ import type {
   BakeryTreatId,
   BattleFormat,
   BattleGimmickId,
+  DifficultyPreset,
   HubBagState,
   HubUpgradeDefinition,
   HubUpgradeId,
@@ -646,9 +647,35 @@ export const HUB_UPGRADES_CATALOG: HubUpgradeDefinition[] = [
     tier: 1,
     areaZh: '培育屋',
     nameZh: '培育屋成长同步',
-    descZh: '单局 ≥3 道馆获 1 次免费特训、上限 5 次，指定单项 IV +2',
+    descZh: '单局 ≥3 道馆获免费 IV +2（上限 5），并开放 1 格寄放经验槽（25% 共享）',
     costSupplies: 10,
     costMoney: 0,
+  },
+  {
+    id: 'town_daycare_exp_plus',
+    districtId: 'daycare',
+    branchId: 'growth',
+    branchZh: '成长同步线',
+    tier: 2,
+    areaZh: '培育屋',
+    nameZh: '培育屋寄放扩容',
+    descZh: '寄放经验槽扩至 2 格，局外经验共享提升至 50%',
+    costSupplies: 12,
+    costMoney: 0,
+    requiresUpgradeId: 'town_daycare_exp',
+  },
+  {
+    id: 'town_daycare_exp_max',
+    districtId: 'daycare',
+    branchId: 'growth',
+    branchZh: '成长同步线',
+    tier: 3,
+    areaZh: '培育屋',
+    nameZh: '培育屋全景同步',
+    descZh: '寄放经验槽扩至 3 格，局外经验共享提升至 100%',
+    costSupplies: 16,
+    costMoney: 0,
+    requiresUpgradeId: 'town_daycare_exp_plus',
   },
   {
     id: 'hub_daycare_phone',
@@ -911,6 +938,42 @@ export function getUnlockedGimmicks(upgrades: HubUpgradeId[] | undefined): Battl
   if (hasHubUpgrade(upgrades, 'frontier_gimmick_dynamax')) out.push('dynamax');
   if (hasHubUpgrade(upgrades, 'frontier_gimmick_tera')) out.push('tera');
   return out;
+}
+
+export function getDaycareExpSlotCount(upgrades: HubUpgradeId[] | undefined): number {
+  if (hasHubUpgrade(upgrades, 'town_daycare_exp_max')) return 3;
+  if (hasHubUpgrade(upgrades, 'town_daycare_exp_plus')) return 2;
+  if (hasHubUpgrade(upgrades, 'town_daycare_exp')) return 1;
+  return 0;
+}
+
+export function getDaycareExpShareRatio(upgrades: HubUpgradeId[] | undefined): number {
+  if (hasHubUpgrade(upgrades, 'town_daycare_exp_max')) return 1;
+  if (hasHubUpgrade(upgrades, 'town_daycare_exp_plus')) return 0.5;
+  if (hasHubUpgrade(upgrades, 'town_daycare_exp')) return 0.25;
+  return 0;
+}
+
+/**
+ * Computes post-run persistent Hub level gain per embarked PC partner.
+ * Anti-farming gate: requires at least 1 badge or Victory.
+ * Solo PC embark gets 2x progressUnits; dual PC embark splits 1x each; scaled by difficulty.
+ */
+export function calculatePostRunHubLevelGain(opts: {
+  badges: number;
+  victoryLapStreak?: number;
+  isVictory: boolean;
+  difficulty: DifficultyPreset;
+  embarkedPcMonCount: number;
+}): number {
+  if (!opts.isVictory && opts.badges < 1) return 0;
+  const rawProgress =
+    Math.max(0, Math.floor(opts.badges)) + Math.max(0, Math.floor(opts.victoryLapStreak ?? 0));
+  const progressUnits = opts.isVictory ? Math.max(1, rawProgress) : rawProgress;
+  if (progressUnits <= 0) return 0;
+  const basePerMon = opts.embarkedPcMonCount >= 2 ? progressUnits : progressUnits * 2;
+  const diffMult = opts.difficulty === 'EASY' ? 0.75 : opts.difficulty === 'BRUTAL' ? 1.25 : 1.0;
+  return Math.max(1, Math.round(basePerMon * diffMult));
 }
 
 export function getBerryYieldPerRound(

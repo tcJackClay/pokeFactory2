@@ -100,6 +100,16 @@ export interface RunScoreBreakdown {
   contractStatus?: CardContractStatus;
 }
 
+export interface HubLevelGainEntry {
+  monUid: string;
+  speciesId: string;
+  nameZh?: string;
+  fromLevel: number;
+  toLevel: number;
+  source: 'embark' | 'daycare';
+  canEvolveNow?: boolean;
+}
+
 export interface RunSettlementSummary {
   isVictory: boolean;
   roomsCleared: number;
@@ -113,6 +123,7 @@ export interface RunSettlementSummary {
   berriesMatured?: number;
   safariBallsAwarded?: number;
   daycareGrowthAwarded?: boolean;
+  hubLevelsGained?: HubLevelGainEntry[];
   score: number;
   scoreBreakdown?: RunScoreBreakdown;
   settledAt: string;
@@ -223,6 +234,10 @@ export interface RunState {
   initialStarterSpeciesId?: string;
   /** Server-assigned run member, never a PC record. Absent on earlier adventures. */
   readonly initialStarterUid?: string;
+  /** Persistent PC SafariMonRecord UID embarked as lead starter (absent for temporary random starters). */
+  embarkStarterUid?: string;
+  /** Persistent PC SafariMonRecord UID embarked as Doubles co-lead partner. */
+  embarkPartnerUid?: string;
   usedRandomStarter?: boolean;
   labInitialSpeciesIds?: string[];
   configLab?: RunConfigLab;

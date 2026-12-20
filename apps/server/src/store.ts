@@ -304,6 +304,9 @@ function normalizeProfile(p: PlayerProfile): PlayerProfile {
       typeof p.daycareGrowthCharges === 'number' && Number.isFinite(p.daycareGrowthCharges)
         ? Math.max(0, Math.min(5, Math.floor(p.daycareGrowthCharges)))
         : 0,
+    daycareSlotUids: Array.isArray(p.daycareSlotUids)
+      ? Array.from(new Set(p.daycareSlotUids.filter((u): u is string => typeof u === 'string' && u.length > 0)))
+      : [],
     pendingBreederEgg: p.pendingBreederEgg ?? null,
     activeUniqueSignalIds: [],
     uniqueLabOffers: Array.isArray(p.uniqueLabOffers) ? p.uniqueLabOffers.slice(0, 6) : [],
@@ -639,6 +642,7 @@ export class ProfileStore {
       unlockedTownStyles: ['wooden'],
       preRunSupplySlotExpanded: false,
       daycareGrowthCharges: 0,
+      daycareSlotUids: [],
       pendingBreederEgg: null,
       activeUniqueSignalIds: [],
       completedQuests: [],

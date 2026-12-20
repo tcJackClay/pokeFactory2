@@ -4031,6 +4031,38 @@ function AdventureScreen({
                   )}
                 </div>
               )}
+              {settlement.hubLevelsGained && settlement.hubLevelsGained.length > 0 && (
+                <div className="flex flex-col gap-1 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px]">
+                  <div className="font-black text-[var(--wf-ink-muted)]">局外成长</div>
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    {settlement.hubLevelsGained.map((g) => (
+                      <span
+                        key={`${g.monUid}-${g.source}`}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[var(--wf-seg-bg)] px-2 py-0.5 font-black text-[var(--wf-ink)]"
+                      >
+                        <PokemonSprite
+                          speciesId={g.speciesId}
+                          dexNum={getDexSpeciesById(g.speciesId)?.num || undefined}
+                          variant="gen5"
+                          className="h-4 w-4 shrink-0"
+                        />
+                        <span>{g.nameZh || getSpeciesZh(g.speciesId, g.speciesId)}</span>
+                        <span className="font-pixel-num text-[color:var(--skin-accent-strong)]">
+                          Lv.{g.fromLevel}→{g.toLevel}
+                        </span>
+                        {g.source === 'daycare' && (
+                          <span className="rounded bg-[#0284c7]/15 px-1 text-[9px] text-[#0284c7]">寄放</span>
+                        )}
+                        {g.canEvolveNow && (
+                          <span className="rounded bg-emerald-500/15 px-1 text-[9px] text-emerald-700 dark:text-emerald-300">
+                            可进化
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
             );
           })()}

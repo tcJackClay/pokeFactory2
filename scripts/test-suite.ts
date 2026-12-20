@@ -65,6 +65,7 @@ import {
   getEffectiveLevelUpLearnset,
   getEffectiveSpeciesBst,
   getEligibleEvolutionIds,
+  getHubEvolutionOptions,
   getItemEvolutionIds,
   getItemEvolutionsForMon,
   getMaxMoveBasePower,
@@ -72,6 +73,7 @@ import {
   getMonRelearnableMoves,
   getSpeciesForwardLineageTypes,
   getSpeciesLineageIds,
+  getSpeciesSelfAndPrevoIds,
   getSpeciesTutorMoves,
   getVariantSpeciesPools,
   isKantoOriginSpecies,
@@ -147,6 +149,7 @@ import {
   UNIQUE_LAB_SIGNALS_CATALOG,
   Z_CRYSTALS_CATALOG,
   buildReststopShopItems,
+  calculatePostRunHubLevelGain,
   calculatePostRunHubRewards,
   calculateRunScore,
   calculateRunScoreBreakdown,
@@ -161,6 +164,8 @@ import {
   getSelectableNodeIds,
   getBerryYieldPerRound,
   getBountyMultiplier,
+  getDaycareExpShareRatio,
+  getDaycareExpSlotCount,
   getHubShopDiscount,
   getHubStartMoneyBonus,
   getMaxFlaskCharges,
@@ -186,8 +191,10 @@ import {
   normalizeRankedDifficulty,
   normalizeVictoryLapDifficulty,
   pickStageHeldItem,
+  reviewPcCleanup,
   VALID_NATURE_NAMES,
 } from '../packages/rogue-core/src/index.js';
+import { createGameServer } from '../apps/server/src/index.js';
 import { ProfileStore } from '../apps/server/src/store.js';
 import {
   clampBattleMoneyDelta,
@@ -8633,5 +8640,452 @@ describe('Four Gimmick Systems End-to-End Closed-Loop Regression', () => {
     for (const m of brutalRival.enemyTeam) {
       assert.ok(m.level <= 55, `Brutal Rival mon Lv.${m.level} must not exceed levelCap=55`);
     }
+  });
+});
+
+describe('Hub Leveling, Daycare EXP Share, Hub Evolution & Free Level-Up Recall', () => {
+  test('1. calculatePostRunHubLevelGain anti-farm gate, solo/dual scaling, difficulty & Victory Lap + 3-tier Daycare helpers', () => {
+    assert.equal(
+      calculatePostRunHubLevelGain({ badges: 0, isVictory: false, difficulty: 'AVERAGE', embarkedPcMonCount: 1 }),
+      0,
+      '0 badges without victory must yield 0 Hub levels'
+    );
+    assert.equal(
+      calculatePostRunHubLevelGain({ badges: 1, isVictory: false, difficulty: 'EASY', embarkedPcMonCount: 2 }),
+      1,
+      '1 badge EASY dual embark rounds to min +1'
+    );
+    assert.equal(
+      calculatePostRunHubLevelGain({ badges: 4, isVictory: false, difficulty: 'AVERAGE', embarkedPcMonCount: 1 }),
+      8
+    );
+    assert.equal(
+      calculatePostRunHubLevelGain({ badges: 4, isVictory: false, difficulty: 'AVERAGE', embarkedPcMonCount: 2 }),
+      4
+    );
+    assert.equal(
+      calculatePostRunHubLevelGain({ badges: 8, isVictory: false, difficulty: 'BRUTAL', embarkedPcMonCount: 1 }),
+      20
+    );
+    assert.equal(
+      calculatePostRunHubLevelGain({ badges: 14, victoryLapStreak: 5, isVictory: true, difficulty: 'AVERAGE', embarkedPcMonCount: 1 }),
+      38
+    );
+
+    assert.equal(getDaycareExpSlotCount([]), 0);
+    assert.equal(getDaycareExpShareRatio([]), 0);
+    assert.equal(getDaycareExpSlotCount(['town_daycare_exp']), 1);
+    assert.equal(getDaycareExpShareRatio(['town_daycare_exp']), 0.25);
+    assert.equal(getDaycareExpSlotCount(['town_daycare_exp', 'town_daycare_exp_plus']), 2);
+    assert.equal(getDaycareExpShareRatio(['town_daycare_exp', 'town_daycare_exp_plus']), 0.5);
+    assert.equal(getDaycareExpSlotCount(['town_daycare_exp', 'town_daycare_exp_plus', 'town_daycare_exp_max']), 3);
+    assert.equal(getDaycareExpShareRatio(['town_daycare_exp', 'town_daycare_exp_plus', 'town_daycare_exp_max']), 1);
+
+    // Prevo-only helper never walks forward evos
+    assert.deepEqual(getSpeciesSelfAndPrevoIds('charmander'), ['charmander']);
+    assert.deepEqual(getSpeciesSelfAndPrevoIds('charizard'), ['charizard', 'charmeleon', 'charmander']);
+  });
+
+  test('2. End-to-end Hub leveling settlement, 3-tier Daycare slots, no double-dip, Hub evolution, free recall & daycare-phone sync', async (t) => {
+    const store = new ProfileStore(':memory:');
+    const app = await createGameServer(store, 'hub-leveling-test-secret-0123456789abcdef', true);
+    t.after(async () => {
+      await app.close();
+      store.close();
+    });
+
+    const profile = store.createGuest('HubTrainer');
+    const token = store.getOrCreateToken(profile.id);
+    const headers = { 'x-profile-token': token };
+    let actionSeq = 1;
+    const actionHeaders = (runId?: string) => {
+      const rev = store.actions.revision(profile.id);
+      const nonce = (actionSeq++).toString(16).padStart(32, '0');
+      return {
+        ...headers,
+        'x-action-id': `${rev}.${nonce}`,
+        ...(runId !== undefined ? { 'x-run-id': runId } : {}),
+      };
+    };
+
+    const makePcMon = (
+      uid: string,
+      speciesId: string,
+      dexNum: number,
+      name: string,
+      extra: Partial<import('../packages/shared/src/types.js').SafariMonRecord> = {}
+    ): import('../packages/shared/src/types.js').SafariMonRecord => ({
+      uid,
+      speciesId,
+      dexNum,
+      name,
+      nature: 'Hardy',
+      ability: 'Blaze',
+      ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 },
+      shiny: false,
+      pokeball: 'poke-ball',
+      isLegendary: false,
+      caughtAt: new Date().toISOString(),
+      ...extra,
+    });
+
+    profile.townDistricts = ['town_square', 'safari', 'berry_field', 'daycare', 'marts', 'market'];
+    profile.hubUpgrades = ['town_daycare_exp', 'town_daycare_exp_plus', 'hub_daycare_phone'];
+    profile.hubBag = {
+      ...createEmptyHubBag(),
+      evoItems: { 'thunder-stone': 1, 'fire-stone': 1 },
+    };
+    profile.safariMons = [
+      makePcMon('pc_char', 'charmander', 4, 'Charmander', { shiny: true, teraType: 'Dragon' }),
+      makePcMon('pc_eevee', 'eevee', 133, 'Eevee', { ability: 'Run Away' }),
+      makePcMon('pc_gastly', 'gastly', 92, 'Gastly', {
+        ability: 'Levitate',
+        hubLevel: 26,
+        isUniqueVariant: true,
+        uniqueMeta: {
+          uniqueId: 'uniq_gastly_lev',
+          rarity: 'EXOTIC',
+          exoticAbility: 'Levitate',
+          exoticMoveIds: ['sludgewave'],
+        },
+      }),
+      makePcMon('pc_pika', 'pikachu', 25, 'Pikachu', { ability: 'Static', gigantamax: true }),
+      makePcMon('pc_ever', 'charmander', 4, 'Charmander', { hubLevel: 22, item: 'Everstone' }),
+    ];
+    profile.safariSpeciesIds = ['charmander', 'eevee', 'gastly', 'pikachu'];
+    profile.preferredStarterSpeciesId = 'charmander';
+    profile.preferredStarterUid = 'pc_char';
+    profile.cardPartnerUid = 'pc_char';
+    profile.cardPartnerSpeciesId = 'charmander';
+    profile.money = 0; // Explicitly 0 gold to verify free level-up move recall!
+    store.saveProfile(profile);
+
+    // A. Daycare slots validation: reject 3 slots when only Tier 2 (cap=2) is unlocked; accept 2 slots
+    const overSlotRes = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/town/daycare-slots`,
+      headers,
+      payload: { monUids: ['pc_char', 'pc_eevee', 'pc_pika'] },
+    });
+    assert.equal(overSlotRes.statusCode, 400);
+
+    const okSlotRes = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/town/daycare-slots`,
+      headers,
+      payload: { monUids: ['pc_char', 'pc_eevee'] },
+    });
+    assert.equal(okSlotRes.statusCode, 200);
+    assert.deepEqual(store.get(profile.id)!.daycareSlotUids, ['pc_char', 'pc_eevee']);
+
+    // B. 0-badge defeat grants ZERO Hub levels
+    const start0 = await app.inject({
+      method: 'POST',
+      url: '/api/runs/once/start',
+      headers: actionHeaders('none'),
+      payload: {
+        profileId: profile.id,
+        starterSpeciesId: 'charmander',
+        starterUid: 'pc_char',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+      },
+    });
+    assert.equal(start0.statusCode, 200);
+    const run0 = start0.json().run as RunState;
+    assert.equal(run0.embarkStarterUid, 'pc_char');
+    const firstNode0 = run0.nodes.find((n) => n.roomType === 'BOSS') ?? run0.nodes[run0.nodes.length - 1];
+    run0.activeNodeId = firstNode0.id;
+    store.saveRun(run0);
+    const lose0 = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/complete-node`,
+      headers: actionHeaders(run0.id),
+      payload: {
+        nodeId: firstNode0.id,
+        outcome: 'LOSE',
+        party: run0.party.map((m) => ({ ...m, currentHp: 0 })),
+        faintedInBattle: 1,
+        faintedPlayerUids: [run0.party[0].uid],
+      },
+    });
+    assert.equal(lose0.statusCode, 200, lose0.body);
+    assert.equal(lose0.json().run.settlement?.hubLevelsGained, undefined);
+    assert.equal(store.get(profile.id)!.safariMons!.find((m) => m.uid === 'pc_char')!.hubLevel ?? 10, 10);
+    await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/abandon`,
+      headers: actionHeaders(run0.id),
+      payload: {},
+    });
+
+    // C. 4-badge AVERAGE defeat: pc_char gets solo embark +8 (10->18, NO daycare double-dip); pc_eevee gets 50% share +4 (10->14)
+    const start4 = await app.inject({
+      method: 'POST',
+      url: '/api/runs/once/start',
+      headers: actionHeaders('none'),
+      payload: {
+        profileId: profile.id,
+        starterSpeciesId: 'charmander',
+        starterUid: 'pc_char',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+      },
+    });
+    assert.equal(start4.statusCode, 200);
+    const activeRun4 = store.getActiveRun(profile.id)!;
+    activeRun4.badges = 4;
+    const firstNode4 = activeRun4.nodes.find((n) => n.roomType === 'BOSS') ?? activeRun4.nodes[activeRun4.nodes.length - 1];
+    activeRun4.activeNodeId = firstNode4.id;
+    store.saveRun(activeRun4);
+
+    const lose4 = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/complete-node`,
+      headers: actionHeaders(activeRun4.id),
+      payload: {
+        nodeId: firstNode4.id,
+        outcome: 'LOSE',
+        party: activeRun4.party.map((m) => ({ ...m, currentHp: 0 })),
+        faintedInBattle: 1,
+        faintedPlayerUids: [activeRun4.party[0].uid],
+      },
+    });
+    assert.equal(lose4.statusCode, 200, lose4.body);
+    const gained = lose4.json().run.settlement?.hubLevelsGained as import('../packages/shared/src/run.js').HubLevelGainEntry[];
+    await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/abandon`,
+      headers: actionHeaders(activeRun4.id),
+      payload: {},
+    });
+    assert.equal(gained.length, 2);
+    const charGain = gained.find((g) => g.monUid === 'pc_char')!;
+    const eeveeGain = gained.find((g) => g.monUid === 'pc_eevee')!;
+    assert.equal(charGain.source, 'embark');
+    assert.equal(charGain.fromLevel, 10);
+    assert.equal(charGain.toLevel, 18);
+    assert.equal(charGain.canEvolveNow, true);
+    assert.equal(eeveeGain.source, 'daycare');
+    assert.equal(eeveeGain.fromLevel, 10);
+    assert.equal(eeveeGain.toLevel, 14);
+
+    // D. Authentic GBA Free Level-Up Move Recall (NO Dojo built, 0 gold!) + NO forward evo leak!
+    const pNow = store.get(profile.id)!;
+    pNow.money = 0;
+    store.saveProfile(pNow);
+    const moves18Res = await app.inject({
+      method: 'GET',
+      url: `/api/profile/${profile.id}/town/dojo-moves/pc_char`,
+      headers,
+    });
+    assert.equal(moves18Res.statusCode, 200);
+    const moves18 = moves18Res.json().moves as Array<{ id: string; price: number; source: string; requiresDojo: boolean }>;
+    // Charmander Lv.18 (cap max(20, 10, 18) = 20) must NOT see Lv.24 Flamethrower or Charizard-only Air Slash
+    assert.ok(!moves18.some((m) => m.id === 'flamethrower' && m.source === 'level'));
+    assert.ok(!moves18.some((m) => m.id === 'airslash' && m.source === 'level'));
+    assert.ok(moves18.filter((m) => m.source === 'level').every((m) => m.price === 0 && !m.requiresDojo));
+    // Egg/tutor moves MUST remain paid & requiresDojo: true
+    assert.ok(moves18.filter((m) => m.source === 'egg' || m.source === 'tutor').every((m) => m.price > 0 && m.requiresDojo));
+
+    // Raise Charmander to hubLevel 32: Flamethrower becomes FREE & learnable with 0 gold without Dojo!
+    pNow.safariMons!.find((m) => m.uid === 'pc_char')!.hubLevel = 32;
+    store.saveProfile(pNow);
+    const moves32Res = await app.inject({
+      method: 'GET',
+      url: `/api/profile/${profile.id}/town/dojo-moves/pc_char`,
+      headers,
+    });
+    const moves32 = moves32Res.json().moves as Array<{ id: string; price: number; source: string; requiresDojo: boolean }>;
+    const flamethrowerEntry = moves32.find((m) => m.id === 'flamethrower');
+    assert.ok(flamethrowerEntry, 'Flamethrower must unlock at hubLevel 32');
+    assert.equal(flamethrowerEntry.source, 'level');
+    assert.equal(flamethrowerEntry.price, 0);
+    assert.equal(flamethrowerEntry.requiresDojo, false);
+    const learnFreeRes = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/once/town/dojo-learn`,
+      headers: actionHeaders(),
+      payload: { monUid: 'pc_char', moveId: 'flamethrower', slotIndex: 0 },
+    });
+    assert.equal(learnFreeRes.statusCode, 200);
+    assert.equal(learnFreeRes.json().paid, 0);
+
+    // E. Hub Evolution: Level (Charmander -> Charmeleon), Everstone block, Unique exoticAbility (Gastly -> Haunter), Stone + G-Max cleanup (Pikachu -> Raichu), Branch (Eevee -> Flareon)
+    const everBlockRes = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/partner/evolve`,
+      headers,
+      payload: { monUid: 'pc_ever', targetSpeciesId: 'charmeleon' },
+    });
+    assert.equal(everBlockRes.statusCode, 400);
+
+    const evoCharRes = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/partner/evolve`,
+      headers,
+      payload: { monUid: 'pc_char', targetSpeciesId: 'charmeleon' },
+    });
+    assert.equal(evoCharRes.statusCode, 200);
+    const afterChar = store.get(profile.id)!;
+    assert.equal(afterChar.safariMons!.find((m) => m.uid === 'pc_char')!.speciesId, 'charmeleon');
+    assert.equal(afterChar.preferredStarterSpeciesId, 'charmeleon');
+    assert.equal(afterChar.cardPartnerSpeciesId, 'charmeleon');
+    assert.ok(afterChar.safariSpeciesIds.includes('charmeleon'));
+    assert.ok((afterChar.shinySafariSpeciesIds ?? []).includes('charmeleon'));
+
+    const evoGastlyRes = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/partner/evolve`,
+      headers,
+      payload: { monUid: 'pc_gastly', targetSpeciesId: 'haunter' },
+    });
+    assert.equal(evoGastlyRes.statusCode, 200);
+    assert.equal(store.get(profile.id)!.safariMons!.find((m) => m.uid === 'pc_gastly')!.ability, 'Levitate');
+
+    const evoPikaRes = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/partner/evolve`,
+      headers,
+      payload: { monUid: 'pc_pika', targetSpeciesId: 'raichu', evoItemKey: 'thunder-stone' },
+    });
+    assert.equal(evoPikaRes.statusCode, 200);
+    const afterPika = store.get(profile.id)!;
+    const raichuRec = afterPika.safariMons!.find((m) => m.uid === 'pc_pika')!;
+    assert.equal(raichuRec.speciesId, 'raichu');
+    assert.equal(raichuRec.gigantamax, undefined, 'G-Max Pikachu evolving to Raichu must clear gigantamax');
+    assert.equal(afterPika.hubBag?.evoItems?.['thunder-stone'] ?? 0, 0, 'Thunder Stone must be consumed');
+
+    const evoEeveeRes = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/partner/evolve`,
+      headers,
+      payload: { monUid: 'pc_eevee', targetSpeciesId: 'flareon', evoItemKey: 'fire-stone' },
+    });
+    assert.equal(evoEeveeRes.statusCode, 200);
+    assert.equal(store.get(profile.id)!.safariMons!.find((m) => m.uid === 'pc_eevee')!.speciesId, 'flareon');
+
+    // F. Evolved starter embarks at Lv.10 & triggers Wally <=450 BST contract check dynamically
+    const pEvolved = store.get(profile.id)!;
+    pEvolved.safariMons!.find((m) => m.uid === 'pc_char')!.hubLevel = 50;
+    pEvolved.equippedCardId = 'wally';
+    pEvolved.unlockedCardIds = ['brendan', 'may', 'wally'];
+    store.saveProfile(pEvolved);
+    const evoCharizardRes = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/partner/evolve`,
+      headers,
+      payload: { monUid: 'pc_char', targetSpeciesId: 'charizard' },
+    });
+    assert.equal(evoCharizardRes.statusCode, 200);
+
+    const startEvolvedRes = await app.inject({
+      method: 'POST',
+      url: '/api/runs/once/start',
+      headers: actionHeaders('none'),
+      payload: {
+        profileId: profile.id,
+        starterSpeciesId: 'charizard',
+        starterUid: 'pc_char',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+      },
+    });
+    assert.equal(startEvolvedRes.statusCode, 200);
+    const evolvedRun = startEvolvedRes.json().run as RunState;
+    assert.equal(evolvedRun.party[0].speciesId, 'charizard');
+    assert.equal(evolvedRun.party[0].level, 10, 'Evolved Hub starter still starts at startLevel Lv.10');
+    const wallyStatus = evaluateCardLeaderboardContract(evolvedRun, {
+      getEffectiveBst: (m) => getEffectiveSpeciesBst(m.speciesId, m.item, m.ability),
+    });
+    assert.equal(wallyStatus.intact, false, 'Charizard (BST 534) must break Wally <=450 contract');
+
+    // G. Daycare Phone syncs teraType, gigantamax & refreshes pendingEvolutions
+    const phoneProfile = store.get(profile.id)!;
+    phoneProfile.safariMons!.push(
+      makePcMon('pc_phone_char', 'charmander', 4, 'Charmander', { teraType: 'Steel' }),
+      makePcMon('pc_phone_gmax', 'pikachu', 25, 'Pikachu', { ability: 'Static', gigantamax: true })
+    );
+    store.saveProfile(phoneProfile);
+
+    const phoneRun = store.getActiveRun(profile.id)!;
+    phoneRun.money = 5000;
+    phoneRun.levelCap = 40;
+    phoneRun.nodes.push({
+      id: 'n_daycare_phone_test',
+      stage: 3,
+      depth: 1,
+      lane: 0,
+      roomType: 'RESTSTOP',
+      subType: 'DAYCARE',
+      labelZh: '培育站',
+      nextIds: [],
+    });
+    phoneRun.activeNodeId = 'n_daycare_phone_test';
+    store.saveRun(phoneRun);
+
+    const phoneRes1 = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/daycare-phone`,
+      headers: actionHeaders(phoneRun.id),
+      payload: { nodeId: 'n_daycare_phone_test', speciesId: 'charmander', monUid: 'pc_phone_char' },
+    });
+    assert.equal(phoneRes1.statusCode, 200);
+    const summonedChar = (phoneRes1.json().run as RunState).party.find((m) => m.speciesId === 'charmander')!;
+    assert.equal(summonedChar.teraType, 'Steel');
+    assert.ok(
+      summonedChar.pendingEvoSpeciesIds?.includes('charmeleon'),
+      'High-level daycare-phone Charmander must have refreshed pendingEvoSpeciesIds'
+    );
+
+    const phoneRun2 = store.getActiveRun(profile.id)!;
+    phoneRun2.daycarePhoneUsedNodes = [];
+    store.saveRun(phoneRun2);
+    const phoneRes2 = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/daycare-phone`,
+      headers: actionHeaders(phoneRun2.id),
+      payload: { nodeId: 'n_daycare_phone_test', speciesId: 'pikachu', monUid: 'pc_phone_gmax' },
+    });
+    assert.equal(phoneRes2.statusCode, 200);
+    const summonedPika = (phoneRes2.json().run as RunState).party.find((m) => m.speciesId === 'pikachu')!;
+    assert.equal(summonedPika.gigantamax, true, 'Daycare phone must preserve individual gigantamax flag');
+  });
+
+  test('3. saveSecurity clamps hubLevel & daycareSlotUids, and reviewPcCleanup protects daycare-slotted duplicates', () => {
+    const dirty: any = {
+      id: 'guest_0123456789ab',
+      nickname: 'SecTest',
+      townDistricts: ['town_square', 'berry_field', 'daycare'],
+      hubUpgrades: ['town_daycare_exp'], // Tier 1 => max 1 daycare slot
+      daycareSlotUids: ['u1', 'u2', 'nonexistent'],
+      safariMons: [
+        { uid: 'u1', speciesId: 'charmander', nature: 'Hardy', ability: 'Blaze', ivs: { hp: 10, atk: 10, def: 10, spa: 10, spd: 10, spe: 10 }, hubLevel: 999 },
+        { uid: 'u2', speciesId: 'charmander', nature: 'Hardy', ability: 'Blaze', ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, hubLevel: 3 },
+      ],
+    };
+    const cleaned = sanitizeImportedProfile(dirty, { signed: false, safeProfileId: 'guest_0123456789ab' });
+    assert.equal(cleaned.safariMons!.find((m) => m.uid === 'u1')!.hubLevel, 100);
+    assert.equal(cleaned.safariMons!.find((m) => m.uid === 'u2')!.hubLevel, undefined);
+    assert.deepEqual(cleaned.daycareSlotUids, ['u1']);
+
+    // Lower-IV duplicate u1 in daycareSlotUids MUST be protected from bulk duplicate cleanup!
+    const review = reviewPcCleanup({
+      safariMons: cleaned.safariMons,
+      preferredStarterUid: 'u2',
+      preferredStarterSpeciesId: 'charmander',
+      daycareSlotUids: ['u1'],
+    });
+    assert.equal(review.plan.removeCount, 0, 'Daycare-slotted duplicate must NOT be marked for removal');
+    const rowU1 = review.rows.find((r) => r.mon.uid === 'u1')!;
+    assert.ok(rowU1.reasons.includes('daycare'));
+
+    // Also verify getHubEvolutionOptions helper directly
+    const optsLv10 = getHubEvolutionOptions('charmander', 10);
+    assert.equal(optsLv10.length, 1);
+    assert.equal(optsLv10[0].eligible, false);
+    assert.equal(optsLv10[0].reqLevel, 16);
+    const optsLv16 = getHubEvolutionOptions('charmander', 16);
+    assert.equal(optsLv16[0].eligible, true);
   });
 });
