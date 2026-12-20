@@ -83,7 +83,7 @@ export function MobileViewportShell({
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] opacity-85"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-px opacity-80"
             style={{ backgroundImage: 'var(--skin-trim)' }}
           />
           <div className="flex items-center justify-between gap-2">
@@ -102,7 +102,7 @@ export function MobileViewportShell({
                   'border-[color:var(--skin-btn-edge)] bg-[linear-gradient(180deg,var(--skin-btn-from)_0%,var(--skin-btn-to)_100%)]'
                 } ${
                   !settingsActive && activeTab === 'profile'
-                    ? 'ring-2 ring-[#fef08a] ring-offset-1 ring-offset-[var(--wf-bar-from)]'
+                    ? 'ring-2 ring-[color:var(--skin-accent)]/40 ring-offset-1 ring-offset-[var(--wf-bar-from)]'
                     : ''
                 }`}
               >
@@ -228,7 +228,7 @@ export function MobileViewportShell({
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-[2px] opacity-80"
+            className="pointer-events-none absolute inset-x-0 top-0 h-px opacity-75"
             style={{ backgroundImage: 'var(--skin-trim)' }}
           />
           {TABS.map((tab) => {

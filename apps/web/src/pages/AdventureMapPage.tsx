@@ -4582,8 +4582,12 @@ function AdventureScreen({
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span
-                          className="wf-keep-white shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black text-white"
-                          style={{ backgroundColor: effectiveGen.accentHex }}
+                          className={
+                            effectiveGen.id === 'modern'
+                              ? 'shrink-0 rounded-md bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[10px] font-black text-[var(--wf-ink-muted)]'
+                              : 'wf-keep-white shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black text-white'
+                          }
+                          style={effectiveGen.id === 'modern' ? undefined : { backgroundColor: effectiveGen.accentHex }}
                         >
                           {effectiveGen.badgeZh}
                         </span>

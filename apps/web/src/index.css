@@ -120,16 +120,17 @@
 }
 
 @layer components {
-  /* 9:16 World Flipper App Shell (pattern on top of dual halos + base gradient) */
+  /* 9:16 App Shell (whisper-quiet pattern softly fades toward lower space) */
   .wf-shell {
     background-color: var(--wf-bg-shell);
     background-image:
+      linear-gradient(180deg, transparent 0%, transparent 45%, color-mix(in srgb, var(--skin-shell-to) 78%, transparent) 100%),
       var(--skin-pattern),
-      radial-gradient(circle at 12% 10%, var(--skin-halo-a), transparent 42%),
-      radial-gradient(circle at 88% 82%, var(--skin-halo-b), transparent 46%),
+      radial-gradient(circle at 12% 10%, var(--skin-halo-a), transparent 44%),
+      radial-gradient(circle at 88% 82%, var(--skin-halo-b), transparent 48%),
       linear-gradient(180deg, var(--skin-shell-from) 0%, var(--skin-shell-to) 100%);
-    background-size: var(--skin-pattern-size, 44px 44px), 100% 100%, 100% 100%, 100% 100%;
-    background-repeat: repeat, no-repeat, no-repeat, no-repeat;
+    background-size: 100% 100%, var(--skin-pattern-size, 44px 44px), 100% 100%, 100% 100%, 100% 100%;
+    background-repeat: no-repeat, repeat, no-repeat, no-repeat, no-repeat;
     background-blend-mode: normal;
     border-left: 1px solid rgba(255, 255, 255, 0.75);
     border-right: 1px solid rgba(255, 255, 255, 0.75);

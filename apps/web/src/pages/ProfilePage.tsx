@@ -860,8 +860,7 @@ export function ProfilePage({
           <button
             type="button"
             onClick={() => setShowCardDetail((v) => !v)}
-            className="wf-keep-white inline-flex min-w-0 items-center gap-1 truncate rounded-full px-2.5 py-0.5 text-[10.5px] font-black text-white transition active:scale-95"
-            style={{ backgroundColor: equippedFrame.accentHex }}
+            className="inline-flex min-w-0 items-center gap-1 truncate rounded-full border border-[color:var(--skin-accent)]/25 bg-[color:var(--skin-accent)]/12 px-2.5 py-0.5 text-[10.5px] font-black text-[color:var(--skin-accent-ink)] transition active:scale-95 dark:text-[color:var(--skin-accent-light)]"
             title="点击查看角色被动"
           >
             <Sparkles className="h-3 w-3 shrink-0" />
@@ -875,7 +874,7 @@ export function ProfilePage({
                 type="button"
                 onClick={() => setProfileSection((s) => (s === 'wardrobe' ? 'boards' : 'wardrobe'))}
                 className={`wf-btn min-h-11 shrink-0 gap-1 !rounded-full px-3 text-[11px] ${
-                  profileSection === 'wardrobe' ? 'wf-btn-gold' : 'wf-btn-cyan'
+                  profileSection === 'wardrobe' ? 'wf-btn-slate' : 'wf-btn-cyan'
                 }`}
               >
                 <Palette className="h-3.5 w-3.5" />

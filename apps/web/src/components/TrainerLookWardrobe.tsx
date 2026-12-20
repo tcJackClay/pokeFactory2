@@ -30,12 +30,12 @@ const FILTER_TABS: Array<{ id: LookFilter; label: string }> = [
   { id: 'secret', label: '秘密' },
 ];
 
-const SOURCE_BADGE: Record<TrainerLookUnlockSource, { label: string; cls: string }> = {
-  card: { label: '角色卡', cls: 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]' },
-  defeat: { label: '击败掉落', cls: 'bg-rose-500/12 text-rose-600 dark:text-rose-300' },
-  dex: { label: '图鉴羁绊', cls: 'bg-sky-500/12 text-sky-700 dark:text-sky-300' },
-  gold: { label: '金币商店', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300' },
-  achievement: { label: '秘密成就', cls: 'bg-violet-500/15 text-violet-700 dark:text-violet-300' },
+const SOURCE_LABEL: Record<TrainerLookUnlockSource, string> = {
+  card: '角色卡',
+  defeat: '击败掉落',
+  dex: '图鉴羁绊',
+  gold: '金币商店',
+  achievement: '秘密成就',
 };
 
 export function TrainerLookWardrobe({
@@ -137,12 +137,12 @@ export function TrainerLookWardrobe({
         )}
       </div>
 
-      {/* Poké'Catch-inspired "就差一点！" Highlight Strip */}
+      {/* Poké'Catch-inspired "就差一点！" Highlight Strip (calm tonal styling) */}
       {almostThere.length > 0 && (
-        <div className="rounded-xl border border-amber-400/35 bg-amber-500/8 px-2.5 py-2">
-          <div className="mb-1.5 flex items-center gap-1 text-[10.5px] font-black text-amber-700 dark:text-amber-300">
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>就差一点！</span>
+        <div className="rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2.5 py-2">
+          <div className="mb-1.5 flex items-center gap-1 text-[10.5px] font-black text-[var(--wf-ink)]">
+            <Sparkles className="h-3.5 w-3.5 text-[color:var(--skin-accent-strong)] dark:text-[color:var(--skin-accent-light)]" />
+            <span>就差一点</span>
           </div>
           <div className="space-y-1.5">
             {almostThere.map(({ look, progress }) => (
@@ -152,11 +152,11 @@ export function TrainerLookWardrobe({
                     sprite={look.trainerSprite}
                     alt={look.nameZh}
                     variant="trainer"
-                    className="h-7 w-7 shrink-0 opacity-85"
+                    className="h-7 w-7 shrink-0 opacity-90"
                   />
                   <div className="min-w-0">
                     <div className="truncate font-black text-[var(--wf-ink)]">{look.nameZh}</div>
-                    <div className="truncate text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                    <div className="truncate text-[9.5px] font-semibold text-[var(--wf-ink-muted)]">
                       {look.source === 'dex' ? look.dexHintZh : look.unlockConditionZh}
                     </div>
                   </div>
@@ -166,12 +166,12 @@ export function TrainerLookWardrobe({
                     type="button"
                     disabled={busyId !== null}
                     onClick={() => void onEquipLook(look.id, 'buy')}
-                    className="wf-btn wf-btn-gold h-6 shrink-0 !rounded-md px-2 text-[9.5px]"
+                    className="wf-btn wf-btn-cyan h-6 shrink-0 !rounded-md px-2 text-[9.5px]"
                   >
                     ₽{(look.priceMoney ?? 0).toLocaleString()}
                   </button>
                 ) : (
-                  <span className="font-pixel-num shrink-0 rounded bg-[var(--wf-bg-panel)] px-1.5 py-0.5 text-[9.5px] font-black text-amber-700 dark:text-amber-300">
+                  <span className="font-pixel-num shrink-0 rounded-md bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9.5px] font-black text-[var(--wf-ink-muted)]">
                     {progress.current}/{progress.target}
                   </span>
                 )}
@@ -218,7 +218,7 @@ export function TrainerLookWardrobe({
           const active = profile.equippedLookId === look.id || (!profile.equippedLookId && look.sourceCardId === equippedCard.id);
           const isMystery = Boolean(look.secret && !unlocked);
           const canBuyGold = !unlocked && look.source === 'gold' && (profile.money ?? 0) >= (look.priceMoney ?? 0);
-          const badge = SOURCE_BADGE[look.source];
+          const sourceLabel = SOURCE_LABEL[look.source];
 
           return (
             <button
@@ -226,28 +226,28 @@ export function TrainerLookWardrobe({
               type="button"
               disabled={busyId !== null}
               onClick={() => void handleTap(look, unlocked)}
-              className={`relative flex flex-col items-center justify-between rounded-xl border-2 p-2 text-center transition active:scale-[0.98] ${
+              className={`relative flex flex-col items-center justify-between rounded-xl border p-2 text-center transition active:scale-[0.98] ${
                 active
-                  ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/10 shadow-xs'
+                  ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/8 ring-1 ring-[color:var(--skin-accent)]/25'
                   : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]'
-              } ${unlocked || canBuyGold ? '' : 'opacity-80'}`}
+              } ${unlocked || canBuyGold ? '' : 'opacity-75'}`}
             >
               {/* Status indicator */}
               {active && (
-                <span className="wf-keep-white absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[color:var(--skin-accent)] text-white">
+                <span className="wf-keep-white absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[color:var(--skin-accent)] text-white">
                   <Check className="h-2.5 w-2.5 stroke-[3]" />
                 </span>
               )}
               {!unlocked && (
-                <span className="absolute right-1 top-1 text-[var(--wf-ink-muted)]">
+                <span className="absolute right-1.5 top-1.5 text-[var(--wf-ink-muted)]/70">
                   {isMystery ? (
-                    <HelpCircle className="h-3.5 w-3.5 text-violet-500" />
+                    <HelpCircle className="h-3 w-3" />
                   ) : look.source === 'defeat' ? (
-                    <Swords className="h-3 w-3 text-rose-500" />
+                    <Swords className="h-3 w-3" />
                   ) : look.source === 'dex' ? (
-                    <BookOpen className="h-3 w-3 text-sky-500" />
+                    <BookOpen className="h-3 w-3" />
                   ) : look.source === 'gold' ? (
-                    <Coins className="h-3 w-3 text-amber-500" />
+                    <Coins className="h-3 w-3" />
                   ) : (
                     <Lock className="h-3 w-3" />
                   )}
@@ -260,10 +260,10 @@ export function TrainerLookWardrobe({
                 variant="trainer"
                 className={`mt-1 h-12 w-12 ${
                   isMystery
-                    ? 'brightness-0 opacity-40 dark:invert dark:opacity-30'
+                    ? 'brightness-0 opacity-35 dark:invert dark:opacity-25'
                     : unlocked
                       ? ''
-                      : 'grayscale opacity-60'
+                      : 'grayscale opacity-55'
                 }`}
               />
 
@@ -271,15 +271,13 @@ export function TrainerLookWardrobe({
                 <div className="truncate text-[10.5px] font-black text-[var(--wf-ink)]">
                   {busyId === look.id ? '处理中…' : isMystery ? '???' : look.nameZh}
                 </div>
-                <div className="mt-0.5 flex items-center justify-center gap-1">
-                  <span className={`truncate rounded px-1 py-[1px] text-[8.5px] font-black ${badge.cls}`}>
-                    {unlocked ? look.regionZh : badge.label}
-                  </span>
+                <div className="mt-0.5 truncate text-[9px] font-semibold text-[var(--wf-ink-muted)]">
+                  {unlocked ? look.regionZh : sourceLabel}
                 </div>
                 {!unlocked && look.source === 'dex' && (
                   <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
                     <div
-                      className="h-full rounded-full bg-sky-500"
+                      className="h-full rounded-full bg-[color:var(--skin-accent)]"
                       style={{ width: `${Math.round(progress.ratio * 100)}%` }}
                     />
                   </div>
@@ -288,7 +286,7 @@ export function TrainerLookWardrobe({
                   <div
                     className={`font-pixel-num mt-1 rounded py-0.5 text-[9px] font-black ${
                       canBuyGold
-                        ? 'wf-keep-white bg-amber-500 text-white'
+                        ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
                         : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                     }`}
                   >
