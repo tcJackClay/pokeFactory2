@@ -101,12 +101,11 @@ export function MobileViewportShell({
               aria-current={!settingsActive && !leaderboardActive && activeTab === 'profile' ? 'page' : undefined}
             >
               <span
-                className={`wf-keep-white relative flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-xl border-2 shadow-sm ${
-                  rankBadgeClass ??
-                  'border-[color:var(--skin-btn-edge)] bg-[linear-gradient(180deg,var(--skin-btn-from)_0%,var(--skin-btn-to)_100%)]'
+                className={`wf-keep-white relative flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-xl border border-[color:var(--skin-btn-edge)] bg-[linear-gradient(180deg,var(--skin-btn-from)_0%,var(--skin-btn-to)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_1px_3px_rgba(15,23,42,0.18)] ${
+                  rankBadgeClass ?? ''
                 } ${
                   !settingsActive && !leaderboardActive && activeTab === 'profile'
-                    ? 'ring-2 ring-[color:var(--skin-accent)]/40 ring-offset-1 ring-offset-[var(--wf-bar-from)]'
+                    ? 'ring-2 ring-[color:var(--skin-accent)]/40'
                     : ''
                 }`}
               >

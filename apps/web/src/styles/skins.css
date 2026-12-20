@@ -1,14 +1,14 @@
 /*
  * Curated Full UI Themes (12 Legendary Pokémon & Iconic Character themes x Light/Dark).
- * Editorial restraint: tonal surface harmony, Switch-OLED-style etched line-art patterns (4-6% opacity),
- * subtle 1px tonal hairlines, and grounded contact shadows.
+ * Editorial restraint: tonal surface harmony, continuous fine-gauge interlocking guilloché /
+ * Japanese textile tessellations (4-6% opacity), subtle 1px hairlines, grounded contact shadows.
  *
  * Semantic colors (types, HP, danger, shiny gold, primary gold CTA) never change.
  * .skin-neutral (battle/tactical scenes) restores the clean neutral palette so battles stay crisp.
  */
 
 /* ═══════════════════════════════════════════════════════════════════════
-   1. 丰缘青翠 (wooden · Default) — Hoenn Emerald Mint + PokéNav Crosshair Grid
+   1. 丰缘青翠 (wooden · Default) — Hoenn Emerald Mint + Fine Cartography Mesh
    ═══════════════════════════════════════════════════════════════════════ */
 :root {
   --skin-accent: #1fc3b3;
@@ -29,8 +29,8 @@
   --skin-trim: linear-gradient(90deg, transparent, rgba(31, 195, 179, 0.42), transparent);
   --skin-halo-a: rgba(31, 195, 179, 0.055);
   --skin-halo-b: rgba(14, 165, 233, 0.035);
-  --skin-pattern-size: 48px 48px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M0 24H48M24 0V48' stroke='%2314998c' stroke-opacity='0.036' stroke-width='0.9'/%3E%3Ccircle cx='24' cy='24' r='4.2' stroke='%2314998c' stroke-opacity='0.055' stroke-width='0.9' fill='none'/%3E%3Cpath d='M24 17V20M24 28V31M17 24H20M28 24H31' stroke='%230ea5e9' stroke-opacity='0.065' stroke-width='1' stroke-linecap='round'/%3E%3C/svg%3E");
+  --skin-pattern-size: 36px 36px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M0 18H36M18 0V36' stroke='%2314998c' stroke-opacity='0.042' stroke-width='0.75'/%3E%3Cpath d='M18 14L22 18L18 22L14 18Z' stroke='%230ea5e9' stroke-opacity='0.065' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='0' cy='0' r='1' fill='%2314998c' fill-opacity='0.07'/%3E%3Ccircle cx='36' cy='0' r='1' fill='%2314998c' fill-opacity='0.07'/%3E%3Ccircle cx='0' cy='36' r='1' fill='%2314998c' fill-opacity='0.07'/%3E%3Ccircle cx='36' cy='36' r='1' fill='%2314998c' fill-opacity='0.07'/%3E%3C/svg%3E");
   --skin-shell-from: #f2f8f7;
   --skin-shell-to: #e7f1ef;
   --skin-stripe: rgba(31, 195, 179, 0.03);
@@ -47,7 +47,7 @@
   --skin-card-lip: rgba(5, 10, 20, 0.4);
   --skin-halo-a: rgba(45, 212, 191, 0.06);
   --skin-halo-b: rgba(56, 189, 248, 0.04);
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M0 24H48M24 0V48' stroke='%235eead4' stroke-opacity='0.038' stroke-width='0.9'/%3E%3Ccircle cx='24' cy='24' r='4.2' stroke='%235eead4' stroke-opacity='0.06' stroke-width='0.9' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M0 18H36M18 0V36' stroke='%235eead4' stroke-opacity='0.045' stroke-width='0.75'/%3E%3Cpath d='M18 14L22 18L18 22L14 18Z' stroke='%237dd3fc' stroke-opacity='0.065' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='0' cy='0' r='1' fill='%235eead4' fill-opacity='0.07'/%3E%3C/svg%3E");
   --skin-shell-from: #121e2b;
   --skin-shell-to: #0c141f;
   --skin-stripe: rgba(31, 195, 179, 0.04);
@@ -99,7 +99,7 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   2. 始源熔岩 (red_brick) — Primal Magma Crimson × Basalt + Ω Tectonic Rune
+   2. 始源熔岩 (red_brick) — Primal Magma Crimson × Interlocking Tectonic Lattice
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-skin="red_brick"] {
   --skin-accent: #d94826;
@@ -132,8 +132,8 @@
   --skin-trim: linear-gradient(90deg, transparent, rgba(217, 72, 38, 0.4), transparent);
   --skin-halo-a: rgba(217, 72, 38, 0.05);
   --skin-halo-b: rgba(201, 122, 58, 0.04);
-  --skin-pattern-size: 64px 64px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M16 40H23V35A10 10 0 1 1 41 35V40H48' stroke='%23942c14' stroke-opacity='0.055' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M4 12L14 18L10 28M52 50L60 44' stroke='%23c97a3a' stroke-opacity='0.05' stroke-width='1' stroke-linecap='round' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern-size: 48px 48px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M0 12H12L18 6H30L36 12H48M0 36H12L18 42H30L36 36H48M12 12V36M36 12V36' stroke='%23942c14' stroke-opacity='0.048' stroke-width='0.8' fill='none'/%3E%3Cpath d='M18.5 27.5H21.2V25.5A3.2 3.2 0 1 1 26.8 25.5V27.5H29.5' stroke='%23c97a3a' stroke-opacity='0.068' stroke-width='0.9' stroke-linecap='round' fill='none'/%3E%3Cpath d='M24 0V6M24 42V48M0 24H6M42 24H48' stroke='%23942c14' stroke-opacity='0.04' stroke-width='0.75'/%3E%3C/svg%3E");
   --skin-shell-from: #fbf5ef;
   --skin-shell-to: #f2e5d9;
   --skin-map-a: rgba(254, 215, 170, 0.7);
@@ -160,7 +160,7 @@
   --wf-dock-border: #4d332b;
   --skin-panel-lip: rgba(14, 6, 4, 0.6);
   --skin-card-lip: rgba(14, 6, 4, 0.48);
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M16 40H23V35A10 10 0 1 1 41 35V40H48' stroke='%23fdba9a' stroke-opacity='0.06' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M4 12L14 18L10 28M52 50L60 44' stroke='%23f59e0b' stroke-opacity='0.05' stroke-width='1' stroke-linecap='round' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M0 12H12L18 6H30L36 12H48M0 36H12L18 42H30L36 36H48M12 12V36M36 12V36' stroke='%23fdba9a' stroke-opacity='0.052' stroke-width='0.8' fill='none'/%3E%3Cpath d='M18.5 27.5H21.2V25.5A3.2 3.2 0 1 1 26.8 25.5V27.5H29.5' stroke='%23f59e0b' stroke-opacity='0.068' stroke-width='0.9' stroke-linecap='round' fill='none'/%3E%3Cpath d='M24 0V6M24 42V48M0 24H6M42 24H48' stroke='%23fdba9a' stroke-opacity='0.042' stroke-width='0.75'/%3E%3C/svg%3E");
   --skin-shell-from: #201513;
   --skin-shell-to: #130c0b;
   --skin-map-a: rgba(251, 143, 98, 0.14);
@@ -172,7 +172,7 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   3. 葛拉花海 (flowers) — Gracidea Rose × Sprout Mint + 6-Petal Blossom Etching
+   3. 葛拉花海 (flowers) — Gracidea Rose × Botanical Diamond Lace Trellis
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-skin="flowers"] {
   --skin-accent: #e05297;
@@ -207,8 +207,8 @@
   --skin-trim: linear-gradient(90deg, transparent, rgba(224, 82, 151, 0.35), transparent);
   --skin-halo-a: rgba(224, 82, 151, 0.05);
   --skin-halo-b: rgba(16, 185, 129, 0.035);
-  --skin-pattern-size: 64px 64px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg transform='translate(22 22)' stroke='%23c8387d' stroke-opacity='0.055' stroke-width='0.95' fill='none'%3E%3Cellipse rx='2.6' ry='6.2' transform='translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(60) translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(120) translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(180) translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(240) translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(300) translate(0 -6.5)'/%3E%3Ccircle r='2.1'/%3E%3C/g%3E%3Cpath d='M46 46Q52 40 56 46Q50 52 46 46Z' stroke='%2310b981' stroke-opacity='0.06' stroke-width='0.95' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern-size: 44px 44px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'%3E%3Cpath d='M0 22L22 0L44 22L22 44Z' stroke='%23c8387d' stroke-opacity='0.042' stroke-width='0.7' fill='none'/%3E%3Cg transform='translate(22 22)' stroke='%23c8387d' stroke-opacity='0.062' stroke-width='0.75' fill='none'%3E%3Cellipse rx='1.5' ry='4.2' transform='translate(0 -4.5)'/%3E%3Cellipse rx='1.5' ry='4.2' transform='rotate(60) translate(0 -4.5)'/%3E%3Cellipse rx='1.5' ry='4.2' transform='rotate(120) translate(0 -4.5)'/%3E%3Cellipse rx='1.5' ry='4.2' transform='rotate(180) translate(0 -4.5)'/%3E%3Cellipse rx='1.5' ry='4.2' transform='rotate(240) translate(0 -4.5)'/%3E%3Cellipse rx='1.5' ry='4.2' transform='rotate(300) translate(0 -4.5)'/%3E%3Ccircle r='1.2' stroke='%2310b981' stroke-opacity='0.08'/%3E%3C/g%3E%3Ccircle cx='0' cy='0' r='1.3' fill='%2310b981' fill-opacity='0.065'/%3E%3Ccircle cx='44' cy='0' r='1.3' fill='%2310b981' fill-opacity='0.065'/%3E%3C/svg%3E");
   --skin-shell-from: #fcf4f8;
   --skin-shell-to: #f4e7ef;
   --skin-map-a: rgba(251, 207, 232, 0.6);
@@ -235,7 +235,7 @@
   --wf-dock-border: #4a3159;
   --skin-panel-lip: rgba(10, 4, 16, 0.6);
   --skin-card-lip: rgba(10, 4, 16, 0.48);
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg transform='translate(22 22)' stroke='%23f9a8d4' stroke-opacity='0.06' stroke-width='0.95' fill='none'%3E%3Cellipse rx='2.6' ry='6.2' transform='translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(60) translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(120) translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(180) translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(240) translate(0 -6.5)'/%3E%3Cellipse rx='2.6' ry='6.2' transform='rotate(300) translate(0 -6.5)'/%3E%3Ccircle r='2.1'/%3E%3C/g%3E%3Cpath d='M46 46Q52 40 56 46Q50 52 46 46Z' stroke='%236ee7b7' stroke-opacity='0.055' stroke-width='0.95' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'%3E%3Cpath d='M0 22L22 0L44 22L22 44Z' stroke='%23f9a8d4' stroke-opacity='0.045' stroke-width='0.7' fill='none'/%3E%3Cg transform='translate(22 22)' stroke='%23f9a8d4' stroke-opacity='0.065' stroke-width='0.75' fill='none'%3E%3Cellipse rx='1.5' ry='4.2' transform='translate(0 -4.5)'/%3E%3Cellipse rx='1.5' ry='4.2' transform='rotate(60) translate(0 -4.5)'/%3E%3Cellipse rx='1.5' ry='4.2' transform='rotate(120) translate(0 -4.5)'/%3E%3Cellipse rx='1.5' ry='4.2' transform='rotate(180) translate(0 -4.5)'/%3E%3Cellipse rx='1.5' ry='4.2' transform='rotate(240) translate(0 -4.5)'/%3E%3Cellipse rx='1.5' ry='4.2' transform='rotate(300) translate(0 -4.5)'/%3E%3Ccircle r='1.2' stroke='%236ee7b7' stroke-opacity='0.08'/%3E%3C/g%3E%3C/svg%3E");
   --skin-shell-from: #201427;
   --skin-shell-to: #130b19;
   --skin-map-a: rgba(244, 114, 182, 0.14);
@@ -247,7 +247,7 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   4. 苍钢巨金 (gym_fort) — Champion Steel Blue × Silver + Metagross X-Cross Facet
+   4. 苍钢巨金 (gym_fort) — Champion Steel Blue × Interlocking Hex X-Armor
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-skin="gym_fort"] {
   --skin-accent: #2d66d6;
@@ -282,8 +282,8 @@
   --skin-trim: linear-gradient(90deg, transparent, rgba(45, 102, 214, 0.38), transparent);
   --skin-halo-a: rgba(45, 102, 214, 0.05);
   --skin-halo-b: rgba(100, 116, 139, 0.04);
-  --skin-pattern-size: 56px 56px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M28 6L46 16.5V39.5L28 50L10 39.5V16.5Z' stroke='%231e50b8' stroke-opacity='0.042' stroke-width='0.9' fill='none'/%3E%3Cpath d='M19 19L37 37M37 19L19 37' stroke='%23475569' stroke-opacity='0.055' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+  --skin-pattern-size: 42px 36px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='42' height='36' viewBox='0 0 42 36'%3E%3Cpath d='M10.5 0L21 6V18L10.5 24L0 18V6Z M31.5 18L42 24V36L31.5 42L21 36V24Z M31.5 -18L42 -12V0L31.5 6L21 0V-12Z' stroke='%231e50b8' stroke-opacity='0.048' stroke-width='0.75' fill='none'/%3E%3Cpath d='M6.5 8L14.5 16M14.5 8L6.5 16M27.5 26L35.5 34M35.5 26L27.5 34' stroke='%23475569' stroke-opacity='0.058' stroke-width='0.9' stroke-linecap='round'/%3E%3C/svg%3E");
   --skin-shell-from: #f0f5fc;
   --skin-shell-to: #e2ebf7;
   --skin-map-a: rgba(191, 219, 254, 0.6);
@@ -308,7 +308,7 @@
   --wf-dock-from: #152138;
   --wf-dock-to: #0c1424;
   --wf-dock-border: #2b4066;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M28 6L46 16.5V39.5L28 50L10 39.5V16.5Z' stroke='%2393c5fd' stroke-opacity='0.045' stroke-width='0.9' fill='none'/%3E%3Cpath d='M19 19L37 37M37 19L19 37' stroke='%23cbd5e1' stroke-opacity='0.055' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='42' height='36' viewBox='0 0 42 36'%3E%3Cpath d='M10.5 0L21 6V18L10.5 24L0 18V6Z M31.5 18L42 24V36L31.5 42L21 36V24Z M31.5 -18L42 -12V0L31.5 6L21 0V-12Z' stroke='%2393c5fd' stroke-opacity='0.052' stroke-width='0.75' fill='none'/%3E%3Cpath d='M6.5 8L14.5 16M14.5 8L6.5 16M27.5 26L35.5 34M35.5 26L27.5 34' stroke='%23cbd5e1' stroke-opacity='0.06' stroke-width='0.9' stroke-linecap='round'/%3E%3C/svg%3E");
   --skin-shell-from: #111a2d;
   --skin-shell-to: #0a101d;
   --skin-map-a: rgba(96, 165, 250, 0.14);
@@ -320,7 +320,7 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   5. 朔月星穹 (champion_hall) — Lunar Royal Violet × Moon Gold + Crescent & Star Orbit
+   5. 朔月星穹 (champion_hall) — Lunar Royal Violet × Celestial Astrolabe Rose
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-skin="champion_hall"] {
   --skin-accent: #7344cc;
@@ -353,8 +353,8 @@
   --skin-trim: linear-gradient(90deg, transparent, rgba(196, 160, 89, 0.52), transparent);
   --skin-halo-a: rgba(115, 68, 204, 0.05);
   --skin-halo-b: rgba(196, 160, 89, 0.055);
-  --skin-pattern-size: 64px 64px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M25 14A11 11 0 1 0 36 33A8.8 8.8 0 1 1 25 14Z' stroke='%236c3ec7' stroke-opacity='0.055' stroke-width='1.1' fill='none'/%3E%3Cpath d='M48 40L49.8 45.2L55 47L49.8 48.8L48 54L46.2 48.8L41 47L46.2 45.2Z' stroke='%23b5904a' stroke-opacity='0.07' stroke-width='0.9' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern-size: 48px 48px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Ccircle cx='0' cy='0' r='24' stroke='%236c3ec7' stroke-opacity='0.044' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='48' cy='0' r='24' stroke='%236c3ec7' stroke-opacity='0.044' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='0' cy='48' r='24' stroke='%236c3ec7' stroke-opacity='0.044' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='48' cy='48' r='24' stroke='%236c3ec7' stroke-opacity='0.044' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='24' cy='24' r='12' stroke='%236c3ec7' stroke-opacity='0.036' stroke-width='0.7' fill='none'/%3E%3Cpath d='M24 18.5L25.2 22.8L29.5 24L25.2 25.2L24 29.5L22.8 25.2L18.5 24L22.8 22.8Z' stroke='%23b5904a' stroke-opacity='0.075' stroke-width='0.75' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #f6f2fc;
   --skin-shell-to: #ebe4f6;
   --skin-map-a: rgba(253, 230, 138, 0.58);
@@ -381,7 +381,7 @@
   --wf-dock-border: #5a4834;
   --skin-panel-lip: rgba(8, 4, 18, 0.65);
   --skin-card-lip: rgba(8, 4, 18, 0.52);
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M25 14A11 11 0 1 0 36 33A8.8 8.8 0 1 1 25 14Z' stroke='%23d8b4fe' stroke-opacity='0.06' stroke-width='1.1' fill='none'/%3E%3Cpath d='M48 40L49.8 45.2L55 47L49.8 48.8L48 54L46.2 48.8L41 47L46.2 45.2Z' stroke='%23f5d076' stroke-opacity='0.075' stroke-width='0.9' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Ccircle cx='0' cy='0' r='24' stroke='%23d8b4fe' stroke-opacity='0.048' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='48' cy='0' r='24' stroke='%23d8b4fe' stroke-opacity='0.048' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='0' cy='48' r='24' stroke='%23d8b4fe' stroke-opacity='0.048' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='48' cy='48' r='24' stroke='%23d8b4fe' stroke-opacity='0.048' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='24' cy='24' r='12' stroke='%23d8b4fe' stroke-opacity='0.04' stroke-width='0.7' fill='none'/%3E%3Cpath d='M24 18.5L25.2 22.8L29.5 24L25.2 25.2L24 29.5L22.8 25.2L18.5 24L22.8 22.8Z' stroke='%23f5d076' stroke-opacity='0.08' stroke-width='0.75' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #18112b;
   --skin-shell-to: #0e091c;
   --skin-map-a: rgba(250, 204, 21, 0.14);
@@ -393,7 +393,7 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   6. 苍穹翡翠 (rayquaza_jade) — Sky Emerald × Gold Rings (Dark: Obsidian Shiny Tribute)
+   6. 苍穹翡翠 (rayquaza_jade) — Sky Emerald × Dragon-Scale & Orbital Guilloché
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-skin="rayquaza_jade"] {
   --skin-accent: #138a63;
@@ -426,8 +426,8 @@
   --skin-trim: linear-gradient(90deg, transparent, rgba(196, 160, 66, 0.46), transparent);
   --skin-halo-a: rgba(19, 138, 99, 0.045);
   --skin-halo-b: rgba(196, 160, 66, 0.05);
-  --skin-pattern-size: 72px 48px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='48' viewBox='0 0 72 48'%3E%3Cpath d='M0 24H14M32 24H42M60 24H72' stroke='%23c4a042' stroke-opacity='0.065' stroke-width='1.2'/%3E%3Ccircle cx='23' cy='24' r='7.5' stroke='%230d7050' stroke-opacity='0.055' stroke-width='1.1' fill='none'/%3E%3Ccircle cx='23' cy='24' r='3.5' stroke='%23c4a042' stroke-opacity='0.065' stroke-width='1' fill='none'/%3E%3Crect x='43' y='19' width='16' height='10' rx='5' stroke='%230d7050' stroke-opacity='0.05' stroke-width='1.1' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern-size: 48px 48px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M0 24A24 24 0 0 1 48 24M-24 48A24 24 0 0 1 24 48M24 48A24 24 0 0 1 72 48' stroke='%230d7050' stroke-opacity='0.048' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='24' cy='15' r='4.8' stroke='%23c4a042' stroke-opacity='0.068' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='24' cy='15' r='2.1' stroke='%230d7050' stroke-opacity='0.055' stroke-width='0.7' fill='none'/%3E%3Ccircle cx='0' cy='39' r='4.8' stroke='%23c4a042' stroke-opacity='0.068' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='48' cy='39' r='4.8' stroke='%23c4a042' stroke-opacity='0.068' stroke-width='0.75' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #eef9f3;
   --skin-shell-to: #e0f1e8;
   --skin-map-0: #e3f5ec;
@@ -451,7 +451,7 @@
   --wf-dock-border: #3d3e2a;
   --skin-panel-lip: rgba(0, 0, 0, 0.68);
   --skin-card-lip: rgba(0, 0, 0, 0.52);
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='48' viewBox='0 0 72 48'%3E%3Cpath d='M0 24H14M32 24H42M60 24H72' stroke='%23eab308' stroke-opacity='0.07' stroke-width='1.2'/%3E%3Ccircle cx='23' cy='24' r='7.5' stroke='%2334d399' stroke-opacity='0.055' stroke-width='1.1' fill='none'/%3E%3Ccircle cx='23' cy='24' r='3.5' stroke='%23eab308' stroke-opacity='0.07' stroke-width='1' fill='none'/%3E%3Crect x='43' y='19' width='16' height='10' rx='5' stroke='%2334d399' stroke-opacity='0.05' stroke-width='1.1' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M0 24A24 24 0 0 1 48 24M-24 48A24 24 0 0 1 24 48M24 48A24 24 0 0 1 72 48' stroke='%2334d399' stroke-opacity='0.052' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='24' cy='15' r='4.8' stroke='%23eab308' stroke-opacity='0.072' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='24' cy='15' r='2.1' stroke='%2334d399' stroke-opacity='0.058' stroke-width='0.7' fill='none'/%3E%3Ccircle cx='0' cy='39' r='4.8' stroke='%23eab308' stroke-opacity='0.072' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='48' cy='39' r='4.8' stroke='%23eab308' stroke-opacity='0.072' stroke-width='0.75' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #111514;
   --skin-shell-to: #090c0b;
   --skin-map-0: #111b17;
@@ -460,7 +460,7 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   7. 始源海渊 (kyogre_abyss) — Abyss Ocean Blue × Coral + Primal α Rune Wave
+   7. 始源海渊 (kyogre_abyss) — Abyss Ocean Blue × Layered Seigaiha Wave Lattice
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-skin="kyogre_abyss"] {
   --skin-accent: #147eb8;
@@ -493,8 +493,8 @@
   --skin-trim: linear-gradient(90deg, transparent, rgba(20, 126, 184, 0.42), transparent);
   --skin-halo-a: rgba(20, 126, 184, 0.05);
   --skin-halo-b: rgba(217, 70, 98, 0.032);
-  --skin-pattern-size: 64px 56px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='56' viewBox='0 0 64 56'%3E%3Cpath d='M36 16C26 16 18 21 18 28C18 35 26 40 36 40C42 40 46 33 50 22M50 34C46 23 42 16 36 16' stroke='%230e6596' stroke-opacity='0.055' stroke-width='1.2' stroke-linecap='round' fill='none'/%3E%3Cpath d='M0 48Q16 42 32 48T64 48' stroke='%23d94662' stroke-opacity='0.042' stroke-width='0.95' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern-size: 48px 24px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='24' viewBox='0 0 48 24'%3E%3Cpath d='M0 24A24 24 0 0 1 48 24M7 24A17 17 0 0 1 41 24M14 24A10 10 0 0 1 34 24M-24 12A24 24 0 0 1 24 12M-17 12A17 17 0 0 1 17 12M-10 12A10 10 0 0 1 10 12M24 12A24 24 0 0 1 72 12M31 12A17 17 0 0 1 65 12M38 12A10 10 0 0 1 58 12' stroke='%230e6596' stroke-opacity='0.048' stroke-width='0.75' fill='none'/%3E%3Cpath d='M24 19L26 21L24 23L22 21Z' fill='%23d94662' fill-opacity='0.075'/%3E%3C/svg%3E");
   --skin-shell-from: #eef7fd;
   --skin-shell-to: #e0eff9;
   --skin-map-0: #e2f3fc;
@@ -516,7 +516,7 @@
   --wf-dock-from: #11243a;
   --wf-dock-to: #091422;
   --wf-dock-border: #24486c;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='56' viewBox='0 0 64 56'%3E%3Cpath d='M36 16C26 16 18 21 18 28C18 35 26 40 36 40C42 40 46 33 50 22M50 34C46 23 42 16 36 16' stroke='%237dd3fc' stroke-opacity='0.06' stroke-width='1.2' stroke-linecap='round' fill='none'/%3E%3Cpath d='M0 48Q16 42 32 48T64 48' stroke='%23fda4af' stroke-opacity='0.045' stroke-width='0.95' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='24' viewBox='0 0 48 24'%3E%3Cpath d='M0 24A24 24 0 0 1 48 24M7 24A17 17 0 0 1 41 24M14 24A10 10 0 0 1 34 24M-24 12A24 24 0 0 1 24 12M-17 12A17 17 0 0 1 17 12M-10 12A10 10 0 0 1 10 12M24 12A24 24 0 0 1 72 12M31 12A17 17 0 0 1 65 12M38 12A10 10 0 0 1 58 12' stroke='%237dd3fc' stroke-opacity='0.052' stroke-width='0.75' fill='none'/%3E%3Cpath d='M24 19L26 21L24 23L22 21Z' fill='%23fda4af' fill-opacity='0.075'/%3E%3C/svg%3E");
   --skin-shell-from: #0c1b2c;
   --skin-shell-to: #07111d;
   --skin-map-0: #0c1f33;
@@ -525,7 +525,7 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   8. 太晶星壳 (rainbow_prism) — Terastal Cyan × Prism Rose + Hex Shell Facet
+   8. 太晶星壳 (rainbow_prism) — Terastal Cyan × Asanoha Faceted Crystal Shell
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-skin="rainbow_prism"] {
   --skin-accent: #0ea5e9;
@@ -558,8 +558,8 @@
   --skin-trim: linear-gradient(90deg, transparent, rgba(14, 165, 233, 0.42), rgba(219, 39, 119, 0.34), transparent);
   --skin-halo-a: rgba(14, 165, 233, 0.05);
   --skin-halo-b: rgba(219, 39, 119, 0.038);
-  --skin-pattern-size: 60px 52px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='52' viewBox='0 0 60 52'%3E%3Cpath d='M15 0L30 8.6V26L15 34.6L0 26V8.6Z M45 17.3L60 26V43.3L45 52L30 43.3V26Z' stroke='%230284c7' stroke-opacity='0.048' stroke-width='0.95' fill='none'/%3E%3Cpath d='M15 8.6L21 17.3L15 26L9 17.3Z' stroke='%23db2777' stroke-opacity='0.05' stroke-width='0.85' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern-size: 48px 42px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='42' viewBox='0 0 48 42'%3E%3Cpath d='M12 0L24 7V21L12 28L0 21V7Z M36 21L48 28V42L36 49L24 42V28Z M36 -21L48 -14V0L36 7L24 0V-14Z' stroke='%230284c7' stroke-opacity='0.052' stroke-width='0.75' fill='none'/%3E%3Cpath d='M12 0V28M0 7L24 21M24 7L0 21M36 21V42M24 28L48 42M48 28L24 42' stroke='%23db2777' stroke-opacity='0.034' stroke-width='0.6'/%3E%3C/svg%3E");
   --skin-shell-from: #f2f6fe;
   --skin-shell-to: #e8eefb;
   --skin-map-0: #ecf2fc;
@@ -581,7 +581,7 @@
   --wf-dock-from: #172038;
   --wf-dock-to: #0d1324;
   --wf-dock-border: #364773;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='52' viewBox='0 0 60 52'%3E%3Cpath d='M15 0L30 8.6V26L15 34.6L0 26V8.6Z M45 17.3L60 26V43.3L45 52L30 43.3V26Z' stroke='%237dd3fc' stroke-opacity='0.052' stroke-width='0.95' fill='none'/%3E%3Cpath d='M15 8.6L21 17.3L15 26L9 17.3Z' stroke='%23f472b6' stroke-opacity='0.055' stroke-width='0.85' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='42' viewBox='0 0 48 42'%3E%3Cpath d='M12 0L24 7V21L12 28L0 21V7Z M36 21L48 28V42L36 49L24 42V28Z M36 -21L48 -14V0L36 7L24 0V-14Z' stroke='%237dd3fc' stroke-opacity='0.055' stroke-width='0.75' fill='none'/%3E%3Cpath d='M12 0V28M0 7L24 21M24 7L0 21M36 21V42M24 28L48 42M48 28L24 42' stroke='%23f472b6' stroke-opacity='0.04' stroke-width='0.6'/%3E%3C/svg%3E");
   --skin-shell-from: #12182c;
   --skin-shell-to: #0a0e1c;
   --skin-map-0: #141b33;
@@ -590,7 +590,7 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   9. 神奥黑金 (cynthia_gold) — Sinnoh Obsidian × Burnished Gold + Teardrop Ornament
+   9. 神奥黑金 (cynthia_gold) — Sinnoh Obsidian × Ogee Cathedral Filigree
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-skin="cynthia_gold"] {
   --skin-accent: #b88318;
@@ -624,8 +624,8 @@
   --skin-trim: linear-gradient(90deg, transparent, rgba(184, 131, 24, 0.45), transparent);
   --skin-halo-a: rgba(184, 131, 24, 0.05);
   --skin-halo-b: rgba(71, 85, 105, 0.035);
-  --skin-pattern-size: 56px 56px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M28 11C33.5 19 34.5 26 28 31.5C21.5 26 22.5 19 28 11Z' stroke='%2396680f' stroke-opacity='0.06' stroke-width='1.1' fill='none'/%3E%3Ccircle cx='28' cy='24.5' r='2.3' stroke='%2396680f' stroke-opacity='0.055' stroke-width='0.9' fill='none'/%3E%3Cpath d='M6 46L10 42L14 46L10 50Z M42 46L46 42L50 46L46 50Z' stroke='%23475569' stroke-opacity='0.048' stroke-width='0.9' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern-size: 44px 44px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'%3E%3Cpath d='M0 22C11 22 11 0 22 0C33 0 33 22 44 22C33 22 33 44 22 44C11 44 11 22 0 22Z' stroke='%2396680f' stroke-opacity='0.052' stroke-width='0.75' fill='none'/%3E%3Cpath d='M22 14C25.2 18.8 25.8 22.8 22 26.2C18.2 22.8 18.8 18.8 22 14Z' stroke='%2396680f' stroke-opacity='0.068' stroke-width='0.8' fill='none'/%3E%3Ccircle cx='22' cy='21.5' r='1.3' fill='%23475569' fill-opacity='0.065'/%3E%3C/svg%3E");
   --skin-shell-from: #f7f3e8;
   --skin-shell-to: #eee6d4;
   --skin-map-0: #f4eee0;
@@ -649,7 +649,7 @@
   --wf-dock-border: #54462a;
   --skin-panel-lip: rgba(0, 0, 0, 0.68);
   --skin-card-lip: rgba(0, 0, 0, 0.52);
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M28 11C33.5 19 34.5 26 28 31.5C21.5 26 22.5 19 28 11Z' stroke='%23f2cf74' stroke-opacity='0.065' stroke-width='1.1' fill='none'/%3E%3Ccircle cx='28' cy='24.5' r='2.3' stroke='%23f2cf74' stroke-opacity='0.06' stroke-width='0.9' fill='none'/%3E%3Cpath d='M6 46L10 42L14 46L10 50Z M42 46L46 42L50 46L46 50Z' stroke='%23cbd5e1' stroke-opacity='0.048' stroke-width='0.9' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'%3E%3Cpath d='M0 22C11 22 11 0 22 0C33 0 33 22 44 22C33 22 33 44 22 44C11 44 11 22 0 22Z' stroke='%23f2cf74' stroke-opacity='0.056' stroke-width='0.75' fill='none'/%3E%3Cpath d='M22 14C25.2 18.8 25.8 22.8 22 26.2C18.2 22.8 18.8 18.8 22 14Z' stroke='%23f2cf74' stroke-opacity='0.072' stroke-width='0.8' fill='none'/%3E%3Ccircle cx='22' cy='21.5' r='1.3' fill='%23cbd5e1' fill-opacity='0.06'/%3E%3C/svg%3E");
   --skin-shell-from: #151310;
   --skin-shell-to: #0b0a08;
   --skin-map-0: #181510;
@@ -658,7 +658,7 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   10. 白银雪峰 (red_silver) — Mt. Silver Snow × Cap Crimson + Cap Arch Motif
+   10. 白银雪峰 (red_silver) — Mt. Silver Snow × Alpine Chevron & Medallion Weave
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-skin="red_silver"] {
   --skin-accent: #dc2626;
@@ -691,8 +691,8 @@
   --skin-trim: linear-gradient(90deg, transparent, rgba(220, 38, 38, 0.38), transparent);
   --skin-halo-a: rgba(220, 38, 38, 0.04);
   --skin-halo-b: rgba(30, 64, 175, 0.032);
-  --skin-pattern-size: 64px 56px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='56' viewBox='0 0 64 56'%3E%3Cpath d='M16 32A16 16 0 0 1 48 32Z' stroke='%23b91c1c' stroke-opacity='0.055' stroke-width='1.15' fill='none'/%3E%3Ccircle cx='32' cy='32' r='3.6' stroke='%231e40af' stroke-opacity='0.06' stroke-width='1.1' fill='none'/%3E%3Cpath d='M12 32H28.4M35.6 32H52' stroke='%23b91c1c' stroke-opacity='0.05' stroke-width='1.1' stroke-linecap='round'/%3E%3C/svg%3E");
+  --skin-pattern-size: 40px 40px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M0 10L20 0L40 10M0 16L20 6L40 16M0 30L20 20L40 30M0 36L20 26L40 36' stroke='%23b91c1c' stroke-opacity='0.045' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='20' cy='20' r='2.6' stroke='%231e40af' stroke-opacity='0.065' stroke-width='0.75' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #f9f6f7;
   --skin-shell-to: #efe8eb;
   --skin-map-0: #f5eff1;
@@ -716,7 +716,7 @@
   --wf-dock-border: #4a333b;
   --skin-panel-lip: rgba(0, 0, 0, 0.64);
   --skin-card-lip: rgba(0, 0, 0, 0.5);
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='56' viewBox='0 0 64 56'%3E%3Cpath d='M16 32A16 16 0 0 1 48 32Z' stroke='%23fca5a5' stroke-opacity='0.058' stroke-width='1.15' fill='none'/%3E%3Ccircle cx='32' cy='32' r='3.6' stroke='%2393c5fd' stroke-opacity='0.06' stroke-width='1.1' fill='none'/%3E%3Cpath d='M12 32H28.4M35.6 32H52' stroke='%23fca5a5' stroke-opacity='0.05' stroke-width='1.1' stroke-linecap='round'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M0 10L20 0L40 10M0 16L20 6L40 16M0 30L20 20L40 30M0 36L20 26L40 36' stroke='%23fca5a5' stroke-opacity='0.05' stroke-width='0.75' fill='none'/%3E%3Ccircle cx='20' cy='20' r='2.6' stroke='%2393c5fd' stroke-opacity='0.068' stroke-width='0.75' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #1b1316;
   --skin-shell-to: #100b0d;
   --skin-map-0: #1e1519;
@@ -725,7 +725,7 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   11. 黑白魔方 (n_cube) — Truth & Ideals Monochrome × Teal + Isometric Cube Grid
+   11. 黑白魔方 (n_cube) — Truth & Ideals × Tumbling-Block Isometric Mosaic
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-skin="n_cube"] {
   --skin-accent: #0d9488;
@@ -760,8 +760,8 @@
   --skin-trim: linear-gradient(90deg, transparent, rgba(13, 148, 136, 0.38), transparent);
   --skin-halo-a: rgba(13, 148, 136, 0.042);
   --skin-halo-b: rgba(71, 85, 105, 0.036);
-  --skin-pattern-size: 56px 64px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='64' viewBox='0 0 56 64'%3E%3Cpath d='M28 8L48 19.5V42.5L28 54L8 42.5V19.5Z M28 31V54 M28 31L48 19.5 M28 31L8 19.5' stroke='%23334155' stroke-opacity='0.052' stroke-width='0.95' fill='none'/%3E%3Cpath d='M18 13.8L38 25.2M38 13.8L18 25.2' stroke='%230d9488' stroke-opacity='0.048' stroke-width='0.8' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern-size: 36px 42px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='42' viewBox='0 0 36 42'%3E%3Cpolygon points='18,21 36,10.5 36,31.5 18,42' fill='%23334155' fill-opacity='0.026'/%3E%3Cpolygon points='18,0 36,10.5 18,21 0,10.5' fill='%230d9488' fill-opacity='0.022'/%3E%3Cpath d='M18 0L36 10.5V31.5L18 42L0 31.5V10.5ZM18 21V42M18 21L36 10.5M18 21L0 10.5M0 0L18 10.5M36 0L18 10.5' stroke='%23334155' stroke-opacity='0.05' stroke-width='0.7' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #f5f7f7;
   --skin-shell-to: #e9eeee;
   --skin-map-0: #eef2f2;
@@ -785,7 +785,7 @@
   --wf-dock-border: #323d40;
   --skin-panel-lip: rgba(0, 0, 0, 0.68);
   --skin-card-lip: rgba(0, 0, 0, 0.52);
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='64' viewBox='0 0 56 64'%3E%3Cpath d='M28 8L48 19.5V42.5L28 54L8 42.5V19.5Z M28 31V54 M28 31L48 19.5 M28 31L8 19.5' stroke='%23cbd5e1' stroke-opacity='0.055' stroke-width='0.95' fill='none'/%3E%3Cpath d='M18 13.8L38 25.2M38 13.8L18 25.2' stroke='%235eead4' stroke-opacity='0.052' stroke-width='0.8' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='42' viewBox='0 0 36 42'%3E%3Cpolygon points='18,21 36,10.5 36,31.5 18,42' fill='%23ffffff' fill-opacity='0.025'/%3E%3Cpolygon points='18,0 36,10.5 18,21 0,10.5' fill='%235eead4' fill-opacity='0.024'/%3E%3Cpath d='M18 0L36 10.5V31.5L18 42L0 31.5V10.5ZM18 21V42M18 21L36 10.5M18 21L0 10.5M0 0L18 10.5M36 0L18 10.5' stroke='%23cbd5e1' stroke-opacity='0.052' stroke-width='0.7' fill='none'/%3E%3C/svg%3E");
   --skin-shell-from: #121617;
   --skin-shell-to: #090b0c;
   --skin-map-0: #14191a;
@@ -794,7 +794,7 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   12. 尖钉暗莓 (marnie_punk) — Spikemuth Berry Rose × Punk Plum + Stud & Bolt
+   12. 尖钉暗莓 (marnie_punk) — Spikemuth Berry Rose × Punk Argyle & Micro-Stud Weave
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-skin="marnie_punk"] {
   --skin-accent: #be185d;
@@ -827,8 +827,8 @@
   --skin-trim: linear-gradient(90deg, transparent, rgba(190, 24, 93, 0.38), transparent);
   --skin-halo-a: rgba(190, 24, 93, 0.048);
   --skin-halo-b: rgba(91, 33, 182, 0.036);
-  --skin-pattern-size: 56px 56px;
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M16 10L22 16L16 22L10 16Z M40 34L46 40L40 46L34 40Z' stroke='%23831843' stroke-opacity='0.055' stroke-width='1' fill='none'/%3E%3Cpath d='M42 10L36 19H42L37 28' stroke='%235b21b6' stroke-opacity='0.058' stroke-width='1.15' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern-size: 36px 36px;
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M0 18L18 0L36 18L18 36Z' stroke='%23831843' stroke-opacity='0.05' stroke-width='0.75' fill='none'/%3E%3Cpath d='M0 0L36 36M36 0L0 36' stroke='%235b21b6' stroke-opacity='0.032' stroke-width='0.65' stroke-dasharray='2.5 2.5'/%3E%3Cpath d='M18 15L21 18L18 21L15 18Z' fill='%23831843' fill-opacity='0.068'/%3E%3C/svg%3E");
   --skin-shell-from: #f8f1f6;
   --skin-shell-to: #eee3eb;
   --skin-map-0: #f3eaf1;
@@ -852,7 +852,7 @@
   --wf-dock-border: #493252;
   --skin-panel-lip: rgba(8, 3, 12, 0.66);
   --skin-card-lip: rgba(8, 3, 12, 0.52);
-  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M16 10L22 16L16 22L10 16Z M40 34L46 40L40 46L34 40Z' stroke='%23f9a8d4' stroke-opacity='0.06' stroke-width='1' fill='none'/%3E%3Cpath d='M42 10L36 19H42L37 28' stroke='%23c4b5fd' stroke-opacity='0.06' stroke-width='1.15' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E");
+  --skin-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M0 18L18 0L36 18L18 36Z' stroke='%23f9a8d4' stroke-opacity='0.055' stroke-width='0.75' fill='none'/%3E%3Cpath d='M0 0L36 36M36 0L0 36' stroke='%23c4b5fd' stroke-opacity='0.036' stroke-width='0.65' stroke-dasharray='2.5 2.5'/%3E%3Cpath d='M18 15L21 18L18 21L15 18Z' fill='%23f9a8d4' fill-opacity='0.072'/%3E%3C/svg%3E");
   --skin-shell-from: #19121d;
   --skin-shell-to: #0f0a12;
   --skin-map-0: #1b1320;

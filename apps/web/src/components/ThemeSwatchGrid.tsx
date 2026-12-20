@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import {
   getUnlockedThemeIds,
   resolveActiveThemeId,
@@ -7,8 +6,6 @@ import {
 } from '@rogue/core';
 import type { PlayerProfile, TownStyleId, UiThemeDefinition, UiThemeGroup, UiThemeId } from '@rogue/shared';
 import { Check, Lock } from 'lucide-react';
-import { PokemonSprite } from './PokemonSprite';
-import { TrainerAvatar } from './TrainerAvatar';
 
 interface ThemeSwatchGridProps {
   profile: PlayerProfile | null | undefined;
@@ -23,106 +20,79 @@ const GROUPS: Array<{ id: UiThemeGroup; label: string }> = [
   { id: 'character', label: '角色主题' },
 ];
 
-function SwatchPatternGlyph({
-  kind,
-  primary,
-  secondary,
-}: {
-  kind: UiThemeDefinition['preview']['patternKind'];
-  primary: string;
-  secondary: string;
-}) {
-  return (
-    <svg
-      viewBox="0 0 48 36"
-      fill="none"
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-y-0 left-3 h-full w-11 opacity-25"
-    >
-      {kind === 'rayquaza' && (
-        <>
-          <path d="M2 18H11M25 18H31M43 18H48" stroke={secondary} strokeWidth="1.5" />
-          <circle cx="18" cy="18" r="6" stroke={primary} strokeWidth="1.4" />
-          <circle cx="18" cy="18" r="2.6" stroke={secondary} strokeWidth="1.2" />
-          <rect x="31" y="14" width="12" height="8" rx="4" stroke={primary} strokeWidth="1.3" />
-        </>
-      )}
-      {kind === 'alpha' && (
-        <>
-          <path d="M25 9C16 9 10 13 10 18C10 23 16 27 25 27C30 27 33 22 36 14M36 22C33 14 30 9 25 9" stroke={primary} strokeWidth="1.5" strokeLinecap="round" />
-          <path d="M2 31Q14 27 26 31T48 31" stroke={secondary} strokeWidth="1.2" />
-        </>
-      )}
-      {kind === 'omega' && (
-        <>
-          <path d="M9 26H15V22A8 8 0 1 1 29 22V26H35" stroke={primary} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M4 9L11 13L8 20" stroke={secondary} strokeWidth="1.2" strokeLinecap="round" />
-        </>
-      )}
-      {kind === 'gracidea' && (
-        <g transform="translate(20 18)" stroke={primary} strokeWidth="1.2">
-          <ellipse rx="2.2" ry="5.4" transform="translate(0 -5.6)" />
-          <ellipse rx="2.2" ry="5.4" transform="rotate(60) translate(0 -5.6)" />
-          <ellipse rx="2.2" ry="5.4" transform="rotate(120) translate(0 -5.6)" />
-          <ellipse rx="2.2" ry="5.4" transform="rotate(180) translate(0 -5.6)" />
-          <ellipse rx="2.2" ry="5.4" transform="rotate(240) translate(0 -5.6)" />
-          <ellipse rx="2.2" ry="5.4" transform="rotate(300) translate(0 -5.6)" />
-          <circle r="1.8" stroke={secondary} />
-        </g>
-      )}
-      {kind === 'lunala' && (
-        <>
-          <path d="M18 8A9 9 0 1 0 28 24A7.2 7.2 0 1 1 18 8Z" stroke={primary} strokeWidth="1.4" />
-          <path d="M36 12L37.5 16L41.5 17.5L37.5 19L36 23L34.5 19L30.5 17.5L34.5 16Z" stroke={secondary} strokeWidth="1.1" />
-        </>
-      )}
-      {kind === 'tera' && (
-        <>
-          <path d="M22 5L34 11.5V24.5L22 31L10 24.5V11.5Z" stroke={primary} strokeWidth="1.3" />
-          <path d="M22 11L27 18L22 25L17 18Z" stroke={secondary} strokeWidth="1.2" />
-        </>
-      )}
-      {kind === 'pokenav' && (
-        <>
-          <path d="M2 18H46M22 2V34" stroke={primary} strokeWidth="1" />
-          <circle cx="22" cy="18" r="5" stroke={primary} strokeWidth="1.3" />
-          <circle cx="22" cy="18" r="1.5" fill={secondary} />
-        </>
-      )}
-      {kind === 'metagross' && (
-        <>
-          <path d="M22 5L35 12V24L22 31L9 24V12Z" stroke={primary} strokeWidth="1.2" />
-          <path d="M14 11L30 25M30 11L14 25" stroke={secondary} strokeWidth="1.8" strokeLinecap="round" />
-        </>
-      )}
-      {kind === 'cynthia' && (
-        <>
-          <path d="M22 7C27 14 28 20 22 25.5C16 20 17 14 22 7Z" stroke={primary} strokeWidth="1.4" />
-          <circle cx="22" cy="19.5" r="2.2" stroke={primary} strokeWidth="1.1" />
-          <path d="M8 25L11 22L14 25L11 28Z" stroke={secondary} strokeWidth="1.1" />
-        </>
-      )}
-      {kind === 'redcap' && (
-        <>
-          <path d="M9 22A13 13 0 0 1 35 22Z" stroke={primary} strokeWidth="1.5" />
-          <circle cx="22" cy="22" r="3.2" stroke={secondary} strokeWidth="1.3" />
-          <path d="M6 22H18.8M25.2 22H38" stroke={primary} strokeWidth="1.3" strokeLinecap="round" />
-        </>
-      )}
-      {kind === 'ncube' && (
-        <>
-          <path d="M22 5L35 12.5V26.5L22 33.5L9 26.5V12.5Z M22 19.5V33.5 M22 19.5L35 12.5 M22 19.5L9 12.5" stroke={secondary} strokeWidth="1.2" />
-          <path d="M15.5 8.8L28.5 16.2M28.5 8.8L15.5 16.2" stroke={primary} strokeWidth="1" />
-        </>
-      )}
-      {kind === 'marnie' && (
-        <>
-          <path d="M14 11L19 16L14 21L9 16Z" stroke={primary} strokeWidth="1.3" />
-          <path d="M32 7L26 17H32L27 28" stroke={secondary} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-        </>
-      )}
-    </svg>
-  );
+/**
+ * Generates a fine-gauge tiled SVG background matching each theme's real interlocking pattern,
+ * scaled cleanly for compact stationery swatch cards (zero character/Pokémon sprite clutter).
+ */
+function buildSwatchPatternStyle(
+  kind: UiThemeDefinition['preview']['patternKind'],
+  primary: string,
+  secondary: string,
+  isDark: boolean
+): { backgroundImage: string; backgroundSize: string } {
+  const p = encodeURIComponent(primary);
+  const s = encodeURIComponent(secondary);
+  const opA = isDark ? '0.26' : '0.22';
+  const opB = isDark ? '0.32' : '0.26';
+
+  let svg = '';
+  let size = '28px 28px';
+
+  switch (kind) {
+    case 'rayquaza':
+      size = '32px 32px';
+      svg = `<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'><path d='M0 24A24 24 0 0 1 48 24M-24 48A24 24 0 0 1 24 48M24 48A24 24 0 0 1 72 48' stroke='${p}' stroke-opacity='${opA}' stroke-width='1.1' fill='none'/><circle cx='24' cy='15' r='4.8' stroke='${s}' stroke-opacity='${opB}' stroke-width='1.1' fill='none'/><circle cx='24' cy='15' r='2' stroke='${p}' stroke-opacity='${opA}' stroke-width='1' fill='none'/></svg>`;
+      break;
+    case 'alpha':
+      size = '32px 16px';
+      svg = `<svg xmlns='http://www.w3.org/2000/svg' width='48' height='24' viewBox='0 0 48 24'><path d='M0 24A24 24 0 0 1 48 24M7 24A17 17 0 0 1 41 24M14 24A10 10 0 0 1 34 24M-24 12A24 24 0 0 1 24 12M-17 12A17 17 0 0 1 17 12M24 12A24 24 0 0 1 72 12M31 12A17 17 0 0 1 65 12' stroke='${p}' stroke-opacity='${opA}' stroke-width='1.05' fill='none'/><path d='M24 19L26.2 21L24 23L21.8 21Z' fill='${s}' fill-opacity='${opB}'/></svg>`;
+      break;
+    case 'omega':
+      size = '32px 32px';
+      svg = `<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'><path d='M0 12H12L18 6H30L36 12H48M0 36H12L18 42H30L36 36H48M12 12V36M36 12V36' stroke='${p}' stroke-opacity='${opA}' stroke-width='1.1' fill='none'/><path d='M18.5 27.5H21.2V25.5A3.2 3.2 0 1 1 26.8 25.5V27.5H29.5' stroke='${s}' stroke-opacity='${opB}' stroke-width='1.2' stroke-linecap='round' fill='none'/></svg>`;
+      break;
+    case 'gracidea':
+      size = '30px 30px';
+      svg = `<svg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'><path d='M0 22L22 0L44 22L22 44Z' stroke='${p}' stroke-opacity='${opA}' stroke-width='1' fill='none'/><g transform='translate(22 22)' stroke='${p}' stroke-opacity='${opB}' stroke-width='1.05' fill='none'><ellipse rx='1.5' ry='4.2' transform='translate(0 -4.5)'/><ellipse rx='1.5' ry='4.2' transform='rotate(60) translate(0 -4.5)'/><ellipse rx='1.5' ry='4.2' transform='rotate(120) translate(0 -4.5)'/><ellipse rx='1.5' ry='4.2' transform='rotate(180) translate(0 -4.5)'/><ellipse rx='1.5' ry='4.2' transform='rotate(240) translate(0 -4.5)'/><ellipse rx='1.5' ry='4.2' transform='rotate(300) translate(0 -4.5)'/><circle r='1.3' stroke='${s}'/></g></svg>`;
+      break;
+    case 'lunala':
+      size = '32px 32px';
+      svg = `<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'><circle cx='0' cy='0' r='24' stroke='${p}' stroke-opacity='${opA}' stroke-width='1' fill='none'/><circle cx='48' cy='0' r='24' stroke='${p}' stroke-opacity='${opA}' stroke-width='1' fill='none'/><circle cx='0' cy='48' r='24' stroke='${p}' stroke-opacity='${opA}' stroke-width='1' fill='none'/><circle cx='48' cy='48' r='24' stroke='${p}' stroke-opacity='${opA}' stroke-width='1' fill='none'/><path d='M24 18L25.4 22.6L30 24L25.4 25.4L24 30L22.6 25.4L18 24L22.6 22.6Z' stroke='${s}' stroke-opacity='${opB}' stroke-width='1.1' fill='none'/></svg>`;
+      break;
+    case 'tera':
+      size = '32px 28px';
+      svg = `<svg xmlns='http://www.w3.org/2000/svg' width='48' height='42' viewBox='0 0 48 42'><path d='M12 0L24 7V21L12 28L0 21V7Z M36 21L48 28V42L36 49L24 42V28Z M36 -21L48 -14V0L36 7L24 0V-14Z' stroke='${p}' stroke-opacity='${opB}' stroke-width='1.1' fill='none'/><path d='M12 0V28M0 7L24 21M24 7L0 21' stroke='${s}' stroke-opacity='${opA}' stroke-width='0.85'/></svg>`;
+      break;
+    case 'pokenav':
+      size = '24px 24px';
+      svg = `<svg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'><path d='M0 18H36M18 0V36' stroke='${p}' stroke-opacity='${opA}' stroke-width='1'/><path d='M18 14L22 18L18 22L14 18Z' stroke='${s}' stroke-opacity='${opB}' stroke-width='1.1' fill='none'/></svg>`;
+      break;
+    case 'metagross':
+      size = '28px 24px';
+      svg = `<svg xmlns='http://www.w3.org/2000/svg' width='42' height='36' viewBox='0 0 42 36'><path d='M10.5 0L21 6V18L10.5 24L0 18V6Z M31.5 18L42 24V36L31.5 42L21 36V24Z' stroke='${p}' stroke-opacity='${opA}' stroke-width='1.1' fill='none'/><path d='M6.5 8L14.5 16M14.5 8L6.5 16M27.5 26L35.5 34M35.5 26L27.5 34' stroke='${s}' stroke-opacity='${opB}' stroke-width='1.2' stroke-linecap='round'/></svg>`;
+      break;
+    case 'cynthia':
+      size = '30px 30px';
+      svg = `<svg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'><path d='M0 22C11 22 11 0 22 0C33 0 33 22 44 22C33 22 33 44 22 44C11 44 11 22 0 22Z' stroke='${p}' stroke-opacity='${opA}' stroke-width='1.1' fill='none'/><path d='M22 14C25.2 18.8 25.8 22.8 22 26.2C18.2 22.8 18.8 18.8 22 14Z' stroke='${p}' stroke-opacity='${opB}' stroke-width='1.1' fill='none'/></svg>`;
+      break;
+    case 'redcap':
+      size = '28px 28px';
+      svg = `<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'><path d='M0 10L20 0L40 10M0 16L20 6L40 16M0 30L20 20L40 30M0 36L20 26L40 36' stroke='${p}' stroke-opacity='${opA}' stroke-width='1.1' fill='none'/><circle cx='20' cy='20' r='2.6' stroke='${s}' stroke-opacity='${opB}' stroke-width='1.1' fill='none'/></svg>`;
+      break;
+    case 'ncube':
+      size = '24px 28px';
+      svg = `<svg xmlns='http://www.w3.org/2000/svg' width='36' height='42' viewBox='0 0 36 42'><polygon points='18,21 36,10.5 36,31.5 18,42' fill='${s}' fill-opacity='0.12'/><polygon points='18,0 36,10.5 18,21 0,10.5' fill='${p}' fill-opacity='0.1'/><path d='M18 0L36 10.5V31.5L18 42L0 31.5V10.5ZM18 21V42M18 21L36 10.5M18 21L0 10.5' stroke='${s}' stroke-opacity='${opB}' stroke-width='1.05' fill='none'/></svg>`;
+      break;
+    case 'marnie':
+      size = '24px 24px';
+      svg = `<svg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'><path d='M0 18L18 0L36 18L18 36Z' stroke='${p}' stroke-opacity='${opA}' stroke-width='1.1' fill='none'/><path d='M0 0L36 36M36 0L0 36' stroke='${s}' stroke-opacity='0.14' stroke-width='0.9' stroke-dasharray='2.5 2.5'/><path d='M18 15L21 18L18 21L15 18Z' fill='${p}' fill-opacity='${opB}'/></svg>`;
+      break;
+  }
+
+  return {
+    backgroundImage: `url("data:image/svg+xml,${svg}")`,
+    backgroundSize: size,
+  };
 }
 
 export function ThemeSwatchGrid({
@@ -174,10 +144,12 @@ export function ThemeSwatchGrid({
                 const owned = unlockedSet.has(theme.id);
                 const active = activeThemeId === theme.id;
                 const surfaceBg = isDark ? theme.preview.surfaceDark : theme.preview.surfaceLight;
-                const dexNum =
-                  theme.iconKind === 'pokemon'
-                    ? getDexSpeciesById(theme.iconId)?.num || undefined
-                    : undefined;
+                const patternStyle = buildSwatchPatternStyle(
+                  theme.preview.patternKind,
+                  theme.preview.primary,
+                  theme.preview.secondary,
+                  isDark
+                );
 
                 return (
                   <button
@@ -194,54 +166,28 @@ export function ThemeSwatchGrid({
                         : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]'
                     } ${owned ? '' : 'opacity-72'}`}
                   >
-                    {/* Editorial Swatch Band: Surface + Etched Motif + Accent Corner + Mini Sprite */}
+                    {/* Pure Editorial Material Swatch: Interlocking Pattern + 2-Tone Diagonal Accent */}
                     <div
-                      className="relative h-10 w-full overflow-hidden border-b border-black/5 dark:border-white/5"
-                      style={{ backgroundColor: surfaceBg }}
+                      className="relative h-9 w-full overflow-hidden border-b border-black/5 dark:border-white/5"
+                      style={{
+                        backgroundColor: surfaceBg,
+                        ...patternStyle,
+                      }}
                     >
-                      <SwatchPatternGlyph
-                        kind={theme.preview.patternKind}
-                        primary={theme.preview.primary}
-                        secondary={theme.preview.secondary}
-                      />
-
-                      {/* Clean diagonal accent corner */}
+                      {/* Crisp 2-tone diagonal accent wedge (secondary hairline inlay + primary fill) */}
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-y-0 right-0 w-[44%]"
+                        className="pointer-events-none absolute inset-y-0 right-0 w-[38%]"
                         style={{
-                          background: `linear-gradient(128deg, transparent 20%, ${theme.preview.primary} 20.5%)`,
-                          opacity: owned ? 0.92 : 0.55,
+                          background: `linear-gradient(125deg, transparent 22%, ${theme.preview.secondary} 22.5%, ${theme.preview.secondary} 29%, ${theme.preview.primary} 29.5%)`,
+                          opacity: owned ? 0.94 : 0.55,
                         }}
                       />
 
-                      {/* Subtle pixel sprite anchor inside accent corner */}
-                      <span className="pointer-events-none absolute bottom-0 right-1 z-10 flex h-9 w-9 items-end justify-center">
-                        {theme.iconKind === 'pokemon' ? (
-                          <PokemonSprite
-                            speciesId={theme.iconId}
-                            dexNum={dexNum}
-                            variant="gen5"
-                            className={`h-8 w-8 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)] ${
-                              owned ? '' : 'grayscale opacity-75'
-                            }`}
-                          />
-                        ) : (
-                          <TrainerAvatar
-                            sprite={theme.iconId}
-                            alt={theme.nameZh}
-                            variant="trainer"
-                            className={`h-8 w-8 !border-0 !bg-transparent !shadow-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)] ${
-                              owned ? '' : 'grayscale opacity-75'
-                            }`}
-                          />
-                        )}
-                      </span>
-
-                      {/* Quiet status mark on the clean surface side */}
+                      {/* Quiet status mark on top-left */}
                       {active && (
                         <span
-                          className="absolute left-1.5 top-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full"
+                          className="absolute left-1.5 top-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full shadow-2xs"
                           style={{ backgroundColor: theme.preview.primary }}
                         >
                           <Check className="h-2.5 w-2.5 stroke-[3] text-white" />
