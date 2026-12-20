@@ -21,7 +21,7 @@ import {
   UNIQUE_RARITY_STYLE_MAP,
 } from '@rogue/core';
 import type { DynamicUniqueOffer, PlayerProfile, StatBlock, UniqueMonRarity } from '@rogue/shared';
-import { BookOpen, CheckCircle2, Clock, Egg, Gift, Lock, Radio, RefreshCw, ShoppingBag, Sparkles, Unlock } from 'lucide-react';
+import { BookOpen, CheckCircle2, Clock, Egg, Gift, Lock, Radio, RefreshCw, Sparkles, Unlock } from 'lucide-react';
 import { PokeballStatusIcon } from './BattleIcons';
 import { ItemSprite } from './ItemSprite';
 import { MonPickerStrip } from './MonPickerStrip';
@@ -154,7 +154,7 @@ export function TownMoveDojoPanel({
       if (Array.isArray(data.currentMoves)) {
         setServerCurrentMoveIds(data.currentMoves.map((m) => m.id));
       }
-      setNotice({ text: `已定制起手招式「${getMoveZh(moveId, moveId)}」（下次出发直接生效）`, tone: 'success' });
+      setNotice({ text: `已定制起手招式「${getMoveZh(moveId, moveId)}」`, tone: 'success' });
     } catch {
       setNotice({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
@@ -183,11 +183,14 @@ export function TownMoveDojoPanel({
       }
       battleAudio.playCaptureSuccess();
       const awardMsg = `球哥赠予「${data.awardedBall?.nameZh ?? '精灵球'} ×1」，已存入局外背包`;
-      setNotice({
-        text: awardMsg,
-        tone: 'success',
-      });
-      onBallGuyAwarded?.(awardMsg);
+      if (onBallGuyAwarded) {
+        onBallGuyAwarded(awardMsg);
+      } else {
+        setNotice({
+          text: awardMsg,
+          tone: 'success',
+        });
+      }
       onProfileUpdated(data.profile);
     } catch {
       setNotice({ text: '网络异常，请稍后重试', tone: 'error' });
@@ -228,7 +231,7 @@ export function TownMoveDojoPanel({
           <div className="flex items-center justify-between text-[11px]">
             <span className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
               <BookOpen className="h-3.5 w-3.5 text-[#0284c7]" />
-              招式道场 · 已购 TM 与回忆免费
+              起手配招
             </span>
             {onOpenCultivate ? (
               <button
@@ -470,12 +473,8 @@ export function TownPreRunSuppliesPanel({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2 text-[11px]">
-        <span className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
-          <ShoppingBag className="h-3.5 w-3.5 text-[color:var(--skin-accent-strong)]" />
-          局外商店 · 局后无损恢复
-        </span>
-        {onOpenCultivate && tab === 'shop' && (
+      {onOpenCultivate && tab === 'shop' && (
+        <div className="flex justify-end text-[11px]">
           <button
             type="button"
             onClick={() => onOpenCultivate('item')}
@@ -483,8 +482,8 @@ export function TownPreRunSuppliesPanel({
           >
             搭档装配 →
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       <WfSegment
         size="sm"
@@ -1018,9 +1017,11 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
               <Egg className="h-3.5 w-3.5 text-[#e0760c]" />
               图鉴寻蛋师 · 保底 3×31V
             </span>
-            <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
-              过3道馆孵化
-            </span>
+            {!pendingEgg && (
+              <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                过3道馆孵化
+              </span>
+            )}
           </div>
 
           {pendingEgg ? (
@@ -1034,7 +1035,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated }: TownDaycarePanel
                   <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
                     {pendingEgg.gymsRemaining > 0
                       ? '孵化中'
-                      : '已就绪 · 保底 3V'}
+                      : '可孵化'}
                   </div>
                 </div>
               </div>

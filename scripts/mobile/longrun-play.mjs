@@ -93,7 +93,7 @@ async function syncLevel(t) {
 }
 async function evolve(t) {
   const { page, tap } = t.s;
-  const evo = button(page, /^(手动)?进化\s*\(/);
+  const evo = button(page, /^(手动)?进化(\s*\(|\s+\d)/);
   if (!await evo.isVisible()) return;
   await tap(evo, 'evolution');
   const close = button(page, '关闭').last();

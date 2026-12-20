@@ -115,15 +115,10 @@ export function PartyEvolutionModal({
       }
       battleAudio.playCaptureSuccess();
       onRunUpdated(data.run, data.profile);
-      const updatedMon = data.run.party.find((m) => m.uid === mon.uid);
-      const nextEvos = updatedMon ? getMonPendingEvoIds(updatedMon) : [];
       const shedinjaNote = data.clonedShedinja ? ' 附赠脱壳忍者入队！' : '';
       setFeedback({
         tone: 'ok',
-        text:
-          nextEvos.length > 0
-            ? `${oldNameZh} 进化为 ${newNameZh}！${shedinjaNote}（可继续二段进化）`
-            : `${oldNameZh} 进化为 ${newNameZh}！${shedinjaNote}`,
+        text: `${oldNameZh} 进化为 ${newNameZh}！${shedinjaNote}`,
       });
     } catch {
       setFeedback({ tone: 'err', text: actionUi.evolutionPending });
@@ -151,7 +146,7 @@ export function PartyEvolutionModal({
       setFeedback({
         tone: 'ok',
         text: nextSuppressed
-          ? `已隐藏 ${getSpeciesZh(mon.speciesId, mon.name)} 的进化红点（仍可随时手动进化）`
+          ? `已隐藏 ${getSpeciesZh(mon.speciesId, mon.name)} 的进化红点`
           : `已恢复 ${getSpeciesZh(mon.speciesId, mon.name)} 的进化提醒`,
       });
     } catch {

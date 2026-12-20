@@ -239,7 +239,7 @@ export const TOWN_DISTRICTS_CATALOG: TownDistrictDefinition[] = [
   {
     id: 'challenge_frontier',
     nameZh: '挑战前沿',
-    descZh: '首通免费开辟，建造超级进化、Z 招式、极巨与太晶台座',
+    descZh: '建造超级进化、Z 招式、极巨与太晶台座',
     requiresHallOfFame: true,
     unlockConditionZh: '首次通关名人堂后免费建造',
     costSupplies: 0,

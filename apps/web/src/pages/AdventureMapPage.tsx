@@ -1760,7 +1760,7 @@ function AdventureScreen({
                 <TrendingUp className="h-4 w-4 shrink-0" />
                 <span className="text-center">
                   {laggingBossCount > 0
-                    ? `同步Lv.${run.levelCap}(${laggingBossCount})`
+                    ? `同步Lv.${run.levelCap} · ${laggingBossCount}`
                     : `已满Lv.${run.levelCap}`}
                 </span>
               </button>
@@ -2445,7 +2445,7 @@ function AdventureScreen({
                   className="wf-btn wf-btn-gold !rounded-lg gap-1 px-2.5 py-1 text-[11px]"
                 >
                   <Sparkles className="h-3 w-3" />
-                  进化 ({readyEvoCount})
+                  进化 {readyEvoCount}
                 </button>
               )}
               {pendingMoveCount > 0 && firstWithPendingMove && (
@@ -2454,7 +2454,7 @@ function AdventureScreen({
                   onClick={() => openPrep(firstWithPendingMove.uid, 'moves')}
                   className="wf-btn wf-btn-cyan !rounded-lg px-2.5 py-1 text-[11px]"
                 >
-                  学招 ({pendingMoveCount})
+                  学招 {pendingMoveCount}
                 </button>
               )}
             </div>
@@ -3243,7 +3243,11 @@ function AdventureScreen({
                 </div>
               )}
               <div className="flex flex-col gap-1 text-[11px]">
-                <div className="font-bold text-[var(--wf-ink)]">{shrineContract.grantCharmDescZh}</div>
+                <div className="font-bold text-[var(--wf-ink)]">
+                  {shrineContract.ivBonusAll || shrineContract.healsParty || shrineContract.bonusItemsZh
+                    ? (getCharmCurseMeta(shrineContract.grantCharmId)?.descZh ?? shrineContract.grantCharmDescZh)
+                    : shrineContract.grantCharmDescZh}
+                </div>
                 <div className="font-bold text-[#e11d48]">代价：{shrineContract.costCurseDescZh}</div>
               </div>
               <button
@@ -3606,7 +3610,7 @@ function AdventureScreen({
             )}
             <h2 className="mt-1.5 text-lg font-black text-[var(--wf-ink)]">
               {vlSettlement
-                ? `冠军连战终局 · ${vlSettlement.totalWins} 连胜！`
+                ? '冠军连战终局'
                 : isWin
                   ? '荣登名人堂！'
                   : '冒险结算'}
@@ -3619,7 +3623,7 @@ function AdventureScreen({
               ) : (
                 <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#f59e0b]/15 px-2.5 py-0.5 text-[10.5px] font-black text-[#d97706]">
                   <Sparkles className="h-3 w-3" />
-                  已载入全服名人堂 · {diffZhMap[run.difficulty] ?? '普通'}
+                  {diffZhMap[run.difficulty] ?? '普通'}难度 · 已入榜
                 </span>
               )
             )}
@@ -3680,7 +3684,7 @@ function AdventureScreen({
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1 text-xs font-black text-[#d97706]">
                   <Flame className="h-3.5 w-3.5" />
-                  冠军连战战果 · {diffZhMap[vlSettlement.difficulty] ?? '普通'}榜
+                  {diffZhMap[vlSettlement.difficulty] ?? '普通'}榜战果
                 </span>
                 {vlSettlement.isNewPersonalBest && vlSettlement.totalWins > 0 && (
                   <span className="wf-keep-white rounded-full bg-[#f59e0b] px-2 py-0.5 text-[10px] font-black text-white">
@@ -3803,8 +3807,7 @@ function AdventureScreen({
                   )}
                 </div>
                 <span className="font-pixel-num text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                  {rewardBreakdown.effectiveSteps} {rewardBreakdown.usedBattlesWon ? '胜' : '房'}
-                  {settlement.badges > 0 ? ` · ${settlement.badges} 徽章` : ''} · ×₽{settlement.difficultyRate}
+                  倍率 ×₽{settlement.difficultyRate}
                 </span>
               </div>
               <div className="grid grid-cols-3 divide-x divide-[var(--wf-border-card)] text-center">
@@ -3831,7 +3834,7 @@ function AdventureScreen({
                 <summary className="flex cursor-pointer list-none items-center justify-between text-[10.5px] font-black text-[var(--wf-ink-muted)]">
                   <span>奖励明细拆解</span>
                   <span className="font-pixel-num text-[10px] text-[#0f9d8e] dark:text-[color:var(--skin-accent-light)]">
-                    取 max({settlement.roomsCleared}房, {settlement.battlesWon}胜) ▾
+                    展开 ▾
                   </span>
                 </summary>
                 <div className="mt-1.5 space-y-1 text-[10.5px]">
@@ -4412,9 +4415,9 @@ function AdventureScreen({
                             <span className={`wf-keep-white rounded-full px-2 py-0.5 text-[9px] font-black text-white ${badgeCls}`}>
                               {badge}
                             </span>
-                            <span className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
-                              {starterPool.length <= 1 ? '自动补位' : '未配置'}
-                            </span>
+                            {starterPool.length > 1 && (
+                              <span className="text-[9.5px] font-bold text-[var(--wf-ink-muted)]">未配置</span>
+                            )}
                           </div>
                           <div className="flex flex-1 flex-col items-center justify-center gap-1.5 py-3">
                             <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-dashed border-[#ff9421]/45 bg-[#ff9421]/8 text-lg font-black text-[#e0760c]">
@@ -4422,7 +4425,7 @@ function AdventureScreen({
                             </div>
                             {starterPool.length <= 1 && (
                               <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                                出发时随机补齐副手
+                                出发随机补位
                               </span>
                             )}
                           </div>
@@ -4690,11 +4693,6 @@ function AdventureScreen({
                         <span className="shrink-0 rounded-md bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                           {equippedCard.passiveTagZh}
                         </span>
-                        {allowSecondPartner && !selectedPartnerMeta && contractPreflight && (
-                          <span className="shrink-0 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-black text-[#d97706] dark:text-[#fbbf24]">
-                            双打自动补位
-                          </span>
-                        )}
                       </div>
                       {contractPreflight && (
                         <div
@@ -5106,71 +5104,68 @@ function AdventureScreen({
                       />
                     </div>
 
-                    <div className="divide-y divide-[var(--wf-border-card)] rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2.5">
-                      {([
-                        {
-                          id: 'overLevel',
-                          label: '突破等级上限',
-                          locked: !labDexRulesUnlocked,
-                          on: labDexRulesUnlocked && Boolean(launchConfig.overLevel),
-                          lockHint: '博士实验室 · 高阶规则仪解锁',
-                          onToggle: () => {
-                            setRulesFocusTip(null);
-                            onLaunchConfigChange({ ...launchConfig, overLevel: !launchConfig.overLevel });
-                          },
-                        },
-                        {
-                          id: 'evGain',
-                          label: '性格与努力值',
-                          locked: !labDexRulesUnlocked,
-                          on: !labDexRulesUnlocked || Boolean(launchConfig.evGain ?? true),
-                          lockHint: '博士实验室 · 高阶规则仪解锁',
-                          onToggle: () => {
-                            setRulesFocusTip(null);
-                            onLaunchConfigChange({ ...launchConfig, evGain: !(launchConfig.evGain ?? true) });
-                          },
-                        },
-                        {
-                          id: 'bagWipe',
-                          label: '裸包开局',
-                          locked: !labDexRulesUnlocked,
-                          on: labDexRulesUnlocked && Boolean(launchConfig.bagWipe),
-                          lockHint: '博士实验室 · 高阶规则仪解锁',
-                          onToggle: () => {
-                            const next = !launchConfig.bagWipe;
-                            setRulesFocusTip(
-                              next
-                                ? '裸包开局：不带入局外背包与硬币盒，以 5 球 + 1 伤药起步'
-                                : '快照带入：带入局外背包、硬币盒与搭档携带物，局后无损恢复'
-                            );
-                            onLaunchConfigChange({ ...launchConfig, bagWipe: next });
-                          },
-                        },
-                      ]).map((rule) => (
-                        <div key={rule.id} className="flex min-h-10 items-center justify-between gap-2 py-1.5">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1 text-[11px] font-black text-[var(--wf-ink)]">
-                              {rule.locked && <Lock className="h-3 w-3 shrink-0 text-[var(--wf-ink-muted)]" />}
-                              <span className="truncate">{rule.label}</span>
-                            </div>
-                            {rule.locked && (
-                              <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                                {rule.lockHint}
-                              </div>
-                            )}
+                    {!labDexRulesUnlocked ? (
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2.5 py-2 text-[11px]">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1 font-black text-[var(--wf-ink)]">
+                            <Lock className="h-3 w-3 shrink-0 text-[var(--wf-ink-muted)]" />
+                            <span className="truncate">突破等级上限 · 性格与努力值 · 裸包开局</span>
                           </div>
-                          {rule.locked ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRulesDrawerOpen(false);
-                                onGoTown('prof_lab');
-                              }}
-                              className="wf-btn wf-btn-slate h-7 shrink-0 !rounded-lg px-2 text-[10px]"
-                            >
-                              前往 →
-                            </button>
-                          ) : (
+                          <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                            博士实验室 · 高阶规则仪解锁
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRulesDrawerOpen(false);
+                            onGoTown('prof_lab');
+                          }}
+                          className="wf-btn wf-btn-slate h-7 shrink-0 !rounded-lg px-2 text-[10px]"
+                        >
+                          前往 →
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-[var(--wf-border-card)] rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2.5">
+                        {([
+                          {
+                            id: 'overLevel',
+                            label: '突破等级上限',
+                            on: Boolean(launchConfig.overLevel),
+                            onToggle: () => {
+                              setRulesFocusTip(null);
+                              onLaunchConfigChange({ ...launchConfig, overLevel: !launchConfig.overLevel });
+                            },
+                          },
+                          {
+                            id: 'evGain',
+                            label: '性格与努力值',
+                            on: Boolean(launchConfig.evGain ?? true),
+                            onToggle: () => {
+                              setRulesFocusTip(null);
+                              onLaunchConfigChange({ ...launchConfig, evGain: !(launchConfig.evGain ?? true) });
+                            },
+                          },
+                          {
+                            id: 'bagWipe',
+                            label: '裸包开局',
+                            on: Boolean(launchConfig.bagWipe),
+                            onToggle: () => {
+                              const next = !launchConfig.bagWipe;
+                              setRulesFocusTip(
+                                next
+                                  ? '裸包开局：不带入局外背包与硬币盒，以 5 球 + 1 伤药起步'
+                                  : '快照带入：带入局外背包、硬币盒与搭档携带物，局后无损恢复'
+                              );
+                              onLaunchConfigChange({ ...launchConfig, bagWipe: next });
+                            },
+                          },
+                        ]).map((rule) => (
+                          <div key={rule.id} className="flex min-h-10 items-center justify-between gap-2 py-1.5">
+                            <span className="truncate text-[11px] font-black text-[var(--wf-ink)]">
+                              {rule.label}
+                            </span>
                             <button
                               type="button"
                               role="switch"
@@ -5187,10 +5182,10 @@ function AdventureScreen({
                                 }`}
                               />
                             </button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   {/* 4. Custom Seed & Special Challenges (Explicit unlock conditions + deep link to district upgrade tab) */}

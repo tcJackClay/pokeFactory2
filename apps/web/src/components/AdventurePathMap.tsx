@@ -1219,10 +1219,19 @@ export function AdventurePathMap({
 
             <div className="min-w-0 flex-1">
               <span className="block truncate text-xs font-black text-[var(--wf-ink)]">
-                {selectedNode.roomType === 'ROUTE' && selectedNode.routeTypeHint
-                  ? `${getTypeZh(selectedNode.routeTypeHint)}系`
-                  : ROOM_VISUAL_META[selectedNode.roomType].label}
-                {selectedNode.subType ? ` · ${formatSubTypeShort(selectedNode.subType)}` : ''}
+                {selectedNode.roomType === 'BOSS'
+                  ? formatSubTypeShort(selectedNode.subType) || ROOM_VISUAL_META.BOSS.label
+                  : (
+                    <>
+                      {selectedNode.roomType === 'ROUTE' && selectedNode.routeTypeHint
+                        ? `${getTypeZh(selectedNode.routeTypeHint)}系`
+                        : ROOM_VISUAL_META[selectedNode.roomType].label}
+                      {selectedNode.subType &&
+                      !(selectedNode.roomType === 'MINIBOSS' && selectedNode.subType === 'RIVAL')
+                        ? ` · ${formatSubTypeShort(selectedNode.subType)}`
+                        : ''}
+                    </>
+                  )}
               </span>
               {(() => {
                 const restSubDesc: Record<string, string> = {

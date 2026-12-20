@@ -204,13 +204,15 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
             : `库存 ${storedMons.length} 只`
         }
         rightSlot={
-          <button
-            type="button"
-            onClick={onGoAdventure}
-            className="wf-btn wf-btn-gold px-3 py-1.5 text-xs"
-          >
-            出发 →
-          </button>
+          starterRecord ? (
+            <button
+              type="button"
+              onClick={onGoAdventure}
+              className="wf-btn wf-btn-gold px-3 py-1.5 text-xs"
+            >
+              出发 →
+            </button>
+          ) : undefined
         }
       />
 
@@ -276,7 +278,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
         {profile && cleanupPlan.removeCount > 0 && (
           <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">
             <p className="text-xs font-bold text-[var(--wf-ink-muted)]">
-              可清理 {cleanupPlan.removeCount} 只重复
+              重复 {cleanupPlan.removeCount} 只
             </p>
             <ReleaseButton
               title="全仓清理重复" count={cleanupPlan.removeCount} disabled={busyCleanup}

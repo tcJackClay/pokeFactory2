@@ -204,7 +204,7 @@ export function HoneyTreeView({
         <TacticalStageFrame bgImage={biome.bgImage} bgAlt={biome.labelZh} biomeId={biome.id}>
           <div className="relative z-20 flex items-center justify-between gap-2 px-2.5 pt-2">
             <span className="truncate rounded-md border border-amber-300/40 bg-slate-950/75 px-2 py-0.5 text-[10.5px] font-bold text-amber-200 shadow">
-              甜蜜树{activeBaitTypes.length > 0 ? ` · ${activeBaitTypes.map((t) => getTypeZh(t)).join('/')}` : ''}
+              甜蜜树
             </span>
             <button
               type="button"

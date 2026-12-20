@@ -2192,24 +2192,34 @@ export function BattleArena({
               />
 
               <div className="relative z-10 flex w-full items-center justify-between px-5 text-left">
-                <div style={durStyle} className="animate-vs-slide-right flex flex-col items-start">
-                  <span
-                    className="rounded px-2 py-0.5 text-[10px] font-black tracking-wider text-slate-950 shadow"
-                    style={{ backgroundColor: accentHex }}
-                  >
-                    {bossTierLabel}
-                  </span>
-                  <div className="mt-1 text-lg font-black text-white drop-shadow">{config.enemyName}</div>
-                  {config.specialtyType && (
-                    <span
-                      className={`mt-1 rounded-full px-2 py-0.5 text-[10px] font-bold text-white ${
-                        TYPE_COLORS[config.specialtyType] ?? 'bg-slate-700'
-                      }`}
-                    >
-                      {getTypeZh(config.specialtyType)}系强敌
-                    </span>
-                  )}
-                </div>
+                {(() => {
+                  const cleanEnemyName = config.enemyName.replace(/（[^）]*系）/g, '').trim();
+                  const [namePrefix, nameBody] = cleanEnemyName.includes(' · ')
+                    ? cleanEnemyName.split(/\s*·\s*/, 2)
+                    : ['', cleanEnemyName];
+                  const displayTier = namePrefix || bossTierLabel;
+                  const displayName = nameBody || cleanEnemyName;
+                  return (
+                    <div style={durStyle} className="animate-vs-slide-right flex flex-col items-start">
+                      <span
+                        className="rounded px-2 py-0.5 text-[10px] font-black tracking-wider text-slate-950 shadow"
+                        style={{ backgroundColor: accentHex }}
+                      >
+                        {displayTier}
+                      </span>
+                      <div className="mt-1 text-lg font-black text-white drop-shadow">{displayName}</div>
+                      {config.specialtyType && (
+                        <span
+                          className={`mt-1 rounded-full px-2 py-0.5 text-[10px] font-bold text-white ${
+                            TYPE_COLORS[config.specialtyType] ?? 'bg-slate-700'
+                          }`}
+                        >
+                          {getTypeZh(config.specialtyType)}系
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <div
                   style={{

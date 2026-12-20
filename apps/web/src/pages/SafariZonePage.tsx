@@ -20,7 +20,7 @@ import type {
   SafariWildPoolEntry,
   SafariZoneArea,
 } from '@rogue/shared';
-import { ClipboardList, Compass, Lock, RefreshCw, Sparkles } from 'lucide-react';
+import { ClipboardList, Compass, Heart, Lock, RefreshCw, Sparkles } from 'lucide-react';
 import { ItemSprite } from '../components/ItemSprite';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
@@ -1214,7 +1214,7 @@ export function SafariZonePage({
               <div className="absolute -top-3.5 left-1/2 flex -translate-x-1/2 items-center gap-0.5 whitespace-nowrap">
                 {entry.shiny && <ShinyIcon className="h-3.5 w-3.5" pulse />}
                 {isCalmed && (
-                  <span className="text-[11px] font-black text-pink-300 drop-shadow">♥</span>
+                  <Heart className="h-3 w-3 fill-pink-300 text-pink-300 drop-shadow" aria-label="已安抚" />
                 )}
                 {alert > 0 && !isCalmed && (
                   <span className="rounded bg-rose-600/90 px-1 text-[8.5px] font-black text-white">
@@ -1362,15 +1362,14 @@ export function SafariZonePage({
           </svg>
         )}
 
-        {/* Bottom-Center Ball Tray: swipe launch zone (hidden while status toast occupies bottom strip) */}
-        {!view.notice && roamingEntries.length > 0 && (
+        {/* Bottom-Center Ball Tray: swipe launch zone (hidden in tap-throw mode or while status toast occupies bottom strip) */}
+        {!view.notice && !uiPrefs.safariTapThrow && roamingEntries.length > 0 && (
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex h-[26%] flex-col items-center justify-end gap-1 bg-gradient-to-t from-black/35 to-transparent pb-2">
-            {!uiPrefs.safariTapThrow && !swipeGuide && (
+            {!swipeGuide && (
               <span className="anim-ball-float wf-keep-white text-[11px] font-black text-white/90 drop-shadow">↑ 按住球位向上划出</span>
             )}
-            <div className="flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-black text-white">
+            <div className="flex items-center justify-center rounded-full bg-black/60 p-1.5">
               <ItemSprite itemKey={selectedShopDef.spriteKey} className="h-5 w-5" />
-              <span>×{bag[selectedItem] ?? 0}</span>
             </div>
           </div>
         )}

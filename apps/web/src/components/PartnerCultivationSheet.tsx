@@ -764,7 +764,7 @@ export function PartnerCultivationSheet({
                     .filter(Boolean)
                     .join(' · ')}
                 </span>
-                {activeMon.item && (
+                {activeMon.item && tab !== 'item' && (
                   <span className="inline-flex shrink-0 items-center gap-0.5 font-black text-[color:var(--skin-accent-ink)]">
                     <ItemSprite itemKey={activeMon.item} className="h-3.5 w-3.5 shrink-0" />
                     <span className="max-w-[84px] truncate">{getHeldItemZh(activeMon.item)}</span>
@@ -1085,7 +1085,7 @@ export function PartnerCultivationSheet({
                     永久移出电脑并保留图鉴
                   </span>
                   <ReleaseButton
-                    title={`确认放生 · ${activeMon.uniqueMeta?.titleZh || getSpeciesZh(activeMon.speciesId, activeMon.name)}${activeMon.shiny ? '（闪光）' : ''}${activeMon.uniqueMeta ? `（${activeMon.uniqueMeta.rarity === 'EXOTIC' ? '异域' : '独特'}）` : ''}`}
+                    title="确认放生"
                     count={1}
                     label="放生这只宝可梦"
                     disabled={busy}
@@ -1178,6 +1178,10 @@ export function PartnerCultivationSheet({
                         <span className="inline-flex items-center gap-1 rounded bg-rose-500/12 px-1.5 py-0.5 text-[9.5px] font-black text-rose-700 dark:text-rose-300">
                           <UniqueIcon rarity={activeMon.uniqueMeta?.rarity ?? 'EXOTIC'} className="h-3 w-3" />
                           特异特性已锁定
+                        </span>
+                      ) : isCurrentlyHidden && ability0 ? (
+                        <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                          普特：{getAbilityZh(ability0, ability0)}
                         </span>
                       ) : hiddenAbility ? (
                         <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">

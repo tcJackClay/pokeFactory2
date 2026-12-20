@@ -377,7 +377,7 @@ export function CatchingContestView({
               </NoticeBar>
             ) : (
               <div className="border-l-2 border-emerald-400/75 pl-2 text-[var(--ui-text-secondary)]">
-                任选 1 只用大赛球收服，按属性、个体与{contestData.scoringStatZh ?? '综合能力'}计分。
+                选 1 只收服参赛，按主题属性、个体与{contestData.scoringStatZh ? '权重项' : '综合能力'}计分。
               </div>
             )}
           </div>

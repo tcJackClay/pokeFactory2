@@ -148,7 +148,7 @@ export function TownBakeryPanel({
             : action === 'patch'
               ? wasHidden
                 ? '已切回普通特性！'
-                : '已觉醒隐藏特性（梦特）！'
+                : '已觉醒隐藏特性！'
               : '已切换普通特性！',
         tone: 'success',
       });
@@ -212,8 +212,8 @@ export function TownBakeryPanel({
       setNotice({
         text:
           size === 'large'
-            ? '已购入大硬币盒（每局出发自动 +₽10,000）'
-            : '已购入小硬币盒（每局出发自动 +₽1,000）',
+            ? '已购入大硬币盒，开局 +₽10,000'
+            : '已购入小硬币盒，开局 +₽1,000',
         tone: 'success',
       });
     } catch {

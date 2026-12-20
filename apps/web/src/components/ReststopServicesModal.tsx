@@ -286,7 +286,7 @@ export function ReststopServicesModal({
       }
       battleAudio.playCaptureSuccess();
       onRunUpdated(data.run);
-      setFeedback({ text: `已订购「${data.order?.nameZh ?? itemKey}」，下个休息站自动签收！`, tone: 'success' });
+      setFeedback({ text: `已订购「${data.order?.nameZh ?? itemKey}」`, tone: 'success' });
     } catch {
       setFeedback({ text: '网络异常，请稍后重试', tone: 'error' });
     } finally {
@@ -299,12 +299,7 @@ export function ReststopServicesModal({
       variant="sheet"
       onClose={onClose}
       panelClassName="h-[min(82dvh,620px)] max-h-[85dvh]"
-      title={
-        <>
-          <span>休息站服务</span>
-          <span className="font-pixel-num text-xs font-black text-[#e0760c]">₽{run.money}</span>
-        </>
-      }
+      title="休息站服务"
     >
 
         {availableTabs.length > 1 && (

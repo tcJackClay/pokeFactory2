@@ -54,7 +54,7 @@ export const CAMPAIGNS_CATALOG: CampaignDefinition[] = [
     id: 'low_bst',
     nameZh: '怪物猎人',
     badgeZh: '+60% 积分',
-    descZh: '4 人狩猎小队上限（最多带 4 只），全图敌人强化！',
+    descZh: '狩猎小队上限 4 只，全图敌人强化！',
     scoreBonusPct: 0.6,
     scoreMultiplier: 1.6,
     forcedCurses: ['curse_party_limit', 'curse_party_limit', 'curse_wild_tough'],
@@ -153,8 +153,8 @@ export function evaluateCardLeaderboardContract(
         bonusPct: 0,
         statusZh:
           brokenTypes.length > 0
-            ? `试炼已失效（训练家战撞上了${brokenTypes.join('/')}系）`
-            : '试炼已失效（训练家战出现属性重样）',
+            ? `已失效 · 撞上${brokenTypes.join('/')}系`
+            : '已失效 · 属性重样',
       };
     }
     const seenAll = new Set<string>();
@@ -176,8 +176,8 @@ export function evaluateCardLeaderboardContract(
         bonusPct: 0,
         statusZh:
           run.status === 'ACTIVE'
-            ? `队内重样${dupText}系（训练家战前放生可保留）`
-            : `试炼已失效（撞上了${dupText}系）`,
+            ? `重样${dupText}系 · 战前放生可保留`
+            : `已失效 · 撞上${dupText}系`,
       };
     }
     const livingTypes = new Set<string>();
@@ -194,7 +194,7 @@ export function evaluateCardLeaderboardContract(
       labelZh,
       intact: true,
       bonusPct,
-      statusZh: `${typeCount} 属性零重样（+${Math.round(bonusPct * 100)}%）`,
+      statusZh: `${typeCount} 属性零重样 +${Math.round(bonusPct * 100)}%`,
     };
   }
 
@@ -206,7 +206,7 @@ export function evaluateCardLeaderboardContract(
         labelZh,
         intact: false,
         bonusPct: 0,
-        statusZh: '试炼已失效（训练家战混入了非龙/飞同伴）',
+        statusZh: '已失效 · 混入非龙/飞同伴',
       };
     }
     if (living.length === 0) {
@@ -224,7 +224,7 @@ export function evaluateCardLeaderboardContract(
           labelZh,
           intact: false,
           bonusPct: 0,
-          statusZh: '试炼已失效（尚有未具备龙/飞属性的同伴）',
+          statusZh: '已失效 · 含非龙/飞同伴',
         };
       }
       return {
@@ -233,7 +233,7 @@ export function evaluateCardLeaderboardContract(
         labelZh,
         intact: true,
         bonusPct: 0,
-        statusZh: '队内有非龙/飞同伴（进化或训练家战前放生可保留）',
+        statusZh: '含非龙/飞同伴 · 战前进化或放生可保留',
       };
     }
     const bonusPct = Number(Math.min(0.3, living.length * 0.05).toFixed(4));
@@ -243,7 +243,7 @@ export function evaluateCardLeaderboardContract(
       labelZh,
       intact: true,
       bonusPct,
-      statusZh: `${living.length} 只龙翼成阵（+${Math.round(bonusPct * 100)}%）`,
+      statusZh: `${living.length} 只龙翼成阵 +${Math.round(bonusPct * 100)}%`,
     };
   }
 
@@ -255,7 +255,7 @@ export function evaluateCardLeaderboardContract(
         labelZh,
         intact: false,
         bonusPct: 0,
-        statusZh: '试炼已失效（训练家战混入了非钢/岩同伴）',
+        statusZh: '已失效 · 混入非钢/岩同伴',
       };
     }
     if (living.length === 0) {
@@ -273,7 +273,7 @@ export function evaluateCardLeaderboardContract(
           labelZh,
           intact: false,
           bonusPct: 0,
-          statusZh: '试炼已失效（尚有未具备钢/岩属性的同伴）',
+          statusZh: '已失效 · 含非钢/岩同伴',
         };
       }
       return {
@@ -282,7 +282,7 @@ export function evaluateCardLeaderboardContract(
         labelZh,
         intact: true,
         bonusPct: 0,
-        statusZh: '队内有非钢/岩同伴（进化或训练家战前放生可保留）',
+        statusZh: '含非钢/岩同伴 · 战前进化或放生可保留',
       };
     }
     const equippedCount = living.filter((m) => Boolean(m.item)).length;
@@ -295,8 +295,8 @@ export function evaluateCardLeaderboardContract(
       bonusPct,
       statusZh:
         equippedCount > 0
-          ? `${equippedCount}/${living.length} 只携宝同行（+${Math.round(bonusPct * 100)}%）`
-          : '给钢/岩同伴佩戴携带物即可叠分（每只 +5%）',
+          ? `${equippedCount}/${living.length} 只携宝 +${Math.round(bonusPct * 100)}%`
+          : '佩戴携带物叠分 · 每只 +5%',
     };
   }
 
@@ -308,7 +308,7 @@ export function evaluateCardLeaderboardContract(
         labelZh,
         intact: false,
         bonusPct: 0,
-        statusZh: '试炼未激活（须在非 Gen 1 世代模式中挑战）',
+        statusZh: '未激活 · 需非 Gen 1 世代',
       };
     }
     const usedLegend = Boolean(run.stats?.usedLegendInRun);
@@ -319,7 +319,7 @@ export function evaluateCardLeaderboardContract(
         labelZh,
         intact: false,
         bonusPct: 0,
-        statusZh: '试炼已失效（训练家战借用了传说之力）',
+        statusZh: '已失效 · 借用了传说',
       };
     }
     if (run.stats?.kantoOriginContractBroken) {
@@ -329,7 +329,7 @@ export function evaluateCardLeaderboardContract(
         labelZh,
         intact: false,
         bonusPct: 0,
-        statusZh: '试炼已失效（训练家战混入了非关都初代同伴）',
+        statusZh: '已失效 · 混入非关都同伴',
       };
     }
     if (living.length === 0) {
@@ -348,7 +348,7 @@ export function evaluateCardLeaderboardContract(
           labelZh,
           intact: false,
           bonusPct: 0,
-          statusZh: '试炼已失效（尚有非关都初代同伴）',
+          statusZh: '已失效 · 含非关都同伴',
         };
       }
       return {
@@ -357,7 +357,7 @@ export function evaluateCardLeaderboardContract(
         labelZh,
         intact: true,
         bonusPct: 0,
-        statusZh: '队内有待进化/非关都同伴（训练家战前调整可保留）',
+        statusZh: '含非关都同伴 · 战前调整可保留',
       };
     }
     return {
@@ -366,7 +366,7 @@ export function evaluateCardLeaderboardContract(
       labelZh,
       intact: true,
       bonusPct: 0.35,
-      statusZh: `关都初代阵容出征中（+35%）`,
+      statusZh: '关都初代出征中 +35%',
     };
   }
 
@@ -379,7 +379,7 @@ export function evaluateCardLeaderboardContract(
         labelZh,
         intact: false,
         bonusPct: 0,
-        statusZh: `试炼已失效（训练家战队伍曾达 ${npcMaxReached} 只）`,
+        statusZh: `已失效 · 队伍曾达 ${npcMaxReached} 只`,
       };
     }
     if (party.length > 3) {
@@ -391,8 +391,8 @@ export function evaluateCardLeaderboardContract(
         bonusPct: 0,
         statusZh:
           run.status === 'ACTIVE'
-            ? `队内已达 ${party.length} 只（训练家战前放生至 ≤3 只可保留）`
-            : `试炼已失效（队伍达 ${party.length} 只）`,
+            ? `队内 ${party.length} 只 · 战前放生至 ≤3 只可保留`
+            : `已失效 · 队伍达 ${party.length} 只`,
       };
     }
     const displayCount = Math.max(npcMaxReached, party.length);
@@ -402,7 +402,7 @@ export function evaluateCardLeaderboardContract(
       labelZh,
       intact: true,
       bonusPct: 0.4,
-      statusZh: `${displayCount} 人精兵出征（+40%）`,
+      statusZh: `${displayCount} 人精兵出征 +40%`,
     };
   }
 
@@ -415,7 +415,7 @@ export function evaluateCardLeaderboardContract(
       labelZh,
       intact: false,
       bonusPct: 0,
-      statusZh: `试炼已失效（训练家战曾携种族 ${npcMaxBst} 强宠）`,
+      statusZh: `已失效 · 曾携种族 ${npcMaxBst}`,
     };
   }
   let curPartyMaxBst = 0;
@@ -432,8 +432,8 @@ export function evaluateCardLeaderboardContract(
       bonusPct: 0,
       statusZh:
         run.status === 'ACTIVE'
-          ? `队内含种族 ${curPartyMaxBst} 强宠（训练家战前放生或卸 Mega 石可保留）`
-          : `试炼已失效（队伍含种族 ${curPartyMaxBst} 强宠）`,
+          ? `含种族 ${curPartyMaxBst} · 战前放生或卸 Mega 石可保留`
+          : `已失效 · 含种族 ${curPartyMaxBst}`,
     };
   }
   const displayMaxBst = Math.max(npcMaxBst, curPartyMaxBst);
@@ -443,7 +443,7 @@ export function evaluateCardLeaderboardContract(
     labelZh,
     intact: true,
     bonusPct: 0.45,
-    statusZh: `全员 ≤450 逆袭中（最高 ${displayMaxBst || '—'}，+45%）`,
+    statusZh: `全员 ≤450 · 最高 ${displayMaxBst || '—'} +45%`,
   };
 }
 
@@ -491,15 +491,15 @@ export function calculateRunScoreBreakdown(run: RunState): RunScoreBreakdown {
   const countedLegend = Math.min(legendsCaught, 3);
   const catchPts = countedCatch * 100 + countedShiny * 500 + countedLegend * 600;
   if (catchPts > 0) {
-    const parts = [`捕${countedCatch}`];
-    if (countedShiny > 0) parts.push(`闪${countedShiny}`);
-    if (countedLegend > 0) parts.push(`传${countedLegend}`);
+    const parts = [`捕获 ${countedCatch}`];
+    if (countedShiny > 0) parts.push(`闪光 ${countedShiny}`);
+    if (countedLegend > 0) parts.push(`传说 ${countedLegend}`);
     baseItems.push({ labelZh: '捕获与稀有', points: catchPts, detailZh: parts.join(' · ') });
   }
 
   if (isVictory) {
     if (faintedCount === 0) {
-      baseItems.push({ labelZh: '完美无损通关', points: 3000, detailZh: '0 阵亡' });
+      baseItems.push({ labelZh: '完美无损通关', points: 3000 });
     }
     const party = run.party ?? [];
     const living = party.filter((m) => m.currentHp > 0);

@@ -947,7 +947,7 @@ export function ProfilePage({
               </div>
               <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
                 {rankInfo.isMaxRank
-                  ? `已满级 · 累计 ${rankInfo.totalExp.toLocaleString()} EXP`
+                  ? '已满级'
                   : `${rankInfo.currentLevelExp.toLocaleString()} / ${rankInfo.nextLevelExp.toLocaleString()} EXP`}
               </span>
             </div>
@@ -1393,9 +1393,9 @@ export function ProfilePage({
                   >
                     <div>
                       <div className="text-xs font-black text-[var(--wf-ink)]">{st.nameZh}</div>
-                      <p className="mt-0.5 text-[10px] text-[var(--wf-ink-muted)]">
-                        {st.price === 0 ? '默认风貌' : `₽${st.price.toLocaleString()}`}
-                      </p>
+                      {st.price === 0 && (
+                        <p className="mt-0.5 text-[10px] text-[var(--wf-ink-muted)]">默认风貌</p>
+                      )}
                     </div>
                     <div className="mt-2">
                       {active ? (

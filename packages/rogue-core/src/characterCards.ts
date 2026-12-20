@@ -90,7 +90,7 @@ export const CHARACTER_CARDS: CharacterCardDefinition[] = [
     softCapStepBonus: 1,
     leaderboardContract: 'low_bst',
     leaderboardContractLabelZh: '逆风新星',
-    leaderboardContractDescZh: '训练家战全队种族 ≤450（含 Mega/变身），通关 +45% 评分。',
+    leaderboardContractDescZh: '训练家战全队种族 ≤450，含 Mega 与变身，通关 +45% 评分。',
   },
   {
     id: 'lillie',
@@ -154,11 +154,11 @@ export const CHARACTER_CARDS: CharacterCardDefinition[] = [
     unlockAchievementId: 'champion',
     unlockConditionZh: '成就专属：达成「初登名人堂」解锁',
     passiveTagZh: '稀石藏家',
-    passiveDescZh: '出征即赠 1 件稀有携带物。稀石试炼：训练家战只率钢与岩石系出战（含待进化），通关时每只携宝同伴 +5% 评分。',
+    passiveDescZh: '出征即赠 1 件稀有携带物。稀石试炼：训练家战仅派钢/岩系及其进化前形态出战，通关每只携宝同伴 +5% 评分。',
     startRandomHeldItem: true,
     leaderboardContract: 'mineral_guard',
     leaderboardContractLabelZh: '稀石试炼',
-    leaderboardContractDescZh: '训练家战只率钢与岩石系出战（含待进化），通关时每只携宝存活同伴 +5% 评分（满编 +30%）。',
+    leaderboardContractDescZh: '训练家战仅派钢/岩系及其进化前形态出战，通关每只携宝存活同伴 +5% 评分、最高 +30%。',
   },
   {
     id: 'red',
@@ -176,7 +176,7 @@ export const CHARACTER_CARDS: CharacterCardDefinition[] = [
     bossWinBonusMoney: 400,
     leaderboardContract: 'kanto_origin',
     leaderboardContractLabelZh: '初代传奇',
-    leaderboardContractDescZh: '在非 Gen 1 世代模式的训练家战中，只率关都初代非传说同伴（#001~#151，含幼年待进化）出战，通关 +35% 评分。',
+    leaderboardContractDescZh: '在非 Gen 1 世代模式的训练家战中，仅派 #001~#151 关都非传说同伴及幼年前阶出战，通关 +35% 评分。',
   },
   {
     id: 'leon',
@@ -208,11 +208,11 @@ export const CHARACTER_CARDS: CharacterCardDefinition[] = [
     unlockAchievementId: 'diff_brutal_clear',
     unlockConditionZh: '成就专属：残酷难度通关解锁',
     passiveTagZh: '万象纯血',
-    passiveDescZh: '结算金币随主属性种类递增（最高 +30%）。万象试炼：训练家战全队属性绝不重样，通关时每种属性 +3% 评分。',
+    passiveDescZh: '结算金币随主属性种类递增、最高 +30%。万象试炼：训练家战全队属性绝不重样，通关每种属性 +3% 评分。',
     multiTypeRewardBonusPerType: 0.05,
     leaderboardContract: 'rainbow_pure',
     leaderboardContractLabelZh: '万象试炼',
-    leaderboardContractDescZh: '训练家战全队主副属性绝不重样，通关时每种独立属性 +3% 评分（满 12 属性 +36%）。',
+    leaderboardContractDescZh: '训练家战全队主副属性绝不重样，通关每种独立属性 +3% 评分、最高 +36%。',
   },
   // ==================== New Generation Tour Cards (+7 -> Total 17 Cards, Gen 1~9 Full Coverage!) ====================
   {
@@ -227,7 +227,7 @@ export const CHARACTER_CARDS: CharacterCardDefinition[] = [
     unlockAchievementId: 'gen1_clear',
     unlockConditionZh: '世代成就：通关「Gen 1 关都世代」解锁',
     passiveTagZh: '劲敌傲骨',
-    passiveDescZh: '每击败 1 位道馆馆主（前 8 关），背包自动获赠 1 颗神奇糖果。',
+    passiveDescZh: '每击败 1 位道馆馆主，背包自动获赠 1 颗神奇糖果。',
     gymWinBonusRareCandy: 1,
   },
   {
@@ -307,7 +307,7 @@ export const CHARACTER_CARDS: CharacterCardDefinition[] = [
     unlockAchievementId: 'gen9_clear',
     unlockConditionZh: '世代成就：通关「Gen 9 帕底亚世代」解锁',
     passiveTagZh: '流量变现',
-    passiveDescZh: '每完成 1 个奇遇房间（问答/大赛/甜蜜树/模拟战/神龛/交易），额外获 ₽600 打赏。',
+    passiveDescZh: '每完成 1 个奇遇房间，额外获 ₽600 打赏。',
     specialRoomBonusMoney: 600,
   },
   {
@@ -322,12 +322,12 @@ export const CHARACTER_CARDS: CharacterCardDefinition[] = [
     unlockAchievementId: 'gen_master_all',
     unlockConditionZh: '终极成就：达成「九世代全制霸」解锁',
     passiveTagZh: '御龙使者',
-    passiveDescZh: '结算建材 +20% 并赠 1 颗原野球。御龙之誓：训练家战只率龙与飞翼出战（含待进化），通关时每只存活同伴 +5% 评分。',
+    passiveDescZh: '结算建材 +20% 并赠原野球 ×1。御龙之誓：训练家战仅派龙/飞行系及其进化前形态出战，通关每只存活同伴 +5% 评分。',
     postRunSuppliesMult: 1.2,
     postRunBonusSafariBalls: 1,
     leaderboardContract: 'dragon_flight',
     leaderboardContractLabelZh: '御龙之誓',
-    leaderboardContractDescZh: '训练家战只率龙与飞翼出战（含待进化），通关时每只存活同伴 +5% 评分（满编 +30%）。',
+    leaderboardContractDescZh: '训练家战仅派龙/飞行系及其进化前形态出战，通关每只存活同伴 +5% 评分、最高 +30%。',
   },
 ];
 

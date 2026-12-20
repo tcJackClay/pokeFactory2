@@ -12,7 +12,7 @@ import {
   getMaxFlaskCharges,
   getTownDistrictById,
   getTownDistrictStatus,
-  getUniqueLabMaxLocked,
+  getUniqueLabSlotCount,
   getUnlockedGimmicks,
   HUB_UPGRADES_CATALOG,
   isCampaignsUnlocked,
@@ -42,7 +42,7 @@ import {
   Palette,
   Sun,
 } from 'lucide-react';
-import { BerryFlatIcon, GimmickIcon, PokeballStatusIcon, SafariGrassIcon, StorageCrateIcon } from '../components/BattleIcons';
+import { BerryFlatIcon, PokeballStatusIcon, SafariGrassIcon, StorageCrateIcon } from '../components/BattleIcons';
 import type { CultivationTab } from '../components/PartnerCultivationSheet';
 import { ItemSprite } from '../components/ItemSprite';
 import { PokemonSprite } from '../components/PokemonSprite';
@@ -348,7 +348,7 @@ export function TownPage({
                   builtSet.has('town_lab_starter_iv') ? '随机/新领2V·野怪+4' : '',
                   builtSet.has('town_lab_shiny_research') ? '闪光×2' : '',
                   builtSet.has('town_lab_unique_mon')
-                    ? `独特 ${(profile?.uniqueLabOffers ?? []).filter((o) => o.locked).length}/${getUniqueLabMaxLocked(profile?.hubUpgrades)}`
+                    ? `独特 ${getUniqueLabSlotCount(profile?.hubUpgrades)}槽`
                     : '',
                 ]
                   .filter(Boolean)
@@ -446,7 +446,6 @@ export function TownPage({
       hubShopDiscount,
       startMoneyPreview,
       effectiveBagWipe,
-      profile?.uniqueLabOffers,
       profile?.daycareGrowthCharges,
       profile?.pendingBreederEgg?.gymsRemaining,
     ]
@@ -742,37 +741,25 @@ export function TownPage({
 
     if (dist.id === 'berry_field') {
       return (
-        <div className="flex flex-col gap-2 border-b border-[var(--wf-border-card)] pb-2.5">
-          <div className="flex items-center justify-between gap-2 text-[11px] font-black">
-            <span className="inline-flex items-center gap-1.5 text-emerald-600">
-              <ItemSprite itemKey="sitrusberry" className="h-4.5 w-4.5" />
-              <span className="inline-flex items-center gap-1">
-                <span>待收篮 {pendingBerryHarvest}</span>
-                <span className="font-pixel-num text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                  · {pendingBerryRounds}/{BERRY_MAX_PENDING_ROUNDS}轮 · {berryYieldPerRound}/轮
-                </span>
-              </span>
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2.5 text-[11px] font-black">
+          <span className="inline-flex items-center gap-1.5 text-[var(--wf-ink-muted)]">
+            <ItemSprite itemKey="sitrusberry" className="h-4.5 w-4.5" />
+            <span className="font-pixel-num">
+              {pendingBerryHarvest > 0
+                ? `树果仓 ${hubBerries} · ${berryYieldPerRound}/轮`
+                : '暂无待收树果'}
             </span>
-            <button
-              type="button"
-              disabled={pendingBerryHarvest <= 0 || Boolean(busyKey)}
-              onClick={handleHarvestBerries}
-              className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
-                pendingBerryHarvest > 0 ? 'wf-btn-emerald' : 'wf-btn-slate'
-              }`}
-            >
-              {busyKey === 'berry:harvest' ? '采摘中…' : '一键全收'}
-            </button>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-bold">
-            <span className="inline-flex items-center gap-1 text-[color:var(--skin-accent-strong)]">
-              <GimmickIcon kind="healing_flask" className="h-3.5 w-3.5" />
-              {flaskUnlocked ? `随身水壶 ${maxFlaskCharges}/3` : '水壶未解锁'}
-            </span>
-            <span className="font-pixel-num text-[var(--wf-ink-muted)]">
-              树果仓 {hubBerries}
-            </span>
-          </div>
+          </span>
+          <button
+            type="button"
+            disabled={pendingBerryHarvest <= 0 || Boolean(busyKey)}
+            onClick={handleHarvestBerries}
+            className={`wf-btn h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+              pendingBerryHarvest > 0 ? 'wf-btn-emerald' : 'wf-btn-slate'
+            }`}
+          >
+            {busyKey === 'berry:harvest' ? '采摘中…' : '一键全收'}
+          </button>
         </div>
       );
     }
@@ -889,13 +876,13 @@ export function TownPage({
                       dist.id === 'town_square' && profile?.ballGuyAvailable
                         ? { label: '球哥赠球!' }
                         : dist.id === 'berry_field' && pendingBerryHarvest > 0
-                          ? { label: `收果 +${pendingBerryHarvest}` }
+                          ? { label: '去收果' }
                           : dist.id === 'daycare' && profile?.pendingBreederEgg?.gymsRemaining === 0
                             ? { label: '可孵化!' }
                             : dist.id === 'daycare' &&
                                 builtSet.has('town_daycare_exp') &&
                                 (profile?.daycareGrowthCharges ?? 0) > 0
-                              ? { label: `特训 ${profile?.daycareGrowthCharges}` }
+                              ? { label: '去特训' }
                               : null;
                     const entryLabel =
                       dist.id === 'market'
@@ -906,7 +893,7 @@ export function TownPage({
                             ? '商店/背包'
                             : dist.id === 'daycare' &&
                                 (builtSet.has('town_daycare_exp') || builtSet.has('hub_daycare_breeder'))
-                              ? '培育屋'
+                              ? '成长/寻蛋'
                               : dist.id === 'prof_lab' && builtSet.has('town_lab_unique_mon')
                                 ? '独特实验'
                                 : null;
@@ -946,9 +933,13 @@ export function TownPage({
                 </div>
               ) : dist.status === 'BUILDABLE' ? (
                 <>
-                  <span className="font-pixel-num text-[10.5px] font-black text-[#e0760c]">
-                    ◈{dist.costSupplies} 建材
-                  </span>
+                  {!isExpanded ? (
+                    <span className="font-pixel-num text-[10.5px] font-black text-[#e0760c]">
+                      ◈{dist.costSupplies} 建材
+                    </span>
+                  ) : (
+                    <span />
+                  )}
                   <button
                     type="button"
                     onClick={() => toggleExpandCard(dist.id)}
@@ -1163,7 +1154,7 @@ export function TownPage({
   const activeTownTheme = TOWN_STYLE_THEMES[activeStyleId] ?? TOWN_STYLE_THEMES.wooden;
   const townTips = [
     starterMonInfo
-      ? `「${starterMonInfo.zhName}整装待发 · 升级解锁 ${totalBuiltUpgrades}/${totalUpgrades}」`
+      ? `「整装待发 · 升级解锁 ${totalBuiltUpgrades}/${totalUpgrades}」`
       : '「领养首位搭档，开启城镇建设」',
     `「启动资金 ₽${startMoneyPreview}${flaskUnlocked ? ` · 随身水壶 ${maxFlaskCharges} 次` : ''}」`,
     `「已建区域 ${builtList.length}/${enrichedDistricts.length} · 冒险页可一站配置规则」`,
@@ -1391,7 +1382,7 @@ export function TownPage({
           {stateFilter === 'ALL' && (buildableList.length > 0 || lockedList.length > 0) && (
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-black text-[color:var(--skin-accent-strong)]">
-                已建成 · {builtList.length}
+                已建成
               </span>
               <span className="h-px flex-1 bg-[var(--wf-border-panel)]" />
             </div>
@@ -1406,7 +1397,7 @@ export function TownPage({
           {stateFilter === 'ALL' && (
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-black text-[#e0760c]">
-                待建造 · {buildableList.length}
+                待建造
               </span>
               <span className="h-px flex-1 bg-[var(--wf-border-panel)]" />
             </div>
@@ -1424,7 +1415,7 @@ export function TownPage({
           {stateFilter === 'ALL' && (
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-black text-[var(--wf-ink-muted)]">
-                待解锁 · {lockedList.length}
+                待解锁
               </span>
               <span className="h-px flex-1 bg-[var(--wf-border-panel)]" />
             </div>

@@ -657,7 +657,7 @@ export function PartyPrepDrawer({
           replaceSlotIndex: replaceIdx,
           isTr: mv.kind === 'tr',
         },
-        `已学会「${mv.nameZh}」${mv.kind === 'tm' ? '（TM永久保留）' : ''}`
+        `已学会「${mv.nameZh}」`
       );
       if (ok) {
         setSelectedLearnKey(null);
@@ -886,7 +886,7 @@ export function PartyPrepDrawer({
                 <span className="font-pixel-num shrink-0 text-[11px] font-black text-[color:var(--skin-accent-strong)]">
                   Lv.{selectedMon.level}
                 </span>
-                {selectedCanSync && (
+                {selectedCanSync && !(subTab === 'heals' && laggingPartyCount === 1) && (
                   <button
                     type="button"
                     disabled={busy}
@@ -1222,7 +1222,7 @@ export function PartyPrepDrawer({
                     type="button"
                     disabled={busy}
                     onClick={() => void handleClearPendingMoves()}
-                    title="清除全部新领悟红点（招式仍保留在回忆中随时可学）"
+                    title="清除新招红点"
                     className="h-7 shrink-0 rounded-lg bg-amber-500/15 px-2 text-[10px] font-black text-[#d97706] active:scale-95 disabled:opacity-45"
                   >
                     忽略新招
@@ -1311,17 +1311,12 @@ export function PartyPrepDrawer({
           {/* ── TAB 2: HELD ITEMS (Bag + 1-Tap Teammate Transfer/Swap) ── */}
           {subTab === 'items' && (
             <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-xs">
-                <span className="flex min-w-0 items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
-                  {selectedMon.item && <ItemSprite itemKey={selectedMon.item} className="h-5 w-5 shrink-0" />}
-                  <span className="truncate">
-                    当前携带：
-                    <strong className="font-black text-[#e0760c]">
-                      {selectedMon.item ? getHeldItemZh(selectedMon.item) : '无'}
-                    </strong>
+              {selectedMon.item && (
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-xs">
+                  <span className="flex min-w-0 items-center gap-1.5 font-black text-[#e0760c]">
+                    <ItemSprite itemKey={selectedMon.item} className="h-5 w-5 shrink-0" />
+                    <span className="truncate">{getHeldItemZh(selectedMon.item)}</span>
                   </span>
-                </span>
-                {selectedMon.item && (
                   <button
                     type="button"
                     disabled={busy}
@@ -1330,8 +1325,8 @@ export function PartyPrepDrawer({
                   >
                     卸下
                   </button>
-                )}
-              </div>
+                </div>
+              )}
 
               {(heldBagTotal + teammateItems.length > 6 || itemQuery) && (
                 <WfSearchInput
@@ -1595,7 +1590,10 @@ export function PartyPrepDrawer({
                               ? `切回普特：${getAbilityZh(ability0, ability0)}`
                               : `梦特：${getAbilityZh(hiddenAbility, hiddenAbility)}`
                             : h.id === 'ability-capsule' && hasAltRegular
-                              ? `切普通特性`
+                              ? `普特：${getAbilityZh(
+                                  selectedMon.ability === ability0 ? ability1! : ability0!,
+                                  selectedMon.ability === ability0 ? ability1! : ability0!
+                                )}`
                               : h.id === 'gimmick-charge'
                                 ? hasDepletedGimmick
                                   ? '一键点亮全部置灰机制'
