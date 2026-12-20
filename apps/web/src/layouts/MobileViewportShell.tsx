@@ -88,7 +88,7 @@ export function MobileViewportShell({
               type="button"
               onClick={() => onSelectTab('profile')}
               className="group flex min-w-0 items-center gap-2 rounded-xl text-left transition active:scale-[0.98]"
-              title="训练家档案（装扮 / 榜单 / 引继）"
+              title="训练家档案"
               aria-label="训练家档案"
               aria-current={!settingsActive && activeTab === 'profile' ? 'page' : undefined}
             >

@@ -482,8 +482,8 @@ function AdventureScreen({
       const extras: string[] = [];
       if ((data.unlockedEvoCount ?? 0) > 0) extras.push(`${data.unlockedEvoCount} 只可进化`);
       if ((data.newPendingMoveCount ?? 0) > 0) extras.push(`${data.newPendingMoveCount} 个新招`);
-      const text = `已免费同步 ${data.syncedCount ?? 1} 只队友至 Lv.${data.targetLevel ?? run.levelCap}${
-        extras.length > 0 ? `（${extras.join(' · ')}）` : ''
+      const text = `已同步 ${data.syncedCount ?? 1} 只至 Lv.${data.targetLevel ?? run.levelCap}${
+        extras.length > 0 ? ` · ${extras.join(' · ')}` : ''
       }`;
       setSyncNotice(text);
       window.setTimeout(() => setSyncNotice((cur) => (cur === text ? null : cur)), 3200);
@@ -1137,7 +1137,7 @@ function AdventureScreen({
     const swapTarget = overrideSwapUid;
     if (nextParty.length < maxParty) {
       if (hasSpeciesClause && nextParty.some((m) => m.speciesId === offer.speciesId)) {
-        setLaunchError('受同种禁令诅咒限制，无法领养队伍中已有的同种宝可梦');
+        setLaunchError('同种禁令生效，无法领养已有物种');
         return;
       }
       nextParty.push(offer);
@@ -1145,7 +1145,7 @@ function AdventureScreen({
       const idx = nextParty.findIndex((m) => m.uid === swapTarget);
       if (idx < 0) return;
       if (hasSpeciesClause && nextParty.some((m, i) => i !== idx && m.speciesId === offer.speciesId)) {
-        setLaunchError('受同种禁令诅咒限制，必须替换队内现有的同种宝可梦');
+        setLaunchError('同种禁令生效，须替换队内现有同种');
         return;
       }
       nextParty[idx] = offer;
@@ -1813,7 +1813,7 @@ function AdventureScreen({
                     className="wf-btn wf-btn-gold h-9 flex-1 gap-1.5 text-xs"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
-                    <span>手动进化 ({readyEvoCount})</span>
+                    <span>进化 {readyEvoCount}</span>
                   </button>
                 )}
                 {pendingMoveCount > 0 && (
@@ -1826,7 +1826,7 @@ function AdventureScreen({
                     className="wf-btn wf-btn-cyan h-9 flex-1 gap-1.5 text-xs"
                   >
                     <BookOpen className="h-3.5 w-3.5" />
-                    <span>待学新招 ({pendingMoveCount})</span>
+                    <span>待学新招 {pendingMoveCount}</span>
                   </button>
                 )}
               </div>
@@ -1929,9 +1929,9 @@ function AdventureScreen({
       }> = [
         {
           id: 'held_item',
-          title: `携带物 · ${itemPrizeNameZh}`,
+          title: '精选携带物',
           winText: `${itemPrizeNameZh} ×1 + ₽${itemWinBonus}`,
-          loseText: `没收 ${itemLoseCount} 件常规补给（不足扣 25% 现金）`,
+          loseText: `没收 ${itemLoseCount} 件常规补给，不足扣 25% 现金`,
           itemKey: itemPrizeId,
         },
         {
@@ -1975,8 +1975,10 @@ function AdventureScreen({
             {rentalList.length > 0 && (
               <div className="wf-panel p-2.5">
                 <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-black text-[var(--wf-ink-muted)]">
-                  <span>{enc.doubles ? '我方租借队（双打前两位首发 · 点击交换首位）' : '我方租借队（点击切换首发）'}</span>
-                  <span className="font-pixel-num text-[color:var(--skin-accent-strong)]">Lv.{rentalList[0]?.level} · 6V</span>
+                  <span>我方租借队</span>
+                  <span className="font-pixel-num text-[color:var(--skin-accent-strong)]">
+                    点换首发 · Lv.{rentalList[0]?.level} · 6V
+                  </span>
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
                   {rentalList.map((rm, idx) => (
@@ -2056,7 +2058,7 @@ function AdventureScreen({
               return (
                 <div className="wf-panel p-2.5">
                   <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-black text-[var(--wf-ink-muted)]">
-                    <span>选择接受个体特训的队友</span>
+                    <span>特训目标队友</span>
                     {!hasNonMaxLiving && (
                       <span className="text-[#e11d48]">存活队友均已满 6V</span>
                     )}
@@ -2194,7 +2196,7 @@ function AdventureScreen({
                   className="wf-btn wf-btn-emerald h-10 flex-1 gap-1 text-xs"
                 >
                   <Sparkles className="h-4 w-4" />
-                  <span>进化({readyEvoCount})</span>
+                  <span>进化 {readyEvoCount}</span>
                 </button>
               )}
               {run.healingFlaskEnabled && (
@@ -2401,9 +2403,6 @@ function AdventureScreen({
                     全队满血
                   </span>
                 )}
-                <span className="font-pixel-num text-xs font-black text-[#e0760c]">
-                  ₽{run.money}
-                </span>
               </div>
             </div>
 
@@ -2710,7 +2709,7 @@ function AdventureScreen({
               </div>
               <div className="mt-2.5 flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-[var(--wf-ink-muted)]">
-                  选择送出队友（₽1,000，保留携带物{run.money < 1000 ? ' · 资金不足' : ''}）
+                  送出队友 · ₽1,000 · 保留携带物{run.money < 1000 ? ' · 资金不足' : ''}
                 </span>
                 {confirmFullSwap ? (
                   <div className="flex shrink-0 items-center gap-1">
@@ -3137,17 +3136,11 @@ function AdventureScreen({
           <div className="wf-panel flex items-center justify-between gap-2 px-3.5 py-2.5">
             <h2 className="truncate text-sm font-black text-[var(--wf-ink)]">{headerTitle}</h2>
             <div className="flex shrink-0 items-center gap-2">
-              <span className="font-pixel-num text-xs font-black text-[#e0760c]">
-                {labOffers
-                  ? '3 选 1'
-                  : darkDealOffers
-                    ? '护符 ↔ 诅咒'
-                    : scout
-                      ? `₽${run.money}`
-                      : shrineContract
-                        ? shrineContract.titleZh ?? '神殿契约'
-                        : ''}
-              </span>
+              {(labOffers || darkDealOffers) && (
+                <span className="font-pixel-num text-xs font-black text-[#e0760c]">
+                  {labOffers ? '3 选 1' : '护符 ↔ 诅咒'}
+                </span>
+              )}
               <button
                 type="button"
                 onClick={() => openPrep()}
@@ -3200,7 +3193,7 @@ function AdventureScreen({
                   </div>
                   {offer.curseId === 'curse_species_clause' && hasPartyDuplicates && (
                     <div className="text-[10px] font-bold text-[#d97706]">
-                      提示：仅限制后续捕获与领养，不会移除队内现有重复宝可梦
+                      仅限后续捕获与领养，不移除现有重复队友
                     </div>
                   )}
                 </button>
@@ -3343,7 +3336,7 @@ function AdventureScreen({
                     onClick={() => handleBuySignIntel('lead')}
                     className="wf-btn wf-btn-cyan h-10 w-full justify-between px-3 text-xs"
                   >
-                    <span>侦察守关者与首发</span>
+                    <span>侦察首发</span>
                     <span className="font-pixel-num">₽{scout.leadCost ?? 300}</span>
                   </button>
                 )}
@@ -3383,7 +3376,7 @@ function AdventureScreen({
                     onClick={() => handleBuySignIntel('ace')}
                     className="wf-btn wf-btn-gold h-10 w-full justify-between px-3 text-xs"
                   >
-                    <span>侦察守关者与王牌</span>
+                    <span>侦察王牌</span>
                     <span className="font-pixel-num">₽{scout.aceCost ?? 500}</span>
                   </button>
                 )}
@@ -3470,10 +3463,11 @@ function AdventureScreen({
         {shrineDropOpen && shrineContract && (
           <WfModal
             variant="sheet"
-            title={<span className="text-[#be123c]">选择 1 只放生队友（携带物退还背包）</span>}
+            title={<span className="text-[#be123c]">选择 1 只放生队友</span>}
             onClose={() => setShrineDropOpen(false)}
             panelClassName="max-w-[410px] md:!rounded-2xl"
           >
+              <p className="mb-2 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">携带物退还背包</p>
               <div className="grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto">
                 {run.party.map((m) => {
                   const isSoleLiving = m.currentHp > 0 && livingPartyCount <= 1;
@@ -3524,10 +3518,11 @@ function AdventureScreen({
         {pendingLabAdopt && (
           <WfModal
             variant="sheet"
-            title="选择替换队友（携带物退还背包）"
+            title="选择替换队友"
             onClose={() => setPendingLabAdopt(null)}
             panelClassName="max-w-[410px] md:!rounded-2xl"
           >
+              <p className="mb-2 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">携带物退还背包</p>
               <div className="grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto">
                 {run.party.map((m, idx) => {
                   const blockedBySpeciesClause =
@@ -3609,12 +3604,12 @@ function AdventureScreen({
             {isWin && !vlSettlement && (
               run.difficulty === 'EASY' ? (
                 <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[var(--wf-seg-bg)] px-2.5 py-0.5 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                  简单休闲通关（不计入全服榜单、名人堂与冠军连战）
+                  简单难度 · 不计入榜单与名人堂
                 </span>
               ) : (
                 <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#f59e0b]/15 px-2.5 py-0.5 text-[10.5px] font-black text-[#d97706]">
                   <Sparkles className="h-3 w-3" />
-                  阵容已载入全服名人堂（{diffZhMap[run.difficulty] ?? '普通'}难度）
+                  已载入全服名人堂 · {diffZhMap[run.difficulty] ?? '普通'}
                 </span>
               )
             )}
@@ -3632,7 +3627,7 @@ function AdventureScreen({
               <div className="flex items-center justify-between text-[10.5px] font-black">
                 <span className="inline-flex items-center gap-1 text-[#b45309]">
                   <Pencil className="h-3 w-3" />
-                  名人堂署名{isDefaultGuestName ? '（建议修改为你的专属昵称）' : ''}
+                  名人堂署名
                 </span>
                 {hofNameSaved && (
                   <span className="inline-flex items-center gap-0.5 text-[#0f9d8e]">
@@ -3675,7 +3670,7 @@ function AdventureScreen({
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1 text-xs font-black text-[#d97706]">
                   <Flame className="h-3.5 w-3.5" />
-                  冠军连战战果（{diffZhMap[vlSettlement.difficulty] ?? '普通'}榜）
+                  冠军连战战果 · {diffZhMap[vlSettlement.difficulty] ?? '普通'}榜
                 </span>
                 {vlSettlement.isNewPersonalBest && vlSettlement.totalWins > 0 && (
                   <span className="wf-keep-white rounded-full bg-[#f59e0b] px-2 py-0.5 text-[10px] font-black text-white">
@@ -3707,15 +3702,15 @@ function AdventureScreen({
                 <div className="flex items-center justify-center gap-1 rounded-lg bg-[#f59e0b]/15 px-2.5 py-1.5 text-center text-[10.5px] font-black text-[#d97706]">
                   <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>
-                    首次达成 {vlSettlement.newlyClaimedMilestones.join(' / ')} 连胜里程碑！额外获得 +
-                    {vlSettlement.milestoneSuppliesAwarded} ◈ 建材
+                    首次达成 {vlSettlement.newlyClaimedMilestones.join(' / ')} 连胜里程碑，额外 +
+                    {vlSettlement.milestoneSuppliesAwarded} 建材
                   </span>
                 </div>
               )}
               {vlSettlement.defeatedOpponents.length > 0 && (
                 <div className="flex flex-col gap-1.5">
                   <div className="text-[10.5px] font-black text-[var(--wf-ink-muted)]">
-                    本次击败的真实玩家冠军（{vlSettlement.defeatedOpponents.length} 位）
+                    本次击败冠军 · {vlSettlement.defeatedOpponents.length} 位
                   </div>
                   <div className="max-h-40 space-y-1.5 overflow-y-auto pr-0.5">
                     {vlSettlement.defeatedOpponents.map((opp) => {
@@ -3838,7 +3833,7 @@ function AdventureScreen({
                   </div>
                   {rewardBreakdown.moneySteps.map((st) => (
                     <div key={`m-${st.labelZh}`} className="flex items-center justify-between gap-2">
-                      <span className="text-[var(--wf-ink-muted)]">{st.labelZh}（四舍五入）</span>
+                      <span className="text-[var(--wf-ink-muted)]">{st.labelZh}</span>
                       <span className="font-pixel-num font-black text-[#d97706] dark:text-[#fbbf24]">
                         ×{st.mult.toFixed(2)} → ₽{st.result.toLocaleString()}
                       </span>
@@ -3852,7 +3847,7 @@ function AdventureScreen({
                   </div>
                   {rewardBreakdown.suppliesSteps.map((st) => (
                     <div key={`s-${st.labelZh}`} className="flex items-center justify-between gap-2">
-                      <span className="text-[var(--wf-ink-muted)]">{st.labelZh}（四舍五入）</span>
+                      <span className="text-[var(--wf-ink-muted)]">{st.labelZh}</span>
                       <span className="font-pixel-num font-black text-[#0f9d8e] dark:text-[color:var(--skin-accent-light)]">
                         ×{st.mult.toFixed(2)} → +{st.result} ◈
                       </span>
@@ -3921,7 +3916,7 @@ function AdventureScreen({
                 <div className="flex flex-wrap items-center justify-center gap-2 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px] font-black text-[var(--wf-ink-muted)]">
                   {(settlement.berriesMatured ?? 0) > 0 && (
                     <span className="text-[color:var(--skin-accent-ink)]">
-                      树果田待收 +{settlement.berriesMatured} 颗（{settlement.berryRoundsMatured} 轮）
+                      树果田待收 +{settlement.berriesMatured} 颗 · {settlement.berryRoundsMatured} 轮
                     </span>
                   )}
                   {(settlement.safariBallsAwarded ?? 0) > 0 && (
@@ -3989,7 +3984,7 @@ function AdventureScreen({
               className="wf-btn wf-btn-gold h-11 w-full gap-1.5 text-sm disabled:opacity-50"
             >
               <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>开启冠军连战（连战全服真实冠军）</span>
+              <span>开启冠军连战</span>
             </button>
           )}
           <div className="grid grid-cols-2 gap-2">
@@ -4093,17 +4088,17 @@ function AdventureScreen({
       if (!c) return null;
       if (c === 'kanto_origin') {
         if (effectiveGen.id === 'gen1') {
-          return { ok: false, text: '阵容冲突：赤红须在非 Gen 1 世代模式中挑战' };
+          return { ok: false, text: '冲突：赤红须在非 Gen 1 世代挑战' };
         }
         const legendMon = embarkSquad.find((m) => isLegendaryOrMythicalSpecies(m.id));
         if (legendMon) {
-          return { ok: false, text: `阵容冲突：${legendMon.zhName} 为传说宝可梦，不符合初代传奇规则` };
+          return { ok: false, text: `冲突：${legendMon.zhName} 为传说宝可梦` };
         }
         const nonKanto = embarkSquad.find((m) => !canReachKantoOriginSpecies(m.id));
         if (nonKanto) {
-          return { ok: false, text: `阵容冲突：${nonKanto.zhName} 不属于关都初代血脉（#001~#151）` };
+          return { ok: false, text: `冲突：${nonKanto.zhName} 非关都初代血脉` };
         }
-        return { ok: true, text: '试炼就绪 · 训练家战关都初代非传说（通关 +35% 评分）' };
+        return { ok: true, text: '试炼就绪 · 关都初代非传说 · 通关 +35%' };
       }
       if (c === 'dragon_flight') {
         const bad = embarkSquad.find((m) => {
@@ -4111,9 +4106,9 @@ function AdventureScreen({
           return !lt.has('Dragon') && !lt.has('Flying');
         });
         if (bad) {
-          return { ok: false, text: `阵容冲突：${bad.zhName} 不具备龙/飞行进化血脉` };
+          return { ok: false, text: `冲突：${bad.zhName} 非龙/飞血脉` };
         }
-        return { ok: true, text: '试炼就绪 · 训练家战龙/飞血脉（存活每只 +5% 评分）' };
+        return { ok: true, text: '试炼就绪 · 龙/飞血脉 · 存活每只 +5%' };
       }
       if (c === 'mineral_guard') {
         const bad = embarkSquad.find((m) => {
@@ -4121,9 +4116,9 @@ function AdventureScreen({
           return !lt.has('Steel') && !lt.has('Rock');
         });
         if (bad) {
-          return { ok: false, text: `阵容冲突：${bad.zhName} 不具备钢/岩石进化血脉` };
+          return { ok: false, text: `冲突：${bad.zhName} 非钢/岩血脉` };
         }
-        return { ok: true, text: '试炼就绪 · 训练家战钢/岩血脉（携宝每只 +5% 评分）' };
+        return { ok: true, text: '试炼就绪 · 钢/岩血脉 · 携宝每只 +5%' };
       }
       if (c === 'rainbow_pure') {
         const seen = new Set<string>();
@@ -4135,9 +4130,9 @@ function AdventureScreen({
           }
         }
         if (dups.length > 0) {
-          return { ok: false, text: `阵容冲突：双首发重样了 ${Array.from(new Set(dups)).join('/')} 系` };
+          return { ok: false, text: `冲突：双首发重复 ${Array.from(new Set(dups)).join('/')} 系` };
         }
-        return { ok: true, text: '试炼就绪 · 训练家战主副属性零重样（每种 +3% 评分）' };
+        return { ok: true, text: '试炼就绪 · 属性零重样 · 每种 +3%' };
       }
       if (c === 'low_bst') {
         const over = embarkSquad.find(
@@ -4145,12 +4140,12 @@ function AdventureScreen({
         );
         if (over) {
           const effBst = getEffectiveSpeciesBst(over.id, over.item ?? undefined, over.ability ?? undefined);
-          return { ok: false, text: `阵容冲突：${over.zhName}（BST ${effBst}）超过满充 ≤450 上限` };
+          return { ok: false, text: `冲突：${over.zhName} 种族 ${effBst} 超 450 上限` };
         }
-        return { ok: true, text: '试炼就绪 · 训练家战种族值 ≤450（含 Mega/变身，通关 +45% 评分）' };
+        return { ok: true, text: '试炼就绪 · 种族值 ≤450 · 通关 +45%' };
       }
       if (c === 'small_squad') {
-        return { ok: true, text: '试炼就绪 · 训练家战同行不超 3 只（通关 +40% 评分）' };
+        return { ok: true, text: '试炼就绪 · 同行 ≤3 只 · 通关 +40%' };
       }
       return null;
     })();
@@ -4280,7 +4275,7 @@ function AdventureScreen({
                       Lv.{entryStartLevel}
                     </span>
                   </div>
-                  {selectedStarterMeta && selectedPartnerMeta ? (
+                  {selectedStarterMeta && selectedPartnerMeta && (
                     <button
                       type="button"
                       onClick={() =>
@@ -4295,10 +4290,6 @@ function AdventureScreen({
                       <ArrowLeftRight className="h-3 w-3" />
                       <span>互换</span>
                     </button>
-                  ) : (
-                    <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                      2v2 双首发同场出战
-                    </span>
                   )}
                 </div>
 
@@ -4419,9 +4410,11 @@ function AdventureScreen({
                             <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-dashed border-[#ff9421]/45 bg-[#ff9421]/8 text-lg font-black text-[#e0760c]">
                               +
                             </div>
-                            <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                              {starterPool.length <= 1 ? '出发时随机补齐副手' : '选择第 2 位首发搭档'}
-                            </span>
+                            {starterPool.length <= 1 && (
+                              <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                                出发时随机补齐副手
+                              </span>
+                            )}
                           </div>
                           {starterPool.length > 1 && (
                             <button
@@ -4799,7 +4792,7 @@ function AdventureScreen({
           <div className="shrink-0 border-t-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-3.5 py-2.5">
             {confirmContractEmbark && contractPreflight && !contractPreflight.ok && (
               <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-rose-500/12 px-2.5 py-1.5 text-[10.5px] font-black text-[#be123c] dark:text-[#fda4af]">
-                <span>当前阵容将直接导致角色冲榜试炼失效，确认仍要出发？</span>
+                <span>当前阵容将使角色试炼失效，仍要出发？</span>
                 <button
                   type="button"
                   onClick={() => setConfirmContractEmbark(false)}
@@ -4838,7 +4831,7 @@ function AdventureScreen({
                 type="button"
                 disabled={loading || !profileHydrated}
                 onClick={() => setEmbarkStep('pick_random')}
-                title="本局临时随机 3 选 1 搭档（不影响原搭档）"
+                title="本局临时 3 选 1，不影响原搭档"
                 className="wf-btn wf-btn-cyan h-12 shrink-0 gap-1 px-3 text-xs"
               >
                 <Dices className="h-4 w-4" />
@@ -4874,8 +4867,8 @@ function AdventureScreen({
             }
             subtitle={
               generationsUnlocked
-                ? `已制霸 ${clearedGenCount}/9 正统世代 · 制霸各世代解锁专属角色卡与渡`
-                : '首次通关名人堂后解锁 Gen 1~9 自由切换（通关各世代解锁专属角色卡）'
+                ? `已制霸 ${clearedGenCount}/9 正统世代`
+                : '首通名人堂后解锁 Gen 1~9 自由切换'
             }
           >
               <div className="grid grid-cols-2 gap-2 overflow-y-auto pr-0.5">
@@ -4921,7 +4914,6 @@ function AdventureScreen({
                               >
                                 {gen.badgeZh}
                               </span>
-                              {cleared && <Crown className="h-3 w-3 shrink-0 text-[#f59e0b]" />}
                               {locked && <Lock className="h-3 w-3 shrink-0 text-[var(--wf-ink-muted)]" />}
                             </div>
                             <div className="mt-0.5 truncate text-xs font-black text-[var(--wf-ink)]">
@@ -5009,11 +5001,7 @@ function AdventureScreen({
                           setRulesFocusTip('残酷难度：需在城镇「城镇广场」升级「对战学院」解锁');
                           return;
                         }
-                        setRulesFocusTip(
-                          nextDiff === 'EASY'
-                            ? '简单模式为休闲体验：敌方较弱、AI 放水，不计入全服排行榜、名人堂与冠军连战'
-                            : null
-                        );
+                        setRulesFocusTip(null);
                         onLaunchConfigChange({ ...launchConfig, difficulty: nextDiff });
                       }}
                       options={DIFFICULTIES.map((d) => ({
@@ -5025,7 +5013,7 @@ function AdventureScreen({
                     />
                     {effectiveDifficulty === 'EASY' && (
                       <div className="mt-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                        休闲体验模式 · 不计入全服排行榜、名人堂与冠军连战
+                        休闲模式 · 不计入榜单、名人堂与冠军连战
                       </div>
                     )}
                   </div>
@@ -5068,8 +5056,8 @@ function AdventureScreen({
                           const nextVal = v === 'classic';
                           setRulesFocusTip(
                             nextVal
-                              ? '濒死放生（经典）：战斗中濒死的宝可梦战后永久离队'
-                              : '濒死保留（休闲）：濒死宝可梦保留在队伍中，不放生'
+                              ? '经典放生：战斗中濒死的宝可梦战后永久离队'
+                              : '休闲保留：濒死宝可梦保留在队伍中，不放生'
                           );
                           onLaunchConfigChange({ ...launchConfig, releaseOnFaint: nextVal });
                         }}
@@ -5096,7 +5084,7 @@ function AdventureScreen({
                         },
                         {
                           id: 'evGain',
-                          label: '性格与努力值 (EV)',
+                          label: '性格与努力值',
                           locked: !labDexRulesUnlocked,
                           on: !labDexRulesUnlocked || Boolean(launchConfig.evGain ?? true),
                           lockHint: '博士实验室 · 高阶规则仪解锁',
@@ -5107,7 +5095,7 @@ function AdventureScreen({
                         },
                         {
                           id: 'bagWipe',
-                          label: '裸包开局（清空局外带入）',
+                          label: '裸包开局',
                           locked: !labDexRulesUnlocked,
                           on: labDexRulesUnlocked && Boolean(launchConfig.bagWipe),
                           lockHint: '博士实验室 · 高阶规则仪解锁',
@@ -5115,8 +5103,8 @@ function AdventureScreen({
                             const next = !launchConfig.bagWipe;
                             setRulesFocusTip(
                               next
-                                ? '裸包开局：不带入局外背包与硬币盒，以 5 球 + 1 伤药纯净起步'
-                                : '快照带入：自动带入局外背包、硬币盒与搭档携带物（局后无损恢复）'
+                                ? '裸包开局：不带入局外背包与硬币盒，以 5 球 + 1 伤药起步'
+                                : '快照带入：带入局外背包、硬币盒与搭档携带物，局后无损恢复'
                             );
                             onLaunchConfigChange({ ...launchConfig, bagWipe: next });
                           },
@@ -5143,7 +5131,7 @@ function AdventureScreen({
                               }}
                               className="wf-btn wf-btn-slate h-7 shrink-0 !rounded-lg px-2 text-[10px]"
                             >
-                              博士实验室 →
+                              前往 →
                             </button>
                           ) : (
                             <button
@@ -5195,7 +5183,7 @@ function AdventureScreen({
                           }}
                           className="wf-btn wf-btn-slate h-7 shrink-0 !rounded-lg px-2 text-[10px]"
                         >
-                          城镇广场 →
+                          前往 →
                         </button>
                       </div>
                     )}
@@ -5248,7 +5236,7 @@ function AdventureScreen({
                           }}
                           className="wf-btn wf-btn-slate h-7 shrink-0 !rounded-lg px-2 text-[10px]"
                         >
-                          城镇广场 →
+                          前往 →
                         </button>
                       </div>
                     )}
@@ -5269,7 +5257,7 @@ function AdventureScreen({
                               }}
                               className="text-[10px] font-black text-[#0f766e] dark:text-[color:var(--skin-accent-light)]"
                             >
-                              挑战前沿建造台座 →
+                              建造台座 →
                             </button>
                           )}
                         </div>
@@ -5283,7 +5271,7 @@ function AdventureScreen({
                                 type="button"
                                 onClick={() => {
                                   if (!unlocked) {
-                                    setRulesFocusTip(`挑战前沿 · 建造「${p.nameZh}台座」后解锁（纯我方正向收益）`);
+                                    setRulesFocusTip(`挑战前沿 · 建造「${p.nameZh}台座」后解锁`);
                                     return;
                                   }
                                   toggleGimmick(p.id);
@@ -5303,11 +5291,6 @@ function AdventureScreen({
                             );
                           })}
                         </div>
-                        {unlockedGimmicks.length === 0 && (
-                          <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                            挑战前沿 · 建造对应台座后解锁
-                          </div>
-                        )}
                         {unlockedGimmicks.length > 0 && (
                           <div className="flex min-h-9 items-center justify-between gap-2 rounded-xl border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2.5 py-1">
                             <div>
@@ -5322,15 +5305,10 @@ function AdventureScreen({
                               aria-checked={Boolean(launchConfig.enemyGimmicksEnabled)}
                               aria-label="敌方机制解放"
                               onClick={() => {
-                                const nextVal = !launchConfig.enemyGimmicksEnabled;
-                                setRulesFocusTip(
-                                  nextVal
-                                    ? '敌方机制解放：馆主与冠军可启用对应机制，结算赏金与建材 +30%'
-                                    : '已关闭敌方机制解放：仅我方使用对战机制'
-                                );
+                                setRulesFocusTip(null);
                                 onLaunchConfigChange({
                                   ...launchConfig,
-                                  enemyGimmicksEnabled: nextVal,
+                                  enemyGimmicksEnabled: !launchConfig.enemyGimmicksEnabled,
                                 });
                               }}
                               className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition ${
@@ -5347,7 +5325,7 @@ function AdventureScreen({
                         )}
                         {activeGimmicks.length > 0 && (
                           <p className="text-[10px] font-bold text-[#d97706]">
-                            4 大机制同场共存（单只不叠加），各自独立拥有 1 点充能，击败劲敌掉落「星愿充能核」可重新点亮
+                            4 大机制共存、单只不叠加，各 1 点充能，击败劲敌掉「星愿充能核」充能
                           </p>
                         )}
                       </div>
@@ -5365,7 +5343,7 @@ function AdventureScreen({
                           }}
                           className="wf-btn wf-btn-slate h-7 shrink-0 !rounded-lg px-2 text-[10px]"
                         >
-                          挑战前沿 →
+                          前往 →
                         </button>
                       </div>
                     )}
@@ -5583,7 +5561,7 @@ function AdventureScreen({
             pokedexVariant={effectiveGen.pokedexVariantKey}
             profileId={profile?.id}
             mode="embark_random"
-            cancelLabel="取消返回"
+            cancelLabel="返回"
             fallbackEmbarkLabel={`带「${selectedStarterMeta.zhName}」出发`}
             onClose={() => {
               setEmbarkStep(null);
@@ -5666,7 +5644,7 @@ function AdventureScreen({
               </button>
             }
           >
-            捕捉大赛评委已计分，请先回大赛领奖再推进其他操作
+            捕捉大赛已计分，请先回大赛领奖
           </NoticeBar>
         </div>
       )}
@@ -5695,14 +5673,14 @@ function AdventureScreen({
       />
 
       {pendingContest && prizeGuard && (
-        <WfModal variant="dialog" title={progressUi.continuePrize} onClose={() => setPrizeGuard(false)}>
+        <WfModal variant="dialog" title="大赛待领奖" onClose={() => setPrizeGuard(false)}>
           <p className="p-3 text-sm">{progressUi.prizeGuard}</p>
           <div className="flex gap-2 p-3">
             <button type="button" className="wf-btn wf-btn-slate min-h-11" onClick={() => setPrizeGuard(false)}>
               {progressUi.cancel}
             </button>
             <button type="button" className="wf-btn wf-btn-cyan min-h-11 flex-1" onClick={resumeContest}>
-              {progressUi.continuePrize}
+              去领奖
             </button>
           </div>
         </WfModal>
@@ -5716,7 +5694,7 @@ function AdventureScreen({
           panelClassName="max-w-xs"
         >
             <p className="text-xs font-medium text-[var(--wf-ink-muted)]">
-              清空 {stageLabel} 进度并放弃本局战败结算（金币 / 建材 / 树果成熟；已解锁图鉴与成就保留）
+              清空 {stageLabel} 进度并放弃本局结算，已解锁图鉴与成就保留
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button

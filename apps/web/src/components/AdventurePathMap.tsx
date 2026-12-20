@@ -47,7 +47,7 @@ const ROOM_VISUAL_META: Record<RoomType, AdventureMapRoomMeta> = {
   },
   PASS: {
     label: '安全捷径',
-    desc: '无遭遇的平坦林间通道，可直接前进至下一层。',
+    desc: '无遭遇通道，直达下层。',
     accentHex: '#78716c',
     tintBg: '#f5f5f4',
     borderHex: '#d6d3d1',
@@ -115,7 +115,7 @@ const ROOM_VISUAL_META: Record<RoomType, AdventureMapRoomMeta> = {
   },
   SHRINE: {
     label: '古老神殿',
-    desc: '随机神殿祭坛：以诅咒换取圣灰复活、全队回血、IV 强化或秘宝护符。',
+    desc: '以诅咒换复活、回血、个体强化或护符。',
     accentHex: '#0891b2',
     tintBg: '#cffafe',
     borderHex: '#67e8f9',
@@ -137,7 +137,7 @@ const ROOM_VISUAL_META: Record<RoomType, AdventureMapRoomMeta> = {
   },
   BATTLE_SIM: {
     label: '对战模拟',
-    desc: '公平 3v3 租借赌注战，胜出赢大奖，落败承担赌注代价。',
+    desc: '3v3 租借赌注战，胜赢大奖、负付代价。',
     accentHex: '#ea580c',
     tintBg: '#ffedd5',
     borderHex: '#fdba74',
@@ -528,7 +528,7 @@ export function AdventurePathMap({
                 title="打开队伍手动进化清单"
               >
                 <Sparkles className="h-3 w-3" />
-                <span>进化({readyEvoCount})</span>
+                <span>进化 {readyEvoCount}</span>
               </button>
             )}
             <button
@@ -1226,15 +1226,15 @@ export function AdventurePathMap({
               </span>
               {(() => {
                 const restSubDesc: Record<string, string> = {
-                  SHOP: '精灵球 / 回复药品 / TM·TR（无护士治疗）',
-                  BATTLE: '携带物 / 进化石 / 稀有商店 / 教学师（无护士治疗）',
+                  SHOP: '精灵球 / 药品 / TM·TR · 无护士',
+                  BATTLE: '携带物 / 进化石 / 稀有店 / 教学 · 无护士',
                   DAYCARE: '护士满血+补满水壶 · 树果 / 薄荷 / 快递与电话',
                   FULL: '全摊位开放 · 护士满血+补满水壶 + 神秘人',
                 };
                 const routeSubDesc: Record<string, string> = {
-                  CALM: '轻松难度 · 4 只野生点 + 1 名巡逻训练家',
-                  AVERAGE: '标准难度 · 5 只野生点 + 2 名巡逻训练家',
-                  TOUGH: '险峻难度 · 6 只高阶野生点 + 2 名强力训练家',
+                  CALM: '4 处野生点 + 1 名训练家',
+                  AVERAGE: '5 处野生点 + 2 名训练家',
+                  TOUGH: '6 处高阶野生点 + 2 名强力训练家',
                 };
                 let previewDesc = ROOM_VISUAL_META[selectedNode.roomType].desc;
                 if (selectedNode.roomType === 'RESTSTOP' && selectedNode.subType && restSubDesc[selectedNode.subType]) {
@@ -1259,15 +1259,10 @@ export function AdventurePathMap({
                     }
                   }
                 }
-                const lockHint = !selectedIsSelectable
-                  ? selectedIsVisited
-                    ? '已完成此节点'
-                    : selectedIsBlocked
-                      ? '已错过的分支路径'
-                      : run.activeNodeId && run.activeNodeId !== selectedNode.id
-                        ? '请先完成当前已进入的节点'
-                        : '需先通过前置相连节点'
-                  : null;
+                const lockHint =
+                  !selectedIsSelectable && !selectedIsVisited && !selectedIsBlocked && run.activeNodeId && run.activeNodeId !== selectedNode.id
+                    ? '先完成当前节点'
+                    : null;
                 return (
                   <span className="block truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
                     {lockHint ? `${lockHint} · ${previewDesc}` : previewDesc}

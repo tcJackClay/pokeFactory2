@@ -124,7 +124,7 @@ async function honey(s) {
   await s.shot('bait-lock');
   assert(await button(s.page, /^水(?:系)?$/).isDisabled());
   await s.tap(button(s.page, '遭遇').first(), 'encounter-tab');
-  await s.tap(button(s.page, '遭遇').last(), 'encounter');
+  await s.tap(button(s.page, '开战'), 'encounter');
   await masterThrow(s);
   assert.deepEqual(stored(s), locked);
   let fails = 0;

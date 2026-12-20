@@ -876,18 +876,13 @@ export function PartnerCultivationSheet({
                     <ItemSprite itemKey="sitrusberry" className="h-4 w-4" />
                     果仓 {berries}
                   </span>
-                  {hasGrowth && (
-                    <span className="font-pixel-num inline-flex items-center gap-0.5 text-[color:var(--skin-accent-ink)]">
-                      <Sparkles className="h-3.5 w-3.5" />
-                      同步 {charges}/5
-                    </span>
-                  )}
                 </div>
                 {hasMarket && (
                   <button
                     type="button"
                     disabled={busy || profile.money < TOWN_EMERGENCY_BERRY_PRICE * 3}
                     onClick={handleBuyBerries}
+                    aria-label={`+3果 ₽${TOWN_EMERGENCY_BERRY_PRICE * 3}`}
                     className="wf-btn wf-btn-gold h-6 gap-0.5 !rounded-md px-2 text-[10px]"
                   >
                     <span>+3</span>
@@ -902,7 +897,7 @@ export function PartnerCultivationSheet({
                   {hasGrowth && (
                     <span className="inline-flex items-center gap-0.5 rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[#0f766e] dark:text-[color:var(--skin-accent-light)]">
                       <Sparkles className="h-2.5 w-2.5" />
-                      同步 +2：1次（剩 {charges}/5）
+                      同步 +2 · {charges}/5
                     </span>
                   )}
                   {hasBakery && (
@@ -1103,9 +1098,7 @@ export function PartnerCultivationSheet({
               ) : (
                 <>
                   <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-black text-[var(--wf-ink)]">
-                      薄荷改性格 · 当前「{getNatureZh(activeMon.nature)}」
-                    </span>
+                    <span className="font-black text-[var(--wf-ink)]">薄荷改性格</span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -1143,9 +1136,7 @@ export function PartnerCultivationSheet({
 
                   <div className="flex flex-col gap-2 border-t border-[var(--wf-border-card)] pt-2.5">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-black text-[var(--wf-ink)]">
-                        当前特性：{getAbilityZh(activeMon.ability, activeMon.ability || '未知')}
-                      </span>
+                      <span className="font-black text-[var(--wf-ink)]">切换特性</span>
                       {hasLockedUniqueAbility ? (
                         <span className="inline-flex items-center gap-1 rounded bg-rose-500/12 px-1.5 py-0.5 text-[9.5px] font-black text-rose-700 dark:text-rose-300">
                           <UniqueIcon rarity={activeMon.uniqueMeta?.rarity ?? 'EXOTIC'} className="h-3 w-3" />
@@ -1196,7 +1187,7 @@ export function PartnerCultivationSheet({
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="font-black text-[var(--wf-ink)]">
-                  {organizingMoves ? '整理配招（调整顺序或遗忘）' : '起手配招（点选要替换的槽位）'}
+                  {organizingMoves ? '整理配招' : '起手配招'}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <span
@@ -1372,7 +1363,7 @@ export function PartnerCultivationSheet({
                 {(
                   [
                     { id: 'all', label: '全部' },
-                    { id: 'free', label: `免费(${freeMoveCount})` },
+                    { id: 'free', label: `免费 ${freeMoveCount}` },
                     { id: 'egg', label: '蛋招' },
                     { id: 'tutor', label: '教学' },
                   ] as const
@@ -1395,7 +1386,7 @@ export function PartnerCultivationSheet({
 
               {!hasDojo && (
                 <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                  <span>已购永久 TM 与回忆招式免费学；建「招式道场」开放蛋招/教学</span>
+                  <span>建「招式道场」解锁蛋招/教学</span>
                   {onGoTown && (
                     <button
                       type="button"
@@ -1490,17 +1481,12 @@ export function PartnerCultivationSheet({
           {/* ── TAB 4: HELD ITEM (Equip / Unequip / 1-Tap Transfer from Other Partners) ── */}
           {tab === 'item' && (
             <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-xs">
-                <span className="flex min-w-0 items-center gap-1.5 font-bold text-[var(--wf-ink-muted)]">
-                  {activeMon.item && <ItemSprite itemKey={activeMon.item} className="h-5 w-5 shrink-0" />}
-                  <span className="truncate">
-                    当前携带：
-                    <strong className="font-black text-[#e0760c]">
-                      {activeMon.item ? getHeldItemZh(activeMon.item) : '无'}
-                    </strong>
+              {activeMon.item && (
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2 text-xs">
+                  <span className="flex min-w-0 items-center gap-1.5 font-black text-[#e0760c]">
+                    <ItemSprite itemKey={activeMon.item} className="h-5 w-5 shrink-0" />
+                    <span className="truncate">{getHeldItemZh(activeMon.item)}</span>
                   </span>
-                </span>
-                {activeMon.item && (
                   <button
                     type="button"
                     disabled={busy}
@@ -1509,8 +1495,8 @@ export function PartnerCultivationSheet({
                   >
                     卸下
                   </button>
-                )}
-              </div>
+                </div>
+              )}
 
               {(totalBagHeldCount + otherPartnerItems.length > 6 || itemQuery) && (
                 <WfSearchInput
@@ -1618,7 +1604,7 @@ export function PartnerCultivationSheet({
                   }`}
                 >
                   {isStarter ? <Check className="h-3.5 w-3.5" /> : <Star className="h-3.5 w-3.5" />}
-                  <span>{isStarter ? '✓ 当前搭档' : '设为搭档'}</span>
+                  <span>{isStarter ? '当前搭档' : '设为搭档'}</span>
                 </button>
                 {hasDoublesPartnerSlot && (
                   <button

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ReleaseButton } from '../components/ReleaseButton';
-import { PcCleanupList, pcPosition } from '../components/ReleaseMembers';
+import { PcCleanupList } from '../components/ReleaseMembers';
 import { getDexSpeciesById } from '@rogue/battle-adapter/dex';
 import { getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import {
@@ -97,7 +97,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
     [storedMons]
   );
   const review = useMemo(() => reviewPcCleanup(profile ?? {}), [profile]);
-  const places = useMemo(() => new Map(review.rows.map(row => [row.mon.uid, pcPosition(row)])), [review]);
+  const positions = useMemo(() => new Map(review.rows.map(row => [row.mon.uid, row.position])), [review]);
   const cleanupPlan = review.plan;
 
   useEffect(() => {
@@ -253,27 +253,30 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
           </button>
         </div>
 
-        {/* Box capacity and full-inventory cleanup review */}
+        {/* Current bucket capacity */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-1.5 text-[10.5px]">
-          <div className="font-pixel-num flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-bold text-[var(--wf-ink-muted)]">
-            <span className={bucketCounts.regular >= PC_BOX_REGULAR_CAPACITY ? 'text-rose-500' : ''}>
-              常规 {bucketCounts.regular}/{PC_BOX_REGULAR_CAPACITY}
-            </span>
-            <span className={bucketCounts.unique >= PC_BOX_UNIQUE_CAPACITY ? 'text-rose-500' : ''}>
-              独特 {bucketCounts.unique}/{PC_BOX_UNIQUE_CAPACITY}
-            </span>
-            <span className={bucketCounts.exotic >= PC_BOX_EXOTIC_CAPACITY ? 'text-rose-500' : ''}>
-              异域 {bucketCounts.exotic}/{PC_BOX_EXOTIC_CAPACITY}
-            </span>
-            <span className={bucketCounts.legend >= PC_BOX_LEGEND_CAPACITY ? 'text-rose-500' : ''}>
-              传说 {bucketCounts.legend}/{PC_BOX_LEGEND_CAPACITY}
-            </span>
+          <div className="font-pixel-num font-bold text-[var(--wf-ink-muted)]">
+            {(() => {
+              const cur =
+                boxTab === 'regular'
+                  ? { label: '常规仓', used: bucketCounts.regular, cap: PC_BOX_REGULAR_CAPACITY }
+                  : boxTab === 'unique'
+                    ? { label: '独特仓', used: bucketCounts.unique, cap: PC_BOX_UNIQUE_CAPACITY }
+                    : boxTab === 'exotic'
+                      ? { label: '异域仓', used: bucketCounts.exotic, cap: PC_BOX_EXOTIC_CAPACITY }
+                      : { label: '传说仓', used: bucketCounts.legend, cap: PC_BOX_LEGEND_CAPACITY };
+              return (
+                <span className={cur.used >= cur.cap ? 'text-rose-500' : ''}>
+                  {cur.label} {cur.used}/{cur.cap}
+                </span>
+              );
+            })()}
           </div>
         </div>
         {profile && cleanupPlan.removeCount > 0 && (
           <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">
-            <p className="text-xs font-bold leading-relaxed">
-              含常规和传说仓<br />不受搜索与当前仓影响
+            <p className="text-xs font-bold text-[var(--wf-ink-muted)]">
+              可清理 {cleanupPlan.removeCount} 只重复
             </p>
             <ReleaseButton
               title="全仓清理重复" count={cleanupPlan.removeCount} disabled={busyCleanup}
@@ -312,10 +315,10 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                   ? '暂无传说宝可梦'
                   : '升级传说洞窟或捕获传说后解锁'
                 : boxTab === 'unique'
-                  ? '暂无动态独特宝可梦'
+                  ? '暂无独特宝可梦'
                   : boxTab === 'exotic'
                     ? '暂无异域宝可梦'
-                    : '电脑盒子为空，去冒险领养初始搭档吧'}
+                    : '电脑盒子为空'}
           </p>
           {query.trim() ? (
             <button
@@ -334,7 +337,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
               onClick={onGoAdventure}
               className="wf-btn wf-btn-gold h-9 px-4 text-xs"
             >
-              前往冒险领养搭档 →
+              去领养搭档 →
             </button>
           ) : null}
         </div>
@@ -389,8 +392,10 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                 <span className="mt-0.5 max-w-full truncate text-[11px] font-black text-[var(--wf-ink)]">
                   {mon.uniqueMeta?.titleZh || getSpeciesZh(mon.speciesId, mon.name)}
                 </span>
-                {!isLegacyCard && (
-                  <span className="mt-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">{places.get(mon.uid)}</span>
+                {!isLegacyCard && positions.has(mon.uid) && (
+                  <span className="font-pixel-num mt-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                    #{positions.get(mon.uid)}
+                  </span>
                 )}
                 <div className="mt-0.5 flex max-w-full items-center justify-center gap-1 whitespace-nowrap text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
                   {isStarter && (

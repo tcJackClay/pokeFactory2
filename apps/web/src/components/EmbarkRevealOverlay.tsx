@@ -32,7 +32,9 @@ export function EmbarkRevealOverlay({ run, cardNameZh, onDone }: EmbarkRevealOve
       icon: <Compass className="h-5 w-5" />,
       label: '世代与生态',
       value: gen.nameZh,
-      detail: `${gen.regionZh} · 首段${biome.labelZh}`,
+      detail: gen.regionZh && !gen.nameZh.includes(gen.regionZh.replace(/地区$/, ''))
+        ? `${gen.regionZh} · 首段${biome.labelZh}`
+        : `首段${biome.labelZh}`,
       accent: gen.accentHex,
       avatar: gen.representativeSprite,
     },
@@ -41,7 +43,7 @@ export function EmbarkRevealOverlay({ run, cardNameZh, onDone }: EmbarkRevealOve
       icon: <Skull className="h-5 w-5" />,
       label: '本局宿敌',
       value: run.evilTeamNameZh ?? '行踪不明',
-      detail: run.evilTeamNameZh ? '据点将出现在路线中' : '尚未现身',
+      detail: run.evilTeamNameZh ? '路线含据点' : '',
       accent: '#e11d48',
       avatar: undefined,
     },
@@ -102,7 +104,9 @@ export function EmbarkRevealOverlay({ run, cardNameZh, onDone }: EmbarkRevealOve
               <div className="min-w-0 flex-1">
                 <div className="text-[10px] font-black text-[var(--wf-ink-muted)]">{c.label}</div>
                 <div className="truncate text-[15px] font-black text-[var(--wf-ink)]">{c.value}</div>
-                <div className="truncate text-[11px] font-bold text-[var(--wf-ink-muted)]">{c.detail}</div>
+                {c.detail && (
+                  <div className="truncate text-[11px] font-bold text-[var(--wf-ink-muted)]">{c.detail}</div>
+                )}
               </div>
             </div>
           ) : (

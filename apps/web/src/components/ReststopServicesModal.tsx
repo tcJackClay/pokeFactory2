@@ -13,7 +13,7 @@ import {
   TM_CATALOG,
 } from '@rogue/core';
 import type { PlayerProfile, RunState } from '@rogue/shared';
-import { BookOpen, Package, PhoneCall, Trash2 } from 'lucide-react';
+import { Package, PhoneCall, Trash2 } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
 import { MonPickerStrip } from './MonPickerStrip';
 import { MoveOptionRow } from './MoveOptionRow';
@@ -161,7 +161,7 @@ export function ReststopServicesModal({
           ? TM_CATALOG.map((t) => ({
               key: t.moveId,
               spriteKey: `tm-${(t.type || 'normal').toLowerCase()}`,
-              nameZh: `${t.nameZh} [TM]`,
+              nameZh: t.nameZh,
               descZh: t.descZh,
               price: Math.max(100, Math.round(t.price * priceMult)),
               tier: t.tier,
@@ -359,7 +359,7 @@ export function ReststopServicesModal({
               <WfSearchInput
                 value={safariQuery}
                 onChange={setSafariQuery}
-                placeholder={`搜索搭档 (${safariChoices.length})...`}
+                placeholder={`搜索搭档 · ${safariChoices.length}`}
                 className="shrink-0"
               />
             )}
@@ -429,10 +429,10 @@ export function ReststopServicesModal({
               <span className="flex items-center gap-1">
                 <Package className="h-3.5 w-3.5 text-[#e0760c]" />
                 {run.courierOrder
-                  ? `待派送：${run.courierOrder.nameZh}（下站签收）`
+                  ? `待派送：${run.courierOrder.nameZh} · 下站签收`
                   : courierUsed
                     ? '本站已订购'
-                    : '全目录订购，下个休息站自动签收'}
+                    : '下单后下站签收'}
               </span>
             </div>
 
@@ -445,7 +445,7 @@ export function ReststopServicesModal({
               }}
               className="shrink-0"
               options={[
-                { id: 'held_item', label: `携带物(${NON_BERRY_HELD_ITEMS.length})`, activeTone: 'gold' },
+                { id: 'held_item', label: '携带物', badge: NON_BERRY_HELD_ITEMS.length, activeTone: 'gold' },
                 { id: 'evo_item', label: '进化石', activeTone: 'emerald' },
                 { id: 'tm', label: '永久TM', activeTone: 'cyan' },
               ]}
@@ -454,7 +454,7 @@ export function ReststopServicesModal({
             <WfSearchInput
               value={courierQuery}
               onChange={setCourierQuery}
-              placeholder="搜道具名或效果（如 剩饭 / 讲究 / 披带 / 命玉）…"
+              placeholder="搜道具名或效果..."
               className="shrink-0"
             />
 
@@ -498,13 +498,6 @@ export function ReststopServicesModal({
 
         {tab === 'tutor' && (
           <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">
-            <div className="flex shrink-0 items-center justify-between text-[11px] font-bold text-[var(--wf-ink-muted)]">
-              <span className="flex items-center gap-1">
-                <BookOpen className="h-3.5 w-3.5 text-[#0284c7]" />
-                蛋招式 / 特殊教学 · 点垃圾桶可忘招
-              </span>
-            </div>
-
             <MonPickerStrip
               showSprite={false}
               items={run.party.map((m) => ({
@@ -524,9 +517,7 @@ export function ReststopServicesModal({
             {activeMon && (
               <div className="shrink-0">
                 <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                  {activeMon.moves.length < 4
-                    ? '当前配招（还有空位将自动追加 / 右侧忘招）'
-                    : '当前配招（点选替换位 / 右侧忘招）'}
+                  {activeMon.moves.length < 4 ? '当前配招' : '点选替换位'}
                 </div>
                 <div className="mt-1 grid grid-cols-2 gap-1.5">
                   {activeMon.moves.map((mv, idx) => (
@@ -586,7 +577,7 @@ export function ReststopServicesModal({
             <div className="min-h-0 flex-1 divide-y divide-[var(--wf-border-card)] overflow-y-auto pb-2">
               {tutorMoves.length === 0 ? (
                 <WfEmptyState>
-                  暂无可教学的蛋/特殊招式（升级招式请在「整备」免费回忆）
+                  暂无可教学招式
                 </WfEmptyState>
               ) : (
                 tutorMoves.map((mv) => {

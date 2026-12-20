@@ -2449,14 +2449,14 @@ export function BattleArena({
                   const notes: string[] = [];
                   const w = (snapshot.weather ?? '').toLowerCase();
                   const t = (snapshot.terrain ?? '').toLowerCase();
-                  if (w.includes('sun') || w === 'desolateland') notes.push('晴天：火系×1.5 · 水系×0.5');
-                  else if (w.includes('rain') || w === 'primordialsea') notes.push('下雨：水系×1.5 · 火系×0.5');
-                  else if (w.includes('sand')) notes.push('沙暴：岩系特防×1.5 · 非岩钢地每回合损血');
-                  else if (w.includes('snow') || w.includes('hail')) notes.push('雪天：冰系物防×1.5');
-                  if (t.includes('grassy')) notes.push('青草场地：草系×1.3 · 地震/重踏威力减半 · 接地回合回 1/16 血');
-                  else if (t.includes('electric')) notes.push('电气场地：电系×1.3 · 接地防睡眠');
-                  else if (t.includes('psychic')) notes.push('精神场地：超能×1.3 · 接地免疫先制招式');
-                  else if (t.includes('misty')) notes.push('薄雾场地：龙系×0.5 · 接地防异常状态');
+                  if (w.includes('sun') || w === 'desolateland') notes.push('火×1.5 · 水×0.5');
+                  else if (w.includes('rain') || w === 'primordialsea') notes.push('水×1.5 · 火×0.5');
+                  else if (w.includes('sand')) notes.push('岩特防×1.5 · 非岩钢地损血');
+                  else if (w.includes('snow') || w.includes('hail')) notes.push('冰物防×1.5');
+                  if (t.includes('grassy')) notes.push('草×1.3 · 地震/重踏减半 · 接地回 1/16');
+                  else if (t.includes('electric')) notes.push('电×1.3 · 接地防眠');
+                  else if (t.includes('psychic')) notes.push('超×1.3 · 接地免先制');
+                  else if (t.includes('misty')) notes.push('龙×0.5 · 接地防异常');
                   if (notes.length === 0) return null;
                   return (
                     <div className="col-span-2 rounded-lg bg-sky-500/10 px-2 py-1 text-[10px] font-bold leading-snug text-[#0369a1] dark:text-[#7dd3fc]">
@@ -2770,21 +2770,23 @@ export function BattleArena({
                   </h3>
                   <span className="font-pixel-num shrink-0 rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-xs font-black text-[color:var(--skin-accent-strong)]">
                     {isRentalSim
-                      ? '租借 3v3 · 结算赌注'
+                      ? '租借 3v3'
                       : roomType === 'CATCHING_CONTEST' && snapshot.outcome !== 'LOSE'
-                        ? '进入评委打分'
+                        ? '评委打分'
                         : `+${snapshot.expGainedTotal} EXP · +₽${snapshot.moneyReward}`}
                   </span>
                 </div>
 
-                <div role="status" className="text-xs font-bold leading-snug text-[var(--wf-ink-muted)]">
-                  {finishing ? progressUi.saving : pending}
-                </div>
+                {(finishing || !isPartyFullOnCatch) && (
+                  <div role="status" className="text-xs font-bold leading-snug text-[var(--wf-ink-muted)]">
+                    {finishing ? progressUi.saving : pending}
+                  </div>
+                )}
 
                 {isPartyFullOnCatch && snapshot.caughtMon && (
                   <div className="flex flex-col gap-2 border-t border-[var(--wf-border-card)] pt-2.5">
                     <div className="text-xs font-black text-[#d97706]">
-                      队伍已满（{effectivePostCount}/{maxPartySize}）· 选择替换
+                      队伍已满 {effectivePostCount}/{maxPartySize} · 选择替换
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {replaceableParty.map((m) => {
@@ -2817,7 +2819,7 @@ export function BattleArena({
                       <div key={`${n.monUid}-${n.itemId}-${idx}`} className="text-[11px] font-semibold text-[var(--wf-ink)]">
                         {n.action === 'restored' && `返还 ${n.monName}「${n.itemNameZh}」`}
                         {n.action === 'berry_requipped' &&
-                          `${n.monName} 补齐「${n.itemNameZh}」（余 ${n.remainingInBag ?? 0}）`}
+                          `${n.monName} 补齐「${n.itemNameZh}」· ×${n.remainingInBag ?? 0}`}
                         {n.action === 'berry_depleted' && `${n.monName} 耗尽「${n.itemNameZh}」`}
                         {n.action === 'stolen_kept' && `${n.monName} 保留「${n.itemNameZh}」`}
                         {n.action === 'stolen_reverted' && `归还「${n.itemNameZh}」`}
@@ -2853,7 +2855,7 @@ export function BattleArena({
                 {!isRentalSim && pendingMoveMons.length > 0 && (
                   <div className="flex flex-col gap-1 border-t border-[var(--wf-border-card)] pt-2 text-[11px]">
                     <span className="font-black text-[#0284c7]">
-                      领悟新招（整备可随时免费学习）
+                      领悟新招
                     </span>
                     {pendingMoveMons.map(({ mon, moveNames }) => (
                       <div key={mon.uid} className="truncate font-semibold text-[var(--wf-ink)]">
@@ -2880,7 +2882,7 @@ export function BattleArena({
                     >
                       {selectedReplaceMon
                         ? `替换 ${getSpeciesZh(selectedReplaceMon.speciesId, selectedReplaceMon.name)} →`
-                        : '先选择要替换的队友'}
+                        : '确认替换'}
                     </button>
                     <button
                       type="button"
@@ -2903,7 +2905,7 @@ export function BattleArena({
                     {isRentalSim
                       ? snapshot.outcome === 'LOSE'
                         ? '结算赌注并返回'
-                        : '领取赌注并返回 →'
+                        : '领取赌注 →'
                       : snapshot.outcome === 'LOSE'
                         ? allowSurrender ? battleEntryUi.finishLap
                           : config.activeCharms?.includes('charm_extra_life') ? battleEntryUi.finish
@@ -2940,10 +2942,8 @@ export function BattleArena({
                         <span className="shrink-0 opacity-85">
                           {q0
                             ? `· ${q0.label}`
-                            : snapshot.activeControlSlot === 0
-                              ? snapshot.forceSwitch && p0.fainted
-                                ? '· 待替补'
-                                : '· 操作中'
+                            : snapshot.activeControlSlot === 0 && snapshot.forceSwitch && p0.fainted
+                              ? '· 待替补'
                               : ''}
                         </span>
                       </span>
@@ -2966,7 +2966,7 @@ export function BattleArena({
                             : snapshot.activeControlSlot === 1
                               ? snapshot.forceSwitch && p1.fainted
                                 ? '· 待替补'
-                                : '· 操作中'
+                                : ''
                               : '· 待命'}
                         </span>
                       </span>
@@ -3500,8 +3500,8 @@ export function BattleArena({
                     >
                       {snapshot.turn <= 3
                         ? snapshot.doubles
-                          ? '点选招式预览 · 可点下方目标或敌方立绘切换后出招'
-                          : '点选招式预览 · 再次点击出招'
+                          ? '点选招式 · 可切换目标'
+                          : '点选招式出招'
                         : '长按招式查看详情'}
                     </div>
                   )}
@@ -3523,7 +3523,7 @@ export function BattleArena({
                     }`}
                   >
                     <ItemSprite itemKey="poke-ball" className="h-4 w-4" />
-                    <span>精灵球 ({totalBalls})</span>
+                    <span>精灵球 {totalBalls}</span>
                   </button>
                   <button
                     type="button"
@@ -3535,7 +3535,7 @@ export function BattleArena({
                     }`}
                   >
                     <ItemSprite itemKey="hyper-potion" className="h-4 w-4" />
-                    <span>恢复药 ({totalHeals})</span>
+                    <span>恢复药 {totalHeals}</span>
                   </button>
                 </div>
 
@@ -3543,7 +3543,7 @@ export function BattleArena({
                   <div className="flex flex-col gap-1.5">
                     {snapshot.speciesClauseBlocked && (
                       <div className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#d97706]">
-                        【同种限制】队伍已有该物种，无法投掷精灵球
+                        同种限制 · 不可捕捉
                       </div>
                     )}
                     <div className="grid grid-cols-2 gap-2">
@@ -3607,12 +3607,12 @@ export function BattleArena({
                   <div className="flex flex-col gap-1.5">
                     {config.activeCurses?.includes('curse_no_battle_heal') && (
                       <div className="rounded-lg bg-rose-500/12 px-2.5 py-1 text-center text-[11px] font-black text-rose-500">
-                        【禁药诅咒】生效中，战斗内无法使用非精灵球道具
+                        禁药生效 · 无法用药
                       </div>
                     )}
                     {snapshot.doubles && (snapshot.pendingDoublesChoices?.length ?? 0) > 0 && (
                       <div className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#d97706]">
-                        ①号位已选定行动，使用背包恢复药请先点上方「重选①」
+                        用药请先点上方「重选①」
                       </div>
                     )}
                     <div className="grid grid-cols-2 gap-2">
@@ -3706,12 +3706,12 @@ export function BattleArena({
               <div className="flex flex-col gap-1.5">
                 {snapshot.reviving && (
                   <div className="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#0f9d8e]">
-                    【复生祈祷】请选择一位濒死队友复活（恢复 50% HP）
+                    复生祈祷 · 选濒死队友复活 50% HP
                   </div>
                 )}
                 {snapshot.trapped && !snapshot.forceSwitch && (
                   <div className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#d97706]">
-                    当前被束缚，无法主动替换宝可梦
+                    已被束缚，无法换人
                   </div>
                 )}
                 <div className="grid grid-cols-2 gap-2">

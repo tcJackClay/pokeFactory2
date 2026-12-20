@@ -268,6 +268,7 @@ export function TownBakeryPanel({
             type="button"
             disabled={busy || profile.money < TOWN_EMERGENCY_BERRY_PRICE * 3}
             onClick={handleBuyEmergencyBerries}
+            aria-label={`+3果 ₽${TOWN_EMERGENCY_BERRY_PRICE * 3}`}
             className="wf-btn wf-btn-gold h-6 gap-0.5 !rounded-md px-2 text-[10px]"
           >
             <span>+3</span>

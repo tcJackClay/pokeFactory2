@@ -253,7 +253,6 @@ export function SettingsPage({
             <div className="border-t border-[var(--wf-border-card)] pt-3">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-xs font-black text-[var(--wf-ink)]">主题皮肤</span>
-                <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">在城镇风貌中解锁</span>
               </div>
               <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="主题皮肤">
                 {TOWN_STYLES_CATALOG.map((st) => {
@@ -302,15 +301,12 @@ export function SettingsPage({
 
             {/* Embark reveal */}
             <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-3">
-              <div>
-                <div className="text-xs font-black text-[var(--wf-ink)]">跳过启程演出</div>
-                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">出发时不播放启程签翻牌</div>
-              </div>
+              <div className="text-xs font-black text-[var(--wf-ink)]">跳过启程签</div>
               <button
                 type="button"
                 role="switch"
                 aria-checked={skipEmbarkReveal}
-                aria-label="跳过启程演出"
+                aria-label="跳过启程签"
                 onClick={() => {
                   const next = !skipEmbarkReveal;
                   uiPrefs.skipEmbarkReveal = next;
@@ -332,7 +328,7 @@ export function SettingsPage({
             <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-3">
               <div>
                 <div className="text-xs font-black text-[var(--wf-ink)]">原野轻点投球</div>
-                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">轻点目标即投掷，固定普通判定</div>
+                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">固定普通判定</div>
               </div>
               <button
                 type="button"
@@ -358,12 +354,7 @@ export function SettingsPage({
 
             {/* Battle Audio */}
             <div className="flex items-center justify-between border-t border-[var(--wf-border-card)] pt-3">
-              <div>
-                <div className="text-xs font-black text-[var(--wf-ink)]">战斗音效</div>
-                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                  技能命中、叫声与捕获提示音
-                </div>
-              </div>
+              <div className="text-xs font-black text-[var(--wf-ink)]">战斗音效</div>
               <button
                 type="button"
                 onClick={toggleMute}
@@ -382,16 +373,7 @@ export function SettingsPage({
 
             {/* Battle Speed */}
             <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-3">
-              <div>
-                <div className="text-xs font-black text-[var(--wf-ink)]">战斗倍速</div>
-                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                  {speedMode === 'skip'
-                    ? '跳过招式动画，快速结算回合'
-                    : speedMode === 2
-                      ? '2 倍速播放战斗演出'
-                      : '标准节奏播放战斗演出'}
-                </div>
-              </div>
+              <div className="text-xs font-black text-[var(--wf-ink)]">战斗倍速</div>
               <WfSegment
                 size="sm"
                 value={String(speedMode) as '1' | '2' | 'skip'}
@@ -424,9 +406,7 @@ export function SettingsPage({
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-xs font-black text-[var(--wf-ink)]">换机引继与备份</div>
-                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                  生成一次性引继码或导出签名 JSON 备份
-                </div>
+                <div className="text-[10px] font-bold text-[var(--wf-ink-muted)]">引继码 / 文件备份</div>
               </div>
               <button
                 type="button"

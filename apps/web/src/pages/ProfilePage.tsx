@@ -40,8 +40,6 @@ import {
   History,
   KeyRound,
   Lock,
-  Medal,
-  Palette,
   Pencil,
   Smartphone,
   Sparkles,
@@ -489,7 +487,7 @@ export function ProfilePage({
       const res = await apiFetch(`/api/profile/${profile.id}/export`);
       if (!res.ok) {
         const err = (await res.json().catch(() => null)) as { error?: string } | null;
-        showSaveFeedback(err?.error || `导出失败（HTTP ${res.status}）`, 'rose');
+        showSaveFeedback(err?.error || `导出失败 · HTTP ${res.status}`, 'rose');
         return;
       }
       const data = await res.json();
@@ -510,7 +508,7 @@ export function ProfilePage({
       document.body.removeChild(a);
       // Delay revoke so iOS Safari / mobile browsers finish initiating the download stream
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-      showSaveFeedback('已触发 JSON 备份下载（手机端换机推荐直接用引继码）', 'mint', 4200);
+      showSaveFeedback('已触发 JSON 备份下载', 'mint', 4200);
     } catch {
       showSaveFeedback('导出失败，请检查网络连接', 'rose');
     } finally {
@@ -842,18 +840,6 @@ export function ProfilePage({
           </button>
           <div className="flex shrink-0 items-center gap-1.5">
             {profile && (
-              <button
-                type="button"
-                onClick={() => setProfileSection((s) => (s === 'wardrobe' ? 'boards' : 'wardrobe'))}
-                className={`wf-btn min-h-11 shrink-0 gap-1 !rounded-full px-3 text-[11px] ${
-                  profileSection === 'wardrobe' ? 'wf-btn-gold' : 'wf-btn-cyan'
-                }`}
-              >
-                <Palette className="h-3.5 w-3.5" />
-                {profileSection === 'wardrobe' ? '看榜单' : '装扮'}
-              </button>
-            )}
-            {profile && (
               <ProfileCopyButton copy={copy} target="card" text={cardText} label={copyUi.card}
                 className="wf-btn wf-btn-slate min-h-11 shrink-0 gap-1 !rounded-full px-2.5 text-[11px]" />
             )}
@@ -914,7 +900,7 @@ export function ProfilePage({
               )}
             </div>
             <div className="mt-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-              {equippedCard.regionZh} · 角色卡 {unlockedCardSet.size}/{CHARACTER_CARDS.length}
+              {equippedCard.regionZh}
             </div>
           </div>
         </div>
@@ -930,7 +916,7 @@ export function ProfilePage({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void handleSaveNickname();
               }}
-              placeholder="输入昵称（≤16字）"
+              placeholder="输入昵称"
               className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--wf-border-panel)] bg-[var(--wf-bg-card)] px-2.5 text-xs font-bold text-[var(--wf-ink)]"
             />
             <button
@@ -972,7 +958,7 @@ export function ProfilePage({
             </div>
             <details className="group mt-1.5">
               <summary className="flex cursor-pointer list-none items-center justify-between text-[10px] font-bold text-[var(--wf-ink-muted)] select-none">
-                <span>综合练度构成（累计 {rankInfo.totalExp.toLocaleString()} EXP）</span>
+                <span>综合练度构成 · 累计 {rankInfo.totalExp.toLocaleString()} EXP</span>
                 <span className="text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)] group-open:hidden">展开明细 ▾</span>
                 <span className="hidden text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)] group-open:inline">收起明细 ▴</span>
               </summary>
@@ -1097,21 +1083,10 @@ export function ProfilePage({
       {/* Consolidated 5-Tab Wardrobe (Single-Layer Scroll) */}
       {profile && profileSection === 'wardrobe' && (
         <section className="wf-panel p-3.5">
-          <div className="flex items-center justify-between">
-            <h3 className="flex items-center gap-1.5 text-xs font-black text-[color:var(--skin-accent-ink)]">
-              <Palette className="h-4 w-4" />
-              装扮
-            </h3>
-            <span className="font-pixel-num text-[10.5px] font-black text-[#e0760c]">
-              ₽{profile.money.toLocaleString()}
-            </span>
-          </div>
-
           <WfSegment
             size="sm"
             value={wardrobeTab}
             onChange={setWardrobeTab}
-            className="mt-2.5"
             options={[
               { id: 'CARDS', label: '角色卡' },
               { id: 'TITLES', label: '称号' },
@@ -1459,17 +1434,11 @@ export function ProfilePage({
       {/* Overhauled Leaderboards Section */}
       {profileSection === 'boards' && (
       <section className="wf-panel p-3.5">
-        <h3 className="flex items-center gap-1.5 text-xs font-black text-[#e0760c]">
-          <Medal className="h-4 w-4" />
-          排行榜
-        </h3>
-
         {/* Primary Board Switch: Mine / Champion Streak / Hall of Fame / Score */}
         <WfSegment
           size="sm"
           value={boardTab}
           onChange={setBoardTab}
-          className="mt-2.5"
           options={[
             { id: 'MINE', label: '我的' },
             { id: 'VICTORY_LAP', label: '冠军连战' },
@@ -1936,14 +1905,9 @@ export function ProfilePage({
       {profileSection === 'backup' && (
       <>
       <section className="wf-panel space-y-2.5 p-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-black text-[var(--wf-ink)]">
-            <Smartphone className="h-3.5 w-3.5 text-[color:var(--skin-accent-strong)]" />
-            <span>跨设备云端引继</span>
-          </div>
-          <span className="text-[10px] font-bold text-[var(--wf-ink-muted)]">
-            换机继承原 ID、榜单与局内进度
-          </span>
+        <div className="flex items-center gap-1.5 text-xs font-black text-[var(--wf-ink)]">
+          <Smartphone className="h-3.5 w-3.5 text-[color:var(--skin-accent-strong)]" />
+          <span>云端引继</span>
         </div>
 
         <div className={profile ? "grid grid-cols-2 gap-2" : "grid"}>
@@ -2000,7 +1964,7 @@ export function ProfilePage({
             </div>
             <ProfileCopyNote copy={copy} target="transfer" />
             <p className="mt-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-              在新设备「档案 → 引继与备份 → 输入引继码」填入即可继承。单次使用或 10 分钟后自动失效。
+              在新设备「引继与备份 → 输入引继码」填入即可继承，单次或 10 分钟后失效。
             </p>
           </div>
         )}
@@ -2103,7 +2067,6 @@ export function ProfilePage({
               <span>输入云端引继码</span>
             </>
           }
-          subtitle="输入旧设备生成的 8 位引继码，无损继承完整账号"
           onClose={() => {
             if (transferRedeeming) return;
             discardRestore();
@@ -2168,11 +2131,11 @@ export function ProfilePage({
                 </div>
                 {transferPreview.hasActiveRun && (
                   <div className="rounded-lg bg-[#f59e0b]/15 px-2 py-1 text-[10.5px] font-black text-[#b45309] dark:text-[#fbbf24]">
-                    包含进行中冒险（第 {transferPreview.activeRunStage} 关），继承后将直接续战
+                    含进行中冒险 · 第 {transferPreview.activeRunStage} 关，继承后直接续战
                   </div>
                 )}
                 <p className="text-[10.5px] font-bold leading-relaxed text-[var(--wf-ink-muted)]">
-                  确认后本设备将切换至该云端存档（与旧设备共享同一账号 ID，完整保留个人榜单与名人堂）。
+                  确认后本设备将切换至该云端存档，保留原账号与榜单。
                 </p>
                 <button
                   type="button"
@@ -2245,7 +2208,7 @@ export function ProfilePage({
             <div className="flex items-start gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-2 text-[10.5px] font-bold text-amber-800 dark:text-amber-200">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>
-                恢复后本设备当前显示的存档将被替换。如仅需换机保留同一账号与榜单，建议优先使用「生成引继码」。
+                恢复后将替换本设备存档；换机保留原榜单请用引继码。
               </span>
             </div>
 

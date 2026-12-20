@@ -719,7 +719,10 @@ export function PartyPrepDrawer({
   const partyNeedsHeal = run.party.some(
     (m) => m.currentHp > 0 && (m.currentHp < m.maxHp || Boolean(m.status) || m.moves.some((mv) => mv.pp < mv.maxPp))
   );
-  const ownedFieldHeals = FIELD_HEAL_META.filter((h) => (run.bag.heals[h.id] ?? 0) > 0);
+  const hasEnabledGimmicks = (run.enabledGimmicks?.length ?? 0) > 0;
+  const ownedFieldHeals = FIELD_HEAL_META.filter(
+    (h) => (run.bag.heals[h.id] ?? 0) > 0 && !(hasEnabledGimmicks && h.id === 'gimmick-charge')
+  );
   const hasSlotTargetHeal = ownedFieldHeals.some(
     (h) => h.id === 'ether' || h.id === 'max-ether' || h.id === 'pp-up'
   );
@@ -965,7 +968,7 @@ export function PartyPrepDrawer({
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="font-black text-[var(--wf-ink)]">
-                  {organizingMoves ? '整理配招（调整顺序或遗忘）' : '当前配招（点选替换位）'}
+                  {organizingMoves ? '整理配招' : '当前配招'}
                 </span>
                 <button
                   type="button"
@@ -1400,7 +1403,7 @@ export function PartyPrepDrawer({
                 >
                   <span className="flex items-center gap-1.5">
                     <TrendingUp className="h-4 w-4 shrink-0" />
-                    <span>免费全队同步（{laggingPartyCount} 只）</span>
+                    <span>全队免费同步 · {laggingPartyCount} 只</span>
                   </span>
                   <span className="font-pixel-num text-[11px] font-black">Lv.{syncTargetLevel}</span>
                 </button>
@@ -1423,7 +1426,7 @@ export function PartyPrepDrawer({
                 >
                   <span className="flex items-center gap-1.5">
                     <Droplets className="h-4 w-4 shrink-0" />
-                    <span>疗伤水壶（存活全队满恢复）</span>
+                    <span>疗伤水壶</span>
                   </span>
                   <span className="font-pixel-num rounded-full bg-black/20 px-2 py-0.5 text-[11px] font-black">
                     {flaskCharges}/{flaskMax}
@@ -1483,11 +1486,11 @@ export function PartyPrepDrawer({
                         onClick={() => handleUseHeal('gimmick-charge', '星愿充能核')}
                         className="wf-btn wf-btn-gold h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
                       >
-                        点亮充能
+                        点亮充能 ×{chargeQty}
                       </button>
                     ) : (
-                      <span className="shrink-0 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                        {hasDepleted ? '劲敌掉落充能核' : '全部可用'}
+                      <span className="font-pixel-num shrink-0 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                        {hasDepleted ? '劲敌掉充能核' : chargeQty > 0 ? `充能核 ×${chargeQty}` : '全部可用'}
                       </span>
                     )}
                   </div>
@@ -1561,7 +1564,7 @@ export function PartyPrepDrawer({
 
                     const hint =
                       h.id === 'rare-candy' && candyAllowance?.allowed && candyAllowance.wouldExceedHardCap
-                        ? `可突破当前上限 Lv.${candyAllowance.hardCap}（同步等级仍封顶 Lv.${candyAllowance.hardCap}）`
+                        ? `可突破上限 Lv.${candyAllowance.hardCap}`
                         : h.id === 'pp-up' && ppUpMaxed && selMove
                           ? `「${getMoveZh(selMove.id, selMove.name)}」PP 已达上限`
                           : h.id === 'ability-patch' && hiddenAbility
@@ -1676,7 +1679,7 @@ export function PartyPrepDrawer({
                   </div>
                   {selectedMon.speciesId === 'nincada' && run.party.length >= getMaxPartySize(run.activeCurses) && (
                     <div className="rounded-lg bg-amber-500/12 px-2 py-1 text-[10px] font-bold text-[#b45309] dark:text-[#fbbf24]">
-                      当前队伍已满，土居忍士进化后不会附赠脱壳忍者（需空出 1 个队位）。
+                      队伍已满，进化后不附赠脱壳忍者
                     </div>
                   )}
                   <div className="flex flex-wrap gap-1.5">
@@ -1715,7 +1718,7 @@ export function PartyPrepDrawer({
               {/* 6-Stat Table: Computed Stat + IV + EV */}
               <div>
                 <div className="mb-1 flex items-center justify-between text-[10.5px] font-black">
-                  <span className="text-[var(--wf-ink)]">能力实数 / 个体值 IV / 努力值 EV</span>
+                  <span className="text-[var(--wf-ink)]">实数 · IV · EV</span>
                   <span className="font-pixel-num text-[#e0760c]">
                     IV {Object.values(selectedMon.ivs).reduce((a, b) => a + b, 0)} · EV{' '}
                     {Object.values(selectedMon.evs).reduce((a, b) => a + b, 0)}
@@ -1780,10 +1783,9 @@ export function PartyPrepDrawer({
                   spd: '特防',
                   spe: '速度',
                 };
-                const natureName = getNatureZh(selectedMon.nature);
                 return (
                   <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--wf-bg-card)] px-2.5 py-2 text-[11px] font-bold">
-                    <span className="text-[var(--wf-ink-muted)]">性格修正 · {natureName}</span>
+                    <span className="text-[var(--wf-ink-muted)]">性格修正</span>
                     {mod?.plus && mod?.minus ? (
                       <span className="font-pixel-num flex items-center gap-1.5 font-black">
                         <span className="text-rose-500">{statLabelMap[mod.plus]} +10%</span>
@@ -1791,7 +1793,7 @@ export function PartyPrepDrawer({
                         <span className="text-sky-600">{statLabelMap[mod.minus]} -10%</span>
                       </span>
                     ) : (
-                      <span className="font-black text-[var(--wf-ink)]">平衡性格 · 无能力修正</span>
+                      <span className="font-black text-[var(--wf-ink)]">无修正</span>
                     )}
                   </div>
                 );

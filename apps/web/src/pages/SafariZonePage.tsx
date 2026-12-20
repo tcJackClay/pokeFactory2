@@ -556,7 +556,7 @@ export function SafariZonePage({
     if (!p || view.blocked || actions.hasReview()) return;
     if (paid && (!canPaidRefresh || p.money < SAFARI_REFRESH_COST)) return;
     if (area === 'legends_cave' && !hasLegendsCave) {
-      setNotice({ kind: 'error', text: '请先在「城镇 → 原野区」建造「传说洞窟」升级' });
+      setNotice({ kind: 'error', text: '请先在城镇原野区建造「传说洞窟」' });
       return;
     }
     const id = beginAction();
@@ -738,7 +738,7 @@ export function SafariZonePage({
     if (!closestEntry || !closestActor || closestDistPx > 46) {
       setNotice({
         kind: 'message',
-        text: swipe ? '没有扔中任何宝可梦，球已收回（未消耗）' : '请直接点选宝可梦投球（点空地不消耗精灵球）',
+        text: swipe ? '未命中，球已收回' : '请点击宝可梦投球',
       });
       return;
     }
@@ -951,7 +951,7 @@ export function SafariZonePage({
             {...fieldPress}
             disabled={view.blocked || !canPaidRefresh || (profile?.money ?? 0) < SAFARI_REFRESH_COST}
             onClick={() => handleRefreshArea(activeArea, true)}
-            title="花费 ₽300 从原野池重新刷新漫游宝可梦（进出冒险也会自动免费刷新）"
+            title="花费 ₽300 刷新漫游宝可梦"
             className={`wf-btn h-7 gap-1 !rounded-lg px-2 text-[10.5px] ${
               canPaidRefresh && (profile?.money ?? 0) >= SAFARI_REFRESH_COST
                 ? 'wf-btn-gold'
@@ -1038,7 +1038,7 @@ export function SafariZonePage({
           if (summary.cancelled) {
             const moved = Math.hypot(samples.at(-1)!.x - samples[0].x, samples.at(-1)!.y - samples[0].y);
             if (moved >= 28) {
-              setNotice({ kind: 'message', text: '划得太轻或方向不对，球已收回（未消耗）' });
+              setNotice({ kind: 'message', text: '划动过轻或偏离，球已收回' });
             }
             return;
           }
@@ -1119,7 +1119,7 @@ export function SafariZonePage({
         {/* Top-left subtle field indicator */}
         <div className="pointer-events-none absolute left-2.5 top-2 z-10 flex flex-wrap items-center gap-1.5">
           <span className="wf-keep-white rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-black text-white">
-            {activeArea === 'legends_cave' ? '传说洞窟' : '原野草坪'} · 在场 {roamingEntries.length}/{maxRoamers}
+            在场 {roamingEntries.length}/{maxRoamers}
           </span>
           {radarUnlocked && (
             <span className="wf-keep-white rounded-full bg-amber-500/80 px-2 py-0.5 text-[9.5px] font-black text-white">
@@ -1315,8 +1315,8 @@ export function SafariZonePage({
             </div>
             <p className="wf-keep-white text-[11px] font-bold text-white/85">
               {areaPool.length === 0
-                ? '在冒险中捕捉到的宝可梦，会带着原始个体放归到这里等你收编入电脑'
-                : `原野池仍有 ${areaPool.length} 只宝可梦，可花 ₽${SAFARI_REFRESH_COST} 刷新或开始下一局冒险自动刷新`}
+                ? '冒险捕获的宝可梦会放归于此'
+                : `池内余 ${areaPool.length} 只，可刷新或下局自动重置`}
             </p>
             {view.emptyAction === 'adventure' ? (
               <button
@@ -1339,7 +1339,7 @@ export function SafariZonePage({
                 }}
                 className="wf-btn wf-btn-gold h-9 px-4 text-xs"
               >
-                花费 ₽{SAFARI_REFRESH_COST} 刷新草坪
+                刷新 ₽{SAFARI_REFRESH_COST}
               </button>
             )}
           </div>
@@ -1370,9 +1370,7 @@ export function SafariZonePage({
             )}
             <div className="flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-black text-white">
               <ItemSprite itemKey={selectedShopDef.spriteKey} className="h-5 w-5" />
-              <span>
-                {selectedShopDef.nameZh} ×{bag[selectedItem] ?? 0}
-              </span>
+              <span>×{bag[selectedItem] ?? 0}</span>
             </div>
           </div>
         )}
@@ -1420,9 +1418,8 @@ export function SafariZonePage({
               <span className="shrink-0 rounded bg-[color:var(--skin-accent)]/15 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)]">
                 仅原野用
               </span>
-              <span className="truncate">
-                {selectedShopDef.nameZh} ·{' '}
-                <span className="font-bold text-[var(--wf-ink-muted)]">{selectedShopDef.descZh}</span>
+              <span className="truncate font-bold text-[var(--wf-ink-muted)]">
+                {selectedShopDef.descZh.replace(/（[^）]*解锁）/g, '')}
               </span>
             </div>
           </div>
@@ -1467,11 +1464,10 @@ export function SafariZonePage({
             <>
               <ClipboardList className="h-4 w-4 text-[color:var(--skin-accent-strong)]" />
               <span>
-                原野放归名录（
+                原野放归名录 ·{' '}
                 {activeArea === 'legends_cave'
                   ? `${legendPool.length}/${SAFARI_LEGEND_POOL_LIMIT}`
                   : `${grassPool.length}/${normalPoolLimit}`}
-                ）
               </span>
             </>
           }
