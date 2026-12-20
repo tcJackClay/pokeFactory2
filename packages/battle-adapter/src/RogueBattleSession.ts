@@ -42,6 +42,7 @@ import {
   getZMoveBasePower,
   isMoveAbilityDelayed,
 } from './ai.js';
+import { isMegaSpecies } from './dexLookup.js';
 import { resolveEffectiveAiTier, type ResolvedAiTier } from './ai/config.js';
 import {
   SyncSearchDecider,
@@ -866,7 +867,7 @@ export class RogueBattleSession {
     if (!pool.includes('dynamax')) return false;
     if (side === 'p1' && (this.playerDynamaxUsed || this.playerUsedGimmickSims.has(simMon))) return false;
     if (side === 'p2' && (this.enemyDynamaxUsed || this.enemyUsedGimmickSims.has(simMon))) return false;
-    if (simMon.species.isMega) return false;
+    if (isMegaSpecies(simMon.species)) return false;
     if ((simMon as unknown as { terastallized?: string }).terastallized) return false;
     if ((simMon.volatiles as Record<string, unknown>)?.dynamax) return false;
     const dmaxReq = (
@@ -1771,7 +1772,9 @@ export class RogueBattleSession {
         }
       } else if ((cmd === '-formechange' || cmd === 'detailschange') && parts[2] && parts[3]) {
         const rawDetails = parts[3].split(',')[0]?.trim() ?? '';
-        const isMegaDetail = cmd === 'detailschange' && /-mega(?:-?[xy])?$/i.test(rawDetails);
+        const isMegaDetail =
+          cmd === 'detailschange' &&
+          (/-mega(?:-?[xyz])?$/i.test(rawDetails) || isMegaSpecies(Dex.species.get(rawDetails)));
         if (rawDetails && !isMegaDetail) {
           const actor = this.formatActor(parts[2]);
           const formZh = this.formatFormeLabel(rawDetails);
@@ -3195,7 +3198,7 @@ export class RogueBattleSession {
         gimmick === 'tera' &&
         !pendingTeraQueued &&
         !this.playerTeraMonUid &&
-        !activeSim.species.isMega &&
+        !isMegaSpecies(activeSim.species) &&
         !(activeSim.volatiles as Record<string, unknown>)?.dynamax
       ) {
         if (activeReq.canTerastallize) {
@@ -3623,7 +3626,7 @@ export class RogueBattleSession {
         (simMon as unknown as { terastallized?: string }).terastallized ||
         this.teraMap.get(simMon)?.teraType,
       isDynamaxed: Boolean((simMon.volatiles as Record<string, unknown>)?.dynamax),
-      isMega: Boolean(simMon.species.isMega),
+      isMega: isMegaSpecies(simMon.species),
       uniqueRarity: src?.uniqueMeta?.rarity,
       hasMissingPp: simMon.moveSlots.some((s) => s.pp < s.maxpp),
     };
@@ -4061,7 +4064,7 @@ export class RogueBattleSession {
         Boolean(
           playerActiveSim &&
             !playerActiveSim.fainted &&
-            !playerActiveSim.species.isMega &&
+            !isMegaSpecies(playerActiveSim.species) &&
             !isDynamaxed &&
             (this.battle.gen >= 9
               ? Boolean(activeSlotReq?.canTerastallize)

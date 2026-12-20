@@ -2,7 +2,7 @@ import { Dex, type Species } from '@pkmn/dex';
 import { Dex as SimDex } from '@pkmn/sim';
 import { getSpeciesLevelUpLearnset } from '@rogue/assets/learnsets';
 import type { PokeballId, RogueMonInstance, RogueMoveSlot, StatBlock } from '@rogue/shared';
-import { getEffectiveSpeciesBst } from './dexLookup.js';
+import { getEffectiveSpeciesBst, isMegaSpecies } from './dexLookup.js';
 import { getEligibleEvolutionIds } from './experience.js';
 
 const NATURES = [
@@ -129,7 +129,7 @@ export function isSimBattleSpecies(speciesIdOrName: string): boolean {
   const simSp = SimDex.species.get(speciesIdOrName);
   if (!simSp || !simSp.exists || simSp.num <= 0) return false;
   if (simSp.isNonstandard === 'CAP' || simSp.isNonstandard === 'Custom') return false;
-  if (simSp.isMega || simSp.isPrimal || simSp.battleOnly || simSp.forme?.startsWith('Mega')) return false;
+  if (isMegaSpecies(simSp) || simSp.isPrimal || simSp.battleOnly || simSp.forme?.startsWith('Mega')) return false;
   return true;
 }
 

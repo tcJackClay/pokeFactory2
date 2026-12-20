@@ -126,6 +126,7 @@ import {
   getMaxFlaskCharges,
   getMaxPartySize,
   getMegaStoneForSpecies,
+  getMegaStonesForSpecies,
   getProgressSyncTargetLevel,
   getRareCandyAllowance,
   getRouteBerryTreeYield,
@@ -354,7 +355,23 @@ function equipEnemyGimmickGear(
       for (let i = team.length - 1; i >= 0; i--) {
         const curItemKey = (team[i].item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
         if (PROTECTED_FORM_OR_SIGNATURE_ITEMS.has(curItemKey)) continue;
-        const stone = getMegaStoneForSpecies(team[i].speciesId);
+        if (
+          (team[i].speciesId === 'zygarde' || team[i].speciesId === 'zygarde10') &&
+          team[i].ability !== 'Power Construct'
+        ) {
+          continue;
+        }
+        const stones = getMegaStonesForSpecies(team[i].speciesId);
+        const stone =
+          stones.length > 1
+            ? stones[
+                Math.abs(
+                  `${run.seed ?? ''}:${run.stage}:${team[i].speciesId}:${i}`
+                    .split('')
+                    .reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) | 0, 7)
+                ) % stones.length
+              ]
+            : stones[0] ?? getMegaStoneForSpecies(team[i].speciesId);
         if (stone) {
           team[i].item = stone.showdownName;
           megaGiven = true;

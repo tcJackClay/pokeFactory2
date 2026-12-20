@@ -2,6 +2,7 @@ import { Dex } from '@pkmn/dex';
 import { Battle, type Pokemon as SimPokemon } from '@pkmn/sim';
 import type { BattleGimmickId, BattleKind, DifficultyPreset } from '@rogue/shared';
 import { cloneBattleWithHooks, type RogueBattleHookConfig } from './battleHooks.js';
+import { isMegaSpecies } from './dexLookup.js';
 
 export type BattleSideId = 'p1' | 'p2';
 
@@ -53,7 +54,18 @@ const ATE_ABILITY_TYPE: Record<string, string> = {
   pixilate: 'Fairy',
   refrigerate: 'Ice',
   galvanize: 'Electric',
+  dragonize: 'Dragon',
 };
+
+const ATE_EXEMPT_MOVES = new Set([
+  'judgment',
+  'multiattack',
+  'naturalgift',
+  'revelationdance',
+  'technoblast',
+  'terrainpulse',
+  'weatherball',
+]);
 
 /**
  * Resolves the effective move type after Weather Ball, Terrain Pulse, Tera Blast,
@@ -77,7 +89,7 @@ export function resolveEffectiveMoveType(
   let ateBoost = false;
 
   if (cleanMoveId === 'weatherball' && atkItem !== 'utilityumbrella') {
-    if (fieldWeather === 'sunnyday' || fieldWeather === 'desolateland') moveType = 'Fire';
+    if (atkAbility === 'megasol' || fieldWeather === 'sunnyday' || fieldWeather === 'desolateland') moveType = 'Fire';
     else if (fieldWeather === 'raindance' || fieldWeather === 'primordialsea') moveType = 'Water';
     else if (fieldWeather === 'sandstorm') moveType = 'Rock';
     else if (fieldWeather === 'hail' || fieldWeather === 'snow' || fieldWeather === 'snowscape') moveType = 'Ice';
@@ -93,10 +105,16 @@ export function resolveEffectiveMoveType(
     }
   }
 
+  const activeTeraForAte = plannedTeraType || attacker?.terastallized;
   if (atkAbility === 'normalize') {
     moveType = 'Normal';
     ateBoost = true;
-  } else if (moveType === 'Normal' && ATE_ABILITY_TYPE[atkAbility]) {
+  } else if (
+    moveType === 'Normal' &&
+    ATE_ABILITY_TYPE[atkAbility] &&
+    !ATE_EXEMPT_MOVES.has(cleanMoveId) &&
+    !(cleanMoveId === 'terablast' && Boolean(activeTeraForAte))
+  ) {
     moveType = ATE_ABILITY_TYPE[atkAbility];
     ateBoost = true;
   } else if (atkAbility === 'liquidvoice' && dexMv.flags?.sound) {
@@ -190,7 +208,12 @@ export function computeEffectiveTypeMultiplier(
     if (moveType === 'Ground' && defAbility === 'eartheater') {
       return 0;
     }
-    if (moveType === 'Ground' && defAbility === 'levitate' && !forcedGrounded && cleanMoveId !== 'thousandarrows') {
+    if (
+      moveType === 'Ground' &&
+      (defAbility === 'levitate' || defAbility === 'eelevate') &&
+      !forcedGrounded &&
+      cleanMoveId !== 'thousandarrows'
+    ) {
       return 0;
     }
     if (moveType === 'Water' && (defAbility === 'waterabsorb' || defAbility === 'stormdrain' || defAbility === 'dryskin')) {
@@ -768,6 +791,9 @@ export function estimateExpectedDamage(
   } else {
     atkStat = getEffectiveStat(attacker, isPhysical ? 'atk' : 'spa', battle);
   }
+  if (atkAb === 'firemane' && moveType === 'Fire') {
+    atkStat *= 1.5;
+  }
   const targetsPhysicalDef =
     isPhysical || (!overridePower && (mvId === 'psyshock' || mvId === 'psystrike' || mvId === 'secretsword'));
   const defStat = getEffectiveStat(defender, targetsPhysicalDef ? 'def' : 'spd', battle, respectIllusion);
@@ -791,9 +817,9 @@ export function estimateExpectedDamage(
     dmg *= 1.3;
   }
 
-  // Weather damage modifiers
+  // Weather damage modifiers (Mega Sol treats attacker's moves as if Sun were active)
   if (atkItem !== 'utilityumbrella') {
-    if (fieldWeather === 'sunnyday' || fieldWeather === 'desolateland') {
+    if (atkAb === 'megasol' || fieldWeather === 'sunnyday' || fieldWeather === 'desolateland') {
       if (moveType === 'Fire') dmg *= 1.5;
       else if (moveType === 'Water') dmg *= 0.5;
     } else if (fieldWeather === 'raindance' || fieldWeather === 'primordialsea') {
@@ -820,9 +846,19 @@ export function estimateExpectedDamage(
     else if (isPhysical && defSideCond.reflect) dmg *= screenMult;
     else if (!isPhysical && defSideCond.lightscreen) dmg *= screenMult;
   }
-  if (defAb === 'icescales' && !isPhysical) dmg *= 0.5;
-  if (defAb === 'fluffy' && moveData.flags?.contact) dmg *= 0.5;
-  if ((defAb === 'multiscale' || defAb === 'shadowshield') && defender.hp >= defender.maxhp) dmg *= 0.5;
+  const ignoresDefAbility =
+    atkAb === 'moldbreaker' ||
+    atkAb === 'teravolt' ||
+    atkAb === 'turboblaze' ||
+    mvId === 'sunsteelstrike' ||
+    mvId === 'moongeistbeam' ||
+    mvId === 'photongeyser';
+  if (!ignoresDefAbility) {
+    if (defAb === 'icescales' && !isPhysical) dmg *= 0.5;
+    if ((defAb === 'fluffy' || defAb === 'auraguard') && moveData.flags?.contact) dmg *= 0.5;
+    if (defAb === 'multiscale' && defender.hp >= defender.maxhp) dmg *= 0.5;
+  }
+  if (defAb === 'shadowshield' && defender.hp >= defender.maxhp) dmg *= 0.5;
 
   dmg *= eff;
 
@@ -1071,10 +1107,12 @@ export function scoreStatusMove(
       if ((defender.boosts?.atk ?? 0) <= -6) return 0;
     }
     const weatherPenalty =
-      WEATHER_HEAL_MOVES.has(id) &&
-      (weather === 'raindance' || weather === 'primordialsea' || weather === 'sandstorm' || weather === 'hail' || weather === 'snow' || weather === 'snowscape')
-        ? 0.55
-        : 1;
+      WEATHER_HEAL_MOVES.has(id) && atkAbility === 'megasol' && atkItem !== 'utilityumbrella'
+        ? 1.15
+        : WEATHER_HEAL_MOVES.has(id) &&
+            (weather === 'raindance' || weather === 'primordialsea' || weather === 'sandstorm' || weather === 'hail' || weather === 'snow' || weather === 'snowscape')
+          ? 0.55
+          : 1;
     if (hpRatio >= 0.75) return 2;
     if (hpRatio <= 0.48) return Math.round(92 * weatherPenalty);
     const slowerThanFoe = defender ? getEffectiveStat(attacker, 'spe', battle) < getEffectiveStat(defender, 'spe', battle, true) : false;
@@ -1082,10 +1120,13 @@ export function scoreStatusMove(
     return Math.round(28 * weatherPenalty);
   }
 
-  // 2. Protect / Detect / Max Guard: never double-Protect; modest tactical value in Doubles
+  // 2. Protect / Detect / Max Guard: never double-Protect; discount vs Piercing Drill / Unseen Fist
   if (PROTECT_MOVES.has(id)) {
     const stalled = Boolean(atkVolatiles.stall);
     if (stalled) return 1;
+    if (defAbility === 'piercingdrill' || defAbility === 'unseenfist') {
+      return isDoubles ? 16 : 6;
+    }
     return isDoubles ? 38 : 16;
   }
 
@@ -1505,7 +1546,7 @@ export function estimateSwitchHazardCost(
 
   const sc = (mon.side?.sideConditions ?? {}) as Record<string, { layers?: number } | undefined>;
   const myTypes = mon.getTypes();
-  const isGrounded = !myTypes.includes('Flying') && ab !== 'levitate' && item !== 'airballoon';
+  const isGrounded = !myTypes.includes('Flying') && ab !== 'levitate' && ab !== 'eelevate' && item !== 'airballoon';
 
   let hpLossFrac = 0;
   if (sc.stealthrock) {
@@ -1569,7 +1610,10 @@ export function scoreBenchMatchupMulti(
       const isFixedDmg = mv.id === 'seismictoss' || mv.id === 'nightshade' || mv.id === 'dragonrage' || mv.id === 'sonicboom';
       const eff = isFixedDmg ? (rawEff > 0 ? 1 : 0) : rawEff;
       const stab = !isFixedDmg && myTypes.includes(moveType) ? 1.5 : 1;
-      offScore = Math.max(offScore, eff * stab);
+      const monAb = (mon.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const switchInAbilityBoost =
+        isSwitchIn && monAb === 'specialorder' && mv.category === 'Special' ? 1.35 : 1;
+      offScore = Math.max(offScore, eff * stab * switchInAbilityBoost);
     }
     let defPenalty = 1;
     for (const ft of foeTypes) {
@@ -2040,13 +2084,35 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
             s = Math.min(140, scaledMaxHpFrac * 115) * est.accuracyFactor;
           }
 
+          const atkAbNorm = (enemyActive.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          const foeAbNorm = (foe.ability || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          // Spicy Spray burns any attacker on damaging hit; slightly deter non-KO physical hits when burn hurts
+          if (
+            foeAbNorm === 'spicyspray' &&
+            !enemyActive.status &&
+            est.hpFrac < 0.95 &&
+            !enemyActive.getTypes().includes('Fire') &&
+            atkAbNorm !== 'guts' &&
+            atkAbNorm !== 'flareboost' &&
+            atkAbNorm !== 'waterveil' &&
+            atkAbNorm !== 'waterbubble' &&
+            atkAbNorm !== 'purifyingsalt' &&
+            atkAbNorm !== 'thermalexchange' &&
+            atkAbNorm !== 'magicguard' &&
+            getEffectiveStat(enemyActive, 'atk', battle) >= getEffectiveStat(enemyActive, 'spa', battle)
+          ) {
+            s *= 0.86;
+          }
           // Delayed attacks (Future Sight / Doom Desire): discount vs instant damage & strongly discount on low-HP foes
           if (isDelayed) {
             const foeHpRatio = foe.hp / Math.max(1, foe.maxhp);
             s *= foeHpRatio < 0.4 ? 0.3 : 0.68;
           }
-          // 2-turn telegraph charge moves (Fly / Dig / Solar Beam outside Sun) slight discount
-          if (probeOverride?.isPreparing) {
+          // 2-turn telegraph charge moves (Fly / Dig / Solar Beam outside Sun) slight discount; Mega Sol fires Solar moves in 1 turn
+          if (
+            probeOverride?.isPreparing &&
+            !(atkAbNorm === 'megasol' && (baseMoveData.id === 'solarbeam' || baseMoveData.id === 'solarblade'))
+          ) {
             s *= 0.84;
           }
           // Focus Punch disruption risk unless behind Substitute or foe asleep/frozen
@@ -2187,7 +2253,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
       pickedMoveData.category !== 'Status' &&
       Boolean(
         slotReq.canDynamax ||
-          (!enemyActive.species.isMega &&
+          (!isMegaSpecies(enemyActive.species) &&
             !(enemyActive as unknown as { terastallized?: string }).terastallized &&
             (enemyActive as unknown as { getDynamaxRequest?: (skip?: boolean) => { maxMoves?: unknown[] } | null }).getDynamaxRequest?.(true)?.maxMoves?.length)
       );
@@ -2219,7 +2285,7 @@ export function chooseEnemyAction(battle: Battle, kind: BattleKind, aiCtx?: Enem
         slotReq.canTerastallize &&
         !usedDmaxThisTurn &&
         isBossOrKey &&
-        !enemyActive.species.isMega &&
+        !isMegaSpecies(enemyActive.species) &&
         !isAlreadyDmax &&
         enemyActive.hp > enemyActive.maxhp * 0.2
       ) {

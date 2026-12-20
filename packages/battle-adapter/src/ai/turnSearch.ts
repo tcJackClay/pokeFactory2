@@ -9,6 +9,7 @@ import {
   type BattleSideId,
 } from '../ai.js';
 import { cloneBattleWithHooks, type RogueBattleHookConfig } from '../battleHooks.js';
+import { isMegaSpecies } from '../dexLookup.js';
 import {
   createSeededRng,
   registerAiSearchEngine,
@@ -68,8 +69,8 @@ function needsDoublesExplicitTarget(target: string | undefined): boolean {
 
 function canMonDynamaxInSim(mon: SimPokemon, dynamaxAvailable: boolean): boolean {
   if (!dynamaxAvailable) return false;
-  const spAny = mon.species as unknown as { cannotDynamax?: boolean; isMega?: boolean; id?: string };
-  if (spAny.cannotDynamax || spAny.isMega) return false;
+  const spAny = mon.species as unknown as { cannotDynamax?: boolean; isMega?: boolean; forme?: string; id?: string };
+  if (spAny.cannotDynamax || isMegaSpecies(spAny)) return false;
   if (mon.baseSpecies.id === 'zacian' || mon.baseSpecies.id === 'zamazenta' || mon.baseSpecies.id === 'eternatus') {
     return false;
   }
@@ -413,7 +414,7 @@ function generateSlotCandidates(opts: {
       isBossOrKey &&
       enabledGimmicks.includes('tera') &&
       slotReq?.canTerastallize &&
-      !me.species.isMega &&
+      !isMegaSpecies(me.species) &&
       !isAlreadyDmax &&
       (me.hp > me.maxhp * 0.35 || myAliveCountNow <= 2) &&
       bestAttackCand

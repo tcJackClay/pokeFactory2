@@ -215,7 +215,7 @@ export function BattleHudPlate({
               )}
             </div>
             <div className="flex min-w-0 items-center gap-1">
-              {mon.item && !(mon.isMega && (mon.item.includes('进化石') || /ite[xy]?$/i.test(mon.itemId || ''))) && (
+              {mon.item && !(mon.isMega && (mon.item.includes('进化石') || /ite[xyz]?$/i.test(mon.itemId || ''))) && (
                 <span
                   className="flex min-w-0 items-center gap-0.5 truncate rounded bg-white/10 px-1 py-[1px] text-[7.5px] font-semibold text-slate-200"
                   title={mon.item}
@@ -271,7 +271,7 @@ export function BattleHudPlate({
         const showEnemyItem = Boolean(
           !doublesSlim &&
             mon.item &&
-            !(mon.isMega && (mon.item.includes('进化石') || /ite[xy]?$/i.test(mon.itemId || '')))
+            !(mon.isMega && (mon.item.includes('进化石') || /ite[xyz]?$/i.test(mon.itemId || '')))
         );
         const enemyTypes = (mon.types ?? []).slice(0, 2);
         const hasSubRow = Boolean(enemyTypes.length > 0 || statusMeta || isTarget || showEnemyItem || (!doublesSlim && remainingText));

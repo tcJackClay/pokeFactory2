@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
@@ -202,13 +203,21 @@ import {
 } from '../apps/server/src/victoryLap.js';
 import {
   buildUniqueMonFromOffer,
+  estimateExpectedDamage,
+  estimateSwitchHazardCost,
+  isMegaSpecies,
+  resolveEffectiveMoveType,
   rollUniqueLabOffers,
   sanitizeUniqueMeta,
+  scoreBenchMatchupMulti,
+  scoreStatusMove,
   tickUniqueLabOffersAfterRun,
 } from '../packages/battle-adapter/src/index.js';
 import {
   getCharmCurseMeta,
   classifyPcBoxBucket,
+  getMegaStoneForSpecies,
+  getMegaStonesForSpecies,
   getPcBoxBucketCapacity,
   getPcBoxBucketCounts,
   getUniqueLabMaxLocked,
@@ -7677,6 +7686,318 @@ describe('Gameshow Single-Theme Redesign (silhouette / cry / stat / ability)', (
       if (g.kind === 'evo') assert.ok((sampleRun.bag.evoItems[g.id] ?? 0) >= g.count);
       if (g.kind === 'tm') assert.ok((sampleRun.bag.tms[g.moveId] ?? 0) >= 1);
       if (g.kind === 'tr') assert.ok((sampleRun.bag.trs[g.moveId] ?? 0) >= g.count);
+    }
+  });
+});
+
+describe('Pokémon Champions Mega & Ability Full Sync Regression', () => {
+  const adapterRequire = createRequire(new URL('../packages/battle-adapter/package.json', import.meta.url));
+  const { Dex } = adapterRequire('@pkmn/dex') as typeof import('@pkmn/dex');
+  const { Dex: SimDex } = adapterRequire('@pkmn/sim') as typeof import('@pkmn/sim');
+
+  test('MEGA_STONES_CATALOG covers all 92 non-CAP Mega Stones and supports multi-stone & alt-form lookups', () => {
+    const dexMegaStones = [...Dex.items.all()].filter(
+      (it) => it.megaStone && !it.isNonstandard?.includes('CAP') && it.name !== 'Crucibellite'
+    );
+    const catalogIds = new Set(MEGA_STONES_CATALOG.map((m) => m.id));
+    const missing = dexMegaStones.filter((it) => !catalogIds.has(it.id)).map((it) => it.id);
+    assert.deepEqual(missing, [], `Missing non-CAP Mega Stones in catalog: ${missing.join(', ')}`);
+
+    // 5 newly added Champions Mega Stones have Chinese labels & mastery unlocks
+    for (const id of ['absolitez', 'garchompitez', 'lucarionitez', 'meowsticite', 'tatsugirinite']) {
+      const zh = getHeldItemZh(id);
+      assert.ok(zh.includes('进化石'), `${id} should translate to Chinese Mega Stone name, got ${zh}`);
+    }
+
+    // Multi-stone species return all valid Mega Stones
+    assert.deepEqual(getMegaStonesForSpecies('lucario').map((s) => s.id).sort(), ['lucarionite', 'lucarionitez']);
+    assert.deepEqual(getMegaStonesForSpecies('absol').map((s) => s.id).sort(), ['absolite', 'absolitez']);
+    assert.deepEqual(getMegaStonesForSpecies('garchomp').map((s) => s.id).sort(), ['garchompite', 'garchompitez']);
+    assert.deepEqual(getMegaStonesForSpecies('raichu').map((s) => s.id).sort(), ['raichunitex', 'raichunitey']);
+    assert.equal(getMegaStoneForSpecies('lucario', () => 0.99)?.id, 'lucarionitez');
+
+    // Alt-base forms map to their shared Mega Stone; ordinary Floette does NOT get Floettite
+    assert.equal(getMegaStoneForSpecies('meowsticf')?.id, 'meowsticite');
+    assert.equal(getMegaStoneForSpecies('tatsugiridroopy')?.id, 'tatsugirinite');
+    assert.equal(getMegaStoneForSpecies('tatsugiristretchy')?.id, 'tatsugirinite');
+    assert.equal(getMegaStoneForSpecies('magearnaoriginal')?.id, 'magearnite');
+    assert.equal(getMegaStoneForSpecies('floetteeternal')?.id, 'floettite');
+    assert.equal(getMegaStoneForSpecies('floette'), undefined);
+
+    // Hall of Fame mastery unlocks cover all alt-base forms & Z stones
+    assert.ok(getMasteryUnlockItemsForSpecies('lucario').includes('lucarionitez'));
+    assert.ok(getMasteryUnlockItemsForSpecies('meowsticf').includes('meowsticite'));
+    assert.ok(getMasteryUnlockItemsForSpecies('tatsugiristretchy').includes('tatsugirinite'));
+    assert.ok(getMasteryUnlockItemsForSpecies('magearnaoriginal').includes('magearnite'));
+    assert.ok(getMasteryUnlockItemsForSpecies('floetteeternal').includes('floettite'));
+  });
+
+  test('Chinese localization, cries, and sprites resolve accurately for new Champions Megas & abilities', () => {
+    // 6 previously missing Champions Mega names + Eternal Floette / Original Magearna / Tatsugiri Mega
+    const expectedNames: Record<string, string> = {
+      absolmegaz: '超级阿勃梭鲁Z',
+      garchompmegaz: '超级烈咬陆鲨Z',
+      lucariomegaz: '超级路卡利欧Z',
+      meowsticmmega: '超级超能妙喵♂',
+      meowsticfmega: '超级超能妙喵♀',
+      magearnaoriginal: '玛机雅娜·500年前',
+      magearnaoriginalmega: '超级玛机雅娜·500年前',
+      tatsugiricurlymega: '超级米立龙·上弓',
+      tatsugiridroopymega: '超级米立龙·下垂',
+      tatsugiristretchymega: '超级米立龙·平挺',
+      floetteeternal: '永恒花叶蒂',
+    };
+    for (const [id, zh] of Object.entries(expectedNames)) {
+      assert.equal(getSpeciesZh(id), zh, `getSpeciesZh(${id}) mismatch`);
+    }
+    assert.equal(getBattleSpeciesZh('lucariomegaz', undefined, { hideMegaPrefix: true }), '路卡利欧Z');
+
+    // Cry slugs fall back cleanly to playable base cries
+    assert.equal(resolvePokemonCrySlug('lucariomegaz'), 'lucario');
+    assert.equal(resolvePokemonCrySlug('meowsticfmega'), 'meowstic');
+    assert.equal(resolvePokemonCrySlug('tatsugiridroopymega'), 'tatsugiri');
+    assert.equal(resolvePokemonCrySlug('magearnaoriginalmega'), 'magearna');
+
+    // Updated Chinese ability descriptions match live @pkmn/sim mechanics
+    assert.ok(getAbilityDescZh('auraguard').includes('接触类招式') && getAbilityDescZh('auraguard').includes('减半'));
+    assert.ok(getAbilityDescZh('specialorder').includes('特攻'));
+    assert.ok(getAbilityDescZh('piercingdrill').includes('接触类招式') && getAbilityDescZh('piercingdrill').includes('1/4'));
+
+    // Sprite slug normalization for Z-Megas and multi-base Megas
+    assert.equal(normalizeShowdownSpriteId('absolmegaz'), 'absol-megaz');
+    assert.equal(normalizeShowdownSpriteId('garchompmegaz'), 'garchomp-megaz');
+    assert.equal(normalizeShowdownSpriteId('lucariomegaz'), 'lucario-megaz');
+    assert.equal(normalizeShowdownSpriteId('meowsticmmega'), 'meowstic-mmega');
+    assert.equal(normalizeShowdownSpriteId('meowsticfmega'), 'meowstic-fmega');
+    assert.equal(normalizeShowdownSpriteId('tatsugiricurlymega'), 'tatsugiri-curlymega');
+    assert.equal(normalizeShowdownSpriteId('tatsugiridroopymega'), 'tatsugiri-droopymega');
+    assert.equal(normalizeShowdownSpriteId('tatsugiristretchymega'), 'tatsugiri-stretchymega');
+    assert.equal(normalizeShowdownSpriteId('magearnaoriginalmega'), 'magearna-originalmega');
+    assert.equal(normalizeShowdownSpriteId('floetteeternal'), 'floette-eternal');
+
+    // Animated Showdown fallback appears before non-Mega PokéAPI base sprite fallback
+    const raichuXUrls = getPokemonSpriteUrls({ speciesId: 'raichumegax', dexNum: 26 });
+    const aniIdx = raichuXUrls.findIndex((u) => u.includes('/sprites/ani/raichu-megax.gif'));
+    const pokeApiIdx = raichuXUrls.findIndex((u) => u.includes('/sprites/pokemon/26.png'));
+    assert.ok(aniIdx >= 0 && pokeApiIdx > aniIdx, `Expected ani fallback before PokéAPI base sprite: ${raichuXUrls.join(', ')}`);
+
+    // Multi-word Mega Stone item slugs resolve to hyphenated PokeAPI URLs
+    assert.ok(getItemSpriteUrl('absolitez').endsWith('/absolite-z.png'));
+    assert.ok(getItemSpriteUrl('garchompitez').endsWith('/garchompite-z.png'));
+    assert.ok(getItemSpriteUrl('lucarionitez').endsWith('/lucarionite-z.png'));
+    assert.ok(getItemSpriteUrl('raichunitex').endsWith('/raichunite-x.png'));
+    assert.ok(getItemSpriteUrl('charizarditex').endsWith('/charizardite-x.png'));
+  });
+
+  test('isMegaSpecies and live RogueBattleSession correctly flag all 9 Champions Megas whose sim.isMega is undefined', () => {
+    const nineMissingSimFlag = [
+      'absolmegaz',
+      'garchompmegaz',
+      'lucariomegaz',
+      'meowsticmmega',
+      'meowsticfmega',
+      'magearnaoriginalmega',
+      'tatsugiricurlymega',
+      'tatsugiridroopymega',
+      'tatsugiristretchymega',
+    ];
+    for (const id of nineMissingSimFlag) {
+      assert.equal(isMegaSpecies(Dex.species.get(id)), true, `Dex ${id} must be Mega`);
+      assert.equal(isMegaSpecies(SimDex.species.get(id)), true, `Sim ${id} must be Mega`);
+      assert.equal(isSimBattleSpecies(id), false, `Mega form ${id} must never enter wild/base species pool`);
+    }
+    assert.equal(isMegaSpecies(Dex.species.get('yanmega')), false);
+    assert.equal(isMegaSpecies(Dex.species.get('groudonprimal')), false);
+
+    // Live Mega Evolution tests verify HUD `isMega === true`, gimmick exclusion, and no duplicate forme-change log
+    const liveCases: Array<[string, string, string]> = [
+      ['lucario', 'Lucarionite Z', 'lucariomegaz'],
+      ['meowsticf', 'Meowsticite', 'meowsticfmega'],
+      ['tatsugiridroopy', 'Tatsugirinite', 'tatsugiridroopymega'],
+      ['magearnaoriginal', 'Magearnite', 'magearnaoriginalmega'],
+    ];
+    for (const [baseId, stone, expectedMegaId] of liveCases) {
+      const p1 = [createRogueMon({ uid: 'p1', speciesId: baseId, level: 80, item: stone, customMoves: ['Tackle', 'Protect'], fixedIv: 31 })];
+      const p2 = [createRogueMon({ uid: 'p2', speciesId: 'blissey', level: 80, customMoves: ['Splash'], fixedIv: 31 })];
+      const sess = new RogueBattleSession(p1, p2, {
+        kind: 'TRAINER',
+        enemyName: 'Tester',
+        levelCap: 80,
+        difficulty: 'AVERAGE',
+        enabledGimmicks: ['mega', 'dynamax', 'tera'],
+        battleSeed: `champ-mega-${baseId}`,
+      });
+      const snap0 = sess.getSnapshot();
+      assert.equal(snap0.gimmickState?.canMega, true, `${baseId} + ${stone} must allow Mega`);
+      const snap1 = sess.submitAction({ type: 'move', moveSlot: 1, gimmick: 'mega' });
+      assert.equal(snap1.playerActive?.speciesId, expectedMegaId);
+      assert.equal(snap1.playerActive?.isMega, true, `${expectedMegaId} must set snapshot.isMega=true`);
+      assert.equal(snap1.gimmickState?.canDynamax, false);
+      assert.equal(snap1.gimmickState?.canTera, false);
+      const dupFormLog = snap1.logs.find((l) => l.text.includes('切换为了'));
+      assert.equal(dupFormLog, undefined, `${expectedMegaId} must not emit duplicate detailschange log: ${dupFormLog?.text}`);
+    }
+  });
+
+  test('getEffectiveSpeciesBst handles alt-base Mega forms and Zygarde 2-stage Power Construct gating', () => {
+    assert.equal(getEffectiveSpeciesBst('meowstic', 'Meowsticite'), 566);
+    assert.equal(getEffectiveSpeciesBst('meowsticf', 'Meowsticite'), 566);
+    assert.equal(getEffectiveSpeciesBst('tatsugiri', 'Tatsugirinite'), 575);
+    assert.equal(getEffectiveSpeciesBst('tatsugiridroopy', 'Tatsugirinite'), 575);
+    assert.equal(getEffectiveSpeciesBst('tatsugiristretchy', 'Tatsugirinite'), 575);
+    assert.equal(getEffectiveSpeciesBst('magearna', 'Magearnite'), 700);
+    assert.equal(getEffectiveSpeciesBst('magearnaoriginal', 'Magearnite'), 700);
+    assert.equal(getEffectiveSpeciesBst('floette', 'Floettite'), 371);
+    assert.equal(getEffectiveSpeciesBst('floetteeternal', 'Floettite'), 651);
+    assert.equal(getEffectiveSpeciesBst('zygarde', 'Zygardite', 'Aura Break'), 600);
+    assert.equal(getEffectiveSpeciesBst('zygarde', '', 'Power Construct'), 708);
+    assert.equal(getEffectiveSpeciesBst('zygarde', 'Zygardite', 'Power Construct'), 778);
+    assert.equal(getEffectiveSpeciesBst('zygarde10', 'Zygardite', 'Aura Break'), 486);
+    assert.equal(getEffectiveSpeciesBst('zygarde10', 'Zygardite', 'Power Construct'), 778);
+  });
+
+  test('AI damage, immunity, hazard, and status evaluators model all 8 new Pokémon Champions abilities', () => {
+    const makeSess = (
+      p1Opts: { speciesId: string; ability?: string; item?: string; moves: string[] },
+      p2Opts: { speciesId: string; ability?: string; item?: string; moves: string[] }
+    ) => {
+      const m1 = createRogueMon({ uid: 'p1', speciesId: p1Opts.speciesId, level: 80, ability: p1Opts.ability, item: p1Opts.item, customMoves: p1Opts.moves, fixedIv: 31 });
+      const m2 = createRogueMon({ uid: 'p2', speciesId: p2Opts.speciesId, level: 80, ability: p2Opts.ability, item: p2Opts.item, customMoves: p2Opts.moves, fixedIv: 31 });
+      const sess = new RogueBattleSession([m1], [m2], {
+        kind: 'TRAINER',
+        enemyName: 'AI Tester',
+        levelCap: 80,
+        difficulty: 'BRUTAL',
+        enabledGimmicks: ['mega'],
+        battleSeed: `ai-champ-${p1Opts.speciesId}-${p2Opts.speciesId}`,
+      });
+      const battle = (sess as unknown as { battle: any }).battle;
+      return { sess, battle, p1: battle.p1.active[0], p2: battle.p2.active[0] };
+    };
+
+    // 1. Eelevate: Ground immunity & Spikes immunity (bypassed by Mold Breaker / Thousand Arrows)
+    {
+      const { battle, p1, p2 } = makeSess(
+        { speciesId: 'eelektross', item: 'Eelektrossite', moves: ['Thunderbolt'] },
+        { speciesId: 'garchomp', moves: ['Earthquake', 'Thousand Arrows'] }
+      );
+      p1.ability = 'eelevate';
+      assert.equal(computeEffectiveTypeMultiplier('earthquake', 'Ground', p2, p1, false, battle), 0);
+      assert.equal(computeEffectiveTypeMultiplier('thousandarrows', 'Ground', p2, p1, false, battle), 2);
+      p2.ability = 'moldbreaker';
+      assert.equal(computeEffectiveTypeMultiplier('earthquake', 'Ground', p2, p1, false, battle), 2);
+      battle.p1.sideConditions.spikes = { layers: 3 };
+      assert.equal(estimateSwitchHazardCost(p1, battle).hpLossFrac, 0);
+    }
+
+    // 2. Dragonize: Normal moves convert to Dragon 1.2x and hit Ghost types
+    {
+      const { battle, p1, p2 } = makeSess(
+        { speciesId: 'feraligatr', moves: ['Body Slam', 'Weather Ball'] },
+        { speciesId: 'gengar', moves: ['Shadow Ball'] }
+      );
+      p1.ability = 'dragonize';
+      const resolved = resolveEffectiveMoveType('bodyslam', 'Normal', p1, battle);
+      assert.equal(resolved.moveType, 'Dragon');
+      assert.equal(resolved.ateBoost, true);
+      assert.equal(computeEffectiveTypeMultiplier('bodyslam', 'Normal', p1, p2, false, battle), 1);
+      // Weather Ball is exempt from -ate conversion
+      assert.equal(resolveEffectiveMoveType('weatherball', 'Normal', p1, battle).ateBoost, false);
+    }
+
+    // 3. Fire Mane: 1.5x Fire offensive stat in damage estimation
+    {
+      const { battle, p1, p2 } = makeSess(
+        { speciesId: 'pyroar', moves: ['Flamethrower'] },
+        { speciesId: 'snorlax', moves: ['Body Slam'] }
+      );
+      p1.ability = 'unnerve';
+      const baseDmg = estimateExpectedDamage(Dex.moves.get('flamethrower'), p1, p2, undefined, battle).damage;
+      p1.ability = 'firemane';
+      const fireManeDmg = estimateExpectedDamage(Dex.moves.get('flamethrower'), p1, p2, undefined, battle).damage;
+      assert.ok(Math.abs(fireManeDmg / baseDmg - 1.5) < 0.05, `Expected ~1.5x Fire Mane boost, got ${fireManeDmg / baseDmg}`);
+    }
+
+    // 4. Aura Guard: 0.5x contact move damage, bypassed by Mold Breaker
+    {
+      const { battle, p1, p2 } = makeSess(
+        { speciesId: 'lucario', moves: ['Aura Sphere'] },
+        { speciesId: 'garchomp', moves: ['Dragon Claw', 'Earth Power'] }
+      );
+      p1.ability = 'steadfast';
+      const baseContact = estimateExpectedDamage(Dex.moves.get('dragonclaw'), p2, p1, undefined, battle).damage;
+      p1.ability = 'auraguard';
+      const guardedContact = estimateExpectedDamage(Dex.moves.get('dragonclaw'), p2, p1, undefined, battle).damage;
+      assert.ok(Math.abs(guardedContact / baseContact - 0.5) < 0.05, `Expected ~0.5x Aura Guard reduction, got ${guardedContact / baseContact}`);
+      p2.ability = 'moldbreaker';
+      const brokenContact = estimateExpectedDamage(Dex.moves.get('dragonclaw'), p2, p1, undefined, battle).damage;
+      assert.ok(Math.abs(brokenContact / baseContact - 1.0) < 0.05, 'Mold Breaker should bypass Aura Guard');
+    }
+
+    // 5. Mega Sol: virtual Sun on Weather Ball, Fire/Water damage, and Synthesis under Rain
+    {
+      const { battle, p1, p2 } = makeSess(
+        { speciesId: 'meganium', moves: ['Weather Ball', 'Flamethrower', 'Synthesis'] },
+        { speciesId: 'snorlax', moves: ['Splash'] }
+      );
+      const statusCtx = { isDoubles: false, trapped: false, justSwitchedIn: false };
+      battle.field.weather = 'raindance';
+      p1.ability = 'overgrow';
+      const rainFireDmg = estimateExpectedDamage(Dex.moves.get('flamethrower'), p1, p2, undefined, battle).damage;
+      p1.hp = Math.floor(p1.maxhp * 0.4);
+      const rainSynthScore = scoreStatusMove(battle, Dex.moves.get('synthesis'), p1, p2, statusCtx);
+
+      p1.ability = 'megasol';
+      assert.equal(resolveEffectiveMoveType('weatherball', 'Normal', p1, battle).moveType, 'Fire');
+      const megaSolFireDmg = estimateExpectedDamage(Dex.moves.get('flamethrower'), p1, p2, undefined, battle).damage;
+      const megaSolSynthScore = scoreStatusMove(battle, Dex.moves.get('synthesis'), p1, p2, statusCtx);
+      assert.ok(megaSolFireDmg > rainFireDmg * 2.5, `Mega Sol Fire should beat Rain penalty (${megaSolFireDmg} vs ${rainFireDmg})`);
+      assert.ok(megaSolSynthScore > rainSynthScore * 1.5, `Mega Sol Synthesis should beat Rain penalty (${megaSolSynthScore} vs ${rainSynthScore})`);
+    }
+
+    // 6. Piercing Drill: AI discounts Protect against Piercing Drill opponents
+    {
+      const { battle, p1, p2 } = makeSess(
+        { speciesId: 'excadrill', moves: ['Iron Head'] },
+        { speciesId: 'blissey', moves: ['Protect', 'Soft-Boiled'] }
+      );
+      const statusCtx = { isDoubles: false, trapped: false, justSwitchedIn: false };
+      p1.ability = 'sandrush';
+      const normalProtect = scoreStatusMove(battle, Dex.moves.get('protect'), p2, p1, statusCtx);
+      p1.ability = 'piercingdrill';
+      const piercedProtect = scoreStatusMove(battle, Dex.moves.get('protect'), p2, p1, statusCtx);
+      assert.ok(piercedProtect < normalProtect, `Protect should be discounted vs Piercing Drill (${piercedProtect} vs ${normalProtect})`);
+    }
+
+    // 7. Special Order: switch-in bench matchup rewards +1 SpA special attackers
+    {
+      const { battle, p1, p2 } = makeSess(
+        { speciesId: 'tatsugiri', moves: ['Surf', 'Dragon Pulse'] },
+        { speciesId: 'snorlax', moves: ['Body Slam'] }
+      );
+      p1.ability = 'commander';
+      const baseSwitch = scoreBenchMatchupMulti(p1, [p2], battle, true);
+      p1.ability = 'specialorder';
+      const specialOrderSwitch = scoreBenchMatchupMulti(p1, [p2], battle, true);
+      assert.ok(specialOrderSwitch > baseSwitch, `Special Order should boost switch-in score (${specialOrderSwitch} vs ${baseSwitch})`);
+    }
+
+    // 8. Spicy Spray: live Mega Scovillain burns attacking opponent on damaging hit
+    {
+      const m1 = createRogueMon({ uid: 'p1', speciesId: 'scovillain', level: 80, item: 'Scovillainite', customMoves: ['Flamethrower', 'Protect'], fixedIv: 31 });
+      const m2 = createRogueMon({ uid: 'p2', speciesId: 'snorlax', level: 80, customMoves: ['Tackle'], fixedIv: 31 });
+      const sess = new RogueBattleSession([m1], [m2], {
+        kind: 'TRAINER',
+        enemyName: 'Spicy Tester',
+        levelCap: 80,
+        difficulty: 'AVERAGE',
+        enabledGimmicks: ['mega'],
+        battleSeed: 'ai-champ-spicyspray-live',
+      });
+      const snap1 = sess.submitAction({ type: 'move', moveSlot: 1, gimmick: 'mega' });
+      assert.equal(snap1.playerActive?.speciesId, 'scovillainmega');
+      assert.equal(snap1.playerActive?.isMega, true);
+      assert.equal(snap1.enemyActive?.status, 'brn');
     }
   });
 });
