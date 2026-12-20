@@ -79,7 +79,7 @@ export async function pullLegacyCloudSave(
 export async function fetchCloudVictoryLapPool(
   rawFetch: RawFetchFn,
   difficulty?: VictoryLapDifficulty,
-  timeoutMs = 2500
+  timeoutMs = 5000
 ): Promise<HallOfFameChampion[] | null> {
   try {
     const qs = difficulty ? `?difficulty=${encodeURIComponent(difficulty)}` : '';

@@ -8,6 +8,7 @@ import { createSlimCloudServer } from '../apps/server/src/index.js';
 import { SlimCloudStore } from '../apps/server/src/slimStore.js';
 import {
   createLocalGameEngine,
+  healStuckVictoryLapOpponent,
   LocalProfileStore,
   sanitizeImportedProfile,
 } from '../packages/game-engine/src/index.js';
@@ -327,6 +328,184 @@ describe('Ultra-Slim Cloud Server & Local-First Migration', () => {
       } catch {
         // ignore windows lock
       }
+    }
+  });
+
+  test('prevents null-opponent Victory Lap corruption, auto-heals stuck runs, preserves legacy uniques, and clears stale runs on town restore', async () => {
+    const store = new LocalProfileStore();
+    const app = await createLocalGameEngine(store, { localMode: true });
+    try {
+      const guestRes = await app.inject({ method: 'POST', url: '/api/auth/guest', payload: { nickname: 'VL测试员' } });
+      const { profile, authToken } = guestRes.json();
+      store.saveProfile({
+        ...profile,
+        hasClaimedInitialStarter: true,
+        hallOfFameCount: 1,
+        safariSpeciesIds: ['bulbasaur'],
+        safariMons: [
+          {
+            uid: 'pc_test_bulba',
+            speciesId: 'bulbasaur',
+            dexNum: 1,
+            name: 'Bulbasaur',
+            nature: 'Modest',
+            ability: 'Overgrow',
+            ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
+            shiny: false,
+            pokeball: 'poke-ball',
+            isLegendary: false,
+            caughtAt: new Date().toISOString(),
+          },
+        ],
+      });
+      const startRev = store.actions.revision(profile.id);
+      const baseRunRes = await app.inject({
+        method: 'POST',
+        url: '/api/runs/once/start',
+        headers: {
+          'x-profile-token': authToken,
+          'x-run-id': 'none',
+          'x-action-id': `${startRev}.${'a'.repeat(32)}`,
+        },
+        payload: { profileId: profile.id, difficulty: 'BRUTAL', battleFormat: 'SINGLES', starterUid: 'pc_test_bulba' },
+      });
+      assert.equal(baseRunRes.statusCode, 200);
+      const baseRun = baseRunRes.json().run;
+      const party = baseRun.party;
+
+      // 1. Victory Lap WIN with empty Hall of Fame pool must reject with 503 WITHOUT corrupting currentOpponent to null
+      const vlRun = {
+        ...baseRun,
+        status: 'ACTIVE' as const,
+        stage: 12,
+        victoryLap: {
+          active: true,
+          difficulty: 'BRUTAL' as const,
+          streak: 7,
+          cycle: 1,
+          selfMirrorUsed: true,
+          defeatedChampionIds: ['hof_a'],
+          defeatedHistory: [],
+          currentOpponent: {
+            matchNumber: 8,
+            championId: 'hof_self',
+            profileId: profile.id,
+            nickname: 'VL测试员',
+            equippedCardId: 'brendan',
+            equippedTitleId: null,
+            equippedFrameId: 'classic_mint',
+            equippedBadgeIds: [],
+            trainerSprite: 'brendan',
+            sourceDifficulty: 'BRUTAL' as const,
+            battleFormat: 'SINGLES' as const,
+            campaignId: 'standard' as const,
+            bestStreak: 0,
+            score: 100000,
+            isSelfMirror: true,
+            isCrossDifficulty: false,
+            isMilestoneBoss: false,
+            partySpeciesIds: party.map((m: { speciesId: string }) => m.speciesId),
+            partyShinyFlags: party.map((m: { shiny?: boolean }) => Boolean(m.shiny)),
+            enemyTeam: party,
+            enabledGimmicks: ['mega'],
+          },
+        },
+      };
+      store.saveRun(vlRun);
+      const rev0 = store.actions.revision(profile.id);
+      const emptyPoolWin = await app.inject({
+        method: 'POST',
+        url: `/api/runs/${profile.id}/once/victory-lap/report`,
+        headers: {
+          'x-profile-token': authToken,
+          'x-run-id': vlRun.id,
+          'x-action-id': `${rev0}.${'1'.repeat(32)}`,
+        },
+        payload: { outcome: 'WIN', party, bag: vlRun.bag },
+      });
+      assert.equal(emptyPoolWin.statusCode, 400);
+      assert.equal(emptyPoolWin.json().outcome, 'REJECTED');
+      assert.ok(store.getActiveRun(profile.id)?.victoryLap?.currentOpponent, 'currentOpponent must never be wiped to null on empty pool');
+
+      // 2. Simulate an already-stuck local save (streak: 8, currentOpponent: null) and verify self-heal after cloud pool sync
+      store.saveRun({
+        ...vlRun,
+        victoryLap: {
+          ...vlRun.victoryLap,
+          streak: 8,
+          currentOpponent: null,
+        },
+      });
+      store.setCachedHallOfFamePool([
+        {
+          id: 'hof_cloud_1',
+          profileId: 'guest_999999999999',
+          nickname: '云端冠军',
+          equippedCardId: 'cynthia',
+          equippedLookId: null,
+          trainerSprite: 'cynthia',
+          equippedTitleId: null,
+          equippedFrameId: 'classic_mint',
+          equippedBadgeIds: [],
+          trainerRank: 10,
+          difficulty: 'BRUTAL',
+          battleFormat: 'SINGLES',
+          campaignId: 'standard',
+          seed: 'SEED',
+          score: 120000,
+          bestStreak: 0,
+          party,
+          partySpeciesIds: party.map((m: { speciesId: string }) => m.speciesId),
+          partyShinyFlags: party.map((m: { shiny?: boolean }) => Boolean(m.shiny)),
+          enabledGimmicks: ['mega'],
+          isActivePool: true,
+          clearedAt: new Date().toISOString(),
+        },
+      ]);
+      const revBeforeHeal = store.actions.revision(profile.id);
+      const healed = healStuckVictoryLapOpponent(store, profile.id);
+      assert.ok(healed, 'Stuck Victory Lap run must self-heal when cloud pool is hydrated');
+      assert.equal(healed?.victoryLap?.streak, 8, 'Must preserve exact local 8-win streak');
+      assert.equal(healed?.victoryLap?.currentOpponent?.matchNumber, 9, 'Must generate Match #9 opponent');
+      assert.equal(store.actions.revision(profile.id), revBeforeHeal, 'Self-heal must not desync action revision');
+
+      // 3. Legacy isUniqueVariant without uniqueMeta preserves custom ability through sanitizeImportedProfile
+      const sanitizedLegacyUnique = sanitizeImportedProfile(
+        {
+          ...profile,
+          safariMons: [
+            {
+              uid: 'pc_legacy_lapras',
+              speciesId: 'lapras',
+              dexNum: 131,
+              name: 'Lapras',
+              nature: 'Modest',
+              ability: 'Drizzle',
+              ivs: { hp: 31, atk: 25, def: 31, spa: 30, spd: 26, spe: 31 },
+              shiny: false,
+              pokeball: 'poke-ball',
+              isLegendary: false,
+              isUniqueVariant: true,
+              caughtAt: new Date().toISOString(),
+            },
+          ],
+        },
+        { signed: true, safeProfileId: profile.id }
+      );
+      assert.equal(sanitizedLegacyUnique.safariMons?.[0]?.ability, 'Drizzle');
+      assert.equal(sanitizedLegacyUnique.safariMons?.[0]?.isUniqueVariant, true);
+
+      // 4. Restoring a Town JSON backup (activeRun: null) over the same profile clears stale local active run
+      const townRestoreRes = await app.inject({
+        method: 'POST',
+        url: '/api/profile/import',
+        headers: { 'x-profile-token': authToken },
+        payload: { schemaVersion: 2, profile, activeRun: null },
+      });
+      assert.equal(townRestoreRes.statusCode, 200);
+      assert.equal(store.getActiveRun(profile.id), null, 'Town backup with activeRun:null must clear stale active run');
+    } finally {
+      await app.close();
     }
   });
 });

@@ -17,6 +17,19 @@ interface EngineRuntime {
     incoming: Partial<PlayerProfile>,
     opts: { signed: boolean; safeProfileId: string }
   ) => PlayerProfile;
+  healStuckVictoryLapOpponent: (store: LocalProfileStore, profileId: string) => RunState | null;
+}
+
+async function syncVictoryLapPoolFromCloud(
+  rawFetch: RawFetchFn,
+  runtime: EngineRuntime
+): Promise<boolean> {
+  const pool = await fetchCloudVictoryLapPool(rawFetch, undefined, 5000);
+  if (pool && pool.length > 0) {
+    runtime.store.setCachedHallOfFamePool(pool);
+    return true;
+  }
+  return false;
 }
 
 let runtimePromise: Promise<EngineRuntime> | null = null;
@@ -43,6 +56,7 @@ async function ensureRuntime(rawFetch: RawFetchFn): Promise<EngineRuntime> {
           engineMod.setLocalAiRemoteConfig(raw);
         },
         sanitizeImportedProfile: engineMod.sanitizeImportedProfile,
+        healStuckVictoryLapOpponent: engineMod.healStuckVictoryLapOpponent,
       };
     })();
   }
@@ -250,12 +264,14 @@ export async function dispatchHybridApiRequest(
       const token = getHeader(init, 'X-Profile-Token');
       const pulled = await pullLegacyCloudSave(rawFetch, profileId, token);
       if (pulled.status === 'ok') {
-        const sanitized = runtime.sanitizeImportedProfile(pulled.profile, {
-          signed: true,
-          safeProfileId: pulled.profile.id,
-        });
         const effectiveToken = pulled.authToken || token;
-        const imported = runtime.store.importCloudSave(sanitized, pulled.activeRun, effectiveToken);
+        const imported = runtime.store.importCloudSave(pulled.profile, pulled.activeRun, effectiveToken);
+        if (pulled.activeRun?.status === 'ACTIVE' && pulled.activeRun.victoryLap?.active) {
+          await syncVictoryLapPoolFromCloud(rawFetch, runtime);
+          if (!pulled.activeRun.victoryLap.currentOpponent) {
+            runtime.healStuckVictoryLapOpponent(runtime.store, imported.profile.id);
+          }
+        }
         await runtime.persistence.flush();
         return Response.json(
           {
@@ -276,21 +292,29 @@ export async function dispatchHybridApiRequest(
     }
   }
 
-  // 7. Refresh online Hall of Fame champion pool before starting Victory Lap (best-effort, offline safe)
+  // 7. Refresh online Hall of Fame pool before Victory Lap start/report & auto-heal any stuck Victory Lap on load
+  const currentRunMatch = method === 'GET' ? pathname.match(/^\/api\/runs\/current\/([^/]+)$/) : null;
+  if (currentRunMatch) {
+    const profileId = decodeURIComponent(currentRunMatch[1]);
+    const currentRun = runtime.store.getActiveRun(profileId);
+    if (currentRun?.status === 'ACTIVE' && currentRun.victoryLap?.active) {
+      const needsHeal = !currentRun.victoryLap.currentOpponent;
+      const emptyPool = runtime.store.getActiveHallOfFameChampions().length === 0;
+      if (needsHeal || emptyPool) {
+        await syncVictoryLapPoolFromCloud(rawFetch, runtime);
+        if (needsHeal) {
+          runtime.healStuckVictoryLapOpponent(runtime.store, profileId);
+        }
+        await runtime.persistence.flush();
+      }
+    }
+  }
+
   if (
     method === 'POST' &&
-    (/^\/api\/runs\/[^/]+\/victory-lap$/.test(pathname) ||
-      /^\/api\/runs\/[^/]+\/victory-lap\/once\/[^/]+$/.test(pathname))
+    /^\/api\/runs\/[^/]+\/(?:once\/)?victory-lap(?:\/report)?$/.test(pathname)
   ) {
-    const body = parseBodyJson(init);
-    const diff =
-      body.difficulty === 'EASY' || body.difficulty === 'AVERAGE' || body.difficulty === 'BRUTAL'
-        ? body.difficulty
-        : undefined;
-    const pool = await fetchCloudVictoryLapPool(rawFetch, diff);
-    if (pool && pool.length > 0) {
-      runtime.store.setCachedHallOfFamePool(pool);
-    }
+    await syncVictoryLapPoolFromCloud(rawFetch, runtime);
   }
 
   // 8. Default: all ~94 single-player gameplay/hub/run/action endpoints execute locally in <2ms!
