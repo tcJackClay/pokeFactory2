@@ -104,11 +104,7 @@ export function MobileViewportShell({
                 <span className="text-[8px] font-black leading-none tracking-wider text-white/90">
                   RANK
                 </span>
-                <span
-                  className={`font-pixel-num font-black leading-tight text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.3)] ${
-                    rankNumber >= 100 ? 'text-xs' : 'text-sm'
-                  }`}
-                >
+                <span className="font-pixel-num text-sm font-black leading-tight text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.3)]">
                   {rankNumber}
                 </span>
                 {!online && (

@@ -7568,30 +7568,31 @@ describe('Trainer RANK comprehensive mastery calculation', () => {
     assert.ok(conquest100?.summaryZh.includes('(计20)'));
   });
 
-  test('caps completionist profile cleanly at TRAINER_RANK_MAX legend tier', () => {
+  test('caps completionist profile cleanly at RANK 99 legend tier', () => {
+    assert.equal(TRAINER_RANK_MAX, 99);
     const maxedProfile: any = {
       id: 'p-rank-max',
       nickname: '传奇训练家',
       completedQuests: ACHIEVEMENTS_CATALOG.map((a) => a.id),
-      safariSpeciesIds: Array.from({ length: 1000 }, (_, i) => `sp_${i}`),
-      shinySafariSpeciesIds: Array.from({ length: 400 }, (_, i) => `sp_${i}`),
-      masteredSpeciesIds: Array.from({ length: 500 }, (_, i) => `sp_${i}`),
-      collectedExoticIds: Array.from({ length: 100 }, (_, i) => `ex_${i}`),
-      collectedShinyExoticIds: Array.from({ length: 100 }, (_, i) => `ex_${i}`),
+      safariSpeciesIds: Array.from({ length: 900 }, (_, i) => `sp_${i}`),
+      shinySafariSpeciesIds: Array.from({ length: 120 }, (_, i) => `sp_${i}`),
+      masteredSpeciesIds: Array.from({ length: 200 }, (_, i) => `sp_${i}`),
+      collectedExoticIds: Array.from({ length: 24 }, (_, i) => `ex_${i}`),
+      collectedShinyExoticIds: Array.from({ length: 12 }, (_, i) => `ex_${i}`),
       townDistricts: TOWN_DISTRICTS_CATALOG.map((d) => d.id),
       hubUpgrades: HUB_UPGRADES_CATALOG.map((u) => u.id),
-      hallOfFameCount: 50,
+      hallOfFameCount: 25,
       clearedGenerations: ORTHODOX_GENERATION_IDS,
       clearedCampaignIds: ['standard', 'c1', 'c2', 'c3', 'c4', 'c5'],
       clearedDifficulties: ['EASY', 'AVERAGE', 'BRUTAL'],
       clearedFormats: ['SINGLES', 'DOUBLES'],
       unlockedCardIds: CHARACTER_CARDS.map((c) => c.id),
       victoryLapBestStreakByDifficulty: { AVERAGE: 30, BRUTAL: 30 },
-      totalBattlesWon: 5000,
+      totalBattlesWon: 2000,
     };
 
     const maxed = calculateTrainerRank(maxedProfile);
-    assert.equal(maxed.rank, TRAINER_RANK_MAX);
+    assert.equal(maxed.rank, 99);
     assert.equal(maxed.isMaxRank, true);
     assert.equal(maxed.progressPct, 100);
     assert.equal(maxed.tier.id, 'legend');
