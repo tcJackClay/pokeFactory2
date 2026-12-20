@@ -54,7 +54,7 @@ const ROOM_VISUAL_META: Record<RoomType, AdventureMapRoomMeta> = {
   },
   RESTSTOP: {
     label: '休息站',
-    desc: '选购补给或服务；仅培育/大休整提供护士满血与水壶补满。',
+    desc: '选购补给或服务；仅培育屋/休整站提供护士满血与水壶补满。',
     accentHex: '#0284c7',
     tintBg: '#e0f2fe',
     borderHex: '#7dd3fc',
@@ -186,9 +186,9 @@ const SUBTYPE_SHORT_ZH: Record<string, string> = {
   AVERAGE: '标准',
   TOUGH: '险峻',
   SHOP: '补给',
-  BATTLE: '招式',
+  BATTLE: '道场',
   DAYCARE: '培育',
-  FULL: '大休整',
+  FULL: '休整站',
   RIVAL: '劲敌',
   CHAMPION: '冠军战',
 };
@@ -1226,9 +1226,9 @@ export function AdventurePathMap({
               {(() => {
                 const restSubDesc: Record<string, string> = {
                   SHOP: '精灵球 / 药品 / TM·TR · 无护士',
-                  BATTLE: '携带物 / 进化石 / 稀有店 / 教学 · 无护士',
+                  BATTLE: '携带物 / 进化石 / 稀有店 / 招式教学 · 无护士',
                   DAYCARE: '护士满血+补满水壶 · 树果 / 薄荷 / 快递与电话',
-                  FULL: '全摊位开放 · 护士满血+补满水壶 + 神秘人',
+                  FULL: '全摊位开放 · 护士满血+补满水壶 · 教学与快递',
                 };
                 const routeSubDesc: Record<string, string> = {
                   CALM: '4 处野生点 + 1 名训练家',

@@ -4010,9 +4010,8 @@ function buildStageBossEncounter(run: RunState, diffBonus: number, isDoubles: bo
   });
 }
 
-function isReststopRandomanPresent(node: AdventureNode, nodeSeed: string): boolean {
-  const subType = node.subType ?? 'SHOP';
-  return hashSeed(`${nodeSeed}-reststop-randoman-roll`) % 3 === 0 || subType === 'FULL';
+function isReststopRandomanPresent(_node: AdventureNode, nodeSeed: string): boolean {
+  return hashSeed(`${nodeSeed}-reststop-randoman-roll`) % 3 === 0;
 }
 
 function shouldRouteSpawnGatekeeper(run: RunState, node: AdventureNode): boolean {
@@ -9876,11 +9875,11 @@ protectedPost<{ Params: { profileId: string }; Body: DaycarePhoneRequest }>(
     if (
       !restNode ||
       restNode.roomType !== 'RESTSTOP' ||
-      (restNode.subType !== 'DAYCARE' && restNode.subType !== 'FULL') ||
+      restNode.subType !== 'DAYCARE' ||
       run.completedNodeIds.includes(restNode.id) ||
       run.activeNodeId !== restNode.id
     ) {
-      return reply.code(400).send({ error: '培育屋无线电话仅可在当前培育/综合休息站内使用' });
+      return reply.code(400).send({ error: '培育屋无线电话仅可在当前培育屋特训站内使用' });
     }
     if (!speciesId || !getPcOwnedSpeciesSet(profile).has(speciesId)) {
       return reply.code(400).send({ error: '仅可召唤电脑已收编的永久搭档' });
