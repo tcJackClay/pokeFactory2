@@ -95,15 +95,23 @@ export function getSoftLevelCap(levelCap: number, levelOffset?: number): number 
 }
 
 /**
- * Plan A non-Boss free level-sync anchor:
- * Strictly caps progress sync at current softLevelCap (never piggybacking off a single
- * Rare-Candy-boosted or high-level teammate to drag the whole party above softLevelCap).
+ * Non-Boss free catch-up level-sync anchor:
+ * Strictly caps progress sync at min(softLevelCap, highestAlivePartyLevel), so:
+ * - Fresh runs with 0 battles never grant free levels before fighting;
+ * - Newly caught lower-level teammates can immediately catch up to the active lead;
+ * - Rare-Candy over-leveled teammates NEVER drag other teammates above softLevelCap.
  */
 export function getProgressSyncTargetLevel(
   run: Pick<RunState, 'levelCap' | 'softLevelCap' | 'party'>
 ): number {
   const hardCap = Math.max(5, Math.min(100, Math.floor(run.levelCap)));
-  return Math.max(5, Math.min(hardCap, Math.floor(run.softLevelCap ?? hardCap)));
+  const softCap = Math.max(5, Math.min(hardCap, Math.floor(run.softLevelCap ?? hardCap)));
+  const highestAlive = (run.party ?? []).reduce(
+    (max, m) => (m.currentHp > 0 ? Math.max(max, Math.floor(m.level)) : max),
+    0
+  );
+  if (highestAlive <= 0) return softCap;
+  return Math.max(5, Math.min(softCap, highestAlive));
 }
 
 export interface RareCandyAllowanceResult {

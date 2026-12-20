@@ -3939,8 +3939,8 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     );
     assert.equal(
       getProgressSyncTargetLevel({ levelCap: 35, softLevelCap: 33, party: [aliveHigh, aliveLow] }),
-      33,
-      'Progress sync must anchor to softLevelCap when softLevelCap > highestAliveLevel'
+      32,
+      'Progress sync must anchor to min(softLevelCap, highestAliveLevel) so fresh runs never grant 0-battle free levels'
     );
 
     // 4. Syncing Lv.5 Caterpie to Lv.25 never auto-evolves, preserves HP delta without free full-heal, and supports manual chained evo
@@ -8550,5 +8550,88 @@ describe('Four Gimmick Systems End-to-End Closed-Loop Regression', () => {
     );
     const postCopiedSpd = (sess as any).battle.p1.active[0].storedStats.spd;
     assert.equal(postCopiedSpd, preCopiedSpd, 'Transformed Ditto must keep copied target storedStats until switching out');
+  });
+
+  test('Level cap & sync alignment: zero 0-battle free leveling, Rare Candy bypass intact, Boss/Rival Aces strictly <= levelCap', () => {
+    // 1. Fresh Stage 1 run (starter Lv.10, softLevelCap=12, levelCap=15): zero 0-battle free leveling
+    const freshStarter = createRogueMon({ speciesId: 'marill', level: 10 });
+    assert.equal(
+      getProgressSyncTargetLevel({ levelCap: 15, softLevelCap: 12, party: [freshStarter] }),
+      10,
+      'Fresh Stage 1 starter at Lv.10 must NOT get a free sync up to softLevelCap=12 before fighting'
+    );
+
+    // 2. After winning battles (starter Lv.12, softLevelCap=15) & catching a Lv.7 wild mon: catch-up sync anchors to Lv.12
+    const activeLead = createRogueMon({ speciesId: 'marill', level: 12 });
+    const wildCatch = createRogueMon({ speciesId: 'zigzagoon', level: 7 });
+    assert.equal(
+      getProgressSyncTargetLevel({ levelCap: 15, softLevelCap: 15, party: [activeLead, wildCatch] }),
+      12,
+      'Newly caught Lv.7 wild mon must catch up to active lead Lv.12'
+    );
+
+    // 3. Rare Candy still freely exceeds softCap and hardCap (+1 level), and sync never copies Rare Candy over-cap
+    const candiedLead = createRogueMon({ speciesId: 'marill', level: 15 });
+    const candyRun = { levelCap: 15, softLevelCap: 15, party: [candiedLead, wildCatch], configLab: { overLevel: false } };
+    const candyAllow = getRareCandyAllowance(candyRun, candiedLead.uid);
+    assert.equal(candyAllow.allowed, true);
+    applyRareCandyLevelUp(candiedLead, candyAllow.maxLevel);
+    assert.equal(candiedLead.level, 16, 'Rare Candy must still exceed hard levelCap');
+    assert.equal(
+      getProgressSyncTargetLevel(candyRun),
+      15,
+      'Progress sync must stay strictly capped at softLevelCap/levelCap even when lead ate Rare Candy to Lv.16'
+    );
+
+    // 4. Boss & Rival Aces strictly <= stage levelCap even on BRUTAL (+2) + curse_wild_tough (+2)
+    for (const [stage, cap] of [
+      [0, 15],
+      [3, 45],
+      [7, 85],
+      [11, 97],
+      [12, 100],
+    ] as const) {
+      for (const [difficulty, diffBonus] of [
+        ['EASY', -2],
+        ['AVERAGE', 0],
+        ['BRUTAL', 2],
+        ['BRUTAL', 4],
+      ] as const) {
+        const boss = generateTrainerEncounter({
+          seed: `boss-cap-s${stage}-${difficulty}-${diffBonus}`,
+          stage,
+          levelCap: cap,
+          softLevelCap: cap,
+          diffBonus,
+          difficulty,
+          roomType: 'BOSS',
+          doubles: false,
+        });
+        for (const m of boss.enemyTeam) {
+          assert.ok(
+            m.level <= cap,
+            `Boss mon ${m.speciesId} Lv.${m.level} exceeded stage ${stage} levelCap=${cap} (${difficulty}, diffBonus=${diffBonus})`
+          );
+        }
+        const ace = boss.enemyTeam[boss.enemyTeam.length - 1]!;
+        if (difficulty !== 'EASY') {
+          assert.equal(ace.level, cap, `Boss Ace at stage ${stage} (${difficulty}) should equal levelCap=${cap}`);
+        }
+      }
+    }
+
+    const brutalRival = generateTrainerEncounter({
+      seed: 'rival-cap-check-brutal',
+      stage: 4,
+      levelCap: 55,
+      softLevelCap: 55,
+      diffBonus: 4,
+      difficulty: 'BRUTAL',
+      roomType: 'RIVAL',
+      doubles: false,
+    });
+    for (const m of brutalRival.enemyTeam) {
+      assert.ok(m.level <= 55, `Brutal Rival mon Lv.${m.level} must not exceed levelCap=55`);
+    }
   });
 });

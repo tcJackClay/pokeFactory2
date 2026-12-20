@@ -86,10 +86,10 @@ async function fixture(t: TestContext, file = ':memory:') {
   return { ...first, id, token, head, initial, key, url, body, post, check, state, another };
 }
 
-test('B03 V0 36 action routes have exact new and legacy templates with the original auth guard', async t => {
+test('B03 V0 37 action routes have exact new and legacy templates with the original auth guard', async t => {
   const { app, id, url, body, initial, head, key, token, store } = await fixture(t);
-  assert.equal(ACTION_ROUTES.length, 36);
-  assert.equal(new Set(ACTION_ROUTES.map(r => r.name)).size, 36);
+  assert.equal(ACTION_ROUTES.length, 37);
+  assert.equal(new Set(ACTION_ROUTES.map(r => r.name)).size, 37);
   assert.equal((await app.inject('/api/health')).json().actionProtocol, 1);
   for (const route of ACTION_ROUTES) {
     assert.equal(resolveAction(url(route.name, true))?.url, url(route.name));
@@ -2003,4 +2003,86 @@ test('C03 V13 a party release with a changed balance keeps its ticket until both
   assert.equal(entries.size, 0);
   assert.equal(recovered(), 1);
   assert.equal(f.store.getActiveRun(f.id)!.money, run.money);
+});
+
+test('Level cap & sync-level Action Protocol: BRUTAL locks overLevel=false, BOSS entry clears levelOffset, sync-level is idempotent & reports skipped fainted mons', async t => {
+  const f = await fixture(t);
+  const prof = f.store.get(f.id)!;
+  prof.hasClaimedInitialStarter = true;
+  prof.safariSpeciesIds = ['marill', 'zigzagoon'];
+  prof.hubUpgrades = ['town_prof_lab_dex_rules', 'town_square_academy'];
+  f.store.saveProfile(prof);
+
+  // 1. Start BRUTAL run requesting overLevel=true -> server strictly locks configLab.overLevel=false
+  const startRes = await f.post(
+    'runs/start',
+    f.key(),
+    {
+      profileId: f.id,
+      starterSpeciesId: 'marill',
+      difficulty: 'BRUTAL',
+      battleFormat: 'SINGLES',
+      configLab: { expAll: true, overLevel: true, evGain: true, releaseOnFaint: true, bagWipe: false },
+    },
+    'none'
+  );
+  assert.equal(startRes.statusCode, 200);
+  const started = startRes.json();
+  assert.equal(started.run.configLab.overLevel, false, 'BRUTAL must force configLab.overLevel=false');
+  assert.equal(started.run.levelCap, 15);
+  assert.equal(started.run.levelOffset, 3);
+  assert.equal(started.run.softLevelCap, 12);
+
+  // 2. Make BOSS node immediately selectable while levelOffset is still > 0, and add a fainted lagging teammate
+  const run = f.store.getActiveRun(f.id)!;
+  const bossNode = run.nodes.find(n => n.roomType === 'BOSS')!;
+  assert.ok(bossNode, 'Stage 0 must have a BOSS node');
+  const preBossIds = run.nodes.filter(n => n.nextIds.includes(bossNode.id)).map(n => n.id);
+  run.completedNodeIds = [...new Set([...run.completedNodeIds, ...preBossIds])];
+  run.currentNodeId = preBossIds[0] ?? null;
+  const faintedTeammate = { ...run.party[0]!, uid: 'fainted_lag', speciesId: 'zigzagoon', name: 'Zigzagoon', level: 8, currentHp: 0 };
+  run.party.push(faintedTeammate);
+  f.store.saveRun(run);
+
+  // 3. Enter BOSS node -> clears levelOffset=0, softLevelCap=levelCap, and returns updatedRun
+  const enterRes = await f.post('runs/enter-node', f.key(), { nodeId: bossNode.id }, run.id);
+  assert.equal(enterRes.statusCode, 200);
+  const entered = enterRes.json();
+  assert.equal(entered.updatedRun?.levelOffset, 0, 'Entering BOSS node must clear levelOffset to 0');
+  assert.equal(entered.updatedRun?.softLevelCap, 15, 'Entering BOSS node must raise softLevelCap to levelCap');
+  assert.ok(
+    entered.encounter.enemyTeam.every((m: { level: number }) => m.level <= 15),
+    'BRUTAL Gym 1 Boss team must strictly stay <= levelCap=15'
+  );
+
+  // 4. Legacy sync-level route is rejected with 409 ACTION_UPDATE_REQUIRED
+  const legacyRes = await f.app.inject({
+    method: 'POST',
+    url: f.url('runs/sync-level', true),
+    headers: f.token,
+    payload: { mode: 'boss', nodeId: bossNode.id },
+  });
+  assert.equal(legacyRes.statusCode, 409);
+  assert.equal(legacyRes.json().code, 'ACTION_UPDATE_REQUIRED');
+
+  // 5. Protected sync-level applies once, reports skippedFaintedCount=1, and replays idempotently on duplicate key
+  const syncKey = f.key();
+  const syncRes1 = await f.post('runs/sync-level', syncKey, { mode: 'boss', nodeId: bossNode.id }, run.id);
+  assert.equal(syncRes1.statusCode, 200);
+  const s1 = syncRes1.json();
+  assert.equal(s1.targetLevel, 15);
+  assert.equal(s1.syncedCount, 1);
+  assert.equal(s1.skippedFaintedCount, 1);
+  assert.equal(s1.run.party[0].level, 15);
+  assert.equal(s1.run.party[1].level, 8, 'Fainted teammate must remain unsynced');
+  const revAfterSync = readRevision(syncRes1);
+
+  const syncRes2 = await f.post('runs/sync-level', syncKey, { mode: 'boss', nodeId: bossNode.id }, run.id);
+  assert.equal(syncRes2.statusCode, 409);
+  assert.equal(syncRes2.json().code, 'ACTION_REPLAY');
+  assert.equal(syncRes2.json().outcome, 'APPLIED');
+  assert.equal(readRevision(syncRes2), revAfterSync, 'Duplicate sync-level key must preserve exact committed revision');
+  const chk = await f.check(syncKey, 'runs/sync-level');
+  assert.equal(chk.statusCode, 200);
+  assert.equal(chk.json().outcome, 'APPLIED');
 });

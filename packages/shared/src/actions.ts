@@ -39,6 +39,7 @@ const templates = {
   '/api/runs/:profileId/gameshow-answer': 'update',
   '/api/runs/:profileId/sign-buy-intel': 'update',
   '/api/runs/:profileId/boss-prep-heal': 'update',
+  '/api/runs/:profileId/sync-level': 'update',
   '/api/runs/:profileId/courier-order': 'update',
   '/api/runs/:profileId/daycare-phone': 'update',
   '/api/runs/:profileId/tutor-move': 'update',

@@ -150,6 +150,7 @@ interface PartyPrepDrawerProps {
   onRunUpdated: (run: RunState, profile?: PlayerProfile) => void;
   onUseFlask?: () => Promise<{ ok: boolean; error?: string } | void> | void;
   flaskBusy?: boolean;
+  onOpenEvoModal?: () => void;
   onResumeContest?: () => void;
   onClose: () => void;
 }
@@ -164,6 +165,7 @@ export function PartyPrepDrawer({
   onRunUpdated,
   onUseFlask,
   flaskBusy = false,
+  onOpenEvoModal,
   onResumeContest,
   onClose,
 }: PartyPrepDrawerProps) {
@@ -181,7 +183,12 @@ export function PartyPrepDrawer({
   const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<number | null>(null);
   const [organizingMoves, setOrganizingMoves] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [msg, setMsg] = useState<{
+    tone: 'ok' | 'err';
+    text: string;
+    evoCta?: boolean;
+    movesMonUid?: string;
+  } | null>(null);
 
   useEffect(() => {
     if (initialMonUid && run.party.some((m) => m.uid === initialMonUid)) {
@@ -210,7 +217,9 @@ export function PartyPrepDrawer({
   const everstoneCurse = Boolean(run.activeCurses?.includes('curse_everstone'));
   const syncTargetLevel = syncMode === 'boss' ? run.levelCap : getProgressSyncTargetLevel(run);
   const laggingPartyCount = run.party.filter((m) => m.currentHp > 0 && m.level < syncTargetLevel).length;
+  const faintedLaggingCount = run.party.filter((m) => m.currentHp <= 0 && m.level < syncTargetLevel).length;
   const selectedCanSync = Boolean(selectedMon && selectedMon.currentHp > 0 && selectedMon.level < syncTargetLevel);
+  const selectedFaintedLagging = Boolean(selectedMon && selectedMon.currentHp <= 0 && selectedMon.level < syncTargetLevel);
   const canRelease = Boolean(
     selectedMon && selectedMon.uid === selectedUid && !onResumeContest &&
       run.party.length > 1 &&
@@ -270,6 +279,7 @@ export function PartyPrepDrawer({
         run?: RunState;
         targetLevel?: number;
         syncedCount?: number;
+        skippedFaintedCount?: number;
         unlockedEvoCount?: number;
         newPendingMoveCount?: number;
         error?: string;
@@ -283,10 +293,17 @@ export function PartyPrepDrawer({
       const extras: string[] = [];
       if ((data.unlockedEvoCount ?? 0) > 0) extras.push(`${data.unlockedEvoCount} 只可进化`);
       if ((data.newPendingMoveCount ?? 0) > 0) extras.push(`${data.newPendingMoveCount} 个新招`);
-      flash(
-        'ok',
-        `已免费同步至 Lv.${data.targetLevel ?? syncTargetLevel}${extras.length > 0 ? `（${extras.join(' · ')}）` : ''}`
-      );
+      if ((data.skippedFaintedCount ?? 0) > 0) extras.push(`另有 ${data.skippedFaintedCount} 只濒死复活后可同步`);
+      const monWithMove =
+        (data.newPendingMoveCount ?? 0) > 0
+          ? data.run.party.find((m) => (m.pendingLearnMoves?.length ?? 0) > 0)?.uid
+          : undefined;
+      setMsg({
+        tone: 'ok',
+        text: `已同步至 Lv.${data.targetLevel ?? syncTargetLevel}${extras.length > 0 ? ` · ${extras.join(' · ')}` : ''}`,
+        evoCta: (data.unlockedEvoCount ?? 0) > 0,
+        movesMonUid: monWithMove,
+      });
     } catch {
       flash('err', '网络异常，请稍后重试');
     } finally {
@@ -836,6 +853,27 @@ export function PartyPrepDrawer({
           })}
         </div>
 
+        {/* 1b. Dedicated Free Party Catch-Up Strip (Visible across all tabs; removed from Heals tab) */}
+        {laggingPartyCount > 0 && !onResumeContest && (
+          <div className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-[color:var(--skin-accent)]/35 bg-[color:var(--skin-accent)]/10 px-2.5 py-1.5">
+            <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-black text-[var(--wf-ink)]">
+              <TrendingUp className="h-3.5 w-3.5 shrink-0 text-[color:var(--skin-accent-strong)]" />
+              <span className="truncate">
+                同步至 Lv.{syncTargetLevel} · {laggingPartyCount}只
+                {faintedLaggingCount > 0 ? `（${faintedLaggingCount}只濒死）` : ''}
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => handleSyncLevel()}
+              className="wf-btn wf-btn-cyan h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
+            >
+              一键同步
+            </button>
+          </div>
+        )}
+
         {(() => {
           const contract = evaluateCardLeaderboardContract(run, {
             getEffectiveBst: (m) => getEffectiveSpeciesBst(m.speciesId, m.item, m.ability),
@@ -886,17 +924,22 @@ export function PartyPrepDrawer({
                 <span className="font-pixel-num shrink-0 text-[11px] font-black text-[color:var(--skin-accent-strong)]">
                   Lv.{selectedMon.level}
                 </span>
-                {selectedCanSync && !(subTab === 'heals' && laggingPartyCount === 1) && (
+                {selectedCanSync && (
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => handleSyncLevel(selectedMon.uid)}
                     title={`免费同步至 Lv.${syncTargetLevel}`}
-                    className="font-pixel-num inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full bg-[color:var(--skin-accent)]/18 px-1.5 text-[9.5px] font-black text-[#0f766e] transition active:scale-95 disabled:opacity-45 dark:text-[color:var(--skin-accent-light)]"
+                    className="font-pixel-num inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full bg-[color:var(--skin-accent)]/18 px-2 text-[9.5px] font-black text-[#0f766e] transition active:scale-95 disabled:opacity-45 dark:text-[color:var(--skin-accent-light)]"
                   >
-                    <TrendingUp className="h-2.5 w-2.5" />
-                    <span>{syncTargetLevel}</span>
+                    <TrendingUp className="h-2.5 w-2.5 shrink-0" />
+                    <span>升至 Lv.{syncTargetLevel}</span>
                   </button>
+                )}
+                {selectedFaintedLagging && (
+                  <span className="shrink-0 rounded-full bg-slate-500/15 px-1.5 py-0.5 text-[9px] font-bold text-[var(--wf-ink-muted)]">
+                    复活后可同步
+                  </span>
                 )}
                 {stMeta && (
                   <span className={`wf-keep-white shrink-0 rounded px-1 text-[9px] font-black ${stMeta.cls}`}>
@@ -976,7 +1019,48 @@ export function PartyPrepDrawer({
           </div>
         )}
         {msg && (
-          <NoticeBar tone={msg.tone === 'ok' ? 'success' : 'error'} variant="inline" className="mt-2">
+          <NoticeBar
+            tone={msg.tone === 'ok' ? 'success' : 'error'}
+            variant="inline"
+            className="mt-2"
+            onDismiss={() => setMsg(null)}
+            action={
+              msg.tone === 'ok' && (msg.evoCta || msg.movesMonUid) ? (
+                <div className="flex shrink-0 items-center gap-1">
+                  {msg.evoCta && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMsg(null);
+                        if (onOpenEvoModal) {
+                          onOpenEvoModal();
+                        } else {
+                          setSubTab('stats');
+                        }
+                      }}
+                      className="wf-btn wf-btn-gold h-7 !rounded-lg px-2 text-[10px]"
+                    >
+                      去进化
+                    </button>
+                  )}
+                  {msg.movesMonUid && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetUid = msg.movesMonUid!;
+                        setMsg(null);
+                        setSelectedUid(targetUid);
+                        setSubTab('moves');
+                      }}
+                      className="wf-btn wf-btn-cyan h-7 !rounded-lg px-2 text-[10px]"
+                    >
+                      去配招
+                    </button>
+                  )}
+                </div>
+              ) : undefined
+            }
+          >
             {msg.text}
           </NoticeBar>
         )}
@@ -1409,23 +1493,9 @@ export function PartyPrepDrawer({
             </div>
           )}
 
-          {/* ── TAB 3: HEALS (Flask + Free Party Sync + Move-Slot Target for PP Up/Ether) ── */}
+          {/* ── TAB 3: HEALS (Flask + Consumables + Move-Slot Target for PP Up/Ether) ── */}
           {subTab === 'heals' && (
             <div className="flex flex-col gap-2">
-              {laggingPartyCount > 0 && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => handleSyncLevel()}
-                  className="wf-btn wf-btn-emerald h-9 w-full justify-between px-3 text-xs"
-                >
-                  <span className="flex items-center gap-1.5">
-                    <TrendingUp className="h-4 w-4 shrink-0" />
-                    <span>全队免费同步 · {laggingPartyCount} 只</span>
-                  </span>
-                  <span className="font-pixel-num text-[11px] font-black">Lv.{syncTargetLevel}</span>
-                </button>
-              )}
               {run.healingFlaskEnabled && onUseFlask && (
                 <button
                   type="button"

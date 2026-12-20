@@ -55,10 +55,8 @@ interface HideoutRaidViewProps {
   onFallenMons?: (fallen: FallenMonRecord[]) => void;
   onOpenPrep: () => void;
   readyEvoCount?: number;
-  progressSyncTarget?: number;
-  laggingProgressCount?: number;
+  prepBadgeCount?: number;
   busySync?: boolean;
-  onSyncProgressLevel?: () => void;
   onOpenEvoModal?: () => void;
   playerHabitPrior?: import('@rogue/shared').AiPlayerModelSnapshot;
 }
@@ -72,10 +70,8 @@ export function HideoutRaidView({
   onFallenMons,
   onOpenPrep,
   readyEvoCount = 0,
-  progressSyncTarget,
-  laggingProgressCount = 0,
+  prepBadgeCount = 0,
   busySync = false,
-  onSyncProgressLevel,
   onOpenEvoModal,
   playerHabitPrior,
 }: HideoutRaidViewProps) {
@@ -253,16 +249,6 @@ export function HideoutRaidView({
               </span>
             </span>
             <div className="flex shrink-0 items-center gap-1">
-              {laggingProgressCount > 0 && progressSyncTarget && onSyncProgressLevel && (
-                <button
-                  type="button"
-                  disabled={busySync}
-                  onClick={onSyncProgressLevel}
-                  className="rounded-md border border-cyan-400/50 bg-slate-950/80 px-2 py-0.5 text-[10.5px] font-bold text-cyan-200 shadow active:scale-95 disabled:opacity-50"
-                >
-                  同步Lv.{progressSyncTarget}
-                </button>
-              )}
               {readyEvoCount > 0 && onOpenEvoModal && (
                 <button
                   type="button"
@@ -275,9 +261,14 @@ export function HideoutRaidView({
               <button
                 type="button"
                 onClick={onOpenPrep}
-                className="rounded-md border border-emerald-400/50 bg-slate-950/80 px-2 py-0.5 text-[10.5px] font-bold text-emerald-300 shadow active:scale-95"
+                className="inline-flex items-center gap-1 rounded-md border border-emerald-400/50 bg-slate-950/80 px-2 py-0.5 text-[10.5px] font-bold text-emerald-300 shadow active:scale-95"
               >
-                整备
+                <span>整备</span>
+                {prepBadgeCount > 0 && (
+                  <span className="font-pixel-num inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-amber-400 px-1 text-[9px] font-black leading-none text-slate-950">
+                    {prepBadgeCount}
+                  </span>
+                )}
               </button>
             </div>
           </div>

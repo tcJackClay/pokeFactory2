@@ -391,7 +391,11 @@ function AdventureScreen({
     setDaycareTargetUid('');
   }, [run?.id, activeNodeData?.node.id]);
   const [evoModalOpen, setEvoModalOpen] = useState(false);
-  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [syncNotice, setSyncNotice] = useState<{
+    text: string;
+    evoCta?: boolean;
+    movesMonUid?: string;
+  } | null>(null);
   const [shopToast, setShopToast] = useState<string | null>(null);
   const [confirmFullSwap, setConfirmFullSwap] = useState(false);
   const [runHydrating, setRunHydrating] = useState<boolean>(Boolean(profile));
@@ -452,6 +456,40 @@ function AdventureScreen({
   const pendingMoveCount = run
     ? run.party.reduce((sum, m) => sum + (m.pendingLearnMoves?.length ?? 0), 0)
     : 0;
+  const prepBadgeCount = laggingProgressCount + pendingMoveCount;
+
+  const renderSyncNoticeAction = () => {
+    if (!syncNotice || (!syncNotice.evoCta && !syncNotice.movesMonUid)) return undefined;
+    return (
+      <div className="pointer-events-auto flex shrink-0 items-center gap-1">
+        {syncNotice.evoCta && (
+          <button
+            type="button"
+            onClick={() => {
+              setSyncNotice(null);
+              setEvoModalOpen(true);
+            }}
+            className="wf-btn wf-btn-gold h-7 !rounded-lg px-2 text-[10px]"
+          >
+            去进化
+          </button>
+        )}
+        {syncNotice.movesMonUid && (
+          <button
+            type="button"
+            onClick={() => {
+              const targetUid = syncNotice.movesMonUid;
+              setSyncNotice(null);
+              openPrep(targetUid, 'moves');
+            }}
+            className="wf-btn wf-btn-cyan h-7 !rounded-lg px-2 text-[10px]"
+          >
+            去配招
+          </button>
+        )}
+      </div>
+    );
+  };
 
   const handleSyncPartyLevel = async (
     mode: 'boss' | 'progress',
@@ -473,13 +511,15 @@ function AdventureScreen({
         run?: RunState;
         targetLevel?: number;
         syncedCount?: number;
+        skippedFaintedCount?: number;
         unlockedEvoCount?: number;
         newPendingMoveCount?: number;
         error?: string;
       };
       if (!res.ok || !data.run) {
-        setSyncNotice(data.error || '等级同步失败');
-        window.setTimeout(() => setSyncNotice(null), 2600);
+        const errNotice = { text: data.error || '等级同步失败' };
+        setSyncNotice(errNotice);
+        window.setTimeout(() => setSyncNotice((cur) => (cur === errNotice ? null : cur)), 2800);
         return;
       }
       battleAudio.playHeal();
@@ -487,11 +527,25 @@ function AdventureScreen({
       const extras: string[] = [];
       if ((data.unlockedEvoCount ?? 0) > 0) extras.push(`${data.unlockedEvoCount} 只可进化`);
       if ((data.newPendingMoveCount ?? 0) > 0) extras.push(`${data.newPendingMoveCount} 个新招`);
-      const text = `已同步 ${data.syncedCount ?? 1} 只至 Lv.${data.targetLevel ?? run.levelCap}${
-        extras.length > 0 ? ` · ${extras.join(' · ')}` : ''
-      }`;
-      setSyncNotice(text);
-      window.setTimeout(() => setSyncNotice((cur) => (cur === text ? null : cur)), 3200);
+      if ((data.skippedFaintedCount ?? 0) > 0) {
+        extras.push(`另有 ${data.skippedFaintedCount} 只濒死复活后可同步`);
+      }
+      const monWithMove =
+        (data.newPendingMoveCount ?? 0) > 0
+          ? data.run.party.find((m) => (m.pendingLearnMoves?.length ?? 0) > 0)?.uid
+          : undefined;
+      const notice = {
+        text: `已同步 ${data.syncedCount ?? 1} 只至 Lv.${data.targetLevel ?? run.levelCap}${
+          extras.length > 0 ? ` · ${extras.join(' · ')}` : ''
+        }`,
+        evoCta: (data.unlockedEvoCount ?? 0) > 0,
+        movesMonUid: monWithMove,
+      };
+      setSyncNotice(notice);
+      window.setTimeout(
+        () => setSyncNotice((cur) => (cur === notice ? null : cur)),
+        notice.evoCta || notice.movesMonUid ? 5200 : 3200
+      );
     } finally {
       setBusyNodeAction(false);
     }
@@ -880,7 +934,7 @@ function AdventureScreen({
         pokedexVariant: launchConfig.pokedexVariant,
         configLab: {
           expAll: true,
-          overLevel: launchConfig.overLevel,
+          overLevel: launchConfig.difficulty !== 'BRUTAL' && Boolean(launchConfig.overLevel),
           evGain: launchConfig.evGain ?? true,
           releaseOnFaint: launchConfig.releaseOnFaint,
           bagWipe: Boolean(launchConfig.bagWipe),
@@ -1059,10 +1113,14 @@ function AdventureScreen({
       if (data.releasedMons?.length) setFallenNotice(data.releasedMons);
       if (payload.outcome === 'CAUGHT' && payload.caughtMon) {
         const mon = payload.caughtMon;
-        const message = getSpeciesZh(mon.speciesId, mon.name) + ' · ' +
-          captureReceipt(mon, profile, data.profile, data.run);
-        setSyncNotice(message);
-        window.setTimeout(() => setSyncNotice(current => current === message ? null : current), 4200);
+        const notice = {
+          text:
+            getSpeciesZh(mon.speciesId, mon.name) +
+            ' · ' +
+            captureReceipt(mon, profile, data.profile, data.run),
+        };
+        setSyncNotice(notice);
+        window.setTimeout(() => setSyncNotice((current) => (current === notice ? null : current)), 4200);
       }
       onProfileUpdated(data.profile);
       if (data.newlyUnlocked?.length) onAchievementsUnlocked(data.newlyUnlocked);
@@ -1439,9 +1497,14 @@ function AdventureScreen({
           </div>
         )}
         {syncNotice && (
-          <div className="absolute inset-x-3 top-2 z-40">
-            <NoticeBar tone="success" variant="floating" onDismiss={() => setSyncNotice(null)}>
-              {syncNotice}
+          <div className="pointer-events-none absolute inset-x-3 bottom-3 z-40">
+            <NoticeBar
+              tone="success"
+              variant="floating"
+              action={renderSyncNoticeAction()}
+              onDismiss={() => setSyncNotice(null)}
+            >
+              {syncNotice.text}
             </NoticeBar>
           </div>
         )}
@@ -1457,10 +1520,8 @@ function AdventureScreen({
           onSyncSubStep={handleSyncRouteStep}
           onOpenPrep={() => openPrep()}
           readyEvoCount={readyEvoCount}
-          progressSyncTarget={progressSyncTarget}
-          laggingProgressCount={laggingProgressCount}
+          prepBadgeCount={prepBadgeCount}
           busySync={busyNodeAction}
-          onSyncProgressLevel={() => void handleSyncPartyLevel('progress')}
           onOpenEvoModal={() => setEvoModalOpen(true)}
           onLeaveRoute={() =>
             submitNodeCompletion({
@@ -1481,6 +1542,10 @@ function AdventureScreen({
             onRunUpdated={updateParty}
             onUseFlask={handleUseFlaskGlobal}
             flaskBusy={busyNodeAction}
+            onOpenEvoModal={() => {
+              closePrep();
+              setEvoModalOpen(true);
+            }}
             onClose={closePrep}
           />
         )}
@@ -1510,8 +1575,13 @@ function AdventureScreen({
         )}
         {syncNotice && (
           <div className="px-3 pt-2">
-            <NoticeBar tone="success" variant="inline" onDismiss={() => setSyncNotice(null)}>
-              {syncNotice}
+            <NoticeBar
+              tone="success"
+              variant="inline"
+              action={renderSyncNoticeAction()}
+              onDismiss={() => setSyncNotice(null)}
+            >
+              {syncNotice.text}
             </NoticeBar>
           </div>
         )}
@@ -1524,10 +1594,8 @@ function AdventureScreen({
             onFallenMons={(fallen) => setFallenNotice(fallen)}
             onOpenPrep={() => openPrep()}
             readyEvoCount={readyEvoCount}
-            progressSyncTarget={progressSyncTarget}
-            laggingProgressCount={laggingProgressCount}
+            prepBadgeCount={prepBadgeCount}
             busySync={busyNodeAction}
-            onSyncProgressLevel={() => void handleSyncPartyLevel('progress')}
             onOpenEvoModal={() => setEvoModalOpen(true)}
             playerHabitPrior={profile?.aiPlayerModel}
             onFinishBoss={handleBattleFinish}
@@ -1542,6 +1610,10 @@ function AdventureScreen({
             onRunUpdated={updateParty}
             onUseFlask={handleUseFlaskGlobal}
             flaskBusy={busyNodeAction}
+            onOpenEvoModal={() => {
+              closePrep();
+              setEvoModalOpen(true);
+            }}
             onClose={closePrep}
           />
         )}
@@ -1763,8 +1835,8 @@ function AdventureScreen({
                 <TrendingUp className="h-4 w-4 shrink-0" />
                 <span className="text-center">
                   {laggingBossCount > 0
-                    ? `同步Lv.${run.levelCap} · ${laggingBossCount}`
-                    : `已满Lv.${run.levelCap}`}
+                    ? `同步至 Lv.${run.levelCap}（${laggingBossCount}只）`
+                    : `已满 Lv.${run.levelCap}`}
                 </span>
               </button>
               {run.healingFlaskEnabled && (
@@ -1803,8 +1875,13 @@ function AdventureScreen({
               </NoticeBar>
             )}
             {syncNotice && (
-              <NoticeBar tone="success" variant="inline">
-                {syncNotice}
+              <NoticeBar
+                tone="success"
+                variant="inline"
+                action={renderSyncNoticeAction()}
+                onDismiss={() => setSyncNotice(null)}
+              >
+                {syncNotice.text}
               </NoticeBar>
             )}
 
@@ -1897,6 +1974,10 @@ function AdventureScreen({
               onRunUpdated={updateParty}
               onUseFlask={handleUseFlaskGlobal}
               flaskBusy={busyNodeAction}
+              onOpenEvoModal={() => {
+                closePrep();
+                setEvoModalOpen(true);
+              }}
               onClose={closePrep}
             />
           )}
@@ -2183,17 +2264,6 @@ function AdventureScreen({
             </div>
 
             <div className="flex flex-wrap gap-2">
-              {laggingProgressCount > 0 && (
-                <button
-                  type="button"
-                  disabled={busyNodeAction}
-                  onClick={() => void handleSyncPartyLevel('progress')}
-                  className="wf-btn wf-btn-gold h-10 flex-1 gap-1 text-xs"
-                >
-                  <TrendingUp className="h-4 w-4" />
-                  <span>同步Lv.{progressSyncTarget}</span>
-                </button>
-              )}
               {readyEvoCount > 0 && (
                 <button
                   type="button"
@@ -2230,8 +2300,13 @@ function AdventureScreen({
               </NoticeBar>
             )}
             {syncNotice && (
-              <NoticeBar tone="success" variant="inline">
-                {syncNotice}
+              <NoticeBar
+                tone="success"
+                variant="inline"
+                action={renderSyncNoticeAction()}
+                onDismiss={() => setSyncNotice(null)}
+              >
+                {syncNotice.text}
               </NoticeBar>
             )}
           </div>
@@ -4217,7 +4292,7 @@ function AdventureScreen({
       hasActiveEnemyGimmickBonus ||
       effectiveBagWipe ||
       !effectiveEvGain ||
-      (labDexRulesUnlocked && Boolean(launchConfig.overLevel)) ||
+      (labDexRulesUnlocked && effectiveDifficulty !== 'BRUTAL' && Boolean(launchConfig.overLevel)) ||
       (hardDiffUnlocked && Boolean(launchConfig.seed.trim())) ||
       lockedUniqueOffers.length > 0;
 
@@ -4811,7 +4886,7 @@ function AdventureScreen({
                         关 EV
                       </span>
                     )}
-                    {labDexRulesUnlocked && launchConfig.overLevel && (
+                    {labDexRulesUnlocked && effectiveDifficulty !== 'BRUTAL' && launchConfig.overLevel && (
                       <span className="rounded-full bg-[#f59e0b]/15 px-2 py-0.5 text-[10px] font-black text-[#d97706] dark:text-[#fbbf24]">
                         允许超限
                       </span>
@@ -5058,7 +5133,11 @@ function AdventureScreen({
                           return;
                         }
                         setRulesFocusTip(null);
-                        onLaunchConfigChange({ ...launchConfig, difficulty: nextDiff });
+                        onLaunchConfigChange({
+                          ...launchConfig,
+                          difficulty: nextDiff,
+                          ...(nextDiff === 'BRUTAL' ? { overLevel: false } : {}),
+                        });
                       }}
                       options={DIFFICULTIES.map((d) => ({
                         id: d.id,
@@ -5153,8 +5232,11 @@ function AdventureScreen({
                           {
                             id: 'overLevel',
                             label: '突破等级上限',
-                            on: Boolean(launchConfig.overLevel),
+                            on: effectiveDifficulty !== 'BRUTAL' && Boolean(launchConfig.overLevel),
+                            disabled: effectiveDifficulty === 'BRUTAL',
+                            disabledBadge: effectiveDifficulty === 'BRUTAL' ? '残酷禁用' : undefined,
                             onToggle: () => {
+                              if (effectiveDifficulty === 'BRUTAL') return;
                               setRulesFocusTip(null);
                               onLaunchConfigChange({ ...launchConfig, overLevel: !launchConfig.overLevel });
                             },
@@ -5163,6 +5245,8 @@ function AdventureScreen({
                             id: 'evGain',
                             label: '性格与努力值',
                             on: Boolean(launchConfig.evGain ?? true),
+                            disabled: false,
+                            disabledBadge: undefined,
                             onToggle: () => {
                               setRulesFocusTip(null);
                               onLaunchConfigChange({ ...launchConfig, evGain: !(launchConfig.evGain ?? true) });
@@ -5172,6 +5256,8 @@ function AdventureScreen({
                             id: 'bagWipe',
                             label: '裸包开局',
                             on: Boolean(launchConfig.bagWipe),
+                            disabled: false,
+                            disabledBadge: undefined,
                             onToggle: () => {
                               const next = !launchConfig.bagWipe;
                               setRulesFocusTip(
@@ -5187,22 +5273,30 @@ function AdventureScreen({
                             <span className="truncate text-[11px] font-black text-[var(--wf-ink)]">
                               {rule.label}
                             </span>
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={rule.on}
-                              aria-label={rule.label}
-                              onClick={rule.onToggle}
-                              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition ${
-                                rule.on ? 'bg-[color:var(--skin-accent)]' : 'bg-slate-400/50 dark:bg-slate-600'
-                              }`}
-                            >
-                              <span
-                                className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
-                                  rule.on ? 'translate-x-5' : 'translate-x-0'
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {rule.disabledBadge && (
+                                <span className="rounded-full bg-rose-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-rose-600 dark:text-rose-300">
+                                  {rule.disabledBadge}
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                role="switch"
+                                disabled={rule.disabled}
+                                aria-checked={rule.on}
+                                aria-label={rule.label}
+                                onClick={rule.onToggle}
+                                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition disabled:opacity-45 ${
+                                  rule.on ? 'bg-[color:var(--skin-accent)]' : 'bg-slate-400/50 dark:bg-slate-600'
                                 }`}
-                              />
-                            </button>
+                              >
+                                <span
+                                  className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                                    rule.on ? 'translate-x-5' : 'translate-x-0'
+                                  }`}
+                                />
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -5669,16 +5763,17 @@ function AdventureScreen({
         </div>
       )}
       {(battleSimToast || syncNotice) && (
-        <div className="pointer-events-none absolute inset-x-3 top-2 z-30">
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 z-40">
           <NoticeBar
-            tone="warning"
+            tone={battleSimToast ? 'warning' : 'success'}
             variant="floating"
+            action={!battleSimToast ? renderSyncNoticeAction() : undefined}
             onDismiss={() => {
               setBattleSimToast(null);
               setSyncNotice(null);
             }}
           >
-            {battleSimToast || syncNotice}
+            {battleSimToast || syncNotice?.text}
           </NoticeBar>
         </div>
       )}
@@ -5716,9 +5811,7 @@ function AdventureScreen({
         onOpenPrepForMon={(uid, tab) => profile && openPrep(uid, tab)}
         onQuickSetLead={(idx) => void handleQuickSetLead(idx)}
         readyEvoCount={readyEvoCount}
-        progressSyncTarget={progressSyncTarget}
-        laggingProgressCount={laggingProgressCount}
-        onSyncProgressLevel={() => pendingContest ? setPrizeGuard(true) : void handleSyncPartyLevel('progress')}
+        prepBadgeCount={prepBadgeCount}
         onOpenEvoModal={() => pendingContest ? setPrizeGuard(true) : setEvoModalOpen(true)}
         onRequestAbandon={() => setConfirmAbandon(true)}
         fallenNotice={fallenNotice}
@@ -5780,6 +5873,10 @@ function AdventureScreen({
           onRunUpdated={updateParty}
           onUseFlask={handleUseFlaskGlobal}
           flaskBusy={busyNodeAction}
+          onOpenEvoModal={() => {
+            closePrep();
+            setEvoModalOpen(true);
+          }}
           onClose={closePrep}
           onResumeContest={pendingContest ? resumeContest : undefined}
         />

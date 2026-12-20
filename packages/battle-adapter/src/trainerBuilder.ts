@@ -1309,8 +1309,9 @@ export function calculateAuthenticRouteTrainerLevel(opts: {
   return Math.max(5, Math.min(100, base + diffBonus));
 }
 
-export function calculateAuthenticRivalLevel(softLevelCap: number, diffBonus = 0): number {
-  return Math.max(6, Math.min(100, softLevelCap + diffBonus));
+export function calculateAuthenticRivalLevel(softLevelCap: number, diffBonus = 0, hardCap = 100): number {
+  const cap = Math.max(6, Math.min(100, Math.floor(hardCap)));
+  return Math.max(6, Math.min(cap, softLevelCap + Math.min(0, diffBonus)));
 }
 
 export interface TrainerEncounterParams {
@@ -1527,9 +1528,10 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       doubles: params.doubles,
       rng,
     });
-    const baseLvl = isFinalBossRival
-      ? Math.min(100, Math.max(96, params.levelCap - 1 + params.diffBonus))
-      : calculateAuthenticRivalLevel(params.softLevelCap ?? params.levelCap, params.diffBonus);
+    const rivalAceLevel = isFinalBossRival
+      ? Math.max(96, Math.min(params.levelCap, params.levelCap + Math.min(0, params.diffBonus)))
+      : calculateAuthenticRivalLevel(params.softLevelCap ?? params.levelCap, params.diffBonus, params.levelCap);
+    const baseLvl = Math.max(6, rivalAceLevel - 1);
 
     // Evolve persistent Rival roster for current stage & level
     let speciesList: Species[] = [];
@@ -1572,7 +1574,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       const isAce = idx === speciesList.length - 1;
       return buildTrainerMonWithCompetitiveSet({
         sp,
-        level: Math.min(100, baseLvl + (isAce ? 2 : 0)),
+        level: Math.min(params.levelCap, isAce ? rivalAceLevel : baseLvl),
         difficulty,
         stage: isFinalBossRival ? 13 : params.stage,
         isKeyTrainer: true,
@@ -1703,11 +1705,13 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
     rng,
   });
 
-  // Bind iconic signature Ace species (evolved to current stage & level) into the final Ace slot
-  const baseBossLevel = Math.max(10, params.levelCap - 1 + params.diffBonus);
+  // Authentic GBA Emerald Rogue 2.0 Boss level cap (rogue_trainers.c:122-125, 443-446):
+  // Boss Ace is strictly capped at stage levelCap (EASY applies negative diffBonus; BRUTAL/curses never exceed levelCap).
+  const bossAceLevel = Math.max(10, Math.min(params.levelCap, params.levelCap + Math.min(0, params.diffBonus)));
+  const baseBossLevel = Math.max(5, bossAceLevel - 1);
   const sigBaseId = pickedBoss ? BOSS_SIGNATURE_ACE_MAP[pickedBoss.id] : undefined;
   if (sigBaseId) {
-    const evolvedAce = evolveSpeciesForStage(sigBaseId, baseBossLevel + 2, params.stage, variant.genLimit);
+    const evolvedAce = evolveSpeciesForStage(sigBaseId, bossAceLevel, params.stage, variant.genLimit);
     if (evolvedAce && isSimBattleSpecies(evolvedAce.id)) {
       const existingIdx = speciesList.findIndex((s) => s.id === evolvedAce.id);
       if (existingIdx >= 0) {
@@ -1735,7 +1739,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
     const isAce = idx === speciesList.length - 1;
     return buildTrainerMonWithCompetitiveSet({
       sp,
-      level: Math.min(100, baseBossLevel + (isAce ? 2 : 0)),
+      level: Math.min(params.levelCap, isAce ? bossAceLevel : baseBossLevel),
       difficulty,
       stage: params.stage,
       isKeyTrainer: true,

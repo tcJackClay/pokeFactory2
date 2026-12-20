@@ -160,6 +160,7 @@ function validResult(ticket: Ticket, body: Record<string, unknown>, data: Record
   }
   if (action === 'runs/courier-order') return record(data.order) && Number.isFinite(data.cost);
   if (action === 'runs/tutor-move') return Number.isFinite(data.cost);
+  if (action === 'runs/sync-level') return data.ok === true && Number.isFinite(data.targetLevel) && Number.isFinite(data.syncedCount);
   if (action === 'runs/route-reroll-wild') return record(data.newSpot);
   if (action === 'runs/start') return !!profile;
   return true;

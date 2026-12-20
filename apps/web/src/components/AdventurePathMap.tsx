@@ -220,9 +220,7 @@ interface AdventurePathMapProps {
   onOpenPrepForMon?: (monUid: string, tab?: 'moves' | 'items' | 'heals' | 'stats') => void;
   onQuickSetLead?: (index: number) => void;
   readyEvoCount?: number;
-  progressSyncTarget?: number;
-  laggingProgressCount?: number;
-  onSyncProgressLevel?: () => void;
+  prepBadgeCount?: number;
   onOpenEvoModal?: () => void;
   onRequestAbandon: () => void;
   fallenNotice: FallenMonRecord[];
@@ -242,9 +240,7 @@ export function AdventurePathMap({
   onOpenPrepForMon,
   onQuickSetLead,
   readyEvoCount = 0,
-  progressSyncTarget,
-  laggingProgressCount = 0,
-  onSyncProgressLevel,
+  prepBadgeCount = 0,
   onOpenEvoModal,
   onRequestAbandon,
   fallenNotice,
@@ -509,17 +505,6 @@ export function AdventurePathMap({
                 </span>
               </button>
             )}
-            {laggingProgressCount > 0 && progressSyncTarget && onSyncProgressLevel && (
-              <button
-                type="button"
-                disabled={busyNodeAction}
-                onClick={onSyncProgressLevel}
-                className="wf-btn wf-btn-cyan h-7 !rounded-lg px-2 text-[10px]"
-                title={`免费将落后队友同步至 Lv.${progressSyncTarget}`}
-              >
-                同步Lv.{progressSyncTarget}
-              </button>
-            )}
             {readyEvoCount > 0 && onOpenEvoModal && (
               <button
                 type="button"
@@ -534,9 +519,14 @@ export function AdventurePathMap({
             <button
               type="button"
               onClick={onOpenPrep}
-              className="wf-btn wf-btn-emerald h-7 !rounded-lg px-2.5 text-[10px]"
+              className="wf-btn wf-btn-emerald relative h-7 gap-1 !rounded-lg px-2.5 text-[10px]"
             >
-              整备
+              <span>整备</span>
+              {prepBadgeCount > 0 && (
+                <span className="wf-keep-white font-pixel-num inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-400 px-1 text-[9px] font-black leading-none text-slate-950">
+                  {prepBadgeCount}
+                </span>
+              )}
             </button>
             <button
               type="button"

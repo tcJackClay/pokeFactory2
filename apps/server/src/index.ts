@@ -4883,7 +4883,8 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
       : undefined,
     configLab: {
       expAll: configLab?.expAll ?? true,
-      overLevel: labDexRulesUnlocked ? Boolean(configLab?.overLevel) : false,
+      // Authentic GBA (rogue_settings.c:155): BRUTAL preset strictly disables Over Level
+      overLevel: labDexRulesUnlocked && sanitizedDifficulty !== 'BRUTAL' ? Boolean(configLab?.overLevel) : false,
       evGain: labDexRulesUnlocked ? (configLab?.evGain ?? true) : true,
       releaseOnFaint: Boolean((configLab?.releaseOnFaint ?? true) || mergedCurses.includes('curse_release_fainted')),
       bagWipe,
@@ -6097,6 +6098,13 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         return resp;
       }
 
+      // Authentic GBA (rogue_controller.c:5373): entering BOSS room immediately clears currentLevelOffset so soft cap == hard cap
+      if (node.roomType === 'BOSS' && (run.levelOffset !== 0 || run.softLevelCap !== run.levelCap)) {
+        run.levelOffset = 0;
+        run.softLevelCap = run.levelCap;
+        store.saveRun(run);
+      }
+
       const trEnc =
         node.roomType === 'BOSS'
           ? buildStageBossEncounter(run, diffBonus, effectiveDoubles)
@@ -6123,6 +6131,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       const resp: EnterNodeResponse = {
         node,
         roomType: node.roomType,
+        ...(node.roomType === 'BOSS' ? { updatedRun: run } : {}),
         encounter: {
           kind: node.roomType === 'MINIBOSS' ? 'BOSS' : trEnc.kind,
           enemyName: node.roomType === 'MINIBOSS' ? `劲敌强敌 · ${trEnc.enemyName.replace(/^劲敌 · /, '')}` : trEnc.enemyName,
@@ -9530,13 +9539,13 @@ app.post<{ Params: { profileId: string }; Body: LearnMoveRequest }>(
   }
 );
 
-// Free Level Sync (Plan A):
-// - mode='boss': free sync living party up to stage hard levelCap before Gym/Elite/Champion
-// - mode='progress': free catch-up living party strictly up to softLevelCap (never copies Rare Candy over-soft-cap)
+// Free Level Sync (Protected by Action Protocol):
+// - mode='boss': free sync living party up to stage hard levelCap before Gym/Elite/Champion (mirrors GBA pre-boss Chansey trainer)
+// - mode='progress': free catch-up living party up to min(softLevelCap, highestAlivePartyLevel) (zero 0-battle leveling; never copies Rare Candy over-cap)
 // Strictly manual evolution only — refreshes pendingEvoSpeciesIds without ever auto-evolving!
-app.post<{ Params: { profileId: string }; Body: SyncPartyLevelRequest }>(
+protectedPost<{ Params: { profileId: string }; Body: SyncPartyLevelRequest }>(
   '/api/runs/:profileId/sync-level',
-  async (req, reply) => {
+  (req, reply) => {
     const run = store.getActiveRun(req.params.profileId);
     if (!run || run.status !== 'ACTIVE') {
       return reply.code(404).send({ error: 'No active run' });
@@ -9553,15 +9562,21 @@ app.post<{ Params: { profileId: string }; Body: SyncPartyLevelRequest }>(
       const selectableNow = getSelectableNodeIds(run);
       const bossNode = nodeId
         ? run.nodes.find((n) => n.id === nodeId)
-        : run.nodes.find((n) => n.id === run.currentNodeId && n.roomType === 'BOSS') ??
+        : run.nodes.find((n) => (n.id === run.activeNodeId || n.id === run.currentNodeId) && n.roomType === 'BOSS') ??
           run.nodes.find((n) => selectableNow.includes(n.id) && n.roomType === 'BOSS');
       if (
         !bossNode ||
         bossNode.roomType !== 'BOSS' ||
         run.completedNodeIds.includes(bossNode.id) ||
-        (!selectableNow.includes(bossNode.id) && run.currentNodeId !== bossNode.id)
+        (!selectableNow.includes(bossNode.id) &&
+          run.currentNodeId !== bossNode.id &&
+          run.activeNodeId !== bossNode.id)
       ) {
         return reply.code(400).send({ error: '满上限免费同步仅可在道馆/四天王/冠军战前使用' });
+      }
+      if (run.levelOffset !== 0 || run.softLevelCap !== run.levelCap) {
+        run.levelOffset = 0;
+        run.softLevelCap = run.levelCap;
       }
       targetLevel = Math.max(5, Math.min(100, run.levelCap));
     }
@@ -9575,12 +9590,16 @@ app.post<{ Params: { profileId: string }; Body: SyncPartyLevelRequest }>(
 
     const everstoneBlocked = Boolean(run.activeCurses?.includes('curse_everstone'));
     let syncedCount = 0;
+    let skippedFaintedCount = 0;
     let unlockedEvoCount = 0;
     let newPendingMoveCount = 0;
 
     for (const mon of candidates) {
-      if (mon.currentHp <= 0) continue;
       if (mon.level >= targetLevel) continue;
+      if (mon.currentHp <= 0) {
+        skippedFaintedCount += 1;
+        continue;
+      }
       const hadEvoBefore = !everstoneBlocked && getMonPendingEvoIds(mon).length > 0;
       const prevPendingMoves = mon.pendingLearnMoves?.length ?? 0;
       const needed = Math.max(1, expForLevel(targetLevel) - mon.exp);
@@ -9600,8 +9619,12 @@ app.post<{ Params: { profileId: string }; Body: SyncPartyLevelRequest }>(
     if (syncedCount === 0) {
       return reply.code(400).send({
         error: monUid
-          ? '该宝可梦已达到同步等级（或处于濒死状态）'
-          : `存活队友均已达到 Lv.${targetLevel}`,
+          ? skippedFaintedCount > 0
+            ? '该宝可梦处于濒死状态，复活后可同步'
+            : `该宝可梦已达到 Lv.${targetLevel}`
+          : skippedFaintedCount > 0
+            ? `存活队友均已达到 Lv.${targetLevel}（另有 ${skippedFaintedCount} 只濒死队友复活后可同步）`
+            : `存活队友均已达到 Lv.${targetLevel}`,
       });
     }
 
@@ -9611,6 +9634,7 @@ app.post<{ Params: { profileId: string }; Body: SyncPartyLevelRequest }>(
       run,
       targetLevel,
       syncedCount,
+      skippedFaintedCount,
       unlockedEvoCount,
       newPendingMoveCount,
     };
