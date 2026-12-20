@@ -120,7 +120,7 @@ export function BattleHudPlate({
               title="超级进化"
               aria-label="超级进化"
             >
-              <GimmickIcon kind="mega" className="h-3.5 w-3.5 drop-shadow-[0_0_3px_rgba(236,72,153,0.75)]" />
+              <GimmickIcon kind="mega" className="h-3.5 w-3.5" />
             </span>
           )}
           {mon.isDynamaxed && (
@@ -129,7 +129,7 @@ export function BattleHudPlate({
               title="极巨化"
               aria-label="极巨化"
             >
-              <GimmickIcon kind="dynamax" className="h-3.5 w-3.5 drop-shadow-[0_0_3px_rgba(225,29,72,0.75)]" />
+              <GimmickIcon kind="dynamax" className="h-3.5 w-3.5" />
             </span>
           )}
           {mon.terastallizedType && (
@@ -141,7 +141,7 @@ export function BattleHudPlate({
               <GimmickIcon
                 kind="tera"
                 teraType={mon.terastallizedType}
-                className="h-3.5 w-3.5 drop-shadow-[0_0_3px_rgba(56,189,248,0.75)]"
+                className="h-3.5 w-3.5"
               />
             </span>
           )}

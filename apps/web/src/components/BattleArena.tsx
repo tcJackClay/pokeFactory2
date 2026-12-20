@@ -3064,7 +3064,7 @@ export function BattleArena({
 
               return (
                 <div className="flex min-h-full flex-1 flex-col gap-1.5">
-                  {/* Tactile Battle Gimmick Bar: Official FRDA Emblem Buttons (Glow = Ready/Armed/Active, Grayscale = Depleted, Numeric Badge = Turn Countdown, Zero '生效中' Text) */}
+                  {/* Tactile Battle Gimmick Bar: Official FRDA Emblem Buttons (Zero-Bloom Hard-Edge Tactile States + Numeric Turn Badge + Unified Grayscale Unavailable) */}
                   {hasAnyGimmickBtn && gm && (() => {
                     const controlledActive =
                       snapshot.playerActives[snapshot.activeControlSlot] ?? snapshot.playerActives[0];
@@ -3107,34 +3107,34 @@ export function BattleArena({
                           gId === 'mega'
                             ? gm.isUltraBurst
                               ? {
-                                  ready: 'bg-gradient-to-b from-amber-50 to-amber-100/90 dark:from-amber-950/75 dark:to-amber-900/60 ring-1 ring-amber-400 shadow-[0_2px_0_rgba(217,119,6,0.35),0_0_10px_rgba(245,158,11,0.45)]',
-                                  armed: 'bg-gradient-to-b from-amber-400 to-orange-500 ring-2 ring-amber-200 shadow-[0_0_16px_rgba(245,158,11,0.85)] scale-105',
-                                  active: 'bg-gradient-to-b from-amber-400/25 to-amber-500/20 ring-2 ring-amber-400 shadow-[0_0_12px_rgba(245,158,11,0.65)]',
+                                  ready: 'bg-white dark:bg-slate-800 border-2 border-[#f59e0b] shadow-[0_2.5px_0_#b45309] dark:shadow-[0_2.5px_0_#92400e]',
+                                  armed: 'bg-gradient-to-b from-[#facc15] to-[#ea580c] border-2 border-white shadow-[0_0_0_2px_#ea580c,0_2px_0_1px_#9a3412] -translate-y-px scale-[1.04]',
+                                  active: 'bg-[#fef3c7] dark:bg-amber-500/25 border-2 border-[#d97706] dark:border-[#fbbf24]',
                                 }
                               : {
-                                  ready: 'bg-gradient-to-b from-pink-50 to-fuchsia-100/90 dark:from-pink-950/75 dark:to-fuchsia-900/60 ring-1 ring-pink-400 shadow-[0_2px_0_rgba(219,39,119,0.35),0_0_10px_rgba(236,72,153,0.45)]',
-                                  armed: 'bg-gradient-to-b from-pink-500 to-fuchsia-600 ring-2 ring-pink-200 shadow-[0_0_16px_rgba(236,72,153,0.9)] scale-105',
-                                  active: 'bg-gradient-to-b from-pink-500/25 to-fuchsia-500/20 ring-2 ring-pink-400 shadow-[0_0_12px_rgba(236,72,153,0.65)]',
+                                  ready: 'bg-white dark:bg-slate-800 border-2 border-[#ec4899] shadow-[0_2.5px_0_#be185d] dark:shadow-[0_2.5px_0_#9d174d]',
+                                  armed: 'bg-gradient-to-b from-[#f472b6] to-[#db2777] border-2 border-white shadow-[0_0_0_2px_#db2777,0_2px_0_1px_#9d174d] -translate-y-px scale-[1.04]',
+                                  active: 'bg-[#fce7f3] dark:bg-pink-500/25 border-2 border-[#db2777] dark:border-[#f472b6]',
                                 }
                             : gId === 'zmove'
                               ? {
-                                  ready: 'bg-gradient-to-b from-amber-50 to-yellow-100/90 dark:from-amber-950/75 dark:to-yellow-900/60 ring-1 ring-amber-400 shadow-[0_2px_0_rgba(217,119,6,0.35),0_0_10px_rgba(245,158,11,0.45)]',
-                                  armed: 'bg-gradient-to-b from-amber-400 to-orange-500 ring-2 ring-yellow-200 shadow-[0_0_16px_rgba(245,158,11,0.9)] scale-105',
-                                  active: 'bg-gradient-to-b from-amber-400/25 to-orange-500/20 ring-2 ring-amber-400 shadow-[0_0_12px_rgba(245,158,11,0.65)]',
+                                  ready: 'bg-white dark:bg-slate-800 border-2 border-[#f59e0b] shadow-[0_2.5px_0_#b45309] dark:shadow-[0_2.5px_0_#92400e]',
+                                  armed: 'bg-gradient-to-b from-[#facc15] to-[#ea580c] border-2 border-white shadow-[0_0_0_2px_#ea580c,0_2px_0_1px_#9a3412] -translate-y-px scale-[1.04]',
+                                  active: 'bg-[#fef3c7] dark:bg-amber-500/25 border-2 border-[#d97706] dark:border-[#fbbf24]',
                                 }
                               : gId === 'dynamax'
                                 ? {
-                                    ready: 'bg-gradient-to-b from-rose-50 to-pink-100/90 dark:from-rose-950/75 dark:to-pink-900/60 ring-1 ring-rose-400 shadow-[0_2px_0_rgba(225,29,72,0.35),0_0_10px_rgba(244,63,94,0.45)]',
-                                    armed: 'bg-gradient-to-b from-rose-500 to-pink-600 ring-2 ring-rose-200 shadow-[0_0_16px_rgba(244,63,94,0.9)] scale-105',
-                                    active: 'bg-gradient-to-b from-rose-500 to-pink-600 ring-2 ring-rose-300 shadow-[0_0_14px_rgba(244,63,94,0.8)]',
+                                    ready: 'bg-white dark:bg-slate-800 border-2 border-[#f43f5e] shadow-[0_2.5px_0_#be123c] dark:shadow-[0_2.5px_0_#9f1239]',
+                                    armed: 'bg-gradient-to-b from-[#fb7185] to-[#e11d48] border-2 border-white shadow-[0_0_0_2px_#e11d48,0_2px_0_1px_#9f1239] -translate-y-px scale-[1.04]',
+                                    active: 'bg-[#e11d48] border-2 border-[#fda4af]',
                                   }
                                 : {
-                                    ready: 'bg-gradient-to-b from-cyan-50 to-sky-100/90 dark:from-cyan-950/75 dark:to-sky-900/60 ring-1 ring-cyan-400 shadow-[0_2px_0_rgba(2,132,199,0.35),0_0_10px_rgba(6,182,212,0.45)]',
-                                    armed: 'bg-gradient-to-b from-cyan-400 to-sky-500 ring-2 ring-cyan-200 shadow-[0_0_16px_rgba(6,182,212,0.9)] scale-105',
-                                    active: 'bg-gradient-to-b from-cyan-500/25 to-sky-500/20 ring-2 ring-cyan-400 shadow-[0_0_12px_rgba(6,182,212,0.65)]',
+                                    ready: 'bg-white dark:bg-slate-800 border-2 border-[#0ea5e9] shadow-[0_2.5px_0_#0369a1] dark:shadow-[0_2.5px_0_#075985]',
+                                    armed: 'bg-gradient-to-b from-[#38bdf8] to-[#0284c7] border-2 border-white shadow-[0_0_0_2px_#0284c7,0_2px_0_1px_#075985] -translate-y-px scale-[1.04]',
+                                    active: 'bg-[#e0f2fe] dark:bg-sky-500/25 border-2 border-[#0284c7] dark:border-[#38bdf8]',
                                   };
 
-                        // Active on field (Dynamax with numeric remaining turns badge, or active Mega/Tera sustained glow)
+                        // Active on field (Dynamax with numeric remaining turns badge, or active Mega/Tera hard-edge badge)
                         if (isActiveOnField) {
                           const turnsLeft = gId === 'dynamax' ? gm.dynamaxTurnsLeft : undefined;
                           const hasExtraChip = Boolean(
@@ -3159,7 +3159,7 @@ export function BattleArena({
                                 <TypeBadge type={teraTypeToShow} size="xs" iconOnly />
                               )}
                               {turnsLeft !== undefined && (
-                                <span className="font-pixel-num wf-keep-white inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-950/85 px-1 text-[10px] font-black leading-none text-white ring-1 ring-white/50">
+                                <span className="font-pixel-num wf-keep-white inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-[1.5px] border-white bg-slate-950 px-1 text-[10.5px] font-black leading-none text-white">
                                   {turnsLeft}
                                 </span>
                               )}
@@ -3167,7 +3167,7 @@ export function BattleArena({
                           );
                         }
 
-                        // Clickable battle activation button (Ready glow -> Armed high-energy glow)
+                        // Clickable battle activation button (Ready 3D key -> Armed solid double-ring)
                         if (canActivate) {
                           const showTeraChip = gId === 'tera' && Boolean(teraTypeToShow);
                           return (
@@ -3179,45 +3179,33 @@ export function BattleArena({
                               aria-label={accessibleName}
                               title={isArmed ? `${accessibleName} · 点击招式发动` : accessibleName}
                               onClick={() => setArmedGimmick((g) => (g === gId ? null : gId))}
-                              className={`relative inline-flex h-8 items-center justify-center gap-1 rounded-full transition active:scale-95 ${
+                              className={`relative inline-flex h-8 items-center justify-center gap-1 rounded-full transition active:translate-y-px active:scale-95 ${
                                 showTeraChip ? 'px-2' : 'w-8'
                               } ${isArmed ? theme.armed : theme.ready}`}
                             >
-                              {isArmed && (
-                                <span
-                                  aria-hidden="true"
-                                  className="pointer-events-none absolute inset-0 animate-ping rounded-full bg-white/30 [animation-duration:1.6s]"
-                                />
-                              )}
                               <GimmickIcon
                                 kind={gId}
                                 teraType={teraTypeToShow}
-                                className="relative h-5 w-5"
+                                className="h-5 w-5"
                               />
-                              {gId === 'tera' && teraTypeToShow && (
-                                <span className="relative inline-flex">
-                                  <TypeBadge type={teraTypeToShow} size="xs" iconOnly />
-                                </span>
+                              {showTeraChip && teraTypeToShow && (
+                                <TypeBadge type={teraTypeToShow} size="xs" iconOnly />
                               )}
                             </button>
                           );
                         }
 
-                        // Unavailable on current mon: charged = soft dim standby, depleted = full grayscale
+                        // Unavailable (unified grayscale for both depleted charge and ineligible active mon)
                         return (
                           <span
                             key={gId}
                             title={
                               isCharged
-                                ? `${accessibleName} · 有能量，当前宝可梦不满足条件`
+                                ? `${accessibleName} · 当前宝可梦不可发动`
                                 : `${accessibleName} · 无能量`
                             }
                             aria-label={accessibleName}
-                            className={`inline-flex h-8 w-8 items-center justify-center rounded-full transition ${
-                              isCharged
-                                ? 'bg-[var(--wf-seg-bg)] opacity-55 ring-1 ring-[var(--wf-border-card)]'
-                                : 'bg-[var(--wf-seg-bg)] opacity-30 grayscale'
-                            }`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--wf-seg-bg)] opacity-30 grayscale transition"
                           >
                             <GimmickIcon
                               kind={gId}

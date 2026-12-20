@@ -1457,12 +1457,12 @@ export function PartyPrepDrawer({
                                   : '太晶化';
                           const glowCls =
                             gId === 'mega'
-                              ? 'bg-pink-500/15 ring-1 ring-pink-400/75 shadow-[0_0_9px_rgba(236,72,153,0.55)]'
+                              ? 'bg-pink-500/15 ring-1.5 ring-pink-500/80'
                               : gId === 'zmove'
-                                ? 'bg-amber-500/15 ring-1 ring-amber-400/75 shadow-[0_0_9px_rgba(245,158,11,0.55)]'
+                                ? 'bg-amber-500/15 ring-1.5 ring-amber-500/80'
                                 : gId === 'dynamax'
-                                  ? 'bg-rose-500/15 ring-1 ring-rose-400/75 shadow-[0_0_9px_rgba(244,63,94,0.55)]'
-                                  : 'bg-cyan-500/15 ring-1 ring-cyan-400/75 shadow-[0_0_9px_rgba(6,182,212,0.55)]';
+                                  ? 'bg-rose-500/15 ring-1.5 ring-rose-500/80'
+                                  : 'bg-sky-500/15 ring-1.5 ring-sky-500/80';
                           return (
                             <span
                               key={gId}
