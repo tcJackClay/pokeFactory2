@@ -348,6 +348,12 @@ export function BattleArena({
   const [replaceUid, setReplaceUid] = useState<string | null>(null);
   const [confirmMasterBall, setConfirmMasterBall] = useState(false);
   const [confirmRareFlee, setConfirmRareFlee] = useState(false);
+
+  useEffect(() => {
+    if (!confirmRareFlee) return;
+    const timer = window.setTimeout(() => setConfirmRareFlee(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [confirmRareFlee]);
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
   const [confirmSurrenderOpen, setConfirmSurrenderOpen] = useState(false);
@@ -1084,6 +1090,7 @@ export function BattleArena({
 
   const dispatchAction = async (action: Parameters<RogueBattleSession['submitAction']>[0]) => {
     if (!sessionRef.current || busyAnimating || dispatchingActionRef.current) return;
+    if (confirmRareFlee) setConfirmRareFlee(false);
 
     if (action.type === 'ball') {
       if (!snapshot.canCatch || snapshot.speciesClauseBlocked || (bag.balls[action.ballId] ?? 0) <= 0) return;
@@ -2776,7 +2783,10 @@ export function BattleArena({
                   type="button"
                   aria-pressed={effectiveTab === 'moves'}
                   disabled={snapshot.forceSwitch || busyAnimating || aiThinking}
-                  onClick={() => setActionTab('moves')}
+                  onClick={() => {
+                    setConfirmRareFlee(false);
+                    setActionTab('moves');
+                  }}
                   className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                     effectiveTab === 'moves'
                       ? 'border-b-2 border-[color:var(--skin-accent)] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
@@ -2790,7 +2800,10 @@ export function BattleArena({
                   type="button"
                   aria-pressed={effectiveTab === 'bag'}
                   disabled={snapshot.forceSwitch || busyAnimating || aiThinking || isRentalSim}
-                  onClick={() => setActionTab('bag')}
+                  onClick={() => {
+                    setConfirmRareFlee(false);
+                    setActionTab('bag');
+                  }}
                   title={isRentalSim ? '模拟竞技战禁止使用背包道具' : undefined}
                   className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                     effectiveTab === 'bag'
@@ -2805,7 +2818,10 @@ export function BattleArena({
                   type="button"
                   aria-pressed={effectiveTab === 'party'}
                   disabled={busyAnimating || aiThinking}
-                  onClick={() => setActionTab('party')}
+                  onClick={() => {
+                    setConfirmRareFlee(false);
+                    setActionTab('party');
+                  }}
                   className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition ${
                     effectiveTab === 'party'
                       ? 'border-b-2 border-[#0ea5e9] bg-[var(--wf-bg-panel)] text-[var(--wf-ink)] shadow-xs'
@@ -2823,26 +2839,28 @@ export function BattleArena({
                       setConfirmSurrenderOpen(true);
                       return;
                     }
-                    const hasRareEnemy =
+                    const needsFleeConfirm =
                       roomType === 'LEGENDARY' ||
+                      roomType === 'HONEY_TREE' ||
+                      roomType === 'CATCHING_CONTEST' ||
                       snapshot.enemyActives.some(
                         (e) => !e.fainted && (e.shiny || Boolean(e.uniqueRarity))
                       );
-                    if (hasRareEnemy && !confirmRareFlee) {
+                    if (needsFleeConfirm && !confirmRareFlee) {
                       setConfirmRareFlee(true);
                       return;
                     }
                     setConfirmRareFlee(false);
                     dispatchAction({ type: 'run' });
                   }}
-                  className={`flex h-9 items-center justify-center gap-1 rounded-lg text-xs font-black transition disabled:opacity-35 ${
+                  className={`flex h-9 items-center justify-center gap-1 whitespace-nowrap rounded-lg text-xs font-black transition disabled:opacity-35 ${
                     confirmRareFlee
-                      ? 'bg-rose-500/18 text-rose-600 dark:text-rose-300'
+                      ? 'bg-rose-500/18 text-rose-600 ring-1 ring-inset ring-rose-500/40 dark:text-rose-300'
                       : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
                   }`}
                 >
-                  <BattleActionIcon kind="run" className="h-[18px] w-[18px]" />
-                  {allowSurrender && !snapshot.canRun ? '退出' : confirmRareFlee ? '确认逃?' : '逃跑'}
+                  {!confirmRareFlee && <BattleActionIcon kind="run" className="h-[18px] w-[18px]" />}
+                  {allowSurrender && !snapshot.canRun ? '退出' : confirmRareFlee ? '确认逃跑' : '逃跑'}
                 </button>
               </TacticalTabBar>
             ) : undefined
