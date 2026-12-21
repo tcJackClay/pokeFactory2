@@ -1025,6 +1025,152 @@ export function syncKeldeoResoluteForm(mon: RogueMonInstance): boolean {
  * Changes a Pokémon's battle form (Rotom, Shaymin, Genies, Hoopa, Deoxys, Oricorio, Kyurem, Necrozma, Zygarde Cube, Calyrex).
  * Supports `:pc` suffix on Zygarde targets (`zygarde:pc`, `zygarde10:pc`) to enable Power Construct!
  */
+export interface DexEvolutionEdge {
+  fromId: string;
+  toId: string;
+  kind: 'level' | 'item' | 'move' | 'special';
+  reqLevel?: number;
+  earlyMoveLevel?: number;
+  itemId?: string;
+  reqMoveId?: string;
+  requiresFairyMove?: boolean;
+  noteZh?: string;
+}
+
+const DEX_EVO_TREE_CACHE = new Map<string, DexEvolutionEdge[]>();
+
+/**
+ * Builds the complete family evolution tree for any species (walking back to its root prevo,
+ * then traversing all forward branches) with exact Emerald Rogue evolution conditions.
+ */
+export function getDexSpeciesEvolutionTree(speciesId: string): DexEvolutionEdge[] {
+  const inputSp = Dex.species.get(speciesId);
+  if (!inputSp.exists) return [];
+
+  // For Mega/Primal/battle-only forms, inspect the underlying base species' evolution line
+  let root = inputSp;
+  if (root.battleOnly && root.baseSpecies) {
+    const base = Dex.species.get(root.baseSpecies);
+    if (base.exists) root = base;
+  }
+  let guard = 0;
+  while (root.prevo && guard++ < 4) {
+    const pre = Dex.species.get(root.prevo);
+    if (!pre.exists) break;
+    root = pre;
+  }
+
+  const cached = DEX_EVO_TREE_CACHE.get(root.id);
+  if (cached) return cached;
+
+  const edges: DexEvolutionEdge[] = [];
+  const visited = new Set<string>([root.id]);
+  const queue: string[] = [root.id];
+
+  while (queue.length > 0) {
+    const curId = queue.shift()!;
+    const curSp = Dex.species.get(curId);
+    if (!curSp.exists) continue;
+    const rawEvos = getRawEvolutionNames(curSp);
+    for (const evoName of rawEvos) {
+      const target = Dex.species.get(evoName);
+      if (!target.exists || (target.isNonstandard && target.isNonstandard !== 'Past')) continue;
+      if (!isSimBattleSpecies(target.id)) continue;
+
+      if (target.id === 'shedinja') {
+        edges.push({
+          fromId: curSp.id,
+          toId: target.id,
+          kind: 'special',
+          reqLevel: 20,
+          noteZh: 'Lv.20 进化且队伍有空位附赠',
+        });
+      } else {
+        const reqItem = getRequiredEvoItemId(target);
+        if (reqItem) {
+          edges.push({
+            fromId: curSp.id,
+            toId: target.id,
+            kind: 'item',
+            itemId: reqItem,
+          });
+        } else if (target.id === 'sylveon') {
+          edges.push({
+            fromId: curSp.id,
+            toId: target.id,
+            kind: 'move',
+            reqLevel: 15,
+            requiresFairyMove: true,
+            noteZh: 'Lv.15+ 且学会妖精系招式',
+          });
+        } else if (curSp.id === 'tyrogue') {
+          edges.push({
+            fromId: curSp.id,
+            toId: target.id,
+            kind: 'level',
+            reqLevel: 20,
+            noteZh:
+              target.id === 'hitmonlee'
+                ? 'Lv.20 · 攻>防'
+                : target.id === 'hitmonchan'
+                  ? 'Lv.20 · 攻<防'
+                  : 'Lv.20 · 攻=防',
+          });
+        } else if (curSp.id === 'toxel') {
+          edges.push({
+            fromId: curSp.id,
+            toId: target.id,
+            kind: 'level',
+            reqLevel: 30,
+            noteZh: target.id === 'toxtricity' ? 'Lv.30 · 高调性格' : 'Lv.30 · 低调性格',
+          });
+        } else if (SPECIAL_MOVE_USE_EVOS[target.id]) {
+          const spec = SPECIAL_MOVE_USE_EVOS[target.id];
+          edges.push({
+            fromId: curSp.id,
+            toId: target.id,
+            kind: 'move',
+            reqLevel: spec.fallbackLevel,
+            reqMoveId: spec.moveId,
+            earlyMoveLevel: 20,
+          });
+        } else if (target.evoType === 'levelMove' && target.evoMove) {
+          const reqMoveId = target.evoMove.toLowerCase().replace(/[^a-z0-9]/g, '');
+          const fallbackLvl = getEffectiveEvoLevel(curSp, target);
+          const earlyLvl =
+            typeof target.evoLevel === 'number' && target.evoLevel > 0 ? target.evoLevel : 20;
+          edges.push({
+            fromId: curSp.id,
+            toId: target.id,
+            kind: 'move',
+            reqLevel: fallbackLvl < 999 ? fallbackLvl : 38,
+            reqMoveId,
+            earlyMoveLevel: earlyLvl,
+          });
+        } else {
+          const reqLevel = getEffectiveEvoLevel(curSp, target);
+          if (reqLevel < 999) {
+            edges.push({
+              fromId: curSp.id,
+              toId: target.id,
+              kind: 'level',
+              reqLevel,
+            });
+          }
+        }
+      }
+
+      if (!visited.has(target.id)) {
+        visited.add(target.id);
+        queue.push(target.id);
+      }
+    }
+  }
+
+  DEX_EVO_TREE_CACHE.set(root.id, edges);
+  return edges;
+}
+
 export function changeRogueMonForm(mon: RogueMonInstance, targetSpeciesId: string): boolean {
   if (mon.currentHp <= 0) return false;
   const wantPowerConstruct = targetSpeciesId.endsWith(':pc');

@@ -63,7 +63,7 @@ export function TacticalStageFrame({
 }: TacticalStageFrameProps) {
   return (
     <section
-      className={`theme-keep-dark relative mx-2.5 flex h-[clamp(174px,27dvh,214px)] shrink-0 flex-col justify-between overflow-hidden rounded-2xl border-2 border-white bg-[#101824] shadow-md ${stageClassName}`}
+      className={`theme-keep-dark relative mx-2.5 flex h-[clamp(174px,27dvh,214px)] shrink-0 flex-col justify-between overflow-hidden rounded-2xl border-2 border-white bg-[#101824] shadow-md dark:border-white/15 ${stageClassName}`}
     >
       <img
         src={bgImage}

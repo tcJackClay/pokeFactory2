@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { getSpeciesZh } from '@rogue/assets/client';
+import { getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import { getMaxPartySize } from '@rogue/core';
 import { contestBasis, validContest, type CatchingContestData, type ContestScore,
   type EnterNodeResponse, type RunBag, type RunState } from '@rogue/shared';
@@ -19,15 +19,16 @@ import {
 import { TypeBadge } from './TypeBadge';
 import { NoticeBar } from './WfUi';
 import { resolveBattleBiome } from './battleStageThemes';
+import { getCachedAiConfig } from '../utils/aiConfigClient';
 import { battleAudio } from '../utils/battleAudio';
 import { progressUi } from '../data/uiStrings';
 import { useBattleEntry } from './BattleEntry';
 import type { SaveRoomStep } from '../utils/runRecovery';
 
 const HINT_TIER_META: Record<'S' | 'A' | 'B' | 'C', { label: string; cls: string }> = {
-  S: { label: 'S 夺冠热门', cls: 'bg-[#ff9421]/18 text-[#e0760c]' },
+  S: { label: 'S 夺冠热门', cls: 'bg-[#ff9421]/18 text-[#c2410c] dark:text-[#fbbf24]' },
   A: { label: 'A 潜力黑马', cls: 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-ink)]' },
-  B: { label: 'B 中规中矩', cls: 'bg-sky-500/15 text-[#0284c7]' },
+  B: { label: 'B 中规中矩', cls: 'bg-sky-500/15 text-[#0369a1] dark:text-sky-300' },
   C: { label: 'C 爆冷挑战', cls: 'bg-slate-500/15 text-[var(--wf-ink-muted)]' },
 };
 
@@ -86,6 +87,7 @@ export function CatchingContestView({
   const [submitting, setSubmitting] = useState(false);
   const battleEntry = useBattleEntry(run, nodeId, submitting || busyNodeAction || !!selectedCandidate);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const [scoreSummary, setScoreSummary] = useState<ContestScore | undefined>(initialSettled);
 
   if (selectedCandidate && !scoreSummary) {
@@ -188,6 +190,9 @@ export function CatchingContestView({
           enabledGimmicks: run.enabledGimmicks,
           gimmickCharges: run.gimmickCharges,
           wildCaptureBonusMult: run.wildCaptureBonusMult,
+          cardExpMult: run.cardExpMult,
+          aiConfig: getCachedAiConfig(),
+          aiProfileId: run.profileId,
           battleSeed: `${run.seed}-contest-${selectedCandidate.mon.speciesId}`,
           expAll: run.configLab?.expAll ?? true,
           patchMode: Boolean(run.patchMode),
@@ -227,11 +232,27 @@ export function CatchingContestView({
             horizonGlow={biome.horizonGlow}
           >
             <div className="relative z-20 flex items-center justify-between gap-2 px-2.5 pt-2">
-              <span className="inline-flex items-center gap-1 rounded-md border border-emerald-400/45 bg-slate-950/75 px-2 py-0.5 text-[10.5px] font-black text-emerald-200 shadow">
-                <Compass className="h-3 w-3" />
-                捕捉大赛
-              </span>
-              <TypeBadge type={contestData.themeType} size="xs" />
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-emerald-400/45 bg-slate-950/75 px-2 text-[10.5px] font-black text-emerald-200 shadow">
+                  <Compass className="h-3 w-3" />
+                  捕捉大赛
+                </span>
+                <TypeBadge type={contestData.themeType} size="xs" />
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <RunCharmsCursesTrigger
+                  activeCharms={run.activeCharms}
+                  activeCurses={run.activeCurses}
+                  variant="overlay"
+                />
+                {onOpenPrep && (
+                  <PrepTriggerButton
+                    variant="overlay"
+                    badgeCount={prepBadgeCount}
+                    onClick={onOpenPrep}
+                  />
+                )}
+              </div>
             </div>
 
             <div className="relative z-10 flex flex-1 flex-col items-center justify-center gap-1 pb-2 text-center">
@@ -269,7 +290,7 @@ export function CatchingContestView({
               <div className="wf-panel grid grid-cols-2 divide-x divide-[var(--wf-border-card)] py-3 text-center">
                 <div>
                   <div className="text-[11px] font-bold text-[var(--wf-ink-muted)]">参赛得分</div>
-                  <div className="font-pixel-num mt-0.5 text-xl font-black text-[#e0760c]">
+                  <div className="font-pixel-num mt-0.5 text-xl font-black text-[#c2410c] dark:text-[#fbbf24]">
                     {scoreSummary.totalScore}
                   </div>
                 </div>
@@ -317,7 +338,7 @@ export function CatchingContestView({
         >
           <div className="relative z-20 flex items-center justify-between gap-2 px-2.5 pt-2">
             <div className="flex min-w-0 items-center gap-1.5">
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-400/45 bg-slate-950/75 px-2 py-0.5 text-[10.5px] font-black text-emerald-200 shadow">
+              <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-emerald-400/45 bg-slate-950/75 px-2 text-[10.5px] font-black text-emerald-200 shadow">
                 <Compass className="h-3 w-3" />
                 捕捉大赛
               </span>
@@ -344,8 +365,9 @@ export function CatchingContestView({
               <button
                 key={cand.id}
                 type="button"
+                disabled={busyNodeAction || submitting}
                 onClick={() => battleEntry.request(() => setSelectedCandidate(cand))}
-                className="flex flex-col items-center transition hover:scale-105 active:scale-95"
+                className="flex flex-col items-center transition hover:scale-105 active:scale-95 disabled:opacity-50"
               >
                 <PokemonSprite
                   speciesId={cand.mon.speciesId}
@@ -386,8 +408,13 @@ export function CatchingContestView({
                 {submitError}
               </NoticeBar>
             ) : (
-              <div className="border-l-2 border-emerald-400/75 pl-2 text-[var(--ui-text-secondary)]">
-                选 1 只收服参赛，按主题属性、个体与{contestData.scoringStatZh ? '权重项' : '综合能力'}计分。
+              <div className="flex items-center justify-between gap-2 text-[var(--ui-text-secondary)]">
+                <span className="font-black text-[var(--wf-ink)]">
+                  主题：{getTypeZh(contestData.themeType)}系
+                </span>
+                <span className="font-pixel-num text-[10.5px] font-bold">
+                  候选 {contestData.candidates.length} 只 · 1 战定胜负
+                </span>
               </div>
             )}
           </div>
@@ -403,8 +430,9 @@ export function CatchingContestView({
                   <button
                     key={cand.id}
                     type="button"
+                    disabled={busyNodeAction || submitting}
                     onClick={() => battleEntry.request(() => setSelectedCandidate(cand))}
-                    className="flex w-full items-center justify-between gap-2.5 py-2 text-left transition active:opacity-85"
+                    className="flex w-full items-center justify-between gap-2.5 py-2 text-left transition active:opacity-85 disabled:opacity-50"
                   >
                     <div className="flex min-w-0 items-center gap-2">
                       <PokemonSprite
@@ -448,17 +476,24 @@ export function CatchingContestView({
             <button
               type="button"
               disabled={busyNodeAction || submitting}
-              onClick={() =>
+              onClick={() => {
+                if (!confirmLeave) {
+                  setConfirmLeave(true);
+                  return;
+                }
+                setConfirmLeave(false);
                 onFinishContest({
                   outcome: 'EVENT_DONE',
                   party: run.party,
                   bag: run.bag,
                   moneyDelta: 0,
-                })
-              }
-              className="wf-btn wf-btn-slate h-10 w-full text-xs disabled:opacity-50"
+                });
+              }}
+              className={`wf-btn h-10 w-full text-xs disabled:opacity-50 ${
+                confirmLeave ? 'wf-btn-danger' : 'wf-btn-slate'
+              }`}
             >
-              离开
+              {confirmLeave ? '确认放弃本届大赛并离开' : '离开'}
             </button>
           </div>
         </TacticalActionConsole>

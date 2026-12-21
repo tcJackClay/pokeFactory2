@@ -303,6 +303,7 @@ export function ReststopShopView({
   const [stallNotice, setStallNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<ShopCategoryId>(initialCategory);
   const [confirmShopKey, setConfirmShopKey] = useState<string | null>(initialConfirmKey);
+  const [confirmSwapUid, setConfirmSwapUid] = useState<string | null>(null);
   const [rivalModalOpen, setRivalModalOpen] = useState(false);
 
   useEffect(() => {
@@ -310,8 +311,13 @@ export function ReststopShopView({
     setStallNotice(null);
     setCategoryFilter(initialCategory);
     setConfirmShopKey(initialConfirmKey);
+    setConfirmSwapUid(null);
     setRivalModalOpen(false);
   }, [activeNodeData.node.id, initialCategory, initialConfirmKey]);
+
+  useEffect(() => {
+    if (!reststopRandomanOpen) setConfirmSwapUid(null);
+  }, [reststopRandomanOpen]);
 
   useEffect(() => {
     if (!activeNodeData.reststopRival) {
@@ -700,7 +706,7 @@ export function ReststopShopView({
             <NoticeBar
               tone="error"
               variant="floating"
-              className="!bg-[#ffffff] dark:!bg-[#182235]"
+              className="!bg-[var(--wf-bg-panel)]"
               onDismiss={onDismissLaunchError}
             >
               {launchError}
@@ -710,7 +716,7 @@ export function ReststopShopView({
             <NoticeBar
               tone="success"
               variant="floating"
-              className="!bg-[#ffffff] dark:!bg-[#182235]"
+              className="!bg-[var(--wf-bg-panel)]"
               onDismiss={onDismissShopToast}
             >
               {shopToast}
@@ -720,7 +726,7 @@ export function ReststopShopView({
             <NoticeBar
               tone={stallNotice.tone}
               variant="floating"
-              className="!bg-[#ffffff] dark:!bg-[#182235]"
+              className="!bg-[var(--wf-bg-panel)]"
               onDismiss={() => setStallNotice(null)}
             >
               {stallNotice.text}
@@ -1029,23 +1035,71 @@ export function ReststopShopView({
             </NoticeBar>
           )}
           <div className="mt-2 grid max-h-[240px] grid-cols-2 gap-2 overflow-y-auto">
-            {run.party.map((m) => (
-              <PartyMonCard
-                key={m.uid}
-                speciesId={m.speciesId}
-                name={m.name}
-                dexNum={m.dexNum}
-                shiny={m.shiny}
-                level={m.level}
-                hp={m.currentHp}
-                maxHp={m.maxHp}
-                item={m.item}
-                disabled={reststopRandomanBusy || run.money < 1000}
-                onClick={() => void onRandomanTrade(m.uid)}
-                badge={<span className="font-sans text-[10px] font-bold text-[#7c3aed] dark:text-[#c4b5fd]">交换</span>}
-              />
-            ))}
+            {run.party.map((m) => {
+              const isNurseStop = restSubType === 'DAYCARE' || restSubType === 'FULL';
+              const faintedBlocked = !isNurseStop && m.currentHp <= 0;
+              const isPicked = confirmSwapUid === m.uid;
+              return (
+                <PartyMonCard
+                  key={m.uid}
+                  speciesId={m.speciesId}
+                  name={m.name}
+                  dexNum={m.dexNum}
+                  shiny={m.shiny}
+                  level={m.level}
+                  hp={m.currentHp}
+                  maxHp={m.maxHp}
+                  item={m.item}
+                  fainted={m.currentHp <= 0}
+                  highlighted={isPicked}
+                  disabled={reststopRandomanBusy || run.money < 1000 || faintedBlocked}
+                  onClick={() => setConfirmSwapUid(isPicked ? null : m.uid)}
+                  badge={
+                    faintedBlocked ? (
+                      <span className="font-sans text-[10px] font-bold text-rose-500 dark:text-rose-400">濒死不可换</span>
+                    ) : isPicked ? (
+                      <span className="font-sans text-[10px] font-black text-[#c2410c] dark:text-[#fdba74]">已选</span>
+                    ) : (
+                      <span className="font-sans text-[10px] font-bold text-[#7c3aed] dark:text-[#c4b5fd]">交换</span>
+                    )
+                  }
+                />
+              );
+            })}
           </div>
+          {confirmSwapUid && (() => {
+            const pickedMon = run.party.find((m) => m.uid === confirmSwapUid);
+            if (!pickedMon) return null;
+            return (
+              <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2.5">
+                <span className="truncate text-xs font-black text-[var(--wf-ink)]">
+                  送出「{getSpeciesZh(pickedMon.speciesId, pickedMon.name)}」盲换
+                </span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={reststopRandomanBusy}
+                    onClick={() => setConfirmSwapUid(null)}
+                    className="wf-btn wf-btn-slate h-8 !rounded-lg px-2.5 text-[11px]"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    disabled={reststopRandomanBusy || run.money < 1000}
+                    onClick={() => {
+                      const uid = confirmSwapUid;
+                      setConfirmSwapUid(null);
+                      void onRandomanTrade(uid);
+                    }}
+                    className="wf-btn wf-btn-gold h-8 !rounded-lg px-3 text-[11px]"
+                  >
+                    确认 ₽1,000
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
         </WfModal>
       )}
     </div>

@@ -130,6 +130,7 @@ export default function App() {
   const [unreadChangelog, setUnreadChangelog] = useState<boolean>(() => hasUnreadChangelog());
   const [townFocusDistrict, setTownFocusDistrict] = useState<{ id: TownDistrictId; nonce: number } | null>(null);
   const [townFocusStyle, setTownFocusStyle] = useState<{ id: TownStyleId; nonce: number } | null>(null);
+  const [pokedexFocus, setPokedexFocus] = useState<{ mode: 'national' | 'exotic'; nonce: number } | null>(null);
   const [lockedNavNotice, setLockedNavNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -534,6 +535,12 @@ export default function App() {
             onGoPcBox={() => handleSelectTab('pc')}
             onGoAdventure={() => handleSelectTab('adventure')}
             onGoSafari={() => handleSelectTab('safari')}
+            onGoPokedexExotic={() => {
+              setSettingsTab(null);
+              setLeaderboardOpen(false);
+              setPokedexFocus({ mode: 'exotic', nonce: Date.now() });
+              setActiveTab('pokedex');
+            }}
           />
         )}
         {!settingsTab && !leaderboardOpen && activeTab === 'safari' && (
@@ -554,7 +561,9 @@ export default function App() {
             onGoTown={() => handleSelectTab('town')}
           />
         )}
-        {!settingsTab && !leaderboardOpen && activeTab === 'pokedex' && <PokedexSpritePage profile={profile} />}
+        {!settingsTab && !leaderboardOpen && activeTab === 'pokedex' && (
+          <PokedexSpritePage profile={profile} focusMode={pokedexFocus} />
+        )}
         {!settingsTab && !leaderboardOpen && activeTab === 'achievements' && (
           <AchievementsPage profile={profile} onProfileUpdated={updateProfile} />
         )}

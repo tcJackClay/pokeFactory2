@@ -66,11 +66,14 @@ const TIER1_BOOST_OPTIONS: ReadonlyArray<{ id: BagHealItemId; count: number; lab
  * Uses unified item pools across all rule configurations (including Healing Flask mode).
  */
 export function rollGameshowPrizeTier(
-  run: Pick<RunState, 'stage' | 'bag'>,
+  run: Pick<RunState, 'stage' | 'bag'> & Partial<Pick<RunState, 'configLab' | 'activeCurses'>>,
   nodeSeed: string,
   tier: GameshowPrizeTier
 ): GameshowPrizeBundle {
   const gsScale = 1 + run.stage * 0.15;
+  const noRevive = Boolean(
+    run.configLab?.releaseOnFaint || run.activeCurses?.includes('curse_release_fainted')
+  );
 
   if (tier === 1) {
     const money = Math.round(700 * gsScale);
@@ -83,7 +86,9 @@ export function rollGameshowPrizeTier(
     if (roll === 1) {
       const grants: GameshowPrizeGrant[] = [
         { kind: 'heal', id: 'hyper-potion', count: 2, labelZh: '厉害伤药' },
-        { kind: 'heal', id: 'revive', count: 1, labelZh: '活力碎片' },
+        noRevive
+          ? { kind: 'heal', id: 'full-restore', count: 1, labelZh: '全复药' }
+          : { kind: 'heal', id: 'revive', count: 1, labelZh: '活力碎片' },
       ];
       return { tier, poolKey: 't1_heals', money, grants, summaryZh: formatSummary(money, grants) };
     }
@@ -134,7 +139,9 @@ export function rollGameshowPrizeTier(
     if (roll === 3) {
       const grants: GameshowPrizeGrant[] = [
         baseBall,
-        { kind: 'heal', id: 'max-revive', count: 1, labelZh: '活力块' },
+        noRevive
+          ? { kind: 'heal', id: 'full-restore', count: 2, labelZh: '全复药' }
+          : { kind: 'heal', id: 'max-revive', count: 1, labelZh: '活力块' },
         { kind: 'heal', id: 'max-potion', count: 2, labelZh: '全满药' },
       ];
       return { tier, poolKey: 't2_recovery', money, grants, summaryZh: formatSummary(money, grants) };
@@ -177,7 +184,9 @@ export function rollGameshowPrizeTier(
     const grants: GameshowPrizeGrant[] = [
       specialBall,
       { kind: 'held', id: held.id, count: 1, labelZh: held.nameZh },
-      { kind: 'heal', id: 'max-revive', count: 1, labelZh: '活力块' },
+      noRevive
+        ? { kind: 'heal', id: 'full-restore', count: 2, labelZh: '全复药' }
+        : { kind: 'heal', id: 'max-revive', count: 1, labelZh: '活力块' },
     ];
     return { tier, poolKey: 't3_collector', money, grants, summaryZh: formatSummary(money, grants) };
   }

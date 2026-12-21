@@ -685,6 +685,7 @@ export function generateWildEncounter(params: WildEncounterParams): {
       level: Math.min(100, baseLevel),
       shiny: rng() < computeSpeciesShinyChance(secondSp.id),
       minIv: Math.min(31, baseMinIv + ivBonus),
+      perfectIvCount: isWildDen || paidHoney ? 3 : isHoneyTree || isContest ? 2 : 0,
       item: rollWildHeldItem(secondSp, wildItemRng, params.roomType),
       patchMode: Boolean(params.patchMode),
       rng,

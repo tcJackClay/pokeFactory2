@@ -1614,10 +1614,18 @@ protectedPost<{ Params: { id: string }; Body: { uid: string } }>(
       (profile.preferredStarterSpeciesId === target.speciesId &&
         !profile.safariMons.some((m) => m.speciesId === target.speciesId))
     ) {
+      const partnerUid = profile.preferredDaycarePartnerUid;
       const nextStarter =
-        profile.safariMons.find((m) => m.speciesId === target.speciesId) ?? profile.safariMons[0];
+        profile.safariMons.find((m) => m.speciesId === target.speciesId && m.uid !== partnerUid) ??
+        profile.safariMons.find((m) => m.uid !== partnerUid) ??
+        profile.safariMons.find((m) => m.speciesId === target.speciesId) ??
+        profile.safariMons[0];
       profile.preferredStarterSpeciesId = nextStarter?.speciesId;
       profile.preferredStarterUid = nextStarter?.uid;
+      if (nextStarter && partnerUid && nextStarter.uid === partnerUid) {
+        profile.preferredDaycarePartnerId = undefined;
+        profile.preferredDaycarePartnerUid = undefined;
+      }
     }
     if (
       profile.preferredDaycarePartnerUid === target.uid ||
@@ -5964,7 +5972,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           {
             id: 'sign_leave',
             label: '记下情报离开',
-            desc: '情报将持久显示在本关 Boss 备战厅',
+            desc: '',
           },
         ],
       };
@@ -5983,7 +5991,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           {
             id: 'dark_leave',
             label: '放弃离开',
-            desc: '不接受任何契约',
+            desc: '',
           },
         ],
       };
@@ -6002,7 +6010,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           {
             id: 'shrine_leave',
             label: '平静离开',
-            desc: '不触发神殿契约',
+            desc: '',
           },
         ],
       };
@@ -6016,7 +6024,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
       const wildCountDelta = getWildCountCharmDelta(run.activeCharms, run.activeCurses);
       const wildIvCharmDelta = getWildIvCharmDelta(run.activeCharms, run.activeCurses);
       const baseWildTarget = sub === 'TOUGH' ? 6 : sub === 'AVERAGE' ? 5 : 4;
-      const wildTargetCount = Math.max(2, Math.min(8, baseWildTarget + wildCountDelta));
+      const wildTargetCount = Math.max(2, Math.min(6, baseWildTarget + wildCountDelta));
       const wildSpots: RouteWildSpot[] = [];
       const seenWild = new Set<string>();
       const lockedUniqueId = run.assignedUniqueSignalByNode?.[node.id];
@@ -6491,6 +6499,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
         const resp: EnterNodeResponse = {
           node,
           roomType: node.roomType,
+          updatedRun: run,
           encounter: {
             kind: 'TRAINER',
             enemyName: simState.enemyName,
@@ -6829,28 +6838,43 @@ protectedPost<{
       return reply.code(400).send({ error: '无护士站点的休息站无法交换濒死宝可梦' });
     }
 
-    const randEnc = generateWildEncounter({
-      seed: `${nodeSeed}-reststop-randoman`,
-      pokedexVariant: run.pokedexVariant,
-      stage: run.stage,
-      levelCap: run.levelCap,
-      diffBonus: 0,
-      roomType: 'ROUTE',
-      doubles: false,
-      shinyCharm: false,
-      shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
-      cardShinyMult: run.cardShinyMult,
-      wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades) + (getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan').wildIvFloorBonus ?? 0),
-      patchMode: Boolean(run.patchMode),
-    });
-    const verifiedOffer = randEnc.enemyTeam[0];
-    if (!verifiedOffer) return reply.code(500).send({ error: '生成交换宝可梦失败' });
-
-    if (
-      run.activeCurses?.includes('curse_species_clause') &&
-      run.party.some((m, i) => i !== idx && m.speciesId === verifiedOffer.speciesId)
-    ) {
-      return reply.code(400).send({ error: '【同种限制】生效中，队伍中已存在同类宝可梦' });
+    const speciesClauseActive = Boolean(run.activeCurses?.includes('curse_species_clause'));
+    const otherPartyLineages = new Set(
+      run.party.filter((_, i) => i !== idx).map((m) => getBaseEggSpeciesId(m.speciesId))
+    );
+    const otherPartySpecies = new Set(
+      run.party.filter((_, i) => i !== idx).map((m) => m.speciesId)
+    );
+    let verifiedOffer: RogueMonInstance | undefined;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const randEnc = generateWildEncounter({
+        seed: attempt === 0 ? `${nodeSeed}-reststop-randoman` : `${nodeSeed}-reststop-randoman-r${attempt}`,
+        pokedexVariant: run.pokedexVariant,
+        stage: run.stage,
+        levelCap: run.levelCap,
+        diffBonus: 0,
+        roomType: 'ROUTE',
+        doubles: false,
+        shinyCharm: false,
+        shinyResearch: hasHubUpgrade(profile?.hubUpgrades, 'town_lab_shiny_research'),
+        cardShinyMult: run.cardShinyMult,
+        wildIvFloorBonus: getWildIvFloorBonus(profile?.hubUpgrades) + (getCharacterCardById(run.equippedCardId || profile?.equippedCardId || 'brendan').wildIvFloorBonus ?? 0),
+        patchMode: Boolean(run.patchMode),
+      });
+      const candidate = randEnc.enemyTeam[0];
+      if (!candidate) continue;
+      if (
+        speciesClauseActive &&
+        (otherPartySpecies.has(candidate.speciesId) ||
+          otherPartyLineages.has(getBaseEggSpeciesId(candidate.speciesId)))
+      ) {
+        continue;
+      }
+      verifiedOffer = candidate;
+      break;
+    }
+    if (!verifiedOffer) {
+      return reply.code(400).send({ error: '【同种限制】生效中，暂未匹配到非重复宝可梦' });
     }
 
     // Preserve exact previewed offer stats (IVs/nature/ability/shiny/moves) + held item

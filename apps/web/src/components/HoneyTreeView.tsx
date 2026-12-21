@@ -26,8 +26,9 @@ import {
 import { TypeBadge } from './TypeBadge';
 import { UniqueBadge } from './UniqueBadge';
 import { resolveBattleBiome, triggerHaptic } from './battleStageThemes';
+import { NoticeBar } from './WfUi';
+import { getCachedAiConfig } from '../utils/aiConfigClient';
 import { battleAudio } from '../utils/battleAudio';
-import { apiFetch } from '../utils/basePath';
 import type { SaveRoomStep } from '../utils/runRecovery';
 import { progressUi } from '../data/uiStrings';
 import { useBattleEntry } from './BattleEntry';
@@ -102,6 +103,7 @@ export function HoneyTreeView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [inBattle, setInBattle] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const battleEntry = useBattleEntry(run, `${nodeId}:${currentMon.uid}`, busyNodeAction || busy || inBattle);
   const singleCost = honeyTree.singleCost ?? 600;
   const dualCost = honeyTree.dualCost ?? 1200;
@@ -161,7 +163,7 @@ export function HoneyTreeView({
       const name = getSpeciesZh(data.attractedMon.speciesId, data.attractedMon.name);
       setLogs((prev) => [
         ...prev,
-        `花费 ₽${data.cost ?? currentBaitCost} 涂抹${nextTypes.map((t) => getTypeZh(t)).join('+')}方块 → 吸引 ${data.attractedMon?.shiny ? '★' : ''}${name}`,
+        `花费 ₽${data.cost ?? currentBaitCost} 涂抹${nextTypes.map((t) => getTypeZh(t)).join('+')}方块 → 吸引 ${data.attractedMon?.shiny ? '闪光 ' : ''}${name}`,
       ]);
       setTab('encounter');
     } catch (error) {
@@ -197,6 +199,9 @@ export function HoneyTreeView({
           enabledGimmicks: run.enabledGimmicks,
           gimmickCharges: run.gimmickCharges,
           wildCaptureBonusMult: run.wildCaptureBonusMult,
+          cardExpMult: run.cardExpMult,
+          aiConfig: getCachedAiConfig(),
+          aiProfileId: run.profileId,
           battleSeed: `${run.seed}-${nodeId}-honey-${currentMon.speciesId}`,
           expAll: run.configLab?.expAll ?? true,
           patchMode: Boolean(run.patchMode),
@@ -211,7 +216,7 @@ export function HoneyTreeView({
       stage={
         <TacticalStageFrame bgImage={biome.bgImage} bgAlt={biome.labelZh} biomeId={biome.id}>
           <div className="relative z-20 flex items-center justify-between gap-2 px-2.5 pt-2">
-            <span className="truncate rounded-md border border-amber-300/40 bg-slate-950/75 px-2 py-0.5 text-[10.5px] font-bold text-amber-200 shadow">
+            <span className="inline-flex h-6 items-center truncate rounded-md border border-amber-300/40 bg-slate-950/75 px-2 text-[10.5px] font-bold text-amber-200 shadow">
               甜蜜树
             </span>
             <div className="flex shrink-0 items-center gap-1">
@@ -320,17 +325,29 @@ export function HoneyTreeView({
               <button
                 type="button"
                 disabled={busy || busyNodeAction}
-                onClick={onLeaveTree}
-                className="wf-btn wf-btn-emerald h-9 !rounded-lg gap-1 text-xs disabled:opacity-50"
+                onClick={() => {
+                  const shouldConfirm = Boolean(baitAppliedHere || currentMon.shiny || currentMon.uniqueMeta);
+                  if (shouldConfirm && !confirmLeave) {
+                    setConfirmLeave(true);
+                    return;
+                  }
+                  setConfirmLeave(false);
+                  onLeaveTree();
+                }}
+                className={`wf-btn h-9 !rounded-lg gap-1 text-xs disabled:opacity-50 ${
+                  confirmLeave ? 'wf-btn-danger' : 'wf-btn-emerald'
+                }`}
               >
-                离开 »
+                {confirmLeave ? '确认离开' : '离开 »'}
               </button>
             </TacticalTabBar>
           }
         >
           {errorMsg && (
-            <div className="mb-2 rounded-lg bg-rose-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#be123c]">
-              {errorMsg}
+            <div className="mb-2">
+              <NoticeBar tone="error" variant="inline" onDismiss={() => setErrorMsg(null)}>
+                {errorMsg}
+              </NoticeBar>
             </div>
           )}
           {tab === 'encounter' && (
@@ -341,13 +358,13 @@ export function HoneyTreeView({
                     <TypeBadge key={t} type={t} size="xs" iconOnly />
                   ))}
                   {currentMon.item && (
-                    <span className="inline-flex items-center gap-0.5 text-[11px] font-black text-[#e0760c]">
+                    <span className="inline-flex items-center gap-0.5 text-[11px] font-black text-[#c2410c] dark:text-[#fbbf24]">
                       <ItemSprite itemKey={currentMon.item} className="h-4 w-4" />
                       {getHeldItemZh(currentMon.item)}
                     </span>
                   )}
                   {baitAppliedHere && (
-                    <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-black text-[#d97706]">
+                    <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-black text-[#b45309] dark:text-[#fbbf24]">
                       保底 3V
                     </span>
                   )}
@@ -368,7 +385,7 @@ export function HoneyTreeView({
                   className="wf-btn wf-btn-slate h-10 w-full justify-between px-3 text-xs"
                 >
                   <span>精准涂抹 · 保底 3V 携物</span>
-                  <span className="font-pixel-num text-[#e0760c]">₽{singleCost}/{dualCost} →</span>
+                  <span className="font-pixel-num text-[#c2410c] dark:text-[#fbbf24]">₽{singleCost}/{dualCost} →</span>
                 </button>
               )}
             </div>
@@ -385,7 +402,7 @@ export function HoneyTreeView({
                       type="button"
                       disabled={busy || baitAppliedHere}
                       onClick={() => toggleTypeSelection(tp)}
-                      className={`wf-btn h-8 !rounded-lg px-1 text-[11px] disabled:opacity-55 ${
+                      className={`wf-btn h-9 !rounded-lg px-1 text-[11px] disabled:opacity-55 ${
                         selected ? 'wf-btn-gold' : 'wf-btn-slate'
                       }`}
                     >
@@ -466,20 +483,17 @@ export function HoneyTreeView({
                       setBusy(true);
                       try {
                         setErrorMsg(null);
-                        const res = await apiFetch(`/api/runs/${profileId}/reorder-party`, {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ fromIndex: idx, toIndex: 0 }),
-                        });
-                        const data = (await res.json()) as { run?: RunState; error?: string };
-                        if (res.ok && data.run) {
+                        const data = await saveRoomStep<{ run: RunState }>(
+                          'reorder-party',
+                          { fromIndex: idx, toIndex: 0 },
+                          (value) => Array.isArray(value.run?.party) && value.run.party.length > 0
+                        );
+                        if (data.run) {
                           battleAudio.playHeal();
                           onRunUpdated(data.run);
-                        } else {
-                          setErrorMsg(data.error ?? '更换首发失败，请重试');
                         }
-                      } catch {
-                        setErrorMsg('网络波动，更换首发失败');
+                      } catch (err) {
+                        setErrorMsg(err instanceof Error ? err.message : '网络波动，更换首发失败');
                       } finally {
                         setBusy(false);
                       }
@@ -490,7 +504,7 @@ export function HoneyTreeView({
                       ) : fainted ? (
                         <span className="font-sans font-bold text-rose-500">濒死·复活</span>
                       ) : (
-                        <span className="font-sans text-[9px] text-[#0284c7]">点换首发</span>
+                        <span className="font-sans text-[10px] font-bold text-[color:var(--skin-accent-strong)]">点换首发</span>
                       )
                     }
                   />

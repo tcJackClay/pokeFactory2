@@ -296,6 +296,14 @@
     min-width: var(--wf-tap-min);
   }
 
+  /* Safari Zone Lawn Surface (daylight meadow -> moonlit dark meadow) */
+  .wf-safari-grass {
+    background: radial-gradient(circle at 50% 30%, #7ad899 0%, #52b878 65%, #3b915f 100%);
+  }
+  :root[data-theme="dark"] .wf-safari-grass {
+    background: radial-gradient(circle at 50% 30%, #1e4d38 0%, #143627 65%, #0c2219 100%);
+  }
+
   /* Primary Warm Orange/Amber CTA */
   .wf-btn-gold {
     background: linear-gradient(180deg, #ffba38 0%, #ff8d1a 100%);

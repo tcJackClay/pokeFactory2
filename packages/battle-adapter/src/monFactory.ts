@@ -1,5 +1,6 @@
 import { Dex, type Species } from '@pkmn/dex';
 import { Dex as SimDex } from '@pkmn/sim';
+import { getMoveDescZh } from '@rogue/assets/client';
 import { getSpeciesLevelUpLearnset } from '@rogue/assets/learnsets';
 import type { PokeballId, RogueMonInstance, RogueMoveSlot, StatBlock } from '@rogue/shared';
 import { getEffectiveSpeciesBst, isMegaSpecies } from './dexLookup.js';
@@ -806,6 +807,108 @@ export function getMonRelearnableMoves(mon: RogueMonInstance, patchMode?: boolea
 
   results.sort((a, b) => b.slot.basePower - a.slot.basePower || b.lvl - a.lvl);
   return [...uniqueSlots, ...results.map((r) => r.slot)].slice(0, 36);
+}
+
+export type DexSpeciesMoveSource = 'level' | 'tm' | 'egg' | 'tutor';
+
+export interface DexSpeciesMoveEntry {
+  id: string;
+  name: string;
+  type: string;
+  category: 'Physical' | 'Special' | 'Status';
+  basePower: number;
+  pp: number;
+  accuracy: number | true;
+  priority: number;
+  source: DexSpeciesMoveSource;
+  level?: number;
+  shortDesc: string;
+}
+
+const DEX_SPECIES_MOVES_CACHE = new Map<string, DexSpeciesMoveEntry[]>();
+
+/**
+ * Returns the full categorized learnset (Level-up, TM, Egg, Tutor) for Pokédex Moves tab,
+ * sharing the exact same `@rogue/assets/learnsets` + `@pkmn/sim` truth as battle & Move Dojo.
+ */
+export function getDexSpeciesMoves(speciesId: string): DexSpeciesMoveEntry[] {
+  const key = speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const cached = DEX_SPECIES_MOVES_CACHE.get(key);
+  if (cached) return cached;
+
+  const entries: DexSpeciesMoveEntry[] = [];
+  const seen = new Set<string>();
+
+  const toEntry = (
+    moveId: string,
+    source: DexSpeciesMoveSource,
+    level?: number
+  ): DexSpeciesMoveEntry | null => {
+    const m = Dex.moves.get(moveId);
+    if (!m.exists || m.isZ || m.isMax || m.isNonstandard === 'CAP') return null;
+    return {
+      id: m.id,
+      name: m.name,
+      type: m.type,
+      category: (m.category as 'Physical' | 'Special' | 'Status') || 'Status',
+      basePower: m.basePower || 0,
+      pp: Math.max(1, m.pp || 10),
+      accuracy: m.accuracy,
+      priority: m.priority || 0,
+      source,
+      ...(level !== undefined ? { level } : {}),
+      shortDesc: getMoveDescZh(m.id, m.shortDesc || ''),
+    };
+  };
+
+  // 1. Level-up learnset (keep earliest level per move)
+  const levelMap = new Map<string, number>();
+  for (const [lvl, mvId] of getEffectiveLevelUpLearnset(key)) {
+    const prev = levelMap.get(mvId);
+    if (prev === undefined || lvl < prev) {
+      levelMap.set(mvId, lvl);
+    }
+  }
+  const levelEntries: DexSpeciesMoveEntry[] = [];
+  for (const [mvId, lvl] of levelMap.entries()) {
+    const e = toEntry(mvId, 'level', lvl);
+    if (e) {
+      seen.add(e.id);
+      levelEntries.push(e);
+    }
+  }
+  levelEntries.sort((a, b) => (a.level ?? 0) - (b.level ?? 0) || b.basePower - a.basePower);
+  entries.push(...levelEntries);
+
+  // 2. TM / Egg / Tutor from authentic @pkmn/sim learnset DB
+  const rawLearnset = getLearnsetForSpeciesRaw(key);
+  const tmEntries: DexSpeciesMoveEntry[] = [];
+  const eggEntries: DexSpeciesMoveEntry[] = [];
+  const tutorEntries: DexSpeciesMoveEntry[] = [];
+  for (const [mvId, sources] of rawLearnset.entries()) {
+    if (seen.has(mvId)) continue;
+    const isTm = sources.some((s) => /\d+M/.test(s));
+    const isEgg = sources.some((s) => /\d+E/.test(s));
+    const isTutor = sources.some((s) => /\d+T/.test(s));
+    const src: DexSpeciesMoveSource | null = isTm ? 'tm' : isEgg ? 'egg' : isTutor ? 'tutor' : null;
+    if (!src) continue;
+    const e = toEntry(mvId, src);
+    if (!e) continue;
+    seen.add(e.id);
+    if (src === 'tm') tmEntries.push(e);
+    else if (src === 'egg') eggEntries.push(e);
+    else tutorEntries.push(e);
+  }
+
+  const byPower = (a: DexSpeciesMoveEntry, b: DexSpeciesMoveEntry) =>
+    b.basePower - a.basePower || a.name.localeCompare(b.name);
+  tmEntries.sort(byPower);
+  eggEntries.sort(byPower);
+  tutorEntries.sort(byPower);
+
+  entries.push(...tmEntries, ...eggEntries, ...tutorEntries);
+  DEX_SPECIES_MOVES_CACHE.set(key, entries);
+  return entries;
 }
 
 export function toShowdownSet(mon: RogueMonInstance) {

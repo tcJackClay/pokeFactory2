@@ -89,6 +89,8 @@
   --ui-accent: #1fc3b3;
 }
 :root[data-theme="dark"] .skin-neutral {
+  --skin-accent-strong: #2dd4bf;
+  --skin-accent-ink: #5eead4;
   --wf-mint-dark: #2dd4bf;
   --wf-bg-panel: #182235;
   --wf-bg-card: #1f2b42;
@@ -888,6 +890,13 @@
   --skin-map-0: #1b1320;
   --skin-map-1: #16101b;
   --skin-map-2: #100b14;
+}
+
+/* ── Global Dark-Mode Accent Ink/Strong High-Contrast Lift (all 12 skins) ── */
+:root[data-theme="dark"],
+:root[data-theme="dark"][data-skin] {
+  --skin-accent-strong: var(--skin-accent-bright);
+  --skin-accent-ink: var(--skin-accent-light);
 }
 
 /* ── Frosted Glass Mode (data-glass="on") & Ambient Pattern Drift (data-ambient="on") ── */

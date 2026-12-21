@@ -23,7 +23,7 @@ import { PartnerCultivationSheet } from '../components/PartnerCultivationSheet';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
 import { UniqueBadge } from '../components/UniqueBadge';
-import { NoticeBar, WfBanner, WfSearchInput, WfSegment } from '../components/WfUi';
+import { NoticeBar, WfSearchInput, WfSegment } from '../components/WfUi';
 import { apiFetch } from '../utils/basePath';
 import { checkPcRelease } from '../utils/releaseResult';
 import { battleAudio } from '../utils/battleAudio';
@@ -52,7 +52,13 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
   const [page, setPage] = useState(1);
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const noticeRef = useRef<HTMLDivElement>(null);
+  const listTopRef = useRef<HTMLDivElement>(null);
   const [busyCleanup, setBusyCleanup] = useState(false);
+
+  const goToPage = (nextPage: number) => {
+    setPage(nextPage);
+    listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const [cleanupNotice, setCleanupNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
 
   const hasLegendsCave = hasHubUpgrade(profile?.hubUpgrades, 'hub_safari_legends');
@@ -186,40 +192,56 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
 
   return (
     <div className="relative flex flex-col gap-2.5 px-3 pb-5 pt-2.5 text-[var(--wf-ink)]">
-      {/* Mint-Teal Active Departure Ribbon (Zero redundant eyebrow, zero nested white box) */}
-      <WfBanner
-        title={
-          starterRecord ? (
-            <span className="inline-flex items-center gap-1">
-              {starterRecord.shiny && <ShinyIcon className="h-4 w-4" pulse />}
-              <span>
-                {starterRecord.uniqueMeta?.titleZh || getSpeciesZh(starterRecord.speciesId, starterRecord.name)}
-              </span>
-            </span>
-          ) : (
-            '宝可梦电脑'
-          )
-        }
-        subtitle={
-          starterRecord
-            ? `搭档 · ${getNatureZh(starterRecord.nature)} · IV ${getIvTotal(starterRecord.ivs)} · 库存 ${storedMons.length}`
-            : `库存 ${storedMons.length} 只`
-        }
-        rightSlot={
-          starterRecord ? (
-            <button
-              type="button"
-              onClick={onGoAdventure}
-              className="wf-btn wf-btn-gold px-3 py-1.5 text-xs"
-            >
-              出发 →
-            </button>
-          ) : undefined
-        }
-      />
+      {/* Compact Active Partner Bar (Theme-synced panel, zero white border or subtitle bloat) */}
+      <div className="wf-panel flex items-center justify-between gap-2.5 px-3 py-2">
+        <div className="flex min-w-0 items-center gap-2">
+          {starterRecord && (
+            <PokemonSprite
+              speciesId={starterRecord.speciesId}
+              dexNum={starterRecord.dexNum || undefined}
+              shiny={starterRecord.shiny}
+              variant="gen5"
+              className="h-9 w-9 shrink-0"
+            />
+          )}
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              {starterRecord ? (
+                <span className="inline-flex min-w-0 items-center gap-1 truncate text-sm font-black text-[var(--wf-ink)]">
+                  {starterRecord.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
+                  <span className="truncate">
+                    {starterRecord.uniqueMeta?.titleZh || getSpeciesZh(starterRecord.speciesId, starterRecord.name)}
+                  </span>
+                </span>
+              ) : (
+                <span className="text-sm font-black text-[var(--wf-ink)]">宝可梦电脑</span>
+              )}
+              {starterRecord && (
+                <span className="shrink-0 rounded bg-[color:var(--skin-accent)]/15 px-1.5 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
+                  出战搭档
+                </span>
+              )}
+            </div>
+            <div className="font-pixel-num truncate text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+              {starterRecord
+                ? `${getNatureZh(starterRecord.nature)} · IV ${getIvTotal(starterRecord.ivs)} · 库存 ${storedMons.length}`
+                : `库存 ${storedMons.length} 只`}
+            </div>
+          </div>
+        </div>
+        {starterRecord && (
+          <button
+            type="button"
+            onClick={onGoAdventure}
+            className="wf-btn wf-btn-gold h-8 shrink-0 !rounded-xl px-3 text-xs"
+          >
+            出发 →
+          </button>
+        )}
+      </div>
 
       {/* Box Selector & Filter Panel */}
-      <div className="wf-panel space-y-2 p-2.5">
+      <div ref={listTopRef} className="wf-panel scroll-mt-2 space-y-2 p-2.5">
         <WfSegment
           size="sm"
           value={boxTab}
@@ -409,30 +431,30 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                     <span>#{positions.get(mon.uid)}</span>
                   )}
                 </div>
-                <div className="mt-0.5 flex max-w-full flex-wrap items-center justify-center gap-1 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                <div className="mt-0.5 flex max-w-full flex-wrap items-center justify-center gap-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
                   {isStarter && (
-                    <span className="wf-keep-white rounded bg-[color:var(--skin-accent)] px-1 text-[8px] font-black text-white">
+                    <span className="wf-keep-white rounded bg-[color:var(--skin-accent)] px-1 text-[10px] font-black leading-tight text-white">
                       搭档
                     </span>
                   )}
                   {!isStarter && isPartner && (
-                    <span className="wf-keep-white rounded bg-[#ff9421] px-1 text-[8px] font-black text-white">
+                    <span className="wf-keep-white rounded bg-[#ff9421] px-1 text-[10px] font-black leading-tight text-white">
                       双打
                     </span>
                   )}
                   {inDaycare && (
-                    <span className="wf-keep-white rounded bg-[#0284c7] px-1 text-[8px] font-black text-white">
+                    <span className="wf-keep-white rounded bg-[#0284c7] px-1 text-[10px] font-black leading-tight text-white">
                       寄放
                     </span>
                   )}
                   {canEvolveNow && (
-                    <span className="wf-keep-white rounded bg-emerald-600 px-1 text-[8px] font-black text-white">
+                    <span className="wf-keep-white rounded bg-emerald-600 px-1 text-[10px] font-black leading-tight text-white">
                       可进化
                     </span>
                   )}
                   <span className="truncate">
                     {getNatureZh(mon.nature)}·
-                    <strong className="font-pixel-num text-[#e0760c]">{ivTotal}</strong>
+                    <strong className="font-pixel-num text-[#c2410c] dark:text-[#fbbf24]">{ivTotal}</strong>
                   </span>
                 </div>
               </button>
@@ -444,8 +466,8 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                   <button
                     type="button"
                     disabled={safePage <= 1}
-                    onClick={() => setPage(Math.max(1, safePage - 1))}
-                    className="wf-btn wf-btn-slate h-7 !rounded-lg px-2.5 text-[11px] disabled:opacity-40"
+                    onClick={() => goToPage(Math.max(1, safePage - 1))}
+                    className="wf-btn wf-btn-slate h-8 !rounded-lg px-2.5 text-[11px] disabled:opacity-40"
                   >
                     ‹ 上一页
                   </button>
@@ -454,7 +476,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                       <select
                         aria-label="选择页码"
                         value={safePage}
-                        onChange={(e) => setPage(Number(e.target.value) || 1)}
+                        onChange={(e) => goToPage(Number(e.target.value) || 1)}
                         className="font-pixel-num rounded-lg border border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] px-2 py-1 text-[11px] font-black text-[var(--wf-ink)] outline-none"
                       >
                         {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
@@ -472,8 +494,8 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
                   <button
                     type="button"
                     disabled={safePage >= totalPages}
-                    onClick={() => setPage(Math.min(totalPages, safePage + 1))}
-                    className="wf-btn wf-btn-slate h-7 !rounded-lg px-2.5 text-[11px] disabled:opacity-40"
+                    onClick={() => goToPage(Math.min(totalPages, safePage + 1))}
+                    className="wf-btn wf-btn-slate h-8 !rounded-lg px-2.5 text-[11px] disabled:opacity-40"
                   >
                     下一页 ›
                   </button>

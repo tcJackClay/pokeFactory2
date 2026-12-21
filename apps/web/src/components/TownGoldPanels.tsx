@@ -23,8 +23,7 @@ import {
   UNIQUE_RARITY_STYLE_MAP,
 } from '@rogue/core';
 import { STARTER_MON_LEVEL, type DynamicUniqueOffer, type PlayerProfile, type StatBlock, type UniqueMonRarity } from '@rogue/shared';
-import { BookOpen, CheckCircle2, Clock, Egg, Gift, Lock, Radio, RefreshCw, Sparkles, Unlock } from 'lucide-react';
-import { PokeballStatusIcon } from './BattleIcons';
+import { BookOpen, Check, CheckCircle2, ChevronRight, Clock, Egg, Gift, Lock, Radio, RefreshCw, Sparkles, Unlock } from 'lucide-react';
 import { ItemSprite } from './ItemSprite';
 import { MonPickerStrip } from './MonPickerStrip';
 import { MoveOptionRow } from './MoveOptionRow';
@@ -32,7 +31,7 @@ import type { CultivationTab } from './PartnerCultivationSheet';
 import { PokemonSprite } from './PokemonSprite';
 import { ShinyIcon } from './ShinyIcon';
 import { UniqueBadge, UniqueIcon } from './UniqueBadge';
-import { NoticeBar, WfEmptyState, WfModal, WfSearchInput, WfSegment, type NoticeTone } from './WfUi';
+import { NoticeBar, WfEmptyState, WfSearchInput, WfSegment, type NoticeTone } from './WfUi';
 import { battleAudio } from '../utils/battleAudio';
 import { apiFetch } from '../utils/basePath';
 import { getStatLabelZh, STAT_IV_ROWS } from '../utils/pokemonStats';
@@ -262,17 +261,30 @@ export function TownMoveDojoPanel({
       />
 
       {/* Current 4 move slots */}
-      <div className="grid grid-cols-2 gap-1">
+      <div className="grid grid-cols-2 gap-1.5">
         {[0, 1, 2, 3].map((idx) => {
           const mvId = currentMoveIds[idx];
+          const isSelected = slotIdx === idx;
           return (
             <button
               key={idx}
               type="button"
+              aria-pressed={isSelected}
               onClick={() => setSlotIdx(idx)}
-              className="rounded-lg bg-[var(--wf-seg-bg)] px-2 py-1 text-left text-[10.5px] font-black text-[var(--wf-ink)] transition active:scale-[0.98]"
+              className={`flex items-center justify-between gap-1 rounded-lg px-2 py-1.5 text-left text-[10.5px] font-black text-[var(--wf-ink)] transition active:scale-[0.98] ${
+                isSelected
+                  ? 'bg-[color:var(--skin-accent)]/14 ring-2 ring-[color:var(--skin-accent)]'
+                  : 'bg-[var(--wf-seg-bg)] hover:bg-[var(--wf-seg-bg)]/80'
+              }`}
             >
-              #{idx + 1} {mvId ? getMoveZh(mvId, mvId) : '空位'}
+              <span className="truncate">
+                #{idx + 1} {mvId ? getMoveZh(mvId, mvId) : '空位'}
+              </span>
+              {isSelected && (
+                <span className="shrink-0 rounded bg-[color:var(--skin-accent)]/20 px-1 py-0.5 text-[9px] font-black text-[color:var(--skin-accent-ink)]">
+                  替换
+                </span>
+              )}
             </button>
           );
         })}
@@ -327,7 +339,7 @@ export function TownMoveDojoPanel({
                       className={`shrink-0 rounded px-1 text-[9px] font-black ${
                         isFree
                           ? 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-ink)]'
-                          : 'bg-[#0284c7]/12 text-[#0284c7]'
+                          : 'bg-[#0284c7]/15 text-[#0369a1] dark:text-sky-300'
                       }`}
                     >
                       {badgeText}
@@ -393,7 +405,6 @@ export function TownPreRunSuppliesPanel({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
   const [tab, setTab] = useState<'shop' | 'bag'>('shop');
-  const [buyQty, setBuyQty] = useState<1 | 5>(1);
   const [section, setSection] = useState<'general' | 'balls' | 'tms' | 'enhancers' | 'held' | 'rare_mastery'>('general');
 
   // Exclude Coin Cases ('bank') here since Market Bank already provides dedicated Coin Case purchasing
@@ -483,7 +494,7 @@ export function TownPreRunSuppliesPanel({
           <button
             type="button"
             onClick={() => onOpenCultivate('item')}
-            className="shrink-0 font-black text-[#e0760c]"
+            className="shrink-0 font-black text-[#c2410c] dark:text-[#fbbf24]"
           >
             搭档装配 →
           </button>
@@ -508,45 +519,21 @@ export function TownPreRunSuppliesPanel({
 
       {tab === 'shop' ? (
         <>
-          <div className="flex items-center justify-between gap-1.5">
-            <div className="no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto pb-0.5">
-              {sectionTabs.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setSection(t.id)}
-                  className={`shrink-0 rounded-lg px-2 py-1 text-[10.5px] font-black transition ${
-                    activeSection === t.id
-                      ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
-                      : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-            {activeSection !== 'tms' && (
-              <div className="flex shrink-0 items-center rounded-lg bg-[var(--wf-seg-bg)] p-0.5 text-[10px] font-black">
-                <button
-                  type="button"
-                  onClick={() => setBuyQty(1)}
-                  className={`rounded-md px-1.5 py-0.5 ${
-                    buyQty === 1 ? 'wf-keep-white bg-[#ff9421] text-white' : 'text-[var(--wf-ink-muted)]'
-                  }`}
-                >
-                  ×1
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBuyQty(5)}
-                  className={`rounded-md px-1.5 py-0.5 ${
-                    buyQty === 5 ? 'wf-keep-white bg-[#ff9421] text-white' : 'text-[var(--wf-ink-muted)]'
-                  }`}
-                >
-                  ×5
-                </button>
-              </div>
-            )}
+          <div className="no-scrollbar flex min-w-0 gap-1 overflow-x-auto pb-0.5">
+            {sectionTabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setSection(t.id)}
+                className={`shrink-0 rounded-lg px-2 py-1 text-[10.5px] font-black transition ${
+                  activeSection === t.id
+                    ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
+                    : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
 
           {activeSection === 'balls' && (
@@ -560,9 +547,7 @@ export function TownPreRunSuppliesPanel({
               const cap = item.category === 'tm' ? 1 : 99;
               const ownedTm = item.category === 'tm' && item.ownedQty > 0;
               const atCap = item.ownedQty >= cap;
-              const effectiveQty =
-                item.category === 'tm' ? 1 : Math.min(buyQty, Math.max(1, cap - item.ownedQty));
-              const totalPrice = item.price * effectiveQty;
+              const totalPrice = item.price;
               const canBuy = !ownedTm && !atCap && profile.money >= totalPrice;
               const inRunOnly =
                 item.category === 'evo_item' ||
@@ -580,12 +565,12 @@ export function TownPreRunSuppliesPanel({
                       <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
                         <span className="truncate">{item.nameZh}</span>
                         {inRunOnly && (
-                          <span className="shrink-0 rounded bg-[#0284c7]/12 px-1 text-[9px] font-black text-[#0284c7]">
+                          <span className="shrink-0 rounded bg-[#0284c7]/15 px-1 text-[9px] font-black text-[#0369a1] dark:text-sky-300">
                             局内用
                           </span>
                         )}
                         {isHubConsumable && (
-                          <span className="shrink-0 rounded bg-[#ff9421]/15 px-1 text-[9px] font-black text-[#e0760c]">
+                          <span className="shrink-0 rounded bg-[#ff9421]/15 px-1 text-[9px] font-black text-[#c2410c] dark:text-[#fbbf24]">
                             局外消耗
                           </span>
                         )}
@@ -613,12 +598,12 @@ export function TownPreRunSuppliesPanel({
                     <button
                       type="button"
                       disabled={!canBuy || busy}
-                      onClick={() => handleBuy(item.id, effectiveQty, item.itemKey)}
+                      onClick={() => handleBuy(item.id, 1, item.itemKey)}
                       className={`wf-btn h-7 shrink-0 !rounded-lg px-2 text-[10.5px] ${
                         canBuy ? 'wf-btn-gold' : 'wf-btn-slate'
                       }`}
                     >
-                      {effectiveQty > 1 ? `×${effectiveQty} ` : ''}₽{totalPrice.toLocaleString()}
+                      ₽{totalPrice.toLocaleString()}
                     </button>
                   )}
                 </div>
@@ -785,6 +770,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated, onOpenCultivate }:
   const [selectedUid, setSelectedUid] = useState(defaultUid);
   const [eggQuery, setEggQuery] = useState('');
   const [showAllBreedable, setShowAllBreedable] = useState(false);
+  const [confirmEggId, setConfirmEggId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: NoticeTone } | null>(null);
 
@@ -982,7 +968,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated, onOpenCultivate }:
             : '已收录入电脑';
       setNotice({
         text: hm
-          ? `孵化出 ${hm.shiny ? '★' : ''}${getSpeciesZh(hm.speciesId, hm.name)} · 保底 3V，${intakeSuffix}`
+          ? `孵化出 ${hm.shiny ? '闪光·' : ''}${getSpeciesZh(hm.speciesId, hm.name)} · 保底 3V，${intakeSuffix}`
           : `孵化成功，${intakeSuffix}`,
         tone: 'success',
       });
@@ -1018,8 +1004,21 @@ export function TownDaycarePanel({ profile, onProfileUpdated, onOpenCultivate }:
                 <div className="divide-y divide-[var(--wf-border-card)]">
                   {slottedMons.map((m) => {
                     const lvl = Math.max(STARTER_MON_LEVEL, Math.min(100, Math.floor(m.hubLevel ?? STARTER_MON_LEVEL)));
+                    const startLvl = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
+                    const moveIds =
+                      m.customMoveIds && m.customMoveIds.length > 0
+                        ? m.customMoveIds
+                        : createRogueMon({ speciesId: m.speciesId, level: startLvl }).moves.map((mv) => mv.id);
+                    const tempMon = createRogueMon({
+                      speciesId: m.speciesId,
+                      level: lvl,
+                      nature: m.nature,
+                      customMoves: moveIds,
+                    });
+                    tempMon.ivs = { ...m.ivs };
+                    tempMon.item = m.item ?? '';
                     const canEvo = getHubEvolutionOptions(m.speciesId, lvl, {
-                      item: m.item,
+                      mon: tempMon,
                       evoItemBag: profile.hubBag?.evoItems,
                       patchMode: Boolean(profile.patchMode),
                     }).some((o) => o.eligible);
@@ -1039,7 +1038,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated, onOpenCultivate }:
                             <button
                               type="button"
                               onClick={() => onOpenCultivate('iv', m.uid)}
-                              className="wf-btn wf-btn-emerald h-6 !rounded-md px-2 text-[10px]"
+                              className="wf-btn wf-btn-emerald h-8 !rounded-md px-2.5 text-[10.5px]"
                             >
                               可进化
                             </button>
@@ -1053,7 +1052,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated, onOpenCultivate }:
                                 `已将 ${getSpeciesZh(m.speciesId, m.name)} 移出寄放槽`
                               )
                             }
-                            className="wf-btn wf-btn-slate h-6 !rounded-md px-2 text-[10px]"
+                            className="wf-btn wf-btn-slate h-8 !rounded-md px-2.5 text-[10.5px]"
                           >
                             移出
                           </button>
@@ -1100,7 +1099,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated, onOpenCultivate }:
                             `已将 ${getSpeciesZh(activeMon.speciesId, activeMon.name)} 移出寄放槽`
                           )
                         }
-                        className="wf-btn wf-btn-slate h-6 !rounded-md px-2 text-[10px]"
+                        className="wf-btn wf-btn-slate h-7 !rounded-md px-2.5 text-[10.5px]"
                       >
                         移出寄放
                       </button>
@@ -1114,7 +1113,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated, onOpenCultivate }:
                             `已寄放 ${getSpeciesZh(activeMon.speciesId, activeMon.name)}`
                           )
                         }
-                        className={`wf-btn h-6 !rounded-md px-2 text-[10px] ${
+                        className={`wf-btn h-7 !rounded-md px-2.5 text-[10.5px] ${
                           slottedUids.length < slotCap ? 'wf-btn-cyan' : 'wf-btn-slate'
                         }`}
                       >
@@ -1216,7 +1215,9 @@ export function TownDaycarePanel({ profile, onProfileUpdated, onOpenCultivate }:
                 {breedableChoices.length === 0 ? (
                   <WfEmptyState size="sm">暂无匹配的已收录非传说物种</WfEmptyState>
                 ) : (
-                  breedableChoices.map((sp) => (
+                  breedableChoices.map((sp) => {
+                    const isConfirming = confirmEggId === sp.id;
+                    return (
                     <div key={sp.id} className="flex items-center justify-between gap-2 py-1">
                       <div className="flex min-w-0 items-center gap-1.5">
                         <PokemonSprite speciesId={sp.id} dexNum={sp.dexNum} variant="gen5" className="h-6 w-6 shrink-0" />
@@ -1224,7 +1225,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated, onOpenCultivate }:
                           {sp.nameZh}
                         </span>
                         {sp.isRare && (
-                          <span className="rounded bg-[#ff9421]/15 px-1 text-[9px] font-black text-[#e0760c]">
+                          <span className="rounded bg-[#ff9421]/15 px-1 text-[9px] font-black text-[#c2410c] dark:text-[#fbbf24]">
                             稀有
                           </span>
                         )}
@@ -1232,15 +1233,27 @@ export function TownDaycarePanel({ profile, onProfileUpdated, onOpenCultivate }:
                       <button
                         type="button"
                         disabled={busy || profile.money < sp.price}
-                        onClick={() => handleOrderEgg(sp.id)}
-                        className={`wf-btn h-6 shrink-0 !rounded-md px-2 text-[10px] ${
-                          profile.money >= sp.price ? 'wf-btn-gold' : 'wf-btn-slate'
+                        onClick={() => {
+                          if (!isConfirming) {
+                            setConfirmEggId(sp.id);
+                            return;
+                          }
+                          setConfirmEggId(null);
+                          void handleOrderEgg(sp.id);
+                        }}
+                        className={`wf-btn h-8 shrink-0 !rounded-md px-2.5 text-[10.5px] ${
+                          isConfirming
+                            ? 'wf-btn-danger'
+                            : profile.money >= sp.price
+                              ? 'wf-btn-gold'
+                              : 'wf-btn-slate'
                         }`}
                       >
-                        ₽{sp.price.toLocaleString()}
+                        {isConfirming ? `确认 ₽${sp.price.toLocaleString()}` : `₽${sp.price.toLocaleString()}`}
                       </button>
                     </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
               {totalBreedableMatches > 12 && (
@@ -1253,7 +1266,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated, onOpenCultivate }:
                   <button
                     type="button"
                     onClick={() => setShowAllBreedable((v) => !v)}
-                    className="font-black text-[#0284c7]"
+                    className="font-black text-[#0369a1] dark:text-sky-300"
                   >
                     {showAllBreedable ? '收起' : '展开全部'}
                   </button>
@@ -1270,17 +1283,15 @@ export function TownDaycarePanel({ profile, onProfileUpdated, onOpenCultivate }:
 interface TownUniqueLabPanelProps {
   profile: PlayerProfile;
   onProfileUpdated: (profile: PlayerProfile) => void;
+  onOpenExoticDex?: () => void;
 }
 
-export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabPanelProps) {
+export function TownUniqueLabPanel({ profile, onProfileUpdated, onOpenExoticDex }: TownUniqueLabPanelProps) {
   const [offers, setOffers] = useState<DynamicUniqueOffer[]>(profile.uniqueLabOffers ?? []);
   const [collectedExoticIds, setCollectedExoticIds] = useState<string[]>(profile.collectedExoticIds ?? []);
   const [collectedShinyExoticIds, setCollectedShinyExoticIds] = useState<string[]>(
     profile.collectedShinyExoticIds ?? []
   );
-  const [showExoticDex, setShowExoticDex] = useState(false);
-  const [dexShowShinySprite, setDexShowShinySprite] = useState(false);
-  const [dexFilter, setDexFilter] = useState<'all' | 'missing_normal' | 'missing_shiny'>('all');
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -1296,6 +1307,10 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
 
   const collectedNormalSet = useMemo(() => new Set(collectedExoticIds), [collectedExoticIds]);
   const collectedShinySet = useMemo(() => new Set(collectedShinyExoticIds), [collectedShinyExoticIds]);
+  const collectedExoticCount = useMemo(
+    () => new Set([...collectedExoticIds, ...collectedShinyExoticIds]).size,
+    [collectedExoticIds, collectedShinyExoticIds]
+  );
   const totalExotics = UNIQUE_LAB_SIGNALS_CATALOG.length;
 
   useEffect(() => {
@@ -1413,28 +1428,30 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
 
   return (
     <div className="flex flex-col gap-2">
-      {/* Compact Header Strip: Tracking Counter + Exotic Pokédex Toggle + Paid Refresh */}
+      {/* Compact Header Strip: Tracking Counter + Jump to Main Pokédex (Exotic Tab) + Paid Refresh */}
       <div className="flex items-center justify-between gap-1.5 text-[10.5px]">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <span className="font-pixel-num inline-flex items-center gap-1 rounded-full bg-[#0284c7]/15 px-2 py-0.5 text-[10px] font-black text-[#0284c7]">
+          <span className="font-pixel-num inline-flex items-center gap-1 rounded-full bg-[#0284c7]/15 px-2 py-0.5 text-[10px] font-black text-[#0369a1] dark:text-sky-300">
             <Radio className="h-3 w-3 shrink-0" />
             追踪 {lockedCount}/{maxLocked}
           </span>
-          <button
-            type="button"
-            onClick={() => setShowExoticDex((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9.5px] font-black transition ${
-              showExoticDex
-                ? 'border-rose-500/60 bg-rose-500/18 text-rose-700 dark:text-rose-300'
-                : 'border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
-            }`}
-          >
-            <BookOpen className="h-2.5 w-2.5" />
-            <span>图鉴 {collectedNormalSet.size}/{totalExotics}</span>
-            <span>·</span>
-            <ShinyIcon className="h-2.5 w-2.5" />
-            <span>{collectedShinySet.size}/{totalExotics}</span>
-          </button>
+          {onOpenExoticDex ? (
+            <button
+              type="button"
+              onClick={onOpenExoticDex}
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--wf-border-card)] bg-[var(--wf-seg-bg)] px-2 text-[10px] font-black text-[var(--wf-ink-muted)] transition hover:text-[var(--wf-ink)]"
+              title="前往主图鉴查看异域收集进度"
+            >
+              <BookOpen className="h-3 w-3 shrink-0 text-rose-500 dark:text-rose-300" />
+              <span className="font-pixel-num">异域图鉴 {collectedExoticCount}/{totalExotics}</span>
+              <ChevronRight className="h-3 w-3 shrink-0 opacity-70" />
+            </button>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-md bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[10px] font-black text-[var(--wf-ink-muted)]">
+              <BookOpen className="h-2.5 w-2.5" />
+              <span className="font-pixel-num">异域图鉴 {collectedExoticCount}/{totalExotics}</span>
+            </span>
+          )}
         </div>
         <button
           type="button"
@@ -1481,134 +1498,6 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
         </div>
       )}
 
-      {/* 24-Species Exotic Dual-Color Pokédex Sheet Modal (Zero Nested Scroll + Missing-Color Filters) */}
-      {showExoticDex && (() => {
-        const filteredExotics = UNIQUE_LAB_SIGNALS_CATALOG.filter((sig) => {
-          if (dexFilter === 'missing_normal') return !collectedNormalSet.has(sig.id);
-          if (dexFilter === 'missing_shiny') return !collectedShinySet.has(sig.id);
-          return true;
-        });
-        return (
-          <WfModal
-            variant="sheet"
-            title={
-              <>
-                <UniqueIcon rarity="EXOTIC" className="h-4 w-4 text-rose-500" />
-                <span>异域双色图鉴</span>
-              </>
-            }
-            subtitle={`普色 ${collectedNormalSet.size}/${totalExotics} · 闪光 ${collectedShinySet.size}/${totalExotics}`}
-            onClose={() => setShowExoticDex(false)}
-          >
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1">
-                  {(
-                    [
-                      { id: 'all', label: `全部 ${totalExotics}` },
-                      { id: 'missing_normal', label: `缺普色 ${totalExotics - collectedNormalSet.size}` },
-                      { id: 'missing_shiny', label: `缺闪光 ${totalExotics - collectedShinySet.size}` },
-                    ] as const
-                  ).map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => setDexFilter(f.id)}
-                      className={`rounded-lg px-2 py-1 text-[10px] font-black transition ${
-                        dexFilter === f.id
-                          ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
-                          : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
-                      }`}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setDexShowShinySprite((v) => !v)}
-                  className="inline-flex items-center gap-0.5 rounded-lg bg-rose-500/18 px-2 py-1 text-[10px] font-black text-rose-700 dark:text-rose-200"
-                >
-                  <ShinyIcon className="h-3 w-3" />
-                  {dexShowShinySprite ? '预览闪光' : '预览普色'}
-                </button>
-              </div>
-
-              {filteredExotics.length === 0 ? (
-                <WfEmptyState size="sm">当前筛选下已全部集齐！</WfEmptyState>
-              ) : (
-                <div className="grid grid-cols-1 gap-1.5">
-                  {filteredExotics.map((sig) => {
-                    const hasNorm = collectedNormalSet.has(sig.id);
-                    const hasShiny = collectedShinySet.has(sig.id);
-                    const allMoves = [sig.signatureMoveId, ...(sig.extraMoveIds ?? [])].slice(0, 4);
-                    return (
-                      <div
-                        key={sig.id}
-                        className={`flex flex-col gap-1 rounded-lg border p-2 text-[10px] ${
-                          hasNorm && hasShiny
-                            ? 'border-amber-400/75 bg-amber-500/10'
-                            : hasNorm || hasShiny
-                              ? 'border-teal-400/50 bg-[var(--wf-bg-card)]'
-                              : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)] opacity-85'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <PokemonSprite
-                            speciesId={sig.speciesId}
-                            shiny={dexShowShinySprite || (!hasNorm && hasShiny)}
-                            variant="gen5"
-                            className="h-9 w-9 shrink-0"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="truncate font-black text-[var(--wf-ink)]">{sig.nameZh}</span>
-                              <div className="flex shrink-0 items-center gap-1">
-                                <span
-                                  className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[9px] font-black ${
-                                    hasNorm
-                                      ? 'bg-teal-500/20 text-teal-700 dark:text-teal-300'
-                                      : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
-                                  }`}
-                                  title={hasNorm ? '普色已收录' : '普色未收录'}
-                                >
-                                  <PokeballStatusIcon alive={hasNorm} className="h-2.5 w-2.5" />
-                                  <span>{hasNorm ? '✓' : '·'}</span>
-                                </span>
-                                <span
-                                  className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[9px] font-black ${
-                                    hasShiny
-                                      ? 'bg-amber-500/25 text-amber-800 dark:text-amber-300'
-                                      : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
-                                  }`}
-                                >
-                                  <ShinyIcon className="h-2.5 w-2.5" />
-                                  <span>{hasShiny ? '✓' : '·'}</span>
-                                </span>
-                              </div>
-                            </div>
-                            <div className="truncate text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
-                              特性「{sig.abilityZh}」· {sig.taglineZh}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="flex flex-wrap gap-1 text-[9px] font-bold text-[#6d28d9] dark:text-[#c4b5fd]">
-                          {allMoves.map((mvId) => (
-                            <span key={mvId} className="rounded bg-[#8b5cf6]/12 px-1.5 py-0.5">
-                              {getMoveZh(mvId, mvId)}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </WfModal>
-        );
-      })()}
-
       {loadError && (
         <NoticeBar tone="error" variant="inline">
           <div className="flex items-center justify-between gap-2">
@@ -1636,9 +1525,8 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
       ) : loadError && offers.length === 0 ? null : offers.length === 0 ? (
         <WfEmptyState size="sm">暂无活跃独特信号</WfEmptyState>
       ) : (
-        <div className="flex flex-col gap-1.5">
+        <div className="divide-y divide-[var(--wf-border-card)]">
           {offers.map((offer) => {
-            const styleMeta = UNIQUE_RARITY_STYLE_MAP[offer.rarity];
             const displayName = offer.titleZh || getSpeciesZh(offer.speciesId, offer.name);
             const alreadyPaid = Boolean(offer.paid);
             const canAfford = alreadyPaid || profile.money >= offer.lockCost;
@@ -1656,12 +1544,12 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
             return (
               <div
                 key={offer.id}
-                className={`wf-card flex flex-col gap-1.5 p-2 ${
+                className={`flex flex-col gap-1.5 py-2 first:pt-0.5 last:pb-0.5 ${
                   offer.locked
-                    ? '!border-[color:var(--skin-accent)] ring-1 ring-[color:var(--skin-accent)]/35'
+                    ? 'border-l-2 border-l-[color:var(--skin-accent)] pl-2'
                     : offer.isShiny
-                      ? '!border-amber-400 ring-1 ring-amber-400/45'
-                      : styleMeta.borderClass
+                      ? 'border-l-2 border-l-amber-400 pl-2'
+                      : ''
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -1682,13 +1570,13 @@ export function TownUniqueLabPanel({ profile, onProfileUpdated }: TownUniqueLabP
                         <UniqueBadge rarity={offer.rarity} iconOnly />
                         {tplId && (
                           <span
-                            className={`rounded px-1 py-0.5 text-[8.5px] font-black ${
+                            className={`inline-flex items-center rounded px-1 py-0.5 text-[9px] font-black ${
                               isColorCollected
                                 ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300'
                                 : 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
                             }`}
                           >
-                            {isColorCollected ? '✓' : 'NEW'}
+                            {isColorCollected ? <Check className="h-2.5 w-2.5" strokeWidth={3} /> : 'NEW'}
                           </span>
                         )}
                       </div>
