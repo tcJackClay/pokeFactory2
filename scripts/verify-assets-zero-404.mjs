@@ -75,13 +75,17 @@ const types = [
 ];
 for (const t of types) assertPublicFile(`type-icons/${t}.svg`, `type:${t}`);
 
-const bgs = ['meadow', 'cavern', 'coastal', 'gym', 'hideout', 'sanctum'];
-for (const bg of bgs) assertPublicFile(`battle-bg/${bg}.png`, `bg:${bg}`);
+const battlebacks = ['field', 'cave1', 'water', 'indoor3', 'distortion', 'champion1'];
+for (const bb of battlebacks) {
+  assertPublicFile(`sky-ui/battlebacks/${bb}_bg.png`, `battleback:${bb}_bg`);
+  assertPublicFile(`sky-ui/battlebacks/${bb}_base0.png`, `battleback:${bb}_base0`);
+  assertPublicFile(`sky-ui/battlebacks/${bb}_base1.png`, `battleback:${bb}_base1`);
+}
 
 const hazards = ['spikes', 'stealth_rock', 'sticky_web', 'toxic_spikes'];
 for (const h of hazards) assertPublicFile(`sky-ui/hazards/${h}.png`, `hazard:${h}`);
 
-console.log('PASS 6.3: All 8 town buildings, 18 type icons, 6 battle BGs, and 4 hazard sprites verified locally');
+console.log('PASS 6.3: All 8 town buildings, 18 type icons, 18 battleback sprites, and 4 hazard sprites verified locally');
 
 // 4. Check actual bytes so a preview server's HTML fallback cannot masquerade as an image.
 async function verifyHttp() {
