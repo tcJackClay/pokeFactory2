@@ -141,6 +141,8 @@ import {
   SMALL_COIN_CASE_PRICE,
   TERA_SHARDS_CATALOG,
   TITLES_CATALOG,
+  PERMANENT_TM_MOVE_IDS,
+  buildTutorExcludeSet,
   TM_CATALOG,
   TOWN_ABILITY_CAPSULE_PRICE,
   TOWN_ABILITY_PATCH_PRICE,
@@ -9996,5 +9998,68 @@ describe('Gym Leader Identity Masking & Sign Intel Reveal', () => {
       revealedName,
       'Scouted BOSS should reveal the paid SIGN leader name'
     );
+  });
+});
+
+describe('GBA Move Tutor Parity & Balance Patch Table', () => {
+  test('Swampert gains Wave Crash via balance patch and accesses full GBA non-TM/TR tutor pool (Waterfall, Liquidation, Wave Crash)', async (t) => {
+    // 1. Balance patch learnset compatibility (propagates to Mega form via baseSpecies)
+    assert.equal(canSpeciesLearnMove('swampert', 'waterfall'), true);
+    assert.equal(canSpeciesLearnMove('swampert', 'wavecrash'), true);
+    assert.equal(canSpeciesLearnMove('swampertmega', 'wavecrash'), true);
+    assert.ok(
+      TR_CANDIDATE_CATALOG.some((t) => t.moveId === 'wavecrash' && t.tier === 3),
+      'TR_CANDIDATE_CATALOG must include Wave Crash (Tier 3)'
+    );
+
+    // 2. Hub Tutor exclusion (only 50 fixed TM_CATALOG excluded; no 28-move truncation)
+    const swampert = createRogueMon({ speciesId: 'swampert', level: 50 });
+    swampert.moves = [];
+    const hubTutorIds = new Set(getSpeciesTutorMoves(swampert, PERMANENT_TM_MOVE_IDS).map((m) => m.id));
+    assert.ok(hubTutorIds.has('waterfall'), 'Hub Tutor must offer Waterfall');
+    assert.ok(hubTutorIds.has('liquidation'), 'Hub Tutor must offer Liquidation');
+    assert.ok(hubTutorIds.has('wavecrash'), 'Hub Tutor must offer Wave Crash from balance patch');
+    assert.ok(hubTutorIds.has('rockslide'), 'Hub Tutor must offer Rock Slide');
+    assert.ok(!hubTutorIds.has('earthquake'), 'Fixed permanent TM Earthquake stays in TM system, not Tutor');
+    assert.ok(!hubTutorIds.has('surf'), 'Fixed permanent TM Surf stays in TM system, not Tutor');
+    assert.ok(hubTutorIds.size > 28, `Full GBA tutor pool must not be truncated to 28 (got ${hubTutorIds.size})`);
+
+    // 3. In-Run Tutor exclusion (50 permanent TMs + current run's 50 TRs excluded; non-rolled TR moves fall back to Tutor)
+    const runExcludeA = buildTutorExcludeSet(['waterfall', 'rockslide']);
+    const runTutorA = new Set(getSpeciesTutorMoves(swampert, runExcludeA).map((m) => m.id));
+    assert.ok(!runTutorA.has('waterfall'), 'Move rolled into current run TR pool is sold as TR, excluded from Tutor');
+    assert.ok(runTutorA.has('wavecrash'), 'Move NOT in current run TR pool is directly teachable at Reststop Tutor');
+    assert.ok(runTutorA.has('liquidation'), 'Non-TR Liquidation is directly teachable at Reststop Tutor');
+
+    // 4. End-to-end Hub Dojo legal moves API exposes Waterfall & Wave Crash for Swampert
+    const store = new ProfileStore(':memory:');
+    const app = await createGameServer(store, 'balance-patch-test-secret-0123456789abcdef', true);
+    t.after(async () => {
+      await app.close();
+      store.close();
+    });
+    const profile = store.createGuest('巨沼测试');
+    const token = store.getOrCreateToken(profile.id);
+    profile.townDistricts = ['town_square', 'market', 'school'];
+    profile.hubUpgrades = ['town_square_dojo'];
+    const monEntry = {
+      uid: 'mon_swampert_test',
+      speciesId: 'swampert',
+      caughtAt: new Date().toISOString(),
+      hubLevel: 50,
+    };
+    profile.safariMons = [monEntry];
+    store.saveProfile(profile);
+
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/profile/${profile.id}/town/dojo-moves/${monEntry.uid}`,
+      headers: { 'x-profile-token': token },
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    const moveIds = new Set<string>((res.json().moves as Array<{ id: string }>).map((m) => m.id));
+    assert.ok(moveIds.has('waterfall'), 'Dojo API must expose Waterfall for Swampert');
+    assert.ok(moveIds.has('wavecrash'), 'Dojo API must expose Wave Crash for Swampert');
+    assert.ok(moveIds.has('liquidation'), 'Dojo API must expose Liquidation for Swampert');
   });
 });

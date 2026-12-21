@@ -7,6 +7,7 @@ import {
 import { isLegendaryOrMythicalSpecies } from '@rogue/battle-adapter/dex';
 import { getMoveDescZh, getMoveZh, getNatureZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import {
+  buildTutorExcludeSet,
   EVO_ITEMS_CATALOG,
   getHubShopDiscount,
   getMaxPartySize,
@@ -128,7 +129,8 @@ export function ReststopStallPanel({
   }, [activeMon?.moves.length, selectedSlotIdx]);
 
   const tutorMoves = useMemo(() => {
-    const raw = activeMon ? getSpeciesTutorMoves(activeMon) : [];
+    const excludeSet = buildTutorExcludeSet(run.runTrPool);
+    const raw = activeMon ? getSpeciesTutorMoves(activeMon, excludeSet) : [];
     const kw = tutorQuery.trim().toLowerCase();
     if (!kw) return raw;
     return raw.filter(
@@ -137,7 +139,7 @@ export function ReststopStallPanel({
         mv.id.includes(kw) ||
         getTypeZh(mv.type).includes(kw)
     );
-  }, [activeMon, tutorQuery]);
+  }, [activeMon, run.runTrPool, tutorQuery]);
 
   // Item Courier state (GBA Rogue_Encounter_DayCare full-catalog order delivered at next Reststop)
   const [courierCat, setCourierCat] = useState<'held_item' | 'evo_item' | 'tm'>('held_item');
@@ -546,7 +548,7 @@ export function ReststopStallPanel({
       <WfSearchInput
         value={tutorQuery}
         onChange={setTutorQuery}
-        placeholder="搜蛋招/教学招式或属性…"
+        placeholder="搜招式或属性…"
       />
 
       <div className="divide-y divide-[var(--wf-border-card)]">

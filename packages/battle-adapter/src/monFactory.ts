@@ -4,6 +4,7 @@ import { getSpeciesLevelUpLearnset } from '@rogue/assets/learnsets';
 import type { PokeballId, RogueMonInstance, RogueMoveSlot, StatBlock } from '@rogue/shared';
 import { getEffectiveSpeciesBst, isMegaSpecies } from './dexLookup.js';
 import { getEligibleEvolutionIds } from './experience.js';
+import { getBalanceLearnsetAdditions } from './balancePatch.js';
 
 const NATURES = [
   'Hardy', 'Lonely', 'Brave', 'Adamant', 'Naughty',
@@ -558,6 +559,17 @@ function getLearnsetForSpeciesRaw(speciesId: string): Map<string, string[]> {
       }
     }
 
+    for (const rawAdd of getBalanceLearnsetAdditions(curId)) {
+      const mvId = rawAdd.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (!mvId) continue;
+      const prev = merged.get(mvId);
+      if (prev) {
+        if (!prev.includes('B')) prev.push('B');
+      } else {
+        merged.set(mvId, ['B']);
+      }
+    }
+
     const sp = Dex.species.get(curId);
     if (sp.exists) {
       if (sp.prevo) {
@@ -631,47 +643,11 @@ function getEffectiveTutorSortPower(slot: RogueMoveSlot): number {
   return slot.basePower;
 }
 
-const HIGH_VALUE_LOW_BP_TUTOR_MOVES = new Set([
-  'acrobatics',
-  'grassknot',
-  'lowkick',
-  'heavyslam',
-  'heatcrash',
-  'gyroball',
-  'electroball',
-  'storedpower',
-  'powertrip',
-  'weatherball',
-  'terrainpulse',
-  'rapidspin',
-  'trailblaze',
-  'flamecharge',
-  'drainingkiss',
-  'icywind',
-  'snarl',
-  'electroweb',
-  'chillingwater',
-  'nuzzle',
-  'clearsmog',
-  'seismictoss',
-  'nightshade',
-  'superfang',
-  'counter',
-  'mirrorcoat',
-  'endeavor',
-  'grassyglide',
-  'pounce',
-  'strugglebug',
-  'chargebeam',
-  'poweruppunch',
-  'avalanche',
-  'payback',
-  'fakeout',
-]);
-
 /**
- * Authentic GBA Special + Egg Move Tutor list (src/party_menu.c:2024-2050, src/rogue_controller.c:8752)
- * Returns authentic Egg ('E') & Tutor ('T') moves for the species (excluding already-known moves & active TMs/TRs).
+ * Authentic GBA Emerald Rogue Move Tutor list (src/party_menu.c:2024-2050, src/rogue_controller.c:8752)
+ * Returns ALL legal non-level-up teachable moves for the species (Egg 'E', Tutor 'T', TM/HM 'M',
+ * and Balance Patch 'B'), excluding already-known moves & any caller-specified TM/TR exclusion set.
+ * No artificial 28-move truncation (matches GBA `capacity = 0`).
  */
 export function getSpeciesTutorMoves(
   mon: RogueMonInstance,
@@ -686,7 +662,9 @@ export function getSpeciesTutorMoves(
     if (currentIds.has(mvId) || excludeMoveIds.has(mvId) || seen.has(mvId)) continue;
     const isEgg = sources.some((s) => s.includes('E'));
     const isTutor = sources.some((s) => s.includes('T'));
-    if (!isEgg && !isTutor) continue;
+    const isTm = sources.some((s) => s.endsWith('M'));
+    const isBalance = sources.includes('B');
+    if (!isEgg && !isTutor && !isTm && !isBalance) continue;
     const slot = makeMoveSlot(mvId);
     if (!slot) continue;
     seen.add(slot.id);
@@ -697,50 +675,13 @@ export function getSpeciesTutorMoves(
     });
   }
 
-  // Gen 9 (SV/DLC) replaced Move Tutor ('T') flags with '9M' TMs, leaving 36 Gen 9 species
-  // (Paradox, Treasures of Ruin, Koraidon/Miraidon, Gholdengo, Ogerpon, Terapagos, etc.) with 0 E/T moves.
-  // When authentic E/T moves are scarce (< 8), supplement with high-value non-level-up 9M/8M coverage moves,
-  // explicitly preserving low-nominal-BP competitive moves (Acrobatics, multi-hit, priority, weight/boost scaling).
-  if (results.length < 8) {
-    const levelUpIds = new Set(getEffectiveLevelUpLearnset(mon.speciesId).map(([, id]) => id));
-    const supplements: TutorMoveEntry[] = [];
-    for (const [mvId, sources] of ls.entries()) {
-      if (currentIds.has(mvId) || excludeMoveIds.has(mvId) || seen.has(mvId) || levelUpIds.has(mvId)) continue;
-      const isModernTm = sources.some((s) => s.endsWith('M') && (s.startsWith('9') || s.startsWith('8')));
-      if (!isModernTm) continue;
-      const slot = makeMoveSlot(mvId);
-      if (!slot) continue;
-      if (slot.category !== 'Status' && slot.basePower < 60) {
-        const dexMv = Dex.moves.get(mvId);
-        const keepLowBp =
-          HIGH_VALUE_LOW_BP_TUTOR_MOVES.has(slot.id) ||
-          Boolean(dexMv.multihit) ||
-          ((dexMv.priority ?? 0) > 0 && slot.basePower >= 30);
-        if (!keepLowBp) continue;
-      }
-      seen.add(slot.id);
-      supplements.push({
-        ...slot,
-        price: calculateTutorMovePrice(mvId),
-        source: 'tutor',
-      });
-    }
-    supplements.sort(
-      (a, b) =>
-        getEffectiveTutorSortPower(b) - getEffectiveTutorSortPower(a) ||
-        b.price - a.price ||
-        a.name.localeCompare(b.name)
-    );
-    results.push(...supplements.slice(0, Math.max(0, 28 - results.length)));
-  }
-
   results.sort(
     (a, b) =>
       getEffectiveTutorSortPower(b) - getEffectiveTutorSortPower(a) ||
       b.price - a.price ||
       a.name.localeCompare(b.name)
   );
-  return results.slice(0, 28);
+  return results;
 }
 
 export function getMonRelearnableMoves(mon: RogueMonInstance): RogueMoveSlot[] {

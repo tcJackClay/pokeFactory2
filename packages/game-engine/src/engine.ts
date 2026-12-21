@@ -189,6 +189,8 @@ import {
   SUPPLY_EXCHANGE_GOLD_RATE,
   TERA_SHARDS_CATALOG,
   TITLES_CATALOG,
+  PERMANENT_TM_MOVE_IDS,
+  buildTutorExcludeSet,
   TM_CATALOG,
   TOWN_ABILITY_CAPSULE_PRICE,
   TOWN_ABILITY_PATCH_PRICE,
@@ -2041,10 +2043,11 @@ function buildLegalDojoMoves(
     }
   }
 
-  // 3. Authentic GBA Egg & Special Tutor Moves (src/party_menu.c:2024-2050, dynamic Rogue_CalculateMovePrice)
+  // 3. Authentic GBA Move Tutor (src/party_menu.c:2024-2050, dynamic Rogue_CalculateMovePrice)
+  // In Hub there are no dynamic TRs; only the fixed permanent TM_CATALOG is excluded (handled in steps 1 & 4).
   const sampleMon = createRogueMon({ speciesId, level: startLevel });
   sampleMon.moves = [];
-  for (const tm of getSpeciesTutorMoves(sampleMon)) {
+  for (const tm of getSpeciesTutorMoves(sampleMon, PERMANENT_TM_MOVE_IDS)) {
     if (seen.has(tm.id)) continue;
     seen.add(tm.id);
     out.push({
@@ -10197,7 +10200,7 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId?: string; monUid: 
     const targetMon = run.party.find((m) => m.uid === monUid);
     if (!targetMon) return reply.code(404).send({ error: 'Party member not found' });
 
-    const tutorMoves = getSpeciesTutorMoves(targetMon);
+    const tutorMoves = getSpeciesTutorMoves(targetMon, buildTutorExcludeSet(run.runTrPool));
     const chosen = tutorMoves.find((m) => m.id === moveId);
     if (!chosen) return reply.code(400).send({ error: '该宝可梦无法从招式教学师处学习此招式' });
     const profile = store.get(req.params.profileId);

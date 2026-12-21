@@ -340,6 +340,7 @@ export const TR_CANDIDATE_CATALOG: TmCatalogEntry[] = [
   { moveId: 'scald', nameZh: '热水', type: 'Water', power: 80, descZh: '单次 TR：水系特攻，30% 灼伤', price: 2100, tier: 2 },
   { moveId: 'liquidation', nameZh: '水流裂破', type: 'Water', power: 85, descZh: '单次 TR：水系物攻，20% 降防', price: 1800, tier: 2 },
   { moveId: 'waterfall', nameZh: '攀瀑', type: 'Water', power: 80, descZh: '单次 TR：水系物攻，20% 畏缩', price: 1700, tier: 2 },
+  { moveId: 'wavecrash', nameZh: '波动冲', type: 'Water', power: 120, descZh: '单次 TR：水系超高威力物攻，附带反伤', price: 2100, tier: 3 },
   { moveId: 'hydropump', nameZh: '水炮', type: 'Water', power: 110, descZh: '单次 TR：水系高威力特攻', price: 2000, tier: 3 },
   { moveId: 'fireblast', nameZh: '大字爆炎', type: 'Fire', power: 110, descZh: '单次 TR：火系高威力特攻', price: 2000, tier: 3 },
   { moveId: 'heatwave', nameZh: '热风', type: 'Fire', power: 95, descZh: '单次 TR：火系敌方全体特攻', price: 2000, tier: 2 },
@@ -421,6 +422,23 @@ export function rollRunTrPool(seed: string): string[] {
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
   return pool.slice(0, 50).map((m) => m.moveId);
+}
+
+export const PERMANENT_TM_MOVE_IDS: ReadonlySet<string> = new Set(TM_CATALOG.map((m) => m.moveId));
+
+/**
+ * Authentic GBA Emerald Rogue exclusion rule (src/party_menu.c:2043 + src/rogue_controller.c:9292):
+ * - In Hub (no active run TR pool): only the fixed permanent TMs are excluded from the Move Tutor.
+ * - In Run: both fixed permanent TMs and the current run's 50 dynamic TRs are excluded from the
+ *   Move Tutor (they are sold in TM/TR shops instead), while every other learnable move is teachable.
+ */
+export function buildTutorExcludeSet(runTrPool?: readonly string[] | null): ReadonlySet<string> {
+  if (!runTrPool || runTrPool.length === 0) return PERMANENT_TM_MOVE_IDS;
+  const set = new Set<string>(PERMANENT_TM_MOVE_IDS);
+  for (const id of runTrPool) {
+    if (typeof id === 'string' && id) set.add(id.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  }
+  return set;
 }
 
 export function getTmOrTrMeta(moveId: string): TmCatalogEntry | undefined {

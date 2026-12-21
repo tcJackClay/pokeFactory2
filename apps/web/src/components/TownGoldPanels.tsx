@@ -77,6 +77,7 @@ export function TownMoveDojoPanel({
   const [legalMoves, setLegalMoves] = useState<LegalDojoMove[]>([]);
   const [serverCurrentMoveIds, setServerCurrentMoveIds] = useState<string[] | null>(null);
   const [loadingMoves, setLoadingMoves] = useState(false);
+  const [moveQuery, setMoveQuery] = useState('');
 
   const activeMon = pcMons.find((m) => m.uid === selectedUid) ?? pcMons[0];
 
@@ -130,8 +131,13 @@ export function TownMoveDojoPanel({
 
   const learnableList = useMemo(() => {
     const curSet = new Set(currentMoveIds);
-    return legalMoves.filter((m) => !curSet.has(m.id));
-  }, [legalMoves, currentMoveIds]);
+    const kw = moveQuery.trim().toLowerCase();
+    return legalMoves.filter((m) => {
+      if (curSet.has(m.id)) return false;
+      if (!kw) return true;
+      return m.nameZh.toLowerCase().includes(kw) || m.id.includes(kw);
+    });
+  }, [legalMoves, currentMoveIds, moveQuery]);
 
   const handleTeach = async (moveId: string) => {
     if (busy || !activeMon) return;
@@ -271,6 +277,12 @@ export function TownMoveDojoPanel({
           );
         })}
       </div>
+
+      <WfSearchInput
+        value={moveQuery}
+        onChange={setMoveQuery}
+        placeholder="搜招式…"
+      />
 
       <div className="max-h-48 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
         {loadingMoves ? (
