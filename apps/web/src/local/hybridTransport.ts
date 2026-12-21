@@ -9,6 +9,7 @@ import {
   createBrowserLocalStoragePersistence,
   type BrowserPersistenceHandle,
 } from './localStoragePersistence';
+import { jsonResponse } from '../utils/jsonResponse';
 
 interface EngineRuntime {
   app: LocalApp;
@@ -185,10 +186,10 @@ export async function dispatchHybridApiRequest(
     const token = getHeader(init, 'X-Profile-Token');
     const profile = runtime.store.get(profileId);
     if (!profile) {
-      return Response.json({ error: '存档不存在' }, { status: 404 });
+      return jsonResponse({ error: '存档不存在' }, { status: 404 });
     }
     if (runtime.store.hasToken(profileId) && !runtime.store.verifyToken(profileId, token)) {
-      return Response.json({ error: '身份凭证无效，请刷新页面或重新导入存档' }, { status: 401 });
+      return jsonResponse({ error: '身份凭证无效，请刷新页面或重新导入存档' }, { status: 401 });
     }
     const activeRun = runtime.store.getActiveRun(profileId);
     try {
@@ -199,7 +200,7 @@ export async function dispatchHybridApiRequest(
         signal: init?.signal,
       });
     } catch {
-      return Response.json({ error: '当前离线，无法生成跨设备引继码，请改用本地导出 JSON 备份' }, { status: 503 });
+      return jsonResponse({ error: '当前离线，无法生成跨设备引继码，请改用本地导出 JSON 备份' }, { status: 503 });
     }
   }
 
@@ -208,7 +209,7 @@ export async function dispatchHybridApiRequest(
     try {
       return await rawFetch(apiPath, init);
     } catch {
-      return Response.json({ error: '无法连接云端引继服务，请检查网络后重试' }, { status: 503 });
+      return jsonResponse({ error: '无法连接云端引继服务，请检查网络后重试' }, { status: 503 });
     }
   }
 
@@ -218,7 +219,7 @@ export async function dispatchHybridApiRequest(
     try {
       cloudRes = await rawFetch(apiPath, init);
     } catch {
-      return Response.json({ error: '无法连接云端引继服务，请检查网络后重试' }, { status: 503 });
+      return jsonResponse({ error: '无法连接云端引继服务，请检查网络后重试' }, { status: 503 });
     }
     if (!cloudRes.ok) {
       return cloudRes;
@@ -230,7 +231,7 @@ export async function dispatchHybridApiRequest(
       authToken?: string;
     };
     if (!payload?.profile || typeof payload.profile.id !== 'string') {
-      return Response.json({ error: '引继数据格式无效' }, { status: 502 });
+      return jsonResponse({ error: '引继数据格式无效' }, { status: 502 });
     }
     runtime.syncFromStorageIfNewer();
     const sanitized = runtime.sanitizeImportedProfile(payload.profile, {
@@ -240,7 +241,7 @@ export async function dispatchHybridApiRequest(
     const activeRun =
       payload.activeRun && typeof payload.activeRun === 'object' ? payload.activeRun : null;
     const imported = runtime.store.importCloudSave(sanitized, activeRun, payload.authToken);
-    return Response.json(
+    return jsonResponse(
       {
         ok: true,
         profile: imported.profile,
