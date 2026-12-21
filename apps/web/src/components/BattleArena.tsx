@@ -3,12 +3,14 @@ import {
   BrowserWorkerDecider,
   createShedinjaClone,
   evolveRogueMon,
+  getBaseEggSpeciesId,
   getMonPendingEvoIds,
   getMoveLearnPreview,
   refreshPendingEvolutions,
   RogueBattleSession,
   syncKeldeoResoluteForm,
 } from '@rogue/battle-adapter/battle';
+import { getMaxPartySize } from '@rogue/core';
 import {
   BOOST_STAT_ZH,
   getCategoryZh,
@@ -297,7 +299,7 @@ export function BattleArena({
   const [actionTab, setActionTab] = useState<ActionTab>('moves');
   const [infoTab, setInfoTab] = useState<InfoPanelTab>('log');
   const [infoExpanded, setInfoExpanded] = useState(
-    () => typeof window !== 'undefined' && window.innerHeight >= 800
+    () => !config.doubles && typeof window !== 'undefined' && window.innerHeight >= 800
   );
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -312,6 +314,7 @@ export function BattleArena({
   const [bagSubTab, setBagSubTab] = useState<'balls' | 'heals'>(() =>
     config.kind === 'WILD' ? 'balls' : 'heals'
   );
+  const [pendingHealItem, setPendingHealItem] = useState<{ itemId: BagHealItemId; label: string } | null>(null);
   const [inspectMove, setInspectMove] = useState<BattleMoveChoice | null>(null);
   const [busyAnimating, setBusyAnimating] = useState(false);
   const [activeActor, setActiveActor] = useState<{
@@ -493,8 +496,7 @@ export function BattleArena({
     };
   }, [showVsBanner, isLegendaryIntro]);
 
-  const maxPartySize =
-    config.maxPartySize ?? (config.activeCurses?.includes('curse_party_limit') ? 4 : 6);
+  const maxPartySize = config.maxPartySize ?? getMaxPartySize(config.activeCurses);
 
   const sessionRef = useRef<RogueBattleSession | null>(null);
   if (!sessionRef.current) {
@@ -1131,10 +1133,11 @@ export function BattleArena({
       } else if (isPpItem) {
         if (targetMon.fainted || targetMon.hp <= 0) return;
         const isControlledActive = controlledActive && targetMon.uid === controlledActive.uid;
-        const hasMissingPp =
-          controlledActive?.hasMissingPp ??
-          snapshot.availableMoves.some((m) => m.id !== 'struggle' && m.pp < m.maxPp);
-        if (isControlledActive && !hasMissingPp) return;
+        const hasMissingPp = isControlledActive
+          ? (controlledActive?.hasMissingPp ??
+              snapshot.availableMoves.some((m) => m.id !== 'struggle' && m.pp < m.maxPp))
+          : Boolean(targetMon.hasMissingPp);
+        if (!hasMissingPp) return;
       } else if (action.itemId === 'full-restore') {
         if (targetMon.fainted || targetMon.hp <= 0) return;
         if (targetMon.hp >= targetMon.maxHp && !targetMon.status) return;
@@ -1169,10 +1172,13 @@ export function BattleArena({
         }));
       }
     } else if (action.type === 'heal') {
-      setBag((prev) => ({
-        ...prev,
-        heals: { ...prev.heals, [action.itemId]: Math.max(0, (prev.heals[action.itemId] ?? 0) - 1) },
-      }));
+      if (!nextSnap.lastHealRejected) {
+        setBag((prev) => ({
+          ...prev,
+          heals: { ...prev.heals, [action.itemId]: Math.max(0, (prev.heals[action.itemId] ?? 0) - 1) },
+        }));
+      }
+      setPendingHealItem(null);
     }
 
     if (nextSnap.forceSwitch) setActionTab('party');
@@ -1269,7 +1275,11 @@ export function BattleArena({
         choice: !snapshot.caughtMon ? { kind: 'none' }
           : mode === 'safari_only' ? { kind: 'safari' }
           : config.activeCurses?.includes('curse_species_clause') &&
-            syncedParty.some(m => m.currentHp > 0 && m.speciesId === snapshot.caughtMon!.speciesId)
+            syncedParty.some(
+              (m) =>
+                m.speciesId === snapshot.caughtMon!.speciesId ||
+                getBaseEggSpeciesId(m.speciesId) === getBaseEggSpeciesId(snapshot.caughtMon!.speciesId)
+            )
             ? { kind: 'restricted' }
           : effectiveOccupiedSlots >= maxPartySize && replaceUid
             ? { kind: 'replace', uid: replaceUid } : { kind: 'join' },
@@ -1277,7 +1287,11 @@ export function BattleArena({
     if (snapshot.caughtMon && mode !== 'safari_only' && !contestBattle) {
       const speciesClauseBlocked =
         Boolean(config.activeCurses?.includes('curse_species_clause')) &&
-        syncedParty.some((m) => m.currentHp > 0 && m.speciesId === snapshot.caughtMon!.speciesId);
+        syncedParty.some(
+          (m) =>
+            m.speciesId === snapshot.caughtMon!.speciesId ||
+            getBaseEggSpeciesId(m.speciesId) === getBaseEggSpeciesId(snapshot.caughtMon!.speciesId)
+        );
       if (!speciesClauseBlocked) {
         if (effectiveOccupiedSlots < maxPartySize) {
           // Do NOT overwrite fainted mons client-side: append caughtMon so server releases fainted mons, returns held items, then keeps caughtMon!
@@ -1468,7 +1482,9 @@ export function BattleArena({
         {moveBanner && (
           <div
             key={`move-banner-${moveBanner.key}`}
-            className="animate-move-callout pointer-events-none absolute left-1/2 top-1.5 z-30 -translate-x-1/2"
+            className={`animate-move-callout pointer-events-none absolute left-1/2 z-30 -translate-x-1/2 ${
+              snapshot.doubles ? 'top-8' : 'top-1.5'
+            }`}
           >
             <div className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/25 bg-slate-950/88 px-2.5 py-0.5 text-[10.5px] font-black text-white shadow-lg backdrop-blur-[2px]">
               <span
@@ -1540,7 +1556,7 @@ export function BattleArena({
               className={`pointer-events-none absolute z-20 flex gap-1 text-[8.5px] ${
                 snapshot.doubles
                   ? 'no-scrollbar left-2 top-1.5 max-w-[46%] flex-row flex-nowrap items-center overflow-x-auto'
-                  : 'bottom-[68px] right-2 flex-row flex-wrap items-center justify-end'
+                  : 'bottom-[82px] right-2 flex-row flex-wrap items-center justify-end'
               }`}
             >
               {snapshot.weather && (
@@ -2511,13 +2527,13 @@ export function BattleArena({
                     key={log.id}
                     className={`border-l-2 py-[1px] pl-2 ${
                       log.kind === 'damage'
-                        ? 'border-rose-500/70 text-rose-500'
+                        ? 'border-rose-500/70 text-rose-600 dark:text-rose-400'
                         : log.kind === 'status'
-                          ? 'border-amber-500/75 text-[#d97706]'
+                          ? 'border-amber-500/75 text-[#b45309] dark:text-amber-300'
                           : log.kind === 'capture' || log.kind === 'exp'
-                            ? 'border-emerald-500/70 text-[#0f9d8e]'
+                            ? 'border-emerald-500/70 text-[#0f766e] dark:text-emerald-300'
                             : log.kind === 'system'
-                              ? 'border-sky-500/70 font-semibold text-[#0284c7]'
+                              ? 'border-sky-500/70 font-semibold text-[#0369a1] dark:text-sky-300'
                               : 'border-[var(--wf-border-card)] text-[var(--wf-ink)]'
                     }`}
                   >
@@ -2538,7 +2554,7 @@ export function BattleArena({
               >
                 <div className="flex items-center justify-between gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5">
                   <span className="font-bold text-[var(--wf-ink-muted)]">天气</span>
-                  <span className={snapshot.weather ? 'inline-flex items-center gap-1 font-black text-[#d97706]' : 'inline-flex items-center text-[var(--wf-ink-muted)]'}>
+                  <span className={snapshot.weather ? 'inline-flex items-center gap-1 font-black text-[#b45309] dark:text-amber-300' : 'inline-flex items-center text-[var(--wf-ink-muted)]'}>
                     {snapshot.weather ? (
                       <>
                         <span>{getWeatherZh(snapshot.weather)}</span>
@@ -2558,7 +2574,7 @@ export function BattleArena({
                 </div>
                 <div className="flex items-center justify-between gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5">
                   <span className="font-bold text-[var(--wf-ink-muted)]">场地</span>
-                  <span className={snapshot.terrain ? 'inline-flex items-center gap-1 font-black text-[#0f9d8e]' : 'text-[var(--wf-ink-muted)]'}>
+                  <span className={snapshot.terrain ? 'inline-flex items-center gap-1 font-black text-[#0f766e] dark:text-emerald-300' : 'text-[var(--wf-ink-muted)]'}>
                     {snapshot.terrain ? (
                       <>
                         <span>{getTerrainZh(snapshot.terrain)}</span>
@@ -2601,7 +2617,7 @@ export function BattleArena({
                     {snapshot.pseudoWeathers?.map((pw) => (
                       <span
                         key={pw.id}
-                        className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-violet-500"
+                        className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-black text-[#7c3aed] dark:text-violet-300"
                       >
                         {formatTimed(pw)}
                       </span>
@@ -2615,7 +2631,7 @@ export function BattleArena({
                       {snapshot.playerSideEffects?.map((se) => (
                         <span
                           key={se.id}
-                          className="rounded bg-emerald-500/15 px-1 py-0.5 text-[9.5px] font-black text-[#0f9d8e]"
+                          className="rounded bg-emerald-500/15 px-1 py-0.5 text-[10px] font-black text-[#0f766e] dark:text-emerald-300"
                         >
                           {formatTimed(se)}
                         </span>
@@ -2632,7 +2648,7 @@ export function BattleArena({
                       {snapshot.enemySideEffects?.map((se) => (
                         <span
                           key={se.id}
-                          className="rounded bg-rose-500/15 px-1 py-0.5 text-[9.5px] font-black text-rose-500"
+                          className="rounded bg-rose-500/15 px-1 py-0.5 text-[10px] font-black text-rose-600 dark:text-rose-400"
                         >
                           {formatTimed(se)}
                         </span>
@@ -2661,19 +2677,21 @@ export function BattleArena({
                       key={`p-${mon.uid}`}
                       className="flex flex-wrap items-center gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5"
                     >
-                      <span className="font-black text-[#0f9d8e]">
+                      <span className="font-black text-[#0f766e] dark:text-emerald-300">
                         我方 {getSpeciesZh(mon.speciesId, mon.name)}
                       </span>
                       {stLabel && (
-                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9.5px] font-black text-[#d97706]">
+                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-black text-[#b45309] dark:text-amber-300">
                           {stLabel}
                         </span>
                       )}
                       {list.map((b) => (
                         <span
                           key={b.key}
-                          className={`font-pixel-num rounded px-1.5 py-0.5 text-[9.5px] font-black ${
-                            b.positive ? 'bg-emerald-500/15 text-[#0f9d8e]' : 'bg-rose-500/15 text-rose-500'
+                          className={`font-pixel-num rounded px-1.5 py-0.5 text-[10px] font-black ${
+                            b.positive
+                              ? 'bg-emerald-500/15 text-[#0f766e] dark:text-emerald-300'
+                              : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
                           }`}
                         >
                           {b.label}
@@ -2682,7 +2700,7 @@ export function BattleArena({
                       {vols.map((v) => (
                         <span
                           key={v.id}
-                          className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-violet-500"
+                          className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-black text-[#7c3aed] dark:text-violet-300"
                         >
                           {formatTimed(v)}
                         </span>
@@ -2702,19 +2720,21 @@ export function BattleArena({
                       key={`e-${mon.uid}`}
                       className="flex flex-wrap items-center gap-1 rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5"
                     >
-                      <span className="font-black text-rose-500">
+                      <span className="font-black text-rose-600 dark:text-rose-400">
                         敌方 {getSpeciesZh(mon.speciesId, mon.name)}
                       </span>
                       {stLabel && (
-                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9.5px] font-black text-[#d97706]">
+                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-black text-[#b45309] dark:text-amber-300">
                           {stLabel}
                         </span>
                       )}
                       {list.map((b) => (
                         <span
                           key={b.key}
-                          className={`font-pixel-num rounded px-1.5 py-0.5 text-[9.5px] font-black ${
-                            b.positive ? 'bg-emerald-500/15 text-[#0f9d8e]' : 'bg-rose-500/15 text-rose-500'
+                          className={`font-pixel-num rounded px-1.5 py-0.5 text-[10px] font-black ${
+                            b.positive
+                              ? 'bg-emerald-500/15 text-[#0f766e] dark:text-emerald-300'
+                              : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
                           }`}
                         >
                           {b.label}
@@ -2723,7 +2743,7 @@ export function BattleArena({
                       {vols.map((v) => (
                         <span
                           key={v.id}
-                          className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-violet-500"
+                          className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-black text-[#7c3aed] dark:text-violet-300"
                         >
                           {formatTimed(v)}
                         </span>
@@ -2850,7 +2870,11 @@ export function BattleArena({
               snapshot.outcome === 'CAUGHT' &&
               Boolean(snapshot.caughtMon) &&
               Boolean(config.activeCurses?.includes('curse_species_clause')) &&
-              postParty.some((m) => m.currentHp > 0 && m.speciesId === snapshot.caughtMon!.speciesId);
+              postParty.some(
+                (m) =>
+                  m.speciesId === snapshot.caughtMon!.speciesId ||
+                  getBaseEggSpeciesId(m.speciesId) === getBaseEggSpeciesId(snapshot.caughtMon!.speciesId)
+              );
             const isPartyFullOnCatch =
               snapshot.outcome === 'CAUGHT' &&
               Boolean(snapshot.caughtMon) &&
@@ -3757,15 +3781,86 @@ export function BattleArena({
                 ) : (
                   <div className="flex flex-col gap-1.5">
                     {config.activeCurses?.includes('curse_no_battle_heal') && (
-                      <div className="rounded-lg bg-rose-500/12 px-2.5 py-1 text-center text-[11px] font-black text-rose-500">
+                      <div className="rounded-lg bg-rose-500/12 px-2.5 py-1 text-center text-[11px] font-black text-rose-600 dark:text-rose-400">
                         禁药生效 · 无法用药
                       </div>
                     )}
                     {snapshot.doubles && (snapshot.pendingDoublesChoices?.length ?? 0) > 0 && (
-                      <div className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#d97706]">
+                      <div className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#b45309] dark:text-amber-300">
                         用药请先点上方「重选①」
                       </div>
                     )}
+                    {(() => {
+                      const isMonEligibleForHeal = (
+                        itemId: BagHealItemId,
+                        mon: BattleSnapshot['playerParty'][number]
+                      ): boolean => {
+                        const isRevive = itemId === 'revive' || itemId === 'max-revive';
+                        const isPp = itemId === 'ether' || itemId === 'max-ether' || itemId === 'max-elixir';
+                        if (isRevive) return mon.fainted || mon.hp <= 0;
+                        if (mon.fainted || mon.hp <= 0) return false;
+                        if (itemId === 'full-heal') return Boolean(mon.status);
+                        if (itemId === 'full-restore') return mon.hp < mon.maxHp || Boolean(mon.status);
+                        if (isPp) return Boolean(mon.hasMissingPp);
+                        return mon.hp < mon.maxHp;
+                      };
+
+                      if (pendingHealItem) {
+                        return (
+                          <div className="flex flex-col gap-1.5">
+                            <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--wf-bg-card)] px-2.5 py-1 text-[11px] font-black text-[var(--wf-ink)]">
+                              <span>选择目标 · {pendingHealItem.label}</span>
+                              <button
+                                type="button"
+                                onClick={() => setPendingHealItem(null)}
+                                className="wf-btn wf-btn-slate h-6 !rounded-md px-2 text-[10px]"
+                              >
+                                返回
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              {snapshot.playerParty.map((m) => {
+                                const canUse = isMonEligibleForHeal(pendingHealItem.itemId, m);
+                                return (
+                                  <PartyMonCard
+                                    key={m.uid}
+                                    speciesId={m.speciesId}
+                                    name={m.name}
+                                    dexNum={m.dexNum}
+                                    shiny={m.shiny}
+                                    level={m.level}
+                                    hp={m.hp}
+                                    maxHp={m.maxHp}
+                                    status={m.status}
+                                    item={m.item}
+                                    highlighted={canUse}
+                                    fainted={m.fainted && !canUse}
+                                    disabled={!canUse || busyAnimating}
+                                    badge={
+                                      canUse ? (
+                                        <span className="font-sans font-bold text-[#0f766e] dark:text-emerald-300">
+                                          {m.fainted ? '可复活' : '可用'}
+                                        </span>
+                                      ) : null
+                                    }
+                                    onClick={() => {
+                                      setPendingHealItem(null);
+                                      setActionTab('moves');
+                                      dispatchAction({
+                                        type: 'heal',
+                                        itemId: pendingHealItem.itemId,
+                                        partySlot: m.slotIndex,
+                                      });
+                                    }}
+                                  />
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      return (
                     <div className="grid grid-cols-2 gap-2">
                       {(
                         [
@@ -3796,42 +3891,34 @@ export function BattleArena({
                           );
                           const activeMon =
                             snapshot.playerActives[snapshot.activeControlSlot] ?? snapshot.playerActives[0];
-                          const hasFaintedMon = snapshot.playerParty.some((p) => p.fainted || p.hp <= 0);
-                          const isRevive = itemId === 'revive' || itemId === 'max-revive';
                           const isDire = itemId === 'dire-hit';
                           const isXStat =
                             itemId === 'x-attack' ||
                             itemId === 'x-defense' ||
                             itemId === 'x-sp-atk' ||
                             itemId === 'x-speed';
-                          const isPp = itemId === 'ether' || itemId === 'max-ether' || itemId === 'max-elixir';
-                          const isHpHeal =
-                            itemId === 'potion' ||
-                            itemId === 'super-potion' ||
-                            itemId === 'hyper-potion' ||
-                            itemId === 'max-potion';
-                          const hasMissingPp =
-                            activeMon?.hasMissingPp ??
-                            snapshot.availableMoves.some((m) => m.id !== 'struggle' && m.pp < m.maxPp);
-                          const activeFullHp = Boolean(activeMon && activeMon.hp >= activeMon.maxHp);
+                          const isSelfOnly = isDire || isXStat;
+                          const eligibleTargets = isSelfOnly
+                            ? []
+                            : snapshot.playerParty.filter((p) => isMonEligibleForHeal(itemId, p));
                           const itemBlocked =
                             doublesQueuedBlocked ||
-                            (isRevive && !hasFaintedMon) ||
-                            (isDire && Boolean(activeMon?.volatiles?.some((v) => v.id === 'focusenergy'))) ||
-                            (itemId === 'full-heal' && !activeMon?.status) ||
-                            (itemId === 'full-restore' && activeFullHp && !activeMon?.status) ||
-                            (isHpHeal && activeFullHp) ||
-                            (isPp && !hasMissingPp) ||
-                            (isXStat &&
-                              (activeMon?.boosts?.[
-                                itemId === 'x-attack'
-                                  ? 'atk'
-                                  : itemId === 'x-defense'
-                                    ? 'def'
-                                    : itemId === 'x-sp-atk'
-                                      ? 'spa'
-                                      : 'spe'
-                              ] ?? 0) >= 6);
+                            (isSelfOnly
+                              ? !activeMon ||
+                                activeMon.fainted ||
+                                activeMon.hp <= 0 ||
+                                (isDire && Boolean(activeMon.volatiles?.some((v) => v.id === 'focusenergy'))) ||
+                                (isXStat &&
+                                  (activeMon.boosts?.[
+                                    itemId === 'x-attack'
+                                      ? 'atk'
+                                      : itemId === 'x-defense'
+                                        ? 'def'
+                                        : itemId === 'x-sp-atk'
+                                          ? 'spa'
+                                          : 'spe'
+                                  ] ?? 0) >= 6)
+                              : eligibleTargets.length === 0);
                           return (
                             <BagItemButton
                               key={itemId}
@@ -3841,13 +3928,28 @@ export function BattleArena({
                               accent="emerald"
                               disabled={count <= 0 || busyAnimating || curseBlocked || itemBlocked}
                               onClick={() => {
-                                setActionTab('moves');
-                                dispatchAction({ type: 'heal', itemId });
+                                if (isSelfOnly) {
+                                  setActionTab('moves');
+                                  dispatchAction({ type: 'heal', itemId });
+                                  return;
+                                }
+                                if (eligibleTargets.length === 1) {
+                                  setActionTab('moves');
+                                  dispatchAction({
+                                    type: 'heal',
+                                    itemId,
+                                    partySlot: eligibleTargets[0].slotIndex,
+                                  });
+                                  return;
+                                }
+                                setPendingHealItem({ itemId, label });
                               }}
                             />
                           );
                         })}
                     </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
@@ -3856,12 +3958,12 @@ export function BattleArena({
             {effectiveTab === 'party' && (
               <div className="flex flex-col gap-1.5">
                 {snapshot.reviving && (
-                  <div className="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#0f9d8e]">
+                  <div className="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#0f766e] dark:text-emerald-300">
                     复生祈祷 · 选濒死队友复活 50% HP
                   </div>
                 )}
                 {snapshot.trapped && !snapshot.forceSwitch && (
-                  <div className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#d97706]">
+                  <div className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-center text-[11px] font-black text-[#b45309] dark:text-amber-300">
                     已被束缚，无法换人
                   </div>
                 )}

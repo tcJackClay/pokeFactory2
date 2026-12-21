@@ -22,7 +22,10 @@
 - `apps/server`：Fastify 轻量云端服务端（本地端口 `3001`）
 - `apps/web`：Vite + React 19 + Tailwind CSS v4 移动端前端（本地端口 `15173`，支持 `/rogue/` 子路径构建）
 - `scripts/`：测试套件（`run-all-tests.mjs`、`test-suite.ts`、`*.test.ts`、`mobile/*.test.mjs`）、战斗审计（`battle-audit/`）、AI 竞技场（`battle-arena/`）及资源提取/校验脚本
-- `docs/`：仅保留现役规范文档 [UI_COMPONENT_STANDARD.md](docs/UI_COMPONENT_STANDARD.md)（本地运维手册位于 gitignored 目录 `docs/ai-ops.local/`）
+- `docs/`：现役规范文档
+  - [UI_COMPONENT_STANDARD.md](docs/UI_COMPONENT_STANDARD.md) — 公共组件与极简游戏化 UI 开发标准
+  - [MODULE_AUDIT_STANDARD.md](docs/MODULE_AUDIT_STANDARD.md) — 10 大功能板块分块验收矩阵、五维评分标准与升级账本
+  - （本地运维手册位于 gitignored 目录 `docs/ai-ops.local/`）
 - `.agents/`：前端极简 UI 铁律（`.agents/rules/ui-minimal.md`）与自动化 UI 一致性审查工具（`.agents/skills/ui-consistency-audit/`）
 
 ## 常用开发与验证命令

@@ -126,7 +126,7 @@ export function WfSegment<T extends string>({
 
 export function WfNavIcon({ id, active }: { id: NavTab; active: boolean }) {
   const stroke = active ? '#ffffff' : 'currentColor';
-  const accent = active ? '#fef08a' : '#1fc3b3';
+  const accent = active ? '#fef08a' : 'var(--skin-accent)';
 
   switch (id) {
     case 'town':
@@ -159,7 +159,11 @@ export function WfNavIcon({ id, active }: { id: NavTab; active: boolean }) {
           <path d="M6 3v18" />
           <path
             d="M6 4h11l-2.5 4.5L17 13H6"
-            fill={active ? 'rgba(254,240,138,0.28)' : 'rgba(31,195,179,0.18)'}
+            fill={
+              active
+                ? 'rgba(254,240,138,0.28)'
+                : 'color-mix(in srgb, var(--skin-accent) 20%, transparent)'
+            }
           />
         </svg>
       );
@@ -263,14 +267,14 @@ export interface NoticeBarProps {
 }
 
 const NOTICE_FLOATING_TONE: Record<NoticeTone, string> = {
-  success: '!border-[color:var(--skin-accent)] text-[#0f766e] dark:text-[color:var(--skin-accent-light)]',
+  success: '!border-[color:var(--skin-accent)] text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]',
   warning: '!border-[#f59e0b] text-[#b45309] dark:text-[#fde047]',
   error: '!border-[#fb7185] text-[#be123c] dark:text-[#fda4af]',
   info: '!border-[#38bdf8] text-[#0369a1] dark:text-[#7dd3fc]',
 };
 
 const NOTICE_INLINE_TONE: Record<NoticeTone, string> = {
-  success: 'bg-[color:var(--skin-accent)]/15 text-[#0f766e] dark:text-[color:var(--skin-accent-light)]',
+  success: 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]',
   warning: 'bg-[#f59e0b]/15 text-[#b45309] dark:text-[#fde047]',
   error: 'bg-rose-500/15 text-[#be123c] dark:text-[#fda4af]',
   info: 'bg-sky-500/15 text-[#0369a1] dark:text-[#7dd3fc]',
@@ -344,8 +348,10 @@ export interface WfModalProps {
   children: ReactNode;
 }
 
+const wfModalEscStack: Array<symbol> = [];
+
 /**
- * Unified modal / bottom-sheet container with Escape key support, uniform backdrop,
+ * Unified modal / bottom-sheet container with top-most Escape key support, uniform backdrop,
  * and optional standard header + close button.
  */
 export function WfModal({
@@ -362,14 +368,20 @@ export function WfModal({
 }: WfModalProps) {
   useEffect(() => {
     if (!onClose || closeDisabled) return;
+    const token = Symbol('wf-modal');
+    wfModalEscStack.push(token);
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && wfModalEscStack[wfModalEscStack.length - 1] === token) {
         e.preventDefault();
         onClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      const idx = wfModalEscStack.lastIndexOf(token);
+      if (idx >= 0) wfModalEscStack.splice(idx, 1);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [onClose, closeDisabled]);
 
   const backdropPos =

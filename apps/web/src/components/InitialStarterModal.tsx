@@ -47,6 +47,7 @@ export function InitialStarterModal({
   const [retryKey, setRetryKey] = useState(0);
   const [claiming, setClaiming] = useState(false);
   const [openingPhase, setOpeningPhase] = useState<Record<number, 'shake' | 'burst' | 'silhouette'>>({});
+  const [scheduledIndices, setScheduledIndices] = useState<number[]>([]);
   const revealTimersRef = useRef<number[]>([]);
 
   const clearRevealTimers = () => {
@@ -62,6 +63,7 @@ export function InitialStarterModal({
     setRevealedIndices([]);
     setSelectedIdx(null);
     setOpeningPhase({});
+    setScheduledIndices([]);
     clearRevealTimers();
     const qs = new URLSearchParams({ pokedexVariant });
     if (profileId) qs.set('profileId', profileId);
@@ -97,7 +99,8 @@ export function InitialStarterModal({
 
   /** Shake 300ms, burst 200ms, silhouette 250ms (cry), then reveal. Pure presentation of the already-rolled result. */
   const openBall = (idx: number, delay = 0, select = true) => {
-    if (!roll || revealedIndices.includes(idx) || openingPhase[idx]) return;
+    if (!roll || revealedIndices.includes(idx) || openingPhase[idx] || scheduledIndices.includes(idx)) return;
+    setScheduledIndices((prev) => (prev.includes(idx) ? prev : [...prev, idx]));
     const mon = roll.starters[idx];
     const schedule = (ms: number, fn: () => void) => {
       revealTimersRef.current.push(window.setTimeout(fn, ms));
@@ -108,6 +111,7 @@ export function InitialStarterModal({
         delete next[idx];
         return next;
       });
+      setScheduledIndices((prev) => prev.filter((i) => i !== idx));
       setRevealedIndices((prev) => (prev.includes(idx) ? prev : [...prev, idx]));
       if (select) setSelectedIdx(idx);
     };
@@ -137,7 +141,9 @@ export function InitialStarterModal({
   };
 
   const unopened = roll
-    ? roll.starters.map((_, i) => i).filter((i) => !revealedIndices.includes(i) && !openingPhase[i])
+    ? roll.starters
+        .map((_, i) => i)
+        .filter((i) => !revealedIndices.includes(i) && !openingPhase[i] && !scheduledIndices.includes(i))
     : [];
   const openAll = () => {
     unopened.forEach((idx, n) => openBall(idx, n * 180, n === unopened.length - 1 && selectedIdx === null));
@@ -157,7 +163,7 @@ export function InitialStarterModal({
           </div>
         ) : !roll ? (
           <div className="my-5 flex flex-col items-center gap-2.5 text-center">
-            <p className="text-xs font-bold text-[#e11d48]">{loadError ?? '精灵球加载失败，请重试'}</p>
+            <p className="text-xs font-bold text-[#e11d48] dark:text-[#fda4af]">{loadError ?? '精灵球加载失败，请重试'}</p>
             <button
               type="button"
               onClick={() => setRetryKey((k) => k + 1)}
@@ -179,18 +185,18 @@ export function InitialStarterModal({
                     key={`${mon.speciesId}-${idx}`}
                     type="button"
                     onClick={() => handleTapBall(idx)}
-                    disabled={Boolean(phase)}
+                    disabled={Boolean(phase) || scheduledIndices.includes(idx)}
                     aria-label={revealed ? `${mon.zhName}${mon.shiny ? '，闪光' : ''}` : `精灵球 ${idx + 1}，点击拆开`}
-                    className={`wf-card wf-card-interactive relative flex min-h-[136px] flex-col items-center justify-center overflow-hidden px-1.5 py-2 text-center active:scale-95 ${
+                    className={`relative flex min-h-[136px] flex-col items-center justify-center overflow-hidden rounded-xl border bg-[var(--wf-bg-card)] px-1.5 py-2 text-center transition active:scale-95 ${
                       selected
-                        ? '!border-[color:var(--skin-accent)] ring-2 ring-[color:var(--skin-accent)]/35'
+                        ? 'border-[color:var(--skin-accent)] ring-2 ring-[color:var(--skin-accent)]/35'
                         : revealed && tier === 'shiny'
-                          ? '!border-[#f59e0b] ring-2 ring-[#fbbf24]/40'
+                          ? 'border-[#f59e0b] ring-2 ring-[#fbbf24]/40'
                           : revealed && tier === 'top'
-                            ? '!border-[#fb923c]/80'
+                            ? 'border-[#fb923c]/80'
                             : revealed
-                              ? ''
-                              : '!border-[#ff9421]/75'
+                              ? 'border-transparent hover:border-[var(--wf-border-panel)]'
+                              : 'border-[#ff9421]/65 hover:border-[#ff9421]'
                     }`}
                   >
                     {revealed && tier === 'shiny' && (
@@ -206,10 +212,10 @@ export function InitialStarterModal({
                           <ItemSprite itemKey="poke-ball" className="h-14 w-14" />
                         </span>
                         {phase === 'burst' && (
-                          <span aria-hidden="true" className="anim-flash pointer-events-none absolute inset-0 bg-white" />
+                          <span aria-hidden="true" className="anim-flash pointer-events-none absolute inset-0 bg-amber-200/80 dark:bg-amber-100/70" />
                         )}
-                        <span className="mt-1.5 text-[10.5px] font-black text-[#e0760c]">
-                          {phase ? '…' : `精灵球 ${idx + 1}`}
+                        <span className="mt-1.5 text-[10.5px] font-black text-[#c2410c] dark:text-[#fdba74]">
+                          {phase || scheduledIndices.includes(idx) ? '…' : `精灵球 ${idx + 1}`}
                         </span>
                       </>
                     ) : (
@@ -235,7 +241,7 @@ export function InitialStarterModal({
                         <span className="mt-0.5 max-w-full truncate text-xs font-black text-[var(--wf-ink)]">
                           {phase === 'silhouette' ? '？？？' : mon.zhName}
                         </span>
-                        <span className="text-[10px] font-black text-[color:var(--skin-accent-strong)]">
+                        <span className="text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                           {phase === 'silhouette' ? '' : mon.types.map((t) => getTypeZh(t)).join('/')}
                         </span>
                       </>
@@ -249,7 +255,7 @@ export function InitialStarterModal({
               <button
                 type="button"
                 onClick={openAll}
-                className="mx-auto mt-2 block text-[11px] font-black text-[color:var(--skin-accent-strong)] underline-offset-2 hover:underline"
+                className="mx-auto mt-2 block text-[11px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)] underline-offset-2 hover:underline"
               >
                 全部拆开
               </button>
@@ -268,8 +274,10 @@ export function InitialStarterModal({
                   </span>
                 </div>
                 <div className="shrink-0 whitespace-nowrap text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                  <strong className="text-[color:var(--skin-accent-strong)]">{getAbilityZh(selectedMon.ability, selectedMon.ability)}</strong>
-                  {' · '}BST <strong className="font-pixel-num text-[#e0760c]">{selectedMon.bst}</strong>
+                  <strong className="text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
+                    {getAbilityZh(selectedMon.ability, selectedMon.ability)}
+                  </strong>
+                  {' · '}BST <strong className="font-pixel-num text-[#c2410c] dark:text-[#fdba74]">{selectedMon.bst}</strong>
                 </div>
               </div>
             )}
@@ -297,7 +305,9 @@ export function InitialStarterModal({
                 }`}
               >
                 {claiming
-                  ? '正在领养…'
+                  ? isInitialAdopt
+                    ? '正在领养…'
+                    : '正在出发…'
                   : isInitialAdopt && !allRevealed
                     ? `请先拆开全部精灵球 ${revealedIndices.length}/${roll.starters.length}`
                     : selectedMon

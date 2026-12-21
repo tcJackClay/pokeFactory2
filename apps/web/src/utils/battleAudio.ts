@@ -155,7 +155,8 @@ class BattleAudioManager {
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) this.ctx = new AudioCtx();
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
+    const state = this.ctx?.state as string | undefined;
+    if (this.ctx && (state === 'suspended' || state === 'interrupted')) {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
@@ -359,7 +360,8 @@ class BattleAudioManager {
 
     const ctx = this.ensureContext();
     if (!ctx) return 'error';
-    if (ctx.state === 'suspended') {
+    const ctxState = ctx.state as string;
+    if (ctxState === 'suspended' || ctxState === 'interrupted') {
       try {
         await ctx.resume();
       } catch {

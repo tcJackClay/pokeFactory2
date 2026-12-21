@@ -120,6 +120,7 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<SettingsPageTab | null>(null);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [themePref, setThemePref] = useState<ThemePreference>(() => getStoredThemePreference());
+  const [, setSystemThemeTick] = useState(0);
   const [launchConfig, setLaunchConfig] = useState<RunLaunchConfig>(() => loadLaunchConfig());
   const [health, setHealth] = useState<ApiHealthResponse | null>(null);
   const [topBarBalls, setTopBarBalls] = useState<number>(0);
@@ -134,7 +135,10 @@ export default function App() {
     applyThemePreference(themePref, false);
     const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
     const onMqChange = () => {
-      if (themePref === 'system') applyThemePreference('system', false);
+      if (themePref === 'system') {
+        applyThemePreference('system', false);
+        setSystemThemeTick((n) => n + 1);
+      }
     };
     const onStorage = (e: StorageEvent) => {
       if (e.key === 'color-scheme') {
@@ -424,7 +428,12 @@ export default function App() {
               解锁「{activeToast.nameZh}」· +₽{activeToast.rewardMoney} ◈{activeToast.rewardSupplies}
             </NoticeBar>
           )}
-          <UpdateBanner onOpenChangelog={() => setSettingsTab('changelog')} />
+          <UpdateBanner
+            onOpenChangelog={() => {
+              setLeaderboardOpen(false);
+              setSettingsTab('changelog');
+            }}
+          />
         </div>
       </div>
 
@@ -459,7 +468,7 @@ export default function App() {
             onChangelogSeen={() => setUnreadChangelog(false)}
             prepareReset={session.prepareReset}
             resetAwaitingWrite={session.resetAwaitingWrite}
-            onGoProfile={() => handleSelectTab('profile')}
+            onGoProfile={handleGoBackup}
             onBack={() => setSettingsTab(null)}
           />
         )}

@@ -9505,6 +9505,7 @@ app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
       if (targetMon.moves.every((mv) => mv.pp >= mv.maxPp)) return reply.code(400).send({ error: '全部招式 PP 已满' });
       targetMon.moves = targetMon.moves.map((mv) => ({ ...mv, pp: mv.maxPp }));
     } else if (itemId === 'pp-up') {
+      if (targetMon.currentHp <= 0) return reply.code(400).send({ error: '濒死宝可梦请先使用活力碎片' });
       const slot = targetMon.moves[typeof moveSlotIndex === 'number' ? moveSlotIndex : 0];
       if (!slot) return reply.code(400).send({ error: '未找到目标招式' });
       const baseMax = makeMoveSlot(slot.id)?.maxPp ?? slot.maxPp;
@@ -9550,6 +9551,7 @@ app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
       syncKeldeoResoluteForm(targetMon);
       refreshPendingEvolutions(targetMon);
     } else if (itemId === 'ability-capsule' || itemId === 'ability-patch') {
+      if (targetMon.currentHp <= 0) return reply.code(400).send({ error: '濒死宝可梦请先使用活力碎片' });
       if (targetMon.uniqueMeta?.exoticAbility) {
         return reply.code(400).send({
           error: `该独特宝可梦拥有跨物种特异特性「${getAbilityZh(targetMon.uniqueMeta.exoticAbility)}」，已锁定保护以防误洗`,
@@ -9595,7 +9597,11 @@ app.post<{ Params: { profileId: string }; Body: UseBagHealRequest }>(
 
     run.bag.heals[itemId] = count - 1;
     store.saveRun(run);
-    return { ok: true, run, ...(syncedToHub ? { syncedToHub: true } : {}) };
+    return {
+      ok: true,
+      run,
+      ...(syncedToHub ? { syncedToHub: true, profile: store.get(run.profileId) ?? undefined } : {}),
+    };
   }
 );
 
@@ -9774,11 +9780,16 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
     if (
       speciesClauseActive &&
       preEvoSnapshot &&
-      run.party.some((m) => m.uid !== targetMon.uid && m.currentHp > 0 && m.speciesId === targetMon.speciesId)
+      run.party.some(
+        (m) =>
+          m.uid !== targetMon.uid &&
+          (m.speciesId === targetMon.speciesId ||
+            getBaseEggSpeciesId(m.speciesId) === getBaseEggSpeciesId(targetMon.speciesId))
+      )
     ) {
       const dupZh = getSpeciesZh(targetMon.speciesId, targetMon.name);
       Object.assign(targetMon, preEvoSnapshot);
-      return reply.code(400).send({ error: `【同种限制】队伍中已存在 ${dupZh}，无法重复进化为同类` });
+      return reply.code(400).send({ error: `【同种限制】队伍中已存在同系宝可梦 ${dupZh}，无法重复进化为同类` });
     }
 
     // Authentic GBA Nincada -> Ninjask auto-clones 1-HP Shedinja into an empty party slot
@@ -9786,7 +9797,7 @@ app.post<{ Params: { profileId: string }; Body: EvolveMonRequest }>(
     if (wasNincada && targetMon.speciesId === 'ninjask' && preEvoSnapshot) {
       const maxParty = getMaxPartySize(run.activeCurses);
       const shedinjaBlockedByClause =
-        speciesClauseActive && run.party.some((m) => m.currentHp > 0 && m.speciesId === 'shedinja');
+        speciesClauseActive && run.party.some((m) => m.speciesId === 'shedinja');
       if (run.party.length < maxParty && !shedinjaBlockedByClause) {
         const shedinja = createShedinjaClone(preEvoSnapshot);
         if (shedinja) {

@@ -210,6 +210,8 @@ export interface BattleActiveMonView {
   terastallizedType?: string;
   isDynamaxed?: boolean;
   isMega?: boolean;
+  isPrimal?: boolean;
+  isUltraBurst?: boolean;
   uniqueRarity?: UniqueMonRarity;
   hasMissingPp?: boolean;
 }
@@ -247,6 +249,7 @@ export interface BattlePartyMemberView {
   active: boolean;
   shiny: boolean;
   item?: string;
+  hasMissingPp?: boolean;
 }
 
 export interface BattleLogEntry {
@@ -295,6 +298,7 @@ export interface BattleSnapshot {
   trapped?: boolean;
   speciesClauseBlocked?: boolean;
   lastBallRejected?: boolean;
+  lastHealRejected?: boolean;
   pendingSwitchUids?: string[];
   pendingDoublesChoices?: Array<{ slot: number; label: string }>;
   lastTurnMoves?: BattleTurnMoveEvent[];

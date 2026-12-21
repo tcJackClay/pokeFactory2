@@ -408,6 +408,7 @@ export function PartyPrepDrawer({
       power: number;
       accuracy: number | true;
       pp: number;
+      priority: number;
       kind: 'relearn' | 'tm' | 'tr';
       qty: number;
       compatible: boolean;
@@ -439,6 +440,7 @@ export function PartyPrepDrawer({
         power: rm.basePower,
         accuracy: preview?.accuracy ?? rm.accuracy,
         pp: rm.maxPp,
+        priority: preview?.priority ?? 0,
         kind: 'relearn',
         qty: 1,
         compatible: true,
@@ -465,6 +467,7 @@ export function PartyPrepDrawer({
         power: preview?.basePower ?? 0,
         accuracy: preview?.accuracy ?? 100,
         pp: preview?.maxPp ?? 15,
+        priority: preview?.priority ?? 0,
         kind: 'relearn',
         qty: 1,
         compatible: true,
@@ -489,6 +492,7 @@ export function PartyPrepDrawer({
         power: preview?.basePower ?? meta.power,
         accuracy: preview?.accuracy ?? 100,
         pp: preview?.maxPp ?? 15,
+        priority: preview?.priority ?? 0,
         kind: 'tm',
         qty: count,
         compatible: canSpeciesLearnMove(selectedMon.speciesId, moveId),
@@ -510,6 +514,7 @@ export function PartyPrepDrawer({
         power: preview?.basePower ?? meta.power,
         accuracy: preview?.accuracy ?? 100,
         pp: preview?.maxPp ?? 15,
+        priority: preview?.priority ?? 0,
         kind: 'tr',
         qty: count,
         compatible: canSpeciesLearnMove(selectedMon.speciesId, moveId),
@@ -674,7 +679,7 @@ export function PartyPrepDrawer({
         flash('err', data.error || '操作失败');
         return false;
       }
-      onRunUpdated(data.run, path === 'evolve' ? data.profile : undefined);
+      onRunUpdated(data.run, data.profile);
       const finalOk = typeof okText === 'function' ? okText(data) : okText;
       if (finalOk) flash('ok', finalOk);
       return true;
@@ -848,7 +853,7 @@ export function PartyPrepDrawer({
     <WfModal
       variant="sheet"
       onClose={onClose}
-      panelClassName="h-[84dvh] max-h-[86dvh] p-3.5"
+      panelClassName="h-[84dvh] max-h-[86dvh] p-3.5 pb-[max(0.875rem,var(--sab))]"
     >
       {/* 1. Slim Horizontal Party Strip (Inner border-2 avoids overflow-x clipping!) */}
         <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto pb-2 pt-0.5">
@@ -1052,7 +1057,7 @@ export function PartyPrepDrawer({
               className={`mb-2 flex shrink-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1 text-[10px] font-bold ${
                 contract.intact
                   ? 'bg-[#f59e0b]/12 text-[#b45309] dark:text-[#fbbf24]'
-                  : 'bg-[#e11d48]/10 text-[#e11d48]'
+                  : 'bg-[#e11d48]/10 text-[#e11d48] dark:text-[#fda4af]'
               }`}
             >
               <span className="shrink-0 font-black">{contract.labelZh}</span>
@@ -1080,7 +1085,7 @@ export function PartyPrepDrawer({
               />
             </button>
             <div className="min-w-0">
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
                 <ItemSprite itemKey={selectedMon.pokeball || 'poke-ball'} className="h-4 w-4 shrink-0" />
                 <h3 className="inline-flex min-w-0 items-center gap-1 truncate text-sm font-black text-[var(--wf-ink)]">
                   {selectedMon.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
@@ -1089,28 +1094,28 @@ export function PartyPrepDrawer({
                 {selectedMon.uniqueMeta && (
                   <UniqueBadge rarity={selectedMon.uniqueMeta.rarity} iconOnly />
                 )}
-                <span className="font-pixel-num shrink-0 text-[11px] font-black text-[color:var(--skin-accent-strong)]">
+                <span className="font-pixel-num shrink-0 text-[11px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                   Lv.{selectedMon.level}
                 </span>
                 {selectedCanSync && (
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || Boolean(onResumeContest)}
                     onClick={() => handleSyncLevel(selectedMon.uid)}
                     title={`免费同步至 Lv.${syncTargetLevel}`}
-                    className="font-pixel-num inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full bg-[color:var(--skin-accent)]/18 px-2 text-[9.5px] font-black text-[#0f766e] transition active:scale-95 disabled:opacity-45 dark:text-[color:var(--skin-accent-light)]"
+                    className="font-pixel-num inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full bg-[color:var(--skin-accent)]/18 px-2 text-[10px] font-black text-[color:var(--skin-accent-ink)] transition active:scale-95 disabled:opacity-45 dark:text-[color:var(--skin-accent-light)]"
                   >
                     <TrendingUp className="h-2.5 w-2.5 shrink-0" />
                     <span>升至 Lv.{syncTargetLevel}</span>
                   </button>
                 )}
                 {selectedFaintedLagging && (
-                  <span className="shrink-0 rounded-full bg-slate-500/15 px-1.5 py-0.5 text-[9px] font-bold text-[var(--wf-ink-muted)]">
+                  <span className="shrink-0 rounded-full bg-slate-500/15 px-1.5 py-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]">
                     复活后可同步
                   </span>
                 )}
                 {stMeta && (
-                  <span className={`wf-keep-white shrink-0 rounded px-1 text-[9px] font-black ${stMeta.cls}`}>
+                  <span className={`wf-keep-white shrink-0 rounded px-1 text-[10px] font-black ${stMeta.cls}`}>
                     {stMeta.label}
                   </span>
                 )}
@@ -1249,6 +1254,11 @@ export function PartyPrepDrawer({
               ? (activeSlotPreview?.maxPp ?? activeSlotMove.maxPp)
               : 0;
             const ppUpMaxed = !activeSlotMove || activeSlotMove.maxPp >= Math.floor(activeMoveBaseMax * 1.6);
+            const selectedLearnMove = selectedLearnKey
+              ? unifiedMoves.find((m) => m.key === selectedLearnKey) ?? null
+              : null;
+            const showReplaceSlotRing =
+              Boolean(selectedLearnMove) && !organizingMoves && selectedMon.moves.length >= 4;
             return (
             <div role="tabpanel" aria-label="配招" className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -1278,6 +1288,7 @@ export function PartyPrepDrawer({
                   )}
                   <button
                     type="button"
+                    disabled={Boolean(onResumeContest)}
                     onClick={() => {
                       setOrganizingMoves((v) => !v);
                       setConfirmDeleteIdx(null);
@@ -1292,6 +1303,7 @@ export function PartyPrepDrawer({
               </div>
               <div className={organizingMoves ? 'flex flex-col gap-1.5' : 'grid grid-cols-2 gap-1.5'}>
                 {selectedMon.moves.map((mv, idx) => {
+                  const isTargetReplace = showReplaceSlotRing && selectedSlotIdx === idx;
                   return (
                     <div
                       key={mv.id + idx}
@@ -1300,6 +1312,10 @@ export function PartyPrepDrawer({
                       }}
                       className={`flex items-center justify-between gap-2 rounded-lg bg-[var(--wf-seg-bg)] px-2.5 py-2 text-[var(--wf-ink)] transition ${
                         organizingMoves ? '' : 'cursor-pointer'
+                      } ${
+                        isTargetReplace
+                          ? 'ring-2 ring-[color:var(--skin-accent)]'
+                          : ''
                       }`}
                     >
                       <div className="min-w-0 flex-1">
@@ -1323,7 +1339,7 @@ export function PartyPrepDrawer({
                           {idx > 1 && confirmDeleteIdx !== idx && (
                             <button
                               type="button"
-                              disabled={busy}
+                              disabled={busy || Boolean(onResumeContest)}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 void handleMoveReorder(idx, 0);
@@ -1337,7 +1353,7 @@ export function PartyPrepDrawer({
                           {idx > 0 && confirmDeleteIdx !== idx && (
                             <button
                               type="button"
-                              disabled={busy}
+                              disabled={busy || Boolean(onResumeContest)}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 void handleMoveReorder(idx, idx - 1);
@@ -1353,7 +1369,7 @@ export function PartyPrepDrawer({
                             (confirmDeleteIdx === idx ? (
                               <button
                                 type="button"
-                                disabled={busy}
+                                disabled={busy || Boolean(onResumeContest)}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   void handleMoveDelete(idx);
@@ -1365,7 +1381,7 @@ export function PartyPrepDrawer({
                             ) : (
                               <button
                                 type="button"
-                                disabled={busy}
+                                disabled={busy || Boolean(onResumeContest)}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setConfirmDeleteIdx(idx);
@@ -1382,79 +1398,6 @@ export function PartyPrepDrawer({
                   );
                 })}
               </div>
-
-              {(() => {
-                const selectedLearnMove = selectedLearnKey
-                  ? unifiedMoves.find((m) => m.key === selectedLearnKey) ?? null
-                  : null;
-                if (selectedLearnMove) {
-                  const replaceTargetNode =
-                    selectedMon.moves.length < 4 ? (
-                      '填入空槽'
-                    ) : activeSlotMove ? (
-                      <span className="inline-flex items-center gap-1">
-                        <ArrowLeftRight className="h-3 w-3 shrink-0" aria-label="替换" />
-                        <span>{getMoveZh(activeSlotMove.id, activeSlotMove.name)}</span>
-                      </span>
-                    ) : (
-                      '学习'
-                    );
-                  return (
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-[color:var(--skin-accent)]/50 bg-[color:var(--skin-accent)]/8 px-2.5 py-1.5">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1 text-[11px] font-black text-[var(--wf-ink)]">
-                          <TypeBadge type={selectedLearnMove.type} size="xs" iconOnly />
-                          <span className="truncate">{selectedLearnMove.nameZh}</span>
-                          <SkyCategoryBadge category={selectedLearnMove.category} size="xs" />
-                          {selectedLearnMove.power > 0 && (
-                            <span
-                              className="font-pixel-num inline-flex shrink-0 items-center gap-0.5 text-[10px] font-bold text-[var(--wf-ink)]"
-                              title={`威力 ${selectedLearnMove.power}`}
-                            >
-                              <Zap className="h-2.5 w-2.5 text-[#f59e0b]" aria-label="威力" />
-                              {selectedLearnMove.power}
-                            </span>
-                          )}
-                          <span
-                            className="font-pixel-num inline-flex shrink-0 items-center gap-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]"
-                            title={selectedLearnMove.accuracy === true ? '必中' : `命中 ${selectedLearnMove.accuracy}%`}
-                          >
-                            <Crosshair className="h-2.5 w-2.5 text-[#0ea5e9]" aria-label="命中" />
-                            {selectedLearnMove.accuracy === true ? '必中' : `${selectedLearnMove.accuracy}%`}
-                          </span>
-                          <span className="font-pixel-num shrink-0 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                            PP {selectedLearnMove.pp}
-                          </span>
-                        </div>
-                        {selectedLearnMove.shortDesc && (
-                          <div className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-[var(--wf-ink-muted)]">
-                            {selectedLearnMove.shortDesc}
-                          </div>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        disabled={busy || !selectedLearnMove.compatible}
-                        onClick={() => void handleTeachMove(selectedLearnMove)}
-                        className={`wf-btn h-8 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
-                          !selectedLearnMove.compatible
-                            ? 'wf-btn-slate'
-                            : selectedLearnMove.isNewHighlight
-                              ? 'wf-btn-gold'
-                              : selectedLearnMove.kind === 'relearn'
-                                ? 'wf-btn-emerald'
-                                : selectedLearnMove.kind === 'tm'
-                                  ? 'wf-btn-cyan'
-                                  : 'wf-btn-gold'
-                        }`}
-                      >
-                        {!selectedLearnMove.compatible ? '不可学' : replaceTargetNode}
-                      </button>
-                    </div>
-                  );
-                }
-                return null;
-              })()}
 
               {/* Search & Source Filter */}
               <div className="flex items-center gap-1 border-t border-[var(--wf-border-card)] pt-2">
@@ -1488,7 +1431,7 @@ export function PartyPrepDrawer({
                 ))}
               </div>
 
-              {/* 2-Column Compact Learnable Move Cards (1st tap preview, 2nd tap or CTA learns) */}
+              {/* 2-Column Compact Learnable Move Cards (tap to preview & confirm in sticky footer bar) */}
               {unifiedMoves.length === 0 ? (
                 <WfEmptyState size="sm">暂无符合条件的可学招式</WfEmptyState>
               ) : (
@@ -1499,13 +1442,7 @@ export function PartyPrepDrawer({
                       <button
                         key={mv.key}
                         type="button"
-                        onClick={() => {
-                          if (isPicked && mv.compatible && !busy) {
-                            void handleTeachMove(mv);
-                          } else {
-                            setSelectedLearnKey(mv.key);
-                          }
-                        }}
+                        onClick={() => setSelectedLearnKey(isPicked ? null : mv.key)}
                         className={`flex min-w-0 flex-col justify-between rounded-xl border px-2 py-1.5 text-left transition active:scale-[0.98] ${
                           !mv.compatible
                             ? 'border-transparent bg-[var(--wf-bg-card)]/65 opacity-55'
@@ -1521,7 +1458,7 @@ export function PartyPrepDrawer({
                             {mv.nameZh}
                           </span>
                           {mv.isNewHighlight ? (
-                            <span className="shrink-0 rounded bg-amber-500/20 px-1 py-[1px] text-[8.5px] font-black text-[#d97706]">
+                            <span className="shrink-0 rounded bg-amber-500/20 px-1 py-[1px] text-[10px] font-black text-[#b45309] dark:text-[#fbbf24]">
                               NEW
                             </span>
                           ) : mv.isUniqueMove ? (
@@ -1531,17 +1468,17 @@ export function PartyPrepDrawer({
                               compact
                             />
                           ) : mv.kind === 'tm' ? (
-                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[#0284c7]/12 px-1 py-[1px] text-[8.5px] font-black text-[#0284c7]">
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[#0284c7]/12 px-1 py-[1px] text-[10px] font-black text-[#0369a1] dark:text-[#7dd3fc]">
                               <InfinityIcon className="h-2.5 w-2.5" />
                               TM
                             </span>
                           ) : mv.kind === 'tr' ? (
-                            <span className="font-pixel-num shrink-0 rounded bg-[#ff9421]/15 px-1 py-[1px] text-[8.5px] font-black text-[#e0760c]">
+                            <span className="font-pixel-num shrink-0 rounded bg-[#ff9421]/15 px-1 py-[1px] text-[10px] font-black text-[#c2410c] dark:text-[#fdba74]">
                               TR×{mv.qty}
                             </span>
                           ) : null}
                         </div>
-                        <div className="mt-0.5 flex w-full items-center justify-between gap-1 text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
+                        <div className="mt-0.5 flex w-full items-center justify-between gap-1 text-[10px] font-bold text-[var(--wf-ink-muted)]">
                           <span className="inline-flex min-w-0 items-center gap-1 truncate">
                             <TypeBadge type={mv.type} size="xs" iconOnly />
                             <SkyCategoryBadge category={mv.category} size="xs" />
@@ -1554,7 +1491,7 @@ export function PartyPrepDrawer({
                             <span className="font-pixel-num truncate">PP {mv.pp}</span>
                           </span>
                           {!mv.compatible && (
-                            <span className="shrink-0 text-[8.5px] font-black text-rose-500">不可学</span>
+                            <span className="shrink-0 text-[10px] font-black text-rose-500 dark:text-rose-400">不可学</span>
                           )}
                         </div>
                       </button>
@@ -1562,6 +1499,87 @@ export function PartyPrepDrawer({
                   })}
                 </div>
               )}
+
+              {/* Sticky Bottom Confirm Card (Always visible even in long learnsets, includes priority badge) */}
+              {selectedLearnMove && (() => {
+                const replaceTargetNode =
+                  selectedMon.moves.length < 4 ? (
+                    '填入空槽'
+                  ) : activeSlotMove ? (
+                    <span className="inline-flex items-center gap-1">
+                      <ArrowLeftRight className="h-3 w-3 shrink-0" aria-label="替换" />
+                      <span>{getMoveZh(activeSlotMove.id, activeSlotMove.name)}</span>
+                    </span>
+                  ) : (
+                    '学习'
+                  );
+                return (
+                  <div className="sticky bottom-0 z-10 mt-1 flex items-center justify-between gap-2 rounded-xl border border-[color:var(--skin-accent)] bg-[var(--wf-bg-panel)] px-2.5 py-2 shadow-lg">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1 text-[11px] font-black text-[var(--wf-ink)]">
+                        <TypeBadge type={selectedLearnMove.type} size="xs" iconOnly />
+                        <span className="truncate">{selectedLearnMove.nameZh}</span>
+                        <SkyCategoryBadge category={selectedLearnMove.category} size="xs" />
+                        {selectedLearnMove.power > 0 && (
+                          <span
+                            className="font-pixel-num inline-flex shrink-0 items-center gap-0.5 text-[10px] font-bold text-[var(--wf-ink)]"
+                            title={`威力 ${selectedLearnMove.power}`}
+                          >
+                            <Zap className="h-2.5 w-2.5 text-[#f59e0b]" aria-label="威力" />
+                            {selectedLearnMove.power}
+                          </span>
+                        )}
+                        <span
+                          className="font-pixel-num inline-flex shrink-0 items-center gap-0.5 text-[10px] font-bold text-[var(--wf-ink-muted)]"
+                          title={selectedLearnMove.accuracy === true ? '必中' : `命中 ${selectedLearnMove.accuracy}%`}
+                        >
+                          <Crosshair className="h-2.5 w-2.5 text-[#0ea5e9]" aria-label="命中" />
+                          {selectedLearnMove.accuracy === true ? '必中' : `${selectedLearnMove.accuracy}%`}
+                        </span>
+                        <span className="font-pixel-num shrink-0 text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                          PP {selectedLearnMove.pp}
+                        </span>
+                        {selectedLearnMove.priority !== 0 && (
+                          <span
+                            className={`font-pixel-num shrink-0 rounded px-1 py-[1px] text-[10px] font-black ${
+                              selectedLearnMove.priority > 0
+                                ? 'bg-amber-500/18 text-[#b45309] dark:text-[#fbbf24]'
+                                : 'bg-violet-500/18 text-[#7c3aed] dark:text-[#c4b5fd]'
+                            }`}
+                          >
+                            {selectedLearnMove.priority > 0
+                              ? `先制+${selectedLearnMove.priority}`
+                              : `后制${selectedLearnMove.priority}`}
+                          </span>
+                        )}
+                      </div>
+                      {selectedLearnMove.shortDesc && (
+                        <div className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-[var(--wf-ink-muted)]">
+                          {selectedLearnMove.shortDesc}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy || !selectedLearnMove.compatible || Boolean(onResumeContest)}
+                      onClick={() => void handleTeachMove(selectedLearnMove)}
+                      className={`wf-btn h-8 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
+                        !selectedLearnMove.compatible
+                          ? 'wf-btn-slate'
+                          : selectedLearnMove.isNewHighlight
+                            ? 'wf-btn-gold'
+                            : selectedLearnMove.kind === 'relearn'
+                              ? 'wf-btn-emerald'
+                              : selectedLearnMove.kind === 'tm'
+                                ? 'wf-btn-cyan'
+                                : 'wf-btn-gold'
+                      }`}
+                    >
+                      {!selectedLearnMove.compatible ? '不可学' : replaceTargetNode}
+                    </button>
+                  </div>
+                );
+              })()}
             </div>
             );
           })()}
@@ -1702,7 +1720,7 @@ export function PartyPrepDrawer({
                         onClick={() => setSelectedSlotIdx(idx)}
                         className={`flex items-center justify-between rounded-lg px-2 py-1 text-[10px] font-black ${
                           selectedSlotIdx === idx
-                            ? 'bg-[#0284c7]/15 text-[#0284c7] ring-1 ring-[#0284c7]'
+                            ? 'bg-[#0284c7]/15 text-[#0369a1] dark:text-[#7dd3fc] ring-1 ring-[#0284c7]'
                             : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                         }`}
                       >
@@ -1950,7 +1968,7 @@ export function PartyPrepDrawer({
               <div>
                 <div className="mb-1 flex items-center justify-between text-[10.5px] font-black">
                   <span className="text-[var(--wf-ink)]">实数 · IV · EV</span>
-                  <span className="font-pixel-num text-[#e0760c]">
+                  <span className="font-pixel-num text-[#c2410c] dark:text-[#fdba74]">
                     IV {Object.values(selectedMon.ivs).reduce((a, b) => a + b, 0)} · EV{' '}
                     {Object.values(selectedMon.evs).reduce((a, b) => a + b, 0)}
                   </span>
@@ -1971,7 +1989,11 @@ export function PartyPrepDrawer({
                       <div key={key} className="flex items-center gap-2 py-1 text-[11px]">
                         <span
                           className={`w-8 shrink-0 font-black ${
-                            isPlus ? 'text-rose-500' : isMinus ? 'text-sky-600' : 'text-[var(--wf-ink)]'
+                            isPlus
+                              ? 'text-rose-500 dark:text-rose-400'
+                              : isMinus
+                                ? 'text-sky-600 dark:text-sky-400'
+                                : 'text-[var(--wf-ink)]'
                           }`}
                         >
                           {label}
@@ -1990,12 +2012,12 @@ export function PartyPrepDrawer({
                         </div>
                         <span
                           className={`font-pixel-num w-10 shrink-0 text-right text-[10px] font-black ${
-                            iv >= 31 ? 'text-[#e0760c]' : 'text-[var(--wf-ink-muted)]'
+                            iv >= 31 ? 'text-[#c2410c] dark:text-[#fdba74]' : 'text-[var(--wf-ink-muted)]'
                           }`}
                         >
                           IV {iv}
                         </span>
-                        <span className="font-pixel-num w-11 shrink-0 text-right text-[10px] font-bold text-[color:var(--skin-accent-strong)]">
+                        <span className="font-pixel-num w-11 shrink-0 text-right text-[10px] font-bold text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
                           EV {ev}
                         </span>
                       </div>
@@ -2019,9 +2041,9 @@ export function PartyPrepDrawer({
                     <span className="text-[var(--wf-ink-muted)]">性格修正</span>
                     {mod?.plus && mod?.minus ? (
                       <span className="font-pixel-num flex items-center gap-1.5 font-black">
-                        <span className="text-rose-500">{statLabelMap[mod.plus]} +10%</span>
+                        <span className="text-rose-500 dark:text-rose-400">{statLabelMap[mod.plus]} +10%</span>
                         <span className="text-[var(--wf-ink-muted)]">/</span>
-                        <span className="text-sky-600">{statLabelMap[mod.minus]} -10%</span>
+                        <span className="text-sky-600 dark:text-sky-400">{statLabelMap[mod.minus]} -10%</span>
                       </span>
                     ) : (
                       <span className="font-black text-[var(--wf-ink)]">无修正</span>
@@ -2038,7 +2060,7 @@ export function PartyPrepDrawer({
                     <div className="flex items-center gap-1.5">
                       <TypeBadge type={effTera} size="xs" />
                       {selectedMon.gigantamax && (
-                        <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-black text-rose-600">
+                        <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-black text-rose-600 dark:text-rose-300">
                           超极巨因子
                         </span>
                       )}

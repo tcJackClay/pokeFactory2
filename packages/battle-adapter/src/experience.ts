@@ -26,6 +26,7 @@ export interface ExpGainOptions {
 
 export interface MoveLearnPreview extends RogueMoveSlot {
   shortDesc: string;
+  priority: number;
 }
 
 /**
@@ -405,6 +406,7 @@ export function getMoveLearnPreview(moveId: string): MoveLearnPreview | null {
   return {
     ...slot,
     shortDesc: getMoveDescZh(slot.id, dexMv.exists ? dexMv.shortDesc : ''),
+    priority: dexMv.exists ? dexMv.priority : 0,
   };
 }
 

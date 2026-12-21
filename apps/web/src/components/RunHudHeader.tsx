@@ -83,7 +83,7 @@ export function RunHudHeader({
               {stageLabel}
             </span>
             {run.evilTeamNameZh && (
-              <span className="truncate rounded-full border border-[#f43f5e]/45 bg-[#f43f5e]/12 px-2 py-0.5 text-[10px] font-black text-[#e11d48]">
+              <span className="truncate rounded-full border border-[#f43f5e]/45 bg-[#f43f5e]/12 px-2 py-0.5 text-[10px] font-black text-[#e11d48] dark:text-[#fda4af]">
                 {run.evilTeamNameZh}
               </span>
             )}
@@ -104,13 +104,13 @@ export function RunHudHeader({
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1.5">
             {run.healingFlaskEnabled && (
               <button
                 type="button"
                 disabled={busyNodeAction || flaskCharges <= 0 || !partyNeedsHeal}
                 onClick={onUseFlask}
-                className={`wf-btn h-7 !rounded-lg px-2 text-[10px] ${
+                className={`wf-btn h-8 !rounded-lg px-2 text-[10.5px] ${
                   flaskCharges > 0 && partyNeedsHeal ? 'wf-btn-cyan' : 'wf-btn-slate opacity-60'
                 }`}
                 title="使用疗伤水壶全队恢复"
@@ -127,13 +127,15 @@ export function RunHudHeader({
               onClick={onOpenPrep}
             />
             {onRequestAbandon && (
-              <button
-                type="button"
-                onClick={onRequestAbandon}
-                className="wf-btn wf-btn-slate h-7 !rounded-lg px-2 text-[10px] !text-[#e11d48]"
-              >
-                放弃
-              </button>
+              <div className="ml-0.5 border-l border-[var(--wf-border-card)] pl-1.5">
+                <button
+                  type="button"
+                  onClick={onRequestAbandon}
+                  className="wf-btn wf-btn-slate h-8 !rounded-lg px-2 text-[10.5px] !text-[#e11d48] dark:!text-[#fda4af]"
+                >
+                  放弃
+                </button>
+              </div>
             )}
           </div>
         </div>
@@ -141,7 +143,7 @@ export function RunHudHeader({
         {/* Grouped 14-Stage Journey Progress (8 Gyms · 4 E4 · 2 Champ) */}
         <div className="mt-2 flex items-center gap-2">
           <div className="flex flex-1 items-center gap-1">
-            <span className="shrink-0 text-[9px] font-black text-[color:var(--skin-accent-strong)]">道馆</span>
+            <span className="shrink-0 text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">道馆</span>
             <div className="flex flex-1 items-center gap-0.5">
               {Array.from({ length: 8 }, (_, idx) => {
                 const done = idx < run.stage;
@@ -162,7 +164,7 @@ export function RunHudHeader({
             </div>
           </div>
           <div className="flex w-[26%] items-center gap-1">
-            <span className="shrink-0 text-[9px] font-black text-[#7c3aed]">天王</span>
+            <span className="shrink-0 text-[10px] font-black text-[#7c3aed] dark:text-[#c4b5fd]">天王</span>
             <div className="flex flex-1 items-center gap-0.5">
               {Array.from({ length: 4 }, (_, i) => {
                 const idx = 8 + i;
@@ -217,7 +219,7 @@ export function RunHudHeader({
               className={`mt-1.5 flex items-center justify-between gap-2 rounded-lg px-2 py-0.5 text-[10px] font-bold ${
                 contract.intact
                   ? 'bg-[#f59e0b]/12 text-[#b45309] dark:text-[#fbbf24]'
-                  : 'bg-[#e11d48]/10 text-[#e11d48]'
+                  : 'bg-[#e11d48]/10 text-[#e11d48] dark:text-[#fda4af]'
               }`}
             >
               <span className="inline-flex shrink-0 items-center gap-1 font-black">
@@ -238,7 +240,7 @@ export function RunHudHeader({
               return (
                 <div
                   key={i}
-                  className="flex h-[54px] flex-col items-center justify-center rounded-xl border border-dashed border-[#f43f5e]/45 bg-[#f43f5e]/12 text-[9px] font-black text-[#e11d48]"
+                  className="flex h-[54px] flex-col items-center justify-center rounded-xl border border-dashed border-[#f43f5e]/45 bg-[#f43f5e]/12 text-[10px] font-black text-[#e11d48] dark:text-[#fda4af]"
                 >
                   <Lock className="h-3 w-3" />
                   <span>锁定</span>

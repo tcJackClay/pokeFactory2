@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
 import { BOOST_STAT_ZH, getBattleSpeciesZh, getTypeZh } from '@rogue/assets/client';
 import type { BattleActiveMonView } from '@rogue/shared';
 import type { BattleSpeedMode } from '../utils/battleAudio';
@@ -122,6 +123,24 @@ export function BattleHudPlate({
               aria-label="超级进化"
             >
               <GimmickIcon kind="mega" className="h-3.5 w-3.5" />
+            </span>
+          )}
+          {mon.isPrimal && (
+            <span
+              className="inline-flex shrink-0 items-center justify-center"
+              title="原始回归"
+              aria-label="原始回归"
+            >
+              <GimmickIcon kind="mega" className="h-3.5 w-3.5" />
+            </span>
+          )}
+          {mon.isUltraBurst && (
+            <span
+              className="inline-flex shrink-0 items-center justify-center"
+              title="究极爆发"
+              aria-label="究极爆发"
+            >
+              <GimmickIcon kind="zmove" className="h-3.5 w-3.5" />
             </span>
           )}
           {mon.isDynamaxed && (
@@ -267,8 +286,11 @@ export function BattleHudPlate({
               </span>
             )}
             {!isControlling && isReady && (
-              <span className="rounded bg-emerald-500/85 px-1 py-[1px] text-[7px] font-black text-slate-950">
-                ✓
+              <span
+                aria-label="已选指令"
+                className="inline-flex items-center justify-center rounded bg-emerald-500/85 px-1 py-[1px] text-slate-950"
+              >
+                <Check className="h-2.5 w-2.5" strokeWidth={3} />
               </span>
             )}
             {isTarget && (
