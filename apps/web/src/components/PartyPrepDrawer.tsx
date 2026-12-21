@@ -14,6 +14,7 @@ import {
   getMonPendingEvoIds,
   getMonRelearnableMoves,
   getMoveLearnPreview,
+  getPatchModeMove,
 } from '@rogue/battle-adapter/battle';
 import {
   DUAL_EVO_TO_HELD_ITEM_ID,
@@ -426,21 +427,23 @@ export function PartyPrepDrawer({
     const uniqueExoticSet = new Set(selectedMon.uniqueMeta?.exoticMoveIds ?? []);
     const emittedRelearnIds = new Set<string>();
 
-    for (const rm of getMonRelearnableMoves(selectedMon)) {
+    const isPatch = Boolean(run.patchMode);
+    for (const rm of getMonRelearnableMoves(selectedMon, isPatch)) {
       if (curIds.has(rm.id)) continue;
       emittedRelearnIds.add(rm.id);
       const preview = getMoveLearnPreview(rm.id);
+      const pm = isPatch ? getPatchModeMove(rm.id, true) : undefined;
       const isUniqueMove = uniqueExoticSet.has(rm.id);
       list.push({
         key: `relearn-${rm.id}`,
         moveId: rm.id,
         nameZh: getMoveZh(rm.id, rm.name),
-        type: rm.type,
-        category: rm.category,
-        power: rm.basePower,
-        accuracy: preview?.accuracy ?? rm.accuracy,
-        pp: rm.maxPp,
-        priority: preview?.priority ?? 0,
+        type: pm?.t ?? rm.type,
+        category: pm?.cat ?? rm.category,
+        power: pm?.bp ?? rm.basePower,
+        accuracy: pm?.acc ?? preview?.accuracy ?? rm.accuracy,
+        pp: pm?.pp ?? rm.maxPp,
+        priority: pm?.prio ?? preview?.priority ?? 0,
         kind: 'relearn',
         qty: 1,
         compatible: true,
@@ -458,16 +461,17 @@ export function PartyPrepDrawer({
     for (const mvId of pendingList) {
       if (curIds.has(mvId) || emittedRelearnIds.has(mvId)) continue;
       const preview = getMoveLearnPreview(mvId);
+      const pm = isPatch ? getPatchModeMove(mvId, true) : undefined;
       list.push({
         key: `relearn-${mvId}`,
         moveId: mvId,
         nameZh: getMoveZh(mvId, preview?.name ?? mvId),
-        type: preview?.type ?? 'Normal',
-        category: preview?.category ?? 'Status',
-        power: preview?.basePower ?? 0,
-        accuracy: preview?.accuracy ?? 100,
-        pp: preview?.maxPp ?? 15,
-        priority: preview?.priority ?? 0,
+        type: pm?.t ?? preview?.type ?? 'Normal',
+        category: pm?.cat ?? preview?.category ?? 'Status',
+        power: pm?.bp ?? preview?.basePower ?? 0,
+        accuracy: pm?.acc ?? preview?.accuracy ?? 100,
+        pp: pm?.pp ?? preview?.maxPp ?? 15,
+        priority: pm?.prio ?? preview?.priority ?? 0,
         kind: 'relearn',
         qty: 1,
         compatible: true,
@@ -483,19 +487,20 @@ export function PartyPrepDrawer({
       const meta = getTmOrTrMeta(moveId);
       if (!meta) continue;
       const preview = getMoveLearnPreview(moveId);
+      const pm = isPatch ? getPatchModeMove(moveId, true) : undefined;
       list.push({
         key: `tm-${moveId}`,
         moveId,
         nameZh: meta.nameZh,
-        type: preview?.type ?? meta.type,
-        category: preview?.category ?? (meta.power > 0 ? 'Physical' : 'Status'),
-        power: preview?.basePower ?? meta.power,
-        accuracy: preview?.accuracy ?? 100,
-        pp: preview?.maxPp ?? 15,
-        priority: preview?.priority ?? 0,
+        type: pm?.t ?? preview?.type ?? meta.type,
+        category: pm?.cat ?? preview?.category ?? (meta.power > 0 ? 'Physical' : 'Status'),
+        power: pm?.bp ?? preview?.basePower ?? meta.power,
+        accuracy: pm?.acc ?? preview?.accuracy ?? 100,
+        pp: pm?.pp ?? preview?.maxPp ?? 15,
+        priority: pm?.prio ?? preview?.priority ?? 0,
         kind: 'tm',
         qty: count,
-        compatible: canSpeciesLearnMove(selectedMon.speciesId, moveId),
+        compatible: canSpeciesLearnMove(selectedMon.speciesId, moveId, isPatch),
         shortDesc: preview?.shortDesc || meta.descZh,
       });
     }
@@ -505,19 +510,20 @@ export function PartyPrepDrawer({
       const meta = getTmOrTrMeta(moveId);
       if (!meta) continue;
       const preview = getMoveLearnPreview(moveId);
+      const pm = isPatch ? getPatchModeMove(moveId, true) : undefined;
       list.push({
         key: `tr-${moveId}`,
         moveId,
         nameZh: meta.nameZh,
-        type: preview?.type ?? meta.type,
-        category: preview?.category ?? (meta.power > 0 ? 'Physical' : 'Status'),
-        power: preview?.basePower ?? meta.power,
-        accuracy: preview?.accuracy ?? 100,
-        pp: preview?.maxPp ?? 15,
-        priority: preview?.priority ?? 0,
+        type: pm?.t ?? preview?.type ?? meta.type,
+        category: pm?.cat ?? preview?.category ?? (meta.power > 0 ? 'Physical' : 'Status'),
+        power: pm?.bp ?? preview?.basePower ?? meta.power,
+        accuracy: pm?.acc ?? preview?.accuracy ?? 100,
+        pp: pm?.pp ?? preview?.maxPp ?? 15,
+        priority: pm?.prio ?? preview?.priority ?? 0,
         kind: 'tr',
         qty: count,
-        compatible: canSpeciesLearnMove(selectedMon.speciesId, moveId),
+        compatible: canSpeciesLearnMove(selectedMon.speciesId, moveId, isPatch),
         shortDesc: preview?.shortDesc || meta.descZh,
       });
     }
@@ -542,7 +548,7 @@ export function PartyPrepDrawer({
             (b.kind === 'relearn' ? 0 : b.kind === 'tm' ? 1 : 2) ||
           b.power - a.power
       );
-  }, [selectedMon, sessionNewMovesByUid, run.bag.tms, run.bag.trs, moveQuery, moveFilter]);
+  }, [selectedMon, sessionNewMovesByUid, run.bag.tms, run.bag.trs, run.patchMode, moveQuery, moveFilter]);
 
   // Bag held items + teammates' held items for 1-tap transfer/swap
   const heldBagEntries = useMemo(() => {
@@ -589,12 +595,12 @@ export function PartyPrepDrawer({
   // Level-up & Item Evolutions for selectedMon
   const levelEvoTargets = useMemo(() => {
     if (!selectedMon || everstoneCurse || selectedMon.currentHp <= 0) return [];
-    return getMonPendingEvoIds(selectedMon);
-  }, [selectedMon, everstoneCurse]);
+    return getMonPendingEvoIds(selectedMon, Boolean(run.patchMode));
+  }, [selectedMon, everstoneCurse, run.patchMode]);
 
   const evoItemOptions = useMemo(() => {
     if (!selectedMon || everstoneCurse || selectedMon.currentHp <= 0) return [];
-    const pairs = getItemEvolutionsForMon(selectedMon.speciesId);
+    const pairs = getItemEvolutionsForMon(selectedMon.speciesId, Boolean(run.patchMode));
     const bagEvos = run.bag.evoItems ?? {};
     const bagHeld = run.bag.heldItems ?? {};
     const hasWildcard = (bagEvos['evo-stone'] ?? 0) > 0;

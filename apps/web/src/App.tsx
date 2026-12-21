@@ -94,6 +94,7 @@ const DEFAULT_LAUNCH_CONFIG: RunLaunchConfig = {
   overLevel: false,
   evGain: true,
   releaseOnFaint: false,
+  patchMode: false,
   seed: '',
 };
 
@@ -178,6 +179,51 @@ export default function App() {
   useEffect(() => {
     if (profile) applySkin(resolveActiveThemeId(profile));
   }, [profile?.equippedThemeId, profile?.townStyle, profile?.unlockedThemeIds, profile?.unlockedTownStyles, profile?.id]);
+
+  useEffect(() => {
+    if (!profile) return;
+    const profPatch = Boolean(profile.patchMode);
+    setLaunchConfig((prev) => {
+      if (Boolean(prev.patchMode) === profPatch) return prev;
+      const next = { ...prev, patchMode: profPatch };
+      try {
+        localStorage.setItem('rogue_launch_config', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, [profile?.id, profile?.patchMode]);
+
+  const handleTogglePatchMode = useCallback(
+    async (nextPatchMode: boolean): Promise<string | null> => {
+      const p = profile ?? (await ensureProfile());
+      if (!p) return '档案尚未就绪';
+      try {
+        const res = await apiFetch(`/api/profile/${p.id}/patch-mode`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ patchMode: nextPatchMode }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { profile?: PlayerProfile; error?: string };
+        if (!res.ok || !data.profile) return data.error || '切换补丁模式失败';
+        updateProfile(data.profile);
+        setLaunchConfig((prev) => {
+          const next = { ...prev, patchMode: Boolean(data.profile?.patchMode) };
+          try {
+            localStorage.setItem('rogue_launch_config', JSON.stringify(next));
+          } catch {
+            // ignore storage errors
+          }
+          return next;
+        });
+        return null;
+      } catch {
+        return '网络异常，切换补丁模式失败';
+      }
+    },
+    [profile, ensureProfile, updateProfile]
+  );
 
   const handleSelectSkin = useCallback(
     async (themeId: UiThemeId): Promise<string | null> => {
@@ -450,6 +496,7 @@ export default function App() {
         onTopBarStatusChange={handleAdventureTopBarStatus}
         launchConfig={launchConfig}
         onLaunchConfigChange={handleLaunchConfigChange}
+        onTogglePatchMode={handleTogglePatchMode}
         onGoTown={handleGoTown}
         onGoCharacterCards={handleGoCharacterCards}
       />
@@ -463,6 +510,7 @@ export default function App() {
             onSelectTheme={handleSelectTheme}
             profile={profile}
             onSelectSkin={handleSelectSkin}
+            onTogglePatchMode={handleTogglePatchMode}
             onGoTownStyle={handleGoTownStyle}
             hasUnreadChangelog={unreadChangelog}
             onChangelogSeen={() => setUnreadChangelog(false)}

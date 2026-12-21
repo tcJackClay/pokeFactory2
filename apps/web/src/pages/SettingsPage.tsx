@@ -37,6 +37,7 @@ interface SettingsPageProps {
   onSelectTheme: (next: ThemePreference) => void;
   profile?: PlayerProfile | null;
   onSelectSkin?: (themeId: UiThemeId) => Promise<string | null>;
+  onTogglePatchMode?: (next: boolean) => Promise<string | null>;
   onGoTownStyle?: (styleId: TownStyleId) => void;
   hasUnreadChangelog: boolean;
   onChangelogSeen: () => void;
@@ -116,6 +117,7 @@ export function SettingsPage({
   onSelectTheme,
   profile,
   onSelectSkin,
+  onTogglePatchMode,
   onGoTownStyle,
   hasUnreadChangelog,
   onChangelogSeen,
@@ -351,6 +353,20 @@ export function SettingsPage({
                 }}
               />
             </div>
+
+            {/* Patch Mode Toggle */}
+            {onTogglePatchMode && (
+              <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-3">
+                <span className="text-xs font-black text-[var(--wf-ink)]">补丁模式</span>
+                <SettingSwitch
+                  checked={Boolean(profile?.patchMode)}
+                  label="补丁模式"
+                  onToggle={() => {
+                    void onTogglePatchMode(!profile?.patchMode);
+                  }}
+                />
+              </div>
+            )}
 
             {/* Battle Speed */}
             <div className="flex items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-3">

@@ -140,6 +140,7 @@ export function HideoutRaidView({
           battleSeed: `${run.seed}-${nodeId}-hideout-grunt`,
           battleRole: 'OTHER',
           expAll: run.configLab?.expAll ?? true,
+          patchMode: Boolean(run.patchMode),
         }}
         onFinish={async (result) => {
           setStepError(null);
@@ -202,6 +203,7 @@ export function HideoutRaidView({
           isKeyBattle: true,
           battleRole: raidData.isLeaderHideout ? 'TEAM_BOSS' : 'OTHER',
           isTeamAdmin: !raidData.isLeaderHideout,
+          patchMode: Boolean(run.patchMode),
           aiConfig: getCachedAiConfig(),
           aiProfileId: run.profileId,
           playerHabitPrior,

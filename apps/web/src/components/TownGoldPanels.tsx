@@ -1021,6 +1021,7 @@ export function TownDaycarePanel({ profile, onProfileUpdated, onOpenCultivate }:
                     const canEvo = getHubEvolutionOptions(m.speciesId, lvl, {
                       item: m.item,
                       evoItemBag: profile.hubBag?.evoItems,
+                      patchMode: Boolean(profile.patchMode),
                     }).some((o) => o.eligible);
                     return (
                       <div key={m.uid} className="flex items-center justify-between gap-2 py-1">

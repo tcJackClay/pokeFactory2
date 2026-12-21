@@ -316,9 +316,10 @@ export function buildTrainerMonWithCompetitiveSet(opts: {
   shiny?: boolean;
   pokeball?: PokeballId;
   scratch: TrainerHeldItemScratch;
+  patchMode?: boolean;
   rng: () => number;
 }): RogueMonInstance {
-  const { sp, level, difficulty, stage, isKeyTrainer, monIndex, totalMonCount, doubles, isToughRoute, isBattleSim, fixedIv, shiny, pokeball, scratch, rng } = opts;
+  const { sp, level, difficulty, stage, isKeyTrainer, monIndex, totalMonCount, doubles, isToughRoute, isBattleSim, fixedIv, shiny, pokeball, scratch, patchMode, rng } = opts;
 
   const useComp = shouldUseCompetitiveSet({
     difficulty,
@@ -383,6 +384,7 @@ export function buildTrainerMonWithCompetitiveSet(opts: {
     fixedIv,
     shiny,
     pokeball,
+    patchMode: Boolean(patchMode),
     rng,
   });
 }
@@ -1333,6 +1335,7 @@ export interface TrainerEncounterParams {
   hideoutRole?: 'GRUNT' | 'ADMIN' | 'LEADER';
   teamSizeOverride?: number;
   doubles: boolean;
+  patchMode?: boolean;
 }
 
 export function generateTrainerEncounter(params: TrainerEncounterParams): {
@@ -1414,6 +1417,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
         fixedIv,
         shiny: aceShiny,
         scratch: hideoutScratch,
+        patchMode: Boolean(params.patchMode),
         rng,
       });
     });
@@ -1495,6 +1499,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
         isToughRoute,
         fixedIv,
         scratch: routeScratch,
+        patchMode: Boolean(params.patchMode),
         rng,
       });
     });
@@ -1585,6 +1590,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
         shiny: Boolean(params.rivalHasShiny && isAce),
         pokeball: rivalBallId,
         scratch: rivalScratch,
+        patchMode: Boolean(params.patchMode),
         rng,
       });
     });
@@ -1638,6 +1644,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
         isBattleSim: true,
         fixedIv: 31, // Authentic BATTLE_SIM fixedIV = 31 (rogue_trainers.c:1683-1686)
         scratch: simScratch,
+        patchMode: Boolean(params.patchMode),
         rng,
       })
     );
@@ -1750,6 +1757,7 @@ export function generateTrainerEncounter(params: TrainerEncounterParams): {
       shiny: Boolean(isAce && bossAceShiny),
       pokeball: bossBallId,
       scratch: bossScratch,
+      patchMode: Boolean(params.patchMode),
       rng,
     });
   });
@@ -1783,7 +1791,8 @@ export function generateRentalParty(
   level: number,
   count = 3,
   stage = 6,
-  doubles = false
+  doubles = false,
+  patchMode = false
 ): RogueMonInstance[] {
   const rng = createEncounterRng(`${seed}-rental`);
   const simTierStage = Math.max(6, Math.min(10, stage + 3));
@@ -1811,6 +1820,7 @@ export function generateRentalParty(
       fixedIv: 31,
       scratch: rentalScratch,
       rng,
+      patchMode,
     })
   );
 }

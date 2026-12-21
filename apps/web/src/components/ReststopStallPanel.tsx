@@ -130,7 +130,7 @@ export function ReststopStallPanel({
 
   const tutorMoves = useMemo(() => {
     const excludeSet = buildTutorExcludeSet(run.runTrPool);
-    const raw = activeMon ? getSpeciesTutorMoves(activeMon, excludeSet) : [];
+    const raw = activeMon ? getSpeciesTutorMoves(activeMon, excludeSet, Boolean(run.patchMode)) : [];
     const kw = tutorQuery.trim().toLowerCase();
     if (!kw) return raw;
     return raw.filter(
@@ -139,7 +139,7 @@ export function ReststopStallPanel({
         mv.id.includes(kw) ||
         getTypeZh(mv.type).includes(kw)
     );
-  }, [activeMon, run.runTrPool, tutorQuery]);
+  }, [activeMon, run.runTrPool, run.patchMode, tutorQuery]);
 
   // Item Courier state (GBA Rogue_Encounter_DayCare full-catalog order delivered at next Reststop)
   const [courierCat, setCourierCat] = useState<'held_item' | 'evo_item' | 'tm'>('held_item');
@@ -149,7 +149,7 @@ export function ReststopStallPanel({
     const map = new Map<string, string[]>();
     for (const mon of run.party) {
       const monZh = getSpeciesZh(mon.speciesId, mon.name);
-      for (const pair of getItemEvolutionsForMon(mon.speciesId)) {
+      for (const pair of getItemEvolutionsForMon(mon.speciesId, Boolean(run.patchMode))) {
         const list = map.get(pair.itemId);
         if (list) {
           if (!list.includes(monZh)) list.push(monZh);
@@ -159,7 +159,7 @@ export function ReststopStallPanel({
       }
     }
     return map;
-  }, [run.party]);
+  }, [run.party, run.patchMode]);
 
   const courierItems = useMemo(() => {
     const kw = courierQuery.trim().toLowerCase();

@@ -42,6 +42,7 @@ import {
   getCategoryZh,
   getMoveZh,
   getNatureZh,
+  getRawPatchModeSpecies,
   getSpeciesZh,
   getTypeZh,
 } from '@rogue/assets/client';
@@ -190,6 +191,7 @@ interface AdventureMapPageProps {
   onTopBarStatusChange?: (region: string, balls: number, meta?: TopBarMeta) => void;
   launchConfig: RunLaunchConfig;
   onLaunchConfigChange?: (next: RunLaunchConfig) => void;
+  onTogglePatchMode?: (next: boolean) => Promise<string | null>;
   onGoTown: (focusDistrict?: import('@rogue/shared').TownDistrictId) => void;
   onGoCharacterCards?: () => void;
 }
@@ -218,6 +220,7 @@ function AdventureScreen({
   onTopBarStatusChange,
   launchConfig,
   onLaunchConfigChange,
+  onTogglePatchMode,
   onGoTown,
   onGoCharacterCards,
 }: AdventureMapPageProps & { recoveryGeneration: number }) {
@@ -694,6 +697,24 @@ function AdventureScreen({
   const starterPool = useMemo(() => {
     const shinySet = new Set(profile?.shinySafariSpeciesIds ?? []);
     const pcMons = profile?.safariMons ?? [];
+    const hubPatchMode = Boolean(profile?.patchMode);
+
+    const resolveEffectiveTypes = (id: string, fallback?: readonly string[]) => {
+      if (hubPatchMode) {
+        const pm = getRawPatchModeSpecies(id);
+        if (pm?.t && pm.t.length > 0) return [...pm.t];
+      }
+      return fallback ? [...fallback] : [];
+    };
+    const resolveEffectiveBst = (id: string, fallbackBst: number) => {
+      if (hubPatchMode) {
+        const pm = getRawPatchModeSpecies(id);
+        if (pm?.bs && pm.bs.length === 6) {
+          return pm.bs[0] + pm.bs[1] + pm.bs[2] + pm.bs[3] + pm.bs[4] + pm.bs[5];
+        }
+      }
+      return fallbackBst;
+    };
 
     // Authentic Emerald Rogue PC Box: preserve EVERY distinct individual (Normal / Shiny / Unique) by UID!
     if (pcMons.length > 0) {
@@ -706,8 +727,8 @@ function AdventureScreen({
           uid: rec.uid as string | undefined,
           dexNum: dex?.num ?? rec.dexNum ?? 0,
           zhName: getSpeciesZh(rec.speciesId, dex?.name ?? rec.name ?? rec.speciesId),
-          types: dex?.types ? [...dex.types] : [],
-          bst: dex?.bst ?? 0,
+          types: resolveEffectiveTypes(rec.speciesId, dex?.types),
+          bst: resolveEffectiveBst(rec.speciesId, dex?.bst ?? 0),
           shiny: Boolean(rec.shiny),
           nature: rec.nature,
           ability: rec.ability,
@@ -731,8 +752,8 @@ function AdventureScreen({
         uid: undefined as string | undefined,
         dexNum: dex?.num ?? 0,
         zhName: getSpeciesZh(id, dex?.name ?? id),
-        types: dex?.types ? [...dex.types] : [],
-        bst: dex?.bst ?? 0,
+        types: resolveEffectiveTypes(id, dex?.types),
+        bst: resolveEffectiveBst(id, dex?.bst ?? 0),
         shiny: shinySet.has(id),
         nature: undefined as string | undefined,
         ability: undefined as string | undefined,
@@ -750,6 +771,7 @@ function AdventureScreen({
     profile?.safariSpeciesIds,
     profile?.safariMons,
     profile?.shinySafariSpeciesIds,
+    profile?.patchMode,
   ]);
 
   useEffect(() => {
@@ -943,6 +965,7 @@ function AdventureScreen({
         activeCurses: [],
         enabledGimmicks: launchConfig.enabledGimmicks ?? [],
         enemyGimmicksEnabled: Boolean(launchConfig.enemyGimmicksEnabled),
+        patchMode: Boolean(profile?.patchMode ?? launchConfig.patchMode),
         seed: launchConfig.seed.trim() || undefined,
       });
       if (signal.aborted) return;
@@ -2382,6 +2405,7 @@ function AdventureScreen({
           trainerBountyMult: run.cardBountyMult,
           battleSeed: `${run.seed}-${activeNodeData.node.id}`,
           expAll: run.configLab?.expAll ?? true,
+          patchMode: Boolean(run.patchMode),
         }}
         onFinish={handleBattleFinish}
         onReviewProgress={reviewProgress}
@@ -2442,6 +2466,7 @@ function AdventureScreen({
             trainerBountyMult: run.cardBountyMult,
             battleSeed: `${run.seed}-${activeNodeData.node.id}-${reststopRival.id}`,
             expAll: run.configLab?.expAll ?? true,
+            patchMode: Boolean(run.patchMode),
           }}
           onFinish={async (result) => {
             const syncRes = await handleSyncRouteStep({
@@ -4048,7 +4073,9 @@ function AdventureScreen({
     const lockedUniqueNames = lockedUniqueOffers
       .map((o) => `${o.isShiny ? '★' : ''}${o.titleZh || getSpeciesZh(o.speciesId, o.name)}`)
       .join('、');
+    const effectivePatchMode = Boolean(profile?.patchMode ?? launchConfig.patchMode);
     const hasActiveRuleDeviations =
+      effectivePatchMode ||
       hasActiveEnemyGimmickBonus ||
       effectiveBagWipe ||
       !effectiveEvGain ||
@@ -4631,6 +4658,11 @@ function AdventureScreen({
 
                 {hasActiveRuleDeviations && (
                   <div className="mt-2 flex flex-wrap gap-1.5 border-t border-[var(--wf-border-card)] pt-2">
+                    {effectivePatchMode && (
+                      <span className="rounded-full bg-[#7c3aed]/15 px-2 py-0.5 text-[10px] font-black text-[#7c3aed] dark:text-[#c4b5fd]">
+                        补丁模式
+                      </span>
+                    )}
                     {hasActiveEnemyGimmickBonus && (
                       <span className="rounded-full bg-[#e11d48]/15 px-2 py-0.5 text-[10px] font-black text-[#e11d48] dark:text-[#fda4af]">
                         敌方机制 +30%
@@ -4966,6 +4998,37 @@ function AdventureScreen({
                         ]}
                         className="w-52"
                       />
+                    </div>
+
+                    <div className="flex min-h-10 items-center justify-between gap-2 border-t border-[var(--wf-border-card)] pt-2">
+                      <span className="text-[11px] font-black text-[var(--wf-ink)]">补丁模式</span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={effectivePatchMode}
+                        aria-label="补丁模式"
+                        onClick={() => {
+                          const nextVal = !effectivePatchMode;
+                          setRulesFocusTip(
+                            nextVal
+                              ? '补丁模式：启用原版 825 只物种改版与 95 个招式调整（含冻伤与进化简化）'
+                              : '标准模式：恢复官方默认物种属性、种族值、特性与招式'
+                          );
+                          onLaunchConfigChange({ ...launchConfig, patchMode: nextVal });
+                          if (onTogglePatchMode) {
+                            void onTogglePatchMode(nextVal);
+                          }
+                        }}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition ${
+                          effectivePatchMode ? 'bg-[#7c3aed]' : 'bg-slate-400/50 dark:bg-slate-600'
+                        }`}
+                      >
+                        <span
+                          className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                            effectivePatchMode ? 'translate-x-5' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
                     </div>
 
                     {!labDexRulesUnlocked ? (

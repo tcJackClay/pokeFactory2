@@ -361,6 +361,7 @@ export function PcBoxPage({ profile, onProfileUpdated, onGoAdventure, onGoTown }
             const canEvolveNow = getHubEvolutionOptions(mon.speciesId, hubLevel, {
               item: mon.item,
               evoItemBag: profile?.hubBag?.evoItems,
+              patchMode: Boolean(profile?.patchMode),
             }).some((o) => o.eligible);
             const isStarter = starterRecord ? starterRecord.uid === mon.uid : preferredStarter === mon.speciesId;
             const isPartner = partnerRecord ? partnerRecord.uid === mon.uid : preferredPartner === mon.speciesId;

@@ -42,6 +42,7 @@ import {
   getZMoveBasePower,
   isMoveAbilityDelayed,
 } from './ai.js';
+import { getPatchModeMove, hasSpeciesProfileRevision } from './balancePatch.js';
 import { isMegaSpecies, isPrimalSpecies } from './dexLookup.js';
 import { resolveEffectiveAiTier, type ResolvedAiTier } from './ai/config.js';
 import {
@@ -53,7 +54,7 @@ import { BattleHabitObserver } from './ai/opponentModel.js';
 import { RevealedIntelTracker } from './ai/revealedIntel.js';
 import { buildScrubbedHypotheses } from './ai/scrub.js';
 import { pickBestForceSwitch } from './ai/turnSearch.js';
-import { attachRogueBattleHooks, serializeTeraMap } from './battleHooks.js';
+import { attachRogueBattleHooks, serializeFrostbiteSet, serializeTeraMap } from './battleHooks.js';
 import { calculateCaptureAttempt } from './capture.js';
 import { applyExpGain, calculateDefeatExp } from './experience.js';
 import { applyPostTrainerNatureEvGain, calcMaxHp, expForLevel, getBaseEggSpeciesId, toShowdownSet } from './monFactory.js';
@@ -657,6 +658,7 @@ export class RogueBattleSession {
       teraEnabled:
         this.enabledBattleGimmicks.includes('tera') || this.enemyEnabledBattleGimmicks.includes('tera'),
       teraMap: this.teraMap,
+      patchMode: Boolean(this.config.patchMode),
       rng: () => this.battleRng(),
       onLog: (text, kind) => this.appendLog(text, kind),
     });
@@ -2231,6 +2233,7 @@ export class RogueBattleSession {
             softLevelCap: softCap,
             overLevel: allowOverLevel,
             expMult,
+            patchMode: Boolean(this.config.patchMode),
           });
           // Sync mid-battle level-up HP, level & live combat stats cleanly
           // (preserving Zygarde-Complete / Terapagos form HP, while keeping transformed Ditto's true base HP & copied combat stats!) (D14, D23)
@@ -2571,6 +2574,8 @@ export class RogueBattleSession {
       teraEnabled:
         this.enabledBattleGimmicks.includes('tera') || this.enemyEnabledBattleGimmicks.includes('tera'),
       teraBySideIndex: serializeTeraMap(this.battle, this.teraMap),
+      patchMode: Boolean(this.config.patchMode),
+      frostbiteBySideIndex: serializeFrostbiteSet(this.battle),
     };
   }
 
@@ -3843,10 +3848,17 @@ export class RogueBattleSession {
       shiny: displayShiny,
       fainted: simMon.fainted,
       boosts: { ...(simMon.boosts as unknown as Record<string, number>) },
-      volatiles: extractTimedMap(
-        simMon.volatiles as unknown as Record<string, unknown>,
-        (id) => VOLATILE_ZH[id] ?? null
-      ),
+      volatiles: (() => {
+        const list = extractTimedMap(
+          simMon.volatiles as unknown as Record<string, unknown>,
+          (id) => VOLATILE_ZH[id] ?? null
+        );
+        const fbSet = (this.battle as unknown as { __patchFrostbittenMons?: Set<SimPokemon> }).__patchFrostbittenMons;
+        if (fbSet?.has(simMon) && !simMon.fainted) {
+          list.unshift({ id: 'frostbite', label: '冻伤' });
+        }
+        return list;
+      })(),
       terastallizedType:
         (simMon as unknown as { terastallized?: string }).terastallized ||
         this.teraMap.get(simMon)?.teraType,
@@ -3855,6 +3867,7 @@ export class RogueBattleSession {
       isPrimal: isPrimalSpecies(simMon.species),
       isUltraBurst: simMon.species.id === 'necrozmaultra',
       uniqueRarity: src?.uniqueMeta?.rarity,
+      isRevised: Boolean(this.config.patchMode && hasSpeciesProfileRevision(displaySpeciesId)),
       hasMissingPp: simMon.moveSlots.some((s) => s.pp < s.maxpp),
     };
   }
@@ -3944,20 +3957,25 @@ export class RogueBattleSession {
           (rawMoves.length === (playerActiveSim?.moveSlots.length ?? 0)
             ? playerActiveSim?.moveSlots[idx]
             : undefined);
+      const patchMove = !isDynamaxed ? getPatchModeMove(effectiveMoveId, this.config.patchMode) : undefined;
       let category =
         isDynamaxed && effectiveMoveId !== 'maxguard' && baseDexMove.exists
           ? baseDexMove.category
-          : dexMove.exists
-            ? dexMove.category
-            : 'Physical';
-      let moveType: string = dexMove.exists ? dexMove.type : 'Normal';
+          : patchMove?.cat
+            ? patchMove.cat
+            : dexMove.exists
+              ? dexMove.category
+              : 'Physical';
+      let moveType: string = patchMove?.t ?? (dexMove.exists ? dexMove.type : 'Normal');
       // Compute REAL Gen 8 Max Move base power (90-150 BP, never @pkmn/dex's placeholder 10!) (D20)
       let displayBasePower =
         isDynamaxed && maxMovesArr[idx]?.move
           ? getMaxMoveBasePower(baseDexMove)
-          : dexMove.exists
-            ? dexMove.basePower
-            : 0;
+          : patchMove?.bp !== undefined
+            ? patchMove.bp
+            : dexMove.exists
+              ? dexMove.basePower
+              : 0;
 
       // Dynamic live basePower & type for conditional moves (matches @pkmn/sim basePowerCallback)
       if (!isDynamaxed && playerActiveSim && dexMove.exists && category !== 'Status') {
@@ -4096,11 +4114,13 @@ export class RogueBattleSession {
 
       const basePriority = isDynamaxed
         ? 0
-        : playerActiveSim && dexMove.exists
-          ? getEffectiveMovePriority(dexMove, playerActiveSim, this.battle)
-          : dexMove.exists
-            ? dexMove.priority
-            : 0;
+        : patchMove?.prio !== undefined
+          ? patchMove.prio
+          : playerActiveSim && dexMove.exists
+            ? getEffectiveMovePriority(dexMove, playerActiveSim, this.battle)
+            : dexMove.exists
+              ? dexMove.priority
+              : 0;
       const effectivePriority =
         !isDynamaxed &&
         basePriority === 0 &&
@@ -4118,8 +4138,9 @@ export class RogueBattleSession {
         category,
         target: effectiveTarget,
         basePower: displayBasePower,
-        accuracy: dexMove.exists ? dexMove.accuracy : 100,
+        accuracy: patchMove?.acc !== undefined ? patchMove.acc : (dexMove.exists ? dexMove.accuracy : 100),
         shortDesc: getMoveDescZh(effectiveMoveId, dexMove.exists ? dexMove.shortDesc : ''),
+        ...(patchMove ? { isRevised: true } : {}),
         pp: ppVal,
         maxPp: maxPpVal,
         disabled: disabledVal,

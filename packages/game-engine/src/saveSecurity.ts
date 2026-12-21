@@ -4,6 +4,7 @@ import {
   getBaseEggSpeciesId,
   getDexMoveSummary,
   getDexSpeciesById,
+  getEffectiveSpeciesAbilities,
   isLegendaryOrMythicalSpecies,
   isSimBattleSpecies,
   sanitizeUniqueMeta,
@@ -138,7 +139,8 @@ function sanitizeIvs(raw: unknown): StatBlock {
 function sanitizeCustomMoveIds(
   speciesId: string,
   raw: unknown,
-  uniqueMeta?: UniqueMonMeta
+  uniqueMeta?: UniqueMonMeta,
+  patchMode = false
 ): string[] | undefined {
   if (!Array.isArray(raw) || raw.length === 0) return undefined;
   const exoticSet = new Set(
@@ -152,7 +154,7 @@ function sanitizeCustomMoveIds(
     if (!mvId || out.includes(mvId)) continue;
     const dexMv = getDexMoveSummary(mvId);
     if (!dexMv) continue;
-    if (exoticSet.has(mvId) || canSpeciesLearnMove(speciesId, mvId)) {
+    if (exoticSet.has(mvId) || canSpeciesLearnMove(speciesId, mvId) || (patchMode && canSpeciesLearnMove(speciesId, mvId, true))) {
       out.push(dexMv.id);
     }
   }
@@ -163,12 +165,19 @@ function sanitizeAbilityForSpecies(
   sp: NonNullable<ReturnType<typeof getDexSpeciesById>>,
   rawAbility: unknown,
   uniqueMeta?: UniqueMonMeta,
-  legacyUniqueVariant = false
+  legacyUniqueVariant = false,
+  patchMode = false
 ): string {
   if (uniqueMeta?.exoticAbility) return uniqueMeta.exoticAbility;
   const candidate = typeof rawAbility === 'string' ? rawAbility.trim() : '';
   if (legacyUniqueVariant && candidate) return candidate.slice(0, 40);
   const legal = Object.values(sp.abilities).filter((a): a is string => Boolean(a));
+  if (patchMode) {
+    const patchAb = getEffectiveSpeciesAbilities(sp.id, true);
+    for (const a of Object.values(patchAb)) {
+      if (a && !legal.includes(a)) legal.push(a);
+    }
+  }
   if (sp.id === 'zygarde' || sp.id === 'zygarde10') {
     legal.push('Power Construct');
   }
@@ -176,7 +185,7 @@ function sanitizeAbilityForSpecies(
   return sp.abilities['0'] || legal[0] || '';
 }
 
-function sanitizeSafariMonList(rawList: unknown, now: string): SafariMonRecord[] {
+function sanitizeSafariMonList(rawList: unknown, now: string, patchMode = false): SafariMonRecord[] {
   if (!Array.isArray(rawList)) return [];
   const out: SafariMonRecord[] = [];
   const seenUids = new Set<string>();
@@ -193,11 +202,11 @@ function sanitizeSafariMonList(rawList: unknown, now: string): SafariMonRecord[]
     const uniqueMeta = sanitizeUniqueMeta(o.uniqueMeta);
     const legacyUniqueVariant = !uniqueMeta && Boolean(o.isUniqueVariant);
     const nature = typeof o.nature === 'string' && isValidNatureName(o.nature) ? o.nature : 'Hardy';
-    const ability = sanitizeAbilityForSpecies(sp, o.ability, uniqueMeta, legacyUniqueVariant);
+    const ability = sanitizeAbilityForSpecies(sp, o.ability, uniqueMeta, legacyUniqueVariant, patchMode);
     const rawItem = typeof o.item === 'string' ? o.item.trim() : '';
     const itemMeta = rawItem ? getHeldItemMeta(rawItem) : undefined;
     const item = itemMeta ? itemMeta.showdownName : undefined;
-    const customMoveIds = sanitizeCustomMoveIds(sp.id, o.customMoveIds, uniqueMeta);
+    const customMoveIds = sanitizeCustomMoveIds(sp.id, o.customMoveIds, uniqueMeta, patchMode);
     const movePpUps =
       o.movePpUps && typeof o.movePpUps === 'object' && !Array.isArray(o.movePpUps)
         ? sanitizeQtyRecord(o.movePpUps, 3, 20)
@@ -243,7 +252,7 @@ function sanitizeSafariMonList(rawList: unknown, now: string): SafariMonRecord[]
   return out;
 }
 
-function sanitizeSafariWildPoolList(rawList: unknown, now: string): SafariWildPoolEntry[] {
+function sanitizeSafariWildPoolList(rawList: unknown, now: string, patchMode = false): SafariWildPoolEntry[] {
   if (!Array.isArray(rawList)) return [];
   const out: SafariWildPoolEntry[] = [];
   const seenUids = new Set<string>();
@@ -259,8 +268,8 @@ function sanitizeSafariWildPoolList(rawList: unknown, now: string): SafariWildPo
     seenUids.add(uid);
     const uniqueMeta = sanitizeUniqueMeta(o.uniqueMeta);
     const nature = typeof o.nature === 'string' && isValidNatureName(o.nature) ? o.nature : 'Hardy';
-    const ability = sanitizeAbilityForSpecies(sp, o.ability, uniqueMeta);
-    const customMoveIds = sanitizeCustomMoveIds(sp.id, o.customMoveIds, uniqueMeta);
+    const ability = sanitizeAbilityForSpecies(sp, o.ability, uniqueMeta, false, patchMode);
+    const customMoveIds = sanitizeCustomMoveIds(sp.id, o.customMoveIds, uniqueMeta, patchMode);
     out.push({
       uid,
       speciesId: sp.id,
@@ -604,8 +613,9 @@ export function sanitizeImportedProfile(
   >;
   const clearedGenerations = filterStringArray(incoming.clearedGenerations, VALID_GENERATION_IDS, 12) as GenerationId[];
 
-  const safariMons = sanitizeSafariMonList(incoming.safariMons, now);
-  const safariWildPool = sanitizeSafariWildPoolList(incoming.safariWildPool, now);
+  const patchMode = Boolean(incoming.patchMode);
+  const safariMons = sanitizeSafariMonList(incoming.safariMons, now, patchMode);
+  const safariWildPool = sanitizeSafariWildPoolList(incoming.safariWildPool, now, patchMode);
   const daycareSlotCap = getDaycareExpSlotCount(hubUpgrades);
   const validSafariUids = new Set(safariMons.map((m) => m.uid));
   const daycareSlotUids =
@@ -745,6 +755,7 @@ export function sanitizeImportedProfile(
     hallOfFameCount,
     unlockedCardIds,
     equippedCardId,
+    patchMode: Boolean(incoming.patchMode),
     bestPartySpeciesIds: filterStringArray(incoming.bestPartySpeciesIds, undefined, 6),
     createdAt: typeof incoming.createdAt === 'string' ? incoming.createdAt : now,
     updatedAt: now,

@@ -8,6 +8,11 @@ import {
   ensureBalancePatchesApplied,
   getBalanceLearnsetAdditions,
   getBalanceLearnsetRemovals,
+  getEffectiveSpeciesAbilities,
+  getEffectiveSpeciesBaseStats,
+  getEffectiveSpeciesTypes,
+  getPatchModeMove,
+  getPatchModeSpecies,
 } from './balancePatch.js';
 
 ensureBalancePatchesApplied();
@@ -268,40 +273,64 @@ export function expForLevel(level: number): number {
   return Math.floor(Math.pow(level, 3));
 }
 
-export function makeMoveSlot(moveNameOrId: string): RogueMoveSlot | null {
+export function makeMoveSlot(moveNameOrId: string, patchMode?: boolean): RogueMoveSlot | null {
   const simMove = SimDex.moves.get(moveNameOrId);
   if (!simMove || !simMove.exists || simMove.isZ || simMove.isMax) return null;
   const m = Dex.moves.get(simMove.id);
   const src = m.exists ? m : simMove;
+  const pm = getPatchModeMove(simMove.id, patchMode);
+  const maxPp = pm?.pp ?? simMove.pp;
   return {
     id: simMove.id,
     name: simMove.name,
-    type: src.type,
-    category: src.category as RogueMoveSlot['category'],
-    basePower: src.basePower,
-    accuracy: src.accuracy,
-    pp: simMove.pp,
-    maxPp: simMove.pp,
+    type: pm?.t ?? src.type,
+    category: (pm?.cat ?? src.category) as RogueMoveSlot['category'],
+    basePower: pm?.bp ?? src.basePower,
+    accuracy: pm?.acc ?? src.accuracy,
+    pp: maxPp,
+    maxPp,
   };
 }
 
-export function getEffectiveLevelUpLearnset(speciesId: string): Array<[number, string]> {
+export function getEffectiveLevelUpLearnset(speciesId: string, patchMode?: boolean): Array<[number, string]> {
   const sp = Dex.species.get(speciesId);
-  const direct = getSpeciesLevelUpLearnset(sp.exists ? sp.id : speciesId);
-  if (direct.length > 0) return direct;
-  if (sp.exists && sp.baseSpecies && sp.baseSpecies !== sp.name) {
+  const spId = sp.exists ? sp.id : speciesId;
+  let baseList = getSpeciesLevelUpLearnset(spId);
+  if (baseList.length === 0 && sp.exists && sp.baseSpecies && sp.baseSpecies !== sp.name) {
     const base = Dex.species.get(sp.baseSpecies);
     if (base.exists) {
       const baseLs = getSpeciesLevelUpLearnset(base.id);
-      if (baseLs.length > 0) return baseLs;
+      if (baseLs.length > 0) baseList = baseLs;
     }
   }
-  return direct;
+  const pm = getPatchModeSpecies(spId, patchMode);
+  if (pm?.lu && pm.lu.length > 0) {
+    if (pm.lm === 'R') {
+      return pm.lu.map(([lvl, mv]) => [lvl, mv]);
+    }
+    // MERGE mode: combine base + patch entries without duplicate (level, moveId)
+    const seen = new Set(baseList.map(([l, m]) => `${l}:${m}`));
+    const merged: Array<[number, string]> = [...baseList];
+    for (const [lvl, mv] of pm.lu) {
+      const k = `${lvl}:${mv}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        merged.push([lvl, mv]);
+      }
+    }
+    merged.sort((a, b) => a[0] - b[0]);
+    return merged;
+  }
+  return baseList;
 }
 
-export function pickDefaultMovesForSpecies(speciesId: string, level: number): RogueMoveSlot[] {
+export function pickDefaultMovesForSpecies(
+  speciesId: string,
+  level: number,
+  patchMode?: boolean
+): RogueMoveSlot[] {
   const species = Dex.species.get(speciesId);
-  const learnset = getEffectiveLevelUpLearnset(species.id || speciesId);
+  const learnset = getEffectiveLevelUpLearnset(species.id || speciesId, patchMode);
 
   // Gather moves learned at or below `level`, keeping highest learned level per move
   const learnedMap = new Map<string, number>();
@@ -313,7 +342,7 @@ export function pickDefaultMovesForSpecies(speciesId: string, level: number): Ro
 
   const learnedSlots: Array<{ slot: RogueMoveSlot; lvl: number }> = [];
   for (const [moveId, lvl] of learnedMap.entries()) {
-    const slot = makeMoveSlot(moveId);
+    const slot = makeMoveSlot(moveId, patchMode);
     if (slot) {
       learnedSlots.push({ slot, lvl });
     }
@@ -324,7 +353,7 @@ export function pickDefaultMovesForSpecies(speciesId: string, level: number): Ro
 
   const selected: RogueMoveSlot[] = [];
   const seen = new Set<string>();
-  const speciesTypes = new Set<string>(species.types ?? []);
+  const speciesTypes = new Set<string>(getEffectiveSpeciesTypes(species.id || speciesId, patchMode));
 
   const addSlot = (s?: RogueMoveSlot | null) => {
     if (!s || seen.has(s.id) || selected.length >= 4) return;
@@ -410,11 +439,13 @@ export interface CreateMonOptions {
   perfectIvCount?: number;
   teraType?: string;
   gigantamax?: boolean;
+  patchMode?: boolean;
   rng?: () => number;
 }
 
 export function createRogueMon(opts: CreateMonOptions): RogueMonInstance {
   const rand = opts.rng ?? Math.random;
+  const patchMode = Boolean(opts.patchMode);
   let species = Dex.species.get(opts.speciesId);
   if (!species.exists || !isSimBattleSpecies(species.id)) {
     // Graceful fallback to base species or Pikachu if an unsupported form is requested
@@ -450,18 +481,29 @@ export function createRogueMon(opts: CreateMonOptions): RogueMonInstance {
   }
 
   const evs: StatBlock = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
-  const maxHp = calcMaxHp(species.baseStats.hp, ivs.hp, evs.hp, opts.level);
+  const effectiveBaseStats = getEffectiveSpeciesBaseStats(species.id, patchMode);
+  const effectiveTypes = getEffectiveSpeciesTypes(species.id, patchMode);
+  const effectiveAbilities = getEffectiveSpeciesAbilities(species.id, patchMode);
+  const maxHp = calcMaxHp(effectiveBaseStats.hp, ivs.hp, evs.hp, opts.level);
   const moves =
     opts.customMoves && opts.customMoves.length > 0
-      ? (opts.customMoves.map(makeMoveSlot).filter(Boolean) as RogueMoveSlot[])
-      : pickDefaultMovesForSpecies(species.id, opts.level);
+      ? (opts.customMoves.map((mv) => makeMoveSlot(mv, patchMode)).filter(Boolean) as RogueMoveSlot[])
+      : pickDefaultMovesForSpecies(species.id, opts.level, patchMode);
 
-  const simSpForAb = SimDex.species.get(species.id);
-  const legalAbilities = Object.values((simSpForAb.exists ? simSpForAb.abilities : species.abilities) as unknown as Record<string, string | undefined>).filter(Boolean);
+  const legalAbilities = [effectiveAbilities[0], effectiveAbilities[1], effectiveAbilities.H].filter(
+    (a): a is string => Boolean(a)
+  );
+  const defaultPool = [effectiveAbilities[0], effectiveAbilities[1]].filter((a): a is string => Boolean(a));
+  const pickedFallback =
+    defaultPool.length > 0
+      ? defaultPool[Math.floor(rand() * defaultPool.length)]
+      : pickLegalAbility(species, rand);
   const ability =
     opts.ability && legalAbilities.includes(opts.ability) && SimDex.abilities.get(opts.ability).exists
       ? opts.ability
-      : pickLegalAbility(species, rand);
+      : patchMode
+        ? pickedFallback
+        : pickLegalAbility(species, rand);
   const nature =
     opts.nature && NATURES.includes(opts.nature)
       ? opts.nature
@@ -471,12 +513,25 @@ export function createRogueMon(opts: CreateMonOptions): RogueMonInstance {
     ? `mon_${species.id}_${Math.floor(rand() * 0x100000000).toString(36)}_${Math.floor(rand() * 0x1000000).toString(36)}`
     : `mon_${Date.now().toString(36)}_${Math.floor(rand() * 1e7).toString(36)}`;
 
+  const effectiveBst = patchMode
+    ? effectiveBaseStats.hp +
+      effectiveBaseStats.atk +
+      effectiveBaseStats.def +
+      effectiveBaseStats.spa +
+      effectiveBaseStats.spd +
+      effectiveBaseStats.spe
+    : getEffectiveSpeciesBst(
+        species.id,
+        opts.item && SimDex.items.get(opts.item).exists ? SimDex.items.get(opts.item).name : '',
+        ability
+      );
+
   return {
     uid: opts.uid ?? generatedUid,
     speciesId: species.id,
     dexNum: species.num,
     name: species.name,
-    types: [...species.types],
+    types: [...effectiveTypes],
     level: opts.level,
     exp: expForLevel(opts.level),
     nextLevelExp: expForLevel(opts.level + 1),
@@ -484,11 +539,7 @@ export function createRogueMon(opts: CreateMonOptions): RogueMonInstance {
     currentHp: maxHp,
     status: '',
     ability,
-    bst: getEffectiveSpeciesBst(
-      species.id,
-      opts.item && SimDex.items.get(opts.item).exists ? SimDex.items.get(opts.item).name : '',
-      ability
-    ),
+    bst: effectiveBst,
     nature,
     item: opts.item && SimDex.items.get(opts.item).exists ? SimDex.items.get(opts.item).name : '',
     shiny: Boolean(opts.shiny),
@@ -538,9 +589,10 @@ export function getBaseEggSpeciesId(speciesId: string): string {
 
 const LEARNSET_CACHE = new Map<string, Map<string, string[]>>();
 
-function getLearnsetForSpeciesRaw(speciesId: string): Map<string, string[]> {
+function getLearnsetForSpeciesRaw(speciesId: string, patchMode?: boolean): Map<string, string[]> {
   const key = speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const cached = LEARNSET_CACHE.get(key);
+  const cacheKey = patchMode ? `${key}:P` : key;
+  const cached = LEARNSET_CACHE.get(cacheKey);
   if (cached) return cached;
 
   const merged = new Map<string, string[]>();
@@ -581,6 +633,34 @@ function getLearnsetForSpeciesRaw(speciesId: string): Map<string, string[]> {
       if (mvId) merged.delete(mvId);
     }
 
+    if (patchMode) {
+      const pm = getPatchModeSpecies(curId, true);
+      if (pm?.tm) {
+        for (const rawMv of pm.tm) {
+          const mvId = rawMv.toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (!mvId) continue;
+          const prev = merged.get(mvId);
+          if (prev) {
+            if (!prev.includes('P')) prev.push('P');
+          } else {
+            merged.set(mvId, ['P']);
+          }
+        }
+      }
+      if (pm?.lu) {
+        for (const [, rawMv] of pm.lu) {
+          const mvId = rawMv.toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (!mvId) continue;
+          const prev = merged.get(mvId);
+          if (prev) {
+            if (!prev.includes('PL')) prev.push('PL');
+          } else {
+            merged.set(mvId, ['PL']);
+          }
+        }
+      }
+    }
+
     const sp = Dex.species.get(curId);
     if (sp.exists) {
       if (sp.prevo) {
@@ -594,7 +674,7 @@ function getLearnsetForSpeciesRaw(speciesId: string): Map<string, string[]> {
     }
   }
 
-  LEARNSET_CACHE.set(key, merged);
+  LEARNSET_CACHE.set(cacheKey, merged);
   return merged;
 }
 
@@ -602,15 +682,19 @@ function getLearnsetForSpeciesRaw(speciesId: string): Map<string, string[]> {
  * Authentic @pkmn/sim learnset check (walks species -> prevo -> baseSpecies).
  * Replaces crude STAB/type guessing for TM/TR/Tutor compatibility.
  */
-export function canSpeciesLearnMove(speciesId: string, moveId: string): boolean {
+export function canSpeciesLearnMove(
+  speciesId: string,
+  moveId: string,
+  patchMode?: boolean
+): boolean {
   const spKey = speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
   const mvKey = moveId.toLowerCase().replace(/[^a-z0-9]/g, '');
   if (!mvKey) return false;
   if (spKey === 'mew' || spKey === 'smeargle') return true;
-  const ls = getLearnsetForSpeciesRaw(spKey);
+  const ls = getLearnsetForSpeciesRaw(spKey, patchMode);
   if (ls.has(mvKey)) return true;
   // Also accept level-up learnset asset fallback (including baseSpecies fallback for alt forms)
-  return getEffectiveLevelUpLearnset(spKey).some(([, id]) => id === mvKey);
+  return getEffectiveLevelUpLearnset(spKey, patchMode).some(([, id]) => id === mvKey);
 }
 
 /**
@@ -662,9 +746,10 @@ function getEffectiveTutorSortPower(slot: RogueMoveSlot): number {
  */
 export function getSpeciesTutorMoves(
   mon: RogueMonInstance,
-  excludeMoveIds: ReadonlySet<string> = new Set()
+  excludeMoveIds: ReadonlySet<string> = new Set(),
+  patchMode?: boolean
 ): TutorMoveEntry[] {
-  const ls = getLearnsetForSpeciesRaw(mon.speciesId);
+  const ls = getLearnsetForSpeciesRaw(mon.speciesId, patchMode);
   const currentIds = new Set(mon.moves.map((m) => m.id));
   const seen = new Set<string>();
   const results: TutorMoveEntry[] = [];
@@ -674,9 +759,9 @@ export function getSpeciesTutorMoves(
     const isEgg = sources.some((s) => s.includes('E'));
     const isTutor = sources.some((s) => s.includes('T'));
     const isTm = sources.some((s) => s.endsWith('M'));
-    const isBalance = sources.includes('B');
+    const isBalance = sources.includes('B') || sources.includes('P');
     if (!isEgg && !isTutor && !isTm && !isBalance) continue;
-    const slot = makeMoveSlot(mvId);
+    const slot = makeMoveSlot(mvId, patchMode);
     if (!slot) continue;
     seen.add(slot.id);
     results.push({
@@ -695,9 +780,9 @@ export function getSpeciesTutorMoves(
   return results;
 }
 
-export function getMonRelearnableMoves(mon: RogueMonInstance): RogueMoveSlot[] {
+export function getMonRelearnableMoves(mon: RogueMonInstance, patchMode?: boolean): RogueMoveSlot[] {
   const species = Dex.species.get(mon.speciesId);
-  const learnset = getEffectiveLevelUpLearnset(species.id || mon.speciesId);
+  const learnset = getEffectiveLevelUpLearnset(species.id || mon.speciesId, patchMode);
   const currentIds = new Set(mon.moves.map((m) => m.id));
   const seen = new Set<string>();
   const uniqueSlots: RogueMoveSlot[] = [];
@@ -705,7 +790,7 @@ export function getMonRelearnableMoves(mon: RogueMonInstance): RogueMoveSlot[] {
 
   // Always allow free in-run relearning of this Unique Pokémon's cross-species exotic moves!
   for (const mvId of mon.uniqueMeta?.exoticMoveIds ?? []) {
-    const slot = makeMoveSlot(mvId);
+    const slot = makeMoveSlot(mvId, patchMode);
     if (!slot || currentIds.has(slot.id) || seen.has(slot.id)) continue;
     seen.add(slot.id);
     uniqueSlots.push(slot);
@@ -713,7 +798,7 @@ export function getMonRelearnableMoves(mon: RogueMonInstance): RogueMoveSlot[] {
 
   for (const [reqLvl, moveId] of learnset) {
     if (reqLvl > mon.level) continue;
-    const slot = makeMoveSlot(moveId);
+    const slot = makeMoveSlot(moveId, patchMode);
     if (!slot || currentIds.has(slot.id) || seen.has(slot.id)) continue;
     seen.add(slot.id);
     results.push({ slot, lvl: reqLvl });

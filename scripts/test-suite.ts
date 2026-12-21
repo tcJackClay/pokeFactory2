@@ -31,6 +31,8 @@ import {
   getSpeciesCompetitiveSets,
   getSpeciesZh,
   normalizeShowdownSpriteId,
+  PATCH_MODE_MOVES,
+  PATCH_MODE_SPECIES,
   POKEDEX_VARIANTS,
   QUESTS,
   resolveLocalTrainerSpriteKey,
@@ -63,7 +65,10 @@ import {
   generateWildEncounter,
   getBaseEggSpeciesId,
   getEffectiveLevelUpLearnset,
+  getEffectiveSpeciesAbilities,
+  getEffectiveSpeciesBaseStats,
   getEffectiveSpeciesBst,
+  getEffectiveSpeciesTypes,
   getEligibleEvolutionIds,
   getHubEvolutionOptions,
   getItemEvolutionIds,
@@ -73,6 +78,7 @@ import {
   getMonRelearnableMoves,
   getSpeciesForwardLineageTypes,
   getSpeciesLineageIds,
+  getSpeciesPatchDiffSummary,
   getSpeciesSelfAndPrevoIds,
   getSpeciesTutorMoves,
   getVariantSpeciesPools,
@@ -10244,5 +10250,273 @@ describe('GBA Move Tutor Parity & Balance Patch Table', () => {
     dblSess.submitAction({ type: 'move', moveSlot: 1 });
     const allyHpAfter = dblSess.getSnapshot().playerActives![1].hp;
     assert.ok(allyHpAfter > allyHpBefore, `Milk Drink targeting ally (-2) must heal ally (${allyHpBefore} -> ${allyHpAfter})`);
+  });
+});
+
+describe('Emerald Rogue Patch Mode (Revised Mode)', () => {
+  test('Full upstream dataset (825 species, 95 moves) is strictly isolated from Standard Mode', () => {
+    assert.equal(Object.keys(PATCH_MODE_SPECIES).length, 825);
+    assert.equal(Object.keys(PATCH_MODE_MOVES).length, 95);
+
+    // Flygon: Standard Ground/Dragon (80/100/80/80/80/100, Levitate) vs Patch Bug/Dragon (90/110/85/130/85/100, Compound Eyes)
+    assert.deepEqual(getEffectiveSpeciesTypes('flygon', false), ['Ground', 'Dragon']);
+    assert.deepEqual(getEffectiveSpeciesTypes('flygon', true), ['Bug', 'Dragon']);
+    assert.equal(getEffectiveSpeciesBaseStats('flygon', false).spa, 80);
+    assert.equal(getEffectiveSpeciesBaseStats('flygon', true).spa, 130);
+    assert.equal(getEffectiveSpeciesAbilities('flygon', false)[0], 'Levitate');
+    assert.equal(getEffectiveSpeciesAbilities('flygon', true).H, 'Compound Eyes');
+    assert.equal(canSpeciesLearnMove('flygon', 'quiverdance', false), false);
+    assert.equal(canSpeciesLearnMove('flygon', 'quiverdance', true), true);
+
+    // Sunflora: Grass -> Grass/Fire, Seed Sower; Swampert: gains Water Veil (H) + Toxic/Scald
+    assert.deepEqual(getEffectiveSpeciesTypes('sunflora', false), ['Grass']);
+    assert.deepEqual(getEffectiveSpeciesTypes('sunflora', true), ['Grass', 'Fire']);
+    assert.equal(getEffectiveSpeciesAbilities('sunflora', true).H, 'Seed Sower');
+    assert.equal(getEffectiveSpeciesAbilities('swampert', true).H, 'Water Veil');
+    assert.equal(canSpeciesLearnMove('swampert', 'scald', true), true);
+
+    // Revised moves strictly isolated per-call
+    assert.equal(makeMoveSlot('rockclimb', false)?.type, 'Normal');
+    assert.equal(makeMoveSlot('rockclimb', false)?.basePower, 90);
+    assert.equal(makeMoveSlot('rockclimb', true)?.type, 'Rock');
+    assert.equal(makeMoveSlot('rockclimb', true)?.basePower, 80);
+    assert.equal(makeMoveSlot('cut', false)?.type, 'Normal');
+    assert.equal(makeMoveSlot('cut', true)?.type, 'Grass');
+    assert.equal(makeMoveSlot('cut', true)?.basePower, 60);
+    assert.equal(makeMoveSlot('recover', false)?.maxPp, 5);
+    assert.equal(makeMoveSlot('recover', true)?.maxPp, 10);
+
+    // Evolution simplifications (Deino Lv.38 instead of Lv.50; Eevee -> Sylveon via Shiny Stone)
+    const deino38 = createRogueMon({ speciesId: 'deino', level: 38, patchMode: true });
+    assert.deepEqual(getEligibleEvolutionIds('deino', 38, deino38, false), []);
+    assert.deepEqual(getEligibleEvolutionIds('deino', 38, deino38, true), ['zweilous']);
+    const eeveePatchItems = getItemEvolutionsForMon('eevee', true);
+    assert.ok(
+      eeveePatchItems.some((e) => e.targetSpeciesId === 'sylveon' && e.itemId === 'shiny-stone'),
+      'Patch Mode must allow Eevee -> Sylveon via Shiny Stone'
+    );
+    const diff = getSpeciesPatchDiffSummary('flygon');
+    assert.ok(diff && diff.typesChanged && diff.statsChanged && diff.abilitiesChanged);
+  });
+
+  test('Live Patch Mode battle applies revised types/stats/moves/Frostbite with zero leakage to subsequent Standard battle', () => {
+    const patchFlygon = createRogueMon({
+      speciesId: 'flygon',
+      level: 50,
+      nature: 'Modest',
+      customMoves: ['bugbuzz', 'rockclimb', 'cut', 'recover'],
+      patchMode: true,
+    });
+    patchFlygon.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+    const wall = createRogueMon({
+      speciesId: 'blissey',
+      level: 50,
+      nature: 'Calm',
+      ability: 'Natural Cure',
+      customMoves: ['splash'],
+      patchMode: true,
+    });
+    wall.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+
+    const patchSess = new RogueBattleSession([patchFlygon], [wall], {
+      kind: 'TRAINER',
+      enemyName: 'PatchBattle',
+      levelCap: 50,
+      stage: 4,
+      battleSeed: 'PATCH-LIVE-1',
+      patchMode: true,
+    });
+    const pSnap = patchSess.getSnapshot();
+    assert.deepEqual(pSnap.playerActive.types, ['Bug', 'Dragon']);
+    assert.equal(pSnap.playerActive.isRevised, true);
+    assert.equal(pSnap.availableMoves[1]?.type, 'Rock');
+    assert.equal(pSnap.availableMoves[1]?.basePower, 80);
+    assert.equal(pSnap.availableMoves[2]?.type, 'Grass');
+    assert.equal(pSnap.availableMoves[2]?.basePower, 60);
+    assert.equal(pSnap.availableMoves[3]?.maxPp, 10);
+
+    // Check Frostbite halves SpA and inflicts 1/16 EoT chip, while Ice-types are immune
+    const runSpecialAttack = (withFrostbite: boolean) => {
+      const attacker = createRogueMon({
+        speciesId: 'alakazam',
+        level: 50,
+        nature: 'Modest',
+        ability: 'Synchronize',
+        customMoves: ['psychic'],
+        patchMode: true,
+      });
+      attacker.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+      const defender = createRogueMon({
+        speciesId: 'snorlax',
+        level: 50,
+        nature: 'Calm',
+        ability: 'Immunity',
+        customMoves: ['splash'],
+        patchMode: true,
+      });
+      defender.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+      const sess = new RogueBattleSession([attacker], [defender], {
+        kind: 'TRAINER',
+        enemyName: 'FrostbiteTest',
+        levelCap: 50,
+        stage: 3,
+        battleSeed: 'PATCH-FROSTBITE-1',
+        patchMode: true,
+      });
+      const b = (sess as unknown as {
+        battle: {
+          p1: { active: Array<{ hp: number; maxhp: number; fullname: string }> };
+          __patchFrostbittenMons?: Set<unknown>;
+        };
+      }).battle;
+      if (withFrostbite) {
+        b.__patchFrostbittenMons?.add(b.p1.active[0]);
+      }
+      const defBefore = sess.getSnapshot().enemyActive.hp;
+      const atkBefore = sess.getSnapshot().playerActive.hp;
+      sess.submitAction({ type: 'move', moveSlot: 1 });
+      const afterSnap = sess.getSnapshot();
+      return {
+        dmg: defBefore - afterSnap.enemyActive.hp,
+        selfChip: atkBefore - afterSnap.playerActive.hp,
+        hasFrostbiteBadge: Boolean(afterSnap.playerActive.volatiles?.some((v) => v.id === 'frostbite')),
+      };
+    };
+    const normalSp = runSpecialAttack(false);
+    const frostSp = runSpecialAttack(true);
+    assert.ok(frostSp.hasFrostbiteBadge, 'Frostbitten active mon must expose frostbite volatile badge');
+    assert.ok(frostSp.selfChip > 0, `Frostbite must deal 1/16 maxHP end-of-turn chip (got ${frostSp.selfChip})`);
+    const fbRatio = frostSp.dmg / Math.max(1, normalSp.dmg);
+    assert.ok(
+      fbRatio >= 0.42 && fbRatio <= 0.58,
+      `Frostbite must halve Special Attack damage (~0.5x, got ${frostSp.dmg}/${normalSp.dmg} = ${fbRatio.toFixed(2)}x)`
+    );
+
+    // Immediately run a Standard battle to verify ZERO global mutation leakage
+    const stdFlygon = createRogueMon({
+      speciesId: 'flygon',
+      level: 50,
+      nature: 'Modest',
+      customMoves: ['bugbuzz', 'rockclimb', 'cut', 'recover'],
+      patchMode: false,
+    });
+    const stdSess = new RogueBattleSession([stdFlygon], [createRogueMon({ speciesId: 'blissey', level: 50, customMoves: ['splash'] })], {
+      kind: 'TRAINER',
+      enemyName: 'StdBattle',
+      levelCap: 50,
+      stage: 4,
+      battleSeed: 'STD-AFTER-PATCH',
+      patchMode: false,
+    });
+    const sSnap = stdSess.getSnapshot();
+    assert.deepEqual(sSnap.playerActive.types, ['Ground', 'Dragon']);
+    assert.equal(Boolean(sSnap.playerActive.isRevised), false);
+    assert.equal(sSnap.availableMoves[1]?.type, 'Normal');
+    assert.equal(sSnap.availableMoves[2]?.type, 'Normal');
+    assert.equal(sSnap.availableMoves[2]?.basePower, 50);
+    assert.equal(sSnap.availableMoves[3]?.maxPp, 5);
+  });
+
+  test('End-to-end API: profile patch-mode toggle updates Hub Dojo and freezes onto started run', async (t) => {
+    const store = new ProfileStore(':memory:');
+    const app = await createGameServer(store, 'patch-mode-e2e-secret-0123456789abcdef', true);
+    t.after(async () => {
+      await app.close();
+      store.close();
+    });
+
+    const profile = store.createGuest('补丁测试员');
+    const profileToken = store.getOrCreateToken(profile.id);
+    const prof = store.get(profile.id)!;
+    const flygonMon = createRogueMon({ speciesId: 'flygon', level: 50 });
+    prof.safariMons = [
+      {
+        uid: 'pc_flygon_patch',
+        speciesId: 'flygon',
+        dexNum: flygonMon.dexNum,
+        name: flygonMon.name,
+        nature: 'Timid',
+        ability: 'Compound Eyes',
+        ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
+        shiny: false,
+        pokeball: 'poke-ball',
+        caughtAt: new Date().toISOString(),
+        hubLevel: 65,
+      },
+    ];
+    prof.safariSpeciesIds = ['flygon'];
+    prof.hasClaimedInitialStarter = true;
+    prof.preferredStarterSpeciesId = 'flygon';
+    prof.preferredStarterUid = 'pc_flygon_patch';
+    store.saveProfile(prof);
+
+    // 1. Standard Mode Hub Dojo does NOT offer Quiver Dance for Flygon
+    const stdDojo = await app.inject({
+      method: 'GET',
+      url: `/api/profile/${profile.id}/town/dojo-moves/pc_flygon_patch`,
+      headers: { 'x-profile-token': profileToken },
+    });
+    assert.equal(stdDojo.statusCode, 200);
+    assert.equal(
+      (stdDojo.json().moves as Array<{ id: string }>).some((m) => m.id === 'quiverdance'),
+      false
+    );
+
+    // 2. Toggle Patch Mode ON via API -> Hub Dojo immediately exposes Quiver Dance
+    const toggleOn = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/patch-mode`,
+      headers: { 'x-profile-token': profileToken },
+      payload: { patchMode: true },
+    });
+    assert.equal(toggleOn.statusCode, 200);
+    assert.equal(toggleOn.json().profile.patchMode, true);
+
+    const patchDojo = await app.inject({
+      method: 'GET',
+      url: `/api/profile/${profile.id}/town/dojo-moves/pc_flygon_patch`,
+      headers: { 'x-profile-token': profileToken },
+    });
+    assert.equal(patchDojo.statusCode, 200);
+    assert.equal(
+      (patchDojo.json().moves as Array<{ id: string }>).some((m) => m.id === 'quiverdance'),
+      true,
+      'Patch Mode Hub Dojo must offer Quiver Dance for Flygon'
+    );
+
+    // 3. Start run -> freezes run.patchMode = true, Flygon keeps Compound Eyes & Bug/Dragon
+    const startRes = await app.inject({
+      method: 'POST',
+      url: '/api/runs/once/start',
+      headers: {
+        'x-profile-token': profileToken,
+        'x-action-id': `${store.actions.revision(profile.id)}.${'1'.padStart(32, '0')}`,
+        'x-run-id': 'none',
+      },
+      payload: {
+        profileId: profile.id,
+        starterSpeciesId: 'flygon',
+        starterUid: 'pc_flygon_patch',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+        pokedexVariant: 'POKEDEX_VARIANT_ROGUE_MODERN',
+      },
+    });
+    assert.equal(startRes.statusCode, 200, startRes.body);
+    const startedRun = startRes.json().run;
+    assert.equal(startedRun.patchMode, true);
+    assert.deepEqual(startedRun.party[0].types, ['Bug', 'Dragon']);
+    assert.equal(startedRun.party[0].ability, 'Compound Eyes');
+
+    // 4. Toggling profile.patchMode OFF mid-run does NOT alter active run.patchMode
+    const toggleOff = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/patch-mode`,
+      headers: { 'x-profile-token': profileToken },
+      payload: { patchMode: false },
+    });
+    assert.equal(toggleOff.statusCode, 200);
+    assert.equal(toggleOff.json().profile.patchMode, false);
+    assert.equal(store.getActiveRun(profile.id)?.patchMode, true, 'In-progress run must stay locked to Patch Mode');
   });
 });

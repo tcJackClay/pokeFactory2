@@ -74,6 +74,7 @@ export function BattleHudPlate({
   }, [mon.uid, pct, trailPct, speedMode]);
 
   const statusMeta = mon.status ? STATUS_ZH[mon.status.toLowerCase()] : undefined;
+  const isFrostbitten = Boolean(mon.volatiles?.some((v) => v.id === 'frostbite'));
   const monTypes = (mon.types ?? []).slice(0, 2);
   const boosts = Object.entries(mon.boosts)
     .filter(([, val]) => typeof val === 'number' && val !== 0)
@@ -192,6 +193,14 @@ export function BattleHudPlate({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {mon.isRevised && (
+            <span
+              className="rounded bg-violet-500/25 px-1 py-[1px] text-[7.5px] font-black leading-none text-violet-200"
+              title="补丁模式改版物种"
+            >
+              补丁
+            </span>
+          )}
           <span className="font-pixel-num shrink-0 text-[9.5px] font-bold text-slate-300">
             Lv.{mon.level}
           </span>
@@ -246,6 +255,12 @@ export function BattleHudPlate({
                   {statusMeta.label}
                 </span>
               )}
+              {isFrostbitten && (
+                <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-cyan-500/90 px-1 py-[1px] text-[7.5px] font-bold text-white">
+                  <WeatherStatusIcon kind="frz" className="h-2.5 w-2.5" />
+                  冻伤
+                </span>
+              )}
             </div>
             <div className="flex min-w-0 items-center gap-1">
               {mon.item && !(mon.isMega && (mon.item.includes('进化石') || /ite[xyz]?$/i.test(mon.itemId || ''))) && (
@@ -280,6 +295,12 @@ export function BattleHudPlate({
                 {statusMeta.label}
               </span>
             )}
+            {isFrostbitten && (
+              <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-cyan-500/90 px-1 py-[1px] text-[7px] font-bold text-white">
+                <WeatherStatusIcon kind="frz" className="h-2.5 w-2.5" />
+                冻伤
+              </span>
+            )}
             {isControlling && (
               <span className="rounded bg-[color:var(--skin-accent)] px-1 py-[1px] text-[7px] font-black text-slate-950">
                 操作
@@ -310,7 +331,7 @@ export function BattleHudPlate({
             mon.item &&
             !(mon.isMega && (mon.item.includes('进化石') || /ite[xyz]?$/i.test(mon.itemId || '')))
         );
-        const hasSubRow = Boolean(statusMeta || isTarget || showEnemyItem || (!doublesSlim && remainingText));
+        const hasSubRow = Boolean(statusMeta || isFrostbitten || isTarget || showEnemyItem || (!doublesSlim && remainingText));
         if (!hasSubRow) return null;
         return (
           <div className="mt-0.5 flex flex-wrap items-center justify-between gap-0.5 text-[8px] font-semibold leading-none text-slate-300">
@@ -319,6 +340,12 @@ export function BattleHudPlate({
                 <span className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-[1px] text-[7.5px] font-bold ${statusMeta.cls}`}>
                   <WeatherStatusIcon kind={mon.status!} className="h-2.5 w-2.5" />
                   {statusMeta.label}
+                </span>
+              )}
+              {isFrostbitten && (
+                <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-cyan-500/90 px-1 py-[1px] text-[7.5px] font-bold text-white">
+                  <WeatherStatusIcon kind="frz" className="h-2.5 w-2.5" />
+                  冻伤
                 </span>
               )}
               {isTarget && (

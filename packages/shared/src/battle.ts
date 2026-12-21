@@ -168,6 +168,8 @@ export interface BattleConfig {
   cardExpMult?: number; // Character Card EXP multiplier (e.g. Wally 1.15x)
   trainerBountyMult?: number; // Character Card trainer/boss bounty multiplier (e.g. Nemona 1.20x)
   battleSeed?: string; // Deterministic seed for Dynamax vs Tera coin-flip when both held
+  /** Emerald Rogue Revised / Patch Mode: per-battle isolated revised stats, types, abilities, and moves. */
+  patchMode?: boolean;
   formatId?: string;
 }
 
@@ -213,6 +215,7 @@ export interface BattleActiveMonView {
   isPrimal?: boolean;
   isUltraBurst?: boolean;
   uniqueRarity?: UniqueMonRarity;
+  isRevised?: boolean;
   hasMissingPp?: boolean;
 }
 
@@ -226,6 +229,7 @@ export interface BattleMoveChoice {
   basePower: number;
   accuracy: number | true;
   shortDesc: string;
+  isRevised?: boolean;
   pp: number;
   maxPp: number;
   disabled: boolean;

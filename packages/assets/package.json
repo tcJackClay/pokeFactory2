@@ -9,7 +9,8 @@
     "./client": "./src/client.ts",
     "./learnsets": "./src/learnsets.ts",
     "./competitive-sets": "./src/competitiveSets.ts",
-    "./variants": "./src/variants.ts"
+    "./variants": "./src/variants.ts",
+    "./patch-mode": "./src/patchMode.ts"
   },
   "dependencies": {
     "@rogue/shared": "workspace:*"

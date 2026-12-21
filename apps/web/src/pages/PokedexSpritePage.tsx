@@ -1,6 +1,12 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { getDexSpeciesList, type DexSpeciesSummary } from '@rogue/battle-adapter/dex';
-import { getAbilityDescZh, getAbilityZh, getSpeciesZh, getTypeZh } from '@rogue/assets/client';
+import {
+  getAbilityDescZh,
+  getAbilityZh,
+  getRawPatchModeSpecies,
+  getSpeciesZh,
+  getTypeZh,
+} from '@rogue/assets/client';
 import type { PlayerProfile } from '@rogue/shared';
 import { BarChart3, CheckCircle2, CircleDashed, Crown, Gem, LayoutGrid, Volume2 } from 'lucide-react';
 import { PokemonSprite } from '../components/PokemonSprite';
@@ -73,9 +79,44 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
   const caughtSet = useMemo(() => new Set(profile?.safariSpeciesIds ?? []), [profile?.safariSpeciesIds]);
   const shinySet = useMemo(() => new Set(profile?.shinySafariSpeciesIds ?? []), [profile?.shinySafariSpeciesIds]);
   const masteredSet = useMemo(() => new Set(profile?.masteredSpeciesIds ?? []), [profile?.masteredSpeciesIds]);
+  const isPatchMode = Boolean(profile?.patchMode);
 
   const deferredQuery = useDeferredValue(query);
-  const allSpecies = useMemo<EnrichedSpecies[]>(() => getEnrichedSpeciesList(), []);
+  const allSpecies = useMemo<EnrichedSpecies[]>(() => {
+    const base = getEnrichedSpeciesList();
+    if (!isPatchMode) return base;
+    return base.map((s) => {
+      const pm = getRawPatchModeSpecies(s.id);
+      if (!pm) return s;
+      const types = pm.t && pm.t.length > 0 ? pm.t : s.types;
+      const baseStats =
+        pm.bs && pm.bs.length === 6
+          ? {
+              hp: pm.bs[0],
+              atk: pm.bs[1],
+              def: pm.bs[2],
+              spa: pm.bs[3],
+              spd: pm.bs[4],
+              spe: pm.bs[5],
+            }
+          : s.baseStats;
+      const bst =
+        baseStats.hp + baseStats.atk + baseStats.def + baseStats.spa + baseStats.spd + baseStats.spe;
+      let abilities = s.abilities;
+      if (pm.ab && pm.ab.length > 0) {
+        const nextAb: Record<string, string> = {};
+        if (pm.ab[0]) nextAb['0'] = pm.ab[0];
+        if (pm.ab[1] && pm.ab[1] !== pm.ab[0]) nextAb['1'] = pm.ab[1];
+        if (pm.ab[2]) nextAb['H'] = pm.ab[2];
+        abilities = nextAb;
+      }
+      return { ...s, types, baseStats, bst, abilities };
+    });
+  }, [isPatchMode]);
+
+  useEffect(() => {
+    setSelected((cur) => (cur ? (allSpecies.find((s) => s.id === cur.id) ?? cur) : null));
+  }, [allSpecies]);
 
   const caughtCount = useMemo(
     () => allSpecies.reduce((acc, s) => acc + (caughtSet.has(s.id) ? 1 : 0), 0),
@@ -168,6 +209,11 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                 <Crown className="h-3 w-3" />
                 {masteredSet.size}
               </span>
+              {isPatchMode && (
+                <span className="rounded-full bg-[#7c3aed]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#7c3aed] dark:text-[#c4b5fd]">
+                  补丁
+                </span>
+              )}
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               <button
@@ -270,6 +316,8 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
             const isCaught = caughtSet.has(mon.id);
             const isShinyCaught = shinySet.has(mon.id);
             const isMastered = masteredSet.has(mon.id);
+            const pmEntry = isPatchMode ? getRawPatchModeSpecies(mon.id) : undefined;
+            const isPatchProfileRevised = Boolean(pmEntry && (pmEntry.bs || pmEntry.t || pmEntry.ab));
             return (
               <button
                 key={mon.id}
@@ -289,6 +337,9 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
                     {String(mon.num).padStart(3, '0')}
                   </span>
                   <span className="flex items-center gap-0.5">
+                    {isPatchProfileRevised && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#7c3aed]" title="补丁模式改版" />
+                    )}
                     {isMastered && <Crown className="h-3 w-3 text-[#0ea5e9]" />}
                     {isShinyCaught && <ShinyIcon className="h-3 w-3" />}
                   </span>
@@ -359,6 +410,11 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
               {masteredSet.has(selected.id) && (
                 <span className="inline-flex shrink-0 text-[#0ea5e9]" title="名人堂精通" aria-label="名人堂精通">
                   <Crown className="h-3.5 w-3.5" />
+                </span>
+              )}
+              {isPatchMode && Boolean(getRawPatchModeSpecies(selected.id)) && (
+                <span className="shrink-0 rounded-full bg-[#7c3aed]/15 px-1.5 py-0.5 text-[9.5px] font-black text-[#7c3aed] dark:text-[#c4b5fd]">
+                  补丁
                 </span>
               )}
             </div>
@@ -460,25 +516,40 @@ export function PokedexSpritePage({ profile }: PokedexSpritePageProps) {
             </div>
 
             {/* Tight 6-Stat Bars */}
-            <div className="mt-2.5 flex flex-col gap-1 border-t border-[var(--wf-border-card)] pt-2.5">
-              {STAT_META.map((st) => {
-                const val = selected.baseStats[st.key];
-                const pct = Math.min(100, Math.round((val / 200) * 100));
-                return (
-                  <div key={st.key} className="flex items-center gap-2">
-                    <span className="w-7 shrink-0 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
-                      {st.label}
-                    </span>
-                    <span className="font-pixel-num w-7 shrink-0 text-right text-[10.5px] font-black text-[var(--wf-ink)]">
-                      {val}
-                    </span>
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
-                      <div className={`h-full rounded-full ${st.color}`} style={{ width: `${pct}%` }} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            {(() => {
+              const origSp = isPatchMode ? getEnrichedSpeciesList().find((s) => s.id === selected.id) : undefined;
+              return (
+                <div className="mt-2.5 flex flex-col gap-1 border-t border-[var(--wf-border-card)] pt-2.5">
+                  {STAT_META.map((st) => {
+                    const val = selected.baseStats[st.key];
+                    const delta = origSp ? val - origSp.baseStats[st.key] : 0;
+                    const pct = Math.min(100, Math.round((val / 200) * 100));
+                    return (
+                      <div key={st.key} className="flex items-center gap-2">
+                        <span className="w-7 shrink-0 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">
+                          {st.label}
+                        </span>
+                        <span className="font-pixel-num w-7 shrink-0 text-right text-[10.5px] font-black text-[var(--wf-ink)]">
+                          {val}
+                        </span>
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--wf-seg-bg)]">
+                          <div className={`h-full rounded-full ${st.color}`} style={{ width: `${pct}%` }} />
+                        </div>
+                        {isPatchMode && delta !== 0 && (
+                          <span
+                            className={`font-pixel-num w-8 shrink-0 text-right text-[10px] font-black ${
+                              delta > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                            }`}
+                          >
+                            {delta > 0 ? `+${delta}` : delta}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
         </WfModal>
       )}
     </div>

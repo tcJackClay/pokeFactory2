@@ -743,6 +743,7 @@ export function RouteExploreView({
           cardExpMult: run.cardExpMult,
           trainerBountyMult: run.cardBountyMult,
           battleSeed: `${run.seed}-${nodeId}-${activeBattle.spotId}-r${wildRepeatCounts[activeBattle.spotId] ?? 0}`,
+          patchMode: Boolean(run.patchMode),
           expAll: run.configLab?.expAll ?? true,
         }}
         onFinish={handleSubBattleFinish}

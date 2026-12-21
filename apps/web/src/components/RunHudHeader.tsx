@@ -82,6 +82,11 @@ export function RunHudHeader({
               <Shield className="h-3 w-3" />
               {stageLabel}
             </span>
+            {run.patchMode && (
+              <span className="shrink-0 rounded-full border border-[#7c3aed]/40 bg-[#7c3aed]/12 px-2 py-0.5 text-[10px] font-black text-[#7c3aed] dark:text-[#c4b5fd]">
+                补丁
+              </span>
+            )}
             {run.evilTeamNameZh && (
               <span className="truncate rounded-full border border-[#f43f5e]/45 bg-[#f43f5e]/12 px-2 py-0.5 text-[10px] font-black text-[#e11d48] dark:text-[#fda4af]">
                 {run.evilTeamNameZh}

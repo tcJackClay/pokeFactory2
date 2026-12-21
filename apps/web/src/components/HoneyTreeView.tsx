@@ -199,6 +199,7 @@ export function HoneyTreeView({
           wildCaptureBonusMult: run.wildCaptureBonusMult,
           battleSeed: `${run.seed}-${nodeId}-honey-${currentMon.speciesId}`,
           expAll: run.configLab?.expAll ?? true,
+          patchMode: Boolean(run.patchMode),
         }}
         onFinish={(result) => onFinishEncounter(result, currentMon.speciesId)}
       />

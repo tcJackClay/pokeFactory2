@@ -190,6 +190,7 @@ export function CatchingContestView({
           wildCaptureBonusMult: run.wildCaptureBonusMult,
           battleSeed: `${run.seed}-contest-${selectedCandidate.mon.speciesId}`,
           expAll: run.configLab?.expAll ?? true,
+          patchMode: Boolean(run.patchMode),
         }}
         onFinish={handleContestBattleEnd}
         onReviewProgress={onReviewProgress}

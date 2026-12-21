@@ -382,6 +382,7 @@ export function VictoryLapArena({
             battleRole: 'OTHER',
             battleSeed: `${run.seed}-vl-${opponent.matchNumber}-${opponent.championId}`,
             expAll: true,
+            patchMode: Boolean(run.patchMode),
           }}
           onFinish={handleBattleFinish}
         />

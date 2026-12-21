@@ -1,6 +1,12 @@
 import { Dex, type Species } from '@pkmn/dex';
 import { getMoveDescZh } from '@rogue/assets/client';
 import type { RogueMonInstance, RogueMoveSlot } from '@rogue/shared';
+import {
+  getEffectiveSpeciesAbilities,
+  getEffectiveSpeciesBaseStats,
+  getEffectiveSpeciesTypes,
+  getPatchModeSpecies,
+} from './balancePatch.js';
 import { getEffectiveSpeciesBst } from './dexLookup.js';
 import { calcMaxHp, expForLevel, getEffectiveLevelUpLearnset, isSimBattleSpecies, makeMoveSlot } from './monFactory.js';
 
@@ -22,6 +28,28 @@ export interface ExpGainOptions {
   softLevelCap?: number;
   overLevel?: boolean;
   expMult?: number;
+  patchMode?: boolean;
+}
+
+const PATCH_EVO_ITEM_MAP: Record<string, string> = {
+  thunderstone: 'thunder-stone',
+  waterstone: 'water-stone',
+  firestone: 'fire-stone',
+  leafstone: 'leaf-stone',
+  icestone: 'ice-stone',
+  shinystone: 'shiny-stone',
+  sunstone: 'sun-stone',
+  moonstone: 'moon-stone',
+  duskstone: 'dusk-stone',
+  dawnstone: 'dawn-stone',
+  metalcoat: 'metal-coat',
+  reapercloth: 'reaper-cloth',
+  linkcable: 'link-cable',
+};
+
+function normalizePatchEvoItemId(raw: string): string {
+  const clean = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return PATCH_EVO_ITEM_MAP[clean] ?? raw;
 }
 
 export interface MoveLearnPreview extends RogueMoveSlot {
@@ -226,8 +254,23 @@ export function isItemOrTradeEvolution(targetSpecies: Species): boolean {
 export function getEffectiveEvoLevel(
   currentSpecies: Species,
   targetSpecies: Species,
-  mon?: RogueMonInstance
+  mon?: RogueMonInstance,
+  patchMode?: boolean
 ): number {
+  const patchEvos = getPatchModeSpecies(currentSpecies.id, patchMode)?.ev;
+  if (patchEvos && patchEvos.length > 0) {
+    const hit = patchEvos.find((e) => e.to === targetSpecies.id);
+    if (hit) {
+      if (hit.item) return 999; // Strictly item-triggered in Patch Mode (e.g. Eevee -> Shiny Stone Sylveon, Rockruff -> Sun/Moon/Dusk Stone)
+      if (typeof hit.lvl === 'number' && hit.lvl > 0) return hit.lvl;
+      if (hit.move) {
+        if (mon && mon.moves.some((m) => m.id === hit.move)) return 15;
+        return 38;
+      }
+      if (hit.friend) return 20;
+    }
+  }
+
   if (isItemOrTradeEvolution(targetSpecies)) {
     return 999; // Strictly item-triggered (GBA rogue_baked.c:491-499)
   }
@@ -308,7 +351,8 @@ export function getEffectiveEvoLevel(
 export function getEligibleEvolutionIds(
   speciesId: string,
   level: number,
-  mon?: RogueMonInstance
+  mon?: RogueMonInstance,
+  patchMode?: boolean
 ): string[] {
   // Held Everstone suppresses level-up evolution
   if (mon?.item && mon.item.toLowerCase().replace(/[^a-z0-9]/g, '') === 'everstone') {
@@ -329,8 +373,9 @@ export function getEligibleEvolutionIds(
     // Authentic Tyrogue Atk vs Def split at Lv.20
     if (current.id === 'tyrogue' && mon) {
       const mult = NATURE_ATK_DEF_MULT[mon.nature] ?? { atk: 1, def: 1 };
-      const atkStat = calcBattleStat(current.baseStats.atk, mon.ivs.atk, mon.evs.atk, level, mult.atk);
-      const defStat = calcBattleStat(current.baseStats.def, mon.ivs.def, mon.evs.def, level, mult.def);
+      const curStats = getEffectiveSpeciesBaseStats(current.id, patchMode);
+      const atkStat = calcBattleStat(curStats.atk, mon.ivs.atk, mon.evs.atk, level, mult.atk);
+      const defStat = calcBattleStat(curStats.def, mon.ivs.def, mon.evs.def, level, mult.def);
       if (target.id === 'hitmonlee' && !(atkStat > defStat)) continue;
       if (target.id === 'hitmonchan' && !(atkStat < defStat)) continue;
       if (target.id === 'hitmontop' && !(atkStat === defStat)) continue;
@@ -343,7 +388,7 @@ export function getEligibleEvolutionIds(
       if (target.id === 'toxtricitylowkey' && isAmped) continue;
     }
 
-    const reqLevel = getEffectiveEvoLevel(current, target, mon);
+    const reqLevel = getEffectiveEvoLevel(current, target, mon, patchMode);
     if (level >= reqLevel) {
       eligible.push(target.id);
     }
@@ -351,8 +396,8 @@ export function getEligibleEvolutionIds(
   return eligible;
 }
 
-export function refreshPendingEvolutions(mon: RogueMonInstance): string[] {
-  const eligible = getEligibleEvolutionIds(mon.speciesId, mon.level, mon);
+export function refreshPendingEvolutions(mon: RogueMonInstance, patchMode?: boolean): string[] {
+  const eligible = getEligibleEvolutionIds(mon.speciesId, mon.level, mon, patchMode);
   if (eligible.length > 0) {
     mon.pendingEvoSpeciesIds = eligible;
     mon.pendingEvoSpeciesId = eligible[0];
@@ -367,9 +412,9 @@ export function refreshPendingEvolutions(mon: RogueMonInstance): string[] {
  * Always re-validates live against `getEligibleEvolutionIds` so stale pre-fix `pendingEvoSpeciesIds`
  * caches can NEVER trigger item/trade evolutions without their required item!
  */
-export function getMonPendingEvoIds(mon: RogueMonInstance): string[] {
+export function getMonPendingEvoIds(mon: RogueMonInstance, patchMode?: boolean): string[] {
   if (mon.currentHp <= 0) return [];
-  return getEligibleEvolutionIds(mon.speciesId, mon.level, mon);
+  return getEligibleEvolutionIds(mon.speciesId, mon.level, mon, patchMode);
 }
 
 /**
@@ -446,9 +491,10 @@ function enqueueOrAutoLearnMove(
 export function learnOrReplaceMove(
   mon: RogueMonInstance,
   moveId: string,
-  replaceSlotIndex: number | 'skip'
+  replaceSlotIndex: number | 'skip',
+  patchMode = false
 ): boolean {
-  const slot = makeMoveSlot(moveId);
+  const slot = makeMoveSlot(moveId, patchMode);
   const cleanId = slot?.id ?? moveId.toLowerCase().replace(/[^a-z0-9]/g, '');
   const pending = Array.isArray(mon.pendingLearnMoves) ? [...mon.pendingLearnMoves] : [];
   const nextPending = pending.filter((id) => id !== cleanId);
@@ -560,9 +606,9 @@ export function applyExpGain(
     mon.nextLevelExp = expForLevel(mon.level + 1);
     leveledUp = true;
 
-    const species = Dex.species.get(mon.speciesId);
+    const baseStats = getEffectiveSpeciesBaseStats(mon.speciesId, options?.patchMode);
     const oldMaxHp = mon.maxHp;
-    const newMaxHp = calcMaxHp(species.baseStats.hp, mon.ivs.hp, mon.evs.hp, mon.level);
+    const newMaxHp = calcMaxHp(baseStats.hp, mon.ivs.hp, mon.evs.hp, mon.level);
     mon.maxHp = newMaxHp;
     if (mon.currentHp > 0) {
       mon.currentHp = Math.min(newMaxHp, mon.currentHp + Math.max(1, newMaxHp - oldMaxHp));
@@ -581,7 +627,7 @@ export function applyExpGain(
   const queuedLearnMoves: string[] = [];
 
   if (leveledUp) {
-    const learnset = getEffectiveLevelUpLearnset(mon.speciesId);
+    const learnset = getEffectiveLevelUpLearnset(mon.speciesId, options?.patchMode);
     for (const [reqLvl, moveId] of learnset) {
       if (reqLvl > oldLevel && reqLvl <= mon.level) {
         enqueueOrAutoLearnMove(mon, moveId, autoLearnedMoves, queuedLearnMoves);
@@ -589,7 +635,7 @@ export function applyExpGain(
     }
   }
 
-  const eligible = refreshPendingEvolutions(mon);
+  const eligible = refreshPendingEvolutions(mon, options?.patchMode);
   const newlyUnlockedEvo = eligible.length > 0 && prevEligibleCount === 0 ? eligible[0] : undefined;
 
   return {
@@ -613,11 +659,12 @@ export function applyExpGain(
  */
 export function applyRareCandyLevelUp(
   mon: RogueMonInstance,
-  maxLevel: number
+  maxLevel: number,
+  patchMode?: boolean
 ): ExpGainResult {
   const cap = Math.min(100, Math.max(5, Math.floor(maxLevel)));
   if (mon.currentHp <= 0 || mon.level >= cap || mon.level >= 100) {
-    const existing = refreshPendingEvolutions(mon);
+    const existing = refreshPendingEvolutions(mon, patchMode);
     return {
       expGained: 0,
       leveledUp: false,
@@ -630,7 +677,7 @@ export function applyRareCandyLevelUp(
 
   const oldLevel = mon.level;
   const nextLevel = oldLevel + 1;
-  const prevEligibleCount = getMonPendingEvoIds(mon).length;
+  const prevEligibleCount = getMonPendingEvoIds(mon, patchMode).length;
   const targetExp = expForLevel(nextLevel);
   const expGained = Math.max(1, targetExp - mon.exp);
 
@@ -638,9 +685,9 @@ export function applyRareCandyLevelUp(
   mon.exp = targetExp;
   mon.nextLevelExp = expForLevel(nextLevel + 1);
 
-  const species = Dex.species.get(mon.speciesId);
+  const baseStats = getEffectiveSpeciesBaseStats(mon.speciesId, patchMode);
   const oldMaxHp = mon.maxHp;
-  const newMaxHp = calcMaxHp(species.baseStats.hp, mon.ivs.hp, mon.evs.hp, mon.level);
+  const newMaxHp = calcMaxHp(baseStats.hp, mon.ivs.hp, mon.evs.hp, mon.level);
   mon.maxHp = newMaxHp;
   if (mon.currentHp > 0) {
     mon.currentHp = Math.min(newMaxHp, mon.currentHp + Math.max(1, newMaxHp - oldMaxHp));
@@ -648,14 +695,14 @@ export function applyRareCandyLevelUp(
 
   const autoLearnedMoves: string[] = [];
   const queuedLearnMoves: string[] = [];
-  const learnset = getEffectiveLevelUpLearnset(mon.speciesId);
+  const learnset = getEffectiveLevelUpLearnset(mon.speciesId, patchMode);
   for (const [reqLvl, moveId] of learnset) {
     if (reqLvl > oldLevel && reqLvl <= mon.level) {
       enqueueOrAutoLearnMove(mon, moveId, autoLearnedMoves, queuedLearnMoves);
     }
   }
 
-  const eligible = refreshPendingEvolutions(mon);
+  const eligible = refreshPendingEvolutions(mon, patchMode);
   const newlyUnlockedEvo = eligible.length > 0 && prevEligibleCount === 0 ? eligible[0] : undefined;
 
   return {
@@ -673,17 +720,30 @@ export function applyRareCandyLevelUp(
 /**
  * Returns direct battle-compatible evolution targets along with their exact required GBA Evo Item ID.
  */
-export function getItemEvolutionsForMon(speciesId: string): Array<{ targetSpeciesId: string; itemId: string }> {
+export function getItemEvolutionsForMon(
+  speciesId: string,
+  patchMode?: boolean
+): Array<{ targetSpeciesId: string; itemId: string }> {
   const current = Dex.species.get(speciesId);
   const rawEvos = current.exists ? getRawEvolutionNames(current) : [];
   if (!current.exists || rawEvos.length === 0) {
     return [];
   }
+  const patchEvos = getPatchModeSpecies(current.id, patchMode)?.ev;
+  const patchByTarget = patchEvos ? new Map(patchEvos.map((e) => [e.to, e])) : null;
+
   const out: Array<{ targetSpeciesId: string; itemId: string }> = [];
   for (const evoName of rawEvos) {
     const target = Dex.species.get(evoName);
     if (!target.exists || (target.isNonstandard && target.isNonstandard !== 'Past')) continue;
     if (!isSimBattleSpecies(target.id)) continue;
+    const patchHit = patchByTarget?.get(target.id);
+    if (patchHit) {
+      if (patchHit.item) {
+        out.push({ targetSpeciesId: target.id, itemId: normalizePatchEvoItemId(patchHit.item) });
+      }
+      continue;
+    }
     const reqItem = getRequiredEvoItemId(target);
     if (!reqItem) continue;
     out.push({ targetSpeciesId: target.id, itemId: reqItem });
@@ -695,8 +755,12 @@ export function getItemEvolutionsForMon(speciesId: string): Array<{ targetSpecie
  * Returns direct battle-compatible evolution targets that legitimately evolve via
  * Evolution Stone / Link Cable / Regional Artefact / Held-Item catalyst.
  */
-export function getItemEvolutionIds(speciesId: string, evoItemId?: string): string[] {
-  const pairs = getItemEvolutionsForMon(speciesId);
+export function getItemEvolutionIds(
+  speciesId: string,
+  evoItemId?: string,
+  patchMode?: boolean
+): string[] {
+  const pairs = getItemEvolutionsForMon(speciesId, patchMode);
   if (!evoItemId || evoItemId === 'evo-stone') {
     return pairs.map((p) => p.targetSpeciesId);
   }
@@ -724,16 +788,18 @@ export function getHubEvolutionOptions(
     mon?: RogueMonInstance;
     item?: string;
     evoItemBag?: Record<string, number>;
+    patchMode?: boolean;
   }
 ): HubEvolutionOption[] {
   const current = Dex.species.get(speciesId);
   const rawEvos = current.exists ? getRawEvolutionNames(current) : [];
   if (!current.exists || rawEvos.length === 0) return [];
 
+  const patchMode = Boolean(opts?.patchMode);
   const heldKey = (opts?.mon?.item || opts?.item || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const holdingEverstone = heldKey === 'everstone';
-  const eligibleLevelIds = new Set(getEligibleEvolutionIds(speciesId, hubLevel, opts?.mon));
-  const itemByTarget = new Map(getItemEvolutionsForMon(speciesId).map((p) => [p.targetSpeciesId, p.itemId]));
+  const eligibleLevelIds = new Set(getEligibleEvolutionIds(speciesId, hubLevel, opts?.mon, patchMode));
+  const itemByTarget = new Map(getItemEvolutionsForMon(speciesId, patchMode).map((p) => [p.targetSpeciesId, p.itemId]));
 
   const out: HubEvolutionOption[] = [];
   for (const evoName of rawEvos) {
@@ -772,7 +838,7 @@ export function getHubEvolutionOptions(
       continue;
     }
 
-    const reqLevel = getEffectiveEvoLevel(current, target, opts?.mon);
+    const reqLevel = getEffectiveEvoLevel(current, target, opts?.mon, patchMode);
     if (reqLevel >= 999) continue;
 
     out.push({
@@ -809,12 +875,15 @@ export function evolveRogueMon(
   mon: RogueMonInstance,
   targetSpeciesId?: string,
   useEvoStone = false,
-  evoItemId?: string
+  evoItemId?: string,
+  patchMode?: boolean
 ): boolean {
   // Never allow fainted Pokemon to evolve & self-revive (also protects curse_release_fainted)
   if (mon.currentHp <= 0) return false;
 
-  const candidates = useEvoStone ? getItemEvolutionIds(mon.speciesId, evoItemId) : getMonPendingEvoIds(mon);
+  const candidates = useEvoStone
+    ? getItemEvolutionIds(mon.speciesId, evoItemId, patchMode)
+    : getMonPendingEvoIds(mon, patchMode);
   if (candidates.length === 0) return false;
 
   const chosenId = targetSpeciesId
@@ -825,24 +894,27 @@ export function evolveRogueMon(
   if (!chosenId) return false;
 
   const prevSpeciesId = mon.speciesId;
-  const prevMovesSet = new Set(getEffectiveLevelUpLearnset(prevSpeciesId).map(([, m]) => m));
+  const prevMovesSet = new Set(getEffectiveLevelUpLearnset(prevSpeciesId, patchMode).map(([, m]) => m));
 
   const target = Dex.species.get(chosenId);
   if (!target.exists || !isSimBattleSpecies(target.id)) return false;
 
   const prevSpecies = Dex.species.get(prevSpeciesId);
+  const targetStats = getEffectiveSpeciesBaseStats(target.id, patchMode);
+  const targetTypes = getEffectiveSpeciesTypes(target.id, patchMode);
+  const targetAbilities = getEffectiveSpeciesAbilities(target.id, patchMode);
+  const prevAbilities = getEffectiveSpeciesAbilities(prevSpeciesId, patchMode);
   const oldMaxHp = mon.maxHp;
-  const newMaxHp = calcMaxHp(target.baseStats.hp, mon.ivs.hp, mon.evs.hp, mon.level);
+  const newMaxHp = calcMaxHp(targetStats.hp, mon.ivs.hp, mon.evs.hp, mon.level);
 
   // Preserve original ability slot (0 / 1 / H) across evolution, AND ALWAYS preserve explicit Unique Lab exoticAbility
-  // (e.g., Levitate Gastly -> Haunter -> Gengar, Adaptability Dratini -> Dragonite, Intimidate Gible -> Garchomp)!
-  let nextAbility = target.abilities[0] || mon.ability;
+  let nextAbility = targetAbilities[0] || mon.ability;
   let resolvedSlot: '0' | '1' | 'H' = mon.abilitySlot ?? '0';
   if (mon.uniqueMeta?.exoticAbility) {
     nextAbility = mon.uniqueMeta.exoticAbility;
   } else if (prevSpecies.exists) {
-    const prevSlot = (['0', '1', 'H', 'S'] as const).find(
-      (k) => prevSpecies.abilities[k] && prevSpecies.abilities[k] === mon.ability
+    const prevSlot = (['0', '1', 'H'] as const).find(
+      (k) => prevAbilities[k] && prevAbilities[k] === mon.ability
     );
     if (!prevSlot && mon.ability) {
       // Legacy exotic ability without uniqueMeta: preserve verbatim across evolution!
@@ -851,10 +923,10 @@ export function evolveRogueMon(
       if (prevSlot === '0' || prevSlot === '1' || prevSlot === 'H') {
         resolvedSlot = prevSlot;
       }
-      if (resolvedSlot && target.abilities[resolvedSlot]) {
-        nextAbility = target.abilities[resolvedSlot]!;
-      } else if (prevSlot === 'H' && target.abilities.H) {
-        nextAbility = target.abilities.H;
+      if (resolvedSlot && targetAbilities[resolvedSlot]) {
+        nextAbility = targetAbilities[resolvedSlot]!;
+      } else if (prevSlot === 'H' && targetAbilities.H) {
+        nextAbility = targetAbilities.H;
       }
     }
   }
@@ -862,10 +934,12 @@ export function evolveRogueMon(
   mon.speciesId = target.id;
   mon.dexNum = target.num;
   mon.name = target.name;
-  mon.types = [...target.types];
+  mon.types = [...targetTypes];
   mon.ability = nextAbility;
   mon.abilitySlot = resolvedSlot;
-  mon.bst = getEffectiveSpeciesBst(mon.speciesId, mon.item, mon.ability);
+  mon.bst = patchMode
+    ? targetStats.hp + targetStats.atk + targetStats.def + targetStats.spa + targetStats.spd + targetStats.spe
+    : getEffectiveSpeciesBst(mon.speciesId, mon.item, mon.ability);
   if (mon.gigantamax && !target.canGigantamax) {
     mon.gigantamax = undefined;
   }
@@ -876,11 +950,11 @@ export function evolveRogueMon(
 
   // Check newly available signature / STAB moves upon evolution;
   // filter out Lv.1 high-power relearn moves (>65 BP) at low/mid levels to match GBA pacing
-  const newLearnset = getEffectiveLevelUpLearnset(target.id);
-  const newSpeciesTypes = new Set<string>(target.types);
+  const newLearnset = getEffectiveLevelUpLearnset(target.id, patchMode);
+  const newSpeciesTypes = new Set<string>(targetTypes);
   const evoCandidateMoves = newLearnset
     .filter(([lvl, mvId]) => lvl <= mon.level && !prevMovesSet.has(mvId) && !mon.moves.some((m) => m.id === mvId))
-    .map(([lvl, mvId]) => ({ lvl, slot: makeMoveSlot(mvId) }))
+    .map(([lvl, mvId]) => ({ lvl, slot: makeMoveSlot(mvId, patchMode) }))
     .filter((x): x is { lvl: number; slot: RogueMoveSlot } => Boolean(x.slot))
     .filter(({ lvl, slot }) => !(lvl <= 1 && mon.level < 35 && slot.basePower > 65))
     .sort((a, b) => {
@@ -895,7 +969,7 @@ export function evolveRogueMon(
     enqueueOrAutoLearnMove(mon, cand.slot.id, autoDummy, queueDummy, true);
   }
 
-  refreshPendingEvolutions(mon);
+  refreshPendingEvolutions(mon, patchMode);
   return true;
 }
 

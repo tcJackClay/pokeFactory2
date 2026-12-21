@@ -431,7 +431,7 @@ export function ReststopShopView({
     const map = new Map<string, string[]>();
     for (const mon of run.party) {
       const monZh = getSpeciesZh(mon.speciesId, mon.name);
-      for (const pair of getItemEvolutionsForMon(mon.speciesId)) {
+      for (const pair of getItemEvolutionsForMon(mon.speciesId, Boolean(run.patchMode))) {
         const list = map.get(pair.itemId);
         if (list) {
           if (!list.includes(monZh)) list.push(monZh);
@@ -441,18 +441,18 @@ export function ReststopShopView({
       }
     }
     return map;
-  }, [run.party]);
+  }, [run.party, run.patchMode]);
 
   const partyLearnCache = useMemo(() => {
     const map = new Map<string, number>();
     for (const item of paidShopItems) {
       if (item.category === 'tm' || item.category === 'tr') {
-        const count = run.party.filter((m) => canSpeciesLearnMove(m.speciesId, item.itemKey)).length;
+        const count = run.party.filter((m) => canSpeciesLearnMove(m.speciesId, item.itemKey, Boolean(run.patchMode))).length;
         map.set(item.itemKey, count);
       }
     }
     return map;
-  }, [paidShopItems, run.party]);
+  }, [paidShopItems, run.party, run.patchMode]);
 
   const renderStationIcon = () => {
     if (restSubType === 'BATTLE') {

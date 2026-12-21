@@ -4,7 +4,12 @@ import {
   getNatureZh,
   getSpeciesZh,
 } from '@rogue/assets/client';
-import { createRogueMon, getDexSpeciesById, getHubEvolutionOptions } from '@rogue/battle-adapter/battle';
+import {
+  createRogueMon,
+  getDexSpeciesById,
+  getEffectiveSpeciesAbilities,
+  getHubEvolutionOptions,
+} from '@rogue/battle-adapter/battle';
 import {
   BAKERY_TREATS_CATALOG,
   FORM_CHANGE_ITEMS_CATALOG,
@@ -316,32 +321,36 @@ export function PartnerCultivationSheet({
 
   const hubEvoOptions = useMemo(() => {
     if (!activeMon) return [];
+    const isPatch = Boolean(profile.patchMode);
     const startLvl = STARTER_MON_LEVEL + (hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0);
     const moveIds =
       activeMon.customMoveIds && activeMon.customMoveIds.length > 0
         ? activeMon.customMoveIds
-        : createRogueMon({ speciesId: activeMon.speciesId, level: startLvl }).moves.map((m) => m.id);
+        : createRogueMon({ speciesId: activeMon.speciesId, level: startLvl, patchMode: isPatch }).moves.map((m) => m.id);
     const tempMon = createRogueMon({
       speciesId: activeMon.speciesId,
       level: activeHubLevel,
       nature: activeMon.nature,
       customMoves: moveIds,
+      patchMode: isPatch,
     });
     tempMon.ivs = { ...activeMon.ivs };
     tempMon.item = activeMon.item ?? '';
     return getHubEvolutionOptions(activeMon.speciesId, activeHubLevel, {
       mon: tempMon,
       evoItemBag: profile.hubBag?.evoItems,
+      patchMode: isPatch,
     });
-  }, [activeMon, activeHubLevel, profile.hubUpgrades, profile.hubBag?.evoItems]);
+  }, [activeMon, activeHubLevel, profile.hubUpgrades, profile.hubBag?.evoItems, profile.patchMode]);
 
   if (!activeMon) return null;
 
   const ivTotal = getIvTotal(activeMon.ivs);
   const hasLockedUniqueAbility = Boolean(activeMon.uniqueMeta?.exoticAbility);
-  const ability0 = dex?.abilities?.['0'];
-  const ability1 = dex?.abilities?.['1'];
-  const hiddenAbility = dex?.abilities?.['H'];
+  const effAbilities = getEffectiveSpeciesAbilities(activeMon.speciesId, Boolean(profile.patchMode));
+  const ability0 = effAbilities['0'];
+  const ability1 = effAbilities['1'];
+  const hiddenAbility = effAbilities['H'];
   const hasAltRegular =
     !hasLockedUniqueAbility &&
     (!hiddenAbility || activeMon.ability !== hiddenAbility) &&

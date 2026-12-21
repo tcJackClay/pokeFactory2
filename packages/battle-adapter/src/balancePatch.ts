@@ -1,5 +1,12 @@
 import { Dex } from '@pkmn/dex';
 import { Dex as SimDex } from '@pkmn/sim';
+import {
+  getRawPatchModeMove,
+  getRawPatchModeSpecies,
+  type PatchModeMoveEntry,
+  type PatchModeSpeciesEntry,
+} from '@rogue/assets/patch-mode';
+import type { StatBlock } from '@rogue/shared';
 
 /**
  * Centralized Gameplay Balance Patch Table.
@@ -187,4 +194,143 @@ export function ensureBalancePatchesApplied(): void {
     const dexMove = Dex.moves.get(moveId);
     if (dexMove?.exists) patchMoveRecord(dexMove, patch);
   }
+}
+
+// ==================== 4. Optional Emerald Rogue Revised / Patch Mode ====================
+// Strictly per-call / per-battle isolated: NEVER mutates global SimDex/Dex singletons!
+
+export type { PatchModeMoveEntry, PatchModeSpeciesEntry };
+
+export function getPatchModeSpecies(
+  speciesId: string,
+  patchMode?: boolean
+): PatchModeSpeciesEntry | undefined {
+  if (!patchMode) return undefined;
+  return getRawPatchModeSpecies(speciesId);
+}
+
+export function getPatchModeMove(
+  moveId: string,
+  patchMode?: boolean
+): PatchModeMoveEntry | undefined {
+  if (!patchMode) return undefined;
+  return getRawPatchModeMove(moveId);
+}
+
+export function isSpeciesRevisedInPatchMode(speciesId: string): boolean {
+  return Boolean(getRawPatchModeSpecies(speciesId));
+}
+
+export function hasSpeciesProfileRevision(speciesId: string): boolean {
+  const entry = getRawPatchModeSpecies(speciesId);
+  return Boolean(entry && (entry.bs || entry.t || entry.ab));
+}
+
+export function getEffectiveSpeciesTypes(speciesId: string, patchMode?: boolean): string[] {
+  const sp = Dex.species.get(speciesId);
+  const patch = getPatchModeSpecies(sp.exists ? sp.id : speciesId, patchMode);
+  if (patch?.t && patch.t.length > 0) return [...patch.t];
+  return sp.exists ? [...sp.types] : ['Normal'];
+}
+
+export function getEffectiveSpeciesBaseStats(speciesId: string, patchMode?: boolean): StatBlock {
+  const sp = Dex.species.get(speciesId);
+  const patch = getPatchModeSpecies(sp.exists ? sp.id : speciesId, patchMode);
+  if (patch?.bs && patch.bs.length === 6) {
+    return {
+      hp: patch.bs[0],
+      atk: patch.bs[1],
+      def: patch.bs[2],
+      spa: patch.bs[3],
+      spd: patch.bs[4],
+      spe: patch.bs[5],
+    };
+  }
+  if (sp.exists) return { ...sp.baseStats };
+  return { hp: 50, atk: 50, def: 50, spa: 50, spd: 50, spe: 50 };
+}
+
+export function getEffectiveSpeciesAbilities(
+  speciesId: string,
+  patchMode?: boolean
+): { 0: string; 1?: string; H?: string } {
+  const sp = Dex.species.get(speciesId);
+  const simSp = SimDex.species.get(sp.exists ? sp.id : speciesId);
+  const fallback = (simSp.exists ? simSp.abilities : sp.abilities) as unknown as {
+    0: string;
+    1?: string;
+    H?: string;
+  };
+  const patch = getPatchModeSpecies(sp.exists ? sp.id : speciesId, patchMode);
+  if (!patch?.ab || patch.ab.length === 0) {
+    return fallback ?? { 0: 'Static' };
+  }
+  const slot0 = patch.ab[0] || fallback?.[0] || 'Static';
+  const slot1 = patch.ab[1] && patch.ab[1] !== slot0 ? patch.ab[1] : undefined;
+  const hidden = patch.ab[2] || undefined;
+  const out: { 0: string; 1?: string; H?: string } = { 0: slot0 };
+  if (slot1) out[1] = slot1;
+  if (hidden) out.H = hidden;
+  return out;
+}
+
+export interface SpeciesPatchDiffSummary {
+  isRevised: boolean;
+  typesChanged: boolean;
+  oldTypes: string[];
+  newTypes: string[];
+  statsChanged: boolean;
+  oldBst: number;
+  newBst: number;
+  abilitiesChanged: boolean;
+  oldAbilities: string[];
+  newAbilities: string[];
+  addedTutorMoves: string[];
+  hasLevelUpRework: boolean;
+  hasEvoRework: boolean;
+}
+
+export function getSpeciesPatchDiffSummary(speciesId: string): SpeciesPatchDiffSummary | null {
+  const sp = Dex.species.get(speciesId);
+  if (!sp.exists) return null;
+  const entry = getRawPatchModeSpecies(sp.id);
+  if (!entry) return null;
+
+  const oldTypes = [...sp.types];
+  const newTypes = entry.t && entry.t.length > 0 ? [...entry.t] : oldTypes;
+  const typesChanged = oldTypes.join('/') !== newTypes.join('/');
+
+  const oldStats = sp.baseStats;
+  const oldBst = oldStats.hp + oldStats.atk + oldStats.def + oldStats.spa + oldStats.spd + oldStats.spe;
+  const newStats = getEffectiveSpeciesBaseStats(sp.id, true);
+  const newBst = newStats.hp + newStats.atk + newStats.def + newStats.spa + newStats.spd + newStats.spe;
+  const statsChanged =
+    oldStats.hp !== newStats.hp ||
+    oldStats.atk !== newStats.atk ||
+    oldStats.def !== newStats.def ||
+    oldStats.spa !== newStats.spa ||
+    oldStats.spd !== newStats.spd ||
+    oldStats.spe !== newStats.spe;
+
+  const oldAbObj = getEffectiveSpeciesAbilities(sp.id, false);
+  const newAbObj = getEffectiveSpeciesAbilities(sp.id, true);
+  const oldAbilities = [oldAbObj[0], oldAbObj[1], oldAbObj.H].filter((x): x is string => Boolean(x));
+  const newAbilities = [newAbObj[0], newAbObj[1], newAbObj.H].filter((x): x is string => Boolean(x));
+  const abilitiesChanged = oldAbilities.join('|') !== newAbilities.join('|');
+
+  return {
+    isRevised: true,
+    typesChanged,
+    oldTypes,
+    newTypes,
+    statsChanged,
+    oldBst,
+    newBst,
+    abilitiesChanged,
+    oldAbilities,
+    newAbilities,
+    addedTutorMoves: entry.tm ? [...entry.tm] : [],
+    hasLevelUpRework: Boolean(entry.lu && entry.lu.length > 0),
+    hasEvoRework: Boolean(entry.ev && entry.ev.length > 0),
+  };
 }
