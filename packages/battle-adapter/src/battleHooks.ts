@@ -1,6 +1,7 @@
 import { Dex } from '@pkmn/dex';
 import { Battle, Teams, type Pokemon as SimPokemon } from '@pkmn/sim';
 import { getSpeciesZh } from '@rogue/assets/client';
+import { ensureBalancePatchesApplied, getAbilityBalancePatch } from './balancePatch.js';
 
 export { Battle as SimBattle, Dex as SimDex, Teams as SimTeams };
 
@@ -55,12 +56,31 @@ export function serializeTeraMap(
  * 1-ply probes and multi-turn turn searches match live battle rules 100%.
  */
 export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfig): void {
+  ensureBalancePatchesApplied();
   const origRunEvent = battle.runEvent.bind(battle);
   const teraEnabled = Boolean(cfg.teraEnabled);
   const charms = cfg.activeCharms ?? [];
   const curses = cfg.activeCurses ?? [];
   const rng = cfg.rng ?? Math.random;
   const countOf = (arr: string[], id: string) => arr.filter((x) => x === id).length;
+
+  // Balance Patch: Flash Fire -> Fire Boost persists through Mega Evolution until switch-out/faint
+  const flashFirePatch = getAbilityBalancePatch('flashfire');
+  const stalwartPatch = getAbilityBalancePatch('stalwart');
+  const toxicBoostPatch = getAbilityBalancePatch('toxicboost');
+  const fireBoostedMons = new Set<SimPokemon>();
+  const syncFireBoostSnapshot = () => {
+    if (!flashFirePatch?.persistFireBoostThroughMega) return;
+    for (const mon of [...battle.p1.active, ...battle.p2.active]) {
+      if (!mon) continue;
+      if (mon.fainted) {
+        fireBoostedMons.delete(mon);
+      } else if (mon.volatiles?.flashfire) {
+        fireBoostedMons.add(mon);
+      }
+    }
+  };
+  syncFireBoostSnapshot();
 
   // Build effective teraMap (combining live Map and deserialized side:index entries)
   const teraMapRef: Map<SimPokemon, TeraFallbackInfo> = cfg.teraMap ?? new Map();
@@ -152,6 +172,57 @@ export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfi
       fastExit as never
     );
 
+    // Track SwitchOut / Faint to clear persisted Fire Boost, and snapshot active Flash Fire volatiles
+    if (flashFirePatch?.persistFireBoostThroughMega) {
+      if ((eventid === 'SwitchOut' || eventid === 'Faint') && target) {
+        fireBoostedMons.delete(target as SimPokemon);
+      } else if (eventid === 'TryHit' || eventid === 'AfterMega' || eventid === 'BeforeTurn') {
+        syncFireBoostSnapshot();
+      }
+    }
+
+    // Balance Patch: Toxic Boost physical power multiplier (1.5x -> 2.0x while poisoned)
+    // Note: in @pkmn/sim, runEvent('BasePower', attacker, defender, move, bp) passes attacker as `target`!
+    if (
+      eventid === 'BasePower' &&
+      typeof res === 'number' &&
+      target &&
+      sourceEffect?.category === 'Physical' &&
+      toxicBoostPatch?.physicalPoisonPowerMultiplier &&
+      toxicBoostPatch?.nativePhysicalPoisonMultiplier
+    ) {
+      const simAtk = target as SimPokemon;
+      if (
+        typeof simAtk.hasAbility === 'function' &&
+        simAtk.hasAbility('toxicboost') &&
+        (simAtk.status === 'psn' || simAtk.status === 'tox')
+      ) {
+        return Math.round(
+          (res * toxicBoostPatch.physicalPoisonPowerMultiplier) /
+            toxicBoostPatch.nativePhysicalPoisonMultiplier
+        );
+      }
+    }
+
+    // Balance Patch: Flash Fire -> Fire Boost persists 1.5x Fire attack multiplier after Mega Evolution
+    if (
+      (eventid === 'ModifyAtk' || eventid === 'ModifySpA') &&
+      typeof res === 'number' &&
+      target &&
+      sourceEffect?.type === 'Fire' &&
+      flashFirePatch?.persistFireBoostThroughMega
+    ) {
+      const simAtk = target as SimPokemon;
+      if (
+        fireBoostedMons.has(simAtk) &&
+        !simAtk.fainted &&
+        typeof simAtk.hasAbility === 'function' &&
+        !simAtk.hasAbility('flashfire')
+      ) {
+        return Math.floor(res * 1.5);
+      }
+    }
+
     // 1. Authentic GBA Crit Chance Charm/Curse (+1 stage per stack, NEVER +2 focusenergy!)
     if (eventid === 'ModifyCritRatio' && typeof res === 'number' && target) {
       const atkSide = sideOf(target);
@@ -166,9 +237,18 @@ export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfi
         type?: string;
         category?: string;
         forceSTAB?: boolean;
+        flags?: Record<string, number>;
         secondary?: { chance?: number; volatileStatus?: string } | null;
         secondaries?: Array<{ chance?: number; volatileStatus?: string }> | null;
       };
+      // Balance Patch (Champions v1.3.0): Stalwart ignores targets' Substitute (without bypassing screens)
+      if (
+        stalwartPatch?.bypassSubstitute &&
+        typeof simAtk.hasAbility === 'function' &&
+        simAtk.hasAbility('stalwart')
+      ) {
+        mv.flags = { ...(mv.flags ?? {}), bypasssub: 1 };
+      }
       if (teraEnabled && !(simAtk as unknown as { terastallized?: string }).terastallized) {
         const info = teraMapRef.get(simAtk);
         if (info && mv.type && mv.category !== 'Status') {
@@ -340,14 +420,8 @@ export function cloneBattleWithHooks(
   battleSnapStr: string,
   hookConfig?: Omit<RogueBattleHookConfig, 'teraMap' | 'onLog'>
 ): Battle {
+  ensureBalancePatchesApplied();
   const clone = Battle.fromJSON(JSON.parse(battleSnapStr));
-  if (
-    hookConfig &&
-    ((hookConfig.activeCharms && hookConfig.activeCharms.length > 0) ||
-      (hookConfig.activeCurses && hookConfig.activeCurses.length > 0) ||
-      hookConfig.teraEnabled)
-  ) {
-    attachRogueBattleHooks(clone, hookConfig);
-  }
+  attachRogueBattleHooks(clone, hookConfig ?? {});
   return clone;
 }

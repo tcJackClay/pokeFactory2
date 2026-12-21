@@ -4,7 +4,13 @@ import { getSpeciesLevelUpLearnset } from '@rogue/assets/learnsets';
 import type { PokeballId, RogueMonInstance, RogueMoveSlot, StatBlock } from '@rogue/shared';
 import { getEffectiveSpeciesBst, isMegaSpecies } from './dexLookup.js';
 import { getEligibleEvolutionIds } from './experience.js';
-import { getBalanceLearnsetAdditions } from './balancePatch.js';
+import {
+  ensureBalancePatchesApplied,
+  getBalanceLearnsetAdditions,
+  getBalanceLearnsetRemovals,
+} from './balancePatch.js';
+
+ensureBalancePatchesApplied();
 
 const NATURES = [
   'Hardy', 'Lonely', 'Brave', 'Adamant', 'Naughty',
@@ -568,6 +574,11 @@ function getLearnsetForSpeciesRaw(speciesId: string): Map<string, string[]> {
       } else {
         merged.set(mvId, ['B']);
       }
+    }
+
+    for (const rawRem of getBalanceLearnsetRemovals(curId)) {
+      const mvId = rawRem.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (mvId) merged.delete(mvId);
     }
 
     const sp = Dex.species.get(curId);

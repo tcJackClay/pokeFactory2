@@ -81,12 +81,14 @@ import {
   isReachableLevelEvolution,
   isSimBattleSpecies,
   learnOrReplaceMove,
+  makeMoveSlot,
   pickEvilTeamForSeed,
   pickLabAdoptionPair,
   refreshPendingEvolutions,
   resolveHeldItemFormSpecies,
   RogueBattleSession,
   shouldUseCompetitiveSet,
+  SimDex,
   syncHeldItemFormOnMon,
   syncKeldeoResoluteForm,
 } from '../packages/battle-adapter/src/index.js';
@@ -10061,5 +10063,186 @@ describe('GBA Move Tutor Parity & Balance Patch Table', () => {
     assert.ok(moveIds.has('waterfall'), 'Dojo API must expose Waterfall for Swampert');
     assert.ok(moveIds.has('wavecrash'), 'Dojo API must expose Wave Crash for Swampert');
     assert.ok(moveIds.has('liquidation'), 'Dojo API must expose Liquidation for Swampert');
+  });
+
+  test('Pokémon Champions full balance patch: learnsets, move stats/flags/target, and live ability reworks (Toxic Boost, Stalwart, Flash Fire)', () => {
+    // 1. Learnset additions across all patched species
+    const expectedLearns: Array<[string, string]> = [
+      ['swampert', 'wavecrash'],
+      ['swampertmega', 'wavecrash'],
+      ['barbaracle', 'closecombat'],
+      ['barbaraclemega', 'closecombat'],
+      ['emboar', 'slackoff'],
+      ['beedrill', 'roost'],
+      ['hydreigon', 'roost'],
+      ['emolga', 'tailwind'],
+      ['vaporeon', 'playrough'],
+      ['jolteon', 'playrough'],
+      ['flareon', 'playrough'],
+      ['espeon', 'playrough'],
+      ['umbreon', 'playrough'],
+      ['umbreon', 'wonderroom'],
+      ['leafeon', 'playrough'],
+      ['glaceon', 'playrough'],
+      ['annihilape', 'psychup'],
+      ['rotomwash', 'psychup'],
+      ['rotomheat', 'psychup'],
+    ];
+    for (const [sp, mv] of expectedLearns) {
+      assert.equal(canSpeciesLearnMove(sp, mv), true, `${sp} must learn ${mv} via balance patch`);
+    }
+
+    // 2. Move numerical, PP, flag & target overrides
+    assert.equal(makeMoveSlot('screech')?.accuracy, 100);
+    assert.equal(makeMoveSlot('metalsound')?.accuracy, 100);
+    assert.equal(makeMoveSlot('steelwing')?.accuracy, 100);
+    assert.equal(makeMoveSlot('frostbreath')?.accuracy, 100);
+    assert.equal(makeMoveSlot('rockslide')?.accuracy, 95);
+    assert.equal(SimDex.moves.get('rockslide').secondary?.chance, 20);
+    assert.equal(Boolean(SimDex.moves.get('doubleshock').flags?.punch), true);
+    assert.equal(SimDex.moves.get('milkdrink').target, 'adjacentAllyOrSelf');
+    assert.equal(makeMoveSlot('wish')?.maxPp, 8);
+    assert.equal(makeMoveSlot('strengthsap')?.maxPp, 8);
+
+    // 3. Live Battle: Toxic Boost 2.0x physical multiplier (not legacy 1.5x)
+    const runZangooseHit = (poisoned: boolean) => {
+      const zang = createRogueMon({
+        speciesId: 'zangoose',
+        level: 50,
+        ability: 'Toxic Boost',
+        nature: 'Adamant',
+        customMoves: ['bodyslam'],
+      });
+      zang.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+      if (poisoned) zang.status = 'psn';
+      const wall = createRogueMon({
+        speciesId: 'regirock',
+        level: 50,
+        ability: 'Clear Body',
+        nature: 'Impish',
+        customMoves: ['splash'],
+      });
+      wall.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+      const sess = new RogueBattleSession([zang], [wall], {
+        kind: 'TRAINER',
+        enemyName: 'PatchTest',
+        levelCap: 50,
+        stage: 3,
+        battleSeed: 'TOXIC-BOOST-2X',
+      });
+      const beforeHp = sess.getSnapshot().enemyActive.hp;
+      sess.submitAction({ type: 'move', moveSlot: 1 });
+      const afterHp = sess.getSnapshot().enemyActive.hp;
+      return beforeHp - afterHp;
+    };
+    const normalDmg = runZangooseHit(false);
+    const boostedDmg = runZangooseHit(true);
+    const ratio = boostedDmg / Math.max(1, normalDmg);
+    assert.ok(ratio >= 1.85 && ratio <= 2.15, `Toxic Boost must deal ~2.0x damage (got ${boostedDmg}/${normalDmg} = ${ratio.toFixed(2)}x)`);
+
+    // 4. Live Battle: Stalwart bypasses opponent's Substitute directly
+    const duraludon = createRogueMon({
+      speciesId: 'duraludon',
+      level: 50,
+      ability: 'Stalwart',
+      nature: 'Modest',
+      customMoves: ['flashcannon'],
+    });
+    duraludon.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+    const subFoe = createRogueMon({
+      speciesId: 'electrode',
+      level: 50,
+      ability: 'Soundproof',
+      nature: 'Timid',
+      customMoves: ['splash'],
+    });
+    subFoe.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+    const stalwartSess = new RogueBattleSession([duraludon], [subFoe], {
+      kind: 'TRAINER',
+      enemyName: 'SubTester',
+      levelCap: 50,
+      stage: 3,
+      battleSeed: 'STALWART-SUB',
+    });
+    const stalwartBattle = (stalwartSess as unknown as { battle: { p2: { active: Array<{ hp: number; maxhp: number; addVolatile: (v: string) => void; volatiles: Record<string, unknown> }> } } }).battle;
+    const foeSim = stalwartBattle.p2.active[0];
+    foeSim.addVolatile('substitute');
+    const hpBeforeSubBypass = foeSim.hp;
+    stalwartSess.submitAction({ type: 'move', moveSlot: 1 });
+    assert.ok(foeSim.hp < hpBeforeSubBypass, `Stalwart Flash Cannon must bypass Substitute and damage HP directly (${foeSim.hp} vs ${hpBeforeSubBypass})`);
+    assert.ok(Boolean(foeSim.volatiles.substitute), 'Substitute itself should remain intact when bypassed');
+
+    // 5. Live Battle: Flash Fire -> Fire Boost persists after Mega Evolution
+    const runHoundoomFire = (preTriggerFlashFire: boolean) => {
+      const hound = createRogueMon({
+        speciesId: 'houndoom',
+        level: 50,
+        ability: 'Flash Fire',
+        nature: 'Timid',
+        item: 'Houndoominite',
+        customMoves: ['flamethrower'],
+      });
+      hound.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+      const target = createRogueMon({
+        speciesId: 'snorlax',
+        level: 50,
+        ability: 'Immunity',
+        nature: 'Calm',
+        customMoves: ['splash'],
+      });
+      target.ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+      const sess = new RogueBattleSession([hound], [target], {
+        kind: 'TRAINER',
+        enemyName: 'MegaFireTest',
+        levelCap: 50,
+        stage: 3,
+        battleSeed: 'FLASH-FIRE-MEGA',
+        enabledGimmicks: ['mega'],
+      });
+      if (preTriggerFlashFire) {
+        const b = (sess as unknown as { battle: { p1: { active: Array<{ addVolatile: (v: string) => void }> }; runEvent: (e: string) => void } }).battle;
+        b.p1.active[0].addVolatile('flashfire');
+        b.runEvent('BeforeTurn');
+      }
+      const beforeHp = sess.getSnapshot().enemyActive.hp;
+      sess.submitAction({ type: 'move', moveSlot: 1, gimmick: 'mega' });
+      const afterHp = sess.getSnapshot().enemyActive.hp;
+      assert.equal(sess.getSnapshot().playerActive.speciesId, 'houndoommega', 'Houndoom must have Mega Evolved');
+      return beforeHp - afterHp;
+    };
+    const baseMegaDmg = runHoundoomFire(false);
+    const boostedMegaDmg = runHoundoomFire(true);
+    const ffRatio = boostedMegaDmg / Math.max(1, baseMegaDmg);
+    assert.ok(ffRatio >= 1.35 && ffRatio <= 1.65, `Flash Fire Fire Boost must persist after Mega Evolution (~1.5x, got ${boostedMegaDmg}/${baseMegaDmg} = ${ffRatio.toFixed(2)}x)`);
+
+    // 6. Live Doubles Battle: Milk Drink heals ally via adjacentAllyOrSelf
+    const gogoat = createRogueMon({
+      speciesId: 'gogoat',
+      level: 50,
+      ability: 'Sap Sipper',
+      customMoves: ['milkdrink'],
+    });
+    const injuredAlly = createRogueMon({
+      speciesId: 'snorlax',
+      level: 50,
+      ability: 'Immunity',
+      customMoves: ['splash'],
+    });
+    injuredAlly.currentHp = Math.floor(injuredAlly.maxHp * 0.25);
+    const foe1 = createRogueMon({ speciesId: 'magikarp', level: 50, customMoves: ['splash'] });
+    const foe2 = createRogueMon({ speciesId: 'magikarp', level: 50, customMoves: ['splash'] });
+    const dblSess = new RogueBattleSession([gogoat, injuredAlly], [foe1, foe2], {
+      kind: 'TRAINER',
+      enemyName: 'MilkTest',
+      levelCap: 50,
+      stage: 3,
+      battleSeed: 'MILK-ALLY',
+      doubles: true,
+    });
+    const allyHpBefore = dblSess.getSnapshot().playerActives![1].hp;
+    dblSess.submitAction({ type: 'move', moveSlot: 1, targetSlot: -2 });
+    dblSess.submitAction({ type: 'move', moveSlot: 1 });
+    const allyHpAfter = dblSess.getSnapshot().playerActives![1].hp;
+    assert.ok(allyHpAfter > allyHpBefore, `Milk Drink targeting ally (-2) must heal ally (${allyHpBefore} -> ${allyHpAfter})`);
   });
 });

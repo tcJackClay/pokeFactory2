@@ -336,7 +336,7 @@ export const TR_CANDIDATE_CATALOG: TmCatalogEntry[] = [
   { moveId: 'recover', nameZh: '自我再生', type: 'Normal', power: 0, descZh: '单次 TR：回复一半最大 HP', price: 1900, tier: 2 },
   { moveId: 'defog', nameZh: '清除浓雾', type: 'Flying', power: 0, descZh: '单次 TR：清除双方场地钉子与墙', price: 1500, tier: 1 },
   { moveId: 'spikes', nameZh: '撒菱', type: 'Ground', power: 0, descZh: '单次 TR：在对手场地撒下撒菱（最多 3 层）', price: 1600, tier: 2 },
-  { moveId: 'rockslide', nameZh: '岩崩', type: 'Rock', power: 75, descZh: '单次 TR：岩石系全体物攻，30% 畏缩', price: 1600, tier: 2 },
+  { moveId: 'rockslide', nameZh: '岩崩', type: 'Rock', power: 75, descZh: '单次 TR：岩石系全体物攻，20% 畏缩', price: 1600, tier: 2 },
   { moveId: 'scald', nameZh: '热水', type: 'Water', power: 80, descZh: '单次 TR：水系特攻，30% 灼伤', price: 2100, tier: 2 },
   { moveId: 'liquidation', nameZh: '水流裂破', type: 'Water', power: 85, descZh: '单次 TR：水系物攻，20% 降防', price: 1800, tier: 2 },
   { moveId: 'waterfall', nameZh: '攀瀑', type: 'Water', power: 80, descZh: '单次 TR：水系物攻，20% 畏缩', price: 1700, tier: 2 },
