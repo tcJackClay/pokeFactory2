@@ -10544,4 +10544,147 @@ describe('Emerald Rogue Patch Mode (Revised Mode)', () => {
       }
     }
   });
+
+  test('Hub rare_mastery equipment items (Mega Stones / Z-Crystals / Legend items) are buy-once permanent unlocks reusable across all PC partners', async (t) => {
+    const store = new ProfileStore(':memory:');
+    const app = await createGameServer(store, 'perm-rare-item-secret-0123456789abcdef', true);
+    t.after(async () => {
+      await app.close();
+      store.close();
+    });
+
+    const profile = store.createGuest('永久稀有测试');
+    const token = store.getOrCreateToken(profile.id);
+    const prof = store.get(profile.id)!;
+    prof.money = 200000;
+    prof.townDistricts = ['marts'];
+    prof.hubUpgrades = ['town_marts_enhancers', 'town_marts_held'];
+    prof.unlockedShopItems = ['charizarditex', 'firiumz', 'rustedsword', 'terashard_fire', 'max_mushrooms'];
+    const zardA = createRogueMon({ speciesId: 'charizard', level: 50 });
+    const zardB = createRogueMon({ speciesId: 'charizard', level: 50 });
+    prof.safariMons = [
+      {
+        uid: 'pc_zard_a',
+        speciesId: 'charizard',
+        dexNum: zardA.dexNum,
+        name: zardA.name,
+        nature: 'Jolly',
+        ability: 'Blaze',
+        ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
+        shiny: false,
+        pokeball: 'poke-ball',
+        caughtAt: new Date().toISOString(),
+      },
+      {
+        uid: 'pc_zard_b',
+        speciesId: 'charizard',
+        dexNum: zardB.dexNum,
+        name: zardB.name,
+        nature: 'Adamant',
+        ability: 'Blaze',
+        ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
+        shiny: true,
+        pokeball: 'poke-ball',
+        caughtAt: new Date().toISOString(),
+      },
+    ];
+    store.saveProfile(prof);
+
+    // 1. Catalog marks Mega/Z/Legend as reusable + maxOwned=1; Tera Shards & Max Mushrooms stay multi-buy
+    const cat = buildHubMartCatalog(prof);
+    const megaEntry = cat.find((e) => e.id === 'hub_rare_charizarditex');
+    const zEntry = cat.find((e) => e.id === 'hub_rare_firiumz');
+    const swordEntry = cat.find((e) => e.id === 'hub_rare_rustedsword');
+    const teraEntry = cat.find((e) => e.id === 'hub_rare_terashard_fire');
+    const mushEntry = cat.find((e) => e.id === 'hub_rare_max_mushrooms');
+    assert.equal(megaEntry?.reusable, true);
+    assert.equal(megaEntry?.maxOwned, 1);
+    assert.equal(zEntry?.reusable, true);
+    assert.equal(zEntry?.maxOwned, 1);
+    assert.equal(swordEntry?.reusable, true);
+    assert.equal(swordEntry?.maxOwned, 1);
+    assert.equal(teraEntry?.maxOwned, undefined);
+    assert.equal(mushEntry?.maxOwned, undefined);
+
+    let seq = 1;
+    const actionHeaders = () => ({
+      'x-profile-token': token,
+      'x-action-id': `${store.actions.revision(profile.id)}.${(seq++).toString(16).padStart(32, '0')}`,
+    });
+
+    // 2. Buy Mega Stone once -> succeeds; trying to buy again -> 400 blocked
+    const buy1 = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/once/hub-mart/buy`,
+      headers: actionHeaders(),
+      payload: { entryId: 'hub_rare_charizarditex', quantity: 5 },
+    });
+    assert.equal(buy1.statusCode, 200, buy1.body);
+    assert.equal(buy1.json().boughtQty, 1);
+    assert.equal(buy1.json().profile.hubBag.heldItems.charizarditex, 1);
+
+    const buy2 = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/once/hub-mart/buy`,
+      headers: actionHeaders(),
+      payload: { entryId: 'hub_rare_charizarditex', quantity: 1 },
+    });
+    assert.equal(buy2.statusCode, 400, 'Second purchase of permanent Mega Stone must be rejected');
+
+    // 3. Equip on Partner A -> hubBag still retains 1; Equip on Partner B -> BOTH wear it simultaneously!
+    const eqA = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/partner/equip-item`,
+      headers: { 'x-profile-token': token },
+      payload: { monUid: 'pc_zard_a', itemId: 'charizarditex' },
+    });
+    assert.equal(eqA.statusCode, 200, eqA.body);
+    assert.equal(eqA.json().profile.hubBag.heldItems.charizarditex, 1);
+
+    const eqB = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/partner/equip-item`,
+      headers: { 'x-profile-token': token },
+      payload: { monUid: 'pc_zard_b', itemId: 'charizarditex' },
+    });
+    assert.equal(eqB.statusCode, 200, eqB.body);
+    const updatedMons = eqB.json().profile.safariMons as Array<{ uid: string; item?: string }>;
+    assert.equal(updatedMons.find((m) => m.uid === 'pc_zard_a')?.item, 'Charizardite X');
+    assert.equal(updatedMons.find((m) => m.uid === 'pc_zard_b')?.item, 'Charizardite X');
+    assert.equal(eqB.json().profile.hubBag.heldItems.charizarditex, 1);
+
+    // 4. Unequip Partner A -> hubBag stays capped at 1 (never inflates to 2)
+    const uneqA = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/partner/equip-item`,
+      headers: { 'x-profile-token': token },
+      payload: { monUid: 'pc_zard_a', itemId: '' },
+    });
+    assert.equal(uneqA.statusCode, 200, uneqA.body);
+    assert.equal(uneqA.json().profile.hubBag.heldItems.charizarditex, 1);
+
+    // 5. Legacy compatibility: even if hubBag.heldItems.charizarditex was 0 while Partner B had it equipped,
+    // catalog still marks ownedQty=1 and Partner A can equip it directly
+    const legacyProf = store.get(profile.id)!;
+    delete legacyProf.hubBag!.heldItems.charizarditex;
+    store.saveProfile(legacyProf);
+    const legacyCat = buildHubMartCatalog(legacyProf);
+    assert.equal(legacyCat.find((e) => e.id === 'hub_rare_charizarditex')?.ownedQty, 1);
+    const legacyEq = await app.inject({
+      method: 'POST',
+      url: `/api/profile/${profile.id}/partner/equip-item`,
+      headers: { 'x-profile-token': token },
+      payload: { monUid: 'pc_zard_a', itemId: 'charizarditex' },
+    });
+    assert.equal(legacyEq.statusCode, 200, legacyEq.body);
+    assert.equal(legacyEq.json().profile.hubBag.heldItems.charizarditex, 1);
+
+    // 6. Run bag snapshot clamps permanent rare held item qty to 1
+    const snapBag = createRunBagFromHubSnapshot({
+      ...createEmptyHubBag(),
+      heldItems: { charizarditex: 3, leftovers: 2 },
+    });
+    assert.equal(snapBag.heldItems?.charizarditex, 1);
+    assert.equal(snapBag.heldItems?.leftovers, 2);
+  });
 });

@@ -15,6 +15,7 @@ import {
   getUniqueLabSlotCount,
   getUniqueLabUnlockedRarities,
   hasHubUpgrade,
+  isPermanentRareHeldItem,
   RESTSTOP_SHOP_ITEMS,
   TM_CATALOG,
   TOWN_DOJO_MOVE_PRICE,
@@ -467,7 +468,9 @@ export function TownPreRunSuppliesPanel({
         text:
           itemKey === 'pp-up'
             ? `已购入 PP 提升剂 ×${count}，可在搭档配招中永久提升 PP`
-            : `已存入局外背包 ×${count}，局后无损恢复`,
+            : isPermanentRareHeldItem(itemKey)
+              ? '已永久解锁，全搭档可自由装配并自动带入冒险'
+              : `已存入局外背包 ×${count}，局后无损恢复`,
         tone: 'success',
       });
     } catch {
@@ -544,13 +547,14 @@ export function TownPreRunSuppliesPanel({
 
           <div className="max-h-60 divide-y divide-[var(--wf-border-card)] overflow-y-auto">
             {visibleEntries.map((item) => {
-              const cap = item.category === 'tm' ? 1 : 99;
-              const ownedTm = item.category === 'tm' && item.ownedQty > 0;
+              const isPermanentSingle = item.category === 'tm' || Boolean(item.reusable && item.maxOwned === 1);
+              const cap = item.maxOwned ?? (item.category === 'tm' ? 1 : 99);
+              const ownedPermanent = isPermanentSingle && item.ownedQty > 0;
               const atCap = item.ownedQty >= cap;
               const totalPrice = item.price;
-              const canBuy = !ownedTm && !atCap && profile.money >= totalPrice;
+              const canBuy = !ownedPermanent && !atCap && profile.money >= totalPrice;
               const inRunOnly =
-                item.category === 'evo_item' ||
+                (item.category === 'evo_item' && item.section !== 'rare_mastery') ||
                 item.itemKey === 'ability-capsule' ||
                 item.itemKey === 'ability-patch';
               const isHubConsumable = item.itemKey === 'pp-up';
@@ -574,7 +578,7 @@ export function TownPreRunSuppliesPanel({
                             局外消耗
                           </span>
                         )}
-                        {item.ownedQty > 0 && item.category !== 'tm' && (
+                        {item.ownedQty > 0 && !isPermanentSingle && (
                           <span className="font-pixel-num shrink-0 text-[10px] text-[color:var(--skin-accent-strong)]">
                             ×{item.ownedQty}
                           </span>
@@ -585,7 +589,7 @@ export function TownPreRunSuppliesPanel({
                       </div>
                     </div>
                   </div>
-                  {ownedTm ? (
+                  {ownedPermanent ? (
                     <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
                       <CheckCircle2 className="h-3 w-3" />
                       永久
@@ -687,13 +691,22 @@ export function TownPreRunSuppliesPanel({
                     )}
                   </div>
                   <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-black">
-                    {bagHeld.map(([k, qty]) => (
-                      <span key={k} className="inline-flex items-center gap-1">
-                        <ItemSprite itemKey={k} className="h-4 w-4" />
-                        <span>{getHeldItemZh(k)}</span>
-                        <span className="font-pixel-num text-[#e0760c]">×{qty}</span>
-                      </span>
-                    ))}
+                    {bagHeld.map(([k, qty]) => {
+                      const isPerm = isPermanentRareHeldItem(k);
+                      return (
+                        <span key={k} className="inline-flex items-center gap-1">
+                          <ItemSprite itemKey={k} className="h-4 w-4" />
+                          <span>{getHeldItemZh(k)}</span>
+                          {isPerm ? (
+                            <span className="rounded bg-[color:var(--skin-accent)]/15 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)]">
+                              永久
+                            </span>
+                          ) : (
+                            <span className="font-pixel-num text-[#e0760c]">×{qty}</span>
+                          )}
+                        </span>
+                      );
+                    })}
                   </div>
                 </div>
               )}

@@ -162,11 +162,13 @@ import {
   grantAchievementRewardsToProfile,
   hashSeed,
   hasHubUpgrade,
+  hasOwnedPermanentRareHeldItem,
   hasSafariRadar,
   HELD_ITEMS_CATALOG,
   HONOR_BADGES_CATALOG,
   HUB_UPGRADES_CATALOG,
   isLeonDiscountEligibleItem,
+  isPermanentRareHeldItem,
   NON_BERRY_HELD_ITEMS,
   pickStageHeldItem,
   RESTSTOP_SHOP_ITEMS,
@@ -1602,7 +1604,9 @@ protectedPost<{ Params: { id: string }; Body: { uid: string } }>(
       const meta = getHeldItemMeta(target.item);
       const key = meta?.id ?? target.item.toLowerCase().replace(/[^a-z0-9]/g, '');
       if (key) {
-        hubBag.heldItems[key] = Math.min(99, (hubBag.heldItems[key] ?? 0) + 1);
+        hubBag.heldItems[key] = isPermanentRareHeldItem(key)
+          ? 1
+          : Math.min(99, (hubBag.heldItems[key] ?? 0) + 1);
       }
     }
 
@@ -2454,9 +2458,13 @@ protectedPost<{ Params: { id: string }; Body: { entryId: string; quantity?: numb
     if (entry.category === 'tm' && hubBag.tms.includes(entry.itemKey)) {
       return reply.code(400).send({ error: '已拥有该永久招式机（每局自动带入且无限使用）' });
     }
+    const isPermanentRare = entry.category === 'held_item' && isPermanentRareHeldItem(entry.itemKey);
+    if (isPermanentRare && hasOwnedPermanentRareHeldItem(profile, entry.itemKey)) {
+      return reply.code(400).send({ error: '已拥有该永久稀有道具（全搭档可自由装配，无需重复购买）' });
+    }
 
     const cap =
-      entry.category === 'tm'
+      entry.category === 'tm' || isPermanentRare
         ? 1
         : entry.category === 'coin_case'
           ? entry.itemKey === 'large'
@@ -2469,7 +2477,11 @@ protectedPost<{ Params: { id: string }; Body: { entryId: string; quantity?: numb
         : entry.category === 'heal'
           ? (hubBag.heals[entry.itemKey as keyof typeof hubBag.heals] ?? 0)
           : entry.category === 'held_item'
-            ? (hubBag.heldItems[entry.itemKey] ?? 0)
+            ? isPermanentRare
+              ? hasOwnedPermanentRareHeldItem(profile, entry.itemKey)
+                ? 1
+                : 0
+              : (hubBag.heldItems[entry.itemKey] ?? 0)
             : entry.category === 'tm'
               ? hubBag.tms.includes(entry.itemKey)
                 ? 1
@@ -2485,7 +2497,7 @@ protectedPost<{ Params: { id: string }; Body: { entryId: string; quantity?: numb
     }
 
     const requestedQty =
-      entry.category === 'tm' ? 1 : parseStrictPositiveInt(req.body?.quantity, 1, 20, 1);
+      entry.category === 'tm' || isPermanentRare ? 1 : parseStrictPositiveInt(req.body?.quantity, 1, 20, 1);
     if (requestedQty === null) {
       return reply.code(400).send({ error: '无效的购买数量' });
     }
@@ -2503,7 +2515,9 @@ protectedPost<{ Params: { id: string }; Body: { entryId: string; quantity?: numb
       const k = entry.itemKey as keyof typeof hubBag.heals;
       hubBag.heals[k] = Math.min(99, (hubBag.heals[k] ?? 0) + qty);
     } else if (entry.category === 'held_item') {
-      hubBag.heldItems[entry.itemKey] = Math.min(99, (hubBag.heldItems[entry.itemKey] ?? 0) + qty);
+      hubBag.heldItems[entry.itemKey] = isPermanentRare
+        ? 1
+        : Math.min(99, (hubBag.heldItems[entry.itemKey] ?? 0) + qty);
     } else if (entry.category === 'tm') {
       if (!hubBag.tms.includes(entry.itemKey)) hubBag.tms.push(entry.itemKey);
     } else if (entry.category === 'evo_item') {
@@ -2553,11 +2567,18 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | ''; 
         const prevMeta = getHeldItemMeta(target.item);
         const prevKey = prevMeta?.id ?? target.item.toLowerCase().replace(/[^a-z0-9]/g, '');
         if (prevKey) {
-          hubBag.heldItems[prevKey] = Math.min(99, (hubBag.heldItems[prevKey] ?? 0) + 1);
+          hubBag.heldItems[prevKey] = isPermanentRareHeldItem(prevKey)
+            ? 1
+            : Math.min(99, (hubBag.heldItems[prevKey] ?? 0) + 1);
         }
       }
       const transferredName = sourceMeta?.showdownName ?? sourceMon.item;
-      sourceMon.item = undefined;
+      if (sourceMeta && isPermanentRareHeldItem(sourceMeta.id)) {
+        // Permanent rare held items are reusable across all partners; keep on sourceMon and sync hubBag=1
+        hubBag.heldItems[sourceMeta.id] = 1;
+      } else {
+        sourceMon.item = undefined;
+      }
       target.item = transferredName;
       for (const m of [sourceMon, target]) {
         const prevSpeciesId = m.speciesId;
@@ -2579,13 +2600,20 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | ''; 
 
     // Validate nextItemId before mutating target.item
     const nextMeta = nextItemId ? getHeldItemMeta(nextItemId) : null;
+    const nextIsPermanentRare = Boolean(nextMeta && isPermanentRareHeldItem(nextMeta.id));
     if (nextItemId) {
       const prevMeta = target.item ? getHeldItemMeta(target.item) : null;
       const alreadySame = prevMeta && nextMeta && prevMeta.id === nextMeta.id;
-      if (!nextMeta || (!alreadySame && (hubBag.heldItems[nextMeta.id] ?? 0) <= 0)) {
+      const hasItem = nextMeta
+        ? nextIsPermanentRare
+          ? hasOwnedPermanentRareHeldItem(profile, nextMeta.id)
+          : (hubBag.heldItems[nextMeta.id] ?? 0) > 0
+        : false;
+      if (!nextMeta || (!alreadySame && !hasItem)) {
         return reply.code(400).send({ error: '局外背包中没有该携带道具' });
       }
       if (alreadySame) {
+        if (nextIsPermanentRare) hubBag.heldItems[nextMeta.id] = 1;
         return { ok: true, profile, updatedMon: target };
       }
     }
@@ -2595,14 +2623,21 @@ app.post<{ Params: { id: string }; Body: { monUid: string; itemId: string | ''; 
       const prevMeta = getHeldItemMeta(target.item);
       const prevKey = prevMeta?.id ?? target.item.toLowerCase().replace(/[^a-z0-9]/g, '');
       if (prevKey) {
-        hubBag.heldItems[prevKey] = Math.min(99, (hubBag.heldItems[prevKey] ?? 0) + 1);
+        hubBag.heldItems[prevKey] = isPermanentRareHeldItem(prevKey)
+          ? 1
+          : Math.min(99, (hubBag.heldItems[prevKey] ?? 0) + 1);
       }
       target.item = undefined;
     }
 
     if (nextMeta) {
-      hubBag.heldItems[nextMeta.id] -= 1;
-      if (hubBag.heldItems[nextMeta.id] <= 0) delete hubBag.heldItems[nextMeta.id];
+      if (nextIsPermanentRare) {
+        // Permanent rare held items are never decremented from Hub Bag on equip
+        hubBag.heldItems[nextMeta.id] = 1;
+      } else {
+        hubBag.heldItems[nextMeta.id] -= 1;
+        if (hubBag.heldItems[nextMeta.id] <= 0) delete hubBag.heldItems[nextMeta.id];
+      }
       target.item = nextMeta.showdownName;
     }
 

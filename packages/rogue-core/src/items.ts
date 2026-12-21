@@ -993,6 +993,24 @@ export function getGimmickRequirementForHeldItem(idOrName?: string): 'mega' | 'z
   return null;
 }
 
+const PERMANENT_RARE_HELD_ITEM_IDS = new Set<string>([
+  ...MEGA_STONES_CATALOG.map((m) => m.id),
+  ...Z_CRYSTALS_CATALOG.map((z) => z.id),
+  ...RARE_FORM_HELD_ITEMS_CATALOG.map((r) => r.id),
+]);
+
+/**
+ * Returns true for Hub Mastery equipment items that are permanently unlocked on a single purchase
+ * (Mega Stones, Primal Orbs, Signature/Type Z-Crystals, and Legend/Form signature held items).
+ * Consumable gimmick items (Tera Shards, Max Mushrooms) remain multi-purchase consumables.
+ */
+export function isPermanentRareHeldItem(idOrName?: string): boolean {
+  if (!idOrName) return false;
+  const key = idOrName.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!key) return false;
+  return PERMANENT_RARE_HELD_ITEM_IDS.has(key);
+}
+
 export interface GimmickConsumableMeta {
   id: string;
   kind: 'tera_shard' | 'max_mushrooms';

@@ -19,6 +19,7 @@ import {
   getHeldItemMeta,
   getHeldItemZh,
   hasHubUpgrade,
+  isPermanentRareHeldItem,
   reviewPcCleanup,
   isDoublesUnlocked,
   isTownDistrictUnlocked,
@@ -265,22 +266,34 @@ export function PartnerCultivationSheet({
     return legalMoves.filter((m) => !curSet.has(m.id) && m.price === 0).length;
   }, [legalMoves, currentMoves]);
 
-  // Held items in Hub Bag & on other PC partners
+  // Held items in Hub Bag & on other PC partners (union legacy-equipped permanent rare items so they stay freely equippable)
   const hubHeldEntries = useMemo(() => {
     const kw = itemQuery.trim().toLowerCase();
-    return Object.entries(profile.hubBag?.heldItems ?? {})
-      .filter(([, qty]) => qty > 0)
+    const qtyByKey = new Map<string, number>();
+    for (const [key, qty] of Object.entries(profile.hubBag?.heldItems ?? {})) {
+      if (qty > 0) qtyByKey.set(key, isPermanentRareHeldItem(key) ? 1 : qty);
+    }
+    for (const m of pcMons) {
+      if (!m.item) continue;
+      const meta = getHeldItemMeta(m.item);
+      const id = meta?.id ?? m.item.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (id && isPermanentRareHeldItem(id) && !qtyByKey.has(id)) {
+        qtyByKey.set(id, 1);
+      }
+    }
+    return Array.from(qtyByKey.entries())
       .map(([key, qty]) => {
         const meta = getHeldItemMeta(key);
         return {
           key,
           qty,
+          isPermanent: isPermanentRareHeldItem(key),
           nameZh: meta?.nameZh ?? getHeldItemZh(key),
           descZh: meta?.descZh ?? '',
         };
       })
       .filter((it) => !kw || it.nameZh.toLowerCase().includes(kw) || it.key.includes(kw));
-  }, [profile.hubBag?.heldItems, itemQuery]);
+  }, [profile.hubBag?.heldItems, pcMons, itemQuery]);
 
   const otherPartnerItems = useMemo(() => {
     if (!activeMon) return [];
@@ -289,9 +302,10 @@ export function PartnerCultivationSheet({
       .filter((m) => m.uid !== activeMon.uid && Boolean(m.item))
       .map((m) => {
         const meta = getHeldItemMeta(m.item!);
+        const itemKey = meta?.id ?? m.item!;
         return {
           fromMon: m,
-          itemKey: meta?.id ?? m.item!,
+          itemKey,
           nameZh: meta?.nameZh ?? getHeldItemZh(m.item!),
           descZh: meta?.descZh ?? '',
           ownerNameZh: getSpeciesZh(m.speciesId, m.name),
@@ -299,10 +313,11 @@ export function PartnerCultivationSheet({
       })
       .filter(
         (it) =>
-          !kw ||
-          it.nameZh.toLowerCase().includes(kw) ||
-          it.ownerNameZh.toLowerCase().includes(kw) ||
-          it.itemKey.includes(kw)
+          !isPermanentRareHeldItem(it.itemKey) &&
+          (!kw ||
+            it.nameZh.toLowerCase().includes(kw) ||
+            it.ownerNameZh.toLowerCase().includes(kw) ||
+            it.itemKey.includes(kw))
       );
   }, [pcMons, activeMon, itemQuery]);
 
@@ -1759,34 +1774,52 @@ export function PartnerCultivationSheet({
               )}
 
               <div className="divide-y divide-[var(--wf-border-card)]">
-                {hubHeldEntries.map((it) => (
-                  <div key={it.key} className="flex items-center justify-between gap-2 py-1.5">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <ItemSprite itemKey={it.key} className="h-6 w-6 shrink-0" />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
-                          <span className="truncate">{it.nameZh}</span>
-                          <span className="font-pixel-num shrink-0 text-[10px] text-[color:var(--skin-accent-strong)]">
-                            ×{it.qty}
-                          </span>
-                        </div>
-                        {it.descZh && (
-                          <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                            {it.descZh}
+                {hubHeldEntries.map((it) => {
+                  const activeItemKey = activeMon.item
+                    ? (getHeldItemMeta(activeMon.item)?.id ?? activeMon.item.toLowerCase().replace(/[^a-z0-9]/g, ''))
+                    : '';
+                  const alreadyEquipped = Boolean(activeItemKey && activeItemKey === it.key);
+                  return (
+                    <div key={it.key} className="flex items-center justify-between gap-2 py-1.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <ItemSprite itemKey={it.key} className="h-6 w-6 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1 text-xs font-black text-[var(--wf-ink)]">
+                            <span className="truncate">{it.nameZh}</span>
+                            {it.isPermanent ? (
+                              <span className="shrink-0 rounded bg-[color:var(--skin-accent)]/15 px-1 text-[9px] font-black text-[color:var(--skin-accent-ink)]">
+                                永久
+                              </span>
+                            ) : (
+                              <span className="font-pixel-num shrink-0 text-[10px] text-[color:var(--skin-accent-strong)]">
+                                ×{it.qty}
+                              </span>
+                            )}
                           </div>
-                        )}
+                          {it.descZh && (
+                            <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
+                              {it.descZh}
+                            </div>
+                          )}
+                        </div>
                       </div>
+                      {alreadyEquipped ? (
+                        <span className="shrink-0 rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
+                          已装备
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleEquipItem(it.key)}
+                          className="wf-btn wf-btn-gold h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
+                        >
+                          装备
+                        </button>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handleEquipItem(it.key)}
-                      className="wf-btn wf-btn-gold h-7 shrink-0 !rounded-lg px-2.5 text-[10.5px]"
-                    >
-                      装备
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
 
                 {otherPartnerItems.map((it) => (
                   <div
