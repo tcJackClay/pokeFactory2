@@ -165,6 +165,55 @@ describe('Ultra-Slim Cloud Server & Local-First Migration', () => {
       assert.equal(lbQuery.json().items.length, 1);
       assert.equal(lbQuery.json().items[0].score, 48500);
 
+      // Legitimate high-score (>120,000, e.g. BRUTAL one_hp) must NOT be truncated; extreme fake scores clamp to 250,000
+      const lbHighSubmit = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        payload: {
+          entry: {
+            profileId: legacyProfile.id,
+            nickname: '纯本地老玩家',
+            difficulty: 'BRUTAL',
+            campaignId: 'one_hp',
+            battleFormat: 'SINGLES',
+            victory: true,
+            badges: 14,
+            battlesWon: 45,
+            monsCaught: 12,
+            score: 168500,
+            partySpeciesIds: ['swampert', 'garchomp'],
+            partyShinyFlags: [true, false],
+            finishedAt: new Date().toISOString(),
+          },
+        },
+      });
+      assert.equal(lbHighSubmit.statusCode, 200);
+      assert.equal(lbHighSubmit.json().entry.score, 168500);
+
+      const lbClampSubmit = await app.inject({
+        method: 'POST',
+        url: '/api/leaderboard/submit',
+        payload: {
+          entry: {
+            profileId: legacyProfile.id,
+            nickname: '纯本地老玩家',
+            difficulty: 'BRUTAL',
+            campaignId: 'one_hp',
+            battleFormat: 'SINGLES',
+            victory: true,
+            badges: 14,
+            battlesWon: 45,
+            monsCaught: 12,
+            score: 999999,
+            partySpeciesIds: ['swampert', 'garchomp'],
+            partyShinyFlags: [true, false],
+            finishedAt: new Date().toISOString(),
+          },
+        },
+      });
+      assert.equal(lbClampSubmit.statusCode, 200);
+      assert.equal(lbClampSubmit.json().entry.score, 250000);
+
       // Nickname sync updates leaderboard
       const nickSync = await app.inject({
         method: 'POST',

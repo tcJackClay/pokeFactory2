@@ -28,7 +28,7 @@ const VALID_CAMPAIGNS = new Set<string>(CAMPAIGNS_CATALOG.map((c) => c.id));
 const VALID_VL_DIFFS = new Set<VictoryLapDifficulty>(['EASY', 'AVERAGE', 'BRUTAL']);
 const RANKED_DIFFS = new Set<VictoryLapDifficulty>(['AVERAGE', 'BRUTAL']);
 const PROFILE_ID_RE = /^guest_[a-f0-9]{12}$/;
-const MAX_SCORE_CAP = 120_000;
+const MAX_SCORE_CAP = 250_000;
 const MAX_HOF_PAYLOAD_BYTES = 48 * 1024;
 
 const ALLOWED_CORS_ORIGINS = new Set([
