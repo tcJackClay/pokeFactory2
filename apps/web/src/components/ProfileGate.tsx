@@ -29,14 +29,16 @@ export function ProfileGate({
 
   return (
     <main
-      className="wf-shell mx-auto flex h-[100dvh] max-w-[430px] flex-col overflow-y-auto px-4 text-[var(--wf-ink)]"
+      className={`wf-shell mx-auto flex h-[100dvh] max-w-[430px] flex-col overflow-y-auto text-[var(--wf-ink)] ${
+        issue && section === 'recover' ? '' : 'px-4'
+      }`}
       style={{ paddingTop: 'max(1rem, var(--sat))', paddingBottom: 'max(1rem, var(--sab))' }}
     >
       {!issue ? (
         <div role="status" className="m-auto flex items-center gap-2.5 text-sm font-bold">
           <span
             aria-hidden="true"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1fc3b3] text-white shadow-xs"
+            className="wf-keep-white inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[color:var(--skin-accent)] text-white shadow-xs"
           >
             <Compass className="h-4.5 w-4.5" />
           </span>
@@ -44,7 +46,7 @@ export function ProfileGate({
         </div>
       ) : section === 'recover' ? (
         <>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 px-3">
             <button type="button" className="wf-btn wf-btn-slate h-11 w-11" aria-label={profileUi.back}
               onClick={() => setSection('retry')}>
               <ArrowLeft size={18} aria-hidden="true" />
@@ -58,7 +60,7 @@ export function ProfileGate({
           <div className="flex items-center gap-3">
             <span
               aria-hidden="true"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0284c7] text-white shadow-xs"
+              className="wf-keep-white inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[color:var(--skin-accent)] text-white shadow-xs"
             >
               <Monitor className="h-5 w-5" />
             </span>

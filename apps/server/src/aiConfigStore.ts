@@ -13,9 +13,19 @@ import {
   type RevealedMonIntelSnapshot,
 } from '@rogue/shared';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const AI_CONFIG_FILE = path.join(DATA_DIR, 'ai-config.json');
-const AI_TELEMETRY_FILE = path.join(DATA_DIR, 'ai-telemetry.json');
+function getDataDir(): string {
+  return process.env.ROGUE_AI_DATA_DIR
+    ? path.resolve(process.env.ROGUE_AI_DATA_DIR)
+    : path.resolve(process.cwd(), 'data');
+}
+
+function getAiConfigFile(): string {
+  return path.join(getDataDir(), 'ai-config.json');
+}
+
+function getAiTelemetryFile(): string {
+  return path.join(getDataDir(), 'ai-telemetry.json');
+}
 
 export interface AiTelemetryBucket {
   aiConfigVersion: string;
@@ -48,11 +58,12 @@ function computeConfigEtag(cfg: AiRemoteConfig): string {
 }
 
 export function getActiveAiRemoteConfig(): { config: AiRemoteConfig; etag: string } {
+  const cfgFile = getAiConfigFile();
   try {
-    if (fs.existsSync(AI_CONFIG_FILE)) {
-      const stat = fs.statSync(AI_CONFIG_FILE);
+    if (fs.existsSync(cfgFile)) {
+      const stat = fs.statSync(cfgFile);
       if (stat.mtimeMs !== cachedConfigMtime) {
-        const raw = JSON.parse(fs.readFileSync(AI_CONFIG_FILE, 'utf8')) as unknown;
+        const raw = JSON.parse(fs.readFileSync(cfgFile, 'utf8')) as unknown;
         cachedConfig = sanitizeAiRemoteConfig(raw);
         cachedEtag = computeConfigEtag(cachedConfig);
         cachedConfigMtime = stat.mtimeMs;
@@ -188,9 +199,10 @@ let telemetryLoaded = false;
 function loadTelemetryOnce(): void {
   if (telemetryLoaded) return;
   telemetryLoaded = true;
+  const telemetryFile = getAiTelemetryFile();
   try {
-    if (!fs.existsSync(AI_TELEMETRY_FILE)) return;
-    const raw = JSON.parse(fs.readFileSync(AI_TELEMETRY_FILE, 'utf8')) as AiTelemetryBucket[];
+    if (!fs.existsSync(telemetryFile)) return;
+    const raw = JSON.parse(fs.readFileSync(telemetryFile, 'utf8')) as AiTelemetryBucket[];
     if (Array.isArray(raw)) {
       for (const b of raw) {
         if (b && b.aiConfigVersion && b.battleRole && b.difficulty) {
@@ -204,17 +216,37 @@ function loadTelemetryOnce(): void {
 }
 
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let telemetryDirty = false;
+
+export function flushAiTelemetryNow(): void {
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  if (!telemetryDirty) return;
+  telemetryDirty = false;
+  try {
+    const dir = getDataDir();
+    const targetFile = getAiTelemetryFile();
+    fs.mkdirSync(dir, { recursive: true });
+    const tmpFile = `${targetFile}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(Array.from(telemetryBuckets.values()), null, 2), 'utf8');
+    fs.renameSync(tmpFile, targetFile);
+  } catch {
+    // non-fatal
+  }
+}
+
 function scheduleTelemetryFlush(): void {
+  telemetryDirty = true;
   if (flushTimer) return;
   flushTimer = setTimeout(() => {
     flushTimer = null;
-    try {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-      fs.writeFileSync(AI_TELEMETRY_FILE, JSON.stringify(Array.from(telemetryBuckets.values()), null, 2), 'utf8');
-    } catch {
-      // non-fatal
-    }
+    flushAiTelemetryNow();
   }, 3000);
+  if (typeof flushTimer.unref === 'function') {
+    flushTimer.unref();
+  }
 }
 
 const MAX_TELEMETRY_BUCKETS = 32;

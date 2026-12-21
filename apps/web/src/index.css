@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @source "../../../packages/rogue-core/src/trainerRank.ts";
+@source "../../../packages/rogue-core/src/cosmetics.ts";
 @import "./styles/skins.css";
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
@@ -1120,7 +1121,7 @@ body,
 
 .pokedex-cell {
   content-visibility: auto;
-  contain-intrinsic-size: 56px 56px;
+  contain-intrinsic-size: 70px 80px;
 }
 
 dialog.wf-native-dialog {

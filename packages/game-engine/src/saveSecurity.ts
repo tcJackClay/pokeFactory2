@@ -42,19 +42,26 @@ import {
 } from '@rogue/core';
 import {
   STARTER_MON_LEVEL,
+  validParty,
   type BreederEggState,
+  type DynamicUniqueOffer,
   type GenerationId,
   type HubUpgradeId,
   type PlayerProfile,
   type PokeballId,
+  type RogueMonInstance,
   type RunState,
   type SafariMonRecord,
+  type SafariOverworldAreaState,
+  type SafariOverworldSession,
   type SafariWildPoolEntry,
+  type SafariZoneArea,
   type StatBlock,
   type TownDistrictId,
   type TownStyleId,
   type UiThemeId,
   type UniqueMonMeta,
+  type UniqueMonRarity,
 } from '@rogue/shared';
 
 export const SAVE_SCHEMA_VERSION = 2;
@@ -356,7 +363,7 @@ function sanitizeVictoryLapMilestones(
   const src = raw as Record<string, unknown>;
   const validThresholds = new Set([5, 10, 15]);
   const out: Partial<Record<'EASY' | 'AVERAGE' | 'BRUTAL', number[]>> = {};
-  for (const diff of ['EASY', 'AVERAGE', 'BRUTAL'] as const) {
+  for (const diff of ['EASY', 'BRUTAL'] as const) {
     if (!Array.isArray(src[diff])) continue;
     const cleaned = Array.from(
       new Set(
@@ -365,6 +372,13 @@ function sanitizeVictoryLapMilestones(
       )
     ).sort((a, b) => a - b);
     if (cleaned.length > 0) out[diff] = cleaned;
+  }
+  const avgMerged = [
+    ...(Array.isArray(src.AVERAGE) ? (src.AVERAGE as unknown[]) : []),
+    ...(Array.isArray(src.HARD) ? (src.HARD as unknown[]) : []),
+  ].filter((v): v is number => typeof v === 'number' && validThresholds.has(v));
+  if (avgMerged.length > 0) {
+    out.AVERAGE = Array.from(new Set(avgMerged)).sort((a, b) => a - b);
   }
   return out;
 }
@@ -375,12 +389,149 @@ function sanitizeVictoryLapStreaks(
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const src = raw as Record<string, unknown>;
   const out: Partial<Record<'EASY' | 'AVERAGE' | 'BRUTAL', number>> = {};
-  for (const diff of ['EASY', 'AVERAGE', 'BRUTAL'] as const) {
+  for (const diff of ['EASY', 'BRUTAL'] as const) {
     if (typeof src[diff] === 'number' && Number.isFinite(src[diff])) {
       out[diff] = clampInt(src[diff], 0, 10_000, 0);
     }
   }
+  const hasAvg = typeof src.AVERAGE === 'number' && Number.isFinite(src.AVERAGE);
+  const hasHard = typeof src.HARD === 'number' && Number.isFinite(src.HARD);
+  if (hasAvg || hasHard) {
+    out.AVERAGE = Math.max(
+      hasAvg ? clampInt(src.AVERAGE, 0, 10_000, 0) : 0,
+      hasHard ? clampInt(src.HARD, 0, 10_000, 0) : 0
+    );
+  }
   return out;
+}
+
+const VALID_UNIQUE_RARITIES = new Set<UniqueMonRarity>(['COMMON', 'RARE', 'EPIC', 'EXOTIC']);
+
+function sanitizeSafariOverworldArea(
+  raw: unknown,
+  validPoolUids: Set<string>
+): SafariOverworldAreaState | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const o = raw as Record<string, unknown>;
+  const roamingUids = filterStringArray(o.roamingUids, validPoolUids, 12);
+  const fledUids = filterStringArray(o.fledUids, validPoolUids, 80);
+  const berryCalmedUids = filterStringArray(o.berryCalmedUids, validPoolUids, 80);
+  let alertByUid: Record<string, number> | undefined;
+  if (o.alertByUid && typeof o.alertByUid === 'object' && !Array.isArray(o.alertByUid)) {
+    const cleanedAlerts: Record<string, number> = {};
+    for (const [uid, val] of Object.entries(o.alertByUid as Record<string, unknown>)) {
+      if (!validPoolUids.has(uid)) continue;
+      const n = clampInt(val, 0, 10, 0);
+      if (n > 0) cleanedAlerts[uid] = n;
+    }
+    if (Object.keys(cleanedAlerts).length > 0) alertByUid = cleanedAlerts;
+  }
+  return {
+    roamingUids,
+    ...(alertByUid ? { alertByUid } : {}),
+    ...(fledUids.length > 0 ? { fledUids } : {}),
+    ...(berryCalmedUids.length > 0 ? { berryCalmedUids } : {}),
+  };
+}
+
+function sanitizeSafariOverworld(
+  raw: unknown,
+  wildPool: SafariWildPoolEntry[]
+): SafariOverworldSession | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const o = raw as Record<string, unknown>;
+  const area: SafariZoneArea = o.area === 'legends_cave' ? 'legends_cave' : 'grass';
+  const validPoolUids = new Set(wildPool.map((w) => w.uid));
+  const base = sanitizeSafariOverworldArea(o, validPoolUids);
+  if (!base) return undefined;
+  let roamingByArea: Partial<Record<SafariZoneArea, SafariOverworldAreaState>> | undefined;
+  if (o.roamingByArea && typeof o.roamingByArea === 'object' && !Array.isArray(o.roamingByArea)) {
+    const map = o.roamingByArea as Record<string, unknown>;
+    const cleanedMap: Partial<Record<SafariZoneArea, SafariOverworldAreaState>> = {};
+    for (const key of ['grass', 'legends_cave'] as const) {
+      const entry = sanitizeSafariOverworldArea(map[key], validPoolUids);
+      if (entry) cleanedMap[key] = entry;
+    }
+    if (Object.keys(cleanedMap).length > 0) roamingByArea = cleanedMap;
+  }
+  return {
+    area,
+    ...base,
+    ...(roamingByArea ? { roamingByArea } : {}),
+  };
+}
+
+function sanitizeUniqueLabOffers(raw: unknown): DynamicUniqueOffer[] {
+  if (!Array.isArray(raw)) return [];
+  const out: DynamicUniqueOffer[] = [];
+  const seenIds = new Set<string>();
+  for (const entry of raw) {
+    if (out.length >= 6) break;
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const o = entry as Record<string, unknown>;
+    const rawSp = typeof o.speciesId === 'string' ? o.speciesId.trim() : '';
+    const sp = getDexSpeciesById(rawSp);
+    if (!sp || !isSimBattleSpecies(sp.id)) continue;
+    const rawId = typeof o.id === 'string' ? o.id.trim().slice(0, 64) : '';
+    const id = rawId && !seenIds.has(rawId) ? rawId : `offer_${sp.id}_${out.length}`;
+    seenIds.add(id);
+    const rarity: UniqueMonRarity =
+      typeof o.rarity === 'string' && VALID_UNIQUE_RARITIES.has(o.rarity as UniqueMonRarity)
+        ? (o.rarity as UniqueMonRarity)
+        : 'COMMON';
+    const nature = typeof o.nature === 'string' && isValidNatureName(o.nature) ? o.nature : 'Hardy';
+    const exoticMoveIds = Array.isArray(o.exoticMoveIds)
+      ? o.exoticMoveIds
+          .filter((m): m is string => typeof m === 'string')
+          .map((m) => m.toLowerCase().replace(/[^a-z0-9]/g, ''))
+          .filter((m) => Boolean(m && getDexMoveSummary(m)))
+          .slice(0, 4)
+      : [];
+    out.push({
+      id,
+      speciesId: sp.id,
+      dexNum: sp.num,
+      name: sp.name,
+      rarity,
+      ...(typeof o.exoticTemplateId === 'string' && VALID_EXOTIC_SIGNAL_IDS.has(o.exoticTemplateId)
+        ? { exoticTemplateId: o.exoticTemplateId }
+        : {}),
+      ...(typeof o.titleZh === 'string' && o.titleZh.trim() ? { titleZh: o.titleZh.trim().slice(0, 24) } : {}),
+      ...(typeof o.exoticAbility === 'string' && o.exoticAbility.trim()
+        ? { exoticAbility: o.exoticAbility.trim().slice(0, 40) }
+        : {}),
+      exoticMoveIds,
+      nature,
+      ...(o.isShiny ? { isShiny: true } : {}),
+      runsRemaining: clampInt(o.runsRemaining, 0, 10, 1),
+      lockCost: clampInt(o.lockCost, 0, 100_000, 0),
+      locked: Boolean(o.locked),
+      ...(o.paid ? { paid: true } : {}),
+    });
+  }
+  return out;
+}
+
+const VALID_RUN_STATUSES = new Set(['ACTIVE', 'VICTORY', 'DEFEAT', 'ABANDONED']);
+
+/**
+ * Structurally validates an imported activeRun so malformed/corrupted JSON backups
+ * or relay payloads never crash AdventurePage after restore.
+ */
+export function sanitizeImportedRun(raw: unknown, safeProfileId: string): RunState | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== 'string' || !r.id.trim() || r.id.length > 64) return null;
+  if (typeof r.status !== 'string' || !VALID_RUN_STATUSES.has(r.status)) return null;
+  if (typeof r.stage !== 'number' || !Number.isInteger(r.stage) || r.stage < 0 || r.stage > 25) return null;
+  if (!Array.isArray(r.party) || r.party.length === 0 || r.party.length > 6) return null;
+  if (!validParty(r.party as RogueMonInstance[])) return null;
+  if (!Array.isArray(r.nodes) || !Array.isArray(r.completedNodeIds)) return null;
+  if (r.bag !== undefined && (!r.bag || typeof r.bag !== 'object' || Array.isArray(r.bag))) return null;
+  return {
+    ...(raw as RunState),
+    profileId: safeProfileId,
+  };
 }
 
 function clampInt(val: unknown, min: number, max: number, fallback = 0): number {
@@ -587,8 +738,28 @@ export function sanitizeImportedProfile(
   const completedQuests = filterStringArray(incoming.completedQuests, VALID_ACH_IDS, 200);
   const claimedQuests = filterStringArray(incoming.claimedQuests, new Set(completedQuests), 200);
   const hallOfFameCount = clampInt(incoming.hallOfFameCount, 0, maxHof, 0);
-  const rawTownDistricts = filterStringArray(incoming.townDistricts, VALID_DISTRICT_IDS, 20) as TownDistrictId[];
-  const rawHubUpgrades = filterStringArray(incoming.hubUpgrades, VALID_UPGRADE_IDS, 60) as HubUpgradeId[];
+  const rawIncomingUpgrades = Array.isArray(incoming.hubUpgrades)
+    ? Array.from(new Set((incoming.hubUpgrades as unknown[]).filter((u): u is string => typeof u === 'string')))
+    : [];
+  let legacyUpgradeSuppliesRefund = 0;
+  let migratedDaycareDistrict = false;
+  for (const legacyId of rawIncomingUpgrades) {
+    if (legacyId === 'town_market_blender') legacyUpgradeSuppliesRefund += 8;
+    else if (legacyId === 'town_lab_starter_iv_plus') legacyUpgradeSuppliesRefund += 14;
+    else if (legacyId === 'hub_daycare_partner') {
+      legacyUpgradeSuppliesRefund += 10;
+      migratedDaycareDistrict = true;
+    } else if (legacyId === 'hub_challenge_frontier') legacyUpgradeSuppliesRefund += 12;
+    else if (legacyId === 'hub_challenge_frontier_plus') legacyUpgradeSuppliesRefund += 20;
+  }
+  const rawTownDistricts = filterStringArray(
+    migratedDaycareDistrict
+      ? [...(Array.isArray(incoming.townDistricts) ? incoming.townDistricts : []), 'daycare']
+      : incoming.townDistricts,
+    VALID_DISTRICT_IDS,
+    20
+  ) as TownDistrictId[];
+  const rawHubUpgrades = filterStringArray(rawIncomingUpgrades, VALID_UPGRADE_IDS, 60) as HubUpgradeId[];
   const { townDistricts, hubUpgrades } = pruneTownProgression(rawTownDistricts, rawHubUpgrades, hallOfFameCount);
   const unlockedShopItems = filterStringArray(incoming.unlockedShopItems, undefined, 300);
   const berryYield = getBerryYieldPerRound(townDistricts, hubUpgrades);
@@ -665,7 +836,14 @@ export function sanitizeImportedProfile(
     victoryLapBestStreakByDifficulty: sanitizeVictoryLapStreaks(incoming.victoryLapBestStreakByDifficulty),
     isGuest: true,
     money: clampInt(incoming.money, 0, maxMoney, 1000),
-    buildingSupplies: clampInt(incoming.buildingSupplies, 0, maxSupplies, 0),
+    buildingSupplies: clampInt(
+      (typeof incoming.buildingSupplies === 'number' && Number.isFinite(incoming.buildingSupplies)
+        ? Math.floor(incoming.buildingSupplies)
+        : 0) + legacyUpgradeSuppliesRefund,
+      0,
+      maxSupplies,
+      0
+    ),
     hubBerries: clampInt(incoming.hubBerries, 0, maxBerries, 0),
     pendingBerryHarvest: maxPendingBerries > 0 ? clampInt(incoming.pendingBerryHarvest, 0, maxPendingBerries, 0) : 0,
     pendingBerryRounds: maxPendingBerries > 0 ? clampInt(incoming.pendingBerryRounds, 0, BERRY_MAX_PENDING_ROUNDS, 0) : 0,
@@ -676,7 +854,7 @@ export function sanitizeImportedProfile(
     safariBalls: safeSafariBag.safari,
     safariBag: safeSafariBag,
     safariWildPool,
-    safariOverworld: opts.signed ? incoming.safariOverworld : undefined,
+    safariOverworld: opts.signed ? sanitizeSafariOverworld(incoming.safariOverworld, safariWildPool) : undefined,
     pendingPreRunSupplies: [],
     hubBag: sanitizeHubBag(incoming.hubBag, opts.signed, { hallOfFameCount, unlockedShopItems }),
     unlockedShopItems,
@@ -699,7 +877,7 @@ export function sanitizeImportedProfile(
       hubUpgrades.includes('hub_daycare_breeder')
     ),
     activeUniqueSignalIds: [],
-    uniqueLabOffers: opts.signed && Array.isArray(incoming.uniqueLabOffers) ? incoming.uniqueLabOffers.slice(0, 6) : [],
+    uniqueLabOffers: opts.signed ? sanitizeUniqueLabOffers(incoming.uniqueLabOffers) : [],
     uniqueLabRefreshCount: clampInt(incoming.uniqueLabRefreshCount, 0, 100_000, 0),
     collectedExoticIds: filterStringArray(incoming.collectedExoticIds, VALID_EXOTIC_SIGNAL_IDS, 64),
     collectedShinyExoticIds: filterStringArray(incoming.collectedShinyExoticIds, VALID_EXOTIC_SIGNAL_IDS, 64),

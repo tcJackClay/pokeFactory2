@@ -200,6 +200,12 @@ test('28 Pixel/Geometric Avatar Frames have valid metadata, achievement links, a
         frame.sourceAchievementId && validAchIds.has(frame.sourceAchievementId),
         `achievement frame ${frame.id} references unknown achievement ${frame.sourceAchievementId}`
       );
+      const linkedAch = ACHIEVEMENTS_CATALOG.find((a) => a.id === frame.sourceAchievementId);
+      assert.equal(
+        linkedAch?.rewardFrameId,
+        frame.id,
+        `achievement ${frame.sourceAchievementId} must declare rewardFrameId=${frame.id} to match CARD_FRAMES_CATALOG`
+      );
     }
   }
 

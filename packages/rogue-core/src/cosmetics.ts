@@ -11,24 +11,27 @@ export const RARITY_STYLE_MAP: Record<
 > = {
   common: {
     labelZh: '普通',
-    pillClass: 'bg-[#1fc3b3]/15 text-[#0f766e] border border-[#1fc3b3]/30',
-    textClass: 'text-[#0f766e]',
+    pillClass:
+      'bg-[#1fc3b3]/15 text-[#0f766e] dark:text-[#5eead4] border border-[#1fc3b3]/30 dark:border-[#2dd4bf]/40',
+    textClass: 'text-[#0f766e] dark:text-[#5eead4]',
   },
   rare: {
     labelZh: '稀有',
-    pillClass: 'bg-[#0284c7]/15 text-[#0369a1] border border-[#0284c7]/30',
-    textClass: 'text-[#0369a1]',
+    pillClass:
+      'bg-[#0284c7]/15 text-[#0369a1] dark:text-sky-300 border border-[#0284c7]/30 dark:border-sky-400/40',
+    textClass: 'text-[#0369a1] dark:text-sky-300',
   },
   epic: {
     labelZh: '史诗',
-    pillClass: 'bg-[#7c3aed]/15 text-[#6d28d9] border border-[#7c3aed]/35',
-    textClass: 'text-[#6d28d9]',
+    pillClass:
+      'bg-[#7c3aed]/15 text-[#6d28d9] dark:text-[#c4b5fd] border border-[#7c3aed]/35 dark:border-[#a78bfa]/45',
+    textClass: 'text-[#6d28d9] dark:text-[#c4b5fd]',
   },
   legendary: {
     labelZh: '传说',
     pillClass:
-      'bg-gradient-to-r from-[#f59e0b]/25 to-[#ea580c]/20 text-[#b45309] border border-[#f59e0b]/55',
-    textClass: 'text-[#b45309]',
+      'bg-gradient-to-r from-[#f59e0b]/25 to-[#ea580c]/20 text-[#b45309] dark:text-[#fde047] border border-[#f59e0b]/55 dark:border-amber-400/50',
+    textClass: 'text-[#b45309] dark:text-[#fde047]',
   },
 };
 

@@ -46,6 +46,7 @@ export function TrainerLookWardrobe({
 }: TrainerLookWardrobeProps) {
   const [filter, setFilter] = useState<LookFilter>('ALL');
   const [selectedHint, setSelectedHint] = useState<string | null>(null);
+  const [confirmBuyLookId, setConfirmBuyLookId] = useState<string | null>(null);
 
   const equippedCard = getCharacterCardById(profile.equippedCardId ?? 'brendan');
   const equippedLook = getTrainerLookById(profile.equippedLookId);
@@ -77,6 +78,7 @@ export function TrainerLookWardrobe({
     setSelectedHint(null);
     if (busyId) return;
     if (unlocked) {
+      setConfirmBuyLookId(null);
       if (profile.equippedLookId === look.id) return;
       await onEquipLook(look.id, 'equip');
       return;
@@ -84,12 +86,19 @@ export function TrainerLookWardrobe({
     if (look.source === 'gold') {
       const price = look.priceMoney ?? 0;
       if ((profile.money ?? 0) >= price) {
-        await onEquipLook(look.id, 'buy');
+        if (confirmBuyLookId === look.id) {
+          setConfirmBuyLookId(null);
+          await onEquipLook(look.id, 'buy');
+        } else {
+          setConfirmBuyLookId(look.id);
+        }
       } else {
+        setConfirmBuyLookId(null);
         setSelectedHint(`${look.nameZh} · 需 ₽${price.toLocaleString()}`);
       }
       return;
     }
+    setConfirmBuyLookId(null);
     if (look.secret) {
       setSelectedHint('隐藏成就解锁');
       return;
@@ -170,10 +179,21 @@ export function TrainerLookWardrobe({
                   <button
                     type="button"
                     disabled={busyId !== null}
-                    onClick={() => void onEquipLook(look.id, 'buy')}
-                    className="wf-btn wf-btn-cyan h-6 shrink-0 !rounded-md px-2 text-[9.5px]"
+                    onClick={() => {
+                      if (confirmBuyLookId === look.id) {
+                        setConfirmBuyLookId(null);
+                        void onEquipLook(look.id, 'buy');
+                      } else {
+                        setConfirmBuyLookId(look.id);
+                      }
+                    }}
+                    className={`wf-btn h-6 shrink-0 !rounded-md px-2 text-[9.5px] ${
+                      confirmBuyLookId === look.id ? 'wf-btn-gold' : 'wf-btn-cyan'
+                    }`}
                   >
-                    ₽{(look.priceMoney ?? 0).toLocaleString()}
+                    {confirmBuyLookId === look.id
+                      ? `确认 ₽${(look.priceMoney ?? 0).toLocaleString()}`
+                      : `₽${(look.priceMoney ?? 0).toLocaleString()}`}
                   </button>
                 ) : (
                   <span className="font-pixel-num shrink-0 rounded-md bg-[var(--wf-seg-bg)] px-1.5 py-0.5 text-[9.5px] font-black text-[var(--wf-ink-muted)]">
@@ -194,7 +214,11 @@ export function TrainerLookWardrobe({
             <button
               key={tab.id}
               type="button"
-              onClick={() => setFilter(tab.id)}
+              onClick={() => {
+                setConfirmBuyLookId(null);
+                setSelectedHint(null);
+                setFilter(tab.id);
+              }}
               className={`rounded-full px-2.5 py-1 text-[10px] font-black transition ${
                 active
                   ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white shadow-2xs'
@@ -290,12 +314,16 @@ export function TrainerLookWardrobe({
                 {!unlocked && look.source === 'gold' && (
                   <div
                     className={`font-pixel-num mt-1 rounded py-0.5 text-[9px] font-black ${
-                      canBuyGold
-                        ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
-                        : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                      confirmBuyLookId === look.id
+                        ? 'wf-keep-white bg-[#d97706] text-white'
+                        : canBuyGold
+                          ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
+                          : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                     }`}
                   >
-                    ₽{(look.priceMoney ?? 0).toLocaleString()}
+                    {confirmBuyLookId === look.id
+                      ? `确认 ₽${(look.priceMoney ?? 0).toLocaleString()}`
+                      : `₽${(look.priceMoney ?? 0).toLocaleString()}`}
                   </div>
                 )}
               </div>

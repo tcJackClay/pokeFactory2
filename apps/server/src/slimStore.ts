@@ -64,6 +64,35 @@ export function hashTransferCode(normalizedCode: string): string {
 export interface TransferRelayPayload {
   profile: PlayerProfile;
   activeRun: RunState | null;
+  authToken?: string;
+}
+
+function safeParseJson<T>(raw: unknown): T | null {
+  if (typeof raw !== 'string' || raw.length === 0) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+function hashProfileToken(token: string): string {
+  return crypto.createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
+function timingSafeHexEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
+export function maskPublicProfileId(profileId: string, viewerProfileId?: string): string {
+  if (viewerProfileId && viewerProfileId === profileId) return profileId;
+  const hash = crypto.createHash('sha256').update(`pub:${profileId}`, 'utf8').digest('hex').slice(0, 10);
+  return `pub_${hash}`;
 }
 
 /**
@@ -204,6 +233,12 @@ export class SlimCloudStore {
         payload_json TEXT
       );
       CREATE INDEX IF NOT EXISTS idx_transfer_expires ON transfer_codes (expires_at);
+
+      CREATE TABLE IF NOT EXISTS profile_write_tokens (
+        profile_id TEXT PRIMARY KEY,
+        token_hash TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
     `);
 
     // Safe additive migration for existing production rogue.sqlite databases
@@ -242,13 +277,45 @@ export class SlimCloudStore {
     }
   }
 
+  // ==================== Profile Write Token (TOFU Binding) ====================
+
+  verifyOrBindProfileToken(profileId: string, rawToken: string | undefined): { ok: boolean; bound: boolean } {
+    const cleanToken =
+      typeof rawToken === 'string' && rawToken.trim().length >= 16 && rawToken.trim().length <= 128
+        ? rawToken.trim()
+        : null;
+    const row = this.db
+      .prepare('SELECT token_hash FROM profile_write_tokens WHERE profile_id = ?')
+      .get(profileId);
+    if (row && typeof row.token_hash === 'string') {
+      if (!cleanToken) return { ok: false, bound: true };
+      const matched = timingSafeHexEqual(row.token_hash, hashProfileToken(cleanToken));
+      return { ok: matched, bound: true };
+    }
+    if (cleanToken) {
+      this.db
+        .prepare(
+          'INSERT OR IGNORE INTO profile_write_tokens (profile_id, token_hash, updated_at) VALUES (?, ?, ?)'
+        )
+        .run(profileId, hashProfileToken(cleanToken), Date.now());
+      return { ok: true, bound: true };
+    }
+    return { ok: true, bound: false };
+  }
+
   // ==================== Cross-User Leaderboard ====================
 
   addLeaderboardEntry(entry: Omit<LeaderboardEntry, 'id'> & { id?: string }): LeaderboardEntry {
-    const id =
+    let id =
       typeof entry.id === 'string' && /^lb_[a-f0-9]{10,20}$/.test(entry.id)
         ? entry.id
         : `lb_${crypto.randomBytes(5).toString('hex')}`;
+    const existingOwner = this.db
+      .prepare('SELECT profile_id FROM leaderboard WHERE id = ?')
+      .get(id);
+    if (existingOwner && typeof existingOwner.profile_id === 'string' && existingOwner.profile_id !== entry.profileId) {
+      id = `lb_${crypto.randomBytes(5).toString('hex')}`;
+    }
     const full: LeaderboardEntry = { ...entry, id };
     this.db
       .prepare(
@@ -286,7 +353,7 @@ export class SlimCloudStore {
       .prepare(`SELECT payload FROM leaderboard ${whereSql} ORDER BY score DESC, finished_at ASC LIMIT 30`)
       .all(...params);
     return rows
-      .map((r) => (typeof r.payload === 'string' ? (JSON.parse(r.payload) as LeaderboardEntry) : null))
+      .map((r) => safeParseJson<LeaderboardEntry>(r.payload))
       .filter((x): x is LeaderboardEntry => Boolean(x));
   }
 
@@ -313,7 +380,7 @@ export class SlimCloudStore {
       )
       .all(...params);
     return rows
-      .map((r) => (typeof r.payload === 'string' ? (JSON.parse(r.payload) as LeaderboardEntry) : null))
+      .map((r) => safeParseJson<LeaderboardEntry>(r.payload))
       .filter((x): x is LeaderboardEntry => Boolean(x));
   }
 
@@ -324,10 +391,16 @@ export class SlimCloudStore {
     opts?: { activePoolCap?: number; legendLockCap?: number }
   ): HallOfFameChampion {
     return this.runInTransaction(() => {
-      const id =
+      let id =
         typeof input.id === 'string' && /^hof_[a-f0-9]{12,24}$/.test(input.id)
           ? input.id
           : `hof_${crypto.randomBytes(6).toString('hex')}`;
+      const existingOwner = this.db
+        .prepare('SELECT profile_id FROM hall_of_fame_champions WHERE id = ?')
+        .get(id);
+      if (existingOwner && typeof existingOwner.profile_id === 'string' && existingOwner.profile_id !== input.profileId) {
+        id = `hof_${crypto.randomBytes(6).toString('hex')}`;
+      }
       const full: HallOfFameChampion = {
         ...input,
         id,
@@ -458,16 +531,12 @@ export class SlimCloudStore {
           .prepare('SELECT payload FROM hall_of_fame_champions WHERE id = ?')
           .get(entry.championId);
         if (champRow && typeof champRow.payload === 'string') {
-          try {
-            const champ = JSON.parse(champRow.payload) as HallOfFameChampion;
-            if (entry.bestStreak > (champ.bestStreak ?? 0)) {
-              champ.bestStreak = entry.bestStreak;
-              this.db
-                .prepare('UPDATE hall_of_fame_champions SET best_streak = ?, payload = ? WHERE id = ?')
-                .run(champ.bestStreak, JSON.stringify(champ), champ.id);
-            }
-          } catch {
-            // ignore corrupt row
+          const champ = safeParseJson<HallOfFameChampion>(champRow.payload);
+          if (champ && champ.profileId === entry.profileId && entry.bestStreak > (champ.bestStreak ?? 0)) {
+            champ.bestStreak = entry.bestStreak;
+            this.db
+              .prepare('UPDATE hall_of_fame_champions SET best_streak = ?, payload = ? WHERE id = ?')
+              .run(champ.bestStreak, JSON.stringify(champ), champ.id);
           }
         }
       }
@@ -518,9 +587,10 @@ export class SlimCloudStore {
       }
 
       const kept =
-        existingRow && typeof existingRow.payload === 'string'
-          ? (JSON.parse(existingRow.payload) as VictoryLapRankEntry)
-          : { ...entry, id: `vlr_${crypto.randomBytes(6).toString('hex')}` };
+        (existingRow ? safeParseJson<VictoryLapRankEntry>(existingRow.payload) : null) ?? {
+          ...entry,
+          id: `vlr_${crypto.randomBytes(6).toString('hex')}`,
+        };
       return { rankEntry: kept, isNewBest: false, previousBest };
     });
   }
@@ -542,7 +612,7 @@ export class SlimCloudStore {
           )
           .all();
     return rows
-      .map((r) => (typeof r.payload === 'string' ? (JSON.parse(r.payload) as HallOfFameChampion) : null))
+      .map((r) => safeParseJson<HallOfFameChampion>(r.payload))
       .filter((x): x is HallOfFameChampion => Boolean(x));
   }
 
@@ -583,7 +653,7 @@ export class SlimCloudStore {
       )
       .all(difficulty, Math.max(1, Math.min(50, limit)));
     return rows
-      .map((r) => (typeof r.payload === 'string' ? (JSON.parse(r.payload) as VictoryLapRankEntry) : null))
+      .map((r) => safeParseJson<VictoryLapRankEntry>(r.payload))
       .filter((x): x is VictoryLapRankEntry => Boolean(x));
   }
 
@@ -675,7 +745,13 @@ export class SlimCloudStore {
       try {
         const parsed = JSON.parse(row.payload_json) as TransferRelayPayload;
         if (parsed?.profile && typeof parsed.profile.id === 'string') {
-          return { profile: parsed.profile, activeRun: parsed.activeRun ?? null };
+          return {
+            profile: parsed.profile,
+            activeRun: parsed.activeRun ?? null,
+            ...(typeof parsed.authToken === 'string' && parsed.authToken.length >= 16 && parsed.authToken.length <= 128
+              ? { authToken: parsed.authToken }
+              : {}),
+          };
         }
       } catch {
         return null;

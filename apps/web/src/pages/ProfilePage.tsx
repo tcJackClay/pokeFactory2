@@ -122,6 +122,11 @@ export function ProfilePage({
   const [wardrobeTab, setWardrobeTab] = useState<WardrobeTab>('CARDS');
   const [frameFilter, setFrameFilter] = useState<FrameFilter>('ALL');
   const [frameHint, setFrameHint] = useState<string | null>(null);
+  const [confirmBuyKey, setConfirmBuyKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    setConfirmBuyKey(null);
+  }, [wardrobeTab, frameFilter, profileSection]);
 
   useEffect(() => {
     if (!initialSection) return;
@@ -424,7 +429,12 @@ export function ProfilePage({
         const data = (await res.json()) as { profile: PlayerProfile };
         onProfileUpdated(data.profile);
         setEditingName(false);
+      } else {
+        const err = (await res.json().catch(() => null)) as { error?: string } | null;
+        showNotice(err?.error ?? '修改昵称失败，请重试');
       }
+    } catch {
+      showNotice('网络异常，修改昵称失败');
     } finally {
       setSavingName(false);
     }
@@ -469,7 +479,12 @@ export function ProfilePage({
             ? `能力已切至「${card.nameZh}」（形象保持独立）`
             : `已装备「${card.nameZh}」`
         );
+      } else {
+        const err = (await res.json().catch(() => null)) as { error?: string } | null;
+        showNotice(err?.error ?? '切换角色卡失败');
       }
+    } catch {
+      showNotice('网络异常，切换角色卡失败');
     } finally {
       setBusyCardId(null);
     }
@@ -733,7 +748,7 @@ export function ProfilePage({
                             {card.passiveDescZh}
                           </p>
                           {!isUnlocked && (
-                            <p className="mt-1 text-[9px] font-bold text-[#d97706]">
+                            <p className="mt-1 text-[9px] font-bold text-[#b45309] dark:text-[#fbbf24]">
                               {card.unlockConditionZh}
                             </p>
                           )}
@@ -741,8 +756,9 @@ export function ProfilePage({
 
                         <div className="mt-2">
                           {isEquipped ? (
-                            <div className="rounded-lg bg-[color:var(--skin-accent)]/15 py-1 text-center text-[10px] font-black text-[color:var(--skin-accent-ink)]">
-                              ✓ 使用中
+                            <div className="inline-flex w-full items-center justify-center gap-0.5 rounded-lg bg-[color:var(--skin-accent)]/15 py-1 text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">
+                              <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span>使用中</span>
                             </div>
                           ) : isUnlocked ? (
                             <button
@@ -767,13 +783,27 @@ export function ProfilePage({
                             <button
                               type="button"
                               disabled={!canBuyGold || busyCardId === card.id}
-                              onClick={() => handleUnlockCard(card.id)}
+                              onClick={() => {
+                                const key = `card:${card.id}`;
+                                if (confirmBuyKey === key) {
+                                  setConfirmBuyKey(null);
+                                  void handleUnlockCard(card.id);
+                                } else {
+                                  setConfirmBuyKey(key);
+                                }
+                              }}
                               className={`wf-btn h-7 w-full gap-1 !rounded-lg text-[10px] ${
-                                canBuyGold ? 'wf-btn-gold' : 'wf-btn-slate'
+                                !canBuyGold
+                                  ? 'wf-btn-slate'
+                                  : confirmBuyKey === `card:${card.id}`
+                                    ? 'wf-btn-emerald'
+                                    : 'wf-btn-gold'
                               }`}
                             >
                               <Lock className="h-2.5 w-2.5" />
-                              ₽{(card.unlockCostMoney ?? 0).toLocaleString()}
+                              {confirmBuyKey === `card:${card.id}`
+                                ? `确认 ₽${(card.unlockCostMoney ?? 0).toLocaleString()}`
+                                : `₽${(card.unlockCostMoney ?? 0).toLocaleString()}`}
                             </button>
                           ) : (
                             <div className="rounded-lg bg-[var(--wf-seg-bg)] py-1 text-center text-[9.5px] font-bold text-[var(--wf-ink-muted)]">
@@ -844,22 +874,36 @@ export function ProfilePage({
                     const equipped = (profile.equippedFrameId ?? 'classic_mint') === f.id;
                     const canAfford = f.unlockType === 'gold' && profile.money >= (f.priceMoney ?? 0);
 
+                    const frameBuyKey = `frame:${f.id}`;
+                    const isConfirmingFrame = confirmBuyKey === frameBuyKey;
+
                     const onTapFrame = () => {
                       setFrameHint(null);
                       if (busyCosmeticId !== null) return;
-                      if (equipped) return;
+                      if (equipped) {
+                        setConfirmBuyKey(null);
+                        return;
+                      }
                       if (unlocked) {
+                        setConfirmBuyKey(null);
                         void handleEquipCosmetic({ frameId: f.id }, f.id);
                         return;
                       }
                       if (f.unlockType === 'gold') {
                         if (canAfford) {
-                          void handleBuyFrame(f.id);
+                          if (isConfirmingFrame) {
+                            setConfirmBuyKey(null);
+                            void handleBuyFrame(f.id);
+                          } else {
+                            setConfirmBuyKey(frameBuyKey);
+                          }
                         } else {
+                          setConfirmBuyKey(null);
                           setFrameHint(`${f.nameZh} · 需 ₽${(f.priceMoney ?? 0).toLocaleString()}`);
                         }
                         return;
                       }
+                      setConfirmBuyKey(null);
                       setFrameHint(`${f.nameZh} · ${f.descZh}`);
                     };
 
@@ -910,12 +954,16 @@ export function ProfilePage({
                           ) : f.unlockType === 'gold' ? (
                             <div
                               className={`font-pixel-num mt-1 rounded py-0.5 text-[9px] font-black ${
-                                canAfford
-                                  ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
-                                  : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
+                                isConfirmingFrame
+                                  ? 'wf-keep-white bg-[#d97706] text-white'
+                                  : canAfford
+                                    ? 'wf-keep-white bg-[color:var(--skin-accent)] text-white'
+                                    : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
                               }`}
                             >
-                              ₽{(f.priceMoney ?? 0).toLocaleString()}
+                              {isConfirmingFrame
+                                ? `确认 ₽${(f.priceMoney ?? 0).toLocaleString()}`
+                                : `₽${(f.priceMoney ?? 0).toLocaleString()}`}
                             </div>
                           ) : (
                             <div className="mt-0.5 truncate text-[9px] font-semibold text-[var(--wf-ink-muted)]">
@@ -942,7 +990,7 @@ export function ProfilePage({
                       type="button"
                       disabled={busyCosmeticId === 'clear_title'}
                       onClick={() => void handleEquipCosmetic({ titleId: null }, 'clear_title')}
-                      className="text-[#e11d48] underline"
+                      className="text-[#be123c] underline dark:text-[#fda4af]"
                     >
                       卸下
                     </button>
@@ -967,8 +1015,9 @@ export function ProfilePage({
                           </p>
                         </div>
                         {equipped ? (
-                          <span className="shrink-0 text-[10.5px] font-black text-[color:var(--skin-accent-strong)]">
-                            ✓ 已佩戴
+                          <span className="inline-flex shrink-0 items-center gap-0.5 text-[10.5px] font-black text-[color:var(--skin-accent-strong)]">
+                            <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span>已佩戴</span>
                           </span>
                         ) : unlocked ? (
                           <button
@@ -996,7 +1045,6 @@ export function ProfilePage({
               <div className="mt-2.5 space-y-2">
                 <div className="flex items-center justify-between text-[10px] font-bold text-[var(--wf-ink-muted)]">
                   <span>已解锁 {unlockedThemeCount}/{UI_THEMES_CATALOG.length}</span>
-                  <span>共 {UI_THEMES_CATALOG.length} 套</span>
                 </div>
                 <ThemeSwatchGrid
                   profile={profile}
@@ -1133,7 +1181,9 @@ export function ProfilePage({
               {importMsg && (
                 <p
                   className={`text-center text-[11px] font-black ${
-                    importMsg.tone === 'rose' ? 'text-[#e11d48]' : 'text-[color:var(--skin-accent-strong)]'
+                    importMsg.tone === 'rose'
+                      ? 'text-[#be123c] dark:text-[#fda4af]'
+                      : 'text-[color:var(--skin-accent-strong)]'
                   }`}
                 >
                   {importMsg.text}
@@ -1163,7 +1213,7 @@ export function ProfilePage({
                     onClick={() => onOpenSettings('changelog')}
                     className="wf-btn wf-btn-slate relative h-8 gap-1 !rounded-lg text-[10.5px]"
                   >
-                    <History className="h-3.5 w-3.5 text-[#0284c7]" />
+                    <History className="h-3.5 w-3.5 text-[#0369a1] dark:text-sky-300" />
                     <span>更新日志</span>
                     {hasUnreadChangelog && <span className="h-2 w-2 rounded-full bg-[#f43f5e]" />}
                   </button>
@@ -1235,7 +1285,7 @@ export function ProfilePage({
                 </p>
               )}
               {transferError && (
-                <div className="flex items-start gap-1.5 rounded-lg border border-[#e11d48]/35 bg-[#e11d48]/10 px-2.5 py-2 text-[11px] font-bold text-[#e11d48]">
+                <div className="flex items-start gap-1.5 rounded-lg border border-[#e11d48]/35 bg-[#e11d48]/10 px-2.5 py-2 text-[11px] font-bold text-[#be123c] dark:text-[#fda4af]">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>{transferError}</span>
                 </div>

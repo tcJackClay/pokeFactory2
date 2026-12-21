@@ -21,6 +21,7 @@ interface EngineRuntime {
     incoming: Partial<PlayerProfile>,
     opts: { signed: boolean; safeProfileId: string }
   ) => PlayerProfile;
+  sanitizeImportedRun: (raw: unknown, safeProfileId: string) => RunState | null;
   healStuckVictoryLapOpponent: (store: LocalProfileStore, profileId: string) => RunState | null;
 }
 
@@ -67,9 +68,13 @@ async function ensureRuntime(rawFetch: RawFetchFn): Promise<EngineRuntime> {
           engineMod.setLocalAiRemoteConfig(raw);
         },
         sanitizeImportedProfile: engineMod.sanitizeImportedProfile,
+        sanitizeImportedRun: engineMod.sanitizeImportedRun,
         healStuckVictoryLapOpponent: engineMod.healStuckVictoryLapOpponent,
       };
-    })();
+    })().catch((err) => {
+      runtimePromise = null;
+      throw err;
+    });
   }
   return runtimePromise;
 }
@@ -95,11 +100,12 @@ async function tryCloudWithLocalFallback(
   runtime: EngineRuntime,
   apiPath: string,
   init?: RequestInit,
-  onCloudJson?: (json: unknown) => void
+  onCloudJson?: (json: unknown) => void,
+  timeoutMs = 5000
 ): Promise<Response> {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     const onAbort = () => controller.abort();
     init?.signal?.addEventListener('abort', onAbort, { once: true });
     let res: Response;
@@ -159,6 +165,11 @@ export async function dispatchHybridApiRequest(
       .catch(() => {});
   }
 
+  // 0. Health probe: check slim-cloud first (short 2.5s timeout), cleanly falling back to local engine offline
+  if (method === 'GET' && pathname === '/api/health') {
+    return tryCloudWithLocalFallback(rawFetch, runtime, apiPath, init, undefined, 2500);
+  }
+
   // 1. Cloud AI hot config (with local fallback + live sync into local engine)
   if (method === 'GET' && pathname === '/api/ai-config') {
     aiConfigFetchedOnce = true;
@@ -196,7 +207,7 @@ export async function dispatchHybridApiRequest(
       return await rawFetch('/api/transfer/create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ profile, activeRun }),
+        body: JSON.stringify({ profile, activeRun, ...(token ? { authToken: token } : {}) }),
         signal: init?.signal,
       });
     } catch {
@@ -238,8 +249,7 @@ export async function dispatchHybridApiRequest(
       signed: true,
       safeProfileId: payload.profile.id,
     });
-    const activeRun =
-      payload.activeRun && typeof payload.activeRun === 'object' ? payload.activeRun : null;
+    const activeRun = runtime.sanitizeImportedRun(payload.activeRun, sanitized.id);
     const imported = runtime.store.importCloudSave(sanitized, activeRun, payload.authToken);
     return jsonResponse(
       {

@@ -328,13 +328,12 @@ export async function createBrowserLocalStoragePersistence(
       const compacted = compactSnapshotForLocalStorage(legacySnapshot);
       const nextSeq = Math.max(readSeq(storage), 0) + 1;
       try {
-        if (writeSync(compacted, nextSeq)) {
-          cached = compacted;
-          loadedSeq = nextSeq;
-          reportSaveError(null);
-        } else {
-          cached = compacted;
+        if (!writeSync(compacted, nextSeq)) {
+          throw new Error('localStorage migration write verification failed');
         }
+        cached = compacted;
+        loadedSeq = nextSeq;
+        reportSaveError(null);
       } catch {
         evictSpriteCache();
         const emergency = compactSnapshotForLocalStorage(legacySnapshot, {

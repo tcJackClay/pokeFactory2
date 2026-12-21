@@ -130,8 +130,14 @@ export function attachRogueBattleHooks(battle: Battle, cfg: RogueBattleHookConfi
   const countOf = (arr: string[], id: string) => arr.filter((x) => x === id).length;
 
   // Emerald Rogue Revised / Patch Mode per-battle state (strictly isolated from Standard mode!)
+  // Must stay non-enumerable so @pkmn/sim Battle.toJSON() serialization never trips on a Set reference.
   const frostbittenMons = new Set<SimPokemon>();
-  (battle as unknown as { __patchFrostbittenMons?: Set<SimPokemon> }).__patchFrostbittenMons = frostbittenMons;
+  Object.defineProperty(battle, '__patchFrostbittenMons', {
+    value: frostbittenMons,
+    enumerable: false,
+    configurable: true,
+    writable: true,
+  });
   if (patchMode && Array.isArray(cfg.frostbiteBySideIndex)) {
     for (const token of cfg.frostbiteBySideIndex) {
       const [sId, rawIdx] = token.split(':');

@@ -62,6 +62,38 @@ function loadBattleAdapter() {
   return battleAdapterPromise;
 }
 
+export function applyPatchModeToDexSpecies<T extends DexSpeciesSummary>(
+  sp: T,
+  patchMode: boolean
+): T {
+  if (!patchMode) return sp;
+  const pm = getRawPatchModeSpecies(sp.id);
+  if (!pm) return sp;
+  const types = pm.t && pm.t.length > 0 ? pm.t : sp.types;
+  const baseStats =
+    pm.bs && pm.bs.length === 6
+      ? {
+          hp: pm.bs[0],
+          atk: pm.bs[1],
+          def: pm.bs[2],
+          spa: pm.bs[3],
+          spd: pm.bs[4],
+          spe: pm.bs[5],
+        }
+      : sp.baseStats;
+  const bst =
+    baseStats.hp + baseStats.atk + baseStats.def + baseStats.spa + baseStats.spd + baseStats.spe;
+  let abilities = sp.abilities;
+  if (pm.ab && pm.ab.length > 0) {
+    const nextAb: Record<string, string> = {};
+    if (pm.ab[0]) nextAb['0'] = pm.ab[0];
+    if (pm.ab[1] && pm.ab[1] !== pm.ab[0]) nextAb['1'] = pm.ab[1];
+    if (pm.ab[2]) nextAb['H'] = pm.ab[2];
+    abilities = nextAb;
+  }
+  return { ...sp, types, baseStats, bst, abilities };
+}
+
 function getFormDisplayLabel(entry: DexFormEntry): string {
   if (entry.category === 'base') return '基础形态';
   const rawZh = getSpeciesZh(entry.species.id, entry.species.name);
@@ -146,7 +178,14 @@ export function PokedexDetailModal({
     setMoveFilter('all');
   }, [species.id, exotic?.id, initialShiny]);
 
-  const forms = useMemo(() => getDexSpeciesForms(species.id), [species.id]);
+  const forms = useMemo(
+    () =>
+      getDexSpeciesForms(species.id).map((entry) => ({
+        ...entry,
+        species: applyPatchModeToDexSpecies(entry.species, patchMode),
+      })),
+    [species.id, patchMode]
+  );
   const activeFormEntry = useMemo(
     () => forms.find((f) => f.species.id === activeSpecies.id) ?? forms[0] ?? null,
     [forms, activeSpecies.id]
@@ -173,6 +212,7 @@ export function PokedexDetailModal({
       return;
     }
     let alive = true;
+    setMoves(null);
     setLoadingMoves(true);
     loadBattleAdapter()
       .then((mod) => {
@@ -202,6 +242,7 @@ export function PokedexDetailModal({
       return;
     }
     let alive = true;
+    setEvoEdges(null);
     setLoadingEvos(true);
     loadBattleAdapter()
       .then((mod) => {
@@ -279,14 +320,15 @@ export function PokedexDetailModal({
   }, [moves, moveFilter]);
 
   const handleJumpToSpecies = (targetId: string) => {
-    const sp = getDexSpeciesById(targetId);
-    if (!sp) return;
+    const rawSp = getDexSpeciesById(targetId);
+    if (!rawSp) return;
+    const sp = applyPatchModeToDexSpecies(rawSp, patchMode);
     battleAudio.playCry(sp.id);
     if (sp.id === activeSpecies.id) return;
     // If target is an alt form of current species, switch active form directly; else navigate base species
     const matchingForm = forms.find((f) => f.species.id === sp.id);
     if (matchingForm) {
-      setActiveSpecies({ ...sp, zhName: getSpeciesZh(sp.id, sp.name) });
+      setActiveSpecies({ ...matchingForm.species, zhName: getSpeciesZh(sp.id, sp.name) });
       return;
     }
     onSelectSpecies({ ...sp, zhName: getSpeciesZh(sp.id, sp.name) });

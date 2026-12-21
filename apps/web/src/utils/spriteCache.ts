@@ -8,6 +8,13 @@ const RESOLVED_SPRITE_CACHE = new Map<string, string>();
 const FAILED_URL_MAP = new Map<string, number>();
 const PRELOADED_KEYS = new Set<string>();
 
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('online', () => {
+    FAILED_URL_MAP.clear();
+    PRELOADED_KEYS.clear();
+  });
+}
+
 const SKY_URL_RE =
   /^https:\/\/raw\.githubusercontent\.com\/SkyFangames\/La-Base-de-Sky\/main\/LA%20BASE%20DE%20SKY\/Graphics\/Pokemon\/(Front|Front%20shiny|Back|Back%20shiny)\/([A-Za-z0-9_-]+\.png)$/;
 const SHOWDOWN_SPRITE_RE =
@@ -114,7 +121,7 @@ export function getCachedSpriteUrls(req: SpriteRequest): { cacheKey: string; url
       urls: [winner, ...filtered.filter((u) => u !== winner)],
     };
   }
-  return { cacheKey, urls: filtered };
+  return { cacheKey, urls: filtered.length > 0 ? filtered : rawUrls };
 }
 
 /**

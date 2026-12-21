@@ -4,7 +4,11 @@ import { getMoveZh, getRawPatchModeSpecies, getSpeciesZh, getTypeZh } from '@rog
 import { UNIQUE_LAB_SIGNALS_CATALOG } from '@rogue/core';
 import type { PlayerProfile, UniqueLabSignalDefinition } from '@rogue/shared';
 import { Crown } from 'lucide-react';
-import { PokedexDetailModal, type EnrichedDexSpecies } from '../components/PokedexDetailModal';
+import {
+  applyPatchModeToDexSpecies,
+  PokedexDetailModal,
+  type EnrichedDexSpecies,
+} from '../components/PokedexDetailModal';
 import { PokemonSprite } from '../components/PokemonSprite';
 import { ShinyIcon } from '../components/ShinyIcon';
 import { WfEmptyState, WfSearchInput, WfSegment } from '../components/WfUi';
@@ -417,7 +421,10 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
                     battleAudio.playCry(sig.speciesId);
                     if (baseSpecies) {
                       setSelectedExotic(sig);
-                      setSelected({ ...baseSpecies, zhName: sig.nameZh });
+                      setSelected({
+                        ...applyPatchModeToDexSpecies(baseSpecies, isPatchMode),
+                        zhName: sig.nameZh,
+                      });
                     }
                   }}
                   className={`pokedex-cell wf-card wf-card-interactive relative flex flex-col items-center justify-center !rounded-lg px-1 py-1.5 active:scale-95 ${
@@ -552,7 +559,7 @@ export function PokedexSpritePage({ profile, focusMode }: PokedexSpritePageProps
           }}
           onSelectSpecies={(next) => {
             setSelectedExotic(null);
-            setSelected(next);
+            setSelected(applyPatchModeToDexSpecies(next, isPatchMode));
           }}
         />
       )}

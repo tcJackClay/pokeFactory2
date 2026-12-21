@@ -320,6 +320,7 @@ import {
   createEphemeralSaveSigningSecret,
   PROFILE_ID_REGEX,
   sanitizeImportedProfile,
+  sanitizeImportedRun,
   SAVE_SCHEMA_VERSION,
   signSaveExportPayload,
   verifySaveExportSignature,
@@ -1055,9 +1056,10 @@ app.post<{
     const sanitized = sanitizeImportedProfile(incoming, { signed, safeProfileId });
     const saved = store.saveProfile(sanitized);
     const authToken = store.getOrCreateToken(saved.id);
-    // Only restore activeRun for HMAC-signed server exports (blocks forged Stage-13 activeRun injection)
-    if (signed && req.body.activeRun && typeof req.body.activeRun === 'object') {
-      store.saveRun({ ...req.body.activeRun, profileId: saved.id });
+    // Only restore activeRun for HMAC-signed server exports after structural validation
+    const safeRun = signed ? sanitizeImportedRun(req.body.activeRun, saved.id) : null;
+    if (safeRun) {
+      store.saveRun(safeRun);
     } else if (req.body.activeRun === null && existing && existing.id === saved.id) {
       store.clearRun(saved.id);
     }
@@ -3704,6 +3706,8 @@ protectedPost<{ Body: { profileId: string; questId: string } }>('/api/achievemen
 
   profile.claimedQuests.push(questId);
   const granted = grantAchievementRewardsToProfile(profile, questId);
+  syncClaimedAchievementCosmetics(profile);
+  syncProfileLooksAndThemes(profile, { lineageResolver: getSpeciesLineageIds });
   store.saveProfile(profile);
 
   return {
@@ -3765,6 +3769,8 @@ protectedPost<{ Body: { profileId: string } }>('/api/achievements/claim-all', (r
     if (granted.shopItemIds.length > 0) unlockedShopItems.push(...granted.shopItemIds);
   }
 
+  syncClaimedAchievementCosmetics(profile);
+  syncProfileLooksAndThemes(profile, { lineageResolver: getSpeciesLineageIds });
   store.saveProfile(profile);
   return {
     ok: true,
@@ -5616,10 +5622,10 @@ protectedPost<{
         run.activeCurses = [...run.activeCurses, 'curse_no_battle_heal'];
       }
       run.victoryLapMilestones = Array.from(new Set([...(run.victoryLapMilestones ?? []), 5]));
-      vl.milestoneNotice = '🏆 达成 5 连胜！已激活【大赛规则 · 战中禁药】，对手进入全机制阶段！';
+      vl.milestoneNotice = '达成 5 连胜！已激活【大赛规则 · 战中禁药】，对手进入全机制阶段！';
     } else if (vl.streak === 15) {
       run.victoryLapMilestones = Array.from(new Set([...(run.victoryLapMilestones ?? []), 15]));
-      vl.milestoneNotice = '🔥 达成 15 连胜！进入极限耐力模式：战后不再自动免费回血！';
+      vl.milestoneNotice = '达成 15 连胜！进入极限耐力模式：战后不再自动免费回血！';
     }
 
     // Authentic GBA AttemptPostGymHeal: heal living mons for Wins 1..14; stop free heal from Win 15+
