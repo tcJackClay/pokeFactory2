@@ -101,7 +101,7 @@ export function BattleHudPlate({
     <div
       onClick={onClick}
       className={`relative select-none overflow-hidden rounded-lg border bg-[#0d121d]/88 shadow-sm transition ${
-        doublesSlim ? 'px-1.5 py-1' : 'px-2 py-1'
+        doublesSlim ? 'px-1.5 py-[3px]' : 'px-2 py-1'
       } ${borderCls} ${
         side === 'enemy' ? (doublesSlim ? 'pl-2' : 'pl-2.5') : doublesSlim ? 'pr-2' : 'pr-2.5'
       } ${mon.fainted ? 'opacity-50' : ''} ${onClick ? 'cursor-pointer' : ''}`}
@@ -207,8 +207,8 @@ export function BattleHudPlate({
         </div>
       </div>
 
-      {/* Slim HP Bar */}
-      <div className="mt-1 flex items-center gap-1">
+      {/* Slim HP Bar (in doublesSlim Enemy HUD, Target badge lives inline here to keep height flat & unobstructed) */}
+      <div className={`${doublesSlim ? 'mt-0.5' : 'mt-1'} flex items-center gap-1`}>
         <span className="font-pixel-num shrink-0 text-[7px] font-black leading-none text-amber-300/90">
           HP
         </span>
@@ -234,8 +234,13 @@ export function BattleHudPlate({
             style={{ width: `${pct}%` }}
           />
         </div>
+        {side === 'enemy' && doublesSlim && isTarget && (
+          <span className="shrink-0 rounded bg-amber-400 px-1 py-[1px] text-[7px] font-black leading-none text-slate-950">
+            目标
+          </span>
+        )}
         {side === 'enemy' && (
-          <span className="font-pixel-num shrink-0 text-[9px] font-black leading-none text-slate-200">
+          <span className="font-pixel-num shrink-0 text-[8.5px] font-black leading-none text-slate-200">
             {mon.hp <= 0 ? '0%' : `${Math.max(1, Math.min(100, Math.round(pct)))}%`}
           </span>
         )}
@@ -324,14 +329,15 @@ export function BattleHudPlate({
         </div>
       )}
 
-      {/* Enemy Only: Secondary Badges (status / target / non-redundant held item; types live beside name) */}
+      {/* Enemy Only: Secondary Badges (status / non-doubles target / non-redundant held item; types live beside name) */}
       {side === 'enemy' && (() => {
         const showEnemyItem = Boolean(
           !doublesSlim &&
             mon.item &&
             !(mon.isMega && (mon.item.includes('进化石') || /ite[xyz]?$/i.test(mon.itemId || '')))
         );
-        const hasSubRow = Boolean(statusMeta || isFrostbitten || isTarget || showEnemyItem || (!doublesSlim && remainingText));
+        const showSubTarget = Boolean(isTarget && !doublesSlim);
+        const hasSubRow = Boolean(statusMeta || isFrostbitten || showSubTarget || showEnemyItem || (!doublesSlim && remainingText));
         if (!hasSubRow) return null;
         return (
           <div className="mt-0.5 flex flex-wrap items-center justify-between gap-0.5 text-[8px] font-semibold leading-none text-slate-300">
@@ -348,7 +354,7 @@ export function BattleHudPlate({
                   冻伤
                 </span>
               )}
-              {isTarget && (
+              {showSubTarget && (
                 <span className="rounded bg-amber-400 px-1 py-[1px] text-[7.5px] font-black text-slate-950">目标</span>
               )}
             </div>

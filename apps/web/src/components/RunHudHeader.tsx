@@ -66,12 +66,12 @@ export function RunHudHeader({
 
   return (
     <>
-      {/* 1. Shared Run Status & Action Bar */}
-      <div className="shrink-0 border-b-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-2.5 py-2 shadow-[0_2px_6px_rgba(36,52,71,0.06)]">
-        <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-1">
+      {/* 1. Shared Run Status & Action Bar (anchored single-line action bar + optional compact meta strip) */}
+      <div className="shrink-0 border-b-2 border-[var(--wf-border-panel)] bg-[var(--wf-bg-panel)] px-2.5 py-1.5 shadow-[0_2px_6px_rgba(36,52,71,0.06)]">
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="flex min-w-0 items-center gap-1">
             <span
-              className={`wf-keep-white inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-black text-white shadow-xs ${
+              className={`wf-keep-white inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-black text-white shadow-xs ${
                 run.stage >= 12
                   ? 'bg-gradient-to-r from-[#f59e0b] to-[#ea580c]'
                   : run.stage >= 8
@@ -79,43 +79,23 @@ export function RunHudHeader({
                     : 'bg-gradient-to-r from-[color:var(--skin-btn-from)] to-[color:var(--skin-btn-to)]'
               }`}
             >
-              <Shield className="h-3 w-3" />
+              <Shield className="h-3 w-3 shrink-0" />
               {stageLabel}
             </span>
-            {run.patchMode && (
-              <span className="shrink-0 rounded-full border border-[#7c3aed]/40 bg-[#7c3aed]/12 px-2 py-0.5 text-[10px] font-black text-[#7c3aed] dark:text-[#c4b5fd]">
-                补丁
-              </span>
-            )}
             {run.evilTeamNameZh && (
-              <span className="truncate rounded-full border border-[#f43f5e]/45 bg-[#f43f5e]/12 px-2 py-0.5 text-[10px] font-black text-[#e11d48] dark:text-[#fda4af]">
+              <span className="truncate rounded-full border border-[#f43f5e]/45 bg-[#f43f5e]/12 px-1.5 py-0.5 text-[9.5px] font-black text-[#be123c] dark:text-[#fda4af]">
                 {run.evilTeamNameZh}
-              </span>
-            )}
-            <RunCharmsCursesTrigger
-              activeCharms={run.activeCharms}
-              activeCurses={run.activeCurses}
-              variant="bar"
-            />
-            {(run.enabledGimmicks?.length ?? 0) > 0 && (
-              <span
-                className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-pink-500/12 px-1.5 py-0.5"
-                title="已启用对战特殊机制"
-              >
-                {(run.enabledGimmicks ?? []).map((g) => (
-                  <GimmickIcon key={g} kind={g} className="h-3.5 w-3.5" />
-                ))}
               </span>
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1">
             {run.healingFlaskEnabled && (
               <button
                 type="button"
                 disabled={busyNodeAction || flaskCharges <= 0 || !partyNeedsHeal}
                 onClick={onUseFlask}
-                className={`wf-btn h-8 !rounded-lg px-2 text-[10.5px] ${
+                className={`wf-btn h-7 !rounded-lg px-1.5 text-[10px] ${
                   flaskCharges > 0 && partyNeedsHeal ? 'wf-btn-cyan' : 'wf-btn-slate opacity-60'
                 }`}
                 title="使用疗伤水壶全队恢复"
@@ -130,13 +110,14 @@ export function RunHudHeader({
               variant="bar"
               badgeCount={prepBadgeCount}
               onClick={onOpenPrep}
+              className="!h-7 !px-2 !text-[10px]"
             />
             {onRequestAbandon && (
-              <div className="ml-0.5 border-l border-[var(--wf-border-card)] pl-1.5">
+              <div className="ml-0.5 border-l border-[var(--wf-border-card)] pl-1">
                 <button
                   type="button"
                   onClick={onRequestAbandon}
-                  className="wf-btn wf-btn-slate h-8 !rounded-lg px-2 text-[10.5px] !text-[#e11d48] dark:!text-[#fda4af]"
+                  className="wf-btn wf-btn-slate h-7 !rounded-lg px-1.5 text-[10px] !text-[#be123c] dark:!text-[#fda4af]"
                 >
                   放弃
                 </button>
@@ -145,8 +126,36 @@ export function RunHudHeader({
           </div>
         </div>
 
+        {(run.patchMode ||
+          (run.activeCharms?.length ?? 0) > 0 ||
+          (run.activeCurses?.length ?? 0) > 0 ||
+          (run.enabledGimmicks?.length ?? 0) > 0) && (
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            {run.patchMode && (
+              <span className="shrink-0 rounded-full border border-[#7c3aed]/40 bg-[#7c3aed]/12 px-1.5 py-0.5 text-[9.5px] font-black leading-none text-[#7c3aed] dark:text-[#c4b5fd]">
+                补丁
+              </span>
+            )}
+            <RunCharmsCursesTrigger
+              activeCharms={run.activeCharms}
+              activeCurses={run.activeCurses}
+              variant="bar"
+            />
+            {(run.enabledGimmicks?.length ?? 0) > 0 && (
+              <span
+                className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-pink-500/12 px-1.5 py-0.5"
+                title="已启用对战特殊机制"
+              >
+                {(run.enabledGimmicks ?? []).map((g) => (
+                  <GimmickIcon key={g} kind={g} className="h-3 w-3" />
+                ))}
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Grouped 14-Stage Journey Progress (8 Gyms · 4 E4 · 2 Champ) */}
-        <div className="mt-2 flex items-center gap-2">
+        <div className="mt-1.5 flex items-center gap-2">
           <div className="flex flex-1 items-center gap-1">
             <span className="shrink-0 text-[10px] font-black text-[color:var(--skin-accent-ink)] dark:text-[color:var(--skin-accent-light)]">道馆</span>
             <div className="flex flex-1 items-center gap-0.5">

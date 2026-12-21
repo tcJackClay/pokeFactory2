@@ -76,7 +76,7 @@ export function MobileViewportShell({
       <div className="wf-shell relative flex h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden">
         {/* Crisp White Top Status Bar (web-starpoint style) */}
         <header
-          className="wf-glass-bar relative z-20 shrink-0 border-b border-[var(--wf-border-panel)] bg-gradient-to-b from-[var(--wf-bar-from)] via-[var(--wf-bar-via)] to-[var(--wf-bar-to)] px-3 py-1.5 shadow-[0_2px_8px_rgba(36,52,71,0.1)]"
+          className="wf-glass-bar relative z-20 shrink-0 border-b border-[var(--wf-border-panel)] bg-gradient-to-b from-[var(--wf-bar-from)] via-[var(--wf-bar-via)] to-[var(--wf-bar-to)] px-2 py-1.5 shadow-[0_2px_8px_rgba(36,52,71,0.1)]"
           style={{ paddingTop: 'max(0.375rem, var(--sat))' }}
         >
           <span
@@ -84,18 +84,18 @@ export function MobileViewportShell({
             className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] opacity-90"
             style={{ backgroundImage: 'var(--skin-trim)' }}
           />
-          <div className="flex items-center justify-between gap-1.5">
+          <div className="flex items-center justify-between gap-1">
             {/* Left: Tiered RANK Badge + Single-Line Player Nickname / In-Run Stage (whole block opens Profile) */}
             <button
               type="button"
               onClick={() => onSelectTab('profile')}
-              className="group flex min-w-0 shrink items-center gap-1.5 rounded-xl text-left transition active:scale-[0.98]"
+              className="group flex min-w-0 flex-1 items-center gap-1 rounded-xl text-left transition active:scale-[0.98]"
               title="训练家档案"
               aria-label="训练家档案"
               aria-current={!settingsActive && !leaderboardActive && activeTab === 'profile' ? 'page' : undefined}
             >
               <span
-                className={`wf-keep-white relative flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-xl border border-[color:var(--skin-btn-edge)] bg-[linear-gradient(180deg,var(--skin-btn-from)_0%,var(--skin-btn-to)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_1px_3px_rgba(15,23,42,0.18)] ${
+                className={`wf-keep-white relative flex h-[34px] w-[34px] shrink-0 flex-col items-center justify-center rounded-xl border border-[color:var(--skin-btn-edge)] bg-[linear-gradient(180deg,var(--skin-btn-from)_0%,var(--skin-btn-to)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_1px_3px_rgba(15,23,42,0.18)] ${
                   rankBadgeClass ?? ''
                 } ${
                   !settingsActive && !leaderboardActive && activeTab === 'profile'
@@ -103,10 +103,10 @@ export function MobileViewportShell({
                     : ''
                 }`}
               >
-                <span className="text-[8px] font-black leading-none tracking-wider text-white/90">
+                <span className="text-[7.5px] font-black leading-none tracking-wider text-white/90">
                   RANK
                 </span>
-                <span className="font-pixel-num text-sm font-black leading-tight text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.3)]">
+                <span className="font-pixel-num text-[13px] font-black leading-tight text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.3)]">
                   {rankNumber}
                 </span>
                 {!online && (
@@ -117,38 +117,38 @@ export function MobileViewportShell({
                 )}
               </span>
 
-              <span className="flex min-w-0 items-center gap-1">
-                <span className="truncate text-[13px] font-black tracking-wide text-[var(--wf-ink)]">
+              <span className="flex min-w-0 items-center">
+                <span className="truncate text-[12px] font-black tracking-tight text-[var(--wf-ink)]">
                   {topBarMeta?.stageDepthLabel ?? regionLabel}
                 </span>
               </span>
             </button>
 
-            {/* Center (In-Run Only): Hard Level Cap Pill centered in the space between stage label and right cluster */}
+            {/* Center (In-Run Only): Hard Level Cap Pill (non-overlapping shrink-0 slot between stage and currencies) */}
             {topBarMeta?.levelCap !== undefined && (
-              <div className="flex min-w-0 flex-1 items-center justify-center">
+              <div className="flex shrink-0 items-center justify-center">
                 <span
-                  className="wf-keep-white font-pixel-num inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md bg-[color:var(--skin-accent)] px-2 py-1 text-[10.5px] font-black leading-none text-white shadow-xs"
+                  className="wf-keep-white font-pixel-num inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md bg-[color:var(--skin-accent)] px-1.5 py-1 text-[10px] font-black leading-none text-white shadow-xs"
                   title={`本关等级上限 Lv.${topBarMeta.levelCap}`}
                 >
-                  上限 Lv.{topBarMeta.levelCap}
+                  上限Lv.{topBarMeta.levelCap}
                 </span>
               </div>
             )}
 
             {/* Right: Stacked Currencies (.wf-pill) + Leaderboard & Settings Buttons */}
             <div className="flex shrink-0 items-center gap-1">
-              <div className="flex shrink-0 flex-col items-end gap-1 text-[11px]">
+              <div className="flex shrink-0 flex-col items-end gap-0.5 text-[10.5px]">
                 {topBarMeta?.inRunMoney !== undefined ? (
                   <>
-                    <div className="wf-pill shrink-0 whitespace-nowrap border-[#f59e0b]/60 px-2 py-0.5 leading-none" title="本局冒险资金">
-                      <span className="shrink-0 whitespace-nowrap text-[10px] font-black text-[#e0760c]">局内₽</span>
+                    <div className="wf-pill shrink-0 whitespace-nowrap border-[#f59e0b]/60 px-1.5 py-0.5 leading-none" title="本局冒险资金">
+                      <span className="shrink-0 whitespace-nowrap text-[9.5px] font-black text-[#e0760c]">局内₽</span>
                       <span className="font-pixel-num shrink-0 whitespace-nowrap font-black text-[var(--wf-ink)]">
                         {topBarMeta.inRunMoney.toLocaleString()}
                       </span>
                     </div>
-                    <div className="wf-pill shrink-0 whitespace-nowrap border-[var(--wf-mint)]/55 px-2 py-0.5 leading-none" title="本局精灵球总数">
-                      <PokeballStatusIcon alive className="h-3 w-3 shrink-0" />
+                    <div className="wf-pill shrink-0 whitespace-nowrap border-[var(--wf-mint)]/55 px-1.5 py-0.5 leading-none" title="本局精灵球总数">
+                      <PokeballStatusIcon alive className="h-2.5 w-2.5 shrink-0" />
                       <span className="font-pixel-num shrink-0 whitespace-nowrap font-black text-[var(--wf-mint-dark)]">
                         ×{ballCount}
                       </span>
@@ -156,13 +156,13 @@ export function MobileViewportShell({
                   </>
                 ) : (
                   <>
-                    <div className="wf-pill shrink-0 whitespace-nowrap px-2 py-0.5 leading-none" title="城镇存款">
+                    <div className="wf-pill shrink-0 whitespace-nowrap px-1.5 py-0.5 leading-none" title="城镇存款">
                       <span className="shrink-0 text-[#f59e0b]">₽</span>
                       <span className="font-pixel-num shrink-0 whitespace-nowrap font-black text-[var(--wf-ink)]">
                         {money.toLocaleString()}
                       </span>
                     </div>
-                    <div className="wf-pill shrink-0 whitespace-nowrap border-[var(--wf-mint)]/55 px-2 py-0.5 leading-none" title="城镇建材">
+                    <div className="wf-pill shrink-0 whitespace-nowrap border-[var(--wf-mint)]/55 px-1.5 py-0.5 leading-none" title="城镇建材">
                       <span className="shrink-0 text-[var(--wf-mint)]">◈</span>
                       <span className="font-pixel-num shrink-0 whitespace-nowrap font-black text-[var(--wf-mint-dark)]">
                         {supplies.toLocaleString()}
@@ -176,28 +176,28 @@ export function MobileViewportShell({
                 <button
                   type="button"
                   onClick={onToggleLeaderboard}
-                  className={`wf-btn relative h-9 w-9 shrink-0 !rounded-xl p-0 ${
+                  className={`wf-btn relative h-8 w-8 shrink-0 !rounded-xl p-0 ${
                     leaderboardActive ? 'wf-btn-cyan' : 'wf-btn-slate'
                   }`}
                   title="排行榜"
                   aria-label="排行榜"
                   aria-pressed={leaderboardActive}
                 >
-                  <Trophy className="h-4 w-4" aria-hidden="true" />
+                  <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={onToggleSettings}
-                className={`wf-btn relative h-9 w-9 shrink-0 !rounded-xl p-0 ${
+                className={`wf-btn relative h-8 w-8 shrink-0 !rounded-xl p-0 ${
                   settingsActive ? 'wf-btn-cyan' : 'wf-btn-slate'
                 }`}
                 title="系统设置"
                 aria-label="系统设置"
                 aria-pressed={settingsActive}
               >
-                <Settings className="h-4 w-4" aria-hidden="true" />
+                <Settings className="h-3.5 w-3.5" aria-hidden="true" />
                 {hasUnreadChangelog && !settingsActive && (
                   <span
                     aria-label="有未读更新日志"
