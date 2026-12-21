@@ -514,9 +514,6 @@ export function ReststopStallPanel({
                 Lv.{activeMon.level}
               </span>
             </span>
-            <span className="shrink-0 text-[10px] font-bold text-[var(--wf-ink-muted)]">
-              {activeMon.moves.length < 4 ? '空槽直学' : '点选替换位'}
-            </span>
           </div>
           <div className="mt-1.5 grid grid-cols-2 gap-1.5">
             {activeMon.moves.map((mv, idx) => (
@@ -524,11 +521,7 @@ export function ReststopStallPanel({
                 key={mv.id + idx}
                 type="button"
                 onClick={() => setSelectedSlotIdx(idx)}
-                className={`flex min-w-0 flex-col rounded-lg px-2 py-1.5 text-left transition ${
-                  activeMon.moves.length >= 4 && selectedSlotIdx === idx
-                    ? 'bg-[color:var(--skin-accent)]/15 text-[color:var(--skin-accent-ink)] ring-2 ring-[color:var(--skin-accent)]'
-                    : 'bg-[var(--wf-bg-card)] text-[var(--wf-ink-muted)]'
-                }`}
+                className="flex min-w-0 flex-col rounded-lg bg-[var(--wf-bg-card)] px-2 py-1.5 text-left text-[var(--wf-ink-muted)] transition active:scale-[0.98]"
               >
                 <div className="flex items-center gap-1 text-[11px] font-black text-[var(--wf-ink)]">
                   <TypeBadge type={mv.type} size="xs" iconOnly />

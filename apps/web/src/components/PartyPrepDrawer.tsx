@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   getAbilityZh,
   getMoveZh,
@@ -177,6 +177,10 @@ export function PartyPrepDrawer({
   const [subTab, setSubTab] = useState<PrepTab>(initialTab);
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number>(0);
   const [selectedLearnKey, setSelectedLearnKey] = useState<string | null>(null);
+  const [sessionNewMovesByUid, setSessionNewMovesByUid] = useState<Record<string, string[]>>({});
+  const ackPendingRef = useRef<Set<string>>(new Set());
+  const onRunUpdatedRef = useRef(onRunUpdated);
+  onRunUpdatedRef.current = onRunUpdated;
   const [moveQuery, setMoveQuery] = useState('');
   const [moveFilter, setMoveFilter] = useState<'all' | 'relearn' | 'tm' | 'tr'>('all');
   const [itemQuery, setItemQuery] = useState('');
@@ -341,6 +345,45 @@ export function PartyPrepDrawer({
     }
   }, [selectedMon?.uid, selectedMon?.moves.length, selectedSlotIdx]);
 
+  const selectedPendingKey = selectedMon?.pendingLearnMoves?.join(',') ?? '';
+
+  useEffect(() => {
+    if (subTab !== 'moves' || !selectedMon || onResumeContest || !selectedPendingKey) return;
+    const monUid = selectedMon.uid;
+    const pendingList = selectedMon.pendingLearnMoves ?? [];
+    if (pendingList.length === 0) return;
+
+    setSessionNewMovesByUid((prev) => {
+      const existing = prev[monUid] ?? [];
+      const merged = Array.from(new Set([...pendingList, ...existing]));
+      if (merged.length === existing.length) return prev;
+      return { ...prev, [monUid]: merged };
+    });
+
+    const ackKey = `${monUid}:${selectedPendingKey}`;
+    if (ackPendingRef.current.has(ackKey)) return;
+    ackPendingRef.current.add(ackKey);
+
+    let cancelled = false;
+    void apiFetch(`/api/runs/${profileId}/learn-move`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ monUid, moveId: '', replaceSlotIndex: 'skip_all' }),
+    })
+      .then(async (res) => {
+        if (!res.ok || cancelled) return;
+        const data = (await res.json().catch(() => ({}))) as { run?: RunState };
+        if (data.run && !cancelled) onRunUpdatedRef.current(data.run);
+      })
+      .catch(() => {
+        ackPendingRef.current.delete(ackKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [subTab, selectedMon?.uid, selectedPendingKey, profileId, onResumeContest]);
+
   useEffect(() => {
     setSelectedLearnKey(null);
   }, [selectedMon?.uid, moveFilter]);
@@ -372,10 +415,13 @@ export function PartyPrepDrawer({
       shortDesc?: string;
       isUniqueMove?: boolean;
       isPending?: boolean;
+      isNewHighlight?: boolean;
+      relearnable?: boolean;
     }> = [];
 
     const pendingList = selectedMon.pendingLearnMoves ?? [];
     const pendingIds = new Set(pendingList);
+    const sessionNewIds = new Set(sessionNewMovesByUid[selectedMon.uid] ?? []);
     const uniqueExoticSet = new Set(selectedMon.uniqueMeta?.exoticMoveIds ?? []);
     const emittedRelearnIds = new Set<string>();
 
@@ -398,6 +444,8 @@ export function PartyPrepDrawer({
         compatible: true,
         isUniqueMove,
         isPending: pendingIds.has(rm.id),
+        isNewHighlight: pendingIds.has(rm.id) || sessionNewIds.has(rm.id),
+        relearnable: true,
         shortDesc: isUniqueMove
           ? `独特绝招 · ${preview?.shortDesc || ''}`
           : preview?.shortDesc,
@@ -421,6 +469,8 @@ export function PartyPrepDrawer({
         qty: 1,
         compatible: true,
         isPending: true,
+        isNewHighlight: true,
+        relearnable: false,
         shortDesc: preview?.shortDesc,
       });
     }
@@ -481,13 +531,13 @@ export function PartyPrepDrawer({
       .sort(
         (a, b) =>
           Number(b.compatible) - Number(a.compatible) ||
-          Number(Boolean(b.isPending)) - Number(Boolean(a.isPending)) ||
+          Number(Boolean(b.isNewHighlight)) - Number(Boolean(a.isNewHighlight)) ||
           Number(Boolean(b.isUniqueMove)) - Number(Boolean(a.isUniqueMove)) ||
           (a.kind === 'relearn' ? 0 : a.kind === 'tm' ? 1 : 2) -
             (b.kind === 'relearn' ? 0 : b.kind === 'tm' ? 1 : 2) ||
           b.power - a.power
       );
-  }, [selectedMon, run.bag.tms, run.bag.trs, moveQuery, moveFilter]);
+  }, [selectedMon, sessionNewMovesByUid, run.bag.tms, run.bag.trs, moveQuery, moveFilter]);
 
   // Bag held items + teammates' held items for 1-tap transfer/swap
   const heldBagEntries = useMemo(() => {
@@ -643,7 +693,7 @@ export function PartyPrepDrawer({
 
   const handleTeachMove = async (mv: (typeof unifiedMoves)[number]) => {
     const replaceIdx = selectedMon.moves.length < 4 ? selectedMon.moves.length : selectedSlotIdx;
-    if (mv.isPending) {
+    if (mv.isPending && !mv.relearnable) {
       const ok = await postRunAction(
         'learn-move',
         { monUid: selectedMon.uid, moveId: mv.moveId, replaceSlotIndex: replaceIdx },
@@ -659,7 +709,7 @@ export function PartyPrepDrawer({
       const ok = await postRunAction(
         'relearn-move',
         { monUid: selectedMon.uid, moveId: mv.moveId, replaceSlotIndex: replaceIdx },
-        `已回忆「${mv.nameZh}」`
+        mv.isNewHighlight ? `已学会「${mv.nameZh}」` : `已回忆「${mv.nameZh}」`
       );
       if (ok) {
         setSelectedLearnKey(null);
@@ -681,14 +731,6 @@ export function PartyPrepDrawer({
         battleAudio.playHeal();
       }
     }
-  };
-
-  const handleClearPendingMoves = async () => {
-    await postRunAction(
-      'learn-move',
-      { monUid: selectedMon.uid, moveId: '', replaceSlotIndex: 'skip_all' },
-      '已忽略全部新招提醒'
-    );
   };
 
   const handleMoveReorder = async (fromIndex: number, toIndex: number) => {
@@ -1250,19 +1292,14 @@ export function PartyPrepDrawer({
               </div>
               <div className={organizingMoves ? 'flex flex-col gap-1.5' : 'grid grid-cols-2 gap-1.5'}>
                 {selectedMon.moves.map((mv, idx) => {
-                  const isSel = !organizingMoves && selectedSlotIdx === idx;
                   return (
                     <div
                       key={mv.id + idx}
                       onClick={() => {
                         if (!organizingMoves) setSelectedSlotIdx(idx);
                       }}
-                      className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 transition ${
+                      className={`flex items-center justify-between gap-2 rounded-lg bg-[var(--wf-seg-bg)] px-2.5 py-2 text-[var(--wf-ink)] transition ${
                         organizingMoves ? '' : 'cursor-pointer'
-                      } ${
-                        isSel
-                          ? 'bg-[#0284c7]/15 text-[#0284c7] ring-1 ring-[#0284c7]'
-                          : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)]'
                       }`}
                     >
                       <div className="min-w-0 flex-1">
@@ -1402,7 +1439,7 @@ export function PartyPrepDrawer({
                         className={`wf-btn h-8 shrink-0 !rounded-lg px-2.5 text-[10.5px] ${
                           !selectedLearnMove.compatible
                             ? 'wf-btn-slate'
-                            : selectedLearnMove.isPending
+                            : selectedLearnMove.isNewHighlight
                               ? 'wf-btn-gold'
                               : selectedLearnMove.kind === 'relearn'
                                 ? 'wf-btn-emerald'
@@ -1416,20 +1453,10 @@ export function PartyPrepDrawer({
                     </div>
                   );
                 }
-                if (activeSlotMove) {
-                  return (
-                    <div className="truncate text-[10px] font-bold text-[var(--wf-ink-muted)]">
-                      <span className="font-black text-[#0284c7]">
-                        替换位「{getMoveZh(activeSlotMove.id, activeSlotMove.name)}」
-                      </span>
-                      {activeSlotPreview?.shortDesc ? `：${activeSlotPreview.shortDesc}` : ''}
-                    </div>
-                  );
-                }
                 return null;
               })()}
 
-              {/* Search, Source Filter & 1-Tap Dismiss New Move Badges */}
+              {/* Search & Source Filter */}
               <div className="flex items-center gap-1 border-t border-[var(--wf-border-card)] pt-2">
                 <WfSearchInput
                   value={moveQuery}
@@ -1459,17 +1486,6 @@ export function PartyPrepDrawer({
                     {f.label}
                   </button>
                 ))}
-                {pendingMoveCount > 0 && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleClearPendingMoves()}
-                    title="清除新招红点"
-                    className="h-7 shrink-0 rounded-lg bg-amber-500/15 px-2 text-[10px] font-black text-[#d97706] active:scale-95 disabled:opacity-45"
-                  >
-                    忽略新招
-                  </button>
-                )}
               </div>
 
               {/* 2-Column Compact Learnable Move Cards (1st tap preview, 2nd tap or CTA learns) */}
@@ -1495,7 +1511,7 @@ export function PartyPrepDrawer({
                             ? 'border-transparent bg-[var(--wf-bg-card)]/65 opacity-55'
                             : isPicked
                               ? 'border-[color:var(--skin-accent)] bg-[color:var(--skin-accent)]/12 ring-1 ring-[color:var(--skin-accent)]/45'
-                              : mv.isPending
+                              : mv.isNewHighlight
                                 ? 'border-amber-400/60 bg-amber-500/8'
                                 : 'border-[var(--wf-border-card)] bg-[var(--wf-bg-card)]'
                         }`}
@@ -1504,7 +1520,7 @@ export function PartyPrepDrawer({
                           <span className="truncate text-[11px] font-black text-[var(--wf-ink)]">
                             {mv.nameZh}
                           </span>
-                          {mv.isPending ? (
+                          {mv.isNewHighlight ? (
                             <span className="shrink-0 rounded bg-amber-500/20 px-1 py-[1px] text-[8.5px] font-black text-[#d97706]">
                               NEW
                             </span>

@@ -1378,7 +1378,6 @@ export function PartnerCultivationSheet({
               <div className={organizingMoves ? 'flex flex-col gap-1.5' : 'grid grid-cols-2 gap-1.5'}>
                 {[0, 1, 2, 3].map((idx) => {
                   const mv = currentMoves[idx];
-                  const selectedSlot = !organizingMoves && slotIdx === idx;
                   const ppUps = mv?.ppUps ?? 0;
                   const canBoostPp = Boolean(
                     mv && ppUpCount > 0 && ppUps < 3 && (mv.ppCap ?? mv.pp) > mv.pp
@@ -1389,12 +1388,8 @@ export function PartnerCultivationSheet({
                       onClick={() => {
                         if (!organizingMoves) setSlotIdx(idx);
                       }}
-                      className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 transition ${
+                      className={`flex items-center justify-between gap-2 rounded-lg bg-[var(--wf-seg-bg)] px-2.5 py-2 text-[var(--wf-ink)] transition ${
                         organizingMoves ? '' : 'cursor-pointer'
-                      } ${
-                        selectedSlot
-                          ? 'bg-[#0284c7]/15 text-[#0284c7] ring-1 ring-[#0284c7]'
-                          : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink)]'
                       }`}
                     >
                       <div className="min-w-0 flex-1">

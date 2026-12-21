@@ -255,26 +255,16 @@ export function TownMoveDojoPanel({
         onSelect={setSelectedUid}
       />
 
-      {/* Current 4 move slots (pick slot to replace when all 4 slots are filled) */}
-      {currentMoveIds.length < 4 && (
-        <div className="text-[10px] font-bold text-[color:var(--skin-accent-ink)]">
-          存在空位，学新招直接填入
-        </div>
-      )}
+      {/* Current 4 move slots */}
       <div className="grid grid-cols-2 gap-1">
         {[0, 1, 2, 3].map((idx) => {
           const mvId = currentMoveIds[idx];
-          const highlightReplace = currentMoveIds.length >= 4 && slotIdx === idx;
           return (
             <button
               key={idx}
               type="button"
               onClick={() => setSlotIdx(idx)}
-              className={`rounded-lg px-2 py-1 text-left text-[10.5px] font-black transition ${
-                highlightReplace
-                  ? 'bg-[#0284c7]/15 text-[#0284c7] ring-1 ring-[#0284c7]'
-                  : 'bg-[var(--wf-seg-bg)] text-[var(--wf-ink-muted)]'
-              }`}
+              className="rounded-lg bg-[var(--wf-seg-bg)] px-2 py-1 text-left text-[10.5px] font-black text-[var(--wf-ink)] transition active:scale-[0.98]"
             >
               #{idx + 1} {mvId ? getMoveZh(mvId, mvId) : '空位'}
             </button>

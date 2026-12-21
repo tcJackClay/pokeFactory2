@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BrowserWorkerDecider,
   createShedinjaClone,
@@ -272,6 +272,25 @@ export function BattleArena({
   onFinish,
 }: BattleArenaProps) {
   const isRentalSim = Boolean(isRentalSimProp ?? roomType === 'BATTLE_SIM');
+  const preBattlePendingMovesByUid = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const m of initialParty) {
+      if (m.pendingLearnMoves?.length) {
+        map.set(m.uid, new Set(m.pendingLearnMoves));
+      }
+    }
+    return map;
+  }, [initialParty]);
+  const preBattlePendingEvosByUid = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const m of initialParty) {
+      const targets = getMonPendingEvoIds(m);
+      if (targets.length > 0) {
+        map.set(m.uid, new Set(targets));
+      }
+    }
+    return map;
+  }, [initialParty]);
   const logEndRef = useRef<HTMLDivElement | null>(null);
   const [bag, setBag] = useState<RunBag>(() => structuredClone(initialBag));
   const [selectedTargetSlot, setSelectedTargetSlot] = useState(1);
@@ -2843,8 +2862,12 @@ export function BattleArena({
             const pendingEvoMons =
               snapshot.outcome !== 'LOSE' && !config.activeCurses?.includes('curse_everstone')
                 ? postParty
-                    .filter((m) => m.currentHp > 0)
-                    .map((m) => ({ mon: m, targets: getMonPendingEvoIds(m) }))
+                    .filter((m) => m.currentHp > 0 && !m.suppressEvoPrompt)
+                    .map((m) => {
+                      const prevSet = preBattlePendingEvosByUid.get(m.uid);
+                      const targets = getMonPendingEvoIds(m).filter((id) => !prevSet?.has(id));
+                      return { mon: m, targets };
+                    })
                     .filter((x) => x.targets.length > 0)
                 : [];
             const pendingMoveMons =
@@ -2852,12 +2875,15 @@ export function BattleArena({
                 ? postParty
                     .filter((m) => m.currentHp > 0 && (m.pendingLearnMoves?.length ?? 0) > 0)
                     .map((m) => {
-                      const moveNames = (m.pendingLearnMoves ?? []).map((mvId) => {
+                      const prevSet = preBattlePendingMovesByUid.get(m.uid);
+                      const newlyUnlocked = (m.pendingLearnMoves ?? []).filter((mvId) => !prevSet?.has(mvId));
+                      const moveNames = newlyUnlocked.map((mvId) => {
                         const prev = getMoveLearnPreview(mvId);
                         return getMoveZh(mvId, prev?.name ?? mvId);
                       });
                       return { mon: m, moveNames };
                     })
+                    .filter((entry) => entry.moveNames.length > 0)
                 : [];
             const selectedReplaceMon = postParty.find((m) => m.uid === replaceUid);
             let pending = progressUi.pending;
@@ -3629,19 +3655,7 @@ export function BattleArena({
                       </button>
                     </div>
                     );
-                  })() : (
-                    <div
-                      className={`flex min-h-[58px] shrink-0 items-center justify-center rounded-xl px-3 text-[11px] font-bold text-[var(--wf-ink-muted)] ${
-                        snapshot.turn <= 3 ? 'border border-dashed border-[var(--wf-border-card)]' : 'opacity-70'
-                      }`}
-                    >
-                      {snapshot.turn <= 3
-                        ? snapshot.doubles
-                          ? '点选招式 · 可切换目标'
-                          : '点选招式出招'
-                        : '长按招式查看详情'}
-                    </div>
-                  )}
+                  })() : null}
                 </div>
               );
             })()}
