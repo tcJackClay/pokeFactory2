@@ -6987,7 +6987,7 @@ function buildGameshowSessionView(
   const theme = saved.selectedTheme ?? pickRandomGameshowTheme(nodeSeed);
   let currentRoundData: GameshowRoundData | undefined;
   if (saved.status === 'playing') {
-    const suite = generateGameshowQuizSuite(nodeSeed, run.pokedexVariant, 3, theme);
+    const suite = generateGameshowQuizSuite(nodeSeed, run.pokedexVariant, 3, theme, Boolean(run.patchMode));
     const idx = Math.max(0, Math.min(2, saved.currentRound));
     const q = suite[idx];
     if (q) {
@@ -7149,7 +7149,7 @@ protectedPost<{
     }
 
     const activeTheme = session.selectedTheme ?? pickRandomGameshowTheme(nodeSeed);
-    const suite = generateGameshowQuizSuite(nodeSeed, run.pokedexVariant, 3, activeTheme);
+    const suite = generateGameshowQuizSuite(nodeSeed, run.pokedexVariant, 3, activeTheme, Boolean(run.patchMode));
     const activeRoundIdx = session.currentRound;
     const q = suite[activeRoundIdx];
     if (!q) return reply.code(400).send({ error: '无效的题目轮次' });

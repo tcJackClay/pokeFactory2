@@ -10519,4 +10519,29 @@ describe('Emerald Rogue Patch Mode (Revised Mode)', () => {
     assert.equal(toggleOff.json().profile.patchMode, false);
     assert.equal(store.getActiveRun(profile.id)?.patchMode, true, 'In-progress run must stay locked to Patch Mode');
   });
+
+  test('Gameshow stat & ability quizzes exclude Patch-Mode-revised species to prevent cross-mode disputes', () => {
+    for (let i = 0; i < 60; i++) {
+      const statSuite = generateGameshowQuizSuite(`GS-NO-CONFLICT-STAT-${i}`, 'POKEDEX_VARIANT_ROGUE_MODERN', 3, 'stat', true);
+      for (const round of statSuite) {
+        for (const opt of round.options) {
+          assert.equal(
+            Boolean(PATCH_MODE_SPECIES[opt.speciesId]?.bs),
+            false,
+            `Stat quiz must exclude base-stat-revised species ${opt.speciesId}`
+          );
+        }
+      }
+      const abSuite = generateGameshowQuizSuite(`GS-NO-CONFLICT-AB-${i}`, 'POKEDEX_VARIANT_ROGUE_MODERN', 3, 'ability', true);
+      for (const round of abSuite) {
+        for (const opt of round.options) {
+          assert.equal(
+            Boolean(PATCH_MODE_SPECIES[opt.speciesId]?.ab),
+            false,
+            `Ability quiz must exclude ability-revised species ${opt.speciesId}`
+          );
+        }
+      }
+    }
+  });
 });
