@@ -1398,9 +1398,7 @@ export function ProfilePage({
                 )}
                 {pendingJsonImport.hasActiveRun && (
                   <div className="text-[10.5px] font-bold text-[color:var(--skin-accent-strong)]">
-                    {pendingJsonImport.hasSignature
-                      ? '包含局内冒险进度，恢复后将立即同步'
-                      : '旧版无签名存档仅恢复城镇与盒子，不恢复局内进度'}
+                    包含局内冒险进度，恢复后将立即同步
                   </div>
                 )}
               </div>

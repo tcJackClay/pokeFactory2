@@ -206,13 +206,23 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
   app.get<{
     Params: { id: string };
     Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficulty; limit?: string };
-  }>('/api/profile/:id/leaderboard', async (req) => {
+  }>('/api/profile/:id/leaderboard', async (req, reply) => {
+    const profileId = cleanShortText(req.params.id, 32);
+    if (!PROFILE_ID_RE.test(profileId)) {
+      return reply.code(400).send({ error: '无效的训练家档案标识' });
+    }
     const diff =
       req.query.difficulty && VALID_VL_DIFFS.has(req.query.difficulty)
         ? req.query.difficulty
         : undefined;
     const limit = clampInt(Number(req.query.limit || 30), 1, 50, 30);
-    return { items: store.getProfileLeaderboard(req.params.id, diff, req.query.campaignId, limit) };
+    const isOwner = store.hasMatchingProfileToken(profileId, readHeaderToken(req.headers));
+    const items = store.getProfileLeaderboard(profileId, diff, req.query.campaignId, limit).map((entry) => ({
+      ...entry,
+      profileId: maskPublicProfileId(entry.profileId, isOwner ? profileId : undefined),
+      seed: isOwner ? entry.seed : '',
+    }));
+    return { items };
   });
 
   app.post<{ Body: { entry?: Partial<LeaderboardEntry> } }>('/api/leaderboard/submit', async (req, reply) => {

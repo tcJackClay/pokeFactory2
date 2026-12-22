@@ -358,7 +358,7 @@ export function LegendaryIntroCinematic({
       type="button"
       onClick={finish}
       aria-label="跳过传说宝可梦出场演出"
-      className={`theme-keep-dark absolute inset-0 z-50 flex w-full cursor-pointer items-center justify-center overflow-hidden bg-[#080f18] p-0 transition-opacity duration-300 focus:outline-none ${
+      className={`theme-keep-dark absolute inset-0 z-50 flex w-full cursor-pointer items-center justify-center overflow-hidden bg-[#080f18] p-0 transition-opacity duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
         fadingOut ? 'opacity-0' : 'opacity-100'
       }`}
     >
@@ -421,12 +421,12 @@ export function LegendaryIntroCinematic({
         <div
           ref={flashRef}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-30 bg-white opacity-0"
+          className="wf-keep-white pointer-events-none absolute inset-0 z-30 bg-white opacity-0"
         />
 
         {/* Clean Minimal Nameplate ONLY (no level, no domain, no type pills) */}
         <div
-          className={`pointer-events-none absolute left-[7%] top-1/2 z-30 flex max-w-[46%] -translate-y-1/2 flex-col items-start text-left transition-all duration-300 ease-out ${
+          className={`pointer-events-none absolute left-[7%] top-1/2 z-30 flex max-w-[46%] -translate-y-1/2 flex-col items-start text-left transition-[transform,opacity] duration-300 ease-out ${
             showCard ? 'translate-x-0 opacity-100' : '-translate-x-7 opacity-0'
           }`}
         >
@@ -440,7 +440,7 @@ export function LegendaryIntroCinematic({
             <span className="truncate">{zhName}</span>
           </div>
           <div
-            className="mt-1.5 h-[3px] transition-all duration-300 ease-out"
+            className="mt-1.5 h-[3px] transition-[width] duration-300 ease-out"
             style={{
               width: showCard ? '72px' : '0px',
               backgroundColor: theme.accent,

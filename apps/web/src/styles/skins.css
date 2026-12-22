@@ -944,6 +944,7 @@
 /* ── Frosted Glass Mode (data-glass="on") & Ambient Pattern Drift (data-ambient="on") ── */
 @layer components {
   :root[data-glass="on"] .wf-panel {
+    background: var(--wf-bg-panel);
     background: color-mix(in srgb, var(--wf-bg-panel) 86%, transparent);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
@@ -954,11 +955,13 @@
     -webkit-backdrop-filter: none;
   }
   :root[data-glass="on"] .wf-glass-bar {
+    background: var(--wf-bar-from);
     background: color-mix(in srgb, var(--wf-bar-from) 88%, transparent);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
   }
   :root[data-glass="on"] .wf-glass-dock {
+    background: var(--wf-dock-from);
     background: color-mix(in srgb, var(--wf-dock-from) 90%, transparent);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
@@ -991,6 +994,12 @@
 .skin-partner-stage {
   background: radial-gradient(
     ellipse at 50% 50%,
+    rgba(15, 23, 42, 0.24) 0%,
+    rgba(15, 23, 42, 0.08) 48%,
+    transparent 74%
+  );
+  background: radial-gradient(
+    ellipse at 50% 50%,
     color-mix(in srgb, var(--skin-accent-ink) 22%, rgba(15, 23, 42, 0.24)) 0%,
     color-mix(in srgb, var(--skin-accent) 10%, rgba(15, 23, 42, 0.08)) 48%,
     transparent 74%
@@ -998,6 +1007,12 @@
   filter: blur(1.5px);
 }
 :root[data-theme="dark"] .skin-partner-stage {
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(0, 0, 0, 0.55) 0%,
+    rgba(0, 0, 0, 0.18) 52%,
+    transparent 76%
+  );
   background: radial-gradient(
     ellipse at 50% 50%,
     rgba(0, 0, 0, 0.55) 0%,

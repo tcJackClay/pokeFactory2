@@ -3605,12 +3605,9 @@ export function BattleArena({
                           } ${isSelected ? 'shadow-md' : 'shadow-xs'}`}
                           style={{
                             borderColor: isSelected ? accent : 'var(--ui-border)',
-                            backgroundColor: isSelected
-                              ? `color-mix(in oklab, ${accent} 14%, var(--ui-move-card-mix))`
-                              : 'var(--ui-move-card)',
-                            boxShadow: isSelected
-                              ? `0 0 0 1px color-mix(in oklab, ${accent} 45%, transparent)`
-                              : undefined,
+                            backgroundColor: isSelected ? 'var(--ui-move-card-mix)' : 'var(--ui-move-card)',
+                            backgroundImage: isSelected ? `linear-gradient(${accent}22, ${accent}22)` : undefined,
+                            boxShadow: isSelected ? `0 0 0 1px ${accent}73` : undefined,
                           }}
                         >
                           {/* Left Vertical Type Accent Bar */}

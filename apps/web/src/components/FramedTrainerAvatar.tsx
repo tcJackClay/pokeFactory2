@@ -674,7 +674,7 @@ export function FramedTrainerAvatar({
       <span
         className="relative h-[82%] w-[82%] overflow-hidden rounded-tl-[6px] rounded-tr-[3px] rounded-br-[6px] rounded-bl-[3px]"
         style={{
-          background: `linear-gradient(180deg, color-mix(in srgb, ${frame.accentHex} 22%, #242b3d) 0%, color-mix(in srgb, ${frame.secondaryHex ?? frame.accentHex} 14%, #141926) 100%)`,
+          background: `linear-gradient(180deg, ${frame.accentHex}38 0%, ${frame.secondaryHex ?? frame.accentHex}24 100%), linear-gradient(180deg, #242b3d 0%, #141926 100%)`,
         }}
       >
         {/* Subtle geometric Poké Ball background watermark */}

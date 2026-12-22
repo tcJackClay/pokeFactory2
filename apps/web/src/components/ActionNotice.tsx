@@ -49,7 +49,7 @@ export function ActionNotice({ probe, onOpenBackup }: { probe: () => void; onOpe
     <div className={retry || state === 'checking'
       ? 'relative z-[160] mx-2 my-1 shrink-0'
       : 'pointer-events-none absolute inset-x-2 top-[calc(var(--sat)+3.25rem)] z-[160]'}>
-      <div className="wf-panel mx-auto flex w-fit max-w-full items-center gap-2 px-3 py-2 text-sm text-[var(--wf-ink)] shadow-lg">
+      <div className="wf-panel mx-auto flex w-fit max-w-[calc(100vw-1rem)] items-center gap-2 px-3 py-2 text-sm text-[var(--wf-ink)] shadow-lg">
         <div role={retry ? 'alert' : 'status'} aria-live={retry ? 'assertive' : 'polite'}>
           <strong className="block">{message}</strong>
           {review && <p className="text-xs">{actionUi.caution}</p>}

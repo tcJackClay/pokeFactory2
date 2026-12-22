@@ -12,10 +12,12 @@ import {
   type DexFormEntry,
   type DexSpeciesSummary,
 } from '@rogue/battle-adapter/dex';
-import type {
-  DexEvolutionEdge,
-  DexSpeciesMoveEntry,
-  DexSpeciesMoveSource,
+import {
+  getDexSpeciesEvolutionTree,
+  getDexSpeciesMoves,
+  type DexEvolutionEdge,
+  type DexSpeciesMoveEntry,
+  type DexSpeciesMoveSource,
 } from '@rogue/battle-adapter/battle';
 import { getEvoItemMeta, getHeldItemZh } from '@rogue/core';
 import type { UniqueLabSignalDefinition } from '@rogue/shared';
@@ -54,14 +56,6 @@ const STAT_META: Array<{ key: keyof DexSpeciesSummary['baseStats']; label: strin
 
 const movesCache = new Map<string, DexSpeciesMoveEntry[]>();
 const evoTreeCache = new Map<string, DexEvolutionEdge[]>();
-
-let battleAdapterPromise: Promise<typeof import('@rogue/battle-adapter/battle')> | null = null;
-function loadBattleAdapter() {
-  if (!battleAdapterPromise) {
-    battleAdapterPromise = import('@rogue/battle-adapter/battle');
-  }
-  return battleAdapterPromise;
-}
 
 export function applyPatchModeToDexSpecies<T extends DexSpeciesSummary>(
   sp: T,
@@ -228,28 +222,18 @@ export function PokedexDetailModal({
       setLoadingMoves(false);
       return;
     }
-    let alive = true;
-    setMoves(null);
-    setLoadingMoves(true);
-    loadBattleAdapter()
-      .then((mod) => {
-        if (!alive) return;
-        const list = mod.getDexSpeciesMoves(displayedSpecies.id, viewPatchMode);
-        movesCache.set(cacheKey, list);
-        setMoves(list);
-      })
-      .catch(() => {
-        if (alive) setMoves([]);
-      })
-      .finally(() => {
-        if (alive) setLoadingMoves(false);
-      });
-    return () => {
-      alive = false;
-    };
+    try {
+      const list = getDexSpeciesMoves(displayedSpecies.id, viewPatchMode);
+      movesCache.set(cacheKey, list);
+      setMoves(list);
+    } catch {
+      setMoves([]);
+    } finally {
+      setLoadingMoves(false);
+    }
   }, [detailTab, displayedSpecies.id, viewPatchMode]);
 
-  // Lazy-load Evolution tree when visiting Evos tab (keyed by species + patchMode)
+  // Load Evolution tree when visiting Evos tab (keyed by species + patchMode)
   useEffect(() => {
     if (detailTab !== 'evos') return;
     const cacheKey = `${displayedSpecies.id}:${viewPatchMode ? 1 : 0}`;
@@ -259,25 +243,15 @@ export function PokedexDetailModal({
       setLoadingEvos(false);
       return;
     }
-    let alive = true;
-    setEvoEdges(null);
-    setLoadingEvos(true);
-    loadBattleAdapter()
-      .then((mod) => {
-        if (!alive) return;
-        const list = mod.getDexSpeciesEvolutionTree(displayedSpecies.id, viewPatchMode);
-        evoTreeCache.set(cacheKey, list);
-        setEvoEdges(list);
-      })
-      .catch(() => {
-        if (alive) setEvoEdges([]);
-      })
-      .finally(() => {
-        if (alive) setLoadingEvos(false);
-      });
-    return () => {
-      alive = false;
-    };
+    try {
+      const list = getDexSpeciesEvolutionTree(displayedSpecies.id, viewPatchMode);
+      evoTreeCache.set(cacheKey, list);
+      setEvoEdges(list);
+    } catch {
+      setEvoEdges([]);
+    } finally {
+      setLoadingEvos(false);
+    }
   }, [detailTab, displayedSpecies.id, viewPatchMode]);
 
   const abilityEntries = useMemo(() => {

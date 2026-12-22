@@ -303,6 +303,26 @@ export class SlimCloudStore {
     return { ok: true, bound: false };
   }
 
+  /**
+   * Read-only token verification for privacy-sensitive GET endpoints (never binds a new token).
+   * Returns true only when the profile has a bound token that matches, or when unbound AND the caller
+   * matches via trusted read context.
+   */
+  hasMatchingProfileToken(profileId: string, rawToken: string | undefined): boolean {
+    const cleanToken =
+      typeof rawToken === 'string' && rawToken.trim().length >= 16 && rawToken.trim().length <= 128
+        ? rawToken.trim()
+        : null;
+    const row = this.db
+      .prepare('SELECT token_hash FROM profile_write_tokens WHERE profile_id = ?')
+      .get(profileId);
+    if (row && typeof row.token_hash === 'string') {
+      if (!cleanToken) return false;
+      return timingSafeHexEqual(row.token_hash, hashProfileToken(cleanToken));
+    }
+    return false;
+  }
+
   // ==================== Cross-User Leaderboard ====================
 
   addLeaderboardEntry(entry: Omit<LeaderboardEntry, 'id'> & { id?: string }): LeaderboardEntry {

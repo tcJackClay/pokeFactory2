@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { demoSamples, HOUR } from './metrics-demo.mjs';
 import { demonstrate, replay } from './metrics.mjs';
+
+const execFileAsync = promisify(execFile);
 
 // In-memory fixtures use the same keys as runScenario. No browser or data store.
 function fixture({ scene = 'natural-390', suffix = '000001', status = 'ACTIVE' } = {}) {
@@ -172,7 +175,7 @@ test('only fixed diagnostic fields are published, including API and browser erro
   assert.throws(() => replay([r]), /^Error: INVALID_RECORD$/);
 });
 
-test('reject unsafe selectors, invalid builds, smoke and incomplete logs without echoing data', () => {
+test('reject unsafe selectors, invalid builds, smoke and incomplete logs without echoing data', async () => {
   const r = fixture();
   assert.throws(() => replay([]), /NO_INPUT/);
   for (const overrides of [{ status: 'running' }, { smoke: true }, { task: 'B01' },
@@ -180,13 +183,27 @@ test('reject unsafe selectors, invalid builds, smoke and incomplete logs without
     { api: [{ at: -1 }] }, { run: '../outside' }, { controlled: true }]) {
     assert.throws(() => replay([{ ...r, ...overrides }]));
   }
-  for (const args of [['--build=../../UNSAFE_TEST_VALUE'], ['--demo', '--run=UNSAFE_TEST_VALUE'],
-    ['--build=' + r.build.id, '--run=..'], ['--build=12345678-000000000000']]) {
-    const result = spawnSync(process.execPath, [fileURLToPath(new URL('./metrics.mjs', import.meta.url)), ...args],
-      { encoding: 'utf8', windowsHide: true });
+  const scriptPath = fileURLToPath(new URL('./metrics.mjs', import.meta.url));
+  const cleanEnv = { ...process.env, NODE_OPTIONS: '', NODE_NO_WARNINGS: '1' };
+  const results = await Promise.all(
+    [['--build=../../UNSAFE_TEST_VALUE'], ['--demo', '--run=UNSAFE_TEST_VALUE'],
+      ['--build=' + r.build.id, '--run=..'], ['--build=12345678-000000000000']].map((args) =>
+      execFileAsync(process.execPath, [scriptPath, ...args], {
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 15_000,
+        env: cleanEnv,
+      }).then(
+        (ok) => ({ status: 0, stdout: ok.stdout, stderr: ok.stderr }),
+        (err) => ({ status: err.code ?? 1, stdout: err.stdout ?? '', stderr: err.stderr ?? '' })
+      )
+    )
+  );
+  for (const result of results) {
     assert.equal(result.status, 1);
     assert.equal(result.stdout, '');
-    assert.match(result.stderr.trim(), /^(BAD_SELECTION|UNREADABLE_INPUT)$/);
+    const lastLine = result.stderr.trim().split(/\r?\n/).filter(Boolean).at(-1) ?? '';
+    assert.match(lastLine, /^(BAD_SELECTION|UNREADABLE_INPUT)$/);
   }
 });
 

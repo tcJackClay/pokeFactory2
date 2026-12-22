@@ -295,7 +295,7 @@ export function TrainerBossIntroCinematic({
       type="button"
       onClick={finish}
       aria-label="跳过首领出场演出"
-      className={`theme-keep-dark absolute inset-0 z-50 flex w-full cursor-pointer items-center justify-center overflow-hidden bg-[#080f18] p-0 transition-opacity duration-300 focus:outline-none ${
+      className={`theme-keep-dark absolute inset-0 z-50 flex w-full cursor-pointer items-center justify-center overflow-hidden bg-[#080f18] p-0 transition-opacity duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
         fadingOut ? 'opacity-0' : 'opacity-100'
       }`}
     >
@@ -386,7 +386,7 @@ export function TrainerBossIntroCinematic({
         <div
           ref={flashRef}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-30 bg-white opacity-0"
+          className="wf-keep-white pointer-events-none absolute inset-0 z-30 bg-white opacity-0"
         />
 
         {/* Dynamic Cinema Shutter Bars */}
