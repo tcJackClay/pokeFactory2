@@ -1117,6 +1117,26 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
   },
   {
     def: defBase({
+      id: 'taste_the_rainbow',
+      nameZh: '品味彩虹',
+      descriptionZh: '开启「彩虹模式」（馆主、四天王与冠军全混池乱序且整局 13 场首领属性不重样）通关完整冒险进入名人堂。',
+      category: 'CHALLENGE',
+      displayGroup: '战术极限',
+      rarity: 'epic',
+      money: 10000,
+      supplies: 18,
+      rewardTitleId: 'title_rainbow_walker',
+      rewardFrameId: 'rainbow_shuffle',
+      rewardBadgeId: 'badge_rainbow',
+    }),
+    money: 10000,
+    supplies: 18,
+    events: ['ENTER_HALL_OF_FAME'],
+    check: (ev, run) => ev === 'ENTER_HALL_OF_FAME' && Boolean(run.configLab?.rainbowMode),
+    progress: (profile) => makeProgress(profile?.completedQuests.includes('taste_the_rainbow') ? 1 : 0, 1),
+  },
+  {
+    def: defBase({
       id: 'no_legend_clear',
       nameZh: '凡躯弑神',
       descriptionZh: '全程不携带任何传说或幻之宝可梦参战并通关冒险。',

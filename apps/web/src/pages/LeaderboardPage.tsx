@@ -35,6 +35,17 @@ const DIFFICULTY_TABS: Array<{ id: VictoryLapDifficulty; label: string }> = [
   { id: 'BRUTAL', label: '残酷' },
 ];
 
+const FORMAT_TABS: Array<{ id: BattleFormat; label: string }> = [
+  { id: 'SINGLES', label: '单打' },
+  { id: 'DOUBLES', label: '双打' },
+];
+
+const OPTIONAL_FORMAT_TABS: Array<{ id: 'ALL' | BattleFormat; label: string }> = [
+  { id: 'ALL', label: '全部' },
+  { id: 'SINGLES', label: '单打' },
+  { id: 'DOUBLES', label: '双打' },
+];
+
 const DIFF_LABEL_ZH: Record<VictoryLapDifficulty, string> = {
   EASY: '简单',
   AVERAGE: '普通',
@@ -100,6 +111,8 @@ function RankBadge({ rank }: { rank: number }) {
 export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
   const copy = useProfileCopy();
   const [boardDiff, setBoardDiff] = useState<VictoryLapDifficulty>('AVERAGE');
+  const [boardFormat, setBoardFormat] = useState<BattleFormat>('SINGLES');
+  const [optionalFormat, setOptionalFormat] = useState<'ALL' | BattleFormat>('ALL');
   const [boardTab, setBoardTab] = useState<BoardViewTab>('VICTORY_LAP');
   const [lbCampaign, setLbCampaign] = useState<'ALL' | CampaignId>('ALL');
   const [myRecords, setMyRecords] = useState<LeaderboardEntry[]>([]);
@@ -110,7 +123,9 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
   const [boardError, setBoardError] = useState<string | null>(null);
   const [loadedBoardKey, setLoadedBoardKey] = useState('');
 
-  const activeBoardKey = `${boardTab}:${boardDiff}:${lbCampaign}:${profile?.id ?? ''}`;
+  const effectiveFormat: 'ALL' | BattleFormat =
+    boardTab === 'HALL_OF_FAME' || boardTab === 'MINE' ? optionalFormat : boardFormat;
+  const activeBoardKey = `${boardTab}:${boardDiff}:${effectiveFormat}:${lbCampaign}:${profile?.id ?? ''}`;
   const boardReqSeqRef = useRef(0);
   const boardAbortRef = useRef<AbortController | null>(null);
 
@@ -118,7 +133,7 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
 
   useLayoutEffect(() => {
     copy.clear();
-  }, [copy.clear, profile?.id, boardDiff, boardTab, lbCampaign]);
+  }, [copy.clear, profile?.id, boardDiff, effectiveFormat, boardTab, lbCampaign]);
 
   const fetchBoards = useCallback(async () => {
     const seq = ++boardReqSeqRef.current;
@@ -136,15 +151,19 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
       setLoadedBoardKey('');
     };
     try {
+      const fmtQs = effectiveFormat === 'ALL' ? '' : `&battleFormat=${effectiveFormat}`;
       const qsAdv =
         lbCampaign === 'ALL'
-          ? `?difficulty=${boardDiff}`
-          : `?difficulty=${boardDiff}&campaignId=${lbCampaign}`;
+          ? `?difficulty=${boardDiff}${fmtQs}`
+          : `?difficulty=${boardDiff}${fmtQs}&campaignId=${lbCampaign}`;
 
       if (boardTab === 'VICTORY_LAP') {
-        const res = await apiFetch(`/api/victory-lap/leaderboard?difficulty=${boardDiff}`, {
-          signal: controller.signal,
-        });
+        const res = await apiFetch(
+          `/api/victory-lap/leaderboard?difficulty=${boardDiff}&battleFormat=${boardFormat}`,
+          {
+            signal: controller.signal,
+          }
+        );
         if (seq !== boardReqSeqRef.current) return;
         if (res.ok) {
           const d = (await res.json()) as { items?: VictoryLapRankEntry[] };
@@ -156,9 +175,12 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
           setBoardError('连战榜加载失败，请稍后重试');
         }
       } else if (boardTab === 'HALL_OF_FAME') {
-        const res = await apiFetch(`/api/hall-of-fame?difficulty=${boardDiff}`, {
-          signal: controller.signal,
-        });
+        const res = await apiFetch(
+          `/api/hall-of-fame?difficulty=${boardDiff}${fmtQs}`,
+          {
+            signal: controller.signal,
+          }
+        );
         if (seq !== boardReqSeqRef.current) return;
         if (res.ok) {
           const d = (await res.json()) as { items?: HallOfFameChampionSummary[] };
@@ -213,7 +235,7 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
         setRefreshingBoards(false);
       }
     }
-  }, [activeBoardKey, boardDiff, boardTab, lbCampaign, profile?.id]);
+  }, [activeBoardKey, boardDiff, boardFormat, effectiveFormat, boardTab, lbCampaign, profile?.id]);
 
   useEffect(() => {
     void fetchBoards();
@@ -351,28 +373,58 @@ export function LeaderboardPage({ profile, onBack }: LeaderboardPageProps) {
           ]}
         />
 
-        {/* Difficulty + Mode Filter Strip */}
+        {/* Difficulty + Format + Mode Filter Strip */}
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wf-border-card)] pb-2">
-          <div className="flex items-center gap-1" role="tablist" aria-label="榜单难度筛选">
-            {DIFFICULTY_TABS.map((t) => {
-              const active = boardDiff === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setBoardDiff(t.id)}
-                  className={`min-h-8 rounded-md px-2.5 py-1 text-[10.5px] font-black transition ${
-                    active
-                      ? 'bg-[var(--wf-bg-panel)] text-[color:var(--skin-accent-ink)] ring-1 ring-[color:var(--skin-accent)]/50 shadow-2xs dark:text-[color:var(--skin-accent-light)]'
-                      : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1" role="tablist" aria-label="榜单难度筛选">
+              {DIFFICULTY_TABS.map((t) => {
+                const active = boardDiff === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setBoardDiff(t.id)}
+                    className={`min-h-8 rounded-md px-2.5 py-1 text-[10.5px] font-black transition ${
+                      active
+                        ? 'bg-[var(--wf-bg-panel)] text-[color:var(--skin-accent-ink)] ring-1 ring-[color:var(--skin-accent)]/50 shadow-2xs dark:text-[color:var(--skin-accent-light)]'
+                        : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="h-4 w-px bg-[var(--wf-border-card)]" aria-hidden="true" />
+            <div className="flex items-center gap-1" role="tablist" aria-label="榜单赛制筛选">
+              {(boardTab === 'HALL_OF_FAME' || boardTab === 'MINE' ? OPTIONAL_FORMAT_TABS : FORMAT_TABS).map((f) => {
+                const active = effectiveFormat === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      if (boardTab === 'HALL_OF_FAME' || boardTab === 'MINE') {
+                        setOptionalFormat(f.id);
+                      } else if (f.id === 'SINGLES' || f.id === 'DOUBLES') {
+                        setBoardFormat(f.id);
+                      }
+                    }}
+                    className={`min-h-8 rounded-md px-2.5 py-1 text-[10.5px] font-black transition ${
+                      active
+                        ? 'bg-[var(--wf-bg-panel)] text-[color:var(--skin-accent-ink)] ring-1 ring-[color:var(--skin-accent)]/50 shadow-2xs dark:text-[color:var(--skin-accent-light)]'
+                        : 'text-[var(--wf-ink-muted)] hover:text-[var(--wf-ink)]'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
           {(boardTab === 'ADVENTURE' || boardTab === 'MINE') && (
             <select

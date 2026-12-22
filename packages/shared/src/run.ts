@@ -54,6 +54,8 @@ export interface RunStats {
   /** Server-tracked anti-cheese stats for Prestige Leaderboard Contracts (latched across the entire run) */
   maxPartySizeReached?: number;
   usedLegendInRun?: boolean;
+  /** Distinct Legendary/Mythical mon UIDs deployed in NPC battles or Victory (flat per-mon score deduction) */
+  usedLegendUids?: string[];
   maxMonBstUsed?: number;
   rainbowContractBroken?: boolean;
   rainbowBrokenTypes?: string[];
@@ -207,6 +209,8 @@ export interface RunState {
   id: string;
   profileId: string;
   seed: string;
+  /** True when the player explicitly entered a custom seed at embark (flat base-score adjustment) */
+  usedCustomSeed?: boolean;
   status: RunStatus;
   stage: number; // 0..13
   badges: number;

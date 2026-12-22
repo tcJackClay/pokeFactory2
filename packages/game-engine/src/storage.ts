@@ -19,6 +19,7 @@ import {
   validMon,
   type ActionOutcome,
   type AiBattleTelemetry,
+  type BattleFormat,
   type CampaignId,
   type HallOfFameChampion,
   type HallOfFameChampionSummary,
@@ -951,7 +952,11 @@ export class LocalProfileStore {
     return copy;
   }
 
-  getLeaderboard(campaignId?: CampaignId, difficulty?: VictoryLapDifficulty): LeaderboardEntry[] {
+  getLeaderboard(
+    campaignId?: CampaignId,
+    difficulty?: VictoryLapDifficulty,
+    battleFormat?: BattleFormat
+  ): LeaderboardEntry[] {
     return this._state.leaderboard
       .filter((entry) => {
         const diff = entry.difficulty ?? 'AVERAGE';
@@ -961,6 +966,7 @@ export class LocalProfileStore {
           return false;
         }
         if (campaignId && entry.campaignId !== campaignId) return false;
+        if (battleFormat && (entry.battleFormat ?? 'SINGLES') !== battleFormat) return false;
         return true;
       })
       .sort((a, b) => b.score - a.score || a.finishedAt.localeCompare(b.finishedAt))
@@ -972,13 +978,15 @@ export class LocalProfileStore {
     profileId: string,
     difficulty?: VictoryLapDifficulty,
     campaignId?: CampaignId,
-    limit = 30
+    limit = 30,
+    battleFormat?: BattleFormat
   ): LeaderboardEntry[] {
     return this._state.leaderboard
       .filter((entry) => {
         if (entry.profileId !== profileId) return false;
         if (difficulty && (entry.difficulty ?? 'AVERAGE') !== difficulty) return false;
         if (campaignId && entry.campaignId !== campaignId) return false;
+        if (battleFormat && (entry.battleFormat ?? 'SINGLES') !== battleFormat) return false;
         return true;
       })
       .sort((a, b) => b.score - a.score || b.finishedAt.localeCompare(a.finishedAt))
@@ -1068,8 +1076,12 @@ export class LocalProfileStore {
         champ.bestStreak = entry.bestStreak;
       }
 
+      const entryFormat: BattleFormat = entry.battleFormat === 'DOUBLES' ? 'DOUBLES' : 'SINGLES';
       const existingIdx = this._state.victoryLapRankings.findIndex(
-        (r) => r.profileId === entry.profileId && r.difficulty === entry.difficulty
+        (r) =>
+          r.profileId === entry.profileId &&
+          r.difficulty === entry.difficulty &&
+          (r.battleFormat ?? 'SINGLES') === entryFormat
       );
       const existing = existingIdx >= 0 ? this._state.victoryLapRankings[existingIdx] : undefined;
       const previousBest = existing?.bestStreak ?? 0;
@@ -1107,15 +1119,27 @@ export class LocalProfileStore {
     });
   }
 
-  getActiveHallOfFameChampions(difficulty?: VictoryLapDifficulty): HallOfFameChampion[] {
+  getActiveHallOfFameChampions(
+    difficulty?: VictoryLapDifficulty,
+    battleFormat?: BattleFormat
+  ): HallOfFameChampion[] {
     return this._state.hofChampions
-      .filter((c) => c.isActivePool && (!difficulty || c.difficulty === difficulty))
+      .filter(
+        (c) =>
+          c.isActivePool &&
+          (!difficulty || c.difficulty === difficulty) &&
+          (!battleFormat || (c.battleFormat ?? 'SINGLES') === battleFormat)
+      )
       .sort((a, b) => b.clearedAt.localeCompare(a.clearedAt))
       .map((c) => structuredClone(c));
   }
 
-  getActiveHallOfFameSummaries(difficulty?: VictoryLapDifficulty, limit = 60): HallOfFameChampionSummary[] {
-    return this.getActiveHallOfFameChampions(difficulty)
+  getActiveHallOfFameSummaries(
+    difficulty?: VictoryLapDifficulty,
+    limit = 60,
+    battleFormat?: BattleFormat
+  ): HallOfFameChampionSummary[] {
+    return this.getActiveHallOfFameChampions(difficulty, battleFormat)
       .slice(0, limit)
       .map((c) => ({
         id: c.id,
@@ -1154,9 +1178,17 @@ export class LocalProfileStore {
     return found ? structuredClone(found) : null;
   }
 
-  getVictoryLapLeaderboard(difficulty: VictoryLapDifficulty, limit = 50): VictoryLapRankEntry[] {
+  getVictoryLapLeaderboard(
+    difficulty: VictoryLapDifficulty,
+    limit = 50,
+    battleFormat?: BattleFormat
+  ): VictoryLapRankEntry[] {
     return this._state.victoryLapRankings
-      .filter((r) => r.difficulty === difficulty)
+      .filter(
+        (r) =>
+          r.difficulty === difficulty &&
+          (!battleFormat || (r.battleFormat ?? 'SINGLES') === battleFormat)
+      )
       .sort((a, b) => b.bestStreak - a.bestStreak || b.score - a.score || a.achievedAt.localeCompare(b.achievedAt))
       .slice(0, limit)
       .map((r) => structuredClone(r));

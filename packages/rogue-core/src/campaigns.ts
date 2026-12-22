@@ -489,7 +489,7 @@ export function calculateRunScoreBreakdown(run: RunState): RunScoreBreakdown {
   const countedCatch = Math.min(monsCaught, 12);
   const countedShiny = Math.min(shinyCaught, 3);
   const countedLegend = Math.min(legendsCaught, 3);
-  const catchPts = countedCatch * 100 + countedShiny * 500 + countedLegend * 600;
+  const catchPts = countedCatch * 100 + countedShiny * 300 + countedLegend * 300;
   if (catchPts > 0) {
     const parts = [`捕获 ${countedCatch}`];
     if (countedShiny > 0) parts.push(`闪光 ${countedShiny}`);
@@ -519,13 +519,38 @@ export function calculateRunScoreBreakdown(run: RunState): RunScoreBreakdown {
     }
   }
 
-  // Explicit Pokémon Death Penalty (-500 per faint, capped at -6,000)
+  // Explicit Pokémon Death Penalty (-800 per faint, capped at -8,000)
   if (faintedCount > 0) {
-    const deathPenalty = -Math.min(6000, faintedCount * 500);
+    const deathPenalty = -Math.min(8000, faintedCount * 800);
     baseItems.push({
       labelZh: '宝可梦阵亡扣分',
       points: deathPenalty,
-      detailZh: `${faintedCount} 次 × -500`,
+      detailZh: `${faintedCount} 次 × -800`,
+    });
+  }
+
+  // Flat per-Legendary combat deduction (-1,000 per distinct Legendary/Mythical deployed in NPC battles, capped at 6)
+  const legendUsedCount = Math.min(
+    6,
+    Array.isArray(run.stats?.usedLegendUids)
+      ? new Set(run.stats.usedLegendUids.filter(Boolean)).size
+      : run.stats?.usedLegendInRun
+        ? 1
+        : 0
+  );
+  if (legendUsedCount > 0) {
+    baseItems.push({
+      labelZh: '传说参战扣分',
+      points: -(legendUsedCount * 1000),
+      detailZh: `${legendUsedCount} 只 × -1,000`,
+    });
+  }
+
+  // Flat base deduction for custom fixed-seed runs (stays ranked so players can retry & master seeds)
+  if (run.usedCustomSeed) {
+    baseItems.push({
+      labelZh: '自定义固定种子',
+      points: -3000,
     });
   }
 
@@ -558,9 +583,6 @@ export function calculateRunScoreBreakdown(run: RunState): RunScoreBreakdown {
     additiveModifiers.push({ labelZh: `我方独享机制(${enabledGimmicksCount})`, deltaPct: playerOnlyPenalty });
   }
 
-  if (run.battleFormat === 'DOUBLES') {
-    additiveModifiers.push({ labelZh: '双打 2v2', deltaPct: 0.15 });
-  }
   if (run.configLab?.bagWipe) {
     additiveModifiers.push({ labelZh: '裸包开局', deltaPct: 0.15 });
   }

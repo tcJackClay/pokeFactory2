@@ -127,8 +127,8 @@ export const UI_THEMES_CATALOG: readonly UiThemeDefinition[] = [
     iconId: 'terapagos',
     unlockType: 'achievement',
     sourceAchievementId: 'gen_explorer_3',
-    sourceAchievementIds: ['gen_explorer_3', 'gen_master_all'],
-    unlockConditionZh: '制霸 3 个正统世代',
+    sourceAchievementIds: ['gen_explorer_3', 'gen_master_all', 'taste_the_rainbow'],
+    unlockConditionZh: '彩虹模式通关 或 制霸 3 个正统世代',
     preview: {
       primary: '#0ea5e9',
       secondary: '#ec4899',

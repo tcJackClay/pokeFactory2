@@ -7,6 +7,7 @@ import {
   validParty,
   type AiBattleTelemetry,
   type ApiHealthResponse,
+  type BattleFormat,
   type BattleGimmickId,
   type CampaignId,
   type HallOfFameChampion,
@@ -183,15 +184,19 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
   });
 
   // 3. Global Leaderboard
-  app.get<{ Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficulty; viewerId?: string } }>(
+  app.get<{ Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficulty; battleFormat?: BattleFormat; viewerId?: string } }>(
     '/api/leaderboard',
     async (req) => {
       const diff =
         req.query.difficulty && RANKED_DIFFS.has(req.query.difficulty)
           ? req.query.difficulty
           : undefined;
+      const fmt: BattleFormat | undefined =
+        req.query.battleFormat === 'SINGLES' || req.query.battleFormat === 'DOUBLES'
+          ? req.query.battleFormat
+          : undefined;
       const viewerId = readViewerProfileId(req);
-      const items = store.getLeaderboard(req.query.campaignId, diff).map((entry) => {
+      const items = store.getLeaderboard(req.query.campaignId, diff, fmt).map((entry) => {
         const isSelf = Boolean(viewerId && entry.profileId === viewerId);
         return {
           ...entry,
@@ -205,7 +210,7 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
 
   app.get<{
     Params: { id: string };
-    Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficulty; limit?: string };
+    Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficulty; battleFormat?: BattleFormat; limit?: string };
   }>('/api/profile/:id/leaderboard', async (req, reply) => {
     const profileId = cleanShortText(req.params.id, 32);
     if (!PROFILE_ID_RE.test(profileId)) {
@@ -215,9 +220,13 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
       req.query.difficulty && VALID_VL_DIFFS.has(req.query.difficulty)
         ? req.query.difficulty
         : undefined;
+    const fmt: BattleFormat | undefined =
+      req.query.battleFormat === 'SINGLES' || req.query.battleFormat === 'DOUBLES'
+        ? req.query.battleFormat
+        : undefined;
     const limit = clampInt(Number(req.query.limit || 30), 1, 50, 30);
     const isOwner = store.hasMatchingProfileToken(profileId, readHeaderToken(req.headers));
-    const items = store.getProfileLeaderboard(profileId, diff, req.query.campaignId, limit).map((entry) => ({
+    const items = store.getProfileLeaderboard(profileId, diff, req.query.campaignId, limit, fmt).map((entry) => ({
       ...entry,
       profileId: maskPublicProfileId(entry.profileId, isOwner ? profileId : undefined),
       seed: isOwner ? entry.seed : '',
@@ -297,16 +306,20 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
   );
 
   // 5. Hall of Fame & Victory Lap Pool / Leaderboard
-  app.get<{ Querystring: { difficulty?: VictoryLapDifficulty; limit?: string; viewerId?: string } }>(
+  app.get<{ Querystring: { difficulty?: VictoryLapDifficulty; battleFormat?: BattleFormat; limit?: string; viewerId?: string } }>(
     '/api/hall-of-fame',
     async (req) => {
       const diff =
         req.query.difficulty && VALID_VL_DIFFS.has(req.query.difficulty)
           ? req.query.difficulty
           : undefined;
+      const fmt: BattleFormat | undefined =
+        req.query.battleFormat === 'SINGLES' || req.query.battleFormat === 'DOUBLES'
+          ? req.query.battleFormat
+          : undefined;
       const limit = clampInt(Number(req.query.limit || 60), 1, 60, 60);
       const viewerId = readViewerProfileId(req);
-      const items = store.getActiveHallOfFameSummaries(diff, limit).map((champ) => {
+      const items = store.getActiveHallOfFameSummaries(diff, limit, fmt).map((champ) => {
         const isSelf = Boolean(viewerId && champ.profileId === viewerId);
         return {
           ...champ,
@@ -423,16 +436,20 @@ export async function createSlimCloudServer(store: SlimCloudStore, quiet = false
     }
   );
 
-  app.get<{ Querystring: { difficulty?: VictoryLapDifficulty; limit?: string; viewerId?: string } }>(
+  app.get<{ Querystring: { difficulty?: VictoryLapDifficulty; battleFormat?: BattleFormat; limit?: string; viewerId?: string } }>(
     '/api/victory-lap/leaderboard',
     async (req) => {
       const difficulty: VictoryLapDifficulty =
         req.query.difficulty && VALID_VL_DIFFS.has(req.query.difficulty)
           ? req.query.difficulty
           : 'AVERAGE';
+      const fmt: BattleFormat | undefined =
+        req.query.battleFormat === 'SINGLES' || req.query.battleFormat === 'DOUBLES'
+          ? req.query.battleFormat
+          : undefined;
       const limit = clampInt(Number(req.query.limit || 50), 1, 50, 50);
       const viewerId = readViewerProfileId(req);
-      const items = store.getVictoryLapLeaderboard(difficulty, limit).map((entry) => {
+      const items = store.getVictoryLapLeaderboard(difficulty, limit, fmt).map((entry) => {
         const isSelf = Boolean(viewerId && entry.profileId === viewerId);
         return {
           ...entry,

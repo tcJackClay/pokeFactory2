@@ -282,8 +282,37 @@ describe('Ultra-Slim Cloud Server & Local-First Migration', () => {
         },
       });
       assert.equal(vlSubmit.statusCode, 200);
-      const vlBoard = await app.inject({ method: 'GET', url: '/api/victory-lap/leaderboard?difficulty=BRUTAL' });
+      const vlBoard = await app.inject({ method: 'GET', url: '/api/victory-lap/leaderboard?difficulty=BRUTAL&battleFormat=SINGLES' });
+      assert.equal(vlBoard.json().items.length, 1);
       assert.equal(vlBoard.json().items[0].bestStreak, 7);
+
+      // Submitting DOUBLES Victory Lap streak for the SAME profile & difficulty must NEVER overwrite SINGLES
+      const vlDoublesSubmit = await app.inject({
+        method: 'POST',
+        url: '/api/victory-lap/leaderboard/submit',
+        payload: {
+          entry: {
+            profileId: legacyProfile.id,
+            championId: champId,
+            nickname: '纯前端冠军',
+            difficulty: 'BRUTAL',
+            battleFormat: 'DOUBLES',
+            campaignId: 'standard',
+            bestStreak: 11,
+            score: 52000,
+            partySpeciesIds: ['swampert', 'garchomp'],
+            partyShinyFlags: [true, false],
+            achievedAt: new Date().toISOString(),
+          },
+        },
+      });
+      assert.equal(vlDoublesSubmit.statusCode, 200);
+      const vlSinglesAfter = await app.inject({ method: 'GET', url: '/api/victory-lap/leaderboard?difficulty=BRUTAL&battleFormat=SINGLES' });
+      const vlDoublesAfter = await app.inject({ method: 'GET', url: '/api/victory-lap/leaderboard?difficulty=BRUTAL&battleFormat=DOUBLES' });
+      assert.equal(vlSinglesAfter.json().items.length, 1);
+      assert.equal(vlSinglesAfter.json().items[0].bestStreak, 7);
+      assert.equal(vlDoublesAfter.json().items.length, 1);
+      assert.equal(vlDoublesAfter.json().items[0].bestStreak, 11);
 
       // 5. Stateless 10-min cross-device transfer relay (create -> preview -> redeem -> consumed)
       const trCreate = await app.inject({

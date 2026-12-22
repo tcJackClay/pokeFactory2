@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import type {
+  BattleFormat,
   CampaignId,
   HallOfFameChampion,
   HallOfFameChampionSummary,
@@ -145,13 +146,18 @@ export class SlimCloudStore {
       }
 
       const vlHardRows = this.db
-        .prepare(`SELECT id, profile_id, best_streak, score, achieved_at, payload FROM victory_lap_rankings WHERE difficulty = 'HARD'`)
+        .prepare(
+          `SELECT id, profile_id, battle_format, best_streak, score, achieved_at, payload FROM victory_lap_rankings WHERE difficulty = 'HARD'`
+        )
         .all();
       for (const hr of vlHardRows) {
         if (typeof hr.id !== 'string' || typeof hr.profile_id !== 'string' || typeof hr.payload !== 'string') continue;
+        const fmt: BattleFormat = hr.battle_format === 'DOUBLES' ? 'DOUBLES' : 'SINGLES';
         const avgRow = this.db
-          .prepare(`SELECT id, best_streak, score FROM victory_lap_rankings WHERE profile_id = ? AND difficulty = 'AVERAGE'`)
-          .get(hr.profile_id);
+          .prepare(
+            `SELECT id, best_streak, score FROM victory_lap_rankings WHERE profile_id = ? AND difficulty = 'AVERAGE' AND battle_format = ?`
+          )
+          .get(hr.profile_id, fmt);
         const hStreak = Number(hr.best_streak ?? 0);
         const hScore = Number(hr.score ?? 0);
         let parsed: Record<string, unknown>;
@@ -216,14 +222,13 @@ export class SlimCloudStore {
         id TEXT PRIMARY KEY,
         profile_id TEXT NOT NULL,
         difficulty TEXT NOT NULL,
+        battle_format TEXT NOT NULL DEFAULT 'SINGLES',
         best_streak INTEGER NOT NULL,
         score INTEGER NOT NULL,
         achieved_at TEXT NOT NULL,
         payload TEXT NOT NULL,
-        UNIQUE(profile_id, difficulty)
+        UNIQUE(profile_id, difficulty, battle_format)
       );
-      CREATE INDEX IF NOT EXISTS idx_vl_rank
-        ON victory_lap_rankings (difficulty, best_streak DESC, score DESC, achieved_at ASC);
 
       CREATE TABLE IF NOT EXISTS transfer_codes (
         code_hash TEXT PRIMARY KEY,
@@ -239,6 +244,49 @@ export class SlimCloudStore {
         token_hash TEXT NOT NULL,
         updated_at INTEGER NOT NULL
       );
+    `);
+
+    // Safe lossless migration: upgrade legacy victory_lap_rankings UNIQUE(profile_id, difficulty)
+    // to UNIQUE(profile_id, difficulty, battle_format) so Singles & Doubles records never overwrite each other
+    const vlCols = this.db.prepare('PRAGMA table_info(victory_lap_rankings)').all();
+    const hasVlFormatCol = vlCols.some((c) => c.name === 'battle_format');
+    if (!hasVlFormatCol) {
+      this.runInTransaction(() => {
+        const legacyRows = this.db
+          .prepare('SELECT id, profile_id, difficulty, best_streak, score, achieved_at, payload FROM victory_lap_rankings')
+          .all();
+        this.db.exec(`
+          CREATE TABLE victory_lap_rankings_v2 (
+            id TEXT PRIMARY KEY,
+            profile_id TEXT NOT NULL,
+            difficulty TEXT NOT NULL,
+            battle_format TEXT NOT NULL DEFAULT 'SINGLES',
+            best_streak INTEGER NOT NULL,
+            score INTEGER NOT NULL,
+            achieved_at TEXT NOT NULL,
+            payload TEXT NOT NULL,
+            UNIQUE(profile_id, difficulty, battle_format)
+          );
+        `);
+        const ins = this.db.prepare(
+          `INSERT OR REPLACE INTO victory_lap_rankings_v2
+            (id, profile_id, difficulty, battle_format, best_streak, score, achieved_at, payload)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        );
+        for (const r of legacyRows) {
+          const parsed = typeof r.payload === 'string' ? safeParseJson<VictoryLapRankEntry>(r.payload) : null;
+          const fmt: BattleFormat = parsed?.battleFormat === 'DOUBLES' ? 'DOUBLES' : 'SINGLES';
+          ins.run(r.id, r.profile_id, r.difficulty, fmt, r.best_streak, r.score, r.achieved_at, r.payload);
+        }
+        this.db.exec(`
+          DROP TABLE victory_lap_rankings;
+          ALTER TABLE victory_lap_rankings_v2 RENAME TO victory_lap_rankings;
+        `);
+      });
+    }
+    this.db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_vl_rank
+        ON victory_lap_rankings (difficulty, battle_format, best_streak DESC, score DESC, achieved_at ASC);
     `);
 
     // Safe additive migration for existing production rogue.sqlite databases
@@ -355,7 +403,11 @@ export class SlimCloudStore {
     return full;
   }
 
-  getLeaderboard(campaignId?: CampaignId, difficulty?: VictoryLapDifficulty): LeaderboardEntry[] {
+  getLeaderboard(
+    campaignId?: CampaignId,
+    difficulty?: VictoryLapDifficulty,
+    battleFormat?: BattleFormat
+  ): LeaderboardEntry[] {
     const where: string[] = [];
     const params: unknown[] = [];
     if (difficulty) {
@@ -369,19 +421,25 @@ export class SlimCloudStore {
       params.push(campaignId);
     }
     const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    const sqlLimit = battleFormat ? '' : ' LIMIT 30';
     const rows = this.db
-      .prepare(`SELECT payload FROM leaderboard ${whereSql} ORDER BY score DESC, finished_at ASC LIMIT 30`)
+      .prepare(`SELECT payload FROM leaderboard ${whereSql} ORDER BY score DESC, finished_at ASC${sqlLimit}`)
       .all(...params);
     return rows
       .map((r) => safeParseJson<LeaderboardEntry>(r.payload))
-      .filter((x): x is LeaderboardEntry => Boolean(x));
+      .filter(
+        (x): x is LeaderboardEntry =>
+          x !== null && (!battleFormat || (x.battleFormat ?? 'SINGLES') === battleFormat)
+      )
+      .slice(0, 30);
   }
 
   getProfileLeaderboard(
     profileId: string,
     difficulty?: VictoryLapDifficulty,
     campaignId?: CampaignId,
-    limit = 30
+    limit = 30,
+    battleFormat?: BattleFormat
   ): LeaderboardEntry[] {
     const where: string[] = ['profile_id = ?'];
     const params: unknown[] = [profileId];
@@ -393,15 +451,21 @@ export class SlimCloudStore {
       where.push('campaign_id = ?');
       params.push(campaignId);
     }
-    params.push(Math.max(1, Math.min(50, limit)));
+    const clampedLimit = Math.max(1, Math.min(50, limit));
+    const sqlLimit = battleFormat ? '' : ' LIMIT ?';
+    if (!battleFormat) params.push(clampedLimit);
     const rows = this.db
       .prepare(
-        `SELECT payload FROM leaderboard WHERE ${where.join(' AND ')} ORDER BY score DESC, finished_at DESC LIMIT ?`
+        `SELECT payload FROM leaderboard WHERE ${where.join(' AND ')} ORDER BY score DESC, finished_at DESC${sqlLimit}`
       )
       .all(...params);
     return rows
       .map((r) => safeParseJson<LeaderboardEntry>(r.payload))
-      .filter((x): x is LeaderboardEntry => Boolean(x));
+      .filter(
+        (x): x is LeaderboardEntry =>
+          x !== null && (!battleFormat || (x.battleFormat ?? 'SINGLES') === battleFormat)
+      )
+      .slice(0, clampedLimit);
   }
 
   // ==================== Hall of Fame & Victory Lap Pool ====================
@@ -561,9 +625,12 @@ export class SlimCloudStore {
         }
       }
 
+      const entryFormat: BattleFormat = entry.battleFormat === 'DOUBLES' ? 'DOUBLES' : 'SINGLES';
       const existingRow = this.db
-        .prepare('SELECT id, best_streak, score, payload FROM victory_lap_rankings WHERE profile_id = ? AND difficulty = ?')
-        .get(entry.profileId, entry.difficulty);
+        .prepare(
+          'SELECT id, best_streak, score, payload FROM victory_lap_rankings WHERE profile_id = ? AND difficulty = ? AND battle_format = ?'
+        )
+        .get(entry.profileId, entry.difficulty, entryFormat);
 
       const previousBest = existingRow ? Number(existingRow.best_streak ?? 0) : 0;
       const prevScore = existingRow ? Number(existingRow.score ?? 0) : 0;
@@ -577,13 +644,13 @@ export class SlimCloudStore {
           existingRow && typeof existingRow.id === 'string'
             ? existingRow.id
             : `vlr_${crypto.randomBytes(6).toString('hex')}`;
-        const full: VictoryLapRankEntry = { ...entry, id };
+        const full: VictoryLapRankEntry = { ...entry, battleFormat: entryFormat, id };
         this.db
           .prepare(
             `INSERT INTO victory_lap_rankings
-              (id, profile_id, difficulty, best_streak, score, achieved_at, payload)
-             VALUES (?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT(profile_id, difficulty) DO UPDATE SET
+              (id, profile_id, difficulty, battle_format, best_streak, score, achieved_at, payload)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(profile_id, difficulty, battle_format) DO UPDATE SET
                best_streak = excluded.best_streak,
                score = excluded.score,
                achieved_at = excluded.achieved_at,
@@ -593,6 +660,7 @@ export class SlimCloudStore {
             full.id,
             full.profileId,
             full.difficulty,
+            entryFormat,
             full.bestStreak,
             full.score,
             full.achievedAt,
@@ -615,7 +683,10 @@ export class SlimCloudStore {
     });
   }
 
-  getActiveHallOfFameChampions(difficulty?: VictoryLapDifficulty): HallOfFameChampion[] {
+  getActiveHallOfFameChampions(
+    difficulty?: VictoryLapDifficulty,
+    battleFormat?: BattleFormat
+  ): HallOfFameChampion[] {
     const rows = difficulty
       ? this.db
           .prepare(
@@ -633,11 +704,18 @@ export class SlimCloudStore {
           .all();
     return rows
       .map((r) => safeParseJson<HallOfFameChampion>(r.payload))
-      .filter((x): x is HallOfFameChampion => Boolean(x));
+      .filter(
+        (x): x is HallOfFameChampion =>
+          x !== null && (!battleFormat || (x.battleFormat ?? 'SINGLES') === battleFormat)
+      );
   }
 
-  getActiveHallOfFameSummaries(difficulty?: VictoryLapDifficulty, limit = 60): HallOfFameChampionSummary[] {
-    return this.getActiveHallOfFameChampions(difficulty)
+  getActiveHallOfFameSummaries(
+    difficulty?: VictoryLapDifficulty,
+    limit = 60,
+    battleFormat?: BattleFormat
+  ): HallOfFameChampionSummary[] {
+    return this.getActiveHallOfFameChampions(difficulty, battleFormat)
       .slice(0, limit)
       .map((c) => ({
         id: c.id,
@@ -663,18 +741,32 @@ export class SlimCloudStore {
       }));
   }
 
-  getVictoryLapLeaderboard(difficulty: VictoryLapDifficulty, limit = 50): VictoryLapRankEntry[] {
-    const rows = this.db
-      .prepare(
-        `SELECT payload FROM victory_lap_rankings
-         WHERE difficulty = ?
-         ORDER BY best_streak DESC, score DESC, achieved_at ASC
-         LIMIT ?`
-      )
-      .all(difficulty, Math.max(1, Math.min(50, limit)));
+  getVictoryLapLeaderboard(
+    difficulty: VictoryLapDifficulty,
+    limit = 50,
+    battleFormat?: BattleFormat
+  ): VictoryLapRankEntry[] {
+    const clampedLimit = Math.max(1, Math.min(50, limit));
+    const rows = battleFormat
+      ? this.db
+          .prepare(
+            `SELECT payload FROM victory_lap_rankings
+             WHERE difficulty = ? AND battle_format = ?
+             ORDER BY best_streak DESC, score DESC, achieved_at ASC
+             LIMIT ?`
+          )
+          .all(difficulty, battleFormat, clampedLimit)
+      : this.db
+          .prepare(
+            `SELECT payload FROM victory_lap_rankings
+             WHERE difficulty = ?
+             ORDER BY best_streak DESC, score DESC, achieved_at ASC
+             LIMIT ?`
+          )
+          .all(difficulty, clampedLimit);
     return rows
       .map((r) => safeParseJson<VictoryLapRankEntry>(r.payload))
-      .filter((x): x is VictoryLapRankEntry => Boolean(x));
+      .filter((x): x is VictoryLapRankEntry => x !== null);
   }
 
   syncProfileNickname(profileId: string, nickname: string): void {

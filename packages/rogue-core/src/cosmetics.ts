@@ -156,6 +156,13 @@ export const TITLES_CATALOG: TitleDefinition[] = [
     descZh: '使用双打 2v2 赛制通关冒险。',
   },
   {
+    id: 'title_rainbow_walker',
+    nameZh: '彩虹行者',
+    rarity: 'epic',
+    sourceAchievementId: 'taste_the_rainbow',
+    descZh: '开启彩虹模式通关冒险进入名人堂。',
+  },
+  {
     id: 'title_solo_hero',
     nameZh: '孤胆冠军',
     rarity: 'epic',
@@ -574,6 +581,19 @@ export const CARD_FRAMES_CATALOG: CardFrameDefinition[] = [
     surfaceTintClass: '',
   },
   {
+    id: 'rainbow_shuffle',
+    nameZh: '虹光乱序',
+    descZh: '开启彩虹模式通关冒险',
+    rarity: 'epic',
+    unlockType: 'achievement',
+    sourceAchievementId: 'taste_the_rainbow',
+    borderClass: '!border-[#ec4899] ring-2 ring-[#f59e0b]/45',
+    accentHex: '#ec4899',
+    secondaryHex: '#f59e0b',
+    motif: 'rainbow',
+    surfaceTintClass: 'bg-gradient-to-br from-[#ec4899]/12 via-[#f59e0b]/10 to-[#06b6d4]/12',
+  },
+  {
     id: 'league_crown',
     nameZh: '联盟王冠',
     descZh: '首次通关进入名人堂',
@@ -875,6 +895,14 @@ export const HONOR_BADGES_CATALOG: HonorBadgeDefinition[] = [
     rarity: 'legendary',
     sourceAchievementId: 'gen_master_all',
     descZh: '制霸全部 9 个正统世代（Gen 1~9）。',
+  },
+  {
+    id: 'badge_rainbow',
+    nameZh: '虹彩乱序',
+    icon: '🌈',
+    rarity: 'epic',
+    sourceAchievementId: 'taste_the_rainbow',
+    descZh: '开启彩虹模式通关进入名人堂。',
   },
 ];
 

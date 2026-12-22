@@ -12,7 +12,7 @@ import {
   applyContestReservation, contestChanged, contestClaimError, contestConflict, legacyBasis,
   hasReservedBattle, reserveContestBattle,
 } from './contestCheckpoint.js';
-import { matchesPartyOrder, validContest, type ContestBattle } from '@rogue/shared';
+import { matchesPartyOrder, validContest, type BattleFormat, type ContestBattle } from '@rogue/shared';
 import {
   getAbilityZh,
   getMoveZh,
@@ -924,16 +924,20 @@ app.get('/api/campaigns', async () => {
   return { items: CAMPAIGNS_CATALOG };
 });
 
-app.get<{ Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficulty } }>(
+app.get<{ Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficulty; battleFormat?: BattleFormat } }>(
   '/api/leaderboard',
   async (req) => {
     const diff = req.query.difficulty
       ? normalizeRankedDifficulty(req.query.difficulty)
       : undefined;
+    const fmt: BattleFormat | undefined =
+      req.query.battleFormat === 'SINGLES' || req.query.battleFormat === 'DOUBLES'
+        ? req.query.battleFormat
+        : undefined;
     const headerToken =
       typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
     const viewerId = store.getProfileIdByToken(headerToken);
-    const items = store.getLeaderboard(req.query.campaignId, diff).map((item) => {
+    const items = store.getLeaderboard(req.query.campaignId, diff, fmt).map((item) => {
       const isSelf = Boolean(viewerId && item.profileId === viewerId);
       return {
         ...item,
@@ -947,25 +951,33 @@ app.get<{ Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficu
 
 app.get<{
   Params: { id: string };
-  Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficulty };
+  Querystring: { campaignId?: CampaignId; difficulty?: VictoryLapDifficulty; battleFormat?: BattleFormat };
 }>('/api/profile/:id/leaderboard', async (req, reply) => {
   const profile = store.get(req.params.id);
   if (!profile) return reply.code(404).send({ error: 'Profile not found' });
   const diff = req.query.difficulty
     ? normalizeRankedDifficulty(req.query.difficulty)
     : undefined;
-  const items = store.getProfileLeaderboard(profile.id, diff, req.query.campaignId, 30);
+  const fmt: BattleFormat | undefined =
+    req.query.battleFormat === 'SINGLES' || req.query.battleFormat === 'DOUBLES'
+      ? req.query.battleFormat
+      : undefined;
+  const items = store.getProfileLeaderboard(profile.id, diff, req.query.campaignId, 30, fmt);
   return { difficulty: diff ?? 'ALL', total: items.length, items };
 });
 
-app.get<{ Querystring: { difficulty?: VictoryLapDifficulty } }>(
+app.get<{ Querystring: { difficulty?: VictoryLapDifficulty; battleFormat?: BattleFormat } }>(
   '/api/victory-lap/leaderboard',
   async (req) => {
     const difficulty = normalizeRankedDifficulty(req.query.difficulty ?? 'AVERAGE');
+    const fmt: BattleFormat | undefined =
+      req.query.battleFormat === 'SINGLES' || req.query.battleFormat === 'DOUBLES'
+        ? req.query.battleFormat
+        : undefined;
     const headerToken =
       typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
     const viewerId = store.getProfileIdByToken(headerToken);
-    const items = store.getVictoryLapLeaderboard(difficulty, 50).map((item) => {
+    const items = store.getVictoryLapLeaderboard(difficulty, 50, fmt).map((item) => {
       const isSelf = Boolean(viewerId && item.profileId === viewerId);
       return {
         ...item,
@@ -977,14 +989,18 @@ app.get<{ Querystring: { difficulty?: VictoryLapDifficulty } }>(
   }
 );
 
-app.get<{ Querystring: { difficulty?: VictoryLapDifficulty } }>(
+app.get<{ Querystring: { difficulty?: VictoryLapDifficulty; battleFormat?: BattleFormat } }>(
   '/api/hall-of-fame',
   async (req) => {
     const difficulty = normalizeRankedDifficulty(req.query.difficulty ?? 'AVERAGE');
+    const fmt: BattleFormat | undefined =
+      req.query.battleFormat === 'SINGLES' || req.query.battleFormat === 'DOUBLES'
+        ? req.query.battleFormat
+        : undefined;
     const headerToken =
       typeof req.headers['x-profile-token'] === 'string' ? req.headers['x-profile-token'] : undefined;
     const viewerId = store.getProfileIdByToken(headerToken);
-    const items = store.getActiveHallOfFameSummaries(difficulty, 60).map((item) => {
+    const items = store.getActiveHallOfFameSummaries(difficulty, 60, fmt).map((item) => {
       const isSelf = Boolean(viewerId && item.profileId === viewerId);
       return {
         ...item,
@@ -4632,6 +4648,10 @@ function syncRunContractStats(run: RunState, partyOverride?: RogueMonInstance[])
   for (const m of party) {
     if (isLegendaryOrMythicalSpecies(m.speciesId)) {
       run.stats.usedLegendInRun = true;
+      const uids = Array.isArray(run.stats.usedLegendUids) ? run.stats.usedLegendUids : [];
+      if (m.uid && !uids.includes(m.uid)) {
+        run.stats.usedLegendUids = [...uids, m.uid];
+      }
     }
     const bst = getEffectiveSpeciesBst(m.speciesId, m.item, m.ability, isPatch);
     m.bst = bst;
@@ -4987,9 +5007,9 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     ? resolveGenerationByVariantKey(pokedexVariant)
     : resolveGenerationByVariantKey('POKEDEX_VARIANT_ROGUE_MODERN');
   const variant = getPokedexVariantByKey(selectedGen.pokedexVariantKey);
-  const runSeed =
-    (hardDiffUnlocked ? seed?.trim() : '') ||
-    `ROGUE-${randomBytesHex(3).toUpperCase()}`;
+  const customSeedText = hardDiffUnlocked ? seed?.trim() ?? '' : '';
+  const usedCustomSeed = Boolean(customSeedText);
+  const runSeed = customSeedText || `ROGUE-${randomBytesHex(3).toUpperCase()}`;
   const evilTeam = pickEvilTeamForSeed(runSeed, selectedGen.regionKey);
   const townStartLevelBonus = hasHubUpgrade(profile.hubUpgrades, 'town_square_school') ? 1 : 0;
   const startLevel = (campaign.starterLevelOverride ?? STARTER_MON_LEVEL) + townStartLevelBonus;
@@ -5368,6 +5388,7 @@ protectedPost<{ Body: StartRunRequest }>('/api/runs/start', (req, reply) => {
     id: `run_${randomBytesHex(6)}`,
     profileId,
     seed: runSeed,
+    ...(usedCustomSeed ? { usedCustomSeed: true } : {}),
     status: 'ACTIVE',
     stage: 0,
     badges: 0,

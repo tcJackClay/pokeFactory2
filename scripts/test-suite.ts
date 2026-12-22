@@ -1177,10 +1177,41 @@ describe('Phase 11 Fainting, Switch Identity & Dynamax HP Regression Suite', () 
     );
 
     // All curated achievements have positive gold rewards and valid 4-category taxonomy
-    assert.equal(ACHIEVEMENTS_CATALOG.length, 95);
+    assert.equal(ACHIEVEMENTS_CATALOG.length, 96);
     for (const q of ACHIEVEMENTS_CATALOG) {
       assert.ok(computeQuestRewards(q).money > 0, `Achievement ${q.id} must grant Gold`);
     }
+
+    // Rainbow Mode achievement (Taste the Rainbow) + rewards + +15% leaderboard score modifier
+    const rainbowAch = ACHIEVEMENTS_CATALOG.find((q) => q.id === 'taste_the_rainbow')!;
+    assert.ok(rainbowAch, 'taste_the_rainbow achievement must exist');
+    assert.equal(
+      evaluateQuestUnlocks([rainbowAch], new Set(), 'ENTER_HALL_OF_FAME', makeRun({ configLab: { expAll: true, overLevel: false, rainbowMode: false } })).length,
+      0
+    );
+    assert.equal(
+      evaluateQuestUnlocks([rainbowAch], new Set(), 'ENTER_HALL_OF_FAME', makeRun({ configLab: { expAll: true, overLevel: false, rainbowMode: true } })).length,
+      1
+    );
+    const rainbowRew = computeQuestRewards(rainbowAch);
+    assert.equal(rainbowRew.money, 10000);
+    assert.equal(rainbowRew.supplies, 18);
+    assert.equal(rainbowRew.titleId, 'title_rainbow_walker');
+    assert.equal(rainbowRew.frameId, 'rainbow_shuffle');
+    assert.equal(rainbowRew.badgeId, 'badge_rainbow');
+    const rbScore = calculateRunScoreBreakdown(
+      makeRun({
+        status: 'VICTORY',
+        badges: 13,
+        stage: 13,
+        configLab: { expAll: true, overLevel: false, evGain: true, releaseOnFaint: true, rainbowMode: true },
+      })
+    );
+    assert.equal(
+      rbScore.additiveModifiers.some((m) => m.labelZh === '彩虹模式'),
+      false,
+      'Rainbow Mode is a fun shuffle mode with 0% score inflation (rewards via achievement & cosmetics)'
+    );
 
     // Smooth linear post-run supplies: 5 < 6 < 7 < 8 badges (no 5-badge freeze!) & victory = 15
     const s5 = calculatePostRunHubRewards(makeRun({ badges: 5, stage: 5 }), false, 5000).buildingSuppliesAwarded;
@@ -4230,10 +4261,10 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     });
     const earlyFarmBreakdown = calculateRunScoreBreakdown(farmedEarly);
     assert.ok(calculateRunScore(farmedEarly) > calculateRunScore(normalEarly));
-    // Exact mathematical cap at badges=0, fainted=1: 6*120 + 12*100 + 3*500 + 3*600 - 500 = 4720 (vs >220,000 uncapped)
-    assert.equal(earlyFarmBreakdown.baseTotal, 4720, `Stage-0 max farming baseTotal must cap at exactly 4720, got ${earlyFarmBreakdown.baseTotal}`);
+    // Exact mathematical cap at badges=0, fainted=1: 6*120 + 12*100 + 3*300 + 3*300 - 800 = 2920
+    assert.equal(earlyFarmBreakdown.baseTotal, 2920, `Stage-0 max farming baseTotal must cap at exactly 2920, got ${earlyFarmBreakdown.baseTotal}`);
 
-    // 2. Explicit death penalty (-500/faint, capped at -6000) & 0-death +3000 victory bonus
+    // 2. Explicit death penalty (-800/faint, capped at -8000) & 0-death +3000 victory bonus
     const zeroDeath = calculateRunScoreBreakdown(mkRun());
     const threeDeaths = calculateRunScoreBreakdown(
       mkRun({ stats: { battlesWon: 36, monsCaught: 10, faintedCount: 3, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0 } })
@@ -4241,10 +4272,24 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
     const twentyDeaths = calculateRunScoreBreakdown(
       mkRun({ stats: { battlesWon: 36, monsCaught: 10, faintedCount: 20, shinyCaught: 0, legendsCaught: 0, totalMoneyEarned: 0 } })
     );
-    assert.equal(zeroDeath.baseTotal - threeDeaths.baseTotal, 3000 + 3 * 500, '3 deaths must lose +3000 deathless bonus and incur -1500 penalty');
-    assert.equal(zeroDeath.baseTotal - twentyDeaths.baseTotal, 3000 + 6000, 'Death penalty must cap at -6000');
+    assert.equal(zeroDeath.baseTotal - threeDeaths.baseTotal, 3000 + 3 * 800, '3 deaths must lose +3000 deathless bonus and incur -2400 penalty');
+    assert.equal(zeroDeath.baseTotal - twentyDeaths.baseTotal, 3000 + 8000, 'Death penalty must cap at -8000');
+
+    // 2b. Custom fixed seed flat -3000 deduction & per-Legendary flat -1000/mon deduction (no percentage penalty)
+    const customSeedRun = calculateRunScoreBreakdown(mkRun({ usedCustomSeed: true }));
+    assert.equal(zeroDeath.baseTotal - customSeedRun.baseTotal, 3000, 'Custom fixed seed must deduct flat -3000 base points');
+    const oneLegendRun = calculateRunScoreBreakdown(
+      mkRun({ stats: { battlesWon: 36, monsCaught: 10, faintedCount: 0, shinyCaught: 0, legendsCaught: 0, usedLegendInRun: true, usedLegendUids: ['l1'], totalMoneyEarned: 0 } })
+    );
+    const threeLegendRun = calculateRunScoreBreakdown(
+      mkRun({ stats: { battlesWon: 36, monsCaught: 10, faintedCount: 0, shinyCaught: 0, legendsCaught: 0, usedLegendInRun: true, usedLegendUids: ['l1', 'l2', 'l3'], totalMoneyEarned: 0 } })
+    );
+    assert.equal(zeroDeath.baseTotal - oneLegendRun.baseTotal, 1000, '1 Legendary in battle must deduct flat -1000 base points');
+    assert.equal(zeroDeath.baseTotal - threeLegendRun.baseTotal, 3000, '3 Legendaries in battle must deduct flat -3000 base points');
+    assert.equal(oneLegendRun.additivePoolMult, zeroDeath.additivePoolMult, 'Legendary deduction must be flat points, not a percentage penalty');
 
     // 3. Additive multiplier pool: Difficulty × max(0.50, 1 + campaign + rules + contract)
+    //    Singles & Doubles are split into separate leaderboards (no artificial +15% Doubles bonus)
     const brutalStack = calculateRunScoreBreakdown(
       mkRun({
         difficulty: 'BRUTAL',
@@ -4256,8 +4301,8 @@ describe('Phase 16 Achievements Trigger Audit, Option A Character Cards & 4-Slot
         configLab: { expAll: true, overLevel: false, evGain: false, releaseOnFaint: true, bagWipe: true }, // bagWipe +15%, evOff +5%
       })
     );
-    // 1.00 + 0.60 + 0.25 + 0.15 + 0.15 + 0.16 + 0.05 = 2.36; × 1.65 (BRUTAL)
-    assert.ok(Math.abs(brutalStack.additivePoolMult - 2.36) < 1e-6, `Expected additivePoolMult 2.36, got ${brutalStack.additivePoolMult}`);
+    // 1.00 + 0.60 + 0.25 + 0.15 + 0.16 + 0.05 = 2.21; × 1.65 (BRUTAL)
+    assert.ok(Math.abs(brutalStack.additivePoolMult - 2.21) < 1e-6, `Expected additivePoolMult 2.21, got ${brutalStack.additivePoolMult}`);
     assert.ok(Math.abs(brutalStack.difficultyMult - 1.65) < 1e-6);
 
     // Assist penalties clamp at 0.50 floor
