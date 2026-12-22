@@ -113,7 +113,7 @@ function getFormDisplayLabel(entry: DexFormEntry): string {
   if (/^galar$/i.test(forme)) return '伽勒尔形态';
   if (/^hisui$/i.test(forme)) return '洗翠形态';
   if (/^paldea$/i.test(forme)) return '帕底亚形态';
-  return forme || entry.categoryLabelZh;
+  return entry.categoryLabelZh;
 }
 
 function getFormTriggerLabel(entry: DexFormEntry): { itemKey?: string; text: string } | null {

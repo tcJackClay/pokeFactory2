@@ -11365,3 +11365,109 @@ describe('Emerald Rogue Patch Mode (Revised Mode)', () => {
     );
   });
 });
+
+describe('Full Species & Special-Form Localization + Sprite Slug Regression (All 1,416 @pkmn/dex Entries)', () => {
+  test('All 1,416 base species and special forms have localized non-colliding Chinese names and canonical Showdown sprite slugs', () => {
+    const allEntries = SimDex.species
+      .all()
+      .filter((s) => s.exists && s.num > 0 && s.isNonstandard !== 'CAP' && s.isNonstandard !== 'Custom');
+    assert.ok(allEntries.length >= 1400, `Expected >=1400 dex entries, got ${allEntries.length}`);
+
+    const SHARED_SPRITE_ALIASES: Record<string, string> = {
+      toxtricitylowkeygmax: 'toxtricity-gmax',
+      rockruffdusk: 'rockruff',
+      ribombeetotem: 'ribombee',
+    };
+    const toCompact = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+    const englishLeaks: string[] = [];
+    const collidedNames: string[] = [];
+    const sameAsBaseNames: string[] = [];
+    const slugMismatches: string[] = [];
+
+    for (const s of allEntries) {
+      const zh = getSpeciesZh(s.id, s.name);
+      const zhByName = getSpeciesZh(s.name, s.name);
+      assert.equal(zh, zhByName, `getSpeciesZh mismatch between id="${s.id}" and name="${s.name}"`);
+
+      const stripped = zh
+        .replace(/超级.+?[XYZ]$/g, '')
+        .replace(/多边兽[2ZⅡ]/g, '')
+        .replace(/10%/g, '')
+        .replace(/[♂♀·\-\d%]/g, '');
+      if (/[A-Za-z]/.test(stripped)) {
+        englishLeaks.push(`${s.id} -> ${zh}`);
+      }
+
+      if (s.forme) {
+        const baseZh = getSpeciesZh(s.baseSpecies, s.baseSpecies);
+        if (zh === baseZh) {
+          sameAsBaseNames.push(`${s.id} -> ${zh}`);
+        }
+        if (
+          (/白马|黑马/.test(zh) && s.baseSpecies !== 'Calyrex') ||
+          (/焰白|暗黑/.test(zh) && s.baseSpecies !== 'Kyurem') ||
+          (/黄昏/.test(zh) && !['Lycanroc', 'Necrozma', 'Rockruff'].includes(s.baseSpecies))
+        ) {
+          collidedNames.push(`${s.id} -> ${zh}`);
+        }
+      }
+
+      const expectedSlug =
+        SHARED_SPRITE_ALIASES[s.id] ??
+        (s.forme ? `${toCompact(s.baseSpecies)}-${toCompact(s.forme)}` : toCompact(s.name));
+      const slugFromId = normalizeShowdownSpriteId(s.id);
+      const slugFromName = normalizeShowdownSpriteId(s.name);
+      if (slugFromId !== expectedSlug || slugFromName !== expectedSlug) {
+        slugMismatches.push(`${s.id}/${s.name}: got "${slugFromId}"/"${slugFromName}", expected "${expectedSlug}"`);
+      }
+    }
+
+    assert.deepEqual(englishLeaks, [], `English leaks found: ${englishLeaks.slice(0, 10).join(', ')}`);
+    assert.deepEqual(collidedNames, [], `Collided form names found: ${collidedNames.join(', ')}`);
+    assert.deepEqual(sameAsBaseNames, [], `Form names identical to base: ${sameAsBaseNames.slice(0, 10).join(', ')}`);
+    assert.deepEqual(slugMismatches, [], `Sprite slug mismatches: ${slugMismatches.slice(0, 10).join(', ')}`);
+
+    // Spot-check previously collided & broken forms
+    assert.equal(getSpeciesZh('arceusice'), '阿尔宙斯·冰');
+    assert.equal(getSpeciesZh('silvallyice'), '银伴战兽·冰');
+    assert.equal(getSpeciesZh('squawkabillywhite'), '怒鹦哥·白羽');
+    assert.equal(getSpeciesZh('ogerpontealtera'), '厄诡椪·碧草太晶');
+    assert.equal(getSpeciesZh('darmanitangalarzen'), '伽勒尔达摩狒狒·达摩');
+    assert.equal(normalizeShowdownSpriteId('Charizard-Mega-X'), 'charizard-megax');
+    assert.equal(normalizeShowdownSpriteId('Ho-Oh'), 'hooh');
+    assert.equal(normalizeShowdownSpriteId('Wo-Chien'), 'wochien');
+    assert.equal(normalizeShowdownSpriteId('urshifurapidstrikegmax'), 'urshifu-rapidstrikegmax');
+    assert.equal(normalizeShowdownSpriteId('toxtricitylowkeygmax'), 'toxtricity-gmax');
+  });
+
+  test('Back-facing Z-A/Champions Mega sprites keep form pixel fallback before base species, and upstream-pending Megas never dead-end without dexNum', () => {
+    for (const megaId of ['lucariomegaz', 'absolmegaz', 'garchompmegaz', 'golisopodmega', 'baxcaliburmega']) {
+      const slug = normalizeShowdownSpriteId(megaId);
+      const urls = getPokemonSpriteUrls({ speciesId: megaId, dexNum: 448, variant: 'sky-gen9-back' });
+      const gen5FrontIdx = urls.findIndex((u) => u.endsWith(`/sprites/gen5/${slug}.png`));
+      const baseFallbackIdx = urls.findIndex((u) => u.includes('/sprites/pokemon/'));
+      assert.ok(
+        gen5FrontIdx >= 0 && baseFallbackIdx > gen5FrontIdx,
+        `${megaId} back chain must include form gen5 front before PokéAPI base: ${urls.join(', ')}`
+      );
+    }
+
+    // Upstream-pending Z-A Megas without dexNum still resolve a guaranteed Showdown pre-Mega/base pixel URL
+    const zygardeUrls = getPokemonSpriteUrls({ speciesId: 'zygardemega', variant: 'sky-gen9' });
+    assert.ok(
+      zygardeUrls.some((u) => u.endsWith('/sprites/gen5/zygarde-complete.png')),
+      `zygardemega must include zygarde-complete fallback: ${zygardeUrls.join(', ')}`
+    );
+    const magearnaOrigUrls = getPokemonSpriteUrls({ speciesId: 'magearnaoriginalmega', variant: 'sky-gen9' });
+    assert.ok(
+      magearnaOrigUrls.some((u) => u.endsWith('/sprites/gen5/magearna-original.png')),
+      `magearnaoriginalmega must include magearna-original fallback: ${magearnaOrigUrls.join(', ')}`
+    );
+    const darkraiUrls = getPokemonSpriteUrls({ speciesId: 'darkraimega', variant: 'sky-gen9' });
+    assert.ok(
+      darkraiUrls.some((u) => u.endsWith('/sprites/gen5/darkrai.png')),
+      `darkraimega must include darkrai base Showdown fallback: ${darkraiUrls.join(', ')}`
+    );
+  });
+});

@@ -115,6 +115,26 @@ export function getTerrainZh(terrainId: string): string {
   return TERRAIN_ZH[normId(terrainId)] ?? terrainId;
 }
 
+const PLATE_MEMORY_TYPE_ZH: Record<string, string> = {
+  bug: '虫',
+  dark: '恶',
+  dragon: '龙',
+  electric: '电',
+  fairy: '妖精',
+  fighting: '格斗',
+  fire: '火',
+  flying: '飞行',
+  ghost: '幽灵',
+  grass: '草',
+  ground: '地面',
+  ice: '冰',
+  poison: '毒',
+  psychic: '超能',
+  rock: '岩石',
+  steel: '钢',
+  water: '水',
+};
+
 const COMPACT_EXACT_SPECIES_ZH: Record<string, string> = {
   necrozmaduskmane: '黄昏之鬃',
   necrozmadawnwings: '拂晓之翼',
@@ -124,15 +144,18 @@ const COMPACT_EXACT_SPECIES_ZH: Record<string, string> = {
   calyrexice: '白马蕾冠王',
   calyrexshadow: '黑马蕾冠王',
   urshifurapidstrike: '连击武道熊师',
+  urshifurapidstrikegmax: '超极巨连击武道熊师',
+  toxtricitylowkeygmax: '超极巨低调颤弦蝾螈',
   taurospaldeacombat: '斗战肯泰罗',
   taurospaldeablaze: '火炽肯泰罗',
   taurospaldeaaqua: '水澜肯泰罗',
   ogerponwellspring: '厄诡椪·水井',
   ogerponhearthflame: '厄诡椪·火灶',
   ogerponcornerstone: '厄诡椪·础石',
-  ogerponwellspringtera: '厄诡椪·水井',
-  ogerponhearthflametera: '厄诡椪·火灶',
-  ogerponcornerstonetera: '厄诡椪·础石',
+  ogerpontealtera: '厄诡椪·碧草太晶',
+  ogerponwellspringtera: '厄诡椪·水井太晶',
+  ogerponhearthflametera: '厄诡椪·火灶太晶',
+  ogerponcornerstonetera: '厄诡椪·础石太晶',
   zygardecomplete: '完全基格尔德',
   zygarde10: '10%基格尔德',
   kyuremblack: '暗黑酋雷姆',
@@ -149,6 +172,7 @@ const COMPACT_EXACT_SPECIES_ZH: Record<string, string> = {
   enamorustherian: '灵兽眷恋云',
   lycanrocdusk: '黄昏鬃岩狼人',
   lycanrocmidnight: '黑夜鬃岩狼人',
+  rockruffdusk: '黄昏岩狗狗',
   rotomheat: '加热洛托姆',
   rotomwash: '清洗洛托姆',
   rotomfrost: '结冰洛托姆',
@@ -166,6 +190,122 @@ const COMPACT_EXACT_SPECIES_ZH: Record<string, string> = {
   tatsugiricurlymega: '超级米立龙·上弓',
   tatsugiridroopymega: '超级米立龙·下垂',
   tatsugiristretchymega: '超级米立龙·平挺',
+  // Genesect Drives
+  genesectdouse: '盖诺赛克特·水流',
+  genesectshock: '盖诺赛克特·闪电',
+  genesectburn: '盖诺赛克特·火焰',
+  genesectchill: '盖诺赛克特·冰冻',
+  // Battle & Functional Alternate Forms
+  castformsunny: '飘浮泡泡·太阳',
+  castformrainy: '飘浮泡泡·雨水',
+  castformsnowy: '飘浮泡泡·雪云',
+  cherrimsunshine: '樱花儿·晴天',
+  darmanitanzen: '达摩狒狒·达摩',
+  darmanitangalarzen: '伽勒尔达摩狒狒·达摩',
+  meloettapirouette: '美洛耶塔·舞步',
+  greninjabond: '甲贺忍蛙·牵绊',
+  greninjaash: '小智版甲贺忍蛙',
+  aegislashblade: '坚盾剑怪·刀剑',
+  pumpkaboosmall: '南瓜精·小尺寸',
+  pumpkaboolarge: '南瓜精·大尺寸',
+  pumpkaboosuper: '南瓜精·特大',
+  gourgeistsmall: '南瓜怪人·小尺寸',
+  gourgeistlarge: '南瓜怪人·大尺寸',
+  gourgeistsuper: '南瓜怪人·特大',
+  wishiwashischool: '弱丁鱼·鱼群',
+  miniormeteor: '小陨星·流星',
+  miniororange: '小陨星·橙核',
+  minioryellow: '小陨星·黄核',
+  miniorgreen: '小陨星·绿核',
+  miniorblue: '小陨星·浅蓝核',
+  miniorindigo: '小陨星·蓝核',
+  miniorviolet: '小陨星·紫核',
+  mimikyubusted: '谜拟丘·现形',
+  cramorantgulping: '古月鸟·一口吞',
+  cramorantgorging: '古月鸟·大口吞',
+  eiscuenoice: '冰砌鹅·解冻',
+  morpekohangry: '莫鲁贝可·空腹',
+  eternatuseternamax: '无极巨化无极汰那',
+  zarudedada: '阿爸萨戮德',
+  mausholdfour: '一家鼠·四只',
+  squawkabillyblue: '怒鹦哥·蓝羽',
+  squawkabillyyellow: '怒鹦哥·黄羽',
+  squawkabillywhite: '怒鹦哥·白羽',
+  palafinhero: '海豚侠·全能',
+  tatsugiridroopy: '米立龙·下垂',
+  tatsugiristretchy: '米立龙·平挺',
+  dudunsparcethreesegment: '土龙节节·三节',
+  gimmighoulroaming: '索财灵·徒步',
+  sinistchamasterpiece: '来悲粗茶·杰作',
+  // Pikachu, Pichu & Eevee Special Forms
+  pikachucosplay: '换装皮卡丘',
+  pikachurockstar: '摇滚皮卡丘',
+  pikachubelle: '贵妇皮卡丘',
+  pikachupopstar: '偶像皮卡丘',
+  pikachuphd: '博士皮卡丘',
+  pikachulibre: '面罩摔角手皮卡丘',
+  pikachuoriginal: '初始帽皮卡丘',
+  pikachuhoenn: '丰缘帽皮卡丘',
+  pikachusinnoh: '神奥帽皮卡丘',
+  pikachuunova: '合众帽皮卡丘',
+  pikachukalos: '卡洛斯帽皮卡丘',
+  pikachualola: '阿罗拉帽皮卡丘',
+  pikachupartner: '搭档帽皮卡丘',
+  pikachustarter: '搭档皮卡丘',
+  pikachuworld: '世界帽皮卡丘',
+  pichuspikyeared: '刺刺耳皮丘',
+  eeveestarter: '搭档伊布',
+  // Alola Totem Forms
+  raticatealolatotem: '霸主阿罗拉拉达',
+  marowakalolatotem: '霸主阿罗拉嘎啦嘎啦',
+  gumshoostotem: '霸主猫鼬探长',
+  vikavolttotem: '霸主锹农炮虫',
+  ribombeetotem: '霸主蝶结萌虻',
+  araquanidtotem: '霸主滴蛛霸',
+  lurantistotem: '霸主兰螳花',
+  salazzletotem: '霸主焰后蜥',
+  togedemarutotem: '霸主托戈德玛尔',
+  mimikyutotem: '霸主谜拟丘',
+  mimikyubustedtotem: '霸主谜拟丘·现形',
+  kommoototem: '霸主杖尾鳞甲龙',
+  // Cosmetic Forms (Shellos/Gastrodon, Deerling/Sawsbuck, Burmy, Vivillon, Alcremie)
+  shelloseast: '无壳海兔·东海',
+  gastrodoneast: '海兔兽·东海',
+  deerlingsummer: '四季鹿·夏',
+  deerlingautumn: '四季鹿·秋',
+  deerlingwinter: '四季鹿·冬',
+  sawsbucksummer: '萌芽鹿·夏',
+  sawsbuckautumn: '萌芽鹿·秋',
+  sawsbuckwinter: '萌芽鹿·冬',
+  burmysandy: '结草儿·砂土',
+  burmytrash: '结草儿·垃圾',
+  vivillonicysnow: '彩粉蝶·冰雪',
+  vivillonpolar: '彩粉蝶·雪国',
+  vivillontundra: '彩粉蝶·雪原',
+  vivilloncontinental: '彩粉蝶·大陆',
+  vivillongarden: '彩粉蝶·庭园',
+  vivillonelegant: '彩粉蝶·高雅',
+  vivillonmodern: '彩粉蝶·摩登',
+  vivillonmarine: '彩粉蝶·大海',
+  vivillonarchipelago: '彩粉蝶·群岛',
+  vivillonhighplains: '彩粉蝶·荒野',
+  vivillonsandstorm: '彩粉蝶·沙尘',
+  vivillonriver: '彩粉蝶·大河',
+  vivillonmonsoon: '彩粉蝶·骤雨',
+  vivillonsavanna: '彩粉蝶·热带草原',
+  vivillonsun: '彩粉蝶·太阳',
+  vivillonocean: '彩粉蝶·大洋',
+  vivillonjungle: '彩粉蝶·热带雨林',
+  vivillonfancy: '彩粉蝶·幻彩',
+  vivillonpokeball: '彩粉蝶·球球',
+  alcremierubycream: '霜奶仙·奶香红钻',
+  alcremiematchacream: '霜奶仙·奶香抹茶',
+  alcremiemintcream: '霜奶仙·奶香薄荷',
+  alcremielemoncream: '霜奶仙·奶香柠檬',
+  alcremiesaltedcream: '霜奶仙·奶香雪盐',
+  alcremierubyswirl: '霜奶仙·红钻综合',
+  alcremiecaramelswirl: '霜奶仙·焦糖综合',
+  alcremierainbowswirl: '霜奶仙·三色综合',
 };
 
 export function getSpeciesZh(speciesIdOrName: string, fallback?: string): string {
@@ -173,8 +313,16 @@ export function getSpeciesZh(speciesIdOrName: string, fallback?: string): string
   if (COMPACT_EXACT_SPECIES_ZH[key]) {
     return COMPACT_EXACT_SPECIES_ZH[key];
   }
+  if (key.startsWith('arceus') && key.length > 6) {
+    const typeZh = PLATE_MEMORY_TYPE_ZH[key.slice(6)];
+    if (typeZh) return `阿尔宙斯·${typeZh}`;
+  }
+  if (key.startsWith('silvally') && key.length > 8) {
+    const typeZh = PLATE_MEMORY_TYPE_ZH[key.slice(8)];
+    if (typeZh) return `银伴战兽·${typeZh}`;
+  }
 
-  // Explicit form suffixes with concise, authentic Chinese labels (Option 1A: no redundant mid-dot on regional forms)
+  // Explicit form suffixes with concise, authentic Chinese labels (species-specific suffixes live in COMPACT_EXACT_SPECIES_ZH to avoid collisions)
   const suffixLabels: Array<[string, string, 'prefix' | 'suffix']> = [
     ['megax', '超级', 'prefix'],
     ['megay', '超级', 'prefix'],
@@ -194,10 +342,6 @@ export function getSpeciesZh(speciesIdOrName: string, fallback?: string): string
     ['unbound', '解放', 'prefix'],
     ['crowned', '王', 'prefix'],
     ['rapidstrike', '连击', 'prefix'],
-    ['ice', '白马', 'prefix'],
-    ['shadow', '黑马', 'prefix'],
-    ['black', '暗黑', 'prefix'],
-    ['white', '焰白', 'prefix'],
     ['duskmane', '黄昏', 'prefix'],
     ['dawnwings', '拂晓', 'prefix'],
     ['ultra', '究极', 'prefix'],
@@ -210,15 +354,7 @@ export function getSpeciesZh(speciesIdOrName: string, fallback?: string): string
     ['resolute', '觉悟', 'prefix'],
     ['10', '10%', 'prefix'],
     ['complete', '完全', 'prefix'],
-    ['midnight', '黑夜', 'prefix'],
-    ['dusk', '黄昏', 'prefix'],
     ['lowkey', '低调', 'prefix'],
-    ['heat', '加热', 'prefix'],
-    ['wash', '清洗', 'prefix'],
-    ['frost', '结冰', 'prefix'],
-    ['fan', '旋转', 'prefix'],
-    ['mow', '切割', 'prefix'],
-    ['sky', '天空', 'prefix'],
     ['attack', '·攻击', 'suffix'],
     ['defense', '·防御', 'suffix'],
     ['speed', '·速度', 'suffix'],
@@ -231,6 +367,7 @@ export function getSpeciesZh(speciesIdOrName: string, fallback?: string): string
     ['whitestriped', '·白纹', 'suffix'],
     ['antique', '·真品', 'suffix'],
     ['artisan', '·杰作', 'suffix'],
+    ['masterpiece', '·杰作', 'suffix'],
     ['f', '♀', 'suffix'],
   ];
 
@@ -706,6 +843,50 @@ const CRY_BASE_FALLBACK_SUFFIXES = [
   'gmax',
 ];
 
+const CRY_BASE_FALLBACK_PREFIXES = [
+  'arceus',
+  'silvally',
+  'genesect',
+  'pikachu',
+  'pichu',
+  'eevee',
+  'vivillon',
+  'alcremie',
+  'minior',
+  'squawkabilly',
+  'pumpkaboo',
+  'gourgeist',
+  'deerling',
+  'sawsbuck',
+  'shellos',
+  'gastrodon',
+  'burmy',
+  'zarude',
+  'eternatus',
+  'tatsugiri',
+  'maushold',
+  'dudunsparce',
+  'gimmighoul',
+  'sinistcha',
+  'poltchageist',
+  'sinistea',
+  'polteageist',
+  'ogerpon',
+  'urshifu',
+  'toxtricity',
+  'darmanitan',
+  'greninja',
+  'castform',
+  'cherrim',
+  'meloetta',
+  'aegislash',
+  'mimikyu',
+  'cramorant',
+  'morpeko',
+  'magearna',
+  'floette',
+];
+
 export function resolvePokemonCrySlug(speciesId: string): string {
   const key = normId(speciesId);
   if (CRY_HYPHENATED_FORMES[key]) return CRY_HYPHENATED_FORMES[key];
@@ -713,6 +894,21 @@ export function resolvePokemonCrySlug(speciesId: string): string {
     if (key.endsWith(suffix) && key.length > suffix.length + 2) {
       const base = key.slice(0, -suffix.length);
       if (zhDict.species[base]) return base;
+    }
+  }
+  if (key.endsWith('totem') && key.length > 7) {
+    const withoutTotem = key.slice(0, -5);
+    if (withoutTotem.endsWith('alola') && zhDict.species[withoutTotem.slice(0, -5)]) {
+      return withoutTotem.slice(0, -5);
+    }
+    if (withoutTotem.endsWith('busted') && zhDict.species[withoutTotem.slice(0, -6)]) {
+      return withoutTotem.slice(0, -6);
+    }
+    if (zhDict.species[withoutTotem]) return withoutTotem;
+  }
+  for (const prefix of CRY_BASE_FALLBACK_PREFIXES) {
+    if (key.startsWith(prefix) && key.length > prefix.length) {
+      return prefix;
     }
   }
   if (key.endsWith('f') && key.length > 4) {
