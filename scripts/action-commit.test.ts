@@ -86,10 +86,10 @@ async function fixture(t: TestContext, file = ':memory:') {
   return { ...first, id, token, head, initial, key, url, body, post, check, state, another };
 }
 
-test('B03 V0 37 action routes have exact new and legacy templates with the original auth guard', async t => {
+test('B03 V0 38 action routes have exact new and legacy templates with the original auth guard', async t => {
   const { app, id, url, body, initial, head, key, token, store } = await fixture(t);
-  assert.equal(ACTION_ROUTES.length, 37);
-  assert.equal(new Set(ACTION_ROUTES.map(r => r.name)).size, 37);
+  assert.equal(ACTION_ROUTES.length, 38);
+  assert.equal(new Set(ACTION_ROUTES.map(r => r.name)).size, 38);
   assert.equal((await app.inject('/api/health')).json().actionProtocol, 1);
   for (const route of ACTION_ROUTES) {
     assert.equal(resolveAction(url(route.name, true))?.url, url(route.name));

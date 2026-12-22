@@ -232,6 +232,44 @@ class BattleAudioManager {
     this.tone(2637, 0.18, 'sine', 0.06, 0.3);
   }
 
+  public playThunder() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const dur = 0.72;
+    // Synthesized filtered noise thunderclap + deep rolling rumble
+    const bufferSize = Math.floor(ctx.sampleRate * dur);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      const env = Math.exp(-i / (ctx.sampleRate * 0.24));
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1600, now);
+    filter.frequency.exponentialRampToValueAtTime(110, now + dur);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.002, now + dur);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + dur);
+
+    // Sharp electric crack + sub bass thump
+    this.tone(1120, 0.055, 'sawtooth', 0.08, 0);
+    this.tone(72, 0.36, 'triangle', 0.14, 0.03);
+    this.tone(54, 0.42, 'sine', 0.12, 0.12);
+    this.scheduleIdleSuspend(Math.ceil(dur * 1000) + 120);
+  }
+
   public playIntroSting(isLegendary: boolean) {
     if (isLegendary) {
       this.tone(196, 0.22, 'triangle', 0.09, 0);

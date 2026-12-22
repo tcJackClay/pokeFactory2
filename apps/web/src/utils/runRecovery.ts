@@ -1,7 +1,7 @@
 import { getSelectableNodeIds } from '@rogue/core';
 import {
   BATTLE_FORMATS, ROOM_TYPES, activeRoomId, charges, count, counts, ids, matchesPartyOrder, record,
-  textId, validContest, validMon, validParty, type ReorderPartyRequest,
+  textId, validContest, validContestFieldState, validMon, validParty, type ReorderPartyRequest,
   type AchievementUnlockNotice, type AdventureNode, type EnterNodeResponse, type FallenMonRecord, type PlayerProfile,
   type RogueMonInstance, type RunState, type VictoryLapDefeatedRecord,
 } from '@rogue/shared';
@@ -13,7 +13,7 @@ import { progressUi } from '../data/uiStrings';
 
 const CHECKPOINT_TIMEOUT = 12_000;
 type Request = (url: string, init: RequestInit) => Promise<Response>;
-export type RoomStep = 'honey-tree-bait' | 'catching-contest-submit' | 'victory-lap' |
+export type RoomStep = 'honey-tree-bait' | 'catching-contest-submit' | 'catching-contest-throw' | 'victory-lap' |
   'victory-lap/report' | 'battle-sim-start' | 'sign-buy-intel' | 'shop-buy' | 'boss-prep-heal' |
   'reststop-randoman-trade' | 'reorder-party';
 export type RoomResult = { run: RunState; profile?: PlayerProfile };
@@ -134,7 +134,8 @@ function validLockedRoom(run: RunState, node: AdventureNode) {
   }
   if (node.roomType === 'CATCHING_CONTEST') {
     const c = run.catchingContestByNode?.[key];
-    return c === undefined || (!!c && validContest(c.data, c.settledResult, run, key));
+    return c === undefined || (!!c && validContest(c.data, c.settledResult, run, key) &&
+      validContestFieldState(c.fieldState, c.data));
   }
   if (node.roomType === 'BATTLE_SIM') {
     const s = run.battleSimStateByNode?.[key];

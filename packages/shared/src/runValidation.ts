@@ -1,5 +1,7 @@
 import type { RogueMonInstance, StatBlock } from './battle.js';
-import type { CatchingContestData, ContestBattle, ContestScore, ReorderPartyRequest, RunState } from './run.js';
+import type {
+  CatchingContestData, CatchingContestFieldState, ContestBattle, ContestScore, ReorderPartyRequest, RunState,
+} from './run.js';
 
 export const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -108,6 +110,17 @@ export function validContestRoster(previous: RogueMonInstance[], party: RogueMon
     sources.add(source.uid);
   }
   return true;
+}
+
+export function validContestFieldState(fs: CatchingContestFieldState | undefined, data: CatchingContestData) {
+  if (fs === undefined) return true;
+  if (!fs || !count(fs.ballsRemaining) || !count(fs.berriesRemaining) ||
+      !ids(fs.roamingCandidateIds) || !ids(fs.fledCandidateIds) || !ids(fs.berryCalmedIds) ||
+      !counts(fs.alertByCandidateId)) return false;
+  const known = new Set(data.candidates.map(c => c.id));
+  return fs.roamingCandidateIds.every(id => known.has(id)) &&
+    fs.fledCandidateIds.every(id => known.has(id)) &&
+    fs.berryCalmedIds.every(id => known.has(id));
 }
 
 export function validContest(data: CatchingContestData, score: ContestScore | undefined, run: RunState, nodeId: string) {

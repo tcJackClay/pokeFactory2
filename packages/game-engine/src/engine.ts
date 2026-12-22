@@ -229,12 +229,14 @@ import {
   type QuestEvalContext,
   type QuestTriggerEvent,
   type SafariSwipeSummary,
+  type SafariThrowGrade,
   type SafariThrowGuardState,
 } from '@rogue/core';
 
 /** In-memory anti-abuse state for Safari throws (per profile). Not persisted on purpose. */
 const safariThrowGuards = new Map<string, SafariThrowGuardState>();
 import {
+  contestBasis,
   MAX_BOSS_STAGES,
   PC_BOX_REGULAR_CAPACITY,
   STARTER_MON_LEVEL,
@@ -251,7 +253,9 @@ import {
   type DynamicUniqueOffer,
   type CampaignId,
   type CatchingContestData,
+  type CatchingContestFieldState,
   type CompleteNodeRequest,
+  type ContestChoice,
   type DarkDealOffer,
   type DaycarePhoneRequest,
   type EnterNodeResponse,
@@ -6477,14 +6481,6 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           mon: c.mon,
           bst: c.bst,
           types: c.types,
-          hintTier:
-            c.score >= targetScore + 25
-              ? 'S'
-              : c.score >= targetScore
-                ? 'A'
-                : c.score >= targetScore - 45
-                  ? 'B'
-                  : 'C',
         }));
         const catchingContest: CatchingContestData = {
           themeType,
@@ -6494,8 +6490,26 @@ protectedPost<{ Params: { profileId: string }; Body: { nodeId: string } }>(
           contestBalls: 3,
           candidates,
         };
-        savedContest = { data: catchingContest };
+        const fieldState: CatchingContestFieldState = {
+          ballsRemaining: catchingContest.contestBalls,
+          berriesRemaining: 1,
+          roamingCandidateIds: candidates.map((c) => c.id),
+          fledCandidateIds: [],
+          alertByCandidateId: {},
+          berryCalmedIds: [],
+        };
+        savedContest = { data: catchingContest, fieldState };
         run.catchingContestByNode = { ...(run.catchingContestByNode ?? {}), [node.id]: savedContest };
+        store.saveRun(run);
+      } else if (!savedContest.fieldState) {
+        savedContest.fieldState = {
+          ballsRemaining: savedContest.data.contestBalls,
+          berriesRemaining: 1,
+          roamingCandidateIds: savedContest.data.candidates.map((c) => c.id),
+          fledCandidateIds: [],
+          alertByCandidateId: {},
+          berryCalmedIds: [],
+        };
         store.saveRun(run);
       }
       const resp: EnterNodeResponse = {
@@ -7663,6 +7677,302 @@ protectedPost<{
   return { ok: true, run, settledResult: saved.settledResult };
 });
 
+// Unified Safari-style Catching Contest throw endpoint (reuses Safari throw guard & mechanics)
+protectedPost<{
+  Params: { profileId: string };
+  Body: {
+    nodeId: string;
+    candidateId?: string;
+    item: 'ball' | 'razz';
+    accuracy?: SafariThrowGrade;
+    curve?: boolean;
+    swipe?: SafariSwipeSummary;
+  };
+}>('/api/runs/:profileId/catching-contest-throw', (req, reply) => {
+  const run = store.getActiveRun(req.params.profileId);
+  if (!run || run.status !== 'ACTIVE') {
+    return reply.code(404).send({ error: 'No active run' });
+  }
+  if (isVictoryLapLocked(run)) {
+    return reply.code(400).send({ error: '冠军连战期间禁止操作捕捉大赛' });
+  }
+  const { nodeId, candidateId, item, accuracy: claimedAccuracy, curve, swipe } = req.body ?? {};
+  if (item !== 'ball' && item !== 'razz') {
+    return reply.code(400).send({ error: '未知的大赛投掷道具' });
+  }
+  const node = run.nodes.find((n) => n.id === nodeId && n.roomType === 'CATCHING_CONTEST');
+  if (!node || run.completedNodeIds.includes(node.id) || run.activeNodeId !== node.id) {
+    return reply.code(400).send({ error: '请先进入捕捉大赛节点再投掷' });
+  }
+  const saved = run.catchingContestByNode?.[nodeId];
+  if (!saved) {
+    return reply.code(400).send({ error: '大赛候选名单尚未初始化，请重新进入节点' });
+  }
+  if (saved.settledResult) {
+    return reply.code(409).send({ error: '本届大赛已结束，请直接结算领奖。' });
+  }
+  const fieldState: CatchingContestFieldState = saved.fieldState ?? {
+    ballsRemaining: saved.data.contestBalls,
+    berriesRemaining: 1,
+    roamingCandidateIds: saved.data.candidates.map((c) => c.id),
+    fledCandidateIds: [],
+    alertByCandidateId: {},
+    berryCalmedIds: [],
+  };
+  saved.fieldState = fieldState;
+
+  if (item === 'razz' && fieldState.berriesRemaining <= 0) {
+    return reply.code(400).send({ error: '大赛蔓莓果已用完' });
+  }
+  if (item === 'ball' && fieldState.ballsRemaining <= 0) {
+    return reply.code(400).send({ error: '大赛球已用完' });
+  }
+
+  const targeted = typeof candidateId === 'string' && candidateId.length > 0;
+  const candidate = targeted
+    ? saved.data.candidates.find((c) => c.id === candidateId)
+    : undefined;
+  if (targeted && (!candidate || !fieldState.roamingCandidateIds.includes(candidate.id))) {
+    return reply.code(409).send({
+      reason: 'SAFARI_TARGET_CHANGED',
+      error: '目标状态有变，本次未消耗道具。',
+    });
+  }
+
+  const graded = resolveSafariThrowGrade({
+    claimed: claimedAccuracy,
+    item: item === 'razz' ? 'razz' : 'ultra',
+    swipe,
+    curve,
+    now: Date.now(),
+    state: safariThrowGuards.get(run.profileId),
+  });
+  const accuracy = graded.grade;
+  const curveMult = graded.curveMult;
+  safariThrowGuards.set(run.profileId, graded.state);
+
+  if (item === 'razz') {
+    fieldState.berriesRemaining = Math.max(0, fieldState.berriesRemaining - 1);
+    if (candidate) {
+      if (!fieldState.berryCalmedIds.includes(candidate.id)) {
+        fieldState.berryCalmedIds.push(candidate.id);
+      }
+      fieldState.alertByCandidateId[candidate.id] = Math.max(
+        0,
+        (fieldState.alertByCandidateId[candidate.id] ?? 0) - 25
+      );
+    }
+    store.saveRun(run);
+    return {
+      ok: true,
+      run,
+      result: 'calmed' as const,
+      fieldState,
+      logZh: candidate
+        ? `${getSpeciesZh(candidate.mon.speciesId, candidate.mon.name)} 被蔓莓果吸引停下了脚步（捕获率 +12%）！`
+        : '蔓莓果落在了草地上！',
+    };
+  }
+
+  fieldState.ballsRemaining = Math.max(0, fieldState.ballsRemaining - 1);
+  const nodeSeed = getStaticNodeSeed(run, node);
+
+  const settleContest = (
+    outcome: 'CAUGHT' | 'FLED',
+    targetCand: CatchingContestData['candidates'][number]
+  ) => {
+    const statKey = saved.data.scoringStat ?? 'spe';
+    if (outcome === 'CAUGHT') {
+      const effStats = getEffectiveSpeciesBaseStats(targetCand.mon.speciesId, Boolean(run.patchMode));
+      const effTypes = getEffectiveSpeciesTypes(targetCand.mon.speciesId, Boolean(run.patchMode));
+      const effBst = effStats
+        ? effStats.hp + effStats.atk + effStats.def + effStats.spa + effStats.spd + effStats.spe
+        : (targetCand.bst ?? 400);
+      const statBase = effStats?.[statKey] ?? 70;
+      const ivVal = targetCand.mon.ivs[statKey] ?? 15;
+      const totalScore = Math.round(
+        statBase * 2.5 +
+          effBst * 0.4 +
+          ivVal * 2 +
+          (effTypes.includes(saved.data.themeType) ? 65 : 0) +
+          (targetCand.mon.shiny ? 90 : 0)
+      );
+      const wonPrize = totalScore >= saved.data.targetScore;
+      const rewardMoney = wonPrize ? 1000 + run.stage * 100 : 150 + run.stage * 25;
+      const rewardItem = wonPrize ? pickStageHeldItem(run.stage, `${nodeSeed}-bonus-reward`) : undefined;
+      const authoritativeCaught: RogueMonInstance = {
+        ...structuredClone(targetCand.mon),
+        currentHp: targetCand.mon.maxHp,
+        status: '',
+        pokeball: 'ultra-ball',
+      };
+      saved.settledResult = {
+        outcome: 'CAUGHT',
+        monName: getSpeciesZh(targetCand.mon.speciesId, targetCand.mon.name),
+        speciesId: targetCand.mon.speciesId,
+        totalScore,
+        targetScore: saved.data.targetScore,
+        wonPrize,
+        rewardMoney,
+        ...(rewardItem?.nameZh ? { prizeItemNameZh: rewardItem.nameZh } : {}),
+        caughtMon: authoritativeCaught,
+      };
+      const release = run.configLab?.releaseOnFaint || run.activeCurses?.includes('curse_release_fainted');
+      const living = run.party.filter((m) => m.currentHp > 0);
+      const occupied = release ? living : run.party;
+      const restricted = Boolean(
+        run.activeCurses?.includes('curse_species_clause') &&
+          living.some((m) => m.speciesId === authoritativeCaught.speciesId)
+      );
+      if (restricted || occupied.length < getMaxPartySize(run.activeCurses)) {
+        const pending = reserveContestBattle(
+          run,
+          nodeId,
+          targetCand.id,
+          saved.settledResult,
+          {
+            party: structuredClone(run.party),
+            choice: restricted ? { kind: 'restricted' } : { kind: 'join' },
+            heals: structuredClone(run.bag.heals),
+            heldItems: run.bag.heldItems ? structuredClone(run.bag.heldItems) : undefined,
+            faintedInBattle: 0,
+            gimmickCharges: run.gimmickCharges ? structuredClone(run.gimmickCharges) : undefined,
+          },
+          contestBasis(run)
+        );
+        if (pending) saved.settledResult.pendingBattle = pending;
+      } else {
+        // Party is full: let the player pick replace vs safari on the judge screen.
+        saved.legacyBasis = legacyBasis(run);
+      }
+      return;
+    }
+
+    saved.settledResult = {
+      outcome: 'FLED',
+      monName: getSpeciesZh(targetCand.mon.speciesId, targetCand.mon.name),
+      speciesId: targetCand.mon.speciesId,
+      totalScore: 0,
+      targetScore: saved.data.targetScore,
+      wonPrize: false,
+      rewardMoney: 0,
+    };
+    const pending = reserveContestBattle(
+      run,
+      nodeId,
+      targetCand.id,
+      saved.settledResult,
+      {
+        party: structuredClone(run.party),
+        choice: { kind: 'none' },
+        heals: structuredClone(run.bag.heals),
+        heldItems: run.bag.heldItems ? structuredClone(run.bag.heldItems) : undefined,
+        faintedInBattle: 0,
+        gimmickCharges: run.gimmickCharges ? structuredClone(run.gimmickCharges) : undefined,
+      },
+      contestBasis(run)
+    );
+    if (pending) saved.settledResult.pendingBattle = pending;
+  };
+
+  if (!candidate || accuracy === 'miss') {
+    if (fieldState.ballsRemaining <= 0) {
+      settleContest('FLED', candidate ?? saved.data.candidates[0]);
+    }
+    store.saveRun(run);
+    return {
+      ok: true,
+      run,
+      result: 'miss' as const,
+      shakes: 0,
+      fieldState,
+      ...(saved.settledResult ? { settledResult: saved.settledResult } : {}),
+      logZh: '偏了一点！大赛球滚进了草丛里。',
+    };
+  }
+
+  const effStats = getEffectiveSpeciesBaseStats(candidate.mon.speciesId, Boolean(run.patchMode));
+  const effBst = effStats
+    ? effStats.hp + effStats.atk + effStats.def + effStats.spa + effStats.spd + effStats.spe
+    : (candidate.bst ?? 400);
+  const baseRate = effBst >= 520 ? 22 : 34;
+  const catchMult = 2.0;
+  const accMult = (accuracy === 'excellent' ? 1.55 : accuracy === 'great' ? 1.25 : 1.0) * curveMult;
+  const wildBonus = run.wildCaptureBonusMult ?? 1;
+  const calmed = fieldState.berryCalmedIds.includes(candidate.id);
+  const catchChance = Math.min(
+    95,
+    Math.round(baseRate * catchMult * accMult * wildBonus + (calmed ? 12 : 0))
+  );
+
+  const roll = Math.random() * 100;
+  const zhName = getSpeciesZh(candidate.mon.speciesId, candidate.mon.name);
+  if (roll < catchChance) {
+    fieldState.roamingCandidateIds = fieldState.roamingCandidateIds.filter((id) => id !== candidate.id);
+    fieldState.berryCalmedIds = fieldState.berryCalmedIds.filter((id) => id !== candidate.id);
+    delete fieldState.alertByCandidateId[candidate.id];
+    settleContest('CAUGHT', candidate);
+    store.saveRun(run);
+    return {
+      ok: true,
+      run,
+      result: 'caught' as const,
+      shakes: 3,
+      catchChance,
+      accuracy,
+      fieldState,
+      settledResult: saved.settledResult,
+      logZh: `成功收服 ${candidate.mon.shiny ? '★' : ''}${zhName}，交由评委评分！`,
+    };
+  }
+
+  const alertInc = accuracy === 'excellent' ? 22 : 34;
+  const nextAlert = Math.min(100, (fieldState.alertByCandidateId[candidate.id] ?? 0) + alertInc);
+  fieldState.alertByCandidateId[candidate.id] = nextAlert;
+  fieldState.berryCalmedIds = fieldState.berryCalmedIds.filter((id) => id !== candidate.id);
+  const shakes = roll < catchChance + 25 ? 2 : 1;
+
+  if (nextAlert >= 90) {
+    fieldState.roamingCandidateIds = fieldState.roamingCandidateIds.filter((id) => id !== candidate.id);
+    if (!fieldState.fledCandidateIds.includes(candidate.id)) {
+      fieldState.fledCandidateIds.push(candidate.id);
+    }
+    if (fieldState.ballsRemaining <= 0 || fieldState.roamingCandidateIds.length === 0) {
+      settleContest('FLED', candidate);
+    }
+    store.saveRun(run);
+    return {
+      ok: true,
+      run,
+      result: 'fled' as const,
+      shakes,
+      catchChance,
+      accuracy,
+      alert: nextAlert,
+      fieldState,
+      ...(saved.settledResult ? { settledResult: saved.settledResult } : {}),
+      logZh: `${zhName} 受惊钻进了草丛深处！`,
+    };
+  }
+
+  if (fieldState.ballsRemaining <= 0) {
+    settleContest('FLED', candidate);
+  }
+  store.saveRun(run);
+  return {
+    ok: true,
+    run,
+    result: 'broke_free' as const,
+    shakes,
+    catchChance,
+    accuracy,
+    alert: nextAlert,
+    fieldState,
+    ...(saved.settledResult ? { settledResult: saved.settledResult } : {}),
+    logZh: `${zhName} 挣脱了大赛球！再瞄准核心或投喂蔓莓果。`,
+  };
+});
+
 protectedPost<{ Params: { profileId: string }; Body: RouteStepSyncRequest }>(
   '/api/runs/:profileId/sync-route-step',
   (req, reply) => {
@@ -8596,11 +8906,26 @@ protectedPost<{ Params: { profileId: string }; Body: CompleteNodeRequest }>(
 
       // Stamp authoritative Honey Tree / Catching Contest mon into nextParty so client cannot forge stats/species
       const authoritativeStampedMon = authoritativeHoneyMon ?? authoritativeContestMon;
+      const legacyContestChoice: ContestChoice | undefined =
+        node.roomType === 'CATCHING_CONTEST' && legacyRead ? req.body.contestChoice : undefined;
       if (authoritativeStampedMon) {
         const stampedIdx = nextParty.findIndex((m) => m.uid === authoritativeStampedMon.uid);
         if (stampedIdx >= 0) {
           nextParty[stampedIdx] = structuredClone(authoritativeStampedMon);
-        } else if (nextParty.length < maxParty && reserved?.choice.kind !== 'safari') {
+        } else if (legacyContestChoice?.kind === 'replace') {
+          const replaceIdx = nextParty.findIndex((m) => m.uid === legacyContestChoice.uid);
+          if (replaceIdx >= 0) {
+            const replaced = nextParty[replaceIdx];
+            if (replaced?.item) returnItemNameToBag(nextBag, replaced.item);
+            nextParty[replaceIdx] = structuredClone(authoritativeStampedMon);
+          } else if (nextParty.length < maxParty) {
+            nextParty.push(structuredClone(authoritativeStampedMon));
+          }
+        } else if (
+          nextParty.length < maxParty &&
+          reserved?.choice.kind !== 'safari' &&
+          legacyContestChoice?.kind !== 'safari'
+        ) {
           nextParty.push(structuredClone(authoritativeStampedMon));
         }
       }

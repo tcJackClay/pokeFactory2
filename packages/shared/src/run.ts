@@ -308,6 +308,7 @@ export interface RunState {
     string,
     {
       data: CatchingContestData;
+      fieldState?: CatchingContestFieldState;
       settledResult?: ContestScore;
       legacyBasis?: string;
     }
@@ -490,6 +491,7 @@ export interface CompleteNodeRequest {
   contestWonPrize?: boolean;
   contestAction?: 'claim' | 'continue' | 'legacy';
   contestRunId?: string;
+  contestChoice?: ContestChoice;
   contestCapturedMon?: RogueMonInstance | null;
   shrineDropMonUid?: string;
   labOfferIndex?: number;
@@ -890,6 +892,15 @@ export interface HideoutRaidData {
     doubles: boolean;
     rewardMoney: number;
   };
+}
+
+export interface CatchingContestFieldState {
+  ballsRemaining: number;
+  berriesRemaining: number;
+  roamingCandidateIds: string[];
+  fledCandidateIds: string[];
+  alertByCandidateId: Record<string, number>;
+  berryCalmedIds: string[];
 }
 
 export interface CatchingContestData {

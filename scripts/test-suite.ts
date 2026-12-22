@@ -10940,4 +10940,145 @@ describe('Emerald Rogue Patch Mode (Revised Mode)', () => {
       'Decision 2b: Gauntlet RESTSTOP on scheduled Rival stage must guarantee Rival spawn (100%)'
     );
   });
+
+  test('Catching Contest uses Safari throwing endpoint with zero hintTier spoilers & valid settlement', async (t) => {
+    const store = new ProfileStore(':memory:');
+    const app = await createGameServer(store, 'contest-safari-secret-0123456789abcdef', true);
+    t.after(async () => {
+      await app.close();
+      store.close();
+    });
+    const profile = store.createGuest('ContestThrowTester');
+    const token = store.getOrCreateToken(profile.id);
+    const prof = store.get(profile.id)!;
+    const starterMon = createRogueMon({ speciesId: 'torchic', level: 10 });
+    prof.safariMons = [
+      {
+        uid: 'pc_torchic_contest',
+        speciesId: 'torchic',
+        dexNum: starterMon.dexNum,
+        name: starterMon.name,
+        nature: 'Jolly',
+        ability: 'Blaze',
+        ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
+        shiny: false,
+        pokeball: 'poke-ball',
+        caughtAt: new Date().toISOString(),
+      },
+    ];
+    store.saveProfile(prof);
+    let seq = 1;
+    const onceHeaders = (runId = 'none') => ({
+      'x-profile-token': token,
+      'x-run-id': runId,
+      'x-action-id': `${store.actions.revision(profile.id)}.${(seq++).toString(16).padStart(32, '0')}`,
+    });
+
+    const started = await app.inject({
+      method: 'POST',
+      url: '/api/runs/once/start',
+      headers: onceHeaders('none'),
+      payload: {
+        profileId: profile.id,
+        starterSpeciesId: 'torchic',
+        starterUid: 'pc_torchic_contest',
+        difficulty: 'AVERAGE',
+        battleFormat: 'SINGLES',
+      },
+    });
+    assert.equal(started.statusCode, 200, started.body);
+    const run = store.getActiveRun(profile.id)!;
+    const contestNode = run.nodes.find((n) => n.depth === 0)!;
+    contestNode.roomType = 'CATCHING_CONTEST';
+    contestNode.subType = undefined;
+    contestNode.visited = false;
+    store.saveRun(run);
+
+    // 1. Enter Catching Contest: zero hintTier spoiler + initialized fieldState (3 balls, 1 berry, 3 roamers)
+    const enterRes = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/enter-node`,
+      headers: onceHeaders(run.id),
+      payload: { nodeId: contestNode.id },
+    });
+    assert.equal(enterRes.statusCode, 200, enterRes.body);
+    const enterBody = enterRes.json();
+    assert.ok(enterBody.catchingContest);
+    assert.equal(enterBody.catchingContest.candidates.length, 3);
+    for (const c of enterBody.catchingContest.candidates) {
+      assert.equal(c.hintTier, undefined, 'Catching Contest candidates must NOT include hintTier spoilers');
+    }
+    const initField = enterBody.updatedRun.catchingContestByNode[contestNode.id].fieldState;
+    assert.equal(initField.ballsRemaining, 3);
+    assert.equal(initField.berriesRemaining, 1);
+    assert.equal(initField.roamingCandidateIds.length, 3);
+
+    const targetCand = enterBody.catchingContest.candidates[0];
+
+    // 2. Throw Razz Berry -> calms candidate, decrements berriesRemaining to 0, keeps 3 balls
+    const berryRes = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/catching-contest-throw`,
+      headers: onceHeaders(run.id),
+      payload: { nodeId: contestNode.id, candidateId: targetCand.id, item: 'razz', accuracy: 'nice' },
+    });
+    assert.equal(berryRes.statusCode, 200, berryRes.body);
+    const berryBody = berryRes.json();
+    assert.equal(berryBody.result, 'calmed');
+    assert.equal(berryBody.fieldState.berriesRemaining, 0);
+    assert.equal(berryBody.fieldState.ballsRemaining, 3);
+    assert.ok(berryBody.fieldState.berryCalmedIds.includes(targetCand.id));
+
+    // 3. Throw Contest Balls until settled (caught or out of balls)
+    let settled = berryBody.settledResult;
+    let throws = 0;
+    while (!settled && throws < 3) {
+      throws++;
+      const latestRun = store.getActiveRun(profile.id)!;
+      const roamIds = latestRun.catchingContestByNode![contestNode.id].fieldState!.roamingCandidateIds;
+      const aimId = roamIds[0];
+      const ballRes = await app.inject({
+        method: 'POST',
+        url: `/api/runs/${profile.id}/once/catching-contest-throw`,
+        headers: onceHeaders(run.id),
+        payload: {
+          nodeId: contestNode.id,
+          candidateId: aimId,
+          item: 'ball',
+          accuracy: 'excellent',
+          curve: true,
+          swipe: { speed: 1.4, angleDeg: 88, curvature: 24, durationMs: 220 },
+        },
+      });
+      assert.equal(ballRes.statusCode, 200, ballRes.body);
+      const ballBody = ballRes.json();
+      assert.ok(['caught', 'broke_free', 'fled', 'miss'].includes(ballBody.result));
+      settled = ballBody.settledResult;
+    }
+    assert.ok(settled, 'Contest must settle once caught or out of balls');
+    assert.ok(['CAUGHT', 'FLED'].includes(settled.outcome));
+
+    // 4. Complete node with settled result
+    const latestRun = store.getActiveRun(profile.id)!;
+    const claimRes = await app.inject({
+      method: 'POST',
+      url: `/api/runs/${profile.id}/once/complete-node`,
+      headers: onceHeaders(run.id),
+      payload: {
+        nodeId: contestNode.id,
+        outcome: settled.outcome,
+        party: latestRun.party,
+        bag: latestRun.bag,
+        moneyDelta: 0,
+        caughtMon: settled.caughtMon ?? null,
+        contestCapturedMon: settled.caughtMon ?? null,
+        wildSpeciesId: settled.speciesId,
+        contestWonPrize: settled.wonPrize,
+        contestRunId: latestRun.id,
+        contestAction: settled.pendingBattle ? 'claim' : 'legacy',
+      },
+    });
+    assert.equal(claimRes.statusCode, 200, claimRes.body);
+    assert.ok(claimRes.json().run.completedNodeIds.includes(contestNode.id));
+  });
 });

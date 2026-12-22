@@ -90,7 +90,14 @@ import { EmbarkRevealOverlay } from '../components/EmbarkRevealOverlay';
 import { AdventureRecovery, AdventureRecoveryPanel, lazyAdventure as lazy } from '../components/AdventureRecovery';
 import type { BattleFinishPayload } from '../components/BattleArena';
 import { GimmickIcon } from '../components/BattleIcons';
-import { resolveBattleBiome } from '../components/battleStageThemes';
+import { resolveBattleBiome, triggerHaptic } from '../components/battleStageThemes';
+import {
+  TacticalActionConsole,
+  TacticalInfoCard,
+  TacticalSceneShell,
+  TacticalStageFrame,
+} from '../components/TacticalSceneShell';
+import { DarkDealGraveyardStageArt, ShrineAltarStageArt } from '../components/SpecialRoomStageArt';
 import { ItemSprite } from '../components/ItemSprite';
 import { RunCharmsCursesTrigger } from '../components/RunCharmsCursesTrigger';
 import { RunHudHeader } from '../components/RunHudHeader';
@@ -272,6 +279,9 @@ function AdventureScreen({
   const [gameshowSubmitting, setGameshowSubmitting] = useState(false);
   const [gameshowSelectedOptId, setGameshowSelectedOptId] = useState<string | null>(null);
   const [darkDealSelectedId, setDarkDealSelectedId] = useState<string | null>(null);
+  const [darkDealStriking, setDarkDealStriking] = useState(false);
+  const darkDealStrikeTimerRef = useRef<number | null>(null);
+  const [confirmBypass, setConfirmBypass] = useState(false);
   const [busyNodeAction, setBusyNodeAction] = useState(false);
   const [fallenNotice, setFallenNotice] = useState<FallenMonRecord[]>([]);
 
@@ -293,6 +303,23 @@ function AdventureScreen({
     return () => window.clearTimeout(timer);
   }, [battleSimToast]);
 
+  // Auto-reset WILD_DEN / LEGENDARY bypass confirmation after 4s
+  useEffect(() => {
+    if (!confirmBypass) return;
+    const timer = window.setTimeout(() => setConfirmBypass(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [confirmBypass]);
+
+  // Cleanup Dark Deal thunderstrike timer on unmount
+  useEffect(() => {
+    return () => {
+      if (darkDealStrikeTimerRef.current !== null) {
+        window.clearTimeout(darkDealStrikeTimerRef.current);
+        darkDealStrikeTimerRef.current = null;
+      }
+    };
+  }, []);
+
   // Reset cry notice on node switch & default Battle Sim IV target to first living non-6V teammate
   useEffect(() => {
     battleAudio.stopCry();
@@ -300,6 +327,13 @@ function AdventureScreen({
     setCryPlaying(false);
     setReststopRivalBattle(false);
     setReststopRivalRetryCount(0);
+    setConfirmBypass(false);
+    setDarkDealSelectedId(null);
+    setDarkDealStriking(false);
+    if (darkDealStrikeTimerRef.current !== null) {
+      window.clearTimeout(darkDealStrikeTimerRef.current);
+      darkDealStrikeTimerRef.current = null;
+    }
     if (run && activeNodeData?.node.roomType === 'BATTLE_SIM') {
       const locked = run.battleSimStateByNode?.[activeNodeData.node.id];
       if (locked?.lockedWager) {
@@ -2245,120 +2279,213 @@ function AdventureScreen({
       );
     }
 
-    // 1c. WILD_DEN / LEGENDARY Encounter Preview Card
-    if ((rType === 'WILD_DEN' || rType === 'LEGENDARY') && !encounterConfirmed) {
+    // 1c. WILD_DEN Encounter Preview Stage (TacticalSceneShell + 2-Step Bypass Confirmation; LEGENDARY enters BattleArena directly with fullscreen intro cinematic)
+    if (rType === 'WILD_DEN' && !encounterConfirmed) {
       const leadEnemy = enc.enemyTeam[0];
       const leadDex = leadEnemy ? getDexSpeciesById(leadEnemy.speciesId) : undefined;
-      const isLegend = rType === 'LEGENDARY';
+      const stageBiome = resolveBattleBiome(rType, 'WILD', leadDex?.types?.[0], run.stage, run.seed);
       return renderWithPrepHost(
-        <div key="view-legend-foyer" className="relative flex h-full flex-col justify-between gap-3 p-3 text-[var(--wf-ink)]">
-          <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto">
-            <div
-              className={`wf-panel relative p-4 text-center ${
-                isLegend ? '!border-[#f59e0b]' : '!border-[color:var(--skin-accent)]'
-              }`}
+        <TacticalSceneShell
+          key="view-wild-den-foyer"
+          stage={
+            <TacticalStageFrame
+              bgImage={stageBiome.bgImage}
+              bgAlt={stageBiome.labelZh}
+              biomeId={stageBiome.id}
+              bgFilter={stageBiome.bgFilter}
+              atmosphereGradient={stageBiome.atmosphereGradient}
+              horizonGlow={stageBiome.horizonGlow}
+              stageClassName="h-[clamp(204px,31dvh,248px)]"
             >
-              <div className="absolute right-3 top-3">
-                <RunCharmsCursesTrigger
-                  activeCharms={run.activeCharms}
-                  activeCurses={run.activeCurses}
-                  variant="bar"
-                />
-              </div>
-              <span
-                className={`wf-keep-white rounded-full px-2.5 py-0.5 text-[10px] font-black text-white ${
-                  isLegend ? 'bg-[#f59e0b]' : 'bg-[color:var(--skin-accent)]'
-                }`}
-              >
-                {isLegend ? '传说遭遇' : '野生巢穴'}
-              </span>
-              {leadEnemy && (
-                <div className="mt-2 flex flex-col items-center">
-                  <PokemonSprite
-                    speciesId={leadEnemy.speciesId}
-                    dexNum={leadEnemy.dexNum}
-                    shiny={leadEnemy.shiny}
-                    variant="sky-gen9"
-                    className="animate-sprite-idle h-28 w-28 object-contain drop-shadow-lg"
+              <div className="relative z-20 flex items-center justify-between gap-2 px-2.5 pt-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="inline-flex h-6 items-center gap-1 rounded-md border border-emerald-300/45 bg-slate-950/75 px-2 text-[10.5px] font-black text-emerald-200 shadow">
+                    野生巢穴
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <RunCharmsCursesTrigger
+                    activeCharms={run.activeCharms}
+                    activeCurses={run.activeCurses}
+                    variant="overlay"
                   />
-                  <h2 className="mt-1 inline-flex flex-wrap items-center justify-center gap-1 text-lg font-black text-[var(--wf-ink)]">
-                    {leadEnemy.shiny && <ShinyIcon className="h-4 w-4 shrink-0" pulse />}
-                    {leadEnemy.uniqueMeta && <UniqueBadge rarity={leadEnemy.uniqueMeta.rarity} iconOnly />}
-                    <span>{getSpeciesZh(leadEnemy.speciesId, leadEnemy.name)}</span>
-                    <span className="font-pixel-num ml-1 text-sm text-[#c2410c] dark:text-[#fdba74]">Lv.{leadEnemy.level}</span>
-                  </h2>
-                  <div className="mt-1.5 flex flex-wrap justify-center gap-1">
-                    {(leadDex?.types ?? []).map((t) => (
-                      <TypeBadge key={t} type={t} size="xs" />
-                    ))}
-                  </div>
+                  <PrepTriggerButton
+                    variant="overlay"
+                    badgeCount={prepBadgeCount}
+                    onClick={() => openPrep()}
+                  />
+                </div>
+              </div>
+
+              {leadEnemy && (
+                <div className="relative z-10 flex flex-1 flex-col items-center justify-center pb-2">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute h-28 w-28 rounded-full blur-xl"
+                    style={{
+                      background: 'radial-gradient(circle, rgba(56,189,248,0.28) 0%, transparent 72%)',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={busyNodeAction}
+                    onClick={() => {
+                      setConfirmBypass(false);
+                      battleEntry.request(() => setEncounterConfirmed(true));
+                    }}
+                    className="group relative flex flex-col items-center transition-transform hover:scale-105 active:scale-95 disabled:opacity-60"
+                  >
+                    <PokemonSprite
+                      speciesId={leadEnemy.speciesId}
+                      dexNum={leadEnemy.dexNum}
+                      shiny={leadEnemy.shiny}
+                      variant="sky-gen9"
+                      className="animate-sprite-idle h-28 w-28 object-contain drop-shadow-[0_10px_16px_rgba(0,0,0,0.68)]"
+                    />
+                    <span className="font-pixel-num -mt-1 flex items-center gap-1 rounded-full border border-cyan-300/55 bg-[#0d121d]/85 px-3 py-1 text-[11px] font-extrabold text-cyan-100 shadow-lg">
+                      {leadEnemy.shiny && <ShinyIcon className="h-3.5 w-3.5 shrink-0" pulse />}
+                      {leadEnemy.uniqueMeta && (
+                        <UniqueBadge rarity={leadEnemy.uniqueMeta.rarity} iconOnly compact />
+                      )}
+                      <span>
+                        {getSpeciesZh(leadEnemy.speciesId, leadEnemy.name)} Lv.{leadEnemy.level}
+                      </span>
+                    </span>
+                  </button>
                 </div>
               )}
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {run.healingFlaskEnabled && (
-                <button
-                  type="button"
-                  disabled={busyNodeAction || flaskCharges <= 0 || !needsHeal}
-                  onClick={handleUseFlaskGlobal}
-                  className="wf-btn wf-btn-cyan h-10 flex-1 gap-1.5 text-xs"
-                >
-                  <Droplets className="h-4 w-4" />
-                  <span>水壶 {flaskCharges}/{flaskMax}</span>
-                </button>
-              )}
-              <PrepTriggerButton
-                variant="bar"
-                badgeCount={prepBadgeCount}
-                onClick={() => openPrep()}
-                className="h-10 flex-1 text-xs"
-              />
-            </div>
-            {launchError && (
-              <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
-                {launchError}
-              </NoticeBar>
-            )}
-            {syncNotice && (
-              <NoticeBar
-                tone="success"
-                variant="inline"
-                action={renderSyncNoticeAction()}
-                onDismiss={() => setSyncNotice(null)}
-              >
-                {syncNotice.text}
-              </NoticeBar>
-            )}
-          </div>
-
-          <div className="grid shrink-0 grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={busyNodeAction}
-              onClick={() =>
-                submitNodeCompletion({
-                  nodeId: activeNodeData.node.id,
-                  outcome: 'EVENT_DONE',
-                  party: run.party,
-                  bag: run.bag,
-                  moneyDelta: 0,
-                })
+            </TacticalStageFrame>
+          }
+          infoPanel={
+            <TacticalInfoCard
+              header={
+                <div className="flex items-center justify-between gap-2 bg-[var(--ui-surface-inset)] px-3 py-2 text-[11px] font-bold">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-xs font-black text-[var(--ui-text)]">
+                      {leadEnemy ? getSpeciesZh(leadEnemy.speciesId, leadEnemy.name) : '野生宝可梦'}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {(leadDex?.types ?? []).map((t) => (
+                        <TypeBadge key={t} type={t} size="xs" />
+                      ))}
+                    </div>
+                  </div>
+                  {run.healingFlaskEnabled && (
+                    <button
+                      type="button"
+                      disabled={busyNodeAction || flaskCharges <= 0 || !needsHeal}
+                      onClick={handleUseFlaskGlobal}
+                      className="wf-btn wf-btn-cyan h-7 shrink-0 gap-1 !rounded-lg px-2 text-[10.5px]"
+                    >
+                      <Droplets className="h-3.5 w-3.5" />
+                      <span>水壶 {flaskCharges}/{flaskMax}</span>
+                    </button>
+                  )}
+                </div>
               }
-              className="wf-btn wf-btn-slate h-11 text-xs disabled:opacity-50"
             >
-              绕行
-            </button>
-            <button
-              type="button"
-              disabled={busyNodeAction}
-              onClick={() => battleEntry.request(() => setEncounterConfirmed(true))}
-              className={`wf-btn h-11 text-xs disabled:opacity-50 ${isLegend ? 'wf-btn-gold' : 'wf-btn-cyan'}`}
-            >
-              发起遭遇
-            </button>
-          </div>
-        </div>
+              {null}
+            </TacticalInfoCard>
+          }
+          console={
+            <TacticalActionConsole>
+              <div className="flex h-full flex-col justify-between gap-2">
+                <div className="space-y-2">
+                  {launchError && (
+                    <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
+                      {launchError}
+                    </NoticeBar>
+                  )}
+                  {syncNotice && (
+                    <NoticeBar
+                      tone="success"
+                      variant="inline"
+                      action={renderSyncNoticeAction()}
+                      onDismiss={() => setSyncNotice(null)}
+                    >
+                      {syncNotice.text}
+                    </NoticeBar>
+                  )}
+                  <div className="grid grid-cols-2 gap-2">
+                    {run.party.map((m, idx) => {
+                      const isLead = idx === 0;
+                      const fainted = m.currentHp <= 0;
+                      return (
+                        <PartyMonCard
+                          key={m.uid}
+                          speciesId={m.speciesId}
+                          name={m.name}
+                          dexNum={m.dexNum}
+                          shiny={m.shiny}
+                          level={m.level}
+                          hp={m.currentHp}
+                          maxHp={m.maxHp}
+                          item={m.item}
+                          status={m.status}
+                          highlighted={isLead}
+                          fainted={fainted}
+                          disabled={busyNodeAction}
+                          onClick={() => {
+                            if (isLead) openPrep(m.uid, 'moves');
+                            else if (fainted) openPrep(m.uid, 'heals');
+                            else void handleQuickSetLead(idx);
+                          }}
+                          badge={
+                            isLead ? (
+                              <span className="font-sans font-bold text-emerald-600 dark:text-emerald-400">首发·整备</span>
+                            ) : fainted ? (
+                              <span className="font-sans font-bold text-rose-500 dark:text-rose-400">濒死·复活</span>
+                            ) : (
+                              <span className="font-sans text-[10px] text-[color:var(--skin-accent-strong)]">点换首发</span>
+                            )
+                          }
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={busyNodeAction}
+                    onClick={() => {
+                      if (!confirmBypass) {
+                        setConfirmBypass(true);
+                        triggerHaptic(14);
+                        return;
+                      }
+                      setConfirmBypass(false);
+                      submitNodeCompletion({
+                        nodeId: activeNodeData.node.id,
+                        outcome: 'EVENT_DONE',
+                        party: run.party,
+                        bag: run.bag,
+                        moneyDelta: 0,
+                      });
+                    }}
+                    className={`wf-btn h-11 text-xs disabled:opacity-50 ${
+                      confirmBypass ? 'wf-btn-danger' : 'wf-btn-slate'
+                    }`}
+                  >
+                    {confirmBypass ? '确认绕行' : '绕行'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyNodeAction}
+                    onClick={() => {
+                      setConfirmBypass(false);
+                      battleEntry.request(() => setEncounterConfirmed(true));
+                    }}
+                    className="wf-btn wf-btn-cyan h-11 text-xs disabled:opacity-50"
+                  >
+                    发起遭遇
+                  </button>
+                </div>
+              </div>
+            </TacticalActionConsole>
+          }
+        />
       );
     }
 
@@ -3016,10 +3143,350 @@ function AdventureScreen({
     const hasSpeciesClauseCurse = Boolean(run.activeCurses?.includes('curse_species_clause'));
     const livingPartyCount = run.party.filter((m) => m.currentHp > 0).length;
 
-    const pickedDarkDealOffer =
-      darkDealOffers && darkDealSelectedId
-        ? darkDealOffers.find((o) => o.id === darkDealSelectedId) ?? null
-        : null;
+    // 3b. SHRINE: Sanctum Atmospheric Stage (gameplay unchanged)
+    if (shrineContract) {
+      const sanctumBiome = resolveBattleBiome('SHRINE');
+      return renderWithPrepHost(
+        <TacticalSceneShell
+          key="view-shrine"
+          stage={
+            <TacticalStageFrame
+              bgImage={sanctumBiome.bgImage}
+              bgAlt={sanctumBiome.labelZh}
+              biomeId={sanctumBiome.id}
+              bgFilter={sanctumBiome.bgFilter}
+              atmosphereGradient={sanctumBiome.atmosphereGradient}
+              horizonGlow={sanctumBiome.horizonGlow}
+            >
+              <div className="relative z-20 flex items-center justify-between gap-2 px-2.5 pt-2">
+                <span className="inline-flex h-6 items-center gap-1 rounded-md border border-purple-300/45 bg-slate-950/75 px-2 text-[10.5px] font-black text-purple-200 shadow">
+                  古老神殿
+                </span>
+                <div className="flex shrink-0 items-center gap-1">
+                  <RunCharmsCursesTrigger
+                    activeCharms={run.activeCharms}
+                    activeCurses={run.activeCurses}
+                    variant="overlay"
+                  />
+                  <PrepTriggerButton
+                    variant="overlay"
+                    badgeCount={prepBadgeCount}
+                    onClick={() => openPrep()}
+                  />
+                </div>
+              </div>
+              <ShrineAltarStageArt
+                variantId={shrineContract.variantId}
+                titleZh={shrineContract.titleZh ?? '圣灰祭坛'}
+              />
+            </TacticalStageFrame>
+          }
+          infoPanel={null}
+          console={
+            <TacticalActionConsole>
+              <div className="flex h-full flex-col justify-between gap-2.5">
+                <div className="flex flex-col gap-2">
+                  {launchError && (
+                    <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
+                      {launchError}
+                    </NoticeBar>
+                  )}
+                  <div className="wf-panel flex flex-col gap-2.5 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-sm font-black text-[color:var(--skin-accent-strong)]">
+                        <Sparkles className="h-4 w-4 shrink-0" />
+                        {shrineContract.grantCharmNameZh}
+                      </span>
+                      <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-[#be123c] dark:text-[#fda4af]">
+                        ↔ {shrineContract.costCurseNameZh}
+                      </span>
+                    </div>
+                    {(shrineContract.ivBonusAll || shrineContract.healsParty || shrineContract.bonusItemsZh) && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {shrineContract.ivBonusAll && (
+                          <span className="rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#c2410c] dark:text-[#fbbf24]">
+                            存活全队 6 项个体 +{shrineContract.ivBonusAll}
+                          </span>
+                        )}
+                        {shrineContract.healsParty && (
+                          <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
+                            存活全队满血满PP{run.healingFlaskEnabled ? ' + 补满水壶' : ''}
+                          </span>
+                        )}
+                        {shrineContract.bonusItemsZh && (
+                          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-black text-[#b45309] dark:text-[#fbbf24]">
+                            附赠：{shrineContract.bonusItemsZh}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    <div className="flex flex-col gap-1 text-[11px]">
+                      <div className="font-bold text-[var(--wf-ink)]">
+                        {shrineContract.ivBonusAll || shrineContract.healsParty || shrineContract.bonusItemsZh
+                          ? (getCharmCurseMeta(shrineContract.grantCharmId)?.descZh ?? shrineContract.grantCharmDescZh)
+                          : shrineContract.grantCharmDescZh}
+                      </div>
+                      <div className="font-bold text-[#e11d48] dark:text-[#fda4af]">代价：{shrineContract.costCurseDescZh}</div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busyNodeAction}
+                      onClick={() => {
+                        const nextCap =
+                          shrineContract.costCurseId === 'curse_party_limit'
+                            ? Math.max(1, maxParty - 1)
+                            : maxParty;
+                        if (run.party.length > nextCap) {
+                          setShrineDropOpen(true);
+                          return;
+                        }
+                        battleAudio.playCaptureSuccess();
+                        triggerHaptic(18);
+                        submitNodeCompletion({
+                          nodeId: activeNodeData.node.id,
+                          outcome: 'EVENT_DONE',
+                          party: run.party,
+                          bag: run.bag,
+                          moneyDelta: 0,
+                          grantCharmId: shrineContract.grantCharmId,
+                          grantCurseId: shrineContract.costCurseId,
+                        });
+                      }}
+                      className="wf-btn wf-btn-cyan h-10 w-full text-xs disabled:opacity-50"
+                    >
+                      {busyNodeAction
+                        ? '缔结契约中…'
+                        : shrineContract.costCurseId === 'curse_party_limit' && run.party.length > Math.max(1, maxParty - 1)
+                          ? '选择 1 只放生并接受契约'
+                          : `接受${shrineContract.titleZh ?? '神殿'}契约`}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  {(activeNodeData.eventOptions ?? []).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={busyNodeAction}
+                      onClick={() => handleEventOption(opt)}
+                      className={`wf-btn wf-btn-slate h-11 w-full px-3.5 text-xs ${
+                        opt.desc ? 'justify-between' : 'justify-center'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      {opt.desc && <span className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">{opt.desc}</span>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </TacticalActionConsole>
+          }
+          overlay={
+            shrineDropOpen ? (
+              <WfModal
+                variant="sheet"
+                title={<span className="text-[#be123c] dark:text-[#fda4af]">选择 1 只放生队友</span>}
+                onClose={() => setShrineDropOpen(false)}
+                panelClassName="max-w-[410px] md:!rounded-2xl"
+              >
+                <p className="mb-2 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">携带物退还背包</p>
+                <div className="grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto">
+                  {run.party.map((m) => {
+                    const isSoleLiving = m.currentHp > 0 && livingPartyCount <= 1;
+                    return (
+                      <PartyMonCard
+                        key={m.uid}
+                        speciesId={m.speciesId}
+                        name={m.name}
+                        dexNum={m.dexNum}
+                        shiny={m.shiny}
+                        level={m.level}
+                        hp={m.currentHp}
+                        maxHp={m.maxHp}
+                        item={m.item}
+                        status={m.status}
+                        fainted={m.currentHp <= 0}
+                        disabled={busyNodeAction || isSoleLiving}
+                        onClick={() => {
+                          if (isSoleLiving) return;
+                          setShrineDropOpen(false);
+                          battleAudio.playCaptureSuccess();
+                          triggerHaptic(18);
+                          submitNodeCompletion({
+                            nodeId: activeNodeData.node.id,
+                            outcome: 'EVENT_DONE',
+                            party: run.party,
+                            bag: run.bag,
+                            moneyDelta: 0,
+                            grantCharmId: shrineContract.grantCharmId,
+                            grantCurseId: shrineContract.costCurseId,
+                            shrineDropMonUid: m.uid,
+                          });
+                        }}
+                        badge={
+                          isSoleLiving ? (
+                            <span className="font-sans text-[10px] font-bold text-[var(--wf-ink-muted)]">仅存存活</span>
+                          ) : (
+                            <span className="font-sans text-[10px] font-bold text-[#be123c] dark:text-[#fda4af]">放生</span>
+                          )
+                        }
+                      />
+                    );
+                  })}
+                </div>
+              </WfModal>
+            ) : undefined
+          }
+        />
+      );
+    }
+
+    // 3c. DARK_DEAL: Graveyard Shadow Stage + Thunder & Shake Pact Seal FX (gameplay unchanged)
+    if (darkDealOffers && darkDealOffers.length > 0) {
+      const graveyardBiome = resolveBattleBiome('DARK_DEAL');
+      const pickedOffer = darkDealOffers.find((o) => o.id === darkDealSelectedId) ?? null;
+      return renderWithPrepHost(
+        <div
+          key="view-dark-deal"
+          className={`relative h-full ${darkDealStriking ? 'animate-screen-shake-heavy' : ''}`}
+        >
+          <TacticalSceneShell
+            stage={
+              <TacticalStageFrame
+                bgImage={graveyardBiome.bgImage}
+                bgAlt={graveyardBiome.labelZh}
+                biomeId={graveyardBiome.id}
+                bgFilter={graveyardBiome.bgFilter}
+                atmosphereGradient={graveyardBiome.atmosphereGradient}
+                horizonGlow={graveyardBiome.horizonGlow}
+              >
+                <div className="relative z-20 flex items-center justify-between gap-2 px-2.5 pt-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-flex h-6 items-center rounded-md border border-purple-400/45 bg-slate-950/80 px-2 text-[10.5px] font-black text-purple-200 shadow">
+                      暗黑交易
+                    </span>
+                    <span className="rounded-md bg-slate-950/70 px-1.5 py-0.5 text-[10px] font-black text-rose-300">
+                      护符 ↔ 诅咒
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <RunCharmsCursesTrigger
+                      activeCharms={run.activeCharms}
+                      activeCurses={run.activeCurses}
+                      variant="overlay"
+                    />
+                    <PrepTriggerButton
+                      variant="overlay"
+                      badgeCount={prepBadgeCount}
+                      onClick={() => openPrep()}
+                    />
+                  </div>
+                </div>
+                <DarkDealGraveyardStageArt striking={darkDealStriking} />
+              </TacticalStageFrame>
+            }
+            infoPanel={null}
+            console={
+              <TacticalActionConsole>
+                <div className="flex h-full flex-col justify-between gap-2.5">
+                  <div className="flex flex-col gap-2">
+                    {launchError && (
+                      <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
+                        {launchError}
+                      </NoticeBar>
+                    )}
+                    <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
+                      {darkDealOffers.map((offer) => {
+                        const isPicked = darkDealSelectedId === offer.id;
+                        return (
+                          <button
+                            key={offer.id}
+                            type="button"
+                            aria-pressed={isPicked}
+                            disabled={busyNodeAction || darkDealStriking}
+                            onClick={() => setDarkDealSelectedId(isPicked ? null : offer.id)}
+                            className={`flex w-full flex-col gap-1.5 rounded-lg px-1.5 py-2.5 text-left transition active:opacity-80 disabled:opacity-50 ${
+                              isPicked ? 'bg-[color:var(--skin-accent)]/12 ring-2 ring-[color:var(--skin-accent)]' : ''
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="flex items-center gap-1 text-xs font-black text-[color:var(--skin-accent-strong)]">
+                                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                                {offer.charmNameZh}
+                              </span>
+                              <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-[#be123c] dark:text-[#fda4af]">
+                                ↔ {offer.curseNameZh}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px]">
+                              <span className="min-w-0 font-medium text-[var(--wf-ink-muted)]">{offer.charmDescZh}</span>
+                              <span className="font-bold text-[#e11d48] dark:text-[#fda4af]">{offer.curseDescZh}</span>
+                            </div>
+                            {offer.curseId === 'curse_species_clause' && hasPartyDuplicates && (
+                              <div className="text-[10px] font-bold text-[#b45309] dark:text-[#fbbf24]">
+                                仅限后续捕获与领养，不移除现有重复队友
+                              </div>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    {pickedOffer && (
+                      <button
+                        type="button"
+                        disabled={busyNodeAction || darkDealStriking}
+                        onClick={() => {
+                          if (darkDealStriking || busyNodeAction) return;
+                          const sealed = pickedOffer;
+                          setDarkDealStriking(true);
+                          battleAudio.playThunder();
+                          triggerHaptic([40, 35, 65]);
+                          darkDealStrikeTimerRef.current = window.setTimeout(() => {
+                            darkDealStrikeTimerRef.current = null;
+                            setDarkDealSelectedId(null);
+                            setDarkDealStriking(false);
+                            submitNodeCompletion({
+                              nodeId: activeNodeData.node.id,
+                              outcome: 'EVENT_DONE',
+                              party: run.party,
+                              bag: run.bag,
+                              moneyDelta: 0,
+                              grantCharmId: sealed.charmId,
+                              grantCurseId: sealed.curseId,
+                            });
+                          }, 460);
+                        }}
+                        className="wf-btn wf-btn-gold h-11 w-full text-xs disabled:opacity-60"
+                      >
+                        {darkDealStriking ? '缔结契约中…' : `确认缔结「${pickedOffer.charmNameZh}」`}
+                      </button>
+                    )}
+                    {(activeNodeData.eventOptions ?? []).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={busyNodeAction || darkDealStriking}
+                        onClick={() => handleEventOption(opt)}
+                        className={`wf-btn wf-btn-slate h-11 w-full px-3.5 text-xs ${
+                          opt.desc ? 'justify-between' : 'justify-center'
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        {opt.desc && <span className="text-[10.5px] font-bold text-[var(--wf-ink-muted)]">{opt.desc}</span>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </TacticalActionConsole>
+            }
+          />
+        </div>
+      );
+    }
 
     return renderWithPrepHost(
       <div key="view-event" className="relative flex h-full flex-col justify-between gap-2.5 overflow-hidden p-3 text-[var(--wf-ink)]">
@@ -3028,9 +3495,9 @@ function AdventureScreen({
           <div className="wf-panel flex shrink-0 items-center justify-between gap-2 px-3.5 py-2.5">
             <h2 className="truncate text-sm font-black text-[var(--wf-ink)]">{headerTitle}</h2>
             <div className="flex shrink-0 items-center gap-1.5">
-              {(labOffers || darkDealOffers) && (
+              {labOffers && (
                 <span className="font-pixel-num text-xs font-black text-[#c2410c] dark:text-[#fdba74]">
-                  {labOffers ? '3 选 1' : '护符 ↔ 诅咒'}
+                  3 选 1
                 </span>
               )}
               <RunCharmsCursesTrigger
@@ -3050,119 +3517,6 @@ function AdventureScreen({
             <NoticeBar tone="error" variant="inline" onDismiss={() => setLaunchError(null)}>
               {launchError}
             </NoticeBar>
-          )}
-
-          {/* DARK_DEAL: Icon-First Charm ↔ Curse Comparison Panel (2-step select + pinned footer confirm) */}
-          {darkDealOffers && darkDealOffers.length > 0 && (
-            <div className="wf-panel divide-y divide-[var(--wf-border-card)] px-3 py-1">
-              {darkDealOffers.map((offer) => {
-                const isPicked = darkDealSelectedId === offer.id;
-                return (
-                  <button
-                    key={offer.id}
-                    type="button"
-                    aria-pressed={isPicked}
-                    disabled={busyNodeAction}
-                    onClick={() => setDarkDealSelectedId(isPicked ? null : offer.id)}
-                    className={`flex w-full flex-col gap-1.5 rounded-lg px-1.5 py-3 text-left transition active:opacity-80 disabled:opacity-50 ${
-                      isPicked ? 'bg-[color:var(--skin-accent)]/12 ring-2 ring-[color:var(--skin-accent)]' : ''
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-1 text-xs font-black text-[color:var(--skin-accent-strong)]">
-                        <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                        {offer.charmNameZh}
-                      </span>
-                      <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-[#be123c] dark:text-[#fda4af]">
-                        ↔ {offer.curseNameZh}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px]">
-                      <span className="min-w-0 font-medium text-[var(--wf-ink-muted)]">{offer.charmDescZh}</span>
-                      <span className="font-bold text-[#e11d48] dark:text-[#fda4af]">{offer.curseDescZh}</span>
-                    </div>
-                    {offer.curseId === 'curse_species_clause' && hasPartyDuplicates && (
-                      <div className="text-[10px] font-bold text-[#b45309] dark:text-[#fbbf24]">
-                        仅限后续捕获与领养，不移除现有重复队友
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* SHRINE: 4-Variant Random Altar Contract (Sacred Ash / War Altar / Vitality Spring / Relic Altar) */}
-          {shrineContract && (
-            <div className="wf-panel flex flex-col gap-2.5 p-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-sm font-black text-[color:var(--skin-accent-strong)]">
-                  <Sparkles className="h-4 w-4 shrink-0" />
-                  {shrineContract.grantCharmNameZh}
-                </span>
-                <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-[#be123c] dark:text-[#fda4af]">
-                  ↔ {shrineContract.costCurseNameZh}
-                </span>
-              </div>
-              {(shrineContract.ivBonusAll || shrineContract.healsParty || shrineContract.bonusItemsZh) && (
-                <div className="flex flex-wrap gap-1.5">
-                  {shrineContract.ivBonusAll && (
-                    <span className="rounded-full bg-[#ff9421]/15 px-2 py-0.5 text-[10px] font-black text-[#c2410c] dark:text-[#fbbf24]">
-                      存活全队 6 项个体 +{shrineContract.ivBonusAll}
-                    </span>
-                  )}
-                  {shrineContract.healsParty && (
-                    <span className="rounded-full bg-[color:var(--skin-accent)]/15 px-2 py-0.5 text-[10px] font-black text-[color:var(--skin-accent-ink)]">
-                      存活全队满血满PP{run.healingFlaskEnabled ? ' + 补满水壶' : ''}
-                    </span>
-                  )}
-                  {shrineContract.bonusItemsZh && (
-                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-black text-[#b45309] dark:text-[#fbbf24]">
-                      附赠：{shrineContract.bonusItemsZh}
-                    </span>
-                  )}
-                </div>
-              )}
-              <div className="flex flex-col gap-1 text-[11px]">
-                <div className="font-bold text-[var(--wf-ink)]">
-                  {shrineContract.ivBonusAll || shrineContract.healsParty || shrineContract.bonusItemsZh
-                    ? (getCharmCurseMeta(shrineContract.grantCharmId)?.descZh ?? shrineContract.grantCharmDescZh)
-                    : shrineContract.grantCharmDescZh}
-                </div>
-                <div className="font-bold text-[#e11d48] dark:text-[#fda4af]">代价：{shrineContract.costCurseDescZh}</div>
-              </div>
-              <button
-                type="button"
-                disabled={busyNodeAction}
-                onClick={() => {
-                  const nextCap =
-                    shrineContract.costCurseId === 'curse_party_limit'
-                      ? Math.max(1, maxParty - 1)
-                      : maxParty;
-                  if (run.party.length > nextCap) {
-                    setShrineDropOpen(true);
-                    return;
-                  }
-                  battleAudio.playCaptureSuccess();
-                  submitNodeCompletion({
-                    nodeId: activeNodeData.node.id,
-                    outcome: 'EVENT_DONE',
-                    party: run.party,
-                    bag: run.bag,
-                    moneyDelta: 0,
-                    grantCharmId: shrineContract.grantCharmId,
-                    grantCurseId: shrineContract.costCurseId,
-                  });
-                }}
-                className="wf-btn wf-btn-cyan h-10 w-full text-xs disabled:opacity-50"
-              >
-                {busyNodeAction
-                  ? '缔结契约中…'
-                  : shrineContract.costCurseId === 'curse_party_limit' && run.party.length > Math.max(1, maxParty - 1)
-                    ? '选择 1 只放生并接受契约'
-                    : `接受${shrineContract.titleZh ?? '神殿'}契约`}
-              </button>
-            </div>
           )}
 
           {/* SIGN: Flat Single-Panel Progressive Boss Intel */}
@@ -3342,27 +3696,6 @@ function AdventureScreen({
         </div>
 
         <div className="flex shrink-0 flex-col gap-2">
-          {pickedDarkDealOffer && (
-            <button
-              type="button"
-              disabled={busyNodeAction}
-              onClick={() => {
-                setDarkDealSelectedId(null);
-                submitNodeCompletion({
-                  nodeId: activeNodeData.node.id,
-                  outcome: 'EVENT_DONE',
-                  party: run.party,
-                  bag: run.bag,
-                  moneyDelta: 0,
-                  grantCharmId: pickedDarkDealOffer.charmId,
-                  grantCurseId: pickedDarkDealOffer.curseId,
-                });
-              }}
-              className="wf-btn wf-btn-gold h-11 w-full text-xs"
-            >
-              确认缔结「{pickedDarkDealOffer.charmNameZh}」
-            </button>
-          )}
           {(activeNodeData.eventOptions ?? []).map((opt) => (
             <button
               key={opt.id}
@@ -3378,61 +3711,6 @@ function AdventureScreen({
             </button>
           ))}
         </div>
-
-        {/* Full-Party Shrine Sacrifice Picker Modal (NEVER silently deletes slot #6 or sole living mon!) */}
-        {shrineDropOpen && shrineContract && (
-          <WfModal
-            variant="sheet"
-            title={<span className="text-[#be123c] dark:text-[#fda4af]">选择 1 只放生队友</span>}
-            onClose={() => setShrineDropOpen(false)}
-            panelClassName="max-w-[410px] md:!rounded-2xl"
-          >
-              <p className="mb-2 text-[10.5px] font-bold text-[var(--wf-ink-muted)]">携带物退还背包</p>
-              <div className="grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto">
-                {run.party.map((m) => {
-                  const isSoleLiving = m.currentHp > 0 && livingPartyCount <= 1;
-                  return (
-                    <PartyMonCard
-                      key={m.uid}
-                      speciesId={m.speciesId}
-                      name={m.name}
-                      dexNum={m.dexNum}
-                      shiny={m.shiny}
-                      level={m.level}
-                      hp={m.currentHp}
-                      maxHp={m.maxHp}
-                      item={m.item}
-                      status={m.status}
-                      fainted={m.currentHp <= 0}
-                      disabled={busyNodeAction || isSoleLiving}
-                      onClick={() => {
-                        if (isSoleLiving) return;
-                        setShrineDropOpen(false);
-                        battleAudio.playCaptureSuccess();
-                        submitNodeCompletion({
-                          nodeId: activeNodeData.node.id,
-                          outcome: 'EVENT_DONE',
-                          party: run.party,
-                          bag: run.bag,
-                          moneyDelta: 0,
-                          grantCharmId: shrineContract.grantCharmId,
-                          grantCurseId: shrineContract.costCurseId,
-                          shrineDropMonUid: m.uid,
-                        });
-                      }}
-                      badge={
-                        isSoleLiving ? (
-                          <span className="font-sans text-[10px] font-bold text-[var(--wf-ink-muted)]">仅存存活</span>
-                        ) : (
-                          <span className="font-sans text-[10px] font-bold text-[#be123c] dark:text-[#fda4af]">放生</span>
-                        )
-                      }
-                    />
-                  );
-                })}
-              </div>
-          </WfModal>
-        )}
 
         {/* On-Demand Full-Party Swap Modal for Lab Adoption */}
         {pendingLabAdopt && (
@@ -5688,9 +5966,11 @@ function AdventureScreen({
         selectableNodeIds={selectableNodeIds}
         selectedNode={selectedNode}
         onSelectNode={setSelectedNode}
-        onEnterNode={node => node.roomType === 'MINIBOSS'
-          ? battleEntry.request(() => handleEnterNode(node))
-          : handleEnterNode(node)}
+        onEnterNode={node =>
+          node.roomType === 'MINIBOSS' || node.roomType === 'LEGENDARY'
+            ? battleEntry.request(() => handleEnterNode(node))
+            : handleEnterNode(node)
+        }
         loading={loading}
         busyNodeAction={busyNodeAction}
         onUseFlask={pendingContest ? () => setPrizeGuard(true) : handleUseFlaskGlobal}

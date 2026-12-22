@@ -44,6 +44,8 @@ import { BattleCanvasVfx, type CanvasVfxEvent } from './BattleCanvasVfx';
 import { BattleFieldHazards } from './BattleFieldHazards';
 import { BattleHudPlate } from './BattleHudPlate';
 import { FramedTrainerAvatar } from './FramedTrainerAvatar';
+import { LegendaryIntroCinematic } from './LegendaryIntroCinematic';
+import { hasSeenLegendaryIntro, markLegendaryIntroSeen } from '../utils/legendaryIntroSeen';
 import {
   BattleActionIcon,
   EffectivenessIcon,
@@ -348,8 +350,24 @@ export function BattleArena({
   const [canvasVfx, setCanvasVfx] = useState<CanvasVfxEvent | null>(null);
   const [playerDeltas, setPlayerDeltas] = useState<Record<number, FloatingDelta>>({});
   const [enemyDeltas, setEnemyDeltas] = useState<Record<number, FloatingDelta>>({});
+  const [showLegendaryCinematic, setShowLegendaryCinematic] = useState<boolean>(() => {
+    if (roomType !== 'LEGENDARY') return false;
+    const lead = enemyTeam[0];
+    if (!lead || allFainted(initialParty) || battleAudio.speedMode === 'skip') return false;
+    return !hasSeenLegendaryIntro(config.aiProfileId, lead.speciesId);
+  });
+  const legendCinematicPlayedOnMountRef = useRef(showLegendaryCinematic);
+  useEffect(() => {
+    if (!showLegendaryCinematic) return;
+    const lead = enemyTeam[0];
+    if (lead) markLegendaryIntroSeen(config.aiProfileId, lead.speciesId);
+  }, [showLegendaryCinematic]);
   const [showVsBanner, setShowVsBanner] = useState(
-    () => !allFainted(initialParty) && battleAudio.speedMode !== 'skip' && (config.kind === 'BOSS' || roomType === 'LEGENDARY')
+    () =>
+      !allFainted(initialParty) &&
+      battleAudio.speedMode !== 'skip' &&
+      config.kind === 'BOSS' &&
+      roomType !== 'LEGENDARY'
   );
   const [postPartyOverride, setPostPartyOverride] = useState<RogueMonInstance[] | null>(null);
   const [replaceUid, setReplaceUid] = useState<string | null>(null);
@@ -420,6 +438,7 @@ export function BattleArena({
     const unsubSpeed = battleAudio.subscribeSpeed((next) => {
       setSpeedMode(next);
       if (next === 'skip') {
+        setShowLegendaryCinematic(false);
         setShowVsBanner(false);
         flushActiveAnimation();
       }
@@ -453,7 +472,7 @@ export function BattleArena({
   introDurationMsRef.current = introDurationMs;
 
   useEffect(() => {
-    if (battleAudio.speedMode === 'skip') return;
+    if (battleAudio.speedMode === 'skip' || legendCinematicPlayedOnMountRef.current) return;
     const leadCount = config.doubles ? 2 : 1;
     const hasLeadEnemyShiny = enemyTeam.slice(0, leadCount).some((e) => Boolean(e?.shiny));
     if (!hasLeadEnemyShiny) {
@@ -532,7 +551,7 @@ export function BattleArena({
   }, []);
 
   useEffect(() => {
-    if (isLegendaryIntro) return;
+    if (legendCinematicPlayedOnMountRef.current) return;
     const initEnemySpeciesId =
       sessionRef.current?.getSnapshot().enemyActives[0]?.speciesId ?? enemyTeam[0]?.speciesId;
     if (initEnemySpeciesId) battleAudio.playCry(initEnemySpeciesId);
@@ -4115,6 +4134,18 @@ export function BattleArena({
       }
       overlay={
         <>
+        {showLegendaryCinematic && enemyTeam[0] && (
+          <LegendaryIntroCinematic
+            speciesId={enemyTeam[0].speciesId}
+            name={enemyTeam[0].name}
+            dexNum={enemyTeam[0].dexNum}
+            level={enemyTeam[0].level}
+            shiny={enemyTeam[0].shiny}
+            types={enemyTeam[0].types}
+            bgImage={biome.bgImage}
+            onComplete={() => setShowLegendaryCinematic(false)}
+          />
+        )}
         {confirmSurrenderOpen && (
           <div
             className="absolute inset-0 z-40 flex items-center justify-center bg-[#0f172a]/60 p-4 backdrop-blur-[2px]"
